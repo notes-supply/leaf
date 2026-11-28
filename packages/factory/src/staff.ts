@@ -11,7 +11,7 @@ import { CODE_MOST, codePieces, packedCode } from "./code.ts";
 import { decode, encode } from "./codec.ts";
 import type { Turned } from "./did.ts";
 import { plotPrice } from "./land.ts";
-import { unstudy } from "./orders.ts";
+import { fillBoard, unstudy, upNext } from "./orders.ts";
 import { boxOf, cellsOf, clear, keptOf, packPieces, type Piece, piecesAt, placed, refusals, stand } from "./pieces.ts";
 import { type KeptPrint, packPrint, unpackPrint } from "./prints.ts";
 import {
@@ -40,13 +40,13 @@ export interface StaffActor {
 
 /** Marks goals done without pay, plus unmet needs in need order. */
 export interface StaffLearn extends StaffActor {
-  readonly do: "learn";
+  readonly do: "staff-learn";
   readonly goals: readonly string[];
 }
 
 /** Grants plots as owned and cleared, without pay. */
 export interface StaffPlots extends StaffActor {
-  readonly do: "plots";
+  readonly do: "staff-plots";
   readonly plots: readonly string[];
 }
 
@@ -54,7 +54,7 @@ export interface StaffPlots extends StaffActor {
 export type StaffPieces = StaffActor &
   (
     | {
-        readonly do: "pieces";
+        readonly do: "staff-pieces";
         readonly code: string;
         readonly x: number;
         readonly y: number;
@@ -62,7 +62,7 @@ export type StaffPieces = StaffActor &
         readonly replace: boolean;
       }
     | {
-        readonly do: "pieces";
+        readonly do: "staff-pieces";
         readonly packed: string;
         readonly replace: boolean;
       }
@@ -70,7 +70,7 @@ export type StaffPieces = StaffActor &
 
 /** Restores a full earlier yard from its encoded text. */
 export interface StaffRestore extends StaffActor {
-  readonly do: "restore";
+  readonly do: "staff-restore";
   readonly yard: string;
 }
 
@@ -115,7 +115,7 @@ const stringList = (v: unknown): readonly string[] | null => {
 
 /** Whether a command is one of the Works' staff commands. */
 export function isStaffCommand(c: { readonly do: string }): c is WorksStaffCommand {
-  return c.do === "learn" || c.do === "plots" || c.do === "pieces" || c.do === "restore";
+  return c.do === "staff-learn" || c.do === "staff-plots" || c.do === "staff-pieces" || c.do === "staff-restore";
 }
 
 function readPiecesCommand(v: Record<string, unknown>, actor: StaffActor): StaffPieces | null {
@@ -128,28 +128,28 @@ function readPiecesCommand(v: Record<string, unknown>, actor: StaffActor): Staff
     const turn = v.turn === undefined ? 0 : v.turn;
     if (typeof v.code !== "string" || v.code.length === 0 || v.code.length > CODE_MOST * 2) return null;
     if (!isInt(v.x, -1000, 1000) || !isInt(v.y, -1000, 1000) || !isDir(turn)) return null;
-    return { do: "pieces", code: v.code, x: v.x, y: v.y, turn, replace, ...actor };
+    return { do: "staff-pieces", code: v.code, x: v.x, y: v.y, turn, replace, ...actor };
   }
   if (typeof v.packed !== "string" || v.packed.length > MAX_PACKED) return null;
-  return { do: "pieces", packed: v.packed, replace, ...actor };
+  return { do: "staff-pieces", packed: v.packed, replace, ...actor };
 }
 
 /** Reads a Works staff command off Leaf's staff channel, or null for anything else. */
 export function readStaffCommand(v: unknown): WorksStaffCommand | null {
   if (!isRecord(v) || !isName(v.by) || typeof v.name !== "string" || v.name.length > 64) return null;
   const actor: StaffActor = { by: v.by, name: v.name };
-  if (v.do === "learn") {
+  if (v.do === "staff-learn") {
     const goals = stringList(v.goals);
-    return goals ? { do: "learn", goals, ...actor } : null;
+    return goals ? { do: "staff-learn", goals, ...actor } : null;
   }
-  if (v.do === "plots") {
+  if (v.do === "staff-plots") {
     const plots = stringList(v.plots);
-    return plots ? { do: "plots", plots, ...actor } : null;
+    return plots ? { do: "staff-plots", plots, ...actor } : null;
   }
-  if (v.do === "pieces") return readPiecesCommand(v, actor);
-  if (v.do === "restore") {
+  if (v.do === "staff-pieces") return readPiecesCommand(v, actor);
+  if (v.do === "staff-restore") {
     return typeof v.yard === "string" && v.yard.length > 0 && v.yard.length <= MAX_YARD
-      ? { do: "restore", yard: v.yard, ...actor }
+      ? { do: "staff-restore", yard: v.yard, ...actor }
       : null;
   }
   return null;
@@ -162,7 +162,11 @@ export function readStaffNote(v: unknown): StaffNote | null {
   const goals = v.goals.filter((g): g is string => typeof g === "string");
   const plots = v.plots.filter((p): p is string => typeof p === "string");
   if (goals.length !== v.goals.length || plots.length !== v.plots.length) return null;
-  if (!isInt(v.piecesBefore, 0, 1e9) || !isInt(v.piecesAfter, 0, 1e9) || !isInt(v.cost, 0, Number.MAX_SAFE_INTEGER)) {
+  if (
+    !isInt(v.piecesBefore, 0, 1e9) ||
+    !isInt(v.piecesAfter, 0, 1e9) ||
+    !isInt(v.cost, -Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER)
+  ) {
     return null;
   }
   return {
@@ -218,7 +222,11 @@ function learn(y: Yard, c: StaffLearn): Done<Yard, StaffNote> | Turned {
     const id = GOALS[g]?.id;
     if (id !== undefined) added.push(id);
   }
-  if (added.length > 0) reopen(draft);
+  if (added.length > 0) {
+    reopen(draft);
+    if (draft.hand === -1) hold(draft, upNext(draft));
+    fillBoard(draft);
+  }
   // Staff-learned goals never emit player-visible works_story activity.
   draft.told = draft.done.length;
   const count = pieceCount(draft);
@@ -382,13 +390,13 @@ function restore(y: Yard, c: StaffRestore): Done<Yard, StaffNote> | Turned {
 /** Applies a Works staff command to `y`. Moves no Coins, logs no player activity, leaves `y` untouched on refusal. */
 export function applyStaff(y: Yard, c: WorksStaffCommand): Done<Yard, StaffNote> | Turned {
   switch (c.do) {
-    case "learn":
+    case "staff-learn":
       return learn(y, c);
-    case "plots":
+    case "staff-plots":
       return givePlots(y, c);
-    case "pieces":
+    case "staff-pieces":
       return placePieces(y, c);
-    case "restore":
+    case "staff-restore":
       return restore(y, c);
   }
 }

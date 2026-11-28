@@ -213,7 +213,7 @@ export function takeNode(y: Yard, g: Goal): boolean {
 }
 
 /** The node that comes into hand when the one there is finished: the first in line after it that may be taken now, out of the line; else the next by itself (`nextHand`). */
-function upNext(y: Yard): Goal | -1 {
+export function upNext(y: Yard): Goal | -1 {
   const at = y.queue.findIndex((g) => takeRefusal(y, g) === null);
   return at < 0 ? nextHand(y.open) : (y.queue.splice(at, 1)[0] ?? -1);
 }

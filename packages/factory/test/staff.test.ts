@@ -24,13 +24,18 @@ function runStaff(y: F.Yard, raw: Record<string, unknown>) {
   return F.FACTORY.apply(y, cmd, CTX);
 }
 
+test("no player command shares a staff command's name, which is how the rules tell them apart", () => {
+  const apart: [Extract<F.Command["do"], F.WorksStaffCommand["do"]>] extends [never] ? true : false = true;
+  expect(apart).toBe(true);
+});
+
 describe("readCommand vs readStaffCommand", () => {
   const staffSamples: Record<string, unknown>[] = [
-    { do: "learn", goals: ["felling"], ...ACTOR },
-    { do: "plots", plots: ["meadow"], ...ACTOR },
-    { do: "pieces", code: "wb1.x", x: 1, y: 2, turn: 0, replace: false, ...ACTOR },
-    { do: "pieces", packed: "", replace: true, ...ACTOR },
-    { do: "restore", yard: "{}", ...ACTOR },
+    { do: "staff-learn", goals: ["felling"], ...ACTOR },
+    { do: "staff-plots", plots: ["meadow"], ...ACTOR },
+    { do: "staff-pieces", code: "wb1.x", x: 1, y: 2, turn: 0, replace: false, ...ACTOR },
+    { do: "staff-pieces", packed: "", replace: true, ...ACTOR },
+    { do: "staff-restore", yard: "{}", ...ACTOR },
   ];
 
   test("readCommand rejects every staff command, with or without tick and id", () => {
@@ -45,13 +50,13 @@ describe("readCommand vs readStaffCommand", () => {
     for (const bad of [
       { do: "collect", ...ACTOR },
       { do: "build", kind: "belt", x: 1, y: 1, dir: 0, ...ACTOR },
-      { do: "learn", goals: [] as string[], ...ACTOR },
-      { do: "learn", goals: ["felling"], name: "Dave" },
-      { do: "plots", plots: [] as string[], ...ACTOR },
-      { do: "pieces", replace: false, ...ACTOR },
-      { do: "pieces", code: "wb1.x", packed: "", x: 0, y: 0, turn: 0, ...ACTOR },
-      { do: "pieces", code: "wb1.x", x: 0, y: 0, turn: 4, ...ACTOR },
-      { do: "restore", yard: "", ...ACTOR },
+      { do: "staff-learn", goals: [] as string[], ...ACTOR },
+      { do: "staff-learn", goals: ["felling"], name: "Dave" },
+      { do: "staff-plots", plots: [] as string[], ...ACTOR },
+      { do: "staff-pieces", replace: false, ...ACTOR },
+      { do: "staff-pieces", code: "wb1.x", packed: "", x: 0, y: 0, turn: 0, ...ACTOR },
+      { do: "staff-pieces", code: "wb1.x", x: 0, y: 0, turn: 4, ...ACTOR },
+      { do: "staff-restore", yard: "", ...ACTOR },
     ]) {
       expect(F.readStaffCommand(bad)).toBeNull();
     }
@@ -86,7 +91,7 @@ describe("staff learn", () => {
     const tillBefore = y.till;
     const paidBefore = y.paid;
 
-    const res = runStaff(y, { do: "learn", goals: ["tooling3"] });
+    const res = runStaff(y, { do: "staff-learn", goals: ["tooling3"] });
     expect(isRefused(res)).toBe(false);
     if (isRefused(res)) return;
 
@@ -109,7 +114,7 @@ describe("staff learn", () => {
     expect(next.open.kinds[F.WORKSHOP]).toBeGreaterThanOrEqual(3);
   });
 
-  test("removes learned nodes from hand and queue, and emits no works_story log on later commands", () => {
+  test("advances hand to the next eligible node, removes learned nodes from queue, and emits no works_story log on later commands", () => {
     const y = F.create({ seed: 1, tier: 4 });
     const handGoal = y.hand;
     expect(handGoal).not.toBe(-1);
@@ -119,16 +124,24 @@ describe("staff learn", () => {
     must(y, { do: "study", research: "tooling3" });
     must(y, { do: "study", research: "flywheel2" });
 
-    const res = runStaff(y, { do: "learn", goals: [handId, queueId, "tooling3"] });
+    const res = runStaff(y, { do: "staff-learn", goals: [handId, queueId, "tooling3"] });
     expect(isRefused(res)).toBe(false);
     if (isRefused(res)) return;
 
     const next = res.state;
-    expect(next.hand).toBe(-1);
+    expect(next.hand).not.toBe(handGoal);
+    expect(next.hand).not.toBe(F.goal(queueId));
+    expect(next.hand).toBe(F.nextHand(next.open));
     expect(next.queue).not.toContain(handGoal);
     expect(next.queue).not.toContain(F.goal(queueId));
     expect(next.line).not.toContain(F.goal("tooling3"));
     expect(next.line).toContain(F.goal("flywheel2"));
+    const decoded = F.decode(F.encode(next));
+    expect(decoded).not.toBeNull();
+    if (decoded) {
+      expect(decoded.hand).toBe(next.hand);
+      expect(F.check(decoded)).toBe(F.check(next));
+    }
 
     // Subsequent player command must NOT emit works_story activity for staff-learned goals.
     const collect = F.FACTORY.command({ tick: next.tick, do: "collect" });
@@ -140,9 +153,27 @@ describe("staff learn", () => {
     }
   });
 
+  test("selects the next node on a fresh yard so cached state matches a decoded yard", () => {
+    const y = F.create({ seed: 9 });
+    const res = runStaff(y, { do: "staff-learn", goals: ["planks"] });
+    expect(isRefused(res)).toBe(false);
+    if (isRefused(res)) return;
+
+    const next = res.state;
+    expect(next.hand).not.toBe(-1);
+    expect(next.hand).toBe(F.nextHand(next.open));
+    expect(next.got[next.hand]).not.toBeNull();
+    const decoded = F.decode(F.encode(next));
+    expect(decoded).not.toBeNull();
+    if (decoded) {
+      expect(decoded.hand).toBe(next.hand);
+      expect(F.check(decoded)).toBe(F.check(next));
+    }
+  });
+
   test("is idempotent when goals are already done", () => {
     const y = F.create({ seed: 1, tier: 4 });
-    const res = runStaff(y, { do: "learn", goals: ["planks"] });
+    const res = runStaff(y, { do: "staff-learn", goals: ["planks"] });
     expect(isRefused(res)).toBe(false);
     if (isRefused(res)) return;
     expect(F.readStaffNote(res.notes[0])?.goals).toEqual([]);
@@ -151,7 +182,7 @@ describe("staff learn", () => {
   test("refuses unknown_goal and leaves yard untouched", () => {
     const y = F.create({ seed: 1 });
     const before = F.encode(y);
-    const res = runStaff(y, { do: "learn", goals: ["planks", "not_a_goal"] });
+    const res = runStaff(y, { do: "staff-learn", goals: ["planks", "not_a_goal"] });
     expect(res).toMatchObject({ refused: "unknown_goal" });
     expect(F.encode(y)).toBe(before);
   });
@@ -169,7 +200,7 @@ describe("staff plots", () => {
       F.plotPrice(y, F.plot("workings")) +
       F.plotPrice({ land: y.land, plots: [...y.plots, F.plot("workings")] }, F.plot("ridge"));
 
-    const res = runStaff(y, { do: "plots", plots: ["stream", "workings", "ridge"] });
+    const res = runStaff(y, { do: "staff-plots", plots: ["stream", "workings", "ridge"] });
     expect(isRefused(res)).toBe(false);
     if (isRefused(res)) return;
 
@@ -197,7 +228,7 @@ describe("staff plots", () => {
   test("refuses unknown_plot and leaves yard untouched", () => {
     const y = F.create({ seed: 2 });
     const before = F.encode(y);
-    const res = runStaff(y, { do: "plots", plots: ["meadow", "atlantis"] });
+    const res = runStaff(y, { do: "staff-plots", plots: ["meadow", "atlantis"] });
     expect(res).toMatchObject({ refused: "unknown_plot" });
     expect(F.encode(y)).toBe(before);
   });
@@ -217,7 +248,7 @@ describe("staff pieces", () => {
     const treeCost = F.fellPrice(y);
 
     const code = beltCode(3);
-    const res = runStaff(y, { do: "pieces", code, x: rx, y: ry, turn: 1, replace: false });
+    const res = runStaff(y, { do: "staff-pieces", code, x: rx, y: ry, turn: 1, replace: false });
     expect(isRefused(res)).toBe(false);
     if (isRefused(res)) return;
 
@@ -249,7 +280,7 @@ describe("staff pieces", () => {
     must(dst, { do: "build", kind: "mill", ...near(-3, -3), dir: 1 });
     expect(F.piecesAt(dst, allTiles(dst)).length).toBe(1);
 
-    const res = runStaff(dst, { do: "pieces", packed, replace: true });
+    const res = runStaff(dst, { do: "staff-pieces", packed, replace: true });
     expect(isRefused(res)).toBe(false);
     if (isRefused(res)) return;
 
@@ -270,28 +301,28 @@ describe("staff pieces", () => {
     const code = beltCode(2);
 
     // invalid_code
-    expect(runStaff(y, { do: "pieces", code: "not-a-code", x: 0, y: 0, turn: 0, replace: false })).toMatchObject({
+    expect(runStaff(y, { do: "staff-pieces", code: "not-a-code", x: 0, y: 0, turn: 0, replace: false })).toMatchObject({
       refused: "invalid_code",
     });
     // invalid_pieces
-    expect(runStaff(y, { do: "pieces", packed: "!!!not-base64!!!", replace: false })).toMatchObject({
+    expect(runStaff(y, { do: "staff-pieces", packed: "!!!not-base64!!!", replace: false })).toMatchObject({
       refused: "invalid_pieces",
     });
     // empty_pieces when replace is false
-    expect(runStaff(y, { do: "pieces", packed: "", replace: false })).toMatchObject({
+    expect(runStaff(y, { do: "staff-pieces", packed: "", replace: false })).toMatchObject({
       refused: "empty_pieces",
     });
     // off_land
-    expect(runStaff(y, { do: "pieces", code, x: -5, y: 0, turn: 0, replace: false })).toMatchObject({
+    expect(runStaff(y, { do: "staff-pieces", code, x: -5, y: 0, turn: 0, replace: false })).toMatchObject({
       refused: "off_land",
     });
     // plot_not_owned (top-left corner is an unowned outer plot)
-    expect(runStaff(y, { do: "pieces", code, x: 0, y: 0, turn: 0, replace: false })).toMatchObject({
+    expect(runStaff(y, { do: "staff-pieces", code, x: 0, y: 0, turn: 0, replace: false })).toMatchObject({
       refused: "plot_not_owned",
     });
     // on_depot
     const [dx, dy] = y.land.depot;
-    expect(runStaff(y, { do: "pieces", code, x: dx, y: dy, turn: 0, replace: false })).toMatchObject({
+    expect(runStaff(y, { do: "staff-pieces", code, x: dx, y: dy, turn: 0, replace: false })).toMatchObject({
       refused: "on_depot",
     });
     // on_water: find a water tile on the owned yard plot
@@ -310,14 +341,16 @@ describe("staff pieces", () => {
     if (waterTile) {
       const single = beltCode(1);
       expect(
-        runStaff(y, { do: "pieces", code: single, x: waterTile[0], y: waterTile[1], turn: 0, replace: false }),
+        runStaff(y, { do: "staff-pieces", code: single, x: waterTile[0], y: waterTile[1], turn: 0, replace: false }),
       ).toMatchObject({ refused: "on_water" });
     }
     // occupied (non-replace onto existing mill)
     const [mx, my] = xy(2, 2);
-    expect(runStaff(y, { do: "pieces", code: beltCode(1), x: mx, y: my, turn: 0, replace: false })).toMatchObject({
-      refused: "occupied",
-    });
+    expect(runStaff(y, { do: "staff-pieces", code: beltCode(1), x: mx, y: my, turn: 0, replace: false })).toMatchObject(
+      {
+        refused: "occupied",
+      },
+    );
     // overlap (two belts on the same tile in packed list)
     const [fx, fy] = xy(3, 3);
     const overlapping = F.toBase64(
@@ -328,22 +361,46 @@ describe("staff pieces", () => {
         ]),
       ),
     );
-    expect(runStaff(y, { do: "pieces", packed: overlapping, replace: false })).toMatchObject({
+    expect(runStaff(y, { do: "staff-pieces", packed: overlapping, replace: false })).toMatchObject({
       refused: "overlap",
     });
     // locked (workshop not unlocked at tier 1)
     const lockedCode = F.packedCode(F.packPrint(F.packPieces([{ kind: F.WORKSHOP, x: 0, y: 0, dir: 0, span: 0 }])));
-    expect(runStaff(y, { do: "pieces", code: lockedCode, x: fx, y: fy, turn: 0, replace: false })).toMatchObject({
+    expect(runStaff(y, { do: "staff-pieces", code: lockedCode, x: fx, y: fy, turn: 0, replace: false })).toMatchObject({
       refused: "locked",
     });
     // cannot_place (gatherer on bare ground with no deposit)
     const gathererCode = F.packedCode(F.packPrint(F.packPieces([{ kind: F.GATHERER, x: 0, y: 0, dir: 0, span: 0 }])));
-    expect(runStaff(y, { do: "pieces", code: gathererCode, x: fx, y: fy, turn: 0, replace: false })).toMatchObject({
+    expect(
+      runStaff(y, { do: "staff-pieces", code: gathererCode, x: fx, y: fy, turn: 0, replace: false }),
+    ).toMatchObject({
       refused: "cannot_place",
     });
 
     // Original yard must be completely untouched after all refusals!
     expect(F.encode(y)).toBe(before);
+  });
+
+  test("accepts negative net cost in StaffNote when non-replace downgrades an existing piece", () => {
+    const y = F.create({ seed: 8, tier: 4 });
+    const learned = runStaff(y, { do: "staff-learn", goals: ["tooling3"] });
+    expect(isRefused(learned)).toBe(false);
+    if (isRefused(learned)) return;
+    const upgraded = learned.state;
+    must(upgraded, { do: "build", kind: "mill", ...near(2, 2), dir: 0, grade: 3 });
+    const [mx, my] = xy(2, 2);
+    const grade1Mill = F.packedCode(
+      F.packPrint(F.packPieces([{ kind: F.MILL, x: 0, y: 0, dir: 0, span: 0, grade: 1 }])),
+    );
+
+    const res = runStaff(upgraded, { do: "staff-pieces", code: grade1Mill, x: mx, y: my, turn: 0, replace: false });
+    expect(isRefused(res)).toBe(false);
+    if (isRefused(res)) return;
+
+    const note = F.readStaffNote(res.notes[0]);
+    expect(note).not.toBeNull();
+    expect(note?.cost ?? 0).toBeLessThan(0);
+    expect(res.state.grade[F.at(res.state, mx, my)]).toBe(1);
   });
 });
 
@@ -353,15 +410,15 @@ describe("staff restore", () => {
     must(y, { do: "build", kind: "belt", ...near(2, 2), dir: 0 });
     const earlier = F.encode(y);
 
-    const changed = runStaff(y, { do: "learn", goals: ["felling"] });
+    const changed = runStaff(y, { do: "staff-learn", goals: ["felling"] });
     expect(isRefused(changed)).toBe(false);
     if (isRefused(changed)) return;
     expect(changed.state.open.felling).toBe(true);
 
-    const bad = runStaff(changed.state, { do: "restore", yard: "{not valid yard" });
+    const bad = runStaff(changed.state, { do: "staff-restore", yard: "{not valid yard" });
     expect(bad).toMatchObject({ refused: "invalid_yard" });
 
-    const restored = runStaff(changed.state, { do: "restore", yard: earlier });
+    const restored = runStaff(changed.state, { do: "staff-restore", yard: earlier });
     expect(isRefused(restored)).toBe(false);
     if (isRefused(restored)) return;
     expect(restored.state.open.felling).toBe(false);
@@ -377,7 +434,7 @@ describe("exportYard", () => {
     const big = F.create({ seed: 10, tier: 5 });
     // Grant several plots spanning more than 40 tiles wide and 30 tiles tall.
     const granted = runStaff(big, {
-      do: "plots",
+      do: "staff-plots",
       plots: ["meadow", "bank", "stream", "grove", "seam", "quarry", "hollow", "pond", "workings", "ridge"],
     });
     expect(isRefused(granted)).toBe(false);

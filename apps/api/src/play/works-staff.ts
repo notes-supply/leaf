@@ -70,6 +70,7 @@ const Seen = Schema.Struct({ guest: Schema.BooleanFromBit, name: Schema.NullOr(S
 interface Prepared {
   readonly command: WorksStaffCommand;
   readonly summary: Readonly<Record<string, unknown>>;
+  readonly maxRev?: number;
 }
 
 function refusedResult(
@@ -108,18 +109,18 @@ const prepareAction = (player: PlayerId, action: WorksAction, by: WorksActor) =>
     switch (action.do) {
       case "learn":
         return {
-          command: { do: "learn", goals: action.goals, ...actor },
+          command: { do: "staff-learn", goals: action.goals, ...actor },
           summary: { do: "learn", goals: action.goals },
         } satisfies Prepared;
       case "plots":
         return {
-          command: { do: "plots", plots: action.plots, ...actor },
+          command: { do: "staff-plots", plots: action.plots, ...actor },
           summary: { do: "plots", plots: action.plots },
         } satisfies Prepared;
       case "code": {
         const { code, x, y, turn, replace } = action;
         return {
-          command: { do: "pieces", code, x, y, turn, replace, ...actor },
+          command: { do: "staff-pieces", code, x, y, turn, replace, ...actor },
           summary: { do: "pieces", at: [x, y], turn, replace, codeLength: code.length },
         } satisfies Prepared;
       }
@@ -132,7 +133,7 @@ const prepareAction = (player: PlayerId, action: WorksAction, by: WorksActor) =>
         const pieces = piecesAt(yard, all);
         const packed = toBase64(packPrint(packPieces(pieces)));
         return {
-          command: { do: "pieces", packed, replace: true, ...actor },
+          command: { do: "staff-pieces", packed, replace: true, ...actor },
           summary: { do: "pieces", copy: action.source, replace: true, pieces: pieces.length },
         } satisfies Prepared;
       }
@@ -143,8 +144,9 @@ const prepareAction = (player: PlayerId, action: WorksAction, by: WorksActor) =>
         if (Option.isNone(current)) return { refused: "no_yard" };
         if (!action.force && current.value.rev > edit.value.revAfter) return { refused: "rev_moved" };
         return {
-          command: { do: "restore", yard: edit.value.before, ...actor },
+          command: { do: "staff-restore", yard: edit.value.before, ...actor },
           summary: { do: "restore", undo: action.editId, force: action.force },
+          ...(action.force ? {} : { maxRev: edit.value.revAfter }),
         } satisfies Prepared;
       }
     }
@@ -202,7 +204,11 @@ const runLive = (
     const play = yield* Play;
     const random = yield* SecureRandom.SecureRandom;
     const commandId = `staff:${at}:${yield* random.intBetween(0, 0xffffffff)}`;
-    const meta: StaffEditMeta = { by: by.id, command: prepared.summary };
+    const meta: StaffEditMeta = {
+      by: by.id,
+      command: prepared.summary,
+      ...(prepared.maxRev === undefined ? {} : { maxRev: prepared.maxRev }),
+    };
     const batch = yield* play.send({ playerId: player, guest }, GAMES.works, [
       new StaffCommand(commandId, prepared.command, meta),
     ]);
