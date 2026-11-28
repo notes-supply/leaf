@@ -617,6 +617,7 @@ export class Play extends Context.Service<
             const attempt = game.attempt(
               command,
               yield* kept.meet(played.id, game.meets(command), ctx(yield* dice, room)),
+              copy.rev,
             );
             // A command refused, by the rules or for Leaf or Coins, is not done at all.
             const result = "refused" in attempt ? { id, refused: attempt.refused } : yield* weigh(id, attempt);

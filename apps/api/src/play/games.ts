@@ -48,7 +48,7 @@ export type Attempt =
 export interface Opened {
   /** Where a command (one the game `reads`), done now, would meet another player's piece (`Game.meets`); else null. */
   readonly meets: (command: unknown) => Meeting | null;
-  readonly attempt: (command: unknown, ctx: Ctx) => Attempt;
+  readonly attempt: (command: unknown, ctx: Ctx, rev?: number | null) => Attempt;
   /** The state as it stands, as the game stores it. */
   readonly text: () => string;
   /** What the player's page is given of it. */
@@ -137,6 +137,8 @@ const doneOf = <S, N>(done: Done<S, N>) => ({
 export interface StaffEditMeta {
   readonly by: PlayerId;
   readonly command: Readonly<Record<string, unknown>>;
+  /** When set, the play service refuses the command `rev_moved` if the stored `rev` is past it. */
+  readonly maxRev?: number;
 }
 
 /**
@@ -157,6 +159,16 @@ export class StaffCommand {
     if (edit !== undefined) this.edit = edit;
   }
 }
+
+/** Refusal when a staff command guards against a moved stored `rev`, or null. */
+const revRefusal = (raw: unknown, rev: number | null | undefined): string | null =>
+  raw instanceof StaffCommand && raw.edit?.maxRev !== undefined
+    ? rev == null
+      ? "no_yard"
+      : rev > raw.edit.maxRev
+        ? "rev_moved"
+        : null
+    : null;
 
 /** A command as a game reads it: one off the wire by its own reader (`Game.command`), one of the staff's by `staff`. */
 const readerOf =
@@ -218,7 +230,9 @@ export function played<State, Command, View, Note, Short>(
     };
     const opened: Opened = {
       meets: (raw) => meetsOf(game, current(), commandOf(raw)),
-      attempt: (raw, at) => {
+      attempt: (raw, at, rev) => {
+        const blocked = revRefusal(raw, rev);
+        if (blocked !== null) return { refused: blocked };
         const command = commandOf(raw);
         if (command === null) return { refused: "invalid_command" };
         const before = game.encode(current());

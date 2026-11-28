@@ -6,6 +6,8 @@ import { Effect, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
 import { parseCliArgs } from "../scripts/works-staff.ts";
+import { GAMES, StaffCommand } from "../src/play/games.ts";
+import { Play } from "../src/play/service.ts";
 import { readStaffEdit } from "../src/play/staff-edits.ts";
 import { PlayStore } from "../src/play/store.ts";
 import { editWorks, exportWorks, worksEdits } from "../src/play/works-staff.ts";
@@ -167,6 +169,94 @@ describe("Works staff service", () => {
     expect(decoded?.plots).not.toContain(F.plot("meadow"));
   });
 
+  it("enforces undo maxRev inside the play transaction even when bypassing pre-read", async () => {
+    const first = await services.run(editWorks(alice, { do: "plots", plots: ["meadow"] }, STAFF, false));
+    expect(first.ok).toBe(true);
+    expect(first.editId).not.toBeNull();
+    expect(first.revAfter).not.toBeNull();
+    if (first.editId === null || first.revAfter === null) return;
+    const { editId, revAfter } = first;
+
+    const editRow = await services.run(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        return Option.getOrNull(yield* readStaffEdit(sql, alice, "works", editId));
+      }),
+    );
+    expect(editRow).not.toBeNull();
+    if (!editRow) return;
+
+    // Advance Alice's yard with a player command after the edit was read.
+    const beforePlay = await storedWorks(alice);
+    const yard = beforePlay ? F.decode(beforePlay.state) : null;
+    expect(yard).not.toBeNull();
+    if (!yard) return;
+    const [dx, dy] = yard.land.depot;
+    const playerCmd = await request("alice", "POST", "/v1/game/play/works", {
+      player: alice,
+      commands: [{ id: "p-race", tick: yard.tick, do: "build", kind: "belt", x: dx + 2, y: dy + 2, dir: 0 }],
+    });
+    expect(playerCmd.status).toBe(200);
+    const afterPlayer = await storedWorks(alice);
+    expect(afterPlayer).not.toBeNull();
+
+    // Send a staff-restore with maxRev directly through Play.send (simulating a pre-read race).
+    const batch = await services.run(
+      Effect.gen(function* () {
+        const play = yield* Play;
+        return yield* play.send({ playerId: alice, guest: false }, GAMES.works, [
+          new StaffCommand(
+            "staff:race-undo",
+            { do: "staff-restore", yard: editRow.before, by: dave, name: "Dave" },
+            { by: dave, command: { do: "restore", undo: editId, force: false }, maxRev: revAfter },
+          ),
+        ]);
+      }),
+    );
+    expect(batch.status).toBe("done");
+    if (batch.status === "done") {
+      expect(batch.results).toEqual([{ id: "staff:race-undo", refused: "rev_moved" }]);
+    }
+    // Player's newer belt and rev remain untouched, and no second staff edit row was written.
+    expect(await storedWorks(alice)).toEqual(afterPlayer);
+    expect(await countsInDb(alice)).toEqual({ activity: 0, coins: 0, edits: 1 });
+  });
+
+  it("handles negative placement cost when downgrading a piece in both dry and live runs", async () => {
+    // Unlock grade 3 mills and place one in Alice's yard.
+    const unlocked = await services.run(editWorks(alice, { do: "learn", goals: ["tooling3"] }, STAFF, false));
+    expect(unlocked.ok).toBe(true);
+    const row = await storedWorks(alice);
+    const yard = row ? F.decode(row.state) : null;
+    expect(yard).not.toBeNull();
+    if (!yard) return;
+    const [dx, dy] = yard.land.depot;
+    const grade3Mill = F.packedCode(
+      F.packPrint(F.packPieces([{ kind: F.MILL, x: 0, y: 0, dir: 0, span: 0, grade: 3 }])),
+    );
+    const grade1Mill = F.packedCode(
+      F.packPrint(F.packPieces([{ kind: F.MILL, x: 0, y: 0, dir: 0, span: 0, grade: 1 }])),
+    );
+
+    const built = await services.run(
+      editWorks(alice, { do: "code", code: grade3Mill, x: dx + 2, y: dy + 2, turn: 0, replace: false }, STAFF, false),
+    );
+    expect(built.ok).toBe(true);
+    expect(built.cost).toBeGreaterThan(0);
+
+    const dryDown = await services.run(
+      editWorks(alice, { do: "code", code: grade1Mill, x: dx + 2, y: dy + 2, turn: 0, replace: false }, STAFF, true),
+    );
+    expect(dryDown.ok).toBe(true);
+    expect(dryDown.cost).toBeLessThan(0);
+
+    const liveDown = await services.run(
+      editWorks(alice, { do: "code", code: grade1Mill, x: dx + 2, y: dy + 2, turn: 0, replace: false }, STAFF, false),
+    );
+    expect(liveDown.ok).toBe(true);
+    expect(liveDown.cost).toBeLessThan(0);
+  });
+
   it("dry runs real rules and writes nothing to play_state or play_staff_edits", async () => {
     const before = await storedWorks(alice);
     const dryOk = await services.run(editWorks(alice, { do: "plots", plots: ["meadow", "workings"] }, STAFF, true));
@@ -228,7 +318,7 @@ describe("Works staff service", () => {
   it("rejects staff commands sent over the player HTTP play endpoint", async () => {
     const res = await request("alice", "POST", "/v1/game/play/works", {
       player: alice,
-      commands: [{ id: "hack-1", tick: 0, do: "learn", goals: ["felling"], by: alice, name: "Alice" }],
+      commands: [{ id: "hack-1", tick: 0, do: "staff-learn", goals: ["felling"], by: alice, name: "Alice" }],
     });
     expect(res.status).toBe(400);
     expect(await countsInDb(alice)).toEqual({ activity: 0, coins: 0, edits: 0 });

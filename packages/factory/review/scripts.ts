@@ -224,11 +224,11 @@ export const SCRIPTS: readonly Script[] = [
     // Staff commands through readStaffCommand: learn, plots, pieces, refusal, and restore.
     yard: () => F.create({ seed: 11, tier: 4 }),
     steps: [
-      staff({ do: "learn", goals: ["tooling3"] }),
-      staff({ do: "learn", goals: ["no_such_goal"] }),
-      staff({ do: "plots", plots: ["meadow", "workings"] }),
+      staff({ do: "staff-learn", goals: ["tooling3"] }),
+      staff({ do: "staff-learn", goals: ["no_such_goal"] }),
+      staff({ do: "staff-plots", plots: ["meadow", "workings"] }),
       staff(() => ({
-        do: "pieces",
+        do: "staff-pieces",
         code: F.packedCode(
           F.packPrint(
             F.packPieces([
@@ -241,7 +241,7 @@ export const SCRIPTS: readonly Script[] = [
         turn: 1,
         replace: true,
       })),
-      staff(() => ({ do: "restore", yard: F.FACTORY.encode(F.create({ seed: 11, tier: 4 })) })),
+      staff(() => ({ do: "staff-restore", yard: F.FACTORY.encode(F.create({ seed: 11, tier: 4 })) })),
     ],
   },
 ];
