@@ -175,10 +175,15 @@ export interface Wire {
   readonly segLen: Uint16Array;
   readonly segBlocked: Uint16Array;
   readonly tunnelBlocked: Uint8Array;
+  /**
+   * For each tunnel's row, 1 where something hands into a side of its far mouth (wide mouths): its ways
+   * in take turns, as a joiner's do (`transport/tunnel.ts`). A tunnel fed from behind alone plays as one line.
+   */
+  readonly tunnelTurns: Uint8Array;
   readonly nodeHeadroom: Int16Array;
   readonly nodePull: Uint8Array;
   readonly nodeStepped: Uint8Array;
-  /** Fast (`v > ACROSS`) joiners and splitters with ways in, for end-of-tick fair merge pulls. */
+  /** Fast (`v > ACROSS`) joiners, splitters with ways in and far mouths that take turns, for end-of-tick fair merge pulls. */
   readonly merges: TileList;
   /** Rolling 1..255 tick stamp for `nodeStepped`, so ticks never touch map-sized arrays. */
   phase: number;

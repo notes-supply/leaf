@@ -5,5 +5,5 @@
 export { compileTransport } from "./transport/compile.ts";
 export { carrierRoom, handIntoCarrier, pullMerges, readyCarrier, stepJunction } from "./transport/junction.ts";
 export { stepSegment } from "./transport/line.ts";
-export { stepTunnel } from "./transport/tunnel.ts";
+export { farOnTurn, stepTunnel } from "./transport/tunnel.ts";
 export { type CompiledTransport, type Delivery, LEN_MASK, LOOP_BIT, tileList } from "./transport/shared.ts";

@@ -1,10 +1,11 @@
 /** The tunnel on the page: a hood at each mouth over its belt, the way-in mouth facing in and the far mouth out. */
-import { BACK, LEFT, RIGHT, takes, toward, type Yard } from "@sequoia-leaf/factory";
+import { BACK, KIND_INFO, LEFT, RIGHT, takes, toward, TUNNEL, type Yard } from "@sequoia-leaf/factory";
 import { STONE } from "@sequoia-leaf/kit/palette.ts";
 import { makeCanvas, must } from "@sequoia-leaf/kit/util.ts";
 
 import { type Arms, arms, beltTile, withArm, woodOf } from "../art/belts.ts";
 import { hoodOf } from "../art/hoods.ts";
+import type { StandingPrint } from "../ui/cards.ts";
 import { carries, feeds } from "./carrier.ts";
 import type { Hold, KindPage } from "./kind.ts";
 
@@ -44,6 +45,12 @@ function mouthArms(y: Yard, i: number): Arms {
   return a;
 }
 
+/** The line under a standing tunnel's name: what its rules say, and for a far mouth fed from a side (wide mouths), that its ways take turns. */
+function said(p: StandingPrint): string {
+  const line = p.line ?? KIND_INFO[TUNNEL]?.what ?? "";
+  return p.turns ? `${line} The tunnel and each side take turns.` : line;
+}
+
 export const tunnel: KindPage = {
   picture: ({ m }, grade) => {
     const hood = must(m.hood[hoodOf(grade)]?.[0], "hood");
@@ -65,4 +72,6 @@ export const tunnel: KindPage = {
   line: 3,
   pace: carries,
   says,
+  // A far mouth fed from a side (wide mouths) says that its ways take turns, after what it carries.
+  standing: { said },
 };

@@ -36,6 +36,8 @@ export interface Delivery {
   ) => void;
   readonly roomBeside: (y: Yard, i: number, waiting: Uint8Array) => void;
   readonly takesTurns: (y: Yard, to: number) => boolean;
+  /** Whether the tile at `i` has something finished that it means to hand to the tile at `to` (`wire.ts`'s `ready`). */
+  readonly ready: (y: Yard, i: number, to: number) => boolean;
   readonly nextOf: (y: Yard, i: number) => number;
   readonly wayOut: (y: Yard, i: number, way: number) => number;
   readonly portTo: (y: Yard, i: number, port: number) => number;
@@ -51,6 +53,7 @@ export interface CompiledTransport {
   readonly segLen: Uint16Array;
   readonly segBlocked: Uint16Array;
   readonly tunnelBlocked: Uint8Array;
+  readonly tunnelTurns: Uint8Array;
   readonly nodeHeadroom: Int16Array;
   readonly nodePull: Uint8Array;
   readonly nodeStepped: Uint8Array;

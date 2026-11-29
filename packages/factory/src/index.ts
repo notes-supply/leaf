@@ -88,6 +88,7 @@ export {
   rewire,
   sortWay,
   takes,
+  takesTurns,
   wants,
   wayOut,
   waysOf,
