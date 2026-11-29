@@ -176,7 +176,7 @@ export const dockAt = (id: string): Pt => centre(dockButtons.get(id) ?? $("dock"
 
 function markDock(): void {
   for (const [id, b] of dockButtons) {
-    const lit = G.panel === id || (G.panel === null && G.near === id);
+    const lit = G.panel === id || show.guide?.place === id || (G.panel === null && G.near === id);
     b.classList.toggle("lit", lit);
     if (lit) b.setAttribute("aria-current", "true");
     else b.removeAttribute("aria-current");
@@ -217,6 +217,7 @@ export function openPanel(spec: PanelSpec): void {
   const inside = from !== null && p.contains(from);
   const control = from instanceof HTMLElement && from !== document.body && !inside ? from : null;
   closeCard();
+  hooks.closeGuide();
   tipOff();
   onShut?.();
   const life = scope();
@@ -285,14 +286,18 @@ export function dirtyCovered(): void {
  */
 export function covered(): { top: number; left: number; under: boolean } | null {
   const tray = $("tray");
-  if (!G.panel && tray.hidden) {
+  const guide = document.getElementById("guide");
+  const guiding = guide !== null && !guide.hidden;
+  if (!G.panel && tray.hidden && !guiding) {
     coverCache.box = null;
     coverCache.dirty = false;
     return null;
   }
   if (!coverCache.dirty) return coverCache.box;
   coverCache.dirty = false;
-  const box = G.panel ? $("panel").getBoundingClientRect() : tray.getBoundingClientRect();
+  const node = G.panel ? $("panel") : !tray.hidden ? tray : guide;
+  if (!node) return null;
+  const box = node.getBoundingClientRect();
   coverCache.box = { top: box.top, left: box.left, under: !G.panel || box.width > window.innerWidth * 0.7 };
   return coverCache.box;
 }
@@ -559,6 +564,8 @@ export function initHud(gear: HTMLElement): void {
   const hudScope = scope();
   hudScope.observe($("panel"), "size", dirtyCovered);
   hudScope.observe($("tray"), "size", dirtyCovered);
+  const guideEl = document.getElementById("guide");
+  if (guideEl) hudScope.observe(guideEl, "size", dirtyCovered);
   watch(() => {
     if (!quiet) refresh?.();
   });
@@ -571,7 +578,7 @@ let litFor: string | null = null;
 
 export function tickHud(dt: number): void {
   purse?.tick(dt);
-  const lit = `${G.panel}/${G.near}`;
+  const lit = `${G.panel}/${G.near}/${show.guide?.place ?? ""}`;
   if (lit !== litFor) {
     litFor = lit;
     markDock();

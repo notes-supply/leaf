@@ -50,8 +50,10 @@ export function compose(arrival: Arrival, news: readonly AwayLine[], extra: read
   const lines = [...news, ...townsfolk, ...extra.filter((l) => l !== null), crab];
   return {
     show: arrival.first || arrival.newDay || news.some((l) => l.got !== undefined),
-    title: arrival.first ? "Welcome home" : "Welcome back",
-    sub: arrival.first ? "The guild kept these for you:" : `Gone ${span(arrival.away / 60_000)}. Meanwhile:`,
+    title: arrival.first ? "Welcome to Guild Town" : "Welcome back",
+    sub: arrival.first
+      ? "You made it. Here is what waited for you:"
+      : `Gone ${span(arrival.away / 60_000)}. Meanwhile:`,
     lines,
   };
 }

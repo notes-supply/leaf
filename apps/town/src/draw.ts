@@ -12,7 +12,7 @@ import { R } from "@sequoia-leaf/kit/pix.ts";
 import { bubble, bubbleSize, prompt, promptSize, wrap } from "@sequoia-leaf/kit/signs.ts";
 import { FOOT_X, FOOT_Y, SIT, WALK } from "@sequoia-leaf/kit/skin.ts";
 import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
-import { clamp, type Ctx, dist, makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
+import { clamp, type Ctx, dist, makeCanvas, type Pt, type Rect } from "@sequoia-leaf/kit/util.ts";
 import { isMemberThing } from "@sequoia-leaf/town/things.ts";
 
 import { feet, headOf, onScreen } from "./actors.ts";
@@ -196,6 +196,46 @@ function foundRing(g: Ctx, cx: number, cy: number, front: boolean): void {
   halfRing(g, at.x - cx, at.y - cy, r - 1, (r - 1) * 0.45, CREAM, front);
 }
 
+/** Draws pulsing gold brackets around a world box. */
+function drawBrackets(g: Ctx, r: Rect, cx: number, cy: number, arm: number): void {
+  const breathe = Math.sin(G.t * 6) > 0 ? 1 : 0;
+  const x0 = Math.round(r.x) - cx - 2 + breathe;
+  const y0 = Math.round(r.y) - cy - 2 + breathe;
+  const x1 = Math.round(r.x + r.w) - cx + 1 - breathe;
+  const y1 = Math.round(r.y + r.h) - cy + 1 - breathe;
+  R(g, x0, y0, arm, 1, GOLD[2]);
+  R(g, x0, y0, 1, arm, GOLD[2]);
+  R(g, x1 - arm + 1, y0, arm, 1, GOLD[2]);
+  R(g, x1, y0, 1, arm, GOLD[2]);
+  R(g, x0, y1, arm, 1, GOLD[2]);
+  R(g, x0, y1 - arm + 1, 1, arm, GOLD[2]);
+  R(g, x1 - arm + 1, y1, arm, 1, GOLD[2]);
+  R(g, x1, y1 - arm + 1, 1, arm, GOLD[2]);
+}
+
+/** Draws the hover brackets and, while the town guide is open, its highlight brackets and arrow. */
+function drawOverlay(g: Ctx, cx: number, cy: number): void {
+  if (show.guide) {
+    const { box, ring } = show.guide;
+    const pulse = 8 + Math.sin(G.t * 5);
+    pixelRing(g, ring.x - cx, ring.y - cy, pulse, pulse * 0.45, GOLD[2]);
+    pixelRing(g, ring.x - cx, ring.y - cy, pulse - 1, (pulse - 1) * 0.45, CREAM);
+    drawBrackets(g, box, cx, cy, 4);
+    const x = Math.round(box.x + box.w / 2) - cx;
+    const py = Math.round(box.y) - cy - 5 + Math.round(Math.sin(G.t * 5) * 1.5);
+    R(g, x - 4, py - 5, 9, 2, INK);
+    R(g, x - 3, py - 3, 7, 1, INK);
+    R(g, x - 2, py - 2, 5, 1, INK);
+    R(g, x - 1, py - 1, 3, 1, INK);
+    R(g, x, py, 1, 1, INK);
+    R(g, x - 3, py - 4, 7, 1, GOLD[2]);
+    R(g, x - 2, py - 3, 5, 1, GOLD[2]);
+    R(g, x - 1, py - 2, 3, 1, CREAM);
+    R(g, x, py - 1, 1, 1, CREAM);
+  }
+  if (show.hover) drawBrackets(g, show.hover, cx, cy, 3);
+}
+
 /** A whole place as it is this moment, small. */
 export function drawPicture(pic: Picture): HTMLCanvasElement {
   const { buf, dusk } = ensureDrawBuffers();
@@ -284,22 +324,7 @@ export function drawPicture(pic: Picture): HTMLCanvasElement {
   }
   g.globalAlpha = 1;
 
-  if (show.hover) {
-    const r = show.hover;
-    const breathe = Math.sin(G.t * 6) > 0 ? 1 : 0;
-    const x0 = Math.round(r.x) - cx - 2 + breathe;
-    const y0 = Math.round(r.y) - cy - 2 + breathe;
-    const x1 = Math.round(r.x + r.w) - cx + 1 - breathe;
-    const y1 = Math.round(r.y + r.h) - cy + 1 - breathe;
-    R(g, x0, y0, 3, 1, GOLD[2]);
-    R(g, x0, y0, 1, 3, GOLD[2]);
-    R(g, x1 - 2, y0, 3, 1, GOLD[2]);
-    R(g, x1, y0, 1, 3, GOLD[2]);
-    R(g, x0, y1, 3, 1, GOLD[2]);
-    R(g, x0, y1 - 2, 1, 3, GOLD[2]);
-    R(g, x1 - 2, y1, 3, 1, GOLD[2]);
-    R(g, x1, y1 - 2, 1, 3, GOLD[2]);
-  }
+  drawOverlay(g, cx, cy);
   if (out > 0) {
     g.globalAlpha = out;
     g.fillStyle = INK;

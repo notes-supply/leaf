@@ -201,6 +201,8 @@ export const show: {
    * the next step decides).
    */
   found: { a: Actor; until: number; glide: boolean | null } | null;
+  /** The active step of the new-player town guide, when open: where the camera focuses and what is highlighted. */
+  guide: { readonly at: Pt; readonly ring: Pt; readonly box: Rect; readonly place: PlaceId } | null;
 } = {
   prompt: null,
   promptT: 0,
@@ -211,6 +213,7 @@ export const show: {
   pointed: null,
   card: null,
   found: null,
+  guide: null,
 };
 
 /**
@@ -237,6 +240,8 @@ export const hooks: {
   tell: (name: string) => void;
   /** The guild's raid parties and wars, as the guild has them (`guild.deeds`). */
   deeds: () => Deeds;
+  /** Closes the new-player town guide if it is currently open. */
+  closeGuide: () => void;
 } = {
   visit: () => undefined,
   feed: () => undefined,
@@ -244,6 +249,7 @@ export const hooks: {
   groveBanner: () => null,
   tell: () => undefined,
   deeds: () => ({ moments: [], day: { from: 0, party: 0, war: 0 } }),
+  closeGuide: () => undefined,
 };
 
 /**

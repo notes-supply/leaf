@@ -495,6 +495,38 @@
         align-items: flex-start;
       }
 
+      /* New-player town guide: sits cleanly above the dock so the highlighted place stays in view. */
+      #guide {
+        position: fixed;
+        z-index: 10;
+        left: 50%;
+        translate: -50% 0;
+        bottom: calc(var(--dock) + var(--u) * 4);
+        width: min(calc(var(--u) * 195), calc(100vw - var(--edge) * 2));
+        box-sizing: border-box;
+      }
+      #guide .guide-head {
+        align-items: center;
+        gap: calc(var(--u) * 3);
+      }
+      #guide .guide-title {
+        display: flex;
+        align-items: baseline;
+        gap: calc(var(--u) * 3);
+        flex-wrap: wrap;
+        min-width: 0;
+      }
+      #guide .guide-body {
+        margin: calc(var(--u) * 3) 0;
+      }
+      #guide .guide-foot {
+        gap: calc(var(--u) * 2);
+      }
+      .guide-replay {
+        flex-wrap: wrap;
+        gap: calc(var(--u) * 3);
+      }
+
       /* Arrival: the letter, to one side so the member can watch themselves walk in through the gate. */
       #arrival {
         position: fixed;
@@ -872,6 +904,7 @@
       }
       .inside #panel,
       .inside #card,
+      .inside #guide,
       .inside #tray {
         display: none;
       }
@@ -982,6 +1015,15 @@
         #tray .bar .t {
           display: none;
         }
+        /* Four Settings tabs (Sound, Keys, Account, Guide) sit tighter on narrow screens so none clip. */
+        .k-settings > .k-tabs {
+          padding: calc(var(--u) * 3) calc(var(--u) * 3) 0;
+        }
+        .k-settings > .k-tabs > .k-btn {
+          flex: 1 1 auto;
+          min-width: 0;
+          padding-inline: calc(var(--u) * 2);
+        }
       }
       /* Asked for less motion: what only decorates holds still (the keeper's nod, the sign, a panel sliding in, the letter's lines, the bars making way for a game). */
       @media (prefers-reduced-motion: reduce) {
@@ -1012,6 +1054,7 @@
     <div id="tray" class="k-shelf" aria-label="Storage" hidden></div>
     <aside id="panel" class="k-panel" aria-labelledby="panel-title" tabindex="-1" hidden></aside>
     <div id="card" class="k-plaque" hidden></div>
+    <section id="guide" class="k-paper k-rise" hidden></section>
     <div id="arrival" hidden></div>
     <div id="door" class="k-call-keep" hidden></div>
     <div id="grove" hidden></div>
