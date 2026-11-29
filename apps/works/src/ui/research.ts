@@ -191,11 +191,9 @@ function drawRows(sc: Scope, tasks: readonly (() => void)[]): void {
   rows();
 }
 
-/** How far the panel is scrolled, read before anything of its tree is moved. An empty panel has no scroll offset to measure. */
-const scrolled = (body: HTMLElement): number => (body.firstChild ? body.scrollTop : 0);
-
-/** Rebuilding the tree keeps the reader’s place (`top`, read by `scrolled` before the cards kept were moved into the new tree). */
-function replaceRows(body: HTMLElement, kids: HTMLElement[], top: number): void {
+/** Rebuilding the tree keeps the reader’s place. An empty panel has no scroll offset to measure. */
+function replaceRows(body: HTMLElement, kids: HTMLElement[]): void {
+  const top = body.firstChild ? body.scrollTop : 0;
   body.replaceChildren(...kids);
   if (top) body.scrollTop = top;
 }
@@ -210,8 +208,6 @@ export function researchScreen(body: HTMLElement, life: Scope): () => void {
   let said = "";
 
   const draw = (p: ReturnType<typeof researchPrint>): void => {
-    // Before the cards kept are taken out of the tree on show: without them it is shorter, and the browser would cut the offset down.
-    const top = scrolled(body);
     live = [];
     pace = null;
     said = "";
@@ -279,7 +275,7 @@ export function researchScreen(body: HTMLElement, life: Scope): () => void {
     for (const o of p.todo) if (parent(o.goal) === undefined) kids.push(...branch(o));
     // 4. What is known.
     if (p.known.length > 0) kids.push(...foldedList("known", "Known", el("div", "goals-done"), p.known));
-    replaceRows(body, kids, top);
+    replaceRows(body, kids);
     drawRows(drawings(p), tasks);
   };
   const shape = shows(researchPrint, draw);
