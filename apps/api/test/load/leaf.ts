@@ -20,13 +20,21 @@
  *   behind the yard longest unwritten was, sampled each second.
  *
  * `LIVE_MOST_PLAYERS` in the environment sets how many players Live holds at once, as it does for
- * Leaf itself, so that more walkers than that can be let in to see what they cost.
+ * Leaf itself, so that more walkers than that can be let in to see what they cost. `LOAD_DB` names a
+ * database file to use in place of memory (made anew), so that SQLite's writes reach a disk as they
+ * do in production; `LOAD_YARDS` a folder of kept yards (`*.json`, as `play_state.state` holds them)
+ * to give the owners and the cold yards in turn, in place of the staged one.
+ *
+ * Each phase also counts the thread's holds: a timer asked for every millisecond, and how late it
+ * came, each time it was 5 ms late or more.
  *
  * SIGTERM or Ctrl-C stops it.
  */
+import { readdirSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 
-import { FACTORY, here } from "@sequoia-leaf/factory";
+import { decode, FACTORY, here, type Yard } from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
@@ -76,6 +84,8 @@ class Phase {
   rss = 0;
   /** How far behind the yard longest unwritten was, in seconds, each second. */
   readonly behind: number[] = [];
+  /** Each hold of the thread of 5 ms or more: how long, when (in seconds into the phase), and when it ended (Unix ms, to find it in a profile). */
+  readonly holds: { ms: number; at: number; ended: number }[] = [];
   readonly name: string;
   constructor(name: string) {
     this.name = name;
@@ -111,6 +121,12 @@ class Phase {
           },
         ]),
       ),
+      holds: {
+        ...Object.fromEntries(
+          [5, 10, 25, 50, 100].map((least) => [`${least}ms`, this.holds.filter((h) => h.ms >= least).length]),
+        ),
+        longest: this.holds.toSorted((a, b) => b.ms - a.ms).slice(0, 8),
+      },
       cpu_of_one_core: `${(((cpu.user + cpu.system) / 1e6 / seconds) * 100).toFixed(0)}%`,
       live_ticks: {
         n: this.ticks.length,
@@ -133,6 +149,12 @@ class Phase {
   }
 }
 
+/** A database file to begin with none at, its WAL and shared memory gone too. */
+function anew(path: string): string {
+  for (const end of ["", "-wal", "-shm"]) rmSync(`${path}${end}`, { force: true });
+  return path;
+}
+
 let phase = new Phase("start");
 const ended: ReturnType<Phase["end"]>[] = [];
 const leaf = testLeaf(
@@ -143,7 +165,7 @@ const leaf = testLeaf(
     set now(_: number) {},
   },
   fetcher,
-  {},
+  process.env["LOAD_DB"] === undefined ? {} : { databasePath: anew(process.env["LOAD_DB"]) },
   {
     meter: (times) => phase.jobs.push(times),
     liveMeter: (times) => phase.ticks.push(times),
@@ -152,10 +174,21 @@ const leaf = testLeaf(
 );
 
 // The yards: the owners' written a minute ago, and the cold ones eight hours ago, each as if its
-// owner left then.
-const yard = staged("large");
-yard.seen = here(yard);
+// owner left then; the staged one, or those in `LOAD_YARDS` in turn.
+const folder = process.env["LOAD_YARDS"];
+const yards: Yard[] =
+  folder === undefined
+    ? [staged("large")]
+    : readdirSync(folder)
+        .filter((name) => name.endsWith(".json"))
+        .toSorted()
+        .flatMap((name) => decode(readFileSync(join(folder, name), "utf8")) ?? []);
+if (yards.length === 0) throw new Error(`No yard in ${folder} reads`);
+let given = 0;
 const keep = (owner: string, at: number) => {
+  const yard = yards[given++ % yards.length];
+  if (yard === undefined) throw new Error("No yard to give");
+  yard.seen = here(yard);
   yard.at = at;
   const kept = FACTORY.encode(yard);
   return leaf.run(
@@ -190,6 +223,22 @@ setInterval(() => {
     return undefined;
   });
 }, 1000);
+
+// The thread's holds: a timer asked for every millisecond, and how late it came.
+const late = () => {
+  const asked = performance.now();
+  setTimeout(() => {
+    const held = performance.now() - asked - 1;
+    if (held >= 5)
+      phase.holds.push({
+        ms: Number(held.toFixed(1)),
+        at: Number(((asked - phase.began) / 1000).toFixed(2)),
+        ended: Math.round(performance.timeOrigin + performance.now()),
+      });
+    late();
+  }, 1);
+};
+late();
 
 let swept: { began: number; took: number | null } | null = null;
 const json = (body: unknown) => Effect.succeed(HttpServerResponse.jsonUnsafe(body));
