@@ -80,8 +80,8 @@ describe("the planner", () => {
     ]);
   });
 
-  test("a line of belt of each grade, fed flat out, carries what the planner says: a minute over the whole ticks a thing takes across a tile", () => {
-    expect([1, 2, 3].map(F.carried)).toEqual([1, 2, 3].map((g) => F.MINUTE / Math.ceil(8 / (F.PACE[g] ?? 1))));
+  test("a line of belt of each grade, fed flat out, carries what the planner says: grades I to III as before nine grades, 150, 225 and 300 a minute", () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9].map(F.carried)).toEqual([150, 225, 300, 450, 600, 900, 1200, 1800, 2400]);
     for (const grade of [1, 2, 3])
       // Fed by a crate, and through a splitter, a joiner or a sorter of the same grade, each of which hands on at a belt's pace.
       for (const first of ["belt", "splitter", "joiner", "sorter"] as const) {

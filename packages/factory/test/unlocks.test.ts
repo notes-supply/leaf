@@ -89,7 +89,7 @@ describe("what is unlocked", () => {
         if (more.length > 1)
           expect(e.says).toContain(`${num(more[0] ?? 0)} ${F.STUDY === e.kind ? "folios" : "items"} /min`);
       }
-    expect(F.gradeSays(F.BELT, 2)).toStartWith("Carries up to 200 items /min, up from 150. A tile costs ");
+    expect(F.gradeSays(F.BELT, 2)).toStartWith("Carries up to 225 items /min, up from 150. A tile costs ");
     expect([1, 2, 3].map(F.numeral)).toEqual(["I", "II", "III"]);
   });
 

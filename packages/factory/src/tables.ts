@@ -9,6 +9,7 @@
  */
 import { GROW, type GrowInfo } from "./content/grow.ts";
 import { ITEM, type ItemName, ITEMS, type Wants } from "./content/items.ts";
+import { ladderDone } from "./content/lines.ts";
 import { BLUEPRINT, BUFFER, GRADES, TICKS } from "./content/machines.ts";
 export { ACROSS } from "./content/machines.ts";
 import { MIXES } from "./content/mixes.ts";
@@ -567,6 +568,7 @@ function tierOf(done: Uint8Array): number {
 export function openOf(goals: readonly Goal[]): Open {
   const done = new Uint8Array(GOALS.length);
   for (const g of goals) done[g] = 1;
+  ladderDone(done, goalNamed);
   const kinds = new Uint8Array(KIND_COUNT);
   const recipes = Uint8Array.from(ALL_ITEMS, (n) => (LOCKED.has(n) ? 0 : 1));
   const plots = new Uint8Array(PLOT_IDS.length);

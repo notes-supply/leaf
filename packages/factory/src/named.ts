@@ -224,7 +224,7 @@ function hasCarrierAt4(y: Yard, rec: Rec): boolean {
 
 /**
  * Whether a yard requires version 14 (`TRANSPORT`): a piece above grade 4 anywhere, a carrying piece
- * at grade 4 (which `v <= 13` promotes to grade 5 on read), or any carried/tunnel item whose
+ * at grade 4 (which `v <= 13` promotes to grade 8 on read), or any carried/tunnel item whose
  * progress in twenty-fourths is not divisible by 3 (encoded with bit 7 set in `cells.ts`).
  */
 export function needsTransport(y: Yard, rec: Rec, pieces: readonly KeptPiece[]): boolean {
@@ -236,7 +236,8 @@ export const isGoalAt10 = (id: string): boolean => AT_10.goals.has(id);
 
 /**
  * The grade of a piece kept: as it says, or where it says none, the first; an `UNGRADED` splitter,
- * joiner or sorter goes at `top`; and a `v <= 13` carrying piece at grade 4 (old 600/min) promotes to grade 5.
+ * joiner or sorter goes at `top`; and a `v <= 13` carrying piece at grade 4 (old 600/min, the Star
+ * look) goes at grade 8, which `lines4` unlocks now and is drawn in the same look.
  */
 export function regraded(
   k: number,
@@ -247,7 +248,7 @@ export function regraded(
   top: () => number,
 ): number {
   const g = grade ?? (ungraded && regradedKinds[k] === 1 ? top() : 1);
-  return preTransport && CARRIES[k] === 1 && g === 4 ? 5 : g;
+  return preTransport && CARRIES[k] === 1 && g === 4 ? 8 : g;
 }
 
 /**

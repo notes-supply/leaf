@@ -411,7 +411,7 @@ describe("a tunnel through a deep culvert", () => {
     // Its Raise says what grade II of it costs, as the card's text for that grade does.
     expect([p.machine.span, gradeSays(kind("tunnel"), 2, p.machine.span)]).toEqual([
       12,
-      "Carries up to 200 items /min, up from 150. Costs 52 Coins.",
+      "Carries up to 225 items /min, up from 150. Costs 52 Coins.",
     ]);
     // From its far mouth alike.
     expect(printOf(tileRef(at(w, ...xy(6, -5))))).toMatchObject({ machine: { price: 26 }, refund: 26 });

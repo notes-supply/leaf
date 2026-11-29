@@ -4,7 +4,7 @@ import { STONE } from "@sequoia-leaf/kit/palette.ts";
 import { makeCanvas, must } from "@sequoia-leaf/kit/util.ts";
 
 import { type Arms, arms, beltTile, withArm, woodOf } from "../art/belts.ts";
-import { lookOf } from "../art/machines.ts";
+import { hoodOf } from "../art/machines.ts";
 import { carries, feeds } from "./carrier.ts";
 import type { Hold, KindPage } from "./kind.ts";
 
@@ -46,20 +46,20 @@ function mouthArms(y: Yard, i: number): Arms {
 
 export const tunnel: KindPage = {
   picture: ({ m }, grade) => {
-    const hood = must(m.hood[lookOf(grade)]?.[0], "hood");
+    const hood = must(m.hood[hoodOf(grade)]?.[0], "hood");
     const { c, g } = makeCanvas(18, 20);
     g.drawImage(beltTile(arms(0, 0, 1, 0), 0, 5, woodOf(grade)), 1, 3);
     g.drawImage(hood.c, 0, 0);
     return c;
   },
   draw(art, _y, at) {
-    const s = art.m.hood[at.look]?.[at.span > 0 ? at.d : BACK[at.d]];
+    const s = art.m.hood[hoodOf(at.grade)]?.[at.span > 0 ? at.d : BACK[at.d]];
     if (s) at.stand(s, at.cx, at.foot + 1, at.z - 2, at.a);
     return at.foot - 16;
   },
   arms: mouthArms,
   aimArms: (d) => withArm(0, BACK[d], 1),
-  far: (art, grade, d) => art.m.hood[lookOf(grade)]?.[BACK[d]],
+  far: (art, grade, d) => art.m.hood[hoodOf(grade)]?.[BACK[d]],
   mapMark: STONE[3],
   dock: 3,
   line: 3,
