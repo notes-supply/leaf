@@ -534,8 +534,10 @@ command of its own: the Activity's entry point command (`launch`) shows only in
 Discord's App Launcher, never in the `/` menu. Each launch is logged
 (`discord_launch`: Discord's answer, where it was asked, through which install);
 should Discord refuse to open Leaf there, the player is told so. After `/leaf`, Leaf
-posts a card in the channel ("<who> is playing Leaf.", a mention that pings
-nobody) with Join, which opens Leaf for whoever presses it.
+posts an invitation in the channel (Leaf's icon, "<who> is playing Leaf.", a
+mention that pings nobody) with Play, which opens Leaf for whoever presses it.
+Discord posts its own invitation only for its entry point command, which shows
+in `/` only for players who added Leaf to their own apps.
 
 **The old saves.** Before the games were Leaf's, each page kept its game in
 the browser and copied it to a save per slot (`saves`, with earlier copies in
