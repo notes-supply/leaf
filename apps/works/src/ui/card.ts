@@ -33,7 +33,8 @@ import { S, toolHooks, toPage } from "../state.ts";
 import { flipAt, hold, pickFrom, raiseAt, setTool, takeAway, turnAt, usable, wayAt } from "../tools.ts";
 import { fellAt } from "../trees.ts";
 import { doNow } from "../yard.ts";
-import { cardOf, type Hands } from "./cards.ts";
+import { cardOf, type Face, type Hands, rowFace } from "./cards.ts";
+import { setFaces } from "./goal.ts";
 import { togglePanel } from "./panels.ts";
 import { printOf } from "./prints.ts";
 import { itemRef, plotRef, tileRef } from "./refs.ts";
@@ -112,9 +113,20 @@ const HANDS: Hands = {
   },
 };
 
-/** Says what every kind of thing in the yard is: each card drawn from its print. */
+/** The art the cards are drawn with, once the page has it (`initCard`). */
+const drawn: { art: Art | null } = { art: null };
+
+/** What a row of a list shows of a thing, from its print: its name and picture as its card has them, and nothing else of the card. */
+export function rowFaceOf(ref: string): Face | null {
+  const p = printOf(ref);
+  return p && drawn.art && rowFace(drawn.art, p, HANDS, rowFaceOf);
+}
+
+/** Says what every kind of thing in the yard is: each card drawn from its print, and each row of a list from its print's face. */
 export function initCard(art: Art): void {
   sheetsWhere(SMALL);
+  drawn.art = art;
+  setFaces(rowFaceOf);
   for (const kind of ["item", "machine", "tile", "plot", "node", "order", "tool", "perk", "tier", "gift"]) {
     register(kind, (id) => {
       const p = printOf(`${kind}:${id}`);

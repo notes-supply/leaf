@@ -947,67 +947,9 @@ const pennant = (west: boolean): Sprite => {
 
 // ---------- the set ----------
 
-export interface Machines {
-  /** gnome[hat][pose]. */
-  gnome: Sprite[][];
-  gnomeLeft: Sprite[][];
-  /** waddle[hat][carrying ? 1 : 0][step]: a gnome walking, two steps, empty-handed or with his arms up. */
-  waddle: Sprite[][][];
-  /** The rake a gatherer of the second grade keeps stood beside him, and the same on his other side. */
-  rake: Sprite;
-  rakeLeft: Sprite;
-  basket: Canvas;
-  /** The wheelbarrow a gatherer of the third grade has in his basket's place, its handles to the left, and turned. */
-  barrow: Canvas;
-  barrowLeft: Canvas;
-  /**
-   * What has a grade is drawn in two looks, `[0]` as the first grade and `[1]` with the brass of the
-   * second and third (`lookOf`). Each mill face, cold first and then the steps of its work:
-   * saw[look][step].
-   */
-  saw: Sprite[][];
-  kiln: Sprite[][];
-  press: Sprite[][];
-  bench: Sprite[][];
-  /** workshop[look][lit ? 1 : 0][step]. */
-  workshop: Sprite[][][];
-  /** study[look][state]: unlit, lit with nothing to study, and the three steps of a page turned. */
-  study: Sprite[][];
-  /** stop[cart]: its cart waiting empty, waiting with a load, rolling under, gone, and coming back. */
-  stop: Sprite[];
-  /** pylon[tall ? 1 : 0][light: 0 out, 1 dim, 2 bright]. */
-  pylon: Sprite[][];
-  wheel: Sprite[];
-  boiler: Sprite[];
-  /** hood[look][side]: the three looks, the fourth grade's (`grade4.ts`), then the line grades' (`hoods.ts`, `hoodOf`). */
-  hood: Sprite[][];
-  /** splitter[dir] and joiner[dir]: what marks the tile, pointing each way. */
-  splitter: Canvas[];
-  joiner: Canvas[];
-  /** heads[way][dir]: one arrowhead of a splitter pointing `dir`, by itself: the way ahead, to the left, to the right. */
-  heads: Canvas[][];
-  vane: Canvas[];
-  /** pointer[dir], dim and bright. */
-  pointer: Canvas[];
-  pointerLit: Canvas[];
-  /** crate[big ? 1 : 0][open ? 1 : 0]. */
-  crate: Sprite[][];
-  depot: Sprite;
-  /** The depot's brass flywheel, for when the plan is bought. */
-  fly: Canvas[];
-  flag: Sprite[];
-  /** pennant[side]: a splitter's flag on the way it puts first, standing on that side of its tile (`FLAG_AT`). */
-  pennant: Sprite[];
-  gate: Sprite;
-  fenceAcross: Sprite;
-  fenceDown: Sprite;
-  /**
-   * The mark every piece of the second grade wears in the top-left corner of its tile, the two of the
-   * third and the three of the fourth: pips[0], pips[1] and pips[2]. Lines wear none: their look
-   * tells their grade.
-   */
-  pips: Canvas[];
-}
+import type { Machines } from "./machine-set.ts";
+
+export type { Machines };
 
 /**
  * Which of a graded piece's looks a grade is drawn in: wood, wood with brass, iron with brass, or for
@@ -1042,29 +984,40 @@ function pips(marks: number): Canvas {
 
 const mirror = (s: Sprite): Sprite => ({ c: flipped(s.c), ax: s.c.width - s.ax, ay: s.ay });
 
-export function makeMachines(): Machines {
-  const poses = [0, 1, 2, 3, 4];
-  const gnomes = HATS.map((hat) => poses.map((p) => gnome(hat, p)));
+/** The set, made in four steps (`steps.ts`): the gnomes, the mills, the buildings, and the marks and the rest. */
+export function* makeMachines(): Generator<void, Machines> {
+  const gnomes = HATS.map((hat) => [0, 1, 2, 3, 4].map((p) => gnome(hat, p)));
+  const waddle = HATS.map((hat) => [0, 3].map((pose) => [gnome(hat, pose, 1), gnome(hat, pose, 2)]));
+  yield;
+  const saws = LOOKS.map((grade) => [0, 1, 2].map((s) => saw(s, grade)));
+  const kilns = LOOKS.map((grade) => [0, 1, 2, 3].map((s) => kiln(s, grade)));
+  const presses = LOOKS.map((grade) => [0, 1, 2].map((s) => press(s, grade)));
+  const benches = LOOKS.map((grade) => [0, 1, 2].map((s) => bench(s, grade)));
+  yield;
+  const shops = LOOKS.map((grade) => [false, true].map((lit) => [0, 1].map((s) => workshop(lit, s, grade))));
+  const studies = LOOKS.map((grade) => [0, 1, 2, 3, 4].map((state) => study(state, grade)));
+  const hoods = [...[...LOOKS, 4].map((grade) => [0, 1, 2, 3].map((side) => hood(side, grade))), ...lineHoods(hood)];
+  yield;
   return {
     gnome: gnomes,
     gnomeLeft: gnomes.map((row) => row.map(mirror)),
-    waddle: HATS.map((hat) => [0, 3].map((pose) => [gnome(hat, pose, 1), gnome(hat, pose, 2)])),
+    waddle,
     rake: spr(bitmap(RAKE, PAL), 3, RAKE.length),
     rakeLeft: mirror(spr(bitmap(RAKE, PAL), 3, RAKE.length)),
     basket: outlined(bitmap(BASKET, PAL), INK),
     barrow: outlined(bitmap(BARROW, PAL), INK),
     barrowLeft: flipped(outlined(bitmap(BARROW, PAL), INK)),
-    saw: LOOKS.map((grade) => [0, 1, 2].map((s) => saw(s, grade))),
-    kiln: LOOKS.map((grade) => [0, 1, 2, 3].map((s) => kiln(s, grade))),
-    press: LOOKS.map((grade) => [0, 1, 2].map((s) => press(s, grade))),
-    bench: LOOKS.map((grade) => [0, 1, 2].map((s) => bench(s, grade))),
-    workshop: LOOKS.map((grade) => [false, true].map((lit) => [0, 1].map((s) => workshop(lit, s, grade)))),
-    study: LOOKS.map((grade) => [0, 1, 2, 3, 4].map((state) => study(state, grade))),
+    saw: saws,
+    kiln: kilns,
+    press: presses,
+    bench: benches,
+    workshop: shops,
+    study: studies,
     stop: [0, 1, 2, 3, 4].map(stop),
     pylon: [false, true].map((tall) => [0, 1, 2].map((l) => pylon(tall, l))),
     wheel: [0, 1, 2, 3].map(wheel),
     boiler: [0, 1, 2].map(boiler),
-    hood: [...[...LOOKS, 4].map((grade) => [0, 1, 2, 3].map((side) => hood(side, grade))), ...lineHoods(hood)],
+    hood: hoods,
     splitter: eachWay(SPLITTER),
     joiner: eachWay(JOINER),
     heads: HEADS.map(([top, foot]) =>

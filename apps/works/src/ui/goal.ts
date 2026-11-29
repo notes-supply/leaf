@@ -31,7 +31,7 @@ import {
   type Unlock,
   unlockedBy,
 } from "@sequoia-leaf/factory";
-import { describe, link } from "@sequoia-leaf/kit/card.ts";
+import { describe, type Description, link } from "@sequoia-leaf/kit/card.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { coinsText, whole } from "@sequoia-leaf/kit/say.ts";
 
@@ -49,10 +49,19 @@ const SLOT = { row: 14, head: 18 } as const;
  * machine is known by its head). Nothing for a thing with no card.
  */
 function pictureOf(ref: string | null, size: number): Node | null {
-  const art = ref === null ? null : (describe(ref)?.icon ?? null);
+  const art = ref === null ? null : (faces.of(ref)?.icon ?? null);
   if (art instanceof HTMLCanvasElement)
     return Math.max(art.width, art.height) * 2 <= size ? pic(art, 2) : fitted(art, size, size);
   return art instanceof Element ? art.cloneNode(true) : null;
+}
+
+/**
+ * A row's name and picture for a thing, as its card has them: until the page says how to make just
+ * those (`setFaces`, from its prints), its whole card's.
+ */
+const faces: { of: (ref: string) => Pick<Description, "name" | "icon"> | null } = { of: describe };
+export function setFaces(of: typeof faces.of): void {
+  faces.of = of;
 }
 
 /** A goal's own picture, as its head shows it, at most `size` across; nothing for a goal with none. */
@@ -113,7 +122,7 @@ function list(
 ): Listed {
   const names = opts.names ?? true;
   const live: (() => void)[] = [];
-  const nameOf = (line: Line): string => line.name ?? describe(line.ref)?.name ?? "";
+  const nameOf = (line: Line): string => line.name ?? faces.of(line.ref)?.name ?? "";
   // Every row holds, unseen, each name in the list and the widest count it can show (`shadows`).
   const allNames = names ? lines.map(nameOf) : [];
   const widest = lines.flatMap((line) => {

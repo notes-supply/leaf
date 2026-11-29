@@ -405,7 +405,7 @@ const BUILD: Record<PanelId, (art: Art, body: HTMLElement, life: Scope) => () =>
   orders,
   board,
   tier: (_art, body) => tierScreen(body),
-  research: (_art, body) => researchScreen(body),
+  research: (_art, body, life) => researchScreen(body, life),
   depot: (art, body) => sheet(art, body),
   power: powerBook,
 };
