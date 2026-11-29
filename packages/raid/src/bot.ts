@@ -22,7 +22,7 @@ import {
   isFinishedId,
 } from "./content/items.ts";
 import { holdItem } from "./content/recipes.ts";
-import { ECONOMY, MAX_LEVEL } from "./content/rooms.ts";
+import { ECONOMY, MAX_LEVEL, mostResolve } from "./content/rooms.ts";
 import { isToolId, type RackItem, type ToolId } from "./content/tools.ts";
 import { stepFor, type TraitId, traitNumber } from "./content/traits.ts";
 import type { RuleId } from "./content/wilds.ts";
@@ -202,9 +202,12 @@ function bestParty(cat: Catalog, habit: Habit, all: readonly Piece[], chairs: nu
   return party;
 }
 
+/** Whether a run has no more than `fifths` fifths of its most health left: 8 of the raid's 20 is two fifths, 40 of versus's 100. */
+const downTo = (run: RunView, fifths: number): boolean => run.resolve * 5 <= mostResolve(run.versus) * fifths;
+
 const floorOf = (run: RunView, habit: Habit): number => {
   // Near the end, or near going home, there is nothing to save for. An endless run has no end.
-  if (run.room >= lastRoom(run) - 1 || run.resolve <= 8) return 0;
+  if (run.room >= lastRoom(run) - 1 || downTo(run, 2)) return 0;
   return habit.keeps[Math.min(2, Math.floor(run.room / 5))] ?? 0;
 };
 
@@ -252,7 +255,7 @@ function likesBoon(run: RunView, habit: Habit, boon: BoonId): number {
     if (stepFor(catalogOf(run), kin, count + 1) > stepFor(catalogOf(run), kin, count)) score += 5;
     score *= habit.taste[kin] ?? 1;
   }
-  if (boon === "blanket" && run.resolve <= 12) score += 3;
+  if (boon === "blanket" && downTo(run, 3)) score += 3;
   if (boon === "deeppockets" && habit.levels === "keen") score += 3;
   if ((boon === "regular" || boon === "widestall") && habit.rustles > 4) score += 3;
   if (boon === "smallfry")

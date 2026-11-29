@@ -3,7 +3,7 @@
  * clock's words, the players down the side, whom the member faces, the carousel's turn, a place in
  * words, and what a room paid. Nothing here reads a clock: `now` is Leaf's, given.
  */
-import { catalogOf, ECONOMY, type FightResult, figureIn, refusalText, type RunView } from "@sequoia-leaf/raid";
+import { catalogOf, type FightResult, figureIn, refusalText, type RunView, VERSUS } from "@sequoia-leaf/raid";
 import { CHAIRS, SITTING_REFUSALS, waitingOn } from "@sequoia-leaf/raid/sitting/sitting.ts";
 import type { SeatView, SittingView } from "@sequoia-leaf/raid/sitting/view.ts";
 
@@ -87,7 +87,7 @@ export interface PlayerRow {
   seat: number;
   name: string;
   resolve: number;
-  /** The health bar's fill, from 0 to 1 of the health a run starts with. */
+  /** The health bar's fill, from 0 to 1 of the 100 every seat at a table starts with. */
   fill: number;
   /** Out, and in what place; null while in. */
   place: number | null;
@@ -103,7 +103,7 @@ export function playerRows(view: SittingView): PlayerRow[] {
     seat: i,
     name: seatName(seat),
     resolve: Math.max(0, seat.resolve),
-    fill: Math.min(1, Math.max(0, seat.resolve / ECONOMY.resolve)),
+    fill: Math.min(1, Math.max(0, seat.resolve / VERSUS.health)),
     place: seat.place,
     you: i === view.you,
     facing: mine?.faces === i,

@@ -44,7 +44,7 @@ import { eraOf, LAST_ERA, LEGACY_ERA, RELEASES } from "./releases.ts";
 const figuresOfTier = (tier: Tier, cat = catalogAt(LEGACY_ERA)): readonly FigureId[] =>
   available(cat, { for: "carousel", tier });
 import { CAT } from "../testkit.ts";
-import { BOSS_ROOMS, ECONOMY, MAX_LEVEL, ROOMS, sellPrice, STALL_ODDS, TRAILS, worth } from "./rooms.ts";
+import { BOSS_ROOMS, ECONOMY, MAX_LEVEL, ROOMS, sellPrice, STALL_ODDS, TRAILS, VERSUS, worth } from "./rooms.ts";
 import { CALLINGS, KINS, stepFor, TRAIT_IDS, traitIn, traitText } from "./traits.ts";
 
 const EVERYONE: readonly UnitKind[] = [...FIGURE_IDS, ...MEMBER_IDS, ...SUMMON_IDS, ...TROUBLE_IDS];
@@ -424,5 +424,13 @@ describe("the run's tables", () => {
     expect(ECONOMY.lossMost).toBe(7);
     expect(ECONOMY.lossBase).toBe(2);
     expect(ECONOMY.resolve).toBe(20);
+  });
+  test("versus's stages 1 to 3 are the wings a live table numbers its rounds by, and each after is five rooms", () => {
+    const wings = [1, 2, 3].map((wing) => ROOMS.findIndex((r) => r.wing === wing));
+    const starts: number[] = VERSUS.stages.map((s) => s.from);
+    const stages: number[] = VERSUS.stages.map((s) => s.stage);
+    expect(starts.slice(0, 3)).toEqual(wings);
+    expect(starts).toEqual(stages.map((_, i) => i * 5));
+    expect(stages).toEqual(stages.map((_, i) => i + 1));
   });
 });

@@ -9,7 +9,7 @@ import { newerThan } from "@sequoia-leaf/core";
 
 import { isFigureId } from "../content/figures.ts";
 import { isEra, LEGACY_ERA } from "../content/releases.ts";
-import { MOST_ROOMS } from "../content/rooms.ts";
+import { ECONOMY, MOST_ROOMS, VERSUS } from "../content/rooms.ts";
 import { isTraitId, renamedTrait } from "../content/traits.ts";
 import { isParty } from "../party.ts";
 import { storedRun } from "../record.ts";
@@ -29,6 +29,9 @@ import {
 
 const GAME = "little-raid-sitting";
 /**
+ * 9: each seat's run is on versus's health (`Run.versus`): 100 to start, TFT's costs. One of an
+ * older version kept the raid's 20 and its costs; its runs are read as versus, their health scaled
+ * to 100 (`scaledUp`: 20 is 100, 7 is 35), so a table started before keeps every seat where it stood.
  * 8: each seat's run keeps the fights each figure has fought on the board (`Piece.fights`, Crafter's
  * count); one of an older version has fought none.
  * 7: a seat's run keeps its rack as how many of each kind (`Run.rack`), where it kept a list
@@ -44,8 +47,12 @@ const GAME = "little-raid-sitting";
  * three fields; one of versions 1 and 2 is of `LEGACY_ERA`; one of versions 1 to 4 keeps every room
  * of each run as an object.
  */
-export const SITTING_VERSION = 8;
-const READS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, SITTING_VERSION];
+export const SITTING_VERSION = 9;
+const READS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, SITTING_VERSION];
+
+/** Health kept on the raid's 20, as versus's 100: in the same share, rounded, and never 0 while it was more. */
+export const scaledUp = (resolve: number): number =>
+  resolve <= 0 ? 0 : Math.max(1, Math.round((resolve * VERSUS.health) / ECONOMY.resolve));
 
 export const encodeSitting = (t: Sitting): string =>
   JSON.stringify({
@@ -87,12 +94,18 @@ export function readWho(v: unknown): Who {
 }
 /**
  * A seat, its run kept by a sitting of version 1 (`meals`) or since, its record as rows (`rows`: since
- * version 5) or not, and since the rack had tools (`tooled`: since version 7) or before.
+ * version 5) or not, since the rack had tools (`tooled`: since version 7) or before, and on versus's
+ * health (`versus`: since version 9) or the raid's, which is read as versus's.
  */
-function readSeat(v: unknown, meals: boolean, rows: boolean, tooled: boolean): Seat {
+function readSeat(v: unknown, meals: boolean, rows: boolean, tooled: boolean, versus: boolean): Seat {
   const s = record(v, "a seat");
   const run = checkRun(s.run, false, meals, rows, tooled);
   if (!run.ok) return bad("a seat's run");
+  if (versus && !run.run.versus) bad("a seat's health");
+  if (!versus) {
+    run.run.versus = true;
+    run.run.resolve = scaledUp(run.run.resolve);
+  }
   const shown = one(s.shown, isParty, "a seat's board");
   return {
     who: readWho(s.who),
@@ -201,7 +214,13 @@ function read(v: unknown): Sitting {
     room: whole(r.room, 0, MOST_ROOMS, "the room"),
     stage: readStage(r.stage, typeof r.v === "number" ? r.v : SITTING_VERSION),
     seats: list(r.seats, CHAIRS, "the seats").map((seat) =>
-      readSeat(seat, r.v === 1, typeof r.v === "number" && r.v >= 5, typeof r.v === "number" && r.v >= 7),
+      readSeat(
+        seat,
+        r.v === 1,
+        typeof r.v === "number" && r.v >= 5,
+        typeof r.v === "number" && r.v >= 7,
+        typeof r.v === "number" && r.v >= 9,
+      ),
     ),
     pairs,
     odd: r.odd === null ? null : readTwo(r.odd, "the odd one out"),

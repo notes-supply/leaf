@@ -93,7 +93,12 @@ describe("the players' list", () => {
     expect(rows.map((r) => r.seat)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
     expect(rows.slice(0, 2).map((r) => r.name)).toEqual(["Mossback", "Sootpaw"]);
     expect(rows.map((r) => r.you)).toEqual([false, true, false, false, false, false, false, false]);
-    expect(rows.every((r) => r.resolve === 20 && r.fill === 1 && r.place === null)).toBe(true);
+    // Everyone starts at 100, as in TFT, with a full bar; at 50 the bar is half full.
+    expect(rows.every((r) => r.resolve === 100 && r.fill === 1 && r.place === null)).toBe(true);
+    const half = structuredClone(t);
+    const first = half.seats[0];
+    if (first) first.run.resolve = 50;
+    expect(playerRows(sittingView(half, "leaf-1"))[0]?.fill).toBe(0.5);
     // A regular's article is a capital, as a name starts a line.
     expect(rows.slice(2).every((r) => /^[A-Z]/.test(r.name))).toBe(true);
   });

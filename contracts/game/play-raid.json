@@ -110,6 +110,7 @@
                 "pool": "fair"
               }
             },
+            "versus": false,
             "room": 0,
             "stage": {
               "phase": "plan",
@@ -322,6 +323,7 @@
                 "pool": "fair"
               }
             },
+            "versus": false,
             "room": 0,
             "stage": {
               "phase": "plan",
@@ -520,6 +522,7 @@
                 "pool": "fair"
               }
             },
+            "versus": false,
             "room": 0,
             "stage": {
               "phase": "plan",
@@ -754,6 +757,7 @@
                 "pool": "fair"
               }
             },
+            "versus": false,
             "room": 0,
             "stage": {
               "phase": "plan",
@@ -954,6 +958,7 @@
                 "pool": "fair"
               }
             },
+            "versus": false,
             "room": 0,
             "stage": {
               "phase": "plan",
@@ -1276,6 +1281,7 @@
                 "pool": "fair"
               }
             },
+            "versus": false,
             "room": 0,
             "stage": {
               "phase": "plan",
@@ -1384,6 +1390,7 @@
                 "pool": "fair"
               }
             },
+            "versus": false,
             "room": 0,
             "stage": {
               "phase": "plan",

@@ -1,0 +1,1473 @@
+{
+  "game": "little-raid-sitting",
+  "v": 9,
+  "rng": 2775135036,
+  "era": 3,
+  "by": "00000000-0000-4000-8000-0000000060d3",
+  "room": 28,
+  "stage": { "at": "over", "ended": 1795803506050 },
+  "seats": [
+    {
+      "who": { "is": "member", "id": "00000000-0000-4000-8000-0000000060d3", "name": "Golden one" },
+      "run": {
+        "seed": 2671935353,
+        "rng": 395375013,
+        "era": 3,
+        "way": { "course": { "id": "trail", "trail": 0 }, "figures": { "pool": "fair" } },
+        "versus": true,
+        "room": 14,
+        "stage": { "phase": "over", "ending": "lost" },
+        "resolve": 0,
+        "acorns": 3,
+        "streak": -7,
+        "level": 7,
+        "xp": 6,
+        "board": [
+          null,
+          null,
+          { "id": 27, "kind": "hearthcat", "stars": 1, "items": [], "fed": 0, "fights": 0 },
+          { "id": 4, "kind": "slug", "stars": 2, "items": ["blackthorn", "wasptail", "conker"], "fed": 0, "fights": 0 },
+          { "id": 28, "kind": "hearthcat", "stars": 1, "items": [], "fed": 0, "fights": 0 },
+          null,
+          null,
+          null,
+          null,
+          null,
+          { "id": 13, "kind": "cindernewt", "stars": 1, "items": ["fairyring", "mosscharm"], "fed": 0, "fights": 0 },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          { "id": 18, "kind": "kettle", "stars": 2, "items": [], "fed": 0, "fights": 0 },
+          { "id": 6, "kind": "leafling", "stars": 2, "items": ["stewpot", "glowcap"], "fed": 0, "fights": 0 },
+          { "id": 15, "kind": "mossmote", "stars": 2, "items": [], "fed": 0, "fights": 0 },
+          null,
+          null
+        ],
+        "bench": [
+          { "id": 1, "kind": "mossmote", "stars": 2, "items": ["glowthorn"], "fed": 0, "fights": 0 },
+          { "id": 24, "kind": "mossmote", "stars": 1, "items": [], "fed": 0, "fights": 0 },
+          { "id": 25, "kind": "mossmote", "stars": 1, "items": [], "fed": 0, "fights": 0 },
+          { "id": 26, "kind": "crab23", "stars": 1, "items": [], "fed": 0, "fights": 0 },
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "rack": {},
+        "stall": ["crab40", "barrowgnome", "lanterngnome", "crab12", "badger"],
+        "held": false,
+        "rustles": 0,
+        "bought": 1,
+        "boons": ["basket", "mosscharm", "formation"],
+        "foe": {
+          "who": "Wick",
+          "title": "",
+          "figures": [
+            { "kind": "moth", "stars": 3, "seat": 3, "items": ["quilt", "fairyring", "fairyring"], "fed": 0 },
+            { "kind": "cindernewt", "stars": 1, "seat": 10, "items": [], "fed": 0 },
+            { "kind": "bushgnome", "stars": 2, "seat": 21, "items": ["hummingbird", "glowthorn"], "fed": 0 },
+            { "kind": "lanterngnome", "stars": 2, "seat": 23, "items": [], "fed": 0 },
+            { "kind": "lanterngnome", "stars": 2, "seat": 24, "items": [], "fed": 0 },
+            { "kind": "leafling", "stars": 1, "seat": 25, "items": [], "fed": 0 },
+            { "kind": "hearthcat", "stars": 1, "seat": 27, "items": [], "fed": 0 }
+          ],
+          "boons": ["secondwind", "smallfry"],
+          "might": 100
+        },
+        "record": [
+          [0, "trouble", "win", 1, 0, null],
+          [1, "trouble", "win", 2, 0, null],
+          [2, "spar", "loss", 0, 3, null],
+          [3, "spar", "loss", 0, 2, null],
+          [4, "boss", "win", 3, 0, "oldbramble"],
+          [5, "spar", "win", 4, 0, null],
+          [6, "trouble", "win", 3, 0, null],
+          [7, "spar", "loss", 0, 2, null, "00000000-0000-4000-8000-0000000060d4"],
+          [8, "spar", "win", 2, 0, null],
+          [9, "boss", "win", 2, 0, "hoardmagpie"],
+          [10, "spar", "loss", 0, 4, null],
+          [11, "spar", "loss", 0, 6, null],
+          [12, "trouble", "loss", 0, 8, null],
+          [13, "spar", "loss", 0, 5, null],
+          [14, "boss", "loss", 0, 3, "bigcrab"],
+          [14, "spar", "loss", 0, 7, null],
+          [14, "spar", "loss", 0, 7, null]
+        ],
+        "before": {
+          "fought": 0,
+          "won": 0,
+          "lost": 0,
+          "furthest": 0,
+          "deepest": 0,
+          "cleared": [],
+          "bosses": [],
+          "bossesPast": 0,
+          "met": []
+        },
+        "nextId": 29,
+        "last": {
+          "seed": 2339437913,
+          "era": 3,
+          "sides": [
+            {
+              "who": "Golden one",
+              "title": "",
+              "figures": [
+                { "kind": "hearthcat", "stars": 1, "seat": 2, "items": [], "fed": 0 },
+                { "kind": "slug", "stars": 2, "seat": 3, "items": ["blackthorn", "wasptail", "conker"], "fed": 0 },
+                { "kind": "hearthcat", "stars": 1, "seat": 4, "items": [], "fed": 0 },
+                { "kind": "cindernewt", "stars": 1, "seat": 10, "items": ["fairyring", "mosscharm"], "fed": 0 },
+                { "kind": "kettle", "stars": 2, "seat": 23, "items": [], "fed": 0 },
+                { "kind": "leafling", "stars": 2, "seat": 24, "items": ["stewpot", "glowcap"], "fed": 0 },
+                { "kind": "mossmote", "stars": 2, "seat": 25, "items": [], "fed": 0 }
+              ],
+              "boons": ["formation"],
+              "might": 100,
+              "by": "00000000-0000-4000-8000-0000000060d3"
+            },
+            {
+              "who": "Wick",
+              "title": "",
+              "figures": [
+                { "kind": "moth", "stars": 3, "seat": 3, "items": ["quilt", "fairyring", "fairyring"], "fed": 0 },
+                { "kind": "cindernewt", "stars": 1, "seat": 10, "items": [], "fed": 0 },
+                { "kind": "bushgnome", "stars": 2, "seat": 21, "items": ["hummingbird", "glowthorn"], "fed": 0 },
+                { "kind": "lanterngnome", "stars": 2, "seat": 23, "items": [], "fed": 0 },
+                { "kind": "lanterngnome", "stars": 2, "seat": 24, "items": [], "fed": 0 },
+                { "kind": "leafling", "stars": 1, "seat": 25, "items": [], "fed": 0 },
+                { "kind": "hearthcat", "stars": 1, "seat": 27, "items": [], "fed": 0 }
+              ],
+              "boons": ["secondwind", "smallfry"],
+              "might": 100
+            }
+          ]
+        },
+        "wing": null,
+        "seen": {
+          "fielded": [],
+          "threeStars": [],
+          "forged": ["blackthorn", "glowthorn", "wasptail", "stewpot", "conker"],
+          "topped": []
+        }
+      },
+      "shown": {
+        "who": "Golden one",
+        "title": "",
+        "figures": [
+          { "kind": "hearthcat", "stars": 1, "seat": 2, "items": [], "fed": 0 },
+          { "kind": "slug", "stars": 2, "seat": 3, "items": ["blackthorn", "wasptail", "conker"], "fed": 0 },
+          { "kind": "hearthcat", "stars": 1, "seat": 4, "items": [], "fed": 0 },
+          { "kind": "cindernewt", "stars": 1, "seat": 10, "items": ["fairyring", "mosscharm"], "fed": 0 },
+          { "kind": "kettle", "stars": 2, "seat": 23, "items": [], "fed": 0 },
+          { "kind": "leafling", "stars": 2, "seat": 24, "items": ["stewpot", "glowcap"], "fed": 0 },
+          { "kind": "mossmote", "stars": 2, "seat": 25, "items": [], "fed": 0 }
+        ],
+        "boons": ["formation"],
+        "might": 100,
+        "by": "00000000-0000-4000-8000-0000000060d3"
+      },
+      "place": 7
+    },
+    {
+      "who": { "is": "member", "id": "00000000-0000-4000-8000-0000000060d4", "name": "Golden two" },
+      "run": {
+        "seed": 1322483419,
+        "rng": 2027392638,
+        "era": 3,
+        "way": { "course": { "id": "trail", "trail": 0 }, "figures": { "pool": "fair" } },
+        "versus": true,
+        "room": 14,
+        "stage": { "phase": "over", "ending": "lost" },
+        "resolve": 0,
+        "acorns": 0,
+        "streak": -2,
+        "level": 7,
+        "xp": 2,
+        "board": [
+          null,
+          {
+            "id": 1,
+            "kind": "emberkit",
+            "stars": 2,
+            "items": ["hedgehog", "blackthorn", "feathercharm"],
+            "fed": 0,
+            "fights": 0
+          },
+          { "id": 7, "kind": "jay", "stars": 2, "items": [], "fed": 0, "fights": 0 },
+          { "id": 30, "kind": "badger", "stars": 1, "items": [], "fed": 0, "fights": 0 },
+          { "id": 24, "kind": "fogowl", "stars": 1, "items": ["hoard"], "fed": 0, "fights": 0 },
+          { "id": 22, "kind": "emberkit", "stars": 2, "items": [], "fed": 0, "fights": 0 },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          { "id": 16, "kind": "chickaree", "stars": 2, "items": ["glowcap"], "fed": 0, "fights": 0 },
+          { "id": 4, "kind": "finch", "stars": 3, "items": ["blackthorn"], "fed": 0, "fights": 0 },
+          null,
+          null,
+          null
+        ],
+        "bench": [
+          null,
+          null,
+          { "id": 31, "kind": "finch", "stars": 1, "items": [], "fed": 0, "fights": 0 },
+          { "id": 32, "kind": "finch", "stars": 1, "items": [], "fed": 0, "fights": 0 },
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "rack": {},
+        "stall": ["heron", "lanterngnome", "kettle", "crab23", "leafling"],
+        "held": false,
+        "rustles": 0,
+        "bought": 0,
+        "boons": ["feathercharm", "deeppockets", "secondwind"],
+        "foe": {
+          "who": "The forest",
+          "title": "The Crab Nobody Counted",
+          "figures": [
+            { "kind": "bigcrab", "stars": 1, "seat": 3, "items": [], "fed": 0 },
+            { "kind": "crab", "stars": 3, "seat": 1, "items": [], "fed": 0 },
+            { "kind": "crab", "stars": 3, "seat": 5, "items": [], "fed": 0 },
+            { "kind": "crab", "stars": 2, "seat": 9, "items": [], "fed": 0 },
+            { "kind": "crab", "stars": 2, "seat": 11, "items": [], "fed": 0 },
+            { "kind": "toadstool", "stars": 3, "seat": 17, "items": [], "fed": 0 },
+            { "kind": "wasp", "stars": 3, "seat": 7, "items": [], "fed": 0 },
+            { "kind": "wasp", "stars": 3, "seat": 13, "items": [], "fed": 0 }
+          ],
+          "boons": [],
+          "might": 100
+        },
+        "record": [
+          [0, "trouble", "win", 1, 0, null],
+          [1, "trouble", "win", 2, 0, null],
+          [2, "spar", "loss", 0, 3, null],
+          [3, "spar", "loss", 0, 3, null],
+          [4, "boss", "loss", 0, 3, "oldbramble"],
+          [5, "spar", "loss", 0, 4, null],
+          [6, "trouble", "loss", 0, 4, null],
+          [7, "spar", "win", 2, 0, null, "00000000-0000-4000-8000-0000000060d3"],
+          [8, "spar", "loss", 0, 5, null],
+          [9, "boss", "loss", 0, 1, "hoardmagpie"],
+          [10, "spar", "loss", 0, 6, null],
+          [11, "spar", "loss", 0, 6, null],
+          [12, "trouble", "win", 2, 0, null],
+          [13, "spar", "loss", 0, 7, null],
+          [14, "boss", "loss", 0, 4, "bigcrab"]
+        ],
+        "before": {
+          "fought": 0,
+          "won": 0,
+          "lost": 0,
+          "furthest": 0,
+          "deepest": 0,
+          "cleared": [],
+          "bosses": [],
+          "bossesPast": 0,
+          "met": []
+        },
+        "nextId": 33,
+        "last": {
+          "seed": 1620839676,
+          "era": 3,
+          "sides": [
+            {
+              "who": "Golden two",
+              "title": "",
+              "figures": [
+                {
+                  "kind": "emberkit",
+                  "stars": 2,
+                  "seat": 1,
+                  "items": ["hedgehog", "blackthorn", "feathercharm"],
+                  "fed": 0
+                },
+                { "kind": "jay", "stars": 2, "seat": 2, "items": [], "fed": 0 },
+                { "kind": "badger", "stars": 1, "seat": 3, "items": [], "fed": 0 },
+                { "kind": "fogowl", "stars": 1, "seat": 4, "items": ["hoard"], "fed": 0 },
+                { "kind": "emberkit", "stars": 2, "seat": 5, "items": [], "fed": 0 },
+                { "kind": "chickaree", "stars": 2, "seat": 23, "items": ["glowcap"], "fed": 0 },
+                { "kind": "finch", "stars": 3, "seat": 24, "items": ["blackthorn"], "fed": 0 }
+              ],
+              "boons": ["secondwind"],
+              "might": 100,
+              "by": "00000000-0000-4000-8000-0000000060d4"
+            },
+            {
+              "who": "The forest",
+              "title": "The Crab Nobody Counted",
+              "figures": [
+                { "kind": "bigcrab", "stars": 1, "seat": 3, "items": [], "fed": 0 },
+                { "kind": "crab", "stars": 3, "seat": 1, "items": [], "fed": 0 },
+                { "kind": "crab", "stars": 3, "seat": 5, "items": [], "fed": 0 },
+                { "kind": "crab", "stars": 2, "seat": 9, "items": [], "fed": 0 },
+                { "kind": "crab", "stars": 2, "seat": 11, "items": [], "fed": 0 },
+                { "kind": "toadstool", "stars": 3, "seat": 17, "items": [], "fed": 0 },
+                { "kind": "wasp", "stars": 3, "seat": 7, "items": [], "fed": 0 },
+                { "kind": "wasp", "stars": 3, "seat": 13, "items": [], "fed": 0 }
+              ],
+              "boons": [],
+              "might": 100
+            }
+          ]
+        },
+        "wing": null,
+        "seen": { "fielded": [], "threeStars": ["finch"], "forged": ["hedgehog", "blackthorn", "hoard"], "topped": [] }
+      },
+      "shown": {
+        "who": "Golden two",
+        "title": "",
+        "figures": [
+          { "kind": "emberkit", "stars": 2, "seat": 1, "items": ["hedgehog", "blackthorn", "feathercharm"], "fed": 0 },
+          { "kind": "jay", "stars": 2, "seat": 2, "items": [], "fed": 0 },
+          { "kind": "badger", "stars": 1, "seat": 3, "items": [], "fed": 0 },
+          { "kind": "fogowl", "stars": 1, "seat": 4, "items": ["hoard"], "fed": 0 },
+          { "kind": "emberkit", "stars": 2, "seat": 5, "items": [], "fed": 0 },
+          { "kind": "chickaree", "stars": 2, "seat": 23, "items": ["glowcap"], "fed": 0 },
+          { "kind": "finch", "stars": 3, "seat": 24, "items": ["blackthorn"], "fed": 0 }
+        ],
+        "boons": ["secondwind"],
+        "might": 100,
+        "by": "00000000-0000-4000-8000-0000000060d4"
+      },
+      "place": 8
+    },
+    {
+      "who": { "is": "regular", "figure": "bushgnome", "habit": "sneak" },
+      "run": {
+        "seed": 2469454321,
+        "rng": 3822851571,
+        "era": 3,
+        "way": { "course": { "id": "trail", "trail": 0 }, "figures": { "pool": "fair" } },
+        "versus": true,
+        "room": 14,
+        "stage": { "phase": "over", "ending": "lost" },
+        "resolve": 0,
+        "acorns": 2,
+        "streak": -4,
+        "level": 7,
+        "xp": 8,
+        "board": [
+          null,
+          null,
+          { "id": 29, "kind": "rock", "stars": 1, "items": [], "fed": 0, "fights": 0 },
+          { "id": 39, "kind": "crab40", "stars": 1, "items": [], "fed": 0, "fights": 0 },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          { "id": 30, "kind": "apothecary", "stars": 1, "items": ["thorn"], "fed": 0, "fights": 0 },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          { "id": 42, "kind": "fogowl", "stars": 2, "items": ["hollowlog", "conker"], "fed": 0, "fights": 0 },
+          { "id": 40, "kind": "bushgnome", "stars": 1, "items": [], "fed": 0, "fights": 0 },
+          null,
+          { "id": 31, "kind": "heron", "stars": 1, "items": [], "fed": 0, "fights": 0 },
+          null,
+          null,
+          { "id": 8, "kind": "worm", "stars": 3, "items": ["blackthorn", "hoard", "hedgehog"], "fed": 0, "fights": 0 }
+        ],
+        "bench": [
+          null,
+          { "id": 1, "kind": "crab7", "stars": 2, "items": ["quilt", "plume"], "fed": 0, "fights": 0 },
+          { "id": 9, "kind": "emberkit", "stars": 2, "items": ["crabcharm"], "fed": 0, "fights": 0 },
+          { "id": 21, "kind": "emberkit", "stars": 2, "items": [], "fed": 0, "fights": 0 },
+          null,
+          { "id": 5, "kind": "crab7", "stars": 2, "items": [], "fed": 0, "fights": 0 },
+          null,
+          null,
+          null
+        ],
+        "rack": {},
+        "stall": ["cindernewt", "leafling", "apothecary", "chickaree", null],
+        "held": false,
+        "rustles": 0,
+        "bought": 2,
+        "boons": ["crabcharm", "headstart", "basket"],
+        "foe": {
+          "who": "Seqwawa",
+          "title": "",
+          "figures": [
+            { "kind": "badger", "stars": 1, "seat": 2, "items": ["mothlantern"], "fed": 0 },
+            { "kind": "slug", "stars": 2, "seat": 3, "items": ["chestnut"], "fed": 0 },
+            { "kind": "jay", "stars": 2, "seat": 4, "items": ["hummingbird", "wasptail"], "fed": 0 },
+            { "kind": "leafling", "stars": 1, "seat": 22, "items": ["glowcap"], "fed": 0 },
+            { "kind": "banner-1", "stars": 1, "seat": 23, "items": [], "fed": 0 },
+            { "kind": "seqwawa", "stars": 1, "seat": 24, "items": ["fairyring"], "fed": 0 },
+            { "kind": "mossmote", "stars": 2, "seat": 25, "items": [], "fed": 0 }
+          ],
+          "boons": ["secondwind"],
+          "might": 100
+        },
+        "record": [
+          [0, "trouble", "win", 1, 0, null],
+          [1, "trouble", "win", 2, 0, null],
+          [2, "spar", "win", 2, 0, null],
+          [3, "spar", "loss", 0, 3, null],
+          [4, "boss", "win", 4, 0, "oldbramble"],
+          [5, "spar", "loss", 0, 4, null, "00000000-0000-4000-8000-0000000060d3"],
+          [6, "trouble", "loss", 0, 2, null],
+          [7, "spar", "loss", 0, 4, null],
+          [8, "spar", "loss", 0, 3, null],
+          [9, "boss", "win", 5, 0, "hoardmagpie"],
+          [10, "spar", "win", 4, 0, null, "00000000-0000-4000-8000-0000000060d3"],
+          [11, "spar", "loss", 0, 3, null],
+          [12, "trouble", "win", 1, 0, null],
+          [13, "spar", "win", 5, 0, null, "00000000-0000-4000-8000-0000000060d3"],
+          [14, "boss", "loss", 0, 3, "bigcrab"],
+          [14, "spar", "loss", 0, 6, null],
+          [14, "spar", "loss", 0, 5, null],
+          [14, "spar", "loss", 0, 5, null]
+        ],
+        "before": {
+          "fought": 0,
+          "won": 0,
+          "lost": 0,
+          "furthest": 0,
+          "deepest": 0,
+          "cleared": [],
+          "bosses": [],
+          "bossesPast": 0,
+          "met": []
+        },
+        "nextId": 45,
+        "last": {
+          "seed": 23440337,
+          "era": 3,
+          "sides": [
+            {
+              "who": "Shrub",
+              "title": "",
+              "figures": [
+                { "kind": "rock", "stars": 1, "seat": 2, "items": [], "fed": 0 },
+                { "kind": "crab40", "stars": 1, "seat": 3, "items": [], "fed": 0 },
+                { "kind": "apothecary", "stars": 1, "seat": 10, "items": ["thorn"], "fed": 0 },
+                { "kind": "fogowl", "stars": 2, "seat": 21, "items": ["hollowlog", "conker"], "fed": 0 },
+                { "kind": "bushgnome", "stars": 1, "seat": 22, "items": [], "fed": 0 },
+                { "kind": "heron", "stars": 1, "seat": 24, "items": [], "fed": 0 },
+                { "kind": "worm", "stars": 3, "seat": 27, "items": ["blackthorn", "hoard", "hedgehog"], "fed": 0 }
+              ],
+              "boons": ["headstart"],
+              "might": 100
+            },
+            {
+              "who": "Seqwawa",
+              "title": "",
+              "figures": [
+                { "kind": "slug", "stars": 2, "seat": 2, "items": ["chestnut"], "fed": 0 },
+                { "kind": "greg", "stars": 1, "seat": 3, "items": [], "fed": 2 },
+                { "kind": "jay", "stars": 2, "seat": 4, "items": ["hummingbird", "wasptail"], "fed": 0 },
+                { "kind": "leafling", "stars": 1, "seat": 22, "items": ["glowcap"], "fed": 0 },
+                { "kind": "banner-1", "stars": 1, "seat": 23, "items": [], "fed": 0 },
+                { "kind": "seqwawa", "stars": 1, "seat": 24, "items": ["fairyring"], "fed": 0 },
+                { "kind": "mossmote", "stars": 2, "seat": 25, "items": [], "fed": 0 }
+              ],
+              "boons": ["secondwind"],
+              "might": 100
+            }
+          ]
+        },
+        "wing": null,
+        "seen": {
+          "fielded": [],
+          "threeStars": ["worm"],
+          "forged": ["quilt", "blackthorn", "hoard", "hedgehog", "hollowlog", "conker"],
+          "topped": []
+        }
+      },
+      "shown": {
+        "who": "Shrub",
+        "title": "",
+        "figures": [
+          { "kind": "rock", "stars": 1, "seat": 2, "items": [], "fed": 0 },
+          { "kind": "crab40", "stars": 1, "seat": 3, "items": [], "fed": 0 },
+          { "kind": "apothecary", "stars": 1, "seat": 10, "items": ["thorn"], "fed": 0 },
+          { "kind": "fogowl", "stars": 2, "seat": 21, "items": ["hollowlog", "conker"], "fed": 0 },
+          { "kind": "bushgnome", "stars": 1, "seat": 22, "items": [], "fed": 0 },
+          { "kind": "heron", "stars": 1, "seat": 24, "items": [], "fed": 0 },
+          { "kind": "worm", "stars": 3, "seat": 27, "items": ["blackthorn", "hoard", "hedgehog"], "fed": 0 }
+        ],
+        "boons": ["headstart"],
+        "might": 100
+      },
+      "place": 6
+    },
+    {
+      "who": { "is": "regular", "figure": "emberkit", "habit": "ember" },
+      "run": {
+        "seed": 4095615325,
+        "rng": 1560947912,
+        "era": 3,
+        "way": { "course": { "id": "trail", "trail": 0 }, "figures": { "pool": "fair" } },
+        "versus": true,
+        "room": 14,
+        "stage": { "phase": "over", "ending": "won" },
+        "resolve": 32,
+        "acorns": 7,
+        "streak": 3,
+        "level": 7,
+        "xp": 32,
+        "board": [
+          { "id": 48, "kind": "whitefox", "stars": 1, "items": [], "fed": 0, "fights": 0 },
+          { "id": 44, "kind": "hearthcat", "stars": 1, "items": [], "fed": 0, "fights": 0 },
+          { "id": 7, "kind": "glorp", "stars": 2, "items": [], "fed": 0, "fights": 0 },
+          { "id": 47, "kind": "greg", "stars": 1, "items": [], "fed": 22, "fights": 0 },
+          {
+            "id": 2,
+            "kind": "emberkit",
+            "stars": 3,
+            "items": ["wasptail", "hummingbird", "wasptail"],
+            "fed": 0,
+            "fights": 0
+          },
+          { "id": 58, "kind": "hearthcat", "stars": 1, "items": [], "fed": 0, "fights": 0 },
+          null,
+          null,
+          null,
+          null,
+          { "id": 21, "kind": "cindernewt", "stars": 2, "items": ["fairyring", "fairyring"], "fed": 0, "fights": 0 },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          { "id": 33, "kind": "kettle", "stars": 2, "items": [], "fed": 0, "fights": 0 },
+          null,
+          null,
+          null
+        ],
+        "bench": [
+          { "id": 30, "kind": "fogowl", "stars": 1, "items": ["thorn"], "fed": 0, "fights": 0 },
+          { "id": 24, "kind": "badger", "stars": 1, "items": ["embercharm"], "fed": 0, "fights": 0 },
+          { "id": 15, "kind": "barrowgnome", "stars": 3, "items": ["thorn"], "fed": 0, "fights": 0 },
+          null,
+          { "id": 8, "kind": "lanterngnome", "stars": 2, "items": [], "fed": 0, "fights": 0 },
+          null,
+          null,
+          null,
+          null
+        ],
+        "rack": {},
+        "stall": ["barrowgnome", "drizzlefrog", "slug", "chickaree", "whitefox"],
+        "held": false,
+        "rustles": 1,
+        "bought": 0,
+        "boons": ["extrachair", "secondwind", "embercharm"],
+        "foe": {
+          "who": "The forest",
+          "title": "The Crab Nobody Counted",
+          "figures": [
+            { "kind": "bigcrab", "stars": 1, "seat": 3, "items": [], "fed": 0 },
+            { "kind": "crab", "stars": 3, "seat": 1, "items": [], "fed": 0 },
+            { "kind": "crab", "stars": 3, "seat": 5, "items": [], "fed": 0 },
+            { "kind": "crab", "stars": 2, "seat": 9, "items": [], "fed": 0 },
+            { "kind": "crab", "stars": 2, "seat": 11, "items": [], "fed": 0 },
+            { "kind": "toadstool", "stars": 3, "seat": 17, "items": [], "fed": 0 },
+            { "kind": "wasp", "stars": 3, "seat": 7, "items": [], "fed": 0 },
+            { "kind": "wasp", "stars": 3, "seat": 13, "items": [], "fed": 0 }
+          ],
+          "boons": [],
+          "might": 100
+        },
+        "record": [
+          [0, "trouble", "win", 1, 0, null],
+          [1, "trouble", "win", 1, 0, null],
+          [2, "spar", "win", 3, 0, null, "00000000-0000-4000-8000-0000000060d3"],
+          [3, "spar", "win", 3, 0, null],
+          [4, "boss", "win", 5, 0, "oldbramble"],
+          [5, "spar", "win", 4, 0, null, "00000000-0000-4000-8000-0000000060d4"],
+          [6, "trouble", "win", 5, 0, null],
+          [7, "spar", "win", 5, 0, null],
+          [8, "spar", "win", 5, 0, null, "00000000-0000-4000-8000-0000000060d4"],
+          [9, "boss", "win", 5, 0, "hoardmagpie"],
+          [10, "spar", "win", 3, 0, null],
+          [11, "spar", "win", 6, 0, null, "00000000-0000-4000-8000-0000000060d4"],
+          [12, "trouble", "win", 7, 0, null],
+          [13, "spar", "win", 7, 0, null],
+          [14, "boss", "loss", 0, 1, "bigcrab"],
+          [14, "spar", "loss", 0, 3, null],
+          [14, "spar", "win", 5, 0, null],
+          [14, "spar", "win", 3, 0, null],
+          [14, "spar", "win", 8, 0, null],
+          [14, "spar", "win", 3, 0, null],
+          [14, "spar", "win", 5, 0, null],
+          [14, "spar", "loss", 0, 2, null],
+          [14, "spar", "win", 5, 0, null],
+          [14, "spar", "loss", 0, 3, null],
+          [14, "spar", "win", 3, 0, null],
+          [14, "spar", "loss", 0, 1, null],
+          [14, "spar", "win", 3, 0, null],
+          [14, "spar", "win", 5, 0, null],
+          [14, "spar", "win", 5, 0, null]
+        ],
+        "before": {
+          "fought": 0,
+          "won": 0,
+          "lost": 0,
+          "furthest": 0,
+          "deepest": 0,
+          "cleared": [],
+          "bosses": [],
+          "bossesPast": 0,
+          "met": []
+        },
+        "nextId": 60,
+        "last": {
+          "seed": 205695649,
+          "era": 3,
+          "sides": [
+            {
+              "who": "Flint",
+              "title": "",
+              "figures": [
+                { "kind": "whitefox", "stars": 1, "seat": 0, "items": [], "fed": 0 },
+                { "kind": "hearthcat", "stars": 1, "seat": 1, "items": [], "fed": 0 },
+                { "kind": "glorp", "stars": 2, "seat": 2, "items": [], "fed": 0 },
+                { "kind": "greg", "stars": 1, "seat": 3, "items": [], "fed": 22 },
+                {
+                  "kind": "emberkit",
+                  "stars": 3,
+                  "seat": 4,
+                  "items": ["wasptail", "hummingbird", "wasptail"],
+                  "fed": 0
+                },
+                { "kind": "hearthcat", "stars": 1, "seat": 5, "items": [], "fed": 0 },
+                { "kind": "cindernewt", "stars": 2, "seat": 10, "items": ["fairyring", "fairyring"], "fed": 0 },
+                { "kind": "kettle", "stars": 2, "seat": 24, "items": [], "fed": 0 }
+              ],
+              "boons": ["secondwind"],
+              "might": 100
+            },
+            {
+              "who": "Crab #12",
+              "title": "",
+              "figures": [
+                { "kind": "hearthcat", "stars": 1, "seat": 1, "items": ["wasptail", "honeycake"], "fed": 0 },
+                { "kind": "crab40", "stars": 1, "seat": 2, "items": [], "fed": 0 },
+                { "kind": "greg", "stars": 1, "seat": 3, "items": [], "fed": 14 },
+                {
+                  "kind": "emberkit",
+                  "stars": 3,
+                  "seat": 4,
+                  "items": ["hummingbird", "blackthorn", "hummingbird"],
+                  "fed": 0
+                },
+                { "kind": "crab7", "stars": 2, "seat": 5, "items": [], "fed": 0 },
+                { "kind": "crab23", "stars": 2, "seat": 10, "items": ["fairyring", "embercharm"], "fed": 0 },
+                { "kind": "crab12", "stars": 2, "seat": 23, "items": ["hummingbird", "plume"], "fed": 0 },
+                { "kind": "kettle", "stars": 2, "seat": 24, "items": [], "fed": 0 }
+              ],
+              "boons": [],
+              "might": 100
+            }
+          ]
+        },
+        "wing": null,
+        "seen": {
+          "fielded": [],
+          "threeStars": ["barrowgnome", "emberkit"],
+          "forged": ["wasptail", "hummingbird", "fairyring"],
+          "topped": []
+        }
+      },
+      "shown": {
+        "who": "Flint",
+        "title": "",
+        "figures": [
+          { "kind": "whitefox", "stars": 1, "seat": 0, "items": [], "fed": 0 },
+          { "kind": "hearthcat", "stars": 1, "seat": 1, "items": [], "fed": 0 },
+          { "kind": "glorp", "stars": 2, "seat": 2, "items": [], "fed": 0 },
+          { "kind": "greg", "stars": 1, "seat": 3, "items": [], "fed": 22 },
+          { "kind": "emberkit", "stars": 3, "seat": 4, "items": ["wasptail", "hummingbird", "wasptail"], "fed": 0 },
+          { "kind": "hearthcat", "stars": 1, "seat": 5, "items": [], "fed": 0 },
+          { "kind": "cindernewt", "stars": 2, "seat": 10, "items": ["fairyring", "fairyring"], "fed": 0 },
+          { "kind": "kettle", "stars": 2, "seat": 24, "items": [], "fed": 0 }
+        ],
+        "boons": ["secondwind"],
+        "might": 100
+      },
+      "place": 1
+    },
+    {
+      "who": { "is": "regular", "figure": "seqwawa", "habit": "moss" },
+      "run": {
+        "seed": 3564365020,
+        "rng": 2596316525,
+        "era": 3,
+        "way": { "course": { "id": "trail", "trail": 0 }, "figures": { "pool": "fair" } },
+        "versus": true,
+        "room": 14,
+        "stage": { "phase": "over", "ending": "lost" },
+        "resolve": 0,
+        "acorns": 3,
+        "streak": -2,
+        "level": 7,
+        "xp": 12,
+        "board": [
+          null,
+          null,
+          { "id": 11, "kind": "slug", "stars": 2, "items": ["chestnut"], "fed": 0, "fights": 0 },
+          { "id": 35, "kind": "greg", "stars": 1, "items": [], "fed": 6, "fights": 0 },
+          { "id": 6, "kind": "jay", "stars": 2, "items": ["hummingbird", "wasptail"], "fed": 0, "fights": 0 },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          { "id": 21, "kind": "leafling", "stars": 1, "items": ["glowcap"], "fed": 0, "fights": 0 },
+          { "id": 33, "kind": "banner-1", "stars": 1, "items": [], "fed": 0, "fights": 0 },
+          { "id": 27, "kind": "seqwawa", "stars": 1, "items": ["fairyring"], "fed": 0, "fights": 0 },
+          { "id": 3, "kind": "mossmote", "stars": 2, "items": [], "fed": 0, "fights": 0 },
+          null,
+          null
+        ],
+        "bench": [
+          { "id": 17, "kind": "mossmote", "stars": 2, "items": [], "fed": 0, "fights": 0 },
+          { "id": 2, "kind": "finch", "stars": 2, "items": ["conker", "plume", "mosscharm"], "fed": 0, "fights": 0 },
+          { "id": 30, "kind": "finch", "stars": 2, "items": [], "fed": 0, "fights": 0 },
+          { "id": 25, "kind": "badger", "stars": 1, "items": ["mothlantern"], "fed": 0, "fights": 0 },
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "rack": {},
+        "stall": ["chickaree", "leafling", "moth", "bushgnome", "crab7"],
+        "held": false,
+        "rustles": 0,
+        "bought": 1,
+        "boons": ["mosscharm", "deeppockets", "secondwind"],
+        "foe": {
+          "who": "Wick",
+          "title": "",
+          "figures": [
+            { "kind": "moth", "stars": 3, "seat": 3, "items": ["quilt", "fairyring", "fairyring"], "fed": 0 },
+            { "kind": "cindernewt", "stars": 1, "seat": 10, "items": [], "fed": 0 },
+            { "kind": "bushgnome", "stars": 2, "seat": 21, "items": ["hummingbird", "glowthorn"], "fed": 0 },
+            { "kind": "lanterngnome", "stars": 2, "seat": 23, "items": [], "fed": 0 },
+            { "kind": "lanterngnome", "stars": 2, "seat": 24, "items": [], "fed": 0 },
+            { "kind": "leafling", "stars": 1, "seat": 25, "items": [], "fed": 0 },
+            { "kind": "hearthcat", "stars": 1, "seat": 27, "items": [], "fed": 0 }
+          ],
+          "boons": ["secondwind", "smallfry"],
+          "might": 100
+        },
+        "record": [
+          [0, "trouble", "win", 1, 0, null],
+          [1, "trouble", "win", 2, 0, null],
+          [2, "spar", "loss", 0, 2, null],
+          [3, "spar", "win", 2, 0, null, "00000000-0000-4000-8000-0000000060d3"],
+          [4, "boss", "win", 4, 0, "oldbramble"],
+          [5, "spar", "loss", 0, 1, null],
+          [6, "trouble", "win", 2, 0, null],
+          [7, "spar", "loss", 0, 5, null],
+          [8, "spar", "win", 3, 0, null],
+          [9, "boss", "win", 2, 0, "hoardmagpie"],
+          [10, "spar", "loss", 0, 6, null],
+          [11, "spar", "draw", 0, 0, null],
+          [12, "trouble", "loss", 0, 3, null],
+          [13, "spar", "win", 7, 0, null, "00000000-0000-4000-8000-0000000060d4"],
+          [14, "boss", "win", 7, 0, "bigcrab"],
+          [14, "spar", "win", 4, 0, null],
+          [14, "spar", "loss", 0, 8, null],
+          [14, "spar", "win", 5, 0, null],
+          [14, "spar", "loss", 0, 8, null],
+          [14, "spar", "loss", 0, 6, null]
+        ],
+        "before": {
+          "fought": 0,
+          "won": 0,
+          "lost": 0,
+          "furthest": 0,
+          "deepest": 0,
+          "cleared": [],
+          "bosses": [],
+          "bossesPast": 0,
+          "met": []
+        },
+        "nextId": 39,
+        "last": {
+          "seed": 2261354225,
+          "era": 3,
+          "sides": [
+            {
+              "who": "Seqwawa",
+              "title": "",
+              "figures": [
+                { "kind": "slug", "stars": 2, "seat": 2, "items": ["chestnut"], "fed": 0 },
+                { "kind": "greg", "stars": 1, "seat": 3, "items": [], "fed": 6 },
+                { "kind": "jay", "stars": 2, "seat": 4, "items": ["hummingbird", "wasptail"], "fed": 0 },
+                { "kind": "leafling", "stars": 1, "seat": 22, "items": ["glowcap"], "fed": 0 },
+                { "kind": "banner-1", "stars": 1, "seat": 23, "items": [], "fed": 0 },
+                { "kind": "seqwawa", "stars": 1, "seat": 24, "items": ["fairyring"], "fed": 0 },
+                { "kind": "mossmote", "stars": 2, "seat": 25, "items": [], "fed": 0 }
+              ],
+              "boons": ["secondwind"],
+              "might": 100
+            },
+            {
+              "who": "Wick",
+              "title": "",
+              "figures": [
+                { "kind": "moth", "stars": 3, "seat": 3, "items": ["quilt", "fairyring", "fairyring"], "fed": 0 },
+                { "kind": "cindernewt", "stars": 1, "seat": 10, "items": [], "fed": 0 },
+                { "kind": "bushgnome", "stars": 2, "seat": 21, "items": ["hummingbird", "glowthorn"], "fed": 0 },
+                { "kind": "lanterngnome", "stars": 2, "seat": 23, "items": [], "fed": 0 },
+                { "kind": "lanterngnome", "stars": 2, "seat": 24, "items": [], "fed": 0 },
+                { "kind": "leafling", "stars": 1, "seat": 25, "items": [], "fed": 0 },
+                { "kind": "hearthcat", "stars": 1, "seat": 27, "items": [], "fed": 0 }
+              ],
+              "boons": ["secondwind", "smallfry"],
+              "might": 100
+            }
+          ]
+        },
+        "wing": null,
+        "seen": {
+          "fielded": [],
+          "threeStars": [],
+          "forged": ["conker", "hummingbird", "wasptail", "mothlantern", "fairyring"],
+          "topped": []
+        }
+      },
+      "shown": {
+        "who": "Seqwawa",
+        "title": "",
+        "figures": [
+          { "kind": "slug", "stars": 2, "seat": 2, "items": ["chestnut"], "fed": 0 },
+          { "kind": "greg", "stars": 1, "seat": 3, "items": [], "fed": 6 },
+          { "kind": "jay", "stars": 2, "seat": 4, "items": ["hummingbird", "wasptail"], "fed": 0 },
+          { "kind": "leafling", "stars": 1, "seat": 22, "items": ["glowcap"], "fed": 0 },
+          { "kind": "banner-1", "stars": 1, "seat": 23, "items": [], "fed": 0 },
+          { "kind": "seqwawa", "stars": 1, "seat": 24, "items": ["fairyring"], "fed": 0 },
+          { "kind": "mossmote", "stars": 2, "seat": 25, "items": [], "fed": 0 }
+        ],
+        "boons": ["secondwind"],
+        "might": 100
+      },
+      "place": 4
+    },
+    {
+      "who": { "is": "regular", "figure": "crab12", "habit": "crab" },
+      "run": {
+        "seed": 598450544,
+        "rng": 2733213929,
+        "era": 3,
+        "way": { "course": { "id": "trail", "trail": 0 }, "figures": { "pool": "fair" } },
+        "versus": true,
+        "room": 14,
+        "stage": { "phase": "over", "ending": "lost" },
+        "resolve": 0,
+        "acorns": 3,
+        "streak": -3,
+        "level": 7,
+        "xp": 30,
+        "board": [
+          null,
+          { "id": 27, "kind": "hearthcat", "stars": 1, "items": ["wasptail", "honeycake"], "fed": 0, "fights": 0 },
+          { "id": 36, "kind": "crab40", "stars": 1, "items": [], "fed": 0, "fights": 0 },
+          { "id": 41, "kind": "greg", "stars": 1, "items": [], "fed": 14, "fights": 0 },
+          {
+            "id": 1,
+            "kind": "emberkit",
+            "stars": 3,
+            "items": ["hummingbird", "blackthorn", "hummingbird"],
+            "fed": 0,
+            "fights": 0
+          },
+          { "id": 18, "kind": "crab7", "stars": 2, "items": [], "fed": 0, "fights": 0 },
+          null,
+          null,
+          null,
+          null,
+          { "id": 10, "kind": "crab23", "stars": 2, "items": ["fairyring", "embercharm"], "fed": 0, "fights": 0 },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          { "id": 11, "kind": "crab12", "stars": 2, "items": ["hummingbird", "plume"], "fed": 0, "fights": 0 },
+          { "id": 12, "kind": "kettle", "stars": 2, "items": [], "fed": 0, "fights": 0 },
+          null,
+          null,
+          null
+        ],
+        "bench": [
+          { "id": 8, "kind": "jay", "stars": 2, "items": [], "fed": 0, "fights": 0 },
+          { "id": 38, "kind": "crab7", "stars": 2, "items": [], "fed": 0, "fights": 0 },
+          { "id": 33, "kind": "fogowl", "stars": 1, "items": [], "fed": 0, "fights": 0 },
+          { "id": 49, "kind": "crab7", "stars": 1, "items": [], "fed": 0, "fights": 0 },
+          { "id": 50, "kind": "crab7", "stars": 1, "items": [], "fed": 0, "fights": 0 },
+          { "id": 51, "kind": "emberkit", "stars": 1, "items": [], "fed": 0, "fights": 0 },
+          { "id": 52, "kind": "emberkit", "stars": 1, "items": [], "fed": 0, "fights": 0 },
+          null,
+          null
+        ],
+        "rack": {},
+        "stall": ["kettle", "lanterngnome", "whitefox", "seqwawa", "moth"],
+        "held": false,
+        "rustles": 0,
+        "bought": 0,
+        "boons": ["extrachair", "embercharm", "basket"],
+        "foe": {
+          "who": "Flint",
+          "title": "",
+          "figures": [
+            { "kind": "whitefox", "stars": 1, "seat": 0, "items": [], "fed": 0 },
+            { "kind": "hearthcat", "stars": 1, "seat": 1, "items": [], "fed": 0 },
+            { "kind": "glorp", "stars": 2, "seat": 2, "items": [], "fed": 0 },
+            { "kind": "greg", "stars": 1, "seat": 3, "items": [], "fed": 20 },
+            { "kind": "emberkit", "stars": 3, "seat": 4, "items": ["wasptail", "hummingbird", "wasptail"], "fed": 0 },
+            { "kind": "hearthcat", "stars": 1, "seat": 5, "items": [], "fed": 0 },
+            { "kind": "cindernewt", "stars": 2, "seat": 10, "items": ["fairyring", "fairyring"], "fed": 0 },
+            { "kind": "kettle", "stars": 2, "seat": 24, "items": [], "fed": 0 }
+          ],
+          "boons": ["secondwind"],
+          "might": 100
+        },
+        "record": [
+          [0, "trouble", "win", 1, 0, null],
+          [1, "trouble", "win", 2, 0, null],
+          [2, "spar", "loss", 0, 2, null],
+          [3, "spar", "loss", 0, 3, null],
+          [4, "boss", "win", 4, 0, "oldbramble"],
+          [5, "spar", "win", 4, 0, null],
+          [6, "trouble", "win", 3, 0, null],
+          [7, "spar", "win", 2, 0, null],
+          [8, "spar", "win", 2, 0, null],
+          [9, "boss", "win", 4, 0, "hoardmagpie"],
+          [10, "spar", "win", 6, 0, null, "00000000-0000-4000-8000-0000000060d4"],
+          [11, "spar", "win", 3, 0, null],
+          [12, "trouble", "win", 4, 0, null],
+          [13, "spar", "win", 3, 0, null],
+          [14, "boss", "win", 8, 0, "bigcrab"],
+          [14, "spar", "win", 6, 0, null],
+          [14, "spar", "win", 7, 0, null],
+          [14, "spar", "loss", 0, 3, null],
+          [14, "spar", "win", 3, 0, null],
+          [14, "spar", "loss", 0, 3, null],
+          [14, "spar", "win", 5, 0, null],
+          [14, "spar", "win", 2, 0, null],
+          [14, "spar", "win", 4, 0, null],
+          [14, "spar", "win", 3, 0, null],
+          [14, "spar", "loss", 0, 3, null],
+          [14, "spar", "win", 1, 0, null],
+          [14, "spar", "loss", 0, 3, null],
+          [14, "spar", "loss", 0, 5, null],
+          [14, "spar", "loss", 0, 5, null]
+        ],
+        "before": {
+          "fought": 0,
+          "won": 0,
+          "lost": 0,
+          "furthest": 0,
+          "deepest": 0,
+          "cleared": [],
+          "bosses": [],
+          "bossesPast": 0,
+          "met": []
+        },
+        "nextId": 53,
+        "last": {
+          "seed": 205695649,
+          "era": 3,
+          "sides": [
+            {
+              "who": "Flint",
+              "title": "",
+              "figures": [
+                { "kind": "whitefox", "stars": 1, "seat": 0, "items": [], "fed": 0 },
+                { "kind": "hearthcat", "stars": 1, "seat": 1, "items": [], "fed": 0 },
+                { "kind": "glorp", "stars": 2, "seat": 2, "items": [], "fed": 0 },
+                { "kind": "greg", "stars": 1, "seat": 3, "items": [], "fed": 22 },
+                {
+                  "kind": "emberkit",
+                  "stars": 3,
+                  "seat": 4,
+                  "items": ["wasptail", "hummingbird", "wasptail"],
+                  "fed": 0
+                },
+                { "kind": "hearthcat", "stars": 1, "seat": 5, "items": [], "fed": 0 },
+                { "kind": "cindernewt", "stars": 2, "seat": 10, "items": ["fairyring", "fairyring"], "fed": 0 },
+                { "kind": "kettle", "stars": 2, "seat": 24, "items": [], "fed": 0 }
+              ],
+              "boons": ["secondwind"],
+              "might": 100
+            },
+            {
+              "who": "Crab #12",
+              "title": "",
+              "figures": [
+                { "kind": "hearthcat", "stars": 1, "seat": 1, "items": ["wasptail", "honeycake"], "fed": 0 },
+                { "kind": "crab40", "stars": 1, "seat": 2, "items": [], "fed": 0 },
+                { "kind": "greg", "stars": 1, "seat": 3, "items": [], "fed": 14 },
+                {
+                  "kind": "emberkit",
+                  "stars": 3,
+                  "seat": 4,
+                  "items": ["hummingbird", "blackthorn", "hummingbird"],
+                  "fed": 0
+                },
+                { "kind": "crab7", "stars": 2, "seat": 5, "items": [], "fed": 0 },
+                { "kind": "crab23", "stars": 2, "seat": 10, "items": ["fairyring", "embercharm"], "fed": 0 },
+                { "kind": "crab12", "stars": 2, "seat": 23, "items": ["hummingbird", "plume"], "fed": 0 },
+                { "kind": "kettle", "stars": 2, "seat": 24, "items": [], "fed": 0 }
+              ],
+              "boons": [],
+              "might": 100
+            }
+          ]
+        },
+        "wing": null,
+        "seen": {
+          "fielded": [],
+          "threeStars": ["emberkit"],
+          "forged": ["hummingbird", "blackthorn", "fairyring", "wasptail", "honeycake"],
+          "topped": []
+        }
+      },
+      "shown": {
+        "who": "Crab #12",
+        "title": "",
+        "figures": [
+          { "kind": "hearthcat", "stars": 1, "seat": 1, "items": ["wasptail", "honeycake"], "fed": 0 },
+          { "kind": "crab40", "stars": 1, "seat": 2, "items": [], "fed": 0 },
+          { "kind": "greg", "stars": 1, "seat": 3, "items": [], "fed": 14 },
+          {
+            "kind": "emberkit",
+            "stars": 3,
+            "seat": 4,
+            "items": ["hummingbird", "blackthorn", "hummingbird"],
+            "fed": 0
+          },
+          { "kind": "crab7", "stars": 2, "seat": 5, "items": [], "fed": 0 },
+          { "kind": "crab23", "stars": 2, "seat": 10, "items": ["fairyring", "embercharm"], "fed": 0 },
+          { "kind": "crab12", "stars": 2, "seat": 23, "items": ["hummingbird", "plume"], "fed": 0 },
+          { "kind": "kettle", "stars": 2, "seat": 24, "items": [], "fed": 0 }
+        ],
+        "boons": [],
+        "might": 100
+      },
+      "place": 2
+    },
+    {
+      "who": { "is": "regular", "figure": "barrowgnome", "habit": "bulwark" },
+      "run": {
+        "seed": 3202139146,
+        "rng": 4263404430,
+        "era": 3,
+        "way": { "course": { "id": "trail", "trail": 0 }, "figures": { "pool": "fair" } },
+        "versus": true,
+        "room": 14,
+        "stage": { "phase": "over", "ending": "lost" },
+        "resolve": 0,
+        "acorns": 1,
+        "streak": -3,
+        "level": 7,
+        "xp": 8,
+        "board": [
+          null,
+          { "id": 3, "kind": "barrowgnome", "stars": 2, "items": [], "fed": 0, "fights": 0 },
+          { "id": 12, "kind": "rock", "stars": 2, "items": ["fairyring"], "fed": 0, "fights": 0 },
+          { "id": 27, "kind": "crab40", "stars": 2, "items": [], "fed": 0, "fights": 0 },
+          { "id": 30, "kind": "slug", "stars": 2, "items": [], "fed": 0, "fights": 0 },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          { "id": 2, "kind": "worm", "stars": 2, "items": ["wasptail", "hummingbird"], "fed": 0, "fights": 0 },
+          { "id": 11, "kind": "worm", "stars": 2, "items": [], "fed": 0, "fights": 0 },
+          null,
+          { "id": 29, "kind": "seqwawa", "stars": 2, "items": ["glowcap"], "fed": 0, "fights": 0 },
+          null,
+          null,
+          {
+            "id": 8,
+            "kind": "bushgnome",
+            "stars": 1,
+            "items": ["wasptail", "wasptail", "wasptail"],
+            "fed": 0,
+            "fights": 0
+          }
+        ],
+        "bench": [null, null, null, null, null, null, null, null, null],
+        "rack": { "tongs": 1 },
+        "stall": [null, "emberkit", "crab40", "greg", "drizzlefrog", "heron"],
+        "held": false,
+        "rustles": 0,
+        "bought": 1,
+        "boons": ["widestall", "basket", "extrachair"],
+        "foe": {
+          "who": "Wick",
+          "title": "",
+          "figures": [
+            { "kind": "moth", "stars": 3, "seat": 3, "items": ["quilt", "fairyring", "fairyring"], "fed": 0 },
+            { "kind": "cindernewt", "stars": 1, "seat": 10, "items": [], "fed": 0 },
+            { "kind": "bushgnome", "stars": 2, "seat": 21, "items": ["hummingbird", "glowthorn"], "fed": 0 },
+            { "kind": "lanterngnome", "stars": 2, "seat": 23, "items": [], "fed": 0 },
+            { "kind": "lanterngnome", "stars": 2, "seat": 24, "items": [], "fed": 0 },
+            { "kind": "leafling", "stars": 1, "seat": 25, "items": [], "fed": 0 },
+            { "kind": "hearthcat", "stars": 1, "seat": 27, "items": [], "fed": 0 }
+          ],
+          "boons": ["secondwind", "smallfry"],
+          "might": 100
+        },
+        "record": [
+          [0, "trouble", "win", 1, 0, null],
+          [1, "trouble", "win", 2, 0, null],
+          [2, "spar", "win", 3, 0, null, "00000000-0000-4000-8000-0000000060d4"],
+          [3, "spar", "win", 3, 0, null],
+          [4, "boss", "win", 4, 0, "oldbramble"],
+          [5, "spar", "win", 1, 0, null],
+          [6, "trouble", "win", 4, 0, null],
+          [7, "spar", "loss", 0, 2, null],
+          [8, "spar", "loss", 0, 2, null, "00000000-0000-4000-8000-0000000060d3"],
+          [9, "boss", "win", 3, 0, "hoardmagpie"],
+          [10, "spar", "loss", 0, 3, null],
+          [11, "spar", "draw", 0, 0, null],
+          [12, "trouble", "win", 1, 0, null],
+          [13, "spar", "loss", 0, 7, null],
+          [14, "boss", "draw", 0, 0, "bigcrab"],
+          [14, "spar", "loss", 0, 4, null],
+          [14, "spar", "loss", 0, 7, null],
+          [14, "spar", "loss", 0, 5, null]
+        ],
+        "before": {
+          "fought": 0,
+          "won": 0,
+          "lost": 0,
+          "furthest": 0,
+          "deepest": 0,
+          "cleared": [],
+          "bosses": [],
+          "bossesPast": 0,
+          "met": []
+        },
+        "nextId": 42,
+        "last": {
+          "seed": 3234492656,
+          "era": 3,
+          "sides": [
+            {
+              "who": "Hodge",
+              "title": "",
+              "figures": [
+                { "kind": "barrowgnome", "stars": 2, "seat": 1, "items": [], "fed": 0 },
+                { "kind": "rock", "stars": 2, "seat": 2, "items": ["fairyring"], "fed": 0 },
+                { "kind": "crab40", "stars": 2, "seat": 3, "items": [], "fed": 0 },
+                { "kind": "slug", "stars": 2, "seat": 4, "items": [], "fed": 0 },
+                { "kind": "worm", "stars": 2, "seat": 21, "items": ["wasptail", "hummingbird"], "fed": 0 },
+                { "kind": "worm", "stars": 2, "seat": 22, "items": [], "fed": 0 },
+                { "kind": "seqwawa", "stars": 2, "seat": 24, "items": ["glowcap"], "fed": 0 },
+                { "kind": "bushgnome", "stars": 1, "seat": 27, "items": ["wasptail", "wasptail", "wasptail"], "fed": 0 }
+              ],
+              "boons": [],
+              "might": 100
+            },
+            {
+              "who": "Wick",
+              "title": "",
+              "figures": [
+                { "kind": "moth", "stars": 3, "seat": 3, "items": ["quilt", "fairyring", "fairyring"], "fed": 0 },
+                { "kind": "cindernewt", "stars": 1, "seat": 10, "items": [], "fed": 0 },
+                { "kind": "bushgnome", "stars": 2, "seat": 21, "items": ["hummingbird", "glowthorn"], "fed": 0 },
+                { "kind": "lanterngnome", "stars": 2, "seat": 23, "items": [], "fed": 0 },
+                { "kind": "lanterngnome", "stars": 2, "seat": 24, "items": [], "fed": 0 },
+                { "kind": "leafling", "stars": 1, "seat": 25, "items": [], "fed": 0 },
+                { "kind": "hearthcat", "stars": 1, "seat": 27, "items": [], "fed": 0 }
+              ],
+              "boons": ["secondwind", "smallfry"],
+              "might": 100
+            }
+          ]
+        },
+        "wing": null,
+        "seen": { "fielded": [], "threeStars": [], "forged": ["wasptail", "fairyring", "hummingbird"], "topped": [] }
+      },
+      "shown": {
+        "who": "Hodge",
+        "title": "",
+        "figures": [
+          { "kind": "barrowgnome", "stars": 2, "seat": 1, "items": [], "fed": 0 },
+          { "kind": "rock", "stars": 2, "seat": 2, "items": ["fairyring"], "fed": 0 },
+          { "kind": "crab40", "stars": 2, "seat": 3, "items": [], "fed": 0 },
+          { "kind": "slug", "stars": 2, "seat": 4, "items": [], "fed": 0 },
+          { "kind": "worm", "stars": 2, "seat": 21, "items": ["wasptail", "hummingbird"], "fed": 0 },
+          { "kind": "worm", "stars": 2, "seat": 22, "items": [], "fed": 0 },
+          { "kind": "seqwawa", "stars": 2, "seat": 24, "items": ["glowcap"], "fed": 0 },
+          { "kind": "bushgnome", "stars": 1, "seat": 27, "items": ["wasptail", "wasptail", "wasptail"], "fed": 0 }
+        ],
+        "boons": [],
+        "might": 100
+      },
+      "place": 5
+    },
+    {
+      "who": { "is": "regular", "figure": "lanterngnome", "habit": "sage" },
+      "run": {
+        "seed": 791482079,
+        "rng": 4139732683,
+        "era": 3,
+        "way": { "course": { "id": "trail", "trail": 0 }, "figures": { "pool": "fair" } },
+        "versus": true,
+        "room": 14,
+        "stage": { "phase": "over", "ending": "lost" },
+        "resolve": 0,
+        "acorns": 34,
+        "streak": -2,
+        "level": 8,
+        "xp": 0,
+        "board": [
+          null,
+          null,
+          { "id": 38, "kind": "whitefox", "stars": 1, "items": [], "fed": 0, "fights": 0 },
+          { "id": 39, "kind": "whitefox", "stars": 1, "items": [], "fed": 0, "fights": 0 },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          { "id": 28, "kind": "cindernewt", "stars": 1, "items": [], "fed": 0, "fights": 0 },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          { "id": 31, "kind": "hearthcat", "stars": 1, "items": [], "fed": 0, "fights": 0 },
+          null,
+          { "id": 5, "kind": "lanterngnome", "stars": 2, "items": [], "fed": 0, "fights": 0 },
+          { "id": 10, "kind": "moth", "stars": 3, "items": ["quilt", "fairyring", "fairyring"], "fed": 0, "fights": 0 },
+          { "id": 12, "kind": "lanterngnome", "stars": 2, "items": [], "fed": 0, "fights": 0 },
+          null,
+          { "id": 11, "kind": "bushgnome", "stars": 2, "items": ["hummingbird", "glowthorn"], "fed": 0, "fights": 0 }
+        ],
+        "bench": [
+          { "id": 37, "kind": "moth", "stars": 2, "items": [], "fed": 0, "fights": 0 },
+          { "id": 26, "kind": "leafling", "stars": 1, "items": [], "fed": 0, "fights": 0 },
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "rack": {},
+        "stall": ["bushgnome", "badger", "jay", "jay", "chickaree"],
+        "held": false,
+        "rustles": 0,
+        "bought": 0,
+        "boons": ["secondwind", "quickstudy", "smallfry"],
+        "foe": {
+          "who": "Flint",
+          "title": "",
+          "figures": [
+            { "kind": "whitefox", "stars": 1, "seat": 1, "items": [], "fed": 0 },
+            { "kind": "glorp", "stars": 2, "seat": 2, "items": [], "fed": 0 },
+            { "kind": "greg", "stars": 1, "seat": 3, "items": [], "fed": 12 },
+            { "kind": "emberkit", "stars": 3, "seat": 4, "items": ["wasptail", "hummingbird", "wasptail"], "fed": 0 },
+            { "kind": "cindernewt", "stars": 2, "seat": 10, "items": ["fairyring", "fairyring"], "fed": 0 },
+            { "kind": "hearthcat", "stars": 1, "seat": 21, "items": [], "fed": 0 },
+            { "kind": "kettle", "stars": 2, "seat": 24, "items": [], "fed": 0 },
+            { "kind": "fogowl", "stars": 1, "seat": 27, "items": ["thorn"], "fed": 0 }
+          ],
+          "boons": ["secondwind"],
+          "might": 100
+        },
+        "record": [
+          [0, "trouble", "win", 1, 0, null],
+          [1, "trouble", "win", 2, 0, null],
+          [2, "spar", "win", 2, 0, null],
+          [3, "spar", "win", 3, 0, null, "00000000-0000-4000-8000-0000000060d4"],
+          [4, "boss", "win", 4, 0, "oldbramble"],
+          [5, "spar", "loss", 0, 4, null],
+          [6, "trouble", "win", 2, 0, null],
+          [7, "spar", "win", 4, 0, null],
+          [8, "spar", "loss", 0, 2, null],
+          [9, "boss", "win", 5, 0, "hoardmagpie"],
+          [10, "spar", "win", 6, 0, null],
+          [11, "spar", "win", 6, 0, null, "00000000-0000-4000-8000-0000000060d3"],
+          [12, "trouble", "win", 5, 0, null],
+          [13, "spar", "loss", 0, 3, null],
+          [14, "boss", "loss", 0, 3, "bigcrab"],
+          [14, "spar", "win", 3, 0, null],
+          [14, "spar", "win", 7, 0, null, "00000000-0000-4000-8000-0000000060d3"],
+          [14, "spar", "win", 5, 0, null],
+          [14, "spar", "loss", 0, 3, null],
+          [14, "spar", "win", 6, 0, null],
+          [14, "spar", "loss", 0, 5, null],
+          [14, "spar", "win", 3, 0, null],
+          [14, "spar", "loss", 0, 4, null],
+          [14, "spar", "loss", 0, 5, null]
+        ],
+        "before": {
+          "fought": 0,
+          "won": 0,
+          "lost": 0,
+          "furthest": 0,
+          "deepest": 0,
+          "cleared": [],
+          "bosses": [],
+          "bossesPast": 0,
+          "met": []
+        },
+        "nextId": 40,
+        "last": {
+          "seed": 757824145,
+          "era": 3,
+          "sides": [
+            {
+              "who": "Wick",
+              "title": "",
+              "figures": [
+                { "kind": "whitefox", "stars": 1, "seat": 2, "items": [], "fed": 0 },
+                { "kind": "whitefox", "stars": 1, "seat": 3, "items": [], "fed": 0 },
+                { "kind": "cindernewt", "stars": 1, "seat": 10, "items": [], "fed": 0 },
+                { "kind": "hearthcat", "stars": 1, "seat": 21, "items": [], "fed": 0 },
+                { "kind": "lanterngnome", "stars": 2, "seat": 23, "items": [], "fed": 0 },
+                { "kind": "moth", "stars": 3, "seat": 24, "items": ["quilt", "fairyring", "fairyring"], "fed": 0 },
+                { "kind": "lanterngnome", "stars": 2, "seat": 25, "items": [], "fed": 0 },
+                { "kind": "bushgnome", "stars": 2, "seat": 27, "items": ["hummingbird", "glowthorn"], "fed": 0 }
+              ],
+              "boons": ["secondwind", "smallfry"],
+              "might": 100
+            },
+            {
+              "who": "Flint",
+              "title": "",
+              "figures": [
+                { "kind": "whitefox", "stars": 1, "seat": 1, "items": [], "fed": 0 },
+                { "kind": "glorp", "stars": 2, "seat": 2, "items": [], "fed": 0 },
+                { "kind": "greg", "stars": 1, "seat": 3, "items": [], "fed": 12 },
+                {
+                  "kind": "emberkit",
+                  "stars": 3,
+                  "seat": 4,
+                  "items": ["wasptail", "hummingbird", "wasptail"],
+                  "fed": 0
+                },
+                { "kind": "cindernewt", "stars": 2, "seat": 10, "items": ["fairyring", "fairyring"], "fed": 0 },
+                { "kind": "hearthcat", "stars": 1, "seat": 21, "items": [], "fed": 0 },
+                { "kind": "kettle", "stars": 2, "seat": 24, "items": [], "fed": 0 },
+                { "kind": "fogowl", "stars": 1, "seat": 27, "items": ["thorn"], "fed": 0 }
+              ],
+              "boons": ["secondwind"],
+              "might": 100
+            }
+          ]
+        },
+        "wing": null,
+        "seen": {
+          "fielded": [],
+          "threeStars": ["moth"],
+          "forged": ["glowthorn", "fairyring", "hummingbird"],
+          "topped": []
+        }
+      },
+      "shown": {
+        "who": "Wick",
+        "title": "",
+        "figures": [
+          { "kind": "whitefox", "stars": 1, "seat": 2, "items": [], "fed": 0 },
+          { "kind": "whitefox", "stars": 1, "seat": 3, "items": [], "fed": 0 },
+          { "kind": "cindernewt", "stars": 1, "seat": 10, "items": [], "fed": 0 },
+          { "kind": "hearthcat", "stars": 1, "seat": 21, "items": [], "fed": 0 },
+          { "kind": "lanterngnome", "stars": 2, "seat": 23, "items": [], "fed": 0 },
+          { "kind": "moth", "stars": 3, "seat": 24, "items": ["quilt", "fairyring", "fairyring"], "fed": 0 },
+          { "kind": "lanterngnome", "stars": 2, "seat": 25, "items": [], "fed": 0 },
+          { "kind": "bushgnome", "stars": 2, "seat": 27, "items": ["hummingbird", "glowthorn"], "fed": 0 }
+        ],
+        "boons": ["secondwind", "smallfry"],
+        "might": 100
+      },
+      "place": 3
+    }
+  ],
+  "pairs": [[3, 5]],
+  "odd": null,
+  "owed": [
+    { "key": "seat:1", "member": "00000000-0000-4000-8000-0000000060d4", "coins": 64 },
+    { "key": "seat:0", "member": "00000000-0000-4000-8000-0000000060d3", "coins": 212 }
+  ]
+}

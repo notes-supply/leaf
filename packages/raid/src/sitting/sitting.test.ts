@@ -31,7 +31,7 @@ import { CAT, EVERYONES, viewWith } from "../testkit.ts";
 import { join } from "./carousel.ts";
 import { advance, pairings } from "./clock.ts";
 import { type Answer, type Call, command, openSitting, paidOff, readCommand, type SittingCommand } from "./commands.ts";
-import { decodeSitting, encodeSitting, SITTING_VERSION } from "./keep.ts";
+import { decodeSitting, encodeSitting, scaledUp, SITTING_VERSION } from "./keep.ts";
 import {
   CHAIRS,
   CLOCK,
@@ -115,14 +115,17 @@ const STEPS = SITTINGS.flatMap((stages) =>
   stages.slice(0, -1).map((before): [Sitting, Sitting] => [before, advance(before, deadline(before))]),
 );
 
-/** What not winning a fight costs by the run's rule, and for a room past the fifteenth what the sitting adds. */
+/**
+ * What not winning a fight in a sitting's room costs, as Teamfight Tactics charges it (patch 16.1):
+ * its stage's damage, a wing of five rooms a stage from stage 1, and 1 for each enemy still
+ * standing, lost or drawn alike; Warm Blanket 1 less; never below 1.
+ */
+const TFT_STAGES = [0, 2, 6, 7, 10, 12, 17, 150];
 function costOf(run: Run, outcome: FightSummary, room: number): number {
   if (outcome.result === "win") return 0;
-  const standing = outcome.result === "draw" ? 0 : outcome.standing[1];
+  const stage = TFT_STAGES[Math.min(TFT_STAGES.length - 1, Math.floor(room / 5))] ?? 0;
   const less = run.boons.includes("blanket") ? 1 : 0;
-  return (
-    Math.max(1, Math.min(ECONOMY.lossMost, ECONOMY.lossBase + standing) - less) + Math.max(0, room - (ROOM_COUNT - 1))
-  );
+  return Math.max(1, stage + outcome.standing[1] - less);
 }
 
 /** Brought to the end through the moments `step` gives. */
@@ -297,7 +300,7 @@ describe("how a sitting ends", () => {
     expect(together).toBeGreaterThan(0);
   });
 
-  test("a room past the fifteenth is a sparring room that costs 1 resolve more than the last", () => {
+  test("a room past the fifteenth is a sparring room, and every room costs TFT's damage for its stage", () => {
     const past = STEPS.filter(([before]) => before.stage.at === "fight" && before.room >= ROOM_COUNT);
     expect(past.length).toBeGreaterThan(0);
     for (const [before, after] of past) {
@@ -313,7 +316,7 @@ describe("how a sitting ends", () => {
       roomFought(ROOM_COUNT - 1, "spar", "win"),
     ];
     expect(summariseRun(run).cleared).toBe(1);
-    // Every room's cost, the fifteen and those after: the run's rule, and 1 more for each room past the last.
+    // Every room's cost, the fifteen and those after: the stage's damage and 1 for each enemy left.
     for (const [before, after] of STEPS.filter(([b]) => b.stage.at === "fight")) {
       before.seats.forEach((s, i) => {
         const fought = foughtOf(s.run);
@@ -385,7 +388,9 @@ describe("a sparring room", () => {
       expect(seat(after, i).run.resolve).toBe(
         run.resolve - costOf(run, { ...resolveFight(foughtOf(run)?.setup ?? bad()), result: "draw" }, 2),
       );
-      expect(run.resolve - seat(after, i).run.resolve).toBe(run.boons.includes("blanket") ? 1 : ECONOMY.lossBase);
+      // Both lose it, as in TFT: dusk took both rocks, so nobody is left across, and in stage 1 it costs the least, 1.
+      expect(foughtOf(run)?.outcome.standing).toEqual([0, 0]);
+      expect(run.resolve - seat(after, i).run.resolve).toBe(1);
     }
   });
 
@@ -1111,6 +1116,28 @@ describe("a stored sitting", () => {
     }
   });
 
+  test("one kept before versus's health (version 8) reads with every seat's health in the same share of 100, and plays on to the end", () => {
+    const t = until(started(83, 3), planning(7));
+    // As version 8 kept it: no `versus`, health on the raid's 20.
+    const old: { v: number; seats: { run: Record<string, unknown> }[] } = JSON.parse(encodeSitting(t));
+    old.v = 8;
+    const kept = [20, 17, 9, 7, 3, 1, 12, 5];
+    old.seats.forEach((s, i) => {
+      delete s.run.versus;
+      if (seat(t, i).place === null) s.run.resolve = kept[i];
+    });
+    const read = decodeSitting(JSON.stringify(old));
+    if (!read) throw new Error("does not read");
+    read.seats.forEach((s, i) => {
+      expect(s.run.versus).toBe(true);
+      if (s.place === null) expect(s.run.resolve).toBe(scaledUp(kept[i] ?? 0));
+    });
+    expect([20, 17, 9, 7, 3, 1, 0].map(scaledUp)).toEqual([100, 85, 45, 35, 15, 5, 0]);
+    const end = advance(read, FAR);
+    expect(end.stage.at).toBe("over");
+    expect(end.seats.map((s) => s.place ?? 0).toSorted((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+
   test("nonsense is refused", () => {
     const t = until(started(82, 3), fighting(2));
     const spoiled = (change: (raw: Sitting) => void, from = t): Sitting | null => {
@@ -1120,7 +1147,9 @@ describe("a stored sitting", () => {
     };
     expect(spoiled(() => {})).toEqual(t);
     expect(decodeSitting("{")).toBeNull();
-    expect(decodeSitting(encodeSitting(t).replace(`"v":${SITTING_VERSION}`, '"v":9'))).toBeNull();
+    expect(decodeSitting(encodeSitting(t).replace(`"v":${SITTING_VERSION}`, `"v":${SITTING_VERSION + 1}`))).toBeNull();
+    // A seat of this version is on versus's health.
+    expect(spoiled((raw) => void (seat(raw, 0).run.versus = false))).toBeNull();
     expect(decodeSitting(encodeSitting(t).replace('"little-raid-sitting"', '"little-raid-table"'))).toBeNull();
     expect(spoiled((raw) => void (raw.rng = -1))).toBeNull();
     expect(spoiled((raw) => void raw.seats.pop())).toBeNull();

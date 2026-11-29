@@ -12,7 +12,7 @@ import { BOSS_IDS, isBossId, isFigureId, isStars } from "./content/figures.ts";
 import { type ComponentId, FINISHED_IDS, isComponentId, isFinishedId, isItemId } from "./content/items.ts";
 import { isLookKind, lookOf, readLooks } from "./content/looks.ts";
 import { isEra } from "./content/releases.ts";
-import { ECONOMY, MAX_LEVEL, MOST_ROOMS, ROOM_COUNT, TRAIL_COUNT } from "./content/rooms.ts";
+import { MAX_LEVEL, MOST_ROOMS, ROOM_COUNT, TRAIL_COUNT, VERSUS } from "./content/rooms.ts";
 import { isToolId, type ToolId } from "./content/tools.ts";
 import { isTraitId, TRAIT_IDS } from "./content/traits.ts";
 import { readApart, readWeek } from "./depths.ts";
@@ -236,8 +236,9 @@ function runNote(n: Record<string, unknown>): Note {
     case "resolve":
       return {
         t: "resolve",
-        change: whole(n.change, -ECONOMY.resolve, ECONOMY.resolve, what),
-        left: whole(n.left, 0, ECONOMY.resolve, what),
+        // A lost room in versus may cost more than a run has (stage 8 costs 150 and more).
+        change: whole(n.change, -1000, VERSUS.health, what),
+        left: whole(n.left, 0, VERSUS.health, what),
       };
     case "fight":
       return {
