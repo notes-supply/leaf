@@ -19,8 +19,8 @@
  *   service's jobs spent their time (`PlayMeter`), the CPU used, the most memory held, and how far
  *   behind the yard longest unwritten was, sampled each second.
  *
- * `LIVE_MOST_PLAYERS` in the environment sets how many players Live holds at once, as it does for
- * Leaf itself, so that more walkers than that can be let in to see what they cost. `LOAD_DB` names a
+ * `LIVE_MOST_PLAYERS` and `LEAF_PLAY_WORKERS` in the environment set how many players Live holds at
+ * once and how many workers catch yards up, as they do for Leaf itself (2,000 and 1). `LOAD_DB` names a
  * database file to use in place of memory (made anew), so that SQLite's writes reach a disk as they
  * do in production; `LOAD_YARDS` a folder of kept yards (`*.json`, as `play_state.state` holds them)
  * to give the owners and the cold yards in turn, in place of the staged one.
@@ -165,7 +165,11 @@ const leaf = testLeaf(
     set now(_: number) {},
   },
   fetcher,
-  process.env["LOAD_DB"] === undefined ? {} : { databasePath: anew(process.env["LOAD_DB"]) },
+  {
+    // As many catch-up workers as Leaf has by default, or as `LEAF_PLAY_WORKERS` says.
+    playWorkers: Number(process.env["LEAF_PLAY_WORKERS"] ?? 1),
+    ...(process.env["LOAD_DB"] === undefined ? {} : { databasePath: anew(process.env["LOAD_DB"]) }),
+  },
   {
     meter: (times) => phase.jobs.push(times),
     liveMeter: (times) => phase.ticks.push(times),

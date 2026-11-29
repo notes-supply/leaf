@@ -7,6 +7,13 @@
  * player's is asked for.
  */
 
+/**
+ * How many slices for players' jobs (a yard somebody has open, or a visitor waits on) a waiting
+ * tend lets go first; the next is its own: Leaf's own tending takes one slice in eight while a
+ * player waits on one. The catch-up workers take turns the same way (`catchup.ts`).
+ */
+export const TEND_WAITS = 7;
+
 /** A slice asked for, as the budget weighs it: Leaf's own tend's, or a player's, and when its job came. */
 export interface Asked {
   readonly tend: boolean;
