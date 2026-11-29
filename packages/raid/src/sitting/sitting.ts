@@ -29,8 +29,14 @@ export const TRAIL = 0;
  * anything left to do (`settle`).
  */
 export const CLOCK = {
-  /** An open sitting nobody started closes after this. */
+  /** An open sitting with one member at it, nobody starting it, closes after this (from its opening, or from its last but one leaving). */
   open: 30 * 60_000,
+  /** With two members or more at an open sitting, it starts by itself this long after the second sat down. */
+  countdown: 60_000,
+  /** A member at an open sitting is there while their page hears Leaf, and this long after it stops; then whoever opened it hands it on. */
+  away: 20_000,
+  /** An open sitting whose opener is away, with nobody else sat at it, closes once they have been away this long. */
+  alone: 5 * 60_000,
   /** The first carousel's members, who choose at once, before the regulars. */
   together: 12_000,
   /** A later carousel's pair, and its last one. */
@@ -122,7 +128,7 @@ export interface Sitting {
   rng: number;
   /** The era of its last deadline, at that deadline's own moment (or of its opening, or its start): what it and every seat's run draw from. */
   era: Era;
-  /** The Leaf id of whoever opened it, who may start it. */
+  /** The Leaf id of whoever starts it: who opened it, or the member it was handed on to (`lobby.ts`). */
   by: string;
   /** The room being planned or fought, counting from 0, or during a carousel the room after it. Past the fifteenth they are sparring rooms. */
   room: number;
@@ -222,7 +228,7 @@ export const SITTING_REFUSALS = {
   table_over: "That table is over.",
   seated: "You are at that table already.",
   not_seated: "You are not at that table.",
-  not_opener: "Whoever opened the table starts it.",
+  not_opener: "You do not start this table.",
   out: "You are out.",
   carousel: "The carousel is not over yet.",
   no_carousel: "There is no carousel now.",

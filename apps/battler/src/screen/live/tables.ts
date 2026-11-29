@@ -9,7 +9,9 @@
  */
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { LAUNCH } from "@sequoia-leaf/kit/launch.ts";
+import { outside } from "@sequoia-leaf/kit/net.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
+import { handedOn, startsAt } from "@sequoia-leaf/raid/sitting/lobby.ts";
 import { CHAIRS } from "@sequoia-leaf/raid/sitting/sitting.ts";
 import type { SittingView } from "@sequoia-leaf/raid/sitting/view.ts";
 
@@ -17,9 +19,9 @@ import { glyph } from "../art/icons.ts";
 import { snd } from "../sounds.ts";
 import { pic } from "../ui/cards.ts";
 import { atCallTable, command, followTables, joinCall, leave, openTable, recordIfOld, sitAt, T } from "./listing.ts";
-import { placeText } from "./reads.ts";
+import { countdownText, placeText } from "./reads.ts";
 import { enterTable } from "./seat.ts";
-import { liveView } from "./seated.ts";
+import { liveLine, liveView } from "./seated.ts";
 
 export { tablesRecord } from "./listing.ts";
 
@@ -30,6 +32,24 @@ const pressed =
     snd.tap();
     void act();
   };
+
+/**
+ * When a table starts by itself, as a countdown ("Starts in 0:42") kept up by the card's tick
+ * (`tickCountdowns`), not drawn again: `at` on Leaf's clock as `now` is.
+ */
+function countdown(at: number, now: number): HTMLElement {
+  const at0 = outside.now() + at - now;
+  return el("span", "k-gold live-starts", {
+    "data-starts": String(at0),
+    text: `Starts in ${countdownText(at0, outside.now())}`,
+  });
+}
+/** Keeps every countdown on the page up to the second. */
+export function tickCountdowns(): void {
+  const now = outside.now();
+  for (const node of document.querySelectorAll<HTMLElement>("[data-starts]"))
+    node.textContent = `Starts in ${countdownText(Number(node.dataset.starts), now)}`;
+}
 
 const mineOf = (view: SittingView) => (view.you === null ? null : (view.seats[view.you] ?? null));
 const inCount = (view: SittingView): number => view.seats.filter((s) => s.place === null).length;
@@ -46,7 +66,7 @@ function seatsOf(view: Extract<SittingView["stage"], { at: "open" }>, by: string
       {},
       el("span", "place", { text: String(i + 1) }),
       m ? el("span", "k-grow", { text: m.name }) : el("span", "k-grow k-dim", { text: "A regular will sit here" }),
-      m?.id === by ? el("span", "k-dim", { text: "Opened it" }) : null,
+      m?.id === by ? el("span", "k-dim", { text: i === 0 ? "Opened it" : "Starts it" }) : null,
     );
   });
   return el("div", "k-col tight live-seats", { id: "live-seats" }, ...rows);
@@ -57,7 +77,9 @@ function openList(): HTMLElement[] {
   if (T.open === null) return [el("p", "k-d k-dim", { text: "Looking for tables." })];
   if (T.open.length === 0)
     return [
-      el("p", "k-d", { text: "No tables are open. Open one: others can sit down, and you start it when you like." }),
+      el("p", "k-d", {
+        text: "No tables are open. Open one: others can sit down, and you start it when you like. With 2 or more, it starts by itself after 1 minute.",
+      }),
     ];
   return [
     el("div", "k-label", { text: "Open tables" }),
@@ -71,7 +93,13 @@ function openList(): HTMLElement[] {
           "board-row",
           {},
           el("span", "k-grow", { text: `${t.by}'s table` }),
-          el("span", "k-dim", { text: `${t.sat} of ${CHAIRS} seated` }),
+          el(
+            "span",
+            "live-meta",
+            {},
+            el("span", "k-dim", { text: `${t.sat} of ${CHAIRS} seated` }),
+            t.starts === null ? null : countdown(t.starts, outside.now()),
+          ),
           el(
             "button",
             "k-btn sm",
@@ -154,24 +182,41 @@ function callButton(view: SittingView | null): HTMLElement | null {
   return button(id, words, () => joinCall(call.instance), "", pic(glyph("swords")));
 }
 
+/**
+ * The foot of a table not started: Leave, and Start for its starter; who starts it (said when it was
+ * handed on), and under that when it starts by itself, or that it waits for a second member.
+ */
+function openFoot(view: SittingView, stage: Extract<SittingView["stage"], { at: "open" }>) {
+  const opener = view.by === T.me?.id;
+  const empty = CHAIRS - stage.sat.length;
+  const buttons = [
+    button("live-leave", "Leave", leave, "wood", icon("back")),
+    opener ? button("live-start", "Start", () => command({ do: "start" }), "", pic(glyph("swords"))) : null,
+  ];
+  const who = stage.sat.find((m) => m.id === view.by)?.name ?? "whoever opened it";
+  const handed = handedOn(stage, view.by);
+  const seats = `Regulars take the ${empty} empty seat${empty === 1 ? "" : "s"}.`;
+  const line = opener
+    ? `${handed ? "You start the table now." : "Start when you like."} ${seats}`
+    : `${handed ? `${who} starts the table now.` : `Waiting for ${who} to start.`} ${seats}`;
+  const starts = startsAt(stage);
+  const under =
+    starts === null
+      ? el("p", "k-d k-dim", { text: "With 2 or more, it starts by itself after 1 minute." })
+      : el("p", "k-d", {}, countdown(starts, liveLine()?.now() ?? outside.now()));
+  return { buttons, line, under };
+}
+
 /** The card's foot: its buttons, and the line under them. */
 export function tablesFoot(): HTMLElement {
   const view = liveView();
   let buttons: (HTMLElement | null)[];
   let line = "";
+  let under: HTMLElement | null = null;
   if (!view) {
     buttons = [LAUNCH ? null : button("live-open", "Open a table", openTable, "", pic(glyph("swords")))];
   } else if (view.stage.at === "open") {
-    const opener = view.by === T.me?.id;
-    const empty = CHAIRS - view.stage.sat.length;
-    buttons = [
-      button("live-leave", "Leave", leave, "wood", icon("back")),
-      opener ? button("live-start", "Start", () => command({ do: "start" }), "", pic(glyph("swords"))) : null,
-    ];
-    const who = view.stage.sat.find((m) => m.id === view.by)?.name ?? "whoever opened it";
-    line = opener
-      ? `Start now, and regulars take the ${empty} empty seat${empty === 1 ? "" : "s"}.`
-      : `Waiting for ${who} to start. A full table starts by itself.`;
+    ({ buttons, line, under } = openFoot(view, view.stage));
   } else if (view.stage.at === "over") {
     buttons = [button("live-end", "See how it ended", enterTable, LAUNCH ? "wood" : "", pic(glyph("play")))];
   } else {
@@ -179,7 +224,7 @@ export function tablesFoot(): HTMLElement {
     line = T.leaving ? "Leave? You go out, in the last place of those still in." : "";
   }
   const shown = [...buttons, callButton(view)].filter((b) => b !== null);
-  return el("div", "mode-foot", {}, el("div", "k-row", {}, ...shown), el("p", "k-d", { text: T.why ?? line }));
+  return el("div", "mode-foot", {}, el("div", "k-row", {}, ...shown), el("p", "k-d", { text: T.why ?? line }), under);
 }
 
 /** The strip along the top for the member's live table, started and not over, as a run in hand has one. */
@@ -208,4 +253,5 @@ export function liveStrip(): HTMLElement | null {
 /** Starts following the live tables: the member's own sitting, if they are at one, and the list while the card is up. */
 export function openTables(scope: Scope, me: { id: string; name: string }, redraw: () => void): void {
   followTables(scope, me, redraw, () => document.getElementById("live-tables")?.isConnected === true);
+  scope.every(1000, tickCountdowns);
 }

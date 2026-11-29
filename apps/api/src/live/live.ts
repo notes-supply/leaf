@@ -563,7 +563,7 @@ export class Live extends Context.Service<
 
       // ---- connections ----
 
-      const listener = listenerOf({ counts, watchers, running: () => stop === "running" });
+      const listener = listenerOf({ counts, watchers, players: livePlayers, running: () => stop === "running" });
 
       /**
        * Opens a player's connection and makes it theirs, in one step once the socket is open: it

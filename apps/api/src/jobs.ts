@@ -183,6 +183,21 @@ const leafRoles = step(
   LeafRole.use((role) => role.catchUp),
 );
 
+/**
+ * How often the open sittings are minded by who is at them (`Sittings.mind`): well within the time a
+ * starter may be away (`CLOCK.away`), so that a table is handed on about when it is due to be.
+ */
+const MIND_EVERY = "5 seconds";
+/** Minds the open sittings: one whose starter is away is handed on, or closed with nobody else at it. */
+const minding = Sittings.use((sittings) => sittings.mind).pipe(
+  Effect.flatMap((n) =>
+    n > 0 ? Effect.annotateLogs(Effect.logInfo("sittings_minded"), { sittings: n }) : Effect.void,
+  ),
+  Effect.catchCause((cause) =>
+    Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.logError("Minding the open sittings failed", cause),
+  ),
+);
+
 /** Works out again where each state stands whose standing was not worked out from it as stored. */
 const restanding = step("restand", "Working out where states stand", restandAll);
 
@@ -196,7 +211,8 @@ const everyMinute = <R>(job: Effect.Effect<void, never, R>, after: Duration.Inpu
 /**
  * What Leaf does every minute, for as long as it runs: the two feed syncs,
  * snapshots and offsite copies, closing silent visits, the Leaf role, and from its second minute tending the
- * games' states and working out again where they stand, each on its own. An offsite copy can take minutes; the syncs, the deep sync at minute 17, and snapshots carry
+ * games' states and working out again where they stand, each on its own; and from then on, every
+ * `MIND_EVERY`, minding the open sittings. An offsite copy can take minutes; the syncs, the deep sync at minute 17, and snapshots carry
  * on meanwhile.
  */
 export const EveryMinute = Layer.merge(
@@ -209,6 +225,11 @@ export const EveryMinute = Layer.merge(
       yield* everyMinute(leafRoles);
       // A minute after Leaf starts: one starting beside one stopping, as in a deploy, does not tend against it.
       yield* everyMinute(tending, "1 minute");
+      // As late, for the same reason, and so that pages at a table have come back to this Leaf first.
+      yield* Effect.sleep("1 minute").pipe(
+        Effect.andThen(minding.pipe(Effect.repeat(Schedule.spaced(MIND_EVERY)))),
+        Effect.forkScoped,
+      );
       // As late: until then the one stopping finds its standings as it left them, and what it writes keeps when each was reached.
       yield* everyMinute(restanding, "1 minute");
     }),

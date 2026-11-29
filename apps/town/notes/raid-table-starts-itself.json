@@ -1,0 +1,18 @@
+{
+  "id": "raid-table-starts-itself",
+  "at": "2026-11-29T18:00Z",
+  "title": "Live tables start without their opener",
+  "lines": [
+    "A live table with 2 or more players starts by itself 1 minute after the second sat down. The countdown shows on the table and in the list.",
+    "If the player who opened a table is away for 20 seconds, the next player at it can start it."
+  ],
+  "more": [
+    {
+      "head": "Versus live tables",
+      "points": [
+        "The countdown does not restart when more players sit down. The opener can still start sooner.",
+        "A player alone at a table can wait for friends. If they are away for 5 minutes, the table closes."
+      ]
+    }
+  ]
+}

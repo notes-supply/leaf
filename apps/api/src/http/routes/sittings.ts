@@ -6,7 +6,7 @@ import { CurrentIdentity, type Identity, LeafApi, SittingBodyErrors } from "../.
 import { Invalid, SlowDown } from "../../api/errors.ts";
 import { CallUnchecked, SittingMissing, SittingRefused, SittingUpdating } from "../../api/sittings.ts";
 import type { Joining } from "../../sittings/calls.ts";
-import { type Caller, type Opening, type Shown, Sittings } from "../../sittings/service.ts";
+import { type Caller, type Listed, type Opening, type Shown, Sittings } from "../../sittings/service.ts";
 import { payloadError } from "./middleware.ts";
 import { iso, notYou, unreadable } from "./shared.ts";
 
@@ -15,6 +15,15 @@ const callerOf = (identity: Identity): Caller => ({
   playerId: identity.playerId,
   username: identity.username,
   discord: identity.discord,
+});
+
+/** An open sitting as the list sends it. */
+const listedJson = ({ id, by, sat, closes, starts }: Listed) => ({
+  id,
+  by,
+  sat,
+  closes: iso(closes),
+  starts: starts === null ? null : iso(starts),
 });
 
 /** A sitting as an answer sends it. */
@@ -112,8 +121,7 @@ export const GameSittingsHandlers = HttpApiBuilder.group(LeafApi, "gameSittings"
           Effect.gen(function* () {
             const { playerId } = yield* CurrentIdentity;
             const { now, open, yours } = yield* sittings.list(playerId);
-            const listed = open.map(({ id, by, sat, closes }) => ({ id, by, sat, closes: iso(closes) }));
-            return { now: iso(now), open: listed, yours };
+            return { now: iso(now), open: open.map(listedJson), yours };
           }),
         )
         .handle("openSitting", ({ payload }) =>

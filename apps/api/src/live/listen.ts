@@ -22,6 +22,7 @@ import type { Socket } from "effect/socket";
 import type { LiveCounts } from "./counts.ts";
 import { Pipe } from "./pipe.ts";
 import type { Player } from "./player.ts";
+import type { LivePlayers } from "./players.ts";
 import type { Outbox } from "./room.ts";
 import type { Watchers } from "./watchers.ts";
 
@@ -36,10 +37,11 @@ export interface Listened {
   readonly takes: Takes;
 }
 
-/** What a listener needs of Live: its counts, the rooms' watchers, and whether Leaf is still running. */
+/** What a listener needs of Live: its counts, the rooms' watchers, its players (who keep when each was heard), and whether Leaf is still running. */
 export interface Listening {
   readonly counts: LiveCounts;
   readonly watchers: Watchers["Service"];
+  readonly players: Pick<LivePlayers["Service"], "listening" | "unheard">;
   readonly running: () => boolean;
 }
 
@@ -56,7 +58,7 @@ const say = (m: ToClient): string => JSON.stringify(m);
  * stopping, it is told to come back, and is never anybody's.
  */
 export const listenerOf =
-  ({ counts, watchers, running }: Listening) =>
+  ({ counts, watchers, players, running }: Listening) =>
   (
     p: Player,
     kindName: string,
@@ -67,11 +69,13 @@ export const listenerOf =
       const socket = yield* Effect.orDie(upgrade);
       const pipe = yield* Pipe.make(yield* socket.writer, speaks, (bytes) => counts.sent("motion", 1, bytes));
       const outbox: Outbox = { send: (frame) => pipe.send(frame), connection: () => pipe };
-      const hearing = { stop: (): void => undefined };
+      // What stops it hearing the room, and whether it was counted as the player's listener (`LivePlayers.listening`).
+      const hearing = { stop: (): void => undefined, heard: false };
       yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
+        Effect.map(Clock.currentTimeMillis, (at) => {
           counts.closed(pipe.how);
           hearing.stop();
+          if (hearing.heard) players.unheard(p.identity.playerId, at);
           if (p.listener === pipe) p.listener = null;
         }),
       );
@@ -83,6 +87,8 @@ export const listenerOf =
       p.listener?.close(CLOSE.replaced, "replaced");
       p.listener = pipe;
       hearing.stop = watchers.hear(kindName, outbox);
+      players.listening(p.identity.playerId);
+      hearing.heard = true;
       pipe.send(say({ t: "welcome", v: speaks, you: 0, room: kindName, hz: SERVER_HZ, time: now, roster: [] }));
       counts.opened();
       // A strike is the player's, as on their presence connection; with none left, this one closes.
