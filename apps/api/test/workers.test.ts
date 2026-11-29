@@ -5,10 +5,10 @@
 import { describe, expect, it } from "bun:test";
 import { join } from "node:path";
 
-import { Effect, Exit } from "effect";
+import { Deferred, Effect, Exit } from "effect";
 import { RpcClient, type RpcClientError } from "effect/rpc";
 
-import { pool } from "../src/workers/platform.ts";
+import { follow, hear, pool } from "../src/workers/platform.ts";
 import { fakeBackend, testLeaf } from "./support.ts";
 import { Probe } from "./workers/probe.ts";
 
@@ -16,6 +16,9 @@ const probes = pool(new URL("./workers/probe.ts", import.meta.url), 1);
 const asked = <A, E>(
   ask: (client: RpcClient.FromGroup<typeof Probe, RpcClientError.RpcClientError>) => Effect.Effect<A, E>,
 ) => Effect.runPromise(Effect.scoped(Effect.flatMap(RpcClient.make(Probe), ask)).pipe(Effect.provide(probes)));
+
+/** How many checkpoints Leaf's metrics have counted. */
+const counted = (metrics: string) => Number(/^leaf_database_checkpoint_seconds_count (\d+)/m.exec(metrics)?.[1] ?? 0);
 
 describe("Leaf's workers", () => {
   it("fail what a worker that stops was asked, and ask another in its place", async () => {
@@ -32,6 +35,32 @@ describe("Leaf's workers", () => {
     expect(performance.now() - began).toBeLessThan(900);
   });
 
+  it("tell whoever follows a worker later what it said and that it stopped before then", async () => {
+    const worker = new Worker(new URL("./workers/probe.ts", import.meta.url));
+    const heard = hear(worker);
+    while (!heard.ready) {
+      // oxlint-disable-next-line no-await-in-loop -- waiting for the worker's first word
+      await Bun.sleep(10);
+    }
+    const said: unknown[] = [];
+    follow(
+      worker,
+      (data) => void said.push(data),
+      () => {},
+    )();
+    // Effect's word that a worker is ready, kept from before anyone followed it.
+    expect(said).toEqual([[0]]);
+    worker.terminate();
+    await Effect.runPromise(Deferred.await(heard.closed));
+    const stopped: string[] = [];
+    follow(
+      worker,
+      () => {},
+      (message) => void stopped.push(message),
+    );
+    expect(stopped).toEqual(["The worker stopped"]);
+  });
+
   it("checkpoint a database on a disk every second, while Leaf's own connection syncs nothing", async () => {
     const path = join(process.env["TMPDIR"] ?? "/tmp", `workers-${crypto.randomUUID()}.db`);
     const leaf = testLeaf({ now: Date.now() }, fakeBackend().fetcher, { databasePath: path });
@@ -40,17 +69,17 @@ describe("Leaf's workers", () => {
       for (let k = 0; k < 50; k++)
         // oxlint-disable-next-line no-await-in-loop -- one write after another, each its own commit
         await leaf.query((sql) => sql`INSERT INTO awards (player_id, id, at) VALUES (${`p${k}`}, 'a', ${k})`);
-      // The worker's start and the disk take what they take: asked until a checkpoint has copied the log, for ten seconds at most.
-      const copied = /^leaf_database_checkpoint_seconds_count [1-9][\s\S]*^leaf_database_log_pages_not_copied 0$/m;
+      // A checkpoint begun after these writes copies them: two more than were counted by now, since one may have been under way.
+      const before = counted(await leaf.metrics());
       const until = performance.now() + 10_000;
       let metrics = await leaf.metrics();
-      while (!(copied.test(metrics) || performance.now() > until)) {
+      while (counted(metrics) < before + 2 && performance.now() < until) {
         // oxlint-disable-next-line no-await-in-loop -- asked again after a moment
         await Bun.sleep(100);
         // oxlint-disable-next-line no-await-in-loop -- one look at a time
         metrics = await leaf.metrics();
       }
-      expect(metrics).toMatch(/^leaf_database_checkpoint_seconds_count [1-9]/m);
+      expect(counted(metrics)).toBeGreaterThanOrEqual(before + 2);
       expect(metrics).toMatch(/^leaf_database_log_pages_not_copied 0$/m);
     } finally {
       await leaf.dispose();
