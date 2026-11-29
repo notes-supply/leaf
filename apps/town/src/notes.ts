@@ -107,6 +107,8 @@ export const KEPT_FOR = 7 * 86_400_000;
 export interface Posting {
   readonly now: number;
   readonly since: number;
+  /** When this channel began taking notes: none dated before it is posted to it. */
+  readonly from?: number;
   readonly merged: (id: string) => number;
   readonly taken: (id: string) => boolean;
 }
@@ -114,14 +116,16 @@ export interface Posting {
 /**
  * The notes one run posts to one channel, oldest first: each whose `at` has come in the last
  * `KEPT_FOR`, merged since the record began or dated after it (the poster before it posted the
- * rest), and not taken by this channel yet. So none is posted
+ * rest), dated from when the channel began taking notes (`from`, a new channel's), and not taken
+ * by this channel yet. So none is posted
  * before its `at` or twice to one channel, and one a channel did not take is tried again next run.
  */
 export function toPost(notes: readonly Note[], run: Posting): Note[] {
   const due = notes.filter((n) => {
     const at = noteAt(n);
     const ours = run.merged(n.id) >= run.since || at > run.since;
-    return at <= run.now && at > run.now - KEPT_FOR && ours && !run.taken(n.id);
+    const its = at >= (run.from ?? Number.NEGATIVE_INFINITY);
+    return at <= run.now && at > run.now - KEPT_FOR && ours && its && !run.taken(n.id);
   });
   // The notes are newest first: reversed, then sorted, notes of one moment go out in a fixed order.
   return due.toReversed().toSorted((a, b) => noteAt(a) - noteAt(b));

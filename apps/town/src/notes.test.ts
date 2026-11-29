@@ -62,6 +62,8 @@ describe("the poster", () => {
     expect(ids(toPost(NOTES_THEN, run(Date.UTC(2026, 10, 28, 1))))).toEqual([]);
     // Merged before the record began but dated after it (a commit before the one that began it): it is this poster's.
     expect(ids(toPost([NIGHT], { ...run(OPENS), merged: early }))).toEqual(["groot-night"]);
+    // A channel that began taking notes later gets none dated before it.
+    expect(ids(toPost(NOTES_THEN, { ...run(OPENS), from: OPENS }))).toEqual(["groot-night"]);
     // A week on, a note never taken is no longer tried.
     expect(ids(toPost(NOTES_THEN, run(OPENS + KEPT_FOR + 1)))).toEqual([]);
     expect(KEPT_FOR).toBe(7 * DAY);
