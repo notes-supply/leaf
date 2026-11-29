@@ -19,7 +19,7 @@ import { arms, beltTile, woodOf } from "../src/art/belts.ts";
 import { cart } from "../src/art/grade4.ts";
 import { gathererHat } from "../src/art/hats.ts";
 import type { Art } from "../src/art/index.ts";
-import { FLAG_AT, lookOf } from "../src/art/machines.ts";
+import { FLAG_AT, hoodOf, lookOf } from "../src/art/machines.ts";
 import { meetingTile } from "../src/art/meeting.ts";
 import type { Sprite } from "../src/art/pal.ts";
 import { type Entry, showSheet } from "./sheet.ts";
@@ -143,7 +143,8 @@ function grades(art: Art): Entry[] {
   for (const grade of LINE_GRADES)
     out.push({
       name: at(grade),
-      pics: [0, 1, 2, 3].map((side) => standing(art, m.hood[lookOf(grade)]?.[side], grade, -1)),
+      // A line wears no grade's mark: its hood at grade 1's, which has none.
+      pics: [0, 1, 2, 3].map((side) => standing(art, m.hood[hoodOf(grade)]?.[side], 1, -1)),
     });
   head("Gatherers: each grade in its hat, standing, bent, lifting and asleep; facing left");
   for (const grade of LINE_GRADES) {
