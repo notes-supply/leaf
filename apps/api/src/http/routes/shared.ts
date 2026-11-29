@@ -129,9 +129,12 @@ export const membersOnly = Effect.flatMap(CurrentIdentity, (identity) =>
     : Effect.void,
 );
 
-/** Who may buy the guild's requests: not a guest, whom the backend is never asked about. */
+/**
+ * Who may buy the guild's requests, and who the backend is asked as for them: not a guest, nor a
+ * player with no account the backend could be asked about, and neither is ever asked about.
+ */
 export const requestsFor = Effect.flatMap(CurrentIdentity, (identity) =>
-  isGuest(identity)
+  isGuest(identity) || identity.asker === null
     ? Effect.fail(new MembersOnly({ code: "members_only", message: "For guild members with 7 days in the guild." }))
-    : Effect.succeed(identity),
+    : Effect.succeed({ playerId: identity.playerId, asker: identity.asker }),
 );

@@ -92,7 +92,8 @@ const leafSessions = (
       guildRank,
       inCall,
       admin,
-      session: Redacted.make(token),
+      // The backend did not issue Leaf's session: it is asked for the linked account, with Leaf's token.
+      asker: linked ? { by: "leaf", minecraft, discord } : null,
       via: "discord",
       linked,
       // Asked only while the player they are now has no Minecraft account: linked in another browser, not asked.
