@@ -15,11 +15,11 @@ import {
 } from "@sequoia-leaf/factory";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-import { arms, beltTile, marksOf, woodOf } from "../src/art/belts.ts";
+import { arms, beltTile, woodOf } from "../src/art/belts.ts";
 import { cart } from "../src/art/grade4.ts";
 import { gathererHat } from "../src/art/hats.ts";
 import type { Art } from "../src/art/index.ts";
-import { FLAG_AT, lookOf } from "../src/art/machines.ts";
+import { FLAG_AT, hoodOf, lookOf } from "../src/art/machines.ts";
 import { meetingTile } from "../src/art/meeting.ts";
 import type { Sprite } from "../src/art/pal.ts";
 import { type Entry, showSheet } from "./sheet.ts";
@@ -90,11 +90,7 @@ function run(art: Art, grade: number, dir: Dir, riding: number, tint = 0): HTMLC
   const down = dir === 1 || dir === 3;
   const { c, g } = makeCanvas(down ? 16 : 48, down ? 48 : 16);
   for (let k = 0; k < 3; k++)
-    g.drawImage(
-      beltTile(STRAIGHT[dir] ?? 0, dir, 5, woodOf(grade), tint, marksOf(grade)),
-      down ? 0 : k * 16,
-      down ? k * 16 : 0,
-    );
+    g.drawImage(beltTile(STRAIGHT[dir] ?? 0, dir, 5, woodOf(grade), tint), down ? 0 : k * 16, down ? k * 16 : 0);
   if (isItem(riding)) {
     const pic = art.item(riding);
     g.drawImage(pic, (c.width - pic.width) >> 1, ((c.height - pic.height) >> 1) - 1);
@@ -105,14 +101,14 @@ function run(art: Art, grade: number, dir: Dir, riding: number, tint = 0): HTMLC
 /** A line of belt east at a grade through a splitter, a joiner and a sorter of the same grade, with a plank on its way. */
 function line(art: Art, grade: number): HTMLCanvasElement {
   const { c, g } = makeCanvas(7 * 16, 16);
-  const belt = beltTile(STRAIGHT[0] ?? 0, 0, 5, woodOf(grade), 0, marksOf(grade));
+  const belt = beltTile(STRAIGHT[0] ?? 0, 0, 5, woodOf(grade), 0);
   const tiles = [
     belt,
-    meetingTile(art.m, SPLITS[0] ?? 0, 0, art.m.splitter[0], grade),
+    meetingTile(SPLITS[0] ?? 0, 0, art.m.splitter[0], grade),
     belt,
-    meetingTile(art.m, JOINS[0] ?? 0, 0, art.m.joiner[0], grade),
+    meetingTile(JOINS[0] ?? 0, 0, art.m.joiner[0], grade),
     belt,
-    meetingTile(art.m, SORTS[0] ?? 0, 0, art.sorter(0, NONE), grade),
+    meetingTile(SORTS[0] ?? 0, 0, art.sorter(0, NONE), grade),
     belt,
   ];
   tiles.forEach((tile, k) => g.drawImage(tile, k * 16, 0));
@@ -140,17 +136,15 @@ function grades(art: Art): Entry[] {
     out.push({ name: "painted blue", pics: [run(art, grade, 0, plank, 4)] });
     out.push({
       name: "a corner, a join",
-      pics: [
-        beltTile(arms(2, 1, 0, 0), 0, 5, woodOf(grade), 0, marksOf(grade)),
-        beltTile(arms(2, 1, 1, 0), 0, 5, woodOf(grade), 0, marksOf(grade)),
-      ],
+      pics: [beltTile(arms(2, 1, 0, 0), 0, 5, woodOf(grade), 0), beltTile(arms(2, 1, 1, 0), 0, 5, woodOf(grade), 0)],
     });
   }
   head("Tunnels: each grade, its four mouths");
   for (const grade of LINE_GRADES)
     out.push({
       name: at(grade),
-      pics: [0, 1, 2, 3].map((side) => standing(art, m.hood[lookOf(grade)]?.[side], grade, -1)),
+      // A line wears no grade's mark: its hood at grade 1's, which has none.
+      pics: [0, 1, 2, 3].map((side) => standing(art, m.hood[hoodOf(grade)]?.[side], 1, -1)),
     });
   head("Gatherers: each grade in its hat, standing, bent, lifting and asleep; facing left");
   for (const grade of LINE_GRADES) {
@@ -201,18 +195,18 @@ function grades(art: Art): Entry[] {
   for (const grade of LINE_GRADES) {
     out.push({
       name: `${at(grade)}, splitters`,
-      pics: WAYS.map((dir) => meetingTile(m, SPLITS[dir] ?? 0, dir, m.splitter[dir], grade)),
+      pics: WAYS.map((dir) => meetingTile(SPLITS[dir] ?? 0, dir, m.splitter[dir], grade)),
     });
-    out.push({ name: "joiners", pics: WAYS.map((dir) => meetingTile(m, JOINS[dir] ?? 0, dir, m.joiner[dir], grade)) });
+    out.push({ name: "joiners", pics: WAYS.map((dir) => meetingTile(JOINS[dir] ?? 0, dir, m.joiner[dir], grade)) });
     out.push({
       name: "sorters",
-      pics: WAYS.map((dir) => meetingTile(m, SORTS[dir] ?? 0, dir, art.sorter(dir, NONE), grade)),
+      pics: WAYS.map((dir) => meetingTile(SORTS[dir] ?? 0, dir, art.sorter(dir, NONE), grade)),
     });
     out.push({ name: "in a line", pics: [line(art, grade)] });
   }
   head("The sorter: not set, and set, each way; the cart stop: waiting, loaded, under, gone, back");
   const sorter = (dir: Dir, thing: number): HTMLCanvasElement =>
-    meetingTile(m, SORTS[dir] ?? 0, dir, art.sorter(dir, thing), 1);
+    meetingTile(SORTS[dir] ?? 0, dir, art.sorter(dir, thing), 1);
   out.push({ name: "not set", pics: WAYS.map((dir) => sorter(dir, NONE)) });
   for (const name of ["plank", "ore", "lantern", "timber"] as const)
     out.push({ name: `set to ${ITEM_INFO[item(name)]?.many}`, pics: WAYS.map((dir) => sorter(dir, item(name))) });

@@ -469,19 +469,23 @@ yard 14
   cells[].closed
   cells[].dir
   cells[].free
+  cells[].fuel
   cells[].grade
   cells[].held
   cells[].item
   cells[].kind
+  cells[].making
   cells[].out
   cells[].prog
   cells[].recipe
   cells[].span
   cells[].tile
   cells[].tint
+  cells[].turn
   cells[].under
   cells[].via
   cells[].ways
+  cells[].work
   charge
   cleared
   clearing

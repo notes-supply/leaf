@@ -49,7 +49,7 @@ export function splitterWays(
   const box = el("div", "ways");
   const d = ways.dir;
   // A copy: the tile is the belts' own in its grade's wood, kept for every splitter that looks the
-  // same, and the arrowheads, the grade's mark over them and the flag drawn on it here are this
+  // same, and the arrowheads and the flag drawn on it here are this
   // splitter's alone.
   const shared = beltTile(ways.arms, d, 5, woodOf(grade), ways.tint);
   const { c: tile, g } = makeCanvas(shared.width, shared.height);
@@ -58,8 +58,6 @@ export function splitterWays(
     const head = art.m.heads[k]?.[d];
     if (head && ((ways.arms >> (side * 2)) & 3) === 2) g.drawImage(head, 0, 0);
   });
-  const pip = art.m.pips[grade - 2];
-  if (pip) g.drawImage(pip, 0, 0);
   [d, LEFT[d], RIGHT[d]].forEach((side, k) => {
     const flag = art.m.pennant[side];
     const at = FLAG_AT[side];

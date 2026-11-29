@@ -1,7 +1,15 @@
 {
   "text": "{\"v\":9,\"land\":{\"w\":48,\"h\":36,\"x\":16,\"y\":12},\"seed\":20261122,\"tick\":381,\"charge\":0,\"at\":0,\"till\":240207,\"bank\":7,\"told\":0,\"seen\":{\"tick\":381,\"till\":240207,\"depot\":{\"plank\":23,\"brick\":23,\"ingot\":23}},\"plots\":[\"yard\"],\"done\":[\"planks\",\"ingots\"],\"hand\":\"tools\",\"line\":[],\"got\":{\"tools\":{}},\"board\":[],\"serial\":0,\"handed\":0,\"swapAt\":0,\"depot\":{\"plank\":23,\"brick\":23,\"ingot\":23},\"sold\":207,\"paid\":240000,\"cells\":\"F7wFkIAIAKIaAQIBDAgAoQgMJIGICAwAgpoIAQABDAYAgIAIAICACADQBjKACAMJAJCACCqQgAgE0AhCgAgtoIAIAKCACACggAiKATAqgQgMAIIaAQEBDAcAgIAIAICACABABzIAMFsJ\",\"history\":[\"AAAAx2DnzwHjBQAA\",\"AAAA0aBcCgHkBQAA\",\"AAAARlp78QTlBQAALwAA\",\"AAALn5Bd5AHrBQAA\",\"AAATY/NCtgG+BQAA\",\"AAAnrQk6AQG9BQAA\",\"AAAAp3LcdAa8BS8vLQAAAAA=\",\"AAALR7rupwHjCAAA\",\"AAAT3Y4fFwGCCAAA\",\"AAAnASWvRwGDCAAA\",\"AAAFx7oooQXXBywAAAAAAA==\"],\"stamp\":\"07432446011679.106fsyo\"}",
   "read": {
-    "coins": { "till": 240207, "bank": 7, "paid": 240000, "sold": 207, "handed": 0, "serial": 0 },
+    "coins": {
+      "till": 240207,
+      "bank": 7,
+      "paid": 240000,
+      "sold": 207,
+      "handed": 0,
+      "serial": 0
+    },
+    "told": 0,
     "depot": [
       ["brick", 23],
       ["ingot", 23],
@@ -23,10 +31,21 @@
     "smog": [],
     "felled": [],
     "spare": [],
-    "goals": { "done": ["planks", "ingots"], "hand": "tools", "queue": [], "line": [] },
+    "goals": {
+      "done": ["planks", "ingots"],
+      "hand": "tools",
+      "queue": [],
+      "line": []
+    },
     "got": [],
-    "board": { "orders": [], "swapAt": 0 },
-    "blueprints": { "open": 0, "kept": [] },
+    "board": {
+      "orders": [],
+      "swapAt": 0
+    },
+    "blueprints": {
+      "open": 0,
+      "kept": []
+    },
     "away": null,
     "pieces": [
       {

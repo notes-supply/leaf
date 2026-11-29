@@ -7,7 +7,7 @@ import { beltArms, carries, straight } from "./carrier.ts";
 import type { KindPage } from "./kind.ts";
 
 export const joiner: KindPage = {
-  picture: ({ m }, grade) => meeting(m, arms(2, 1, 1, 1), m.joiner[0], grade),
+  picture: ({ m }, grade) => meeting(arms(2, 1, 1, 1), m.joiner[0], grade),
   top: (art, _y, _i, d) => art.m.joiner[d],
   arms: (y, i) => beltArms(y, i, true),
   aimArms: straight,

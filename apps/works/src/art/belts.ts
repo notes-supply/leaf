@@ -45,74 +45,39 @@ interface Wood {
   railLit: string;
   /** How many pixels apart its slats are: 4, or 8 for plates wide enough not to seem to run backwards at a tile a tick. */
   every: number;
+  /** Slats two pixels wide, the leading one this colour (a highlight); one pixel wide where unsaid. */
+  slatWide?: string;
+  /** Its rails wound: every other two pixels along them this colour. */
+  coil?: string;
+  /** A lit line along the inside of each rail, on the bed's edge. */
+  lit?: string;
+  /** A line down the middle of the run, under the chevron. */
+  centre?: string;
 }
 /**
- * Belt materials across all 9 grades (plus index 1 for the button picture of grade 1):
- * 0: G1 plain wood slats; 1: G1 button icon; 2: G5 iron rollers + brass rails;
- * 3: G3 waxed pale wood; 4: G8 Star dark iron + lilac; 5: G2 oiled oak rollers;
- * 6: G4 geared dark timber + brass; 7: G6 copper-wound iron; 8: G7 tarred varnished steel;
- * 9: G9 charged pale steel + launch green chevron. Grades 5..9 use `every: 8` plates so fast
- * lines read smoothly without strobing.
+ * What lines are drawn in, by `tier` (`woodOf` gives a grade's). The first four are the looks lines
+ * had before there were nine grades, kept to the pixel: 0 plain slats, grade I; 1 the lighter slats
+ * of grade I's button; 2 iron rollers on an iron bed between brass rails, grade III; 3 waxed boards,
+ * pale, grade II. Then grades IV to IX in order, for now grade III's iron with the rails, their lit
+ * edge and the chevron in one colour a grade (copper, steel white, deep blue, pale blue, lilac,
+ * green). The optional parts (`slatWide`, `coil`, `lit`, `centre`) are there for the final looks.
  */
+const IRON_BED = { bed: IRON[1], slat: IRON[3], every: 4 } as const;
 const WOODS: readonly Wood[] = [
   { bed: BARK[0], slat: BARK[1], mark: BARK[3], rail: BARK[2], railLit: BARK[3], every: 4 },
   { bed: BARK[0], slat: BARK[2], mark: GOLD[0], rail: BARK[3], railLit: BARK[4], every: 4 },
-  { bed: IRON[1], slat: IRON[3], mark: GOLD[1], rail: GOLD[0], railLit: GOLD[1], every: 8 },
+  { bed: IRON[1], slat: IRON[3], mark: GOLD[1], rail: GOLD[0], railLit: GOLD[1], every: 4 },
   { bed: BARK[1], slat: BARK[3], mark: GOLD[1], rail: BARK[4], railLit: GOLD[0], every: 4 },
-  { bed: IRON[0], slat: IRON[2], mark: LILAC[3], rail: IRON[2], railLit: LILAC[2], every: 8 },
-  { bed: BARK[0], slat: BARK[2], mark: GOLD[1], rail: BARK[2], railLit: GOLD[0], every: 4 },
-  { bed: BARK[1], slat: GOLD[0], mark: GOLD[2], rail: GOLD[0], railLit: GOLD[2], every: 4 },
-  { bed: IRON[0], slat: CLAY[2], mark: GOLD[2], rail: CLAY[1], railLit: CLAY[3], every: 8 },
-  { bed: INK, slat: IRON[2], mark: GOLD[1], rail: IRON[1], railLit: GOLD[0], every: 8 },
-  { bed: IRON[0], slat: IRON[3], mark: GREEN[4], rail: IRON[3], railLit: CREAM, every: 8 },
+  { ...IRON_BED, mark: CLAY[3], rail: CLAY[1], railLit: CLAY[3] },
+  { ...IRON_BED, mark: CREAM, rail: IRON[4], railLit: CREAM },
+  { ...IRON_BED, mark: WATER[3], rail: WATER[1], railLit: WATER[2] },
+  { ...IRON_BED, mark: CREAM, rail: WATER[2], railLit: WATER[3] },
+  { ...IRON_BED, mark: LILAC[4], rail: LILAC[2], railLit: LILAC[3] },
+  { ...IRON_BED, mark: CREAM, rail: GREEN[2], railLit: GREEN[4] },
 ];
-const WOOD_BY_GRADE = [0, 0, 5, 3, 6, 2, 7, 8, 4, 9] as const;
+const WOOD_BY_GRADE = [0, 0, 3, 2, 4, 5, 6, 7, 8, 9] as const;
 /** What a belt, splitter, joiner or sorter of a grade is drawn in, in the yard: `tier` for `beltTile`. */
 export const woodOf = (grade: number): number => WOOD_BY_GRADE[clamp(grade, 0, WOOD_BY_GRADE.length - 1)] ?? 0;
-/** How many marks (0 for grade 1, 1..8 for grades 2..9) a carrier wears in the top-left corner of its tile. */
-export const marksOf = (grade: number): number => Math.max(0, Math.min(8, grade - 1));
-const STUD_STYLES = [
-  { count: 0, hi: GOLD[1], lo: GOLD[0] },
-  { count: 1, hi: GOLD[1], lo: GOLD[0] },
-  { count: 2, hi: GOLD[1], lo: GOLD[0] },
-  { count: 3, hi: GOLD[1], lo: GOLD[0] },
-  { count: 1, hi: CLAY[3], lo: CLAY[2] },
-  { count: 2, hi: CLAY[3], lo: CLAY[2] },
-  { count: 3, hi: CLAY[3], lo: CLAY[2] },
-  { count: 2, hi: LILAC[3], lo: LILAC[2] },
-  { count: 3, hi: GREEN[4], lo: GREEN[3] },
-] as const;
-/**
- * Visual stud specification for `marks` (1..8, grades 2..9): 1..3 brass studs for grades 2..4,
- * 1..3 copper-gold studs for grades 5..7, 2 lilac studs for grade 8, and 3 charged-green studs for grade 9.
- */
-export const studStyle = (marks: number): { readonly count: number; readonly hi: string; readonly lo: string } =>
-  STUD_STYLES[clamp(marks, 0, STUD_STYLES.length - 1)] ?? STUD_STYLES[0];
-/**
- * Where each of a grade's studs stands in its mark, from its corner, as many as the grade has above
- * the first: side by side for the second and third, and the fourth's third under the first, so that
- * the mark is no wider than the third's and hides no more of a gatherer's hat.
- */
-export const STUDS_AT: readonly (readonly [number, number])[] = [
-  [0, 0],
-  [3, 0],
-  [0, 3],
-];
-function studPixel(lx: number, ly: number, hi: string, lo: string): string {
-  if (lx === 0 || ly === 0 || lx === 3 || ly === 3) return INK;
-  return lx === 1 && ly === 1 ? hi : lo;
-}
-/** The colour of a pixel of a mark (`marks` 1..8), from its corner: undefined where no stud is. */
-function studAt(x: number, y: number, marks: number): string | undefined {
-  const { count, hi, lo } = studStyle(marks);
-  for (let k = count - 1; k >= 0; k--) {
-    const [sx = 0, sy = 0] = STUDS_AT[k] ?? [];
-    const [lx, ly] = [x - sx, y - sy];
-    if (lx >= 0 && ly >= 0 && lx <= 3 && ly <= 3) return studPixel(lx, ly, hi, lo);
-  }
-  return undefined;
-}
-
 /**
  * The paint a player can give a line, by its `tint`, 1 to 6: where the yard's light falls on it and
  * out of the light. Each is lighter or darker than the others as well as another colour, and the
@@ -138,15 +103,29 @@ const edge = (side: number, k: number): number => (side === 0 ? 8 * k : side ===
 const edgeY = (side: number, k: number): number => (side === 1 ? 8 * k : side === 3 ? -8 * k : 0);
 const cache = new Map<number, HTMLCanvasElement>();
 
+/** A pixel of a rail: lit along the top and the left of the bed, wound where the wood says. */
+function railAt(wood: Wood, x: number, y: number): string {
+  if (wood.coil && ((x + y) >> 1) % 2 === 1) return wood.coil;
+  return x + y < 15 ? wood.railLit : wood.rail;
+}
+/** Whether a pixel is on the middle line of a run going `way`. */
+const centred = (x: number, y: number, way: number): boolean => Math.abs((way % 2 === 0 ? y : x) - 7.5) < 1;
+/** A pixel of the bed, `k` along from the last slat: its lit edge, its middle line, a slat, or bare. */
+function bedAt(wood: Wood, k: number, rim: boolean, middle: boolean): string {
+  if (wood.lit && rim) return wood.lit;
+  if (k === 0) return wood.slatWide ?? wood.slat;
+  if (k === 1 && wood.slatWide) return wood.slat;
+  return wood.centre && middle ? wood.centre : wood.bed;
+}
+
 /**
  * A belt tile. `main` is the way the middle of the tile carries things; `step` is how far the
  * march has come, 0 to 15; `tier` is the wood it is drawn in (`WOODS`, `woodOf`); `tint` is the
- * line's colour, or 0; `marks` is how many of the grade's studs it wears in its top-left corner. The
- * tiles kept are at most seven times those of a yard with no colour in it, and a splitter's are at
+ * line's colour, or 0. A line wears no mark of its grade: its look says it. The tiles kept are at most seven times those of a yard with no colour in it, and a splitter's are at
  * most eight times those of one with no way shut.
  */
-export function beltTile(a: Arms, main: Dir, step: number, tier: number, tint = 0, marks = 0): HTMLCanvasElement {
-  const key = ((((a * 4 + main) * STEPS + step) * WOODS.length + tier) * 7 + tint) * 9 + marks;
+export function beltTile(a: Arms, main: Dir, step: number, tier: number, tint = 0): HTMLCanvasElement {
+  const key = (((a * 4 + main) * STEPS + step) * WOODS.length + tier) * 7 + tint;
   const had = cache.get(key);
   if (had) return had;
   const wood = WOODS[tier] ?? WOODS[0];
@@ -189,9 +168,6 @@ export function beltTile(a: Arms, main: Dir, step: number, tier: number, tint = 
     return false;
   };
   const tile = paint(TILE, TILE, (x, y) => {
-    // The grade's studs, in the corner: over the rail there, whichever way the belt runs.
-    const stud = studAt(x, y, marks);
-    if (stud !== undefined) return stud;
     const shut = bar(x, y);
     if (shut) return shut;
     const p = part(x, y);
@@ -199,7 +175,7 @@ export function beltTile(a: Arms, main: Dir, step: number, tier: number, tint = 
       if (near(x, y, 1)) {
         // Paint is lit along the top and the left of the bed, whichever way the belt runs.
         if (hue) return bed(x + 1, y) || bed(x, y + 1) || bed(x + 1, y + 1) ? hue.lit : hue.dim;
-        return x + y < 15 ? wood.railLit : wood.rail;
+        return railAt(wood, x, y);
       }
       return near(x, y, 2) ? INK : null;
     }
@@ -213,7 +189,7 @@ export function beltTile(a: Arms, main: Dir, step: number, tier: number, tint = 
       const k = (((s - step) % STEPS) + STEPS) % STEPS;
       if (across < 3 && (k === 2 - Math.floor(across) || (across < 1 && k === 3))) return wood.mark;
     }
-    return (((s - step) % wood.every) + wood.every) % wood.every === 0 ? wood.slat : wood.bed;
+    return bedAt(wood, (((s - step) % wood.every) + wood.every) % wood.every, !hue && brim(x, y), centred(x, y, way));
   });
   cache.set(key, tile);
   return tile;
