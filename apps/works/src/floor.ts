@@ -212,6 +212,19 @@ export class Floor {
     this.#keep(n, this.#now.c, key);
   }
 
+  /**
+   * Paints the chunks of a view not painted for what they must show, a step at a time (`steps.ts`):
+   * for the page as it opens, so that its first frame has all of its ground, as it had when this was
+   * done in that frame.
+   */
+  *ready(view: Box, hands: Hands): Generator<void, void> {
+    this.#hands = hands;
+    for (const c of this.#lacking(view, hands.cleared)) {
+      yield* this.#gr.painting(this.#now.g, this.#boxOf(c.n), hands.cleared);
+      this.#keep(c.n, this.#now.c, c.key);
+    }
+  }
+
   /** The chunks a box of the yard's pixels covers: the first and last column and row, among the ground's own. */
   #span(b: Box): { c0: number; r0: number; c1: number; r1: number } {
     return {

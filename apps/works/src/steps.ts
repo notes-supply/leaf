@@ -1,0 +1,54 @@
+/**
+ * Work done in steps: a generator that yields between steps (a machine's poses, a redwood, a chunk
+ * of ground). On the page it runs a few milliseconds at a time, the browser given a turn between
+ * (`inSteps`), so that opening the yard is never one long task; a test or a sheet runs it at once
+ * (`atOnce`).
+ */
+import type { Scope } from "@sequoia-leaf/kit/scope.ts";
+
+/** How long a run of steps may take before the browser is given a turn, in milliseconds. */
+const SLICE_MS = 4;
+
+/** Every step, one after another: what the steps make. */
+export function atOnce<T>(steps: Generator<void, T>): T {
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return next.value;
+  }
+}
+
+/**
+ * Every step, a few milliseconds of them at a time, with the browser given a turn between (a message
+ * to itself, which no timer's least wait holds back). Nothing more is run once `sc` has closed.
+ */
+export function inSteps<T>(steps: Generator<void, T>, sc: Scope): Promise<T> {
+  const turn = new MessageChannel();
+  sc.hold(() => turn.port1.close());
+  return new Promise((done, failed) => {
+    const run = (): void => {
+      try {
+        const until = performance.now() + SLICE_MS;
+        for (let next = steps.next(); ; next = steps.next()) {
+          if (next.done) {
+            turn.port1.close();
+            done(next.value);
+            return;
+          }
+          if (performance.now() >= until) break;
+        }
+        turn.port2.postMessage(0);
+      } catch (error) {
+        failed(error);
+      }
+    };
+    sc.on(turn.port1, "message", run);
+    turn.port1.start();
+    run();
+  });
+}
+
+/** Gives the browser a turn: what is waiting (input, a frame, the town's own work) goes first. */
+export const aTurn = (sc: Scope): Promise<void> =>
+  new Promise((done) => {
+    sc.after(0, done);
+  });

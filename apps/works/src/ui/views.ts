@@ -248,7 +248,8 @@ function mapView(_art: Art, host: HTMLElement): () => void {
     const y = S.world;
     const { land } = y;
     const W = land.w;
-    fit();
+    // Measured as the sheet or the window changes size (below), and again for a yard of another size.
+    if (c.width !== W * MAP || c.height !== land.h * MAP) fit();
     g.clearRect(0, 0, c.width, c.height);
     g.drawImage(paintPlan(plan, y, layout(y)), 0, 0);
     overPlan(pen, plan, y, 0, 0);
@@ -316,6 +317,9 @@ function mapView(_art: Art, host: HTMLElement): () => void {
 
   // What the map listens to and asks for is held while it is up, and let go once it has gone.
   const life = scope();
+  life.observe(host, "size", fit);
+  life.on(window, "resize", fit);
+  fit();
   mapPress(life, c, {
     tap,
     // Beside the yard, a drag moves the camera with it.
@@ -328,10 +332,7 @@ function mapView(_art: Art, host: HTMLElement): () => void {
 
   // The marks fade and come back, and the frame follows the camera: drawn each frame, while the map is up.
   const frame = (): void => {
-    if (!c.isConnected) {
-      life.close();
-      return;
-    }
+    if (!c.isConnected) return life.close();
     draw();
     life.frame(frame);
   };

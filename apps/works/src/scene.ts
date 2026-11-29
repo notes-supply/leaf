@@ -533,7 +533,7 @@ export const floorWaiting = (): number | null => floored?.floor.waiting ?? null;
 
 /** The floor on the screen (`floor.ts`), for the ground it was opened on. */
 let floored: { gr: Ground; floor: Floor } | null = null;
-function floorFor(gr: Ground, p: Painter): Floor {
+export function floorFor(gr: Ground, p: Painter): Floor {
   if (floored?.gr !== gr) {
     floored?.floor.drop();
     floored = { gr, floor: new Floor(gr, p) };

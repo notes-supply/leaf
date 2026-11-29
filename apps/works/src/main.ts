@@ -23,7 +23,7 @@ import { askPerson } from "@sequoia-leaf/kit/person.ts";
 import type { Trouble } from "@sequoia-leaf/kit/play.ts";
 import { here } from "@sequoia-leaf/kit/presence.ts";
 import { failedToOpen, report } from "@sequoia-leaf/kit/report.ts";
-import { scope } from "@sequoia-leaf/kit/scope.ts";
+import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import { fromTown, tell } from "@sequoia-leaf/kit/shell.ts";
 import { fontsReady } from "@sequoia-leaf/kit/text.ts";
 import { must, type Pt } from "@sequoia-leaf/kit/util.ts";
@@ -31,17 +31,19 @@ import { must, type Pt } from "@sequoia-leaf/kit/util.ts";
 import { stepFlights, stepWalkers } from "./actors.ts";
 import { noteArrivals } from "./arrivals.ts";
 import { TILE } from "./art/belts.ts";
-import { makeArt } from "./art/index.ts";
+import { type Art, openArt } from "./art/index.ts";
 import { ease, inset, inView, look, pan, resize, setCamera, setZoom, zoomSteps } from "./camera.ts";
 import { callers, capstones, handOver, onNews } from "./events.ts";
 import { arrive } from "./figure/you.ts";
 import { updateFx } from "./fx.ts";
 import { initInput, inputHooks, pointInFrame, stepInput } from "./input.ts";
+import { firstGround } from "./opening.ts";
 import { openPicture, picture } from "./picture.ts";
 import { stepClearing } from "./plots.ts";
 import { drawWords, drawYard, lap, spent, wipe } from "./scene.ts";
 import { murmur, yardSfx } from "./sound.ts";
 import { builds, S } from "./state.ts";
+import { aTurn, inSteps } from "./steps.ts";
 import { NO_LESSONS, type Nudge, stepLessons } from "./teach.ts";
 import { cancel, keepAim } from "./tools.ts";
 import { initBoard } from "./ui/board.ts";
@@ -208,18 +210,37 @@ function fallback(reason: string, renderer: string): void {
   report("error", `painter 2d: ${reason}${renderer ? " · " + renderer : ""}`);
 }
 
-/** The 2D interface and art also need a canvas when the yard itself uses WebGL. */
-function openDrawing(params: URLSearchParams) {
+/**
+ * The 2D interface and art also need a canvas when the yard itself uses WebGL. The art is painted a
+ * few milliseconds at a time, and the picture opened in a task of its own (`steps.ts`).
+ */
+async function openDrawing(params: URLSearchParams, held: Scope) {
   const canvas = must(document.querySelector<HTMLCanvasElement>("#words"), "canvas");
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  const art = makeArt(S.world.land);
+  const art = await openArt(S.world.land, held);
+  await aTurn(held);
 
   // The yard's picture, shown small and enlarged by the page; over it, the words, which also take every press.
   const options = { force2d: params.get("painter") === "2d", fallback };
   if (!openPicture(scope(), options, (c) => setCamera(c, art.ground), cannotDraw, wipe)) return null;
   document.body.prepend(picture.canvas);
   return { art, canvas, ctx };
+}
+
+/** Everything over the yard, put up in three tasks, the browser given a turn between (`steps.ts`). */
+async function openInterface(art: Art, me: string, canvas: HTMLCanvasElement, held: Scope): Promise<void> {
+  // While Leaf's yard is being what is under way is put away and no press or key goes on.
+  gate(cancel);
+  initNotes();
+  initPanels(art);
+  initBoard(me);
+  initCard(art);
+  await aTurn(held);
+  initHud(startSettings(scope(), refreshAll).gear());
+  initDock(art);
+  await aTurn(held);
+  initInput(canvas);
 }
 
 async function boot(): Promise<Page | null> {
@@ -229,21 +250,14 @@ async function boot(): Promise<Page | null> {
   // review page handed one in.
   const me = S.alone ? { id: "", name: "" } : await opened(params);
   if (!me) return null;
-  const drawing = openDrawing(params);
+  const held = scope();
+  const drawing = await openDrawing(params, held);
   if (!drawing) return cannotDraw();
   const { art, canvas, ctx } = drawing;
   canvas.addEventListener("contextrestored", wipe);
   let wordPx = 2;
 
-  // While Leaf's yard is being what is under way is put away and no press or key goes on.
-  gate(cancel);
-  initNotes();
-  initPanels(art);
-  initBoard(me.id);
-  initCard(art);
-  initHud(startSettings(scope(), refreshAll).gear());
-  initDock(art);
-  initInput(canvas);
+  await openInterface(art, me.id, canvas, held);
   panelHooks.handOver = (order): void => {
     handOver(order);
     refreshAll();
@@ -276,10 +290,10 @@ async function boot(): Promise<Page | null> {
   // The dock's height is only known once it has been laid out with its tools in it.
   measure();
   if (!arrive(me, art.ground)) look(home().x, home().y, true);
-  const held = scope();
   held.on(window, "resize", fit);
-  // The dock grows a row when the story opens more tools than fit: everything over it moves up.
-  for (const id of MEASURED) held.observe($(id), "size", measure);
+  // The dock grows a row when the story opens more tools than fit: everything over it moves up. All
+  // that one layout resized is measured once.
+  held.observe(MEASURED.map($), "size", measure);
 
   // ---------- the clock ----------
 
@@ -436,6 +450,9 @@ async function boot(): Promise<Page | null> {
     if (document.visibilityState === "hidden") keepSettings();
   });
 
+  // The ground the first frame shows is painted first, a step at a time.
+  await aTurn(held);
+  await inSteps(firstGround(art), held);
   callers();
   refreshAll();
   paced(scope(), frame).wake();
