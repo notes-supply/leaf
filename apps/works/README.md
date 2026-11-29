@@ -124,6 +124,11 @@ bun build tour.html --outdir <site>/works-tour      # then /play/works-tour/tour
   For headless Chromium use its first tab with focus emulation, extensions and background networking
   disabled. Disable GPU vsync and the frame rate limit for the uncapped run. In headless Firefox
   use `layout.frame_rate=0` for uncapped measurement and disable reduced timer precision.
+- Read all renderer tasks over 16 ms and collection pauses from a saved native recording with
+  `bun apps/works/review/tasks.ts <profile.json>` from the root. Chromium accepts an exported
+  trace or its event array. Firefox takes the raw JSON from `MOZ_PROFILER_SHUTDOWN` with
+  `GeckoMain` recorded. Its awake intervals can contain multiple tasks. Allow at least 256 MiB
+  of profiler buffer for a busy five-minute session so the first action remains in the trace.
 - `review/motion.ts` opens a generated aisle. Run `await checkMotion(60)`, reload, then run
   `await checkMotion(144)`. `await motion(60)` returns the per-frame camera steps and failed
   assertions. The probe reads back yard and word pixels. Use a fresh page for each rate and size.

@@ -38,7 +38,7 @@ import {
   saidOf,
   thingOf,
 } from "./face.ts";
-import { followSize, placeFloating, placeSheet, putAt } from "./floating.ts";
+import { followSize, placeFloating, placeSheet, putAt, sameBox, spotOf } from "./floating.ts";
 import { drawInto } from "./into.ts";
 import { fitHead, length, sheetScreen } from "./measure.ts";
 import { beside, type Box, type Side } from "./place.ts";
@@ -344,6 +344,7 @@ const nothing: Release = () => undefined;
 const page: {
   node: HTMLElement | null;
   drawn: Open | null;
+  content: Description | null;
   corner: { x: number; y: number } | null;
   side: Side | null;
   layer: (() => void) | null;
@@ -356,6 +357,7 @@ const page: {
 } = {
   node: null,
   drawn: null,
+  content: null,
   corner: null,
   side: null,
   layer: null,
@@ -368,17 +370,6 @@ const page: {
 };
 /** The page's own listeners and waits. */
 const live = scope();
-
-const isSpot = (v: unknown): v is Spot =>
-  typeof v === "object" && v !== null && "x" in v && "y" in v && "w" in v && "h" in v;
-const spotOf = (at: Spot | object): Spot | null => {
-  if (at instanceof Element) {
-    if (!at.isConnected) return null;
-    const r = at.getBoundingClientRect();
-    return { x: r.left, y: r.top, w: r.width, h: r.height };
-  }
-  return isSpot(at) ? at : null;
-};
 
 /** The window, the game's bar along its bottom that a sheet stands on, and where what hangs from its top ends: read as each card is placed. */
 const room = (): { w: number; h: number; floor: number; ceiling: number } => ({
@@ -544,6 +535,7 @@ const view: View = {
     const was = page.node;
     const prev = page.drawn;
     page.drawn = o;
+    page.content = d;
     page.node = null;
     unpeek();
     describedBy(null);
@@ -606,6 +598,8 @@ export const shown = (): { ref: Ref; pinned: boolean } | null => {
   const ref = deck.shown();
   return ref === null || !deck.open ? null : { ref, pinned: deck.open.pinned };
 };
+/** The description currently drawn, including a glance. Its owner can compare the values it printed. */
+export const drawnCard = (): Description | null => page.content;
 /** Whether an element is on the card that is up. */
 export const onCard = (target: EventTarget | null): boolean =>
   target instanceof Node && (page.node?.contains(target) ?? false);
@@ -736,25 +730,18 @@ export function link(target: HTMLElement, ref: Ref | (() => Ref), opts: LinkOpts
 }
 
 /**
- * The same thing pointed at, somewhere else (the view moved under it, or another tile of it): its
- * card grows there, and what shows of it goes there too. A card pinned, or one about something
- * else, stays where it is.
- */
-function pointedAgain(ref: Ref | null, spot: Spot): void {
-  const at = page.pointAt;
-  if (ref === null || (at && at.x === spot.x && at.y === spot.y && at.w === spot.w && at.h === spot.h)) return;
-  page.pointAt = spot;
-  if (!deck.open?.pinned && deck.shown() === ref) moveCard(CANVAS, spot);
-}
-
-/**
  * Something drawn on a canvas is pointed at (or nothing is), in a box on the page: its glance shows
  * at once, and its card after a moment, as for an element.
  */
 export function point(ref: Ref | null, x: number, y: number, w = 0, h = 0): void {
-  if (ref === null && page.pointing === null) return;
+  if (ref === page.pointing) {
+    const a = page.pointAt;
+    if (ref === null || sameBox(a, x, y, w, h)) return;
+    page.pointAt = { x, y, w, h };
+    if (!deck.open?.pinned && deck.shown() === ref) moveCard(CANVAS, page.pointAt);
+    return;
+  }
   const spot = { x, y, w, h };
-  if (ref === page.pointing) return pointedAgain(ref, spot);
   const was = page.pointing;
   page.pointing = ref;
   page.pointWait();

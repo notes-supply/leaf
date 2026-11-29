@@ -9,6 +9,20 @@ function writePlace(box: HTMLElement, at: string, most: number, tall: number): v
   if (box.style.transform !== at) box.style.transform = at;
 }
 
+export const sameBox = (a: Box | null, x: number, y: number, w: number, h: number): boolean =>
+  a !== null && a.x === x && a.y === y && a.w === w && a.h === h;
+
+const isBox = (v: unknown): v is Box =>
+  typeof v === "object" && v !== null && "x" in v && "y" in v && "w" in v && "h" in v;
+export const spotOf = (at: Box | object): Box | null => {
+  if (at instanceof Element) {
+    if (!at.isConnected) return null;
+    const r = at.getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height };
+  }
+  return isBox(at) ? at : null;
+};
+
 export function putAt(box: HTMLElement, x: number, y: number, most: number, tall: number): void {
   writePlace(box, `translate(${x}px, ${y}px)`, most, tall);
 }

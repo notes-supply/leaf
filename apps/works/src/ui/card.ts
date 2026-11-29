@@ -11,6 +11,8 @@ import { at, carries, isItem, NONE, pieceOf, piecesAt, redwoodAt, tilesOf } from
 import {
   canvasCard,
   close,
+  type Description,
+  drawnCard,
   moveCard,
   pick,
   pinnedBeside,
@@ -113,14 +115,19 @@ const HANDS: Hands = {
   },
 };
 
+const prints = new WeakMap<Description, string>();
+
 /** Says what every kind of thing in the yard is: each card drawn from its print. */
 export function initCard(art: Art): void {
   sheetsWhere(SMALL);
   setGoalArt(art);
   for (const kind of ["item", "machine", "tile", "plot", "node", "order", "tool", "perk", "tier", "gift"]) {
     register(kind, (id) => {
-      const p = printOf(`${kind}:${id}`);
-      return p && cardOf(art, p, HANDS);
+      const ref = `${kind}:${id}`;
+      const p = printOf(ref);
+      const card = p && cardOf(art, p, HANDS);
+      if (card) prints.set(card, `${ref}|${JSON.stringify(p)}`);
+      return card;
     });
   }
 }
@@ -181,13 +188,11 @@ export function closeCard(): void {
   close();
 }
 
-let lastKey = "";
 /** The card that is up says again what its thing is, when what it prints has changed. */
 export function refreshCard(): void {
-  const key = cardKey(shown()?.ref ?? null);
-  if (key === lastKey) return;
-  lastKey = key;
-  refresh();
+  const card = drawnCard();
+  const prior = card && prints.get(card);
+  if (prior && prior !== cardKey(shown()?.ref ?? null)) refresh();
 }
 
 /**
