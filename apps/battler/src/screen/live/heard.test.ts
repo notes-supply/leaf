@@ -150,7 +150,7 @@ test("a burst of words during a slow read makes exactly one more read, after it"
   expect(reads()).toEqual(["/v1/game/sittings/s1?rev=1", "/v1/game/sittings/s1?rev=2"]);
   pending[1]?.({ status: 200, body: answer(4, four) });
   await landed();
-  jest.advanceTimersByTime(60_000);
+  jest.advanceTimersByTime(50_000);
   await landed();
   expect(reads()).toHaveLength(2);
   expect(line.view).toEqual(sittingView(four, ME.id));
@@ -193,7 +193,7 @@ test("a word while a command is on its way is weighed against the command's answ
   line.close();
 });
 
-test("back in the live room after a drop, with no word heard and the deadline half an hour off, a failed read is tried again and lands", async () => {
+test("back in the live room after a drop, with no word heard and the deadline a minute off, a failed read is tried again and lands", async () => {
   jest.useFakeTimers();
   const [one, two] = revisions();
   if (!one || !two) throw new Error("no sitting");
@@ -214,7 +214,7 @@ test("back in the live room after a drop, with no word heard and the deadline ha
   expect(reads()).toHaveLength(2);
   chance.mockRestore();
   expect(line.view).toEqual(sittingView(two, ME.id));
-  jest.advanceTimersByTime(60_000);
+  jest.advanceTimersByTime(50_000);
   await landed();
   expect(reads()).toHaveLength(2);
   line.close();
@@ -379,7 +379,7 @@ test("a read a word started that fails is owed: tried again on the kit's timer, 
   if (!one || !two) throw new Error("no sitting");
   const replies: Reply[] = ["offline", { status: 503, body: { code: "identity_unavailable" } }];
   world = standin({ "GET /v1/game/sittings/s1": () => replies.shift() ?? { status: 200, body: answer(2, two) } });
-  // An open sitting, whose deadline is half an hour off: nothing but the word owes a read.
+  // An open sitting, whose deadline is a minute off at the soonest (the countdown): nothing but the word owes a read.
   const line = openLine(scope(), "s1", ME.id, answer(1, one), () => true);
   if (!line) throw new Error("no line");
   // The kit's waits with no chance added: exactly its first, then twice that.
@@ -405,7 +405,7 @@ test("a read a word started that fails is owed: tried again on the kit's timer, 
   chance.mockRestore();
   expect(line.view).toEqual(sittingView(two, ME.id));
   // Landed: nothing is owed, and nothing more is read for a minute.
-  jest.advanceTimersByTime(60_000);
+  jest.advanceTimersByTime(50_000);
   await landed();
   expect(reads()).toHaveLength(3);
   line.close();
@@ -492,10 +492,10 @@ test("a word more than a moment into a slow list read makes one more read after 
   expect(lists()).toBe(4);
   pending[3]?.(listing([t1]));
   await landed();
-  expect(T.open).toEqual([{ id: "t1", by: "Sootpaw", sat: 1 }]);
+  expect(T.open).toEqual([{ id: "t1", by: "Sootpaw", sat: 1, starts: null }]);
   await pass(60_000);
   expect(lists()).toBe(4);
-  expect(T.open).toEqual([{ id: "t1", by: "Sootpaw", sat: 1 }]);
+  expect(T.open).toEqual([{ id: "t1", by: "Sootpaw", sat: 1, starts: null }]);
   held.close();
   T.shown = () => false;
 });

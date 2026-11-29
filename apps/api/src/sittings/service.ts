@@ -14,6 +14,7 @@ import { type Balances, COMMAND_ID, DAY_MS, MOST_FLUSHED, type PlayerId } from "
 import { advance } from "@sequoia-leaf/raid/sitting/clock.ts";
 import { command, openSitting, readCommand, type SittingCommand } from "@sequoia-leaf/raid/sitting/commands.ts";
 import { decodeSitting, sittingIsNewer } from "@sequoia-leaf/raid/sitting/keep.ts";
+import { type Away, mindAway, startsAt } from "@sequoia-leaf/raid/sitting/lobby.ts";
 import type { Member, Sitting } from "@sequoia-leaf/raid/sitting/sitting.ts";
 import { type SittingView, sittingView } from "@sequoia-leaf/raid/sitting/view.ts";
 import { Clock, Context, Effect, Layer, Option, RcMap, Schema, Semaphore } from "effect";
@@ -21,6 +22,7 @@ import { SecureRandom } from "effect/crypto";
 import { SqlClient } from "effect/sql";
 
 import { PlayerNames } from "../game/names.ts";
+import { LivePlayers } from "../live/players.ts";
 import { Coins } from "../play/coins.ts";
 import { PlayPace } from "../play/pace.ts";
 import { PlayStore } from "../play/store.ts";
@@ -93,12 +95,16 @@ export type Sending =
   /** A sit at a call's sitting while Discord cannot say who is in the call: nothing was done. */
   | { readonly status: "unchecked" };
 
-/** An open sitting to sit at: its id, whoever opened it, how many sat, and the moment it closes. */
+/**
+ * An open sitting to sit at: its id, whoever starts it, how many sat, the moment it leaves the list
+ * (`closes`: it closes, or starts), and the moment it starts by itself, with two or more sat.
+ */
 export interface Listed {
   readonly id: string;
   readonly by: Member;
   readonly sat: number;
   readonly closes: number;
+  readonly starts: number | null;
 }
 
 /** The open sittings, and the one the caller is seated at, if any, as of Leaf's clock. */
@@ -148,7 +154,7 @@ function listed(id: string, t: Sitting): Listed[] {
   const { stage } = t;
   if (stage.at !== "open") return [];
   const by = stage.sat.find((m) => m.id === t.by);
-  return by ? [{ id, by, sat: stage.sat.length, closes: stage.until }] : [];
+  return by ? [{ id, by, sat: stage.sat.length, closes: stage.until, starts: startsAt(stage) }] : [];
 }
 
 const hex = (n: number): string => n.toString(16).padStart(8, "0");
@@ -156,6 +162,17 @@ const hex = (n: number): string => n.toString(16).padStart(8, "0");
 /** A sitting the sweep could not bring on, logged: the others go on. */
 const failed = (sitting: string, defect: unknown) =>
   Effect.annotateLogs(Effect.logError("Bringing a sitting to the clock failed", defect), { sitting });
+
+/**
+ * When each member was last there, as their listener on this Leaf says (`LivePlayers.awaySince`): one
+ * it never heard since it started (`born`), as in a deploy, is counted as away from then.
+ */
+const awayFrom =
+  (players: LivePlayers["Service"], born: number): Away =>
+  (member) => {
+    const since = players.awaySince(member);
+    return since === null ? null : Math.max(born, since);
+  };
 
 /** What the service is made of: the stores, Coins, names, the players' allowances, Leaf's dice, and the lanes. */
 const parts = Effect.gen(function* () {
@@ -171,6 +188,7 @@ const parts = Effect.gen(function* () {
     names: yield* PlayerNames,
     pace: yield* PlayPace,
     members: yield* CallMembers,
+    away: awayFrom(yield* LivePlayers, yield* Clock.currentTimeMillis),
     sql: yield* SqlClient.SqlClient,
     dice: random.intBetween(0, 0xffffffff),
     inLane: <A, E, R>(id: string, effect: Effect.Effect<A, E, R>) =>
@@ -180,7 +198,7 @@ const parts = Effect.gen(function* () {
 export type Parts = Effect.Success<typeof parts>;
 
 /** The jobs every route shares: a sitting read, brought to the clock, and shown. */
-function jobsOf({ writes, store, coins, names, inLane }: Parts) {
+function jobsOf({ writes, store, coins, names, away, inLane }: Parts) {
   /** Does `work` in the sitting's lane at Leaf's clock as it gets its turn, again from what is stored when that moved on. */
   const job = <A>(id: string, work: (now: number) => Effect.Effect<A, Lost>) =>
     inLane(id, Effect.flatMap(Clock.currentTimeMillis, work).pipe(Effect.retry({ times: TRIES - 1 }), Effect.orDie));
@@ -214,6 +232,15 @@ function jobsOf({ writes, store, coins, names, inLane }: Parts) {
         return { ...(yield* writes.keep(id, from, advance(from.sitting, now), now)), now };
       }),
     );
+  /** An open sitting brought to Leaf's clock and minded by who is there (the raid's `lobby.ts`), and kept if that changed it. */
+  const mind = (id: string) =>
+    job(id, (now) =>
+      Effect.gen(function* () {
+        const from = yield* load(id, now);
+        if (typeof from === "string") return from;
+        return yield* writes.keep(id, from, mindAway(advance(from.sitting, now), away, now), now);
+      }),
+    );
   const shown = (id: string, rev: number, now: number, t: Sitting, viewer: PlayerId) =>
     Effect.map(coins.balances(viewer), (purse): Shown => ({ id, rev, now, view: sittingView(t, viewer), purse }));
   /** The sitting a player is seated at, other than `here`, brought to the clock: one over by now frees them. */
@@ -225,7 +252,7 @@ function jobsOf({ writes, store, coins, names, inLane }: Parts) {
   /** How Leaf names a player to others, or else as their session does. */
   const nameOf = ({ playerId, username }: Caller) =>
     Effect.map(names.of([playerId]), (named) => named.get(playerId) ?? username);
-  return { job, load, bring, shown, freeUp, nameOf };
+  return { job, load, bring, mind, shown, freeUp, nameOf };
 }
 export type Jobs = ReturnType<typeof jobsOf>;
 
@@ -312,8 +339,14 @@ export class Sittings extends Context.Service<
     readonly send: (id: string, caller: Caller, commands: readonly unknown[]) => Effect.Effect<Sending>;
     /** A player's record: sittings finished, won, and in the first four. */
     readonly record: (player: PlayerId) => Effect.Effect<Record>;
-    /** Brings every sitting due by now to the clock, and lets go of those over for `KEPT_MS`. Gives back how many were due. */
+    /** Brings every sitting due by now to the clock, minds the open ones (`mind`), and lets go of those over for `KEPT_MS`. Gives back how many were due. */
     readonly sweep: Effect.Effect<number>;
+    /**
+     * Minds every open sitting by who is at it (the raid's `lobby.ts`): one whose starter is away is
+     * handed on, or closed with nobody else at it. Only this does it, on Leaf's timer, never a page's
+     * read or command. Gives back how many changed.
+     */
+    readonly mind: Effect.Effect<number>;
   }
 >()("leaf/Sittings") {
   static readonly layer = Layer.effect(
@@ -326,6 +359,20 @@ export class Sittings extends Context.Service<
       const create = creatorOf(made, jobs);
       // The one rule of a call's sitting: Discord has the caller in the call (`calls.ts`).
       const admit = admitOf(made.members);
+      // Read first, in no lane: only a sitting minding would change is minded in its lane, from what is stored then.
+      const mind = Effect.gen(function* () {
+        const now = yield* Clock.currentTimeMillis;
+        let changed = 0;
+        for (const { id, state } of yield* store.lobbies(MOST_NOT_OVER)) {
+          const t = decodeSitting(state);
+          if (t === null) continue;
+          const brought = advance(t, now);
+          if (brought.stage.at !== "open" || mindAway(brought, made.away, now) === brought) continue;
+          yield* Effect.catchDefect(jobs.mind(id), (defect) => failed(id, defect));
+          changed++;
+        }
+        return changed;
+      });
       const tooSoon = (caller: Caller, now: number) =>
         Effect.map(store.openedSince(caller.playerId, now - OPEN_EVERY_MS), (n) => n > 0);
       const service: Omit<Sittings["Service"], "join"> = {
@@ -388,9 +435,11 @@ export class Sittings extends Context.Service<
           const now = yield* Clock.currentTimeMillis;
           const due = yield* store.due(now, MOST_NOT_OVER);
           for (const id of due) yield* Effect.catchDefect(jobs.bring(id), (defect) => failed(id, defect));
+          yield* mind;
           yield* store.letGo(now - KEPT_MS);
           return due.length;
         }),
+        mind,
       };
       return Sittings.of({ ...service, join: joinOf(made, jobs, { batch, create, admit, tooSoon }) });
     }),

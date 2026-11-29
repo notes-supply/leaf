@@ -61,6 +61,12 @@ function sittingsIn(sql: SqlClient.SqlClient) {
       ORDER BY opened_at, id LIMIT ${most}
     `,
   });
+  const lobbies = SqlSchema.findAll({
+    Request: Schema.Int,
+    Result: Schema.Struct({ id: Schema.String, state: Schema.String }),
+    execute: (most) =>
+      sql`SELECT id, state FROM raid_sittings WHERE stage = 'open' ORDER BY opened_at, id LIMIT ${most}`,
+  });
   const due = SqlSchema.findAll({
     Request: Moments,
     Result: Schema.Struct({ id: Schema.String }),
@@ -85,6 +91,8 @@ function sittingsIn(sql: SqlClient.SqlClient) {
     at: (id: string) => at(id).pipe(Effect.orDie),
     /** The open sittings not yet closed at `now`, the longest open first, `most` at most: a call's are its own, and not among them. */
     open: (now: number, most: number) => open({ now, most }).pipe(Effect.orDie),
+    /** Every open sitting, a call's too, the longest open first, `most` at most: its id and state. */
+    lobbies: (most: number) => lobbies(most).pipe(Effect.orDie),
     /** The sittings due by `now`, the longest due first, `most` at most. */
     due: (now: number, most: number) =>
       due({ now, most }).pipe(

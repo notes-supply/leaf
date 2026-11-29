@@ -4,6 +4,7 @@
  * words, and what a room paid. Nothing here reads a clock: `now` is Leaf's, given.
  */
 import { catalogOf, type FightResult, figureIn, refusalText, type RunView, VERSUS } from "@sequoia-leaf/raid";
+import { startsAt } from "@sequoia-leaf/raid/sitting/lobby.ts";
 import { CHAIRS, SITTING_REFUSALS, waitingOn } from "@sequoia-leaf/raid/sitting/sitting.ts";
 import type { SeatView, SittingView } from "@sequoia-leaf/raid/sitting/view.ts";
 
@@ -22,12 +23,14 @@ const STAGES: Readonly<Record<SittingView["stage"]["at"], string>> = {
 
 /**
  * The clock at the top: what this stage is, and the seconds left of it at the most (it ends sooner
- * once everyone is done); in a carousel the seconds left of the turn being taken. None before the
- * start or after the end.
+ * once everyone is done); in a carousel the seconds left of the turn being taken; before the start,
+ * the seconds to it, once two or more sat. None for one alone, or after the end.
  */
 export function clockOf(view: SittingView, now: number): { label: string; seconds: number | null } {
   const { stage } = view;
   const label = STAGES[stage.at];
+  const starts = startsAt(stage);
+  if (starts !== null) return { label, seconds: secondsTo(starts, now) };
   if (stage.at === "open" || stage.at === "over") return { label, seconds: null };
   return { label, seconds: secondsTo(stage.at === "carousel" ? stage.ends : stage.until, now) };
 }
@@ -218,16 +221,16 @@ export const seatedAt = (view: SittingView, member: string): boolean =>
   view.stage.at === "open" ? view.stage.sat.some((m) => m.id === member) : view.you !== null;
 /**
  * Whether a sitting closed before it started, as it stands now (`view`) and stood before (`was`): it
- * was open, and it is over with nobody ever seated, at its deadline, as the clock closes it. One
- * emptied by its last member leaving ended before its deadline, and is not this.
+ * was open, and it is over with nobody ever seated: at its deadline, or with its starter away and
+ * alone at it (the raid's `lobby.ts`).
  */
-export function closedUnstarted(view: SittingView, was: SittingView): boolean {
-  return (
-    view.stage.at === "over" &&
-    view.seats.length === 0 &&
-    was.stage.at === "open" &&
-    view.stage.ended >= was.stage.until
-  );
+export const closedUnstarted = (view: SittingView, was: SittingView): boolean =>
+  view.stage.at === "over" && view.seats.length === 0 && was.stage.at === "open";
+
+/** The time to a moment as a countdown: "0:42", "1:00". */
+export function countdownText(at: number, now: number): string {
+  const seconds = secondsTo(at, now);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
 /**

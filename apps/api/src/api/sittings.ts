@@ -10,10 +10,15 @@ const Time = Schema.String;
 /** A member as a sitting names them: their Leaf id, and their name as Leaf shows it. */
 const Member = Schema.Struct({ id: Schema.String, name: Schema.String });
 
-/** The open sittings to sit at (`by` who opened it, how many `sat`, when it `closes`), and the caller's own, if any. */
+/**
+ * The open sittings to sit at (`by` who starts it, how many `sat`, when it leaves the list: `closes`,
+ * and when it `starts` by itself, null for one with one member, which never does), and the caller's own, if any.
+ */
 export const SittingsListed = Schema.Struct({
   now: Time,
-  open: Schema.Array(Schema.Struct({ id: Schema.String, by: Member, sat: Schema.Number, closes: Time })),
+  open: Schema.Array(
+    Schema.Struct({ id: Schema.String, by: Member, sat: Schema.Number, closes: Time, starts: Schema.NullOr(Time) }),
+  ),
   yours: Schema.NullOr(Schema.String),
 });
 

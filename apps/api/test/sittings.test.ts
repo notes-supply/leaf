@@ -149,7 +149,7 @@ describe("Sittings through the routes", () => {
     const closes = new Date(T0 + CLOCK.open).toISOString();
     expect((await list(bob)).body).toEqual({
       now: new Date(T0).toISOString(),
-      open: [{ id, by: { id: alice, name: "Alice" }, sat: 1, closes }],
+      open: [{ id, by: { id: alice, name: "Alice" }, sat: 1, closes, starts: null }],
       yours: null,
     });
     expect((await list(alice)).body).toMatchObject({ yours: id });
@@ -168,7 +168,7 @@ describe("Sittings through the routes", () => {
         rev: 1,
         results: [
           { id: "b-2", refused: "seated", why: "You are at that table already." },
-          { id: "b-3", refused: "not_opener", why: "Whoever opened the table starts it." },
+          { id: "b-3", refused: "not_opener", why: "You do not start this table." },
         ],
       },
     });
@@ -177,7 +177,9 @@ describe("Sittings through the routes", () => {
       state: { stage: { sat: [{ id: alice }] } },
     });
     await act(id, bob, [{ id: "b-5", do: "sit" }]);
-    expect((await list(carol)).body).toMatchObject({ open: [{ id, sat: 2 }] });
+    // Two sat: it starts by itself a minute after the second sat down, unless it is started before.
+    const starts = new Date(T0 + CLOCK.countdown).toISOString();
+    expect((await list(carol)).body).toMatchObject({ open: [{ id, sat: 2, closes: starts, starts }] });
     expect(await seats()).toEqual([
       { player: alice, sitting: id },
       { player: bob, sitting: id },
@@ -409,19 +411,20 @@ describe("The clock", () => {
   });
 
   it("closes an open sitting nobody starts, and frees its seats", async () => {
+    // Alice alone, with no page hearing Leaf: she is away, and it closes once she has been five minutes.
     const id = await opened(alice);
-    await act(id, bob, [{ id: "b-1", do: "sit" }]);
-    clock.now = T0 + CLOCK.open - 1;
+    clock.now = T0 + CLOCK.alone - 1;
     expect(await sweep()).toBe(0);
-    clock.now = T0 + CLOCK.open;
-    expect(await sweep()).toBe(1);
-    expect((await stored(id)).sitting.stage).toEqual({ at: "over", ended: T0 + CLOCK.open });
+    expect((await stored(id)).sitting.stage.at).toBe("open");
+    clock.now = T0 + CLOCK.alone;
+    await sweep();
+    expect((await stored(id)).sitting.stage).toEqual({ at: "over", ended: T0 + CLOCK.alone });
     expect(await seats()).toEqual([]);
     expect((await list(carol)).body).toMatchObject({ open: [] });
     expect((await record(alice)).body).toEqual({ played: 0, won: 0, top_four: 0 });
     expect(await open(bob)).toMatchObject({ status: 200 });
     // A day after it ended, it is let go of; and a page asking for it is told there is none.
-    clock.now = T0 + CLOCK.open + 24 * 60 * MINUTE + 1;
+    clock.now = T0 + CLOCK.alone + 24 * 60 * MINUTE + 1;
     await sweep();
     expect(await look(id, alice)).toMatchObject({ status: 404 });
   });
