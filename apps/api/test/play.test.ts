@@ -2745,6 +2745,10 @@ const tendingTheWorks = () => {
     expect(caughtUpBy).toBe(0);
     const turns = run.slices.slice(before, answered).map((s) => s.owner);
     expect(turns.filter((owner, n) => owner !== alice && owner === turns[n - 1])).toEqual([]);
+    // Before her first slice, a slice of each of theirs at most.
+    const first = turns.indexOf(alice);
+    const ahead = first < 0 ? turns : turns.slice(0, first);
+    expect(new Set(ahead).size).toBe(ahead.length);
     const hers = turns.filter((owner) => owner === alice).length;
     expect([bob, carol, dave].map((owner) => turns.filter((o) => o === owner).length <= hers + 1)).toEqual([
       true,
