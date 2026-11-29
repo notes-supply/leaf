@@ -1,6 +1,7 @@
 /**
  * The settings menu's Account tab (`menu.ts`): how the player signed in, whether a Wynncraft account
- * is linked, with the way to link one where none is, and signing out. Every word of it is in the
+ * is linked, with the way to link one where none is, the switch for the Leaf role in the guild's
+ * Discord where Leaf knows a Discord account of theirs, and signing out. Every word of it is in the
  * game's face.
  *
  * Signed in on the guild's website, an account is linked: that is the only way in there. Signed in
@@ -52,6 +53,39 @@ export async function signOut(me: Member, signIn: string): Promise<boolean> {
   return true;
 }
 
+/**
+ * Gives the player the Leaf role in the guild's Discord, or takes it away (`on`), as Leaf does at
+ * once. Says whether Leaf took it; only then does `me` say the new way.
+ */
+export async function setLeafRole(me: Member, on: boolean): Promise<boolean> {
+  const answer = await ask("/v1/game/me/leaf-role", { method: on ? "PUT" : "DELETE" });
+  if (answer.status !== 200) return false;
+  me.leafRole = on ? "on" : "off";
+  return true;
+}
+
+/** The Leaf role's row: its name, and the game's switch, which waits for Leaf while pressed. */
+function leafRoleRow(me: Member): HTMLElement {
+  const name = "Leaf role in Sequoia's Discord";
+  const press = el("button", "k-switch", {
+    type: "button",
+    role: "switch",
+    "aria-label": name,
+    onclick: () => void flip(),
+  });
+  const paint = (): void => {
+    press.setAttribute("aria-checked", String(me.leafRole === "on"));
+  };
+  const flip = async (): Promise<void> => {
+    press.disabled = true;
+    await setLeafRole(me, me.leafRole !== "on");
+    press.disabled = false;
+    paint();
+  };
+  paint();
+  return el("li", "k-card k-settings-account", {}, el("span", "k-name", { text: name }), press);
+}
+
 /** The tab as it is drawn: its rows, and Sign out at the foot. */
 export function accountPage(me: Member, signIn: string): HTMLElement[] {
   const rows = accountRows(me, signIn).map(({ name, value, act }) =>
@@ -70,5 +104,6 @@ export function accountPage(me: Member, signIn: string): HTMLElement[] {
     out.disabled = await signOut(me, signIn);
   };
   const out = el("button", "k-btn coral", { type: "button", onclick: () => void press() }, "Sign out");
-  return [el("ul", "k-settings-list", {}, ...rows), el("div", "k-settings-foot", {}, out)];
+  const role = me.leafRole === null ? null : leafRoleRow(me);
+  return [el("ul", "k-settings-list", {}, ...rows, role), el("div", "k-settings-foot", {}, out)];
 }

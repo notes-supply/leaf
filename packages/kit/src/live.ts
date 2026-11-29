@@ -45,6 +45,8 @@ export interface Member {
   linked: boolean;
   /** Whether to ask them to link a Minecraft account: a member of the guild's Discord with none linked. */
   askLink: boolean;
+  /** The Leaf role in the guild's Discord: on unless they said no; null when Leaf knows no Discord account of theirs. */
+  leafRole: "on" | "off" | null;
 }
 
 /** Why the game will not open: signed out, not one of the guild, or the server in trouble. */
@@ -78,6 +80,7 @@ export function readMember(v: unknown): Member | null {
     signedInWith: v.signed_in_with === "discord" ? "discord" : "sequoia",
     linked: v.linked === true || v.signed_in_with !== "discord",
     askLink: v.ask_link === true,
+    leafRole: v.leaf_role === "on" || v.leaf_role === "off" ? v.leaf_role : null,
   };
 }
 
@@ -111,8 +114,9 @@ const backTo = (): string => (outside.top() ? outside.href() : townAddress());
  * Sends the whole window to Leaf's own sign-in, with Discord, to come back here after. Anyone may
  * use it, with or without a Minecraft account linked. In a Discord call, Discord signs the player in
  * as the page Discord frames opens: that page opens again (from a game in the town's frame, the town).
+ * `leafRole` is the gate's switch for the Leaf role: switched off, the sign-in says no to it.
  */
-export function signInWithDiscord(): void {
+export function signInWithDiscord(leafRole = true): void {
   if (inCall()) {
     if (outside.top()) outside.reload();
     else leave();
@@ -120,7 +124,8 @@ export function signInWithDiscord(): void {
   }
   // With its query: a link to somebody's camp (`?camp=`) or yard (`?of=`) comes back to it signed in.
   const page = new URL(backTo());
-  outside.away(`/v1/game/sign-in?to=${encodeURIComponent(page.pathname + page.search)}`);
+  const role = leafRole ? "" : "&role=0";
+  outside.away(`/v1/game/sign-in?to=${encodeURIComponent(page.pathname + page.search)}${role}`);
 }
 
 /**
@@ -178,8 +183,32 @@ export interface NoticeButton {
   readonly go: (away: () => void) => void;
 }
 
-/** The button that signs in with Discord, on every card that asks for it. */
-const SIGN_IN: NoticeButton = { word: "Sign in with Discord", discord: true, go: signInWithDiscord };
+/**
+ * The card that signs in with Discord, under `title`: its button, and the switch for the Leaf role
+ * in the guild's Discord, on unless switched off, which the sign-in says.
+ */
+function signInNotice(title: string): Notice {
+  const role = { on: true };
+  return {
+    title,
+    line: "",
+    buttons: [{ word: "Sign in with Discord", discord: true, go: () => signInWithDiscord(role.on) }],
+    switch: {
+      name: "Leaf role in Sequoia's Discord",
+      on: () => role.on,
+      flip: () => {
+        role.on = !role.on;
+      },
+    },
+  };
+}
+
+/** A switch on a notice, under its buttons: what it is, and how it stands, changed by a press. */
+export interface NoticeSwitch {
+  readonly name: string;
+  readonly on: () => boolean;
+  readonly flip: () => void;
+}
 
 /**
  * A notice over the page that must be answered: a title, a line (if not empty) and its buttons. One
@@ -191,6 +220,7 @@ export interface Notice {
   readonly line: string;
   readonly ask?: boolean;
   readonly buttons: readonly NoticeButton[];
+  readonly switch?: NoticeSwitch;
 }
 
 /** Loads the page again: what Try again does. */
@@ -217,7 +247,23 @@ export function shutNotice(why: Shut): Notice {
       buttons: [{ word: "Try again", go: loadAgain }],
     };
   if (!outside.top()) return { title: "Signed out", line: "", buttons: [{ word: "Back to town", go: () => leave() }] };
-  return { title: "Guild Town", line: "", buttons: [SIGN_IN] };
+  return signInNotice("Guild Town");
+}
+
+/** A notice's switch as it is drawn: its name, and the game's switch beside it. */
+function switchLine({ name, on, flip }: NoticeSwitch): HTMLElement {
+  const label = el("span", "k-shut-switch-name", { text: name });
+  const press = el("button", "k-switch", {
+    type: "button",
+    role: "switch",
+    "aria-label": name,
+    onclick: () => {
+      flip();
+      press.setAttribute("aria-checked", String(on()));
+    },
+  });
+  press.setAttribute("aria-checked", String(on()));
+  return el("div", "k-shut-switch", {}, label, press);
 }
 
 /** Puts a notice over the page. Returns how to take it away. */
@@ -238,6 +284,7 @@ function show(notice: Notice, scrimLook = notice.ask === true ? "k-ask" : ""): (
     head,
     notice.line === "" ? null : el("p", "", { text: notice.line }),
     ...buttons,
+    notice.switch === undefined ? null : switchLine(notice.switch),
   );
   const scrim = el("div", `k-scrim ${scrimLook}`.trim(), {}, paper);
   document.body.append(scrim);
@@ -356,7 +403,7 @@ export type LetGo = "replaced" | "signedout";
  * comes back.
  */
 export function letGoNotice(why: LetGo, again: () => void): Notice {
-  if (why === "signedout") return { title: "Signed out", line: "", buttons: [SIGN_IN] };
+  if (why === "signedout") return signInNotice("Signed out");
   const here = (away: () => void): void => {
     away();
     again();

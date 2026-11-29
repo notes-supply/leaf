@@ -1,0 +1,15 @@
+{
+  "id": "leaf-role",
+  "at": "2026-11-29T23:00Z",
+  "title": "The Leaf role",
+  "lines": [
+    "Leaf players have the Leaf role in Sequoia's Discord. Leaf gives it to everyone who signs in with Discord.",
+    "To leave it out, switch it off on the sign-in card, in Settings under Account, or with Remove the role on Leaf's message in Discord."
+  ],
+  "more": [
+    {
+      "head": "Also",
+      "points": ["Type /leaf in Discord to play Leaf there."]
+    }
+  ]
+}

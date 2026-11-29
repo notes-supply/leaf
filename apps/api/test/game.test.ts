@@ -437,6 +437,7 @@ describe("GET /v1/game/me", () => {
       signed_in_with: "sequoia",
       linked: true,
       ask_link: false,
+      leaf_role: "on",
     });
   });
 
@@ -506,6 +507,7 @@ describe("GET /v1/game/me", () => {
       signed_in_with: "sequoia",
       linked: true,
       ask_link: false,
+      leaf_role: "on",
     });
     expect(await member.json()).toMatchObject({ guest: false });
     // Only the member's answer read the news and their XP; and only the member's name is kept for the guild's news.

@@ -1113,6 +1113,7 @@ describe("a guest's town", () => {
           signedInWith: "sequoia",
           linked: true,
           askLink: false,
+          leafRole: null,
         },
         quests: [],
         since: [],

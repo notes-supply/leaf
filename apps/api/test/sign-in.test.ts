@@ -109,6 +109,19 @@ describe("signing in with Discord", () => {
     expect(returnTo).toBe(`${ORIGIN}/v1/game/sign-in/back?to=%2Fplay%2Ftown%2F&n=${nonce}`);
   });
 
+  it("keeps the sign-in card's Leaf role box: ticked is on, unticked is off", async () => {
+    expect(await meWith(`__Host-leaf_session=${await signInNuss()}`)).toMatchObject({ body: { leaf_role: "on" } });
+
+    const started = await app.request("/v1/game/sign-in?to=%2Fplay%2Ftown%2F&role=0");
+    const returnTo = new URL(started.headers.get("location") ?? "").searchParams.get("return_to") ?? "";
+    const nonce = valueOf(setCookies(started).get("__Host-leaf_signin"));
+    expect(new URL(returnTo).searchParams.get("role")).toBe("0");
+    backend.proofs["code-2"] = proof(returnTo);
+    const token = valueOf(setCookies(await comeBack("code-2", returnTo, nonce)).get("__Host-leaf_session"));
+
+    expect(await meWith(`__Host-leaf_session=${token}`)).toMatchObject({ body: { leaf_role: "off" } });
+  });
+
   it("comes back to one of the game's pages, and only those", async () => {
     const elsewhere = await app.request("/v1/game/sign-in?to=https%3A%2F%2Fevil.example%2F");
     const returnTo = new URL(elsewhere.headers.get("location") ?? "").searchParams.get("return_to") ?? "";

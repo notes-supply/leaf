@@ -74,6 +74,14 @@ export interface Settings {
   readonly playWorkers: number;
   /** Leaf in a Discord call (`http/activity.ts`), when both its variables are set; otherwise there is none. */
   readonly activity: Activity | undefined;
+  /** The role Leaf's bot gives Leaf players in the guild's Discord (`discord/roles.ts`), when the bot's token is set. */
+  readonly leafRole: LeafRoleAt | undefined;
+}
+
+/** Where the Leaf role is: the guild's Discord server, and the role in it. */
+export interface LeafRoleAt {
+  readonly guildId: string;
+  readonly roleId: string;
 }
 
 /**
@@ -145,6 +153,9 @@ const HostPort = Schema.String.pipe(
   ),
 );
 
+/** A Discord id (a snowflake): digits only, so an application's names one `discordsays.com` host. */
+const Snowflake = Schema.String.check(Schema.isPattern(/^[0-9]{5,25}$/));
+
 /** A variable that may be left out. One set to the empty string counts as left out. */
 const optional = <A>(config: Config.Config<A>) => config.pipe(Config.option, Config.map(Option.getOrUndefined));
 
@@ -183,12 +194,12 @@ export const settings: Config.Config<Settings> = Config.all({
   playWorkers: Config.schema(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)), "LEAF_PLAY_WORKERS").pipe(
     Config.withDefault(1),
   ),
-  // A Discord application's id is a snowflake: digits only, so it names one `discordsays.com` host.
-  activityClientId: optional(
-    Config.schema(Schema.String.check(Schema.isPattern(/^[0-9]{5,25}$/)), "LEAF_ACTIVITY_CLIENT_ID"),
-  ),
+  activityClientId: optional(Config.schema(Snowflake, "LEAF_ACTIVITY_CLIENT_ID")),
   activityClientSecret: optional(Config.Redacted("LEAF_ACTIVITY_CLIENT_SECRET")),
   activityBotToken: optional(Config.Redacted("LEAF_ACTIVITY_BOT_TOKEN")),
+  // Sequoia's Discord server, and the role Leaf players have in it.
+  leafRoleGuild: Config.schema(Snowflake, "LEAF_ROLE_GUILD_ID").pipe(Config.withDefault("1030187086722109570")),
+  leafRoleId: Config.schema(Snowflake, "LEAF_ROLE_ID").pipe(Config.withDefault("1576702762731831416")),
 }).pipe(
   Config.map((read): Settings => {
     const { databasePath, endpoint, bucket, accessKeyId, secretAccessKey, activityClientId: clientId } = read;
@@ -229,6 +240,11 @@ export const settings: Config.Config<Settings> = Config.all({
               botToken: read.activityBotToken,
               origin: `https://${clientId}.discordsays.com`,
             },
+      // The bot that gives the role is the Activity's: there is a role only where there is a bot.
+      leafRole:
+        clientId === undefined || clientSecret === undefined || read.activityBotToken === undefined
+          ? undefined
+          : { guildId: read.leafRoleGuild, roleId: read.leafRoleId },
     };
   }),
 );

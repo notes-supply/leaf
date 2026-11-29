@@ -5,6 +5,7 @@ import { Socket } from "effect/socket";
 import { TestClock } from "effect/testing";
 
 import { AppConfig, type Settings } from "../src/config.ts";
+import { Interactions } from "../src/discord/interactions.ts";
 import { BotPresence, GATEWAY } from "../src/discord/presence.ts";
 import { testConfig } from "./support.ts";
 
@@ -76,8 +77,10 @@ function harness(settings: Partial<Settings> = { activity: ACTIVITY }, interval 
   const gateway = standIn(interval);
   const dialed: string[] = [];
   const lines: Logged[] = [];
+  const taken: unknown[] = [];
   const environment = Layer.mergeAll(
     Layer.succeed(AppConfig)(testConfig(settings)),
+    Layer.succeed(Interactions)(Interactions.of({ take: (data) => Effect.sync(() => void taken.push(data)) })),
     Layer.succeed(Socket.WebSocketConstructor)((url) => {
       dialed.push(url);
       return new globalThis.WebSocket(url.replace(GATEWAY.origin, gateway.origin));
@@ -99,7 +102,7 @@ function harness(settings: Partial<Settings> = { activity: ACTIVITY }, interval 
     );
   /** What Leaf logged of its gateway session. */
   const logged = () => lines.filter((line) => String(line.message).startsWith("discord_gateway"));
-  return { run, gateway, dialed, logged };
+  return { run, gateway, dialed, logged, taken };
 }
 
 /** What comes next, waited for in real time. */
@@ -169,6 +172,22 @@ describe("the bot's presence on Discord's gateway", () => {
       }),
     );
     expect(beats).toEqual([0, { op: 1, d: null }, 0, { op: 1, d: 5 }]);
+  });
+
+  it("hands each interaction it hears to Interactions, and keeps its sequence number", async () => {
+    const { run, gateway, taken } = harness();
+    const beat = await run(() =>
+      Effect.gen(function* () {
+        const { connection } = yield* connected(gateway);
+        connection.send(ready(gateway, 1));
+        connection.send({ op: 0, t: "INTERACTION_CREATE", s: 2, d: { id: "9", type: 2, data: { name: "leaf" } } });
+        connection.send({ op: 0, t: "MESSAGE_CREATE", s: 3, d: { id: "10" } });
+        connection.send({ op: 1 });
+        return yield* next(connection.said);
+      }),
+    );
+    expect(beat).toEqual({ op: 1, d: 3 });
+    expect(taken).toEqual([{ id: "9", type: 2, data: { name: "leaf" } }]);
   });
 
   it("answers a beat asked for (op 1) at once", async () => {

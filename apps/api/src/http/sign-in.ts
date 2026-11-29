@@ -13,6 +13,7 @@ import { SqlClient } from "effect/sql";
 import { frameCookie, leafCookies, SIGN_IN_MS, SignIns } from "../auth/sign-ins.ts";
 import { askBackend, logFailure } from "../backend/failure.ts";
 import { AppConfig, fromCall, fromLeafPage } from "../config.ts";
+import { LeafRole } from "../discord/roles.ts";
 import { discordPlayer } from "../players/link.ts";
 import type { Logins } from "../players/logins.ts";
 import { DiscordId } from "../wire.ts";
@@ -57,7 +58,8 @@ const pageOf = (to: string | null, origin: string): string => {
  * with a Minecraft account linked comes back signed in to the website, as members always have; one
  * without comes back with a one-time proof, which `GET /v1/game/sign-in/back` redeems with the
  * backend, checks against the nonce, and turns into a Leaf session for the player that Discord
- * account is (`discordPlayer`). Either way the browser goes back to the page. `POST
+ * account is (`discordPlayer`). Either way the browser goes back to the page. The sign-in card's box
+ * for the Leaf role comes along as `role=0` when unticked, and is kept for the account (`LeafRole`). `POST
  * /v1/game/sign-out`, from Leaf's own pages, ends the Leaf session.
  */
 type Cookie = readonly [name: string, value: string, seconds: number];
@@ -105,9 +107,12 @@ const begin = Effect.gen(function* () {
   const { gameSignInUrl, publicOrigin } = yield* AppConfig;
   const cookies = leafCookies(publicOrigin);
   const request = yield* HttpServerRequest.HttpServerRequest;
-  const to = pageOf(new URL(request.url, publicOrigin).searchParams.get("to"), publicOrigin);
+  const query = new URL(request.url, publicOrigin).searchParams;
+  const to = pageOf(query.get("to"), publicOrigin);
   const nonce = Buffer.from(yield* (yield* SecureRandom.SecureRandom).randomBytes(18)).toString("base64url");
-  const returnTo = `${publicOrigin}/v1/game/sign-in/back?to=${encodeURIComponent(to)}&n=${nonce}`;
+  // The Leaf role's box: only an untick is said, so a sign-in from an older page counts as ticked.
+  const role = query.get("role") === "0" ? "&role=0" : "";
+  const returnTo = `${publicOrigin}/v1/game/sign-in/back?to=${encodeURIComponent(to)}&n=${nonce}${role}`;
   return back(
     `${gameSignInUrl}${encodeURIComponent(returnTo)}&allow_unlinked=true`,
     [[cookies.nonce, nonce, NONCE_SECONDS]],
@@ -142,6 +147,7 @@ const cameBack = Effect.gen(function* () {
   const now = yield* Clock.currentTimeMillis;
   const sql = yield* SqlClient.SqlClient;
   const playerId = yield* sql.withTransaction(discordPlayer(proof.discord_id, proof.username, now)).pipe(Effect.orDie);
+  yield* (yield* LeafRole).signedIn(proof.discord_id, query.get("role") !== "0");
   const token = yield* (yield* SignIns).begin(
     { playerId, discord: proof.discord_id, name: proof.username, member: proof.sequoia_member, inCall: false },
     now,
@@ -175,7 +181,7 @@ export const SignInRoutes = Layer.effectDiscard(
   Effect.gen(function* () {
     const router = yield* HttpRouter.HttpRouter;
     const needs = yield* Effect.context<
-      AppConfig | SignIns | HttpClient.HttpClient | SecureRandom.SecureRandom | SqlClient.SqlClient | Logins
+      AppConfig | SignIns | HttpClient.HttpClient | SecureRandom.SecureRandom | SqlClient.SqlClient | Logins | LeafRole
     >();
     yield* router.add("GET", "/v1/game/sign-in", Effect.provideContext(begin, needs));
     yield* router.add("GET", "/v1/game/sign-in/back", Effect.provideContext(cameBack, needs));

@@ -1,7 +1,8 @@
 /**
  * Leaf's Discord bot, present: while Leaf runs, it holds a session on Discord's gateway as the bot of
  * Leaf's Discord application (`AppConfig.activity.botToken`, `LEAF_ACTIVITY_BOT_TOKEN`), so the bot
- * shows online, "Playing Leaf". It asks for no events (intents
+ * shows online, "Playing Leaf", and hears its command and buttons (`INTERACTION_CREATE`, which comes
+ * with no intent), each answered on a fiber of its own (`Interactions`). It asks for no events (intents
  * 0) and sends only what keeps the session, by the gateway's rules
  * (https://docs.discord.com/developers/events/gateway): a heartbeat every interval, a resume after a
  * lost connection, a new session when the old one can't be resumed. Two Leafs during a deploy each
@@ -16,6 +17,7 @@ import {
   Deferred,
   Duration,
   Effect,
+  FiberSet,
   Layer,
   Option,
   Random,
@@ -27,6 +29,7 @@ import {
 import { Socket } from "effect/socket";
 
 import { AppConfig } from "../config.ts";
+import { Interactions } from "./interactions.ts";
 
 /** Discord's gateway, where every new session starts. */
 export const GATEWAY = new URL("wss://gateway.discord.gg");
@@ -65,6 +68,9 @@ const readFrame = Schema.decodeUnknownOption(Schema.fromJsonString(Frame));
 const readReady = Schema.decodeUnknownOption(
   Schema.toCodecJson(Schema.Struct({ session_id: Schema.String, resume_gateway_url: Schema.URL })),
 );
+
+/** What Leaf does with an interaction it hears: starts answering it, and goes on listening. */
+type Heard = (data: unknown) => Effect.Effect<void>;
 
 /** A session Leaf can resume: its id, where Discord said to resume it, and the last sequence number heard. */
 interface Resumable {
@@ -155,6 +161,7 @@ const hold = (
   began: Ref.Ref<number | null>,
   pull: Socket.Reader["pull"],
   writer: Socket.Writer,
+  heard: Heard,
 ) =>
   Effect.gen(function* () {
     const hello = yield* Deferred.make<number>();
@@ -174,6 +181,7 @@ const hold = (
         }
         if (frame.t === "RESUMED") yield* started;
         yield* Ref.update(kept, (session) => (session === null ? null : { ...session, seq: frame.s }));
+        if (frame.t === "INTERACTION_CREATE") yield* heard(frame.d);
       });
 
     const take = (frame: typeof Frame.Type): Effect.Effect<unknown, Lost | Socket.SocketError> => {
@@ -219,13 +227,18 @@ const hold = (
  * a connection it ends itself with `RECONNECTING`, which keeps the session; only Leaf's own stop
  * closes it with 1000, when the scope closes.
  */
-const opened = (token: Redacted.Redacted, kept: Ref.Ref<Resumable | null>, began: Ref.Ref<number | null>) =>
+const opened = (
+  token: Redacted.Redacted,
+  kept: Ref.Ref<Resumable | null>,
+  began: Ref.Ref<number | null>,
+  heard: Heard,
+) =>
   Effect.gen(function* () {
     const at = (yield* Ref.get(kept))?.resumeAt ?? GATEWAY;
     const socket = yield* Socket.makeWebSocket(withQuery(at), { openTimeout: OPEN_WITHIN });
     const writer = yield* socket.writer;
     const { pull } = yield* socket.reader;
-    return yield* hold(token, kept, began, pull, writer).pipe(
+    return yield* hold(token, kept, began, pull, writer, heard).pipe(
       Effect.tapError(() => Effect.ignore(writer.write(new Socket.CloseEvent(RECONNECTING)))),
     );
   }).pipe(
@@ -239,10 +252,10 @@ const opened = (token: Redacted.Redacted, kept: Ref.Ref<Resumable | null>, began
  * opened. A session that ran `STEADY_AFTER` ends in success, so the next connection goes at once and
  * the waits start over; any other loss fails, to wait `BACKOFF`.
  */
-const connection = (token: Redacted.Redacted, kept: Ref.Ref<Resumable | null>) =>
+const connection = (token: Redacted.Redacted, kept: Ref.Ref<Resumable | null>, heard: Heard) =>
   Effect.gen(function* () {
     const began = yield* Ref.make<number | null>(null);
-    const ended = yield* Effect.flip(opened(token, kept, began));
+    const ended = yield* Effect.flip(opened(token, kept, began, heard));
     if (ended instanceof Refused) return yield* ended;
     yield* Effect.logInfo("discord_gateway_reconnect").pipe(
       Effect.annotateLogs({ reason: ended.reason, resume: ended.resume }),
@@ -267,7 +280,11 @@ export const BotPresence = Layer.effectDiscard(
     const token = (yield* AppConfig).activity?.botToken;
     if (token === undefined) return;
     const kept = yield* Ref.make<Resumable | null>(null);
-    yield* connection(token, kept).pipe(
+    const interactions = yield* Interactions;
+    // Answers outlive the connection they came on: a reconnect never cuts one short.
+    const answering = yield* FiberSet.make();
+    const heard: Heard = (data) => Effect.asVoid(FiberSet.run(answering, interactions.take(data)));
+    yield* connection(token, kept, heard).pipe(
       Effect.retry({ schedule: BACKOFF, while: (ended) => ended instanceof Lost }),
       Effect.forever,
       Effect.catchTag("Refused", ({ code, reason }) =>
