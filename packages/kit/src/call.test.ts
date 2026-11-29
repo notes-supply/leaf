@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { CALL_WORDS, within } from "./call.ts";
+import { PAGE_ERRORS_PATH } from "@sequoia-leaf/core";
+
+import { CALL_WORDS, type Discord, forgetCall, greet, type LoadDiscord, signInToCall, within } from "./call.ts";
+import { forgetCallTrouble } from "./report.ts";
 import { inTown } from "./shell.ts";
+import { type Standin, standin, until } from "./standin.ts";
 
 describe("waiting on Discord", () => {
   test("gives what comes in time, and null for what fails or never comes", async () => {
@@ -14,6 +18,174 @@ describe("waiting on Discord", () => {
 describe("what a page in a call says", () => {
   test("never names Discord's machinery to players", () => {
     for (const words of Object.values(CALL_WORDS)) expect(words).not.toMatch(/activity|sdk|frame|instance/i);
+  });
+
+  test("never tells someone in a call to open Leaf from a call", () => {
+    for (const words of Object.values(CALL_WORDS)) expect(words).not.toMatch(/from a (discord )?call/i);
+  });
+});
+
+/** Discord's READY, as its client posts it to the page, for a player whose picture is `avatar`. */
+const readyFrame = (avatar: string | null) => [
+  1,
+  {
+    cmd: "DISPATCH",
+    evt: "READY",
+    nonce: null,
+    data: {
+      v: 1,
+      config: { cdn_host: "cdn.discordapp.com", api_endpoint: "//discord.com/api", environment: "production" },
+      user: { id: "200000000000000002", username: "salus", discriminator: "0", avatar },
+    },
+  },
+];
+
+describe("Discord's own SDK", () => {
+  afterEach(() => {
+    Reflect.deleteProperty(globalThis, "window");
+    Reflect.deleteProperty(globalThis, "document");
+  });
+
+  test("is greeted by Discord for a player with no picture of their own, as for one with", async () => {
+    // A window as Discord frames the page: the launch in its address, Discord's client its parent.
+    const win = Object.assign(new EventTarget(), {
+      location: { search: "?frame_id=f-1&instance_id=i-1&platform=desktop", origin: "https://1.discordsays.com" },
+      parent: { opener: null, postMessage: (): void => undefined },
+    });
+    Object.defineProperty(globalThis, "window", { value: win, configurable: true });
+    Object.defineProperty(globalThis, "document", { value: { referrer: "" }, configurable: true });
+    // Loaded with the window there, as on the page: it takes messages only from the origins it names then.
+    const { DiscordSDK } = await import("@discord/embedded-app-sdk");
+    /** Whether Discord's READY for a player whose picture is `avatar` greets a page. */
+    const greets = (avatar: string | null): Promise<boolean | null> => {
+      const sdk = new DiscordSDK("1", { disableConsoleLogOverride: true });
+      win.dispatchEvent(new MessageEvent("message", { origin: "https://discord.com", data: readyFrame(avatar) }));
+      return within(
+        1000,
+        sdk.ready().then(() => true),
+      );
+    };
+    expect(await greets(null)).toBe(true);
+    expect(await greets("a1b2c3")).toBe(true);
+  });
+});
+
+/** A stand-in for Discord's SDK: how many were made, and a READY and an `authorize` a test answers. */
+function fakeDiscord(behave: { threw?: boolean; authorize?: () => Promise<{ code: string }> } = {}) {
+  const made = { count: 0, greet: (): void => undefined };
+  const greeted = new Promise<void>((resolve) => {
+    made.greet = resolve;
+  });
+  class Fake implements Discord {
+    readonly commands: Discord["commands"] = {
+      authorize: () => behave.authorize?.() ?? Promise.resolve({ code: "code-1" }),
+      authenticate: () => Promise.resolve({}),
+      openExternalLink: () => Promise.resolve({ opened: true }),
+    };
+    constructor() {
+      made.count++;
+      if (behave.threw === true) throw new Error("frame_id query param is not defined");
+    }
+    ready(): Promise<void> {
+      return greeted;
+    }
+  }
+  const load: LoadDiscord = () => Promise.resolve({ DiscordSDK: Fake });
+  return { made, load };
+}
+
+/** What the page told Leaf of the call, each its message. */
+const told = (w: Standin): unknown[] =>
+  w.sent
+    .filter((s) => s.path === PAGE_ERRORS_PATH)
+    .map((s) => (typeof s.body === "object" && s.body !== null && "message" in s.body ? s.body.message : null));
+
+describe("greeting Discord in a call", () => {
+  let world: Standin | null = null;
+  afterEach(() => {
+    world?.done();
+    world = null;
+    forgetCall();
+    forgetCallTrouble();
+  });
+
+  /** Leaf standing in: its Discord application, its sign-in, and its reports. */
+  const leaf = (): Standin => {
+    world = standin({
+      "GET /v1/activity": { status: 200, body: { client_id: "1", site: "https://leaf.example" } },
+      "POST /v1/activity/sign-in": { status: 200, body: { access_token: "token" } },
+      [`POST ${PAGE_ERRORS_PATH}`]: { status: 204 },
+    });
+    return world;
+  };
+
+  test("says when Discord's SDK did not load, and Leaf is told", async () => {
+    const w = leaf();
+    const words = await greet("1", "town", { load: () => Promise.reject(new TypeError("Failed to fetch")) });
+    expect(words).toBe(CALL_WORDS.notLoaded);
+    await until(() => told(w).length === 1, "the report");
+    expect(told(w)).toEqual(["sdk_import platform=none TypeError: Failed to fetch"]);
+  });
+
+  test("says when Discord's SDK would not start, and Leaf is told", async () => {
+    const w = leaf();
+    expect(await greet("1", "town", { load: fakeDiscord({ threw: true }).load })).toBe(CALL_WORDS.noLaunch);
+    await until(() => told(w).length === 1, "the report");
+    expect(told(w)).toEqual(["sdk_threw platform=none Error: frame_id query param is not defined"]);
+  });
+
+  test("waits for Discord however long it takes, saying so, and carries on when it comes", async () => {
+    const w = leaf();
+    const { made, load } = fakeDiscord();
+    const shown = { now: 0, ever: 0 };
+    const waiting = (): (() => void) => {
+      shown.now++;
+      shown.ever++;
+      return () => {
+        shown.now--;
+      };
+    };
+    const greeting = greet("1", "town", { load, waiting, waitingAfter: 1, slowAfter: 5 });
+    await until(() => told(w).length === 1, "Leaf told it is slow");
+    expect(shown).toEqual({ now: 1, ever: 1 });
+    made.greet();
+    expect(typeof (await greeting)).toBe("object");
+    expect(shown).toEqual({ now: 0, ever: 1 });
+    await until(() => told(w).length === 2, "Leaf told it came");
+    expect(told(w)).toEqual(["ready_slow platform=none after=0s", "ready_late platform=none after=0s"]);
+  });
+
+  test("tells Leaf of a READY that came and Discord's SDK did not take", async () => {
+    const w = leaf();
+    const { made, load } = fakeDiscord();
+    const messages = new EventTarget();
+    const greeting = greet("1", "town", { load, messages });
+    await until(() => made.count === 1, "the SDK made");
+    messages.dispatchEvent(new MessageEvent("message", { origin: "https://discord.com", data: readyFrame(null) }));
+    await until(() => told(w).length === 1, "the report");
+    expect(told(w)).toEqual(["ready_unparsed platform=none avatar=null"]);
+    made.greet();
+    await greeting;
+  });
+
+  test("signs in again with the same greeting when Discord did not sign the player in the first time", async () => {
+    const w = leaf();
+    // Discord's answer to the first: the player closed its card. Its SDK rejects with Discord's `{ code, message }`.
+    const answers = [
+      () => Promise.reject(Object.assign(new Error("User cancelled"), { code: 4002 })),
+      () => Promise.resolve({ code: "code-1" }),
+    ];
+    const { made, load } = fakeDiscord({
+      authorize: () => answers.shift()?.() ?? Promise.reject(new Error("Asked too often")),
+    });
+    made.greet();
+
+    expect(await signInToCall("town", load)).toEqual({ words: CALL_WORDS.refused, again: true });
+    expect(await signInToCall("town", load)).toBeNull();
+    expect(made.count).toBe(1);
+    expect(w.sent.filter((s) => s.path === "/v1/activity/sign-in").map((s) => s.body)).toEqual([{ code: "code-1" }]);
+    await until(() => told(w).length === 1, "the report");
+    expect(told(w)).toEqual(["authorize_failed platform=none code=4002 User cancelled"]);
   });
 });
 
