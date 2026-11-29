@@ -151,6 +151,7 @@ export {
   FIGHT,
   HANDLES,
   MAX_LEVEL,
+  mostResolve,
   ROOM_COUNT,
   type RoomKind,
   ROOMS,
@@ -162,6 +163,8 @@ export {
   type Trail,
   TRAIL_COUNT,
   TRAILS,
+  VERSUS,
+  versusStage,
 } from "./content/rooms.ts";
 export { PAYOUT } from "./content/keepsakes.ts";
 

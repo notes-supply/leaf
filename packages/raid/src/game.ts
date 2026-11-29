@@ -199,6 +199,7 @@ export function runView(run: RunView): RunView {
   return {
     era: run.era,
     way: run.way,
+    versus: run.versus,
     room: run.room,
     stage: stageView(run.stage),
     resolve: run.resolve,

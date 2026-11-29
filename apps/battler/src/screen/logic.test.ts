@@ -27,6 +27,7 @@ import {
   countWords,
   fightTitle,
   handing,
+  healthWords,
   membersOf,
   nudgeFor,
   type NudgeId,
@@ -451,5 +452,31 @@ describe("the far party walking in", () => {
     const lost: RoomRecord = { room: 14, kind: "boss", result: "loss", standing: [0, 2], boss: "bigcrab" };
     const once = { ...run, room: 14, record: [lost] };
     expect(arrivalOf({ ...once, record: [lost, lost] })).not.toBe(arrivalOf(once));
+  });
+});
+
+/** A seat at a live table, as if it had fought `rooms` rooms already. */
+const seated = (rooms: number) => {
+  const run = startRun(1, { era: LEGACY_ERA, versus: true });
+  run.before = { ...run.before, fought: rooms };
+  return run;
+};
+describe("the health plaque's card", () => {
+  test("at a live table, says TFT's cost for the stage the room is in and when it goes up", () => {
+    expect(healthWords(seated(0))).toBe(
+      "A lost or drawn room costs 1 health for each enemy left standing, at least 1. From room 6: 2, and 1 for each enemy. At 0 you are out.",
+    );
+    expect(healthWords(seated(16))).toBe(
+      "A lost or drawn room costs 7 health, and 1 more for each enemy left standing. From room 21: 10, and 1 for each enemy. At 0 you are out.",
+    );
+    expect(healthWords(seated(40))).toBe(
+      "A lost or drawn room costs 150 health, and 1 more for each enemy left standing. At 0 you are out.",
+    );
+  });
+  test("anywhere else, the raid's own rule", () => {
+    expect(healthWords(startRun(1, { era: LEGACY_ERA }))).toBe(
+      "A lost room costs 2 health, and 1 more for each enemy left standing, up to 7. At 0 the raid is over.",
+    );
+    expect(healthWords(null)).toContain("up to 7");
   });
 });

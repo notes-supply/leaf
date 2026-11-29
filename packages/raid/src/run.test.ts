@@ -5,10 +5,11 @@ import { catalogAt } from "./content/catalog.ts";
 import { type FigureId, figureIn, isFigureId, type Stars } from "./content/figures.ts";
 import { isEmblemId, type ItemId } from "./content/items.ts";
 import { LEGACY_ERA } from "./content/releases.ts";
-import { ECONOMY, MAX_LEVEL, ROOM_COUNT, ROOMS, STALL_ODDS } from "./content/rooms.ts";
+import { ECONOMY, MAX_LEVEL, ROOM_COUNT, ROOMS, STALL_ODDS, VERSUS, versusStage } from "./content/rooms.ts";
 import { traitNumber } from "./content/traits.ts";
 import { resolveFight } from "./fight/engine.ts";
 import { opposition } from "./foe.ts";
+import { resolveLost } from "./health.ts";
 import { levelOf, type Roster, stallOdds } from "./own.ts";
 import { isParty, type Party, partyWorth } from "./party.ts";
 import { rackOf, rackSize } from "./racks.ts";
@@ -687,6 +688,108 @@ describe("the takings", () => {
     run.acorns = 0;
     fight(run);
     expect(run.acorns).toBe(5);
+  });
+});
+
+/** A seat at a live table with its first figure picked, as if it had fought `rooms` rooms already. */
+function seated(rooms: number, seed = 1): Run {
+  const run = startRun(seed, { era: LEGACY_ERA, versus: true });
+  expect(choose(run, 0).ok).toBe(true);
+  run.before = { ...run.before, fought: rooms };
+  return run;
+}
+describe("health in versus", () => {
+  /** TFT's base damage by stage, 1 to 8 and after (patches 14.8, 14.9 and 16.1), and the room each starts at: one wing of five a stage. */
+  const TFT = [
+    [1, 0, 0],
+    [2, 5, 2],
+    [3, 10, 6],
+    [4, 15, 7],
+    [5, 20, 10],
+    [6, 25, 12],
+    [7, 30, 17],
+    [8, 35, 150],
+  ] as const;
+
+  test("starts at 100, as in TFT; a run anywhere else still starts at 20", () => {
+    expect(seated(0).resolve).toBe(100);
+    expect(VERSUS.health).toBe(100);
+    expect(started().resolve).toBe(20);
+  });
+  test("the damage table is TFT's: each stage's base, a wing of five rooms a stage, 1 more for each enemy left, at least 1", () => {
+    expect(VERSUS.stages.map((s) => [s.stage, s.from, s.damage])).toEqual(TFT.map((row) => [...row]));
+    expect(VERSUS.perEnemy).toBe(1);
+    for (let room = 0; room < 40; room++) {
+      const row = TFT.findLast(([, from]) => from <= room) ?? TFT[0];
+      expect(versusStage(room).damage).toBe(row[2]);
+    }
+    // Every room of every stage, lost with 0 to 9 enemies left.
+    const lost = fight(losing()).fight;
+    for (const [, from, damage] of TFT) {
+      for (const room of [from, from + 4]) {
+        for (let left = 0; left <= 9; left++) {
+          const summary = { ...lost, standing: [0, left] as [number, number] };
+          expect(resolveLost(seated(room), summary)).toBe(Math.max(1, damage + left));
+        }
+      }
+    }
+  });
+  test("a full loss: in room 16 (stage 4) against six left standing it costs 7 + 6 = 13, with no most", () => {
+    const run = seated(15);
+    run.foe = structuredClone(WALL);
+    const taken = fight(run);
+    expect(taken.fight.result).toBe("loss");
+    expect(taken.fight.standing[1]).toBe(6);
+    expect(run.resolve).toBe(100 - 13);
+    expect(taken.notes).toContainEqual({ t: "resolve", change: -13, left: 87 });
+    // The same fight at the raid's table is capped at 7.
+    const solo = losing();
+    fight(solo);
+    expect(solo.resolve).toBe(20 - 7);
+    // Stage 8 ends anyone: 150 and 6 more.
+    const late = seated(35);
+    late.foe = structuredClone(WALL);
+    const ended = fight(late);
+    expect(late.resolve).toBe(0);
+    expect(endingOf(late)).toBe("lost");
+    expect(ended.notes).toContainEqual({ t: "resolve", change: -156, left: 0 });
+  });
+  test("a draw costs as a loss does, enemies left and all: both sides lose it, as in TFT", () => {
+    const run = seated(10);
+    run.board[3] = null;
+    put(run, "rock", 3);
+    run.foe = partyOfFigures([at("rock", 3, 0)]);
+    const taken = fight(run);
+    expect(taken.fight.result).toBe("draw");
+    expect(run.resolve).toBe(100 - (6 + taken.fight.standing[1]));
+  });
+  test("a win costs nothing", () => {
+    const run = seated(25);
+    run.board[3] = null;
+    put(run, "badger", 3, 3);
+    put(run, "crab40", 2, 3);
+    run.level = 3;
+    run.foe = structuredClone(PUSHOVER);
+    expect(fight(run).fight.result).toBe("win");
+    expect(run.resolve).toBe(100);
+  });
+  test("Warm Blanket gives health back up to 100, and takes 1 off every room not won", () => {
+    const blankets: [number, number][] = [
+      [50, 54],
+      [98, 100],
+    ];
+    for (const [from, back] of blankets) {
+      const run = seated(3);
+      run.resolve = from;
+      run.stage = { phase: "plan", picks: [{ kind: "boon", options: ["blanket"], redraws: 0 }] };
+      expect(choose(run, 0).ok).toBe(true);
+      expect(run.resolve).toBe(back);
+    }
+    const run = seated(15);
+    run.boons = ["blanket"];
+    run.foe = structuredClone(WALL);
+    fight(run);
+    expect(run.resolve).toBe(100 - (13 - boonNumber(CAT, "blanket", "less")));
   });
 });
 

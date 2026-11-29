@@ -30,7 +30,7 @@ import { type FigureId, isBossId, isFigureId, isStars, isUnitKind } from "./cont
 import { FINISHED_IDS, isComponentId, isEmblemId, isFinishedId, isItemId, type ItemId } from "./content/items.ts";
 import { holdItem } from "./content/recipes.ts";
 import { type Era, isEra, LEGACY_ERA } from "./content/releases.ts";
-import { ECONOMY, MAX_LEVEL, MOST_ROOMS, ROOM_COUNT } from "./content/rooms.ts";
+import { ECONOMY, MAX_LEVEL, MOST_ROOMS, mostResolve, ROOM_COUNT } from "./content/rooms.ts";
 import { type FightRules, ROOM_RULES, ruled } from "./content/rules.ts";
 import { isToolId } from "./content/tools.ts";
 import { isTraitId, renamedTitle, renamedTraits, TRAIT_IDS, traitNumber } from "./content/traits.ts";
@@ -72,6 +72,8 @@ const record = (v: unknown, what: string): Record<string, unknown> => (isRecord(
 const whole = (v: unknown, least: number, most: number, what: string): number =>
   typeof v === "number" && Number.isInteger(v) && v >= least && v <= most ? v : bad(what);
 const flag = (v: unknown, what: string): boolean => (typeof v === "boolean" ? v : bad(what));
+/** Whether a run is a seat at a live table; one kept before versus had its own health is not (a sitting reads its own so, `sitting/keep.ts`). */
+const versusOf = (v: unknown): boolean => (v === undefined ? false : flag(v, "versus"));
 const list = (v: unknown, most: number, what: string): unknown[] =>
   Array.isArray(v) && v.length <= most ? v : bad(what);
 const one = <T>(v: unknown, is: (x: unknown) => x is T, what: string): T => (is(v) ? v : bad(what));
@@ -430,6 +432,7 @@ function readParts(
   const run: RunView = {
     era: readEra(r.era, "the era"),
     way: rooms.way,
+    versus: versusOf(r.versus),
     room,
     stage: readStage(r, old, shown, drawn),
     resolve: whole(r.resolve, 0, ROOMY, "the resolve"),
@@ -546,7 +549,7 @@ function readRun(v: unknown, old: boolean, meals: boolean, rows: boolean, tooled
 function settle(run: Run): void {
   run.way = onTrailThere(run.way);
   run.room = Math.min(run.room, lastRoom(run));
-  run.resolve = Math.min(run.resolve, ECONOMY.resolve);
+  run.resolve = Math.min(run.resolve, mostResolve(run.versus));
   run.level = Math.min(run.level, MAX_LEVEL);
   gainXp(run, 0, []);
   if (run.level >= MAX_LEVEL) run.xp = 0;

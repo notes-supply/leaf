@@ -29,7 +29,7 @@ spar, spar, boss; spar, spar, trouble, spar, and The Crab Nobody Counted. Each r
 no clock, then the fight, then the takings. Winning or losing, the party moves on to the next room;
 only the last room is fought again until it is won or the party goes home.
 
-**Resolve.** Twenty. A lost room costs 2 and 1 more for each enemy still standing, never more than 7. A draw costs 2. At 0 the run ends. Clearing room fifteen wins it.
+**Resolve.** Twenty. A lost room costs 2 and 1 more for each enemy still standing, never more than 7. A draw costs 2. At 0 the run ends. Clearing room fifteen wins it. A seat at a live table (`Run.versus`) has versus's health instead (below).
 
 **Acorns.** The run starts with 2. After every room: 4, 1 more for a win, and 1 for every 10 held
 before the room paid, up to 5.
@@ -674,14 +674,35 @@ While no member is still in, every wait is 0 (`later`): the regulars play straig
   in the same way.
 - **The takings.** Every seat's run takes its takings by the run's own rules: resolve, acorns,
   streaks, experience, picks and the stall's next offer. Whoever is at 0 is out.
+- **Health (versus).** As Teamfight Tactics has it (`VERSUS` in `content/rooms.ts`): every seat
+  starts at 100, and a room not won, lost or drawn, costs its stage's damage and 1 more for each
+  enemy still standing, whatever its stars, with no most and never less than 1. Warm Blanket takes
+  1 off. The page numbers a table's rounds by stage, a wing each ("2-4"), so each wing takes its own
+  stage's damage; after room fifteen every five sparring rooms are the next stage. The stage is
+  counted by the rooms a run has fought, as every seat fights every room.
+
+  | Rooms | TFT stage | Damage |
+  | ----- | --------- | ------ |
+  | 1-5   | 1         | 0      |
+  | 6-10  | 2         | 2      |
+  | 11-15 | 3         | 6      |
+  | 16-20 | 4         | 7      |
+  | 21-25 | 5         | 10     |
+  | 26-30 | 6         | 12     |
+  | 31-35 | 7         | 17     |
+  | 36 on | 8         | 150    |
+
+  A sitting kept before versus's health (before version 9) reads with each seat's health in the
+  same share of 100 (`scaledUp`: 7 of 20 is 35).
+
 - **Places.** Those out in the same room are placed below everyone still in, by the resolve they
   had before it, then by seat. When one seat is left in (or none), the sitting is over: the last in
   is first, and its run is won.
 - **After room fifteen** sparring rooms go on. The run stays in its last room by its own count
   (`takeTakings` with `more`: the last room won does not end it), so acorns, streaks, experience
   and the stall go on as after any room; there is no component to pick and no boon; and a room not
-  won costs the run's rule and 1 more for each room past the fifteenth. Rooms won after the
-  fifteenth add nothing to the payout, which counts each room once.
+  won costs versus's damage for its stage. Rooms won after the fifteenth add nothing to the payout,
+  which counts each room once.
 
 ## What is where
 

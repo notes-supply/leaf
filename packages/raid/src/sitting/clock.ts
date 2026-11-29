@@ -20,18 +20,7 @@ import { opposition } from "../foe.ts";
 import { COLS } from "../hex.ts";
 import { payout } from "../outside.ts";
 import type { Party } from "../party.ts";
-import {
-  choose,
-  endingOf,
-  fielded,
-  foughtOf,
-  move,
-  picksOf,
-  type Run,
-  startRun,
-  summariseRun,
-  takeTakings,
-} from "../run.ts";
+import { choose, endingOf, fielded, move, picksOf, type Run, startRun, summariseRun, takeTakings } from "../run.ts";
 import { onTrail } from "../way.ts";
 import { layCarousel, turnCarousel } from "./carousel.ts";
 import {
@@ -75,7 +64,7 @@ export function begin(t: Sitting, sat: readonly Member[], at: number): void {
     ...regulars.map((figure): Who => ({ is: "regular", figure, habit: pick(t, fondOfAny(catalogOf(t), figure)) })),
   ];
   t.seats = whos.map((who) => {
-    const run = startRun(draw32(t), { era: t.era, way: onTrail(TRAIL) });
+    const run = startRun(draw32(t), { era: t.era, way: onTrail(TRAIL), versus: true });
     return { who, run, shown: signed({ who, run }), place: null };
   });
   t.room = 0;
@@ -236,15 +225,13 @@ export function gone(t: Sitting, out: readonly Seat[], at: number): boolean {
 
 /**
  * A room past the fifteenth is a sparring room whatever the run takes it for: it is recorded as
- * one, it leaves no component to pick, and not winning it costs `cost` resolve more.
+ * one, and it leaves no component to pick. What not winning it costs is versus's, by its stage.
  */
-function pastTheLast(run: Run, cost: number): void {
+function pastTheLast(run: Run): void {
   const fought = run.record.at(-1);
   if (fought) fought.kind = "spar";
   if (run.stage.phase !== "plan") return;
   run.stage.picks = run.stage.picks.filter((c) => c.kind !== "component");
-  run.resolve = Math.max(0, run.resolve - cost);
-  if (run.resolve === 0) run.stage = { phase: "over", ending: "lost" };
 }
 
 /**
@@ -258,9 +245,8 @@ function takings(t: Sitting, at: number): void {
   const before = new Map(here.map((seat) => [seat, seat.run.resolve]));
   const past = t.room - (ROOM_COUNT - 1);
   for (const { run } of here) {
-    const won = foughtOf(run)?.outcome.result === "win";
     takeTakings(run, undefined, true);
-    if (past > 0) pastTheLast(run, won ? 0 : past);
+    if (past > 0) pastTheLast(run);
   }
   const out = here
     .filter((seat) => endingOf(seat.run) !== null)
