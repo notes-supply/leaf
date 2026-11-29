@@ -8,7 +8,7 @@ import { BARK, CREAM, GOLD, GREEN, INK, PAPER, SKY, STONE, WATER } from "@sequoi
 import { bitmap, ell, flipped, outlined, paint, R, rgb, shingles } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, hash, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-import { starClad } from "./grade4.ts";
+import { lineHoods, starClad } from "./grade4.ts";
 import { type Hat, HATS } from "./hats.ts";
 import { bm, CLAY, DARK, IRON, PAL, spr, type Sprite } from "./pal.ts";
 
@@ -979,7 +979,7 @@ export interface Machines {
   pylon: Sprite[][];
   wheel: Sprite[];
   boiler: Sprite[];
-  /** hood[look][side], with a fourth look for the fourth grade (`grade4.ts`). */
+  /** hood[look][side]: the three looks, the fourth grade's (`grade4.ts`), then the line grades' (`hoods.ts`, `hoodOf`). */
   hood: Sprite[][];
   /** splitter[dir] and joiner[dir]: what marks the tile, pointing each way. */
   splitter: Canvas[];
@@ -1014,8 +1014,6 @@ export interface Machines {
  * a tunnel and a gatherer, the only kinds with a fourth grade that have looks, dark iron with lilac.
  */
 export const lookOf = (grade: number): number => (grade >= 4 ? 3 : grade >= 3 ? 2 : grade >= 2 ? 1 : 0);
-/** A tunnel's hood: as `lookOf` to grade III, iron and brass through grade VII, dark iron and lilac from VIII, as its belt's look (`woodOf`). */
-export const hoodOf = (grade: number): number => (grade >= 8 ? 3 : lookOf(Math.min(grade, 3)));
 /** The three looks, as the grades they are drawn from. */
 const LOOKS = [1, 2, 3] as const;
 /**
@@ -1066,7 +1064,7 @@ export function makeMachines(): Machines {
     pylon: [false, true].map((tall) => [0, 1, 2].map((l) => pylon(tall, l))),
     wheel: [0, 1, 2, 3].map(wheel),
     boiler: [0, 1, 2].map(boiler),
-    hood: [...LOOKS, 4].map((grade) => [0, 1, 2, 3].map((side) => hood(side, grade))),
+    hood: [...[...LOOKS, 4].map((grade) => [0, 1, 2, 3].map((side) => hood(side, grade))), ...lineHoods(hood)],
     splitter: eachWay(SPLITTER),
     joiner: eachWay(JOINER),
     heads: HEADS.map(([top, foot]) =>

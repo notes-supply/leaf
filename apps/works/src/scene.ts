@@ -48,10 +48,10 @@ import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
 import { clamp, type Ctx, makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { walkers } from "./actors.ts";
-import { ALONG, beltTile, MARCH, PAINTS, ride, STEPS, TILE, woodOf } from "./art/belts.ts";
+import { ALONG, beltTile, gradedTop, hoodOf, MARCH, PAINTS, ride, STEPS, TILE, woodOf } from "./art/belts.ts";
 import { BEYOND, type Box, glint, type Ground } from "./art/ground.ts";
 import type { Art } from "./art/index.ts";
-import { DEPOT as DEPOT_ART, hoodOf, lookOf } from "./art/machines.ts";
+import { DEPOT as DEPOT_ART, lookOf } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
 import { depotOf, depotWears } from "./art/spark.ts";
 import { aimBox, boxIn, drawnFrom, heldIn, markCovers, pointersOn } from "./big.ts";
@@ -540,7 +540,7 @@ function inHand(f: Frame, grp: Group): void {
         const a = draws(k) ? armsAt(yard, i) : 0;
         const grade = yard.grade[i] ?? 0;
         if (a !== 0) g.pic(beltTile(a, d, 0, woodOf(grade), yard.tint[i] ?? 0), x, top);
-        const over = pageOf(k)?.top?.(art, yard, i, d, false);
+        const over = gradedTop(pageOf(k)?.top?.(art, yard, i, d, false), grade, k);
         if (over) g.pic(over, x, top);
         piece(art, yard, i, k, d, grade, yard.span[i] ?? 0, p.open ?? true, x, top, now, 1);
       }
@@ -789,7 +789,7 @@ function flatLayer(f: Frame): void {
     const y = Math.floor(i / land.w) * TILE - cy;
     const page = pageOf(w.kind[i] ?? NONE);
     const lay = (pic: HTMLCanvasElement | undefined): void => {
-      if (pic) g.pic(pic, x, y);
+      if (pic) g.pic(gradedTop(pic, w.grade[i] ?? 0, w.kind[i] ?? NONE) ?? pic, x, y);
     };
     if (page?.laid) page.laid(art, w, i, dirAt(w, i), L.arms[i] ?? 0, lay);
     else lay(page?.top?.(art, w, i, dirAt(w, i), false));
@@ -1056,7 +1056,7 @@ function marksLayer(f: Frame): void {
       if (page?.aimArms) {
         const a = page.aimArms(S.dir, S.right);
         g.pic(beltTile(a, S.dir, steps[grade] ?? step, woodOf(grade), 0), x, y, 0.8);
-        const top = page.top?.(art, null, -1, S.dir, S.right);
+        const top = gradedTop(page.top?.(art, null, -1, S.dir, S.right), grade, tool);
         if (top) g.pic(top, x, y, 0.8);
       }
       piece(art, w, on.y * land.w + on.x, tool, S.dir, grade, 1, true, x, y, now, bad ? 0.5 : 0.8);

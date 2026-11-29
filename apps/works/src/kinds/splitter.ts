@@ -3,7 +3,7 @@
  * bar on each shut way, a vane pointing the way its next thing goes while it is empty, and a flag on
  * the way it puts first.
  */
-import { BACK, type Dir, LEFT, RIGHT, toward, type Yard } from "@sequoia-leaf/factory";
+import { BACK, type Dir, LEFT, RIGHT, SPLITTER, toward, type Yard } from "@sequoia-leaf/factory";
 import { GOLD } from "@sequoia-leaf/kit/palette.ts";
 
 import { armAt, type Arms, arms, withArm } from "../art/belts.ts";
@@ -57,7 +57,7 @@ function splitterArms(y: Yard, i: number): Arms {
 }
 
 export const splitter: KindPage = {
-  picture: ({ m }, grade) => meeting(arms(2, 2, 1, 2), m.splitter[0], grade),
+  picture: ({ m }, grade) => meeting(arms(2, 2, 1, 2), m.splitter[0], grade, SPLITTER),
   // It lies flat with the floor; the way it puts first wears a flag, standing in that way's arrowhead.
   draw(art, y, at) {
     const side = firstSide(y, at.i);
