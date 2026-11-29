@@ -46,7 +46,7 @@ jobs:
           - webhook: NEWS_WEBHOOK
           - webhook: NEWS_WEBHOOK_2
           - webhook: NEWS_WEBHOOK_3
-            since: "2026-11-30T00:00:00Z"
+            since: "2026-11-29T18:00:00Z"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
