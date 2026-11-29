@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { accountRows, signOut } from "./account.ts";
+import { accountRows, setLeafRole, signOut } from "./account.ts";
 import { type Member, readMember } from "./live.ts";
 import { GUEST, HELLO, type Reply, type Standin, standin, TESTER } from "./standin.ts";
 
@@ -96,5 +96,25 @@ describe("signing out", () => {
     world = standin({ "POST /v1/game/sign-out": "offline" });
     expect(await signOut(linked(), SIGN_IN)).toBe(false);
     expect([world.reloaded.count, world.went]).toEqual([0, []]);
+  });
+});
+
+describe("the Leaf role's switch", () => {
+  test("turns the role off and on as Leaf answers, and stays as it was when Leaf does not", async () => {
+    world = standin({
+      "DELETE /v1/game/me/leaf-role": { status: 200, body: { leaf_role: "off" } },
+      "PUT /v1/game/me/leaf-role": { status: 503, body: { code: "unavailable" } },
+    });
+    const me = memberOf({ ...GUEST, signed_in_with: "discord", leaf_role: "on" });
+    expect(me.leafRole).toBe("on");
+
+    expect(await setLeafRole(me, false)).toBe(true);
+    expect(me.leafRole).toBe("off");
+    expect(await setLeafRole(me, true)).toBe(false);
+    expect(me.leafRole).toBe("off");
+    expect(world.sent.map((s) => `${s.method} ${s.path}`)).toEqual([
+      "DELETE /v1/game/me/leaf-role",
+      "PUT /v1/game/me/leaf-role",
+    ]);
   });
 });

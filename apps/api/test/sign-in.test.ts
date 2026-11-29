@@ -19,6 +19,7 @@ const idOf = (body: unknown) => Schema.decodeUnknownSync(Me)(body).player.id;
 const T0 = Date.UTC(2026, 10, 25, 12);
 const ORIGIN = "https://leaf.seqwawa.com";
 const NUSS_DISCORD = "100000000000000187";
+const MEMBER = "6f21c5aa-b75a-43c9-950c-e5058cb7123e";
 
 let backend: ReturnType<typeof fakeBackend>["backend"];
 let leafs: ReturnType<typeof testLeaf>;
@@ -107,6 +108,36 @@ describe("signing in with Discord", () => {
     expect(location.searchParams.get("allow_unlinked")).toBe("true");
     expect(nonce).not.toBe("");
     expect(returnTo).toBe(`${ORIGIN}/v1/game/sign-in/back?to=%2Fplay%2Ftown%2F&n=${nonce}`);
+  });
+
+  it("keeps the sign-in card's Leaf role box: ticked is on, unticked is off", async () => {
+    expect(await meWith(`__Host-leaf_session=${await signInNuss()}`)).toMatchObject({ body: { leaf_role: "on" } });
+
+    const started = await app.request("/v1/game/sign-in?to=%2Fplay%2Ftown%2F&role=0");
+    const returnTo = new URL(started.headers.get("location") ?? "").searchParams.get("return_to") ?? "";
+    const nonce = valueOf(setCookies(started).get("__Host-leaf_signin"));
+    expect(new URL(returnTo).searchParams.get("role")).toBe("0");
+    backend.proofs["code-2"] = proof(returnTo);
+    const token = valueOf(setCookies(await comeBack("code-2", returnTo, nonce)).get("__Host-leaf_session"));
+
+    expect(await meWith(`__Host-leaf_session=${token}`)).toMatchObject({ body: { leaf_role: "off" } });
+  });
+
+  it("keeps the Leaf role box for a member who comes back signed in on the website, only from a sign-in this browser began", async () => {
+    backend.sessions["member-token"] = () => Response.json(sessionOf(MEMBER, "Memberly"));
+    const member = "seq_session=member-token";
+    const started = await app.request("/v1/game/sign-in?to=%2Fplay%2Ftown%2F&role=0");
+    const returnTo = new URL(new URL(started.headers.get("location") ?? "").searchParams.get("return_to") ?? "");
+    const nonce = valueOf(setCookies(started).get("__Host-leaf_signin"));
+
+    // A link from elsewhere, with no sign-in begun here, says nothing.
+    await app.request(`${returnTo.pathname}${returnTo.search}`, { headers: { Cookie: member } });
+    expect(await meWith(member)).toMatchObject({ body: { leaf_role: "on" } });
+
+    await app.request(`${returnTo.pathname}${returnTo.search}`, {
+      headers: { Cookie: `${member}; __Host-leaf_signin=${nonce}` },
+    });
+    expect(await meWith(member)).toMatchObject({ body: { leaf_role: "off" } });
   });
 
   it("comes back to one of the game's pages, and only those", async () => {

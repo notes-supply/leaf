@@ -1510,6 +1510,18 @@ button.k-info-stat:hover .k-label,
 .k-shut .k-btn + .k-btn {
   margin-top: calc(var(--u) * 3);
 }
+/* A switch under the card's buttons (the Leaf role on the sign-in card): its name, and the switch at the right. */
+.k-shut-switch {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 4);
+  margin-top: calc(var(--u) * 5);
+  text-align: left;
+}
+.k-shut-switch-name {
+  flex: 1;
+  font: var(--f-ui);
+}
 /* Asked of the guild's server, which is taking more than a moment: the thing dims and brightens in two steps. */
 .k-wait {
   cursor: progress;

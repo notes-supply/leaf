@@ -6,6 +6,7 @@ import { LeafApi } from "../api/api.ts";
 import { BackendLive, InternalHandlers, PurchaseBodyErrorsLive } from "./internal.ts";
 import { GameAdminHandlers } from "./routes/admin.ts";
 import { GameCampsHandlers } from "./routes/camps.ts";
+import { GameLeafRoleHandlers } from "./routes/leaf-role.ts";
 import { MeHandlers } from "./routes/me.ts";
 import {
   BodyLimitLive,
@@ -42,6 +43,7 @@ export const ApiRoutes = HttpApiBuilder.layer(LeafApi, { openapiPath: "/openapi.
     GameHelloHandlers,
     GameReportsHandlers,
     GamePeopleHandlers,
+    GameLeafRoleHandlers,
     GamePresenceHandlers,
     GamePlayHandlers,
     GameRaidHandlers,

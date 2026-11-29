@@ -450,6 +450,8 @@ reads what it missed itself, then joins the look, and sends each event once.
 | ------------------------------------- | --------------------------------------------------------------------- |
 | `GET /v1/game/hello`                  | Where to sign in, and whether Leaf may be spent. Needs no session.    |
 | `GET /v1/game/me`                     | The player, their rank, Leaf, XP, level, newest event's id and Coins. |
+| `PUT /v1/game/me/leaf-role`           | Gives the player the Leaf role in Sequoia's Discord.                  |
+| `DELETE /v1/game/me/leaf-role`        | Takes the Leaf role away, and Leaf does not give it back.             |
 | `GET /v1/game/skins/{uuid}`           | A player's skin sheet, as a PNG.                                      |
 | `GET /v1/game/guild/events`           | What happened across the guild, oldest first.                         |
 | `GET /v1/game/guild/events/stream`    | The same as it happens, as server-sent events.                        |
@@ -516,6 +518,18 @@ account yet. `coins`, `leaf` and `version` are read in one statement, and the
 route writes nothing: `version` is the player's newest entry in each ledger,
 added, so of two answers the one with the higher version is the newer. Every
 answer of the play service carries the same three as `purse`.
+
+**The Leaf role.** Leaf's Discord bot (`LEAF_ACTIVITY_BOT_TOKEN`) gives every Leaf
+player, anyone with a Discord account Leaf signs in, the role `LEAF_ROLE_ID` in
+the server `LEAF_ROLE_GUILD_ID` (Sequoia's, by default), unless they said no.
+`/v1/game/me` has their switch as `leaf_role`, `on` or `off`, or null when Leaf
+knows no Discord account of theirs; `PUT` and `DELETE /v1/game/me/leaf-role` set
+it. The sign-in card's switch says no with `role=0` on `/v1/game/sign-in`. A
+job each minute gives or takes the role wherever Discord is not yet as chosen,
+and changes nothing Leaf already did, so a role taken away by hand stays away.
+The bot's message (`apps/api/scripts/leaf-role-message.ts`) has Play Leaf, Get
+the role and Remove the role buttons, and `/leaf` opens Leaf's Activity where it
+is used; Leaf hears both on the bot's gateway session.
 
 **The old saves.** Before the games were Leaf's, each page kept its game in
 the browser and copied it to a save per slot (`saves`, with earlier copies in

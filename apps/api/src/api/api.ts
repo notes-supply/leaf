@@ -47,6 +47,7 @@ import {
   GuildEvents,
   Health,
   Hello,
+  LeafRoleAnswer,
   Me,
   PageReportBody,
   Person,
@@ -300,6 +301,15 @@ export class GamePeopleApi extends HttpApiGroup.make("gamePeople")
   .middleware(Player)
   .prefix("/v1/game") {}
 
+/** The Leaf role in the guild's Discord: given (`PUT`) or taken away (`DELETE`), as the player says. */
+export class GameLeafRoleApi extends HttpApiGroup.make("gameLeafRole")
+  .add(
+    HttpApiEndpoint.put("leafRoleOn", "/me/leaf-role", { success: LeafRoleAnswer, error: Refused }),
+    HttpApiEndpoint.delete("leafRoleOff", "/me/leaf-role", { success: LeafRoleAnswer, error: Refused }),
+  )
+  .middleware(Player)
+  .prefix("/v1/game") {}
+
 /** Where in the game the player is, and who else is about. */
 export class GamePresenceApi extends HttpApiGroup.make("gamePresence")
   .add(
@@ -512,6 +522,7 @@ export class LeafApi extends HttpApi.make("sequoia-leaf")
   .add(GameHelloApi)
   .add(GameReportsApi)
   .add(GamePeopleApi)
+  .add(GameLeafRoleApi)
   .add(GamePresenceApi)
   .add(GamePlayApi)
   .add(GameRaidApi)

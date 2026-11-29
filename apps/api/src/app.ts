@@ -10,6 +10,8 @@ import { SignIns } from "./auth/sign-ins.ts";
 import { Camps } from "./camps/store.ts";
 import { AppConfig } from "./config.ts";
 import { Database } from "./db.ts";
+import { Interactions } from "./discord/interactions.ts";
+import { LeafRole } from "./discord/roles.ts";
 import { Credits } from "./earning/run.ts";
 import { Events } from "./events/store.ts";
 import { Mojang } from "./game/mojang.ts";
@@ -126,6 +128,7 @@ export const Stores = Layer.mergeAll(
   Coins.layer,
   Purchases.layer,
   SignIns.layer,
+  LeafRole.layer,
 ).pipe(
   Layer.provideMerge(PlayerNames.layer),
   Layer.provideMerge(Events.layer),
@@ -145,6 +148,8 @@ export const Services = Layer.mergeAll(
   Sittings.layer.pipe(Layer.provideMerge(CallMembers.layer)),
   Credits.layer,
   Live.layer.pipe(Layer.provide(LiveTuned)),
+  // What the bot is asked on Discord: `/leaf`, and the Leaf role's buttons.
+  Interactions.layer,
 ).pipe(
   Layer.provideMerge(Watchers.layer),
   Layer.provideMerge(LivePlayers.layer),

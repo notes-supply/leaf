@@ -8,6 +8,7 @@ import { SqlClient } from "effect/sql";
 import { Visits } from "../../activity/visits.ts";
 import { CurrentIdentity, isGuest, LeafApi } from "../../api/api.ts";
 import { Invalid, Missing } from "../../api/errors.ts";
+import { LeafRole } from "../../discord/roles.ts";
 import { Events } from "../../events/store.ts";
 import { GUILD_EVENT_TYPES, guildDay, guildEvents } from "../../game/guild.ts";
 import { knownAmong } from "../../game/known.ts";
@@ -75,7 +76,10 @@ const bannersNow = (sql: SqlClient.SqlClient, names: PlayerNames["Service"]) =>
     };
   });
 
-/** `GET /v1/game/me`: who is signed in, with their Leaf, Coins and level, and how they signed in. */
+/**
+ * `GET /v1/game/me`: who is signed in, with their Leaf, Coins and level, how they signed in, and
+ * their switch for the Leaf role, when Leaf knows a Discord account of theirs.
+ */
 const gameMe = ({
   coins,
   names,
@@ -89,6 +93,8 @@ const gameMe = ({
 }) =>
   Effect.gen(function* () {
     const identity = yield* CurrentIdentity;
+    const { discord } = identity;
+    const leafRole = discord === null ? null : yield* LeafRole.use((role) => role.switchOf(discord));
     // Read only: a player with no Coins account yet is shown the welcome it will open with.
     if (isGuest(identity)) {
       // A guest has their Leaf, to spend on what is for everyone: what they earned as a
@@ -107,6 +113,7 @@ const gameMe = ({
         signed_in_with: identity.via,
         linked: identity.linked,
         ask_link: identity.askLink,
+        leaf_role: leafRole,
       };
     }
     // The backend vouches for the name, so the guild's news can show it.
@@ -131,6 +138,7 @@ const gameMe = ({
       signed_in_with: identity.via,
       linked: identity.linked,
       ask_link: identity.askLink,
+      leaf_role: leafRole,
     };
   });
 

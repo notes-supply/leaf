@@ -24,7 +24,8 @@
       "version": 15,
       "signed_in_with": "sequoia",
       "linked": true,
-      "ask_link": false
+      "ask_link": false,
+      "leaf_role": "on"
     }
   },
   "GET /v1/game/me, signed out": {
@@ -63,7 +64,28 @@
       "version": 0,
       "signed_in_with": "sequoia",
       "linked": true,
-      "ask_link": false
+      "ask_link": false,
+      "leaf_role": "on"
+    }
+  },
+  "DELETE /v1/game/me/leaf-role": {
+    "request": {
+      "method": "DELETE",
+      "path": "/v1/game/me/leaf-role"
+    },
+    "status": 200,
+    "body": {
+      "leaf_role": "off"
+    }
+  },
+  "PUT /v1/game/me/leaf-role": {
+    "request": {
+      "method": "PUT",
+      "path": "/v1/game/me/leaf-role"
+    },
+    "status": 200,
+    "body": {
+      "leaf_role": "on"
     }
   },
   "GET /v1/game/me, after a look bought": {
@@ -91,7 +113,8 @@
       "version": 17,
       "signed_in_with": "sequoia",
       "linked": true,
-      "ask_link": false
+      "ask_link": false,
+      "leaf_role": "on"
     }
   }
 }

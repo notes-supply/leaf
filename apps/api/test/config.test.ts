@@ -42,7 +42,20 @@ describe("settings", () => {
       liveMostPlayers: LIVE_MOST_PLAYERS,
       playWorkers: 1,
       activity: undefined,
+      leafRole: undefined,
     });
+  });
+
+  it("has the Leaf role, in Sequoia's server, only with the Activity's bot", () => {
+    const app = { LEAF_ACTIVITY_CLIENT_ID: "1576204968619417712", LEAF_ACTIVITY_CLIENT_SECRET: "s3cret" };
+    expect(readSettings(app).leafRole).toBeUndefined();
+    expect(readSettings({ ...app, LEAF_ACTIVITY_BOT_TOKEN: "t0ken" }).leafRole).toEqual({
+      guildId: "1030187086722109570",
+      roleId: "1576702762731831416",
+    });
+    expect(readSettings({ ...app, LEAF_ACTIVITY_BOT_TOKEN: "t0ken", LEAF_ROLE_ID: "12345678" }).leafRole?.roleId).toBe(
+      "12345678",
+    );
   });
 
   it("has the raid in a Discord call with both of its variables, its secret kept out of print, and none with one", () => {
