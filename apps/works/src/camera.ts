@@ -157,7 +157,7 @@ export function zoom(by: number, pageX: number, pageY: number): boolean {
   // as a drag does, so that what is aimed stays under the pointer.
   const c = following() && S.tool === null ? you() : null;
   if (!c) follow.letGo();
-  const about = c ? toPage(c.x, c.y) : { x: pageX, y: pageY };
+  const about = c ? toPage(c.drawX, c.drawY) : { x: pageX, y: pageY };
   const k0 = S.view.dpr / before;
   const wx = S.cam.x + remainder.x + about.x * k0;
   const wy = S.cam.y + remainder.y + about.y * k0;
@@ -223,10 +223,10 @@ export function track(dt: number): void {
   Object.assign(edges, { at: r, w: S.view.w, h: S.view.h, z: S.view.z });
   const k = S.view.dpr / S.view.z;
   const clear = { w: S.view.w - (inset.left + inset.right) * k, h: S.view.h - (inset.top + inset.bottom) * k };
-  const mid = follow.track(c.x, c.y, dt, c.moving, clear);
+  const mid = follow.track(c.drawX, c.drawY, dt, c.moving, clear);
   if (S.view.z < 1) follow.letGo();
   if (!mid) return;
-  const origin = follow.origin(c, mid, r, S.view.z);
+  const origin = follow.origin(c.drawX, c.drawY, mid, r, S.view.z);
   S.cam.x = origin.x;
   S.cam.y = origin.y;
   goal = null;

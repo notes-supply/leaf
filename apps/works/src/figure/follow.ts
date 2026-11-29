@@ -116,11 +116,11 @@ export class Follow {
   }
 
   /** Snap the figure first, then put the origin a whole number of screen pixels from that pixel. */
-  origin(figure: Place, mid: Place, centre: Place, z: number): Place {
+  origin(x: number, y: number, mid: Place, centre: Place, z: number): Place {
     const apart = this.#apart;
-    apart.x = steady(apart.x, (figure.x - mid.x + centre.x) * z);
-    apart.y = steady(apart.y, (figure.y - mid.y + centre.y) * z);
-    return { x: (Math.round(figure.x * z) - apart.x) / z, y: (Math.round(figure.y * z) - apart.y) / z };
+    apart.x = steady(apart.x, (x - mid.x + centre.x) * z);
+    apart.y = steady(apart.y, (y - mid.y + centre.y) * z);
+    return { x: (Math.round(x * z) - apart.x) / z, y: (Math.round(y * z) - apart.y) / z };
   }
 
   /**

@@ -183,6 +183,14 @@ export class Character extends Figure {
     this.#feet = feet;
   }
 
+  /** The drawn position includes the fraction carried to the next sixteenth in the saved walk. */
+  get drawX(): number {
+    return this.x + this.#restX;
+  }
+  get drawY(): number {
+    return this.y + this.#restY;
+  }
+
   /** The keys held say which way to go (0, 0 for none). Steering lets go of any place being walked to. */
   steer(dx: number, dy: number): void {
     this.#steer = { dx, dy };
