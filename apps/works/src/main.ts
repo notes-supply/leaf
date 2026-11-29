@@ -22,7 +22,7 @@ import { paced } from "@sequoia-leaf/kit/pace.ts";
 import { askPerson } from "@sequoia-leaf/kit/person.ts";
 import type { Trouble } from "@sequoia-leaf/kit/play.ts";
 import { here } from "@sequoia-leaf/kit/presence.ts";
-import { failedToOpen } from "@sequoia-leaf/kit/report.ts";
+import { failedToOpen, report } from "@sequoia-leaf/kit/report.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { fromTown, tell } from "@sequoia-leaf/kit/shell.ts";
 import { fontsReady } from "@sequoia-leaf/kit/text.ts";
@@ -37,8 +37,9 @@ import { callers, capstones, handOver, onNews } from "./events.ts";
 import { arrive } from "./figure/you.ts";
 import { updateFx } from "./fx.ts";
 import { initInput, inputHooks, stepInput } from "./input.ts";
+import { openPicture, picture } from "./picture.ts";
 import { stepClearing } from "./plots.ts";
-import { drawWords, drawYard, lap, openPicture, picture, spent, wipe } from "./scene.ts";
+import { drawWords, drawYard, lap, spent, wipe } from "./scene.ts";
 import { murmur, yardSfx } from "./sound.ts";
 import { builds, S } from "./state.ts";
 import { NO_LESSONS, type Nudge, stepLessons } from "./teach.ts";
@@ -58,7 +59,7 @@ import { gate, keepScreen, leadAt, onRefused, openYard, runYard, screen } from "
 /** What the page says where no Leaf answers: the yard is the guild's server's. */
 const NEEDS_LEAF = "The Works needs the guild's server.";
 /** What the page says in the yard's place where the browser cannot draw it. */
-const NEEDS_WEBGL = "This browser cannot draw the yard. It needs WebGL 2.";
+const NO_CANVAS = "This browser cannot draw the yard.";
 
 function refreshAll(): void {
   // What is aimed is said over the dock: of the yard as it is.
@@ -199,8 +200,12 @@ function cannotDraw(): null {
   const line = document.body.appendChild(document.createElement("p"));
   line.id = "nodraw";
   line.className = "k-plaque";
-  line.textContent = NEEDS_WEBGL;
+  line.textContent = NO_CANVAS;
   return null;
+}
+
+function fallback(reason: string, renderer: string): void {
+  report("error", `painter 2d: ${reason}${renderer ? " · " + renderer : ""}`);
 }
 
 async function boot(): Promise<Page | null> {
@@ -213,8 +218,9 @@ async function boot(): Promise<Page | null> {
   const art = makeArt(S.world.land);
 
   // The yard's picture, shown small and enlarged by the page; over it, the words, which also take every press.
-  if (!openPicture(scope(), cannotDraw)) return cannotDraw();
-  document.body.prepend(picture);
+  const options = { force2d: params.get("painter") === "2d", fallback };
+  if (!openPicture(scope(), options, (c) => setCamera(c, art.ground), cannotDraw, wipe)) return cannotDraw();
+  document.body.prepend(picture.canvas);
   const canvas = must(document.querySelector<HTMLCanvasElement>("#words"), "canvas");
   const ctx = must(canvas.getContext("2d"), "2d context");
   canvas.addEventListener("contextrestored", wipe);
@@ -256,7 +262,6 @@ async function boot(): Promise<Page | null> {
     wordPx = Math.max(1, Math.round(unit() * dpr * (dpr >= 2 ? 0.75 : 1)));
   }
 
-  setCamera(picture, art.ground);
   setZoom(screen.zoom);
   fit();
   // The dock's height is only known once it has been laid out with its tools in it.

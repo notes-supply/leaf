@@ -40,9 +40,8 @@ import {
   TROUBLE,
   type Yard,
 } from "@sequoia-leaf/factory";
-import { type Layer, Painter } from "@sequoia-leaf/kit/painter.ts";
+import type { Layer, Painter } from "@sequoia-leaf/kit/painter.ts";
 import { CORAL, CREAM, GOLD, INK, SKY } from "@sequoia-leaf/kit/palette.ts";
-import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { bubble, bubbleSize, wrap } from "@sequoia-leaf/kit/signs.ts";
 import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
 import { clamp, type Ctx, makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
@@ -67,6 +66,7 @@ import { lampsIn } from "./lamps.ts";
 import { armsAt, asIf, type Layout, layout, pylonTop } from "./layout.ts";
 import { boxCorners, corners, dashes, pixelRing } from "./marks.ts";
 import { eachPerson } from "./people.ts";
+import { picture, stage } from "./picture.ts";
 import { pinMark } from "./pinned.ts";
 import { builds, draws, type Group, handGrade, type Mark, S, seenFrom, standsOn, tileNudge } from "./state.ts";
 import { cameFrom, dirAt, hooded } from "./tiles.ts";
@@ -93,19 +93,6 @@ export function lap(part?: string): void {
   spent.at = now;
 }
 
-/**
- * The picture. The page shows this canvas itself, and no bigger than the ground and the light that
- * falls past it; the graphics card draws on it, once the page has opened it (`openPicture`).
- */
-export const picture = document.createElement("canvas");
-picture.id = "view";
-/** What draws the picture: the painter, and the dusk and the pieces in hand as a layer each. */
-interface Stage {
-  readonly p: Painter;
-  readonly dusk: Layer;
-  readonly held: Layer;
-}
-const stage: { on: Stage | null } = { on: null };
 /** Where the picture's corner is in the view, in the yard's pixels: the camera says (`camera.ts`). */
 export const corner: Pt = { x: 0, y: 0 };
 /** How many times a trouble mark is enlarged: more than once only when the view is zoomed far out. */
@@ -117,26 +104,6 @@ export const wipe = (): void => {
   lost++;
   wipePlans();
 };
-
-/**
- * Opens the picture on the graphics card; false where the browser has no WebGL2 or its card refuses
- * to draw, and nothing can be drawn. `sc` holds its listening for the card taking everything back,
- * and giving it back; `broken` is told if it comes back refusing to draw, and nothing is drawn again.
- */
-export function openPicture(sc: Scope, broken: () => void): boolean {
-  const p = Painter.open(picture, sc);
-  if (!p) return false;
-  p.restored(wipe);
-  p.broken(broken);
-  stage.on = { p, dusk: p.layer(), held: p.layer() };
-  return true;
-}
-
-/** What the card holds for the picture, in bytes, and how its atlas stands, for a review page. */
-export const cardHolds = (): Pick<Painter, "memory" | "atlas" | "sent"> | null => stage.on?.p ?? null;
-
-/** Waits for the card to have drawn the frame, for whoever times one. */
-export const settle = (): void => stage.on?.p.settle();
 
 function radial(size: number, stops: readonly (readonly [number, string])[]): HTMLCanvasElement {
   const { c, g } = makeCanvas(size, size);
@@ -179,8 +146,8 @@ const pool = (g: Painter, src: HTMLCanvasElement, x: number, y: number, r: numbe
 /** The picture's size, and how many times a trouble mark is enlarged. */
 export function sizeBuffers(w: number, h: number, marks: number): void {
   markSize = marks;
-  if (picture.width !== w) picture.width = w;
-  if (picture.height !== h) picture.height = h;
+  if (picture.canvas.width !== w) picture.canvas.width = w;
+  if (picture.canvas.height !== h) picture.canvas.height = h;
 }
 
 // ---------- things that stand up, far to near ----------
@@ -623,8 +590,8 @@ export function drawYard(art: Art, now: Moment): void {
   if (!on) return;
   const began = performance.now();
   const g = on.p;
-  const W = picture.width;
-  const H = picture.height;
+  const W = picture.canvas.width;
+  const H = picture.canvas.height;
   seenX = S.cam.x + corner.x;
   seenY = S.cam.y + corner.y;
   const cx = (camX = Math.round(S.cam.x) + corner.x);

@@ -1,0 +1,8 @@
+{
+  "id": "works-without-acceleration",
+  "at": "2026-11-29T14:05Z",
+  "title": "The Works draws without graphics acceleration",
+  "lines": [
+    "The Works now draws the yard when graphics acceleration is turned off in your browser. It used to say it could not draw."
+  ]
+}
