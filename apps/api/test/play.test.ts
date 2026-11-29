@@ -2739,9 +2739,11 @@ const tendingTheWorks = () => {
     await Promise.all(opens);
 
     expect(sent.status).toBe("done");
-    // Answered within a round of the three, while all three were still catching up.
+    // Answered within a round of the three, while all three were still catching up: after a small
+    // part of the slices their catching up takes. A slice is a length of time, so a slower machine
+    // takes more of them for the same work, hers and theirs alike: the share is held, not a count.
     expect(caughtUpBy).toBe(0);
-    expect(answered - before).toBeLessThan(8);
+    expect((answered - before) * 4).toBeLessThan(run.slices.length - before);
     expect(run.slices.length - answered).toBeGreaterThan(30);
   });
 
