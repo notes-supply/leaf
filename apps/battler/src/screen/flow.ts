@@ -43,6 +43,7 @@ import {
   changed,
   doNow,
   go,
+  LIVE,
   onScreen,
   playSlot,
   prefsChanged,
@@ -61,19 +62,50 @@ const flowLife = (): Scope => {
   return flowState.life;
 };
 
+/** Cancels any in-flight sliced fight precheck so stepping away or changing runs never pulls the player in. */
+function cancelPrepared(): void {
+  flowState.seq++;
+}
+
 /** Sits down to the table as Leaf has it: a run just begun, or one picked up again. */
 export function enterRun(): void {
+  cancelPrepared();
   go({ e: "sit", ...tableNow() });
 }
 
+interface EntryGuard {
+  readonly seq: number;
+  readonly slot: Slot;
+  readonly runs: number;
+  readonly screenAt: Screen["at"];
+  readonly seat: typeof LIVE.seat;
+}
+
+const beginGuard = (): EntryGuard => ({
+  seq: ++flowState.seq,
+  slot: S.slot,
+  runs: S.runs,
+  screenAt: S.screen.at,
+  seat: LIVE.seat,
+});
+
+const stillCurrent = (g: EntryGuard): boolean =>
+  g.seq === flowState.seq &&
+  S.slot === g.slot &&
+  S.runs === g.runs &&
+  S.screen.at === g.screenAt &&
+  LIVE.seat === g.seat;
+
 /** Prechecks an uncached active fight in small slices before entering it, staying synchronous otherwise. */
 async function sitPrepared(): Promise<void> {
-  const seq = ++flowState.seq;
+  const guard = beginGuard();
   const now = tableNow();
   const fought = now.run ? foughtOf(now.run) : null;
   if (fought && !cachedSummary(fought.setup)) {
     await precheckFight(fought.setup, flowLife());
-    if (seq !== flowState.seq) return;
+    if (!stillCurrent(guard)) return;
+    const latest = tableNow();
+    if (!latest.run || foughtOf(latest.run)?.setup !== fought.setup) return;
   }
   enterRun();
 }
@@ -98,32 +130,39 @@ export async function startOn(way: Way): Promise<boolean> {
 
 /** Sits down to the run in a slot and plays its last fight again; then the room is planned as it was. */
 export function watchAgain(slot: Slot): void {
+  cancelPrepared();
   playSlot(slot);
   const setup = tableNow().run?.last ?? null;
   if (!setup || cachedSummary(setup)) {
     go({ e: "watch", ...tableNow() });
     return;
   }
-  const seq = ++flowState.seq;
+  const guard = beginGuard();
   void (async () => {
     await precheckFight(setup, flowLife());
-    if (seq === flowState.seq) go({ e: "watch", ...tableNow() });
+    if (!stillCurrent(guard) || tableNow().run?.last !== setup) return;
+    go({ e: "watch", ...tableNow() });
   })();
 }
 
 /** Steps back from the board to the front page; the run is kept as it is. */
 export function toFront(): void {
+  cancelPrepared();
   go({ e: "front" });
 }
 
 /** Ends the run in a slot early: it ends here, and is still paid for the rooms it cleared. */
 export async function goHome(slot: Slot = S.slot): Promise<void> {
+  cancelPrepared();
   playSlot(slot);
   if (!S.run || S.run.stage.phase === "over") return;
   unpick();
   const did = await ask({ do: "abandon" });
   const ended = did?.ok ? endedIn(did.notes) : null;
-  if (ended) go({ e: "ended", ended });
+  if (ended) {
+    cancelPrepared();
+    go({ e: "ended", ended });
+  }
 }
 
 /** Leaves the table for the town. */
@@ -178,7 +217,11 @@ export function traitOn(trait: TraitId, step: number): void {
 export async function setOut(): Promise<void> {
   if (!planning()) return;
   unpick();
-  if ((await ask({ do: "fight" }, document.getElementById("setout")))?.ok) await sitPrepared();
+  const guard = beginGuard();
+  if ((await ask({ do: "fight" }, document.getElementById("setout")))?.ok) {
+    if (!stillCurrent(guard)) return;
+    await sitPrepared();
+  }
 }
 
 export function doSkip(): void {
@@ -235,6 +278,9 @@ function acted(before: Screen, now: Screen): void {
   if (now.at === "after" && now.takings.notes && !(before.at === "after" && before.takings.notes))
     counting(now.takings.notes, now.play);
 }
+onScreen((before, now) => {
+  if (before.at !== now.at) cancelPrepared();
+});
 onScreen(acted);
 
 /** Plays a fight new to the screen, as Leaf decided it; one these rules would play otherwise is only ended. */

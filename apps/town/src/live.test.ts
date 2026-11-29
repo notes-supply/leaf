@@ -871,6 +871,67 @@ describe("the live guild", () => {
     expect(withDoor.moments.length).toBeGreaterThanOrEqual(KEPT);
   });
 
+  test("retains boardStale when a deferred quest refresh fails on return from a door, and retries after recovery", async () => {
+    let questCalls = 0;
+    const firstQuest = listed(isRecord(QUESTS) ? QUESTS.quests : null)[0];
+    const freshQuest = { ...(isRecord(firstQuest) ? firstQuest : {}), id: "daily:fresh" };
+    world = standin({
+      "GET /v1/game/hello": HELLO,
+      "GET /v1/game/me": { status: 200, body: TESTER },
+      "GET /v1/me/quests": () => {
+        questCalls++;
+        if (questCalls === 1) return { status: 200, body: QUESTS };
+        if (questCalls === 2) return "offline";
+        return { status: 200, body: { quests: [freshQuest] } };
+      },
+      "GET /v1/me/events": { status: 200, body: EVENTS },
+      "PUT /v1/game/presence": { status: 200, body: { present: [], resting: [] } },
+      "GET /v1/me/events/stream": () =>
+        sse(
+          frame(201, "quest_completed", {
+            id: 201,
+            type: "quest_completed",
+            created_at: "x",
+            data: { quest_id: "daily:1" },
+          }),
+        ),
+      "GET /v1/game/guild/events": {
+        status: 200,
+        body: { events: [], today: { from: "2026-11-26T00:00:00.000Z", raids: 0, wars: 0 }, last_war: null },
+      },
+      "GET /v1/game/guild/events/stream": () => sse(""),
+    });
+    await start();
+    expect(await prepare(null)).toBe(true);
+    const p = prepared();
+    if (!p) throw new Error("nothing prepared");
+    const guild = makeLive(p);
+    // Enter a door before listening so the quest_completed event marks the board stale without fetching immediately.
+    guild.here(null);
+    guild.hear(() => undefined);
+    await Bun.sleep(25);
+    expect(questCalls).toBe(1);
+
+    // Return to town while offline: fetchBoard fails (status 0) and must leave boardStale set.
+    guild.here("town");
+    await Bun.sleep(25);
+    expect(questCalls).toBe(2);
+    expect(guild.quests().map((q) => q.id)).not.toContain("daily:fresh");
+
+    // Connectivity returns; another door visit and return retries the stale refresh and updates quests.
+    guild.here(null);
+    guild.here("town");
+    await Bun.sleep(25);
+    expect(questCalls).toBe(3);
+    expect(guild.quests().map((q) => q.id)).toEqual(["daily:fresh"]);
+
+    // Once refreshed successfully, boardStale is cleared and another door round-trip does not re-fetch.
+    guild.here(null);
+    guild.here("town");
+    await Bun.sleep(25);
+    expect(questCalls).toBe(3);
+  });
+
   test("a board the server cannot give means the town does not open", async () => {
     world = standin({
       "GET /v1/game/hello": HELLO,

@@ -23,6 +23,7 @@ import {
   priceOf,
   type RunView,
   rustleCost,
+  stallOdds,
   type TraitId,
   traitIn,
   traitsNow,
@@ -73,7 +74,8 @@ let asks: Asks | null = null;
 let stallKey = "";
 let traitKey = "";
 const traitSteps = new TraitWatch();
-const uiMemo = { resolve: "", purse: "", runs: -1, wasFight: false, stream: new TallyStream() };
+const uiMemo = { resolve: "", purse: "", runId: "", wasFight: false, stream: new TallyStream() };
+const currentRunId = (): string => `${S.slot}:${S.runs}`;
 
 const byId = (id: string): HTMLElement | null => document.getElementById(id);
 
@@ -360,7 +362,8 @@ function renderStall(run: RunView): void {
 
 function purseKey(run: RunView, shown: ReturnType<typeof shownCounts>, s: ReturnType<typeof savings>): string {
   const on = chairsOn(run);
-  return `${shown.acorns}|${s.most}|${s.per}|${Math.abs(run.streak) >= 2 ? run.streak : 0}|${shown.level}|${shown.xp}|${on}|${fieldCap(run)}|${run.board.filter((p) => p !== null).length - on}|${run.era}`;
+  const odds = stallOdds({ ...run, level: shown.level });
+  return `${currentRunId()}|${shown.acorns}|${s.most}|${s.per}|${Math.abs(run.streak) >= 2 ? run.streak : 0}|${shown.level}|${shown.xp}|${on}|${fieldCap(run)}|${run.board.filter((p) => p !== null).length - on}|${run.era}|${odds.join(",")}`;
 }
 
 function renderLevelBox(level: HTMLElement, run: RunView, lv: number, xp: number): void {
@@ -488,7 +491,7 @@ export function renderTable(): void {
     renderFoe(facing(S.screen, run));
     return;
   }
-  uiMemo.runs = S.runs;
+  uiMemo.runId = currentRunId();
   renderTrack(run);
   renderResolve(run);
   renderTraits(run);
@@ -507,7 +510,7 @@ export function forgetTable(): void {
   talliedAt = -9;
   forgetLight();
   traitSteps.forget();
-  if (uiMemo.runs === S.runs) return;
+  if (uiMemo.runId === currentRunId()) return;
   stallKey = traitKey = uiMemo.resolve = uiMemo.purse = "";
   forgetFoe();
   forgetRack();

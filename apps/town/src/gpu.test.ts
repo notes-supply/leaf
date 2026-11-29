@@ -49,4 +49,33 @@ describe("town GPU mirror switch", () => {
     expect(gpuCanvas(src)).toBe(src);
     expect(stats.created).toBe(1);
   });
+
+  test("evicts and rebuilds a mirror when that mirror alone fires contextlost or contextrestored", () => {
+    world = standin({}, { href: "https://leaf.example/play/town/?mirrors=1" });
+    const stats = blankCanvas();
+    const src = makeCanvas(32, 24).c;
+    stats.created = 0;
+
+    const m1 = gpuCanvas(src);
+    expect(stats.created).toBe(1);
+
+    // Mirror loses and restores its own context before the next lookup (isContextLost is false again, canvas is blank).
+    m1.dispatchEvent(new Event("contextlost"));
+    m1.dispatchEvent(new Event("contextrestored"));
+
+    const m2 = gpuCanvas(src);
+    expect(m2).not.toBe(m1);
+    expect(stats.created).toBe(2);
+
+    // A bare contextrestored on the active mirror also evicts it.
+    m2.dispatchEvent(new Event("contextrestored"));
+    const m3 = gpuCanvas(src);
+    expect(m3).not.toBe(m2);
+    expect(stats.created).toBe(3);
+
+    // A delayed event on an already-evicted mirror must not evict the replacement.
+    m1.dispatchEvent(new Event("contextrestored"));
+    expect(gpuCanvas(src)).toBe(m3);
+    expect(stats.created).toBe(3);
+  });
 });

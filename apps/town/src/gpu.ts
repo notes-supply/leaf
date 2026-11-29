@@ -8,48 +8,24 @@
  * the CPU backing store if the context is lost.
  */
 
-import { mirrorsOn } from "@sequoia-leaf/kit/mirrors.ts";
+import { createMirrorCache } from "@sequoia-leaf/kit/mirrors.ts";
 import { rgb } from "@sequoia-leaf/kit/pix.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
-import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
+import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 
-const state: { mirrors: WeakMap<HTMLCanvasElement, { c: HTMLCanvasElement; g: Ctx }>; lost: boolean } = {
-  mirrors: new WeakMap(),
-  lost: false,
-};
+const mirrors = createMirrorCache();
 
 /** Marks whether the GPU 2D context is currently lost; while lost, callers draw directly from plain CPU canvases. */
-export function setGpuLost(lost: boolean): void {
-  state.lost = lost;
-  if (lost) state.mirrors = new WeakMap();
-}
+export const setGpuLost = (lost: boolean): void => mirrors.setLost(lost);
 
 /** Returns a GPU-placed copy of a static painted canvas when mirrors are enabled, else plain `src` directly. */
-export function gpuCanvas(src: HTMLCanvasElement): HTMLCanvasElement {
-  if (!mirrorsOn() || state.lost) return src;
-  const had = state.mirrors.get(src);
-  if (had && had.c.width === src.width && had.c.height === src.height && !had.g.isContextLost?.()) return had.c;
-  try {
-    const { c, g } = makeCanvas(src.width, src.height, true);
-    if (g.isContextLost?.()) return src;
-    g.drawImage(src, 0, 0);
-    if (g.isContextLost?.()) return src;
-    state.mirrors.set(src, { c, g });
-    return c;
-  } catch {
-    return src;
-  }
-}
+export const gpuCanvas = (src: HTMLCanvasElement): HTMLCanvasElement => mirrors.get(src);
 
 /** Drops one canvas's GPU mirror (when its CPU pixels were redrawn in place). */
-export function refreshGpu(src: HTMLCanvasElement): void {
-  state.mirrors.delete(src);
-}
+export const refreshGpu = (src: HTMLCanvasElement): void => mirrors.evict(src);
 
 /** Drops every GPU mirror so the next frame rebuilds them from the CPU canvases (after context loss). */
-export function dropGpuCache(): void {
-  state.mirrors = new WeakMap();
-}
+export const dropGpuCache = (): void => mirrors.clear();
 
 /** Draws only the part of a large canvas that falls inside `[0..vw, 0..vh]`. */
 export function drawClipped(g: Ctx, src: HTMLCanvasElement, dx: number, dy: number, vw: number, vh: number): void {

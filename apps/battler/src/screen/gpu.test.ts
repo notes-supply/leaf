@@ -46,4 +46,29 @@ describe("raid GPU mirror switch", () => {
     expect(warmGlow()).toBe(mirrored);
     expect(seen.created).toBe(1);
   });
+
+  test("evicts and rebuilds a raid mirror when that mirror alone fires contextlost or contextrestored", () => {
+    world = standin({}, { href: "https://leaf.example/play/battler/?mirrors=1" });
+    const seen = blankCanvas();
+    const src = makeCanvas(24, 24).c;
+    seen.created = 0;
+
+    const first = gpuPic(src);
+    expect(seen.created).toBe(1);
+
+    first.dispatchEvent(new Event("contextlost"));
+    first.dispatchEvent(new Event("contextrestored"));
+    const second = gpuPic(src);
+    expect(second).not.toBe(first);
+    expect(seen.created).toBe(2);
+
+    second.dispatchEvent(new Event("contextrestored"));
+    const third = gpuPic(src);
+    expect(third).not.toBe(second);
+    expect(seen.created).toBe(3);
+
+    first.dispatchEvent(new Event("contextrestored"));
+    expect(gpuPic(src)).toBe(third);
+    expect(seen.created).toBe(3);
+  });
 });

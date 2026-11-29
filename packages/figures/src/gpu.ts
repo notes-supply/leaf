@@ -3,39 +3,20 @@
  * Blitting figures, bases, tools and stars onto a GPU stage buffer stays GPU->GPU while CPU
  * portrait outputs keep reading directly from CPU canvases.
  */
-import { mirrorsOn } from "@sequoia-leaf/kit/mirrors.ts";
+import { createMirrorCache } from "@sequoia-leaf/kit/mirrors.ts";
 import { rgb } from "@sequoia-leaf/kit/pix.ts";
-import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
+import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-const cache = { surfaces: new WeakMap<HTMLCanvasElement, { c: HTMLCanvasElement; g: Ctx }>(), lost: false };
+const mirrors = createMirrorCache();
 
 /** Marks whether the GPU 2D context is lost; while lost, `surface()` falls back to plain CPU canvases. */
-export function setFigureGpuLost(lost: boolean): void {
-  cache.lost = lost;
-  if (lost) cache.surfaces = new WeakMap();
-}
+export const setFigureGpuLost = (lost: boolean): void => mirrors.setLost(lost);
 
 /** Returns a GPU-placed copy of `src` when mirrors are enabled; otherwise returns plain `src` without allocating. */
-export function surface(src: HTMLCanvasElement, plain: boolean): HTMLCanvasElement {
-  if (plain || !mirrorsOn() || cache.lost) return src;
-  const hit = cache.surfaces.get(src);
-  if (hit && hit.c.width === src.width && hit.c.height === src.height && !hit.g.isContextLost?.()) return hit.c;
-  try {
-    const { c, g } = makeCanvas(src.width, src.height, true);
-    if (g.isContextLost?.()) return src;
-    g.drawImage(src, 0, 0);
-    if (g.isContextLost?.()) return src;
-    cache.surfaces.set(src, { c, g });
-    return c;
-  } catch {
-    return src;
-  }
-}
+export const surface = (src: HTMLCanvasElement, plain: boolean): HTMLCanvasElement => mirrors.get(src, plain);
 
 /** Clears cached figure GPU surfaces after a canvas context loss. */
-export function dropFigureMirrors(): void {
-  cache.surfaces = new WeakMap();
-}
+export const dropFigureMirrors = (): void => mirrors.clear();
 
 /** Every solid pixel of a picture in one colour. */
 export function tinted(src: HTMLCanvasElement, colour: string): HTMLCanvasElement {

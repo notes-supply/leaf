@@ -453,17 +453,25 @@ export function makeLive(p: Prepared): Guild {
   let swapped = 0;
   let inDoor = false;
   let boardStale = false;
+  let boardStaleGen = 0;
+  const markBoardStale = (): void => {
+    boardStale = true;
+    boardStaleGen++;
+  };
   async function fetchBoard(): Promise<void> {
     if (asking) return;
     asking = true;
     const before = swapped;
+    const staleAt = boardStaleGen;
     const a = await ask("/v1/me/quests");
     asking = false;
     if (a.status !== 200) return;
     // A reroll sent or answered while this was on its way knows more than this does: once the
     // reroll is answered, the board is read again.
-    if (!swapping && swapped === before) quests = readQuests(a.body);
-    else if (!swapping) void fetchBoard();
+    if (!swapping && swapped === before) {
+      quests = readQuests(a.body);
+      if (boardStaleGen === staleAt) boardStale = false;
+    } else if (!swapping) void fetchBoard();
   }
 
   /** From the first moment anybody listens: the member's news, the guild's, and who is here. A guest hears only who is here. */
@@ -481,7 +489,7 @@ export function makeLive(p: Prepared): Guild {
         // Told here as it happened, so the next letter does not tell it again.
         told = Math.max(told, id);
         if (type === "leaf_earned" || type === "quest_completed" || type === "quest_rerolled") {
-          if (inDoor) boardStale = true;
+          if (inDoor) markBoardStale();
           else void fetchBoard();
         }
         const liked = type === "camp_liked" ? likedLine(event) : null;
@@ -495,7 +503,7 @@ export function makeLive(p: Prepared): Guild {
     void followGuildNews(news);
     setInterval(() => {
       if (inDoor) {
-        boardStale = true;
+        markBoardStale();
         return;
       }
       if (!document.hidden) void fetchBoard();
@@ -586,10 +594,7 @@ export function makeLive(p: Prepared): Guild {
     },
     here(place, camp) {
       inDoor = place === null;
-      if (!inDoor && boardStale) {
-        boardStale = false;
-        void fetchBoard();
-      }
+      if (!inDoor && boardStale) void fetchBoard();
       sayHere(place, camp);
     },
     stay: sayStay,

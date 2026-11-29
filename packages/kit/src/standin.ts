@@ -565,9 +565,13 @@ export function blankCanvas(): { created: number; gpu: number } {
       createElement: (tag: string) => {
         if (tag === "canvas") counts.created++;
         let opened = false;
+        const events = new EventTarget();
         return {
           width: 1,
           height: 1,
+          addEventListener: events.addEventListener.bind(events),
+          removeEventListener: events.removeEventListener.bind(events),
+          dispatchEvent: events.dispatchEvent.bind(events),
           getContext: (kind: string, opts?: CanvasRenderingContext2DSettings) => {
             if (tag === "canvas" && kind === "2d" && !opened) {
               opened = true;

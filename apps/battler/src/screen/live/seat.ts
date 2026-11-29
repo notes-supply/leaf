@@ -92,6 +92,8 @@ const L: {
   scouted: boolean;
   /** Playback key currently being prechecked in slices before entering a live fight. */
   pendingFight: string;
+  /** Generation counter invalidating in-flight live-fight prechecks on stage changes or stepping away. */
+  pendingSeq: number;
 } = {
   asks: null,
   scope: null,
@@ -102,7 +104,13 @@ const L: {
   readAt: 0,
   scouted: false,
   pendingFight: "",
+  pendingSeq: 0,
 };
+
+function cancelPendingFight(): void {
+  L.pendingFight = "";
+  L.pendingSeq++;
+}
 
 /** Takes the figure at a place in the carousel's ring: at once, as Leaf will. */
 function take(offer: number): void {
@@ -224,6 +232,14 @@ function scoutKey(e: KeyboardEvent): void {
 const playingNow = (screen: Screen, key: string): boolean =>
   (screen.at === "fight" || screen.at === "after") && screen.play.key === key;
 
+function readyLiveFight(key: string): { cur: SittingView; run: NonNullable<ReturnType<typeof shownRun>> } | null {
+  const cur = liveView();
+  const run = cur ? shownRun(cur) : null;
+  const fought = cur?.stage.at === "fight" && mineOf(cur)?.place === null && cur.run ? foughtOf(cur.run) : null;
+  if (!cur || !run || !cur.run || !fought) return null;
+  return playbackKey(cur.run, fought, S.runs) === key && !playingNow(S.screen, key) ? { cur, run } : null;
+}
+
 function startLiveFight(
   view: SittingView,
   run: NonNullable<ReturnType<typeof shownRun>>,
@@ -231,25 +247,23 @@ function startLiveFight(
   setup: NonNullable<ReturnType<typeof foughtOf>>["setup"],
 ): void {
   if (cachedSummary(setup) || !L.scope) {
-    L.pendingFight = "";
+    cancelPendingFight();
     fightBegins(view);
     go({ e: "sit", run, runs: S.runs });
     return;
   }
   if (L.pendingFight === key) return;
   const life = L.scope;
+  const seq = ++L.pendingSeq;
   L.pendingFight = key;
   void (async () => {
     await precheckFight(setup, life);
-    if (L.pendingFight !== key || !atLiveTable()) return;
+    if (L.pendingSeq !== seq || L.pendingFight !== key || !atLiveTable()) return;
     L.pendingFight = "";
-    const cur = liveView();
-    const curRun = cur ? shownRun(cur) : null;
-    const curFought = cur?.stage.at === "fight" && cur.run ? foughtOf(cur.run) : null;
-    if (!cur || !curRun || !cur.run || !curFought) return;
-    if (playbackKey(cur.run, curFought, S.runs) !== key || playingNow(S.screen, key)) return;
-    fightBegins(cur);
-    go({ e: "sit", run: curRun, runs: S.runs });
+    const ready = readyLiveFight(key);
+    if (!ready) return;
+    fightBegins(ready.cur);
+    go({ e: "sit", run: ready.run, runs: S.runs });
   })();
 }
 
@@ -265,7 +279,7 @@ function stageTable(view: SittingView, was: SittingView): void {
     startLiveFight(view, run, key, fought.setup);
     return;
   }
-  L.pendingFight = "";
+  cancelPendingFight();
   if (S.screen.at === "fight" || S.screen.at === "after") {
     sayPaid(view);
     return go({ e: "sit", run, runs: S.runs });
@@ -346,7 +360,7 @@ export function enterTable(started = false): void {
 
 /** What is put away as the member steps back from the live table to the front page. */
 function steppedAway(): void {
-  L.pendingFight = "";
+  cancelPendingFight();
   ownFirst();
   markTable(null);
   hidePaper();
@@ -382,11 +396,12 @@ export function openLive(scope: Scope, asks: LiveAsks): void {
   onSeatView(heard);
   onLineGone((why) => toast(why === "signedout" ? "You are signed out." : "That table is gone."));
   onDone(() => {
+    cancelPendingFight();
     L.told = new Set();
     L.coinsAt = null;
   });
   onScreen((before, now) => {
-    if (now.at === "front" && before.at !== "front") steppedAway();
+    if (now.at === "front" && (before.at !== "front" || L.pendingFight !== "")) steppedAway();
     // The member's fight has been played to its end, or skipped to it: Leaf hears they are done with it.
     if (atLiveTable() && before.at === "fight" && now.at === "after") watchedFight();
   });

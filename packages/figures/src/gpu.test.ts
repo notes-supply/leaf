@@ -58,4 +58,29 @@ describe("figure GPU mirror switch", () => {
     expect(surface(src, false)).toBe(src);
     expect(counts.created).toBe(1);
   });
+
+  test("evicts and rebuilds a figure mirror when that mirror alone fires contextlost or contextrestored", () => {
+    world = standin({}, { href: "https://leaf.example/play/battler/?mirrors=1" });
+    const counts = blankCanvas();
+    const src = makeCanvas(16, 16).c;
+    counts.created = 0;
+
+    const m1 = surface(src, false);
+    expect(counts.created).toBe(1);
+
+    m1.dispatchEvent(new Event("contextlost"));
+    m1.dispatchEvent(new Event("contextrestored"));
+    const m2 = surface(src, false);
+    expect(m2).not.toBe(m1);
+    expect(counts.created).toBe(2);
+
+    m2.dispatchEvent(new Event("contextrestored"));
+    const m3 = surface(src, false);
+    expect(m3).not.toBe(m2);
+    expect(counts.created).toBe(3);
+
+    m1.dispatchEvent(new Event("contextrestored"));
+    expect(surface(src, false)).toBe(m3);
+    expect(counts.created).toBe(3);
+  });
 });
