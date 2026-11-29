@@ -8,6 +8,7 @@
  * the CPU backing store if the context is lost.
  */
 
+import { mirrorsOn } from "@sequoia-leaf/kit/mirrors.ts";
 import { rgb } from "@sequoia-leaf/kit/pix.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
@@ -23,9 +24,9 @@ export function setGpuLost(lost: boolean): void {
   if (lost) state.mirrors = new WeakMap();
 }
 
-/** Returns a GPU-placed copy of a static painted canvas, falling back to plain `src` if context is lost. */
+/** Returns a GPU-placed copy of a static painted canvas when mirrors are enabled, else plain `src` directly. */
 export function gpuCanvas(src: HTMLCanvasElement): HTMLCanvasElement {
-  if (state.lost) return src;
+  if (!mirrorsOn() || state.lost) return src;
   const had = state.mirrors.get(src);
   if (had && had.c.width === src.width && had.c.height === src.height && !had.g.isContextLost?.()) return had.c;
   try {

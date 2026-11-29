@@ -44,6 +44,7 @@ const THROTTLE = Number(flag("--throttle", "1"));
 const SAMPLE_SEC = Number(flag("--sample", "6"));
 const SOAK_SEC = Number(flag("--soak", "300"));
 const PROFILE = hasFlag("--profile");
+const MIRRORS = hasFlag("--mirrors");
 const JSON_OUT = flag("--json", "");
 
 type BrowserKind = "chromium" | "firefox";
@@ -243,8 +244,11 @@ async function runMeasured(
   return res;
 }
 
-const signInUrl = (origin: string, path: string): string =>
-  `${origin}/sign-in?return_to=${encodeURIComponent(`${origin}${path}`)}`;
+const signInUrl = (origin: string, path: string): string => {
+  const full = new URL(path, origin);
+  if (MIRRORS) full.searchParams.set("mirrors", "1");
+  return `${origin}/sign-in?return_to=${encodeURIComponent(full.href)}`;
+};
 
 // ---------- Town scenarios ----------
 
@@ -512,7 +516,7 @@ async function runRaidSuite(browser: BrowserKind, siteReal: string, siteReview: 
       async () => {
         const loadMs = await tab.go(
           signInUrl(realServer.origin, "/play/battler/"),
-          "Boolean(document.querySelector('#view') && document.querySelector('#modal'))",
+          "Boolean(document.querySelector('#view') && (document.querySelector('#modal')?.children.length ?? 0) > 0)",
         );
         await Bun.sleep(500);
         return { loadMs };

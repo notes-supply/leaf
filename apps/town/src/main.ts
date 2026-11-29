@@ -15,6 +15,7 @@ import { pick as pickCard, point } from "@sequoia-leaf/kit/card.ts";
 import { unit } from "@sequoia-leaf/kit/dom.ts";
 import { dwell } from "@sequoia-leaf/kit/dwell.ts";
 import { member } from "@sequoia-leaf/kit/live.ts";
+import { readMirrors } from "@sequoia-leaf/kit/mirrors.ts";
 import { paced } from "@sequoia-leaf/kit/pace.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { bake, lookFor, paintSkin } from "@sequoia-leaf/kit/skin.ts";
@@ -113,6 +114,7 @@ async function showRequestedSheet(sprites: Sprites): Promise<void> {
 }
 
 async function boot(): Promise<void> {
+  readMirrors();
   await fontsReady();
   const pageLife = scope();
   const pause = (): Promise<void> => yieldTask(pageLife);

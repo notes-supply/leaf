@@ -1,25 +1,25 @@
 {
   "id": "town-raid-smoother",
-  "at": "2026-11-29T13:15Z",
-  "title": "Faster, lighter Town and Little Raid",
+  "at": "2026-11-29T13:55Z",
+  "title": "Smoother Town and Little Raid",
   "lines": [
-    "Guild Town opens faster, moves smoothly when full of members, and stays quiet under a game door.",
-    "The Little Raid opens faster, plays crowded late fights smoothly, and skips or replays fights without a pause."
+    "Guild Town opens without freezing, wakes smoothly from game doors, and stays quiet while a door is open.",
+    "The Little Raid opens faster, starts and replays fights without hitching, and keeps late crowded fights and the tally smooth."
   ],
   "more": [
     {
       "head": "Guild Town",
       "points": [
-        "Opening the town no longer freezes the page while the town and skins are drawn.",
-        "Walking around a busy town uses less of your computer while open beside Minecraft.",
-        "While you are inside a door, the town underneath stops resizing, redrawing, and baking skins until you come back."
+        "Opening the town no longer freezes the page while the map, buildings, and member skins are drawn.",
+        "Walking around a full town and stepping back out of a door stay smooth without skin-baking hitches.",
+        "While you are inside a game door, the town underneath stops resizing, redrawing, and baking skins until you come back."
       ]
     },
     {
       "head": "The Little Raid",
       "points": [
         "Opening the table, starting a fight, and watching a fight again no longer hitch.",
-        "Late crowded fights at 1x and 4x speed, live 8-seat rooms, and the damage tally stay smooth.",
+        "Late crowded fights, live 8-seat rooms, and the damage tally stay smooth.",
         "Skipping to the end of a fight shows the result right away."
       ]
     }

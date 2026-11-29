@@ -3,6 +3,7 @@
  * Blitting figures, bases, tools and stars onto a GPU stage buffer stays GPU->GPU while CPU
  * portrait outputs keep reading directly from CPU canvases.
  */
+import { mirrorsOn } from "@sequoia-leaf/kit/mirrors.ts";
 import { rgb } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
@@ -14,9 +15,9 @@ export function setFigureGpuLost(lost: boolean): void {
   if (lost) cache.surfaces = new WeakMap();
 }
 
-/** Returns a GPU-placed copy of `src` unless `plain` is set or the GPU context is lost. */
+/** Returns a GPU-placed copy of `src` when mirrors are enabled; otherwise returns plain `src` without allocating. */
 export function surface(src: HTMLCanvasElement, plain: boolean): HTMLCanvasElement {
-  if (plain || cache.lost) return src;
+  if (plain || !mirrorsOn() || cache.lost) return src;
   const hit = cache.surfaces.get(src);
   if (hit && hit.c.width === src.width && hit.c.height === src.height && !hit.g.isContextLost?.()) return hit.c;
   try {

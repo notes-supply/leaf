@@ -542,14 +542,16 @@ export function aPage(): { body: Part; put: { part: Part; transform: string }[];
  * Stands in for drawing with no page: a canvas that takes any drawing and gives back blank pixels,
  * and a picture (a skin) that never loads. `noCanvas` takes them away again.
  */
-export function blankCanvas(): void {
+export function blankCanvas(): { created: number; gpu: number } {
   const pen: object = new Proxy(
     {},
     {
       get: (_, name) =>
         name === "getImageData"
           ? (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) })
-          : () => undefined,
+          : name === "createRadialGradient"
+            ? () => ({ addColorStop: () => undefined })
+            : () => undefined,
       set: () => true,
     },
   );
@@ -557,11 +559,29 @@ export function blankCanvas(): void {
     src = "";
     addEventListener(): void {}
   }
+  const counts = { created: 0, gpu: 0 };
   Object.assign(globalThis, {
-    document: { createElement: () => ({ width: 1, height: 1, getContext: () => pen }) },
+    document: {
+      createElement: (tag: string) => {
+        if (tag === "canvas") counts.created++;
+        let opened = false;
+        return {
+          width: 1,
+          height: 1,
+          getContext: (kind: string, opts?: CanvasRenderingContext2DSettings) => {
+            if (tag === "canvas" && kind === "2d" && !opened) {
+              opened = true;
+              if (opts?.willReadFrequently !== true) counts.gpu++;
+            }
+            return pen;
+          },
+        };
+      },
+    },
     Image: Picture,
     HTMLImageElement: Picture,
   });
+  return counts;
 }
 /** Takes away what `blankCanvas` stood in. */
 export const noCanvas = (): void =>

@@ -13,6 +13,7 @@ import { openLeaf } from "@sequoia-leaf/kit/call.ts";
 import { refresh, settle } from "@sequoia-leaf/kit/card.ts";
 import { LAUNCH } from "@sequoia-leaf/kit/launch.ts";
 import { keepLeaf, serverCard, shutCard, troubleCard } from "@sequoia-leaf/kit/live.ts";
+import { readMirrors } from "@sequoia-leaf/kit/mirrors.ts";
 import { here } from "@sequoia-leaf/kit/presence.ts";
 import { failedToOpen } from "@sequoia-leaf/kit/report.ts";
 import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
@@ -158,6 +159,7 @@ function wireTableEvents(): void {
 }
 
 async function boot(): Promise<void> {
+  readMirrors();
   await fontsReady();
   // Who the member is, and then the table as Leaf has it. Without Leaf there is no table.
   const where = await openLeaf("battler");

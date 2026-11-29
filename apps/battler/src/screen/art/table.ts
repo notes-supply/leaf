@@ -213,8 +213,8 @@ export function drawPost(
   }
 }
 
-function radial(stops: readonly (readonly [number, string])[], gpu: boolean): HTMLCanvasElement {
-  const { c, g } = makeCanvas(64, 64, gpu);
+function radial(stops: readonly (readonly [number, string])[]): HTMLCanvasElement {
+  const { c, g } = makeCanvas(64, 64);
   const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   for (const [stop, col] of stops) gr.addColorStop(stop, col);
   g.fillStyle = gr;
@@ -232,26 +232,23 @@ const WARM_STOPS = [
   [0.4, "rgba(255,160,90,0.5)"],
   [1, "rgba(255,140,80,0)"],
 ] as const;
-/** A soft warm glow, GPU-mirrored from CPU source for per-frame lantern and board pool blits. */
+/** A soft warm glow, mirrored through `gpuPic` when mirrors are enabled and plain CPU otherwise. */
 export function warmGlow(): HTMLCanvasElement {
   return gpuPic(warmGlowCpu());
 }
 /** CPU-placed warm glow for baking into CPU static table/hall/swatch canvases without GPU readbacks. */
 export function warmGlowCpu(): HTMLCanvasElement {
-  radials.warmCpu ??= radial(WARM_STOPS, false);
+  radials.warmCpu ??= radial(WARM_STOPS);
   return radials.warmCpu;
 }
 /** A soft hole, for cutting light out of the dark laid over the picture. */
 export function lightHole(): HTMLCanvasElement {
-  radials.hole ??= radial(
-    [
-      [0, "rgba(0,0,0,1)"],
-      [0.45, "rgba(0,0,0,0.9)"],
-      [0.75, "rgba(0,0,0,0.4)"],
-      [1, "rgba(0,0,0,0)"],
-    ],
-    false,
-  );
+  radials.hole ??= radial([
+    [0, "rgba(0,0,0,1)"],
+    [0.45, "rgba(0,0,0,0.9)"],
+    [0.75, "rgba(0,0,0,0.4)"],
+    [1, "rgba(0,0,0,0)"],
+  ]);
   return radials.hole;
 }
 /** Drops any GPU-placed warm glow cache after a canvas context loss (handled via `resetGpuMirrors`). */
