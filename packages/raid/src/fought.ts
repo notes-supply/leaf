@@ -10,8 +10,9 @@ import { type Era, eraAt, isEra, LEGACY_ERA } from "./content/releases.ts";
 import { nowCalled, regularOf, type RoomKind, type RoomSpec } from "./content/rooms.ts";
 import { isTraitId, renamedTrait, type TraitId } from "./content/traits.ts";
 import type { FightResult, FightSetup, FightSummary } from "./fight/types.ts";
+import { resolveLost } from "./health.ts";
 import { isPlaced, type Party, type Placed, traitSteps } from "./party.ts";
-import { type Fought, resolveLost, type Run } from "./run.ts";
+import { type Fought, type Run } from "./run.ts";
 import { fields, Nonsense } from "./save.ts";
 import { type CourseId, courseOf, type OldWay, oldWayOf, type Pool, wayLogged, wayOfLogged } from "./way.ts";
 

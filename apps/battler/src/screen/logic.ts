@@ -50,6 +50,8 @@ import {
   traitsNow,
   traitsOf,
   type UnitKind,
+  VERSUS,
+  versusStage,
 } from "@sequoia-leaf/raid";
 import { nowCalled, regularOf, REGULARS } from "@sequoia-leaf/raid/content/rooms.ts";
 
@@ -436,3 +438,22 @@ export function watchersOf(runNumber: number, across: Pick<Party, "who" | "by">)
 /** Which walk-in the far party is on: one for each room met, and again each time a room is fought again. */
 export const arrivalOf = (run: Pick<RunView, "room" | "record" | "before">): string =>
   `${run.room}:${roomsFought(run)}`;
+
+/**
+ * What a room not won costs, for the health plaque's card. At a live table, TFT's: the stage's
+ * damage, 1 for each enemy left, and when it goes up next. Anywhere else, the raid's own.
+ */
+export function healthWords(run: RunView | null): string {
+  if (!run?.versus) {
+    return `A lost room costs ${ECONOMY.lossBase} health, and 1 more for each enemy left standing, up to ${ECONOMY.lossMost}. At 0 the raid is over.`;
+  }
+  const room = roomsFought(run);
+  const { damage } = versusStage(room);
+  const now =
+    damage > 0
+      ? `${damage} health, and ${VERSUS.perEnemy} more for each enemy left standing`
+      : `${VERSUS.perEnemy} health for each enemy left standing, at least ${VERSUS.least}`;
+  const next = VERSUS.stages.find((s) => s.from > room);
+  const later = next ? ` From room ${next.from + 1}: ${next.damage}, and ${VERSUS.perEnemy} for each enemy.` : "";
+  return `A lost or drawn room costs ${now}.${later} At 0 you are out.`;
+}

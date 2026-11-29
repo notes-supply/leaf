@@ -1,0 +1,20 @@
+{
+  "id": "raid-versus-tft-health",
+  "at": "2026-11-29T20:00Z",
+  "title": "Live tables: health as in TFT",
+  "lines": [
+    "At the live tables of The Little Raid, everyone starts with 100 health, as in Teamfight Tactics.",
+    "A lost or drawn room costs the stage's damage and 1 more for each enemy left standing. Stars do not matter, there is no most, and it is always at least 1."
+  ],
+  "more": [
+    {
+      "head": "Damage by stage",
+      "points": [
+        "Stage 1 (rooms 1 to 5): 0. Stage 2 (rooms 6 to 10): 2. Stage 3 (rooms 11 to 15): 6.",
+        "After room 15, each 5 rooms is the next stage: 7, then 10, 12, 17 and from room 36 on 150.",
+        "A table already playing carries on: your health is scaled to 100, so 7 of 20 is 35.",
+        "Raids on your own are unchanged: 20 health, and a lost room costs at most 7."
+      ]
+    }
+  ]
+}

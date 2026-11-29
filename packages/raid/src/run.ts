@@ -22,7 +22,7 @@ import { type Catalog, catalogAt, catalogOf, type Era } from "./content/catalog.
 import { type BossId, type FigureId, figureIn, type Stars, traitsOf } from "./content/figures.ts";
 import { drawnComponents, type FinishedId, type ItemId } from "./content/items.ts";
 import { holdItem } from "./content/recipes.ts";
-import { ECONOMY, MAX_LEVEL, type RoomKind, sellPrice } from "./content/rooms.ts";
+import { ECONOMY, MAX_LEVEL, mostResolve, type RoomKind, sellPrice } from "./content/rooms.ts";
 import { topStep, type TraitId, traitNumber } from "./content/traits.ts";
 import { drawOffer, starters } from "./draws.ts";
 import { lastRoom } from "./endless.ts";
@@ -31,6 +31,7 @@ import { resolveFight } from "./fight/engine.ts";
 import { afterRoom } from "./fight/hooks.ts";
 import type { FightResult, FightSetup, FightSummary } from "./fight/types.ts";
 import { across, foeOf } from "./foe.ts";
+import { resolveLost } from "./health.ts";
 import { COLS, SEATS } from "./hex.ts";
 import { handOver, takeMade } from "./made.ts";
 import { placedOf } from "./own.ts";
@@ -83,9 +84,15 @@ export interface Run {
    * above one acorn, and each figure's level). Its slot, boards, pay and records are read from it.
    */
   way: Way;
+  /**
+   * A seat at a live table (versus): health starts at 100 and a room not won costs what Teamfight
+   * Tactics charges (`VERSUS`). Any other run has the raid's own 20 and its own costs.
+   */
+  versus: boolean;
   /** The room being planned for or fought, counting from 0. */
   room: number;
   stage: Stage;
+  /** Health: what the page calls it. At 0 the run is over. */
   resolve: number;
   acorns: number;
   /** Rooms won in a row (above 0), or lost in a row (below 0), up to the last one fought. A draw makes it 0. */
@@ -379,6 +386,8 @@ export interface RunOptions {
   era: Era;
   /** How it sets out: by default on the first trail, with everyone's figures. */
   way?: Way;
+  /** A seat at a live table: health and its costs as versus has them. */
+  versus?: boolean;
 }
 /** Starts a run. It begins with a choice waiting: one of three one-acorn figures to set out with. */
 export function startRun(seed: number, options: RunOptions): Run {
@@ -387,9 +396,10 @@ export function startRun(seed: number, options: RunOptions): Run {
     rng: mix(seed >>> 0, 1),
     era: options.era,
     way: onTrailThere(options.way ?? onTrail(0)),
+    versus: options.versus ?? false,
     room: 0,
     stage: { phase: "plan", picks: [] },
-    resolve: ECONOMY.resolve,
+    resolve: mostResolve(options.versus ?? false),
     acorns: ECONOMY.startAcorns,
     streak: 0,
     level: 1,
@@ -495,7 +505,7 @@ export function choose(run: Run, option: number): Done {
       run.rack = withAll(run.rack, items);
       notes.push({ t: "items", why: "basket", items });
     } else if (boon === "blanket") {
-      const back = Math.min(boonNumber(cat, boon, "now"), ECONOMY.resolve - run.resolve);
+      const back = Math.min(boonNumber(cat, boon, "now"), mostResolve(run.versus) - run.resolve);
       run.resolve += back;
       notes.push({ t: "resolve", change: back, left: run.resolve });
     } else if (boon === "widestall") {
@@ -731,14 +741,6 @@ export function beginFight(run: Run): Begun {
   return { ok: true, notes: [{ t: "fight", room: run.room, seed: setup.seed, setup, outcome }], setup };
 }
 
-/** What a room not won costs in resolve: a base and one more for each enemy left, a draw only the base; a win nothing. */
-export function resolveLost(run: Pick<Run, "boons" | "era">, fight: FightSummary): number {
-  if (fight.result === "win") return 0;
-  const standing = fight.result === "draw" ? 0 : fight.standing[1];
-  const less = boonOr(catalogOf(run), run.boons, "blanket", "less", 0);
-  return Math.max(1, Math.min(ECONOMY.lossMost, ECONOMY.lossBase + standing) - less);
-}
-
 /**
  * The room the takings of the fight being fought move the run on to (`takeTakings`): the next one,
  * or the last again when it is not won. Null when they end the run (the last room won, or resolve
@@ -767,6 +769,7 @@ export function takeTakings(run: Run, met?: Met, more?: boolean): Taken {
   if (run.room > lastRoom(run)) return no("no_such_room");
   const room = roomOf(run);
   const to = takenTo(run, more);
+  const cost = resolveLost(run, fight);
   const won = fight.result === "win";
   const last = run.room >= lastRoom(run);
   const notes: Note[] = [{ t: "result", room: run.room, result: fight.result, standing: fight.standing }];
@@ -775,7 +778,6 @@ export function takeTakings(run: Run, met?: Met, more?: boolean): Taken {
   run.last = setup;
 
   if (!won) {
-    const cost = resolveLost(run, fight);
     run.resolve = Math.max(0, run.resolve - cost);
     notes.push({ t: "resolve", change: -cost, left: run.resolve });
   }

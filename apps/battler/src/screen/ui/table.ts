@@ -18,6 +18,7 @@ import {
   type FigureId,
   figureIn,
   MAX_LEVEL,
+  mostResolve,
   picksOf,
   pieces,
   priceOf,
@@ -34,7 +35,7 @@ import { glyph, traitIcon } from "../art/icons.ts";
 import { fightCatalog, fightEvents, fightUnits } from "../fightview.ts";
 import type { Speed } from "../keep.ts";
 import { light } from "../light.ts";
-import { canBuy, countWords, ownTraitCount, savings, TraitWatch } from "../logic.ts";
+import { canBuy, countWords, healthWords, ownTraitCount, savings, TraitWatch } from "../logic.ts";
 import { facing, shownCounts } from "../screen.ts";
 import { V } from "../stage.ts";
 import { busy, catalogFor, S } from "../state.ts";
@@ -116,12 +117,7 @@ export function buildTable(a: Asks): void {
   const purse = el("div", "k-plaque hung", { id: "purse" });
   const track = trackPlaque();
   const resolve = el("button", "k-plaque hung", { id: "resolve", type: "button" });
-  tip(
-    resolve,
-    "Health",
-    () =>
-      `A lost room costs ${ECONOMY.lossBase} health, and 1 more for each enemy left standing, up to ${ECONOMY.lossMost}. At 0 the raid is over.`,
-  );
+  tip(resolve, "Health", () => healthWords(S.run));
   const help = el(
     "button",
     "k-btn wood icon sm",
@@ -233,6 +229,9 @@ export function toast(text: string, tone: "coral" | "gold" | "leaf" = "coral"): 
   window.setTimeout(() => lineGone(line), 2200);
 }
 
+/** Low health, shown in coral: a quarter of what the run starts with, or less (5 of the raid's 20, 25 of versus's 100). */
+const low = (run: RunView, n: number): boolean => n * 4 <= mostResolve(run.versus);
+
 function renderResolve(run: RunView): void {
   const node = byId("resolve");
   if (!node) return;
@@ -241,7 +240,7 @@ function renderResolve(run: RunView): void {
   if (uiMemo.resolve === next) return;
   uiMemo.resolve = next;
   const was = node.dataset.n;
-  node.replaceChildren(icon("heart"), el("b", n <= 5 ? "k-coral" : "", { text: next }));
+  node.replaceChildren(icon("heart"), el("b", low(run, n) ? "k-coral" : "", { text: next }));
   node.setAttribute("aria-label", `Health ${n}`);
   node.dataset.n = next;
   if (was !== undefined && was !== next) replay(node, "k-bump");

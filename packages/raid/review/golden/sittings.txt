@@ -1,18 +1,18 @@
-sitting regulars | 17 rooms, over after 0s, 0 owed | end d71cd7be8dc1
-sitting regulars seat 0 | chickaree, fond of burrow: place 1, WWWWWWWWLLLWWWWWW, resolve 4, level 7 | end b56ed7fa646b
-sitting regulars seat 1 | finch, fond of feather: place 6, WWWWWLWLLWWL, resolve 0, level 6 | end 829e613ceece
-sitting regulars seat 2 | cindernewt, fond of sage: place 4, WWLLWWWLLWWWWL, resolve 0, level 6 | end a726df3ea890
-sitting regulars seat 3 | emberkit, fond of fang: place 5, WWWLWWWWWWLLL, resolve 0, level 7 | end 34e91da70d4f
-sitting regulars seat 4 | jay, fond of fang: place 3, WWLWWWWLWWLWWWLL, resolve 0, level 7 | end b0e1c7f038d9
-sitting regulars seat 5 | drizzlefrog, fond of slinger: place 7, WWLLWLWLWWWL, resolve 0, level 6 | end ed89260741db
-sitting regulars seat 6 | worm, fond of graid: place 8, WWLWWLLWLWL, resolve 0, level 6 | end 1bcb01aafa83
-sitting regulars seat 7 | crab12, fond of crab: place 2, WWWLWLWWWWWWWLWLL, resolve 0, level 7 | end 3c2c9154fbc3
-sitting members | 17 rooms, over after 696s, 2 owed | draws 546b9285230c end 95a29480c86e
-sitting members seat 0 | Golden one: place 6, WWLLWWWLLWL, resolve 0, level 6 | end 54d3e8456ae9
-sitting members seat 1 | Golden two: place 8, WWLLLL, resolve 0, level 4 | end a0cd6b30aad3
-sitting members seat 2 | bushgnome, fond of sneak: place 7, WWWLWLLWL, resolve 0, level 5 | end b372b5ba3d46
-sitting members seat 3 | emberkit, fond of ember: place 1, WWWWWWWWWWWWWWWLW, resolve 14, level 7 | end 8eefa41ec37a
-sitting members seat 4 | seqwawa, fond of moss: place 5, WWLWWLWLWWLL, resolve 0, level 6 | end 6abe437cdb95
-sitting members seat 5 | crab12, fond of crab: place 3, WWLLWWWWLWLWWL, resolve 0, level 6 | end ef293823aec4
-sitting members seat 6 | barrowgnome, fond of bulwark: place 4, WWWWWWWLLWWLLL, resolve 0, level 7 | end f165226fc548
-sitting members seat 7 | lanterngnome, fond of sage: place 2, WWWWWLWWWWWWDWLWL, resolve 0, level 7 | end 23c62c2f6203
+sitting regulars | 28 rooms, over after 0s, 0 owed | end bd38cd3026f5
+sitting regulars seat 0 | chickaree, fond of burrow: place 4, WWWWWWWWWLLWWWWWWWWWWLLLLLL, resolve 0, level 7 | end 8cee972909ab
+sitting regulars seat 1 | finch, fond of feather: place 6, WWWWWLWLLLWLWLLWLLLLL, resolve 0, level 7 | end 3c844b5e88f7
+sitting regulars seat 2 | cindernewt, fond of sage: place 2, WWLLWWWLLWWWWWLLWWWLWLLWLWWL, resolve 0, level 7 | end 7d7a52c6b9ad
+sitting regulars seat 3 | emberkit, fond of fang: place 5, WWWLWWWWWWWLLLLLLLLWL, resolve 0, level 7 | end 587fc8ed59ba
+sitting regulars seat 4 | jay, fond of fang: place 3, WWLWWWWWWWWWWLWWLWWWLWWLWLLL, resolve 0, level 7 | end d708c85a5c66
+sitting regulars seat 5 | drizzlefrog, fond of slinger: place 8, WWLLWLWLLLLLLLLLWLL, resolve 0, level 7 | end 92c260874934
+sitting regulars seat 6 | worm, fond of graid: place 1, WWLWWLLLLWLWWWWWWWWWWWWWWWWW, resolve 62, level 8 | end 7abaea43e30d
+sitting regulars seat 7 | crab12, fond of crab: place 7, WWWLWLWWWWLLLWLLLLLL, resolve 0, level 7 | end 49a450bb7920
+sitting members | 30 rooms, over after 1167s, 2 owed | draws 319f04328c04 end 1978c4cb281c
+sitting members seat 0 | Golden one: place 7, WWLLWWWLWWLLLLLLLL, resolve 0, level 7 | end 4605b475ae4e
+sitting members seat 1 | Golden two: place 8, WWLLLLLWLLLLLLLWL, resolve 0, level 7 | end 92c61457963b
+sitting members seat 2 | bushgnome, fond of sneak: place 4, WWWLWLLLLWWLWWLLLLWWLWL, resolve 0, level 7 | end 394089f0512a
+sitting members seat 3 | emberkit, fond of ember: place 2, WWWWWWWWWWWWWWLWWWWWWWWLWLLLLL, resolve 0, level 7 | end 313cd3c41860
+sitting members seat 4 | seqwawa, fond of moss: place 5, WWLWWLWLWWLDLWWLWLLLL, resolve 0, level 7 | end c6af302dbe15
+sitting members seat 5 | crab12, fond of crab: place 3, WWLLWWWWWWWWWWWWWWLWLLLLLL, resolve 0, level 7 | end 47433bd40177
+sitting members seat 6 | barrowgnome, fond of bulwark: place 6, WWWWWWWLLWLDWLDLLLLL, resolve 0, level 7 | end 33d5c906f28d
+sitting members seat 7 | lanterngnome, fond of sage: place 1, WWWWWLWWLWWWWLLWWWWLWLWWWWWWWW, resolve 48, level 8 | end 7bb5b3b85d51

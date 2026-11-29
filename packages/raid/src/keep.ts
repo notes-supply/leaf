@@ -19,6 +19,8 @@ const UINT = 0xffffffff;
 
 const GAME = "little-raid-table";
 /**
+ * 12: each run keeps whether it is a seat at a live table (`Run.versus`, never at a table); one of
+ * an older version is not.
  * 11: each figure of a run keeps the fights it has fought on the board (`Piece.fights`, Crafter's
  * count); one of an older version has fought none.
  * 10: a run keeps its rack as how many of each kind (`Run.rack`), where it kept a list of what lay on
@@ -41,8 +43,8 @@ const GAME = "little-raid-table";
  * of versions 1 to 4 has Greg's meals at 3% each, and one of versions 1 to 3 has no rules, so a run
  * of the Wilds past room 5 picks one at its next boss.
  */
-export const TABLE_VERSION = 11;
-const READS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, TABLE_VERSION] as const;
+export const TABLE_VERSION = 12;
+const READS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, TABLE_VERSION] as const;
 
 export const encodeTable = (state: Table): string =>
   JSON.stringify({
@@ -64,12 +66,13 @@ export const encodeTable = (state: Table): string =>
 
 /**
  * A run as a table of a version keeps it in a slot, or none: one that does not read, or could not
- * have been kept (one over, one of another slot, one with no number of `begun`), is let go of.
+ * have been kept (one over, one of another slot, one with no number of `begun`, a seat at a live
+ * table), is let go of.
  */
 function keptRun(v: unknown, version: number, begun: number, slot: Slot): Run | null {
   const read =
     v === null || v === undefined ? null : checkRun(v, version === 1, version < 5, version >= 9, version >= 10);
-  if (!read?.ok || read.run.stage.phase === "over" || begun <= 0) return null;
+  if (!read?.ok || read.run.stage.phase === "over" || read.run.versus || begun <= 0) return null;
   return slotOf(read.run.way) === slot ? read.run : null;
 }
 

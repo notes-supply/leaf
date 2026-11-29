@@ -45,6 +45,36 @@ export const ECONOMY = {
 
 export const MAX_LEVEL = ECONOMY.levelXp.length + 1;
 
+/**
+ * Health in versus (the live tables), as Teamfight Tactics has it: 100 to start, and a room not won
+ * (lost or drawn) costs its stage's damage and 1 more for each enemy still standing, whatever its
+ * stars or cost, never less than 1. The damage is TFT's since patch 16.1 (stages 1 to 8 and after:
+ * 0, 2, 6, 7, 10, 12, 17, 150). A live table already numbers its rounds by stage, a wing of five
+ * rooms each, opened by its carousel ("2-4"), so each wing takes its own stage's damage; after room
+ * fifteen every five sparring rooms are the next stage. `from` is the room each stage starts at,
+ * counting from 0.
+ */
+export const VERSUS = {
+  health: 100,
+  perEnemy: 1,
+  least: 1,
+  stages: [
+    { stage: 1, from: 0, damage: 0 },
+    { stage: 2, from: 5, damage: 2 },
+    { stage: 3, from: 10, damage: 6 },
+    { stage: 4, from: 15, damage: 7 },
+    { stage: 5, from: 20, damage: 10 },
+    { stage: 6, from: 25, damage: 12 },
+    { stage: 7, from: 30, damage: 17 },
+    { stage: 8, from: 35, damage: 150 },
+  ],
+} as const;
+/** The stage of versus a room is in (counting rooms from 0): the last whose `from` it has reached. */
+export const versusStage = (room: number): (typeof VERSUS.stages)[number] =>
+  VERSUS.stages.findLast((s) => s.from <= room) ?? VERSUS.stages[0];
+/** The most health a run has: 100 in versus, the raid's 20 anywhere else. */
+export const mostResolve = (versus: boolean): number => (versus ? VERSUS.health : ECONOMY.resolve);
+
 /** Out of a hundred, how often each tier (1 to 5) turns up at the stall, by level (1 to 8). */
 export const STALL_ODDS: readonly (readonly [number, number, number, number, number])[] = [
   [100, 0, 0, 0, 0],
