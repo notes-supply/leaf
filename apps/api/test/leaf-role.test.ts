@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { DAY_MS, playerId } from "@sequoia-leaf/core";
 import { Effect, Redacted, Schema } from "effect";
 
-import { Interactions } from "../src/discord/interactions.ts";
+import { CANNOT_OPEN, Interactions } from "../src/discord/interactions.ts";
 import { BUTTONS, LeafRole, REPLIES } from "../src/discord/roles.ts";
 import { Logins } from "../src/players/logins.ts";
 import { DiscordId } from "../src/wire.ts";
@@ -38,6 +38,8 @@ function standInDiscord() {
     members: new Set<string>([ANNA, BEN]),
     /** An answer to every role change instead of Discord's usual, as when the bot lacks permission. */
     refuse: null as (() => Response) | null,
+    /** Whether Discord refuses to open the Activity (answer type 12). */
+    refuseLaunch: false,
     /** While set, role changes wait for it, as a slow Discord would. */
     hold: null as PromiseWithResolvers<void> | null,
     asked: [] as Asked[],
@@ -48,7 +50,10 @@ function standInDiscord() {
     const path = new URL(url).pathname.slice("/api/v10".length);
     const text = await request.text();
     discord.asked.push({ method: request.method, path, ...(text === "" ? {} : { body: JSON.parse(text) }) });
-    if (path.startsWith("/interactions/")) return new Response(null, { status: 204 });
+    if (path.startsWith("/interactions/"))
+      return discord.refuseLaunch && text.includes('"type":12')
+        ? Response.json({ message: "Cannot launch here", code: 50035 }, { status: 400 })
+        : new Response(null, { status: 204 });
     const member = /^\/guilds\/\d+\/members\/(\d+)\/roles\/\d+$/.exec(path)?.[1];
     if (member === undefined) return new Response("not found", { status: 404 });
     if (request.headers.get("authorization") !== "Bot the-bots-token") return new Response(null, { status: 401 });
@@ -283,6 +288,20 @@ describe("the Leaf role's buttons and /leaf", () => {
 
     expect(changes()).toEqual([]);
     expect(answers()[0]?.body).toMatchObject({ data: { content: REPLIES.elsewhere } });
+  });
+
+  it("tells the player, for their eyes alone, when Discord will not open Leaf where they asked", async () => {
+    discordApi.refuseLaunch = true;
+    await take({ id: "4", token: "d", type: 2, context: 0, data: { name: "leaf" } });
+
+    expect(answers()).toEqual([
+      { method: "POST", path: "/interactions/4/d/callback", body: { type: 12 } },
+      {
+        method: "POST",
+        path: "/interactions/4/d/callback",
+        body: { type: 4, data: { content: CANNOT_OPEN, flags: 64, allowed_mentions: { parse: [] } } },
+      },
+    ]);
   });
 
   it("opens Leaf's Activity for /leaf and for the Play button", async () => {

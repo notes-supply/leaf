@@ -529,7 +529,11 @@ job each minute gives or takes the role wherever Discord is not yet as chosen,
 and changes nothing Leaf already did, so a role taken away by hand stays away.
 The bot's message (`apps/api/scripts/leaf-role-message.ts`) has Play Leaf, Get
 the role and Remove the role buttons, and `/leaf` opens Leaf's Activity where it
-is used; Leaf hears both on the bot's gateway session.
+is used; Leaf hears both on the bot's gateway session. `/leaf` is a slash
+command of its own: the Activity's entry point command (`launch`) shows only in
+Discord's App Launcher, never in the `/` menu. Each launch is logged
+(`discord_launch`: Discord's answer, where it was asked, through which install);
+should Discord refuse to open Leaf there, the player is told so.
 
 **The old saves.** Before the games were Leaf's, each page kept its game in
 the browser and copied it to a save per slot (`saves`, with earlier copies in

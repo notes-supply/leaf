@@ -11,6 +11,9 @@ import { BUTTONS, LeafRole } from "./roles.ts";
 
 /** The slash command that opens Leaf (`scripts/leaf-role-message.ts` makes it). */
 export const COMMAND = "leaf";
+/** What a player is told when Discord will not open Leaf where they asked. */
+export const CANNOT_OPEN =
+  "Discord could not open Leaf here. Try /leaf in a voice call, or play at https://leaf.seqwawa.com";
 /** The message's button that opens Leaf. */
 export const PLAY_BUTTON = "leaf:play";
 
@@ -19,6 +22,10 @@ const Asked = Schema.Struct({
   id: Schema.String,
   token: Schema.String,
   type: Schema.Number,
+  /** Where it was asked: 0 a server, 1 the bot's DM, 2 another DM or group. */
+  context: Schema.optional(Schema.Number),
+  /** Which installs let it through: "0" the server's, "1" the player's own. */
+  authorizing_integration_owners: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
   data: Schema.optional(
     Schema.Struct({ name: Schema.optional(Schema.String), custom_id: Schema.optional(Schema.String) }),
   ),
@@ -35,21 +42,38 @@ export class Interactions extends Context.Service<
       const client = yield* HttpClient.HttpClient;
       const role = yield* LeafRole;
 
-      /** Answers with Leaf's Activity, opened where it was asked. */
-      const launch = (id: string, token: string) =>
-        client
-          .execute(
-            HttpClientRequest.post(`${DISCORD_API}/interactions/${id}/${token}/callback`).pipe(
-              HttpClientRequest.bodyJsonUnsafe({ type: 12 }),
-            ),
-          )
-          .pipe(
-            Effect.timeout(Duration.seconds(3)),
-            Effect.flatMap((response) =>
-              Effect.logInfo("discord_launch").pipe(Effect.annotateLogs({ status: response.status })),
-            ),
-            Effect.catch(() => Effect.logWarning("discord_launch_failed")),
+      const callback = (asked: typeof Asked.Type, body: unknown) =>
+        client.execute(
+          HttpClientRequest.post(`${DISCORD_API}/interactions/${asked.id}/${asked.token}/callback`).pipe(
+            HttpClientRequest.bodyJsonUnsafe(body),
+          ),
+        );
+
+      /**
+       * Answers with Leaf's Activity, opened where it was asked. Should Discord refuse to open it
+       * there, the player is told so, for their eyes alone, with Leaf's address.
+       */
+      const launch = (asked: typeof Asked.Type) =>
+        Effect.gen(function* () {
+          const response = yield* callback(asked, { type: 12 });
+          const refused = response.status >= 300 ? yield* Effect.orElseSucceed(response.text, () => "") : "";
+          yield* Effect.logInfo("discord_launch").pipe(
+            Effect.annotateLogs({
+              status: response.status,
+              context: asked.context ?? null,
+              installs: Object.keys(asked.authorizing_integration_owners ?? {}).join(","),
+              refused: refused.slice(0, 200),
+            }),
           );
+          if (response.status >= 300)
+            yield* callback(asked, {
+              type: 4,
+              data: { content: CANNOT_OPEN, flags: 64, allowed_mentions: { parse: [] } },
+            });
+        }).pipe(
+          Effect.timeout(Duration.seconds(3)),
+          Effect.catch(() => Effect.logWarning("discord_launch_failed")),
+        );
 
       return Interactions.of({
         take: (data) => {
@@ -57,7 +81,7 @@ export class Interactions extends Context.Service<
           if (asked === undefined) return Effect.void;
           const { type, data: what } = asked;
           if ((type === 2 && what?.name === COMMAND) || (type === 3 && what?.custom_id === PLAY_BUTTON))
-            return launch(asked.id, asked.token);
+            return launch(asked);
           if (type === 3 && (what?.custom_id === BUTTONS.on || what?.custom_id === BUTTONS.off))
             return role.press(data);
           return Effect.void;
