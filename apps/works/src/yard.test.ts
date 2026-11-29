@@ -43,6 +43,7 @@ import {
   until,
   useFakeLeaf,
 } from "../test/fake-leaf.ts";
+import { runOn } from "./catch-up.ts";
 import { yardSfx } from "./sound.ts";
 import { S, toolHooks } from "./state.ts";
 import { cancel, place, setTool, undo } from "./tools.ts";
@@ -782,3 +783,72 @@ describe("the yard, on Leaf", () => {
     expect(kindAt(a)).toBe("belt");
   });
 });
+
+describe("a copy far behind Leaf's clock", () => {
+  test("runs on a whole tick at a time when its frame has no time left, and ends at Leaf's yard", () => {
+    const copy = staged("mid");
+    const leaf = staged("mid");
+    const to = leaf.tick + 30;
+    stepTo(leaf, to);
+    for (let tick = copy.tick + 1; tick <= to; tick++) {
+      expect(runOn(copy, to, -Infinity)).toBe(tick === to);
+      expect(copy.tick).toBe(tick);
+    }
+    expect(check(copy)).toBe(check(leaf));
+  });
+
+  test("stops where the yard stands still, as the rules do, however far it is asked to run", () => {
+    const copy = staged("mid");
+    copy.seen = { ...copy.seen, tick: copy.tick - copy.open.away + 5 };
+    const from = copy.tick;
+    expect(runOn(copy, from + 50, -Infinity)).toBe(false);
+    expect(copy.tick).toBe(from + 1);
+    expect(runOn(copy, from + 50, Infinity)).toBe(true);
+    expect(copy.tick).toBe(from + 5);
+  });
+
+  test("back after fifty seconds, catches up over frames of a couple of milliseconds, and its next command is Leaf's", async () => {
+    const fake = await opened();
+    const back = 1000 + 50_000;
+    fake.leaf.ms = 50_000;
+    // Each reading of the clock is a millisecond on: a frame has time for a tick or two.
+    const clock = { ms: back };
+    performance.now = () => clock.ms++;
+    const frames = until500(back);
+    expect(frames).toBeGreaterThan(50);
+    expect(S.world.tick).toBe(500);
+    performance.now = () => back;
+    const [a] = clear(1);
+    if (!a) throw new Error("no room");
+    doNow(act({ do: "build", kind: "belt", dir: 0, ...a }));
+    await until(() => fake.leaf.posts >= 1);
+    await Bun.sleep(5);
+    runYard(back + 16);
+    expect([kindAt(a), differences(), fake.leaf.reads.length]).toEqual(["belt", 0, 1]);
+  });
+
+  test("a command done part-way through a catch-up is done at the tick the copy was running to", async () => {
+    const fake = await opened();
+    const back = 1000 + 50_000;
+    fake.leaf.ms = 50_000;
+    const clock = { ms: back };
+    performance.now = () => clock.ms++;
+    runYard(back);
+    expect(S.world.tick).toBeLessThan(500);
+    const [a] = clear(1);
+    if (!a) throw new Error("no room");
+    doNow(act({ do: "build", kind: "belt", dir: 0, ...a }));
+    expect(S.world.tick).toBe(500);
+    performance.now = () => back;
+    await until(() => fake.leaf.posts >= 1);
+    await Bun.sleep(5);
+    runYard(back + 16);
+    expect([kindAt(a), differences(), fake.leaf.reads.length]).toEqual(["belt", 0, 1]);
+  });
+});
+
+/** Frames at `now` until the copy reaches the tick of `now`; how many it took. */
+function until500(now: number, frames = 1): number {
+  runYard(now);
+  return S.world.tick >= 500 || frames > 1000 ? frames : until500(now, frames + 1);
+}

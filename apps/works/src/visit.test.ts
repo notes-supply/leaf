@@ -30,6 +30,7 @@ afterEach(() => {
   sockets?.done();
   sockets = null;
   S.visiting = null;
+  slicing.ms = 0;
   restart();
 });
 
@@ -69,10 +70,10 @@ async function visit(yard: Yard = staged("mid")) {
   await settle(0);
   const clock = { ms: 0 };
   /** Leaf's clock and the page's `ms` past the opening, and a frame on the page. */
-  const at = async (ms: number) => {
+  const at = async (ms: number, frames?: number) => {
     clock.ms = ms;
     fake.leaf.ms = ms;
-    await settle(ms);
+    await settle(ms, frames);
   };
   /**
    * Leaf does the owner's commands, stamped with its clock now, and tells the room, its answer
@@ -103,9 +104,13 @@ async function visit(yard: Yard = staged("mid")) {
   return { fake, room, at, owner, clock, reads: () => fake.leaf.reads.length };
 }
 
+/** How far each reading of the page's clock moves it on, in milliseconds: above 0, a frame runs a tick or two. */
+const slicing = { ms: 0 };
+
 /** `frames` frames of the page at `ms` past the opening, and after each, whatever it asked Leaf answered. */
 async function settle(ms: number, frames = 10): Promise<void> {
-  performance.now = () => 1000 + ms;
+  const clock = { at: 1000 + ms };
+  performance.now = () => (clock.at += slicing.ms);
   runYard(1000 + ms);
   await until(() => false, 2);
   if (frames > 1) await settle(ms, frames - 1);
@@ -204,6 +209,26 @@ describe("a visit", () => {
     await v.at(5 * 60_000 + 15_002);
     expect(v.reads()).toBe(4);
     expect(visitFollowing()?.live).toBe(false);
+  });
+});
+
+describe("a visit, run on a slice of each frame", () => {
+  test("does the owner's batches at Leaf's ticks, cut between ticks and commands, and ends as Leaf's yard", async () => {
+    const v = await visit();
+    slicing.ms = 1;
+    const spot = pylonSpot();
+    await v.at(1000);
+    v.owner([{ do: "build", kind: "pylon", dir: 0, ...spot }, { do: "collect" }, { do: "collect" }]);
+    await collecting(v, 2000, 8);
+    // Thirty seconds on, the copy is told nothing and reaches Leaf's clock over many frames.
+    const was = S.world.tick;
+    await v.at(40_000);
+    expect(S.world.tick - was).toBeLessThan(100);
+    await v.at(40_100, 300);
+    expect(kindAt(spot)).toBe("pylon");
+    likeLeafs(v.fake.leaf.yard);
+    expect(visitFollowing()).toMatchObject({ batches: 9, late: 0, unlike: 0, waiting: 0 });
+    expect(v.reads()).toBe(2);
   });
 });
 
