@@ -26,6 +26,7 @@
 import { Atlas } from "./atlas.ts";
 import { compiled, link } from "./program.ts";
 import type { Scope } from "./scope.ts";
+import { BOX_BYTES as BYTES, boxArray, type Picture, Pictures } from "./sprites.ts";
 
 /** How what is drawn joins what is under it: over it, added to its light, or cut out of it by how solid it is. */
 export type Blend = "over" | "add" | "cut";
@@ -38,6 +39,7 @@ layout(location = 0) in vec4 aBox;
 layout(location = 1) in vec4 aCut;
 layout(location = 2) in vec4 aTint;
 uniform vec4 uView;
+uniform vec2 uOrigin;
 out vec2 vAt;
 out vec2 vCut;
 flat out vec2 vRatio;
@@ -45,10 +47,11 @@ uniform bool uEnlarged;
 out vec4 vTint;
 void main() {
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
-  vAt = aBox.xy + corner * aBox.zw;
+  vec2 pos = aBox.xy - uOrigin;
+  vAt = pos + corner * aBox.zw;
   if (uEnlarged && any(notEqual(aCut.zw, aBox.zw))) vAt = ceil(vAt - 0.5);
   vCut = aCut.xy + corner * aCut.zw;
-  if (uEnlarged && any(notEqual(aCut.zw, aBox.zw))) vCut = aCut.xy + (vAt - aBox.xy) * (aCut.zw / aBox.zw);
+  if (uEnlarged && any(notEqual(aCut.zw, aBox.zw))) vCut = aCut.xy + (vAt - pos) * (aCut.zw / aBox.zw);
   vTint = aTint;
   vRatio = aCut.zw / aBox.zw;
 
@@ -74,7 +77,7 @@ void main() {
 
 /** Boxes sent to the card in one go, at most; and the bytes of each: its box (4 floats), its box of the texture and its tint (4 shorts each). */
 const BATCH = 8192;
-const BYTES = 32;
+
 /** The atlas's size at first, and the largest it grows to, each way. */
 const ATLAS = { first: 1024, most: 4096 } as const;
 
@@ -128,6 +131,7 @@ interface Made {
   readonly vao: WebGLVertexArrayObject;
   readonly view: WebGLUniformLocation | null;
   readonly disc: WebGLUniformLocation | null;
+  readonly origin: WebGLUniformLocation | null;
   readonly enlarged: WebGLUniformLocation | null;
   readonly atlas: Tex;
 }
@@ -151,18 +155,9 @@ function texture(gl: WebGL2RenderingContext, w: number, h: number): WebGLTexture
 function make(gl: WebGL2RenderingContext, atlasSize: number, program = link(gl, VERTEX, FRAGMENT)): Made | null {
   if (!program || !gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
   const buffer = gl.createBuffer();
-  const vao = gl.createVertexArray();
-  if (!buffer || !vao) return null;
+  if (!buffer) return null;
+  const vao = boxArray(gl, buffer);
   gl.useProgram(program);
-  gl.bindVertexArray(vao);
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  gl.vertexAttribPointer(0, 4, gl.FLOAT, false, BYTES, 0);
-  gl.vertexAttribPointer(1, 4, gl.UNSIGNED_SHORT, false, BYTES, 16);
-  gl.vertexAttribPointer(2, 4, gl.UNSIGNED_SHORT, true, BYTES, 24);
-  for (let k = 0; k < 3; k++) {
-    gl.enableVertexAttribArray(k);
-    gl.vertexAttribDivisor(k, 1);
-  }
   gl.enable(gl.BLEND);
   gl.disable(gl.DEPTH_TEST);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
@@ -173,6 +168,7 @@ function make(gl: WebGL2RenderingContext, atlasSize: number, program = link(gl, 
     vao,
     view: gl.getUniformLocation(program, "uView"),
     disc: gl.getUniformLocation(program, "uDisc"),
+    origin: gl.getUniformLocation(program, "uOrigin"),
     enlarged: gl.getUniformLocation(program, "uEnlarged"),
     atlas,
   };
@@ -212,10 +208,12 @@ export class Painter {
   readonly #floats = new Float32Array(this.#bytes);
   readonly #shorts = new Uint16Array(this.#bytes);
   #count = 0;
+  #pictures: Pictures | null = null;
+  readonly #locate = (c: HTMLCanvasElement) => this.#placed(c);
   /** What the gathered boxes are drawn with: the texture, the blending, the round mask, and the picture drawn on. */
   #tex: Tex;
   #blend: Blend = "over";
-  #disc: readonly [number, number, number] = [0, 0, -1];
+  #disc: [number, number, number] = [0, 0, -1];
   #onto: Target | null = null;
   /** How many batches and boxes the frame has sent, for whoever measures it. */
   readonly sent = { batches: 0, boxes: 0 };
@@ -256,6 +254,7 @@ export class Painter {
     this.#gl = gl;
     this.#atlas = atlas;
     this.#made = made;
+    this.#pictures = null;
     this.#tex = this.#made.atlas;
     this.#white();
     sc.on(c, "webglcontextlost", (e) => {
@@ -282,6 +281,7 @@ export class Painter {
     }
     this.#lost = false;
     this.#made = made;
+    this.#pictures = null;
     this.#tex = this.#made.atlas;
     this.#white();
     this.#onto = null;
@@ -325,12 +325,13 @@ export class Painter {
     this.sent.batches = 0;
     this.sent.boxes = 0;
     this.#aim(null);
-    const [r, g, b, a] = clear === null ? [0, 0, 0, 0] : rgba(clear);
+    const [r, g, b, a] = clear === null ? CLEAR : rgba(clear);
     gl.clearColor(r * a, g * a, b * a, a);
     gl.clear(gl.COLOR_BUFFER_BIT);
     this.#blend = "over";
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    this.#disc = [0, 0, -1];
+    this.#disc[0] = this.#disc[1] = 0;
+    this.#disc[2] = -1;
     gl.uniform3f(this.#made.disc, 0, 0, -1);
     return true;
   }
@@ -344,6 +345,31 @@ export class Painter {
     this.#gl.useProgram(this.#made.program);
     this.#gl.bindVertexArray(this.#made.vao);
     this.#gl.bindBuffer(this.#gl.ARRAY_BUFFER, this.#made.buffer);
+  }
+
+  /** Draws the retained, depth-sorted sprites. On an atlas restart the caller draws the list in
+   * ordinary batches so that pictures from two generations never share their coordinates. */
+  pictures(list: readonly Picture[], x: number, y: number): boolean {
+    if (list.length === 0 || this.#lost) return true;
+    this.#flush();
+    const gl = this.#gl;
+    const batch = (this.#pictures ??= new Pictures(gl));
+    gl.bindVertexArray(batch.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, batch.buffer);
+    const turn = this.#atlas.turn;
+    batch.update(gl, list, turn, this.#locate);
+    const ready = turn === this.#atlas.turn;
+    if (ready) {
+      gl.bindTexture(gl.TEXTURE_2D, this.#made.atlas.t);
+      gl.uniform2f(this.#made.origin, x, y);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, list.length);
+      gl.uniform2f(this.#made.origin, 0, 0);
+      this.sent.batches++;
+      this.sent.boxes += list.length;
+    }
+    gl.bindVertexArray(this.#made.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.#made.buffer);
+    return ready;
   }
 
   /** Ends the frame: everything gathered is sent. */
@@ -404,7 +430,9 @@ export class Painter {
     const d = this.#disc;
     if (d[0] === x && d[1] === y && d[2] === r) return;
     this.#flush();
-    this.#disc = [x, y, r];
+    d[0] = x;
+    d[1] = y;
+    d[2] = r;
     this.#gl.uniform3f(this.#made.disc, x, y, r);
   }
 
@@ -602,7 +630,7 @@ export class Painter {
       atlas: bytesOf([this.#made.atlas]),
       sheets: bytesOf(this.#sheets.values()),
       layers: bytesOf(this.#layers.values()),
-      boxes: BATCH * BYTES,
+      boxes: BATCH * BYTES + (this.#pictures?.bytes ?? 0),
     };
   }
 }

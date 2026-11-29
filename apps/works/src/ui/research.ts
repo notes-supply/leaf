@@ -191,6 +191,13 @@ function drawRows(sc: Scope, tasks: readonly (() => void)[]): void {
   rows();
 }
 
+/** Rebuilding the tree keeps the reader’s place. An empty panel has no scroll offset to measure. */
+function replaceRows(body: HTMLElement, kids: HTMLElement[]): void {
+  const top = body.firstChild ? body.scrollTop : 0;
+  body.replaceChildren(...kids);
+  if (top) body.scrollTop = top;
+}
+
 /** The research screen, built into a panel's body. Gives the way to bring it up to date. */
 export function researchScreen(body: HTMLElement, life: Scope): () => void {
   const drawings = life.turns();
@@ -199,6 +206,7 @@ export function researchScreen(body: HTMLElement, life: Scope): () => void {
   /** The line that says the Studies' pace, and what it says now. */
   let pace: HTMLElement | null = null;
   let said = "";
+
   const draw = (p: ReturnType<typeof researchPrint>): void => {
     live = [];
     pace = null;
@@ -267,10 +275,8 @@ export function researchScreen(body: HTMLElement, life: Scope): () => void {
     for (const o of p.todo) if (parent(o.goal) === undefined) kids.push(...branch(o));
     // 4. What is known.
     if (p.known.length > 0) kids.push(...foldedList("known", "Known", el("div", "goals-done"), p.known));
-    const top = body.scrollTop;
-    body.replaceChildren(...kids);
+    replaceRows(body, kids);
     drawRows(drawings(p), tasks);
-    body.scrollTop = top;
   };
   const shape = shows(researchPrint, draw);
   return () => {

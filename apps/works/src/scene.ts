@@ -208,8 +208,6 @@ let used = 0;
 /** The picture's corner in the yard this frame, to the pixel and as the camera has it. */
 let camX = 0;
 let camY = 0;
-let seenX = 0;
-let seenY = 0;
 
 /** Lists a thing to draw: `x`, `y` is its corner in the picture. */
 function put(c: HTMLCanvasElement, x: number, y: number, z: number, a = 1, k = 1): void {
@@ -238,10 +236,10 @@ const follows = (d: Draw, i: number): boolean => {
 
 /**
  * Draws everything listed from `from` on and takes it off the list: far to near (things as near as
- * each other in the order they were listed), or with `sorted` false just as listed.
+ * each other in the order they were listed), or just as listed.
  */
-function drawListed(g: Painter, from: number, sorted = true): void {
-  if (!sorted) {
+function drawListed(g: Painter, from: number, how: "depth" | "listed" | "standing" = "depth"): void {
+  if (how === "listed") {
     for (let n = from; n < used; n++) {
       const d = listed[n];
       if (d) paintListed(g, d);
@@ -256,10 +254,11 @@ function drawListed(g: Painter, from: number, sorted = true): void {
       }
     }
     if (!order.every(follows)) order.sort(farToNear);
-    for (let i = 0; i < order.length; i++) {
-      const d = order[i];
-      if (d) paintListed(g, d);
-    }
+    if (how !== "standing" || !g.pictures(order, camX, camY))
+      for (let i = 0; i < order.length; i++) {
+        const d = order[i];
+        if (d) paintListed(g, d);
+      }
   }
   used = from;
 }
@@ -435,8 +434,8 @@ function piece(
   heldIn(onTile, y, real ? holderOf(y, i) : -1);
   onTile.t = S.t;
   onTile.pace = now.pace;
-  onTile.seenX = seenX;
-  onTile.seenY = seenY;
+  onTile.seenX = camX;
+  onTile.seenY = camY;
   onTile.mem = mem;
   const head = page.draw(art, y, onTile);
   if (head === null) return;
@@ -629,8 +628,6 @@ export function drawYard(art: Art, now: Moment): void {
   const g = on.p;
   const W = picture.width / g.scale;
   const H = picture.height / g.scale;
-  seenX = S.cam.x + corner.x;
-  seenY = S.cam.y + corner.y;
   const cx = (camX = Math.floor(seenFrom(S.cam.x)) + corner.x);
   const cy = (camY = Math.floor(seenFrom(S.cam.y)) + corner.y);
   const w = S.world;
@@ -899,7 +896,7 @@ function standingLayer(f: Frame): void {
   // The gnomes, and the member in their own yard.
   eachPerson(art, cx, cy, put);
 
-  drawListed(g, 0);
+  drawListed(g, 0, "standing");
 
   // What the depot takes in hops over the sill and is gone; what a cart stop takes hops into its cart, which rolls under with it.
   for (let n = 0; n < L.intoDepot.length; n++) {
@@ -1089,7 +1086,7 @@ function marksLayer(f: Frame): void {
         const fy = (far - fx) / land.w;
         if (out) put(out.c, fx * TILE - cx + 8 - out.ax, fy * TILE - cy + TILE + 1 - out.ay, 0, 0.8);
       }
-      drawListed(g, mark, false);
+      drawListed(g, mark, "listed");
       const col = bad ? CORAL : GOLD[2];
       if (REACHES[tool] === 1) {
         const ring = ((REACH.pylon * w.open.reach) / 10_000) * TILE;
