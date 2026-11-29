@@ -406,7 +406,7 @@ const BUILD: Record<PanelId, (art: Art, body: HTMLElement, life: Scope) => () =>
   board,
   tier: (_art, body) => tierScreen(body),
   research: (_art, body, life) => researchScreen(body, life),
-  depot: (art, body) => sheet(art, body),
+  depot: sheet,
   power: powerBook,
 };
 const HEAD: Record<PanelId, () => Node> = {
@@ -463,8 +463,6 @@ export function openPanel(id: PanelId): void {
   p.append(body);
   open?.life.close();
   const life = scope();
-  open = { refresh: BUILD[id](theArt, body, life), life };
-  open.refresh();
   p.hidden = false;
   // The focus goes into the panel, so the next Tab is in it and not along the toolbar; the control it
   // was on (the book's button, most often) has it back when the panel shuts.
@@ -472,6 +470,7 @@ export function openPanel(id: PanelId): void {
   replay(p, "slide");
   sfx.open();
   document.body.classList.add("panel-open");
+  open = { refresh: BUILD[id](theArt, body, life), life };
   panelHooks.changed();
 }
 

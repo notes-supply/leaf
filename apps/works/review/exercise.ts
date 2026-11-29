@@ -32,7 +32,7 @@ export async function exercise(probe: Probe, w: Yard, works: NonNullable<Window[
       works.act({ do: "remove", x: spare % w.land.w, y: Math.floor(spare / w.land.w) }),
     );
   }
-  await check(10, "build", () => works.act({ do: "build", kind: "belt", dir: 0, ...free }));
+  await check(10, "build", () => works.act({ do: "build", kind: "belt", dir: 0, x: free.x, y: free.y }));
   await check(13, "open card", () => works.card(x, y));
   await check(15, "move card", () => works.look(x, y));
   await check(18, "close card", () => works.close());

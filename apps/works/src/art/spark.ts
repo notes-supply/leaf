@@ -10,7 +10,8 @@ import { ell, outlined, R } from "@sequoia-leaf/kit/pix.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { isSpark, isStar } from "../era.ts";
-import { DEPOT, type Machines } from "./machines.ts";
+import type { Machines } from "./machine-art.ts";
+import { DEPOT } from "./machines.ts";
 import { CLAY, DARK, IRON, type Sprite } from "./pal.ts";
 import { MAST, mastLight, RING, starDepot, starRing } from "./star.ts";
 

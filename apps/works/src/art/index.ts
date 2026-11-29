@@ -27,7 +27,8 @@ import type { Parts } from "../kinds/kind.ts";
 import { arms, TILE } from "./belts.ts";
 import { type Ground, makeGround } from "./ground.ts";
 import { type ItemArt, makeItems, makePlain } from "./items.ts";
-import { type Machines, makeMachines } from "./machines.ts";
+import type { Machines } from "./machine-art.ts";
+import { makeMachines } from "./machines.ts";
 import { headsOn, meeting } from "./meeting.ts";
 import { bush, fern, trunk } from "./nature.ts";
 import { bm, DEEP, spr, type Sprite } from "./pal.ts";
@@ -241,7 +242,7 @@ function icons(parts: Parts): Art["icon"] {
 }
 
 function* paintArt(land: Land): Generator<void, Art> {
-  const m = makeMachines();
+  const m = yield* makeMachines();
   yield;
   const item = makeItems();
   yield;

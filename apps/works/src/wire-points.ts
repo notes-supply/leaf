@@ -50,7 +50,7 @@ export class WirePoints {
   readonly #glint: WebGLUniformLocation | null;
 
   static async open(card: WebGL2RenderingContext, sc: Scope): Promise<WirePoints | null> {
-    const program = link(card, vertex, fragment);
+    const program = link(card, vertex, fragment, true);
     if (!program) return null;
     await compiled(card, program, sc);
     if (card.isContextLost() || !card.getProgramParameter(program, card.LINK_STATUS)) {

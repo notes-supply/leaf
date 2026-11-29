@@ -224,7 +224,8 @@ async function boot(): Promise<Page | null> {
   // review page handed one in.
   const me = S.alone ? { id: "", name: "" } : await opened(params);
   if (!me) return null;
-  const [graphics, art] = await Promise.all([openPicture(scope(), cannotDraw), openArt(S.world.land, scope())]);
+  const held = scope();
+  const [graphics, art] = await Promise.all([openPicture(held, cannotDraw), openArt(S.world.land, held)]);
 
   // The yard's picture, shown small and enlarged by the page; over it, the words, which also take every press.
   if (!graphics) return cannotDraw();
@@ -242,6 +243,7 @@ async function boot(): Promise<Page | null> {
   initCard(art);
   initHud(startSettings(scope(), refreshAll).gear());
   initDock(art);
+  await new Promise<void>((done) => held.after(0, done));
   initInput(canvas);
   panelHooks.handOver = (order): void => {
     handOver(order);
@@ -275,7 +277,6 @@ async function boot(): Promise<Page | null> {
   fit();
 
   if (!arrive(me, art.ground)) look(home().x, home().y, true);
-  const held = scope();
   held.on(window, "resize", fit);
   // The dock grows a row when the story opens more tools than fit: everything over it moves up.
   watchSize(held);
