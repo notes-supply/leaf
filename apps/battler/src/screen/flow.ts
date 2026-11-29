@@ -280,8 +280,8 @@ function acted(before: Screen, now: Screen): void {
 }
 onScreen((before, now) => {
   if (before.at !== now.at) cancelPrepared();
+  if (typeof document !== "undefined") acted(before, now);
 });
-onScreen(acted);
 
 /** Plays a fight new to the screen, as Leaf decided it; one these rules would play otherwise is only ended. */
 function played(play: Playback): void {

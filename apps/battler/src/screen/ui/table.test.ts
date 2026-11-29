@@ -166,6 +166,7 @@ afterEach(() => {
   S.run = savedRun;
   S.screen = savedScreen;
   noCanvas();
+  Object.assign(globalThis, { Node: undefined });
 });
 
 describe("level plaque odds memo", () => {

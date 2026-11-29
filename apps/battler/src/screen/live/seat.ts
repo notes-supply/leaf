@@ -393,14 +393,21 @@ export function openLive(scope: Scope, asks: LiveAsks): void {
     },
     done: () => doneWithTable(),
   });
-  onSeatView(heard);
-  onLineGone((why) => toast(why === "signedout" ? "You are signed out." : "That table is gone."));
+  const live = (): boolean => !scope.closed && L.scope === scope;
+  onSeatView((view, was) => {
+    if (live()) heard(view, was);
+  });
+  onLineGone((why) => {
+    if (live()) toast(why === "signedout" ? "You are signed out." : "That table is gone.");
+  });
   onDone(() => {
+    if (!live()) return;
     cancelPendingFight();
     L.told = new Set();
     L.coinsAt = null;
   });
   onScreen((before, now) => {
+    if (!live()) return;
     if (now.at === "front" && (before.at !== "front" || L.pendingFight !== "")) steppedAway();
     // The member's fight has been played to its end, or skipped to it: Leaf hears they are done with it.
     if (atLiveTable() && before.at === "fight" && now.at === "after") watchedFight();

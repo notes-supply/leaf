@@ -127,6 +127,13 @@ afterEach(() => {
   world?.done();
   world = null;
   noCanvas();
+  Object.assign(globalThis, {
+    window: undefined,
+    Node: undefined,
+    HTMLElement: undefined,
+    MutationObserver: undefined,
+    ResizeObserver: undefined,
+  });
 });
 
 describe("pending fight precheck cancellation", () => {
