@@ -62,22 +62,23 @@ function badgePixels(stars: number, bright = false): Map<string, string> {
 }
 
 describe("the plate over a figure", () => {
-  test("the bar is an ink frame round 2 rows of health, a dark row and 1 of mana; with its badge as wide as three held items", () => {
-    expect([PLATE_W, BADGE, BAR_W, BIG_BAR_W, BAR_H]).toEqual([19, 9, 11, 23, 6]);
+  test("the bar is an ink frame round 2 rows of health, a dark row and 1 of mana; 14 wide inside, with a 7 by 7 badge", () => {
+    expect([PLATE_W, BADGE, BAR_W, BIG_BAR_W, BAR_H]).toEqual([22, 7, 16, 28, 6]);
     const at = plateAt(plate(), 50, 40);
-    expect([at.left, at.top, at.w, at.h]).toEqual([49, 33, BAR_W, BAR_H]);
+    expect([at.left, at.top, at.w, at.h]).toEqual([45, 34, BAR_W, BAR_H]);
     expect(plateAt(plate({ big: true }), 50, 40).w).toBe(BIG_BAR_W);
   });
 
   test("ticks every 250 of health while they stand 2.5 pixels apart; closer, every 1,000 and both rows, thinned where they would crowd", () => {
     expect(ticksAt(110)).toEqual([]);
-    expect(ticksAt(700)).toEqual(["3", "6"]);
-    expect(ticksAt(900)).toEqual(["3", "5", "8"]);
-    expect(ticksAt(1100)).toEqual(["8 full"]);
-    expect(ticksAt(2400)).toEqual(["4 full", "8 full"]);
+    expect(ticksAt(700)).toEqual(["5", "10"]);
+    expect(ticksAt(900)).toEqual(["4", "8", "12"]);
+    expect(ticksAt(1100)).toEqual(["3", "6", "10", "13"]);
+    expect(ticksAt(1500)).toEqual(["9 full"]);
+    expect(ticksAt(2400)).toEqual(["6 full", "12 full"]);
     // Late in an endless run: never closer than 2.5 pixels, every 5,000, 10,000, 50,000 and so on.
-    expect(ticksAt(5400)).toEqual(["8 full"]);
-    expect(ticksAt(31_000)).toEqual(["3 full", "6 full"]);
+    expect(ticksAt(6000)).toEqual(["12 full"]);
+    expect(ticksAt(31_000)).toEqual(["5 full", "9 full"]);
     for (const hp of [1000, 4000, 48_000, 4_000_000]) {
       const xs = ticksOf(hp, INNER).map((t) => t.x);
       for (let i = 1; i < xs.length; i++) expect(must(xs[i]) - must(xs[i - 1])).toBeGreaterThanOrEqual(2);
@@ -87,10 +88,10 @@ describe("the plate over a figure", () => {
   test("a shield comes after the health; over full health, the bar is the two together", () => {
     // Full health and a shield of 200 over it: the bar spans 700, health then shield fill it.
     const over = healthOf({ hp: 500, maxHp: 500, shield: 200 }, INNER);
-    expect(over).toEqual({ hp: 6, shield: 3, whole: 700 });
+    expect(over).toEqual({ hp: 10, shield: 4, whole: 700 });
     expect(over.hp + over.shield).toBe(INNER);
     // Hurt, the shield sits after what is left and the bar is still full health.
-    expect(healthOf({ hp: 100, maxHp: 500, shield: 100 }, INNER)).toEqual({ hp: 2, shield: 2, whole: 500 });
+    expect(healthOf({ hp: 100, maxHp: 500, shield: 100 }, INNER)).toEqual({ hp: 3, shield: 3, whole: 500 });
   });
 
   test("the badge is the level's metal: bronze for one star, silver for two, gold for three", () => {
@@ -101,22 +102,18 @@ describe("the plate over a figure", () => {
     ] as const;
     for (const [stars, [light, mid, shade]] of tones) {
       const px = badgePixels(stars);
-      // A square on its point, 9 by 9: its ink edge all round, a hole in its middle.
-      expect(px.size).toBe(41);
+      // A square on its point, 7 by 7: its ink edge all round, a dark pixel in its middle.
+      expect(px.size).toBe(25);
       for (const [x, y] of [
-        [4, 0],
-        [0, 4],
-        [8, 4],
-        [4, 8],
-        [4, 4],
-        [3, 4],
-        [5, 4],
-        [4, 3],
-        [4, 5],
+        [3, 0],
+        [0, 3],
+        [6, 3],
+        [3, 6],
+        [3, 3],
       ])
         expect(px.get(`${x},${y}`)).toBe(INK);
       // Lit on its top-left sides, shaded on its bottom-right, its middle tone between.
-      expect([px.get("3,2"), px.get("2,4"), px.get("5,2"), px.get("3,6"), px.get("5,6"), px.get("6,4")]).toEqual([
+      expect([px.get("2,2"), px.get("1,3"), px.get("4,2"), px.get("2,4"), px.get("4,4"), px.get("5,3")]).toEqual([
         light,
         light,
         mid,
@@ -131,7 +128,7 @@ describe("the plate over a figure", () => {
     expect(shapeOf({ summoned: true, stars: 2, items: [], manaFull: 0 }).stars).toBe(0);
     // Bright as three become one.
     expect(badgeTones(3, true)).not.toEqual(badgeTones(3));
-    expect(badgePixels(3, true).get("5,6")).not.toBe(GOLD[1]);
+    expect(badgePixels(3, true).get("4,4")).not.toBe(GOLD[1]);
   });
 
   test("the badge sits at the bar's left end, taller than the bar, centred on its height, its right point the bar's frame", () => {
@@ -156,43 +153,52 @@ describe("the plate over a figure", () => {
   test("a summon has no badge, and its bar is centred over it", () => {
     const at = plateAt(plate({ stars: 0 }), 50, 40);
     expect(at.badge).toBeNull();
-    expect(at.left + (at.w - 1) / 2).toBe(50);
+    expect(at.left + at.w / 2).toBe(50);
     expect(at.peak).toBe(at.top);
   });
 
-  test("what it holds sits flush under the bar from its left edge; two or three run left under the badge to the bar's right end", () => {
+  test("what it holds sits flush under the bar from its left edge; two fit under the bar, three run left under the badge to the bar's right end", () => {
     const one = plateAt(plate({ items: ["thorn"] }), 50, 40);
     expect(one.held.map((h) => [h.item, h.x, h.y, h.w, h.h])).toEqual([["thorn", one.left, one.top + BAR_H, 7, 7]]);
+    const two = plateAt(plate({ items: ["thorn", "plume"] }), 50, 40);
+    expect(must(two.held[0]).x).toBe(two.left);
+    expect(must(two.held[1]).x + 7).toBeLessThanOrEqual(two.left + two.w);
     const three = plateAt(plate({ items: THREE }), 50, 40);
     expect(three.held.map((h) => [h.item, h.x, h.y])).toEqual([
-      ["thorn", 41, 33],
-      ["plume", 47, 33],
-      ["glowcap", 53, 33],
+      ["thorn", 42, 33],
+      ["plume", 48, 33],
+      ["glowcap", 54, 33],
     ]);
-    // Flush under the bar, their edges shared, from the badge's left to the bar's right end.
+    // Flush under the bar, their edges shared, ending at the bar's right end.
     expect(three.top + three.h).toBe(33);
     expect(must(three.held[2]).x + 7).toBe(three.left + three.w);
-    expect(must(three.held[0]).x).toBe(must(three.badge).x);
-    // The badge's lower point rests on their top edge.
-    expect(must(three.badge).y + BADGE - 1).toBe(33);
-    const two = plateAt(plate({ items: ["thorn", "plume"] }), 50, 40);
-    expect(must(two.held[1]).x + 7).toBe(two.left + two.w);
-    expect(must(two.held[0]).x).toBeLessThan(two.left);
+    expect(must(three.held[0]).x).toBeLessThan(three.left);
+    expect(must(three.held[0]).x).toBeGreaterThan(must(three.badge).x);
+    // The badge meets the bar's bottom row just above the held row's top edge.
+    expect(must(three.badge).y + BADGE).toBe(33);
     // A boss's bar is wide enough for all three from its left edge.
     const boss = plateAt(plate({ big: true, items: THREE }), 50, 40);
     expect(must(boss.held[0]).x).toBe(boss.left);
     // Each is found under a point, and nothing beside the row.
     for (const h of three.held) expect(heldAt(three.held, h.x + 3, h.y + 3)?.item).toBe(h.item);
-    expect(heldAt(three.held, 40, 36)).toBeNull();
+    expect(heldAt(three.held, 41, 36)).toBeNull();
   });
 
-  test("two neighbours' plates never touch, with three items and a badge each, a summon's too", () => {
-    for (const full of [plate({ stars: 3, items: THREE }), plate({ stars: 0, items: THREE })]) {
-      const [l0, r0] = span(full, 50);
-      const [l1] = span(full, 50 + HEX_W);
-      expect(r0 - l0).toBe(PLATE_W);
-      expect(r0).toBeLessThan(l1);
-    }
+  test("two neighbours' bars and held rows never touch; only the badge tip reaches 2 pixels past a hex", () => {
+    const full = plate({ stars: 3, items: THREE });
+    const [l0, r0] = span(full, 50);
+    const [l1] = span(full, 50 + HEX_W);
+    expect(r0 - l0).toBe(PLATE_W);
+    expect(r0 - l1).toBe(PLATE_W - HEX_W);
+    const a0 = plateAt(full, 50, 40);
+    const a1 = plateAt(full, 50 + HEX_W, 40);
+    expect(a0.left + a0.w).toBeLessThan(a1.left);
+    expect(must(a0.held[2]).x + 7).toBeLessThan(must(a1.held[0]).x);
+    // A summon has no badge, so its whole plate stays under a hex.
+    const [sl0, sr0] = span(plate({ stars: 0, items: THREE }), 50);
+    const [sl1] = span(plate({ stars: 0, items: THREE }), 50 + HEX_W);
+    expect(sr0 - sl0).toBeLessThan(HEX_W);
+    expect(sr0).toBeLessThan(sl1);
   });
 
   test("on the bench, and in the hand, the badge is centred over the figure, its lower point on what it holds", () => {
@@ -210,10 +216,10 @@ describe("the plate over a figure", () => {
   });
 
   test("what rises over a head starts above the plate", () => {
-    // The badge 9 and one clear row over the 3 to its foot; held items 6 more.
-    expect(aboveHead(plate())).toBe(13);
-    expect(aboveHead(plate({ items: ["thorn"] }))).toBe(19);
-    expect(aboveHead(plate({ stars: 1 }))).toBe(13);
+    // The badge 7 and one clear row over the 3 to its foot; held items 7 more.
+    expect(aboveHead(plate())).toBe(11);
+    expect(aboveHead(plate({ items: ["thorn"] }))).toBe(18);
+    expect(aboveHead(plate({ stars: 1 }))).toBe(11);
     expect(aboveHead(plate({ stars: 0 }))).toBe(10);
   });
 
