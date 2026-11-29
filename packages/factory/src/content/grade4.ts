@@ -25,7 +25,7 @@ export const GRADE_4_RESEARCH: readonly ResearchInfo[] = [
     name: "Star-iron lines",
     what: `Unlocks grade 8 belts, tunnels, splitters, joiners and sorters: ${perMinute(1800, "items")}.`,
     cost: { star: 20000 },
-    needs: ["starfolio"],
+    needs: ["starfolio", "tarlines"],
     unlocks: { grades: { belt: 8, tunnel: 8, splitter: 8, joiner: 8, sorter: 8 } },
   },
 ];

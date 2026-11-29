@@ -432,6 +432,11 @@ function applyGot(y: Yard, got: Record<string, unknown>, untally: (v: unknown, m
     const raw = got[GOALS[g]?.id ?? ""];
     if (!isObj(raw)) continue;
     const given = untally(raw, 1e6);
+    // A line grade's goal that counts as done by a higher one (`openOf`) gives back what it was given.
+    if (y.open.done[g] === 1) {
+      for (const n of ALL_ITEMS) y.depot[n] = (y.depot[n] ?? 0) + (given[n] ?? 0);
+      continue;
+    }
     y.got[g] ??= counts();
     for (const n of ALL_ITEMS) giveGoal(y, g, n, given[n] ?? 0);
   }
