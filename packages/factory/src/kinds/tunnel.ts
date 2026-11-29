@@ -3,14 +3,17 @@
  * other side. It is two pieces set down and taken up together: the way-in mouth, which takes things
  * in from behind (and from its sides, with wide mouths) and holds what is under the ground in a row of `tunnels` (`span` positive, how many
  * tiles it passes under), and the far mouth (`span` negative), which takes things in from its sides
- * with wide mouths too, and hands on ahead as a belt.
+ * with wide mouths too, and hands on ahead as a belt. At the far mouth what comes up out of the
+ * tunnel and what comes in from each side take turns, as a joiner's ways in do (`farOnTurn`), its
+ * next way in kept in `turn`.
  * Neither can be turned; laid over one of its kind, a tunnel is only raised or lowered.
  */
 import type { Lay } from "../build.ts";
+import type { KeptPiece } from "../cells.ts";
 import type { Wire, Yard } from "../yard.ts";
 import { kind } from "./kind.ts";
 import type { Kit } from "./kit.ts";
-import { anything, carrierCondition, carrierWords, empty, lay, readyAhead } from "./line.ts";
+import { anything, carrierCondition, carrierWords, lay, readyAhead } from "./line.ts";
 import { passUnder } from "./under.ts";
 
 /** Where a tunnel going in at (x, y) facing `d` would come up: the nearest clear tile beyond one to as many as it may run under, or the end of `span`. */
@@ -79,6 +82,25 @@ function lays(k: Kit, y: Yard, i: number, d: number, grade: number, l: Lay): rea
 const sides = (k: Kit, y: Yard, i: number): number =>
   (y.span[i] ?? 0) > 0 ? k.takesAt(y, i) : k.takesAt(y, i) & ~(1 << (((y.dir[i] ?? 0) + 2) & 3));
 
+/** Which of a far mouth's ways in the side `side` is: 1 its left, 2 its right, -1 any other. */
+function farSlot(y: Yard, i: number, side: number): number {
+  const d = y.dir[i] ?? 0;
+  return side === ((d + 3) & 3) ? 1 : side === ((d + 1) & 3) ? 2 : -1;
+}
+
+/** Room for a thing from its side `side`: a carrier's, and at the far mouth, that side's turn. */
+const room = (k: Kit, y: Yard, i: number, _n: number, side: number, wire: Wire): boolean =>
+  k.carrierRoom(y, i, wire) && ((y.span[i] ?? 0) > 0 || k.farOnTurn(y, i, farSlot(y, i, side), wire));
+
+/** Whether its ways in take turns: a far mouth something hands into from a side, with wide mouths. */
+const turns = (k: Kit, y: Yard, i: number): boolean =>
+  (y.span[i] ?? 0) < 0 && y.wire?.tunnelTurns[k.tunnelOf(y, k.otherMouth(y, i))] === 1;
+
+/** A kept far mouth's next way in, put back. */
+function onto(k: Kit, y: Yard, i: number, _r: number, o: KeptPiece): void {
+  if ((y.span[i] ?? 0) < 0) y.turn[i] = k.whole(o.turn, 2) ?? 0;
+}
+
 /** A tunnel's far mouth advances the entire unified tunnel transport line (`wayIn + under + farMouth`). */
 function hands(k: Kit, y: Yard, i: number, wire: Wire): void {
   if ((y.span[i] ?? 0) < 0) passUnder(k, y, i, wire);
@@ -114,8 +136,9 @@ export const tunnel = kind({
     sides,
     next: (k, y, i) => ((y.span[i] ?? 0) > 0 ? k.farMouth(y, i) : k.ahead(y, i)),
     wants: anything,
-    room: empty,
+    room,
     give: lay,
+    turns,
     hands,
     ready: readyAhead,
     refusal,
@@ -123,5 +146,6 @@ export const tunnel = kind({
     lays,
     condition: carrierCondition,
     words: carrierWords,
+    onto,
   },
 });

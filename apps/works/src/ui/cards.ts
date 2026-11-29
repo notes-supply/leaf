@@ -148,6 +148,8 @@ export interface StandingPrint extends SorterPrint {
   readonly machine: MachinePrint;
   /** What its condition says, and whether it is trouble; the state, the thing it is full of and those it waits for. */
   readonly line: string | null;
+  /** Whether its ways in take turns: a joiner, a splitter with ways in, a tunnel's far mouth fed from a side (`takesTurns`). */
+  readonly turns: boolean;
   readonly trouble: boolean;
   readonly state: string | null;
   readonly spare: Item | null;
