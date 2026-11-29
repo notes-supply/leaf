@@ -16,7 +16,7 @@ export interface PainterOptions {
 
 function rendererOf(gl: WebGL2RenderingContext): string {
   const ext = gl.getExtension("WEBGL_debug_renderer_info");
-  return ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : "";
+  return ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
 }
 
 function graphicsCard(c: HTMLCanvasElement): WebGL2RenderingContext | null {
@@ -35,13 +35,16 @@ function software(c: HTMLCanvasElement): CanvasPainter | null {
 
 export class Painter {
   #brush: Brush;
+  #toCanvas: (() => void) | undefined;
+  readonly renderer: string;
   #canvas: HTMLCanvasElement;
   readonly #sheets = new Map<Sheet, Sheet>();
   readonly #layers = new Map<Layer, Layer>();
   readonly #restored: (() => void)[] = [];
   readonly #broken: (() => void)[] = [];
 
-  private constructor(c: HTMLCanvasElement, brush: Brush) {
+  private constructor(c: HTMLCanvasElement, brush: Brush, renderer: string) {
+    this.renderer = renderer;
     this.#canvas = c;
     this.#brush = brush;
   }
@@ -53,7 +56,7 @@ export class Painter {
       const cardScope = sc.child();
       const card = GlPainter.open(c, cardScope, gl);
       if (card) {
-        const p = new Painter(c, card);
+        const p = new Painter(c, card, renderer);
         p.#watch(card, cardScope, renderer, options);
         return p;
       }
@@ -65,12 +68,13 @@ export class Painter {
     if (!brush) return null;
     if (surface !== c) c.replaceWith(surface);
     options.fallback?.(options.force2d ? "forced" : gl ? "program failed" : "no webgl2", renderer);
-    return new Painter(surface, brush);
+    return new Painter(surface, brush, renderer);
   }
 
   #watch(card: GlPainter, sc: Scope, renderer: string, options: PainterOptions): void {
     let cancel: Release | undefined;
     const switchToCanvas = (): void => {
+      this.#toCanvas = undefined;
       sc.close();
       const surface = this.#canvas.ownerDocument.importNode(this.#canvas, false);
       const brush = software(surface);
@@ -86,6 +90,7 @@ export class Painter {
       options.fallback?.("context lost", renderer);
       this.#repaint();
     };
+    this.#toCanvas = switchToCanvas;
     sc.on(this.#canvas, "webglcontextlost", () => {
       cancel ??= sc.after(3000, switchToCanvas);
     });
@@ -105,6 +110,28 @@ export class Painter {
   }
   broken(told: () => void): void {
     this.#broken.push(told);
+  }
+
+  get webgl(): boolean {
+    return this.#brush instanceof GlPainter;
+  }
+  canEnlarge(): boolean {
+    return !(this.#brush instanceof GlPainter) || this.#brush.canEnlarge();
+  }
+  get scale(): number {
+    return this.#brush.scale;
+  }
+  set scale(value: number) {
+    this.#brush.scale = value > 1 && !this.canEnlarge() ? 1 : value;
+  }
+  origin(x: number, y: number): void {
+    this.#brush.originX = x;
+    this.#brush.originY = y;
+  }
+
+  /** A caller about to draw can recover a lost surface in this frame. */
+  recover(): void {
+    if (this.lost) this.#toCanvas?.();
   }
 
   get canvas(): HTMLCanvasElement {

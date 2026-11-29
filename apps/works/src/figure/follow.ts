@@ -5,8 +5,7 @@
  * figure again from where the view is, so nothing moves at that moment; what lies between the two
  * then closes gently while the figure walks, or at once and all the way when the player asks for the
  * view back (`home`). A figure that is off the screen is brought onto it by a glide. The view never
- * jumps. While it goes with the figure, the view keeps a whole number of pixels from the pixel the
- * figure is drawn on, so neither the figure nor the ground ever shimmers against the other.
+ * jumps. The view follows in world coordinates. Only the drawn picture snaps to screen pixels.
  *
  * Carried over from Outworks (`apps/page/src/camera.ts`); the Works' camera (`camera.ts`) asks it
  * where the middle of the view goes. Places are in the yard's pixels.
@@ -15,11 +14,37 @@ import type { Place } from "@sequoia-leaf/factory";
 
 import { VIEW } from "./feel.ts";
 
-/** How far the whole-pixel distance between the view and the figure may be from the true one before it is changed: more than half, so it does not flicker. */
-const STEADY = 0.75;
+/** Keep the last screen pixel through a half-pixel tie. */
+const steady = (had: number, exact: number): number =>
+  Math.max(Math.ceil(exact - 0.75), Math.min(had, Math.floor(exact + 0.75)));
 
-/** A whole number of pixels kept until the true number has left it by more than `STEADY`. */
-const steady = (had: number, exact: number): number => (Math.abs(exact - had) > STEADY ? Math.round(exact) : had);
+/** The snapped figure and the eased view must both travel forward as their separation grows. */
+class FollowAxis {
+  apart = 0;
+  phase = 0;
+  grid = 0;
+  ideal = 0;
+  pixel = 0;
+
+  origin(figure: number, origin: number, grid: number, steering: boolean): number {
+    const ideal = origin * grid;
+    const foot = Math.round(figure * grid);
+    let pixel = Math.round((origin + this.phase) * grid);
+    if (steering) {
+      pixel = foot - steady(this.apart, figure * grid - ideal);
+      if (this.grid === grid) {
+        if (ideal >= this.ideal) pixel = Math.max(pixel, this.pixel);
+        if (ideal <= this.ideal) pixel = Math.min(pixel, this.pixel);
+      }
+      this.apart = foot - pixel;
+      this.phase = (pixel - ideal) / grid;
+    }
+    this.ideal = ideal;
+    this.pixel = pixel;
+    this.grid = grid;
+    return steering ? pixel / grid : origin + this.phase;
+  }
+}
 
 /** The part of the view the interface leaves clear, in the yard's pixels. */
 export interface Clear {
@@ -37,14 +62,15 @@ export class Follow {
   readonly #after = { x: 0, y: 0 };
   /** What is left between the view and that point since the view took hold away from the figure. */
   readonly #left = { x: 0, y: 0 };
-  /** How far the middle of the view is from the pixel the figure is drawn on, in whole pixels. */
-  readonly #apart = { x: 0, y: 0 };
+  readonly #x = new FollowAxis();
+  readonly #y = new FollowAxis();
   /** Whether what is left closes while the figure stands too: the player asked for the view back. */
   #homing = false;
 
   /** The view is dragged, or sent somewhere: it lets go of the figure. */
   letGo(): void {
     this.following = false;
+    this.#x.grid = this.#y.grid = 0;
     this.#homing = false;
   }
 
@@ -59,8 +85,6 @@ export class Follow {
     if (c === null) return;
     [this.#after.x, this.#after.y] = [c.x, c.y];
     [this.#left.x, this.#left.y] = [mid.x - c.x, mid.y - c.y];
-    this.#apart.x = Math.round(this.#left.x);
-    this.#apart.y = Math.round(this.#left.y);
   }
 
   /**
@@ -70,6 +94,7 @@ export class Follow {
   rebase(mid: Place): void {
     if (!this.following) return;
     this.following = false;
+    this.#x.grid = this.#y.grid = 0;
     this.hold(mid);
   }
 
@@ -82,8 +107,6 @@ export class Follow {
     if (!this.following) return;
     this.#left.x += dx;
     this.#left.y += dy;
-    this.#apart.x += dx;
-    this.#apart.y += dy;
   }
 
   /** The player asks for the view back: it takes hold, and closes on the figure whether or not the figure walks. */
@@ -110,7 +133,10 @@ export class Follow {
       [this.#left.x, this.#left.y] = [0, 0];
     } else if (dt > 0) {
       const [vx, vy] = [(x - was.x) / dt, (y - was.y) / dt];
-      const rate = Math.max(VIEW.catchUp, Math.hypot(vx, vy) / VIEW.behindMost);
+      // A stopped foot can settle by one art pixel on each axis. A relocation still needs the faster follow.
+      const distance = Math.hypot(x - was.x, y - was.y);
+      const speed = walking || distance > Math.SQRT2 ? distance / dt : 0;
+      const rate = Math.max(VIEW.catchUp, speed / VIEW.behindMost);
       const k = Math.exp(-rate * dt);
       // Behind a point that moves evenly, the view settles at its speed over the rate.
       after.x = x - vx / rate - (was.x - after.x - vx / rate) * k;
@@ -120,9 +146,15 @@ export class Follow {
       if (Math.abs(y - after.y) < 0.01) after.y = y;
       this.#close(x, y, walking, dt, clear);
     }
-    this.#apart.x = steady(this.#apart.x, after.x + this.#left.x - x);
-    this.#apart.y = steady(this.#apart.y, after.y + this.#left.y - y);
-    return { x: Math.round(x) + this.#apart.x, y: Math.round(y) + this.#apart.y };
+    return { x: after.x + this.#left.x, y: after.y + this.#left.y };
+  }
+
+  /** Snap the figure first, then put the origin a whole number of screen pixels from that pixel. */
+  origin(x: number, y: number, mid: Place, centre: Place, z: number, steering: boolean): Place {
+    return {
+      x: this.#x.origin(x, mid.x - centre.x, z, steering),
+      y: this.#y.origin(y, mid.y - centre.y, z, steering),
+    };
   }
 
   /**
