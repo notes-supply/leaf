@@ -25,6 +25,13 @@ export const IRON = ["#221d27", "#2e2a35", "#403b47", "#55505c", "#6c6672"] as c
  */
 export const LILAC = ["#2c2836", "#3e3650", "#5e5276", "#8f82ad", "#b9a6d9"] as const;
 /**
+ * The space-age line grades' cool whites (grades VII to IX), darkest first: the pale hull plates,
+ * the Star track and the clinical slab, and the dark of their gutters. Only lines wear them.
+ */
+export const HULL = ["#2a2f3d", "#4a5166", "#7d869c", "#b7c0d2", "#e9eef6"] as const;
+/** The space-age line grades' cyan light (grades VII and IX): a seam's light, the beam and its bright dash. */
+export const BEAM = ["#93cfd0", "#d6f6f5"] as const;
+/**
  * A cell's charge (tier 8), darkest first: the dull grey of a plain cell's tube, the pale middle of a
  * full one, and a lit pip, pale green-cream, which is how a charged cell's bars are read on a belt.
  */
