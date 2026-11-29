@@ -1,0 +1,51 @@
+/**
+ * Leaf's workers (`src/workers/platform.ts`): one that stops fails what it was asked and is put back,
+ * one stopped before it is ready is ended at once, and the database's checkpoints are a worker's.
+ */
+import { describe, expect, it } from "bun:test";
+import { join } from "node:path";
+
+import { Effect, Exit } from "effect";
+import { RpcClient, type RpcClientError } from "effect/rpc";
+
+import { pool } from "../src/workers/platform.ts";
+import { fakeBackend, testLeaf } from "./support.ts";
+import { Probe } from "./workers/probe.ts";
+
+const probes = pool(new URL("./workers/probe.ts", import.meta.url), 1);
+const asked = <A, E>(
+  ask: (client: RpcClient.FromGroup<typeof Probe, RpcClientError.RpcClientError>) => Effect.Effect<A, E>,
+) => Effect.runPromise(Effect.scoped(Effect.flatMap(RpcClient.make(Probe), ask)).pipe(Effect.provide(probes)));
+
+describe("Leaf's workers", () => {
+  it("fail what a worker that stops was asked, and ask another in its place", async () => {
+    const [stopped, after] = await asked((client) =>
+      Effect.all([Effect.exit(client.Exit()), client.Echo({ text: "again" }).pipe(Effect.timeout("10 seconds"))]),
+    );
+    expect(Exit.isFailure(stopped) && String(stopped.cause)).toContain("The worker stopped");
+    expect(after).toBe("again");
+  });
+
+  it("end a worker stopped before it is ready at once, not after the time it has to stop", async () => {
+    const began = performance.now();
+    await asked(() => Effect.void);
+    expect(performance.now() - began).toBeLessThan(900);
+  });
+
+  it("checkpoint a database on a disk every second, while Leaf's own connection syncs nothing", async () => {
+    const path = join(process.env["TMPDIR"] ?? "/tmp", `workers-${crypto.randomUUID()}.db`);
+    const leaf = testLeaf({ now: Date.now() }, fakeBackend().fetcher, { databasePath: path });
+    try {
+      expect(await leaf.query((sql) => sql`PRAGMA synchronous`)).toEqual([{ synchronous: 1 }]);
+      for (let k = 0; k < 50; k++)
+        // oxlint-disable-next-line no-await-in-loop -- one write after another, each its own commit
+        await leaf.query((sql) => sql`INSERT INTO awards (player_id, id, at) VALUES (${`p${k}`}, 'a', ${k})`);
+      await Bun.sleep(1500);
+      const metrics = await leaf.metrics();
+      expect(metrics).toMatch(/^leaf_database_checkpoint_seconds_count [1-9]/m);
+      expect(metrics).toMatch(/^leaf_database_log_pages_not_copied 0$/m);
+    } finally {
+      await leaf.dispose();
+    }
+  });
+});

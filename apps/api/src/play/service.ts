@@ -421,10 +421,7 @@ export class Play extends Context.Service<
       const whose = (ask: Ask) => ask.job.lane.jobs.find((job) => job.kind !== "tend" && !job.gone) ?? ask.job;
       /** The slice to run next, taken from those asked for (`nextSlice`). */
       const nextAsk = () => {
-        const weighed = asks.map((ask) => {
-          const job = whose(ask);
-          return { tend: job.kind === "tend", seq: job.seq };
-        });
+        const weighed = asks.map(whose).map((job) => ({ tend: job.kind === "tend", seq: job.seq }));
         const turn = nextSlice(weighed, waited, TEND_WAITS);
         if (turn === null) return undefined;
         waited = turn.waited;
@@ -708,12 +705,18 @@ export class Play extends Context.Service<
             : Effect.asVoid(batch(job, copy, { playerId: player, guest: copy.guest }, [], 0));
         });
 
-      /** Does a lane's jobs one at a time, in the order they came, and lets it go when its line is empty. */
+      /**
+       * Does a lane's jobs one at a time, in the order they came, each one waiting in line in a turn
+       * of the thread of its own (a crowd visiting one yard would otherwise hold it for all of their
+       * visits), and lets the lane go as soon as its line is empty: seen empty and let go in one step,
+       * so that a job that comes meanwhile is in its line or finds none.
+       */
       const drain = (lane: Lane) =>
         Effect.gen(function* () {
           for (let job = lane.jobs[0]; job !== undefined; job = lane.jobs[0]) {
             yield* job.run;
             lane.jobs.shift();
+            if (lane.jobs.length > 0) yield* Effect.yieldNow;
           }
           lanes.delete(lane.key);
           // A copy as stored is held for the state's next job.

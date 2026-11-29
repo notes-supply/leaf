@@ -6,6 +6,7 @@ import { Effect, FileSystem, Layer, String as Str } from "effect";
 import { SqlClient } from "effect/sql";
 
 import { AppConfig } from "./config.ts";
+import { BACKSTOP_PAGES, checkpointsOf } from "./workers/checkpoints.ts";
 
 const MIGRATIONS = join(import.meta.dir, "..", "migrations");
 
@@ -46,7 +47,10 @@ const adoptOldRecord = Effect.gen(function* () {
 /**
  * A SQLite database, open for the life of the layer, with its schema brought
  * up to date before anything uses it. `:memory:` gives a private, empty one,
- * which is what the tests use.
+ * which is what the tests use. A commit is written to the database's log but
+ * not synced, so no request waits on the disk; a worker checkpoints the log
+ * every second, which syncs it (`workers/checkpoints.ts`), and Leaf's own
+ * connection checkpoints only should the log grow past `BACKSTOP_PAGES`.
  *
  * Columns are snake_case in SQL and camelCase in code: `sql.insert` takes
  * camelCase objects, and queries name the columns they read as the code does
@@ -58,12 +62,16 @@ export const databaseAt = (filename: string) =>
       const sql = yield* SqlClient.SqlClient;
       // Off by default, for each connection. A reversal references the entry it undoes.
       yield* sql`PRAGMA foreign_keys = ON`;
+      yield* sql`PRAGMA synchronous = NORMAL`;
+      yield* sql`PRAGMA wal_autocheckpoint = ${sql.literal(String(BACKSTOP_PAGES))}`;
       yield* adoptOldRecord;
       yield* SqliteMigrator.run({ loader: SqliteMigrator.fromFileSystem(MIGRATIONS) });
     }),
   ).pipe(
     Layer.provide(BunServices.layer),
     Layer.provideMerge(SqliteClient.layer({ filename, transformQueryNames: Str.camelToSnake })),
+    // Once the schema is up to date; a database in memory has no log.
+    (database) => (filename === ":memory:" ? database : checkpointsOf(filename).pipe(Layer.provideMerge(database))),
   );
 
 /** The database file the settings name, its directory created when missing. */
