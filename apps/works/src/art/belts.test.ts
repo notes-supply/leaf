@@ -7,12 +7,26 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { SORTER } from "@sequoia-leaf/factory";
+import { INK } from "@sequoia-leaf/kit/palette.ts";
+
 import { beltBytes, withKeptCanvases } from "../../test/belt-bytes.ts";
 import * as belts from "./belts.ts";
 
 /** Its own copy of `belts.ts`, whose kept tiles no other test's stand-in canvases painted. */
 const own: typeof belts = await import(`./belts.ts?pin=${Date.now()}`);
-import { hoodOf } from "./machines.ts";
+import { gradedTop, hoodOf } from "./hoods.ts";
+import { LINE_LOOKS } from "./line-looks.ts";
+import { chevron } from "./track.ts";
+
+/** A tile's bytes as `withKeptCanvases` kept them. */
+const stillBytes = (c: unknown): Uint8ClampedArray => {
+  if (!(typeof c === "object" && c !== null && "bytes" in c && c.bytes instanceof Uint8ClampedArray))
+    throw new Error("not kept");
+  return c.bytes;
+};
+const rgbHex = (b: Uint8ClampedArray, at: number): string =>
+  `#${[0, 1, 2].map((k) => (b[at + k] ?? 0).toString(16).padStart(2, "0")).join("")}`;
 
 /** `beltBytes` of each look, as c5d11e7c's `belts.ts` painted them with `marks = 0`. */
 const BEFORE = {
@@ -38,7 +52,40 @@ describe("a line's look", () => {
     expect(new Set(looks).size).toBe(9);
   });
 
-  test("a tunnel's hood is the third grade's through grade VII and the Star look from grade VIII", () => {
-    expect([1, 2, 3, 4, 5, 6, 7, 8, 9].map(hoodOf)).toEqual([0, 1, 2, 2, 2, 2, 2, 3, 3]);
+  test("a straight running east of grades IV to IX is its approved look (round 9), row for row at every step", () => {
+    const wrong = withKeptCanvases(() => {
+      const out: string[] = [];
+      for (const [k, look] of LINE_LOOKS.entries())
+        for (let step = 0; step < belts.STEPS; step++) {
+          const bytes = stillBytes(own.beltTile(own.arms(2, 0, 1, 0), 0, step, own.woodOf(k + 4)));
+          for (let v = 0; v < 16; v++)
+            for (let u = 0; u < 16; u++) {
+              const want =
+                v === 0 || v === 15
+                  ? null
+                  : v === 1 || v === 14
+                    ? INK
+                    : look(u, v, step, (at = 0) => chevron(u, v, 0, step, at));
+              const at = (v * 16 + u) * 4;
+              const got = bytes[at + 3] === 0 ? null : rgbHex(bytes, at);
+              if (got !== (want === null ? null : want.toLowerCase()))
+                out.push(`grade ${k + 4} step ${step} (${u}, ${v})`);
+            }
+        }
+      return out;
+    });
+    expect(wrong.slice(0, 5)).toEqual([]);
+  });
+
+  test("a sorter's board keeps the colours of the thing it shows at every grade", () => {
+    // Its picture is handed back untouched; only a splitter's or joiner's arrowheads take a grade's light.
+    const board = withKeptCanvases(() => document.createElement("canvas"));
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9].map((grade) => gradedTop(board, grade, SORTER) === board)).toEqual(
+      Array.from({ length: 9 }, () => true),
+    );
+  });
+
+  test("a tunnel's hood is in its run's era: wood, brass, iron to grade V, then electric, hull and Star track", () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9].map(hoodOf)).toEqual([0, 1, 2, 2, 2, 4, 5, 6, 5]);
   });
 });

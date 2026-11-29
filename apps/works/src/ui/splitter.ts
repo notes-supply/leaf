@@ -2,11 +2,11 @@
  * A splitter's own part of its card: its three ways out round its picture, as they lie in the yard,
  * each a button that moves it on a step (`ways.ts`).
  */
-import { type Dir, LEFT, RIGHT } from "@sequoia-leaf/factory";
+import { type Dir, LEFT, RIGHT, SPLITTER } from "@sequoia-leaf/factory";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-import { beltTile, woodOf } from "../art/belts.ts";
+import { beltTile, gradedTop, woodOf } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
 import { FLAG_AT } from "../art/machines.ts";
 import { pic } from "./parts.ts";
@@ -55,7 +55,7 @@ export function splitterWays(
   const { c: tile, g } = makeCanvas(shared.width, shared.height);
   g.drawImage(shared, 0, 0);
   [d, LEFT[d], RIGHT[d]].forEach((side, k) => {
-    const head = art.m.heads[k]?.[d];
+    const head = gradedTop(art.m.heads[k]?.[d], grade, SPLITTER);
     if (head && ((ways.arms >> (side * 2)) & 3) === 2) g.drawImage(head, 0, 0);
   });
   [d, LEFT[d], RIGHT[d]].forEach((side, k) => {

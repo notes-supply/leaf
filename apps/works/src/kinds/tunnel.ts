@@ -4,7 +4,7 @@ import { STONE } from "@sequoia-leaf/kit/palette.ts";
 import { makeCanvas, must } from "@sequoia-leaf/kit/util.ts";
 
 import { type Arms, arms, beltTile, withArm, woodOf } from "../art/belts.ts";
-import { hoodOf } from "../art/machines.ts";
+import { hoodOf } from "../art/hoods.ts";
 import { carries, feeds } from "./carrier.ts";
 import type { Hold, KindPage } from "./kind.ts";
 

@@ -8,19 +8,28 @@
  */
 
 import { ACROSS, CARRY, type Dir } from "@sequoia-leaf/factory";
-import { BARK, CREAM, GOLD, GREEN, INK, SKY, WATER } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, CREAM, GOLD, INK, SKY, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { paint } from "@sequoia-leaf/kit/pix.ts";
 import { clamp } from "@sequoia-leaf/kit/util.ts";
 
-import { CLAY, IRON, LILAC } from "./pal.ts";
+export { gradedTop, hoodOf } from "./hoods.ts";
+import { LINE_LOOKS } from "./line-looks.ts";
+import { CLAY, IRON } from "./pal.ts";
+import { along, bedIn, chevron, railIn, wayOf } from "./track.ts";
 
 export const TILE = 16;
 /** How many steps the march has before it comes round: a chevron every tile, a slat every four pixels. */
 export const STEPS = 16;
 /** How far across its tile a thing moves in a tick on a belt, tunnel, splitter, joiner or sorter of each grade. */
 export const ALONG = CARRY.map((pace) => pace / ACROSS);
-/** Visual slat march speed per grade: exact up to 1 tile/tick, smoothly compressed above to prevent strobing. */
-export const MARCH = ALONG.map((a) => (a <= 1 ? a : 1 + Math.log2(a) * 0.2));
+/**
+ * How far a line's look marches in a tick, in tiles, by grade: as fast as things on it up to grade
+ * IV (three quarters of a tile), then a little faster each grade, 0.825 to 1.025 of a tile, so that
+ * at 60 frames a second nothing in a look moves more than a third of its own repeat in a frame: its
+ * plates and bands (8 pixels) and its travelling dashes (16 pixels, at twice the march) never seem to
+ * stand still or run backwards. The things on a line still move at their grade's own pace (`ride`).
+ */
+export const MARCH = ALONG.map((a, grade) => (grade <= 4 ? a : 0.825 + (grade - 5) * 0.05));
 
 /** For each side of a tile (east, south, west, north): no arm, an arm things come in along, one they leave by, or a way out that is shut. */
 export type Arm = 0 | 1 | 2 | 3;
@@ -45,36 +54,21 @@ interface Wood {
   railLit: string;
   /** How many pixels apart its slats are: 4, or 8 for plates wide enough not to seem to run backwards at a tile a tick. */
   every: number;
-  /** Slats two pixels wide, the leading one this colour (a highlight); one pixel wide where unsaid. */
-  slatWide?: string;
-  /** Its rails wound: every other two pixels along them this colour. */
-  coil?: string;
-  /** A lit line along the inside of each rail, on the bed's edge. */
-  lit?: string;
-  /** A line down the middle of the run, under the chevron. */
-  centre?: string;
 }
 /**
- * What lines are drawn in, by `tier` (`woodOf` gives a grade's). The first four are the looks lines
- * had before there were nine grades, kept to the pixel: 0 plain slats, grade I; 1 the lighter slats
- * of grade I's button; 2 iron rollers on an iron bed between brass rails, grade III; 3 waxed boards,
- * pale, grade II. Then grades IV to IX in order, for now grade III's iron with the rails, their lit
- * edge and the chevron in one colour a grade (copper, steel white, deep blue, pale blue, lilac,
- * green). The optional parts (`slatWide`, `coil`, `lit`, `centre`) are there for the final looks.
+ * What lines of grades I to III are drawn in, by `tier` (`woodOf` gives a grade's), kept to the
+ * pixel as they were before there were nine grades: 0 plain slats, grade I; 1 the lighter slats of
+ * grade I's button; 2 iron rollers on an iron bed between brass rails, grade III; 3 waxed boards,
+ * pale, grade II. Past them, `tier` 4 to 9 are grades IV to IX, each a look of its own (`LINE_LOOKS`).
  */
-const IRON_BED = { bed: IRON[1], slat: IRON[3], every: 4 } as const;
 const WOODS: readonly Wood[] = [
   { bed: BARK[0], slat: BARK[1], mark: BARK[3], rail: BARK[2], railLit: BARK[3], every: 4 },
   { bed: BARK[0], slat: BARK[2], mark: GOLD[0], rail: BARK[3], railLit: BARK[4], every: 4 },
   { bed: IRON[1], slat: IRON[3], mark: GOLD[1], rail: GOLD[0], railLit: GOLD[1], every: 4 },
   { bed: BARK[1], slat: BARK[3], mark: GOLD[1], rail: BARK[4], railLit: GOLD[0], every: 4 },
-  { ...IRON_BED, mark: CLAY[3], rail: CLAY[1], railLit: CLAY[3] },
-  { ...IRON_BED, mark: CREAM, rail: IRON[4], railLit: CREAM },
-  { ...IRON_BED, mark: WATER[3], rail: WATER[1], railLit: WATER[2] },
-  { ...IRON_BED, mark: CREAM, rail: WATER[2], railLit: WATER[3] },
-  { ...IRON_BED, mark: LILAC[4], rail: LILAC[2], railLit: LILAC[3] },
-  { ...IRON_BED, mark: CREAM, rail: GREEN[2], railLit: GREEN[4] },
 ];
+/** Every `tier` a line is drawn in: the woods, then the looks. */
+const TIERS = WOODS.length + LINE_LOOKS.length;
 const WOOD_BY_GRADE = [0, 0, 3, 2, 4, 5, 6, 7, 8, 9] as const;
 /** What a belt, splitter, joiner or sorter of a grade is drawn in, in the yard: `tier` for `beltTile`. */
 export const woodOf = (grade: number): number => WOOD_BY_GRADE[clamp(grade, 0, WOOD_BY_GRADE.length - 1)] ?? 0;
@@ -95,28 +89,13 @@ export const PAINTS = [
 
 const HALF = 5;
 
-/** How far along its own run a pixel is, counted the way things travel there. */
-const along = (x: number, y: number, way: number): number =>
-  way === 0 ? x : way === 1 ? y : way === 2 ? 15 - x : 15 - y;
 /** How far a point `k` of the way out to a side is from the middle of the tile, across and down. */
 const edge = (side: number, k: number): number => (side === 0 ? 8 * k : side === 2 ? -8 * k : 0);
 const edgeY = (side: number, k: number): number => (side === 1 ? 8 * k : side === 3 ? -8 * k : 0);
 const cache = new Map<number, HTMLCanvasElement>();
 
-/** A pixel of a rail: lit along the top and the left of the bed, wound where the wood says. */
-function railAt(wood: Wood, x: number, y: number): string {
-  if (wood.coil && ((x + y) >> 1) % 2 === 1) return wood.coil;
-  return x + y < 15 ? wood.railLit : wood.rail;
-}
-/** Whether a pixel is on the middle line of a run going `way`. */
-const centred = (x: number, y: number, way: number): boolean => Math.abs((way % 2 === 0 ? y : x) - 7.5) < 1;
-/** A pixel of the bed, `k` along from the last slat: its lit edge, its middle line, a slat, or bare. */
-function bedAt(wood: Wood, k: number, rim: boolean, middle: boolean): string {
-  if (wood.lit && rim) return wood.lit;
-  if (k === 0) return wood.slatWide ?? wood.slat;
-  if (k === 1 && wood.slatWide) return wood.slat;
-  return wood.centre && middle ? wood.centre : wood.bed;
-}
+/** A pixel of the bed of grades I to III, `k` along from the last slat. */
+const slatAt = (wood: Wood, k: number): string => (k === 0 ? wood.slat : wood.bed);
 
 /**
  * A belt tile. `main` is the way the middle of the tile carries things; `step` is how far the
@@ -125,11 +104,12 @@ function bedAt(wood: Wood, k: number, rim: boolean, middle: boolean): string {
  * most eight times those of one with no way shut.
  */
 export function beltTile(a: Arms, main: Dir, step: number, tier: number, tint = 0): HTMLCanvasElement {
-  const key = (((a * 4 + main) * STEPS + step) * WOODS.length + tier) * 7 + tint;
+  const key = (((a * 4 + main) * STEPS + step) * TIERS + tier) * 7 + tint;
   const had = cache.get(key);
   if (had) return had;
   const wood = WOODS[tier] ?? WOODS[0];
   if (!wood) throw new Error("no belt wood");
+  const look = LINE_LOOKS[tier - WOODS.length];
   const hue = PAINTS[tint - 1];
   const arm = (side: number): boolean => armAt(a, side) === 1 || armAt(a, side) === 2;
   // Which arm, if any, a pixel's bed belongs to: 0 to 3 for a side, 4 for the middle, -1 for none.
@@ -167,29 +147,27 @@ export function beltTile(a: Arms, main: Dir, step: number, tier: number, tint = 
       for (let dx = -1; dx <= 1; dx++) if (part(clamp(x + dx, 0, 15), clamp(y + dy, 0, 15)) < 0) return true;
     return false;
   };
-  const tile = paint(TILE, TILE, (x, y) => {
-    const shut = bar(x, y);
-    if (shut) return shut;
-    const p = part(x, y);
-    if (p < 0) {
-      if (near(x, y, 1)) {
-        // Paint is lit along the top and the left of the bed, whichever way the belt runs.
-        if (hue) return bed(x + 1, y) || bed(x, y + 1) || bed(x + 1, y + 1) ? hue.lit : hue.dim;
-        return railAt(wood, x, y);
-      }
-      return near(x, y, 2) ? INK : null;
-    }
+  const isBed = (x: number, y: number): boolean => part(x, y) >= 0;
+  const armOf = (side: number): number => armAt(a, side);
+  /** A pixel next to the bed: its rail, or the paint, lit along the top and the left whichever way the belt runs. */
+  const edgeAt = (x: number, y: number): string | null => {
+    if (!near(x, y, 1)) return near(x, y, 2) ? INK : null;
+    if (hue) return bed(x + 1, y) || bed(x, y + 1) || bed(x + 1, y + 1) ? hue.lit : hue.dim;
+    if (look) return railIn(look, isBed, x, y, step);
+    return x + y < 15 ? wood.railLit : wood.rail;
+  };
+  const bedAt = (x: number, y: number, p: number): string => {
     if (hue && brim(x, y)) return hue.dim;
+    if (look) return bedIn(look, armOf, main, p, x, y, step);
     // An arm that things come in along runs the other way from the side it is on.
-    const way = p === 4 ? main : armAt(a, p) === 1 ? (p + 2) % 4 : p;
-    const s = along(x, y, way);
-    if (p === 4 || way === main) {
-      // The chevron: a small arrowhead, one to a tile, pointing the way of the run.
-      const across = Math.abs((way === 0 || way === 2 ? y : x) - 7.5);
-      const k = (((s - step) % STEPS) + STEPS) % STEPS;
-      if (across < 3 && (k === 2 - Math.floor(across) || (across < 1 && k === 3))) return wood.mark;
-    }
-    return bedAt(wood, (((s - step) % wood.every) + wood.every) % wood.every, !hue && brim(x, y), centred(x, y, way));
+    const way = p === 4 ? main : wayOf(armOf, p);
+    // The chevron: a small arrowhead, one to a tile, pointing the way of the run.
+    if ((p === 4 || way === main) && chevron(x, y, way, step)) return wood.mark;
+    return slatAt(wood, (((along(x, y, way) - step) % wood.every) + wood.every) % wood.every);
+  };
+  const tile = paint(TILE, TILE, (x, y) => {
+    const p = part(x, y);
+    return bar(x, y) ?? (p < 0 ? edgeAt(x, y) : bedAt(x, y, p));
   });
   cache.set(key, tile);
   return tile;
