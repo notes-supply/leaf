@@ -7,11 +7,14 @@ import {
   isItem,
   item,
   ITEM_INFO,
+  JOINER,
   kind,
   KIND_INFO,
   type KindName,
   NONE,
   numeral,
+  SORTER,
+  SPLITTER,
 } from "@sequoia-leaf/factory";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
@@ -106,11 +109,11 @@ function line(art: Art, grade: number): HTMLCanvasElement {
   const belt = beltTile(STRAIGHT[0] ?? 0, 0, 5, woodOf(grade), 0);
   const tiles = [
     belt,
-    meetingTile(SPLITS[0] ?? 0, 0, art.m.splitter[0], grade),
+    meetingTile(SPLITS[0] ?? 0, 0, art.m.splitter[0], grade, SPLITTER),
     belt,
-    meetingTile(JOINS[0] ?? 0, 0, art.m.joiner[0], grade),
+    meetingTile(JOINS[0] ?? 0, 0, art.m.joiner[0], grade, JOINER),
     belt,
-    meetingTile(SORTS[0] ?? 0, 0, art.sorter(0, NONE), grade),
+    meetingTile(SORTS[0] ?? 0, 0, art.sorter(0, NONE), grade, SORTER),
     belt,
   ];
   tiles.forEach((tile, k) => g.drawImage(tile, k * 16, 0));
@@ -201,18 +204,21 @@ function grades(art: Art): Entry[] {
   for (const grade of LINE_GRADES) {
     out.push({
       name: `${at(grade)}, splitters`,
-      pics: WAYS.map((dir) => meetingTile(SPLITS[dir] ?? 0, dir, m.splitter[dir], grade)),
+      pics: WAYS.map((dir) => meetingTile(SPLITS[dir] ?? 0, dir, m.splitter[dir], grade, SPLITTER)),
     });
-    out.push({ name: "joiners", pics: WAYS.map((dir) => meetingTile(JOINS[dir] ?? 0, dir, m.joiner[dir], grade)) });
+    out.push({
+      name: "joiners",
+      pics: WAYS.map((dir) => meetingTile(JOINS[dir] ?? 0, dir, m.joiner[dir], grade, JOINER)),
+    });
     out.push({
       name: "sorters",
-      pics: WAYS.map((dir) => meetingTile(SORTS[dir] ?? 0, dir, art.sorter(dir, NONE), grade)),
+      pics: WAYS.map((dir) => meetingTile(SORTS[dir] ?? 0, dir, art.sorter(dir, NONE), grade, SORTER)),
     });
     out.push({ name: "in a line", pics: [line(art, grade)] });
   }
   head("The sorter: not set, and set, each way; the cart stop: waiting, loaded, under, gone, back");
   const sorter = (dir: Dir, thing: number): HTMLCanvasElement =>
-    meetingTile(SORTS[dir] ?? 0, dir, art.sorter(dir, thing), 1);
+    meetingTile(SORTS[dir] ?? 0, dir, art.sorter(dir, thing), 1, SORTER);
   out.push({ name: "not set", pics: WAYS.map((dir) => sorter(dir, NONE)) });
   for (const name of ["plank", "ore", "lantern", "timber"] as const)
     out.push({ name: `set to ${ITEM_INFO[item(name)]?.many}`, pics: WAYS.map((dir) => sorter(dir, item(name))) });

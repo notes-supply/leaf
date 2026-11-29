@@ -7,6 +7,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { SORTER } from "@sequoia-leaf/factory";
 import { INK } from "@sequoia-leaf/kit/palette.ts";
 
 import { beltBytes, withKeptCanvases } from "../../test/belt-bytes.ts";
@@ -14,7 +15,7 @@ import * as belts from "./belts.ts";
 
 /** Its own copy of `belts.ts`, whose kept tiles no other test's stand-in canvases painted. */
 const own: typeof belts = await import(`./belts.ts?pin=${Date.now()}`);
-import { hoodOf } from "./hoods.ts";
+import { gradedTop, hoodOf } from "./hoods.ts";
 import { LINE_LOOKS } from "./line-looks.ts";
 import { chevron } from "./track.ts";
 
@@ -74,6 +75,14 @@ describe("a line's look", () => {
       return out;
     });
     expect(wrong.slice(0, 5)).toEqual([]);
+  });
+
+  test("a sorter's board keeps the colours of the thing it shows at every grade", () => {
+    // Its picture is handed back untouched; only a splitter's or joiner's arrowheads take a grade's light.
+    const board = withKeptCanvases(() => document.createElement("canvas"));
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9].map((grade) => gradedTop(board, grade, SORTER) === board)).toEqual(
+      Array.from({ length: 9 }, () => true),
+    );
   });
 
   test("a tunnel's hood is in its run's era: wood, brass, iron to grade V, then electric, hull and Star track", () => {

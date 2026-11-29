@@ -14,6 +14,7 @@ import {
   LEFT,
   NONE,
   RIGHT,
+  SPLITTER,
 } from "@sequoia-leaf/factory";
 import { BARK, CREAM, GOLD, GREEN, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
@@ -260,7 +261,7 @@ export function makeArt(land: Land): Art {
     sign: signMaker(),
     notes: boardNotes(),
     sorter,
-    waysIn: meeting(arms(2, 2, 1, 1), headsOn(m, [0, 2]), 1),
+    waysIn: meeting(arms(2, 2, 1, 1), headsOn(m, [0, 2]), 1, SPLITTER),
     icon: icons({ m, item, sorter, depot: bm(DEPOT_PIC, 0, 0).c }),
   };
 }

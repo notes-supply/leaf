@@ -53,7 +53,7 @@ const tops = new WeakMap<HTMLCanvasElement, (HTMLCanvasElement | undefined)[]>()
 export function gradedTop(
   pic: HTMLCanvasElement | undefined,
   grade: number,
-  kind: number = SPLITTER,
+  kind: number,
 ): HTMLCanvasElement | undefined {
   // A sorter's board holds a thing's picture, which keeps its own colours.
   const t = kind === SPLITTER || kind === JOINER ? (TINT_OF[grade] ?? -1) : -1;
