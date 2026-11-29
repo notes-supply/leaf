@@ -6,7 +6,7 @@ import type { Dir } from "@sequoia-leaf/factory";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { type Arms, arms, beltTile, TILE, woodOf } from "./belts.ts";
-import type { Machines } from "./machine-art.ts";
+import type { Machines } from "./machines.ts";
 
 /** A piece of belt running east, with nothing on it, in a line's colour or in none. */
 export const bare = (tint = 0): HTMLCanvasElement => beltTile(arms(2, 0, 1, 0), 0, 5, 1, tint);

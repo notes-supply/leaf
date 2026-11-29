@@ -27,7 +27,7 @@ import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { CREAM, INK } from "@sequoia-leaf/kit/palette.ts";
 import { penOn } from "@sequoia-leaf/kit/pix.ts";
 import { PER_MINUTE, perMinute, whole } from "@sequoia-leaf/kit/say.ts";
-import type { Scope } from "@sequoia-leaf/kit/scope.ts";
+import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { widthOf } from "@sequoia-leaf/kit/text.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
@@ -220,7 +220,7 @@ function prices(g: CanvasRenderingContext2D, y: Yard): void {
   }
 }
 
-function mapView(_art: Art, host: HTMLElement, life: Scope): () => void {
+function mapView(_art: Art, host: HTMLElement): () => void {
   const plan = (mapPlan ??= makePlan(MAP));
   const c = el("canvas", "k-px map", { "aria-label": "Map of the yard" });
   const g = must(c.getContext("2d"), "2d context");
@@ -248,6 +248,7 @@ function mapView(_art: Art, host: HTMLElement, life: Scope): () => void {
     const y = S.world;
     const { land } = y;
     const W = land.w;
+    fit();
     g.clearRect(0, 0, c.width, c.height);
     g.drawImage(paintPlan(plan, y, layout(y)), 0, 0);
     overPlan(pen, plan, y, 0, 0);
@@ -314,9 +315,7 @@ function mapView(_art: Art, host: HTMLElement, life: Scope): () => void {
   };
 
   // What the map listens to and asks for is held while it is up, and let go once it has gone.
-  life.observe(host, "size", fit);
-  life.on(window, "resize", fit);
-  fit();
+  const life = scope();
   mapPress(life, c, {
     tap,
     // Beside the yard, a drag moves the camera with it.
@@ -329,11 +328,15 @@ function mapView(_art: Art, host: HTMLElement, life: Scope): () => void {
 
   // The marks fade and come back, and the frame follows the camera: drawn each frame, while the map is up.
   const frame = (): void => {
+    if (!c.isConnected) {
+      life.close();
+      return;
+    }
     draw();
     life.frame(frame);
   };
   life.frame(frame);
-  return () => undefined;
+  return draw;
 }
 
 // ---------- trouble ----------
@@ -449,7 +452,7 @@ function needsView(_art: Art, host: HTMLElement): () => void {
 
 // ---------- the sheet ----------
 
-const BUILD: Readonly<Record<View, (art: Art, host: HTMLElement, life: Scope) => () => void>> = {
+const BUILD: Readonly<Record<View, (art: Art, host: HTMLElement) => () => void>> = {
   map: mapView,
   trouble: troubleView,
   needs: needsView,
@@ -463,7 +466,7 @@ const open = (): boolean => S.panel === "depot";
  * that is up. What it gives brings it up to date: the row (there only with a second plot), the view
  * (in a yard of one plot, the third), and what the view shows.
  */
-export function sheet(art: Art, body: HTMLElement, life: Scope): () => void {
+export function sheet(art: Art, body: HTMLElement): () => void {
   body.classList.add("views");
   const slot = el("div", "walk-slot");
   const tabs = el("div", "k-tabs", { role: "tablist" });
@@ -479,7 +482,6 @@ export function sheet(art: Art, body: HTMLElement, life: Scope): () => void {
   }
   const host = el("div", "view k-scroll");
   body.append(slot, tabs, host);
-  const shown = life.turns();
   let up: View | null = null;
   let refresh: (() => void) | null = null;
   return () => {
@@ -491,7 +493,7 @@ export function sheet(art: Art, body: HTMLElement, life: Scope): () => void {
       host.replaceChildren();
       host.dataset.view = want;
       host.scrollTop = 0;
-      refresh = BUILD[want](art, host, shown(want));
+      refresh = BUILD[want](art, host);
       for (const [v, tab] of pressed) tab.setAttribute("aria-selected", String(v === want));
     }
     refresh?.();

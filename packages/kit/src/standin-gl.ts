@@ -56,7 +56,6 @@ export class FakeCard {
   /** The longest side a texture may have. */
   most = 4096;
   readonly batches: SentBatch[] = [];
-  writes = 0;
   readonly copied: Copied[] = [];
   /** The textures alive, by their numbers, each with its size. */
   readonly textures = new Map<number, Texture>();
@@ -113,26 +112,14 @@ export class FakeCard {
       this.textures.set(t.id, t);
       return t;
     };
-    let bound = { bytes: new ArrayBuffer(0) };
-    let cx = 0,
-      cy = 0;
     const known: Record<string, unknown> = {
       isContextLost: () => this.#lost,
       getParameter: (name: string) => (name === "MAX_TEXTURE_SIZE" ? this.most : 0),
       getShaderParameter: () => this.refuses !== "compile",
-      getProgramParameter: () => this.refuses === null,
+      getProgramParameter: () => this.refuses !== "link",
       createShader: () => ({}),
       createProgram: () => ({}),
-      createBuffer: () => ({ bytes: new ArrayBuffer(0) }),
-      bindBuffer: (_target: unknown, buffer: typeof bound) => {
-        bound = buffer;
-      },
-      uniform2f: (name: string, x: number, y: number) => {
-        if (name === "uOrigin") {
-          cx = x;
-          cy = y;
-        }
-      },
+      createBuffer: () => ({}),
       createVertexArray: () => ({}),
       getUniformLocation: (_program: unknown, name: string) => name,
       linkProgram: () => void this.programs++,
@@ -157,15 +144,8 @@ export class FakeCard {
       uniform3f: (name: string, x: number, y: number, r: number) => {
         if (name === "uDisc") this.#disc = [x, y, r];
       },
-      bufferData: (_target: unknown, data: Float32Array | number, _usage: unknown, _from: number, floats: number) => {
-        bound.bytes =
-          typeof data === "number"
-            ? new ArrayBuffer(data)
-            : new Uint8Array(data.buffer, data.byteOffset, floats * 4).slice().buffer;
-      },
-      bufferSubData: (_target: unknown, offset: number, data: Float32Array, from: number, count: number) => {
-        new Uint8Array(bound.bytes).set(new Uint8Array(data.buffer, from * 4, count * 4), offset);
-        this.writes++;
+      bufferData: (_target: unknown, data: Float32Array, _usage: unknown, _from: number, floats: number) => {
+        this.#sent = new Uint8Array(data.buffer, data.byteOffset, floats * 4).slice().buffer;
       },
       drawArraysInstanced: (_mode: unknown, _first: number, _corners: number, boxes: number) => {
         if (this.#lost) return;
@@ -174,7 +154,7 @@ export class FakeCard {
           onto: this.#onto?.tex?.id ?? null,
           blend: this.#blend,
           disc: this.#disc,
-          boxes: read(bound.bytes, boxes, cx, cy),
+          boxes: read(this.#sent, boxes),
         });
       },
     };
@@ -188,10 +168,11 @@ export class FakeCard {
             : () => undefined,
     });
   }
+  #sent: ArrayBuffer = new ArrayBuffer(0);
 }
 
 /** The boxes of a batch, read back out of the bytes sent. */
-function read(bytes: ArrayBuffer, boxes: number, cx: number, cy: number): SentBox[] {
+function read(bytes: ArrayBuffer, boxes: number): SentBox[] {
   const floats = new Float32Array(bytes);
   const shorts = new Uint16Array(bytes);
   return Array.from({ length: boxes }, (_, n) => {
@@ -199,8 +180,8 @@ function read(bytes: ArrayBuffer, boxes: number, cx: number, cy: number): SentBo
     const s = (n * BYTES) / 2 + 8;
     const part = (k: number): number => (shorts[s + k] ?? 0) / 65535;
     return {
-      x: (floats[f] ?? 0) - cx,
-      y: (floats[f + 1] ?? 0) - cy,
+      x: floats[f] ?? 0,
+      y: floats[f + 1] ?? 0,
       w: floats[f + 2] ?? 0,
       h: floats[f + 3] ?? 0,
       sx: shorts[s] ?? 0,

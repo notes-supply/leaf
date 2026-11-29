@@ -303,16 +303,13 @@ describe("the view going with the figure", () => {
     for (const b of behind) expect(b).toBeLessThanOrEqual(9);
   });
 
-  test("settled walking advances by the same distance each frame at each display rate", () => {
-    for (const hz of [60, 120, 144, 240]) {
-      const f = new Follow();
-      f.track(0, 0, 0, false, clear);
-      let last = 0;
-      for (let k = 1; k <= hz * 3; k++) {
-        const now = f.track((100 * k) / hz, 0, 1 / hz, true, clear)?.x ?? 0;
-        if (k > hz * 2) expect(now - last).toBeCloseTo(100 / hz, 5);
-        last = now;
-      }
+  test("keeps a whole number of pixels from the pixel the figure is drawn on", () => {
+    const f = new Follow();
+    f.track(100.3, 50.6, 0, false, clear);
+    for (let k = 1; k < 90; k++) {
+      const x = 100.3 + k * 1.07;
+      const at = f.track(x, 50.6, 1 / 60, true, clear);
+      expect(Number.isInteger((at?.x ?? 0) - Math.round(x))).toBe(true);
     }
   });
 

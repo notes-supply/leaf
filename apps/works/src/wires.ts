@@ -5,24 +5,21 @@
  * lie on is drawn for each, and so is darker.
  */
 
-import { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { CREAM, GOLD } from "@sequoia-leaf/kit/palette.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
-import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { hash } from "@sequoia-leaf/kit/util.ts";
 
 import type { Box } from "./art/ground.ts";
 import { isSpark } from "./era.ts";
 import type { Layout } from "./layout.ts";
 import { S } from "./state.ts";
-import { WirePoints } from "./wire-points.ts";
 
 const WIRE = "#2a1519";
 /** How solid a line is drawn. */
 const FAINT = 0.6;
 
 /** A line between two pylons: each pixel along its sag in the yard's pixels, and the box they lie in. */
-export interface Line {
+interface Line {
   readonly xs: Int16Array;
   readonly ys: Int16Array;
   readonly x0: number;
@@ -53,20 +50,7 @@ const shows = (line: Line, view: Box): boolean =>
 /** The lines of the yard, kept until where they are made fast changes. */
 export class Wires {
   #of: Layout | null = null;
-  #points: WirePoints | null = null;
   #ends = "";
-  get bytes(): number {
-    return this.#points?.bytes ?? 0;
-  }
-  async open(canvas: HTMLCanvasElement, p: Painter, sc: Scope): Promise<void> {
-    const restore = async (): Promise<void> => {
-      this.#points = null;
-      const card = canvas.getContext("webgl2");
-      if (card) this.#points = await WirePoints.open(card, sc);
-    };
-    p.restored(() => void restore());
-    await restore();
-  }
   #lines: Line[] = [];
 
   /** The lines of a layout: strung again only when its ends are not those of the layout before. */
@@ -89,9 +73,7 @@ export class Wires {
   draw(g: Pen, view: Box, L: Layout, corner: { x: number; y: number }): void {
     // The glint is gold, or from the Spark era cream.
     const glint = isSpark(S.world) ? CREAM : GOLD[2];
-    const lines = this.#strung(L);
-    if (this.#points && g instanceof Painter) return this.#points.draw(g, lines, view, corner, S.t * 0.7, glint);
-    lines.forEach((line, n) => {
+    this.#strung(L).forEach((line, n) => {
       if (!shows(line, view)) return;
       // The glint starts from a different place on every line, by where the line is on the screen.
       const at = hash((L.wires[n * 4] ?? 0) - view.x + corner.x, (L.wires[n * 4 + 1] ?? 0) - view.y + corner.y, 9);

@@ -88,8 +88,7 @@ import { type Answered, openPlay, type Play, type Trouble } from "@sequoia-leaf/
 import { balance } from "@sequoia-leaf/kit/purse.ts";
 import { joinVisit, type LiveRoom } from "@sequoia-leaf/kit/realtime.ts";
 
-import { runOn } from "./catch-up.ts";
-import { commanded, keepCounts } from "./counters.ts";
+import { beginCounts, commanded, counting, keepCounts, noteTick } from "./counters.ts";
 import { beyondReach } from "./figure/reach.ts";
 import { S } from "./state.ts";
 import { askDue, leafOf, type Link, type LinkEvent, type Room, type RoomEvent, roomStep, step } from "./sync.ts";
@@ -342,22 +341,21 @@ function hearDid(rev: number, did: readonly unknown[], answer: unknown, ids?: re
  * False when the copy is not Leaf's yard: told after it had passed the tick (from then on it is held
  * further behind), a command it refuses, or a check that differs.
  */
-function followTo(f: Follow, w: Yard, to: number, until: number): boolean | null {
+function followTo(f: Follow, w: Yard, to: number): boolean {
   for (let batch = f.told[0]; batch !== undefined; batch = f.told[0]) {
-    for (let c = batch.acts[batch.done]; c !== undefined; c = batch.acts[batch.done]) {
+    for (let c = batch.acts[batch.done]; c !== undefined; c = batch.acts[++batch.done]) {
       if (c.tick > to) return true;
       if (c.tick < w.tick) return late(f, w.tick - c.tick);
-      if (!runOn(w, c.tick, until)) return null;
       f.upTo = batch.rev;
+      // Run on to it a tick at a time where there are growers or pads, so their counts miss none (`runOn`).
+      runOn(w, c.tick);
       if ("refused" in play(w, c)) return unlike(f);
       commanded(w);
-      batch.done++;
-      if (performance.now() >= until) return null;
     }
     const { after } = batch;
     if (after.tick > to) return true;
     if (after.tick < w.tick) return late(f, w.tick - after.tick);
-    if (!runOn(w, after.tick, until)) return null;
+    runOn(w, after.tick);
     f.told.shift();
     f.counts.batches++;
     if (check(w) !== after.check || !hear(w, after.hung)) return unlike(f);
@@ -545,12 +543,21 @@ export function doNow(act: Act): Did {
 /** Pays the till into the ledger, and puts away the letter about a time away. */
 export const collect = (): Did => doNow({ do: "collect" });
 
-/** Runs only as far as one frame can afford, including a visitor's commands at their own ticks. */
-function forward(w: Yard, tick: number): boolean {
-  const until = performance.now() + 2;
-  const followed = follow ? followTo(follow, w, tick, until) : true;
-  if (followed === false) giveWay();
-  return followed === true && runOn(w, tick, until);
+/**
+ * Runs the copy on to `tick`; where it has growers or launch pads, a tick at a time, each noted for
+ * what the page counts of them (`counters.ts`).
+ */
+function runOn(w: Yard, tick: number): void {
+  if (!counting(w)) {
+    stepTo(w, tick);
+    return;
+  }
+  beginCounts(w);
+  for (let was = -1; w.tick < tick && w.tick !== was;) {
+    was = w.tick;
+    stepTo(w, w.tick + 1);
+    if (w.tick !== was) noteTick(w);
+  }
 }
 
 /**
@@ -572,9 +579,12 @@ export function runYard(now: number): News[] {
     return [];
   }
   // A visit does what Leaf told it was done, each at its tick, on the way.
-  const caught = forward(w, tick);
+  if (follow && !followTo(follow, w, tick)) {
+    giveWay();
+    return [];
+  }
+  runOn(w, tick);
   shown = w.tick;
-  if (!caught) return drain(w);
   // A yard standing still (its owner away eight hours) holds Leaf's clock with it from the frame it
   // stops in, as Leaf does, until they act.
   if (w.tick >= stillAt(w)) base = { clock: w.tick, at: now };

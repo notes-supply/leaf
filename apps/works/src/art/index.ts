@@ -18,7 +18,6 @@ import {
 import { BARK, CREAM, GOLD, GREEN, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
 import { whole } from "@sequoia-leaf/kit/say.ts";
-import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
 import { hash, makeCanvas, must, vnoise } from "@sequoia-leaf/kit/util.ts";
 
@@ -27,8 +26,7 @@ import type { Parts } from "../kinds/kind.ts";
 import { arms, TILE } from "./belts.ts";
 import { type Ground, makeGround } from "./ground.ts";
 import { type ItemArt, makeItems, makePlain } from "./items.ts";
-import type { Machines } from "./machine-art.ts";
-import { makeMachines } from "./machines.ts";
+import { type Machines, makeMachines } from "./machines.ts";
 import { headsOn, meeting } from "./meeting.ts";
 import { bush, fern, trunk } from "./nature.ts";
 import { bm, DEEP, spr, type Sprite } from "./pal.ts";
@@ -96,19 +94,15 @@ function undergrowth(land: Land): Under[][] {
 }
 
 /** Each redwood's trunk, drawn from its north-west tile, its foot at the bottom of its second row. */
-function* redwoods(land: Land): Generator<void, Art["trunks"]> {
-  const out: Art["trunks"] = [];
-  for (const [tree, tiles] of land.trees.entries()) {
+const redwoods = (land: Land): Art["trunks"] =>
+  land.trees.flatMap((tiles, tree) => {
     const first = tiles[0];
-    if (first === undefined) continue;
+    if (first === undefined) return [];
     const tx = first % land.w;
     const ty = Math.floor(first / land.w);
     const s = trunk(12, 70, 3 + tx * 1.3 + ty * 0.7, 58, 30);
-    out.push({ s, x: (tx + 1) * TILE, y: (ty + 2) * TILE - 1, tree });
-    yield;
-  }
-  return out;
-}
+    return [{ s, x: (tx + 1) * TILE, y: (ty + 2) * TILE - 1, tree }];
+  });
 
 /** Where the corner of a redwood's shade is, from its foot. */
 export const SHADE = { x: -TILE - 6, y: -4 } as const;
@@ -241,19 +235,15 @@ function icons(parts: Parts): Art["icon"] {
   };
 }
 
-function* paintArt(land: Land): Generator<void, Art> {
-  const m = yield* makeMachines();
-  yield;
+export function makeArt(land: Land): Art {
+  const m = makeMachines();
   const item = makeItems();
-  yield;
   const sorter = sorterTops(makePlain());
-  yield;
-  const trunks = yield* redwoods(land);
   return {
     ground: makeGround(land),
     item,
     m,
-    trunks,
+    trunks: redwoods(land),
     shade: rootShade(),
     growth: [
       bush(18, 12, 301, WILD),
@@ -273,30 +263,4 @@ function* paintArt(land: Land): Generator<void, Art> {
     waysIn: meeting(m, arms(2, 2, 1, 1), headsOn(m, [0, 2]), 1),
     icon: icons({ m, item, sorter, depot: bm(DEPOT_PIC, 0, 0).c }),
   };
-}
-
-/** Synchronous art for a sheet or a test. */
-export function makeArt(land: Land): Art {
-  const parts = paintArt(land);
-  for (let next = parts.next(); ; next = parts.next()) if (next.done) return next.value;
-}
-
-/** On a page, give input and layout a turn while painting the yard's art for the first time. */
-export function openArt(land: Land, sc: Scope): Promise<Art> {
-  const parts = paintArt(land);
-  return new Promise((done, reject) => {
-    const paint = (): void => {
-      try {
-        const until = performance.now() + 4;
-        do {
-          const part = parts.next();
-          if (part.done) return done(part.value);
-        } while (performance.now() < until);
-        sc.after(0, paint);
-      } catch (error) {
-        reject(error);
-      }
-    };
-    paint();
-  });
 }

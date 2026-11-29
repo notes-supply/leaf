@@ -405,8 +405,8 @@ const BUILD: Record<PanelId, (art: Art, body: HTMLElement, life: Scope) => () =>
   orders,
   board,
   tier: (_art, body) => tierScreen(body),
-  research: (_art, body, life) => researchScreen(body, life),
-  depot: sheet,
+  research: (_art, body) => researchScreen(body),
+  depot: (art, body) => sheet(art, body),
   power: powerBook,
 };
 const HEAD: Record<PanelId, () => Node> = {
@@ -443,7 +443,6 @@ export function openPanel(id: PanelId): void {
   // The control the focus is on, outside the panel; from inside one panel to another, the first's.
   const from = document.activeElement;
   if (from instanceof HTMLElement && from !== document.body && !p.contains(from)) opener = from;
-  const switching = !p.hidden;
   p.hidden = true;
   p.classList.toggle("full", FULL.has(id));
   p.replaceChildren();
@@ -464,19 +463,15 @@ export function openPanel(id: PanelId): void {
   p.append(body);
   open?.life.close();
   const life = scope();
+  open = { refresh: BUILD[id](theArt, body, life), life };
+  open.refresh();
   p.hidden = false;
   // The focus goes into the panel, so the next Tab is in it and not along the toolbar; the control it
   // was on (the book's button, most often) has it back when the panel shuts.
-  life.frame(() =>
-    life.after(0, () => {
-      if (document.activeElement === from || document.activeElement === document.body) x.focus({ preventScroll: true });
-    }),
-  );
-  if (switching) replay(p, "slide");
-  else p.classList.add("slide");
+  x.focus({ preventScroll: true });
+  replay(p, "slide");
   sfx.open();
   document.body.classList.add("panel-open");
-  open = { refresh: BUILD[id](theArt, body, life), life };
   panelHooks.changed();
 }
 
@@ -485,7 +480,6 @@ export function closePanel(): void {
   S.panel = null;
   const inside = $("panel").contains(document.activeElement);
   $("panel").hidden = true;
-  $("panel").classList.remove("slide");
   $("panel").replaceChildren();
   if (inside && opener?.isConnected) opener.focus({ preventScroll: true });
   opener = null;
