@@ -7,7 +7,7 @@ import { TILE } from "./art/belts.ts";
 import type { Art } from "./art/index.ts";
 import { pageOf } from "./kinds/index.ts";
 import type { Layout } from "./layout.ts";
-import { cameFrom, dirAt } from "./tiles.ts";
+import { dirAt, loadByte } from "./tiles.ts";
 
 const COLS = 32;
 interface Icon {
@@ -120,7 +120,7 @@ export class Cargo {
     if (flags & 12) this.lapping = true;
     this.loads[at] = n + 1;
     this.loads[at + 1] = prog;
-    this.loads[at + 2] = cameFrom(w, i) | (dir << 2);
+    this.loads[at + 2] = loadByte(w, i, dir);
     this.loads[at + 3] = this.#sizes[n] ?? 0;
     if (prog >= 8 && (flags & 3) !== 1) this.blocked.push(i);
   }

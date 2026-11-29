@@ -44,10 +44,10 @@ void main() {
     else if (uMode == 4) icon = load.g == 255u ? int(load.r) : 0;
     else if (load.g != 255u && load.r > 0u) {
       float prog = min(1.0, float(load.g) / 8.0 + (load.g < 8u ? uLead * along[vGrade] : 0.0));
-      uint hood = f.b & 3u;
-      if (!((hood == 1u && prog > 0.5) || (hood == 2u && prog < 0.5))) icon = int(load.r);
+      bool under = prog > 0.5 ? (load.b & 32u) != 0u : prog < 0.5 && (load.b & 16u) != 0u;
+      if (!under) icon = int(load.r);
       ivec2 dims = ivec2(int(load.a & 15u) + 1, int(load.a >> 4u) + 1);
-      int side = prog < 0.5 ? int(load.b & 3u) : int(load.b >> 2u);
+      int side = prog < 0.5 ? int(load.b & 3u) : int((load.b >> 2u) & 3u);
       vec2 centre = floor(vec2(8.5) + vec2(edge[side]) * (8.0 * abs(2.0 * prog - 1.0)));
       size = vec2(dims);
       offset = centre - vec2(dims / 2) - vec2(0,1);
