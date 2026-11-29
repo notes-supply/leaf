@@ -36,6 +36,18 @@ function kept(y: F.Yard, v?: number): F.Yard {
 }
 
 describe("line grades in order", () => {
+  test("a goal counted as done by a higher one gives everything it unlocks, not its line grade alone", () => {
+    // Wound lines done without Brass fittings, as a yard could before the grades were chained.
+    const y = F.create({ seed: 3 });
+    const without = new Set(
+      ["brassfittings", "lines4", "launchlines", "tarlines", "gatherer4"].map((id) => F.goal(id)),
+    );
+    y.done = F.ALL_GOALS.filter((g) => !without.has(g));
+    F.reopen(y);
+    // Brass fittings also opens grade 3 gatherers.
+    expect(F.locked(y.open, { build: F.GATHERER, grade: 3 })).toBeNull();
+  });
+
   test("each line grade's goal needs the one below it", () => {
     const below = LINE_LADDER.slice(1).map((id, k) => [
       id,

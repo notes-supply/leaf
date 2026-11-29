@@ -573,7 +573,9 @@ export function openOf(goals: readonly Goal[]): Open {
   const recipes = Uint8Array.from(ALL_ITEMS, (n) => (LOCKED.has(n) ? 0 : 1));
   const plots = new Uint8Array(PLOT_IDS.length);
   let tools = 0;
-  const unlocks = [START, ...goals.flatMap((g) => GOALS[g]?.unlocks ?? [])];
+  // From every goal that counts as done, a line grade's below a higher one included (`ladderDone`):
+  // such a goal gives all it unlocks, not its grade alone (Brass fittings also grades the gatherer).
+  const unlocks = [START, ...GOALS.flatMap((info, g) => (done[g] === 1 ? (info.unlocks ?? []) : []))];
   for (const u of unlocks) for (const k of u.kinds ?? []) kinds[kind(k)] = 1;
   for (const u of unlocks) {
     // A grade opens a kind only once the kind itself is unlocked: the wax grades the sorter before
