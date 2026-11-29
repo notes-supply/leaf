@@ -53,11 +53,15 @@ export interface Loop {
 }
 
 /**
- * Runs `frame` with the time and the step since the last frame, in seconds, paced as the header
+ * Runs `frame` with the time, the step since the last frame in seconds, and whether the page is resting, as the header
  * says, from `wake` until `stop` or until `sc` closes. The next frame is asked for before this one
  * runs: a fault in one is told to the console and the game goes on.
  */
-export function paced(sc: Scope, frame: (now: number, dt: number) => void, at: Watched = page()): Loop {
+export function paced(
+  sc: Scope,
+  frame: (now: number, dt: number, resting: boolean) => void,
+  at: Watched = page(),
+): Loop {
   let touched = at.now();
   let last = 0;
   let on = false;
@@ -81,7 +85,7 @@ export function paced(sc: Scope, frame: (now: number, dt: number) => void, at: W
     last = t;
     ask();
     watchFrame(t, fullRate && !resting);
-    frame(t, dt);
+    frame(t, dt, resting);
   }
   const touch = (): void => {
     touched = at.now();

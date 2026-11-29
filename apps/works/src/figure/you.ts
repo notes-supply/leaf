@@ -13,7 +13,7 @@ import { bake, type Body, FOOT_X, FOOT_Y, lookFor, paintSkin, posed, skinFigure 
 import { makeCanvas, must } from "@sequoia-leaf/kit/util.ts";
 
 import type { Ground } from "../art/ground.ts";
-import { S } from "../state.ts";
+import { S, seenFrom } from "../state.ts";
 import { Character } from "./character.ts";
 import { dot, Dust, floorOf } from "./dust.ts";
 import { SHADE } from "./feel.ts";
@@ -187,10 +187,10 @@ export function drawYou(put: Put, cx: number, cy: number): void {
     const r = (ring.width - 3) / 2;
     put(ring, Math.round(bound.x) - r - 1 - cx, Math.round(bound.y) - r - 1 - cy, bound.y - TILE_PX);
   }
-  const [x, foot] = [Math.round(c.x), Math.round(c.y)];
+  const [x, foot] = [seenFrom(c.drawX), seenFrom(c.drawY)];
   put(shadeOf(c.lift > 2), x - 4 - cx, foot - 2 - cy, c.y - 3);
   const frame = posed(y.body, c.way, c.pose);
-  if (frame) put(frame, x - FOOT_X - cx, Math.round(c.y - c.lift) - FOOT_Y - cy, c.y);
+  if (frame) put(frame, x - FOOT_X - cx, seenFrom(c.drawY - c.lift) - FOOT_Y - cy, c.y);
   for (const b of y.dust?.bits ?? []) {
     const size = Dust.sizeOf(b);
     const inset = (b.size - size) / 2;

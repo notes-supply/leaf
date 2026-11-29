@@ -40,6 +40,7 @@ import {
   toolOf,
 } from "./hand.ts";
 import { pageOf } from "./kinds/index.ts";
+import { resolution } from "./resolution.ts";
 import type { Nudge } from "./teach.ts";
 
 /**
@@ -324,24 +325,26 @@ export function gradeInHand(k: Kind): number {
 }
 /** The grade the tool in hand builds at: 1 for a tool that builds nothing. */
 export const handGrade = (): number => (builds(S.tool) ? gradeInHand(S.tool) : 1);
-/**
- * Where the camera is drawn from, along one way, in the yard's pixels: on a whole pixel of the
- * screen. That is a whole pixel of the yard, but for a step of the plan, where a screen pixel is
- * several of the yard's.
- */
-export const seenFrom = (cam: number): number =>
-  S.view.z >= 1 ? Math.round(cam) : Math.round(cam * S.view.z) / S.view.z;
+/** World coordinates on the physical display's pixel grid, shared by the camera, pointer and overlays. */
+export function seenFrom(v: number): number {
+  const s = resolution.grid(S.view.z);
+  return Math.round(v * s) / s;
+}
+
+/** Carry the old screen origin when changing the grid, including when waking onto a finer one. */
+export const eyeX = (): number => resolution.origin.x + seenFrom(S.cam.x - resolution.from.x);
+export const eyeY = (): number => resolution.origin.y + seenFrom(S.cam.y - resolution.from.y);
 
 /** A point on the page as a point in the yard, in the yard's pixels. */
 export function toYard(pageX: number, pageY: number): Pt {
   const k = S.view.dpr / S.view.z;
-  return { x: pageX * k + seenFrom(S.cam.x), y: pageY * k + seenFrom(S.cam.y) };
+  return { x: pageX * k + eyeX(), y: pageY * k + eyeY() };
 }
 
 /** A point in the yard as a point on the page. */
 export function toPage(x: number, y: number): Pt {
   const k = S.view.z / S.view.dpr;
-  return { x: (x - seenFrom(S.cam.x)) * k, y: (y - seenFrom(S.cam.y)) * k };
+  return { x: (x - eyeX()) * k, y: (y - eyeY()) * k };
 }
 
 /** The tile a point on the page is over. */
