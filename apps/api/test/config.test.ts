@@ -43,6 +43,7 @@ describe("settings", () => {
       playWorkers: 1,
       activity: undefined,
       leafRole: undefined,
+      notesChannel: undefined,
     });
   });
 
@@ -56,6 +57,15 @@ describe("settings", () => {
     expect(readSettings({ ...app, LEAF_ACTIVITY_BOT_TOKEN: "t0ken", LEAF_ROLE_ID: "12345678" }).leafRole?.roleId).toBe(
       "12345678",
     );
+  });
+
+  it("posts the patch notes to #leafing-in-the-wind only with the Activity's bot", () => {
+    const app = { LEAF_ACTIVITY_CLIENT_ID: "1576204968619417712", LEAF_ACTIVITY_CLIENT_SECRET: "s3cret" };
+    expect(readSettings(app).notesChannel).toBeUndefined();
+    expect(readSettings({ ...app, LEAF_ACTIVITY_BOT_TOKEN: "t0ken" }).notesChannel).toBe("1576702583634919647");
+    expect(
+      readSettings({ ...app, LEAF_ACTIVITY_BOT_TOKEN: "t0ken", LEAF_NOTES_CHANNEL_ID: "12345678" }).notesChannel,
+    ).toBe("12345678");
   });
 
   it("has the raid in a Discord call with both of its variables, its secret kept out of print, and none with one", () => {

@@ -55,6 +55,8 @@ COPY packages/raid packages/raid
 COPY packages/factory packages/factory
 COPY packages/town packages/town
 COPY packages/pulls packages/pulls
+# The patch notes, which Leaf posts to Discord as each comes out (apps/api/src/announce/notes.ts).
+COPY apps/town/notes apps/town/notes
 COPY --from=pages /app/public /app/public
 
 # The database lives in /data, which production mounts as a volume. Creating

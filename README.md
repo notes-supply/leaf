@@ -1726,6 +1726,14 @@ as OpenTofu configuration. What the Coolify app is set up with:
   `packages/core/src/rules.ts` with each change to the rates, so the card says
   what changed. Like the other secrets, it is set by hand in Coolify, runtime
   only, and kept out of `infra/`.
+- **The patch notes in Discord.** With the bot's token (`LEAF_ACTIVITY_BOT_TOKEN`),
+  Leaf's bot posts each patch note (`apps/town/notes/<id>.json`, which the image
+  carries) to `LEAF_NOTES_CHANNEL_ID` (#leafing-in-the-wind by default) once its
+  `at` has come, checking at start and every minute. Notes due before
+  `NOTES_FROM` (30 November 2026) are never posted. Each is one message, kept in
+  `announcements` as `note:<id>` and edited when the note's words change, never
+  posted again; a Leaf claims the row before it posts, so two Leafs in a deploy
+  post it once. A post Discord refuses is logged and tried again the next minute.
 - **The network alias `sequoia-leaf`**, so other services on the server can
   reach it at `http://sequoia-leaf:3000`.
 - **The domain `https://leaf.seqwawa.com`**. Its DNS record points straight at

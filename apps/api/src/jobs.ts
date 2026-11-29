@@ -3,6 +3,7 @@ import { Cause, Clock, type Duration, Effect, Layer, Match, Option, Ref, Schedul
 
 import { runAchievementSync } from "./achievements/run.ts";
 import { Visits } from "./activity/visits.ts";
+import { NOTES_DIR, postNotes, readNotes } from "./announce/notes.ts";
 import { announce } from "./announce/publish.ts";
 import { rateCard } from "./announce/rate-card.ts";
 import { copiedLast, type CopyFailed, copyNewest, Offsite, RETRY } from "./backup/offsite.ts";
@@ -183,6 +184,20 @@ const leafRoles = step(
   LeafRole.use((role) => role.catchUp),
 );
 
+/**
+ * Posts each new patch note to Discord once it is out, and edits one whose words changed
+ * (`announce/notes.ts`). The notes change only with a deploy, so they are read once, as Leaf starts;
+ * notes that do not read are logged, and none are posted until a deploy that reads.
+ */
+const patchNotes = Effect.gen(function* () {
+  const notes = yield* readNotes(NOTES_DIR).pipe(
+    Effect.catch((error) =>
+      Effect.as(Effect.logError("Reading the patch notes failed: none are posted to Discord", error), []),
+    ),
+  );
+  return step("patch_notes", "Posting the patch notes to Discord (it is tried again next minute)", postNotes(notes));
+});
+
 /** Works out again where each state stands whose standing was not worked out from it as stored. */
 const restanding = step("restand", "Working out where states stand", restandAll);
 
@@ -195,7 +210,7 @@ const everyMinute = <R>(job: Effect.Effect<void, never, R>, after: Duration.Inpu
 
 /**
  * What Leaf does every minute, for as long as it runs: the two feed syncs,
- * snapshots and offsite copies, closing silent visits, the Leaf role, and from its second minute tending the
+ * snapshots and offsite copies, closing silent visits, the Leaf role, the patch notes in Discord, and from its second minute tending the
  * games' states and working out again where they stand, each on its own. An offsite copy can take minutes; the syncs, the deep sync at minute 17, and snapshots carry
  * on meanwhile.
  */
@@ -207,6 +222,7 @@ export const EveryMinute = Layer.merge(
       yield* everyMinute(yield* snapshots);
       yield* everyMinute(silentVisits);
       yield* everyMinute(leafRoles);
+      yield* everyMinute(yield* patchNotes);
       // A minute after Leaf starts: one starting beside one stopping, as in a deploy, does not tend against it.
       yield* everyMinute(tending, "1 minute");
       // As late: until then the one stopping finds its standings as it left them, and what it writes keeps when each was reached.
@@ -263,6 +279,7 @@ export const Startup = Layer.effectDiscard(
         offsite_bucket: config.offsite?.bucket ?? null,
         awards_feed: config.sierraUrl ?? null,
         rate_card: config.ratesWebhook !== undefined,
+        notes_channel: config.notesChannel ?? null,
       }),
     );
     if (config.backendToken === undefined) {

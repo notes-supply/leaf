@@ -76,6 +76,8 @@ export interface Settings {
   readonly activity: Activity | undefined;
   /** The role Leaf's bot gives Leaf players in the guild's Discord (`discord/roles.ts`), when the bot's token is set. */
   readonly leafRole: LeafRoleAt | undefined;
+  /** The Discord channel Leaf's bot posts each new patch note to (`announce/notes.ts`), when the bot's token is set. */
+  readonly notesChannel: string | undefined;
 }
 
 /** Where the Leaf role is: the guild's Discord server, and the role in it. */
@@ -200,10 +202,14 @@ export const settings: Config.Config<Settings> = Config.all({
   // Sequoia's Discord server, and the role Leaf players have in it.
   leafRoleGuild: Config.schema(Snowflake, "LEAF_ROLE_GUILD_ID").pipe(Config.withDefault("1030187086722109570")),
   leafRoleId: Config.schema(Snowflake, "LEAF_ROLE_ID").pipe(Config.withDefault("1576702762731831416")),
+  // #leafing-in-the-wind, in Sequoia's server.
+  notesChannel: Config.schema(Snowflake, "LEAF_NOTES_CHANNEL_ID").pipe(Config.withDefault("1576702583634919647")),
 }).pipe(
   Config.map((read): Settings => {
     const { databasePath, endpoint, bucket, accessKeyId, secretAccessKey, activityClientId: clientId } = read;
     const clientSecret = read.activityClientSecret;
+    // The bot is the Activity's: what it does is done only where there is a bot.
+    const bot = clientId !== undefined && clientSecret !== undefined && read.activityBotToken !== undefined;
     const offsite =
       endpoint !== undefined && bucket !== undefined && accessKeyId !== undefined && secretAccessKey !== undefined
         ? { endpoint, bucket, accessKeyId, secretAccessKey }
@@ -240,11 +246,8 @@ export const settings: Config.Config<Settings> = Config.all({
               botToken: read.activityBotToken,
               origin: `https://${clientId}.discordsays.com`,
             },
-      // The bot that gives the role is the Activity's: there is a role only where there is a bot.
-      leafRole:
-        clientId === undefined || clientSecret === undefined || read.activityBotToken === undefined
-          ? undefined
-          : { guildId: read.leafRoleGuild, roleId: read.leafRoleId },
+      leafRole: bot ? { guildId: read.leafRoleGuild, roleId: read.leafRoleId } : undefined,
+      notesChannel: bot ? read.notesChannel : undefined,
     };
   }),
 );
