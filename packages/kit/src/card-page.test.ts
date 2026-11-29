@@ -2,9 +2,9 @@
  * The card on the stand-in page (`standin.ts`), through the page's own deck: a card drawn again
  * stays where it is, the same node on the page, so it is never on the page without its place.
  */
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
-import { canvasCard, close, deck, moveCard, pick, pinnedBeside, refresh, register } from "./card.ts";
+import { canvasCard, close, deck, moveCard, pick, pinnedBeside, point, refresh, register, surface } from "./card.ts";
 import { el } from "./dom.ts";
 import { aPage, type Part } from "./standin.ts";
 
@@ -50,6 +50,45 @@ describe("a card drawn again", () => {
       expect(cards(page.body)).toEqual([card]);
       expect(card.style.transform).toBe(place);
       expect(words(card)).toContain(`Holds ${i}`);
+    }
+  });
+  test("a framed canvas replaces a hover in one draw and moves the same card without measuring it", () => {
+    const page = shown.page;
+    if (!page) throw new Error("no page");
+    const target = el("canvas");
+    const observer = Object.getOwnPropertyDescriptor(globalThis, "ResizeObserver");
+    Object.defineProperty(globalThis, "ResizeObserver", {
+      configurable: true,
+      value: class {
+        observe(): void {}
+        disconnect(): void {}
+      },
+    });
+    surface(target, true);
+    const render = spyOn(deck.view, "render");
+    try {
+      register("gauge", (id) => ({ name: `Gauge ${id}` }));
+      point("gauge:1", 600, 300, 32, 32);
+      const [card] = cards(page.body);
+      if (!card) throw new Error("no card");
+      const rect = spyOn(card, "getBoundingClientRect");
+      const place = card.style.transform;
+      point("gauge:1", 580, 300, 32, 32);
+      expect(cards(page.body)[0]).toBe(card);
+      expect(card.style.transform).not.toBe(place);
+      expect(rect).not.toHaveBeenCalled();
+      render.mockClear();
+      point("gauge:2", 580, 300, 32, 32);
+      expect(render.mock.calls.map(([o]) => o?.stack)).toEqual([["gauge:2"]]);
+      expect(cards(page.body).map(words)).toEqual([expect.stringContaining("Gauge 2")]);
+      point(null, 0, 0);
+      expect(cards(page.body)).toEqual([]);
+    } finally {
+      point(null, 0, 0);
+      render.mockRestore();
+      surface(target);
+      if (observer) Object.defineProperty(globalThis, "ResizeObserver", observer);
+      else Reflect.deleteProperty(globalThis, "ResizeObserver");
     }
   });
   test("as a sheet, after it passed by as a floating card, keeps no floating place on its node", () => {

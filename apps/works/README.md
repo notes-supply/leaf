@@ -63,8 +63,8 @@ bun test                         # the screen's own questions, the yard on a sta
   Escape steps back one stage of whatever is in hand.
 - **Undo undoes only what Leaf did** (`undos.ts`, one value), and only while what it touched stands
   as it was just after. Pressed before Leaf has answered, it waits for Leaf, then undoes or says why not.
-- **The mouse points at what is under it now** (`input.ts`): worked out again when the yard moves
-  under it, and resting on nothing while it moves, so no card comes up for what passes beneath.
+- **The mouse points at what is under it now** (`input.ts`): each frame uses the current camera to place the
+  highlight and the card, including when the yard moves under a still pointer.
 - **The kit's pinned card is the one source of the tile the yard marks** (`S.picked` reads it). Taking
   up a tool closes it, and so does taking away what it is about.
 - **Prices are judged in one place:** `doNow`, with the purse as it is at that moment.
@@ -114,6 +114,8 @@ bun build tour.html --outdir <site>/works-tour      # then /play/works-tour/tour
 - `bun apps/works/review/check-renderer.ts` checks pixels from the ground, machine, belt and carried
   brick in Chromium using SwiftShader and then Canvas 2D. To try the fallback in the Works, open
   it with `?painter=2d`.
+- `review/motion.ts`: on a fresh page, await `checkMotion(60)` or `checkMotion(144)` to check cards and
+  outlines on every frame of a walk, drag and zoom. `motion(hz)` returns counts and failed frames.
 - `review/gallery.ts`: a yard with every graded piece at each grade, working and not.
 - `review/sheet-page.ts`: the art laid out with names (`?sheet=machines`, `items`, `grades`).
 - `?meter` on any page: frames a second, the longest frame, and milliseconds a frame by part (the
