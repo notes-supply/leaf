@@ -1,6 +1,6 @@
 import type { MinecraftId, PlayerId } from "@sequoia-leaf/core";
 import { ENDLESS_WAYS } from "@sequoia-leaf/raid/content/endless.ts";
-import { Context, type Redacted, Schema } from "effect";
+import { Context, Schema } from "effect";
 import {
   HttpApi,
   HttpApiEndpoint,
@@ -11,6 +11,7 @@ import {
   OpenApi,
 } from "effect/http-api";
 
+import type { Asker } from "../backend/requests.ts";
 import type { DiscordId } from "../wire.ts";
 import {
   BadOrigin,
@@ -108,8 +109,11 @@ export interface Identity {
   /** Whether their session was signed in inside a Discord call: Leaf makes no draw for it, wherever it asks from. */
   readonly inCall: boolean;
   readonly admin: boolean;
-  /** The session they came with, to ask the backend something as them (`/v1/game/requests`). */
-  readonly session: Redacted.Redacted;
+  /**
+   * Who the backend's reward queue is asked as for them (`/v1/game/requests`): their website session,
+   * or, with Leaf's own session, their linked Minecraft account; null when they have none.
+   */
+  readonly asker: Asker | null;
 }
 
 export class CurrentIdentity extends Context.Service<CurrentIdentity, Identity>()("leaf/api/CurrentIdentity") {}

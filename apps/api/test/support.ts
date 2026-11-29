@@ -393,6 +393,8 @@ export interface Backend {
   awards: (from: number, to: number) => unknown;
   /** The answer to anything under `/api`, the routes asked with a member's own session. */
   api: (request: Request) => Response | Promise<Response>;
+  /** The answer to anything under `/internal/leaf/members/`, asked with Leaf's token for an account. */
+  members: (request: Request) => Response | Promise<Response>;
   /** The answer to redeeming a Discord-only sign-in's one-time code, by the code. */
   proofs: Record<string, () => Response>;
   /** The path of every request it was sent, in order. */
@@ -406,6 +408,7 @@ export function fakeBackend(sessions: Record<string, () => Response> = {}): { ba
     credits: () => ({ raids: [], wars: [] }),
     awards: () => ({ awards: [] }),
     api: () => new Response("not found", { status: 404 }),
+    members: () => new Response("not found", { status: 404 }),
     proofs: {},
     calls: [],
   };
@@ -429,6 +432,9 @@ export function fakeBackend(sessions: Record<string, () => Response> = {}): { ba
     }
     if (path.startsWith("/api/")) {
       return Promise.resolve(backend.api(request));
+    }
+    if (path.startsWith("/internal/leaf/members/")) {
+      return Promise.resolve(backend.members(request));
     }
     const proof = /^\/internal\/leaf\/discord-proofs\/(.+)$/.exec(path)?.[1];
     if (proof !== undefined && request.headers.get("Authorization") === "Bearer internal-token") {
@@ -459,8 +465,10 @@ export interface Queued {
 export const LE_OFFER = { leaf_per_le: 200, minimum: 32 } as const;
 
 /**
- * A stand-in for the backend's reward queue (`/api/reward-queue`) for one member, signed in as
- * `token`, as `Backend.api`: it says whether they may pay Leaf for a request as the backend does, and
+ * A stand-in for the backend's reward queue for one member, as `Backend.api` and `Backend.members`:
+ * asked as the member's website session `token` (`/api/reward-queue`), or by Leaf's token for their
+ * account and Discord account (`/internal/leaf/members/<uuid>/requests`), as for a player Leaf signed
+ * in itself. Either way it says whether they may pay Leaf for a request as the backend does, and
  * makes one as the backend does, by buying it from Leaf's own purchase route (`leaf`, as the backend
  * reaches it) before it answers, and cancelling it there when Leaf refuses. Aspects and tomes cost
  * 3,000 Leaf each, and LE as `LE_OFFER` says. Its refusals carry the backend's words.
@@ -472,11 +480,19 @@ export function rewardQueue(
 ): { readonly queued: Queued; readonly api: (request: Request) => Promise<Response> } {
   const queued: Queued = { days: 30, waiting: new Set(), ahead: 1 };
   const PRICE = 3000;
+  const forLeaf = `/internal/leaf/members/${player}/requests`;
   const api = async (request: Request): Promise<Response> => {
-    if (request.headers.get("Authorization") !== `Bearer ${token}`) {
+    const url = new URL(request.url);
+    const asLeaf = url.pathname.startsWith(forLeaf);
+    const authorized = asLeaf
+      ? request.headers.get("Authorization") === "Bearer internal-token" &&
+        url.searchParams.get("discord_id") === discordOf(player)
+      : request.headers.get("Authorization") === `Bearer ${token}`;
+    if (!authorized) {
+      // The backend's session gate, which answers in its own words, not the queue's.
       return Response.json({ code: "token_invalid", message: "Invalid token" }, { status: 401 });
     }
-    const path = new URL(request.url).pathname;
+    const path = asLeaf ? `/api/reward-queue${url.pathname.slice(forLeaf.length) || "/requests"}` : url.pathname;
     if (path === "/api/reward-queue/eligibility") {
       return Response.json({
         eligible: false,
