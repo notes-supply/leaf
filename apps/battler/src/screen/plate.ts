@@ -2,17 +2,18 @@
  * The plate over a figure, laid out as TFT's unit frame: a badge for its level joined to the left
  * end of one ink-framed bar, and what it holds under the bar. The same while planning and in a fight.
  *
- * - **The badge**: a square on its point, 9 by 9 with its ink edge, in the level's metal (bronze for
+ * - **The badge**: a square on its point, 7 by 7 with its ink edge, in the level's metal (bronze for
  *   one star, silver for two, gold for three), lit on its top-left sides and shaded on its
- *   bottom-right, a dark hole in its middle. Its right point is the bar's left frame and its middle
- *   row the bar's lower health row, so it stands a row taller than the bar at the top and its lower
- *   point rests on the held row's edge. A summon has none.
+ *   bottom-right, a dark pixel in its middle. Its right point is the bar's left frame and its middle
+ *   row the bar's lower health row, so it stands a row taller than the bar at the top and meets the
+ *   bar's bottom edge over the held row. A summon has none.
  * - **The bar**: an ink frame round health (2 rows, the colour of its side, a tick every 250), a dark
- *   row, and mana (1 row; dark for a figure with none). The frame reaches under the badge's lower
- *   right side, so badge and bar are one piece. Badge and bar together are as wide as three held
- *   items (19), a pixel short of a hex, so two neighbours' plates never touch; a boss's bar is 12 wider.
+ *   row, and mana (1 row; dark for a figure with none). The frame reaches under the badge's right
+ *   sides, so badge and bar are one piece. The bar is 16 wide (14 columns of health), making the
+ *   whole plate 22 wide: neighbours' bars and held rows never touch, with only the badge's left tip
+ *   reaching 2 pixels into a same-row neighbour's edge; a boss's bar is 12 wider.
  * - **What it holds**: each item's own picture in a small box sharing its ink edge with the next,
- *   under the bar from its left end. Two or three are wider than the bar, so they run left under the
+ *   under the bar from its left end. One or two sit cleanly under the bar; three run left under the
  *   badge, as TFT's do, ending at the bar's right end.
  *
  * On the bench, the badge and what it holds and no bar, as nothing there has health to show; the
@@ -54,18 +55,18 @@ export interface Plate {
   readonly pop?: { readonly up: number };
 }
 
-/** How wide a plate is: three held boxes sharing their edges, a pixel short of a hex. */
-export const PLATE_W = heldWide(3);
 /** The badge, a square on its point, edge and all. */
-export const BADGE = 9;
-/** The bar with its frame, its left frame the badge's right point, so badge and bar make a plate; and a boss's, 12 wider. */
-export const BAR_W = PLATE_W - BADGE + 1;
+export const BADGE = 7;
+/** The bar with its frame (14 columns of health inside), its left frame the badge's right point; and a boss's, 12 wider. */
+export const BAR_W = 16;
 export const BIG_BAR_W = BAR_W + 12;
+/** How wide a plate is: badge and bar sharing one ink column at their join. */
+export const PLATE_W = BADGE - 1 + BAR_W;
 /** The bar's rows: frame, health, health, a dark row, mana, frame. */
 export const BAR_H = 6;
 /** How far the badge's top stands over the bar's: its middle row is the bar's lower health row. */
-const BADGE_UP = 2;
-/** How many columns of the frame reach left under the badge's lower right side. */
+const BADGE_UP = 1;
+/** How many columns of the frame reach left under the badge's right sides. */
 const UNDER = 2;
 /** The badge's metal for its level, light, middle and shade: one bronze, two silver, three gold; bright as it flashes. */
 const BRONZE = [GOLD[0], "#a3662a", BARK[2]] as const;
@@ -113,10 +114,11 @@ export function plateAt(p: Plate, cx: number, foot: number): PlateAt {
   const x = Math.round(cx);
   const f = Math.round(foot);
   const has = badged(p.stars);
-  // The row under the bar, where the badge's lower point rests: the held row's top edge.
-  const under = p.items.length > 0 ? f - HELD_BOX : has ? f - 1 : f;
+  // The row under the bar: the held row's top edge when holding items, else the foot itself.
+  const under = p.items.length > 0 ? f - HELD_BOX : f;
   if (p.resting) {
-    const badge = has ? { x: x - (BADGE - 1) / 2, y: under - BADGE + 1 } : null;
+    const bottom = p.items.length > 0 ? under : f - 1;
+    const badge = has ? { x: x - (BADGE - 1) / 2, y: bottom - BADGE + 1 } : null;
     return { left: x, top: under, w: 0, h: 0, held: heldRow(p.items, x, f - HELD_BOX), badge, peak: badge?.y ?? under };
   }
   const w = p.big ? BIG_BAR_W : BAR_W;
@@ -203,7 +205,7 @@ export function badgeColour(stars: number, bright: boolean, x: number, y: number
   const dy = y - m;
   const d = Math.abs(dx) + Math.abs(dy);
   if (d > m) return null;
-  if (d === m || d <= 1) return INK;
+  if (d === m || d === 0) return INK;
   if ((dy < 0 && dx <= 0) || (dy === 0 && dx < 0)) return light;
   if ((dy > 0 && dx >= 0) || (dy === 0 && dx > 0)) return shade;
   return mid;
