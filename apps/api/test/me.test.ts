@@ -164,6 +164,27 @@ describe("signing in", () => {
     },
   );
 
+  it("goes on with a session the backend confirmed while it cannot be asked, for fifteen minutes and no longer", async () => {
+    expect((await get("/v1/me")).status).toBe(200);
+    sessions["alice-token"] = () => Promise.reject(new Error("connection refused"));
+    // Past the minute a confirmed session is remembered, Leaf asks again, and the backend is down.
+    clock.now += 2 * 60_000;
+    expect((await get("/v1/me")).status).toBe(200);
+    clock.now += 14 * 60_000;
+    const late = await get("/v1/me");
+    expect([late.status, await late.json()]).toMatchObject([503, { code: "identity_unavailable" }]);
+  });
+
+  it("holds no session the backend refused through an outage after", async () => {
+    expect((await get("/v1/me")).status).toBe(200);
+    sessions["alice-token"] = () => Response.json({ error: "unauthorized" }, { status: 401 });
+    clock.now += 2 * 60_000;
+    expect((await get("/v1/me")).status).toBe(401);
+    sessions["alice-token"] = () => Promise.reject(new Error("connection refused"));
+    clock.now += 2 * 60_000;
+    expect((await get("/v1/me")).status).toBe(503);
+  });
+
   it("gives the backend three seconds to say, then says so and logs it as a timeout", async () => {
     const lines: unknown[] = [];
     const identities = Identities.layer.pipe(
