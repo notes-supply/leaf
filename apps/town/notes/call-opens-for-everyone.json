@@ -1,0 +1,9 @@
+{
+  "id": "call-opens-for-everyone",
+  "at": "2026-11-29T21:30Z",
+  "title": "Leaf opens in every call",
+  "lines": [
+    "Leaf in a Discord call now opens for players with no Discord picture of their own. Before, it stopped at Leaf did not open.",
+    "While Discord is still asking you something, Leaf says Waiting for Discord and carries on when you answer. Try again signs you in again without reloading."
+  ]
+}
