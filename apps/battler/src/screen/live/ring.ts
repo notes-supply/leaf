@@ -254,6 +254,26 @@ export function hideRing(): void {
   R.room = null;
 }
 
+const buttonBox = new WeakMap<HTMLButtonElement, { tx: number; ty: number; w: number; h: number; z: number }>();
+const ringStyle = { mine: false };
+
+function cachedButtonBox(button: HTMLButtonElement): { tx: number; ty: number; w: number; h: number; z: number } {
+  let prev = buttonBox.get(button);
+  if (!prev) {
+    prev = { tx: Number.NaN, ty: Number.NaN, w: -1, h: -1, z: -1 };
+    buttonBox.set(button, prev);
+  }
+  return prev;
+}
+
+function setButtonZ(button: HTMLButtonElement | undefined, z: number): void {
+  if (!button) return;
+  const prev = cachedButtonBox(button);
+  if (prev.z === z) return;
+  prev.z = z;
+  button.style.zIndex = String(z);
+}
+
 /** The ring as the table draws it this frame: each figure standing at its spot, and its button kept over it. */
 function drawRing(g: Ctx): Standing[] {
   const view = R.view();
@@ -267,41 +287,60 @@ function drawRing(g: Ctx): Standing[] {
   const spots = spotsAround(stage.ring);
   R.at = closeUp(R.at, spots, dt, held, CLOSE);
   const mine = turnOf(view, R.now()).at === "choosing";
-  R.box?.classList.toggle("mine", mine);
+  if (ringStyle.mine !== mine) {
+    ringStyle.mine = mine;
+    R.box?.classList.toggle("mine", mine);
+  }
   const places = [...spots.keys()];
   // The buttons stack as the figures are drawn, so a tap where two overlap takes the one in front.
   const stack = stacking(places.map((i) => spotOf(i)));
-  return places.flatMap((i, k) => {
+  const out: Standing[] = [];
+  for (let k = 0; k < places.length; k++) {
+    const i = places[k];
+    if (i === undefined) continue;
+    setButtonZ(R.buttons[i], stack[k] ?? 0);
     const offer = stage.ring[i];
-    const button = R.buttons[i];
-    if (button && button.style.zIndex !== String(stack[k])) button.style.zIndex = String(stack[k]);
-    return offer ? figureAt(g, view, offer, i, mine) : [];
-  });
+    if (offer) figureAt(g, view, offer, i, mine, out);
+  }
+  return out;
 }
 
 /** One figure of the ring this frame, dropping in as the ring arrives and bobbing while it is the member's turn; its button kept over it. */
-function figureAt(g: Ctx, view: SittingView, offer: Offer, i: number, mine: boolean): Standing[] {
+function figureAt(g: Ctx, view: SittingView, offer: Offer, i: number, mine: boolean, out: Standing[]): void {
   const s = spotOf(i);
   const k = Math.min(1, Math.max(0, (V.t - R.came - i * 0.04) / ARRIVE));
   const lift = (1 - k * k) * 30 + (mine ? Math.abs(Math.sin(V.t * 5 + i)) * 2 : 0);
   const hover = hoverAt(offer.kind, V.t, i / 9);
   placeButton(R.buttons[i], figureBox(s, framesOf(offer.kind).tall + hover, lift), artPx());
-  if (k <= 0) return [];
+  if (k <= 0) return;
   const draw = (): void => {
     const shown = { hover, beat: beatAt(V.t, i / 9), left: s.left, lit: mine };
     drawStanding(g, catalogOf(view), offer.kind, V.bx + s.x, V.by + s.y - lift, "plain", shown);
     drawHeld(g, heldRow([offer.item], s.x, heldTop(s.y - lift, false)), V.bx, V.by);
   };
-  return [{ x: s.x, y: s.y, draw, top: () => {} }];
+  out.push({ x: s.x, y: s.y, draw, top: () => {} });
 }
 
 /** Keeps a figure's button over it, where it is drawn this frame (`figureBox`), on the page. */
 function placeButton(button: HTMLButtonElement | undefined, box: ReturnType<typeof figureBox>, px: number): void {
   if (!button) return;
   const top = boardToPage(box.x, box.y);
+  const tx = Math.round(top.x);
+  const ty = Math.round(top.y);
   const w = Math.round(box.w * px);
   const h = Math.round(box.h * px);
-  button.style.translate = `${Math.round(top.x)}px ${Math.round(top.y)}px`;
-  if (button.style.width !== `${w}px`) button.style.width = `${w}px`;
-  if (button.style.height !== `${h}px`) button.style.height = `${h}px`;
+  const prev = cachedButtonBox(button);
+  if (prev.tx !== tx || prev.ty !== ty) {
+    prev.tx = tx;
+    prev.ty = ty;
+    button.style.translate = `${tx}px ${ty}px`;
+  }
+  if (prev.w !== w) {
+    prev.w = w;
+    button.style.width = `${w}px`;
+  }
+  if (prev.h !== h) {
+    prev.h = h;
+    button.style.height = `${h}px`;
+  }
 }

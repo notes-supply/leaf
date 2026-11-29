@@ -1,5 +1,5 @@
 import { PAL } from "@sequoia-leaf/figures/pal.ts";
-import { drawStanding } from "@sequoia-leaf/figures/sprites.ts";
+import { drawStanding, withCpuFigures } from "@sequoia-leaf/figures/sprites.ts";
 /**
  * The table, painted once for the size of the window and kept: the top of the great stump with its
  * rings, the clearing and the far trunks behind it, the cloth, the bench along its near edge, the
@@ -10,6 +10,7 @@ import { drawStanding } from "@sequoia-leaf/figures/sprites.ts";
  */
 import { BARK, CREAM, GOLD, GREEN, INK, SKY, STONE } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, ell, outlined, paint, R } from "@sequoia-leaf/kit/pix.ts";
+import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { clamp, type Ctx, hash, makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
 import { catalogAt, type ClothId, type LanternId, LAST_ERA, type Looks } from "@sequoia-leaf/raid";
 import type { UnitKind } from "@sequoia-leaf/raid/content/figures.ts";
@@ -29,12 +30,12 @@ import {
   ROW,
   SLOT_W,
 } from "../geometry.ts";
-import { BENCH, BOARD, CHECK, CLOTHS, cutHex, halvesOf, type HexTones, RIM } from "./board.ts";
+import { gpuPic, nextTick } from "../gpu.ts";
+import { BENCH, BOARD, CHECK, CLOTHS, cutHex, halvesOf, type HexTones } from "./board.ts";
+import { paintTableBase, paintTableBaseSliced, paintTrunkFast, topDistAt } from "./table-fast.ts";
 
 export const at = (ramp: readonly string[], i: number): string =>
   ramp[clamp(Math.round(i), 0, ramp.length - 1)] ?? "#000000";
-const DEEP = ["#141f1c", "#19291f", "#1e3324"] as const;
-const TRUNK_RAMP = ["#1c1019", "#2a1519", ...BARK];
 
 /** Where the table sits in the picture: the picture's size, and the board's top-left corner in it. */
 export interface Place {
@@ -128,6 +129,18 @@ const FLOWERS = [
   ["..w..", ".wyw.", "..w..", "..G..", "..GG.", "..G.."],
   [".y.y.", "..r..", ".y.y.", "..G..", ".GG..", "..G.."],
 ];
+const floraCache: { mush: HTMLCanvasElement | null; flowers: HTMLCanvasElement[] | null } = {
+  mush: null,
+  flowers: null,
+};
+function mushPic(): HTMLCanvasElement {
+  floraCache.mush ??= outlined(bitmap(MUSHLET, PAL), INK);
+  return floraCache.mush;
+}
+function flowerPics(): readonly HTMLCanvasElement[] {
+  floraCache.flowers ??= FLOWERS.map((rows) => bitmap(rows, PAL));
+  return floraCache.flowers;
+}
 
 /** A log to sit on, lying across. */
 function drawLog(g: Ctx, x: number, y: number, w: number): void {
@@ -144,30 +157,6 @@ function drawLog(g: Ctx, x: number, y: number, w: number): void {
   ell(lg, 3, 5, 1.6, 3, BARK[4]);
   const pic = outlined(c, INK);
   g.drawImage(pic, Math.round(x - w / 2) - 1, y - 12);
-}
-
-/** A redwood trunk from its foot upward, furrowed, spreading into roots (as in the town). */
-function paintTrunk(hw: number, height: number, seed: number): HTMLCanvasElement {
-  const flare = Math.round(hw * 0.5);
-  const rootH = hw * 1.5;
-  const w = (hw + flare) * 2 + 4;
-  const cx = w / 2;
-  const half = (y: number): number =>
-    hw + flare * clamp((y - (height - rootH)) / rootH, 0, 1) ** 2.6 + Math.sin(y * 0.021 + seed) * 1.4;
-  return paint(w, height, (x, y) => {
-    const hf = half(y);
-    const off = Math.abs(x + 0.5 - cx);
-    if (off >= hf) return null;
-    const u = (x + 0.5 - cx) / hf;
-    let idx = 4.9 - 2.5 * Math.abs(u + 0.28) ** 1.4;
-    const stripe = (u * hf) / 6.5 + 0.7 * vnoise(x * 0.09, y * 0.014, seed) + 0.3 * Math.sin(y * 0.03 + seed);
-    const f = stripe - Math.floor(stripe);
-    if (f < 0.24) idx -= 1.5;
-    else if (f > 0.66 && f < 0.86) idx += 0.8;
-    idx += (hash(x, y >> 1, seed) - 0.5) * 0.7;
-    if (off > hf - 1.3) idx = Math.min(idx, 1.4);
-    return at(TRUNK_RAMP, idx);
-  });
 }
 
 /** The four tones a lantern's post is made of, darkest first. */
@@ -232,28 +221,39 @@ function radial(stops: readonly (readonly [number, string])[]): HTMLCanvasElemen
   g.fillRect(0, 0, 64, 64);
   return c;
 }
-let hole: HTMLCanvasElement | null = null;
-let warm: HTMLCanvasElement | null = null;
+const radials: {
+  hole: HTMLCanvasElement | null;
+  warmCpu: HTMLCanvasElement | null;
+} = { hole: null, warmCpu: null };
 /** The heart of the warm glow: what the lanterns' light adds where it is strongest. */
 export const WARM = [255, 196, 120] as const;
-/** A soft warm glow, for adding light to the picture. */
+const WARM_STOPS = [
+  [0, `rgba(${WARM.join(",")},1)`],
+  [0.4, "rgba(255,160,90,0.5)"],
+  [1, "rgba(255,140,80,0)"],
+] as const;
+/** A soft warm glow, mirrored through `gpuPic` when mirrors are enabled and plain CPU otherwise. */
 export function warmGlow(): HTMLCanvasElement {
-  warm ??= radial([
-    [0, `rgba(${WARM.join(",")},1)`],
-    [0.4, "rgba(255,160,90,0.5)"],
-    [1, "rgba(255,140,80,0)"],
-  ]);
-  return warm;
+  return gpuPic(warmGlowCpu());
+}
+/** CPU-placed warm glow for baking into CPU static table/hall/swatch canvases without GPU readbacks. */
+export function warmGlowCpu(): HTMLCanvasElement {
+  radials.warmCpu ??= radial(WARM_STOPS);
+  return radials.warmCpu;
 }
 /** A soft hole, for cutting light out of the dark laid over the picture. */
 export function lightHole(): HTMLCanvasElement {
-  hole ??= radial([
+  radials.hole ??= radial([
     [0, "rgba(0,0,0,1)"],
     [0.45, "rgba(0,0,0,0.9)"],
     [0.75, "rgba(0,0,0,0.4)"],
     [1, "rgba(0,0,0,0)"],
   ]);
-  return hole;
+  return radials.hole;
+}
+/** Drops any GPU-placed warm glow cache after a canvas context loss (handled via `resetGpuMirrors`). */
+export function dropTableArtGpu(): void {
+  // Warm glow is mirrored through `gpuPic(warmGlowCpu())` and dropped by `resetGpuMirrors()`.
 }
 
 // ---------- the whole table ----------
@@ -313,85 +313,20 @@ export function drawBench(g: Ctx, p: Place): void {
   }
 }
 
-/** The table and everything round it that never moves, lit, for a window this size. */
-export function paintTable(p: Place, cloth: ClothId, lantern: LanternId): HTMLCanvasElement {
-  const { cx, cy, rx, ry } = stumpOf(p);
-  const rim = cy - ry;
-  const horizon = rim - 20;
-  // The stump's top is not quite round: fatter at the corners, with a wobble in its edge.
-  const inTop = (x: number, y: number): number => {
-    const u = Math.abs((x + 0.5 - cx) / rx);
-    const v = Math.abs((y + 0.5 - cy) / ry);
-    return (u ** 2.5 + v ** 2.5) ** (1 / 2.5) + (vnoise(x / 9, y / 9, 501) - 0.5) * 0.035;
-  };
-  const c = paint(p.w, p.h, (x, y) => {
-    const d = inTop(x, y);
-    if (d < 1) {
-      if (d > 0.985) return BARK[0];
-      if (d > 0.95) return hash(x >> 1, y >> 1, 502) > 0.7 ? RIM.dark : RIM.pale;
-      const laid = clothAt(cloth, x, y, p);
-      if (laid) return laid;
-      // The rings, counted from a heart a little off the middle.
-      const hx = (x - (cx + 14)) / rx;
-      const hy = (y - (cy - 6)) / ry;
-      const ring = Math.hypot(hx, hy) * 13 + vnoise(x / 22, y / 22, 503) * 1.1;
-      const f = ring - Math.floor(ring);
-      if (f < 0.16) return BOARD.ring;
-      if (f > 0.9 && hash(x, y, 504) > 0.72) return BOARD.fleck;
-      // A crack or two running out from the heart.
-      if (Math.abs(hy * 3 - hx) < 0.012 && hx > 0.05 && hx < 0.5) return BOARD.ring;
-      return BOARD.wood;
-    }
-    // The side of the stump below its top: furrowed bark down to the roots.
-    const wall = inTop(x, y - 14);
-    if (wall < 1 && y > cy) {
-      const furrow = hash(x, 3, 505);
-      let idx = 2.6 - ((x - cx) / rx) * 1.2 + (furrow > 0.72 ? -1.2 : furrow < 0.2 ? 0.8 : 0);
-      if (inTop(x, y - 2) < 1) idx -= 1;
-      return at(BARK, idx);
-    }
-    if (y < horizon) {
-      // The last of the sunset between the far trunks.
-      const band = y / Math.max(1, horizon);
-      const sky = at(SKY, 2 + band * 4 + (hash(x, y, 506) - 0.5) * 0.6);
-      for (let k = Math.floor(x / 41) - 1; k <= Math.floor(x / 41) + 1; k++) {
-        if (hash(k, 7, 507) < 0.2) continue;
-        const tx = k * 41 + hash(k, 8, 508) * 26;
-        const half = 5 + hash(k, 9, 509) * 9 + Math.max(0, y - (horizon - 9)) * 0.5;
-        if (Math.abs(x - tx) < half) return hash(k, 4, 510) > 0.5 ? SKY[0] : SKY[1];
-      }
-      if (y > horizon - 4 - vnoise(x / 30, 3, 511) * 5) return SKY[1];
-      return sky;
-    }
-    if (y < horizon + 4) return at(DEEP, (y - horizon) / 2 + hash(x >> 1, y, 512) * 0.8);
-    // Grass: one green with lighter and darker drifts, shaded toward the trees and the picture's edge.
-    const n = vnoise(x / 34, y / 13, 513);
-    let idx = n > 0.7 ? 3 : n < 0.27 ? 1 : 2;
-    const edge = Math.min(x + 6, p.w + 6 - x, (y - horizon) * 1.6);
-    if (edge < 8 + vnoise(x / 26, y / 20, 514) * 30) idx -= 1;
-    if (d < 1.06) idx -= 1;
-    idx = clamp(idx, 0, 3);
-    const gx = Math.floor(x / 13);
-    const gy = Math.floor(y / 9);
-    if (hash(gx, gy, 515) > 0.62) {
-      const dx = x - (gx * 13 + 1 + Math.floor(hash(gx, gy, 516) * 9));
-      const dy = y - (gy * 9 + 3 + Math.floor(hash(gx, gy, 517) * 5));
-      if ((dx === 0 && dy === 0) || (dx === 2 && dy === 0)) return at(GREEN, idx - 1);
-      if (dx === 1 && dy === -1) return at(GREEN, idx + 1);
-    }
-    return at(GREEN, idx);
-  });
+function finishTable(
+  c: HTMLCanvasElement,
+  topD: Float32Array,
+  p: Place,
+  lantern: LanternId,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  horizon: number,
+): HTMLCanvasElement {
   const g = c.getContext("2d");
   if (!g) return c;
   g.imageSmoothingEnabled = false;
-
-  // Great trunks at the picture's sides, where there is room for them.
-  if (p.w > 330) {
-    const left = paintTrunk(30, p.h, 3);
-    g.drawImage(left, -Math.round(left.width * 0.45), 0);
-    const right = paintTrunk(36, p.h, 5);
-    g.drawImage(right, p.w - Math.round(right.width * 0.5), 0);
-  }
 
   // Moss creeping over the rim, heaviest on the shaded side.
   for (let i = 0; i < 260; i++) {
@@ -408,15 +343,22 @@ export function paintTable(p: Place, cloth: ClothId, lantern: LanternId): HTMLCa
     if (hash(i, 5, 524) > 0.5) R(g, x + 1, y - 1, Math.max(1, wide - 2), 1, GREEN[4]);
     if (hash(i, 6, 525) > 0.75) R(g, x, y + 1, wide - 1, 1, GREEN[2]);
   }
-  // Flowers in the grass, mushrooms that have moved in, ferns at the foot.
-  const mush = outlined(bitmap(MUSHLET, PAL), INK);
+  const mush = mushPic();
+  const flowers = flowerPics();
   for (let i = 0; i < 22; i++) {
     const x = Math.round(hash(i, 1, 530) * p.w);
     const y = Math.round(horizon + 8 + hash(i, 2, 531) * (p.h - horizon - 8));
-    if (inTop(x, y) < 1.08 || inTop(x, y - 14) < 1.05) continue;
+    if (
+      topDistAt(topD, p.w, p.h, x, y, cx, cy, rx, ry) < 1.08 ||
+      topDistAt(topD, p.w, p.h, x, y - 14, cx, cy, rx, ry) < 1.05
+    )
+      continue;
     const kind = Math.floor(hash(i, 3, 532) * 4);
     if (kind === 3) g.drawImage(mush, x, y - 6);
-    else g.drawImage(bitmap(FLOWERS[kind] ?? [], PAL), x, y - 6);
+    else {
+      const pic = flowers[kind];
+      if (pic) g.drawImage(pic, x, y - 6);
+    }
   }
   for (const [fx, fy, size, seed] of [
     [cx - rx - 4, cy - 30, 9, 541],
@@ -431,7 +373,6 @@ export function paintTable(p: Place, cloth: ClothId, lantern: LanternId): HTMLCa
   g.drawImage(mush, Math.round(cx - rx * 0.86), Math.round(cy - ry * 0.52));
   g.drawImage(mush, Math.round(cx + rx * 0.8), Math.round(cy + ry * 0.2));
 
-  // Somewhere to sit and watch, where the window is wide enough to have sides.
   if (p.w > 330) {
     drawLog(g, cx - rx - 34, cy + 6, 30);
     drawLog(g, cx + rx + 34, cy + 12, 30);
@@ -440,7 +381,6 @@ export function paintTable(p: Place, cloth: ClothId, lantern: LanternId): HTMLCa
 
   drawBench(g, p);
 
-  // Dusk over everything, with the lanterns' light cut out, and the light over the board's middle.
   const dusk = makeCanvas(p.w, p.h);
   const d = dusk.g;
   const fall = d.createLinearGradient(0, 0, 0, p.h);
@@ -456,11 +396,11 @@ export function paintTable(p: Place, cloth: ClothId, lantern: LanternId): HTMLCa
   g.drawImage(dusk.c, 0, 0);
   g.globalCompositeOperation = "lighter";
   g.globalAlpha = 0.16;
-  for (const l of lamps) g.drawImage(warmGlow(), l.x - 40, l.y - 38, 80, 80);
+  const glow = warmGlowCpu();
+  for (const l of lamps) g.drawImage(glow, l.x - 40, l.y - 38, 80, 80);
   g.globalAlpha = 1;
   g.globalCompositeOperation = "source-over";
   if (lantern === "jar") {
-    // The fireflies that did not stay in the jar.
     for (let i = 0; i < 9; i++) {
       const l = lamps[i % lamps.length];
       if (!l) continue;
@@ -475,6 +415,44 @@ export function paintTable(p: Place, cloth: ClothId, lantern: LanternId): HTMLCa
     }
   }
   return c;
+}
+
+/** The table and everything round it that never moves, lit, for a window this size. */
+export function paintTable(p: Place, cloth: ClothId, lantern: LanternId): HTMLCanvasElement {
+  const { cx, cy, rx, ry } = stumpOf(p);
+  const horizon = cy - ry - 20;
+  const { canvas: c, topD } = paintTableBase(p, cloth, cx, cy, rx, ry, horizon);
+  const g = c.getContext("2d");
+  if (g && p.w > 330) {
+    const left = paintTrunkFast(30, p.h, 3);
+    g.drawImage(left, -Math.round(left.width * 0.45), 0);
+    const right = paintTrunkFast(36, p.h, 5);
+    g.drawImage(right, p.w - Math.round(right.width * 0.5), 0);
+  }
+  return finishTable(c, topD, p, lantern, cx, cy, rx, ry, horizon);
+}
+
+/** Paints the clearing table across small frame-budgeted slices during boot. */
+export async function paintTableSliced(
+  p: Place,
+  cloth: ClothId,
+  lantern: LanternId,
+  life: Scope,
+): Promise<HTMLCanvasElement> {
+  const { cx, cy, rx, ry } = stumpOf(p);
+  const horizon = cy - ry - 20;
+  const { canvas: c, topD } = await paintTableBaseSliced(p, cloth, cx, cy, rx, ry, horizon, life);
+  const g = c.getContext("2d");
+  if (g && p.w > 330) {
+    await nextTick(life);
+    const left = paintTrunkFast(30, p.h, 3);
+    g.drawImage(left, -Math.round(left.width * 0.45), 0);
+    await nextTick(life);
+    const right = paintTrunkFast(36, p.h, 5);
+    g.drawImage(right, p.w - Math.round(right.width * 0.5), 0);
+  }
+  await nextTick(life);
+  return finishTable(c, topD, p, lantern, cx, cy, rx, ry, horizon);
 }
 
 type Dressing = Pick<Looks, "cloth" | "lantern" | "bases">;
@@ -514,13 +492,15 @@ export function paintSwatch(looks: Dressing, wood = swatchRings, post?: PostTone
     ["crab7", 56, 45],
     ["glorp", 76, 45],
   ];
-  for (const [kind, x, y] of stand) {
-    drawStanding(g, catalogAt(LAST_ERA), kind, x, y, looks.bases);
-  }
+  withCpuFigures(() => {
+    for (const [kind, x, y] of stand) {
+      drawStanding(g, catalogAt(LAST_ERA), kind, x, y, looks.bases);
+    }
+  });
   drawPost(g, 9, 56, 1, looks.lantern, post);
   g.globalCompositeOperation = "lighter";
   g.globalAlpha = 0.2;
-  g.drawImage(warmGlow(), 18 - 30, 29 - 30, 60, 60);
+  g.drawImage(warmGlowCpu(), 18 - 30, 29 - 30, 60, 60);
   g.globalAlpha = 1;
   g.globalCompositeOperation = "source-over";
   return c;

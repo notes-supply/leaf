@@ -122,7 +122,7 @@ button.k-chip {
 }
 @keyframes bob {
   50% {
-    translate: 0 calc(var(--u) * -1);
+    transform: translateY(-11.1111%);
   }
 }
 /* Beside the hung signs, level with them. */
@@ -364,20 +364,27 @@ body.rack-open #rack .made .item {
 #rack .item {
   position: relative;
 }
-#rack .item.pairs {
+#rack .item.pairs::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: 0 0 0 var(--u) var(--k-gold);
   animation: pairs 0.9s ease-in-out infinite alternate;
 }
 #rack .item.aimed {
-  animation: none;
   filter: brightness(1.35);
   box-shadow: 0 0 0 var(--u) var(--k-cream);
 }
+#rack .item.aimed::before {
+  display: none;
+}
 @keyframes pairs {
   from {
-    box-shadow: 0 0 0 var(--u) #f5b95e60;
+    opacity: 0.38;
   }
   to {
-    box-shadow: 0 0 0 var(--u) var(--k-gold);
+    opacity: 1;
   }
 }
 /* Somebody fielded wants it: the board's small heart, in its corner. */
@@ -919,6 +926,7 @@ button.offer:active {
   gap: 0 calc(var(--u) * 2);
   height: calc(var(--u) * 12);
   outline-offset: calc(var(--u) * -1);
+  contain: layout style;
 }
 .tv-pic {
   display: grid;
@@ -955,6 +963,7 @@ button.offer:active {
 .k-bar.parts {
   display: flex;
   height: calc(var(--u) * 7);
+  contain: layout style;
 }
 .k-bar.parts > i {
   flex: none;
@@ -1399,7 +1408,7 @@ b.dmg.true {
 }
 @keyframes poke {
   50% {
-    translate: 0 calc(var(--u) * 2);
+    transform: translateY(12%);
   }
 }
 
@@ -2357,6 +2366,7 @@ body[data-rule] #says {
   .offer .have.ready,
   .offer.thop,
   .trait.woke,
+  #rack .item.pairs::before,
   #nudge .hand {
     animation: none;
   }

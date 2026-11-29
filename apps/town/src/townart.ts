@@ -18,8 +18,10 @@ import { type FlatKind, isFlat, type StandingKind } from "@sequoia-leaf/town/map
 import { CRAB_HOMES, GLINTS, KEEPERS, LIGHTS, type Piece, PIECES, pondD, SHADOWS } from "@sequoia-leaf/town/map/map.ts";
 import type { PlaceId } from "@sequoia-leaf/town/map/rows.ts";
 
+import { appendLanternLights, bakeStringsCanvas, drawStringBulbs, initCrabsAndGlints } from "./draw-helpers.ts";
 import { flutter } from "./fx.ts";
 import { G, SEED, today } from "./game.ts";
+import { gpuCanvas } from "./gpu.ts";
 import { GROUND, paintTrunk, TRUNKS, trunkTall } from "./ground.ts";
 import { mine } from "./leaf.ts";
 import { unreadNow } from "./players.ts";
@@ -105,7 +107,7 @@ const bang =
   (dx: number, dy: number, when: () => boolean) =>
   (g: Ctx, sx: number, sy: number): void => {
     if (!S || !when()) return;
-    g.drawImage(S.bang.c, sx + dx, sy + dy + Math.round(Math.sin(G.t * 4) * 1.5));
+    g.drawImage(gpuCanvas(S.bang.c), sx + dx, sy + dy + Math.round(Math.sin(G.t * 4) * 1.5));
   };
 
 /** A stall's number in the catalogue, by its piece. */
@@ -145,7 +147,7 @@ const PARTS: Readonly<Record<StandingKind, Part>> = {
     extra: (g, sx, sy) => {
       if (!S) return;
       const pic = G.t < chest.openUntil ? S.chestOpen : S.chest;
-      g.drawImage(pic.c, sx - pic.ax, sy - pic.ay);
+      g.drawImage(gpuCanvas(pic.c), sx - pic.ax, sy - pic.ay);
     },
   },
   barrel: { thing: "barrel", sprite: (s) => s.barrel, tap: tapStone, hops: true },
@@ -186,7 +188,8 @@ const PARTS: Readonly<Record<StandingKind, Part>> = {
     extra: (g, sx, sy) => {
       const box = S?.box;
       if (!box) return;
-      for (let i = 0; i < belt.fresh; i++) g.drawImage(box.c, sx + 2 + (i % 2) * 8, sy - 26 - Math.floor(i / 2) * 6);
+      const img = gpuCanvas(box.c);
+      for (let i = 0; i < belt.fresh; i++) g.drawImage(img, sx + 2 + (i % 2) * 8, sy - 26 - Math.floor(i / 2) * 6);
     },
   },
   gate: { thing: "gate", sprite: (s) => s.gate, place: "camp", tap: nudge, tip: CAMP },
@@ -352,54 +355,38 @@ function propOf(s: Sprites, part: Part, p: Piece): Prop {
 export function buildTown(s: Sprites, ground: Ctx): void {
   S = s;
   const named = new Map<string, Light>();
+  for (const p of PIECES) addPiece(s, p, named);
+  finishTown(s, ground, named);
+}
+
+/** Same as `buildTown`, yielding between heavy trunks so first load stays under the task budget. */
+export async function buildTownSliced(s: Sprites, ground: Ctx, pause: () => Promise<void>): Promise<void> {
+  S = s;
+  const named = new Map<string, Light>();
   for (const p of PIECES) {
-    if (isFlat(p.kind)) continue;
-    const prop = propOf(s, PARTS[p.kind], p);
-    // The fire's flame is `fireLight`; each other light flickers by its own id, so that adding or moving a row changes no other lamp.
-    for (const l of LIGHTS.filter((q) => q.piece === p.id && q.name !== "flame")) {
-      const lit = light(l.x, l.y, l.r, l.power, (seedOf(l.id) / 2 ** 32) * 6.28);
-      if (l.name === "lamp") lamps.set(prop, lit);
-      if (l.name) named.set(l.id, lit);
-    }
+    addPiece(s, p, named, true);
+    if (p.kind === "trunk") await pause(); // oxlint-disable-line no-await-in-loop -- slice boot
   }
+  finishTown(s, ground, named);
+}
+
+function addPiece(s: Sprites, p: Piece, named: Map<string, Light>, warm = false): void {
+  if (isFlat(p.kind)) return;
+  const prop = propOf(s, PARTS[p.kind], p);
+  if (warm && prop.sprite) gpuCanvas(prop.sprite.c);
+  for (const l of LIGHTS.filter((q) => q.piece === p.id && q.name !== "flame")) {
+    const lit = light(l.x, l.y, l.r, l.power, (seedOf(l.id) / 2 ** 32) * 6.28);
+    if (l.name === "lamp") lamps.set(prop, lit);
+    if (l.name) named.set(l.id, lit);
+  }
+}
+
+function finishTown(s: Sprites, ground: Ctx, named: Map<string, Light>): void {
   doorLights.door = named.get("works:door") ?? null;
   doorLights.table = named.get("post-stump:lamp") ?? null;
   for (const sh of SHADOWS) ell(ground, sh.x - GROUND.x, sh.y - GROUND.y, sh.rx, sh.ry, SHADE);
   for (const p of PIECES) if (isFlat(p.kind)) FLATS[p.kind](ground, s, p);
-
-  // Crabs: eight at home round the pond, and the one that is never there (and has no home).
-  let home = 0;
-  for (let n = 1; n <= 9; n++) {
-    const lost = n === LOST_CRAB;
-    const at = (lost ? null : CRAB_HOMES[home++]) ?? { x: 0, y: 0, perched: false };
-    crabs.push({
-      n,
-      hx: at.x,
-      hy: at.y,
-      x: at.x,
-      y: at.y,
-      aside: 0,
-      shyTo: at.x,
-      shyUntil: 0,
-      moving: false,
-      hop: 0,
-      clack: 0,
-      lost,
-      bolt: 0,
-      z: at.y + (at.perched ? 8 : 0),
-      perched: at.perched,
-    });
-  }
-  placeCrabs();
-
-  // Glints on the pond, from a stream of their own, looked for a fixed number of times: a glint box
-  // off the water leaves it plain.
-  const random = rng(20261120);
-  for (let tries = 0; glints.length < 26 && tries < 1000; tries++) {
-    const x = GLINTS.x + random() * GLINTS.w;
-    const y = GLINTS.y + random() * GLINTS.h;
-    if (pondD(x, y) < -5) glints.push({ x: Math.round(x), y: Math.round(y), ph: random() * 6.28 });
-  }
+  initCrabsAndGlints(crabs, glints, LOST_CRAB, CRAB_HOMES, GLINTS, pondD, rng(20261120), placeCrabs);
 }
 
 // ---------- drawing the parts that move ----------
@@ -441,7 +428,7 @@ function drawPieces(g: Ctx, sx: number, sy: number): void {
       k < 1 ? Math.sin(k * Math.PI) * 3 : 0,
       jump < 1 ? Math.abs(Math.sin(jump * Math.PI)) * (2 + (i % 2)) : 0,
     );
-    g.drawImage(pic, sx - 24 + Math.round(x) - 1, sy - 32 + Math.round(y - up) - 5);
+    g.drawImage(gpuCanvas(pic), sx - 24 + Math.round(x) - 1, sy - 32 + Math.round(y - up) - 5);
   });
 }
 
@@ -467,13 +454,14 @@ function drawBelt(g: Ctx, sx: number, sy: number): void {
   R(g, sx, sy - 8, 56, 2, STONE[1]);
   R(g, sx, sy - 8, 56, 1, STONE[3]);
   const box = S.box;
+  const img = gpuCanvas(box.c);
   for (const at of belt.crates) {
     const jig = belt.boost > 0 ? Math.round(Math.sin(G.t * 30 + at) * 0.7) : 0;
-    g.drawImage(box.c, sx + 1 + Math.round(at), sy - 21 + jig);
+    g.drawImage(img, sx + 1 + Math.round(at), sy - 21 + jig);
   }
   if (belt.fly >= 0) {
     const t = belt.fly;
-    g.drawImage(box.c, sx + 51 + Math.round(t * 12), sy - 21 - Math.round(Math.sin(t * Math.PI) * 9 + t * 4));
+    g.drawImage(img, sx + 51 + Math.round(t * 12), sy - 21 - Math.round(Math.sin(t * Math.PI) * 9 + t * 4));
   }
 }
 
@@ -542,7 +530,7 @@ function drawTreeLanterns(g: Ctx, sx: number, sy: number): void {
       x = Math.round(lerp(sx - 8, x, e));
       y = Math.round(lerp(sy - 8, y, e) - Math.sin(flying * Math.PI) * 10);
     } else x += Math.round(Math.sin(G.t * 1.7 + l.at.x) * 0.6 + Math.sin(G.t * 16 + l.at.x) * shake * 2);
-    g.drawImage(pic.c, x - pic.ax, y - pic.ay);
+    g.drawImage(gpuCanvas(pic.c), x - pic.ax, y - pic.ay);
   }
 }
 
@@ -562,28 +550,25 @@ function crabPic(c: Crab): HTMLCanvasElement | null {
   return (moving && Math.floor(G.t * 9) % 2 === 0 ? S.crab[1] : S.crab[0])?.c ?? null;
 }
 
+const bakedStrings: { done: boolean; baked: { pic: HTMLCanvasElement; x: number; y: number } | null } = {
+  done: false,
+  baked: null,
+};
+
 /** Over the people: the strings of lights. */
 export function drawStrings(g: Ctx, cx: number, cy: number): void {
-  for (const s of strings) {
-    for (const p of s.wire) R(g, p.x - cx, p.y - cy, 1, 1, SKY[0]);
-    for (const b of s.bulbs) R(g, b.x - cx, b.y - cy, 2, 2, SKY[0]);
+  if (!bakedStrings.done) {
+    bakedStrings.done = true;
+    bakedStrings.baked = bakeStringsCanvas(strings);
   }
+  const b = bakedStrings.baked;
+  if (b) g.drawImage(gpuCanvas(b.pic), b.x - cx, b.y - cy);
 }
 
 /** After dusk has been laid over the picture: everything that gives its own light. */
 export function drawGlows(g: Ctx, cx: number, cy: number, glow: HTMLCanvasElement): void {
   if (!S) return;
-  for (const s of strings) {
-    s.bulbs.forEach((b, i) => {
-      const wave = clamp(1 - Math.abs((G.t - s.chase) * 26 - i), 0, 1);
-      const on = 0.62 + 0.38 * Math.sin(G.t * 1.6 + i * 1.9) + wave;
-      R(g, b.x - cx, b.y - cy, 2, 2, wave > 0.3 ? CREAM : (BULBS[b.c] ?? CREAM));
-      g.globalAlpha = clamp(0.16 * on + wave * 0.3, 0, 0.6);
-      g.drawImage(glow, b.x - cx - 5, b.y - cy - 5, 12, 12);
-      g.globalAlpha = 1;
-    });
-  }
-  // A lantern let go to make room for a newer one drifts up through the canopy.
+  drawStringBulbs(g, strings, BULBS, cx, cy, glow);
   for (const l of lanterns()) {
     const life = (G.now - l.hung) / 1000;
     const pic = S.lanterns[(l.n % SLOTS.length) % S.lanterns.length];
@@ -591,7 +576,7 @@ export function drawGlows(g: Ctx, cx: number, cy: number, glow: HTMLCanvasElemen
     const x = Math.round(tree.x + l.at.x + (5 / 1.3) * (1 - Math.cos(life * 1.3))) - cx;
     const y = Math.round(tree.y + l.at.y + 4 - life * 11) - cy;
     g.globalAlpha = clamp(1 - (life - 6) / 3, 0, 1);
-    g.drawImage(pic.c, x - pic.ax, y - pic.ay);
+    g.drawImage(gpuCanvas(pic.c), x - pic.ax, y - pic.ay);
     g.globalAlpha *= 0.35;
     g.drawImage(glow, x - 12, y - 8, 24, 24);
     g.globalAlpha = 1;
@@ -599,6 +584,7 @@ export function drawGlows(g: Ctx, cx: number, cy: number, glow: HTMLCanvasElemen
 }
 
 const scratch: Light[] = [];
+const lanternLights: Light[] = [];
 /** Every light there is this moment: the fixed ones, the fire, and each lantern in the tree. */
 export function allLights(): Light[] {
   scratch.length = 0;
@@ -607,25 +593,21 @@ export function allLights(): Light[] {
   fireLight.power = 1;
   fireLight.boost = fire.boost;
   scratch.push(fireLight);
-  for (const l of lanterns()) {
-    if (G.now - l.hung < RISE) continue;
-    scratch.push({ x: tree.x + l.at.x, y: tree.y + l.at.y + 5, r: 17, power: 0.75, boost: 0, phase: l.at.x });
-  }
+  appendLanternLights(scratch, lanternLights, lanterns(), tree.x, tree.y, RISE);
   return scratch;
 }
 
-/** The thing under a point, nearest the eye first. */
 /** A crab, drawn where it is: hopping, running off, or up to its middle in the pond. */
 function paintCrab(g: Ctx, c: Crab, cx: number, cy: number): void {
   const pic = crabPic(c);
   if (!pic) return;
+  const img = gpuCanvas(pic);
   const up = c.hop > 0 ? Math.abs(Math.sin((1 - c.hop / 0.3) * Math.PI)) * 4 : 0;
-  // A crab in the water shows only its top half.
   const wet = !c.lost && !c.perched && pondD(c.x, c.y) < -3;
   g.globalAlpha = clamp(1 - c.bolt / BOLT, 0, 1);
   if (wet && up === 0)
-    g.drawImage(pic, 0, 0, pic.width, 5, Math.round(c.x) - 5 - cx, Math.round(c.y) - 7 - cy, pic.width, 5);
-  else g.drawImage(pic, Math.round(c.x) - 5 - cx, Math.round(c.y - up) - 7 - cy);
+    g.drawImage(img, 0, 0, pic.width, 5, Math.round(c.x) - 5 - cx, Math.round(c.y) - 7 - cy, pic.width, 5);
+  else g.drawImage(img, Math.round(c.x) - 5 - cx, Math.round(c.y - up) - 7 - cy);
   g.globalAlpha = 1;
 }
 

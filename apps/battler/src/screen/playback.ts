@@ -29,8 +29,10 @@ export interface Lead extends Cue {
 export const LOOK = 24;
 
 export interface Playback {
+  /** The setup this playback was opened from. */
+  readonly setup: FightSetup;
   /** The fight as shown, and the same fight a few steps further on. */
-  readonly fight: Fight;
+  fight: Fight;
   readonly ahead: Fight;
   /** The clock as shown, in steps: negative during the run-in. */
   clock: number;
@@ -64,6 +66,7 @@ export function openPlayback(setup: FightSetup, leadOf: Playback["leadOf"]): Pla
   }
   const total = at + 12;
   return {
+    setup,
     fight,
     ahead: openFight(setup),
     clock: -total,

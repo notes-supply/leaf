@@ -35,13 +35,16 @@ import {
 import { stood, stoodAt } from "./apart.ts";
 import type { CampArt } from "./campart.ts";
 import { makeApart } from "./crowd.ts";
+import { makeSceneBuffers } from "./draw-helpers.ts";
 import { drawPicture, drawWords, type Picture, sizeBuffers } from "./draw.ts";
 import { beginEvents, stepEvents } from "./events.ts";
+import { whenOutsideDoor } from "./faces.ts";
 import { initFolkArt } from "./folkart.ts";
 import { updateFx } from "./fx.ts";
 import { type Actor, after, changed, G, hooks, SEATS, show } from "./game.ts";
 import { type GameId, isGame, worksWaiting } from "./games.ts";
-import { GROUND, NEAR, paintBackdrop, paintGround, paintNear, SKYLINE } from "./ground.ts";
+import { gpuCanvas } from "./gpu.ts";
+import { GROUND, NEAR, paintBackdrop, paintGroundSliced, paintNear, SKYLINE } from "./ground.ts";
 import { guild } from "./guild.ts";
 import { closeCard, closePanel, refreshFace, setFace, setHammer, showCard } from "./hud.ts";
 import { ask, mine, town as kept } from "./leaf.ts";
@@ -67,7 +70,7 @@ import type { Sprites } from "./sprites.ts";
 import type { Scene, Stage } from "./stage.ts";
 import { type Door, makeTouch } from "./touch.ts";
 import { crabAt, lightTable, openDoor, props, stepTown, table, thingName, touchThing, twinkleAll } from "./town.ts";
-import { allLights, buildTown, crabsStanding, drawGlows, drawStrings, drawWater } from "./townart.ts";
+import { allLights, buildTownSliced, crabsStanding, drawGlows, drawStrings, drawWater } from "./townart.ts";
 import { initUI, openPanel, showArrival, townDock } from "./ui.ts";
 import { isVisitor, stepVisitors, worksTools } from "./visitors.ts";
 
@@ -137,32 +140,50 @@ export interface Town extends Scene {
   readonly handles: TownHandles;
 }
 
-export function makeTown(sprites: Sprites, campArt: CampArt, stage: Stage): Town {
-  // ---------- the place itself ----------
+const AT: Partial<Record<PlaceId, (m: Actor) => boolean>> = {
+  fire: (m) => m.seat?.at === "fire" || dist(m.x, m.y, FIRE.x, FIRE.y - 3) < 30,
+  pond: (m) => pondD(m.x, m.y) < 13,
+  table: (m) => m.seat?.at === "table",
+};
 
+function makeTownDoors(goIn: (id: GameId, of?: string) => void): readonly Door[] {
+  return PLACES.map((pl) => {
+    const game = isGame(pl.id) ? pl.id : null;
+    return Object.assign({}, pl, {
+      reach: pl.id === "fire" ? 10 : 22,
+      box: pl.id === "camp" ? { x: GATE.x - 14, y: GATE.y - 26, w: 28, h: 28 } : undefined,
+      at: AT[pl.id],
+      use: () => openPanel(pl.id),
+      enter: game
+        ? () => goIn(game)
+        : pl.id === "camp" || pl.id === "grove"
+          ? () => hooks.go({ to: pl.id === "camp" ? "camp" : "grove" })
+          : undefined,
+    });
+  });
+}
+
+export async function makeTown(
+  sprites: Sprites,
+  campArt: CampArt,
+  stage: Stage,
+  pause: () => Promise<void>,
+): Promise<Town> {
   G.now = leafNow();
   hooks.deeds = () => guild.deeds();
-  // Where everybody is (`where.ts`) is worked out from the room as much as from Leaf's list.
   guild.followRoom({ room: roomNow, ranks: knownRanks, stirred });
-  const ground = paintGround();
-  buildTown(sprites, must(ground.getContext("2d"), "ground"));
+  const ground = await paintGroundSliced(pause);
+  await pause();
+  await buildTownSliced(sprites, must(ground.getContext("2d"), "ground"), pause);
+  await pause();
+  const sky = paintBackdrop();
+  await pause();
+  const near = paintNear();
+  gpuCanvas(ground);
+  gpuCanvas(sky);
+  gpuCanvas(near);
+  await pause();
   const standing = crabsStanding();
-  const pic: Picture = {
-    sky: paintBackdrop(),
-    skyAt: { x: SKYLINE.worldX, y: SKYLINE.worldY - SKYLINE.horizon },
-    ground,
-    groundAt: { x: GROUND.x, y: GROUND.y },
-    near: paintNear(),
-    nearAt: { x: NEAR.x, y: NEAR.y },
-    props,
-    others: () => [...standing, ...worksTools()],
-    people: () => [...G.folk, ...G.visitors, ...livePlayers(), player, cinfy],
-    lights: allLights,
-    beyond: drawSkyLights,
-    under: drawWater,
-    over: drawStrings,
-    glows: drawGlows,
-  };
 
   // ---------- who is here ----------
 
@@ -171,11 +192,29 @@ export function makeTown(sprites: Sprites, campArt: CampArt, stage: Stage): Town
   player.id = member()?.id ?? "";
   player.alpha = 0;
   G.player = player;
+  await pause();
   // The town's own: drawn as themselves, each where its evening finds it.
   initFolkArt(campArt);
   const cinfy = makeFolk(folk("cinfy"), KEEPERS.counter.x, KEEPERS.counter.y);
   placeFolk(cinfy);
   G.cinfy = cinfy;
+  const bufs = makeSceneBuffers(standing, player, cinfy, livePlayers, worksTools);
+  const pic: Picture = {
+    sky,
+    skyAt: { x: SKYLINE.worldX, y: SKYLINE.worldY - SKYLINE.horizon },
+    ground,
+    groundAt: { x: GROUND.x, y: GROUND.y },
+    near,
+    nearAt: { x: NEAR.x, y: NEAR.y },
+    props,
+    others: bufs.others,
+    people: bufs.people,
+    lights: allLights,
+    beyond: drawSkyLights,
+    under: drawWater,
+    over: drawStrings,
+    glows: drawGlows,
+  };
   G.folk = FOLK.filter((t) => t.job !== "counter" && t.job !== "calls").map((t) => {
     const a = makeFolk(t, FIRE.x, FIRE.y);
     placeFolk(a);
@@ -185,12 +224,14 @@ export function makeTown(sprites: Sprites, campArt: CampArt, stage: Stage): Town
   // The member's own skin, if it is served.
   const skin = new Image();
   skin.addEventListener("load", () => {
-    try {
-      player.body = bake(skin);
-      refreshFace();
-    } catch {
-      // A picture the page may not read: the made-up skin stays.
-    }
+    whenOutsideDoor(() => {
+      try {
+        player.body = bake(skin);
+        refreshFace();
+      } catch {
+        // A picture the page may not read: the made-up skin stays.
+      }
+    });
   });
   skin.src = me.skin;
 
@@ -339,31 +380,7 @@ export function makeTown(sprites: Sprites, campArt: CampArt, stage: Stage): Town
   // A walk anybody here is sent on ends beside whoever is standing or sitting there.
   const standApart = makeApart(TOWN, () => pic.people());
 
-  /**
-   * The places, as doors: each opens its panel, and walking on into a game's doorway, up to its
-   * table or out through the gate goes in. At the fire, sitting by it or anywhere round it is
-   * being at it; at the pond, anywhere along the shore; at the stump, sitting at it.
-   */
-  const AT: Partial<Record<PlaceId, (m: Actor) => boolean>> = {
-    fire: (m) => m.seat?.at === "fire" || dist(m.x, m.y, FIRE.x, FIRE.y - 3) < 30,
-    pond: (m) => pondD(m.x, m.y) < 13,
-    table: (m) => m.seat?.at === "table",
-  };
-  const doors: readonly Door[] = PLACES.map((pl) => {
-    const game = isGame(pl.id) ? pl.id : null;
-    return Object.assign({}, pl, {
-      reach: pl.id === "fire" ? 10 : 22,
-      // The way through the gate, and on up the trail beyond it.
-      box: pl.id === "camp" ? { x: GATE.x - 14, y: GATE.y - 26, w: 28, h: 28 } : undefined,
-      at: AT[pl.id],
-      use: () => openPanel(pl.id),
-      enter: game
-        ? () => goIn(game)
-        : pl.id === "camp" || pl.id === "grove"
-          ? () => hooks.go({ to: pl.id === "camp" ? "camp" : "grove" })
-          : undefined,
-    });
-  });
+  const doors = makeTownDoors(goIn);
 
   const touch = makeTouch({
     ground: TOWN,
@@ -442,8 +459,8 @@ export function makeTown(sprites: Sprites, campArt: CampArt, stage: Stage): Town
       stepPlayers(player, dt, jumped);
       jumped = false;
       stepActor(cinfy, dt);
-      const walkers = [player, ...livePlayers()];
-      stepVisitors(dt, [...walkers, ...G.folk]);
+      const walkers = bufs.walkers();
+      stepVisitors(dt, bufs.awake());
       stepFolk(dt, walkers);
       standApart(dt);
       stepTown(dt, walkers);

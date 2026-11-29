@@ -13,10 +13,11 @@ import { boonRef, itemRef, pic } from "./cards.ts";
 import { rackDrawn } from "./drawn.ts";
 
 /** What the rack was last drawn from (`rackDrawn`): it is drawn again only when that changes. */
-const DRAWN = { key: "" };
+const DRAWN = { key: "", scroll: 0 };
 /** Forgets what the rack was drawn from, so that it is drawn afresh: for a new run. */
 export function forgetRack(): void {
   DRAWN.key = "";
+  DRAWN.scroll = 0;
 }
 
 /**
@@ -55,15 +56,24 @@ export function renderRack(run: RunView): void {
   const key = rackDrawn(run);
   if (key === DRAWN.key) return;
   DRAWN.key = key;
-  // Drawn again, the box keeps where it was scrolled to.
-  const scrolled = rack.querySelector(".made")?.scrollTop ?? 0;
+  // Drawn again, the box keeps where it was scrolled to without forcing a synchronous layout read.
+  const scrolled = DRAWN.scroll;
   rack.replaceChildren();
   // With nothing on it, a wide window's rack is not shown (a phone's keeps its place: `raid.css`).
   rack.classList.toggle("empty", kindsOn(run.rack).length === 0 && run.boons.length === 0);
   const { parts, rest } = stacksOf(run);
-  const made = el("div", "made", {}, ...rest.map((tile) => rackTile(run, tile)));
+  const made = el(
+    "div",
+    "made",
+    {
+      onscroll: (e: Event) => {
+        if (e.currentTarget instanceof HTMLElement) DRAWN.scroll = e.currentTarget.scrollTop;
+      },
+    },
+    ...rest.map((tile) => rackTile(run, tile)),
+  );
   rack.append(el("div", "k-plaque items", {}, el("div", "parts", {}, ...parts.map((t) => rackTile(run, t))), made));
-  made.scrollTop = scrolled;
+  if (scrolled > 0) made.scrollTop = scrolled;
   if (run.boons.length > 0) {
     const boons = el("div", "k-plaque boons", {});
     for (const boon of run.boons) {

@@ -24,6 +24,7 @@ import {
   type RunView,
 } from "@sequoia-leaf/raid";
 
+import { cachedSummary, matchesSummary } from "./resolve-cache.ts";
 import { acrossOf, decided } from "./sides.ts";
 
 /** How a finished run came out, for the page at the end. */
@@ -109,12 +110,18 @@ export type Event =
 
 const counts = (run: RunView): Counts => ({ acorns: run.acorns, resolve: run.resolve, xp: run.xp, level: run.level });
 
+/** The playback key for a fight without running `playsAsKept`. */
+export const playbackKey = (run: Pick<RunView, "room">, fought: Fought, runs: number): string =>
+  `${runs}:${run.room}:${fought.setup.seed}`;
+
 /** The fight Leaf's run is in, as a playback. */
 export function playbackOf(run: RunView, fought: Fought, runs: number): Playback {
+  const cached = cachedSummary(fought.setup);
+  const expected = decided(fought.setup, fought.outcome);
   return {
-    key: `${runs}:${run.room}:${fought.setup.seed}`,
+    key: playbackKey(run, fought, runs),
     fought,
-    kept: playsAsKept({ ...fought, outcome: decided(fought.setup, fought.outcome) }),
+    kept: cached ? matchesSummary(cached, expected) : playsAsKept({ ...fought, outcome: expected }),
     room: run.room,
     boss: run.foe.figures.map((p) => p.kind).find(isBossId) ?? null,
     before: counts(run),
@@ -132,7 +139,7 @@ export function againOf(run: RunView, runs: number): Playback | null {
   const setup = run.last;
   const room = run.record.at(-1)?.room;
   if (!setup || room === undefined || !watchable(run)) return null;
-  const fought: Fought = { setup, outcome: resolveFight(setup) };
+  const fought: Fought = { setup, outcome: cachedSummary(setup) ?? resolveFight(setup) };
   return {
     key: `again:${runs}:${roomsFought(run)}`,
     fought,
