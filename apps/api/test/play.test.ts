@@ -2739,11 +2739,18 @@ const tendingTheWorks = () => {
     await Promise.all(opens);
 
     expect(sent.status).toBe("done");
-    // Answered within a round of the three, while all three were still catching up: after a small
-    // part of the slices their catching up takes. A slice is a length of time, so a slower machine
-    // takes more of them for the same work, hers and theirs alike: the share is held, not a count.
+    // Answered while all three were still catching up, the yards taking turns until then: none of
+    // theirs has two slices running, and none has had more turns than hers and one. How many slices
+    // that is depends on the machine (a slice is a length of time), so the turns are held, not a count.
     expect(caughtUpBy).toBe(0);
-    expect((answered - before) * 4).toBeLessThan(run.slices.length - before);
+    const turns = run.slices.slice(before, answered).map((s) => s.owner);
+    expect(turns.filter((owner, n) => owner !== alice && owner === turns[n - 1])).toEqual([]);
+    const hers = turns.filter((owner) => owner === alice).length;
+    expect([bob, carol, dave].map((owner) => turns.filter((o) => o === owner).length <= hers + 1)).toEqual([
+      true,
+      true,
+      true,
+    ]);
     expect(run.slices.length - answered).toBeGreaterThan(30);
   });
 
