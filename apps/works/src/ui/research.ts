@@ -32,7 +32,7 @@ import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { yardSfx } from "../sound.ts";
 import { S } from "../state.ts";
-import { inFrames } from "../steps.ts";
+import { inFrames, placeOf } from "../steps.ts";
 import { doNow } from "../yard.ts";
 import { foldedHead, foldedList } from "./folds.ts";
 import { head, type Listed, lockChip, type Need, needs, some, unlocks, type Wants, wants, wantsIn } from "./goal.ts";
@@ -164,6 +164,20 @@ export function researchPrint(): {
 /** How far the panel is scrolled, read before anything of its tree is moved: an empty panel has no offset to read (#337). */
 const scrolled = (body: HTMLElement): number => (body.firstChild ? body.scrollTop : 0);
 
+/**
+ * How tall each card on show is, and the Known list, read once with the scroll offset before
+ * anything is moved: a card made again holds its place at that height until it is made (`placeOf`).
+ */
+function heightsOf(body: HTMLElement, kept: ReadonlyMap<Goal, Kept>): { cards: Map<Goal, number>; known: number } {
+  const cards = new Map<Goal, number>();
+  for (const [g, k] of kept) if (k.node.isConnected) cards.set(g, k.node.offsetHeight);
+  return { cards, known: body.querySelector<HTMLElement>(".goals-done")?.offsetHeight ?? 0 };
+}
+
+/** The height a card with none measured is held at: the cards' own, on average. */
+const usual = (cards: ReadonlyMap<Goal, number>): number =>
+  cards.size === 0 ? 0 : [...cards.values()].reduce((a, b) => a + b, 0) / cards.size;
+
 /** A card of research that may be studied, and what it was made for (`Open`, as one string): kept while that is the same. */
 interface Kept {
   readonly key: string;
@@ -204,7 +218,7 @@ export function researchScreen(body: HTMLElement, life: Scope): () => void {
   let said = "";
   const draw = (p: ReturnType<typeof researchPrint>): void => {
     // Read before the cards kept are moved into the new tree: without them it is shorter, and the browser would cut the offset down.
-    const top = scrolled(body);
+    const [top, tall] = [scrolled(body), heightsOf(body, kept)];
     live = [];
     pace = null;
     said = "";
@@ -261,7 +275,7 @@ export function researchScreen(body: HTMLElement, life: Scope): () => void {
         live.push(...had.lists);
         return had.node;
       }
-      const place = el("div");
+      const place = placeOf(tall.cards.get(o.goal) ?? usual(tall.cards), "k-card goal plan");
       making.push(() => {
         const made = studyCard(o);
         kept.set(o.goal, made);
@@ -277,10 +291,11 @@ export function researchScreen(body: HTMLElement, life: Scope): () => void {
     };
     for (const o of p.todo) if (parent(o.goal) === undefined) kids.push(...branch(o));
     // 4. What is known.
-    if (p.known.length > 0) kids.push(...foldedList("known", "Known", el("div", "goals-done"), { goals: p.known, sc }));
+    if (p.known.length > 0)
+      kids.push(...foldedList("known", "Known", el("div", "goals-done"), { goals: p.known, sc, height: tall.known }));
     body.replaceChildren(...kids);
-    body.scrollTop = top;
     inFrames(sc, making);
+    body.scrollTop = top;
   };
   const shape = shows(researchPrint, draw);
   return () => {

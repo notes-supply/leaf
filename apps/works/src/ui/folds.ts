@@ -124,13 +124,17 @@ export function foldedList(
   f: List,
   word: string,
   list: HTMLElement,
-  heads?: { readonly goals: readonly Goal[]; readonly sc: Scope },
+  heads?: { readonly goals: readonly Goal[]; readonly sc: Scope; readonly height?: number },
 ): HTMLElement[] {
   const fill = (): void => {
     if (!heads || list.hidden || list.childElementCount > 0) return;
+    // As tall as it was, while its heads are made: a panel scrolled into it keeps its place.
+    if (heads.height) list.style.minHeight = `${heads.height}px`;
+    const made = (): void => void list.style.removeProperty("min-height");
     inFrames(
       heads.sc,
       heads.goals.map((g) => () => list.append(head(g))),
+      made,
     );
   };
   const count = heads?.goals.length ?? list.childElementCount;

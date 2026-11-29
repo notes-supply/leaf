@@ -58,9 +58,9 @@ const ROWS_MS = 2;
 
 /**
  * Makes the rows of a long list in order: as many as fit `ROWS_MS` now, and the rest the same way at
- * each frame after, until done or `sc` closes. The first rows are there at once, as before.
+ * each frame after, until done (`done` is told) or `sc` closes. The first rows are there at once, as before.
  */
-export function inFrames(sc: Scope, tasks: readonly (() => void)[]): void {
+export function inFrames(sc: Scope, tasks: readonly (() => void)[], done?: () => void): void {
   const at = { next: 0 };
   const run = (): void => {
     const until = performance.now() + ROWS_MS;
@@ -69,6 +69,21 @@ export function inFrames(sc: Scope, tasks: readonly (() => void)[]): void {
       if (performance.now() >= until) break;
     }
     if (at.next < tasks.length) sc.frame(run);
+    else done?.();
   };
   run();
+}
+
+/**
+ * Holds a row's place, before it is made, at the height it will have (`h`, in pixels, as the row it
+ * stands for last measured), so that a panel scrolled down keeps its offset and nothing under it
+ * moves while the rows above are made.
+ */
+export function placeOf(h: number, className = ""): HTMLElement {
+  const place = document.createElement("div");
+  place.className = className;
+  place.setAttribute("aria-hidden", "true");
+  // Not shrunk by a column that is short of room, as an empty box in a flex column would be.
+  place.style.cssText = `height:${h}px;min-height:${h}px;flex-shrink:0;box-sizing:border-box;visibility:hidden`;
+  return place;
 }
