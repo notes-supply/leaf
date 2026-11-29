@@ -129,6 +129,17 @@ describe("the frame tally", () => {
     expect(take()).toBeNull();
   });
 
+  test("keeps an entry still running when a report was taken, and drops one that ended before it", () => {
+    const { tally, frame, take } = clock();
+    frame(50);
+    frame(50);
+    take();
+    tally.observe(long(10, 60), 1000);
+    tally.observe(long(90, 300), 1000);
+    frame(16);
+    expect(take()?.longEntries.map((entry) => entry.durationMs)).toEqual([300]);
+  });
+
   test("keeps the three longest entries from active time and the longest script in each", () => {
     const { tally, frame, take } = clock();
     tally.observe(long(0, 800), 1000);

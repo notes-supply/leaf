@@ -111,10 +111,15 @@ export class FrameTally {
     return null;
   }
 
-  /** Diagnostics are only for work that began after the first frame of this full-rate stretch. */
+  /**
+   * Diagnostics are only for work that began after the first frame of this full-rate stretch. Work
+   * that ended before the last report was taken went with that report; work still running then
+   * belongs to this one.
+   */
   observe(entry: PerformanceEntry, endingAt: number): void {
-    if (this.#since < 0 || entry.startTime <= this.#since || entry.startTime < this.#sentAt) return;
-    if (entry.duration <= 50 || entry.startTime + entry.duration > endingAt) return;
+    const ended = entry.startTime + entry.duration;
+    if (this.#since < 0 || entry.startTime <= this.#since || ended <= this.#sentAt) return;
+    if (entry.duration <= 50 || ended > endingAt) return;
     const durationMs = Math.min(FRAME_GAP_LIMIT_MS, entry.duration);
     const last = this.#long.at(-1);
     if (this.#long.length === FRAME_ENTRY_LIMIT && last && durationMs <= last.durationMs) return;
