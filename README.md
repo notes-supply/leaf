@@ -533,7 +533,9 @@ is used; Leaf hears both on the bot's gateway session. `/leaf` is a slash
 command of its own: the Activity's entry point command (`launch`) shows only in
 Discord's App Launcher, never in the `/` menu. Each launch is logged
 (`discord_launch`: Discord's answer, where it was asked, through which install);
-should Discord refuse to open Leaf there, the player is told so.
+should Discord refuse to open Leaf there, the player is told so. After `/leaf`, Leaf
+posts a card in the channel ("<who> is playing Leaf.", a mention that pings
+nobody) with Join, which opens Leaf for whoever presses it.
 
 **The old saves.** Before the games were Leaf's, each page kept its game in
 the browser and copied it to a save per slot (`saves`, with earlier copies in

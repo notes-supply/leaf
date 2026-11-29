@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { DAY_MS, playerId } from "@sequoia-leaf/core";
 import { Effect, Redacted, Schema } from "effect";
 
-import { CANNOT_OPEN, Interactions } from "../src/discord/interactions.ts";
+import { CANNOT_OPEN, Interactions, playingCard } from "../src/discord/interactions.ts";
 import { BUTTONS, LeafRole, REPLIES } from "../src/discord/roles.ts";
 import { Logins } from "../src/players/logins.ts";
 import { DiscordId } from "../src/wire.ts";
@@ -50,6 +50,7 @@ function standInDiscord() {
     const path = new URL(url).pathname.slice("/api/v10".length);
     const text = await request.text();
     discord.asked.push({ method: request.method, path, ...(text === "" ? {} : { body: JSON.parse(text) }) });
+    if (path.startsWith("/webhooks/")) return Response.json({ id: "1" });
     if (path.startsWith("/interactions/"))
       return discord.refuseLaunch && text.includes('"type":12')
         ? Response.json({ message: "Cannot launch here", code: 50035 }, { status: 400 })
@@ -288,6 +289,27 @@ describe("the Leaf role's buttons and /leaf", () => {
 
     expect(changes()).toEqual([]);
     expect(answers()[0]?.body).toMatchObject({ data: { content: REPLIES.elsewhere } });
+  });
+
+  it("puts a card in the channel after /leaf, naming who plays without a ping, whose Join opens Leaf for the presser", async () => {
+    await take(
+      { id: "5", application_id: "77777", token: "e", type: 2, member: { user: { id: ANNA } }, data: { name: "leaf" } },
+      {
+        id: "6",
+        application_id: "77777",
+        token: "f",
+        type: 3,
+        member: { user: { id: BEN } },
+        data: { custom_id: "leaf:join" },
+      },
+    );
+
+    expect(discordApi.asked.filter((a) => !a.path.startsWith("/guilds/"))).toEqual([
+      { method: "POST", path: "/interactions/5/e/callback", body: { type: 12 } },
+      { method: "POST", path: "/webhooks/77777/e", body: playingCard(ANNA) },
+      { method: "POST", path: "/interactions/6/f/callback", body: { type: 12 } },
+    ]);
+    expect(playingCard(ANNA).allowed_mentions).toEqual({ parse: [] });
   });
 
   it("tells the player, for their eyes alone, when Discord will not open Leaf where they asked", async () => {

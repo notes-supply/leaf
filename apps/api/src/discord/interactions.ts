@@ -1,7 +1,8 @@
 /**
- * What Leaf's bot is asked on Discord's gateway (`INTERACTION_CREATE`): `/leaf`, or the message's
- * Play button, opens Leaf as an Activity where it was asked (answer type 12, which Discord carries
- * out); the role's buttons go to `LeafRole`. Anything else is let pass.
+ * What Leaf's bot is asked on Discord's gateway (`INTERACTION_CREATE`): `/leaf`, the message's
+ * Play button, or a card's Join button opens Leaf as an Activity where it was asked (answer type 12,
+ * which Discord carries out); `/leaf` then puts a card in the channel, "<who> is playing Leaf", with
+ * Join, so others can come along. The role's buttons go to `LeafRole`. Anything else is let pass.
  */
 import { Context, Duration, Effect, Layer, Option, Schema } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
@@ -16,12 +17,25 @@ export const CANNOT_OPEN =
   "Discord could not open Leaf here. Try /leaf in a voice call, or play at https://leaf.seqwawa.com";
 /** The message's button that opens Leaf. */
 export const PLAY_BUTTON = "leaf:play";
+/** A `/leaf` card's button, which opens Leaf for whoever presses it, in the card's channel. */
+export const JOIN_BUTTON = "leaf:join";
+
+/** The card `/leaf` puts in the channel: who is playing (named, never pinged), and Join. */
+export const playingCard = (who: string) => ({
+  content: `<@${who}> is playing Leaf.`,
+  allowed_mentions: { parse: [] },
+  components: [{ type: 1, components: [{ type: 2, style: 1, label: "Join", custom_id: JOIN_BUTTON }] }],
+});
 
 /** An interaction, of what Leaf reads to route it: its kind and its command's name or button's id. */
 const Asked = Schema.Struct({
   id: Schema.String,
+  application_id: Schema.optional(Schema.String),
   token: Schema.String,
   type: Schema.Number,
+  /** Who asked: `member.user` in a server, `user` elsewhere. */
+  member: Schema.optional(Schema.Struct({ user: Schema.Struct({ id: Schema.String }) })),
+  user: Schema.optional(Schema.Struct({ id: Schema.String })),
   /** Where it was asked: 0 a server, 1 the bot's DM, 2 another DM or group. */
   context: Schema.optional(Schema.Number),
   /** Which installs let it through: "0" the server's, "1" the player's own. */
@@ -53,7 +67,7 @@ export class Interactions extends Context.Service<
        * Answers with Leaf's Activity, opened where it was asked. Should Discord refuse to open it
        * there, the player is told so, for their eyes alone, with Leaf's address.
        */
-      const launch = (asked: typeof Asked.Type) =>
+      const launch = (asked: typeof Asked.Type, card: boolean) =>
         Effect.gen(function* () {
           const response = yield* callback(asked, { type: 12 });
           const refused = response.status >= 300 ? yield* Effect.orElseSucceed(response.text, () => "") : "";
@@ -65,11 +79,23 @@ export class Interactions extends Context.Service<
               refused: refused.slice(0, 200),
             }),
           );
-          if (response.status >= 300)
+          if (response.status >= 300) {
             yield* callback(asked, {
               type: 4,
               data: { content: CANNOT_OPEN, flags: 64, allowed_mentions: { parse: [] } },
             });
+            return;
+          }
+          const who = asked.member?.user.id ?? asked.user?.id;
+          if (!card || who === undefined || asked.application_id === undefined) return;
+          // A follow-up on the interaction: Discord posts it in the channel as the app.
+          const posted = yield* client.execute(
+            HttpClientRequest.post(`${DISCORD_API}/webhooks/${asked.application_id}/${asked.token}`).pipe(
+              HttpClientRequest.bodyJsonUnsafe(playingCard(who)),
+            ),
+          );
+          if (posted.status >= 300)
+            yield* Effect.logInfo("discord_card_refused").pipe(Effect.annotateLogs({ status: posted.status }));
         }).pipe(
           Effect.timeout(Duration.seconds(3)),
           Effect.catch(() => Effect.logWarning("discord_launch_failed")),
@@ -80,8 +106,9 @@ export class Interactions extends Context.Service<
           const asked = Option.getOrUndefined(readAsked(data));
           if (asked === undefined) return Effect.void;
           const { type, data: what } = asked;
-          if ((type === 2 && what?.name === COMMAND) || (type === 3 && what?.custom_id === PLAY_BUTTON))
-            return launch(asked);
+          if (type === 2 && what?.name === COMMAND) return launch(asked, true);
+          if (type === 3 && (what?.custom_id === PLAY_BUTTON || what?.custom_id === JOIN_BUTTON))
+            return launch(asked, false);
           if (type === 3 && (what?.custom_id === BUTTONS.on || what?.custom_id === BUTTONS.off))
             return role.press(data);
           return Effect.void;
