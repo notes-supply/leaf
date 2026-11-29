@@ -164,22 +164,6 @@ let pinch: { d: number; cx: number; cy: number } | null = null;
 
 /** Where the mouse is on the page while it is over the yard: what it is over is worked out again as the yard moves under it. */
 let mouse: { x: number; y: number } | null = null;
-/** The view as it stood at the last frame: the yard's pixel at the page's corner, and how many of the yard's pixels to one of the page's. */
-const view = { x: Number.NaN, y: Number.NaN, k: Number.NaN };
-/** Whether the view moved at the last frame. */
-let viewMoving = false;
-
-/**
- * What the mouse is on says what it is, after a moment: something riding a belt, or else the tile.
- * Land not bought yet says nothing until it is clicked: the mouse crosses a great deal of it. While
- * the yard moves under the mouse it rests on nothing, so nothing that passes beneath says what it is.
- */
-function pointAt(tx: number, ty: number): void {
-  const ref = S.tool === null && downs.size === 0 && !viewMoving ? (riderAt(tx, ty) ?? refAt(tx, ty)) : null;
-  const b = tileBox(tx, ty);
-  point(ref?.startsWith("plot:") ? null : ref, b.x, b.y, b.w, b.h);
-}
-
 /** The mouse is over a tile, having moved there or had the yard move under it: the hand aims there, and what is there is pointed at. */
 function hoverOn(t: { x: number; y: number }): void {
   if (S.hover && S.hover.x === t.x && S.hover.y === t.y) return;
@@ -188,7 +172,6 @@ function hoverOn(t: { x: number; y: number }): void {
     aimAt(t.x, t.y);
     refreshDock();
   }
-  pointAt(t.x, t.y);
 }
 
 /** Whether a tap on a tile asks about what is there: a piece, a redwood, or land for sale. Anything else is ground, which is walked to. */
@@ -291,7 +274,6 @@ export type InputSurface = EventTarget & Pick<HTMLCanvasElement, "setPointerCapt
 
 /** A press begins on the yard: by a finger, it waits to ask what it rests on, in a scope of its own (`hold`) under `life`. */
 function pressed(e: PointerEvent, canvas: InputSurface, life: Scope): void {
-  point(null, 0, 0);
   // A new press ends every other's wait to ask.
   for (const o of downs.values()) o.hold.close();
   const finger = e.pointerType !== "mouse";
@@ -300,7 +282,7 @@ function pressed(e: PointerEvent, canvas: InputSurface, life: Scope): void {
     if (finger) S.hover = null;
     refreshDock();
   }
-  if (finger) mouse = null;
+  mouse = finger ? null : { x: e.clientX, y: e.clientY };
   const t = tileAt(e.clientX, e.clientY);
   const d: Down = {
     id: e.pointerId,
@@ -358,7 +340,14 @@ function mouseDown(e: PointerEvent, d: Down, t: { x: number; y: number }): void 
     return;
   }
   d.doing = "hand";
+  aimAt(t.x, t.y);
   press(t.x, t.y, e.pointerId);
+}
+
+/** A captured drag keeps receiving events outside the window. */
+function mouseAt(e: PointerEvent, d: Down | undefined): { x: number; y: number } | null {
+  const outside = e.clientX < 0 || e.clientY < 0 || e.clientX >= window.innerWidth || e.clientY >= window.innerHeight;
+  return d && outside ? null : { x: e.clientX, y: e.clientY };
 }
 
 export function initInput(canvas: InputSurface): void {
@@ -366,17 +355,14 @@ export function initInput(canvas: InputSurface): void {
   life.on(document, "pointerdown", () => unlock(), { capture: true });
 
   // A press on the yard is read here: the cards do not put themselves away for it.
-  surface(canvas);
+  surface(canvas, true);
   life.on(canvas, "pointerdown", (e) => pressed(e, canvas, life));
 
   life.on(canvas, "pointermove", (e) => {
     const d = downs.get(e.pointerId);
-    const t = tileAt(e.clientX, e.clientY);
-    if (e.pointerType === "mouse") {
-      mouse = { x: e.clientX, y: e.clientY };
-      hoverOn(t);
-    }
+    if (e.pointerType === "mouse") mouse = mouseAt(e, d);
     if (!d) return;
+    const t = tileAt(e.clientX, e.clientY);
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
     d.x = e.clientX;
@@ -420,9 +406,6 @@ export function initInput(canvas: InputSurface): void {
   life.on(canvas, "pointerleave", (e) => {
     if (e.pointerType !== "mouse") return;
     mouse = null;
-    S.hover = null;
-    if (!running() && !S.finger && S.hand.is !== "idle") unaim();
-    point(null, 0, 0);
   });
   life.on(
     canvas,
@@ -486,9 +469,8 @@ export function letGo(): void {
 
 /**
  * Each frame: the walking keys walk the member, who goes on along any way they were sent, and the
- * view goes with them; in a visit the keys move the view. Then what the mouse is over, once the view
- * has moved for the frame. Stepping on to another plot changes what is in reach: what is aimed is
- * worked out again.
+ * view goes with them; in a visit the keys move the view. Stepping on to another plot changes
+ * what is in reach, so the hand's aim is worked out again.
  */
 export function stepInput(dt: number): void {
   const dx = (WORKS_KEYS.isDown(held, "right") ? 1 : 0) - (WORKS_KEYS.isDown(held, "left") ? 1 : 0);
@@ -500,25 +482,25 @@ export function stepInput(dt: number): void {
     if (stepYou(dt)) keepAim(true);
     track(dt);
   } else if (dx !== 0 || dy !== 0) pan(-dx * dt * 620, -dy * dt * 620);
-  followView();
 }
 
-/**
- * The view moved this frame (the keys, a drag, an eased look, a zoom): the yard moved under a mouse
- * over it, so the tile it is over is worked out again, and it rests on nothing. The first frame the
- * view stands still again, what is under the mouse then is pointed at, and its card may follow.
- */
-function followView(): void {
-  const k = S.view.dpr / S.view.z;
-  const moved = S.cam.x !== view.x || S.cam.y !== view.y || k !== view.k;
-  const stopped = viewMoving && !moved;
-  view.x = S.cam.x;
-  view.y = S.cam.y;
-  view.k = k;
-  viewMoving = moved;
-  if (!mouse) return;
-  if (moved) {
+const pointed = { on: false };
+
+/** Hit-test once, after the camera has moved and before any layer of the frame is drawn. */
+export function pointInFrame(): void {
+  if (!mouse) {
+    if (!S.hover && !pointed.on) return;
+    pointed.on = false;
+    if (S.hover && !running() && !S.finger && S.hand.is !== "idle") unaim();
+    S.hover = null;
     point(null, 0, 0);
-    hoverOn(tileAt(mouse.x, mouse.y));
-  } else if (stopped && S.hover) pointAt(S.hover.x, S.hover.y);
+    return;
+  }
+  pointed.on = true;
+  const t = tileAt(mouse.x, mouse.y);
+  hoverOn(t);
+  const ref = S.tool === null ? (riderAt(t.x, t.y) ?? refAt(t.x, t.y)) : null;
+  if (!ref || ref.startsWith("plot:")) return point(null, 0, 0);
+  const b = tileBox(t.x, t.y, ref);
+  point(ref, b.x, b.y, b.w, b.h);
 }

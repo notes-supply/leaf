@@ -26,6 +26,7 @@ import { sfx } from "@sequoia-leaf/kit/sound.ts";
 
 import { TILE } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
+import { pieceBox } from "../big.ts";
 import { buyLand, clearLand, takeInHand } from "../plots.ts";
 import { yardSfx } from "../sound.ts";
 import { S, toolHooks, toPage } from "../state.ts";
@@ -126,10 +127,11 @@ export function initCard(art: Art): void {
 export const cardKey = (ref: string | null): string => (ref ? `${ref}|${JSON.stringify(printOf(ref))}` : "");
 
 /** Where a tile is on the page, for a card to sit beside. */
-export function tileBox(x: number, y: number): { x: number; y: number; w: number; h: number } {
-  const a = toPage(x * TILE, y * TILE);
-  const b = toPage((x + 1) * TILE, (y + 1) * TILE);
-  return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
+export function tileBox(x: number, y: number, ref?: string): { x: number; y: number; w: number; h: number } {
+  const piece = ref?.startsWith("tile:") ? pieceBox(S.world, at(S.world, x, y)) : null;
+  const a = toPage((piece?.x ?? x) * TILE, (piece?.y ?? y) * TILE);
+  const scale = (TILE * S.view.z) / S.view.dpr;
+  return { x: a.x, y: a.y, w: (piece?.w ?? 1) * scale, h: (piece?.h ?? 1) * scale };
 }
 
 /** The tile a card was last asked for on, what it was asked about, and where the tile stood on the page when the card was last placed beside it. */
@@ -154,7 +156,7 @@ export function openCard(x: number, y: number, held = false): boolean {
     return false;
   }
   if (!cardLearnt()) keepText(LEARNT, "1");
-  const b = tileBox(x, y);
+  const b = tileBox(x, y, ref);
   Object.assign(asked, { ref, x, y, at: b });
   return pick(ref, b.x, b.y, b.w, b.h);
 }
@@ -166,7 +168,7 @@ export function openCard(x: number, y: number, held = false): boolean {
  */
 export function keepCardBeside(): void {
   if (!pinnedBeside(asked.ref)) return;
-  const b = tileBox(asked.x, asked.y);
+  const b = tileBox(asked.x, asked.y, asked.ref);
   const a = asked.at;
   if (b.x === a.x && b.y === a.y && b.w === a.w && b.h === a.h) return;
   asked.at = b;
