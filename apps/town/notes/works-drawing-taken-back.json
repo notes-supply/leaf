@@ -1,0 +1,19 @@
+{
+  "id": "works-drawing-taken-back",
+  "at": "2026-11-29T12:50Z",
+  "title": "The Works' new drawing is taken back out",
+  "lines": [
+    "This morning's change to how the Works draws showed an empty yard on Macs and on some Windows machines. It is taken back out, and the Works draws as it did yesterday.",
+    "The smoother walking that came with it is gone again for now. It returns once it works on every machine."
+  ],
+  "more": [
+    {
+      "head": "Still in from today",
+      "points": [
+        "Leaf's server no longer pauses when its disk is busy. Its longest pause fell from up to 0.8 seconds to about 0.01.",
+        "Pages keep working while the guild's other server restarts.",
+        "The pages' font is kept by your browser instead of being asked for on every visit."
+      ]
+    }
+  ]
+}

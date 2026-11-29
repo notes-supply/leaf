@@ -97,12 +97,9 @@ export function markCovers(y: Yard, tiles: readonly number[]): Covers {
 /** Whether a piece is drawn from a tile: its own tile, for one of more than one; every tile of one of one. */
 export const drawnFrom = (y: Yard, i: number): boolean => y.part[i] === 0 || y.part[i] === OWN;
 
-const footprints: Box[] = [];
-const exits: WayOut[][] = [];
-
 /** Sets where a piece is drawn, from its own tile's top-left corner in the picture (`x`, `top`): over its box, its foot the box's foot. */
 export function boxIn(at: Drawn, k: number, d: number, x: number, top: number): void {
-  const b = (footprints[k * 4 + d] ??= boxAt(k, d, 0, 0));
+  const b = boxAt(k, d, 0, 0);
   at.x = x + b.x * TILE;
   at.top = top + b.y * TILE;
   at.w = b.w * TILE;
@@ -123,23 +120,19 @@ export interface WayOut {
  * The ways out of a piece drawn over its box (`boxIn`): for one of one tile, ahead; for one of more,
  * each of its kind's (`KindDef.ports`).
  */
-function waysOutOf(k: number, d: number): WayOut[] {
-  const key = k * 4 + d;
-  const known = exits[key];
-  if (known) return known;
+export function waysOutOf(at: Drawn, k: number, d: number): WayOut[] {
   const outs = FACING[k]?.[d & 3]?.outs ?? [];
   const [cx, cy] = cornerOf(k, d & 3);
   // Its own tile, from the box's corner.
-  const ox = -cx * TILE;
-  const oy = -cy * TILE;
-  if (outs.length === 0)
-    return (exits[key] = [{ x: ox + 8 + (DX[d] ?? 0) * 8, y: oy + 8 + (DY[d] ?? 0) * 8, d, also: false }]);
-  return (exits[key] = outs.map((o) => ({
+  const ox = at.x - cx * TILE;
+  const oy = at.top - cy * TILE;
+  if (outs.length === 0) return [{ x: ox + 8 + (DX[d] ?? 0) * 8, y: oy + 8 + (DY[d] ?? 0) * 8, d, also: false }];
+  return outs.map((o) => ({
     x: ox + o.dx * TILE + 8 + (DX[o.way] ?? 0) * 8,
     y: oy + o.dy * TILE + 8 + (DY[o.way] ?? 0) * 8,
     d: o.way,
     also: o.also,
-  })));
+  }));
 }
 
 /**
@@ -148,22 +141,17 @@ function waysOutOf(k: number, d: number): WayOut[] {
  * its by-product).
  */
 export function pointersOn(art: Art, at: Drawn, k: number, holding: boolean, lit: boolean): void {
-  const ways = waysOutOf(k, at.d);
-  for (let n = 0; n < ways.length; n++) {
-    const way = ways[n];
-    if (!way) continue;
+  for (const way of waysOutOf(at, k, at.d)) {
     const p = (lit ? art.m.pointerLit : art.m.pointer)[way.d];
-    if (p)
-      at.put(p, at.x + way.x - Math.floor(p.width / 2), at.top + way.y - Math.floor(p.height / 2), at.z + 0.4, at.a);
+    if (p) at.put(p, way.x - Math.floor(p.width / 2), way.y - Math.floor(p.height / 2), at.z + 0.4, at.a);
     const sends = way.also ? at.also : at.out;
     if (!at.real || !holding || !isItem(sends)) continue;
     const pic = art.item(sends);
-    const dx = DX[way.d] ?? 0;
-    const dy = DY[way.d] ?? 0;
+    const [dx, dy] = [DX[way.d] ?? 0, DY[way.d] ?? 0];
     at.put(
       pic,
-      at.x + way.x - dx * 4 - Math.floor(pic.width / 2),
-      at.top + way.y - dy * 4 - Math.floor(pic.height / 2) - 2,
+      way.x - dx * 4 - Math.floor(pic.width / 2),
+      way.y - dy * 4 - Math.floor(pic.height / 2) - 2,
       at.z + 0.5,
     );
   }
