@@ -228,19 +228,15 @@ function hand(s: Seen, y: Yard, i: number, to: number): void {
 }
 
 function markCarried(s: Seen, y: Yard, i: number): void {
+  if (i < 0) return;
   const on = y.item[i] ?? NONE;
   if (on === NONE) return;
   s.carried[i] = on;
   s.age[i] = 0;
 }
 
-function tunnelEntryOf(y: Yard, i: number): number {
-  const sp = -(y.span[i] ?? 0);
-  const d = y.dir[i] ?? 0;
-  const dx = d === 0 ? 1 : d === 2 ? -1 : 0;
-  const dy = d === 1 ? 1 : d === 3 ? -1 : 0;
-  return i - (dx + dy * y.land.w) * (sp + 1);
-}
+const tunnelEntryOf = (y: Yard, i: number): number =>
+  i + (y.land.step[(y.dir[i] ?? 0) & 3] ?? 0) * ((y.span[i] ?? 0) - 1);
 
 function recordWireItems(s: Seen, y: Yard, wire: NonNullable<Yard["wire"]>): void {
   const { segTiles, order } = wire;
@@ -249,10 +245,7 @@ function recordWireItems(s: Seen, y: Yard, wire: NonNullable<Yard["wire"]>): voi
     const i = order[o] ?? 0;
     if (!carries(y.kind[i] ?? NONE)) continue;
     markCarried(s, y, i);
-    if ((y.span[i] ?? 0) < 0) {
-      const mouth = tunnelEntryOf(y, i);
-      if (mouth >= 0) markCarried(s, y, mouth);
-    }
+    if ((y.span[i] ?? 0) < 0) markCarried(s, y, tunnelEntryOf(y, i));
   }
 }
 
@@ -260,36 +253,37 @@ function propagateSegment(s: Seen, y: Yard, wire: NonNullable<Yard["wire"]>, nod
   const off = wire.segStart[node] ?? 0;
   const raw = wire.segLen[node] ?? 0;
   const len = raw & 0x7fff;
-  const isLoop = (raw & 0x8000) !== 0;
+  const tiles = wire.segTiles;
   for (let k = 0; k < len; k++) {
-    const t = wire.segTiles[off + k] ?? 0;
+    const t = tiles[off + k] ?? 0;
     if (s.carried[t] === NONE) continue;
-    const next = k + 1 < len ? (wire.segTiles[off + k + 1] ?? -1) : isLoop ? (wire.segTiles[off] ?? -1) : nextOf(y, t);
+    const next = k + 1 < len ? (tiles[off + k + 1] ?? -1) : (raw & 0x8000) !== 0 ? (tiles[off] ?? -1) : nextOf(y, t);
     hand(s, y, t, next);
   }
+}
+
+function propagateNode(s: Seen, y: Yard, i: number): void {
+  const k = y.kind[i] ?? NONE;
+  if (!carries(k) || pageOf(k)?.sorts) return;
+  if ((y.span[i] ?? 0) < 0) {
+    const mouth = tunnelEntryOf(y, i);
+    if (mouth >= 0 && s.carried[mouth] !== NONE) hand(s, y, mouth, i);
+    if (s.carried[i] !== NONE) hand(s, y, i, nextOf(y, i));
+    return;
+  }
+  if (s.carried[i] === NONE) return;
+  const ways = waysOf(k);
+  if (ways > 0) for (let w = 0; w < ways; w++) hand(s, y, i, wayOut(y, i, w));
+  else hand(s, y, i, nextOf(y, i));
 }
 
 function propagateWire(s: Seen, y: Yard, wire: NonNullable<Yard["wire"]>): void {
   const { order, nodeOf, segCount } = wire;
   for (let o = order.length - 1; o >= 0; o--) {
     const i = order[o] ?? 0;
-    const node = nodeOf.length > 0 ? (nodeOf[i] ?? -1) : -1;
-    if (node >= 0 && node < segCount) {
-      propagateSegment(s, y, wire, node);
-      continue;
-    }
-    const k = y.kind[i] ?? NONE;
-    if (!carries(k) || pageOf(k)?.sorts) continue;
-    if ((y.span[i] ?? 0) < 0) {
-      const mouth = tunnelEntryOf(y, i);
-      if (mouth >= 0 && s.carried[mouth] !== NONE) hand(s, y, mouth, i);
-      if (s.carried[i] !== NONE) hand(s, y, i, nextOf(y, i));
-      continue;
-    }
-    if (s.carried[i] === NONE) continue;
-    const ways = waysOf(k);
-    if (ways > 0) for (let w = 0; w < ways; w++) hand(s, y, i, wayOut(y, i, w));
-    else hand(s, y, i, nextOf(y, i));
+    const node = nodeOf[i] ?? -1;
+    if (node >= 0 && node < segCount) propagateSegment(s, y, wire, node);
+    else propagateNode(s, y, i);
   }
 }
 

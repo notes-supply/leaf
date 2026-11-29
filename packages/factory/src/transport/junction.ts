@@ -125,6 +125,7 @@ export function stepJunction(y: Yard, i: number, wire: Wire, del: Delivery): voi
   const node = nodeAt(wire, i);
   const v = CARRY[y.grade[i] ?? 0] ?? 0;
   if (node >= 0) wire.nodeStepped[node] = wire.phase;
+  setNode(wire, node, -1, 0);
   const n = y.item[i] ?? NONE;
   if (n === NONE) {
     setNode(wire, node, ACROSS + v, v > ACROSS ? v - ACROSS : 0);

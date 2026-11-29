@@ -738,13 +738,13 @@ function troubleOnBelt(f: Frame, i: number, tx: number, ty: number): void {
 
 /** What lies flat: every belt in view, what rides on them, the arrowheads, joiners' tops and sorters' boards over those, and each idle splitter's vane. */
 function flatLayer(f: Frame): void {
-  const { art, now, g, w, tx0, ty0, tx1, ty1 } = f;
-  const blocked = drawTracks(g, f.L, f.view, f.steps, art, now.lead);
+  const blocked = drawTracks(f.g, f.L, f.view, f.steps, f.art, f.now.lead);
   if (!blocked) return looseLoads(f);
+  const w = f.w.land.w;
   for (const i of blocked) {
-    const tx = i % w.land.w,
-      ty = Math.floor(i / w.land.w);
-    if (tx >= tx0 && tx <= tx1 && ty >= ty0 && ty <= ty1) troubleOnBelt(f, i, tx, ty);
+    const tx = i % w;
+    const ty = Math.floor(i / w);
+    if (tx >= f.tx0 && tx <= f.tx1 && ty >= f.ty0 && ty <= f.ty1) troubleOnBelt(f, i, tx, ty);
   }
 }
 
@@ -762,12 +762,9 @@ function looseLoads(f: Frame): void {
       if (a === 0 || !isItem(n)) continue;
       const x = tx * TILE - cx;
       const y = ty * TILE - cy;
-      const k = w.kind[i] ?? NONE;
-      const d = dirAt(w, i);
       const prog8 = w.prog[i] ?? 0;
-      // In from the side it was handed over on, out the way the tile sends it.
       const from = cameFrom(w, i);
-      const to: number = pageOf(k)?.rides?.(w, i, a, n) ?? d;
+      const to: number = pageOf(w.kind[i] ?? NONE)?.rides?.(w, i, a, n) ?? dirAt(w, i);
       const prog = Math.min(1, prog8 / ACROSS + (prog8 < ACROSS ? now.lead * alongAt(w, i) : 0));
       if (hooded(w, i, prog)) continue;
       const pic = art.item(n);

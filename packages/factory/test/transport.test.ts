@@ -372,6 +372,90 @@ describe("closed belt loops at low and high grades", () => {
       expect(ingotIndex).toBeGreaterThan(0);
     }
   });
+
+  test("a belt ring with an external side feeder keeps every item on the ring and never writes to tile 0", () => {
+    for (const grade of [1, 9] as const) {
+      const y = topYard();
+      const tiles = ring(y, 2, 2, 11, 11);
+      for (const i of tiles) y.grade[i] = grade;
+      // Empty external side-feeding crate pointing south into (5, 2) on the top edge of the ring.
+      must(y, { do: "build", kind: "crate", x: 5, y: 1, dir: 1 });
+      fill(y, tiles);
+      for (let t = 0; t < 60; t++) F.step(y);
+      expect(tiles.filter((i) => y.item[i] !== F.NONE).length).toBe(tiles.length);
+      expect(y.item[0]).toBe(F.NONE);
+
+      // Half-full ring with a stocked external side crate fills cleanly up to the ring capacity without losing items.
+      const yFeed = topYard();
+      const feedTiles = ring(yFeed, 2, 2, 11, 11);
+      for (const i of feedTiles) yFeed.grade[i] = grade;
+      must(yFeed, { do: "build", kind: "crate", x: 5, y: 1, dir: 1 });
+      const crateRow = F.holderOf(yFeed, F.at(yFeed, 5, 1));
+      for (let k = 0; k < 25; k++) F.put(yFeed.holders, crateRow, INGOT);
+      for (let k = feedTiles.length / 2; k < feedTiles.length; k++) {
+        const i = feedTiles[k] ?? 0;
+        yFeed.item[i] = PLANK;
+        yFeed.prog[i] = 0;
+      }
+      F.changed(yFeed);
+      for (let t = 0; t < 200; t++) F.step(yFeed);
+      const onRing = feedTiles.filter((i) => yFeed.item[i] !== F.NONE).length;
+      const inCrate = (yFeed.holders.count[crateRow] ?? 0) + (yFeed.holders.out[crateRow] === F.NONE ? 0 : 1);
+      expect(onRing + inCrate).toBe(feedTiles.length / 2 + 25);
+      expect(onRing).toBeGreaterThan(feedTiles.length / 2 + 10);
+      expect(yFeed.item[0]).toBe(F.NONE);
+    }
+  });
+
+  test("long serpentine belt (> 1,500 tiles) does not overflow headroom and transfers items normally", () => {
+    const land = bareLand(60, 35, [], [58, 33]);
+    const y = F.create({ land, tier: 8, seed: 1 });
+    // Build a 1,566-tile serpentine belt (54 cols x 29 rows) fed by a stocked crate at (1, 1).
+    must(y, { do: "build", kind: "crate", x: 1, y: 1, dir: 0 });
+    const srcRow = F.holderOf(y, F.at(y, 1, 1));
+    for (let k = 0; k < 50; k++) F.put(y.holders, srcRow, PLANK);
+    let count = 0;
+    for (let row = 0; row < 29; row++) {
+      const z = 1 + row;
+      const right = row % 2 === 0;
+      for (let c = 0; c < 54; c++) {
+        const x = right ? 2 + c : 55 - c;
+        const atEnd = c === 53 && row < 28;
+        const dir = atEnd ? 1 : right ? 0 : 2;
+        must(y, { do: "build", kind: "belt", x, y: z, dir, grade: 1 });
+        count++;
+      }
+    }
+    expect(count).toBe(1566);
+    for (let t = 0; t < 40; t++) F.step(y);
+    const leftInCrate = (y.holders.count[srcRow] ?? 0) + (y.holders.out[srcRow] === F.NONE ? 0 : 1);
+    expect(50 - leftInCrate).toBeGreaterThanOrEqual(9);
+  });
+
+  test("wide-mouth tunnel with both entrance and exit side feeds stays capped at carried(grade)", () => {
+    for (const grade of [8, 9] as const) {
+      const y = topYard();
+      must(y, { do: "build", kind: "crate", x: 4, y: 8, dir: 0 });
+      must(y, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 5, y: 8, dir: 0, span: 1, grade }] }));
+      must(y, { do: "build", kind: "crate", x: 7, y: 7, dir: 1 });
+      must(y, { do: "build", kind: "crate", x: 8, y: 8, dir: 0 });
+      must(y, { do: "crate", x: 8, y: 8, open: false });
+
+      const inRow = F.holderOf(y, F.at(y, 4, 8));
+      const sideRow = F.holderOf(y, F.at(y, 7, 7));
+      const outRow = F.holderOf(y, F.at(y, 8, 8));
+      for (let k = 0; k < 1500; k++) {
+        F.put(y.holders, inRow, PLANK);
+        F.put(y.holders, sideRow, INGOT);
+      }
+      for (let t = 0; t < 30; t++) F.step(y);
+      const start = y.holders.count[outRow] ?? 0;
+      const windowTicks = F.MINUTE / 4;
+      for (let t = 0; t < windowTicks; t++) F.step(y);
+      const delivered = (y.holders.count[outRow] ?? 0) - start;
+      expect(delivered).toBe(F.carried(grade) / 4);
+    }
+  });
 });
 
 describe("v14 save format, v13 migration, and live-vs-fresh determinism", () => {

@@ -12,7 +12,7 @@ function updateFarHeadroom(
   y: Yard,
   far: number,
   farNode: number,
-  hadFar: boolean,
+  exited: boolean,
   farExitLimit: number,
   len: number,
   v: number,
@@ -22,7 +22,7 @@ function updateFarHeadroom(
   if (y.item[far] !== NONE) {
     wire.nodeHeadroom[farNode] = -1;
     wire.nodePull[farNode] = 0;
-  } else if (hadFar) {
+  } else if (exited) {
     const rem = farExitLimit - (len - 1) * ACROSS;
     wire.nodeHeadroom[farNode] = rem >= 0 ? rem : 0;
     wire.nodePull[farNode] = rem > 0 ? (rem < v ? rem : v - 1) : 0;
@@ -89,6 +89,7 @@ function finishTunnel(
   v: number,
   hadIn: boolean,
   hadFar: boolean,
+  exited: boolean,
   hadAny: boolean,
   blockedK: number,
   limit: number,
@@ -103,7 +104,7 @@ function finishTunnel(
   const farNode = wire.nodeOf[far] ?? -1;
   wire.tunnelBlocked[tRow] = blockedK;
   if (inNode >= 0) setLineHeadroom(wire, inNode, hadAny, blockedK, hadIn, len * ACROSS, v, limit);
-  updateFarHeadroom(y, far, farNode, hadFar, farExitLimit, len, v, wire);
+  updateFarHeadroom(y, far, farNode, exited, farExitLimit, len, v, wire);
   if (hadIn && inNode >= 0 && (wire.nodeHeadroom[inNode] ?? -1) >= 0) del.roomBeside(y, wayInTile, waiting);
   if (hadFar && y.item[far] === NONE) del.roomBeside(y, far, waiting);
   if (blockedK === 0 && y.item[far] !== NONE && !moved && headRefused && !del.takesTurns(y, out)) waiting[far] = 1;
@@ -131,6 +132,7 @@ function stepTunnelChain(
   let limit = end + v;
   let blockedK = len;
   let hadAny = false;
+  let exited = false;
   let moved = false;
   let headRefused = false;
   let farExitLimit = end + v;
@@ -144,7 +146,8 @@ function stepTunnelChain(
     if (want >= end) {
       if (tryExitTunnel(y, wayInTile, far, at, span, k, n, p, out, side, want - end, v, wire, del)) {
         limit = want - ACROSS;
-        if (k === len - 1) farExitLimit = limit;
+        farExitLimit = limit;
+        exited = true;
         moved = true;
         continue;
       }
@@ -168,6 +171,7 @@ function stepTunnelChain(
     v,
     hadIn,
     hadFar,
+    exited,
     hadAny,
     blockedK,
     limit,
@@ -180,6 +184,13 @@ function stepTunnelChain(
   );
 }
 
+function lockTunnelNode(wire: Wire, node: number): void {
+  if (node < 0) return;
+  wire.nodeStepped[node] = wire.phase;
+  wire.nodeHeadroom[node] = -1;
+  wire.nodePull[node] = 0;
+}
+
 /** Advances an entire tunnel (`wayIn + under[0..span-1] + farMouth`) as one 1D transport line from `far`. */
 export function stepTunnel(y: Yard, far: number, wire: Wire, waiting: Uint8Array, del: Delivery): void {
   const wayInTile = otherMouth(y, far);
@@ -187,10 +198,9 @@ export function stepTunnel(y: Yard, far: number, wire: Wire, waiting: Uint8Array
   const span = y.span[wayInTile] ?? 0;
   const tRow = tunnelOf(y, wayInTile);
   if (span <= 0 || tRow < 0) return;
-  const inNode = wire.nodeOf[wayInTile] ?? -1;
-  const farNode = wire.nodeOf[far] ?? -1;
-  if (inNode >= 0) wire.nodeStepped[inNode] = wire.phase;
-  if (farNode >= 0) wire.nodeStepped[farNode] = wire.phase;
+  wire.tunnelBlocked[tRow] = 0;
+  lockTunnelNode(wire, wire.nodeOf[wayInTile] ?? -1);
+  lockTunnelNode(wire, wire.nodeOf[far] ?? -1);
   stepTunnelChain(y, wayInTile, far, tRow, span, wire, waiting, del);
 }
 

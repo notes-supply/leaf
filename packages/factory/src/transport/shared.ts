@@ -13,6 +13,8 @@ export const LEN_MASK = 0x7fff;
 export const EMPTY_I16 = new Int16Array(0);
 export const EMPTY_U16 = new Uint16Array(0);
 export const EMPTY_U8 = new Uint8Array(0);
+/** Cap for `Int16Array` `nodeHeadroom` (`32767` = 1,365+ tiles, far above max 1-tick travel `96`). */
+export const capHeadroom = (h: number): number => (h > 0x7fff ? 0x7fff : h);
 
 /** Packs tile indices into `Uint16Array` when the land fits in 16 bits, else `Int32Array`. */
 export const tileList = (values: readonly number[], tiles: number): TileList =>
