@@ -36,9 +36,11 @@ import { litAt, litOf } from "./power.ts";
 import { lit as litBig, outsOf, OWN, pieceOf, roomRound, sendsThing, takesAt } from "./sizes.ts";
 import { smogged, smogPace } from "./smog.ts";
 import {
+  ACROSS,
   ALL_ITEMS,
   ALL_KINDS,
   CARRIES,
+  CARRY,
   DEADFALL,
   drawnAt,
   FIXED,
@@ -56,6 +58,7 @@ import {
   isRaw,
   ITEM_COUNT,
   ITEM_INFO,
+  JOINER,
   type Kind,
   KIND_INFO,
   locked,
@@ -69,6 +72,7 @@ import {
   SMOG_OF,
   SPAN_MOST,
   SPANS,
+  SPLITTER,
   TIMES_MOST,
   timesOf,
   TINTED,
@@ -92,6 +96,16 @@ import {
   wayIn,
   wayTo,
 } from "./tiles.ts";
+import {
+  carrierRoom,
+  compileTransport,
+  type Delivery,
+  handIntoCarrier,
+  readyCarrier,
+  stepJunction,
+  stepTunnel,
+  tileList,
+} from "./transport.ts";
 import {
   changed,
   counts,
@@ -193,6 +207,7 @@ const PLAIN = Uint8Array.from(RULES, (r) => (r.wants === anything && r.room === 
 /** Whether the tile at `i` has something finished that it means to hand to the tile at `to`. */
 export function ready(y: Yard, i: number, to: number): boolean {
   if (i < 0) return false;
+  if (CARRIES[y.kind[i] ?? NONE] === 1 && y.wire) return readyCarrier(y, i, to, y.wire, DELIVERY);
   const r = rulesAt(y, i);
   return r ? r.ready(KIT, y, pieceOf(y, i), to) : false;
 }
@@ -233,7 +248,7 @@ export function onTurn(
 export function accepts(y: Yard, to: number, n: number, side: number, wire: Wire): boolean {
   if (to < 0 || (((wire.taken[to] ?? 0) >> side) & 1) === 0) return false;
   const k = y.kind[to] ?? NONE;
-  if (PLAIN[k] === 1) return y.item[to] === NONE;
+  if (PLAIN[k] === 1) return carrierRoom(y, to, wire);
   // A piece of more than one tile takes on the tile handed to, by its ports (`Wire.taken`), and as itself.
   const own = pieceOf(y, to);
   const takesIt = WANTS[k];
@@ -246,13 +261,31 @@ export function accepts(y: Yard, to: number, n: number, side: number, wire: Wire
   );
 }
 
-/** Hands the thing `n` to the tile at `to` from its side `side`, `over` eighths past the edge of the tile it came from. */
-function handTo(y: Yard, to: number, n: number, side: number, over: number, wire: Wire): void {
+/** Input slot for a joiner (`0` behind, `1` left, `2` right) or splitter with ways in (`SLOT_ON`). */
+const SPLITTER_SLOT = [1, 3, 0, 2] as const;
+const joinerSlot = (y: Yard, i: number, side: number): number => {
+  const d = y.dir[i] ?? 0;
+  return side === ((d + 2) & 3) ? 0 : side === ((d + 3) & 3) ? 1 : side === ((d + 1) & 3) ? 2 : 0;
+};
+
+/** Hands the thing `n` to the tile at `to` from its side `side`, `over` twenty-fourths past the edge at speed `vFrom`. */
+function handTo(
+  y: Yard,
+  to: number,
+  n: number,
+  side: number,
+  over: number,
+  vFrom: number,
+  fromWait: boolean,
+  wire: Wire,
+  depth: number,
+): void {
   const k = y.kind[to] ?? NONE;
-  if (PLAIN[k] === 1) {
-    y.item[to] = n;
-    y.prog[to] = over;
-    y.via[to] = 1 + side;
+  if (CARRIES[k] === 1) {
+    if (k === JOINER) y.turn[to] = (joinerSlot(y, to, side) + 1) % 3;
+    else if (k === SPLITTER && (y.ins[to] ?? 0) !== 0)
+      y.turn[to] = ((((SPLITTER_SLOT[(side - (y.dir[to] ?? 0)) & 3] ?? 0) + 1) % 4) << 2) | ((y.turn[to] ?? 0) & 3);
+    handIntoCarrier(y, to, n, side, over, vFrom, fromWait, wire, DELIVERY, depth);
     return;
   }
   const own = pieceOf(y, to);
@@ -312,7 +345,8 @@ export function refused(y: Yard, i: number, to: number, wire: Wire): void {
 export function passTo(y: Yard, i: number, to: number, side: number, wire: Wire): boolean {
   const n = y.item[i] ?? NONE;
   if (!accepts(y, to, n, side, wire)) return false;
-  handTo(y, to, n, side, (y.prog[i] ?? 8) - 8, wire);
+  const p = y.prog[i] ?? ACROSS;
+  handTo(y, to, n, side, p > ACROSS ? p - ACROSS : 0, CARRY[y.grade[i] ?? 0] ?? 0, p === ACROSS, wire, 0);
   y.item[i] = NONE;
   y.prog[i] = 0;
   y.via[i] = 0;
@@ -324,19 +358,25 @@ export function passTo(y: Yard, i: number, to: number, side: number, wire: Wire)
 export const passWay = (y: Yard, i: number, way: number, wire: Wire): boolean =>
   passTo(y, i, wayOut(y, i, way), ((y.dir[i] ?? 0) + (WAY_TURN[way] ?? 0) + 2) & 3, wire);
 
-/** A holder hands on its finished piece (its row `r`), to the tile ahead. */
-export function sendOut(y: Yard, i: number, r: number, wire: Wire): void {
+/** Carrier headroom & step hooks exposed on `KIT` for kinds (`kinds/line.ts`, `kinds/splitter.ts`, `kinds/sorter.ts`, `kinds/joiner.ts`, `kinds/under.ts`). */
+export const carrierRoomOf = (y: Yard, i: number, wire: Wire): boolean => carrierRoom(y, i, wire);
+export const stepJunctionOf = (y: Yard, i: number, wire: Wire): void => stepJunction(y, i, wire, DELIVERY);
+export const stepTunnelOf = (y: Yard, i: number, wire: Wire): void => stepTunnel(y, i, wire, wire.waiting, DELIVERY);
+
+/** A holder hands on its finished piece (its row `r`), to the tile ahead. Says whether it did. */
+export function sendOut(y: Yard, i: number, r: number, wire: Wire): boolean {
   const h = y.holders;
   const n = h.out[r] ?? NONE;
   const to = ahead(y, i);
   const side = ((y.dir[i] ?? 0) + 2) & 3;
   if (!accepts(y, to, n, side, wire)) {
     refused(y, i, to, wire);
-    return;
+    return false;
   }
-  handTo(y, to, n, side, 0, wire);
+  handTo(y, to, n, side, 0, 0, true, wire, 0);
   left(h, r);
   roomAt(y, i, wire.waiting);
+  return true;
 }
 
 /** A finished thing has left a holder's row: the next of the same it holds is ready (`Holders.more`), or none is. */
@@ -360,7 +400,7 @@ export function sendPort(y: Yard, i: number, r: number, port: number, wire: Wire
   const to = toward(y.land, i + o.dx + o.dy * w, o.way);
   const side = (o.way + 2) & 3;
   if (!accepts(y, to, n, side, wire)) return false;
-  handTo(y, to, n, side, 0, wire);
+  handTo(y, to, n, side, 0, 0, true, wire, 0);
   if (o.also) slot[r] = NONE;
   else left(y.holders, r);
   roomRound(y, i, wire.waiting);
@@ -378,7 +418,7 @@ export function sendHeld(y: Yard, i: number, r: number, port: number, n: number,
   const to = toward(y.land, i + o.dx + o.dy * y.land.w, o.way);
   const side = (o.way + 2) & 3;
   if (!accepts(y, to, n, side, wire)) return false;
-  handTo(y, to, n, side, 0, wire);
+  handTo(y, to, n, side, 0, 0, true, wire, 0);
   take(y.holders, r, n);
   roomRound(y, i, wire.waiting);
   return true;
@@ -400,7 +440,6 @@ export function rewire(y: Yard): Wire {
   const lit = litOf(y);
   const { kind } = y;
   const n = kind.length;
-  const carry: number[] = [];
   const work: number[] = [];
   const burners: number[] = [];
   // Power in halves: a piece draws its kind's power once for each half its grade draws (`drawnAt`).
@@ -411,9 +450,9 @@ export function rewire(y: Yard): Wire {
     const r = RULES[k];
     // A piece of more than one tile is listed once, by its own tile, and has power if any of its tiles has.
     if (!r || !isOwn(y, i)) continue;
-    if (carries(k)) carry.push(i);
-    else if ((y.part[i] === 0 ? lit[i] : litBig(y, lit, i)) !== 1) continue;
-    else if (r.work !== null) {
+    if (carries(k)) continue;
+    if ((y.part[i] === 0 ? lit[i] : litBig(y, lit, i)) !== 1) continue;
+    if (r.work !== null) {
       work.push(i);
       demand += drawnAt(k, y.grade[i] ?? 0);
     } else if (r.steady !== null) steady += r.steady(KIT, y, i);
@@ -421,18 +460,18 @@ export function rewire(y: Yard): Wire {
   }
   const taken = new Uint8Array(n);
   for (let i = 0; i < n; i++) if (kind[i] !== NONE) taken[i] = sidesTaken(y, i);
+  const transport = compileTransport(y, taken, DELIVERY);
   const wire: Wire = {
-    order: handingOrder(y),
+    ...transport,
     taken,
-    carry: Int32Array.from(carry),
-    mouths: Int32Array.from(carry.filter((i) => tunnelOf(y, i) >= 0)),
-    work: Int32Array.from(work),
-    burners: Int32Array.from(burners),
+    work: tileList(work, n),
+    burners: tileList(burners, n),
     recipes: ALL_KINDS.map((k) => recipesFor(y.open, k)),
     steady,
     demand,
     waiting: new Uint8Array(n),
     waitingFrom: y.rev,
+    phase: 0,
   };
   y.wire = wire;
   y.demand = demand;
@@ -447,45 +486,16 @@ function burningNow(y: Yard, burners: readonly number[]): number {
   return burning;
 }
 
-/** Whether a kind hands things on at all: those with a step in handing on. */
-const hands = (k: number): boolean => (RULES[k]?.hands ?? null) !== null;
-
-/**
- * The tiles that hand things on, each after the tiles it hands to, so that a full belt moves as
- * one: a walk from each tile in turn, a piece's ways in order, each tile once.
- */
-function handingOrder(y: Yard): Int32Array {
-  const n = y.kind.length;
-  const seen = new Uint8Array(n);
-  const child = new Uint8Array(n);
-  const stack = new Int32Array(n);
-  const order: number[] = [];
-  let top = 0;
-  // A piece of more than one tile hands on from its own tile, and is handed to on any.
-  const enter = (t: number): void => {
-    const i = t < 0 ? t : pieceOf(y, t);
-    if (i < 0 || seen[i] === 1) return;
-    seen[i] = 1;
-    if (hands(y.kind[i] ?? NONE)) stack[top++] = i;
-  };
-  for (let s = 0; s < n; s++) {
-    enter(s);
-    while (top > 0) {
-      const i = stack[top - 1] ?? 0;
-      const c = child[i] ?? 0;
-      const outs = y.part[i] === 0 ? 0 : outsOf(y, i).length;
-      const ways = outs > 0 ? outs : waysOf(y.kind[i] ?? NONE);
-      if (c >= Math.max(1, ways)) {
-        top--;
-        order.push(i);
-        continue;
-      }
-      child[i] = c + 1;
-      enter(outs > 0 ? portTo(y, i, c) : ways > 0 ? wayOut(y, i, c) : nextOf(y, i));
-    }
-  }
-  return Int32Array.from(order);
-}
+/** Static transport-line callbacks shared across ticks with zero allocation. */
+export const DELIVERY: Delivery = {
+  accepts,
+  hand: handTo,
+  roomBeside,
+  takesTurns,
+  nextOf,
+  wayOut,
+  portTo,
+};
 
 /** The tile a piece of more than one tile's way out `port` sends to, or -1. */
 export function portTo(y: Yard, i: number, port: number): number {
@@ -538,6 +548,7 @@ export const KIT: Kit = {
   FOLIOS,
   DEADFALL,
   PACE,
+  ACROSS,
   HALF,
   TOP,
   TINTS,
@@ -625,6 +636,9 @@ export const KIT: Kit = {
   onTurn,
   passTo,
   passWay,
+  carrierRoom: carrierRoomOf,
+  stepJunction: stepJunctionOf,
+  stepTunnel: stepTunnelOf,
   sendOut,
   sendPort,
   sendHeld,

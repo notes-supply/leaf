@@ -114,18 +114,18 @@ describe("a yard kept before splitters, joiners and sorters had grades", () => {
     expect(lineGrades(y)).toEqual([2, 1, 1, 1, 2, 2]);
     const back = F.decode(asKept(y), y.land);
     if (!back) throw new Error("the older yard did not read back");
-    expect(F.highest(back.open, F.BELT)).toBe(2);
-    expect(lineGrades(back)).toEqual([2, 2, 2, 2, 2, 2]);
+    expect(F.highest(back.open, F.BELT)).toBe(3);
+    expect(lineGrades(back)).toEqual([2, 3, 3, 3, 2, 2]);
     expect([back.till, back.paid]).toEqual([y.till, y.paid]);
-    expect(flatOut(back, 1, 4)).toBe(F.carried(2));
-    // Kept again, it is this version's for a yard of no kind past 15, and reads back as itself.
+    // Kept again before items sit at sub-8th 24ths, it stays version 9, and reads back as itself.
     expect(record(F.encode(back)).v).toBe(F.PLACED);
     roundTrip(back);
+    expect(flatOut(back, 1, 4)).toBe(F.carried(2));
     // This version keeps a splitter of grade I as grade I.
     expect(lineGrades(roundTrip(y))).toEqual([2, 1, 1, 1, 2, 2]);
   });
 
-  test("with grade III belts unlocked, at grade III; and one kept in a blueprint at the grade of the belts kept with it", () => {
+  test("with grade V belts unlocked, at grade V; and one kept in a blueprint at the grade of the belts kept with it", () => {
     const y = line();
     for (const node of ["brassfittings"]) {
       must(y, { do: "take", node });
@@ -134,7 +134,7 @@ describe("a yard kept before splitters, joiners and sorters had grades", () => {
       for (const n of F.ALL_ITEMS) F.deliver(y, n, (F.GOALS[g]?.want[n] ?? 0) - (y.got[g]?.[n] ?? 0));
     }
     const back = F.decode(asKept(y), y.land);
-    expect(back && lineGrades(back)).toEqual([2, 3, 3, 3, 2, 2]);
+    expect(back && lineGrades(back)).toEqual([2, 5, 5, 5, 2, 2]);
     expect(
       back && F.piecesOf(back.blueprints[0]?.pieces ?? new Uint8Array()).map((p) => [F.kindName(p.kind), p.grade ?? 1]),
     ).toEqual([
@@ -156,7 +156,7 @@ describe("decode refuses whole", () => {
       "",
       "not json",
       "[]",
-      JSON.stringify({ ...rec, v: F.FOURTH + 1 }),
+      JSON.stringify({ ...rec, v: F.TRANSPORT + 1 }),
       JSON.stringify({ ...rec, v: 5 }),
       JSON.stringify({ ...rec, cells: undefined }),
       JSON.stringify({ ...rec, cells: "!!!!" }),

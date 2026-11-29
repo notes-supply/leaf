@@ -690,7 +690,7 @@ describe("a joiner", () => {
     const [joiner, splitter, belt] = [F.at(y, 6, 4), F.at(y, 5, 4), F.at(y, 6, 3)];
     for (const i of [splitter, belt]) {
       y.item[i] = plank;
-      y.prog[i] = 8;
+      y.prog[i] = F.ACROSS;
     }
     // The joiner's next way in is behind it, and the splitter's next way out is its right.
     y.turn[joiner] = 0;
@@ -715,9 +715,9 @@ describe("a full crate", () => {
     for (let k = 1; k < y.open.crate; k++) F.put(y.holders, crate, plank);
     y.holders.out[crate] = plank;
     y.item[behind] = plank;
-    y.prog[behind] = 8;
+    y.prog[behind] = F.ACROSS;
     y.item[ahead] = plank;
-    y.prog[ahead] = 2;
+    y.prog[ahead] = 6;
     run(y, 2);
     expect([y.item[behind], y.holders.out[crate]]).toEqual([plank, plank]);
     // The plank ahead crosses its belt and goes on: the crate lets its plank out onto it, and the

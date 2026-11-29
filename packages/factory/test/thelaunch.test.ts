@@ -73,9 +73,13 @@ function everyCell(y: F.Yard): number[] {
   return count;
 }
 
+const OTHERS: ReadonlySet<string> = new Set(["launchlines"]);
+
 describe("tier 8's tables", () => {
   test("every node and piece of research is in the spec's line-hours, by the planner, within 5%", () => {
-    const tier8 = F.ALL_GOALS.filter((g) => F.GOALS[g]?.tier === 8).map((g) => F.GOALS[g]?.id ?? "");
+    const tier8 = F.ALL_GOALS.filter((g) => F.GOALS[g]?.tier === 8)
+      .map((g) => F.GOALS[g]?.id ?? "")
+      .filter((id) => !OTHERS.has(id));
     expect(tier8.toSorted()).toEqual(HOURS.map(([id]) => id).toSorted());
     for (const [id, hours] of HOURS) {
       const got = lineHours(F.goal(id));

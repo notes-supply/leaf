@@ -95,7 +95,7 @@ describe("the side ahead of a mill", () => {
     must(y, { do: "build", kind: "belt", x: 8, y: 4, dir: 2 });
     const belt = F.at(y, 8, 4);
     y.item[belt] = deadfall;
-    y.prog[belt] = 8;
+    y.prog[belt] = F.ACROSS;
     expect(F.status(y, belt)?.trouble).not.toBe(true);
     F.step(y);
     expect(y.item[belt]).toBe(F.NONE);

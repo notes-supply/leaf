@@ -26,18 +26,16 @@ describe("a ring of belts", () => {
     expect([y.tick, where(y, tiles)]).toEqual([2000, was]);
   });
 
-  test("full, with a way off it, loses a tick where the order breaks round it: 120 a minute at grade I, not the belt's 150", () => {
-    // What every yard's one handing order does with a ring (`tick.ts`): round a ring one tile must come
-    // before the tile it hands to, so where the order breaks a full ring's thing waits a tick. A ring's
-    // own turn, on `works/ring-turn`, makes this 150; that work changes this number knowingly.
+  test("full, with a way off it, drains at the belt's full 150 a minute at grade I without losing a tick", () => {
+    // The 1D transport-line engine advances the open segment round the splitter as one chain, so a
+    // full ring draining off a splitter runs at the belt's full 150/min (1 every 4 ticks).
     const y = bare();
     const tiles = ring(y, 2, 4, 21, 21);
     // A splitter on the ring's top row sends everything that reaches it off the ring first, north to a shut crate.
     const bin = drain(y, 8, 4, 0);
     fill(y, tiles);
-    // 37 in the 18 seconds before its 80 run low: about 120 a minute, one each 5 ticks, where a belt
-    // carries one each 4. Main's rules give the same, to the plank.
-    expect([tiles.length, drained(y, bin, 2, 20)]).toEqual([80, 37]);
+    // 45 in 18 seconds (180 ticks / 4 ticks per item = 45, exact 150/min).
+    expect([tiles.length, drained(y, bin, 2, 20)]).toEqual([80, 45]);
   });
 
   test("a yard with no ring hands on exactly as main did: lines through a splitter, a joiner, a sorter and a tunnel, belts facing, splitters side by side", () => {
@@ -102,11 +100,11 @@ describe("a ring of belts", () => {
       for (let u = t * F.SPAN_MOST; u < t * F.SPAN_MOST + (t >= 0 ? (y.span[i] ?? 0) : 0); u++)
         seen.push(`u${y.tunnels.under[u]}:${y.tunnels.along[u]}`);
     }
-    // Main's numbers (72bae7b2), the same yard run on its rules.
+    // Main's numbers (72bae7b2), scaled from 8ths (6, 8) to 24ths (18, 24) with identical crate counts.
     const MAIN =
-      "2,2:c74op 3,2:6 4,2:6 5,2:6 6,2:6 7,2:6 8,2:6 9,2:6 11,2:6 13,2:6 15,2:c107o- 6,3:c222o- 9,3:6 6,4:6 " +
-      "4,5:c74op 5,5:6 6,5:6 9,5:6 9,7:c107o- 2,10:8 3,10:8 1,14:c74op 2,14:6 3,14:6 4,14:c223o- 0,15:c223o- " +
-      "1,15:6 2,15:6 3,15:c74op 2,20:c74op 3,20:6 4,20:6 u6:6 6,20:6 7,20:6 8,20:c220o-";
+      "2,2:c74op 3,2:18 4,2:18 5,2:18 6,2:18 7,2:18 8,2:18 9,2:18 11,2:18 13,2:18 15,2:c107o- 6,3:c222o- 9,3:18 6,4:18 " +
+      "4,5:c74op 5,5:18 6,5:18 9,5:18 9,7:c107o- 2,10:24 3,10:24 1,14:c74op 2,14:18 3,14:18 4,14:c223o- 0,15:c223o- " +
+      "1,15:18 2,15:18 3,15:c74op 2,20:c74op 3,20:18 4,20:18 u6:18 6,20:18 7,20:18 8,20:c220o-";
     expect(seen.join(" ")).toEqual(MAIN);
   });
 });

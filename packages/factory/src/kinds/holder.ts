@@ -13,10 +13,15 @@ export function keep(k: Kit, y: Yard, i: number, n: number, _side: number, _over
   k.roomBeside(y, i, wire.waiting);
 }
 
-/** A gatherer or a machine hands on its finished piece, when it has one, to the tile ahead. */
+/** A gatherer or a machine hands on its finished piece(s), when it has any, to the tile ahead. */
 export function handOut(k: Kit, y: Yard, i: number, wire: Wire): void {
   const r = k.holderOf(y, i);
-  if (y.holders.out[r] !== k.NONE) k.sendOut(y, i, r, wire);
+  if (y.holders.out[r] === k.NONE) return;
+  const to = k.ahead(y, i);
+  const maxSend = to >= 0 && k.carries(y.kind[to] ?? k.NONE) ? 8 : 1;
+  for (let sent = 0; sent < maxSend && y.holders.out[r] !== k.NONE; sent++) {
+    if (!k.sendOut(y, i, r, wire)) break;
+  }
 }
 
 /** Whether a holder has its finished piece out for the tile `to`, the one it hands to: a shut one lets nothing out (a crate). */

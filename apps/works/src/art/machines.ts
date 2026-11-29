@@ -8,7 +8,7 @@ import { BARK, CREAM, GOLD, GREEN, INK, PAPER, SKY, STONE, WATER } from "@sequoi
 import { bitmap, ell, flipped, outlined, paint, R, rgb, shingles } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, hash, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-import { STUDS_AT } from "./belts.ts";
+import { STUDS_AT, studStyle } from "./belts.ts";
 import { starClad } from "./grade4.ts";
 import { type Hat, HATS } from "./hats.ts";
 import type { Machines } from "./machine-art.ts";
@@ -962,12 +962,12 @@ const LOOKS = [1, 2, 3] as const;
  * belt's tile and every other graded piece use the same.
  */
 export const PIP = { rows: ["kkkk", "kyok", "kook", "kkkk"] } as const;
-/** The mark of a grade as a small picture, or nothing for the first. */
-function pips(count: number): Canvas {
+/** The mark of a grade (`marks` 1..8, for grades 2..9) as a small picture, matching `belts.ts`'s `studStyle`. */
+function pips(marks: number): Canvas {
+  const { count, hi, lo } = studStyle(marks);
   const at = STUDS_AT.slice(0, count);
   const { c, g } = makeCanvas(4 + Math.max(...at.map(([x]) => x)), 4 + Math.max(...at.map(([, y]) => y)));
-  const one = bitmap(PIP.rows, PAL);
-  for (const [x, y] of at) g.drawImage(one, x, y);
+  for (const [x, y] of at) g.drawImage(bitmap(PIP.rows, { k: INK, y: hi, o: lo }), x, y);
   return c;
 }
 
@@ -1029,10 +1029,10 @@ export function* makeMachines(): Generator<void, Machines> {
     gate: gate(),
     fenceAcross: fence(true),
     fenceDown: fence(false),
-    pips: [1, 2, 3].map(pips),
-    tilePips: [1, 2, 3].map((count) => {
+    pips: [1, 2, 3, 4, 5, 6, 7, 8].map(pips),
+    tilePips: [1, 2, 3, 4, 5, 6, 7, 8].map((marks) => {
       const { c, g } = makeCanvas(16, 16);
-      g.drawImage(pips(count), 0, 0);
+      g.drawImage(pips(marks), 0, 0);
       return c;
     }),
   };

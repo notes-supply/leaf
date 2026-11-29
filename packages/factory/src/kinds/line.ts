@@ -22,23 +22,21 @@ export const aheadOf = (k: Kit, y: Yard, i: number): number => k.ahead(y, i);
 export const anything = (): boolean => true;
 
 /** Whether what a carrier carries has crossed its tile. */
-export const crossed = (k: Kit, y: Yard, i: number): boolean => y.item[i] !== k.NONE && (y.prog[i] ?? 0) >= 8;
+export const crossed = (k: Kit, y: Yard, i: number): boolean => y.item[i] !== k.NONE && (y.prog[i] ?? 0) >= k.ACROSS;
 
 /** Room on a carrier: nothing on it. */
 export const empty = (k: Kit, y: Yard, i: number): boolean => y.item[i] === k.NONE;
 
-/** A carrier takes a thing in from its side `side`, `over` eighths along its tile already. */
+/** A carrier takes a thing in from its side `side`, `over` twenty-fourths along its tile already. */
 export function lay(_k: Kit, y: Yard, i: number, n: number, side: number, over: number): void {
   y.item[i] = n;
   y.prog[i] = over;
   y.via[i] = 1 + side;
 }
 
-/** A belt, joiner or tunnel's far mouth hands on what it carries, once it has crossed the tile, to the tile ahead. */
+/** A joiner or standalone single-tile carrier advances and hands on to the tile ahead. */
 export function carryOn(k: Kit, y: Yard, i: number, wire: Wire): void {
-  if (!crossed(k, y, i)) return;
-  const to = k.ahead(y, i);
-  if (!k.passTo(y, i, to, ((y.dir[i] ?? 0) + 2) & 3, wire)) k.refused(y, i, to, wire);
+  k.stepJunction(y, i, wire);
 }
 
 /** Whether a carrier that hands to one tile has something there for `to`: it hands there, and what it carries has crossed. */
@@ -59,7 +57,7 @@ export function carrierCondition(k: Kit, y: Yard, i: number): number {
   const n = y.item[i] ?? k.NONE;
   if (k.closedOf(y, i) === 7) return as("blocked", true);
   if (!k.isItem(n)) return underground(k, y, i) > 0 ? as("carrying") : as("idle");
-  if ((y.prog[i] ?? 0) < 8) return as("carrying");
+  if ((y.prog[i] ?? 0) < k.ACROSS) return as("carrying");
   return k.tunnelOf(y, i) >= 0 ? as("waiting") : stuckAs(k, y, i, n);
 }
 

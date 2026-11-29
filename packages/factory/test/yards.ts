@@ -254,9 +254,9 @@ export function cratesOpening(): { y: F.Yard; crate: number; behind: number } {
   const [toDepot, behind, crate] = [F.at(y, 10, 3), F.at(y, 4, 6), F.holderOf(y, F.at(y, 5, 6))];
   for (let k = 0; k < y.open.crate; k++) F.put(y.holders, crate, plank);
   y.item[toDepot] = shell;
-  y.prog[toDepot] = 4;
+  y.prog[toDepot] = 12;
   y.item[behind] = plank;
-  y.prog[behind] = 8;
+  y.prog[behind] = F.ACROSS;
   return { y, crate, behind };
 }
 

@@ -1,0 +1,143 @@
+/**
+ * Shared constants, interfaces, and zero-allocation helpers for the 1D transport-line belt engine.
+ */
+import { ACROSS, NONE } from "../tables.ts";
+import type { TileList, Wire, Yard } from "../yard.ts";
+
+/** Maximum pass-through hops in one tick: guards pure-junction cycles without limiting real lines. */
+export const MAX_DEPTH = 16;
+/** Bit 15 in `Wire.segLen` marks a pure closed belt loop. */
+export const LOOP_BIT = 0x8000;
+export const LEN_MASK = 0x7fff;
+
+export const EMPTY_I16 = new Int16Array(0);
+export const EMPTY_U16 = new Uint16Array(0);
+export const EMPTY_U8 = new Uint8Array(0);
+/** Cap for `Int16Array` `nodeHeadroom` (`32767` = 1,365+ tiles, far above max 1-tick travel `96`). */
+export const capHeadroom = (h: number): number => (h > 0x7fff ? 0x7fff : h);
+
+/** Packs tile indices into `Uint16Array` when the land fits in 16 bits, else `Int32Array`. */
+export const tileList = (values: readonly number[], tiles: number): TileList =>
+  tiles <= 65_536 ? Uint16Array.from(values) : Int32Array.from(values);
+
+/** Static callbacks supplied once by `wire.ts` so `transport/` stays strictly below `wire.ts`. */
+export interface Delivery {
+  readonly accepts: (y: Yard, to: number, n: number, side: number, wire: Wire) => boolean;
+  readonly hand: (
+    y: Yard,
+    to: number,
+    n: number,
+    side: number,
+    over: number,
+    vFrom: number,
+    fromWait: boolean,
+    wire: Wire,
+    depth: number,
+  ) => void;
+  readonly roomBeside: (y: Yard, i: number, waiting: Uint8Array) => void;
+  readonly takesTurns: (y: Yard, to: number) => boolean;
+  readonly nextOf: (y: Yard, i: number) => number;
+  readonly wayOut: (y: Yard, i: number, way: number) => number;
+  readonly portTo: (y: Yard, i: number, port: number) => number;
+}
+
+/** Compiled transport-line arrays embedded into `Wire`. */
+export interface CompiledTransport {
+  readonly order: TileList;
+  readonly nodeOf: Int16Array;
+  readonly segCount: number;
+  readonly segTiles: TileList;
+  readonly segStart: TileList;
+  readonly segLen: Uint16Array;
+  readonly segBlocked: Uint16Array;
+  readonly tunnelBlocked: Uint8Array;
+  readonly nodeHeadroom: Int16Array;
+  readonly nodePull: Uint8Array;
+  readonly nodeStepped: Uint8Array;
+  readonly merges: TileList;
+}
+
+/** Scales excess progress `over` from speed `vFrom` into speed `vTo`. */
+export const scaleOver = (over: number, vFrom: number, vTo: number): number =>
+  vFrom === vTo ? over : vFrom > 0 ? Math.floor((over * vTo) / vFrom) : 0;
+
+/** Computes the incoming `via` side on tile `destK` (`destK > 0` or wrapped in a loop) from its predecessor. */
+export const segViaAt = (y: Yard, tiles: TileList, start: number, len: number, destK: number): number => {
+  const prev = tiles[start + (destK === 0 ? len - 1 : destK - 1)] ?? 0;
+  return 1 + (((y.dir[prev] ?? 0) + 2) & 3);
+};
+
+/** Computes the pull offset for a waiting/faster arrival onto a line with speed `v` and tail headroom `limit`. */
+export function pullFor(v: number, limit: number, hadTail: boolean): number {
+  if (limit <= 0) return 0;
+  if (hadTail) return limit < v ? limit : v - 1;
+  const base = v > ACROSS ? v - ACROSS : 0;
+  return limit < base ? limit : base;
+}
+
+/** Computes clamped arrival position on a line given incoming excess, speeds, pull, and headroom. */
+export function arrivalPos(
+  over: number,
+  vFrom: number,
+  v: number,
+  fromWait: boolean,
+  pull: number,
+  headroom: number,
+): number {
+  const scaled = scaleOver(over, vFrom, v);
+  const want = (fromWait || vFrom > v) && pull > scaled ? pull : scaled;
+  const pos = want < headroom ? want : headroom;
+  return pos < 0 ? 0 : pos;
+}
+
+export function tunnelItem(y: Yard, wayInTile: number, far: number, at: number, span: number, k: number): number {
+  if (k === 0) return y.item[wayInTile] ?? NONE;
+  if (k === span + 1) return y.item[far] ?? NONE;
+  return y.tunnels.under[at + k - 1] ?? NONE;
+}
+
+export function tunnelProg(y: Yard, wayInTile: number, far: number, at: number, span: number, k: number): number {
+  if (k === 0) return y.prog[wayInTile] ?? 0;
+  if (k === span + 1) return y.prog[far] ?? 0;
+  return y.tunnels.along[at + k - 1] ?? 0;
+}
+
+export function clearTunnelSlot(y: Yard, wayInTile: number, far: number, at: number, span: number, k: number): void {
+  if (k === 0) {
+    y.item[wayInTile] = NONE;
+    y.prog[wayInTile] = 0;
+    y.via[wayInTile] = 0;
+  } else if (k === span + 1) {
+    y.item[far] = NONE;
+    y.prog[far] = 0;
+    y.via[far] = 0;
+  } else {
+    y.tunnels.under[at + k - 1] = NONE;
+    y.tunnels.along[at + k - 1] = 0;
+  }
+}
+
+export function setTunnelSlot(
+  y: Yard,
+  wayInTile: number,
+  far: number,
+  at: number,
+  span: number,
+  k: number,
+  n: number,
+  p: number,
+  viaVal: number,
+): void {
+  if (k === 0) {
+    y.item[wayInTile] = n;
+    y.prog[wayInTile] = p;
+    if (viaVal >= 0) y.via[wayInTile] = viaVal;
+  } else if (k === span + 1) {
+    y.item[far] = n;
+    y.prog[far] = p;
+    if (viaVal >= 0) y.via[far] = viaVal;
+  } else {
+    y.tunnels.under[at + k - 1] = n;
+    y.tunnels.along[at + k - 1] = p;
+  }
+}

@@ -35,8 +35,19 @@ import { historyOf, stampOf } from "./history.ts";
 import { FIRST_LAND, holdsFirst, type KeptLand, keptLandOf, keptOn, piecesOn, tileOn } from "./keptland.ts";
 import { LAND, type Land, plotPrice } from "./land.ts";
 import { anyLaunches, keptLaunches, launchesOnto } from "./launches.ts";
-import { gradePast, type KeptNames, keptNames, knownAt10, knownHere, pastTen, WIDER } from "./named.ts";
-import { counting, fillBoard, giveGoal, ORDER_WAITS, queue, study } from "./orders.ts";
+import {
+  gradePast,
+  isGoalAt10,
+  type KeptNames,
+  keptNames,
+  knownAt10,
+  knownHere,
+  needsTransport,
+  pastTen,
+  regraded,
+  WIDER,
+} from "./named.ts";
+import { counting, fillBoard, goalsOnto, ORDER_WAITS } from "./orders.ts";
 import { keptOf, packPieces, type Piece, placed, unpackWays } from "./pieces.ts";
 import { type KeptBlueprint, keptBlueprint, printText } from "./prints.ts";
 import { keptSmog, smogOnto } from "./smog.ts";
@@ -54,7 +65,6 @@ import {
   HOLDS,
   isGoal,
   isKind,
-  isNode,
   itemNamed,
   kindNamed,
   LINED,
@@ -90,6 +100,13 @@ export const LAUNCHED = 12;
  * newest this Leaf writes and reads.
  */
 export const FOURTH = 13;
+/**
+ * 14: transport-line belt engine (`ACROSS = 24`, line grades 1..9). Written when a yard keeps a
+ * piece above grade 4, a carrying piece at grade 4 (so `v <= 13` saves can safely promote their old
+ * 600/min grade 4 lines to grade 5), or any carried/tunnel progress not divisible by 3. The newest
+ * version this Leaf writes and reads.
+ */
+export const TRANSPORT = 14;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -116,12 +133,6 @@ const UNFELLED = 7;
  * of the belts and tunnels in that blueprint (`regraded`).
  */
 const UNGRADED = 6;
-/**
- * The grade of a piece kept: as it says, or where it says none, the first; but a splitter, joiner or
- * sorter that `UNGRADED` kept (`ungraded`) goes at `top`.
- */
-const regraded = (k: number, grade: number | undefined, ungraded: boolean, top: () => number): number =>
-  grade ?? (ungraded && REGRADED[k] === 1 ? top() : 1);
 
 /** A goal's id, as kept. */
 const goalId = (g: Goal): string => GOALS[g]?.id ?? "";
@@ -162,6 +173,7 @@ export function encode(y: Yard, keep: Keep = {}): string {
  * the whole scan (`WIDER`); else 9.
  */
 function versionFor(y: Yard, rec: Rec, pieces: readonly KeptPiece[]): number {
+  if (needsTransport(y, rec, pieces)) return TRANSPORT;
   if (gradePast(y, GRADE_AT_12)) return FOURTH;
   if (anyLaunches(y.launches)) return LAUNCHED;
   // A yard that has begun a clearing keeps the count of them, which that Leaf would let go.
@@ -272,7 +284,13 @@ const paidFor = (o: KeptPiece): number =>
  * could not stand at all, today's price at the grade it was kept at (but for one of the pieces to
  * hand, which goes back to hand).
  */
-function stand(y: Yard, pieces: readonly KeptPiece[], studied: Goal | undefined, ungraded: boolean): number {
+function stand(
+  y: Yard,
+  pieces: readonly KeptPiece[],
+  studied: Goal | undefined,
+  ungraded: boolean,
+  preTransport: boolean,
+): number {
   const kept: [number, KeptPiece][] = [];
   const far: KeptPiece[] = [];
   let owed = 0;
@@ -294,7 +312,7 @@ function stand(y: Yard, pieces: readonly KeptPiece[], studied: Goal | undefined,
     }
     const x = i % land.w;
     const z = (i - x) / land.w;
-    const kept1 = regraded(k, o.grade, ungraded, () => highest(y.open, k));
+    const kept1 = regraded(k, o.grade, ungraded, preTransport, REGRADED, () => highest(y.open, k));
     const may = (grade: number): boolean =>
       y.kind[i] === NONE && refusal(y, k, x, z, Infinity, d, SPANS[k] === 1 ? { span, grade } : { grade }) === null;
     const top = Math.min(kept1, Math.max(1, highest(y.open, k)));
@@ -348,6 +366,8 @@ function fromFirst(raw: Rec, land: Land): Yard | null {
   const sold = typeof raw.sold === "number" && Number.isFinite(raw.sold) && raw.sold >= 0 ? raw.sold : null;
   if (story === null || paid === null || sold === null || !Array.isArray(raw.plots)) return null;
   const y = emptyYard(land, FIRST_TIERS.filter((from) => story >= from).length);
+  y.done = y.done.filter((g) => isGoalAt10(GOALS[g]?.id ?? ""));
+  reopen(y);
   y.seed = (whole(raw.seed, 2 ** 32 - 1) ?? 1) >>> 0;
   y.at = whole(raw.at, Number.MAX_SAFE_INTEGER) ?? 0;
   y.paid = Math.round(paid * MILLI);
@@ -388,7 +408,7 @@ function fromFirst(raw: Rec, land: Land): Yard | null {
   y.told = y.done.length;
   if (y.hand !== -1 && y.done.includes(y.hand)) hold(y, nextHand(y.open));
   // Its pieces where they stood, as far as the tier lets them stand; each that cannot is paid back.
-  y.till += stand(y, pieces, undefined, true);
+  y.till += stand(y, pieces, undefined, true, true);
   // What the till holds was not earned while away.
   y.seen = here(y);
   fillBoard(y);
@@ -424,7 +444,17 @@ function firstPiece(v: unknown): KeptPiece | null {
 }
 
 /** The versions this one reads as its own. */
-const READS: ReadonlySet<unknown> = new Set([FOURTH, LAUNCHED, VERSION, WIDE, PLACED, UNPLACED, UNFELLED, UNGRADED]);
+const READS: ReadonlySet<unknown> = new Set([
+  TRANSPORT,
+  FOURTH,
+  LAUNCHED,
+  VERSION,
+  WIDE,
+  PLACED,
+  UNPLACED,
+  UNFELLED,
+  UNGRADED,
+]);
 
 /** Text as JSON, or nothing for text that is none. */
 function parsed(text: string): unknown {
@@ -464,6 +494,7 @@ export function decode(text: string | null | undefined, land: Land = LAND): Yard
 function blueprint(
   print: KeptBlueprint | undefined,
   ungraded: boolean,
+  preTransport: boolean,
   shift: readonly [number, number],
 ): Print | null {
   const v = print?.pieces;
@@ -473,7 +504,7 @@ function blueprint(
   const line = (): number => Math.max(1, ...v.flatMap((p) => (LINED[p.kind] === 1 ? [p.grade ?? 1] : [])));
   const pieces: Piece[] = [];
   for (const { kind: k, x: kx, y: ky, dir: d, span, recipe, open: lets, tint, ways, grade: kept } of v) {
-    const grade = regraded(k, kept, ungraded, line);
+    const grade = regraded(k, kept, ungraded, preTransport, REGRADED, line);
     const [x, z] = [kx + sx, ky + sy];
     if (!isKind(k) || FIXED[k] === 1 || !isDir(d)) return null;
     if (whole(x, 255) === null || whole(z, 255) === null || whole(span, 255) === null) return null;
@@ -650,35 +681,12 @@ export function vouch(
     const order = standing(o, tick, y.board.at(-1)?.id ?? -1, serial);
     if (order) y.board.push(order);
   }
-  // The node in hand and the line of research, each only if it could be taken up now; then what each
-  // goal that could have been given anything was given, given again as play gives it, so that a goal
-  // given all it wants is finished.
-  y.got = GOALS.map(() => null);
-  const hand = goalNamed(raw.hand);
-  hold(y, hand !== null && isNode(hand) && ready(y.open, hand) ? hand : nextHand(y.open));
-  // The nodes in line after it, each only if it could be put there now; a yard kept before there was a line has none.
-  const queued: unknown[] = Array.isArray(raw.queue) ? raw.queue : [];
-  for (const id of queued) {
-    const g = goalNamed(id);
-    if (g !== null) queue(y, g);
-  }
-  const line: unknown[] = Array.isArray(raw.line) ? raw.line : [];
-  for (const id of line) {
-    const g = goalNamed(id);
-    if (g !== null) study(y, g);
-  }
-  const got = isRec(raw.got) ? raw.got : {};
-  for (const g of ALL_GOALS.filter((h) => !y.done.includes(h) && isRec(got[GOALS[h]?.id ?? ""]))) {
-    const given = untally(got[GOALS[g]?.id ?? ""], 1e6);
-    y.got[g] ??= counts();
-    for (const n of ALL_ITEMS) giveGoal(y, g, n, given[n] ?? 0);
-  }
-  // The Studies' work was for the research first in the line as kept: it is kept only while that is
-  // still first, as play drops it when another comes first (`begin`).
-  const studied = y.line[0] !== undefined && y.line[0] === goalNamed(line[0]) ? y.line[0] : undefined;
+  const studied = goalsOnto(y, raw, untally);
   const ungraded = raw.v === UNGRADED;
   const shift = [land.origin[0] - on.x, land.origin[1] - on.y] as const;
-  y.blueprints = Array.from({ length: BLUEPRINTS_MOST }, (_, k) => blueprint(prints[k], ungraded, shift));
+  y.blueprints = Array.from({ length: BLUEPRINTS_MOST }, (_, k) =>
+    blueprint(prints[k], ungraded, raw.v !== TRANSPORT, shift),
+  );
 
   // Plots in the order they were bought, each that the land has.
   for (const name of raw.plots) {
@@ -688,7 +696,7 @@ export function vouch(
 
   // The redwoods it felled and its clearing, before its pieces stand where they stood.
   landOnto(y, raw, on);
-  y.till += stand(y, pieces, studied, ungraded);
+  y.till += stand(y, pieces, studied, ungraded, raw.v !== TRANSPORT);
 
   fillBoard(y);
   // A yard kept before it knew its owner's last command is taken as last seen at its last tick.

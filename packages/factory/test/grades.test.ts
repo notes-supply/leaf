@@ -80,11 +80,11 @@ describe("building over a piece of the same kind", () => {
     const i = F.at(y, 4, 2);
     must(y, { do: "paint", x: 4, y: 2, tint: 3 });
     y.item[i] = F.item("plank");
-    expect(spent(y, { do: "build", kind: "belt", x: 4, y: 2, dir: 1, grade: 2 })).toBe(2);
+    expect(spent(y, { do: "build", kind: "belt", x: 4, y: 2, dir: 1, grade: 2 })).toBe(1);
     expect([y.grade[i], y.dir[i], y.tint[i], y.item[i]]).toEqual([2, 1, 3, F.item("plank")]);
-    expect(spent(y, { do: "build", kind: "belt", x: 4, y: 2, dir: 1, grade: 1 })).toBe(-2);
-    expect(spent(y, { do: "build", kind: "belt", x: 4, y: 2, dir: 1, grade: 2 })).toBe(2);
-    expect(spent(y, { do: "remove", x: 4, y: 2 })).toBe(-3);
+    expect(spent(y, { do: "build", kind: "belt", x: 4, y: 2, dir: 1, grade: 1 })).toBe(-1);
+    expect(spent(y, { do: "build", kind: "belt", x: 4, y: 2, dir: 1, grade: 2 })).toBe(1);
+    expect(spent(y, { do: "remove", x: 4, y: 2 })).toBe(-2);
   });
 
   test("a machine raised keeps what it holds and what it is told to make", () => {
@@ -118,9 +118,9 @@ describe("building over a piece of the same kind", () => {
       why: "A grade 2 mill is not unlocked yet",
     });
     expect(spent(y, { do: "lay", legs: legs(1) })).toBe(3);
-    expect(spent(y, { do: "lay", legs: legs(2) })).toBe(6);
+    expect(spent(y, { do: "lay", legs: legs(2) })).toBe(3);
     expect([3, 4, 5].map((x) => y.grade[F.at(y, x, 2)])).toEqual([2, 2, 2]);
-    expect(spent(y, { do: "lay", legs: legs(1).slice(1) })).toBe(-4);
+    expect(spent(y, { do: "lay", legs: legs(1).slice(1) })).toBe(-2);
     expect([3, 4, 5].map((x) => y.grade[F.at(y, x, 2)])).toEqual([2, 1, 1]);
   });
 
@@ -134,8 +134,8 @@ describe("building over a piece of the same kind", () => {
     const run = [mouths(2)[1] ?? {}, { kind: "belt", x: 4, y: 7, dir: 0, span: 0 }];
     const read = F.readCommand({ do: "lay", legs: run, tick: y.tick });
     if (read?.do !== "lay") throw new Error("the run does not read");
-    expect(F.priceOf(y, read.legs.map(F.legPiece))).toBe(24 + 1);
-    expect(spent(y, { do: "lay", legs: run })).toBe(24 + 1);
+    expect(F.priceOf(y, read.legs.map(F.legPiece))).toBe(12 + 1);
+    expect(spent(y, { do: "lay", legs: run })).toBe(12 + 1);
     expect([y.grade[F.at(y, 1, 7)], y.grade[F.at(y, 3, 7)]]).toEqual([2, 2]);
   });
 
@@ -143,7 +143,7 @@ describe("building over a piece of the same kind", () => {
     const y = yard();
     must(y, { do: "build", kind: "tunnel", x: 1, y: 7, dir: 0 });
     const far = y.kind.findIndex((k, i) => k === F.TUNNEL && (y.span[i] ?? 0) < 0);
-    expect(spent(y, { do: "build", kind: "tunnel", x: 1, y: 7, dir: 0, grade: 2 })).toBe(24);
+    expect(spent(y, { do: "build", kind: "tunnel", x: 1, y: 7, dir: 0, grade: 2 })).toBe(12);
     expect([y.grade[F.at(y, 1, 7)], y.grade[far]]).toEqual([2, 2]);
     expect(give(y, { do: "build", kind: "tunnel", x: 1, y: 7, dir: 0, grade: 2 })).toMatchObject({
       refused: "cannot_build",
@@ -154,18 +154,28 @@ describe("building over a piece of the same kind", () => {
 describe("raising an area", () => {
   test("raises every piece that can be raised to the highest grade the yard may build, all or none, at the price it says first", () => {
     const y = yard();
+    const topBelt = F.highest(y.open, F.BELT);
     for (let x = 3; x <= 6; x++) must(y, { do: "build", kind: "belt", x, y: 2, dir: 0 });
-    must(y, { do: "build", kind: "belt", x: 7, y: 2, dir: 0, grade: 2 });
+    must(y, { do: "build", kind: "belt", x: 7, y: 2, dir: 0, grade: topBelt });
     must(y, { do: "build", kind: "crate", x: 8, y: 2, dir: 0 });
     must(y, { do: "build", kind: "mill", x: 5, y: 6, dir: 0 });
     const tiles = F.within(y, 3, 2, 8, 6);
-    // Four belts from 1 to 3 Coins, and a mill from 20 to 60; a crate and a belt at grade 2 already stay.
-    expect(F.upgradePrice(y, tiles)).toBe(4 * 2 + 40);
-    expect(F.upgradeRefusal(y, tiles, 47)).toBe("Not enough Coins: 1 short");
-    expect(F.upgrade(y, tiles, 47)).toEqual({ ok: false, why: "Not enough Coins: 1 short" });
+    const beltDiff = F.price(F.BELT, topBelt) - F.price(F.BELT, 1);
+    const total = 4 * beltDiff + 40;
+    // Four belts from grade 1 to topBelt, and a mill from 20 to 60; a crate and a belt at topBelt already stay.
+    expect(F.upgradePrice(y, tiles)).toBe(total);
+    expect(F.upgradeRefusal(y, tiles, total - 1)).toBe("Not enough Coins: 1 short");
+    expect(F.upgrade(y, tiles, total - 1)).toEqual({ ok: false, why: "Not enough Coins: 1 short" });
     expect([3, 4, 5, 6].map((x) => y.grade[F.at(y, x, 2)])).toEqual([1, 1, 1, 1]);
-    expect(spent(y, upgrading(y, tiles))).toBe(48);
-    expect([3, 4, 5, 6, 7, 8].map((x) => y.grade[F.at(y, x, 2)])).toEqual([2, 2, 2, 2, 2, 0]);
+    expect(spent(y, upgrading(y, tiles))).toBe(total);
+    expect([3, 4, 5, 6, 7, 8].map((x) => y.grade[F.at(y, x, 2)])).toEqual([
+      topBelt,
+      topBelt,
+      topBelt,
+      topBelt,
+      topBelt,
+      0,
+    ]);
     expect(y.grade[F.at(y, 5, 6)]).toBe(2);
     expect(give(y, upgrading(y, tiles))).toMatchObject({
       refused: "cannot_upgrade",
@@ -249,28 +259,28 @@ describe("splitters, joiners and sorters", () => {
         if ((open.kinds[k] ?? 0) > 0) expect(F.highest(open, k)).toBe(F.highest(open, F.BELT));
       }
     }
-    // The wax grades the belt before the sorter is known: the sorter is not open until it is, then at grade II.
+    // The wax grades the belt to grade III before the sorter is known: the sorter is not open until it is, then at grade III.
     const tier2 = F.goalsBelow(3);
     expect(tier2).toContain(F.goal("wax"));
-    expect(F.highest(F.openOf(tier2), F.BELT)).toBe(2);
+    expect(F.highest(F.openOf(tier2), F.BELT)).toBe(3);
     expect(F.highest(F.openOf(tier2), F.SORTER)).toBe(0);
-    expect(F.highest(F.openOf([...tier2, F.goal("sorter")]), F.SORTER)).toBe(2);
-    expect(F.highest(F.openOf(tier2), F.SPLITTER)).toBe(2);
-    expect(F.highest(F.openOf(F.goalsBelow(2)), F.SPLITTER)).toBe(1);
+    expect(F.highest(F.openOf([...tier2, F.goal("sorter")]), F.SORTER)).toBe(3);
+    expect(F.highest(F.openOf(tier2), F.SPLITTER)).toBe(3);
+    expect(F.highest(F.openOf(F.goalsBelow(2)), F.SPLITTER)).toBe(2);
   });
 
-  test("each costs its grade's price, 1, 3 and 8 times the first's, gives that back when removed, and a grade not open is refused", () => {
+  test("each costs its grade's price, 1, 2 and 4 times the first's, gives that back when removed, and a grade not open is refused", () => {
     const y = brass();
     for (const kind of SPLITS)
       [1, 2, 3].forEach((grade, n) => {
-        const cost = F.price(F.kind(kind), 1) * ([1, 3, 8][n] ?? 0);
+        const cost = F.price(F.kind(kind), 1) * ([1, 2, 4][n] ?? 0);
         expect(F.price(F.kind(kind), grade)).toBe(cost);
         expect(spent(y, { do: "build", kind, x: 2 + n * 2, y: 2, dir: 0, grade })).toBe(cost);
         expect(spent(y, { do: "remove", x: 2 + n * 2, y: 2 })).toBe(-cost);
       });
-    expect(give(yard(), { do: "build", kind: "splitter", x: 2, y: 2, dir: 0, grade: 3 })).toMatchObject({
+    expect(give(yard(), { do: "build", kind: "splitter", x: 2, y: 2, dir: 0, grade: 5 })).toMatchObject({
       refused: "cannot_build",
-      why: "A grade 3 splitter is not unlocked yet",
+      why: "A grade 5 splitter is not unlocked yet",
     });
   });
 
@@ -291,16 +301,17 @@ describe("splitters, joiners and sorters", () => {
     const parts = (t: number): number[] =>
       [y.tint[t], y.shut[t], y.first[t], y.turn[t], y.item[t], y.set[t]].map((v) => v ?? 0);
     const was = [i, F.at(y, 2, 6), F.at(y, 6, 6)].map(parts);
-    expect(spent(y, { do: "build", kind: "splitter", x: 2, y: 2, dir: 0, grade: 3 })).toBe(64 - 8);
-    expect(spent(y, { do: "build", kind: "sorter", x: 2, y: 6, dir: 0, grade: 2 })).toBe(36 - 12);
-    expect(spent(y, { do: "build", kind: "joiner", x: 6, y: 6, dir: 0, grade: 2 })).toBe(24 - 8);
+    expect(spent(y, { do: "build", kind: "splitter", x: 2, y: 2, dir: 0, grade: 3 })).toBe(32 - 8);
+    expect(spent(y, { do: "build", kind: "sorter", x: 2, y: 6, dir: 0, grade: 2 })).toBe(24 - 12);
+    expect(spent(y, { do: "build", kind: "joiner", x: 6, y: 6, dir: 0, grade: 2 })).toBe(16 - 8);
     expect([i, F.at(y, 2, 6), F.at(y, 6, 6)].map((t) => y.grade[t])).toEqual([3, 2, 2]);
     expect([i, F.at(y, 2, 6), F.at(y, 6, 6)].map(parts)).toEqual(was);
-    expect(spent(y, { do: "build", kind: "splitter", x: 2, y: 2, dir: 0, grade: 1 })).toBe(-(64 - 8));
+    expect(spent(y, { do: "build", kind: "splitter", x: 2, y: 2, dir: 0, grade: 1 })).toBe(-(32 - 8));
   });
 
   test("an area raised raises them with the belts, to the highest grade the yard may build", () => {
     const y = brass();
+    const top = F.highest(y.open, F.BELT);
     for (let x = 1; x <= 6; x++)
       must(y, {
         do: "build",
@@ -310,9 +321,13 @@ describe("splitters, joiners and sorters", () => {
         dir: 0,
       });
     const tiles = F.within(y, 1, 2, 6, 2);
-    expect(F.upgradePrice(y, tiles)).toBe(3 * (8 - 1) + (64 - 8) * 2 + (96 - 12));
+    expect(F.upgradePrice(y, tiles)).toBe(
+      3 * (F.price(F.BELT, top) - F.price(F.BELT, 1)) +
+        (F.price(F.SPLITTER, top) - F.price(F.SPLITTER, 1)) * 2 +
+        (F.price(F.SORTER, top) - F.price(F.SORTER, 1)),
+    );
     must(y, upgrading(y, tiles));
-    expect([1, 2, 3, 4, 5, 6].map((x) => y.grade[F.at(y, x, 2)])).toEqual([3, 3, 3, 3, 3, 3]);
+    expect([1, 2, 3, 4, 5, 6].map((x) => y.grade[F.at(y, x, 2)])).toEqual([top, top, top, top, top, top]);
   });
 
   test("one moved, copied, kept in a blueprint, set down from it and read back keeps its grade; the check changes with its grade", () => {

@@ -1,6 +1,6 @@
 /** The pictures laid over the beds, in draw order. A fitting changes with a command, a load or
  * splitter vane on a simulation tick. The vertex shader moves each load between those ticks. */
-import { ALL_ITEMS, isItem, type Item, NONE, SPANS, type Yard } from "@sequoia-leaf/factory";
+import { ACROSS, ALL_ITEMS, isItem, type Item, NONE, SPANS, type Yard } from "@sequoia-leaf/factory";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./art/belts.ts";
@@ -122,7 +122,7 @@ export class Cargo {
     this.loads[at + 1] = prog;
     this.loads[at + 2] = loadByte(w, i, dir);
     this.loads[at + 3] = this.#sizes[n] ?? 0;
-    if (prog >= 8 && (flags & 3) !== 1) this.blocked.push(i);
+    if (prog >= ACROSS && (flags & 3) !== 1) this.blocked.push(i);
   }
 
   #vane(i: number, art: Art): void {

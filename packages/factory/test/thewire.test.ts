@@ -43,8 +43,8 @@ const HOURS: readonly (readonly [string, number])[] = [
 ];
 
 const byName = (a: string, b: string): number => a.localeCompare(b);
-/** Tier 5's research that other steps sized: Longer reach (reach upgrades, R1) and the assembler (T5d). */
-const OTHERS: ReadonlySet<string> = new Set(["longerreach", "assembler"]);
+/** Tier 5's research that other steps sized: Longer reach (reach upgrades, R1), the assembler (T5d), and wound lines. */
+const OTHERS: ReadonlySet<string> = new Set(["longerreach", "assembler", "woundlines"]);
 
 describe("tier 5's tables", () => {
   test("every node and piece of research is in the spec's line-hours, by the planner, within 5%", () => {

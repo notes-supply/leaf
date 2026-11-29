@@ -39,29 +39,31 @@ function delivered(line: Line): number {
   return flatOut(y, 1, 4);
 }
 
-describe("a grade 4 line", () => {
-  test("of belts carries 600 a minute into the depot, as the planner says: a thing crosses a tile a tick", () => {
-    expect([F.CARRY[4], F.carried(4)]).toEqual([F.ACROSS, 600]);
-    expect(delivered({ grade: 4 })).toBe(600);
+describe("a grade 4 and grade 5 line", () => {
+  test("grade 4 carries 450 a minute and grade 5 carries 600 a minute (a tile a tick), as the planner says", () => {
+    expect([F.CARRY[4], F.carried(4)]).toEqual([18, 450]);
+    expect([F.CARRY[5], F.carried(5)]).toEqual([F.ACROSS, 600]);
+    expect(delivered({ grade: 4 })).toBe(450);
+    expect(delivered({ grade: 5 })).toBe(600);
   });
 
-  test("keeps that pace through a splitter, a joiner, a sorter and a tunnel of grade 4, wherever it stands in the line", () => {
+  test("keeps that pace through a splitter, a joiner, a sorter and a tunnel of grade 5, wherever it stands in the line", () => {
     for (const kind of ["splitter", "joiner", "sorter"] as const)
       for (const x of [2, 18])
-        expect([kind, x, delivered({ grade: 4, at: { [x]: { kind } } })]).toEqual([kind, x, 600]);
+        expect([kind, x, delivered({ grade: 5, at: { [x]: { kind } } })]).toEqual([kind, x, 600]);
     for (const x of [2, 18])
-      expect(["tunnel", x, delivered({ grade: 4, tunnel: { x, span: 3, grade: 4 } })]).toEqual(["tunnel", x, 600]);
+      expect(["tunnel", x, delivered({ grade: 5, tunnel: { x, span: 3, grade: 5 } })]).toEqual(["tunnel", x, 600]);
   });
 
   test("of mixed grades runs at its slowest: one belt, splitter, sorter or tunnel of a lower grade holds the whole line to its pace", () => {
-    for (const grade of [1, 2, 3]) {
+    for (const grade of [1, 2, 3, 4]) {
       const slow = F.carried(grade);
-      expect([grade, delivered({ grade: 4, at: { 20: { kind: "belt", grade } } })]).toEqual([grade, slow]);
-      expect([grade, delivered({ grade: 4, at: { 2: { kind: "splitter", grade } } })]).toEqual([grade, slow]);
-      expect([grade, delivered({ grade: 4, at: { 34: { kind: "sorter", grade } } })]).toEqual([grade, slow]);
-      expect([grade, delivered({ grade: 4, tunnel: { x: 10, span: 3, grade } })]).toEqual([grade, slow]);
-      // And a line of that grade with one grade 4 piece in it goes no faster.
-      expect([grade, delivered({ grade, at: { 20: { kind: "belt", grade: 4 } } })]).toEqual([grade, slow]);
+      expect([grade, delivered({ grade: 5, at: { 20: { kind: "belt", grade } } })]).toEqual([grade, slow]);
+      expect([grade, delivered({ grade: 5, at: { 2: { kind: "splitter", grade } } })]).toEqual([grade, slow]);
+      expect([grade, delivered({ grade: 5, at: { 34: { kind: "sorter", grade } } })]).toEqual([grade, slow]);
+      expect([grade, delivered({ grade: 5, tunnel: { x: 10, span: 3, grade } })]).toEqual([grade, slow]);
+      // And a line of that grade with one grade 5 piece in it goes no faster.
+      expect([grade, delivered({ grade, at: { 20: { kind: "belt", grade: 5 } } })]).toEqual([grade, slow]);
     }
   });
 });
@@ -98,8 +100,10 @@ describe("a grade 4 gatherer", () => {
   test("draws 3 times a grade 1 gatherer's power, and no machine has a grade 4", () => {
     expect(F.drawnAt(F.GATHERER, 4) / F.drawnAt(F.GATHERER, 1)).toBe(3);
     const y = bare4();
-    const fourths = F.ALL_KINDS.filter((k) => y.open.kinds[k] === 4).map(F.kindName);
-    expect(fourths.toSorted()).toEqual(["belt", "gatherer", "joiner", "sorter", "splitter", "tunnel"]);
+    const past3 = F.ALL_KINDS.filter((k) => (y.open.kinds[k] ?? 0) > 3).map(F.kindName);
+    expect(past3.toSorted()).toEqual(["belt", "gatherer", "joiner", "sorter", "splitter", "tunnel"]);
+    expect(y.open.kinds[F.GATHERER]).toBe(4);
+    expect(y.open.kinds[F.BELT]).toBe(8);
   });
 });
 
@@ -113,25 +117,25 @@ function spent(y: F.Yard, c: Record<string, unknown>, purse = Infinity): number 
 }
 
 describe("Upgrade", () => {
-  test("takes a line from grade 3 to 4 for the difference in price, a line piece at 40 times grade 1's and a gatherer at 20", () => {
+  test("takes a line to grade 8 and a gatherer to grade 4 for the difference in price, a grade 8 line at 120 times grade 1's and a gatherer at 20", () => {
     const y = bare4(["gatherer4", "lines4", "upgrading"]);
     y.spare.fill(0);
     for (let x = 3; x <= 7; x++) must(y, { do: "build", kind: "belt", x, y: 8, dir: 0, grade: 3 });
     must(y, { do: "build", kind: "splitter", x: 8, y: 8, dir: 0, grade: 3 });
     must(y, { do: "build", kind: "gatherer", x: CRYSTAL_AT[0], y: CRYSTAL_AT[1], dir: 0, grade: 3 });
     const line = F.within(y, 3, 8, 8, 8);
-    const belt = F.price(F.BELT, 4) - F.price(F.BELT, 3);
-    const splitter = F.price(F.SPLITTER, 4) - F.price(F.SPLITTER, 3);
-    expect([F.price(F.BELT, 4) / F.price(F.BELT, 1), F.price(F.GATHERER, 4) / F.price(F.GATHERER, 1)]).toEqual([
-      40, 20,
+    const belt = F.price(F.BELT, 8) - F.price(F.BELT, 3);
+    const splitter = F.price(F.SPLITTER, 8) - F.price(F.SPLITTER, 3);
+    expect([F.price(F.BELT, 8) / F.price(F.BELT, 1), F.price(F.GATHERER, 4) / F.price(F.GATHERER, 1)]).toEqual([
+      120, 20,
     ]);
     const lineUp = upgrading(y, line);
     expect(lineUp.price).toBe(5 * belt + splitter);
-    // A Coin short is refused, with nothing changed; the price itself raises every piece to 4.
+    // A Coin short is refused, with nothing changed; the price itself raises every piece to 8.
     expect(spent(y, lineUp, 5 * belt + splitter - 1)).toBe("Not enough Coins: 1 short");
     expect(line.map((i) => y.grade[i])).toEqual([3, 3, 3, 3, 3, 3]);
     expect(spent(y, lineUp, 5 * belt + splitter)).toBe(5 * belt + splitter);
-    expect(line.map((i) => y.grade[i])).toEqual([4, 4, 4, 4, 4, 4]);
+    expect(line.map((i) => y.grade[i])).toEqual([8, 8, 8, 8, 8, 8]);
     const gatherer = F.price(F.GATHERER, 4) - F.price(F.GATHERER, 3);
     expect(spent(y, upgrading(y, [F.at(y, ...CRYSTAL_AT)]))).toBe(gatherer);
     expect(y.grade[F.at(y, ...CRYSTAL_AT)]).toBe(4);
@@ -141,15 +145,15 @@ describe("Upgrade", () => {
     expect([undo(), line.map((i) => y.grade[i])]).toEqual([-(5 * belt + splitter), [3, 3, 3, 3, 3, 3]]);
   });
 
-  test("without the research, raises to grade 3 at most, and a grade 4 piece is refused by name", () => {
+  test("without the research, raises lines to grade 7 and gatherers to grade 3 at most, and a grade 8 line is refused by name", () => {
     const y = bare4(["upgrading", "starfolio"], 7);
-    expect([F.highest(y.open, F.BELT), F.highest(y.open, F.GATHERER)]).toEqual([3, 3]);
-    const did = give(y, { do: "build", kind: "belt", x: 3, y: 8, dir: 0, grade: 4 });
-    expect("refused" in did ? did.why : null).toBe("A grade 4 belt is not unlocked yet");
+    expect([F.highest(y.open, F.BELT), F.highest(y.open, F.GATHERER)]).toEqual([7, 3]);
+    const did = give(y, { do: "build", kind: "belt", x: 3, y: 8, dir: 0, grade: 8 });
+    expect("refused" in did ? did.why : null).toBe("A grade 8 belt is not unlocked yet");
   });
 });
 
-describe("a grade 4 piece in hand", () => {
+describe("a higher-grade piece in hand", () => {
   test("is raised from its card, alone, for the difference, and only while it is the piece the card was of", () => {
     const y = bare4();
     must(y, { do: "build", kind: "belt", x: 3, y: 8, dir: 0, grade: 3 });
@@ -160,7 +164,7 @@ describe("a grade 4 piece in hand", () => {
     expect(typeof spent(y, raise)).toBe("string");
   });
 
-  test("kept in a blueprint goes into its code at grade 4, and pasted elsewhere is set down at grade 4", () => {
+  test("kept in a blueprint goes into its code at grade 8, and pasted elsewhere is set down at grade 8", () => {
     const y = bare4();
     for (const [x, kind] of [
       [3, "belt"],
@@ -168,7 +172,7 @@ describe("a grade 4 piece in hand", () => {
       [5, "joiner"],
       [6, "sorter"],
     ] as const)
-      must(y, { do: "build", kind, x, y: 8, dir: 0, grade: 4 });
+      must(y, { do: "build", kind, x, y: 8, dir: 0, grade: 8 });
     must(y, { do: "saveBlueprint", slot: 0, tiles: F.within(y, 3, 8, 6, 8) });
     const print = y.blueprints[0];
     const code = print ? F.blueprintCode(print) : null;
@@ -176,12 +180,12 @@ describe("a grade 4 piece in hand", () => {
     const b = bare4();
     must(b, { do: "pasteBlueprint", slot: 2, code });
     must(b, { do: "placeBlueprint", slot: 2, turns: 0, x: 3, y: 2 });
-    expect([3, 4, 5, 6].map((x) => b.grade[F.at(b, x, 2)])).toEqual([4, 4, 4, 4]);
-    // In a yard without the research, pasted it keeps, and set down it is refused by name.
+    expect([3, 4, 5, 6].map((x) => b.grade[F.at(b, x, 2)])).toEqual([8, 8, 8, 8]);
+    // In a yard without lines4, pasted it keeps, and set down it is refused by name.
     const early = bare4(["planchest"], 7);
     must(early, { do: "pasteBlueprint", slot: 0, code });
     const did = give(early, { do: "placeBlueprint", slot: 0, turns: 0, x: 3, y: 2 });
-    expect("refused" in did ? did.why : null).toContain("A grade 4 belt is not unlocked yet");
+    expect("refused" in did ? did.why : null).toContain("A grade 8 belt is not unlocked yet");
   });
 
   test("laid as a run is undone whole, its Coins given back", () => {
@@ -197,34 +201,34 @@ describe("a grade 4 piece in hand", () => {
   });
 });
 
-describe("a yard with grade 4 pieces", () => {
-  test("kept as version 13 while things are on its belts and under its tunnel, read back, ticks as the one kept, tick for tick", () => {
+describe("a yard with higher-grade pieces", () => {
+  test("kept as version 14 while things are on its belts and under its tunnel, read back, ticks as the one kept, tick for tick", () => {
     const y = bare4();
     const [x, z] = CRYSTAL_AT;
     must(y, { do: "build", kind: "gatherer", x, y: z, dir: 0, grade: 4 });
-    must(y, { do: "build", kind: "belt", x: x + 1, y: z, dir: 0, grade: 4 });
-    must(y, { do: "build", kind: "splitter", x: x + 2, y: z, dir: 0, grade: 4 });
+    must(y, { do: "build", kind: "belt", x: x + 1, y: z, dir: 0, grade: 5 });
+    must(y, { do: "build", kind: "splitter", x: x + 2, y: z, dir: 0, grade: 5 });
     // A line from a crate kept full to the depot: belts, a tunnel under 3 tiles and belts again, of
-    // grade 4 but the last stretch of grade 2, which holds the line to its pace, so that things wait
-    // and stand part-way across their tiles (at grade 4 a thing crosses a tile in one tick).
+    // grade 5 but the last stretch of grade 2, which holds the line to its pace, so that things wait
+    // and stand part-way across their tiles (at grade 5 a thing crosses a tile in one tick).
     must(y, { do: "build", kind: "crate", x: 1, y: 4, dir: 0 });
-    must(y, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 10, y: 4, dir: 0, span: 3, grade: 4 }] }));
+    must(y, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 10, y: 4, dir: 0, span: 3, grade: 5 }] }));
     for (let k = 2; k <= 34; k++)
-      if (k < 10 || k > 14) must(y, { do: "build", kind: "belt", x: k, y: 4, dir: 0, grade: k > 24 ? 2 : 4 });
+      if (k < 10 || k > 14) must(y, { do: "build", kind: "belt", x: k, y: 4, dir: 0, grade: k > 24 ? 2 : 5 });
     const crate = F.holderOf(y, F.at(y, 1, 4));
     for (let k = 0; k < y.open.crate; k++) F.put(y.holders, crate, F.item("plank"));
     for (let k = 0; k < 457; k++) F.step(y);
     // Kept mid-run: things on the belts, part-way across their tiles, one under the ground, the crate not empty.
     const on = [...Array(33).keys()].map((k) => F.at(y, k + 2, 4)).filter((i) => y.item[i] !== F.NONE);
     expect(on.length).toBeGreaterThan(10);
-    expect(on.some((i) => (y.prog[i] ?? 0) > 0 && (y.prog[i] ?? 0) < 8)).toBe(true);
+    expect(on.some((i) => (y.prog[i] ?? 0) > 0 && (y.prog[i] ?? 0) < F.ACROSS)).toBe(true);
     const t = F.tunnelOf(y, F.at(y, 10, 4)) * F.SPAN_MOST;
     expect([...y.tunnels.under.subarray(t, t + 3)].some((n) => n !== F.NONE)).toBe(true);
     expect(F.held(y.holders, crate, F.item("plank"))).toBeGreaterThan(0);
     const text = F.encode(y);
     const back = F.decode(text, y.land);
     if (!back) throw new Error("the yard does not read back");
-    expect([JSON.parse(text).v, F.check(back)]).toEqual([F.FOURTH, F.check(y)]);
+    expect([JSON.parse(text).v, F.check(back)]).toEqual([F.TRANSPORT, F.check(y)]);
     // The two copies' checks, compared after every tick: the first that differs, or none.
     let differs = -1;
     for (let k = 1; k <= 1800 && differs < 0; k++) {
