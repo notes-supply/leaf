@@ -73,7 +73,7 @@ const leafSessions = (
       return yield* new Unauthorized({ code: "unauthorized", message: "Your session has expired. Sign in again" });
     }
     // The player its Discord account is now: linking may have taken their first player into another.
-    const { discord, name, member, inCall } = signedIn.value;
+    const { discord, name, member } = signedIn.value;
     const now = yield* logins.discordPlayer(discord);
     if (Option.isNone(now)) {
       return yield* new Unauthorized({ code: "unauthorized", message: "Your session has expired. Sign in again" });
@@ -90,7 +90,6 @@ const leafSessions = (
       discord,
       username: name,
       guildRank,
-      inCall,
       admin,
       // The backend did not issue Leaf's session: it is asked for the linked account, with Leaf's token.
       asker: linked ? { by: "leaf", minecraft, discord } : null,
