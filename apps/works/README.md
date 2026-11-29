@@ -70,15 +70,16 @@ bun test                         # the screen's own questions, the yard on a sta
 - **Prices are judged in one place:** `doNow`, with the purse as it is at that moment.
 - **A part of the interface shows only what its print holds** (`shows`, in `ui/parts.ts`): cards,
   panels, the top bar and the line over the dock are drawn again exactly when their print differs.
-- **The graphics card draws the yard (WebGL2), every frame whole.** The art is what the painters draw
+- **The painter draws the whole visible yard each frame.** With WebGL2, the art is what the painters draw
   on canvases, copied to the card's atlas the first time each picture is drawn, so a picture is not
   painted on again once it has been drawn. Each layer of a frame draws what can show, by how far it
   reaches: pieces by their tiles with a margin, lamps by their light (`lamps.ts`). A piece that
   stands is listed (`put`) and drawn far to near; what is as near is drawn in the order listed.
 - **No frame shows ground that is not painted.** The ground is kept whole on the card (`floor.ts`):
   what a view lacks is painted before the frame is drawn, and the rest ahead of need in the time
-  frames have left. When the card takes everything back (`webglcontextlost`) nothing is drawn until
-  it returns; then the painter makes its own things again and the ground is painted again (`wipe`).
+  frames have left. After context loss, the painter gives WebGL 3 seconds to recover. If it cannot,
+  the same scene continues on Canvas 2D and repaints its ground and layers. Browsers without WebGL
+  use Canvas 2D from the start.
 - **A lesson is taken only when it is learnt** (`stepLessons`), never because something hid it.
 - **A kind of piece is one module here and one in the rules** (`kinds/new-kind.test.ts` adds a
   throwaway one and fails if anything else must change). How a kind looks, lights and reads is asked
@@ -110,6 +111,9 @@ bun build tour.html --outdir <site>/works-tour      # then /play/works-tour/tour
   says what the graphics card keeps for it, in bytes.
 - `review/bench.ts`: the page with a generated yard of its own (`?pieces=5500`), for timing a frame
   of a yard larger than the guild's land holds. It opens nothing from Leaf (`S.alone`).
+- `bun apps/works/review/check-renderer.ts` checks pixels from the ground, machine, belt and carried
+  brick in Chromium using SwiftShader and then Canvas 2D. To try the fallback in the Works, open
+  it with `?painter=2d`.
 - `review/gallery.ts`: a yard with every graded piece at each grade, working and not.
 - `review/sheet-page.ts`: the art laid out with names (`?sheet=machines`, `items`, `grades`).
 - `?meter` on any page: frames a second, the longest frame, and milliseconds a frame by part (the

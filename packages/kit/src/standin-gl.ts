@@ -211,6 +211,8 @@ export function standInCanvases(card: FakeCard): () => void {
   class Canvas extends EventTarget {
     width = 300;
     height = 150;
+    readonly ownerDocument = { importNode: (): Canvas => new Canvas() };
+    replaceWith(): void {}
     getContext(kind: string): unknown {
       if (kind === "webgl2") return card.context(this);
       const answers: Record<string, unknown> = {

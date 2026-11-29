@@ -33,22 +33,38 @@ function open(): Painter {
 }
 
 describe("the painter", () => {
-  test("where the browser has no WebGL2 there is no painter", () => {
+  test("a browser without WebGL2 draws on its canvas", () => {
     card.has = false;
-    expect(Painter.open(pic(10, 10), scope())).toBeNull();
+    expect(Painter.open(pic(10, 10), scope())?.atlas.size).toBe(0);
     card.has = true;
   });
 
-  test("a card that hands over a context and then will not compile or link the program is no card: no painter opens", () => {
+  test("returns null only when neither context opens", () => {
+    const surface = pic(8, 4);
+    surface.getContext = () => null;
+    expect(Painter.open(surface, scope())).toBeNull();
+  });
+
+  test("forcing 2D leaves WebGL unopened and reports the choice once", () => {
+    const programs = card.programs;
+    const choices: string[] = [];
+    const surface = pic(8, 4);
+    const p = Painter.open(surface, scope(), { force2d: true, fallback: (why) => choices.push(why) });
+    expect(p?.canvas).toBe(surface);
+    expect(choices).toEqual(["forced"]);
+    expect(card.programs).toBe(programs);
+  });
+
+  test("a refused program opens a 2D painter on a fresh canvas", () => {
     for (const refuses of ["compile", "link"] as const) {
       card.refuses = refuses;
-      expect(Painter.open(pic(10, 10), scope())).toBeNull();
+      expect(Painter.open(pic(10, 10), scope())?.atlas.size).toBe(0);
     }
     card.refuses = null;
     expect(Painter.open(pic(10, 10), scope())).not.toBeNull();
   });
 
-  test("a card that comes back refusing the program stays lost: nothing is drawn again, and whoever asked is told", () => {
+  test("a restored card that refuses the program gives way to 2D and asks owners to repaint", () => {
     for (const refuses of ["compile", "link"] as const) {
       const p = open();
       const a = pic(16, 16);
@@ -60,7 +76,7 @@ describe("the painter", () => {
       card.restore();
       card.refuses = null;
       card.clear();
-      expect([p.lost, p.begin(null), told.restored, told.broken]).toEqual([true, false, 0, 1]);
+      expect([p.lost, p.begin(null), told.restored, told.broken]).toEqual([false, true, 1, 0]);
       p.pic(a, 0, 0);
       p.rect(0, 0, 4, 4, "#ffffff");
       p.end();
