@@ -246,7 +246,6 @@ function toResult(token: string, body: typeof BackendIdentity.Type, playerId: Pl
       askLink: false,
       username: body.minecraft_username,
       guildRank: typeof rank === "string" && rank !== "" ? rank : null,
-      inCall: false,
       admin: body.website_admin === true,
       asker: { by: "session", session: Redacted.make(token) },
     },

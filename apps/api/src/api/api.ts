@@ -107,8 +107,6 @@ export interface Identity {
   readonly username: string;
   /** The player's rank in the guild, or null when they are not a member now. */
   readonly guildRank: string | null;
-  /** Whether their session was signed in inside a Discord call: Leaf makes no draw for it, wherever it asks from. */
-  readonly inCall: boolean;
   readonly admin: boolean;
   /**
    * Who the backend's reward queue is asked as for them (`/v1/game/requests`): their website session,
@@ -337,7 +335,7 @@ export class GamePlayApi extends HttpApiGroup.make("gamePlay")
       params: GameParams,
       payload: PlayBody,
       success: Played,
-      error: [BadOrigin, Invalid, Missing, NotYou, StateUnreadable, SlowDown],
+      error: [Invalid, Missing, NotYou, StateUnreadable, SlowDown],
     }).middleware(PlayBodyErrors),
     HttpApiEndpoint.get("standings", "/play/:game/standings", {
       params: GameParams,
