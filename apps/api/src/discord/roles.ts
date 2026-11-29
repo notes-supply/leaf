@@ -12,7 +12,7 @@ import { DAY_MS } from "@sequoia-leaf/core";
  * account is not in the server with 10007; Leaf asks again for it after a day, so someone who joins
  * later has the role by the next day, or the next time they sign in after a day.
  */
-import { Clock, Context, Duration, Effect, Layer, Option, Redacted, Schema } from "effect";
+import { Clock, Context, Duration, Effect, Layer, Option, Redacted, Schema, Semaphore } from "effect";
 import { HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http";
 import { SqlClient, SqlSchema } from "effect/sql";
 
@@ -22,6 +22,8 @@ import { DiscordId } from "../wire.ts";
 
 /** How long Discord has to answer one change. */
 const CHANGE_WITHIN = Duration.seconds(3);
+/** How long a button press waits on its change, so that Discord, which waits 3 s, still hears the answer. */
+const PRESS_WITHIN = Duration.millis(1800);
 /** How many changes one catch-up makes at most; the rest wait for the next minute. */
 const PER_CATCH_UP = 100;
 /** The longest Leaf waits on a 429 inside one catch-up; a longer wait ends it until the next minute. */
@@ -97,19 +99,27 @@ export class LeafRole extends Context.Service<
 
       const { due, switchRow, isPlayer, want, keep } = roleRows(sql);
       const change = changeRole(client, at, token);
+      // One change at a time, each made as the player wants it when it is made: a catch-up's change
+      // and a choice's never cross in Discord, nor are kept in the wrong order.
+      const oneAtATime = yield* Semaphore.make(1);
+      const wantsNow = (discord: DiscordId) =>
+        Effect.map(switchRow(discord), (row) => Option.isNone(row) || row.value.wants !== false).pipe(Effect.orDie);
 
-      /** Changes the role in Discord and keeps what came of it. */
-      const carryOut = (discord: DiscordId, give: boolean) =>
-        Effect.gen(function* () {
-          const outcome = yield* change(discord, give);
-          yield* keep(discord, give, outcome, yield* Clock.currentTimeMillis);
-          return outcome;
-        });
+      /** Makes the role in Discord what the player wants now, and keeps what came of it. */
+      const carryOut = (discord: DiscordId) =>
+        oneAtATime.withPermit(
+          Effect.gen(function* () {
+            const give = yield* wantsNow(discord);
+            const outcome = yield* change(discord, give);
+            yield* keep(discord, give, outcome, yield* Clock.currentTimeMillis);
+            return outcome;
+          }),
+        );
 
       const choose = (discord: DiscordId, wants: boolean) =>
         Effect.gen(function* () {
           yield* want(discord, wants, yield* Clock.currentTimeMillis, false);
-          return at === undefined ? null : yield* carryOut(discord, wants);
+          return at === undefined ? null : yield* carryOut(discord);
         });
 
       const catchUp = Effect.gen(function* () {
@@ -117,10 +127,10 @@ export class LeafRole extends Context.Service<
         const rows = yield* due({ now: yield* Clock.currentTimeMillis }).pipe(Effect.orDie);
         let done = 0;
         for (const row of rows) {
-          let outcome = yield* carryOut(row.discord, row.wants);
+          let outcome = yield* carryOut(row.discord);
           if (outcome.kind === "wait" && outcome.ms <= LONGEST_WAIT_MS) {
             yield* Effect.sleep(Duration.millis(outcome.ms));
-            outcome = yield* carryOut(row.discord, row.wants);
+            outcome = yield* carryOut(row.discord);
           }
           if (outcome.kind === "wait") break;
           if (outcome.kind === "trouble") {
@@ -149,7 +159,11 @@ export class LeafRole extends Context.Service<
             return yield* answer(id, interactionToken, REPLIES.elsewhere);
           const discord = member.user.id;
           if (wants && !(yield* isPlayer(discord))) return yield* answer(id, interactionToken, REPLIES.notPlayer);
-          const outcome = yield* choose(discord, wants);
+          // Saved first; a change Discord is slow with is the catch-up's to finish, as the answer says.
+          const outcome = yield* choose(discord, wants).pipe(
+            Effect.timeoutOption(PRESS_WITHIN),
+            Effect.map(Option.getOrNull),
+          );
           yield* Effect.logInfo("leaf_role_pressed").pipe(
             Effect.annotateLogs({ wants, outcome: outcome?.kind ?? "none" }),
           );
@@ -189,7 +203,7 @@ const roleRows = (sql: SqlClient.SqlClient) => {
         UNION SELECT discord_id FROM leaf_roles
       ) AS d
       LEFT JOIN leaf_roles AS r ON r.discord_id = d.discord_id
-      WHERE ((COALESCE(r.wants, 1) = 1 AND r.given IS NOT 1) OR (r.wants = 0 AND r.given = 1))
+      WHERE ((COALESCE(r.wants, 1) = 1 AND r.given IS NOT 1) OR (r.wants = 0 AND r.given IS NOT 0))
         AND (r.absent_at IS NULL OR r.absent_at <= ${now - DAY_MS})
       ORDER BY d.discord_id
       LIMIT ${PER_CATCH_UP}
@@ -221,7 +235,8 @@ const roleRows = (sql: SqlClient.SqlClient) => {
 
   /** Keeps what came of a change: the role as given or taken, or the account not in the server. */
   const keep = (discord: DiscordId, gave: boolean, outcome: Outcome, now: number) => {
-    if (outcome.kind === "done")
+    // Not in the server, nobody has the role: taking it away is done.
+    if (outcome.kind === "done" || (outcome.kind === "absent" && !gave))
       return sql`
         INSERT INTO leaf_roles (discord_id, given, given_at) VALUES (${discord}, ${gave ? 1 : 0}, ${now})
         ON CONFLICT (discord_id) DO UPDATE SET given = excluded.given, given_at = excluded.given_at, absent_at = NULL

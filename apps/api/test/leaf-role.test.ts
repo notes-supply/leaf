@@ -38,6 +38,8 @@ function standInDiscord() {
     members: new Set<string>([ANNA, BEN]),
     /** An answer to every role change instead of Discord's usual, as when the bot lacks permission. */
     refuse: null as (() => Response) | null,
+    /** While set, role changes wait for it, as a slow Discord would. */
+    hold: null as PromiseWithResolvers<void> | null,
     asked: [] as Asked[],
   };
   const answer = async (url: string, init: RequestInit): Promise<Response | null> => {
@@ -50,6 +52,7 @@ function standInDiscord() {
     const member = /^\/guilds\/\d+\/members\/(\d+)\/roles\/\d+$/.exec(path)?.[1];
     if (member === undefined) return new Response("not found", { status: 404 });
     if (request.headers.get("authorization") !== "Bot the-bots-token") return new Response(null, { status: 401 });
+    if (discord.hold) await discord.hold.promise;
     if (discord.refuse) return discord.refuse();
     if (!discord.members.has(member)) return Response.json({ message: "Unknown Member", code: 10007 }, { status: 404 });
     return new Response(null, { status: 204 });
@@ -161,6 +164,12 @@ describe("the Leaf role", () => {
 
     expect(await leafs.run(LeafRole.use((role) => role.switchOf(ANNA)))).toBe("off");
     expect(await leafs.run(LeafRole.use((role) => role.switchOf(BEN)))).toBe("off");
+    // Nobody is given it; Ben's no takes away one a mod may have given by hand, once.
+    expect(await catchUp()).toBe("done");
+    expect(changes()).toEqual([
+      { method: "DELETE", path: roleOf(ANNA) },
+      { method: "DELETE", path: roleOf(BEN) },
+    ]);
     expect(await catchUp()).toBe("idle");
   });
 
@@ -174,6 +183,44 @@ describe("the Leaf role", () => {
     discordApi.refuse = null;
     await catchUp();
     expect(changes()).toHaveLength(3);
+  });
+
+  it("takes the role away again after Discord failed to, even from someone Leaf never gave it", async () => {
+    // A mod gave Ben the role by hand: Leaf has no record of giving it.
+    await players(BEN);
+    discordApi.refuse = () => new Response(null, { status: 503 });
+    expect(await leafs.run(LeafRole.use((role) => role.choose(BEN, false)))).toMatchObject({ kind: "trouble" });
+
+    discordApi.refuse = null;
+    await catchUp();
+    expect(changes().at(-1)).toEqual({ method: "DELETE", path: roleOf(BEN) });
+    expect(await catchUp()).toBe("idle");
+  });
+
+  it("counts taking the role from someone not in the server as done, not asked again each day", async () => {
+    await players(CARA);
+    await leafs.run(LeafRole.use((role) => role.choose(CARA, false)));
+    clock.now = T0 + 2 * DAY_MS;
+
+    expect(await catchUp()).toBe("idle");
+    expect(changes()).toEqual([{ method: "DELETE", path: roleOf(CARA) }]);
+  });
+
+  it("makes each change as the player wants it when it is made, not when the catch-up looked", async () => {
+    await players(ANNA);
+    // The catch-up has Anna due a role; she says no while its change waits its turn.
+    discordApi.hold = Promise.withResolvers<void>();
+    const running = catchUp();
+    await Bun.sleep(20);
+    const choice = leafs.run(LeafRole.use((role) => role.choose(ANNA, false)));
+    discordApi.hold.resolve();
+    await Promise.all([running, choice]);
+
+    expect(changes()).toEqual([
+      { method: "PUT", path: roleOf(ANNA) },
+      { method: "DELETE", path: roleOf(ANNA) },
+    ]);
+    expect(await catchUp()).toBe("idle");
   });
 
   it("does nothing without the bot", async () => {
@@ -216,6 +263,18 @@ describe("the Leaf role's buttons and /leaf", () => {
       REPLIES.on,
       REPLIES.notPlayer,
     ]);
+  });
+
+  it("answers a press in time when Discord is slow, saying the change comes within a minute", async () => {
+    await players(ANNA);
+    discordApi.hold = Promise.withResolvers<void>();
+    const began = Date.now();
+    await press(BUTTONS.off, ANNA);
+    discordApi.hold.resolve();
+
+    expect(Date.now() - began).toBeLessThan(2500);
+    expect(answers()[0]?.body).toMatchObject({ data: { content: REPLIES.later } });
+    expect(await leafs.run(LeafRole.use((role) => role.switchOf(ANNA)))).toBe("off");
   });
 
   it("changes nothing for a press from another server", async () => {

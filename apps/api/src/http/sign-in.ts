@@ -10,6 +10,7 @@ import {
 } from "effect/http";
 import { SqlClient } from "effect/sql";
 
+import { Identities } from "../auth/session.ts";
 import { frameCookie, leafCookies, SIGN_IN_MS, SignIns } from "../auth/sign-ins.ts";
 import { askBackend, logFailure } from "../backend/failure.ts";
 import { AppConfig, fromCall, fromLeafPage } from "../config.ts";
@@ -129,8 +130,17 @@ const cameBack = Effect.gen(function* () {
   const to = pageOf(query.get("to"), publicOrigin);
   const forgetNonce: Cookie = [nonceCookie, "", 0];
   const code = query.get("leaf_discord");
-  // Signed in to the website (a member with an account linked), or not signed in: back to the page.
-  if (code === null) return back(to, [forgetNonce], secure);
+  // Signed in to the website (a member with an account linked), or not signed in: back to the page,
+  // with the card's word on the Leaf role kept for the Discord account the website's session is.
+  if (code === null) {
+    // Only a sign-in this browser began says anything, as with a proof.
+    const began = cookieOf(request.headers["cookie"], nonceCookie);
+    const website = began !== "" && query.get("n") === began ? cookieOf(request.headers["cookie"], "seq_session") : "";
+    const said = website === "" ? null : yield* (yield* Identities).identify(website);
+    const discord = said?.status === "ok" ? said.identity.discord : null;
+    if (discord !== null) yield* (yield* LeafRole).signedIn(discord, query.get("role") !== "0");
+    return back(to, [forgetNonce], secure);
+  }
   const nonce = cookieOf(request.headers["cookie"], nonceCookie);
   const proof = Option.getOrUndefined(yield* redeem(code));
   const returned = proof === undefined ? null : URL.parse(proof.return_to);
@@ -147,7 +157,8 @@ const cameBack = Effect.gen(function* () {
   const now = yield* Clock.currentTimeMillis;
   const sql = yield* SqlClient.SqlClient;
   const playerId = yield* sql.withTransaction(discordPlayer(proof.discord_id, proof.username, now)).pipe(Effect.orDie);
-  yield* (yield* LeafRole).signedIn(proof.discord_id, query.get("role") !== "0");
+  // The card's word as the backend kept it with the proof, where this browser asked for it.
+  yield* (yield* LeafRole).signedIn(proof.discord_id, returned.searchParams.get("role") !== "0");
   const token = yield* (yield* SignIns).begin(
     { playerId, discord: proof.discord_id, name: proof.username, member: proof.sequoia_member, inCall: false },
     now,
@@ -181,7 +192,14 @@ export const SignInRoutes = Layer.effectDiscard(
   Effect.gen(function* () {
     const router = yield* HttpRouter.HttpRouter;
     const needs = yield* Effect.context<
-      AppConfig | SignIns | HttpClient.HttpClient | SecureRandom.SecureRandom | SqlClient.SqlClient | Logins | LeafRole
+      | AppConfig
+      | SignIns
+      | HttpClient.HttpClient
+      | SecureRandom.SecureRandom
+      | SqlClient.SqlClient
+      | Logins
+      | LeafRole
+      | Identities
     >();
     yield* router.add("GET", "/v1/game/sign-in", Effect.provideContext(begin, needs));
     yield* router.add("GET", "/v1/game/sign-in/back", Effect.provideContext(cameBack, needs));
