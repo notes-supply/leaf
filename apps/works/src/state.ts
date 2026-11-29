@@ -188,7 +188,8 @@ export const toolHooks: { changed: () => void; said: (text: string) => void } = 
 /** The tile whose card is pinned open, as the kit's cards have it: the one source of what the yard marks. -1 for none. */
 function pinnedTile(): number {
   const card = shown();
-  const id = card?.pinned && card.ref.startsWith("tile:") ? card.ref.slice(5) : "";
+  if (!card?.pinned || !card.ref.startsWith("tile:")) return -1;
+  const id = card.ref.slice(5);
   return /^\d+$/.test(id) ? Number(id) : -1;
 }
 

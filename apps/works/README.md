@@ -110,6 +110,23 @@ bun build tour.html --outdir <site>/works-tour      # then /play/works-tour/tour
   says what the graphics card keeps for it, in bytes.
 - `review/bench.ts`: the page with a generated yard of its own (`?pieces=5500`), for timing a frame
   of a yard larger than the guild's land holds. It opens nothing from Leaf (`S.alone`).
+- `review/profile.ts` opens the signed-in yard. Build it like `tour.ts`, start
+  `bun apps/api/test/play.ts 8858 <site>` from the root, then open
+  `/sign-in?return_to=/play/works-profile/profile.html`. Stage the yard on this local server first.
+  Run `await profile.sample("still", 6000)` in the console. Repeat for `"pan"`, `"far"` and
+  `"rest"`. Each sample reports callback time, frame gaps, draws and retained texture bytes.
+  Chromium with precise heap information also reports positive heap growth including ticks and
+  the sampler. Use `?gpu` separately for asynchronous, disjoint-checked GPU timings.
+- For a five-minute native trace, start the browser profiler before navigation, then run
+  `await soak()`. The staged yard needs a belt, free land and blueprint access. Hide the tab at
+  115 seconds and return at 235 seconds. The result lists actions, command refusals and samples.
+  User Timing marks locate the actions alongside renderer tasks, refreshes and collections.
+  For headless Chromium use its first tab with focus emulation, extensions and background networking
+  disabled. Disable GPU vsync and the frame rate limit for the uncapped run. In headless Firefox
+  use `layout.frame_rate=0` for uncapped measurement and disable reduced timer precision.
+- `review/motion.ts` opens a generated aisle. Run `await checkMotion(60)`, reload, then run
+  `await checkMotion(144)`. `await motion(60)` returns the per-frame camera steps and failed
+  assertions. The probe reads back yard and word pixels. Use a fresh page for each rate and size.
 - `review/gallery.ts`: a yard with every graded piece at each grade, working and not.
 - `review/sheet-page.ts`: the art laid out with names (`?sheet=machines`, `items`, `grades`).
 - `?meter` on any page: frames a second, the longest frame, and milliseconds a frame by part (the

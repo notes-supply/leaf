@@ -1,7 +1,7 @@
 /** A deterministic aisle for checking the actual yard, card node and camera on each drawn frame.
  * Build this in place of main.ts as for bench.ts. After opening it, await motion(60), then reload
  * and run at 144. The result includes every screen-pixel camera step and each failed frame. */
-import { build, CRATE, create, LAND, MILL, NONE, RUN, STUDY, type Yard } from "@sequoia-leaf/factory";
+import { BELT, build, CRATE, create, item, LAND, MILL, NONE, RUN, STUDY, WALK, type Yard } from "@sequoia-leaf/factory";
 import { close, deck } from "@sequoia-leaf/kit/card.ts";
 import { beside } from "@sequoia-leaf/kit/place.ts";
 import { fromLeaf } from "@sequoia-leaf/kit/purse.ts";
@@ -9,6 +9,7 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
 
 import { holdView, look, pan, zoom } from "../src/camera.ts";
+import { GAIT } from "../src/figure/feel.ts";
 import { comeIn } from "../src/figure/you.ts";
 import { S, seenFrom, tileAt, toPage } from "../src/state.ts";
 import { setTool } from "../src/tools.ts";
@@ -29,6 +30,13 @@ function aisle(): Yard {
   for (let x = 24; x < 88; x++) {
     if (x % 4 !== 0 && !build(yard, [CRATE, MILL, STUDY][x % 3] ?? CRATE, x, row - 1, 0, Infinity).ok)
       throw new Error("Could not build aisle");
+  }
+  // The orange load is held halfway across the belt. The yard, card and camera run on the ordinary frame.
+  for (let x = start - 2; x <= start + 2; x++) {
+    if (!build(yard, BELT, x, row + 2, 0, Infinity).ok) throw new Error("Could not build belt");
+    const i = (row + 2) * land.w + x;
+    yard.item[i] = item("brick");
+    yard.prog[i] = 4;
   }
   return yard;
 }
@@ -77,6 +85,14 @@ function pointer(type: string, x: number, y: number, finger = false): void {
   }
 }
 
+function besideTile(r: DOMRect, box: ReturnType<typeof tileBox>): boolean {
+  const sides = ["above", "below", "left", "right"] as const;
+  return sides.some((was) => {
+    const p = beside({ w: r.width, h: r.height }, box, { w: innerWidth, h: innerHeight }, { was });
+    return Math.abs(p.x - r.x) < 1 && Math.abs(p.y - r.y) < 1;
+  });
+}
+
 async function series(n: number, draw: (i: number) => Promise<void>): Promise<void> {
   for (let i = 0; i < n; i++) {
     // oxlint-disable-next-line no-await-in-loop -- each camera step is checked before the next one
@@ -106,6 +122,7 @@ async function motion(hz: number) {
     "getBoundingClientRect",
   )?.value;
   const pixels = layers(words, who.x, who.y + 22);
+  const faultsInPicture = pixels.watch(start, row);
   Element.prototype.getBoundingClientRect = function () {
     if (this.matches(".k-info")) reads++;
     return rect.call(this);
@@ -124,6 +141,7 @@ async function motion(hz: number) {
       check("drawn highlight");
     if (S.tool === CRATE && aim && !pixels.corner(aim.x, aim.y, aim.why !== null)) check("drawn aim");
     if (!pixels.wordsStay()) check("drawn word");
+    faultsInPicture(check);
     await frame();
     const node = document.querySelector<HTMLElement>(".k-info");
     const tile = tileAt(mouse.x, mouse.y);
@@ -136,14 +154,7 @@ async function motion(hz: number) {
       if (node && expected) {
         const box = tileBox(tile.x, tile.y, expected);
         const r = rect.call(node);
-        const size = { w: r.width, h: r.height };
-        const sides = ["above", "below", "left", "right"] as const;
-        if (
-          !sides.some((was) => {
-            const p = beside(size, box, { w: innerWidth, h: innerHeight }, { was });
-            return Math.abs(p.x - r.x) < 1 && Math.abs(p.y - r.y) < 1;
-          })
-        )
+        if (!besideTile(r, box))
           check(
             "anchor " +
               JSON.stringify({ r: [r.x, r.y, r.width, r.height], box, ref: expected, style: node.style.cssText }),
@@ -204,6 +215,8 @@ async function motion(hz: number) {
       pan(2, 0);
       await draw("pinned pan");
       if (!deck.open?.pinned || deck.shown() !== pinned) check("lost pin");
+      const card = document.querySelector(".k-info");
+      if (card && !besideTile(rect.call(card), tileBox(start, row - 1))) check("pinned anchor");
     });
     close();
     const tap = toPage(start * 16 + 8, (row - 1) * 16 + 8);
@@ -212,13 +225,28 @@ async function motion(hz: number) {
     await draw("touch");
     if (!deck.open?.pinned || (innerWidth < 600 && !document.querySelector(".k-info.sheet"))) check("touch card");
     close();
+    const beforePan = S.cam.x;
+    pointer("pointerdown", tap.x, tap.y, true);
+    pointer("pointermove", tap.x + 40, tap.y, true);
+    pointer("pointerup", tap.x + 40, tap.y, true);
+    await draw("touch drag");
+    if (S.cam.x === beforePan) check("touch pan");
+    const dest = toPage(who.x + 32, who.y);
+    const beforeWalk = who.x;
+    pointer("pointerdown", dest.x, dest.y, true);
+    pointer("pointerup", dest.x, dest.y, true);
+    await series(hz, () => draw("touch walk"));
+    if (Math.abs(who.x - beforeWalk - 32) > 1) check("touch walk");
     for (const code of ["ArrowRight", "ArrowLeft"]) {
       const steady = record.filter((s) => s.part === code && s.speed === RUN).slice(Math.ceil(hz * 0.6));
       if (steady.length < 2) check("never reached running speed");
       const steps = steady.map((s) => s.step);
       if (Math.max(...steps) - Math.min(...steps) > 1) check("uneven running camera");
     }
-    return { hz, faults, stableReads, firstRunDistance: (record[hz * 2 - 1]?.x ?? 0) - (start * 16 + 8), record };
+    const firstRunDistance = (record[hz * 2 - 1]?.x ?? 0) - (start * 16 + 8);
+    const expected = WALK * GAIT.runAfter + RUN * (2 - GAIT.runAfter) - ((RUN - WALK) * GAIT.runUp) / 2;
+    if (Math.abs(firstRunDistance - expected) > 1 / 16) check("distance per second");
+    return { hz, faults, stableReads, firstRunDistance, record };
   } finally {
     Element.prototype.getBoundingClientRect = rect;
   }

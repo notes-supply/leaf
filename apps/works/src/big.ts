@@ -148,14 +148,18 @@ function waysOutOf(k: number, d: number): WayOut[] {
  * its by-product).
  */
 export function pointersOn(art: Art, at: Drawn, k: number, holding: boolean, lit: boolean): void {
-  for (const way of waysOutOf(k, at.d)) {
+  const ways = waysOutOf(k, at.d);
+  for (let n = 0; n < ways.length; n++) {
+    const way = ways[n];
+    if (!way) continue;
     const p = (lit ? art.m.pointerLit : art.m.pointer)[way.d];
     if (p)
       at.put(p, at.x + way.x - Math.floor(p.width / 2), at.top + way.y - Math.floor(p.height / 2), at.z + 0.4, at.a);
     const sends = way.also ? at.also : at.out;
     if (!at.real || !holding || !isItem(sends)) continue;
     const pic = art.item(sends);
-    const [dx, dy] = [DX[way.d] ?? 0, DY[way.d] ?? 0];
+    const dx = DX[way.d] ?? 0;
+    const dy = DY[way.d] ?? 0;
     at.put(
       pic,
       at.x + way.x - dx * 4 - Math.floor(pic.width / 2),

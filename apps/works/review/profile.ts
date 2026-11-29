@@ -10,6 +10,7 @@ import { Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import { pan, zoom } from "../src/camera.ts";
 import { floorWaiting, picture } from "../src/scene.ts";
 import { S } from "../src/state.ts";
+import { exercise } from "./exercise.ts";
 import { installHandles } from "./handles.ts";
 
 type Scene = "still" | "pan" | "far" | "rest";
@@ -156,4 +157,4 @@ const profile = {
     };
   },
 };
-Object.assign(window, { profile });
+Object.assign(window, { profile, soak: () => exercise(profile, S.world, works) });

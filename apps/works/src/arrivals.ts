@@ -11,7 +11,7 @@
  * given as a minute's worth, with how many seconds it was counted over (`countedOver`).
  */
 
-import { ITEM_COUNT, type Yard } from "@sequoia-leaf/factory";
+import { ALL_ITEMS, ITEM_COUNT, ITEM_INFO, type Yard } from "@sequoia-leaf/factory";
 
 /** Ticks between two rows: a second of the yard's clock. */
 const EVERY = 10;
@@ -75,4 +75,27 @@ export const countedOver = (): number => Math.min(WINDOW, span()) / EVERY;
 export function forgetArrivals(): void {
   head = 0;
   kept = 0;
+}
+
+/** Listen to the depot once per change, with its own clock for how often a delivery sounds. */
+export function arrivalSounds(world: Yard, arrive: (step: number) => void) {
+  /** What the depot had taken in a moment ago, to hear each thing arrive. */
+  const heard = Float64Array.from(world.depot);
+  let arriveAt = 0;
+  const heardAt = { yard: world, tick: -1, rev: -1 };
+  function hear(w: Yard, t: number): void {
+    if (w === heardAt.yard && w.tick === heardAt.tick && w.rev === heardAt.rev) return;
+    heardAt.yard = w;
+    heardAt.tick = w.tick;
+    heardAt.rev = w.rev;
+    for (const k of ALL_ITEMS) {
+      const n = w.depot[k] ?? 0;
+      if (n > (heard[k] ?? 0) && t > arriveAt) {
+        arriveAt = t + 0.11;
+        arrive(ITEM_INFO[k]?.step ?? 0);
+      }
+      heard[k] = n;
+    }
+  }
+  return { hear, reset: (y: Yard) => heard.set(y.depot) };
 }

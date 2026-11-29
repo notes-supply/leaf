@@ -234,7 +234,7 @@ export class Painter {
   static async opening(c: HTMLCanvasElement, sc: Scope): Promise<Painter | null> {
     const gl = context(c);
     if (!gl) return null;
-    const program = link(gl, VERTEX, FRAGMENT);
+    const program = link(gl, VERTEX, FRAGMENT, true);
     if (program) await compiled(gl, program, sc);
     return Painter.#finish(c, sc, gl, program);
   }

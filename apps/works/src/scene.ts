@@ -39,7 +39,7 @@ import {
   type Yard,
 } from "@sequoia-leaf/factory";
 import { type Layer, Painter } from "@sequoia-leaf/kit/painter.ts";
-import { CORAL, CREAM, GOLD, INK, SKY } from "@sequoia-leaf/kit/palette.ts";
+import { CORAL, CREAM, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { bubble, bubbleSize, wrap } from "@sequoia-leaf/kit/signs.ts";
 import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
@@ -63,7 +63,7 @@ import { pageOf } from "./kinds/index.ts";
 import type { Drawn, KindPage } from "./kinds/kind.ts";
 import { LampList } from "./lamps.ts";
 import { armsAt, asIf, type Layout, layout, pylonTop } from "./layout.ts";
-import { boxCorners, corners, dashes, pixelRing } from "./marks.ts";
+import { boxCorners, corners, dashes, pixelRing, plate } from "./marks.ts";
 import { eachPerson } from "./people.ts";
 import { pinMark } from "./pinned.ts";
 import { builds, draws, type Group, handGrade, type Mark, S, seenFrom, standsOn, tileNudge } from "./state.ts";
@@ -203,7 +203,7 @@ interface Draw {
 }
 const listed: Draw[] = [];
 const order: Draw[] = [];
-const sortedFrom = { at: -1 };
+const sortedFrom = { at: -1, picked: -1 };
 let used = 0;
 /** The picture's corner in the yard this frame, to the pixel and as the camera has it. */
 let camX = 0;
@@ -256,7 +256,10 @@ function drawListed(g: Painter, from: number, sorted = true): void {
       }
     }
     if (!order.every(follows)) order.sort(farToNear);
-    for (const d of order) paintListed(g, d);
+    for (let i = 0; i < order.length; i++) {
+      const d = order[i];
+      if (d) paintListed(g, d);
+    }
   }
   used = from;
 }
@@ -450,7 +453,7 @@ function wear(art: Art, page: KindPage, k: number, c: number, head: number): voi
   const { i, x, top, cx, z, a, real } = onTile;
   const pip = art.m.pips[onTile.grade - 2];
   if (pip) put(pip, x, top, z + 0.55, a);
-  if (page.pointer) pointersOn(art, onTile, k, page.pointer === "holding", onTile.ghost > 0 || S.picked === i);
+  if (page.pointer) pointersOn(art, onTile, k, page.pointer === "holding", onTile.ghost > 0 || sortedFrom.picked === i);
   if (!real) return;
   // Trouble that has lasted says so over the machine's head: but over one that shows where power does not reach in its own way.
   if (troubled(i) && !(page.sleeps && !onTile.powered)) {
@@ -640,6 +643,7 @@ export function drawYard(art: Art, now: Moment): void {
   if (near) {
     if (w !== drawn) carry(w);
     const { land } = w;
+    sortedFrom.picked = S.picked;
     used = 0;
     const f: Frame = {
       art,
@@ -811,19 +815,30 @@ function looseLoads(f: Frame): void {
   }
 }
 
-/** Everything that stands up, far to near; then what hops into the depot, the lines between pylons and the bits that fly. */
-function standingLayer(f: Frame): void {
-  const { art, now, g, W, H, cx, cy, w, L, tx0, ty0, tx1, ty1 } = f;
+function standingPieces(f: Frame): void {
+  const { art, now, w, L, tx0, ty0, tx1, ty1, cx, cy } = f;
   const { land } = w;
-  for (let ty = ty0; ty <= ty1; ty++)
-    for (let tx = tx0; tx <= tx1; tx++) {
-      const i = ty * land.w + tx;
+  for (let ty = ty0; ty <= ty1; ty++) {
+    const tiles = L.uprights[ty];
+    if (!tiles) continue;
+    for (let n = 0; n < tiles.length; n++) {
+      const i = tiles[n] ?? 0;
+      const tx = i - ty * land.w;
+      if (tx < tx0) continue;
+      if (tx > tx1) break;
       const k = w.kind[i] ?? NONE;
-      if (k === NONE || FIXED[k] === 1) continue;
       const r = holderOf(w, i);
       const open = SHUTS[k] !== 1 || r < 0 || w.holders.open[r] === 1;
       piece(art, w, i, k, dirAt(w, i), w.grade[i] ?? 0, w.span[i] ?? 0, open, tx * TILE - cx, ty * TILE - cy, now, 0);
     }
+  }
+}
+
+/** Everything that stands up, far to near; then what hops into the depot, the lines between pylons and the bits that fly. */
+function standingLayer(f: Frame): void {
+  const { art, now, g, W, H, cx, cy, w, L } = f;
+  const { land } = w;
+  standingPieces(f);
 
   // The depot, with whatever it wears.
   const { dx, dfoot } = depotAt(f);
@@ -1101,26 +1116,6 @@ const alongAt = (y: Yard, i: number): number => ALONG[y.grade[i] ?? 0] ?? 0;
 
 // ---------- words, in the guild's font, over the picture ----------
 
-/** A dark plate with a line on it, centred over a point of the canvas. */
-function plate(ctx: Ctx, text: string, x: number, y: number, px: number, colour: string): void {
-  const wide = ctx.canvas.width;
-  const lines = wrap(ctx, text, Math.min(wide - 12 * px, 150 * px), px);
-  const w = lines.reduce((m, l) => Math.max(m, widthOf(ctx, l, px)), 0) + 8 * px;
-  const h = (lines.length * 11 + 5) * px;
-  const left = clamp(Math.round(x - w / 2), 2 * px, Math.max(2 * px, wide - w - 2 * px));
-  const top = Math.max(2 * px, Math.round(y - h));
-  ctx.fillStyle = INK;
-  ctx.fillRect(left - px, top, w + 2 * px, h);
-  ctx.fillRect(left, top - px, w, h + 2 * px);
-  ctx.fillStyle = "#1f1226";
-  ctx.fillRect(left, top, w, h);
-  ctx.fillStyle = SKY[2];
-  ctx.fillRect(left, top, w, px);
-  lines.forEach((line, n) => {
-    write(ctx, line, left + 4 * px, top + (3 + n * 11) * px, { px, colour, shadow: false });
-  });
-}
-
 /** What the words' canvas shows, as a line that changes when any of it does; and each thing on it, to be written. */
 let written = "";
 const todo: (() => void)[] = [];
@@ -1135,7 +1130,7 @@ export function drawWords(ctx: Ctx, px: number, clear: number): void {
   const cx = seenFrom(S.cam.x);
   const cy = seenFrom(S.cam.y);
   const wide = ctx.canvas.width;
-  let key = String(lost);
+  let key = "";
   todo.length = 0;
 
   for (const a of walkers) {
@@ -1219,7 +1214,7 @@ export function drawWords(ctx: Ctx, px: number, clear: number): void {
     });
   }
 
-  if (key !== "") key = `${wide},${ctx.canvas.height},${px}${key}`;
+  if (key !== "") key = `${lost},${wide},${ctx.canvas.height},${px}${key}`;
   if (key === written) return;
   written = key;
   ctx.clearRect(0, 0, wide, ctx.canvas.height);

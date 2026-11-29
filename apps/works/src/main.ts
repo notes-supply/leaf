@@ -14,7 +14,7 @@
  * on it); nothing here reaches `review/`.
  */
 
-import { ALL_ITEMS, ITEM_INFO, power } from "@sequoia-leaf/factory";
+import { power } from "@sequoia-leaf/factory";
 import { callLine, openLeaf } from "@sequoia-leaf/kit/call.ts";
 import { unit } from "@sequoia-leaf/kit/dom.ts";
 import { keepLeaf, pageCard, serverCard, shutCard, troubleCard } from "@sequoia-leaf/kit/live.ts";
@@ -29,7 +29,7 @@ import { fontsReady } from "@sequoia-leaf/kit/text.ts";
 import { must, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { stepFlights, stepWalkers } from "./actors.ts";
-import { noteArrivals } from "./arrivals.ts";
+import { arrivalSounds, noteArrivals } from "./arrivals.ts";
 import { TILE } from "./art/belts.ts";
 import { openArt } from "./art/index.ts";
 import { ease, inset, inView, look, pan, resize, setCamera, setZoom, zoomSteps } from "./camera.ts";
@@ -284,20 +284,7 @@ async function boot(): Promise<Page | null> {
 
   onRefused((why) => feed(`${why}. The yard is shown as the server has it.`, "coral"));
 
-  /** What the depot had taken in a moment ago, to hear each thing arrive. */
-  let heard = Float64Array.from(S.world.depot);
-  let arriveAt = 0;
-  function arrivals(): void {
-    const w = S.world;
-    for (const k of ALL_ITEMS) {
-      const n = w.depot[k] ?? 0;
-      if (n > (heard[k] ?? 0) && S.t > arriveAt) {
-        arriveAt = S.t + 0.11;
-        yardSfx.arrive(ITEM_INFO[k]?.step ?? 0);
-      }
-      heard[k] = n;
-    }
-  }
+  const deliveries = arrivalSounds(S.world, (step) => yardSfx.arrive(step));
 
   /** When the lessons were last moved on, and where they stand (`teach.ts`). */
   let nudgeAt = 0;
@@ -346,7 +333,7 @@ async function boot(): Promise<Page | null> {
     stepClearing();
     ease(dt);
     stepInput(dt);
-    arrivals();
+    deliveries.hear(S.world, S.t);
     nudges();
     tickNotes(dt);
     const p = power(S.world);
@@ -453,7 +440,7 @@ async function boot(): Promise<Page | null> {
       return heldLead;
     },
     restaged(lessonsTaken) {
-      heard = Float64Array.from(S.world.depot);
+      deliveries.reset(S.world);
       if (lessonsTaken) screen.taught = lessonsTaken;
       lessons = NO_LESSONS;
       nudgeAt = 0;

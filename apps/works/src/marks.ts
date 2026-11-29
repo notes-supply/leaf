@@ -3,7 +3,11 @@
  * or a piece of more than one tile's whole box), a ring of pixels (a pylon's reach), and dashes that
  * march round an area marked.
  */
+import { INK, SKY } from "@sequoia-leaf/kit/palette.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
+import { wrap } from "@sequoia-leaf/kit/signs.ts";
+import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
+import { clamp, type Ctx } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./art/belts.ts";
 import type { Box } from "./big.ts";
@@ -60,4 +64,24 @@ export function dashes(g: Pen, x: number, y: number, w: number, h: number, col: 
     else if (s < 2 * w + h) g.rect(x + w - (s - w - h), y + h, 1, 1, col, a);
     else g.rect(x, y + h - (s - 2 * w - h), 1, 1, col, a);
   }
+}
+
+/** A dark plate with a line on it, centred over a point of the canvas. */
+export function plate(ctx: Ctx, text: string, x: number, y: number, px: number, colour: string): void {
+  const wide = ctx.canvas.width;
+  const lines = wrap(ctx, text, Math.min(wide - 12 * px, 150 * px), px);
+  const w = lines.reduce((m, l) => Math.max(m, widthOf(ctx, l, px)), 0) + 8 * px;
+  const h = (lines.length * 11 + 5) * px;
+  const left = clamp(Math.round(x - w / 2), 2 * px, Math.max(2 * px, wide - w - 2 * px));
+  const top = Math.max(2 * px, Math.round(y - h));
+  ctx.fillStyle = INK;
+  ctx.fillRect(left - px, top, w + 2 * px, h);
+  ctx.fillRect(left, top - px, w, h + 2 * px);
+  ctx.fillStyle = "#1f1226";
+  ctx.fillRect(left, top, w, h);
+  ctx.fillStyle = SKY[2];
+  ctx.fillRect(left, top, w, px);
+  lines.forEach((line, n) => {
+    write(ctx, line, left + 4 * px, top + (3 + n * 11) * px, { px, colour, shadow: false });
+  });
 }

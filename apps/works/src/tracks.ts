@@ -83,7 +83,7 @@ class Tracks {
   bytes = 0;
 
   static async open(card: WebGL2RenderingContext, painter: Painter, sc: Scope): Promise<Tracks | null> {
-    const program = link(card, trackVertex, trackFragment);
+    const program = link(card, trackVertex, trackFragment, true);
     if (!program) return null;
     await compiled(card, program, sc);
     if (card.isContextLost() || !card.getProgramParameter(program, card.LINK_STATUS)) {

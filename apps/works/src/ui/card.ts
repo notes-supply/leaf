@@ -34,6 +34,7 @@ import { flipAt, hold, pickFrom, raiseAt, setTool, takeAway, turnAt, usable, way
 import { fellAt } from "../trees.ts";
 import { doNow } from "../yard.ts";
 import { cardOf, type Hands } from "./cards.ts";
+import { setGoalArt } from "./goal.ts";
 import { togglePanel } from "./panels.ts";
 import { printOf } from "./prints.ts";
 import { itemRef, plotRef, tileRef } from "./refs.ts";
@@ -115,6 +116,7 @@ const HANDS: Hands = {
 /** Says what every kind of thing in the yard is: each card drawn from its print. */
 export function initCard(art: Art): void {
   sheetsWhere(SMALL);
+  setGoalArt(art);
   for (const kind of ["item", "machine", "tile", "plot", "node", "order", "tool", "perk", "tier", "gift"]) {
     register(kind, (id) => {
       const p = printOf(`${kind}:${id}`);

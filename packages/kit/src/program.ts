@@ -1,7 +1,14 @@
 /** Start both shaders before asking the driver for their result. LINK_STATUS covers a failed compile too. */
 import type { Scope } from "./scope.ts";
 
-export function link(gl: WebGL2RenderingContext, vertex: string, fragment: string): WebGLProgram | null {
+export function link(
+  gl: WebGL2RenderingContext,
+  vertex: string,
+  fragment: string,
+  parallel = false,
+): WebGLProgram | null {
+  // Enable parallel linking before the compile commands enter the driver's queue.
+  if (parallel) gl.getExtension("KHR_parallel_shader_compile");
   const program = gl.createProgram();
   if (!program) return null;
   for (const [kind, text] of [
@@ -27,10 +34,12 @@ export async function compiled(gl: WebGL2RenderingContext, program: WebGLProgram
   const ext = gl.getExtension("KHR_parallel_shader_compile");
   if (!ext) return;
   await new Promise<void>((done) => {
+    const finish = sc.hold(done);
     const poll = (): void => {
-      if (gl.isContextLost() || gl.getProgramParameter(program, ext.COMPLETION_STATUS_KHR)) done();
+      if (gl.isContextLost() || gl.getProgramParameter(program, ext.COMPLETION_STATUS_KHR)) finish();
       else sc.frame(poll);
     };
-    poll();
+    gl.flush();
+    sc.frame(poll);
   });
 }

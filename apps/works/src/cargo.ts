@@ -100,7 +100,8 @@ export class Cargo {
     this.#tick = w.tick;
     this.blocked.length = 0;
     this.moving = this.lapping = this.hasVanes = false;
-    for (const i of this.#carriers) {
+    for (let k = 0; k < this.#carriers.length; k++) {
+      const i = this.#carriers[k] ?? 0;
       const n = w.item[i] ?? NONE;
       if (isItem(n)) this.#ride(i, n);
       else this.#vane(i, art);

@@ -46,7 +46,7 @@ function blots(g: Painter, n: number, x: number, y: number, w: number, h: number
     const bx = (hash(n, b, 72) * w + drift) % w;
     const by = r + hash(n, b, 73) * (h - r * 2);
     // Drifting past the plot's east edge, it comes back in at its west.
-    for (const at of bx + r > w ? [bx, bx - w] : [bx]) {
+    for (let at = bx; at > -r; at -= w) {
       // A round blot, as much of it as lies on the plot.
       const x0 = Math.max(x, Math.floor(x + at - r - 1));
       const x1 = Math.min(x + w, Math.ceil(x + at + r + 1));
@@ -88,7 +88,10 @@ export function haze(g: Painter, y: Yard, cx: number, cy: number, W: number, H: 
     const level = y.smog.level[n] ?? 0;
     const now = plotWash(y, n, t);
     const strength = blotStrength(level);
-    const [x, top, w, h] = [plot.x * TILE - cx, plot.y * TILE - cy, plot.w * TILE, plot.h * TILE];
+    const x = plot.x * TILE - cx,
+      top = plot.y * TILE - cy;
+    const w = plot.w * TILE,
+      h = plot.h * TILE;
     if ((now <= 0.002 && strength === 0) || x > W || top > H || x + w < 0 || top + h < 0) continue;
     if (now > 0.002) g.rect(x, top, w, h, IRON[2], now);
     if (strength > 0) blots(g, n, x, top, w, h, t, strength);
