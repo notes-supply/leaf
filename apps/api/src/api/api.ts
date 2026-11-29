@@ -47,7 +47,7 @@ import {
   Health,
   Hello,
   Me,
-  PageErrorBody,
+  PageReportBody,
   Person,
   PlayBody,
   Played,
@@ -250,13 +250,13 @@ export class GameHelloApi extends HttpApiGroup.make("gameHello")
   .prefix("/v1/game") {}
 
 /**
- * A page telling Leaf it failed (`PAGE_ERRORS_PATH`), from Leaf's own pages only, signed in or not: a
- * page that could not sign in says so too. Always answered 204, whether it was kept or let go of.
+ * Reports of errors and slow frames (`PAGE_ERRORS_PATH`), from Leaf's own pages, signed in or not.
+ * A valid report is always answered 204, whether it was kept or let go of.
  */
 export class GameReportsApi extends HttpApiGroup.make("gameReports")
   .add(
     HttpApiEndpoint.post("pageError", "/page-errors", {
-      payload: PageErrorBody,
+      payload: PageReportBody,
       error: [Invalid, BadOrigin],
     }).middleware(PageErrorBodyErrors),
   )

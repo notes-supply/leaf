@@ -9,6 +9,20 @@ import {
   PURSE_HEADER,
   REQUEST_KINDS,
 } from "@sequoia-leaf/core";
+import {
+  FRAME_CHAR_LIMIT,
+  FRAME_DPR_LIMIT,
+  FRAME_ENTRY_LIMIT,
+  FRAME_GAP_LIMIT_MS,
+  FRAME_HARDWARE_LIMIT,
+  FRAME_INVOKERS,
+  FRAME_OBSERVERS,
+  FRAME_REFRESH_LIMIT,
+  FRAME_SCRIPT_NAME,
+  FRAME_VIEWPORT_LIMIT,
+  FRAME_WATCH_LIMIT_SECONDS,
+  SLOW_BUCKETS,
+} from "@sequoia-leaf/core/page-errors.ts";
 import { Schema } from "effect";
 import { HttpApiSchema } from "effect/http-api";
 
@@ -187,14 +201,82 @@ export const PresenceBody = Schema.Struct({
  * it was built with, the browser's family, and the message and the first of the stack, each cut
  * short by the page.
  */
-export const PageErrorBody = Schema.Struct({
+const PageReportFields = {
   page: Schema.Literals(PAGES),
-  kind: Schema.Literals(PAGE_ERROR_KINDS),
   version: Schema.String.check(Schema.isMaxLength(64)),
   browser: Schema.Literals(BROWSERS),
+};
+
+const PageErrorBody = Schema.Struct({
+  ...PageReportFields,
+  kind: Schema.Literals(PAGE_ERROR_KINDS),
   message: Schema.String.check(Schema.isMaxLength(PAGE_ERROR_MESSAGE)),
   stack: Schema.String.check(Schema.isMaxLength(PAGE_ERROR_STACK)),
 });
+
+const FrameMs = Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: FRAME_GAP_LIMIT_MS }));
+const FrameCount = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1_000_000 }));
+const ViewportSize = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: FRAME_VIEWPORT_LIMIT }));
+const PositiveHardware = Schema.isBetween({ minimum: 1, maximum: FRAME_HARDWARE_LIMIT });
+
+const SlowFrameBody = Schema.Struct({
+  ...PageReportFields,
+  kind: Schema.Literal("slow"),
+  watchedSeconds: Schema.Number.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(FRAME_WATCH_LIMIT_SECONDS)),
+  frames: FrameCount.check(Schema.isGreaterThan(0)),
+  slow: Schema.Struct({ 50: FrameCount, 100: FrameCount, 250: FrameCount, 500: FrameCount, 1000: FrameCount }),
+  worstGapMs: FrameMs.check(Schema.isGreaterThan(0)),
+  observer: Schema.NullOr(Schema.Literals(FRAME_OBSERVERS)),
+  longEntries: Schema.Array(
+    Schema.Struct({
+      durationMs: FrameMs.check(Schema.isGreaterThan(50)),
+      script: Schema.NullOr(
+        Schema.Struct({
+          file: Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_.-]*$/), Schema.isMaxLength(FRAME_SCRIPT_NAME)),
+          functionName: Schema.String.check(Schema.isMaxLength(FRAME_SCRIPT_NAME)),
+          charPosition: Schema.Int.check(Schema.isBetween({ minimum: -1, maximum: FRAME_CHAR_LIMIT })),
+          invokerType: Schema.Literals(FRAME_INVOKERS),
+          durationMs: FrameMs,
+          forcedLayoutMs: FrameMs,
+        }),
+      ),
+    }),
+  ).check(Schema.isMaxLength(FRAME_ENTRY_LIMIT)),
+  refreshHz: Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: FRAME_REFRESH_LIMIT }))),
+  hardwareConcurrency: Schema.Int.check(PositiveHardware),
+  deviceMemory: Schema.NullOr(
+    Schema.Number.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(FRAME_HARDWARE_LIMIT)),
+  ),
+  devicePixelRatio: Schema.Number.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(FRAME_DPR_LIMIT)),
+  viewportWidth: ViewportSize,
+  viewportHeight: ViewportSize,
+  focused: Schema.Boolean,
+  embedded: Schema.Boolean,
+}).check(
+  Schema.makeFilter((report) => {
+    let previous = report.frames;
+    for (const bucket of SLOW_BUCKETS) {
+      const count = report.slow[bucket];
+      if (count > previous || count > 0 !== report.worstGapMs > bucket) return "Inconsistent slow frame counts";
+      previous = count;
+    }
+    if (report.observer === null && report.longEntries.length > 0) return "Long entries need an observer";
+    for (const entry of report.longEntries) {
+      const script = entry.script;
+      if (script === null) continue;
+      if (
+        report.observer !== "long-animation-frame" ||
+        script.durationMs > entry.durationMs ||
+        script.forcedLayoutMs > script.durationMs
+      ) {
+        return "Inconsistent script timing";
+      }
+    }
+    return undefined;
+  }),
+);
+
+export const PageReportBody = Schema.Union([PageErrorBody, SlowFrameBody]);
 
 /**
  * Somebody in the game, or gone from it in the last day, and when they were last seen. At a camp,

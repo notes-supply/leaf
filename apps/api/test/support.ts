@@ -33,6 +33,7 @@ import { Live, LiveMeter, LiveTuning, type TickTimes } from "../src/live/live.ts
 import { LivePlayers } from "../src/live/players.ts";
 import { Watchers } from "../src/live/watchers.ts";
 import { MetricsListener, metricsText, RuntimeMetrics } from "../src/metrics.ts";
+import { type Catchups, catchupsOf, CatchupWorkers } from "../src/play/catchup.ts";
 import { GAMES } from "../src/play/games.ts";
 import { type JobTimes, Play, PlayMeter } from "../src/play/service.ts";
 import { PlayStore } from "../src/play/store.ts";
@@ -92,6 +93,8 @@ export function testConfig(overrides: Partial<Settings> = {}): Settings {
     backendUrl: "https://backend.test",
     backendToken: Redacted.make("internal-token"),
     sierraUrl: "https://sierra.test",
+    // The tests about catching states up on workers ask for them; the rest catch up as Leaf did without.
+    playWorkers: 0,
     ...overrides,
   };
 }
@@ -110,6 +113,8 @@ export interface Fakes {
   readonly credits?: (real: Credits["Service"]) => Credits["Service"];
   /** Steps in between the play service and what asks it for jobs, the same way, such as to hear a job arrive. */
   readonly playing?: (real: Play["Service"]) => Play["Service"];
+  /** Steps in between the play service and its catch-up workers (none unless the settings ask for some), the same way. */
+  readonly catchup?: (real: Catchups | null) => Catchups | null;
   /** Live's timings and sizes, for tests that cannot wait for the real ones. */
   readonly live?: Partial<LiveTuning>;
   /** Which Leaf process this is (`LeafInstance`). Each test Leaf is a process of its own unless given one. */
@@ -261,7 +266,18 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
   const playing = Layer.effect(
     Play,
     Play.useSync((real) => fakes.playing?.(real) ?? real),
-  ).pipe(Layer.provide(Play.layer));
+  ).pipe(
+    Layer.provide(Play.layer),
+    Layer.provide(
+      Layer.effect(CatchupWorkers)(
+        Effect.gen(function* () {
+          const real = yield* CatchupWorkers;
+          return fakes.catchup?.(real) ?? real;
+        }),
+      ),
+    ),
+    Layer.provide(catchupsOf(configured.playWorkers)),
+  );
   const layer = Layer.merge(
     Layer.mergeAll(playing, credits, Sittings.layer.pipe(Layer.provideMerge(CallMembers.layer))).pipe(
       Layer.provideMerge(between.pipe(Layer.provideMerge(stores))),

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -85,8 +85,9 @@ import { Coins } from "../src/play/coins.ts";
 import { GAMES, type Played, played } from "../src/play/games.ts";
 import { keptPieces } from "../src/play/kept.ts";
 import { ACTIVITY_KEPT_MS, LOGGED_A_DAY } from "../src/play/logs.ts";
-import { type JobTimes, Play, TEND_AFTER } from "../src/play/service.ts";
+import { type JobTimes, Play } from "../src/play/service.ts";
 import { ANSWERS_KEPT, BOARD_MOST, dueAgain, PlayStore } from "../src/play/store.ts";
+import { TEND_AFTER } from "../src/play/tending.ts";
 import {
   asPage,
   DAY,
@@ -125,6 +126,9 @@ const heard = (real: Play["Service"]): Play["Service"] => ({
   send: (playing, game, commands) => Effect.andThen(Effect.sync(onBatch), real.send(playing, game, commands)),
 });
 
+/** How many catch-up workers each test's Leaf has: none but in the tests of tending on one. */
+let workers = 0;
+
 function start(fakes: Fakes = {}, config: Partial<Settings> = {}) {
   onBatch = () => {};
   clock.now = T0;
@@ -135,13 +139,20 @@ function start(fakes: Fakes = {}, config: Partial<Settings> = {}) {
     // A website admin, the guild's staff, for the report of who played.
     "dave-token": () => Response.json({ ...sessionOf(dave, "Dave", null), website_admin: true }),
   });
-  services = testLeaf(clock, fake.fetcher, config, { dice: steadyDice(7), playing: heard, ...fakes });
+  services = testLeaf(
+    clock,
+    fake.fetcher,
+    { playWorkers: workers, ...config },
+    { dice: steadyDice(7), playing: heard, ...fakes },
+  );
   app = services.app();
 }
 
 beforeEach(() => start());
 afterEach(async () => {
   await app.dispose();
+  // A Leaf with workers lets go of them as it stops.
+  if (workers > 0) await services.dispose();
 });
 
 /**
@@ -2055,24 +2066,24 @@ describe("an Undo in the Works", () => {
     );
     const grant = { amount: 300_000, reason: "A test's grant", game: null, key: `grant:${alice}` };
     await services.run(Coins.use((coins) => coins.post(alice, grant, clock.now)));
-    // Both at the prices one page showed: The Old Stand was 110,000 until The Old Workings was bought.
+    // Both at the prices one page showed: The Old Stand was 38,000 until The Old Workings was bought.
     const { results } = await works([
-      { do: "buyPlot", plot: "workings", price: 100_000 },
-      { do: "buyPlot", plot: "stand", price: 110_000 },
+      { do: "buyPlot", plot: "workings", price: 35_000 },
+      { do: "buyPlot", plot: "stand", price: 38_000 },
     ]);
     expect(results).toEqual([
       { id: `u-${ids - 1}`, notes: [] },
       { id: `u-${ids}`, refused: "plot_not_for_sale" },
     ]);
     expect((await entries(alice)).slice(-1)).toEqual([
-      { amount: -100_000, reason: "A plot for the Works", game: "works", key: expect.any(String) },
+      { amount: -35_000, reason: "A plot for the Works", game: "works", key: expect.any(String) },
     ]);
-    expect(await coinsOf(alice)).toBe(200_300);
+    expect(await coinsOf(alice)).toBe(265_300);
     // Asked again at the price it is now, it is bought for that.
-    expect((await works([{ do: "buyPlot", plot: "stand", price: 126_000 }])).results).toEqual([
+    expect((await works([{ do: "buyPlot", plot: "stand", price: 41_000 }])).results).toEqual([
       { id: `u-${ids}`, notes: [] },
     ]);
-    expect([await coinsOf(alice), (await yardShown()).plots.length]).toEqual([74_300, 11]);
+    expect([await coinsOf(alice), (await yardShown()).plots.length]).toEqual([224_300, 11]);
   });
 
   it("is refused whole when another game has spent the Coins it would take back since: the yard and the ledger as they were", async () => {
@@ -2423,7 +2434,11 @@ describe("a yard the Works' first design kept", () => {
   });
 });
 
-describe("Leaf tending the Works", () => {
+/**
+ * Leaf tending the Works, as it does with no catch-up workers (every state run on here, a slice at a
+ * time) and with one (`LEAF_PLAY_WORKERS`): the same yards, the same writes, the same answers.
+ */
+const tendingTheWorks = () => {
   const SECOND = 1000;
   const MINUTE = 60_000;
   const HOUR = 60 * MINUTE;
@@ -3304,6 +3319,12 @@ describe("Leaf tending the Works", () => {
     // Kept once its line was empty, untouched.
     expect((await storedYard()).rev).toBe(0);
   });
+};
+describe("Leaf tending the Works", tendingTheWorks);
+describe("Leaf tending the Works on a catch-up worker", () => {
+  beforeAll(() => void (workers = 1));
+  afterAll(() => void (workers = 0));
+  tendingTheWorks();
 });
 
 const storedPlay = (player: PlayerId, game = "works") =>

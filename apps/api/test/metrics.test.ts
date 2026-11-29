@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 
 import { LIVE_PATH, livePath, PAGE_ERRORS_PATH, playerId } from "@sequoia-leaf/core";
+import type { FrameReport } from "@sequoia-leaf/core/page-errors.ts";
 import { readView as readYardView } from "@sequoia-leaf/factory";
 import { near } from "@sequoia-leaf/factory/test/near.ts";
 import { Effect } from "effect";
@@ -23,12 +24,12 @@ let started: { leaf: ReturnType<typeof testLeaf>; app: ReturnType<ReturnType<typ
 const closing: (() => unknown)[] = [];
 
 /** Leaf with Alice's session known to the backend, every warning and error it logs kept in `logged`. */
-function start(slow = 0, config: Partial<Settings> = {}) {
+function start(slow = 0, config: Partial<Settings> = {}, logLevel: "Info" | "Warn" = "Warn") {
   clock.now = T0;
   logged = [];
   const fake = fakeBackend({ "alice-token": () => Response.json(sessionOf(alice, "Alice", "CAPTAIN")) });
   const fetcher: Fetcher = (url, init) => Bun.sleep(slow).then(() => fake.fetcher(url, init));
-  const leaf = testLeaf(clock, fetcher, config, { logged });
+  const leaf = testLeaf(clock, fetcher, config, { logged, logLevel });
   started = { leaf, app: leaf.app() };
   return started;
 }
@@ -288,6 +289,136 @@ describe("pages' reports of their failures", () => {
     expect(lines("page_error").map((line) => [line.annotations.player, line.annotations.kind])).toEqual([
       [null, "sign_in"],
     ]);
+  });
+});
+
+const frameReport: FrameReport = {
+  page: "works",
+  kind: "slow",
+  version: "abc123",
+  browser: "chrome",
+  watchedSeconds: 59.75,
+  frames: 3200,
+  slow: { 50: 7, 100: 3, 250: 1, 500: 0, 1000: 0 },
+  worstGapMs: 310,
+  observer: "long-animation-frame",
+  longEntries: [
+    {
+      durationMs: 302,
+      script: {
+        file: "draw.js",
+        functionName: "draw",
+        charPosition: 48_211,
+        invokerType: "user-callback",
+        durationMs: 301,
+        forcedLayoutMs: 4,
+      },
+    },
+  ],
+  refreshHz: 60,
+  hardwareConcurrency: 8,
+  deviceMemory: 8,
+  devicePixelRatio: 2,
+  viewportWidth: 1000,
+  viewportHeight: 700,
+  focused: true,
+  embedded: false,
+};
+
+describe("pages' reports of their frames", () => {
+  it("logs the player and diagnostics, and adds bounded series for both slow and quiet windows", async () => {
+    const { leaf, app } = start(0, {}, "Info");
+    const quiet = {
+      ...frameReport,
+      watchedSeconds: 600,
+      frames: 36000,
+      slow: { 50: 0, 100: 0, 250: 0, 500: 0, 1000: 0 },
+      worstGapMs: 17,
+      observer: null,
+      longEntries: [],
+      deviceMemory: null,
+    };
+    expect(
+      (await app.request(PAGE_ERRORS_PATH, asAlice("POST", { ...frameReport, anotherField: "discarded" }))).status,
+    ).toBe(204);
+    expect((await app.request(PAGE_ERRORS_PATH, asAlice("POST", quiet))).status).toBe(204);
+    expect(lines("page_slow")).toEqual([
+      expect.objectContaining({ level: "WARN", annotations: { player: alice, ...frameReport } }),
+      expect.objectContaining({ level: "INFO", annotations: { player: alice, ...quiet } }),
+    ]);
+
+    const text = await leaf.metrics();
+    const labels = { page: "works", browser: "chrome" };
+    for (const [bucket, count] of Object.entries(frameReport.slow)) {
+      expect(sample(text, "leaf_page_slow_frames_total", { ...labels, bucket })).toBe(count);
+    }
+    expect(sample(text, "leaf_page_watched_seconds_total", labels)).toBe(659.75);
+    expect(sample(text, "leaf_page_frames_total", labels)).toBe(39200);
+    expect(sample(text, "leaf_page_errors_total")).toBeUndefined();
+  });
+
+  it("rejects malformed or oversized reports and reports from other origins", async () => {
+    const { leaf, app } = start();
+    const bad = [
+      { ...frameReport, browser: "attacker-controlled" },
+      { ...frameReport, frames: -1 },
+      { ...frameReport, slow: { ...frameReport.slow, 250: 4 } },
+      { ...frameReport, worstGapMs: 250 },
+      { ...frameReport, watchedSeconds: "60" },
+      { ...frameReport, observer: "longtask" },
+      { ...frameReport, watchedSeconds: 901 },
+      { ...frameReport, worstGapMs: 30_001 },
+      {
+        ...frameReport,
+        longEntries: [
+          { durationMs: 300, script: { ...frameReport.longEntries[0]?.script, invokerType: "BUTTON#buy" } },
+        ],
+      },
+      { ...frameReport, longEntries: Array.from({ length: 4 }, () => frameReport.longEntries[0]) },
+      {
+        ...frameReport,
+        longEntries: [{ durationMs: 300, script: { ...frameReport.longEntries[0]?.script, file: "x".repeat(97) } }],
+      },
+      {
+        ...frameReport,
+        longEntries: [
+          {
+            durationMs: 300,
+            script: { ...frameReport.longEntries[0]?.script, file: "https://leaf.example/play/draw.js?token=x" },
+          },
+        ],
+      },
+    ];
+    const answers = await Promise.all(bad.map((body) => app.request(PAGE_ERRORS_PATH, asAlice("POST", body))));
+    expect(await Promise.all(answers.map(async (answer) => [answer.status, Object(await answer.json()).code]))).toEqual(
+      bad.map(() => [400, "invalid_report"]),
+    );
+
+    const huge = await app.request(PAGE_ERRORS_PATH, asAlice("POST", { ...frameReport, pad: "x".repeat(20_000) }));
+    expect([huge.status, Object(await huge.json()).code]).toEqual([413, "body_too_large"]);
+    expect(
+      (await app.request(PAGE_ERRORS_PATH, asAlice("POST", frameReport, { Origin: "https://elsewhere.example" })))
+        .status,
+    ).toBe(403);
+    expect(lines("page_slow")).toEqual([]);
+    expect(sample(await leaf.metrics(), "leaf_page_frames_total")).toBeUndefined();
+  });
+
+  it("has allowances of its own, so a page full of errors still reports its frames, and the other way round", async () => {
+    const { leaf, app } = start(0, {}, "Info");
+    const send = (body: unknown, times: number) =>
+      Promise.all(Array.from({ length: times }, () => app.request(PAGE_ERRORS_PATH, asAlice("POST", body))));
+    await send(report, 11);
+    await send(frameReport, 61);
+    expect((await app.request(PAGE_ERRORS_PATH, asAlice("POST", report))).status).toBe(204);
+    expect(lines("page_slow")).toHaveLength(10);
+    expect(lines("page_error")).toHaveLength(10);
+
+    const text = await leaf.metrics();
+    expect(sample(text, "leaf_page_frames_dropped_total", { limit: "player" })).toBe(50);
+    expect(sample(text, "leaf_page_frames_dropped_total", { limit: "overall" })).toBe(1);
+    expect(sample(text, "leaf_page_errors_dropped_total", { limit: "player" })).toBe(2);
+    expect(sample(text, "leaf_page_errors_dropped_total", { limit: "overall" })).toBeUndefined();
   });
 });
 

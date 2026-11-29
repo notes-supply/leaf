@@ -40,6 +40,7 @@ describe("settings", () => {
       gameSignInUrl: "https://api.seqwawa.com/auth/web/start?return_to=",
       gameLeafSpending: false,
       liveMostPlayers: LIVE_MOST_PLAYERS,
+      playWorkers: 1,
       activity: undefined,
     });
   });
@@ -59,6 +60,13 @@ describe("settings", () => {
     expect(() =>
       readSettings({ LEAF_ACTIVITY_CLIENT_ID: "evil.example/x", LEAF_ACTIVITY_CLIENT_SECRET: "s3cret" }),
     ).toThrow();
+  });
+
+  it("catches states up on as many workers as LEAF_PLAY_WORKERS says, one by default, none for 0", () => {
+    expect(
+      [readSettings({ LEAF_PLAY_WORKERS: "0" }), readSettings({ LEAF_PLAY_WORKERS: "3" })].map((s) => s.playWorkers),
+    ).toEqual([0, 3]);
+    for (const bad of ["-1", "1.5", "many"]) expect(() => readSettings({ LEAF_PLAY_WORKERS: bad })).toThrow();
   });
 
   it("holds as many players in Live as LIVE_MOST_PLAYERS says, and refuses anything but a whole number above 0", async () => {

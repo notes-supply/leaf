@@ -28,6 +28,7 @@ import {
 import { describe } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { perMinute } from "@sequoia-leaf/kit/say.ts";
+import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { yardSfx } from "../sound.ts";
 import { S } from "../state.ts";
@@ -159,13 +160,58 @@ export function researchPrint(): {
   };
 }
 
+function researchCard(o: Open) {
+  const g = o.goal;
+  const study = button(o.may ? "sm" : "sm off", ["Study"], (b) => {
+    if (studyRefusal(S.world, g) === null) setStudied(g, true);
+    else b.blur();
+  });
+  const kept = some(wants(o.wants, got(g), o.lock !== null), needs(o.needs, { given }), unlocks(g));
+  const parts = kept.map((l) => l.node);
+  const node = el(
+    "div",
+    `k-card goal plan${o.lock === null ? "" : " locked"}`,
+    { "data-research": GOALS[g]?.id ?? "" },
+    foldedHead(g, o.lock === null ? study : lockChip(o.lock), parts),
+    ...parts,
+  );
+  return { key: JSON.stringify(o), node, lists: kept };
+}
+
+function drawRows(sc: Scope, tasks: readonly (() => void)[]): void {
+  let i = 0;
+  const rows = (): void => {
+    const until = performance.now() + 2;
+    while (i < tasks.length) {
+      tasks[i++]?.();
+      if (performance.now() >= until) break;
+    }
+    if (i < tasks.length) sc.frame(rows);
+  };
+  rows();
+}
+
+/** How far the panel is scrolled, read before anything of its tree is moved. An empty panel has no scroll offset to measure. */
+const scrolled = (body: HTMLElement): number => (body.firstChild ? body.scrollTop : 0);
+
+/** Rebuilding the tree keeps the reader’s place (`top`, read by `scrolled` before the cards kept were moved into the new tree). */
+function replaceRows(body: HTMLElement, kids: HTMLElement[], top: number): void {
+  body.replaceChildren(...kids);
+  if (top) body.scrollTop = top;
+}
+
 /** The research screen, built into a panel's body. Gives the way to bring it up to date. */
-export function researchScreen(body: HTMLElement): () => void {
+export function researchScreen(body: HTMLElement, life: Scope): () => void {
+  const drawings = life.turns();
+  const cards = new Map<Goal, ReturnType<typeof researchCard>>();
   let live: Listed[] = [];
   /** The line that says the Studies' pace, and what it says now. */
   let pace: HTMLElement | null = null;
   let said = "";
+
   const draw = (p: ReturnType<typeof researchPrint>): void => {
+    // Before the cards kept are taken out of the tree on show: without them it is shorter, and the browser would cut the offset down.
+    const top = scrolled(body);
     live = [];
     pace = null;
     said = "";
@@ -213,33 +259,28 @@ export function researchScreen(body: HTMLElement): () => void {
       kids.push(el("div", "k-label", { text: p.full ? `To study: the line holds ${LINE}` : "To study" }));
     /** The piece of research in the list that another hangs off: the first it needs that is in the list. */
     const parent = (g: Goal): Goal | undefined => (GOALS[g]?.needs ?? []).find((m) => todo.includes(m));
-    const card = (o: Open): HTMLElement => {
-      const g = o.goal;
-      const study = button(o.may ? "sm" : "sm off", ["Study"], (b) => {
-        if (studyRefusal(S.world, g) === null) setStudied(g, true);
-        else b.blur();
-      });
-      const parts = lists(wants(o.wants, got(g), o.lock !== null), needs(o.needs, { given }), unlocks(g));
-      return el(
-        "div",
-        `k-card goal plan${o.lock === null ? "" : " locked"}`,
-        { "data-research": GOALS[g]?.id ?? "" },
-        foldedHead(g, o.lock === null ? study : lockChip(o.lock), parts),
-        ...parts,
-      );
-    };
+    // Create the outline in display order. The first cards fit a frame even when every branch is open.
+    const tasks: (() => void)[] = [];
     const branch = (o: Open): HTMLElement[] => {
+      const old = cards.get(o.goal);
+      const place = old?.node ?? el("div");
+      if (old?.key === JSON.stringify(o)) live.push(...old.lists);
+      else
+        tasks.push(() => {
+          const made = researchCard(o);
+          cards.set(o.goal, made);
+          live.push(...made.lists);
+          place.replaceWith(made.node);
+        });
       const hung: HTMLElement[] = [];
       for (const c of p.todo) if (parent(c.goal) === o.goal) hung.push(el("i", "twig"), ...branch(c));
-      return hung.length === 0 ? [card(o)] : [el("div", "branch", {}, card(o), ...hung)];
+      return hung.length === 0 ? [place] : [el("div", "branch", {}, place, ...hung)];
     };
     for (const o of p.todo) if (parent(o.goal) === undefined) kids.push(...branch(o));
     // 4. What is known.
-    if (p.known.length > 0)
-      kids.push(...foldedList("known", "Known", el("div", "goals-done", {}, ...p.known.map((g) => head(g)))));
-    const top = body.scrollTop;
-    body.replaceChildren(...kids);
-    body.scrollTop = top;
+    if (p.known.length > 0) kids.push(...foldedList("known", "Known", el("div", "goals-done"), p.known));
+    replaceRows(body, kids, top);
+    drawRows(drawings(p), tasks);
   };
   const shape = shows(researchPrint, draw);
   return () => {

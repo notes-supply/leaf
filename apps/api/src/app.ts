@@ -27,6 +27,7 @@ import { Live, LIVE_SOCKETS, LiveTuned } from "./live/live.ts";
 import { LivePlayers } from "./live/players.ts";
 import { LiveRoute } from "./live/route.ts";
 import { Watchers } from "./live/watchers.ts";
+import { Catchup } from "./play/catchup.ts";
 import { Coins } from "./play/coins.ts";
 import { RaidDepths } from "./play/depths.ts";
 import { PlayPace } from "./play/pace.ts";
@@ -138,7 +139,8 @@ export const Stores = Layer.mergeAll(
  * the server's farewell closes, and which write who is in them into the stores' presence and visits.
  */
 export const Services = Layer.mergeAll(
-  Play.layer,
+  // The games' states caught up on workers, off the thread that serves (`LEAF_PLAY_WORKERS`).
+  Play.layer.pipe(Layer.provide(Catchup)),
   // The sittings ask Discord who is in a call before seating anyone at a call's sitting.
   Sittings.layer.pipe(Layer.provideMerge(CallMembers.layer)),
   Credits.layer,

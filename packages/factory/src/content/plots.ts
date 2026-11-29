@@ -50,7 +50,7 @@ export type PlotName = (typeof PLOT_IDS)[number];
  * thousands of Coins (`plotPrice`, in `build.ts`). Plots nearer keep their own price and count for
  * nothing.
  */
-export const RISE = { from: 2, percent: 15 } as const;
+export const RISE = { from: 2, percent: 8 } as const;
 
 export interface PlotInfo<Id extends string = PlotName> {
   readonly id: Id;

@@ -43,7 +43,13 @@ function watched(land: Land, takes = 0): Watched {
       clock.at += takes;
       real.paint(g, b, owned);
     },
-    painting: (g, b, owned) => (painted.push(b), real.painting(g, b, owned)),
+    *painting(g, b, owned) {
+      painted.push(b);
+      for (const row of real.painting(g, b, owned)) {
+        clock.at += takes;
+        yield row;
+      }
+    },
   };
   const c = document.createElement("canvas");
   c.width = 400;
@@ -107,23 +113,16 @@ describe("the floor on the screen", () => {
     expect(area(moved.drawn)).toBe(far.w * far.h);
   });
 
-  test("no frame waits more than 50 ms for its ground: what it could not paint is laid in flat colours, and the frames after paint it", () => {
-    // Each chunk takes 20 ms: three fit before 50 ms have gone.
-    const w = watched(LAND, 20);
-    const view: Box = { x: 512, y: 384, w: 512, h: 384 };
-    const first = frame(w, view, hands(ALL));
-    expect(first.painted).toBe(3);
-    // The view is 4 chunks by 4: the sheet laid whole, and over the 13 not painted a box a tile, 48 each, and one for the forest under them.
-    const flat = first.drawn.filter((b) => b.sw === 1 && b.sh === 1);
-    expect(flat.length).toBe(13 * 49);
-    expect(area(flat.filter((b) => b.w === 16))).toBe(13 * CHUNK.w * CHUNK.h);
-    // The nearest the middle of the view were painted first.
-    const mid = { x: view.x + view.w / 2, y: view.y + view.h / 2 };
-    for (const b of w.painted) expect(Math.hypot(b.x + b.w / 2 - mid.x, b.y + b.h / 2 - mid.y)).toBeLessThan(CHUNK.w);
-    // Five more frames and it is whole: nothing flat is laid, and nothing more painted.
-    for (let k = 0; k < 5; k++) frame(w, view, hands(ALL));
-    const whole = frame(w, view, hands(ALL));
-    expect([whole.painted, whole.drawn.length]).toEqual([0, 1]);
+  test("a slow visible chunk resumes across frames, with flat ground underneath until all its rows are ready", () => {
+    const w = watched(LAND, 2);
+    const view: Box = { x: 512, y: 384, w: CHUNK.w, h: CHUNK.h };
+    const h = hands(ALL);
+    const first = frame(w, view, h);
+    expect([first.painted, first.copied]).toEqual([1, 0]);
+    expect(area(first.drawn.filter((box) => box.w === TILE))).toBe(CHUNK.w * CHUNK.h);
+    let last = first;
+    for (let k = 0; k < 300 && !last.copied; k++) last = frame(w, view, h);
+    expect([last.painted, last.copied, last.drawn.length]).toEqual([0, 1, 1]);
   });
 
   test("the land is painted ahead and kept whole: once it is, a view anywhere paints nothing", () => {

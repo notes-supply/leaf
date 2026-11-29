@@ -28,9 +28,9 @@ import type { Sign } from "./layout.ts";
 /** A chunk of the ground: a whole number of tiles each way, and a plot (sixteen tiles by twelve) is two chunks by two. */
 export const CHUNK = { w: 128, h: 96 } as const;
 /** Painting ahead takes what is left of a frame until this many milliseconds after the frame began. */
-const BUDGET = 6;
+const BUDGET = 2;
 /** The longest a frame waits for the ground its view lacks, in milliseconds: past it, the chunk being painted is the last. */
-const SHOWN_MS = 50;
+const SHOWN_MS = 2;
 /** The flat colours of ground not painted yet: grass on land the yard has cleared, the forest's floor, the stream, and the forest round the map. */
 const ROUGH = { cleared: "#3d6b3a", wild: DEEP[2], water: WATER[0], margin: DEEP[1] } as const;
 /** Frames in a row with no time left after which a step is painted anyway, so the land is painted where every frame is long. */
@@ -50,6 +50,8 @@ export interface Hands {
   readonly clearing: readonly number[];
 }
 
+const owners = new WeakMap<readonly boolean[], Hands>();
+
 /**
  * Whose the land is this frame, from the yard's layout and the plots being cleared (`S.clearing`).
  * A clearing is drawn only while its plot is the yard's: one that is not (Leaf refused the purchase
@@ -59,6 +61,11 @@ export function handsNow(
   L: { readonly owned: readonly boolean[]; readonly signs: readonly Sign[]; readonly yard: { readonly land: Land } },
   clearing: Map<Plot, unknown>,
 ): Hands {
+  if (clearing.size === 0) {
+    let hands = owners.get(L.owned);
+    if (!hands) owners.set(L.owned, (hands = { cleared: (n) => L.owned[n] === true, clearing: [] }));
+    return hands;
+  }
   const { plots } = L.yard.land;
   plots.forEach((plot, n) => {
     if (clearing.has(plot.plot) && L.owned[n] !== true) clearing.delete(plot.plot);
@@ -99,8 +106,9 @@ export class Floor {
   #busy: { n: number; key: string; steps: Generator<void, void, undefined> } | null = null;
   /** Frames in a row that had no time left to paint ahead in. */
   #starved = 0;
-  /** Whose the land was (`#handsKey`) when every chunk was last found painted for it: nothing is looked for until that changes. */
-  #settled: string | null = null;
+  /** Whose the land was when every chunk was last found painted for it: nothing is looked for until that changes. */
+  #settled: Hands | null = null;
+  #shown: { n: number; key: string; steps: Generator<void, void, undefined> } | null = null;
   /** Whose the land was at the last frame, for `waiting`. */
   #hands: Hands | null = null;
   /** The clock, in milliseconds. */
@@ -135,6 +143,8 @@ export class Floor {
   wipe(): void {
     this.#busy?.steps.return();
     this.#busy = null;
+    this.#shown?.steps.return();
+    this.#shown = null;
     this.#painted.fill(null);
     this.#next.clear();
     this.#settled = null;
@@ -180,13 +190,6 @@ export class Floor {
     return key;
   }
 
-  /** Whose the land is, as one line: it differs whenever any chunk's key may. */
-  #handsKey(cleared: Cleared): string {
-    let key = "";
-    for (let n = 0; n < this.#gr.land.plots.length; n++) key += cleared(n) ? "1" : "0";
-    return key;
-  }
-
   /** Copies a chunk's picture onto its sheet, painted for `key`. */
   #keep(n: number, c: HTMLCanvasElement, key: string): void {
     const col = n % this.#cols;
@@ -205,11 +208,19 @@ export class Floor {
    * Brings a chunk to what it must show, at once: from the picture made while its plot was being
    * cleared, if that is what it shows now, else painted.
    */
-  #bring(n: number, cleared: Cleared, key: string): void {
+  #bring(n: number, cleared: Cleared, key: string, until: number): boolean {
     const next = this.#next.get(n);
-    if (next?.key === key) return this.#keep(n, next.c, key);
-    this.#gr.paint(this.#now.g, this.#boxOf(n), cleared);
-    this.#keep(n, this.#now.c, key);
+    if (next?.key === key) this.#keep(n, next.c, key);
+    else {
+      if (this.#shown?.n !== n || this.#shown.key !== key) {
+        this.#shown?.steps.return();
+        this.#shown = { n, key, steps: this.#gr.painting(this.#now.g, this.#boxOf(n), cleared) };
+      }
+      while (!this.#shown.steps.next().done) if (this.#clock() >= until) return false;
+      this.#shown = null;
+      this.#keep(n, this.#now.c, key);
+    }
+    return true;
   }
 
   /** The chunks a box of the yard's pixels covers: the first and last column and row, among the ground's own. */
@@ -246,20 +257,30 @@ export class Floor {
   lay(view: Box, hands: Hands): void {
     const { cleared, clearing } = hands;
     this.#hands = hands;
-    const began = this.#clock();
-    if (clearing.length > 0) this.#paintNext(hands);
-    const lacking = this.#lacking(view, cleared);
-    const rough = lacking.filter((c, k) => {
-      if (k > 0 && this.#clock() - began >= SHOWN_MS) return true;
-      this.#bring(c.n, cleared, c.key);
-      return false;
-    });
+    const until = this.#clock() + SHOWN_MS;
+    if (clearing.length > 0) this.#paintNext(hands, until);
+    const lacking = this.#settled === hands ? null : this.#lacking(view, cleared);
+    let rough = 0;
+    if (lacking)
+      for (const c of lacking) {
+        if (this.#clock() >= until || !this.#bring(c.n, cleared, c.key, until)) break;
+        rough++;
+      }
     if (clearing.length === 0 && this.#next.size > 0) {
       // The clearing is done: what was painted for it becomes the ground, out of view too.
       for (const [n, next] of this.#next)
         if (this.#painted[n] !== next.key && next.key === this.#keyOf(n, cleared)) this.#keep(n, next.c, next.key);
       this.#next.clear();
     }
+    this.#drawSheets(view);
+    if (lacking)
+      for (; rough < lacking.length; rough++) {
+        const c = lacking[rough];
+        if (c) this.#layRough(c.n, view, cleared);
+      }
+  }
+
+  #drawSheets(view: Box): void {
     for (const page of this.#pages) {
       const px = (page.col + this.#c0) * CHUNK.w;
       const py = (page.row + this.#r0) * CHUNK.h;
@@ -269,7 +290,6 @@ export class Floor {
       const y1 = Math.min(view.y + view.h, py + page.sheet.h);
       if (x1 > x0 && y1 > y0) this.#p.from(page.sheet, x0 - px, y0 - py, x1 - x0, y1 - y0, x0 - view.x, y0 - view.y);
     }
-    for (const c of rough) this.#layRough(c.n, view, cleared);
   }
 
   /** A chunk not painted yet, in the map's flat colours: the forest round the map, and on the map a colour a tile. */
@@ -291,10 +311,11 @@ export class Floor {
   }
 
   /** Paints the chunks under the plots being cleared as they will be once cleared, each once, at once. */
-  #paintNext(hands: Hands): void {
+  #paintNext(hands: Hands, until: number): void {
     const after: Cleared = (plot) => hands.cleared(plot) || hands.clearing.includes(plot);
     for (let n = 0; n < this.#under.length; n++) {
       if (this.#next.has(n) || !this.#under[n]?.some((plot) => hands.clearing.includes(plot))) continue;
+      if (this.#clock() >= until) break;
       const made = makeCanvas(CHUNK.w, CHUNK.h);
       this.#gr.paint(made.g, this.#boxOf(n), after);
       this.#next.set(n, { c: made.c, key: this.#keyOf(n, after) });
@@ -340,8 +361,7 @@ export class Floor {
    */
   paintAhead(hands: Hands, mid: { x: number; y: number }, began: number): void {
     this.#hands = hands;
-    const whose = this.#handsKey(hands.cleared);
-    if (this.#settled === whose && !this.#busy) return;
+    if (this.#settled === hands) return;
     const until = began + BUDGET;
     const late = this.#clock() >= until;
     if (late && ++this.#starved < STARVED) return;
@@ -354,7 +374,7 @@ export class Floor {
       if (!this.#busy) {
         const stale = this.#nearestStale(hands.cleared, mid);
         if (!stale) {
-          this.#settled = whose;
+          this.#settled = hands;
           return;
         }
         const steps = this.#gr.painting(this.#ahead.g, this.#boxOf(stale.n), hands.cleared);

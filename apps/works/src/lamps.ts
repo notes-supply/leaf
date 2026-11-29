@@ -75,3 +75,51 @@ function bigLamps(w: Yard, i: number, at: LampsAt, out: Lamp[]): void {
   const b = pieceBox(w, i);
   lamps(w, i, b.x * TILE + (b.w * TILE) / 2, (b.y + b.h) * TILE, at, out);
 }
+
+/** A simulation tick changes what burns. Between ticks only a camera crossing a tile boundary
+ * can bring another source into the search, and all positions in the list are in world pixels. */
+export class LampList {
+  #yard: Yard | null = null;
+  #rev = -1;
+  #tick = -1;
+  #pace = -1;
+  #x0 = 0;
+  #y0 = 0;
+  #x1 = 0;
+  #y1 = 0;
+  #lamps: Lamp[] = [];
+
+  in(
+    w: Yard,
+    gate: Pt,
+    view: { x: number; y: number; w: number; h: number },
+    pace: number,
+    working: (i: number) => boolean,
+    kiln: (i: number) => boolean,
+  ): readonly Lamp[] {
+    const x0 = Math.floor(view.x / TILE),
+      x1 = Math.ceil((view.x + view.w) / TILE);
+    const y0 = Math.floor(view.y / TILE),
+      y1 = Math.ceil((view.y + view.h) / TILE);
+    if (
+      this.#yard === w &&
+      this.#rev === w.rev &&
+      this.#tick === w.tick &&
+      this.#pace === pace &&
+      this.#x0 === x0 &&
+      this.#x1 === x1 &&
+      this.#y0 === y0 &&
+      this.#y1 === y1
+    )
+      return this.#lamps;
+    this.#yard = w;
+    this.#rev = w.rev;
+    this.#tick = w.tick;
+    this.#pace = pace;
+    this.#x0 = x0;
+    this.#x1 = x1;
+    this.#y0 = y0;
+    this.#y1 = y1;
+    return (this.#lamps = lampsIn(w, gate, view, pace, working, kiln));
+  }
+}
