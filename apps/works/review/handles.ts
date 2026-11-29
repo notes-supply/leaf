@@ -35,8 +35,9 @@ import { backToDoor, you } from "../src/figure/you.ts";
 import { fingerTap } from "../src/input.ts";
 import { layout } from "../src/layout.ts";
 import type { Page } from "../src/main.ts";
+import { cardHolds, picture, settle } from "../src/picture.ts";
 import { buyLand } from "../src/plots.ts";
-import { cardHolds, lap, picture, settle, spent } from "../src/scene.ts";
+import { lap, spent } from "../src/scene.ts";
 import { builds, gradeInHand, S, type Tool, toPage } from "../src/state.ts";
 import {
   aimAt,
@@ -250,7 +251,7 @@ export function installHandles(p: Page): void {
       }
       S.world = yard;
       p.hold(held, lead);
-      return { ms, picture: { x: picture.width, y: picture.height }, pieces };
+      return { ms, picture: { x: picture.canvas.width, y: picture.canvas.height }, pieces };
     },
     sweep(moves) {
       const was = spent.on;
@@ -375,7 +376,7 @@ export function installHandles(p: Page): void {
     },
     shot() {
       p.draw(performance.now());
-      return picture.toDataURL("image/png");
+      return picture.canvas.toDataURL("image/png");
     },
     holds() {
       const card = cardHolds();
