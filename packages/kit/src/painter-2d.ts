@@ -31,6 +31,9 @@ function put(g: Ctx, image: TexImageSource, x: number, y: number): void {
 }
 
 export class CanvasPainter {
+  scale = 1;
+  originX = 0;
+  originY = 0;
   readonly most = 4096;
   readonly atlas = { size: 0, pictures: 0, turns: 0 };
   readonly sent = { batches: 0, boxes: 0 };
@@ -38,11 +41,13 @@ export class CanvasPainter {
   readonly #sheets = new Map<Sheet, HTMLCanvasElement>();
   readonly #layers = new Map<Layer, HTMLCanvasElement>();
   #g: Ctx;
+  #root: Ctx;
+  #art: Ctx | null = null;
   #blend: Blend = "over";
   #mask: readonly [number, number, number] | null = null;
 
   constructor(g: Ctx) {
-    this.#g = this.#screen = g;
+    this.#root = this.#g = this.#screen = g;
   }
 
   get memory() {
@@ -55,6 +60,7 @@ export class CanvasPainter {
 
   #aim(g: Ctx, clear?: string | null): void {
     this.#g = g;
+    g.resetTransform();
     g.imageSmoothingEnabled = false;
     if (clear !== undefined) {
       g.globalAlpha = 1;
@@ -65,6 +71,8 @@ export class CanvasPainter {
         g.fillRect(0, 0, g.canvas.width, g.canvas.height);
       }
     }
+    if (g === this.#screen)
+      g.setTransform(this.scale, 0, 0, this.scale, -this.originX * this.scale, -this.originY * this.scale);
     if (this.#mask) {
       g.save();
       g.beginPath();
@@ -79,12 +87,37 @@ export class CanvasPainter {
     this.#mask = null;
     this.#blend = "over";
     this.sent.batches = this.sent.boxes = 0;
-    this.#aim(this.#screen, clear);
+    this.#root = this.#screen;
+    if (this.scale > 1) {
+      const art = (this.#art ??= makeCanvas(1, 1).g);
+      const w = Math.ceil(this.#screen.canvas.width / this.scale);
+      const h = Math.ceil(this.#screen.canvas.height / this.scale);
+      if (art.canvas.width !== w) art.canvas.width = w;
+      if (art.canvas.height !== h) art.canvas.height = h;
+      this.#root = art;
+    }
+    this.#aim(this.#root, clear);
     return true;
   }
 
   end(): void {
-    // Canvas draws each box as it is submitted.
+    this.#present(false);
+  }
+
+  /** Keep Canvas 2D's art-grid compositing until an independently moving sprite needs a finer pixel. */
+  #present(moving: boolean): void {
+    if (this.#g !== this.#root || this.#root === this.#screen) return;
+    const g = this.#screen;
+    g.imageSmoothingEnabled = false;
+    g.globalCompositeOperation = "copy";
+    g.globalAlpha = 1;
+    g.setTransform(this.scale, 0, 0, this.scale, -this.originX * this.scale, -this.originY * this.scale);
+    g.drawImage(this.#root.canvas, 0, 0);
+    if (moving) {
+      this.#unclip();
+      this.#root = g;
+      this.#aim(g);
+    }
   }
 
   settle(): void {
@@ -109,12 +142,19 @@ export class CanvasPainter {
     return this.#g;
   }
 
+  #pixel(at: number): number {
+    const s = this.#g === this.#screen ? this.scale : 1;
+    return Math.round(at * s) / s;
+  }
+
   pic(c: HTMLCanvasElement, x: number, y: number, a = 1): void {
-    this.#box(a).drawImage(c, Math.round(x), Math.round(y));
+    if (!Number.isInteger(x) || !Number.isInteger(y)) this.#present(true);
+    this.#box(a).drawImage(c, this.#pixel(x), this.#pixel(y));
   }
 
   part(c: HTMLCanvasElement, sx: number, sy: number, w: number, h: number, x: number, y: number, a = 1): void {
-    this.#box(a).drawImage(c, sx, sy, w, h, Math.round(x), Math.round(y), w, h);
+    if (!Number.isInteger(x) || !Number.isInteger(y)) this.#present(true);
+    this.#box(a).drawImage(c, sx, sy, w, h, this.#pixel(x), this.#pixel(y), w, h);
   }
 
   stretch(c: HTMLCanvasElement, x: number, y: number, w: number, h: number, a = 1): void {
@@ -157,7 +197,7 @@ export class CanvasPainter {
       },
       end: () => {
         this.#unclip();
-        this.#aim(this.#screen);
+        this.#aim(this.#root);
       },
       release: () => {
         if (c.width) c.width = c.height = 0;

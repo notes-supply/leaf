@@ -38,7 +38,7 @@ import type { Art } from "../art/index.ts";
 import { cellOf, flowRows, said, SHORT, yardFlows } from "../flows.ts";
 import { layout } from "../layout.ts";
 import { alarm, makePlan, overPlan, paintPlan, type Plan } from "../plan.ts";
-import { S, seenFrom } from "../state.ts";
+import { eyeX, eyeY, S } from "../state.ts";
 import { smoggy, troubled, troubleGroups } from "../trouble.ts";
 import { NOT_WALKING, type Walk, walkAt, type WalkEvent, walkStep } from "../walk.ts";
 import { closeCard, itemRef, openCard, plotRef, tileRef } from "./card.ts";
@@ -260,10 +260,10 @@ function mapView(_art: Art, host: HTMLElement): () => void {
     prices(g, y);
     // The part of the yard now on screen.
     const k = MAP / TILE;
-    const x0 = Math.max(0, Math.round(seenFrom(S.cam.x) * k));
-    const y0 = Math.max(0, Math.round(seenFrom(S.cam.y) * k));
-    const x1 = Math.min(c.width, Math.round((seenFrom(S.cam.x) + S.view.w) * k));
-    const y1 = Math.min(c.height, Math.round((seenFrom(S.cam.y) + S.view.h) * k));
+    const x0 = Math.max(0, Math.round(eyeX() * k));
+    const y0 = Math.max(0, Math.round(eyeY() * k));
+    const x1 = Math.min(c.width, Math.round((eyeX() + S.view.w) * k));
+    const y1 = Math.min(c.height, Math.round((eyeY() + S.view.h) * k));
     if (x1 > x0 && y1 > y0)
       for (const [grow, col] of [
         [1, INK],

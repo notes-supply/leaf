@@ -33,7 +33,15 @@ function rig(focused: boolean) {
   const state = { t: 1000, focused };
   const steps: number[] = [];
   const sc = scope();
-  const loop = paced(sc, (_t, dt) => steps.push(dt), page);
+  const resting: boolean[] = [];
+  const loop = paced(
+    sc,
+    (_t, dt, rest) => {
+      steps.push(dt);
+      resting.push(rest);
+    },
+    page,
+  );
   /** Moves the clock on. */
   const wait = (ms: number): void => {
     state.t += ms;
@@ -49,7 +57,7 @@ function rig(focused: boolean) {
     return true;
   };
   const touch = (kind: string): void => void page.target.dispatchEvent(new Event(kind));
-  return { state, steps, sc, loop, wait, draw, touch };
+  return { state, steps, resting, sc, loop, wait, draw, touch };
 }
 
 describe("a game's frames", () => {
@@ -89,6 +97,7 @@ describe("a game's frames", () => {
     r.touch("pointermove");
     expect(r.draw(1)).toBe(true);
     expect(r.draw(7)).toBe(true);
+    expect(r.resting).toEqual([true, false, false]);
   });
 
   test("wake when the window comes back", () => {

@@ -36,7 +36,7 @@ import type { Layout } from "./layout.ts";
 import { dashes } from "./marks.ts";
 import { markedTiles, pinPulse } from "./pinned.ts";
 import { alarm, blockColour, makePlan, overPlan, paintPlan, type Plan } from "./plan.ts";
-import { builds, type Group, S, seenFrom, standsOn, tileNudge, type Tool } from "./state.ts";
+import { builds, eyeX, eyeY, type Group, S, standsOn, tileNudge, type Tool } from "./state.ts";
 import { troubled } from "./trouble.ts";
 
 /** A plan for each size a step is drawn at, made when first gone out to; and its picture on the card, with which painting of the plan it shows. */
@@ -105,8 +105,8 @@ export function drawPlan(g: Painter, y: Yard, L: Layout, cornerX: number, corner
   const P = Math.round(TILE * z);
   let plan = plans.get(P);
   if (!plan) plans.set(P, (plan = makePlan(P)));
-  const dx = -Math.round((seenFrom(S.cam.x) + cornerX) * z);
-  const dy = -Math.round((seenFrom(S.cam.y) + cornerY) * z);
+  const dx = -Math.round((eyeX() + cornerX) * z);
+  const dy = -Math.round((eyeY() + cornerY) * z);
   const pic = paintPlan(plan, y, L);
   let kept = shown.get(plan);
   if (kept?.sheet.w !== pic.width || kept.sheet.h !== pic.height) {

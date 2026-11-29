@@ -167,3 +167,25 @@ describe("the frame tally", () => {
     expect(take()?.longEntries).toEqual([{ durationMs: 300, script: null }]);
   });
 });
+
+test("resolution drops only after two consecutive focused windows below refresh", () => {
+  const tally = new FrameTally();
+  tally.show(true);
+  tally.focus(0, true);
+  let at = 0;
+  const sample = (frames: number, ms: number): number => {
+    let drops = 0;
+    for (let i = 0; i < frames; i++) {
+      at += ms;
+      tally.frame(at, true);
+      if (tally.shortfall(at)) drops++;
+    }
+    return drops;
+  };
+  expect(sample(180, 1000 / 60)).toBe(0);
+  expect(sample(1, 300)).toBe(0);
+  expect(sample(240, 1000 / 60)).toBe(0);
+  expect(sample(180, 1000 / 30)).toBe(1);
+  tally.focus(at, false);
+  expect(sample(300, 1000 / 30)).toBe(0);
+});
