@@ -38,7 +38,7 @@ function long(startTime: number, duration: number, file = "frame.js", kind = "lo
         forcedStyleAndLayoutDuration: 0,
       },
       {
-        sourceURL: `https://leaf.example/play/chunks/${file}?secret=one#two`,
+        sourceURL: `https://leaf.example/play/works/${file}?secret=one#two`,
         sourceFunctionName: "draw",
         sourceCharPosition: 48_211,
         invokerType: "user-callback",
@@ -152,7 +152,7 @@ describe("the frame tally", () => {
       [310, 220, 180].map((durationMs) => ({
         durationMs,
         script: {
-          file: "frame.js",
+          file: "works/frame.js",
           functionName: "draw",
           charPosition: 48_211,
           invokerType: "user-callback",

@@ -306,7 +306,7 @@ const frameReport: FrameReport = {
     {
       durationMs: 302,
       script: {
-        file: "draw.js",
+        file: "works/draw.js",
         functionName: "draw",
         charPosition: 48_211,
         invokerType: "user-callback",
@@ -378,6 +378,12 @@ describe("pages' reports of their frames", () => {
       {
         ...frameReport,
         longEntries: [{ durationMs: 300, script: { ...frameReport.longEntries[0]?.script, file: "x".repeat(97) } }],
+      },
+      {
+        ...frameReport,
+        longEntries: [
+          { durationMs: 300, script: { ...frameReport.longEntries[0]?.script, file: "play/works/draw.js" } },
+        ],
       },
       {
         ...frameReport,

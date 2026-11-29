@@ -232,7 +232,11 @@ const SlowFrameBody = Schema.Struct({
       durationMs: FrameMs.check(Schema.isGreaterThan(50)),
       script: Schema.NullOr(
         Schema.Struct({
-          file: Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_.-]*$/), Schema.isMaxLength(FRAME_SCRIPT_NAME)),
+          // A file, or its page's folder and the file (`works/index-abc.js`): never a whole address.
+          file: Schema.String.check(
+            Schema.isPattern(/^(?:[a-zA-Z0-9_.-]+\/)?[a-zA-Z0-9_.-]*$/),
+            Schema.isMaxLength(FRAME_SCRIPT_NAME),
+          ),
           functionName: Schema.String.check(Schema.isMaxLength(FRAME_SCRIPT_NAME)),
           charPosition: Schema.Int.check(Schema.isBetween({ minimum: -1, maximum: FRAME_CHAR_LIMIT })),
           invokerType: Schema.Literals(FRAME_INVOKERS),
