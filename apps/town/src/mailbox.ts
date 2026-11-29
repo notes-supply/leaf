@@ -7,7 +7,6 @@
 import { el, icon as glyph } from "@sequoia-leaf/kit/dom.ts";
 import { folkName } from "@sequoia-leaf/kit/mark.ts";
 import { fly } from "@sequoia-leaf/kit/pursebar.ts";
-import { faceFor, facesCame } from "@sequoia-leaf/kit/skin.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { folkNamed } from "@sequoia-leaf/town/folk.ts";
 import { tidied } from "@sequoia-leaf/town/mail.ts";
@@ -16,6 +15,7 @@ import { thingOf } from "@sequoia-leaf/town/things.ts";
 import { personRow } from "./aboutui.ts";
 import { type CampArt, pictureOf } from "./campart.ts";
 import { type Visitor, visitors } from "./camps.ts";
+import { faceFor, facesCame } from "./faces.ts";
 import { folkArt } from "./folkart.ts";
 import { hooks } from "./game.ts";
 import { button, centre, hammerAt, pic, refreshPanel, when } from "./hud.ts";

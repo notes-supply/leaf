@@ -13,6 +13,7 @@ import { openLeaf } from "@sequoia-leaf/kit/call.ts";
 import { refresh, settle } from "@sequoia-leaf/kit/card.ts";
 import { LAUNCH } from "@sequoia-leaf/kit/launch.ts";
 import { keepLeaf, serverCard, shutCard, troubleCard } from "@sequoia-leaf/kit/live.ts";
+import { readMirrors } from "@sequoia-leaf/kit/mirrors.ts";
 import { here } from "@sequoia-leaf/kit/presence.ts";
 import { failedToOpen } from "@sequoia-leaf/kit/report.ts";
 import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
@@ -42,12 +43,13 @@ import {
   watchAgain,
 } from "./screen/flow.ts";
 import { stepFx } from "./screen/fx.ts";
+import { nextTick } from "./screen/gpu.ts";
 import { openHand, unpick } from "./screen/hand.ts";
 import { joinCall } from "./screen/live/listing.ts";
 import { openLive } from "./screen/live/seat.ts";
 import { openTables } from "./screen/live/tables.ts";
 import { hearNotes, stepPawns, syncPawns } from "./screen/pawns.ts";
-import { drawOver, drawScene, stepScene, wordsScene } from "./screen/scene.ts";
+import { drawOver, drawScene, hasOver, stepScene, wordsScene } from "./screen/scene.ts";
 import { startSettings } from "./screen/settings.ts";
 import { snd } from "./screen/sounds.ts";
 import * as stage from "./screen/stage.ts";
@@ -57,7 +59,7 @@ import { onCarry, placeSheet, registerFought } from "./screen/ui/fightsheet.ts";
 import { openLight } from "./screen/ui/lit.ts";
 import { renderNudge, stepNudge } from "./screen/ui/nudge.ts";
 import { meetMember } from "./screen/ui/own.ts";
-import { openPages, pageOver, pagesClick, pageUp, renderPages, showPage } from "./screen/ui/pages.ts";
+import { leavePages, openPages, pageOver, pagesClick, pageUp, renderPages, showPage } from "./screen/ui/pages.ts";
 import { renderPicks } from "./screen/ui/picks.ts";
 import { placeRack } from "./screen/ui/rackfold.ts";
 import { placeRule, ruleSign, sayShifted } from "./screen/ui/rulecards.ts";
@@ -118,6 +120,7 @@ const STAGE: stage.Hooks = {
   draw: drawScene,
   words: wordsScene,
   over: drawOver,
+  hasOver,
   resized() {
     placeFoe();
     placeRack(S.run);
@@ -130,68 +133,8 @@ const STAGE: stage.Hooks = {
   looks: () => S.looks,
 };
 
-async function boot(): Promise<void> {
-  await fontsReady();
-  // Who the member is, and then the table as Leaf has it. Without Leaf there is no table.
-  const where = await openLeaf("battler");
-  if (where === null) return;
-  if (where.mode === "shut") {
-    shutCard(where.why);
-    return;
-  }
-  if (where.mode !== "live") {
-    serverCard(NEEDS_LEAF);
-    return;
-  }
-  const trouble = await openTable(where.me.id, troubleCard);
-  if (trouble) {
-    failedToOpen(trouble);
-    troubleCard(trouble);
-    return;
-  }
-  const menu = startSettings(scope(), lookBack);
-  registerCards();
-  registerFought();
-  // Who each banner's people are: their figures are nobody yet until Leaf has said, and as each banner opens.
-  meetMember();
-  onCarry(carryOn, lookBack);
-  buildTable({
-    rustle: () => void doRustle(),
-    hold: doHold,
-    levelUp: doLevelUp,
-    setOut: () => void setOut(),
-    speed: doSpeed,
-    skipFight: doSkip,
-    help: () => showPage("howto"),
-    gear: () => menu.gear(),
-    frontPage: toFront,
-    lastFight: lookBack,
-    traitOn,
-  });
-  // The Wilds' rule, while it holds: one line over the table.
-  document.body.append(ruleSign());
-  openPages({
-    carryOn: (slot) => {
-      showPage(null);
-      sitDown(slot);
-    },
-    watch: (slot) => {
-      showPage(null);
-      watchAgain(slot);
-    },
-    setOut: (way) => void setOutOn(way),
-    goHome: (slot) => void goHome(slot),
-    leave: leaveTable,
-    gear: () => menu.gear(),
-  });
-  document.getElementById("modal")?.addEventListener("click", pagesClick);
-  // The live tables: the member's own, if they sit at one, and the Versus card's.
-  const tables = scope();
-  openLive(tables, { closePages: () => pageOver() && showPage(null), redrawFront, frontUp });
-  openTables(tables, { id: where.me.id, name: where.me.name }, redrawFront);
-  openCall(tables);
-
-  // What the rules say happened is acted out by the figures, then the interface is drawn again.
+/** Wires table note, change, refusal, hold, and trait callbacks once during boot. */
+function wireTableEvents(): void {
   onNotes((notes) => {
     hearNotes(notes);
     tellFirstThreeStars(notes);
@@ -213,16 +156,91 @@ async function boot(): Promise<void> {
   // A tap or a drag while Leaf answers a rustle, a pick, setting out or the takings does nothing, and says so.
   onHeld(() => snd.no());
   onTraitWoke((trait) => wakeChip(trait));
+}
 
-  stage.open(STAGE);
+async function boot(): Promise<void> {
+  readMirrors();
+  await fontsReady();
+  // Who the member is, and then the table as Leaf has it. Without Leaf there is no table.
+  const where = await openLeaf("battler");
+  if (where === null) return;
+  if (where.mode === "shut") {
+    shutCard(where.why);
+    return;
+  }
+  if (where.mode !== "live") {
+    serverCard(NEEDS_LEAF);
+    return;
+  }
+  const trouble = await openTable(where.me.id, troubleCard);
+  if (trouble) {
+    failedToOpen(trouble);
+    troubleCard(trouble);
+    return;
+  }
+  const life = scope();
+  const menu = startSettings(life, lookBack);
+  registerCards();
+  registerFought();
+  // Who each banner's people are: their figures are nobody yet until Leaf has said, and as each banner opens.
+  meetMember();
+  onCarry(carryOn, lookBack);
+  buildTable({
+    rustle: () => void doRustle(),
+    hold: doHold,
+    levelUp: doLevelUp,
+    setOut: () => void setOut(),
+    speed: doSpeed,
+    skipFight: doSkip,
+    help: () => showPage("howto"),
+    gear: () => menu.gear(),
+    frontPage: toFront,
+    lastFight: lookBack,
+    traitOn,
+  });
+  // The Wilds' rule, while it holds: one line over the table.
+  document.body.append(ruleSign());
+  await nextTick(life);
+
+  openPages({
+    carryOn: (slot) => {
+      leavePages();
+      sitDown(slot);
+      if (S.screen.at === "front") renderPages(true);
+    },
+    watch: (slot) => {
+      leavePages();
+      watchAgain(slot);
+      if (S.screen.at === "front") renderPages(true);
+    },
+    setOut: (way) => void setOutOn(way),
+    goHome: (slot) => void goHome(slot),
+    leave: leaveTable,
+    gear: () => menu.gear(),
+  });
+  document.getElementById("modal")?.addEventListener("click", pagesClick);
+  // The live tables: the member's own, if they sit at one, and the Versus card's.
+  openLive(life, { closePages: () => pageOver() && showPage(null), redrawFront, frontUp });
+  openTables(life, { id: where.me.id, name: where.me.name }, redrawFront);
+  openCall(life);
+  wireTableEvents();
+
+  stage.open(STAGE, true);
   openHand(must(document.querySelector<HTMLCanvasElement>("#view"), "the table's canvas"));
   openLight();
+  await nextTick(life);
 
   // A run in progress is offered again on the front page; nothing starts by itself.
   renderTable();
   renderPicks();
+  await nextTick(life);
+
   renderPages();
-  stage.layout();
+  await nextTick(life);
+
+  await stage.warmLayoutSliced(life);
+  await nextTick(life);
+  stage.begin();
 
   fromTown((msg) => {
     if (msg.town === "closing") closing();

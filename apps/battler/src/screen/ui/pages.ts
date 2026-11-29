@@ -88,6 +88,12 @@ export function openPages(a: PageAsks): void {
 }
 /** Whether a page is open over the one the table shows by itself: Escape puts it away (`settings.ts`). */
 export const pageOver = (): boolean => extra !== null;
+/** Clears overlay and front-card state without forcing a throwaway front-page rebuild before leaving it. */
+export function leavePages(): void {
+  extra = null;
+  frontAway();
+  opener = null;
+}
 /** Opens a page over the table, with the keyboard in it; or puts it away, giving the keyboard back. */
 export function showPage(id: PageId | null): void {
   if (id && !extra) opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;

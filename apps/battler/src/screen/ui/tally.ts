@@ -71,6 +71,12 @@ interface Row {
   bar: HTMLElement;
   n: HTMLElement;
   star: HTMLElement;
+  segs: HTMLElement[];
+  val: string;
+  down: boolean;
+  best: boolean;
+  measure: Measure | "";
+  pcts: string[];
 }
 
 export interface TallyView {
@@ -91,6 +97,153 @@ export interface TallyView {
   clear(): void;
   /** Lets the view go for good: it no longer follows the tab chosen. */
   drop(): void;
+}
+
+interface Entry {
+  readonly d: Did;
+  readonly u: Unit;
+  readonly v: number;
+}
+
+function updateRow(r: Row, d: Did, v: number, m: Measure, scale: number, best: number): void {
+  const parts = partsOf(d, m);
+  const classes = PARTS[m];
+  const measureChanged = r.measure !== m;
+  while (r.segs.length > parts.length) r.segs.pop()?.remove();
+  for (let j = 0; j < parts.length; j++) {
+    let seg = r.segs[j];
+    if (!seg) {
+      seg = el("i");
+      r.bar.append(seg);
+      r.segs.push(seg);
+      r.pcts[j] = "";
+    }
+    const cls = classes[j] ?? "";
+    if (measureChanged || seg.className !== cls) seg.className = cls;
+    const pct = `${((parts[j] ?? 0) / scale) * 100}%`;
+    if (r.pcts[j] !== pct) {
+      r.pcts[j] = pct;
+      seg.style.setProperty("--v", pct);
+    }
+  }
+  r.measure = m;
+  const valStr = String(v);
+  if (r.val !== valStr) {
+    r.val = valStr;
+    r.n.textContent = valStr;
+  }
+  const down = !d.stood;
+  if (r.down !== down) {
+    r.down = down;
+    r.el.classList.toggle("down", down);
+  }
+  const isBest = d.id === best;
+  if (r.best !== isBest) {
+    r.best = isBest;
+    r.el.classList.toggle("best", isBest);
+  }
+}
+
+function orderShifted(prev: readonly number[], nextIds: readonly number[]): boolean {
+  if (prev.length === 0) return false;
+  const prevIdx = new Map<number, number>();
+  for (let i = 0; i < prev.length; i++) {
+    const id = prev[i];
+    if (id !== undefined) prevIdx.set(id, i);
+  }
+  for (let i = 0; i < nextIds.length; i++) {
+    const id = nextIds[i];
+    if (id === undefined) continue;
+    const was = prevIdx.get(id);
+    if (was !== undefined && was !== i) return true;
+  }
+  return false;
+}
+
+function syncTabs(
+  root: HTMLElement,
+  tabButtons: ReadonlyMap<Measure, HTMLElement>,
+  sideButtons: readonly HTMLElement[],
+): void {
+  const m = TV.measure;
+  const sideStr = String(TV.side);
+  if (root.dataset.measure !== m) root.dataset.measure = m;
+  if (root.dataset.side !== sideStr) root.dataset.side = sideStr;
+  for (const [key, b] of tabButtons) {
+    const sel = String(key === m);
+    if (b.getAttribute("aria-selected") !== sel) b.setAttribute("aria-selected", sel);
+  }
+  for (let i = 0; i < sideButtons.length; i++) {
+    const b = sideButtons[i];
+    const sel = String(i === TV.side);
+    if (b && b.getAttribute("aria-selected") !== sel) b.setAttribute("aria-selected", sel);
+  }
+}
+
+function groupRows(
+  units: readonly Unit[],
+  did: readonly Did[],
+  m: Measure,
+): { scale: number; best: number; keep: Set<number>; groups: [Entry[], Entry[]]; ids: [number[], number[]] } {
+  const byId = new Map<number, Unit>();
+  for (const u of units) byId.set(u.id, u);
+  const shown: Entry[] = [];
+  for (const d of did) {
+    const u = byId.get(d.id);
+    if (u) shown.push({ d, u, v: measureOf(d, m) });
+  }
+  shown.sort((a, b) => b.v - a.v || a.d.id - b.d.id);
+  let scale = 1;
+  for (const s of shown) if (s.v > scale) scale = s.v;
+  const best = shown[0] && shown[0].v > 0 ? shown[0].d.id : -1;
+  const keep = new Set<number>();
+  const groups: [Entry[], Entry[]] = [[], []];
+  const ids: [number[], number[]] = [[], []];
+  for (const s of shown) {
+    keep.add(s.d.id);
+    const side = s.u.side === 0 ? 0 : 1;
+    groups[side].push(s);
+    ids[side].push(s.d.id);
+  }
+  return { scale, best, keep, groups, ids };
+}
+
+function captureTops(
+  rows: ReadonlyMap<number, Row>,
+  prev: readonly [readonly number[], readonly number[]],
+  next: readonly [readonly number[], readonly number[]],
+): Map<number, number> | null {
+  const s0 = orderShifted(prev[0], next[0]);
+  const s1 = orderShifted(prev[1], next[1]);
+  if (!s0 && !s1) return null;
+  const was = new Map<number, number>();
+  for (const [shifted, list] of [
+    [s0, prev[0]],
+    [s1, prev[1]],
+  ] as const) {
+    if (!shifted) continue;
+    for (const id of list) {
+      const r = rows.get(id);
+      if (r?.el.isConnected) was.set(id, r.el.getBoundingClientRect().top);
+    }
+  }
+  return was;
+}
+
+function playFlip(rows: ReadonlyMap<number, Row>, was: ReadonlyMap<number, number>): void {
+  const moves: [HTMLElement, number][] = [];
+  for (const [id, r] of rows) {
+    const from = was.get(id);
+    if (from === undefined) continue;
+    const dy = from - r.el.getBoundingClientRect().top;
+    if (Math.abs(dy) >= 1) moves.push([r.el, dy]);
+  }
+  for (const [node, dy] of moves) {
+    node.animate([{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }], {
+      duration: 240,
+      easing: "steps(6, end)",
+    });
+  }
 }
 
 /** A tally view whose rows are targets for the cards `refOf` names. */
@@ -137,6 +290,8 @@ export function tallyView(refOf: (id: number) => string, cls = ""): TallyView {
   const rows = new Map<number, Row>();
   let units: readonly Unit[] = [];
   let did: readonly Did[] = [];
+  let acrossKey = "";
+  let prevSideOrder: [number[], number[]] = [[], []];
 
   function rowFor(u: Unit): Row {
     let r = rows.get(u.id);
@@ -157,70 +312,34 @@ export function tallyView(refOf: (id: number) => string, cls = ""): TallyView {
       star,
     );
     link(row, refOf(u.id));
-    r = { el: row, bar, n, star };
+    r = { el: row, bar, n, star, segs: [], val: "", down: false, best: false, measure: "", pcts: [] };
     rows.set(u.id, r);
     return r;
   }
 
   function redraw(): void {
-    root.dataset.measure = TV.measure;
-    root.dataset.side = String(TV.side);
-    for (const [m, b] of tabButtons) b.setAttribute("aria-selected", String(m === TV.measure));
-    sideButtons.forEach((b, i) => b.setAttribute("aria-selected", String(i === TV.side)));
+    syncTabs(root, tabButtons, sideButtons);
     const m = TV.measure;
-    const byId = new Map(units.map((u) => [u.id, u]));
-    const shown = did.flatMap((d) => {
-      const u = byId.get(d.id);
-      return u ? [{ d, u, v: measureOf(d, m) }] : [];
-    });
-    const order = shown.toSorted((a, b) => b.v - a.v || a.d.id - b.d.id);
-    const scale = Math.max(1, ...order.map((s) => s.v));
-    const best = order[0] && order[0].v > 0 ? order[0].d.id : -1;
-    const keep = new Set(order.map((s) => s.d.id));
+    const { scale, best, keep, groups, ids } = groupRows(units, did, m);
     for (const [id, r] of rows) {
       if (keep.has(id)) continue;
       r.el.remove();
       rows.delete(id);
     }
-    // Where every row is now, so that a row that changes place can slide there.
-    const was = new Map<number, number>();
-    for (const [id, r] of rows) if (r.el.isConnected) was.set(id, r.el.getBoundingClientRect().top);
+    const was = root.isConnected ? captureTops(rows, prevSideOrder, ids) : null;
     for (const side of [0, 1] as const) {
       const list = lists[side];
-      order
-        .filter((s) => s.u.side === side)
-        .forEach((s, i) => {
-          const r = rowFor(s.u);
-          const parts = partsOf(s.d, m);
-          const classes = PARTS[m];
-          while (r.bar.children.length > parts.length) r.bar.lastElementChild?.remove();
-          parts.forEach((v, j) => {
-            let seg = r.bar.children[j];
-            if (!(seg instanceof HTMLElement)) {
-              seg = el("i");
-              r.bar.append(seg);
-            }
-            if (seg instanceof HTMLElement) {
-              seg.className = classes[j] ?? "";
-              seg.style.setProperty("--v", `${(v / scale) * 100}%`);
-            }
-          });
-          r.n.textContent = String(s.v);
-          r.el.classList.toggle("down", !s.d.stood);
-          r.el.classList.toggle("best", s.d.id === best);
-          if (list.children[i] !== r.el) list.insertBefore(r.el, list.children[i] ?? null);
-        });
+      const group = groups[side];
+      for (let i = 0; i < group.length; i++) {
+        const s = group[i];
+        if (!s) continue;
+        const r = rowFor(s.u);
+        updateRow(r, s.d, s.v, m, scale, best);
+        if (list.children[i] !== r.el) list.insertBefore(r.el, list.children[i] ?? null);
+      }
     }
-    for (const [id, r] of rows) {
-      const from = was.get(id);
-      if (from === undefined) continue;
-      const dy = from - r.el.getBoundingClientRect().top;
-      if (Math.abs(dy) < 1) continue;
-      r.el.animate([{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }], {
-        duration: 240,
-        easing: "steps(6, end)",
-      });
-    }
+    prevSideOrder = ids;
+    if (was) playFlip(rows, was);
   }
 
   const view: TallyView = {
@@ -234,6 +353,9 @@ export function tallyView(refOf: (id: number) => string, cls = ""): TallyView {
       redraw();
     },
     across(party) {
+      const key = `${party.who}|${party.by ?? ""}`;
+      if (key === acrossKey) return;
+      acrossKey = key;
       theirs.replaceChildren(partyName(party));
     },
     redraw,
@@ -242,6 +364,7 @@ export function tallyView(refOf: (id: number) => string, cls = ""): TallyView {
       rows.clear();
       units = [];
       did = [];
+      prevSideOrder = [[], []];
     },
     drop() {
       views.delete(view);

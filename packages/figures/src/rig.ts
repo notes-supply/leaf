@@ -121,16 +121,39 @@ function head(g: Ctx, p: Parts, s: Stance, sway: number, y: number): void {
   } else g.drawImage(p.headF, -4 + sway, y);
 }
 
+interface FlippedLimbs {
+  readonly armF: HTMLCanvasElement;
+  readonly legF: HTMLCanvasElement;
+  readonly armO: HTMLCanvasElement;
+  readonly legO: HTMLCanvasElement;
+}
+const mirroredLimbs = new WeakMap<Body, FlippedLimbs>();
+function flippedLimbs(body: Body): FlippedLimbs {
+  let m = mirroredLimbs.get(body);
+  if (!m) {
+    const p = body.parts;
+    m = {
+      armF: flipped(p.armF),
+      legF: flipped(p.legF),
+      armO: flipped(p.armO),
+      legO: flipped(p.legO),
+    };
+    mirroredLimbs.set(body, m);
+  }
+  return m;
+}
+
 /** Seen from the front: both arms and both legs, the head at us or turned. */
 function fromFront(g: Ctx, body: Body, s: Stance): void {
   const p = body.parts;
+  const m = flippedLimbs(body);
   const d = s.left ? -1 : 1;
   const sway = Math.round(s.sway) * d;
   const top = Math.round(s.sink);
   // The sheet holds the right-hand limbs, which seen from the front are on our left.
   const sides = [
     { on: -1, arm: p.armF, leg: p.legF, lx: -2, ax: -4 },
-    { on: 1, arm: flipped(p.armF), leg: flipped(p.legF), lx: 0, ax: 2 },
+    { on: 1, arm: m.armF, leg: m.legF, lx: 0, ax: 2 },
   ] as const;
   for (const side of sides) limb(g, side.leg, 0, side.lx, HIP, LEG_JOINT, side.on === d ? s.leg : s.offLeg, side.on);
   g.drawImage(p.bodyF, -2 + sway, SHOULDER + top);
@@ -142,11 +165,12 @@ function fromFront(g: Ctx, body: Body, s: Stance): void {
 /** Seen from the side it faces: the far arm and leg behind, the near ones in front, each swinging about its joint. */
 function fromSide(g: Ctx, body: Body, s: Stance): void {
   const p = body.parts;
+  const m = flippedLimbs(body);
   const d = s.left ? -1 : 1;
   const sway = Math.round(s.sway) * d;
   const top = Math.round(s.sink);
-  const arm = s.left ? flipped(p.armO) : p.armO;
-  const leg = s.left ? flipped(p.legO) : p.legO;
+  const arm = s.left ? m.armO : p.armO;
+  const leg = s.left ? m.legO : p.legO;
   // The leg's picture is both legs side by side: its front half leads.
   limb(g, leg, s.left ? 2 : 0, s.left ? 0 : -2, HIP, LEG_JOINT, s.offLeg, d);
   limb(g, arm, 0, -1 + sway, SHOULDER + top, ARM_JOINT, s.offArm, d);
@@ -198,7 +222,10 @@ export function rigPic(body: Body, s: Stance): HTMLCanvasElement {
   const key = keyOf(s);
   const had = pics.get(key);
   if (had) return had;
-  if (pics.size >= MOST) pics.clear();
+  if (pics.size >= MOST) {
+    const oldest = pics.keys().next().value;
+    if (oldest !== undefined) pics.delete(oldest);
+  }
   const up = makeCanvas(RIG.w, RIG.h);
   up.g.translate(RIG.ax, RIG.ay);
   if (s.view === "front") fromFront(up.g, body, s);

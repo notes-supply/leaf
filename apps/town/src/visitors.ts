@@ -83,7 +83,12 @@ interface Visiting {
 const here = new Map<string, Visiting>();
 
 /** Who is drawn in town live (fading away too), by their account, and their figure: told by `players.ts`; nobody until it does. */
-let live: { ids(): ReadonlySet<string>; actor(id: string): Actor | null } = {
+let live: {
+  ids(): ReadonlySet<string>;
+  actor(id: string): Actor | null;
+  body?: (id: string, name: string) => Body;
+  load?: (target: { open: Body; shut: Body | null }, id: string, name: string) => void;
+} = {
   ids: () => new Set(),
   actor: () => null,
 };
@@ -162,7 +167,7 @@ function figure(p: { id: string; name: string; rank?: string | null }, put: Put)
   a.alpha = 0;
   const v: Visiting = {
     a,
-    open: bake(paintSkin(lookFor(p.name))),
+    open: live.body ? live.body(p.id, p.name) : bake(paintSkin(lookFor(p.name))),
     shut: null,
     z: 0,
     seat: { x: 0, y: 0, dir: 0, from: { x: 0, y: 0 }, at: "table", taken: false },
@@ -172,16 +177,20 @@ function figure(p: { id: string; name: string; rank?: string | null }, put: Put)
   };
   here.set(p.id, v);
   G.visitors.push(a);
-  const img = new Image();
-  img.addEventListener("load", () => {
-    try {
-      v.open = bake(img);
-      v.shut = null;
-    } catch {
-      // A picture that cannot be read: the look of their own stays.
-    }
-  });
-  img.src = skinOf(p.id);
+  if (live.load) {
+    live.load(v, p.id, p.name);
+  } else {
+    const img = new Image();
+    img.addEventListener("load", () => {
+      try {
+        v.open = bake(img);
+        v.shut = null;
+      } catch {
+        // A picture that cannot be read: the look of their own stays.
+      }
+    });
+    img.src = skinOf(p.id);
+  }
   return v;
 }
 
@@ -393,6 +402,37 @@ interface Wanted {
   pose: (v: Visiting) => void;
 }
 
+function fadeVisitors(dt: number, wanted: ReadonlyMap<string, Wanted>): void {
+  const by = dt / FADE;
+  for (const [id, w] of wanted) if (!here.has(id)) figure(w.who, w.put);
+  for (const [id, v] of here) {
+    const w = wanted.get(id);
+    if (w && samePut(v.put, w.put)) {
+      figure(w.who, w.put);
+      v.a.alpha = Math.min(1, v.a.alpha + by);
+      v.kit = [];
+      w.pose(v);
+      tools.push(...v.kit);
+      continue;
+    }
+    // Wanted somewhere else, or nowhere: out where they are first, as they were.
+    v.a.alpha = Math.max(0, v.a.alpha - by);
+    tools.push(...v.kit);
+    if (v.a.alpha > 0) continue;
+    if (w) {
+      v.put = w.put;
+      v.kit = [];
+      w.pose(v);
+      continue;
+    }
+    here.delete(id);
+    G.visitors = G.visitors.filter((a) => a !== v.a);
+  }
+}
+
+const isQuiet = (v: readonly unknown[], r: readonly unknown[]): boolean =>
+  v.length === 0 && r.length === 0 && here.size === 0;
+
 /**
  * Puts every visitor and dozer where Leaf's list and Leaf's clock (`G.now`) have them, `dt` seconds
  * on for their hops and fades. `awake` is everybody else who may be sitting on one of the town's
@@ -403,13 +443,16 @@ interface Wanted {
  */
 export function stepVisitors(dt: number, awake: readonly Actor[]): void {
   const now = G.now;
-  tools = [];
+  tools.length = 0;
+  const allVisitors = guild.visitors();
+  const allResting = guild.resting();
+  if (isQuiet(allVisitors, allResting)) return;
   for (const v of here.values()) stepPassing(v.a, dt);
   const liveNow = live.ids();
   const wanted = new Map<string, Wanted>();
 
-  const visitors = guild.visitors().filter((w) => !liveNow.has(w.id));
-  const resting = guild.resting().filter((r) => !liveNow.has(r.id));
+  const visitors = allVisitors.filter((w) => !liveNow.has(w.id));
+  const resting = allResting.filter((r) => !liveNow.has(r.id));
   // Who has which spot at each place: those busy there, and those gone from it still there. Nobody
   // new is given a log somebody awake sits on or has set off for.
   const held = (p: Pt): boolean => {
@@ -460,31 +503,7 @@ export function stepVisitors(dt: number, awake: readonly Actor[]): void {
     if (seat) wanted.set(r.id, { who: r, put: { seat }, pose: (v) => asleep(v, seat, r.seen) });
   }
 
-  const by = dt / FADE;
-  for (const [id, w] of wanted) if (!here.has(id)) figure(w.who, w.put);
-  for (const [id, v] of here) {
-    const w = wanted.get(id);
-    if (w && samePut(v.put, w.put)) {
-      figure(w.who, w.put);
-      v.a.alpha = Math.min(1, v.a.alpha + by);
-      v.kit = [];
-      w.pose(v);
-      tools.push(...v.kit);
-      continue;
-    }
-    // Wanted somewhere else, or nowhere: out where they are first, as they were.
-    v.a.alpha = Math.max(0, v.a.alpha - by);
-    tools.push(...v.kit);
-    if (v.a.alpha > 0) continue;
-    if (w) {
-      v.put = w.put;
-      v.kit = [];
-      w.pose(v);
-      continue;
-    }
-    here.delete(id);
-    G.visitors = G.visitors.filter((a) => a !== v.a);
-  }
+  fadeVisitors(dt, wanted);
 }
 
 /** A crate on the ground beside somebody's spot at the Works. */

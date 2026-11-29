@@ -8,17 +8,19 @@
  *
  * The clock only moves in `tick`, so everything timed can be stepped by hand from outside.
  */
+import { dropFigureMirrors } from "@sequoia-leaf/figures/gpu.ts";
 import { unit } from "@sequoia-leaf/kit/dom.ts";
 import { paced } from "@sequoia-leaf/kit/pace.ts";
-import { scope } from "@sequoia-leaf/kit/scope.ts";
+import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import { type Ctx, makeCanvas, must } from "@sequoia-leaf/kit/util.ts";
 import { type Looks, newLooks } from "@sequoia-leaf/raid";
 import { HOME_ROWS } from "@sequoia-leaf/raid/hex.ts";
 
 import { BOARD, halvesOf, quietOf } from "./art/board.ts";
-import { paintPlace } from "./art/place.ts";
-import { paintHalf, type Place, warmGlow } from "./art/table.ts";
+import { paintPlace, warmPlaceSliced } from "./art/place.ts";
+import { dropTableArtGpu, paintHalf, type Place, warmGlow } from "./art/table.ts";
 import { BENCH_H, BENCH_Y, BOARD_H, BOARD_W, GAP, type Pt, ROW } from "./geometry.ts";
+import { gpuPic, nextTick, resetGpuMirrors, setGpuLost } from "./gpu.ts";
 
 export const V = {
   /** Screen pixels to one art pixel, and screen pixels to one CSS pixel. */
@@ -58,6 +60,8 @@ export interface Hooks {
   words(ctx: Ctx, px: number): void;
   /** Things that fly over the interface, in art pixels. Says whether anything was drawn. */
   over(g: Ctx): boolean;
+  /** Quick check for whether `over` has anything to draw this frame, skipping `overBuf` clears when idle. */
+  hasOver?: () => boolean;
   /** The window changed size. */
   resized(): void;
   /** The place and looks the table has now, as Leaf says: read each frame, so the paint never lags them. */
@@ -69,14 +73,17 @@ let view: HTMLCanvasElement | null = null;
 let ctx: Ctx | null = null;
 let overCanvas: HTMLCanvasElement | null = null;
 let overCtx: Ctx | null = null;
-const buf = makeCanvas(320, 200, true);
-const overBuf = makeCanvas(320, 200, true);
+const buffers = {
+  buf: makeCanvas(320, 200, true),
+  overBuf: makeCanvas(320, 200, true),
+};
 let table: HTMLCanvasElement | null = null;
 let tableKey = "";
-/** The board's halves as pictures, by what they are drawn for: planning, and a fight's quiet grooves. */
+/** The board's halves as canonical CPU pictures, GPU-mirrored on draw. */
 const halves = new Map<string, { far: HTMLCanvasElement; near: HTMLCanvasElement }>();
 let overWasDrawn = false;
 let stopped = false;
+const loopState: { loop: ReturnType<typeof paced> | null } = { loop: null };
 
 /** The two halves of the board as pictures, in the cloth on the table; `quiet`, a fight's, with the grooves half gone. */
 export function boardHalves(quiet = false): { far: HTMLCanvasElement; near: HTMLCanvasElement } {
@@ -90,7 +97,28 @@ export function boardHalves(quiet = false): { far: HTMLCanvasElement; near: HTML
       : { far: paintHalf(true, far), near: paintHalf(false, near) };
     halves.set(key, h);
   }
-  return h;
+  return { far: gpuPic(h.far), near: gpuPic(h.near) };
+}
+
+/** Pre-computes layout geometry and paints the initial table & board halves across <= 4 ms slices. */
+export async function warmLayoutSliced(life: Scope): Promise<void> {
+  if (!view || !overCanvas) return;
+  const dpr = window.devicePixelRatio || 1;
+  const cw = Math.max(1, Math.round(window.innerWidth * dpr));
+  const ch = Math.max(1, Math.round(window.innerHeight * dpr));
+  const bottom = document.getElementById("bottom")?.getBoundingClientRect().top ?? window.innerHeight;
+  const z = Math.max(1, Math.floor(Math.min(cw / (BOARD_W + 40), (Math.max(40, bottom) * dpr) / NEEDS)));
+  const p: Place = {
+    w: Math.ceil(cw / z),
+    h: Math.ceil(ch / z),
+    bx: Math.round((Math.ceil(cw / z) - BOARD_W) / 2),
+    by: Math.floor((bottom * dpr) / z) - 4 - BENCH_H - BENCH_Y,
+  };
+  await warmPlaceSliced(p, hooks?.looks() ?? newLooks(), life);
+  await nextTick(life);
+  boardHalves(false);
+  await nextTick(life);
+  boardHalves(true);
 }
 
 /** How far the warm pool over the board reaches. */
@@ -170,9 +198,9 @@ export function layout(): void {
   V.bx = Math.round((V.w - BOARD_W) / 2);
   V.by = Math.floor((bottom * dpr) / z) - 4 - BENCH_H - BENCH_Y;
   V.wordPx = Math.max(1, Math.round(unit() * dpr * (dpr >= 2 ? 0.75 : 1)));
-  for (const b of [buf, overBuf]) {
-    b.c.width = V.w;
-    b.c.height = V.h;
+  for (const b of [buffers.buf, buffers.overBuf]) {
+    if (b.c.width !== V.w) b.c.width = V.w;
+    if (b.c.height !== V.h) b.c.height = V.h;
     b.g.imageSmoothingEnabled = false;
   }
   // Where the middle of the board is on the page, for whatever is laid over it; a card's sheet stops above the stall.
@@ -197,16 +225,30 @@ export function tick(dt: number): void {
   hooks?.step(dt);
 }
 
+function resetStageBuffers(): void {
+  const w = Math.max(1, V.w);
+  const h = Math.max(1, V.h);
+  buffers.buf = makeCanvas(w, h, true);
+  buffers.overBuf = makeCanvas(w, h, true);
+}
+
+function ensureStageBuffers(): typeof buffers {
+  if (buffers.buf.g.isContextLost?.() || buffers.overBuf.g.isContextLost?.()) resetStageBuffers();
+  return buffers;
+}
+
 export function render(): void {
   if (!ctx || !view || !hooks) return;
+  const { buf, overBuf } = ensureStageBuffers();
   const g = buf.g;
   repaint();
-  if (table) g.drawImage(table, 0, 0);
+  if (table) g.drawImage(gpuPic(table), 0, 0);
   hooks.draw(g);
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(buf.c, 0, 0, buf.c.width * V.z, buf.c.height * V.z);
   hooks.words(ctx, V.wordPx);
   if (!overCtx || !overCanvas) return;
+  if (!overWasDrawn && hooks.hasOver && !hooks.hasOver()) return;
   overBuf.g.clearRect(0, 0, overBuf.c.width, overBuf.c.height);
   const drawn = hooks.over(overBuf.g);
   if (drawn || overWasDrawn) {
@@ -244,18 +286,47 @@ export function bench(): number {
   return (performance.now() - t0) / 100;
 }
 
-/** Takes the two canvases and starts drawing. */
-export function open(h: Hooks): void {
+/** Drops cached GPU mirrors and recreates offscreen buffers after a 2D canvas context loss. */
+function onContextReset(): void {
+  resetGpuMirrors();
+  dropTableArtGpu();
+  dropFigureMirrors();
+  resetStageBuffers();
+}
+
+/** Lays out the stage and starts the frame loop (when opened with `defer = true`). */
+export function begin(): void {
+  layout();
+  loopState.loop?.wake();
+}
+
+/** Takes the two canvases and starts drawing unless `defer` is set (in which case call `begin()`). */
+export function open(h: Hooks, defer = false): void {
   hooks = h;
   view = must(document.querySelector<HTMLCanvasElement>("#view"), "the table's canvas");
   ctx = must(view.getContext("2d"), "2d context");
   overCanvas = must(document.querySelector<HTMLCanvasElement>("#over"), "the canvas over the interface");
   overCtx = must(overCanvas.getContext("2d"), "2d context");
+  const life = scope();
+  for (const c of [view, overCanvas]) {
+    life.on(c, "contextlost", () => {
+      setGpuLost(true);
+      onContextReset();
+    });
+    life.on(c, "contextrestored", () => {
+      setGpuLost(false);
+      onContextReset();
+      if (stopped) render();
+    });
+  }
+  life.on(document, "visibilitychange", () => {
+    if (!document.hidden) onContextReset();
+  });
   let waiting = 0;
   window.addEventListener("resize", () => {
     window.clearTimeout(waiting);
     waiting = window.setTimeout(layout, 60);
   });
-  layout();
-  paced(scope(), frame).wake();
+  loopState.loop = paced(life, frame);
+  if (!defer) begin();
 }

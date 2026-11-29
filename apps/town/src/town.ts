@@ -15,8 +15,10 @@ import { stretchOf } from "@sequoia-leaf/town/stretch.ts";
 
 import { goSit, onScreen, sitsOn } from "./actors.ts";
 import { csfx } from "./campsfx.ts";
+import { pickLanterns } from "./draw-helpers.ts";
 import { bit, burst, float, flutter, puff, ring, sparkle } from "./fx.ts";
 import { type Actor, G, hooks, SEATS, SEED, today } from "./game.ts";
+import { memo2 } from "./gpu.ts";
 import { ask, doNow, ok, town } from "./leaf.ts";
 import { type Light, makeProp, type Prop, propUnder } from "./props.ts";
 import type { Sprite } from "./sprites.ts";
@@ -30,8 +32,6 @@ export function add(kind: Thing, sprite: Sprite | null, x: number, y: number, o:
   props.push(p);
   return p;
 }
-
-/** A light that stays where it is, flickering at its own `phase`. */
 export function light(x: number, y: number, r: number, power: number, phase: number): Light {
   const l = { x, y, r, power, boost: 0, phase };
   lights.push(l);
@@ -75,19 +75,20 @@ export const BANNERS: readonly (readonly [string, string])[] = [
 
 export const banner = { x: piece("banner-pole").x, y: piece("banner-pole").y, flutter: 0 };
 
+const flownMemo = memo2((now: number, moments: ReturnType<typeof hooks.deeds>["moments"]) =>
+  bannerAt(
+    moments.flatMap((m) =>
+      m.kind === "war" ? [{ land: m.what || "new ground", happened: m.happened, at: m.at }] : [],
+    ),
+    now,
+  ),
+);
+
 /**
  * The banner by Leaf's clock (`now`): whose it is, how far up the pole and when it is at the top
  * (`bannerAt`, from the guild's wars), null before any.
  */
-export const flown = (now = G.now): ReturnType<typeof bannerAt> =>
-  bannerAt(
-    hooks
-      .deeds()
-      .moments.flatMap((m) =>
-        m.kind === "war" ? [{ land: m.what || "new ground", happened: m.happened, at: m.at }] : [],
-      ),
-    now,
-  );
+export const flown = (now = G.now): ReturnType<typeof bannerAt> => flownMemo(now, hooks.deeds().moments);
 
 /** The lantern tree, and where in it a lantern hangs, from the middle of its foot. */
 export const tree = { x: piece("lantern-tree").x, y: piece("lantern-tree").y, shakeAt: -9 };
@@ -106,20 +107,17 @@ export const DRIFT = 9000;
 
 /** The lanterns by Leaf's clock: one for each raid today, each hung `HOME.hang` after its party began. */
 const raised = (): ReturnType<typeof today> => today("party", HOME.hang);
+const lanternsMemo = memo2((_now: number, _deeds: unknown) => {
+  const { n, at } = raised();
+  return pickLanterns(SLOTS, n, at);
+});
 
 /**
  * The lanterns hanging, as many as the tree has places for, the newest: each in the next place
  * round the tree by its number in the day (`n`), with when it went up (0 for one from before the
  * page). One that took an older one's place has let that one go.
  */
-export function lanterns(): { n: number; at: Pt; hung: number }[] {
-  const { n: all, at: ups } = raised();
-  return SLOTS.flatMap((_, k) => {
-    const n = all - Math.min(all, SLOTS.length) + k;
-    const at = SLOTS[n % SLOTS.length];
-    return at && n < all ? [{ n, at, hung: ups[n - (all - ups.length)] ?? 0 }] : [];
-  });
-}
+export const lanterns = (): { n: number; at: Pt; hung: number }[] => lanternsMemo(G.now, hooks.deeds());
 
 export const chest = { openUntil: 0 };
 
@@ -187,12 +185,10 @@ interface Str {
 }
 export const BULBS = [GOLD[2], SKY[5], CREAM, SKY[4]] as const;
 
-/** A string of lights by its wire, with a bulb on every seventh pixel of it from the fourth. */
 function strung(w: Pt[]): Str {
   const bulbs = w.filter((_, i) => i % 7 === 3).map((p, k) => ({ x: p.x, y: p.y + 1, c: k % BULBS.length }));
   return { wire: w, bulbs, chase: -9 };
 }
-/** The strings of lights, slung between the shops, the gate, the posts and the great trunks. */
 export const strings: Str[] = STRINGS.map((s) => strung(wire(s)));
 
 // ---------- what touching things does ----------
@@ -719,14 +715,16 @@ export function stepTown(dt: number, walkers: readonly Actor[]): void {
  * member, or another in the room) or a member Leaf lists at the table, standing by it. Each move
  * is heard.
  */
+function atTable(list: readonly Actor[]): boolean {
+  for (const a of list) {
+    if (a.away || a.moving || a.dozing !== null) continue;
+    if (a.doing === "table" || SEATS.some((s) => s.at === "table" && sitsOn(a, s))) return true;
+  }
+  return false;
+}
+
 function stepTable(walkers: readonly Actor[]): void {
-  const played = [...walkers, ...G.visitors].some(
-    (a) =>
-      !a.away &&
-      !a.moving &&
-      a.dozing === null &&
-      (a.doing === "table" || SEATS.some((s) => s.at === "table" && sitsOn(a, s))),
-  );
+  const played = atTable(walkers) || atTable(G.visitors);
   table.played = played;
   const moved = played ? boardAt(SEED, G.now).moved?.at : undefined;
   if (moved === undefined || moved === table.moved) return;

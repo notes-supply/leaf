@@ -11,13 +11,13 @@ import type { Currency } from "@sequoia-leaf/kit/purse.ts";
 import { type PurseBar, purseBar } from "@sequoia-leaf/kit/pursebar.ts";
 import { whole } from "@sequoia-leaf/kit/say.ts";
 import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
-import { faceFor, facesCame } from "@sequoia-leaf/kit/skin.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { tip, tipOff } from "@sequoia-leaf/kit/tip.ts";
 import { pick, type Pt } from "@sequoia-leaf/kit/util.ts";
 import { DOING, type Doing } from "@sequoia-leaf/town/folk.ts";
 
 import { hop, say } from "./actors.ts";
+import { faceFor, facesCame, flushOutsideDoor } from "./faces.ts";
 import { type Actor, after, G, hooks, show, watch } from "./game.ts";
 import type { Count, Me, Tone } from "./guild.ts";
 import { span } from "./letter.ts";
@@ -103,6 +103,7 @@ export const purseAt = (kind: Currency): Pt => purse?.at(kind) ?? { x: 30, y: 30
 // ---------- the guild feed ----------
 
 const waiting: (readonly [string, Tone])[] = [];
+const feedState: { life: Scope | null } = { life: null };
 let quiet = false;
 
 export function feed(text: string, tone: Tone = "gold"): void {
@@ -115,12 +116,14 @@ export function feed(text: string, tone: Tone = "gold"): void {
   const row = el("div", tone === "gold" ? "k-toast" : `k-toast ${tone}`, { text });
   f.append(row);
   while (f.children.length > 3) f.firstElementChild?.remove();
-  setTimeout(() => {
+  feedState.life ??= scope();
+  const life = feedState.life;
+  life.after(11000, () => {
     row.classList.add("gone");
-  }, 11000);
-  setTimeout(() => {
+  });
+  life.after(12000, () => {
     row.remove();
-  }, 12000);
+  });
 }
 
 /**
@@ -134,6 +137,8 @@ export function hush(on: boolean): void {
     tipOff();
     return;
   }
+  flushOutsideDoor();
+  refresh?.();
   for (const [text, tone] of waiting.splice(0)) feed(text, tone);
 }
 
@@ -219,6 +224,7 @@ export function openPanel(spec: PanelSpec): void {
   G.panel = spec.id;
   p.dataset.panel = spec.id;
   p.hidden = true;
+  dirtyCovered();
   p.replaceChildren();
   const x = el(
     "button",
@@ -232,6 +238,7 @@ export function openPanel(spec: PanelSpec): void {
   refresh = spec.build(body, life);
   refresh?.();
   p.hidden = false;
+  dirtyCovered();
   replay(p, "slide");
   sfx.open();
   markDock();
@@ -249,6 +256,7 @@ export function closePanel(): void {
   const back = p.contains(document.activeElement) || document.activeElement === document.body ? opener : null;
   opener = null;
   p.hidden = true;
+  dirtyCovered();
   p.replaceChildren();
   if (back?.isConnected) back.focus({ preventScroll: true });
   refresh = null;
@@ -260,6 +268,16 @@ export function closePanel(): void {
   markDock();
 }
 
+const coverCache: { dirty: boolean; box: { top: number; left: number; under: boolean } | null } = {
+  dirty: true,
+  box: null,
+};
+
+/** Marks the cached panel/tray bounds stale (called on panel toggle or window/element resize). */
+export function dirtyCovered(): void {
+  coverCache.dirty = true;
+}
+
 /**
  * What the open panel, or else the tray, covers of the page, so the camera can keep the member
  * clear of it: everything below `top` when it lies along the bottom (`under`), else everything
@@ -267,8 +285,16 @@ export function closePanel(): void {
  */
 export function covered(): { top: number; left: number; under: boolean } | null {
   const tray = $("tray");
-  const box = G.panel ? $("panel").getBoundingClientRect() : tray.hidden ? null : tray.getBoundingClientRect();
-  return box && { top: box.top, left: box.left, under: !G.panel || box.width > window.innerWidth * 0.7 };
+  if (!G.panel && tray.hidden) {
+    coverCache.box = null;
+    coverCache.dirty = false;
+    return null;
+  }
+  if (!coverCache.dirty) return coverCache.box;
+  coverCache.dirty = false;
+  const box = G.panel ? $("panel").getBoundingClientRect() : tray.getBoundingClientRect();
+  coverCache.box = { top: box.top, left: box.left, under: !G.panel || box.width > window.innerWidth * 0.7 };
+  return coverCache.box;
 }
 
 /** Brings the open panel up to date now. */
@@ -530,8 +556,11 @@ export function initHud(gear: HTMLElement): void {
   refreshFace();
 
   hooks.feed = feed;
+  const hudScope = scope();
+  hudScope.observe($("panel"), "size", dirtyCovered);
+  hudScope.observe($("tray"), "size", dirtyCovered);
   watch(() => {
-    refresh?.();
+    if (!quiet) refresh?.();
   });
 }
 

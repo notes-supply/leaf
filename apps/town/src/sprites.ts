@@ -7,6 +7,7 @@ import { BOARD } from "@sequoia-leaf/town/clock.ts";
 import type { PlaceId } from "@sequoia-leaf/town/map/rows.ts";
 
 import { drawFern } from "./ground.ts";
+import { placeIcon } from "./placeicons.ts";
 
 export interface Sprite {
   c: HTMLCanvasElement;
@@ -870,162 +871,8 @@ function paperLantern(col: string, core: string): Sprite {
 
 // ---------- icons for the buttons ----------
 
-const ICON_ROWS: Readonly<Record<PlaceId, readonly string[]>> = {
-  treasury: [
-    ".....yy.....",
-    ".y...yy...y.",
-    "..y......y..",
-    "....yyyy....",
-    "...yYYYYy...",
-    "yy.yYwwYy.yy",
-    "yy.yYwwYy.yy",
-    "...yYYYYy...",
-    "....yyyy....",
-    "..y......y..",
-    ".y...yy...y.",
-    ".....yy.....",
-  ],
-  grove: [
-    "......w.....",
-    ".....wYw....",
-    "......w.....",
-    "............",
-    ".ll......ll.",
-    "lGGl....lGGl",
-    "lGGGl..lGGGl",
-    ".lGGGllGGGl.",
-    "...lGGGGl...",
-    ".....GG.....",
-    ".....bb.....",
-    "....ssss....",
-  ],
-  quests: [
-    ".oooooooooo.",
-    "owwwwwwwwwwo",
-    ".owwwrrwwwo.",
-    "..wwwrrwww..",
-    "..wwwrrwww..",
-    "..wwwrrwww..",
-    "..wwwrrwww..",
-    "..wwwwwwww..",
-    "..wwwrrwww..",
-    ".owwwwwwwwo.",
-    "owwwwwwwwwwo",
-    ".oooooooooo.",
-  ],
-  // Four strokes and one across them: the old way of counting.
-  tally: [
-    "............",
-    "..w.w.w.w.y.",
-    "..w.w.w.wy..",
-    "..w.w.w.y...",
-    "..w.w.wyw...",
-    "..w.w.y.w...",
-    "..w.wyw.w...",
-    "..w.y.w.w...",
-    "..wyw.w.w...",
-    "..y.w.w.w...",
-    ".yw.w.w.w...",
-    "............",
-  ],
-  market: [
-    ".nnnnnnnnnn.",
-    "rrwwrrwwrrww",
-    "rrwwrrwwrrww",
-    "rrwwrrwwrrww",
-    ".r.ww.rr.ww.",
-    ".n........n.",
-    ".n..y.p...n.",
-    ".nNNNNNNNNn.",
-    ".nBBBBBBBBn.",
-    ".nBBBBBBBBn.",
-    ".nBBBBBBBBn.",
-    ".n........n.",
-  ],
-  works: [
-    "....yyyy....",
-    ".yy.yyyy.yy.",
-    ".yyyyyyyyyy.",
-    "..yyyooyyy..",
-    "yyyyo..oyyyy",
-    "yyyo....oyyy",
-    "yyyo....oyyy",
-    "yyyyo..oyyyy",
-    "..yyyooyyy..",
-    ".yyyyyyyyyy.",
-    ".yy.yyyy.yy.",
-    "....yyyy....",
-  ],
-  table: [
-    "...nnnnnn...",
-    "..nccccccn..",
-    ".ncccrrcccn.",
-    "ncccrrrrcccn",
-    "ncccrwwrcccn",
-    "ncccrrrrcccn",
-    "nccCRRRRCccn",
-    "ncccccccyycn",
-    ".ncGGccyyYn.",
-    "..nGGccyyn..",
-    "...nnnnnn...",
-    "....bbbb....",
-  ],
-  fire: [
-    ".....r......",
-    "....rr......",
-    "....rrr..r..",
-    "...rrrr.rr..",
-    "..rryrrrrr..",
-    "..ryyyrrrr..",
-    ".rryyyyyrr..",
-    ".rryywyyrrr.",
-    ".rryywwyyrr.",
-    "..rywwwyyr..",
-    ".bbbbbbbbbb.",
-    "bbnnbbbnnbbb",
-  ],
-  pond: [
-    "............",
-    "rr........rr",
-    "r.r......r.r",
-    ".rr.w..w.rr.",
-    "..rrrrrrrr..",
-    ".rrrrrrrrrr.",
-    ".rrrrrrrrrr.",
-    "..RrrrrrrR..",
-    ".R.R....R.R.",
-    "R..R....R..R",
-    "............",
-    ".uuUuu.uuUu.",
-  ],
-  camp: [
-    ".....nn.....",
-    "....nccn....",
-    "....cccc....",
-    "...cccccc...",
-    "...ccbbcc...",
-    "..cccbbccc..",
-    "..ccbbbbcc..",
-    ".cccbbbbccc.",
-    ".ccbbbbbbcc.",
-    "cccbbbbbbccc",
-    "GGGGGGGGGGGG",
-    ".GG.GGGG.GG.",
-  ],
-};
-
-const icons = new Map<PlaceId, HTMLCanvasElement>();
 /** A place's own picture, for its dock button and the head of its panel. Each call gives a new copy. */
-export function icon(name: PlaceId): HTMLCanvasElement {
-  let c = icons.get(name);
-  if (!c) {
-    c = outlined(bitmap(ICON_ROWS[name], PAL), INK);
-    icons.set(name, c);
-  }
-  const copy = makeCanvas(c.width, c.height);
-  copy.g.drawImage(c, 0, 0);
-  return copy.c;
-}
+export const icon = (name: PlaceId): HTMLCanvasElement => placeIcon(name, PAL);
 
 // ---------- the set ----------
 
@@ -1069,27 +916,34 @@ export interface Sprites {
   lanterns: Sprite[];
 }
 
-export function makeSprites(): Sprites {
-  const t = treasury();
+function smallSprites(): Pick<
+  Sprites,
+  | "log"
+  | "stump"
+  | "shortLog"
+  | "pieces"
+  | "bench"
+  | "fireRing"
+  | "barrel"
+  | "crate"
+  | "box"
+  | "chest"
+  | "chestOpen"
+  | "pile"
+  | "mushroom"
+  | "mushlet"
+  | "flowers"
+  | "reeds"
+  | "lily"
+  | "lilyBloom"
+  | "crab"
+  | "bang"
+  | "lanterns"
+> {
   return {
-    treasury: t.body,
-    counter: t.counter,
-    works: works(),
-    gate: gate(),
-    grove: grove(),
-    signpost: signpost(),
-    board: board(),
-    stalls: [stall(0), stall(1), stall(2)],
-    post: post(),
-    pole: pole(),
-    tree: lanternTree(),
-    bushes: [bush(18, 12, 301), bush(24, 15, 302), bush(14, 10, 303)],
-    rocks: [rock(13, 9, 311), rock(8, 6, 312), rock(17, 11, 313)],
-    ferns: [fern(8, 321), fern(10, 322), fern(7, 323)],
     log: log(),
     stump: stump(),
     shortLog: shortLog(),
-    greatStump: greatStump(),
     pieces: [
       piece("#f4a08c", SKY[5], "#b0483a"),
       piece(GOLD[2], GOLD[1], GOLD[0]),
@@ -1114,5 +968,69 @@ export function makeSprites(): Sprites {
     crab: [bm(CRAB_A, 4, 6), bm(CRAB_B, 4, 6)],
     bang: bm(BANG, 1, 8),
     lanterns: [paperLantern(GOLD[1], GOLD[2]), paperLantern(SKY[5], GOLD[1]), paperLantern(SKY[4], GOLD[2])],
+  };
+}
+
+export function makeSprites(): Sprites {
+  const t = treasury();
+  return {
+    treasury: t.body,
+    counter: t.counter,
+    works: works(),
+    gate: gate(),
+    grove: grove(),
+    signpost: signpost(),
+    board: board(),
+    stalls: [stall(0), stall(1), stall(2)],
+    post: post(),
+    pole: pole(),
+    tree: lanternTree(),
+    bushes: [bush(18, 12, 301), bush(24, 15, 302), bush(14, 10, 303)],
+    rocks: [rock(13, 9, 311), rock(8, 6, 312), rock(17, 11, 313)],
+    ferns: [fern(8, 321), fern(10, 322), fern(7, 323)],
+    greatStump: greatStump(),
+    ...smallSprites(),
+  };
+}
+
+/** Builds the town sprites across short tasks so first load stays well under the frame budget. */
+export async function makeSpritesSliced(pause: () => Promise<void>): Promise<Sprites> {
+  const t = treasury();
+  await pause();
+  const wk = works();
+  await pause();
+  const gt = gate();
+  const gv = grove();
+  const sp = signpost();
+  const bd = board();
+  await pause();
+  const stalls = [stall(0), stall(1), stall(2)];
+  await pause();
+  const tr = lanternTree();
+  const gs = greatStump();
+  const pt = post();
+  const pl = pole();
+  await pause();
+  const bushes = [bush(18, 12, 301), bush(24, 15, 302), bush(14, 10, 303)];
+  const rocks = [rock(13, 9, 311), rock(8, 6, 312), rock(17, 11, 313)];
+  const ferns = [fern(8, 321), fern(10, 322), fern(7, 323)];
+  await pause();
+  return {
+    treasury: t.body,
+    counter: t.counter,
+    works: wk,
+    gate: gt,
+    grove: gv,
+    signpost: sp,
+    board: bd,
+    stalls,
+    post: pt,
+    pole: pl,
+    tree: tr,
+    bushes,
+    rocks,
+    ferns,
+    greatStump: gs,
+    ...smallSprites(),
   };
 }

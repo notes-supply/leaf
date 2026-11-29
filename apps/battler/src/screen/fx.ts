@@ -11,6 +11,7 @@ import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
 import { clamp, type Ctx, lerp } from "@sequoia-leaf/kit/util.ts";
 
 import type { Pt } from "./geometry.ts";
+import { gpuPic } from "./gpu.ts";
 import { keepNewest, sparksFor } from "./playback.ts";
 import { V } from "./stage.ts";
 
@@ -218,11 +219,18 @@ export function fly(
 
 // ---------- every moment ----------
 
-/** Ages everything in a list by `dt`, dropping what has had its time. */
+/** Ages everything in a list by `dt`, compacting expired entries in place without allocating. */
 function age(list: { life: number; ttl: number }[], dt: number): void {
-  for (const x of list) x.life += dt;
-  const kept = list.filter((x) => x.life < x.ttl);
-  if (kept.length < list.length) list.splice(0, list.length, ...kept);
+  const n = list.length;
+  if (n === 0) return;
+  let w = 0;
+  for (let i = 0; i < n; i++) {
+    const x = list[i];
+    if (!x) continue;
+    x.life += dt;
+    if (x.life < x.ttl) list[w++] = x;
+  }
+  list.length = w;
 }
 
 export function stepFx(real: number): void {
@@ -239,7 +247,11 @@ export function stepFx(real: number): void {
     b.x += b.vx * dt;
     b.y += b.vy * dt;
   }
-  for (const list of [bits, rings, floaters, pics, streaks]) age(list, dt);
+  age(bits, dt);
+  age(rings, dt);
+  age(floaters, dt);
+  age(pics, dt);
+  age(streaks, dt);
   for (let i = flyers.length - 1; i >= 0; i--) {
     const f = flyers[i];
     if (!f || V.t < f.t0 + f.dur) continue;
@@ -294,7 +306,7 @@ function drawPic(g: Ctx, p: Pic): void {
   } else if (p.how === "rise") dy = -Math.round(8 * (1 - (1 - k) * (1 - k)));
   else if (p.how === "bounce") dy = Math.round(-Math.sin(Math.min(1, k * 1.4) * Math.PI) * 8 + k * 6);
   g.globalAlpha = clamp((1 - k) * 4, 0, 1);
-  g.drawImage(p.pic, Math.round(V.bx + p.x - w / 2), Math.round(V.by + p.y - h / 2 + dy), w, h);
+  g.drawImage(gpuPic(p.pic), Math.round(V.bx + p.x - w / 2), Math.round(V.by + p.y - h / 2 + dy), w, h);
 }
 function drawStreak(g: Ctx, s: Streak): void {
   const k = s.life / s.ttl;
@@ -333,6 +345,9 @@ export function wordsFx(ctx: Ctx, px: number): void {
   ctx.globalAlpha = 1;
 }
 
+/** Whether any item is currently flying over the interface. */
+export const hasFlyers = (): boolean => flyers.length > 0;
+
 /** The things in flight, drawn over the interface. Says whether there were any. */
 export function drawFlyers(g: Ctx): boolean {
   let any = false;
@@ -345,7 +360,7 @@ export function drawFlyers(g: Ctx): boolean {
     const e = k * k * (3 - 2 * k);
     const x = lerp(f.from.x, f.to.x, e);
     const y = lerp(f.from.y, f.to.y, e) - Math.sin(k * Math.PI) * f.arc;
-    g.drawImage(f.pic, Math.round(V.bx + x - f.pic.width / 2), Math.round(V.by + y - f.pic.height / 2));
+    g.drawImage(gpuPic(f.pic), Math.round(V.bx + x - f.pic.width / 2), Math.round(V.by + y - f.pic.height / 2));
     any = true;
   }
   return any;
