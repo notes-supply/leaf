@@ -132,6 +132,7 @@ async function motion(hz: number) {
   };
   async function draw(part: string): Promise<void> {
     const before = reads;
+    const face = deck.open?.glance;
     opened.advance(1 / hz, null);
     opened.draw(performance.now());
     const changed = reads !== before;
@@ -159,7 +160,10 @@ async function motion(hz: number) {
             "anchor " +
               JSON.stringify({ r: [r.x, r.y, r.width, r.height], box, ref: expected, style: node.style.cssText }),
           );
-        if (node === prev && ref === expected && changed) stableReads++;
+        if (node === prev && ref === expected && changed && face === deck.open?.glance) {
+          stableReads++;
+          check("unchanged card measured");
+        }
       }
     }
     ref = expected;
