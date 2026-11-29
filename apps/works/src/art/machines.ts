@@ -8,10 +8,9 @@ import { BARK, CREAM, GOLD, GREEN, INK, PAPER, SKY, STONE, WATER } from "@sequoi
 import { bitmap, ell, flipped, outlined, paint, R, rgb, shingles } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, hash, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-import { STUDS_AT } from "./belts.ts";
+import { STUDS_AT, studStyle } from "./belts.ts";
 import { starClad } from "./grade4.ts";
 import { type Hat, HATS } from "./hats.ts";
-import type { Machines } from "./machine-art.ts";
 import { bm, CLAY, DARK, IRON, PAL, spr, type Sprite } from "./pal.ts";
 
 type Canvas = HTMLCanvasElement;
@@ -949,6 +948,70 @@ const pennant = (west: boolean): Sprite => {
 
 // ---------- the set ----------
 
+export interface Machines {
+  /** gnome[hat][pose]. */
+  gnome: Sprite[][];
+  gnomeLeft: Sprite[][];
+  /** waddle[hat][carrying ? 1 : 0][step]: a gnome walking, two steps, empty-handed or with his arms up. */
+  waddle: Sprite[][][];
+  /** The rake a gatherer of the second grade keeps stood beside him, and the same on his other side. */
+  rake: Sprite;
+  rakeLeft: Sprite;
+  basket: Canvas;
+  /** The wheelbarrow a gatherer of the third grade has in his basket's place, its handles to the left, and turned. */
+  barrow: Canvas;
+  barrowLeft: Canvas;
+  /**
+   * What has a grade is drawn in two looks, `[0]` as the first grade and `[1]` with the brass of the
+   * second and third (`lookOf`). Each mill face, cold first and then the steps of its work:
+   * saw[look][step].
+   */
+  saw: Sprite[][];
+  kiln: Sprite[][];
+  press: Sprite[][];
+  bench: Sprite[][];
+  /** workshop[look][lit ? 1 : 0][step]. */
+  workshop: Sprite[][][];
+  /** study[look][state]: unlit, lit with nothing to study, and the three steps of a page turned. */
+  study: Sprite[][];
+  /** stop[cart]: its cart waiting empty, waiting with a load, rolling under, gone, and coming back. */
+  stop: Sprite[];
+  /** pylon[tall ? 1 : 0][light: 0 out, 1 dim, 2 bright]. */
+  pylon: Sprite[][];
+  wheel: Sprite[];
+  boiler: Sprite[];
+  /** hood[look][side], with a fourth look for the fourth grade (`grade4.ts`). */
+  hood: Sprite[][];
+  /** splitter[dir] and joiner[dir]: what marks the tile, pointing each way. */
+  splitter: Canvas[];
+  joiner: Canvas[];
+  /** heads[way][dir]: one arrowhead of a splitter pointing `dir`, by itself: the way ahead, to the left, to the right. */
+  heads: Canvas[][];
+  vane: Canvas[];
+  /** pointer[dir], dim and bright. */
+  pointer: Canvas[];
+  pointerLit: Canvas[];
+  /** crate[big ? 1 : 0][open ? 1 : 0]. */
+  crate: Sprite[][];
+  depot: Sprite;
+  /** The depot's brass flywheel, for when the plan is bought. */
+  fly: Canvas[];
+  flag: Sprite[];
+  /** pennant[side]: a splitter's flag on the way it puts first, standing on that side of its tile (`FLAG_AT`). */
+  pennant: Sprite[];
+  gate: Sprite;
+  fenceAcross: Sprite;
+  fenceDown: Sprite;
+  /**
+   * The mark every piece of the second grade wears in the top-left corner of its tile, the two of the
+   * third and the three of the fourth: pips[0], pips[1] and pips[2]. A belt has the same mark as part of its tile (`belts.ts`); a
+   * splitter, joiner or sorter has it laid over its arrowheads or its board.
+   */
+  pips: Canvas[];
+  /** The same marks, each on a tile of its own and clear but for it: laid over many tiles in one go. */
+  tilePips: Canvas[];
+}
+
 /**
  * Which of a graded piece's looks a grade is drawn in: wood, wood with brass, iron with brass, or for
  * a tunnel and a gatherer, the only kinds with a fourth grade that have looks, dark iron with lilac.
@@ -962,22 +1025,21 @@ const LOOKS = [1, 2, 3] as const;
  * belt's tile and every other graded piece use the same.
  */
 export const PIP = { rows: ["kkkk", "kyok", "kook", "kkkk"] } as const;
-/** The mark of a grade as a small picture, or nothing for the first. */
-function pips(count: number): Canvas {
+/** The mark of a grade (`marks` 1..8, for grades 2..9) as a small picture, matching `belts.ts`'s `studStyle`. */
+function pips(marks: number): Canvas {
+  const { count, hi, lo } = studStyle(marks);
   const at = STUDS_AT.slice(0, count);
   const { c, g } = makeCanvas(4 + Math.max(...at.map(([x]) => x)), 4 + Math.max(...at.map(([, y]) => y)));
-  const one = bitmap(PIP.rows, PAL);
-  for (const [x, y] of at) g.drawImage(one, x, y);
+  for (const [x, y] of at) g.drawImage(bitmap(PIP.rows, { k: INK, y: hi, o: lo }), x, y);
   return c;
 }
 
 const mirror = (s: Sprite): Sprite => ({ c: flipped(s.c), ax: s.c.width - s.ax, ay: s.ay });
 
-export function* makeMachines(): Generator<void, Machines> {
+export function makeMachines(): Machines {
   const poses = [0, 1, 2, 3, 4];
   const gnomes = HATS.map((hat) => poses.map((p) => gnome(hat, p)));
-  yield;
-  const workers = {
+  return {
     gnome: gnomes,
     gnomeLeft: gnomes.map((row) => row.map(mirror)),
     waddle: HATS.map((hat) => [0, 3].map((pose) => [gnome(hat, pose, 1), gnome(hat, pose, 2)])),
@@ -986,25 +1048,16 @@ export function* makeMachines(): Generator<void, Machines> {
     basket: outlined(bitmap(BASKET, PAL), INK),
     barrow: outlined(bitmap(BARROW, PAL), INK),
     barrowLeft: flipped(outlined(bitmap(BARROW, PAL), INK)),
-  };
-  yield;
-  const tools = {
     saw: LOOKS.map((grade) => [0, 1, 2].map((s) => saw(s, grade))),
     kiln: LOOKS.map((grade) => [0, 1, 2, 3].map((s) => kiln(s, grade))),
     press: LOOKS.map((grade) => [0, 1, 2].map((s) => press(s, grade))),
     bench: LOOKS.map((grade) => [0, 1, 2].map((s) => bench(s, grade))),
-  };
-  yield;
-  const buildings = {
     workshop: LOOKS.map((grade) => [false, true].map((lit) => [0, 1].map((s) => workshop(lit, s, grade)))),
     study: LOOKS.map((grade) => [0, 1, 2, 3, 4].map((state) => study(state, grade))),
     stop: [0, 1, 2, 3, 4].map(stop),
     pylon: [false, true].map((tall) => [0, 1, 2].map((l) => pylon(tall, l))),
     wheel: [0, 1, 2, 3].map(wheel),
     boiler: [0, 1, 2].map(boiler),
-  };
-  yield;
-  const belts = {
     hood: [...LOOKS, 4].map((grade) => [0, 1, 2, 3].map((side) => hood(side, grade))),
     splitter: eachWay(SPLITTER),
     joiner: eachWay(JOINER),
@@ -1014,13 +1067,6 @@ export function* makeMachines(): Generator<void, Machines> {
     vane: [0, 1, 2, 3].map(vane),
     pointer: [0, 1, 2, 3].map((d) => pointer(d, false)),
     pointerLit: [0, 1, 2, 3].map((d) => pointer(d, true)),
-  };
-  yield;
-  return {
-    ...workers,
-    ...tools,
-    ...buildings,
-    ...belts,
     crate: [false, true].map((big) => [false, true].map((open) => crate(big, open))),
     depot: depot(),
     fly: [0, 1, 2, 3].map((s) => outlined(wheelPic(s, GOLD[1], GOLD[0], GOLD[0], CREAM, DEPOT.wheelR), INK)),
@@ -1029,10 +1075,10 @@ export function* makeMachines(): Generator<void, Machines> {
     gate: gate(),
     fenceAcross: fence(true),
     fenceDown: fence(false),
-    pips: [1, 2, 3].map(pips),
-    tilePips: [1, 2, 3].map((count) => {
+    pips: [1, 2, 3, 4, 5, 6, 7, 8].map(pips),
+    tilePips: [1, 2, 3, 4, 5, 6, 7, 8].map((marks) => {
       const { c, g } = makeCanvas(16, 16);
-      g.drawImage(pips(count), 0, 0);
+      g.drawImage(pips(marks), 0, 0);
       return c;
     }),
   };

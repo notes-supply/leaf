@@ -22,10 +22,10 @@ export const GRADE_4_RESEARCH: readonly ResearchInfo[] = [
   {
     id: "lines4",
     tier: 7,
-    name: "Fourth-grade lines",
-    what: `Unlocks grade 4 belts, tunnels, splitters, joiners and sorters: ${perMinute(600, "items")}.`,
+    name: "Star-iron lines",
+    what: `Unlocks grade 8 belts, tunnels, splitters, joiners and sorters: ${perMinute(1800, "items")}.`,
     cost: { star: 20000 },
     needs: ["starfolio"],
-    unlocks: { grades: { belt: 4, tunnel: 4, splitter: 4, joiner: 4, sorter: 4 } },
+    unlocks: { grades: { belt: 8, tunnel: 8, splitter: 8, joiner: 8, sorter: 8 } },
   },
 ];

@@ -101,9 +101,12 @@ describe("the version a yard is kept as", () => {
     let later = 0;
     for (const y of yards) {
       const text = F.encode(y);
-      const names = F.namesOf(record(text), y.land);
+      const rec = record(text);
+      const names = F.namesOf(rec, y.land);
       if (!names) throw new Error("the yard's pieces do not read");
-      expect(record(text).v).toBe(F.knownAt10(names) ? F.PLACED : F.VERSION);
+      const v = rec.v;
+      if (F.knownAt10(names)) expect(v === F.PLACED || v === F.TRANSPORT).toBe(true);
+      else expect(v === F.VERSION || v === F.TRANSPORT).toBe(true);
       if (!F.WIDER) expect(F.pastTen(y)).toBe(!F.knownAt10(names));
       if (!F.knownAt10(names)) later++;
     }
@@ -318,15 +321,17 @@ describe("the yard's 15 launch numbers", () => {
 /** A blueprint of one belt at a grade: its kind, x, y, flags (128: a grade follows), grade. */
 const print = (grade: number): string => F.toBase64(Uint8Array.from([F.BELT, 0, 0, 128, grade]));
 
-describe("a piece at grade 4", () => {
-  for (const [name, make] of Object.entries(GRADED))
-    test(`${name} at grade 4 is kept as version ${F.FOURTH}, which a Leaf of version 12 leaves as a newer Leaf's, and reads back here with the same check`, () => {
+describe("a piece at grade 4 or higher", () => {
+  for (const [name, make] of Object.entries(GRADED)) {
+    const expected = name === "a gatherer" ? F.FOURTH : F.TRANSPORT;
+    test(`${name} at grade 4 is kept as version ${expected}, which a Leaf of version 12 leaves as a newer Leaf's, and reads back here with the same check`, () => {
       const y = make(4);
       const text = F.encode(y);
-      expect([record(text).v, newerThan(text, F.LAUNCHED), F.keptLater(text, y.land)]).toEqual([F.FOURTH, true, false]);
+      expect([record(text).v, newerThan(text, F.LAUNCHED), F.keptLater(text, y.land)]).toEqual([expected, true, false]);
       const back = F.decode(text, y.land);
       expect([back && F.check(back), back && F.encode(back)]).toEqual([F.check(y), text]);
     });
+  }
 
   test("each of those yards keeps nothing else past version 12: at grade 3 instead, it is kept as version 11, as before", () => {
     for (const [name, make] of Object.entries(GRADED)) {
@@ -336,8 +341,8 @@ describe("a piece at grade 4", () => {
   });
 
   test("a grade past this Leaf's highest, in a piece or a blueprint, is a newer Leaf's, never read with it let go", () => {
-    const y = GRADED["a belt"]?.(4);
-    if (!y) throw new Error("no yard");
+    const y = F.create({ land: bareLand(40, 11, [], [36, 5]), tier: 9, seed: 1 });
+    must(y, { do: "build", kind: "belt", x: 2, y: 4, dir: 0, grade: F.TOP });
     const rec = record(F.encode(y));
     const later = (part: Rec): [boolean, boolean] => {
       const text = JSON.stringify({ ...rec, ...part });

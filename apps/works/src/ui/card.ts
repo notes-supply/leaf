@@ -11,8 +11,6 @@ import { at, carries, isItem, NONE, pieceOf, piecesAt, redwoodAt, tilesOf } from
 import {
   canvasCard,
   close,
-  type Description,
-  drawnCard,
   moveCard,
   pick,
   pinnedBeside,
@@ -28,7 +26,6 @@ import { sfx } from "@sequoia-leaf/kit/sound.ts";
 
 import { TILE } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
-import { pieceBox } from "../big.ts";
 import { buyLand, clearLand, takeInHand } from "../plots.ts";
 import { yardSfx } from "../sound.ts";
 import { S, toolHooks, toPage } from "../state.ts";
@@ -36,7 +33,6 @@ import { flipAt, hold, pickFrom, raiseAt, setTool, takeAway, turnAt, usable, way
 import { fellAt } from "../trees.ts";
 import { doNow } from "../yard.ts";
 import { cardOf, type Hands } from "./cards.ts";
-import { setGoalArt } from "./goal.ts";
 import { togglePanel } from "./panels.ts";
 import { printOf } from "./prints.ts";
 import { itemRef, plotRef, tileRef } from "./refs.ts";
@@ -115,19 +111,13 @@ const HANDS: Hands = {
   },
 };
 
-const prints = new WeakMap<Description, string>();
-
 /** Says what every kind of thing in the yard is: each card drawn from its print. */
 export function initCard(art: Art): void {
   sheetsWhere(SMALL);
-  setGoalArt(art);
   for (const kind of ["item", "machine", "tile", "plot", "node", "order", "tool", "perk", "tier", "gift"]) {
     register(kind, (id) => {
-      const ref = `${kind}:${id}`;
-      const p = printOf(ref);
-      const card = p && cardOf(art, p, HANDS);
-      if (card) prints.set(card, `${ref}|${JSON.stringify(p)}`);
-      return card;
+      const p = printOf(`${kind}:${id}`);
+      return p && cardOf(art, p, HANDS);
     });
   }
 }
@@ -136,11 +126,10 @@ export function initCard(art: Art): void {
 export const cardKey = (ref: string | null): string => (ref ? `${ref}|${JSON.stringify(printOf(ref))}` : "");
 
 /** Where a tile is on the page, for a card to sit beside. */
-export function tileBox(x: number, y: number, ref?: string): { x: number; y: number; w: number; h: number } {
-  const piece = ref?.startsWith("tile:") ? pieceBox(S.world, at(S.world, x, y)) : null;
-  const a = toPage((piece?.x ?? x) * TILE, (piece?.y ?? y) * TILE);
-  const scale = (TILE * S.view.z) / S.view.dpr;
-  return { x: a.x, y: a.y, w: (piece?.w ?? 1) * scale, h: (piece?.h ?? 1) * scale };
+export function tileBox(x: number, y: number): { x: number; y: number; w: number; h: number } {
+  const a = toPage(x * TILE, y * TILE);
+  const b = toPage((x + 1) * TILE, (y + 1) * TILE);
+  return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
 }
 
 /** The tile a card was last asked for on, what it was asked about, and where the tile stood on the page when the card was last placed beside it. */
@@ -188,11 +177,13 @@ export function closeCard(): void {
   close();
 }
 
+let lastKey = "";
 /** The card that is up says again what its thing is, when what it prints has changed. */
 export function refreshCard(): void {
-  const card = drawnCard();
-  const prior = card && prints.get(card);
-  if (prior && prior !== cardKey(shown()?.ref ?? null)) refresh();
+  const key = cardKey(shown()?.ref ?? null);
+  if (key === lastKey) return;
+  lastKey = key;
+  refresh();
 }
 
 /**

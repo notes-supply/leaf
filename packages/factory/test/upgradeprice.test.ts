@@ -38,53 +38,55 @@ function yard(): F.Yard {
 }
 
 describe("an Upgrade at the price the player was shown", () => {
-  test("a card's: its grade 3 tunnel under 5 tiles, quoted 384 Coins to grade 4, is a grade 3 tunnel under 7 by the time Leaf has it: refused, nothing charged", () => {
+  test("a card's: its grade 3 tunnel under 5 tiles, quoted 48 Coins to grade 4, is a grade 3 tunnel under 7 by the time Leaf has it: refused, nothing charged", () => {
     const y = yard();
     must(y, tunnel(3, 8, 5, 3));
     const i = F.at(y, 3, 8);
     const card = upgrading(y, [i], { grade: 4, kind: "tunnel", from: 3 });
-    expect(card.price).toBe(384);
+    expect(card.price).toBe(48);
     // Another tab takes it up and lays a longer one of the same grade going in on the same tile: the
     // card's names (a tunnel, at grade 3) still hold.
     must(y, { do: "remove", x: 3, y: 8 });
     must(y, tunnel(3, 8, 7, 3));
     const [till, coins] = [y.till, y.depot.slice()];
-    expect(played(y, card)).toBe(changed(512));
+    expect(played(y, card)).toBe(changed(64));
     expect([y.grade[i], y.span[i], y.till, [...y.depot]]).toEqual([3, 7, till, [...coins]]);
     // At the price it shows now, it is raised for that.
-    expect(played(y, { ...card, price: 512 })).toBe(512);
+    expect(played(y, { ...card, price: 64 })).toBe(64);
     expect([y.grade[i], y.grade[F.at(y, 11, 8)]]).toEqual([4, 4]);
   });
 
   test("an area's: a piece in it raised by another command first, so the area costs less: refused, nothing raised; at its new price, raised", () => {
     const y = yard();
+    const top = F.highest(y.open, F.BELT);
     for (let x = 3; x <= 7; x++) must(y, { do: "build", kind: "belt", x, y: 8, dir: 0, grade: 3 });
     const tiles = F.within(y, 3, 8, 7, 8);
     const area = upgrading(y, tiles);
-    const each = F.price(F.BELT, 4) - F.price(F.BELT, 3);
+    const each = F.price(F.BELT, top) - F.price(F.BELT, 3);
     expect(area.price).toBe(5 * each);
-    expect(played(y, upgrading(y, [F.at(y, 5, 8)], { grade: 4, kind: "belt", from: 3 }))).toBe(each);
+    expect(played(y, upgrading(y, [F.at(y, 5, 8)], { grade: top, kind: "belt", from: 3 }))).toBe(each);
     const till = y.till;
     expect(played(y, area)).toBe(changed(4 * each));
-    expect([tiles.map((t) => y.grade[t]), y.till]).toEqual([[3, 3, 4, 3, 3], till]);
+    expect([tiles.map((t) => y.grade[t]), y.till]).toEqual([[3, 3, top, 3, 3], till]);
     expect(played(y, { ...area, price: 4 * each })).toBe(4 * each);
-    expect(tiles.map((t) => y.grade[t])).toEqual([4, 4, 4, 4, 4]);
+    expect(tiles.map((t) => y.grade[t])).toEqual([top, top, top, top, top]);
   });
 
   test("the whole yard's: a belt it names replaced by a sorter after its price was shown, so the same tiles cost more: refused, nothing raised; at their new price, raised", () => {
     const y = yard();
+    const top = F.highest(y.open, F.BELT);
     for (let x = 3; x <= 5; x++) must(y, { do: "build", kind: "belt", x, y: 8, dir: 0 });
     // Upgrade all names the tiles of the pieces it raises, as the page sends it.
     const all = upgrading(y, F.within(y, 0, 0, y.land.w - 1, y.land.h - 1));
-    const belt = F.price(F.BELT, 4) - F.price(F.BELT, 1);
-    const sorter = F.price(F.SORTER, 4) - F.price(F.SORTER, 1);
+    const belt = F.price(F.BELT, top) - F.price(F.BELT, 1);
+    const sorter = F.price(F.SORTER, top) - F.price(F.SORTER, 1);
     expect(all.price).toBe(3 * belt);
     must(y, { do: "remove", x: 4, y: 8 });
     must(y, { do: "build", kind: "sorter", x: 4, y: 8, dir: 0 });
     expect(played(y, all)).toBe(changed(2 * belt + sorter));
     expect([3, 4, 5].map((x) => y.grade[F.at(y, x, 8)])).toEqual([1, 1, 1]);
     expect(played(y, { ...all, price: 2 * belt + sorter })).toBe(2 * belt + sorter);
-    expect([3, 4, 5].map((x) => y.grade[F.at(y, x, 8)])).toEqual([4, 4, 4]);
+    expect([3, 4, 5].map((x) => y.grade[F.at(y, x, 8)])).toEqual([top, top, top]);
   });
 
   test("with nothing changed, a price a Coin over or under its own is refused too, of each kind; with nothing to raise, it says so", () => {

@@ -135,16 +135,18 @@ export interface Smog {
   readonly standing: Uint8Array;
 }
 
-/** The yard's plumbing, worked out from what stands where (`wire.ts`). */
+/** Compact tile index list: `Uint16Array` on lands up to 65,535 tiles, `Int32Array` beyond. */
+export type TileList = Uint16Array | Int32Array;
+
+/** The yard's plumbing, worked out from what stands where (`wire.ts`, `transport.ts`). */
 export interface Wire {
-  /** Tiles that hand things on, each after the tiles it hands to. */
-  readonly order: Int32Array;
-  /** Tiles that carry, tiles that work, and tiles that burn for power (a boiler) within reach of power. */
-  readonly carry: Int32Array;
-  /** Tunnels' way-in mouths, which carry things under the ground too. */
-  readonly mouths: Int32Array;
-  readonly work: Int32Array;
-  readonly burners: Int32Array;
+  /**
+   * Tiles that hand things on, each after the tiles it hands to: each multi-tile belt segment
+   * appears once at its head tile, and each tunnel once at its far mouth (`transport.ts`).
+   */
+  readonly order: TileList;
+  readonly work: TileList;
+  readonly burners: TileList;
   /** For each tile, the sides it takes things in from, a bit each (`sidesTaken`). */
   readonly taken: Uint8Array;
   /** For each kind of machine, the recipes it may make (`recipesFor`): all a machine reads of what is unlocked. */
@@ -160,6 +162,26 @@ export interface Wire {
   readonly waiting: Uint8Array;
   /** The yard's `rev` when `waiting` was last forgotten. */
   waitingFrom: number;
+  /**
+   * 1D transport-line plumbing (`transport.ts`): each tile's carrier node index (`-1` for none;
+   * `0..segCount-1` for multi-tile belt segments, `segCount..nodeCount-1` for single-tile belts,
+   * junctions and tunnel mouths), or empty when the yard has no carriers.
+   */
+  readonly nodeOf: Int16Array;
+  readonly segCount: number;
+  readonly segTiles: TileList;
+  readonly segStart: TileList;
+  /** Segment length in bits `0..14`; bit 15 (`0x8000`) marks a pure closed belt loop. */
+  readonly segLen: Uint16Array;
+  readonly segBlocked: Uint16Array;
+  readonly tunnelBlocked: Uint8Array;
+  readonly nodeHeadroom: Int16Array;
+  readonly nodePull: Uint8Array;
+  readonly nodeStepped: Uint8Array;
+  /** Fast (`v > ACROSS`) joiners and splitters with ways in, for end-of-tick fair merge pulls. */
+  readonly merges: TileList;
+  /** Rolling 1..255 tick stamp for `nodeStepped`, so ticks never touch map-sized arrays. */
+  phase: number;
 }
 
 /** Something done that Undo would undo, as the rules keep it (`history.ts`): its bytes, and its id, read from them: the id of the command that did it. */

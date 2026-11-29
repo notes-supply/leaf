@@ -96,7 +96,7 @@
       "state": {
         "clock": 0,
         "tick": 0,
-        "check": 3734198132,
+        "check": 3238894516,
         "hung": []
       },
       "purse": {
@@ -143,7 +143,7 @@
       "state": {
         "clock": 0,
         "tick": 0,
-        "check": 707902033,
+        "check": 649390193,
         "hung": [
           {
             "id": 0,

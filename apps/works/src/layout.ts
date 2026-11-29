@@ -50,8 +50,6 @@ export interface Layout {
   readonly rev: number;
   /** The arms of every tile that carries, by tile (`Arms`); 0 for the rest. */
   arms: Uint8Array;
-  /** Upright pieces in each row, from left to right. */
-  uprights: number[][];
   /** Tiles that hand straight to the depot, or to a cart stop, which is the depot's too. */
   intoDepot: number[];
   /** For each of those, the cart stop it hands to, or -1 for the depot itself. */
@@ -249,31 +247,6 @@ function signSpot(plot: Plotted, next: Plotted, clear: (tx: number, ty: number) 
   return [e.x, e.y];
 }
 
-function pieceRows(y: Yard) {
-  const intoDepot: number[] = [];
-  const intoStop: number[] = [];
-  const uprights = Array.from({ length: y.land.h }, (): number[] => []);
-  const arms = new Uint8Array(y.kind.length);
-  /** Where a tile hands to, if that is the depot (-1) or what it is handed is drawn going into, a cart stop (its tile); or -2. */
-  const taker = (to: number): number =>
-    FIXED[y.kind[to] ?? NONE] === 1 ? -1 : pageOf(y.kind[to] ?? NONE)?.cart ? to : -2;
-  let built = 0;
-  for (let i = 0; i < y.kind.length; i++) {
-    const k = y.kind[i] ?? NONE;
-    if (k === NONE || FIXED[k] === 1) continue;
-    built++;
-    if (pageOf(k)?.draw) uprights[Math.floor(i / y.land.w)]?.push(i);
-    arms[i] = draws(k) ? armsAt(y, i) : 0;
-    const ways = waysOf(k);
-    let into = taker(nextOf(y, i));
-    for (let w = 0; w < ways && into === -2; w++) into = taker(wayOut(y, i, w));
-    if (into === -2) continue;
-    intoDepot.push(i);
-    intoStop.push(into);
-  }
-  return { arms, uprights, intoDepot, intoStop, built };
-}
-
 let kept: Layout | null = null;
 
 /**
@@ -288,16 +261,37 @@ export function layout(y: Yard): Layout {
   let gy = cy + 2;
   while (gy < y.land.h && (owned[y.land.plot[gy * y.land.w + cx] ?? NONE] ?? false)) gy++;
   const gate = { x: cx * TILE + 8, y: gy * TILE };
-  const pieces = pieceRows(y);
+  const intoDepot: number[] = [];
+  const intoStop: number[] = [];
+  const arms = new Uint8Array(y.kind.length);
+  /** Where a tile hands to, if that is the depot (-1) or what it is handed is drawn going into, a cart stop (its tile); or -2. */
+  const taker = (to: number): number =>
+    FIXED[y.kind[to] ?? NONE] === 1 ? -1 : pageOf(y.kind[to] ?? NONE)?.cart ? to : -2;
+  let built = 0;
+  for (let i = 0; i < y.kind.length; i++) {
+    const k = y.kind[i] ?? NONE;
+    if (k === NONE || FIXED[k] === 1) continue;
+    built++;
+    arms[i] = draws(k) ? armsAt(y, i) : 0;
+    const ways = waysOf(k);
+    let into = taker(nextOf(y, i));
+    for (let w = 0; w < ways && into === -2; w++) into = taker(wayOut(y, i, w));
+    if (into === -2) continue;
+    intoDepot.push(i);
+    intoStop.push(into);
+  }
   kept = {
     yard: y,
     rev: y.rev,
-    ...pieces,
+    arms,
+    intoDepot,
+    intoStop,
     wires: wires(y),
     fences: fences(y, owned, gate.x, gate.y),
     gate,
     signs: signs(y, owned),
     owned,
+    built,
   };
   return kept;
 }

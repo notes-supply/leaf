@@ -7,6 +7,7 @@ import type { KindName } from "../kinds/list.ts";
  * What a node or a piece of research unlocks is one type (`Unlocks`). A new yard starts with `START`.
  */
 import type { ItemName, Wants } from "./items.ts";
+import { LINE_NODES } from "./lines.ts";
 import { OUTER_IDS, type PlotName } from "./plots.ts";
 import { TIER_5 } from "./tier5.ts";
 import { TIER_6 } from "./tier6.ts";
@@ -245,7 +246,7 @@ export const NODES: readonly NodeInfo[] = [
     from: "The gnomes",
     say: "The lines squeak. It is mostly the gnomes. The wax comes in hampers.",
     want: { hamper: 80 },
-    unlocks: { grades: { belt: 2, tunnel: 2, splitter: 2, joiner: 2, sorter: 2 } },
+    unlocks: { grades: { belt: 3, tunnel: 3, splitter: 3, joiner: 3, sorter: 3 } },
   },
   {
     id: "rakes",
@@ -357,7 +358,7 @@ export const NODES: readonly NodeInfo[] = [
     from: "The gnomes",
     say: "Iron rollers and brass rails. The gnomes have tried the rollers already. On themselves.",
     want: { lantern: 150, gear: 300 },
-    unlocks: { grades: { belt: 3, tunnel: 3, splitter: 3, joiner: 3, sorter: 3, gatherer: 3 } },
+    unlocks: { grades: { belt: 5, tunnel: 5, splitter: 5, joiner: 5, sorter: 5, gatherer: 3 } },
   },
   {
     id: "shelves",
@@ -482,4 +483,5 @@ export const NODES: readonly NodeInfo[] = [
   ...TIER_6,
   ...TIER_7,
   ...TIER_8,
+  ...LINE_NODES,
 ];

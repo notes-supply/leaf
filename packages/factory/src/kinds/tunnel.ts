@@ -10,7 +10,7 @@ import type { Lay } from "../build.ts";
 import type { Wire, Yard } from "../yard.ts";
 import { kind } from "./kind.ts";
 import type { Kit } from "./kit.ts";
-import { anything, carrierCondition, carrierWords, carryOn, empty, lay, readyAhead } from "./line.ts";
+import { anything, carrierCondition, carrierWords, empty, lay, readyAhead } from "./line.ts";
 import { passUnder } from "./under.ts";
 
 /** Where a tunnel going in at (x, y) facing `d` would come up: the nearest clear tile beyond one to as many as it may run under, or the end of `span`. */
@@ -79,10 +79,9 @@ function lays(k: Kit, y: Yard, i: number, d: number, grade: number, l: Lay): rea
 const sides = (k: Kit, y: Yard, i: number): number =>
   (y.span[i] ?? 0) > 0 ? k.takesAt(y, i) : k.takesAt(y, i) & ~(1 << (((y.dir[i] ?? 0) + 2) & 3));
 
-/** A way-in mouth passes what is under the ground along; a far mouth hands on what has crossed it, ahead. */
+/** A tunnel's far mouth advances the entire unified tunnel transport line (`wayIn + under + farMouth`). */
 function hands(k: Kit, y: Yard, i: number, wire: Wire): void {
-  if ((y.span[i] ?? 0) > 0) passUnder(k, y, i, wire.waiting);
-  else carryOn(k, y, i, wire);
+  if ((y.span[i] ?? 0) < 0) passUnder(k, y, i, wire);
 }
 
 export const tunnel = kind({

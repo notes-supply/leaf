@@ -13,7 +13,6 @@ import { type Goal, GOALS } from "@sequoia-leaf/factory";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { isRecord } from "@sequoia-leaf/kit/net.ts";
-import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 
 import { head } from "./goal.ts";
@@ -115,37 +114,16 @@ function fold(
 }
 
 /** A list under a label that folds it, with how many are in it: "Done 9". Gives the label, then the list. */
-export function foldedList(f: List, word: string, list: HTMLElement, goals?: readonly Goal[]): HTMLElement[] {
-  let index = 0;
-  const rows = (): void => {
-    if (!goals || list.hidden || index === goals.length) return;
-    const until = performance.now() + 2;
-    do {
-      const g = goals[index++];
-      if (g !== undefined) list.append(head(g));
-    } while (index < goals.length && performance.now() < until);
-    if (index < goals.length)
-      scope().frame(() => {
-        if (list.isConnected) rows();
-      });
-  };
-
+export function foldedList(f: List, word: string, list: HTMLElement): HTMLElement[] {
   const label = el(
     "button",
     "k-label fold",
-    {
-      type: "button",
-      onclick: () => {
-        press();
-        rows();
-      },
-    },
+    { type: "button", onclick: () => press() },
     icon("fold"),
     word,
-    el("span", "k-faint", { text: String(goals?.length ?? list.childElementCount) }),
+    el("span", "k-faint", { text: String(list.childElementCount) }),
   );
   const { press } = fold(label, f, [list]);
-  rows();
   return [label, list];
 }
 

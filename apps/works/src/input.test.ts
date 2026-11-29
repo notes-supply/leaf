@@ -1,6 +1,8 @@
 /**
  * The mouse over the yard points at what is under it now, whether the mouse moved or the yard moved
- * under it (the keys, an eased look, a zoom). The card and tool use that frame's hit. A tunnel is laid with two clicks or
+ * under it (the keys, an eased look, a zoom). While the yard moves under it, the mouse rests on
+ * nothing, so no card comes up for whatever passes beneath; once the yard stands still, what is under
+ * the mouse then is pointed at, and a card for it may follow. A tunnel is laid with two clicks or
  * taps: where it goes in, then where it comes up.
  */
 import { afterEach, describe, expect, jest, test } from "bun:test";
@@ -26,12 +28,7 @@ import { differences } from "./yard.ts";
 const inert: () => unknown = new Proxy(() => inert, { get: () => inert, set: () => true });
 Object.defineProperty(globalThis, "document", { value: { createElement: () => inert }, configurable: true });
 const { pan, zoomSteps } = await import("./camera.ts");
-const { initInput, stepInput: walk, pointInFrame } = await import("./input.ts");
-
-const stepInput = (dt: number): void => {
-  walk(dt);
-  pointInFrame();
-};
+const { initInput, stepInput } = await import("./input.ts");
 
 useFakeLeaf();
 
@@ -66,7 +63,6 @@ const mouseTo = (canvas: EventTarget, x: number, y: number): void => {
   canvas.dispatchEvent(
     Object.assign(new Event("pointermove"), { pointerId: 1, pointerType: "mouse", clientX: x, clientY: y }),
   );
-  pointInFrame();
 };
 
 /** A tile with something lying on it to point at (a deposit), and a tile further along its row with something else, or nothing. */
@@ -87,7 +83,7 @@ function twoTiles(): { a: { x: number; y: number }; b: { x: number; y: number } 
 // Asking what a key is for notes it down (`heldAgain`); no page here lets it go.
 afterEach(noKeysHeld);
 describe("the mouse over the yard", () => {
-  test("points at the tile under the pointer on every moving frame", async () => {
+  test("points at nothing while the yard moves under it, and once still, at what is under it then", async () => {
     await openedEmptyHanded();
     const canvas = canvasPage();
     const { a, b } = twoTiles();
@@ -99,7 +95,7 @@ describe("the mouse over the yard", () => {
     // The keys move the view, the mouse stays where it is: the yard slides under it to the other tile.
     pan(-(b.x - a.x) * 16 * (S.view.z / S.view.dpr), 0);
     stepInput(1 / 60);
-    expect([deck.pointed, S.hover]).toEqual([refAt(b.x, b.y), b]);
+    expect([deck.pointed, S.hover]).toEqual([null, b]);
     // Still again: what is under the mouse now is pointed at.
     stepInput(1 / 60);
     expect([deck.pointed, S.hover]).toEqual([refAt(b.x, b.y), b]);
@@ -349,7 +345,6 @@ const on = (canvas: EventTarget, type: string, x: number, y: number, how: "left"
       clientY: p.y,
     }),
   );
-  if (type === "pointermove") pointInFrame();
 };
 const click = (canvas: EventTarget, x: number, y: number, how: "left" | "right" | "finger" = "left"): void => {
   if (how !== "finger") on(canvas, "pointermove", x, y, how);

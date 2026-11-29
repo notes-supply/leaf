@@ -70,7 +70,7 @@ test("Upgrade pressed once over one area, then pressed over another, only asks: 
   expect(handPrint().upgrade).toMatchObject({ asking: true });
   press();
   pressUpgrade(false);
-  expect(grades([-6, -5, -4], -5)).toEqual([1, 2, 2]);
+  expect(grades([-6, -5, -4], -5)).toEqual([1, 4, 4]);
   await Bun.sleep(5);
   expect(sent(fake)).toEqual(["upgrade"]);
 });
@@ -89,7 +89,7 @@ test("Upgrade asked over an area, marked again over the same area after another,
   expect(grades([-6, -5], -5)).toEqual([1, 1]);
   press();
   pressUpgrade(false);
-  expect(grades([-6, -5], -5)).toEqual([2, 1]);
+  expect(grades([-6, -5], -5)).toEqual([4, 1]);
 });
 
 /** A yard with blueprints: a row of belts kept as the blueprint in its first place. */
