@@ -37,7 +37,7 @@ export type Browser = (typeof BROWSERS)[number];
 export function browserOf(agent: string): Browser {
   if (/\bEdg(A|iOS)?\//.test(agent)) return "edge";
   if (/\b(Firefox|FxiOS)\//.test(agent)) return "firefox";
-  if (/\b(Chrome|CriOS|Chromium)\//.test(agent)) return "chrome";
+  if (/\b(Chrome|HeadlessChrome|CriOS|Chromium)\//.test(agent)) return "chrome";
   if (/\bSafari\//.test(agent)) return "safari";
   return "other";
 }
@@ -55,4 +55,69 @@ export interface PageError {
   readonly browser: Browser;
   readonly message: string;
   readonly stack: string;
+}
+
+/** Cumulative counts of drawn frame gaps strictly above each threshold, in milliseconds. */
+export const SLOW_BUCKETS = [50, 100, 250, 500, 1000] as const;
+export type SlowBucket = (typeof SLOW_BUCKETS)[number];
+export const FRAME_OBSERVERS = ["long-animation-frame", "longtask"] as const;
+export type FrameObserver = (typeof FRAME_OBSERVERS)[number];
+
+export const FRAME_SCRIPT_NAME = 96;
+export const FRAME_ENTRY_LIMIT = 3;
+/** A longer gap is the machine asleep or a debugger holding the page, not a stall: it is not counted. */
+export const FRAME_GAP_LIMIT_MS = 30_000;
+/** The most one report can hold: ten quiet minutes and the gap that ended them, with room to spare. */
+export const FRAME_WATCH_LIMIT_SECONDS = 900;
+/** Where in its file a script starts. The file's name and this find the function in that version's build. */
+export const FRAME_CHAR_LIMIT = 100_000_000;
+/** How the browser came to run a script, as Long Animation Frames name it. */
+export const FRAME_INVOKERS = [
+  "user-callback",
+  "event-listener",
+  "resolve-promise",
+  "reject-promise",
+  "classic-script",
+  "module-script",
+  "other",
+] as const;
+export type FrameInvoker = (typeof FRAME_INVOKERS)[number];
+export const FRAME_VIEWPORT_LIMIT = 32_768;
+export const FRAME_DPR_LIMIT = 32;
+export const FRAME_HARDWARE_LIMIT = 1024;
+export const FRAME_REFRESH_LIMIT = 1000;
+
+export interface LongFrame {
+  readonly durationMs: number;
+  readonly script: {
+    readonly file: string;
+    readonly functionName: string;
+    /** -1 when the browser does not say. Built pages have short names, so this is what finds the code. */
+    readonly charPosition: number;
+    readonly invokerType: FrameInvoker;
+    readonly durationMs: number;
+    readonly forcedLayoutMs: number;
+  } | null;
+}
+
+/** One page's tally of visible, full-rate frames since it last reported. */
+export interface FrameReport {
+  readonly kind: "slow";
+  readonly page: Page;
+  readonly version: string;
+  readonly browser: Browser;
+  readonly watchedSeconds: number;
+  readonly frames: number;
+  readonly slow: Readonly<Record<SlowBucket, number>>;
+  readonly worstGapMs: number;
+  readonly observer: FrameObserver | null;
+  readonly longEntries: readonly LongFrame[];
+  readonly refreshHz: number | null;
+  readonly hardwareConcurrency: number;
+  readonly deviceMemory: number | null;
+  readonly devicePixelRatio: number;
+  readonly viewportWidth: number;
+  readonly viewportHeight: number;
+  readonly focused: boolean;
+  readonly embedded: boolean;
 }

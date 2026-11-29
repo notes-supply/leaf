@@ -122,6 +122,29 @@ export const pageErrorsDropped = seriesOf(
   }),
 );
 
+/** Drawn frame gaps over each threshold in milliseconds, by page and browser family. */
+export const pageSlowFrames = seriesOf(
+  Metric.counter("leaf_page_slow_frames_total", {
+    description: "Frame gaps above the bucket in ms",
+    incremental: true,
+  }),
+);
+export const pageWatchedSeconds = seriesOf(
+  Metric.counter("leaf_page_watched_seconds_total", {
+    description: "Seconds of full-rate drawing watched",
+    incremental: true,
+  }),
+);
+export const pageFrames = seriesOf(
+  Metric.counter("leaf_page_frames_total", { description: "Full-rate frames watched", incremental: true }),
+);
+export const pageFramesDropped = seriesOf(
+  Metric.counter("leaf_page_frames_dropped_total", {
+    description: "Frame reports dropped past a limit",
+    incremental: true,
+  }),
+);
+
 /** Live: openings turned away before their upgrade, by the code they were refused with. */
 export const liveRefused = seriesOf(
   Metric.counter("leaf_live_refused_total", { description: "Live openings refused, by reason", incremental: true }),

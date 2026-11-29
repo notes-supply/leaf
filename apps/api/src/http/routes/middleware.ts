@@ -317,12 +317,12 @@ export const GrantBodyErrorsLive = Layer.succeed(GrantBodyErrors)(
   ),
 );
 
-/** A page's report of its failure whose body is not one gets `invalid_report`. */
+/** An unreadable error or frame report gets `invalid_report`. */
 export const PageErrorBodyErrorsLive = Layer.succeed(PageErrorBodyErrors)(
   payloadError(
     new Invalid({
       code: "invalid_report",
-      message: 'Send { "page", "kind", "version", "browser", "message", "stack" } as the kit\'s reporter does',
+      message: "Send an error or frame report as the kit's reporter does",
     }),
   ),
 );
