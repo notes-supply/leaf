@@ -7,6 +7,7 @@
 import type { RackItem } from "@sequoia-leaf/raid";
 
 import { HELD_BOX, heldPic } from "./art/icons.ts";
+import { gpuPic } from "./gpu.ts";
 
 /** One picture's place, measured from the board's corner. */
 export interface HeldAt {
@@ -38,7 +39,7 @@ export const heldRow = (items: readonly RackItem[], x: number, top: number): Hel
 
 /** Draws a figure's row, offset by the board's corner: each box on its own dark ground, so it reads on any ground. */
 export function drawHeld(g: CanvasRenderingContext2D, row: readonly HeldAt[], ox: number, oy: number): void {
-  for (const at of row) g.drawImage(heldPic(at.item), ox + at.x, oy + at.y);
+  for (const at of row) g.drawImage(gpuPic(heldPic(at.item)), ox + at.x, oy + at.y);
 }
 
 /** The picture in a row under a point, if any. */

@@ -146,7 +146,7 @@ export function renderTracker(view: SittingView, now: number): void {
   const [word, number] = where.startsWith("Round ") ? ["Round ", where.slice(6)] : ["", where];
   drawTrack(box, {
     where: [word, number],
-    slots: rounds.map((round, i) => slotOf(view, round, i, at)),
+    slots: () => rounds.map((round, i) => slotOf(view, round, i, at)),
     key,
     clock: clock && {
       label: clock.label,
@@ -170,11 +170,13 @@ export function renderSay(view: SittingView, now: number): void {
   if (!say) return;
   const line = clockLine(view, now);
   if (say.textContent !== line) say.textContent = line;
-  say.hidden = line === "";
-  say.classList.toggle("waiting", waitingLine(view) !== "");
+  const hide = line === "";
+  if (say.hidden !== hide) say.hidden = hide;
+  const wait = waitingLine(view) !== "";
+  if (say.classList.contains("waiting") !== wait) say.classList.toggle("waiting", wait);
   // In the gap between the board and the bench, clear of the ring and of whoever waits across.
-  const at = boardToPage(BOARD_W / 2, (BOARD_H + BENCH_Y) / 2);
-  say.style.top = `${Math.round(at.y)}px`;
+  const top = `${Math.round(boardToPage(BOARD_W / 2, (BOARD_H + BENCH_Y) / 2).y)}px`;
+  if (say.style.top !== top) say.style.top = top;
 }
 
 /** Whether the banner is up, by the page's clock: what else would be said over the board waits for it. */
@@ -261,15 +263,29 @@ export function renderPlayers(view: SittingView): void {
   const box = HUD.players;
   if (!box) return;
   const scouting = HUD.asks?.scouting() ?? null;
-  const key = JSON.stringify([view.seats.map((s) => [s.resolve, s.place, s.faces]), view.stage, scouting, view.you]);
-  if (box.dataset.key === key) return;
-  box.dataset.key = key;
-  const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.seat : undefined;
-  const choosing = choosingNow(view);
-  box.replaceChildren(
-    ...playerRows(view).map((row) => rowOf(view, row, tookOf(view, row.seat), choosing.includes(row.seat))),
-  );
-  if (focused !== undefined) box.querySelector<HTMLElement>(`[data-seat="${focused}"]`)?.focus({ preventScroll: true });
+  const dataKey = JSON.stringify([view.seats.map((s) => [s.resolve, s.place, s.faces]), view.stage, view.you]);
+  if (box.dataset.key !== dataKey) {
+    box.dataset.key = dataKey;
+    const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.seat : undefined;
+    const choosing = choosingNow(view);
+    box.replaceChildren(
+      ...playerRows(view).map((row) => rowOf(view, row, tookOf(view, row.seat), choosing.includes(row.seat))),
+    );
+    if (focused !== undefined)
+      box.querySelector<HTMLElement>(`[data-seat="${focused}"]`)?.focus({ preventScroll: true });
+    box.dataset.scout = scouting === null ? "" : String(scouting);
+    renderScouting(view, scouting);
+    return;
+  }
+  const scoutKey = scouting === null ? "" : String(scouting);
+  if (box.dataset.scout === scoutKey) return;
+  box.dataset.scout = scoutKey;
+  for (const child of box.children) {
+    if (!(child instanceof HTMLElement)) continue;
+    const on = child.dataset.seat === scoutKey && scoutKey !== "";
+    child.classList.toggle("open", on);
+    child.setAttribute("aria-pressed", String(on));
+  }
   renderScouting(view, scouting);
 }
 

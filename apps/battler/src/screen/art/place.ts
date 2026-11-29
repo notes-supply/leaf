@@ -1,5 +1,5 @@
 import { PAL } from "@sequoia-leaf/figures/pal.ts";
-import { drawFigure } from "@sequoia-leaf/figures/sprites.ts";
+import { drawFigure, withCpuFigures } from "@sequoia-leaf/figures/sprites.ts";
 /**
  * The second place the table may stand: the guild's hall, late at night. A long oak table lies
  * where the stump does in the clearing, and is the same size, so the board, the bench, the lanterns
@@ -12,11 +12,13 @@ import { drawFigure } from "@sequoia-leaf/figures/sprites.ts";
  * what moves in the hall.
  */
 import { BARK, CORAL, CREAM, EARTH, GOLD, GREEN, INK, PAPER, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
-import { bitmap, outlined, paint, R } from "@sequoia-leaf/kit/pix.ts";
+import { bitmap, outlined, R, rgb } from "@sequoia-leaf/kit/pix.ts";
+import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { type Ctx, hash, makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
 import type { ClothId, LanternId, Looks, PlaceId } from "@sequoia-leaf/raid";
 
 import { BOARD_H } from "../geometry.ts";
+import { nextTick } from "../gpu.ts";
 import { dusk } from "./board.ts";
 import {
   clothAt,
@@ -26,11 +28,13 @@ import {
   lightHole,
   paintSwatch,
   paintTable,
+  paintTableSliced,
   type Place,
   postsOf,
   type PostTones,
   stumpOf,
   warmGlow,
+  warmGlowCpu,
 } from "./table.ts";
 
 /** The iron of the lanterns' stands, darkest first. */
@@ -275,7 +279,9 @@ function furnish(g: Ctx, h: Hall, p: Place): void {
   for (let i = 0; i < h.windows; i++) drawWindow(g, h.window + i * WINDOWS, h.wall);
   put(CAT, h.hearth + 40, h.wall + 24);
   // The crab nobody has counted, out in the moon.
-  drawFigure(g, "uncounted", h.window + (h.windows - 1) * WINDOWS - 20, h.wall + 68, { left: true });
+  withCpuFigures(() =>
+    drawFigure(g, "uncounted", h.window + (h.windows - 1) * WINDOWS - 20, h.wall + 68, { left: true }),
+  );
   if (h.wall > 34) {
     const hung = banner(Math.min(50, h.wall - 8));
     g.drawImage(hung, h.cx - 104, h.wall - 8 - hung.height);
@@ -309,22 +315,46 @@ function light(g: Ctx, h: Hall, p: Place): void {
   g.drawImage(dark.c, 0, 0);
   g.globalCompositeOperation = "lighter";
   g.globalAlpha = 0.16;
-  for (const l of lamps) g.drawImage(warmGlow(), l.x - 40, l.y - 38, 80, 80);
+  const glow = warmGlowCpu();
+  for (const l of lamps) g.drawImage(glow, l.x - 40, l.y - 38, 80, 80);
   g.globalAlpha = 0.17;
-  g.drawImage(warmGlow(), h.hearth - 130, h.wall - 80, 260, 240);
+  g.drawImage(glow, h.hearth - 130, h.wall - 80, 260, 240);
   g.globalAlpha = 1;
   g.globalCompositeOperation = "source-over";
 }
 
+const hallRgb = new Map<string, readonly [number, number, number]>();
+function hallColor(hex: string): readonly [number, number, number] {
+  let col = hallRgb.get(hex);
+  if (!col) {
+    col = rgb(hex);
+    hallRgb.set(hex, col);
+  }
+  return col;
+}
+
 function paintHall(p: Place, cloth: ClothId, lantern: LanternId): HTMLCanvasElement {
   const h = hallOf(p);
-  const c = paint(p.w, p.h, (x, y) => {
-    const off = Math.min(x, p.w - 1 - x);
-    if (h.wide && off < PILLAR) return pillarAt(off, y);
-    return tableAt(h, x, y, cloth, p) ?? (y < h.wall ? wallAt(x, y, h.wall) : floorAt(h, x, y));
-  });
-  const g = c.getContext("2d");
-  if (!g) return c;
+  const { c, g } = makeCanvas(p.w, p.h);
+  const img = g.createImageData(p.w, p.h);
+  const d = img.data;
+  for (let y = 0; y < p.h; y++) {
+    const rowOff = y * p.w;
+    for (let x = 0; x < p.w; x++) {
+      const off = Math.min(x, p.w - 1 - x);
+      const hex =
+        h.wide && off < PILLAR
+          ? pillarAt(off, y)
+          : (tableAt(h, x, y, cloth, p) ?? (y < h.wall ? wallAt(x, y, h.wall) : floorAt(h, x, y)));
+      const [r, gg, b] = hallColor(hex);
+      const i = (rowOff + x) * 4;
+      d[i] = r;
+      d[i + 1] = gg;
+      d[i + 2] = b;
+      d[i + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
   g.imageSmoothingEnabled = false;
   furnish(g, h, p);
   for (const post of postsOf(p)) drawPost(g, post.x, post.foot, post.side, lantern, IRON);
@@ -337,9 +367,81 @@ function paintHall(p: Place, cloth: ClothId, lantern: LanternId): HTMLCanvasElem
 
 type Dressed = Pick<Looks, "place" | "cloth" | "lantern">;
 
+const placeCache = new Map<string, HTMLCanvasElement>();
+const PLACE_CACHE_MAX = 4;
+
+const placeKey = (p: Place, looks: Dressed): string =>
+  `${p.w}x${p.h}@${p.bx},${p.by}:${looks.place}:${looks.cloth}:${looks.lantern}`;
+
+function putPlaceCache(key: string, c: HTMLCanvasElement): HTMLCanvasElement {
+  if (placeCache.size >= PLACE_CACHE_MAX) {
+    const oldest = placeCache.keys().next().value;
+    if (oldest !== undefined) placeCache.delete(oldest);
+  }
+  placeCache.set(key, c);
+  return c;
+}
+
 /** The table and everything round it that never moves, in the place it stands, for a window this size. */
-export const paintPlace = (p: Place, looks: Dressed): HTMLCanvasElement =>
-  looks.place === "hall" ? paintHall(p, looks.cloth, looks.lantern) : paintTable(p, looks.cloth, looks.lantern);
+export function paintPlace(p: Place, looks: Dressed): HTMLCanvasElement {
+  const key = placeKey(p, looks);
+  const hit = placeCache.get(key);
+  if (hit) {
+    placeCache.delete(key);
+    placeCache.set(key, hit);
+    return hit;
+  }
+  const c =
+    looks.place === "hall" ? paintHall(p, looks.cloth, looks.lantern) : paintTable(p, looks.cloth, looks.lantern);
+  return putPlaceCache(key, c);
+}
+
+/** Pre-paints `paintPlace` across <= 4 ms slices during boot and stores it in the LRU cache. */
+export async function warmPlaceSliced(p: Place, looks: Dressed, life: Scope): Promise<void> {
+  const key = placeKey(p, looks);
+  if (placeCache.has(key)) return;
+  if (looks.place === "hall") {
+    const h = hallOf(p);
+    const { c, g } = makeCanvas(p.w, p.h);
+    const img = g.createImageData(p.w, p.h);
+    const d = img.data;
+    let y = 0;
+    while (y < p.h) {
+      const t0 = performance.now();
+      while (y < p.h && performance.now() - t0 < 4) {
+        const rowOff = y * p.w;
+        for (let x = 0; x < p.w; x++) {
+          const off = Math.min(x, p.w - 1 - x);
+          const hex =
+            h.wide && off < PILLAR
+              ? pillarAt(off, y)
+              : (tableAt(h, x, y, looks.cloth, p) ?? (y < h.wall ? wallAt(x, y, h.wall) : floorAt(h, x, y)));
+          const [r, gg, b] = hallColor(hex);
+          const i = (rowOff + x) * 4;
+          d[i] = r;
+          d[i + 1] = gg;
+          d[i + 2] = b;
+          d[i + 3] = 255;
+        }
+        y++;
+      }
+      if (y < p.h) {
+        // oxlint-disable-next-line no-await-in-loop -- intentional frame-budget slicing
+        await nextTick(life);
+      }
+    }
+    g.putImageData(img, 0, 0);
+    g.imageSmoothingEnabled = false;
+    await nextTick(life);
+    furnish(g, h, p);
+    for (const post of postsOf(p)) drawPost(g, post.x, post.foot, post.side, looks.lantern, IRON);
+    drawBench(g, p);
+    light(g, h, p);
+    putPlaceCache(key, c);
+    return;
+  }
+  putPlaceCache(key, await paintTableSliced(p, looks.cloth, looks.lantern, life));
+}
 
 /** A corner of the hall's table for the swatch: its top, its near side, and the runner and flags beyond it. */
 function hallCorner(x: number, y: number): string {
@@ -347,9 +449,26 @@ function hallCorner(x: number, y: number): string {
   if (x < 76 && y < 59) return EARTH[0];
   return x < 88 && y > 16 ? rugAt(87 - x, y - 17, 400, 400) : flagAt(x, y);
 }
-/** A corner of the table as it would look with these looks, for trying one on before it is bought. */
-export const paintLook = (looks: Looks): HTMLCanvasElement =>
-  looks.place === "hall" ? paintSwatch(looks, hallCorner, IRON) : paintSwatch(looks);
+
+const swatchCache = new Map<string, HTMLCanvasElement>();
+const SWATCH_CACHE_MAX = 8;
+
+/** A corner of the table as it would look with these looks, cached and copied for DOM mounting. */
+export function paintLook(looks: Looks): HTMLCanvasElement {
+  const key = `${looks.place}:${looks.cloth}:${looks.lantern}:${looks.bases}`;
+  let base = swatchCache.get(key);
+  if (!base) {
+    base = looks.place === "hall" ? paintSwatch(looks, hallCorner, IRON) : paintSwatch(looks);
+    if (swatchCache.size >= SWATCH_CACHE_MAX) {
+      const oldest = swatchCache.keys().next().value;
+      if (oldest !== undefined) swatchCache.delete(oldest);
+    }
+    swatchCache.set(key, base);
+  }
+  const { c, g } = makeCanvas(base.width, base.height);
+  g.drawImage(base, 0, 0);
+  return c;
+}
 
 // ---------- what moves ----------
 

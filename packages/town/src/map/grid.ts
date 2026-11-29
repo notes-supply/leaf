@@ -43,18 +43,61 @@ export interface Ground {
 /** A stretch of trodden earth: from one point to another, and half its width. */
 export type Trodden = readonly [x1: number, y1: number, x2: number, y2: number, half: number];
 
-function segD(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const len = dx * dx + dy * dy;
-  const t = len === 0 ? 0 : clamp(((px - x1) * dx + (py - y1) * dy) / len, 0, 1);
-  return Math.hypot(px - (x1 + dx * t), py - (y1 + dy * t));
+interface PreppedSeg {
+  x1: number;
+  y1: number;
+  dx: number;
+  dy: number;
+  invLen: number;
+  hw: number;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
+const preppedCache = new WeakMap<readonly Trodden[], readonly PreppedSeg[]>();
+
+function prepPaths(paths: readonly Trodden[]): readonly PreppedSeg[] {
+  let out = preppedCache.get(paths);
+  if (out) return out;
+  out = paths.map(([x1, y1, x2, y2, hw]) => {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = dx * dx + dy * dy;
+    return {
+      x1,
+      y1,
+      dx,
+      dy,
+      invLen: len === 0 ? 0 : 1 / len,
+      hw,
+      minX: Math.min(x1, x2) - hw,
+      maxX: Math.max(x1, x2) + hw,
+      minY: Math.min(y1, y2) - hw,
+      maxY: Math.max(y1, y2) + hw,
+    };
+  });
+  preppedCache.set(paths, out);
+  return out;
 }
 
 /** How far outside trodden earth a point is (negative: on it), with a ragged edge: the town's paths, and a camp's worn earth. */
 export function troddenD(paths: readonly Trodden[], x: number, y: number): number {
+  const segs = prepPaths(paths);
   let d = 999;
-  for (const [x1, y1, x2, y2, hw] of paths) d = Math.min(d, segD(x, y, x1, y1, x2, y2) - hw);
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i];
+    if (!s) continue;
+    if (x < s.minX - d || x > s.maxX + d || y < s.minY - d || y > s.maxY + d) continue;
+    let t = s.invLen === 0 ? 0 : ((x - s.x1) * s.dx + (y - s.y1) * s.dy) * s.invLen;
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+    const ex = x - (s.x1 + s.dx * t);
+    const ey = y - (s.y1 + s.dy * t);
+    const dist = Math.sqrt(ex * ex + ey * ey) - s.hw;
+    if (dist < d) d = dist;
+  }
   return d + (vnoise(x / 9, y / 9, 5) - 0.5) * 7;
 }
 

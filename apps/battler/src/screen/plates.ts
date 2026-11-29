@@ -13,18 +13,88 @@ import { type StartPlate, startPlates } from "./logic.ts";
 import { type Plate, plateAt, shapeOf } from "./plate.ts";
 import { V } from "./stage.ts";
 
-/** The last table's plates, what that table was, and the frame it was last asked for (it is read once a frame). */
-const PLANNED: { key: string; plates: ReadonlyMap<string, StartPlate>; run: RunView | null; t: number } = {
+interface BoardSnap {
+  era: RunView["era"];
+  foe: RunView["foe"] | null;
+  way: RunView["way"] | null;
+  boonsLen: number;
+  boons: readonly RunView["boons"][number][];
+  boardLen: number;
+  pieces: (RunView["board"][number] | undefined)[];
+  kinds: (string | null)[];
+  stars: number[];
+  feds: number[];
+  itemLens: number[];
+  itemRefs: (readonly RackItem[] | null)[];
+}
+
+const PLANNED: {
+  key: string;
+  plates: ReadonlyMap<string, StartPlate>;
+  run: RunView | null;
+  snap: BoardSnap | null;
+} = {
   key: "",
   plates: new Map(),
   run: null,
-  t: -1,
+  snap: null,
 };
 
+function matchesBoard(board: RunView["board"], s: BoardSnap): boolean {
+  for (let i = 0; i < s.boardLen; i++) {
+    const p = board[i];
+    if (p !== s.pieces[i]) return false;
+    if (!p) continue;
+    if (p.kind !== s.kinds[i] || p.stars !== s.stars[i] || p.fed !== s.feds[i]) return false;
+    if (p.items !== s.itemRefs[i] || p.items.length !== s.itemLens[i]) return false;
+  }
+  return true;
+}
+
+function matchesSnap(run: RunView, s: BoardSnap): boolean {
+  if (run.era !== s.era || run.foe !== s.foe || run.way !== s.way) return false;
+  if (run.boons.length !== s.boonsLen || run.board.length !== s.boardLen) return false;
+  for (let i = 0; i < s.boonsLen; i++) if (run.boons[i] !== s.boons[i]) return false;
+  return matchesBoard(run.board, s);
+}
+
+function captureSnap(run: RunView): BoardSnap {
+  const n = run.board.length;
+  const pieces: (RunView["board"][number] | undefined)[] = [];
+  const kinds: (string | null)[] = [];
+  const stars: number[] = [];
+  const feds: number[] = [];
+  const itemLens: number[] = [];
+  const itemRefs: (readonly RackItem[] | null)[] = [];
+  for (let i = 0; i < n; i++) {
+    const p = run.board[i];
+    pieces.push(p);
+    kinds.push(p ? p.kind : null);
+    stars.push(p ? p.stars : 0);
+    feds.push(p ? p.fed : 0);
+    itemLens.push(p ? p.items.length : 0);
+    itemRefs.push(p ? p.items : null);
+  }
+  return {
+    era: run.era,
+    foe: run.foe,
+    way: run.way,
+    boonsLen: run.boons.length,
+    boons: [...run.boons],
+    boardLen: n,
+    pieces,
+    kinds,
+    stars,
+    feds,
+    itemLens,
+    itemRefs,
+  };
+}
+
 function plannedOf(run: RunView): ReadonlyMap<string, StartPlate> {
-  if (PLANNED.run === run && PLANNED.t === V.t) return PLANNED.plates;
+  if (PLANNED.run === run && PLANNED.snap && matchesSnap(run, PLANNED.snap)) return PLANNED.plates;
   PLANNED.run = run;
-  PLANNED.t = V.t;
+  PLANNED.snap = captureSnap(run);
   const ours = partyOf(run);
   const key = JSON.stringify([run.era, ours, run.foe]);
   if (key !== PLANNED.key) {

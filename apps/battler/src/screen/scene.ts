@@ -5,7 +5,7 @@ import { beatAt, drawFigure, drawStanding, framesOf, hoverAt } from "@sequoia-le
  * figures waiting on the far half, the party's own on the near half and the bench, and (while one
  * is on) the fight.
  */
-import { CREAM, GOLD, INK, SKY } from "@sequoia-leaf/kit/palette.ts";
+import { GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
 import { write } from "@sequoia-leaf/kit/text.ts";
 import { clamp, type Ctx } from "@sequoia-leaf/kit/util.ts";
@@ -24,11 +24,13 @@ import { drawCallsUnder } from "./call.ts";
 import { drawClosed } from "./closed.ts";
 import { drawFightMarks } from "./fightmarks.ts";
 import { drawFight, drawFightAir, fightBump, fightHeldUnder, fightOn } from "./fightview.ts";
-import { burst, drawFlyers, drawFxOver, drawFxUnder, wordsFx } from "./fx.ts";
+import { burst, drawFlyers, drawFxOver, drawFxUnder, hasFlyers, wordsFx } from "./fx.ts";
 import { BOARD_H, cellXY, GAP, HEX_H, HEX_W, ROW, seatXY, slotXY } from "./geometry.ts";
 import type { Marks } from "./gesture.ts";
+import { gpuPic } from "./gpu.ts";
 import { handMarks } from "./hand.ts";
 import { type HeldAt, heldAt } from "./held.ts";
+import { drawItemMarks } from "./itemmarks.ts";
 import { DIM, shineOf } from "./light.ts";
 import { drawLitter } from "./litter.ts";
 import { arrivalOf, handing, watchersOf } from "./logic.ts";
@@ -156,26 +158,22 @@ function pawnStanding(g: Ctx, p: Pawn, ox: number, oy: number): Standing {
         flash: pop >= 0 && pop < 0.09,
         lit: shine.lit,
       });
-      // Its level, at the left of its base.
       const level = S.run ? levelOf(S.run, p.kind) : 0;
-      if (level > 0) g.drawImage(levelPic(level), Math.round(x) - 10, Math.round(y) - 6);
+      if (level > 0) g.drawImage(gpuPic(levelPic(level)), Math.round(x) - 10, Math.round(y) - 6);
       g.globalAlpha = 1;
     },
     top: () => {
       if (p.alpha < 0.6 || !S.run) return;
-      // Its plate, its badge flashing as three become one.
       const grew = pop >= 0 && pop < 0.7;
       const plate = planPlate(S.run, { ...p, items }, 0, spot?.on === "board" ? spot.at : null);
       const foot = y - 3 - hover - f.tall;
       const up = grew ? { pop: { up: Math.round(Math.sin((pop / 0.7) * Math.PI) * 3) } } : {};
       drawPlate(g, x, foot, { ...plate, ...up });
-      // Tapped and waiting to be told where to go: an arrow bobbing over its plate.
       if (handMarks().picked === p.id && !fightOn()) drawPicked(g, x, plateAt(plate, x, foot).peak);
-      // A component in the hand: what it would make with the one this figure holds, faint, over its plate.
       const forging = handMarks().forging;
       const would = forging && piece ? handing(catalogFor(S.run), piece, forging) : null;
       if (would?.can && would.forged) {
-        const pic = itemPic(would.forged);
+        const pic = gpuPic(itemPic(would.forged));
         const over = plateAt(plate, x, foot).peak;
         g.globalAlpha = 0.55 + 0.15 * Math.sin(V.t * 4 + p.phase * 6);
         g.drawImage(pic, Math.round(x - pic.width / 2), Math.round(over - 1 - pic.height + Math.sin(V.t * 3) * 1.5));
@@ -247,7 +245,7 @@ function drawMarks(g: Ctx): void {
   const put = (mark: HTMLCanvasElement, seat: number, alpha: number): void => {
     const at = seatXY(seat);
     g.globalAlpha = alpha;
-    g.drawImage(mark, V.bx + at.x - HEX_W / 2, V.by + at.y - HEX_H / 2);
+    g.drawImage(gpuPic(mark), V.bx + at.x - HEX_W / 2, V.by + at.y - HEX_H / 2);
   };
   drawZone(g, marks.zone, V.bx, V.by, V.t);
   const zone = new Set(marks.zone);
@@ -364,7 +362,7 @@ function drawAcross(g: Ctx, kind: FigureId, cx: number, rim: number): void {
   const rows = Math.min(f.h - top, shown, Math.floor((rim + 3) / ACROSS));
   if (rows < 5) return;
   g.drawImage(
-    pic,
+    gpuPic(pic),
     0,
     top,
     f.w,
@@ -415,6 +413,39 @@ export function drawScene(g: Ctx): void {
   g.restore();
 }
 
+const foeOrder: { foe: RunView["foe"] | null; sorted: RunView["foe"]["figures"][number][] } = { foe: null, sorted: [] };
+function waitingFoes(foe: RunView["foe"]): readonly RunView["foe"]["figures"][number][] {
+  if (foeOrder.foe === foe) return foeOrder.sorted;
+  foeOrder.foe = foe;
+  foeOrder.sorted = foe.figures.toSorted(
+    (a, b) => Number(isBossId(b.kind)) - Number(isBossId(a.kind)) || a.seat - b.seat,
+  );
+  return foeOrder.sorted;
+}
+
+const standingPool: Standing[] = [];
+
+function collectStanding(g: Ctx, list: Standing[], run: RunView, marks: Marks, fighting: boolean): void {
+  if (fighting) drawFight(g, list);
+  else {
+    const waiting = waitingFoes(run.foe);
+    for (let i = 0; i < waiting.length; i++) {
+      const foe = waiting[i];
+      if (!foe) continue;
+      const s = foeStanding(g, foe.kind, foe.stars, foe.seat, i, foe.items);
+      if (s) list.push(s);
+    }
+  }
+  for (const p of pawns.values()) {
+    if (aloft(p) || p.id === marks.held) continue;
+    if (fighting && spotOfPawn(p)?.on === "board") continue;
+    list.push(pawnStanding(g, p, V.bx, V.by));
+  }
+  for (const also of alsoStanding) {
+    for (const s of also(g)) list.push(s);
+  }
+}
+
 function drawTable(g: Ctx): void {
   const marks = handMarks();
   drawBoard(g, fightOn());
@@ -440,81 +471,30 @@ function drawTable(g: Ctx): void {
   drawShellsUnder(g);
   drawBubblesUnder(g);
   drawAimsUnder(g);
-  const list: Standing[] = [];
-  if (fighting) drawFight(g, list);
-  else {
-    const waiting = run.foe.figures.toSorted(
-      (a, b) => Number(isBossId(b.kind)) - Number(isBossId(a.kind)) || a.seat - b.seat,
-    );
-    waiting.forEach((foe, i) => {
-      const s = foeStanding(g, foe.kind, foe.stars, foe.seat, i, foe.items);
-      if (s) list.push(s);
-    });
-  }
-  for (const p of pawns.values()) {
-    if (aloft(p) || p.id === marks.held) continue;
-    if (fighting && spotOfPawn(p)?.on === "board") continue;
-    list.push(pawnStanding(g, p, V.bx, V.by));
-  }
-  list.push(...alsoStanding.flatMap((also) => also(g)));
+  const list = standingPool;
+  list.length = 0;
+  collectStanding(g, list, run, marks, fighting);
   list.sort((a, b) => a.y - b.y || a.x - b.x);
   for (const s of list) s.draw();
   for (const s of list) s.top();
+  list.length = 0;
   if (!fighting) drawItemMarks(g, marks);
   if (fighting) drawFightAir(g);
   drawFxOver(g);
 }
 
-/** The outline round the small heart, then the heart: where to draw its shape, and in what. */
-const HEART = [
-  [-1, 0, INK],
-  [1, 0, INK],
-  [0, -1, INK],
-  [0, 1, INK],
-  [0, 0, SKY[5]],
-] as const;
-/** A small heart, its top left at a point, outlined: one of the fielded wants the item in the hand, or pointed at. */
-function drawHeart(g: Ctx, x: number, y: number): void {
-  for (const [dx, dy, c] of HEART) {
-    R(g, x + dx + 1, y + dy, 1, 1, c);
-    R(g, x + dx + 3, y + dy, 1, 1, c);
-    R(g, x + dx, y + dy + 1, 5, 1, c);
-    R(g, x + dx + 1, y + dy + 2, 3, 1, c);
-    R(g, x + dx + 2, y + dy + 3, 1, 1, c);
-  }
-}
-
-/**
- * The marks of an item in the hand or pointed at: brackets at the feet of the figures that would
- * take it (bright on the one it is aimed at, the rest pulsing), and a heart beside the stars of
- * each fielded figure that wants it, which stays still while the brackets pulse.
- */
-function drawItemMarks(g: Ctx, marks: Marks): void {
-  for (const id of marks.takers) {
-    const p = pawns.get(id);
-    if (!p) continue;
-    const on = id === marks.taker || marks.wanters.includes(id);
-    g.globalAlpha = on ? 1 : 0.5 + 0.3 * Math.sin(V.t * 6);
-    const x = Math.round(V.bx + p.x);
-    const y = Math.round(V.by + p.y);
-    const c = id === marks.taker ? CREAM : GOLD[2];
-    R(g, x - 8, y + 2, 4, 1, c);
-    R(g, x + 5, y + 2, 4, 1, c);
-    R(g, x - 9, y, 1, 2, c);
-    R(g, x + 9, y, 1, 2, c);
-  }
-  g.globalAlpha = 1;
-  for (const id of marks.wanters) {
-    const p = pawns.get(id);
-    if (!p || p.id === marks.held) continue;
-    // Its bottom level with the bottom of the stars, clear of three of them.
-    drawHeart(g, Math.round(V.bx + p.x + 11), Math.round(V.by + p.y - framesOf(p.kind).tall - 7));
-  }
-}
-
 export function wordsScene(ctx: Ctx, px: number): void {
   wordsCap(ctx, px);
   wordsFx(ctx, px);
+}
+
+/** Fast check for whether anything needs the over-interface canvas this frame. */
+export function hasOver(): boolean {
+  if (hasFlyers()) return true;
+  const marks = handMarks();
+  if (marks.held !== null || marks.ghost !== null) return true;
+  for (const p of pawns.values()) if (aloft(p)) return true;
+  return false;
 }
 
 /** What flies over the interface: a figure in the hand, one crossing from the stall, acorns. */
@@ -546,7 +526,7 @@ export function drawOver(g: Ctx): boolean {
     if ("kind" in ghost) {
       drawStanding(g, catalogFor(S.run), ghost.kind, x, y + 2, S.looks.bases, { beat: 1 });
     } else {
-      const pic = itemPic(ghost.item);
+      const pic = gpuPic(itemPic(ghost.item));
       g.drawImage(pic, Math.round(x - pic.width / 2), Math.round(y - pic.height / 2) - 4);
     }
   }

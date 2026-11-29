@@ -159,9 +159,12 @@ export function placeRack(run: RunView | null): void {
   const rack = document.getElementById("rack");
   if (!rack) return;
   const button = rackButton();
-  button.textContent = `Rack ${run ? rackSize(run.rack) : 0}`;
+  const label = `Rack ${run ? rackSize(run.rack) : 0}`;
+  if (button.textContent !== label) button.textContent = label;
+  // Both #rack and #rackbtn are display:none on the front and over pages; keep the table placement memo intact.
+  if (S.screen.at === "front" || S.screen.at === "over") return;
   const traits = document.querySelectorAll("#traits > *").length;
-  const key = `${window.innerWidth}x${window.innerHeight}|${S.screen.at}|${document.body.dataset.live ?? ""}|${rack.classList.contains("empty")}|${traits}|${V.z}`;
+  const key = `${window.innerWidth}x${window.innerHeight}|${document.body.dataset.live ?? ""}|${rack.classList.contains("empty")}|${traits}|${V.z}`;
   if (key === PLACED.key) return;
   PLACED.key = key;
   const body = document.body;
