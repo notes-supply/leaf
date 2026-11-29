@@ -13,7 +13,6 @@ import { member } from "@sequoia-leaf/kit/live.ts";
 import { outside } from "@sequoia-leaf/kit/net.ts";
 import { askNow } from "@sequoia-leaf/kit/presence.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
-import { faceFor, facesCame } from "@sequoia-leaf/kit/skin.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 
 import { campIcon } from "./campart.ts";
@@ -32,6 +31,7 @@ import {
   order,
   ORDERS,
 } from "./camps.ts";
+import { faceFor, facesCame } from "./faces.ts";
 import { hooks } from "./game.ts";
 import { guild } from "./guild.ts";
 import { button, closePanel, pic, slot, type StripWays, wayButton, when } from "./hud.ts";

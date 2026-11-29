@@ -6,8 +6,8 @@
  *   bun apps/town/review/perf.ts [options]
  *
  * Options:
- *   --suite <all|town|raid|soak-town|soak-raid>   Which suite to run (default: all)
- *   --browser <chromium|firefox|both>             Which browser(s) (default: both)
+ *   --suite <all|town|raid|soak-town|soak-raid|under-door>  Which suite to run (default: all)
+ *   --browser <chromium|firefox|both>                       Which browser(s) (default: both)
  *   --throttle <1|4>                              Chromium CPU throttle factor (default: 1)
  *   --sample <seconds>                            Focused sample duration (default: 6)
  *   --soak <seconds>                              Soak duration (default: 300)
@@ -841,6 +841,107 @@ async function runRaidSoak(browser: BrowserKind, siteReview: string): Promise<vo
   }
 }
 
+const SIM_CROWD = [
+  "thistledown",
+  "brackenfoot",
+  "hollyhock",
+  "larkspur",
+  "cobblestep",
+  "dewberry",
+  "nettlebrook",
+  "rushlight",
+] as const;
+
+async function runUnderDoorSoak(browser: BrowserKind, siteStandin: string): Promise<void> {
+  const server = await startPlay(siteStandin, ["--busy", "--crowd", "8", "--at", "works:4:1,table:4:1,grove:2"]);
+  const tab = await openBrowser(browser);
+  const simState = { stop: false };
+  const sockets = new Set<WebSocket>();
+  const wsUrl = server.origin.replace(/^http/, "ws");
+  const sim = (async () => {
+    let round = 0;
+    while (!simState.stop) {
+      round++;
+      const wave: WebSocket[] = [];
+      for (let i = 0; i < SIM_CROWD.length && !simState.stop; i++) {
+        const bearer = `as-${SIM_CROWD[i]}`;
+        try {
+          const ws: WebSocket = Reflect.construct(WebSocket, [
+            `${wsUrl}/v1/game/live?room=town`,
+            { headers: { Authorization: `Bearer ${bearer}` } },
+          ]);
+          sockets.add(ws);
+          wave.push(ws);
+          await fetch(`${server.origin}/v1/game/presence`, {
+            method: "PUT",
+            headers: { Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ place: i % 2 === 0 ? "town" : "works", stay: true, device: "desktop" }),
+          });
+        } catch {
+          // Ignore shutdown races.
+        }
+        await Bun.sleep(400);
+      }
+      await fetch(`${server.origin}/test/play/pulls`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stage: [{ leaf: 50 + round * 5 }] }),
+      }).catch(() => {});
+      await Bun.sleep(4000);
+      for (const ws of wave) {
+        try {
+          ws.close();
+        } catch {
+          // Ignore.
+        }
+        sockets.delete(ws);
+        await Bun.sleep(250);
+      }
+      await Bun.sleep(2000);
+    }
+  })();
+  try {
+    await tab.go(signInUrl(server.origin, "/play/town/"), "Boolean(window.town)");
+    await dismissArrival(tab);
+    await tab.eval(`document.querySelector("#about")?.click()`);
+    await Bun.sleep(300);
+    await tab.eval(`document.querySelector('#dock button[aria-label="Quest board"]')?.click()`);
+    await Bun.sleep(300);
+    await tab.eval(`(() => { window.town.tp(380, 145); window.town.inside('works'); })()`);
+    const until = Date.now() + 15_000;
+    while (Date.now() < until && (await tab.eval<string>("window.town.door()")) !== "inside") await Bun.sleep(50);
+    await Bun.sleep(800);
+
+    const windows = Math.max(1, Math.round(SOAK_SEC / 30));
+    for (let w = 0; w < windows; w++) {
+      await runMeasured(
+        tab,
+        `under-door-w${w + 1}-of-${windows}`,
+        async () => {
+          await Bun.sleep(15_000);
+          if (w === 1) await tab.size(1100, 700);
+          if (w === 2) await tab.size(1280, 760);
+          await Bun.sleep(15_000);
+          return { door: await tab.eval<string>("window.town.door()") };
+        },
+        { minTaskMs: 4 },
+      );
+    }
+  } finally {
+    simState.stop = true;
+    for (const ws of sockets) {
+      try {
+        ws.close();
+      } catch {
+        // Ignore.
+      }
+    }
+    await sim.catch(() => {});
+    await tab.close();
+    await server.stop();
+  }
+}
+
 // ---------- main ----------
 
 const work = mkdtempSync(join(tmpdir(), "leaf-perf-site-"));
@@ -874,6 +975,7 @@ try {
     if (SUITE === "all" || SUITE === "raid") await runRaidSuite(browser, siteReal, siteReview);
     if (SUITE === "soak-town") await runTownSoak(browser, siteReal);
     if (SUITE === "soak-raid") await runRaidSoak(browser, siteReview);
+    if (SUITE === "under-door") await runUnderDoorSoak(browser, siteStandin);
   }
 
   if (JSON_OUT) {

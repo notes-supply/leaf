@@ -139,7 +139,14 @@ async function boot(): Promise<void> {
     G.cam.y += (ty - G.cam.y) * ease;
   }
 
+  let needResize = false;
+
   function resize(): void {
+    if (screen.at === "inside") {
+      needResize = true;
+      return;
+    }
+    needResize = false;
     const dpr = window.devicePixelRatio || 1;
     const cw = Math.max(1, Math.round(window.innerWidth * dpr));
     const ch = Math.max(1, Math.round(window.innerHeight * dpr));
@@ -154,7 +161,6 @@ async function boot(): Promise<void> {
     dirtyCovered();
     scene().resize(G.view.w, G.view.h);
     aim(true);
-    if (screen.at === "inside") draw();
   }
 
   // ---------- the stage ----------
@@ -234,6 +240,7 @@ async function boot(): Promise<void> {
       now.visit.arrived(toPage(now.door.x, now.door.y));
     }
     if (now.at === "opening" && was.at !== "opening") {
+      if (needResize) resize();
       scene().cameBack(now.game);
       loop.wake();
     }

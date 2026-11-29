@@ -11,13 +11,13 @@ import type { Currency } from "@sequoia-leaf/kit/purse.ts";
 import { type PurseBar, purseBar } from "@sequoia-leaf/kit/pursebar.ts";
 import { whole } from "@sequoia-leaf/kit/say.ts";
 import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
-import { faceFor, facesCame } from "@sequoia-leaf/kit/skin.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { tip, tipOff } from "@sequoia-leaf/kit/tip.ts";
 import { pick, type Pt } from "@sequoia-leaf/kit/util.ts";
 import { DOING, type Doing } from "@sequoia-leaf/town/folk.ts";
 
 import { hop, say } from "./actors.ts";
+import { faceFor, facesCame, flushOutsideDoor } from "./faces.ts";
 import { type Actor, after, G, hooks, show, watch } from "./game.ts";
 import type { Count, Me, Tone } from "./guild.ts";
 import { span } from "./letter.ts";
@@ -103,6 +103,7 @@ export const purseAt = (kind: Currency): Pt => purse?.at(kind) ?? { x: 30, y: 30
 // ---------- the guild feed ----------
 
 const waiting: (readonly [string, Tone])[] = [];
+const feedState: { life: Scope | null } = { life: null };
 let quiet = false;
 
 export function feed(text: string, tone: Tone = "gold"): void {
@@ -115,12 +116,14 @@ export function feed(text: string, tone: Tone = "gold"): void {
   const row = el("div", tone === "gold" ? "k-toast" : `k-toast ${tone}`, { text });
   f.append(row);
   while (f.children.length > 3) f.firstElementChild?.remove();
-  setTimeout(() => {
+  feedState.life ??= scope();
+  const life = feedState.life;
+  life.after(11000, () => {
     row.classList.add("gone");
-  }, 11000);
-  setTimeout(() => {
+  });
+  life.after(12000, () => {
     row.remove();
-  }, 12000);
+  });
 }
 
 /**
@@ -132,8 +135,13 @@ export function hush(on: boolean): void {
   document.body.classList.toggle("inside", on);
   if (on) {
     tipOff();
+    feedState.life?.close();
+    feedState.life = null;
+    $("feed").replaceChildren();
     return;
   }
+  flushOutsideDoor();
+  refresh?.();
   for (const [text, tone] of waiting.splice(0)) feed(text, tone);
 }
 
@@ -555,7 +563,7 @@ export function initHud(gear: HTMLElement): void {
   hudScope.observe($("panel"), "size", dirtyCovered);
   hudScope.observe($("tray"), "size", dirtyCovered);
   watch(() => {
-    refresh?.();
+    if (!quiet) refresh?.();
   });
 }
 
