@@ -8,6 +8,7 @@ import { rateCard } from "./announce/rate-card.ts";
 import { copiedLast, type CopyFailed, copyNewest, Offsite, RETRY } from "./backup/offsite.ts";
 import { snapshotIfDue, snapshotsIn } from "./backup/snapshot.ts";
 import { AppConfig } from "./config.ts";
+import { LeafRole } from "./discord/roles.ts";
 import { runCreditSync } from "./earning/run.ts";
 import { payMissedLevels } from "./levels/check.ts";
 import { type JobRun, jobRun, jobSucceededAt } from "./metrics.ts";
@@ -175,6 +176,13 @@ const tending = step(
   }),
 );
 
+/** Gives the Leaf role in the guild's Discord, or takes it away, where Discord is not yet as players chose. */
+const leafRoles = step(
+  "leaf_role",
+  "Catching the Leaf role up",
+  LeafRole.use((role) => role.catchUp),
+);
+
 /** Works out again where each state stands whose standing was not worked out from it as stored. */
 const restanding = step("restand", "Working out where states stand", restandAll);
 
@@ -187,7 +195,7 @@ const everyMinute = <R>(job: Effect.Effect<void, never, R>, after: Duration.Inpu
 
 /**
  * What Leaf does every minute, for as long as it runs: the two feed syncs,
- * snapshots and offsite copies, closing silent visits, and from its second minute tending the
+ * snapshots and offsite copies, closing silent visits, the Leaf role, and from its second minute tending the
  * games' states and working out again where they stand, each on its own. An offsite copy can take minutes; the syncs, the deep sync at minute 17, and snapshots carry
  * on meanwhile.
  */
@@ -198,6 +206,7 @@ export const EveryMinute = Layer.merge(
       yield* everyMinute(scheduledSync("achievement", runAchievementSync));
       yield* everyMinute(yield* snapshots);
       yield* everyMinute(silentVisits);
+      yield* everyMinute(leafRoles);
       // A minute after Leaf starts: one starting beside one stopping, as in a deploy, does not tend against it.
       yield* everyMinute(tending, "1 minute");
       // As late: until then the one stopping finds its standings as it left them, and what it writes keeps when each was reached.

@@ -91,6 +91,7 @@ describe("finding out where the game is", () => {
         signedInWith: "sequoia",
         linked: true,
         askLink: false,
+        leafRole: null,
       },
     });
     expect(where()).toBe(w);
@@ -125,6 +126,7 @@ describe("finding out where the game is", () => {
       signedInWith: "sequoia",
       linked: true,
       askLink: false,
+      leafRole: "on",
     });
     expect(readBalances(isRecord(r) ? r.body : null)).toEqual({ coins: 300, leaf: 0, version: 0 });
     expect(readBalances({ coins: "lots", leaf: 0, version: 1 })).toBeNull();
@@ -172,6 +174,15 @@ describe("finding out where the game is", () => {
     expect(gate.buttons[0]?.discord).toBe(true);
     press(gate, "Sign in with Discord");
     expect(world.went).toEqual(["/v1/game/sign-in?to=%2Fplay%2Ftown%2F%3Fx%3D1"]);
+  });
+
+  test("the gate's switch for the Leaf role is on; switched off, the sign-in says no to the role", () => {
+    world = live({ status: 401 });
+    const gate = shutNotice("signedout");
+    expect([gate.switch?.name, gate.switch?.on()]).toEqual(["Leaf role in Sequoia's Discord", true]);
+    gate.switch?.flip();
+    press(gate, "Sign in with Discord");
+    expect(world.went).toEqual(["/v1/game/sign-in?to=%2Fplay%2Ftown%2F%3Fx%3D1&role=0"]);
   });
 
   test("the gate comes back to the page it is on, whichever game that is, with whose it is", () => {

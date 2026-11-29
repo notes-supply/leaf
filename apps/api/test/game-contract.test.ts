@@ -133,6 +133,8 @@ async function exchanges(): Promise<Record<string, Exchange>> {
   await call("GET /v1/game/me", "GET", "/v1/game/me");
   await call("GET /v1/game/me, signed out", "GET", "/v1/game/me", undefined, "stale-token");
   await call("GET /v1/game/me, a guest", "GET", "/v1/game/me", undefined, "visitor-token");
+  await call("DELETE /v1/game/me/leaf-role", "DELETE", "/v1/game/me/leaf-role");
+  await call("PUT /v1/game/me/leaf-role", "PUT", "/v1/game/me/leaf-role");
   await call("GET /v1/game/guild/events", "GET", "/v1/game/guild/events");
   await call("GET /v1/game/guild/events?after=", "GET", "/v1/game/guild/events?after=6");
   await call("GET /v1/game/guild/events, a guest", "GET", "/v1/game/guild/events", undefined, "visitor-token");

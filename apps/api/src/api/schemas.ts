@@ -129,6 +129,9 @@ export const Hello = Schema.Struct({
   leaf_spending: Schema.Boolean,
 });
 
+/** The Leaf role in the guild's Discord, for a player: they have it (`on`), or said no (`off`). */
+export const LeafRoleSwitch = Schema.Literals(["on", "off"]);
+
 export const GameMe = Schema.Struct({
   player: Me.fields.player,
   /** Their rank in the guild as the guild writes it, or null for a guest or a website admin who is not a member. */
@@ -154,7 +157,12 @@ export const GameMe = Schema.Struct({
   linked: Schema.Boolean,
   /** Whether to ask them to link a Wynncraft account: in the guild's Discord as a member, with none linked. */
   ask_link: Schema.Boolean,
+  /** The Leaf role in the guild's Discord: `on` unless they said no; null when Leaf knows no Discord account of theirs. */
+  leaf_role: Schema.NullOr(LeafRoleSwitch),
 });
+
+/** The Leaf role's switch, as `PUT` and `DELETE /v1/game/me/leaf-role` leave it. */
+export const LeafRoleAnswer = Schema.Struct({ leaf_role: LeafRoleSwitch });
 
 /** A skin sheet, the 64 by 64 PNG Minecraft wraps around a character. */
 export const Png = Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array({ contentType: "image/png" }));
