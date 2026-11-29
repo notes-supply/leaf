@@ -4,16 +4,17 @@
  * town's way: from the kit's colours, lit from the upper left, with a dark edge.
  */
 
-import { framesOf, portrait } from "@sequoia-leaf/figures/sprites.ts";
-import { BARK, CREAM, EARTH, GOLD, GREEN, INK, PAPER, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, CREAM, EARTH, GOLD, GREEN, INK, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, ell, flipped, outlined, R, shingles } from "@sequoia-leaf/kit/pix.ts";
 import { type Body, type Dir, FOOT_X, FOOT_Y, FRAME_H, FRAME_W } from "@sequoia-leaf/kit/skin.ts";
 import { type Ctx, hash, makeCanvas, must, type Pt } from "@sequoia-leaf/kit/util.ts";
-import { everySetDrawn, type FigureId } from "@sequoia-leaf/raid/content/catalog.ts";
+import { everySetDrawn } from "@sequoia-leaf/raid/content/catalog.ts";
 import type { PetId } from "@sequoia-leaf/town/camp.ts";
 import { figureThing, isMemberThing, SET_MEMBERS, THINGS } from "@sequoia-leaf/town/things.ts";
 
 import { dirOf } from "./actors.ts";
+import { characterSprites, parcelSprite } from "./draw-helpers.ts";
+import { lazyRecord, memoKey, memoMap, refreshGpu } from "./gpu.ts";
 import { drawFern } from "./ground.ts";
 import { bush, lantern, PAL, rock, spr, type Sprite, type Sprites, stall, stones, windowLit } from "./sprites.ts";
 
@@ -1379,15 +1380,6 @@ export interface CampArt {
   gatepost: readonly Sprite[];
 }
 
-function parcel(crate: Sprite): Sprite {
-  const { c, g } = makeCanvas(crate.c.width, crate.c.height);
-  g.drawImage(crate.c, 0, 0);
-  R(g, 5, 1, 2, c.height - 2, GOLD[0]);
-  R(g, 1, 6, c.width - 2, 1, GOLD[0]);
-  R(g, 4, 5, 4, 3, PAPER[2]);
-  return { c, ax: crate.ax, ay: crate.ay };
-}
-
 const one = (sprite: Sprite): Sprite[][] => [[sprite]];
 
 /**
@@ -1402,146 +1394,139 @@ const MEMBER_LOOKS: readonly (readonly Dir[])[] = [
 export const lookTowards = (turn: number, from: Pt, to: Pt | null): number =>
   to ? Math.max(0, (MEMBER_LOOKS[turn % 2] ?? []).indexOf(dirOf(to.x - from.x, to.y - from.y))) : 0;
 
-/**
- * One of the raid's figures as it stands in a camp, in the raid's own pictures: facing right, then
- * left, and in each its two standing pictures. One that flies has those two again for each pixel it
- * hovers over its spot, so its state is the picture (0 or 1) and twice the hover.
- */
-function character(kind: FigureId): Sprite[][] {
-  return [false, true].map((left) => {
-    const f = framesOf(kind, left);
-    return (f.flies ? [0, 1, 2, 3] : [0]).flatMap((hover) =>
-      ([0, 1] as const).map((beat) => {
-        const c = portrait(kind, { beat, left });
-        return { c, ax: f.ax, ay: c.height + hover };
-      }),
-    );
-  });
+const mkPennant = (): Sprite[][] => {
+  const all = HUES.map(([a], i) => pennant(a, ["#d49045", "#b0483a", "#9c3f73", WATER[1], GREEN[2]][i] ?? a));
+  return [all, all.map(mirror)];
+};
+const mkStall = (): Sprite[][] => {
+  const m = stall(3);
+  return one({ c: m.c, ax: Math.floor(m.c.width / 2), ay: m.c.height - 1 });
+};
+
+/** Lazy factory table for every camp thing, so opening the town paints nothing of the camp until asked. */
+function thingMakers(s: Sprites, cabinOf: (i: number) => Sprite): Record<string, () => readonly (readonly Sprite[])[]> {
+  return {
+    cabin: () => one(cabinOf(0)),
+    "fire-ring": () => one({ c: s.fireRing.c, ax: s.fireRing.ax, ay: s.fireRing.c.height - 1 }),
+    mailbox: () => one(rows(MAILBOX)),
+    signpost: () => one(s.signpost),
+    "trophy-shelf": () => one(shelf()),
+    "log-seat": logSeat,
+    stump: () => one(s.stump),
+    bench: () => one(s.bench),
+    hammock: () => one(hammock()),
+    cushion: () => one(rows(CUSHION)),
+    rocker: () => both(rows(ROCKER)),
+    picnic: () => one(picnic()),
+    "crab-throne": () => one(throne()),
+    "lantern-post": () => both(s.post),
+    "paper-lantern": () => [HUES.map(([a, b]) => paperLantern(a, b))],
+    "candle-stump": () => one(candles()),
+    "firefly-lamp": () => one(rows(FIREFLY_LAMP)),
+    brazier: () => one(rows(BRAZIER)),
+    glowcap: () => one(rows(GLOWCAP)),
+    "fairy-lights": () => poles(18, 40),
+    "moth-lantern": () => one(hookLantern()),
+    "glass-lantern": () => [HUES.map(([a], i) => glassLantern(a, HUES[(i + 2) % HUES.length]?.[0] ?? a))],
+    pennant: mkPennant,
+    "guild-banner": () => one(banner(false)),
+    "sun-banner": () => one(banner(true)),
+    bunting: () => poles(13, 40),
+    windsock: () => both(windsock()),
+    weathervane: () => [[vane(false), vane(true)]],
+    "flower-pot": () => one(rows(FLOWER_POT)),
+    "potted-fern": () => one(pottedFern()),
+    toadstool: () => one(rows(TOADSTOOL)),
+    "fairy-ring": () => one(fairyRing()),
+    sunflower: () => one(rows(SUNFLOWER)),
+    "berry-bush": () => one(berryBush()),
+    sapling: () => one(sapling()),
+    pumpkin: () => one(rows(PUMPKIN)),
+    "flower-bed": () => one(flowerBed()),
+    "worm-pot": () => [[rows(WORM_POT), rows(WORM_OUT)]],
+    picket,
+    "log-fence": railFence,
+    "stone-wall": wall,
+    arch: () => one(arch()),
+    "stepping-stones": steppingStones,
+    "plank-path": plankPath,
+    doormat: () => one(doormat()),
+    well: () => one(well()),
+    telescope: () => both(telescope()),
+    "my-stall": mkStall,
+    gnome: () => both(rows(GNOME)),
+    "gnome-fishing": () => both(rows(GNOME_FISHING)),
+    "gnome-napping": () => one(rows(GNOME_NAPPING)),
+    "gnome-traveller": () => both(rows(GNOME_TRAVELLER)),
+    "crab-statue": () => one(rows(CRAB_STATUE)),
+    barrel: () => [[s.barrel, barrelOpen(s.barrel)]],
+    "wind-chime": () => one(windChime()),
+    "music-box": () => one(musicBox()),
+    "bird-bath": () => [[birdBath(true), birdBath(false)]],
+    "rug-woven": rugWoven,
+    "rug-moss": () => one(rugMoss()),
+    rock: () => one(rockFriend()),
+    birdhouse: () => one(birdhouse()),
+    "cook-pot": () => one(cookPot()),
+    woodpile: () => one(woodpile()),
+    "fox-statue": () => both(rows(FOX_STATUE)),
+    fountain: () => one(fountain()),
+    pinecone: () => one(rows(PINECONE)),
+    "painted-pebble": () => one(rows(PEBBLE)),
+    "acorn-jar": () => one(rows(ACORN_JAR)),
+    "tiny-cairn": () => [[rows(CAIRN), rows(CAIRN_DOWN)]],
+    "crab-drawing": () => one(rows(CRAB_DRAWING)),
+  };
 }
 
 export function makeCampArt(s: Sprites): CampArt {
-  const cabins = ROOFS.map((_r, i) => cabin(i));
-  const trophies = Object.keys(FIGURES).map((id) => [id, trophy(id)] as const);
-  const mine = stall(3);
-  const things: Record<string, readonly (readonly Sprite[])[]> = {
-    cabin: one(cabins[0] ?? s.treasury),
-    "fire-ring": one({ c: s.fireRing.c, ax: s.fireRing.ax, ay: s.fireRing.c.height - 1 }),
-    mailbox: one(rows(MAILBOX)),
-    signpost: one(s.signpost),
-    "trophy-shelf": one(shelf()),
-
-    "log-seat": logSeat(),
-    stump: one(s.stump),
-    bench: one(s.bench),
-    hammock: one(hammock()),
-    cushion: one(rows(CUSHION)),
-    rocker: both(rows(ROCKER)),
-    picnic: one(picnic()),
-    "crab-throne": one(throne()),
-
-    "lantern-post": both(s.post),
-    "paper-lantern": [HUES.map(([a, b]) => paperLantern(a, b))],
-    "candle-stump": one(candles()),
-    "firefly-lamp": one(rows(FIREFLY_LAMP)),
-    brazier: one(rows(BRAZIER)),
-    glowcap: one(rows(GLOWCAP)),
-    "fairy-lights": poles(18, 40),
-    "moth-lantern": one(hookLantern()),
-    "glass-lantern": [HUES.map(([a], i) => glassLantern(a, HUES[(i + 2) % HUES.length]?.[0] ?? a))],
-
-    pennant: ((): Sprite[][] => {
-      const all = HUES.map(([a], i) => pennant(a, ["#d49045", "#b0483a", "#9c3f73", WATER[1], GREEN[2]][i] ?? a));
-      return [all, all.map(mirror)];
-    })(),
-    "guild-banner": one(banner(false)),
-    "sun-banner": one(banner(true)),
-    bunting: poles(13, 40),
-    windsock: both(windsock()),
-    weathervane: [[vane(false), vane(true)]],
-
-    "flower-pot": one(rows(FLOWER_POT)),
-    "potted-fern": one(pottedFern()),
-    toadstool: one(rows(TOADSTOOL)),
-    "fairy-ring": one(fairyRing()),
-    sunflower: one(rows(SUNFLOWER)),
-    "berry-bush": one(berryBush()),
-    sapling: one(sapling()),
-    pumpkin: one(rows(PUMPKIN)),
-    "flower-bed": one(flowerBed()),
-    "worm-pot": [[rows(WORM_POT), rows(WORM_OUT)]],
-
-    picket: picket(),
-    "log-fence": railFence(),
-    "stone-wall": wall(),
-    arch: one(arch()),
-    "stepping-stones": steppingStones(),
-    "plank-path": plankPath(),
-    doormat: one(doormat()),
-
-    well: one(well()),
-    telescope: both(telescope()),
-    "my-stall": one({ c: mine.c, ax: Math.floor(mine.c.width / 2), ay: mine.c.height - 1 }),
-    gnome: both(rows(GNOME)),
-    "gnome-fishing": both(rows(GNOME_FISHING)),
-    "gnome-napping": one(rows(GNOME_NAPPING)),
-    "gnome-traveller": both(rows(GNOME_TRAVELLER)),
-    "crab-statue": one(rows(CRAB_STATUE)),
-    barrel: [[s.barrel, barrelOpen(s.barrel)]],
-    "wind-chime": one(windChime()),
-    "music-box": one(musicBox()),
-    "bird-bath": [[birdBath(true), birdBath(false)]],
-    "rug-woven": rugWoven(),
-    "rug-moss": one(rugMoss()),
-    rock: one(rockFriend()),
-    birdhouse: one(birdhouse()),
-    "cook-pot": one(cookPot()),
-    woodpile: one(woodpile()),
-    "fox-statue": both(rows(FOX_STATUE)),
-    fountain: one(fountain()),
-
-    pinecone: one(rows(PINECONE)),
-    "painted-pebble": one(rows(PEBBLE)),
-    "acorn-jar": one(rows(ACORN_JAR)),
-    "tiny-cairn": [[rows(CAIRN), rows(CAIRN_DOWN)]],
-    "crab-drawing": one(rows(CRAB_DRAWING)),
-  };
-  for (const [id, t] of trophies) things[id] = one(t.whole);
-  for (const id of everySetDrawn()) things[figureThing(id)] = character(id);
-  // A banner's member is painted on the same pictures again when who they are comes, and their skin (`stand`).
-  const members = new Map<string, (body: Body) => void>();
+  const cabinOf = memoMap<number, Sprite>(cabin);
+  const trophyOf = memoMap<string, ReturnType<typeof trophy>>(trophy);
+  const makers = thingMakers(s, cabinOf);
+  for (const id of Object.keys(FIGURES)) makers[id] = () => one(trophyOf(id).whole);
+  for (const id of everySetDrawn()) makers[figureThing(id)] = () => characterSprites(id);
+  const memberBodies = new Map<string, Body>();
+  const memberPainters = new Map<string, (body: Body) => void>();
   for (const { id } of THINGS.filter((t) => isMemberThing(t.id))) {
-    const ways = MEMBER_LOOKS.map((looks) => looks.map((dir) => ({ dir, ...makeCanvas(FRAME_W, FRAME_H) })));
-    things[id] = ways.map((way) => way.map(({ c }) => ({ c, ax: FOOT_X, ay: FOOT_Y })));
-    members.set(id, (body) => {
-      for (const { dir, g } of ways.flat()) {
-        g.clearRect(0, 0, FRAME_W, FRAME_H);
-        for (const standing of body.frames[dir]?.slice(0, 1) ?? []) g.drawImage(standing, 0, 0);
-      }
-    });
+    makers[id] = () => {
+      const ways = MEMBER_LOOKS.map((looks) => looks.map((dir) => ({ dir, ...makeCanvas(FRAME_W, FRAME_H) })));
+      const paint = (body: Body): void => {
+        for (const { dir, c, g } of ways.flat()) {
+          g.clearRect(0, 0, FRAME_W, FRAME_H);
+          for (const standing of body.frames[dir]?.slice(0, 1) ?? []) g.drawImage(standing, 0, 0);
+          refreshGpu(c);
+        }
+      };
+      memberPainters.set(id, paint);
+      const held = memberBodies.get(id);
+      if (held) paint(held);
+      return ways.map((way) => way.map(({ c }) => ({ c, ax: FOOT_X, ay: FOOT_Y })));
+    };
   }
-  for (const [id, figure] of SET_MEMBERS) things[id] = character(figure);
-  // Anything the catalogue has that has no picture yet stands in as a crate, so nothing is ever unseen.
-  const undrawn = THINGS.filter((t) => !things[t.id]).map((t) => t.id);
-  for (const id of undrawn) things[id] = one(s.crate);
-
-  const pets = new Map<string, PetArt>();
+  for (const [id, figure] of SET_MEMBERS) makers[id] = () => characterSprites(figure);
+  const undrawn = THINGS.filter((t) => !makers[t.id]).map((t) => t.id);
+  for (const id of undrawn) makers[id] = () => one(s.crate);
+  const things = lazyRecord((k) => makers[k]?.());
+  const small = lazyRecord((k) => (k in FIGURES ? trophyOf(k).small : undefined));
+  const lazy: { c?: readonly Sprite[]; p?: Sprite; g?: readonly Sprite[] } = {};
   return {
     things,
-    stand: (id, body) => members.get(id)?.(body),
-    undrawn,
-    cabins,
-    small: Object.fromEntries(trophies.map(([id, t]) => [id, t.small])),
-    pets(kind, hue) {
-      const key = `${kind}/${hue}`;
-      let art = pets.get(key);
-      if (!art) {
-        art = pet(kind, hue);
-        pets.set(key, art);
-      }
-      return art;
+    stand(id, body) {
+      memberBodies.set(id, body);
+      memberPainters.get(id)?.(body);
     },
-    parcel: parcel(s.crate),
-    gatepost: [s.post, mirror(s.post)],
+    undrawn,
+    get cabins() {
+      return (lazy.c ??= ROOFS.map((_r, i) => cabinOf(i)));
+    },
+    small,
+    pets: memoKey((kind: PetId, hue: number) => `${kind}/${hue}`, pet),
+    get parcel() {
+      return (lazy.p ??= parcelSprite(s.crate));
+    },
+    get gatepost() {
+      return (lazy.g ??= [s.post, mirror(s.post)]);
+    },
   };
 }
 

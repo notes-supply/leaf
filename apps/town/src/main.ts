@@ -31,15 +31,17 @@ import { makeCampArt } from "./campart.ts";
 import { makeCamp } from "./campscene.ts";
 import { makeCampUi } from "./campui.ts";
 import { goIn } from "./doors.ts";
+import { resetDuskCache } from "./draw-helpers.ts";
 import { drawIris } from "./draw.ts";
 import { folkArt, initFolkArt } from "./folkart.ts";
 import { clearFx } from "./fx.ts";
 import { G, type Going, hooks, show, toPage } from "./game.ts";
 import { GAMES } from "./games.ts";
 import { worldPress } from "./gesture.ts";
+import { dropGpuCache, yieldTask } from "./gpu.ts";
 import { makeGrove } from "./grovescene.ts";
 import { guild } from "./guild.ts";
-import { closeCard, closePanel, covered, hush, initHud, tickHud } from "./hud.ts";
+import { closeCard, closePanel, covered, dirtyCovered, hush, initHud, tickHud } from "./hud.ts";
 import { TOWN_KEYS } from "./keymap.ts";
 import { here, keepTold, onTown, openCamp, town as kept, troubleCard, visiting, whoseCamp } from "./leaf.ts";
 import { showMapSheet } from "./mapsheet.ts";
@@ -49,7 +51,7 @@ import { lookFromOutside } from "./review.ts";
 import { darkOf, inGame, mayAct, next, openOf, type Place, placeOf, takesWalk } from "./screen.ts";
 import { startSettings } from "./settings.ts";
 import { eraFromLeaf, showCampSheet, showSheet } from "./sheet.ts";
-import { makeSprites } from "./sprites.ts";
+import { makeSpritesSliced, type Sprites } from "./sprites.ts";
 import type { Bound, Hover, Scene, Stage, Steer, Stood } from "./stage.ts";
 import { listenKeys } from "./townkeys.ts";
 import { makeTown } from "./townscene.ts";
@@ -70,32 +72,44 @@ function pageBox(h: Hover): { x: number; y: number; w: number; h: number } {
   return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
 }
 
+function onGpuReset(): void {
+  dropGpuCache();
+  resetDuskCache();
+}
+
+async function showRequestedSheet(sprites: Sprites): Promise<void> {
+  // The member and a few others in made-up looks; the town's own as themselves.
+  const looks = [guild.me().look, ...["Quillfeather", "Fernwhistle", "Wrenly", "Bramblewick"].map(lookFor)];
+  for (const id of ["purse", "corner", "dock", "feed"]) document.getElementById(id)?.remove();
+  const part = new URLSearchParams(location.search).get("sheet");
+  if (part === "map") return showMapSheet(sprites);
+  const campArt = makeCampArt(sprites);
+  if (part === "camp") return showCampSheet(campArt, catalogAt(await eraFromLeaf()));
+  initFolkArt(campArt);
+  const folk = FOLK.flatMap((t) => {
+    const a = folkArt(t);
+    return [...a.sit, ...a.walkR, a.sleep, a.glad, a.bend, a.lean].flatMap((p) => p ?? []);
+  });
+  showSheet(
+    sprites,
+    looks.map((l) => bake(paintSkin(l))),
+    folk,
+  );
+}
+
 async function boot(): Promise<void> {
   await fontsReady();
-  const sprites = makeSprites();
-  if (new URLSearchParams(location.search).has("sheet")) {
-    // The member and a few others in made-up looks; the town's own as themselves.
-    const looks = [guild.me().look, ...["Quillfeather", "Fernwhistle", "Wrenly", "Bramblewick"].map(lookFor)];
-    for (const id of ["purse", "corner", "dock", "feed"]) document.getElementById(id)?.remove();
-    const part = new URLSearchParams(location.search).get("sheet");
-    if (part === "map") return showMapSheet(sprites);
-    const campArt = makeCampArt(sprites);
-    if (part === "camp") return showCampSheet(campArt, catalogAt(await eraFromLeaf()));
-    initFolkArt(campArt);
-    const folk = FOLK.flatMap((t) => {
-      const a = folkArt(t);
-      return [...a.sit, ...a.walkR, a.sleep, a.glad, a.bend, a.lean].flatMap((p) => p ?? []);
-    });
-    showSheet(
-      sprites,
-      looks.map((l) => bake(paintSkin(l))),
-      folk,
-    );
-    return;
-  }
+  const pageLife = scope();
+  const pause = (): Promise<void> => yieldTask(pageLife);
+  await pause();
+  const sprites = await makeSpritesSliced(pause);
+  await pause();
+  if (new URLSearchParams(location.search).has("sheet")) return showRequestedSheet(sprites);
 
   const canvas = must(document.querySelector<HTMLCanvasElement>("#view"), "canvas");
   const ctx = must(canvas.getContext("2d"), "2d context");
+  pageLife.on(canvas, "contextlost", onGpuReset);
+  pageLife.on(canvas, "contextrestored", onGpuReset);
   /** Canvas pixels to one pixel of the font, for the words written over the world. */
   let wordPx = 2;
 
@@ -137,6 +151,7 @@ async function boot(): Promise<void> {
     G.view = { w: Math.ceil(cw / z), h: Math.ceil(ch / z), z, dpr };
     // The usual text size; on a sharp screen, the size the kit gives second lines.
     wordPx = Math.max(1, Math.round(unit() * dpr * (dpr >= 2 ? 0.75 : 1)));
+    dirtyCovered();
     scene().resize(G.view.w, G.view.h);
     aim(true);
     if (screen.at === "inside") draw();
@@ -178,7 +193,8 @@ async function boot(): Promise<void> {
   initHud(menu.gear());
   const art = makeCampArt(sprites);
   nameMembers(art);
-  const town = makeTown(sprites, art, stage);
+  const town = await makeTown(sprites, art, stage, pause);
+  await pause();
   const campUi = makeCampUi(art);
   const camp = makeCamp(sprites, art, stage, town.backdrop, campUi);
   campUi.bind(camp);
@@ -210,6 +226,7 @@ async function boot(): Promise<void> {
     if (game !== inGame(was)) here();
     // The live room follows the place on the stage, and a camp's whose camp it is (`players.ts`).
     onStage(at);
+    canvas.hidden = now.at === "inside";
     if (now.at === "inside" && was.at !== "inside") {
       // The view has closed in: the game takes the page from here.
       keys.clear();

@@ -54,19 +54,36 @@ function readFile({ file, note }: Listed): Note {
   return read;
 }
 
-/** The moment a note goes out, by the world's clock: its `at`. */
-export const noteAt = (n: Pick<Note, "at">): number => Date.parse(n.at);
+const noteTimes = new Map<string, number>();
+
+/** The moment a note goes out, by the world's clock: its `at` (parsed once per timestamp). */
+export function noteAt(n: Pick<Note, "at">): number {
+  let ms = noteTimes.get(n.at);
+  if (ms === undefined) {
+    ms = Date.parse(n.at);
+    noteTimes.set(n.at, ms);
+  }
+  return ms;
+}
 
 /** Newest first, and notes of one moment by id. */
 const newestFirst = (a: Note, b: Note): number => noteAt(b) - noteAt(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /** Every note, newest first, out or waiting for its moment. */
 export const NOTES: readonly Note[] = notesListed().map(readFile).toSorted(newestFirst);
+const NOTE_TIMES: readonly number[] = NOTES.map(noteAt);
+
 /**
  * The notes out at a moment of Leaf's clock (`leafNow`), newest first. A note whose `at` is still
  * to come waits for it: one merged ahead of a release (a banner's) shows only as it opens.
  */
-export const notesAt = (now: number): readonly Note[] => NOTES.filter((n) => noteAt(n) <= now);
+export function notesAt(now: number): readonly Note[] {
+  const n = NOTES.length;
+  for (let i = 0; i < n; i++) {
+    if ((NOTE_TIMES[i] ?? Infinity) <= now) return i === 0 ? NOTES : NOTES.slice(i);
+  }
+  return [];
+}
 /**
  * The moment the News tab shows notes at: Leaf's clock once the page has it (`known`, from a room's
  * first sample or an answer); until then the moment the page was built (`built`), so a note dated

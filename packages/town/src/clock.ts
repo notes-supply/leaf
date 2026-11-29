@@ -299,37 +299,61 @@ export const SET_OUT: readonly number[] = [9, 11, 13, 1, 3];
 /** A figure is moved every 2.1 seconds, up to 0.8 late; after this many moves they are taken back, last first. */
 const MOVE = { every: 2.1, sway: 0.8, game: 32 } as const;
 
+/** Precomputed adjacent hex indices for each hex on the stump's board. */
+const BOARD_ADJ: readonly (readonly number[])[] = BOARD.map(([x, y]) =>
+  BOARD.flatMap(([bx, by], i) => (Math.abs(bx - x) <= 6 && Math.abs(by - y) <= 4 ? [i] : [])),
+);
+const boardCache: {
+  seed: number;
+  n: number;
+  res: { on: number[]; moved: { piece: number; from: number; at: number } | null } | null;
+} = { seed: NaN, n: NaN, res: null };
+
 /**
  * The board while somebody is at it, at a moment: the hex each figure stands on, and the figure
  * moved this turn (which, from which hex, and when), if one was. Each turn one figure goes to a
  * hex beside its own that nobody stands on; after 32 turns the moves are taken back one a turn,
  * last first, so the board is set out again every 64 and never jumps.
  */
+function fillAdjacent(from: number, on: readonly number[], out: number[]): void {
+  const adj = BOARD_ADJ[from] ?? [];
+  out.length = 0;
+  for (let j = 0; j < adj.length; j++) {
+    const idx = adj[j];
+    if (idx !== undefined && !on.includes(idx)) out.push(idx);
+  }
+}
+
 export function boardAt(
   seed: number,
   now: number,
 ): { on: number[]; moved: { piece: number; from: number; at: number } | null } {
   const r = turns(mix(seed, 0xb0a2), [MOVE.every], MOVE.sway);
   const n = r.at(now);
+  if (boardCache.res && boardCache.seed === seed && boardCache.n === n) return boardCache.res;
   const first = Math.floor(n / (2 * MOVE.game)) * 2 * MOVE.game;
   const back = n - first >= MOVE.game;
   /** The move made this turn, or taken back. */
   const last = back ? 2 * MOVE.game - 1 - (n - first) : n - first;
   const on = [...SET_OUT];
+  const beside: number[] = [];
   let move: { piece: number; from: number; to: number } | null = null;
   for (let k = first; k <= first + last; k++) {
     const piece = Math.floor(r.dice(k, 1) * on.length);
     const from = on[piece] ?? 0;
-    const [x, y] = nth(BOARD, from);
-    const beside = BOARD.flatMap(([bx, by], i) =>
-      !on.includes(i) && Math.abs(bx - x) <= 6 && Math.abs(by - y) <= 4 ? [i] : [],
-    );
+    fillAdjacent(from, on, beside);
     move = beside.length > 0 ? { piece, from, to: drawn(beside, r.dice(k, 2)) } : null;
     if (move) on[piece] = move.to;
   }
-  if (!move) return { on, moved: null };
-  if (back) on[move.piece] = move.from;
-  return { on, moved: { piece: move.piece, from: back ? move.to : move.from, at: r.begins(n) } };
+  if (move && back) on[move.piece] = move.from;
+  const res = {
+    on,
+    moved: move ? { piece: move.piece, from: back ? move.to : move.from, at: r.begins(n) } : null,
+  };
+  boardCache.seed = seed;
+  boardCache.n = n;
+  boardCache.res = res;
+  return res;
 }
 
 // ---------- the guild's moments ----------

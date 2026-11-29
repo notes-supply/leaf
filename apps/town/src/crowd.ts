@@ -23,32 +23,56 @@ const whoIs = (a: Actor): string => (a.folk ? `folk:${a.folk.t.id}` : a.id);
 /** Draws everybody in a place (`people`, on its `ground`) apart, a moment of `dt` seconds at a time. */
 export function makeApart(ground: Ground, people: () => readonly Actor[]): (dt: number) => void {
   peopleOn(ground, people);
-  /**
-   * Where each figure's feet were at the last step, and how fast they have been going, over about a
-   * tenth of a second: a live player's place, drawn from the room's samples, jitters from frame to frame.
-   */
   const pace = new WeakMap<Actor, { x: number; y: number; vx: number; vy: number }>();
+  const drawn: { id: string; x: number; y: number; tall: number; seated: boolean; vx: number; vy: number }[] = [];
+  const pool: typeof drawn = [];
   return (dt) => {
     if (dt <= 0) return;
     const everybody = people();
     const k = Math.min(1, dt / 0.1);
-    const drawn = everybody.flatMap((a) => {
+    drawn.length = 0;
+    for (const a of everybody) {
       if (a.away || a.alpha <= 0.02) {
         pace.delete(a);
-        return [];
+        continue;
       }
-      const { x, y } = a.seat ?? a;
-      const was = pace.get(a);
-      const [rx, ry] = was ? [(x - was.x) / dt, (y - was.y) / dt] : [0, 0];
-      // Standing, only now in sight, or put somewhere else: not walking.
-      const walks = a.moving && Math.hypot(rx, ry) < JUMP;
-      const vx = was && walks ? was.vx + (rx - was.vx) * k : 0;
-      const vy = was && walks ? was.vy + (ry - was.vy) * k : 0;
-      pace.set(a, { x, y, vx, vy });
-      // One of the town's own at its post keeps its place, as whoever sits does.
+      const at = a.seat ?? a;
+      const x = at.x;
+      const y = at.y;
+      let was = pace.get(a);
+      let vx = 0;
+      let vy = 0;
+      if (was) {
+        const rx = (x - was.x) / dt;
+        const ry = (y - was.y) / dt;
+        if (a.moving && Math.hypot(rx, ry) < JUMP) {
+          vx = was.vx + (rx - was.vx) * k;
+          vy = was.vy + (ry - was.vy) * k;
+        }
+        was.x = x;
+        was.y = y;
+        was.vx = vx;
+        was.vy = vy;
+      } else {
+        was = { x, y, vx: 0, vy: 0 };
+        pace.set(a, was);
+      }
       const seated = a.seat !== null || (a.folk !== null && !a.moving);
-      return [{ id: whoIs(a), x, y, tall: headOf(a), seated, vx, vy }];
-    });
+      const i = drawn.length;
+      let entry = pool[i];
+      if (!entry) {
+        entry = { id: "", x: 0, y: 0, tall: 0, seated: false, vx: 0, vy: 0 };
+        pool.push(entry);
+      }
+      entry.id = whoIs(a);
+      entry.x = x;
+      entry.y = y;
+      entry.tall = headOf(a);
+      entry.seated = seated;
+      entry.vx = vx;
+      entry.vy = vy;
+      drawn.push(entry);
+    }
     const to = apart(drawn);
     for (const a of everybody) ease(a.aside, to.get(whoIs(a)) ?? HOME, dt);
   };

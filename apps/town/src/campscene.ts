@@ -18,7 +18,7 @@ import { CREAM, GOLD, GREEN, SKY, STONE } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
 import type { Dir } from "@sequoia-leaf/kit/skin.ts";
 import { sfx, within } from "@sequoia-leaf/kit/sound.ts";
-import { clamp, type Ctx, dist, pick, type Pt, rng } from "@sequoia-leaf/kit/util.ts";
+import { clamp, type Ctx, dist, makeCanvas, pick, type Pt, rng } from "@sequoia-leaf/kit/util.ts";
 import type { Visit } from "@sequoia-leaf/town";
 import {
   boxOf,
@@ -1238,7 +1238,7 @@ export function makeCamp(
   const pic: Picture = {
     sky: backdrop.sky,
     skyAt: { x: -210, y: 86 - 252 },
-    ground: paintCampGround(0, paths),
+    ground: makeCanvas(1, 1).c,
     groundAt: { x: CAMP_GROUND.x, y: CAMP_GROUND.y },
     near: backdrop.near,
     nearAt: { x: -72, y: CH - 34 },

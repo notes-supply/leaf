@@ -27,6 +27,7 @@ import { lookFor, skinOf } from "@sequoia-leaf/kit/skin.ts";
 import { HOME, later } from "@sequoia-leaf/town/clock.ts";
 
 import { hooks } from "./game.ts";
+import { memoTtl3 } from "./gpu.ts";
 import type {
   AwayLine,
   Count,
@@ -473,25 +474,12 @@ export function makeLive(p: Prepared): Guild {
   let me = p.me;
   let quests = p.quests;
   let told = p.mark;
-  /** Leaf's list of who is about, as last heard; and what the town's live room says, once it is followed. */
   let listed: { present: Here[]; resting: Gone[]; gone: Gone[] } = { present: [], resting: [], gone: [] };
   let room: RoomSays = { room: () => null, ranks: new Map(), stirred: new Map() };
-  // The one account of where everybody is, worked out at most once a frame, however many ask in it
-  // (the figures, the visitors, Who is about, a card), and at once when Leaf's lists come.
-  let snapshot: { made: number; listed: typeof listed; where: ReadonlyMap<string, Where> } | null = null;
-  const whereNow = (): ReadonlyMap<string, Where> => {
-    const made = outside.now();
-    if (snapshot?.listed === listed && made >= snapshot.made && made - snapshot.made < FRAME_MS) return snapshot.where;
-    const where = whereabouts({
-      me: me.id,
-      room: room.room(),
-      ...listed,
-      ranks: room.ranks,
-      stirred: room.stirred,
-    });
-    snapshot = { made, listed, where };
-    return where;
-  };
+  const whereMemo = memoTtl3(FRAME_MS, (l: typeof listed, m: ReturnType<RoomSays["room"]>, _s: number) =>
+    whereabouts({ me: me.id, room: m, ...l, ranks: room.ranks, stirred: room.stirred }),
+  );
+  const whereNow = (): ReadonlyMap<string, Where> => whereMemo(outside.now(), listed, room.room(), room.stirred.size);
   let begun = false;
   const ears = new Set<(h: Happening) => void>();
   const news = makeNews(me.id);
@@ -567,7 +555,9 @@ export function makeLive(p: Prepared): Guild {
         from ? { after: from.id } : {},
       );
     })();
-    setInterval(() => void fetchBoard(), BOARD_EVERY);
+    setInterval(() => {
+      if (!document.hidden && !document.body.classList.contains("inside")) void fetchBoard();
+    }, BOARD_EVERY);
   }
 
   return {

@@ -12,12 +12,27 @@ import { R } from "@sequoia-leaf/kit/pix.ts";
 import { bubble, bubbleSize, prompt, promptSize, wrap } from "@sequoia-leaf/kit/signs.ts";
 import { FOOT_X, FOOT_Y, SIT, WALK } from "@sequoia-leaf/kit/skin.ts";
 import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
-import { clamp, type Ctx, dist, lerp, makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
+import { clamp, type Ctx, dist, makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
 import { isMemberThing } from "@sequoia-leaf/town/things.ts";
 
-import { feet, headOf, HOP, onScreen } from "./actors.ts";
+import { feet, headOf, onScreen } from "./actors.ts";
+import {
+  bumped,
+  drawDuskLayer,
+  hopOf,
+  nameWidth,
+  orderPool,
+  pushItem,
+  resetDuskCache,
+  scratchStand,
+  sortPool,
+  spark7Canvas,
+  sparkCanvas,
+  standingInto,
+} from "./draw-helpers.ts";
 import { bits, emoted, floaters, rings } from "./fx.ts";
 import { type Actor, G, show } from "./game.ts";
+import { drawClipped, gpuCanvas } from "./gpu.ts";
 import { TOWN_KEYS } from "./keymap.ts";
 import { crate, type Light, type Prop, type Standing } from "./props.ts";
 
@@ -52,47 +67,14 @@ export interface Picture {
 const buf = makeCanvas(320, 190, true);
 const dusk = makeCanvas(320, 190, true);
 
-function radial(stops: readonly (readonly [number, string])[]): HTMLCanvasElement {
-  const { c, g } = makeCanvas(64, 64);
-  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  for (const [at, col] of stops) gr.addColorStop(at, col);
-  g.fillStyle = gr;
-  g.fillRect(0, 0, 64, 64);
-  return c;
-}
-/** A light's reach, as a hole to cut out of the dusk; and its warmth, to add after. */
-const HOLE = radial([
-  [0, "rgba(0,0,0,1)"],
-  [0.35, "rgba(0,0,0,0.85)"],
-  [0.7, "rgba(0,0,0,0.32)"],
-  [1, "rgba(0,0,0,0)"],
-]);
-const WARM = radial([
-  [0, "rgba(255,196,120,1)"],
-  [0.4, "rgba(255,160,90,0.5)"],
-  [1, "rgba(255,140,80,0)"],
-]);
-const SPARK = radial([
-  [0, "rgba(255,236,170,1)"],
-  [0.5, "rgba(255,200,110,0.35)"],
-  [1, "rgba(255,180,90,0)"],
-]);
-
 export function sizeBuffers(w: number, h: number): void {
   for (const b of [buf, dusk]) {
     b.c.width = w;
     b.c.height = h;
     b.g.imageSmoothingEnabled = false;
   }
+  resetDuskCache();
 }
-
-interface Item {
-  z: number;
-  prop: Prop | null;
-  actor: Actor | null;
-  other: Standing | null;
-}
-const order: Item[] = [];
 
 /** The shadow on the ground under somebody standing at a point of the picture; smaller while they are `up` off it. */
 function shadow(g: Ctx, x: number, y: number, up: boolean): void {
@@ -102,38 +84,19 @@ function shadow(g: Ctx, x: number, y: number, up: boolean): void {
   g.fillRect(x - 3 + lift, y - 2, 6 - lift * 2, 4);
 }
 
-/** How far from its spot a thing is drawn this moment: shivering or hopping, if it has just been touched. */
-function bumped(p: Prop): Pt {
-  const since = G.t - p.bumpAt;
-  if (since >= 0.4) return { x: 0, y: 0 };
-  const k = 1 - since / 0.4;
-  return p.hops
-    ? { x: 0, y: -Math.round(Math.abs(Math.sin(since * 16)) * 4 * k) }
-    : { x: Math.round(Math.sin(since * 50) * 1.7 * k), y: 0 };
-}
-
 /** A thing where it stands, or where a touch has just moved it (`bumped`). */
 export function drawProp(g: Ctx, p: Prop, cx: number, cy: number): void {
   const by = bumped(p);
   const sx = Math.round(p.x) - cx + by.x;
   const sy = Math.round(p.y) - cy + by.y;
-  if (p.sprite) g.drawImage(p.sprite.c, sx - p.sprite.ax, sy - p.sprite.ay);
+  if (p.sprite) {
+    const sc = p.sprite.c;
+    const dx = sx - p.sprite.ax;
+    const dy = sy - p.sprite.ay;
+    if (sc.height > buf.c.height || sc.width > buf.c.width) drawClipped(g, sc, dx, dy, buf.c.width, buf.c.height);
+    else g.drawImage(gpuCanvas(sc), dx, dy);
+  }
   p.extra?.(g, sx, sy);
-}
-
-/** Where someone is drawn this moment: on their feet, or part-way into a seat; and stepped aside. */
-function standing(a: Actor): Pt {
-  const { x, y } = a.aside;
-  if (!a.seat) return { x: a.x + x, y: a.y + y };
-  const k = clamp((G.t - a.sat) / 0.22, 0, 1);
-  return {
-    x: lerp(a.seat.from.x, a.seat.x, k) + x,
-    y: lerp(a.seat.from.y, a.seat.y, k) - Math.sin(k * Math.PI) * 5 + y,
-  };
-}
-
-function hopOf(a: Actor): number {
-  return a.hop > 0 ? Math.abs(Math.sin((1 - a.hop / HOP) * Math.PI)) * 5 : 0;
 }
 
 /** One of the town's own, in the picture for what it is doing: walking, asleep, counting, pleased. */
@@ -141,7 +104,7 @@ function drawFolk(g: Ctx, a: Actor, cx: number, cy: number): void {
   const f = a.folk;
   if (!f) return;
   const art = f.art;
-  const at = standing(a);
+  const at = standingInto(a, scratchStand);
   const glad = a.hop > 0 || a.hops > 0;
   let pic = art.sit[0];
   let flip = false;
@@ -153,20 +116,20 @@ function drawFolk(g: Ctx, a: Actor, cx: number, cy: number): void {
   else if (a.doing === "crabs" && art.bend) pic = art.bend;
   else if (a.doing === "board" && art.lean) pic = art.lean;
   else if (f.t.kind === "glorp" && Math.sin(G.t * 0.9 + a.x) > 0.985) pic = art.sit[1] ?? pic;
-  // Sitting still, a cat and the fox look the way they last went (their pictures face left).
   if (!a.moving && (f.t.kind === "cat" || f.t.kind === "fox") && a.side > 0) flip = true;
   if (!pic) return;
   const x = Math.round(at.x) - cx;
   const y = Math.round(at.y - hopOf(a) - a.lift) - cy;
-  g.globalAlpha = a.alpha;
+  const img = gpuCanvas(pic.c);
+  if (a.alpha < 1) g.globalAlpha = a.alpha;
   if (flip) {
     g.save();
     g.translate(x * 2, 0);
     g.scale(-1, 1);
-    g.drawImage(pic.c, x - (pic.c.width - pic.ax), y - pic.ay + 1);
+    g.drawImage(img, x - (pic.c.width - pic.ax), y - pic.ay + 1);
     g.restore();
-  } else g.drawImage(pic.c, x - pic.ax, y - pic.ay + 1);
-  g.globalAlpha = 1;
+  } else g.drawImage(img, x - pic.ax, y - pic.ay + 1);
+  if (a.alpha < 1) g.globalAlpha = 1;
 }
 
 function drawActor(g: Ctx, a: Actor, cx: number, cy: number): void {
@@ -174,16 +137,16 @@ function drawActor(g: Ctx, a: Actor, cx: number, cy: number): void {
     drawFolk(g, a, cx, cy);
     return;
   }
-  const at = standing(a);
+  const at = standingInto(a, scratchStand);
   const pose = a.seat ? SIT : a.moving ? (WALK[Math.floor(a.walked / 5) % 4] ?? 0) : 0;
   const frame = a.body?.frames[a.dir]?.[pose];
   if (!frame) return;
   const x = Math.round(at.x) - cx;
   const y = Math.round(at.y - hopOf(a)) - cy;
-  g.globalAlpha = a.alpha;
-  g.drawImage(frame, x - FOOT_X, y - FOOT_Y);
+  if (a.alpha < 1) g.globalAlpha = a.alpha;
+  g.drawImage(gpuCanvas(frame), x - FOOT_X, y - FOOT_Y);
   if (a.carry && a.dir !== 3) crate(g, a.dir === 1 ? x - 7 : a.dir === 2 ? x + 1 : x - 3, y - 12 + (pose % 2));
-  g.globalAlpha = 1;
+  if (a.alpha < 1) g.globalAlpha = 1;
 }
 
 export function pixelRing(g: Ctx, x: number, y: number, rx: number, ry: number, col: string): void {
@@ -217,11 +180,6 @@ function foundRing(g: Ctx, cx: number, cy: number, front: boolean): void {
   halfRing(g, at.x - cx, at.y - cy, r - 1, (r - 1) * 0.45, CREAM, front);
 }
 
-const smooth = (a: number, b: number, v: number): number => {
-  const k = clamp((v - a) / (b - a), 0, 1);
-  return k * k * (3 - 2 * k);
-};
-
 /** A whole place as it is this moment, small. */
 export function drawPicture(pic: Picture): HTMLCanvasElement {
   const g = buf.g;
@@ -231,7 +189,6 @@ export function drawPicture(pic: Picture): HTMLCanvasElement {
   const cy = Math.round(G.cam.y);
   const people = pic.people();
 
-  // The sunset behind the far trees.
   g.fillStyle = "#141f1c";
   g.fillRect(0, 0, w, h);
   const skyY = pic.skyAt.y - cy;
@@ -240,10 +197,10 @@ export function drawPicture(pic: Picture): HTMLCanvasElement {
       g.fillStyle = SKY[0];
       g.fillRect(0, 0, w, skyY);
     }
-    g.drawImage(pic.sky, pic.skyAt.x - cx, skyY);
+    drawClipped(g, pic.sky, pic.skyAt.x - cx, skyY, w, h);
   }
   pic.beyond(g, cx, cy);
-  g.drawImage(pic.ground, pic.groundAt.x - cx, pic.groundAt.y - cy);
+  drawClipped(g, pic.ground, pic.groundAt.x - cx, pic.groundAt.y - cy, w, h);
   pic.under(g, cx, cy);
 
   for (const r of rings) {
@@ -257,34 +214,34 @@ export function drawPicture(pic: Picture): HTMLCanvasElement {
     pixelRing(g, show.dest.x - cx, show.dest.y - cy, pulse, pulse * 0.55, GOLD[2]);
     R(g, Math.round(show.dest.x) - cx, Math.round(show.dest.y) - cy, 1, 1, CREAM);
   }
-  // Somebody chosen in "Who is about": the back of the ring round their feet, on the ground.
   foundRing(g, cx, cy, false);
 
-  // Everything that stands up, far to near.
-  order.length = 0;
+  let orderLen = 0;
   for (const p of pic.props) {
     const hit = p.hit;
     if (hit && (hit.x - cx > w + 8 || hit.x + hit.w - cx < -8 || hit.y - cy > h + 8 || hit.y + hit.h - cy < -30))
       continue;
-    order.push({ z: p.z, prop: p, actor: null, other: null });
-    // A banner's member in a camp stands as a person does: with a person's shadow on the ground.
+    orderLen = pushItem(orderLen, p.z, p, null, null);
     if (isMemberThing(p.kind)) shadow(g, Math.round(p.x) - cx, Math.round(p.y) - cy, bumped(p).y < -2);
   }
   for (const a of people) {
     if (a.away || a.alpha <= 0.02) continue;
-    const at = feet(a);
-    order.push({ z: a.seat ? at.y + 9 : at.y, prop: null, actor: a, other: null });
-    if (!a.seat && a.lift === 0) shadow(g, Math.round(at.x) - cx, Math.round(at.y) - cy, hopOf(a) > 2);
+    const at = a.seat ?? a;
+    const fx = at.x + a.aside.x;
+    const fy = at.y + a.aside.y;
+    orderLen = pushItem(orderLen, a.seat ? fy + 9 : fy, null, a, null);
+    if (!a.seat && a.lift === 0) shadow(g, Math.round(fx) - cx, Math.round(fy) - cy, hopOf(a) > 2);
   }
-  for (const o of pic.others()) order.push({ z: o.z, prop: null, actor: null, other: o });
-  order.sort((a, b) => a.z - b.z);
-  for (const it of order) {
+  for (const o of pic.others()) orderLen = pushItem(orderLen, o.z, null, null, o);
+  sortPool(orderLen);
+  for (let i = 0; i < orderLen; i++) {
+    const it = orderPool[i];
+    if (!it) continue;
     if (it.prop) drawProp(g, it.prop, cx, cy);
     else if (it.actor) drawActor(g, it.actor, cx, cy);
     else it.other?.paint(g, cx, cy);
   }
 
-  // And its front, over anything in front of them, a log they sit on or a post, so it is always seen.
   foundRing(g, cx, cy, true);
 
   for (const b of bits) {
@@ -294,61 +251,22 @@ export function drawPicture(pic: Picture): HTMLCanvasElement {
   }
   g.globalAlpha = 1;
   pic.over(g, cx, cy);
-  g.drawImage(pic.near, pic.nearAt.x - cx, pic.nearAt.y - cy);
+  drawClipped(g, pic.near, pic.nearAt.x - cx, pic.nearAt.y - cy, w, h);
 
-  // Dusk: lightest where the sunset comes in over the far hedge, deepest at the near edge; and
-  // every lamp and fire cuts a soft hole in it. On the walk between two places night closes in
-  // (`G.dark`): first everything the lamps do not reach, and then the lamps.
-  const night = smooth(0, 0.75, G.dark);
-  const out = smooth(0.55, 1, G.dark);
-  const d = dusk.g;
-  d.globalCompositeOperation = "source-over";
-  d.globalAlpha = 1;
-  d.clearRect(0, 0, w, h);
-  const fall = d.createLinearGradient(0, 40 - cy, 0, 190 - cy);
-  fall.addColorStop(
-    0,
-    `rgba(${lerp(32, 20, night)},${lerp(14, 10, night)},${lerp(50, 26, night)},${lerp(0.06, 0.96, night)})`,
-  );
-  fall.addColorStop(
-    1,
-    `rgba(${lerp(32, 20, night)},${lerp(14, 10, night)},${lerp(50, 26, night)},${lerp(0.46, 0.98, night)})`,
-  );
-  d.fillStyle = fall;
-  d.fillRect(0, 0, w, h);
-  d.globalCompositeOperation = "destination-out";
-  const lamps = pic.lights();
-  for (const l of lamps) {
-    const r = l.r * (1 + l.boost * 0.3) * (1 - out * 0.6);
-    if (l.x - cx + r < 0 || l.x - cx - r > w || l.y - cy + r < 0 || l.y - cy - r > h) continue;
-    d.globalAlpha = clamp(l.power * (0.93 + 0.07 * Math.sin(G.t * 6 + l.phase)) + l.boost * 0.3, 0, 1) * (1 - out);
-    d.drawImage(HOLE, l.x - cx - r, l.y - cy - r, r * 2, r * 2);
-  }
-  d.globalAlpha = 1;
-  g.drawImage(dusk.c, 0, 0);
-  g.globalCompositeOperation = "lighter";
-  for (const l of lamps) {
-    const r = l.r * (1 + l.boost * 0.3) * 0.9;
-    if (l.x - cx + r < 0 || l.x - cx - r > w || l.y - cy + r < 0 || l.y - cy - r > h) continue;
-    g.globalAlpha = clamp(0.13 * l.power + l.boost * 0.14, 0, 0.5) * (1 - out);
-    g.drawImage(WARM, l.x - cx - r, l.y - cy - r, r * 2, r * 2);
-  }
-  g.globalCompositeOperation = "source-over";
-  g.globalAlpha = 1;
+  const out = drawDuskLayer(g, dusk, pic.lights(), cx, cy, w, h);
 
-  // Things that shine of themselves.
-  pic.glows(g, cx, cy, SPARK);
+  pic.glows(g, cx, cy, sparkCanvas());
+  const tinySpark = spark7Canvas();
   for (const b of bits) {
     if (!b.glow) continue;
     const a = clamp((b.ttl - b.life) / (b.ttl * 0.5), 0, 1);
     g.globalAlpha = a * 0.3;
-    g.drawImage(SPARK, Math.round(b.x) - cx - 3, Math.round(b.y) - cy - 3, 7, 7);
+    g.drawImage(tinySpark, Math.round(b.x) - cx - 3, Math.round(b.y) - cy - 3);
     g.globalAlpha = a;
     R(g, Math.round(b.x) - cx, Math.round(b.y) - cy, b.size, b.size, b.col);
   }
   g.globalAlpha = 1;
 
-  // Gold corners round whatever the mouse is resting on: it knows it is being looked at.
   if (show.hover) {
     const r = show.hover;
     const breathe = Math.sin(G.t * 6) > 0 ? 1 : 0;
@@ -356,17 +274,15 @@ export function drawPicture(pic: Picture): HTMLCanvasElement {
     const y0 = Math.round(r.y) - cy - 2 + breathe;
     const x1 = Math.round(r.x + r.w) - cx + 1 - breathe;
     const y1 = Math.round(r.y + r.h) - cy + 1 - breathe;
-    for (const [x, y, dx, dy] of [
-      [x0, y0, 1, 1],
-      [x1, y0, -1, 1],
-      [x0, y1, 1, -1],
-      [x1, y1, -1, -1],
-    ] as const) {
-      R(g, dx > 0 ? x : x - 2, y, 3, 1, GOLD[2]);
-      R(g, x, dy > 0 ? y : y - 2, 1, 3, GOLD[2]);
-    }
+    R(g, x0, y0, 3, 1, GOLD[2]);
+    R(g, x0, y0, 1, 3, GOLD[2]);
+    R(g, x1 - 2, y0, 3, 1, GOLD[2]);
+    R(g, x1, y0, 1, 3, GOLD[2]);
+    R(g, x0, y1, 3, 1, GOLD[2]);
+    R(g, x0, y1 - 2, 1, 3, GOLD[2]);
+    R(g, x1 - 2, y1, 3, 1, GOLD[2]);
+    R(g, x1, y1 - 2, 1, 3, GOLD[2]);
   }
-  // The last of the walk: nothing left but the dark between the trees.
   if (out > 0) {
     g.globalAlpha = out;
     g.fillStyle = INK;
@@ -408,11 +324,10 @@ function linesOf(ctx: Ctx, a: Actor, px: number): string[] {
   return lines;
 }
 
-/**
- * Names and speech. A name shows only for whoever is near the member, pointed at, speaking, or
- * just arrived, and no two plates ever overlap: they are placed most wanted first, and one that would cover
- * another is left out.
- */
+const wantedScratch: { a: Actor; rank: number }[] = [];
+const placedScratch: Box[] = [];
+const signScratch: Box[] = [];
+
 function drawPeople(ctx: Ctx, px: number, taken: readonly Box[], people: readonly Actor[]): void {
   const z = G.view.z;
   const cx = Math.round(G.cam.x);
@@ -423,15 +338,16 @@ function drawPeople(ctx: Ctx, px: number, taken: readonly Box[], people: readonl
   const p = G.player;
   const me = p ? feet(p) : null;
 
-  const wanted: { a: Actor; rank: number }[] = [];
+  wantedScratch.length = 0;
   for (const a of people) {
-    const at = feet(a);
-    if (a.away || a.alpha < 0.5 || !onScreen(at.x, at.y, 4)) {
+    const at = a.seat ?? a;
+    const ax = at.x + a.aside.x;
+    const ay = at.y + a.aside.y;
+    if (a.away || a.alpha < 0.5 || !onScreen(ax, ay, 4)) {
       plates.set(a, 0);
       continue;
     }
-    const far = me ? dist(at.x, at.y, me.x, me.y) : 999;
-    // Lower is more wanted; 9 and over is not wanted at all, and only fades out if there is room.
+    const far = me ? dist(ax, ay, me.x, me.y) : 999;
     const rank =
       a === show.pointed || a === show.found?.a
         ? 0
@@ -446,35 +362,36 @@ function drawPeople(ctx: Ctx, px: number, taken: readonly Box[], people: readonl
                 : far < NAME_REACH && G.home
                   ? 4 + far / 100
                   : 9;
-    wanted.push({ a, rank });
+    if (rank >= 9 && (plates.get(a) ?? 0) <= 0 && !a.say) continue;
+    wantedScratch.push({ a, rank });
   }
-  wanted.sort((m, n) => m.rank - n.rank);
+  wantedScratch.sort((m, n) => m.rank - n.rank);
 
-  const placed: Box[] = [...taken];
+  placedScratch.length = 0;
+  for (const b of taken) placedScratch.push(b);
   const pad = 2 * px;
   tops.clear();
-  for (const { a, rank } of wanted) {
-    const at = feet(a);
-    const hx = Math.round((at.x - cx) * z);
-    const hy = Math.round((at.y - cy - headOf(a)) * z);
+  for (const { a, rank } of wantedScratch) {
+    const at = a.seat ?? a;
+    const hx = Math.round((at.x + a.aside.x - cx) * z);
+    const hy = Math.round((at.y + a.aside.y - cy - headOf(a)) * z);
     const name = a.who.name;
-    // One of the town's own has the acorn before its name.
     const mark = a.folk ? acornScale(px) : 0;
     const acorn = mark > 0 ? acornPicture() : null;
     const markW = acorn ? acorn.width * mark + 2 * px : 0;
-    const tw = widthOf(ctx, name, px) + markW;
+    const tw = nameWidth(ctx, name, px) + markW;
     const plate: Box = {
       x: clamp(hx - Math.round(tw / 2) - 3 * px, pad, Math.max(pad, wide - tw - 6 * px - pad)),
       y: hy - 14 * px,
       w: tw + 6 * px,
       h: 12 * px,
     };
-    const room = !placed.some((b) => touching(plate, b, pad));
+    const room = !placedScratch.some((b) => touching(plate, b, pad));
     const now = room ? clamp((plates.get(a) ?? 0) + (rank < 9 ? dt : -dt) * 7, 0, 1) : 0;
     plates.set(a, now);
     let top = hy - 2 * px;
     if (now > 0.02) {
-      placed.push(plate);
+      placedScratch.push(plate);
       top = plate.y - 2 * px;
       tops.set(a, top);
       ctx.globalAlpha = now * a.alpha * 0.62;
@@ -483,7 +400,13 @@ function drawPeople(ctx: Ctx, px: number, taken: readonly Box[], people: readonl
       ctx.globalAlpha = now * a.alpha;
       if (acorn) {
         const ah = acorn.height * mark;
-        ctx.drawImage(acorn, plate.x + 2 * px, plate.y + Math.round((plate.h - ah) / 2), acorn.width * mark, ah);
+        ctx.drawImage(
+          gpuCanvas(acorn),
+          plate.x + 2 * px,
+          plate.y + Math.round((plate.h - ah) / 2),
+          acorn.width * mark,
+          ah,
+        );
       }
       write(ctx, name, plate.x + 3 * px + markW, plate.y + 2 * px, {
         px,
@@ -500,10 +423,10 @@ function drawPeople(ctx: Ctx, px: number, taken: readonly Box[], people: readonl
       w: size.w,
       h: size.h + 3 * px,
     };
-    // Up out of the way of anything already said or named, as far as it will go.
-    for (let tries = 0; tries < 4 && placed.some((b) => touching(box, b, pad)); tries++) box.y -= size.h + 5 * px;
+    for (let tries = 0; tries < 4 && placedScratch.some((b) => touching(box, b, pad)); tries++)
+      box.y -= size.h + 5 * px;
     box.y = Math.max(pad, box.y);
-    placed.push(box);
+    placedScratch.push(box);
     ctx.globalAlpha = clamp(a.sayFor / 0.25, 0, 1);
     bubble(ctx, lines, box.x, box.y, px, hx);
   }
@@ -534,22 +457,24 @@ export function drawWords(ctx: Ctx, px: number, people: readonly Actor[]): void 
         return { x, y: Math.max(30 * px, Math.round((pl.prompt.y - cy) * z)), w: size.w, h: size.h };
       })()
     : null;
-  if (sign) show.sign = { x: cx + sign.x / z, y: cy + sign.y / z, w: sign.w / z, h: sign.h / z };
-  drawPeople(ctx, px, sign ? [sign] : [], people);
+  if (sign) {
+    show.sign = { x: cx + sign.x / z, y: cy + sign.y / z, w: sign.w / z, h: sign.h / z };
+    signScratch.length = 1;
+    signScratch[0] = sign;
+  } else signScratch.length = 0;
+  drawPeople(ctx, px, signScratch, people);
 
-  // Emotes, floating up from whoever made them, over their name if it shows, and fading as they go:
-  // drawn a scene pixel to each of theirs, in the light.
   ctx.imageSmoothingEnabled = false;
   for (const e of emoted) {
     if (e.a.away || e.a.alpha < 0.05) continue;
-    const at = standing(e.a);
+    const at = standingInto(e.a, scratchStand);
     const k = e.life / e.ttl;
     const icon = emotePicture(e.kind);
     const hx = Math.round((at.x - cx) * z);
     const head = Math.round((at.y - cy - hopOf(e.a) - headOf(e.a) - 3) * z);
     const y = Math.min(head, (tops.get(e.a) ?? head) - z) - (icon.height + Math.round(10 * k)) * z;
     ctx.globalAlpha = e.a.alpha * clamp((1 - k) / 0.3, 0, 1) * clamp(k / 0.08, 0, 1);
-    ctx.drawImage(icon, hx - Math.floor(icon.width / 2) * z, y, icon.width * z, icon.height * z);
+    ctx.drawImage(gpuCanvas(icon), hx - Math.floor(icon.width / 2) * z, y, icon.width * z, icon.height * z);
   }
   ctx.globalAlpha = 1;
 

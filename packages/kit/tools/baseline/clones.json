@@ -3,8 +3,7 @@
     "packages/core/src/quests.test.ts": 50
   },
   "apps/battler/src/screen/art/table.ts": {
-    "apps/town/src/campground.ts": 2,
-    "apps/town/src/ground.ts": 393,
+    "apps/town/src/ground.ts": 330,
     "apps/works/src/art/nature.ts": 391
   },
   "apps/battler/src/screen/fx.ts": {
@@ -20,8 +19,8 @@
     "apps/works/src/fx.ts": 1077
   },
   "apps/town/src/ground.ts": {
-    "apps/works/src/art/ground.ts": 90,
-    "apps/works/src/art/nature.ts": 441
+    "apps/works/src/art/ground.ts": 76,
+    "apps/works/src/art/nature.ts": 334
   },
   "apps/town/src/hud.ts": {
     "apps/works/src/ui/notes.ts": 1,
