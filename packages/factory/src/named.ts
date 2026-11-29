@@ -31,6 +31,7 @@ import type { KeptBlueprint } from "./prints.ts";
 import {
   ALL_ITEMS,
   ALL_KINDS,
+  CARRIES,
   goalNamed,
   GOALS,
   isItem,
@@ -197,6 +198,56 @@ function printPast(pieces: Uint8Array, most: number): boolean {
   for (let at = 0; at < pieces.length; at += PIECE_BYTES)
     if ((pieces[at] ?? 0) >= KINDS_AT_10 || (pieces[at + 4] ?? 0) > most) return true;
   return false;
+}
+
+function hasSubEighth(pieces: readonly KeptPiece[]): boolean {
+  for (const p of pieces) {
+    if ((p.prog ?? 0) % 3 !== 0) return true;
+    if (p.along?.some((a) => a % 3 !== 0)) return true;
+  }
+  return false;
+}
+
+function hasCarrierAt4(y: Yard, rec: Rec): boolean {
+  for (let i = 0; i < y.kind.length; i++) if (CARRIES[y.kind[i] ?? NONE] === 1 && (y.grade[i] ?? 0) >= 4) return true;
+  for (const b of y.blueprints) {
+    const bp = b?.pieces;
+    if (!bp) continue;
+    for (let at = 0; at + PIECE_BYTES <= bp.length; at += PIECE_BYTES)
+      if (CARRIES[bp[at] ?? NONE] === 1 && (bp[at + PIECE_BYTES - 1] ?? 0) >= 4) return true;
+  }
+  if (!y.history.some((e) => e.grade >= 4)) return false;
+  return historyNamed(rec.history, y.land.w * y.land.h).some(
+    (p) => p !== NEWER && CARRIES[p.kind] === 1 && (p.grade ?? 1) >= 4,
+  );
+}
+
+/**
+ * Whether a yard requires version 14 (`TRANSPORT`): a piece above grade 4 anywhere, a carrying piece
+ * at grade 4 (which `v <= 13` promotes to grade 5 on read), or any carried/tunnel item whose
+ * progress in twenty-fourths is not divisible by 3 (encoded with bit 7 set in `cells.ts`).
+ */
+export function needsTransport(y: Yard, rec: Rec, pieces: readonly KeptPiece[]): boolean {
+  return gradePast(y, 4) || hasSubEighth(pieces) || hasCarrierAt4(y, rec);
+}
+
+/** Whether a goal id existed at version 10 (`fromFirst` strips newer goals so legacy v3 saves migrate unchanged). */
+export const isGoalAt10 = (id: string): boolean => AT_10.goals.has(id);
+
+/**
+ * The grade of a piece kept: as it says, or where it says none, the first; an `UNGRADED` splitter,
+ * joiner or sorter goes at `top`; and a `v <= 13` carrying piece at grade 4 (old 600/min) promotes to grade 5.
+ */
+export function regraded(
+  k: number,
+  grade: number | undefined,
+  ungraded: boolean,
+  preTransport: boolean,
+  regradedKinds: Uint8Array,
+  top: () => number,
+): number {
+  const g = grade ?? (ungraded && regradedKinds[k] === 1 ? top() : 1);
+  return preTransport && CARRIES[k] === 1 && g === 4 ? 5 : g;
 }
 
 /**

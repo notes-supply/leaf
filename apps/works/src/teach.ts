@@ -114,7 +114,7 @@ export const OPENS: Readonly<Record<string, number>> = {
   board: 1,
   tier: 1,
   numbers: 2,
-  grades: 3,
+  grades: 2,
   study: 3,
   research: 3,
   select: 3,

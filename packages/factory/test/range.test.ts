@@ -147,42 +147,42 @@ describe("a card's Upgrade: the grade command for one piece, one grade up", () =
       expect(spent(by.grade, { do: "remove", x, y })).toBe(spent(by.build, { do: "remove", x, y }));
   });
 
-  test("a tunnel under 12 tiles is charged by its span: 52 Coins to grade II (78 less 26), as a build over it, and given back alike", () => {
+  test("a tunnel under 12 tiles is charged by its span: 26 Coins to grade II (52 less 26), as a build over it, and given back alike", () => {
     const by = { build: yard(5), grade: yard(5) };
     laid(by.build);
     laid(by.grade);
     const i = F.at(by.grade, 1, 7);
     const raise = { grade: 2, kind: "tunnel", from: 1 };
-    expect([by.grade.span[i], F.price(F.TUNNEL, 1, 12), F.price(F.TUNNEL, 2, 12)]).toEqual([12, 26, 78]);
-    expect(spent(by.grade, upgrading(by.grade, [i], raise))).toBe(52);
-    expect(spent(by.build, { do: "build", kind: "tunnel", x: 1, y: 7, dir: 0, grade: 2 })).toBe(52);
+    expect([by.grade.span[i], F.price(F.TUNNEL, 1, 12), F.price(F.TUNNEL, 2, 12)]).toEqual([12, 26, 52]);
+    expect(spent(by.grade, upgrading(by.grade, [i], raise))).toBe(26);
+    expect(spent(by.build, { do: "build", kind: "tunnel", x: 1, y: 7, dir: 0, grade: 2 })).toBe(26);
     expect(sum(by.grade)).toBe(sum(by.build));
     // Raised from its far mouth, the card's tile there, it is the same tunnel.
     expect(by.grade.grade[F.at(by.grade, 14, 7)]).toBe(2);
     const back = (y: F.Yard): number | string => spent(y, { do: "undo", entry: y.history.at(-1)?.id ?? "" });
-    expect([back(by.grade), back(by.build)]).toEqual([-52, -52]);
+    expect([back(by.grade), back(by.build)]).toEqual([-26, -26]);
     spent(by.build, { do: "build", kind: "tunnel", x: 1, y: 7, dir: 0, grade: 2 });
     spent(by.grade, upgrading(by.grade, [F.at(by.grade, 14, 7)], raise));
     expect(sum(by.grade)).toBe(sum(by.build));
     expect([spent(by.grade, { do: "remove", x: 1, y: 7 }), spent(by.build, { do: "remove", x: 1, y: 7 })]).toEqual([
-      -78, -78,
+      -52, -52,
     ]);
   });
 
   test("needs no tool for one piece, as a build over it did not; an area, and a grade past the highest, as before", () => {
-    // Tier 3 open: grades 2 known, Upgrading an area not yet.
+    // Tier 3 open: belt grade 3 known (via wax), Upgrading an area not yet.
     const y = yard(3);
     expect(F.locked(y.open, { use: "upgrade" })).not.toBeNull();
     const [belt, splitter] = laid(y);
     if (!belt || !splitter) throw new Error("nothing laid");
     const one = F.at(y, belt.x, belt.y);
     const belt2 = { grade: 2, kind: "belt", from: 1 };
-    expect(F.highest(y.open, F.BELT)).toBe(2);
+    expect(F.highest(y.open, F.BELT)).toBe(3);
     expect(give(y, upgrading(y, [one, F.at(y, splitter.x, splitter.y)], belt2))).toMatchObject({
       refused: F.LOCKED,
     });
     expect(give(y, upgrading(y, [one]))).toMatchObject({ refused: F.LOCKED });
-    expect(give(y, upgrading(y, [one], { ...belt2, grade: 3 }))).toMatchObject({
+    expect(give(y, upgrading(y, [one], { ...belt2, grade: 4 }))).toMatchObject({
       why: "Nothing here can be raised",
     });
     const seen = upgrading(y, [one], belt2);
@@ -198,8 +198,8 @@ describe("a card's Upgrade: the grade command for one piece, one grade up", () =
     const y = yard(5);
     laid(y);
     const at = F.at(y, 1, 1);
-    // The belt's card quotes its grade II: 2 Coins.
-    expect(F.priceAt(y, F.BELT, 1, 1, 2)).toBe(2);
+    // The belt's card quotes its grade II: 1 Coin.
+    expect(F.priceAt(y, F.BELT, 1, 1, 2)).toBe(1);
     const raise = upgrading(y, [at], { grade: 2, kind: "belt", from: 1 });
     // Another tab's two commands land first, in the same batch as the Raise.
     const batch = [{ do: "remove", x: 1, y: 1 }, { do: "build", kind: "study", x: 1, y: 1, dir: 0 }, raise];

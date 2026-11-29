@@ -15,7 +15,7 @@ import type { Wire, Yard } from "../yard.ts";
 import { gradeKept, tintKept, upTo } from "./kept.ts";
 import { kind, type Unchecked } from "./kind.ts";
 import type { Kit } from "./kit.ts";
-import { anything, carrierCondition, carrierWords, crossed, empty, lay } from "./line.ts";
+import { anything, carrierCondition, carrierWords, crossed, lay } from "./line.ts";
 
 /** The sides it takes things in by besides behind, a bit each as `sides` has them: its ways in. */
 function sidesIn(k: Kit, y: Yard, i: number): number {
@@ -39,9 +39,10 @@ function from(k: Kit, y: Yard, i: number, s: number): number {
   return ((y.ins[i] ?? 0) >> way) & 1 ? k.toward(y.land, i, (y.dir[i] ?? 0) + (k.WAY_TURN[way] ?? 0)) : -1;
 }
 
-/** Room for a thing from its side `side`: nothing on it, and with ways in, that way's turn; one that takes in from behind alone takes whatever comes. */
-const room = (k: Kit, y: Yard, i: number, _n: number, side: number): boolean =>
-  empty(k, y, i) && ((y.ins[i] ?? 0) === 0 || k.onTurn(k, y, i, slot(y, i, side), 4, (y.turn[i] ?? 0) >> 2, from));
+/** Room for a thing from its side `side`: carrier headroom, and with ways in, that way's turn; one that takes in from behind alone takes whatever comes. */
+const room = (k: Kit, y: Yard, i: number, _n: number, side: number, wire: Wire): boolean =>
+  k.carrierRoom(y, i, wire) &&
+  ((y.ins[i] ?? 0) === 0 || k.onTurn(k, y, i, slot(y, i, side), 4, (y.turn[i] ?? 0) >> 2, from));
 
 /** Takes a thing in; with ways in, the turn goes to the next way in. */
 function give(k: Kit, y: Yard, i: number, n: number, side: number, over: number): void {
@@ -50,25 +51,11 @@ function give(k: Kit, y: Yard, i: number, n: number, side: number, over: number)
 }
 
 /**
- * Sends what it carries, once it has crossed the tile, to its ways out in turn: ahead, left, right,
- * from the way after the last. One with a way put first sends it that way whenever the tile there
- * takes it, and only otherwise to the others in turn. Refused every way, it waits, unless one of the
- * tiles it sends to takes turns.
+ * Advances and sends what it carries to its ways out in turn: ahead, left, right, from the way
+ * after the last (or the way put first whenever it takes it).
  */
 function hands(k: Kit, y: Yard, i: number, wire: Wire): void {
-  if (!crossed(k, y, i)) return;
-  const first = (y.first[i] ?? 0) - 1;
-  if (first >= 0 && k.passWay(y, i, first, wire)) return;
-  // Its next way out is under its next way in (`room`).
-  const turn = (y.turn[i] ?? 0) & 3;
-  for (let w = 0; w < 3; w++) {
-    const way = (w + turn) % 3;
-    if (way === first || !k.passWay(y, i, way, wire)) continue;
-    y.turn[i] = ((y.turn[i] ?? 0) & ~3) | ((way + 1) % 3);
-    return;
-  }
-  for (let way = 0; way < 3; way++) if (k.takesTurns(y, k.wayOut(y, i, way))) return;
-  wire.waiting[i] = 1;
+  k.stepJunction(y, i, wire);
 }
 
 /** Whether it has something that has crossed it for `to`, one of its ways out. */

@@ -393,25 +393,25 @@ describe("a tunnel through a deep culvert", () => {
     ]);
     // Aimed 12 tiles on, each grade's button quotes what that grade of it costs.
     expect([quotes(3), quotes(13)]).toEqual([
-      [12, 36, 96],
-      [26, 78, 208],
+      [12, 24, 48, 96, 180, 360],
+      [26, 52, 104, 208, 390, 780],
     ]);
     // Each button's card, held, is of that grade of the tunnel aimed: the same price, worked out once.
     const held = [1, 2, 3].map((g) => printOf(machineRef(kind("tunnel"), g, aimedSpan(kind("tunnel")))));
     expect(held.map((p) => (p?.card === "machine" ? [p.price, p.span] : null))).toEqual([
       [26, 12],
-      [78, 12],
-      [208, 12],
+      [52, 12],
+      [104, 12],
     ]);
     expect(comesUp(from, ...xy(6, -5))).toBe(true);
     await until(() => fake.leaf.commands.some((c) => isRecord(c) && c.do === "lay"));
     const p = printOf(tileRef(at(w, from.x, from.y)));
     if (p?.card !== "standing") throw new Error("no card");
-    expect([p.machine.price, p.raise?.cost, p.refund]).toEqual([26, 78 - 26, 26]);
+    expect([p.machine.price, p.raise?.cost, p.refund]).toEqual([26, 52 - 26, 26]);
     // Its Raise says what grade II of it costs, as the card's text for that grade does.
     expect([p.machine.span, gradeSays(kind("tunnel"), 2, p.machine.span)]).toEqual([
       12,
-      "Carries up to 200 items /min, up from 150. Costs 78 Coins.",
+      "Carries up to 200 items /min, up from 150. Costs 52 Coins.",
     ]);
     // From its far mouth alike.
     expect(printOf(tileRef(at(w, ...xy(6, -5))))).toMatchObject({ machine: { price: 26 }, refund: 26 });

@@ -322,13 +322,13 @@ describe("the cards of tiers 2 and 3", () => {
   });
 
   test("name a kind by its grade once the yard may build it higher, and offer to raise a piece for what the rules ask", () => {
-    // Tier 2 has no second grade yet: a belt is a belt, with nothing to raise it to.
-    S.world = counted(2);
+    // Tier 1 has no second grade yet: a belt is a belt, with nothing to raise it to.
+    S.world = counted(1);
     const belt = tileRef(at(S.world, ...xy(-2, -3)));
     expect(printOf(belt)).toMatchObject({ raise: null, machine: { grade: 1, graded: false } });
-    // Grade II costs 3, less the 1 of a belt to hand, as setting one down charges and its button says.
-    expect(printOf(machineRef(BELT, 2))).toMatchObject({ grade: 2, graded: true, open: false, price: 2, spare: 0 });
-    S.world = counted(3);
+    // Grade II costs 2, less the 1 of a belt to hand, as setting one down charges and its button says.
+    expect(printOf(machineRef(BELT, 2))).toMatchObject({ grade: 2, graded: true, open: false, price: 1, spare: 0 });
+    S.world = counted(2);
     // The same price a marked area would be raised for; and the Coins to hand say whether they cover it.
     const cost = upgradePrice(S.world, [at(S.world, ...xy(-2, -3))]);
     coinsAre(cost - 1);

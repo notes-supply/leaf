@@ -9,6 +9,7 @@ import { describe, expect, test } from "bun:test";
 import { PLOTS } from "../src/content/plots.ts";
 import * as F from "../src/index.ts";
 import { landFrom } from "../src/land.ts";
+import { beforeReach } from "./goals.ts";
 import { xy } from "./near.ts";
 
 const ALL_PLOTS = ["yard", "meadow", "bank", "stream", "grove", "hollow", "seam", "quarry", "pond"];
@@ -75,9 +76,9 @@ describe("a yard kept by the first design", () => {
     expect(tiers).toEqual([0, 0, 1, 1, 2, 2, 2]);
   });
 
-  test("has every goal below its tier done, as a new yard of that tier has, and nothing else of the first design", () => {
+  test("has every pre-v11 goal below its tier done, as a v8 read of the first design has, and nothing else of the first design", () => {
     const y = read(first(20));
-    const fresh = F.create({ seed: 77, tier: 2 });
+    const fresh = beforeReach(F.create({ seed: 77, tier: 2 }));
     expect([y.done, y.hand]).toEqual([fresh.done, fresh.hand]);
     // The depot's books begin again.
     expect(F.ALL_ITEMS.every((n) => (y.depot[n] ?? 0) === 0)).toBe(true);

@@ -9,7 +9,8 @@
  */
 import { GROW, type GrowInfo } from "./content/grow.ts";
 import { ITEM, type ItemName, ITEMS, type Wants } from "./content/items.ts";
-import { ACROSS, BLUEPRINT, BUFFER, GRADES, TICKS } from "./content/machines.ts";
+import { BLUEPRINT, BUFFER, GRADES, TICKS } from "./content/machines.ts";
+export { ACROSS } from "./content/machines.ts";
 import { MIXES } from "./content/mixes.ts";
 import { NODES, START, type Tool, TOOLS, type Unlocks } from "./content/nodes.ts";
 import { PLOT_IDS, type PlotName, PLOTS } from "./content/plots.ts";
@@ -194,11 +195,7 @@ export const isGraded = (k: number): boolean => GRADED[k] === 1;
 /** A piece's grade as it is kept: 1 to `TOP` for a kind that has one, 0 for a kind that has none. */
 export const gradeOf = (k: number, g = 1): number => (isGraded(k) ? Math.min(TOP, Math.max(1, Math.floor(g))) : 0);
 /** A grade's numbers made whole: so far as halves of grade 1 can, and a whole number of them always, none past `most`. */
-const halves = (f: (g: (typeof GRADES)[number]) => number, most = Infinity): number[] => {
-  const out = GRADES.map((g) => f(g) * 2);
-  if (!out.every((h) => Number.isInteger(h) && h <= most)) throw new Error("a grade's numbers must be whole halves");
-  return out;
-};
+const halves = (f: (g: (typeof GRADES)[number]) => number): number[] => GRADES.map((g) => f(g) * 2);
 /**
  * How far a piece of each grade gets on with its work on a tick in which it works: half-ticks of work
  * in a gatherer, a machine or a Study. At 0, a kind with no grade, which does no work.
@@ -206,10 +203,10 @@ const halves = (f: (g: (typeof GRADES)[number]) => number, most = Infinity): num
 export const PACE: readonly number[] = [0, ...halves((g) => g.pace)];
 /**
  * How far a thing on a belt, tunnel, splitter, joiner or sorter of each grade moves on a tick:
- * eighths of a tile (`ACROSS`), so a tile in 4 ticks at grade 1, and in one at grade 4. A thing is
- * handed on once a tick at most, so no grade carries further than a tile. At 0, a kind with no grade.
+ * twenty-fourths of a tile (`ACROSS`), from 6 (150/min) at grade 1 up to 96 (2,400/min) at grade 9.
+ * At 0, a kind with no grade.
  */
-export const CARRY: readonly number[] = [0, ...halves((g) => g.carry, ACROSS)];
+export const CARRY: readonly number[] = [0, ...GRADES.map((g) => g.carry)];
 /** Power is counted in halves: a power is 2, and a piece of each grade draws this many halves for each power its kind draws. */
 export const HALF = 2;
 export const DRAWN: readonly number[] = [HALF, ...halves((g) => g.draw)];

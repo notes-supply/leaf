@@ -103,10 +103,10 @@ describe("the grade in hand", () => {
     await opened(y, 1000);
     setTool(BELT);
     expect(gradeInHand(BELT)).toBe(1);
-    setGrade(2);
-    // Belts go no higher than II in this yard: a third is not chosen, and the key comes round to the first.
     setGrade(3);
-    expect(gradeInHand(BELT)).toBe(2);
+    // Belts go no higher than III in this tier 3 yard: a fourth is not chosen, and the key comes round to the first.
+    setGrade(4);
+    expect(gradeInHand(BELT)).toBe(3);
     stepGrade();
     expect(gradeInHand(BELT)).toBe(1);
     stepGrade();
@@ -262,14 +262,19 @@ describe("a piece set down over one of its kind", () => {
     const fake = await opened(y, 0);
     const said = listen();
     expect(raiseAt(...xy(-4, -2))).toBe(false);
-    expect(said).toEqual(["Not enough Coins: 2 short."]);
+    expect(said).toEqual(["Not enough Coins: 1 short."]);
     expect(grades([-4], -2)).toEqual([1]);
     coinsAre(1000);
     expect(raiseAt(...xy(-4, -2))).toBe(true);
     expect(grades([-4], -2)).toEqual([2]);
     await inStep(fake, 1);
+    expect(raiseAt(...xy(-4, -2))).toBe(true);
+    expect(grades([-4], -2)).toEqual([3]);
+    await inStep(fake, 2);
     // No higher in this yard: there is nothing to raise it to.
     expect(raiseAt(...xy(-4, -2))).toBe(false);
+    expect(undo()).toBe(true);
+    expect(grades([-4], -2)).toEqual([2]);
     expect(undo()).toBe(true);
     expect(grades([-4], -2)).toEqual([1]);
   });
@@ -394,7 +399,7 @@ describe("many pieces at once", () => {
     coinsAre(cost);
     expect(upgradeMark()).toBe(true);
     // A crate has no grade: it stands as it stood.
-    expect(grades([-6, -5, -4, -3, -2], -5)).toEqual([2, 2, 2, 2, 0]);
+    expect(grades([-6, -5, -4, -3, -2], -5)).toEqual([4, 4, 4, 2, 0]);
     expect(upgradeCost()).toBe(0);
     await inStep(fake, 1);
     expect(sent(fake)).toEqual(["upgrade"]);
@@ -444,7 +449,7 @@ describe("many pieces at once", () => {
     coinsAre(cost);
     expect(handPrint().upgrade).toMatchObject({ short: 0 });
     expect(upgradeMark(true)).toBe(true);
-    expect([...grades([-6, -5, -4, -3, -2], -5), ...grades([-6], -2)]).toEqual([2, 2, 2, 2, 0, 2]);
+    expect([...grades([-6, -5, -4, -3, -2], -5), ...grades([-6], -2)]).toEqual([4, 4, 4, 2, 0, 4]);
     // Nothing is left to raise: it is no longer offered.
     expect(handPrint().upgrade).toBeNull();
     await inStep(fake, 1);
@@ -502,7 +507,7 @@ describe("many pieces at once", () => {
     expect(handPrint().upgrade).toMatchObject({ asking: true, short: 0 });
     press();
     pressUpgrade(true);
-    expect(grades([-6, -5], -5)).toEqual([2, 2]);
+    expect(grades([-6, -5], -5)).toEqual([4, 4]);
   });
 
   test("Upgrade all is offered only with nothing marked, once Upgrading an area is known; a marked area has its own Upgrade", async () => {
@@ -515,7 +520,7 @@ describe("many pieces at once", () => {
     await opened(y, 100_000);
     setTool("select");
     // The belts can be raised, but Upgrading is not known: nothing is offered, and the rules refuse it.
-    expect(highest(S.world.open, BELT)).toBe(2);
+    expect(highest(S.world.open, BELT)).toBe(4);
     expect(handPrint().upgrade).toBeNull();
     expect(upgradeMark(true)).toBe(false);
     expect(grades([-6, -5], -5)).toEqual([1, 1]);

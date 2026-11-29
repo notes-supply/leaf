@@ -48,9 +48,10 @@ import { RULES } from "./kinds/list.ts";
 import { work as make } from "./kinds/maker.ts";
 import { passUnder } from "./kinds/under.ts";
 import { countSmog, FULL, smogged } from "./smog.ts";
-import { CARRIES, CARRY, ITEM_COUNT, NONE, PACE, SPAN_MOST, TIMES_MOST } from "./tables.ts";
-import { KIT, rewire, roomAt } from "./wire.ts";
-import { holderOf, take, tunnelOf, type Wire, type Yard } from "./yard.ts";
+import { ITEM_COUNT, NONE, PACE, SPANS, TIMES_MOST } from "./tables.ts";
+import { pullMerges, stepSegment } from "./transport.ts";
+import { DELIVERY, KIT, rewire, roomAt } from "./wire.ts";
+import { holderOf, take, type Wire, type Yard } from "./yard.ts";
 
 /**
  * Each kind's steps, by its number: in work and in handing on. A step many kinds share (a
@@ -66,8 +67,6 @@ export function step(y: Yard): void {
   const waiting = waitingOf(y, wire);
   y.tick++;
   const works = power(y, wire, waiting);
-  carry(y, wire);
-  carryUnder(y, wire);
   if (works) working(y, wire);
   handOn(y, wire, waiting);
   if (y.tick % SMOG.every === 0) countSmog(y);
@@ -122,31 +121,6 @@ function takeFuel(y: Yard, i: number, r: number, burns: Burns, waiting: Uint8Arr
   }
 }
 
-/** Things on what carries (belts, splitters, joiners, sorters and tunnel mouths) move along, in eighths of a tile, each at its own grade's pace (`CARRY`). */
-function carry(y: Yard, wire: Wire): void {
-  const { item, prog, grade } = y;
-  const carriers = wire.carry;
-  for (let c = 0; c < carriers.length; c++) {
-    const i = carriers[c] ?? 0;
-    if (item[i] !== NONE && (prog[i] ?? 0) < 8) prog[i] = (prog[i] ?? 0) + (CARRY[grade[i] ?? 0] ?? 0);
-  }
-}
-
-/** Things under the ground move along each tile a tunnel passes under, at the tunnel's pace. */
-function carryUnder(y: Yard, wire: Wire): void {
-  const { span, grade } = y;
-  const under = y.tunnels.under;
-  const below = y.tunnels.along;
-  const mouths = wire.mouths;
-  for (let c = 0; c < mouths.length; c++) {
-    const i = mouths[c] ?? 0;
-    const along = CARRY[grade[i] ?? 0] ?? 0;
-    const at = tunnelOf(y, i) * SPAN_MOST;
-    const s = span[i] ?? 0;
-    for (let k = at; k < at + s; k++) if (under[k] !== NONE && (below[k] ?? 0) < 8) below[k] = (below[k] ?? 0) + along;
-  }
-}
-
 /**
  * Every piece that works does its work, at its own grade's pace, in the plumbing's order: but one
  * holding as many finished things as it may (one, or for a machine that stands in for several, one for
@@ -197,32 +171,42 @@ function workSlowed(y: Yard, wire: Wire, i: number, quarters: number): void {
   if (work?.(KIT, y, i, r, q >> 2, wire)) h.quarter[r] = q & 3;
 }
 
+/** Steps one tile or segment head in `wire.order`. */
+function stepOrderTile(y: Yard, i: number, wire: Wire, waiting: Uint8Array): void {
+  const node = wire.nodeOf.length > 0 ? (wire.nodeOf[i] ?? -1) : -1;
+  if (node >= 0 && node < wire.segCount) {
+    stepSegment(y, node, wire, waiting, DELIVERY);
+    return;
+  }
+  const k = y.kind[i] ?? NONE;
+  if (SPANS[k] === 1 && (y.span[i] ?? 0) < 0) {
+    passUnder(KIT, y, i, wire);
+    return;
+  }
+  const hands = HANDS[k];
+  if (hands === carryOn) carryOn(KIT, y, i, wire);
+  else if (hands === handOut) handOut(KIT, y, i, wire);
+  else if (hands) hands(KIT, y, i, wire);
+}
+
 /**
- * Every tile hands on what it has finished with, each after the tiles it hands to: but a tile that
- * waits. A tile that carries hands on nothing until what it carries has crossed it (each carrier's
- * step asks it first, `kinds/line.ts`), so that is asked here, without the call. A way-in mouth of
- * what runs under tiles (a tunnel's) moves what is under the ground every tick, called by name.
+ * Every tile hands on what it has finished with, each after the tiles it hands to: belt segments
+ * advance as 1D transport lines (`stepSegment`), tunnels as unified underground chains (`passUnder`),
+ * and junctions/holders via their kinds' hooks. Fast (`v > ACROSS`) multi-input junctions pull any
+ * remaining ready inputs in round-robin order at the end (`pullMerges`).
  */
 function handOn(y: Yard, wire: Wire, waiting: Uint8Array): void {
-  const { kind, item, prog, span } = y;
+  wire.phase = (wire.phase + 1) & 255;
+  if (wire.phase === 0) {
+    wire.nodeStepped.fill(0);
+    wire.phase = 1;
+  }
   const order = wire.order;
   for (let o = 0; o < order.length; o++) {
     const i = order[o] ?? 0;
-    if (waiting[i] === 1) continue;
-    const k = kind[i] ?? NONE;
-    if (CARRIES[k] === 1) {
-      // A way-in mouth moves what is under the ground every tick (`kinds/under.ts`).
-      if ((span[i] ?? 0) > 0) {
-        passUnder(KIT, y, i, waiting);
-        continue;
-      }
-      if (item[i] === NONE || (prog[i] ?? 0) < 8) continue;
-    }
-    const hands = HANDS[k];
-    if (hands === carryOn) carryOn(KIT, y, i, wire);
-    else if (hands === handOut) handOut(KIT, y, i, wire);
-    else if (hands) hands(KIT, y, i, wire);
+    if (waiting[i] !== 1) stepOrderTile(y, i, wire, waiting);
   }
+  if (wire.merges.length > 0) pullMerges(y, wire, DELIVERY);
 }
 
 // ---------- waiting ----------

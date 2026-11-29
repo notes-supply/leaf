@@ -125,7 +125,9 @@ const land = bareLand(34, 20, [], [26, 10]);
 // A yard made at tier 4 or later knows Long reach, which a Leaf of version 10 did not: forgotten here,
 // so that what is past version 10 in a yard is the throwaway kinds alone.
 const noReach = (y) => {
-  y.done = y.done.filter((g) => !["longreach", "longerreach"].includes(F.GOALS[g]?.id));
+  y.done = y.done.filter(
+    (g) => !["longreach", "longerreach", "rollers", "gearedlines", "woundlines", "tarlines", "launchlines"].includes(F.GOALS[g]?.id),
+  );
   y.told = Math.min(y.told, y.done.length);
   F.reopen(y);
   return y;

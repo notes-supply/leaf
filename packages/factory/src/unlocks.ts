@@ -38,8 +38,9 @@ import {
 } from "./tables.ts";
 import { carries } from "./wire.ts";
 
-/** A grade as it is written: I, II, III, IV. */
-export const numeral = (grade: number): string => ["", "I", "II", "III", "IV"][grade] ?? String(grade);
+/** A grade as it is written: I to IX. */
+export const numeral = (grade: number): string =>
+  ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"][grade] ?? String(grade);
 
 /** The numbers an unlock may raise, by what each is of. */
 export type Numbered = "stops" | "crate" | "reach" | "depot" | "span" | "away" | "hooks" | "range";

@@ -227,16 +227,70 @@ function hand(s: Seen, y: Yard, i: number, to: number): void {
   s.age[to] = s.age[i] ?? 0;
 }
 
-function observeLoads(s: Seen, y: Yard): void {
-  const carry = y.wire?.carry;
-  if (carry)
-    for (let c = 0; c < carry.length; c++) {
-      const i = carry[c] ?? 0;
-      const on = y.item[i] ?? NONE;
-      if (on === NONE) continue;
-      s.carried[i] = on;
-      s.age[i] = 0;
+function markCarried(s: Seen, y: Yard, i: number): void {
+  const on = y.item[i] ?? NONE;
+  if (on === NONE) return;
+  s.carried[i] = on;
+  s.age[i] = 0;
+}
+
+function tunnelEntryOf(y: Yard, i: number): number {
+  const sp = -(y.span[i] ?? 0);
+  const d = y.dir[i] ?? 0;
+  const dx = d === 0 ? 1 : d === 2 ? -1 : 0;
+  const dy = d === 1 ? 1 : d === 3 ? -1 : 0;
+  return i - (dx + dy * y.land.w) * (sp + 1);
+}
+
+function recordWireItems(s: Seen, y: Yard, wire: NonNullable<Yard["wire"]>): void {
+  const { segTiles, order } = wire;
+  for (let c = 0; c < segTiles.length; c++) markCarried(s, y, segTiles[c] ?? 0);
+  for (let o = 0; o < order.length; o++) {
+    const i = order[o] ?? 0;
+    if (!carries(y.kind[i] ?? NONE)) continue;
+    markCarried(s, y, i);
+    if ((y.span[i] ?? 0) < 0) {
+      const mouth = tunnelEntryOf(y, i);
+      if (mouth >= 0) markCarried(s, y, mouth);
     }
+  }
+}
+
+function propagateSegment(s: Seen, y: Yard, wire: NonNullable<Yard["wire"]>, node: number): void {
+  const off = wire.segStart[node] ?? 0;
+  const raw = wire.segLen[node] ?? 0;
+  const len = raw & 0x7fff;
+  const isLoop = (raw & 0x8000) !== 0;
+  for (let k = 0; k < len; k++) {
+    const t = wire.segTiles[off + k] ?? 0;
+    if (s.carried[t] === NONE) continue;
+    const next = k + 1 < len ? (wire.segTiles[off + k + 1] ?? -1) : isLoop ? (wire.segTiles[off] ?? -1) : nextOf(y, t);
+    hand(s, y, t, next);
+  }
+}
+
+function propagateWire(s: Seen, y: Yard, wire: NonNullable<Yard["wire"]>): void {
+  const { order, nodeOf, segCount } = wire;
+  for (let o = order.length - 1; o >= 0; o--) {
+    const i = order[o] ?? 0;
+    const node = nodeOf.length > 0 ? (nodeOf[i] ?? -1) : -1;
+    if (node >= 0 && node < segCount) {
+      propagateSegment(s, y, wire, node);
+      continue;
+    }
+    const k = y.kind[i] ?? NONE;
+    if (!carries(k) || pageOf(k)?.sorts) continue;
+    if ((y.span[i] ?? 0) < 0) {
+      const mouth = tunnelEntryOf(y, i);
+      if (mouth >= 0 && s.carried[mouth] !== NONE) hand(s, y, mouth, i);
+      if (s.carried[i] !== NONE) hand(s, y, i, nextOf(y, i));
+      continue;
+    }
+    if (s.carried[i] === NONE) continue;
+    const ways = waysOf(k);
+    if (ways > 0) for (let w = 0; w < ways; w++) hand(s, y, i, wayOut(y, i, w));
+    else hand(s, y, i, nextOf(y, i));
+  }
 }
 
 /**
@@ -264,7 +318,8 @@ function look(y: Yard): Seen {
   const s = seen;
   if (s.yard === y && s.rev === y.rev && s.tick === y.tick) return s;
   s.tick = y.tick;
-  observeLoads(s, y);
+  const wire = y.wire;
+  if (wire) recordWireItems(s, y, wire);
   const second = Math.floor(y.tick / 10);
   const stands = s.rev !== y.rev || s.yard !== y;
   if (!stands && s.second === second) return s;
@@ -277,18 +332,8 @@ function look(y: Yard): Seen {
       if (age > FORGET) s.carried[i] = NONE;
       else s.age[i] = age;
     }
-  // Down each line, from where things come: the plumbing lists each tile after those it hands to.
-  const order = y.wire?.order;
-  if (order)
-    for (let o = order.length - 1; o >= 0; o--) {
-      const i = order[o] ?? 0;
-      const k = y.kind[i] ?? NONE;
-      // A piece that sends each thing by what it is (a sorter) carries no line on.
-      if (s.carried[i] === NONE || !carries(k) || pageOf(k)?.sorts) continue;
-      const ways = waysOf(k);
-      if (ways > 0) for (let way = 0; way < ways; way++) hand(s, y, i, wayOut(y, i, way));
-      else hand(s, y, i, nextOf(y, i));
-    }
+  // Down each line, from where things come: the plumbing lists each tile/segment after those it hands to.
+  if (wire) propagateWire(s, y, wire);
   s.yard = y;
   s.rev = y.rev;
   s.second = second;

@@ -15,6 +15,7 @@
  */
 
 import {
+  ACROSS,
   BACK,
   condition,
   type Dir,
@@ -46,7 +47,7 @@ import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
 import { clamp, type Ctx, makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { walkers } from "./actors.ts";
-import { ALONG, beltTile, marksOf, PAINTS, ride, STEPS, TILE, woodOf } from "./art/belts.ts";
+import { ALONG, beltTile, MARCH, marksOf, PAINTS, ride, STEPS, TILE, woodOf } from "./art/belts.ts";
 import { BEYOND, type Box, glint, type Ground } from "./art/ground.ts";
 import type { Art } from "./art/index.ts";
 import { DEPOT as DEPOT_ART, lookOf } from "./art/machines.ts";
@@ -661,7 +662,7 @@ export function drawYard(art: Art, now: Moment): void {
       ty0: Math.max(0, Math.floor(cy / TILE) - 2),
       tx1: Math.min(land.w - 1, Math.ceil((cx + W) / TILE) + 2),
       ty1: Math.min(land.h - 1, Math.ceil((cy + H) / TILE) + 2),
-      steps: ALONG.map((along) => Math.floor((w.tick + now.lead) * along * TILE) % STEPS),
+      steps: MARCH.map((along) => Math.floor((w.tick + now.lead) * along * TILE) % STEPS),
     };
     floorLayer(f, hands);
     lap("floor");
@@ -767,7 +768,7 @@ function looseLoads(f: Frame): void {
       // In from the side it was handed over on, out the way the tile sends it.
       const from = cameFrom(w, i);
       const to: number = pageOf(k)?.rides?.(w, i, a, n) ?? d;
-      const prog = Math.min(1, prog8 / 8 + (prog8 < 8 ? now.lead * alongAt(w, i) : 0));
+      const prog = Math.min(1, prog8 / ACROSS + (prog8 < ACROSS ? now.lead * alongAt(w, i) : 0));
       if (hooded(w, i, prog)) continue;
       const pic = art.item(n);
       const left = x + Math.round(ride(from, to, prog, false)) - (pic.width >> 1);
@@ -784,7 +785,7 @@ function looseLoads(f: Frame): void {
         over.h = left < x ? pic.height : y - top;
       }
       // A belt whose load has nowhere to go says so, like any machine.
-      if (prog8 >= 8) troubleOnBelt(f, i, tx, ty);
+      if (prog8 >= ACROSS) troubleOnBelt(f, i, tx, ty);
     }
   // Over what is carried: the arrowheads, the joiners' tops and the sorters' boards (a splitter's, on
   // its ways that lead somewhere), and over each its grade's mark, as a belt wears it in its tile.
@@ -907,7 +908,7 @@ function standingLayer(f: Frame): void {
     const r = holderOf(w, i);
     const out = r >= 0 ? (w.holders.out[r] ?? NONE) : NONE;
     const has = item !== NONE ? item : out;
-    const ready = item !== NONE ? (w.prog[i] ?? 0) / 8 + now.lead * alongAt(w, i) >= 0.85 : out !== NONE;
+    const ready = item !== NONE ? (w.prog[i] ?? 0) / ACROSS + now.lead * alongAt(w, i) >= 0.85 : out !== NONE;
     const had = mem.held[i] ?? NONE;
     if (isItem(had) && mem.ready[i] === 1 && (has !== had || !ready)) {
       const x = (i % land.w) * TILE + 8;

@@ -79,6 +79,7 @@ class Tracks {
   #layout: Layout | null = null;
   #box: Box | null = null;
   #march: readonly number[] = [];
+  readonly #stepBuf = new Int32Array(9);
   #on: Layout | null = null;
   bytes = 0;
 
@@ -185,7 +186,8 @@ class Tracks {
     const rows = Math.min(h, Math.ceil((view.y + view.h) / TILE) + 1) - y;
     if (cols <= 0 || rows <= 0) return;
     const m = this.#march;
-    card.uniform4i(this.#steps, m[1] ?? 0, m[2] ?? 0, m[3] ?? 0, m[4] ?? 0);
+    for (let g = 0; g < 9; g++) this.#stepBuf[g] = m[g + 1] ?? 0;
+    card.uniform1iv(this.#steps, this.#stepBuf);
     card.uniform4i(this.#grid, x, y, cols, rows);
     card.uniform4f(this.#view, view.x, view.y, 2 / view.w, -2 / view.h);
     card.uniform1f(this.#lead, this.#fraction);

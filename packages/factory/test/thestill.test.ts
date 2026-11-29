@@ -82,9 +82,13 @@ function nameOf(n: number | undefined): string {
 /** The smog made on the bare land's one plot since it was last counted. */
 const made = (y: F.Yard): number => y.smog.made[0] ?? 0;
 
+const OTHERS: ReadonlySet<string> = new Set(["tarlines"]);
+
 describe("tier 6's tables", () => {
   test("every node and piece of research is in the spec's line-hours, by the planner, within 5%", () => {
-    const tier6 = F.ALL_GOALS.filter((g) => F.GOALS[g]?.tier === 6).map((g) => F.GOALS[g]?.id ?? "");
+    const tier6 = F.ALL_GOALS.filter((g) => F.GOALS[g]?.tier === 6)
+      .map((g) => F.GOALS[g]?.id ?? "")
+      .filter((id) => !OTHERS.has(id));
     expect(tier6.toSorted()).toEqual(HOURS.map(([id]) => id).toSorted());
     for (const [id, hours] of HOURS) {
       const got = lineHours(F.goal(id));

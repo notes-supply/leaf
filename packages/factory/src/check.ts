@@ -44,19 +44,17 @@ const f64 = new Float64Array(1);
 const u32 = new Uint32Array(f64.buffer);
 
 /**
- * The piece on a tile as a number: its kind, way, place among those to hand, what it carries, how far
- * across (under 16, four bits), and its grade. A kind's bits past four go above how far across, where
- * a kind of four bits has none, so its pieces' numbers are as they always were.
+ * The piece on a tile as a number: its kind (8 bits), way (2), place among those to hand (1),
+ * what it carries (8), how far across (5 bits, 0..24), side entered (3), and grade (4 bits, 0..9).
  */
 const pieceWord = (y: Yard, i: number): number =>
-  ((y.kind[i] ?? 0) & 15) |
-  (((y.kind[i] ?? 0) & 0xf0) << 16) |
-  ((y.dir[i] ?? 0) << 4) |
-  ((y.free[i] ?? 0) << 6) |
-  ((y.item[i] ?? 0) << 8) |
-  ((y.prog[i] ?? 0) << 16) |
+  (y.kind[i] ?? 0) |
+  ((y.dir[i] ?? 0) << 8) |
+  ((y.free[i] ?? 0) << 10) |
+  ((y.item[i] ?? 0) << 11) |
+  ((y.prog[i] ?? 0) << 19) |
   ((y.via[i] ?? 0) << 24) |
-  ((y.grade[i] ?? 0) << 28);
+  ((y.grade[i] ?? 0) << 27);
 /** The settings of the piece on a tile as a number: its line's colour, its next way, its ways, its span and what it is set to. */
 const settingsWord = (y: Yard, i: number): number =>
   (y.tint[i] ?? 0) |

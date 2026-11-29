@@ -17,9 +17,11 @@ import { NODES, QUEUE } from "./content/nodes.ts";
 import { LINE } from "./content/research.ts";
 import type { Land } from "./land.ts";
 import {
+  ALL_GOALS,
   ALL_ITEMS,
   ARRIVAL,
   type Goal,
+  goalNamed,
   GOALS,
   isGrown,
   isNode,
@@ -420,4 +422,40 @@ export function swap(y: Yard, id: number): boolean {
   rehang(y, slotOf(y, id));
   y.swapAt = y.tick + SWAP_EVERY;
   return true;
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+function applyGot(y: Yard, got: Record<string, unknown>, untally: (v: unknown, max: number) => Counts): void {
+  for (const g of ALL_GOALS) {
+    if (y.done.includes(g)) continue;
+    const raw = got[GOALS[g]?.id ?? ""];
+    if (!isObj(raw)) continue;
+    const given = untally(raw, 1e6);
+    y.got[g] ??= counts();
+    for (const n of ALL_ITEMS) giveGoal(y, g, n, given[n] ?? 0);
+  }
+}
+
+/** Puts back a kept yard's hand, queue, research line and progress toward goals, returning the studied goal if kept. */
+export function goalsOnto(
+  y: Yard,
+  raw: Record<string, unknown>,
+  untally: (v: unknown, max: number) => Counts,
+): Goal | undefined {
+  y.got = GOALS.map(() => null);
+  const hand = goalNamed(raw.hand);
+  hold(y, hand !== null && isNode(hand) && ready(y.open, hand) ? hand : nextHand(y.open));
+  if (Array.isArray(raw.queue))
+    for (const id of raw.queue) {
+      const g = goalNamed(id);
+      if (g !== null) queue(y, g);
+    }
+  const line: unknown[] = Array.isArray(raw.line) ? raw.line : [];
+  for (const id of line) {
+    const g = goalNamed(id);
+    if (g !== null) study(y, g);
+  }
+  if (isObj(raw.got)) applyGot(y, raw.got, untally);
+  return y.line[0] !== undefined && y.line[0] === goalNamed(line[0]) ? y.line[0] : undefined;
 }
