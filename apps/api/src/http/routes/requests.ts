@@ -15,15 +15,17 @@ export const GameRequestsHandlers = HttpApiBuilder.group(LeafApi, "gameRequests"
   Effect.gen(function* () {
     const ledger = yield* Ledger;
     const coins = yield* Coins;
-    const requests = guildRequests(yield* HttpClient.HttpClient, (yield* AppConfig).backendUrl);
+    const { backendUrl, backendToken } = yield* AppConfig;
+    const requests = guildRequests(yield* HttpClient.HttpClient, backendUrl, backendToken);
 
     return (
       handlers
         // What the Treasury sells, as the backend answers the member, with what they lack for each.
+        // The backend is asked as the member (`identity.asker`), whichever way they signed in.
         .handle("requests", () =>
           Effect.gen(function* () {
             const identity = yield* requestsFor;
-            const looked = yield* requests.look(identity.session);
+            const looked = yield* requests.look(identity.asker);
             if (looked.status === "unavailable") {
               return yield* new RequestsUnavailable({
                 code: "requests_unavailable",
@@ -74,7 +76,7 @@ export const GameRequestsHandlers = HttpApiBuilder.group(LeafApi, "gameRequests"
                 message: "A tome request needs what the tome is for, 1 to 1,000 characters",
               });
             }
-            const made = yield* requests.make(identity.session, wanted);
+            const made = yield* requests.make(identity.asker, wanted);
             if (made.status === "unknown") {
               return yield* new RequestUnknown({
                 code: "request_unknown",

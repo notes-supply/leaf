@@ -248,7 +248,7 @@ function toResult(token: string, body: typeof BackendIdentity.Type, playerId: Pl
       guildRank: typeof rank === "string" && rank !== "" ? rank : null,
       inCall: false,
       admin: body.website_admin === true,
-      session: Redacted.make(token),
+      asker: { by: "session", session: Redacted.make(token) },
     },
   };
 }

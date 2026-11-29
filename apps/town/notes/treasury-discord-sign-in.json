@@ -1,0 +1,9 @@
+{
+  "id": "treasury-discord-sign-in",
+  "at": "2026-11-29T21:30Z",
+  "title": "Treasury: requests with Discord sign-in",
+  "lines": [
+    "Members signed in with Discord can see and buy aspect, tome and LE requests in the Treasury again. Before, it said \"Invalid token\".",
+    "When the Treasury cannot load a request, it says why in plain words, not the server's."
+  ]
+}

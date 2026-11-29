@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
-import { leaf, playerId } from "@sequoia-leaf/core";
-import { Effect, Fiber, Layer, Logger, Redacted, References } from "effect";
+import { leaf, minecraftId, playerId } from "@sequoia-leaf/core";
+import { Effect, Fiber, Layer, Logger, Redacted, References, Schema } from "effect";
 import { FetchHttpClient, HttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
 
-import { guildRequests } from "../src/backend/requests.ts";
+import { type Asker, guildRequests } from "../src/backend/requests.ts";
+import { DiscordId } from "../src/wire.ts";
 import {
   type Backend,
+  discordOf,
   fakeBackend,
   type LogLine,
   type Queued,
@@ -24,10 +26,14 @@ import {
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
 const visitor = playerId("10000000-0000-0000-0000-000000000003");
+const discordId = Schema.decodeUnknownSync(DiscordId);
 /** Wednesday 25 November 2026, 12:00 UTC. */
 const T0 = Date.UTC(2026, 10, 25, 12);
 const ORIGIN = "https://leaf.seqwawa.com";
 const LOST = "Could not tell whether the request went through. Check the queue in Discord before trying again.";
+const UNREACHABLE = "The guild's requests could not be reached. Try again in a moment.";
+/** A Discord account Leaf has no player for. */
+const STRANGER = "290000000000000009";
 
 const clock = { now: T0 };
 let services: ReturnType<typeof testLeaf>;
@@ -65,6 +71,13 @@ beforeEach(async () => {
     await note(request);
     return queue.api(request);
   };
+  backend.members = async (request) => {
+    if (new URL(request.url).pathname.endsWith("/requests") || request.url.includes("/requests/")) {
+      await note(request);
+      return queue.api(request);
+    }
+    return standing(request);
+  };
   await services.post(
     { kind: "earn", playerId: alice, amount: leaf(5000), source: "staff", idempotencyKey: "staff:grant" },
     T0,
@@ -76,14 +89,60 @@ afterEach(async () => {
   await services.dispose();
 });
 
-/** A call as the town's page makes it: the website's cookie, from Leaf's own page. */
-async function call(method: string, body?: unknown, session = "alice-token") {
+/** The backend's word on how an account stands: Alice's is a captain's, and it knows no other. */
+function standing(request: Request): Response {
+  return new URL(request.url).pathname === `/internal/leaf/members/${alice}`
+    ? Response.json({ guild_rank: "CAPTAIN", website_admin: false })
+    : new Response("not found", { status: 404 });
+}
+
+/** A call as the town's page makes it, with the session `cookie`, from Leaf's own page. */
+async function callWith(cookie: string, method: string, body?: unknown) {
   const response = await app.request("/v1/game/requests", {
     method,
-    headers: { Cookie: `seq_session=${session}`, Origin: ORIGIN, "Content-Type": "application/json" },
+    headers: { Cookie: cookie, Origin: ORIGIN, "Content-Type": "application/json" },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   return { status: response.status, body: await response.json() };
+}
+
+/** A call with the website's session cookie. */
+const call = (method: string, body?: unknown, session = "alice-token") =>
+  callWith(`seq_session=${session}`, method, body);
+
+/** The value of the cookie `name` a response sets. */
+const setCookie = (response: Response, name: string) =>
+  response.headers
+    .getSetCookie()
+    .find((line) => line.startsWith(`${name}=`))
+    ?.split(";")[0]
+    ?.slice(name.length + 1) ?? "";
+
+/**
+ * Signs the Discord account `discord` in with Leaf's own session, as the town's gate does with
+ * Discord alone: the `Cookie` it goes with. Alice's website session has made her Discord account
+ * sign in as her player first.
+ */
+async function withDiscord(discord = discordOf(alice)): Promise<string> {
+  expect((await app.request("/v1/game/me", { headers: { Cookie: "seq_session=alice-token" } })).status).toBe(200);
+  const started = await app.request("/v1/game/sign-in?to=%2Fplay%2Ftown%2F");
+  const returnTo = new URL(started.headers.get("location") ?? "").searchParams.get("return_to") ?? "";
+  backend.proofs["code-1"] = () =>
+    Response.json({
+      discord_id: discord,
+      username: "alice",
+      display_name: "Alice",
+      avatar: null,
+      return_to: returnTo,
+      sequoia_member: true,
+    });
+  const back = new URL(`${returnTo}&leaf_discord=code-1`);
+  const signedIn = await app.request(`${back.pathname}${back.search}`, {
+    headers: { Cookie: `__Host-leaf_signin=${setCookie(started, "__Host-leaf_signin")}` },
+  });
+  const token = setCookie(signedIn, "__Host-leaf_session");
+  expect(token).not.toBe("");
+  return `__Host-leaf_session=${token}`;
 }
 
 const balance = async () => (await services.account(alice)).balance;
@@ -171,6 +230,28 @@ describe("what the Treasury offers", () => {
       code: "request_refused",
       message: "This queue requires a linked Minecraft account. Use /link with your Minecraft username first.",
     });
+  });
+
+  it("never shows the backend's session gate's own words, which are not written for members", async () => {
+    backend.api = gate(401, "token_invalid", "Invalid token");
+    const signIn = { code: "request_refused", message: "Your session has expired. Sign in again" };
+    expect(await call("GET")).toEqual({ status: 409, body: signIn });
+    expect(await call("POST", { type: "aspect" })).toEqual({ status: 409, body: signIn });
+
+    backend.api = gate(403, "token_invalid", "You must be a Sequoia guild member");
+    const notAMember = {
+      code: "request_refused",
+      message: "Paying Leaf for a request is for current Sequoia members.",
+    };
+    expect(await call("GET")).toEqual({ status: 409, body: notAMember });
+    expect(await call("POST", { type: "aspect" })).toEqual({ status: 409, body: notAMember });
+
+    // The version of the mod Leaf says it is has grown too old for the backend: Leaf's to fix.
+    backend.api = gate(426, "mod_version_unsupported", "Update Sequoia mod to 9.9.9 or newer.");
+    const unreachable = { code: "requests_unavailable", message: UNREACHABLE };
+    expect(await call("GET")).toEqual({ status: 503, body: unreachable });
+    expect(await call("POST", { type: "aspect" })).toEqual({ status: 503, body: unreachable });
+    expect(await balance()).toBe(5000);
   });
 
   it.each([
@@ -340,6 +421,87 @@ describe("buying a request", () => {
   });
 });
 
+describe("a member signed in with Leaf's own Discord session", () => {
+  const forLeaf = `https://backend.test/internal/leaf/members/${alice}/requests`;
+
+  it("is offered the requests as on the website: the backend is asked for their account with Leaf's token", async () => {
+    const cookie = await withDiscord();
+    await grant(1400);
+
+    expect(await callWith(cookie, "GET")).toEqual({
+      status: 200,
+      body: {
+        aspect: { price: 3000, why_not: null },
+        tome: { price: 3000, why_not: null },
+        le: { price: 200, minimum: 32, why_not: null },
+      },
+    });
+    // Never with Leaf's own session, which the backend did not issue.
+    expect(asked).toEqual([
+      {
+        url: `${forLeaf}/eligibility?discord_id=${discordOf(alice)}`,
+        session: "Bearer internal-token",
+        version: null,
+        body: null,
+      },
+    ]);
+  });
+
+  it("buys one as on the website, charged through Leaf's own purchase route", async () => {
+    const cookie = await withDiscord();
+
+    expect(await callWith(cookie, "POST", { type: "aspect" })).toEqual({
+      status: 200,
+      body: { type: "aspect", position: 2, leaf_paid: 3000, leaf: 2000 },
+    });
+    expect(await balance()).toBe(2000);
+    expect(asked).toEqual([
+      {
+        url: `${forLeaf}?discord_id=${discordOf(alice)}`,
+        session: "Bearer internal-token",
+        version: null,
+        body: { type: "aspect", pay_with_leaf: true },
+      },
+    ]);
+    // The queue's own refusal, in its words.
+    expect(await callWith(cookie, "POST", { type: "aspect" })).toEqual({
+      status: 409,
+      body: { code: "request_refused", message: "You already have a pending aspect request in the queue." },
+    });
+  });
+
+  it("is told the requests could not be reached when the backend refuses Leaf's token, and Leaf logs it", async () => {
+    const cookie = await withDiscord();
+    backend.members = (request) =>
+      request.url.includes("/requests")
+        ? Response.json({ code: "token_invalid", message: "Invalid token" }, { status: 401 })
+        : standing(request);
+    const unreachable = { status: 503, body: { code: "requests_unavailable", message: UNREACHABLE } };
+
+    expect(await callWith(cookie, "GET")).toEqual(unreachable);
+    expect(await callWith(cookie, "POST", { type: "aspect" })).toEqual(unreachable);
+    expect(await balance()).toBe(5000);
+    expect(warned("The backend could not be asked about the guild's requests")).toEqual([
+      { route: "/internal/leaf/members/requests/eligibility", reason: "unexpected_status", status: 401 },
+    ]);
+    expect(warned("The backend refused Leaf a request")).toEqual([
+      { route: "/internal/leaf/members/requests", reason: "unexpected_status", status: 401, kind: "aspect" },
+    ]);
+  });
+
+  it("is a guest with no Minecraft account linked, and the backend is never asked", async () => {
+    const cookie = await withDiscord(STRANGER);
+    const guestsLine = { code: "members_only", message: "For guild members with 7 days in the guild." };
+
+    expect(await callWith(cookie, "GET")).toEqual({ status: 403, body: guestsLine });
+    expect(await callWith(cookie, "POST", { type: "aspect" })).toEqual({ status: 403, body: guestsLine });
+    expect(backend.calls.filter((path) => path.includes("reward-queue") || path.includes("/requests"))).toEqual([]);
+  });
+});
+
+/** A refusal from the backend's session gate, in its own words, which are not the queue's. */
+const gate = (status: number, code: string, message: string) => () => Response.json({ code, message }, { status });
+
 /** The backend's eligibility answer for a member who may pay. */
 function eligibility() {
   return {
@@ -361,7 +523,9 @@ function relay(fetch: (input: string | URL | Request, init?: RequestInit) => Pro
   const writer = Logger.map(Logger.formatStructured, (line) => void lines.push(line));
   return <A>(use: (requests: ReturnType<typeof guildRequests>) => Effect.Effect<A>) =>
     Effect.gen(function* () {
-      return yield* use(guildRequests(yield* HttpClient.HttpClient, "https://backend.test"));
+      return yield* use(
+        guildRequests(yield* HttpClient.HttpClient, "https://backend.test", Redacted.make("secret-internal-token")),
+      );
     }).pipe(
       Effect.provide(FetchHttpClient.layer.pipe(Layer.provide(fetched))),
       Effect.provide(Logger.layer([writer])),
@@ -370,17 +534,24 @@ function relay(fetch: (input: string | URL | Request, init?: RequestInit) => Pro
 }
 
 describe("the relay", () => {
-  const session = Redacted.make("secret-session-token");
+  const session: Asker = { by: "session", session: Redacted.make("secret-session-token") };
+  const forLeaf: Asker = { by: "leaf", minecraft: minecraftId(alice), discord: discordId(discordOf(alice)) };
 
-  it("never writes the member's session in a log", async () => {
+  it("never writes the member's session or Leaf's token in a log", async () => {
     const lines: LogLine[] = [];
     const ask = relay(() => Promise.reject(new Error("connection reset")), lines);
-    const looked = await Effect.runPromise(ask((r) => r.look(session)));
-    const made = await Effect.runPromise(ask((r) => r.make(session, { type: "aspect" })));
-
-    expect([looked, made]).toEqual([{ status: "unavailable" }, { status: "unknown" }]);
+    const outcomes = await Promise.all(
+      [session, forLeaf].map((asker) =>
+        Effect.runPromise(ask((r) => Effect.all([r.look(asker), r.make(asker, { type: "aspect" })]))),
+      ),
+    );
+    expect(outcomes).toEqual([
+      [{ status: "unavailable" }, { status: "unknown" }],
+      [{ status: "unavailable" }, { status: "unknown" }],
+    ]);
     expect(lines.length).toBeGreaterThan(0);
     expect(JSON.stringify(lines)).not.toContain("secret-session-token");
+    expect(JSON.stringify(lines)).not.toContain("secret-internal-token");
   });
 
   it("waits longer than the backend waits for Leaf, twice over, before giving up, and logs it as a timeout", async () => {

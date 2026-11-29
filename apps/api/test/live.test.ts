@@ -947,9 +947,9 @@ describe("opening a connection", () => {
   it("holds a player's place among the players while their socket opens, however long that takes", async () => {
     await start({ mostPlayers: 1 });
     const sessionOk = Effect.succeed(true);
-    const session = Redacted.make("a session");
-    const alicesIdentity = { ...signedInAs(alice), username: "Alice", guildRank: "CAPTAIN", admin: false, session };
-    const bobsIdentity = { ...signedInAs(bob), username: "Bob", guildRank: "RECRUIT", admin: false, session };
+    const asker = { by: "session" as const, session: Redacted.make("a session") };
+    const alicesIdentity = { ...signedInAs(alice), username: "Alice", guildRank: "CAPTAIN", admin: false, asker };
+    const bobsIdentity = { ...signedInAs(bob), username: "Bob", guildRank: "RECRUIT", admin: false, asker };
     const opening = await Effect.runPromise(Deferred.make<Socket.Socket, Error>());
     // Alice's socket is slow to open: past the time her open's charge refills.
     const pending = services?.run(
@@ -1066,7 +1066,7 @@ const alicesIdentity = {
   username: "Alice",
   guildRank: "CAPTAIN",
   admin: false,
-  session: Redacted.make("alice"),
+  asker: { by: "session" as const, session: Redacted.make("alice") },
 };
 const signedIn = Effect.succeed(true);
 
