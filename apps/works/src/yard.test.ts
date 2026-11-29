@@ -10,6 +10,7 @@ import {
   counts,
   create,
   deliver,
+  drain,
   FACTORY as WORKS,
   GOALS,
   item,
@@ -844,6 +845,33 @@ describe("a copy far behind Leaf's clock", () => {
     await Bun.sleep(5);
     runYard(back + 16);
     expect([kindAt(a), differences(), fake.leaf.reads.length]).toEqual(["belt", 0, 1]);
+  });
+});
+
+describe("what a catch-up finished by a command made known", () => {
+  test("is told once, by the next frame, before anything after it, and not as the command's own", async () => {
+    // An order of the staged yard is filled 2,088 ticks on: here, 88 ticks after the page opens.
+    const yard = staged("mid");
+    stepTo(yard, yard.tick + 2000);
+    drain(yard);
+    yard.at = ctx().now;
+    const fake = await opened(yard);
+    const from = S.world.tick;
+    const back = 1000 + 50_000;
+    fake.leaf.ms = 50_000;
+    const clock = { ms: back };
+    performance.now = () => clock.ms++;
+    // The first frame back runs a tick or two, well short of the order.
+    expect(runYard(back)).toEqual([]);
+    expect(S.world.tick - from).toBeLessThan(88);
+    // A command mid-catch-up runs the rest, the order filled on the way.
+    const done = doNow(act({ do: "collect" }));
+    expect(S.world.tick - from).toBe(500);
+    expect("notes" in done ? done.notes : []).toEqual([]);
+    performance.now = () => back;
+    const told = runYard(back + 16);
+    expect(told.map((n) => n.kind)).toEqual(["filled"]);
+    expect(runYard(back + 32)).toEqual([]);
   });
 });
 

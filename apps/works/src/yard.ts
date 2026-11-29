@@ -100,8 +100,12 @@ const SCREEN = "works.screen.v1";
 const BEHIND_MOST = 600;
 /** How long a frame may spend running the copy on, in milliseconds: the rest waits for the next frame. */
 const RUN_MS = 2;
-/** The tick the copy was last being run on to: a command done before it gets there finishes the run first (`doNow`). */
-const target = { tick: 0 };
+/**
+ * The tick the copy was last being run on to: a command done before it gets there finishes the run
+ * first (`doNow`), and what those ticks made known (`told`) is handed back by the next frame's
+ * `runYard`, first, as if that frame had run them.
+ */
+const target: { tick: number; told: News[] } = { tick: 0, told: [] };
 
 /** How often the till is paid in while it holds a whole Coin. */
 const COLLECT_EVERY = 60_000;
@@ -532,6 +536,7 @@ export function doNow(act: Act): Did {
   if (no) return no;
   // Done at the tick the copy was last run toward: a run still cut over frames is finished first.
   runOn(S.world, target.tick, Infinity);
+  target.told.push(...drain(S.world));
   const id = link.is === "inStep" ? link.leaf.id() : crypto.randomUUID();
   const command: Command = { ...act, tick: S.world.tick, id };
   const done = play(S.world, command, balance().coins);
@@ -590,12 +595,12 @@ export function runYard(now: number): News[] {
   const caught = forward(w, tick, performance.now() + RUN_MS);
   if (caught === null) return [];
   shown = w.tick;
-  if (!caught) return drain(w);
+  if (!caught) return told(w);
   // A yard standing still (its owner away eight hours) holds Leaf's clock with it from the frame it
   // stops in, as Leaf does, until they act.
   if (w.tick >= stillAt(w)) base = { clock: w.tick, at: now };
   // What these steps made known is taken before anything is sent: doing a command takes it too.
-  const news = drain(w);
+  const news = told(w);
   const waiting = leaf.waiting();
   if (follow) {
     // A visit reads the yard now and then while Leaf tells it what it does, and often while it does not.
@@ -613,6 +618,9 @@ export function runYard(now: number): News[] {
   if (!waiting && !w.away && (empty || now - collectedAt >= COLLECT_EVERY)) collect();
   return news;
 }
+
+/** What the copy made known since the last frame: first what a command's catch-up ran (`doNow`), then this frame's steps. */
+const told = (w: Yard): News[] => [...target.told.splice(0), ...drain(w)];
 
 /** How far into the next tick the copy is at `now`, from 0 to 1: for drawing things part-way across a tile. */
 export const leadAt = (now: number): number =>
