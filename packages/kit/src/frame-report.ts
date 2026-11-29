@@ -167,12 +167,18 @@ function hasScripts(
   return entry.entryType === "long-animation-frame" && "scripts" in entry && Array.isArray(entry.scripts);
 }
 
+/**
+ * The script a long frame is blamed on, as its page's folder and its file: `works/index-abc.js`.
+ * Town, the Works and the Raid each build to `index-<hash>.js`, and a page's long frames can blame
+ * the game in its door, so the file alone does not say whose script it was.
+ */
 function scriptFile(source: string): string {
-  // Inline or opaque sources can contain page text. Only a web URL's final path component is useful here.
+  // Inline or opaque sources can contain page text. Only the end of a web URL's path is useful here.
   if (!/^https?:\/\//.test(source)) return "";
   try {
-    const file = new URL(source).pathname.split("/").at(-1) ?? "";
-    return file.replace(/[^\w.-]/g, "_").slice(0, FRAME_SCRIPT_NAME);
+    const parts = new URL(source).pathname.split("/").filter((part) => part !== "");
+    const named = parts.slice(-2).map((part) => part.replace(/[^\w.-]/g, "_"));
+    return named.join("/").slice(-FRAME_SCRIPT_NAME);
   } catch {
     return "";
   }
