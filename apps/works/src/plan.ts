@@ -177,7 +177,6 @@ const FORGET = 60;
  * south); and the tiles of the cart stops and the Studies.
  */
 interface Seen {
-  tick: number;
   land: Land;
   yard: Yard | null;
   rev: number;
@@ -296,7 +295,6 @@ function look(y: Yard): Seen {
   const n = y.kind.length;
   if (seen?.land !== y.land)
     seen = {
-      tick: -1,
       land: y.land,
       yard: null,
       rev: -1,
@@ -310,8 +308,6 @@ function look(y: Yard): Seen {
       spots: [],
     };
   const s = seen;
-  if (s.yard === y && s.rev === y.rev && s.tick === y.tick) return s;
-  s.tick = y.tick;
   const wire = y.wire;
   if (wire) recordWireItems(s, y, wire);
   const second = Math.floor(y.tick / 10);

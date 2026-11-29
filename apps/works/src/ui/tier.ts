@@ -251,7 +251,8 @@ export function tierScreen(body: HTMLElement): () => void {
       return el("div", `k-card goal${lit}`, {}, foldedHead(g.goal, side(g, "Take"), parts), ...parts);
     });
     if (cards.length > 0) kids.push(...foldedList("projects", "Projects", el("div", "goals-projects", {}, ...cards)));
-    if (p.done.length > 0) kids.push(...foldedList("done", "Done", el("div", "goals-done"), p.done));
+    if (p.done.length > 0)
+      kids.push(...foldedList("done", "Done", el("div", "goals-done", {}, ...p.done.map((g) => head(g)))));
     const top = body.scrollTop;
     body.replaceChildren(...kids);
     body.scrollTop = top;

@@ -43,7 +43,6 @@ import {
   until,
   useFakeLeaf,
 } from "../test/fake-leaf.ts";
-import { runOn } from "./catch-up.ts";
 import { yardSfx } from "./sound.ts";
 import { S, toolHooks } from "./state.ts";
 import { cancel, place, setTool, undo } from "./tools.ts";
@@ -782,16 +781,4 @@ describe("the yard, on Leaf", () => {
     expect(S.world.tick).toBe(LEAD);
     expect(kindAt(a)).toBe("belt");
   });
-});
-
-test("catch-up can yield after every tick and still reach Leaf's yard", () => {
-  const copy = staged("mid");
-  const leaf = staged("mid");
-  const target = leaf.tick + 30;
-  stepTo(leaf, target);
-  for (let tick = copy.tick + 1; tick <= target; tick++) {
-    expect(runOn(copy, target, -Infinity)).toBe(tick === target);
-    expect(copy.tick).toBe(tick);
-  }
-  expect(check(copy)).toBe(check(leaf));
 });

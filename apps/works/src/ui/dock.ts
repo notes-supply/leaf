@@ -88,17 +88,7 @@ import { binButton, type Place, placeButton, placesOf, yardButtons } from "./pla
 export const TOOLS: readonly Kind[] = DRAWN;
 
 /** The tools the yard may build, in dock order. */
-const unlocked = { open: S.world.open, done: S.world.done, count: -1, tools: [] as Kind[] };
-export function openTools(): readonly Kind[] {
-  const { done, open } = S.world;
-  if (unlocked.open !== open || unlocked.done !== done || unlocked.count !== done.length) {
-    unlocked.open = open;
-    unlocked.done = done;
-    unlocked.count = done.length;
-    unlocked.tools = dockOrder(done).filter(usable);
-  }
-  return unlocked.tools;
-}
+export const openTools = (): Kind[] => dockOrder(S.world.done).filter(usable);
 
 /** Tools seen in the dock before, so that a new one can make an entrance. */
 let known: Set<Kind | "select" | "paint"> | null = null;
