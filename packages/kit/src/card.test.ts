@@ -173,12 +173,16 @@ describe("a tip's words", () => {
     expect(last()?.via).toBe("key");
   });
   test("move with whoever showed them, and no one else's", () => {
-    const { deck } = table();
+    const { deck, drawn } = table();
     const moved = { x: 40, y: 40, w: 10, h: 10 };
     deck.glance(said("Wrenly"), spot, "mouse", A);
     expect(deck.moveTo(B, moved)).toBe(false);
+    const stack = deck.open?.stack;
+    const calls = drawn.length;
     expect(deck.moveTo(A, moved)).toBe(true);
     expect(deck.open?.at).toBe(moved);
+    expect(deck.open?.stack).toBe(stack);
+    expect(drawn).toHaveLength(calls);
   });
 });
 

@@ -36,7 +36,7 @@ import { ease, inset, inView, look, pan, resize, setCamera, setZoom, zoomSteps }
 import { callers, capstones, handOver, onNews } from "./events.ts";
 import { arrive } from "./figure/you.ts";
 import { updateFx } from "./fx.ts";
-import { initInput, inputHooks, stepInput } from "./input.ts";
+import { initInput, inputHooks, pointInFrame, stepInput } from "./input.ts";
 import { openPicture, picture } from "./picture.ts";
 import { stepClearing } from "./plots.ts";
 import { drawWords, drawYard, lap, spent, wipe } from "./scene.ts";
@@ -364,7 +364,9 @@ async function boot(): Promise<Page | null> {
     // A window carried to a screen with another pixel ratio is not always told it was resized.
     if ((window.devicePixelRatio || 1) !== S.view.dpr) fit();
     // What is aimed is drawn of the yard as it is: worked out again if the yard or the purse has changed under it.
+    pointInFrame();
     keepAim();
+    keepCardBeside();
     drawYard(art, { lead: S.held ? heldLead : leadAt(now), pace: power(S.world).pace });
     drawWords(ctx, wordPx, inset.top * S.view.dpr);
     lap("words");
@@ -409,11 +411,9 @@ async function boot(): Promise<Page | null> {
     if (!S.held) advance(dt, now);
     lap("page");
     draw(now);
-    keepCardBeside();
-    if (!told) {
-      told = true;
-      tell({ town: "ready" });
-    }
+    if (told) return;
+    told = true;
+    tell({ town: "ready" });
   }
 
   // ---------- keeping, and the town ----------

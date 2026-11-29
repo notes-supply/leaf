@@ -1,13 +1,11 @@
 /**
  * The mouse over the yard points at what is under it now, whether the mouse moved or the yard moved
- * under it (the keys, an eased look, a zoom). While the yard moves under it, the mouse rests on
- * nothing, so no card comes up for whatever passes beneath; once the yard stands still, what is under
- * the mouse then is pointed at, and a card for it may follow. A tunnel is laid with two clicks or
+ * under it (the keys, an eased look, a zoom). The card and tool use that frame's hit. A tunnel is laid with two clicks or
  * taps: where it goes in, then where it comes up.
  */
 import { afterEach, describe, expect, jest, test } from "bun:test";
 
-import { at, BELT, build, check, CRATE, create, NONE, TUNNEL, type Yard } from "@sequoia-leaf/factory";
+import { at, BELT, build, check, CRATE, create, DEPOT, NONE, TUNNEL, type Yard } from "@sequoia-leaf/factory";
 import { near, xy } from "@sequoia-leaf/factory/test/near.ts";
 import { deck } from "@sequoia-leaf/kit/card.ts";
 import { keyboard } from "@sequoia-leaf/kit/keyboard.ts";
@@ -19,7 +17,7 @@ import { aimOf } from "./hand.ts";
 import { WORKS_KEYS } from "./keymap.ts";
 import { S, toPage } from "./state.ts";
 import { confirm, rotate, setTool } from "./tools.ts";
-import { refAt } from "./ui/card.ts";
+import { refAt, tileBox } from "./ui/card.ts";
 import { handPrint, openTools } from "./ui/dock.ts";
 import { differences } from "./yard.ts";
 
@@ -28,7 +26,12 @@ import { differences } from "./yard.ts";
 const inert: () => unknown = new Proxy(() => inert, { get: () => inert, set: () => true });
 Object.defineProperty(globalThis, "document", { value: { createElement: () => inert }, configurable: true });
 const { pan, zoomSteps } = await import("./camera.ts");
-const { initInput, stepInput } = await import("./input.ts");
+const { initInput, stepInput: walk, pointInFrame } = await import("./input.ts");
+
+const stepInput = (dt: number): void => {
+  walk(dt);
+  pointInFrame();
+};
 
 useFakeLeaf();
 
@@ -63,6 +66,7 @@ const mouseTo = (canvas: EventTarget, x: number, y: number): void => {
   canvas.dispatchEvent(
     Object.assign(new Event("pointermove"), { pointerId: 1, pointerType: "mouse", clientX: x, clientY: y }),
   );
+  pointInFrame();
 };
 
 /** A tile with something lying on it to point at (a deposit), and a tile further along its row with something else, or nothing. */
@@ -83,7 +87,7 @@ function twoTiles(): { a: { x: number; y: number }; b: { x: number; y: number } 
 // Asking what a key is for notes it down (`heldAgain`); no page here lets it go.
 afterEach(noKeysHeld);
 describe("the mouse over the yard", () => {
-  test("points at nothing while the yard moves under it, and once still, at what is under it then", async () => {
+  test("points at the tile under the pointer on every moving frame", async () => {
     await openedEmptyHanded();
     const canvas = canvasPage();
     const { a, b } = twoTiles();
@@ -95,10 +99,27 @@ describe("the mouse over the yard", () => {
     // The keys move the view, the mouse stays where it is: the yard slides under it to the other tile.
     pan(-(b.x - a.x) * 16 * (S.view.z / S.view.dpr), 0);
     stepInput(1 / 60);
-    expect([deck.pointed, S.hover]).toEqual([null, b]);
+    expect([deck.pointed, S.hover]).toEqual([refAt(b.x, b.y), b]);
     // Still again: what is under the mouse now is pointed at.
     stepInput(1 / 60);
     expect([deck.pointed, S.hover]).toEqual([refAt(b.x, b.y), b]);
+  });
+
+  test("any of a depot's nine tiles gives the same whole box for its card", async () => {
+    await openedEmptyHanded();
+    const y = S.world;
+    const tiles = [...y.kind.keys()].filter((i) => y.kind[i] === DEPOT);
+    expect(tiles).toHaveLength(9);
+    const first = tiles[0] ?? -1;
+    const corner = toPage((first % y.land.w) * 16, Math.floor(first / y.land.w) * 16);
+    const size = (48 * S.view.z) / S.view.dpr;
+    for (const i of tiles) {
+      const x = i % y.land.w;
+      const z = Math.floor(i / y.land.w);
+      const ref = refAt(x, z);
+      expect(ref).toBeString();
+      expect(tileBox(x, z, ref ?? "")).toEqual({ ...corner, w: size, h: size });
+    }
   });
 
   test("with a piece in hand, aims where the mouse is as the yard moves under it", async () => {
@@ -334,7 +355,14 @@ async function crates(tier = 2, more?: (y: Yard) => void): Promise<{ canvas: Eve
   return { canvas, leaf: fake.leaf };
 }
 /** A pointer's event over the middle of a tile: the mouse's left or right button, or a finger. */
-const on = (canvas: EventTarget, type: string, x: number, y: number, how: "left" | "right" | "finger"): void => {
+const on = (
+  canvas: EventTarget,
+  type: string,
+  x: number,
+  y: number,
+  how: "left" | "right" | "finger",
+  frame = true,
+): void => {
   const p = toPage(x * 16 + 8, y * 16 + 8);
   canvas.dispatchEvent(
     Object.assign(new Event(type), {
@@ -345,6 +373,7 @@ const on = (canvas: EventTarget, type: string, x: number, y: number, how: "left"
       clientY: p.y,
     }),
   );
+  if (frame && type === "pointermove") pointInFrame();
 };
 const click = (canvas: EventTarget, x: number, y: number, how: "left" | "right" | "finger" = "left"): void => {
   if (how !== "finger") on(canvas, "pointermove", x, y, how);
@@ -354,6 +383,22 @@ const click = (canvas: EventTarget, x: number, y: number, how: "left" | "right" 
 const kindOf = (x: number, y: number): number => S.world.kind[at(S.world, x, y)] ?? NONE;
 const span = (x: number, y: number): number => S.world.span[at(S.world, x, y)] ?? 0;
 const names = (commands: unknown[]): unknown[] => commands.map((c) => (isRecord(c) ? c.do : null));
+
+test("a belt drag and its brush still take the whole stroke between drawn frames", async () => {
+  const { canvas } = await crates();
+  const line = [-6, -5, -4, -3].map((dx) => xy(dx, -2));
+  setTool(BELT);
+  on(canvas, "pointerdown", ...xy(-6, -2), "left");
+  for (const [x, y] of line) on(canvas, "pointermove", x, y, "left", false);
+  on(canvas, "pointerup", ...xy(-3, -2), "left");
+  expect(line.map(([x, y]) => kindOf(x, y))).toEqual([BELT, BELT, BELT, BELT]);
+  setTool("paint");
+  S.tint = 3;
+  on(canvas, "pointerdown", ...xy(-6, -2), "left");
+  on(canvas, "pointermove", ...xy(-3, -2), "left", false);
+  on(canvas, "pointerup", ...xy(-3, -2), "left");
+  expect(line.map(([x, y]) => S.world.tint[at(S.world, x, y)])).toEqual([3, 3, 3, 3]);
+});
 
 describe("a tunnel", () => {
   test("a first click sets where it goes in and builds nothing; a second, past the crates, builds both ends there", async () => {
