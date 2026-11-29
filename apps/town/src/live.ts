@@ -403,11 +403,7 @@ const FRAME_MS = 16;
 const BOARD_EVERY = 5 * 60_000;
 
 /** Opens the guild's news: fetches the current day and newest events with backoff, then streams updates. */
-async function followGuildNews(
-  news: ReturnType<typeof makeNews>,
-  isInDoor: () => boolean,
-  deferredGuild: Ev[],
-): Promise<void> {
+async function followGuildNews(news: ReturnType<typeof makeNews>): Promise<void> {
   let a = await ask("/v1/game/guild/events");
   for (let tries = 0; (a.status === 0 || a.status >= 500) && tries < 5; tries++) {
     // oxlint-disable-next-line no-await-in-loop -- waiting before trying again
@@ -424,13 +420,7 @@ async function followGuildNews(
     "/v1/game/guild/events/stream",
     (e) => {
       const ev = readEvent(e.data);
-      if (!ev) return;
-      if (isInDoor()) {
-        deferredGuild.push(ev);
-        if (deferredGuild.length > 100) deferredGuild.shift();
-        return;
-      }
-      news.add(ev);
+      if (ev) news.add(ev);
     },
     from ? { after: from.id } : {},
   );
@@ -463,7 +453,6 @@ export function makeLive(p: Prepared): Guild {
   let swapped = 0;
   let inDoor = false;
   let boardStale = false;
-  const deferredGuild: Ev[] = [];
   async function fetchBoard(): Promise<void> {
     if (asking) return;
     asking = true;
@@ -503,7 +492,7 @@ export function makeLive(p: Prepared): Guild {
       },
     );
     // Leaf's word of the guild's day and its newest news first, for the moments under way; then as it happens.
-    void followGuildNews(news, () => inDoor, deferredGuild);
+    void followGuildNews(news);
     setInterval(() => {
       if (inDoor) {
         boardStale = true;
@@ -597,14 +586,9 @@ export function makeLive(p: Prepared): Guild {
     },
     here(place, camp) {
       inDoor = place === null;
-      if (!inDoor) {
-        if (deferredGuild.length > 0) {
-          for (const ev of deferredGuild.splice(0)) news.add(ev);
-        }
-        if (boardStale) {
-          boardStale = false;
-          void fetchBoard();
-        }
+      if (!inDoor && boardStale) {
+        boardStale = false;
+        void fetchBoard();
       }
       sayHere(place, camp);
     },

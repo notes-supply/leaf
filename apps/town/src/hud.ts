@@ -135,9 +135,6 @@ export function hush(on: boolean): void {
   document.body.classList.toggle("inside", on);
   if (on) {
     tipOff();
-    feedState.life?.close();
-    feedState.life = null;
-    $("feed").replaceChildren();
     return;
   }
   flushOutsideDoor();

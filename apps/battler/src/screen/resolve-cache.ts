@@ -19,7 +19,6 @@ import {
 } from "@sequoia-leaf/raid";
 
 import { nextTick } from "./gpu.ts";
-import { type Playback, stepPlaybackBatch } from "./playback.ts";
 
 /** A fight resolved to completion, kept for `playsAsKept`, `againOf`, and `fightsheet`. */
 export interface PlayedFight {
@@ -114,28 +113,4 @@ export function precheckFight(setup: FightSetup, life: Scope): Promise<PlayedFig
   })();
   cache.pending.set(setup, task);
   return task;
-}
-
-/**
- * Drains a live playback to completion in <= 4 ms slices, yielding between slices when remaining
- * work exceeds one budget. Short fights finish synchronously in the first call.
- */
-export function drainPlaybackSliced(
-  pb: Playback,
-  life: Scope,
-  stillActive: () => boolean,
-  onBatch: (events: readonly FightEvent[]) => void,
-  onDone: () => void,
-): void {
-  const step = (): void => {
-    if (!stillActive()) return;
-    const { events, done } = stepPlaybackBatch(pb, SLICE_MS);
-    if (events.length > 0) onBatch(events);
-    if (done) {
-      onDone();
-      return;
-    }
-    life.after(0, step);
-  };
-  step();
 }

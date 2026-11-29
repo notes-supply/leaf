@@ -14,7 +14,6 @@ import type { Swing } from "@sequoia-leaf/figures/tools.ts";
  */
 import { CREAM, EARTH, GOLD, INK, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
-import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import { clamp, type Ctx } from "@sequoia-leaf/kit/util.ts";
 import { type Catalog, type FightEvent, type FightSetup, HZ, type Unit } from "@sequoia-leaf/raid";
 import { isBossId } from "@sequoia-leaf/raid/content/figures.ts";
@@ -38,8 +37,8 @@ import { leadOf, LOOKS } from "./looks.ts";
 import { drawShot } from "./marks.ts";
 import { type Actor, actorFor, poseOf } from "./motion.ts";
 import { aboveHead, drawPlate, type Plate, plateAt, plated, shapeOf } from "./plate.ts";
-import { advance, openPlayback, type Playback } from "./playback.ts";
-import { drainPlaybackSliced, rememberPlayed } from "./resolve-cache.ts";
+import { advance, openPlayback, playOut } from "./playback.ts";
+import { cachedPlayed, rememberPlayed } from "./resolve-cache.ts";
 import { drawShells, inShell } from "./shell.ts";
 import { OWN } from "./sides.ts";
 import { snd } from "./sounds.ts";
@@ -49,7 +48,6 @@ import { drawWalls } from "./walls.ts";
 
 /** An ability's flash on a hex: its owner's colour, a cream rim. */
 const markOf = (col: string): HTMLCanvasElement => gpuPic(hexSign(col, CREAM));
-const skipState: { life: Scope | null; active: Playback | null } = { life: null, active: null };
 
 export const fightOn = (): boolean => FV.pb !== null;
 /** Where the fight has got to, for looking from outside. */
@@ -109,7 +107,6 @@ export function startFight(setup: FightSetup, speed: Speed, bases: BaseLook, don
 
 /** Stops showing the fight: the party's own figures stand on their seats again. */
 export function endFight(): void {
-  skipState.active = null;
   FV.pb = null;
   FV.stage = "off";
   FV.actors = [];
@@ -123,12 +120,27 @@ export function endFight(): void {
   pace.k = 1;
 }
 
-function snapSkipped(pb: Playback): void {
-  skipState.active = null;
+/** Goes straight to the end in the same frame: reuses a cached resolution when available, else plays out at once. */
+export function skipFight(): void {
+  const pb = FV.pb;
+  if (!pb || typeof FV.stage !== "string") return;
+  const hit = cachedPlayed(pb.setup);
+  if (hit) {
+    pb.fight = hit.fight;
+    pb.opening = [];
+    pb.coming = [];
+    pb.clock = hit.fight.tick;
+    FV.seen = [...hit.events];
+  } else {
+    // What was still to be shown counts all the same.
+    FV.seen.push(...playOut(pb));
+  }
   FV.shots = [];
   FV.flashes = [];
+  // Anyone who turned up late is on the board now; everyone is where they ended, and the fallen are gone.
   pb.fight.units.forEach((u, i) => {
     const a = FV.actors[i] ?? actorFor(u, feetAt(u.cell), -Infinity);
+    a.unit = u;
     FV.actors[i] = a;
     const at = feetAt(u.cell);
     Object.assign(a, { x: at.x, y: at.y, move: null, blow: null, wind: null, bornAt: -Infinity });
@@ -142,21 +154,6 @@ function snapSkipped(pb: Playback): void {
     });
   });
   finish();
-}
-
-/** Goes straight to the end: stepped in small slices so it never stalls. */
-export function skipFight(): void {
-  const pb = FV.pb;
-  if (!pb || typeof FV.stage !== "string" || skipState.active === pb) return;
-  skipState.active = pb;
-  skipState.life ??= scope();
-  drainPlaybackSliced(
-    pb,
-    skipState.life,
-    () => FV.pb === pb && skipState.active === pb,
-    (evs) => FV.seen.push(...evs),
-    () => snapSkipped(pb),
-  );
 }
 
 function finish(): void {
@@ -198,7 +195,7 @@ function play(dt: number): void {
 /** Moves the fight on with the stage's clock. */
 export function stepFightView(dt: number): void {
   const pb = FV.pb;
-  if (!pb || skipState.active === pb) return;
+  if (!pb) return;
   if (FV.stage === "run-in" || FV.stage === "run") play(dt);
   else if (typeof FV.stage !== "string") {
     pb.clock += dt * HZ;

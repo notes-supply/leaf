@@ -32,7 +32,7 @@ export interface Playback {
   /** The setup this playback was opened from. */
   readonly setup: FightSetup;
   /** The fight as shown, and the same fight a few steps further on. */
-  readonly fight: Fight;
+  fight: Fight;
   readonly ahead: Fight;
   /** The clock as shown, in steps: negative during the run-in. */
   clock: number;
@@ -131,20 +131,6 @@ export function playOut(pb: Playback): FightEvent[] {
   while (!pb.fight.over) rest.push(...stepFight(pb.fight));
   pb.clock = pb.fight.tick;
   return rest;
-}
-
-/** Steps remaining fight ticks for at most `budgetMs` ms, returning collected events and completion flag. */
-export function stepPlaybackBatch(pb: Playback, budgetMs: number): { events: FightEvent[]; done: boolean } {
-  const events: FightEvent[] = [];
-  if (pb.opening.length > 0) {
-    for (const c of pb.opening) events.push(c.ev);
-    pb.opening = [];
-  }
-  pb.coming = [];
-  const t0 = performance.now();
-  while (!pb.fight.over && performance.now() - t0 < budgetMs) events.push(...stepFight(pb.fight));
-  if (pb.fight.over) pb.clock = pb.fight.tick;
-  return { events, done: pb.fight.over };
 }
 
 // ---------- weight ----------

@@ -12,17 +12,17 @@ import { rgb } from "@sequoia-leaf/kit/pix.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-const state: { mirrors: WeakMap<HTMLCanvasElement, HTMLCanvasElement> } = {
+const state: { mirrors: WeakMap<HTMLCanvasElement, { c: HTMLCanvasElement; g: Ctx }> } = {
   mirrors: new WeakMap(),
 };
 
 /** Returns a GPU-placed copy of a static painted canvas, cached until invalidated or context-lost. */
 export function gpuCanvas(src: HTMLCanvasElement): HTMLCanvasElement {
   const had = state.mirrors.get(src);
-  if (had && had.width === src.width && had.height === src.height) return had;
+  if (had && had.c.width === src.width && had.c.height === src.height && !had.g.isContextLost?.()) return had.c;
   const { c, g } = makeCanvas(src.width, src.height, true);
   g.drawImage(src, 0, 0);
-  state.mirrors.set(src, c);
+  state.mirrors.set(src, { c, g });
   return c;
 }
 

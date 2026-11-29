@@ -817,6 +817,60 @@ describe("the live guild", () => {
     ]);
   });
 
+  test("250 guild events arriving during a door visit yield the same day counts and moments as with no door", async () => {
+    const startAt = Date.UTC(2026, 10, 25, 13, 0);
+    const makeStream = () => {
+      let chunks = "";
+      for (let i = 0; i < 250; i++) {
+        const at = startAt + i * 1000;
+        const isWar = i % 3 === 0;
+        const data = isWar
+          ? { source: "war", detail: `Land-${i}`, occurred_at: new Date(at).toISOString(), in_claim: true }
+          : { source: "raid", detail: `Raid-${i}`, occurred_at: new Date(at).toISOString() };
+        chunks += ev(1000 + i, `Player${i % 7}`, "leaf_earned", data, at);
+      }
+      return chunks;
+    };
+    const run = async (inDoor: boolean) => {
+      const streamBody = makeStream();
+      world = standin({
+        "GET /v1/game/hello": HELLO,
+        "GET /v1/game/me": { status: 200, body: TESTER },
+        "GET /v1/me/quests": { status: 200, body: QUESTS },
+        "GET /v1/me/events": { status: 200, body: EVENTS },
+        "PUT /v1/game/presence": { status: 200, body: { present: [], resting: [] } },
+        "GET /v1/game/guild/events": {
+          status: 200,
+          body: { events: [], today: { from: new Date(DAY).toISOString(), raids: 0, wars: 0 }, last_war: null },
+        },
+        "GET /v1/game/guild/events/stream": () => sse(streamBody),
+      });
+      await start();
+      expect(await prepare(null)).toBe(true);
+      const p = prepared();
+      if (!p) throw new Error("nothing prepared");
+      const guild = makeLive(p);
+      if (inDoor) guild.here(null);
+      else guild.here("town");
+      guild.hear(() => undefined);
+      await Bun.sleep(25);
+      if (inDoor) guild.here("town");
+      const out = guild.deeds();
+      world.done();
+      world = null;
+      restart();
+      forgetLedger();
+      unprepare();
+      return out;
+    };
+
+    const withDoor = await run(true);
+    const noDoor = await run(false);
+    expect(withDoor).toEqual(noDoor);
+    expect(withDoor.day.party + withDoor.day.war).toBe(250);
+    expect(withDoor.moments.length).toBeGreaterThanOrEqual(KEPT);
+  });
+
   test("a board the server cannot give means the town does not open", async () => {
     world = standin({
       "GET /v1/game/hello": HELLO,

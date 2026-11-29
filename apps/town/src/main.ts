@@ -110,6 +110,9 @@ async function boot(): Promise<void> {
   const ctx = must(canvas.getContext("2d"), "2d context");
   pageLife.on(canvas, "contextlost", onGpuReset);
   pageLife.on(canvas, "contextrestored", onGpuReset);
+  pageLife.on(document, "visibilitychange", () => {
+    if (!document.hidden) onGpuReset();
+  });
   /** Canvas pixels to one pixel of the font, for the words written over the world. */
   let wordPx = 2;
 

@@ -71,25 +71,13 @@ function heardInside(msg: Exclude<ToTown, { town: "ready" | "leave" }>, asks: As
   else asks.news(msg.text, msg.tone ?? "gold");
 }
 
-function makeShutNote(game: Game, leave: () => void): { note: HTMLElement; back: HTMLButtonElement } {
-  const back = el("button", "k-btn wide", { type: "button", onclick: leave }, icon("back"), "Back to town");
-  const note = el(
-    "div",
-    "door-note k-paper k-rise",
-    { role: "alertdialog", "aria-label": game.shut[0] },
-    el("h2", "k-title big", { text: game.shut[0] }),
-    el("p", "", { text: game.shut[1] }),
-    back,
-  );
-  return { note, back };
-}
-
 /** Begins going into a game. The frame starts loading at once, out of sight, while the view closes in. */
 export function goIn(game: Game, asks: Asks): Visit {
   // A card pinned in town would sit over the game, out of reach of its keys and taps.
   closeCard();
   const root = must(document.getElementById("door"), "door");
-  const frame = el("iframe", "door-frame", { title: game.name });
+  // In a Discord call the game's page carries the launch (`withLaunch`), as every page of Leaf in the call does.
+  const frame = el("iframe", "door-frame", { title: game.name, src: withLaunch(game.url, location.href) });
   const sign = el("div", "door-sign k-over", { text: "Knocking..." });
   root.replaceChildren(frame, sign);
   root.hidden = false;
@@ -132,7 +120,15 @@ export function goIn(game: Game, asks: Asks): Visit {
     window.clearTimeout(signIn);
     sign.hidden = true;
     sfx.knock();
-    const { note, back } = makeShutNote(game, leave);
+    const back = el("button", "k-btn wide", { type: "button", onclick: leave }, icon("back"), "Back to town");
+    const note = el(
+      "div",
+      "door-note k-paper k-rise",
+      { role: "alertdialog", "aria-label": game.shut[0] },
+      el("h2", "k-title big", { text: game.shut[0] }),
+      el("p", "", { text: game.shut[1] }),
+      back,
+    );
     root.append(note);
     back.focus();
   }
@@ -184,19 +180,14 @@ export function goIn(game: Game, asks: Asks): Visit {
   });
 
   // A page that is not there will never say it is ready: no need to stand at the door waiting.
-  // Use GET (not HEAD) because Leaf's `/play/*` static router only registers GET; this also warms
-  // the browser cache for the tiny HTML document while the closing iris plays.
-  void fetch(game.url).then((res) => (res.ok ? null : shut()), shut);
+  void fetch(game.url, { method: "HEAD" }).then((res) => (res.ok ? null : shut()), shut);
+  waited = window.setTimeout(shut, READY_WAIT);
 
   return {
     arrived(at) {
       if (spot) return;
       spot = at;
       root.classList.add("dark");
-      if (!hopeless && !frame.getAttribute("src")) {
-        frame.src = withLaunch(game.url, location.href);
-        waited = window.setTimeout(shut, READY_WAIT);
-      }
       if (ready) open();
       else if (hopeless) shut();
       else

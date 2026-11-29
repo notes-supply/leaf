@@ -4,18 +4,18 @@
  * portrait outputs keep reading directly from CPU canvases.
  */
 import { rgb } from "@sequoia-leaf/kit/pix.ts";
-import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
+import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-const cache = { surfaces: new WeakMap<HTMLCanvasElement, HTMLCanvasElement>() };
+const cache = { surfaces: new WeakMap<HTMLCanvasElement, { c: HTMLCanvasElement; g: Ctx }>() };
 
 /** Returns a GPU-placed copy of `src` unless `plain` is set (e.g. drawing into a CPU portrait). */
 export function surface(src: HTMLCanvasElement, plain: boolean): HTMLCanvasElement {
   if (plain) return src;
   const hit = cache.surfaces.get(src);
-  if (hit) return hit;
+  if (hit && hit.c.width === src.width && hit.c.height === src.height && !hit.g.isContextLost?.()) return hit.c;
   const { c, g } = makeCanvas(src.width, src.height, true);
   g.drawImage(src, 0, 0);
-  cache.surfaces.set(src, c);
+  cache.surfaces.set(src, { c, g });
   return c;
 }
 

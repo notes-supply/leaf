@@ -297,8 +297,7 @@ export function open(h: Hooks, defer = false): void {
   overCtx = must(overCanvas.getContext("2d"), "2d context");
   const life = scope();
   for (const c of [view, overCanvas]) {
-    life.on(c, "contextlost", (e) => {
-      e.preventDefault();
+    life.on(c, "contextlost", () => {
       onContextReset();
     });
     life.on(c, "contextrestored", () => {
@@ -306,6 +305,9 @@ export function open(h: Hooks, defer = false): void {
       if (stopped) render();
     });
   }
+  life.on(document, "visibilitychange", () => {
+    if (!document.hidden) onContextReset();
+  });
   let waiting = 0;
   window.addEventListener("resize", () => {
     window.clearTimeout(waiting);
