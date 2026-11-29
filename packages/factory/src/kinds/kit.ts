@@ -129,9 +129,11 @@ export interface Kit {
   readonly onTurn: (k: Kit, y: Yard, to: number, slot: number, ways: number, turn: number, from: Slots) => boolean;
   readonly passTo: typeof Wire.passTo;
   readonly passWay: typeof Wire.passWay;
-  readonly carrierRoom: typeof Wire.carrierRoomOf;
+  readonly carrierRoom: (y: Yard, i: number, wire: Yards.Wire) => boolean;
   readonly stepJunction: typeof Wire.stepJunctionOf;
   readonly stepTunnel: typeof Wire.stepTunnelOf;
+  /** Whether it is the turn of a tunnel's far mouth's way in `slot` (0 the tunnel, 1 its left, 2 its right), with wide mouths (`transport/tunnel.ts`). */
+  readonly farOnTurn: (y: Yard, far: number, slot: number, wire: Yards.Wire) => boolean;
   readonly sendOut: typeof Wire.sendOut;
   readonly sendPort: typeof Wire.sendPort;
   readonly sendHeld: typeof Wire.sendHeld;

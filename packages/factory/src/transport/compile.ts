@@ -6,8 +6,8 @@
 import { RULES } from "../kinds/list.ts";
 import { outsOf, OWN, pieceOf } from "../sizes.ts";
 import { ACROSS, BELT, CARRIES, CARRY, JOINER, NONE, SPANS, SPLITTER, WAYS } from "../tables.ts";
-import { ahead, farMouth } from "../tiles.ts";
-import type { TileList, Yard } from "../yard.ts";
+import { ahead, farMouth, otherMouth } from "../tiles.ts";
+import { type TileList, tunnelOf, type Yard } from "../yard.ts";
 import { type CompiledTransport, type Delivery, EMPTY_I16, EMPTY_U8, EMPTY_U16, LOOP_BIT, tileList } from "./shared.ts";
 
 const isOwn = (y: Yard, i: number): boolean => y.part[i] === 0 || y.part[i] === OWN;
@@ -148,6 +148,7 @@ function emptyTransport(y: Yard, del: Delivery): CompiledTransport {
     segLen: EMPTY_U16,
     segBlocked: EMPTY_U16,
     tunnelBlocked: EMPTY_U8,
+    tunnelTurns: EMPTY_U8,
     nodeHeadroom: EMPTY_I16,
     nodePull: EMPTY_U8,
     nodeStepped: EMPTY_U8,
@@ -206,8 +207,26 @@ function traceSegments(y: Yard, segNext: Int32Array, segPrev: Int32Array): Built
   return { nodeOf, tiles, starts, lens, heads };
 }
 
-function isFastMerge(y: Yard, i: number, k: number): boolean {
+/** Whether the tile is a tunnel's far mouth that something hands into from a side (it takes from no other way): its ways in take turns. */
+const fedFarMouth = (y: Yard, i: number, k: number, inCount: Uint8Array): boolean =>
+  SPANS[k] === 1 && (y.span[i] ?? 0) < 0 && (inCount[i] ?? 0) > 0;
+
+/** For each tunnel's row, 1 where its far mouth takes turns (`fedFarMouth`). */
+function turningTunnels(y: Yard, inCount: Uint8Array): Uint8Array {
+  if (y.tunnels.size === 0) return EMPTY_U8;
+  const turns = new Uint8Array(y.tunnels.size);
+  for (let i = 0; i < y.kind.length; i++) {
+    if (!fedFarMouth(y, i, y.kind[i] ?? NONE, inCount)) continue;
+    const r = tunnelOf(y, otherMouth(y, i));
+    if (r >= 0) turns[r] = 1;
+  }
+  return turns;
+}
+
+/** A joiner, a splitter with ways in, or a far mouth that takes turns, faster than a tile a tick. */
+function isFastMerge(y: Yard, i: number, k: number, inCount: Uint8Array): boolean {
   if ((CARRY[y.grade[i] ?? 0] ?? 0) <= ACROSS) return false;
+  if (SPANS[k] === 1) return fedFarMouth(y, i, k, inCount);
   return k === JOINER || (k === SPLITTER && (y.ins[i] ?? 0) !== 0);
 }
 
@@ -233,7 +252,7 @@ export function compileTransport(y: Yard, taken: Uint8Array, del: Delivery): Com
     const k = y.kind[i] ?? NONE;
     if (CARRIES[k] !== 1 || nodeOf[i] !== -1) continue;
     nodeOf[i] = nodeCount++;
-    if (isFastMerge(y, i, k)) merges.push(i);
+    if (isFastMerge(y, i, k, inCount)) merges.push(i);
   }
 
   return {
@@ -245,6 +264,7 @@ export function compileTransport(y: Yard, taken: Uint8Array, del: Delivery): Com
     segLen: Uint16Array.from(lens),
     segBlocked: new Uint16Array(segCount),
     tunnelBlocked: y.tunnels.size > 0 ? new Uint8Array(y.tunnels.size) : EMPTY_U8,
+    tunnelTurns: turningTunnels(y, inCount),
     nodeHeadroom: new Int16Array(nodeCount),
     nodePull: new Uint8Array(nodeCount),
     nodeStepped: new Uint8Array(nodeCount),

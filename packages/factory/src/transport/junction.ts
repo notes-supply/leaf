@@ -30,7 +30,7 @@ import {
   tunnelItem,
   tunnelProg,
 } from "./shared.ts";
-import { handIntoTunnelIn, syncTunnelFromFar } from "./tunnel.ts";
+import { farOnTurn, farTurnAfter, handIntoTunnelIn, syncTunnelFromFar } from "./tunnel.ts";
 
 const nodeAt = (wire: Wire, i: number): number => (wire.nodeOf.length > 0 ? (wire.nodeOf[i] ?? -1) : -1);
 
@@ -209,6 +209,8 @@ function handIntoSingle(
   depth: number,
 ): void {
   wire.waiting[to] = 0;
+  // A far mouth fed from a side takes turns with its tunnel, as a joiner's ways in do: the turn goes to the next.
+  if (isFarMouth(y, to)) y.turn[to] = farTurnAfter(y, to, side);
   if (node < 0 || wire.nodeStepped[node] !== wire.phase) {
     y.item[to] = n;
     y.prog[to] = 0;
@@ -466,17 +468,49 @@ function mergeSide(y: Yard, j: number, s: number, isSplitter: boolean): number {
   return s === 0 ? (d + 2) & 3 : (d + (WAY_TURN[s - 1] ?? 0)) & 3;
 }
 
+/**
+ * Pulls the first thing waiting in a tunnel behind its far mouth `far` (as many tiles back as the far
+ * mouth carries in a tick, as a joiner pulls from a belt) into the far mouth, on the tunnel's turn (its
+ * way in 0): the far mouth takes it as handed from behind.
+ */
+function pullFromOwnTunnel(y: Yard, far: number, wire: Wire, del: Delivery): boolean {
+  const wayInTile = otherMouth(y, far);
+  const span = wayInTile >= 0 ? (y.span[wayInTile] ?? 0) : 0;
+  const tRow = wayInTile >= 0 ? tunnelOf(y, wayInTile) : -1;
+  if (span <= 0 || tRow < 0) return false;
+  const at = tRow * SPAN_MOST;
+  const v = CARRY[y.grade[far] ?? 0] ?? 0;
+  const lim = Math.min(span + 1, Math.max(1, Math.floor(v / ACROSS)));
+  for (let d = 0; d < lim; d++) {
+    const idx = span - d;
+    const n = tunnelItem(y, wayInTile, far, at, span, idx);
+    if (n === NONE) continue;
+    if (tunnelProg(y, wayInTile, far, at, span, idx) < ACROSS) return false;
+    if (!carrierRoom(y, far, wire) || !farOnTurn(y, far, 0, wire, del)) return false;
+    clearTunnelSlot(y, wayInTile, far, at, span, idx);
+    del.hand(y, far, n, ((y.dir[far] ?? 0) + 2) & 3, 0, v, true, wire, 0);
+    if (idx === 0) del.roomBeside(y, wayInTile, wire.waiting);
+    return true;
+  }
+  return false;
+}
+
 function pullMergeOnce(y: Yard, j: number, isSplitter: boolean, ways: number, wire: Wire, del: Delivery): boolean {
   const turn = isSplitter ? (y.turn[j] ?? 0) >> 2 : (y.turn[j] ?? 0);
+  const far = !isSplitter && (y.span[j] ?? 0) < 0;
   for (let w = 0; w < ways; w++) {
     const s = (turn + w) % ways;
+    if (far && s === 0) {
+      if (pullFromOwnTunnel(y, j, wire, del)) return true;
+      continue;
+    }
     const src = mergeSource(y, j, s, isSplitter);
     if (src >= 0 && pullOneWaiting(y, src, j, mergeSide(y, j, s, isSplitter), wire, del)) return true;
   }
   return false;
 }
 
-/** Fairly pulls remaining ready items into fast (`v > ACROSS`) joiners and splitters with ways in. */
+/** Fairly pulls remaining ready items into fast (`v > ACROSS`) joiners, splitters with ways in and far mouths with wide mouths. */
 export function pullMerges(y: Yard, wire: Wire, del: Delivery): void {
   const merges = wire.merges;
   for (let m = 0; m < merges.length; m++) {

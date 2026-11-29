@@ -100,6 +100,7 @@ import {
   carrierRoom,
   compileTransport,
   type Delivery,
+  farOnTurn,
   handIntoCarrier,
   readyCarrier,
   stepJunction,
@@ -359,7 +360,6 @@ export const passWay = (y: Yard, i: number, way: number, wire: Wire): boolean =>
   passTo(y, i, wayOut(y, i, way), ((y.dir[i] ?? 0) + (WAY_TURN[way] ?? 0) + 2) & 3, wire);
 
 /** Carrier headroom & step hooks exposed on `KIT` for kinds (`kinds/line.ts`, `kinds/splitter.ts`, `kinds/sorter.ts`, `kinds/joiner.ts`, `kinds/under.ts`). */
-export const carrierRoomOf = (y: Yard, i: number, wire: Wire): boolean => carrierRoom(y, i, wire);
 export const stepJunctionOf = (y: Yard, i: number, wire: Wire): void => stepJunction(y, i, wire, DELIVERY);
 export const stepTunnelOf = (y: Yard, i: number, wire: Wire): void => stepTunnel(y, i, wire, wire.waiting, DELIVERY);
 
@@ -492,6 +492,7 @@ export const DELIVERY: Delivery = {
   hand: handTo,
   roomBeside,
   takesTurns,
+  ready,
   nextOf,
   wayOut,
   portTo,
@@ -636,9 +637,10 @@ export const KIT: Kit = {
   onTurn,
   passTo,
   passWay,
-  carrierRoom: carrierRoomOf,
+  carrierRoom,
   stepJunction: stepJunctionOf,
   stepTunnel: stepTunnelOf,
+  farOnTurn: (y, far, slot, wire) => farOnTurn(y, far, slot, wire, DELIVERY),
   sendOut,
   sendPort,
   sendHeld,
