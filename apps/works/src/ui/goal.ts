@@ -25,8 +25,11 @@ import {
   type Counts,
   type Goal,
   GOALS,
+  isGoal,
+  isItem,
   isNode,
   type Item,
+  ITEM_INFO,
   NODES,
   type Unlock,
   unlockedBy,
@@ -35,7 +38,8 @@ import { describe, link } from "@sequoia-leaf/kit/card.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { coinsText, whole } from "@sequoia-leaf/kit/say.ts";
 
-import { fitted, pic } from "./parts.ts";
+import type { Art } from "../art/index.ts";
+import { fitted, pic, yardIcon } from "./parts.ts";
 import { giftRef, itemRef, nodeRef, pictureRef, tierRef, unlockRef } from "./refs.ts";
 
 /** How many pixels of a picture a row's slot shows, and a head's. */
@@ -48,15 +52,34 @@ const SLOT = { row: 14, head: 18 } as const;
  * twice the size where it is small enough to fit so, and cut to the slot where it is larger (a tall
  * machine is known by its head). Nothing for a thing with no card.
  */
-function pictureOf(ref: string | null, size: number): Node | null {
-  const art = ref === null ? null : (describe(ref)?.icon ?? null);
+function slotPicture(art: Node | null | undefined, size: number): Node | null {
   if (art instanceof HTMLCanvasElement)
     return Math.max(art.width, art.height) * 2 <= size ? pic(art, 2) : fitted(art, size, size);
   return art instanceof Element ? art.cloneNode(true) : null;
 }
 
+/** Lists need just a name and a picture. Building a goal card here also builds all of its lists. */
+const pictures: { items?: Art["item"] } = {};
+export function setGoalArt(art: Art): void {
+  pictures.items = art.item;
+}
+
+function face(ref: string | null): { name: string; icon?: Node | null } | null {
+  if (ref === null) return null;
+  if (ref.startsWith("node:")) {
+    const g = Number(ref.slice(5));
+    if (!isGoal(g)) return null;
+    return { name: GOALS[g]?.title ?? "", icon: face(pictureRef(g))?.icon ?? yardIcon("orders") };
+  }
+  if (ref.startsWith("item:") && pictures.items) {
+    const k = Number(ref.slice(5));
+    if (isItem(k)) return { name: ITEM_INFO[k]?.name ?? "", icon: pictures.items(k) };
+  }
+  return describe(ref);
+}
+
 /** A goal's own picture, as its head shows it, at most `size` across; nothing for a goal with none. */
-export const goalPicture = (g: Goal, size: number): Node | null => pictureOf(pictureRef(g), size);
+export const goalPicture = (g: Goal, size: number): Node | null => slotPicture(face(pictureRef(g))?.icon, size);
 
 // ---------- a list ----------
 
@@ -113,20 +136,21 @@ function list(
 ): Listed {
   const names = opts.names ?? true;
   const live: (() => void)[] = [];
-  const nameOf = (line: Line): string => line.name ?? describe(line.ref)?.name ?? "";
+  const faces = lines.map((line) => face(line.ref));
+  const nameOf = (line: Line, i: number): string => line.name ?? faces[i]?.name ?? "";
   // Every row holds, unseen, each name in the list and the widest count it can show (`shadows`).
   const allNames = names ? lines.map(nameOf) : [];
   const widest = lines.flatMap((line) => {
     const of = line.count?.().of;
     return of === undefined ? [] : [`${whole(of)} / ${whole(of)}`];
   });
-  const rows = lines.map((line) => {
-    const name = nameOf(line);
+  const rows = lines.map((line, i) => {
+    const name = nameOf(line, i);
     const what = el(
       "span",
       "gl-what",
       names ? {} : { title: name },
-      el("span", "gl-pic", {}, pictureOf(line.ref, SLOT.row)),
+      el("span", "gl-pic", {}, slotPicture(faces[i]?.icon, SLOT.row)),
       names
         ? el(
             "span",
@@ -146,8 +170,13 @@ function list(
       const bar = el("div", "k-bar", {}, fill);
       const counted = el("span");
       end.append(bar, el("span", "gl-n gl-cell", {}, counted, ...shadows(widest)));
+      let last = -1;
+      let total = -1;
       live.push(() => {
         const { have, of } = count();
+        if (last === have && total === of) return;
+        last = have;
+        total = of;
         const got = Math.min(have, of);
         fill.style.setProperty("--v", `${of > 0 ? (got / of) * 100 : 0}%`);
         counted.textContent = `${whole(got)} / ${whole(of)}`;
@@ -334,7 +363,7 @@ export function head(g: Goal, side: Node | null = null, fold: Node | null = null
     "span",
     "gh-what",
     {},
-    el("span", "gh-pic k-slot", {}, pictureOf(pictureRef(g), SLOT.head)),
+    el("span", "gh-pic k-slot", {}, goalPicture(g, SLOT.head)),
     el("span", "gh-name k-name k-thing-name", { text: info?.title ?? "" }),
   );
   link(what, nodeRef(g));

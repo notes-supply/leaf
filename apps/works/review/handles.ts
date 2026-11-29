@@ -36,7 +36,7 @@ import { fingerTap } from "../src/input.ts";
 import { layout } from "../src/layout.ts";
 import type { Page } from "../src/main.ts";
 import { buyLand } from "../src/plots.ts";
-import { cardHolds, lap, picture, settle, spent } from "../src/scene.ts";
+import { beltMemory, cardHolds, lap, picture, settle, spent, wireMemory } from "../src/scene.ts";
 import { builds, gradeInHand, S, type Tool, toPage } from "../src/state.ts";
 import {
   aimAt,
@@ -379,7 +379,13 @@ export function installHandles(p: Page): void {
     },
     holds() {
       const card = cardHolds();
-      return card && { memory: card.memory, atlas: card.atlas, sent: { ...card.sent } };
+      return (
+        card && {
+          memory: { ...card.memory, belts: beltMemory(), wires: wireMemory() },
+          atlas: card.atlas,
+          sent: { ...card.sent },
+        }
+      );
     },
     state() {
       const w = S.world;

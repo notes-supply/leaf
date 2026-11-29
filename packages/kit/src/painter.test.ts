@@ -33,6 +33,28 @@ function open(): Painter {
 }
 
 describe("the painter", () => {
+  test("a retained row moves with its camera without sending boxes again, and survives a new atlas", () => {
+    const p = open();
+    const d = { c: pic(16, 8), x: 20, y: 30, a: 1, k: 1 };
+    const list = [d];
+    const draw = (x: number, y: number) => {
+      p.begin(null);
+      expect(p.pictures(list, x, y)).toBe(true);
+      p.end();
+      return card.batches.at(-1)?.boxes[0];
+    };
+    expect(draw(0, 0)).toMatchObject({ x: 20, y: 30, w: 16, h: 8 });
+    const writes = card.writes;
+    expect(draw(2, 4)).toMatchObject({ x: 18, y: 26 });
+    expect(card.writes).toBe(writes);
+    d.c = pic(8, 16);
+    expect(draw(2, 4)).toMatchObject({ w: 8, h: 16 });
+    expect(card.writes).toBe(writes + 1);
+    card.lose();
+    card.restore();
+    expect(draw(2, 4)).toMatchObject({ x: 18, y: 26, w: 8, h: 16 });
+    expect(card.writes).toBe(writes + 2);
+  });
   test("where the browser has no WebGL2 there is no painter", () => {
     card.has = false;
     expect(Painter.open(pic(10, 10), scope())).toBeNull();

@@ -1,0 +1,15 @@
+{
+  "id": "works-smooth-view",
+  "at": "2026-11-29T12:00Z",
+  "title": "Smoother walking in the Works",
+  "lines": [
+    "The view moves smoothly while you walk. It used to move in small jumps.",
+    "A machine's card no longer flickers while you walk or drag the yard with the pointer on it."
+  ],
+  "more": [
+    {
+      "head": "Also",
+      "points": ["Coming back to the page after a minute away no longer freezes it for a moment."]
+    }
+  ]
+}

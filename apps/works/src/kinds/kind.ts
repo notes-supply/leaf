@@ -16,7 +16,7 @@ import type { Action, Block, Row, Stat } from "@sequoia-leaf/kit/card.ts";
 import type { Arms } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
 import type { ItemArt } from "../art/items.ts";
-import type { Machines } from "../art/machines.ts";
+import type { Machines } from "../art/machine-art.ts";
 import type { Sprite } from "../art/pal.ts";
 import type { Lamp } from "../lamps.ts";
 import type { Hands, MachinePrint, StandingPrint } from "../ui/cards.ts";
