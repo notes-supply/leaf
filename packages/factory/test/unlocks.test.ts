@@ -168,14 +168,14 @@ describe("what is unlocked", () => {
         is: "land",
         plots: F.OUTER_IDS.map(F.plot),
         first: F.plot("workings"),
-        price: 100_000,
+        price: 35_000,
         name: "40 plots",
-        says: "40 plots are for sale, from 100,000 Coins. Each plot you buy raises the price of the rest by 15%.",
+        says: "40 plots are for sale, from 35,000 Coins. Each plot you buy raises the price of the rest by 8%.",
       },
     ]);
     // One alone is a plot, with the same sentence after its price; plots that do not rise are listed one by one.
     expect(F.unlocked({ plots: ["ridge", "meadow"] }).map((e) => [e.is, e.says])).toEqual([
-      ["plot", "Copper Ridge is for sale, for 160,000 Coins. Each plot you buy raises the price of the rest by 15%."],
+      ["plot", "Copper Ridge is for sale, for 55,000 Coins. Each plot you buy raises the price of the rest by 8%."],
       ["plot", "Long Meadow is for sale, for 300 Coins."],
     ]);
   });
