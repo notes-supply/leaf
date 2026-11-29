@@ -8,6 +8,7 @@
  * wakes it at once. While the page is hidden the browser draws no frames at all.
  */
 
+import { pauseFrameWatch, watchFrame } from "./frame-report.ts";
 import type { Release, Scope } from "./scope.ts";
 
 /** Frames a second while the member is not at the page: two for each of the Works' ten ticks a second. */
@@ -75,9 +76,11 @@ export function paced(sc: Scope, frame: (now: number, dt: number) => void, at: W
     else next = sc.after(Math.max(0, 1000 / REST_FPS - (t - last) - EARLY_MS), () => (next = sc.frame(run)));
   }
   function run(t: number): void {
+    const fullRate = !resting;
     const dt = Math.min(resting ? 1.5 / REST_FPS : STEP_MOST, Math.max(0, (t - last) / 1000));
     last = t;
     ask();
+    watchFrame(t, fullRate && !resting);
     frame(t, dt);
   }
   const touch = (): void => {
@@ -97,6 +100,7 @@ export function paced(sc: Scope, frame: (now: number, dt: number) => void, at: W
       drawNext();
     },
     stop() {
+      pauseFrameWatch();
       on = false;
       next?.();
       next = null;
