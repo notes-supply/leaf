@@ -1,16 +1,18 @@
 /** A deterministic aisle for checking the actual yard, card node and camera on each drawn frame.
  * Build this in place of main.ts as for bench.ts. After opening it, await motion(60), then reload
- * and run at 144. The result includes every screen-pixel camera step and each failed frame. */
+ * and run at 144. On a fresh page checkWalkerPixels(hz, z) checks the drawn foot during follow. The result includes every screen-pixel camera step and each failed frame. */
 import { BELT, build, CRATE, create, item, LAND, MILL, NONE, RUN, STUDY, WALK, type Yard } from "@sequoia-leaf/factory";
 import { close, deck } from "@sequoia-leaf/kit/card.ts";
 import { beside } from "@sequoia-leaf/kit/place.ts";
 import { fromLeaf } from "@sequoia-leaf/kit/purse.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
+import { FOOT_X, FOOT_Y } from "@sequoia-leaf/kit/skin.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
 
 import { holdView, look, pan, zoom } from "../src/camera.ts";
 import { GAIT } from "../src/figure/feel.ts";
-import { comeIn } from "../src/figure/you.ts";
+import { comeIn, drawYou } from "../src/figure/you.ts";
+import { corner, picture } from "../src/scene.ts";
 import { S, seenFrom, tileAt, toPage } from "../src/state.ts";
 import { setTool } from "../src/tools.ts";
 import { refAt, riderAt, tileBox } from "../src/ui/card.ts";
@@ -259,4 +261,63 @@ async function checkMotion(hz: number): Promise<void> {
   const result = await motion(hz);
   if (result.faults.length) throw new Error(JSON.stringify(result.faults.slice(0, 10)));
 }
-Object.assign(window, { motion, checkMotion });
+/** The body's foot as submitted by the sprite drawer and composited on the physical display. */
+function drawnFoot() {
+  const z = S.view.z;
+  const x0 = Math.floor(seenFrom(S.cam.x)) + corner.x;
+  const y0 = Math.floor(seenFrom(S.cam.y)) + corner.y;
+  const rect = picture.getBoundingClientRect();
+  let foot: { x: number; y: number } | null = null;
+  drawYou(
+    (_canvas, x, y, depth) => {
+      if (depth === who.y)
+        foot = {
+          x: Math.round((x + FOOT_X) * z + rect.left * S.view.dpr),
+          y: Math.round((y + FOOT_Y) * z + rect.top * S.view.dpr),
+        };
+    },
+    x0,
+    y0,
+  );
+  return must<{ x: number; y: number }>(foot, "walker sprite");
+}
+
+async function walkerPixels(hz: number, z: number) {
+  opened.hold(true, 0, 0);
+  while (S.view.z !== z && zoom(Math.sign(z - S.view.z), innerWidth / 2, innerHeight / 2)) {}
+  if (z !== S.view.z) throw new Error("The viewport cannot reach the requested zoom");
+  // Let the HUD and its font reach their final size before moving the view.
+  await document.fonts.ready;
+  await series(24, frame);
+  who.put(38 * 16 + 8, row * 16 + 8);
+  look(who.x, who.y, true);
+  holdView(true);
+  for (let i = 0; i < 2 * hz; i++) opened.advance(1 / hz, null);
+  pan((-30 * z) / S.view.dpr, 0);
+  opened.advance(0, null);
+  key("keydown", "ArrowRight");
+  const points: { x: number; y: number }[] = [];
+  try {
+    for (let i = 0; i < 4 * hz; i++) {
+      opened.advance(1 / hz, null);
+      opened.draw(performance.now());
+      points.push(drawnFoot());
+      // oxlint-disable-next-line no-await-in-loop -- let the browser present a sample of this deterministic walk
+      if (i % 32 === 31) await frame();
+    }
+  } finally {
+    key("keyup", "ArrowRight");
+  }
+  const settled = points.slice(3 * hz);
+  const back = points.filter((p, i) => i > 0 && p.x < (points[i - 1]?.x ?? p.x)).length;
+  const settledX = new Set(settled.map((p) => p.x)).size;
+  const across = new Set(points.map((p) => p.y)).size;
+  const ran = who.speed === RUN && who.x > 38 * 16 + 360;
+  return { hz, z, points, back, settledX, across, pass: ran && back === 0 && settledX === 1 && across === 1 };
+}
+
+async function checkWalkerPixels(hz: number, z: number): Promise<void> {
+  const { pass, back, settledX, across } = await walkerPixels(hz, z);
+  if (!pass) throw new Error(JSON.stringify({ hz, z, back, settledX, across }));
+}
+Object.assign(window, { motion, checkMotion, walkerPixels, checkWalkerPixels });

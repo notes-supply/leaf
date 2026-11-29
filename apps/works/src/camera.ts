@@ -207,7 +207,7 @@ export function inView(x: number, y: number, pad = 24): boolean {
 
 /**
  * Each frame, once the member's figure has moved: the view goes with it while it has hold of it, a
- * whole number of the yard's pixels from it. At the plan's steps it lets go, once it has put the
+ * whole number of physical pixels from it. At the plan's steps it lets go, once it has put the
  * figure in view: a page opened at the plan's steps opens on the figure.
  */
 export function track(dt: number): void {
@@ -226,8 +226,9 @@ export function track(dt: number): void {
   const mid = follow.track(c.x, c.y, dt, c.moving, clear);
   if (S.view.z < 1) follow.letGo();
   if (!mid) return;
-  S.cam.x = mid.x - r.x;
-  S.cam.y = mid.y - r.y;
+  const origin = follow.origin(c, mid, r, S.view.z);
+  S.cam.x = origin.x;
+  S.cam.y = origin.y;
   goal = null;
   bound();
 }
@@ -251,7 +252,7 @@ export function holdView(home: boolean): void {
 /** The point of the yard in the middle of what the interface leaves clear. */
 function middleAt(): Pt {
   const m = middle();
-  return { x: S.cam.x + m.x, y: S.cam.y + m.y };
+  return { x: S.cam.x + Math.round(m.x), y: S.cam.y + Math.round(m.y) };
 }
 
 /** Whether the view goes with the member's figure now. */

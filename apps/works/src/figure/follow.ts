@@ -14,6 +14,9 @@ import type { Place } from "@sequoia-leaf/factory";
 
 import { VIEW } from "./feel.ts";
 
+/** Keep the last screen pixel through a half-pixel tie. */
+const steady = (had: number, exact: number): number => (Math.abs(exact - had) > 0.75 ? Math.round(exact) : had);
+
 /** The part of the view the interface leaves clear, in the yard's pixels. */
 export interface Clear {
   readonly w: number;
@@ -30,6 +33,8 @@ export class Follow {
   readonly #after = { x: 0, y: 0 };
   /** What is left between the view and that point since the view took hold away from the figure. */
   readonly #left = { x: 0, y: 0 };
+  /** The figure’s drawn offset from the view origin in physical pixels. */
+  readonly #apart = { x: 0, y: 0 };
   /** Whether what is left closes while the figure stands too: the player asked for the view back. */
   #homing = false;
 
@@ -108,6 +113,14 @@ export class Follow {
       this.#close(x, y, walking, dt, clear);
     }
     return { x: after.x + this.#left.x, y: after.y + this.#left.y };
+  }
+
+  /** Snap the figure first, then put the origin a whole number of screen pixels from that pixel. */
+  origin(figure: Place, mid: Place, centre: Place, z: number): Place {
+    const apart = this.#apart;
+    apart.x = steady(apart.x, (figure.x - mid.x + centre.x) * z);
+    apart.y = steady(apart.y, (figure.y - mid.y + centre.y) * z);
+    return { x: (Math.round(figure.x * z) - apart.x) / z, y: (Math.round(figure.y * z) - apart.y) / z };
   }
 
   /**
