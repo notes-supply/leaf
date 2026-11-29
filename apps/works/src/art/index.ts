@@ -19,11 +19,13 @@ import {
 import { BARK, CREAM, GOLD, GREEN, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
 import { whole } from "@sequoia-leaf/kit/say.ts";
+import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
 import { hash, makeCanvas, must, vnoise } from "@sequoia-leaf/kit/util.ts";
 
 import { pageOf } from "../kinds/index.ts";
 import type { Parts } from "../kinds/kind.ts";
+import { atOnce, inSteps } from "../steps.ts";
 import { arms, TILE } from "./belts.ts";
 import { type Ground, makeGround } from "./ground.ts";
 import { type ItemArt, makeItems, makePlain } from "./items.ts";
@@ -94,16 +96,20 @@ function undergrowth(land: Land): Under[][] {
   });
 }
 
-/** Each redwood's trunk, drawn from its north-west tile, its foot at the bottom of its second row. */
-const redwoods = (land: Land): Art["trunks"] =>
-  land.trees.flatMap((tiles, tree) => {
+/** Each redwood's trunk, drawn from its north-west tile, its foot at the bottom of its second row: a step a tree. */
+function* redwoods(land: Land): Generator<void, Art["trunks"]> {
+  const out: Art["trunks"] = [];
+  for (const [tree, tiles] of land.trees.entries()) {
     const first = tiles[0];
-    if (first === undefined) return [];
+    if (first === undefined) continue;
     const tx = first % land.w;
     const ty = Math.floor(first / land.w);
     const s = trunk(12, 70, 3 + tx * 1.3 + ty * 0.7, 58, 30);
-    return [{ s, x: (tx + 1) * TILE, y: (ty + 2) * TILE - 1, tree }];
-  });
+    out.push({ s, x: (tx + 1) * TILE, y: (ty + 2) * TILE - 1, tree });
+    yield;
+  }
+  return out;
+}
 
 /** Where the corner of a redwood's shade is, from its foot. */
 export const SHADE = { x: -TILE - 6, y: -4 } as const;
@@ -236,15 +242,18 @@ function icons(parts: Parts): Art["icon"] {
   };
 }
 
-export function makeArt(land: Land): Art {
-  const m = makeMachines();
+/** The art, made in steps (`steps.ts`): the machines a few at a time, the rest of the sprites, and each redwood. */
+function* paintArt(land: Land): Generator<void, Art> {
+  const m = yield* makeMachines();
   const item = makeItems();
   const sorter = sorterTops(makePlain());
+  yield;
+  const trunks = yield* redwoods(land);
   return {
     ground: makeGround(land),
     item,
     m,
-    trunks: redwoods(land),
+    trunks,
     shade: rootShade(),
     growth: [
       bush(18, 12, 301, WILD),
@@ -265,3 +274,9 @@ export function makeArt(land: Land): Art {
     icon: icons({ m, item, sorter, depot: bm(DEPOT_PIC, 0, 0).c }),
   };
 }
+
+/** All of the art at once: for a sheet of it, or a test. */
+export const makeArt = (land: Land): Art => atOnce(paintArt(land));
+
+/** All of the art, a few milliseconds at a time, the browser given a turn between: for the page as it opens. */
+export const openArt = (land: Land, sc: Scope): Promise<Art> => inSteps(paintArt(land), sc);

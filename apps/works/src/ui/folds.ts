@@ -13,8 +13,10 @@ import { type Goal, GOALS } from "@sequoia-leaf/factory";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { isRecord } from "@sequoia-leaf/kit/net.ts";
+import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 
+import { inFrames } from "../steps.ts";
 import { head } from "./goal.ts";
 import { iconButton } from "./parts.ts";
 
@@ -113,17 +115,37 @@ function fold(
   };
 }
 
-/** A list under a label that folds it, with how many are in it: "Done 9". Gives the label, then the list. */
-export function foldedList(f: List, word: string, list: HTMLElement): HTMLElement[] {
-  const label = el(
-    "button",
-    "k-label fold",
-    { type: "button", onclick: () => press() },
-    icon("fold"),
-    word,
-    el("span", "k-faint", { text: String(list.childElementCount) }),
-  );
+/**
+ * A list under a label that folds it, with how many are in it: "Done 9". Gives the label, then the
+ * list. With `heads`, the list is of those goals' heads, made only once it is open, over frames as
+ * long as `sc` is open (`inFrames`).
+ */
+export function foldedList(
+  f: List,
+  word: string,
+  list: HTMLElement,
+  heads?: { readonly goals: readonly Goal[]; readonly sc: Scope; readonly height?: number },
+): HTMLElement[] {
+  const fill = (): void => {
+    if (!heads || list.hidden || list.childElementCount > 0) return;
+    // As tall as it was, while its heads are made: a panel scrolled into it keeps its place.
+    if (heads.height) list.style.minHeight = `${heads.height}px`;
+    const made = (): void => void list.style.removeProperty("min-height");
+    inFrames(
+      heads.sc,
+      heads.goals.map((g) => () => list.append(head(g))),
+      made,
+    );
+  };
+  const count = heads?.goals.length ?? list.childElementCount;
+  const pressed = (): void => {
+    press();
+    fill();
+  };
+  const label = el("button", "k-label fold", { type: "button", onclick: pressed }, icon("fold"), word);
+  label.append(el("span", "k-faint", { text: String(count) }));
   const { press } = fold(label, f, [list]);
+  fill();
   return [label, list];
 }
 

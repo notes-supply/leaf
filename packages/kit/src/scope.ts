@@ -137,18 +137,23 @@ export class Scope {
     return off;
   }
 
-  /** Runs `fn` when `node` changes (`what` says how, as a MutationObserver's options), or when its size does (`"size"`). */
-  observe(node: Element, what: MutationObserverInit | "size", fn: () => void): Release {
+  /**
+   * Runs `fn` when `node` changes (`what` says how, as a MutationObserver's options), or when its size
+   * does (`"size"`). Given several nodes, one observer watches them all: `fn` runs once for all that
+   * changed together (in one layout), not once for each.
+   */
+  observe(node: Element | readonly Element[], what: MutationObserverInit | "size", fn: () => void): Release {
     if (this.closed) return nothing;
+    const nodes = [node].flat();
     if (what === "size") {
       const sized = new ResizeObserver(fn);
       KEPT.set(sized, this);
-      sized.observe(node);
+      for (const n of nodes) sized.observe(n);
       return this.#own(() => sized.disconnect());
     }
     const changed = new MutationObserver(fn);
     KEPT.set(changed, this);
-    changed.observe(node, what);
+    for (const n of nodes) changed.observe(n, what);
     return this.#own(() => changed.disconnect());
   }
 

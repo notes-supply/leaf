@@ -96,6 +96,18 @@ describe("the floor on the screen", () => {
     expect(frame(w, view, hands(ALL)).painted).toBe(0);
   });
 
+  test("painted ready before the first frame, a step at a time, the view's ground is all there and that frame paints none of it", () => {
+    const w = watched(LAND);
+    const view = viewAt(56, 42);
+    let steps = 0;
+    for (const _ of w.floor.ready(view, hands(ALL))) steps++;
+    // Each of the twelve chunks is painted over several steps, the browser given a turn between them.
+    expect(steps).toBeGreaterThan(12);
+    expect(w.painted).toHaveLength(12);
+    const first = frame(w, view, hands(ALL));
+    expect([first.painted, area(first.drawn)]).toEqual([0, view.w * view.h]);
+  });
+
   test("a view that has outrun the painting is painted before it is laid: no frame lays ground that is not painted", () => {
     const w = watched(LAND);
     frame(w, viewAt(56, 42), hands(ALL));

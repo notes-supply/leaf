@@ -28,9 +28,11 @@ import {
 import { describe } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { perMinute } from "@sequoia-leaf/kit/say.ts";
+import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { yardSfx } from "../sound.ts";
 import { S } from "../state.ts";
+import { inFrames, placeOf } from "../steps.ts";
 import { doNow } from "../yard.ts";
 import { foldedHead, foldedList } from "./folds.ts";
 import { head, type Listed, lockChip, type Need, needs, some, unlocks, type Wants, wants, wantsIn } from "./goal.ts";
@@ -159,13 +161,64 @@ export function researchPrint(): {
   };
 }
 
-/** The research screen, built into a panel's body. Gives the way to bring it up to date. */
-export function researchScreen(body: HTMLElement): () => void {
+/** How far the panel is scrolled, read before anything of its tree is moved: an empty panel has no offset to read (#337). */
+const scrolled = (body: HTMLElement): number => (body.firstChild ? body.scrollTop : 0);
+
+/**
+ * How tall each card on show is, and the Known list, read once with the scroll offset before
+ * anything is moved: a card made again holds its place at that height until it is made (`placeOf`).
+ */
+function heightsOf(body: HTMLElement, kept: ReadonlyMap<Goal, Kept>): { cards: Map<Goal, number>; known: number } {
+  const cards = new Map<Goal, number>();
+  for (const [g, k] of kept) if (k.node.isConnected) cards.set(g, k.node.offsetHeight);
+  return { cards, known: body.querySelector<HTMLElement>(".goals-done")?.offsetHeight ?? 0 };
+}
+
+/** The height a card with none measured is held at: the cards' own, on average. */
+const usual = (cards: ReadonlyMap<Goal, number>): number =>
+  cards.size === 0 ? 0 : [...cards.values()].reduce((a, b) => a + b, 0) / cards.size;
+
+/** A card of research that may be studied, and what it was made for (`Open`, as one string): kept while that is the same. */
+interface Kept {
+  readonly key: string;
+  readonly node: HTMLElement;
+  readonly lists: readonly Listed[];
+}
+
+/** A card of research that may be studied: its head, with Study or its lock, and what it wants, needs and unlocks. */
+function studyCard(o: Open): Kept {
+  const g = o.goal;
+  const study = button(o.may ? "sm" : "sm off", ["Study"], (b) => {
+    if (studyRefusal(S.world, g) === null) setStudied(g, true);
+    else b.blur();
+  });
+  const lists = some(wants(o.wants, got(g), o.lock !== null), needs(o.needs, { given }), unlocks(g));
+  const parts = lists.map((l) => l.node);
+  const node = el(
+    "div",
+    `k-card goal plan${o.lock === null ? "" : " locked"}`,
+    { "data-research": GOALS[g]?.id ?? "" },
+    foldedHead(g, o.lock === null ? study : lockChip(o.lock), parts),
+    ...parts,
+  );
+  return { key: JSON.stringify(o), node, lists };
+}
+
+/**
+ * The research screen, built into a panel's body. Gives the way to bring it up to date. Drawn again,
+ * a card whose research stands as it did is kept; the others are made over frames, the first at
+ * once (`inFrames`), each in its place in the tree.
+ */
+export function researchScreen(body: HTMLElement, life: Scope): () => void {
+  const drawings = life.turns();
+  const kept = new Map<Goal, Kept>();
   let live: Listed[] = [];
   /** The line that says the Studies' pace, and what it says now. */
   let pace: HTMLElement | null = null;
   let said = "";
   const draw = (p: ReturnType<typeof researchPrint>): void => {
+    // Read before the cards kept are moved into the new tree: without them it is shorter, and the browser would cut the offset down.
+    const [top, tall] = [scrolled(body), heightsOf(body, kept)];
     live = [];
     pace = null;
     said = "";
@@ -213,20 +266,23 @@ export function researchScreen(body: HTMLElement): () => void {
       kids.push(el("div", "k-label", { text: p.full ? `To study: the line holds ${LINE}` : "To study" }));
     /** The piece of research in the list that another hangs off: the first it needs that is in the list. */
     const parent = (g: Goal): Goal | undefined => (GOALS[g]?.needs ?? []).find((m) => todo.includes(m));
+    const sc = drawings(p);
+    const making: (() => void)[] = [];
+    /** A card in its place: the one kept, or a place it is put in once made. */
     const card = (o: Open): HTMLElement => {
-      const g = o.goal;
-      const study = button(o.may ? "sm" : "sm off", ["Study"], (b) => {
-        if (studyRefusal(S.world, g) === null) setStudied(g, true);
-        else b.blur();
+      const had = kept.get(o.goal);
+      if (had?.key === JSON.stringify(o)) {
+        live.push(...had.lists);
+        return had.node;
+      }
+      const place = placeOf(tall.cards.get(o.goal) ?? usual(tall.cards), "k-card goal plan");
+      making.push(() => {
+        const made = studyCard(o);
+        kept.set(o.goal, made);
+        live.push(...made.lists);
+        place.replaceWith(made.node);
       });
-      const parts = lists(wants(o.wants, got(g), o.lock !== null), needs(o.needs, { given }), unlocks(g));
-      return el(
-        "div",
-        `k-card goal plan${o.lock === null ? "" : " locked"}`,
-        { "data-research": GOALS[g]?.id ?? "" },
-        foldedHead(g, o.lock === null ? study : lockChip(o.lock), parts),
-        ...parts,
-      );
+      return place;
     };
     const branch = (o: Open): HTMLElement[] => {
       const hung: HTMLElement[] = [];
@@ -236,9 +292,9 @@ export function researchScreen(body: HTMLElement): () => void {
     for (const o of p.todo) if (parent(o.goal) === undefined) kids.push(...branch(o));
     // 4. What is known.
     if (p.known.length > 0)
-      kids.push(...foldedList("known", "Known", el("div", "goals-done", {}, ...p.known.map((g) => head(g)))));
-    const top = body.scrollTop;
+      kids.push(...foldedList("known", "Known", el("div", "goals-done"), { goals: p.known, sc, height: tall.known }));
     body.replaceChildren(...kids);
+    inFrames(sc, making);
     body.scrollTop = top;
   };
   const shape = shows(researchPrint, draw);

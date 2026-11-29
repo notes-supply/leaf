@@ -324,6 +324,18 @@ const gradedName = (p: MachinePrint): string =>
 const entries = (named: readonly Named[]): Entry[] =>
   named.map((e) => ({ ref: e.ref, name: e.name, note: e.note, ...(e.tag ? { tag: e.tag } : {}) }));
 
+/** What a row of a list shows of a thing: its name and its picture, as its card has them. */
+export type Face = Pick<Description, "name" | "icon">;
+
+/** An item's name and picture, on its card and in a row. */
+const itemFace = (art: Art, k: Item): Face => ({ name: ITEM_INFO[k]?.name ?? "", icon: art.item(k) });
+
+/** A kind of piece's name and picture: at its grade, or for one not open yet, as a kind. */
+const machineFace = (art: Art, p: MachinePrint): Face =>
+  p.later
+    ? { name: nameOf(p.kind), icon: machinePic(art, p.kind) }
+    : { name: gradedName(p), icon: machinePic(art, p.kind, p.grade) };
+
 function itemCard(art: Art, p: ItemPrint): Description {
   const k = p.item;
   const info = ITEM_INFO[k];
@@ -335,8 +347,7 @@ function itemCard(art: Art, p: ItemPrint): Description {
   rows.push({ label: "Asked for by", things: entries(p.asked) });
   const ground = GROUND[itemName(k)];
   return {
-    name: info?.name ?? "",
-    icon: art.item(k),
+    ...itemFace(art, k),
     tag: STEPS[info?.step ?? 0] ?? "",
     aside: amount("coin", exact(info?.worth ?? 0)),
     stats: [
@@ -364,7 +375,7 @@ function machineCard(art: Art, p: MachinePrint): Description {
   const { kind: k, grade } = p;
   // Above the first grade it says what that grade does more, and costs; at the first, what the kind is.
   const what = grade > 1 ? gradeSays(k, grade, p.span) : (KIND_INFO[k]?.what ?? "");
-  if (p.later) return { name: nameOf(k), icon: machinePic(art, k), tag: what };
+  if (p.later) return { ...machineFace(art, p), tag: what };
   const stats: Stat[] = [];
   const draw = drawnAt(k, grade) / HALF;
   if (draw > 0) stats.push({ label: "Draws", value: num(draw) });
@@ -375,8 +386,7 @@ function machineCard(art: Art, p: MachinePrint): Description {
   if (p.key) stats.push({ label: "Key", value: p.key });
   const rows: Row[] = pageOf(k)?.rows?.(p) ?? [];
   return {
-    name: gradedName(p),
-    icon: machinePic(art, k, grade),
+    ...machineFace(art, p),
     tag: p.open ? what : `${what} Not unlocked yet.`,
     blocks: [...spareBlocks(p), ...lines(p.numbers)],
     ...(FIXED[k] === 1 ? {} : { aside: amount("coin", p.price === 0 ? "free" : p.price) }),
@@ -603,6 +613,20 @@ const tierCard = (p: TierPrint): Description => ({
 function giftCard(p: GiftPrint): Description | null {
   const gift = NODES[p.goal]?.gift;
   return gift ? { name: "In town", icon: yardIcon("town"), tag: gift.line } : null;
+}
+
+/**
+ * What a row shows of a thing, from its print: its name and picture without the rest of its card,
+ * for an item, a kind of piece or a goal (whose picture is the face of its own `pictureRef`, through
+ * `faceOf`); the card's own for anything else.
+ */
+export function rowFace(art: Art, p: Print, hands: Hands, faceOf: (ref: string) => Face | null): Face | null {
+  if (p.card === "item") return itemFace(art, p.item);
+  if (p.card === "machine") return machineFace(art, p);
+  if (p.card !== "node") return cardOf(art, p, hands);
+  const ref = pictureRef(p.goal);
+  const info = GOALS[p.goal];
+  return info ? { name: info.title, icon: (ref === null ? null : faceOf(ref)?.icon) ?? yardIcon("orders") } : null;
 }
 
 /** A card, drawn from its print alone. */
