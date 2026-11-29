@@ -142,6 +142,30 @@ describe("a launch of Leaf in a Discord call, in Leaf's log", () => {
       expect(said).not.toContain(secret);
   });
 
+  it("says how greeting Discord went wrong on the page, signed in or not, as an info line", async () => {
+    const trouble = {
+      page: "town",
+      kind: "call",
+      version: "v",
+      browser: "chrome",
+      message: "ready_slow platform=desktop after=15s",
+      stack: "",
+    };
+    const answer = await app.request("/v1/game/page-errors", {
+      method: "POST",
+      headers: { Origin: FRAME, "Content-Type": "application/json" },
+      body: JSON.stringify(trouble),
+    });
+
+    expect(answer.status).toBe(204);
+    expect(steps()).toEqual([
+      ["call_trouble", { player: null, page: "town", browser: "chrome", version: "v", trouble: trouble.message }],
+    ]);
+    const line = logged.find((l) => l.message === "call_trouble");
+    expect(line?.level).toBe("INFO");
+    expect(logged.some((l) => l.message === "page_error")).toBe(false);
+  });
+
   it("is said for a launch that came without all of its words, and not for the website's /", async () => {
     await app.request("/?frame_id=f-9&platform=ios");
     await app.request("/");

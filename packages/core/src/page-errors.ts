@@ -15,7 +15,9 @@ export const GAME_OF = { town: "town", works: "works", battler: "raid" } as cons
  * What went wrong: an error nothing caught, a promise rejected that nothing handled, the page could
  * not sign in (the server answered, but not with who the player is), found no server, could not read
  * its game, loaded itself again three times running, has been out of its live room a minute, or
- * could not load its own styles or script, again after loading itself again (`assets`).
+ * could not load its own styles or script, again after loading itself again (`assets`). In a Discord
+ * call, `call` is how far greeting Discord got when it went wrong or slow (`callTrouble`): not a
+ * failure of the page's own, so Leaf logs it as an info line (`call_trouble`).
  */
 export const PAGE_ERROR_KINDS = [
   "error",
@@ -26,6 +28,7 @@ export const PAGE_ERROR_KINDS = [
   "reloads",
   "live",
   "assets",
+  "call",
 ] as const;
 export type PageErrorKind = (typeof PAGE_ERROR_KINDS)[number];
 

@@ -371,6 +371,9 @@ export function letGoNotice(why: LetGo, again: () => void): Notice {
 /** Puts the card for a live room let go of (`letGoNotice`) over the page, which plays on beneath it. Returns how to take the card away. */
 export const letGoCard = (why: LetGo, again: () => void): (() => void) => show(letGoNotice(why, again), "k-let-go");
 
+/** A notice over the page, which stays as it is under it; gives how to take the notice away. */
+export const noticeCard = (notice: Notice): (() => void) => show(notice);
+
 // ---------- the member's own news ----------
 
 /**

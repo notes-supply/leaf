@@ -1834,9 +1834,19 @@ one JSON object, with `level` and `annotations`.
 - `page_error`: a `WARN` for each page's report (`POST /v1/game/page-errors`,
   sent by the kit's `report.ts`): the `player` when signed in, `page`, `kind`
   (`error`, `rejection`, `sign_in`, `no_server`, `first_read`, `reloads`,
-  `live`), the rules' `version`, `browser`, `message` and the first of the
+  `live`, `assets`), the rules' `version`, `browser`, `message` and the first of the
   `stack`, with no query strings. Leaf keeps ten a minute from a player (pages
   not signed in share one such allowance) and sixty a minute in all.
+- `call_trouble`: an `INFO` for a page's report of kind `call`, through the same
+  route and allowances: how greeting Discord in a call went wrong or slow,
+  before anyone is signed in, as `trouble` (`<why> platform=<desktop|mobile>`
+  and what else the page found): `sdk_import` (its SDK did not load),
+  `sdk_threw` (it would not start), `ready_slow` (no READY in 15 s; the page
+  waits on), `ready_late` (it came), `ready_unparsed` (a READY came that the
+  SDK did not take), `authorize_failed` (with Discord's code). Discord's SDK
+  2.5.0 is patched (`patches/`) to take a READY for a player with no picture
+  (`user.avatar: null`), which it otherwise drops, never greeting the page
+  (discord/embedded-app-sdk#386).
 - `live`, once a minute, as above; `tended`, `credit_sync`, `snapshot`, and
   each job's failure as an `ERROR` naming the job.
 

@@ -1,4 +1,4 @@
-import { type FrameReport, SLOW_BUCKETS } from "@sequoia-leaf/core/page-errors.ts";
+import { type FrameReport, type PageError, SLOW_BUCKETS } from "@sequoia-leaf/core/page-errors.ts";
 import { Clock, Effect, Metric, Option, Redacted } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
@@ -48,6 +48,17 @@ const logFrames = Effect.fnUntraced(function* (payload: FrameReport, player: str
   yield* log("page_slow").pipe(Effect.annotateLogs({ player, ...payload }));
 });
 
+/**
+ * A page's report of a failure, as a warning (`page_error`); but how greeting Discord went in a call,
+ * from before anyone signed in, as one of the call's steps (`call_trouble`, beside `call_entry`, `call_sign_in`).
+ */
+const logError = ({ page, kind, version, browser, message, stack }: PageError, player: string | null) =>
+  kind === "call"
+    ? Effect.logInfo("call_trouble").pipe(Effect.annotateLogs({ player, page, browser, version, trouble: message }))
+    : Effect.logWarning("page_error").pipe(
+        Effect.annotateLogs({ player, page, kind, version, browser, message, stack }),
+      );
+
 /** Reports from Leaf's own pages, capped by sort, whether the player has signed in or not. */
 export const GameReportsHandlers = HttpApiBuilder.group(LeafApi, "gameReports", (handlers) =>
   Effect.gen(function* () {
@@ -79,7 +90,7 @@ export const GameReportsHandlers = HttpApiBuilder.group(LeafApi, "gameReports", 
         if (!limit.players.take(player ?? "", now, [1])) return yield* drop(payload.kind, "player");
         if (payload.kind === "slow") return yield* logFrames(payload, player);
         yield* Metric.update(pageErrors({ page: payload.page, kind: payload.kind }), 1);
-        yield* Effect.logWarning("page_error").pipe(Effect.annotateLogs({ player, ...payload }));
+        yield* logError(payload, player);
       }),
     );
   }),

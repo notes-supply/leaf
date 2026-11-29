@@ -101,6 +101,29 @@ function post(body: PageError | FrameReport): void {
   });
 }
 
+/** What went wrong or slow in greeting Discord in a call (`call.ts`), each said once a load. */
+export type CallTrouble =
+  "sdk_import" | "sdk_threw" | "ready_slow" | "ready_late" | "ready_unparsed" | "authorize_failed";
+
+const toldOfCall = new Set<CallTrouble>();
+
+/**
+ * Tells Leaf how greeting Discord went wrong or slow on `page`, before anyone is signed in (so
+ * without `watchPage`): `why`, the platform Discord named, and what else was found (`detail`).
+ * Leaf logs it as `call_trouble`. Once each a load.
+ */
+export function callTrouble(page: Page, why: CallTrouble, platform: string, detail = ""): void {
+  if (toldOfCall.has(why)) return;
+  toldOfCall.add(why);
+  const message = `${why} platform=${platform}${detail === "" ? "" : ` ${detail}`}`;
+  post({ ...pageReport(page), kind: "call", message: plain(message, PAGE_ERROR_MESSAGE), stack: "" });
+}
+
+/** Forgets what `callTrouble` said this load (for tests). */
+export function forgetCallTrouble(): void {
+  toldOfCall.clear();
+}
+
 /** The message and stack of whatever was thrown. */
 function thrown(what: unknown): [string, string] {
   if (what instanceof Error) return [`${what.name}: ${what.message}`, what.stack ?? ""];

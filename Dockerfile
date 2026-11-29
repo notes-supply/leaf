@@ -9,6 +9,7 @@ FROM docker.io/oven/bun:1.4.5-slim AS pages
 WORKDIR /app
 
 COPY package.json bun.lock bunfig.toml tsconfig.base.json ./
+COPY patches patches
 COPY packages/kit/package.json packages/kit/
 COPY packages/core/package.json packages/core/
 COPY packages/raid/package.json packages/raid/
@@ -39,6 +40,7 @@ WORKDIR /app
 
 # Dependencies first, so a change to the source reuses this layer.
 COPY package.json bun.lock bunfig.toml ./
+COPY patches patches
 COPY apps/api/package.json apps/api/
 COPY packages/core/package.json packages/core/
 COPY packages/raid/package.json packages/raid/
