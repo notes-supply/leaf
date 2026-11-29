@@ -77,7 +77,12 @@ export function watchPicture(p: Painter, sc: Scope): (clear: string | null) => v
     p.end();
     const g = p.canvas.getContext("2d");
     if (g) {
-      check(g.getImageData(0, 0, 1, 1).data);
+      // Browser privacy settings can refuse pixel reads even while the canvas draws correctly.
+      try {
+        check(g.getImageData(0, 0, 1, 1).data);
+      } catch {
+        unreadable();
+      }
       g.clearRect(0, 0, 1, 1);
       if (clear !== null) p.rect(0, 0, 1, 1, clear);
     } else {

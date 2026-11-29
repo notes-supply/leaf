@@ -125,7 +125,7 @@ picture file.
 | --------------- | --------------------------------------------------------------------------------------------------- |
 | `palette.ts`    | The colour ramps                                                                                    |
 | `pix.ts`        | Pixel-art tools: rectangles, pictures typed as rows of letters, outlines, ellipses; a `Pen`         |
-| `painter.ts`    | Pixel pictures drawn by the graphics card (WebGL2): boxes in batches, sheets, layers, a lost card   |
+| `painter.ts`    | WebGL2 and Canvas 2D pixel painters with sheets, layers and context recovery                        |
 | `atlas.ts`      | Where each small picture lies on the one texture the painter draws them from                        |
 | `util.ts`       | Canvases, numbers, repeatable noise                                                                 |
 | `text.ts`       | Words on a canvas in the font                                                                       |

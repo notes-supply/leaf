@@ -105,13 +105,18 @@ export const wipe = (): void => {
   wipePlans();
 };
 
-function radial(size: number, stops: readonly (readonly [number, string])[]): HTMLCanvasElement {
+function gradient(size: number, stops: readonly (readonly [number, string])[]): HTMLCanvasElement {
   const { c, g } = makeCanvas(size, size);
   const gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
   for (const [at, col] of stops) gr.addColorStop(at, col);
   g.fillStyle = gr;
   g.fillRect(0, 0, size, size);
   return c;
+}
+// Opening the page can report that canvas is unavailable before any light art is painted.
+function radial(size: number, stops: readonly (readonly [number, string])[]): () => HTMLCanvasElement {
+  let art: HTMLCanvasElement | undefined;
+  return () => (art ??= gradient(size, stops));
 }
 /** Lamplight that reaches as far as power does: full almost to its edge, then gone. */
 const REACHED = radial(128, [
@@ -925,7 +930,7 @@ function lampLayer(f: Frame): void {
     if (!l || !shows(l, W, H)) continue;
     // A fire flickers by where it is on the screen.
     const a = clamp(l.power * (l.reach ? 0.9 : 0.93 + 0.07 * Math.sin(S.t * 6 + l.x + corner.x)), 0, 1);
-    pool(g, l.reach ? REACHED : HOLE, l.x, l.y, l.r, a);
+    pool(g, l.reach ? REACHED() : HOLE(), l.x, l.y, l.r, a);
   }
   g.blend("over");
   f.dusk.end();
@@ -933,14 +938,14 @@ function lampLayer(f: Frame): void {
   g.blend("add");
   for (let k = 0; k < lit; k++) {
     const l = lights[k];
-    if (l && !l.reach && shows(l, W, H)) pool(g, WARM, l.x, l.y, l.r * 0.9, clamp(0.14 * l.power, 0, 0.5));
+    if (l && !l.reach && shows(l, W, H)) pool(g, WARM(), l.x, l.y, l.r * 0.9, clamp(0.14 * l.power, 0, 0.5));
   }
   g.blend("over");
 
   for (const b of bits) {
     if (!b.glow) continue;
     const a = clamp((b.ttl - b.life) / (b.ttl * 0.5), 0, 1);
-    g.stretch(SPARK, Math.round(b.x) - cx - 3, Math.round(b.y) - cy - 3, 7, 7, a * 0.3);
+    g.stretch(SPARK(), Math.round(b.x) - cx - 3, Math.round(b.y) - cy - 3, 7, 7, a * 0.3);
     g.rect(Math.round(b.x) - cx, Math.round(b.y) - cy, b.size, b.size, b.col, a);
   }
 }

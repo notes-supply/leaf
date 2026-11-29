@@ -19,8 +19,8 @@
  * empty, and whoever asked (`restored`) is told to paint what they keep on a sheet again.
  *
  * A card may also hand over a context and then refuse the painter's program (a phone's driver that
- * will not compile or link it). That is the same as no WebGL2: no painter opens, and one whose card
- * comes back refusing stays lost for good and says so (`broken`).
+ * will not compile or link it). The caller opens Canvas 2D then, and when a recovered card refuses
+ * the program, the caller is told (`broken`) so it can switch the surface.
  */
 
 import { Atlas } from "./atlas.ts";

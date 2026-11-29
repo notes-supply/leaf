@@ -8,7 +8,7 @@ const bytes = (canvases: Iterable<HTMLCanvasElement>): number =>
   Array.from(canvases).reduce((sum, c) => sum + c.width * c.height * 4, 0);
 
 function put(g: Ctx, image: TexImageSource, x: number, y: number): void {
-  if (image instanceof ImageData) return g.putImageData(image, x, y);
+  if ("data" in image) return g.putImageData(image, x, y);
   const w =
     "videoWidth" in image
       ? image.videoWidth

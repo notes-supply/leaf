@@ -39,6 +39,22 @@ describe("the painter", () => {
     card.has = true;
   });
 
+  test("returns null only when neither context opens", () => {
+    const surface = pic(8, 4);
+    surface.getContext = () => null;
+    expect(Painter.open(surface, scope())).toBeNull();
+  });
+
+  test("forcing 2D leaves WebGL unopened and reports the choice once", () => {
+    const programs = card.programs;
+    const choices: string[] = [];
+    const surface = pic(8, 4);
+    const p = Painter.open(surface, scope(), { force2d: true, fallback: (why) => choices.push(why) });
+    expect(p?.canvas).toBe(surface);
+    expect(choices).toEqual(["forced"]);
+    expect(card.programs).toBe(programs);
+  });
+
   test("a refused program opens a 2D painter on a fresh canvas", () => {
     for (const refuses of ["compile", "link"] as const) {
       card.refuses = refuses;

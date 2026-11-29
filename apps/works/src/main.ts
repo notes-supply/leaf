@@ -208,6 +208,20 @@ function fallback(reason: string, renderer: string): void {
   report("error", `painter 2d: ${reason}${renderer ? " · " + renderer : ""}`);
 }
 
+/** The 2D interface and art also need a canvas when the yard itself uses WebGL. */
+function openDrawing(params: URLSearchParams) {
+  const canvas = must(document.querySelector<HTMLCanvasElement>("#words"), "canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const art = makeArt(S.world.land);
+
+  // The yard's picture, shown small and enlarged by the page; over it, the words, which also take every press.
+  const options = { force2d: params.get("painter") === "2d", fallback };
+  if (!openPicture(scope(), options, (c) => setCamera(c, art.ground), cannotDraw, wipe)) return null;
+  document.body.prepend(picture.canvas);
+  return { art, canvas, ctx };
+}
+
 async function boot(): Promise<Page | null> {
   await fontsReady();
   const params = new URLSearchParams(location.search);
@@ -215,14 +229,9 @@ async function boot(): Promise<Page | null> {
   // review page handed one in.
   const me = S.alone ? { id: "", name: "" } : await opened(params);
   if (!me) return null;
-  const art = makeArt(S.world.land);
-
-  // The yard's picture, shown small and enlarged by the page; over it, the words, which also take every press.
-  const options = { force2d: params.get("painter") === "2d", fallback };
-  if (!openPicture(scope(), options, (c) => setCamera(c, art.ground), cannotDraw, wipe)) return cannotDraw();
-  document.body.prepend(picture.canvas);
-  const canvas = must(document.querySelector<HTMLCanvasElement>("#words"), "canvas");
-  const ctx = must(canvas.getContext("2d"), "2d context");
+  const drawing = openDrawing(params);
+  if (!drawing) return cannotDraw();
+  const { art, canvas, ctx } = drawing;
   canvas.addEventListener("contextrestored", wipe);
   let wordPx = 2;
 

@@ -28,7 +28,10 @@ export function openPicture(
 ): boolean {
   const p = Painter.open(picture.canvas, sc, options);
   if (!p) return false;
-  const surface = (): void => mount((picture.canvas = p.canvas));
+  const surface = (): void => {
+    picture.canvas = p.canvas;
+    mount(p.canvas);
+  };
   p.restored(() => {
     surface();
     wipe();

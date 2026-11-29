@@ -19,6 +19,15 @@ function rendererOf(gl: WebGL2RenderingContext): string {
   return ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : "";
 }
 
+function graphicsCard(c: HTMLCanvasElement): WebGL2RenderingContext | null {
+  try {
+    return c.getContext("webgl2", { alpha: true, antialias: false, depth: false, stencil: false });
+  } catch {
+    // Some browsers block graphics context creation as a security setting.
+    return null;
+  }
+}
+
 function software(c: HTMLCanvasElement): CanvasPainter | null {
   const g = c.getContext("2d");
   return g ? new CanvasPainter(g) : null;
@@ -38,9 +47,7 @@ export class Painter {
   }
 
   static open(c: HTMLCanvasElement, sc: Scope, options: PainterOptions = {}): Painter | null {
-    const gl = options.force2d
-      ? null
-      : c.getContext("webgl2", { alpha: true, antialias: false, depth: false, stencil: false });
+    const gl = options.force2d ? null : graphicsCard(c);
     const renderer = gl ? rendererOf(gl) : "";
     if (gl) {
       const cardScope = sc.child();
