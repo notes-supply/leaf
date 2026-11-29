@@ -1521,7 +1521,6 @@ button.k-info-stat:hover .k-label,
 .k-shut-switch-name {
   flex: 1;
   font: var(--f-ui);
-  color: var(--k-cream);
 }
 /* Asked of the guild's server, which is taking more than a moment: the thing dims and brightens in two steps. */
 .k-wait {
