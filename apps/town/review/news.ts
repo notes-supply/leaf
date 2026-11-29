@@ -74,9 +74,13 @@ async function marked(sha: string): Promise<ReadonlySet<string>> {
 }
 
 const added = addedBy(process.cwd());
+/** When this channel began taking notes (`SINCE`, an ISO time, for a channel added later): none before it. */
+const from = process.env["SINCE"] ? Date.parse(process.env["SINCE"]) : Number.NEGATIVE_INFINITY;
+if (Number.isNaN(from)) throw new Error("news.ts: SINCE is not a time");
 const due = toPost(NOTES, {
   now: Date.now(),
   since: recordSince(),
+  from,
   merged: (id) => added.get(id)?.at ?? Number.NEGATIVE_INFINITY,
   taken: () => false,
 });

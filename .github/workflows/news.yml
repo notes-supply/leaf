@@ -1,8 +1,10 @@
 name: News
 
 # Each patch note in the town's News tab (apps/town/notes/<id>.json) is posted to Discord once it is
-# out, by each webhook kept as the secrets NEWS_WEBHOOK and NEWS_WEBHOOK_2, each in its own job, so
-# one that fails or hangs never keeps the notes from the other. A secret that is not set is skipped.
+# out, by each webhook kept as the secrets NEWS_WEBHOOK, NEWS_WEBHOOK_2 and NEWS_WEBHOOK_3 (Sequoia's
+# #leafing-in-the-wind), each in its own job, so one that fails or hangs never keeps the notes from
+# the others. A secret that is not set is skipped. A channel added later takes only notes dated from
+# its `since`, so it is not sent the week before it.
 # A note is out from its `at`, so one merged ahead of its day (a banner's) waits for it.
 #
 # Each channel keeps its own record: a note it took is marked on the commit that added the note, as
@@ -40,7 +42,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        webhook: [NEWS_WEBHOOK, NEWS_WEBHOOK_2]
+        include:
+          - webhook: NEWS_WEBHOOK
+          - webhook: NEWS_WEBHOOK_2
+          - webhook: NEWS_WEBHOOK_3
+            since: "2026-11-30T00:00:00Z"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -70,6 +76,7 @@ jobs:
         env:
           NAME: ${{ matrix.webhook }}
           WEBHOOK: ${{ secrets[matrix.webhook] }}
+          SINCE: ${{ matrix.since }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
