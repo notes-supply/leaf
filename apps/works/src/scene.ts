@@ -61,7 +61,7 @@ import { heldBox, heldMarks } from "./held.ts";
 import { straight } from "./kinds/carrier.ts";
 import { pageOf } from "./kinds/index.ts";
 import type { Drawn, KindPage } from "./kinds/kind.ts";
-import { lampsIn } from "./lamps.ts";
+import { LampList } from "./lamps.ts";
 import { armsAt, asIf, type Layout, layout, pylonTop } from "./layout.ts";
 import { boxCorners, corners, dashes, pixelRing } from "./marks.ts";
 import { eachPerson } from "./people.ts";
@@ -128,7 +128,7 @@ export async function openPicture(sc: Scope, broken: () => void): Promise<boolea
   p.restored(wipe);
   p.broken(broken);
   stage.on = { p, dusk: p.layer(), held: p.layer() };
-  await openTracks(picture, p, sc);
+  await Promise.all([openTracks(picture, p, sc), wiring.open(picture, p, sc)]);
   return true;
 }
 
@@ -137,6 +137,7 @@ export const cardHolds = (): Pick<Painter, "memory" | "atlas" | "sent"> | null =
 
 /** Waits for the card to have drawn the frame, for whoever times one. */
 export const beltMemory = (): number => (stage.on ? trackBytes(stage.on.p) : 0);
+export const wireMemory = (): number => wiring.bytes;
 export const settle = (): void => stage.on?.p.settle();
 
 function radial(size: number, stops: readonly (readonly [number, string])[]): HTMLCanvasElement {
@@ -192,6 +193,7 @@ export function sizeBuffers(w: number, h: number, marks: number): void {
 
 /** One thing to draw: where its corner is in the yard's pixels, how near it stands, how faint it is, and how many times enlarged. */
 interface Draw {
+  id: number;
   c: HTMLCanvasElement;
   x: number;
   y: number;
@@ -201,6 +203,7 @@ interface Draw {
 }
 const listed: Draw[] = [];
 const order: Draw[] = [];
+const sortedFrom = { at: -1 };
 let used = 0;
 /** The picture's corner in the yard this frame, to the pixel and as the camera has it. */
 let camX = 0;
@@ -219,7 +222,7 @@ function put(c: HTMLCanvasElement, x: number, y: number, z: number, a = 1, k = 1
     d.a = a;
     d.k = k;
   } else {
-    d = { c, x: x + camX, y: y + camY, z, a, k };
+    d = { id: used, c, x: x + camX, y: y + camY, z, a, k };
     listed.push(d);
   }
   used++;
@@ -227,50 +230,43 @@ function put(c: HTMLCanvasElement, x: number, y: number, z: number, a = 1, k = 1
 const stand = (s: Sprite, x: number, y: number, z: number, a = 1, k = 1): void => {
   put(s.c, x - s.ax * k, y - s.ay * k, z, a, k);
 };
-const farToNear = (p: Draw, q: Draw): number => p.z - q.z;
+const farToNear = (p: Draw, q: Draw): number => p.z - q.z || p.id - q.id;
+const follows = (d: Draw, i: number): boolean => {
+  const prior = order[i - 1];
+  return !prior || d.z > prior.z || (d.z === prior.z && d.id > prior.id);
+};
 
 /**
  * Draws everything listed from `from` on and takes it off the list: far to near (things as near as
  * each other in the order they were listed), or with `sorted` false just as listed.
  */
 function drawListed(g: Painter, from: number, sorted = true): void {
-  order.length = 0;
-  for (let n = from; n < used; n++) {
-    const d = listed[n];
-    if (d) order.push(d);
-  }
-  if (sorted) order.sort(farToNear);
-  for (const d of order) {
-    if (d.k === 1) g.pic(d.c, d.x - camX, d.y - camY, d.a);
-    else g.stretch(d.c, d.x - camX, d.y - camY, d.c.width * d.k, d.c.height * d.k, d.a);
+  if (!sorted) {
+    for (let n = from; n < used; n++) {
+      const d = listed[n];
+      if (d) paintListed(g, d);
+    }
+  } else {
+    if (order.length !== used - from || sortedFrom.at !== from) {
+      sortedFrom.at = from;
+      order.length = used - from;
+      for (let n = from; n < used; n++) {
+        const d = listed[n];
+        if (d) order[n - from] = d;
+      }
+    }
+    if (!order.every(follows)) order.sort(farToNear);
+    for (const d of order) paintListed(g, d);
   }
   used = from;
 }
 
-interface Light {
-  x: number;
-  y: number;
-  r: number;
-  power: number;
-  /** Lamplight that marks power's reach, rather than a fire's own glow. */
-  reach: boolean;
+function paintListed(g: Painter, d: Draw): void {
+  if (d.k === 1) g.pic(d.c, d.x - camX, d.y - camY, d.a);
+  else g.stretch(d.c, d.x - camX, d.y - camY, d.c.width * d.k, d.c.height * d.k, d.a);
 }
-const lights: Light[] = [];
-let lit = 0;
-function light(x: number, y: number, r: number, power: number, reach = false): void {
-  let l = lights[lit];
-  if (l) {
-    l.x = x;
-    l.y = y;
-    l.r = r;
-    l.power = power;
-    l.reach = reach;
-  } else {
-    l = { x, y, r, power, reach };
-    lights.push(l);
-  }
-  lit++;
-}
+
+const lamps = new LampList();
 
 /** Things flown a little way: what the depot takes in hops over its sill. */
 const hops: { pic: HTMLCanvasElement; x: number; y: number; dx: number; dy: number; t: number }[] = [];
@@ -532,7 +528,6 @@ function inHand(f: Frame, grp: Group): void {
     const ox = ROOM.side - box.x * TILE;
     const oy = ROOM.top - box.y * TILE;
     const mark = used;
-    const before = lit;
     const yard = asIf(w, grp);
     for (const p of grp.at) {
       for (const i of tilesOf(yard, [p])) {
@@ -553,7 +548,6 @@ function inHand(f: Frame, grp: Group): void {
       }
     }
     drawListed(g, mark);
-    lit = before;
     // Gold over each piece that can go and coral over each that cannot; coral corners over what it takes up.
     heldMarks(g, w, grp, ox, oy);
     f.held.end();
@@ -647,7 +641,6 @@ export function drawYard(art: Art, now: Moment): void {
     if (w !== drawn) carry(w);
     const { land } = w;
     used = 0;
-    lit = 0;
     const f: Frame = {
       art,
       now,
@@ -728,12 +721,35 @@ function floorLayer(f: Frame, hands: Hands): void {
   }
 }
 
+function troubleOnBelt(f: Frame, i: number, tx: number, ty: number): void {
+  reading(f.w, i);
+  if (troubled(i))
+    stand(
+      f.art.bang,
+      tx * TILE + 8 - f.cx,
+      ty * TILE - f.cy - 4 - Math.round(Math.abs(Math.sin(S.t * 4 + i)) * 2),
+      (ty + 1) * TILE + 0.6,
+      1,
+      markSize,
+    );
+}
+
 /** What lies flat: every belt in view, what rides on them, the arrowheads, joiners' tops and sorters' boards over those, and each idle splitter's vane. */
 function flatLayer(f: Frame): void {
-  const { art, now, g, cx, cy, w, L, tx0, ty0, tx1, ty1, steps } = f;
+  const { art, now, g, w, tx0, ty0, tx1, ty1 } = f;
+  const blocked = drawTracks(g, f.L, f.view, f.steps, art, now.lead);
+  if (!blocked) return looseLoads(f);
+  for (const i of blocked) {
+    const tx = i % w.land.w,
+      ty = Math.floor(i / w.land.w);
+    if (tx >= tx0 && tx <= tx1 && ty >= ty0 && ty <= ty1) troubleOnBelt(f, i, tx, ty);
+  }
+}
+
+function looseLoads(f: Frame): void {
+  const { art, now, g, cx, cy, w, L, tx0, ty0, tx1, ty1 } = f;
   const { land } = w;
   let tops = 0;
-  drawTracks(g, L, f.view, steps);
   let laps = 0;
   for (let ty = ty0; ty <= ty1; ty++)
     for (let tx = tx0; tx <= tx1; tx++) {
@@ -767,18 +783,7 @@ function flatLayer(f: Frame): void {
         over.h = left < x ? pic.height : y - top;
       }
       // A belt whose load has nowhere to go says so, like any machine.
-      if (prog8 >= 8) {
-        reading(w, i);
-        if (troubled(i))
-          stand(
-            art.bang,
-            x + 8,
-            y - 4 - Math.round(Math.abs(Math.sin(S.t * 4 + i)) * 2),
-            (ty + 1) * TILE + 0.6,
-            1,
-            markSize,
-          );
-      }
+      if (prog8 >= 8) troubleOnBelt(f, i, tx, ty);
     }
   // Over what is carried: the arrowheads, the joiners' tops and the sorters' boards (a splitter's, on
   // its ways that lead somewhere), and over each its grade's mark, as a belt wears it in its tile.
@@ -932,39 +937,34 @@ function standingLayer(f: Frame): void {
   }
 }
 
-/** Every lamp and fire whose light reaches the picture (`lamps.ts`), wherever the pieces that hold them are. */
-function lamps(f: Frame): void {
-  const { w, L, cx, cy, W, H, now } = f;
-  const working = (i: number): boolean => reading(w, i) % TROUBLE === WORKING;
-  const kiln = (i: number): boolean => pageOf(w.kind[i] ?? NONE)?.fire?.(w, i, mem) ?? false;
-  for (const l of lampsIn(w, L.gate, { x: cx, y: cy, w: W, h: H }, now.pace, working, kiln))
-    light(l.x - cx, l.y - cy, l.r, l.power, l.reach);
-}
-
-/** Whether a light's pool reaches a picture of `W` by `H`. */
-const shows = (l: Light, W: number, H: number): boolean =>
-  l.x + l.r >= 0 && l.x - l.r <= W && l.y + l.r >= 0 && l.y - l.r <= H;
+const isWorking = (i: number): boolean => reading(S.world, i) % TROUBLE === WORKING;
+const isFiring = (i: number): boolean => pageOf(S.world.kind[i] ?? NONE)?.fire?.(S.world, i, mem) ?? false;
 
 /** Dusk over everything, on a layer of its own with every lamp and fire cut out of it; their warm glow; then the bits that glow. */
+const visiblePool = (x: number, y: number, r: number, w: number, h: number): boolean =>
+  x + r >= 0 && x - r <= w && y + r >= 0 && y - r <= h;
+
 function lampLayer(f: Frame): void {
   const { g, W, H, cx, cy } = f;
-  lamps(f);
+  const lights = lamps.in(f.w, f.L.gate, f.view, f.now.pace, isWorking, isFiring);
   f.dusk.begin(W, H, DUSK);
   g.blend("cut");
-  for (let k = 0; k < lit; k++) {
-    const l = lights[k];
-    if (!l || !shows(l, W, H)) continue;
+  for (const l of lights) {
+    const x = l.x - cx,
+      y = l.y - cy;
+    if (!visiblePool(x, y, l.r, W, H)) continue;
     // A fire flickers by where it is on the screen.
-    const a = clamp(l.power * (l.reach ? 0.9 : 0.93 + 0.07 * Math.sin(S.t * 6 + l.x + corner.x)), 0, 1);
-    pool(g, l.reach ? REACHED : HOLE, l.x, l.y, l.r, a);
+    const a = clamp(l.power * (l.reach ? 0.9 : 0.93 + 0.07 * Math.sin(S.t * 6 + x + corner.x)), 0, 1);
+    pool(g, l.reach ? REACHED : HOLE, x, y, l.r, a);
   }
   g.blend("over");
   f.dusk.end();
   g.from(f.dusk, 0, 0, W, H, 0, 0);
   g.blend("add");
-  for (let k = 0; k < lit; k++) {
-    const l = lights[k];
-    if (l && !l.reach && shows(l, W, H)) pool(g, WARM, l.x, l.y, l.r * 0.9, clamp(0.14 * l.power, 0, 0.5));
+  for (const l of lights) {
+    const x = l.x - cx,
+      y = l.y - cy;
+    if (!l.reach && visiblePool(x, y, l.r, W, H)) pool(g, WARM, x, y, l.r * 0.9, clamp(0.14 * l.power, 0, 0.5));
   }
   g.blend("over");
 

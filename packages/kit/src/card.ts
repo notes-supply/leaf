@@ -38,10 +38,10 @@ import {
   saidOf,
   thingOf,
 } from "./face.ts";
-import { placeFloating, putAt } from "./floating.ts";
+import { followSize, placeFloating, placeSheet, putAt } from "./floating.ts";
 import { drawInto } from "./into.ts";
 import { fitHead, length, sheetScreen } from "./measure.ts";
-import { beside, type Box, sheet, type Side } from "./place.ts";
+import { beside, type Box, type Side } from "./place.ts";
 import { longPress } from "./press.ts";
 import { type Release, scope } from "./scope.ts";
 
@@ -331,7 +331,7 @@ export class Deck {
 // ---------- on the page ----------
 
 /** Who `point` and `pick` speak for: something drawn on a canvas. */
-const CANVAS = { canvas: true };
+const CANVAS = { framed: false };
 /** How long the mouse rests on a thing before its glance grows into its card. */
 const REST_MS = 220;
 /** The passing card's id, by which what it is about is described while it shows. */
@@ -428,27 +428,26 @@ function placeCard(card: HTMLElement, o: Open, how: "keep" | "follow" | "new"): 
  * a place: not a card beside nothing (what it was for has left the page) with no corner kept.
  */
 function placeNow(card: HTMLElement, o: Open, how: "keep" | "follow" | "new"): boolean {
-  const r0 = room();
+  const isSheet = card.classList.contains("sheet");
+  const r0 = isSheet ? room() : { w: window.innerWidth, h: window.innerHeight, floor: 0, ceiling: 0 };
   const spot = spotOf(o.at);
   card.style.maxHeight = "";
   const r = card.getBoundingClientRect();
   const size = { w: r.width, h: r.height };
-  if (card.classList.contains("sheet")) {
-    const s = sheet(r.height, spot, r0);
-    card.classList.toggle("top", s.edge === "top");
-    // A sheet stands where its edge's rule puts it: not where it stood as a floating card drawn into the same node.
-    card.style.transform = "";
-    // As tall as that edge's own rule lets it be, measured there, and no taller than its room: the stricter wins.
-    const there = card.getBoundingClientRect().height;
-    card.style.maxHeight = s.most < there ? `${s.most}px` : "";
+  if (isSheet) {
+    placeSheet(card, r.height, spot, r0);
     page.corner = null;
     return true;
   }
-  measured.size = size;
-  measured.room = r0;
-  return placeFloating(page, card, o, how, spot, size, r0);
+  Object.assign(measured, { size, room: r0 });
+  return floatCard(card, o, how, spot);
 }
 
+function floatCard(card: HTMLElement, o: Open, how: "keep" | "follow" | "new", spot: Spot | null): boolean {
+  const moving = CANVAS.framed && o.from === CANVAS;
+  const mode = moving && !o.pinned && how === "keep" ? "follow" : how;
+  return placeFloating(page, card, o, mode, spot, measured.size, measured.room, moving);
+}
 const measured = { size: { w: 0, h: 0 }, room: { w: 0, h: 0, floor: 0, ceiling: 0 } };
 
 /** The glance of a thing pointed at inside the open card goes; with `by`, only that thing's. */
@@ -524,11 +523,21 @@ function swapIn(was: HTMLElement | null, card: HTMLElement, again: boolean): Swa
 
 /** Nothing is up: the card, its place and its layer go. */
 function putAway(was: HTMLElement | null): void {
+  watching(null);
   was?.remove();
   page.corner = null;
   page.side = null;
   unpin();
 }
+
+const watching = followSize(
+  () => measured.size,
+  (card) => {
+    if (deck.open) placeCard(card, deck.open, "follow");
+  },
+);
+
+const observeOpen = (card: HTMLElement, from: object): void => watching(CANVAS.framed && from === CANVAS ? card : null);
 
 const view: View = {
   render(o, d) {
@@ -541,6 +550,7 @@ const view: View = {
     if (!o || !d) return putAway(was);
     const { node: card, scrolled } = swapIn(was, drawCard(d, faceOf(o), hands), sameShown(prev, o));
     page.node = card;
+    observeOpen(card, o.from);
     // Beside nothing, with no corner of its own (what it was for has left the page): it goes, rather than stand at the page's corner.
     if (!placeCard(card, o, howPlaced(prev, o))) return deck.close();
     // Placed, its head has the width it is shown at: where its name has no room, it is placed again.
@@ -742,12 +752,13 @@ function pointedAgain(ref: Ref | null, spot: Spot): void {
  * at once, and its card after a moment, as for an element.
  */
 export function point(ref: Ref | null, x: number, y: number, w = 0, h = 0): void {
+  if (ref === null && page.pointing === null) return;
   const spot = { x, y, w, h };
   if (ref === page.pointing) return pointedAgain(ref, spot);
   const was = page.pointing;
   page.pointing = ref;
   page.pointWait();
-  if (ref === null) deck.leave(CANVAS);
+  if (!CANVAS.framed || ref === null) deck.leave(CANVAS);
   // Leaving the canvas for a link: the link has already said what is pointed at.
   if (ref !== null) deck.point(ref);
   else if (deck.pointed === was) deck.point(null);
@@ -779,7 +790,8 @@ export const canvasCard: object = CANVAS;
  * Marks a canvas (or any element) whose game does its own hit-testing: a press on it does not put
  * the card away by itself, since the game says with `pick` what the press meant.
  */
-export function surface(target: Pick<HTMLElement, "dataset">): void {
+export function surface(target: Pick<HTMLElement, "dataset">, framed = false): void {
+  CANVAS.framed = framed;
   target.dataset.cards = "";
 }
 
@@ -804,8 +816,7 @@ export function moveCard(from: object, spot: Spot): void {
   if (!deck.moveTo(from, spot) || !page.node || !deck.open) return;
   page.drawn = deck.open;
   // A moving canvas anchor changes only its box. Content and viewport changes measure the card in placeNow.
-  if (!page.node.classList.contains("sheet"))
-    placeFloating(page, page.node, deck.open, "follow", spot, measured.size, measured.room);
+  if (CANVAS.framed && !page.node.classList.contains("sheet")) floatCard(page.node, deck.open, "follow", spot);
   else placeCard(page.node, deck.open, "follow");
 }
 

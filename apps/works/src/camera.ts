@@ -50,7 +50,9 @@ export function setCamera(c: Picture, g: Extent): void {
   ground = g;
 }
 
-function bound(): void {
+// Keep the unrounded centre for successive zoom steps, including steps against the limit.
+const remainder = { x: 0, y: 0 };
+function bound(still = false): void {
   if (!ground) return;
   const k = S.view.dpr / S.view.z;
   const x0 = ground.x - inset.left * k;
@@ -59,6 +61,13 @@ function bound(): void {
   const y1 = ground.y + ground.h + inset.bottom * k - S.view.h;
   S.cam.x = x1 < x0 ? (x0 + x1) / 2 : clamp(S.cam.x, x0, x1);
   S.cam.y = y1 < y0 ? (y0 + y1) / 2 : clamp(S.cam.y, y0, y1);
+  remainder.x = remainder.y = 0;
+  if (still && S.view.z >= 1) {
+    remainder.x = S.cam.x - Math.round(S.cam.x);
+    remainder.y = S.cam.y - Math.round(S.cam.y);
+    S.cam.x -= remainder.x;
+    S.cam.y -= remainder.y;
+  }
   if (!canvas) return;
   // A step of the plan is drawn a screen pixel to each of the picture's, so the picture is that much smaller than the view.
   const z = Math.min(1, S.view.z);
@@ -150,15 +159,15 @@ export function zoom(by: number, pageX: number, pageY: number): boolean {
   if (!c) follow.letGo();
   const about = c ? toPage(c.x, c.y) : { x: pageX, y: pageY };
   const k0 = S.view.dpr / before;
-  const wx = S.cam.x + about.x * k0;
-  const wy = S.cam.y + about.y * k0;
+  const wx = S.cam.x + remainder.x + about.x * k0;
+  const wy = S.cam.y + remainder.y + about.y * k0;
   steps += by;
   resize();
   const k1 = S.view.dpr / S.view.z;
   S.cam.x = wx - about.x * k1;
   S.cam.y = wy - about.y * k1;
   goal = null;
-  bound();
+  bound(true);
   if (c) follow.rebase(middleAt());
   return S.view.z !== before;
 }
@@ -181,7 +190,7 @@ export function look(x: number, y: number, snap = false): void {
     S.cam.x = to.x;
     S.cam.y = to.y;
     goal = null;
-    bound();
+    bound(true);
   } else goal = to;
 }
 

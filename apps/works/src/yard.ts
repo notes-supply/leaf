@@ -572,8 +572,9 @@ export function runYard(now: number): News[] {
     return [];
   }
   // A visit does what Leaf told it was done, each at its tick, on the way.
-  if (!forward(w, tick)) return drain(w);
+  const caught = forward(w, tick);
   shown = w.tick;
+  if (!caught) return drain(w);
   // A yard standing still (its owner away eight hours) holds Leaf's clock with it from the frame it
   // stops in, as Leaf does, until they act.
   if (w.tick >= stillAt(w)) base = { clock: w.tick, at: now };

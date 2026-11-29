@@ -40,12 +40,18 @@ layout(location = 2) in vec4 aTint;
 uniform vec4 uView;
 out vec2 vAt;
 out vec2 vCut;
+flat out vec2 vRatio;
+uniform bool uEnlarged;
 out vec4 vTint;
 void main() {
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
   vAt = aBox.xy + corner * aBox.zw;
+  if (uEnlarged && any(notEqual(aCut.zw, aBox.zw))) vAt = ceil(vAt - 0.5);
   vCut = aCut.xy + corner * aCut.zw;
+  if (uEnlarged && any(notEqual(aCut.zw, aBox.zw))) vCut = aCut.xy + (vAt - aBox.xy) * (aCut.zw / aBox.zw);
   vTint = aTint;
+  vRatio = aCut.zw / aBox.zw;
+
   gl_Position = vec4(vAt * uView.xy + uView.zw, 0.0, 1.0);
 }`;
 
@@ -55,11 +61,15 @@ uniform sampler2D uPic;
 uniform vec3 uDisc;
 in vec2 vAt;
 in vec2 vCut;
+flat in vec2 vRatio;
+uniform bool uEnlarged;
 in vec4 vTint;
 out vec4 colour;
 void main() {
-  float cover = uDisc.z < 0.0 ? 1.0 : clamp(uDisc.z + 0.5 - distance(vAt, uDisc.xy), 0.0, 1.0);
-  colour = texelFetch(uPic, ivec2(vCut), 0) * vTint * cover;
+  vec2 centre = uEnlarged ? floor(vAt) + 0.5 : vAt;
+  vec2 uv = uEnlarged && any(notEqual(vRatio, vec2(1))) ? vCut + (centre - vAt) * vRatio : vCut;
+  float cover = uDisc.z < 0.0 ? 1.0 : clamp(uDisc.z + 0.5 - distance(centre, uDisc.xy), 0.0, 1.0);
+  colour = texelFetch(uPic, ivec2(uv), 0) * vTint * cover;
 }`;
 
 /** Boxes sent to the card in one go, at most; and the bytes of each: its box (4 floats), its box of the texture and its tint (4 shorts each). */
@@ -118,6 +128,7 @@ interface Made {
   readonly vao: WebGLVertexArrayObject;
   readonly view: WebGLUniformLocation | null;
   readonly disc: WebGLUniformLocation | null;
+  readonly enlarged: WebGLUniformLocation | null;
   readonly atlas: Tex;
 }
 
@@ -162,6 +173,7 @@ function make(gl: WebGL2RenderingContext, atlasSize: number, program = link(gl, 
     vao,
     view: gl.getUniformLocation(program, "uView"),
     disc: gl.getUniformLocation(program, "uDisc"),
+    enlarged: gl.getUniformLocation(program, "uEnlarged"),
     atlas,
   };
 }
@@ -354,6 +366,7 @@ export class Painter {
     const w = onto ? onto.w : this.#c.width;
     const h = onto ? onto.h : this.#c.height;
     gl.viewport(0, 0, w, h);
+    gl.uniform1i(this.#made.enlarged, !onto && this.scale > 1 ? 1 : 0);
     // The canvas's first row is its top; a layer's first row is the first of its texture.
     if (onto) gl.uniform4f(this.#made.view, 2 / w, 2 / h, -1, -1);
     else gl.uniform4f(this.#made.view, (2 * this.scale) / w, (-2 * this.scale) / h, -1, 1);

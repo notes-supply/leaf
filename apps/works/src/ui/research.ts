@@ -235,8 +235,7 @@ export function researchScreen(body: HTMLElement): () => void {
     };
     for (const o of p.todo) if (parent(o.goal) === undefined) kids.push(...branch(o));
     // 4. What is known.
-    if (p.known.length > 0)
-      kids.push(...foldedList("known", "Known", el("div", "goals-done", {}, ...p.known.map((g) => head(g)))));
+    if (p.known.length > 0) kids.push(...foldedList("known", "Known", el("div", "goals-done"), p.known));
     const top = body.scrollTop;
     body.replaceChildren(...kids);
     body.scrollTop = top;

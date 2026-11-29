@@ -355,7 +355,7 @@ export function initInput(canvas: InputSurface): void {
   life.on(document, "pointerdown", () => unlock(), { capture: true });
 
   // A press on the yard is read here: the cards do not put themselves away for it.
-  surface(canvas);
+  surface(canvas, true);
   life.on(canvas, "pointerdown", (e) => pressed(e, canvas, life));
 
   life.on(canvas, "pointermove", (e) => {

@@ -1,12 +1,39 @@
+import { beside, type Box, clear, EDGE, type Placed, type Room, sheet, type Side } from "./place.ts";
 /** A floating card follows a moving anchor from its last measured size. */
-import { beside, type Box, clear, type Side } from "./place.ts";
+import { scope } from "./scope.ts";
 
 /** Puts a box at a corner, no taller than `most` (it scrolls, or shows what fits): its place is written only where it moves. */
-export function putAt(box: HTMLElement, x: number, y: number, most: number, tall: number): void {
+function writePlace(box: HTMLElement, at: string, most: number, tall: number): void {
   const limit = most < tall ? `${most}px` : "";
   if (box.style.maxHeight !== limit) box.style.maxHeight = limit;
-  const at = `translate(${x}px, ${y}px)`;
   if (box.style.transform !== at) box.style.transform = at;
+}
+
+export function putAt(box: HTMLElement, x: number, y: number, most: number, tall: number): void {
+  writePlace(box, `translate(${x}px, ${y}px)`, most, tall);
+}
+
+const middle = (v: number, extent: number) => `calc(${v + extent / 2}px - 50%)`;
+const end = (v: number, extent: number) => `calc(${v + extent}px - 100%)`;
+
+/** A font can settle between a frame and paint. Express the free, centred edges from the node's
+ * own size, so it is already beside the anchor before its size observation is delivered. */
+function anchored(
+  card: HTMLElement,
+  p: Placed,
+  size: { w: number; h: number },
+  room: { w: number; h: number },
+  side: boolean,
+): void {
+  const wide = p.side === "above" || p.side === "below";
+  const h = Math.min(size.h, p.most);
+  let x = `${p.x}px`;
+  let y = `${p.y}px`;
+  if (p.side === "left") x = end(p.x, size.w);
+  else if (wide && p.x > EDGE && p.x + size.w < room.w - EDGE) x = middle(p.x, size.w);
+  if (p.side === "above") y = end(p.y, h);
+  else if (!wide && !side && p.y > EDGE && p.y + h < room.h - EDGE) y = middle(p.y, h);
+  writePlace(card, `translate(${x}, ${y})`, p.most, size.h);
 }
 
 export function placeFloating(
@@ -17,6 +44,7 @@ export function placeFloating(
   spot: Box | null,
   size: { w: number; h: number },
   r0: { w: number; h: number },
+  moving = false,
 ): boolean {
   const c = page.corner;
   if (c && ((how === "keep" && spot && clear(c, size, spot, r0)) || !spot)) {
@@ -30,6 +58,35 @@ export function placeFloating(
   const p = beside(size, spot, r0, how === "new" || !page.side ? { side: o.side } : { side: o.side, was: page.side });
   page.corner = { x: p.x, y: p.y };
   page.side = p.side;
-  putAt(card, p.x, p.y, p.most, size.h);
+  if (moving) anchored(card, p, size, r0, o.side);
+  else putAt(card, p.x, p.y, p.most, size.h);
   return true;
+}
+
+/** One size observer for the active canvas card. The intrinsic size may change as its font loads. */
+export function followSize(size: () => { w: number; h: number }, move: (card: HTMLElement) => void) {
+  const watch = scope().turns();
+  let observed: HTMLElement | null = null;
+  return (card: HTMLElement | null): void => {
+    if (card === observed) return;
+    observed = card;
+    const sc = watch(card);
+    if (!card) return;
+    sc.observe(card, "size", () => {
+      if (card.classList.contains("sheet")) return;
+      const r = card.getBoundingClientRect();
+      const last = size();
+      if (last.w !== r.width || (!card.style.maxHeight && last.h !== r.height)) move(card);
+    });
+  };
+}
+
+export function placeSheet(card: HTMLElement, height: number, spot: Box | null, area: Room): void {
+  const s = sheet(height, spot, area);
+  card.classList.toggle("top", s.edge === "top");
+  // A sheet stands where its edge's rule puts it: not where it stood as a floating card drawn into the same node.
+  card.style.transform = "";
+  // As tall as that edge's own rule lets it be, measured there, and no taller than its room: the stricter wins.
+  const there = card.getBoundingClientRect().height;
+  card.style.maxHeight = s.most < there ? `${s.most}px` : "";
 }
