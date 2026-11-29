@@ -6,29 +6,13 @@
  * a lilac lamp on its front.
  */
 import { BARK, GOLD, INK, STONE } from "@sequoia-leaf/kit/palette.ts";
-import { R, rgb } from "@sequoia-leaf/kit/pix.ts";
+import { R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { IRON, LILAC } from "./pal.ts";
 
-/** Every pixel of one colour turned to another, over the whole picture drawn so far: each pair once. */
-function recolour(g: Ctx, pairs: readonly (readonly [string, string])[]): void {
-  const from = pairs.map(([f]) => rgb(f));
-  const to = pairs.map(([, t]) => rgb(t));
-  const { width: w, height: h } = g.canvas;
-  const img = g.getImageData(0, 0, w, h);
-  const d = img.data;
-  for (let i = 0; i < d.length; i += 4) {
-    if (d[i + 3] === 0) continue;
-    const k = from.findIndex(([r, gg, b]) => d[i] === r && d[i + 1] === gg && d[i + 2] === b);
-    const [r, gg, b] = to[k] ?? [];
-    if (r === undefined || gg === undefined || b === undefined) continue;
-    d[i] = r;
-    d[i + 1] = gg;
-    d[i + 2] = b;
-  }
-  g.putImageData(img, 0, 0);
-}
+export { lineHoods } from "./hoods.ts";
+import { recolour } from "./hoods.ts";
 
 /** Brass to lilac, step for step, and dark iron a step darker: a third-grade piece made a fourth. */
 const STAR: readonly (readonly [string, string])[] = [

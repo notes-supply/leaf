@@ -6,6 +6,7 @@ import type { Dir } from "@sequoia-leaf/factory";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { type Arms, arms, beltTile, TILE, woodOf } from "./belts.ts";
+import { gradedTop } from "./hoods.ts";
 import type { Machines } from "./machines.ts";
 
 /** A piece of belt running east, with nothing on it, in a line's colour or in none. */
@@ -25,7 +26,8 @@ export function meetingTile(
 ): HTMLCanvasElement {
   const { c, g } = makeCanvas(16, 16);
   g.drawImage(beltTile(a, main, 5, wood), 0, 0);
-  if (top) g.drawImage(top, 0, 0);
+  const lit = gradedTop(top, grade);
+  if (lit) g.drawImage(lit, 0, 0);
   return c;
 }
 /** A tile where belts meet, pointing east, at a grade, for a button: at the first grade, with the lighter slats a button shows a belt with. */

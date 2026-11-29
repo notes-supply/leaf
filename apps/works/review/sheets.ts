@@ -18,8 +18,9 @@ import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { arms, beltTile, woodOf } from "../src/art/belts.ts";
 import { cart } from "../src/art/grade4.ts";
 import { gathererHat } from "../src/art/hats.ts";
+import { hoodOf } from "../src/art/hoods.ts";
 import type { Art } from "../src/art/index.ts";
-import { FLAG_AT, hoodOf, lookOf } from "../src/art/machines.ts";
+import { FLAG_AT, lookOf } from "../src/art/machines.ts";
 import { meetingTile } from "../src/art/meeting.ts";
 import type { Sprite } from "../src/art/pal.ts";
 import { type Entry, showSheet } from "./sheet.ts";
@@ -56,9 +57,10 @@ const step = (art: Art, n: number): Entry[] =>
     pics: [art.item(k)],
   }));
 
-/** The grades a machine has, and those a line and a gatherer have: no machine has a fourth. */
+/** The grades a machine has, a gatherer's four, and a line's nine. */
 const GRADES = [1, 2, 3] as const;
-const LINE_GRADES = [1, 2, 3, 4] as const;
+const GATHERER_GRADES = [1, 2, 3, 4] as const;
+const LINE_GRADES = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 /** A straight belt's arms pointing each way, as `beltTile` takes them. */
 const STRAIGHT = [arms(2, 0, 1, 0), arms(0, 2, 0, 1), arms(1, 0, 2, 0), arms(0, 1, 0, 2)];
 /** A sorter's arms pointing each way: in from behind, out ahead and to its left. */
@@ -117,9 +119,13 @@ function line(art: Art, grade: number): HTMLCanvasElement {
   return c;
 }
 
-/** The grades a kind has a picture at: a line's and a gatherer's four, a machine's three. */
+/** The grades a kind has a picture at: a line's nine, a gatherer's four, a machine's three. */
 const gradesOf = (name: string): readonly number[] =>
-  ["belt", "tunnel", "splitter", "joiner", "sorter", "gatherer"].includes(name) ? LINE_GRADES : GRADES;
+  name === "gatherer"
+    ? GATHERER_GRADES
+    : ["belt", "tunnel", "splitter", "joiner", "sorter"].includes(name)
+      ? LINE_GRADES
+      : GRADES;
 /** A grade, as a label names it. */
 const at = (grade: number): string => `grade ${numeral(grade)}`;
 
@@ -147,7 +153,7 @@ function grades(art: Art): Entry[] {
       pics: [0, 1, 2, 3].map((side) => standing(art, m.hood[hoodOf(grade)]?.[side], 1, -1)),
     });
   head("Gatherers: each grade in its hat, standing, bent, lifting and asleep; facing left");
-  for (const grade of LINE_GRADES) {
+  for (const grade of GATHERER_GRADES) {
     const gnome = (pose: number, left = false): HTMLCanvasElement => {
       const c = standing(art, (left ? m.gnomeLeft : m.gnome)[gathererHat(grade)]?.[pose], grade, 1);
       const g = c.getContext("2d");
