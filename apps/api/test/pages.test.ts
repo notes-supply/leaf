@@ -26,6 +26,8 @@ beforeAll(() => {
     writeFileSync(join(publicDir, app, "index-78k15kx1.css"), "body { margin: 0 }");
     // A part of the page, fetched when it is needed, as `bun build --splitting` names it.
     writeFileSync(join(publicDir, app, "main-yxtpzszz.js"), "void 0");
+    // A font the styles take in, which the build names by its hash too.
+    writeFileSync(join(publicDir, app, "inter-variable-fxjyg8gv.woff2"), "wOF2");
   }
   writeFileSync(join(publicDir, "guard.js"), "void 0");
 });
@@ -64,17 +66,22 @@ describe("the game's pages, with PUBLIC_DIR set", () => {
     await app.dispose();
   });
 
-  it("lets browsers keep the hashed script and styles for a year", async () => {
+  it("lets browsers keep the hashed script, styles and font for a year", async () => {
     const app = leafServing(publicDir);
 
     const script = await app.request("/play/town/index-meamkakx.js");
     const styles = await app.request("/play/works/index-78k15kx1.css");
+    const font = await app.request("/play/battler/inter-variable-fxjyg8gv.woff2");
 
     expect(await script.text()).toBe('console.log("town")');
     expect(script.headers.get("Content-Type")).toBe("text/javascript; charset=utf-8");
     expect(script.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
     expect(styles.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
     expect(styles.headers.get("Content-Security-Policy")).toBe(PAGE_POLICY);
+    expect([font.headers.get("Content-Type"), font.headers.get("Cache-Control")]).toEqual([
+      "font/woff2",
+      "public, max-age=31536000, immutable",
+    ]);
     await app.dispose();
   });
 
