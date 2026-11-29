@@ -20,6 +20,7 @@ const ACTIVITY = {
   origin: "https://1576258873759760577.discordsays.com",
 };
 const ROLE_AT = { guildId: GUILD, roleId: ROLE };
+const ICON = "https://cdn.discordapp.com/app-icons/1576258873759760577/abc123.png?size=256";
 const ANNA = Schema.decodeSync(DiscordId)("200000000000000001");
 const BEN = Schema.decodeSync(DiscordId)("200000000000000002");
 const CARA = Schema.decodeSync(DiscordId)("200000000000000003");
@@ -51,6 +52,7 @@ function standInDiscord() {
     const text = await request.text();
     discord.asked.push({ method: request.method, path, ...(text === "" ? {} : { body: JSON.parse(text) }) });
     if (path.startsWith("/webhooks/")) return Response.json({ id: "1" });
+    if (path === "/applications/@me") return Response.json({ id: "1576258873759760577", icon: "abc123" });
     if (path.startsWith("/interactions/"))
       return discord.refuseLaunch && text.includes('"type":12')
         ? Response.json({ message: "Cannot launch here", code: 50035 }, { status: 400 })
@@ -306,10 +308,12 @@ describe("the Leaf role's buttons and /leaf", () => {
 
     expect(discordApi.asked.filter((a) => !a.path.startsWith("/guilds/"))).toEqual([
       { method: "POST", path: "/interactions/5/e/callback", body: { type: 12 } },
-      { method: "POST", path: "/webhooks/77777/e", body: playingCard(ANNA) },
+      { method: "GET", path: "/applications/@me" },
+      { method: "POST", path: "/webhooks/77777/e", body: playingCard(ANNA, ICON) },
       { method: "POST", path: "/interactions/6/f/callback", body: { type: 12 } },
     ]);
-    expect(playingCard(ANNA).allowed_mentions).toEqual({ parse: [] });
+    expect(playingCard(ANNA, ICON).allowed_mentions).toEqual({ parse: [] });
+    expect(playingCard(ANNA, ICON).embeds[0]).toMatchObject({ title: "Game invitation", thumbnail: { url: ICON } });
   });
 
   it("tells the player, for their eyes alone, when Discord will not open Leaf where they asked", async () => {

@@ -4,10 +4,10 @@
  * which Discord carries out); `/leaf` then puts a card in the channel, "<who> is playing Leaf", with
  * Join, so others can come along. The role's buttons go to `LeafRole`. Anything else is let pass.
  */
-import { Context, Duration, Effect, Layer, Option, Schema } from "effect";
-import { HttpClient, HttpClientRequest } from "effect/http";
+import { Context, Duration, Effect, Layer, Option, Redacted, Schema } from "effect";
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 
-import { DISCORD_API } from "../config.ts";
+import { AppConfig, DISCORD_API } from "../config.ts";
 import { BUTTONS, LeafRole } from "./roles.ts";
 
 /** The slash command that opens Leaf (`scripts/leaf-role-message.ts` makes it). */
@@ -20,12 +20,29 @@ export const PLAY_BUTTON = "leaf:play";
 /** A `/leaf` card's button, which opens Leaf for whoever presses it, in the card's channel. */
 export const JOIN_BUTTON = "leaf:join";
 
-/** The card `/leaf` puts in the channel: who is playing (named, never pinged), and Join. */
-export const playingCard = (who: string) => ({
-  content: `<@${who}> is playing Leaf.`,
+/** The green of the invitation card, from Leaf's icon. */
+const CARD_GREEN = 0x3f7a35;
+
+/**
+ * The invitation `/leaf` puts in the channel, in the way of Discord's own: Leaf's icon (`icon`, its
+ * address on Discord's CDN, when known), who is playing (named, never pinged), and Play, which
+ * opens Leaf for whoever presses it.
+ */
+export const playingCard = (who: string, icon: string | null) => ({
   allowed_mentions: { parse: [] },
-  components: [{ type: 1, components: [{ type: 2, style: 1, label: "Join", custom_id: JOIN_BUTTON }] }],
+  embeds: [
+    {
+      color: CARD_GREEN,
+      title: "Game invitation",
+      description: `<@${who}> is playing Leaf. Press Play to join.`,
+      ...(icon === null ? {} : { thumbnail: { url: icon } }),
+    },
+  ],
+  components: [{ type: 1, components: [{ type: 2, style: 3, label: "Play", custom_id: JOIN_BUTTON }] }],
 });
+
+/** Leaf's application, of what the card reads: its id and icon. */
+const App = Schema.Struct({ id: Schema.String, icon: Schema.NullOr(Schema.String) });
 
 /** An interaction, of what Leaf reads to route it: its kind and its command's name or button's id. */
 const Asked = Schema.Struct({
@@ -55,6 +72,27 @@ export class Interactions extends Context.Service<
     Effect.gen(function* () {
       const client = yield* HttpClient.HttpClient;
       const role = yield* LeafRole;
+      const token = (yield* AppConfig).activity?.botToken;
+      // Leaf's icon on Discord's CDN, asked once an hour at most; the card goes without it otherwise.
+      const icon = yield* Effect.cachedWithTTL(
+        (token === undefined
+          ? Effect.succeed<string | null>(null)
+          : client
+              .execute(
+                HttpClientRequest.get(`${DISCORD_API}/applications/@me`).pipe(
+                  HttpClientRequest.setHeader("authorization", `Bot ${Redacted.value(token)}`),
+                ),
+              )
+              .pipe(
+                Effect.flatMap(HttpClientResponse.schemaBodyJson(App)),
+                Effect.map((app) =>
+                  app.icon === null ? null : `https://cdn.discordapp.com/app-icons/${app.id}/${app.icon}.png?size=256`,
+                ),
+                Effect.timeout(Duration.seconds(2)),
+              )
+        ).pipe(Effect.orElseSucceed(() => null)),
+        Duration.hours(1),
+      );
 
       const callback = (asked: typeof Asked.Type, body: unknown) =>
         client.execute(
@@ -69,7 +107,8 @@ export class Interactions extends Context.Service<
        */
       const launch = (asked: typeof Asked.Type, card: boolean) =>
         Effect.gen(function* () {
-          const response = yield* callback(asked, { type: 12 });
+          // Discord waits 3 s for the answer; the card after it has its own time.
+          const response = yield* callback(asked, { type: 12 }).pipe(Effect.timeout(Duration.seconds(3)));
           const refused = response.status >= 300 ? yield* Effect.orElseSucceed(response.text, () => "") : "";
           yield* Effect.logInfo("discord_launch").pipe(
             Effect.annotateLogs({
@@ -89,17 +128,16 @@ export class Interactions extends Context.Service<
           const who = asked.member?.user.id ?? asked.user?.id;
           if (!card || who === undefined || asked.application_id === undefined) return;
           // A follow-up on the interaction: Discord posts it in the channel as the app.
-          const posted = yield* client.execute(
-            HttpClientRequest.post(`${DISCORD_API}/webhooks/${asked.application_id}/${asked.token}`).pipe(
-              HttpClientRequest.bodyJsonUnsafe(playingCard(who)),
-            ),
-          );
+          const posted = yield* client
+            .execute(
+              HttpClientRequest.post(`${DISCORD_API}/webhooks/${asked.application_id}/${asked.token}`).pipe(
+                HttpClientRequest.bodyJsonUnsafe(playingCard(who, yield* icon)),
+              ),
+            )
+            .pipe(Effect.timeout(Duration.seconds(10)));
           if (posted.status >= 300)
             yield* Effect.logInfo("discord_card_refused").pipe(Effect.annotateLogs({ status: posted.status }));
-        }).pipe(
-          Effect.timeout(Duration.seconds(3)),
-          Effect.catch(() => Effect.logWarning("discord_launch_failed")),
-        );
+        }).pipe(Effect.catch(() => Effect.logWarning("discord_launch_failed")));
 
       return Interactions.of({
         take: (data) => {
