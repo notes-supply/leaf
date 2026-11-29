@@ -600,7 +600,9 @@ export function drawYard(art: Art, now: Moment): void {
   const L: Layout = layout(w);
   const near = S.view.z >= 1;
   // Past the ground the picture is its colour; a plan is laid on nothing, and the page shows round it.
-  if (!g.begin(near ? BEYOND : null)) return;
+  const clear = near ? BEYOND : null;
+  if (!g.begin(clear)) return;
+  on.check(clear);
   const floor = floorFor(art.ground, g);
   const hands = handsNow(L, S.clearing);
   if (near) {

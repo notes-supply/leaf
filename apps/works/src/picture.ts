@@ -2,6 +2,8 @@
 import { type Layer, Painter, type PainterOptions } from "@sequoia-leaf/kit/painter.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 
+import { watchPicture } from "./picture-watch.ts";
+
 /**
  * The picture. The page shows this canvas itself, and no bigger than the ground and the light that
  * falls past it; the graphics card draws on it, once the page has opened it (`openPicture`).
@@ -13,6 +15,7 @@ interface Stage {
   readonly p: Painter;
   readonly dusk: Layer;
   readonly held: Layer;
+  readonly check: (clear: string | null) => void;
 }
 export const stage: { on: Stage | null } = { on: null };
 /** Opens the surface and keeps the camera pointed at the canvas that owns the picture. */
@@ -31,7 +34,7 @@ export function openPicture(
     wipe();
   });
   p.broken(broken);
-  stage.on = { p, dusk: p.layer(), held: p.layer() };
+  stage.on = { p, dusk: p.layer(), held: p.layer(), check: watchPicture(p, sc) };
   surface();
   return true;
 }
