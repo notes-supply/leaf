@@ -184,7 +184,7 @@ describe("clearing a plot", () => {
       why: "The Old Workings is cleared already",
     });
     y.till = 200_000 * F.MILLI;
-    expect(give(y, { do: "buyPlot", plot: "workings", price: 100_000 })).not.toHaveProperty("refused");
+    expect(give(y, { do: "buyPlot", plot: "workings", price: 35_000 })).not.toHaveProperty("refused");
     expect([y.plots.includes(WORKINGS), F.clearingState(y, WORKINGS)]).toEqual([true, "cleared"]);
   });
 
