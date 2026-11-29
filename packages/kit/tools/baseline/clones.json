@@ -4,7 +4,7 @@
   },
   "apps/battler/src/screen/art/table.ts": {
     "apps/town/src/ground.ts": 330,
-    "apps/works/src/art/nature.ts": 391
+    "apps/works/src/art/nature.ts": 330
   },
   "apps/battler/src/screen/fx.ts": {
     "apps/town/src/draw.ts": 13

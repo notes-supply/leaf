@@ -7,12 +7,13 @@ import { nameOf, portrait } from "@sequoia-leaf/figures/sprites.ts";
  */
 import { link } from "@sequoia-leaf/kit/card.ts";
 import { add, amount, el, icon, replay } from "@sequoia-leaf/kit/dom.ts";
-import { folkName } from "@sequoia-leaf/kit/mark.ts";
 import { balance, watch } from "@sequoia-leaf/kit/purse.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 import {
   catalogOf,
+  chairsOn,
   ECONOMY,
+  fieldCap,
   fielded,
   type FigureId,
   figureIn,
@@ -22,32 +23,33 @@ import {
   priceOf,
   type RunView,
   rustleCost,
-  tally,
   type TraitId,
   traitIn,
   traitsNow,
   traitsOf,
 } from "@sequoia-leaf/raid";
-import { nowCalled, regularOf } from "@sequoia-leaf/raid/content/rooms.ts";
 
 import { glyph, traitIcon } from "../art/icons.ts";
-import { rimTop, stumpOf } from "../art/table.ts";
 import { fightCatalog, fightEvents, fightUnits } from "../fightview.ts";
 import type { Speed } from "../keep.ts";
 import { light } from "../light.ts";
-import { acrossName, canBuy, countWords, ownTraitCount, savings, TraitWatch } from "../logic.ts";
+import { canBuy, countWords, ownTraitCount, savings, TraitWatch } from "../logic.ts";
 import { facing, shownCounts } from "../screen.ts";
-import { artPx, place, V } from "../stage.ts";
+import { V } from "../stage.ts";
 import { busy, catalogFor, S } from "../state.ts";
 import { acorns, figPic, figureRef, pic, traitRef, unitRef } from "./cards.ts";
 import { stallDrawn, traitsDrawn, twins } from "./drawn.ts";
+import { forgetFoe, placeFoe, renderFoe } from "./foe.ts";
 import { forgetLight, paintLight } from "./lit.ts";
 import { oddsRow, runTag, waySign } from "./own.ts";
 import { forgetRack, renderRack } from "./rack.ts";
 import { forgetRackPlace, placeRack } from "./rackfold.ts";
 import { chairsTaken, forgetTrack, renderTrack, trackPlaque } from "./rooms.ts";
 import { lineGone } from "./says.ts";
+import { TallyStream } from "./tally-stream.ts";
 import { type TallyView, tallyView } from "./tally.ts";
+
+export { placeFoe };
 
 /** What the buttons ask for. The table only asks; whoever built it answers. */
 export interface Asks {
@@ -70,8 +72,8 @@ export interface Asks {
 let asks: Asks | null = null;
 let stallKey = "";
 let traitKey = "";
-/** The run's trait steps from the last drawing, by the run's number, to tell one that has just gone up. */
 const traitSteps = new TraitWatch();
+const uiMemo = { resolve: "", purse: "", runs: -1, wasFight: false, stream: new TallyStream() };
 
 const byId = (id: string): HTMLElement | null => document.getElementById(id);
 
@@ -233,11 +235,14 @@ function renderResolve(run: RunView): void {
   const node = byId("resolve");
   if (!node) return;
   const n = shownCounts(S.screen, run).resolve;
+  const next = String(n);
+  if (uiMemo.resolve === next) return;
+  uiMemo.resolve = next;
   const was = node.dataset.n;
-  node.replaceChildren(icon("heart"), el("b", n <= 5 ? "k-coral" : "", { text: String(n) }));
+  node.replaceChildren(icon("heart"), el("b", n <= 5 ? "k-coral" : "", { text: next }));
   node.setAttribute("aria-label", `Health ${n}`);
-  node.dataset.n = String(n);
-  if (was !== undefined && was !== String(n)) replay(node, "k-bump");
+  node.dataset.n = next;
+  if (was !== undefined && was !== next) replay(node, "k-bump");
 }
 
 /** The strip's chips, one for each trait, kept from one drawing to the next so the pointer on one is not lost. */
@@ -309,6 +314,8 @@ const traitLines = (run: RunView, kind: FigureId): HTMLElement =>
 function renderStall(run: RunView): void {
   const stall = byId("stall");
   if (!stall) return;
+  // During a fight #plan is visibility:hidden; keep existing offers holding its height and rebuild when planning resumes.
+  if (S.screen.at === "fight" && stall.childElementCount > 0) return;
   const key = stallDrawn(run);
   const cat = catalogOf(run);
   if (key === stallKey) return;
@@ -351,18 +358,47 @@ function renderStall(run: RunView): void {
   paintLight();
 }
 
+function purseKey(run: RunView, shown: ReturnType<typeof shownCounts>, s: ReturnType<typeof savings>): string {
+  const on = chairsOn(run);
+  return `${shown.acorns}|${s.most}|${s.per}|${Math.abs(run.streak) >= 2 ? run.streak : 0}|${shown.level}|${shown.xp}|${on}|${fieldCap(run)}|${run.board.filter((p) => p !== null).length - on}|${run.era}`;
+}
+
+function renderLevelBox(level: HTMLElement, run: RunView, lv: number, xp: number): void {
+  const need = lv >= MAX_LEVEL ? 0 : (ECONOMY.levelXp[lv - 1] ?? 0);
+  const bar = el(
+    "div",
+    "k-bar leaf",
+    {},
+    el("i", "", { style: `--v:${need > 0 ? Math.round((xp / need) * 100) : 100}%` }),
+  );
+  const wasLv = level.dataset.n;
+  level.replaceChildren(
+    el("b", "", { text: `Level ${lv}` }),
+    bar,
+    el("span", "k-dim", { text: need > 0 ? `${xp}/${need}` : "top" }),
+    chairsTaken(run),
+    oddsRow({ ...run, level: lv }),
+  );
+  level.setAttribute("aria-label", need > 0 ? `Level ${lv}, ${xp}/${need} XP` : `Level ${lv}`);
+  level.dataset.n = String(lv);
+  if (wasLv !== undefined && Number(wasLv) < lv) replay(level, "k-bump");
+}
+
 function renderPurseSide(run: RunView): void {
   const node = byId("acorns");
   const level = byId("level");
   if (!node || !level) return;
   const shown = shownCounts(S.screen, run);
-  const n = shown.acorns;
   const s = savings(run);
+  const pKey = purseKey(run, shown, s);
+  if (uiMemo.purse === pKey) return;
+  uiMemo.purse = pKey;
+  const n = shown.acorns;
+  const streak = Math.abs(run.streak) >= 2 ? run.streak : 0;
   const piles = el("span", "piles", {});
   const held = Math.min(s.most, Math.floor(n / s.per));
   for (let i = 0; i < s.most; i++) piles.append(el("i", i < held ? "pile on" : "pile"));
   const was = node.dataset.n;
-  const streak = Math.abs(run.streak) >= 2 ? run.streak : 0;
   const mark =
     streak === 0
       ? null
@@ -381,28 +417,7 @@ function renderPurseSide(run: RunView): void {
   node.setAttribute("aria-label", acornsSaid(n));
   node.dataset.n = String(n);
   if (was !== undefined && Number(was) < n) replay(node, "k-bump");
-
-  const lv = shown.level;
-  const xp = shown.xp;
-  const need = lv >= MAX_LEVEL ? 0 : (ECONOMY.levelXp[lv - 1] ?? 0);
-  const bar = el(
-    "div",
-    "k-bar leaf",
-    {},
-    el("i", "", { style: `--v:${need > 0 ? Math.round((xp / need) * 100) : 100}%` }),
-  );
-  const wasLv = level.dataset.n;
-  level.replaceChildren(
-    el("b", "", { text: `Level ${lv}` }),
-    bar,
-    el("span", "k-dim", { text: need > 0 ? `${xp}/${need}` : "top" }),
-    chairsTaken(run),
-    // What a reroll can bring at this level, each tier in its colour, cheapest first.
-    oddsRow({ ...run, level: lv }),
-  );
-  level.setAttribute("aria-label", need > 0 ? `Level ${lv}, ${xp}/${need} XP` : `Level ${lv}`);
-  level.dataset.n = String(lv);
-  if (wasLv !== undefined && Number(wasLv) < lv) replay(level, "k-bump");
+  renderLevelBox(level, run, shown.level, shown.xp);
 }
 
 /**
@@ -445,50 +460,6 @@ function renderFightBar(run: RunView): void {
   }
 }
 
-/**
- * Who is across the table, on a small plate beside them: a regular with the town's mark, "Greg
- * brought Mist Fangs"; the forest's own trouble, and another member's board, by its name.
- */
-function renderFoe(run: RunView): void {
-  const foe = byId("foe");
-  if (!foe) return;
-  // While a fight's sheet is up the room that is over is what is talked about, not the one coming.
-  foe.hidden = S.screen.at === "front" || S.screen.at === "over" || S.screen.at === "after";
-  if (regularOf(run.foe)) {
-    foe.replaceChildren(
-      el("div", "brought", {}, folkName(acrossName(run.foe), "k-pix"), el("span", "", { text: run.foe.title })),
-    );
-  } else {
-    foe.replaceChildren(el("b", "k-name", { text: acrossName(run.foe) }));
-    if (run.foe.title) foe.append(el("span", "k-dim", { text: nowCalled(run.foe.title) }));
-  }
-  placeFoe();
-}
-/** Puts that plate where the far side of the table is, for the size of the window. */
-export function placeFoe(): void {
-  const foe = byId("foe");
-  if (!foe) return;
-  const p = place();
-  const { cx } = stumpOf(p);
-  const px = artPx();
-  const under = (byId("hud")?.getBoundingClientRect().bottom ?? 0) + 4;
-  if (p.w > 330) {
-    // Beside whoever is sitting across the table.
-    foe.style.left = `${Math.round((cx + 16) * px)}px`;
-    foe.style.top = `${Math.round(Math.max((rimTop(p) - 16) * px, under))}px`;
-    foe.style.maxWidth = "";
-    return;
-  }
-  // On a narrow window: over their head, in the last of the sky, and clear of the rack where it is up beside them.
-  const rack = byId("rack")?.getBoundingClientRect();
-  const beside = rack && rack.width > 0 && rack.top < window.innerHeight / 2;
-  const right = (beside ? rack.left : window.innerWidth) - 8;
-  foe.style.maxWidth = `${right - 8}px`;
-  const w = foe.offsetWidth;
-  foe.style.left = `${Math.round(Math.max(8, Math.min(cx * px - w / 2, right - w)))}px`;
-  foe.style.top = `${Math.round(Math.max((rimTop(p) - 44) * px, under))}px`;
-}
-
 /** Draws the interface again from the run. */
 export function renderTable(): void {
   document.body.dataset.mode = S.screen.at;
@@ -502,47 +473,64 @@ export function renderTable(): void {
   // While a pick waits, the stall can do nothing: the keyboard passes it by too.
   const plan = byId("plan");
   if (plan) plan.inert = picking;
-  renderTrack(run);
   const last = byId("lastfight");
   // Off rather than gone: its room in the bar is held, so the health and the corner never slide.
   if (last) last.toggleAttribute("data-off", S.screen.at !== "plan" || run.last === null || picksOf(run).length > 0);
+  const inFight = S.screen.at === "fight";
+  if (inFight && !uiMemo.wasFight) {
+    // Let the data-mode="fight" transition paint before populating the 16 tally rows during run-in.
+    talliedAt = V.t - 0.15;
+    uiMemo.stream.reset();
+    panelTally?.clear();
+  }
+  uiMemo.wasFight = inFight;
+  if (S.screen.at === "front" || S.screen.at === "over") {
+    renderFoe(facing(S.screen, run));
+    return;
+  }
+  uiMemo.runs = S.runs;
+  renderTrack(run);
   renderResolve(run);
   renderTraits(run);
   renderRack(run);
-  placeRack(run);
   renderStall(run);
   renderPurseSide(run);
   renderActs(run);
   renderFightBar(facing(S.screen, run));
+  placeRack(run);
   renderFoe(facing(S.screen, run));
 }
 
-/** Forgets what was drawn, so that the next drawing starts clean: for a new run. */
 export function forgetTable(): void {
-  stallKey = "";
+  uiMemo.stream.reset();
+  uiMemo.wasFight = false;
+  talliedAt = -9;
+  forgetLight();
+  traitSteps.forget();
+  if (uiMemo.runs === S.runs) return;
+  stallKey = traitKey = uiMemo.resolve = uiMemo.purse = "";
+  forgetFoe();
   forgetRack();
   forgetRackPlace();
-  traitKey = "";
   forgetTrack();
+}
+/** Clears board-local highlight and trait-step state when scouting another seat. */
+export function forgetScout(): void {
   forgetLight();
   traitSteps.forget();
 }
-/** The tally of the fight on the table, in the lower panel while it plays. */
 let panelTally: TallyView | null = null;
 function renderTally(): void {
   const units = fightUnits();
-  panelTally?.show(
-    fightCatalog() ?? catalogFor(S.run),
-    units,
-    tally(
-      fightEvents(),
-      units.map((u) => u.id),
-    ),
+  const { rows, changed, reset } = uiMemo.stream.update(
+    fightEvents(),
+    units.map((u) => u.id),
   );
+  if (reset) panelTally?.clear();
+  if (changed) panelTally?.show(fightCatalog() ?? catalogFor(S.run), units, rows);
 }
 let talliedAt = -9;
 
-/** Every moment: keeps the fight's count fresh, and dims the stall while Leaf is busy. */
 export function stepTable(): void {
   const waiting = busy() ? "yes" : "no";
   if (document.body.dataset.busy !== waiting) document.body.dataset.busy = waiting;
@@ -552,7 +540,6 @@ export function stepTable(): void {
   }
 }
 
-/** Lights a trait's chip for a moment. */
 export function wakeChip(trait: string): void {
   const chip = document.querySelector<HTMLElement>(`#traits [data-trait="${trait}"]`);
   if (chip) replay(chip, "woke");

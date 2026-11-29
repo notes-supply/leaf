@@ -6,11 +6,13 @@
  */
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { GOLD, LEAF } from "@sequoia-leaf/kit/palette.ts";
+import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import { leave, tell } from "@sequoia-leaf/kit/shell.ts";
 import {
   type AcornsWhy,
   catalogOf,
   endingOf,
+  foughtOf,
   picksOf,
   type RaidNote,
   slotOf,
@@ -29,6 +31,7 @@ import { planning, unpick } from "./hand.ts";
 import type { Speed } from "./keep.ts";
 import { streakName } from "./logic.ts";
 import { cheer, clearPawns, pawns, syncPawns } from "./pawns.ts";
+import { cachedSummary, precheckFight } from "./resolve-cache.ts";
 import { arrive, arrived, watchersCheer } from "./scene.ts";
 import { endedIn, type Playback, type Screen } from "./screen.ts";
 import { signal } from "./signals.ts";
@@ -52,16 +55,33 @@ import { closeSheet, openSheet, sheetTaking, sheetUp, type Taking } from "./ui/f
 import { forgetTable, wakeChip } from "./ui/table.ts";
 
 const MIDDLE = { x: BOARD_W / 2, y: 64 };
+const flowState: { life: Scope | null; seq: number } = { life: null, seq: 0 };
+const flowLife = (): Scope => {
+  flowState.life ??= scope();
+  return flowState.life;
+};
 
 /** Sits down to the table as Leaf has it: a run just begun, or one picked up again. */
 export function enterRun(): void {
   go({ e: "sit", ...tableNow() });
 }
 
+/** Prechecks an uncached active fight in small slices before entering it, staying synchronous otherwise. */
+async function sitPrepared(): Promise<void> {
+  const seq = ++flowState.seq;
+  const now = tableNow();
+  const fought = now.run ? foughtOf(now.run) : null;
+  if (fought && !cachedSummary(fought.setup)) {
+    await precheckFight(fought.setup, flowLife());
+    if (seq !== flowState.seq) return;
+  }
+  enterRun();
+}
+
 /** Sits down to the run in a slot: the run in hand, or the endless run. */
 export function sitDown(slot: Slot): void {
   playSlot(slot);
-  enterRun();
+  void sitPrepared();
 }
 
 /**
@@ -79,7 +99,16 @@ export async function startOn(way: Way): Promise<boolean> {
 /** Sits down to the run in a slot and plays its last fight again; then the room is planned as it was. */
 export function watchAgain(slot: Slot): void {
   playSlot(slot);
-  go({ e: "watch", ...tableNow() });
+  const setup = tableNow().run?.last ?? null;
+  if (!setup || cachedSummary(setup)) {
+    go({ e: "watch", ...tableNow() });
+    return;
+  }
+  const seq = ++flowState.seq;
+  void (async () => {
+    await precheckFight(setup, flowLife());
+    if (seq === flowState.seq) go({ e: "watch", ...tableNow() });
+  })();
 }
 
 /** Steps back from the board to the front page; the run is kept as it is. */
@@ -149,7 +178,7 @@ export function traitOn(trait: TraitId, step: number): void {
 export async function setOut(): Promise<void> {
   if (!planning()) return;
   unpick();
-  if ((await ask({ do: "fight" }, document.getElementById("setout")))?.ok) enterRun();
+  if ((await ask({ do: "fight" }, document.getElementById("setout")))?.ok) await sitPrepared();
 }
 
 export function doSkip(): void {
@@ -187,8 +216,6 @@ function acted(before: Screen, now: Screen): void {
   if (before.at === "after" && now.at !== "after") forgetLater();
   if (now.at !== "fight" && now.at !== "after") endFight();
   if (now.at === "fight" && !(before.at === "fight" && before.play.key === now.play.key)) played(now.play);
-  if (now.at === "after" && now.takings.notes && !(before.at === "after" && before.takings.notes))
-    counting(now.takings.notes, now.play);
   const sheet = now.at === "after" && now.takings.notes ? "after" : now.at === "plan" && now.looking ? "again" : null;
   if (sheetUp() !== sheet) {
     if (sheet === "again") openSheet("again");
@@ -204,6 +231,9 @@ function acted(before: Screen, now: Screen): void {
     clearFx();
   }
   changed();
+  // Open the post-fight sheet after `changed()` updates `data-mode="after"` and the stall so layout runs once.
+  if (now.at === "after" && now.takings.notes && !(before.at === "after" && before.takings.notes))
+    counting(now.takings.notes, now.play);
 }
 onScreen(acted);
 

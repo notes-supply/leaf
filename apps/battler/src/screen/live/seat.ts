@@ -23,13 +23,14 @@ import { BOARD_W } from "../geometry.ts";
 import { unpick } from "../hand.ts";
 import { RAID_KEYS } from "../keymap.ts";
 import { clearPawns, syncPawns } from "../pawns.ts";
+import { cachedSummary, precheckFight } from "../resolve-cache.ts";
 import { arrive, arrived } from "../scene.ts";
-import { playbackOf, type Screen } from "../screen.ts";
+import { playbackKey, type Screen } from "../screen.ts";
 import { ownFirst } from "../sides.ts";
 import { snd } from "../sounds.ts";
 import { changed, go, onScreen, S } from "../state.ts";
 import { pic } from "../ui/cards.ts";
-import { forgetTable, toast } from "../ui/table.ts";
+import { forgetScout, toast } from "../ui/table.ts";
 import {
   bannerUp,
   buildHud,
@@ -77,6 +78,7 @@ export interface LiveAsks {
 
 const L: {
   asks: LiveAsks | null;
+  scope: Scope | null;
   /** The papers shown already at this sitting. */
   told: Set<"out" | "end">;
   /** The purse's Coins when the member sat down at the table, to tell what the purse took. */
@@ -88,7 +90,19 @@ const L: {
   readAt: number;
   /** Whether the table is laid out for another's board (`layAfresh`): laid out again when the seat says otherwise. */
   scouted: boolean;
-} = { asks: null, told: new Set(), coinsAt: null, choosing: false, ready: null, readAt: 0, scouted: false };
+  /** Playback key currently being prechecked in slices before entering a live fight. */
+  pendingFight: string;
+} = {
+  asks: null,
+  scope: null,
+  told: new Set(),
+  coinsAt: null,
+  choosing: false,
+  ready: null,
+  readAt: 0,
+  scouted: false,
+  pendingFight: "",
+};
 
 /** Takes the figure at a place in the carousel's ring: at once, as Leaf will. */
 function take(offer: number): void {
@@ -166,7 +180,7 @@ function layAfresh(view: SittingView): void {
   if (!run) return;
   unpick();
   S.run = run;
-  forgetTable();
+  forgetScout();
   clearPawns();
   syncPawns(run, true);
   L.scouted = scouting() !== null;
@@ -210,6 +224,35 @@ function scoutKey(e: KeyboardEvent): void {
 const playingNow = (screen: Screen, key: string): boolean =>
   (screen.at === "fight" || screen.at === "after") && screen.play.key === key;
 
+function startLiveFight(
+  view: SittingView,
+  run: NonNullable<ReturnType<typeof shownRun>>,
+  key: string,
+  setup: NonNullable<ReturnType<typeof foughtOf>>["setup"],
+): void {
+  if (cachedSummary(setup) || !L.scope) {
+    L.pendingFight = "";
+    fightBegins(view);
+    go({ e: "sit", run, runs: S.runs });
+    return;
+  }
+  if (L.pendingFight === key) return;
+  const life = L.scope;
+  L.pendingFight = key;
+  void (async () => {
+    await precheckFight(setup, life);
+    if (L.pendingFight !== key || !atLiveTable()) return;
+    L.pendingFight = "";
+    const cur = liveView();
+    const curRun = cur ? shownRun(cur) : null;
+    const curFought = cur?.stage.at === "fight" && cur.run ? foughtOf(cur.run) : null;
+    if (!cur || !curRun || !cur.run || !curFought) return;
+    if (playbackKey(cur.run, curFought, S.runs) !== key || playingNow(S.screen, key)) return;
+    fightBegins(cur);
+    go({ e: "sit", run: curRun, runs: S.runs });
+  })();
+}
+
 /** The table at the stage the sitting stands at (`was`, where it stood): the fight played, or planning (with what the room paid, coming from a fight). */
 function stageTable(view: SittingView, was: SittingView): void {
   const mine = mineOf(view);
@@ -217,10 +260,12 @@ function stageTable(view: SittingView, was: SittingView): void {
   if (!mine || !run) return;
   const fought = view.stage.at === "fight" && mine.place === null && view.run ? foughtOf(view.run) : null;
   if (view.run && fought) {
-    if (playingNow(S.screen, playbackOf(view.run, fought, S.runs).key)) return;
-    fightBegins(view);
-    return go({ e: "sit", run, runs: S.runs });
+    const key = playbackKey(view.run, fought, S.runs);
+    if (playingNow(S.screen, key)) return;
+    startLiveFight(view, run, key, fought.setup);
+    return;
   }
+  L.pendingFight = "";
   if (S.screen.at === "fight" || S.screen.at === "after") {
     sayPaid(view);
     return go({ e: "sit", run, runs: S.runs });
@@ -287,7 +332,13 @@ export function enterTable(started = false): void {
   if (!line || !sitAt()) return;
   L.coinsAt ??= balance().coins;
   L.asks?.closePages();
-  go({ e: "sit", run: shownRun(line.view), runs: S.runs });
+  const run = shownRun(line.view);
+  const fought = line.view.stage.at === "fight" && line.view.run ? foughtOf(line.view.run) : null;
+  if (run && line.view.run && fought && !cachedSummary(fought.setup) && L.scope) {
+    startLiveFight(line.view, run, playbackKey(line.view.run, fought, S.runs), fought.setup);
+  } else {
+    go({ e: "sit", run, runs: S.runs });
+  }
   if (started) showBanner(line.view);
   renderLive(line.view, null);
   papers(line.view);
@@ -295,6 +346,7 @@ export function enterTable(started = false): void {
 
 /** What is put away as the member steps back from the live table to the front page. */
 function steppedAway(): void {
+  L.pendingFight = "";
   ownFirst();
   markTable(null);
   hidePaper();
@@ -309,6 +361,7 @@ function steppedAway(): void {
 /** Builds what a live table adds round the table, and keeps it in step. */
 export function openLive(scope: Scope, asks: LiveAsks): void {
   L.asks = asks;
+  L.scope = scope;
   buildHud(scope, { view: liveView, scouting, scout: scoutTo });
   buildReady();
   buildRing({

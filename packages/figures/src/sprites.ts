@@ -12,7 +12,7 @@
  * people all the same.
  */
 import { CORAL, GOLD, GREEN, INK, SKY } from "@sequoia-leaf/kit/palette.ts";
-import { bitmap, flipped, outlined, rgb } from "@sequoia-leaf/kit/pix.ts";
+import { bitmap, flipped, outlined } from "@sequoia-leaf/kit/pix.ts";
 import { bake as walking, type Body, NOBODY, paintSkin } from "@sequoia-leaf/kit/skin.ts";
 import { type Ctx, makeCanvas, must } from "@sequoia-leaf/kit/util.ts";
 import type { Catalog } from "@sequoia-leaf/raid/content/catalog.ts";
@@ -39,9 +39,11 @@ import {
   SWING_PICTURES,
   type SwingPicture,
 } from "./figures.ts";
+import { reEdged, surface, tinted, tipped, turnedOver } from "./gpu.ts";
 import { FOREST_TONES, PAL, SUMMON_TONES, TIER_TONES, type Tones } from "./pal.ts";
 import { handOf, REST, RIG, rigPic, type Stance } from "./rig.ts";
 import { inHandOf, type Swing } from "./tools.ts";
+const drawMode = { cpu: 0 };
 
 export type Pose = "idle" | "cast" | "fallen";
 
@@ -90,68 +92,6 @@ function rear(rows: readonly string[], at: number): readonly string[] {
   const row = rows[Math.min(Math.max(at, 0), rows.length - 1)] ?? "";
   const i = Math.min(Math.max(at, 0), rows.length - 1);
   return [...rows.slice(0, i), row, ...rows.slice(i)];
-}
-
-/** Every solid pixel of a picture in one colour. */
-function tinted(src: HTMLCanvasElement, colour: string): HTMLCanvasElement {
-  const { c, g } = makeCanvas(src.width, src.height);
-  g.drawImage(src, 0, 0);
-  const img = g.getImageData(0, 0, c.width, c.height);
-  const [r, gg, b] = rgb(colour);
-  for (let i = 0; i < img.data.length; i += 4) {
-    if ((img.data[i + 3] ?? 0) < 40) continue;
-    img.data[i] = r;
-    img.data[i + 1] = gg;
-    img.data[i + 2] = b;
-    img.data[i + 3] = 255;
-  }
-  g.putImageData(img, 0, 0);
-  return c;
-}
-
-/** The same picture with its edge (every solid pixel beside a clear one) in another colour. */
-function reEdged(src: HTMLCanvasElement, colour: string): HTMLCanvasElement {
-  const { c, g } = makeCanvas(src.width, src.height);
-  g.drawImage(src, 0, 0);
-  const img = g.getImageData(0, 0, c.width, c.height);
-  const solid = (x: number, y: number): boolean =>
-    x >= 0 && y >= 0 && x < c.width && y < c.height && (img.data[(y * c.width + x) * 4 + 3] ?? 0) >= 40;
-  const [r, gg, b] = rgb(colour);
-  const edge: number[] = [];
-  for (let y = 0; y < c.height; y++)
-    for (let x = 0; x < c.width; x++)
-      if (solid(x, y) && !(solid(x - 1, y) && solid(x + 1, y) && solid(x, y - 1) && solid(x, y + 1)))
-        edge.push((y * c.width + x) * 4);
-  for (const i of edge) {
-    img.data[i] = r;
-    img.data[i + 1] = gg;
-    img.data[i + 2] = b;
-  }
-  g.putImageData(img, 0, 0);
-  return c;
-}
-
-/** A picture turned a quarter round, the way a carved figure tips over. */
-function tipped(src: HTMLCanvasElement, left: boolean): HTMLCanvasElement {
-  const { c, g } = makeCanvas(src.height, src.width);
-  if (left) {
-    g.translate(0, src.width);
-    g.rotate(-Math.PI / 2);
-  } else {
-    g.translate(src.height, 0);
-    g.rotate(Math.PI / 2);
-  }
-  g.drawImage(src, 0, 0);
-  return c;
-}
-
-/** A picture turned upside down where it lies: how one that already lies flat falls (belly up). */
-function turnedOver(src: HTMLCanvasElement): HTMLCanvasElement {
-  const { c, g } = makeCanvas(src.width, src.height);
-  g.translate(0, src.height);
-  g.scale(1, -1);
-  g.drawImage(src, 0, 0);
-  return c;
 }
 
 const edged = (c: HTMLCanvasElement): HTMLCanvasElement => outlined(c, INK);
@@ -411,7 +351,8 @@ function gilded(pic: HTMLCanvasElement): HTMLCanvasElement {
 }
 
 /** Draws a picture whose feet are `ax`, `ay` in it at `px`, `py`, bent if it is. */
-function place(g: Ctx, pic: HTMLCanvasElement, px: number, py: number, ax: number, ay: number, b?: Bend): void {
+function place(g: Ctx, raw: HTMLCanvasElement, px: number, py: number, ax: number, ay: number, b?: Bend): void {
+  const pic = surface(raw, drawMode.cpu > 0);
   if (!b || (b.sx === 0 && b.sy === 0 && b.lean === 0 && b.turn === 0)) {
     g.drawImage(pic, px - ax, py - ay);
     return;
@@ -467,16 +408,18 @@ const picturedOf = (o: Shown): Pictured =>
 function drawHeld(g: Ctx, kind: UnitKind, f: Frames, o: Shown, px: number, py: number): void {
   if (o.dark) return;
   const left = o.left ?? false;
+  const plain = drawMode.cpu > 0;
   if (rigOf(kind)) {
     const stance = o.act ?? { ...(o.pose === "cast" ? CASTING : REST), left };
     const held = inHandOf(kind, o.holds ?? 0, stance.arm >= 8 ? "up" : "side", false);
     const hand = handOf(stance);
-    if (held) g.drawImage(held.pic, px + hand.x - held.grip[0], py + hand.y - held.grip[1]);
+    if (held) g.drawImage(surface(held.pic, plain), px + hand.x - held.grip[0], py + hand.y - held.grip[1]);
     return;
   }
   const grip = f.grips[picturedOf(o)];
   const held = grip ? inHandOf(kind, o.holds ?? 0, grip.how, left) : null;
-  if (grip && held) g.drawImage(held.pic, px - f.ax + grip.at[0] - held.grip[0], py - f.ay + grip.at[1] - held.grip[1]);
+  if (grip && held)
+    g.drawImage(surface(held.pic, plain), px - f.ax + grip.at[0] - held.grip[0], py - f.ay + grip.at[1] - held.grip[1]);
 }
 
 /** Draws a figure with its feet at `x`, `y`. */
@@ -486,7 +429,8 @@ export function drawFigure(g: Ctx, kind: UnitKind, x: number, y: number, o: Show
   const py = Math.round(y);
   if (o.alpha !== undefined) g.globalAlpha = o.alpha;
   if (o.pose === "fallen" && !o.act) {
-    g.drawImage(f.fallen, px - Math.round(f.fallen.width / 2), py - f.fallen.height + 2);
+    const fallen = surface(f.fallen, drawMode.cpu > 0);
+    g.drawImage(fallen, px - Math.round(fallen.width / 2), py - fallen.height + 2);
   } else {
     const pic = shownPic(kind, f, o);
     const bend = o.act ? undefined : o.bend;
@@ -505,7 +449,12 @@ export function drawFigure(g: Ctx, kind: UnitKind, x: number, y: number, o: Show
 export function portrait(kind: UnitKind, o: Shown = {}): HTMLCanvasElement {
   const f = framesOf(kind, o.left, o.form);
   const { c, g } = makeCanvas(f.w, f.room + 2);
-  drawFigure(g, kind, f.ax, f.tall + 1, o);
+  drawMode.cpu++;
+  try {
+    drawFigure(g, kind, f.ax, f.tall + 1, o);
+  } finally {
+    drawMode.cpu--;
+  }
   return c;
 }
 
@@ -580,19 +529,15 @@ export function drawStanding(
   base: BaseLook,
   o: Shown & { hover?: number } = {},
 ): void {
-  const c = baseOf(tonesOf(cat, kind), isBig(kind), isFigureId(kind) ? base : "plain");
+  const c = surface(baseOf(tonesOf(cat, kind), isBig(kind), isFigureId(kind) ? base : "plain"), drawMode.cpu > 0);
   g.drawImage(c, Math.round(x) - Math.floor(c.width / 2), Math.round(y) - Math.floor(c.height / 2) - 1);
   drawFigure(g, kind, x, y - 2 - (o.hover ?? 0), o);
 }
 
-// ---------- stars ----------
-
 const STAR_ROWS = ["..y..", "yyYyy", ".yYy.", ".y.y."];
-/** A star's two tones: its body and the light down its middle. */
 export type StarTones = readonly [body: string, light: string];
 const STAR_TONES: StarTones = [GOLD[1], GOLD[2]];
 const STAR_BRIGHT: StarTones = [GOLD[2], "#ffffff"];
-/** The star picture in each pair of tones asked for. */
 const STARS = new Map<string, HTMLCanvasElement>();
 function starIn([body, light]: StarTones): HTMLCanvasElement {
   const key = `${body} ${light}`;
@@ -605,7 +550,7 @@ function starIn([body, light]: StarTones): HTMLCanvasElement {
 }
 /** One to three stars in a row, centred on `x` with their feet at `y`: gold, or in `tones`, and all bright as they pop. */
 export function drawStars(g: Ctx, stars: number, x: number, y: number, bright = false, tones = STAR_TONES): void {
-  const pic = starIn(bright ? STAR_BRIGHT : tones);
+  const pic = surface(starIn(bright ? STAR_BRIGHT : tones), drawMode.cpu > 0);
   const step = pic.width - 1;
   const left = Math.round(x - (step * stars + 1) / 2);
   for (let i = 0; i < stars; i++) g.drawImage(pic, left + i * step, Math.round(y) - pic.height);
@@ -613,6 +558,11 @@ export function drawStars(g: Ctx, stars: number, x: number, y: number, bright = 
 /** The stars on a small canvas of their own, for a card. */
 export function starsPic(stars: number): HTMLCanvasElement {
   const { c, g } = makeCanvas(6 * stars + 1, 6);
-  drawStars(g, stars, c.width / 2, 6);
+  drawMode.cpu++;
+  try {
+    drawStars(g, stars, c.width / 2, 6);
+  } finally {
+    drawMode.cpu--;
+  }
   return c;
 }

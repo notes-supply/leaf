@@ -14,6 +14,7 @@ import { COLS, SEATS } from "@sequoia-leaf/raid/hex.ts";
 
 import { hexSign, lineRound, SIGN, SIGN_ALPHA } from "./art/board.ts";
 import { HEX_H, HEX_W, seatXY } from "./geometry.ts";
+import { gpuPic } from "./gpu.ts";
 
 /** The seats of the rows a figure belongs in on the member's half, by the run's catalogue, but any the room's rules close while planning. */
 export function zoneSeats(run: RunView, kind: UnitKind): number[] {
@@ -53,12 +54,12 @@ export function drawZone(
 ): void {
   if (seats.length === 0) return;
   g.globalAlpha = SIGN_ALPHA.zoneFill;
-  const face = hexSign(SIGN.zone, SIGN.zone);
+  const face = gpuPic(hexSign(SIGN.zone, SIGN.zone));
   for (const seat of seats) {
     const at = seatXY(seat);
     g.drawImage(face, ox + at.x - HEX_W / 2, oy + at.y - HEX_H / 2);
   }
   g.globalAlpha = lineAlpha(t);
-  g.drawImage(lineFor(seats), ox, oy);
+  g.drawImage(gpuPic(lineFor(seats)), ox, oy);
   g.globalAlpha = 1;
 }

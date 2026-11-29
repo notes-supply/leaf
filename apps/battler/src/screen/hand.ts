@@ -416,7 +416,8 @@ function rest(run: RunView, e: PointerEvent): void {
   const b = toBoard(e.clientX, e.clientY);
   const under = cardUnder(run, b.x, b.y);
   const own = planning() && under?.ref.startsWith("piece:");
-  if (canvas) canvas.style.cursor = own ? "grab" : under ? "help" : "default";
+  const cursor = own ? "grab" : under ? "help" : "default";
+  if (canvas && canvas.style.cursor !== cursor) canvas.style.cursor = cursor;
   const key = under?.ref ?? "";
   if (key === restKey) return;
   restKey = key;
