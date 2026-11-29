@@ -24,6 +24,7 @@
  */
 
 import { Atlas } from "./atlas.ts";
+import { compiled, link } from "./program.ts";
 import type { Scope } from "./scope.ts";
 
 /** How what is drawn joins what is under it: over it, added to its light, or cut out of it by how solid it is. */
@@ -114,18 +115,10 @@ export interface Layer {
 interface Made {
   readonly program: WebGLProgram;
   readonly buffer: WebGLBuffer;
+  readonly vao: WebGLVertexArrayObject;
   readonly view: WebGLUniformLocation | null;
   readonly disc: WebGLUniformLocation | null;
   readonly atlas: Tex;
-}
-
-/** A shader compiled, or null where the card refuses it (or is lost). */
-function shader(gl: WebGL2RenderingContext, kind: number, source: string): WebGLShader | null {
-  const s = gl.createShader(kind);
-  if (!s) return null;
-  gl.shaderSource(s, source);
-  gl.compileShader(s);
-  return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null;
 }
 
 /** A texture of a size, clear, read a pixel for a pixel. */
@@ -144,18 +137,13 @@ function texture(gl: WebGL2RenderingContext, w: number, h: number): WebGLTexture
  * The program, the boxes' buffer and how the card reads it, and the atlas's texture; or null where
  * the card will not compile or link the program, or is lost: nothing can be drawn with it.
  */
-function make(gl: WebGL2RenderingContext, atlasSize: number): Made | null {
-  const program = gl.createProgram();
+function make(gl: WebGL2RenderingContext, atlasSize: number, program = link(gl, VERTEX, FRAGMENT)): Made | null {
+  if (!program || !gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
   const buffer = gl.createBuffer();
-  const vertex = shader(gl, gl.VERTEX_SHADER, VERTEX);
-  const fragment = shader(gl, gl.FRAGMENT_SHADER, FRAGMENT);
-  if (!program || !buffer || !vertex || !fragment) return null;
-  gl.attachShader(program, vertex);
-  gl.attachShader(program, fragment);
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+  const vao = gl.createVertexArray();
+  if (!buffer || !vao) return null;
   gl.useProgram(program);
-  gl.bindVertexArray(gl.createVertexArray());
+  gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
   gl.vertexAttribPointer(0, 4, gl.FLOAT, false, BYTES, 0);
   gl.vertexAttribPointer(1, 4, gl.UNSIGNED_SHORT, false, BYTES, 16);
@@ -171,6 +159,7 @@ function make(gl: WebGL2RenderingContext, atlasSize: number): Made | null {
   return {
     program,
     buffer,
+    vao,
     view: gl.getUniformLocation(program, "uView"),
     disc: gl.getUniformLocation(program, "uDisc"),
     atlas,
@@ -190,6 +179,9 @@ const WHITE = {};
 interface Target extends Tex {
   f: WebGLFramebuffer | null;
 }
+
+const context = (c: HTMLCanvasElement) =>
+  c.getContext("webgl2", { alpha: true, antialias: false, depth: false, stencil: false });
 
 export class Painter {
   readonly #c: HTMLCanvasElement;
@@ -221,11 +213,27 @@ export class Painter {
    * program. `sc` holds its listening.
    */
   static open(c: HTMLCanvasElement, sc: Scope): Painter | null {
-    const gl = c.getContext("webgl2", { alpha: true, antialias: false, depth: false, stencil: false });
+    const gl = context(c);
+    return gl && Painter.#finish(c, sc, gl, link(gl, VERTEX, FRAGMENT));
+  }
+
+  static async opening(c: HTMLCanvasElement, sc: Scope): Promise<Painter | null> {
+    const gl = context(c);
     if (!gl) return null;
+    const program = link(gl, VERTEX, FRAGMENT);
+    if (program) await compiled(gl, program, sc);
+    return Painter.#finish(c, sc, gl, program);
+  }
+
+  static #finish(
+    c: HTMLCanvasElement,
+    sc: Scope,
+    gl: WebGL2RenderingContext,
+    program: WebGLProgram | null,
+  ): Painter | null {
     const most = Math.min(ATLAS.most, Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || ATLAS.first);
     const atlas = new Atlas<object>(ATLAS.first, most);
-    const made = make(gl, atlas.size);
+    const made = make(gl, atlas.size, program);
     return made ? new Painter(c, gl, sc, atlas, made) : null;
   }
 

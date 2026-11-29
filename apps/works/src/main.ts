@@ -31,7 +31,7 @@ import { must, type Pt } from "@sequoia-leaf/kit/util.ts";
 import { stepFlights, stepWalkers } from "./actors.ts";
 import { noteArrivals } from "./arrivals.ts";
 import { TILE } from "./art/belts.ts";
-import { makeArt } from "./art/index.ts";
+import { openArt } from "./art/index.ts";
 import { ease, inset, inView, look, pan, resize, setCamera, setZoom, zoomSteps } from "./camera.ts";
 import { callers, capstones, handOver, onNews } from "./events.ts";
 import { arrive } from "./figure/you.ts";
@@ -110,6 +110,20 @@ function measure(): void {
   inset.top = track.width > window.innerWidth * 0.6 ? Math.max(top.bottom, track.bottom, study.bottom) : top.bottom;
   // A visit has nothing along the bottom.
   inset.bottom = S.visiting ? 0 : Math.max(0, window.innerHeight - hand.top);
+}
+
+/** All parts resized by one layout are measured together, after the observer has delivered them. */
+function watchSize(held: ReturnType<typeof scope>): void {
+  let pending = false;
+  const changed = (): void => {
+    if (pending) return;
+    pending = true;
+    held.frame(() => {
+      pending = false;
+      measure();
+    });
+  };
+  for (const id of MEASURED) held.observe($(id), "size", changed);
 }
 
 /**
@@ -210,10 +224,10 @@ async function boot(): Promise<Page | null> {
   // review page handed one in.
   const me = S.alone ? { id: "", name: "" } : await opened(params);
   if (!me) return null;
-  const art = makeArt(S.world.land);
+  const [graphics, art] = await Promise.all([openPicture(scope(), cannotDraw), openArt(S.world.land, scope())]);
 
   // The yard's picture, shown small and enlarged by the page; over it, the words, which also take every press.
-  if (!openPicture(scope(), cannotDraw)) return cannotDraw();
+  if (!graphics) return cannotDraw();
   document.body.prepend(picture);
   const canvas = must(document.querySelector<HTMLCanvasElement>("#words"), "canvas");
   const ctx = must(canvas.getContext("2d"), "2d context");
@@ -259,13 +273,12 @@ async function boot(): Promise<Page | null> {
   setCamera(picture, art.ground);
   setZoom(screen.zoom);
   fit();
-  // The dock's height is only known once it has been laid out with its tools in it.
-  measure();
+
   if (!arrive(me, art.ground)) look(home().x, home().y, true);
   const held = scope();
   held.on(window, "resize", fit);
   // The dock grows a row when the story opens more tools than fit: everything over it moves up.
-  for (const id of MEASURED) held.observe($(id), "size", measure);
+  watchSize(held);
 
   // ---------- the clock ----------
 

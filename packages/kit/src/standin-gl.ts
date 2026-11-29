@@ -116,7 +116,7 @@ export class FakeCard {
       isContextLost: () => this.#lost,
       getParameter: (name: string) => (name === "MAX_TEXTURE_SIZE" ? this.most : 0),
       getShaderParameter: () => this.refuses !== "compile",
-      getProgramParameter: () => this.refuses !== "link",
+      getProgramParameter: () => this.refuses === null,
       createShader: () => ({}),
       createProgram: () => ({}),
       createBuffer: () => ({}),

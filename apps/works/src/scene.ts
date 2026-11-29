@@ -121,8 +121,8 @@ export const wipe = (): void => {
  * to draw, and nothing can be drawn. `sc` holds its listening for the card taking everything back,
  * and giving it back; `broken` is told if it comes back refusing to draw, and nothing is drawn again.
  */
-export function openPicture(sc: Scope, broken: () => void): boolean {
-  const p = Painter.open(picture, sc);
+export async function openPicture(sc: Scope, broken: () => void): Promise<boolean> {
+  const p = await Painter.opening(picture, sc);
   if (!p) return false;
   p.restored(wipe);
   p.broken(broken);
