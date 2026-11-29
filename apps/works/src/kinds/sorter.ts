@@ -17,7 +17,7 @@ export const keepsRight = (p: Piece): boolean => p.kind === SORTER && p.first ==
 export const sortSide = (y: Yard, i: number): Dir => (sendsRight(y, i) ? RIGHT : LEFT)[dirAt(y, i)];
 
 export const sorter: KindPage = {
-  picture: ({ m, sorter: tops }, grade, carrying) => meeting(m, arms(2, 0, 1, 2), tops(0, carrying), grade),
+  picture: ({ sorter: tops }, grade, carrying) => meeting(arms(2, 0, 1, 2), tops(0, carrying), grade),
   top: (art, y, i, d, right) =>
     y === null ? art.sorter(d, NONE, right) : art.sorter(d, y.set[i] ?? NONE, sendsRight(y, i)),
   // It takes in from behind and sends ahead, and the one thing it is set to, to its side.

@@ -28,6 +28,7 @@ import {
   isFilled,
   isItem,
   type Kind,
+  LINED,
   litAt,
   litOf,
   NONE,
@@ -47,10 +48,10 @@ import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
 import { clamp, type Ctx, makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { walkers } from "./actors.ts";
-import { ALONG, beltTile, MARCH, marksOf, PAINTS, ride, STEPS, TILE, woodOf } from "./art/belts.ts";
+import { ALONG, beltTile, MARCH, PAINTS, ride, STEPS, TILE, woodOf } from "./art/belts.ts";
 import { BEYOND, type Box, glint, type Ground } from "./art/ground.ts";
 import type { Art } from "./art/index.ts";
-import { DEPOT as DEPOT_ART, lookOf } from "./art/machines.ts";
+import { DEPOT as DEPOT_ART, hoodOf, lookOf } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
 import { depotOf, depotWears } from "./art/spark.ts";
 import { aimBox, boxIn, drawnFrom, heldIn, markCovers, pointersOn } from "./big.ts";
@@ -446,7 +447,7 @@ function piece(
  */
 function wear(art: Art, page: KindPage, k: number, c: number, head: number): void {
   const { i, x, top, cx, z, a, real } = onTile;
-  const pip = art.m.pips[onTile.grade - 2];
+  const pip = LINED[k] === 1 ? undefined : art.m.pips[onTile.grade - 2];
   if (pip) put(pip, x, top, z + 0.55, a);
   if (page.pointer) pointersOn(art, onTile, k, page.pointer === "holding", onTile.ghost > 0 || S.picked === i);
   if (!real) return;
@@ -538,11 +539,9 @@ function inHand(f: Frame, grp: Group): void {
         const d = p.dir;
         const a = draws(k) ? armsAt(yard, i) : 0;
         const grade = yard.grade[i] ?? 0;
-        if (a !== 0) g.pic(beltTile(a, d, 0, woodOf(grade), yard.tint[i] ?? 0, marksOf(grade)), x, top);
+        if (a !== 0) g.pic(beltTile(a, d, 0, woodOf(grade), yard.tint[i] ?? 0), x, top);
         const over = pageOf(k)?.top?.(art, yard, i, d, false);
         if (over) g.pic(over, x, top);
-        const pip = over ? art.m.pips[grade - 2] : undefined;
-        if (pip) g.pic(pip, x, top);
         piece(art, yard, i, k, d, grade, yard.span[i] ?? 0, p.open ?? true, x, top, now, 1);
       }
     }
@@ -736,7 +735,7 @@ function flatLayer(f: Frame): void {
       if (a === 0 || k === NONE) continue;
       const grade = w.grade[i] ?? 0;
       // Its tile at this step of its grade's march.
-      const tile = beltTile(a, dirAt(w, i), steps[grade] ?? step, woodOf(grade), w.tint[i] ?? 0, marksOf(grade));
+      const tile = beltTile(a, dirAt(w, i), steps[grade] ?? step, woodOf(grade), w.tint[i] ?? 0);
       g.pic(tile, tx * TILE - cx, ty * TILE - cy);
       if (pageOf(k)?.top) topped[tops++] = i;
     }
@@ -783,7 +782,7 @@ function flatLayer(f: Frame): void {
       }
     }
   // Over what is carried: the arrowheads, the joiners' tops and the sorters' boards (a splitter's, on
-  // its ways that lead somewhere), and over each its grade's mark, as a belt wears it in its tile.
+  // its ways that lead somewhere).
   for (let n = 0; n < tops; n++) {
     const i = topped[n] ?? 0;
     const x = (i % land.w) * TILE - cx;
@@ -794,7 +793,6 @@ function flatLayer(f: Frame): void {
     };
     if (page?.laid) page.laid(art, w, i, dirAt(w, i), L.arms[i] ?? 0, lay);
     else lay(page?.top?.(art, w, i, dirAt(w, i), false));
-    lay(art.m.tilePips[(w.grade[i] ?? 0) - 2]);
   }
   for (let k = 0; k < laps; k++) {
     const over = lapping[k];
@@ -1015,17 +1013,12 @@ function marksLayer(f: Frame): void {
       const x = leg.x * TILE - cx;
       const y = leg.y * TILE - cy;
       if (!leg.tunnel)
-        g.pic(
-          beltTile(straight(leg.dir), leg.dir, steps[leg.grade] ?? step, woodOf(leg.grade), 0, marksOf(leg.grade)),
-          x,
-          y,
-          0.8,
-        );
+        g.pic(beltTile(straight(leg.dir), leg.dir, steps[leg.grade] ?? step, woodOf(leg.grade), 0), x, y, 0.8);
       else {
         // Its far mouth comes up `span + 1` tiles ahead.
         const far = (leg.span + 1) * TILE;
-        const near = art.m.hood[lookOf(leg.grade)]?.[leg.dir];
-        const out = art.m.hood[lookOf(leg.grade)]?.[BACK[leg.dir]];
+        const near = art.m.hood[hoodOf(leg.grade)]?.[leg.dir];
+        const out = art.m.hood[hoodOf(leg.grade)]?.[BACK[leg.dir]];
         if (near) g.pic(near.c, x + 8 - near.ax, y + TILE + 1 - near.ay, 0.8);
         if (out && leg.span > 0)
           g.pic(out.c, x + DX[leg.dir] * far + 8 - out.ax, y + DY[leg.dir] * far + TILE + 1 - out.ay, 0.8);
@@ -1034,7 +1027,7 @@ function marksLayer(f: Frame): void {
     for (const turn of S.run.turns) {
       const grade = w.grade[turn.y * land.w + turn.x] ?? 1;
       g.pic(
-        beltTile(straight(turn.dir), turn.dir, steps[grade] ?? step, woodOf(grade), 0, marksOf(grade)),
+        beltTile(straight(turn.dir), turn.dir, steps[grade] ?? step, woodOf(grade), 0),
         turn.x * TILE - cx,
         turn.y * TILE - cy,
         0.8,
@@ -1062,11 +1055,9 @@ function marksLayer(f: Frame): void {
       const page = pageOf(tool);
       if (page?.aimArms) {
         const a = page.aimArms(S.dir, S.right);
-        g.pic(beltTile(a, S.dir, steps[grade] ?? step, woodOf(grade), 0, marksOf(grade)), x, y, 0.8);
+        g.pic(beltTile(a, S.dir, steps[grade] ?? step, woodOf(grade), 0), x, y, 0.8);
         const top = page.top?.(art, null, -1, S.dir, S.right);
         if (top) g.pic(top, x, y, 0.8);
-        const pip = top ? art.m.pips[grade - 2] : undefined;
-        if (pip) g.pic(pip, x, y, 0.8);
       }
       piece(art, w, on.y * land.w + on.x, tool, S.dir, grade, 1, true, x, y, now, bad ? 0.5 : 0.8);
       const far = S.aim.far ?? -1;

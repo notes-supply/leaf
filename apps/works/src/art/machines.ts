@@ -8,7 +8,6 @@ import { BARK, CREAM, GOLD, GREEN, INK, PAPER, SKY, STONE, WATER } from "@sequoi
 import { bitmap, ell, flipped, outlined, paint, R, rgb, shingles } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, hash, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-import { STUDS_AT, studStyle } from "./belts.ts";
 import { starClad } from "./grade4.ts";
 import { type Hat, HATS } from "./hats.ts";
 import { bm, CLAY, DARK, IRON, PAL, spr, type Sprite } from "./pal.ts";
@@ -1004,12 +1003,10 @@ export interface Machines {
   fenceDown: Sprite;
   /**
    * The mark every piece of the second grade wears in the top-left corner of its tile, the two of the
-   * third and the three of the fourth: pips[0], pips[1] and pips[2]. A belt has the same mark as part of its tile (`belts.ts`); a
-   * splitter, joiner or sorter has it laid over its arrowheads or its board.
+   * third and the three of the fourth: pips[0], pips[1] and pips[2]. Lines wear none: their look
+   * tells their grade.
    */
   pips: Canvas[];
-  /** The same marks, each on a tile of its own and clear but for it: laid over many tiles in one go. */
-  tilePips: Canvas[];
 }
 
 /**
@@ -1017,6 +1014,8 @@ export interface Machines {
  * a tunnel and a gatherer, the only kinds with a fourth grade that have looks, dark iron with lilac.
  */
 export const lookOf = (grade: number): number => (grade >= 4 ? 3 : grade >= 3 ? 2 : grade >= 2 ? 1 : 0);
+/** A tunnel's hood: as `lookOf` to grade III, iron and brass through grade VII, dark iron and lilac from VIII, as its belt's look (`woodOf`). */
+export const hoodOf = (grade: number): number => (grade >= 8 ? 3 : lookOf(Math.min(grade, 3)));
 /** The three looks, as the grades they are drawn from. */
 const LOOKS = [1, 2, 3] as const;
 /**
@@ -1025,12 +1024,21 @@ const LOOKS = [1, 2, 3] as const;
  * belt's tile and every other graded piece use the same.
  */
 export const PIP = { rows: ["kkkk", "kyok", "kook", "kkkk"] } as const;
-/** The mark of a grade (`marks` 1..8, for grades 2..9) as a small picture, matching `belts.ts`'s `studStyle`. */
+/**
+ * Where each of a grade's studs stands in its mark, from its corner: side by side for the second and
+ * third, and the fourth's third under the first, so the mark is no wider than the third's and hides
+ * no more of a gatherer's hat.
+ */
+const STUDS_AT: readonly (readonly [number, number])[] = [
+  [0, 0],
+  [3, 0],
+  [0, 3],
+];
+/** The mark of a grade (`marks` studs, 1 to 3, for grades II to IV) as a small picture. */
 function pips(marks: number): Canvas {
-  const { count, hi, lo } = studStyle(marks);
-  const at = STUDS_AT.slice(0, count);
+  const at = STUDS_AT.slice(0, marks);
   const { c, g } = makeCanvas(4 + Math.max(...at.map(([x]) => x)), 4 + Math.max(...at.map(([, y]) => y)));
-  for (const [x, y] of at) g.drawImage(bitmap(PIP.rows, { k: INK, y: hi, o: lo }), x, y);
+  for (const [x, y] of at) g.drawImage(bitmap(PIP.rows, { k: INK, y: GOLD[1], o: GOLD[0] }), x, y);
   return c;
 }
 
@@ -1075,11 +1083,6 @@ export function makeMachines(): Machines {
     gate: gate(),
     fenceAcross: fence(true),
     fenceDown: fence(false),
-    pips: [1, 2, 3, 4, 5, 6, 7, 8].map(pips),
-    tilePips: [1, 2, 3, 4, 5, 6, 7, 8].map((marks) => {
-      const { c, g } = makeCanvas(16, 16);
-      g.drawImage(pips(marks), 0, 0);
-      return c;
-    }),
+    pips: [1, 2, 3].map(pips),
   };
 }

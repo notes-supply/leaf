@@ -260,7 +260,7 @@ export function makeArt(land: Land): Art {
     sign: signMaker(),
     notes: boardNotes(),
     sorter,
-    waysIn: meeting(m, arms(2, 2, 1, 1), headsOn(m, [0, 2]), 1),
+    waysIn: meeting(arms(2, 2, 1, 1), headsOn(m, [0, 2]), 1),
     icon: icons({ m, item, sorter, depot: bm(DEPOT_PIC, 0, 0).c }),
   };
 }

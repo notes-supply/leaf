@@ -57,7 +57,7 @@ function splitterArms(y: Yard, i: number): Arms {
 }
 
 export const splitter: KindPage = {
-  picture: ({ m }, grade) => meeting(m, arms(2, 2, 1, 2), m.splitter[0], grade),
+  picture: ({ m }, grade) => meeting(arms(2, 2, 1, 2), m.splitter[0], grade),
   // It lies flat with the floor; the way it puts first wears a flag, standing in that way's arrowhead.
   draw(art, y, at) {
     const side = firstSide(y, at.i);

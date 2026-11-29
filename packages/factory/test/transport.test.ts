@@ -15,7 +15,7 @@ const INGOT = F.item("ingot");
 const GEAR = F.item("gear");
 
 /** All 9 belt grades and their exact items/min rates. */
-const EXPECTED_RATES = [150, 200, 300, 450, 600, 900, 1200, 1800, 2400] as const;
+const EXPECTED_RATES = [150, 225, 300, 450, 600, 900, 1200, 1800, 2400] as const;
 
 /** A tier-9 bare yard (all 9 belt grades + deep/wide tunnels unlocked), depot middle at (36, 8). */
 function topYard(): F.Yard {
@@ -459,7 +459,7 @@ describe("closed belt loops at low and high grades", () => {
 });
 
 describe("v14 save format, v13 migration, and live-vs-fresh determinism", () => {
-  test("a v13 save with grade 4 lines promotes them to grade 5 (600/min) while keeping grade 4 gatherers at grade 4", () => {
+  test("a v13 save with grade 4 lines (600/min, the Star look) reads them as grade 8, the Star look now, while grade 4 gatherers stay at grade 4", () => {
     const y = topYard();
     must(y, { do: "build", kind: "belt", x: 4, y: 8, dir: 0, grade: 4 });
     must(y, { do: "build", kind: "splitter", x: 5, y: 8, dir: 0, grade: 4 });
@@ -479,7 +479,7 @@ describe("v14 save format, v13 migration, and live-vs-fresh determinism", () => 
     expect(as14?.grade[F.at(y, 5, 8)]).toBe(4);
     expect(as14?.grade[F.at(y, 6, 8)]).toBe(4);
     expect(as14?.prog[F.at(y, 4, 8)]).toBe(15);
-    // Decoded as v13, grade 4 lines promote to grade 5 (600/min)
+    // Decoded as v13, grade 4 lines go to grade 8 (1,800/min, drawn as old grade 4 was)
     const as13 = F.decode(JSON.stringify({ ...rec, v: F.FOURTH }), y.land);
     if (!as13) throw new Error("v13 did not decode");
     expect([
@@ -488,9 +488,9 @@ describe("v14 save format, v13 migration, and live-vs-fresh determinism", () => 
       as13.grade[F.at(as13, 6, 8)],
       as13.grade[F.at(as13, 9, 8)],
       as13.prog[F.at(as13, 4, 8)],
-    ]).toEqual([5, 5, 5, 5, 15]);
+    ]).toEqual([8, 8, 8, 8, 15]);
     const printGrades = F.piecesOf(as13.blueprints[0]?.pieces ?? new Uint8Array()).map((p) => p.grade);
-    expect(printGrades).toEqual([5, 5, 5]);
+    expect(printGrades).toEqual([8, 8, 8]);
   });
 
   test("high-speed grade 6..9 yard with tunnels, splitters, joiners, sorters, and wide-mouth sideloading ticks identically live vs fresh", () => {

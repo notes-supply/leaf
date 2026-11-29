@@ -23,7 +23,7 @@ export const ACROSS = 24;
  */
 export const GRADES = [
   { pace: 1, price: 1, carry: 6, linePrice: 1, draw: 1 },
-  { pace: 1.5, price: 3, carry: 8, linePrice: 2, draw: 1.5 },
+  { pace: 1.5, price: 3, carry: 9, linePrice: 2, draw: 1.5 },
   { pace: 2, price: 8, carry: 12, linePrice: 4, draw: 2 },
   { pace: 2.5, price: 20, carry: 18, linePrice: 8, draw: 3 },
   { pace: 2.5, price: 20, carry: 24, linePrice: 15, draw: 3 },

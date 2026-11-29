@@ -293,6 +293,19 @@ function fullV14(): F.Yard {
   const crateRow = F.holderOf(y, F.at(y, ...xyOf(y, 1, 4)));
   F.put(y.holders, crateRow, PLANK);
   y.holders.out[F.holderOf(y, F.at(y, ...xyOf(y, 0, 4)))] = F.item("tool");
+  // A piece with each part a version 14 yard of play keeps (its line goals let it build grade 4).
+  for (const [dx, name] of [
+    [-6, "work"],
+    [-4, "making"],
+    [-2, "turn"],
+    [6, "fuel"],
+  ] as const) {
+    const part = PART_CASES.find((c) => c.name === name);
+    if (!part) throw new Error(`no part ${name}`);
+    stood(y, part.kind, dx, 7);
+    const i = F.at(y, ...xyOf(y, dx, 7));
+    part.set?.(y, i, F.holderOf(y, i));
+  }
   return y;
 }
 

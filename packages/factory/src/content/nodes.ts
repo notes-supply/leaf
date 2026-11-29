@@ -247,6 +247,7 @@ export const NODES: readonly NodeInfo[] = [
     say: "The lines squeak. It is mostly the gnomes. The wax comes in hampers.",
     want: { hamper: 80 },
     unlocks: { grades: { belt: 3, tunnel: 3, splitter: 3, joiner: 3, sorter: 3 } },
+    needs: ["rollers"],
   },
   {
     id: "rakes",
@@ -354,11 +355,12 @@ export const NODES: readonly NodeInfo[] = [
     id: "brassfittings",
     tier: 4,
     kind: "project",
-    title: "Iron rollers for the lines",
+    title: "Brass rollers for the lines",
     from: "The gnomes",
-    say: "Iron rollers and brass rails. The gnomes have tried the rollers already. On themselves.",
+    say: "Brass rollers and brass rails. The gnomes have tried the rollers already. On themselves.",
     want: { lantern: 150, gear: 300 },
     unlocks: { grades: { belt: 5, tunnel: 5, splitter: 5, joiner: 5, sorter: 5, gatherer: 3 } },
+    needs: ["gearedlines"],
   },
   {
     id: "shelves",

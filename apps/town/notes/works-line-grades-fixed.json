@@ -1,0 +1,20 @@
+{
+  "id": "works-line-grades-fixed",
+  "at": "2026-11-29T14:30Z",
+  "title": "Works lines: old looks back, grades unlock in order",
+  "lines": [
+    "Lines of grades 1, 2 and 3 look as they did before today. Grades 4 to 9 each have a rail colour of their own. Lines no longer have dots in the corner.",
+    "Each line grade now needs the grade below it. You can only build a grade once its own project or research is done."
+  ],
+  "more": [
+    {
+      "head": "What changed",
+      "points": [
+        "Grade 2 lines carry 225 items a minute again, as they did before today.",
+        "If you had a higher line grade done, every grade below it is now done too. Anything you had given toward those is back in your depot.",
+        "Brass fittings now needs Geared lines. Geared lines needs Wax for the lines, which needs Planed boards.",
+        "Tunnels of grades 4 to 7 keep the iron hood. Grades 8 and 9 have the Star hood."
+      ]
+    }
+  ]
+}

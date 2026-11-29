@@ -127,6 +127,9 @@ describe("a yard kept before splitters, joiners and sorters had grades", () => {
 
   test("with grade V belts unlocked, at grade V; and one kept in a blueprint at the grade of the belts kept with it", () => {
     const y = line();
+    // Brass fittings needs Geared lines, research done before it.
+    y.done.push(F.goal("gearedlines"));
+    F.reopen(y);
     for (const node of ["brassfittings"]) {
       must(y, { do: "take", node });
       const g = y.hand;
