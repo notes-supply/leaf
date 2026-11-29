@@ -18,6 +18,8 @@ import { pool } from "./platform.ts";
 
 /** How often a checkpoint is asked for: how long a commit may wait to be safe from the machine stopping. */
 const EVERY = Duration.seconds(1);
+/** How long a checkpoint has to answer: far longer than any takes, so only a worker that hangs is cut off. */
+const ANSWERS_IN = Duration.seconds(30);
 /** How long Leaf waits after a checkpoint that failed before it asks for another: its log line says so. */
 const AFTER_FAILING = Duration.minutes(1);
 /** How long the log may grow, in pages of 4 KiB, before Leaf's own connection checkpoints it: 16 MiB, four times SQLite's own. */
@@ -46,6 +48,8 @@ export const checkpointsOf = (database: string) =>
     Effect.gen(function* () {
       const client = yield* RpcClient.make(Checkpointing);
       const once = client.Checkpoint().pipe(
+        // A worker that does not answer is a checkpoint that failed: said, and asked again.
+        Effect.timeout(ANSWERS_IN),
         Effect.timed,
         Effect.flatMap(([took, { log, copied }]) =>
           Effect.all([

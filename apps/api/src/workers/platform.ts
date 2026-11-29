@@ -5,12 +5,16 @@
  * ended) fails what was asked of it, and the pool puts another in its place. Bun's own platform
  * hears a worker's errors only, so one that exits leaves what it was asked waiting for good.
  *
+ * This is the one module of Leaf's server that listens to a worker's own events (the lint's
+ * `raw-browser` is off for it, as for the pages' `scope.ts`): each listener is on the worker in the
+ * turn it is made in, and taken off as its scope closes.
+ *
  * A worker runs the module at its address in a thread of its own, from the same files the serving
  * thread runs: the image's, which nothing changes while Leaf runs; in development a change to them
  * starts Leaf again (`bun --watch`), workers and all.
  */
 import { BunWorkerRunner } from "@effect/platform-bun";
-import { Deferred, Effect, Exit, Layer, Option, Scope, Stream } from "effect";
+import { Deferred, Effect, Exit, Layer, Scope } from "effect";
 import { RpcClient, RpcServer } from "effect/rpc";
 import { Worker } from "effect/workers";
 import { WorkerError, WorkerUnknownError } from "effect/workers/WorkerError";
@@ -18,50 +22,46 @@ import { WorkerError, WorkerUnknownError } from "effect/workers/WorkerError";
 /** How long a worker told to stop has before it is ended: well inside Leaf's own two seconds to stop (`main.ts`). */
 const STOPPING_MS = 1000;
 
-/** The first of an event target's events of a kind, waited for in a scope that lets go of the listener. */
-const first = <A = unknown>(target: globalThis.Worker, type: string) =>
-  Stream.runHead(Stream.fromEventListener<A>(target, type));
-
 /** Bun's workers as Effect's workers run them, each one failing what it was asked once it stops. */
 const platform = Worker.makePlatform<globalThis.Worker>()({
-  setup: ({ scope, worker }) =>
-    Effect.gen(function* () {
-      const closed = Deferred.makeUnsafe<void>();
-      // A worker's first word is that it is ready (Effect's `[0]`): until then it hears nothing.
-      const ready = Deferred.makeUnsafe<void>();
-      yield* Effect.forkIn(Effect.andThen(first(worker, "close"), Deferred.done(closed, Exit.void)), scope);
-      yield* Effect.forkIn(Effect.andThen(first(worker, "message"), Deferred.done(ready, Exit.void)), scope);
-      // Told to stop (Effect's own message for it), and ended if it has not stopped in time; one not
-      // ready yet would not hear it, and has done nothing to finish: it is ended at once.
-      yield* Scope.addFinalizer(
-        scope,
-        Effect.suspend(() => {
-          if (!Deferred.isDoneUnsafe(ready)) return Effect.sync(() => worker.terminate());
-          // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a worker's postMessage takes no origin
-          worker.postMessage([1]);
-          return Deferred.await(closed);
-        }).pipe(
-          Effect.interruptible,
-          Effect.timeout(STOPPING_MS),
-          Effect.catchCause(() => Effect.sync(() => worker.terminate())),
-        ),
-      );
-      return worker;
-    }),
+  // Every listener is on the worker before this thread's turn ends, as in Effect's own platform:
+  // a worker's first word (that it is ready) and its stopping are heard however soon they come.
+  setup: ({ scope, worker }) => {
+    const closed = Deferred.makeUnsafe<void>();
+    // A worker's first word is that it is ready (Effect's `[0]`): until then it hears nothing.
+    const heard = { ready: false };
+    worker.addEventListener("close", () => void Deferred.doneUnsafe(closed, Exit.void), { once: true });
+    worker.addEventListener("message", () => void (heard.ready = true), { once: true });
+    // Told to stop (Effect's own message for it), and ended if it has not stopped in time; one not
+    // ready yet would not hear it, and has done nothing to finish: it is ended at once.
+    const stop = Effect.suspend(() => {
+      if (!heard.ready) return Effect.sync(() => worker.terminate());
+      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a worker's postMessage takes no origin
+      worker.postMessage([1]);
+      return Deferred.await(closed);
+    }).pipe(
+      Effect.interruptible,
+      Effect.timeout(STOPPING_MS),
+      Effect.catchCause(() => Effect.sync(() => worker.terminate())),
+    );
+    return Effect.as(Scope.addFinalizer(scope, stop), worker);
+  },
   listen: ({ deferred, emit, port, scope }) => {
     const fail = (message: string, cause: unknown) =>
-      Deferred.fail(deferred, new WorkerError({ reason: new WorkerUnknownError({ message, cause }) }));
-    const messages = Stream.fromEventListener<MessageEvent>(port, "message");
-    const errors = Effect.flatMap(first<ErrorEvent>(port, "error"), (event) =>
-      fail("The worker failed", Option.getOrUndefined(Option.map(event, (error) => error.error ?? error.message))),
-    );
-    return Effect.all(
-      [
-        Stream.runForEach(messages, (event) => Effect.sync(() => emit(event.data))),
-        errors,
-        Effect.andThen(first(port, "close"), fail("The worker stopped", null)),
-      ].map((listening) => Effect.forkIn(listening, scope)),
-      { discard: true },
+      void Deferred.doneUnsafe(deferred, new WorkerError({ reason: new WorkerUnknownError({ message, cause }) }));
+    const onMessage = (event: MessageEvent) => emit(event.data);
+    const onError = (event: ErrorEvent) => fail("The worker failed", event.error ?? event.message);
+    const onClose = () => fail("The worker stopped", null);
+    port.addEventListener("message", onMessage);
+    port.addEventListener("error", onError);
+    port.addEventListener("close", onClose);
+    return Scope.addFinalizer(
+      scope,
+      Effect.sync(() => {
+        port.removeEventListener("message", onMessage);
+        port.removeEventListener("error", onError);
+        port.removeEventListener("close", onClose);
+      }),
     );
   },
 });

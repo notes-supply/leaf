@@ -40,8 +40,16 @@ describe("Leaf's workers", () => {
       for (let k = 0; k < 50; k++)
         // oxlint-disable-next-line no-await-in-loop -- one write after another, each its own commit
         await leaf.query((sql) => sql`INSERT INTO awards (player_id, id, at) VALUES (${`p${k}`}, 'a', ${k})`);
-      await Bun.sleep(1500);
-      const metrics = await leaf.metrics();
+      // The worker's start and the disk take what they take: asked until a checkpoint has copied the log, for ten seconds at most.
+      const copied = /^leaf_database_checkpoint_seconds_count [1-9][\s\S]*^leaf_database_log_pages_not_copied 0$/m;
+      const until = performance.now() + 10_000;
+      let metrics = await leaf.metrics();
+      while (!(copied.test(metrics) || performance.now() > until)) {
+        // oxlint-disable-next-line no-await-in-loop -- asked again after a moment
+        await Bun.sleep(100);
+        // oxlint-disable-next-line no-await-in-loop -- one look at a time
+        metrics = await leaf.metrics();
+      }
       expect(metrics).toMatch(/^leaf_database_checkpoint_seconds_count [1-9]/m);
       expect(metrics).toMatch(/^leaf_database_log_pages_not_copied 0$/m);
     } finally {

@@ -67,7 +67,7 @@
       }
     },
     {
-      "files": ["packages/kit/src/scope.ts"],
+      "files": ["packages/kit/src/scope.ts", "apps/api/src/workers/platform.ts"],
       "rules": {
         "leaf/raw-browser": "off"
       }
