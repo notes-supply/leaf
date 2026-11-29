@@ -24,7 +24,9 @@ const CONFIRMED_FOR = Duration.minutes(1);
 /**
  * How long the backend's last word on a session, or on an account's standing, holds while the
  * backend cannot be asked (it is being deployed, or is down): a session revoked meanwhile works this
- * long into an outage and no longer, and a refusal is never held over.
+ * long into an outage, and a refusal is never held over. A word held over is remembered as a
+ * confirmed one is (`CONFIRMED_FOR`), so that an outage is not asked about on every request: the
+ * last one held over may answer for that minute more.
  */
 export const HELD_THROUGH_OUTAGE = Duration.minutes(15);
 /** How many confirmed sessions are remembered: enough that guests coming and going do not push members' out. */

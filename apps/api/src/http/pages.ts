@@ -64,11 +64,12 @@ export function policyOf(url: string): string {
 
 /**
  * A file whose name carries a hash of what it holds, as `bun build` names a page's script and styles,
- * each part of a page built in parts, and each file they take in (a font): `index-meamkakx.js`,
+ * each part of a page built in parts, and the font they take in: `index-meamkakx.js`,
  * `main-yxtpzszz.js`, `inter-variable-fxjyg8gv.woff2`. Of the pages' files, only each page's
- * `index.html` and the guard (`guard.js`) keep a name of their own.
+ * `index.html` and the guard (`guard.js`) keep a name of their own. The kinds are named, so a file
+ * whose own name ends in a dash and eight letters (`yard-settings.json`) is not kept a year by mistake.
  */
-const HASHED = /\/[\w.-]+-[0-9a-z]{8}\.[0-9a-z]+$/;
+const HASHED = /\/[\w.-]+-[0-9a-z]{8}\.(?:js|css|woff2)$/;
 
 /**
  * Hashed files never change under their name; anything else is asked about
