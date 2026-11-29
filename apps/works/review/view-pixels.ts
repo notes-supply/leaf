@@ -8,7 +8,6 @@ import { you } from "../src/figure/you.ts";
 import type { Page } from "../src/main.ts";
 import { picture } from "../src/picture.ts";
 import { resolution } from "../src/resolution.ts";
-import { floorWaiting } from "../src/scene.ts";
 import { S } from "../src/state.ts";
 import { natural } from "../src/zoom.ts";
 import { aisle, row, start } from "./aisle.ts";
@@ -51,19 +50,24 @@ export async function checkViewPixels(page: Page, z: number) {
   you()?.put(start * 16 + 8.375, row * 16 + 8.375);
   resolution.fine = true;
   page.restaged(null);
-  page.hold(true, 0, 4);
+  // Start at zero so a trouble badge from the yard that was open cannot have aged in this fixture.
+  page.hold(true, 0, 0);
   setZoom(z - natural(innerWidth * devicePixelRatio, innerHeight * devicePixelRatio));
   resize();
   look(start * 16 + 8, row * 16 + 8, true);
   const sc = scope();
   try {
     const until = performance.now() + 15_000;
+    let last = new Uint32Array(frozenPixels(page).buffer);
+    let still = 0;
     do {
-      if (performance.now() > until) throw Error("Ground did not finish painting");
+      if (performance.now() > until) throw Error("Visible ground did not settle");
       // oxlint-disable-next-line no-await-in-loop -- ground chunks are painted over successive frames
       await new Promise<void>((done) => sc.frame(() => done()));
-      page.draw(4000);
-    } while (floorWaiting());
+      const next = new Uint32Array(frozenPixels(page).buffer);
+      still = next.every((pixel, i) => pixel === last[i]) ? still + 1 : 0;
+      last = next;
+    } while (still < 2);
   } finally {
     sc.close();
   }

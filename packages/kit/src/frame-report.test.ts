@@ -188,4 +188,9 @@ test("resolution drops only after two consecutive focused windows below refresh"
   expect(sample(180, 1000 / 30)).toBe(1);
   tally.focus(at, false);
   expect(sample(300, 1000 / 30)).toBe(0);
+  // A new full-rate stretch can be on a different monitor.
+  tally.take(at);
+  tally.pause();
+  tally.focus(at, true);
+  expect(sample(270, 1000 / 30)).toBe(0);
 });

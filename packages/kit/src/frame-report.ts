@@ -47,7 +47,6 @@ export class FrameTally {
   #focusedMs = 0;
   #rateAt = -1;
   #rateFrames = 0;
-  #refreshHz = 0;
   #short = false;
 
   show(shown: boolean): void {
@@ -134,8 +133,8 @@ export class FrameTally {
     }
     const ms = at - this.#rateAt;
     if (ms < 2000) return false;
-    this.#refreshHz = Math.max(this.#refreshHz, this.#refresh(0.1) ?? 0);
-    const slow = (this.#frames - this.#rateFrames) * 1000 < 0.9 * this.#refreshHz * ms;
+    const refreshHz = this.#refresh(0.1) ?? 0;
+    const slow = (this.#frames - this.#rateFrames) * 1000 < 0.9 * refreshHz * ms;
     const lower = this.#short && slow;
     this.#short = slow && !lower;
     this.#rateAt = at;
