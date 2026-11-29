@@ -6,11 +6,13 @@
  */
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { GOLD, LEAF } from "@sequoia-leaf/kit/palette.ts";
+import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import { leave, tell } from "@sequoia-leaf/kit/shell.ts";
 import {
   type AcornsWhy,
   catalogOf,
   endingOf,
+  foughtOf,
   picksOf,
   type RaidNote,
   slotOf,
@@ -29,6 +31,7 @@ import { planning, unpick } from "./hand.ts";
 import type { Speed } from "./keep.ts";
 import { streakName } from "./logic.ts";
 import { cheer, clearPawns, pawns, syncPawns } from "./pawns.ts";
+import { cachedSummary, precheckFight } from "./resolve-cache.ts";
 import { arrive, arrived, watchersCheer } from "./scene.ts";
 import { endedIn, type Playback, type Screen } from "./screen.ts";
 import { signal } from "./signals.ts";
@@ -40,6 +43,7 @@ import {
   changed,
   doNow,
   go,
+  LIVE,
   onScreen,
   playSlot,
   prefsChanged,
@@ -52,16 +56,64 @@ import { closeSheet, openSheet, sheetTaking, sheetUp, type Taking } from "./ui/f
 import { forgetTable, wakeChip } from "./ui/table.ts";
 
 const MIDDLE = { x: BOARD_W / 2, y: 64 };
+const flowState: { life: Scope | null; seq: number } = { life: null, seq: 0 };
+const flowLife = (): Scope => {
+  flowState.life ??= scope();
+  return flowState.life;
+};
+
+/** Cancels any in-flight sliced fight precheck so stepping away or changing runs never pulls the player in. */
+function cancelPrepared(): void {
+  flowState.seq++;
+}
 
 /** Sits down to the table as Leaf has it: a run just begun, or one picked up again. */
 export function enterRun(): void {
+  cancelPrepared();
   go({ e: "sit", ...tableNow() });
+}
+
+interface EntryGuard {
+  readonly seq: number;
+  readonly slot: Slot;
+  readonly runs: number;
+  readonly screenAt: Screen["at"];
+  readonly seat: typeof LIVE.seat;
+}
+
+const beginGuard = (): EntryGuard => ({
+  seq: ++flowState.seq,
+  slot: S.slot,
+  runs: S.runs,
+  screenAt: S.screen.at,
+  seat: LIVE.seat,
+});
+
+const stillCurrent = (g: EntryGuard): boolean =>
+  g.seq === flowState.seq &&
+  S.slot === g.slot &&
+  S.runs === g.runs &&
+  S.screen.at === g.screenAt &&
+  LIVE.seat === g.seat;
+
+/** Prechecks an uncached active fight in small slices before entering it, staying synchronous otherwise. */
+async function sitPrepared(): Promise<void> {
+  const guard = beginGuard();
+  const now = tableNow();
+  const fought = now.run ? foughtOf(now.run) : null;
+  if (fought && !cachedSummary(fought.setup)) {
+    await precheckFight(fought.setup, flowLife());
+    if (!stillCurrent(guard)) return;
+    const latest = tableNow();
+    if (!latest.run || foughtOf(latest.run)?.setup !== fought.setup) return;
+  }
+  enterRun();
 }
 
 /** Sits down to the run in a slot: the run in hand, or the endless run. */
 export function sitDown(slot: Slot): void {
   playSlot(slot);
-  enterRun();
+  void sitPrepared();
 }
 
 /**
@@ -78,23 +130,39 @@ export async function startOn(way: Way): Promise<boolean> {
 
 /** Sits down to the run in a slot and plays its last fight again; then the room is planned as it was. */
 export function watchAgain(slot: Slot): void {
+  cancelPrepared();
   playSlot(slot);
-  go({ e: "watch", ...tableNow() });
+  const setup = tableNow().run?.last ?? null;
+  if (!setup || cachedSummary(setup)) {
+    go({ e: "watch", ...tableNow() });
+    return;
+  }
+  const guard = beginGuard();
+  void (async () => {
+    await precheckFight(setup, flowLife());
+    if (!stillCurrent(guard) || tableNow().run?.last !== setup) return;
+    go({ e: "watch", ...tableNow() });
+  })();
 }
 
 /** Steps back from the board to the front page; the run is kept as it is. */
 export function toFront(): void {
+  cancelPrepared();
   go({ e: "front" });
 }
 
 /** Ends the run in a slot early: it ends here, and is still paid for the rooms it cleared. */
 export async function goHome(slot: Slot = S.slot): Promise<void> {
+  cancelPrepared();
   playSlot(slot);
   if (!S.run || S.run.stage.phase === "over") return;
   unpick();
   const did = await ask({ do: "abandon" });
   const ended = did?.ok ? endedIn(did.notes) : null;
-  if (ended) go({ e: "ended", ended });
+  if (ended) {
+    cancelPrepared();
+    go({ e: "ended", ended });
+  }
 }
 
 /** Leaves the table for the town. */
@@ -149,7 +217,11 @@ export function traitOn(trait: TraitId, step: number): void {
 export async function setOut(): Promise<void> {
   if (!planning()) return;
   unpick();
-  if ((await ask({ do: "fight" }, document.getElementById("setout")))?.ok) enterRun();
+  const guard = beginGuard();
+  if ((await ask({ do: "fight" }, document.getElementById("setout")))?.ok) {
+    if (!stillCurrent(guard)) return;
+    await sitPrepared();
+  }
 }
 
 export function doSkip(): void {
@@ -187,8 +259,6 @@ function acted(before: Screen, now: Screen): void {
   if (before.at === "after" && now.at !== "after") forgetLater();
   if (now.at !== "fight" && now.at !== "after") endFight();
   if (now.at === "fight" && !(before.at === "fight" && before.play.key === now.play.key)) played(now.play);
-  if (now.at === "after" && now.takings.notes && !(before.at === "after" && before.takings.notes))
-    counting(now.takings.notes, now.play);
   const sheet = now.at === "after" && now.takings.notes ? "after" : now.at === "plan" && now.looking ? "again" : null;
   if (sheetUp() !== sheet) {
     if (sheet === "again") openSheet("again");
@@ -204,8 +274,14 @@ function acted(before: Screen, now: Screen): void {
     clearFx();
   }
   changed();
+  // Open the post-fight sheet after `changed()` updates `data-mode="after"` and the stall so layout runs once.
+  if (now.at === "after" && now.takings.notes && !(before.at === "after" && before.takings.notes))
+    counting(now.takings.notes, now.play);
 }
-onScreen(acted);
+onScreen((before, now) => {
+  if (before.at !== now.at) cancelPrepared();
+  if (typeof document !== "undefined") acted(before, now);
+});
 
 /** Plays a fight new to the screen, as Leaf decided it; one these rules would play otherwise is only ended. */
 function played(play: Playback): void {

@@ -4,9 +4,11 @@
  */
 
 import { BARK, CREAM, EARTH, GOLD, GREEN, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
-import { paint, R } from "@sequoia-leaf/kit/pix.ts";
+import { R, rgb } from "@sequoia-leaf/kit/pix.ts";
 import { clamp, type Ctx, hash, makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
 import { BOUNDS, gateway, hedgeY, pathD, piece, pondD } from "@sequoia-leaf/town/map/map.ts";
+
+import { putRgb, rgbList } from "./gpu.ts";
 
 /** The town's edges, in its pixels. */
 const LEFT = BOUNDS.x;
@@ -14,67 +16,140 @@ const RIGHT = BOUNDS.x + BOUNDS.w;
 const TOP = BOUNDS.y;
 const FOOT = BOUNDS.y + BOUNDS.h;
 
-const at = (ramp: readonly string[], i: number): string => ramp[clamp(Math.round(i), 0, ramp.length - 1)] ?? "#000000";
-
 /** Deep forest floor, where nobody walks. */
 export const DEEP = ["#141f1c", "#19291f", "#1e3324"] as const;
+
+const DEEP_RGB = rgbList(DEEP);
+const WATER_RGB = rgbList(WATER);
+const EARTH_RGB = rgbList(EARTH);
+const STONE_RGB = rgbList(STONE);
+const GREEN_RGB = rgbList(GREEN);
+const SKY_RGB = rgbList(SKY);
+const CREAM_RGB = rgb(CREAM);
+const GOLD1_RGB = rgb(GOLD[1]);
+const GOLD2_RGB = rgb(GOLD[2]);
+const clampIdx = (i: number, max: number): number => clamp(Math.round(i), 0, max);
+
+const writeTuple = (d: Uint8ClampedArray, off: number, c: readonly [number, number, number]): void => {
+  d[off] = c[0];
+  d[off + 1] = c[1];
+  d[off + 2] = c[2];
+  d[off + 3] = 255;
+};
 
 /** Where the floor's picture sits in the world: the town, and the forest floor a way out from it. */
 export const GROUND = { x: LEFT - 72, y: TOP + 48, w: BOUNDS.w + 144, h: BOUNDS.h + 24 };
 
-export function paintGround(): HTMLCanvasElement {
-  return paint(GROUND.w, GROUND.h, (px, py) => {
+function paintGroundPixel(d: Uint8ClampedArray, off: number, x: number, y: number, top: number, inGate: boolean): void {
+  if (inGate) {
+    if (y < top + 1) return writeTuple(d, off, CREAM_RGB);
+    if (y < top + 3) return writeTuple(d, off, GOLD1_RGB);
+    if (y < top + 7) return putRgb(d, off, EARTH_RGB, 2);
+  } else if (y < top + 5) return putRgb(d, off, DEEP_RGB, clampIdx((y - top) / 3 + hash(x >> 1, y, 71) * 0.8, 2));
+  if (x < LEFT || x >= RIGHT || y > FOOT + 10)
+    return putRgb(d, off, DEEP_RGB, clampIdx(vnoise(x / 12, y / 9, 72) * 2.4, 2));
+
+  const pd = pondD(x, y);
+  if (pd < 0) {
+    if (pd > -2.4) return putRgb(d, off, WATER_RGB, 2);
+    if (pd > -11 + vnoise(x / 8, y / 5, 51) * 5) return putRgb(d, off, WATER_RGB, 1);
+    return putRgb(d, off, WATER_RGB, (y & 3) === 0 && hash(x >> 2, y, 52) > 0.86 ? 1 : 0);
+  }
+  if (pd < 4.6) {
+    if (pd > 3.4) return putRgb(d, off, EARTH_RGB, 0);
+    const peb = hash(x >> 1, y >> 1, 53);
+    return peb > 0.9
+      ? putRgb(d, off, STONE_RGB, 2)
+      : peb > 0.8
+        ? putRgb(d, off, STONE_RGB, 1)
+        : putRgb(d, off, EARTH_RGB, 2);
+  }
+
+  const td = pathD(x, y);
+  if (td < 0) {
+    if (td > -2.2) return putRgb(d, off, EARTH_RGB, 0);
+    if (hash(x >> 1, y, 43) > 0.994) return putRgb(d, off, STONE_RGB, 1);
+    if (hash(x, y >> 1, 44) > 0.985) return putRgb(d, off, EARTH_RGB, 0);
+    return putRgb(d, off, EARTH_RGB, vnoise(x / 15, y / 8, 41) > 0.62 ? 2 : 1);
+  }
+
+  paintGrassPixel(d, off, x, y, td);
+}
+
+function paintGrassPixel(d: Uint8ClampedArray, off: number, x: number, y: number, td: number): void {
+  const n = vnoise(x / 34, y / 13, 3);
+  let idx = n > 0.7 ? 3 : n < 0.27 ? 1 : 2;
+  const edge = Math.min(x - LEFT - 30, RIGHT - 30 - x, (y - TOP - 80) * 1.4, (FOOT - 14 - y) * 1.2);
+  if (edge < 6 + vnoise(x / 26, y / 20, 8) * 44) idx -= 1;
+  if (td < 1.6) idx -= 1;
+  idx = clamp(idx, 0, 3);
+  const gx = Math.floor(x / 13);
+  const gy = Math.floor(y / 9);
+  if (hash(gx, gy, 31) > 0.62) {
+    const dx = x - (gx * 13 + 1 + Math.floor(hash(gx, gy, 32) * 9));
+    const dy = y - (gy * 9 + 3 + Math.floor(hash(gx, gy, 33) * 5));
+    if ((dx === 0 && dy === 0) || (dx === 2 && dy === 0))
+      return putRgb(d, off, GREEN_RGB, clamp(idx - 1, 0, GREEN.length - 1));
+    if (dx === 1 && dy === -1) return putRgb(d, off, GREEN_RGB, clamp(idx + 1, 0, GREEN.length - 1));
+  }
+  putRgb(d, off, GREEN_RGB, idx);
+}
+
+function groundColumns(w: number): { tops: Float32Array; gates: Uint8Array } {
+  const tops = new Float32Array(w);
+  const gates = new Uint8Array(w);
+  for (let px = 0; px < w; px++) {
     const x = px + GROUND.x;
+    tops[px] = hedgeY(x);
+    gates[px] = gateway(x) > 0.5 ? 1 : 0;
+  }
+  return { tops, gates };
+}
+
+function paintGroundRows(
+  d: Uint8ClampedArray,
+  w: number,
+  tops: Float32Array,
+  gates: Uint8Array,
+  fromY: number,
+  toY: number,
+): void {
+  for (let py = fromY; py < toY; py++) {
     const y = py + GROUND.y;
-    const top = hedgeY(x);
-    if (y < top) return null;
-    if (gateway(x) > 0.5) {
-      // The crest of the path out, with the last of the sun on it.
-      if (y < top + 1) return CREAM;
-      if (y < top + 3) return GOLD[1];
-      if (y < top + 7) return EARTH[2];
-    } else if (y < top + 5) return at(DEEP, (y - top) / 3 + hash(x >> 1, y, 71) * 0.8);
-    if (x < LEFT || x >= RIGHT || y > FOOT + 10) return at(DEEP, vnoise(x / 12, y / 9, 72) * 2.4);
+    const rowOff = py * w * 4;
+    for (let px = 0; px < w; px++) {
+      const top = tops[px] ?? 0;
+      if (y < top) continue;
+      paintGroundPixel(d, rowOff + px * 4, px + GROUND.x, y, top, gates[px] === 1);
+    }
+  }
+}
 
-    const pd = pondD(x, y);
-    if (pd < 0) {
-      if (pd > -2.4) return WATER[2];
-      if (pd > -11 + vnoise(x / 8, y / 5, 51) * 5) return WATER[1];
-      return (y & 3) === 0 && hash(x >> 2, y, 52) > 0.86 ? WATER[1] : WATER[0];
-    }
-    if (pd < 4.6) {
-      if (pd > 3.4) return EARTH[0];
-      const peb = hash(x >> 1, y >> 1, 53);
-      return peb > 0.9 ? STONE[2] : peb > 0.8 ? STONE[1] : EARTH[2];
-    }
+export function paintGround(): HTMLCanvasElement {
+  const w = GROUND.w;
+  const h = GROUND.h;
+  const { c, g } = makeCanvas(w, h);
+  const img = g.createImageData(w, h);
+  const { tops, gates } = groundColumns(w);
+  paintGroundRows(img.data, w, tops, gates, 0, h);
+  g.putImageData(img, 0, 0);
+  return c;
+}
 
-    const td = pathD(x, y);
-    if (td < 0) {
-      if (td > -2.2) return EARTH[0];
-      if (hash(x >> 1, y, 43) > 0.994) return STONE[1];
-      if (hash(x, y >> 1, 44) > 0.985) return EARTH[0];
-      return vnoise(x / 15, y / 8, 41) > 0.62 ? EARTH[2] : EARTH[1];
-    }
-
-    // Grass: one green, with lighter and darker drifts lying across it, and shade under the trees
-    // that ring the clearing.
-    const n = vnoise(x / 34, y / 13, 3);
-    let idx = n > 0.7 ? 3 : n < 0.27 ? 1 : 2;
-    const edge = Math.min(x - LEFT - 30, RIGHT - 30 - x, (y - TOP - 80) * 1.4, (FOOT - 14 - y) * 1.2);
-    if (edge < 6 + vnoise(x / 26, y / 20, 8) * 44) idx -= 1;
-    if (td < 1.6) idx -= 1;
-    idx = clamp(idx, 0, 3);
-    // Tufts: one to a patch of ground at most, never quite in line.
-    const gx = Math.floor(x / 13);
-    const gy = Math.floor(y / 9);
-    if (hash(gx, gy, 31) > 0.62) {
-      const dx = x - (gx * 13 + 1 + Math.floor(hash(gx, gy, 32) * 9));
-      const dy = y - (gy * 9 + 3 + Math.floor(hash(gx, gy, 33) * 5));
-      if ((dx === 0 && dy === 0) || (dx === 2 && dy === 0)) return at(GREEN, idx - 1);
-      if (dx === 1 && dy === -1) return at(GREEN, idx + 1);
-    }
-    return at(GREEN, idx);
-  });
+/** Paints the clearing floor across short row slices so first load stays under the frame budget. */
+export async function paintGroundSliced(pause: () => Promise<void>): Promise<HTMLCanvasElement> {
+  const w = GROUND.w;
+  const h = GROUND.h;
+  const { c, g } = makeCanvas(w, h);
+  const img = g.createImageData(w, h);
+  const { tops, gates } = groundColumns(w);
+  const step = Math.ceil(h / 4);
+  for (let py = 0; py < h; py += step) {
+    paintGroundRows(img.data, w, tops, gates, py, Math.min(h, py + step));
+    if (py + step < h) await pause(); // oxlint-disable-line no-await-in-loop -- slice boot
+  }
+  g.putImageData(img, 0, 0);
+  return c;
 }
 
 // ---------- the sunset ----------
@@ -100,53 +175,93 @@ const CLOUDS: readonly (readonly [number, number, number, number, number])[] = [
   [660, 214, 70, 2, 6],
 ];
 
-/** Whether a far trunk stands at this column: trunks are spaced unevenly, never in ranks. */
-function farTrunk(x: number, y: number, spacing: number, thin: number, wide: number, seed: number): boolean {
-  const flare = Math.max(0, y - (SKYLINE.horizon - 12)) * 0.4;
-  for (let k = Math.floor(x / spacing) - 1; k <= Math.floor(x / spacing) + 1; k++) {
-    if (hash(k, seed, 61) < 0.18) continue;
-    const cx = k * spacing + hash(k, seed, 62) * spacing * 0.6;
-    const half = (thin + hash(k, seed, 63) * (wide - thin)) / 2 + flare;
-    if (Math.abs(x - cx) < half) return true;
+/** Precomputes minimum distance from each column to the nearest trunk edge (negative = inside trunk at flare=0). */
+function farTrunkGap(w: number, spacing: number, thin: number, wide: number, seed: number): Float32Array {
+  const gap = new Float32Array(w);
+  for (let x = 0; x < w; x++) {
+    let best = 9999;
+    const k0 = Math.floor(x / spacing) - 1;
+    for (let k = k0; k <= k0 + 2; k++) {
+      if (hash(k, seed, 61) < 0.18) continue;
+      const cx = k * spacing + hash(k, seed, 62) * spacing * 0.6;
+      const half = (thin + hash(k, seed, 63) * (wide - thin)) / 2;
+      const g = Math.abs(x - cx) - half;
+      if (g < best) best = g;
+    }
+    gap[x] = best;
   }
-  return false;
+  return gap;
+}
+
+function paintSkyPixel(d: Uint8ClampedArray, off: number, x: number, y: number, horizon: number, sunX: number): void {
+  const sun = Math.hypot(x - sunX, (y - horizon) * 1.05);
+  if (sun < 13) return writeTuple(d, off, CREAM_RGB);
+  if (sun < 21) return writeTuple(d, off, GOLD2_RGB);
+  for (const [cx, cy, rx, ry, col] of CLOUDS) {
+    const e = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
+    if (e < 0.75 + vnoise(x / 7, y / 2, 69) * 0.5) return putRgb(d, off, SKY_RGB, clampIdx(col, SKY.length - 1));
+  }
+  const v = y / horizon + Math.max(0, 1 - sun / 110) * 0.16;
+  let band = 0;
+  while (band < SKY_STOPS.length - 2 && v >= (SKY_STOPS[band + 1] ?? 9)) band++;
+  const lo = SKY_STOPS[band] ?? 0;
+  const hi = SKY_STOPS[band + 1] ?? 1;
+  const t = (v - lo) / (hi - lo);
+  if (band === 0 && hash(x, y, 70) > 0.9984) return writeTuple(d, off, CREAM_RGB);
+  const idx = t > 0.55 && dither(x, y) < (t - 0.55) / 0.45 ? band + 1 : band;
+  putRgb(d, off, SKY_RGB, clampIdx(idx, SKY.length - 1));
 }
 
 export function paintBackdrop(): HTMLCanvasElement {
-  const { horizon, sunX } = SKYLINE;
-  return paint(SKYLINE.w, SKYLINE.h, (x, y) => {
-    if (y >= horizon) return DEEP[0];
-    // The canopy, hanging in from above, and the far trunks, nearest darkest.
-    const canopy = 64 + vnoise(x / 34, 0, 64) * 56 + vnoise(x / 9, 1, 65) * 16 + vnoise(x / 3, y / 3, 66) * 5;
-    if (y < canopy) return SKY[0];
-    // Nothing stands between the gate and the sun: the far trees part there.
-    const open = Math.abs(x - sunX) < 30;
-    if (!open && farTrunk(x, y, 58, 13, 24, 2)) return SKY[0];
-    if (y < canopy + 13 + vnoise(x / 6, 2, 67) * 9) return SKY[1];
-    if (!open && y > horizon - 5 - vnoise(x / 44, 4, 68) * 9) return SKY[1];
-    if (!open && farTrunk(x, y, 37, 6, 12, 1)) return SKY[1];
-
-    const sun = Math.hypot(x - sunX, (y - horizon) * 1.05);
-    if (sun < 13) return CREAM;
-    if (sun < 21) return GOLD[2];
-    for (const [cx, cy, rx, ry, col] of CLOUDS) {
-      const e = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
-      if (e < 0.75 + vnoise(x / 7, y / 2, 69) * 0.5) return at(SKY, col);
+  const { w, h, horizon, sunX } = SKYLINE;
+  const { c, g } = makeCanvas(w, h);
+  const img = g.createImageData(w, h);
+  const d = img.data;
+  const canopyBase = new Float32Array(w);
+  const canopyBand = new Float32Array(w);
+  const lowBand = new Float32Array(w);
+  const gapNear = farTrunkGap(w, 58, 13, 24, 2);
+  const gapFar = farTrunkGap(w, 37, 6, 12, 1);
+  for (let x = 0; x < w; x++) {
+    canopyBase[x] = 64 + vnoise(x / 34, 0, 64) * 56 + vnoise(x / 9, 1, 65) * 16;
+    canopyBand[x] = 13 + vnoise(x / 6, 2, 67) * 9;
+    lowBand[x] = horizon - 5 - vnoise(x / 44, 4, 68) * 9;
+  }
+  for (let y = 0; y < h; y++) {
+    const rowOff = y * w * 4;
+    if (y >= horizon) {
+      for (let x = 0; x < w; x++) putRgb(d, rowOff + x * 4, DEEP_RGB, 0);
+      continue;
     }
-    const v = y / horizon + Math.max(0, 1 - sun / 110) * 0.16;
-    let band = 0;
-    while (band < SKY_STOPS.length - 2 && v >= (SKY_STOPS[band + 1] ?? 9)) band++;
-    const lo = SKY_STOPS[band] ?? 0;
-    const hi = SKY_STOPS[band + 1] ?? 1;
-    const t = (v - lo) / (hi - lo);
-    if (band === 0 && hash(x, y, 70) > 0.9984) return CREAM;
-    return at(SKY, t > 0.55 && dither(x, y) < (t - 0.55) / 0.45 ? band + 1 : band);
-  });
+    const flare = Math.max(0, y - (horizon - 12)) * 0.4;
+    for (let x = 0; x < w; x++) {
+      const off = rowOff + x * 4;
+      const canopy = (canopyBase[x] ?? 64) + vnoise(x / 3, y / 3, 66) * 5;
+      if (y < canopy) {
+        putRgb(d, off, SKY_RGB, 0);
+        continue;
+      }
+      const open = Math.abs(x - sunX) < 30;
+      if (!open && (gapNear[x] ?? 99) < flare) {
+        putRgb(d, off, SKY_RGB, 0);
+        continue;
+      }
+      if (y < canopy + (canopyBand[x] ?? 13) || (!open && (y > (lowBand[x] ?? horizon) || (gapFar[x] ?? 99) < flare))) {
+        putRgb(d, off, SKY_RGB, 1);
+        continue;
+      }
+      paintSkyPixel(d, off, x, y, horizon, sunX);
+    }
+  }
+  g.putImageData(img, 0, 0);
+  return c;
 }
 
 // ---------- the enormous trunks ----------
 
 const TRUNK_RAMP = ["#1c1019", "#2a1519", ...BARK];
+const TRUNK_RGB = rgbList(TRUNK_RAMP);
+const TRUNK_MAX = TRUNK_RAMP.length - 1;
 
 export interface Painted {
   c: HTMLCanvasElement;
@@ -185,29 +300,55 @@ export const trunkTall = (y: number): number => y + 210;
  * `dim` is how many rows from the top are lost in the canopy's shade; `above` more rows of it
  * go on over its top, further into that shade.
  */
+const trunkCache = new Map<string, Painted>();
+
 export function paintTrunk(hw: number, height: number, seed: number, dim: number, above = 0): Painted {
+  const key = `${hw}:${height}:${seed}:${dim}:${above}`;
+  const cached = trunkCache.get(key);
+  if (cached) return cached;
   const flare = Math.round(hw * 0.5);
   const w = (hw + flare) * 2 + 4;
+  const h = height + above;
   const cx = w / 2;
-  const foot = (x: number): number =>
-    height - 2 - 3.2 * (0.5 + 0.5 * Math.sin(x * 0.2 + seed * 2.1)) - 2 * (0.5 + 0.5 * Math.sin(x * 0.57 + seed));
-  const c = paint(w, height + above, (x, row) => {
+  const feet = new Float32Array(w);
+  for (let x = 0; x < w; x++) {
+    feet[x] =
+      height - 2 - 3.2 * (0.5 + 0.5 * Math.sin(x * 0.2 + seed * 2.1)) - 2 * (0.5 + 0.5 * Math.sin(x * 0.57 + seed));
+  }
+  const { c, g } = makeCanvas(w, h);
+  const img = g.createImageData(w, h);
+  const d = img.data;
+  for (let row = 0; row < h; row++) {
     const y = row - above;
     const hf = trunkHalf(hw, height, seed, y);
-    const off = Math.abs(x + 0.5 - cx);
-    if (off >= hf || y > foot(x)) return null;
-    const u = (x + 0.5 - cx) / hf;
-    let idx = 4.9 - 2.5 * Math.abs(u + 0.28) ** 1.4;
-    const stripe = (u * hf) / 6.5 + 0.7 * vnoise(x * 0.09, y * 0.014, seed) + 0.3 * Math.sin(y * 0.03 + seed);
-    const f = stripe - Math.floor(stripe);
-    if (f < 0.24) idx -= 1.5;
-    else if (f > 0.66 && f < 0.86) idx += 0.8;
-    idx += (hash(x, y >> 1, seed) - 0.5) * 0.7;
-    idx -= clamp((dim - y) / 46, 0, 4);
-    if (off > hf - 1.3 || y > foot(x) - 1) idx = Math.min(idx, 1.4);
-    return at(TRUNK_RAMP, idx);
-  });
-  return { c, ax: Math.round(cx), ay: height + above - 1 };
+    const invHf = 1 / hf;
+    const rowWave = 0.3 * Math.sin(y * 0.03 + seed);
+    const shade = clamp((dim - y) / 46, 0, 4);
+    const yHalf = y >> 1;
+    const xStart = Math.max(0, Math.floor(cx - hf - 0.5));
+    const xEnd = Math.min(w - 1, Math.ceil(cx + hf - 0.5));
+    const rowOff = row * w * 4;
+    for (let x = xStart; x <= xEnd; x++) {
+      const ft = feet[x] ?? height;
+      const dx = x + 0.5 - cx;
+      const off = Math.abs(dx);
+      if (off >= hf || y > ft) continue;
+      const u = dx * invHf;
+      let idx = 4.9 - 2.5 * Math.abs(u + 0.28) ** 1.4;
+      const stripe = dx / 6.5 + 0.7 * vnoise(x * 0.09, y * 0.014, seed) + rowWave;
+      const f = stripe - Math.floor(stripe);
+      if (f < 0.24) idx -= 1.5;
+      else if (f > 0.66 && f < 0.86) idx += 0.8;
+      idx += (hash(x, yHalf, seed) - 0.5) * 0.7 - shade;
+      if (off > hf - 1.3 || y > ft - 1) idx = Math.min(idx, 1.4);
+      putRgb(d, rowOff + x * 4, TRUNK_RGB, clampIdx(idx, TRUNK_MAX));
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const res = { c, ax: Math.round(cx), ay: h - 1 };
+  if (trunkCache.size >= 32) trunkCache.clear();
+  trunkCache.set(key, res);
+  return res;
 }
 
 // ---------- ferns ----------

@@ -15,6 +15,7 @@ import { BOARD, hexSign } from "./art/board.ts";
 import { shownCell } from "./board.ts";
 import { fightOn } from "./fightview.ts";
 import { cellXY, HEX_H, HEX_W } from "./geometry.ts";
+import { gpuPic } from "./gpu.ts";
 import { V } from "./stage.ts";
 import { S } from "./state.ts";
 
@@ -57,7 +58,7 @@ function shutMark(): HTMLCanvasElement {
 /** Draws a mark on a fight cell, the far half `gap` pixels further away. */
 function put(g: Ctx, mark: HTMLCanvasElement, cell: number): void {
   const p = cellXY(cell, Math.round(V.gap));
-  g.drawImage(mark, Math.round(V.bx + p.x - HEX_W / 2), Math.round(V.by + p.y - HEX_H / 2));
+  g.drawImage(gpuPic(mark), Math.round(V.bx + p.x - HEX_W / 2), Math.round(V.by + p.y - HEX_H / 2));
 }
 
 /** The rules shown and what they set: the fight's on the table, if one is shown; else the room's being planned. Null under none. */

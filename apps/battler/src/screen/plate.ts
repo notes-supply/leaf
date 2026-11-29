@@ -27,6 +27,7 @@ import { clamp, type Ctx } from "@sequoia-leaf/kit/util.ts";
 import type { RackItem } from "@sequoia-leaf/raid";
 
 import { HELD_BOX } from "./art/icons.ts";
+import { gpuPic } from "./gpu.ts";
 import { drawHeld, type HeldAt, heldFrom, heldRow, heldWide } from "./held.ts";
 
 export interface Plate {
@@ -256,5 +257,5 @@ export function drawPlate(g: Ctx, cx: number, foot: number, p: Plate): void {
   const at = plateAt(p, cx, foot);
   drawHeld(g, at.held, 0, 0);
   if (at.h > 0) drawBar(g, at, p);
-  if (at.badge) g.drawImage(badgePic(p.stars, p.pop !== undefined), at.badge.x, at.badge.y - (p.pop?.up ?? 0));
+  if (at.badge) g.drawImage(gpuPic(badgePic(p.stars, p.pop !== undefined)), at.badge.x, at.badge.y - (p.pop?.up ?? 0));
 }

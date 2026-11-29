@@ -27,22 +27,13 @@ import { lookFor, skinOf } from "@sequoia-leaf/kit/skin.ts";
 import { HOME, later } from "@sequoia-leaf/town/clock.ts";
 
 import { hooks } from "./game.ts";
-import type {
-  AwayLine,
-  Count,
-  Deeds,
-  Goal,
-  Guild,
-  Happening,
-  Me,
-  Moment,
-  Person,
-  Quest,
-  RoomSays,
-  Tone,
-} from "./guild.ts";
+import { memoTtl3 } from "./gpu.ts";
+import type { AwayLine, Count, Deeds, Guild, Happening, Me, Moment, Person, Quest, RoomSays, Tone } from "./guild.ts";
 import { likedLine, type Line, lineFor, makePace } from "./news.ts";
+import { readQuest, readQuests } from "./quests-wire.ts";
 import { type Gone, type Here, resters, standing, type Where, whereabouts } from "./where.ts";
+
+export { readQuests };
 
 /** How the guild's news is asked for again when Leaf did not answer: three seconds, doubling. */
 const NEWS_BACKOFF: Backoff = { first: 3000, most: 24_000, jitter: 0.25 };
@@ -70,64 +61,6 @@ export const GUEST_BOARD = "Quests are for members of Sequoia. Join the guild to
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
-
-/** What a goal counts, in a word or two. */
-function unitOf(objective: unknown): string {
-  if (!isRecord(objective)) return "";
-  if (objective.type === "raids")
-    return typeof objective.raid === "string" ? `${objective.raid.toUpperCase()} raids` : "raids";
-  if (objective.type === "wars") return "wars";
-  if (objective.type === "season_rating") return "rating";
-  return "";
-}
-
-/** One goal as Leaf sends it (`type`, `raid`, `progress`, `target`), full for a quest done; null for anything else. */
-function readGoal(g: unknown, done: boolean): Goal | null {
-  if (!isRecord(g)) return null;
-  const have = num(g.progress);
-  const need = num(g.target);
-  if (have === null || need === null || need <= 0) return null;
-  return { have: done ? need : Math.min(have, need), need, unit: unitOf(g) };
-}
-
-/** One quest as Leaf sends it, as a note for the board; null for anything that is not one. */
-function readQuest(q: unknown): Quest | null {
-  if (!isRecord(q) || typeof q.id !== "string" || typeof q.title !== "string" || typeof q.slot !== "string")
-    return null;
-  const done = typeof q.completed_at === "string";
-  const nearest = readGoal(
-    isRecord(q.objective) ? { ...q.objective, progress: q.progress, target: q.target } : null,
-    done,
-  );
-  if (nearest === null) return null;
-  // An open quest raids or wars can finish shows both; one done shows the goal that did it, which Leaf sends as its objective.
-  const each = done ? [] : list(q.goals).map((g) => readGoal(g, false));
-  const goals = each.length > 1 && each.every((g) => g !== null) ? each.filter((g) => g !== null) : [nearest];
-  const ends = !done && typeof q.expires_at === "string" ? Date.parse(q.expires_at) : NaN;
-  return {
-    id: q.id,
-    slot: q.slot,
-    title: q.title,
-    goals,
-    reward: isRecord(q.reward) ? (num(q.reward.leaf) ?? 0) : 0,
-    ends: Number.isFinite(ends) ? ends : null,
-    reroll: done ? null : num(q.reroll_leaf),
-  };
-}
-
-/**
- * The member's quests from `/v1/me/quests`, as notes for the board: those open now, then those
- * just finished. Nothing is claimed, because a quest pays itself.
- */
-export function readQuests(body: unknown): Quest[] {
-  if (!isRecord(body)) return [];
-  const out: Quest[] = [];
-  for (const v of [...list(body.quests), ...list(body.recently_completed)]) {
-    const q = readQuest(v);
-    if (q && !out.some((o) => o.id === q.id)) out.push(q);
-  }
-  return out;
-}
 
 /** What the board says when a reroll got no answer it can read. */
 export const NO_REROLL = "Could not reroll it. Try again in a moment.";
@@ -469,29 +402,40 @@ const FRAME_MS = 16;
 /** How often the board is fetched again besides when a quest moves, in milliseconds. */
 const BOARD_EVERY = 5 * 60_000;
 
+/** Opens the guild's news: fetches the current day and newest events with backoff, then streams updates. */
+async function followGuildNews(news: ReturnType<typeof makeNews>): Promise<void> {
+  let a = await ask("/v1/game/guild/events");
+  for (let tries = 0; (a.status === 0 || a.status >= 500) && tries < 5; tries++) {
+    // oxlint-disable-next-line no-await-in-loop -- waiting before trying again
+    await new Promise((again) => setTimeout(again, backoff(NEWS_BACKOFF, tries)));
+    // oxlint-disable-next-line no-await-in-loop -- one try at a time
+    a = await ask("/v1/game/guild/events");
+  }
+  const newest = a.status === 200 ? readEvents(a.body) : [];
+  const counted = readDay(a.body);
+  if (counted) news.said(counted.day, counted.flag);
+  for (const e of newest) news.add(e, true);
+  const from = newest.at(-1);
+  listen(
+    "/v1/game/guild/events/stream",
+    (e) => {
+      const ev = readEvent(e.data);
+      if (ev) news.add(ev);
+    },
+    from ? { after: from.id } : {},
+  );
+}
+
 export function makeLive(p: Prepared): Guild {
   let me = p.me;
   let quests = p.quests;
   let told = p.mark;
-  /** Leaf's list of who is about, as last heard; and what the town's live room says, once it is followed. */
   let listed: { present: Here[]; resting: Gone[]; gone: Gone[] } = { present: [], resting: [], gone: [] };
   let room: RoomSays = { room: () => null, ranks: new Map(), stirred: new Map() };
-  // The one account of where everybody is, worked out at most once a frame, however many ask in it
-  // (the figures, the visitors, Who is about, a card), and at once when Leaf's lists come.
-  let snapshot: { made: number; listed: typeof listed; where: ReadonlyMap<string, Where> } | null = null;
-  const whereNow = (): ReadonlyMap<string, Where> => {
-    const made = outside.now();
-    if (snapshot?.listed === listed && made >= snapshot.made && made - snapshot.made < FRAME_MS) return snapshot.where;
-    const where = whereabouts({
-      me: me.id,
-      room: room.room(),
-      ...listed,
-      ranks: room.ranks,
-      stirred: room.stirred,
-    });
-    snapshot = { made, listed, where };
-    return where;
-  };
+  const whereMemo = memoTtl3(FRAME_MS, (l: typeof listed, m: ReturnType<RoomSays["room"]>, _s: number) =>
+    whereabouts({ me: me.id, room: m, ...l, ranks: room.ranks, stirred: room.stirred }),
+  );
+  const whereNow = (): ReadonlyMap<string, Where> => whereMemo(outside.now(), listed, room.room(), room.stirred.size);
   let begun = false;
   const ears = new Set<(h: Happening) => void>();
   const news = makeNews(me.id);
@@ -507,17 +451,27 @@ export function makeLive(p: Prepared): Guild {
   /** A reroll is on its way; and how many have been answered. */
   let swapping = false;
   let swapped = 0;
+  let inDoor = false;
+  let boardStale = false;
+  let boardStaleGen = 0;
+  const markBoardStale = (): void => {
+    boardStale = true;
+    boardStaleGen++;
+  };
   async function fetchBoard(): Promise<void> {
     if (asking) return;
     asking = true;
     const before = swapped;
+    const staleAt = boardStaleGen;
     const a = await ask("/v1/me/quests");
     asking = false;
     if (a.status !== 200) return;
     // A reroll sent or answered while this was on its way knows more than this does: once the
     // reroll is answered, the board is read again.
-    if (!swapping && swapped === before) quests = readQuests(a.body);
-    else if (!swapping) void fetchBoard();
+    if (!swapping && swapped === before) {
+      quests = readQuests(a.body);
+      if (boardStaleGen === staleAt) boardStale = false;
+    } else if (!swapping) void fetchBoard();
   }
 
   /** From the first moment anybody listens: the member's news, the guild's, and who is here. A guest hears only who is here. */
@@ -534,7 +488,10 @@ export function makeLive(p: Prepared): Guild {
       (type, event, id) => {
         // Told here as it happened, so the next letter does not tell it again.
         told = Math.max(told, id);
-        if (type === "leaf_earned" || type === "quest_completed" || type === "quest_rerolled") void fetchBoard();
+        if (type === "leaf_earned" || type === "quest_completed" || type === "quest_rerolled") {
+          if (inDoor) markBoardStale();
+          else void fetchBoard();
+        }
         const liked = type === "camp_liked" ? likedLine(event) : null;
         if (liked) pace.add({ line: liked, feed: hooks.feed }, outside.now());
       },
@@ -543,31 +500,14 @@ export function makeLive(p: Prepared): Guild {
       },
     );
     // Leaf's word of the guild's day and its newest news first, for the moments under way; then as it happens.
-    void (async () => {
-      let a = await ask("/v1/game/guild/events");
-      // Without it the page has no word of the guild's day: one that got no answer, or Leaf's
-      // trouble for one, is asked for again, a few times.
-      for (let tries = 0; (a.status === 0 || a.status >= 500) && tries < 5; tries++) {
-        // oxlint-disable-next-line no-await-in-loop -- waiting before trying again
-        await new Promise((again) => setTimeout(again, backoff(NEWS_BACKOFF, tries)));
-        // oxlint-disable-next-line no-await-in-loop -- one try at a time
-        a = await ask("/v1/game/guild/events");
+    void followGuildNews(news);
+    setInterval(() => {
+      if (inDoor) {
+        markBoardStale();
+        return;
       }
-      const newest = a.status === 200 ? readEvents(a.body) : [];
-      const counted = readDay(a.body);
-      if (counted) news.said(counted.day, counted.flag);
-      for (const e of newest) news.add(e, true);
-      const from = newest.at(-1);
-      listen(
-        "/v1/game/guild/events/stream",
-        (e) => {
-          const ev = readEvent(e.data);
-          if (ev) news.add(ev);
-        },
-        from ? { after: from.id } : {},
-      );
-    })();
-    setInterval(() => void fetchBoard(), BOARD_EVERY);
+      if (!document.hidden) void fetchBoard();
+    }, BOARD_EVERY);
   }
 
   return {
@@ -652,7 +592,11 @@ export function makeLive(p: Prepared): Guild {
     followRoom(says) {
       room = says;
     },
-    here: sayHere,
+    here(place, camp) {
+      inDoor = place === null;
+      if (!inDoor && boardStale) void fetchBoard();
+      sayHere(place, camp);
+    },
     stay: sayStay,
     told: () => told,
   };

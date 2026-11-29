@@ -24,6 +24,7 @@ import { readNotes, readView } from "@sequoia-leaf/pulls/wire.ts";
 import { catalogOf } from "@sequoia-leaf/raid/content/catalog.ts";
 
 import type { CampArt } from "./campart.ts";
+import { whenOutsideDoor } from "./faces.ts";
 import { G, hooks } from "./game.ts";
 import {
   arrivalOrder,
@@ -171,6 +172,21 @@ function beats(s: Show): Beat[] {
   return out;
 }
 
+function loadBannerSkin(mine: { id: string; body: Body }, forget: () => void): void {
+  const skin = new Image();
+  skin.addEventListener("load", () => {
+    whenOutsideDoor(() => {
+      try {
+        mine.body = bake(skin);
+        forget();
+      } catch {
+        // A picture the page may not read: the look of their own stays.
+      }
+    });
+  });
+  skin.src = skinOf(mine.id);
+}
+
 type PullsPlay = Play<PullsView, PullsCommand, PullsNote>;
 
 export interface Grove extends Scene {
@@ -217,16 +233,7 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
     if (person?.id === who.id) return;
     const mine = { id: who.id, body: bake(paintSkin(lookFor(who.name))) };
     person = mine;
-    const skin = new Image();
-    skin.addEventListener("load", () => {
-      try {
-        mine.body = bake(skin);
-        pic.forget();
-      } catch {
-        // A picture the page may not read: the look of their own stays.
-      }
-    });
-    skin.src = skinOf(who.id);
+    loadBannerSkin(mine, () => pic.forget());
   }
 
   /** The pool on show is one that is open: a banner that has ended gives way to the always-open pool. */

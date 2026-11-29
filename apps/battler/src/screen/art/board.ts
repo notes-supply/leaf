@@ -7,7 +7,7 @@
  * It moves to the kit when a second game needs it.
  */
 import { BARK, CORAL, CREAM, EARTH, GOLD, GREEN, PAPER, SKY, WATER } from "@sequoia-leaf/kit/palette.ts";
-import { paint, R, rgb } from "@sequoia-leaf/kit/pix.ts";
+import { R, rgb } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import type { ClothId } from "@sequoia-leaf/raid";
 import { CELLS } from "@sequoia-leaf/raid/hex.ts";
@@ -208,29 +208,73 @@ export function hexSign(fill: string | null, rim: string | null): HTMLCanvasElem
   return c;
 }
 
-/**
- * The line round some of the board's hexes taken as one shape, a picture the board's size: one pixel
- * wide, in the grooves round the shape and never between two of its hexes. Hexes overlap at their
- * points, so each pixel is the hex the board paints last there, as `paintHalf` does.
- */
-export function lineRound(cells: readonly number[], colour: string): HTMLCanvasElement {
+const ownerGrid: { map: Int8Array | null } = { map: null };
+function cellOwnerGrid(): Int8Array {
+  if (ownerGrid.map) return ownerGrid.map;
   const w = BOARD_W;
   const h = BOARD_H;
-  const own = new Set(cells);
-  const mask = new Uint8Array(w * h);
+  const map = new Int8Array(w * h).fill(-1);
   for (let cell = 0; cell < CELLS; cell++) {
     const at = cellXY(cell);
     for (let y = 0; y < HEX_H; y++)
       for (let x = 0; x < HEX_W; x++) {
         const px = at.x - HEX_W / 2 + x;
         const py = at.y - HEX_H / 2 + y;
-        if (partAt(x, y) && px >= 0 && py >= 0 && px < w && py < h) mask[py * w + px] = own.has(cell) ? 1 : 0;
+        if (partAt(x, y) && px >= 0 && py >= 0 && px < w && py < h) map[py * w + px] = cell;
       }
   }
-  const of = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < w && y < h && mask[y * w + x] === 1;
-  return paint(w, h, (x, y) =>
-    of(x, y) && (!of(x - 1, y) || !of(x + 1, y) || !of(x, y - 1) || !of(x, y + 1)) ? colour : null,
+  ownerGrid.map = map;
+  return map;
+}
+
+/**
+ * The line round some of the board's hexes taken as one shape, a picture the board's size: one pixel
+ * wide, in the grooves round the shape and never between two of its hexes. Hexes overlap at their
+ * points, so each pixel is the hex the board paints last there, as `paintHalf` does.
+ */
+function isEdgePixel(mask: Uint8Array, w: number, h: number, x: number, y: number, idx: number): boolean {
+  if (!mask[idx]) return false;
+  return (
+    x === 0 ||
+    x + 1 === w ||
+    y === 0 ||
+    y + 1 === h ||
+    !mask[idx - 1] ||
+    !mask[idx + 1] ||
+    !mask[idx - w] ||
+    !mask[idx + w]
   );
+}
+
+export function lineRound(cells: readonly number[], colour: string): HTMLCanvasElement {
+  const w = BOARD_W;
+  const h = BOARD_H;
+  const owners = cellOwnerGrid();
+  const has = new Uint8Array(CELLS);
+  for (const cell of cells) if (cell >= 0 && cell < CELLS) has[cell] = 1;
+  const mask = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const owner = owners[i] ?? -1;
+    if (owner >= 0 && has[owner]) mask[i] = 1;
+  }
+  const { c, g } = makeCanvas(w, h);
+  const img = g.createImageData(w, h);
+  const d = img.data;
+  const [r, gg, b] = rgb(colour);
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      const idx = row + x;
+      if (!isEdgePixel(mask, w, h, x, y, idx)) continue;
+      const off = idx * 4;
+      d[off] = r;
+      d[off + 1] = gg;
+      d[off + 2] = b;
+      d[off + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  return c;
 }
 
 /** The colours of what is laid on the board for the hand: a seat it may go to, the zone it belongs in, where it is aimed, a figure it would change places with. */

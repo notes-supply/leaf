@@ -23,9 +23,9 @@ import { member, where } from "@sequoia-leaf/kit/live.ts";
 import { ask } from "@sequoia-leaf/kit/net.ts";
 import { known } from "@sequoia-leaf/kit/person.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
-import { faceFor, facesCame } from "@sequoia-leaf/kit/skin.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 
+import { faceFor, facesCame } from "./faces.ts";
 import { G } from "./game.ts";
 import { button, pic, slot } from "./hud.ts";
 import { knownRanks } from "./players.ts";

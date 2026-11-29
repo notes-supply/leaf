@@ -306,23 +306,39 @@ export function plainNumbers(cat: Catalog, kind: UnitKind, stars: Stars, level =
 
 const EMPTY: Party = { who: "", title: "", figures: [], boons: [], might: 100 };
 
+const startCache = new Map<string, ReadonlyMap<number, Numbers>>();
+const START_CACHE_MAX = 6;
+
 /**
  * A figure's numbers as the next fight would start them: its items, its party's boons and, on the
  * board, the traits its party switches on. Asked of the fight itself, so the card can never say
  * other than what happens.
  */
 export function startNumbers(era: Era, party: Party, seat: number, against: Party = EMPTY): Numbers | null {
-  const fight = openFight({ seed: 1, era, sides: [party, against] });
-  const u = fight.units.find((x) => x.side === 0 && !x.summoned && x.seat === seat);
-  if (!u) return null;
-  return {
-    health: Math.round(u.maxHp),
-    attack: Math.round(u.attack),
-    speed: u.speed,
-    reach: u.range,
-    armour: u.armour,
-    ward: u.ward,
-  };
+  const key = JSON.stringify([era, party, against]);
+  let map = startCache.get(key);
+  if (!map) {
+    const fight = openFight({ seed: 1, era, sides: [party, against] });
+    const built = new Map<number, Numbers>();
+    for (const u of fight.units) {
+      if (u.side !== 0 || u.summoned) continue;
+      built.set(u.seat, {
+        health: Math.round(u.maxHp),
+        attack: Math.round(u.attack),
+        speed: u.speed,
+        reach: u.range,
+        armour: u.armour,
+        ward: u.ward,
+      });
+    }
+    if (startCache.size >= START_CACHE_MAX) {
+      const oldest = startCache.keys().next().value;
+      if (oldest !== undefined) startCache.delete(oldest);
+    }
+    startCache.set(key, built);
+    map = built;
+  }
+  return map.get(seat) ?? null;
 }
 
 /** What a figure's plate shows before a fight: its health (full), any shield it starts with, the mana it starts with and what fills it. */

@@ -41,7 +41,7 @@ export interface Clock {
 export interface Track {
   /** Where the table is: a word a phone leaves out, and the number ("Room ", "17"; "", "2-4"); null for none. */
   where: readonly [string, string] | null;
-  slots: readonly Slot[];
+  slots: readonly Slot[] | (() => readonly Slot[]);
   /** What the slots are drawn from: they are drawn again only when it changes. */
   key: string;
   /** The stage's clock, at a live table. */
@@ -120,7 +120,8 @@ export function drawTrack(box: HTMLElement, track: Track): void {
   if (box.dataset.key !== track.key) {
     box.dataset.key = track.key;
     const kept = [...box.querySelectorAll(":scope > .when, :scope > .drain")];
-    box.replaceChildren(...whereOf(track.where), ...track.slots.map(slotOf), ...kept);
+    const slots = typeof track.slots === "function" ? track.slots() : track.slots;
+    box.replaceChildren(...whereOf(track.where), ...slots.map(slotOf), ...kept);
   }
   drawClock(box, track.clock);
 }

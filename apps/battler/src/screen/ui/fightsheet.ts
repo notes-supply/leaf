@@ -10,51 +10,63 @@
  */
 import { register } from "@sequoia-leaf/kit/card.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
-import {
-  type Fight,
-  type FightEvent,
-  type FightSetup,
-  type FightSummary,
-  openFight,
-  stepFight,
-  tally,
-} from "@sequoia-leaf/raid";
+import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
+import type { FightSetup, FightSummary } from "@sequoia-leaf/raid";
 
 import { acrossName, fightTitle } from "../logic.ts";
+import { cachedPlayed, type PlayedFight, precheckFight, tallyOfPlayed } from "../resolve-cache.ts";
 import { acrossOf, OWN, ownResult } from "../sides.ts";
 import { snd } from "../sounds.ts";
 import { S } from "../state.ts";
 import { figureDesc } from "./cards.ts";
 import { type TallyView, tallyView } from "./tally.ts";
 
-/** A fight played through again from its setup: everyone as they ended, and everything that happened. */
-interface Played {
-  key: string;
-  setup: FightSetup;
-  fight: Fight;
-  events: FightEvent[];
-}
-
 const SH: {
   up: "after" | "again" | null;
-  played: Played | null;
+  played: PlayedFight | null;
   view: TallyView | null;
   box: HTMLElement | null;
   takings: HTMLElement | null;
   carry: (() => void) | null;
   look: (() => void) | null;
-} = { up: null, played: null, view: null, box: null, takings: null, carry: null, look: null };
+  life: Scope | null;
+  seq: number;
+  room: { w: number; h: number; val: string } | null;
+} = {
+  up: null,
+  played: null,
+  view: null,
+  box: null,
+  takings: null,
+  carry: null,
+  look: null,
+  life: null,
+  seq: 0,
+  room: null,
+};
 
-/** A fight played again from its setup: the same one as before if it has not changed. */
-function played(setup: FightSetup | null): Played | null {
-  if (!setup) return null;
-  const key = JSON.stringify(setup);
-  if (SH.played?.key === key) return SH.played;
-  const fight = openFight(setup);
-  const events = [...fight.opening];
-  while (!fight.over) events.push(...stepFight(fight));
-  SH.played = { key, setup, fight, events };
-  return SH.played;
+function sheetLife(): Scope {
+  SH.life ??= scope();
+  return SH.life;
+}
+
+function fillSheet(
+  p: PlayedFight,
+  view: TallyView,
+  headTitle: HTMLElement,
+  box: HTMLElement,
+  leaf?: { setup: FightSetup; outcome: FightSummary; kept: boolean },
+): void {
+  SH.played = p;
+  const result = leaf?.outcome.result ?? ownResult(p.setup, p.fight.result ?? "draw");
+  const title = fightTitle(result, leaf?.outcome.ticks ?? p.fight.tick);
+  headTitle.textContent = title;
+  box.setAttribute("aria-label", title);
+  box.dataset.result = result;
+  view.across(acrossOf(p.setup));
+  if (leaf?.kept !== false) {
+    view.show(p.fight.cat, p.fight.units, tallyOfPlayed(p), OWN.side(p.setup));
+  }
 }
 
 /** A figure in the fight the sheet shows, as a card names it. */
@@ -85,14 +97,22 @@ export function onCarry(carry: () => void, look: () => void): void {
 export const sheetUp = (): "after" | "again" | null => SH.up;
 
 /** Keeps the sheet clear of the bar along the top, however tall the window is. */
-export function placeSheet(): void {
+export function placeSheet(force = true): void {
   const box = SH.box;
   if (!box) return;
-  const bottom = document.getElementById("bottom")?.getBoundingClientRect().top ?? window.innerHeight;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  if (!force && SH.room && SH.room.w === vw && SH.room.h === vh) {
+    box.style.setProperty("--room", SH.room.val);
+    return;
+  }
+  const bottom = document.getElementById("bottom")?.getBoundingClientRect().top ?? vh;
   // On an upright phone it may cover the buttons and the track, which have nothing to do then; the purse stays in view.
   const narrow = window.matchMedia("(max-aspect-ratio: 4/5), (max-width: 620px)").matches;
   const hud = document.getElementById(narrow ? "purse" : "hud")?.getBoundingClientRect().bottom ?? 0;
-  box.style.setProperty("--room", `${Math.max(160, Math.floor(bottom - hud - 12))}px`);
+  const val = `${Math.max(160, Math.floor(bottom - hud - 12))}px`;
+  SH.room = { w: vw, h: vh, val };
+  if (box.style.getPropertyValue("--room") !== val) box.style.setProperty("--room", val);
 }
 
 /** A line of what a room paid: what for, and how much. */
@@ -113,30 +133,33 @@ const takingsOf = (lines: readonly Taking[] = []): HTMLElement =>
  * with a button to put it away. Every line is in its place from the start, hidden until it is
  * counted out (`sheetTaking`), so the sheet never grows as they come.
  */
+function sheetHeading(
+  leaf: { setup: FightSetup; outcome: FightSummary; kept: boolean } | undefined,
+  hit: PlayedFight | null,
+): { result: string; title: string } {
+  const result = leaf?.outcome.result ?? (hit ? ownResult(hit.setup, hit.fight.result ?? "draw") : "draw");
+  const title = leaf
+    ? fightTitle(leaf.outcome.result, leaf.outcome.ticks)
+    : hit
+      ? fightTitle(result, hit.fight.tick)
+      : "Last fight";
+  return { result, title };
+}
+
 export function openSheet(
   how: "after" | "again",
   leaf?: { setup: FightSetup; outcome: FightSummary; kept: boolean },
   lines?: readonly Taking[],
 ): void {
-  const p = played(leaf?.setup ?? S.run?.last ?? null);
+  const setup = leaf?.setup ?? S.run?.last ?? null;
   const bottom = document.getElementById("bottom");
-  if (!p || !bottom) return;
+  if (!setup || !bottom) return;
   closeSheet(false);
-  const result = leaf?.outcome.result ?? ownResult(p.setup, p.fight.result ?? "draw");
-  const title = fightTitle(result, leaf?.outcome.ticks ?? p.fight.tick);
+  const seq = ++SH.seq;
+  const hit = cachedPlayed(setup);
+  const { result, title } = sheetHeading(leaf, hit);
   const view = tallyView(foughtRef, "sheet");
-  view.across(acrossOf(p.setup));
-  if (leaf?.kept !== false) {
-    view.show(
-      p.fight.cat,
-      p.fight.units,
-      tally(
-        p.events,
-        p.fight.units.map((u) => u.id),
-      ),
-      OWN.side(p.setup),
-    );
-  }
+  const headTitle = el("h1", "k-title", { text: title });
   const close =
     how === "again"
       ? el(
@@ -159,7 +182,7 @@ export function openSheet(
     "section",
     `k-panel k-rise ${how}`,
     { id: "fsheet", role: "dialog", "aria-label": title, "data-result": result },
-    el("header", "k-head", {}, el("h1", "k-title", { text: title }), close),
+    el("header", "k-head", {}, headTitle, close),
     el(
       "div",
       "k-body",
@@ -168,15 +191,30 @@ export function openSheet(
       el("div", "fs-main", {}, view.el, aside),
     ),
   );
+  if (hit) fillSheet(hit, view, headTitle, box, leaf);
+  else view.across(acrossOf(setup));
   bottom.prepend(box);
   SH.up = how;
   SH.view = view;
   SH.box = box;
   SH.takings = takings;
-  placeSheet();
+  const hadRoom = SH.room !== null && SH.room.w === window.innerWidth && SH.room.h === window.innerHeight;
+  if (hadRoom) placeSheet(false);
   if (how === "again") snd.open();
-  // The keyboard is on "Carry on" at once, so Enter goes on.
-  if (carry) carry.focus({ preventScroll: true });
+  // Defer live rect measurement and #carry focus to the next task so opening #fsheet never forces a synchronous layout mid-microtask.
+  sheetLife().after(0, () => {
+    if (SH.seq !== seq || SH.box !== box) return;
+    placeSheet(true);
+    carry?.focus({ preventScroll: true });
+  });
+  if (!hit) {
+    void (async () => {
+      const p = await precheckFight(setup, sheetLife());
+      if (SH.seq !== seq || SH.box !== box) return;
+      fillSheet(p, view, headTitle, box, leaf);
+      placeSheet(true);
+    })();
+  }
 }
 
 /** Shows the `at`th line of what the room paid as it is counted out, in the place kept for it. */
@@ -189,6 +227,7 @@ export function sheetTaking(at: number): void {
 
 /** Puts the sheet away. */
 export function closeSheet(sound = true): void {
+  SH.seq++;
   if (!SH.box) return;
   if (sound && SH.up === "again") snd.close();
   SH.box.remove();

@@ -37,7 +37,7 @@ import {
   type Step,
 } from "@sequoia-leaf/kit/realtime.ts";
 import { heardLive } from "@sequoia-leaf/kit/report.ts";
-import { bake, type Body, lookFor, paintSkin, skinOf } from "@sequoia-leaf/kit/skin.ts";
+import { bake, type Body, lookFor, NOBODY, paintSkin, skinOf } from "@sequoia-leaf/kit/skin.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { clamp, pick, type Pt } from "@sequoia-leaf/kit/util.ts";
 import { zAt } from "@sequoia-leaf/town/clock.ts";
@@ -81,17 +81,96 @@ export const EMOTE_NAMES: Readonly<Record<Emote, string>> = {
   heart: "Heart",
 };
 
-/**
- * How somebody else in the room is drawn: their actor, a seat of their own for when they sit,
- * wherever they are, their figure with eyes open (a look of their own until their skin arrives) and
- * shut, and the "z" they last breathed while nodded off.
- */
 interface Drawn {
   a: Actor;
   seat: Seat;
   open: Body;
   shut: Body | null;
   z: number;
+  px: number;
+  py: number;
+  pjump: number | null;
+  pwalked: number;
+}
+
+interface SkinTarget {
+  open: Body;
+  shut: Body | null;
+}
+
+const skinState: {
+  nobody: Body | null;
+  real: Map<string, Body>;
+  looks: Map<string, Body>;
+  queue: { target: SkinTarget; player: string; name: string; img: HTMLImageElement | null }[];
+  actors: Actor[];
+  ids: Set<string>;
+  dirty: boolean;
+  roomCache: { id: string; name: string; rank: string | null }[] | null;
+  roomDirty: boolean;
+} = {
+  nobody: null,
+  real: new Map(),
+  looks: new Map(),
+  queue: [],
+  actors: [],
+  ids: new Set(),
+  dirty: true,
+  roomCache: null,
+  roomDirty: true,
+};
+
+const sharedNobody = (): Body => (skinState.nobody ??= bake(paintSkin(NOBODY)));
+
+function requestSkin(target: SkinTarget, player: string, name: string): void {
+  if (skinState.real.has(player)) return;
+  if (!skinState.looks.has(name)) skinState.queue.push({ target, player, name, img: null });
+  const img = new Image();
+  img.addEventListener("load", () => {
+    skinState.queue.unshift({ target, player, name, img });
+  });
+  img.src = skinOf(player);
+}
+
+function initialBody(player: string, name: string): Body {
+  return skinState.real.get(player) ?? skinState.looks.get(name) ?? sharedNobody();
+}
+
+function syncLiveLists(): void {
+  if (!skinState.dirty) return;
+  skinState.dirty = false;
+  skinState.actors.length = 0;
+  skinState.ids.clear();
+  for (const f of company.all()) {
+    skinState.actors.push(f.own.a);
+    skinState.ids.add(f.who.player);
+  }
+}
+
+function drainSkinQueue(): void {
+  const job = skinState.queue.shift();
+  if (!job) return;
+  if (job.img) {
+    try {
+      const body = bake(job.img);
+      if (skinState.real.size >= 64) skinState.real.clear();
+      skinState.real.set(job.player, body);
+      job.target.open = body;
+      job.target.shut = null;
+    } catch {
+      // Unreadable picture: keep fallback look.
+    }
+    return;
+  }
+  if (skinState.real.has(job.player)) return;
+  let body = skinState.looks.get(job.name);
+  if (!body) {
+    if (skinState.looks.size >= 64) skinState.looks.clear();
+    body = bake(paintSkin(lookFor(job.name)));
+    skinState.looks.set(job.name, body);
+  }
+  job.target.open = body;
+  job.target.shut = null;
 }
 
 /** Everybody else in the room, by their account, each drawn with an actor of their own. */
@@ -146,13 +225,19 @@ const ears: LiveEars = {
   ...company.ears,
   welcome(you, name, roster, restarted) {
     company.ears.welcome?.(you, name, roster, restarted);
+    skinState.roomDirty = true;
     for (const m of roster) learn(m);
     showLink();
     if (name.startsWith("camp:")) void campEntered();
   },
   joined(m) {
     company.ears.joined?.(m);
+    skinState.roomDirty = true;
     learn(m);
+  },
+  left(id) {
+    company.ears.left?.(id);
+    skinState.roomDirty = true;
   },
   act(id, kind, arg) {
     const f = company.byId(id);
@@ -181,10 +266,13 @@ function alone(): boolean {
  */
 export function roomNow(): { id: string; name: string; rank: string | null }[] | null {
   if (!room || room.you() === null || alone() || !inTown()) return null;
-  return [...room.members().values(), ...company.awaited().map((f) => f.who)].map((m) => {
+  if (!skinState.roomDirty && skinState.roomCache) return skinState.roomCache;
+  skinState.roomDirty = false;
+  skinState.roomCache = [...room.members().values(), ...company.awaited().map((f) => f.who)].map((m) => {
     const rank = rankOf(m);
     return { id: m.player, name: m.name, rank: rank === "" ? null : rank };
   });
+  return skinState.roomCache;
 }
 
 const seatAt = (x: number, y: number, dir: Actor["dir"]): Seat => ({
@@ -196,24 +284,15 @@ const seatAt = (x: number, y: number, dir: Actor["dir"]): Seat => ({
   taken: false,
 });
 
-/** Somebody's figure: a look of their own at first, and their own skin once it has arrived. */
 function drawnOf(m: LiveMember): Drawn {
-  const open = bake(paintSkin(lookFor(m.name)));
+  skinState.dirty = true;
+  const open = initialBody(m.player, m.name);
   const a = makeActor({ name: m.name, rank: rankOf(m), level: 0, voice: 0 }, open, 0, 0);
   a.id = m.player;
   a.alpha = 0;
   a.doing = "walk";
-  const d: Drawn = { a, seat: seatAt(0, 0, 0), open, shut: null, z: 0 };
-  const img = new Image();
-  img.addEventListener("load", () => {
-    try {
-      d.open = bake(img);
-      d.shut = null;
-    } catch {
-      // A picture that cannot be read: the look of their own stays.
-    }
-  });
-  img.src = skinOf(m.player);
+  const d: Drawn = { a, seat: seatAt(0, 0, 0), open, shut: null, z: 0, px: 0, py: 0, pjump: null, pwalked: 0 };
+  requestSkin(d, m.player, m.name);
   return d;
 }
 
@@ -247,6 +326,9 @@ export function onStage(place: Place | null): void {
   if (sameLive(to, stage)) return;
   stage = to;
   for (const f of company.clear()) f.own.a.away = true;
+  skinState.queue.length = 0;
+  skinState.dirty = true;
+  skinState.roomDirty = true;
   closeEmotes();
   if (to.at === "room") enterRoom(to.room);
   else if (to.at === "away") room?.go(null);
@@ -269,8 +351,14 @@ export const leafNow = (): number => room?.serverNow() ?? leafClock(Date.now());
 const BUILT = builtAt();
 /** The moment the News tab shows notes at (`newsMoment`): Leaf's clock once known, the page's build before. */
 export const newsNow = (): number => newsMoment(leafNow(), leafKnown(), BUILT);
-/** Whether there is news out by that moment the member has not opened. */
-export const unreadNow = (): boolean => unread(newsNow());
+const unreadCache = { at: -1, val: false };
+/** Whether there is news out by that moment the member has not opened (cached briefly to avoid 60 Hz storage reads). */
+export function unreadNow(): boolean {
+  const now = performance.now();
+  if (now >= unreadCache.at && now - unreadCache.at < 200) return unreadCache.val;
+  unreadCache.at = now;
+  return (unreadCache.val = unread(newsNow()));
+}
 
 // ---------- each moment ----------
 
@@ -300,23 +388,29 @@ export function stepPlayers(me: Actor, dt: number, jumped: boolean, at: LivePlac
 const dozes = (w: Where | undefined, now: number): boolean => w !== undefined && inGame(w) && awayFor(w, now) !== null;
 
 function drawOthers(dt: number, at: LivePlace): void {
-  // Down a while: the others go, and the place plays on alone until the room welcomes the page again.
+  drainSkinQueue();
   if (alone()) company.goAll();
   if (room?.state().at === "down") showLink();
-  const before = new Map(company.all().map((f) => [f, { ...f.fig, walked: f.own.a.walked }]));
+  for (const f of company.all()) {
+    f.own.px = f.fig.x;
+    f.own.py = f.fig.y;
+    f.own.pjump = f.fig.jump;
+    f.own.pwalked = f.own.a.walked;
+  }
   const { came, went } = company.step((id) => room?.sample(id) ?? null, dt);
+  if (came.length > 0 || went.length > 0) {
+    skinState.dirty = true;
+    skinState.roomDirty = true;
+  }
   const now = leafNow();
   const all = guild.whereabouts();
   for (const f of company.all()) {
-    const was = before.get(f);
-    // A move somewhere, as the room tells it, is doing something: by Leaf's rule too.
-    if (was && was.jump === f.fig.jump && (was.x !== f.fig.x || was.y !== f.fig.y)) stirred.set(f.who.player, now);
+    if (f.own.pjump === f.fig.jump && (f.own.px !== f.fig.x || f.own.py !== f.fig.y)) stirred.set(f.who.player, now);
     const a = f.own.a;
-    // Hops and words; a figure drawn from the room walks nowhere of its own accord.
     stepActor(a, dt);
     dress(f, dozes(all.get(f.who.player), now));
     a.alpha *= at.seen(a);
-    if (a.moving) footfall(a, was?.walked ?? a.walked, at.ground);
+    if (a.moving) footfall(a, f.own.pwalked, at.ground);
   }
   for (const f of came) f.own.a.named = G.t + NAMED_FOR;
   for (const f of went) f.own.a.away = true;
@@ -357,11 +451,13 @@ function dress(f: Fellow<Drawn>, idle: boolean): void {
   if (a.alpha > 0.5 && onScreen(fig.x, fig.y)) float(fig.x + 4, fig.y - 20, "z", CREAM, 1.4);
 }
 
-/** Everybody else where the member is, live, as they are to be drawn. */
-export const livePlayers = (): Actor[] => company.all().map((f) => f.own.a);
+export function livePlayers(): readonly Actor[] {
+  syncLiveLists();
+  return skinState.actors;
+}
 
 /** Whether somebody where the member is is another player, live. */
-export const isLivePlayer = (a: Actor): boolean => company.all().some((f) => f.own.a === a);
+export const isLivePlayer = (a: Actor): boolean => livePlayers().includes(a);
 
 /** How many others are in the room, once it has said; null before it has welcomed the page. */
 function othersHere(): number | null {
@@ -372,10 +468,14 @@ function othersHere(): number | null {
 /** How many others are in town, once the town's room has said; null before, and out of it. */
 export const othersInTown = (): number | null => (inTown() ? othersHere() : null);
 
-// Real members drawn live, fading away too, are not visitors or dozers as well.
 followLive({
-  ids: () => new Set(company.all().map((f) => f.who.player)),
+  ids: () => {
+    syncLiveLists();
+    return skinState.ids;
+  },
   actor: (id) => company.all().find((f) => f.who.player === id && !f.fig.gone)?.own.a ?? null,
+  body: initialBody,
+  load: requestSkin,
 });
 
 // ---------- emotes ----------

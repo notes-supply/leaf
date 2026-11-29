@@ -69,9 +69,21 @@ export function crowds(a: Placed, b: Placed): boolean {
  * that place first, that is on top of nobody and `fits`; with none within `MOST`, where they are.
  */
 export function beside(who: Placed, taken: readonly Placed[], fits: (p: Pt) => boolean): Placed {
-  for (const d of ROUND) {
-    const there = { x: who.x + d.x, y: who.y + d.y, tall: who.tall };
-    if (taken.every((t) => !crowds(t, there)) && fits(there)) return there;
+  const probe = { x: 0, y: 0, tall: who.tall };
+  for (let i = 0; i < ROUND.length; i++) {
+    const d = ROUND[i];
+    if (!d) continue;
+    probe.x = who.x + d.x;
+    probe.y = who.y + d.y;
+    let blocked = false;
+    for (let j = 0; j < taken.length; j++) {
+      const t = taken[j];
+      if (t && crowds(t, probe)) {
+        blocked = true;
+        break;
+      }
+    }
+    if (!blocked && fits(probe)) return { x: probe.x, y: probe.y, tall: who.tall };
   }
   return who;
 }
@@ -87,7 +99,8 @@ export interface Someone extends Placed {
   vy: number;
 }
 
-const stopped = (a: Someone): boolean => Math.hypot(a.vx, a.vy) < SLOW;
+const SLOW_SQ = SLOW * SLOW;
+const stopped = (a: Someone): boolean => a.vx * a.vx + a.vy * a.vy < SLOW_SQ;
 /** Whoever sits first, then by account. */
 const order = (a: Someone, b: Someone): number =>
   a.seated !== b.seated ? (a.seated ? -1 : 1) : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
@@ -98,6 +111,23 @@ const order = (a: Someone, b: Someone): number =>
  */
 const along = (a: Someone, b: Someone): boolean => stopped(a) || stopped(b) || a.vx * b.vx + a.vy * b.vy > 0;
 
+const apartBuf = {
+  drawn: [] as Someone[],
+  group: [] as Someone[],
+  moved: [] as Someone[],
+  relevant: [] as Placed[],
+};
+
+function overlapsAny(s: Someone, list: readonly Someone[], count: number): boolean {
+  for (let k = 0; k < count; k++) {
+    const o = list[k];
+    if (o && along(o, s) && crowds(o, s)) return true;
+  }
+  return false;
+}
+
+const ALWAYS = (): boolean => true;
+
 /**
  * How far from where each is each is drawn, by their account, for everybody: first those who have
  * stopped, then those walking, who so never move anybody standing. Of each, in turn (`order`):
@@ -105,24 +135,43 @@ const along = (a: Someone, b: Someone): boolean => stopped(a) || stopped(b) || a
  * nearest place round where they are themselves that is on top of nobody drawn (`beside`), of those
  * they are `along` with. Only those who step aside are in the answer.
  */
-export function apart(everybody: readonly Someone[]): Map<string, Pt> {
-  const drawn: Someone[] = [];
-  const out = new Map<string, Pt>();
-  for (const walking of [false, true]) {
-    const some = everybody.filter((s) => stopped(s) !== walking).toSorted(order);
-    const on = (o: Someone, s: Someone): boolean => along(o, s) && crowds(o, s);
-    const stay = some.filter((s, i) => [...drawn, ...some.slice(0, i)].every((o) => !on(o, s)));
-    drawn.push(...stay);
-    for (const s of some) {
-      if (stay.includes(s)) continue;
-      const at = beside(
-        s,
-        drawn.filter((d) => along(d, s)),
-        () => true,
-      );
-      drawn.push({ ...s, x: at.x, y: at.y });
-      if (at.x !== s.x || at.y !== s.y) out.set(s.id, { x: at.x - s.x, y: at.y - s.y });
+function placeMoved(moved: readonly Someone[], drawn: Someone[], relevant: Placed[], out: Map<string, Pt>): void {
+  for (let i = 0; i < moved.length; i++) {
+    const s = moved[i];
+    if (!s) continue;
+    relevant.length = 0;
+    for (let j = 0; j < drawn.length; j++) {
+      const d = drawn[j];
+      if (d && along(d, s)) relevant.push(d);
     }
+    const at = beside(s, relevant, ALWAYS);
+    drawn.push({ ...s, x: at.x, y: at.y });
+    if (at.x !== s.x || at.y !== s.y) out.set(s.id, { x: at.x - s.x, y: at.y - s.y });
+  }
+}
+
+export function apart(everybody: readonly Someone[]): Map<string, Pt> {
+  const { drawn, group, moved, relevant } = apartBuf;
+  drawn.length = 0;
+  const out = new Map<string, Pt>();
+  for (let pass = 0; pass < 2; pass++) {
+    const walking = pass === 1;
+    group.length = 0;
+    for (let i = 0; i < everybody.length; i++) {
+      const s = everybody[i];
+      if (s && stopped(s) !== walking) group.push(s);
+    }
+    if (group.length === 0) continue;
+    group.sort(order);
+    const prevDrawn = drawn.length;
+    moved.length = 0;
+    for (let i = 0; i < group.length; i++) {
+      const s = group[i];
+      if (!s) continue;
+      if (overlapsAny(s, drawn, prevDrawn) || overlapsAny(s, group, i)) moved.push(s);
+      else drawn.push(s);
+    }
+    placeMoved(moved, drawn, relevant, out);
   }
   return out;
 }

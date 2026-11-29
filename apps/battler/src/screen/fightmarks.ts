@@ -22,6 +22,7 @@ import { dusk, hexSign, lineRound } from "./art/board.ts";
 import { shownCell } from "./board.ts";
 import { burst } from "./fx.ts";
 import { cellXY, HEX_H, HEX_W, type Pt } from "./geometry.ts";
+import { gpuPic } from "./gpu.ts";
 import { FOOT } from "./pawns.ts";
 import { V } from "./stage.ts";
 
@@ -157,7 +158,7 @@ const FLAKES = 12;
 function drawHex(g: Ctx, pic: HTMLCanvasElement, cell: number, alpha: number): void {
   const at = cellXY(shownCell(cell));
   g.globalAlpha = alpha;
-  g.drawImage(pic, V.bx + at.x - HEX_W / 2, V.by + at.y - HEX_H / 2);
+  g.drawImage(gpuPic(pic), V.bx + at.x - HEX_W / 2, V.by + at.y - HEX_H / 2);
 }
 
 /** The line round each zone, a picture the board's size, by its kind and hexes: a zone changes only when it spreads or dries. */
@@ -263,9 +264,9 @@ export function drawFightMarks(g: Ctx): void {
     const k = clamp(Math.min((c - l.t0) / 3, (l.t0 + LIT - c) / 10), 0, 1);
     for (const p of l.at) {
       g.globalAlpha = 0.3 * k;
-      g.drawImage(hexSign(GOLD[1], GOLD[1]), V.bx + p.x - HEX_W / 2, V.by + p.y - HEX_H / 2);
+      g.drawImage(gpuPic(hexSign(GOLD[1], GOLD[1])), V.bx + p.x - HEX_W / 2, V.by + p.y - HEX_H / 2);
       g.globalAlpha = k;
-      g.drawImage(hexSign(null, GOLD[2]), V.bx + p.x - HEX_W / 2, V.by + p.y - HEX_H / 2);
+      g.drawImage(gpuPic(hexSign(null, GOLD[2])), V.bx + p.x - HEX_W / 2, V.by + p.y - HEX_H / 2);
     }
   }
   drawZones(g, f, c);
@@ -308,7 +309,7 @@ export function drawZone(
   oy: number,
 ): void {
   const look = ZONE[kind];
-  const tint = hexSign(look.tint, look.tint);
+  const tint = gpuPic(hexSign(look.tint, look.tint));
   shown.forEach((cell, i) => {
     const at = cellXY(cell);
     g.globalAlpha = look.alpha * settled(i);
@@ -318,9 +319,11 @@ export function drawZone(
   });
   g.globalAlpha = 1;
   g.drawImage(
-    lineFor(
-      kind,
-      shown.toSorted((a, b) => a - b),
+    gpuPic(
+      lineFor(
+        kind,
+        shown.toSorted((a, b) => a - b),
+      ),
     ),
     ox,
     oy,

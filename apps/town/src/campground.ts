@@ -6,10 +6,12 @@
  */
 
 import { EARTH, GREEN, STONE } from "@sequoia-leaf/kit/palette.ts";
-import { paint } from "@sequoia-leaf/kit/pix.ts";
-import { clamp, hash, type Pt, vnoise } from "@sequoia-leaf/kit/util.ts";
+import { rgb } from "@sequoia-leaf/kit/pix.ts";
+import { clamp, hash, makeCanvas, type Pt, vnoise } from "@sequoia-leaf/kit/util.ts";
 import { CGH, CGW, TRAIL, YARD } from "@sequoia-leaf/town/camp.ts";
 import { CELL, type Trodden, troddenD } from "@sequoia-leaf/town/map/grid.ts";
+
+import { putRgb, rgbList } from "./gpu.ts";
 
 /** The clearing, in art pixels. */
 export const CW = CGW * CELL;
@@ -25,7 +27,12 @@ export const TRAIL_END: Pt = { x: CW + 14, y: TRAIL_Y + 2 };
 export const TRAIL_IN: Pt = { x: (TRAIL.x0 + 1) * CELL, y: TRAIL_Y + 2 };
 
 const DEEP = ["#141f1c", "#19291f", "#1e3324"] as const;
-const at = (ramp: readonly string[], i: number): string => ramp[clamp(Math.round(i), 0, ramp.length - 1)] ?? "#000000";
+const DEEP_RGB = rgbList(DEEP);
+const EARTH_RGB = rgbList(EARTH);
+const STONE_RGB = rgbList(STONE);
+const GREEN_RGB = rgbList(GREEN);
+const TRAIL_FADE = rgb("#3a2a22");
+const clampIdx = (i: number, max: number): number => clamp(Math.round(i), 0, max);
 
 /**
  * The earth a camp's comings and goings have worn: in off the trail to the fire, a ring round it,
@@ -50,46 +57,77 @@ const YARD_X1 = (YARD.x1 + 1) * CELL;
 const YARD_Y0 = YARD.y0 * CELL;
 const YARD_Y1 = (YARD.y1 + 1) * CELL;
 
-export function paintCampGround(seed: number, paths: readonly Trodden[]): HTMLCanvasElement {
-  return paint(CAMP_GROUND.w, CAMP_GROUND.h, (px, py) => {
-    const x = px + CAMP_GROUND.x;
-    const y = py + CAMP_GROUND.y;
-    const top = campHedge(x, seed);
-    if (y < top) return null;
-    if (y < top + 5) return at(DEEP, (y - top) / 3 + hash(x >> 1, y, 71) * 0.8);
+function paintCampGrass(d: Uint8ClampedArray, off: number, x: number, y: number, td: number, seed: number): void {
+  const n = vnoise(x / 34, y / 13, 3 + seed);
+  let idx = n > 0.7 ? 3 : n < 0.27 ? 1 : 2;
+  const edge = Math.min(x - YARD_X0 + 10, YARD_X1 + 10 - x, (y - YARD_Y0 + 16) * 1.4, (YARD_Y1 + 12 - y) * 1.2);
+  if (edge < 6 + vnoise(x / 26, y / 20, 8 + seed) * 40) idx -= 1;
+  if (td < 1.6) idx -= 1;
+  idx = clamp(idx, 0, 3);
+  const gx = Math.floor(x / 13);
+  const gy = Math.floor(y / 9);
+  if (hash(gx, gy, 31 + seed) > 0.62) {
+    const dx = x - (gx * 13 + 1 + Math.floor(hash(gx, gy, 32) * 9));
+    const dy = y - (gy * 9 + 3 + Math.floor(hash(gx, gy, 33) * 5));
+    if ((dx === 0 && dy === 0) || (dx === 2 && dy === 0))
+      return putRgb(d, off, GREEN_RGB, clamp(idx - 1, 0, GREEN.length - 1));
+    if (dx === 1 && dy === -1) return putRgb(d, off, GREEN_RGB, clamp(idx + 1, 0, GREEN.length - 1));
+  }
+  putRgb(d, off, GREEN_RGB, idx);
+}
 
-    const td = troddenD(paths, x, y);
-    // Beyond the clearing it is deep forest floor, but for the trail going off between the trees.
-    if (x < 0 || x >= CW || y > CH + 10) {
-      if (td < 0 && x >= CW) {
-        const gone = (x - CW) / 46 + hash(x, y, 73) * 0.35;
-        return gone > 1 ? DEEP[1] : gone > 0.55 ? "#3a2a22" : EARTH[0];
+function paintCampPixel(
+  d: Uint8ClampedArray,
+  off: number,
+  x: number,
+  y: number,
+  top: number,
+  seed: number,
+  paths: readonly Trodden[],
+): void {
+  if (y < top + 5) return putRgb(d, off, DEEP_RGB, clampIdx((y - top) / 3 + hash(x >> 1, y, 71) * 0.8, 2));
+  const td = troddenD(paths, x, y);
+  if (x < 0 || x >= CW || y > CH + 10) {
+    if (td < 0 && x >= CW) {
+      const gone = (x - CW) / 46 + hash(x, y, 73) * 0.35;
+      if (gone > 1) return putRgb(d, off, DEEP_RGB, 1);
+      if (gone > 0.55) {
+        d[off] = TRAIL_FADE[0];
+        d[off + 1] = TRAIL_FADE[1];
+        d[off + 2] = TRAIL_FADE[2];
+        d[off + 3] = 255;
+        return;
       }
-      return at(DEEP, vnoise(x / 12, y / 9, 72 + seed) * 2.4);
+      return putRgb(d, off, EARTH_RGB, 0);
     }
-    if (td < 0) {
-      if (td > -2.2) return EARTH[0];
-      if (hash(x >> 1, y, 43) > 0.994) return STONE[1];
-      if (hash(x, y >> 1, 44) > 0.985) return EARTH[0];
-      return vnoise(x / 15, y / 8, 41 + seed) > 0.62 ? EARTH[2] : EARTH[1];
-    }
+    return putRgb(d, off, DEEP_RGB, clampIdx(vnoise(x / 12, y / 9, 72 + seed) * 2.4, 2));
+  }
+  if (td < 0) {
+    if (td > -2.2) return putRgb(d, off, EARTH_RGB, 0);
+    if (hash(x >> 1, y, 43) > 0.994) return putRgb(d, off, STONE_RGB, 1);
+    if (hash(x, y >> 1, 44) > 0.985) return putRgb(d, off, EARTH_RGB, 0);
+    return putRgb(d, off, EARTH_RGB, vnoise(x / 15, y / 8, 41 + seed) > 0.62 ? 2 : 1);
+  }
+  paintCampGrass(d, off, x, y, td, seed);
+}
 
-    // Grass: one green, with lighter and darker drifts lying across it, and shade under the trees
-    // that ring the clearing.
-    const n = vnoise(x / 34, y / 13, 3 + seed);
-    let idx = n > 0.7 ? 3 : n < 0.27 ? 1 : 2;
-    const edge = Math.min(x - YARD_X0 + 10, YARD_X1 + 10 - x, (y - YARD_Y0 + 16) * 1.4, (YARD_Y1 + 12 - y) * 1.2);
-    if (edge < 6 + vnoise(x / 26, y / 20, 8 + seed) * 40) idx -= 1;
-    if (td < 1.6) idx -= 1;
-    idx = clamp(idx, 0, 3);
-    const gx = Math.floor(x / 13);
-    const gy = Math.floor(y / 9);
-    if (hash(gx, gy, 31 + seed) > 0.62) {
-      const dx = x - (gx * 13 + 1 + Math.floor(hash(gx, gy, 32) * 9));
-      const dy = y - (gy * 9 + 3 + Math.floor(hash(gx, gy, 33) * 5));
-      if ((dx === 0 && dy === 0) || (dx === 2 && dy === 0)) return at(GREEN, idx - 1);
-      if (dx === 1 && dy === -1) return at(GREEN, idx + 1);
+export function paintCampGround(seed: number, paths: readonly Trodden[]): HTMLCanvasElement {
+  const w = CAMP_GROUND.w;
+  const h = CAMP_GROUND.h;
+  const { c, g } = makeCanvas(w, h);
+  const img = g.createImageData(w, h);
+  const d = img.data;
+  const tops = new Float32Array(w);
+  for (let px = 0; px < w; px++) tops[px] = campHedge(px + CAMP_GROUND.x, seed);
+  for (let py = 0; py < h; py++) {
+    const y = py + CAMP_GROUND.y;
+    const rowOff = py * w * 4;
+    for (let px = 0; px < w; px++) {
+      const top = tops[px] ?? 0;
+      if (y < top) continue;
+      paintCampPixel(d, rowOff + px * 4, px + CAMP_GROUND.x, y, top, seed, paths);
     }
-    return at(GREEN, idx);
-  });
+  }
+  g.putImageData(img, 0, 0);
+  return c;
 }
