@@ -28,7 +28,9 @@ import {
   type PageErrorKind,
 } from "@sequoia-leaf/core";
 import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts" with { type: "macro" };
+import type { FrameReport } from "@sequoia-leaf/core/page-errors.ts";
 
+import { watchFrames } from "./frame-report.ts";
 import { start, type Where } from "./live.ts";
 import { ask, outside } from "./net.ts";
 import type { Trouble } from "./play.ts";
@@ -74,14 +76,23 @@ export function report(kind: PageErrorKind, message: string, stack = ""): void {
   const key = `${kind} ${message}`;
   if (watch.said.has(key)) return;
   watch.said.add(key);
-  const body: PageError = {
-    page: watch.page,
+  post({
+    ...pageReport(watch.page),
     kind,
-    version: RULES[GAME_OF[watch.page]].slice(0, 64),
-    browser: browserOf(typeof navigator === "undefined" ? "" : navigator.userAgent),
     message: plain(message, PAGE_ERROR_MESSAGE),
     stack: plain(stack, PAGE_ERROR_STACK),
+  });
+}
+
+function pageReport(page: Page): Pick<PageError, "page" | "version" | "browser"> {
+  return {
+    page,
+    version: RULES[GAME_OF[page]].slice(0, 64),
+    browser: browserOf(typeof navigator === "undefined" ? "" : navigator.userAgent),
   };
+}
+
+function post(body: PageError | FrameReport): void {
   void ask(PAGE_ERRORS_PATH, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -126,12 +137,17 @@ export function watchPage(
   const target = options.target ?? (typeof window === "undefined" ? new EventTarget() : window);
   target.addEventListener("error", onError);
   target.addEventListener("unhandledrejection", onRejection);
+  const stopFrames = watchFrames(
+    (sample) => post({ ...pageReport(page), ...sample, kind: "slow" }),
+    (leave) => outside.leaving(leave),
+  );
   const mine: Watch = {
     page,
     said: new Set(),
     liveDownMs: options.liveDownMs ?? LIVE_DOWN_MS,
     liveTimer: null,
     stop: () => {
+      stopFrames();
       target.removeEventListener("error", onError);
       target.removeEventListener("unhandledrejection", onRejection);
       if (mine.liveTimer !== null) clearTimeout(mine.liveTimer);
