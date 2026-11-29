@@ -600,13 +600,13 @@ signed with its name and a member's id), and its `place` once out (1 the winner)
 **The stages and their clocks.** Each stage but `over` has the moment it ends (`until`, Leaf's
 milliseconds). The numbers are `CLOCK`.
 
-| Stage      | What happens                                                         | Ends after                                       |
-| ---------- | -------------------------------------------------------------------- | ------------------------------------------------ |
-| `open`     | members sit (`sat`, in order); whoever opened it may start it        | 30 minutes, closing it (`over`, no seats)        |
-| `carousel` | the ring; seats let in by `turns`, the first `open` of them may take | the first: 12 s; later: 5 s a pair, 8 s the last |
-| `plan`     | everyone plans the room                                              | 30 s for rooms 1 to 5, 35 s after                |
-| `fight`    | boards locked, every fight decided, being watched                    | the longest fight, and 4 s                       |
-| `over`     | `ended` is the moment it ended                                       |                                                  |
+| Stage      | What happens                                                         | Ends after                                                                                |
+| ---------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `open`     | members sit (`sat`, in order); its starter (`by`) may start it       | one alone: 30 minutes, closing it; two or more: 60 s from the second sitting, starting it |
+| `carousel` | the ring; seats let in by `turns`, the first `open` of them may take | the first: 12 s; later: 5 s a pair, 8 s the last                                          |
+| `plan`     | everyone plans the room                                              | 30 s for rooms 1 to 5, 35 s after                                                         |
+| `fight`    | boards locked, every fight decided, being watched                    | the longest fight, and 4 s                                                                |
+| `over`     | `ended` is the moment it ended                                       |                                                                                           |
 
 While no member is still in, every wait is 0 (`later`): the regulars play straight to the end.
 
@@ -621,12 +621,16 @@ While no member is still in, every wait is 0 (`later`): the regulars play straig
   into its stream (and into the caller's run for a run command) before anything is drawn, then does
   the command or refuses it with a code and a sentence (`SITTING_REFUSALS`, or the run's own
   `REFUSALS`). Refused, the sitting it gives back is only brought to the moment. The commands
-  (`SittingCommand`, read off the wire by `readCommand`): `sit` (the eighth starts it); `leave`
+  (`SittingCommand`, read off the wire by `readCommand`): `sit` (the second starts the countdown, which more sitting never moves; the eighth starts it); `leave`
   (before the start the seat is free again, and the next to have sat becomes the opener; after it
-  the seat is out, in the last place among those in); `start` (the opener only; regulars take the
+  the seat is out, in the last place among those in; one left alone has no countdown); `start` (the starter only; regulars take the
   empty seats); `pick` (an offer of the carousel's ring); and the run's own planning commands
   (those whose spec says `whose: "plan"`), done to the caller's seat by `command.ts`'s `act`, in planning only. `fight`, `take`, setting out and walking
   home are the clock's. That a member is at one sitting at a time is Leaf's to keep.
+- `mindAway(sitting, away, now)` (`lobby.ts`): the one part of an open sitting that needs Leaf's
+  word, who is there (`Away`: whose page hears Leaf). Its starter away `CLOCK.away`, the next member
+  there in seat order starts it; away `CLOCK.alone` with nobody else sat, it closes. Leaf minds the
+  open sittings by it on its own timer, never in a read or a command.
 - `sittingView(sitting, viewer)` (`view.ts`): the stage and when it ends, the room and its kind,
   every seat's name, resolve, level, streak, place, whom it faces in a sparring room, its board as
   last locked, and while the fights are watched the setup of the fight it is in (`sideOf` says which

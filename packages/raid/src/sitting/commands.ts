@@ -39,11 +39,11 @@ export interface Call {
 }
 
 export type SittingCommand =
-  /** Sit down at an open sitting. The eighth to sit starts it. */
+  /** Sit down at an open sitting. The second to sit starts its countdown (`CLOCK.countdown`); the eighth starts it. */
   | { do: "sit" }
   /** Get up. Before the start the seat is free again; after it the seat is out, in the last place among those in. */
   | { do: "leave" }
-  /** Start it, for whoever opened it: regulars take the empty seats. */
+  /** Start it, for its starter (`Sitting.by`): regulars take the empty seats. */
   | { do: "start" }
   /** Take the figure at a place in the carousel's ring. */
   | { do: "pick"; offer: number }
@@ -85,6 +85,8 @@ function sit(t: Sitting, { player, now }: Call): Did {
   if (stage.sat.some((m) => m.id === player.id)) return refuse("seated");
   stage.sat.push(asMember(player));
   if (stage.sat.length >= CHAIRS) begin(t, stage.sat, now);
+  // The second to sit starts the countdown; more sitting never moves it.
+  else if (stage.sat.length === 2) stage.until = now + CLOCK.countdown;
   return did;
 }
 
@@ -97,8 +99,8 @@ function start(t: Sitting, { player, now }: Call): Did {
 }
 
 /**
- * Getting up. Before the start: the seat is free again, the next to have sat may start it, and with
- * nobody left the sitting is over. After it: the seat is out as at 0 resolve, in the last place
+ * Getting up. Before the start: the seat is free again, the next to have sat may start it, one left
+ * alone has no countdown, and with nobody left the sitting is over. After it: the seat is out as at 0 resolve, in the last place
  * among those in; and with no member left in, the regulars wait for nothing more.
  */
 function leave(t: Sitting, { player, now }: Call): Did {
@@ -111,6 +113,8 @@ function leave(t: Sitting, { player, now }: Call): Did {
     const next = stage.sat[0];
     if (!next) t.stage = { at: "over", ended: now };
     else if (t.by === player.id) t.by = next.id;
+    // One left alone: no countdown, and the table waits for others as a new one does.
+    if (stage.sat.length === 1) stage.until = now + CLOCK.open;
     return did;
   }
   const seat = seatOf(t, player.id);

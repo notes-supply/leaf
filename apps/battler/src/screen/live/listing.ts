@@ -24,11 +24,12 @@ import { AFTER_DEADLINE, type Line, openLine } from "./line.ts";
 import { refusalWords } from "./reads.ts";
 import { doneWithTable, liveLine, onDone, takeUp } from "./seated.ts";
 
-/** A table open to sit at, as Leaf lists it. */
+/** A table open to sit at, as Leaf lists it: with two or more sat, when it starts by itself (the page's clock). */
 export interface Listed {
   readonly id: string;
   readonly by: string;
   readonly sat: number;
+  readonly starts: number | null;
 }
 
 export const T: {
@@ -87,6 +88,15 @@ function soonestOf(body: { readonly now?: unknown }, open: readonly unknown[]): 
   return Number.isFinite(now) && Number.isFinite(soonest) ? soonest - now : null;
 }
 
+/** A moment Leaf names, on the page's clock: `now` is Leaf's, as it answered. */
+function pageMoment(at: unknown, now: unknown): number | null {
+  const [moment, leaf] = [
+    typeof at === "string" ? Date.parse(at) : Number.NaN,
+    typeof now === "string" ? Date.parse(now) : Number.NaN,
+  ];
+  return Number.isFinite(moment) && Number.isFinite(leaf) ? outside.now() + moment - leaf : null;
+}
+
 /** The list Leaf answers, and the member's own sitting. */
 function readListed(body: unknown): { open: Listed[]; yours: string | null; closesIn: number | null } | null {
   if (!isRecord(body) || !Array.isArray(body.open)) return null;
@@ -96,7 +106,7 @@ function readListed(body: unknown): { open: Listed[]; yours: string | null; clos
     isRecord(t.by) &&
     typeof t.by.name === "string" &&
     typeof t.sat === "number"
-      ? [{ id: t.id, by: t.by.name, sat: t.sat }]
+      ? [{ id: t.id, by: t.by.name, sat: t.sat, starts: pageMoment(t.starts, body.now) }]
       : [],
   );
   return { open, yours: typeof body.yours === "string" ? body.yours : null, closesIn: soonestOf(body, body.open) };

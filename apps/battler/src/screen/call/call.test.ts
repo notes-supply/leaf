@@ -26,7 +26,7 @@ describe("the call's table in one line", () => {
       { now: T0, seed: 2, player: bo },
     );
 
-    expect(tableLine(sittingView(sat.sitting, bo.id), T0, null)).toBe("Waiting to start · 2 of 8 seated");
+    expect(tableLine(sittingView(sat.sitting, bo.id), T0, null)).toBe("Waiting to start · 60 s · 2 of 8 seated");
   });
 
   test("says the room, the stage and its seconds once it goes", () => {

@@ -296,6 +296,8 @@ function step(t: Sitting): void {
   const { stage } = t;
   switch (stage.at) {
     case "open":
+      // Two or more sat: the countdown is up, and it starts with regulars in the empty seats. One alone: it closes.
+      if (stage.sat.length >= 2) return begin(t, stage.sat, stage.until);
       t.stage = { at: "over", ended: stage.until };
       return;
     case "carousel":
