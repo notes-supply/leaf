@@ -9,7 +9,7 @@
 
 import { ACROSS, CARRY, type Dir } from "@sequoia-leaf/factory";
 import { BARK, CREAM, GOLD, INK, SKY, WATER } from "@sequoia-leaf/kit/palette.ts";
-import { paint } from "@sequoia-leaf/kit/pix.ts";
+import { paint, rgb } from "@sequoia-leaf/kit/pix.ts";
 import { clamp } from "@sequoia-leaf/kit/util.ts";
 
 import { CLAY, IRON, LILAC } from "./pal.ts";
@@ -51,7 +51,7 @@ interface Wood {
  * darkest iron, between iron rails lit lilac along the top, the chevron the one small lilac light a
  * Star piece wears. Darker than the third, not brighter.
  */
-const WOODS: readonly Wood[] = [
+export const WOODS: readonly Wood[] = [
   { bed: BARK[0], slat: BARK[1], mark: BARK[3], rail: BARK[2], railLit: BARK[3], every: 4 },
   { bed: BARK[0], slat: BARK[2], mark: GOLD[0], rail: BARK[3], railLit: BARK[4], every: 4 },
   { bed: IRON[1], slat: IRON[3], mark: GOLD[1], rail: GOLD[0], railLit: GOLD[1], every: 4 },
@@ -125,6 +125,38 @@ export function beltTile(a: Arms, main: Dir, step: number, tier: number, tint = 
   const key = ((((a * 4 + main) * STEPS + step) * WOODS.length + tier) * 7 + tint) * 4 + marks;
   const had = cache.get(key);
   if (had) return had;
+  const design = designOf(a, main, tier, tint, marks);
+  const wood = WOODS[tier] ?? WOODS[0];
+  if (!wood) throw new Error("no belt wood");
+  const tile = paint(TILE, TILE, (x, y) => {
+    const offset = (y * TILE + x) * 4;
+    const pixel = design.bytes[offset + 3] ?? 0;
+    if (pixel === 0) return null;
+    if (pixel === 255) return design.fixed[y * TILE + x] ?? null;
+    const way = (pixel - 1) & 3;
+    const k = (along(x, y, way) - step + STEPS) % STEPS;
+    const across = Math.abs(((way & 1) === 0 ? y : x) - 7.5);
+    if (pixel > 4 && across < 3 && (k === 2 - Math.floor(across) || (across < 1 && k === 3))) return wood.mark;
+    return k % wood.every === 0 ? wood.slat : wood.bed;
+  });
+  cache.set(key, tile);
+  return tile;
+}
+
+interface Design {
+  /** RGB and 255 for a fixed pixel, 0 for clear. A moving pixel's fourth byte is 1 + direction, plus 4 for a chevron. */
+  bytes: Uint8Array;
+  fixed: (string | null)[];
+}
+const designs = new Map<number, Design>();
+export const designKey = (a: Arms, main: Dir, tier: number, tint: number, marks: number): number =>
+  (((a * 4 + main) * WOODS.length + tier) * 7 + tint) * 4 + marks;
+
+/** The bed's shape and stationary colours, shared by the screen's shader and the dock's single still. */
+export function designOf(a: Arms, main: Dir, tier: number, tint: number, marks: number): Design {
+  const key = designKey(a, main, tier, tint, marks);
+  const had = designs.get(key);
+  if (had) return had;
   const wood = WOODS[tier] ?? WOODS[0];
   if (!wood) throw new Error("no belt wood");
   const hue = PAINTS[tint - 1];
@@ -164,7 +196,7 @@ export function beltTile(a: Arms, main: Dir, step: number, tier: number, tint = 
       for (let dx = -1; dx <= 1; dx++) if (part(clamp(x + dx, 0, 15), clamp(y + dy, 0, 15)) < 0) return true;
     return false;
   };
-  const tile = paint(TILE, TILE, (x, y) => {
+  const colourAt = (x: number, y: number): string | number | null => {
     // The grade's studs, in the corner: over the rail there, whichever way the belt runs.
     const stud = studAt(x, y, marks);
     if (stud !== undefined) return stud;
@@ -182,17 +214,22 @@ export function beltTile(a: Arms, main: Dir, step: number, tier: number, tint = 
     if (hue && brim(x, y)) return hue.dim;
     // An arm that things come in along runs the other way from the side it is on.
     const way = p === 4 ? main : armAt(a, p) === 1 ? (p + 2) % 4 : p;
-    const s = along(x, y, way);
-    if (p === 4 || way === main) {
-      // The chevron: a small arrowhead, one to a tile, pointing the way of the run.
-      const across = Math.abs((way === 0 || way === 2 ? y : x) - 7.5);
-      const k = (((s - step) % STEPS) + STEPS) % STEPS;
-      if (across < 3 && (k === 2 - Math.floor(across) || (across < 1 && k === 3))) return wood.mark;
+    return 1 + way + (p === 4 || way === main ? 4 : 0);
+  };
+  const bytes = new Uint8Array(TILE * TILE * 4);
+  const fixed: (string | null)[] = [];
+  for (let i = 0; i < TILE * TILE; i++) {
+    const pixel = colourAt(i % TILE, Math.floor(i / TILE));
+    if (typeof pixel === "number") bytes[i * 4 + 3] = pixel;
+    else if (pixel) {
+      bytes.set(rgb(pixel), i * 4);
+      bytes[i * 4 + 3] = 255;
+      fixed[i] = pixel;
     }
-    return (((s - step) % wood.every) + wood.every) % wood.every === 0 ? wood.slat : wood.bed;
-  });
-  cache.set(key, tile);
-  return tile;
+  }
+  const made = { bytes, fixed };
+  designs.set(key, made);
+  return made;
 }
 
 /**

@@ -25,3 +25,11 @@ export const cameFrom = (y: Yard, i: number): number => {
 export const hooded = (y: Yard, i: number, prog: number): boolean =>
   SPANS[y.kind[i] ?? NONE] === 1 &&
   ((y.span[i] ?? 0) > 0 ? prog > 0.5 : prog < 0.5 && cameFrom(y, i) === BACK[dirAt(y, i)]);
+
+/**
+ * What the picture's shader is told of a thing on a tile, in one byte (`track-shader.ts`): the side
+ * it came in by, the side it leaves by (`out`), and whether the first and the second half of its
+ * way across are under a hood (`hooded`), so the shader hides exactly what `hooded` hides.
+ */
+export const loadByte = (y: Yard, i: number, out: number): number =>
+  cameFrom(y, i) | ((out & 3) << 2) | (hooded(y, i, 0.25) ? 16 : 0) | (hooded(y, i, 0.75) ? 32 : 0);

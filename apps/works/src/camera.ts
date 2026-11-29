@@ -42,12 +42,17 @@ let canvas: Picture | null = null;
 /** Where the camera is easing to, if it has been sent somewhere. */
 let goal: Pt | null = null;
 
+const transform = { x: NaN, y: NaN, scale: NaN };
+
 export function setCamera(c: Picture, g: Extent): void {
+  transform.scale = NaN;
   canvas = c;
   ground = g;
 }
 
-function bound(): void {
+// Keep the unrounded centre for successive zoom steps, including steps against the limit.
+const remainder = { x: 0, y: 0 };
+function bound(still = false): void {
   if (!ground) return;
   const k = S.view.dpr / S.view.z;
   const x0 = ground.x - inset.left * k;
@@ -56,14 +61,37 @@ function bound(): void {
   const y1 = ground.y + ground.h + inset.bottom * k - S.view.h;
   S.cam.x = x1 < x0 ? (x0 + x1) / 2 : clamp(S.cam.x, x0, x1);
   S.cam.y = y1 < y0 ? (y0 + y1) / 2 : clamp(S.cam.y, y0, y1);
+  remainder.x = remainder.y = 0;
+  if (still && S.view.z >= 1) {
+    remainder.x = S.cam.x - Math.round(S.cam.x);
+    remainder.y = S.cam.y - Math.round(S.cam.y);
+    S.cam.x -= remainder.x;
+    S.cam.y -= remainder.y;
+  }
   if (!canvas) return;
   // A step of the plan is drawn a screen pixel to each of the picture's, so the picture is that much smaller than the view.
   const z = Math.min(1, S.view.z);
   // The picture lies over the part of the view that can have anything in it: its corner on a whole pixel of the screen.
-  corner.x = clamp(ground.x - SPILL - seenFrom(S.cam.x), 0, Math.floor(S.view.w * z - canvas.width) / z);
-  corner.y = clamp(ground.y - SPILL - seenFrom(S.cam.y), 0, Math.floor(S.view.h * z - canvas.height) / z);
+  const scale = Math.max(1, S.view.z);
+  corner.x = clamp(
+    ground.x - SPILL - seenFrom(S.cam.x),
+    0,
+    Math.max(0, Math.floor(S.view.w * z - canvas.width / scale)) / z,
+  );
+  corner.y = clamp(
+    ground.y - SPILL - seenFrom(S.cam.y),
+    0,
+    Math.max(0, Math.floor(S.view.h * z - canvas.height / scale)) / z,
+  );
   // Enlarged by the page, each of its pixels to a whole number of the screen's, on a screen of any pixel ratio.
-  canvas.style.transform = `translate(${corner.x / k}px, ${corner.y / k}px) scale(${1 / (k * z)})`;
+  const x = (corner.x + (S.view.z >= 1 ? Math.floor(seenFrom(S.cam.x)) - seenFrom(S.cam.x) : 0)) / k;
+  const y = (corner.y + (S.view.z >= 1 ? Math.floor(seenFrom(S.cam.y)) - seenFrom(S.cam.y) : 0)) / k;
+  const css = 1 / (k * z * scale);
+  if (transform.x === x && transform.y === y && transform.scale === css) return;
+  transform.x = x;
+  transform.y = y;
+  transform.scale = css;
+  canvas.style.transform = `translate(${x}px, ${y}px) scale(${css})`;
 }
 
 /** How many tiles across and down the plots the yard owns reach, end to end. */
@@ -101,8 +129,8 @@ export function resize(): void {
   S.view = { w: Math.ceil(cw / z), h: Math.ceil(ch / z), z, dpr };
   const small = Math.min(1, z);
   sizeBuffers(
-    Math.ceil(Math.min(S.view.w, ground.w + SPILL * 2) * small),
-    Math.ceil(Math.min(S.view.h, ground.h + SPILL * 2) * small),
+    Math.ceil(Math.min(S.view.w + (z > 1 ? 1 : 0), ground.w + SPILL * 2) * small),
+    Math.ceil(Math.min(S.view.h + (z > 1 ? 1 : 0), ground.h + SPILL * 2) * small),
     markSize(base, z),
   );
   S.cam.x = mx - S.view.w / 2;
@@ -129,17 +157,17 @@ export function zoom(by: number, pageX: number, pageY: number): boolean {
   // as a drag does, so that what is aimed stays under the pointer.
   const c = following() && S.tool === null ? you() : null;
   if (!c) follow.letGo();
-  const about = c ? toPage(c.x, c.y) : { x: pageX, y: pageY };
+  const about = c ? toPage(c.drawX, c.drawY) : { x: pageX, y: pageY };
   const k0 = S.view.dpr / before;
-  const wx = S.cam.x + about.x * k0;
-  const wy = S.cam.y + about.y * k0;
+  const wx = S.cam.x + remainder.x + about.x * k0;
+  const wy = S.cam.y + remainder.y + about.y * k0;
   steps += by;
   resize();
   const k1 = S.view.dpr / S.view.z;
   S.cam.x = wx - about.x * k1;
   S.cam.y = wy - about.y * k1;
   goal = null;
-  bound();
+  bound(true);
   if (c) follow.rebase(middleAt());
   return S.view.z !== before;
 }
@@ -162,7 +190,7 @@ export function look(x: number, y: number, snap = false): void {
     S.cam.x = to.x;
     S.cam.y = to.y;
     goal = null;
-    bound();
+    bound(true);
   } else goal = to;
 }
 
@@ -179,7 +207,7 @@ export function inView(x: number, y: number, pad = 24): boolean {
 
 /**
  * Each frame, once the member's figure has moved: the view goes with it while it has hold of it, a
- * whole number of the yard's pixels from it. At the plan's steps it lets go, once it has put the
+ * whole number of physical pixels from it. At the plan's steps it lets go, once it has put the
  * figure in view: a page opened at the plan's steps opens on the figure.
  */
 export function track(dt: number): void {
@@ -195,11 +223,12 @@ export function track(dt: number): void {
   Object.assign(edges, { at: r, w: S.view.w, h: S.view.h, z: S.view.z });
   const k = S.view.dpr / S.view.z;
   const clear = { w: S.view.w - (inset.left + inset.right) * k, h: S.view.h - (inset.top + inset.bottom) * k };
-  const mid = follow.track(c.x, c.y, dt, c.moving, clear);
+  const mid = follow.track(c.drawX, c.drawY, dt, c.moving, clear);
   if (S.view.z < 1) follow.letGo();
   if (!mid) return;
-  S.cam.x = mid.x - r.x;
-  S.cam.y = mid.y - r.y;
+  const origin = follow.origin(c.drawX, c.drawY, mid, r, S.view.z);
+  S.cam.x = origin.x;
+  S.cam.y = origin.y;
   goal = null;
   bound();
 }
@@ -223,7 +252,7 @@ export function holdView(home: boolean): void {
 /** The point of the yard in the middle of what the interface leaves clear. */
 function middleAt(): Pt {
   const m = middle();
-  return { x: S.cam.x + m.x, y: S.cam.y + m.y };
+  return { x: S.cam.x + Math.round(m.x), y: S.cam.y + Math.round(m.y) };
 }
 
 /** Whether the view goes with the member's figure now. */
