@@ -2,7 +2,7 @@
  * checkMotion(144). The speed is simulated, each observation is made on a drawn browser frame. */
 import { CRATE } from "@sequoia-leaf/factory";
 import { close, deck, link } from "@sequoia-leaf/kit/card.ts";
-import { CORAL, GOLD } from "@sequoia-leaf/kit/palette.ts";
+import { CORAL, CREAM, GOLD } from "@sequoia-leaf/kit/palette.ts";
 import { rgb } from "@sequoia-leaf/kit/pix.ts";
 import { beside, type Box } from "@sequoia-leaf/kit/place.ts";
 import { fromLeaf } from "@sequoia-leaf/kit/purse.ts";
@@ -15,6 +15,8 @@ import { S, tileAt, toPage } from "../src/state.ts";
 import { setTool } from "../src/tools.ts";
 import { refAt, riderAt } from "../src/ui/card.ts";
 import { aisle, row, start } from "./aisle.ts";
+import { checkView } from "./view-motion.ts";
+import { checkViewPixels } from "./view-pixels.ts";
 
 S.world = aisle();
 S.alone = true;
@@ -69,7 +71,8 @@ function besideTile(r: DOMRect, box: Box): boolean {
 /** Compare the rendered corner to the tile under the pointer, independently of the scene's hover and aim. */
 function marked(x: number, y: number, refused: boolean): boolean {
   const picture = must(document.querySelector<HTMLCanvasElement>("#view"), "yard canvas");
-  const c = Math.sin(S.t * 6) > 0 ? 0.5 : -0.5;
+  const pulse = Math.sin(S.t * 6) > 0;
+  const c = S.view.z < 1 ? (pulse ? -1.5 : -0.5) / S.view.z : pulse ? 0.5 : -0.5;
   const p = toPage(x * 16 + c, y * 16 + c);
   const r = picture.getBoundingClientRect();
   const px = Math.floor(((p.x - r.x) * picture.width) / r.width);
@@ -78,7 +81,7 @@ function marked(x: number, y: number, refused: boolean): boolean {
   const sample = new Uint8Array(4);
   if (gpu) gpu.readPixels(px, picture.height - 1 - py, 1, 1, gpu.RGBA, gpu.UNSIGNED_BYTE, sample);
   else sample.set(must(picture.getContext("2d"), "yard pixels").getImageData(px, py, 1, 1).data);
-  return rgb(refused ? CORAL : GOLD[2]).every((v, i) => v === sample[i]);
+  return rgb(refused ? CORAL : S.view.z < 1 && S.tool === CRATE ? CREAM : GOLD[2]).every((v, i) => v === sample[i]);
 }
 
 const machine = () => toPage(start * 16 + 8, (row - 1) * 16 + 8);
@@ -245,4 +248,9 @@ async function checkMotion(hz: number): Promise<void> {
   const result = await motion(hz);
   if (result.examples.length) throw new Error(JSON.stringify(result));
 }
-Object.assign(window, { motion, checkMotion });
+Object.assign(window, {
+  motion,
+  checkMotion,
+  checkViewPixels: (z: number) => checkViewPixels(opened, z),
+  checkView: (z: number) => checkView(opened, who, z),
+});

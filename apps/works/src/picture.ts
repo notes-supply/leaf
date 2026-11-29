@@ -3,6 +3,7 @@ import { type Layer, Painter, type PainterOptions } from "@sequoia-leaf/kit/pain
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { watchPicture } from "./picture-watch.ts";
+import { chooseView } from "./view-choice.ts";
 
 /**
  * The picture. The page shows this canvas itself, and no bigger than the ground and the light that
@@ -30,6 +31,7 @@ export function openPicture(
   if (!p) return false;
   const surface = (): void => {
     picture.canvas = p.canvas;
+    chooseView(p);
     mount(p.canvas);
   };
   p.restored(() => {
@@ -47,3 +49,11 @@ export const cardHolds = (): Pick<Painter, "memory" | "atlas" | "sent"> | null =
 
 /** Waits for the card to have drawn the frame, for whoever times one. */
 export const settle = (): void => stage.on?.p.settle();
+
+export function resizeSurface(w: number, h: number, scale: number): void {
+  if (stage.on) stage.on.p.scale = scale;
+  w *= scale;
+  h *= scale;
+  if (picture.canvas.width !== w) picture.canvas.width = w;
+  if (picture.canvas.height !== h) picture.canvas.height = h;
+}

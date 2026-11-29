@@ -25,36 +25,8 @@
 
 import { Atlas } from "./atlas.ts";
 import type { Blend, Layer, Rgba, Sheet } from "./paint-types.ts";
+import { artFragment, artVertex, pictureFragment, pictureVertex } from "./picture-shader.ts";
 import type { Scope } from "./scope.ts";
-
-const VERTEX = `#version 300 es
-layout(location = 0) in vec4 aBox;
-layout(location = 1) in vec4 aCut;
-layout(location = 2) in vec4 aTint;
-uniform vec4 uView;
-out vec2 vAt;
-out vec2 vCut;
-out vec4 vTint;
-void main() {
-  vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
-  vAt = aBox.xy + corner * aBox.zw;
-  vCut = aCut.xy + corner * aCut.zw;
-  vTint = aTint;
-  gl_Position = vec4(vAt * uView.xy + uView.zw, 0.0, 1.0);
-}`;
-
-const FRAGMENT = `#version 300 es
-precision highp float;
-uniform sampler2D uPic;
-uniform vec3 uDisc;
-in vec2 vAt;
-in vec2 vCut;
-in vec4 vTint;
-out vec4 colour;
-void main() {
-  float cover = uDisc.z < 0.0 ? 1.0 : clamp(uDisc.z + 0.5 - distance(vAt, uDisc.xy), 0.0, 1.0);
-  colour = texelFetch(uPic, ivec2(vCut), 0) * vTint * cover;
-}`;
 
 /** Boxes sent to the card in one go, at most; and the bytes of each: its box (4 floats), its box of the texture and its tint (4 shorts each). */
 const BATCH = 8192;
@@ -89,11 +61,16 @@ interface Tex {
 }
 
 /** What the card holds for the painter: made when it opens, and again when the card comes back. */
-interface Made {
+interface Program {
   readonly program: WebGLProgram;
-  readonly buffer: WebGLBuffer;
   readonly view: WebGLUniformLocation | null;
+  readonly origin: WebGLUniformLocation | null;
+  readonly enlarged: WebGLUniformLocation | null;
   readonly disc: WebGLUniformLocation | null;
+}
+
+interface Made extends Program {
+  readonly buffer: WebGLBuffer;
   readonly atlas: Tex;
 }
 
@@ -122,17 +99,30 @@ function texture(gl: WebGL2RenderingContext, w: number, h: number): WebGLTexture
  * The program, the boxes' buffer and how the card reads it, and the atlas's texture; or null where
  * the card will not compile or link the program, or is lost: nothing can be drawn with it.
  */
-function make(gl: WebGL2RenderingContext, atlasSize: number): Made | null {
+function link(gl: WebGL2RenderingContext, vert: string, frag: string): Program | null {
   const program = gl.createProgram();
-  const buffer = gl.createBuffer();
-  const vertex = shader(gl, gl.VERTEX_SHADER, VERTEX);
-  const fragment = shader(gl, gl.FRAGMENT_SHADER, FRAGMENT);
-  if (!program || !buffer || !vertex || !fragment) return null;
+  const vertex = shader(gl, gl.VERTEX_SHADER, vert);
+  const fragment = shader(gl, gl.FRAGMENT_SHADER, frag);
+  if (!program || !vertex || !fragment) return null;
   gl.attachShader(program, vertex);
   gl.attachShader(program, fragment);
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
-  gl.useProgram(program);
+
+  return {
+    program,
+    view: gl.getUniformLocation(program, "uView"),
+    origin: gl.getUniformLocation(program, "uOrigin"),
+    enlarged: gl.getUniformLocation(program, "uEnlarged"),
+    disc: gl.getUniformLocation(program, "uDisc"),
+  };
+}
+
+function make(gl: WebGL2RenderingContext, atlasSize: number): Made | null {
+  const art = link(gl, artVertex, artFragment);
+  const buffer = gl.createBuffer();
+  if (!art || !buffer) return null;
+  gl.useProgram(art.program);
   gl.bindVertexArray(gl.createVertexArray());
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
   gl.vertexAttribPointer(0, 4, gl.FLOAT, false, BYTES, 0);
@@ -146,13 +136,7 @@ function make(gl: WebGL2RenderingContext, atlasSize: number): Made | null {
   gl.disable(gl.DEPTH_TEST);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   const atlas = { t: texture(gl, atlasSize, atlasSize), w: atlasSize, h: atlasSize };
-  return {
-    program,
-    buffer,
-    view: gl.getUniformLocation(program, "uView"),
-    disc: gl.getUniformLocation(program, "uDisc"),
-    atlas,
-  };
+  return { ...art, buffer, atlas };
 }
 
 /** The bytes some textures take on the card: four a pixel. */
@@ -172,7 +156,12 @@ interface Target extends Tex {
 export class GlPainter {
   readonly #c: HTMLCanvasElement;
   readonly #gl: WebGL2RenderingContext;
+  scale = 1;
+  originX = 0;
+  originY = 0;
   #made: Made;
+  #using: Program;
+  #fine: Program | null | undefined;
   readonly #atlas: Atlas<object>;
   /** The sheets and layers handed out, each with what the painter keeps of it. */
   readonly #sheets = new Map<Sheet, Tex>();
@@ -209,7 +198,7 @@ export class GlPainter {
     this.#c = c;
     this.#gl = gl;
     this.#atlas = atlas;
-    this.#made = made;
+    this.#using = this.#made = made;
     this.#tex = this.#made.atlas;
     this.#white();
     sc.on(c, "webglcontextlost", (e) => {
@@ -235,7 +224,8 @@ export class GlPainter {
       return;
     }
     this.#lost = false;
-    this.#made = made;
+    this.#fine = undefined;
+    this.#using = this.#made = made;
     this.#tex = this.#made.atlas;
     this.#white();
     this.#onto = null;
@@ -248,6 +238,12 @@ export class GlPainter {
   /** Whether the card has taken everything back, and nothing can be drawn until it returns. */
   get lost(): boolean {
     return this.#lost;
+  }
+
+  /** Compile the enlarged sampler only on a device that will use it. Both programs share the box buffer and atlas. */
+  canEnlarge(): boolean {
+    if (this.#fine === undefined) this.#fine = link(this.#gl, pictureVertex, pictureFragment);
+    return this.#fine !== null;
   }
 
   /** The longest side a sheet may have. */
@@ -285,7 +281,7 @@ export class GlPainter {
     this.#blend = "over";
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.#disc = [0, 0, -1];
-    gl.uniform3f(this.#made.disc, 0, 0, -1);
+    gl.uniform3f(this.#using.disc, 0, 0, -1);
     return true;
   }
 
@@ -305,13 +301,22 @@ export class GlPainter {
     const gl = this.#gl;
     this.#flush();
     this.#onto = onto;
+    const program = (this.scale > 1 && this.#fine) || this.#made;
+    if (this.#using !== program) {
+      this.#using = program;
+      gl.useProgram(program.program);
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, onto ? onto.f : null);
     const w = onto ? onto.w : this.#c.width;
     const h = onto ? onto.h : this.#c.height;
     gl.viewport(0, 0, w, h);
     // The canvas's first row is its top; a layer's first row is the first of its texture.
-    if (onto) gl.uniform4f(this.#made.view, 2 / w, 2 / h, -1, -1);
-    else gl.uniform4f(this.#made.view, 2 / w, -2 / h, -1, 1);
+    if (program === this.#fine) {
+      gl.uniform2f(program.origin, onto ? 0 : this.originX, onto ? 0 : this.originY);
+      gl.uniform1i(program.enlarged, Number(!onto));
+    }
+    if (onto) gl.uniform4f(program.view, 2 / w, 2 / h, -1, -1);
+    else gl.uniform4f(program.view, (2 * this.scale) / w, (-2 * this.scale) / h, -1, 1);
   }
 
   /** Sends the boxes gathered to the card, as one draw. */
@@ -347,7 +352,7 @@ export class GlPainter {
     if (d[0] === x && d[1] === y && d[2] === r) return;
     this.#flush();
     this.#disc = [x, y, r];
-    this.#gl.uniform3f(this.#made.disc, x, y, r);
+    this.#gl.uniform3f(this.#using.disc, x, y, r);
   }
 
   // ---------- boxes ----------

@@ -23,7 +23,9 @@ const ROUND = 3 * TILE;
 export function* firstGround(art: Art): Generator<void, void> {
   const on = stage.on;
   if (!on || S.view.z < 1) return;
-  const { width: w, height: h } = picture.canvas;
+  // In the yard's pixels, as `drawYard` reads the picture: a fine view holds several of its own to each.
+  const w = picture.canvas.width / on.p.scale;
+  const h = picture.canvas.height / on.p.scale;
   const c = you();
   const view = c
     ? { x: c.x - w / 2 - ROUND, y: c.y - h / 2 - ROUND, w: w + 2 * ROUND, h: h + 2 * ROUND }

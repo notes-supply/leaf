@@ -66,9 +66,10 @@ import { lampsIn } from "./lamps.ts";
 import { armsAt, asIf, type Layout, layout, pylonTop } from "./layout.ts";
 import { boxCorners, corners, dashes, pixelRing } from "./marks.ts";
 import { eachPerson } from "./people.ts";
-import { picture, stage } from "./picture.ts";
+import { picture, resizeSurface, stage } from "./picture.ts";
 import { pinMark } from "./pinned.ts";
-import { builds, draws, type Group, handGrade, type Mark, S, seenFrom, standsOn, tileNudge } from "./state.ts";
+import { resolution } from "./resolution.ts";
+import { builds, draws, eyeX, eyeY, type Group, handGrade, type Mark, S, standsOn, tileNudge } from "./state.ts";
 import { cameFrom, dirAt, hooded } from "./tiles.ts";
 import { eachTrunk } from "./trees.ts";
 import { Wires } from "./wires.ts";
@@ -149,10 +150,9 @@ const pool = (g: Painter, src: HTMLCanvasElement, x: number, y: number, r: numbe
   g.stretch(src, x - r, y - r, r * 2, r * 2, a);
 
 /** The picture's size, and how many times a trouble mark is enlarged. */
-export function sizeBuffers(w: number, h: number, marks: number): void {
+export function sizeBuffers(w: number, h: number, marks: number, scale = 1): void {
   markSize = marks;
-  if (picture.canvas.width !== w) picture.canvas.width = w;
-  if (picture.canvas.height !== h) picture.canvas.height = h;
+  resizeSurface(w, h, scale);
 }
 
 // ---------- things that stand up, far to near ----------
@@ -172,8 +172,6 @@ let used = 0;
 /** The picture's corner in the yard this frame, to the pixel and as the camera has it. */
 let camX = 0;
 let camY = 0;
-let seenX = 0;
-let seenY = 0;
 
 /** Lists a thing to draw: `x`, `y` is its corner in the picture. */
 function put(c: HTMLCanvasElement, x: number, y: number, z: number, a = 1, k = 1): void {
@@ -403,8 +401,8 @@ function piece(
   heldIn(onTile, y, real ? holderOf(y, i) : -1);
   onTile.t = S.t;
   onTile.pace = now.pace;
-  onTile.seenX = seenX;
-  onTile.seenY = seenY;
+  onTile.seenX = camX;
+  onTile.seenY = camY;
   onTile.mem = mem;
   const head = page.draw(art, y, onTile);
   if (head === null) return;
@@ -595,12 +593,11 @@ export function drawYard(art: Art, now: Moment): void {
   if (!on) return;
   const began = performance.now();
   const g = on.p;
-  const W = picture.canvas.width;
-  const H = picture.canvas.height;
-  seenX = S.cam.x + corner.x;
-  seenY = S.cam.y + corner.y;
-  const cx = (camX = Math.round(S.cam.x) + corner.x);
-  const cy = (camY = Math.round(S.cam.y) + corner.y);
+  const W = picture.canvas.width / g.scale;
+  const H = picture.canvas.height / g.scale;
+  const cx = (camX = Math.floor(eyeX()) + corner.x);
+  const cy = (camY = Math.floor(eyeY()) + corner.y);
+  g.origin(resolution.offset(eyeX()), resolution.offset(eyeY()));
   const w = S.world;
   const L: Layout = layout(w);
   const near = S.view.z >= 1;
@@ -1099,8 +1096,8 @@ const todo: (() => void)[] = [];
  */
 export function drawWords(ctx: Ctx, px: number, clear: number): void {
   const z = S.view.z;
-  const cx = seenFrom(S.cam.x);
-  const cy = seenFrom(S.cam.y);
+  const cx = eyeX();
+  const cy = eyeY();
   const wide = ctx.canvas.width;
   let key = String(lost);
   todo.length = 0;

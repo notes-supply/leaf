@@ -17,6 +17,7 @@
 import { ALL_ITEMS, ITEM_INFO, power } from "@sequoia-leaf/factory";
 import { callLine, openLeaf } from "@sequoia-leaf/kit/call.ts";
 import { unit } from "@sequoia-leaf/kit/dom.ts";
+import { onFrameShortfall } from "@sequoia-leaf/kit/frame-report.ts";
 import { keepLeaf, pageCard, serverCard, shutCard, troubleCard } from "@sequoia-leaf/kit/live.ts";
 import { paced } from "@sequoia-leaf/kit/pace.ts";
 import { askPerson } from "@sequoia-leaf/kit/person.ts";
@@ -32,13 +33,25 @@ import { stepFlights, stepWalkers } from "./actors.ts";
 import { noteArrivals } from "./arrivals.ts";
 import { TILE } from "./art/belts.ts";
 import { type Art, openArt } from "./art/index.ts";
-import { ease, inset, inView, look, pan, resize, setCamera, setZoom, zoomSteps } from "./camera.ts";
+import {
+  ease,
+  inset,
+  inView,
+  look,
+  lowerResolution,
+  pan,
+  resize,
+  restPicture,
+  setCamera,
+  setZoom,
+  zoomSteps,
+} from "./camera.ts";
 import { callers, capstones, handOver, onNews } from "./events.ts";
 import { arrive } from "./figure/you.ts";
 import { updateFx } from "./fx.ts";
 import { initInput, inputHooks, pointInFrame, stepInput } from "./input.ts";
 import { firstGround } from "./opening.ts";
-import { openPicture, picture } from "./picture.ts";
+import { openPicture, picture, stage } from "./picture.ts";
 import { stepClearing } from "./plots.ts";
 import { drawWords, drawYard, lap, spent, wipe } from "./scene.ts";
 import { murmur, yardSfx } from "./sound.ts";
@@ -56,6 +69,7 @@ import { initPanels, panelHooks, refreshPanel } from "./ui/panels.ts";
 import { $ } from "./ui/parts.ts";
 import { startSettings } from "./ui/settings.ts";
 import { viewHooks } from "./ui/views.ts";
+import { rememberView } from "./view-choice.ts";
 import { gate, keepScreen, leadAt, onRefused, openYard, runYard, screen } from "./yard.ts";
 
 /** What the page says where no Leaf answers: the yard is the guild's server's. */
@@ -206,6 +220,16 @@ function cannotDraw(): null {
   return null;
 }
 
+function paceDrawing(frame: (now: number, dt: number) => void): void {
+  const sc = scope();
+  onFrameShortfall(sc, lowerResolution);
+  paced(sc, (now, dt, resting) => {
+    if (stage.on && stage.on.p.scale > 1) stage.on.p.recover();
+    restPicture(resting);
+    frame(now, dt);
+  }).wake();
+}
+
 function fallback(reason: string, renderer: string): void {
   report("error", `painter 2d: ${reason}${renderer ? " · " + renderer : ""}`);
 }
@@ -222,6 +246,7 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   await aTurn(held);
 
   // The yard's picture, shown small and enlarged by the page; over it, the words, which also take every press.
+  rememberView(params.get("view"));
   const options = { force2d: params.get("painter") === "2d", fallback };
   if (!openPicture(scope(), options, (c) => setCamera(c, art.ground), cannotDraw, wipe)) return null;
   document.body.prepend(picture.canvas);
@@ -455,7 +480,7 @@ async function boot(): Promise<Page | null> {
   await inSteps(firstGround(art), held);
   callers();
   refreshAll();
-  paced(scope(), frame).wake();
+  paceDrawing(frame);
 
   return {
     advance,

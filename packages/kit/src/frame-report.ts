@@ -15,7 +15,7 @@ import {
   type LongFrame,
 } from "@sequoia-leaf/core/page-errors.ts";
 
-import { scope } from "./scope.ts";
+import { type Scope, scope } from "./scope.ts";
 
 const MINUTE = 60_000;
 const QUIET = 10 * MINUTE;
@@ -45,6 +45,9 @@ export class FrameTally {
   #focusSince = 0;
   #focusSpent = 0;
   #focusedMs = 0;
+  #rateAt = -1;
+  #rateFrames = 0;
+  #short = false;
 
   show(shown: boolean): void {
     this.#shown = shown;
@@ -52,6 +55,8 @@ export class FrameTally {
   }
 
   pause(): void {
+    this.#rateAt = -1;
+    this.#short = false;
     this.#last = -1;
     this.#since = -1;
     this.#focusSpent = 0;
@@ -61,6 +66,10 @@ export class FrameTally {
     if (this.#last >= 0 && this.#focused) this.#focusSpent += Math.max(0, at - this.#focusSince);
     this.#focusSince = at;
     this.#focused = focused;
+    if (!focused) {
+      this.#rateAt = -1;
+      this.#short = false;
+    }
   }
 
   /** Returns whether a regular report is due. The first frame of any active stretch seeds the clock. */
@@ -73,6 +82,8 @@ export class FrameTally {
     const gap = at - this.#last;
     // A stretch starts at its first frame, and again after a gap too long to be a stall.
     if (this.#last < 0 || gap > FRAME_GAP_LIMIT_MS) {
+      this.#rateAt = -1;
+      this.#short = false;
       this.#since = at;
       this.#last = at;
       this.#focusSince = at;
@@ -102,13 +113,33 @@ export class FrameTally {
     if (ms > 1000) this.#slow[1000]++;
   }
 
-  #refresh(): number | null {
-    let remaining = Math.ceil(this.#frames / 2);
+  #refresh(share = 0.5): number | null {
+    if (!this.#frames) return null;
+    let remaining = Math.ceil(this.#frames * share);
     for (let bin = 0; bin < LAST_BIN; bin++) {
       remaining -= this.#bins[bin] ?? 0;
       if (remaining <= 0) return Math.min(FRAME_REFRESH_LIMIT, Math.round((1000 * BINS_PER_MS) / Math.max(1, bin)));
     }
     return null;
+  }
+
+  /** Compare two consecutive focused windows against the fast tenth of this tally's frame gaps. */
+  shortfall(at: number): boolean {
+    if (!this.#focused || this.#last < 0) return false;
+    if (this.#rateAt < 0) {
+      this.#rateAt = at;
+      this.#rateFrames = this.#frames;
+      return false;
+    }
+    const ms = at - this.#rateAt;
+    if (ms < 2000) return false;
+    const refreshHz = this.#refresh(0.1) ?? 0;
+    const slow = (this.#frames - this.#rateFrames) * 1000 < 0.9 * refreshHz * ms;
+    const lower = this.#short && slow;
+    this.#short = slow && !lower;
+    this.#rateAt = at;
+    this.#rateFrames = this.#frames;
+    return lower;
   }
 
   /**
@@ -141,6 +172,7 @@ export class FrameTally {
       focused: this.#focusedMs > this.#watchedMs / 2,
     };
     this.#sentAt = at;
+    this.#rateAt = -1;
     this.#frames = 0;
     this.#watchedMs = 0;
     this.#focusedMs = 0;
@@ -236,7 +268,15 @@ function device(): Pick<
 type FrameSample = Omit<FrameReport, "page" | "version" | "browser" | "kind">;
 
 type FrameWatch = { readonly frame: (at: number, fullRate: boolean) => void; readonly pause: () => void };
-const watched: { current: FrameWatch | null } = { current: null };
+const watched: { current: FrameWatch | null; shortfall?: () => void } = { current: null };
+
+/** The game may trade resolution for frames while its full-rate loop is focused. */
+export function onFrameShortfall(sc: Scope, fn: () => void): void {
+  watched.shortfall = fn;
+  sc.hold(() => {
+    if (watched.shortfall === fn) delete watched.shortfall;
+  });
+}
 
 export function watchFrames(
   send: (sample: FrameSample) => void,
@@ -286,6 +326,7 @@ export function watchFrames(
         return;
       }
       due = tally.frame(at, true);
+      if (watched.shortfall && tally.shortfall(at)) watched.shortfall();
       if (!observing && entries) {
         entries.start();
         observing = true;
