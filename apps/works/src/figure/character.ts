@@ -262,16 +262,18 @@ export class Character extends Figure {
   /** How fast it goes this frame, toward the pace wanted: a walk starts at once, a run is come up to and pulled up from. */
   #pace(want: number, dt: number): number {
     if (this.speed < WALK) this.speed = WALK;
-    const up = ((RUN - WALK) / GAIT.runUp) * dt;
-    const down = ((RUN - WALK) / GAIT.pullUp) * dt;
-    this.speed = want > this.speed ? Math.min(want, this.speed + up) : Math.max(want, this.speed - down);
-    return this.speed * dt;
+    const was = this.speed;
+    const rate = (RUN - WALK) / (want > was ? GAIT.runUp : GAIT.pullUp);
+    const ramp = Math.min(dt, Math.abs(want - was) / rate);
+    this.speed = was + Math.sign(want - was) * rate * ramp;
+    return (was + this.speed) * 0.5 * ramp + want * (dt - ramp);
   }
 
   /** A frame of going where the keys say, sliding along whatever is solid. Gives back how far it went. */
   #byKeys(solid: Solid, dx: number, dy: number, dt: number): number {
+    const walking = Math.max(0, Math.min(dt, GAIT.runAfter - this.#held));
     this.#held += dt;
-    const far = this.#pace(this.#held >= GAIT.runAfter ? RUN : WALK, dt);
+    const far = this.#pace(WALK, walking) + this.#pace(RUN, dt - walking);
     const reach = Math.hypot(dx, dy);
     const [sx, sy] = [(dx / reach) * far, (dy / reach) * far];
     const [x, y] = [this.x, this.y];
@@ -353,7 +355,7 @@ export class Character extends Figure {
       return 0;
     }
     if (this.speed >= RUN) this.#feet.pullUp();
-    const far = this.#pace(WALK, dt);
+    const far = this.#pace(WALK, Math.min(dt, ((this.speed - WALK) * GAIT.pullUp) / (RUN - WALK)));
     const [x, y] = [this.x, this.y];
     if (!this.#to(solid, x + this.#heading.dx * far, y + this.#heading.dy * far)) this.speed = 0;
     return Math.hypot(this.x - x, this.y - y);

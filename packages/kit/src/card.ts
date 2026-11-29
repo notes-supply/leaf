@@ -38,9 +38,10 @@ import {
   saidOf,
   thingOf,
 } from "./face.ts";
+import { placeFloating, putAt } from "./floating.ts";
 import { drawInto } from "./into.ts";
 import { fitHead, length, sheetScreen } from "./measure.ts";
-import { beside, type Box, clear, sheet, type Side } from "./place.ts";
+import { beside, type Box, sheet, type Side } from "./place.ts";
 import { longPress } from "./press.ts";
 import { type Release, scope } from "./scope.ts";
 
@@ -408,13 +409,6 @@ function describedBy(by: object | null): void {
   if (page.described) described(page.described, true);
 }
 
-/** Puts a box at a corner, no taller than `most` (it scrolls, or shows what fits): its place is written only where it moves. */
-function putAt(box: HTMLElement, x: number, y: number, most: number, tall: number): void {
-  box.style.maxHeight = most < tall ? `${most}px` : "";
-  const at = `translate(${x}px, ${y}px)`;
-  if (box.style.transform !== at) box.style.transform = at;
-}
-
 /**
  * Places the card by the one rule (`place.ts`), scrolled as it was: measuring it takes off the
  * height it was given, which takes away what it was scrolled by, so that is given back once its
@@ -450,21 +444,12 @@ function placeNow(card: HTMLElement, o: Open, how: "keep" | "follow" | "new"): b
     page.corner = null;
     return true;
   }
-  const c = page.corner;
-  if (c && ((how === "keep" && spot && clear(c, size, spot, r0)) || !spot)) {
-    const x = Math.round(Math.max(4, Math.min(c.x, r0.w - size.w - 4)));
-    const y = Math.round(Math.max(4, Math.min(c.y, r0.h - size.h - 4)));
-    page.corner = { x, y };
-    putAt(card, x, y, r0.h - 4 - y, size.h);
-    return true;
-  }
-  if (!spot) return false;
-  const p = beside(size, spot, r0, how === "new" || !page.side ? { side: o.side } : { side: o.side, was: page.side });
-  page.corner = { x: p.x, y: p.y };
-  page.side = p.side;
-  putAt(card, p.x, p.y, p.most, size.h);
-  return true;
+  measured.size = size;
+  measured.room = r0;
+  return placeFloating(page, card, o, how, spot, size, r0);
 }
+
+const measured = { size: { w: 0, h: 0 }, room: { w: 0, h: 0, floor: 0, ceiling: 0 } };
 
 /** The glance of a thing pointed at inside the open card goes; with `by`, only that thing's. */
 function unpeek(by: HTMLElement | null = null): void {
@@ -762,7 +747,7 @@ export function point(ref: Ref | null, x: number, y: number, w = 0, h = 0): void
   const was = page.pointing;
   page.pointing = ref;
   page.pointWait();
-  deck.leave(CANVAS);
+  if (ref === null) deck.leave(CANVAS);
   // Leaving the canvas for a link: the link has already said what is pointed at.
   if (ref !== null) deck.point(ref);
   else if (deck.pointed === was) deck.point(null);
@@ -818,7 +803,10 @@ export function settle(): void {
 export function moveCard(from: object, spot: Spot): void {
   if (!deck.moveTo(from, spot) || !page.node || !deck.open) return;
   page.drawn = deck.open;
-  if (!placeCard(page.node, deck.open, "follow")) deck.close();
+  // A moving canvas anchor changes only its box. Content and viewport changes measure the card in placeNow.
+  if (!page.node.classList.contains("sheet"))
+    placeFloating(page, page.node, deck.open, "follow", spot, measured.size, measured.room);
+  else placeCard(page.node, deck.open, "follow");
 }
 
 /** Whether the canvas's pinned card was asked for `ref` (its first thing, before any followed to) and stands beside it, no sheet: for a game that keeps it there (`moveCard`). */

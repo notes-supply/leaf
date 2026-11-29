@@ -68,6 +68,7 @@ import { eachPerson } from "./people.ts";
 import { pinMark } from "./pinned.ts";
 import { builds, draws, type Group, handGrade, type Mark, S, seenFrom, standsOn, tileNudge } from "./state.ts";
 import { cameFrom, dirAt, hooded } from "./tiles.ts";
+import { drawTracks, openTracks, trackBytes } from "./tracks.ts";
 import { eachTrunk } from "./trees.ts";
 import { Wires } from "./wires.ts";
 
@@ -127,6 +128,7 @@ export async function openPicture(sc: Scope, broken: () => void): Promise<boolea
   p.restored(wipe);
   p.broken(broken);
   stage.on = { p, dusk: p.layer(), held: p.layer() };
+  await openTracks(picture, p, sc);
   return true;
 }
 
@@ -134,6 +136,7 @@ export async function openPicture(sc: Scope, broken: () => void): Promise<boolea
 export const cardHolds = (): Pick<Painter, "memory" | "atlas" | "sent"> | null => stage.on?.p ?? null;
 
 /** Waits for the card to have drawn the frame, for whoever times one. */
+export const beltMemory = (): number => (stage.on ? trackBytes(stage.on.p) : 0);
 export const settle = (): void => stage.on?.p.settle();
 
 function radial(size: number, stops: readonly (readonly [number, string])[]): HTMLCanvasElement {
@@ -177,6 +180,10 @@ const pool = (g: Painter, src: HTMLCanvasElement, x: number, y: number, r: numbe
 /** The picture's size, and how many times a trouble mark is enlarged. */
 export function sizeBuffers(w: number, h: number, marks: number): void {
   markSize = marks;
+  const scale = Math.max(1, S.view.z);
+  w *= scale;
+  h *= scale;
+  if (stage.on) stage.on.p.scale = scale;
   if (picture.width !== w) picture.width = w;
   if (picture.height !== h) picture.height = h;
 }
@@ -623,12 +630,12 @@ export function drawYard(art: Art, now: Moment): void {
   if (!on) return;
   const began = performance.now();
   const g = on.p;
-  const W = picture.width;
-  const H = picture.height;
+  const W = picture.width / g.scale;
+  const H = picture.height / g.scale;
   seenX = S.cam.x + corner.x;
   seenY = S.cam.y + corner.y;
-  const cx = (camX = Math.round(S.cam.x) + corner.x);
-  const cy = (camY = Math.round(S.cam.y) + corner.y);
+  const cx = (camX = Math.floor(seenFrom(S.cam.x)) + corner.x);
+  const cy = (camY = Math.floor(seenFrom(S.cam.y)) + corner.y);
   const w = S.world;
   const L: Layout = layout(w);
   const near = S.view.z >= 1;
@@ -725,25 +732,14 @@ function floorLayer(f: Frame, hands: Hands): void {
 function flatLayer(f: Frame): void {
   const { art, now, g, cx, cy, w, L, tx0, ty0, tx1, ty1, steps } = f;
   const { land } = w;
-  const step = steps[1] ?? 0;
   let tops = 0;
-  for (let ty = ty0; ty <= ty1; ty++)
-    for (let tx = tx0; tx <= tx1; tx++) {
-      const i = ty * land.w + tx;
-      const a = L.arms[i] ?? 0;
-      const k = w.kind[i] ?? NONE;
-      if (a === 0 || k === NONE) continue;
-      const grade = w.grade[i] ?? 0;
-      // Its tile at this step of its grade's march.
-      const tile = beltTile(a, dirAt(w, i), steps[grade] ?? step, woodOf(grade), w.tint[i] ?? 0, marksOf(grade));
-      g.pic(tile, tx * TILE - cx, ty * TILE - cy);
-      if (pageOf(k)?.top) topped[tops++] = i;
-    }
+  drawTracks(g, L, f.view, steps);
   let laps = 0;
   for (let ty = ty0; ty <= ty1; ty++)
     for (let tx = tx0; tx <= tx1; tx++) {
       const i = ty * land.w + tx;
       const a = L.arms[i] ?? 0;
+      if (a && pageOf(w.kind[i] ?? NONE)?.top) topped[tops++] = i;
       const n = w.item[i] ?? NONE;
       if (a === 0 || !isItem(n)) continue;
       const x = tx * TILE - cx;

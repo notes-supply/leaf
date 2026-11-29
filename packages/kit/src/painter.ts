@@ -207,6 +207,8 @@ export class Painter {
   #onto: Target | null = null;
   /** How many batches and boxes the frame has sent, for whoever measures it. */
   readonly sent = { batches: 0, boxes: 0 };
+  /** Physical pixels per drawing unit on the canvas. Offscreen layers keep their own sizes. */
+  scale = 1;
 
   /**
    * A painter on a canvas, or null where the browser has no WebGL2 or its card refuses the painter's
@@ -321,6 +323,17 @@ export class Painter {
     return true;
   }
 
+  /** Draw a game's retained geometry between two parts of the picture. Its pass uses a VAO of its
+   * own, the current framebuffer and blending, and leaves texture unit zero active. */
+  pass(draw: (gl: WebGL2RenderingContext) => void): void {
+    if (this.#lost) return;
+    this.#flush();
+    draw(this.#gl);
+    this.#gl.useProgram(this.#made.program);
+    this.#gl.bindVertexArray(this.#made.vao);
+    this.#gl.bindBuffer(this.#gl.ARRAY_BUFFER, this.#made.buffer);
+  }
+
   /** Ends the frame: everything gathered is sent. */
   end(): void {
     this.#flush();
@@ -343,7 +356,7 @@ export class Painter {
     gl.viewport(0, 0, w, h);
     // The canvas's first row is its top; a layer's first row is the first of its texture.
     if (onto) gl.uniform4f(this.#made.view, 2 / w, 2 / h, -1, -1);
-    else gl.uniform4f(this.#made.view, 2 / w, -2 / h, -1, 1);
+    else gl.uniform4f(this.#made.view, (2 * this.scale) / w, (-2 * this.scale) / h, -1, 1);
   }
 
   /** Sends the boxes gathered to the card, as one draw. */

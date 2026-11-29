@@ -324,13 +324,8 @@ export function gradeInHand(k: Kind): number {
 }
 /** The grade the tool in hand builds at: 1 for a tool that builds nothing. */
 export const handGrade = (): number => (builds(S.tool) ? gradeInHand(S.tool) : 1);
-/**
- * Where the camera is drawn from, along one way, in the yard's pixels: on a whole pixel of the
- * screen. That is a whole pixel of the yard, but for a step of the plan, where a screen pixel is
- * several of the yard's.
- */
-export const seenFrom = (cam: number): number =>
-  S.view.z >= 1 ? Math.round(cam) : Math.round(cam * S.view.z) / S.view.z;
+/** World coordinates on the physical display's pixel grid, shared by the camera, pointer and overlays. */
+export const seenFrom = (v: number): number => Math.round(v * S.view.z) / S.view.z;
 
 /** A point on the page as a point in the yard, in the yard's pixels. */
 export function toYard(pageX: number, pageY: number): Pt {

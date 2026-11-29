@@ -177,6 +177,7 @@ const FORGET = 60;
  * south); and the tiles of the cart stops and the Studies.
  */
 interface Seen {
+  tick: number;
   land: Land;
   yard: Yard | null;
   rev: number;
@@ -226,6 +227,18 @@ function hand(s: Seen, y: Yard, i: number, to: number): void {
   s.age[to] = s.age[i] ?? 0;
 }
 
+function observeLoads(s: Seen, y: Yard): void {
+  const carry = y.wire?.carry;
+  if (carry)
+    for (let c = 0; c < carry.length; c++) {
+      const i = carry[c] ?? 0;
+      const on = y.item[i] ?? NONE;
+      if (on === NONE) continue;
+      s.carried[i] = on;
+      s.age[i] = 0;
+    }
+}
+
 /**
  * Looks at the yard for every plan: each time, what is on the tiles that carry; and when what stands
  * has changed (`rev`) or the yard's clock has reached another second, the slower things, after which
@@ -235,6 +248,7 @@ function look(y: Yard): Seen {
   const n = y.kind.length;
   if (seen?.land !== y.land)
     seen = {
+      tick: -1,
       land: y.land,
       yard: null,
       rev: -1,
@@ -248,15 +262,9 @@ function look(y: Yard): Seen {
       spots: [],
     };
   const s = seen;
-  const carry = y.wire?.carry;
-  if (carry)
-    for (let c = 0; c < carry.length; c++) {
-      const i = carry[c] ?? 0;
-      const on = y.item[i] ?? NONE;
-      if (on === NONE) continue;
-      s.carried[i] = on;
-      s.age[i] = 0;
-    }
+  if (s.yard === y && s.rev === y.rev && s.tick === y.tick) return s;
+  s.tick = y.tick;
+  observeLoads(s, y);
   const second = Math.floor(y.tick / 10);
   const stands = s.rev !== y.rev || s.yard !== y;
   if (!stands && s.second === second) return s;

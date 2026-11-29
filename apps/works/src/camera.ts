@@ -42,7 +42,10 @@ let canvas: Picture | null = null;
 /** Where the camera is easing to, if it has been sent somewhere. */
 let goal: Pt | null = null;
 
+const transform = { x: NaN, y: NaN, scale: NaN };
+
 export function setCamera(c: Picture, g: Extent): void {
+  transform.scale = NaN;
   canvas = c;
   ground = g;
 }
@@ -60,10 +63,26 @@ function bound(): void {
   // A step of the plan is drawn a screen pixel to each of the picture's, so the picture is that much smaller than the view.
   const z = Math.min(1, S.view.z);
   // The picture lies over the part of the view that can have anything in it: its corner on a whole pixel of the screen.
-  corner.x = clamp(ground.x - SPILL - seenFrom(S.cam.x), 0, Math.floor(S.view.w * z - canvas.width) / z);
-  corner.y = clamp(ground.y - SPILL - seenFrom(S.cam.y), 0, Math.floor(S.view.h * z - canvas.height) / z);
+  const scale = Math.max(1, S.view.z);
+  corner.x = clamp(
+    ground.x - SPILL - seenFrom(S.cam.x),
+    0,
+    Math.max(0, Math.floor(S.view.w * z - canvas.width / scale)) / z,
+  );
+  corner.y = clamp(
+    ground.y - SPILL - seenFrom(S.cam.y),
+    0,
+    Math.max(0, Math.floor(S.view.h * z - canvas.height / scale)) / z,
+  );
   // Enlarged by the page, each of its pixels to a whole number of the screen's, on a screen of any pixel ratio.
-  canvas.style.transform = `translate(${corner.x / k}px, ${corner.y / k}px) scale(${1 / (k * z)})`;
+  const x = (corner.x + (S.view.z >= 1 ? Math.floor(seenFrom(S.cam.x)) - seenFrom(S.cam.x) : 0)) / k;
+  const y = (corner.y + (S.view.z >= 1 ? Math.floor(seenFrom(S.cam.y)) - seenFrom(S.cam.y) : 0)) / k;
+  const css = 1 / (k * z * scale);
+  if (transform.x === x && transform.y === y && transform.scale === css) return;
+  transform.x = x;
+  transform.y = y;
+  transform.scale = css;
+  canvas.style.transform = `translate(${x}px, ${y}px) scale(${css})`;
 }
 
 /** How many tiles across and down the plots the yard owns reach, end to end. */
@@ -101,8 +120,8 @@ export function resize(): void {
   S.view = { w: Math.ceil(cw / z), h: Math.ceil(ch / z), z, dpr };
   const small = Math.min(1, z);
   sizeBuffers(
-    Math.ceil(Math.min(S.view.w, ground.w + SPILL * 2) * small),
-    Math.ceil(Math.min(S.view.h, ground.h + SPILL * 2) * small),
+    Math.ceil(Math.min(S.view.w + (z > 1 ? 1 : 0), ground.w + SPILL * 2) * small),
+    Math.ceil(Math.min(S.view.h + (z > 1 ? 1 : 0), ground.h + SPILL * 2) * small),
     markSize(base, z),
   );
   S.cam.x = mx - S.view.w / 2;
