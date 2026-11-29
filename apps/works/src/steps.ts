@@ -52,3 +52,23 @@ export const aTurn = (sc: Scope): Promise<void> =>
   new Promise((done) => {
     sc.after(0, done);
   });
+
+/** How long a frame may spend making the rows of a long list, in milliseconds. */
+const ROWS_MS = 2;
+
+/**
+ * Makes the rows of a long list in order: as many as fit `ROWS_MS` now, and the rest the same way at
+ * each frame after, until done or `sc` closes. The first rows are there at once, as before.
+ */
+export function inFrames(sc: Scope, tasks: readonly (() => void)[]): void {
+  const at = { next: 0 };
+  const run = (): void => {
+    const until = performance.now() + ROWS_MS;
+    while (at.next < tasks.length) {
+      tasks[at.next++]?.();
+      if (performance.now() >= until) break;
+    }
+    if (at.next < tasks.length) sc.frame(run);
+  };
+  run();
+}
