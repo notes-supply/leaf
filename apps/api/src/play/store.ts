@@ -41,8 +41,12 @@ const Stored = Schema.Struct({
 });
 export type Stored = typeof Stored.Type;
 
-/** Where a player's state in a game is, as stored: its `rev`, and the postcard kept with it at that `rev` (null: none). */
-const StoredAt = Schema.Struct({ rev: Stored.fields.rev, postcard: Stored.fields.postcard });
+/** Where a player's state in a game is, as stored: its `rev`, when it is due a tend, and the postcard kept with it at that `rev` (null: none). */
+const StoredAt = Schema.Struct({
+  rev: Stored.fields.rev,
+  dueAt: Stored.fields.dueAt,
+  postcard: Stored.fields.postcard,
+});
 export type StoredAt = typeof StoredAt.Type;
 
 const Answered = Schema.Struct({ result: Schema.String });
@@ -275,8 +279,9 @@ export class PlayStore extends Context.Service<
     /** The player's state in a game, or none yet. */
     readonly read: (playerId: PlayerId, game: string) => Effect.Effect<Option.Option<Stored>>;
     /**
-     * The `rev` the player's state in a game is stored at, and the postcard kept with it at that `rev`
-     * (null: none), or none yet: whether a copy of it is still the state, reading no more of it.
+     * The `rev` the player's state in a game is stored at, when it is due a tend, and the postcard
+     * kept with it at that `rev` (null: none), or none yet: whether a copy of it is still the state,
+     * reading no more of it.
      */
     readonly storedAt: (playerId: PlayerId, game: string) => Effect.Effect<Option.Option<StoredAt>>;
     /** The players whose state in a game was due a tend before `now`, the longest due first. */
@@ -415,7 +420,7 @@ export class PlayStore extends Context.Service<
       const storedAt = SqlSchema.findOneOption({
         Request: Schema.Struct({ playerId: Schema.String, game: Schema.String }),
         Result: StoredAt,
-        execute: (of) => sql`SELECT s.rev, ${kept(of)}`,
+        execute: (of) => sql`SELECT s.rev, s.due_at AS dueAt, ${kept(of)}`,
       });
       const due = SqlSchema.findAll({
         Request: Schema.Struct({ game: Schema.String, now: Schema.Int }),

@@ -74,20 +74,24 @@ export function create(opts: { readonly seed?: number; readonly land?: Land; rea
 /** Leaf's tick for a yard at a moment of its clock. */
 export const clockOf = (y: Yard, now: number): number => y.tick + Math.floor((now - y.at) / TICK_MS);
 
-/** Runs the yard on, a tick at a time, to `tick` or to where it stands still, moving its moment with it. */
+/**
+ * Runs the yard on, a tick at a time, to `tick` or to where it stands still, moving its moment with
+ * it. Where it stands still is read again at every tick: what the yard does on the way may put it
+ * further (research a Study finishes, a node the depot finishes, each may lengthen its time away),
+ * so it ends at the same tick however its ticks are cut up, at once or in slices.
+ */
 export function stepTo(y: Yard, tick: number): void {
-  const n = Math.max(0, Math.min(tick, stillAt(y)) - y.tick);
-  for (let k = 0; k < n; k++) step(y);
-  y.at += n * TICK_MS;
+  const from = y.tick;
+  while (y.tick < Math.min(tick, stillAt(y))) step(y);
+  y.at += (y.tick - from) * TICK_MS;
 }
 
 const tickOf = (y: Yard, c: Command, now: number): number => Math.min(c.tick, clockOf(y, now) + LEAD);
 
-/** Runs a yard toward a tick while `more` says, never past where it stands still; says whether it has further to go. */
+/** Runs a yard toward a tick while `more` says, never past where it stands still (`stepTo`); says whether it has further to go. */
 function runTo(y: Yard, tick: number, more: () => boolean): boolean {
-  const to = Math.min(tick, stillAt(y));
-  while (y.tick < to && more()) stepTo(y, y.tick + 1);
-  return y.tick < to;
+  while (y.tick < Math.min(tick, stillAt(y)) && more()) stepTo(y, y.tick + 1);
+  return y.tick < Math.min(tick, stillAt(y));
 }
 
 /** Runs a yard toward `LEAD` short of Leaf's clock, or toward a command's tick, whose news is what happened on the way. */

@@ -67,6 +67,11 @@ export interface Settings {
    * (`live_full`) until some go. Read as Leaf starts: a new number takes a restart.
    */
   readonly liveMostPlayers: number;
+  /**
+   * How many workers catch the games' states up off the thread that serves (`play/catchup.ts`); 0
+   * catches them up on it, a slice at a time. Read as Leaf starts.
+   */
+  readonly playWorkers: number;
   /** Leaf in a Discord call (`http/activity.ts`), when both its variables are set; otherwise there is none. */
   readonly activity: Activity | undefined;
 }
@@ -175,6 +180,9 @@ export const settings: Config.Config<Settings> = Config.all({
   liveMostPlayers: Config.schema(Schema.Int.check(Schema.isGreaterThan(0)), "LIVE_MOST_PLAYERS").pipe(
     Config.withDefault(LIVE_MOST_PLAYERS),
   ),
+  playWorkers: Config.schema(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)), "LEAF_PLAY_WORKERS").pipe(
+    Config.withDefault(1),
+  ),
   // A Discord application's id is a snowflake: digits only, so it names one `discordsays.com` host.
   activityClientId: optional(
     Config.schema(Schema.String.check(Schema.isPattern(/^[0-9]{5,25}$/)), "LEAF_ACTIVITY_CLIENT_ID"),
@@ -211,6 +219,7 @@ export const settings: Config.Config<Settings> = Config.all({
       gameSignInUrl: read.gameSignInUrl,
       gameLeafSpending: read.gameLeafSpending,
       liveMostPlayers: read.liveMostPlayers,
+      playWorkers: read.playWorkers,
       activity:
         clientId === undefined || clientSecret === undefined
           ? undefined

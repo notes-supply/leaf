@@ -24,6 +24,8 @@ import { RAID, TABLE_VERSION } from "@sequoia-leaf/raid/game.ts";
 import { TOWN, TOWN_VERSION } from "@sequoia-leaf/town";
 import { Effect } from "effect";
 
+import { copyYard } from "./copy.ts";
+
 /** What one command came to, before Leaf keeps it: a refusal, or what it did and how to keep the state it left. */
 export type Attempt =
   | { readonly refused: string }
@@ -170,30 +172,61 @@ const NEWER: Readonly<Record<GameId, (text: string) => boolean>> = {
   pulls: (text) => newerThan(text, PULLS_VERSION),
 };
 
+/** How a game is played on the service, beyond its rules: each part as nothing where it is left out. */
+export interface PlayedWith<State, Command> {
+  /** The live room whose people see a player's state (`Played.room`); none by default. */
+  readonly room?: (player: PlayerId) => string | null;
+  /** Whether it shows the doors to the other games (`Played.showsDoors`). */
+  readonly showsDoors?: boolean;
+  /** Reads the staff's commands (`StaffCommand`); none for a game the staff give nothing in. */
+  readonly staff?: (raw: unknown) => Command | null;
+  /**
+   * A copy of a state as it stands, to go back to (see `played`), for a game that has one cheaper
+   * than its text read back (the Works': `copyYard`); by default the state's text, read back.
+   */
+  readonly copy?: (state: State) => State;
+}
+
+/**
+ * Keeps a state as it stands, for it to go back to (`played`): as its copy, or as its text, read
+ * back when it goes back (or, should that not read, left as it is then).
+ */
+function keeperOf<State>(
+  game: { readonly encode: (state: State) => string; readonly decode: (text: string) => State | null },
+  copy: ((state: State) => State) | undefined,
+): (now: State) => (then: State) => State {
+  return (now) => {
+    if (copy !== undefined) {
+      const kept = copy(now);
+      return () => kept;
+    }
+    const text = game.encode(now);
+    return (then) => game.decode(text) ?? then;
+  };
+}
+
 /**
  * Wraps a game for the service, keeping its own types inside. A game's rules may change the state
- * they are given in place (the Works' do), so the state is kept as text before each command, and a
+ * they are given in place (the Works' do), so the state is kept before each command (`copy`), and a
  * command done that the service does not keep (for Coins or Leaf) is undone from it: the service
  * goes on only from a state whose command was done. One the rules refuse leaves the state as the
  * rules left it, as running on to it alone would (`Game.apply`).
  */
 export function played<State, Command, View, Note, Short>(
   game: Game<State, Command, View, Note, Short>,
-  room: (player: PlayerId) => string | null = () => null,
-  showsDoors = false,
-  /** Reads the staff's commands (`StaffCommand`); none for a game the staff give nothing in. */
-  staff: (raw: unknown) => Command | null = () => null,
+  { room = () => null, showsDoors = false, staff = () => null, copy }: PlayedWith<State, Command> = {},
 ): Played {
   const commandOf = readerOf((raw) => game.command(raw), staff);
+  const keeping = keeperOf(game, copy);
   const held = (decoded: State, stored: string | null): Held => {
     let state = decoded;
-    /** The state as it was before a command that has not been kept. */
-    let undo: string | null = null;
+    /** Gives the state as it was before a command that has not been kept. */
+    let undo: ((then: State) => State) | null = null;
     /** The postcard stored with the state. */
     let kept = stored;
     const current = (): State => {
       if (undo !== null) {
-        state = game.decode(undo) ?? state;
+        state = undo(state);
         undo = null;
       }
       return state;
@@ -209,7 +242,7 @@ export function played<State, Command, View, Note, Short>(
         if (command === null) {
           return { refused: "invalid_command" };
         }
-        const before = game.encode(current());
+        const before = keeping(current());
         const answer = game.apply(state, command, at);
         if (isRefused(answer)) {
           return { refused: answer.refused };
@@ -345,11 +378,11 @@ const RULES = rulesVersions();
 /** The games on the play service. */
 export const GAMES: Readonly<Record<GameId, Played>> = {
   raid: played(RAID),
-  works: played(FACTORY, (player) => visitRoom("works", player)),
+  works: played(FACTORY, { room: (player) => visitRoom("works", player), copy: copyYard }),
   // The town's doors and letter say what each of the member's games tells it.
-  town: played(TOWN, campRoom, true),
+  town: played(TOWN, { room: campRoom, showsDoors: true }),
   // The staff give a prize as a pull would (`POST /v1/game/admin/grants`).
-  pulls: played(PULLS, undefined, false, readStaffCommand),
+  pulls: played(PULLS, { staff: readStaffCommand }),
 };
 
 /** The games whose states tell the town anything (`Played.posts`). */
