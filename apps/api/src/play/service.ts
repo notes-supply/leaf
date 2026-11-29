@@ -469,13 +469,18 @@ export class Play extends Context.Service<
           job.coded += nanos() - began;
         }
       };
-      /** Runs `work` for a job when its slice comes, and says what it said: whether there is further to go. */
+      /**
+       * Runs `work` for a job when its slice comes, and says what it said: whether there is further
+       * to go. The job goes on in a turn of its own: the slice's end wakes it at once, inside the turn
+       * the slice ran in (Effect resumes a fiber where its wait is ended), which would otherwise hold
+       * the thread for the slice and all the job does next.
+       */
       const slice = (job: Job, work: (more: () => boolean) => boolean) =>
         Effect.suspend(() => {
           const done = Deferred.makeUnsafe<boolean>();
           asks.push({ job, asked: nanos(), work, done });
           asked.openUnsafe();
-          return Deferred.await(done);
+          return Deferred.await(done).pipe(Effect.tap(() => Effect.yieldNow));
         });
 
       /**
