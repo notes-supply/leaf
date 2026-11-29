@@ -22,11 +22,9 @@ export const sortWay = (y: { readonly first: Uint8Array }, i: number): 1 | 2 => 
 /** The way it sends what it carries: the thing it is set to to its side, anything else ahead. */
 const sortedWay = (y: Yard, i: number): number => (y.item[i] === y.set[i] ? sortWay(y, i) : 0);
 
-/** Hands on what it carries, once it has crossed the tile, the one way it goes, when the tile there takes it. */
+/** Advances and hands on what it carries, the one way it goes, when the tile there takes it. */
 function hands(k: Kit, y: Yard, i: number, wire: Wire): void {
-  if (!crossed(k, y, i)) return;
-  const w = sortedWay(y, i);
-  if (!k.passWay(y, i, w, wire)) k.refused(y, i, k.wayOut(y, i, w), wire);
+  k.stepJunction(y, i, wire);
 }
 
 /** Sends what it is set to to its right or its left. */

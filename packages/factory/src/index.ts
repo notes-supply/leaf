@@ -50,6 +50,7 @@ export {
   namesOf,
   orderOf,
   PLACED,
+  TRANSPORT,
   VERSION,
   vouch,
 } from "./codec.ts";

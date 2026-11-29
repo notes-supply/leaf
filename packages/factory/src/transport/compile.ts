@@ -1,0 +1,253 @@
+/**
+ * Transport-line compiler (`compileTransport`): discovers multi-tile same-grade `BELT` segments
+ * (open chains and closed loops), single-tile carrier nodes, fast multi-input merge junctions,
+ * and the downstream-before-upstream topological stepping order.
+ */
+import { RULES } from "../kinds/list.ts";
+import { outsOf, OWN, pieceOf } from "../sizes.ts";
+import { ACROSS, BELT, CARRIES, CARRY, JOINER, NONE, SPANS, SPLITTER, WAYS } from "../tables.ts";
+import { ahead, farMouth } from "../tiles.ts";
+import type { TileList, Yard } from "../yard.ts";
+import { type CompiledTransport, type Delivery, EMPTY_I16, EMPTY_U8, EMPTY_U16, LOOP_BIT, tileList } from "./shared.ts";
+
+const isOwn = (y: Yard, i: number): boolean => y.part[i] === 0 || y.part[i] === OWN;
+const handsKind = (k: number): boolean => (RULES[k]?.hands ?? null) !== null;
+
+/** Entry side on `to` when handed from an adjacent tile `from` (or -1 if not adjacent). */
+function sideFrom(y: Yard, from: number, to: number): number {
+  const diff = from - to;
+  if (diff === 1) return 0;
+  if (diff === -1) return 2;
+  const w = y.land.w;
+  if (diff === w) return 1;
+  if (diff === -w) return 3;
+  return -1;
+}
+
+function bumpInput(y: Yard, taken: Uint8Array, inCount: Uint8Array, from: number, to: number): void {
+  if (to < 0) return;
+  const side = sideFrom(y, from, to);
+  if (side >= 0 && (((taken[to] ?? 0) >> side) & 1) === 1 && (inCount[to] ?? 0) < 255)
+    inCount[to] = (inCount[to] ?? 0) + 1;
+}
+
+function countPieceInputs(y: Yard, i: number, k: number, taken: Uint8Array, inCount: Uint8Array, del: Delivery): void {
+  const outs = y.part[i] === 0 ? 0 : outsOf(y, i).length;
+  if (outs > 0) {
+    const w = y.land.w;
+    const list = outsOf(y, i);
+    for (let p = 0; p < outs; p++) {
+      const o = list[p];
+      if (o) bumpInput(y, taken, inCount, i + o.dx + o.dy * w, del.portTo(y, i, p));
+    }
+    return;
+  }
+  const ways = WAYS[k] ?? 0;
+  if (ways > 0) {
+    for (let w = 0; w < ways; w++) bumpInput(y, taken, inCount, i, del.wayOut(y, i, w));
+    return;
+  }
+  if (SPANS[k] === 1 && (y.span[i] ?? 0) > 0) return;
+  bumpInput(y, taken, inCount, i, del.nextOf(y, i));
+}
+
+/** Counts how many handing pieces feed each tile `to` on a side `to` takes from. */
+function countInputs(y: Yard, taken: Uint8Array, del: Delivery): Uint8Array {
+  const n = y.kind.length;
+  const inCount = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const k = y.kind[i] ?? NONE;
+    if (k !== NONE && isOwn(y, i) && handsKind(k)) countPieceInputs(y, i, k, taken, inCount, del);
+  }
+  return inCount;
+}
+
+/** Representative tile for `t` in `handingOrder`: segment head, tunnel far mouth, multi-tile own tile, or `t`. */
+function repOf(y: Yard, t: number, nodeOf: Int16Array, segCount: number, segHead: readonly number[]): number {
+  if (t < 0) return -1;
+  if (y.part[t] !== 0) return pieceOf(y, t);
+  const node = nodeOf.length > 0 ? (nodeOf[t] ?? -1) : -1;
+  if (node >= 0 && node < segCount) return segHead[node] ?? t;
+  if (SPANS[y.kind[t] ?? NONE] === 1 && (y.span[t] ?? 0) > 0) return farMouth(y, t);
+  return t;
+}
+
+function pieceChild(y: Yard, i: number, k: number, c: number, del: Delivery): number {
+  const outs = y.part[i] === 0 ? 0 : outsOf(y, i).length;
+  const ways = outs > 0 ? outs : (WAYS[k] ?? 0);
+  if (c >= Math.max(1, ways)) return -2;
+  return outs > 0 ? del.portTo(y, i, c) : ways > 0 ? del.wayOut(y, i, c) : del.nextOf(y, i);
+}
+
+/** Returns the `c`-th downstream tile of `i`, or `-2` if all downstream children have been visited. */
+function nextChild(
+  y: Yard,
+  i: number,
+  c: number,
+  nodeOf: Int16Array,
+  segCount: number,
+  segLen: readonly number[],
+  del: Delivery,
+): number {
+  const node = nodeOf.length > 0 ? (nodeOf[i] ?? -1) : -1;
+  if (node >= 0 && node < segCount) {
+    if (c >= 1) return -2;
+    return ((segLen[node] ?? 0) & LOOP_BIT) === 0 ? ahead(y, i) : -1;
+  }
+  const k = y.kind[i] ?? NONE;
+  if (SPANS[k] === 1 && (y.span[i] ?? 0) < 0) return c >= 1 ? -2 : ahead(y, i);
+  return pieceChild(y, i, k, c, del);
+}
+
+/** Topological downstream-before-upstream order with each multi-tile belt segment and tunnel appearing once. */
+function buildOrder(
+  y: Yard,
+  nodeOf: Int16Array,
+  segCount: number,
+  segHead: readonly number[],
+  segLen: readonly number[],
+  del: Delivery,
+): TileList {
+  const n = y.kind.length;
+  const seen = new Uint8Array(n);
+  const child = new Uint8Array(n);
+  const stack = new Int32Array(n);
+  const order: number[] = [];
+  let top = 0;
+  const enter = (t: number): void => {
+    const i = repOf(y, t, nodeOf, segCount, segHead);
+    if (i < 0 || seen[i] === 1) return;
+    seen[i] = 1;
+    if (handsKind(y.kind[i] ?? NONE)) stack[top++] = i;
+  };
+  for (let s = 0; s < n; s++) {
+    enter(s);
+    while (top > 0) {
+      const i = stack[top - 1] ?? 0;
+      const c = child[i] ?? 0;
+      const next = nextChild(y, i, c, nodeOf, segCount, segLen, del);
+      if (next === -2) {
+        top--;
+        order.push(i);
+      } else {
+        child[i] = c + 1;
+        enter(next);
+      }
+    }
+  }
+  return tileList(order, n);
+}
+
+function emptyTransport(y: Yard, del: Delivery): CompiledTransport {
+  return {
+    order: buildOrder(y, EMPTY_I16, 0, [], [], del),
+    nodeOf: EMPTY_I16,
+    segCount: 0,
+    segTiles: EMPTY_U16,
+    segStart: EMPTY_U16,
+    segLen: EMPTY_U16,
+    segBlocked: EMPTY_U16,
+    tunnelBlocked: EMPTY_U8,
+    nodeHeadroom: EMPTY_I16,
+    nodePull: EMPTY_U8,
+    nodeStepped: EMPTY_U8,
+    merges: EMPTY_U16,
+  };
+}
+
+function linkBelts(y: Yard, taken: Uint8Array, inCount: Uint8Array): { next: Int32Array; prev: Int32Array } {
+  const n = y.kind.length;
+  const next = new Int32Array(n).fill(-1);
+  const prev = new Int32Array(n).fill(-1);
+  for (let i = 0; i < n; i++) {
+    if (y.kind[i] !== BELT) continue;
+    const to = ahead(y, i);
+    if (to < 0 || to === i || y.kind[to] !== BELT) continue;
+    const side = ((y.dir[i] ?? 0) + 2) & 3;
+    if ((((taken[to] ?? 0) >> side) & 1) === 0) continue;
+    if (y.grade[to] !== y.grade[i] || inCount[to] !== 1) continue;
+    next[i] = to;
+    prev[to] = i;
+  }
+  return { next, prev };
+}
+
+interface BuiltSegments {
+  readonly nodeOf: Int16Array;
+  readonly tiles: number[];
+  readonly starts: number[];
+  readonly lens: number[];
+  readonly heads: number[];
+}
+
+function traceSegments(y: Yard, segNext: Int32Array, segPrev: Int32Array): BuiltSegments {
+  const n = y.kind.length;
+  const nodeOf = new Int16Array(n).fill(-1);
+  const tiles: number[] = [];
+  const starts: number[] = [];
+  const lens: number[] = [];
+  const heads: number[] = [];
+  const emit = (startTile: number, loop: boolean): void => {
+    const seg = starts.length;
+    const off = tiles.length;
+    let cur = startTile;
+    do {
+      nodeOf[cur] = seg;
+      tiles.push(cur);
+      cur = segNext[cur] ?? -1;
+    } while (cur >= 0 && cur !== startTile);
+    const len = tiles.length - off;
+    starts.push(off);
+    lens.push(loop ? len | LOOP_BIT : len);
+    heads.push(tiles[off + len - 1] ?? startTile);
+  };
+  for (let i = 0; i < n; i++) if (y.kind[i] === BELT && segPrev[i] === -1 && segNext[i] !== -1) emit(i, false);
+  for (let i = 0; i < n; i++) if (y.kind[i] === BELT && nodeOf[i] === -1 && segNext[i] !== -1) emit(i, true);
+  return { nodeOf, tiles, starts, lens, heads };
+}
+
+function isFastMerge(y: Yard, i: number, k: number): boolean {
+  if ((CARRY[y.grade[i] ?? 0] ?? 0) <= ACROSS) return false;
+  return k === JOINER || (k === SPLITTER && (y.ins[i] ?? 0) !== 0);
+}
+
+/** Compiles multi-tile same-grade belt segments (`len >= 2`), carrier nodes, fast merge list, and `order`. */
+export function compileTransport(y: Yard, taken: Uint8Array, del: Delivery): CompiledTransport {
+  const n = y.kind.length;
+  let hasCarrier = false;
+  for (let i = 0; i < n; i++)
+    if (CARRIES[y.kind[i] ?? NONE] === 1) {
+      hasCarrier = true;
+      break;
+    }
+  if (!hasCarrier) return emptyTransport(y, del);
+
+  const inCount = countInputs(y, taken, del);
+  const { next, prev } = linkBelts(y, taken, inCount);
+  const { nodeOf, tiles, starts, lens, heads } = traceSegments(y, next, prev);
+
+  const segCount = starts.length;
+  let nodeCount = segCount;
+  const merges: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const k = y.kind[i] ?? NONE;
+    if (CARRIES[k] !== 1 || nodeOf[i] !== -1) continue;
+    nodeOf[i] = nodeCount++;
+    if (isFastMerge(y, i, k)) merges.push(i);
+  }
+
+  return {
+    order: buildOrder(y, nodeOf, segCount, heads, lens, del),
+    nodeOf,
+    segCount,
+    segTiles: tileList(tiles, n),
+    segStart: tileList(starts, Math.max(1, tiles.length)),
+    segLen: Uint16Array.from(lens),
+    segBlocked: new Uint16Array(segCount),
+    tunnelBlocked: y.tunnels.size > 0 ? new Uint8Array(y.tunnels.size) : EMPTY_U8,
+    nodeHeadroom: new Int16Array(nodeCount),
+    nodePull: new Uint8Array(nodeCount),
+    nodeStepped: new Uint8Array(nodeCount),
+    merges: tileList(merges, n),
+  };
+}

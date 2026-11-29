@@ -231,7 +231,7 @@ describe("teaching each new idea, once, where it is met", () => {
   test("the grades, the first time a kind that has two is in hand: beside the buttons that choose one, with the key for a mouse", () => {
     const told = new Set([...quiet, "tier", "study"]);
     const w = create({ seed: 4, tier: 3 });
-    expect([highest(w.open, BELT), highest(w.open, MILL)]).toEqual([2, 1]);
+    expect([highest(w.open, BELT), highest(w.open, MILL)]).toEqual([3, 1]);
     expect(nudge(w, told, false, { picked: -1, hand: MILL })).toBeNull();
     const said = nudge(w, told, false, { picked: -1, hand: BELT });
     expect(said).toMatchObject({ id: "grades", part: "grades", lasting: false });

@@ -57,7 +57,10 @@ function under(y: F.Yard, i: number): unknown {
   const span = y.span[i] ?? 0;
   if (r < 0 || span <= 0) return null;
   const at = r * F.SPAN_MOST;
-  return [[...y.tunnels.under.subarray(at, at + span)].map(itemOf), [...y.tunnels.along.subarray(at, at + span)]];
+  return [
+    [...y.tunnels.under.subarray(at, at + span)].map(itemOf),
+    [...y.tunnels.along.subarray(at, at + span)].map((p) => p / 3),
+  ];
 }
 /** A piece on its own tile: where, what, how it is set, what it carries, holds and is doing. */
 function piece(y: F.Yard, i: number): unknown {
@@ -69,7 +72,7 @@ function piece(y: F.Yard, i: number): unknown {
     set: [y.dir[i], y.grade[i], y.tint[i], y.turn[i], y.shut[i], y.first[i], y.ins[i], itemOf(y.set[i] ?? F.NONE)],
     free: y.free[i],
     span: y.span[i],
-    carries: [itemOf(y.item[i] ?? F.NONE), y.prog[i]],
+    carries: [itemOf(y.item[i] ?? F.NONE), (y.prog[i] ?? 0) / 3],
     holds: holding(y, i),
     under: under(y, i),
   };

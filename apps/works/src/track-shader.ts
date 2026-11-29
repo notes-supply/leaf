@@ -1,11 +1,13 @@
-/** A single quad per visible tile. The tile's material is fixed until an edit. The four grades
+/** A single quad per visible tile. The tile's material is fixed until an edit. The nine grades
  * each take their own step of the march from the clock, even on yards millions of ticks old. */
+import { ACROSS } from "@sequoia-leaf/factory";
 import { rgb } from "@sequoia-leaf/kit/pix.ts";
 
 import { ALONG, woodOf, WOODS } from "./art/belts.ts";
 
+const GRADES = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 const colours = (field: "bed" | "slat" | "mark"): string =>
-  [1, 2, 3, 4].map((grade) => `vec3(${rgb(WOODS[woodOf(grade)]?.[field] ?? "#000000").join(",")}) / 255.0`).join(", ");
+  GRADES.map((grade) => `vec3(${rgb(WOODS[woodOf(grade)]?.[field] ?? "#000000").join(",")}) / 255.0`).join(", ");
 
 export const trackVertex = `#version 300 es
 precision highp float;
@@ -14,7 +16,7 @@ precision highp usampler2D;
 uniform usampler2D uTiles;
 uniform ivec4 uGrid;
 uniform vec4 uView;
-uniform ivec4 uSteps;
+uniform int uSteps[9];
 out vec2 vPixel;
 flat out ivec2 vDesign;
 flat out int vGrade;
@@ -24,13 +26,13 @@ uniform float uLead;
 uniform usampler2D uLoads;
 uniform usampler2D uFittings;
 flat out ivec2 vIcon;
-const float along[4] = float[4](${[1, 2, 3, 4].map((grade) => Number(ALONG[grade]).toFixed(6)).join(",")});
+const float along[9] = float[9](${GRADES.map((grade) => Number(ALONG[grade]).toFixed(6)).join(",")});
 const ivec2 edge[4] = ivec2[4](ivec2(1,0), ivec2(0,1), ivec2(-1,0), ivec2(0,-1));
 void main() {
   ivec2 tile = uGrid.xy + ivec2(gl_InstanceID % uGrid.z, gl_InstanceID / uGrid.z);
   uvec4 cell = texelFetch(uTiles, tile, 0);
   int design = int(cell.r | (cell.g << 8u)) - 1;
-  vGrade = clamp(int(cell.b) - 1, 0, 3);
+  vGrade = clamp(int(cell.b) - 1, 0, 8);
   vStep = uSteps[vGrade];
   vDesign = ivec2(design % 64, design / 64) * 16;
   vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
@@ -43,7 +45,7 @@ void main() {
     if (uMode == 2) icon = int(f.r | (f.g << 8u));
     else if (uMode == 4) icon = load.g == 255u ? int(load.r) : 0;
     else if (load.g != 255u && load.r > 0u) {
-      float prog = min(1.0, float(load.g) / 8.0 + (load.g < 8u ? uLead * along[vGrade] : 0.0));
+      float prog = min(1.0, float(load.g) / ${ACROSS}.0 + (load.g < ${ACROSS}u ? uLead * along[vGrade] : 0.0));
       bool under = prog > 0.5 ? (load.b & 32u) != 0u : prog < 0.5 && (load.b & 16u) != 0u;
       if (!under) icon = int(load.r);
       ivec2 dims = ivec2(int(load.a & 15u) + 1, int(load.a >> 4u) + 1);
@@ -80,9 +82,10 @@ flat in ivec2 vDesign;
 flat in int vGrade;
 flat in int vStep;
 out vec4 colour;
-const vec3 bed[4] = vec3[4](${colours("bed")});
-const vec3 slat[4] = vec3[4](${colours("slat")});
-const vec3 mark[4] = vec3[4](${colours("mark")});
+const vec3 bed[9] = vec3[9](${colours("bed")});
+const vec3 slat[9] = vec3[9](${colours("slat")});
+const vec3 mark[9] = vec3[9](${colours("mark")});
+const int every[9] = int[9](${GRADES.map((grade) => WOODS[woodOf(grade)]?.every ?? 4).join(",")});
 void main() {
   ivec2 p = ivec2(vPixel);
   if (uMode != 0) { colour = texelFetch(uSprites, vIcon + p, 0); return; }
@@ -95,5 +98,5 @@ void main() {
   int k = (s - vStep + 16) & 15;
   float across = abs(float((way & 1) == 0 ? p.y : p.x) - 7.5);
   bool arrow = ink.a > 4u && across < 3.0 && (k == 2 - int(across) || (across < 1.0 && k == 3));
-  colour = vec4(arrow ? mark[vGrade] : (k % (vGrade == 3 ? 8 : 4) == 0 ? slat[vGrade] : bed[vGrade]), 1);
+  colour = vec4(arrow ? mark[vGrade] : (k % every[vGrade] == 0 ? slat[vGrade] : bed[vGrade]), 1);
 }`;

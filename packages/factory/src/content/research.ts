@@ -4,6 +4,7 @@
  */
 import { GRADE_4_RESEARCH } from "./grade4.ts";
 import type { Wants } from "./items.ts";
+import { LINE_RESEARCH } from "./lines.ts";
 import type { Unlocks } from "./nodes.ts";
 import { TIER_7_RESEARCH } from "./tier7.ts";
 import { TIER_8_RESEARCH } from "./tier8.ts";
@@ -227,7 +228,7 @@ export const RESEARCH: readonly ResearchInfo[] = [
     id: "deepculvert",
     tier: 5,
     name: "A deep culvert",
-    what: "A tunnel passes under up to 12 tiles, up from 5. Each tile beyond 5 adds 2 Coins to its price at grade 1, 6 at grade 2 and 16 at grade 3.",
+    what: "A tunnel passes under up to 12 tiles, up from 5. Each tile beyond 5 adds 2 Coins to its price at grade 1, 4 at grade 2 and 8 at grade 3.",
     cost: { timber: 8000, brass: 5000 },
     needs: ["longculvert"],
     unlocks: { span: 12 },
@@ -431,4 +432,6 @@ export const RESEARCH: readonly ResearchInfo[] = [
   ...TIER_8_RESEARCH,
   // Grade 4 for gatherers and lines (`grade4.ts`), tier 7's, after tier 8's.
   ...GRADE_4_RESEARCH,
+  // Per-tier line grades (`lines.ts`).
+  ...LINE_RESEARCH,
 ];

@@ -113,7 +113,7 @@ export function jammedAhead(k: Kit, y: Yard, i: number, n: Item, also = false): 
     let t = to;
     for (let step = 0; step < y.kind.length && t >= 0 && k.carries(y.kind[t] ?? k.NONE); step++) {
       const held = y.item[t] ?? k.NONE;
-      if (!k.isItem(held) || (y.prog[t] ?? 0) < 8 || k.tunnelOf(y, t) >= 0) break;
+      if (!k.isItem(held) || (y.prog[t] ?? 0) < k.ACROSS || k.tunnelOf(y, t) >= 0) break;
       if (stuckAs(k, y, t, held) !== as("waiting")) return true;
       t = k.nextOf(y, t);
     }

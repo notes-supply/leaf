@@ -66,15 +66,15 @@ describe("a deep culvert", () => {
 
   test("a tunnel costs 12 Coins at grade I, and 2 more for each tile beyond 5 it passes under, times its grade's price", () => {
     const y = yard(["deepculvert"]);
-    // Grade I, II and III cost 1, 3 and 8 times grade I's price.
+    // Grade I, II and III lines cost 1, 2 and 4 times grade I's price.
     for (const [span, grade, cost] of [
       [1, 1, 12],
       [5, 1, 12],
       [6, 1, 14],
       [12, 1, 26],
-      [6, 2, 42],
-      [12, 2, 78],
-      [12, 3, 208],
+      [6, 2, 28],
+      [12, 2, 52],
+      [12, 3, 104],
     ] as const) {
       expect([span, grade, F.price(F.TUNNEL, grade, span), F.price(F.TUNNEL, grade, -span)]).toEqual([
         span,
@@ -101,12 +101,16 @@ describe("a deep culvert", () => {
 
   test("raised and lowered, it costs what its span costs between the grades, and a whole area as much", () => {
     const y = yard(["deepculvert"], 6);
+    const top = F.highest(y.open, F.TUNNEL);
+    const p1 = F.price(F.TUNNEL, 1, 12);
+    const p2 = F.price(F.TUNNEL, 2, 12);
+    const pTop = F.price(F.TUNNEL, top, 12);
     must(y, tunnel(2, 4, 12));
-    expect(spent(y, { do: "build", kind: "tunnel", x: 2, y: 4, dir: 0, grade: 2, span: 12 })).toBe(78 - 26);
+    expect(spent(y, { do: "build", kind: "tunnel", x: 2, y: 4, dir: 0, grade: 2, span: 12 })).toBe(p2 - p1);
     const tiles = [F.at(y, 2, 4), F.at(y, 15, 4)];
-    expect(F.upgradePrice(y, tiles)).toBe(208 - 78);
-    expect(spent(y, upgrading(y, tiles))).toBe(208 - 78);
-    expect(spent(y, { do: "build", kind: "tunnel", x: 2, y: 4, dir: 0, grade: 1, span: 12 })).toBe(26 - 208);
+    expect(F.upgradePrice(y, tiles)).toBe(pTop - p2);
+    expect(spent(y, upgrading(y, tiles))).toBe(pTop - p2);
+    expect(spent(y, { do: "build", kind: "tunnel", x: 2, y: 4, dir: 0, grade: 1, span: 12 })).toBe(p1 - pTop);
   });
 
   test("copied, moved, kept as a blueprint and as a plan of the whole yard, and undone, it is priced by its span alike", () => {

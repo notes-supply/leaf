@@ -8,7 +8,7 @@
  */
 
 import { ACROSS, CARRY, type Dir } from "@sequoia-leaf/factory";
-import { BARK, CREAM, GOLD, INK, SKY, WATER } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, CREAM, GOLD, GREEN, INK, SKY, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { paint, rgb } from "@sequoia-leaf/kit/pix.ts";
 import { clamp } from "@sequoia-leaf/kit/util.ts";
 
@@ -19,6 +19,8 @@ export const TILE = 16;
 export const STEPS = 16;
 /** How far across its tile a thing moves in a tick on a belt, tunnel, splitter, joiner or sorter of each grade. */
 export const ALONG = CARRY.map((pace) => pace / ACROSS);
+/** Visual slat march speed per grade: exact up to 1 tile/tick, smoothly compressed above to prevent strobing. */
+export const MARCH = ALONG.map((a) => (a <= 1 ? a : 1 + Math.log2(a) * 0.2));
 
 /** For each side of a tile (east, south, west, north): no arm, an arm things come in along, one they leave by, or a way out that is shut. */
 export type Arm = 0 | 1 | 2 | 3;
@@ -45,30 +47,47 @@ interface Wood {
   every: number;
 }
 /**
- * Plain slats, as a belt of the first grade lies in the yard; the lighter slats its picture has on a
- * button; iron rollers on an iron bed between brass rails, the third grade; waxed boards, pale, with
- * a bright edge to the bed, the second; and the fourth, the Star era's: wide plates on a bed of the
- * darkest iron, between iron rails lit lilac along the top, the chevron the one small lilac light a
- * Star piece wears. Darker than the third, not brighter.
+ * Belt materials across all 9 grades (plus index 1 for the button picture of grade 1):
+ * 0: G1 plain wood slats; 1: G1 button icon; 2: G5 iron rollers + brass rails;
+ * 3: G3 waxed pale wood; 4: G8 Star dark iron + lilac; 5: G2 oiled oak rollers;
+ * 6: G4 geared dark timber + brass; 7: G6 copper-wound iron; 8: G7 tarred varnished steel;
+ * 9: G9 charged pale steel + launch green chevron. Grades 5..9 use `every: 8` plates so fast
+ * lines read smoothly without strobing.
  */
 export const WOODS: readonly Wood[] = [
   { bed: BARK[0], slat: BARK[1], mark: BARK[3], rail: BARK[2], railLit: BARK[3], every: 4 },
   { bed: BARK[0], slat: BARK[2], mark: GOLD[0], rail: BARK[3], railLit: BARK[4], every: 4 },
-  { bed: IRON[1], slat: IRON[3], mark: GOLD[1], rail: GOLD[0], railLit: GOLD[1], every: 4 },
+  { bed: IRON[1], slat: IRON[3], mark: GOLD[1], rail: GOLD[0], railLit: GOLD[1], every: 8 },
   { bed: BARK[1], slat: BARK[3], mark: GOLD[1], rail: BARK[4], railLit: GOLD[0], every: 4 },
   { bed: IRON[0], slat: IRON[2], mark: LILAC[3], rail: IRON[2], railLit: LILAC[2], every: 8 },
+  { bed: BARK[0], slat: BARK[2], mark: GOLD[1], rail: BARK[2], railLit: GOLD[0], every: 4 },
+  { bed: BARK[1], slat: GOLD[0], mark: GOLD[2], rail: GOLD[0], railLit: GOLD[2], every: 4 },
+  { bed: IRON[0], slat: CLAY[2], mark: GOLD[2], rail: CLAY[1], railLit: CLAY[3], every: 8 },
+  { bed: INK, slat: IRON[2], mark: GOLD[1], rail: IRON[1], railLit: GOLD[0], every: 8 },
+  { bed: IRON[0], slat: IRON[3], mark: GREEN[4], rail: IRON[3], railLit: CREAM, every: 8 },
 ];
+const WOOD_BY_GRADE = [0, 0, 5, 3, 6, 2, 7, 8, 4, 9] as const;
 /** What a belt, splitter, joiner or sorter of a grade is drawn in, in the yard: `tier` for `beltTile`. */
-export const woodOf = (grade: number): number => (grade >= 4 ? 4 : grade >= 3 ? 2 : grade >= 2 ? 3 : 0);
-/** How many of the grade's marks a belt of a grade wears in the corner of its tile: one for the second, two for the third, three for the fourth. */
-export const marksOf = (grade: number): number => Math.max(0, Math.min(3, grade - 1));
-/** The mark of a grade above the first: a stud of muted brass with a dark edge, as every graded piece wears (`machines.ts`, `PIP`). */
-const STUD = [
-  [INK, INK, INK, INK],
-  [INK, GOLD[1], GOLD[0], INK],
-  [INK, GOLD[0], GOLD[0], INK],
-  [INK, INK, INK, INK],
+export const woodOf = (grade: number): number => WOOD_BY_GRADE[clamp(grade, 0, WOOD_BY_GRADE.length - 1)] ?? 0;
+/** How many marks (0 for grade 1, 1..8 for grades 2..9) a carrier wears in the top-left corner of its tile. */
+export const marksOf = (grade: number): number => Math.max(0, Math.min(8, grade - 1));
+const STUD_STYLES = [
+  { count: 0, hi: GOLD[1], lo: GOLD[0] },
+  { count: 1, hi: GOLD[1], lo: GOLD[0] },
+  { count: 2, hi: GOLD[1], lo: GOLD[0] },
+  { count: 3, hi: GOLD[1], lo: GOLD[0] },
+  { count: 1, hi: CLAY[3], lo: CLAY[2] },
+  { count: 2, hi: CLAY[3], lo: CLAY[2] },
+  { count: 3, hi: CLAY[3], lo: CLAY[2] },
+  { count: 2, hi: LILAC[3], lo: LILAC[2] },
+  { count: 3, hi: GREEN[4], lo: GREEN[3] },
 ] as const;
+/**
+ * Visual stud specification for `marks` (1..8, grades 2..9): 1..3 brass studs for grades 2..4,
+ * 1..3 copper-gold studs for grades 5..7, 2 lilac studs for grade 8, and 3 charged-green studs for grade 9.
+ */
+export const studStyle = (marks: number): { readonly count: number; readonly hi: string; readonly lo: string } =>
+  STUD_STYLES[clamp(marks, 0, STUD_STYLES.length - 1)] ?? STUD_STYLES[0];
 /**
  * Where each of a grade's studs stands in its mark, from its corner, as many as the grade has above
  * the first: side by side for the second and third, and the fourth's third under the first, so that
@@ -79,12 +98,17 @@ export const STUDS_AT: readonly (readonly [number, number])[] = [
   [3, 0],
   [0, 3],
 ];
-/** The colour of a pixel of a mark of so many studs (`STUDS_AT`), from its corner: undefined where no stud is. */
+function studPixel(lx: number, ly: number, hi: string, lo: string): string {
+  if (lx === 0 || ly === 0 || lx === 3 || ly === 3) return INK;
+  return lx === 1 && ly === 1 ? hi : lo;
+}
+/** The colour of a pixel of a mark (`marks` 1..8), from its corner: undefined where no stud is. */
 function studAt(x: number, y: number, marks: number): string | undefined {
-  for (let k = Math.min(marks, STUDS_AT.length) - 1; k >= 0; k--) {
+  const { count, hi, lo } = studStyle(marks);
+  for (let k = count - 1; k >= 0; k--) {
     const [sx = 0, sy = 0] = STUDS_AT[k] ?? [];
-    const col = STUD[y - sy]?.[x - sx];
-    if (col !== undefined) return col;
+    const [lx, ly] = [x - sx, y - sy];
+    if (lx >= 0 && ly >= 0 && lx <= 3 && ly <= 3) return studPixel(lx, ly, hi, lo);
   }
   return undefined;
 }
@@ -122,7 +146,7 @@ const cache = new Map<number, HTMLCanvasElement>();
  * most eight times those of one with no way shut.
  */
 export function beltTile(a: Arms, main: Dir, step: number, tier: number, tint = 0, marks = 0): HTMLCanvasElement {
-  const key = ((((a * 4 + main) * STEPS + step) * WOODS.length + tier) * 7 + tint) * 4 + marks;
+  const key = ((((a * 4 + main) * STEPS + step) * WOODS.length + tier) * 7 + tint) * 9 + marks;
   const had = cache.get(key);
   if (had) return had;
   const design = designOf(a, main, tier, tint, marks);
@@ -150,7 +174,7 @@ interface Design {
 }
 const designs = new Map<number, Design>();
 export const designKey = (a: Arms, main: Dir, tier: number, tint: number, marks: number): number =>
-  (((a * 4 + main) * WOODS.length + tier) * 7 + tint) * 4 + marks;
+  (((a * 4 + main) * WOODS.length + tier) * 7 + tint) * 9 + marks;
 
 /** The bed's shape and stationary colours, shared by the screen's shader and the dock's single still. */
 export function designOf(a: Arms, main: Dir, tier: number, tint: number, marks: number): Design {

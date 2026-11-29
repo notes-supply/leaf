@@ -3,7 +3,7 @@ import type { KeptPiece } from "../cells.ts";
  * The joiner: a belt that takes things in from behind and from both sides in turn, an item from each
  * way that has one ready, so that no line starves another. Its next way in is kept in `turn`.
  */
-import type { Yard } from "../yard.ts";
+import type { Wire, Yard } from "../yard.ts";
 import { kind } from "./kind.ts";
 import type { Kit } from "./kit.ts";
 import { aheadOf, allButAhead, anything, carrierCondition, carrierWords, carryOn, lay, readyAhead } from "./line.ts";
@@ -17,9 +17,9 @@ function slot(y: Yard, i: number, side: number): number {
 /** The tile its way in `s` takes from. */
 const from = (k: Kit, y: Yard, i: number, s: number): number => k.wayIn(y, i, s);
 
-/** Room for a thing from its side `side`: nothing on it, and that way's turn. */
-const room = (k: Kit, y: Yard, i: number, _n: number, side: number): boolean =>
-  y.item[i] === k.NONE && k.onTurn(k, y, i, slot(y, i, side), 3, y.turn[i] ?? 0, from);
+/** Room for a thing from its side `side`: carrier headroom, and that way's turn. */
+const room = (k: Kit, y: Yard, i: number, _n: number, side: number, wire: Wire): boolean =>
+  k.carrierRoom(y, i, wire) && k.onTurn(k, y, i, slot(y, i, side), 3, y.turn[i] ?? 0, from);
 
 /** Takes a thing in, and the turn goes to the next way in. */
 function give(k: Kit, y: Yard, i: number, n: number, side: number, over: number): void {

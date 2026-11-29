@@ -37,9 +37,39 @@ import { NEWER, type Newer, Reader, spanByte, spanOfByte, Writer } from "./bytes
 import { RULES } from "./kinds/list.ts";
 import { waysOn } from "./pieces.ts";
 import { OWN } from "./sizes.ts";
-import { ALL_ITEMS, CARRIES, FIXED, type Goal, isItem, keptKind, NONE, SHUTS, SPAN_MOST, TINTS } from "./tables.ts";
+import {
+  ACROSS,
+  ALL_ITEMS,
+  CARRIES,
+  FIXED,
+  type Goal,
+  isItem,
+  keptKind,
+  NONE,
+  SHUTS,
+  SPAN_MOST,
+  TINTS,
+} from "./tables.ts";
 import { KIT } from "./wire.ts";
 import { held, holderOf, type Holders, tunnelOf, type Yard } from "./yard.ts";
+
+/** Progress values in `0..ACROSS` not divisible by 3 (16 values), packed with bit 7 set in `pv`. */
+const NON3: readonly number[] = [1, 2, 4, 5, 7, 8, 10, 11, 13, 14, 16, 17, 19, 20, 22, 23];
+const NON3_IDX = Int8Array.from({ length: ACROSS + 1 }, (_, p) => NON3.indexOf(p));
+
+/** Packs `(prog, via)` into one byte: multiples of 3 stay byte-identical to `v <= 13` (bit 7 clear). */
+function packPv(prog: number, via: number): number {
+  const p = prog < 0 ? 0 : prog > ACROSS ? ACROSS : prog;
+  const v = via < 0 ? 0 : via > 4 ? 4 : via;
+  const idx = NON3_IDX[p] ?? -1;
+  return idx < 0 ? (p / 3) | (v << 4) : 0x80 | (v << 4) | idx;
+}
+
+/** Packs tunnel `along` (`0..ACROSS`) into one byte: multiples of 3 stay byte-identical to `v <= 13`. */
+function packAlong(along: number): number {
+  const a = along < 0 ? 0 : along > ACROSS ? ACROSS : along;
+  return a % 3 === 0 ? a / 3 : 0x80 | a;
+}
 
 /** The parts a piece's bytes may say follow, a bit each: any other is a newer Leaf's. */
 export const PARTS = 0x7fffe;
@@ -217,7 +247,7 @@ function writeSpan(o: Writer, p: KeptPiece): void {
   o.byte(spanByte(span));
   for (let s = 0; s < span; s++) {
     o.byte(p.under?.[s] ?? NONE);
-    o.byte(p.along?.[s] ?? 0);
+    o.byte(packAlong(p.along?.[s] ?? 0));
   }
 }
 
@@ -237,7 +267,7 @@ function writeKept(o: Writer, p: KeptPiece): void {
   o.byte((keptKind(p.kind) & 15) | (p.dir << 4) | (p.item === undefined ? 0 : 64) | (f === 0 ? 0 : 128));
   if (p.item !== undefined) {
     o.byte(p.item);
-    o.byte((p.prog ?? 0) | ((p.via ?? 0) << 4));
+    o.byte(packPv(p.prog ?? 0, p.via ?? 0));
   }
   if (f !== 0) o.varint(f);
   if (p.held) writeHeld(o, p.held);
@@ -287,7 +317,8 @@ function readSpan(r: Reader, p: Building): void {
   const along: number[] = [];
   for (let s = 0; s < span; s++) {
     under.push(r.byte());
-    along.push(r.byte());
+    const b = r.byte();
+    along.push((b & 0x80) === 0 ? b * 3 : b & 0x7f);
   }
   Object.assign(p, { span, under, along });
 }
@@ -329,8 +360,13 @@ function readKept(r: Reader, tile: number): KeptPiece | Newer | null {
   if (kd & 64) {
     p.item = r.byte();
     const pv = r.byte();
-    p.prog = pv & 15;
-    p.via = pv >> 4;
+    if ((pv & 0x80) === 0) {
+      p.prog = (pv & 15) * 3;
+      p.via = pv >> 4;
+    } else {
+      p.prog = NON3[pv & 15] ?? 0;
+      p.via = (pv >> 4) & 7;
+    }
   }
   const f = kd & 128 ? r.varint() : 0;
   // What follows a part this Leaf does not know is past reading: the yard is a newer Leaf's.
@@ -367,7 +403,8 @@ function carriedOnto(y: Yard, i: number, o: KeptPiece): void {
   if (CARRIES[y.kind[i] ?? NONE] !== 1) return;
   if (o.item !== undefined && isItem(o.item)) {
     y.item[i] = o.item;
-    y.prog[i] = whole(o.prog, 16) ?? 0;
+    const p = whole(o.prog, 48);
+    y.prog[i] = p === null ? 0 : Math.min(ACROSS, p);
     y.via[i] = whole(o.via, 4) ?? 0;
   }
   y.tint[i] = whole(o.tint, TINTS) ?? 0;
@@ -381,7 +418,8 @@ function underOnto(y: Yard, i: number, o: KeptPiece): void {
   for (let s = 0; s < (y.span[i] ?? 0); s++) {
     const n = o.under[s] ?? NONE;
     y.tunnels.under[at + s] = isItem(n) ? n : NONE;
-    y.tunnels.along[at + s] = whole(o.along[s], 16) ?? 0;
+    const a = whole(o.along[s], 48);
+    y.tunnels.along[at + s] = a === null ? 0 : Math.min(ACROSS, a);
   }
 }
 

@@ -32,6 +32,7 @@ export interface Kit {
   readonly FOLIOS: typeof Tables.FOLIOS;
   readonly DEADFALL: typeof Tables.DEADFALL;
   readonly PACE: typeof Tables.PACE;
+  readonly ACROSS: typeof Tables.ACROSS;
   readonly HALF: typeof Tables.HALF;
   readonly TOP: typeof Tables.TOP;
   readonly TINTS: typeof Tables.TINTS;
@@ -128,6 +129,9 @@ export interface Kit {
   readonly onTurn: (k: Kit, y: Yard, to: number, slot: number, ways: number, turn: number, from: Slots) => boolean;
   readonly passTo: typeof Wire.passTo;
   readonly passWay: typeof Wire.passWay;
+  readonly carrierRoom: typeof Wire.carrierRoomOf;
+  readonly stepJunction: typeof Wire.stepJunctionOf;
+  readonly stepTunnel: typeof Wire.stepTunnelOf;
   readonly sendOut: typeof Wire.sendOut;
   readonly sendPort: typeof Wire.sendPort;
   readonly sendHeld: typeof Wire.sendHeld;

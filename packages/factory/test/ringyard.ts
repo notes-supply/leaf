@@ -62,7 +62,7 @@ export function drained(y: F.Yard, bin: number, from: number, to: number): numbe
 export function fill(y: F.Yard, tiles: readonly number[]): void {
   for (const i of tiles) {
     y.item[i] = PLANK;
-    y.prog[i] = 8;
+    y.prog[i] = F.ACROSS;
   }
   F.changed(y);
 }

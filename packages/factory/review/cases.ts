@@ -23,6 +23,7 @@ import { fromBase64 } from "../src/bytes.ts";
 import { unpackCells } from "../src/cells.ts";
 import * as F from "../src/index.ts";
 import { keptOn } from "../src/keptland.ts";
+import { beforeReach } from "../test/goals.ts";
 import { bareLand } from "../test/land.ts";
 import { near } from "../test/near.ts";
 import { boardFilled } from "../test/player.ts";
@@ -35,7 +36,7 @@ import { material } from "./state.ts";
  * town's sky (`sky`, from tier 8).
  */
 export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
-  yard: [F.PLACED, F.VERSION, F.LAUNCHED, F.FOURTH],
+  yard: [F.PLACED, F.VERSION, F.LAUNCHED, F.FOURTH, F.TRANSPORT],
   cells: [F.VERSION],
   standing: [1],
   postcard: [1, 2],
@@ -154,13 +155,15 @@ function everyField(y: F.Yard): void {
   const o = y.board[0];
   const n = o && F.ALL_ITEMS.find((k) => (o.want[k] ?? 0) > 1);
   if (o && n !== undefined) o.filled[n] = 1;
-  // Three belts north-west of the depot, where none stand, raised a grade.
+  // Three belts north-west of the depot, where none stand, raised to grade 2 (so v9/v11/v12 stay below grade 4).
   for (const dx of [-3, -2, -1]) {
     const [x, z] = xyOf(y, dx, -3);
     if (y.kind[F.at(y, x, z)] === F.NONE) F.build(y, F.BELT, x, z, 0, Infinity);
+    const t = F.at(y, x, z);
+    if (y.kind[t] === F.BELT && (y.grade[t] ?? 1) === 1)
+      sent(y, { do: "upgrade", tiles: [t], grade: 2, kind: "belt", from: 1, price: F.priceAt(y, F.BELT, x, z, 2) });
   }
   const belts = F.within(y, ...xyOf(y, -3, -3), ...xyOf(y, -1, -3));
-  sent(y, { do: "upgrade", tiles: belts, price: F.upgradePrice(y, belts) });
   // South of the depot, a piece with each thing a blueprint keeps of one: a belt painted and raised,
   // a splitter with a way shut, a bench told to make, a crate shut, a tunnel under two tiles.
   stood(y, "belt", -2, 4, { grade: 2 });
@@ -200,13 +203,18 @@ function opened(y: F.Yard, ids: readonly string[]): void {
 }
 /** A yard kept as version 9: the gate's, tier 4 open, a plan of the whole yard studied, and a node finished that the next command logs. */
 function fullV9(): F.Yard {
-  const y = staged("gate");
+  const y = beforeReach(staged("gate"));
   opened(y, ["shelves", "wholeyard"]);
   everyField(y);
   // The node in hand finished by what arrives at the depot, between commands: not logged yet (`told`).
   fillHand(y);
   F.step(y);
   given(y);
+  // Keep any carried progress on 8th multiples so the v9 pin writes version 9.
+  for (let i = 0; i < y.prog.length; i++)
+    if ((y.prog[i] ?? 0) % 3 !== 0) y.prog[i] = Math.floor((y.prog[i] ?? 0) / 3) * 3;
+  for (let i = 0; i < y.tunnels.along.length; i++)
+    if ((y.tunnels.along[i] ?? 0) % 3 !== 0) y.tunnels.along[i] = Math.floor((y.tunnels.along[i] ?? 0) / 3) * 3;
   return y;
 }
 /**
@@ -252,19 +260,39 @@ function fullV12(): F.Yard {
 }
 
 /**
- * A yard kept as version 13: version 12's, with grade 4 known for lines and gatherers, its three belts
- * north-west of the depot raised to grade 4 and kept so in its first blueprint, and the first of them
- * taken away, which Undo would stand again at grade 4. It keeps no field the version before does not:
- * only a grade past 3.
+ * A yard kept as version 13: version 12's, with grade 4 gatherers known, a gatherer raised to grade 4
+ * standing, kept in its first blueprint, and another taken away so Undo holds a grade 4 gatherer.
  */
 function fullV13(): F.Yard {
   const y = fullV12();
-  opened(y, ["starfolio", "gatherer4", "lines4"]);
+  opened(y, ["starfolio", "gatherer4"]);
+  const [gx, gz] = xyOf(y, 5, 3);
+  sent(y, { do: "build", kind: "gatherer", x: gx, y: gz, dir: 3, grade: 4 });
+  sent(y, { do: "saveBlueprint", slot: 0, tiles: [F.at(y, gx, gz)] });
+  sent(y, { do: "remove", x: gx, y: gz });
+  sent(y, { do: "build", kind: "gatherer", x: gx, y: gz, dir: 3, grade: 4 });
+  return y;
+}
+
+/**
+ * A yard kept as version 14: version 13's, with high-grade lines known, its three belts north-west of
+ * the depot raised to grade 8, kept in its first blueprint, one taken away for Undo, and an item at a
+ * sub-8th 24th progress on a belt.
+ */
+function fullV14(): F.Yard {
+  const y = fullV13();
+  opened(y, ["lines4"]);
   const belts = F.within(y, ...xyOf(y, -3, -3), ...xyOf(y, -1, -3));
   sent(y, { do: "upgrade", tiles: belts, price: F.upgradePrice(y, belts) });
   sent(y, { do: "saveBlueprint", slot: 0, tiles: belts });
   const [x, z] = xyOf(y, -3, -3);
   sent(y, { do: "remove", x, y: z });
+  const carry = F.at(y, ...xyOf(y, -2, -3));
+  y.item[carry] = PLANK;
+  y.prog[carry] = 5;
+  const crateRow = F.holderOf(y, F.at(y, ...xyOf(y, 1, 4)));
+  F.put(y.holders, crateRow, PLANK);
+  y.holders.out[F.holderOf(y, F.at(y, ...xyOf(y, 0, 4)))] = F.item("tool");
   return y;
 }
 
@@ -297,7 +325,7 @@ function making(y: F.Yard, i: number, r: number, n: F.Item, work: number): void 
   y.holders.work[r] = work;
 }
 export const PART_CASES: readonly Part[] = [
-  { bit: 0, name: "carried", kind: "belt", set: (y, i) => ((y.item[i] = PLANK), (y.prog[i] = 5)) },
+  { bit: 0, name: "carried", kind: "belt", set: (y, i) => ((y.item[i] = PLANK), (y.prog[i] = 15)) },
   { bit: 2, name: "held", kind: "crate", set: (y, _, r) => [1, 2, 3].forEach(() => F.put(y.holders, r, PLANK)) },
   { bit: 4, name: "out", kind: "mill", set: (y, _, r) => (y.holders.out[r] = PLANK) },
   { bit: 8, name: "work", kind: "mill", set: (y, i, r) => making(y, i, r, PLANK, 3) },
@@ -409,6 +437,7 @@ export function cases(seen: Seen): void {
   watch(seen, fullV11(), "full");
   watch(seen, fullV12(), "full");
   watch(seen, fullV13(), "full");
+  watch(seen, fullV14(), "full");
   for (const part of PART_CASES) {
     const { y, read } = partYard(part);
     watch(seen, y, `part-${part.name}`, read);
