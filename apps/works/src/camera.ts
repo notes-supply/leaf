@@ -202,8 +202,9 @@ export function zoom(by: number, pageX: number, pageY: number): boolean {
   if (!c) follow.letGo();
   const about = c ? toPage(c.drawX, c.drawY) : { x: pageX, y: pageY };
   const k0 = S.view.dpr / before;
-  const wx = S.cam.x + remainder.x + about.x * k0;
-  const wy = S.cam.y + remainder.y + about.y * k0;
+  // From the camera as it is drawn, as the pointer and `toPage` read it: after a change of scale it may differ from `S.cam`.
+  const wx = eyeX() + remainder.x + about.x * k0;
+  const wy = eyeY() + remainder.y + about.y * k0;
   steps += by;
   resize();
   const k1 = S.view.dpr / S.view.z;
