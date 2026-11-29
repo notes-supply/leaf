@@ -26,7 +26,6 @@ import {
   resetDuskCache,
   scratchStand,
   sortPool,
-  spark7Canvas,
   sparkCanvas,
   standingInto,
 } from "./draw-helpers.ts";
@@ -64,11 +63,27 @@ export interface Picture {
   glows(g: Ctx, cx: number, cy: number, spark: HTMLCanvasElement): void;
 }
 
-const buf = makeCanvas(320, 190, true);
-const dusk = makeCanvas(320, 190, true);
+const buffers = {
+  buf: makeCanvas(320, 190, true),
+  dusk: makeCanvas(320, 190, true),
+};
+
+/** Recreates offscreen frame buffers if lost or after a GPU context reset. */
+export function resetDrawBuffers(): void {
+  const w = buffers.buf.c.width;
+  const h = buffers.buf.c.height;
+  buffers.buf = makeCanvas(w, h, true);
+  buffers.dusk = makeCanvas(w, h, true);
+  resetDuskCache();
+}
+
+function ensureDrawBuffers(): typeof buffers {
+  if (buffers.buf.g.isContextLost?.() || buffers.dusk.g.isContextLost?.()) resetDrawBuffers();
+  return buffers;
+}
 
 export function sizeBuffers(w: number, h: number): void {
-  for (const b of [buf, dusk]) {
+  for (const b of [buffers.buf, buffers.dusk]) {
     b.c.width = w;
     b.c.height = h;
     b.g.imageSmoothingEnabled = false;
@@ -93,7 +108,8 @@ export function drawProp(g: Ctx, p: Prop, cx: number, cy: number): void {
     const sc = p.sprite.c;
     const dx = sx - p.sprite.ax;
     const dy = sy - p.sprite.ay;
-    if (sc.height > buf.c.height || sc.width > buf.c.width) drawClipped(g, sc, dx, dy, buf.c.width, buf.c.height);
+    if (sc.height > buffers.buf.c.height || sc.width > buffers.buf.c.width)
+      drawClipped(g, sc, dx, dy, buffers.buf.c.width, buffers.buf.c.height);
     else g.drawImage(gpuCanvas(sc), dx, dy);
   }
   p.extra?.(g, sx, sy);
@@ -182,6 +198,7 @@ function foundRing(g: Ctx, cx: number, cy: number, front: boolean): void {
 
 /** A whole place as it is this moment, small. */
 export function drawPicture(pic: Picture): HTMLCanvasElement {
+  const { buf, dusk } = ensureDrawBuffers();
   const g = buf.g;
   const w = buf.c.width;
   const h = buf.c.height;
@@ -255,13 +272,13 @@ export function drawPicture(pic: Picture): HTMLCanvasElement {
 
   const out = drawDuskLayer(g, dusk, pic.lights(), cx, cy, w, h);
 
-  pic.glows(g, cx, cy, sparkCanvas());
-  const tinySpark = spark7Canvas();
+  const spark = sparkCanvas();
+  pic.glows(g, cx, cy, spark);
   for (const b of bits) {
     if (!b.glow) continue;
     const a = clamp((b.ttl - b.life) / (b.ttl * 0.5), 0, 1);
     g.globalAlpha = a * 0.3;
-    g.drawImage(tinySpark, Math.round(b.x) - cx - 3, Math.round(b.y) - cy - 3);
+    g.drawImage(spark, Math.round(b.x) - cx - 3, Math.round(b.y) - cy - 3, 7, 7);
     g.globalAlpha = a;
     R(g, Math.round(b.x) - cx, Math.round(b.y) - cy, b.size, b.size, b.col);
   }

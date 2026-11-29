@@ -113,10 +113,13 @@ export interface MetricsDelta {
 
 export interface ProbeTab {
   readonly browser: "chromium" | "firefox";
+  readonly pid: number;
   readonly errors: string[];
+  readonly consoleLogs: string[];
   eval<T = unknown>(expression: string): Promise<T>;
   go(url: string, readyExpr?: string, timeoutMs?: number): Promise<number>;
   size(w: number, h: number, dpr?: number, mobile?: boolean): Promise<void>;
+  screenshot(): Promise<Buffer>;
   setFocused(on: boolean): Promise<void>;
   setThrottle(rate: number): Promise<void>;
   click(x: number, y: number): Promise<void>;
@@ -633,7 +636,11 @@ function shortTmpRoot(): string {
 }
 
 /** Launches headless Chromium and attaches to its own first tab (required so rAF runs). */
-export async function launchChromium(width = 1280, height = 760): Promise<ProbeTab> {
+export async function launchChromium(
+  width = 1280,
+  height = 760,
+  gpuArgs: readonly string[] = ["--use-angle=gl"],
+): Promise<ProbeTab> {
   const port = 9450 + Math.floor(Math.random() * 400);
   const tmpRoot = shortTmpRoot();
   const home = `${tmpRoot}/c-${port}-${process.pid}`;
@@ -645,7 +652,7 @@ export async function launchChromium(width = 1280, height = 760): Promise<ProbeT
       `--remote-debugging-port=${port}`,
       `--user-data-dir=${home}/profile`,
       "--hide-scrollbars",
-      "--use-angle=gl",
+      ...gpuArgs,
       "--disable-renderer-backgrounding",
       "--disable-backgrounding-occluded-windows",
       "--disable-background-timer-throttling",
@@ -689,6 +696,7 @@ export async function launchChromium(width = 1280, height = 760): Promise<ProbeT
   const ws = new WebSocket(firstTabWsUrl);
   await new Promise((r) => ws.addEventListener("open", r, { once: true }));
   const errors: string[] = [];
+  const consoleLogs: string[] = [];
   let pageMsgId = 0;
   const pagePending = new Map<number, { ok: (v: unknown) => void; no: (e: Error) => void }>();
   ws.addEventListener("message", (e) => {
@@ -701,6 +709,19 @@ export async function launchChromium(width = 1280, height = 760): Promise<ProbeT
       else p?.ok(msg.result);
     } else if (msg.method === "Runtime.exceptionThrown" && isRecord(msg.params)) {
       errors.push(JSON.stringify(msg.params.exceptionDetails).slice(0, 400));
+    } else if (msg.method === "Runtime.consoleAPICalled" && isRecord(msg.params)) {
+      const type = typeof msg.params.type === "string" ? msg.params.type : "log";
+      const args = Array.isArray(msg.params.args)
+        ? msg.params.args
+            .map((a) => (isRecord(a) && typeof a.value === "string" ? a.value : JSON.stringify(a)))
+            .join(" ")
+        : "";
+      consoleLogs.push(`[${type}] ${args.slice(0, 300)}`);
+    } else if (msg.method === "Log.entryAdded" && isRecord(msg.params) && isRecord(msg.params.entry)) {
+      const en = msg.params.entry;
+      const lvl = typeof en.level === "string" ? en.level : "log";
+      const txt = typeof en.text === "string" ? en.text : "";
+      consoleLogs.push(`[log:${lvl}] ${txt.slice(0, 300)}`);
     }
   });
   const send = (method: string, params: Record<string, unknown> = {}): Promise<unknown> =>
@@ -740,6 +761,7 @@ export async function launchChromium(width = 1280, height = 760): Promise<ProbeT
 
   await send("Page.enable");
   await send("Runtime.enable");
+  await send("Log.enable");
   await send("Performance.enable");
   await send("Page.bringToFront");
   await send("Page.addScriptToEvaluateOnNewDocument", { source: PROBE_INIT_CLEAN });
@@ -769,7 +791,9 @@ export async function launchChromium(width = 1280, height = 760): Promise<ProbeT
 
   const tab: ProbeTab = {
     browser: "chromium",
+    pid: browser.pid,
     errors,
+    consoleLogs,
     async eval<T>(expression: string): Promise<T> {
       const res = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
       if (isRecord(res) && isRecord(res.exceptionDetails)) {
@@ -796,6 +820,11 @@ export async function launchChromium(width = 1280, height = 760): Promise<ProbeT
     async size(w, h, dpr = 1, mobile = false): Promise<void> {
       await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: dpr, mobile });
       await Bun.sleep(150);
+    },
+    async screenshot(): Promise<Buffer> {
+      const r = await send("Page.captureScreenshot", { format: "png" });
+      if (!isRecord(r) || typeof r.data !== "string") throw new Error("Chromium screenshot failed");
+      return Buffer.from(r.data, "base64");
     },
     async setFocused(on: boolean): Promise<void> {
       await send("Emulation.setFocusEmulationEnabled", { enabled: on });
@@ -891,7 +920,7 @@ export async function launchChromium(width = 1280, height = 760): Promise<ProbeT
 }
 
 /** Launches headless Firefox over WebDriver BiDi with the preload timing probe and focus stub. */
-export async function launchFirefox(width = 1280, height = 760): Promise<ProbeTab> {
+export async function launchFirefox(width = 1280, height = 760, dpr = 1): Promise<ProbeTab> {
   const port = 9900 + Math.floor(Math.random() * 80);
   const tmpRoot = shortTmpRoot();
   const home = `${tmpRoot}/f-${port}-${process.pid}`;
@@ -904,6 +933,7 @@ export async function launchFirefox(width = 1280, height = 760): Promise<ProbeTa
     "app.update.enabled": false,
     "extensions.update.enabled": false,
     "dom.min_background_timeout_value": 4,
+    ...(dpr !== 1 ? { "layout.css.devPixelsPerPx": String(dpr) } : {}),
   };
   await Bun.write(
     `${home}/profile/user.js`,
@@ -919,8 +949,8 @@ export async function launchFirefox(width = 1280, height = 760): Promise<ProbeTa
       "--profile",
       `${home}/profile`,
       `--remote-debugging-port=${port}`,
-      `--width=${width}`,
-      `--height=${height}`,
+      `--width=${Math.round(width * dpr)}`,
+      `--height=${Math.round((height + 160) * dpr)}`,
     ],
     { stdout: "ignore", stderr: "pipe", env: { ...process.env, TMPDIR: tmpRoot } },
   );
@@ -951,6 +981,7 @@ export async function launchFirefox(width = 1280, height = 760): Promise<ProbeTa
   }
   const ws = socket;
   const errors: string[] = [];
+  const consoleLogs: string[] = [];
   let msgId = 0;
   const pending = new Map<number, (v: unknown) => void>();
   ws.addEventListener("message", (e) => {
@@ -960,8 +991,11 @@ export async function launchFirefox(width = 1280, height = 760): Promise<ProbeTa
       const fn = pending.get(msg.id);
       pending.delete(msg.id);
       fn?.(msg);
-    } else if (msg.method === "log.entryAdded" && isRecord(msg.params) && msg.params.level === "error") {
-      errors.push((typeof msg.params.text === "string" ? msg.params.text : "").slice(0, 300));
+    } else if (msg.method === "log.entryAdded" && isRecord(msg.params)) {
+      const lvl = typeof msg.params.level === "string" ? msg.params.level : "log";
+      const txt = typeof msg.params.text === "string" ? msg.params.text : "";
+      consoleLogs.push(`[${lvl}] ${txt.slice(0, 300)}`);
+      if (lvl === "error") errors.push(txt.slice(0, 300));
     }
   });
   const send = (method: string, params: Record<string, unknown> = {}): Promise<Record<string, unknown>> =>
@@ -990,7 +1024,9 @@ export async function launchFirefox(width = 1280, height = 760): Promise<ProbeTa
 
   const tab: ProbeTab = {
     browser: "firefox",
+    pid: browser.pid,
     errors,
+    consoleLogs,
     async eval<T>(expression: string): Promise<T> {
       const r = await send("script.evaluate", {
         expression: `(async () => JSON.stringify(await (${expression})))()`,
@@ -1021,9 +1057,20 @@ export async function launchFirefox(width = 1280, height = 760): Promise<ProbeTa
       }
       throw new Error(`Firefox never became ready for ${url} (${readyExpr}); errors: ${errors.join(" | ")}`);
     },
-    async size(w, h): Promise<void> {
-      await send("browsingContext.setViewport", { context, viewport: { width: w, height: h } });
+    async size(w, h, scale = 1): Promise<void> {
+      await send("browsingContext.setViewport", {
+        context,
+        viewport: { width: w, height: h },
+        devicePixelRatio: scale,
+      });
       await Bun.sleep(150);
+    },
+    async screenshot(): Promise<Buffer> {
+      const r = await send("browsingContext.captureScreenshot", { context });
+      const res = isRecord(r.result) ? r.result : r;
+      if (!isRecord(res) || typeof res.data !== "string")
+        throw new Error(`Firefox screenshot failed: ${JSON.stringify(r).slice(0, 300)}`);
+      return Buffer.from(res.data, "base64");
     },
     async setFocused(on: boolean): Promise<void> {
       await tab.eval(`window.__perfFocus = ${on ? "true" : "false"}`);

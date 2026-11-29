@@ -6,17 +6,29 @@
 import { rgb } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-const cache = { surfaces: new WeakMap<HTMLCanvasElement, { c: HTMLCanvasElement; g: Ctx }>() };
+const cache = { surfaces: new WeakMap<HTMLCanvasElement, { c: HTMLCanvasElement; g: Ctx }>(), lost: false };
 
-/** Returns a GPU-placed copy of `src` unless `plain` is set (e.g. drawing into a CPU portrait). */
+/** Marks whether the GPU 2D context is lost; while lost, `surface()` falls back to plain CPU canvases. */
+export function setFigureGpuLost(lost: boolean): void {
+  cache.lost = lost;
+  if (lost) cache.surfaces = new WeakMap();
+}
+
+/** Returns a GPU-placed copy of `src` unless `plain` is set or the GPU context is lost. */
 export function surface(src: HTMLCanvasElement, plain: boolean): HTMLCanvasElement {
-  if (plain) return src;
+  if (plain || cache.lost) return src;
   const hit = cache.surfaces.get(src);
   if (hit && hit.c.width === src.width && hit.c.height === src.height && !hit.g.isContextLost?.()) return hit.c;
-  const { c, g } = makeCanvas(src.width, src.height, true);
-  g.drawImage(src, 0, 0);
-  cache.surfaces.set(src, { c, g });
-  return c;
+  try {
+    const { c, g } = makeCanvas(src.width, src.height, true);
+    if (g.isContextLost?.()) return src;
+    g.drawImage(src, 0, 0);
+    if (g.isContextLost?.()) return src;
+    cache.surfaces.set(src, { c, g });
+    return c;
+  } catch {
+    return src;
+  }
 }
 
 /** Clears cached figure GPU surfaces after a canvas context loss. */

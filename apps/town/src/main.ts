@@ -32,13 +32,13 @@ import { makeCamp } from "./campscene.ts";
 import { makeCampUi } from "./campui.ts";
 import { goIn } from "./doors.ts";
 import { resetDuskCache } from "./draw-helpers.ts";
-import { drawIris } from "./draw.ts";
+import { drawIris, resetDrawBuffers } from "./draw.ts";
 import { folkArt, initFolkArt } from "./folkart.ts";
 import { clearFx } from "./fx.ts";
 import { G, type Going, hooks, show, toPage } from "./game.ts";
 import { GAMES } from "./games.ts";
 import { worldPress } from "./gesture.ts";
-import { dropGpuCache, yieldTask } from "./gpu.ts";
+import { dropGpuCache, setGpuLost, yieldTask } from "./gpu.ts";
 import { makeGrove } from "./grovescene.ts";
 import { guild } from "./guild.ts";
 import { closeCard, closePanel, covered, dirtyCovered, hush, initHud, tickHud } from "./hud.ts";
@@ -74,7 +74,22 @@ function pageBox(h: Hover): { x: number; y: number; w: number; h: number } {
 
 function onGpuReset(): void {
   dropGpuCache();
+  resetDrawBuffers();
   resetDuskCache();
+}
+
+function watchGpuReset(life: ReturnType<typeof scope>, canvas: HTMLCanvasElement): void {
+  life.on(canvas, "contextlost", () => {
+    setGpuLost(true);
+    onGpuReset();
+  });
+  life.on(canvas, "contextrestored", () => {
+    setGpuLost(false);
+    onGpuReset();
+  });
+  life.on(document, "visibilitychange", () => {
+    if (!document.hidden) onGpuReset();
+  });
 }
 
 async function showRequestedSheet(sprites: Sprites): Promise<void> {
@@ -108,11 +123,7 @@ async function boot(): Promise<void> {
 
   const canvas = must(document.querySelector<HTMLCanvasElement>("#view"), "canvas");
   const ctx = must(canvas.getContext("2d"), "2d context");
-  pageLife.on(canvas, "contextlost", onGpuReset);
-  pageLife.on(canvas, "contextrestored", onGpuReset);
-  pageLife.on(document, "visibilitychange", () => {
-    if (!document.hidden) onGpuReset();
-  });
+  watchGpuReset(pageLife, canvas);
   /** Canvas pixels to one pixel of the font, for the words written over the world. */
   let wordPx = 2;
 

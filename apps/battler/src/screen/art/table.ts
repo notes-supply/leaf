@@ -1,5 +1,5 @@
 import { PAL } from "@sequoia-leaf/figures/pal.ts";
-import { drawStanding } from "@sequoia-leaf/figures/sprites.ts";
+import { drawStanding, withCpuFigures } from "@sequoia-leaf/figures/sprites.ts";
 /**
  * The table, painted once for the size of the window and kept: the top of the great stump with its
  * rings, the clearing and the far trunks behind it, the cloth, the bench along its near edge, the
@@ -30,7 +30,7 @@ import {
   ROW,
   SLOT_W,
 } from "../geometry.ts";
-import { nextTick } from "../gpu.ts";
+import { gpuPic, nextTick } from "../gpu.ts";
 import { BENCH, BOARD, CHECK, CLOTHS, cutHex, halvesOf, type HexTones } from "./board.ts";
 import { paintTableBase, paintTableBaseSliced, paintTrunkFast, topDistAt } from "./table-fast.ts";
 
@@ -223,9 +223,8 @@ function radial(stops: readonly (readonly [number, string])[], gpu: boolean): HT
 }
 const radials: {
   hole: HTMLCanvasElement | null;
-  warm: HTMLCanvasElement | null;
   warmCpu: HTMLCanvasElement | null;
-} = { hole: null, warm: null, warmCpu: null };
+} = { hole: null, warmCpu: null };
 /** The heart of the warm glow: what the lanterns' light adds where it is strongest. */
 export const WARM = [255, 196, 120] as const;
 const WARM_STOPS = [
@@ -233,10 +232,9 @@ const WARM_STOPS = [
   [0.4, "rgba(255,160,90,0.5)"],
   [1, "rgba(255,140,80,0)"],
 ] as const;
-/** A soft warm glow, GPU-placed for per-frame lantern and board pool blits. */
+/** A soft warm glow, GPU-mirrored from CPU source for per-frame lantern and board pool blits. */
 export function warmGlow(): HTMLCanvasElement {
-  radials.warm ??= radial(WARM_STOPS, true);
-  return radials.warm;
+  return gpuPic(warmGlowCpu());
 }
 /** CPU-placed warm glow for baking into CPU static table/hall/swatch canvases without GPU readbacks. */
 export function warmGlowCpu(): HTMLCanvasElement {
@@ -256,9 +254,9 @@ export function lightHole(): HTMLCanvasElement {
   );
   return radials.hole;
 }
-/** Drops the GPU-placed warm glow after a canvas context loss. */
+/** Drops any GPU-placed warm glow cache after a canvas context loss (handled via `resetGpuMirrors`). */
 export function dropTableArtGpu(): void {
-  radials.warm = null;
+  // Warm glow is mirrored through `gpuPic(warmGlowCpu())` and dropped by `resetGpuMirrors()`.
 }
 
 // ---------- the whole table ----------
@@ -497,9 +495,11 @@ export function paintSwatch(looks: Dressing, wood = swatchRings, post?: PostTone
     ["crab7", 56, 45],
     ["glorp", 76, 45],
   ];
-  for (const [kind, x, y] of stand) {
-    drawStanding(g, catalogAt(LAST_ERA), kind, x, y, looks.bases);
-  }
+  withCpuFigures(() => {
+    for (const [kind, x, y] of stand) {
+      drawStanding(g, catalogAt(LAST_ERA), kind, x, y, looks.bases);
+    }
+  });
   drawPost(g, 9, 56, 1, looks.lantern, post);
   g.globalCompositeOperation = "lighter";
   g.globalAlpha = 0.2;

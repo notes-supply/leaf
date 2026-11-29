@@ -12,18 +12,32 @@ import { rgb } from "@sequoia-leaf/kit/pix.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-const state: { mirrors: WeakMap<HTMLCanvasElement, { c: HTMLCanvasElement; g: Ctx }> } = {
+const state: { mirrors: WeakMap<HTMLCanvasElement, { c: HTMLCanvasElement; g: Ctx }>; lost: boolean } = {
   mirrors: new WeakMap(),
+  lost: false,
 };
 
-/** Returns a GPU-placed copy of a static painted canvas, cached until invalidated or context-lost. */
+/** Marks whether the GPU 2D context is currently lost; while lost, callers draw directly from plain CPU canvases. */
+export function setGpuLost(lost: boolean): void {
+  state.lost = lost;
+  if (lost) state.mirrors = new WeakMap();
+}
+
+/** Returns a GPU-placed copy of a static painted canvas, falling back to plain `src` if context is lost. */
 export function gpuCanvas(src: HTMLCanvasElement): HTMLCanvasElement {
+  if (state.lost) return src;
   const had = state.mirrors.get(src);
   if (had && had.c.width === src.width && had.c.height === src.height && !had.g.isContextLost?.()) return had.c;
-  const { c, g } = makeCanvas(src.width, src.height, true);
-  g.drawImage(src, 0, 0);
-  state.mirrors.set(src, { c, g });
-  return c;
+  try {
+    const { c, g } = makeCanvas(src.width, src.height, true);
+    if (g.isContextLost?.()) return src;
+    g.drawImage(src, 0, 0);
+    if (g.isContextLost?.()) return src;
+    state.mirrors.set(src, { c, g });
+    return c;
+  } catch {
+    return src;
+  }
 }
 
 /** Drops one canvas's GPU mirror (when its CPU pixels were redrawn in place). */

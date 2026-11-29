@@ -1,5 +1,5 @@
 import { PAL } from "@sequoia-leaf/figures/pal.ts";
-import { drawFigure } from "@sequoia-leaf/figures/sprites.ts";
+import { drawFigure, withCpuFigures } from "@sequoia-leaf/figures/sprites.ts";
 /**
  * The second place the table may stand: the guild's hall, late at night. A long oak table lies
  * where the stump does in the clearing, and is the same size, so the board, the bench, the lanterns
@@ -279,7 +279,9 @@ function furnish(g: Ctx, h: Hall, p: Place): void {
   for (let i = 0; i < h.windows; i++) drawWindow(g, h.window + i * WINDOWS, h.wall);
   put(CAT, h.hearth + 40, h.wall + 24);
   // The crab nobody has counted, out in the moon.
-  drawFigure(g, "uncounted", h.window + (h.windows - 1) * WINDOWS - 20, h.wall + 68, { left: true });
+  withCpuFigures(() =>
+    drawFigure(g, "uncounted", h.window + (h.windows - 1) * WINDOWS - 20, h.wall + 68, { left: true }),
+  );
   if (h.wall > 34) {
     const hung = banner(Math.min(50, h.wall - 8));
     g.drawImage(hung, h.cx - 104, h.wall - 8 - hung.height);

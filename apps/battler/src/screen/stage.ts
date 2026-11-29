@@ -20,7 +20,7 @@ import { BOARD, halvesOf, quietOf } from "./art/board.ts";
 import { paintPlace, warmPlaceSliced } from "./art/place.ts";
 import { dropTableArtGpu, paintHalf, type Place, warmGlow } from "./art/table.ts";
 import { BENCH_H, BENCH_Y, BOARD_H, BOARD_W, GAP, type Pt, ROW } from "./geometry.ts";
-import { gpuPic, nextTick, resetGpuMirrors } from "./gpu.ts";
+import { gpuPic, nextTick, resetGpuMirrors, setGpuLost } from "./gpu.ts";
 
 export const V = {
   /** Screen pixels to one art pixel, and screen pixels to one CSS pixel. */
@@ -73,11 +73,13 @@ let view: HTMLCanvasElement | null = null;
 let ctx: Ctx | null = null;
 let overCanvas: HTMLCanvasElement | null = null;
 let overCtx: Ctx | null = null;
-const buf = makeCanvas(320, 200, true);
-const overBuf = makeCanvas(320, 200, true);
+const buffers = {
+  buf: makeCanvas(320, 200, true),
+  overBuf: makeCanvas(320, 200, true),
+};
 let table: HTMLCanvasElement | null = null;
 let tableKey = "";
-/** The board's halves as pictures, by what they are drawn for: planning, and a fight's quiet grooves. */
+/** The board's halves as canonical CPU pictures, GPU-mirrored on draw. */
 const halves = new Map<string, { far: HTMLCanvasElement; near: HTMLCanvasElement }>();
 let overWasDrawn = false;
 let stopped = false;
@@ -90,13 +92,12 @@ export function boardHalves(quiet = false): { far: HTMLCanvasElement; near: HTML
   let h = halves.get(key);
   if (!h) {
     const { near, far } = halvesOf(cloth);
-    const painted = quiet
+    h = quiet
       ? { far: paintHalf(true, quietOf(far)), near: paintHalf(false, quietOf(near)) }
       : { far: paintHalf(true, far), near: paintHalf(false, near) };
-    h = { far: gpuPic(painted.far), near: gpuPic(painted.near) };
     halves.set(key, h);
   }
-  return h;
+  return { far: gpuPic(h.far), near: gpuPic(h.near) };
 }
 
 /** Pre-computes layout geometry and paints the initial table & board halves across <= 4 ms slices. */
@@ -197,7 +198,7 @@ export function layout(): void {
   V.bx = Math.round((V.w - BOARD_W) / 2);
   V.by = Math.floor((bottom * dpr) / z) - 4 - BENCH_H - BENCH_Y;
   V.wordPx = Math.max(1, Math.round(unit() * dpr * (dpr >= 2 ? 0.75 : 1)));
-  for (const b of [buf, overBuf]) {
+  for (const b of [buffers.buf, buffers.overBuf]) {
     if (b.c.width !== V.w) b.c.width = V.w;
     if (b.c.height !== V.h) b.c.height = V.h;
     b.g.imageSmoothingEnabled = false;
@@ -215,7 +216,7 @@ function repaint(): void {
   const key = `${V.w}x${V.h}@${V.bx},${V.by}:${look.place}:${look.cloth}:${look.lantern}`;
   if (key === tableKey && table) return;
   tableKey = key;
-  table = gpuPic(paintPlace(place(), look));
+  table = paintPlace(place(), look);
 }
 
 /** Moves the clock on. */
@@ -224,11 +225,24 @@ export function tick(dt: number): void {
   hooks?.step(dt);
 }
 
+function resetStageBuffers(): void {
+  const w = Math.max(1, V.w);
+  const h = Math.max(1, V.h);
+  buffers.buf = makeCanvas(w, h, true);
+  buffers.overBuf = makeCanvas(w, h, true);
+}
+
+function ensureStageBuffers(): typeof buffers {
+  if (buffers.buf.g.isContextLost?.() || buffers.overBuf.g.isContextLost?.()) resetStageBuffers();
+  return buffers;
+}
+
 export function render(): void {
   if (!ctx || !view || !hooks) return;
+  const { buf, overBuf } = ensureStageBuffers();
   const g = buf.g;
   repaint();
-  if (table) g.drawImage(table, 0, 0);
+  if (table) g.drawImage(gpuPic(table), 0, 0);
   hooks.draw(g);
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(buf.c, 0, 0, buf.c.width * V.z, buf.c.height * V.z);
@@ -272,14 +286,12 @@ export function bench(): number {
   return (performance.now() - t0) / 100;
 }
 
-/** Drops cached GPU mirrors and halves after a 2D canvas context loss. */
+/** Drops cached GPU mirrors and recreates offscreen buffers after a 2D canvas context loss. */
 function onContextReset(): void {
   resetGpuMirrors();
   dropTableArtGpu();
   dropFigureMirrors();
-  halves.clear();
-  tableKey = "";
-  table = null;
+  resetStageBuffers();
 }
 
 /** Lays out the stage and starts the frame loop (when opened with `defer = true`). */
@@ -298,9 +310,11 @@ export function open(h: Hooks, defer = false): void {
   const life = scope();
   for (const c of [view, overCanvas]) {
     life.on(c, "contextlost", () => {
+      setGpuLost(true);
       onContextReset();
     });
     life.on(c, "contextrestored", () => {
+      setGpuLost(false);
       onContextReset();
       if (stopped) render();
     });

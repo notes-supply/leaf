@@ -1,9 +1,27 @@
 {
   "id": "town-raid-smoother",
-  "at": "2026-11-29T12:05Z",
-  "title": "Guild Town and The Little Raid run smoother",
+  "at": "2026-11-29T13:15Z",
+  "title": "Faster, lighter Town and Little Raid",
   "lines": [
-    "Guild Town and The Little Raid open faster and ask much less of your computer while open beside Minecraft.",
-    "Crowded town scenes, late raids, skipping fights, and watching a fight again no longer stutter. Opening a door keeps the town quiet underneath."
+    "Guild Town opens faster, moves smoothly when full of members, and stays quiet under a game door.",
+    "The Little Raid opens faster, plays crowded late fights smoothly, and skips or replays fights without a pause."
+  ],
+  "more": [
+    {
+      "head": "Guild Town",
+      "points": [
+        "Opening the town no longer freezes the page while the town and skins are drawn.",
+        "Walking around a busy town uses less of your computer while open beside Minecraft.",
+        "While you are inside a door, the town underneath stops resizing, redrawing, and baking skins until you come back."
+      ]
+    },
+    {
+      "head": "The Little Raid",
+      "points": [
+        "Opening the table, starting a fight, and watching a fight again no longer hitch.",
+        "Late crowded fights at 1x and 4x speed, live 8-seat rooms, and the damage tally stay smooth.",
+        "Skipping to the end of a fight shows the result right away."
+      ]
+    }
   ]
 }

@@ -441,6 +441,16 @@ export function drawFigure(g: Ctx, kind: UnitKind, x: number, y: number, o: Show
   if (o.alpha !== undefined) g.globalAlpha = 1;
 }
 
+/** Runs `fn` drawing figures from CPU backing canvases (for baking onto static CPU canvases). */
+export function withCpuFigures<T>(fn: () => T): T {
+  drawMode.cpu++;
+  try {
+    return fn();
+  } finally {
+    drawMode.cpu--;
+  }
+}
+
 /**
  * A figure standing still on a small canvas of its own, for a card or a button: as tall as it stands
  * (a pose that reaches higher would leave the picture empty at the top), or for one as tall as

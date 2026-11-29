@@ -17,7 +17,7 @@ import type { Light, Prop, Standing } from "./props.ts";
 import type { Sprite } from "./sprites.ts";
 
 function radial(stops: readonly (readonly [number, string])[], size = 64): HTMLCanvasElement {
-  const { c, g } = makeCanvas(size, size, true);
+  const { c, g } = makeCanvas(size, size);
   const half = size / 2;
   const gr = g.createRadialGradient(half, half, 0, half, half, half);
   for (const [at, col] of stops) gr.addColorStop(at, col);
@@ -36,43 +36,38 @@ const radials: {
   hole: HTMLCanvasElement | null;
   warm: HTMLCanvasElement | null;
   spark: HTMLCanvasElement | null;
-  spark12: HTMLCanvasElement | null;
-  spark7: HTMLCanvasElement | null;
 } = {
   hole: null,
   warm: null,
   spark: null,
-  spark12: null,
-  spark7: null,
 };
 
-/** A light's reach, as a hole to cut out of the dusk; its warmth; and spark halos (created lazily). */
+const sparkCpu = (): HTMLCanvasElement => (radials.spark ??= radial(SPARK_STOPS, 64));
+
+/** A light's reach, as a hole to cut out of the dusk; its warmth; and spark halo (canonical CPU, GPU-mirrored on draw). */
 const holeCanvas = (): HTMLCanvasElement =>
-  (radials.hole ??= radial([
-    [0, "rgba(0,0,0,1)"],
-    [0.35, "rgba(0,0,0,0.85)"],
-    [0.7, "rgba(0,0,0,0.32)"],
-    [1, "rgba(0,0,0,0)"],
-  ]));
+  gpuCanvas(
+    (radials.hole ??= radial([
+      [0, "rgba(0,0,0,1)"],
+      [0.35, "rgba(0,0,0,0.85)"],
+      [0.7, "rgba(0,0,0,0.32)"],
+      [1, "rgba(0,0,0,0)"],
+    ])),
+  );
 const warmCanvas = (): HTMLCanvasElement =>
-  (radials.warm ??= radial([
-    [0, "rgba(255,196,120,1)"],
-    [0.4, "rgba(255,160,90,0.5)"],
-    [1, "rgba(255,140,80,0)"],
-  ]));
-export const sparkCanvas = (): HTMLCanvasElement => (radials.spark ??= radial(SPARK_STOPS, 64));
-export const spark12Canvas = (): HTMLCanvasElement => (radials.spark12 ??= radial(SPARK_STOPS, 12));
-export const spark7Canvas = (): HTMLCanvasElement => (radials.spark7 ??= radial(SPARK_STOPS, 7));
+  gpuCanvas(
+    (radials.warm ??= radial([
+      [0, "rgba(255,196,120,1)"],
+      [0.4, "rgba(255,160,90,0.5)"],
+      [1, "rgba(255,140,80,0)"],
+    ])),
+  );
+export const sparkCanvas = (): HTMLCanvasElement => gpuCanvas(sparkCpu());
 
 const duskCache: { cy: number; night: number; grad: CanvasGradient | null } = { cy: NaN, night: NaN, grad: null };
 
 export function resetDuskCache(): void {
   duskCache.grad = null;
-  radials.hole = null;
-  radials.warm = null;
-  radials.spark = null;
-  radials.spark12 = null;
-  radials.spark7 = null;
 }
 
 const smooth = (a: number, b: number, v: number): number => {
@@ -260,11 +255,10 @@ export function drawStringBulbs(
   bulbsPal: readonly string[],
   cx: number,
   cy: number,
-  _glow: HTMLCanvasElement,
+  glow: HTMLCanvasElement,
 ): void {
   const vw = g.canvas.width;
   const vh = g.canvas.height;
-  const bulbGlow = spark12Canvas();
   for (const s of strings) {
     for (let i = 0; i < s.bulbs.length; i++) {
       const b = s.bulbs[i];
@@ -276,7 +270,7 @@ export function drawStringBulbs(
       const on = 0.62 + 0.38 * Math.sin(G.t * 1.6 + i * 1.9) + wave;
       R(g, sx, sy, 2, 2, wave > 0.3 ? CREAM : (bulbsPal[b.c] ?? CREAM));
       g.globalAlpha = clamp(0.16 * on + wave * 0.3, 0, 0.6);
-      g.drawImage(bulbGlow, sx - 5, sy - 5);
+      g.drawImage(glow, sx - 5, sy - 5, 12, 12);
       g.globalAlpha = 1;
     }
   }
@@ -379,7 +373,7 @@ export function characterSprites(kind: FigureId): Sprite[][] {
 /** Parcel sprite painted over the town crate. */
 export function parcelSprite(crate: Sprite): Sprite {
   const { c, g } = makeCanvas(crate.c.width, crate.c.height);
-  g.drawImage(gpuCanvas(crate.c), 0, 0);
+  g.drawImage(crate.c, 0, 0);
   R(g, 5, 1, 2, c.height - 2, GOLD[0]);
   R(g, 1, 6, c.width - 2, 1, GOLD[0]);
   R(g, 4, 5, 4, 3, PAPER[2]);
