@@ -10,14 +10,12 @@ import { asPage, discordOf, fakeBackend, type Fetcher, sessionOf, testLeaf } fro
 /**
  * Leaf in a Discord call plays as on the website, signed in by Discord (`/v1/activity/sign-in`): a
  * member is the member their website session would be, with their rank, quests and the guild's news;
- * Leaf's spending works as anywhere; but no draw is made for a session signed in inside a call,
- * wherever its requests come from.
+ * Leaf's spending works as anywhere, the pulls too.
  */
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
 /** Wednesday 25 November 2026, 12:00 UTC. */
 const T0 = Date.UTC(2026, 10, 25, 12);
-const ORIGIN = "https://leaf.seqwawa.com";
 const CLIENT = "1576258873759760577";
 /** Where Discord serves Leaf in a call, proxying it. */
 const FRAME = `https://${CLIENT}.discordsays.com`;
@@ -147,19 +145,22 @@ describe("Leaf in a Discord call", () => {
     expect(await balance()).toBe(2000);
   });
 
-  it("makes no draw for a session signed in inside a call, all of the batch undone, from Discord or the website alike", async () => {
+  it("pulls from Discord's proxy as on the website, charged once however often the batch comes", async () => {
     const call = await aliceInCall();
     await raided(25_000);
-    const refused = { status: 403, body: { code: "bad_origin", message: "Pulls are made on Leaf's website" } };
     const batch = { player: alice, commands: [{ id: "e-1", do: "exchange", prize: "none" }, ten] };
 
-    expect(await sent("/v1/game/play/pulls", call, FRAME, batch)).toEqual(refused);
-    // The session says where it was signed in, not the request: sent from the website's address, refused all the same.
-    expect(await sent("/v1/game/play/pulls", call, ORIGIN, batch)).toEqual(refused);
-    expect(await balance()).toBe(25_000);
+    const drawn = await sent("/v1/game/play/pulls", call, FRAME, batch);
+    expect(drawn).toMatchObject({
+      status: 200,
+      body: { results: [{ id: "e-1" }, { id: "p-1", notes: expect.any(Array) }] },
+    });
+    expect(await balance()).toBe(15_000);
 
-    const atLeaf = await sent("/v1/game/play/pulls", WEBSITE, ORIGIN, { player: alice, commands: [ten] });
-    expect(atLeaf).toMatchObject({ status: 200, body: { results: [{ id: "p-1", notes: expect.any(Array) }] } });
+    // Sent again after a lost answer, the same batch answers as it did (at the same moment, word for
+    // word) and spends nothing more.
+    clock.now -= 1000;
+    expect(await sent("/v1/game/play/pulls", call, FRAME, batch)).toEqual(drawn);
     expect(await balance()).toBe(15_000);
   });
 

@@ -45,7 +45,14 @@ export interface SignedIn {
   readonly name: string;
   /** Whether Sequoia's Discord gave the account a member's role when it signed in; null when not known. */
   readonly member: boolean | null;
-  /** Whether it signed in inside a Discord call (Discord's frame), not on the website. */
+}
+
+/**
+ * A session as it begins: who it is, and whether it was signed in inside a Discord call (Discord's
+ * frame) or on the website. Leaf keeps where (`sign_ins.in_call`) but decides nothing by it now: a
+ * session signed in inside a call plays as one signed in on the website, pulls and all.
+ */
+export interface Begun extends SignedIn {
   readonly inCall: boolean;
 }
 
@@ -54,7 +61,6 @@ const Row = Schema.Struct({
   discord: DiscordId,
   name: Schema.String,
   member: Schema.NullOr(Schema.BooleanFromBit),
-  inCall: Schema.BooleanFromBit,
 });
 
 const hashOf = (token: string) => createHash("sha256").update(token).digest("hex");
@@ -68,7 +74,7 @@ export class SignIns extends Context.Service<
   SignIns,
   {
     /** Begins a session, and answers its token for the cookie. */
-    readonly begin: (signedIn: SignedIn, now: number) => Effect.Effect<string>;
+    readonly begin: (signedIn: Begun, now: number) => Effect.Effect<string>;
     /** Who this token is, while its session lasts. */
     readonly identify: (token: string, now: number) => Effect.Effect<Option.Option<SignedIn>>;
     /** Ends the session this token is, if it is one. */
@@ -86,7 +92,7 @@ export class SignIns extends Context.Service<
         Request: Schema.Struct({ hash: Schema.String, now: Schema.Int }),
         Result: Row,
         execute: ({ hash, now }) => sql`
-          SELECT player_id AS playerId, discord_id AS discord, name, member, in_call AS inCall FROM sign_ins
+          SELECT player_id AS playerId, discord_id AS discord, name, member FROM sign_ins
           WHERE token_hash = ${hash} AND expires_at > ${now}
         `,
       });
