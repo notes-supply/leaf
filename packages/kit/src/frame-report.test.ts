@@ -40,6 +40,8 @@ function long(startTime: number, duration: number, file = "frame.js", kind = "lo
       {
         sourceURL: `https://leaf.example/play/chunks/${file}?secret=one#two`,
         sourceFunctionName: "draw",
+        sourceCharPosition: 48_211,
+        invokerType: "user-callback",
         duration: duration - 10,
         forcedStyleAndLayoutDuration: 15,
         invoker: "a selector that should stay here",
@@ -67,6 +69,15 @@ describe("the frame tally", () => {
     frame(16);
     expect(take()).toMatchObject({ watchedSeconds: 0.064, frames: 4, worstGapMs: 16, slow: { 50: 0 } });
     expect(take()).toBeNull();
+  });
+
+  test("starts again after a gap too long to be a stall, as when the machine slept", () => {
+    const { frame, take } = clock();
+    frame(16);
+    frame(30_001);
+    frame(16);
+    frame(30_000);
+    expect(take()).toMatchObject({ watchedSeconds: 30.032, frames: 3, worstGapMs: 30_000, slow: { 1000: 1 } });
   });
 
   test("counts cumulative buckets strictly above their limits and reads a median from ordinary gaps", () => {
@@ -129,7 +140,14 @@ describe("the frame tally", () => {
     expect(take()?.longEntries).toEqual(
       [310, 220, 180].map((durationMs) => ({
         durationMs,
-        script: { file: "frame.js", functionName: "draw", durationMs: durationMs - 10, forcedLayoutMs: 15 },
+        script: {
+          file: "frame.js",
+          functionName: "draw",
+          charPosition: 48_211,
+          invokerType: "user-callback",
+          durationMs: durationMs - 10,
+          forcedLayoutMs: 15,
+        },
       })),
     );
     frame(16);

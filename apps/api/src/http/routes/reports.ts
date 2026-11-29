@@ -20,14 +20,20 @@ import {
 import { cookieOf } from "../sign-in.ts";
 import { sessionCookies } from "./middleware.ts";
 
-/** How many reports a player's pages may make: ten a minute. Pages not signed in share one such allowance. */
+/** How many reports of one sort a player's pages may make: ten a minute. Pages not signed in share one such allowance. */
 const PER_PLAYER = { rate: 10 / 60, burst: 10 } as const;
-/** How many reports Leaf keeps from everybody together: sixty a minute. */
+/** How many reports of one sort Leaf keeps from everybody together: sixty a minute. */
 const OVERALL = { rate: 1, burst: 60 } as const;
 /** How many players' allowances are kept before those filled up again are let go. */
 const KEPT = 1000;
 
-/** Counts a report let go of past the shared allowance. */
+/** Errors and frame tallies each have allowances of their own, so a page's tallies never cost it an error report. */
+const allowances = (now: number) => ({
+  overall: new Allowance(OVERALL, now),
+  players: new Allowances([PER_PLAYER], KEPT),
+});
+
+/** Counts a report let go of past an allowance of its sort. */
 const drop = (kind: string, limit: "player" | "overall") =>
   Metric.update((kind === "slow" ? pageFramesDropped : pageErrorsDropped)({ limit }), 1);
 
@@ -42,7 +48,7 @@ const logFrames = Effect.fnUntraced(function* (payload: FrameReport, player: str
   yield* log("page_slow").pipe(Effect.annotateLogs({ player, ...payload }));
 });
 
-/** Reports from Leaf's own pages share a cap, whether the player has signed in or not. */
+/** Reports from Leaf's own pages, capped by sort, whether the player has signed in or not. */
 export const GameReportsHandlers = HttpApiBuilder.group(LeafApi, "gameReports", (handlers) =>
   Effect.gen(function* () {
     const identities = yield* Identities;
@@ -50,8 +56,8 @@ export const GameReportsHandlers = HttpApiBuilder.group(LeafApi, "gameReports", 
     const settings = yield* AppConfig;
     const leafSession = leafCookies(settings.publicOrigin).session;
     const cookie = HttpApiBuilder.securityDecode(SessionCookie);
-    const overall = new Allowance(OVERALL, yield* Clock.currentTimeMillis);
-    const players = new Allowances([PER_PLAYER], KEPT);
+    const started = yield* Clock.currentTimeMillis;
+    const limits = { errors: allowances(started), frames: allowances(started) };
     return handlers.handle("pageError", ({ payload }) =>
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
@@ -61,7 +67,8 @@ export const GameReportsHandlers = HttpApiBuilder.group(LeafApi, "gameReports", 
         // Counted against everybody's allowance before the session is asked about, so that reports
         // with made-up sessions ask the backend no more often than that.
         const now = yield* Clock.currentTimeMillis;
-        if (!overall.take(now)) return yield* drop(payload.kind, "overall");
+        const limit = payload.kind === "slow" ? limits.frames : limits.errors;
+        if (!limit.overall.take(now)) return yield* drop(payload.kind, "overall");
         // With two session cookies, neither is believed (`sessionChecks`): the report is nobody's.
         const token = sessionCookies(request.headers["cookie"]) === 1 ? Redacted.value(yield* cookie) : "";
         const who = token === "" ? null : yield* identities.identify(token);
@@ -69,7 +76,7 @@ export const GameReportsHandlers = HttpApiBuilder.group(LeafApi, "gameReports", 
         const leaf = token === "" ? cookieOf(request.headers["cookie"], leafSession) : "";
         const signedIn = leaf === "" ? Option.none() : yield* signIns.identify(leaf, now);
         const player = who?.status === "ok" ? who.identity.playerId : (Option.getOrNull(signedIn)?.playerId ?? null);
-        if (!players.take(player ?? "", now, [1])) return yield* drop(payload.kind, "player");
+        if (!limit.players.take(player ?? "", now, [1])) return yield* drop(payload.kind, "player");
         if (payload.kind === "slow") return yield* logFrames(payload, player);
         yield* Metric.update(pageErrors({ page: payload.page, kind: payload.kind }), 1);
         yield* Effect.logWarning("page_error").pipe(Effect.annotateLogs({ player, ...payload }));

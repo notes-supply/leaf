@@ -65,7 +65,23 @@ export type FrameObserver = (typeof FRAME_OBSERVERS)[number];
 
 export const FRAME_SCRIPT_NAME = 96;
 export const FRAME_ENTRY_LIMIT = 3;
-export const FRAME_GAP_LIMIT_MS = 600_000;
+/** A longer gap is the machine asleep or a debugger holding the page, not a stall: it is not counted. */
+export const FRAME_GAP_LIMIT_MS = 30_000;
+/** The most one report can hold: ten quiet minutes and the gap that ended them, with room to spare. */
+export const FRAME_WATCH_LIMIT_SECONDS = 900;
+/** Where in its file a script starts. The file's name and this find the function in that version's build. */
+export const FRAME_CHAR_LIMIT = 100_000_000;
+/** How the browser came to run a script, as Long Animation Frames name it. */
+export const FRAME_INVOKERS = [
+  "user-callback",
+  "event-listener",
+  "resolve-promise",
+  "reject-promise",
+  "classic-script",
+  "module-script",
+  "other",
+] as const;
+export type FrameInvoker = (typeof FRAME_INVOKERS)[number];
 export const FRAME_VIEWPORT_LIMIT = 32_768;
 export const FRAME_DPR_LIMIT = 32;
 export const FRAME_HARDWARE_LIMIT = 1024;
@@ -76,6 +92,9 @@ export interface LongFrame {
   readonly script: {
     readonly file: string;
     readonly functionName: string;
+    /** -1 when the browser does not say. Built pages have short names, so this is what finds the code. */
+    readonly charPosition: number;
+    readonly invokerType: FrameInvoker;
     readonly durationMs: number;
     readonly forcedLayoutMs: number;
   } | null;

@@ -1,9 +1,11 @@
 /** A page's own frame gaps measure the stalls, with the browser's entries to help explain them. */
 import {
+  FRAME_CHAR_LIMIT,
   FRAME_DPR_LIMIT,
   FRAME_ENTRY_LIMIT,
   FRAME_GAP_LIMIT_MS,
   FRAME_HARDWARE_LIMIT,
+  FRAME_INVOKERS,
   FRAME_OBSERVERS,
   FRAME_REFRESH_LIMIT,
   FRAME_SCRIPT_NAME,
@@ -68,22 +70,23 @@ export class FrameTally {
       this.pause();
       return false;
     }
-    if (this.#last < 0) {
+    const gap = at - this.#last;
+    // A stretch starts at its first frame, and again after a gap too long to be a stall.
+    if (this.#last < 0 || gap > FRAME_GAP_LIMIT_MS) {
       this.#since = at;
       this.#last = at;
       this.#focusSince = at;
+      this.#focusSpent = 0;
       if (this.#sentAt < 0) this.#sentAt = at;
       return false;
     }
-    const gap = at - this.#last;
     if (gap <= 0) return false;
     this.#last = at;
     this.#count(gap, at);
     return at - this.#sentAt >= (this.#slow[100] > 0 ? MINUTE : QUIET);
   }
 
-  #count(gap: number, at: number): void {
-    const ms = Math.min(gap, FRAME_GAP_LIMIT_MS);
+  #count(ms: number, at: number): void {
     this.#frames++;
     this.#watchedMs += ms;
     this.#focusedMs += Math.min(ms, this.#focusSpent + (this.#focused ? Math.max(0, at - this.#focusSince) : 0));
@@ -147,6 +150,8 @@ export class FrameTally {
 interface ScriptTiming {
   readonly sourceURL: string;
   readonly sourceFunctionName: string;
+  readonly sourceCharPosition?: number;
+  readonly invokerType?: string;
   readonly duration: number;
   readonly forcedStyleAndLayoutDuration: number;
 }
@@ -168,6 +173,10 @@ function scriptFile(source: string): string {
   }
 }
 
+function charPosition(at: number | undefined): number {
+  return at !== undefined && Number.isInteger(at) && at >= 0 ? Math.min(FRAME_CHAR_LIMIT, at) : -1;
+}
+
 function topScript(entry: PerformanceEntry, durationMs: number): LongFrame["script"] {
   if (!hasScripts(entry)) return null;
   let top: ScriptTiming | undefined;
@@ -177,6 +186,8 @@ function topScript(entry: PerformanceEntry, durationMs: number): LongFrame["scri
   return {
     file: scriptFile(top.sourceURL),
     functionName: top.sourceFunctionName.slice(0, FRAME_SCRIPT_NAME),
+    charPosition: charPosition(top.sourceCharPosition),
+    invokerType: FRAME_INVOKERS.find((invoker) => invoker === top.invokerType) ?? "other",
     durationMs: scriptMs,
     forcedLayoutMs: Math.min(scriptMs, top.forcedStyleAndLayoutDuration),
   };

@@ -305,7 +305,14 @@ const frameReport: FrameReport = {
   longEntries: [
     {
       durationMs: 302,
-      script: { file: "draw.js", functionName: "draw", durationMs: 301, forcedLayoutMs: 4 },
+      script: {
+        file: "draw.js",
+        functionName: "draw",
+        charPosition: 48_211,
+        invokerType: "user-callback",
+        durationMs: 301,
+        forcedLayoutMs: 4,
+      },
     },
   ],
   refreshHz: 60,
@@ -359,6 +366,14 @@ describe("pages' reports of their frames", () => {
       { ...frameReport, worstGapMs: 250 },
       { ...frameReport, watchedSeconds: "60" },
       { ...frameReport, observer: "longtask" },
+      { ...frameReport, watchedSeconds: 901 },
+      { ...frameReport, worstGapMs: 30_001 },
+      {
+        ...frameReport,
+        longEntries: [
+          { durationMs: 300, script: { ...frameReport.longEntries[0]?.script, invokerType: "BUTTON#buy" } },
+        ],
+      },
       { ...frameReport, longEntries: Array.from({ length: 4 }, () => frameReport.longEntries[0]) },
       {
         ...frameReport,
@@ -389,18 +404,21 @@ describe("pages' reports of their frames", () => {
     expect(sample(await leaf.metrics(), "leaf_page_frames_total")).toBeUndefined();
   });
 
-  it("shares both allowances with error reports and counts dropped frame reports by limit", async () => {
-    const { leaf, app } = start();
-    await Promise.all(Array.from({ length: 10 }, () => app.request(PAGE_ERRORS_PATH, asAlice("POST", report))));
-    expect((await app.request(PAGE_ERRORS_PATH, asAlice("POST", frameReport))).status).toBe(204);
-    await Promise.all(Array.from({ length: 49 }, () => app.request(PAGE_ERRORS_PATH, asAlice("POST", report))));
-    expect((await app.request(PAGE_ERRORS_PATH, asAlice("POST", frameReport))).status).toBe(204);
-    expect(lines("page_slow")).toEqual([]);
+  it("has allowances of its own, so a page full of errors still reports its frames, and the other way round", async () => {
+    const { leaf, app } = start(0, {}, "Info");
+    const send = (body: unknown, times: number) =>
+      Promise.all(Array.from({ length: times }, () => app.request(PAGE_ERRORS_PATH, asAlice("POST", body))));
+    await send(report, 11);
+    await send(frameReport, 61);
+    expect((await app.request(PAGE_ERRORS_PATH, asAlice("POST", report))).status).toBe(204);
+    expect(lines("page_slow")).toHaveLength(10);
+    expect(lines("page_error")).toHaveLength(10);
 
     const text = await leaf.metrics();
-    expect(sample(text, "leaf_page_frames_dropped_total", { limit: "player" })).toBe(1);
+    expect(sample(text, "leaf_page_frames_dropped_total", { limit: "player" })).toBe(50);
     expect(sample(text, "leaf_page_frames_dropped_total", { limit: "overall" })).toBe(1);
-    expect(sample(text, "leaf_page_errors_dropped_total", { limit: "player" })).toBe(49);
+    expect(sample(text, "leaf_page_errors_dropped_total", { limit: "player" })).toBe(2);
+    expect(sample(text, "leaf_page_errors_dropped_total", { limit: "overall" })).toBeUndefined();
   });
 });
 

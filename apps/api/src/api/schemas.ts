@@ -10,14 +10,17 @@ import {
   REQUEST_KINDS,
 } from "@sequoia-leaf/core";
 import {
+  FRAME_CHAR_LIMIT,
   FRAME_DPR_LIMIT,
   FRAME_ENTRY_LIMIT,
   FRAME_GAP_LIMIT_MS,
   FRAME_HARDWARE_LIMIT,
+  FRAME_INVOKERS,
   FRAME_OBSERVERS,
   FRAME_REFRESH_LIMIT,
   FRAME_SCRIPT_NAME,
   FRAME_VIEWPORT_LIMIT,
+  FRAME_WATCH_LIMIT_SECONDS,
   SLOW_BUCKETS,
 } from "@sequoia-leaf/core/page-errors.ts";
 import { Schema } from "effect";
@@ -219,10 +222,7 @@ const PositiveHardware = Schema.isBetween({ minimum: 1, maximum: FRAME_HARDWARE_
 const SlowFrameBody = Schema.Struct({
   ...PageReportFields,
   kind: Schema.Literal("slow"),
-  watchedSeconds: Schema.Number.check(
-    Schema.isGreaterThan(0),
-    Schema.isLessThanOrEqualTo((2 * FRAME_GAP_LIMIT_MS) / 1000),
-  ),
+  watchedSeconds: Schema.Number.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(FRAME_WATCH_LIMIT_SECONDS)),
   frames: FrameCount.check(Schema.isGreaterThan(0)),
   slow: Schema.Struct({ 50: FrameCount, 100: FrameCount, 250: FrameCount, 500: FrameCount, 1000: FrameCount }),
   worstGapMs: FrameMs.check(Schema.isGreaterThan(0)),
@@ -234,6 +234,8 @@ const SlowFrameBody = Schema.Struct({
         Schema.Struct({
           file: Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_.-]*$/), Schema.isMaxLength(FRAME_SCRIPT_NAME)),
           functionName: Schema.String.check(Schema.isMaxLength(FRAME_SCRIPT_NAME)),
+          charPosition: Schema.Int.check(Schema.isBetween({ minimum: -1, maximum: FRAME_CHAR_LIMIT })),
+          invokerType: Schema.Literals(FRAME_INVOKERS),
           durationMs: FrameMs,
           forcedLayoutMs: FrameMs,
         }),
