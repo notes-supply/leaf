@@ -67,7 +67,7 @@ export const GUIDE_STEPS: readonly GuideStep[] = [
     id: "grove",
     place: "grove",
     title: "The Grove",
-    text: "Down on the west lawn stands the Grove stone. Spend Leaf here to pull new figures for The Little Raid and keepsakes for your camp.",
+    text: "Down on the west lawn stands the Grove stone. Spend Leaf here to pull new figures for The Little Raid. They wait in your camp's Storage.",
     at: { x: GROVE.x, y: GROVE.y - 12 },
     ring: place("grove").stand,
     fallback: { x: GROVE.x - 18, y: GROVE.y - 44, w: 36, h: 48 },
