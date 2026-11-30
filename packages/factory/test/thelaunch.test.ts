@@ -390,10 +390,10 @@ describe("the launch pad", () => {
     expect([(y.depot[CELL] ?? 0) > 1000, F.padAt(y, pad)?.clogged]).toEqual([true, false]);
   }, 30_000);
 
-  test("a launch counts as 1 of its rocket reaching the depot: a rocket pays 300 Coins and counts as any launch, a test rocket 24 and counts as none", () => {
+  test("a launch counts as 1 of its rocket reaching the depot: a rocket pays 12,000 Coins and counts as any launch, a test rocket 960 and counts as none", () => {
     for (const [name, coins, ever] of [
-      ["testrocket", 24, [0, 0, 0, 0, 0]],
-      ["rocket", 300, [1, 0, 0, 0, 0]],
+      ["testrocket", 960, [0, 0, 0, 0, 0]],
+      ["rocket", 12_000, [1, 0, 0, 0, 0]],
     ] as const) {
       const y = bareYard(32, 30, [27, 25]);
       const pad = padAt(y, [14, 14]);

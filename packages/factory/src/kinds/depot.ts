@@ -1,8 +1,8 @@
 /**
  * The depot: a piece of three tiles by three in the yard's middle, set down with the yard, never built,
  * turned, moved or taken up. It takes every item that reaches it, on every side; each counts towards an
- * order that asks for it and pays 1% of its worth. It makes power, as much as what is open says
- * (`open.depot`).
+ * order that asks for it and pays a share of its worth (1% in tiers 0–3, scaling up to 40% by depth
+ * from tier 4). It makes power, as much as what is open says (`open.depot`).
  */
 import { kind } from "./kind.ts";
 import { around } from "./ports.ts";
@@ -16,7 +16,7 @@ export const depot = kind({
     cost: 0,
     draw: 0,
     gives: 20,
-    what: "Takes every item that reaches it but slag. Each item counts towards an order that asks for it, and also pays 1% of its worth.",
+    what: "Takes every item that reaches it but slag. Each item counts towards an order that asks for it, and also pays a share of its worth (1%, or up to 40% for deeper goods from tier 4).",
   },
   fixed: true,
   fast: true,

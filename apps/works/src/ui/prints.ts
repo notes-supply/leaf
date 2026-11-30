@@ -7,6 +7,7 @@
 import {
   aim,
   ALL_ITEMS,
+  arrivalOf,
   clearingState,
   clearingWant,
   clearsLine,
@@ -41,6 +42,7 @@ import {
   machineRate,
   makeable,
   makersOf,
+  MILLI,
   MIX_OF,
   MOST,
   NODES,
@@ -139,7 +141,15 @@ function itemPrint(k: Item): ItemPrint {
   // assembler, as a bench), once it is unlocked.
   const own = new Set(makersOf(k).map((r) => r.by));
   const makers = kindsMaking(k).filter((m) => own.has(m) || locked(w.open, { build: m }) === null);
-  return { card: "item", item: k, lock: RECIPE[k] ? locked(w.open, { make: k }) : null, found, asked, makers };
+  return {
+    card: "item",
+    item: k,
+    depotPay: arrivalOf(k, w.open.tier) / MILLI,
+    lock: RECIPE[k] ? locked(w.open, { make: k }) : null,
+    found,
+    asked,
+    makers,
+  };
 }
 
 /** A kind of piece at a grade: the first, unless the card names a higher or the piece stands at one; a tunnel priced by the tiles it runs under (`span`). */
@@ -234,6 +244,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     raise: raise === null ? null : { to: grade + 1, cost: raise, enough: coins() >= raise },
     open: r < 0 || h.open[r] === 1,
     tier: tierOpen() ? w.open.tier : null,
+    yardTier: w.open.tier,
     hints: buttonHints(k),
     move: usable("select"),
     refund: worthAt(w, i),

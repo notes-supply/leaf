@@ -8,7 +8,7 @@
  * tile. A number becomes one only through its guard (`isItem`, `isKind`, ...), which checks it.
  */
 import { GROW, type GrowInfo } from "./content/grow.ts";
-import { ITEM, type ItemName, ITEMS, type Wants } from "./content/items.ts";
+import { DEPOT_SHARES, ITEM, type ItemName, ITEMS, type Wants } from "./content/items.ts";
 import { ladderDone } from "./content/lines.ts";
 import { BLUEPRINT, BUFFER, GRADES, TICKS } from "./content/machines.ts";
 export { ACROSS } from "./content/machines.ts";
@@ -121,10 +121,10 @@ export const ITEM_INFO = ALL_ITEMS.map((n) => ITEM[itemName(n)]);
 export const KIND_INFO: readonly KindInfo[] = KIND_DEFS.map((d) => d.info);
 /** Coins are counted in whole thousandths. */
 export const MILLI = 1000;
-/** The share of a thing's worth the depot pays for it on arrival, whether or not an order wants it. */
+/** The base share of a thing's worth the depot pays on arrival (steps 0 and 1). */
 export const DEPOT_SHARE = 0.01;
-/** What the depot pays for one of each thing on arrival, in thousandths of a Coin. */
-export const ARRIVAL = ITEM_INFO.map((i) => Math.round((i?.worth ?? 0) * MILLI * DEPOT_SHARE));
+/** What the depot pays for one of each thing on arrival, in thousandths of a Coin (`DEPOT_SHARES`). */
+export const ARRIVAL = ITEM_INFO.map((i) => Math.round((i?.worth ?? 0) * MILLI * (DEPOT_SHARES[i?.step ?? 0] ?? 0.01)));
 /** Whether a thing comes from the ground, and whether it is a folio. */
 export const isRaw = (n: Item): boolean => ITEM_INFO[n]?.step === 0;
 export const isFolio = (n: number): boolean => isItem(n) && ITEM_INFO[n]?.folio === true;

@@ -46,6 +46,7 @@ import {
 import { xy } from "@sequoia-leaf/factory/test/near.ts";
 import { fromLeaf } from "@sequoia-leaf/kit/purse.ts";
 
+import { depot } from "../kinds/depot.ts";
 import { draws, S } from "../state.ts";
 import { cardKey, itemRef, machineRef, nodeRef, orderRef, plotRef, tileRef } from "./card.ts";
 import { printOf } from "./prints.ts";
@@ -424,5 +425,33 @@ describe("the cards of tiers 2 and 3", () => {
     ]);
     expect(printOf(giftRef(goal("hall")))).toEqual({ card: "gift", goal: goal("hall") });
     expect(printOf(giftRef(goal("workshop")))).toBeNull();
+  });
+
+  test("of the depot and an item match the yard's actual tier across the tier 3 -> 4 boundary, including while visiting", () => {
+    S.world = create({ seed: 5, tier: 3 });
+    const t3Depot = printOf(tileRef(S.world.kind.indexOf(DEPOT)));
+    expect(printOf(itemRef(item("beacon")))).toMatchObject({ card: "item", depotPay: 0.24 });
+    expect(t3Depot?.card === "standing" ? depot.standing?.blocks?.(t3Depot) : null).toEqual([
+      { body: "Each thing that arrives pays 1% of its worth." },
+    ]);
+
+    S.world = create({ seed: 5, tier: 4 });
+    const t4Depot = printOf(tileRef(S.world.kind.indexOf(DEPOT)));
+    expect(printOf(itemRef(item("beacon")))).toMatchObject({ card: "item", depotPay: 6 });
+    expect(t4Depot?.card === "standing" ? depot.standing?.blocks?.(t4Depot) : null).toEqual([
+      { body: "Each thing that arrives pays 1% to 40% of its worth: more for deeper goods." },
+    ]);
+
+    S.visiting = { id: "guest", name: "Visitor" };
+    try {
+      const visited = printOf(tileRef(S.world.kind.indexOf(DEPOT)));
+      expect(visited).toMatchObject({ card: "standing", tier: null, yardTier: 4 });
+      expect(visited?.card === "standing" ? depot.standing?.blocks?.(visited) : null).toEqual([
+        { body: "Each thing that arrives pays 1% to 40% of its worth: more for deeper goods." },
+      ]);
+      expect(printOf(itemRef(item("beacon")))).toMatchObject({ card: "item", depotPay: 6 });
+    } finally {
+      S.visiting = null;
+    }
   });
 });
