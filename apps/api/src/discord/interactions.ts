@@ -5,7 +5,7 @@
  * Join, so others can come along, and how many are in Leaf and where, counted again for 14 minutes.
  * The role's buttons go to `LeafRole`. Anything else is let pass.
  */
-import { Clock, Context, Duration, Effect, FiberSet, Layer, Option, Redacted, Schema } from "effect";
+import { Clock, Context, Duration, Effect, FiberSet, Layer, Option, Redacted, Schedule, Schema } from "effect";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 
 import { Visits } from "../activity/visits.ts";
@@ -181,7 +181,8 @@ export class Interactions extends Context.Service<
             yield* Effect.logInfo("discord_card_refused").pipe(Effect.annotateLogs({ status: posted.status }));
             return;
           }
-          // Counted again every 30 seconds while Discord lets the card be edited; a failed edit waits for the next.
+          // Counted again every 30 seconds from the post while Discord lets the card be edited; a refused
+          // edit is logged, and the next goes as planned.
           const { id } = yield* HttpClientResponse.schemaBodyJson(Posted)(posted);
           const recount = cardNow.pipe(
             Effect.flatMap((body) =>
@@ -190,9 +191,16 @@ export class Interactions extends Context.Service<
               ),
             ),
             Effect.timeout(Duration.seconds(10)),
+            Effect.flatMap((edited) =>
+              edited.status < 300
+                ? Effect.void
+                : Effect.logInfo("discord_card_edit_refused").pipe(Effect.annotateLogs({ status: edited.status })),
+            ),
             Effect.ignore,
           );
-          yield* FiberSet.run(counting, Effect.repeat(Effect.delay(recount, COUNT_EVERY), { times: COUNTS - 1 }));
+          // A fixed beat, so that slow edits never push the last past Discord's 15 minutes.
+          const counts = Effect.repeat(recount, { schedule: Schedule.fixed(COUNT_EVERY), times: COUNTS - 1 });
+          yield* FiberSet.run(counting, Effect.delay(counts, COUNT_EVERY));
         }).pipe(Effect.catch(() => Effect.logWarning("discord_launch_failed")));
 
       return Interactions.of({
