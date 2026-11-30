@@ -1,0 +1,24 @@
+{
+  "id": "town-guide-and-tutorials",
+  "at": "2026-11-30T12:00Z",
+  "title": "A Guild Town tour and tidier tutorials",
+  "lines": [
+    "New arrivals in Guild Town now get a quick tour of the Works, The Little Raid, the Grove, the Treasury and the square. You can skip it at any step, or replay it any time from the Guide tab in Settings.",
+    "We also tidied up the lessons in the Works and the help in The Little Raid so they read cleaner and friendlier."
+  ],
+  "more": [
+    {
+      "head": "New",
+      "points": [
+        "A 5-step town guide opens once on your first visit to Guild Town, pointing out each place on the map. Existing players will not be interrupted by it.",
+        "Replay the town guide whenever you want from Settings under the Guide tab."
+      ]
+    },
+    {
+      "head": "Clearer tutorials",
+      "points": [
+        "Rewrote the Works lessons, early yard goals and The Little Raid's How to play and first-run tips with shorter sentences and a lighter tone. Steps and rewards stay the same."
+      ]
+    }
+  ]
+}

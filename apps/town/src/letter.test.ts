@@ -38,7 +38,11 @@ const till = (coins: number) => ({
 describe("the arrival letter", () => {
   test("a first visit is welcomed, with what Tindra left, and the crab still missing", () => {
     const l = compose(arrivalOf(TOWN.create(ctx())), [], []);
-    expect([l.show, l.title, l.sub]).toEqual([true, "Welcome home", "The guild kept these for you:"]);
+    expect([l.show, l.title, l.sub]).toEqual([
+      true,
+      "Welcome to Guild Town",
+      "The redwoods let you through. Here is what waited for you:",
+    ]);
     expect(l.lines.map((x) => [x.art, x.text, x.who])).toEqual([
       ["folk", "Tindra left a mushroom by your gate.", ["Tindra"]],
       ["crab", "Crab No. 7 is still missing.", undefined],

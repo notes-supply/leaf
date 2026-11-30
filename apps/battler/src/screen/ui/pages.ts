@@ -313,34 +313,31 @@ function almanac(): HTMLElement {
 // ---------- how to play ----------
 
 const HOW: readonly (readonly [() => HTMLCanvasElement, string])[] = [
-  [
-    () => glyph("acorn"),
-    "Buy figures at the stall with acorns. Drag them onto the board, or tap one and then tap a hex.",
-  ],
-  [() => glyph("figure"), "Your level is how many you may field. The rest wait on the bench."],
-  [() => glyph("up"), "3 of the same figure become 1 with 2 stars. 3 of those become 1 with 3 stars."],
+  [() => glyph("acorn"), "Buy figures at the stall with acorns. Drag them onto a hex, or tap one then tap a hex."],
+  [() => glyph("figure"), "Your level sets how many fight at once. Extras wait on the bench and judge your plans."],
+  [() => glyph("up"), "3 of the same figure merge into a 2-star. 3 of those merge into a 3-star."],
   [
     () => glyph("book"),
-    "Figures that share an origin or a class switch a trait on. The chips say how far along each is.",
+    "Figures that share an origin or class switch a trait on. The side chips show how close each one is.",
   ],
   [
     () => glyph("swords"),
-    `Set out, and they fight by themselves. You win the room if any of yours is left standing. After ${FIGHT.dusk} s dusk hurts everyone: ${FIGHT.duskGrows}% of their health, ${FIGHT.duskGrows}% more each second. At ${FIGHT.cap} s it is a draw.`,
+    `Press Set out and they fight on their own. Keep 1 standing to win. After ${FIGHT.dusk} s, dusk deals ${FIGHT.duskGrows}% health and adds ${FIGHT.duskGrows}% each second. At ${FIGHT.cap} s, it is a draw.`,
   ],
   [
     () => traitIcon("bulwark"),
-    "Each attacks the nearest enemy. Tanks count as 1 hex nearer, assassins as 1 hex further.",
+    "Figures attack the nearest enemy. Enemies treat tanks as 1 hex nearer and assassins as 1 hex further.",
   ],
   [
     () => glyph("door"),
-    `A lost room costs health. There are ${ROOM_COUNT} rooms, with a boss at the end of each wing.`,
+    `Losing a room costs health. Clear ${ROOM_COUNT} rooms, with a boss waiting at each wing's end.`,
   ],
   [
     () => glyph("pin"),
-    `Every ${ECONOMY.interestPer} acorns you keep earn 1 more each room. Hold keeps the stall as it is.`,
+    `Every ${ECONOMY.interestPer} saved acorns earn 1 bonus acorn each room. Hold freezes the stall.`,
   ],
-  [() => glyph("brush"), "Two components make an item, on a figure or the rack. Drag one onto the other, or tap both."],
-  [() => glyph("help"), "Point at anything for its card; click or tap to keep it open. Names in a card open theirs."],
+  [() => glyph("brush"), "Any 2 components forge an item, on a figure or the rack. Drag 1 onto another, or tap both."],
+  [() => glyph("help"), "Hover anything to preview its card, or tap to pin it. Tap names inside to jump to theirs."],
 ];
 
 function howto(): HTMLElement {
@@ -348,7 +345,13 @@ function howto(): HTMLElement {
   add(paper, el("div", "k-row", {}, el("h1", "k-title big k-grow", { text: "How to play" }), close()));
   for (const [sign, text] of HOW)
     add(paper, el("div", "k-row line", {}, pic(sign(), 2), el("span", "k-grow k-read", { text })));
-  add(paper, el("hr", ""), el("i", "k-read", { text: "Nothing here is timed. Take as long as you like over a room." }));
+  add(
+    paper,
+    el("hr", ""),
+    el("i", "k-read", {
+      text: "Solo rooms have no timer. Take all the time you need. The gnats are not going anywhere.",
+    }),
+  );
   return paper;
 }
 

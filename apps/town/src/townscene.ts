@@ -45,6 +45,7 @@ import { type Actor, after, changed, G, hooks, SEATS, show } from "./game.ts";
 import { type GameId, isGame, worksWaiting } from "./games.ts";
 import { gpuCanvas } from "./gpu.ts";
 import { GROUND, NEAR, paintBackdrop, paintGroundSliced, paintNear, SKYLINE } from "./ground.ts";
+import { closeGuide, flushWhenPlaying, initGuide, maybeStartGuide } from "./guide.ts";
 import { guild } from "./guild.ts";
 import { closeCard, closePanel, refreshFace, setFace, setHammer, showCard } from "./hud.ts";
 import { ask, mine, town as kept } from "./leaf.ts";
@@ -118,6 +119,39 @@ function inView(p: Pt, focus: Pt): boolean {
   const x = vw > w ? left + (w - vw) / 2 : clamp(focus.x - vw / 2, left, left + w - vw);
   const y = vh > bottom - top ? top + (bottom - top - vh) / 2 : clamp(focus.y - vh / 2, top, bottom - vh);
   return p.x > x + 10 && p.x < x + vw - 10 && p.y > y + 16 && p.y < y + vh - 28;
+}
+
+/** Finishes arriving in town once the letter is put away: greets the member, starts events and opens the guide for new players. */
+function finishArrival(view: ReturnType<typeof kept>, showLetter: boolean, player: Actor): void {
+  void (async () => {
+    await ask({ do: "welcome", cursor: guild.told() });
+    if (view.arrival.mail.length > 0 && !roomInBox(mine().letters)) hooks.feed(BOX_FULL, "coral");
+  })();
+  G.home = true;
+  beginEvents();
+  twinkleAll();
+  const returning = showLetter ? "You are home." : "Back again.";
+  const greet = view.arrival.first ? "Welcome to Guild Town. Mind the crabs." : returning;
+  let tries = 0;
+  const tellHowMany = (): void => {
+    if (othersInTown() === null && tries++ < 12) return after(0.5, tellHowMany);
+    hooks.feed(`${greet} ${inTownLine(othersInTown() ?? 0)}`, "leaf");
+  };
+  tellHowMany();
+  const nearest = G.folk
+    .filter((a) => !a.away && a.doing !== "asleep")
+    .toSorted((a, b) => dist(a.x, a.y, player.x, player.y) - dist(b.x, b.y, player.x, player.y))
+    .slice(0, 2);
+  nearest.forEach((a, i) => {
+    after(0.5 + i * 0.6, () => {
+      if (!a.seat && !a.moving && a.lift === 0) face(a, player.x, player.y);
+      hop(a);
+      say(a, pick(a.folk?.t.greets ?? ["hi!"], Math.random()), 2.4);
+    });
+  });
+  changed();
+  // After the arrival letter has faded (its 400 ms), so the guide is never under it or holds keys first.
+  after(showLetter ? 0.45 : 0, () => void maybeStartGuide(view, player.id));
 }
 
 /** The member's face in the corner opens what the town knows of them, and shuts it again. */
@@ -236,6 +270,7 @@ export async function makeTown(
   skin.src = me.skin;
 
   initUI(sprites, campArt);
+  initGuide(() => stage.now().at === "playing");
   setFace(openProfile);
 
   initAbout(locate);
@@ -298,6 +333,7 @@ export async function makeTown(
     show.dest = null;
     closePanel();
     closeCard();
+    closeGuide(true);
     if (id === "works") {
       player.dir = 3;
       walkAlong(player, [{ x: place("works").stand.x, y: THRESHOLD }]);
@@ -307,6 +343,7 @@ export async function makeTown(
   /** Walks the member to a game's door and on through it (for the Works, to `of`'s yard, if given). */
   function goIn(id: GameId, of?: string): void {
     if (!G.home || door?.phase === "in") return;
+    closeGuide(true);
     if (id === "table") {
       if (player.seat?.at === "table") {
         through(id);
@@ -442,6 +479,7 @@ export async function makeTown(
 
     focus() {
       if (door?.phase === "in") return DOORWAY[door.game];
+      if (show.guide) return show.guide.at;
       const found = show.found;
       if (found?.glide === true) {
         const there = found.a.seat ?? found.a;
@@ -527,9 +565,10 @@ export async function makeTown(
     },
     // Night falls from about where the gate's stand is.
     nightFrom: 46,
-    putAway: () => undefined,
+    putAway: () => void closeGuide(true),
     putOn(_to, from) {
       if (from === "camp") cameFromCamp();
+      flushWhenPlaying();
     },
 
     arrive() {
@@ -547,42 +586,7 @@ export async function makeTown(
             player.dir = 0;
           });
         });
-      const begin = (): void => {
-        // Put away, Leaf posts what the town's own left while the member was away in the camp's
-        // mailbox (not in this letter), but what does not fit beside the presents still in it.
-        void (async () => {
-          await ask({ do: "welcome", cursor: guild.told() });
-          // Only a box full of presents turns a letter away.
-          if (view.arrival.mail.length > 0 && !roomInBox(mine().letters)) hooks.feed(BOX_FULL, "coral");
-        })();
-        G.home = true;
-        beginEvents();
-        twinkleAll();
-        // How many others are in town, once the town's room has said; then the feed says so.
-        const greet = letter.show ? "You are home." : "Back again.";
-        let tries = 0;
-        const tellHowMany = (): void => {
-          if (othersInTown() === null && tries++ < 12) {
-            after(0.5, tellHowMany);
-            return;
-          }
-          hooks.feed(`${greet} ${inTownLine(othersInTown() ?? 0)}`, "leaf");
-        };
-        tellHowMany();
-        // Whoever of the town's own is nearest and awake looks up and says so.
-        const nearest = G.folk
-          .filter((a) => !a.away && a.doing !== "asleep")
-          .toSorted((a, b) => dist(a.x, a.y, player.x, player.y) - dist(b.x, b.y, player.x, player.y))
-          .slice(0, 2);
-        nearest.forEach((a, i) => {
-          after(0.5 + i * 0.6, () => {
-            if (!a.seat && !a.moving && a.lift === 0) face(a, player.x, player.y);
-            hop(a);
-            say(a, pick(a.folk?.t.greets ?? ["hi!"], Math.random()), 2.4);
-          });
-        });
-        changed();
-      };
+      const begin = (): void => finishArrival(view, letter.show, player);
       if (letter.show) showArrival(letter, begin);
       else {
         document.getElementById("arrival")?.remove();
