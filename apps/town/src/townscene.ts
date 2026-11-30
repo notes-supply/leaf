@@ -45,7 +45,7 @@ import { type Actor, after, changed, G, hooks, SEATS, show } from "./game.ts";
 import { type GameId, isGame, worksWaiting } from "./games.ts";
 import { gpuCanvas } from "./gpu.ts";
 import { GROUND, NEAR, paintBackdrop, paintGroundSliced, paintNear, SKYLINE } from "./ground.ts";
-import { closeGuide, flushQueuedGuide, initGuide, maybeStartGuide } from "./guide.ts";
+import { closeGuide, flushWhenPlaying, initGuide, maybeStartGuide } from "./guide.ts";
 import { guild } from "./guild.ts";
 import { closeCard, closePanel, refreshFace, setFace, setHammer, showCard } from "./hud.ts";
 import { ask, mine, town as kept } from "./leaf.ts";
@@ -150,7 +150,8 @@ function finishArrival(view: ReturnType<typeof kept>, showLetter: boolean, playe
     });
   });
   changed();
-  maybeStartGuide(view, player.id);
+  // After the arrival letter has faded (its 400 ms), so the guide is never under it or holds keys first.
+  after(showLetter ? 0.45 : 0, () => void maybeStartGuide(view, player.id));
 }
 
 /** The member's face in the corner opens what the town knows of them, and shuts it again. */
@@ -567,7 +568,7 @@ export async function makeTown(
     putAway: () => void closeGuide(true),
     putOn(_to, from) {
       if (from === "camp") cameFromCamp();
-      flushQueuedGuide();
+      flushWhenPlaying();
     },
 
     arrive() {

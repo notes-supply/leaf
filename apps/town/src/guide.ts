@@ -17,7 +17,7 @@ import type { TownView } from "@sequoia-leaf/town";
 import { piece, place } from "@sequoia-leaf/town/map/map.ts";
 import type { PlaceId } from "@sequoia-leaf/town/map/rows.ts";
 
-import { G, hooks, show } from "./game.ts";
+import { after, G, hooks, show } from "./game.ts";
 import { closeCard, closePanel, dirtyCovered, slot } from "./hud.ts";
 import { icon } from "./sprites.ts";
 import { props } from "./town.ts";
@@ -312,4 +312,13 @@ export function initGuide(canOpen: () => boolean = () => true): void {
   hooks.closeGuide = () => {
     closeGuide(true);
   };
+}
+
+/**
+ * Opens a tour queued from Settings once the town is on stage: back from a camp or the Grove, the
+ * town is still fading in when it is put on, so it tries again a few times a second, for 10 s at most.
+ */
+export function flushWhenPlaying(tries = 40): void {
+  if (flushQueuedGuide() || !tour.pending || tries <= 0) return;
+  after(0.25, () => flushWhenPlaying(tries - 1));
 }
