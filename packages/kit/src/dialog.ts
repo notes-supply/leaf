@@ -11,6 +11,7 @@
  * itself and is drawn again as a new element (the card).
  */
 import { heldAgain } from "./keys.ts";
+import { scope } from "./scope.ts";
 
 interface Layer {
   /** Its element now. */
@@ -117,45 +118,57 @@ function goRound(e: KeyboardEvent, node: HTMLElement): void {
   }
 }
 
+/** Whether any dialog or layer is currently open over the page. */
+export const dialogOpen = (): boolean => layers.length > 0;
+
 /**
  * Until a key is pressed (and again after a press with the mouse or a finger), what the page itself
  * gives the focus to shows no keyboard ring (`kit.css`): a browser draws one on a page just opened.
  */
-const unkeyed = (on: boolean): void => void document.documentElement.classList.toggle("k-unkeyed", on);
+const unkeyed = (on: boolean): void => void document.documentElement?.classList?.toggle("k-unkeyed", on);
+
+function onPointerDown(e: Event): void {
+  unkeyed(true);
+  const top = layers.at(-1);
+  if (top && e.target instanceof Node && top.at()?.contains(e.target)) top.keyed = false;
+}
+
+function onKeyDown(e: KeyboardEvent): void {
+  unkeyed(false);
+  const top = layers.at(-1);
+  const node = top?.at();
+  if (!top) return;
+  if (top.takes?.(e)) {
+    top.keyed = true;
+    e.stopImmediatePropagation();
+    return;
+  }
+  if (e.key === "Escape") {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (heldAgain(e)) return;
+    top.keyed = true;
+    top.close?.();
+    return;
+  }
+  if (node && e.target instanceof Node && node.contains(e.target)) top.keyed = true;
+  if (e.key !== "Tab" || !node) return;
+  goRound(e, node);
+  top.keyed = true;
+}
+
+/** Attaches the dialog pointer and keyboard listeners to a window (called automatically in browsers, and reusable in tests). */
+export function bindDialog(win: EventTarget): () => void {
+  const s = scope();
+  s.on(win, "pointerdown", onPointerDown);
+  // Before the page's own keys: the newest layer has Escape and Tab first, unless it takes the key itself.
+  s.on(win, "keydown", onKeyDown, { capture: true });
+  return () => {
+    s.close();
+  };
+}
 
 if (typeof window !== "undefined") {
   unkeyed(true);
-  window.addEventListener("pointerdown", (e) => {
-    unkeyed(true);
-    const top = layers.at(-1);
-    if (top && e.target instanceof Node && top.at()?.contains(e.target)) top.keyed = false;
-  });
-  // Before the page's own keys: the newest layer has Escape and Tab first, unless it takes the key itself.
-  window.addEventListener(
-    "keydown",
-    (e) => {
-      unkeyed(false);
-      const top = layers.at(-1);
-      const node = top?.at();
-      if (!top) return;
-      if (top.takes?.(e)) {
-        top.keyed = true;
-        e.stopImmediatePropagation();
-        return;
-      }
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        if (heldAgain(e)) return;
-        top.keyed = true;
-        top.close?.();
-        return;
-      }
-      if (node && e.target instanceof Node && node.contains(e.target)) top.keyed = true;
-      if (e.key !== "Tab" || !node) return;
-      goRound(e, node);
-      top.keyed = true;
-    },
-    true,
-  );
+  bindDialog(window);
 }

@@ -41,6 +41,7 @@ import { GAMES } from "./games.ts";
 import { worldPress } from "./gesture.ts";
 import { dropGpuCache, setGpuLost, yieldTask } from "./gpu.ts";
 import { makeGrove } from "./grovescene.ts";
+import { closeGuide, setHeadingAway } from "./guide.ts";
 import { guild } from "./guild.ts";
 import { closeCard, closePanel, covered, dirtyCovered, hush, initHud, tickHud } from "./hud.ts";
 import { TOWN_KEYS } from "./keymap.ts";
@@ -111,6 +112,32 @@ async function showRequestedSheet(sprites: Sprites): Promise<void> {
     looks.map((l) => bake(paintSkin(l))),
     folk,
   );
+}
+
+/** Runs an async trip out of town while holding the town guide closed and suppressed until it settles. */
+async function leavingTown(task: () => Promise<void>): Promise<void> {
+  setHeadingAway(true);
+  try {
+    await task();
+  } finally {
+    setHeadingAway(false);
+  }
+}
+
+/** Follows a `?camp=<player>` query link as soon as the member is home, keeping the town guide off meanwhile. */
+function followCampLink(go: (g: Going) => void): void {
+  const camped = new URLSearchParams(location.search).get("camp");
+  if (camped === null) return;
+  setHeadingAway(true);
+  const goAsked = (): void => {
+    if (!G.home) {
+      window.setTimeout(goAsked, 250);
+      return;
+    }
+    go({ to: "camp", of: camped });
+    setHeadingAway(false);
+  };
+  goAsked();
 }
 
 async function boot(): Promise<void> {
@@ -310,17 +337,19 @@ async function boot(): Promise<void> {
         return;
       case "grove":
         if (!takesWalk(screen)) return;
+        closeGuide(true);
         closePanel();
         closeCard();
-        void (async () => {
+        void leavingTown(async () => {
           const trouble = await grove.open();
           if (trouble === "signedout" || trouble === "unreadable") troubleCard(trouble);
           else if (trouble) hooks.feed("The Grove could not be opened. Try again in a moment.", "coral");
           // While Leaf answered, the member may have asked for somewhere else, or gone into a game.
           else if (latest()) walkOff({ place: "grove" });
-        })();
+        });
         return;
       case "camp": {
+        closeGuide(true);
         if (g.of === undefined || g.of === member()?.id) {
           // At home already: whatever it was asked from is put away.
           if (placeOf(screen) === "camp" && visiting() === null) closePanel();
@@ -329,12 +358,12 @@ async function boot(): Promise<void> {
         }
         if (!takesWalk(screen)) return;
         const { of, name } = g;
-        void (async () => {
+        void leavingTown(async () => {
           const opened = await openCamp(of, name);
           if (typeof opened === "string") troubleCard(opened);
           // Not set off for (another command came meanwhile, or the stage will not take the walk): put away.
           else if (!latest() || !walkOff({ place: "camp", of: opened })) opened.play.close();
-        })();
+        });
       }
     }
   }
@@ -488,6 +517,7 @@ async function boot(): Promise<void> {
   const loop = paced(scope(), frame);
 
   resize();
+  followCampLink(go);
   town.arrive();
   // Whether the member's character stays in town after they go, as they last said in their cabin.
   guild.stay(kept().stay);
@@ -506,13 +536,6 @@ async function boot(): Promise<void> {
     cursor: () => guild.told(),
   });
   loop.wake();
-  const camped = new URLSearchParams(location.search).get("camp");
-  const goAsked = (): void => {
-    if (camped === null) return;
-    if (G.home) go({ to: "camp", of: camped });
-    else window.setTimeout(goAsked, 250);
-  };
-  goAsked();
 
   lookFromOutside({
     town,

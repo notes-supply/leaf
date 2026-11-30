@@ -18,15 +18,15 @@ import { pic } from "./cards.ts";
 import { pageUp } from "./pages.ts";
 
 const LINES: Readonly<Record<NudgeId, string>> = {
-  buy: "Tap a figure here to hire it.",
-  setout: "Only 1 figure can fight in room 1. Hit Set out when ready.",
+  buy: "Tap a figure here to buy it.",
+  setout: "At level 1, only 1 figure can fight. Press Set out when ready.",
   watch: "They fight on their own. Speed up or skip down here.",
-  field: "Drag this figure onto a hex, or tap it then tap the board.",
-  three: "Grab 3 of the same figure to merge them into a 2-star.",
+  field: "Drag this figure onto the board, or tap it then tap a hex.",
+  three: "3 of the same figure merge into a 2-star, and 3 of those make a 3-star.",
   item: "Drag this onto a figure. Any 2 components forge an item.",
-  trait: "That trait is active. Tap its chip to see the bonus.",
-  save: "Save up: every 10 acorns you hold earn 1 bonus acorn each room.",
-  rustle: "Nothing you like? Reroll the stall. Your first 1 each room is free.",
+  trait: "Figures sharing an origin or class switch a trait on. Tap this chip to read it.",
+  save: "Every 10 acorns you hold earn 1 bonus acorn each room.",
+  rustle: "Nothing you want? Reroll the stall. The first reroll each room is free.",
 };
 /** Nudges that only point something out, and go by themselves after this many seconds. */
 const LINGER: Partial<Record<NudgeId, number>> = { watch: 6, three: 9, trait: 9, save: 9 };

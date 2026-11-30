@@ -5,7 +5,7 @@ import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { CAMP_SOUNDS } from "./campsfx.ts";
 import { G, hooks } from "./game.ts";
-import { openGuide, queueGuide } from "./guide.ts";
+import { flushQueuedGuide, openGuide, queueGuide } from "./guide.ts";
 import { TOWN_KEYS } from "./keymap.ts";
 
 /** Makes the town's menu, for as long as `scope` stands; as it opens, the town lets go of what is held (`letGo`). */
@@ -50,6 +50,7 @@ export function startSettings(scope: Scope, letGo: () => void): Menu {
       ],
       opened: (open) => {
         if (open) letGo();
+        else flushQueuedGuide();
       },
     },
     scope,

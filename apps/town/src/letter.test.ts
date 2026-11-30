@@ -41,7 +41,7 @@ describe("the arrival letter", () => {
     expect([l.show, l.title, l.sub]).toEqual([
       true,
       "Welcome to Guild Town",
-      "You made it. Here is what waited for you:",
+      "The redwoods let you through. Here is what waited for you:",
     ]);
     expect(l.lines.map((x) => [x.art, x.text, x.who])).toEqual([
       ["folk", "Tindra left a mushroom by your gate.", ["Tindra"]],

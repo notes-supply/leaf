@@ -151,7 +151,7 @@ function trouble(w: Yard, told: (id: string) => boolean, kept: Kept | null): Nud
   if (!told("short") && power(w).pace < 1)
     return {
       id: "short",
-      text: "Your yard is short on power, so every machine is running slow. Check the power bar up top.",
+      text: "Your yard is using more power than it makes, so every machine slows down. Check the power bar up top for the current speed.",
       x: cx,
       y: cy - 1,
       tool: null,
@@ -165,7 +165,7 @@ function trouble(w: Yard, told: (id: string) => boolean, kept: Kept | null): Nud
   if (stuck < 0) return null;
   return {
     id: "starved",
-    text: "This machine is backed up on 1 item while waiting for the other. Tap it to see what is missing.",
+    text: "This machine is full of 1 item while waiting for another. Tap it to see what is missing.",
     x: stuck % w.land.w,
     y: Math.floor(stuck / w.land.w),
     tool: null,
@@ -216,7 +216,7 @@ export function nudge(
       if (spot)
         return {
           id: "gatherer",
-          text: "Start here. Pick the Gatherer below and drop it on this deadfall.",
+          text: "Start here. Pick the Gatherer below and place it on this deadfall.",
           ...spot,
           tool: GATHERER,
           lasting: true,
@@ -228,7 +228,7 @@ export function nudge(
       if (to >= 0 && empty(to))
         return {
           id: "mill",
-          text: "Place a Mill right here where the Gatherer outputs. It saws deadfall into planks.",
+          text: "Place a Mill right here in front of the Gatherer. It saws deadfall into planks.",
           x: to % w.land.w,
           y: Math.floor(to / w.land.w),
           tool: MILL,
@@ -252,7 +252,7 @@ export function nudge(
     if ((w.depot[PLANKS] ?? 0) > 0 && !told("planks"))
       return {
         id: "planks",
-        text: "Planks are rolling in. Cinfy needs 12 for the Treasury floor, and the bar up top tracks your progress.",
+        text: "Planks are rolling in. Cinfy needs 12 for the Treasury floor before the creaking drives him up a redwood. Watch the bar up top.",
         x: cx,
         y: cy - 1,
         tool: null,
@@ -272,7 +272,7 @@ export function nudge(
         if (refusal(w, PYLON, x, y, Infinity) === null)
           return {
             id: "pylon",
-            text: "Machines only run on lit tiles, and that ore is in the dark. Place a Pylon here to bring power out to it.",
+            text: "Machines only run on lit tiles, and ore and stone sit in the dark. Place a Pylon here to light the tiles around it.",
             x,
             y,
             tool: PYLON,
@@ -294,7 +294,7 @@ export function nudge(
     if (spot)
       return {
         id: "bench",
-        text: "A Bench combines 2 items into 1. It takes belts at its back and both sides, so feed planks into one side and ingots into another.",
+        text: "A Bench combines 2 different items into 1. It takes items at its back and both sides, so bring planks in on one side and ingots on another.",
         ...spot,
         tool: BENCH,
         lasting: true,
@@ -305,7 +305,7 @@ export function nudge(
   if (!told("grades") && at.hand !== null && isGraded(at.hand) && highest(w.open, at.hand) > 1)
     return {
       id: "grades",
-      text: `Pick a higher grade here${finger ? "" : orPress("grade")}.`,
+      text: `Choose which grade to build here${finger ? "" : orPress("grade")}.`,
       x: cx,
       y: cy - 1,
       tool: null,
@@ -318,7 +318,7 @@ export function nudge(
   if (!told("numbers") && (isMaker(picked) || picked === GATHERING) && counted(w))
     return {
       id: "numbers",
-      text: "Check the rates on this card to see how many machines you need feeding it.",
+      text: "This card shows what the machine makes and needs each minute, so you can count how many machines should feed it.",
       x: at.picked % w.land.w,
       y: Math.floor(at.picked / w.land.w),
       tool: null,
@@ -329,7 +329,7 @@ export function nudge(
   if (!told("first") && putsFirst(picked) && locked(w.open, { first: true }) === null)
     return {
       id: "first",
-      text: "Tap an output until it says First. Items take that path first, and overflow goes to the rest.",
+      text: "Press a way until it says First. Items take that path while it has room, and the rest go to the other ways.",
       x: at.picked % w.land.w,
       y: Math.floor(at.picked / w.land.w),
       tool: null,
@@ -340,7 +340,7 @@ export function nudge(
   if (w.open.board && !told("board"))
     return {
       id: "board",
-      text: "Side orders are open. Fill one with items, then turn it in under Orders for extra Coins.",
+      text: "Side orders are open. Fill one with items, then press Hand over in Orders for extra Coins.",
       x: cx + 1,
       y: cy,
       tool: null,
@@ -355,7 +355,7 @@ export function nudge(
     return {
       id: "tier",
       text: inTier.some((g) => g.kind === "project")
-        ? `Open Tier ${w.open.tier} here to pick your next project and unlock new gear.`
+        ? `Open Tier ${w.open.tier} here to pick a project. Each one unlocks something new for the yard.`
         : `Open Tier ${w.open.tier} here to see what the commission still needs.`,
       x: cx,
       y: cy - 1,
@@ -370,7 +370,7 @@ export function nudge(
     if (has(w, STUDY) < 0 && !told("study") && folio !== undefined)
       return {
         id: "study",
-        text: `Build a Study and belt in folios: ${recipeSays(folio).replace(/^A /, "a ")}`,
+        text: `Build a Study and bring it folios: ${recipeSays(folio).replace(/^A /, "a ")}`,
         x: cx,
         y: cy - 1,
         tool: STUDY,
@@ -381,7 +381,7 @@ export function nudge(
     if (has(w, STUDY) >= 0 && w.line.length === 0 && open && !told("research"))
       return {
         id: "research",
-        text: "Pick what your Study researches here.",
+        text: "Choose what your Study researches here.",
         x: cx,
         y: cy - 1,
         tool: null,
@@ -395,7 +395,7 @@ export function nudge(
   if (!told("select") && locked(w.open, { use: "select" }) === null && pieces > 60)
     return {
       id: "select",
-      text: "Use Select to move, copy or clear chunks of your yard at once, or save them as a blueprint.",
+      text: "Use Select to move, copy or remove a group of pieces at once, or save them as a blueprint.",
       x: cx,
       y: cy - 1,
       tool: "select",

@@ -52,7 +52,7 @@ export function compose(arrival: Arrival, news: readonly AwayLine[], extra: read
     show: arrival.first || arrival.newDay || news.some((l) => l.got !== undefined),
     title: arrival.first ? "Welcome to Guild Town" : "Welcome back",
     sub: arrival.first
-      ? "You made it. Here is what waited for you:"
+      ? "The redwoods let you through. Here is what waited for you:"
       : `Gone ${span(arrival.away / 60_000)}. Meanwhile:`,
     lines,
   };

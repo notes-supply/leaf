@@ -313,17 +313,20 @@ function almanac(): HTMLElement {
 // ---------- how to play ----------
 
 const HOW: readonly (readonly [() => HTMLCanvasElement, string])[] = [
-  [() => glyph("acorn"), "Spend acorns at the stall to hire figures. Drag them to a hex, or tap one then tap a hex."],
-  [() => glyph("figure"), "Your level sets how many fight at once. Extras wait on the bench to cheer."],
-  [() => glyph("up"), "3 copies of a figure merge into a 2-star. Combine 3 of those for a big 3-star."],
-  [() => glyph("book"), "Match origins or classes to activate traits. The side chips show how close each one is."],
+  [() => glyph("acorn"), "Buy figures at the stall with acorns. Drag them onto a hex, or tap one then tap a hex."],
+  [() => glyph("figure"), "Your level sets how many fight at once. Extras wait on the bench and judge your plans."],
+  [() => glyph("up"), "3 of the same figure merge into a 2-star. 3 of those merge into a 3-star."],
+  [
+    () => glyph("book"),
+    "Figures that share an origin or class switch a trait on. The side chips show how close each one is.",
+  ],
   [
     () => glyph("swords"),
-    `Hit Set out and they fight on their own. Keep 1 standing to win. After ${FIGHT.dusk} s, dusk deals ${FIGHT.duskGrows}% health and adds ${FIGHT.duskGrows}% each second. At ${FIGHT.cap} s, it is a draw.`,
+    `Press Set out and they fight on their own. Keep 1 standing to win. After ${FIGHT.dusk} s, dusk deals ${FIGHT.duskGrows}% health and adds ${FIGHT.duskGrows}% each second. At ${FIGHT.cap} s, it is a draw.`,
   ],
   [
     () => traitIcon("bulwark"),
-    "Figures hit the nearest foe. Tanks feel 1 hex closer to pull aggro, assassins 1 hex further.",
+    "Figures attack the nearest enemy. Enemies treat tanks as 1 hex nearer and assassins as 1 hex further.",
   ],
   [
     () => glyph("door"),
@@ -331,7 +334,7 @@ const HOW: readonly (readonly [() => HTMLCanvasElement, string])[] = [
   ],
   [
     () => glyph("pin"),
-    `Every ${ECONOMY.interestPer} saved acorns pay 1 bonus acorn each room. Use Hold to freeze the stall.`,
+    `Every ${ECONOMY.interestPer} saved acorns earn 1 bonus acorn each room. Hold freezes the stall.`,
   ],
   [() => glyph("brush"), "Any 2 components forge an item, on a figure or the rack. Drag 1 onto another, or tap both."],
   [() => glyph("help"), "Hover anything to preview its card, or tap to pin it. Tap names inside to jump to theirs."],
@@ -342,7 +345,13 @@ function howto(): HTMLElement {
   add(paper, el("div", "k-row", {}, el("h1", "k-title big k-grow", { text: "How to play" }), close()));
   for (const [sign, text] of HOW)
     add(paper, el("div", "k-row line", {}, pic(sign(), 2), el("span", "k-grow k-read", { text })));
-  add(paper, el("hr", ""), el("i", "k-read", { text: "Solo rooms have no timer. Plan for as long as you like." }));
+  add(
+    paper,
+    el("hr", ""),
+    el("i", "k-read", {
+      text: "Solo rooms have no timer. Take all the time you need. The gnats are not going anywhere.",
+    }),
+  );
   return paper;
 }
 

@@ -130,13 +130,11 @@ function finishArrival(view: ReturnType<typeof kept>, showLetter: boolean, playe
   G.home = true;
   beginEvents();
   twinkleAll();
-  const greet = view.arrival.first ? "Welcome to Guild Town." : showLetter ? "Good to have you back." : "Back again.";
+  const returning = showLetter ? "You are home." : "Back again.";
+  const greet = view.arrival.first ? "Welcome to Guild Town. Mind the crabs." : returning;
   let tries = 0;
   const tellHowMany = (): void => {
-    if (othersInTown() === null && tries++ < 12) {
-      after(0.5, tellHowMany);
-      return;
-    }
+    if (othersInTown() === null && tries++ < 12) return after(0.5, tellHowMany);
     hooks.feed(`${greet} ${inTownLine(othersInTown() ?? 0)}`, "leaf");
   };
   tellHowMany();
@@ -271,7 +269,7 @@ export async function makeTown(
   skin.src = me.skin;
 
   initUI(sprites, campArt);
-  initGuide();
+  initGuide(() => stage.now().at === "playing");
   setFace(openProfile);
 
   initAbout(locate);
@@ -344,6 +342,7 @@ export async function makeTown(
   /** Walks the member to a game's door and on through it (for the Works, to `of`'s yard, if given). */
   function goIn(id: GameId, of?: string): void {
     if (!G.home || door?.phase === "in") return;
+    closeGuide(true);
     if (id === "table") {
       if (player.seat?.at === "table") {
         through(id);
@@ -565,7 +564,7 @@ export async function makeTown(
     },
     // Night falls from about where the gate's stand is.
     nightFrom: 46,
-    putAway: () => undefined,
+    putAway: () => void closeGuide(true),
     putOn(_to, from) {
       if (from === "camp") cameFromCamp();
       flushQueuedGuide();

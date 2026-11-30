@@ -2,14 +2,13 @@
  * The new-player guide for Guild Town: a short, skippable tour of the main places in town, shown
  * once on a player's first arrival and replayable any time from Settings.
  *
- * Existing players are kept from seeing it automatically by checking both the server's own town
- * state (`isNewPlayer`: first arrival, never seen/welcomed, no news cursor, no town/camp activity,
- * and no Works yard or Little Raid postcard on `doors`) and browser storage keyed by the player's
- * id (`town.guide.v1.<id>` via `packages/kit/src/keep.ts`).
+ * Eligibility uses one server truth (`view.arrival.first`, which `packages/town` computes from
+ * `seenAt === 0` and sets to `seenAt > 0` on the player's first `welcome`, never reset across
+ * days) plus a per-player browser marker (`town.guide.v1.<id>` via `packages/kit/src/keep.ts`).
  */
 
 import { DAILY_CHEST } from "@sequoia-leaf/core";
-import { dialog } from "@sequoia-leaf/kit/dialog.ts";
+import { dialog, dialogOpen } from "@sequoia-leaf/kit/dialog.ts";
 import { $, el, icon as glyph, replay, shown } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
@@ -18,7 +17,7 @@ import type { TownView } from "@sequoia-leaf/town";
 import { piece, place } from "@sequoia-leaf/town/map/map.ts";
 import type { PlaceId } from "@sequoia-leaf/town/map/rows.ts";
 
-import { hooks, show } from "./game.ts";
+import { G, hooks, show } from "./game.ts";
 import { closeCard, closePanel, dirtyCovered, slot } from "./hud.ts";
 import { icon } from "./sprites.ts";
 import { props } from "./town.ts";
@@ -50,7 +49,7 @@ export const GUIDE_STEPS: readonly GuideStep[] = [
     id: "works",
     place: "works",
     title: "The Works",
-    text: "Look for the gear sign on the north road. Build belts and machines in your own yard to fill orders and earn Coins.",
+    text: "Look for the gear sign on the north road. Build belts and machines in your own yard to fill orders and earn Coins. The gnomes say it is safe, mostly.",
     at: { x: WORKS.x + 52, y: WORKS.y - 22 },
     ring: place("works").stand,
     fallback: { x: WORKS.x, y: WORKS.y - 54, w: 104, h: 58 },
@@ -59,7 +58,7 @@ export const GUIDE_STEPS: readonly GuideStep[] = [
     id: "raid",
     place: "table",
     title: "The Little Raid",
-    text: "Over on the east side, our auto-battler is carved right into a great stump. Draft figures, stack traits and watch them scrap, solo or with friends.",
+    text: "Over on the east side, our auto-battler is carved right into a great stump. Draft figures, stack traits and watch them scrap, solo or with friends. Splinters are free.",
     at: { x: STUMP.x, y: STUMP.y - 12 },
     ring: place("table").stand,
     fallback: { x: STUMP.x - 24, y: STUMP.y - 36, w: 48, h: 44 },
@@ -104,35 +103,16 @@ export function markGuideSeen(playerId: string): void {
   if (playerId !== "") keepText(guideKey(playerId), "1");
 }
 
-/** The fields of `TownView` needed to decide whether a player is new to Guild Town. */
-export type NewPlayerView = Pick<
-  TownView,
-  "arrival" | "seenAt" | "welcomedDay" | "cursor" | "sightings" | "chestDay" | "camp" | "doors"
->;
+/** The server's first-arrival signal on `TownView`: true only before the player's first `welcome`. */
+export type ArrivalView = Pick<TownView, "arrival">;
 
-/**
- * True only when the server's town state shows no prior Guild Town visit, no town or camp
- * activity, and no Works yard or Little Raid record.
- */
-export function isNewPlayer(view: NewPlayerView): boolean {
-  return (
-    view.arrival.first &&
-    view.seenAt === 0 &&
-    view.welcomedDay < 0 &&
-    view.cursor === null &&
-    view.sightings === 0 &&
-    view.chestDay < 0 &&
-    view.camp.first === "" &&
-    view.camp.greeted === 0 &&
-    view.camp.earned.length === 0 &&
-    view.doors.works === undefined &&
-    view.doors.raid === undefined
-  );
-}
+/** Whether the page URL asks to head straight to a camp (`?camp=...`). */
+export const hasCampLink = (): boolean =>
+  typeof location !== "undefined" && new URLSearchParams(location.search).get("camp") !== null;
 
 /** Whether the guide should open automatically for this player on arrival. */
-export function shouldAutoShowGuide(view: NewPlayerView, playerId: string): boolean {
-  return playerId !== "" && isNewPlayer(view) && !guideSeen(playerId);
+export function shouldAutoShowGuide(view: ArrivalView, playerId: string): boolean {
+  return playerId !== "" && view.arrival.first && !guideSeen(playerId);
 }
 
 // ---------- live guide state ----------
@@ -142,6 +122,8 @@ interface TourState {
   playerId: string;
   release: (() => void) | null;
   pending: boolean;
+  away: number;
+  canOpen: () => boolean;
 }
 
 const tour: TourState = {
@@ -149,7 +131,18 @@ const tour: TourState = {
   playerId: "",
   release: null,
   pending: false,
+  away: 0,
+  canOpen: () => true,
 };
+
+/** Whether the guide may open right now: on the town stage, not heading away, and with no dialog on top. */
+export const canOpenGuide = (): boolean => G.where === "town" && tour.away === 0 && !dialogOpen() && tour.canOpen();
+
+/** Marks a pending navigation away from town (e.g. `?camp=` link or async camp/grove open), closing any active guide. */
+export function setHeadingAway(away: boolean): void {
+  tour.away = Math.max(0, tour.away + (away ? 1 : -1));
+  if (tour.away > 0) closeGuide(true);
+}
 
 /** Whether the town guide is currently open. */
 export const guideActive = (): boolean => tour.step >= 0;
@@ -261,9 +254,10 @@ export function stepGuide(delta: 1 | -1): void {
   renderGuide(delta < 0 ? "back" : "next");
 }
 
-/** Opens the town guide from step 1 (used both on first arrival and from Settings). */
-export function openGuide(playerId = tour.playerId): void {
+/** Opens the town guide from step 1 when in town and no dialog is open; returns whether it opened. */
+export function openGuide(playerId = tour.playerId): boolean {
   if (playerId !== "") tour.playerId = playerId;
+  if (!canOpenGuide()) return false;
   tour.pending = false;
   closePanel();
   closeCard();
@@ -271,10 +265,12 @@ export function openGuide(playerId = tour.playerId): void {
   sfx.open();
   syncWorld(guideStep());
   renderGuide("next");
+  return true;
 }
 
-/** Closes the guide and marks it seen for the current player so it will not auto-show again. */
+/** Closes the guide, unregisters its keyboard layer and clears any queued tour; marks seen if it was active. */
 export function closeGuide(quiet = false): boolean {
+  tour.pending = false;
   if (!guideActive()) return false;
   markGuideSeen(tour.playerId);
   tour.step = -1;
@@ -288,30 +284,31 @@ export function closeGuide(quiet = false): boolean {
 }
 
 /**
- * Starts the guide automatically if this player is new to town; otherwise records their id for
- * later manual replays from Settings.
+ * Starts the guide automatically on a player's first town arrival unless heading elsewhere or a
+ * dialog is open; always records their id for later replays from Settings.
  */
-export function maybeStartGuide(view: NewPlayerView, playerId: string): boolean {
+export function maybeStartGuide(view: ArrivalView, playerId: string): boolean {
   tour.playerId = playerId;
-  if (!shouldAutoShowGuide(view, playerId)) return false;
-  openGuide(playerId);
-  return true;
+  if (!shouldAutoShowGuide(view, playerId) || hasCampLink()) return false;
+  return openGuide(playerId);
 }
 
-/** Queues the guide to open as soon as the player finishes walking back into town from another place. */
+/** Queues the guide to open once back in town with no dialog open. */
 export function queueGuide(): void {
   tour.pending = true;
 }
 
-/** Opens a queued guide once town is on stage again. */
-export function flushQueuedGuide(): void {
-  if (!tour.pending) return;
+/** Opens a queued guide once town is on stage and no dialog is open; stays queued while a dialog is up. */
+export function flushQueuedGuide(): boolean {
+  if (!tour.pending || !canOpenGuide()) return false;
   tour.pending = false;
-  openGuide();
+  return openGuide();
 }
 
-/** Wires the town hook so opening a panel cleanly closes the guide. */
-export function initGuide(): void {
+/** Wires the town hook and optional stage gate so leaving town or opening a panel closes the guide cleanly. */
+export function initGuide(canOpen: () => boolean = () => true): void {
+  tour.canOpen = canOpen;
+  tour.away = 0;
   hooks.closeGuide = () => {
     closeGuide(true);
   };

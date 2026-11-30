@@ -124,7 +124,7 @@ export const NODES: readonly NodeInfo[] = [
     kind: "lesson",
     title: "Ingots and bricks",
     from: "Cinfy",
-    say: "Ore and stone sit past the depot's reach. Chain a Pylon out to light those tiles, then send 12 ingots and 12 bricks.",
+    say: "Ore and stone sit past the depot's reach. Place a Pylon to light those tiles, then send 12 ingots and 12 bricks.",
     want: { ingot: 12, brick: 12 },
     pay: 160,
     unlocks: { kinds: ["bench"] },
