@@ -158,10 +158,10 @@ describe("tier 7's tables", () => {
     const order = Array.from({ length: 400 }, () => F.fresh(y, 3)).find(
       (o) => (o.want[dish] ?? 0) > 0 && F.ALL_ITEMS.every((n) => n === dish || (o.want[n] ?? 0) === 0),
     );
-    // Its work is the board's 6,000 and 3,000 a tier, 30,000 at tier 8, at the deepest things' share of
-    // 0.4, give or take a fifth: 7 to 11 dishes of 1,340 ticks each (18 to 27 at a whole share).
+    // Its work is the board's tier 8 budget (90,000) at the deepest things' share of 0.4, give or
+    // take a fifth: 20 to 35 dishes of 1,340 ticks each (54 to 81 at a whole share).
     const n = order?.want[dish] ?? 0;
-    expect([n >= 7 && n <= 11, F.workOf(dish)]).toEqual([true, 1340]);
+    expect([n >= 20 && n <= 35, F.workOf(dish)]).toEqual([true, 1340]);
   });
 
   test("the board asks for nothing of star crystal where the yard owns no tile of it: a grower needs some to begin", () => {

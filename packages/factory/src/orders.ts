@@ -13,6 +13,7 @@
  * of it in time to put it on its own board.
  */
 import { ASKS } from "./content/asks.ts";
+import { DEPOT_SCALE_TIER } from "./content/items.ts";
 import { NODES, QUEUE } from "./content/nodes.ts";
 import { LINE } from "./content/research.ts";
 import type { Land } from "./land.ts";
@@ -20,6 +21,7 @@ import {
   ALL_GOALS,
   ALL_ITEMS,
   ARRIVAL,
+  DEPOT_SHARE,
   type Goal,
   goalNamed,
   GOALS,
@@ -46,8 +48,12 @@ import {
 } from "./tables.ts";
 import { type Counts, counts, hold, reopen, type Standing, type Yard } from "./yard.ts";
 
-/** How big a standing order is, in ticks of work: at first, and more for each tier open beyond the first. */
+/** How big a standing order is, in ticks of work, and how much it scales in later tiers. */
 const ORDER_WORK = { first: 6000, tier: 3000, deepest: 0.4, ground: 0.3 } as const;
+/** Ticks of work in a standing order by tier: linear through tier 4, then scaling up with late-game yards. */
+export const ORDER_BUDGET = [6000, 9000, 12000, 15000, 18000, 27000, 40000, 60000, 90000] as const;
+/** Payout multiplier on standing orders by tier: 1x through tier 3, rising from tier 4 for late-game land and upgrades. */
+export const ORDER_PAY = [1, 1, 1, 1, 6, 12, 20, 35, 60] as const;
 /** Ticks between free swaps: ten minutes of the yard's time. */
 export const SWAP_EVERY = 6000;
 /** Ticks an order hangs on the board before it counts: five seconds, longer than Leaf takes to answer. */
@@ -57,6 +63,11 @@ export const ORDER_TOLD = 600;
 /** Whether an order counts at a tick: the depot gives to it, and the check mixes it in. */
 export const counting = (order: Standing, tick: number): boolean => tick >= order.starts;
 const WORTH = ITEM_INFO.map((i) => i?.worth ?? 0);
+const ARRIVAL_EARLY = ITEM_INFO.map((i) => Math.round((i?.worth ?? 0) * MILLI * DEPOT_SHARE));
+
+/** What the depot pays on arrival for one of `thing` at `tier`, in thousandths of a Coin (flat 1% in tiers 0..3, step-scaled from tier 4). */
+export const arrivalOf = (thing: number, tier: number): number =>
+  (tier >= DEPOT_SCALE_TIER ? ARRIVAL[thing] : ARRIVAL_EARLY[thing]) ?? 0;
 
 /** Whether everything an order or a goal wants has come in. */
 export function isFilled(want: Counts, filled: Counts): boolean {
@@ -68,7 +79,7 @@ export function isFilled(want: Counts, filled: Counts): boolean {
 export function deliver(y: Yard, thing: number, n: number): void {
   if (n <= 0) return;
   y.depot[thing] = (y.depot[thing] ?? 0) + n;
-  const coins = (ARRIVAL[thing] ?? 0) * n;
+  const coins = arrivalOf(thing, y.open.tier) * n;
   y.till += coins;
   y.sold += coins;
   let left = n;
@@ -340,29 +351,57 @@ const PLANK = item("plank");
 /** How many machines deep a thing is. */
 const step = (k: Item): number => ITEM_INFO[k]?.step ?? 0;
 
+function orderPool(y: Yard): Item[] {
+  const all = askable(y);
+  const tier = y.open.tier;
+  if (tier >= 4) {
+    const deep = all.filter((k) => step(k) >= 2);
+    if (deep.length > 0) return deep;
+  }
+  if (tier >= 2) {
+    const made = all.filter((k) => step(k) > 0);
+    if (made.length > 0) return made;
+  }
+  return all;
+}
+
+function pickOrderItem(
+  pool: readonly Item[],
+  taken: Uint8Array,
+  tier: number,
+  not: Item | null,
+  roll: () => number,
+): Item | null {
+  const weights = pool.map((k) => {
+    if (k === not) return 0;
+    const s = step(k);
+    return (tier >= 4 ? 0.4 + s * s : 0.4 + s) * (taken[k] === 1 ? 0.15 : 1);
+  });
+  let at = roll() * weights.reduce((a, b) => a + b, 0);
+  for (const [n, k] of pool.entries()) {
+    at -= weights[n] ?? 0;
+    if (at < 0) return k;
+  }
+  return pool.find((k) => k !== not) ?? null;
+}
+
+function orderPay(worth: number, tier: number, pair: boolean, roll: number): number {
+  const mult = ORDER_PAY[tier] ?? ORDER_PAY[ORDER_PAY.length - 1] ?? 1;
+  return Math.max(5, Math.round((worth * mult * (pair ? 1.15 : 1) * (0.9 + roll * 0.2)) / 5) * 5);
+}
+
 /** The next standing order, drawn from the yard's seed and how many orders the board has shown before. */
 export function fresh(y: Yard, seed: number): Standing {
   const id = y.serial++;
   const roll = dice(Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) + Math.imul(id + 1, 0xc2b2ae35));
-  // From tier 2 the board asks for nothing straight off the ground, unless that is all it could ask for.
-  const all = askable(y);
-  const made = y.open.tier >= 2 ? all.filter((k) => step(k) > 0) : all;
-  const pool = made.length > 0 ? made : all;
+  const tier = y.open.tier;
+  const pool = orderPool(y);
   const taken = new Uint8Array(ITEM_COUNT);
   for (const o of y.board) for (const k of ALL_ITEMS) if ((o.want[k] ?? 0) > 0) taken[k] = 1;
-  // Things from deeper in the yard are asked for more often, and what is already on the board less.
-  const pick = (not: Item | null): Item | null => {
-    const weights = pool.map((k) => (k === not ? 0 : (0.4 + step(k)) * (taken[k] === 1 ? 0.15 : 1)));
-    let at = roll() * weights.reduce((a, b) => a + b, 0);
-    for (const [n, k] of pool.entries()) {
-      at -= weights[n] ?? 0;
-      if (at < 0) return k;
-    }
-    return pool.find((k) => k !== not) ?? null;
-  };
-  const first = pick(null) ?? PLANK;
-  const second = pool.length > 2 && roll() < 0.35 ? pick(first) : null;
-  const budget = (ORDER_WORK.first + ORDER_WORK.tier * y.open.tier) * (second === null ? 1 : 0.6);
+  const first = pickOrderItem(pool, taken, tier, null, roll) ?? PLANK;
+  const second = pool.length > 2 && roll() < 0.35 ? pickOrderItem(pool, taken, tier, first, roll) : null;
+  const baseBudget = ORDER_BUDGET[tier] ?? ORDER_WORK.first + ORDER_WORK.tier * tier;
+  const budget = baseBudget * (second === null ? 1 : 0.6);
   const want = counts();
   let worth = 0;
   const items = second === null ? [first] : [first, second];
@@ -374,7 +413,7 @@ export function fresh(y: Yard, seed: number): Standing {
   }
   const asks = ASKS[itemName(first)] ?? [];
   const ask = asks[Math.floor(roll() * asks.length)] ?? { from: "The guild", line: "" };
-  const pay = Math.max(5, Math.round((worth * (second === null ? 1 : 1.15) * (0.9 + roll() * 0.2)) / 5) * 5);
+  const pay = orderPay(worth, tier, second !== null, roll());
   const title = titled(items, ask.from);
   return { id, title, from: ask.from, line: ask.line, want, pay, filled: counts(), starts: y.tick + ORDER_WAITS };
 }

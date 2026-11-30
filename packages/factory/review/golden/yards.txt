@@ -4,11 +4,11 @@ yard short | tier 0, 43 pieces, 3 goals done, 1384 delivered, 505 Coins earned, 
 yard mid | tier 2, 44 pieces, 10 goals done, 2277 delivered, 2514 Coins earned, 6 in the till | start 4c581a6dbd12 end a9728c31f627
 yard hall | tier 3, 44 pieces, 18 goals done, 4451 delivered, 5529 Coins earned, 3021 in the till | start 47445855e126 end c5be60d3dd13
 yard study | tier 3, 64 pieces, 19 goals done, 6223 delivered, 5537 Coins earned, 13 in the till | start 0b29a46b2c8a end 0f6bb4863577
-yard gate | tier 4, 67 pieces, 29 goals done, 68616 delivered, 10818 Coins earned, 7 in the till | start 2e25611628d1 end 1654b3eee4d8
+yard gate | tier 4, 67 pieces, 29 goals done, 68616 delivered, 10826 Coins earned, 15 in the till | start 5bcc1e9e4bd4 end 26eaaa978df4
 yard large | tier 3, 494 pieces, 18 goals done, 3116 delivered, 5523 Coins earned, 0 in the till | start 68d9f55e695b end a3f5fc416b02
 yard tier 1 | tier 1, 12 pieces, 4 goals done, 876 delivered, 1 Coins earned, 1 in the till | start d025f564e9d4 end d2a1d06f40b3
-yard junctions | tier 5, 51 pieces, 56 goals done, 2384 delivered, 5 Coins earned, 5 in the till | start 1fd6f9abeef2 end 7103797d80d6
-yard townlight | tier 5, 791 pieces, 64 goals done, 2952 delivered, 57 Coins earned, 57 in the till | start 0c8ded7f0b3e end 34156dcbcd25
-yard townlight without slag | tier 5, 577 pieces, 64 goals done, 30 delivered, 4 Coins earned, 4 in the till | start 153f4a801999 end 1449d8004f22
-yard roadbed | tier 6, 336 pieces, 87 goals done, 1399 delivered, 27 Coins earned, 27 in the till | start 31450dfaba12 end 315fefb83718
-yard roadbed without cracking | tier 6, 305 pieces, 87 goals done, 1194 delivered, 23 Coins earned, 23 in the till | start b353c90c0a86 end 12cae8d2354c
+yard junctions | tier 5, 51 pieces, 56 goals done, 2384 delivered, 11 Coins earned, 11 in the till | start 8699df7c0d55 end 2da0e75a0670
+yard townlight | tier 5, 791 pieces, 64 goals done, 2952 delivered, 2989 Coins earned, 2989 in the till | start 7ca9cd69fb31 end a1e7ea0a588a
+yard townlight without slag | tier 5, 577 pieces, 64 goals done, 30 delivered, 310 Coins earned, 310 in the till | start c25430c575ac end 727b2c3a96ea
+yard roadbed | tier 6, 336 pieces, 87 goals done, 1399 delivered, 516 Coins earned, 516 in the till | start 45fdaed26370 end 4e09facddcb9
+yard roadbed without cracking | tier 6, 305 pieces, 87 goals done, 1194 delivered, 505 Coins earned, 505 in the till | start 71e5d2845f5a end 90dddf4bb447

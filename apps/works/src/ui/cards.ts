@@ -24,7 +24,6 @@
  */
 import {
   type Act,
-  DEPOT_SHARE,
   drawnAt,
   FIXED,
   GIVES,
@@ -102,6 +101,8 @@ export interface Named {
 export interface ItemPrint {
   readonly card: "item";
   readonly item: Item;
+  /** Coins paid by the depot on arrival at the yard's current tier (`arrivalOf`). */
+  readonly depotPay: number;
   /** Why the yard may not make it yet, or nothing. */
   readonly lock: string | null;
   /** For a thing from the ground: each plot it lies in, how many tiles of it, and whether the plot is the yard's. */
@@ -179,6 +180,8 @@ export interface StandingPrint extends SorterPrint {
   readonly open: boolean;
   /** For the depot: the tier whose screen is there, or nothing. */
   readonly tier: number | null;
+  /** The yard's current tier, even when the tier screen is hidden (such as during a visit). */
+  readonly yardTier: number;
   /**
    * The tips of its buttons, each with its key as the player's keyboard calls it where it has one
    * (`keymap.ts`): Another's only where it can be picked up as the tool in hand.
@@ -354,8 +357,8 @@ function itemCard(art: Art, p: ItemPrint): Description {
     aside: amount("coin", exact(info?.worth ?? 0)),
     stats: [
       { label: "Step", value: String(info?.step ?? 0) },
-      { label: "Orders pay", value: exact(info?.worth ?? 0) },
-      { label: "Depot pays", value: exact((info?.worth ?? 0) * DEPOT_SHARE) },
+      { label: "Base worth", value: exact(info?.worth ?? 0) },
+      { label: "Depot pays", value: exact(p.depotPay) },
     ],
     blocks: [...(ground ? [{ title: ground[0], body: ground[1] }] : []), ...(p.lock ? [{ body: `${p.lock}.` }] : [])],
     rows,

@@ -94,10 +94,28 @@ describe("whole numbers", () => {
     expect(worked(full.y, full.r, 100)).toBe(100);
   });
 
-  test("Coins are whole thousandths: the depot pays a hundredth of a thing's worth on arrival, and the till pays in whole Coins", () => {
+  test("Coins are whole thousandths: the depot pays flat 1% in tiers 0..3 and step-scaled shares from tier 4", () => {
     const y = delivering();
-    const came = F.ALL_ITEMS.reduce((sum, n) => sum + (y.depot[n] ?? 0) * (F.ARRIVAL[n] ?? 0), 0);
-    expect(F.ARRIVAL[F.item("plank")]).toBe(3);
+    const came = F.ALL_ITEMS.reduce((sum, n) => sum + (y.depot[n] ?? 0) * F.arrivalOf(n, y.open.tier), 0);
+    expect(F.arrivalOf(F.item("plank"), 3)).toBe(3);
+    expect(F.arrivalOf(F.item("plank"), 4)).toBe(3);
+    expect(F.arrivalOf(F.item("gear"), 3)).toBe(10);
+    expect(F.arrivalOf(F.item("gear"), 4)).toBe(40);
+    expect(F.arrivalOf(F.item("engine"), 3)).toBe(30);
+    expect(F.arrivalOf(F.item("engine"), 4)).toBe(360);
+    expect(F.arrivalOf(F.item("beacon"), 3)).toBe(240);
+    expect(F.arrivalOf(F.item("beacon"), 4)).toBe(6_000);
+    expect(F.arrivalOf(F.item("telegraph"), 4)).toBe(11_250);
+    expect(F.arrivalOf(F.item("dish"), 4)).toBe(64_000);
+    // Live delivery across the tier 3 -> 4 boundary matches arrivalOf exactly.
+    const t3 = F.create({ seed: 1, tier: 3 });
+    const t4 = F.create({ seed: 1, tier: 4 });
+    for (const name of ["plank", "gear", "engine", "beacon"] as const) {
+      F.deliver(t3, F.item(name), 1);
+      F.deliver(t4, F.item(name), 1);
+    }
+    expect(t3.till).toBe(3 + 10 + 30 + 240);
+    expect(t4.till).toBe(3 + 40 + 360 + 6_000);
     expect(y.till).toBe(came);
     const coins = F.collect(y);
     expect(coins).toBe(Math.floor(came / F.MILLI));

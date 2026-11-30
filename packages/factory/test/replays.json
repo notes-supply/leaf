@@ -60,14 +60,14 @@
     "4803956999d045bd"
   ],
   "staged gate": [
-    "ccd5ae1fd60f90de",
-    "55b1952e1ae659c6",
-    "1897795613f5e3f0",
-    "781be4d197478aa6",
-    "922e9d8de8bbacd9",
-    "9e668a759ba71c27",
-    "8d4f5d09f7ea87af",
-    "25a6ac63445f9dfe"
+    "c1deea5607de31dd",
+    "18bce532f5ababbe",
+    "d7cc060add4d9552",
+    "92d42b96b0642bae",
+    "2a74234de879eed2",
+    "6970d91423fe724b",
+    "bcf91bd370ed489d",
+    "1efe0e8e15897b99"
   ],
   "staged large": [
     "f1dc5a7bce822f46",
@@ -120,14 +120,14 @@
     "62a5fdf126c2d534"
   ],
   "save v7-gate": [
-    "658f847a61c98e72",
-    "526e0e804c631147",
-    "df3b33a2d521dd69",
-    "a97153fb36685df7",
-    "7023507089c51e3d",
-    "5e5d5ebb50111650",
-    "8d3b02d9a04d34c4",
-    "2893eac4d2ceaa88"
+    "78a4087c4a8b85ae",
+    "cd4a0b34aebaab6a",
+    "bbf86e986905a1d7",
+    "b6004d37575309cb",
+    "6cdb0ea51776229b",
+    "e1e605aef3669bc7",
+    "b837e99fb0bd5708",
+    "9409ff419682f862"
   ],
   "save v6-mid": [
     "aaf652a566d39f1e",
@@ -150,34 +150,34 @@
     "bc24b8bed5207496"
   ],
   "delivering": [
-    "21d6d56c5b3f5c1b",
-    "294254eb900b08af",
-    "0a389d525cd9bd73",
-    "e343670095aa3914",
-    "22bab37163bd3fdc",
-    "a2141a9c8f455a9e",
-    "034f037c737a168f",
-    "90bc96f8c3078b60"
+    "152904c914352b88",
+    "3be81cbd928d8512",
+    "7a7c02c4d10352d5",
+    "5968e4f078027805",
+    "e4385688a516e0c4",
+    "db344b1c358afab9",
+    "ee01e3c48783ceb0",
+    "e12e2abbf3c15336"
   ],
   "generated": [
-    "7231ba07427635cb",
-    "c2778eae9107fa3b",
-    "e3ba699ca3969106",
-    "88bd31efc58cd3a0",
-    "36cf84c6e4823323",
-    "44f5432319e597b4",
-    "4e91a77d8e70975b",
-    "696df11186c3f3a7"
+    "d24e4f0deddf9f4c",
+    "b6037c35e42406b3",
+    "ff72032982119bcc",
+    "f1fb2706c6832167",
+    "0311da2a9bc5e8b5",
+    "69ffb457daa2bad1",
+    "a0abba4466b91ed2",
+    "34b0bd00e367a2c3"
   ],
   "junctions": [
-    "5e233a24bdf5eca0",
-    "b610b007ee211fc3",
-    "36dbf3d22a7a42a9",
-    "b5d89710ac744466",
-    "0e653f3a506d3c8d",
-    "d33d2b32c7c033aa",
-    "bd45a1b62da816e5",
-    "4e559d496f5d29cc"
+    "dec9d7eca852c27c",
+    "9d694465f6849b97",
+    "de9780e107681947",
+    "1c37270dcd402b63",
+    "73454f7460289b1b",
+    "bdb4db4eadaa036d",
+    "e7f63360b9206073",
+    "0847dfb78da24c65"
   ],
   "random play, a new yard": [
     "416b560e7267c3de",
@@ -200,44 +200,44 @@
     "a9611a59c7586dba"
   ],
   "random play, tier 4 done": [
-    "abb257c3537fc0f8",
-    "900081d20d20b9bc",
-    "30d973a84617918c",
-    "525c96317af8a381",
-    "455c9d0c1d2ff969",
-    "f9869a8701129d98",
-    "0eec941cef9eb2b2",
-    "c64a1e89d4dea742"
+    "f8636590706b9275",
+    "8f8d23caa185cc96",
+    "dc305cbfad8a1a01",
+    "c8d0d38f5ed67002",
+    "634b20a623b3bdd4",
+    "dcc36fa599c42236",
+    "a64ef2144ddc5f6a",
+    "d7d763311f8b62a6"
   ],
   "random play, tier 5's research done": [
-    "3b2b0c274b2b5aee",
-    "c3ce7f54e0a0d32f",
-    "dfc56436f746a90a",
-    "6a6185940892a2d6",
-    "45f234d9440c30d9",
-    "b18f44a1b7b8f6de",
-    "443de945804735de",
-    "1399482815de9cd0"
+    "71c15949b2b6cc58",
+    "575d3e6f1c9f56f9",
+    "0eeea80d0c10d92d",
+    "494516d3920b3b0a",
+    "1f59eb6232fcd4c9",
+    "6a00ef3777461bec",
+    "110ab3bbbef93867",
+    "f74546562ea92915"
   ],
   "random play, the delivering yard with its board filled": [
-    "b999f63833e9dc15",
-    "0b116983a275866e",
-    "60d9a81aa790e49b",
-    "c4516b4fd5001d8a",
-    "4cd1cd7209ee3995",
-    "68071635368982bd",
-    "2b379231a74b9d5c",
-    "6d86ece7f5fc9ec0"
+    "eb0939c8f32c8683",
+    "4aac09ebecb6ba2d",
+    "d36b4ce24bf487cd",
+    "c806b70f56907ca5",
+    "58a763a338b6801f",
+    "6da9f1df307e9924",
+    "c9962f16d32fdf1f",
+    "ac846dfb291f6934"
   ],
   "random play, the generated yard": [
-    "3e81605b8984aa01",
-    "0fd565534c336851",
-    "2163f67f3404ebb2",
-    "c647eb505d25fc50",
-    "8d9427ced8870b8e",
-    "51f39e240c478d3d",
-    "0c8ed1eacc73d1f7",
-    "ebb20853ab186531"
+    "b915be86324dd1ef",
+    "93a2216c6d6afb54",
+    "d9b672c97c7df598",
+    "ca2117f43c418b61",
+    "5e0145610a21e8fc",
+    "4a41326b9a134816",
+    "8a5c320957d284f3",
+    "0c8254923ccc591c"
   ],
   "the largest staged yard, tended in slices": [
     "e57950e1fa03a4e9",
