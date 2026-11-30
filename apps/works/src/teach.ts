@@ -252,7 +252,7 @@ export function nudge(
     if ((w.depot[PLANKS] ?? 0) > 0 && !told("planks"))
       return {
         id: "planks",
-        text: "Planks are rolling in. Cinfy needs 12 for the Treasury floor before the creaking drives him up a redwood. Watch the bar up top.",
+        text: "Planks are rolling in. Cinfy needs 12 for the Treasury floor before the creaking drives her up a redwood. Watch the bar up top.",
         x: cx,
         y: cy - 1,
         tool: null,
