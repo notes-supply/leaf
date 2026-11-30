@@ -77,6 +77,30 @@ export const playingCard = (
   components: [{ type: 1, components: [{ type: 2, style: 3, label: "Play", custom_id: JOIN_BUTTON }] }],
 });
 
+/**
+ * A card's counts again (`card`, as it reads now) put on its message (`message`, its address) every
+ * 30 seconds from its post, 28 times: a fixed beat, so that slow edits never push the last past
+ * Discord's 15 minutes. A refused edit is logged, and the next goes as planned.
+ */
+const recounts = <E, R>(client: HttpClient.HttpClient, message: string, card: Effect.Effect<unknown, E, R>) => {
+  const recount = card.pipe(
+    Effect.flatMap((body) =>
+      client.execute(HttpClientRequest.patch(message).pipe(HttpClientRequest.bodyJsonUnsafe(body))),
+    ),
+    Effect.timeout(Duration.seconds(10)),
+    Effect.flatMap((edited) =>
+      edited.status < 300
+        ? Effect.void
+        : Effect.logInfo("discord_card_edit_refused").pipe(Effect.annotateLogs({ status: edited.status })),
+    ),
+    Effect.ignore,
+  );
+  return Effect.delay(
+    Effect.repeat(recount, { schedule: Schedule.fixed(COUNT_EVERY), times: COUNTS - 1 }),
+    COUNT_EVERY,
+  );
+};
+
 /** Leaf's application, of what the card reads: its id and icon. */
 const App = Schema.Struct({ id: Schema.String, icon: Schema.NullOr(Schema.String) });
 /** A message Discord posted, of what Leaf reads: its id, to edit it. */
@@ -181,26 +205,9 @@ export class Interactions extends Context.Service<
             yield* Effect.logInfo("discord_card_refused").pipe(Effect.annotateLogs({ status: posted.status }));
             return;
           }
-          // Counted again every 30 seconds from the post while Discord lets the card be edited; a refused
-          // edit is logged, and the next goes as planned.
+          // Counted again while Discord lets the card be edited.
           const { id } = yield* HttpClientResponse.schemaBodyJson(Posted)(posted);
-          const recount = cardNow.pipe(
-            Effect.flatMap((body) =>
-              client.execute(
-                HttpClientRequest.patch(`${webhook}/messages/${id}`).pipe(HttpClientRequest.bodyJsonUnsafe(body)),
-              ),
-            ),
-            Effect.timeout(Duration.seconds(10)),
-            Effect.flatMap((edited) =>
-              edited.status < 300
-                ? Effect.void
-                : Effect.logInfo("discord_card_edit_refused").pipe(Effect.annotateLogs({ status: edited.status })),
-            ),
-            Effect.ignore,
-          );
-          // A fixed beat, so that slow edits never push the last past Discord's 15 minutes.
-          const counts = Effect.repeat(recount, { schedule: Schedule.fixed(COUNT_EVERY), times: COUNTS - 1 });
-          yield* FiberSet.run(counting, Effect.delay(counts, COUNT_EVERY));
+          yield* FiberSet.run(counting, recounts(client, `${webhook}/messages/${id}`, cardNow));
         }).pipe(Effect.catch(() => Effect.logWarning("discord_launch_failed")));
 
       return Interactions.of({
