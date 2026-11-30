@@ -119,6 +119,25 @@ describe("what the board asks for", () => {
     expect(orders.filter((o) => o.line === "").map((o) => o.title)).toEqual([]);
     for (const k of ["timber", "brass"] as const) expect(F.ASKS[k]?.length).toBe(2);
   });
+
+  test("from tier 4, standing orders drop single-machine step 1 clutter and scale payout sharply with tier", () => {
+    const pays = [3, 4, 5, 6, 7, 8].map((tier) => {
+      const y = F.create({ seed: 7, tier });
+      y.plots = F.PLOT_IDS.flatMap((id) => F.plotNamed(id) ?? []);
+      const orders = Array.from({ length: 120 }, () => F.fresh(y, 13));
+      if (tier >= 4) {
+        const shallow = orders.flatMap((o) =>
+          F.ALL_ITEMS.filter((k) => (o.want[k] ?? 0) > 0 && (F.ITEM_INFO[k]?.step ?? 0) < 2),
+        );
+        expect(shallow).toEqual([]);
+      }
+      return orders.reduce((sum, o) => sum + o.pay, 0) / orders.length;
+    });
+    for (let i = 1; i < pays.length; i++) expect(pays[i] ?? 0).toBeGreaterThan((pays[i - 1] ?? 0) * 1.8);
+    expect(pays[1] ?? 0).toBeGreaterThan(1_500);
+    expect(pays[4] ?? 0).toBeGreaterThan(50_000);
+    expect(pays[5] ?? 0).toBeGreaterThan(120_000);
+  });
 });
 
 describe("an order hung", () => {

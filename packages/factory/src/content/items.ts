@@ -18,6 +18,11 @@
  * A new thing goes at the end of the list: a thing riding a belt is kept by its place in it.
  */
 
+/** First tier where depot arrival payouts scale with item depth (`DEPOT_SHARES`); earlier tiers pay flat 1%. */
+export const DEPOT_SCALE_TIER = 4;
+/** The share of a thing's worth the depot pays on arrival from tier 4, by how many machines deep it is (`ItemInfo.step`, 0 to 5). */
+export const DEPOT_SHARES = [0.01, 0.01, 0.04, 0.12, 0.25, 0.4] as const;
+
 export const RAW = ["deadfall", "stone", "ore", "clay", "sand", "resin"] as const;
 export type RawName = (typeof RAW)[number];
 
@@ -90,7 +95,7 @@ export interface ItemInfo {
   readonly many: string;
   /** How many machines deep it is: 0 from the ground, 4 for the two that take the whole yard. */
   readonly step: 0 | 1 | 2 | 3 | 4 | 5;
-  /** What an order pays for one, in Coins. The depot pays a hundredth of it for anything that arrives. */
+  /** What an order pays for one, in Coins. The depot pays a step-scaled share of it on arrival (`DEPOT_SHARES`). */
   readonly worth: number;
   /** A folio, which the Study takes in. */
   readonly folio?: true;
@@ -138,26 +143,26 @@ export const ITEM: Record<ItemName, ItemInfo> = {
   salvage: { name: "Salvage", many: "salvage", step: 0, worth: 0.1 },
   copper: { name: "Copper", many: "copper", step: 1, worth: 0.3, work: 21 },
   slag: { name: "Slag", many: "slag", step: 1, worth: 0, unsold: true, work: 21 },
-  gravel: { name: "Gravel", many: "gravel", step: 2, worth: 0.3 },
-  wire: { name: "Wire", many: "wire", step: 2, worth: 0.5 },
-  coil: { name: "Coil", many: "coils", step: 3, worth: 1.7 },
-  bulb: { name: "Bulb", many: "bulbs", step: 3, worth: 1.2 },
-  spark: { name: "Spark folio", many: "Spark folios", step: 4, worth: 7, folio: true },
-  telegraph: { name: "Telegraph", many: "telegraphs", step: 4, worth: 18 },
-  lights: { name: "String of lights", many: "strings of lights", step: 4, worth: 21 },
+  gravel: { name: "Gravel", many: "gravel", step: 2, worth: 0.6 },
+  wire: { name: "Wire", many: "wire", step: 2, worth: 1 },
+  coil: { name: "Coil", many: "coils", step: 3, worth: 4 },
+  bulb: { name: "Bulb", many: "bulbs", step: 3, worth: 3 },
+  spark: { name: "Spark folio", many: "Spark folios", step: 4, worth: 16, folio: true },
+  telegraph: { name: "Telegraph", many: "telegraphs", step: 4, worth: 45 },
+  lights: { name: "String of lights", many: "strings of lights", step: 4, worth: 52 },
   tar: { name: "Tar", many: "tar", step: 0, worth: 0.1 },
   pitch: { name: "Pitch", many: "pitch", step: 1, worth: 0, unsold: true, work: 20 },
   creosote: { name: "Creosote", many: "creosote", step: 1, worth: 0, unsold: true, work: 20 },
   spirit: { name: "Spirit", many: "spirit", step: 1, worth: 0, unsold: true, work: 20 },
-  tarmac: { name: "Tarmac", many: "tarmac", step: 3, worth: 1.8 },
-  sleeper: { name: "Sleeper", many: "sleepers", step: 2, worth: 2.4 },
-  varnish: { name: "Varnish", many: "varnish", step: 2, worth: 1.7 },
-  crystal: { name: "Star crystal", many: "star crystals", step: 0, worth: 2, work: 150, gather: 1500 },
-  feed: { name: "Crystal feed", many: "crystal feed", step: 2, worth: 1 },
-  lattice: { name: "Lattice", many: "lattices", step: 3, worth: 5 },
-  star: { name: "Star folio", many: "Star folios", step: 4, worth: 12, folio: true },
-  dish: { name: "Dish", many: "dishes", step: 5, worth: 54 },
-  cell: { name: "Cell", many: "cells", step: 3, worth: 4.2 },
+  tarmac: { name: "Tarmac", many: "tarmac", step: 3, worth: 5 },
+  sleeper: { name: "Sleeper", many: "sleepers", step: 2, worth: 7 },
+  varnish: { name: "Varnish", many: "varnish", step: 2, worth: 5 },
+  crystal: { name: "Star crystal", many: "star crystals", step: 0, worth: 6, work: 150, gather: 1500 },
+  feed: { name: "Crystal feed", many: "crystal feed", step: 2, worth: 3 },
+  lattice: { name: "Lattice", many: "lattices", step: 3, worth: 16 },
+  star: { name: "Star folio", many: "Star folios", step: 4, worth: 36, folio: true },
+  dish: { name: "Dish", many: "dishes", step: 5, worth: 160 },
+  cell: { name: "Cell", many: "cells", step: 3, worth: 14 },
   charged1: {
     name: "Charged cell, 1 bar",
     many: "charged cells with 1 bar",
@@ -182,8 +187,8 @@ export const ITEM: Record<ItemName, ItemInfo> = {
     unsold: true,
     work: 293,
   },
-  hull: { name: "Hull section", many: "hull sections", step: 3, worth: 4.4 },
-  fuel: { name: "Rocket fuel", many: "rocket fuel", step: 2, worth: 2 },
+  hull: { name: "Hull section", many: "hull sections", step: 3, worth: 16 },
+  fuel: { name: "Rocket fuel", many: "rocket fuel", step: 2, worth: 8 },
   testrocket: { name: "Test rocket", many: "test rockets", step: 5, worth: 2400, noAsk: true, work: 59060 },
   rocket: { name: "Rocket", many: "rockets", step: 5, worth: 30000, noAsk: true, work: 739400 },
   heavyrocket: { name: "Heavy rocket", many: "heavy rockets", step: 5, worth: 70000, noAsk: true, work: 1724500 },

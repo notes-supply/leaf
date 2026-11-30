@@ -270,6 +270,7 @@ describe("what Leaf sends the page, read back", () => {
     expect(notes).toEqual([{ kind: "done", goal: "planks", title: "Planks for the Treasury", pay: 80 }]);
 
     const board = delivering(5);
+    board.hand = -1;
     board.at = at0;
     const first = board.board[0];
     if (!first) throw new Error("no board");
