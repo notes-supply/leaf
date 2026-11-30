@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { type PlayerId, playerId } from "@sequoia-leaf/core";
 import { Effect, Schema } from "effect";
 
-import { type Here, hereFrom } from "../src/activity/here.ts";
+import { type Here, hereFrom, PRESENT_FOR_MS } from "../src/activity/here.ts";
 import { Visits } from "../src/activity/visits.ts";
 import { PlayerUuid } from "../src/wire.ts";
 import { asPage, type Backend, DAY, fakeBackend, HOUR, MINUTE, noNetwork, sessionOf, testLeaf } from "./support.ts";
@@ -1132,9 +1132,16 @@ describe("who is about", () => {
         // oxlint-disable-next-line no-await-in-loop -- one moment after another
         const about = await services.run(Visits.use((v) => v.about(now)));
         // oxlint-disable-next-line no-await-in-loop -- one moment after another
-        const expected = hereFrom(await newestOfTheDay(now), now);
+        const newest = await newestOfTheDay(now);
+        const expected = hereFrom(newest, now);
         expect(about).toEqual(expected);
         made.push(expected);
+        // Counted by place, everybody here is, however many the list of those here holds.
+        const counted: Record<string, number> = {};
+        for (const v of newest)
+          if (v.leftAt === null && v.heardAt > now - PRESENT_FOR_MS) counted[v.place] = (counted[v.place] ?? 0) + 1;
+        // oxlint-disable-next-line no-await-in-loop -- one moment after another
+        expect(await services.run(Visits.use((v) => v.byPlace(now)))).toEqual(counted);
       }
 
       expect(counts?.several ?? 0).toBeGreaterThan(players / 3);
