@@ -182,3 +182,25 @@ const newest = (sql: SqlClient.SqlClient, where: Statement.Fragment, by: "heard"
     ORDER BY ${sql.literal(by === "heard" ? "l.heard_at" : "l.left_at")} DESC, l.player_id LIMIT ${most}
   )
 `;
+
+/**
+ * How many are here at `now` in each place, everybody counted (the lists hold 50 at most): each
+ * player's newest visit, open and heard of in the last 90 seconds, as `hereFrom` has them here.
+ */
+export const readByPlace = (sql: SqlClient.SqlClient) => {
+  const counted = SqlSchema.findAll({
+    Request: Schema.Struct({ here: Schema.Int, day: Schema.Int }),
+    Result: Schema.Struct({ place: Schema.String, players: Schema.Int }),
+    execute: ({ here, day }) => sql`
+      SELECT l.place, COUNT(*) AS players FROM last_visits AS l
+      WHERE l.left_at IS NULL AND l.heard_at > ${here} AND l.heard_at >= ${day}
+        AND NOT EXISTS (SELECT 1 FROM merges AS m WHERE m.from_id = l.player_id)
+      GROUP BY l.place
+    `,
+  });
+  return (now: number): Effect.Effect<Readonly<Record<string, number>>> =>
+    counted({ here: now - PRESENT_FOR_MS, day: now - DAY_MS }).pipe(
+      Effect.map((rows) => Object.fromEntries(rows.map((row) => [row.place, row.players]))),
+      Effect.orDie,
+    );
+};

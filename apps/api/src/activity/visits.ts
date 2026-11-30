@@ -18,7 +18,7 @@ import { PlayerNames } from "../game/names.ts";
 import { LeafInstance } from "../instance.ts";
 import { tally } from "../tally/store.ts";
 import { PlayerUuid } from "../wire.ts";
-import { campOwners, type Here, namedCamps, readHere } from "./here.ts";
+import { campOwners, type Here, namedCamps, readByPlace, readHere } from "./here.ts";
 
 /** Somebody whose stay in a place Leaf records: who they are now, and what their page said it is on, if it did. */
 export interface Visitor {
@@ -629,6 +629,8 @@ export class Visits extends Context.Service<
     readonly acted: (playerId: PlayerId, now: number) => Effect.Effect<void>;
     /** Who is about at `now`, from each player's newest visit (`hereFrom`), read in one statement. */
     readonly about: (now: number) => Effect.Effect<Here>;
+    /** How many are here at `now` in each place, everybody counted (`about` lists 50 at most). */
+    readonly byPlace: (now: number) => Effect.Effect<Readonly<Record<string, number>>>;
     /**
      * Who is about at `now` as everybody is given it: `about`, and `lastActed` of those here, as read
      * for whoever asked first in the last `ABOUT_FRESH_MS`, unless a change has been told since.
@@ -705,6 +707,7 @@ export class Visits extends Context.Service<
             return w.tell(away(before ?? null, now, VISIT_RULES));
           }),
         about,
+        byPlace: readByPlace(sql),
         lists: yield* sharedLists(w, about, acted, told),
         changes: PubSub.subscribe(news),
         lastActed: (playerIds) => lastActed(w, acted, playerIds),
