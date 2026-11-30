@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import { DAY_MS, playerId } from "@sequoia-leaf/core";
 import { Effect, Redacted, Schema } from "effect";
+import { TestClock } from "effect/testing";
 
-import { CANNOT_OPEN, Interactions, playingCard } from "../src/discord/interactions.ts";
+import { Visits } from "../src/activity/visits.ts";
+import { CANNOT_OPEN, inLeaf, Interactions, playingCard } from "../src/discord/interactions.ts";
 import { BUTTONS, LeafRole, REPLIES } from "../src/discord/roles.ts";
 import { Logins } from "../src/players/logins.ts";
 import { DiscordId } from "../src/wire.ts";
@@ -73,13 +75,18 @@ let discordApi: ReturnType<typeof standInDiscord>["discord"];
 let backend: ReturnType<typeof fakeBackend>["backend"];
 const clock = { now: T0 };
 
-function leafWith(settings: Parameters<typeof testLeaf>[2]) {
+function leafWith(settings: Parameters<typeof testLeaf>[2], fakes: Parameters<typeof testLeaf>[3] = {}) {
   const fake = fakeBackend();
   const stand = standInDiscord();
   backend = fake.backend;
   discordApi = stand.discord;
   clock.now = T0;
-  return testLeaf(clock, async (url, init) => (await stand.answer(url, init)) ?? fake.fetcher(url, init), settings);
+  return testLeaf(
+    clock,
+    async (url, init) => (await stand.answer(url, init)) ?? fake.fetcher(url, init),
+    settings,
+    fakes,
+  );
 }
 
 beforeEach(() => {
@@ -118,6 +125,40 @@ const take = (...heard: unknown[]) =>
       Effect.provide(Interactions.layer),
     ),
   );
+/** Players here now, one in each place given, as their pages say. */
+const arrive = (...places: ("town" | "works" | "table" | "grove" | "camp")[]) =>
+  Visits.use((visits) =>
+    Effect.forEach(places, (place, k) =>
+      visits.called(
+        {
+          playerId: playerId(`30000000-0000-4000-8000-00000000000${k}`),
+          username: `P${k}`,
+          guest: false,
+          device: null,
+        },
+        { place, camp: null },
+        null,
+        clock.now,
+      ),
+    ),
+  );
+/** /leaf from Anna, in a server, as the gateway hands it on. */
+const LEAF_FROM_ANNA = {
+  id: "5",
+  application_id: "77777",
+  token: "e",
+  type: 2,
+  member: { user: { id: ANNA } },
+  data: { name: "leaf" },
+};
+/** The card's edits Discord was asked for. */
+const edits = () => discordApi.asked.filter((a) => a.method === "PATCH");
+/** Moves Leaf's clock on, and waits for the edits that were due to reach Discord. */
+const after = (seconds: number) =>
+  Effect.gen(function* () {
+    yield* TestClock.adjust(`${seconds} seconds`);
+    yield* Effect.promise(() => Bun.sleep(20));
+  });
 /** An answer to a press, of what the tests read: its words. */
 const Said = Schema.Struct({ data: Schema.Struct({ content: Schema.String }) });
 const answers = () => discordApi.asked.filter((asked) => asked.path.startsWith("/interactions/"));
@@ -294,26 +335,60 @@ describe("the Leaf role's buttons and /leaf", () => {
   });
 
   it("puts a card in the channel after /leaf, naming who plays without a ping, whose Join opens Leaf for the presser", async () => {
-    await take(
-      { id: "5", application_id: "77777", token: "e", type: 2, member: { user: { id: ANNA } }, data: { name: "leaf" } },
-      {
-        id: "6",
-        application_id: "77777",
-        token: "f",
-        type: 3,
-        member: { user: { id: BEN } },
-        data: { custom_id: "leaf:join" },
-      },
-    );
+    await leafs.run(arrive("town", "works", "town"));
+    await take(LEAF_FROM_ANNA, {
+      id: "6",
+      application_id: "77777",
+      token: "f",
+      type: 3,
+      member: { user: { id: BEN } },
+      data: { custom_id: "leaf:join" },
+    });
 
+    const card = playingCard(ANNA, ICON, { town: 2, works: 1 }, T0);
     expect(discordApi.asked.filter((a) => !a.path.startsWith("/guilds/"))).toEqual([
       { method: "POST", path: "/interactions/5/e/callback", body: { type: 12 } },
       { method: "GET", path: "/applications/@me" },
-      { method: "POST", path: "/webhooks/77777/e", body: playingCard(ANNA, ICON) },
+      { method: "POST", path: "/webhooks/77777/e", body: card },
       { method: "POST", path: "/interactions/6/f/callback", body: { type: 12 } },
     ]);
-    expect(playingCard(ANNA, ICON).allowed_mentions).toEqual({ parse: [] });
-    expect(playingCard(ANNA, ICON).embeds[0]).toMatchObject({ title: "Game invitation", thumbnail: { url: ICON } });
+    expect(card.allowed_mentions).toEqual({ parse: [] });
+    expect(card.embeds[0]).toMatchObject({
+      title: "Game invitation",
+      thumbnail: { url: ICON },
+      fields: [{ name: "In Leaf now", value: "**3** online\nGuild Town 2 · Works 1" }],
+    });
+  });
+
+  it("says who is in Leaf by place, in the game's order, leaving out places nobody is in", () => {
+    expect(inLeaf({})).toBe("Nobody yet");
+    expect(inLeaf({ camp: 1, table: 4, town: 2, grove: 0 })).toBe(
+      "**7** online\nGuild Town 2 · Little Raid 4 · Camps 1",
+    );
+  });
+
+  it("counts again on its card every 30 seconds while Discord lets it be edited, and then stops", async () => {
+    await leafs.dispose();
+    leafs = leafWith({ activity: ACTIVITY, leafRole: ROLE_AT }, { testClock: true });
+    await leafs.run(
+      Interactions.use((interactions) =>
+        Effect.gen(function* () {
+          yield* interactions.take(LEAF_FROM_ANNA);
+          clock.now = T0 + 10_000;
+          yield* arrive("table");
+          yield* after(30);
+          expect(edits()).toEqual([
+            {
+              method: "PATCH",
+              path: "/webhooks/77777/e/messages/1",
+              body: playingCard(ANNA, ICON, { table: 1 }, T0 + 30_000),
+            },
+          ]);
+          for (let k = 0; k < 40; k++) yield* after(30);
+          expect(edits()).toHaveLength(28);
+        }),
+      ).pipe(Effect.provide(Interactions.layer)),
+    );
   });
 
   it("tells the player, for their eyes alone, when Discord will not open Leaf where they asked", async () => {

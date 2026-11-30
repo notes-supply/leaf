@@ -1,0 +1,9 @@
+{
+  "id": "leaf-card-online",
+  "at": "2026-11-30T08:12Z",
+  "title": "Discord: /leaf shows who is in Leaf",
+  "lines": [
+    "The card /leaf posts now says how many people are in Leaf. It also says where: Guild Town, the Works, the Little Raid, the Grove or a camp.",
+    "It counts again every 30 seconds for 14 minutes. After that it keeps its last count and the time it was taken."
+  ]
+}

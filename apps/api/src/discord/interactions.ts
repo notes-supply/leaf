@@ -2,11 +2,13 @@
  * What Leaf's bot is asked on Discord's gateway (`INTERACTION_CREATE`): `/leaf`, the message's
  * Play button, or a card's Join button opens Leaf as an Activity where it was asked (answer type 12,
  * which Discord carries out); `/leaf` then puts a card in the channel, "<who> is playing Leaf", with
- * Join, so others can come along. The role's buttons go to `LeafRole`. Anything else is let pass.
+ * Join, so others can come along, and how many are in Leaf and where, counted again for 14 minutes.
+ * The role's buttons go to `LeafRole`. Anything else is let pass.
  */
-import { Context, Duration, Effect, Layer, Option, Redacted, Schema } from "effect";
+import { Clock, Context, Duration, Effect, FiberSet, Layer, Option, Redacted, Schedule, Schema } from "effect";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 
+import { Visits } from "../activity/visits.ts";
 import { AppConfig, DISCORD_API } from "../config.ts";
 import { BUTTONS, LeafRole } from "./roles.ts";
 
@@ -22,27 +24,87 @@ export const JOIN_BUTTON = "leaf:join";
 
 /** The green of the invitation card, from Leaf's icon. */
 const CARD_GREEN = 0x3f7a35;
+/**
+ * How often a card counts again who is in Leaf, and for how long: Discord lets an interaction's
+ * messages be edited for 15 minutes, so 28 times, the last at 14 minutes.
+ */
+const COUNT_EVERY = Duration.seconds(30);
+const COUNTS = 28;
+
+/** The game's places as a card names them, in its order. */
+const PLACE_NAMES: ReadonlyArray<readonly [string, string]> = [
+  ["town", "Guild Town"],
+  ["works", "Works"],
+  ["table", "Little Raid"],
+  ["grove", "Grove"],
+  ["camp", "Camps"],
+];
+
+/** Who is in Leaf, as a card says it: how many in all, and how many in each place anybody is in. */
+export const inLeaf = (byPlace: Readonly<Record<string, number>>): string => {
+  const all = Object.values(byPlace).reduce((sum, n) => sum + n, 0);
+  if (all === 0) return "Nobody yet";
+  const places = PLACE_NAMES.flatMap(([place, name]) => {
+    const n = byPlace[place] ?? 0;
+    return n === 0 ? [] : [`${name} ${n}`];
+  });
+  return `**${all}** online\n${places.join(" · ")}`;
+};
 
 /**
  * The invitation `/leaf` puts in the channel, in the way of Discord's own: Leaf's icon (`icon`, its
- * address on Discord's CDN, when known), who is playing (named, never pinged), and Play, which
- * opens Leaf for whoever presses it.
+ * address on Discord's CDN, when known), who is playing (named, never pinged), who is in Leaf and
+ * where (`byPlace`), counted at `at`, and Play, which opens Leaf for whoever presses it.
  */
-export const playingCard = (who: string, icon: string | null) => ({
+export const playingCard = (
+  who: string,
+  icon: string | null,
+  byPlace: Readonly<Record<string, number>>,
+  at: number,
+) => ({
   allowed_mentions: { parse: [] },
   embeds: [
     {
       color: CARD_GREEN,
       title: "Game invitation",
       description: `<@${who}> is playing Leaf. Press Play to join.`,
+      fields: [{ name: "In Leaf now", value: inLeaf(byPlace) }],
+      footer: { text: "Counted" },
+      timestamp: new Date(at).toISOString(),
       ...(icon === null ? {} : { thumbnail: { url: icon } }),
     },
   ],
   components: [{ type: 1, components: [{ type: 2, style: 3, label: "Play", custom_id: JOIN_BUTTON }] }],
 });
 
+/**
+ * A card's counts again (`card`, as it reads now) put on its message (`message`, its address) every
+ * 30 seconds from its post, 28 times: a fixed beat, so that slow edits never push the last past
+ * Discord's 15 minutes. A refused edit is logged, and the next goes as planned.
+ */
+const recounts = <E, R>(client: HttpClient.HttpClient, message: string, card: Effect.Effect<unknown, E, R>) => {
+  const recount = card.pipe(
+    Effect.flatMap((body) =>
+      client.execute(HttpClientRequest.patch(message).pipe(HttpClientRequest.bodyJsonUnsafe(body))),
+    ),
+    Effect.timeout(Duration.seconds(10)),
+    Effect.flatMap((edited) =>
+      edited.status < 300
+        ? Effect.void
+        : Effect.logInfo("discord_card_edit_refused").pipe(Effect.annotateLogs({ status: edited.status })),
+    ),
+    Effect.ignore,
+  );
+  return Effect.delay(
+    Effect.repeat(recount, { schedule: Schedule.fixed(COUNT_EVERY), times: COUNTS - 1 }),
+    COUNT_EVERY,
+  );
+};
+
 /** Leaf's application, of what the card reads: its id and icon. */
 const App = Schema.Struct({ id: Schema.String, icon: Schema.NullOr(Schema.String) });
+/** A message Discord posted, of what Leaf reads: its id, to edit it. */
+const Posted = Schema.Struct({ id: Schema.String });
 
 /** An interaction, of what Leaf reads to route it: its kind and its command's name or button's id. */
 const Asked = Schema.Struct({
@@ -72,6 +134,9 @@ export class Interactions extends Context.Service<
     Effect.gen(function* () {
       const client = yield* HttpClient.HttpClient;
       const role = yield* LeafRole;
+      const visits = yield* Visits;
+      // The cards counting who is in Leaf, each for its 15 minutes, ended with Leaf.
+      const counting = yield* FiberSet.make();
       const token = (yield* AppConfig).activity?.botToken;
       // Leaf's icon on Discord's CDN, asked once an hour at most; the card goes without it otherwise.
       const icon = yield* Effect.cachedWithTTL(
@@ -128,15 +193,21 @@ export class Interactions extends Context.Service<
           const who = asked.member?.user.id ?? asked.user?.id;
           if (!card || who === undefined || asked.application_id === undefined) return;
           // A follow-up on the interaction: Discord posts it in the channel as the app.
+          const webhook = `${DISCORD_API}/webhooks/${asked.application_id}/${asked.token}`;
+          const cardNow = Effect.gen(function* () {
+            const now = yield* Clock.currentTimeMillis;
+            return playingCard(who, yield* icon, yield* visits.byPlace(now), now);
+          });
           const posted = yield* client
-            .execute(
-              HttpClientRequest.post(`${DISCORD_API}/webhooks/${asked.application_id}/${asked.token}`).pipe(
-                HttpClientRequest.bodyJsonUnsafe(playingCard(who, yield* icon)),
-              ),
-            )
+            .execute(HttpClientRequest.post(webhook).pipe(HttpClientRequest.bodyJsonUnsafe(yield* cardNow)))
             .pipe(Effect.timeout(Duration.seconds(10)));
-          if (posted.status >= 300)
+          if (posted.status >= 300) {
             yield* Effect.logInfo("discord_card_refused").pipe(Effect.annotateLogs({ status: posted.status }));
+            return;
+          }
+          // Counted again while Discord lets the card be edited.
+          const { id } = yield* HttpClientResponse.schemaBodyJson(Posted)(posted);
+          yield* FiberSet.run(counting, recounts(client, `${webhook}/messages/${id}`, cardNow));
         }).pipe(Effect.catch(() => Effect.logWarning("discord_launch_failed")));
 
       return Interactions.of({
