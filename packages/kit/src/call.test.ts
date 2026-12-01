@@ -246,6 +246,85 @@ describe("greeting Discord in a call", () => {
     expect(authorized).toBe(1);
     expect(w.sent.filter((s) => s.path === "/v1/activity/sign-in").map((s) => s.body)).toEqual([{ code: "code-2" }]);
   });
+
+  test("ignores READY from untrusted origins or unvalidated SDK paths, and accepts popout opener RPC sender", async () => {
+    const w = standin({
+      "GET /v1/activity": {
+        status: 200,
+        body: { client_id: "1", site: "https://leaf.example", discord_id: "200000000000000002" },
+      },
+      "POST /v1/activity/sign-in": { status: 200, body: { access_token: "token", discord_id: "200000000000000002" } },
+      [`POST ${PAGE_ERRORS_PATH}`]: { status: 204 },
+    });
+    world = w;
+    let authorized = 0;
+    const { made, load } = fakeDiscord({
+      authorize: () => {
+        authorized++;
+        return Promise.resolve({ code: "code-evil" });
+      },
+    });
+    const messages = new EventTarget();
+    const pending = signInToCall("town", load, { messages });
+    await until(() => made.count === 1, "the SDK made");
+    // Untrusted origin READY must be ignored -> forces authorize.
+    messages.dispatchEvent(new MessageEvent("message", { origin: "https://evil.example", data: readyFrame(null) }));
+    made.greet();
+    expect(await pending).toBeNull();
+    expect(authorized).toBe(1);
+
+    // Popout opener source + SDK-validated subscribe("READY") reuses session cleanly.
+    forgetCall();
+    const opener = {};
+    const fakeWin = Object.assign(new EventTarget(), {
+      location: { origin: "https://leaf.example" },
+      parent: { opener },
+    });
+    Object.defineProperty(globalThis, "window", { value: fakeWin, configurable: true });
+    try {
+      let popoutAuth = 0;
+      const listeners: ((data: unknown) => void)[] = [];
+      const ready = Promise.withResolvers<void>();
+      const popoutLoad: LoadDiscord = () =>
+        Promise.resolve({
+          DiscordSDK: class {
+            readonly source = opener;
+            readonly commands = {
+              authorize: () => {
+                popoutAuth++;
+                return Promise.resolve({ code: "unused" });
+              },
+              authenticate: () => Promise.resolve({}),
+              openExternalLink: () => Promise.resolve({ opened: true }),
+            };
+            ready(): Promise<void> {
+              return ready.promise;
+            }
+            subscribe(_event: "READY", listener: (data: unknown) => void): Promise<void> {
+              listeners.push(listener);
+              return Promise.resolve();
+            }
+          },
+        });
+      const p = signInToCall("town", popoutLoad);
+      await until(() => listeners.length > 0, "subscribed to READY");
+      const frame = readyFrame(null);
+      // Null source is rejected even from discord.com.
+      fakeWin.dispatchEvent(
+        Object.assign(new Event("message"), { origin: "https://discord.com", source: null, data: frame }),
+      );
+      // Matching popout opener source + SDK READY dispatch succeeds.
+      fakeWin.dispatchEvent(
+        Object.assign(new Event("message"), { origin: "https://discord.com", source: opener, data: frame }),
+      );
+      for (const fn of listeners) fn({ user: { id: "200000000000000002" } });
+      ready.resolve();
+      expect(await p).toBeNull();
+      expect(popoutAuth).toBe(0);
+    } finally {
+      Reflect.deleteProperty(globalThis, "window");
+    }
+  });
 });
 
 /** A window framed by `frame` (null: framed by another site's page, or by nothing). */

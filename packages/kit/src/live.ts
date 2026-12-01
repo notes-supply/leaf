@@ -84,11 +84,12 @@ export function readMember(v: unknown): Member | null {
   };
 }
 
-async function look(): Promise<Where> {
+async function look(expectedDiscord?: string): Promise<Where> {
   const hello = await ask("/v1/game/hello");
   const signIn = hello.status === 200 && isRecord(hello.body) ? str(hello.body.sign_in) : null;
   if (signIn === null) return { mode: "none" };
-  const me = await ask("/v1/game/me");
+  const mePath = expectedDiscord ? `/v1/game/me?discord_id=${encodeURIComponent(expectedDiscord)}` : "/v1/game/me";
+  const me = await ask(mePath);
   if (me.status === 200) {
     const member = readMember(me.body);
     if (!member) return { mode: "shut", why: "closed", signIn };
@@ -142,8 +143,8 @@ let found: Where | null = null;
 let signedInOn: Device | null = null;
 
 /** Finds out where the game is, once per page; every later call gives the same answer. */
-export function start(): Promise<Where> {
-  finding ??= look().then((w) => {
+export function start(expectedDiscord?: string): Promise<Where> {
+  finding ??= look(expectedDiscord).then((w) => {
     found = w;
     return w;
   });
@@ -439,10 +440,17 @@ export async function refreshLeaf(): Promise<Member | null> {
   return m;
 }
 
-/** Whether `/v1/game/me` still recognizes the same player signed in on this page (e.g. with a renewed cookie). */
-export async function stillSignedIn(): Promise<boolean> {
+/** Outcome of probing `/v1/game/me`: same player still signed in, confirmed sign-out/switch, or transient error. */
+export type SessionCheck = "same" | "out" | "unknown";
+
+/** Whether `/v1/game/me` still recognizes the same player (`"same"`), confirms sign-out/switch (`"out"`), or failed transiently (`"unknown"`). */
+export async function stillSignedIn(): Promise<SessionCheck> {
   const a = await ask("/v1/game/me");
-  return a.status === 200 && readMember(a.body)?.id === member()?.id;
+  if (a.status === 401) return "out";
+  if (a.status !== 200) return "unknown";
+  const me = readMember(a.body);
+  if (!me) return "unknown";
+  return me.id === member()?.id ? "same" : "out";
 }
 
 /** How long after a piece of the member's news the purse asks Leaf again: a raid paid to a party comes as a handful at once. */

@@ -225,18 +225,70 @@ describe("signing in with Discord", () => {
     expect(backend.calls.some((path) => path.startsWith("/internal/leaf/"))).toBe(false);
   });
 
-  it("clears a duplicate host-only seq_session on sign-in return without touching a single session", async () => {
-    const { returnTo, nonce } = await begin();
+  it("clears a duplicate host-only seq_session only after a verified callback, without trusting an ambiguous cookie for roles", async () => {
+    const oldPlayer = minecraftId("10000000-0000-4000-8000-0000000000aa");
+    const newPlayer = minecraftId("20000000-0000-4000-8000-0000000000bb");
+    const oldDiscord = "111111111111111111";
+    const newDiscord = "222222222222222222";
+    sequoiaSession("stale-old", oldPlayer, "OldUser", oldDiscord);
+    sequoiaSession("fresh-new", newPlayer, "NewUser", newDiscord);
+
+    const started = await app.request("/v1/game/sign-in?to=%2Fplay%2Ftown%2F&role=0", {
+      headers: { "Sec-Fetch-Site": "same-origin" },
+    });
+    const nonce = valueOf(setCookies(started).get("__Host-leaf_signin"));
+    const returnTo = new URL(started.headers.get("location") ?? "").searchParams.get("return_to") ?? "";
     const back = new URL(returnTo);
 
-    const response = await app.request(`${back.pathname}${back.search}`, {
-      headers: { Cookie: `__Host-leaf_signin=${nonce}; seq_session=stale; seq_session=fresh` },
+    // Unverified callback (wrong nonce) must neither delete seq_session nor mutate any role.
+    const unverified = await app.request(`${back.pathname}${back.search}`, {
+      headers: { Cookie: `__Host-leaf_signin=wrong-nonce; seq_session=stale-old; seq_session=fresh-new` },
     });
+    expect(unverified.headers.get("location")).toBe("/play/town/");
+    expect(setCookies(unverified).get("seq_session")).toBeUndefined();
+    expect((await meWith("seq_session=stale-old")).body).toMatchObject({ leaf_role: "on" });
+    expect((await meWith("seq_session=fresh-new")).body).toMatchObject({ leaf_role: "on" });
 
-    const cleared = setCookies(response).get("seq_session") ?? "";
+    // Verified callback with two seq_session cookies clears only the host-only duplicate and re-enters once without applying role to stale-old.
+    const hop1 = await app.request(`${back.pathname}${back.search}`, {
+      headers: { Cookie: `__Host-leaf_signin=${nonce}; seq_session=stale-old; seq_session=fresh-new` },
+    });
+    const cleared = setCookies(hop1).get("seq_session") ?? "";
     expect(cleared).toContain("Max-Age=0");
     expect(cleared).toContain("Path=/");
     expect(cleared).not.toContain("Domain=");
+    const hop2Location = hop1.headers.get("location") ?? "";
+    expect(hop2Location).toContain("cleaned=1");
+    expect(setCookies(hop1).get("__Host-leaf_signin")).toBeUndefined();
+    expect((await meWith("seq_session=stale-old")).body).toMatchObject({ leaf_role: "on" });
+    expect((await meWith("seq_session=fresh-new")).body).toMatchObject({ leaf_role: "on" });
+
+    // Bounded loop guard: if two cookies still arrive on cleaned=1, exit cleanly without touching roles.
+    const stillDup = await app.request(hop2Location, {
+      headers: { Cookie: `__Host-leaf_signin=${nonce}; seq_session=stale-old; seq_session=fresh-new` },
+    });
+    expect(stillDup.headers.get("location")).toBe("/play/town/");
+    expect((await meWith("seq_session=stale-old")).body).toMatchObject({ leaf_role: "on" });
+    expect((await meWith("seq_session=fresh-new")).body).toMatchObject({ leaf_role: "on" });
+
+    // Once the rogue host-only cookie is gone, the surviving session applies the role switch to NewUser alone.
+    const hop2 = await app.request(hop2Location, {
+      headers: { Cookie: `__Host-leaf_signin=${nonce}; seq_session=fresh-new` },
+    });
+    expect(hop2.headers.get("location")).toBe("/play/town/");
+    expect((await meWith("seq_session=stale-old")).body).toMatchObject({ leaf_role: "on" });
+    expect((await meWith("seq_session=fresh-new")).body).toMatchObject({ leaf_role: "off" });
+
+    // A verified Discord-only proof callback also clears any duplicate host-only seq_session.
+    const proofBegin = await begin();
+    backend.proofs["code-dup"] = proof(proofBegin.returnTo);
+    const proofBack = new URL(proofBegin.returnTo);
+    proofBack.searchParams.set("leaf_discord", "code-dup");
+    const proofResp = await app.request(`${proofBack.pathname}${proofBack.search}`, {
+      headers: { Cookie: `__Host-leaf_signin=${proofBegin.nonce}; seq_session=stale-old; seq_session=fresh-new` },
+    });
+    expect(setCookies(proofResp).get("__Host-leaf_session")).toBeDefined();
+    expect(setCookies(proofResp).get("seq_session")).toContain("Max-Age=0");
   });
 
   it("comes back to the page with its query, and to the town for anywhere but the game's pages", async () => {

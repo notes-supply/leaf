@@ -58,6 +58,10 @@ export const LiveRoute = Layer.unwrap(
         }
         const identity = yield* checks.upgrade;
         player = identity.playerId;
+        const expectedPlayer = query.get("player");
+        if (expectedPlayer !== null && expectedPlayer !== "" && identity.playerId !== expectedPlayer) {
+          return yield* refuse(401, "unauthorized", "Your session belongs to another player. Sign in again");
+        }
         // The session is asked about again as the connection goes on: it holds only while the session
         // does. The backend being out of reach is not taken to mean it has ended.
         const asked = yield* Effect.context<

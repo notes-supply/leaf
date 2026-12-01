@@ -468,7 +468,7 @@ describe("a live room", () => {
     const s = socket(0);
     // Opening it is entering the room: the room is in the address, and nothing need be said to join.
     // With what the page is on, by its width when it signed in.
-    expect(s.url).toBe(`wss://leaf.example${livePath("town")}&device=desktop`);
+    expect(s.url).toBe(`wss://leaf.example${livePath("town")}&device=desktop&player=${TESTER.player.id}`);
     s.open();
     expect(s.texts().map((m) => m.t)).toEqual(["ping"]);
 
@@ -531,7 +531,7 @@ describe("a live room", () => {
     const visited = visitRoom("works", playerId("10000000-0000-0000-0000-000000000001"));
     room = joinLive(visited, { did: (rev, did, after) => heard.push({ rev, did, after }) });
     const s = socket(0);
-    expect(s.url).toBe(`wss://leaf.example${livePath(visited)}&device=desktop`);
+    expect(s.url).toBe(`wss://leaf.example${livePath(visited)}&device=desktop&player=${TESTER.player.id}`);
     s.open();
     // Nothing heard before the welcome counts.
     s.says({ t: "did", rev: 3, did: [{ do: "collect", tick: 9 }], after: { tick: 9 } });
@@ -831,6 +831,42 @@ describe("a live room", () => {
     expect(seen.at(-1)).toBe("signedout");
   });
 
+  test("keeps trying on transient /v1/game/me failure after signedOut close, and ignores a stale socket's late signedOut close", async () => {
+    let meReply: Reply = { status: 200, body: TESTER };
+    world = standin({
+      "GET /v1/game/hello": HELLO,
+      "GET /v1/game/me": () => meReply,
+    });
+    await start();
+    undo = pretend({
+      socket: (url) => {
+        const s = new FakeSocket(url);
+        sockets.push(s);
+        return s;
+      },
+    });
+    const seen: LiveStatus[] = [];
+    room = joinLive("town", { status: (st) => seen.push(st) });
+    socket(0).open();
+    // Transient 503 during probe must not drop a signed-in tab to the sign-in gate.
+    meReply = { status: 503, body: {} };
+    socket(0).drop(CLOSE.signedOut);
+    await Bun.sleep(800);
+    expect(sockets.length).toBe(2);
+    expect(seen).toEqual(["connecting", "open", "closed", "connecting"]);
+
+    // Once welcomed on socket(1), a late signedOut close from superseded socket(0) must not spend socket(1)'s recheck.
+    meReply = { status: 200, body: TESTER };
+    socket(1).open();
+    socket(1).says(welcome(1, world.clock.now));
+    socket(0).drop(CLOSE.signedOut);
+    await Bun.sleep(20);
+    socket(1).drop(CLOSE.signedOut);
+    await Bun.sleep(800);
+    expect(sockets.length).toBe(3);
+    expect(seen.at(-1)).toBe("connecting");
+  });
+
   test("a page Leaf let go of says nothing of where the player is, until a room welcomes it again", async () => {
     const lists = { status: 200, body: { present: [], resting: [] } };
     const w = standin({
@@ -1063,7 +1099,7 @@ describe("a live room", () => {
     room.go(camp);
     const s = socket(0);
     // Opened for the town, as the page wanted when it began.
-    expect(s.url).toBe(`wss://leaf.example${livePath("town")}&device=desktop`);
+    expect(s.url).toBe(`wss://leaf.example${livePath("town")}&device=desktop&player=${TESTER.player.id}`);
     s.open();
     s.says(welcome(1, w.clock.now));
     expect(s.texts().at(-1)).toEqual({ t: "join", room: camp });
@@ -1073,7 +1109,7 @@ describe("a live room", () => {
     // Dropped, it comes back into the room it is in.
     s.drop();
     await Bun.sleep(800);
-    expect(socket(1).url).toBe(`wss://leaf.example${livePath(camp)}&device=desktop`);
+    expect(socket(1).url).toBe(`wss://leaf.example${livePath(camp)}&device=desktop&player=${TESTER.player.id}`);
   });
 
   test("leaves and closes when the page is done with it, and sends nothing on a socket not yet open", async () => {

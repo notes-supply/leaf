@@ -183,6 +183,10 @@ describe("opening a live connection", () => {
 
     expect(await refused(LIVE, {})).toEqual([401, "unauthorized"]);
     expect(await refused(LIVE, { Cookie: "seq_session=stale", Origin: ORIGIN })).toEqual([401, "unauthorized"]);
+    expect(await refused(`${LIVE}&player=${bob}`, { Cookie: "seq_session=alice-token", Origin: ORIGIN })).toEqual([
+      401,
+      "unauthorized",
+    ]);
     // A page on another site can open a WebSocket to Leaf with the cookie, so it must be Leaf's own.
     expect(await refused(LIVE, { Cookie: "seq_session=alice-token" })).toEqual([403, "bad_origin"]);
     expect(await refused(LIVE, { Cookie: "seq_session=alice-token", Origin: "https://seqwawa.com" })).toEqual([

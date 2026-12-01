@@ -152,7 +152,7 @@ const signIn = Effect.gen(function* () {
   const previous = cookieOf(request.headers["cookie"], name);
   if (previous !== "") yield* signIns.end(previous);
   const answered = HttpServerResponse.jsonUnsafe(
-    { access_token: traded.token },
+    { access_token: traded.token, discord_id: id },
     { headers: { "cache-control": "no-store" } },
   );
   return yield* told("ok", HttpServerResponse.setCookieUnsafe(answered, name, token, options), playerId);

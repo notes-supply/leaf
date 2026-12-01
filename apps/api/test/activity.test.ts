@@ -185,6 +185,17 @@ describe("signing in to the raid in a Discord call", () => {
     const oldHello = await app.request("/v1/activity", { headers: { Cookie: `__Host-leaf_session=${token}` } });
     expect(await oldHello.json()).toEqual({ client_id: CLIENT, site: ORIGIN, discord_id: null });
 
+    // `/v1/game/me?discord_id=...` refuses a session belonging to another Discord account.
+    const secondToken = sessionCookie(switched).value;
+    const mismatch = await app.request("/v1/game/me?discord_id=200000000000000001", {
+      headers: { Cookie: `__Host-leaf_session=${secondToken}` },
+    });
+    expect(mismatch.status).toBe(401);
+    const match = await app.request("/v1/game/me?discord_id=200000000000000002", {
+      headers: { Cookie: `__Host-leaf_session=${secondToken}` },
+    });
+    expect(match.status).toBe(200);
+
     await app.dispose();
     await leafs.dispose();
     start(false);
@@ -196,7 +207,10 @@ describe("signing in to the raid in a Discord call", () => {
     const response = await signIn(codeFor(1));
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ access_token: `token-of-${known["200000000000000001"]?.id}` });
+    expect(await response.json()).toEqual({
+      access_token: `token-of-${known["200000000000000001"]?.id}`,
+      discord_id: "200000000000000001",
+    });
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(discord.traded.map((form) => Object.fromEntries(form))).toEqual([
       { client_id: CLIENT, client_secret: SECRET, grant_type: "authorization_code", code: "code-1" },

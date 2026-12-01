@@ -132,21 +132,32 @@ const begin = Effect.gen(function* () {
 const cameBackWebsite = (
   request: HttpServerRequest.HttpServerRequest,
   query: URLSearchParams,
+  publicOrigin: string,
   to: string,
   nonceCookie: string,
   secure: boolean,
 ) =>
   Effect.gen(function* () {
     const forgetNonce: Cookie = [nonceCookie, "", 0];
-    // Only a sign-in this browser began says anything, as with a proof.
+    // Only a sign-in this browser began says anything, as with a proof: never mutate roles or cookies otherwise.
     const began = cookieOf(request.headers["cookie"], nonceCookie);
-    const website = began !== "" && query.get("n") === began ? cookieOf(request.headers["cookie"], "seq_session") : "";
+    if (began === "" || query.get("n") !== began) return back(to, [forgetNonce], secure);
+    const count = cookieCount(request.headers["cookie"], "seq_session");
+    // Two `seq_session` cookies mean a stale host-only cookie sits alongside `.seqwawa.com`; never trust either
+    // for the role switch. Clear only the host-only duplicate and re-enter once so the surviving cookie decides.
+    if (count > 1) {
+      if (query.get("cleaned") !== "1") {
+        const retry = new URL(request.url, publicOrigin);
+        retry.searchParams.set("cleaned", "1");
+        return back(`${retry.pathname}${retry.search}`, [["seq_session", "", 0]], secure);
+      }
+      return back(to, [forgetNonce], secure);
+    }
+    const website = count === 1 ? cookieOf(request.headers["cookie"], "seq_session") : "";
     const said = website === "" ? null : yield* (yield* Identities).identify(website);
     if (said?.status === "ok" && said.identity.discord !== null)
       yield* (yield* LeafRole).signedIn(said.identity.discord, query.get("role") !== "0");
-    // A second `seq_session` is a stale host-only cookie on Leaf's origin; expiring with no Domain clears only it.
-    const duplicate = cookieCount(request.headers["cookie"], "seq_session") > 1;
-    return back(to, duplicate ? [forgetNonce, ["seq_session", "", 0]] : [forgetNonce], secure);
+    return back(to, [forgetNonce], secure);
   });
 
 /** `GET /v1/game/sign-in/back`: back from Discord, with a proof to redeem or none. */
@@ -158,7 +169,7 @@ const cameBack = Effect.gen(function* () {
   const to = pageOf(query.get("to"), publicOrigin);
   const forgetNonce: Cookie = [nonceCookie, "", 0];
   const code = query.get("leaf_discord");
-  if (code === null) return yield* cameBackWebsite(request, query, to, nonceCookie, secure);
+  if (code === null) return yield* cameBackWebsite(request, query, publicOrigin, to, nonceCookie, secure);
   const nonce = cookieOf(request.headers["cookie"], nonceCookie);
   const proof = Option.getOrUndefined(yield* redeem(code));
   const returned = proof === undefined ? null : URL.parse(proof.return_to);
@@ -181,7 +192,10 @@ const cameBack = Effect.gen(function* () {
     { playerId, discord: proof.discord_id, name: proof.username, member: proof.sequoia_member, inCall: false },
     now,
   );
-  return back(to, [forgetNonce, [session, token, SIGN_IN_MS / 1000]], secure);
+  const cookies: Cookie[] = [forgetNonce, [session, token, SIGN_IN_MS / 1000]];
+  // After verified sign-in, also clear any stale host-only `seq_session` duplicate that would trip `oneSessionCookie`.
+  if (cookieCount(request.headers["cookie"], "seq_session") > 1) cookies.push(["seq_session", "", 0]);
+  return back(to, cookies, secure);
 });
 
 /** `POST /v1/game/sign-out`, from Leaf's own pages: ends the Leaf session. */

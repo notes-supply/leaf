@@ -58,7 +58,7 @@ import {
 
 import { AboutHeard } from "./about.ts";
 import { device, type LetGo, member, stillSignedIn } from "./live.ts";
-import { ask, type Backoff, backoff, type LiveSocket, outside } from "./net.ts";
+import { type Backoff, backoff, type LiveSocket, outside } from "./net.ts";
 import { Playout, Track } from "./playout.ts";
 import { askAgain, heardAbout, inRoom, letGo } from "./presence.ts";
 
@@ -234,12 +234,14 @@ const ANSWER_MS = 5000;
 export const silent = (heard: number, pinged: number | null, now: number): boolean =>
   pinged !== null && pinged >= heard && now - heard >= SILENT_MS && now - pinged >= ANSWER_MS;
 
-/** The address of Leaf's live connection into a room, next to the page, saying what the page is on. */
+/** The address of Leaf's live connection into a room, next to the page, saying what the page is on and who is signed in. */
 const liveUrl = (room: string): string => {
   const url = new URL(livePath(room), outside.href());
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   const on = device();
   if (on !== null) url.searchParams.set("device", on);
+  const me = member();
+  if (me !== null) url.searchParams.set("player", me.id);
   return url.toString();
 };
 
@@ -679,7 +681,7 @@ export function joinLive(first: string, ears: LiveEars = {}): LiveRoom {
    * or no answer, and it keeps trying.
    */
   async function findOutWhy(): Promise<void> {
-    if ((await ask("/v1/game/me")).status === 401) move({ do: "letGo", why: "signedout" });
+    if ((await stillSignedIn()) === "out") move({ do: "letGo", why: "signedout" });
   }
 
   /**
@@ -702,13 +704,14 @@ export function joinLive(first: string, ears: LiveEars = {}): LiveRoom {
   const unwake = conn.at === "gone" ? () => undefined : outside.wake(wake);
 
   async function closed(l: Link, code: number): Promise<void> {
+    if (current(conn) !== l) return;
     let next = code;
     if (code === CLOSE.signedOut && !rechecked) {
       rechecked = true;
       l.checking = true;
-      const ok = await stillSignedIn();
+      const check = await stillSignedIn();
       if (current(conn) !== l) return;
-      next = ok ? CLOSE.done : CLOSE.signedOut;
+      next = check === "out" ? CLOSE.signedOut : CLOSE.done;
     }
     move({ do: "dropped", link: l, code: next, now: outside.now(), chance: Math.random() });
   }
