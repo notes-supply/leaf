@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import { DAY_MS, playerId } from "@sequoia-leaf/core";
-import { Effect, Redacted, Schema } from "effect";
+import { Effect, Fiber, Redacted, Schema } from "effect";
 import { TestClock } from "effect/testing";
 
 import { Visits } from "../src/activity/visits.ts";
-import { CANNOT_OPEN, inLeaf, Interactions, playingCard } from "../src/discord/interactions.ts";
+import { CANNOT_OPEN, inLeaf, Interactions, LEAF_URL, playingCard, whoPlays } from "../src/discord/interactions.ts";
 import { BUTTONS, LeafRole, REPLIES } from "../src/discord/roles.ts";
 import { Logins } from "../src/players/logins.ts";
+import { CallMembers } from "../src/sittings/members.ts";
 import { DiscordId } from "../src/wire.ts";
 import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
 
@@ -43,6 +44,14 @@ function standInDiscord() {
     refuse: null as (() => Response) | null,
     /** Whether Discord refuses to open the Activity (answer type 12). */
     refuseLaunch: false,
+    /** Custom answer for interaction callbacks, overriding the default type-12 response. */
+    callback: null as ((parsed: URL, text: string) => Response | Promise<Response>) | null,
+    /** Custom answer for webhook card PATCH edits, e.g. to hold an edit in flight. */
+    onPatch: null as (() => Response | Promise<Response>) | null,
+    /** Activity instance id returned when a `type: 12` callback asks `with_response=true`. */
+    launchInstance: null as string | null,
+    /** Live Discord user ids in each Activity instance (or a custom response for 404/429/500/hold tests). */
+    instances: new Map<string, readonly string[] | (() => Response | Promise<Response>)>(),
     /** While set, role changes wait for it, as a slow Discord would. */
     hold: null as PromiseWithResolvers<void> | null,
     asked: [] as Asked[],
@@ -50,15 +59,35 @@ function standInDiscord() {
   const answer = async (url: string, init: RequestInit): Promise<Response | null> => {
     if (!url.startsWith("https://discord.com/api/v10/")) return null;
     const request = new Request(url, init);
-    const path = new URL(url).pathname.slice("/api/v10".length);
+    const parsed = new URL(url);
+    const path = parsed.pathname.slice("/api/v10".length);
     const text = await request.text();
     discord.asked.push({ method: request.method, path, ...(text === "" ? {} : { body: JSON.parse(text) }) });
-    if (path.startsWith("/webhooks/")) return Response.json({ id: "1" });
+    if (path.startsWith("/webhooks/")) {
+      if (request.method === "PATCH" && discord.onPatch !== null) return discord.onPatch();
+      return Response.json({ id: "1" });
+    }
     if (path === "/applications/@me") return Response.json({ id: "1576258873759760577", icon: "abc123" });
-    if (path.startsWith("/interactions/"))
-      return discord.refuseLaunch && text.includes('"type":12')
-        ? Response.json({ message: "Cannot launch here", code: 50035 }, { status: 400 })
-        : new Response(null, { status: 204 });
+    const inst = /^\/applications\/[^/]+\/activity-instances\/(.+)$/.exec(path)?.[1];
+    if (inst !== undefined) {
+      if (request.headers.get("authorization") !== "Bot the-bots-token") return new Response(null, { status: 401 });
+      const entry = discord.instances.get(decodeURIComponent(inst));
+      if (entry === undefined) return new Response(null, { status: 404 });
+      return typeof entry === "function"
+        ? entry()
+        : Response.json({ instance_id: decodeURIComponent(inst), users: entry });
+    }
+    if (path.startsWith("/interactions/")) {
+      if (discord.callback !== null) return discord.callback(parsed, text);
+      if (discord.refuseLaunch && text.includes('"type":12'))
+        return Response.json({ message: "Cannot launch here", code: 50035 }, { status: 400 });
+      if (parsed.searchParams.get("with_response") === "true" && discord.launchInstance !== null)
+        return Response.json({
+          interaction: { id: "5", type: 2, activity_instance_id: discord.launchInstance },
+          resource: { type: 12, activity_instance: { id: discord.launchInstance } },
+        });
+      return new Response(null, { status: 204 });
+    }
     const member = /^\/guilds\/\d+\/members\/(\d+)\/roles\/\d+$/.exec(path)?.[1];
     if (member === undefined) return new Response("not found", { status: 404 });
     if (request.headers.get("authorization") !== "Bot the-bots-token") return new Response(null, { status: 401 });
@@ -151,6 +180,27 @@ const LEAF_FROM_ANNA = {
   member: { user: { id: ANNA } },
   data: { name: "leaf" },
 };
+/** A press of Play on an active `/leaf` card (message id `1`). */
+const joinCard = (id: string, token: string, who: string) => ({
+  id,
+  application_id: "77777",
+  token,
+  type: 3,
+  member: { user: { id: who } },
+  message: { id: "1" },
+  data: { custom_id: "leaf:join" },
+});
+/** A 200 JSON response whose body stream never closes, simulating a stalled Discord body read. */
+const stalledJson = () =>
+  new Response(
+    new ReadableStream({
+      start() {},
+    }),
+    { status: 200, headers: { "content-type": "application/json" } },
+  );
+/** Every `/activity-instances` lookup Discord received. */
+const instanceCalls = () => discordApi.asked.filter((a) => a.path.includes("/activity-instances/"));
+
 /** The card's edits Discord was asked for. */
 const edits = () => discordApi.asked.filter((a) => a.method === "PATCH");
 /** Moves Leaf's clock on, and waits for the edits that were due to reach Discord. */
@@ -355,6 +405,7 @@ describe("the Leaf role's buttons and /leaf", () => {
     expect(card.allowed_mentions).toEqual({ parse: [] });
     expect(card.embeds[0]).toMatchObject({
       title: "Game invitation",
+      url: LEAF_URL,
       thumbnail: { url: ICON },
       fields: [{ name: "In Leaf now", value: "**3** online\nGuild Town 2 · Works 1" }],
     });
@@ -364,6 +415,326 @@ describe("the Leaf role's buttons and /leaf", () => {
     expect(inLeaf({})).toBe("Nobody yet");
     expect(inLeaf({ camp: 1, table: 4, town: 2, grove: 0 })).toBe(
       "**7** online\nGuild Town 2 · Little Raid 4 · Camps 1",
+    );
+  });
+
+  it("formats who is playing in the Discord session from unavailable, zero to many unique players", () => {
+    expect(whoPlays(null)).toBe("Play Leaf together here. Press Play to join.");
+    expect(whoPlays([])).toBe("Nobody is in this session now. Press Play to start.");
+    expect(whoPlays(ANNA)).toBe(`<@${ANNA}> is playing Leaf. Press Play to join.`);
+    expect(whoPlays([ANNA, ANNA])).toBe(`<@${ANNA}> is playing Leaf. Press Play to join.`);
+    expect(whoPlays([ANNA, BEN])).toBe(`<@${ANNA}> and <@${BEN}> are playing Leaf. Press Play to join.`);
+    expect(whoPlays([ANNA, BEN, CARA])).toBe(
+      `<@${ANNA}>, <@${BEN}> and <@${CARA}> are playing Leaf. Press Play to join.`,
+    );
+    expect(whoPlays(["1", "2", "3", "4", "5"])).toBe(
+      "<@1>, <@2>, <@3>, <@4> and <@5> are playing Leaf. Press Play to join.",
+    );
+    expect(whoPlays(["1", "2", "3", "4", "5", "6"])).toBe(
+      "<@1>, <@2>, <@3>, <@4> and 2 others are playing Leaf. Press Play to join.",
+    );
+  });
+
+  it("updates the /leaf card when others join or leave the Discord Activity, and refreshes quickly on Play", async () => {
+    await leafs.dispose();
+    leafs = leafWith({ activity: ACTIVITY, leafRole: ROLE_AT }, { testClock: true });
+    discordApi.launchInstance = "i-1-gc-2-3";
+    discordApi.instances.set("i-1-gc-2-3", [ANNA]);
+    await leafs.run(
+      Interactions.use((interactions) =>
+        Effect.gen(function* () {
+          yield* interactions.take(LEAF_FROM_ANNA);
+          // Ben joins via Discord's Activity shelf (without clicking Play on the card).
+          discordApi.instances.set("i-1-gc-2-3", [BEN, ANNA]);
+          yield* after(30);
+          expect(edits().at(-1)?.body).toEqual(playingCard([ANNA, BEN], ICON, {}, T0 + 30_000));
+
+          // Cara clicks Play on the card: card refreshes after 2 s without waiting for the 30 s tick.
+          discordApi.instances.set("i-1-gc-2-3", [ANNA, BEN, CARA]);
+          yield* interactions.take(joinCard("7", "g", CARA));
+          yield* after(2);
+          expect(edits().at(-1)?.body).toEqual(playingCard([ANNA, BEN, CARA], ICON, {}, T0 + 32_000));
+
+          // Anna leaves; remaining players stay named without pinging.
+          discordApi.instances.set("i-1-gc-2-3", [BEN, CARA]);
+          yield* after(28);
+          expect(edits().at(-1)?.body).toEqual(playingCard([BEN, CARA], ICON, {}, T0 + 60_000));
+
+          // Transient Discord 500 keeps the last known players instead of clearing them.
+          discordApi.instances.set("i-1-gc-2-3", () => new Response(null, { status: 500 }));
+          yield* after(30);
+          expect(edits().at(-1)?.body).toEqual(playingCard([BEN, CARA], ICON, {}, T0 + 90_000));
+
+          // Discord 429 shares backoff with CallMembers and skips lookups during Retry-After.
+          discordApi.instances.set(
+            "i-1-gc-2-3",
+            () => new Response(null, { status: 429, headers: { "retry-after": "20" } }),
+          );
+          yield* after(30);
+          expect(edits().at(-1)?.body).toEqual(playingCard([BEN, CARA], ICON, {}, T0 + 120_000));
+          const callsAtLimit = instanceCalls().length;
+          // Inside the 20 s backoff: neither a Play refresh nor CallMembers hits Discord.
+          discordApi.instances.set("i-1-gc-2-3", [CARA]);
+          yield* interactions.take(joinCard("7b", "gb", CARA));
+          yield* after(2);
+          expect(
+            yield* CallMembers.use((members) => members.check("i-1-gc-2-3", { playerId: MEMBER, discord: CARA })),
+          ).toBe("unchecked");
+          expect(instanceCalls()).toHaveLength(callsAtLimit);
+          expect(edits().at(-1)?.body).toEqual(playingCard([BEN, CARA], ICON, {}, T0 + 122_000));
+
+          // Everyone leaves (404 once backoff passes and live users were seen): card says nobody is in the session.
+          discordApi.instances.delete("i-1-gc-2-3");
+          yield* after(28);
+          expect(edits().at(-1)?.body).toEqual(playingCard([], ICON, {}, T0 + 150_000));
+          // Once ended, subsequent 30 s recounts stop polling /activity-instances until Play restarts a session.
+          const callsWhenEnded = instanceCalls().length;
+          yield* after(30);
+          expect(instanceCalls()).toHaveLength(callsWhenEnded);
+
+          // Ben presses Play on the same card to start a fresh instance: card tracks the new instance.
+          discordApi.launchInstance = "i-2-gc-2-3";
+          discordApi.instances.set("i-2-gc-2-3", [BEN]);
+          yield* interactions.take(joinCard("8", "h", BEN));
+          yield* after(2);
+          expect(edits().at(-1)?.body).toEqual(playingCard([BEN], ICON, {}, T0 + 182_000));
+        }),
+      ).pipe(Effect.provide(Interactions.layer)),
+    );
+  });
+
+  it("includes anyone already in the Discord Activity on the initial card and coalesces rapid Play presses", async () => {
+    await leafs.dispose();
+    leafs = leafWith({ activity: ACTIVITY, leafRole: ROLE_AT }, { testClock: true });
+    discordApi.launchInstance = "i-shared";
+    discordApi.instances.set("i-shared", [BEN]);
+    await leafs.run(
+      Interactions.use((interactions) =>
+        Effect.gen(function* () {
+          yield* interactions.take(LEAF_FROM_ANNA);
+          const posted = discordApi.asked.find((a) => a.method === "POST" && a.path === "/webhooks/77777/e");
+          expect(posted?.body).toEqual(playingCard([ANNA, BEN], ICON, {}, T0));
+
+          // Two rapid Play presses within 2 s coalesce into one card edit.
+          discordApi.instances.set("i-shared", [ANNA, BEN, CARA]);
+          const before = edits().length;
+          yield* interactions.take(joinCard("9", "j", CARA));
+          yield* interactions.take(joinCard("10", "k", BEN));
+          yield* after(2);
+          expect(edits().length - before).toBe(1);
+          expect(edits().at(-1)?.body).toEqual(playingCard([ANNA, BEN, CARA], ICON, {}, T0 + 2000));
+        }),
+      ).pipe(Effect.provide(Interactions.layer)),
+    );
+  });
+
+  it("keeps the starter named during startup grace, then clears on 404 once grace passes", async () => {
+    await leafs.dispose();
+    leafs = leafWith({ activity: ACTIVITY, leafRole: ROLE_AT }, { testClock: true });
+    discordApi.launchInstance = "i-pending";
+    await leafs.run(
+      Interactions.use((interactions) =>
+        Effect.gen(function* () {
+          yield* interactions.take(LEAF_FROM_ANNA);
+          yield* after(30);
+          expect(edits().at(-1)?.body).toEqual(playingCard([ANNA], ICON, {}, T0 + 30_000));
+          // Past the 45 s startup grace, a definitive 404 clears the optimistic starter.
+          yield* after(30);
+          expect(edits().at(-1)?.body).toEqual(playingCard([], ICON, {}, T0 + 60_000));
+        }),
+      ).pipe(Effect.provide(Interactions.layer)),
+    );
+  });
+
+  it("discards a superseded instance's late lookup and serializes overlapping card edits", async () => {
+    await leafs.dispose();
+    leafs = leafWith({ activity: ACTIVITY, leafRole: ROLE_AT }, { testClock: true });
+    discordApi.launchInstance = "i-old";
+    discordApi.instances.set("i-old", [ANNA]);
+    await leafs.run(
+      Interactions.use((interactions) =>
+        Effect.gen(function* () {
+          yield* interactions.take(LEAF_FROM_ANNA);
+          // Hold the 30 s recount lookup for the old instance while Ben starts a fresh instance via Play.
+          const heldLookup = Promise.withResolvers<Response>();
+          discordApi.instances.set("i-old", () => heldLookup.promise);
+          yield* after(30);
+          const editsBeforeSwitch = edits().length;
+
+          discordApi.launchInstance = "i-new";
+          yield* interactions.take(joinCard("11", "l", BEN));
+          // Release the old instance's lookup: it must not overwrite i-new's starter or set sawLive.
+          heldLookup.resolve(Response.json({ instance_id: "i-old", users: [ANNA] }));
+          yield* Effect.promise(() => Bun.sleep(20));
+          expect(edits()).toHaveLength(editsBeforeSwitch);
+
+          // i-new's first 404 is within its fresh startup grace, so Ben remains named.
+          yield* after(2);
+          expect(edits().at(-1)?.body).toEqual(playingCard([BEN], ICON, {}, T0 + 32_000));
+
+          // Now overlap a held Play PATCH at t = 58 s with the 60 s recount on the same instance.
+          yield* after(24);
+          discordApi.instances.set("i-new", [BEN, CARA]);
+          const heldPatch = Promise.withResolvers<Response>();
+          let patchedFirst = false;
+          discordApi.onPatch = () => {
+            if (!patchedFirst) {
+              patchedFirst = true;
+              return heldPatch.promise;
+            }
+            return Response.json({ id: "1" });
+          };
+          const editsBeforeOverlap = edits().length;
+          yield* interactions.take(joinCard("12", "m", CARA));
+          yield* after(2);
+          // At t = 58 s, the Play refresh PATCH is held in flight with [BEN, CARA].
+          discordApi.instances.set("i-new", [BEN]);
+          yield* after(2);
+          // At t = 60 s, the recount is waiting behind the semaphore until the held Play PATCH finishes.
+          expect(edits().length - editsBeforeOverlap).toBe(1);
+          heldPatch.resolve(Response.json({ id: "1" }));
+          yield* Effect.promise(() => Bun.sleep(20));
+          expect(edits().length - editsBeforeOverlap).toBe(2);
+          expect(edits().at(-2)?.body).toEqual(playingCard([BEN, CARA], ICON, {}, T0 + 58_000));
+          expect(edits().at(-1)?.body).toEqual(playingCard([BEN], ICON, {}, T0 + 60_000));
+        }),
+      ).pipe(Effect.provide(Interactions.layer)),
+    );
+  });
+
+  it("falls back cleanly on with_response rejection, stalled bodies, malformed JSON, and interaction-only ids", async () => {
+    await leafs.dispose();
+    leafs = leafWith({ activity: ACTIVITY, leafRole: ROLE_AT }, { testClock: true });
+    await leafs.run(
+      Interactions.use((interactions) =>
+        Effect.gen(function* () {
+          // 1. Discord rejects ?with_response=true with 400, accepts plain type 12 with 204.
+          discordApi.callback = (parsed) =>
+            parsed.searchParams.get("with_response") === "true"
+              ? Response.json({ message: "Invalid query" }, { status: 400 })
+              : new Response(null, { status: 204 });
+          yield* interactions.take({ ...LEAF_FROM_ANNA, id: "20", token: "t20" });
+          expect(answers()).toEqual([
+            { method: "POST", path: "/interactions/20/t20/callback", body: { type: 12 } },
+            { method: "POST", path: "/interactions/20/t20/callback", body: { type: 12 } },
+          ]);
+          expect(discordApi.asked.some((a) => a.method === "POST" && a.path === "/webhooks/77777/t20")).toBe(true);
+
+          // 2. Malformed callback JSON still posts the card cleanly.
+          discordApi.callback = () => new Response("{not-json", { status: 200 });
+          yield* interactions.take({ ...LEAF_FROM_ANNA, id: "21", token: "t21" });
+          expect(discordApi.asked.some((a) => a.method === "POST" && a.path === "/webhooks/77777/t21")).toBe(true);
+
+          // 3. Stalled callback JSON body times out within 1 s and still posts the card.
+          discordApi.callback = () => stalledJson();
+          const stalledCb = yield* Effect.forkChild(interactions.take({ ...LEAF_FROM_ANNA, id: "22", token: "t22" }));
+          yield* after(1);
+          yield* Fiber.join(stalledCb);
+          expect(discordApi.asked.some((a) => a.method === "POST" && a.path === "/webhooks/77777/t22")).toBe(true);
+
+          // 4. Stalled /activity-instances JSON body times out within 2 s and still posts the card.
+          discordApi.callback = null;
+          discordApi.launchInstance = "i-stalled";
+          discordApi.instances.set("i-stalled", () => stalledJson());
+          const stalledInst = yield* Effect.forkChild(interactions.take({ ...LEAF_FROM_ANNA, id: "23", token: "t23" }));
+          yield* after(2);
+          yield* Fiber.join(stalledInst);
+          expect(discordApi.asked.some((a) => a.method === "POST" && a.path === "/webhooks/77777/t23")).toBe(true);
+
+          // 5. Interaction-only activity_instance_id (without resource) is still read and tracked.
+          discordApi.callback = () =>
+            Response.json({ interaction: { id: "24", type: 2, activity_instance_id: "i-from-interaction" } });
+          discordApi.instances.set("i-from-interaction", [ANNA, BEN]);
+          yield* interactions.take({ ...LEAF_FROM_ANNA, id: "24", token: "t24" });
+          const posted = discordApi.asked.find((a) => a.method === "POST" && a.path === "/webhooks/77777/t24");
+          expect(posted?.body).toEqual(playingCard([ANNA, BEN], ICON, {}, T0 + 3000));
+        }),
+      ).pipe(Effect.provide(Interactions.layer)),
+    );
+  });
+
+  it("ignores late Play callbacks for older instances, respects 429 and shared 3 s callback deadline, coalesces lookups, and clears null-instance cards after grace", async () => {
+    await leafs.dispose();
+    leafs = leafWith({ activity: ACTIVITY, leafRole: ROLE_AT }, { testClock: true });
+    await leafs.run(
+      Interactions.use((interactions) =>
+        Effect.gen(function* () {
+          // 1. A card without an instance id switches to neutral copy after startup grace, then attaches on Play.
+          discordApi.launchInstance = null;
+          yield* interactions.take({ ...LEAF_FROM_ANNA, id: "30", token: "t30" });
+          yield* after(30);
+          expect(edits().at(-1)?.body).toEqual(playingCard([ANNA], ICON, {}, T0 + 30_000));
+          yield* after(30);
+          expect(edits().at(-1)?.body).toEqual(playingCard(null, ICON, {}, T0 + 60_000));
+
+          // 2. Late older Play callback must not overwrite a newer Play callback's live instance.
+          const oldBody = Promise.withResolvers<void>();
+          discordApi.callback = (parsed) => {
+            if (parsed.pathname.includes("/31/")) {
+              return new Response(
+                new ReadableStream({
+                  async start(controller) {
+                    await oldBody.promise;
+                    controller.enqueue(
+                      new TextEncoder().encode(
+                        JSON.stringify({ resource: { type: 12, activity_instance: { id: "i-ended" } } }),
+                      ),
+                    );
+                    controller.close();
+                  },
+                }),
+                { status: 200, headers: { "content-type": "application/json" } },
+              );
+            }
+            return Response.json({ resource: { type: 12, activity_instance: { id: "i-live" } } });
+          };
+          discordApi.instances.set("i-live", [BEN, CARA]);
+          const olderJoin = yield* Effect.forkChild(interactions.take(joinCard("31", "t31", ANNA)));
+          yield* Effect.promise(() => Bun.sleep(10));
+          yield* interactions.take(joinCard("32", "t32", BEN));
+          oldBody.resolve();
+          yield* Fiber.join(olderJoin);
+          yield* after(2);
+          expect(edits().at(-1)?.body).toEqual(playingCard([BEN, CARA], ICON, {}, T0 + 62_000));
+
+          // 3. Callback 429 sends no plain retry and no type-4 fallback.
+          const before429 = answers().length;
+          discordApi.callback = () => new Response(null, { status: 429, headers: { "retry-after": "5" } });
+          yield* interactions.take({ ...LEAF_FROM_ANNA, id: "33", token: "t33" });
+          expect(answers().length - before429).toBe(1);
+
+          // 4. A 400 refusal with a stalled error body still sends type-4 immediately inside the shared 3 s deadline.
+          const beforeStall = answers().length;
+          let sentType4At: number | null = null;
+          discordApi.callback = (_parsed, text) => {
+            if (text.includes('"type":4')) {
+              sentType4At = answers().length;
+              return new Response(null, { status: 204 });
+            }
+            return new Response(
+              new ReadableStream({
+                start() {},
+              }),
+              { status: 400 },
+            );
+          };
+          const refused = yield* Effect.forkChild(interactions.take({ ...LEAF_FROM_ANNA, id: "34", token: "t34" }));
+          yield* Effect.promise(() => Bun.sleep(20));
+          expect(sentType4At).not.toBeNull();
+          expect(answers().length - beforeStall).toBe(3); // with_response 400 -> plain 400 -> type 4 immediately
+          yield* after(1);
+          yield* Fiber.join(refused);
+
+          // 5. Two cards tracking the same instance coalesce their /activity-instances lookup.
+          discordApi.callback = null;
+          discordApi.launchInstance = "i-shared-2";
+          discordApi.instances.set("i-shared-2", [ANNA, BEN]);
+          const beforeCoalesce = instanceCalls().length;
+          yield* interactions.take({ ...LEAF_FROM_ANNA, id: "35", token: "t35" });
+          yield* interactions.take({ ...LEAF_FROM_ANNA, id: "36", token: "t36" });
+          expect(instanceCalls().length - beforeCoalesce).toBe(1);
+        }),
+      ).pipe(Effect.provide(Interactions.layer)),
     );
   });
 
