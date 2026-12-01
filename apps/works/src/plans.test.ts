@@ -12,9 +12,11 @@ import {
   create,
   encode,
   goalNamed,
+  item,
   keptAt,
   kindName,
   MILLI,
+  NONE,
   piecesAt,
   play,
   readCommand,
@@ -337,5 +339,36 @@ describe("what a plan of the whole yard in hand would take up", () => {
     const box = heldBox(S.world, g);
     const inBox = (x: number, z: number): boolean => x >= box.x && x < box.x + box.w && z >= box.y && z < box.y + box.h;
     expect([inBox(...xy(6, -4)), inBox(far.x, far.y), inBox(...xy(5, -4))]).toEqual([true, true, true]);
+  });
+});
+
+describe("pasting onto matching belts that carry items", () => {
+  test("an area copy and an area blueprint send the paste and clear carried items even when every piece matches", async () => {
+    const y = yard();
+    const beltA = near(0, -4);
+    const beltB = near(1, -4);
+    must(y, { do: "build", kind: "belt", dir: 0, ...beltA });
+    must(y, { do: "build", kind: "belt", dir: 0, ...beltB });
+    const slotA = y.land.w * beltA.y + beltA.x;
+    const slotB = y.land.w * beltB.y + beltB.x;
+    y.item[slotA] = item("pot");
+    y.item[slotB] = item("pot");
+    const fake = await opened(y, 1000);
+    setTool("select");
+    markStart(beltA.x, beltA.y);
+    markOver(beltA.x, beltA.y);
+    markEnd();
+    expect(saveIn(1)).toBe(true);
+    hold("copy");
+    aimAt(beltB.x, beltB.y);
+    expect(confirm()).toBe(true);
+    expect(S.world.item[slotB]).toBe(NONE);
+    hold(1);
+    aimAt(beltA.x, beltA.y);
+    expect(confirm()).toBe(true);
+    expect(S.world.item[slotA]).toBe(NONE);
+    await until(() => fake.leaf.posts >= 3);
+    await Bun.sleep(5);
+    expect([fake.leaf.yard.item[slotA], fake.leaf.yard.item[slotB]]).toEqual([NONE, NONE]);
   });
 });

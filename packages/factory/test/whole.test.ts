@@ -307,9 +307,12 @@ describe("putting a plan of the whole yard back", () => {
     expect(F.encode(y)).toBe(text);
   });
 
-  test("is refused when the yard already stands as the plan has it", () => {
+  test("clears belts that still carry items even when layout matches, and refuses once belts are empty", () => {
     const y = lines();
     must(y, { do: "saveYard", slot: 0 });
+    expect(y.kind.some((_, i) => F.carrying(y, i))).toBe(true);
+    expect(give(y, place(0))).not.toHaveProperty("refused");
+    expect(y.kind.some((_, i) => F.carrying(y, i))).toBe(false);
     expect(give(y, place(0))).toEqual({
       refused: "cannot_place_blueprint",
       why: "The yard already stands as this plan has it",

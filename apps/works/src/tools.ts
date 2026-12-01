@@ -19,6 +19,7 @@ import {
   at,
   BELT,
   boxOf,
+  carrying,
   type Dir,
   DX,
   DY,
@@ -838,8 +839,7 @@ function setDown(): boolean {
   const w = S.world;
   const h = S.hand;
   if (h.is !== "select" || h.stage.is !== "holding" || !h.stage.aim) return false;
-  const g = h.stage.group;
-  const aim = h.stage.aim;
+  const { group: g, aim } = h.stage;
   const box = boxOf(g.at);
   const tiles = tilesOf(w, g.at);
   // What a copy would stand that is not there now.
@@ -850,7 +850,7 @@ function setDown(): boolean {
     const i = at(w, p.x, p.y);
     if (kindAt(w, p.x, p.y) !== p.kind) return false;
     const turns = (turnable(w, p.x, p.y) && dirOf(i) !== p.dir) || sendsRight(w, i) !== keepsRight(p);
-    return turns || gradeOf(p.kind, p.grade) !== (w.grade[i] ?? 0);
+    return turns || gradeOf(p.kind, p.grade) !== (w.grade[i] ?? 0) || carrying(w, i);
   });
   const moving = g.as === "move";
   // A copy over itself, just set down: nothing the rules would change, so nothing is sent.

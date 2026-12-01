@@ -264,6 +264,21 @@ function emptyUnder(y: Yard, t: number, span: number): boolean {
   return cleared;
 }
 
+/** Whether a carrier (belt, splitter, joiner, sorter or tunnel) currently carries an item on its tile or under the ground. */
+export function carrying(y: Yard, i: number): boolean {
+  if (i < 0 || CARRIES[y.kind[i] ?? NONE] !== 1) return false;
+  if (y.item[i] !== NONE) return true;
+  const mouth = KIT.otherMouth(y, i);
+  if (mouth >= 0 && y.item[mouth] !== NONE) return true;
+  const wayIn = (y.span[i] ?? 0) > 0 ? i : mouth;
+  const t = wayIn >= 0 ? tunnelOf(y, wayIn) : -1;
+  if (t < 0) return false;
+  const base = t * SPAN_MOST;
+  const span = Math.abs(y.span[i] ?? 0);
+  for (let s = 0; s < span; s++) if (y.tunnels.under[base + s] !== NONE) return true;
+  return false;
+}
+
 /** Empties what a carrier (belt, splitter, joiner, sorter or tunnel) carries, leaving the piece itself standing. */
 export function clearCarrier(y: Yard, i: number): void {
   if (i < 0 || CARRIES[y.kind[i] ?? NONE] !== 1) return;

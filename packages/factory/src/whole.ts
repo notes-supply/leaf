@@ -14,7 +14,7 @@
  */
 import { whole as said } from "@sequoia-leaf/core";
 
-import { at, clearCarrier, costOf, remove, type Spent, worthAt } from "./build.ts";
+import { at, carrying, clearCarrier, costOf, remove, type Spent, worthAt } from "./build.ts";
 import { packPieces, type Piece, pieceRefusal, piecesAt, piecesOf, refusals, stand, tilesOf } from "./pieces.ts";
 import { locked } from "./tables.ts";
 import type { Print, Yard } from "./yard.ts";
@@ -70,13 +70,17 @@ export function yardPlan(y: Yard, print: Print): YardPlan {
   return { up, tiles, stood, why: refusals(y, stood, tiles), price };
 }
 
+/** Whether any carrier standing in the yard holds an item. */
+const anyCarrying = (y: Yard): boolean => y.kind.some((_, i) => carrying(y, i));
+
 /** Why a plan of the whole yard cannot be put back with `coins` to spend, or nothing if it can. */
 export function yardRefusal(y: Yard, plan: YardPlan, coins: number): string | null {
   const lock = locked(y.open, { use: "whole" });
   if (lock !== null) return lock;
   const why = plan.why.find((r) => r !== null);
   if (why !== undefined) return why;
-  if (plan.up.length === 0 && plan.stood.length === 0) return "The yard already stands as this plan has it";
+  if (plan.up.length === 0 && plan.stood.length === 0 && !anyCarrying(y))
+    return "The yard already stands as this plan has it";
   const short = plan.price - coins;
   return short > 0 ? `Not enough Coins: ${said(short)} short` : null;
 }
