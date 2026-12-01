@@ -105,6 +105,18 @@ const ICONS = {
     ".mmmmmmmm.",
     "..m....m..",
   ],
+  // Plot borders: four dusk-green plots framed by dashed gold seams and corners.
+  borders: [
+    "YY..y..YY",
+    "YGg...GgY",
+    ".gd.y.gd.",
+    ".........",
+    "y.y.Y.y.y",
+    ".........",
+    ".Gg.y.Gg.",
+    "Ygd...gdY",
+    "YY..y..YY",
+  ],
   // The yard's sheet: a folded map, with the stream on it and a mark.
   map: [
     "www....www",

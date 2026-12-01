@@ -39,7 +39,7 @@ export const still = kind({
     draw: 60,
     gives: 0,
     smog: 1,
-    what: "From every 6 tar: 3 pitch from the left of its front, 2 creosote from the middle, 1 spirit from the right. It makes one at a time, and stops while that one cannot leave.",
+    what: "From every 6 tar: 3 pitch from the left of its front, 2 creosote from the middle, 1 spirit from the right. It makes one at a time, and stops while that one cannot leave. Makes smog on its plot.",
   },
   graded: true,
   holds: true,

@@ -8,6 +8,7 @@ import {
   aim,
   ALL_ITEMS,
   arrivalOf,
+  BURNS,
   clearingState,
   clearingWant,
   clearsLine,
@@ -34,6 +35,7 @@ import {
   isRaw,
   type Item,
   type Kind,
+  kind as kindId,
   kindsMaking,
   LEFT,
   LINE,
@@ -60,8 +62,15 @@ import {
   RIGHT,
   rises,
   RULES,
+  SMOG_OF,
+  smogAdvice,
+  smogBalance,
   smogLine,
+  smogRate,
+  smogSources,
+  smogStepsLine,
   status,
+  stepOf,
   stops,
   STUDIES,
   takes,
@@ -95,7 +104,7 @@ import type {
 } from "./cards.ts";
 import { openTools } from "./dock.ts";
 import { givenIn } from "./goal.ts";
-import type { ClearingPrint, GroundPrint, PlotPrint } from "./land.ts";
+import type { ClearingPrint, GroundPrint, PlotPrint, PlotSmogDetail, StandingSmog } from "./land.ts";
 import { launchPrint } from "./launch.ts";
 import { flowOf, numbersOf, saysNumbers } from "./numbers.ts";
 import { orderRef } from "./refs.ts";
@@ -254,7 +263,31 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     mix: mixAt(k, r),
     counted: countedAt(w, i),
     launch: launchPrint(w, i),
+    smog: standingSmogAt(i, k),
     visiting: S.visiting !== null,
+  };
+}
+
+const POWERHOUSE = kindId("powerhouse");
+const cleanerFuelOpen = (): boolean => locked(S.world.open, { build: POWERHOUSE }) === null;
+const isDirtyKind = (k: Kind): boolean => (SMOG_OF[k] ?? 0) > 0 || (BURNS[k]?.fuels.some((f) => f.smog > 0) ?? false);
+
+/** What a standing piece prints of smog: its own smog rate (for dirty kinds) and, when slowed, its plot's balance and advice. */
+function standingSmogAt(i: number, k: Kind): StandingSmog | null {
+  const w = S.world;
+  if (!isSpark(w)) return null;
+  const p = w.land.plot[i] ?? NONE;
+  const plot = w.land.plots[p];
+  if (!plot) return null;
+  const dirty = isDirtyKind(k);
+  const slowed = stepOf(w.smog.level[p] ?? 0) >= 1;
+  if (!dirty && !slowed) return null;
+  return {
+    plot: plot.plot,
+    plotName: plot.name,
+    makes: dirty ? perMinute(smogRate(w, i)) : null,
+    balance: slowed ? smogBalance(w, p) : null,
+    advice: slowed ? smogAdvice(cleanerFuelOpen()) : null,
   };
 }
 
@@ -295,6 +328,17 @@ function smogAt(n: number, owned: boolean): string | null {
   return owned ? smogLine(w, n) : clearsLine(w, n);
 }
 
+/** Thresholds, counterplay, and dirty kinds standing on an owned plot in tier 5+. */
+function smogDetailAt(n: number, owned: boolean): PlotSmogDetail | null {
+  const w = S.world;
+  if (!owned || !isSpark(w)) return null;
+  return {
+    steps: smogStepsLine(),
+    advice: smogAdvice(cleanerFuelOpen()),
+    sources: smogSources(w, n).map((s) => ({ kind: s.kind, count: s.count, rate: perMinute(s.rate) })),
+  };
+}
+
 function plotPrint(id: Plot): PlotPrint | null {
   const w = S.world;
   const index = w.land.plots.findIndex((p) => p.plot === id);
@@ -321,6 +365,7 @@ function plotPrint(id: Plot): PlotPrint | null {
     visiting: S.visiting !== null,
     clearing: state === "owned" || w.open.plots[id] !== 1 ? null : clearingPrint(id),
     smog: smogAt(index, state === "owned"),
+    smogDetail: smogDetailAt(index, state === "owned"),
   };
 }
 
