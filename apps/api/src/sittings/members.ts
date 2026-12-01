@@ -19,16 +19,20 @@ import { askBackend, type Asked, logFailure, UnexpectedStatus } from "../backend
 import { AppConfig, DISCORD_API } from "../config.ts";
 import type { DiscordId } from "../wire.ts";
 
-/** How long whatever Discord said of a launch is kept. */
+/** How long whatever Discord said of a launch is kept, and how long a card's participant lookup is coalesced. */
 export const KEPT_FOR = Duration.seconds(5);
+const USERS_KEPT_FOR = Duration.millis(1500);
 /** How old a kept answer must be before someone missing from it has Discord asked again. */
 export const ASKED_AGAIN_AFTER = 1000;
 /** How often Leaf asks Discord for one player: six at once, then one every ten seconds. */
 export const ASKS = { rate: 6 / 60, burst: 6 } as const;
+/** Global allowance for `/leaf` card polling so cards never spend the bot's limits needed for raid seating. */
+export const CARD_ASKS = { rate: 1, burst: 10 } as const;
 /** How long Leaf asks Discord nothing after a 429 that does not say. */
 const QUIET_FOR_MS = 5000;
-/** How long Discord has to answer. */
+/** How long Discord has to answer a sitting's check, and a card's participant refresh. */
 const ASK_WITHIN = Duration.seconds(3);
+const USERS_WITHIN = Duration.seconds(2);
 /** How many launches' answers, and players' allowances, are kept at once. */
 const KEPT = 500;
 
@@ -64,6 +68,8 @@ export class CallMembers extends Context.Service<
   {
     /** Whether a Discord account is in a launch, as Discord says (or said within `KEPT_FOR`). */
     readonly check: (instance: string, asker: Asker) => Effect.Effect<InCall>;
+    /** Who Discord says is currently in a launch, or `null` when Discord cannot be asked or does not answer. */
+    readonly users: (instance: string) => Effect.Effect<readonly string[] | null>;
   }
 >()("leaf/CallMembers") {
   static readonly layer = Layer.effect(
@@ -75,15 +81,16 @@ export class CallMembers extends Context.Service<
       /** Until when Discord asked Leaf to ask nothing (a 429), by Leaf's clock. */
       const quietUntil = yield* Ref.make(0);
       const asks = new Allowances([ASKS], KEPT);
+      const cardAsks = new Allowances([CARD_ASKS], 1);
 
       /** Discord's word on a launch, now: nobody in one it does not know. */
-      const ask = (instance: string) =>
+      const fetchUsers = (instance: string, within: Duration.Duration) =>
         Effect.gen(function* () {
-          const now = yield* Clock.currentTimeMillis;
-          if (app === undefined || token === undefined || now < (yield* Ref.get(quietUntil)))
+          const startedAt = yield* Clock.currentTimeMillis;
+          if (app === undefined || token === undefined || startedAt < (yield* Ref.get(quietUntil)))
             return yield* new Unchecked();
           const url = `${DISCORD_API}/applications/${app.clientId}/activity-instances/${encodeURIComponent(instance)}`;
-          const users = yield* client
+          return yield* client
             .execute(
               HttpClientRequest.get(url).pipe(
                 HttpClientRequest.setHeader("authorization", `Bot ${Redacted.value(token)}`),
@@ -94,26 +101,44 @@ export class CallMembers extends Context.Service<
               Effect.flatMap((response): Effect.Effect<readonly string[], Asked> => {
                 if (response.status === 404) return Effect.succeed<readonly string[]>([]);
                 if (response.status === 429)
-                  return Effect.andThen(
-                    // A shorter wait said later never cuts one already running short.
-                    Ref.update(quietUntil, (until) => Math.max(until, now + quietFor(response))),
-                    Effect.fail(new UnexpectedStatus({ status: 429 })),
+                  return Clock.currentTimeMillis.pipe(
+                    // Measure `Retry-After` from when Discord returned the 429; never cut an existing wait short.
+                    Effect.flatMap((receivedAt) =>
+                      Ref.update(quietUntil, (until) => Math.max(until, receivedAt + quietFor(response))),
+                    ),
+                    Effect.andThen(Effect.fail(new UnexpectedStatus({ status: 429 }))),
                   );
                 return HttpClientResponse.filterStatusOk(response).pipe(
                   Effect.flatMap(HttpClientResponse.schemaBodyJson(Instance)),
                   Effect.map((body) => body.users),
                 );
               }),
-              askBackend("Discord /activity-instances", ASK_WITHIN),
+              askBackend("Discord /activity-instances", within),
               // Logged with the route and why alone: never the request, which holds the token.
               Effect.tapError((failure) => logFailure("Discord could not say who is in a call", failure)),
               Effect.mapError(() => new Unchecked()),
             );
-          return { users: new Set(users), at: now } satisfies Heard;
+        });
+
+      const ask = (instance: string) =>
+        Effect.gen(function* () {
+          const users = yield* fetchUsers(instance, ASK_WITHIN);
+          const at = yield* Clock.currentTimeMillis;
+          return { users: new Set(users), at } satisfies Heard;
         });
 
       // Whatever was heard is kept as long: who is in a launch, nobody, or no answer.
       const heard = yield* Cache.makeWith(ask, { capacity: KEPT, timeToLive: () => KEPT_FOR });
+      // Card participant lookups coalesce concurrent/nearby requests per instance and stay within their own budget.
+      const cardUsers = yield* Cache.makeWith(
+        (instance: string) =>
+          Effect.gen(function* () {
+            const now = yield* Clock.currentTimeMillis;
+            if (!cardAsks.take("cards", now, [1])) return yield* new Unchecked();
+            return yield* fetchUsers(instance, USERS_WITHIN);
+          }),
+        { capacity: KEPT, timeToLive: () => USERS_KEPT_FOR },
+      );
 
       return CallMembers.of({
         check: (instance, { playerId, discord }) =>
@@ -132,6 +157,8 @@ export class CallMembers extends Context.Service<
               : yield* Cache.get(heard, instance);
             return fresh.users.has(discord) ? ("in" as const) : ("out" as const);
           }).pipe(Effect.catchTag("Unchecked", () => Effect.succeed("unchecked" as const))),
+        users: (instance) =>
+          Cache.get(cardUsers, instance).pipe(Effect.catchTag("Unchecked", () => Effect.succeed(null))),
       });
     }),
   );
