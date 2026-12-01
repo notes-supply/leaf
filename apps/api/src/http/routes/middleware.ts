@@ -32,7 +32,7 @@ import { leafCookies, SignIns } from "../../auth/sign-ins.ts";
 import { AppConfig, fromLeafPage } from "../../config.ts";
 import { Logins } from "../../players/logins.ts";
 import { RequestNote } from "../observe.ts";
-import { cookieOf } from "../sign-in.ts";
+import { cookieCount, cookieOf } from "../sign-in.ts";
 
 /** The largest body Leaf reads. */
 const MAX_BODY = ByteSize.kibibytes(16);
@@ -45,7 +45,7 @@ const SAFE_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD"]);
  * when another `seqwawa.com` site has set one of its own beside the website's.
  */
 export function sessionCookies(header: string | undefined): number {
-  return (header ?? "").split(/[;,]/).filter((pair) => pair.split("=", 1)[0]?.trim() === SessionCookie.key).length;
+  return cookieCount(header, SessionCookie.key);
 }
 
 /**
@@ -242,6 +242,22 @@ export const SessionLive = Layer.effect(
   }),
 );
 
+/** Refuses `/v1/game/me?discord_id=...` when the session belongs to a different Discord account. */
+const expectDiscord = (identity: Identity) =>
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const url = new URL(request.url, "http://leaf");
+    if (url.pathname !== "/v1/game/me") return identity;
+    const expected = url.searchParams.get("discord_id");
+    if (expected !== null && expected !== "" && identity.discord !== expected) {
+      return yield* new Unauthorized({
+        code: "unauthorized",
+        message: "Your Discord account does not match this session",
+      });
+    }
+    return identity;
+  });
+
 /** Lets in anyone with a Sequoia session, member or guest, and provides who they are. */
 export const PlayerLive = Layer.effect(
   Player,
@@ -249,13 +265,15 @@ export const PlayerLive = Layer.effect(
     const checks = yield* sessionChecks;
     return Player.of({
       bearer: (httpEffect, { credential }) =>
-        checks
-          .bearer(credential)
-          .pipe(Effect.flatMap((identity) => Effect.provideService(httpEffect, CurrentIdentity, identity))),
+        checks.bearer(credential).pipe(
+          Effect.flatMap(expectDiscord),
+          Effect.flatMap((identity) => Effect.provideService(httpEffect, CurrentIdentity, identity)),
+        ),
       cookie: (httpEffect, { credential }) =>
-        checks
-          .cookie(credential)
-          .pipe(Effect.flatMap((identity) => Effect.provideService(httpEffect, CurrentIdentity, identity))),
+        checks.cookie(credential).pipe(
+          Effect.flatMap(expectDiscord),
+          Effect.flatMap((identity) => Effect.provideService(httpEffect, CurrentIdentity, identity)),
+        ),
     });
   }),
 );

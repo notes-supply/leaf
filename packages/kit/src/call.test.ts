@@ -113,7 +113,7 @@ describe("greeting Discord in a call", () => {
   const leaf = (): Standin => {
     world = standin({
       "GET /v1/activity": { status: 200, body: { client_id: "1", site: "https://leaf.example" } },
-      "POST /v1/activity/sign-in": { status: 200, body: { access_token: "token" } },
+      "POST /v1/activity/sign-in": { status: 200, body: { access_token: "token", discord_id: "200000000000000002" } },
       [`POST ${PAGE_ERRORS_PATH}`]: { status: 204 },
     });
     return world;
@@ -186,6 +186,156 @@ describe("greeting Discord in a call", () => {
     expect(w.sent.filter((s) => s.path === "/v1/activity/sign-in").map((s) => s.body)).toEqual([{ code: "code-1" }]);
     await until(() => told(w).length === 1, "the report");
     expect(told(w)).toEqual(["authorize_failed platform=none code=4002 User cancelled"]);
+  });
+
+  test("reuses an existing Leaf session in a call for the same Discord account without re-authorizing", async () => {
+    const w = standin({
+      "GET /v1/activity": {
+        status: 200,
+        body: { client_id: "1", site: "https://leaf.example", discord_id: "200000000000000002" },
+      },
+      "POST /v1/activity/sign-in": { status: 200, body: { access_token: "token", discord_id: "200000000000000002" } },
+      [`POST ${PAGE_ERRORS_PATH}`]: { status: 204 },
+    });
+    world = w;
+    let authorized = 0;
+    const { made, load } = fakeDiscord({
+      authorize: () => {
+        authorized++;
+        return Promise.resolve({ code: "code-1" });
+      },
+    });
+    const messages = new EventTarget();
+    const pending = signInToCall("town", load, { messages });
+    await until(() => made.count === 1, "the SDK made");
+    messages.dispatchEvent(new MessageEvent("message", { origin: "https://discord.com", data: readyFrame(null) }));
+    made.greet();
+    expect(await pending).toBeNull();
+    expect(authorized).toBe(0);
+    expect(w.sent.filter((s) => s.path === "/v1/activity/sign-in")).toEqual([]);
+
+    // Forced re-auth (e.g. session expired before /v1/game/me) still exchanges a fresh code.
+    expect(await signInToCall("town", load, { force: true })).toBeNull();
+    expect(authorized).toBe(1);
+    expect(w.sent.filter((s) => s.path === "/v1/activity/sign-in")).toHaveLength(1);
+  });
+
+  test("re-authorizes in a call when READY names a different Discord account than the frame cookie", async () => {
+    const w = standin({
+      "GET /v1/activity": {
+        status: 200,
+        body: { client_id: "1", site: "https://leaf.example", discord_id: "200000000000000099" },
+      },
+      "POST /v1/activity/sign-in": { status: 200, body: { access_token: "token", discord_id: "200000000000000002" } },
+      [`POST ${PAGE_ERRORS_PATH}`]: { status: 204 },
+    });
+    world = w;
+    let authorized = 0;
+    const { made, load } = fakeDiscord({
+      authorize: () => {
+        authorized++;
+        return Promise.resolve({ code: "code-2" });
+      },
+    });
+    const messages = new EventTarget();
+    const pending = signInToCall("town", load, { messages });
+    await until(() => made.count === 1, "the SDK made");
+    messages.dispatchEvent(new MessageEvent("message", { origin: "https://discord.com", data: readyFrame(null) }));
+    made.greet();
+    expect(await pending).toBeNull();
+    expect(authorized).toBe(1);
+    expect(w.sent.filter((s) => s.path === "/v1/activity/sign-in").map((s) => s.body)).toEqual([{ code: "code-2" }]);
+
+    // An exchange answer without a valid Discord ID is refused rather than opening `/v1/game/me` unbound.
+    forgetCall();
+    w.done();
+    world = standin({
+      "GET /v1/activity": { status: 200, body: { client_id: "1", site: "https://leaf.example", discord_id: null } },
+      "POST /v1/activity/sign-in": { status: 200, body: { access_token: "token" } },
+      [`POST ${PAGE_ERRORS_PATH}`]: { status: 204 },
+    });
+    const bad = fakeDiscord({ authorize: () => Promise.resolve({ code: "code-no-id" }) });
+    bad.made.greet();
+    expect(await signInToCall("town", bad.load)).toEqual({ words: CALL_WORDS.noAnswer, again: true });
+  });
+
+  test("ignores READY from untrusted origins or unvalidated SDK paths, and accepts popout opener RPC sender", async () => {
+    const w = standin({
+      "GET /v1/activity": {
+        status: 200,
+        body: { client_id: "1", site: "https://leaf.example", discord_id: "200000000000000002" },
+      },
+      "POST /v1/activity/sign-in": { status: 200, body: { access_token: "token", discord_id: "200000000000000002" } },
+      [`POST ${PAGE_ERRORS_PATH}`]: { status: 204 },
+    });
+    world = w;
+    let authorized = 0;
+    const { made, load } = fakeDiscord({
+      authorize: () => {
+        authorized++;
+        return Promise.resolve({ code: "code-evil" });
+      },
+    });
+    const messages = new EventTarget();
+    const pending = signInToCall("town", load, { messages });
+    await until(() => made.count === 1, "the SDK made");
+    // Untrusted origin READY must be ignored -> forces authorize.
+    messages.dispatchEvent(new MessageEvent("message", { origin: "https://evil.example", data: readyFrame(null) }));
+    made.greet();
+    expect(await pending).toBeNull();
+    expect(authorized).toBe(1);
+
+    // Popout opener source + SDK-validated subscribe("READY") reuses session cleanly.
+    forgetCall();
+    const opener = {};
+    const fakeWin = Object.assign(new EventTarget(), {
+      location: { origin: "https://leaf.example" },
+      parent: { opener },
+    });
+    Object.defineProperty(globalThis, "window", { value: fakeWin, configurable: true });
+    try {
+      let popoutAuth = 0;
+      const listeners: ((data: unknown) => void)[] = [];
+      const ready = Promise.withResolvers<void>();
+      const popoutLoad: LoadDiscord = () =>
+        Promise.resolve({
+          DiscordSDK: class {
+            readonly source = opener;
+            readonly commands = {
+              authorize: () => {
+                popoutAuth++;
+                return Promise.resolve({ code: "unused" });
+              },
+              authenticate: () => Promise.resolve({}),
+              openExternalLink: () => Promise.resolve({ opened: true }),
+            };
+            ready(): Promise<void> {
+              return ready.promise;
+            }
+            subscribe(_event: "READY", listener: (data: unknown) => void): Promise<void> {
+              listeners.push(listener);
+              return Promise.resolve();
+            }
+          },
+        });
+      const p = signInToCall("town", popoutLoad);
+      await until(() => listeners.length > 0, "subscribed to READY");
+      const frame = readyFrame(null);
+      // Null source is rejected even from discord.com.
+      fakeWin.dispatchEvent(
+        Object.assign(new Event("message"), { origin: "https://discord.com", source: null, data: frame }),
+      );
+      // Matching popout opener source + SDK READY dispatch succeeds.
+      fakeWin.dispatchEvent(
+        Object.assign(new Event("message"), { origin: "https://discord.com", source: opener, data: frame }),
+      );
+      for (const fn of listeners) fn({ user: { id: "200000000000000002" } });
+      ready.resolve();
+      expect(await p).toBeNull();
+      expect(popoutAuth).toBe(0);
+    } finally {
+      Reflect.deleteProperty(globalThis, "window");
+    }
   });
 });
 

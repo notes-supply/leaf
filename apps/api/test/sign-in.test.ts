@@ -110,10 +110,19 @@ describe("signing in with Discord", () => {
     expect(returnTo).toBe(`${ORIGIN}/v1/game/sign-in/back?to=%2Fplay%2Ftown%2F&n=${nonce}`);
   });
 
-  it("keeps the sign-in card's Leaf role box: ticked is on, unticked is off", async () => {
+  it("keeps the sign-in card's Leaf role box: ticked is on, unticked is off only on same-origin navigation", async () => {
     expect(await meWith(`__Host-leaf_session=${await signInNuss()}`)).toMatchObject({ body: { leaf_role: "on" } });
 
-    const started = await app.request("/v1/game/sign-in?to=%2Fplay%2Ftown%2F&role=0");
+    // A cross-site link carrying `role=0` cannot silently turn off the Leaf role.
+    const crossSite = await app.request("/v1/game/sign-in?to=%2Fplay%2Ftown%2F&role=0", {
+      headers: { "Sec-Fetch-Site": "cross-site" },
+    });
+    const crossReturn = new URL(crossSite.headers.get("location") ?? "").searchParams.get("return_to") ?? "";
+    expect(new URL(crossReturn).searchParams.get("role")).toBeNull();
+
+    const started = await app.request("/v1/game/sign-in?to=%2Fplay%2Ftown%2F&role=0", {
+      headers: { "Sec-Fetch-Site": "same-origin" },
+    });
     const returnTo = new URL(started.headers.get("location") ?? "").searchParams.get("return_to") ?? "";
     const nonce = valueOf(setCookies(started).get("__Host-leaf_signin"));
     expect(new URL(returnTo).searchParams.get("role")).toBe("0");
@@ -126,7 +135,9 @@ describe("signing in with Discord", () => {
   it("keeps the Leaf role box for a member who comes back signed in on the website, only from a sign-in this browser began", async () => {
     backend.sessions["member-token"] = () => Response.json(sessionOf(MEMBER, "Memberly"));
     const member = "seq_session=member-token";
-    const started = await app.request("/v1/game/sign-in?to=%2Fplay%2Ftown%2F&role=0");
+    const started = await app.request("/v1/game/sign-in?to=%2Fplay%2Ftown%2F&role=0", {
+      headers: { "Sec-Fetch-Site": "same-origin" },
+    });
     const returnTo = new URL(new URL(started.headers.get("location") ?? "").searchParams.get("return_to") ?? "");
     const nonce = valueOf(setCookies(started).get("__Host-leaf_signin"));
 
@@ -210,7 +221,96 @@ describe("signing in with Discord", () => {
     });
 
     expect(response.headers.get("location")).toBe("/play/town/");
+    expect(setCookies(response).get("seq_session")).toBeUndefined();
     expect(backend.calls.some((path) => path.startsWith("/internal/leaf/"))).toBe(false);
+  });
+
+  it("clears a duplicate host-only seq_session only after a verified callback, without trusting an ambiguous cookie for roles", async () => {
+    const oldPlayer = minecraftId("10000000-0000-4000-8000-0000000000aa");
+    const newPlayer = minecraftId("20000000-0000-4000-8000-0000000000bb");
+    const oldDiscord = "111111111111111111";
+    const newDiscord = "222222222222222222";
+    sequoiaSession("stale-old", oldPlayer, "OldUser", oldDiscord);
+    sequoiaSession("fresh-new", newPlayer, "NewUser", newDiscord);
+
+    const started = await app.request("/v1/game/sign-in?to=%2Fplay%2Ftown%2F&role=0", {
+      headers: { "Sec-Fetch-Site": "same-origin" },
+    });
+    const nonce = valueOf(setCookies(started).get("__Host-leaf_signin"));
+    const returnTo = new URL(started.headers.get("location") ?? "").searchParams.get("return_to") ?? "";
+    const back = new URL(returnTo);
+
+    // Unverified callback (wrong nonce) must neither delete seq_session nor mutate any role.
+    const unverified = await app.request(`${back.pathname}${back.search}`, {
+      headers: { Cookie: `__Host-leaf_signin=wrong-nonce; seq_session=stale-old; seq_session=fresh-new` },
+    });
+    expect(unverified.headers.get("location")).toBe("/play/town/");
+    expect(setCookies(unverified).get("seq_session")).toBeUndefined();
+    expect((await meWith("seq_session=stale-old")).body).toMatchObject({ leaf_role: "on" });
+    expect((await meWith("seq_session=fresh-new")).body).toMatchObject({ leaf_role: "on" });
+
+    // Verified callback with two seq_session cookies clears only the host-only duplicate and re-enters once without applying role to stale-old.
+    const hop1 = await app.request(`${back.pathname}${back.search}`, {
+      headers: { Cookie: `__Host-leaf_signin=${nonce}; seq_session=stale-old; seq_session=fresh-new` },
+    });
+    const cleared = setCookies(hop1).get("seq_session") ?? "";
+    expect(cleared).toContain("Max-Age=0");
+    expect(cleared).toContain("Path=/");
+    expect(cleared).not.toContain("Domain=");
+    const hop2Location = hop1.headers.get("location") ?? "";
+    expect(hop2Location).toContain("cleaned=1");
+    expect(setCookies(hop1).get("__Host-leaf_signin")).toBeUndefined();
+    expect((await meWith("seq_session=stale-old")).body).toMatchObject({ leaf_role: "on" });
+    expect((await meWith("seq_session=fresh-new")).body).toMatchObject({ leaf_role: "on" });
+
+    // Bounded loop guard: if two cookies still arrive on cleaned=1, exit cleanly without touching roles.
+    const stillDup = await app.request(hop2Location, {
+      headers: { Cookie: `__Host-leaf_signin=${nonce}; seq_session=stale-old; seq_session=fresh-new` },
+    });
+    expect(stillDup.headers.get("location")).toBe("/play/town/");
+    expect((await meWith("seq_session=stale-old")).body).toMatchObject({ leaf_role: "on" });
+    expect((await meWith("seq_session=fresh-new")).body).toMatchObject({ leaf_role: "on" });
+
+    // Once the rogue host-only cookie is gone, the surviving session applies the role switch to NewUser alone.
+    const hop2 = await app.request(hop2Location, {
+      headers: { Cookie: `__Host-leaf_signin=${nonce}; seq_session=fresh-new` },
+    });
+    expect(hop2.headers.get("location")).toBe("/play/town/");
+    expect((await meWith("seq_session=stale-old")).body).toMatchObject({ leaf_role: "on" });
+    expect((await meWith("seq_session=fresh-new")).body).toMatchObject({ leaf_role: "off" });
+
+    // A verified Discord-only proof callback does NOT clear duplicate seq_session when one belongs to a live different account
+    // (which would unmask that other account's `.seqwawa.com` cookie on `/v1/game/me`).
+    const proofLiveBegin = await begin();
+    backend.proofs["code-dup-live"] = proof(proofLiveBegin.returnTo);
+    const proofLiveBack = new URL(proofLiveBegin.returnTo);
+    proofLiveBack.searchParams.set("leaf_discord", "code-dup-live");
+    const proofLiveResp = await app.request(`${proofLiveBack.pathname}${proofLiveBack.search}`, {
+      headers: { Cookie: `__Host-leaf_signin=${proofLiveBegin.nonce}; seq_session=stale-old; seq_session=fresh-new` },
+    });
+    const proofLiveSession = valueOf(setCookies(proofLiveResp).get("__Host-leaf_session"));
+    expect(proofLiveSession).not.toBe("");
+    expect(setCookies(proofLiveResp).get("seq_session")).toBeUndefined();
+    // With the duplicate still intact, `/v1/game/me` refuses rather than opening as OldUser or NewUser.
+    const refusedLive = await meWith(
+      `seq_session=stale-old; seq_session=fresh-new; __Host-leaf_session=${proofLiveSession}`,
+    );
+    expect(refusedLive.status).toBe(401);
+
+    // When both duplicate seq_session cookies are dead/expired, the verified proof callback clears the host-only duplicate
+    // and `/v1/game/me` opens as the proof's Discord player.
+    const proofDeadBegin = await begin();
+    backend.proofs["code-dup-dead"] = proof(proofDeadBegin.returnTo);
+    const proofDeadBack = new URL(proofDeadBegin.returnTo);
+    proofDeadBack.searchParams.set("leaf_discord", "code-dup-dead");
+    const proofDeadResp = await app.request(`${proofDeadBack.pathname}${proofDeadBack.search}`, {
+      headers: { Cookie: `__Host-leaf_signin=${proofDeadBegin.nonce}; seq_session=dead-1; seq_session=dead-2` },
+    });
+    const proofDeadSession = valueOf(setCookies(proofDeadResp).get("__Host-leaf_session"));
+    expect(setCookies(proofDeadResp).get("seq_session")).toContain("Max-Age=0");
+    const openedProof = await meWith(`seq_session=dead-2; __Host-leaf_session=${proofDeadSession}`);
+    expect(openedProof.status).toBe(200);
+    expect(openedProof.body).toMatchObject({ player: { username: "nuss187" }, signed_in_with: "discord" });
   });
 
   it("comes back to the page with its query, and to the town for anywhere but the game's pages", async () => {

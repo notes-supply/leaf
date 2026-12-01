@@ -17,7 +17,7 @@ import type { Page } from "@sequoia-leaf/core";
 
 import { el } from "./dom.ts";
 import { inCall, LAUNCH } from "./launch.ts";
-import { noticeCard, pageCard, start, type Where } from "./live.ts";
+import { noticeCard, pageCard, restart, start, type Where } from "./live.ts";
 import { ask, isRecord, outside } from "./net.ts";
 import { type CallTrouble, callTrouble, watchPage } from "./report.ts";
 import { type Scope, scope } from "./scope.ts";
@@ -52,6 +52,8 @@ export const callTop = (): boolean => inCall() && !inTown();
 /** What of Discord's SDK the page uses: the real one, or a test's stand-in for it. */
 export interface Discord {
   ready(): Promise<void>;
+  subscribe?(event: "READY", listener: (data: unknown) => void): Promise<unknown>;
+  readonly source?: unknown;
   readonly commands: {
     authorize(args: {
       client_id: string;
@@ -72,11 +74,19 @@ export type LoadDiscord = () => Promise<{
 
 const loadDiscord: LoadDiscord = () => import("@discord/embedded-app-sdk");
 
-/** What this page holds of the call: Discord once it greeted the page, and Leaf's own address once signed in. */
-const held: { greeting: Promise<Discord | string> | null; discord: Discord | null; site: string | null } = {
+/** What this page holds of the call: Discord once it greeted the page, its user id, and Leaf's own address. */
+const held: {
+  greeting: Promise<Discord | string> | null;
+  discord: Discord | null;
+  site: string | null;
+  userId: string | null;
+  reused: boolean;
+} = {
   greeting: null,
   discord: null,
   site: null,
+  userId: null,
+  reused: false,
 };
 
 /** Forgets Discord's greeting and the sign-in (for tests). */
@@ -84,6 +94,8 @@ export function forgetCall(): void {
   held.greeting = null;
   held.discord = null;
   held.site = null;
+  held.userId = null;
+  held.reused = false;
 }
 
 /** What a promise comes to, or null when it fails or does not come within `ms`. */
@@ -109,14 +121,97 @@ const said = (what: unknown): string => (what instanceof Error ? `${what.name}: 
 /** The platform Discord named in the page's address (`desktop`, `mobile`), as the report says it. */
 const platform = (): string => LAUNCH?.params.find(([key]) => key === "platform")?.[1] ?? "none";
 
-/** Whether a message to the page is Discord's READY, and what it said of the player's picture. */
-function readyOf(data: unknown): { avatar: string } | null {
+/** Origins `@discord/embedded-app-sdk` accepts RPC messages from, alongside `window.location.origin`. */
+const DISCORD_ORIGINS: ReadonlySet<string> = new Set([
+  "https://discord.com",
+  "https://discordapp.com",
+  "https://ptb.discord.com",
+  "https://ptb.discordapp.com",
+  "https://canary.discord.com",
+  "https://canary.discordapp.com",
+  "https://staging.discord.co",
+  "http://localhost:3333",
+  "https://pax.discord.com",
+  "null",
+]);
+
+/** Extracts a valid Discord user snowflake from a `READY` event's `data` object, if present. */
+function readyUserId(data: unknown): string | null {
+  const user = isRecord(data) && isRecord(data.user) ? data.user : null;
+  return user !== null && typeof user.id === "string" && /^\d{17,20}$/.test(user.id) ? user.id : null;
+}
+
+/** The window Discord's SDK talks to (`sdk.source`, or `window.parent.opener ?? window.parent` for popouts). */
+function rpcSource(sdk: Discord | null): unknown {
+  if (sdk?.source !== undefined && sdk.source !== null) return sdk.source;
+  if (typeof window === "undefined") return null;
+  try {
+    const opener: unknown = window.parent?.opener;
+    if (opener !== undefined && opener !== null) return opener;
+  } catch {
+    // Cross-origin `window.parent.opener` access is blocked; fall back to `window.parent`.
+  }
+  return window.parent;
+}
+
+/** Whether a `message` event matches Discord's allowed origins and the SDK's RPC sender (never `null`). */
+function fromDiscord(messages: EventTarget, e: Event, sdk: Discord | null): boolean {
+  const origin = "origin" in e && typeof e.origin === "string" ? e.origin : "";
+  const ownOrigin = typeof window === "undefined" ? "" : window.location.origin;
+  if (origin !== ownOrigin && !DISCORD_ORIGINS.has(origin)) return false;
+  if (typeof window === "undefined" || messages !== window) return true;
+  const source = "source" in e ? e.source : null;
+  const expected = rpcSource(sdk);
+  return source !== null && expected !== null && source === expected;
+}
+
+/** Whether a message to the page is Discord's READY, and what it said of the player's picture and id. */
+function readyOf(data: unknown): { avatar: string; userId: string | null } | null {
   if (!Array.isArray(data) || data[0] !== 1 || !isRecord(data[1])) return null;
   const frame = data[1];
   if (frame.cmd !== "DISPATCH" || frame.evt !== "READY") return null;
   const user = isRecord(frame.data) && isRecord(frame.data.user) ? frame.data.user : null;
   const avatar = user === null ? "none" : user.avatar === null ? "null" : typeof user.avatar;
-  return { avatar };
+  return { avatar, userId: readyUserId(frame.data) };
+}
+
+/** Watches Discord's `READY` across the raw RPC sender (registered before the SDK) and the SDK's own event bus. */
+function watchReady(
+  life: Scope,
+  messages: EventTarget | null,
+  greeted: { yes: boolean },
+  onUnparsed: (avatar: string) => void,
+): { bind: (sdk: Discord) => void; userId: () => string | null } {
+  let rawUser: string | null = null;
+  let sdkUser: string | null = null;
+  let bound: Discord | null = null;
+  let hasSubscribe = false;
+  // Registered before `new DiscordSDK(...)` so it runs before the SDK resolves `ready()` in the same event dispatch.
+  if (messages !== null)
+    life.on(messages, "message", (e) => {
+      const ready = "data" in e ? readyOf(e.data) : null;
+      if (ready === null) return;
+      if (fromDiscord(messages, e, bound) && ready.userId !== null) rawUser = ready.userId;
+      life.after(0, () => {
+        if (!greeted.yes) onUnparsed(ready.avatar);
+      });
+    });
+  return {
+    bind(sdk) {
+      bound = sdk;
+      const subscribe = sdk.subscribe?.bind(sdk);
+      if (subscribe === undefined) return;
+      hasSubscribe = true;
+      void subscribe("READY", (data) => {
+        sdkUser = readyUserId(data);
+      });
+    },
+    userId() {
+      if (!hasSubscribe) return rawUser;
+      if (messages === null) return sdkUser;
+      return sdkUser !== null && rawUser === sdkUser ? sdkUser : null;
+    },
+  };
 }
 
 /** How long Discord took, in whole seconds since `from` (`outside.elapsed()`). */
@@ -139,6 +234,7 @@ export async function greet(
     waiting?: (() => () => void) | undefined;
     waitingAfter?: number;
     slowAfter?: number;
+    onUser?: (id: string) => void;
   } = {},
 ): Promise<Discord | string> {
   const say = (why: CallTrouble, detail?: string): void => callTrouble(page, why, platform(), detail);
@@ -149,16 +245,8 @@ export async function greet(
   if (loaded === null) return CALL_WORDS.notLoaded;
   const life = scope().child();
   const greeted = { yes: false };
-  // Heard beside the SDK, and looked at once the SDK has had the message: a READY it did not take is one it never will.
   const messages = options.messages ?? (typeof window === "undefined" ? null : window);
-  if (messages !== null)
-    life.on(messages, "message", (e) => {
-      const ready = "data" in e ? readyOf(e.data) : null;
-      if (ready === null) return;
-      life.after(0, () => {
-        if (!greeted.yes) say("ready_unparsed", `avatar=${ready.avatar}`);
-      });
-    });
+  const ready = watchReady(life, messages, greeted, (avatar) => say("ready_unparsed", `avatar=${avatar}`));
   let made: Discord;
   try {
     // It reads the frame and the platform from the page's query, and throws without them.
@@ -168,6 +256,7 @@ export async function greet(
     say("sdk_threw", said(error));
     return CALL_WORDS.noLaunch;
   }
+  ready.bind(made);
   const since = outside.elapsed();
   const slow = { yes: false };
   const shown = { away: (): void => undefined };
@@ -187,6 +276,8 @@ export async function greet(
     life.close();
     shown.away();
   }
+  const userId = ready.userId();
+  if (userId !== null) options.onUser?.(userId);
   if (slow.yes) say("ready_late", seconds(since));
   return made;
 }
@@ -205,22 +296,8 @@ export interface Refused {
   readonly again: boolean;
 }
 
-/**
- * Signs the player in through Discord on `page`. Null once they are; otherwise why not. Discord is
- * greeted once a load (`greet`); asking again signs in again with it. `authorize` asks the player
- * (Discord's own card, the first time) for as long as they take.
- */
-export async function signInToCall(page: Page, load: LoadDiscord = loadDiscord): Promise<Refused | null> {
-  const hello = await ask("/v1/activity");
-  const clientId = hello.status === 200 && isRecord(hello.body) ? hello.body.client_id : null;
-  if (typeof clientId !== "string")
-    return hello.status === 404
-      ? { words: CALL_WORDS.notOpen, again: false }
-      : { words: CALL_WORDS.noAnswer, again: true };
-  const site = isRecord(hello.body) && typeof hello.body.site === "string" ? hello.body.site : null;
-  held.greeting ??= greet(clientId, page, { load, waiting: typeof document === "undefined" ? undefined : waitingCard });
-  const sdk = await held.greeting;
-  if (typeof sdk === "string") return { words: sdk, again: false };
+/** Exchanges a Discord authorization code for a Leaf frame session and authenticates the SDK. */
+async function exchangeCall(sdk: Discord, clientId: string, page: Page): Promise<Refused | null> {
   const authorized = await sdk.commands
     .authorize({ client_id: clientId, response_type: "code", state: "", prompt: "none", scope: ["identify"] })
     .catch((error: unknown) => {
@@ -238,11 +315,64 @@ export async function signInToCall(page: Page, load: LoadDiscord = loadDiscord):
     body: JSON.stringify({ code: authorized.code }),
   });
   const token = signed.status === 200 && isRecord(signed.body) ? signed.body.access_token : null;
-  if (typeof token !== "string") return { words: leafSays(signed.body), again: true };
+  const discordId = signed.status === 200 && isRecord(signed.body) ? signed.body.discord_id : null;
+  if (typeof token !== "string" || typeof discordId !== "string" || !/^\d{17,20}$/.test(discordId))
+    return { words: leafSays(signed.body), again: true };
+  held.userId = discordId;
   // Discord's half of it, which its commands after (a link out) want: a refusal, or no answer, keeps nobody out.
   await within(ANSWERED_WITHIN, sdk.commands.authenticate({ access_token: token }));
+  return null;
+}
+
+/** Reads Leaf's `/v1/activity` hello payload, or why the call cannot start. */
+async function helloCall(): Promise<
+  { readonly clientId: string; readonly site: string | null; readonly discordId: string | null } | Refused
+> {
+  const hello = await ask("/v1/activity");
+  const body = hello.status === 200 && isRecord(hello.body) ? hello.body : null;
+  if (body === null || typeof body.client_id !== "string")
+    return hello.status === 404
+      ? { words: CALL_WORDS.notOpen, again: false }
+      : { words: CALL_WORDS.noAnswer, again: true };
+  return {
+    clientId: body.client_id,
+    site: typeof body.site === "string" ? body.site : null,
+    discordId: typeof body.discord_id === "string" ? body.discord_id : null,
+  };
+}
+
+/**
+ * Signs the player in through Discord on `page`. Null once they are; otherwise why not. Discord is
+ * greeted once a load (`greet`); asking again signs in again with it. When the frame already holds
+ * a live Leaf session for the Discord account `READY` named (and `force` is not set), it keeps that
+ * session without asking Discord to authorize again; otherwise `authorize` asks Discord (Discord's
+ * own card only the first time) for as long as they take.
+ */
+export async function signInToCall(
+  page: Page,
+  load: LoadDiscord = loadDiscord,
+  options: { force?: boolean; messages?: EventTarget } = {},
+): Promise<Refused | null> {
+  const info = await helloCall();
+  if ("words" in info) return info;
+  held.greeting ??= greet(info.clientId, page, {
+    load,
+    ...(options.messages === undefined ? {} : { messages: options.messages }),
+    waiting: typeof document === "undefined" ? undefined : waitingCard,
+    onUser: (id) => {
+      held.userId = id;
+    },
+  });
+  const sdk = await held.greeting;
+  if (typeof sdk === "string") return { words: sdk, again: false };
+  const reusing = options.force !== true && info.discordId !== null && held.userId === info.discordId;
+  if (!reusing) {
+    const refused = await exchangeCall(sdk, info.clientId, page);
+    if (refused !== null) return refused;
+  }
   held.discord = sdk;
-  held.site = site;
+  held.site = info.site;
+  held.reused = reusing;
   return null;
 }
 
@@ -264,6 +394,30 @@ const askAgain = (words: string): Promise<void> =>
     });
   });
 
+/** Signs in through Discord on `page`, retrying in place whenever the player presses Try again. */
+async function signInWithRetry(page: Page, force: boolean): Promise<Refused | null> {
+  let refused = await signInToCall(page, loadDiscord, { force });
+  while (refused?.again === true) {
+    // oxlint-disable-next-line no-await-in-loop -- one try after another, each when the player asks
+    await askAgain(refused.words);
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    refused = await signInToCall(page, loadDiscord, { force });
+  }
+  return refused;
+}
+
+/** Whether `start()` returned signed-out on the top-level Discord frame. */
+const callSignedOut = (where: Where | null): boolean =>
+  callTop() && where?.mode === "shut" && where.why === "signedout";
+
+/** Starts the game for a top-level Discord call frame after ensuring a signed-in Discord ID is known. */
+async function startCall(page: Page, force: boolean): Promise<{ refused: Refused | null; where: Where | null }> {
+  const refused = await signInWithRetry(page, force);
+  if (refused !== null) return { refused, where: null };
+  if (held.userId === null) return { refused: { words: CALL_WORDS.noAnswer, again: false }, where: null };
+  return { refused: null, where: await start(held.userId) };
+}
+
 /**
  * Where the game is (`start()`), with the page watched (`watchPage`, once the player is signed in, so
  * that what it reports is theirs); on the page Discord frames, once Discord has signed the player
@@ -271,18 +425,18 @@ const askAgain = (words: string): Promise<void> =>
  * in place where it can, and otherwise loads the page again.
  */
 export async function openLeaf(page: Page): Promise<Where | null> {
-  let refused = callTop() ? await signInToCall(page) : null;
-  while (refused?.again === true) {
-    // oxlint-disable-next-line no-await-in-loop -- one try after another, each when the player asks
-    await askAgain(refused.words);
-    // oxlint-disable-next-line no-await-in-loop -- as above
-    refused = await signInToCall(page);
+  let { refused, where } = callTop() ? await startCall(page, false) : { refused: null, where: await start() };
+  // A reused frame session that ended or switched accounts before `/v1/game/me` falls back once to a fresh Discord exchange.
+  if (held.reused && callSignedOut(where)) {
+    restart();
+    ({ refused, where } = await startCall(page, true));
   }
-  watchPage(page);
-  const where = refused === null ? await start() : null;
-  // Signed in through Discord and signed out all the same: the browser did not keep the cookie.
-  const kept = !(callTop() && where?.mode === "shut" && where.why === "signedout");
-  if (where !== null && kept) return where;
+  // Signed in through Discord and signed out (or mismatched) all the same: stop startup without calling watchPage/start() unbound.
+  if (where !== null && !callSignedOut(where)) {
+    watchPage(page);
+    return where;
+  }
+  if (!callTop()) watchPage(page);
   pageCard("Leaf did not open", refused?.words ?? CALL_WORDS.notKept, "Try again", () => outside.reload());
   return null;
 }

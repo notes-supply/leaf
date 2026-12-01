@@ -25,6 +25,7 @@ import { inCall } from "./launch.ts";
 import { ask, isRecord, listen, type Listening, outside } from "./net.ts";
 import type { Trouble } from "./play.ts";
 import { asGuest, fromLeaf, leafSpending, onLeaf, said, watch } from "./purse.ts";
+import { scope } from "./scope.ts";
 import { fromTown, inTown, leave, tell } from "./shell.ts";
 
 export interface Member {
@@ -84,11 +85,12 @@ export function readMember(v: unknown): Member | null {
   };
 }
 
-async function look(): Promise<Where> {
+async function look(expectedDiscord?: string): Promise<Where> {
   const hello = await ask("/v1/game/hello");
   const signIn = hello.status === 200 && isRecord(hello.body) ? str(hello.body.sign_in) : null;
   if (signIn === null) return { mode: "none" };
-  const me = await ask("/v1/game/me");
+  const mePath = expectedDiscord ? `/v1/game/me?discord_id=${encodeURIComponent(expectedDiscord)}` : "/v1/game/me";
+  const me = await ask(mePath);
   if (me.status === 200) {
     const member = readMember(me.body);
     if (!member) return { mode: "shut", why: "closed", signIn };
@@ -142,8 +144,8 @@ let found: Where | null = null;
 let signedInOn: Device | null = null;
 
 /** Finds out where the game is, once per page; every later call gives the same answer. */
-export function start(): Promise<Where> {
-  finding ??= look().then((w) => {
+export function start(expectedDiscord?: string): Promise<Where> {
+  finding ??= look(expectedDiscord).then((w) => {
     found = w;
     return w;
   });
@@ -437,6 +439,29 @@ export async function refreshLeaf(): Promise<Member | null> {
   const word = readBalances(a.body);
   if (word) fromLeaf(word);
   return m;
+}
+
+/** Outcome of probing `/v1/game/me`: same player, 401 sign-out, different player, or transient error. */
+export type SessionCheck = "same" | "out" | "switched" | "unknown";
+
+/** Whether `/v1/game/me` recognizes the same player (`"same"`), returns 401 (`"out"`), another player (`"switched"`), or fails transiently (`"unknown"`). */
+export async function stillSignedIn(): Promise<SessionCheck> {
+  const a = await ask("/v1/game/me");
+  if (a.status === 401) return "out";
+  if (a.status !== 200) return "unknown";
+  const me = readMember(a.body);
+  if (!me) return "unknown";
+  return me.id === member()?.id ? "same" : "switched";
+}
+
+/** Confirms whether the player is signed in, retrying once briefly after a 401 so a parallel tab's cookie renewal can land. */
+export async function confirmSignedIn(): Promise<SessionCheck> {
+  const first = await stillSignedIn();
+  if (first !== "out") return first;
+  await new Promise<void>((resolve) => {
+    scope().after(250, resolve);
+  });
+  return stillSignedIn();
 }
 
 /** How long after a piece of the member's news the purse asks Leaf again: a raid paid to a party comes as a handful at once. */
