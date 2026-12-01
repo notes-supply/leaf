@@ -648,7 +648,7 @@ export function drawYard(art: Art, now: Moment): void {
     // Further out than a screen pixel for each of the yard's, the yard is its plan (`far.ts`), and
     // the dusk is not laid: its layer, as large as the picture was near, is let go of until then.
     on.dusk.release();
-    const [dx, dy] = drawPlan(g, w, L, corner.x, corner.y);
+    const [dx, dy] = drawPlan(g, w, L, corner.x, corner.y, [W, H]);
     lap("plan");
     drawPlanMarks(g, w, dx, dy);
     lap("marks");

@@ -7,7 +7,7 @@ import { perMinute, whole } from "@sequoia-leaf/core";
 
 import { BURNS } from "./burns.ts";
 import { SMOG } from "./content/smog.ts";
-import { fuelNow } from "./kinds/burner.ts";
+import { alight, fuelNow } from "./kinds/burner.ts";
 import { makes, MINUTE, mixPerMinute } from "./planner.ts";
 import { litAt } from "./power.ts";
 import { pieceOf } from "./sizes.ts";
@@ -43,8 +43,9 @@ export function machineSmogRate(k: Kind, grade: number): number {
 export function smogRate(y: Yard, i: number): number {
   const k = y.kind[i] ?? NONE;
   if (BURNS[k]) {
+    if (!alight(KIT, y, i) || !litAt(y, i)) return 0;
     const fuel = fuelNow(KIT, y, i);
-    return fuel && fuel.smog > 0 && litAt(y, i) ? (fuel.smog * MINUTE) / fuel.ticks : 0;
+    return fuel && fuel.smog > 0 ? (fuel.smog * MINUTE) / fuel.ticks : 0;
   }
   const each = SMOG_OF[k] ?? 0;
   return each === 0 ? 0 : each * machineRate(y, i).effective;

@@ -178,7 +178,10 @@ export function drawPlotBorders(g: HazeSurface, y: Yard, cx: number, cy: number,
   }
 }
 
-/** Atmospheric smog over the yard, plus owned plot borders when toggled on (`S.borders`). */
+/** Whether the yard has multiple plots or smog unlocked, so plot borders are offered and drawn. */
+export const bordersAvailable = (y: Yard): boolean => y.plots.length > 1 || isSpark(y);
+
+/** Atmospheric smog over the yard, plus owned plot borders when toggled on (`S.borders`) and offered. */
 export function overYard(
   g: HazeSurface,
   y: Yard,
@@ -190,14 +193,39 @@ export function overYard(
   borders: boolean,
 ): void {
   overHaze(g, y, cx, cy, W, H, t);
-  if (borders) drawPlotBorders(g, y, cx, cy, W, H);
+  if (borders && bordersAvailable(y)) drawPlotBorders(g, y, cx, cy, W, H);
 }
 
-/** Draws 1-pixel dashed owned plot borders over a far plan or the yard's map. */
-export function drawPlanBorders(g: Pen, y: Yard, dx: number, dy: number, px: number): void {
+/** Cached 1-pixel dashed horizontal/vertical strip sprites for far plans and maps (4 quads per visible plot). */
+const planStrips = new Map<string, HTMLCanvasElement>();
+
+function planStrip(tone: BorderTone, len: number, vertical: boolean, dash: number): HTMLCanvasElement {
+  const key = `${tone}:${vertical ? "v" : "h"}:${len}:${dash}`;
+  const hit = planStrips.get(key);
+  if (hit) return hit;
+  const { c, g } = makeCanvas(vertical ? 1 : len, vertical ? len : 1);
+  g.fillStyle = TONE_STYLE[tone].colour;
+  for (let off = 0; off < len; off += dash * 2) {
+    const seg = Math.min(dash, len - off);
+    if (vertical) g.fillRect(0, off, 1, seg);
+    else g.fillRect(off, 0, seg, 1);
+  }
+  planStrips.set(key, c);
+  return c;
+}
+
+/** Draws 1-pixel dashed owned plot borders over a far plan or the yard's map, culling plots outside `view`. */
+export function drawPlanBorders(
+  g: Pen,
+  y: Yard,
+  dx: number,
+  dy: number,
+  px: number,
+  view?: readonly [number, number],
+): void {
+  if (!bordersAvailable(y)) return;
   const { land } = y;
   const dash = Math.max(2, Math.round(px / 2));
-  const step = dash * 2;
   for (let n = 0; n < land.plots.length; n++) {
     const plot = land.plots[n];
     if (!plot || !y.plots.includes(plot.plot)) continue;
@@ -205,19 +233,15 @@ export function drawPlanBorders(g: Pen, y: Yard, dx: number, dy: number, px: num
     const top = dy + plot.y * px;
     const w = plot.w * px;
     const h = plot.h * px;
+    if (view && (x > view[0] || top > view[1] || x + w < 0 || top + h < 0)) continue;
     const tone = borderTone(y.smog.level[n] ?? 0);
-    const col = TONE_STYLE[tone].colour;
     const a = TONE_STYLE[tone].alpha;
-    for (let ox = 0; ox < w; ox += step) {
-      const seg = Math.min(dash, w - ox);
-      g.rect(x + ox, top, seg, 1, col, a);
-      g.rect(x + ox, top + h - 1, seg, 1, col, a);
-    }
-    for (let oy = 0; oy < h; oy += step) {
-      const seg = Math.min(dash, h - oy);
-      g.rect(x, top + oy, 1, seg, col, a);
-      g.rect(x + w - 1, top + oy, 1, seg, col, a);
-    }
+    const hStrip = planStrip(tone, w, false, dash);
+    const vStrip = planStrip(tone, h, true, dash);
+    g.pic(hStrip, x, top, a);
+    g.pic(hStrip, x, top + h - 1, a);
+    g.pic(vStrip, x, top, a);
+    g.pic(vStrip, x + w - 1, top, a);
   }
 }
 
@@ -384,7 +408,7 @@ export function plotWords(
   borders: boolean,
   todo: (() => void)[],
 ): string {
-  if (!borders) return "";
+  if (!borders || !bordersAvailable(y)) return "";
   const { width, height } = ctx.canvas;
   todo.push(() => drawPlotLabels(ctx, y, cx, cy, z, px, width, height));
   return plotLabelsKey(y, cx, cy, z, px, width, height);

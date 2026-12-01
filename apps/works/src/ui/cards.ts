@@ -398,7 +398,7 @@ function machineCard(art: Art, p: MachinePrint): Description {
   if (draw > 0) stats.push({ label: "Draws", value: num(draw) });
   if ((GIVES[k] ?? 0) > 0) stats.push({ label: "Gives", value: String(p.gives) });
   if (p.stops) stats.push({ label: "Built", value: `${p.stops[0]} of ${p.stops[1]}` });
-  machineRates(stats, k, grade, paceOf(k, grade));
+  machineRates(stats, k, grade, paceOf(k, grade), p.open);
   if (p.key) stats.push({ label: "Key", value: p.key });
   const rows: Row[] = pageOf(k)?.rows?.(p) ?? [];
   return {

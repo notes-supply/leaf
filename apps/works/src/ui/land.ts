@@ -235,10 +235,10 @@ const smogSourceRows = (p: PlotPrint): Row[] =>
       ]
     : [];
 
-/** Appends a machine's pace and (for smoky kinds) its flat-out smog stat to a kind card's stats. */
-export function machineRates(stats: Stat[], k: Kind, grade: number, pace: Stat | null): void {
+/** Appends a machine's pace and (for unlocked smoky kinds) its flat-out smog stat to a kind card's stats. */
+export function machineRates(stats: Stat[], k: Kind, grade: number, pace: Stat | null, open = true): void {
   if (pace) stats.push(pace);
-  const rate = machineSmogRate(k, grade);
+  const rate = open ? machineSmogRate(k, grade) : 0;
   if (rate > 0) stats.push({ label: "Smog", value: perMinute(rate), hint: smogHint() });
 }
 

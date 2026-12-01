@@ -244,6 +244,23 @@ describe("smog on a plot", () => {
     // At step 1 (75% pace), 2 grade III breakers make 300 /min against 420 /min clearing.
     expect(F.smogBalance(y, WORKINGS)).toBe("Smog 1,240 of 3,000 (making 300 /min, clearing 420 /min).");
   });
+
+  test("a cold powerhouse reports zero smog until fuelled, then reports its active fuel's rate", () => {
+    const y = workings();
+    learn(y, F.goal("powerhouse"));
+    const [x, z] = [(corner?.x ?? 0) + 1, (corner?.y ?? 0) + 10];
+    must(y, { do: "build", kind: "powerhouse", x, y: z, dir: 0 });
+    const i = F.at(y, x, z);
+    expect([F.smogRate(y, i), F.madeOn(y, WORKINGS), F.smogSources(y, WORKINGS)]).toEqual([0, 0, []]);
+    // Fuelled with pitch (4 smog every 10 ticks = 240 /min), it reports 240 /min.
+    F.put(y.holders, F.holderOf(y, i), F.item("pitch"));
+    F.step(y);
+    expect([F.smogRate(y, i), F.madeOn(y, WORKINGS), F.smogSources(y, WORKINGS)]).toEqual([
+      240,
+      240,
+      [{ kind: F.kind("powerhouse"), count: 1, rate: 240 }],
+    ]);
+  });
 });
 
 const ctx = (now: number): Ctx => ({

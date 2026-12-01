@@ -1,6 +1,6 @@
 {
   "id": "works-smog-and-plot-borders",
-  "at": "2026-12-01T07:19Z",
+  "at": "2026-12-01T07:51Z",
   "title": "The Works: clearer smog and plot borders",
   "lines": [
     "Smoky plots now show light drifting haze over machines, and cards explain how to clear it.",
@@ -18,8 +18,8 @@
     {
       "head": "Plot borders and wording",
       "points": [
-        "The new Plot borders toggle (B) frames every owned plot and shows its live smog balance.",
-        "Redwood felling now says each tree after the first costs 50% more than the last."
+        "The new Plot borders toggle (B) frames every owned plot and shows its live smog balance up close.",
+        "Redwood felling now says each tree after costs 50% more than the last, rounded down to a whole 100."
       ]
     }
   ]

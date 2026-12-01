@@ -224,11 +224,14 @@ test("slowed machine, dirty machine, plot, and redwood cards explain smog clearl
   setLevel(y, n, 2000);
   await opened(y, 1_000);
 
-  // Dirty machine dock card shows a Smog stat explaining the rule.
+  // Dirty machine dock card shows a Smog stat when open, and hides it while locked (e.g. Glass -> Breaker at tier 0).
   const stats: { label: string; value: string; hint?: string }[] = [];
-  machineRates(stats, BREAKER, 1, null);
+  machineRates(stats, BREAKER, 1, null, true);
   expect(stats.find((s) => s.label === "Smog")?.value).toBe("100 /min");
   expect(stats.find((s) => s.label === "Smog")?.hint).toContain("Ground clears 300 /min");
+  const lockedStats: { label: string; value: string; hint?: string }[] = [];
+  machineRates(lockedStats, BREAKER, 1, null, false);
+  expect(lockedStats.find((s) => s.label === "Smog")).toBeUndefined();
 
   // Standing slowed breaker card shows its smog rate, balance, counterplay, and a clickable plot link.
   const standing = printOf(tileRef(at(S.world, x, z)));

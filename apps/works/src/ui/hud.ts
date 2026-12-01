@@ -19,6 +19,7 @@ import { faceFor, facesCame } from "@sequoia-leaf/kit/skin.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
+import { bordersAvailable } from "../borders.ts";
 import { isSpark } from "../era.ts";
 import { WORKS_KEYS, type WorksAction } from "../keymap.ts";
 import { S } from "../state.ts";
@@ -212,7 +213,7 @@ export const booksPrint = () => ({
   research: researchOpen(),
   yard: hasViews(),
   bordersOn: S.borders,
-  bordersShown: hasViews() || isSpark(S.world),
+  bordersShown: bordersAvailable(S.world),
   // Looked for at most once a second, and not at all in a yard of one plot or in a visit.
   wrong: S.visiting ? 0 : wrongCount(),
   panel: S.panel,
@@ -221,7 +222,7 @@ export const booksPrint = () => ({
 
 /** Toggles owned plot borders and corner plates, keeping the choice on this device. */
 export function toggleBorders(): void {
-  if (!hasViews() && !isSpark(S.world)) return;
+  if (!bordersAvailable(S.world)) return;
   S.borders = !S.borders;
   keepScreen();
   sfx.tap();

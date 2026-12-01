@@ -100,7 +100,14 @@ const wantsPower = (kind: Kind): boolean => (DRAW[kind] ?? 0) > 0 || (GIVES[kind
  * corner is in the view, in the yard's pixels (the camera says). Gives the corner of the land on the
  * picture, for the marks.
  */
-export function drawPlan(g: Painter, y: Yard, L: Layout, cornerX: number, cornerY: number): readonly [number, number] {
+export function drawPlan(
+  g: Painter,
+  y: Yard,
+  L: Layout,
+  cornerX: number,
+  cornerY: number,
+  view?: readonly [number, number],
+): readonly [number, number] {
   const z = S.view.z;
   const P = Math.round(TILE * z);
   let plan = plans.get(P);
@@ -118,7 +125,7 @@ export function drawPlan(g: Painter, y: Yard, L: Layout, cornerX: number, corner
     kept.sheet.put(pic, 0, 0);
   }
   g.from(kept.sheet, 0, 0, pic.width, pic.height, dx, dy);
-  overPlan(g, plan, y, dx, dy, S.borders);
+  overPlan(g, plan, y, dx, dy, S.borders, view);
   return [dx, dy];
 }
 

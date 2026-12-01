@@ -252,7 +252,7 @@ function mapView(_art: Art, host: HTMLElement): () => void {
     if (c.width !== W * MAP || c.height !== land.h * MAP) fit();
     g.clearRect(0, 0, c.width, c.height);
     g.drawImage(paintPlan(plan, y, layout(y)), 0, 0);
-    overPlan(pen, plan, y, 0, 0, S.borders);
+    overPlan(pen, plan, y, 0, 0, S.borders, [c.width, c.height]);
     const wrong = troubled(y);
     for (let n = 0; n < wrong.count; n++) {
       const i = wrong.tiles[n] ?? 0;

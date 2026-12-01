@@ -22,7 +22,7 @@ import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 
 import { TILE } from "./art/belts.ts";
-import { borderTone, drawPlanBorders, drawPlotBorders, overYard, plotLabel } from "./borders.ts";
+import { bordersAvailable, borderTone, drawPlanBorders, drawPlotBorders, overYard, plotLabel } from "./borders.ts";
 import { type HazeSurface, overHaze, resetHaze, smogVisual } from "./haze.ts";
 
 const card = new FakeCard();
@@ -188,23 +188,60 @@ describe("plot borders and corner smog labels", () => {
     expect([offRec.parts.length, offRec.pics.length]).toEqual([0, 0]);
   });
 
-  test("drawPlanBorders draws dashed edges for owned plots on plans and maps", () => {
+  test("drawPlanBorders draws 4 cached dashed strips per visible owned plot and culls off-screen plots", () => {
     const y = create({ seed: 5, tier: 5 });
     const rects: RectCall[] = [];
+    const pics: PicCall[] = [];
     const pen: Pen = {
       rect: (x, y0, w, h, col, a = 1) => void rects.push({ x, y: y0, w, h, col, a }),
-      pic: () => undefined,
+      pic: (_pic, x, y0, a = 1) => void pics.push({ x, y: y0, a }),
     };
-    drawPlanBorders(pen, y, 0, 0, 4);
-    expect(rects.length).toBeGreaterThan(0);
     const home = y.land.plots.find((p) => y.plots.includes(p.plot));
     if (!home) throw new Error("no home plot");
-    for (const r of rects) {
-      expect(r.x).toBeGreaterThanOrEqual(home.x * 4);
-      expect(r.x + r.w).toBeLessThanOrEqual((home.x + home.w) * 4);
-      expect(r.y).toBeGreaterThanOrEqual(home.y * 4);
-      expect(r.y + r.h).toBeLessThanOrEqual((home.y + home.h) * 4);
-    }
+    drawPlanBorders(pen, y, 0, 0, 4, [(home.x + home.w + 10) * 4, (home.y + home.h + 10) * 4]);
+    expect([rects.length, pics.length]).toEqual([0, 4]);
+    expect(pics.map((p) => [p.x, p.y])).toEqual([
+      [home.x * 4, home.y * 4],
+      [home.x * 4, (home.y + home.h) * 4 - 1],
+      [home.x * 4, home.y * 4],
+      [(home.x + home.w) * 4 - 1, home.y * 4],
+    ]);
+
+    // Plots outside the viewport are culled completely.
+    const culled: PicCall[] = [];
+    const cullPen: Pen = {
+      rect: () => undefined,
+      pic: (_pic, x, y0, a = 1) => void culled.push({ x, y: y0, a }),
+    };
+    drawPlanBorders(cullPen, y, -5000, -5000, 4, [200, 200]);
+    expect(culled.length).toBe(0);
+  });
+
+  test("borders stay hidden on a single-plot pre-tier-5 yard even if the saved preference is on", () => {
+    const early = create({ seed: 1, tier: 2 });
+    const home = early.land.plots.find((p) => early.plots.includes(p.plot));
+    if (!home) throw new Error("no home plot");
+    expect(bordersAvailable(early)).toBe(false);
+
+    const rec = recorder();
+    overYard(rec.g, early, home.x * TILE, home.y * TILE, home.w * TILE, home.h * TILE, 5, true);
+    expect([rec.parts.length, rec.pics.length]).toEqual([0, 0]);
+
+    const pics: PicCall[] = [];
+    drawPlanBorders(
+      { rect: () => undefined, pic: (_p, x, y0, a = 1) => void pics.push({ x, y: y0, a }) },
+      early,
+      0,
+      0,
+      4,
+    );
+    expect(pics.length).toBe(0);
+
+    // Buying a second plot unlocks borders even before tier 5.
+    const next = early.land.plots.find((p) => p.ring === 1 && plotState(early, p.plot).state === "for sale");
+    if (!next) throw new Error("no plot for sale");
+    buyPlot(early, next.plot, plotPrice(early, next.plot), Infinity);
+    expect(bordersAvailable(early)).toBe(true);
   });
 
   test("plotLabel shows plot name alone before tier 5, and live smog balance from tier 5 on", () => {
