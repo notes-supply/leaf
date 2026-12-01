@@ -8,6 +8,7 @@
  */
 
 import {
+  farShutFromBits,
   FIXED,
   gradeOf,
   layOver,
@@ -373,6 +374,18 @@ function emptyIn(o: Drawn, i: number): void {
   o.part[i] = 0;
 }
 
+/** Copies a tunnel `Piece`'s packed mouth settings (`shut`, `first`, `ins`) onto the preview arrays `o`. */
+function setTunnelWays(o: Drawn, near: number, far: number, p: Piece): void {
+  if (near >= 0) {
+    o.shut[near] = p.shut ?? 0;
+    o.ins[near] = (p.ins ?? 0) & 1;
+  }
+  const out: 0 | 1 | 2 = p.first === 1 ? 1 : p.first === 2 ? 2 : 0;
+  if (far < 0) return;
+  o.first[far] = out === 1 ? 2 : out === 2 ? 3 : 0;
+  o.shut[far] = farShutFromBits(out, ((p.ins ?? 0) >> 1) & 3);
+}
+
 /**
  * Sets a piece in hand down in a drawing of the yard (`o`), over whatever its tiles held: on its own
  * tile, and a tunnel's far mouth on its own too; a piece of more than one tile is laid over the rest
@@ -400,11 +413,11 @@ function setDown(o: Drawn, y: Yard, p: Piece): void {
     o.grade[i] = gradeOf(p.kind, p.grade);
     o.set[i] = p.recipe ?? NONE;
   }
-  if (near >= 0) {
+  if (spans) setTunnelWays(o, near, far, p);
+  else if (near >= 0) {
     o.shut[near] = p.shut ?? 0;
     o.ins[near] = p.ins ?? 0;
+    o.first[near] = (p.first ?? -1) + 1;
   }
-  const firstTile = spans ? far : near;
-  if (firstTile >= 0) o.first[firstTile] = (p.first ?? -1) + 1;
   if (near >= 0 && tiles.every((i) => i >= 0)) layOver(o.kind, o.part, y.land.w, near, p.kind, p.dir);
 }

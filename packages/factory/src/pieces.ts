@@ -45,7 +45,7 @@ import {
   SHUTS,
   SPANS,
 } from "./tables.ts";
-import { packWays, unpackWays } from "./tiles.ts";
+import { farShutToBits, farWay, packWays, unpackWays } from "./tiles.ts";
 import { KIT } from "./wire.ts";
 import { changed, cover, holderOf, PIECE_BYTES, tunnelOf, type Yard } from "./yard.ts";
 
@@ -190,16 +190,26 @@ export function piecesAt(y: Yard, tiles: readonly number[]): Piece[] {
     const z = Math.floor(t / W) - (DY[d] ?? 0) * back;
     const near = at(y, x, z);
     const far = span < 0 ? t : span > 0 ? otherMouth(y, t) : -1;
-    const kept = far >= 0 ? { ...keptAt(y, far), ...keptAt(y, near), ...farKept(y, far) } : keptAt(y, t);
+    const kept = far >= 0 ? tunnelKept(y, near, far, k) : keptAt(y, t);
     out.set(near, { kind: k, x, y: z, dir: d, span: Math.abs(span), ...kept });
   }
   return [...out.values()];
 }
 
-/** What a tunnel's far mouth alone keeps beyond its way-in mouth: its turned way out (`first`). */
-function farKept(y: Yard, far: number): Pick<Kept, "first"> {
-  const { first } = keptAt(y, far);
-  return first === undefined ? {} : { first };
+/** What a tunnel keeps as one blueprint/copy `Piece`: its colour, grade, way-in shut/ahead, far exit and far shut sides. */
+function tunnelKept(y: Yard, near: number, far: number, k: Kind): Kept {
+  const out = farWay(y, far);
+  const ins = ((y.ins[near] ?? 0) & 1) | (farShutToBits(y, far) << 1);
+  return keptOf(
+    {
+      tint: y.tint[near],
+      shut: y.shut[near],
+      first: out > 0 ? out : -1,
+      ins,
+      grade: y.grade[near],
+    },
+    k,
+  );
 }
 
 /** The tiles of the pieces within a rectangle: a tunnel only with both mouths in it, a piece of more than one tile only whole, never the depot. */

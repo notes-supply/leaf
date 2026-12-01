@@ -80,8 +80,8 @@ export interface Lay {
   readonly grade?: number;
   readonly span?: number;
   readonly right?: boolean;
-  /** For a tunnel's far mouth when pasted or stood from a blueprint/copy: 0 ahead, 1 left, 2 right. */
-  readonly far?: 0 | 1 | 2;
+  /** For a tunnel pasted or stood from a blueprint/copy: way-in shut (`0..7`), far exit (`0..2`) and packed `ins` (`0..7`). */
+  readonly mouth?: { readonly shut: number; readonly far: 0 | 1 | 2; readonly ins: number };
   /** Pasting a blueprint or copy (`stand` without `joins`): an identical tunnel may stand over itself so carried items clear. */
   readonly paste?: boolean;
 }
@@ -310,20 +310,26 @@ export function turnable(y: Yard, x: number, z: number): boolean {
   return farMouthAt(y, i) && y.open.mouths;
 }
 
+/** Turns a tunnel's far mouth to send along `d` (ahead, left or right of its axis), un-shutting that side if it was shut. */
+function turnFarMouth(y: Yard, i: number, d: Dir): boolean {
+  const axis = (y.dir[i] ?? 0) & 3;
+  if (d === ((axis + 2) & 3)) return false;
+  const first = d === axis ? 0 : d === ((axis + 3) & 3) ? 2 : 3;
+  const outWay = first === 2 ? 1 : first === 3 ? 2 : 0;
+  const shut = (y.shut[i] ?? 0) & ~(1 << outWay);
+  if ((y.first[i] ?? 0) === first && (y.shut[i] ?? 0) === shut) return true;
+  y.first[i] = first;
+  y.shut[i] = shut;
+  changed(y);
+  return true;
+}
+
 /** Turns something to face another way, whichever of its tiles is named: one of more than one tile only where it fits turned; a tunnel's far mouth to ahead, left or right of its axis. Costs nothing. */
 export function turn(y: Yard, x: number, z: number, d: Dir): boolean {
   if (!turnable(y, x, z)) return false;
   const i = pieceOf(y, at(y, x, z));
   const k = y.kind[i] ?? NONE;
-  if (farMouthAt(y, i)) {
-    const axis = (y.dir[i] ?? 0) & 3;
-    if (d === ((axis + 2) & 3)) return false;
-    const first = d === axis ? 0 : d === ((axis + 3) & 3) ? 2 : 3;
-    if ((y.first[i] ?? 0) === first) return true;
-    y.first[i] = first;
-    changed(y);
-    return true;
-  }
+  if (farMouthAt(y, i)) return turnFarMouth(y, i, d);
   if (y.dir[i] === d) return true;
   if (!isKind(k) || covers(y, k, i, d, i) !== null) return false;
   face(y, i, d);
@@ -463,6 +469,15 @@ export function setIn(y: Yard, x: number, z: number, way: number, on: boolean): 
   const s = isWay(way) ? setter(y, x, z, "in") : null;
   s?.set(KIT, y, s.i, way, on);
   return s !== null;
+}
+
+/**
+ * Opens or shuts one side (`dir`, world direction) of a tunnel mouth for intake, once wide mouths
+ * are unlocked. Says why it could not, or nothing.
+ */
+export function setMouth(y: Yard, x: number, z: number, dir: Dir, open: boolean): string | null {
+  const s = setter(y, x, z, "mouth");
+  return s ? s.set(KIT, y, s.i, dir, open) : "There is no tunnel there";
 }
 
 // ---------- land ----------

@@ -367,6 +367,7 @@ const REACH: { readonly [D in Name]?: (y: Yard, a: ActOf<D>) => readonly number[
   way: one,
   first: one,
   wayIn: one,
+  mouth: one,
 };
 
 /** The tiles a command may change, or null for one with no Undo (`REACH`). */

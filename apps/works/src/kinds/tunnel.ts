@@ -32,18 +32,24 @@ function says(h: Hold): string {
 }
 
 /**
- * A tunnel far mouth's arms for an output along `out`: out along `out`, and in from whichever of
- * its other two non-hood sides something feeds (with `preview`, treats those sides as accepting even
- * before `out` is committed so a belt on the old exit side connects cleanly in the drag preview).
+ * A tunnel far mouth's arms for an output along `out`: out along `out`, shut bars on shut sides,
+ * and in from whichever of its other two non-hood sides something feeds (with `preview`, treats
+ * open sides as accepting even before `out` is committed so a belt on the old exit side connects
+ * cleanly in the drag preview).
  */
 export function farMouthArms(y: Yard, i: number, out: Dir, preview = false): Arms {
   const d = (y.dir[i] ?? 0) & 3;
+  const shut = y.open.mouths ? (y.shut[i] ?? 0) : 0;
   let a = withArm(0, out, 2);
-  for (const side of [d, LEFT[d] ?? 3, RIGHT[d] ?? 1]) {
-    if (side === out) continue;
+  ([d, LEFT[d] ?? 3, RIGHT[d] ?? 1] as const).forEach((side, k) => {
+    if (side === out) return;
+    if (((shut >> k) & 1) === 1) {
+      a = withArm(a, side, 3);
+      return;
+    }
     const from = toward(y.land, i, side);
     if ((preview ? y.open.mouths : takes(y, i, from)) && feeds(y, from, i, preview)) a = withArm(a, side, 1);
-  }
+  });
   return a;
 }
 
@@ -77,10 +83,10 @@ export function flatBelt(
 }
 
 /**
- * A mouth's arms: a way-in mouth takes in from whichever of its four sides it takes from and
- * something feeds (or from behind alone when nothing feeds it, as a belt does); a far mouth goes
- * out along `farDir` (ahead, left or right) and takes in from whichever of its other two non-hood
- * sides it takes from and something feeds.
+ * A mouth's arms: a way-in mouth shows shut bars on explicitly shut back/left/right sides, input
+ * arms on open fed sides (including ahead when opened), and a default tail behind when nothing
+ * feeds it and behind is open; a far mouth goes out along `farDir` with shut bars on shut sides
+ * and input arms on open fed sides.
  */
 function mouthArms(y: Yard, i: number): Arms {
   const d = (y.dir[i] ?? 0) & 3;
@@ -88,12 +94,26 @@ function mouthArms(y: Yard, i: number): Arms {
   const left = LEFT[d] ?? 3;
   const right = RIGHT[d] ?? 1;
   if ((y.span[i] ?? 0) > 0) {
+    const shut = y.open.mouths ? (y.shut[i] ?? 0) : 0;
     let a: Arms = 0;
-    for (const side of [back, left, right, d]) {
+    let fed = false;
+    ([back, left, right] as const).forEach((side, k) => {
+      if (((shut >> k) & 1) === 1) {
+        a = withArm(a, side, 3);
+        return;
+      }
       const from = toward(y.land, i, side);
-      if (takes(y, i, from) && feeds(y, from, i)) a = withArm(a, side, 1);
+      if (takes(y, i, from) && feeds(y, from, i)) {
+        a = withArm(a, side, 1);
+        fed = true;
+      }
+    });
+    const front = toward(y.land, i, d);
+    if (takes(y, i, front) && feeds(y, front, i)) {
+      a = withArm(a, d, 1);
+      fed = true;
     }
-    return a === 0 ? withArm(0, back, 1) : a;
+    return !fed && (shut & 1) === 0 ? withArm(a, back, 1) : a;
   }
   return farMouthArms(y, i, farDir(y, i));
 }

@@ -19,6 +19,7 @@ import type { KeptPiece } from "../cells.ts";
 import type { ItemName } from "../content/items.ts";
 import type { Kept, Piece } from "../pieces.ts";
 import type { Goal, Item, Open, Recipe } from "../tables.ts";
+import type { Dir } from "../tiles.ts";
 import type { Counts, Wire, Yard } from "../yard.ts";
 import type { Kit } from "./kit.ts";
 
@@ -64,6 +65,8 @@ export interface Setters {
   readonly first?: (k: Kit, y: Yard, i: number, way: number | null) => string | null;
   /** One of a splitter's ways turned to take things in, or back (`wayIn`). */
   readonly in?: (k: Kit, y: Yard, i: number, way: number, on: boolean) => void;
+  /** One side of a tunnel mouth opened or shut for intake (`mouth`). Says why not, or nothing. */
+  readonly mouth?: (k: Kit, y: Yard, i: number, dir: Dir, open: boolean) => string | null;
 }
 
 /** A record of what a piece keeps, as read from anywhere: each part as yet unchecked. */

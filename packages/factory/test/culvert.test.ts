@@ -190,8 +190,9 @@ const SIDES = [
 const takenFrom = (y: F.Yard): boolean[] => SIDES.map(([x, z]) => F.takes(y, F.at(y, 5, 5), F.at(y, x, z)));
 
 /** What is left in each feeding crate and what reached the far crate, fed from all four sides of a way in at once. */
-function fedFromFour(research: readonly string[]): number[] {
+function fedFromFour(research: readonly string[], openFront = false): number[] {
   const y = mouth(research);
+  if (openFront) must(y, { do: "mouth", x: 5, y: 5, dir: 0, open: true });
   // Crates feeding all four belts (behind, left, right, front), and one where the far mouth hands on.
   const feeds = [
     [3, 5, 0],
@@ -245,9 +246,15 @@ describe("wide mouths", () => {
     ]);
   });
 
-  test("without them, a tunnel's way in takes from behind alone and its far mouth from none; with them, the way in takes from all four sides and the far mouth from its two non-output sides", () => {
+  test("without them, a tunnel's way in takes from behind alone and its far mouth from none; with them, the way in defaults to behind/left/right (front off until opened) and the far mouth takes from its two non-output sides", () => {
     expect(takenFrom(mouth(["deepculvert"]))).toEqual([true, false, false, false]);
-    expect(takenFrom(mouth(["widemouths"]))).toEqual([true, true, true, true]);
+    const y = mouth(["widemouths"]);
+    expect(takenFrom(y)).toEqual([true, true, true, false]);
+    must(y, { do: "mouth", x: 5, y: 5, dir: 0, open: true });
+    expect(takenFrom(y)).toEqual([true, true, true, true]);
+    must(y, { do: "mouth", x: 5, y: 5, dir: 3, open: false });
+    must(y, { do: "mouth", x: 5, y: 5, dir: 2, open: false });
+    expect(takenFrom(y)).toEqual([false, false, true, true]);
     const farSides = [
       [8, 5],
       [9, 4],
@@ -255,9 +262,9 @@ describe("wide mouths", () => {
       [10, 5],
     ] as const;
     const farTaken = (research: readonly string[], turnTo?: F.Dir): boolean[] => {
-      const y = mouth(research);
-      if (turnTo !== undefined) must(y, { do: "turn", x: 9, y: 5, dir: turnTo });
-      return farSides.map(([x, z]) => F.takes(y, F.at(y, 9, 5), F.at(y, x, z)));
+      const w = mouth(research);
+      if (turnTo !== undefined) must(w, { do: "turn", x: 9, y: 5, dir: turnTo });
+      return farSides.map(([x, z]) => F.takes(w, F.at(w, 9, 5), F.at(w, x, z)));
     };
     expect(farTaken(["deepculvert"])).toEqual([false, false, false, false]);
     // Output ahead (east): takes from north and south, never west (hood) or east (output).
@@ -268,15 +275,21 @@ describe("wide mouths", () => {
     expect(farTaken(["widemouths"], 1)).toEqual([false, true, false, true]);
   });
 
-  test("with them, a way in takes from all four sides (one more than a belt, which outputs ahead)", () => {
-    expect(takenFrom(mouth(["widemouths"]))).toEqual([true, true, true, true]);
+  test("with them, a way in placed against an opposing belt does not take from its front until opened", () => {
+    const y = mouth(["widemouths"]);
+    expect(takenFrom(y)).toEqual([true, true, true, false]);
+    must(y, { do: "mouth", x: 5, y: 5, dir: 0, open: true });
+    expect(takenFrom(y)).toEqual([true, true, true, true]);
     expect(takenFrom(mouth(["widemouths"], true))).toEqual([true, true, true, false]);
     // Without them, a belt there takes from its sides as ever, and the way in takes from behind alone.
     expect(takenFrom(mouth(["deepculvert"], true))).toEqual([true, true, true, false]);
   });
 
-  test("fed from all four sides of its way in at once, everything goes under and comes up at the far mouth; without them only what comes from behind", () => {
-    expect(fedFromFour(["widemouths"])).toEqual([0, 0, 0, 0, 20]);
+  test("fed from all four sides of its way in at once, default takes behind/left/right without stealing from front, and opening front takes all four", () => {
+    const def = fedFromFour(["widemouths"], false);
+    expect([def[0], def[1], def[2], def[4]]).toEqual([0, 0, 0, 15]);
+    expect(def[3]).toBeGreaterThan(0);
+    expect(fedFromFour(["widemouths"], true)).toEqual([0, 0, 0, 0, 20]);
     // Without: the side and front belts fill and wait; their crates keep the rest.
     const without = fedFromFour(["deepculvert"]);
     expect([without[0], without[4]]).toEqual([0, 5]);
