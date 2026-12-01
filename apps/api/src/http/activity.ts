@@ -22,12 +22,13 @@ import {
 } from "effect/http";
 import { SqlClient } from "effect/sql";
 
-import { frameCookie, SignIns } from "../auth/sign-ins.ts";
+import { frameCookie, leafCookies, SignIns } from "../auth/sign-ins.ts";
 import { askBackend, logFailure } from "../backend/failure.ts";
 import { type Activity, AppConfig, DISCORD_API, fromLeafPage } from "../config.ts";
 import { discordPlayer } from "../players/link.ts";
 import type { Logins } from "../players/logins.ts";
 import { DiscordId } from "../wire.ts";
+import { cookieOf } from "./sign-in.ts";
 
 /** How long Discord has to answer each question. */
 const ASK_WITHIN = Duration.seconds(5);
@@ -147,22 +148,37 @@ const signIn = Effect.gen(function* () {
   const member = yield* signIns.memberOf(id);
   const token = yield* signIns.begin({ playerId, discord: id, name: username, member, inCall: true }, now);
   const { name, options } = frameCookie(settings.publicOrigin);
+  // Drop any prior Leaf session cookie this frame sent so renewals and account switches leave no orphaned session behind.
+  const previous = cookieOf(request.headers["cookie"], name);
+  if (previous !== "") yield* signIns.end(previous);
   const answered = HttpServerResponse.jsonUnsafe(
-    { access_token: traded.token },
+    { access_token: traded.token, discord_id: id },
     { headers: { "cache-control": "no-store" } },
   );
   return yield* told("ok", HttpServerResponse.setCookieUnsafe(answered, name, token, options), playerId);
 });
 
 /**
- * `GET /v1/activity`: the Discord application's client id, for the page's `authorize`, and Leaf's own
- * address (`site`), where what is not in a call is.
+ * `GET /v1/activity`: the Discord application's client id, for the page's `authorize`, Leaf's own
+ * address (`site`), where what is not in a call is, and the Discord account already signed in by
+ * the frame's cookie (`discord_id`), or null when there is none, so returning launches keep their
+ * session without asking Discord to authorize again.
  */
 const hello = Effect.gen(function* () {
   const { activity, publicOrigin } = yield* AppConfig;
-  return activity === undefined
-    ? notFound
-    : HttpServerResponse.jsonUnsafe({ client_id: activity.clientId, site: publicOrigin });
+  if (activity === undefined) return notFound;
+  const request = yield* HttpServerRequest.HttpServerRequest;
+  const token = cookieOf(request.headers["cookie"], leafCookies(publicOrigin).session);
+  const signedIn =
+    token === "" ? Option.none() : yield* (yield* SignIns).identify(token, yield* Clock.currentTimeMillis);
+  return HttpServerResponse.jsonUnsafe(
+    {
+      client_id: activity.clientId,
+      site: publicOrigin,
+      discord_id: Option.isSome(signedIn) ? signedIn.value.discord : null,
+    },
+    { headers: { "cache-control": "no-store" } },
+  );
 });
 
 export const ActivityRoutes = Layer.effectDiscard(

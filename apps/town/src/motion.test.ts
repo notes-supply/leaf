@@ -20,6 +20,7 @@ import {
   type Standin,
   standin,
   TESTER,
+  until,
 } from "@sequoia-leaf/kit/standin.ts";
 
 import {
@@ -211,8 +212,11 @@ afterEach(() => {
 });
 
 /** A live game, as Tester, whose live connections the test plays Leaf's side of. */
-async function live(): Promise<{ standin: Standin; sockets: FakeSocket[] }> {
-  const world = standin({ "GET /v1/game/hello": HELLO, "GET /v1/game/me": { status: 200, body: TESTER } });
+async function live(signedOut = { yes: false }): Promise<{ standin: Standin; sockets: FakeSocket[] }> {
+  const world = standin({
+    "GET /v1/game/hello": HELLO,
+    "GET /v1/game/me": () => (signedOut.yes ? { status: 401, body: {} } : { status: 200, body: TESTER }),
+  });
   await start();
   const { sockets, done } = liveSockets();
   undo = [done, () => world.done()];
@@ -226,8 +230,8 @@ const socket = (world: { sockets: FakeSocket[] }, i: number): FakeSocket => {
 };
 
 /** The town's company in a room: everybody heard of, and every emote and status heard. */
-async function inTown() {
-  const world = await live();
+async function inTown(signedOut = { yes: false }) {
+  const world = await live(signedOut);
   const emotes: string[] = [];
   const statuses: LiveStatus[] = [];
   const company = new Company<string>((m) => `figure of ${m.name}`, {
@@ -418,9 +422,12 @@ describe("the connection, shown", () => {
     [CLOSE.replaced, "replaced", ["Playing somewhere else", "This page has let go of the town.", "Play here"]],
     [CLOSE.signedOut, "signedout", ["Signed out", "", "Sign in with Discord"]],
   ] as const)("closed with %d: the kit's card for it, and no Reconnecting", async (code, card, words) => {
-    const { s, room, statuses, now } = await inTown();
+    const signedOut = { yes: false };
+    const { s, room, statuses, now } = await inTown(signedOut);
     s.says(welcome(1, now, [me(1)]));
+    if (code === CLOSE.signedOut) signedOut.yes = true;
     s.drop(code);
+    await until(() => statuses.at(-1) === card, `status ${card}`);
 
     expect(statuses.at(-1)).toBe(card);
     expect(linkShown(room.state())).toBe(card);

@@ -1,0 +1,9 @@
+{
+  "id": "leaf-keep-signed-in",
+  "at": "2026-12-01T08:09Z",
+  "title": "Staying signed in to Leaf",
+  "lines": [
+    "Opening Leaf in Discord can reuse an active session for the same Discord account instead of authorizing every time.",
+    "Open tabs can also reconnect after that account renews its sign-in instead of asking you to sign in."
+  ]
+}

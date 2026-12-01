@@ -63,7 +63,9 @@ async function visit(yard: Yard = staged("mid")) {
   expect(await openYard(TESTER.player.id, () => undefined)).toBeNull();
   const room = sockets.sockets[0];
   if (!room) throw new Error("the visit did not go into its room");
-  expect(room.url).toBe(`wss://leaf.example${livePath(visitRoom("works", OWNER))}&device=desktop`);
+  expect(room.url).toBe(
+    `wss://leaf.example${livePath(visitRoom("works", OWNER))}&device=desktop&player=${TESTER.player.id}`,
+  );
   room.open();
   room.says({ t: "welcome", v: 2, you: 1, room: `${visitRoom("works", OWNER)}/1`, hz: 30, time: 0, roster: [] });
   // Welcomed, it reads the yard again: what was done before it was in the room was never told.
@@ -317,7 +319,7 @@ async function owned(yard: Yard = staged("mid")) {
   expect(await openYard(me, () => undefined)).toBeNull();
   room = sockets.sockets[0] ?? null;
   if (!room) throw new Error("the owner's page did not go into its yard's room");
-  expect(room.url).toBe(`wss://leaf.example${livePath(visitRoom("works", playerId(me)))}&device=desktop`);
+  expect(room.url).toBe(`wss://leaf.example${livePath(visitRoom("works", playerId(me)))}&device=desktop&player=${me}`);
   room.open();
   room.says({ t: "welcome", v: 2, you: 1, room: `${visitRoom("works", playerId(me))}/1`, hz: 30, time: 0, roster: [] });
   await settle(0);

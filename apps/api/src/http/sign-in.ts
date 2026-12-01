@@ -45,6 +45,21 @@ export function cookieOf(header: string | undefined, name: string): string {
   return "";
 }
 
+/** All values of cookies named `name` in a `Cookie` header. */
+export function cookiesOf(header: string | undefined, name: string): string[] {
+  const out: string[] = [];
+  for (const pair of (header ?? "").split(/[;,]/)) {
+    const at = pair.indexOf("=");
+    if (at > 0 && pair.slice(0, at).trim() === name) out.push(pair.slice(at + 1).trim());
+  }
+  return out;
+}
+
+/** How many cookies named `name` a `Cookie` header carries. */
+export function cookieCount(header: string | undefined, name: string): number {
+  return (header ?? "").split(/[;,]/).filter((pair) => pair.split("=", 1)[0]?.trim() === name).length;
+}
+
 /** The page a sign-in comes back to, with its query (`?of=`, `?camp=`): one of the game's own, or the town. */
 const pageOf = (to: string | null, origin: string): string => {
   const page = to === null || !to.startsWith("/") ? null : URL.parse(to, origin);
@@ -111,8 +126,10 @@ const begin = Effect.gen(function* () {
   const query = new URL(request.url, publicOrigin).searchParams;
   const to = pageOf(query.get("to"), publicOrigin);
   const nonce = Buffer.from(yield* (yield* SecureRandom.SecureRandom).randomBytes(18)).toString("base64url");
-  // The Leaf role's box: only an untick is said, so a sign-in from an older page counts as ticked.
-  const role = query.get("role") === "0" ? "&role=0" : "";
+  // The Leaf role's opt-out (`role=0`) is accepted only from a same-origin navigation from Leaf's
+  // own sign-in card, so a cross-site link cannot silently disable the role during silent OAuth.
+  const sameOrigin = request.headers["sec-fetch-site"] === "same-origin";
+  const role = sameOrigin && query.get("role") === "0" ? "&role=0" : "";
   const returnTo = `${publicOrigin}/v1/game/sign-in/back?to=${encodeURIComponent(to)}&n=${nonce}${role}`;
   return back(
     `${gameSignInUrl}${encodeURIComponent(returnTo)}&allow_unlinked=true`,
@@ -120,6 +137,52 @@ const begin = Effect.gen(function* () {
     cookies.secure,
   );
 });
+
+/** Handles a linked member returning from the website's sign-in (no Discord proof to redeem). */
+const cameBackWebsite = (
+  request: HttpServerRequest.HttpServerRequest,
+  query: URLSearchParams,
+  publicOrigin: string,
+  to: string,
+  nonceCookie: string,
+  secure: boolean,
+) =>
+  Effect.gen(function* () {
+    const forgetNonce: Cookie = [nonceCookie, "", 0];
+    // Only a sign-in this browser began says anything, as with a proof: never mutate roles or cookies otherwise.
+    const began = cookieOf(request.headers["cookie"], nonceCookie);
+    if (began === "" || query.get("n") !== began) return back(to, [forgetNonce], secure);
+    const count = cookieCount(request.headers["cookie"], "seq_session");
+    // Two `seq_session` cookies mean a stale host-only cookie sits alongside `.seqwawa.com`; never trust either
+    // for the role switch. Clear only the host-only duplicate and re-enter once so the surviving cookie decides.
+    if (count > 1) {
+      if (query.get("cleaned") !== "1") {
+        const retry = new URL(request.url, publicOrigin);
+        retry.searchParams.set("cleaned", "1");
+        return back(`${retry.pathname}${retry.search}`, [["seq_session", "", 0]], secure);
+      }
+      return back(to, [forgetNonce], secure);
+    }
+    const website = count === 1 ? cookieOf(request.headers["cookie"], "seq_session") : "";
+    const said = website === "" ? null : yield* (yield* Identities).identify(website);
+    if (said?.status === "ok" && said.identity.discord !== null)
+      yield* (yield* LeafRole).signedIn(said.identity.discord, query.get("role") !== "0");
+    return back(to, [forgetNonce], secure);
+  });
+
+/** Whether clearing a duplicate host-only `seq_session` cannot unmask a live session belonging to another Discord account. */
+const safeToClearDuplicateSeq = (header: string | undefined, discordId: string) =>
+  Effect.gen(function* () {
+    const seqCookies = cookiesOf(header, "seq_session");
+    if (seqCookies.length <= 1) return false;
+    const ids = yield* Identities;
+    for (const tok of seqCookies) {
+      if (tok === "") continue;
+      const res = yield* ids.identify(tok);
+      if (res.status === "unavailable" || (res.status === "ok" && res.identity.discord !== discordId)) return false;
+    }
+    return true;
+  });
 
 /** `GET /v1/game/sign-in/back`: back from Discord, with a proof to redeem or none. */
 const cameBack = Effect.gen(function* () {
@@ -130,17 +193,7 @@ const cameBack = Effect.gen(function* () {
   const to = pageOf(query.get("to"), publicOrigin);
   const forgetNonce: Cookie = [nonceCookie, "", 0];
   const code = query.get("leaf_discord");
-  // Signed in to the website (a member with an account linked), or not signed in: back to the page,
-  // with the card's word on the Leaf role kept for the Discord account the website's session is.
-  if (code === null) {
-    // Only a sign-in this browser began says anything, as with a proof.
-    const began = cookieOf(request.headers["cookie"], nonceCookie);
-    const website = began !== "" && query.get("n") === began ? cookieOf(request.headers["cookie"], "seq_session") : "";
-    const said = website === "" ? null : yield* (yield* Identities).identify(website);
-    const discord = said?.status === "ok" ? said.identity.discord : null;
-    if (discord !== null) yield* (yield* LeafRole).signedIn(discord, query.get("role") !== "0");
-    return back(to, [forgetNonce], secure);
-  }
+  if (code === null) return yield* cameBackWebsite(request, query, publicOrigin, to, nonceCookie, secure);
   const nonce = cookieOf(request.headers["cookie"], nonceCookie);
   const proof = Option.getOrUndefined(yield* redeem(code));
   const returned = proof === undefined ? null : URL.parse(proof.return_to);
@@ -163,7 +216,11 @@ const cameBack = Effect.gen(function* () {
     { playerId, discord: proof.discord_id, name: proof.username, member: proof.sequoia_member, inCall: false },
     now,
   );
-  return back(to, [forgetNonce, [session, token, SIGN_IN_MS / 1000]], secure);
+  const cookies: Cookie[] = [forgetNonce, [session, token, SIGN_IN_MS / 1000]];
+  // After verified sign-in, clear a duplicate host-only `seq_session` only if none of them is a live
+  // website session for another account (otherwise unmasking `.seqwawa.com` would open as that account).
+  if (yield* safeToClearDuplicateSeq(request.headers["cookie"], proof.discord_id)) cookies.push(["seq_session", "", 0]);
+  return back(to, cookies, secure);
 });
 
 /** `POST /v1/game/sign-out`, from Leaf's own pages: ends the Leaf session. */
