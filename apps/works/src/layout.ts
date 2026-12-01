@@ -382,7 +382,8 @@ function setDown(o: Drawn, y: Yard, p: Piece): void {
   const tiles = tilesOf(y, [p]);
   for (const i of tiles) if (i >= 0) emptyIn(o, i);
   const [near = -1, far = -1] = tiles;
-  for (const [i, span] of SPANS[p.kind] === 1
+  const spans = SPANS[p.kind] === 1;
+  for (const [i, span] of spans
     ? ([
         [near, p.span],
         [far, -p.span],
@@ -392,12 +393,18 @@ function setDown(o: Drawn, y: Yard, p: Piece): void {
     o.kind[i] = p.kind;
     o.dir[i] = p.dir;
     o.span[i] = span;
-    o.shut[i] = i === near ? (p.shut ?? 0) : 0;
-    o.ins[i] = i === near ? (p.ins ?? 0) : 0;
-    o.first[i] = i === near ? (p.first ?? -1) + 1 : 0;
+    o.shut[i] = 0;
+    o.ins[i] = 0;
+    o.first[i] = 0;
     o.tint[i] = p.tint ?? 0;
     o.grade[i] = gradeOf(p.kind, p.grade);
     o.set[i] = p.recipe ?? NONE;
   }
+  if (near >= 0) {
+    o.shut[near] = p.shut ?? 0;
+    o.ins[near] = p.ins ?? 0;
+  }
+  const firstTile = spans ? far : near;
+  if (firstTile >= 0) o.first[firstTile] = (p.first ?? -1) + 1;
   if (near >= 0 && tiles.every((i) => i >= 0)) layOver(o.kind, o.part, y.land.w, near, p.kind, p.dir);
 }

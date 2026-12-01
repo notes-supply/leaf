@@ -42,6 +42,7 @@ import {
   keptNames,
   knownAt10,
   knownHere,
+  needsMouths,
   needsTransport,
   pastTen,
   regraded,
@@ -107,6 +108,12 @@ export const FOURTH = 13;
  * version this Leaf writes and reads.
  */
 export const TRANSPORT = 14;
+/**
+ * 15: turned tunnel far mouths (wide mouths). Written when a yard keeps a tunnel with a sideways
+ * exit (left or right) standing, in a blueprint or whole-yard plan, or in Undo, so an earlier Leaf
+ * leaves it alone instead of resetting it to straight ahead. The newest version this Leaf writes and reads.
+ */
+export const MOUTHS = 15;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -134,6 +141,7 @@ const UNFELLED = 7;
  */
 const UNGRADED = 6;
 
+const isPreTransport = (v: unknown): boolean => typeof v !== "number" || v < TRANSPORT;
 /** A goal's id, as kept. */
 const goalId = (g: Goal): string => GOALS[g]?.id ?? "";
 
@@ -173,6 +181,7 @@ export function encode(y: Yard, keep: Keep = {}): string {
  * the whole scan (`WIDER`); else 9.
  */
 function versionFor(y: Yard, rec: Rec, pieces: readonly KeptPiece[]): number {
+  if (needsMouths(y, rec)) return MOUTHS;
   if (needsTransport(y, rec, pieces)) return TRANSPORT;
   if (gradePast(y, GRADE_AT_12)) return FOURTH;
   if (anyLaunches(y.launches)) return LAUNCHED;
@@ -445,6 +454,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  MOUTHS,
   TRANSPORT,
   FOURTH,
   LAUNCHED,
@@ -683,10 +693,9 @@ export function vouch(
   }
   const studied = goalsOnto(y, raw, untally);
   const ungraded = raw.v === UNGRADED;
+  const preTransport = isPreTransport(raw.v);
   const shift = [land.origin[0] - on.x, land.origin[1] - on.y] as const;
-  y.blueprints = Array.from({ length: BLUEPRINTS_MOST }, (_, k) =>
-    blueprint(prints[k], ungraded, raw.v !== TRANSPORT, shift),
-  );
+  y.blueprints = Array.from({ length: BLUEPRINTS_MOST }, (_, k) => blueprint(prints[k], ungraded, preTransport, shift));
 
   // Plots in the order they were bought, each that the land has.
   for (const name of raw.plots) {
@@ -696,7 +705,7 @@ export function vouch(
 
   // The redwoods it felled and its clearing, before its pieces stand where they stood.
   landOnto(y, raw, on);
-  y.till += stand(y, pieces, studied, ungraded, raw.v !== TRANSPORT);
+  y.till += stand(y, pieces, studied, ungraded, preTransport);
 
   fillBoard(y);
   // A yard kept before it knew its owner's last command is taken as last seen at its last tick.

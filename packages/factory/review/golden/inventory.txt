@@ -40,3 +40,4 @@ yard 12 stored/yard-v12-full.json
 postcard 2 stored/postcard-v2-full.json
 yard 13 stored/yard-v13-full.json
 yard 14 stored/yard-v14-full.json
+yard 15 stored/yard-v15-full.json

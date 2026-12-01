@@ -2,8 +2,8 @@
  * Tier 5's tunnels: the deep culvert (`deepculvert`), with which a tunnel passes under up to 12
  * tiles, each tile beyond 5 adding 2 Coins to its grade I price, by the one price rule every
  * purchase and refund asks (`price`, its span among what it is priced by); and wide mouths
- * (`widemouths`), with which both mouths of a tunnel take things in from their left and right, as
- * well as from behind the way in, by its kind's ports.
+ * (`widemouths`), with which a tunnel's way in takes things in from all four sides and its far
+ * mouth can be turned to send ahead, left or right while taking in from its other two sides.
  */
 import { describe, expect, test } from "bun:test";
 
@@ -189,15 +189,15 @@ const SIDES = [
 ] as const;
 const takenFrom = (y: F.Yard): boolean[] => SIDES.map(([x, z]) => F.takes(y, F.at(y, 5, 5), F.at(y, x, z)));
 
-/** What is left in each feeding crate and what reached the far crate, fed from behind, the left and the right of a way in at once. */
-function fedFromThree(research: readonly string[]): number[] {
+/** What is left in each feeding crate and what reached the far crate, fed from all four sides of a way in at once. */
+function fedFromFour(research: readonly string[]): number[] {
   const y = mouth(research);
-  must(y, { do: "remove", x: 6, y: 5 });
-  // Crates feeding the three belts, and one where the far mouth hands on.
+  // Crates feeding all four belts (behind, left, right, front), and one where the far mouth hands on.
   const feeds = [
     [3, 5, 0],
     [5, 3, 1],
     [5, 7, 3],
+    [7, 5, 2],
   ] as const;
   for (const [x, z, d] of feeds) must(y, { do: "build", kind: "crate", x, y: z, dir: d });
   must(y, { do: "build", kind: "crate", x: 10, y: 5, dir: 0 });
@@ -245,35 +245,42 @@ describe("wide mouths", () => {
     ]);
   });
 
-  test("without them, a tunnel's way in takes from behind alone and its far mouth from none; with them, both mouths take from their left and right, never from behind the far mouth or from the front", () => {
+  test("without them, a tunnel's way in takes from behind alone and its far mouth from none; with them, the way in takes from all four sides and the far mouth from its two non-output sides", () => {
     expect(takenFrom(mouth(["deepculvert"]))).toEqual([true, false, false, false]);
-    expect(takenFrom(mouth(["widemouths"]))).toEqual([true, true, true, false]);
+    expect(takenFrom(mouth(["widemouths"]))).toEqual([true, true, true, true]);
     const farSides = [
       [8, 5],
       [9, 4],
       [9, 6],
       [10, 5],
     ] as const;
-    const farTaken = (research: readonly string[]): boolean[] => {
+    const farTaken = (research: readonly string[], turnTo?: F.Dir): boolean[] => {
       const y = mouth(research);
+      if (turnTo !== undefined) must(y, { do: "turn", x: 9, y: 5, dir: turnTo });
       return farSides.map(([x, z]) => F.takes(y, F.at(y, 9, 5), F.at(y, x, z)));
     };
     expect(farTaken(["deepculvert"])).toEqual([false, false, false, false]);
+    // Output ahead (east): takes from north and south, never west (hood) or east (output).
     expect(farTaken(["widemouths"])).toEqual([false, true, true, false]);
+    // Output left (north): takes from south and east, never west (hood) or north (output).
+    expect(farTaken(["widemouths"], 3)).toEqual([false, false, true, true]);
+    // Output right (south): takes from north and east, never west (hood) or south (output).
+    expect(farTaken(["widemouths"], 1)).toEqual([false, true, false, true]);
   });
 
-  test("with them, a way in on a line that crosses it takes in by just the sides a belt facing its way there would", () => {
-    expect(takenFrom(mouth(["widemouths"]))).toEqual(takenFrom(mouth(["widemouths"], true)));
-    // Without them, a belt there takes from its sides as ever, and the way in does not.
+  test("with them, a way in takes from all four sides (one more than a belt, which outputs ahead)", () => {
+    expect(takenFrom(mouth(["widemouths"]))).toEqual([true, true, true, true]);
+    expect(takenFrom(mouth(["widemouths"], true))).toEqual([true, true, true, false]);
+    // Without them, a belt there takes from its sides as ever, and the way in takes from behind alone.
     expect(takenFrom(mouth(["deepculvert"], true))).toEqual([true, true, true, false]);
   });
 
-  test("fed from behind, its left and its right at once, everything goes under and comes up at the far mouth; without them only what comes from behind", () => {
-    expect(fedFromThree(["widemouths"])).toEqual([0, 0, 0, 15]);
-    // Without: the side belts fill and wait; their crates keep the rest.
-    const without = fedFromThree(["deepculvert"]);
-    expect([without[0], without[3]]).toEqual([0, 5]);
-    expect((without[1] ?? 0) + (without[2] ?? 0)).toBeGreaterThan(0);
+  test("fed from all four sides of its way in at once, everything goes under and comes up at the far mouth; without them only what comes from behind", () => {
+    expect(fedFromFour(["widemouths"])).toEqual([0, 0, 0, 0, 20]);
+    // Without: the side and front belts fill and wait; their crates keep the rest.
+    const without = fedFromFour(["deepculvert"]);
+    expect([without[0], without[4]]).toEqual([0, 5]);
+    expect((without[1] ?? 0) + (without[2] ?? 0) + (without[3] ?? 0)).toBeGreaterThan(0);
   });
 
   test("fed from behind its way in and from the left and right of its far mouth at once, everything reaches the crate ahead; without them only what came through the tunnel", () => {

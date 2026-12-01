@@ -267,12 +267,13 @@ function packSettings(o: Writer, was: readonly Setting[]): void {
   }
 }
 
-/** What a piece in a history names, known here or not: its kind, its span, the thing it is told to make and its grade above the first. */
+/** What a piece in a history names, known here or not: its kind, its span, the thing it is told to make, its grade above the first, and its packed ways byte. */
 export interface Named {
   readonly kind: number;
   readonly span: number;
   readonly recipe: number | undefined;
   readonly grade: number | undefined;
+  readonly ways: number | undefined;
 }
 /** Told each piece an entry names, and `NEWER` for a bit no reader here knows. */
 type Seen = (piece: Named | Newer) => void;
@@ -300,7 +301,7 @@ function readSetting(r: Reader, tile: number, seen?: Seen): Setting | null {
   const [kind, dir] = [(kd & 15) | (high << 4), (kd >> 4) & 3];
   if (r.over || (f & 64 && high === 0) || !isDir(dir)) return null;
   const spans = span === undefined ? 0 : spanOfByte(span);
-  seen?.({ kind, span: spans, recipe, grade });
+  seen?.({ kind, span: spans, recipe, grade, ways });
   if (!standsBack(kind, spans)) return null;
   const kept = keptOf(
     { ...unpackWays(ways ?? 0), recipe, tint, grade, open: closed === undefined ? undefined : false },

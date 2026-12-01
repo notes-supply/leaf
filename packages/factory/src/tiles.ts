@@ -2,9 +2,12 @@
  * The tiles about a piece: the four ways, the tile ahead of a piece, behind it and to its sides by the
  * way it faces, a tunnel's other mouth, and whether anything may stand on a tile at all (`ground`).
  */
+import { farDir, farInDir } from "./kinds/tunnel.ts";
 import { tileAt, toward } from "./land.ts";
 import { NONE } from "./tables.ts";
 import { redwoodAt, type Yard } from "./yard.ts";
+
+export { farDir, farInDir, farSlot, farWay } from "./kinds/tunnel.ts";
 
 /** The four ways, east, south, west, north, as steps across and down. */
 export const DX = [1, 0, -1, 0] as const;
@@ -50,6 +53,11 @@ export const wayTo = (y: Yard, i: number, way: number): number =>
 /** A joiner's way in (0 behind, 1 left, 2 right), or -1 off the map. */
 export const wayIn = (y: Yard, i: number, way: number): number =>
   way === 0 ? behind(y, i) : way === 1 ? leftOf(y, i) : rightOf(y, i);
+
+/** The tile a tunnel's far mouth hands things to (ahead, left or right of its axis), or -1 off the map. */
+export const farOut = (y: Yard, i: number): number => toward(y.land, i, farDir(y, i));
+/** The tile a tunnel's far mouth takes from for input slot `s` (0 behind, 1 or 2 its non-output sides), or -1 off the map. */
+export const farInTile = (y: Yard, i: number, slot: number): number => toward(y.land, i, farInDir(y, i, slot));
 
 /** The far mouth of a tunnel's way-in mouth, `span + 1` tiles ahead; -1 off the map. */
 export function farMouth(y: Yard, i: number): number {

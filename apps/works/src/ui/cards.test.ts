@@ -38,6 +38,8 @@ import {
   study,
   SWAP_EVERY,
   TOOLS,
+  TUNNEL,
+  turn,
   unlocked,
   unlockedBy,
   upgradePrice,
@@ -93,6 +95,35 @@ describe("a card", () => {
     expect(setFirst(S.world, ...xy(-4, -3), 1)).toBeNull();
     expect(printOf(ref)).toMatchObject({ ways: { first: 1 } });
     expect(cardKey(ref)).not.toBe(key);
+  });
+
+  test("of a tunnel's far mouth prints its way out with wide mouths, changes when turned, and is read-only while visiting", () => {
+    // Without wide mouths (tier 5), neither mouth prints `farOut`.
+    S.world = create({ seed: 5, tier: 5 });
+    expect(build(S.world, TUNNEL, ...xy(-6, -3), 0, Infinity, { span: 2 }).ok).toBe(true);
+    expect([printOf(tileRef(at(S.world, ...xy(-6, -3)))), printOf(tileRef(at(S.world, ...xy(-3, -3))))]).toMatchObject([
+      { farOut: null },
+      { farOut: null },
+    ]);
+
+    // With wide mouths (tier 6), the far mouth prints `farOut`, the way-in mouth stays null, and turning changes `cardKey`.
+    S.world = create({ seed: 5, tier: 6 });
+    expect(build(S.world, TUNNEL, ...xy(-6, -3), 0, Infinity, { span: 2 }).ok).toBe(true);
+    const wayInRef = tileRef(at(S.world, ...xy(-6, -3)));
+    const farRef = tileRef(at(S.world, ...xy(-3, -3)));
+    expect(printOf(wayInRef)).toMatchObject({ farOut: null });
+    expect(printOf(farRef)).toMatchObject({ farOut: { dir: 0, out: 0 }, visiting: false });
+    const key = cardKey(farRef);
+    expect(turn(S.world, ...xy(-3, -3), 3)).toBe(true);
+    expect(printOf(farRef)).toMatchObject({ farOut: { dir: 0, out: 3 }, visiting: false });
+    expect(cardKey(farRef)).not.toBe(key);
+
+    S.visiting = { id: "guest", name: "Visitor" };
+    try {
+      expect(printOf(farRef)).toMatchObject({ farOut: { dir: 0, out: 3 }, visiting: true });
+    } finally {
+      S.visiting = null;
+    }
   });
 
   test("of the depot is whole: the page draws the depot, though nobody builds one, so its card is not a later kind's", () => {

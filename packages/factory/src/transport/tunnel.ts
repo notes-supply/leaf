@@ -5,8 +5,9 @@
  * under[0..span-1]`) ends at its edge and hands into it on the tunnel's turn, as a belt hands into a
  * joiner. Strictly zero-allocation on the hot path.
  */
+import { toward } from "../land.ts";
 import { ACROSS, CARRY, NONE, SPAN_MOST } from "../tables.ts";
-import { ahead, farMouth, otherMouth, wayIn } from "../tiles.ts";
+import { farDir, farInTile, farMouth, farSlot, otherMouth } from "../tiles.ts";
 import { tunnelOf, type Wire, type Yard } from "../yard.ts";
 import { clampedProg, clampedSlot, itemWant, setLineHeadroom, tryPassThrough, updateTailAfterPlace } from "./line.ts";
 import {
@@ -58,20 +59,20 @@ export function tunnelEntering(y: Yard, far: number, wire: Wire): boolean {
 }
 
 /**
- * Whether it is the turn of a far mouth's way in `slot` (0 the tunnel, 1 its left, 2 its right): it
- * waits for whichever way's turn comes first, so long as that way has something ready for it, as a
- * joiner does (`onTurn`).
+ * Whether it is the turn of a far mouth's way in `slot` (0 the tunnel, 1 and 2 its two non-output
+ * sides): it waits for whichever way's turn comes first, so long as that way has something ready
+ * for it, as a joiner does (`onTurn`).
  */
 export function farOnTurn(y: Yard, far: number, slot: number, wire: Wire, del: Delivery): boolean {
   for (let s = (y.turn[far] ?? 0) % 3; s !== slot; s = (s + 1) % 3)
-    if (s === 0 ? tunnelEntering(y, far, wire) : del.ready(y, wayIn(y, far, s), far)) return false;
+    if (s === 0 ? tunnelEntering(y, far, wire) : del.ready(y, farInTile(y, far, s), far)) return false;
   return true;
 }
 
-/** A far mouth's next way in after one handed to it from its side `side`: behind (the tunnel) 1, its left 2, its right 0. */
+/** A far mouth's next way in after one handed to it from its side `side`: behind (the tunnel) 1, first side 2, second side 0. */
 export function farTurnAfter(y: Yard, far: number, side: number): number {
-  const d = y.dir[far] ?? 0;
-  return side === ((d + 2) & 3) ? 1 : side === ((d + 3) & 3) ? 2 : 0;
+  const s = farSlot(y, far, side);
+  return s >= 0 ? (s + 1) % 3 : 0;
 }
 
 /** Room on a far mouth whose ways in take turns, once it has stepped: nothing on it, and headroom. */
@@ -103,8 +104,9 @@ function stepFarMouth(y: Yard, far: number, wire: Wire, del: Delivery): boolean 
     return false;
   }
   const over = next - ACROSS;
-  const out = ahead(y, far);
-  const side = ((y.dir[far] ?? 0) + 2) & 3;
+  const outDir = farDir(y, far);
+  const out = toward(y.land, far, outDir);
+  const side = (outDir + 2) & 3;
   if (!del.accepts(y, out, n, side, wire)) {
     y.prog[far] = ACROSS;
     return !del.takesTurns(y, out);
@@ -255,8 +257,9 @@ function stepTunnelChain(
   // With turns the line ends at the far mouth's edge, and hands into it.
   const len = turns ? span + 1 : span + 2;
   const v = CARRY[y.grade[far] ?? 0] ?? 0;
-  const out = turns ? far : ahead(y, far);
-  const side = ((y.dir[far] ?? 0) + 2) & 3;
+  const outDir = turns ? (y.dir[far] ?? 0) : farDir(y, far);
+  const out = turns ? far : toward(y.land, far, outDir);
+  const side = (outDir + 2) & 3;
   const end = len * ACROSS;
   const hadIn = y.item[wayInTile] !== NONE;
   const hadFar = y.item[far] !== NONE;
@@ -447,7 +450,7 @@ function passesWhole(
   turns: boolean,
 ): boolean {
   if (turns) return handOnToFar(y, far, node, n, pos, end, v, pull, wire, del, depth);
-  if (!tryPassThrough(y, far, node, n, pos, end, v, pull, wire, del, depth)) return false;
+  if (!tryPassThrough(y, far, node, n, pos, end, v, pull, wire, del, depth, farDir(y, far))) return false;
   clampHeadroom(wire, wire.nodeOf[far] ?? -1, pos - end);
   return true;
 }

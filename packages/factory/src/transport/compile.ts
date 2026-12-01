@@ -6,7 +6,7 @@
 import { RULES } from "../kinds/list.ts";
 import { outsOf, OWN, pieceOf } from "../sizes.ts";
 import { ACROSS, BELT, CARRIES, CARRY, JOINER, NONE, SPANS, SPLITTER, WAYS } from "../tables.ts";
-import { ahead, farMouth, otherMouth } from "../tiles.ts";
+import { ahead, farMouth, farOut, otherMouth } from "../tiles.ts";
 import { type TileList, tunnelOf, type Yard } from "../yard.ts";
 import { type CompiledTransport, type Delivery, EMPTY_I16, EMPTY_U8, EMPTY_U16, LOOP_BIT, tileList } from "./shared.ts";
 
@@ -95,7 +95,7 @@ function nextChild(
     return ((segLen[node] ?? 0) & LOOP_BIT) === 0 ? ahead(y, i) : -1;
   }
   const k = y.kind[i] ?? NONE;
-  if (SPANS[k] === 1 && (y.span[i] ?? 0) < 0) return c >= 1 ? -2 : ahead(y, i);
+  if (SPANS[k] === 1 && (y.span[i] ?? 0) < 0) return c >= 1 ? -2 : farOut(y, i);
   return pieceChild(y, i, k, c, del);
 }
 

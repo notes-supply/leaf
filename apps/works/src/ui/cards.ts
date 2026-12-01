@@ -24,6 +24,7 @@
  */
 import {
   type Act,
+  type Dir,
   drawnAt,
   FIXED,
   GIVES,
@@ -96,7 +97,7 @@ import { fitted, TOOL_ICON, yardIcon } from "./parts.ts";
 import { perkCard } from "./perks.ts";
 import { itemRef, machineRef, nodeRef, pictureRef } from "./refs.ts";
 import type { SorterPrint } from "./sorter.ts";
-import { splitterWays, type WaysPrint } from "./splitter.ts";
+import { type FarOutPrint, farOutWays, splitterWays, type WaysPrint } from "./splitter.ts";
 
 // ---------- prints: what each card shows of the yard and the purse ----------
 
@@ -203,6 +204,8 @@ export interface StandingPrint extends SorterPrint {
   readonly refund: number;
   readonly free: boolean;
   readonly ways: WaysPrint | null;
+  /** For a tunnel's far mouth once wide mouths are unlocked: its output way and open sides. */
+  readonly farOut: FarOutPrint | null;
   /** For a piece that breaks a mix (the breaker): the place in its mix of the next thing it gives. */
   readonly mix: number | null;
   /** For a grower: what it took in and gave out in the yard's last minute, as the page counted it (`grown.ts`). */
@@ -287,6 +290,8 @@ export interface Hands extends LandHands {
   /** Does a command (a recipe, a crate shut or opened, emptying), and says whether it was done. */
   act(a: Act): boolean;
   turn(x: number, y: number): void;
+  /** Turns a standing piece directly to `dir` (a tunnel far mouth's Way out buttons). */
+  turnTo(x: number, y: number, dir: Dir): void;
   /** Flips a sorter to send to its other side. */
   flip(x: number, y: number): void;
   another(x: number, y: number): void;
@@ -415,6 +420,19 @@ function machineCard(art: Art, p: MachinePrint): Description {
 const pressWay = (p: StandingPrint, hands: Hands): ((way: number) => void) | null =>
   p.visiting ? null : (way) => hands.way(p.x, p.y, way);
 
+/** What a press on a side of a tunnel's far mouth does: turns its output to that side. Nothing for a visitor. */
+const pressFarOut = (p: StandingPrint, hands: Hands): ((dir: Dir) => void) | null =>
+  p.visiting ? null : (dir) => hands.turnTo(p.x, p.y, dir);
+
+/** Ways-out blocks for a splitter or a tunnel's far mouth (wide mouths). */
+function wayBlocks(art: Art, p: StandingPrint, hands: Hands): Block[] {
+  const grade = p.machine.grade;
+  const out: Block[] = [];
+  if (p.ways) out.push({ title: "Ways out", body: splitterWays(art, grade, p.ways, pressWay(p, hands)) });
+  if (p.farOut) out.push({ title: "Way out", body: farOutWays(art, grade, p.farOut, pressFarOut(p, hands)) });
+  return out;
+}
+
 /** What takes a standing piece up: as the tool in hand, facing the same way (Another), or itself, to set down elsewhere (Move). */
 function takeUp(p: StandingPrint, hands: Hands): Action[] {
   const { x, y } = p;
@@ -513,8 +531,9 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
         about: gradeSays(k, raise.to, p.machine.span),
         on: () => hands.raise(x, y),
       });
-    // What takes things in from every side and hands none on has no way to face (`KindPage.faces`).
-    if (page?.faces) actions.push({ label: "Rotate", hint: p.hints.rotate, on: () => hands.turn(x, y) });
+    // What takes things in from every side and hands none on has no way to face (`KindPage.faces`); a tunnel's far mouth turns once wide mouths are unlocked (`farOut`).
+    if (page?.faces || p.farOut !== null)
+      actions.push({ label: "Rotate", hint: p.hints.rotate, on: () => hands.turn(x, y) });
     if (page?.flips) actions.push({ label: "Flip", hint: p.hints.flip, on: () => hands.flip(x, y) });
     actions.push(...takeUp(p, hands));
     actions.push({
@@ -539,7 +558,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
       ...(advice ? [{ body: advice }] : []),
       ...(p.flow ? [{ body: flowNode(art, p.flow) }] : []),
       ...lines(p.numbers),
-      ...(p.ways ? [{ title: "Ways out", body: splitterWays(art, m.grade, p.ways, pressWay(p, hands)) }] : []),
+      ...wayBlocks(art, p, hands),
     ],
     rows,
     actions: p.visiting ? [] : actions,

@@ -1,0 +1,18 @@
+{
+  "id": "works-wide-mouths",
+  "at": "2026-12-01T16:35Z",
+  "title": "The Works: four-sided tunnel entrances and turned exits",
+  "lines": [
+    "With Wide mouths, a tunnel's way in now takes items from all four sides.",
+    "You can also turn a tunnel's far mouth ahead, left or right while its other two sides still take items in."
+  ],
+  "more": [
+    {
+      "head": "Wide mouths",
+      "points": [
+        "Press R over a far mouth, pick a side on its card, or drag a belt sideways out of it.",
+        "The tunnel and the far mouth's two open input sides still take turns, as at a joiner."
+      ]
+    }
+  ]
+}

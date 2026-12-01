@@ -2,6 +2,7 @@
  * 1D transport-line stepping and hand-in for multi-tile belt segments and closed belt loops, plus
  * shared line headroom/clamping helpers reused by `tunnel.ts`. Strictly zero-allocation.
  */
+import { toward } from "../land.ts";
 import { ACROSS, CARRY, NONE } from "../tables.ts";
 import { ahead } from "../tiles.ts";
 import type { TileList, Wire, Yard } from "../yard.ts";
@@ -118,10 +119,11 @@ export function tryPassThrough(
   wire: Wire,
   del: Delivery,
   depth: number,
+  outDir = y.dir[head] ?? 0,
 ): boolean {
   if (pos < end || depth >= MAX_DEPTH) return false;
-  const out = ahead(y, head);
-  const outSide = ((y.dir[head] ?? 0) + 2) & 3;
+  const out = toward(y.land, head, outDir);
+  const outSide = (outDir + 2) & 3;
   if (!del.accepts(y, out, n, outSide, wire)) return false;
   del.hand(y, out, n, outSide, pos - end, v, false, wire, depth + 1);
   const nextLim = pos - ACROSS;

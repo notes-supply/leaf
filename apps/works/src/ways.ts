@@ -7,6 +7,7 @@ import {
   type Act,
   ahead,
   BIG,
+  farOut,
   locked,
   nextOf,
   NONE,
@@ -14,6 +15,7 @@ import {
   pieceOf,
   portTo,
   RULES,
+  SPANS,
   wayOut,
   type Yard,
 } from "@sequoia-leaf/factory";
@@ -25,12 +27,14 @@ const setsWays = (k: number): boolean => RULES[k]?.set.way !== undefined;
  * The tile a finger's run of belt from the piece on a tile begins on: where it hands things on. For
  * a splitter, its first way out that sends (ahead, left, right), not one shut or taking things in;
  * for a piece of more than one tile, the tile past the way out of the tile tapped (a still's left,
- * middle or right), or from any other of its tiles, past its first way out; for the rest, the tile
- * ahead, a sorter's too, whatever it is set to. -1 for none.
+ * middle or right), or from any other of its tiles, past its first way out; for a tunnel's far
+ * mouth, its turned way out; for the rest, the tile ahead, a sorter's too, whatever it is set to. -1 for none.
  */
 export function runOut(w: Yard, i: number): number {
-  if (BIG[w.kind[i] ?? NONE] === 1) return bigOut(w, i);
-  if (!setsWays(w.kind[i] ?? -1)) return ahead(w, i);
+  const k = w.kind[i] ?? NONE;
+  if (BIG[k] === 1) return bigOut(w, i);
+  if (SPANS[k] === 1 && (w.span[i] ?? 0) < 0) return farOut(w, i);
+  if (!setsWays(k)) return ahead(w, i);
   for (let way = 0; way < 3; way++) {
     const to = wayOut(w, i, way);
     if (to >= 0) return to;

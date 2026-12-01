@@ -30,7 +30,7 @@ import { pieceBox } from "../big.ts";
 import { buyLand, clearLand, takeInHand } from "../plots.ts";
 import { yardSfx } from "../sound.ts";
 import { S, toolHooks, toPage } from "../state.ts";
-import { flipAt, hold, pickFrom, raiseAt, setTool, takeAway, turnAt, usable, wayAt } from "../tools.ts";
+import { flipAt, hold, pickFrom, raiseAt, setTool, takeAway, turnAt, turnTo, usable, wayAt } from "../tools.ts";
 import { fellAt } from "../trees.ts";
 import { doNow } from "../yard.ts";
 import { cardOf, type Face, type Hands, rowFace } from "./cards.ts";
@@ -83,6 +83,7 @@ export function moveFrom(x: number, y: number): void {
 const HANDS: Hands = {
   act: (a) => !("refused" in doNow(a)),
   turn: (x, y) => void turnAt(x, y),
+  turnTo: (x, y, dir) => void turnTo(x, y, dir),
   flip: (x, y) => void flipAt(x, y),
   another: (x, y) => void pickFrom(x, y),
   move: moveFrom,

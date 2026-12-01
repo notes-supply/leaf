@@ -22,4 +22,7 @@ test("a tunnel's hoods hide the half of each mouth toward the other, where a thi
   expect(cameFrom(y, inMouth)).toBe(2);
   y.via[inMouth] = 1 + 3;
   expect(cameFrom(y, inMouth)).toBe(3);
+  // Handed into the way-in mouth from its front (east, behind the hood): straight under the hood.
+  y.via[inMouth] = 1 + 0;
+  expect([0.2, 0.5, 0.7].map((p) => hooded(y, inMouth, p))).toEqual([true, true, true]);
 });
