@@ -248,7 +248,8 @@ const switchSession = (
       lastJoinSeq: seq,
     };
   }
-  return { ...cur, ended: false, lastJoinSeq: seq };
+  if (nextInstance === null) return { ...cur, lastJoinSeq: seq };
+  return { ...cur, ended: false, lastJoinSeq: seq, generation: cur.generation + 1 };
 };
 
 interface CardDeps {
@@ -331,6 +332,7 @@ const postCard = (
         });
         if (next === null) return;
         const card = playingCard(next.players, yield* deps.icon, yield* deps.visits.byPlace(now), now);
+        if ((yield* Ref.get(stateRef)).generation !== before.generation) return;
         yield* patchCard(deps.client, messageUrl, card);
       }),
     );
