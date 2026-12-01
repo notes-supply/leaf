@@ -84,7 +84,7 @@ import {
   type Tool,
   toolHooks,
 } from "./state.ts";
-import { comesUp, setWayIn, tunnelAim, wayInAim } from "./tunnel.ts";
+import { canBendRun, comesUp, farChanged, nextTurnDir, setWayIn, tunnelAim, turnTo, wayInAim } from "./tunnel.ts";
 import { runOut, stepWay } from "./ways.ts";
 import { coins, doNow } from "./yard.ts";
 
@@ -375,19 +375,11 @@ export function paintAt(x: number, y: number, more = false, pointer = -1): boole
   return true;
 }
 
-/** Turns what stands on a tile a quarter turn to the right. */
-export function turnAt(tx: number, ty: number): boolean {
-  const w = S.world;
-  const { i, x, y } = pieceOn(S.world, tx, ty);
-  if (!turnable(w, x, y)) {
-    yardSfx.no();
-    return false;
-  }
-  const did = doNow({ do: "turn", x, y, dir: RIGHT[dirOf(i)] });
-  if ("refused" in did) return false;
-  yardSfx.turn();
-  return true;
-}
+export { turnTo };
+
+/** Turns what stands on a tile a quarter turn to the right (or to its next open side for a tunnel's far mouth). */
+export const turnAt = (tx: number, ty: number): boolean =>
+  turnTo(tx, ty, nextTurnDir(S.world, pieceOn(S.world, tx, ty).i));
 
 /** Moves one of the ways out of the splitter on a tile (0 ahead, 1 left, 2 right) on a step (`stepWay`). */
 export function wayAt(tx: number, ty: number, way: number): boolean {
@@ -525,7 +517,7 @@ function reckon(path: readonly Tile[]): void {
       else legs.push({ tunnel: false, x: t.x, y: t.y, dir, grade });
     } else if (there === BELT && dirOf(i) === dir && (w.grade[i] ?? 1) < grade)
       legs.push({ tunnel: false, x: t.x, y: t.y, dir, grade });
-    else if (there === BELT && k === 0 && next && dirOf(i) !== dir) turns.push({ x: t.x, y: t.y, dir });
+    else if (k === 0 && next && canBendRun(w, i, dir)) turns.push({ x: t.x, y: t.y, dir });
     // Anything else in the way is stepped over: the belt before it points into it.
   });
   const last = path.at(-1);
@@ -849,7 +841,8 @@ function setDown(): boolean {
   const changes = g.at.some((p) => {
     const i = at(w, p.x, p.y);
     if (kindAt(w, p.x, p.y) !== p.kind) return false;
-    const turns = (turnable(w, p.x, p.y) && dirOf(i) !== p.dir) || sendsRight(w, i) !== keepsRight(p);
+    const turns =
+      (turnable(w, p.x, p.y) && dirOf(i) !== p.dir) || sendsRight(w, i) !== keepsRight(p) || farChanged(w, i, p);
     return turns || gradeOf(p.kind, p.grade) !== (w.grade[i] ?? 0) || carrying(w, i);
   });
   const moving = g.as === "move";

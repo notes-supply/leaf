@@ -24,7 +24,7 @@ function before(y: Yard, j: number): number {
   const span = y.span[j] ?? 0;
   if (span < 0) return j + (span - 1) * (y.land.step[d] ?? 0);
   const from: number[] = [];
-  for (const way of [d + 2, d + 3, d + 1]) {
+  for (const way of [d + 2, d + 3, d + 1, d]) {
     const k = toward(y.land, j, way & 3);
     if (inLine(y, k) && nextOf(y, k) === j && takes(y, j, k)) from.push(k);
   }

@@ -7,15 +7,38 @@
  * one click did before.
  */
 
-import { at, type Dir, DX, DY, kindAt, NONE, priceAt, refusal, TUNNEL, tunnelExit } from "@sequoia-leaf/factory";
+import {
+  at,
+  BACK,
+  BELT,
+  type Dir,
+  DX,
+  DY,
+  farDir,
+  farWay,
+  kindAt,
+  NONE,
+  otherMouth,
+  type Piece,
+  priceAt,
+  refusal,
+  RIGHT,
+  SPANS,
+  TUNNEL,
+  tunnelExit,
+  turnable,
+  type Yard,
+} from "@sequoia-leaf/factory";
 import { num } from "@sequoia-leaf/kit/say.ts";
 
 import { tunnelAct } from "./acts.ts";
+import { pieceOn } from "./big.ts";
 import { reaches, reachOf } from "./figure/reach.ts";
 import type { Tile } from "./hand.ts";
 import { aimed, landed, paid, refused } from "./outcome.ts";
 import { yardSfx } from "./sound.ts";
 import { type Aim, gradeInHand, moveHand, S, toolHooks } from "./state.ts";
+import { beltDir, dirAt, isFarMouth } from "./tiles.ts";
 import { coins, doNow } from "./yard.ts";
 
 /** How many tiles straight ahead of `from`, going way `d`, a tile is: 0 for one that is not ahead. */
@@ -149,4 +172,37 @@ export function comesUp(from: Tile, x: number, y: number): boolean {
   moveHand({ do: "from", from: null });
   toolHooks.changed();
   return true;
+}
+
+/** Turns what stands on a tile directly to `dir` (or no-ops if it already sends that way). */
+export function turnTo(tx: number, ty: number, dir: Dir): boolean {
+  const w = S.world;
+  const { i, x, y } = pieceOn(w, tx, ty);
+  if (!turnable(w, x, y)) {
+    yardSfx.no();
+    return false;
+  }
+  if (beltDir(w, i) === dir) return false;
+  if ("refused" in doNow({ do: "turn", x, y, dir })) return false;
+  yardSfx.turn();
+  return true;
+}
+
+/** The next clockwise way when turning tile `i`: skips behind (the hood) on a tunnel's far mouth. */
+export function nextTurnDir(w: Yard, i: number): Dir {
+  const d = dirAt(w, i);
+  if (!isFarMouth(w, i)) return RIGHT[d];
+  const next = RIGHT[farDir(w, i)];
+  return next === BACK[d] ? RIGHT[next] : next;
+}
+
+/** Whether dragging a belt starting on tile `i` toward `dir` bends the belt or tunnel far mouth standing there. */
+export const canBendRun = (w: Yard, i: number, dir: Dir): boolean =>
+  (w.kind[i] === BELT && dirAt(w, i) !== dir) ||
+  (isFarMouth(w, i) && w.open.mouths && dir !== BACK[dirAt(w, i)] && farDir(w, i) !== dir);
+
+/** Whether pasting piece `p` onto a matching standing tunnel on tile `i` changes its far mouth's way out. */
+export function farChanged(w: Yard, i: number, p: Piece): boolean {
+  const far = SPANS[p.kind] === 1 ? otherMouth(w, i) : -1;
+  return far >= 0 && farWay(w, far) !== (p.first ?? 0);
 }

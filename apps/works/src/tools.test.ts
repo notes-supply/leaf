@@ -20,6 +20,7 @@ import {
   deliver,
   DEPOT,
   encode,
+  farDir,
   goal,
   GOALS,
   gradeSays,
@@ -47,6 +48,9 @@ import { near, xy } from "@sequoia-leaf/factory/test/near.ts";
 import { deck } from "@sequoia-leaf/kit/card.ts";
 
 import { act, clear, ctx, isRecord, kindAt, kindOn, opened, until, useFakeLeaf } from "../test/fake-leaf.ts";
+import { armAt } from "./art/belts.ts";
+import { turnTile } from "./kinds/carrier.ts";
+import { farBend, farMouthArms } from "./kinds/tunnel.ts";
 import { armsAt, asIf, layout } from "./layout.ts";
 import { markedTiles, pinPulse } from "./pinned.ts";
 import { DRAWN, draws, S, toolHooks } from "./state.ts";
@@ -72,11 +76,13 @@ import {
   setTool,
   takeAway,
   tapBelt,
+  turnAt,
+  turnTo,
   undo,
   usable,
 } from "./tools.ts";
 import { aimedSpan, comesUp, setWayIn, tunnelAim } from "./tunnel.ts";
-import { moveFrom, tileRef } from "./ui/card.ts";
+import { cardKey, moveFrom, tileRef } from "./ui/card.ts";
 import { handPrint } from "./ui/dock.ts";
 import { printOf } from "./ui/prints.ts";
 import { machineRef } from "./ui/refs.ts";
@@ -455,6 +461,16 @@ describe("a tunnel's mouths, drawn", () => {
     expect(armsOf(bare.y, bare.i)).toEqual([0, 0, 1, 0]);
   });
 
+  test("a way in takes from its front (4th side) with wide mouths and is drawn so; without them it does not", () => {
+    const wide = fed(6, [[-5, -5, 2]]);
+    expect([takes(wide.y, wide.i, at(wide.y, ...xy(-5, -5))), armsOf(wide.y, wide.i)]).toEqual([true, [1, 0, 0, 0]]);
+    const narrow = fed(5, [[-5, -5, 2]]);
+    expect([takes(narrow.y, narrow.i, at(narrow.y, ...xy(-5, -5))), armsOf(narrow.y, narrow.i)]).toEqual([
+      false,
+      [0, 0, 1, 0],
+    ]);
+  });
+
   test("a far mouth is drawn with a side arm where something feeds its side with wide mouths, never from behind", () => {
     const wide = fed(6, [
       [-3, -6, 1],
@@ -472,6 +488,66 @@ describe("a tunnel's mouths, drawn", () => {
       false,
       [2, 0, 0, 0],
     ]);
+  });
+
+  test("a far mouth turned left or right draws its turned output arm and takes side arms on its other two open sides", async () => {
+    const wide = fed(6, [
+      [-2, -5, 2], // straight ahead of far mouth, pointing west into it
+      [-3, -4, 3], // south of far mouth, pointing north into it
+      [-4, -5, 0], // behind far mouth (hood), never taken
+    ]);
+    await opened(wide.y);
+    const [fx, fy] = xy(-3, -5);
+    const [nx, ny] = xy(-6, -5);
+    // Way-in mouth cannot be turned; far mouth cycles clockwise skipping the west hood (east -> south -> north -> east).
+    expect(turnAt(nx, ny)).toBe(false);
+    expect(farDir(S.world, wide.far)).toBe(0);
+    expect(turnAt(fx, fy)).toBe(true);
+    expect(farDir(S.world, wide.far)).toBe(1);
+    expect(turnAt(fx, fy)).toBe(true);
+    expect(farDir(S.world, wide.far)).toBe(3);
+    // Turned north (left): output arm north (2), input arms east (1) and south (1), never west hood.
+    expect(armsOf(S.world, wide.far)).toEqual([1, 1, 0, 2]);
+    // Card prints farOut on the far mouth (not way-in), and changes key when turned directly.
+    const farRef = tileRef(wide.far);
+    const beforeKey = cardKey(farRef);
+    expect(printOf(tileRef(wide.i))).toMatchObject({ farOut: null });
+    expect(printOf(farRef)).toMatchObject({ farOut: { dir: 0, out: 3 } });
+    expect(turnTo(fx, fy, 3)).toBe(false); // already north: no-op
+    expect(turnTo(fx, fy, 0)).toBe(true);
+    expect(farDir(S.world, wide.far)).toBe(0);
+    expect(cardKey(farRef)).not.toBe(beforeKey);
+  });
+
+  test("dragging a belt off a far mouth bends it left or right with wide mouths, and copies show the turned exit in hand", async () => {
+    const y = yardAt(6);
+    expect(build(y, kind("tunnel"), ...xy(-6, -5), 0, Infinity, { span: 2 }).ok).toBe(true);
+    await opened(y);
+    const far = at(S.world, ...xy(-3, -5));
+    setTool(BELT);
+    runStart(...xy(-3, -5));
+    runOver(...xy(-3, -6));
+    // While dragging north, the far mouth preview replaces the old east exit cleanly (no leftover east arm)
+    // and is drawn under its hood in flatLayer rather than overlaid by `turnTile`.
+    const preview = farMouthArms(S.world, far, 3, true);
+    expect([armAt(preview, 0), armAt(preview, 1), armAt(preview, 2), armAt(preview, 3)]).toEqual([0, 0, 0, 2]);
+    expect(farBend(S.world, far, S.run?.turns, 0)).toBe(3);
+    expect(turnTile(S.world, far, 3, [0, 0], 0)).toBeNull();
+    dragEnd(0);
+    expect([farDir(S.world, far), kindAt(near(-3, -6))]).toEqual([3, "belt"]);
+    // If a belt feeds from the old east exit side, the sideways preview shows it joining as an input arm immediately.
+    const y2 = yardAt(6);
+    expect(build(y2, kind("tunnel"), ...xy(-6, -5), 0, Infinity, { span: 2 }).ok).toBe(true);
+    expect(build(y2, BELT, ...xy(-2, -5), 2, Infinity).ok).toBe(true);
+    const far2 = at(y2, ...xy(-3, -5));
+    const previewFed = farMouthArms(y2, far2, 3, true);
+    expect([armAt(previewFed, 0), armAt(previewFed, 1), armAt(previewFed, 2), armAt(previewFed, 3)]).toEqual([
+      1, 0, 0, 2,
+    ]);
+    // Ghost preview (`asIf`) keeps the turned far mouth output arm when copied/rotated.
+    const tiles = [at(S.world, ...xy(-6, -5)), far];
+    const ghost = asIf(S.world, { as: "copy", tiles, at: placed(piecesAt(S.world, tiles), 0, ...xy(-6, -2)) });
+    expect(armsOf(ghost, at(ghost, ...xy(-3, -2)))).toEqual([0, 0, 0, 2]);
   });
 });
 

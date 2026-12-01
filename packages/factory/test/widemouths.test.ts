@@ -6,10 +6,12 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { newerThan } from "@sequoia-leaf/core";
+
 import * as F from "../src/index.ts";
 import { learn } from "./goals.ts";
 import { bareLand } from "./land.ts";
-import { must } from "./yards.ts";
+import { give, must } from "./yards.ts";
 
 const plank = F.item("plank");
 /** The ways in, as the crates feeding them stand: behind the line, its left (coming south), its right (coming north). */
@@ -76,6 +78,24 @@ function taken(y: F.Yard, ways: readonly Way[], ticks = 600): number[] {
 const WIDE = ["deepculvert", "widemouths"];
 const NARROW = ["deepculvert"];
 const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0);
+/** The JSON `v` field of an encoded yard, or -1 if missing. */
+function encodedVersion(text: string): number {
+  const parsed: unknown = JSON.parse(text);
+  return typeof parsed === "object" && parsed !== null && "v" in parsed && typeof parsed.v === "number" ? parsed.v : -1;
+}
+/** Asserts that `y` encodes as version 15 (`MOUTHS`), is newer than `TRANSPORT`, and round-trips identically. */
+function assertV15(y: F.Yard): F.Yard {
+  const text = F.encode(y);
+  expect([encodedVersion(text), newerThan(text, F.TRANSPORT), F.keptLater(text, y.land)]).toEqual([
+    F.MOUTHS,
+    true,
+    false,
+  ]);
+  const back = F.decode(text, y.land);
+  if (!back) throw new Error("v15 yard did not decode");
+  expect(F.check(back)).toBe(F.check(y));
+  return back;
+}
 /** Each way's share within one item of every other way fed. */
 const even = (xs: readonly number[], ways: readonly Way[]): boolean => {
   const fed = ways.map((w) => xs[w] ?? 0);
@@ -186,5 +206,334 @@ describe("without wide mouths", () => {
     const y = line({ research: NARROW, tier: 5 });
     expect(taken(y, [0, 1, 2])).toEqual([150, 0, 0]);
     expect(y.turn[F.at(y, 9, 5)]).toBe(0);
+  });
+
+  test("neither tunnel mouth can be turned, and a blueprint with a turned far mouth is refused (while explicit straight `first: 0` is accepted)", () => {
+    const y = line({ research: NARROW, tier: 5 });
+    expect(F.turnable(y, 5, 5)).toBe(false);
+    expect(F.turnable(y, 9, 5)).toBe(false);
+    expect(give(y, { do: "turn", x: 9, y: 5, dir: 3 })).toMatchObject({ refused: "cannot_turn" });
+    expect(F.pieceRefusal(y.open, { kind: F.TUNNEL, x: 5, y: 5, dir: 0, span: 3, first: 0 })).toBeNull();
+    expect(F.pieceRefusal(y.open, { kind: F.TUNNEL, x: 5, y: 5, dir: 0, span: 3, first: 1 })).toBe(
+      "Wide mouths are not unlocked yet",
+    );
+    expect(F.pieceRefusal(y.open, { kind: F.TUNNEL, x: 5, y: 5, dir: 0, span: 3, first: 2 })).toBe(
+      "Wide mouths are not unlocked yet",
+    );
+  });
+});
+
+/**
+ * A tunnel going in at (5, 5) east and coming up at (9, 5), with its far mouth turned to `outDir`
+ * (`3` north / left, or `1` south / right). Its two non-output surface sides (ahead `(10, 5)` and
+ * the opposite flank) are fed by crates, and its turned exit leads to a cart stop (or slower belt).
+ */
+function turnedLine(o: {
+  readonly outDir: 1 | 3;
+  readonly grade?: number;
+  readonly span?: number;
+  readonly sideFeeds?: boolean;
+  readonly after?: number;
+  readonly joinerOut?: boolean;
+}): {
+  readonly y: F.Yard;
+  readonly crates: readonly [number, number, number];
+  readonly stop: number;
+} {
+  const y = yard([...WIDE, "lines4"], 7);
+  const grade = o.grade ?? 1;
+  const span = o.span ?? 3;
+  const farX = 5 + span + 1;
+  must(y, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 5, y: 5, dir: 0, span, grade }] }));
+  must(y, { do: "turn", x: farX, y: 5, dir: o.outDir });
+  // Way-in feeder.
+  must(y, { do: "build", kind: "belt", x: 4, y: 5, dir: 0, grade });
+  must(y, { do: "build", kind: "crate", x: 3, y: 5, dir: 0 });
+  const c0 = F.at(y, 3, 5);
+  // Side feeders on the far mouth's two open non-output sides: east (ahead) and the opposite vertical side.
+  let c1 = -1;
+  let c2 = -1;
+  if (o.sideFeeds !== false) {
+    must(y, { do: "build", kind: "belt", x: farX + 1, y: 5, dir: 2, grade });
+    must(y, { do: "build", kind: "crate", x: farX + 2, y: 5, dir: 2 });
+    c1 = F.at(y, farX + 2, 5);
+    const otherZ = o.outDir === 3 ? 6 : 4;
+    const otherCrateZ = o.outDir === 3 ? 7 : 3;
+    const otherDir: F.Dir = o.outDir === 3 ? 3 : 1;
+    must(y, { do: "build", kind: "belt", x: farX, y: otherZ, dir: otherDir, grade });
+    must(y, { do: "build", kind: "crate", x: farX, y: otherCrateZ, dir: otherDir });
+    c2 = F.at(y, farX, otherCrateZ);
+  }
+  const dy = o.outDir === 3 ? -1 : 1;
+  const outZ = 5 + dy;
+  if (o.joinerOut) {
+    must(y, { do: "build", kind: "joiner", x: farX, y: outZ, dir: o.outDir, grade });
+    must(y, { do: "build", kind: "stop", x: farX, y: outZ + dy, dir: o.outDir });
+    return { y, crates: [c0, c1, c2], stop: F.at(y, farX, outZ + dy) };
+  }
+  if (o.after) {
+    must(y, { do: "build", kind: "belt", x: farX, y: outZ, dir: o.outDir, grade: o.after });
+    must(y, { do: "build", kind: "stop", x: farX, y: outZ + dy, dir: o.outDir });
+    return { y, crates: [c0, c1, c2], stop: F.at(y, farX, outZ + dy) };
+  }
+  must(y, { do: "build", kind: "stop", x: farX, y: outZ, dir: o.outDir });
+  return { y, crates: [c0, c1, c2], stop: F.at(y, farX, outZ) };
+}
+
+function takenFromCrates(y: F.Yard, crates: readonly number[], active: readonly number[], ticks = 600): number[] {
+  const refill = (): void => {
+    for (const idx of active) {
+      const t = crates[idx] ?? -1;
+      if (t < 0) continue;
+      const r = F.holderOf(y, t);
+      while (F.held(y.holders, r, plank) < 1000) F.put(y.holders, r, plank);
+    }
+  };
+  refill();
+  for (let k = 0; k < 200; k++) {
+    F.step(y);
+    if (k % 50 === 0) refill();
+  }
+  refill();
+  const moved = crates.map(() => 0);
+  for (let k = 0; k < ticks; k++) {
+    const before = crates.map((t) => (t >= 0 ? F.held(y.holders, F.holderOf(y, t), plank) : 0));
+    F.step(y);
+    const after = crates.map((t) => (t >= 0 ? F.held(y.holders, F.holderOf(y, t), plank) : 0));
+    for (let n = 0; n < crates.length; n++) moved[n] = (moved[n] ?? 0) + ((before[n] ?? 0) - (after[n] ?? 0));
+    if (k % 50 === 0) refill();
+  }
+  return moved;
+}
+
+describe("a tunnel's far mouth turned left or right (wide mouths)", () => {
+  test("can be turned ahead, left or right, never back into its hood, and its way-in mouth stays fixed", () => {
+    const y = yard(WIDE, 6);
+    must(y, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 5, y: 5, dir: 0, span: 3, grade: 1 }] }));
+    const far = F.at(y, 9, 5);
+    expect([F.turnable(y, 5, 5), F.turnable(y, 9, 5)]).toEqual([false, true]);
+    expect(give(y, { do: "turn", x: 5, y: 5, dir: 1 })).toMatchObject({ refused: "cannot_turn" });
+    expect(give(y, { do: "turn", x: 9, y: 5, dir: 2 })).toMatchObject({ refused: "cannot_turn" });
+    must(y, { do: "turn", x: 9, y: 5, dir: 3 });
+    expect([F.farWay(y, far), F.farDir(y, far), F.nextOf(y, far)]).toEqual([1, 3, F.at(y, 9, 4)]);
+    must(y, { do: "turn", x: 9, y: 5, dir: 1 });
+    expect([F.farWay(y, far), F.farDir(y, far), F.nextOf(y, far)]).toEqual([2, 1, F.at(y, 9, 6)]);
+    must(y, { do: "turn", x: 9, y: 5, dir: 0 });
+    expect([F.farWay(y, far), F.farDir(y, far), F.nextOf(y, far)]).toEqual([0, 0, F.at(y, 10, 5)]);
+  });
+
+  test("with no side feeds, carries straight out its turned exit at every grade, including span-1 high-speed pass-through", () => {
+    for (const outDir of [3, 1] as const) {
+      for (const span of [1, 3] as const) {
+        for (const grade of [1, 3, 6, 8] as const) {
+          const { y, crates } = turnedLine({ outDir, grade, span, sideFeeds: false });
+          const moved = takenFromCrates(y, crates, [0], 200);
+          expect({ outDir, span, grade, moved: moved[0] }).toEqual({
+            outDir,
+            span,
+            grade,
+            moved: Math.floor((F.CARRY[grade] ?? 0) * (200 / F.ACROSS)),
+          });
+        }
+      }
+    }
+  });
+
+  test("fed from the tunnel and its two other sides (including straight ahead), all three take turns fairly at every grade", () => {
+    for (const outDir of [3, 1] as const) {
+      for (const grade of [1, 3, 6, 8] as const) {
+        const { y, crates } = turnedLine({ outDir, grade, after: 1 });
+        const moved = takenFromCrates(y, crates, [0, 1, 2], 600);
+        expect({ outDir, grade, even: even(moved, [0, 1, 2]), sum: sum(moved) }).toEqual({
+          outDir,
+          grade,
+          even: true,
+          sum: 150,
+        });
+      }
+    }
+  });
+
+  test("at full speed (no bottleneck after it), a turned far mouth passes at full rate across grades and into a fast joiner", () => {
+    for (const outDir of [3, 1] as const) {
+      for (const grade of [1, 6, 8] as const) {
+        const { y, crates } = turnedLine({ outDir, grade, joinerOut: true });
+        const moved = takenFromCrates(y, crates, [0, 1, 2], 300);
+        expect({ outDir, grade, even: even(moved, [0, 1, 2]), positive: sum(moved) > 0 }).toEqual({
+          outDir,
+          grade,
+          even: true,
+          positive: true,
+        });
+        expect(sum(moved)).toBeGreaterThanOrEqual(
+          Math.min(200, Math.floor((F.CARRY[grade] ?? 0) * (300 / F.ACROSS)) - 2),
+        );
+      }
+    }
+  });
+
+  test("keeps its turned exit through save/decode, copy, rotated move, blueprints, codes, whole-yard plans, paste-over, and Undo", () => {
+    const y = yard(WIDE, 6);
+    must(y, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 5, y: 5, dir: 0, span: 3, grade: 2 }] }));
+    must(y, { do: "turn", x: 9, y: 5, dir: 3, id: "turn-1" });
+    const wayIn = F.at(y, 5, 5);
+    const far = F.at(y, 9, 5);
+    expect([F.farWay(y, far), F.farDir(y, far)]).toEqual([1, 3]);
+
+    // Encode/decode round-trip preserves farWay and check hash.
+    const back = F.decode(F.encode(y), y.land);
+    if (!back) throw new Error("the yard does not read back");
+    expect([F.farWay(back, far), F.check(back), F.encode(back)]).toEqual([1, F.check(y), F.encode(y)]);
+
+    // Blueprint save, blueprint code round-trip, and rotated placement.
+    must(y, { do: "saveBlueprint", slot: 0, tiles: [wayIn, far] });
+    const bp = y.blueprints[0];
+    if (!bp) throw new Error("blueprint not saved");
+    const code = F.blueprintCode(bp);
+    if (!code) throw new Error("blueprint code missing");
+    expect(F.codePieces(code)).toEqual([{ kind: F.TUNNEL, x: 0, y: 0, dir: 0, span: 3, first: 1, grade: 2 }]);
+    // Rotate 90° clockwise: tunnel axis becomes south (1), farWay 1 (left of south) becomes east (0)!
+    must(y, { do: "placeBlueprint", slot: 0, turns: 1, x: 15, y: 2, id: "bp-1" });
+    const rotFar = F.at(y, 15, 6);
+    expect([y.dir[rotFar], F.farWay(y, rotFar), F.farDir(y, rotFar)]).toEqual([1, 1, 0]);
+
+    // Copy over a straight tunnel updates its far mouth output, and Undo restores it.
+    must(y, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 5, y: 8, dir: 0, span: 3, grade: 2 }] }));
+    const straightFar = F.at(y, 9, 8);
+    expect(F.farWay(y, straightFar)).toBe(0);
+    must(y, { do: "copy", tiles: [wayIn, far], turns: 0, x: 5, y: 8, id: "copy-over" });
+    expect(F.farWay(y, straightFar)).toBe(1);
+    must(y, { do: "undo", entry: "copy-over" });
+    expect(F.farWay(y, straightFar)).toBe(0);
+
+    // Move preserves farWay across rotation, and Undo restores it.
+    must(y, { do: "move", tiles: [wayIn, far], turns: 1, x: 20, y: 2, id: "move-1" });
+    expect([y.dir[F.at(y, 20, 6)], F.farWay(y, F.at(y, 20, 6)), F.farDir(y, F.at(y, 20, 6))]).toEqual([1, 1, 0]);
+    must(y, { do: "undo", entry: "move-1" });
+    expect([F.farWay(y, far), F.farDir(y, far)]).toEqual([1, 3]);
+
+    // Belt drag (`lay` with `turn`) bends a far mouth and Undo restores it.
+    must(y, {
+      ...F.writeAct({
+        do: "lay",
+        legs: [{ tunnel: false, x: 9, y: 6, dir: 1, grade: 1 }],
+        turn: { x: 9, y: 5, dir: 1 },
+      }),
+      id: "lay-bend",
+    });
+    expect(F.farDir(y, far)).toBe(1);
+    must(y, { do: "undo", entry: "lay-bend" });
+    expect(F.farDir(y, far)).toBe(3);
+
+    // Whole-yard plan detects far mouth changes and restores them cleanly.
+    must(y, { do: "saveYard", slot: 1 });
+    must(y, { do: "turn", x: 9, y: 5, dir: 0 });
+    expect(F.farDir(y, far)).toBe(0);
+    must(y, { do: "placeBlueprint", slot: 1, turns: 0, x: 0, y: 0 });
+    expect(F.farDir(y, far)).toBe(3);
+  });
+
+  test("line painting flows through a 4th-side way-in input and out of a turned far mouth", () => {
+    const y = yard(WIDE, 6);
+    must(y, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 5, y: 5, dir: 0, span: 3, grade: 1 }] }));
+    must(y, { do: "turn", x: 9, y: 5, dir: 3 });
+    must(y, { do: "build", kind: "belt", x: 6, y: 5, dir: 2 }); // enters front (4th side) of way-in
+    must(y, { do: "build", kind: "belt", x: 9, y: 4, dir: 3 }); // leaves turned far mouth north
+    must(y, { do: "paint", x: 6, y: 5, tint: 2 });
+    expect([y.tint[F.at(y, 6, 5)], y.tint[F.at(y, 5, 5)], y.tint[F.at(y, 9, 5)], y.tint[F.at(y, 9, 4)]]).toEqual([
+      2, 2, 2, 2,
+    ]);
+  });
+
+  test("a backed-up neighboring tunnel way-in mouth never stalls a turned far mouth", () => {
+    const y = yard(WIDE, 6);
+    // Eastbound tunnel (5,5) -> (9,5), far mouth turned north into a cart stop, fed from underground and south.
+    must(y, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 5, y: 5, dir: 0, span: 3, grade: 1 }] }));
+    must(y, { do: "turn", x: 9, y: 5, dir: 3 });
+    must(y, { do: "build", kind: "belt", x: 4, y: 5, dir: 0, grade: 1 });
+    must(y, { do: "build", kind: "crate", x: 3, y: 5, dir: 0 });
+    must(y, { do: "build", kind: "belt", x: 9, y: 6, dir: 3, grade: 1 });
+    must(y, { do: "build", kind: "crate", x: 9, y: 7, dir: 3 });
+    must(y, { do: "build", kind: "stop", x: 9, y: 4, dir: 3 });
+    // Westbound tunnel whose way-in mouth stands at (10,5) pointing west toward (9,5), backed up with nowhere to go.
+    must(y, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 10, y: 5, dir: 2, span: 1, grade: 1 }] }));
+    must(y, { do: "build", kind: "crate", x: 11, y: 5, dir: 2 });
+    const blocker = F.at(y, 11, 5);
+    for (let k = 0; k < 20; k++) F.put(y.holders, F.holderOf(y, blocker), plank);
+    const moved = takenFromCrates(y, [F.at(y, 3, 5), F.at(y, 9, 7)], [0, 1], 400);
+    // The westbound entrance is backed up (not feeding (9,5)), so the turned far mouth serves both real feeds evenly.
+    expect(y.item[F.at(y, 10, 5)]).toBe(plank);
+    expect([even(moved, [0, 1]), sum(moved)]).toEqual([true, 100]);
+  });
+
+  test("relaying a tunnel via `lay` at another grade preserves its turned exit, while pasting a straight copy straightens it", () => {
+    const y = yard(WIDE, 6);
+    must(y, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 5, y: 5, dir: 0, span: 3, grade: 1 }] }));
+    const wayIn = F.at(y, 5, 5);
+    const far = F.at(y, 9, 5);
+    must(y, { do: "turn", x: 9, y: 5, dir: 3 });
+    expect([y.grade[far], F.farWay(y, far)]).toEqual([1, 1]);
+    // Relay via `lay` at grade 2: upgrades the tunnel without resetting its turned exit.
+    must(y, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 5, y: 5, dir: 0, span: 3, grade: 2 }] }));
+    expect([y.grade[wayIn], y.grade[far], F.farWay(y, far)]).toEqual([2, 2, 1]);
+    // Pasting a straight tunnel over it still sets the pasted straight exit.
+    must(y, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 5, y: 8, dir: 0, span: 3, grade: 2 }] }));
+    must(y, { do: "copy", tiles: [F.at(y, 5, 8), F.at(y, 9, 8)], turns: 0, x: 5, y: 5 });
+    expect(F.farWay(y, far)).toBe(0);
+  });
+
+  test("saves with a sideways tunnel exit anywhere (standing, blueprint, plan, or Undo) write version 15 (`MOUTHS`) and preserve grade-4 lines", () => {
+    // Straight tunnel (even with Wide mouths known) stays below MOUTHS.
+    const straight = yard(WIDE, 6);
+    must(straight, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 5, y: 5, dir: 0, span: 3, grade: 1 }] }));
+    expect(encodedVersion(F.encode(straight))).toBeLessThan(F.MOUTHS);
+
+    // Standing turned exit at grade 1 -> v15; and at grade 8 with a grade-4 belt (must stay grade 4 on read!).
+    const g1 = yard(WIDE, 6);
+    must(g1, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 5, y: 5, dir: 0, span: 3, grade: 1 }] }));
+    must(g1, { do: "turn", x: 9, y: 5, dir: 3 });
+    assertV15(g1);
+
+    const g8 = yard([...WIDE, "lines4"], 7);
+    must(g8, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 5, y: 5, dir: 0, span: 3, grade: 8 }] }));
+    must(g8, { do: "turn", x: 9, y: 5, dir: 1 });
+    must(g8, { do: "build", kind: "belt", x: 4, y: 5, dir: 0, grade: 4 });
+    const g8Back = assertV15(g8);
+    expect([F.farDir(g8Back, F.at(g8Back, 9, 5)), g8Back.grade[F.at(g8Back, 4, 5)]]).toEqual([1, 4]);
+
+    // Turned exit ONLY in a blueprint (removed from yard, history cleared).
+    const bpOnly = yard(WIDE, 6);
+    must(bpOnly, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 5, y: 5, dir: 0, span: 3, grade: 1 }] }));
+    must(bpOnly, { do: "turn", x: 9, y: 5, dir: 3 });
+    must(bpOnly, { do: "saveBlueprint", slot: 0, tiles: [F.at(bpOnly, 5, 5), F.at(bpOnly, 9, 5)] });
+    must(bpOnly, { do: "remove", x: 5, y: 5 });
+    bpOnly.history = [];
+    assertV15(bpOnly);
+
+    // Turned exit ONLY in a whole-yard plan (straightened in yard, history cleared).
+    const wholeOnly = yard(WIDE, 6);
+    must(wholeOnly, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 5, y: 5, dir: 0, span: 3, grade: 1 }] }));
+    must(wholeOnly, { do: "turn", x: 9, y: 5, dir: 3 });
+    must(wholeOnly, { do: "saveYard", slot: 1 });
+    must(wholeOnly, { do: "turn", x: 9, y: 5, dir: 0 });
+    wholeOnly.history = [];
+    assertV15(wholeOnly);
+
+    // Turned exit ONLY in an Undo entry (after turning back to straight, and after removing).
+    const undoTurn = yard(WIDE, 6);
+    must(undoTurn, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 5, y: 5, dir: 0, span: 3, grade: 1 }] }));
+    must(undoTurn, { do: "turn", x: 9, y: 5, dir: 3, id: "t1" });
+    must(undoTurn, { do: "turn", x: 9, y: 5, dir: 0, id: "t2" });
+    const undoTurnBack = assertV15(undoTurn);
+    must(undoTurnBack, { do: "undo", entry: "t2" });
+    expect(F.farDir(undoTurnBack, F.at(undoTurnBack, 9, 5))).toBe(3);
+
+    const undoRemove = yard(WIDE, 6);
+    must(undoRemove, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 5, y: 5, dir: 0, span: 3, grade: 1 }] }));
+    must(undoRemove, { do: "turn", x: 9, y: 5, dir: 1, id: "t1" });
+    must(undoRemove, { do: "remove", x: 5, y: 5, id: "r1" });
+    const undoRemoveBack = assertV15(undoRemove);
+    must(undoRemoveBack, { do: "undo", entry: "r1" });
+    expect(F.farDir(undoRemoveBack, F.at(undoRemoveBack, 9, 5))).toBe(1);
   });
 });

@@ -11,7 +11,6 @@ import {
   DX,
   DY,
   isDir,
-  kindAt,
   type Lay,
   otherMouth,
   priceAt,
@@ -189,9 +188,18 @@ export function piecesAt(y: Yard, tiles: readonly number[]): Piece[] {
     const back = span < 0 ? 1 - span : 0;
     const x = (t % W) - (DX[d] ?? 0) * back;
     const z = Math.floor(t / W) - (DY[d] ?? 0) * back;
-    out.set(at(y, x, z), { kind: k, x, y: z, dir: d, span: Math.abs(span), ...keptAt(y, t) });
+    const near = at(y, x, z);
+    const far = span < 0 ? t : span > 0 ? otherMouth(y, t) : -1;
+    const kept = far >= 0 ? { ...keptAt(y, far), ...keptAt(y, near), ...farKept(y, far) } : keptAt(y, t);
+    out.set(near, { kind: k, x, y: z, dir: d, span: Math.abs(span), ...kept });
   }
   return [...out.values()];
+}
+
+/** What a tunnel's far mouth alone keeps beyond its way-in mouth: its turned way out (`first`). */
+function farKept(y: Yard, far: number): Pick<Kept, "first"> {
+  const { first } = keptAt(y, far);
+  return first === undefined ? {} : { first };
 }
 
 /** The tiles of the pieces within a rectangle: a tunnel only with both mouths in it, a piece of more than one tile only whole, never the depot. */
@@ -332,11 +340,19 @@ function applyKept(y: Yard, i: number, p: Piece, kept: Kept, joins: boolean): bo
   return joins && LINED[p.kind] === 1;
 }
 
+/** Whether a run of belt starting on `(x, z)` may bend what stands there to face `d`: a belt, or a tunnel's far mouth once wide mouths are unlocked. */
+function canBend(y: Yard, x: number, z: number, d: Dir): boolean {
+  const i = at(y, x, z);
+  const k = i < 0 ? NONE : (y.kind[i] ?? NONE);
+  if (k === BELT) return true;
+  return SPANS[k] === 1 && (y.span[i] ?? 0) < 0 && y.open.mouths && d !== (((y.dir[i] ?? 0) + 2) & 3);
+}
+
 /**
  * Stands a set of pieces, all of them or none, and says what it cost. One that is new keeps what it
  * was asked to and nothing else. With `joins`, as a run is laid, a new belt or tunnel asked for no
  * colour takes the colour of the line it joins; without it (a blueprint or copy), any overlapping
- * carrier is cleared of what it carried. `bend` is a belt already standing where a run starts, turned to meet it.
+ * carrier is cleared of what it carried. `bend` is a belt (or far mouth with wide mouths) already standing where a run starts, turned to meet it.
  */
 export function stand(
   y: Yard,
@@ -346,7 +362,7 @@ export function stand(
   bend?: Pick<Piece, "x" | "y" | "dir">,
 ): Spent {
   const why =
-    bend && kindAt(y, bend.x, bend.y) !== BELT
+    bend && !canBend(y, bend.x, bend.y, bend.dir)
       ? "There is no belt there to turn"
       : standRefusal(y, pieces, coins, refusals(y, pieces, null, !joins));
   if (why !== null) return { ok: false, why };

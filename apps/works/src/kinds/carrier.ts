@@ -24,10 +24,18 @@ import {
 import type { Stat } from "@sequoia-leaf/kit/card.ts";
 import { perMinute } from "@sequoia-leaf/kit/say.ts";
 
-import { type Arms, withArm } from "../art/belts.ts";
+import { type Arms, beltTile, withArm, woodOf } from "../art/belts.ts";
+import { isFarMouth } from "../tiles.ts";
 
-/** Whether the piece on `from` hands things to the tile `to`, as the belts are drawn: what hands nothing on hands to nothing. */
-export function feeds(y: Yard, from: number, to: number): boolean {
+const acceptsFrom = (y: Yard, from: number, to: number, open: boolean): boolean => open || nextOf(y, to) !== from;
+
+function feedsWays(y: Yard, from: number, to: number, ways: number, open: boolean): boolean {
+  for (let w = 0; w < ways; w++) if (wayOut(y, from, w) === to) return open || takes(y, to, from);
+  return false;
+}
+
+/** Whether the piece on `from` hands things to the tile `to`, as the belts are drawn: what hands nothing on hands to nothing. With `open`, treats `to` as accepting from `from` (used for proposed far-mouth turn previews). */
+export function feeds(y: Yard, from: number, to: number, open = false): boolean {
   if (from < 0 || to < 0) return false;
   const k = y.kind[from] ?? NONE;
   if ((RULES[k]?.hands ?? null) === null) return false;
@@ -37,16 +45,14 @@ export function feeds(y: Yard, from: number, to: number): boolean {
   const outs = y.part[from] === 0 ? [] : outsOf(y, own);
   if (outs.length > 0)
     return (
-      outs.some((o, p) => own + o.dx + o.dy * y.land.w === from && portTo(y, own, p) === to) && nextOf(y, to) !== from
+      outs.some((o, p) => own + o.dx + o.dy * y.land.w === from && portTo(y, own, p) === to) &&
+      acceptsFrom(y, from, to, open)
     );
   // A splitter or sorter feeds whatever on one of its ways out takes things from it.
   const ways = waysOf(k);
-  if (ways > 0) {
-    for (let w = 0; w < ways; w++) if (wayOut(y, from, w) === to) return takes(y, to, from);
-    return false;
-  }
+  if (ways > 0) return feedsWays(y, from, to, ways, open);
   // Two belts facing each other pass nothing, and are not drawn as joined.
-  return nextOf(y, from) === to && nextOf(y, to) !== from;
+  return nextOf(y, from) === to && acceptsFrom(y, from, to, open);
 }
 
 /**
@@ -74,6 +80,19 @@ export function beltArms(y: Yard, i: number, all: boolean): Arms {
 
 /** A straight belt's arms in hand, pointing a way. */
 export const straight = (d: Dir): Arms => withArm(withArm(0, d, 2), BACK[d], 1);
+
+/** Preview tile for turning a belt on tile `i` toward `dir` during a belt drag; null for a tunnel far mouth, which `flatBelt` renders in place under its hood. */
+export function turnTile(
+  y: Yard,
+  i: number,
+  dir: Dir,
+  steps: readonly number[],
+  step: number,
+): HTMLCanvasElement | null {
+  if (isFarMouth(y, i)) return null;
+  const grade = y.grade[i] ?? 1;
+  return beltTile(straight(dir), dir, steps[grade] ?? step, woodOf(grade), y.tint[i] ?? 0);
+}
 
 /** What a piece that carries carries a minute at a grade, kept full. */
 export const carries = (_k: number, grade: number): Stat => ({ label: "Carries", value: perMinute(carried(grade)) });

@@ -630,6 +630,8 @@ export type Lock =
   | { readonly ins: true }
   /** Fell a redwood. */
   | { readonly fell: true }
+  /** Wide tunnel mouths: four-sided way in and turned far mouth. */
+  | { readonly mouths: true }
   /** Have this many cart stops standing. */
   | { readonly stops: number }
   /** Keep a blueprint in a place, of so many pieces in a box of so many tiles across and down. */
@@ -646,6 +648,7 @@ const FLAG_LOCKS = [
   { ask: "first", open: "first", why: "Putting a way first is not unlocked yet" },
   { ask: "ins", open: "ins", why: "Ways in for splitters are not unlocked yet" },
   { ask: "fell", open: "felling", why: "Felling is not unlocked yet" },
+  { ask: "mouths", open: "mouths", why: "Wide mouths are not unlocked yet" },
 ] as const;
 
 /** A tool used with another: an area is raised, and the whole yard kept, with Select. */
@@ -726,9 +729,5 @@ export function goalsBelow(tier: number): Goal[] {
 }
 
 /** The node that comes into hand by itself: the next lesson, else the commission of the highest tier open, else none. */
-export function nextHand(open: Open): Goal | -1 {
-  const lesson = LESSONS.find((g) => open.done[g] !== 1);
-  if (lesson !== undefined) return lesson;
-  const commission = (CLOSERS[open.tier] ?? []).find((g) => ready(open, g));
-  return commission ?? -1;
-}
+export const nextHand = (open: Open): Goal | -1 =>
+  LESSONS.find((g) => open.done[g] !== 1) ?? (CLOSERS[open.tier] ?? []).find((g) => ready(open, g)) ?? -1;

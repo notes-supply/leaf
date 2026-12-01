@@ -13,6 +13,7 @@ import {
   clearingWant,
   clearsLine,
   costOf,
+  farDir,
   fellPrice,
   fellRefusal,
   FIXED,
@@ -69,6 +70,7 @@ import {
   smogRate,
   smogSources,
   smogStepsLine,
+  SPANS,
   status,
   stepOf,
   stops,
@@ -108,7 +110,7 @@ import type { ClearingPrint, GroundPrint, PlotPrint, PlotSmogDetail, StandingSmo
 import { launchPrint } from "./launch.ts";
 import { flowOf, numbersOf, saysNumbers } from "./numbers.ts";
 import { orderRef } from "./refs.ts";
-import type { WaysPrint } from "./splitter.ts";
+import type { FarOutPrint, WaysPrint } from "./splitter.ts";
 import { given, givenTo, lockOf, needsOf, nextUp, researchOpen, tierOpen } from "./standing.ts";
 
 /** A number read back out of a reference, if it is a whole one. */
@@ -202,6 +204,19 @@ function waysPrint(i: number): WaysPrint {
   };
 }
 
+/** A tunnel's far mouth's output way as its card shows it once wide mouths are unlocked; null for any other piece. */
+function farOutPrint(i: number, k: Kind): FarOutPrint | null {
+  const w = S.world;
+  if (SPANS[k] !== 1 || (w.span[i] ?? 0) >= 0 || !w.open.mouths) return null;
+  const d = w.dir[i] ?? 0;
+  return {
+    arms: layout(w).arms[i] ?? 0,
+    dir: isDir(d) ? d : 0,
+    out: farDir(w, i),
+    tint: w.tint[i] ?? 0,
+  };
+}
+
 /** Whether a kind takes a command that sets something on a piece (its rules' `set`): a sorter its thing, a splitter its ways. */
 const sets = (k: Kind, what: "sort" | "way"): boolean => RULES[k]?.set[what] !== undefined;
 /** How many its card says a kind may hold, where it says (`KindPage.holdsUp`). */
@@ -260,6 +275,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     free: w.free[i] === 1,
     // A piece whose ways out its card presses, a step at a time (a splitter's).
     ways: sets(k, "way") ? waysPrint(i) : null,
+    farOut: farOutPrint(i, k),
     mix: mixAt(k, r),
     counted: countedAt(w, i),
     launch: launchPrint(w, i),

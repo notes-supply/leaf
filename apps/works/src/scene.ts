@@ -60,9 +60,10 @@ import { Floor, type Hands, handsNow } from "./floor.ts";
 import { bits, floaters, rings } from "./fx.ts";
 import { onGround } from "./haze.ts";
 import { heldBox, heldMarks } from "./held.ts";
-import { straight } from "./kinds/carrier.ts";
+import { straight, turnTile } from "./kinds/carrier.ts";
 import { pageOf } from "./kinds/index.ts";
 import type { Drawn, KindPage } from "./kinds/kind.ts";
+import { farBend, flatBelt } from "./kinds/tunnel.ts";
 import { lampsIn } from "./lamps.ts";
 import { armsAt, asIf, type Layout, layout, pylonTop } from "./layout.ts";
 import { boxCorners, corners, dashes, pixelRing } from "./marks.ts";
@@ -71,7 +72,7 @@ import { picture, resizeSurface, stage } from "./picture.ts";
 import { pinMark } from "./pinned.ts";
 import { resolution } from "./resolution.ts";
 import { builds, draws, eyeX, eyeY, type Group, handGrade, type Mark, S, standsOn, tileNudge } from "./state.ts";
-import { cameFrom, dirAt, hooded } from "./tiles.ts";
+import { beltDir, cameFrom, dirAt, hooded } from "./tiles.ts";
 import { eachTrunk } from "./trees.ts";
 import { Wires } from "./wires.ts";
 
@@ -509,7 +510,7 @@ function inHand(f: Frame, grp: Group): void {
         const d = p.dir;
         const a = draws(k) ? armsAt(yard, i) : 0;
         const grade = yard.grade[i] ?? 0;
-        if (a !== 0) g.pic(beltTile(a, d, 0, woodOf(grade), yard.tint[i] ?? 0), x, top);
+        if (a !== 0) g.pic(beltTile(a, beltDir(yard, i), 0, woodOf(grade), yard.tint[i] ?? 0), x, top);
         const over = gradedTop(pageOf(k)?.top?.(art, yard, i, d, false), grade, k);
         if (over) g.pic(over, x, top);
         piece(art, yard, i, k, d, grade, yard.span[i] ?? 0, p.open ?? true, x, top, now, 1);
@@ -698,6 +699,7 @@ function flatLayer(f: Frame): void {
   const { art, now, g, cx, cy, w, L, tx0, ty0, tx1, ty1, steps } = f;
   const { land } = w;
   const step = steps[1] ?? 0;
+  const runTurns = S.run?.turns;
   let tops = 0;
   for (let ty = ty0; ty <= ty1; ty++)
     for (let tx = tx0; tx <= tx1; tx++) {
@@ -705,10 +707,8 @@ function flatLayer(f: Frame): void {
       const a = L.arms[i] ?? 0;
       const k = w.kind[i] ?? NONE;
       if (a === 0 || k === NONE) continue;
-      const grade = w.grade[i] ?? 0;
-      // Its tile at this step of its grade's march.
-      const tile = beltTile(a, dirAt(w, i), steps[grade] ?? step, woodOf(grade), w.tint[i] ?? 0);
-      g.pic(tile, tx * TILE - cx, ty * TILE - cy);
+      // Its tile at this step of its grade's march (or the proposed bend of a far mouth under its hood).
+      g.pic(flatBelt(w, i, a, steps, step, runTurns), tx * TILE - cx, ty * TILE - cy);
       if (pageOf(k)?.top) topped[tops++] = i;
     }
   let laps = 0;
@@ -722,7 +722,7 @@ function flatLayer(f: Frame): void {
       const y = ty * TILE - cy;
       const prog8 = w.prog[i] ?? 0;
       const from = cameFrom(w, i);
-      const to: number = pageOf(w.kind[i] ?? NONE)?.rides?.(w, i, a, n) ?? dirAt(w, i);
+      const to = farBend(w, i, runTurns, pageOf(w.kind[i] ?? NONE)?.rides?.(w, i, a, n) ?? dirAt(w, i));
       const prog = Math.min(1, prog8 / ACROSS + (prog8 < ACROSS ? now.lead * alongAt(w, i) : 0));
       if (hooded(w, i, prog)) continue;
       const pic = art.item(n);
@@ -997,13 +997,8 @@ function marksLayer(f: Frame): void {
       }
     }
     for (const turn of S.run.turns) {
-      const grade = w.grade[turn.y * land.w + turn.x] ?? 1;
-      g.pic(
-        beltTile(straight(turn.dir), turn.dir, steps[grade] ?? step, woodOf(grade), 0),
-        turn.x * TILE - cx,
-        turn.y * TILE - cy,
-        0.8,
-      );
+      const pic = turnTile(w, turn.y * land.w + turn.x, turn.dir, steps, step);
+      if (pic) g.pic(pic, turn.x * TILE - cx, turn.y * TILE - cy, 0.8);
     }
     const last = S.run.legs.at(-1) ?? S.run.turns.at(-1);
     if (last) corners(g, last.x * TILE - cx, last.y * TILE - cy, TILE, TILE, bad ? CORAL : GOLD[2], true);

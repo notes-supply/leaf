@@ -36,7 +36,7 @@ import { material } from "./state.ts";
  * town's sky (`sky`, from tier 8).
  */
 export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
-  yard: [F.PLACED, F.VERSION, F.LAUNCHED, F.FOURTH, F.TRANSPORT],
+  yard: [F.PLACED, F.VERSION, F.LAUNCHED, F.FOURTH, F.TRANSPORT, F.MOUTHS],
   cells: [F.VERSION],
   standing: [1],
   postcard: [1, 2],
@@ -309,6 +309,21 @@ function fullV14(): F.Yard {
   return y;
 }
 
+/**
+ * A yard kept as version 15: version 14's, with Wide mouths known, its tunnel's far mouth turned
+ * left, saved in a blueprint and a whole-yard plan, and turned right so Undo holds the sideways exit.
+ */
+function fullV15(): F.Yard {
+  const y = fullV14();
+  opened(y, ["deepculvert", "widemouths"]);
+  const [fx, fz] = xyOf(y, 5, 4);
+  sent(y, { do: "turn", x: fx, y: fz, dir: 3 });
+  sent(y, { do: "saveBlueprint", slot: 2, tiles: F.within(y, ...xyOf(y, -2, 4), ...xyOf(y, 5, 4)) });
+  sent(y, { do: "saveYard", slot: 1 });
+  sent(y, { do: "turn", x: fx, y: fz, dir: 1 });
+  return y;
+}
+
 // ---------- every part of a piece's bytes ----------
 
 /** A part of a piece's bytes: its bit (`cells.ts`), the kind it is set on, and how it is set. */
@@ -451,6 +466,7 @@ export function cases(seen: Seen): void {
   watch(seen, fullV12(), "full");
   watch(seen, fullV13(), "full");
   watch(seen, fullV14(), "full");
+  watch(seen, fullV15(), "full");
   for (const part of PART_CASES) {
     const { y, read } = partYard(part);
     watch(seen, y, `part-${part.name}`, read);

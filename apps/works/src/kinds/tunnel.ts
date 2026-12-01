@@ -1,10 +1,22 @@
 /** The tunnel on the page: a hood at each mouth over its belt, the way-in mouth facing in and the far mouth out. */
-import { BACK, KIND_INFO, LEFT, RIGHT, takes, toward, TUNNEL, type Yard } from "@sequoia-leaf/factory";
+import {
+  BACK,
+  type Dir,
+  farDir,
+  KIND_INFO,
+  LEFT,
+  RIGHT,
+  takes,
+  toward,
+  TUNNEL,
+  type Yard,
+} from "@sequoia-leaf/factory";
 import { STONE } from "@sequoia-leaf/kit/palette.ts";
 import { makeCanvas, must } from "@sequoia-leaf/kit/util.ts";
 
 import { type Arms, arms, beltTile, withArm, woodOf } from "../art/belts.ts";
 import { hoodOf } from "../art/hoods.ts";
+import { beltDir, dirAt, isFarMouth } from "../tiles.ts";
 import type { StandingPrint } from "../ui/cards.ts";
 import { carries, feeds } from "./carrier.ts";
 import type { Hold, KindPage } from "./kind.ts";
@@ -20,9 +32,55 @@ function says(h: Hold): string {
 }
 
 /**
- * A mouth's arms: a way-in mouth takes in from whichever of behind, left and right it takes from
- * and something feeds (or from behind alone when nothing feeds it, as a belt does); a far mouth
- * goes out ahead, and takes in from its left or right where it takes from and something feeds.
+ * A tunnel far mouth's arms for an output along `out`: out along `out`, and in from whichever of
+ * its other two non-hood sides something feeds (with `preview`, treats those sides as accepting even
+ * before `out` is committed so a belt on the old exit side connects cleanly in the drag preview).
+ */
+export function farMouthArms(y: Yard, i: number, out: Dir, preview = false): Arms {
+  const d = (y.dir[i] ?? 0) & 3;
+  let a = withArm(0, out, 2);
+  for (const side of [d, LEFT[d] ?? 3, RIGHT[d] ?? 1]) {
+    if (side === out) continue;
+    const from = toward(y.land, i, side);
+    if ((preview ? y.open.mouths : takes(y, i, from)) && feeds(y, from, i, preview)) a = withArm(a, side, 1);
+  }
+  return a;
+}
+
+type RunTurns = readonly { readonly x: number; readonly y: number; readonly dir: Dir }[] | undefined;
+
+/** Proposed exit direction if a belt drag bends a far mouth on tile `i`, else `fallback`. */
+export function farBend(y: Yard, i: number, turns: RunTurns, fallback: number): number {
+  if (!turns || turns.length === 0 || !isFarMouth(y, i)) return fallback;
+  return turns.find((t) => t.y * y.land.w + t.x === i)?.dir ?? fallback;
+}
+
+/**
+ * The belt tile drawn in `flatLayer` for tile `i`: when a belt drag proposes bending a far mouth on
+ * `i`, draws the proposed output and its connected input arms in place (under the hood) instead of
+ * the old arms.
+ */
+export function flatBelt(
+  y: Yard,
+  i: number,
+  a: Arms,
+  steps: readonly number[],
+  step: number,
+  turns: RunTurns,
+): HTMLCanvasElement {
+  const grade = y.grade[i] ?? 0;
+  const bend =
+    turns && turns.length > 0 && isFarMouth(y, i) ? turns.find((t) => t.y * y.land.w + t.x === i) : undefined;
+  const armsNow = bend ? farMouthArms(y, i, bend.dir, true) : a;
+  const dir = bend ? bend.dir : beltDir(y, i);
+  return beltTile(armsNow, dir, steps[grade] ?? step, woodOf(grade), y.tint[i] ?? 0);
+}
+
+/**
+ * A mouth's arms: a way-in mouth takes in from whichever of its four sides it takes from and
+ * something feeds (or from behind alone when nothing feeds it, as a belt does); a far mouth goes
+ * out along `farDir` (ahead, left or right) and takes in from whichever of its other two non-hood
+ * sides it takes from and something feeds.
  */
 function mouthArms(y: Yard, i: number): Arms {
   const d = (y.dir[i] ?? 0) & 3;
@@ -31,18 +89,13 @@ function mouthArms(y: Yard, i: number): Arms {
   const right = RIGHT[d] ?? 1;
   if ((y.span[i] ?? 0) > 0) {
     let a: Arms = 0;
-    for (const side of [back, left, right]) {
+    for (const side of [back, left, right, d]) {
       const from = toward(y.land, i, side);
       if (takes(y, i, from) && feeds(y, from, i)) a = withArm(a, side, 1);
     }
     return a === 0 ? withArm(0, back, 1) : a;
   }
-  let a = withArm(0, d, 2);
-  for (const side of [left, right]) {
-    const from = toward(y.land, i, side);
-    if (takes(y, i, from) && feeds(y, from, i)) a = withArm(a, side, 1);
-  }
-  return a;
+  return farMouthArms(y, i, farDir(y, i));
 }
 
 /** The line under a standing tunnel's name: what its rules say, and for a far mouth fed from a side (wide mouths), that its ways take turns. */
@@ -67,6 +120,8 @@ export const tunnel: KindPage = {
   arms: mouthArms,
   aimArms: (d) => withArm(0, BACK[d], 1),
   far: (art, grade, d) => art.m.hood[hoodOf(grade)]?.[BACK[d]],
+  sends: (y, i) => ((y.span[i] ?? 0) < 0 ? farDir(y, i) : dirAt(y, i)),
+  rides: (y, i) => ((y.span[i] ?? 0) < 0 ? farDir(y, i) : dirAt(y, i)),
   mapMark: STONE[3],
   dock: 3,
   line: 3,
