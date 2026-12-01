@@ -348,9 +348,14 @@ function renderStall(run: RunView): void {
           ? el("span", `have${have >= 2 ? " ready" : ""}`, { text: have >= 2 ? "3!" : have === 1 ? "2" : "+" })
           : null,
         level,
-        el("span", `k-cur tab cost${price < spec.tier ? " cut" : ""}`, {}, icon("acorn"), String(price)),
       ),
-      el("div", "foot", {}, el("span", "name", { text: nameOf(cat, kind) })),
+      el(
+        "div",
+        "foot",
+        {},
+        el("span", "name", { text: nameOf(cat, kind) }),
+        el("span", `k-cur cost${price < spec.tier ? " cut" : ""}`, {}, icon("acorn-sm"), String(price)),
+      ),
     );
     // Tapping an offer buys it; a finger kept on it asks what it is.
     link(card, figureRef(kind), { acts: true });

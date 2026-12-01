@@ -421,7 +421,7 @@ body.rack-open #rack .made .item {
   right: 0;
   margin-inline: auto;
   bottom: var(--bottom);
-  width: min(calc(100vw - var(--edge) * 2), calc(var(--u) * 540));
+  width: min(calc(100vw - var(--edge) * 2), calc(var(--u) * 620));
   display: flex;
   flex-direction: column;
   gap: calc(var(--u) * 2);
@@ -536,7 +536,7 @@ body.rack-open #rack .made .item {
  */
 .offer {
   --in: calc(var(--u) * 3);
-  --foot: color-mix(in srgb, var(--k-tier) 34%, var(--k-deep));
+  --foot: color-mix(in srgb, var(--k-tier) 32%, var(--k-deep));
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -623,7 +623,7 @@ button.offer:active {
   color: var(--k-gold-lt);
   animation: bob 0.6s steps(2) infinite;
 }
-/* A tab standing on the foot, of its tone: the cost at the right (its number alone, small), a figure's level at the left. */
+/* A tab standing on the foot, of its tone: a figure's level at the left. */
 .offer .tab {
   position: absolute;
   z-index: 1;
@@ -633,8 +633,8 @@ button.offer:active {
   padding: var(--u) calc(var(--u) * 2) 0;
 }
 .offer .cost {
-  right: var(--in);
-  gap: calc(var(--u) * 2);
+  flex: none;
+  gap: var(--u);
   font: var(--f-small);
 }
 .offer .cost > .k-i {
@@ -649,12 +649,18 @@ button.offer:active {
 }
 .offer .foot {
   flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--u) * 2);
   box-sizing: border-box;
   height: calc(var(--u) * 9);
   padding: var(--u) var(--in) var(--in);
   background: var(--foot);
 }
 .offer .name {
+  flex: 1 1 0;
+  min-width: 0;
   display: block;
   font: var(--f-small);
   white-space: nowrap;
@@ -688,7 +694,7 @@ button.offer:active {
   }
 }
 /* Every word on a card one line of its face tall, whichever face the look gives it (after them all: `font` sets the line too). */
-.offer :is(.tr, .have, .tab, .name) {
+.offer :is(.tr, .have, .tab, .cost, .name) {
   line-height: 1;
 }
 .offer.lit {
