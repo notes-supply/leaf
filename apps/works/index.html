@@ -685,8 +685,8 @@
         width: calc(var(--u) * 2);
       }
       /* As wide as the tools under it, and as tall as a row of grades: what it says wraps inside it, so
-         the line never changes size with its words, and its buttons stay where they are. Buttons that
-         leave its words too little room go to a row of their own, as on a phone. */
+         the line never changes size with its words, and its buttons stay where they are. When blueprints
+         are shown, the line splits cleanly into header, actions and a uniform blueprint tray. */
       #hand {
         position: fixed;
         z-index: 6;
@@ -695,28 +695,81 @@
         margin-inline: auto;
         width: fit-content;
         min-width: max(var(--dockw, 0px), calc(var(--u) * 300));
+        max-width: calc(100vw - var(--edge) * 2);
         bottom: calc(var(--bottom) + var(--dockh, 0px) + var(--u) * 2);
         display: flex;
         flex-wrap: wrap;
-        justify-content: flex-end;
+        justify-content: flex-start;
         align-items: center;
-        gap: calc(var(--u) * 3);
-        padding: var(--u) calc(var(--u) * 2) var(--u) calc(var(--u) * 4);
+        gap: calc(var(--u) * 2) calc(var(--u) * 3);
+        padding: calc(var(--u) * 2) calc(var(--u) * 3) calc(var(--u) * 2) calc(var(--u) * 4);
         box-sizing: border-box;
         font: var(--f-ui);
       }
-      #hand .say {
-        flex: 1;
-        min-width: 9em;
+      #hand > .say {
+        order: 0;
+        flex: 1 1 9em;
+        min-width: min(9em, 100%);
         min-height: calc(var(--u) * 20);
         display: flex;
         align-items: center;
-        contain: inline-size;
       }
-      /* Its buttons: the line's own, but on a short screen (below), where those that come and go scroll and Undo and Cancel stay. */
-      #hand > .tail,
-      #hand .row {
+      #hand > .body {
         display: contents;
+      }
+      #hand .row {
+        order: 1;
+        display: contents;
+      }
+      #hand > .end {
+        order: 2;
+        margin-left: auto;
+      }
+      #hand:has(.places) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: calc(var(--u) * 2) calc(var(--u) * 3);
+      }
+      #hand:has(.places) > .say {
+        grid-column: 1;
+        grid-row: 1;
+        min-width: 0;
+        min-height: calc(var(--u) * 16);
+      }
+      #hand:has(.places) > .end {
+        grid-column: 2;
+        grid-row: 1;
+        justify-self: end;
+        align-self: start;
+        margin-left: 0;
+      }
+      #hand:has(.places) > .body {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        display: flex;
+        flex-direction: column;
+        gap: calc(var(--u) * 2);
+        min-width: 0;
+      }
+      #hand:has(.places) .row {
+        order: 0;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: calc(var(--u) * 2) calc(var(--u) * 3);
+        min-width: 0;
+      }
+      #hand .places {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 84), 1fr));
+        align-items: center;
+        gap: calc(var(--u) * 3);
+        min-width: 0;
+      }
+      #hand .places > .place {
+        width: auto;
+        min-width: 0;
       }
       #hand .say.bad {
         color: var(--k-coral);
@@ -749,21 +802,54 @@
         align-items: center;
         gap: calc(var(--u) * 3);
       }
-      /* A blueprint's place: its layout as a small picture, and beside it its size over its price. */
-      :is(#hand, #code) .print {
-        gap: calc(var(--u) * 2);
+      /* A blueprint's place (filled, empty or asking): one uniform card size so slots align cleanly. */
+      :is(#hand, #code) .place {
+        flex: 0 0 calc(var(--u) * 80);
+        width: calc(var(--u) * 80);
+        height: calc(var(--u) * 20);
+        min-height: calc(var(--u) * 20);
         padding-inline: calc(var(--u) * 2);
+        gap: calc(var(--u) * 2);
+        justify-content: center;
+        box-sizing: border-box;
       }
-      :is(#hand, #code) .print canvas {
-        margin-block: calc(var(--u) * -1);
+      :is(#hand, #code) .place.print {
+        justify-content: flex-start;
+      }
+      :is(#hand, #code) .print-pic {
+        flex: none;
+        width: calc(var(--u) * 18);
+        height: calc(var(--u) * 13);
+        display: grid;
+        place-items: center;
+        background: var(--k-ink);
+        box-shadow: 0 0 0 var(--u) #3b2414;
+      }
+      :is(#hand, #code) .print-pic > canvas {
+        max-width: 100%;
+        max-height: 100%;
       }
       :is(#hand, #code) .facts {
+        flex: 1 1 0;
+        min-width: 0;
         display: flex;
         flex-direction: column;
         align-items: flex-start;
+        justify-content: center;
         gap: var(--u);
         font: var(--f-small);
         line-height: 1;
+        text-align: left;
+      }
+      :is(#hand, #code) .facts > span {
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      /* Brighter gold on the brown wood button so the blueprint's price holds 4.5:1 contrast. */
+      :is(#hand, #code) .place.wood .facts .k-gold {
+        color: var(--k-gold-lt);
       }
       /* A blueprint's code to copy by hand, or a field to paste one in and the places to keep it in: over the yard, under the top bar. */
       #code {
@@ -774,6 +860,9 @@
         margin-inline: auto;
         top: calc(var(--toph, calc(var(--top) + var(--u) * 24)) + var(--u) * 3);
         width: min(calc(var(--u) * 220), calc(100vw - var(--edge) * 2));
+        max-height: calc(100dvh - var(--toph, calc(var(--top) + var(--u) * 24)) - var(--bottom) - var(--u) * 8);
+        overflow-y: auto;
+        overscroll-behavior: contain;
         display: flex;
         flex-direction: column;
         gap: calc(var(--u) * 3);
@@ -797,9 +886,13 @@
         display: none;
       }
       #code .places {
-        display: flex;
-        flex-wrap: wrap;
-        gap: calc(var(--u) * 3);
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: calc(var(--u) * 2);
+      }
+      #code .places > .place {
+        width: auto;
+        min-width: 0;
       }
       #code .places:empty {
         display: none;
@@ -1315,15 +1408,114 @@
         #dock {
           max-width: calc(var(--per) * (var(--slot) + var(--u)) + var(--u) * 11);
         }
-        #hand .say {
-          flex: 1 1 11em;
+        /* Structured phone hand bar: instruction + Undo/Cancel pinned top-right, actions cleanly below,
+           and blueprints on a single uniform horizontal rail so the yard stays open to tap. */
+        #hand {
+          width: auto;
+          min-width: 0;
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto;
+          align-items: center;
+          gap: calc(var(--u) * 2) calc(var(--u) * 3);
+          padding: calc(var(--u) * 2) calc(var(--u) * 3);
+          max-height: min(44dvh, calc(100dvh - var(--toph, 96px) - var(--dockh, 72px) - var(--bottom) - var(--u) * 14));
+          overflow-y: auto;
+          overscroll-behavior: contain;
         }
-        /* Move, Copy, Remove and Save close together, with Undo and Cancel kept at the end. */
+        #hand > .say {
+          grid-column: 1;
+          grid-row: 1;
+          min-width: 0;
+          min-height: calc(var(--u) * 18);
+        }
+        #hand > .end {
+          grid-column: 2;
+          grid-row: 1;
+          justify-self: end;
+          align-self: start;
+          flex: none;
+          flex-wrap: nowrap;
+          justify-content: flex-end;
+          gap: calc(var(--u) * 3);
+          margin-left: 0;
+        }
+        #hand > .end .k-btn.icon.sm {
+          width: calc(var(--u) * 18);
+          min-height: calc(var(--u) * 18);
+        }
+        #hand > .body {
+          grid-column: 1 / -1;
+          grid-row: 2;
+          display: flex;
+          flex-direction: column;
+          gap: calc(var(--u) * 2);
+          min-width: 0;
+        }
+        #hand .row {
+          order: 0;
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: calc(var(--u) * 3);
+          min-width: 0;
+        }
+        /* Keep Rotate/Flip beside the scrollable grades strip on one row. */
+        #hand .row:has(.grades) {
+          flex-wrap: nowrap;
+        }
+        #hand .row .acts {
+          flex: 1 1 auto;
+          flex-wrap: wrap;
+          justify-content: flex-start;
+          gap: calc(var(--u) * 3);
+        }
+        #hand .row .acts > .k-btn.sm {
+          min-height: calc(var(--u) * 18);
+        }
+        #hand .row .acts > .k-btn:not(.icon) {
+          flex: 1 1 auto;
+        }
+        #hand .row .acts.tools {
+          flex: 0 1 auto;
+        }
         #hand .acts.tight {
+          flex: 1 0 100%;
           gap: calc(var(--u) * 2);
         }
         #hand .acts.tight .k-btn:not(.icon) {
-          padding-inline: var(--u);
+          padding-inline: calc(var(--u) * 2);
+        }
+        #hand .grades,
+        #hand .tints {
+          flex: 0 1 auto;
+          min-width: 0;
+          max-width: 100%;
+          overflow-x: auto;
+          overscroll-behavior-x: contain;
+          scrollbar-width: none;
+          padding-block: calc(var(--u) * 2);
+          margin-block: calc(var(--u) * -2);
+        }
+        #hand .grades > button,
+        #hand .tints > button {
+          flex: none;
+        }
+        #hand .places {
+          display: flex;
+          flex-wrap: nowrap;
+          gap: calc(var(--u) * 3);
+          min-width: 0;
+          overflow-x: auto;
+          overscroll-behavior-x: contain;
+          scroll-snap-type: x proximity;
+          scrollbar-width: none;
+          padding: calc(var(--u) * 2) var(--u) calc(var(--u) * 3);
+          margin: calc(var(--u) * -2) calc(var(--u) * -1) calc(var(--u) * -3);
+        }
+        #hand .places > .place {
+          flex: 0 0 calc(var(--u) * 70);
+          width: calc(var(--u) * 70);
+          scroll-snap-align: start;
         }
         #top {
           gap: calc(var(--u) * 2);
@@ -1356,10 +1548,6 @@
           bottom: var(--bottom);
           width: auto;
           max-height: none;
-        }
-        #hand {
-          width: auto;
-          min-width: 0;
         }
         #feed {
           bottom: calc(var(--bottom) + var(--dockh, 0px) + var(--u) * 28);
@@ -1489,12 +1677,6 @@
           width: calc(100% - var(--side));
           max-height: min(72vh, calc(100dvh - var(--floor) - var(--sheet-top, 0px) - var(--u) * 2));
         }
-        /* Buttons that do not fit in one row go on in another. */
-        #hand .acts {
-          flex-shrink: 1;
-          flex-wrap: wrap;
-          justify-content: flex-end;
-        }
         #hand:has(> .say:empty) {
           border-image: none;
           pointer-events: none;
@@ -1554,8 +1736,17 @@
           );
         }
         #hand {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto;
+          align-items: center;
+          gap: calc(var(--u) * 2) calc(var(--u) * 3);
+          width: fit-content;
           min-width: min(max(var(--dockw, 0px), calc(var(--u) * 300)), var(--most));
           max-width: var(--most);
+          max-height: calc(100dvh - var(--toph, 52px) - var(--dockh, 72px) - var(--bottom) - var(--u) * 8);
+          overflow-y: auto;
+          overscroll-behavior: contain;
+          padding: var(--u) calc(var(--u) * 2) var(--u) calc(var(--u) * 3);
         }
         /* A panel beside the yard stops short of the books, which stay there to switch between panels. */
         #panel:not(.full) {
@@ -1572,41 +1763,72 @@
           overflow-y: auto;
           overscroll-behavior: contain;
         }
-        /* The line in two rows at most: what it says, in one line, and its buttons beside it where they fit,
-           or else in a row of their own that scrolls sideways. */
-        #hand .say {
-          flex: 1 1 auto;
-          min-width: min(10em, 100%);
+        /* The line in two rows at most: what it says in one line with Undo and Cancel at the right,
+           and everything else in one horizontal strip underneath. */
+        #hand > .say {
+          grid-column: 1;
+          grid-row: 1;
+          min-width: 0;
+          min-height: calc(var(--u) * 16);
           display: block;
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
-          line-height: calc(var(--u) * 20);
+          line-height: calc(var(--u) * 16);
         }
-        /* Beside what it says where they fit, else on a row of their own: only the part that scrolls gives way. */
-        #hand > .tail {
-          flex: 0 1 auto;
-          min-width: 0;
-          margin-left: auto;
-          display: flex;
-          align-items: center;
-          gap: calc(var(--u) * 3);
+        #hand > .end {
+          grid-column: 2;
+          grid-row: 1;
+          justify-self: end;
+          align-self: center;
+          flex: none;
+          flex-wrap: nowrap;
+          margin-left: 0;
         }
-        #hand .row {
-          flex: 0 1 auto;
+        #hand > .body,
+        #hand:has(.places) > .body {
+          grid-column: 1 / -1;
+          grid-row: 2;
           min-width: 0;
           display: flex;
+          flex-direction: row;
+          flex-wrap: nowrap;
           align-items: center;
           gap: calc(var(--u) * 3);
           overflow-x: auto;
+          overscroll-behavior-x: contain;
           scrollbar-width: none;
-          padding-block: calc(var(--u) * 3);
-          margin-block: calc(var(--u) * -3);
+          padding: calc(var(--u) * 2) var(--u) calc(var(--u) * 3);
+          margin: calc(var(--u) * -2) calc(var(--u) * -1) calc(var(--u) * -3);
         }
-        #hand .row > *,
-        #hand .tail > .end {
+        #hand .row,
+        #hand:has(.places) .row,
+        #hand .places {
+          order: 0;
+          display: flex;
           flex: none;
           flex-wrap: nowrap;
+          align-items: center;
+          gap: calc(var(--u) * 2);
+          overflow: visible;
+          padding: 0;
+          margin: 0;
+        }
+        #hand .grades,
+        #hand .tints {
+          overflow: visible;
+          padding-block: 0;
+          margin-block: 0;
+        }
+        #hand .row > *,
+        #hand .row .acts,
+        #hand .row .acts > * {
+          flex: none;
+          flex-wrap: nowrap;
+        }
+        #hand .places > .place {
+          flex: 0 0 calc(var(--u) * 70);
+          width: calc(var(--u) * 70);
         }
         /* The research being studied sits beside the order in hand, not under it: there is room across, not down. */
         #study {

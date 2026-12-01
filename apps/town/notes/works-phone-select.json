@@ -1,0 +1,19 @@
+{
+  "id": "works-phone-select",
+  "at": "2026-12-01T08:08Z",
+  "title": "The Works: cleaner Select bar on phones",
+  "lines": [
+    "Select on a phone now stays compact so your yard stays open to tap.",
+    "Blueprint cards share one clean size, with zoomed-in previews for whole-yard plans."
+  ],
+  "more": [
+    {
+      "head": "Fixed",
+      "points": [
+        "Whole-yard blueprint previews no longer balloon to cover the yard on phones. They now zoom in around your built layout and sit inside the same compact card as area blueprints and empty slots.",
+        "On phones, Undo and Close now stay pinned in the top corner of the Select bar, actions line up cleanly below, and blueprint slots scroll smoothly in one row.",
+        "On desktop and wide screens, blueprint cards line up cleanly in a uniform row or grid matching the toolbar width."
+      ]
+    }
+  ]
+}

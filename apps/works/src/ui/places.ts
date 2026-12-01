@@ -82,7 +82,7 @@ export function placeButton(p: Place, saving: boolean): HTMLElement {
         if (!S.saving) hold(slot);
         else if (pressedTwice(handSession(), saveKey(slot), toolHooks.changed)) saveIn(slot);
       })
-    : button(saving ? "wood sm" : "wood sm off", ["Empty"], () => {
+    : button(saving ? "wood place empty" : "wood place empty off", ["Empty"], () => {
         if (S.saving) saveIn(slot);
       });
   b.dataset.place = String(slot);
@@ -100,7 +100,7 @@ export function pastePlaces(code: string, keep: (slot: number) => void, redraw: 
       ? keptButton(p, pasteKey(slot, code), () => {
           if (pressedTwice(handSession(), pasteKey(slot, code), redraw)) keep(slot);
         })
-      : button("wood sm", ["Empty"], () => keep(slot));
+      : button("wood place empty", ["Empty"], () => keep(slot));
     b.dataset.place = String(slot);
     return b;
   });
@@ -115,8 +115,8 @@ function keptButton(p: Extract<Place, { kept: true }>, key: Spend, press: () => 
   const face =
     p.asking || !kept
       ? [asksAgain(key, [], "Replace?")]
-      : [thumb(piecesOf(kept.pieces), p.whole ? S.world.land : null), factsOf(p)];
-  return button(p.asking ? "sm asking" : "wood sm print", face, press);
+      : [el("span", "print-pic", {}, thumb(piecesOf(kept.pieces), p.whole ? S.world.land : null)), factsOf(p)];
+  return button(p.asking ? "place asking" : "wood place print", face, press);
 }
 
 /** What a kept place says under its picture: its size in tiles and what standing it costs now; a plan of the whole yard, that it is one. */
