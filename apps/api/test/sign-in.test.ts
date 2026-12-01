@@ -279,16 +279,38 @@ describe("signing in with Discord", () => {
     expect((await meWith("seq_session=stale-old")).body).toMatchObject({ leaf_role: "on" });
     expect((await meWith("seq_session=fresh-new")).body).toMatchObject({ leaf_role: "off" });
 
-    // A verified Discord-only proof callback also clears any duplicate host-only seq_session.
-    const proofBegin = await begin();
-    backend.proofs["code-dup"] = proof(proofBegin.returnTo);
-    const proofBack = new URL(proofBegin.returnTo);
-    proofBack.searchParams.set("leaf_discord", "code-dup");
-    const proofResp = await app.request(`${proofBack.pathname}${proofBack.search}`, {
-      headers: { Cookie: `__Host-leaf_signin=${proofBegin.nonce}; seq_session=stale-old; seq_session=fresh-new` },
+    // A verified Discord-only proof callback does NOT clear duplicate seq_session when one belongs to a live different account
+    // (which would unmask that other account's `.seqwawa.com` cookie on `/v1/game/me`).
+    const proofLiveBegin = await begin();
+    backend.proofs["code-dup-live"] = proof(proofLiveBegin.returnTo);
+    const proofLiveBack = new URL(proofLiveBegin.returnTo);
+    proofLiveBack.searchParams.set("leaf_discord", "code-dup-live");
+    const proofLiveResp = await app.request(`${proofLiveBack.pathname}${proofLiveBack.search}`, {
+      headers: { Cookie: `__Host-leaf_signin=${proofLiveBegin.nonce}; seq_session=stale-old; seq_session=fresh-new` },
     });
-    expect(setCookies(proofResp).get("__Host-leaf_session")).toBeDefined();
-    expect(setCookies(proofResp).get("seq_session")).toContain("Max-Age=0");
+    const proofLiveSession = valueOf(setCookies(proofLiveResp).get("__Host-leaf_session"));
+    expect(proofLiveSession).not.toBe("");
+    expect(setCookies(proofLiveResp).get("seq_session")).toBeUndefined();
+    // With the duplicate still intact, `/v1/game/me` refuses rather than opening as OldUser or NewUser.
+    const refusedLive = await meWith(
+      `seq_session=stale-old; seq_session=fresh-new; __Host-leaf_session=${proofLiveSession}`,
+    );
+    expect(refusedLive.status).toBe(401);
+
+    // When both duplicate seq_session cookies are dead/expired, the verified proof callback clears the host-only duplicate
+    // and `/v1/game/me` opens as the proof's Discord player.
+    const proofDeadBegin = await begin();
+    backend.proofs["code-dup-dead"] = proof(proofDeadBegin.returnTo);
+    const proofDeadBack = new URL(proofDeadBegin.returnTo);
+    proofDeadBack.searchParams.set("leaf_discord", "code-dup-dead");
+    const proofDeadResp = await app.request(`${proofDeadBack.pathname}${proofDeadBack.search}`, {
+      headers: { Cookie: `__Host-leaf_signin=${proofDeadBegin.nonce}; seq_session=dead-1; seq_session=dead-2` },
+    });
+    const proofDeadSession = valueOf(setCookies(proofDeadResp).get("__Host-leaf_session"));
+    expect(setCookies(proofDeadResp).get("seq_session")).toContain("Max-Age=0");
+    const openedProof = await meWith(`seq_session=dead-2; __Host-leaf_session=${proofDeadSession}`);
+    expect(openedProof.status).toBe(200);
+    expect(openedProof.body).toMatchObject({ player: { username: "nuss187" }, signed_in_with: "discord" });
   });
 
   it("comes back to the page with its query, and to the town for anywhere but the game's pages", async () => {

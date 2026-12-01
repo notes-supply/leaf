@@ -832,10 +832,16 @@ describe("a live room", () => {
   });
 
   test("keeps trying on transient /v1/game/me failure after signedOut close, and ignores a stale socket's late signedOut close", async () => {
-    let meReply: Reply = { status: 200, body: TESTER };
+    let reply: Reply = { status: 200, body: TESTER };
+    let probes = 0;
+    let failFirst = false;
     world = standin({
       "GET /v1/game/hello": HELLO,
-      "GET /v1/game/me": () => meReply,
+      "GET /v1/game/me": () => {
+        if (!failFirst) return reply;
+        probes++;
+        return probes === 1 ? { status: 401, body: {} } : { status: 200, body: TESTER };
+      },
     });
     await start();
     undo = pretend({
@@ -849,14 +855,14 @@ describe("a live room", () => {
     room = joinLive("town", { status: (st) => seen.push(st) });
     socket(0).open();
     // Transient 503 during probe must not drop a signed-in tab to the sign-in gate.
-    meReply = { status: 503, body: {} };
+    reply = { status: 503, body: {} };
     socket(0).drop(CLOSE.signedOut);
     await Bun.sleep(800);
     expect(sockets.length).toBe(2);
     expect(seen).toEqual(["connecting", "open", "closed", "connecting"]);
 
     // Once welcomed on socket(1), a late signedOut close from superseded socket(0) must not spend socket(1)'s recheck.
-    meReply = { status: 200, body: TESTER };
+    reply = { status: 200, body: TESTER };
     socket(1).open();
     socket(1).says(welcome(1, world.clock.now));
     socket(0).drop(CLOSE.signedOut);
@@ -864,6 +870,16 @@ describe("a live room", () => {
     socket(1).drop(CLOSE.signedOut);
     await Bun.sleep(800);
     expect(sockets.length).toBe(3);
+    expect(seen.at(-1)).toBe("connecting");
+
+    // A brief 401 while another tab rotates the cookie recovers on the confirmation retry instead of stranding the tab.
+    failFirst = true;
+    socket(2).open();
+    socket(2).says(welcome(1, world.clock.now));
+    socket(2).drop(CLOSE.signedOut);
+    await Bun.sleep(1000);
+    expect(probes).toBe(2);
+    expect(sockets.length).toBe(4);
     expect(seen.at(-1)).toBe("connecting");
   });
 

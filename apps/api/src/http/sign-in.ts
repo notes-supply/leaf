@@ -45,6 +45,16 @@ export function cookieOf(header: string | undefined, name: string): string {
   return "";
 }
 
+/** All values of cookies named `name` in a `Cookie` header. */
+export function cookiesOf(header: string | undefined, name: string): string[] {
+  const out: string[] = [];
+  for (const pair of (header ?? "").split(/[;,]/)) {
+    const at = pair.indexOf("=");
+    if (at > 0 && pair.slice(0, at).trim() === name) out.push(pair.slice(at + 1).trim());
+  }
+  return out;
+}
+
 /** How many cookies named `name` a `Cookie` header carries. */
 export function cookieCount(header: string | undefined, name: string): number {
   return (header ?? "").split(/[;,]/).filter((pair) => pair.split("=", 1)[0]?.trim() === name).length;
@@ -160,6 +170,20 @@ const cameBackWebsite = (
     return back(to, [forgetNonce], secure);
   });
 
+/** Whether clearing a duplicate host-only `seq_session` cannot unmask a live session belonging to another Discord account. */
+const safeToClearDuplicateSeq = (header: string | undefined, discordId: string) =>
+  Effect.gen(function* () {
+    const seqCookies = cookiesOf(header, "seq_session");
+    if (seqCookies.length <= 1) return false;
+    const ids = yield* Identities;
+    for (const tok of seqCookies) {
+      if (tok === "") continue;
+      const res = yield* ids.identify(tok);
+      if (res.status === "unavailable" || (res.status === "ok" && res.identity.discord !== discordId)) return false;
+    }
+    return true;
+  });
+
 /** `GET /v1/game/sign-in/back`: back from Discord, with a proof to redeem or none. */
 const cameBack = Effect.gen(function* () {
   const { publicOrigin } = yield* AppConfig;
@@ -193,8 +217,9 @@ const cameBack = Effect.gen(function* () {
     now,
   );
   const cookies: Cookie[] = [forgetNonce, [session, token, SIGN_IN_MS / 1000]];
-  // After verified sign-in, also clear any stale host-only `seq_session` duplicate that would trip `oneSessionCookie`.
-  if (cookieCount(request.headers["cookie"], "seq_session") > 1) cookies.push(["seq_session", "", 0]);
+  // After verified sign-in, clear a duplicate host-only `seq_session` only if none of them is a live
+  // website session for another account (otherwise unmasking `.seqwawa.com` would open as that account).
+  if (yield* safeToClearDuplicateSeq(request.headers["cookie"], proof.discord_id)) cookies.push(["seq_session", "", 0]);
   return back(to, cookies, secure);
 });
 

@@ -315,8 +315,10 @@ async function exchangeCall(sdk: Discord, clientId: string, page: Page): Promise
     body: JSON.stringify({ code: authorized.code }),
   });
   const token = signed.status === 200 && isRecord(signed.body) ? signed.body.access_token : null;
-  if (typeof token !== "string") return { words: leafSays(signed.body), again: true };
-  if (isRecord(signed.body) && typeof signed.body.discord_id === "string") held.userId = signed.body.discord_id;
+  const discordId = signed.status === 200 && isRecord(signed.body) ? signed.body.discord_id : null;
+  if (typeof token !== "string" || typeof discordId !== "string" || !/^\d{17,20}$/.test(discordId))
+    return { words: leafSays(signed.body), again: true };
+  held.userId = discordId;
   // Discord's half of it, which its commands after (a link out) want: a refusal, or no answer, keeps nobody out.
   await within(ANSWERED_WITHIN, sdk.commands.authenticate({ access_token: token }));
   return null;
@@ -408,6 +410,14 @@ async function signInWithRetry(page: Page, force: boolean): Promise<Refused | nu
 const callSignedOut = (where: Where | null): boolean =>
   callTop() && where?.mode === "shut" && where.why === "signedout";
 
+/** Starts the game for a top-level Discord call frame after ensuring a signed-in Discord ID is known. */
+async function startCall(page: Page, force: boolean): Promise<{ refused: Refused | null; where: Where | null }> {
+  const refused = await signInWithRetry(page, force);
+  if (refused !== null) return { refused, where: null };
+  if (held.userId === null) return { refused: { words: CALL_WORDS.noAnswer, again: false }, where: null };
+  return { refused: null, where: await start(held.userId) };
+}
+
 /**
  * Where the game is (`start()`), with the page watched (`watchPage`, once the player is signed in, so
  * that what it reports is theirs); on the page Discord frames, once Discord has signed the player
@@ -415,13 +425,11 @@ const callSignedOut = (where: Where | null): boolean =>
  * in place where it can, and otherwise loads the page again.
  */
 export async function openLeaf(page: Page): Promise<Where | null> {
-  let refused = callTop() ? await signInWithRetry(page, false) : null;
-  let where = refused === null ? await start(callTop() ? (held.userId ?? undefined) : undefined) : null;
+  let { refused, where } = callTop() ? await startCall(page, false) : { refused: null, where: await start() };
   // A reused frame session that ended or switched accounts before `/v1/game/me` falls back once to a fresh Discord exchange.
   if (held.reused && callSignedOut(where)) {
     restart();
-    refused = await signInWithRetry(page, true);
-    where = refused === null ? await start(held.userId ?? undefined) : null;
+    ({ refused, where } = await startCall(page, true));
   }
   watchPage(page);
   // Signed in through Discord and signed out (or mismatched) all the same: stop startup.

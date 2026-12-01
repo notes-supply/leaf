@@ -175,6 +175,16 @@ describe("signing in to the raid in a Discord call", () => {
     expect(returning.status).toBe(200);
     expect(await returning.json()).toEqual({ client_id: CLIENT, site: ORIGIN, discord_id: "200000000000000001" });
 
+    // Same-account renewal keeps the prior session valid during cookie commit; switching accounts ends it immediately.
+    const renewed = await app.request("/v1/activity/sign-in", {
+      method: "POST",
+      headers: { Origin: FRAME, Cookie: `__Host-leaf_session=${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ code: codeFor(1) }),
+    });
+    expect(renewed.status).toBe(200);
+    const stillValid = await app.request("/v1/activity", { headers: { Cookie: `__Host-leaf_session=${token}` } });
+    expect(await stillValid.json()).toEqual({ client_id: CLIENT, site: ORIGIN, discord_id: "200000000000000001" });
+
     // Switching accounts inside the same frame ends the previous Leaf session row.
     const switched = await app.request("/v1/activity/sign-in", {
       method: "POST",

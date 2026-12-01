@@ -113,7 +113,7 @@ describe("greeting Discord in a call", () => {
   const leaf = (): Standin => {
     world = standin({
       "GET /v1/activity": { status: 200, body: { client_id: "1", site: "https://leaf.example" } },
-      "POST /v1/activity/sign-in": { status: 200, body: { access_token: "token" } },
+      "POST /v1/activity/sign-in": { status: 200, body: { access_token: "token", discord_id: "200000000000000002" } },
       [`POST ${PAGE_ERRORS_PATH}`]: { status: 204 },
     });
     return world;
@@ -194,7 +194,7 @@ describe("greeting Discord in a call", () => {
         status: 200,
         body: { client_id: "1", site: "https://leaf.example", discord_id: "200000000000000002" },
       },
-      "POST /v1/activity/sign-in": { status: 200, body: { access_token: "token" } },
+      "POST /v1/activity/sign-in": { status: 200, body: { access_token: "token", discord_id: "200000000000000002" } },
       [`POST ${PAGE_ERRORS_PATH}`]: { status: 204 },
     });
     world = w;
@@ -226,7 +226,7 @@ describe("greeting Discord in a call", () => {
         status: 200,
         body: { client_id: "1", site: "https://leaf.example", discord_id: "200000000000000099" },
       },
-      "POST /v1/activity/sign-in": { status: 200, body: { access_token: "token" } },
+      "POST /v1/activity/sign-in": { status: 200, body: { access_token: "token", discord_id: "200000000000000002" } },
       [`POST ${PAGE_ERRORS_PATH}`]: { status: 204 },
     });
     world = w;
@@ -245,6 +245,18 @@ describe("greeting Discord in a call", () => {
     expect(await pending).toBeNull();
     expect(authorized).toBe(1);
     expect(w.sent.filter((s) => s.path === "/v1/activity/sign-in").map((s) => s.body)).toEqual([{ code: "code-2" }]);
+
+    // An exchange answer without a valid Discord ID is refused rather than opening `/v1/game/me` unbound.
+    forgetCall();
+    w.done();
+    world = standin({
+      "GET /v1/activity": { status: 200, body: { client_id: "1", site: "https://leaf.example", discord_id: null } },
+      "POST /v1/activity/sign-in": { status: 200, body: { access_token: "token" } },
+      [`POST ${PAGE_ERRORS_PATH}`]: { status: 204 },
+    });
+    const bad = fakeDiscord({ authorize: () => Promise.resolve({ code: "code-no-id" }) });
+    bad.made.greet();
+    expect(await signInToCall("town", bad.load)).toEqual({ words: CALL_WORDS.noAnswer, again: true });
   });
 
   test("ignores READY from untrusted origins or unvalidated SDK paths, and accepts popout opener RPC sender", async () => {
