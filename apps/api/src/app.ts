@@ -145,12 +145,14 @@ export const Services = Layer.mergeAll(
   // The games' states caught up on workers, off the thread that serves (`LEAF_PLAY_WORKERS`).
   Play.layer.pipe(Layer.provide(Catchup)),
   // The sittings ask Discord who is in a call before seating anyone at a call's sitting.
-  Sittings.layer.pipe(Layer.provideMerge(CallMembers.layer)),
+  Sittings.layer,
   Credits.layer,
   Live.layer.pipe(Layer.provide(LiveTuned)),
   // What the bot is asked on Discord: `/leaf`, and the Leaf role's buttons.
   Interactions.layer,
 ).pipe(
+  // Shared between sittings and `/leaf` cards so both honour Discord's `/activity-instances` rate limits together.
+  Layer.provideMerge(CallMembers.layer),
   Layer.provideMerge(Watchers.layer),
   Layer.provideMerge(LivePlayers.layer),
   Layer.provideMerge(Stores),
