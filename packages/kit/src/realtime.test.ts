@@ -779,18 +779,56 @@ describe("a live room", () => {
     expect(room.sample(2)).toBeNull();
   });
 
-  test.each([
-    [CLOSE.replaced, "replaced"],
-    [CLOSE.signedOut, "signedout"],
-  ] as const)("lets go for good on close code %d, by the code alone", async (code, said) => {
+  test("lets go for good on replaced close, by the code alone", async () => {
     await live();
     const seen: LiveStatus[] = [];
     room = joinLive("town", { status: (st) => seen.push(st) });
     socket(0).open();
-    socket(0).drop(code);
+    socket(0).drop(CLOSE.replaced);
     await Bun.sleep(800);
     expect(sockets.length).toBe(1);
-    expect(seen).toEqual(["connecting", "open", said]);
+    expect(seen).toEqual(["connecting", "open", "replaced"]);
+  });
+
+  test("lets go for good on signedOut close once /v1/game/me confirms sign-out", async () => {
+    let signedOut = false;
+    world = standin({
+      "GET /v1/game/hello": HELLO,
+      "GET /v1/game/me": () => (signedOut ? { status: 401, body: {} } : { status: 200, body: TESTER }),
+    });
+    await start();
+    undo = pretend({
+      socket: (url) => {
+        const s = new FakeSocket(url);
+        sockets.push(s);
+        return s;
+      },
+    });
+    signedOut = true;
+    const seenOut: LiveStatus[] = [];
+    room = joinLive("town", { status: (st) => seenOut.push(st) });
+    socket(0).open();
+    socket(0).drop(CLOSE.signedOut);
+    await Bun.sleep(800);
+    expect(sockets.length).toBe(1);
+    expect(seenOut).toEqual(["connecting", "open", "signedout"]);
+  });
+
+  test("reconnects after a signedOut close when /v1/game/me still recognizes the same player with a renewed cookie", async () => {
+    await live();
+    const seen: LiveStatus[] = [];
+    room = joinLive("town", { status: (st) => seen.push(st) });
+    socket(0).open();
+    socket(0).drop(CLOSE.signedOut);
+    await Bun.sleep(800);
+    expect(sockets.length).toBe(2);
+    expect(seen).toEqual(["connecting", "open", "closed", "connecting"]);
+    // A second signedOut close before welcome stops without looping.
+    socket(1).open();
+    socket(1).drop(CLOSE.signedOut);
+    await Bun.sleep(800);
+    expect(sockets.length).toBe(2);
+    expect(seen.at(-1)).toBe("signedout");
   });
 
   test("a page Leaf let go of says nothing of where the player is, until a room welcomes it again", async () => {

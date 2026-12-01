@@ -187,6 +187,65 @@ describe("greeting Discord in a call", () => {
     await until(() => told(w).length === 1, "the report");
     expect(told(w)).toEqual(["authorize_failed platform=none code=4002 User cancelled"]);
   });
+
+  test("reuses an existing Leaf session in a call for the same Discord account without re-authorizing", async () => {
+    const w = standin({
+      "GET /v1/activity": {
+        status: 200,
+        body: { client_id: "1", site: "https://leaf.example", discord_id: "200000000000000002" },
+      },
+      "POST /v1/activity/sign-in": { status: 200, body: { access_token: "token" } },
+      [`POST ${PAGE_ERRORS_PATH}`]: { status: 204 },
+    });
+    world = w;
+    let authorized = 0;
+    const { made, load } = fakeDiscord({
+      authorize: () => {
+        authorized++;
+        return Promise.resolve({ code: "code-1" });
+      },
+    });
+    const messages = new EventTarget();
+    const pending = signInToCall("town", load, { messages });
+    await until(() => made.count === 1, "the SDK made");
+    messages.dispatchEvent(new MessageEvent("message", { origin: "https://discord.com", data: readyFrame(null) }));
+    made.greet();
+    expect(await pending).toBeNull();
+    expect(authorized).toBe(0);
+    expect(w.sent.filter((s) => s.path === "/v1/activity/sign-in")).toEqual([]);
+
+    // Forced re-auth (e.g. session expired before /v1/game/me) still exchanges a fresh code.
+    expect(await signInToCall("town", load, { force: true })).toBeNull();
+    expect(authorized).toBe(1);
+    expect(w.sent.filter((s) => s.path === "/v1/activity/sign-in")).toHaveLength(1);
+  });
+
+  test("re-authorizes in a call when READY names a different Discord account than the frame cookie", async () => {
+    const w = standin({
+      "GET /v1/activity": {
+        status: 200,
+        body: { client_id: "1", site: "https://leaf.example", discord_id: "200000000000000099" },
+      },
+      "POST /v1/activity/sign-in": { status: 200, body: { access_token: "token" } },
+      [`POST ${PAGE_ERRORS_PATH}`]: { status: 204 },
+    });
+    world = w;
+    let authorized = 0;
+    const { made, load } = fakeDiscord({
+      authorize: () => {
+        authorized++;
+        return Promise.resolve({ code: "code-2" });
+      },
+    });
+    const messages = new EventTarget();
+    const pending = signInToCall("town", load, { messages });
+    await until(() => made.count === 1, "the SDK made");
+    messages.dispatchEvent(new MessageEvent("message", { origin: "https://discord.com", data: readyFrame(null) }));
+    made.greet();
+    expect(await pending).toBeNull();
+    expect(authorized).toBe(1);
+    expect(w.sent.filter((s) => s.path === "/v1/activity/sign-in").map((s) => s.body)).toEqual([{ code: "code-2" }]);
+  });
 });
 
 /** A window framed by `frame` (null: framed by another site's page, or by nothing). */

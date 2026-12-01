@@ -439,6 +439,12 @@ export async function refreshLeaf(): Promise<Member | null> {
   return m;
 }
 
+/** Whether `/v1/game/me` still recognizes the same player signed in on this page (e.g. with a renewed cookie). */
+export async function stillSignedIn(): Promise<boolean> {
+  const a = await ask("/v1/game/me");
+  return a.status === 200 && readMember(a.body)?.id === member()?.id;
+}
+
 /** How long after a piece of the member's news the purse asks Leaf again: a raid paid to a party comes as a handful at once. */
 const NEWS_SETTLES = 400;
 

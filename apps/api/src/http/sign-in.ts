@@ -45,6 +45,11 @@ export function cookieOf(header: string | undefined, name: string): string {
   return "";
 }
 
+/** How many cookies named `name` a `Cookie` header carries. */
+export function cookieCount(header: string | undefined, name: string): number {
+  return (header ?? "").split(/[;,]/).filter((pair) => pair.split("=", 1)[0]?.trim() === name).length;
+}
+
 /** The page a sign-in comes back to, with its query (`?of=`, `?camp=`): one of the game's own, or the town. */
 const pageOf = (to: string | null, origin: string): string => {
   const page = to === null || !to.startsWith("/") ? null : URL.parse(to, origin);
@@ -111,8 +116,10 @@ const begin = Effect.gen(function* () {
   const query = new URL(request.url, publicOrigin).searchParams;
   const to = pageOf(query.get("to"), publicOrigin);
   const nonce = Buffer.from(yield* (yield* SecureRandom.SecureRandom).randomBytes(18)).toString("base64url");
-  // The Leaf role's box: only an untick is said, so a sign-in from an older page counts as ticked.
-  const role = query.get("role") === "0" ? "&role=0" : "";
+  // The Leaf role's opt-out (`role=0`) is accepted only from a same-origin navigation from Leaf's
+  // own sign-in card, so a cross-site link cannot silently disable the role during silent OAuth.
+  const sameOrigin = request.headers["sec-fetch-site"] === "same-origin";
+  const role = sameOrigin && query.get("role") === "0" ? "&role=0" : "";
   const returnTo = `${publicOrigin}/v1/game/sign-in/back?to=${encodeURIComponent(to)}&n=${nonce}${role}`;
   return back(
     `${gameSignInUrl}${encodeURIComponent(returnTo)}&allow_unlinked=true`,
@@ -120,6 +127,27 @@ const begin = Effect.gen(function* () {
     cookies.secure,
   );
 });
+
+/** Handles a linked member returning from the website's sign-in (no Discord proof to redeem). */
+const cameBackWebsite = (
+  request: HttpServerRequest.HttpServerRequest,
+  query: URLSearchParams,
+  to: string,
+  nonceCookie: string,
+  secure: boolean,
+) =>
+  Effect.gen(function* () {
+    const forgetNonce: Cookie = [nonceCookie, "", 0];
+    // Only a sign-in this browser began says anything, as with a proof.
+    const began = cookieOf(request.headers["cookie"], nonceCookie);
+    const website = began !== "" && query.get("n") === began ? cookieOf(request.headers["cookie"], "seq_session") : "";
+    const said = website === "" ? null : yield* (yield* Identities).identify(website);
+    if (said?.status === "ok" && said.identity.discord !== null)
+      yield* (yield* LeafRole).signedIn(said.identity.discord, query.get("role") !== "0");
+    // A second `seq_session` is a stale host-only cookie on Leaf's origin; expiring with no Domain clears only it.
+    const duplicate = cookieCount(request.headers["cookie"], "seq_session") > 1;
+    return back(to, duplicate ? [forgetNonce, ["seq_session", "", 0]] : [forgetNonce], secure);
+  });
 
 /** `GET /v1/game/sign-in/back`: back from Discord, with a proof to redeem or none. */
 const cameBack = Effect.gen(function* () {
@@ -130,17 +158,7 @@ const cameBack = Effect.gen(function* () {
   const to = pageOf(query.get("to"), publicOrigin);
   const forgetNonce: Cookie = [nonceCookie, "", 0];
   const code = query.get("leaf_discord");
-  // Signed in to the website (a member with an account linked), or not signed in: back to the page,
-  // with the card's word on the Leaf role kept for the Discord account the website's session is.
-  if (code === null) {
-    // Only a sign-in this browser began says anything, as with a proof.
-    const began = cookieOf(request.headers["cookie"], nonceCookie);
-    const website = began !== "" && query.get("n") === began ? cookieOf(request.headers["cookie"], "seq_session") : "";
-    const said = website === "" ? null : yield* (yield* Identities).identify(website);
-    const discord = said?.status === "ok" ? said.identity.discord : null;
-    if (discord !== null) yield* (yield* LeafRole).signedIn(discord, query.get("role") !== "0");
-    return back(to, [forgetNonce], secure);
-  }
+  if (code === null) return yield* cameBackWebsite(request, query, to, nonceCookie, secure);
   const nonce = cookieOf(request.headers["cookie"], nonceCookie);
   const proof = Option.getOrUndefined(yield* redeem(code));
   const returned = proof === undefined ? null : URL.parse(proof.return_to);

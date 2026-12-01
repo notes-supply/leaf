@@ -110,10 +110,19 @@ describe("signing in with Discord", () => {
     expect(returnTo).toBe(`${ORIGIN}/v1/game/sign-in/back?to=%2Fplay%2Ftown%2F&n=${nonce}`);
   });
 
-  it("keeps the sign-in card's Leaf role box: ticked is on, unticked is off", async () => {
+  it("keeps the sign-in card's Leaf role box: ticked is on, unticked is off only on same-origin navigation", async () => {
     expect(await meWith(`__Host-leaf_session=${await signInNuss()}`)).toMatchObject({ body: { leaf_role: "on" } });
 
-    const started = await app.request("/v1/game/sign-in?to=%2Fplay%2Ftown%2F&role=0");
+    // A cross-site link carrying `role=0` cannot silently turn off the Leaf role.
+    const crossSite = await app.request("/v1/game/sign-in?to=%2Fplay%2Ftown%2F&role=0", {
+      headers: { "Sec-Fetch-Site": "cross-site" },
+    });
+    const crossReturn = new URL(crossSite.headers.get("location") ?? "").searchParams.get("return_to") ?? "";
+    expect(new URL(crossReturn).searchParams.get("role")).toBeNull();
+
+    const started = await app.request("/v1/game/sign-in?to=%2Fplay%2Ftown%2F&role=0", {
+      headers: { "Sec-Fetch-Site": "same-origin" },
+    });
     const returnTo = new URL(started.headers.get("location") ?? "").searchParams.get("return_to") ?? "";
     const nonce = valueOf(setCookies(started).get("__Host-leaf_signin"));
     expect(new URL(returnTo).searchParams.get("role")).toBe("0");
@@ -126,7 +135,9 @@ describe("signing in with Discord", () => {
   it("keeps the Leaf role box for a member who comes back signed in on the website, only from a sign-in this browser began", async () => {
     backend.sessions["member-token"] = () => Response.json(sessionOf(MEMBER, "Memberly"));
     const member = "seq_session=member-token";
-    const started = await app.request("/v1/game/sign-in?to=%2Fplay%2Ftown%2F&role=0");
+    const started = await app.request("/v1/game/sign-in?to=%2Fplay%2Ftown%2F&role=0", {
+      headers: { "Sec-Fetch-Site": "same-origin" },
+    });
     const returnTo = new URL(new URL(started.headers.get("location") ?? "").searchParams.get("return_to") ?? "");
     const nonce = valueOf(setCookies(started).get("__Host-leaf_signin"));
 
@@ -210,7 +221,22 @@ describe("signing in with Discord", () => {
     });
 
     expect(response.headers.get("location")).toBe("/play/town/");
+    expect(setCookies(response).get("seq_session")).toBeUndefined();
     expect(backend.calls.some((path) => path.startsWith("/internal/leaf/"))).toBe(false);
+  });
+
+  it("clears a duplicate host-only seq_session on sign-in return without touching a single session", async () => {
+    const { returnTo, nonce } = await begin();
+    const back = new URL(returnTo);
+
+    const response = await app.request(`${back.pathname}${back.search}`, {
+      headers: { Cookie: `__Host-leaf_signin=${nonce}; seq_session=stale; seq_session=fresh` },
+    });
+
+    const cleared = setCookies(response).get("seq_session") ?? "";
+    expect(cleared).toContain("Max-Age=0");
+    expect(cleared).toContain("Path=/");
+    expect(cleared).not.toContain("Domain=");
   });
 
   it("comes back to the page with its query, and to the town for anywhere but the game's pages", async () => {

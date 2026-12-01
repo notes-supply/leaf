@@ -32,7 +32,7 @@ import { leafCookies, SignIns } from "../../auth/sign-ins.ts";
 import { AppConfig, fromLeafPage } from "../../config.ts";
 import { Logins } from "../../players/logins.ts";
 import { RequestNote } from "../observe.ts";
-import { cookieOf } from "../sign-in.ts";
+import { cookieCount, cookieOf } from "../sign-in.ts";
 
 /** The largest body Leaf reads. */
 const MAX_BODY = ByteSize.kibibytes(16);
@@ -45,7 +45,7 @@ const SAFE_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD"]);
  * when another `seqwawa.com` site has set one of its own beside the website's.
  */
 export function sessionCookies(header: string | undefined): number {
-  return (header ?? "").split(/[;,]/).filter((pair) => pair.split("=", 1)[0]?.trim() === SessionCookie.key).length;
+  return cookieCount(header, SessionCookie.key);
 }
 
 /**

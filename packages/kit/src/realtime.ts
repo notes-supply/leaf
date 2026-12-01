@@ -57,7 +57,7 @@ import {
 } from "@sequoia-leaf/core";
 
 import { AboutHeard } from "./about.ts";
-import { device, type LetGo, member } from "./live.ts";
+import { device, type LetGo, member, stillSignedIn } from "./live.ts";
 import { ask, type Backoff, backoff, type LiveSocket, outside } from "./net.ts";
 import { Playout, Track } from "./playout.ts";
 import { askAgain, heardAbout, inRoom, letGo } from "./presence.ts";
@@ -114,15 +114,8 @@ export class ClockSync {
 /** Where the page says its player is: a motion, but for the jump, which `joinLive` counts itself. */
 export type Step = Omit<Motion, "jump">;
 
-const same = (a: Motion, b: Motion): boolean =>
-  a.x === b.x &&
-  a.y === b.y &&
-  a.vx === b.vx &&
-  a.vy === b.vy &&
-  a.facing === b.facing &&
-  a.pose === b.pose &&
-  a.flags === b.flags &&
-  a.jump === b.jump;
+const MOTION_KEYS = ["x", "y", "vx", "vy", "facing", "pose", "flags", "jump"] as const;
+const same = (a: Motion, b: Motion): boolean => MOTION_KEYS.every((k) => a[k] === b[k]);
 
 /**
  * When to send the player's newest motion, given the last one sent and when: at once when it is the
@@ -430,6 +423,8 @@ interface Link {
   pinged: number | null;
   /** Who is about, as this connection has heard it since its welcome. */
   readonly about: AboutHeard;
+  /** True once a signed-out close is waiting on `/v1/game/me` to confirm whether a fresh cookie exists. */
+  checking: boolean;
 }
 
 const NOBODY: ReadonlyMap<number, LiveMember> = new Map();
@@ -481,6 +476,32 @@ function roomSaid(l: Link, m: Exclude<ToClient, Nudge>, ears: LiveEars): void {
   }
 }
 
+/** Applies one binary snapshot to `l`'s people once `l` has been welcomed. */
+function applySnapshot(l: Link, data: ArrayBuffer): void {
+  const snap = l.you === null ? null : decodeSnapshot(new Uint8Array(data));
+  if (!snap) return;
+  l.playout.heard(snap.time, outside.now());
+  for (const entry of snap.entries) if (entry.id !== l.you) l.people.get(entry.id)?.track.add(snap.time, entry);
+}
+
+/** Allocates a fresh live connection record for `room` at `now`. */
+function makeLink(room: string, now: number, askAbout: (l: Link) => void): Link {
+  const socket = outside.socket(liveUrl(room));
+  socket.binaryType = "arraybuffer";
+  const l: Link = {
+    socket,
+    people: new Map(),
+    clock: null,
+    playout: new Playout(),
+    you: null,
+    heard: now,
+    pinged: null,
+    about: new AboutHeard({ show: heardAbout, ask: () => askAbout(l) }),
+    checking: false,
+  };
+  return l;
+}
+
 /**
  * Puts the player in a room on Leaf, live. Without Leaf it does nothing, and nobody is ever there.
  * Where the connection is, is `conn` alone, moved only by `stepConn` (in `move`, which then does what
@@ -502,15 +523,16 @@ export function joinLive(first: string, ears: LiveEars = {}): LiveRoom {
   let sentAt = 0;
   let seq = 0;
   let later: ReturnType<typeof setTimeout> | null = null;
+  let rechecked = false;
 
   const status = (s: LiveStatus): void => ears.status?.(s);
-  const say = (l: Link, m: ToServer): void => l.socket.send(JSON.stringify(m));
+  const say = (l: Link, m: ToServer): void => (l.checking ? undefined : l.socket.send(JSON.stringify(m)));
   const shown = (): Link | null => (conn.at === "gone" ? null : conn.shown);
 
   function sendNow(): void {
     later = stop(later);
     const l = inside(conn);
-    if (!l || !motion) return;
+    if (!l || l.checking || !motion) return;
     seq = (seq + 1) & 0xffff;
     l.socket.send(encodeMove(seq, motion));
     sent = motion;
@@ -542,7 +564,7 @@ export function joinLive(first: string, ears: LiveEars = {}): LiveRoom {
    */
   function watch(l: Link): void {
     timer = stop(timer);
-    if (conn.at !== "open" || conn.link !== l) return;
+    if (conn.at !== "open" || conn.link !== l || l.checking) return;
     const now = outside.now();
     if (silent(l.heard, l.pinged, now)) {
       // The browser may take a long while to notice; this page stops waiting for it.
@@ -622,6 +644,7 @@ export function joinLive(first: string, ears: LiveEars = {}): LiveRoom {
     // The room of the kind wanted, in a copy of its own (`town/1`).
     if (!conn.away && m.room.split("/")[0] !== room) return say(l, { t: "join", room });
     const restarted = conn.restart;
+    rechecked = false;
     move({ do: "welcomed", link: l });
     // Away, the welcome only answers the connection's opening, and the page has stepped out again.
     if (inside(conn) !== l) return;
@@ -650,24 +673,13 @@ export function joinLive(first: string, ears: LiveEars = {}): LiveRoom {
     if (m) said(l, m, ears, shown() === l);
   }
 
-  function snapshot(l: Link, data: ArrayBuffer): void {
-    // Before its welcome, a connection is in no room this page asked for.
-    if (l.you === null) return;
-    const snap = decodeSnapshot(new Uint8Array(data));
-    if (!snap) return;
-    l.playout.heard(snap.time, outside.now());
-    // Only of those the page knows to be here: of anybody else (somebody it was told has left), nothing is kept.
-    for (const entry of snap.entries) if (entry.id !== l.you) l.people.get(entry.id)?.track.add(snap.time, entry);
-  }
-
   /**
    * The connection keeps not opening, and a browser cannot see why: Leaf is asked whether the player
    * is still signed in. Signed out, the page lets go as Leaf would have told it to; anything else,
    * or no answer, and it keeps trying.
    */
   async function findOutWhy(): Promise<void> {
-    const a = await ask("/v1/game/me");
-    if (a.status === 401) move({ do: "letGo", why: "signedout" });
+    if ((await ask("/v1/game/me")).status === 401) move({ do: "letGo", why: "signedout" });
   }
 
   /**
@@ -678,7 +690,7 @@ export function joinLive(first: string, ears: LiveEars = {}): LiveRoom {
     const now = outside.now();
     if (conn.at === "open") {
       const l = conn.link;
-      if (now - (l.pinged ?? 0) >= SOONEST) {
+      if (!l.checking && now - (l.pinged ?? 0) >= SOONEST) {
         pingOnce(l);
         watch(l);
       }
@@ -689,31 +701,31 @@ export function joinLive(first: string, ears: LiveEars = {}): LiveRoom {
   }
   const unwake = conn.at === "gone" ? () => undefined : outside.wake(wake);
 
+  async function closed(l: Link, code: number): Promise<void> {
+    let next = code;
+    if (code === CLOSE.signedOut && !rechecked) {
+      rechecked = true;
+      l.checking = true;
+      const ok = await stillSignedIn();
+      if (current(conn) !== l) return;
+      next = ok ? CLOSE.done : CLOSE.signedOut;
+    }
+    move({ do: "dropped", link: l, code: next, now: outside.now(), chance: Math.random() });
+  }
+
   /** The next try: a socket of its own, in the place of none. */
   function tryNow(): void {
     if (conn.at !== "down") return;
     const now = outside.now();
-    const l: Link = {
-      socket: outside.socket(liveUrl(room)),
-      people: new Map(),
-      clock: null,
-      playout: new Playout(),
-      you: null,
-      heard: now,
-      pinged: null,
-      about: new AboutHeard({ show: heardAbout, ask: () => say(l, { t: "about" }) }),
-    };
-    l.socket.binaryType = "arraybuffer";
+    const l = makeLink(room, now, (link) => say(link, { t: "about" }));
     l.socket.addEventListener("open", () => move({ do: "opened", link: l }));
     l.socket.addEventListener("message", (e) => {
       if (current(conn) !== l) return;
       l.heard = outside.now();
       if (typeof e.data === "string") heard(l, e.data);
-      else if (e.data instanceof ArrayBuffer) snapshot(l, e.data);
+      else if (e.data instanceof ArrayBuffer) applySnapshot(l, e.data);
     });
-    l.socket.addEventListener("close", (e) =>
-      move({ do: "dropped", link: l, code: e.code, now: outside.now(), chance: Math.random() }),
-    );
+    l.socket.addEventListener("close", (e) => void closed(l, e.code));
     move({ do: "try", link: l, now });
   }
 
@@ -756,9 +768,7 @@ export function joinLive(first: string, ears: LiveEars = {}): LiveRoom {
       move({ do: "away", on: next === null });
     },
     state: () => roomState(conn, outside.now()),
-    close() {
-      move({ do: "close" });
-    },
+    close: () => move({ do: "close" }),
   };
 }
 

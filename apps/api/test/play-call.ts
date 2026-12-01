@@ -75,7 +75,7 @@ const discord =
   };
 
 /** Discord's app, as far as Leaf can tell: its frame, and its answers to Leaf's SDK. */
-const DISCORD_APP = `<!doctype html>
+const discordApp = (userId: string) => `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -105,13 +105,14 @@ window.addEventListener("message", (event) => {
   said.push(op === 0 ? "HANDSHAKE" : asked.cmd);
   if (op === 0) {
     send({ cmd: "DISPATCH", evt: "READY", nonce: null,
-      data: { v: 1, config: { api_endpoint: "//discord.com/api", environment: "production" } } });
+      data: { v: 1, config: { api_endpoint: "//discord.com/api", environment: "production" },
+        user: { id: "${userId}", username: as, discriminator: "0", avatar: null } } });
   } else if (asked.cmd === "AUTHORIZE") {
     send({ cmd: "AUTHORIZE", evt: null, nonce: asked.nonce, data: { code: "as-" + as } });
   } else if (asked.cmd === "AUTHENTICATE") {
     send({ cmd: "AUTHENTICATE", evt: null, nonce: asked.nonce, data: {
       access_token: asked.args.access_token,
-      user: { id: "1", username: as, discriminator: "0", public_flags: 0, avatar: null, global_name: null },
+      user: { id: "${userId}", username: as, discriminator: "0", public_flags: 0, avatar: null, global_name: null },
       scopes: ["identify"], expires: new Date(Date.now() + 6048e5).toISOString(),
       application: { id: "${CLIENT}", name: "Leaf", description: "" },
     } });
@@ -149,8 +150,9 @@ const served = await leaf.serve(
         const query = new URL(request.url, origin).searchParams;
         const launch = query.get("instance") || "i-1-gc-1-1";
         const into = calls.get(launch) ?? new Set<string>();
-        calls.set(launch, into.add(query.get("as") || "ann"));
-        return HttpServerResponse.text(DISCORD_APP, {
+        const as = query.get("as") || "ann";
+        calls.set(launch, into.add(as));
+        return HttpServerResponse.text(discordApp(idOf(as)), {
           contentType: "text/html",
           headers: {
             "content-security-policy": `default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src ${origin}`,
