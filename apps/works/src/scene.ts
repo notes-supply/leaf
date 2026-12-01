@@ -66,7 +66,7 @@ import { farBend, flatBelt } from "./kinds/tunnel.ts";
 import { eachLamp } from "./lamps.ts";
 import { armsAt, asIf, isOpenAt, type Layout, layout, pylonTop, rowEnd, rowStart } from "./layout.ts";
 import { boxCorners, corners, dashes, pixelRing } from "./marks.ts";
-import { eachPerson } from "./people.ts";
+import { eachPerson, otherNameplates } from "./people.ts";
 import { picture, resizeSurface, stage } from "./picture.ts";
 import { pinMark } from "./pinned.ts";
 import { resolution } from "./resolution.ts";
@@ -1088,7 +1088,7 @@ export function drawWords(ctx: Ctx, px: number, clear: number): void {
   const cy = eyeY();
   const wide = ctx.canvas.width;
   todo.length = 0;
-  let key = `${lost}${plotWords(ctx, S.world, cx, cy, z, px, S.borders, todo)}`;
+  let key = `${lost}${plotWords(ctx, S.world, cx, cy, z, px, S.borders, todo)}${otherNameplates(ctx, cx, cy, z, px, wide, todo)}`;
 
   for (const a of walkers) {
     if (!a.say) continue;

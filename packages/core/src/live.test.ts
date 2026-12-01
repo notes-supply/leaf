@@ -86,10 +86,11 @@ describe("rooms", () => {
     expect([roomKind("hall"), roomKind("toString"), roomKind("__proto__")]).toEqual([undefined, undefined, undefined]);
   });
 
-  test("a visit's room is one for each state visited, still, and only of a game and a player there are", () => {
+  test("a visit's room moves for works, stays still for other games, and accepts only valid games and players", () => {
     const owner = playerId("a0000000-0000-0000-0000-00000000000b");
     expect(visitRoom("works", owner)).toBe(`visit:works:${owner}`);
-    expect(roomKind(visitRoom("works", owner))).toEqual({ width: 0, height: 0, capacity: 1000, speed: 0, still: true });
+    expect(roomKind(visitRoom("works", owner))).toEqual({ width: 4096, height: 4096, capacity: 1000, speed: 160 });
+    expect(roomKind(visitRoom("raid", owner))).toEqual({ width: 0, height: 0, capacity: 1000, speed: 0, still: true });
     for (const name of [
       `visit:hall:${owner}`,
       "visit:works:a000000000000000000000000000000b",

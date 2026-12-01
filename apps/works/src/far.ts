@@ -30,6 +30,7 @@ import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 
 import { PAINTS, TILE } from "./art/belts.ts";
 import { aimBox, markCovers, pieceBox } from "./big.ts";
+import { visibleOthers } from "./figure/others.ts";
 import { you } from "./figure/you.ts";
 import { heldBox, takenUp } from "./held.ts";
 import type { Layout } from "./layout.ts";
@@ -145,6 +146,15 @@ function planYou(g: Pen, dx: number, dy: number, k: number): void {
   const [x, y] = [Math.round(dx + c.x * k), Math.round(dy + c.y * k)];
   g.rect(x - 2, y - 2, 4, 4, INK);
   g.rect(x - 1, y - 1, 2, 2, CREAM);
+}
+
+/** Where live players stand in a visited yard, over the plan: a gold marker edged dark so the owner stands out. */
+function planOthers(g: Pen, dx: number, dy: number, k: number): void {
+  for (const f of visibleOthers()) {
+    const [x, y] = [Math.round(dx + f.x * k), Math.round(dy + f.y * k)];
+    g.rect(x - 3, y - 3, 6, 6, INK, f.alpha);
+    g.rect(x - 2, y - 2, 4, 4, GOLD[2], f.alpha);
+  }
 }
 
 /** The box of the piece on a tile, over the plan: every tile it covers, or for the depot its nine; `out` pixels further out. */
@@ -273,6 +283,7 @@ export function drawPlanMarks(g: Pen, y: Yard, dx: number, dy: number): void {
     }
   }
   planYou(g, dx, dy, P / TILE);
+  planOthers(g, dx, dy, P / TILE);
   const nudged = tileNudge();
   if (nudged) {
     // The place a nudge is about.
