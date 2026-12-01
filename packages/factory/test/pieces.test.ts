@@ -130,6 +130,65 @@ describe("a blueprint", () => {
     });
     expect(belts()).toBe(800);
   });
+
+  test("pasting a blueprint or copy over carrying belts, junctions or tunnels clears their old items while Undo restores previous pieces, and single-tile build or lay keeps them", () => {
+    const y = F.create({ land: bareLand(24, 14, [], [22, 12]), tier: 4, seed: 1 });
+    y.spare.fill(0);
+    const pot = F.item("pot");
+    // Source blueprint at row 1: belt east, belt south, splitter, joiner, and a grade-2 tunnel (span 1).
+    must(y, { do: "build", kind: "belt", x: 1, y: 1, dir: 0 });
+    must(y, { do: "build", kind: "belt", x: 2, y: 1, dir: 1 });
+    must(y, { do: "build", kind: "splitter", x: 3, y: 1, dir: 0 });
+    must(y, { do: "build", kind: "joiner", x: 4, y: 1, dir: 0 });
+    must(y, { do: "stand", pieces: [{ kind: "tunnel", x: 5, y: 1, dir: 0, span: 1, grade: 2 }] });
+    const src = F.within(y, 1, 1, 7, 1);
+    must(y, { do: "saveBlueprint", slot: 0, tiles: src });
+
+    const seed = (tiles: readonly number[]): void => {
+      for (const i of tiles) {
+        y.item[i] = pot;
+        y.prog[i] = 10;
+        y.via[i] = 3;
+      }
+    };
+    const stateOf = (tiles: readonly number[]): number[][] =>
+      tiles.map((i) => [y.kind[i] ?? 0, y.dir[i] ?? 0, y.grade[i] ?? 0, y.span[i] ?? 0]);
+
+    // Target row 5 for placeBlueprint: existing belts and a grade-1 tunnel all carrying pots.
+    for (let x = 1; x <= 4; x++) must(y, { do: "build", kind: "belt", x, y: 5, dir: 0 });
+    must(y, { do: "stand", pieces: [{ kind: "tunnel", x: 5, y: 5, dir: 0, span: 1, grade: 1 }] });
+    const bpTiles = [1, 2, 3, 4, 5, 7].map((x) => F.at(y, x, 5));
+    const tIn = F.at(y, 5, 5);
+    const tRow = F.tunnelOf(y, tIn);
+    seed(bpTiles);
+    y.tunnels.under[tRow * F.SPAN_MOST] = pot;
+    y.tunnels.along[tRow * F.SPAN_MOST] = 6;
+    const beforeBp = stateOf(bpTiles);
+    must(y, { do: "placeBlueprint", slot: 0, x: 1, y: 5, turns: 0, id: "bp-clear" });
+    for (const i of bpTiles) expect([y.item[i], y.prog[i], y.via[i]]).toEqual([F.NONE, 0, 0]);
+    expect([y.tunnels.under[tRow * F.SPAN_MOST], y.tunnels.along[tRow * F.SPAN_MOST]]).toEqual([F.NONE, 0]);
+    must(y, { do: "undo", entry: "bp-clear" });
+    expect(stateOf(bpTiles)).toEqual(beforeBp);
+
+    // Target row 8 for copy: existing belts carrying pots (same direction, turned, replaced by splitter/joiner).
+    for (let x = 1; x <= 4; x++) must(y, { do: "build", kind: "belt", x, y: 8, dir: 0 });
+    const copyTiles = [1, 2, 3, 4].map((x) => F.at(y, x, 8));
+    seed(copyTiles);
+    const beforeCopy = stateOf(copyTiles);
+    must(y, { do: "copy", tiles: F.within(y, 1, 1, 4, 1), x: 1, y: 8, turns: 0, id: "cp-clear" });
+    for (const i of copyTiles) expect([y.item[i], y.prog[i], y.via[i]]).toEqual([F.NONE, 0, 0]);
+    must(y, { do: "undo", entry: "cp-clear" });
+    expect(stateOf(copyTiles)).toEqual(beforeCopy);
+
+    // Single-tile build (turning a belt, placing a splitter on a belt) and laying a belt run keep carried items.
+    const [b1 = 0, b2 = 0, b3 = 0] = [1, 2, 3].map((x) => F.at(y, x, 10));
+    for (let x = 1; x <= 3; x++) must(y, { do: "build", kind: "belt", x, y: 10, dir: 0 });
+    seed([b1, b2, b3]);
+    must(y, { do: "build", kind: "belt", x: 1, y: 10, dir: 1 });
+    must(y, { do: "build", kind: "splitter", x: 2, y: 10, dir: 0 });
+    must(y, F.writeAct({ do: "lay", legs: [{ tunnel: false, x: 3, y: 10, dir: 0, grade: 2 }] }));
+    expect([y.item[b1], y.item[b2], y.item[b3]]).toEqual([pot, pot, pot]);
+  });
 });
 
 /** 200 belts on the tiles from (1, 2) to (10, 21), on a land of 48 by 30; and how many belts stand. */

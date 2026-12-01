@@ -5,6 +5,7 @@
  */
 import {
   at,
+  clearCarrier,
   costOf,
   type Dir,
   DX,
@@ -318,10 +319,22 @@ export function standRefusal(
  */
 const laidAs = (p: Piece): Lay => RULES[p.kind]?.asLaid(KIT, p) ?? p;
 
+/** Applies what a newly laid piece keeps onto its tile, saying whether a run joins its line's colour. */
+function applyKept(y: Yard, i: number, p: Piece, kept: Kept, joins: boolean): boolean {
+  // The colour it came with is of what stood there: a run is joined below, as a whole.
+  y.tint[i] = kept.tint ?? 0;
+  waysTo(y, i, p.kind, kept);
+  const r = holderOf(y, i);
+  if (kept.recipe !== undefined) y.set[i] = kept.recipe;
+  if (kept.open === false && r >= 0) y.holders.open[r] = 0;
+  return joins && LINED[p.kind] === 1;
+}
+
 /**
  * Stands a set of pieces, all of them or none, and says what it cost. One that is new keeps what it
  * was asked to and nothing else. With `joins`, as a run is laid, a new belt or tunnel asked for no
- * colour takes the colour of the line it joins. `bend` is a belt already standing where a run starts, turned to meet it.
+ * colour takes the colour of the line it joins; without it (a blueprint or copy), any overlapping
+ * carrier is cleared of what it carried. `bend` is a belt already standing where a run starts, turned to meet it.
  */
 export function stand(
   y: Yard,
@@ -341,15 +354,8 @@ export function stand(
     if (!did.ok) continue;
     cost += did.cost;
     const kept = keptOf(p, p.kind);
-    for (const i of did.laid) {
-      // The colour it came with is of what stood there: a run is joined below, as a whole.
-      y.tint[i] = kept.tint ?? 0;
-      waysTo(y, i, p.kind, kept);
-      const r = holderOf(y, i);
-      if (kept.recipe !== undefined) y.set[i] = kept.recipe;
-      if (kept.open === false && r >= 0) y.holders.open[r] = 0;
-      if (joins && LINED[p.kind] === 1) laid.push(i);
-    }
+    for (const i of did.laid) if (applyKept(y, i, p, kept, joins)) laid.push(i);
+    if (!joins) clearCarrier(y, at(y, p.x, p.y));
   }
   join(y, laid);
   return { ok: true, cost };

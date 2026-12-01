@@ -220,6 +220,44 @@ describe("putting a plan of the whole yard back", () => {
     expect(holding(y, ...xy(5, 2))).toEqual(mill);
   });
 
+  test("clears items left on overlapping belts, junctions and tunnels while keeping what unchanged machines hold, and Undo restores the yard cleanly", () => {
+    const y = lines();
+    const pot = F.item("pot");
+    // A splitter, joiner, sorter and tunnel that stay unchanged across the swap, beside an extra workshop we take up.
+    const free = [near(-4, -5), near(-3, -5), near(-2, -5)];
+    must(y, { do: "build", kind: "splitter", ...free[0], dir: 0 });
+    must(y, { do: "build", kind: "joiner", ...free[1], dir: 0 });
+    must(y, { do: "build", kind: "sorter", ...free[2], dir: 0 });
+    must(y, { do: "lay", legs: [{ kind: "tunnel", ...near(-1, -5), dir: 0, span: 1 }] });
+    must(y, { do: "saveYard", slot: 0 });
+    // Now add an extra piece so putting the plan back changes the yard, and seed pots onto staying carriers.
+    must(y, { do: "build", kind: "workshop", dir: 0, ...clearTile(y) });
+    const belt = all(y).find((i) => y.kind[i] === F.BELT) ?? -1;
+    const splitter = F.at(y, ...xy(-4, -5));
+    const joiner = F.at(y, ...xy(-3, -5));
+    const sorter = F.at(y, ...xy(-2, -5));
+    const tunnelIn = F.at(y, ...xy(-1, -5));
+    const tunnelOut = F.otherMouth(y, tunnelIn);
+    for (const i of [belt, splitter, joiner, sorter, tunnelIn, tunnelOut]) {
+      y.item[i] = pot;
+      y.prog[i] = 10;
+      y.via[i] = 3;
+    }
+    const tRow = F.tunnelOf(y, tunnelIn);
+    y.tunnels.under[tRow * F.SPAN_MOST] = pot;
+    y.tunnels.along[tRow * F.SPAN_MOST] = 8;
+    const mill = holding(y, ...xy(5, 2));
+    const before = settings(y);
+    must(y, place(0, "w-clear"));
+    for (const i of [belt, splitter, joiner, sorter, tunnelIn, tunnelOut]) {
+      expect([y.item[i], y.prog[i], y.via[i]]).toEqual([F.NONE, 0, 0]);
+    }
+    expect([y.tunnels.under[tRow * F.SPAN_MOST], y.tunnels.along[tRow * F.SPAN_MOST]]).toEqual([F.NONE, 0]);
+    expect(holding(y, ...xy(5, 2))).toEqual(mill);
+    must(y, { do: "undo", entry: "w-clear" });
+    expect(settings(y)).toBe(before);
+  });
+
   test("gives back what the yard it replaces is worth more, free, as a piece taken away does", () => {
     const y = lines();
     must(y, { do: "saveYard", slot: 0 });

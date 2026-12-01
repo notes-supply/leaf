@@ -279,7 +279,8 @@ a yard back.
   (`saveYard`), on the tiles each stood on, whatever their number or the land they cover, in one of
   the yard's places for blueprints. Set down (`placeBlueprint`, whose corner and turns it does not
   read), it goes back where it was taken and makes the yard its layout, all or none (`yardPlan`,
-  `placeYard`): a piece that stands as the plan has it stays, with what it holds and is doing; every
+  `placeYard`): a piece that stands as the plan has it stays, with what it holds and is doing
+  (staying carriers are cleared of what they carried); every
   other is taken up, and every piece of the plan not standing is stood, each priced as the rules
   price it (one taken up gives back what it cost, and one of the pieces to hand goes back to hand; one
   stood costs its price, less one to hand while the yard has one). It is refused whole for any piece
