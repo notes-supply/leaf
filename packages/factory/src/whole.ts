@@ -14,9 +14,9 @@
  */
 import { whole as said } from "@sequoia-leaf/core";
 
-import { at, carrying, clearCarrier, costOf, remove, type Spent, worthAt } from "./build.ts";
+import { at, clearCarrier, costOf, remove, type Spent, worthAt } from "./build.ts";
 import { packPieces, type Piece, pieceRefusal, piecesAt, piecesOf, refusals, stand, tilesOf } from "./pieces.ts";
-import { locked } from "./tables.ts";
+import { locked, NONE, SPAN_MOST } from "./tables.ts";
 import type { Print, Yard } from "./yard.ts";
 
 /** Every tile of a yard's land. */
@@ -71,7 +71,13 @@ export function yardPlan(y: Yard, print: Print): YardPlan {
 }
 
 /** Whether any carrier standing in the yard holds an item. */
-const anyCarrying = (y: Yard): boolean => y.kind.some((_, i) => carrying(y, i));
+export function anyCarrying(y: Yard): boolean {
+  for (let i = 0; i < y.item.length; i++) if (y.item[i] !== NONE) return true;
+  const under = y.tunnels.under;
+  const count = y.tunnels.size * SPAN_MOST;
+  for (let i = 0; i < count; i++) if (under[i] !== NONE) return true;
+  return false;
+}
 
 /** Why a plan of the whole yard cannot be put back with `coins` to spend, or nothing if it can. */
 export function yardRefusal(y: Yard, plan: YardPlan, coins: number): string | null {

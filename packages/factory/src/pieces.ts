@@ -277,6 +277,7 @@ export function refusals(
   y: Yard,
   pieces: readonly Piece[],
   moving: readonly number[] | null = null,
+  paste = false,
 ): (string | null)[] {
   const lifted = (moving ?? []).map((i) => y.kind[i] ?? NONE);
   for (const i of moving ?? []) y.kind[i] = NONE;
@@ -288,7 +289,8 @@ export function refusals(
     const shared = tiles.some((i) => taken.has(i));
     for (const i of tiles) taken.add(i);
     if (moving && tiles.some((i) => i >= 0 && y.kind[i] !== NONE)) return "Something is here already";
-    const why = refusal(y, p.kind, p.x, p.y, Infinity, p.dir, p) ?? pieceRefusal(y.open, p);
+    const why =
+      refusal(y, p.kind, p.x, p.y, Infinity, p.dir, paste ? { ...p, paste: true } : p) ?? pieceRefusal(y.open, p);
     if (why === null && MOST[p.kind] === "stops" && y.kind[tiles[0] ?? -1] !== p.kind) {
       const most = locked(y.open, { stops: ++stopping });
       if (most !== null) return most;
@@ -344,13 +346,15 @@ export function stand(
   bend?: Pick<Piece, "x" | "y" | "dir">,
 ): Spent {
   const why =
-    bend && kindAt(y, bend.x, bend.y) !== BELT ? "There is no belt there to turn" : standRefusal(y, pieces, coins);
+    bend && kindAt(y, bend.x, bend.y) !== BELT
+      ? "There is no belt there to turn"
+      : standRefusal(y, pieces, coins, refusals(y, pieces, null, !joins));
   if (why !== null) return { ok: false, why };
   if (bend) turn(y, bend.x, bend.y, bend.dir);
   let cost = 0;
   const laid: number[] = [];
   for (const p of pieces) {
-    const did = setDown(y, p.kind, p.x, p.y, p.dir, Infinity, laidAs(p));
+    const did = setDown(y, p.kind, p.x, p.y, p.dir, Infinity, joins ? laidAs(p) : { ...laidAs(p), paste: true });
     if (!did.ok) continue;
     cost += did.cost;
     const kept = keptOf(p, p.kind);

@@ -33,9 +33,22 @@ import { press } from "@sequoia-leaf/kit/standin.ts";
 
 import { clear, ctx, opened, until, useFakeLeaf } from "../test/fake-leaf.ts";
 import { heldBox } from "./held.ts";
-import { askSave, askSaveYard, saveIn, saveKey } from "./plans.ts";
+import { askSave, askSaveYard, pressYard, saveIn, saveKey } from "./plans.ts";
 import { handSession, S, toolHooks } from "./state.ts";
-import { aimAt, cancel, confirm, hold, markEnd, markOver, markStart, setTool, takeAway, unaim, undo } from "./tools.ts";
+import {
+  aimAt,
+  cancel,
+  confirm,
+  hold,
+  keepAim,
+  markEnd,
+  markOver,
+  markStart,
+  setTool,
+  takeAway,
+  unaim,
+  undo,
+} from "./tools.ts";
 import { handPrint, pressUpgrade } from "./ui/dock.ts";
 import { differences, doNow } from "./yard.ts";
 
@@ -370,5 +383,28 @@ describe("pasting onto matching belts that carry items", () => {
     await until(() => fake.leaf.posts >= 3);
     await Bun.sleep(5);
     expect([fake.leaf.yard.item[slotA], fake.leaf.yard.item[slotB]]).toEqual([NONE, NONE]);
+  });
+
+  test("a matching whole-yard plan clears its cached refusal once a carrier receives an item on a later tick", async () => {
+    const y = yard();
+    const belt = near(0, -4);
+    must(y, { do: "build", kind: "belt", dir: 0, ...belt });
+    must(y, { do: "saveYard", slot: 0 });
+    y.history = [];
+    await opened(y, 1000);
+    setTool("select");
+    hold(0);
+    expect(handPrint().place?.bad).toBe(true);
+    // Simulate a tick moving an item onto the belt while rev and Coins stay unchanged.
+    const slot = S.world.land.w * belt.y + belt.x;
+    S.world.tick++;
+    S.world.item[slot] = item("pot");
+    keepAim();
+    expect(handPrint().place?.bad).toBe(false);
+    press();
+    expect(pressYard()).toBe(false);
+    press();
+    expect(pressYard()).toBe(true);
+    expect(S.world.item[slot]).toBe(NONE);
   });
 });

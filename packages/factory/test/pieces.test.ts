@@ -180,6 +180,26 @@ describe("a blueprint", () => {
     must(y, { do: "undo", entry: "cp-clear" });
     expect(stateOf(copyTiles)).toEqual(beforeCopy);
 
+    // Equal-grade matching tunnel paste clears mouths + underground while manual same-grade build stays refused.
+    must(y, { do: "saveBlueprint", slot: 1, tiles: F.within(y, 5, 1, 7, 1) });
+    must(y, { do: "stand", pieces: [{ kind: "tunnel", x: 5, y: 8, dir: 0, span: 1, grade: 2 }] });
+    const sameIn = F.at(y, 5, 8);
+    const sameOut = F.at(y, 7, 8);
+    const sameRow = F.tunnelOf(y, sameIn);
+    seed([sameIn, sameOut]);
+    y.tunnels.under[sameRow * F.SPAN_MOST] = pot;
+    y.tunnels.along[sameRow * F.SPAN_MOST] = 5;
+    expect(F.build(y, F.TUNNEL, 5, 8, 0, Infinity, { grade: 2 })).toEqual({
+      ok: false,
+      why: "Something is here already",
+    });
+    expect(spent(y, { do: "placeBlueprint", slot: 1, x: 5, y: 8, turns: 0 })).toBe(0);
+    expect([y.item[sameIn], y.item[sameOut], y.tunnels.under[sameRow * F.SPAN_MOST]]).toEqual([F.NONE, F.NONE, F.NONE]);
+    seed([sameIn, sameOut]);
+    y.tunnels.under[sameRow * F.SPAN_MOST] = pot;
+    expect(spent(y, { do: "copy", tiles: F.within(y, 5, 1, 7, 1), x: 5, y: 8, turns: 0 })).toBe(0);
+    expect([y.item[sameIn], y.item[sameOut], y.tunnels.under[sameRow * F.SPAN_MOST]]).toEqual([F.NONE, F.NONE, F.NONE]);
+
     // Single-tile build (turning a belt, placing a splitter on a belt) and laying a belt run keep carried items.
     const [b1 = 0, b2 = 0, b3 = 0] = [1, 2, 3].map((x) => F.at(y, x, 10));
     for (let x = 1; x <= 3; x++) must(y, { do: "build", kind: "belt", x, y: 10, dir: 0 });

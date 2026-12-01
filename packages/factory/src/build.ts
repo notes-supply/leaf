@@ -80,6 +80,8 @@ export interface Lay {
   readonly grade?: number;
   readonly span?: number;
   readonly right?: boolean;
+  /** Pasting a blueprint or copy (`stand` without `joins`): an identical tunnel may stand over itself so carried items clear. */
+  readonly paste?: boolean;
 }
 
 /**

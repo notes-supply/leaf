@@ -68,7 +68,7 @@ import { aimOf, groupOf, markOf, runOf, type Tile } from "./hand.ts";
 import { flips } from "./kinds/index.ts";
 import { keepsRight, sendsRight } from "./layout.ts";
 import { aimed, DUST, landed, paid, refused } from "./outcome.ts";
-import { aimYard, isWhole, piecesInHand, pressYard } from "./plans.ts";
+import { aimYard, isWhole, matchingYardChanged, piecesInHand, pressYard } from "./plans.ts";
 import { yardSfx } from "./sound.ts";
 import {
   type Aim,
@@ -243,7 +243,7 @@ export function keepAim(again = false): void {
     else if (!h.run && h.aim && stale(h.aim)) startAt(h.aim.x, h.aim.y);
   } else {
     const a = aimOf(h);
-    if (a && stale(a)) aimAt(a.x, a.y);
+    if (a && (stale(a) || matchingYardChanged(a))) aimAt(a.x, a.y);
   }
 }
 
@@ -817,7 +817,7 @@ function aimGroup(x: number, y: number): void {
   const placedAt = placed(from, g.turns, x - ((box.w - 1) >> 1), y - ((box.h - 1) >> 1));
   const moving = g.as === "move";
   // Pieces in hand go anywhere on the land: reach is for building by hand (`figure/reach.ts`).
-  const whys = refusals(w, placedAt, moving ? tilesOf(w, from) : null);
+  const whys = refusals(w, placedAt, moving ? tilesOf(w, from) : null, !moving);
   const why = moving ? (whys.find((r) => r !== null) ?? null) : standRefusal(w, placedAt, coins(), whys);
   go({
     do: "group",
