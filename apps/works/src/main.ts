@@ -114,9 +114,14 @@ function measure(): void {
   root.setProperty("--trackb", `${Math.round(track.bottom)}px`);
   // The research being studied hangs under the order in hand, when it is there.
   const study = $("study").hidden ? track : $("study").getBoundingClientRect();
-  const hand = $("hand").getBoundingClientRect();
+  const handEl = $("hand");
+  const hand = handEl.getBoundingClientRect();
   root.setProperty("--handh", `${Math.round(hand.height)}px`);
   root.setProperty("--handt", `${Math.round(hand.top)}px`);
+  // Keep an active Replace? confirmation slot in view when rotating between portrait and landscape strips.
+  const asking = handEl.querySelector(".place.asking");
+  if (asking && typeof asking.scrollIntoView === "function")
+    asking.scrollIntoView({ block: "nearest", inline: "nearest" });
   // A finger's card stops above the line over the dock (or the dock, in a visit), and on a phone below
   // what hangs under the top bar: the order in hand, the research, a walk's bar (`index.html`).
   const floor = hand.height > 0 ? hand.top : dock.height > 0 ? dock.top : window.innerHeight;
