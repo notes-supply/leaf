@@ -19,6 +19,7 @@ import {
   at,
   BELT,
   boxOf,
+  carrying,
   type Dir,
   DX,
   DY,
@@ -67,7 +68,7 @@ import { aimOf, groupOf, markOf, runOf, type Tile } from "./hand.ts";
 import { flips } from "./kinds/index.ts";
 import { keepsRight, sendsRight } from "./layout.ts";
 import { aimed, DUST, landed, paid, refused } from "./outcome.ts";
-import { aimYard, isWhole, piecesInHand, pressYard } from "./plans.ts";
+import { aimYard, isWhole, matchingYardChanged, piecesInHand, pressYard } from "./plans.ts";
 import { yardSfx } from "./sound.ts";
 import {
   type Aim,
@@ -242,7 +243,7 @@ export function keepAim(again = false): void {
     else if (!h.run && h.aim && stale(h.aim)) startAt(h.aim.x, h.aim.y);
   } else {
     const a = aimOf(h);
-    if (a && stale(a)) aimAt(a.x, a.y);
+    if (a && (stale(a) || matchingYardChanged(a))) aimAt(a.x, a.y);
   }
 }
 
@@ -816,7 +817,7 @@ function aimGroup(x: number, y: number): void {
   const placedAt = placed(from, g.turns, x - ((box.w - 1) >> 1), y - ((box.h - 1) >> 1));
   const moving = g.as === "move";
   // Pieces in hand go anywhere on the land: reach is for building by hand (`figure/reach.ts`).
-  const whys = refusals(w, placedAt, moving ? tilesOf(w, from) : null);
+  const whys = refusals(w, placedAt, moving ? tilesOf(w, from) : null, !moving);
   const why = moving ? (whys.find((r) => r !== null) ?? null) : standRefusal(w, placedAt, coins(), whys);
   go({
     do: "group",
@@ -838,8 +839,7 @@ function setDown(): boolean {
   const w = S.world;
   const h = S.hand;
   if (h.is !== "select" || h.stage.is !== "holding" || !h.stage.aim) return false;
-  const g = h.stage.group;
-  const aim = h.stage.aim;
+  const { group: g, aim } = h.stage;
   const box = boxOf(g.at);
   const tiles = tilesOf(w, g.at);
   // What a copy would stand that is not there now.
@@ -850,7 +850,7 @@ function setDown(): boolean {
     const i = at(w, p.x, p.y);
     if (kindAt(w, p.x, p.y) !== p.kind) return false;
     const turns = (turnable(w, p.x, p.y) && dirOf(i) !== p.dir) || sendsRight(w, i) !== keepsRight(p);
-    return turns || gradeOf(p.kind, p.grade) !== (w.grade[i] ?? 0);
+    return turns || gradeOf(p.kind, p.grade) !== (w.grade[i] ?? 0) || carrying(w, i);
   });
   const moving = g.as === "move";
   // A copy over itself, just set down: nothing the rules would change, so nothing is sent.

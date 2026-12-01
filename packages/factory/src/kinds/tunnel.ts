@@ -58,11 +58,13 @@ function refusal(k: Kit, y: Yard, i: number, d: number, l: Lay): string | null {
 
 /**
  * Laid over one of its kind, a tunnel only raises or lowers; and one asked for with its span (as a
- * blueprint or a copy asks) only the tunnel going in here, that way, that far.
+ * blueprint or a copy asks) only the tunnel going in here, that way, that far — also at the same
+ * grade when pasting, so carried items in a matching tunnel can be cleared.
  */
 function relaid(_k: Kit, y: Yard, i: number, d: number, grade: number, l: Lay): string | null {
   const other = (l.span ?? 0) > 0 && (y.span[i] !== l.span || y.dir[i] !== d);
-  return y.grade[i] === grade || other ? "Something is here already" : null;
+  if (other) return "Something is here already";
+  return y.grade[i] === grade && !l.paste ? "Something is here already" : null;
 }
 
 /** Set down as its way-in mouth on the tile `i`: its row for what is under the ground, and the far mouth where it comes up. */

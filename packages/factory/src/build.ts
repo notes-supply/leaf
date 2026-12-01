@@ -17,6 +17,7 @@ import { join } from "./lines.ts";
 import { isBig, pieceOf } from "./sizes.ts";
 import {
   ALL_ITEMS,
+  CARRIES,
   CLEARING,
   FAST,
   FIXED,
@@ -35,6 +36,7 @@ import {
   REACHES,
   RECIPE,
   type Recipe,
+  SPAN_MOST,
   SPANS,
   STUDIES,
 } from "./tables.ts";
@@ -51,6 +53,7 @@ import {
   redwoodAt,
   standingTree,
   take,
+  tunnelOf,
   vacate,
   type Yard,
 } from "./yard.ts";
@@ -77,6 +80,8 @@ export interface Lay {
   readonly grade?: number;
   readonly span?: number;
   readonly right?: boolean;
+  /** Pasting a blueprint or copy (`stand` without `joins`): an identical tunnel may stand over itself so carried items clear. */
+  readonly paste?: boolean;
 }
 
 /**
@@ -237,6 +242,55 @@ function relay(y: Yard, k: Kind, i: number, d: Dir, g: number, lay: Lay): void {
   y.grade[i] = g;
   if (mouth >= 0) y.grade[mouth] = g;
   RULES[k]?.laid(KIT, y, i, lay);
+}
+
+/** Empties what sits on one tile, saying whether anything was there. */
+function emptyTile(y: Yard, i: number): boolean {
+  if (y.item[i] === NONE && y.prog[i] === 0 && y.via[i] === 0) return false;
+  y.item[i] = NONE;
+  y.prog[i] = 0;
+  y.via[i] = 0;
+  return true;
+}
+
+/** Empties what lies under the ground in a tunnel's row, saying whether anything was there. */
+function emptyUnder(y: Yard, t: number, span: number): boolean {
+  let cleared = false;
+  const base = t * SPAN_MOST;
+  for (let s = 0; s < span; s++) {
+    if (y.tunnels.under[base + s] === NONE && y.tunnels.along[base + s] === 0) continue;
+    y.tunnels.under[base + s] = NONE;
+    y.tunnels.along[base + s] = 0;
+    cleared = true;
+  }
+  return cleared;
+}
+
+/** Whether a carrier (belt, splitter, joiner, sorter or tunnel) currently carries an item on its tile or under the ground. */
+export function carrying(y: Yard, i: number): boolean {
+  if (i < 0 || CARRIES[y.kind[i] ?? NONE] !== 1) return false;
+  if (y.item[i] !== NONE) return true;
+  const mouth = KIT.otherMouth(y, i);
+  if (mouth >= 0 && y.item[mouth] !== NONE) return true;
+  const wayIn = (y.span[i] ?? 0) > 0 ? i : mouth;
+  const t = wayIn >= 0 ? tunnelOf(y, wayIn) : -1;
+  if (t < 0) return false;
+  const base = t * SPAN_MOST;
+  const span = Math.abs(y.span[i] ?? 0);
+  for (let s = 0; s < span; s++) if (y.tunnels.under[base + s] !== NONE) return true;
+  return false;
+}
+
+/** Empties what a carrier (belt, splitter, joiner, sorter or tunnel) carries, leaving the piece itself standing. */
+export function clearCarrier(y: Yard, i: number): void {
+  if (i < 0 || CARRIES[y.kind[i] ?? NONE] !== 1) return;
+  let cleared = emptyTile(y, i);
+  const mouth = KIT.otherMouth(y, i);
+  if (mouth >= 0 && emptyTile(y, mouth)) cleared = true;
+  const wayIn = (y.span[i] ?? 0) > 0 ? i : mouth;
+  const t = wayIn >= 0 ? tunnelOf(y, wayIn) : -1;
+  if (t >= 0 && emptyUnder(y, t, Math.abs(y.span[i] ?? 0))) cleared = true;
+  if (cleared) changed(y);
 }
 
 /** How many pieces stand that the yard's cart stops limit (`KindDef.most`). */

@@ -1,7 +1,7 @@
 script the first lesson | ddddrd: tier 0, 6 pieces, 1 goals done, 798 delivered, 82 Coins earned, 0 in the till | did 247d6a8af687 end 1fda2b8dd6b3
 script a line built | dddddddddddrdddddd: tier 4, 13 pieces, 31 goals done, 476 delivered, 0 Coins earned, 0 in the till | did d1768f5da86e end 46e8085ad003
 script research | rddddrrrd: tier 3, 64 pieces, 19 goals done, 6973 delivered, 5540 Coins earned, 0 in the till | did e5539091cdcd end 3fb1dafe533d
-script blueprints | dddrdddrrddrd: tier 4, 24 pieces, 31 goals done, 514 delivered, 0 Coins earned, 0 in the till | did 9c71d97e0b93 end 2b3abb6f94b6
+script blueprints | dddrdddrrddrd: tier 4, 24 pieces, 31 goals done, 512 delivered, 0 Coins earned, 0 in the till | did 9c71d97e0b93 end c3ff9e0c7cc9
 script the gate's blueprints and grades | ddrdddd: tier 4, 67 pieces, 29 goals done, 67816 delivered, 10819 Coins earned, 0 in the till | did a7ead891c83d end eeeff6473709
 script orders and plots | dddrdrd: tier 4, 21 pieces, 31 goals done, 714 delivered, 3021 Coins earned, 0 in the till | did a811022ebab2 end d26498448b66
 script felling and clearing | drddrdddd: tier 5, 0 pieces, 57 goals done, 0 delivered, 0 Coins earned, 0 in the till | did 12f5b2b0a10d end 8400781e7b66

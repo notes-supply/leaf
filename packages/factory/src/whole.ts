@@ -5,7 +5,8 @@
  *
  * Put back, it goes where it was taken and makes the yard its layout again, as one command, all of
  * it or none (`placeYard`). A piece that stands as the plan has it stays, with what it holds and is
- * doing. Every other piece is taken up, and every piece of the plan not standing is stood, each as
+ * doing, while staying carriers (belts, splitters, joiners, sorters and tunnels) are cleared of what
+ * they carried. Every other piece is taken up, and every piece of the plan not standing is stood, each as
  * the rules price it: taking one up gives back what it cost (one of the pieces to hand goes back to
  * hand), and standing one costs its price (less one to hand while the yard has one). The whole is
  * refused, with nothing changed, for any piece that cannot stand (land the yard does not own, a kind
@@ -13,9 +14,9 @@
  */
 import { whole as said } from "@sequoia-leaf/core";
 
-import { at, costOf, remove, type Spent, worthAt } from "./build.ts";
+import { at, clearCarrier, costOf, remove, type Spent, worthAt } from "./build.ts";
 import { packPieces, type Piece, pieceRefusal, piecesAt, piecesOf, refusals, stand, tilesOf } from "./pieces.ts";
-import { locked } from "./tables.ts";
+import { locked, NONE, SPAN_MOST } from "./tables.ts";
 import type { Print, Yard } from "./yard.ts";
 
 /** Every tile of a yard's land. */
@@ -69,13 +70,23 @@ export function yardPlan(y: Yard, print: Print): YardPlan {
   return { up, tiles, stood, why: refusals(y, stood, tiles), price };
 }
 
+/** Whether any carrier standing in the yard holds an item. */
+export function anyCarrying(y: Yard): boolean {
+  for (let i = 0; i < y.item.length; i++) if (y.item[i] !== NONE) return true;
+  const under = y.tunnels.under;
+  const count = y.tunnels.size * SPAN_MOST;
+  for (let i = 0; i < count; i++) if (under[i] !== NONE) return true;
+  return false;
+}
+
 /** Why a plan of the whole yard cannot be put back with `coins` to spend, or nothing if it can. */
 export function yardRefusal(y: Yard, plan: YardPlan, coins: number): string | null {
   const lock = locked(y.open, { use: "whole" });
   if (lock !== null) return lock;
   const why = plan.why.find((r) => r !== null);
   if (why !== undefined) return why;
-  if (plan.up.length === 0 && plan.stood.length === 0) return "The yard already stands as this plan has it";
+  if (plan.up.length === 0 && plan.stood.length === 0 && !anyCarrying(y))
+    return "The yard already stands as this plan has it";
   const short = plan.price - coins;
   return short > 0 ? `Not enough Coins: ${said(short)} short` : null;
 }
@@ -87,6 +98,7 @@ export function placeYard(y: Yard, print: Print, coins: number): Spent {
   if (why !== null) return { ok: false, why };
   // Everything that can refuse has been asked: what is taken up leaves its tiles bare for what is stood.
   for (const p of plan.up) remove(y, p.x, p.y);
+  for (let i = 0; i < y.kind.length; i++) clearCarrier(y, i);
   stand(y, plan.stood, Infinity);
   return { ok: true, cost: plan.price };
 }

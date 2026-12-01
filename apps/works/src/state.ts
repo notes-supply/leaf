@@ -118,6 +118,9 @@ export interface Aim extends Reckoned {
   raises?: number;
   /** For a tunnel, the tile its far mouth would come up on: worked out once for the aim, not each frame. */
   far?: number;
+  /** For a matching whole-yard plan, the tick and whether any carrier held an item when last checked. */
+  tick?: number;
+  carrying?: boolean;
   /** For a tunnel, the tiles the one it is priced as passes under, which its price at each grade goes by. */
   span?: number;
 }
