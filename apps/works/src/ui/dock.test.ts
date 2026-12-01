@@ -9,6 +9,7 @@ import { expect, test } from "bun:test";
 
 import {
   BELT,
+  build,
   create,
   type Goal,
   goal,
@@ -16,15 +17,24 @@ import {
   JOINER,
   type Kind,
   openOf,
+  type Piece,
+  play,
+  readCommand,
+  reopen,
   SPLITTER,
   TUNNEL,
+  within,
 } from "@sequoia-leaf/factory";
+import { pressedTwice } from "@sequoia-leaf/kit/dom.ts";
+import { aPage, press } from "@sequoia-leaf/kit/standin.ts";
 
 import { net, opened, useFakeLeaf } from "../../test/fake-leaf.ts";
-import { dockOrder, DRAWN, S } from "../state.ts";
+import { askSaveYard, saveKey } from "../plans.ts";
+import { dockOrder, DRAWN, handSession, S } from "../state.ts";
 import { setTool } from "../tools.ts";
 import { openCard, refAt } from "./card.ts";
-import { handPrint, openTools, say } from "./dock.ts";
+import { drawHand, handPrint, openTools, say } from "./dock.ts";
+import { thumb, THUMB_MAX_H, THUMB_MAX_W } from "./thumb.ts";
 
 useFakeLeaf();
 
@@ -134,4 +144,144 @@ test("a tool unlocked later goes after the others: none moves but to let the fou
       expect(notOfLine(after).slice(0, notOfLine(before).length)).toEqual(notOfLine(before));
     }
   }
+});
+
+const pieceAt = (x: number, py: number): Piece => ({ kind: BELT, x, y: py, dir: 0, grade: 1, span: 0, tint: 0 });
+const classOf = (n: Node | undefined): string => (n instanceof HTMLElement ? n.className : "");
+
+/** Runs `fn` on a stand-in page with a `#hand` element in the document. */
+function withHand(fn: (hand: HTMLElement) => void): void {
+  const p = aPage();
+  const hand = document.createElement("div");
+  hand.setAttribute("id", "hand");
+  p.body.appendChild(hand);
+  Object.assign(document, { getElementById: (id: string) => (id === "hand" ? hand : null) });
+  try {
+    fn(hand);
+  } finally {
+    p.done();
+  }
+}
+
+interface RectOp {
+  readonly fill: string;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+/** Captures `fillRect` calls on canvases created while `fn` runs, returning the drawn rects. */
+function captureRects(fn: () => void): RectOp[] {
+  const ops: RectOp[] = [];
+  const createEl = document.createElement.bind(document);
+  Object.assign(document, {
+    createElement: (tag: string) => {
+      const node = createEl(tag);
+      if (tag === "canvas") {
+        const pen = {
+          fillStyle: "",
+          fillRect(x: number, y: number, w: number, h: number): void {
+            ops.push({ fill: pen.fillStyle, x, y, w, h });
+          },
+        };
+        Object.assign(node, { getContext: () => pen });
+      }
+      return node;
+    },
+  });
+  try {
+    fn();
+  } finally {
+    Object.assign(document, { createElement: createEl });
+  }
+  return ops;
+}
+
+test("blueprint thumbnails stay bounded to the fixed well for tiny, large and whole-yard plans", () => {
+  const y = create({ seed: 5, tier: 6 });
+  const [dx, dy] = y.land.depot;
+  withHand(() => {
+    const cases: [string, Piece[], typeof y.land | null][] = [
+      ["tiny 2x2", [pieceAt(0, 0), pieceAt(1, 1)], null],
+      ["medium 16x8", [pieceAt(0, 0), pieceAt(15, 7)], null],
+      ["max 40x30", [pieceAt(0, 0), pieceAt(39, 29)], null],
+      ["whole yard near depot", [pieceAt(dx + 3, dy), pieceAt(dx + 12, dy + 6)], y.land],
+      ["whole yard full land", [pieceAt(0, 0), pieceAt(y.land.w - 1, y.land.h - 1)], y.land],
+    ];
+    for (const [, pieces, land] of cases) {
+      const c = thumb(pieces, land);
+      expect(c.width).toBeGreaterThanOrEqual(3);
+      expect(c.height).toBeGreaterThanOrEqual(3);
+      expect(c.width).toBeLessThanOrEqual(THUMB_MAX_W + 2);
+      expect(c.height).toBeLessThanOrEqual(THUMB_MAX_H + 2);
+    }
+
+    // Saved pieces next to the depot are painted over the depot marker rather than erased by it.
+    const distantOnly = captureRects(() => {
+      thumb([pieceAt(y.land.w - 2, dy)], y.land);
+    });
+    const nearAndDistant = captureRects(() => {
+      thumb([pieceAt(dx + 2, dy), pieceAt(y.land.w - 2, dy)], y.land);
+    });
+    // Background, depot, then pieces: near piece is drawn after depot so depot never covers it.
+    expect(nearAndDistant.length).toBe(distantOnly.length + 1);
+    expect(nearAndDistant.at(-2)?.fill).toBe(nearAndDistant.at(-1)?.fill);
+    expect(nearAndDistant[1]?.fill).not.toBe(nearAndDistant.at(-1)?.fill);
+  });
+});
+
+test("Select draws header, pinned end buttons, actions row and uniform blueprint cards, keeping blueprint scroll", async () => {
+  const y = create({ seed: 5, tier: 6 });
+  y.done = goalsBelow(9);
+  reopen(y);
+  const [dx, dy] = y.land.depot;
+  build(y, BELT, dx + 3, dy, 0, Infinity);
+  build(y, BELT, dx + 4, dy, 0, Infinity);
+  const saveYard = readCommand({ tick: y.tick, do: "saveYard", slot: 0 });
+  if (!saveYard) throw new Error("bad saveYard");
+  play(y, saveYard);
+  const saveArea = readCommand({
+    tick: y.tick,
+    do: "saveBlueprint",
+    slot: 1,
+    tiles: within(y, dx + 3, dy, dx + 4, dy),
+  });
+  if (!saveArea) throw new Error("bad saveArea");
+  play(y, saveArea);
+  await opened(y, 100_000);
+  // Expire any temporary refusal message from an earlier test.
+  performance.now = () => 10_000;
+  S.finger = true;
+  setTool("select");
+
+  withHand((hand) => {
+    drawHand(handPrint());
+    // Direct children: .say first, .body second (left-to-right desktop tab order), .acts.end last.
+    expect([...hand.childNodes].map(classOf)).toEqual(["say", "body", "acts end"]);
+    const body = hand.querySelector(".body");
+    if (!(body instanceof HTMLElement)) throw new Error("missing .body");
+    expect([...body.childNodes].map(classOf)).toEqual(["row", "places"]);
+    const places = hand.querySelector(".places");
+    if (!(places instanceof HTMLElement)) throw new Error("missing .places");
+    const cards = [...places.childNodes].filter((n): n is HTMLElement => n instanceof HTMLElement);
+    expect(cards).toHaveLength(6);
+    // Whole yard, area blueprint, and empty slots all share the uniform `.place` card class.
+    for (const card of cards) expect(card.className.split(" ")).toContain("place");
+    expect(cards[0]?.querySelector(".print-pic")).not.toBeNull();
+    expect(cards[1]?.querySelector(".print-pic")).not.toBeNull();
+    expect(cards[2]?.className.split(" ")).toContain("empty");
+
+    // Scrolling the blueprint rail and triggering Replace? keeps the rail scrolled and keeps `.place`.
+    places.scrollLeft = 180;
+    askSaveYard();
+    press();
+    expect(pressedTwice(handSession(), saveKey(0), () => undefined)).toBe(false);
+    drawHand(handPrint());
+    const afterPlaces = hand.querySelector(".places");
+    if (!(afterPlaces instanceof HTMLElement)) throw new Error("missing .places after redraw");
+    expect(afterPlaces.scrollLeft).toBe(180);
+    const askingCard = afterPlaces.childNodes[0];
+    expect(classOf(askingCard).split(" ")).toEqual(expect.arrayContaining(["place", "asking"]));
+  });
 });

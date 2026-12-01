@@ -485,76 +485,90 @@ function endButtons(p: HandPrint): HTMLElement[] {
   return out;
 }
 
-/** The line over the dock, drawn from its print alone. */
-function drawHand(p: HandPrint): void {
-  const hand = $("hand");
-  const kids: Node[] = p.places.map((place) => placeButton(place, p.saving));
-  if (p.acting)
-    kids.push(
-      action("Move", "move", () => {
-        hold("move");
-      }),
-      action("Copy", "paint", () => {
-        hold("copy");
-      }),
-      action("Remove", "clear", clearMark),
-      ...(p.save ? [button("sm", ["Save"], askSave)] : []),
+/** The grades a kind in hand may be built at: the numeral and the price of one, the chosen one lit. */
+function gradeButtons(p: HandPrint): HTMLElement[] {
+  const kind = p.kind;
+  if (kind === null) return [];
+  return p.grades.map(({ grade, cost, on }) => {
+    const b = el(
+      "button",
+      `k-slot${on ? " lit" : ""}`,
+      {
+        type: "button",
+        "aria-label": `${KIND_INFO[kind]?.name ?? ""} ${numeral(grade)}`,
+        "aria-pressed": on ? "true" : "false",
+        "data-grade": String(grade),
+        onclick: () => setGrade(grade),
+      },
+      el("b", "", { text: numeral(grade) }),
+      el("span", cost === 0 ? "k-s k-dim" : "k-s k-gold", { text: cost === 0 ? "free" : String(cost) }),
     );
+    // Pointing (or a finger kept on it) shows what that grade is.
+    link(b, machineRef(kind, grade, aimedSpan(kind)), { acts: true });
+    return b;
+  });
+}
+
+/** The controls between what the line says and its pinned end buttons: tints, grades, actions, and held-tool controls. */
+function rowGroups(p: HandPrint): HTMLElement[] {
+  const tints = p.tints === null ? [] : tintButtons(p.tints);
+  const grades = gradeButtons(p);
   const wide = [
     ...(p.upgrade ? [upgradeButton(p.upgrade)] : []),
     ...yardButtons(p.saveYard, p.place),
     ...pasteButton(p.paste),
   ];
-  // The grades a kind in hand may be built at: the numeral and the price of one, the chosen one lit.
-  const kind = p.kind;
-  const grades =
-    kind === null
-      ? []
-      : p.grades.map(({ grade, cost, on }) => {
-          const b = el(
-            "button",
-            `k-slot${on ? " lit" : ""}`,
-            {
-              type: "button",
-              "aria-label": `${KIND_INFO[kind]?.name ?? ""} ${numeral(grade)}`,
-              "aria-pressed": on ? "true" : "false",
-              "data-grade": String(grade),
-            },
-            el("b", "", { text: numeral(grade) }),
-            el("span", cost === 0 ? "k-s k-dim" : "k-s k-gold", { text: cost === 0 ? "free" : String(cost) }),
-          );
-          b.addEventListener("click", () => {
-            setGrade(grade);
-          });
-          // Pointing (or a finger kept on it) shows what that grade is.
-          link(b, machineRef(kind, grade, aimedSpan(kind)), { acts: true });
-          return b;
-        });
-  kids.push(...turning(p), ...copyButton(p.copy), ...binButton(p.bin));
-  const tints = p.tints === null ? [] : tintButtons(p.tints);
-  // What it says, then its buttons (`index.html`): on a short screen those that come and go scroll
-  // sideways from their start, and Undo and Cancel stay at the end. Drawn again, the row stays where
-  // the player scrolled it, so that a button asking to be pressed again stays where it was.
-  const scrolled = startOf(hand.querySelector(".row"));
-  const row = el(
-    "div",
-    "row",
-    {},
-    ...(tints.length > 0 ? [el("div", "tints", {}, ...tints)] : []),
-    ...(grades.length > 0 ? [el("div", `grades${p.gradesNudged ? " nudged" : ""}`, {}, ...grades)] : []),
-    ...(wide.length > 0 ? [el("div", "acts", {}, ...wide)] : []),
-    ...(kids.length > 0 ? [el("div", p.acting ? "acts tight" : "acts", {}, ...kids)] : []),
-  );
-  const ends = el("div", "acts end", {}, ...endButtons(p));
-  hand.replaceChildren(
-    el("span", p.line.bad ? "say bad" : "say", { text: p.line.text }),
-    el("div", "tail", {}, row, ends),
-  );
-  row.scrollLeft = scrolled;
+  const marked: Node[] = p.acting
+    ? [
+        action("Move", "move", () => hold("move")),
+        action("Copy", "paint", () => hold("copy")),
+        action("Remove", "clear", clearMark),
+        ...(p.save ? [button("sm", ["Save"], askSave)] : []),
+      ]
+    : [];
+  const tools = [...turning(p), ...copyButton(p.copy), ...binButton(p.bin)];
+  const out: HTMLElement[] = [];
+  if (tints.length > 0) out.push(el("div", "tints", {}, ...tints));
+  if (grades.length > 0) out.push(el("div", `grades${p.gradesNudged ? " nudged" : ""}`, {}, ...grades));
+  if (wide.length > 0) out.push(el("div", "acts wide", {}, ...wide));
+  if (marked.length > 0) out.push(el("div", "acts tight", {}, ...marked));
+  if (tools.length > 0) out.push(el("div", "acts tools", {}, ...tools));
+  return out;
+}
+
+function keepAskingInView(hand: HTMLElement): void {
+  const target = hand.querySelector(".place.asking");
+  if (target && typeof target.scrollIntoView === "function")
+    target.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+/** The line over the dock, drawn from its print alone. */
+export function drawHand(p: HandPrint): void {
+  const hand = $("hand");
+  // Drawn again, scrollable strips stay where the player left them, so a button asking again never jumps.
+  const bodyScroll = startOf(hand.querySelector(".body"));
+  const gradesScroll = startOf(hand.querySelector(".grades"));
+  const placesScroll = startOf(hand.querySelector(".places"));
+  const groups = rowGroups(p);
+  const row = groups.length > 0 ? el("div", "row", {}, ...groups) : null;
+  const places =
+    p.places.length > 0 ? el("div", "places", {}, ...p.places.map((place) => placeButton(place, p.saving))) : null;
+  const body = row || places ? el("div", "body", {}, row, places) : null;
+  const endKids = endButtons(p);
+  const ends = endKids.length > 0 ? el("div", "acts end", {}, ...endKids) : null;
+  const kids: HTMLElement[] = [el("span", p.line.bad ? "say bad" : "say", { text: p.line.text })];
+  if (body) kids.push(body);
+  if (ends) kids.push(ends);
+  hand.replaceChildren(...kids);
+  if (body) body.scrollLeft = bodyScroll;
+  const gradesEl = hand.querySelector(".grades");
+  if (gradesEl) gradesEl.scrollLeft = gradesScroll;
+  if (places) places.scrollLeft = placesScroll;
+  keepAskingInView(hand);
   hand.classList.toggle("building", p.building);
   // With nothing to say and no button, the line is not drawn, but it keeps its place: what measures it
   // (the card's floor, the yard's inset) measures the same, so nothing moves when it comes back.
-  hand.classList.toggle("quiet", p.line.text === "" && row.childElementCount === 0 && ends.childElementCount === 0);
+  hand.classList.toggle("quiet", p.line.text === "" && body === null && ends === null);
 }
 
 let dockKey: (() => void) | null = null;
