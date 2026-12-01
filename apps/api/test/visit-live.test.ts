@@ -199,6 +199,21 @@ describe("a visit's room", () => {
     expect(after.yard.seen).toEqual(before.yard.seen);
   });
 
+  it("shares the owner's live position with every visitor in their Works yard", async () => {
+    await start();
+    await call("GET", "/v1/game/play/works", alice);
+    const alices = await visiting(alice, alice);
+    const bobs = await visiting(bob, alice);
+    alices.move({ x: 320, y: 240, vx: 64, vy: 0, facing: 2, pose: 1, flags: Flag.Moving, jump: 1 });
+    await alices.settled();
+    await liveTick();
+    await bobs.settled();
+    const seen = bobs.snapshots.flatMap((s) => s.snapshot.entries);
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.at(-1)?.x).toBe(320);
+    expect(seen.at(-1)?.y).toBe(240);
+  });
+
   it("makes nothing and tells nothing while nobody visits", async () => {
     await start();
     expect((await buildStarter(alice)).status).toBe(200);

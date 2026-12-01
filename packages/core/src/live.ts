@@ -375,6 +375,8 @@ export interface RoomKind {
   capacity: number;
   speed: number;
   still?: boolean;
+  /** Only the room's owner (`visitOwnerOf`) may broadcast motion; visitor motion and acts are ignored. */
+  ownerMovesOnly?: boolean;
   /** A connection opened into it is a listener, beside the player's presence, and in no room of the game's. */
   listens?: boolean;
 }
@@ -399,8 +401,16 @@ export const ROOMS: Readonly<Record<string, RoomKind>> = {
 export const visitRoom = (game: GameId, player: PlayerId): string => `visit:${game}:${player}`;
 const VISIT: RoomKind = { width: 0, height: 0, capacity: 1000, speed: 0, still: true };
 // A Works yard spans up to 1792 x 1344 art pixels today (with room to grow) and runs at 128 px/s.
-const WORKS_VISIT: RoomKind = { width: 4096, height: 4096, capacity: 1000, speed: 160 };
+const WORKS_VISIT: RoomKind = { width: 4096, height: 4096, capacity: 1000, speed: 160, ownerMovesOnly: true };
 const VISIT_ROOM = /^visit:([a-z]{1,16}):(.{36})$/;
+
+/** Whose state a visit room belongs to (`visitRoom`), or undefined for any other room. */
+export const visitOwnerOf = (name: string): PlayerId | undefined => {
+  const visit = VISIT_ROOM.exec(name);
+  if (visit === null) return undefined;
+  const [, game = "", player = ""] = visit;
+  return gameId(game) !== undefined ? parsePlayerId(player) : undefined;
+};
 
 /**
  * A camp's room: everybody at one player's camp, its owner too, walking about it as the town's room
