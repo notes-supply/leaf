@@ -97,7 +97,7 @@ import { fitted, TOOL_ICON, yardIcon } from "./parts.ts";
 import { perkCard } from "./perks.ts";
 import { itemRef, machineRef, nodeRef, pictureRef } from "./refs.ts";
 import type { SorterPrint } from "./sorter.ts";
-import { type FarOutPrint, farOutWays, splitterWays, type WaysPrint } from "./splitter.ts";
+import { type FarOutPrint, type MouthInPrint, wayBlocks, type WaysPrint } from "./splitter.ts";
 
 // ---------- prints: what each card shows of the yard and the purse ----------
 
@@ -204,7 +204,9 @@ export interface StandingPrint extends SorterPrint {
   readonly refund: number;
   readonly free: boolean;
   readonly ways: WaysPrint | null;
-  /** For a tunnel's far mouth once wide mouths are unlocked: its output way and open sides. */
+  /** For a tunnel's way-in mouth once wide mouths are unlocked: its four intake toggles. */
+  readonly mouthIn: MouthInPrint | null;
+  /** For a tunnel's far mouth once wide mouths are unlocked: its output way and intake toggles. */
   readonly farOut: FarOutPrint | null;
   /** For a piece that breaks a mix (the breaker): the place in its mix of the next thing it gives. */
   readonly mix: number | null;
@@ -290,8 +292,10 @@ export interface Hands extends LandHands {
   /** Does a command (a recipe, a crate shut or opened, emptying), and says whether it was done. */
   act(a: Act): boolean;
   turn(x: number, y: number): void;
-  /** Turns a standing piece directly to `dir` (a tunnel far mouth's Way out buttons). */
+  /** Turns a standing piece directly to `dir` (a tunnel far mouth's Out buttons). */
   turnTo(x: number, y: number, dir: Dir): void;
+  /** Opens or shuts one intake side of a tunnel mouth. */
+  mouth(x: number, y: number, dir: Dir, open: boolean): void;
   /** Flips a sorter to send to its other side. */
   flip(x: number, y: number): void;
   another(x: number, y: number): void;
@@ -414,23 +418,6 @@ function machineCard(art: Art, p: MachinePrint): Description {
     stats,
     rows,
   };
-}
-
-/** What a press on a way of a standing splitter does: moves it on a step. Nothing for a visitor. */
-const pressWay = (p: StandingPrint, hands: Hands): ((way: number) => void) | null =>
-  p.visiting ? null : (way) => hands.way(p.x, p.y, way);
-
-/** What a press on a side of a tunnel's far mouth does: turns its output to that side. Nothing for a visitor. */
-const pressFarOut = (p: StandingPrint, hands: Hands): ((dir: Dir) => void) | null =>
-  p.visiting ? null : (dir) => hands.turnTo(p.x, p.y, dir);
-
-/** Ways-out blocks for a splitter or a tunnel's far mouth (wide mouths). */
-function wayBlocks(art: Art, p: StandingPrint, hands: Hands): Block[] {
-  const grade = p.machine.grade;
-  const out: Block[] = [];
-  if (p.ways) out.push({ title: "Ways out", body: splitterWays(art, grade, p.ways, pressWay(p, hands)) });
-  if (p.farOut) out.push({ title: "Way out", body: farOutWays(art, grade, p.farOut, pressFarOut(p, hands)) });
-  return out;
 }
 
 /** What takes a standing piece up: as the tool in hand, facing the same way (Another), or itself, to set down elsewhere (Move). */
@@ -558,7 +545,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
       ...(advice ? [{ body: advice }] : []),
       ...(p.flow ? [{ body: flowNode(art, p.flow) }] : []),
       ...lines(p.numbers),
-      ...wayBlocks(art, p, hands),
+      ...wayBlocks(art, m.grade, p, hands),
     ],
     rows,
     actions: p.visiting ? [] : actions,

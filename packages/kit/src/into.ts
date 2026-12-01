@@ -5,17 +5,22 @@
 
 /**
  * Draws `card` (a new drawing, not on the page) into `node`: the drawing's classes, attributes and
- * parts, and the node's own style, which holds its place. Whoever was on one of its buttons is on
- * the same button of the new drawing. Says how far the node was scrolled, for once it is placed.
+ * parts, and the node's own style, which holds its place. Whoever was on one of its buttons stays
+ * on the button with the same `data-focus` key (if it had one), or else the same button index.
+ * Says how far the node was scrolled, for once it is placed.
  */
 export function drawInto(node: HTMLElement, card: HTMLElement): number {
   const scrolled = node.scrollTop;
-  const held = [...node.querySelectorAll("button")].findIndex((b) => b === document.activeElement);
+  const active = document.activeElement;
+  const key = active instanceof HTMLElement && node.contains(active) ? active.getAttribute("data-focus") : null;
+  const held = [...node.querySelectorAll("button")].findIndex((b) => b === active);
   for (const name of node.getAttributeNames()) if (name !== "style" && name !== "class") node.removeAttribute(name);
   for (const name of card.getAttributeNames())
     if (name !== "style" && name !== "class") node.setAttribute(name, card.getAttribute(name) ?? "");
   node.className = card.className;
   node.replaceChildren(...card.childNodes);
-  node.querySelectorAll("button")[held]?.focus({ preventScroll: true });
+  const buttons = [...node.querySelectorAll("button")];
+  const next = key !== null ? buttons.find((b) => b.getAttribute("data-focus") === key) : buttons[held];
+  next?.focus({ preventScroll: true });
   return scrolled;
 }

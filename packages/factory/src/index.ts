@@ -47,6 +47,7 @@ export {
   keptOrder,
   keptUnknown,
   LAUNCHED,
+  MOUTH_WAYS,
   MOUTHS,
   namesOf,
   orderOf,

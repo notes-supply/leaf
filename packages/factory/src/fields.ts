@@ -3,6 +3,7 @@
  * checked, and the pieces and legs of a run read off it and written back onto it by name.
  */
 import { isDir } from "./build.ts";
+import { isStart } from "./clearing.ts";
 import type { ActOf } from "./commands.ts";
 import { LAND } from "./land.ts";
 import { keptOf, type Piece } from "./pieces.ts";
@@ -18,6 +19,9 @@ import {
   itemNamed,
   kindName,
   kindNamed,
+  type Plot,
+  plotName,
+  plotNamed,
   SPAN_MOST,
   TOP,
   TUNNEL,
@@ -144,3 +148,30 @@ export function researchOf<D extends "study" | "unstudy">(v: Record<string, unkn
 export function orderOf<D extends "swap" | "handOver">(v: Record<string, unknown>, name: D): ActOf<D> | null {
   return whole(v.order, 1e9) ? { do: name, order: v.order } : null;
 }
+
+/** A tile's coordinates as written on the wire. */
+export const spot = ({ x, y }: At): Record<string, unknown> => ({ x, y });
+
+/** Reads a tile and a thing (or none), for a command that sets a thing on a piece. */
+export const itemAt =
+  <D extends "recipe" | "sort" | "tipOut">(name: D) =>
+  (_v: Record<string, unknown>, f: Fields): ActOf<D> | null =>
+    f.spot && f.item !== undefined ? { do: name, ...f.spot, item: f.item } : null;
+
+export const writeItem = (a: At & { readonly item: Item | null }): Record<string, unknown> => ({
+  item: a.item === null ? null : itemName(a.item),
+  ...spot(a),
+});
+
+/** Reads a command for one clearing: its plot, and its name (`start`). */
+export const oneClearing =
+  <D extends "handClearing" | "stopClearing">(name: D) =>
+  (v: Record<string, unknown>): ActOf<D> | null => {
+    const plot = plotNamed(v.plot);
+    return plot !== null && isStart(v.start) ? { do: name, plot, start: v.start } : null;
+  };
+
+export const writeClearing = (a: { readonly plot: Plot; readonly start: string }): Record<string, unknown> => ({
+  plot: plotName(a.plot),
+  start: a.start,
+});

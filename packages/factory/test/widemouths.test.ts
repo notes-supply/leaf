@@ -433,15 +433,18 @@ describe("a tunnel's far mouth turned left or right (wide mouths)", () => {
     expect(F.farDir(y, far)).toBe(3);
   });
 
-  test("line painting flows through a 4th-side way-in input and out of a turned far mouth", () => {
+  test("line painting stops at closed front by default, then flows through an opened 4th-side way-in input and out of a turned far mouth", () => {
     const y = yard(WIDE, 6);
     must(y, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 5, y: 5, dir: 0, span: 3, grade: 1 }] }));
     must(y, { do: "turn", x: 9, y: 5, dir: 3 });
-    must(y, { do: "build", kind: "belt", x: 6, y: 5, dir: 2 }); // enters front (4th side) of way-in
+    must(y, { do: "build", kind: "belt", x: 6, y: 5, dir: 2 }); // faces closed front (4th side) of way-in
     must(y, { do: "build", kind: "belt", x: 9, y: 4, dir: 3 }); // leaves turned far mouth north
     must(y, { do: "paint", x: 6, y: 5, tint: 2 });
+    expect([y.tint[F.at(y, 6, 5)], y.tint[F.at(y, 5, 5)]]).toEqual([2, 0]);
+    must(y, { do: "mouth", x: 5, y: 5, dir: 0, open: true });
+    must(y, { do: "paint", x: 6, y: 5, tint: 3 });
     expect([y.tint[F.at(y, 6, 5)], y.tint[F.at(y, 5, 5)], y.tint[F.at(y, 9, 5)], y.tint[F.at(y, 9, 4)]]).toEqual([
-      2, 2, 2, 2,
+      3, 3, 3, 3,
     ]);
   });
 
@@ -535,5 +538,181 @@ describe("a tunnel's far mouth turned left or right (wide mouths)", () => {
     const undoRemoveBack = assertV15(undoRemove);
     must(undoRemoveBack, { do: "undo", entry: "r1" });
     expect(F.farDir(undoRemoveBack, F.at(undoRemoveBack, 9, 5))).toBe(1);
+  });
+});
+
+/** Asserts that `y` encodes as version 16 (`MOUTH_WAYS`), is newer than `MOUTHS`, and round-trips identically. */
+function assertV16(y: F.Yard): F.Yard {
+  const text = F.encode(y);
+  expect([encodedVersion(text), newerThan(text, F.MOUTHS), F.keptLater(text, y.land)]).toEqual([
+    F.MOUTH_WAYS,
+    true,
+    false,
+  ]);
+  const back = F.decode(text, y.land);
+  if (!back) throw new Error("v16 yard did not decode");
+  expect(F.check(back)).toBe(F.check(y));
+  return back;
+}
+
+describe("per-side tunnel mouth toggles (wide mouths)", () => {
+  test("locked before wide mouths, and blueprints with toggled mouth sides are refused", () => {
+    const y = line({ research: NARROW, tier: 5 });
+    expect(give(y, { do: "mouth", x: 5, y: 5, dir: 0, open: true })).toMatchObject({
+      refused: F.LOCKED,
+      why: "Wide mouths are not unlocked yet",
+    });
+    expect(F.pieceRefusal(y.open, { kind: F.TUNNEL, x: 5, y: 5, dir: 0, span: 3, shut: 2 })).toBe(
+      "Wide mouths are not unlocked yet",
+    );
+    expect(F.pieceRefusal(y.open, { kind: F.TUNNEL, x: 5, y: 5, dir: 0, span: 3, ins: 1 })).toBe(
+      "Wide mouths are not unlocked yet",
+    );
+    expect(F.pieceRefusal(y.open, { kind: F.TUNNEL, x: 5, y: 5, dir: 0, span: 3, ins: 2 })).toBe(
+      "Wide mouths are not unlocked yet",
+    );
+  });
+
+  test("refuses hood and active output side on a far mouth, and turning onto a shut side un-shuts it cleanly (Undo restores both)", () => {
+    const y = yard(WIDE, 6);
+    must(y, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 5, y: 5, dir: 0, span: 3, grade: 1 }] }));
+    const far = F.at(y, 9, 5);
+    expect(give(y, { do: "mouth", x: 9, y: 5, dir: 2, open: true })).toMatchObject({ refused: "cannot_set_mouth" });
+    expect(give(y, { do: "mouth", x: 9, y: 5, dir: 0, open: false })).toMatchObject({ refused: "cannot_set_mouth" });
+    // Shut north (left) on far mouth, then turn far mouth north -> un-shuts north automatically.
+    must(y, { do: "mouth", x: 9, y: 5, dir: 3, open: false, id: "m-1" });
+    expect(y.shut[far]).toBe(2);
+    must(y, { do: "turn", x: 9, y: 5, dir: 3, id: "t-1" });
+    expect([F.farDir(y, far), y.shut[far]]).toEqual([3, 0]);
+    // Undoing the turn restores both the previous east exit AND north shut!
+    must(y, { do: "undo", entry: "t-1" });
+    expect([F.farDir(y, far), y.shut[far]]).toEqual([0, 2]);
+    must(y, { do: "undo", entry: "m-1" });
+    expect(y.shut[far]).toBe(0);
+  });
+
+  test("a backed-up belt facing a shut side on a far mouth never takes items and never stalls the tunnel or the open side", () => {
+    // Straight east exit: shut north (left, dir 3) while north crate backs up -> tunnel & south share evenly.
+    for (const grade of [1, 6, 8] as const) {
+      const y = line({ research: [...WIDE, "lines4"], grade, after: 1 });
+      must(y, { do: "mouth", x: 9, y: 5, dir: 3, open: false });
+      const moved = taken(y, [0, 1, 2], 600);
+      expect({ grade, north: moved[1], even: even(moved, [0, 2]), sum: sum(moved) }).toEqual({
+        grade,
+        north: 0,
+        even: true,
+        sum: 150,
+      });
+    }
+    // Shut BOTH sides on far mouth -> pure 1D chain (takesTurns === false), full throughput from tunnel alone.
+    const pure = line({ research: [...WIDE, "lines4"], grade: 8 });
+    must(pure, { do: "mouth", x: 9, y: 5, dir: 3, open: false });
+    must(pure, { do: "mouth", x: 9, y: 5, dir: 1, open: false });
+    expect(F.takesTurns(pure, F.at(pure, 9, 5))).toBe(false);
+    const pureMoved = takenFromCrates(
+      pure,
+      FEEDS.map(([x, z]) => F.at(pure, x, z)),
+      [0, 1, 2],
+      200,
+    );
+    expect([pureMoved[1], pureMoved[2], pureMoved[0]]).toEqual([
+      0,
+      0,
+      Math.floor((F.CARRY[8] ?? 0) * (200 / F.ACROSS)),
+    ]);
+
+    // Turned north exit: shut east (ahead, dir 0) while east crate backs up -> tunnel & south share evenly.
+    const { y: turned, crates } = turnedLine({ outDir: 3, grade: 8, after: 1 });
+    must(turned, { do: "mouth", x: 9, y: 5, dir: 0, open: false });
+    const turnedMoved = takenFromCrates(turned, crates, [0, 1, 2], 600);
+    expect([turnedMoved[1], even(turnedMoved, [0, 2]), sum(turnedMoved)]).toEqual([0, true, 150]);
+  });
+
+  test("preserves both mouths' toggles across save/decode (v16), blueprints, codes, rotation, move, paste-over, lay upgrade, whole-yard plan, and Undo", () => {
+    const y = yard([...WIDE, "lines4"], 7);
+    must(y, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 5, y: 5, dir: 0, span: 3, grade: 2 }] }));
+    const wayIn = F.at(y, 5, 5);
+    const far = F.at(y, 9, 5);
+    // Way-in: open front (east), shut left (north) & behind (west); right (south) stays open.
+    must(y, { do: "mouth", x: 5, y: 5, dir: 0, open: true });
+    must(y, { do: "mouth", x: 5, y: 5, dir: 3, open: false });
+    must(y, { do: "mouth", x: 5, y: 5, dir: 2, open: false });
+    // Far mouth: turn north (left), shut east (ahead) while south stays open.
+    must(y, { do: "turn", x: 9, y: 5, dir: 3 });
+    must(y, { do: "mouth", x: 9, y: 5, dir: 0, open: false });
+    // Also place a grade-4 belt to ensure v16 preserves grade-4 lines.
+    must(y, { do: "build", kind: "belt", x: 4, y: 5, dir: 0, grade: 4 });
+
+    expect([y.shut[wayIn], y.ins[wayIn], F.farWay(y, far), y.shut[far]]).toEqual([3, 1, 1, 1]);
+    const back = assertV16(y);
+    expect([
+      back.shut[wayIn],
+      back.ins[wayIn],
+      F.farWay(back, far),
+      back.shut[far],
+      back.grade[F.at(back, 4, 5)],
+    ]).toEqual([3, 1, 1, 1, 4]);
+
+    // Blueprint + wb1. code + 90° clockwise rotation (axis south):
+    // way-in opens south (ahead) & west (right of south), shuts north (behind) & east (left of south);
+    // far mouth exits east (left of south), shuts south (ahead), opens west (right of south).
+    must(y, { do: "saveBlueprint", slot: 0, tiles: [wayIn, far] });
+    const bp = y.blueprints[0];
+    if (!bp) throw new Error("blueprint missing");
+    const code = F.blueprintCode(bp);
+    if (!code) throw new Error("code missing");
+    expect(F.codePieces(code)).toEqual([
+      { kind: F.TUNNEL, x: 0, y: 0, dir: 0, span: 3, shut: 3, first: 1, ins: 3, grade: 2 },
+    ]);
+    must(y, { do: "placeBlueprint", slot: 0, turns: 1, x: 15, y: 2 });
+    const rotIn = F.at(y, 15, 2);
+    const rotFar = F.at(y, 15, 6);
+    expect([y.dir[rotIn], y.shut[rotIn], y.ins[rotIn], F.farDir(y, rotFar), y.shut[rotFar]]).toEqual([1, 3, 1, 0, 1]);
+    expect([
+      F.mouthSideOpen(y, rotIn, 1), // south (ahead): open
+      F.mouthSideOpen(y, rotIn, 2), // west (right): open
+      F.mouthSideOpen(y, rotIn, 3), // north (behind): shut
+      F.mouthSideOpen(y, rotIn, 0), // east (left): shut
+      F.mouthSideOpen(y, rotFar, 1), // south (ahead): shut
+      F.mouthSideOpen(y, rotFar, 2), // west (right): open
+    ]).toEqual([true, true, false, false, false, true]);
+
+    // Relay via `lay` at grade 3 preserves ALL mouth toggles and exit!
+    must(y, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 5, y: 5, dir: 0, span: 3, grade: 3 }] }));
+    expect([y.grade[wayIn], y.shut[wayIn], y.ins[wayIn], F.farWay(y, far), y.shut[far]]).toEqual([3, 3, 1, 1, 1]);
+
+    // Copy over a default tunnel overwrites its mouth toggles, and Undo restores it to default.
+    must(y, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 5, y: 8, dir: 0, span: 3, grade: 3 }] }));
+    const plainIn = F.at(y, 5, 8);
+    const plainFar = F.at(y, 9, 8);
+    must(y, { do: "copy", tiles: [wayIn, far], turns: 0, x: 5, y: 8, id: "copy-toggles" });
+    expect([y.shut[plainIn], y.ins[plainIn], F.farWay(y, plainFar), y.shut[plainFar]]).toEqual([3, 1, 1, 1]);
+    must(y, { do: "undo", entry: "copy-toggles" });
+    expect([y.shut[plainIn], y.ins[plainIn], F.farWay(y, plainFar), y.shut[plainFar]]).toEqual([0, 0, 0, 0]);
+
+    // Whole-yard plan detects mouth toggle changes and restores them.
+    must(y, { do: "saveYard", slot: 1 });
+    must(y, { do: "mouth", x: 5, y: 5, dir: 0, open: false });
+    must(y, { do: "mouth", x: 9, y: 5, dir: 0, open: true });
+    expect([y.ins[wayIn], y.shut[far]]).toEqual([0, 0]);
+    must(y, { do: "placeBlueprint", slot: 1, turns: 0, x: 0, y: 0 });
+    expect([y.shut[wayIn], y.ins[wayIn], F.farWay(y, far), y.shut[far]]).toEqual([3, 1, 1, 1]);
+
+    // v16 version guard when toggles exist ONLY in a blueprint, plan, or Undo.
+    const bpOnly = yard(WIDE, 6);
+    must(bpOnly, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 5, y: 5, dir: 0, span: 3, grade: 1 }] }));
+    must(bpOnly, { do: "mouth", x: 9, y: 5, dir: 3, open: false });
+    must(bpOnly, { do: "saveBlueprint", slot: 0, tiles: [F.at(bpOnly, 5, 5), F.at(bpOnly, 9, 5)] });
+    must(bpOnly, { do: "remove", x: 5, y: 5 });
+    bpOnly.history = [];
+    assertV16(bpOnly);
+
+    const undoOnly = yard(WIDE, 6);
+    must(undoOnly, F.writeAct({ do: "lay", legs: [{ tunnel: true, x: 5, y: 5, dir: 0, span: 3, grade: 1 }] }));
+    must(undoOnly, { do: "mouth", x: 5, y: 5, dir: 0, open: true, id: "m1" });
+    must(undoOnly, { do: "mouth", x: 5, y: 5, dir: 0, open: false, id: "m2" });
+    const undoBack = assertV16(undoOnly);
+    must(undoBack, { do: "undo", entry: "m2" });
+    expect(undoBack.ins[F.at(undoBack, 5, 5)]).toBe(1);
   });
 });

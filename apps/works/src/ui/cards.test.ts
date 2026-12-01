@@ -27,6 +27,7 @@ import {
   power,
   refusal,
   setFirst,
+  setMouth,
   setRecipe,
   setSort,
   setWay,
@@ -97,30 +98,53 @@ describe("a card", () => {
     expect(cardKey(ref)).not.toBe(key);
   });
 
-  test("of a tunnel's far mouth prints its way out with wide mouths, changes when turned, and is read-only while visiting", () => {
-    // Without wide mouths (tier 5), neither mouth prints `farOut`.
+  test("of both tunnel mouths prints intake toggles and far exit with wide mouths, changes when toggled or turned, and is read-only while visiting", () => {
+    // Without wide mouths (tier 5), neither mouth prints `mouthIn` or `farOut`.
     S.world = create({ seed: 5, tier: 5 });
     expect(build(S.world, TUNNEL, ...xy(-6, -3), 0, Infinity, { span: 2 }).ok).toBe(true);
     expect([printOf(tileRef(at(S.world, ...xy(-6, -3)))), printOf(tileRef(at(S.world, ...xy(-3, -3))))]).toMatchObject([
-      { farOut: null },
-      { farOut: null },
+      { mouthIn: null, farOut: null },
+      { mouthIn: null, farOut: null },
     ]);
 
-    // With wide mouths (tier 6), the far mouth prints `farOut`, the way-in mouth stays null, and turning changes `cardKey`.
+    // With wide mouths (tier 6): way-in prints `mouthIn` (ahead shut by default), far mouth prints `farOut` with `shut`.
     S.world = create({ seed: 5, tier: 6 });
     expect(build(S.world, TUNNEL, ...xy(-6, -3), 0, Infinity, { span: 2 }).ok).toBe(true);
     const wayInRef = tileRef(at(S.world, ...xy(-6, -3)));
     const farRef = tileRef(at(S.world, ...xy(-3, -3)));
-    expect(printOf(wayInRef)).toMatchObject({ farOut: null });
-    expect(printOf(farRef)).toMatchObject({ farOut: { dir: 0, out: 0 }, visiting: false });
-    const key = cardKey(farRef);
+    expect(printOf(wayInRef)).toMatchObject({
+      mouthIn: { dir: 0, open: [false, true, true, true] },
+      farOut: null,
+      visiting: false,
+    });
+    expect(printOf(farRef)).toMatchObject({
+      mouthIn: null,
+      farOut: { dir: 0, out: 0, shut: [false, false, false] },
+      visiting: false,
+    });
+
+    // Toggling way-in front open and shutting left updates `mouthIn` and `cardKey`.
+    const inKey = cardKey(wayInRef);
+    expect(setMouth(S.world, ...xy(-6, -3), 0, true)).toBeNull();
+    expect(setMouth(S.world, ...xy(-6, -3), 3, false)).toBeNull();
+    expect(printOf(wayInRef)).toMatchObject({ mouthIn: { dir: 0, open: [true, false, true, true] } });
+    expect(cardKey(wayInRef)).not.toBe(inKey);
+
+    // Shutting north on far mouth updates `shut` without turning; turning north un-shuts it.
+    const farKey = cardKey(farRef);
+    expect(setMouth(S.world, ...xy(-3, -3), 3, false)).toBeNull();
+    expect(printOf(farRef)).toMatchObject({ farOut: { dir: 0, out: 0, shut: [false, true, false] } });
+    expect(cardKey(farRef)).not.toBe(farKey);
     expect(turn(S.world, ...xy(-3, -3), 3)).toBe(true);
-    expect(printOf(farRef)).toMatchObject({ farOut: { dir: 0, out: 3 }, visiting: false });
-    expect(cardKey(farRef)).not.toBe(key);
+    expect(printOf(farRef)).toMatchObject({ farOut: { dir: 0, out: 3, shut: [false, false, false] }, visiting: false });
 
     S.visiting = { id: "guest", name: "Visitor" };
     try {
-      expect(printOf(farRef)).toMatchObject({ farOut: { dir: 0, out: 3 }, visiting: true });
+      expect(printOf(wayInRef)).toMatchObject({ mouthIn: { dir: 0, open: [true, false, true, true] }, visiting: true });
+      expect(printOf(farRef)).toMatchObject({
+        farOut: { dir: 0, out: 3, shut: [false, false, false] },
+        visiting: true,
+      });
     } finally {
       S.visiting = null;
     }

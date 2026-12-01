@@ -237,7 +237,7 @@ export const RESEARCH: readonly ResearchInfo[] = [
     id: "widemouths",
     tier: 5,
     name: "Wide mouths",
-    what: "A tunnel takes items in from all four sides of its way in. Its far mouth can be turned to send ahead, left or right, and takes items in from its other two sides in turn with the tunnel, as at a joiner.",
+    what: "A tunnel's entrance takes items from behind and both sides (and from its front once opened on its card). Its exit can be turned ahead, left or right and takes items from its other two sides in turn with the tunnel; any input side on either end can be shut or opened on its card.",
     cost: { timber: 6000, brass: 6000 },
     needs: ["deepculvert"],
     unlocks: { mouths: true },

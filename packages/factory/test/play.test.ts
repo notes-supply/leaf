@@ -142,20 +142,36 @@ describe("what a visitor is told", () => {
           return batch % 20 === 0 && g !== null && F.queueRefusal(y, g) === null;
         });
         const tipped = batch % 20 === 10 ? [{ do: "tipOut", item: null, ...player.of(F.MILL, F.BENCH, F.CRATE) }] : [];
+        const tunnelAt = batch % 20 === 15 && y.open.mouths ? y.kind.indexOf(F.TUNNEL) : -1;
+        const mouthed =
+          tunnelAt >= 0
+            ? [
+                {
+                  do: "mouth",
+                  x: tunnelAt % y.land.w,
+                  y: Math.floor(tunnelAt / y.land.w),
+                  dir: y.dir[tunnelAt] ?? 0,
+                  open: (y.ins[tunnelAt] ?? 0) === 0,
+                },
+              ]
+            : [];
         const ready = batch % 20 === 5 && F.clearingReady(y) ? y.clearing : null;
         const handed = ready ? [{ do: "handClearing", plot: F.plotName(ready.plot), start: ready.start }] : [];
         // Each stamped as the owner's page stamps them: about Leaf's clock, now and then behind it or ahead.
         const commands = [
-          ...Array.from({ length: 1 + player.int(6) }, () => player.command()),
-          ...(lined
-            ? [
-                { do: "queue", node: lined.id },
-                { do: "unqueue", node: lined.id },
-              ]
-            : []),
-          ...tipped,
-          ...handed,
-        ].map((c) => Object.assign(c, { tick: Math.max(0, clock - 40 + player.int(90)) }));
+          ...[
+            ...Array.from({ length: 1 + player.int(6) }, () => player.command()),
+            ...(lined
+              ? [
+                  { do: "queue", node: lined.id },
+                  { do: "unqueue", node: lined.id },
+                ]
+              : []),
+            ...tipped,
+            ...handed,
+          ].map((c) => Object.assign(c, { tick: Math.max(0, clock - 40 + player.int(90)) })),
+          ...mouthed.map((c) => Object.assign(c, { tick: clock })),
+        ];
         const batched = leafBatch(y, commands, now);
         done += batched.did.length;
         for (const echo of batched.did) told.add(F.readCommand(echo)?.do ?? "");

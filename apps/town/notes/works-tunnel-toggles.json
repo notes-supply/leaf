@@ -1,0 +1,19 @@
+{
+  "id": "works-tunnel-toggles",
+  "at": "2026-12-01T19:58Z",
+  "title": "The Works: toggle tunnel sides on or off",
+  "lines": [
+    "Tunnel entrances no longer grab items from the front by default, so you can run a tunnel straight under a belt again.",
+    "With Wide mouths, click either end of a tunnel to toggle any input side between In and Shut."
+  ],
+  "more": [
+    {
+      "head": "How it works",
+      "points": [
+        "Tunnel entrance: takes items from behind, left, and right by default. If you already fed items into the front after the last update, click the entrance and set its front back to In.",
+        "Tunnel exit: pick which side sends items out, and switch each of the other two sides between In and Shut.",
+        "Shut sides stay saved in blueprints, copies, and Undo. Every shut side shows a red bar on the belt except the entrance's front, which shows its state on its card."
+      ]
+    }
+  ]
+}
