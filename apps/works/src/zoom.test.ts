@@ -90,4 +90,23 @@ describe("the zoom kept", () => {
       expect(back({ taught: [], zoom, grades: {} }).zoom).toBe(0);
     expect(parseScreen("not a screen")).toEqual({ taught: [], zoom: 0, grades: {} });
   });
+
+  test("the plot borders toggle is kept when on and dropped otherwise", () => {
+    expect(back({ taught: [], zoom: 0, grades: {}, borders: true })).toEqual({
+      taught: [],
+      zoom: 0,
+      grades: {},
+      borders: true,
+    });
+    expect(parseScreen(JSON.stringify({ taught: [], zoom: 0, grades: {}, borders: false }))).toEqual({
+      taught: [],
+      zoom: 0,
+      grades: {},
+    });
+    expect(parseScreen(JSON.stringify({ taught: [], zoom: 0, grades: {}, borders: "yes" }))).toEqual({
+      taught: [],
+      zoom: 0,
+      grades: {},
+    });
+  });
 });

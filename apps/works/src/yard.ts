@@ -127,10 +127,22 @@ export interface Screen {
   taught: string[];
   zoom: number;
   grades: Record<string, number>;
+  borders?: boolean;
 }
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
 export const screen: Screen = { taught: [], zoom: 0, grades: {} };
+
+function parseGrades(raw: unknown): Record<string, number> {
+  const grades: Record<string, number> = {};
+  if (!isRecord(raw)) return grades;
+  for (const [name, grade] of Object.entries(raw)) {
+    const k = kindNamed(name);
+    if (k !== null && isGraded(k) && typeof grade === "number" && Number.isInteger(grade) && grade > 1 && grade <= TOP)
+      grades[name] = grade;
+  }
+  return grades;
+}
 
 /** What the screen remembered, from its text; whatever makes no sense is as a new member has it. */
 export function parseScreen(text: string | null): Screen {
@@ -142,20 +154,9 @@ export function parseScreen(text: string | null): Screen {
       out.taught = raw.taught.filter((v): v is string => typeof v === "string").slice(0, 60);
     // As far in or out as the camera goes, and no further.
     if (typeof raw.zoom === "number" && raw.zoom >= -ZOOM.out && raw.zoom <= ZOOM.in) out.zoom = Math.round(raw.zoom);
+    if (raw.borders === true) out.borders = true;
     // A grade above the first, for a kind that has grades: the first is not kept, being what a kind starts at.
-    if (isRecord(raw.grades))
-      for (const [name, grade] of Object.entries(raw.grades)) {
-        const k = kindNamed(name);
-        if (
-          k !== null &&
-          isGraded(k) &&
-          typeof grade === "number" &&
-          Number.isInteger(grade) &&
-          grade > 1 &&
-          grade <= TOP
-        )
-          out.grades[name] = grade;
-      }
+    out.grades = parseGrades(raw.grades);
   } catch {
     // Nonsense in it: start with nothing remembered.
   }
@@ -166,6 +167,8 @@ export function parseScreen(text: string | null): Screen {
 export function keepScreen(): void {
   screen.grades = {};
   for (const k of ALL_KINDS) if ((S.grades[k] ?? 0) > 1) screen.grades[kindName(k)] = S.grades[k] ?? 1;
+  if (S.borders) screen.borders = true;
+  else delete screen.borders;
   void keepText(SCREEN, JSON.stringify(screen));
 }
 
@@ -256,6 +259,7 @@ const tickAt = (now: number): number => Math.max(shown, base.clock + Math.floor(
  */
 export async function openYard(player: string, trouble: (why: Trouble) => void): Promise<Trouble | null> {
   Object.assign(screen, parseScreen(keptText(SCREEN)));
+  S.borders = screen.borders === true;
   S.grades.fill(0);
   for (const [name, grade] of Object.entries(screen.grades)) {
     const k = kindNamed(name);

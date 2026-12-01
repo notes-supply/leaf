@@ -55,6 +55,7 @@ import {
 import { setWayIn } from "./tunnel.ts";
 import { closeCard, openCard, refAt, riderAt, tileBox } from "./ui/card.ts";
 import { openTools, refreshDock } from "./ui/dock.ts";
+import { toggleBorders } from "./ui/hud.ts";
 import { closeBanner } from "./ui/notes.ts";
 import { closePanel, togglePanel } from "./ui/panels.ts";
 import { hasViews, toggleView } from "./ui/views.ts";
@@ -103,6 +104,7 @@ const DOES: Readonly<Record<WorksAction, (e: KeyboardEvent, nth: number) => void
   },
   zoomIn: () => zoomBy(1),
   zoomOut: () => zoomBy(-1),
+  borders: toggleBorders,
   tool: (_, nth) => {
     const picked = openTools()[nth];
     if (picked !== undefined) setTool(S.tool === picked ? null : picked);
@@ -138,7 +140,17 @@ const DOES: Readonly<Record<WorksAction, (e: KeyboardEvent, nth: number) => void
 };
 
 /** What a visitor may do, who changes nothing: look about, and at the top yards. */
-const LOOKS: ReadonlySet<WorksAction> = new Set(["up", "left", "down", "right", "zoomIn", "zoomOut", "board", "back"]);
+const LOOKS: ReadonlySet<WorksAction> = new Set([
+  "up",
+  "left",
+  "down",
+  "right",
+  "zoomIn",
+  "zoomOut",
+  "borders",
+  "board",
+  "back",
+]);
 
 interface Down {
   id: number;

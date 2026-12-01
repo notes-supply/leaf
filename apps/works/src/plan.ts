@@ -43,6 +43,7 @@ import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { armAt, PAINTS } from "./art/belts.ts";
 import { CLAY, DARK, DEEP } from "./art/pal.ts";
+import { drawPlanBorders } from "./borders.ts";
 import { hazeOnPlan } from "./haze.ts";
 import { pageOf } from "./kinds/index.ts";
 import { armsAt, type Layout } from "./layout.ts";
@@ -579,8 +580,9 @@ export function paintPlan(p: Plan, y: Yard, L: Layout): HTMLCanvasElement {
  * the depot, and the marks large enough to find, a square on each cart stop and a diamond on each
  * Study. The plan must have been painted.
  */
-export function overPlan(g: Pen, p: Plan, y: Yard, dx: number, dy: number): void {
+export function overPlan(g: Pen, p: Plan, y: Yard, dx: number, dy: number, borders = false): void {
   hazeOnPlan(g, y, dx, dy, p.px);
+  if (borders) drawPlanBorders(g, y, dx, dy, p.px);
   const W = y.land.w;
   // The depot: a pale line round its nine tiles.
   const [cx, cy] = y.land.depot;

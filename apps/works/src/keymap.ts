@@ -7,6 +7,7 @@ export const WORKS_KEYS = keymap("works", {
   home: { shelf: "Walking", does: "Bring the view back to you", keys: ["Space"] },
   zoomIn: { shelf: "Looking about", does: "Zoom in", keys: ["Shift+Equal", "NumpadAdd"], repeats: true },
   zoomOut: { shelf: "Looking about", does: "Zoom out", keys: ["Shift+Minus", "NumpadSubtract"], repeats: true },
+  borders: { shelf: "Looking about", does: "Plot borders", keys: ["KeyB"] },
   // The nth slot picks the nth tool in the toolbar, whichever key the player has put in it.
   tool: {
     shelf: "Building",

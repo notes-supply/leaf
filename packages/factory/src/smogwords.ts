@@ -8,18 +8,30 @@ import { perMinute, whole } from "@sequoia-leaf/core";
 import { BURNS } from "./burns.ts";
 import { SMOG } from "./content/smog.ts";
 import { fuelNow } from "./kinds/burner.ts";
-import { MINUTE } from "./planner.ts";
+import { makes, MINUTE, mixPerMinute } from "./planner.ts";
 import { litAt } from "./power.ts";
 import { pieceOf } from "./sizes.ts";
 import { shareAt, standingOn, stepOf } from "./smog.ts";
 import { machineRate } from "./status.ts";
-import { isKind, NONE, SMOG_OF } from "./tables.ts";
+import { isKind, type Kind, MIX_OF, NONE, RECIPES_N, SMOG_OF } from "./tables.ts";
 import { KIT } from "./wire.ts";
 import type { Yard } from "./yard.ts";
 
 /** What a plot's ground clears a minute, and each redwood standing on one. */
 const GROUND = (SMOG.ground * MINUTE) / SMOG.every;
 const REDWOOD = (SMOG.redwood * MINUTE) / SMOG.every;
+
+/** What a plot clears a minute: its ground plus every standing redwood on it. */
+export const smogClearsRate = (y: Yard, n: number): number => GROUND + REDWOOD * standingOn(y, n);
+
+/** What a smoky kind makes a minute at a grade, flat out: 0 for burners (by fuel) and clean kinds. */
+export function machineSmogRate(k: Kind, grade: number): number {
+  const each = SMOG_OF[k] ?? 0;
+  if (each === 0) return 0;
+  if (MIX_OF[k]) return each * mixPerMinute(k, grade);
+  const recipe = RECIPES_N.find((r) => r.by === k) ?? null;
+  return recipe ? each * makes(k, grade, recipe) : 0;
+}
 
 /**
  * What the piece standing on its own tile `i` makes of smog a minute, as its own card says it: a
@@ -71,6 +83,50 @@ export const clearsLine = (y: Yard, n: number): string => `Clears ${cleared(y, n
 
 /** What a redwood clears, for its card. */
 export const redwoodClears = (): string => `Clears ${perMinute(REDWOOD, "smog")} from this plot.`;
+
+/** The dirty kinds standing on a plot: each kind, how many stand on it, and the smog they make a minute now. */
+export function smogSources(
+  y: Yard,
+  n: number,
+): readonly { readonly kind: Kind; readonly count: number; readonly rate: number }[] {
+  const by = new Map<Kind, { count: number; rate: number }>();
+  for (let i = 0; i < y.kind.length; i++) {
+    const k = y.kind[i] ?? NONE;
+    if ((SMOG_OF[k] === 0 && !BURNS[k]) || !isKind(k) || y.land.plot[i] !== n || pieceOf(y, i) !== i) continue;
+    const rate = smogRate(y, i);
+    const has = by.get(k);
+    if (has) {
+      has.count++;
+      has.rate += rate;
+    } else by.set(k, { count: 1, rate });
+  }
+  return [...by.entries()]
+    .filter(([, v]) => v.rate > 0)
+    .map(([kind, v]) => ({ kind, count: v.count, rate: v.rate }))
+    .toSorted((a, b) => b.rate - a.rate || a.kind - b.kind);
+}
+
+/** The smog thresholds and the machine pace at each step, in one plain sentence. */
+export function smogStepsLine(): string {
+  const parts = SMOG.steps.map((at, k) => `${whole(at)} (${Math.floor(shareAt(k + 1) * 100)}%)`);
+  return `Slows machines here at ${parts.slice(0, -1).join(", ")} and ${parts.at(-1) ?? ""}.`;
+}
+
+/** Plain, actionable counterplay for smog on a plot; mentions fuel once powerhouses are unlocked. */
+export const smogAdvice = (cleanerFuel: boolean): string =>
+  cleanerFuel
+    ? "Smog stays on its own plot. Spread smoky machines across plots, leave redwoods standing, or burn cleaner fuel."
+    : "Smog stays on its own plot. Move smoky machines to other plots or leave redwoods standing to clear it.";
+
+/** One-sentence explanation of smog for a smoky machine's stat tip. */
+export const smogHint = (): string =>
+  `Adds smog to its plot. Ground clears ${perMinute(GROUND)} and each redwood clears ${perMinute(REDWOOD)}. Past ${whole(SMOG.steps[0])}, machines on the plot slow down.`;
+
+/** One-line plot smog reading for a slowed machine card. */
+export function smogBalance(y: Yard, n: number): string {
+  const level = y.smog.level[n] ?? 0;
+  return `Smog ${whole(level)} of ${whole(SMOG.most)} (making ${perMinute(madeOn(y, n))}, clearing ${perMinute(smogClearsRate(y, n))}).`;
+}
 
 /** The trouble a plot at step 1 or more is in, by name, or nothing: "Smog on The Old Workings: its machines work at 75% of their pace." */
 export function smogTrouble(y: Yard, n: number): string | null {

@@ -21,7 +21,7 @@
  */
 
 import { isNode, type Item, type Kind, MILLI, NODE_COUNT, NONE, power, type Yard } from "@sequoia-leaf/factory";
-import { pick, show, shown as cardShown, thing } from "@sequoia-leaf/kit/card.ts";
+import { pick, shown as cardShown, thing } from "@sequoia-leaf/kit/card.ts";
 import { el, icon, unit } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { CREAM, INK } from "@sequoia-leaf/kit/palette.ts";
@@ -252,7 +252,7 @@ function mapView(_art: Art, host: HTMLElement): () => void {
     if (c.width !== W * MAP || c.height !== land.h * MAP) fit();
     g.clearRect(0, 0, c.width, c.height);
     g.drawImage(paintPlan(plan, y, layout(y)), 0, 0);
-    overPlan(pen, plan, y, 0, 0);
+    overPlan(pen, plan, y, 0, 0, S.borders);
     const wrong = troubled(y);
     for (let n = 0; n < wrong.count; n++) {
       const i = wrong.tiles[n] ?? 0;
@@ -385,12 +385,17 @@ function troubleView(art: Art, host: HTMLElement): () => void {
     // Short of power is trouble too, in the row above: then it is only the pieces that are fine.
     none.textContent = cells ? "No piece is in trouble." : "Nothing is wrong.";
     list.set([
-      // A plot slowed by its smog, first: a tap goes to the plot's card.
+      // A plot slowed by its smog, first: a tap pans to the plot and pins its card.
       ...smog.map((s): Line => ({
         key: `smog:${s.n}:${s.line}`,
         head: () => el("span", "wrong", {}, el("span", "k-grow", { text: s.line })),
         cells: [""],
-        on: () => show(plotRef(s.plot)),
+        on: () => {
+          const p = y.land.plots[s.n];
+          if (p) viewHooks.look((p.x + p.w / 2) * TILE, (p.y + p.h / 2) * TILE);
+          if (narrow()) closePanel();
+          pick(plotRef(s.plot), window.innerWidth / 2, window.innerHeight / 2, 2, 2);
+        },
       })),
       ...groups.map((g): Line => ({
         // Its pictures are built once for a row: a group that gains a kind of piece is a new row.

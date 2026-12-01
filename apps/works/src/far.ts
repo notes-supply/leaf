@@ -118,7 +118,7 @@ export function drawPlan(g: Painter, y: Yard, L: Layout, cornerX: number, corner
     kept.sheet.put(pic, 0, 0);
   }
   g.from(kept.sheet, 0, 0, pic.width, pic.height, dx, dy);
-  overPlan(g, plan, y, dx, dy);
+  overPlan(g, plan, y, dx, dy, S.borders);
   return [dx, dy];
 }
 

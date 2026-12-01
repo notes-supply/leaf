@@ -1,0 +1,26 @@
+{
+  "id": "works-smog-and-plot-borders",
+  "at": "2026-12-01T07:19Z",
+  "title": "The Works: clearer smog and plot borders",
+  "lines": [
+    "Smoky plots now show light drifting haze over machines, and cards explain how to clear it.",
+    "You can also toggle plot borders from the top bar or with B."
+  ],
+  "more": [
+    {
+      "head": "Smog",
+      "points": [
+        "Smoky plots wear a light haze and drifting smoke wisps over buildings, held still with reduced motion.",
+        "Machine and plot cards now list smog sources, thresholds, and how to clear smog on a plot.",
+        "Clicking a smoggy plot in Trouble now centres on it and opens its plot card."
+      ]
+    },
+    {
+      "head": "Plot borders and wording",
+      "points": [
+        "The new Plot borders toggle (B) frames every owned plot and shows its live smog balance.",
+        "Redwood felling now says each tree after the first costs 50% more than the last."
+      ]
+    }
+  ]
+}

@@ -224,6 +224,26 @@ describe("smog on a plot", () => {
     const record = { ...JSON.parse(F.encode(y)), smog: { workings: [99999, 3] } };
     expect(F.decode(JSON.stringify(record))?.smog.level[WORKINGS]).toBe(0);
   });
+
+  test("smog words explain sources, thresholds, and counterplay plainly", () => {
+    const y = workings();
+    expect(F.KIND_INFO[F.BREAKER]?.what).toContain("Makes smog on its plot.");
+    expect(F.KIND_INFO[F.kind("still")]?.what).toContain("Makes smog on its plot.");
+    expect(F.KIND_INFO[F.kind("cracker")]?.what).toContain("Makes smog on its plot.");
+    expect(F.smogClearsRate(y, WORKINGS)).toBe(420);
+    expect([1, 2, 3].map((g) => F.machineSmogRate(F.BREAKER, g))).toEqual([100, 150, 200]);
+    expect(F.machineSmogRate(F.BELT, 1)).toBe(0);
+    breakers(y, 2);
+    expect(F.smogSources(y, WORKINGS)).toEqual([{ kind: F.BREAKER, count: 2, rate: 400 }]);
+    expect(F.smogStepsLine()).toBe("Slows machines here at 1,000 (75%), 2,000 (50%) and 3,000 (25%).");
+    expect(F.smogAdvice(false)).not.toContain("fuel");
+    expect(F.smogAdvice(true)).toContain("cleaner fuel");
+    expect(F.smogHint()).toContain("300 /min");
+    expect(F.smogHint()).toContain("120 /min");
+    F.setLevel(y, WORKINGS, 1240);
+    // At step 1 (75% pace), 2 grade III breakers make 300 /min against 420 /min clearing.
+    expect(F.smogBalance(y, WORKINGS)).toBe("Smog 1,240 of 3,000 (making 300 /min, clearing 420 /min).");
+  });
 });
 
 const ctx = (now: number): Ctx => ({

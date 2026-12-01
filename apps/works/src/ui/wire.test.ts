@@ -26,13 +26,15 @@ import {
   type Yard,
 } from "@sequoia-leaf/factory";
 import type { Row } from "@sequoia-leaf/kit/card.ts";
+import { aPage } from "@sequoia-leaf/kit/standin.ts";
 
 import { opened, useFakeLeaf } from "../../test/fake-leaf.ts";
 import { breaker, outOf } from "../kinds/breaker.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
 import { smoggy } from "../trouble.ts";
-import type { PlotPrint } from "./land.ts";
+import type { LandHands, PlotPrint } from "./land.ts";
+import { groundCard, machineRates, plotCard, standingSmogSections, standingSmogStats } from "./land.ts";
 import { madeRows } from "./made.ts";
 import { numbersOf } from "./numbers.ts";
 import { printOf } from "./prints.ts";
@@ -201,5 +203,79 @@ test("copper's and slag's cards say what they are broken from and in what, as a 
       ["Broken from", [`${itemRef(item("salvage"))} `]],
       ["In", [`${machineRef(BREAKER)} ${each}`]],
     ]);
+  }
+});
+
+const NO_HANDS: LandHands = {
+  clear: () => false,
+  buy: () => false,
+  fell: () => false,
+  refuse: () => undefined,
+};
+
+test("slowed machine, dirty machine, plot, and redwood cards explain smog clearly and link to the plot", async () => {
+  const y = workings(6);
+  pylons(y);
+  const corner = y.land.plots.find((p) => p.plot === WORKINGS);
+  const [x, z] = [(corner?.x ?? 0) + 1, (corner?.y ?? 0) + 10];
+  expect(build(y, BREAKER, x, z, 0, Infinity).ok).toBe(true);
+  expect(build(y, STUDY, x + 3, z, 0, Infinity).ok).toBe(true);
+  const n = y.land.plots.findIndex((p) => p.plot === WORKINGS);
+  setLevel(y, n, 2000);
+  await opened(y, 1_000);
+
+  // Dirty machine dock card shows a Smog stat explaining the rule.
+  const stats: { label: string; value: string; hint?: string }[] = [];
+  machineRates(stats, BREAKER, 1, null);
+  expect(stats.find((s) => s.label === "Smog")?.value).toBe("100 /min");
+  expect(stats.find((s) => s.label === "Smog")?.hint).toContain("Ground clears 300 /min");
+
+  // Standing slowed breaker card shows its smog rate, balance, counterplay, and a clickable plot link.
+  const standing = printOf(tileRef(at(S.world, x, z)));
+  expect(standing?.card === "standing" && standing.smog?.plot).toBe(WORKINGS);
+  if (standing?.card !== "standing") throw new Error("no standing print");
+  const liveStats = standingSmogStats([], standing.smog);
+  expect(liveStats.find((s) => typeof s !== "string" && s.label === "Smog")).toEqual({
+    label: "Smog",
+    value: "50 /min",
+    ref: plotRef(WORKINGS),
+  });
+  const smogSec = standingSmogSections(standing.smog)[0];
+  expect(smogSec?.s).toBe("says");
+  if (smogSec?.s === "says") {
+    expect(smogSec.lines[0]?.text).toContain("Smog 2,000 of 3,000");
+    expect(smogSec.lines[0]?.refs).toEqual([plotRef(WORKINGS)]);
+    expect(smogSec.lines[1]?.text).toContain("Smog stays on its own plot");
+  }
+
+  // Even a clean machine on a smoky plot shows the smog balance, counterplay, and plot link.
+  const cleanStanding = printOf(tileRef(at(S.world, x + 3, z)));
+  expect(cleanStanding?.card === "standing" && cleanStanding.smog?.makes).toBeNull();
+  if (cleanStanding?.card !== "standing") throw new Error("no clean standing print");
+  const cleanSec = standingSmogSections(cleanStanding.smog)[0];
+  expect(cleanSec?.s === "says" && cleanSec.lines[0]?.refs).toEqual([plotRef(WORKINGS)]);
+
+  // Owned plot card lists thresholds, counterplay, and dirty kinds standing on the plot.
+  const plotP = plotPrint("workings");
+  expect(plotP.smogDetail?.steps).toContain("1,000 (75%)");
+  expect(plotP.smogDetail?.sources).toEqual([{ kind: BREAKER, count: 1, rate: "50 /min" }]);
+
+  // Redwood on own plot warns before felling that it removes smog clearing.
+  const tree = S.world.land.trees.find((tiles) => S.world.land.plot[tiles[0] ?? 0] === n)?.[0] ?? -1;
+  const treeP = printOf(tileRef(tree));
+  if (treeP?.card !== "ground") throw new Error("no redwood print");
+
+  // Full DOM card assembly (plotCard, groundCard) with the kit's stand-in page.
+  const page = aPage();
+  try {
+    const plotDesc = plotCard(plotP, NO_HANDS);
+    expect(plotDesc.rows?.find((r) => r.label === "Making smog here")?.things[0]).toMatchObject({
+      ref: machineRef(BREAKER),
+      name: "Breaker",
+    });
+    const treeDesc = groundCard(treeP, NO_HANDS);
+    expect(treeDesc.actions?.[0]?.about).toContain("removes its smog clearing");
+  } finally {
+    page.done();
   }
 });
