@@ -40,7 +40,7 @@ import {
   SPANS,
   STUDIES,
 } from "./tables.ts";
-import { at, type Dir, ground, kindAt } from "./tiles.ts";
+import { at, type Dir, ground } from "./tiles.ts";
 import { KIT } from "./wire.ts";
 import {
   changed,
@@ -80,6 +80,8 @@ export interface Lay {
   readonly grade?: number;
   readonly span?: number;
   readonly right?: boolean;
+  /** For a tunnel's far mouth when pasted or stood from a blueprint/copy: 0 ahead, 1 left, 2 right. */
+  readonly far?: 0 | 1 | 2;
   /** Pasting a blueprint or copy (`stand` without `joins`): an identical tunnel may stand over itself so carried items clear. */
   readonly paste?: boolean;
 }
@@ -296,17 +298,32 @@ export function clearCarrier(y: Yard, i: number): void {
 /** How many pieces stand that the yard's cart stops limit (`KindDef.most`). */
 export const stops = (y: Yard): number => y.kind.reduce((n, k) => (MOST[k] === "stops" ? n + 1 : n), 0);
 
-/** Whether what stands on a tile can be turned: anything but what its kind keeps fast (the depot, a tunnel). */
+/** Whether tile `i` is a tunnel's far mouth. */
+const farMouthAt = (y: Yard, i: number): boolean => i >= 0 && SPANS[y.kind[i] ?? NONE] === 1 && (y.span[i] ?? 0) < 0;
+
+/** Whether what stands on a tile can be turned: anything not kept fast, or a tunnel's far mouth once wide mouths are unlocked. */
 export function turnable(y: Yard, x: number, z: number): boolean {
-  const there = kindAt(y, x, z);
-  return there !== NONE && FAST[there] !== 1;
+  const i = at(y, x, z);
+  const there = i < 0 ? NONE : (y.kind[i] ?? NONE);
+  if (there === NONE) return false;
+  if (FAST[there] !== 1) return true;
+  return farMouthAt(y, i) && y.open.mouths;
 }
 
-/** Turns something to face another way, whichever of its tiles is named: one of more than one tile only where it fits turned. Costs nothing. */
+/** Turns something to face another way, whichever of its tiles is named: one of more than one tile only where it fits turned; a tunnel's far mouth to ahead, left or right of its axis. Costs nothing. */
 export function turn(y: Yard, x: number, z: number, d: Dir): boolean {
   if (!turnable(y, x, z)) return false;
   const i = pieceOf(y, at(y, x, z));
   const k = y.kind[i] ?? NONE;
+  if (farMouthAt(y, i)) {
+    const axis = (y.dir[i] ?? 0) & 3;
+    if (d === ((axis + 2) & 3)) return false;
+    const first = d === axis ? 0 : d === ((axis + 3) & 3) ? 2 : 3;
+    if ((y.first[i] ?? 0) === first) return true;
+    y.first[i] = first;
+    changed(y);
+    return true;
+  }
   if (y.dir[i] === d) return true;
   if (!isKind(k) || covers(y, k, i, d, i) !== null) return false;
   face(y, i, d);

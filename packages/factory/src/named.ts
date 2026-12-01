@@ -42,6 +42,7 @@ import {
   NONE,
   plotNamed,
   SPAN_MOST,
+  SPANS,
   TOP,
 } from "./tables.ts";
 import { PIECE_BYTES, type Yard } from "./yard.ts";
@@ -219,6 +220,32 @@ function hasCarrierAt4(y: Yard, rec: Rec): boolean {
   if (!y.history.some((e) => e.grade >= 4)) return false;
   return historyNamed(rec.history, y.land.w * y.land.h).some(
     (p) => p !== NEWER && CARRIES[p.kind] === 1 && (p.grade ?? 1) >= 4,
+  );
+}
+
+const isTurnedWays = (ways: number | undefined): boolean => (((ways ?? 0) >> 3) & 3) > 1;
+
+function hasTurnedBlueprint(y: Yard): boolean {
+  for (const b of y.blueprints) {
+    const bp = b?.pieces;
+    if (!bp) continue;
+    for (let at = 0; at + PIECE_BYTES <= bp.length; at += PIECE_BYTES)
+      if (SPANS[bp[at] ?? NONE] === 1 && isTurnedWays(bp[at + 8])) return true;
+  }
+  return false;
+}
+
+/**
+ * Whether a yard requires version 15 (`MOUTHS`): any tunnel with a sideways far mouth (left or
+ * right) standing in the yard, kept in a blueprint or plan of the whole yard, or in an Undo entry.
+ */
+export function needsMouths(y: Yard, rec: Rec): boolean {
+  for (let i = 0; i < y.kind.length; i++)
+    if (SPANS[y.kind[i] ?? NONE] === 1 && (y.span[i] ?? 0) < 0 && (y.first[i] ?? 0) > 1) return true;
+  if (hasTurnedBlueprint(y)) return true;
+  if (y.history.length === 0) return false;
+  return historyNamed(rec.history, y.land.w * y.land.h).some(
+    (p) => p !== NEWER && SPANS[p.kind] === 1 && isTurnedWays(p.ways),
   );
 }
 

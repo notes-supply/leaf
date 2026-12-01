@@ -17,7 +17,7 @@ import {
   SPANS,
   SPLITTER,
 } from "../tables.ts";
-import { ahead, otherMouth, WAY_TURN, wayIn } from "../tiles.ts";
+import { ahead, farDir, farInDir, farInTile, farOut, otherMouth, WAY_TURN, wayIn } from "../tiles.ts";
 import { holderOf, take, tunnelOf, type Wire, type Yard } from "../yard.ts";
 import { handIntoSegment } from "./line.ts";
 import {
@@ -100,8 +100,9 @@ function routeJunction(
     del.hand(y, to, n, side, over, v, fromWait, wire, depth);
     return true;
   }
-  const to = ahead(y, i);
-  const side = (d + 2) & 3;
+  const outDir = SPANS[k] === 1 && (y.span[i] ?? 0) < 0 ? farDir(y, i) : d;
+  const to = toward(y.land, i, outDir);
+  const side = (outDir + 2) & 3;
   if (!del.accepts(y, to, n, side, wire)) return false;
   del.hand(y, to, n, side, over, v, fromWait, wire, depth);
   return true;
@@ -267,6 +268,7 @@ function feedsTarget(y: Yard, i: number, k: number, to: number, del: Delivery): 
     if (n === NONE) return false;
     return del.wayOut(y, i, n === y.set[i] ? sortWay(y, i) : 0) === to;
   }
+  if (SPANS[k] === 1) return (y.span[i] ?? 0) < 0 && farOut(y, i) === to;
   return ahead(y, i) === to;
 }
 
@@ -359,27 +361,46 @@ function pullFromSegment(
   return false;
 }
 
+function takeTunnelSlot(
+  y: Yard,
+  wayInTile: number,
+  src: number,
+  at: number,
+  span: number,
+  idx: number,
+  dst: number,
+  side: number,
+  n: number,
+  v: number,
+  turns: boolean,
+  wire: Wire,
+  del: Delivery,
+): boolean {
+  if (tunnelProg(y, wayInTile, src, at, span, idx) < ACROSS || !del.accepts(y, dst, n, side, wire)) return false;
+  clearTunnelSlot(y, wayInTile, src, at, span, idx);
+  del.hand(y, dst, n, side, 0, v, true, wire, 0);
+  wire.waiting[src] = 0;
+  if (turns) del.roomBeside(y, src, wire.waiting);
+  if (idx === 0) del.roomBeside(y, wayInTile, wire.waiting);
+  return true;
+}
+
 function pullFromTunnel(y: Yard, src: number, dst: number, side: number, wire: Wire, del: Delivery): boolean {
-  if ((y.span[src] ?? 0) >= 0 || ahead(y, src) !== dst) return false;
+  if ((y.span[src] ?? 0) >= 0 || farOut(y, src) !== dst) return false;
   const wayInTile = otherMouth(y, src);
-  if (wayInTile < 0) return false;
-  const span = y.span[wayInTile] ?? 0;
-  const tRow = tunnelOf(y, wayInTile);
+  const span = wayInTile >= 0 ? (y.span[wayInTile] ?? 0) : 0;
+  const tRow = wayInTile >= 0 ? tunnelOf(y, wayInTile) : -1;
   if (span <= 0 || tRow < 0) return false;
+  const turns = wire.tunnelTurns[tRow] === 1;
   const v = CARRY[y.grade[src] ?? 0] ?? 0;
   const at = tRow * SPAN_MOST;
   const total = span + 2;
-  const lim = Math.min(total, Math.max(1, Math.floor(v / ACROSS)));
+  // When a far mouth takes turns with its sides, it is a single-tile merge: never reach past it underground.
+  const lim = turns ? 1 : Math.min(total, Math.max(1, Math.floor(v / ACROSS)));
   for (let d = 0; d < lim; d++) {
     const idx = total - 1 - d;
     const n = tunnelItem(y, wayInTile, src, at, span, idx);
-    if (n === NONE) continue;
-    if (tunnelProg(y, wayInTile, src, at, span, idx) < ACROSS || !del.accepts(y, dst, n, side, wire)) return false;
-    clearTunnelSlot(y, wayInTile, src, at, span, idx);
-    del.hand(y, dst, n, side, 0, v, true, wire, 0);
-    wire.waiting[src] = 0;
-    if (idx === 0) del.roomBeside(y, wayInTile, wire.waiting);
-    return true;
+    if (n !== NONE) return takeTunnelSlot(y, wayInTile, src, at, span, idx, dst, side, n, v, turns, wire, del);
   }
   return false;
 }
@@ -456,7 +477,7 @@ function pullOneWaiting(y: Yard, src: number, dst: number, side: number, wire: W
 }
 
 function mergeSource(y: Yard, j: number, s: number, isSplitter: boolean): number {
-  if (!isSplitter) return wayIn(y, j, s);
+  if (!isSplitter) return (y.span[j] ?? 0) < 0 ? farInTile(y, j, s) : wayIn(y, j, s);
   if (s === 0) return wayIn(y, j, 0);
   const way = s - 1;
   return (((y.ins[j] ?? 0) >> way) & 1) === 1 ? toward(y.land, j, (y.dir[j] ?? 0) + (WAY_TURN[way] ?? 0)) : -1;
@@ -464,7 +485,8 @@ function mergeSource(y: Yard, j: number, s: number, isSplitter: boolean): number
 
 function mergeSide(y: Yard, j: number, s: number, isSplitter: boolean): number {
   const d = y.dir[j] ?? 0;
-  if (!isSplitter) return s === 0 ? (d + 2) & 3 : s === 1 ? (d + 3) & 3 : (d + 1) & 3;
+  if (!isSplitter)
+    return (y.span[j] ?? 0) < 0 ? farInDir(y, j, s) : s === 0 ? (d + 2) & 3 : s === 1 ? (d + 3) & 3 : (d + 1) & 3;
   return s === 0 ? (d + 2) & 3 : (d + (WAY_TURN[s - 1] ?? 0)) & 3;
 }
 

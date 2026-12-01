@@ -2,11 +2,11 @@
  * A splitter's own part of its card: its three ways out round its picture, as they lie in the yard,
  * each a button that moves it on a step (`ways.ts`).
  */
-import { type Dir, LEFT, RIGHT, SPLITTER } from "@sequoia-leaf/factory";
+import { BACK, type Dir, LEFT, RIGHT, SPLITTER } from "@sequoia-leaf/factory";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-import { beltTile, gradedTop, woodOf } from "../art/belts.ts";
+import { beltTile, gradedTop, hoodOf, woodOf } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
 import { FLAG_AT } from "../art/machines.ts";
 import { pic } from "./parts.ts";
@@ -69,6 +69,51 @@ export function splitterWays(
       press ? "button" : "span",
       `k-btn ${look}`,
       press ? { ...named, type: "button", onclick: () => press(k) } : named,
+      state,
+    );
+    way.style.gridArea = SIDES[side] ?? "";
+    box.append(way);
+  });
+  box.append(pic(tile, 3));
+  return box;
+}
+
+/** A tunnel's far mouth's output way (once wide mouths are unlocked), as its card shows it: its belt arms, axis, output way and paint. */
+export interface FarOutPrint {
+  readonly arms: number;
+  readonly dir: Dir;
+  readonly out: Dir;
+  readonly tint: number;
+}
+
+/**
+ * A tunnel's far mouth's three open sides round its picture, at its grade: the active way out
+ * says "Out", and the other two say "In" (wood when fed, slate when empty). Pressing either other
+ * side turns the far mouth to send that way. A visitor (`press` null) sees the same with nothing to press.
+ */
+export function farOutWays(
+  art: Art,
+  grade: number,
+  farOut: FarOutPrint,
+  press: ((dir: Dir) => void) | null,
+): HTMLElement {
+  const box = el("div", "ways");
+  const d = farOut.dir;
+  const shared = beltTile(farOut.arms, farOut.out, 5, woodOf(grade), farOut.tint);
+  const hood = art.m.hood[hoodOf(grade)]?.[BACK[d]];
+  const { c: tile, g } = makeCanvas(18, 20);
+  g.drawImage(shared, 1, 3);
+  if (hood) g.drawImage(hood.c, 0, 0);
+  ([d, LEFT[d], RIGHT[d]] as const).forEach((side, k) => {
+    const active = side === farOut.out;
+    const fed = ((farOut.arms >> (side * 2)) & 3) === 1;
+    const state = active ? "Out" : "In";
+    const look = active ? "" : fed ? "wood" : "slate";
+    const named = { "aria-label": `${["Ahead", "Left", "Right"][k]}: ${state}` };
+    const way = el(
+      press ? "button" : "span",
+      `k-btn ${look}`,
+      press ? { ...named, type: "button", onclick: () => press(side) } : named,
       state,
     );
     way.style.gridArea = SIDES[side] ?? "";
