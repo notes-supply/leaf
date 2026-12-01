@@ -130,10 +130,10 @@ type Ramp = readonly [lo: string, mid: string, hi: string];
 const BRASS: Ramp = ["#8a5a22", "#c9923c", "#f6cf7a"];
 /** The five tiers' metals: stone, jade, sapphire, amethyst, gold. */
 const TIERS = [
-  ["#565267", "#8d899f", "#cfcbdc"],
-  ["#2c7a3a", "#4dbb58", "#a4f585"],
-  ["#2859a6", "#3d97ee", "#93d6ff"],
-  ["#7a2ba3", "#b957e6", "#eaa6ff"],
+  ["#393e50", "#5a6178", "#858ea8"],
+  ["#1e523a", "#2f805a", "#55b382"],
+  ["#1e497d", "#2f72bd", "#5ea3e6"],
+  ["#6d2591", "#a649cf", "#d68ef2"],
   ["#a9641a", "#f2ab2e", "#ffe27c"],
 ] as const satisfies readonly Ramp[];
 /** The jewels on the crests over the third, fourth and fifth tiers. */
@@ -599,6 +599,7 @@ const ICONS: Readonly<Record<string, readonly string[]>> = {
     "....oooo....",
   ],
   acorn: ACORN,
+  "acorn-sm": ["...bb...", ".BBBBBB.", "BnBnBnBB", ".oyyyyo.", ".oyYyyo.", ".oyyyyo.", "..oyyo..", "...oo..."],
   close: [
     "ww......ww",
     "www....www",

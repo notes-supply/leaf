@@ -81,10 +81,10 @@
   /* How long the ropes are that a sign in the top bar hangs on. */
   --k-hang: calc(var(--u) * 6);
   /* The tiers, as their frames are: stone, jade, sapphire, amethyst, gold. */
-  --k-tier-1: #cfcbdc;
-  --k-tier-2: #6fe06f;
-  --k-tier-3: #5ab4ff;
-  --k-tier-4: #dd7cff;
+  --k-tier-1: #8f97ad;
+  --k-tier-2: #49b078;
+  --k-tier-3: #539ce0;
+  --k-tier-4: #cf74ed;
   --k-tier-5: #ffc83d;
 }
 @media (min-width: 1800px) and (min-height: 940px) {
@@ -432,12 +432,7 @@ button.k-plaque:active {
   box-sizing: border-box;
   border: calc(var(--u) * var(--k-fw)) solid transparent;
   border-image: none;
-  background: var(
-      --k-fill,
-      radial-gradient(120% 50% at 50% 0, color-mix(in srgb, var(--k-tier) 30%, transparent), transparent 75%)
-        var(--k-plum)
-    )
-    padding-box;
+  background: var(--k-fill, color-mix(in srgb, var(--k-tier) 4%, var(--k-plum))) padding-box;
 }
 [class*="k-tier-"]::after {
   content: "";
