@@ -72,7 +72,7 @@ export * from "./status.ts";
 export * from "./tables.ts";
 export { step } from "./tick.ts";
 export * from "./unlocks.ts";
-export { placeYard, saveYard, type YardPlan, yardPlan, yardRefusal } from "./whole.ts";
+export { anyCarrying, placeYard, saveYard, type YardPlan, yardPlan, yardRefusal } from "./whole.ts";
 export { type KindGives, type KindPower, type PowerSummary, powerSummary } from "./supply.ts";
 export * from "./tiles.ts";
 export {

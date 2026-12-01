@@ -11,6 +11,7 @@
  * why at once and asks nothing.
  */
 import {
+  anyCarrying,
   blueprintCode,
   blueprintRefusal,
   cleanCode,
@@ -99,6 +100,13 @@ export function piecesInHand(g: Pick<Group, "as" | "tiles">): Piece[] {
  * those it would take up, and the rules' reason it cannot be put back now (with the purse as it is),
  * or none, and its net price. It is aimed at the depot, wherever the pointer is.
  */
+/** Whether a matching whole-yard aim's carrier state flipped since it was last checked on an earlier tick. */
+export function matchingYardChanged(a: Aim): boolean {
+  if (a.tick === undefined || a.tick === S.world.tick) return false;
+  a.tick = S.world.tick;
+  return a.carrying !== anyCarrying(S.world);
+}
+
 export function aimYard(g: Group): HandEvent {
   const w = S.world;
   const print = typeof g.as === "number" ? w.blueprints[g.as] : null;
@@ -106,7 +114,18 @@ export function aimYard(g: Group): HandEvent {
   const purse = coins();
   const [x, y] = w.land.depot;
   const why = plan ? yardRefusal(w, plan, purse) : "There is no blueprint there";
-  const aim: Aim = { x, y, why, cost: plan?.price ?? 0, far: -1, yard: w, rev: w.rev, coins: purse };
+  const same = plan !== null && plan.up.length === 0 && plan.stood.length === 0;
+  const aim: Aim = {
+    x,
+    y,
+    why,
+    cost: plan?.price ?? 0,
+    far: -1,
+    yard: w,
+    rev: w.rev,
+    coins: purse,
+    ...(same ? { tick: w.tick, carrying: anyCarrying(w) } : {}),
+  };
   const group = { ...g, tiles: plan?.tiles ?? [], at: [...(plan?.stood ?? [])], why: [...(plan?.why ?? [])] };
   return { do: "group", group, aim };
 }
@@ -146,8 +165,10 @@ export const pressWords = (cost: number): string => (cost < 0 ? `+${whole(-cost)
  */
 export function pressYard(): boolean {
   const g = groupOf(S.hand);
+  if (!g || typeof g.as !== "number") return false;
+  if (S.aim?.tick !== undefined && S.aim.carrying !== anyCarrying(S.world)) go(aimYard(g));
   const aim = S.aim;
-  if (!g || typeof g.as !== "number" || !aim) return false;
+  if (!aim) return false;
   if (aim.why !== null) return no(aim.why);
   // Pressed on the dock's Place, or by a tap on the yard: two in a row.
   if (!tappedTwice(handSession(), placeKey(g.as, aim.cost), toolHooks.changed)) return false;
