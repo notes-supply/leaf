@@ -163,6 +163,41 @@ function withHand(fn: (hand: HTMLElement) => void): void {
   }
 }
 
+interface RectOp {
+  readonly fill: string;
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+/** Captures `fillRect` calls on canvases created while `fn` runs, returning the drawn rects. */
+function captureRects(fn: () => void): RectOp[] {
+  const ops: RectOp[] = [];
+  const createEl = document.createElement.bind(document);
+  Object.assign(document, {
+    createElement: (tag: string) => {
+      const node = createEl(tag);
+      if (tag === "canvas") {
+        const pen = {
+          fillStyle: "",
+          fillRect(x: number, y: number, w: number, h: number): void {
+            ops.push({ fill: pen.fillStyle, x, y, w, h });
+          },
+        };
+        Object.assign(node, { getContext: () => pen });
+      }
+      return node;
+    },
+  });
+  try {
+    fn();
+  } finally {
+    Object.assign(document, { createElement: createEl });
+  }
+  return ops;
+}
+
 test("blueprint thumbnails stay bounded to the fixed well for tiny, large and whole-yard plans", () => {
   const y = create({ seed: 5, tier: 6 });
   const [dx, dy] = y.land.depot;
@@ -181,6 +216,18 @@ test("blueprint thumbnails stay bounded to the fixed well for tiny, large and wh
       expect(c.width).toBeLessThanOrEqual(THUMB_MAX_W + 2);
       expect(c.height).toBeLessThanOrEqual(THUMB_MAX_H + 2);
     }
+
+    // Saved pieces next to the depot are painted over the depot marker rather than erased by it.
+    const distantOnly = captureRects(() => {
+      thumb([pieceAt(y.land.w - 2, dy)], y.land);
+    });
+    const nearAndDistant = captureRects(() => {
+      thumb([pieceAt(dx + 2, dy), pieceAt(y.land.w - 2, dy)], y.land);
+    });
+    // Background, depot, then pieces: near piece is drawn after depot so depot never covers it.
+    expect(nearAndDistant.length).toBe(distantOnly.length + 1);
+    expect(nearAndDistant.at(-2)?.fill).toBe(nearAndDistant.at(-1)?.fill);
+    expect(nearAndDistant[1]?.fill).not.toBe(nearAndDistant.at(-1)?.fill);
   });
 });
 
@@ -210,8 +257,8 @@ test("Select draws header, pinned end buttons, actions row and uniform blueprint
 
   withHand((hand) => {
     drawHand(handPrint());
-    // Direct children: .say first, .acts.end second (pinned top-right), .body third.
-    expect([...hand.childNodes].map(classOf)).toEqual(["say", "acts end", "body"]);
+    // Direct children: .say first, .body second (left-to-right desktop tab order), .acts.end last.
+    expect([...hand.childNodes].map(classOf)).toEqual(["say", "body", "acts end"]);
     const body = hand.querySelector(".body");
     if (!(body instanceof HTMLElement)) throw new Error("missing .body");
     expect([...body.childNodes].map(classOf)).toEqual(["row", "places"]);

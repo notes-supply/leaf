@@ -536,6 +536,12 @@ function rowGroups(p: HandPrint): HTMLElement[] {
   return out;
 }
 
+function keepAskingInView(hand: HTMLElement): void {
+  const target = hand.querySelector(".place.asking");
+  if (target && typeof target.scrollIntoView === "function")
+    target.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
 /** The line over the dock, drawn from its print alone. */
 export function drawHand(p: HandPrint): void {
   const hand = $("hand");
@@ -551,13 +557,14 @@ export function drawHand(p: HandPrint): void {
   const endKids = endButtons(p);
   const ends = endKids.length > 0 ? el("div", "acts end", {}, ...endKids) : null;
   const kids: HTMLElement[] = [el("span", p.line.bad ? "say bad" : "say", { text: p.line.text })];
-  if (ends) kids.push(ends);
   if (body) kids.push(body);
+  if (ends) kids.push(ends);
   hand.replaceChildren(...kids);
   if (body) body.scrollLeft = bodyScroll;
   const gradesEl = hand.querySelector(".grades");
   if (gradesEl) gradesEl.scrollLeft = gradesScroll;
   if (places) places.scrollLeft = placesScroll;
+  keepAskingInView(hand);
   hand.classList.toggle("building", p.building);
   // With nothing to say and no button, the line is not drawn, but it keeps its place: what measures it
   // (the card's floor, the yard's inset) measures the same, so nothing moves when it comes back.

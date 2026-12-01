@@ -51,13 +51,6 @@ export function thumb(pieces: readonly Piece[], land: Land | null = null): HTMLC
   g.fillRect(0, 0, c.width, c.height);
   const px = (tx: number): number => 1 + Math.min(tw - dot, Math.max(0, Math.floor(((tx - box.x) * tw) / box.w)));
   const py = (ty: number): number => 1 + Math.min(th - dot, Math.max(0, Math.floor(((ty - box.y) * th) / box.h)));
-  for (const p of pieces) {
-    g.fillStyle = pageOf(p.kind)?.dot ?? "#cbb894";
-    g.fillRect(px(p.x), py(p.y), dot, dot);
-    if (SPANS[p.kind] === 1) {
-      g.fillRect(px(p.x + DX[p.dir] * (p.span + 1)), py(p.y + DY[p.dir] * (p.span + 1)), dot, dot);
-    }
-  }
   if (land) {
     const [dx, dy] = land.depot;
     const x0 = px(dx - 1);
@@ -66,6 +59,13 @@ export function thumb(pieces: readonly Piece[], land: Land | null = null): HTMLC
     const dh = Math.max(2, py(dy + 1) + dot - y0);
     g.fillStyle = GOLD[2];
     g.fillRect(x0, y0, Math.min(dw, c.width - 1 - x0), Math.min(dh, c.height - 1 - y0));
+  }
+  for (const p of pieces) {
+    g.fillStyle = pageOf(p.kind)?.dot ?? "#cbb894";
+    g.fillRect(px(p.x), py(p.y), dot, dot);
+    if (SPANS[p.kind] === 1) {
+      g.fillRect(px(p.x + DX[p.dir] * (p.span + 1)), py(p.y + DY[p.dir] * (p.span + 1)), dot, dot);
+    }
   }
   return shown(c, 0.5);
 }

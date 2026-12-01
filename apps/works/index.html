@@ -713,6 +713,7 @@
         min-height: calc(var(--u) * 20);
         display: flex;
         align-items: center;
+        contain: inline-size;
       }
       #hand > .body {
         display: contents;
@@ -1493,8 +1494,8 @@
           overflow-x: auto;
           overscroll-behavior-x: contain;
           scrollbar-width: none;
-          padding-block: calc(var(--u) * 2);
-          margin-block: calc(var(--u) * -2);
+          padding-block: var(--u);
+          margin-block: calc(var(--u) * -1);
         }
         #hand .grades > button,
         #hand .tints > button {
@@ -1509,8 +1510,8 @@
           overscroll-behavior-x: contain;
           scroll-snap-type: x proximity;
           scrollbar-width: none;
-          padding: calc(var(--u) * 2) var(--u) calc(var(--u) * 3);
-          margin: calc(var(--u) * -2) calc(var(--u) * -1) calc(var(--u) * -3);
+          padding: var(--u);
+          margin: calc(var(--u) * -1);
         }
         #hand .places > .place {
           flex: 0 0 calc(var(--u) * 70);
@@ -1746,7 +1747,7 @@
           max-height: calc(100dvh - var(--toph, 52px) - var(--dockh, 72px) - var(--bottom) - var(--u) * 8);
           overflow-y: auto;
           overscroll-behavior: contain;
-          padding: var(--u) calc(var(--u) * 2) var(--u) calc(var(--u) * 3);
+          padding: calc(var(--u) * 2) calc(var(--u) * 2) calc(var(--u) * 2) calc(var(--u) * 3);
         }
         /* A panel beside the yard stops short of the books, which stay there to switch between panels. */
         #panel:not(.full) {
@@ -1798,8 +1799,8 @@
           overflow-x: auto;
           overscroll-behavior-x: contain;
           scrollbar-width: none;
-          padding: calc(var(--u) * 2) var(--u) calc(var(--u) * 3);
-          margin: calc(var(--u) * -2) calc(var(--u) * -1) calc(var(--u) * -3);
+          padding: var(--u);
+          margin: calc(var(--u) * -1);
         }
         #hand .row,
         #hand:has(.places) .row,

@@ -12,7 +12,7 @@
       "points": [
         "Whole-yard blueprint previews no longer balloon to cover the yard on phones. They now zoom in around your built layout and sit inside the same compact card as area blueprints and empty slots.",
         "On phones, Undo and Close now stay pinned in the top corner of the Select bar, actions line up cleanly below, and blueprint slots scroll smoothly in one row.",
-        "On desktop and wide screens, blueprint cards line up cleanly in a uniform row or grid matching the toolbar width."
+        "On desktop and wide screens, blueprint cards line up cleanly in a uniform row or grid."
       ]
     }
   ]
