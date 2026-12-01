@@ -175,24 +175,25 @@ describe("signing in to the raid in a Discord call", () => {
     expect(returning.status).toBe(200);
     expect(await returning.json()).toEqual({ client_id: CLIENT, site: ORIGIN, discord_id: "200000000000000001" });
 
-    // Same-account renewal keeps the prior session valid during cookie commit; switching accounts ends it immediately.
+    // Same-account renewal rotates the token and revokes the replaced one so no orphaned token survives sign-out or switch.
     const renewed = await app.request("/v1/activity/sign-in", {
       method: "POST",
       headers: { Origin: FRAME, Cookie: `__Host-leaf_session=${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ code: codeFor(1) }),
     });
     expect(renewed.status).toBe(200);
-    const stillValid = await app.request("/v1/activity", { headers: { Cookie: `__Host-leaf_session=${token}` } });
-    expect(await stillValid.json()).toEqual({ client_id: CLIENT, site: ORIGIN, discord_id: "200000000000000001" });
+    const renewedToken = sessionCookie(renewed).value;
+    const oldAfterRenew = await app.request("/v1/activity", { headers: { Cookie: `__Host-leaf_session=${token}` } });
+    expect(await oldAfterRenew.json()).toEqual({ client_id: CLIENT, site: ORIGIN, discord_id: null });
 
-    // Switching accounts inside the same frame ends the previous Leaf session row.
+    // Switching accounts using the renewed cookie ends the renewed Leaf session row.
     const switched = await app.request("/v1/activity/sign-in", {
       method: "POST",
-      headers: { Origin: FRAME, Cookie: `__Host-leaf_session=${token}`, "Content-Type": "application/json" },
+      headers: { Origin: FRAME, Cookie: `__Host-leaf_session=${renewedToken}`, "Content-Type": "application/json" },
       body: JSON.stringify({ code: codeFor(2) }),
     });
     expect(switched.status).toBe(200);
-    const oldHello = await app.request("/v1/activity", { headers: { Cookie: `__Host-leaf_session=${token}` } });
+    const oldHello = await app.request("/v1/activity", { headers: { Cookie: `__Host-leaf_session=${renewedToken}` } });
     expect(await oldHello.json()).toEqual({ client_id: CLIENT, site: ORIGIN, discord_id: null });
 
     // `/v1/game/me?discord_id=...` refuses a session belonging to another Discord account.

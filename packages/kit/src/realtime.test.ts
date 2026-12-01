@@ -1404,6 +1404,10 @@ describe("coming back after a drop", () => {
     last().drop();
     await settle();
     expect(asked()).toBe(2);
+    // Confirmation retry after 250 ms confirms sign-out and stops trying.
+    pass(250);
+    await settle();
+    expect(asked()).toBe(3);
     expect(seen.at(-1)).toBe("signedout");
     const had = made.length;
     pass(60_000);

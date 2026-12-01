@@ -431,9 +431,12 @@ export async function openLeaf(page: Page): Promise<Where | null> {
     restart();
     ({ refused, where } = await startCall(page, true));
   }
-  watchPage(page);
-  // Signed in through Discord and signed out (or mismatched) all the same: stop startup.
-  if (where !== null && !callSignedOut(where)) return where;
+  // Signed in through Discord and signed out (or mismatched) all the same: stop startup without calling watchPage/start() unbound.
+  if (where !== null && !callSignedOut(where)) {
+    watchPage(page);
+    return where;
+  }
+  if (!callTop()) watchPage(page);
   pageCard("Leaf did not open", refused?.words ?? CALL_WORDS.notKept, "Try again", () => outside.reload());
   return null;
 }

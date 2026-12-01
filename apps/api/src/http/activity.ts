@@ -148,13 +148,9 @@ const signIn = Effect.gen(function* () {
   const member = yield* signIns.memberOf(id);
   const token = yield* signIns.begin({ playerId, discord: id, name: username, member, inCall: true }, now);
   const { name, options } = frameCookie(settings.publicOrigin);
-  // Drop a replaced session immediately only when switching Discord accounts; renewing for the same
-  // account lets concurrent tabs finish in-flight checks before the browser commits the new cookie.
+  // Drop any prior Leaf session cookie this frame sent so renewals and account switches leave no orphaned session behind.
   const previous = cookieOf(request.headers["cookie"], name);
-  if (previous !== "") {
-    const prior = yield* signIns.identify(previous, now);
-    if (Option.isSome(prior) && prior.value.discord !== id) yield* signIns.end(previous);
-  }
+  if (previous !== "") yield* signIns.end(previous);
   const answered = HttpServerResponse.jsonUnsafe(
     { access_token: traded.token, discord_id: id },
     { headers: { "cache-control": "no-store" } },

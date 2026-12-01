@@ -57,7 +57,7 @@ import {
 } from "@sequoia-leaf/core";
 
 import { AboutHeard } from "./about.ts";
-import { confirmSignedIn, device, type LetGo, member, stillSignedIn } from "./live.ts";
+import { confirmSignedIn, device, type LetGo, member } from "./live.ts";
 import { type Backoff, backoff, type LiveSocket, outside } from "./net.ts";
 import { Playout, Track } from "./playout.ts";
 import { askAgain, heardAbout, inRoom, letGo } from "./presence.ts";
@@ -681,7 +681,7 @@ export function joinLive(first: string, ears: LiveEars = {}): LiveRoom {
    * or no answer, and it keeps trying.
    */
   async function findOutWhy(): Promise<void> {
-    const check = await stillSignedIn();
+    const check = await confirmSignedIn();
     if (check === "out" || check === "switched") move({ do: "letGo", why: "signedout" });
   }
 
