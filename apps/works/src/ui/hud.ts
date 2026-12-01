@@ -19,6 +19,8 @@ import { faceFor, facesCame } from "@sequoia-leaf/kit/skin.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
+import { bordersAvailable } from "../borders.ts";
+import { isSpark } from "../era.ts";
 import { WORKS_KEYS, type WorksAction } from "../keymap.ts";
 import { S } from "../state.ts";
 import { collect, keepScreen } from "../yard.ts";
@@ -210,11 +212,22 @@ export const booksPrint = () => ({
   tier: tierOpen() ? S.world.open.tier : null,
   research: researchOpen(),
   yard: hasViews(),
+  bordersOn: S.borders,
+  bordersShown: bordersAvailable(S.world),
   // Looked for at most once a second, and not at all in a yard of one plot or in a visit.
   wrong: S.visiting ? 0 : wrongCount(),
   panel: S.panel,
   nudged: S.nudge?.part ?? null,
 });
+
+/** Toggles owned plot borders and corner plates, keeping the choice on this device. */
+export function toggleBorders(): void {
+  if (!bordersAvailable(S.world)) return;
+  S.borders = !S.borders;
+  keepScreen();
+  sfx.tap();
+  refreshHud();
+}
 
 /** A name with a count said after it in words: "Research, 7 to study"; with no count, the name alone. */
 const said = (name: string, n: number, words: string): string => (n > 0 ? `${name}, ${n} ${words}` : name);
@@ -267,6 +280,14 @@ function bookButtons(): () => void {
   });
   tip(yardBtn, () => WORKS_KEYS.titled("The yard", "move"));
   if (!S.visiting) host.append(yardBtn);
+  const bordersBtn = iconButton("wood", yardIcon("borders"), "Plot borders", toggleBorders);
+  bordersBtn.dataset.toggle = "borders";
+  tip(
+    bordersBtn,
+    () => WORKS_KEYS.titled("Plot borders", "borders"),
+    () => (isSpark(S.world) ? "Shows plot edges and each plot's smog balance." : "Shows the edges between your plots."),
+  );
+  host.append(bordersBtn);
   return shows(booksPrint, (p) => {
     set(ordersBtn, p.ready > 0 ? String(p.ready) : null);
     set(tierBtn, p.open > 0 ? String(p.open) : null);
@@ -275,6 +296,11 @@ function bookButtons(): () => void {
     researchBtn.hidden = !p.research;
     depotBtn.hidden = p.yard;
     yardBtn.hidden = !p.yard;
+    bordersBtn.hidden = !p.bordersShown;
+    bordersBtn.classList.toggle("down", p.bordersOn);
+    bordersBtn.classList.toggle("blue", p.bordersOn);
+    bordersBtn.classList.toggle("wood", !p.bordersOn);
+    bordersBtn.setAttribute("aria-pressed", String(p.bordersOn));
     set(yardBtn, p.wrong > 0 ? String(p.wrong) : null);
     const names = bookNames(p, (id) => titles.get(id)?.(p.tier ?? 0) ?? "");
     for (const [id, b] of books) {

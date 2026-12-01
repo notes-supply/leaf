@@ -259,6 +259,8 @@ export const S: {
   nudge: Nudge | null;
   /** The place of the blueprint in hand whose code was just copied, for a moment while it is held (`ui/code.ts`), or -1. */
   copied: number;
+  /** Whether owned plot borders and per-plot smog plates are shown over the yard (`borders.ts`). */
+  borders: boolean;
 } = {
   world: emptyYard(LAND),
   visiting: null,
@@ -308,6 +310,7 @@ export const S: {
   panel: null,
   nudge: null,
   copied: -1,
+  borders: false,
 };
 
 /** Where the piece in hand stands, aimed at a tile: there, but for a tunnel whose way in is set, which stands where it goes in. */

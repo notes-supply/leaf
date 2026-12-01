@@ -224,6 +224,43 @@ describe("smog on a plot", () => {
     const record = { ...JSON.parse(F.encode(y)), smog: { workings: [99999, 3] } };
     expect(F.decode(JSON.stringify(record))?.smog.level[WORKINGS]).toBe(0);
   });
+
+  test("smog words explain sources, thresholds, and counterplay plainly", () => {
+    const y = workings();
+    expect(F.KIND_INFO[F.BREAKER]?.what).toContain("Makes smog on its plot.");
+    expect(F.KIND_INFO[F.kind("still")]?.what).toContain("Makes smog on its plot.");
+    expect(F.KIND_INFO[F.kind("cracker")]?.what).toContain("Makes smog on its plot.");
+    expect(F.smogClearsRate(y, WORKINGS)).toBe(420);
+    expect([1, 2, 3].map((g) => F.machineSmogRate(F.BREAKER, g))).toEqual([100, 150, 200]);
+    expect(F.machineSmogRate(F.BELT, 1)).toBe(0);
+    breakers(y, 2);
+    expect(F.smogSources(y, WORKINGS)).toEqual([{ kind: F.BREAKER, count: 2, rate: 400 }]);
+    expect(F.smogStepsLine()).toBe("Slows machines here at 1,000 (75%), 2,000 (50%) and 3,000 (25%).");
+    expect(F.smogAdvice(false)).not.toContain("fuel");
+    expect(F.smogAdvice(true)).toContain("cleaner fuel");
+    expect(F.smogHint()).toContain("300 /min");
+    expect(F.smogHint()).toContain("120 /min");
+    F.setLevel(y, WORKINGS, 1240);
+    // At step 1 (75% pace), 2 grade III breakers make 300 /min against 420 /min clearing.
+    expect(F.smogBalance(y, WORKINGS)).toBe("Smog 1,240 of 3,000 (making 300 /min, clearing 420 /min).");
+  });
+
+  test("a cold powerhouse reports zero smog until fuelled, then reports its active fuel's rate", () => {
+    const y = workings();
+    learn(y, F.goal("powerhouse"));
+    const [x, z] = [(corner?.x ?? 0) + 1, (corner?.y ?? 0) + 10];
+    must(y, { do: "build", kind: "powerhouse", x, y: z, dir: 0 });
+    const i = F.at(y, x, z);
+    expect([F.smogRate(y, i), F.madeOn(y, WORKINGS), F.smogSources(y, WORKINGS)]).toEqual([0, 0, []]);
+    // Fuelled with pitch (4 smog every 10 ticks = 240 /min), it reports 240 /min.
+    F.put(y.holders, F.holderOf(y, i), F.item("pitch"));
+    F.step(y);
+    expect([F.smogRate(y, i), F.madeOn(y, WORKINGS), F.smogSources(y, WORKINGS)]).toEqual([
+      240,
+      240,
+      [{ kind: F.kind("powerhouse"), count: 1, rate: 240 }],
+    ]);
+  });
 });
 
 const ctx = (now: number): Ctx => ({

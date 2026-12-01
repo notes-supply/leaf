@@ -54,6 +54,7 @@ import { DEPOT as DEPOT_ART, lookOf } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
 import { depotOf, depotWears } from "./art/spark.ts";
 import { aimBox, boxIn, drawnFrom, heldIn, markCovers, pointersOn } from "./big.ts";
+import { overYard, plotWords } from "./borders.ts";
 import { drawPlan, drawPlanMarks, wipePlans } from "./far.ts";
 import { Floor, type Hands, handsNow } from "./floor.ts";
 import { bits, floaters, rings } from "./fx.ts";
@@ -189,9 +190,8 @@ function put(c: HTMLCanvasElement, x: number, y: number, z: number, a = 1, k = 1
   }
   used++;
 }
-const stand = (s: Sprite, x: number, y: number, z: number, a = 1, k = 1): void => {
+const stand = (s: Sprite, x: number, y: number, z: number, a = 1, k = 1): void =>
   put(s.c, x - s.ax * k, y - s.ay * k, z, a, k);
-};
 const farToNear = (p: Draw, q: Draw): number => p.z - q.z;
 
 /**
@@ -641,13 +641,14 @@ export function drawYard(art: Art, now: Moment): void {
     lap("standing");
     lampLayer(f);
     lap("dusk");
+    overYard(g, w, cx, cy, W, H, S.t, S.borders);
     marksLayer(f);
     lap("marks");
   } else {
     // Further out than a screen pixel for each of the yard's, the yard is its plan (`far.ts`), and
     // the dusk is not laid: its layer, as large as the picture was near, is let go of until then.
     on.dusk.release();
-    const [dx, dy] = drawPlan(g, w, L, corner.x, corner.y);
+    const [dx, dy] = drawPlan(g, w, L, corner.x, corner.y, [W, H]);
     lap("plan");
     drawPlanMarks(g, w, dx, dy);
     lap("marks");
@@ -1080,9 +1081,7 @@ function plate(ctx: Ctx, text: string, x: number, y: number, px: number, colour:
   ctx.fillRect(left, top, w, h);
   ctx.fillStyle = SKY[2];
   ctx.fillRect(left, top, w, px);
-  lines.forEach((line, n) => {
-    write(ctx, line, left + 4 * px, top + (3 + n * 11) * px, { px, colour, shadow: false });
-  });
+  lines.forEach((line, n) => write(ctx, line, left + 4 * px, top + (3 + n * 11) * px, { px, colour, shadow: false }));
 }
 
 /** What the words' canvas shows, as a line that changes when any of it does; and each thing on it, to be written. */
@@ -1099,8 +1098,8 @@ export function drawWords(ctx: Ctx, px: number, clear: number): void {
   const cx = eyeX();
   const cy = eyeY();
   const wide = ctx.canvas.width;
-  let key = String(lost);
   todo.length = 0;
+  let key = `${lost}${plotWords(ctx, S.world, cx, cy, z, px, S.borders, todo)}`;
 
   for (const a of walkers) {
     if (!a.say) continue;

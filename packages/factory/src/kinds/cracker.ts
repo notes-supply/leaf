@@ -27,7 +27,7 @@ export const cracker = kind({
     draw: 30,
     gives: 0,
     smog: 1,
-    what: "Makes 1 creosote from 2 pitch, or 1 spirit from 2 creosote.",
+    what: "Makes 1 creosote from 2 pitch, or 1 spirit from 2 creosote. Makes smog on its plot.",
   },
   graded: true,
   holds: true,

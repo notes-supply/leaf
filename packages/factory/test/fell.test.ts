@@ -86,6 +86,16 @@ describe("felling a redwood", () => {
     expect(TILES.map((i) => F.redwoodAt(y, i))).toEqual([true, true, true, true]);
   });
 
+  test("felling wording says each tree after costs 50% more than the last", () => {
+    const expected = "Each one after costs 50% more than the last, rounded down to a whole 100.";
+    const research = F.RESEARCH.find((r) => r.id === "felling");
+    expect(research?.what).toContain(expected);
+    expect(research?.what).not.toContain("half as much again");
+    const perk = F.unlocked({ felling: true })[0];
+    expect(perk?.says).toContain(expected);
+    expect(perk?.says).not.toContain("half as much again");
+  });
+
   test("the first costs 1,000 Coins and frees every tile of it: a belt is then built on each", () => {
     const y = meadow();
     for (const i of TILES)
