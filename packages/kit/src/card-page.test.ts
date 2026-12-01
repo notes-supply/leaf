@@ -153,4 +153,51 @@ describe("a card drawn again", () => {
     expect(cards(page.body)).toEqual([]);
     expect(deck.open).toBeNull();
   });
+  test("restores keyboard focus by data-focus key when button count or order shifts on refresh", () => {
+    const page = shown.page;
+    if (!page) throw new Error("no page");
+    let shifted = false;
+    register("gauge", () => ({
+      name: "Gauge",
+      blocks: [
+        {
+          title: "Ways",
+          body: shifted
+            ? el(
+                "div",
+                "",
+                {},
+                el("button", "", { type: "button", "data-focus": "out-0" }, "Ahead: Out"),
+                el("button", "", { type: "button", "data-focus": "in-3" }, "Left: In"),
+              )
+            : el(
+                "div",
+                "",
+                {},
+                el("button", "", { type: "button", "data-focus": "in-0" }, "Ahead: In"),
+                el("button", "", { type: "button", "data-focus": "out-0" }, "Send ahead"),
+                el("button", "", { type: "button", "data-focus": "out-3" }, "Left: Out"),
+              ),
+        },
+      ],
+    }));
+    pick("gauge:1", 600, 300, 32, 32);
+    const [card] = cards(page.body);
+    if (!card) throw new Error("no card");
+    // Focus "Send ahead" (index 1 in the block, data-focus="out-0").
+    const sendAhead = card.querySelectorAll("button").find((b) => b.getAttribute("data-focus") === "out-0");
+    sendAhead?.focus();
+    expect(document.activeElement?.getAttribute("data-focus")).toBe("out-0");
+    // After refresh, "out-0" moves to index 0 and "in-3" now occupies index 1: focus must stay on "out-0".
+    shifted = true;
+    refresh();
+    expect(document.activeElement?.getAttribute("data-focus")).toBe("out-0");
+    // If a keyed button disappears on refresh, focus does not jump onto an unrelated button by index.
+    const leftIn = card.querySelectorAll("button").find((b) => b.getAttribute("data-focus") === "in-3");
+    leftIn?.focus();
+    shifted = false;
+    refresh();
+    expect(document.activeElement?.getAttribute("data-focus")).toBe("in-3");
+    expect(card.contains(document.activeElement)).toBe(false);
+  });
 });

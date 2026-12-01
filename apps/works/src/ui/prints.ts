@@ -110,7 +110,7 @@ import type { ClearingPrint, GroundPrint, PlotPrint, PlotSmogDetail, StandingSmo
 import { launchPrint } from "./launch.ts";
 import { flowOf, numbersOf, saysNumbers } from "./numbers.ts";
 import { orderRef } from "./refs.ts";
-import type { FarOutPrint, WaysPrint } from "./splitter.ts";
+import type { FarOutPrint, MouthInPrint, WaysPrint } from "./splitter.ts";
 import { given, givenTo, lockOf, needsOf, nextUp, researchOpen, tierOpen } from "./standing.ts";
 
 /** A number read back out of a reference, if it is a whole one. */
@@ -204,16 +204,32 @@ function waysPrint(i: number): WaysPrint {
   };
 }
 
-/** A tunnel's far mouth's output way as its card shows it once wide mouths are unlocked; null for any other piece. */
+/** A tunnel's way-in mouth's four intake sides as its card shows them once wide mouths are unlocked; null for any other piece. */
+function mouthInPrint(i: number, k: Kind): MouthInPrint | null {
+  const w = S.world;
+  if (SPANS[k] !== 1 || (w.span[i] ?? 0) <= 0 || !w.open.mouths) return null;
+  const d = w.dir[i] ?? 0;
+  const shut = w.shut[i] ?? 0;
+  return {
+    arms: layout(w).arms[i] ?? 0,
+    dir: isDir(d) ? d : 0,
+    tint: w.tint[i] ?? 0,
+    open: [((w.ins[i] ?? 0) & 1) === 1, (shut & 2) === 0, (shut & 4) === 0, (shut & 1) === 0],
+  };
+}
+
+/** A tunnel's far mouth's output and intake sides as its card shows them once wide mouths are unlocked; null for any other piece. */
 function farOutPrint(i: number, k: Kind): FarOutPrint | null {
   const w = S.world;
   if (SPANS[k] !== 1 || (w.span[i] ?? 0) >= 0 || !w.open.mouths) return null;
   const d = w.dir[i] ?? 0;
+  const shut = w.shut[i] ?? 0;
   return {
     arms: layout(w).arms[i] ?? 0,
     dir: isDir(d) ? d : 0,
     out: farDir(w, i),
     tint: w.tint[i] ?? 0,
+    shut: [(shut & 1) !== 0, (shut & 2) !== 0, (shut & 4) !== 0],
   };
 }
 
@@ -275,6 +291,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     free: w.free[i] === 1,
     // A piece whose ways out its card presses, a step at a time (a splitter's).
     ways: sets(k, "way") ? waysPrint(i) : null,
+    mouthIn: mouthInPrint(i, k),
     farOut: farOutPrint(i, k),
     mix: mixAt(k, r),
     counted: countedAt(w, i),

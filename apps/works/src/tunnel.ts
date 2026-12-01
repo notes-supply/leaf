@@ -15,6 +15,7 @@ import {
   DX,
   DY,
   farDir,
+  farShutFromBits,
   farWay,
   kindAt,
   NONE,
@@ -32,10 +33,12 @@ import {
 import { num } from "@sequoia-leaf/kit/say.ts";
 
 import { tunnelAct } from "./acts.ts";
+import { TILE } from "./art/belts.ts";
 import { pieceOn } from "./big.ts";
 import { reaches, reachOf } from "./figure/reach.ts";
+import { puff } from "./fx.ts";
 import type { Tile } from "./hand.ts";
-import { aimed, landed, paid, refused } from "./outcome.ts";
+import { aimed, DUST, landed, paid, refused } from "./outcome.ts";
 import { yardSfx } from "./sound.ts";
 import { type Aim, gradeInHand, moveHand, S, toolHooks } from "./state.ts";
 import { beltDir, dirAt, isFarMouth } from "./tiles.ts";
@@ -201,8 +204,29 @@ export const canBendRun = (w: Yard, i: number, dir: Dir): boolean =>
   (w.kind[i] === BELT && dirAt(w, i) !== dir) ||
   (isFarMouth(w, i) && w.open.mouths && dir !== BACK[dirAt(w, i)] && farDir(w, i) !== dir);
 
-/** Whether pasting piece `p` onto a matching standing tunnel on tile `i` changes its far mouth's way out. */
+/** Opens or shuts one intake side (`dir`) of the tunnel mouth on a tile. Says whether it did. */
+export function mouthAt(tx: number, ty: number, dir: Dir, open: boolean): boolean {
+  const { i, x, y } = pieceOn(S.world, tx, ty);
+  const did = i < 0 ? null : doNow({ do: "mouth", x, y, dir, open });
+  if (!did || "refused" in did) {
+    yardSfx.no();
+    return false;
+  }
+  puff(x * TILE + 8 + DX[dir] * 7, y * TILE + 9 + DY[dir] * 7, 3, DUST, 5);
+  if (open) yardSfx.belt();
+  else yardSfx.turn();
+  return true;
+}
+
+/** Whether pasting piece `p` onto a matching standing tunnel on tile `i` changes its far mouth exit or either mouth's side toggles. */
 export function farChanged(w: Yard, i: number, p: Piece): boolean {
   const far = SPANS[p.kind] === 1 ? otherMouth(w, i) : -1;
-  return far >= 0 && farWay(w, far) !== (p.first ?? 0);
+  if (far < 0) return false;
+  const out: 0 | 1 | 2 = p.first === 1 ? 1 : p.first === 2 ? 2 : 0;
+  return (
+    farWay(w, far) !== out ||
+    (w.shut[i] ?? 0) !== (p.shut ?? 0) ||
+    ((w.ins[i] ?? 0) & 1) !== ((p.ins ?? 0) & 1) ||
+    (w.shut[far] ?? 0) !== farShutFromBits(out, ((p.ins ?? 0) >> 1) & 3)
+  );
 }

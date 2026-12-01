@@ -24,11 +24,13 @@ export class Player {
   readonly r: () => number;
   readonly y: F.Yard;
   readonly took: Map<string, number>;
+  readonly every: boolean;
   readonly names: { readonly items: number; readonly nodes: number; readonly research: number };
   constructor(y: F.Yard, seed: number, took: Map<string, number>, every = false) {
     this.y = y;
     this.r = rng(seed);
     this.took = took;
+    this.every = every;
     this.names = every ? { items: F.ITEMS.length, nodes: F.NODES.length, research: F.RESEARCH.length } : BEFORE_6;
   }
   int(n: number): number {
@@ -214,9 +216,13 @@ export class Player {
       case 15:
         return { do: "crate", open: this.r() < 0.5, ...this.of(F.CRATE) };
       case 16: {
-        // Opened or shut, or now and then turned to take things in, or back: the same draws either way.
+        // Opened or shut, or now and then turned to take things in, or a tunnel mouth side toggled (`every`): the same draws either way.
         const way = this.int(4);
         const r = this.r();
+        if (this.every && y.open.mouths && r >= 0.86) {
+          if (!y.kind.includes(F.TUNNEL)) return { do: "build", ...this.where(F.TUNNEL) };
+          return { do: "mouth", dir: way, open: r >= 0.93, ...this.of(F.TUNNEL) };
+        }
         if (r < 0.25) {
           // A yard that may turn a splitter's ways in, with no splitter standing, builds one first.
           if (y.open.ins && !y.kind.includes(F.SPLITTER)) return { do: "build", ...this.where(F.SPLITTER) };

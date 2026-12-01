@@ -73,6 +73,8 @@ describe("what the page writes for an act", () => {
     { do: "first", way: null, x: 6, y: 7 },
     { do: "wayIn", way: 2, on: true, x: 6, y: 7 },
     { do: "wayIn", way: 0, on: false, x: 6, y: 7 },
+    { do: "mouth", dir: 0, open: true, x: 6, y: 7 },
+    { do: "mouth", dir: 3, open: false, x: 6, y: 7 },
     { do: "buyPlot", plot: F.plot("meadow"), price: 300 },
     { do: "clearPlot", plot: F.plot("workings") },
     { do: "handClearing", plot: F.plot("workings"), start: "a-3" },

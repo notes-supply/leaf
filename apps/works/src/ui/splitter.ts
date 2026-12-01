@@ -3,6 +3,7 @@
  * each a button that moves it on a step (`ways.ts`).
  */
 import { BACK, type Dir, LEFT, RIGHT, SPLITTER } from "@sequoia-leaf/factory";
+import type { Block } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
@@ -78,42 +79,58 @@ export function splitterWays(
   return box;
 }
 
-/** A tunnel's far mouth's output way (once wide mouths are unlocked), as its card shows it: its belt arms, axis, output way and paint. */
+/** A tunnel's way-in mouth's four intake sides (once wide mouths are unlocked), as its card shows them. */
+export interface MouthInPrint {
+  readonly arms: number;
+  readonly dir: Dir;
+  readonly tint: number;
+  /** Whether each side (0 ahead, 1 left, 2 right, 3 behind) takes items in. */
+  readonly open: readonly [boolean, boolean, boolean, boolean];
+}
+
+/** A tunnel's far mouth's output and intake sides (once wide mouths are unlocked), as its card shows them. */
 export interface FarOutPrint {
   readonly arms: number;
   readonly dir: Dir;
   readonly out: Dir;
   readonly tint: number;
+  /** Whether each non-hood side (0 ahead, 1 left, 2 right) is shut for intake. */
+  readonly shut: readonly [boolean, boolean, boolean];
 }
 
-/**
- * A tunnel's far mouth's three open sides round its picture, at its grade: the active way out
- * says "Out", and the other two say "In" (wood when fed, slate when empty). Pressing either other
- * side turns the far mouth to send that way. A visitor (`press` null) sees the same with nothing to press.
- */
-export function farOutWays(
-  art: Art,
-  grade: number,
-  farOut: FarOutPrint,
-  press: ((dir: Dir) => void) | null,
-): HTMLElement {
-  const box = el("div", "ways");
-  const d = farOut.dir;
-  const shared = beltTile(farOut.arms, farOut.out, 5, woodOf(grade), farOut.tint);
-  const hood = art.m.hood[hoodOf(grade)]?.[BACK[d]];
+/** Draws a tunnel mouth sprite (belt + stone hood) for a card's `.ways` diagram. */
+function mouthTile(art: Art, grade: number, arms: number, beltDir: Dir, hoodDir: Dir, tint: number): HTMLCanvasElement {
+  const shared = beltTile(arms, beltDir, 5, woodOf(grade), tint);
+  const hood = art.m.hood[hoodOf(grade)]?.[hoodDir];
   const { c: tile, g } = makeCanvas(18, 20);
   g.drawImage(shared, 1, 3);
   if (hood) g.drawImage(hood.c, 0, 0);
-  ([d, LEFT[d], RIGHT[d]] as const).forEach((side, k) => {
-    const active = side === farOut.out;
-    const fed = ((farOut.arms >> (side * 2)) & 3) === 1;
-    const state = active ? "Out" : "In";
-    const look = active ? "" : fed ? "wood" : "slate";
-    const named = { "aria-label": `${["Ahead", "Left", "Right"][k]}: ${state}` };
+  return tile;
+}
+
+/**
+ * A tunnel's way-in mouth's four sides round its picture, at its grade: each side says "In" (wood)
+ * or "Shut" (coral), and pressing flips it. A visitor (`press` null) sees the same with nothing to press.
+ */
+export function mouthInWays(
+  art: Art,
+  grade: number,
+  mouthIn: MouthInPrint,
+  press: ((dir: Dir, open: boolean) => void) | null,
+): HTMLElement {
+  const box = el("div", "ways");
+  const d = mouthIn.dir;
+  const tile = mouthTile(art, grade, mouthIn.arms, d, d, mouthIn.tint);
+  const names = ["Ahead", "Left", "Right", "Behind"] as const;
+  ([d, LEFT[d], RIGHT[d], BACK[d]] as const).forEach((side, k) => {
+    const isOpen = mouthIn.open[k] === true;
+    const state = isOpen ? "In" : "Shut";
+    const look = isOpen ? "wood" : "coral";
+    const named = { "aria-label": `${names[k]}: ${state}` };
     const way = el(
       press ? "button" : "span",
       `k-btn ${look}`,
-      press ? { ...named, type: "button", onclick: () => press(side) } : named,
+      press ? { ...named, type: "button", "data-focus": `in-${side}`, onclick: () => press(side, !isOpen) } : named,
       state,
     );
     way.style.gridArea = SIDES[side] ?? "";
@@ -121,4 +138,101 @@ export function farOutWays(
   });
   box.append(pic(tile, 3));
   return box;
+}
+
+/**
+ * A tunnel's far mouth's three open sides round its picture, at its grade: the active way out
+ * says "Out" (gold), and each other open side shows an "In"/"Shut" toggle alongside a quiet "Out"
+ * button to redirect the exit there. A visitor sees read-only "Out", "In" or "Shut" badges.
+ */
+export function farOutWays(
+  art: Art,
+  grade: number,
+  farOut: FarOutPrint,
+  pressOut: ((dir: Dir) => void) | null,
+  pressIn: ((dir: Dir, open: boolean) => void) | null,
+): HTMLElement {
+  const box = el("div", "ways");
+  const d = farOut.dir;
+  const tile = mouthTile(art, grade, farOut.arms, farOut.out, BACK[d], farOut.tint);
+  const names = ["Ahead", "Left", "Right"] as const;
+  ([d, LEFT[d], RIGHT[d]] as const).forEach((side, k) => {
+    const name = names[k] ?? "";
+    if (side === farOut.out) {
+      const named = { "aria-label": `${name}: Out` };
+      const out = el(
+        pressOut ? "button" : "span",
+        "k-btn",
+        pressOut ? { ...named, type: "button", "data-focus": `out-${side}`, onclick: () => pressOut(side) } : named,
+        "Out",
+      );
+      out.style.gridArea = SIDES[side] ?? "";
+      box.append(out);
+      return;
+    }
+    const isShut = farOut.shut[k] === true;
+    const state = isShut ? "Shut" : "In";
+    const look = isShut ? "coral" : "wood";
+    if (!pressOut || !pressIn) {
+      const badge = el("span", `k-btn ${look}`, { "aria-label": `${name}: ${state}` }, state);
+      badge.style.gridArea = SIDES[side] ?? "";
+      box.append(badge);
+      return;
+    }
+    const toggle = el(
+      "button",
+      `k-btn sm ${look}`,
+      {
+        "aria-label": `${name}: ${state}`,
+        type: "button",
+        "data-focus": `in-${side}`,
+        onclick: () => pressIn(side, isShut),
+      },
+      state,
+    );
+    const send = el(
+      "button",
+      "k-btn sm slate",
+      {
+        "aria-label": `Send ${name.toLowerCase()}`,
+        type: "button",
+        "data-focus": `out-${side}`,
+        onclick: () => pressOut(side),
+      },
+      "Out",
+    );
+    const cell = el("div", "way-cell", {}, toggle, send);
+    cell.style.gridArea = SIDES[side] ?? "";
+    box.append(cell);
+  });
+  box.append(pic(tile, 3));
+  return box;
+}
+
+/** Ways blocks for a splitter or either mouth of a tunnel (wide mouths). */
+export function wayBlocks(
+  art: Art,
+  grade: number,
+  p: {
+    readonly x: number;
+    readonly y: number;
+    readonly visiting: boolean;
+    readonly ways: WaysPrint | null;
+    readonly mouthIn: MouthInPrint | null;
+    readonly farOut: FarOutPrint | null;
+  },
+  hands: {
+    way(x: number, y: number, way: number): void;
+    turnTo(x: number, y: number, dir: Dir): void;
+    mouth(x: number, y: number, dir: Dir, open: boolean): void;
+  },
+): Block[] {
+  const out: Block[] = [];
+  const onWay = p.visiting ? null : (way: number) => hands.way(p.x, p.y, way);
+  const onOut = p.visiting ? null : (dir: Dir) => hands.turnTo(p.x, p.y, dir);
+  const onMouth = p.visiting ? null : (dir: Dir, open: boolean) => hands.mouth(p.x, p.y, dir, open);
+  if (p.ways) out.push({ title: "Ways out", body: splitterWays(art, grade, p.ways, onWay) });
+  if (p.mouthIn) out.push({ title: "Ways in", body: mouthInWays(art, grade, p.mouthIn, onMouth) });
+  if (p.farOut) out.push({ title: "Ways", body: farOutWays(art, grade, p.farOut, onOut, onMouth) });
+  return out;
 }

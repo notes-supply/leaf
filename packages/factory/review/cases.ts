@@ -36,7 +36,7 @@ import { material } from "./state.ts";
  * town's sky (`sky`, from tier 8).
  */
 export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
-  yard: [F.PLACED, F.VERSION, F.LAUNCHED, F.FOURTH, F.TRANSPORT, F.MOUTHS],
+  yard: [F.PLACED, F.VERSION, F.LAUNCHED, F.FOURTH, F.TRANSPORT, F.MOUTHS, F.MOUTH_WAYS],
   cells: [F.VERSION],
   standing: [1],
   postcard: [1, 2],
@@ -324,6 +324,23 @@ function fullV15(): F.Yard {
   return y;
 }
 
+/**
+ * A yard kept as version 16: version 15's, with per-side tunnel mouth toggles on both mouths
+ * standing, kept in a blueprint and a whole-yard plan, and toggled again for Undo.
+ */
+function fullV16(): F.Yard {
+  const y = fullV15();
+  const [nx, nz] = xyOf(y, 2, 4);
+  const [fx, fz] = xyOf(y, 5, 4);
+  sent(y, { do: "mouth", x: nx, y: nz, dir: 0, open: true });
+  sent(y, { do: "mouth", x: nx, y: nz, dir: 3, open: false });
+  sent(y, { do: "mouth", x: fx, y: fz, dir: 0, open: false });
+  sent(y, { do: "saveBlueprint", slot: 2, tiles: F.within(y, ...xyOf(y, -2, 4), ...xyOf(y, 5, 4)) });
+  sent(y, { do: "saveYard", slot: 1 });
+  sent(y, { do: "mouth", x: fx, y: fz, dir: 3, open: false });
+  return y;
+}
+
 // ---------- every part of a piece's bytes ----------
 
 /** A part of a piece's bytes: its bit (`cells.ts`), the kind it is set on, and how it is set. */
@@ -467,6 +484,7 @@ export function cases(seen: Seen): void {
   watch(seen, fullV13(), "full");
   watch(seen, fullV14(), "full");
   watch(seen, fullV15(), "full");
+  watch(seen, fullV16(), "full");
   for (const part of PART_CASES) {
     const { y, read } = partYard(part);
     watch(seen, y, `part-${part.name}`, read);

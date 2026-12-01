@@ -32,6 +32,7 @@ import { yardSfx } from "../sound.ts";
 import { S, toolHooks, toPage } from "../state.ts";
 import { flipAt, hold, pickFrom, raiseAt, setTool, takeAway, turnAt, turnTo, usable, wayAt } from "../tools.ts";
 import { fellAt } from "../trees.ts";
+import { mouthAt } from "../tunnel.ts";
 import { doNow } from "../yard.ts";
 import { cardOf, type Face, type Hands, rowFace } from "./cards.ts";
 import { setFaces } from "./goal.ts";
@@ -84,6 +85,7 @@ const HANDS: Hands = {
   act: (a) => !("refused" in doNow(a)),
   turn: (x, y) => void turnAt(x, y),
   turnTo: (x, y, dir) => void turnTo(x, y, dir),
+  mouth: (x, y, dir, open) => void mouthAt(x, y, dir, open),
   flip: (x, y) => void flipAt(x, y),
   another: (x, y) => void pickFrom(x, y),
   move: moveFrom,

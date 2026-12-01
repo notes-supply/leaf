@@ -17,6 +17,7 @@ import {
   remove,
   setFirst,
   setIn,
+  setMouth,
   setOpen,
   setRecipe,
   setSide,
@@ -25,7 +26,7 @@ import {
   tipOut,
   turn,
 } from "./build.ts";
-import { clearRefusal, handClearing, isStart, stopClearing, takeClearing } from "./clearing.ts";
+import { clearRefusal, handClearing, stopClearing, takeClearing } from "./clearing.ts";
 import { isCode, pasteBlueprint } from "./code.ts";
 import { STAND_MOST } from "./content/machines.ts";
 import { type Did, done, doneUnless, payIn, priced, refunded, spent, type Turned } from "./did.ts";
@@ -35,17 +36,22 @@ import {
   fieldsOf,
   gradeOf,
   isRecord,
+  itemAt,
   legOnWire,
   listOf,
   named,
   nodeOf,
+  oneClearing,
   orderOf,
   readLeg,
   readPiece,
   researchOf,
+  spot,
   TILES,
   whole,
   withWas,
+  writeClearing,
+  writeItem,
 } from "./fields.ts";
 import { after, before, isId, undo } from "./history.ts";
 import { RULES } from "./kinds/list.ts";
@@ -117,6 +123,7 @@ interface Carries {
   way: At & { readonly way: number; readonly open: boolean };
   first: At & { readonly way: number | null };
   wayIn: At & { readonly way: number; readonly on: boolean };
+  mouth: At & { readonly dir: Dir; readonly open: boolean };
   /** At the price the player was shown: refused if it is not the price now. */
   buyPlot: { readonly plot: Plot; readonly price: number };
   /**
@@ -174,28 +181,6 @@ interface Spec<D extends Name> {
 }
 
 const needs = (lock: Lock) => (): Lock | null => lock;
-const spot = ({ x, y }: At): Record<string, unknown> => ({ x, y });
-/** Reads a tile and a thing (or none), for a command that sets a thing on a piece. */
-const itemAt =
-  <D extends "recipe" | "sort" | "tipOut">(name: D) =>
-  (_v: Record<string, unknown>, f: Fields): ActOf<D> | null =>
-    f.spot && f.item !== undefined ? { do: name, ...f.spot, item: f.item } : null;
-const writeItem = (a: At & { readonly item: Item | null }): Record<string, unknown> => ({
-  item: a.item === null ? null : itemName(a.item),
-  ...spot(a),
-});
-
-/** Reads a command for one clearing: its plot, and its name (`start`, not `id`, which on the wire is each command's own). */
-const oneClearing =
-  <D extends "handClearing" | "stopClearing">(name: D) =>
-  (v: Record<string, unknown>): ActOf<D> | null => {
-    const plot = plotNamed(v.plot);
-    return plot !== null && isStart(v.start) ? { do: name, plot, start: v.start } : null;
-  };
-const writeClearing = (a: { readonly plot: Plot; readonly start: string }): Record<string, unknown> => ({
-  plot: plotName(a.plot),
-  start: a.start,
-});
 
 /** Every command, by its name. */
 export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
@@ -419,6 +404,16 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
       f.spot && whole(v.way, 2) && typeof v.on === "boolean" ? { do: "wayIn", way: v.way, on: v.on, ...f.spot } : null,
     write: (a) => ({ way: a.way, on: a.on, ...spot(a) }),
     act: (y, a, _coins, no) => (setIn(y, a.x, a.y, a.way, a.on) ? done() : no("There is no splitter there")),
+  },
+  mouth: {
+    refused: "cannot_set_mouth",
+    lock: needs({ mouths: true }),
+    read: (v, f) =>
+      f.spot && isDir(v.dir) && typeof v.open === "boolean"
+        ? { do: "mouth", dir: v.dir, open: v.open, ...f.spot }
+        : null,
+    write: (a) => ({ dir: a.dir, open: a.open, ...spot(a) }),
+    act: (y, a, _coins, no) => doneUnless(setMouth(y, a.x, a.y, a.dir, a.open), no),
   },
   buyPlot: {
     refused: "plot_not_for_sale",

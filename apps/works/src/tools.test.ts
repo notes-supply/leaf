@@ -81,7 +81,7 @@ import {
   undo,
   usable,
 } from "./tools.ts";
-import { aimedSpan, comesUp, setWayIn, tunnelAim } from "./tunnel.ts";
+import { aimedSpan, comesUp, farChanged, mouthAt, setWayIn, tunnelAim } from "./tunnel.ts";
 import { cardKey, moveFrom, tileRef } from "./ui/card.ts";
 import { handPrint } from "./ui/dock.ts";
 import { printOf } from "./ui/prints.ts";
@@ -461,14 +461,52 @@ describe("a tunnel's mouths, drawn", () => {
     expect(armsOf(bare.y, bare.i)).toEqual([0, 0, 1, 0]);
   });
 
-  test("a way in takes from its front (4th side) with wide mouths and is drawn so; without them it does not", () => {
+  test("a way in ignores its front (4th side) by default, takes from it once opened, and draws shut bars on shut sides", async () => {
     const wide = fed(6, [[-5, -5, 2]]);
-    expect([takes(wide.y, wide.i, at(wide.y, ...xy(-5, -5))), armsOf(wide.y, wide.i)]).toEqual([true, [1, 0, 0, 0]]);
+    // Default wide mouths: front is closed so a tunnel placed against a belt does not steal from it.
+    expect([takes(wide.y, wide.i, at(wide.y, ...xy(-5, -5))), armsOf(wide.y, wide.i)]).toEqual([false, [0, 0, 1, 0]]);
+    await opened(wide.y);
+    const [nx, ny] = xy(-6, -5);
+    expect(mouthAt(nx, ny, 0, true)).toBe(true);
+    expect([takes(S.world, wide.i, at(S.world, ...xy(-5, -5))), armsOf(S.world, wide.i)]).toEqual([true, [1, 0, 0, 0]]);
+    // Shutting left (north) and behind (west) draws shut bars (3) on those sides.
+    expect(mouthAt(nx, ny, 3, false)).toBe(true);
+    expect(mouthAt(nx, ny, 2, false)).toBe(true);
+    expect(armsOf(S.world, wide.i)).toEqual([1, 0, 3, 3]);
+  });
+
+  test("without wide mouths, a way in ignores its front and toggling mouth sides is refused", async () => {
     const narrow = fed(5, [[-5, -5, 2]]);
     expect([takes(narrow.y, narrow.i, at(narrow.y, ...xy(-5, -5))), armsOf(narrow.y, narrow.i)]).toEqual([
       false,
       [0, 0, 1, 0],
     ]);
+    await opened(narrow.y);
+    expect(mouthAt(...xy(-6, -5), 0, true)).toBe(false);
+  });
+
+  test("a far mouth draws shut bars on shut sides, keeps them in ghost previews, and detects toggle changes on paste-over", async () => {
+    const wide = fed(6, [
+      [-3, -6, 1],
+      [-3, -4, 3],
+    ]);
+    await opened(wide.y);
+    const [fx, fy] = xy(-3, -5);
+    expect(armsOf(S.world, wide.far)).toEqual([2, 1, 0, 1]);
+    expect(mouthAt(fx, fy, 3, false)).toBe(true);
+    expect(armsOf(S.world, wide.far)).toEqual([2, 1, 0, 3]);
+    // Ghost preview (`asIf`) renders the shut bar on the copied far mouth.
+    const tiles = [wide.i, wide.far];
+    const copied = placed(piecesAt(S.world, tiles), 0, ...xy(-6, -2));
+    const ghost = asIf(S.world, { as: "copy", tiles, at: copied });
+    expect(armsOf(ghost, at(ghost, ...xy(-3, -2)))).toEqual([2, 0, 0, 3]);
+    // Paste-over change detector recognizes toggle differences against a default tunnel.
+    const plain = piecesAt(S.world, tiles)[0];
+    expect(plain && farChanged(S.world, wide.i, plain)).toBe(false);
+    expect(plain && farChanged(S.world, wide.i, { ...plain, ins: 0 })).toBe(true);
+    // Turning onto the shut north side un-shuts it cleanly.
+    expect(turnTo(fx, fy, 3)).toBe(true);
+    expect(armsOf(S.world, wide.far)).toEqual([0, 1, 0, 2]);
   });
 
   test("a far mouth is drawn with a side arm where something feeds its side with wide mouths, never from behind", () => {

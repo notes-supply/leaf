@@ -78,6 +78,7 @@ const UNDONE: ReadonlySet<string> = new Set([
   "way",
   "first",
   "wayIn",
+  "mouth",
 ]);
 
 /** The Coins a command moved to the player, the till paid in with it left out. */

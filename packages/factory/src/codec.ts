@@ -43,6 +43,7 @@ import {
   knownAt10,
   knownHere,
   needsMouths,
+  needsMouthWays,
   needsTransport,
   pastTen,
   regraded,
@@ -111,9 +112,16 @@ export const TRANSPORT = 14;
 /**
  * 15: turned tunnel far mouths (wide mouths). Written when a yard keeps a tunnel with a sideways
  * exit (left or right) standing, in a blueprint or whole-yard plan, or in Undo, so an earlier Leaf
- * leaves it alone instead of resetting it to straight ahead. The newest version this Leaf writes and reads.
+ * leaves it alone instead of resetting it to straight ahead.
  */
 export const MOUTHS = 15;
+/**
+ * 16: per-side tunnel mouth toggles (wide mouths). Written when a yard keeps a tunnel with any
+ * toggled intake side (`shut` or `ins` non-zero) standing, in a blueprint or whole-yard plan, or
+ * in Undo, so a version-15 Leaf leaves it alone instead of clearing its mouth toggles. The newest
+ * version this Leaf writes and reads.
+ */
+export const MOUTH_WAYS = 16;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -181,6 +189,7 @@ export function encode(y: Yard, keep: Keep = {}): string {
  * the whole scan (`WIDER`); else 9.
  */
 function versionFor(y: Yard, rec: Rec, pieces: readonly KeptPiece[]): number {
+  if (needsMouthWays(y, rec)) return MOUTH_WAYS;
   if (needsMouths(y, rec)) return MOUTHS;
   if (needsTransport(y, rec, pieces)) return TRANSPORT;
   if (gradePast(y, GRADE_AT_12)) return FOURTH;
@@ -454,6 +463,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  MOUTH_WAYS,
   MOUTHS,
   TRANSPORT,
   FOURTH,
