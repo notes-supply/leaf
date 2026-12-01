@@ -86,6 +86,7 @@ export type IconName =
   | "leaf"
   | "coin"
   | "acorn"
+  | "acorn-sm"
   | "close"
   | "back"
   | "sound"

@@ -1,10 +1,11 @@
 /**
  * What has changed in the game, for the "News" tab on the quest board, newest first: the notes are
  * data, one file each, `apps/town/notes/<id>.json`, read as the page is built (`notesListed`, a
- * macro). A change a player can see adds a note file of its own, in the words of someone telling a
- * friend, and no note is ever taken out. The notes are in the order of their `at`, newest first, and
- * notes of one minute by id. A note is out from its `at` (`notesAt`), so one for a release merged
- * ahead of its day waits for that moment, here and on Discord (`.github/workflows/news.yml`, `toPost`).
+ * macro). A change a player can see adds a note file of its own, written in plain, everyday English
+ * (see `apps/town/notes/README.md`), and no note is ever taken out. The notes are in the order of
+ * their `at`, newest first, and notes of one minute by id. A note is out from its `at` (`notesAt`),
+ * so one for a release merged ahead of its day waits for that moment, here and on Discord
+ * (`.github/workflows/news.yml`, `toPost`).
  *
  * A note's one or two lines are what everyone reads on the board. A bigger change also has its full
  * notes (`more`), which open under the lines: a few parts, each a heading and what changed under it.

@@ -64,12 +64,12 @@ function cardFaults(card: HTMLElement): string[] {
     b: outer.b - px(cs.borderBottomWidth) - inset,
   };
   const faults: string[] = [];
-  const parts = [...card.querySelectorAll<HTMLElement>(".tr, .have, .tab, .name")].filter(
+  const parts = [...card.querySelectorAll<HTMLElement>(".tr, .have, .tab, .cost, .name")].filter(
     (p) => p.getClientRects().length > 0,
   );
   const boxes = parts.map((p) => [p, boxOf(p)] as const);
   for (const [p, b] of boxes) {
-    const what = `${p.className.split(" ").find((c) => ["tr", "have", "tab", "name"].includes(c))} "${p.textContent}"`;
+    const what = `${p.className.split(" ").find((c) => ["tr", "have", "tab", "cost", "name"].includes(c))} "${p.textContent}"`;
     const near = [
       b.l < room.l - 0.01 ? `left by ${(room.l - b.l).toFixed(1)}` : "",
       b.t < room.t - 0.01 ? `top by ${(room.t - b.t).toFixed(1)}` : "",

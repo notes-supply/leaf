@@ -1,0 +1,9 @@
+{
+  "id": "battler-shop-cards",
+  "at": "2026-12-01T23:17Z",
+  "title": "The Little Raid: cleaner shop cards and tier colors",
+  "lines": [
+    "Shop cards now show each figure's acorn cost inline next to its name instead of covering the sprite.",
+    "Lower-tier borders use calmer slate, jade, and blue colors, and the loud background glow is gone."
+  ]
+}

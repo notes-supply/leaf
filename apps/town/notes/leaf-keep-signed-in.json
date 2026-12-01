@@ -3,7 +3,7 @@
   "at": "2026-12-01T08:09Z",
   "title": "Staying signed in to Leaf",
   "lines": [
-    "Opening Leaf in Discord can reuse an active session for the same Discord account instead of authorizing every time.",
-    "Open tabs can also reconnect after that account renews its sign-in instead of asking you to sign in."
+    "Opening Leaf in Discord now reuses your active sign-in instead of asking you to authorize every time.",
+    "Open tabs also reconnect automatically after you sign back in instead of kicking you to the login screen."
   ]
 }
