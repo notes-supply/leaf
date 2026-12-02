@@ -252,6 +252,9 @@ export class Player {
         return { do: "unstudy", research: this.pick(lined.length > 0 && this.r() < 0.8 ? lined : any) };
       }
       case 20:
+        // A swap; for a player told to name everything, now and then the board set back or forward,
+        // or further back than it may go, so that recorded play is as it was.
+        if (this.every && this.r() < 0.25) return { do: "boardBack", back: this.r() < 0.95 ? this.int(2) : 2 };
         return { do: "swap", order: this.pick(orders) ?? this.int(50) };
       case 21: {
         const filled = y.board.filter((o) => F.isFilled(o.want, o.filled)).map((o) => o.id);

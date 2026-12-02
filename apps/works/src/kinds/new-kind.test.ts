@@ -185,7 +185,7 @@ console.log(JSON.stringify(Object.fromEntries(STAGES.map((s) => [s, F.check(stag
 
 /** What plays the sieve by the rules, in the copy. */
 const PLAY = `import * as F from "./packages/factory/src/index.ts";
-import { act } from "./packages/factory/src/commands.ts";
+import { act } from "./packages/factory/src/game.ts";
 import { bareLand } from "./packages/factory/test/land.ts";
 
 const k = F.kindNamed("sieve");

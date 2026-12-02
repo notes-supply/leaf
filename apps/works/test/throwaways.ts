@@ -111,7 +111,7 @@ export const PAGE_CHUTE = page("chute", 34);
  * back, checked and walked round.
  */
 export const PLAY_BIG = `import * as F from "./packages/factory/src/index.ts";
-import { act } from "./packages/factory/src/commands.ts";
+import { act } from "./packages/factory/src/game.ts";
 import { after } from "./packages/factory/src/history.ts";
 import { REASON } from "./packages/factory/src/reasons.ts";
 import { bareLand } from "./packages/factory/test/land.ts";

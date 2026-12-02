@@ -8,15 +8,16 @@ import { type Ctx, type Done, type Game, LOGGED, type Logged } from "@sequoia-le
 
 import { check } from "./check.ts";
 import { awayOf, here, stillAt, TICK_MS } from "./clock.ts";
-import { decode, encode, type KeptOrder } from "./codec.ts";
-import { type Act, act, readAct } from "./commands.ts";
-import type { Turned } from "./did.ts";
-import { isId } from "./history.ts";
+import { decode, encode } from "./codec.ts";
+import { type Act, type ActOf, COMMANDS, LOCKED, readAct, type Spec } from "./commands.ts";
+import type { Did, Turned } from "./did.ts";
+import { after, before, isId } from "./history.ts";
+import type { KeptOrder } from "./keptboard.ts";
 import { LAND, type Land } from "./land.ts";
 import { fillBoard, ORDER_TOLD, ORDER_WAITS } from "./orders.ts";
 import { shortOf, writeCommand } from "./page.ts";
 import { capstonesMade, postcard } from "./postcard.ts";
-import { GOALS, isNode, MILLI } from "./tables.ts";
+import { GOALS, isNode, locked, MILLI } from "./tables.ts";
 import { step } from "./tick.ts";
 import { drain, emptyYard, type News, type Standing, type Yard } from "./yard.ts";
 
@@ -118,6 +119,27 @@ function told(y: Yard): Logged[] {
   });
   y.told = y.done.length;
   return log;
+}
+
+/** Does one command, as its entry in the table has it: refused `LOCKED` first if the yard has not unlocked what it needs. */
+function actOne<D extends Act["do"]>(y: Yard, a: ActOf<D>, coins: number, id: string): Did {
+  const spec: Spec<D> = COMMANDS[a.do];
+  const lock = spec.lock?.(a) ?? null;
+  const why = lock === null ? null : locked(y.open, lock);
+  if (why !== null) return { refused: LOCKED, why };
+  return spec.act(y, a, coins, (said) => ({ refused: spec.refused ?? LOCKED, why: said }), id);
+}
+
+/**
+ * Does a command (its id `id`) to a yard already at its tick, with `coins` to spend (`COMMANDS`).
+ * Nothing is changed unless it is done; done, what Undo would need to undo it is kept under its id,
+ * or the history forgotten (`history.ts`).
+ */
+export function act(y: Yard, a: Act, coins: number, id = ""): Did {
+  const was = before(y, a);
+  const did = actOne(y, a, coins, id);
+  if (!("refused" in did)) after(y, a, was, did.coins, id);
+  return did;
 }
 
 /**

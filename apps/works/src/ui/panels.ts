@@ -17,10 +17,12 @@ import {
   powerSummary,
   SWAP_EVERY,
   swapRefusal,
+  takenDownBy,
   TICK_MS,
   tierName,
   unlockedBy,
 } from "@sequoia-leaf/factory";
+import { choices } from "@sequoia-leaf/kit/choices.ts";
 import { amount, asking, asksAgain, el, icon, pressedTwice, replay, type Spend } from "@sequoia-leaf/kit/dom.ts";
 import { num, whole } from "@sequoia-leaf/kit/say.ts";
 import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
@@ -121,6 +123,10 @@ export function ordersPrint(): {
   readonly next: Next | null;
   readonly board: boolean;
   readonly hooks: number;
+  /** The yard's tier; how many tiers back its board is set; and how many orders setting it back would replace now. */
+  readonly tier: number;
+  readonly back: number;
+  readonly replaces: number;
   readonly orders: readonly OrderLine[];
   /** How many side orders the yard has handed over, ever: as the Tally's board in town counts them. */
   readonly handed: number;
@@ -133,6 +139,9 @@ export function ordersPrint(): {
     next: w.hand === -1 ? nextUp() : null,
     board: w.open.board,
     hooks: w.open.hooks,
+    tier: w.open.tier,
+    back: w.boardBack,
+    replaces: takenDownBy(w, 1).length,
     orders: w.board.map((s) => ({
       id: s.id,
       full: isFilled(s.want, s.filled),
@@ -157,6 +166,53 @@ const boardStart = (p: ReturnType<typeof ordersPrint>): HTMLElement[] =>
         }),
       ]
     : [];
+
+/** What the choice of the board's tier says: what orders of the tier before are, and what choosing them does now. */
+export function boardTierWords(p: { readonly tier: number; readonly back: number; readonly replaces: number }): string {
+  const before = p.tier - 1;
+  const are = `smaller, only ask for things from tier ${before} and before, and pay tier ${before} rates`;
+  if (p.back > 0)
+    return `New orders come from tier ${before}. They are ${are}. Switch to tier ${p.tier} for bigger orders that pay more.`;
+  const replaced = p.replaces === 1 ? "1 unfilled order" : `${p.replaces} unfilled orders`;
+  return `Tier ${before} orders are ${are}.${p.replaces > 0 ? ` Switching replaces ${replaced} now.` : ""}`;
+}
+
+/**
+ * Which tier the board's new orders are of, once it is up past the first tier: the yard's, or the one
+ * before it (`setBoardBack`), for a factory built for the tier before; and what that means.
+ */
+function boardTierChoice(p: ReturnType<typeof ordersPrint>): HTMLElement[] {
+  if (!p.board || p.tier === 0) return [];
+  const chosen = p.back > 0 ? "back" : "own";
+  const row = choices(
+    [
+      { id: "own", name: `Tier ${p.tier}` },
+      { id: "back", name: `Tier ${p.tier - 1}` },
+    ],
+    {
+      kind: "radio",
+      name: "Orders from",
+      chosen,
+      look: "sm",
+      choose: (id) => {
+        const did = doNow({ do: "boardBack", back: id === "back" ? 1 : 0 });
+        if ("refused" in did) {
+          row.select(chosen);
+          row.focus();
+          yardSfx.no();
+          feed(`${did.why}.`, "coral");
+          return;
+        }
+        sfx.paper();
+        panelHooks.changed();
+      },
+    },
+  );
+  return [
+    el("div", "k-row board-tier", {}, el("span", "k-label", { text: "Orders from" }), row.el),
+    el("div", "k-d", { text: boardTierWords(p) }),
+  ];
+}
 
 /**
  * What closes the side orders, once there are any: a place for each order Leaf has yet to hang (the
@@ -184,6 +240,18 @@ const swapKey = (id: number): Spend =>
 export function swapPressed(life: Scope, id: number, again: () => void): boolean {
   const spend = swapKey(id);
   return spend.price === 0 || pressedTwice(life, spend, again);
+}
+
+/**
+ * Puts a list's new children in, and the keyboard back where it was, drawn again: on an order's
+ * button, on that order's; on the board's tier, on the tier chosen.
+ */
+function redrawn(body: HTMLElement, kids: readonly HTMLElement[]): void {
+  const on = document.activeElement?.closest<HTMLElement>("[data-order]")?.dataset.order;
+  const onTier = document.activeElement?.closest(".board-tier") ?? null;
+  body.replaceChildren(...kids);
+  const again = on === undefined ? onTier && ".board-tier [tabindex='0']" : `[data-order="${on}"] .k-btn`;
+  if (again) body.querySelector<HTMLElement>(again)?.focus({ preventScroll: true });
 }
 
 function orders(_art: Art, body: HTMLElement, life: Scope): () => void {
@@ -222,7 +290,7 @@ function orders(_art: Art, body: HTMLElement, life: Scope): () => void {
       );
     }
     // Before the side orders: when they open, or the plot being cleared.
-    kids.push(...boardStart(p), ...clearingCard(life, () => draw(ordersPrint()), live));
+    kids.push(...boardStart(p), ...clearingCard(life, () => draw(ordersPrint()), live), ...boardTierChoice(p));
     const shown = placed(places, p.orders);
     places = shown.map((s) => s.id);
     for (const s of shown) {
@@ -282,11 +350,7 @@ function orders(_art: Art, body: HTMLElement, life: Scope): () => void {
     // A list shorter than it is scrolled would slide down: it keeps that much room at its end.
     const top = body.scrollTop;
     const need = top + body.clientHeight;
-    // Whoever is on an order's button with the keyboard is put back on that order's button, drawn again.
-    const on = document.activeElement?.closest<HTMLElement>("[data-order]")?.dataset.order;
-    body.replaceChildren(...kids);
-    if (on !== undefined)
-      body.querySelector<HTMLElement>(`[data-order="${on}"] .k-btn`)?.focus({ preventScroll: true });
+    redrawn(body, kids);
     if (top > 0 && need > body.scrollHeight)
       body.append(el("div", "", { style: `flex: none; height: ${need - body.scrollHeight}px` }));
     body.scrollTop = top;

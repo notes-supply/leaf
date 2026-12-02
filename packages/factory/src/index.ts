@@ -39,23 +39,22 @@ export * from "./content/recipes.ts";
 export * from "./content/research.ts";
 export * from "./content/tiers.ts";
 export {
+  BOARD_BACK,
   decode,
   encode,
   FOURTH,
   type Keep,
-  type KeptOrder,
-  keptOrder,
   keptUnknown,
   LAUNCHED,
   MOUTH_WAYS,
   MOUTHS,
   namesOf,
-  orderOf,
   PLACED,
   TRANSPORT,
   VERSION,
   vouch,
 } from "./codec.ts";
+export { type KeptOrder, keptOrder, orderOf } from "./keptboard.ts";
 export { type KeptBlueprint, type KeptPrint } from "./prints.ts";
 export { gradePast, type KeptNames, knownAt10, knownHere, pastTen, WIDER } from "./named.ts";
 export * from "./game.ts";

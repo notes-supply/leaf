@@ -1,3 +1,5 @@
+import { type Wired, writeAct } from "./commands.ts";
+import type { Command, Short, View } from "./game.ts";
 /**
  * The wire between Leaf and the page, from the page's side. Leaf reads a command off the wire with
  * `readCommand` (`game.ts`); the page writes one with `writeCommand`, its inverse, from the commands'
@@ -7,9 +9,7 @@
  * (`hear`). On the wire things, kinds, plots and goals go by their names; everywhere else they are
  * numbers.
  */
-import { keptOrder, orderOf } from "./codec.ts";
-import { type Wired, writeAct } from "./commands.ts";
-import type { Command, Short, View } from "./game.ts";
+import { keptOrder, orderOf } from "./keptboard.ts";
 import { counting } from "./orders.ts";
 import { goalNamed, HOOKS_MOST, plotNamed } from "./tables.ts";
 import type { News, Standing, Yard } from "./yard.ts";

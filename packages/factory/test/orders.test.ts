@@ -140,6 +140,190 @@ describe("what the board asks for", () => {
   });
 });
 
+/** A yard at a tier with every plot owned, so that everything its goals open lies in the yard. */
+const everywhere = (tier: number, seed = 7): F.Yard => {
+  const y = F.create({ seed, tier });
+  y.plots = F.PLOT_IDS.flatMap((id) => F.plotNamed(id) ?? []);
+  return y;
+};
+/** The things an order asks for. */
+const things = (o: F.Standing): F.Item[] => F.ALL_ITEMS.filter((k) => (o.want[k] ?? 0) > 0);
+/** An order on the board made to ask for 40 of one thing, all of them given or 7. */
+const asking = (o: F.Standing | undefined, k: F.ItemName, filled: boolean): F.Standing => {
+  if (!o) throw new Error("no order");
+  for (const n of F.ALL_ITEMS) [o.want[n], o.filled[n]] = [0, 0];
+  o.want[F.item(k)] = 40;
+  o.filled[F.item(k)] = filled ? 40 : 7;
+  return o;
+};
+/** The average pay of many fresh orders. */
+const meanPay = (y: F.Yard, n = 200): number =>
+  Array.from({ length: n }, () => F.fresh(y, 13)).reduce((sum, o) => sum + o.pay, 0) / n;
+
+describe("the tier a thing is of", () => {
+  test("is the first tier that can make it and everything it is made of", () => {
+    const tiers = Object.fromEntries(
+      (
+        [
+          "plank",
+          "pole",
+          "hamper",
+          "timber",
+          "beacon",
+          "brass",
+          "pipe",
+          "orrery",
+          "wire",
+          "gravel",
+          "telegraph",
+        ] as const
+      ).map((k) => [k, F.itemTier(F.item(k))]),
+    );
+    expect(tiers).toEqual({
+      plank: 0,
+      pole: 0,
+      hamper: 1,
+      timber: 2,
+      beacon: 3,
+      brass: 3,
+      pipe: 4,
+      orrery: 4,
+      // Made by a mill from tier 0, but of copper and slag, which a breaker makes from tier 5.
+      wire: 5,
+      gravel: 5,
+      telegraph: 5,
+    });
+    for (const k of ["tarmac", "star", "hull"] as const)
+      expect(F.itemTier(F.item(k))).toBe(["tarmac", "star", "hull"].indexOf(k) + 6);
+  });
+
+  test("is never past the yard's tier for anything its board may ask for, so a board at the yard's tier asks as it always has", () => {
+    for (let tier = 0; tier <= 8; tier++) {
+      const y = everywhere(tier);
+      expect(F.askable(y).filter((k) => F.itemTier(k) > y.open.tier)).toEqual([]);
+    }
+  });
+});
+
+describe("the board set a tier back", () => {
+  test("draws orders as the tier before: only what that tier makes, at its size, and paid at its rate", () => {
+    const y = everywhere(5);
+    const own = meanPay(y);
+    must(y, { do: "boardBack", back: 1 });
+    expect([y.boardBack, F.boardTier(y)]).toEqual([1, 4]);
+    const orders = Array.from({ length: 200 }, () => F.fresh(y, 11));
+    // Things of tier 4 and before, and some of tier 4's own.
+    expect(orders.flatMap(things).filter((k) => F.itemTier(k) > 4)).toEqual([]);
+    expect(orders.flatMap(things).some((k) => F.itemTier(k) === 4)).toBe(true);
+    // Tier 4's size: an order for one thing machines make is within a quarter of its budget.
+    const single = orders.filter((o) => things(o).length === 1 && (F.ITEM_INFO[things(o)[0] ?? 0]?.step ?? 0) < 4);
+    expect(single.length).toBeGreaterThan(10);
+    for (const o of single) expect(work(o) / F.ORDER_BUDGET[4]).toBeGreaterThan(0.75);
+    for (const o of single) expect(work(o) / F.ORDER_BUDGET[4]).toBeLessThan(1.25);
+    // Paid at tier 4's rate, half tier 5's, on smaller orders: well under the yard's own.
+    expect(meanPay(y)).toBeLessThan(own * 0.5);
+    expect(meanPay(y)).toBeGreaterThan(own * 0.1);
+  });
+
+  test("takes down at once each order not filled that asks for anything past the tier before; set forward, takes down none", () => {
+    const y = everywhere(5, 3);
+    for (let k = 0; k < F.ORDER_WAITS; k++) F.step(y);
+    // Telegraphs (tier 5) not filled, telegraphs filled, and pipes (tier 4) part filled.
+    const [past, done, kept] = [
+      asking(y.board[0], "telegraph", false),
+      asking(y.board[1], "telegraph", true),
+      asking(y.board[2], "pipe", false),
+    ];
+    const rest = y.board.slice(3).filter((o) => things(o).every((k) => F.itemTier(k) <= 4));
+    must(y, { do: "boardBack", back: 1 });
+    const ids = y.board.map((o) => o.id);
+    expect(ids).not.toContain(past.id);
+    expect(ids).toEqual(expect.arrayContaining([done.id, kept.id, ...rest.map((o) => o.id)]));
+    expect(y.board.length).toBe(y.open.hooks);
+    // Every order not filled now asks for tier 4's things and before: what came up, and what stayed.
+    const open = y.board.filter((o) => !F.isFilled(o.want, o.filled));
+    expect(open.flatMap(things).filter((k) => F.itemTier(k) > 4)).toEqual([]);
+    // Set forward: what hangs stays; set back again as it is, nothing changes.
+    must(y, { do: "boardBack", back: 0 });
+    expect(y.board.map((o) => o.id)).toEqual(ids);
+    must(y, { do: "boardBack", back: 0 });
+    expect(y.board.map((o) => o.id)).toEqual(ids);
+  });
+
+  test("set back from tier 2, asks for nothing straight off the ground, so setting it forward takes nothing down", () => {
+    const raw: readonly string[] = F.RAW;
+    const many = F.create({ seed: 13, tier: 2 });
+    must(many, { do: "boardBack", back: 1 });
+    const wanted = Array.from({ length: 200 }, () => F.fresh(many, 13)).flatMap(things);
+    expect(wanted.filter((k) => raw.includes(F.itemName(k)))).toEqual([]);
+    // Set back, a swap, the order hung in its place part filled, then set forward: it stays as it was.
+    const y = F.create({ seed: 13, tier: 2 });
+    for (let k = 0; k < F.ORDER_WAITS; k++) F.step(y);
+    must(y, { do: "boardBack", back: 1 });
+    must(y, { do: "swap", order: y.board[0]?.id ?? -1 });
+    for (let k = 0; k < F.ORDER_WAITS; k++) F.step(y);
+    const hung = y.board.at(-1);
+    const thing = hung && things(hung)[0];
+    if (!hung || thing === undefined) throw new Error("nothing hung");
+    hung.filled[thing] = 3;
+    const ids = y.board.map((o) => o.id);
+    must(y, { do: "boardBack", back: 0 });
+    expect(y.board.map((o) => o.id)).toEqual(ids);
+    expect(hung.filled[thing]).toBe(3);
+  });
+
+  test("goes back one tier at most, and only once the board is up and there is a tier before", () => {
+    expect(give(F.create({ seed: 3, tier: 0 }), { do: "boardBack", back: 1 })).toMatchObject({
+      refused: "cannot_set_board",
+    });
+    const y = everywhere(1);
+    expect(y.open.board).toBe(true);
+    expect(F.boardBackRefusal(y, 2)).toBe("The board can go back 1 tier at most");
+    expect(F.readCommand({ do: "boardBack", back: 2, tick: 0 })).toBeNull();
+    must(y, { do: "boardBack", back: 1 });
+    expect(F.boardTier(y)).toBe(0);
+  });
+
+  test("is kept with the yard as version 17, read back, and stays a tier back as the yard's tier goes up", () => {
+    const y = everywhere(4);
+    expect(JSON.parse(F.encode(y)).v).not.toBe(F.BOARD_BACK);
+    must(y, { do: "boardBack", back: 1 });
+    const text = F.encode(y);
+    expect(JSON.parse(text)).toMatchObject({ v: F.BOARD_BACK, boardBack: 1 });
+    const back = F.decode(text, y.land);
+    expect(back?.boardBack).toBe(1);
+    expect(back && F.check(back)).toBe(F.check(y));
+    // Further back than today's rules go is as far back as they go; one in no whole number is the yard's own tier.
+    const rec = JSON.parse(text);
+    expect(F.decode(JSON.stringify({ ...rec, boardBack: 3 }), y.land)?.boardBack).toBe(1);
+    expect(F.decode(JSON.stringify({ ...rec, boardBack: "far" }), y.land)?.boardBack).toBe(0);
+    // Set forward, the yard is kept as before.
+    must(y, { do: "boardBack", back: 0 });
+    expect(JSON.parse(F.encode(y)).v).not.toBe(F.BOARD_BACK);
+    // A tier up, still a tier back: the board draws as the tier now before it.
+    must(y, { do: "boardBack", back: 1 });
+    y.open = { ...y.open, tier: 5 };
+    expect(F.boardTier(y)).toBe(4);
+  });
+
+  test("on the page's copy, which hangs none, the same orders come down, and it hears what Leaf hung instead", () => {
+    const leaf = everywhere(5, 3);
+    for (let k = 0; k < F.ORDER_TOLD; k++) F.step(leaf);
+    // One order for telegraphs, of tier 5.
+    const first = leaf.board[0];
+    if (!first) throw new Error("no board");
+    for (const n of F.ALL_ITEMS) first.want[n] = 0;
+    first.want[F.item("telegraph")] = 30;
+    const page = F.decode(F.encode(leaf, { seed: false }), leaf.land);
+    if (!page) throw new Error("no copy");
+    for (const y of [leaf, page]) must(y, { do: "boardBack", back: 1 });
+    expect(page.board.length).toBeLessThan(leaf.board.length);
+    expect(F.hear(page, F.answer(leaf).hung)).toBe(true);
+    expect(page.board.map((o) => o.id)).toEqual(leaf.board.map((o) => o.id));
+    expect(F.check(page)).toBe(F.check(leaf));
+  });
+});
+
 describe("an order hung", () => {
   test("goes at the end of the board, and counts only from 50 ticks after: until then the depot gives it nothing and the check leaves it out", () => {
     const y = F.create({ seed: 3, tier: 4 });

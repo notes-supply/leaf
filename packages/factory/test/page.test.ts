@@ -87,6 +87,8 @@ describe("what the page writes for an act", () => {
     { do: "unstudy", research: F.goal("workshop") },
     { do: "swap", order: 12 },
     { do: "handOver", order: 3 },
+    { do: "boardBack", back: 1 },
+    { do: "boardBack", back: 0 },
     { do: "collect" },
     { do: "undo", entry: "" },
     { do: "undo", entry: "0h5c3g4e0o0y-2" },

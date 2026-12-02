@@ -1,0 +1,21 @@
+{
+  "id": "works-board-tier",
+  "at": "2026-12-02T15:05Z",
+  "title": "The Works: take orders from one tier back",
+  "lines": [
+    "The Orders panel has a new switch, Orders from, so you can take side orders from the tier before yours.",
+    "Use it when your factory is still built for the last tier and you can't fill the new tier's orders yet."
+  ],
+  "more": [
+    {
+      "head": "How it works",
+      "points": [
+        "Orders from one tier back are smaller and only ask for things that tier can make.",
+        "They pay that tier's rates, so they pay less than orders from your own tier.",
+        "When you switch back, unfilled orders that ask for things from your own tier are replaced right away. Filled orders stay.",
+        "When you switch to your own tier again, the orders on the board stay. New orders come from your own tier.",
+        "The switch stays set when you reach a new tier, so you keep getting orders from one tier behind."
+      ]
+    }
+  ]
+}

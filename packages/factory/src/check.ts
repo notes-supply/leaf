@@ -222,7 +222,7 @@ function mixGoals(y: Yard, mix: (v: number) => void): void {
   mix(y.handed);
 }
 
-/** Mixes in the orders on the board that count, each with its pay, words, what it wants and what it has. */
+/** Mixes in the orders on the board that count, each with its pay, words, what it wants and what it has; then how far back the board is set, if it is. */
 function mixBoard(y: Yard, mix: (v: number) => void): void {
   for (const o of y.board) {
     if (!counting(o, y.tick)) continue;
@@ -235,6 +235,7 @@ function mixBoard(y: Yard, mix: (v: number) => void): void {
     mixTally(mix, o.want);
     mixTally(mix, o.filled);
   }
+  if (y.boardBack > 0) mix(0xa0000 | y.boardBack);
 }
 
 /** The yard in 32 bits. */

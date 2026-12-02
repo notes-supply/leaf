@@ -11,12 +11,17 @@
  * hang one. Each counts only from `ORDER_WAITS` ticks after it is hung (`starts`): until then the
  * depot gives it nothing and the check leaves it out, and Leaf's answer to a command tells the page
  * of it in time to put it on its own board.
+ *
+ * The board draws its orders as of the yard's tier, or of the tier before it when its owner sets it
+ * back (`setBoardBack`): then it asks only for things that tier could make, as big and paid as that
+ * tier's were, for a factory built for the tier before.
  */
 import { ASKS } from "./content/asks.ts";
 import { DEPOT_SCALE_TIER } from "./content/items.ts";
 import { NODES, QUEUE } from "./content/nodes.ts";
 import { LINE } from "./content/research.ts";
-import type { Land } from "./land.ts";
+import { TIERS } from "./content/tiers.ts";
+import { LAND, type Land } from "./land.ts";
 import {
   ALL_GOALS,
   ALL_ITEMS,
@@ -25,6 +30,7 @@ import {
   type Goal,
   goalNamed,
   GOALS,
+  goalsBelow,
   isGrown,
   isNode,
   type Item,
@@ -38,6 +44,7 @@ import {
   nextHand,
   NONE,
   type Open,
+  openOf,
   partsOf,
   type Plot,
   plotName,
@@ -56,6 +63,8 @@ export const ORDER_BUDGET = [6000, 9000, 12000, 15000, 18000, 27000, 40000, 6000
 export const ORDER_PAY = [1, 1, 1, 1, 6, 12, 20, 35, 60] as const;
 /** Ticks between free swaps: ten minutes of the yard's time. */
 export const SWAP_EVERY = 6000;
+/** How many tiers back a yard's board may be set (`setBoardBack`): to the tier before its own. */
+export const BOARD_BACK_MOST = 1;
 /** Ticks an order hangs on the board before it counts: five seconds, longer than Leaf takes to answer. */
 export const ORDER_WAITS = 50;
 /** For how many ticks after an order is hung the answer to a batch carries it: a minute. */
@@ -268,11 +277,13 @@ export function townGifts(y: Yard): { id: string; title: string; line: string }[
  * Hangs orders on the board until it is full, once it is up. From tier 2 an order not yet filled
  * that asks only for things straight off the ground, hung before the board stopped asking for those,
  * is taken down, on every copy of the yard alike; a fresh one is hung in its place as `fresh` would
- * draw today. A yard with no seed, as the page's copy is, hangs none: it hears them from Leaf.
+ * draw today. That goes by the yard's tier, not the board's: a board set back to tier 1 from tier 2
+ * asks for none either (`orderPool`), so setting it forward again takes none down. A yard with no
+ * seed, as the page's copy is, hangs none: it hears them from Leaf.
  */
 export function fillBoard(y: Yard): void {
   if (!y.open.board) return;
-  if (y.open.tier >= 2 && askable(y).some((k) => step(k) > 0))
+  if (y.open.tier >= 2 && boardAsks(y).some((k) => step(k) > 0))
     for (let slot = y.board.length - 1; slot >= 0; slot--) {
       const o = y.board[slot];
       if (o && !isFilled(o.want, o.filled) && ALL_ITEMS.every((k) => (o.want[k] ?? 0) === 0 || step(k) === 0))
@@ -330,6 +341,78 @@ export function askable(y: Yard): Item[] {
   return makeable(y).filter((k) => met[k] === 1 && ITEM_INFO[k]?.unsold !== true && ITEM_INFO[k]?.noAsk !== true);
 }
 
+/** The tier of each thing (`itemTier`), worked out the first time one is asked for. */
+const ITEM_TIERS: { tiers?: Uint8Array } = {};
+
+/**
+ * The first tier at which a thing can be made: the lowest tier whose goals, and every goal before
+ * them, open its recipe and those of everything it is made of, on the guild's land with every plot
+ * owned (`makeableOn`). A thing no tier makes is past every tier.
+ */
+export function itemTier(k: Item): number {
+  ITEM_TIERS.tiers ??= workOutItemTiers();
+  return ITEM_TIERS.tiers[k] ?? TIERS.length;
+}
+
+function workOutItemTiers(): Uint8Array {
+  const tiers = new Uint8Array(ITEM_COUNT).fill(TIERS.length);
+  const plots = LAND.plots.map((p) => p.plot);
+  for (let t = TIERS.length - 1; t >= 0; t--)
+    for (const k of makeableOn(LAND, openOf(goalsBelow(t + 1)), plots)) tiers[k] = t;
+  return tiers;
+}
+
+/** The tier the board draws new orders as: the yard's, or the tier before it while its owner has the board set back. */
+export const boardTier = (y: Yard): number => Math.max(0, y.open.tier - y.boardBack);
+
+/**
+ * What the board may ask for at its tier (`boardTier`): what it may ask for at all (`askable`) that
+ * that tier could make. At the yard's own tier that is everything it may ask for.
+ */
+function boardAsks(y: Yard): Item[] {
+  const tier = boardTier(y);
+  return askable(y).filter((k) => itemTier(k) <= tier);
+}
+
+/** Why the board cannot be set to draw its orders `back` tiers before the yard's just now, or nothing if it can. */
+export function boardBackRefusal(y: Yard, back: number): string | null {
+  if (!y.open.board) return "The board is not up yet";
+  if (back > BOARD_BACK_MOST) return `The board can go back ${BOARD_BACK_MOST} tier at most`;
+  return back > y.open.tier ? "There is no tier before this one" : null;
+}
+
+/**
+ * The orders setting the board `back` tiers would take down (`setBoardBack`): none when that is no
+ * further back than it is; else each not yet filled that asks for anything past the tier it would
+ * draw as then.
+ */
+export function takenDownBy(y: Yard, back: number): Standing[] {
+  if (back <= y.boardBack) return [];
+  const tier = Math.max(0, y.open.tier - back);
+  return y.board.filter(
+    (o) => !isFilled(o.want, o.filled) && ALL_ITEMS.some((k) => (o.want[k] ?? 0) > 0 && itemTier(k) > tier),
+  );
+}
+
+/**
+ * Sets how many tiers back the board draws new orders as (`boardTier`). Set further back, the orders
+ * that ask past its tier then (`takenDownBy`) are taken down for fresh ones of that tier, so the board
+ * is of it at once; set nearer, the orders hanging stay, and those hung from then on are of the nearer
+ * tier. Orders of an earlier tier are smaller and paid at that tier's rate, so going back and forth
+ * swaps orders only for ones worth less. Says whether it could.
+ */
+export function setBoardBack(y: Yard, back: number): boolean {
+  if (boardBackRefusal(y, back) !== null) return false;
+  const down = takenDownBy(y, back);
+  y.boardBack = back;
+  for (let slot = y.board.length - 1; slot >= 0; slot--) {
+    const o = y.board[slot];
+    if (o && down.includes(o)) rehang(y, slot);
+  }
+  fillBoard(y);
+  return true;
+}
+
 /** A run of numbers from 0 up to 1 that is the same every time for the same seed. */
 function dice(seed: number): () => number {
   let a = seed >>> 0;
@@ -351,14 +434,17 @@ const PLANK = item("plank");
 /** How many machines deep a thing is. */
 const step = (k: Item): number => ITEM_INFO[k]?.step ?? 0;
 
+/**
+ * What a fresh order may ask for: from the board's tier 4, things two machines deep or more; from the
+ * yard's tier 2, whatever the board's, things made by a machine (as `fillBoard` holds the board to).
+ */
 function orderPool(y: Yard): Item[] {
-  const all = askable(y);
-  const tier = y.open.tier;
-  if (tier >= 4) {
+  const all = boardAsks(y);
+  if (boardTier(y) >= 4) {
     const deep = all.filter((k) => step(k) >= 2);
     if (deep.length > 0) return deep;
   }
-  if (tier >= 2) {
+  if (y.open.tier >= 2) {
     const made = all.filter((k) => step(k) > 0);
     if (made.length > 0) return made;
   }
@@ -390,11 +476,14 @@ function orderPay(worth: number, tier: number, pair: boolean, roll: number): num
   return Math.max(5, Math.round((worth * mult * (pair ? 1.15 : 1) * (0.9 + roll * 0.2)) / 5) * 5);
 }
 
-/** The next standing order, drawn from the yard's seed and how many orders the board has shown before. */
+/**
+ * The next standing order, drawn from the yard's seed and how many orders the board has shown before,
+ * as of the board's tier (`boardTier`).
+ */
 export function fresh(y: Yard, seed: number): Standing {
   const id = y.serial++;
   const roll = dice(Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) + Math.imul(id + 1, 0xc2b2ae35));
-  const tier = y.open.tier;
+  const tier = boardTier(y);
   const pool = orderPool(y);
   const taken = new Uint8Array(ITEM_COUNT);
   for (const o of y.board) for (const k of ALL_ITEMS) if ((o.want[k] ?? 0) > 0) taken[k] = 1;
