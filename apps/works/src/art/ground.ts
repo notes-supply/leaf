@@ -449,6 +449,30 @@ export function makeGround(land: Land): Ground {
   return gr;
 }
 
+/** Draws water glints over row-indexed `tiles`/`rows` within `[tx0..tx1] × [ty0..ty1]`. */
+export function glintsIn(
+  g: Pen,
+  land: Land,
+  tiles: Int32Array,
+  rows: Int32Array,
+  tx0: number,
+  ty0: number,
+  tx1: number,
+  ty1: number,
+  cx: number,
+  cy: number,
+  t: number,
+): void {
+  const W = land.w;
+  for (let k = rows[ty0] ?? 0, end = rows[ty1 + 1] ?? 0; k < end; k++) {
+    const i = tiles[k] ?? 0;
+    const tx = i % W;
+    if (tx < tx0 || tx > tx1) continue;
+    const ty = (i - tx) / W;
+    glint(g, land, tx, ty, tx * TILE - cx, ty * TILE - cy, t);
+  }
+}
+
 /** A patch of water's glints for one moment: a few short bright dashes that drift with the stream. */
 export function glint(g: Pen, land: Land, tx: number, ty: number, sx: number, sy: number, t: number): void {
   if (land.water[ty * land.w + tx] !== 1) return;

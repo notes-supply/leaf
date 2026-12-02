@@ -54,10 +54,13 @@ function routeSplitter(
   del: Delivery,
   depth: number,
 ): boolean {
+  const closed = (y.shut[i] ?? 0) | (y.ins[i] ?? 0);
+  const land = y.land;
   const first = (y.first[i] ?? 0) - 1;
-  if (first >= 0) {
-    const to = del.wayOut(y, i, first);
-    const side = (d + (WAY_TURN[first] ?? 0) + 2) & 3;
+  if (first >= 0 && ((closed >> first) & 1) === 0) {
+    const outDir = (d + (WAY_TURN[first] ?? 0)) & 3;
+    const to = toward(land, i, outDir);
+    const side = (outDir + 2) & 3;
     if (del.accepts(y, to, n, side, wire)) {
       del.hand(y, to, n, side, over, v, fromWait, wire, depth);
       return true;
@@ -66,9 +69,10 @@ function routeSplitter(
   const turn = (y.turn[i] ?? 0) & 3;
   for (let w = 0; w < 3; w++) {
     const way = (w + turn) % 3;
-    if (way === first) continue;
-    const to = del.wayOut(y, i, way);
-    const side = (d + (WAY_TURN[way] ?? 0) + 2) & 3;
+    if (way === first || ((closed >> way) & 1) !== 0) continue;
+    const outDir = (d + (WAY_TURN[way] ?? 0)) & 3;
+    const to = toward(land, i, outDir);
+    const side = (outDir + 2) & 3;
     if (!del.accepts(y, to, n, side, wire)) continue;
     y.turn[i] = ((y.turn[i] ?? 0) & ~3) | ((way + 1) % 3);
     del.hand(y, to, n, side, over, v, fromWait, wire, depth);
@@ -94,8 +98,9 @@ function routeJunction(
   if (k === SPLITTER) return routeSplitter(y, i, d, n, over, v, fromWait, wire, del, depth);
   if (k === SORTER) {
     const way = n === y.set[i] ? sortWay(y, i) : 0;
-    const to = del.wayOut(y, i, way);
-    const side = (d + (WAY_TURN[way] ?? 0) + 2) & 3;
+    const outDir = (d + (WAY_TURN[way] ?? 0)) & 3;
+    const to = toward(y.land, i, outDir);
+    const side = (outDir + 2) & 3;
     if (!del.accepts(y, to, n, side, wire)) return false;
     del.hand(y, to, n, side, over, v, fromWait, wire, depth);
     return true;

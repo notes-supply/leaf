@@ -20,6 +20,16 @@ export const capHeadroom = (h: number): number => (h > 0x7fff ? 0x7fff : h);
 export const tileList = (values: readonly number[], tiles: number): TileList =>
   tiles <= 65_536 ? Uint16Array.from(values) : Int32Array.from(values);
 
+/** Packs nullable tile targets (`-1` encoded as `0xffff` in `Uint16Array` when `tiles < 65_535`). */
+export const targetList = (values: ArrayLike<number>, tiles: number): TileList =>
+  tiles < 65_535 ? Uint16Array.from(values, (v) => (v < 0 ? 0xffff : v)) : Int32Array.from(values);
+
+/** Reads a nullable tile target packed by `targetList`. */
+export const targetAt = (list: TileList, idx: number, tiles: number): number => {
+  const v = list[idx] ?? -1;
+  return v >= tiles ? -1 : v;
+};
+
 /** Static callbacks supplied once by `wire.ts` so `transport/` stays strictly below `wire.ts`. */
 export interface Delivery {
   readonly accepts: (y: Yard, to: number, n: number, side: number, wire: Wire) => boolean;
@@ -51,6 +61,7 @@ export interface CompiledTransport {
   readonly segTiles: TileList;
   readonly segStart: TileList;
   readonly segLen: Uint16Array;
+  readonly segOut: TileList;
   readonly segBlocked: Uint16Array;
   readonly tunnelBlocked: Uint8Array;
   readonly tunnelTurns: Uint8Array;

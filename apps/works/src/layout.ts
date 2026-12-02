@@ -11,7 +11,10 @@ import {
   farShutFromBits,
   FIXED,
   gradeOf,
+  holderOf,
+  type Land,
   layOver,
+  litAt,
   litOf,
   nextOf,
   NONE,
@@ -23,6 +26,7 @@ import {
   REACH,
   REACHES,
   redwoodAt,
+  SHUTS,
   SPANS,
   squared,
   tilesOf,
@@ -33,6 +37,7 @@ import {
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { type Arms, TILE } from "./art/belts.ts";
+import { drawnFrom } from "./big.ts";
 import { pageOf } from "./kinds/index.ts";
 import { draws, type Group } from "./state.ts";
 
@@ -51,6 +56,17 @@ export interface Layout {
   readonly rev: number;
   /** The arms of every tile that carries, by tile (`Arms`); 0 for the rest. */
   arms: Uint8Array;
+  /** Row-indexed tiles with belts (`arms[i] !== 0`): `beltRows[ty]..beltRows[ty+1]` slice `beltTiles`. */
+  beltTiles: Int32Array;
+  beltRows: Int32Array;
+  /** Row-indexed tiles with standing pieces (`page.draw` & `drawnFrom`): `standRows[ty]..standRows[ty+1]` slice `standTiles`. */
+  standTiles: Int32Array;
+  standRows: Int32Array;
+  /** Powered tiles whose kind emits lamps or fires (`page.lamps`). */
+  litTiles: Int32Array;
+  /** Row-indexed water tiles on the land (cached once per `Land`). */
+  waterTiles: Int32Array;
+  waterRows: Int32Array;
   /** Tiles that hand straight to the depot, or to a cart stop, which is the depot's too. */
   intoDepot: number[];
   /** For each of those, the cart stop it hands to, or -1 for the depot itself. */
@@ -75,6 +91,16 @@ export const pylonTop = (x: number, y: number, tall: boolean): Pt => ({
 });
 
 export { keepsRight, sendsRight, sortSide } from "./kinds/sorter.ts";
+
+/** Row slice bounds for row-indexed layout tile arrays (`beltRows`, `standRows`, `waterRows`). */
+export const rowStart = (rows: Int32Array, ty: number): number => rows[ty] ?? 0;
+export const rowEnd = (rows: Int32Array, ty: number): number => rows[ty + 1] ?? 0;
+
+/** Whether a standing piece on tile `i` is open (always true for kinds that do not shut). */
+export function isOpenAt(w: Yard, i: number, k: number): boolean {
+  const r = SHUTS[k] === 1 ? holderOf(w, i) : -1;
+  return r < 0 || w.holders.open[r] === 1;
+}
 
 /** The arms of the piece on a tile that carries, as its kind draws its belt: for the yard as it stands, or with pieces in hand set into it. 0 for the rest. */
 export const armsAt = (y: Yard, i: number): Arms => pageOf(y.kind[i] ?? NONE)?.arms?.(y, i) ?? 0;
@@ -249,6 +275,90 @@ function signSpot(plot: Plotted, next: Plotted, clear: (tx: number, ty: number) 
 }
 
 let kept: Layout | null = null;
+const waterCache = new WeakMap<Land, { readonly tiles: Int32Array; readonly rows: Int32Array }>();
+
+/** Pre-indexes water tiles by row once per `Land` so `floorLayer` skips dry tiles. */
+function waterIndex(land: Land): { readonly tiles: Int32Array; readonly rows: Int32Array } {
+  const had = waterCache.get(land);
+  if (had) return had;
+  const tiles: number[] = [];
+  const rows = new Int32Array(land.h + 1);
+  for (let ty = 0; ty < land.h; ty++) {
+    rows[ty] = tiles.length;
+    const base = ty * land.w;
+    for (let tx = 0; tx < land.w; tx++) if (land.water[base + tx] === 1) tiles.push(base + tx);
+  }
+  rows[land.h] = tiles.length;
+  const out = { tiles: Int32Array.from(tiles), rows };
+  waterCache.set(land, out);
+  return out;
+}
+
+/** Where a tile hands to, if that is the depot (-1) or a cart stop (its tile); or -2. */
+const depotTaker = (y: Yard, to: number): number =>
+  FIXED[y.kind[to] ?? NONE] === 1 ? -1 : pageOf(y.kind[to] ?? NONE)?.cart ? to : -2;
+
+/** Finds the depot (-1) or cart stop tile that tile `i` hands into, or -2. */
+function feederOf(y: Yard, i: number, k: number): number {
+  const ways = waysOf(k);
+  let into = depotTaker(y, nextOf(y, i));
+  for (let w = 0; w < ways && into === -2; w++) into = depotTaker(y, wayOut(y, i, w));
+  return into;
+}
+
+/** Whether tile `i` has powered lamps or fires to emit (`lamps.ts`). */
+const hasLamp = (y: Yard, powered: Uint8Array, i: number, own: boolean): boolean =>
+  y.part[i] !== 0 ? own && litAt(y, i) : powered[i] === 1;
+
+/** Builds arms, row-indexed belt/standing lists, powered lamp tiles, and depot feeders in one scan. */
+function indexTiles(y: Yard) {
+  const { land } = y;
+  const powered = litOf(y);
+  const arms = new Uint8Array(y.kind.length);
+  const belts: number[] = [];
+  const beltRows = new Int32Array(land.h + 1);
+  const stands: number[] = [];
+  const standRows = new Int32Array(land.h + 1);
+  const lits: number[] = [];
+  const intoDepot: number[] = [];
+  const intoStop: number[] = [];
+  let built = 0;
+  for (let ty = 0; ty < land.h; ty++) {
+    beltRows[ty] = belts.length;
+    standRows[ty] = stands.length;
+    const base = ty * land.w;
+    for (let tx = 0; tx < land.w; tx++) {
+      const i = base + tx;
+      const k = y.kind[i] ?? NONE;
+      if (k === NONE || FIXED[k] === 1) continue;
+      built++;
+      const page = pageOf(k);
+      const a = draws(k) ? armsAt(y, i) : 0;
+      arms[i] = a;
+      if (a !== 0) belts.push(i);
+      const own = drawnFrom(y, i);
+      if (page?.draw && own) stands.push(i);
+      if (page?.lamps && hasLamp(y, powered, i, own)) lits.push(i);
+      const into = feederOf(y, i, k);
+      if (into === -2) continue;
+      intoDepot.push(i);
+      intoStop.push(into);
+    }
+  }
+  beltRows[land.h] = belts.length;
+  standRows[land.h] = stands.length;
+  return {
+    arms,
+    beltTiles: Int32Array.from(belts),
+    beltRows,
+    standTiles: Int32Array.from(stands),
+    standRows,
+    litTiles: Int32Array.from(lits),
+    intoDepot,
+    intoStop,
+    built,
+  };
+}
 
 /**
  * The layout for the yard as it stands, worked out once for each change the rules count (`y.rev`:
@@ -256,43 +366,25 @@ let kept: Layout | null = null;
  */
 export function layout(y: Yard): Layout {
   if (kept && kept.yard === y && kept.rev === y.rev) return kept;
-  const owned = y.land.plots.map((p) => y.plots.includes(p.plot));
+  const { land } = y;
+  const owned = land.plots.map((p) => y.plots.includes(p.plot));
   // The gate stands where the path from the depot's door meets the yard's southern fence.
-  const [cx, cy] = y.land.depot;
+  const [cx, cy] = land.depot;
   let gy = cy + 2;
-  while (gy < y.land.h && (owned[y.land.plot[gy * y.land.w + cx] ?? NONE] ?? false)) gy++;
+  while (gy < land.h && (owned[land.plot[gy * land.w + cx] ?? NONE] ?? false)) gy++;
   const gate = { x: cx * TILE + 8, y: gy * TILE };
-  const intoDepot: number[] = [];
-  const intoStop: number[] = [];
-  const arms = new Uint8Array(y.kind.length);
-  /** Where a tile hands to, if that is the depot (-1) or what it is handed is drawn going into, a cart stop (its tile); or -2. */
-  const taker = (to: number): number =>
-    FIXED[y.kind[to] ?? NONE] === 1 ? -1 : pageOf(y.kind[to] ?? NONE)?.cart ? to : -2;
-  let built = 0;
-  for (let i = 0; i < y.kind.length; i++) {
-    const k = y.kind[i] ?? NONE;
-    if (k === NONE || FIXED[k] === 1) continue;
-    built++;
-    arms[i] = draws(k) ? armsAt(y, i) : 0;
-    const ways = waysOf(k);
-    let into = taker(nextOf(y, i));
-    for (let w = 0; w < ways && into === -2; w++) into = taker(wayOut(y, i, w));
-    if (into === -2) continue;
-    intoDepot.push(i);
-    intoStop.push(into);
-  }
+  const water = waterIndex(land);
   kept = {
     yard: y,
     rev: y.rev,
-    arms,
-    intoDepot,
-    intoStop,
+    ...indexTiles(y),
+    waterTiles: water.tiles,
+    waterRows: water.rows,
     wires: wires(y),
     fences: fences(y, owned, gate.x, gate.y),
     gate,
     signs: signs(y, owned),
     owned,
-    built,
   };
   return kept;
 }
