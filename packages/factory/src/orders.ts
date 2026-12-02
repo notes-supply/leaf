@@ -274,15 +274,16 @@ export function townGifts(y: Yard): { id: string; title: string; line: string }[
 // ---------- the board ----------
 
 /**
- * Hangs orders on the board until it is full, once it is up. From the board's tier 2 (`boardTier`) an
- * order not yet filled that asks only for things straight off the ground, hung before the board
- * stopped asking for those, is taken down, on every copy of the yard alike; a fresh one is hung in
- * its place as `fresh` would draw today. A yard with no seed, as the page's copy is, hangs none: it
- * hears them from Leaf.
+ * Hangs orders on the board until it is full, once it is up. From tier 2 an order not yet filled
+ * that asks only for things straight off the ground, hung before the board stopped asking for those,
+ * is taken down, on every copy of the yard alike; a fresh one is hung in its place as `fresh` would
+ * draw today. That goes by the yard's tier, not the board's: a board set back to tier 1 from tier 2
+ * asks for none either (`orderPool`), so setting it forward again takes none down. A yard with no
+ * seed, as the page's copy is, hangs none: it hears them from Leaf.
  */
 export function fillBoard(y: Yard): void {
   if (!y.open.board) return;
-  if (boardTier(y) >= 2 && boardAsks(y).some((k) => step(k) > 0))
+  if (y.open.tier >= 2 && boardAsks(y).some((k) => step(k) > 0))
     for (let slot = y.board.length - 1; slot >= 0; slot--) {
       const o = y.board[slot];
       if (o && !isFilled(o.want, o.filled) && ALL_ITEMS.every((k) => (o.want[k] ?? 0) === 0 || step(k) === 0))
@@ -433,14 +434,17 @@ const PLANK = item("plank");
 /** How many machines deep a thing is. */
 const step = (k: Item): number => ITEM_INFO[k]?.step ?? 0;
 
+/**
+ * What a fresh order may ask for: from the board's tier 4, things two machines deep or more; from the
+ * yard's tier 2, whatever the board's, things made by a machine (as `fillBoard` holds the board to).
+ */
 function orderPool(y: Yard): Item[] {
   const all = boardAsks(y);
-  const tier = boardTier(y);
-  if (tier >= 4) {
+  if (boardTier(y) >= 4) {
     const deep = all.filter((k) => step(k) >= 2);
     if (deep.length > 0) return deep;
   }
-  if (tier >= 2) {
+  if (y.open.tier >= 2) {
     const made = all.filter((k) => step(k) > 0);
     if (made.length > 0) return made;
   }

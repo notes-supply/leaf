@@ -198,6 +198,7 @@ function boardTierChoice(p: ReturnType<typeof ordersPrint>): HTMLElement[] {
         const did = doNow({ do: "boardBack", back: id === "back" ? 1 : 0 });
         if ("refused" in did) {
           row.select(chosen);
+          row.focus();
           yardSfx.no();
           feed(`${did.why}.`, "coral");
           return;

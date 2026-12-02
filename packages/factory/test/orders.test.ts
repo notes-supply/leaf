@@ -250,6 +250,28 @@ describe("the board set a tier back", () => {
     expect(y.board.map((o) => o.id)).toEqual(ids);
   });
 
+  test("set back from tier 2, asks for nothing straight off the ground, so setting it forward takes nothing down", () => {
+    const raw: readonly string[] = F.RAW;
+    const many = F.create({ seed: 13, tier: 2 });
+    must(many, { do: "boardBack", back: 1 });
+    const wanted = Array.from({ length: 200 }, () => F.fresh(many, 13)).flatMap(things);
+    expect(wanted.filter((k) => raw.includes(F.itemName(k)))).toEqual([]);
+    // Set back, a swap, the order hung in its place part filled, then set forward: it stays as it was.
+    const y = F.create({ seed: 13, tier: 2 });
+    for (let k = 0; k < F.ORDER_WAITS; k++) F.step(y);
+    must(y, { do: "boardBack", back: 1 });
+    must(y, { do: "swap", order: y.board[0]?.id ?? -1 });
+    for (let k = 0; k < F.ORDER_WAITS; k++) F.step(y);
+    const hung = y.board.at(-1);
+    const thing = hung && things(hung)[0];
+    if (!hung || thing === undefined) throw new Error("nothing hung");
+    hung.filled[thing] = 3;
+    const ids = y.board.map((o) => o.id);
+    must(y, { do: "boardBack", back: 0 });
+    expect(y.board.map((o) => o.id)).toEqual(ids);
+    expect(hung.filled[thing]).toBe(3);
+  });
+
   test("goes back one tier at most, and only once the board is up and there is a tier before", () => {
     expect(give(F.create({ seed: 3, tier: 0 }), { do: "boardBack", back: 1 })).toMatchObject({
       refused: "cannot_set_board",
