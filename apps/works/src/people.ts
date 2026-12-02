@@ -4,7 +4,10 @@
  */
 import { HOP, walkers } from "./actors.ts";
 import type { Art } from "./art/index.ts";
+import { drawOthers, otherNameplates } from "./figure/others.ts";
 import { drawYou, type Put } from "./figure/you.ts";
+
+export { otherNameplates };
 
 /** Lists everybody in the yard to be drawn (`put`), the picture's corner at `cx`, `cy` in the yard. */
 export function eachPerson(art: Art, cx: number, cy: number, put: Put): void {
@@ -23,4 +26,5 @@ export function eachPerson(art: Art, cx: number, cy: number, put: Put): void {
     if (a.carrying) put(art.parcel.c, x - art.parcel.ax, y - 14 - art.parcel.ay, a.y + 0.1, a.alpha);
   }
   drawYou(put, cx, cy);
+  drawOthers(put, cx, cy);
 }

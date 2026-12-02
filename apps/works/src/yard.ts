@@ -90,6 +90,7 @@ import { joinVisit, type LiveRoom } from "@sequoia-leaf/kit/realtime.ts";
 
 import { runOn } from "./catch-up.ts";
 import { commanded, keepCounts } from "./counters.ts";
+import { attachLive, detachLive, onLiveJoined, onLiveLeft, onLiveStatus, onLiveWelcome } from "./figure/others.ts";
 import { beyondReach } from "./figure/reach.ts";
 import { S } from "./state.ts";
 import { askDue, leafOf, type Link, type LinkEvent, type Room, type RoomEvent, roomStep, step } from "./sync.ts";
@@ -296,19 +297,22 @@ export async function openYard(player: string, trouble: (why: Trouble) => void):
  * What was done before the room welcomed it was never told: at each welcome, Leaf's yard is read again.
  */
 function listen(of: string): void {
-  enter({
-    do: "join",
-    room: joinVisit("works", of, {
-      welcome: () => {
-        enter({ do: "welcome" });
-        giveWay();
-      },
-      did: hearDid,
-      status: (status) => {
-        enter({ do: "status", status });
-      },
-    }),
+  const joined = joinVisit("works", of, {
+    welcome: (youId, _room, roster) => {
+      onLiveWelcome(youId, roster);
+      enter({ do: "welcome" });
+      giveWay();
+    },
+    joined: onLiveJoined,
+    left: onLiveLeft,
+    did: hearDid,
+    status: (status) => {
+      onLiveStatus(status);
+      enter({ do: "status", status });
+    },
   });
+  attachLive(joined);
+  enter({ do: "join", room: joined });
 }
 
 /**
@@ -682,6 +686,7 @@ export function letGo(): void {
   seen = 0;
   putAway = (): void => undefined;
   if (room.is !== "out") room.room.close();
+  detachLive();
   enter({ do: "leave" });
   follow = null;
 }

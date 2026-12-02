@@ -15,9 +15,10 @@
  * page comes in (`about`, numbered), and then what changed in them (`aboutChanged`, each numbered one
  * more), which the page makes into the next lists itself (`about.ts`).
  *
- * A visit's room (`visitRoom`) is still: everybody visiting one player's state, who hear what Leaf
- * does to it as it does it (`did`), and nothing of each other but who is there. A camp's room
- * (`campRoom`) moves as the town's does, and hears when the owner changes the camp (`changed`).
+ * A visit's room (`visitRoom`) carries what Leaf does to the visited state (`did`); a Works yard's
+ * visit room also carries the live motion of players walking in the yard, while other visit rooms
+ * stay still. A camp's room (`campRoom`) moves as the town's does, and hears when the owner changes
+ * the camp (`changed`).
  *
  * Some of what Leaf says is the player's own, not their room's (`Nudge`): that a raid sitting they
  * are at moved on, told to every connection they have, in whatever room it is, or none.
@@ -374,6 +375,8 @@ export interface RoomKind {
   capacity: number;
   speed: number;
   still?: boolean;
+  /** Only the room's owner (`visitOwnerOf`) may broadcast motion; visitor motion and acts are ignored. */
+  ownerMovesOnly?: boolean;
   /** A connection opened into it is a listener, beside the player's presence, and in no room of the game's. */
   listens?: boolean;
 }
@@ -397,7 +400,17 @@ export const ROOMS: Readonly<Record<string, RoomKind>> = {
  */
 export const visitRoom = (game: GameId, player: PlayerId): string => `visit:${game}:${player}`;
 const VISIT: RoomKind = { width: 0, height: 0, capacity: 1000, speed: 0, still: true };
+// A Works yard spans up to 1792 x 1344 art pixels today (with room to grow) and runs at 128 px/s.
+const WORKS_VISIT: RoomKind = { width: 4096, height: 4096, capacity: 1000, speed: 160, ownerMovesOnly: true };
 const VISIT_ROOM = /^visit:([a-z]{1,16}):(.{36})$/;
+
+/** Whose state a visit room belongs to (`visitRoom`), or undefined for any other room. */
+export const visitOwnerOf = (name: string): PlayerId | undefined => {
+  const visit = VISIT_ROOM.exec(name);
+  if (visit === null) return undefined;
+  const [, game = "", player = ""] = visit;
+  return gameId(game) !== undefined ? parsePlayerId(player) : undefined;
+};
 
 /**
  * A camp's room: everybody at one player's camp, its owner too, walking about it as the town's room
@@ -423,7 +436,8 @@ export function roomKind(name: string): RoomKind | undefined {
   const visit = VISIT_ROOM.exec(name);
   if (visit === null) return undefined;
   const [, game = "", player = ""] = visit;
-  return gameId(game) !== undefined && parsePlayerId(player) === player ? VISIT : undefined;
+  if (gameId(game) === undefined || parsePlayerId(player) !== player) return undefined;
+  return game === "works" ? WORKS_VISIT : VISIT;
 }
 
 // ---------- reading text frames ----------
