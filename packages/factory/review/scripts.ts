@@ -174,6 +174,23 @@ export const SCRIPTS: readonly Script[] = [
     ],
   },
   {
+    name: "the board a tier back",
+    // Tier 4 open, its board up: set back, orders asking for tier 4's things come down for tier 3's.
+    yard: () => delivering(6),
+    steps: [
+      send({ do: "boardBack", back: 1 }),
+      send((y) => ({ do: "swap", order: orderAt(y, 0) })),
+      wait(3000),
+      // Forward again: the orders stay; back again: only those hung since that ask past tier 3 come down.
+      send({ do: "boardBack", back: 0 }),
+      send((y) => ({ do: "swap", order: orderAt(y, 1) })),
+      send({ do: "boardBack", back: 1 }),
+      send({ do: "boardBack", back: 1 }),
+      wait(3000),
+      send({ do: "collect" }),
+    ],
+  },
+  {
     name: "felling and clearing",
     yard: meadow,
     steps: [

@@ -13,7 +13,7 @@
  */
 import { SMOG } from "./content/smog.ts";
 import { NONE, plotName } from "./tables.ts";
-import type { Yard } from "./yard.ts";
+import type { Smog, Yard } from "./yard.ts";
 
 /** Adds smog to the plot the tile `i` is on (a piece's own tile), as a piece finishes a thing. */
 export function smogged(y: Yard, i: number, n: number): void {
@@ -27,6 +27,15 @@ export const stepOf = (level: number): number => (level >= STEP_3 ? 3 : level >=
 
 /** A plot's pace in fourths with no smog slowing it. */
 export const FULL = 4;
+
+/** Smog on a land of `plots` plots as a new yard has it: none, every plot at its full pace. */
+export const noSmog = (plots: number): Smog => ({
+  level: new Uint16Array(plots),
+  made: new Uint16Array(plots),
+  pace: new Uint8Array(plots).fill(FULL),
+  slowed: 0,
+  standing: new Uint8Array(plots),
+});
 
 /**
  * Sets a plot's smog level: the one place a level is set, at a count, as a yard is read, or by a test.

@@ -10,6 +10,7 @@
 import type { Land } from "./land.ts";
 import { type Launches, noLaunches } from "./launches.ts";
 import { FACING, layOver, pieceOf } from "./sizes.ts";
+import { noSmog } from "./smog.ts";
 import {
   BLUEPRINTS_MOST,
   DEPOT,
@@ -338,6 +339,8 @@ export interface Yard {
   /** How many standing orders have been handed over. */
   handed: number;
   swapAt: number;
+  /** How many tiers back its owner has set the board (`setBoardBack`): 0, the yard's own tier, or 1. */
+  boardBack: number;
   depot: Counts;
   sold: number;
   paid: number;
@@ -432,13 +435,7 @@ export function emptyYard(land: Land, tier = 0): Yard {
     clearing: null,
     cleared: [],
     begun: 0,
-    smog: {
-      level: new Uint16Array(land.plots.length),
-      made: new Uint16Array(land.plots.length),
-      pace: new Uint8Array(land.plots.length).fill(4),
-      slowed: 0,
-      standing: new Uint8Array(land.plots.length),
-    },
+    smog: noSmog(land.plots.length),
     felled: new Uint8Array(land.trees.length),
     spare: Uint8Array.from(STARTING),
     launches: noLaunches(),
@@ -452,6 +449,7 @@ export function emptyYard(land: Land, tier = 0): Yard {
     serial: 0,
     handed: 0,
     swapAt: 0,
+    boardBack: 0,
     depot: counts(),
     sold: 0,
     paid: 0,

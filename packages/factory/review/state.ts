@@ -142,7 +142,7 @@ export function material(y: F.Yard): Material {
       line: y.line.map(goalOf),
     },
     got: y.got.flatMap((got, g) => (got && tallied(got).length > 0 ? [[goalOf(g), tallied(got)]] : [])),
-    board: { orders: y.board.map(order), swapAt: y.swapAt },
+    board: { orders: y.board.map(order), swapAt: y.swapAt, ...(y.boardBack > 0 ? { back: y.boardBack } : {}) },
     // The places the yard may keep a blueprint in, and each that holds one, by its place.
     blueprints: {
       open: y.open.blueprints,

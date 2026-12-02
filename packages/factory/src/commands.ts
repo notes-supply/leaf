@@ -53,13 +53,16 @@ import {
   writeClearing,
   writeItem,
 } from "./fields.ts";
-import { after, before, isId, undo } from "./history.ts";
+import { isId, undo } from "./history.ts";
 import { RULES } from "./kinds/list.ts";
 import { paint } from "./lines.ts";
 import {
+  BOARD_BACK_MOST,
+  boardBackRefusal,
   claim,
   queue,
   queueRefusal,
+  setBoardBack,
   study,
   studyRefusal,
   swap,
@@ -81,7 +84,6 @@ import {
   kindName,
   kindNamed,
   type Lock,
-  locked,
   type Plot,
   plotName,
   plotNamed,
@@ -143,6 +145,8 @@ interface Carries {
   unstudy: { readonly research: Goal };
   swap: { readonly order: number };
   handOver: { readonly order: number };
+  /** How many tiers back the board draws new orders as: 0, the yard's own tier, up to `BOARD_BACK_MOST`. */
+  boardBack: { readonly back: number };
   // Nothing: it pays the till in.
   collect: object;
   /**
@@ -167,7 +171,7 @@ export const LOCKED = "locked";
 const goalId = (g: Goal): string => GOALS[g]?.id ?? "";
 
 /** One command's entry in the table. */
-interface Spec<D extends Name> {
+export interface Spec<D extends Name> {
   /** The code it is refused with, but for wanting an unlock (`LOCKED`); none for one never refused. */
   readonly refused: string | null;
   /** What it needs unlocked (asked of `locked`): its tool, or putting a way first. */
@@ -506,6 +510,12 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
       return done([], [{ kind: LOGGED.worksOrder, data: { order: order.id, title: order.title, pay } }]);
     },
   },
+  boardBack: {
+    refused: "cannot_set_board",
+    read: (v) => (whole(v.back, BOARD_BACK_MOST) ? { do: "boardBack", back: v.back } : null),
+    write: (a) => ({ back: a.back }),
+    act: (y, a, _coins, no) => doneUnless(boardBackRefusal(y, a.back), no, () => setBoardBack(y, a.back)),
+  },
   collect: {
     refused: null,
     read: () => ({ do: "collect" }),
@@ -533,27 +543,6 @@ export const REFUSED: Readonly<Record<string, string>> = Object.fromEntries(
 );
 
 const isName = (v: unknown): v is Name => typeof v === "string" && Object.hasOwn(COMMANDS, v);
-
-/** Does one command, as its entry has it: refused `LOCKED` first if the yard has not unlocked what it needs. */
-function actOne<D extends Name>(y: Yard, a: ActOf<D>, coins: number, id: string): Did {
-  const spec: Spec<D> = COMMANDS[a.do];
-  const lock = spec.lock?.(a) ?? null;
-  const why = lock === null ? null : locked(y.open, lock);
-  if (why !== null) return { refused: LOCKED, why };
-  return spec.act(y, a, coins, (said) => ({ refused: spec.refused ?? LOCKED, why: said }), id);
-}
-
-/**
- * Does a command (its id `id`) to a yard already at its tick, with `coins` to spend. Nothing is changed
- * unless it is done; done, what Undo would need to undo it is kept under its id, or the history
- * forgotten (`history.ts`).
- */
-export function act(y: Yard, a: Act, coins: number, id = ""): Did {
-  const was = before(y, a);
-  const did = actOne(y, a, coins, id);
-  if (!("refused" in did)) after(y, a, was, did.coins, id);
-  return did;
-}
 
 /** A command's act off the wire, every field checked; null for anything else. Fields it does not use are let be. */
 export function readAct(v: Record<string, unknown>): Act | null {

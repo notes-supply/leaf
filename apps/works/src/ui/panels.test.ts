@@ -39,7 +39,7 @@ import { xy } from "@sequoia-leaf/factory/test/near.ts";
 import { S } from "../state.ts";
 import type { Need } from "./goal.ts";
 import { bookNames, booksPrint, foldedPrint, plaquePrint, trackPrint } from "./hud.ts";
-import { ordersPrint, placed, plural, powerPrint } from "./panels.ts";
+import { boardTierWords, ordersPrint, placed, plural, powerPrint } from "./panels.ts";
 import { researchPrint, stripPrint } from "./research.ts";
 import { lockOf, nextUp, nextWords, researchOpen, studiable, takeable, tierOpen } from "./standing.ts";
 import { tierPrint } from "./tier.ts";
@@ -90,6 +90,29 @@ describe("a panel is kept by what it prints", () => {
     const did = play(y, { do: "handOver", order: first.id, tick: y.tick });
     if ("refused" in did) throw new Error(did.why);
     expect(ordersPrint().handed).toBe(1);
+  });
+
+  test("the orders: the board's tier, how far back it is set, and how many orders setting it back would replace now", () => {
+    const y = create({ seed: 3, tier: 5 });
+    S.world = y;
+    // One order for telegraphs, of tier 5: setting the board back replaces it.
+    const first = y.board[0];
+    if (!first) throw new Error("no board");
+    for (const n of ALL_ITEMS) first.want[n] = 0;
+    first.want[item("telegraph")] = 30;
+    const own = ordersPrint();
+    expect([own.tier, own.back]).toEqual([5, 0]);
+    expect(own.replaces).toBeGreaterThan(0);
+    expect(boardTierWords(own)).toBe(
+      `Tier 4 orders are smaller, only ask for things from tier 4 and before, and pay tier 4 rates. Switching replaces ${own.replaces === 1 ? "1 unfilled order" : `${own.replaces} unfilled orders`} now.`,
+    );
+    const did = play(y, { do: "boardBack", back: 1, tick: y.tick });
+    if ("refused" in did) throw new Error(did.why);
+    const back = ordersPrint();
+    expect([back.back, back.replaces]).toEqual([1, 0]);
+    expect(boardTierWords(back)).toBe(
+      "New orders come from tier 4. They are smaller, only ask for things from tier 4 and before, and pay tier 4 rates. Switch to tier 5 for bigger orders that pay more.",
+    );
   });
 
   test("power: more than one of a kind is spelt as it is said", () => {
