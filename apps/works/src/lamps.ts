@@ -13,6 +13,7 @@ import { TILE } from "./art/belts.ts";
 import { drawnFrom, pieceBox } from "./big.ts";
 import { pageOf } from "./kinds/index.ts";
 import type { LampsAt } from "./kinds/kind.ts";
+import type { Layout } from "./layout.ts";
 
 /** A pool of light: its middle and radius in the yard's pixels, how strong, and whether it marks power's reach. */
 export interface Lamp {
@@ -66,6 +67,73 @@ export function lampsIn(
       else if (powered[i] === 1) pageOf(w.kind[i] ?? NONE)?.lamps?.(w, i, tx * TILE + 8, (ty + 1) * TILE, at, out);
     }
   return out;
+}
+
+/** Scratch list reused across frames by `eachLamp`. */
+const scratch: Lamp[] = [];
+
+/** Whether lamp `l`'s light pool intersects `view`. */
+const lampInView = (
+  l: Lamp,
+  view: { readonly x: number; readonly y: number; readonly w: number; readonly h: number },
+): boolean =>
+  l.x + l.r >= view.x && l.x - l.r <= view.x + view.w && l.y + l.r >= view.y && l.y - l.r <= view.y + view.h;
+
+/** Emits lamps from one powered tile `i` into `out`. */
+function tileLamps(w: Yard, i: number, tx: number, ty: number, at: LampsAt, out: Lamp[]): void {
+  const fn = pageOf(w.kind[i] ?? NONE)?.lamps;
+  if (!fn) return;
+  if (w.part[i] !== 0) {
+    const b = pieceBox(w, i);
+    fn(w, i, b.x * TILE + (b.w * TILE) / 2, (b.y + b.h) * TILE, at, out);
+  } else fn(w, i, tx * TILE + 8, (ty + 1) * TILE, at, out);
+}
+
+/**
+ * Emits every lamp and fire whose light can reach `view` directly from `L.litTiles` (avoiding
+ * full-grid scans every frame).
+ */
+export function eachLamp(
+  w: Yard,
+  L: Layout,
+  view: { readonly x: number; readonly y: number; readonly w: number; readonly h: number },
+  pace: number,
+  working: (i: number) => boolean,
+  kiln: (i: number) => boolean,
+  emit: (l: Lamp) => void,
+): void {
+  const { land } = w;
+  const bright = lamp(pace);
+  const [dx, dy] = land.depot;
+  const depotX = dx * TILE + 8;
+  const depotFoot = (dy + 2) * TILE;
+  const emitIn = (l: Lamp): void => {
+    if (lampInView(l, view)) emit(l);
+  };
+  emitIn({ x: depotX, y: depotFoot - 24, r: (REACH.depot / 100) * TILE * 1.2, power: bright, reach: true });
+  emitIn({ x: depotX, y: depotFoot - 6, r: 34, power: 0.9, reach: false });
+  emitIn({ x: L.gate.x - 6, y: L.gate.y - 14, r: 26, power: 0.75, reach: false });
+  const reach = ((REACH.pylon * w.open.reach) / 10_000) * TILE * 1.2;
+  const m = Math.ceil(Math.max(reach, LAMP_MOST) / TILE) + 1;
+  const at: LampsAt = { pace, bright, reach, tall: w.open.reach > 100, working, kiln };
+  const ty0 = Math.max(0, Math.floor(view.y / TILE) - m);
+  const ty1 = Math.min(land.h - 1, Math.ceil((view.y + view.h) / TILE) + m);
+  const tx0 = Math.max(0, Math.floor(view.x / TILE) - m);
+  const tx1 = Math.min(land.w - 1, Math.ceil((view.x + view.w) / TILE) + m);
+  const W = land.w;
+  const lits = L.litTiles;
+  scratch.length = 0;
+  for (let n = 0; n < lits.length; n++) {
+    const i = lits[n] ?? 0;
+    const tx = i % W;
+    const ty = (i - tx) / W;
+    if (ty >= ty0 && ty <= ty1 && tx >= tx0 && tx <= tx1) tileLamps(w, i, tx, ty, at, scratch);
+  }
+  for (let k = 0; k < scratch.length; k++) {
+    const l = scratch[k];
+    if (l) emitIn(l);
+  }
+  scratch.length = 0;
 }
 
 /** A piece of more than one tile's lamps, once, from its own tile: from the middle of the foot of its box, where power reaches any of its tiles. */

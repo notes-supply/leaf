@@ -608,27 +608,34 @@ export function overPlan(
   }
 }
 
+/** Cached alarm ring sprite per tile pixel size (`px`): 1 quad per alarmed tile instead of 8 rects. */
+const alarms = new Map<number, HTMLCanvasElement>();
+function alarmPic(px: number): HTMLCanvasElement {
+  let c = alarms.get(px);
+  if (c) return c;
+  const wide = px >= 8 ? 2 : 1;
+  const full = px + wide * 2 + 2;
+  const made = makeCanvas(full, full);
+  made.g.fillStyle = INK;
+  made.g.fillRect(0, 0, full, full);
+  made.g.fillStyle = ALARM;
+  made.g.fillRect(1, 1, full - 2, full - 2);
+  made.g.fillStyle = INK;
+  made.g.fillRect(1 + wide, 1 + wide, px, px);
+  made.g.clearRect(2 + wide, 2 + wide, Math.max(0, px - 2), Math.max(0, px - 2));
+  alarms.set(px, (c = made.c));
+  return c;
+}
+
 /**
  * The mark on a piece in trouble, over a plan laid at (`dx`, `dy`): a ring round its tile with a
  * dark edge, the piece still to be seen inside it, fading and coming back slowly with the screen's
  * clock (`t`, in seconds).
  */
 export function alarm(g: Pen, px: number, tx: number, ty: number, dx: number, dy: number, t: number): void {
+  if (typeof document === "undefined") return;
   const wide = px >= 8 ? 2 : 1;
-  const x = dx + tx * px - wide;
-  const y = dy + ty * px - wide;
-  const size = px + wide * 2;
-  const a = 0.65 + 0.35 * Math.sin(t * 3);
-  for (const [grow, col] of [
-    [1, INK],
-    [0, ALARM],
-  ] as const) {
-    const w = wide + grow * 2;
-    g.rect(x - grow, y - grow, size + grow * 2, w, col, a);
-    g.rect(x - grow, y + size - wide - grow, size + grow * 2, w, col, a);
-    g.rect(x - grow, y - grow, w, size + grow * 2, col, a);
-    g.rect(x + size - wide - grow, y - grow, w, size + grow * 2, col, a);
-  }
+  g.pic(alarmPic(px), dx + tx * px - wide - 1, dy + ty * px - wide - 1, 0.65 + 0.35 * Math.sin(t * 3));
 }
 
 /** The colour a kind's block is on a plan, for showing one that is about to be built; a line's wood for what carries. */

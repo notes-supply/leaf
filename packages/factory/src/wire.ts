@@ -17,7 +17,7 @@ import { keep } from "./kinds/holder.ts";
 import type { Kit } from "./kinds/kit.ts";
 import { anything, empty, lay } from "./kinds/line.ts";
 import { RULES, TAKES_TURNS } from "./kinds/list.ts";
-import { room as makerRoom, wants as makerWants } from "./kinds/maker.ts";
+import { allowedRecipes, room as makerRoom, wants as makerWants } from "./kinds/maker.ts";
 import { besideWater, toward } from "./land.ts";
 import { CHARGED, FIRST_ROCKET, PAD_HOLDS, rocketSet } from "./launch.ts";
 import { deliver, giveGoal } from "./orders.ts";
@@ -255,8 +255,8 @@ export function accepts(y: Yard, to: number, n: number, side: number, wire: Wire
   const takesIt = WANTS[k];
   const roomFor = ROOM[k];
   // A machine's, which most of what is not a belt is, by its own name (`tick.ts` says why).
-  if (takesIt === makerWants && roomFor === makerRoom)
-    return makerWants(KIT, y, own, n) && makerRoom(KIT, y, own, n, side, wire);
+  // `makerRoom` already requires `takesUpTo > 0`, which strictly implies `makerWants`.
+  if (takesIt === makerWants && roomFor === makerRoom) return makerRoom(KIT, y, own, n, side, wire);
   return (
     takesIt !== undefined && roomFor !== undefined && takesIt(KIT, y, own, n) && roomFor(KIT, y, own, n, side, wire)
   );
@@ -449,8 +449,7 @@ export function rewire(y: Yard): Wire {
     const k = kind[i] ?? NONE;
     const r = RULES[k];
     // A piece of more than one tile is listed once, by its own tile, and has power if any of its tiles has.
-    if (!r || !isOwn(y, i)) continue;
-    if (carries(k)) continue;
+    if (!r || !isOwn(y, i) || carries(k)) continue;
     if ((y.part[i] === 0 ? lit[i] : litBig(y, lit, i)) !== 1) continue;
     if (r.work !== null) {
       work.push(i);
@@ -461,12 +460,14 @@ export function rewire(y: Yard): Wire {
   const taken = new Uint8Array(n);
   for (let i = 0; i < n; i++) if (kind[i] !== NONE) taken[i] = sidesTaken(y, i);
   const transport = compileTransport(y, taken, DELIVERY);
+  const recipes = ALL_KINDS.map((k) => recipesFor(y.open, k));
   const wire: Wire = {
     ...transport,
     taken,
     work: tileList(work, n),
     burners: tileList(burners, n),
-    recipes: ALL_KINDS.map((k) => recipesFor(y.open, k)),
+    recipes,
+    allowsRecipe: allowedRecipes(recipes, ITEM_COUNT),
     steady,
     demand,
     waiting: new Uint8Array(n),

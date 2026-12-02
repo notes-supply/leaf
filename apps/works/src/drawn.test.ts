@@ -118,6 +118,29 @@ describe("the lines between pylons", () => {
     expect(boxes.some((b) => b.x >= 400)).toBe(false);
     expect(boxes.length).toBe(202);
   });
+
+  test("on WebGL, bakes static wires once onto a cached sheet, reuses it across frames, and repaints after context restore", () => {
+    const sc = scope();
+    const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
+    const wires = new Wires();
+    const L = strung([10, 50, 130, 50], [130, 50, 250, 50]);
+    const drawFrame = (): { uploads: number; boxes: number } => {
+      card.clear();
+      p.begin(null);
+      wires.draw(p, view, L, { x: 0, y: 0 });
+      p.end();
+      return { uploads: card.copied.filter((c) => c.w === 241).length, boxes: p.sent.boxes };
+    };
+    // First frame uploads the 241px-wide baked sheet and draws 1 sheet quad + 6 glint pixels.
+    expect(drawFrame()).toEqual({ uploads: 1, boxes: 7 });
+    // Subsequent frames reuse the sheet with zero uploads.
+    expect(drawFrame()).toEqual({ uploads: 0, boxes: 7 });
+    // After WebGL context loss/restore, the wire sheet is repainted once and reused again.
+    card.lose();
+    card.restore();
+    expect(drawFrame()).toEqual({ uploads: 1, boxes: 7 });
+    expect(drawFrame()).toEqual({ uploads: 0, boxes: 7 });
+  });
 });
 
 describe("a plan's picture", () => {

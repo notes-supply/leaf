@@ -46,11 +46,10 @@ import { handOut } from "./kinds/holder.ts";
 import { carryOn } from "./kinds/line.ts";
 import { RULES } from "./kinds/list.ts";
 import { work as make } from "./kinds/maker.ts";
-import { passUnder } from "./kinds/under.ts";
 import { countSmog, FULL, smogged } from "./smog.ts";
-import { ITEM_COUNT, NONE, PACE, SPANS, TIMES_MOST } from "./tables.ts";
-import { pullMerges, stepSegment } from "./transport.ts";
-import { DELIVERY, KIT, rewire, roomAt } from "./wire.ts";
+import { ITEM_COUNT, NONE, PACE, RECIPE, SPANS, SPLITTER, TIMES_MOST, timesOf } from "./tables.ts";
+import { pullMerges, stepJunction, stepSegment, stepTunnel } from "./transport.ts";
+import { DELIVERY, KIT, rewire, roomAt, sendOut } from "./wire.ts";
 import { holderOf, take, type Wire, type Yard } from "./yard.ts";
 
 /**
@@ -121,6 +120,44 @@ function takeFuel(y: Yard, i: number, r: number, burns: Burns, waiting: Uint8Arr
   }
 }
 
+/** Fast-path maker step on a clear plot: advances mid-craft progress inline and skips idle machines. */
+function stepFastMaker(y: Yard, wire: Wire, i: number, r: number, k: number, speed: number): void {
+  const h = y.holders;
+  const m = h.making[r] ?? NONE;
+  if (m === NONE) {
+    if (h.idle[r] !== 1) make(KIT, y, i, r, speed, wire);
+    return;
+  }
+  const rec = RECIPE[m];
+  if (!rec) return;
+  const next = (h.work[r] ?? 0) + speed * timesOf(k, rec);
+  if (next < rec.work) {
+    h.work[r] = next;
+    return;
+  }
+  make(KIT, y, i, r, speed, wire);
+}
+
+/** Runs all workers on a yard with no smog slowdown. */
+function workClear(y: Yard, wire: Wire): void {
+  const workers = wire.work;
+  const h = y.holders;
+  const out = h.out;
+  const more = h.more;
+  const kinds = y.kind;
+  const grades = y.grade;
+  for (let c = 0; c < workers.length; c++) {
+    const i = workers[c] ?? 0;
+    const r = holderOf(y, i);
+    const k = kinds[i] ?? NONE;
+    if (out[r] !== NONE && (more[r] ?? 0) + 1 >= (TIMES_MOST[k] ?? 1)) continue;
+    const speed = PACE[grades[i] ?? 0] ?? 0;
+    const work = WORK[k];
+    if (work === make) stepFastMaker(y, wire, i, r, k, speed);
+    else work?.(KIT, y, i, r, speed, wire);
+  }
+}
+
 /**
  * Every piece that works does its work, at its own grade's pace, in the plumbing's order: but one
  * holding as many finished things as it may (one, or for a machine that stands in for several, one for
@@ -128,11 +165,11 @@ function takeFuel(y: Yard, i: number, r: number, burns: Burns, waiting: Uint8Arr
  * piece reads its plot's pace, and one slowed works at its share of its pace (`workSlowed`).
  */
 function working(y: Yard, wire: Wire): void {
-  const workers = wire.work;
   if (y.smog.slowed === 0) {
-    for (let c = 0; c < workers.length; c++) workOne(y, wire, workers[c] ?? 0);
+    workClear(y, wire);
     return;
   }
+  const workers = wire.work;
   const { pace } = y.smog;
   const plot = y.land.plot;
   for (let c = 0; c < workers.length; c++) {
@@ -171,29 +208,26 @@ function workSlowed(y: Yard, wire: Wire, i: number, quarters: number): void {
   if (work?.(KIT, y, i, r, q >> 2, wire)) h.quarter[r] = q & 3;
 }
 
-/** Steps one tile or segment head in `wire.order`. */
-function stepOrderTile(y: Yard, i: number, wire: Wire, waiting: Uint8Array): void {
-  const node = wire.nodeOf.length > 0 ? (wire.nodeOf[i] ?? -1) : -1;
-  if (node >= 0 && node < wire.segCount) {
-    stepSegment(y, node, wire, waiting, DELIVERY);
-    return;
-  }
+/** Dispatches a single non-segment tile in `handOn` without extra trampoline indirection. */
+function stepOrderTile(y: Yard, wire: Wire, waiting: Uint8Array, i: number): void {
   const k = y.kind[i] ?? NONE;
   if (SPANS[k] === 1 && (y.span[i] ?? 0) < 0) {
-    passUnder(KIT, y, i, wire);
+    stepTunnel(y, i, wire, waiting, DELIVERY);
     return;
   }
   const hands = HANDS[k];
-  if (hands === carryOn) carryOn(KIT, y, i, wire);
-  else if (hands === handOut) handOut(KIT, y, i, wire);
-  else if (hands) hands(KIT, y, i, wire);
+  if (hands === carryOn || k === SPLITTER) stepJunction(y, i, wire, DELIVERY);
+  else if (hands === handOut) {
+    const r = holderOf(y, i);
+    if (r >= 0 && y.holders.out[r] !== NONE) sendOut(y, i, r, wire);
+  } else hands?.(KIT, y, i, wire);
 }
 
 /**
  * Every tile hands on what it has finished with, each after the tiles it hands to: belt segments
- * advance as 1D transport lines (`stepSegment`), tunnels as unified underground chains (`passUnder`),
- * and junctions/holders via their kinds' hooks. Fast (`v > ACROSS`) multi-input junctions pull any
- * remaining ready inputs in round-robin order at the end (`pullMerges`).
+ * advance as 1D transport lines (`stepSegment`), tunnels as unified underground chains (`stepTunnel`),
+ * and junctions/holders directly without extra trampolines. Fast (`v > ACROSS`) multi-input
+ * junctions pull any remaining ready inputs in round-robin order at the end (`pullMerges`).
  */
 function handOn(y: Yard, wire: Wire, waiting: Uint8Array): void {
   wire.phase = (wire.phase + 1) & 255;
@@ -202,9 +236,15 @@ function handOn(y: Yard, wire: Wire, waiting: Uint8Array): void {
     wire.phase = 1;
   }
   const order = wire.order;
+  const nodeOf = wire.nodeOf;
+  const segCount = wire.segCount;
+  const hasNodes = nodeOf.length > 0;
   for (let o = 0; o < order.length; o++) {
     const i = order[o] ?? 0;
-    if (waiting[i] !== 1) stepOrderTile(y, i, wire, waiting);
+    if (waiting[i] === 1) continue;
+    const node = hasNodes ? (nodeOf[i] ?? -1) : -1;
+    if (node >= 0 && node < segCount) stepSegment(y, node, wire, waiting, DELIVERY);
+    else stepOrderTile(y, wire, waiting, i);
   }
   if (wire.merges.length > 0) pullMerges(y, wire, DELIVERY);
 }

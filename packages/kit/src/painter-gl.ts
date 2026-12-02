@@ -163,6 +163,11 @@ export class GlPainter {
   #using: Program;
   #fine: Program | null | undefined;
   readonly #atlas: Atlas<object>;
+  /** Placed canvases with their pixel dimensions cached so hot `pic()` calls avoid DOM getters. */
+  readonly #slots = new Map<
+    HTMLCanvasElement,
+    { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
+  >();
   /** The sheets and layers handed out, each with what the painter keeps of it. */
   readonly #sheets = new Map<Sheet, Tex>();
   readonly #layers = new Map<Layer, Target>();
@@ -217,6 +222,7 @@ export class GlPainter {
   #remake(): void {
     const gl = this.#gl;
     this.#atlas.empty();
+    this.#slots.clear();
     const made = make(gl, this.#atlas.size);
     if (!made) {
       // Lost again meanwhile, it will come back again; refused, it will not.
@@ -397,21 +403,26 @@ export class GlPainter {
   }
 
   /** Where a picture lies on the atlas: copied onto it the first time it is drawn, the atlas started again (larger, if it can be) when it is full. */
-  #placed(c: HTMLCanvasElement): { readonly x: number; readonly y: number } {
-    const had = this.#atlas.at(c);
+  #placed(c: HTMLCanvasElement): { readonly x: number; readonly y: number; readonly w: number; readonly h: number } {
+    const had = this.#slots.get(c);
     if (had) return had;
-    let place = this.#atlas.place(c, c.width, c.height);
+    const w = c.width;
+    const h = c.height;
+    let place = this.#atlas.place(c, w, h);
     while (!place) {
       // What was gathered was placed on the atlas as it is: it is drawn before the atlas is emptied.
       this.#flush();
       this.#atlas.restart();
+      this.#slots.clear();
       this.#white();
-      place = this.#atlas.place(c, c.width, c.height);
+      place = this.#atlas.place(c, w, h);
     }
     const gl = this.#gl;
     gl.bindTexture(gl.TEXTURE_2D, this.#made.atlas.t);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, place.x, place.y, gl.RGBA, gl.UNSIGNED_BYTE, c);
-    return place;
+    const slot = { x: place.x, y: place.y, w, h };
+    this.#slots.set(c, slot);
+    return slot;
   }
 
   /** The atlas's texture at the atlas's size now, with its white pixel in the corner, which the atlas keeps clear of pictures. */
@@ -448,7 +459,9 @@ export class GlPainter {
 
   /** A picture, its corner at (`x`, `y`), `a` solid. */
   pic(c: HTMLCanvasElement, x: number, y: number, a = 1): void {
-    this.#picture(c, 0, 0, c.width, c.height, x, y, c.width, c.height, a);
+    if (this.#lost) return;
+    const at = this.#placed(c);
+    this.#box(this.#made.atlas, at.x, at.y, at.w, at.h, x, y, at.w, at.h, WHOLE, a);
   }
 
   /** The part (`sx`, `sy`, `w`, `h`) of a picture, that part's corner at (`x`, `y`). */
@@ -458,7 +471,9 @@ export class GlPainter {
 
   /** A picture made to fill (`x`, `y`, `w`, `h`), each pixel of the box taking the pixel of the picture under its middle. */
   stretch(c: HTMLCanvasElement, x: number, y: number, w: number, h: number, a = 1): void {
-    this.#picture(c, 0, 0, c.width, c.height, x, y, w, h, a);
+    if (this.#lost) return;
+    const at = this.#placed(c);
+    this.#box(this.#made.atlas, at.x, at.y, at.w, at.h, x, y, w, h, WHOLE, a);
   }
 
   /** A box of one colour, `a` of the colour's own solidness. */

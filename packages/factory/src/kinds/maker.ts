@@ -26,13 +26,42 @@ const NO_RECIPES: readonly Recipe[] = [];
 const recipesOf = (k: Kit, y: Yard, i: number): readonly Recipe[] =>
   (y.wire ?? k.wireOf(y)).recipes[y.kind[i] ?? k.NONE] ?? NO_RECIPES;
 
+/** Packs each kind's allowed recipes into a compact bitset (`(itemCount + 7) >> 3` bytes per kind). */
+export function allowedRecipes(recipes: readonly (readonly Recipe[])[], itemCount: number): Uint8Array {
+  const stride = (itemCount + 7) >> 3;
+  const bits = new Uint8Array(recipes.length * stride);
+  for (let k = 0; k < recipes.length; k++) {
+    const recs = recipes[k];
+    if (!recs) continue;
+    const base = k * stride;
+    for (let r = 0; r < recs.length; r++) {
+      const rec = recs[r];
+      if (rec) bits[base + (rec.out >> 3)] = (bits[base + (rec.out >> 3)] ?? 0) | (1 << (rec.out & 7));
+    }
+  }
+  return bits;
+}
+
+/** Whether kind `kind` may make output `only` according to the bit-packed `Wire.allowsRecipe`. */
+const allows = (k: Kit, wire: Wire, kind: number, only: number): boolean =>
+  (((wire.allowsRecipe[kind * ((k.ITEM_COUNT + 7) >> 3) + (only >> 3)] ?? 0) >> (only & 7)) & 1) === 1;
+
 /** Whether the thing `n` goes into a recipe the machine on a tile may make: the one it is told to, or any. */
 export function wants(k: Kit, y: Yard, i: number, n: number): boolean {
-  const recipes = recipesOf(k, y, i);
+  const wire = y.wire ?? k.wireOf(y);
+  const kind = y.kind[i] ?? k.NONE;
   const only = y.set[i] ?? k.NONE;
+  if (only !== k.NONE) {
+    if (!allows(k, wire, kind, only)) return false;
+    const rec = k.RECIPE[only];
+    if (!rec) return false;
+    for (let p = 0; p < rec.from.length; p++) if (rec.from[p] === n) return true;
+    return false;
+  }
+  const recipes = wire.recipes[kind] ?? NO_RECIPES;
   for (let c = 0; c < recipes.length; c++) {
     const rec = recipes[c];
-    if (!rec || (only !== k.NONE && rec.out !== only)) continue;
+    if (!rec) continue;
     for (let p = 0; p < rec.from.length; p++) if (rec.from[p] === n) return true;
   }
   return false;
@@ -47,12 +76,18 @@ export function wants(k: Kit, y: Yard, i: number, n: number): boolean {
 export function takesUpTo(k: Kit, y: Yard, i: number, n: number, wire: Wire): number {
   const r = k.holderOf(y, i);
   const kind = y.kind[i] ?? k.NONE;
-  const recipes = wire.recipes[kind] ?? NO_RECIPES;
   const only = y.set[i] ?? k.NONE;
+  if (only !== k.NONE) {
+    if (!allows(k, wire, kind, only)) return 0;
+    const rec = k.RECIPE[only];
+    if (!rec) return 0;
+    return k.BUFFER * needWith(k, y.holders, r, rec, n) * k.timesOf(kind, rec);
+  }
+  const recipes = wire.recipes[kind] ?? NO_RECIPES;
   let least = 0;
   for (let c = 0; c < recipes.length; c++) {
     const rec = recipes[c];
-    if (!rec || (only !== k.NONE && rec.out !== only)) continue;
+    if (!rec) continue;
     const need = needWith(k, y.holders, r, rec, n) * k.timesOf(kind, rec);
     if (need > 0 && (least === 0 || need < least)) least = need;
   }
@@ -60,8 +95,19 @@ export function takesUpTo(k: Kit, y: Yard, i: number, n: number, wire: Wire): nu
 }
 
 /** Whether it has room for the thing `n`: while it holds fewer than it takes (`takesUpTo`). */
-export const room = (k: Kit, y: Yard, i: number, n: number, _side: number, wire: Wire): boolean =>
-  (y.holders.stock[k.holderOf(y, i) * k.ITEM_COUNT + n] ?? 0) < takesUpTo(k, y, i, n, wire);
+export function room(k: Kit, y: Yard, i: number, n: number, _side: number, wire: Wire): boolean {
+  const r = k.holderOf(y, i);
+  const have = y.holders.stock[r * k.ITEM_COUNT + n] ?? 0;
+  const kind = y.kind[i] ?? k.NONE;
+  const only = y.set[i] ?? k.NONE;
+  if (only !== k.NONE) {
+    if (!allows(k, wire, kind, only)) return false;
+    const rec = k.RECIPE[only];
+    if (!rec) return false;
+    return have < k.BUFFER * needWith(k, y.holders, r, rec, n) * k.timesOf(kind, rec);
+  }
+  return have < takesUpTo(k, y, i, n, wire);
+}
 
 /** Whether it is full of a thing it holds: it takes no more of it as it stands (`takesUpTo`), so the next one blocks the belt bringing it. */
 function fullOf(k: Kit, y: Yard, i: number, n: number): boolean {
@@ -73,10 +119,13 @@ function fullOf(k: Kit, y: Yard, i: number, n: number): boolean {
 function needWith(k: Kit, h: Holders, r: number, rec: Recipe, n: number): number {
   let need = 0;
   let held = 0;
-  for (let p = 0; p < rec.from.length; p++) {
-    const part = rec.from[p] ?? k.NONE;
+  const stock = h.stock;
+  const base = r * k.ITEM_COUNT;
+  const from = rec.from;
+  for (let p = 0; p < from.length; p++) {
+    const part = from[p] ?? k.NONE;
     if (part === n) need = rec.need[p] ?? 0;
-    if ((h.stock[r * k.ITEM_COUNT + part] ?? 0) > 0) held++;
+    if ((stock[base + part] ?? 0) > 0) held++;
   }
   return held === h.kinds[r] ? need : 0;
 }
@@ -102,11 +151,17 @@ const before = (a: Recipe, b: Recipe): boolean =>
  * make, or the one it is told to make (`only`), with as many of each part as it takes, the one made
  * first (`before`).
  */
-function choose(k: Kit, h: Holders, r: number, recipes: readonly Recipe[], only: number): number {
+function choose(k: Kit, h: Holders, r: number, wire: Wire, kind: number, only: number): number {
+  if (only !== k.NONE) {
+    if (!allows(k, wire, kind, only)) return k.NONE;
+    const rec = k.RECIPE[only];
+    return rec && k.enough(h, r, rec) ? rec.out : k.NONE;
+  }
+  const recipes = wire.recipes[kind] ?? NO_RECIPES;
   let best: Recipe | null = null;
   for (let n = 0; n < recipes.length; n++) {
     const rec = recipes[n];
-    if (rec && (only === k.NONE || rec.out === only) && k.enough(h, r, rec) && (!best || before(rec, best))) best = rec;
+    if (rec && k.enough(h, r, rec) && (!best || before(rec, best))) best = rec;
   }
   return best ? best.out : k.NONE;
 }
@@ -146,7 +201,7 @@ function begin(k: Kit, y: Yard, i: number, r: number, wire: Wire): boolean {
   // make something else, it starts nothing until they have left, so they do.
   if (held !== k.NONE && set !== k.NONE && set !== held) return false;
   const only = held !== k.NONE ? held : set;
-  const found = choose(k, h, r, wire.recipes[y.kind[i] ?? k.NONE] ?? NO_RECIPES, only);
+  const found = choose(k, h, r, wire, y.kind[i] ?? k.NONE, only);
   if (found === k.NONE) {
     // Only a machine free to choose keeps that it found nothing, to look again once given something.
     // One held to more of what it holds looks again each tick, so a recipe newly set on its card

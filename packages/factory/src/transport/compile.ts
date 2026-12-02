@@ -8,7 +8,16 @@ import { outsOf, OWN, pieceOf } from "../sizes.ts";
 import { ACROSS, BELT, CARRIES, CARRY, JOINER, NONE, SPANS, SPLITTER, WAYS } from "../tables.ts";
 import { ahead, farMouth, farOut, otherMouth } from "../tiles.ts";
 import { type TileList, tunnelOf, type Yard } from "../yard.ts";
-import { type CompiledTransport, type Delivery, EMPTY_I16, EMPTY_U8, EMPTY_U16, LOOP_BIT, tileList } from "./shared.ts";
+import {
+  type CompiledTransport,
+  type Delivery,
+  EMPTY_I16,
+  EMPTY_U8,
+  EMPTY_U16,
+  LOOP_BIT,
+  targetList,
+  tileList,
+} from "./shared.ts";
 
 const isOwn = (y: Yard, i: number): boolean => y.part[i] === 0 || y.part[i] === OWN;
 const handsKind = (k: number): boolean => (RULES[k]?.hands ?? null) !== null;
@@ -146,6 +155,7 @@ function emptyTransport(y: Yard, del: Delivery): CompiledTransport {
     segTiles: EMPTY_U16,
     segStart: EMPTY_U16,
     segLen: EMPTY_U16,
+    segOut: EMPTY_U16,
     segBlocked: EMPTY_U16,
     tunnelBlocked: EMPTY_U8,
     tunnelTurns: EMPTY_U8,
@@ -179,6 +189,7 @@ interface BuiltSegments {
   readonly starts: number[];
   readonly lens: number[];
   readonly heads: number[];
+  readonly outs: number[];
 }
 
 function traceSegments(y: Yard, segNext: Int32Array, segPrev: Int32Array): BuiltSegments {
@@ -188,6 +199,7 @@ function traceSegments(y: Yard, segNext: Int32Array, segPrev: Int32Array): Built
   const starts: number[] = [];
   const lens: number[] = [];
   const heads: number[] = [];
+  const outs: number[] = [];
   const emit = (startTile: number, loop: boolean): void => {
     const seg = starts.length;
     const off = tiles.length;
@@ -198,29 +210,34 @@ function traceSegments(y: Yard, segNext: Int32Array, segPrev: Int32Array): Built
       cur = segNext[cur] ?? -1;
     } while (cur >= 0 && cur !== startTile);
     const len = tiles.length - off;
+    const head = tiles[off + len - 1] ?? startTile;
     starts.push(off);
     lens.push(loop ? len | LOOP_BIT : len);
-    heads.push(tiles[off + len - 1] ?? startTile);
+    heads.push(head);
+    outs.push(ahead(y, head));
   };
   for (let i = 0; i < n; i++) if (y.kind[i] === BELT && segPrev[i] === -1 && segNext[i] !== -1) emit(i, false);
   for (let i = 0; i < n; i++) if (y.kind[i] === BELT && nodeOf[i] === -1 && segNext[i] !== -1) emit(i, true);
-  return { nodeOf, tiles, starts, lens, heads };
+  return { nodeOf, tiles, starts, lens, heads, outs };
 }
 
 /** Whether the tile is a tunnel's far mouth that something hands into from a side (it takes from no other way): its ways in take turns. */
 const fedFarMouth = (y: Yard, i: number, k: number, inCount: Uint8Array): boolean =>
   SPANS[k] === 1 && (y.span[i] ?? 0) < 0 && (inCount[i] ?? 0) > 0;
 
-/** For each tunnel's row, 1 where its far mouth takes turns (`fedFarMouth`). */
-function turningTunnels(y: Yard, inCount: Uint8Array): Uint8Array {
-  if (y.tunnels.size === 0) return EMPTY_U8;
-  const turns = new Uint8Array(y.tunnels.size);
+/** Precomputes far-mouth turn flags for tunnels with side feeds. */
+function compileTunnels(y: Yard, inCount: Uint8Array) {
+  const rows = y.tunnels.size;
+  if (rows === 0) return { tunnelBlocked: EMPTY_U8, tunnelTurns: EMPTY_U8 };
+  const tunnelTurns = new Uint8Array(rows);
   for (let i = 0; i < y.kind.length; i++) {
-    if (!fedFarMouth(y, i, y.kind[i] ?? NONE, inCount)) continue;
-    const r = tunnelOf(y, otherMouth(y, i));
-    if (r >= 0) turns[r] = 1;
+    const k = y.kind[i] ?? NONE;
+    if (!fedFarMouth(y, i, k, inCount)) continue;
+    const wayInTile = otherMouth(y, i);
+    const r = wayInTile >= 0 ? tunnelOf(y, wayInTile) : -1;
+    if (r >= 0) tunnelTurns[r] = 1;
   }
-  return turns;
+  return { tunnelBlocked: new Uint8Array(rows), tunnelTurns };
 }
 
 /** A joiner, a splitter with ways in, or a far mouth that takes turns, faster than a tile a tick. */
@@ -243,7 +260,7 @@ export function compileTransport(y: Yard, taken: Uint8Array, del: Delivery): Com
 
   const inCount = countInputs(y, taken, del);
   const { next, prev } = linkBelts(y, taken, inCount);
-  const { nodeOf, tiles, starts, lens, heads } = traceSegments(y, next, prev);
+  const { nodeOf, tiles, starts, lens, heads, outs } = traceSegments(y, next, prev);
 
   const segCount = starts.length;
   let nodeCount = segCount;
@@ -262,9 +279,9 @@ export function compileTransport(y: Yard, taken: Uint8Array, del: Delivery): Com
     segTiles: tileList(tiles, n),
     segStart: tileList(starts, Math.max(1, tiles.length)),
     segLen: Uint16Array.from(lens),
+    segOut: targetList(outs, n),
     segBlocked: new Uint16Array(segCount),
-    tunnelBlocked: y.tunnels.size > 0 ? new Uint8Array(y.tunnels.size) : EMPTY_U8,
-    tunnelTurns: turningTunnels(y, inCount),
+    ...compileTunnels(y, inCount),
     nodeHeadroom: new Int16Array(nodeCount),
     nodePull: new Uint8Array(nodeCount),
     nodeStepped: new Uint8Array(nodeCount),
