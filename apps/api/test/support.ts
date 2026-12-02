@@ -383,6 +383,20 @@ export function sessionOf(player: string, username: string, rank: string | null 
   };
 }
 
+/**
+ * The Minecraft account a Discord account's member made their primary one, as the backend's
+ * `/internal/leaf/discord-accounts/{id}` answers. `rank` null is someone not in the guild.
+ */
+export function linkedAccountOf(player: string, username: string, rank: string | null = "CAPTAIN") {
+  return {
+    minecraft_uuid: player,
+    minecraft_username: username,
+    guild_rank: rank,
+    website_admin: false,
+    sequoia_member: rank !== null,
+  };
+}
+
 /** What a stand-in backend answers. Each is read when asked, so a test can change it as it goes. */
 export interface Backend {
   /** The answer to `/auth/web/me`, by the session token Leaf sends; any other token is refused. */
@@ -397,6 +411,11 @@ export interface Backend {
   members: (request: Request) => Response | Promise<Response>;
   /** The answer to redeeming a Discord-only sign-in's one-time code, by the code. */
   proofs: Record<string, () => Response>;
+  /**
+   * The answer to which Minecraft account a Discord account plays on (`/internal/leaf/discord-accounts/{id}`),
+   * by its id, asked with Leaf's token; any other has none linked (404), as a backend before the route says too.
+   */
+  discordAccounts: Record<string, () => Response | Promise<Response>>;
   /** The path of every request it was sent, in order. */
   readonly calls: string[];
 }
@@ -410,6 +429,7 @@ export function fakeBackend(sessions: Record<string, () => Response> = {}): { ba
     api: () => new Response("not found", { status: 404 }),
     members: () => new Response("not found", { status: 404 }),
     proofs: {},
+    discordAccounts: {},
     calls: [],
   };
   const fetcher: Fetcher = (url, init) => {
@@ -435,6 +455,13 @@ export function fakeBackend(sessions: Record<string, () => Response> = {}): { ba
     }
     if (path.startsWith("/internal/leaf/members/")) {
       return Promise.resolve(backend.members(request));
+    }
+    const discord = /^\/internal\/leaf\/discord-accounts\/([^/]+)$/.exec(path)?.[1];
+    if (discord !== undefined) {
+      if (request.headers.get("Authorization") !== "Bearer internal-token")
+        return Promise.resolve(Response.json({ error: "Missing or invalid API token" }, { status: 401 }));
+      const answer = backend.discordAccounts[decodeURIComponent(discord)];
+      return Promise.resolve(answer?.() ?? Response.json({ error: "no linked account" }, { status: 404 }));
     }
     const proof = /^\/internal\/leaf\/discord-proofs\/(.+)$/.exec(path)?.[1];
     if (proof !== undefined && request.headers.get("Authorization") === "Bearer internal-token") {

@@ -317,11 +317,16 @@ no Leaf, and the page shows `serverCard(line)` in its own words. With Leaf it as
   Discord", which sends the whole window to Leaf's own sign-in (`/v1/game/sign-in?to=<this page>`)
   and comes back. Anyone may sign in so, with or without a Minecraft account linked; nothing goes
   there by itself. In the town's frame it is the "Signed out" card, whose button goes back to town.
-- **Asked to link** (`ask_link: true`: a member of the guild's Discord with no Minecraft account
-  linked). The game is live, as them; before the town opens, `askToLink` shows a card with "Link
-  account" (the `sign_in` address the server gave, with the page's address on the end) and "Later",
-  which is remembered until the tab closes. The settings menu's Account tab (`account.ts`) says how
-  the player signed in, has the same "Link account", and signs out.
+- **Asked to link** (`ask_link: true`: signed in with Discord alone, with no Minecraft account
+  linked, member of the guild or not). The game is live, as them, a guest with no skin; before the
+  town opens, `askToLink` (`account.ts`) shows a card that says so, with "Link account" (the
+  `sign_in` address the server gave, with the page's address on the end) and "Later", which is
+  remembered until the tab closes. In a Discord call, where the guild's sign-in cannot open, the
+  button is "Link in browser": it opens that address in the player's browser, outside Discord, to
+  come back to Leaf's own town (`openOutside`, as the legal links do). The settings menu's Account
+  tab (`account.ts`) says how the player signed in, has the same button, and signs out; in a call it
+  is only on the page Discord frames, which knows Leaf's own address, and has no Sign out, as Discord
+  signs the player straight back in.
 - **Not a member (403)**, from a server that lets in only members (the guild's own lets in guests),
   or **trouble (5xx, no answer)**: a card says so, with one button.
 

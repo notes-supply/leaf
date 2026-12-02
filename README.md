@@ -477,11 +477,34 @@ reads what it missed itself, then joins the look, and sends each event once.
 
 Every one but `hello` takes a session, as above, and lets in anyone signed in,
 member of the guild or not. Someone who is neither a member nor a website admin
-plays as a **guest**: they have games, skins and presence like a member, and
-their Leaf (what they earned as a member, or the staff gave them) to spend on
-anything that is for everyone, but no XP, quests or news, and the guild's events
-(and their stream) refuse them with 403 `members_only`. The mod's routes,
-`/v1/me` and those under it, still let in only members.
+plays as a **guest**: they have games and presence like a member, and their Leaf
+(what they earned as a member, or the staff gave them) to spend on anything that
+is for everyone, but no XP, quests or news, and the guild's events (and their
+stream) refuse them with 403 `members_only`. A guest with a Minecraft account
+has its skin, as a member does; one who came with Discord alone has no Minecraft
+account, so no skin (see Skins). The mod's routes, `/v1/me` and those under it,
+still let in only members.
+
+**Signed in with Discord alone.** Leaf signs a Discord account in itself, with a
+session of its own (`__Host-leaf_session`): on the website when the backend has
+no Minecraft account linked to it (`/v1/game/sign-in`), and in a Discord call,
+where there is no website session (`/v1/activity/sign-in`). It plays as the
+player the Discord account signs in as (`Logins`). One Leaf does not know yet,
+whose member has no Minecraft account Leaf knows, gets a player of its own: a
+guest, with no rank to ask for and no skin. So Leaf asks the backend which
+Minecraft account the Discord account's member plays on,
+`GET /internal/leaf/discord-accounts/{discord_id}` with its internal token: at
+each sign-in in a call, and, at most once a minute, for a session whose player
+has no Minecraft account. It answers `{ "minecraft_uuid", "minecraft_username",
+"guild_rank", "website_admin", "sequoia_member" }` for the member's primary
+account, or 404 for none. When it names one, the Discord account signs in as
+that account's player from then on, linked or taken in as a website session of
+the account would make it (see One person, two players), with its name, rank and
+skin. A 404, a backend from before the route, or no answer changes nothing: they
+play on as a guest of their own. `/v1/game/me`'s `ask_link` is true for any
+player signed in so with no Minecraft account linked, member of the guild or
+not, and the game asks them to link one and says why. In a call, its button
+opens the guild's sign-in in their browser, outside Discord.
 
 The Treasury's routes ask sequoia-backend's reward queue (`/api/reward-queue`) as
 the member, with their own session and the website's mod version. A guest gets
@@ -550,7 +573,9 @@ dashes, or gets 400 `invalid_uuid`, and serves the skin of the Minecraft account
 their name and skin come from (`Logins`). It serves only the skins of players Leaf
 knows: the player asking, anyone with an account in the ledger, and anyone
 whose game said where they were in the last day, guests too (see Presence). Any other
-player gets 404 `no_skin`, and Mojang is not asked about them.
+player gets 404 `no_skin`, and Mojang is not asked about them. So does a player
+who came with Discord alone and has no Minecraft account linked: Mojang has no
+skin of theirs.
 
 Leaf asks Mojang's session server for the player's profile and fetches the
 skin it names, but only from `textures.minecraft.net/texture/<hex>`, over HTTPS

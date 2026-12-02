@@ -169,7 +169,7 @@ describe("signing in with Discord", () => {
       guest: true,
       rank: null,
       signed_in_with: "discord",
-      ask_link: false,
+      ask_link: true,
     });
     const id = idOf(me.body);
     expect(id).not.toBe(NUSS_DISCORD);
@@ -194,10 +194,13 @@ describe("signing in with Discord", () => {
     expect(idOf(second.body)).toBe(idOf(first.body));
   });
 
-  it("asks a member of the guild's Discord with no account linked to link one", async () => {
-    const me = await meWith(`__Host-leaf_session=${await signInNuss(true)}`);
+  it("asks anyone with no account linked to link one, whatever Sequoia's Discord calls them", async () => {
+    for (const member of [true, false, null]) {
+      // oxlint-disable-next-line no-await-in-loop -- one sign-in after another
+      const me = await meWith(`__Host-leaf_session=${await signInNuss(member)}`);
 
-    expect(me.body).toMatchObject({ ask_link: true, guest: true });
+      expect(me.body).toMatchObject({ ask_link: true, guest: true, linked: false });
+    }
   });
 
   it("keeps no session when the browser coming back is not the one that began it", async () => {

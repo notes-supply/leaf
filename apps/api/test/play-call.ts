@@ -14,6 +14,9 @@
  * opens a launch in it, and Discord's API says so when Leaf asks who is in it (with the bot's token).
  * Discord's phone app frames Leaf from a page with no origin of its own: the same page, fetched and
  * opened as a `data:` address, does that too (it names Leaf's address in full when it has no origin).
+ * The backend is the tests' stand-in: it says the Discord account `linden` plays on Linden's Minecraft
+ * account, a captain's, as a member who linked theirs on the website, so `?as=linden` signs in as that
+ * account's player with its rank; anyone else has none linked, and plays as a guest asked to link one.
  * Nothing leaves the machine. SIGTERM or Ctrl-C stops it.
  */
 import { resolve } from "node:path";
@@ -22,7 +25,7 @@ import { Effect, Layer, Redacted } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import { DISCORD_API } from "../src/config.ts";
-import { fakeBackend, type Fetcher, type TestClock, testLeaf } from "./support.ts";
+import { fakeBackend, type Fetcher, linkedAccountOf, type TestClock, testLeaf } from "./support.ts";
 
 const CLIENT = "1576204968619417712";
 const BOT = "standing-in-bot";
@@ -127,7 +130,12 @@ window.addEventListener("message", (event) => {
 </body>
 </html>`;
 
-const { fetcher } = fakeBackend();
+const { backend, fetcher } = fakeBackend();
+/** Linden's Minecraft account, which the Discord account `linden` plays on. */
+const LINDEN = "7e570000-0000-4000-8000-0000000000c1";
+backend.discordAccounts[idOf("linden")] = () => Response.json(linkedAccountOf(LINDEN, "Linden", "Captain"));
+backend.members = (request) =>
+  Response.json({ guild_rank: new URL(request.url).pathname.endsWith(LINDEN) ? "Captain" : null });
 /** Leaf's clock, the machine's. */
 const clock: TestClock = {
   get now() {

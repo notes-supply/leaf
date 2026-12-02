@@ -95,7 +95,7 @@ describe("the arrival letter", () => {
     expect(worksWaiting({})).toBeNull();
   });
 
-  test("a member with no Wynncraft account linked is told its Leaf is kept, and nobody else is told anything", () => {
+  test("a player with no Wynncraft account linked is told they play as a guest and its Leaf is kept, and nobody else is told anything", () => {
     const asked = compose(
       arrivalOf(back(7 * HOUR, NOW - 24 * HOUR)),
       [raids],
@@ -103,7 +103,7 @@ describe("the arrival letter", () => {
     );
     expect(asked.lines.map((x) => [x.art, x.text])).toContainEqual([
       "leaf",
-      "Your Wynncraft account isn't linked. Its Leaf is kept until you link it.",
+      "Your Wynncraft account isn't linked, so you play as a guest with no skin. Any Leaf it earned waits until you link it.",
     ]);
     // It pays nothing, so it brings no letter of its own.
     expect(compose(arrivalOf(back(2 * 60_000)), [], [notLinked({ askLink: true })]).show).toBe(false);

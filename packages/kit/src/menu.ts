@@ -20,7 +20,7 @@
  * tip that is up, which may name a key. A page builds its menu once, at the start (`settingsMenu`).
  */
 import { accountPage } from "./account.ts";
-import { openOutside } from "./call.ts";
+import { leafSite, openOutside } from "./call.ts";
 import { type Choices, choices } from "./choices.ts";
 import { dialog } from "./dialog.ts";
 import { el, icon } from "./dom.ts";
@@ -145,9 +145,9 @@ class SettingsMenu implements Menu {
     });
     const w = where();
     const account: MenuTab[] =
-      // In a Discord call, Discord signs the player in: signing out signs them straight back in, and
-      // linking an account is the guild's website's.
-      w.mode === "live" && !inCall()
+      // In a Discord call, only where Leaf's own address is known (the page Discord frames): linking
+      // opens in the browser there, and there is no Sign out, as Discord signs the player straight back in.
+      w.mode === "live" && (!inCall() || leafSite() !== null)
         ? [{ id: "account", name: "Account", draw: () => accountPage(w.me, w.signIn) }]
         : [];
     this.#tabsOf = [

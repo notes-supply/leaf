@@ -7,7 +7,6 @@ import {
   followLeaf,
   isGuest,
   keepLeaf,
-  linkNotice,
   type Notice,
   passPurse,
   readMember,
@@ -224,60 +223,6 @@ describe("finding out where the game is", () => {
   ] as const)("%s after hello: the guild's books are closed", async (_why, me) => {
     world = live(me);
     expect(await start()).toMatchObject({ mode: "shut", why: "closed" });
-  });
-});
-
-describe("asking a member with no account linked to link one", () => {
-  /** A member of the guild's Discord who signed in with Discord alone. */
-  const UNLINKED = { ...GUEST, signed_in_with: "discord", ask_link: true };
-
-  test("they are asked, in the game's face: Link account goes to the guild's sign-in and comes back to this page", async () => {
-    world = live({ status: 200, body: UNLINKED });
-    const asked = linkNotice(await start(), () => undefined);
-    if (!asked) throw new Error("not asked");
-    expect([...words(asked), asked.ask]).toEqual([
-      "Link your Wynncraft account",
-      "Link the account you play on to collect the Leaf your raids and wars earned.",
-      "Link account",
-      "Later",
-      true,
-    ]);
-    expect(asked.buttons.map((b) => b.quiet === true)).toEqual([false, true]);
-    press(asked, "Link account");
-    expect(world.went).toEqual([
-      `https://api.example/auth/web/start?return_to=${encodeURIComponent("https://leaf.example/play/town/?x=1")}`,
-    ]);
-  });
-
-  test("Later takes the card away, the town opens, and they are not asked again in this tab; a new tab asks", async () => {
-    world = live({ status: 200, body: UNLINKED });
-    const w = await start();
-    const did: string[] = [];
-    const asked = linkNotice(w, () => did.push("opens"));
-    if (!asked) throw new Error("not asked");
-    press(asked, "Later", () => did.push("away"));
-    expect(did).toEqual(["away", "opens"]);
-    expect(linkNotice(w, () => undefined)).toBeNull();
-    // Nothing of it is kept in the browser: only in the tab.
-    expect(world.store.length).toBe(0);
-    world.done();
-    restart();
-
-    world = live({ status: 200, body: UNLINKED });
-    expect(linkNotice(await start(), () => undefined)).not.toBeNull();
-  });
-
-  test.each([
-    ["a member signed in on the website", TESTER],
-    ["somebody who signed in with Discord and is not in the guild's Discord", { ...GUEST, signed_in_with: "discord" }],
-  ] as const)("%s is not asked", async (_who, me) => {
-    world = live({ status: 200, body: me });
-    expect(linkNotice(await start(), () => undefined)).toBeNull();
-  });
-
-  test("nobody is asked where the game is not live", async () => {
-    world = live({ status: 401 });
-    expect(linkNotice(await start(), () => undefined)).toBeNull();
   });
 });
 
