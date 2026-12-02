@@ -458,7 +458,7 @@ describe("the rooms", () => {
   it("has work at a tick only for a room where motion changed or somebody is shown walking", () => {
     const rooms = new Rooms();
     const town = rooms.place("town");
-    const visit = rooms.place("visit:works:10000000-0000-0000-0000-000000000001");
+    const visit = rooms.place("visit:raid:10000000-0000-0000-0000-000000000001");
     if (!town || !visit) throw new Error("no rooms");
     const alice = town.join(person("Alice"), inbox().outbox, 0, 30, 1);
     const bob = town.join(person("Bob"), inbox().outbox, 0, 30, 1);

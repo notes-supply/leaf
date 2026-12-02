@@ -21,6 +21,7 @@ import { unlock } from "@sequoia-leaf/kit/sound.ts";
 
 import { holdView, pan, track, zoom } from "./camera.ts";
 import { callerAt } from "./events.ts";
+import { stepOthers } from "./figure/others.ts";
 import { halt, stepYou, walkTo, you } from "./figure/you.ts";
 import { aimOf } from "./hand.ts";
 import { WORKS_KEYS, type WorksAction } from "./keymap.ts";
@@ -494,6 +495,7 @@ export function stepInput(dt: number): void {
     if (stepYou(dt)) keepAim(true);
     track(dt);
   } else if (dx !== 0 || dy !== 0) pan(-dx * dt * 620, -dy * dt * 620);
+  stepOthers(dt);
 }
 
 const pointed = { on: false };

@@ -188,6 +188,7 @@ export {
   THINGS,
   type ToClient,
   type ToServer,
+  visitOwnerOf,
   visitRoom,
 } from "./live.ts";
 export { type AboutChange, aboutChange, applyAbout, readWho, type Who } from "./about.ts";

@@ -7,6 +7,7 @@ import {
   type RoomKind,
   roomKind,
   type ToClient,
+  visitOwnerOf,
 } from "@sequoia-leaf/core";
 import type { Effect } from "effect";
 
@@ -256,12 +257,15 @@ export class Room {
   departed = 0;
   /** The rooms with work at the next tick, this one among them while it has any. */
   private readonly busy: Set<Room>;
+  /** For owner-only visit rooms (`RoomKind.ownerMovesOnly`), the owner's player id. */
+  private readonly owner: string | undefined;
 
   constructor(kindName: string, copy: number, kind: RoomKind, busy: Set<Room> = new Set()) {
     this.kindName = kindName;
     this.name = `${kindName}/${copy}`;
     this.kind = kind;
     this.busy = busy;
+    this.owner = kind.ownerMovesOnly === true ? visitOwnerOf(kindName) : undefined;
   }
 
   get size(): number {
@@ -315,6 +319,7 @@ export class Room {
   move(id: number, seq: number, m: Motion, time: number): boolean {
     const o = this.occupants.get(id);
     if (!o || this.kind.still === true) return false;
+    if (this.kind.ownerMovesOnly === true && o.member.player !== this.owner) return false;
     const next = moved(o.shown, seq, m, time, this.kind);
     o.shown = next.shown;
     this.busy.add(this);
@@ -335,9 +340,9 @@ export class Room {
     if (o.shown.state === "seen" && o.shown.changed) this.busy.add(this);
   }
 
-  /** Tells everyone else what somebody did; in a still room, nobody. */
+  /** Tells everyone else what somebody did; in a still or owner-motion-only visit room, nobody. */
   act(id: number, kind: string, arg: string): void {
-    if (!this.occupants.has(id) || this.kind.still === true) return;
+    if (!this.occupants.has(id) || this.kind.still === true || this.kind.ownerMovesOnly === true) return;
     this.others(id, text({ t: "act", id, kind, arg }));
   }
 

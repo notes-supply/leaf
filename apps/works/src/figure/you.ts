@@ -136,9 +136,9 @@ export function stepYou(dt: number): boolean {
 /** Lists a picture among what stands: its corner in the picture, how near it stands, and how much of it shows. */
 export type Put = (c: HTMLCanvasElement, x: number, y: number, z: number, a?: number) => void;
 
-/** The shade under you, as the town lays one under somebody standing: whole, or smaller while a hop has you off the ground. */
+/** The shade under a figure, as the town lays one under somebody standing: whole, or smaller while a hop has it off the ground. */
 const shades = new Map<boolean, HTMLCanvasElement>();
-function shadeOf(up: boolean): HTMLCanvasElement {
+export function shadeOf(up: boolean): HTMLCanvasElement {
   let c = shades.get(up);
   if (!c) {
     const { c: made, g } = makeCanvas(8, 4);

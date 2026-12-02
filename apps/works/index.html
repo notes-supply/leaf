@@ -255,6 +255,26 @@
         display: flex;
         flex-direction: column;
       }
+      #visit .owner-btn {
+        display: flex;
+        align-items: center;
+        gap: calc(var(--u) * 3);
+        min-width: 0;
+        padding: 0;
+        border: 0;
+        background: none;
+        text-align: left;
+      }
+      #visit .owner-btn:hover {
+        filter: brightness(1.15);
+      }
+      #visit .live-dot {
+        flex: none;
+        width: calc(var(--u) * 3);
+        height: calc(var(--u) * 3);
+        background: var(--k-leaf);
+        box-shadow: 0 0 0 var(--u) var(--k-ink);
+      }
       #visit[hidden],
       body.visiting :is(#gauge, #study, #hand, #dock) {
         display: none;

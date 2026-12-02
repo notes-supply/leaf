@@ -21,6 +21,7 @@ import { tip } from "@sequoia-leaf/kit/tip.ts";
 
 import { bordersAvailable } from "../borders.ts";
 import { isSpark } from "../era.ts";
+import { livePositionOf } from "../figure/others.ts";
 import { WORKS_KEYS, type WorksAction } from "../keymap.ts";
 import { S } from "../state.ts";
 import { collect, keepScreen } from "../yard.ts";
@@ -31,7 +32,7 @@ import { $, button, iconButton, pic, shows, when, type YardIcon, yardIcon } from
 import { orderRef } from "./refs.ts";
 import { studyStrip } from "./research.ts";
 import { givenTo, type Next, nextUp, nextWords, researchOpen, studiable, takeable, tierOpen } from "./standing.ts";
-import { hasViews, refreshWalk, wrongCount } from "./views.ts";
+import { hasViews, refreshWalk, viewHooks, wrongCount } from "./views.ts";
 
 const books = new Map<PanelId, HTMLElement>();
 /** What each book's button is called: the tier's, by the tier. */
@@ -338,19 +339,35 @@ function corner(gear: HTMLElement): void {
 /** Opens the member's own yard, from a visit. */
 export const myYard = (): void => outside.go(location.pathname);
 
-/** In a visit: the owner's face, whose yard it is, and the way to the member's own. The yard's numbers are on its owner's card. */
+/** In a visit: the owner's face, whose yard it is (click to jump to them while live), and the way to the member's own. */
 function visitStrip(who: { readonly id: string; readonly name: string }): () => void {
   const host = $("visit");
   host.hidden = false;
   const mine = button("wood sm", ["My yard"], myYard);
+  const jumpToOwner = (): void => {
+    const pos = livePositionOf(who.id);
+    if (pos) viewHooks.look(pos.x, pos.y);
+  };
   return when(
-    () => String(facesCame()),
+    () => `${facesCame()}|${livePositionOf(who.id) !== null ? 1 : 0}`,
     () => {
-      host.replaceChildren(
-        el("span", "k-thing-pic", {}, pic(faceFor(who.id, who.name, true), 2)),
-        el("b", "k-name who", { text: `${who.name}'s yard` }),
-        mine,
-      );
+      const live = livePositionOf(who.id) !== null;
+      const face = el("span", "k-thing-pic", {}, pic(faceFor(who.id, who.name, true), 2));
+      const label = el("b", "k-name who", { text: `${who.name}'s yard` });
+      if (live) {
+        const ownerBtn = el(
+          "button",
+          "owner-btn",
+          { type: "button", onClick: jumpToOwner },
+          face,
+          el("i", "live-dot", { "aria-hidden": "true" }),
+          label,
+        );
+        tip(ownerBtn, `Find ${who.name}`, () => `Jump to where ${who.name} is standing in the yard.`);
+        host.replaceChildren(ownerBtn, mine);
+      } else {
+        host.replaceChildren(face, label, mine);
+      }
     },
   );
 }
