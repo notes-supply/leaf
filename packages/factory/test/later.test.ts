@@ -104,10 +104,8 @@ describe("the version a yard is kept as", () => {
       const rec = record(text);
       const names = F.namesOf(rec, y.land);
       if (!names) throw new Error("the yard's pieces do not read");
-      const v = rec.v;
-      if (F.knownAt10(names))
-        expect(v === F.PLACED || v === F.TRANSPORT || v === F.MOUTHS || v === F.MOUTH_WAYS).toBe(true);
-      else expect(v === F.VERSION || v === F.TRANSPORT || v === F.MOUTHS || v === F.MOUTH_WAYS).toBe(true);
+      const newer: unknown[] = [F.TRANSPORT, F.MOUTHS, F.MOUTH_WAYS, F.BOARD_BACK];
+      expect([F.knownAt10(names) ? F.PLACED : F.VERSION, ...newer]).toContain(rec.v);
       if (!F.WIDER) expect(F.pastTen(y)).toBe(!F.knownAt10(names));
       if (!F.knownAt10(names)) later++;
     }

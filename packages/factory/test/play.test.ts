@@ -157,6 +157,8 @@ describe("what a visitor is told", () => {
             : [];
         const ready = batch % 20 === 5 && F.clearingReady(y) ? y.clearing : null;
         const handed = ready ? [{ do: "handClearing", plot: F.plotName(ready.plot), start: ready.start }] : [];
+        // The board set a tier back, and forward again twenty batches on.
+        const backed = batch % 20 === 12 ? [{ do: "boardBack", back: Math.floor(batch / 20) % 2 }] : [];
         // Each stamped as the owner's page stamps them: about Leaf's clock, now and then behind it or ahead.
         const commands = [
           ...[
@@ -169,6 +171,7 @@ describe("what a visitor is told", () => {
               : []),
             ...tipped,
             ...handed,
+            ...backed,
           ].map((c) => Object.assign(c, { tick: Math.max(0, clock - 40 + player.int(90)) })),
           ...mouthed.map((c) => Object.assign(c, { tick: clock })),
         ];

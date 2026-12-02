@@ -8,7 +8,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { act } from "../src/commands.ts";
+import { act } from "../src/game.ts";
 import * as F from "../src/index.ts";
 import { beforeReach, learn } from "./goals.ts";
 import { bareLand } from "./land.ts";

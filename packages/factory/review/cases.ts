@@ -36,7 +36,7 @@ import { material } from "./state.ts";
  * town's sky (`sky`, from tier 8).
  */
 export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
-  yard: [F.PLACED, F.VERSION, F.LAUNCHED, F.FOURTH, F.TRANSPORT, F.MOUTHS, F.MOUTH_WAYS],
+  yard: [F.PLACED, F.VERSION, F.LAUNCHED, F.FOURTH, F.TRANSPORT, F.MOUTHS, F.MOUTH_WAYS, F.BOARD_BACK],
   cells: [F.VERSION],
   standing: [1],
   postcard: [1, 2],
@@ -341,6 +341,13 @@ function fullV16(): F.Yard {
   return y;
 }
 
+/** A yard kept as version 17: version 16's, with its board set back a tier. */
+function fullV17(): F.Yard {
+  const y = fullV16();
+  sent(y, { do: "boardBack", back: 1 });
+  return y;
+}
+
 // ---------- every part of a piece's bytes ----------
 
 /** A part of a piece's bytes: its bit (`cells.ts`), the kind it is set on, and how it is set. */
@@ -485,6 +492,7 @@ export function cases(seen: Seen): void {
   watch(seen, fullV14(), "full");
   watch(seen, fullV15(), "full");
   watch(seen, fullV16(), "full");
+  watch(seen, fullV17(), "full");
   for (const part of PART_CASES) {
     const { y, read } = partYard(part);
     watch(seen, y, `part-${part.name}`, read);

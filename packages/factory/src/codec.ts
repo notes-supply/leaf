@@ -32,6 +32,7 @@ import { here } from "./clock.ts";
 import { NODES } from "./content/nodes.ts";
 import { tally, untally } from "./counted.ts";
 import { historyOf, stampOf } from "./history.ts";
+import { boardBackOf, keptBoardBack, keptOrder, standing } from "./keptboard.ts";
 import { FIRST_LAND, holdsFirst, type KeptLand, keptLandOf, keptOn, piecesOn, tileOn } from "./keptland.ts";
 import { LAND, type Land, plotPrice } from "./land.ts";
 import { anyLaunches, keptLaunches, launchesOnto } from "./launches.ts";
@@ -49,7 +50,7 @@ import {
   regraded,
   WIDER,
 } from "./named.ts";
-import { counting, fillBoard, goalsOnto, ORDER_WAITS } from "./orders.ts";
+import { fillBoard, goalsOnto } from "./orders.ts";
 import { keptOf, packPieces, type Piece, placed, unpackWays } from "./pieces.ts";
 import { type KeptBlueprint, keptBlueprint, printText } from "./prints.ts";
 import { keptSmog, smogOnto } from "./smog.ts";
@@ -80,7 +81,7 @@ import {
   REGRADED,
   SPANS,
 } from "./tables.ts";
-import { type Away, counts, emptyYard, hold, type Print, reopen, reserve, type Standing, type Yard } from "./yard.ts";
+import { type Away, counts, emptyYard, hold, type Print, reopen, reserve, type Yard } from "./yard.ts";
 
 /**
  * 11: a yard naming anything the last Leaf of version 10 did not know, anywhere in it (`knownAt10`:
@@ -118,10 +119,15 @@ export const MOUTHS = 15;
 /**
  * 16: per-side tunnel mouth toggles (wide mouths). Written when a yard keeps a tunnel with any
  * toggled intake side (`shut` or `ins` non-zero) standing, in a blueprint or whole-yard plan, or
- * in Undo, so a version-15 Leaf leaves it alone instead of clearing its mouth toggles. The newest
- * version this Leaf writes and reads.
+ * in Undo, so a version-15 Leaf leaves it alone instead of clearing its mouth toggles.
  */
 export const MOUTH_WAYS = 16;
+/**
+ * 17: a board set back a tier (`boardBack`), a field no Leaf of version 16 keeps, which that Leaf
+ * leaves as a newer Leaf's rather than put the board back to the yard's tier; every other yard is
+ * kept as before. The newest version this Leaf writes and reads.
+ */
+export const BOARD_BACK = 17;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -157,7 +163,6 @@ type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
 const whole = (v: unknown, most: number): number | null =>
   typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= most ? v : null;
-const words = (v: unknown): string | null => (typeof v === "string" && v.length <= 200 ? v : null);
 
 export { tally, untally };
 
@@ -189,6 +194,7 @@ export function encode(y: Yard, keep: Keep = {}): string {
  * the whole scan (`WIDER`); else 9.
  */
 function versionFor(y: Yard, rec: Rec, pieces: readonly KeptPiece[]): number {
+  if (y.boardBack > 0) return BOARD_BACK;
   if (needsMouthWays(y, rec)) return MOUTH_WAYS;
   if (needsMouths(y, rec)) return MOUTHS;
   if (needsTransport(y, rec, pieces)) return TRANSPORT;
@@ -232,6 +238,7 @@ function record(y: Yard, keep: Keep, pieces: readonly KeptPiece[]): Rec {
     serial: y.serial,
     handed: y.handed,
     swapAt: y.swapAt,
+    ...keptBoardBack(y),
     depot: tally(y.depot),
     sold: y.sold,
     paid: y.paid,
@@ -463,6 +470,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  BOARD_BACK,
   MOUTH_WAYS,
   MOUTHS,
   TRANSPORT,
@@ -540,43 +548,6 @@ function blueprint(
   if (pieces.length === 0) return null;
   const all = print.whole;
   return { pieces: packPieces(all ? pieces : placed(pieces, 0, 0, 0)), whole: all };
-}
-
-/** A standing order as it is kept, and as Leaf's answer to a batch carries it: what it wants and has had, by name. */
-export interface KeptOrder extends Omit<Standing, "want" | "filled"> {
-  readonly want: Readonly<Record<string, number>>;
-  readonly filled: Readonly<Record<string, number>>;
-}
-export const keptOrder = (o: Standing): KeptOrder => ({ ...o, want: tally(o.want), filled: tally(o.filled) });
-
-/** A standing order read back from what `keptOrder` gives, every field checked, holding no more than it wants; or nothing. */
-export function orderOf(v: unknown): Standing | null {
-  if (!isRec(v)) return null;
-  const id = whole(v.id, 1e9);
-  const title = words(v.title);
-  const from = words(v.from);
-  const line = words(v.line);
-  const pay = whole(v.pay, 1e8);
-  const want = untally(v.want, 1e6);
-  const starts = whole(v.starts, 1e13);
-  const asked = ALL_ITEMS.filter((n) => (want[n] ?? 0) > 0).length;
-  if (id === null || title === null || from === null || line === null || pay === null || starts === null) return null;
-  if (asked < 1) return null;
-  const filled = untally(v.filled, 1e6);
-  for (const n of ALL_ITEMS) filled[n] = Math.min(filled[n] ?? 0, want[n] ?? 0);
-  return { id, title, from, line, want, pay, filled, starts };
-}
-
-/**
- * A kept standing order at a tick: hung no later than an order hung then would count, and holding
- * nothing before it counts. Orders are hung at the end of the board with the next id, so its id is
- * past `after`, the id of the order before it, and below `serial`, the count of orders ever hung.
- */
-function standing(v: unknown, tick: number, after: number, serial: number): Standing | null {
-  const order = orderOf(v);
-  if (!order || order.id <= after || order.id >= serial || order.starts > tick + ORDER_WAITS) return null;
-  if (!counting(order, tick)) order.filled.fill(0);
-  return order;
 }
 
 function keptAway(v: unknown): Away | null {
@@ -689,6 +660,7 @@ export function vouch(
   const y = roomFor(land, pieces);
   Object.assign(y, { seed, tick, charge, at, till, bank, away: keptAway(raw.away) });
   Object.assign(y, { serial, handed, swapAt, sold, paid, board: [], depot: untally(raw.depot, 1e12) });
+  y.boardBack = boardBackOf(raw.boardBack);
 
   // Goals in the order they were done, each that today's tables have.
   for (const id of raw.done) {
