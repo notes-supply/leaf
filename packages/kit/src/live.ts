@@ -12,15 +12,14 @@
  *   goes back to town instead;
  * - not a member (a server that lets in only members), or the server is having trouble: a card says so.
  *
- * The cards (`shutCard`) are the same on every page. A member of the guild's Discord with no
- * Minecraft account linked is asked to link one before the town opens (`askToLink`).
+ * The cards (`shutCard`) are the same on every page. A player with no Minecraft account linked is
+ * asked to link one before the town opens (`askToLink`, in `account.ts`).
  */
 
 import { type Balances, type Device, deviceForWidth, readBalances } from "@sequoia-leaf/core";
 
 import { dialog } from "./dialog.ts";
 import { el } from "./dom.ts";
-import { keepText, keptText } from "./keep.ts";
 import { inCall } from "./launch.ts";
 import { ask, isRecord, listen, type Listening, outside } from "./net.ts";
 import type { Trouble } from "./play.ts";
@@ -132,7 +131,8 @@ export function signInWithDiscord(leafRole = true): void {
 
 /**
  * Sends the whole window to the guild's sign-in (`signIn`, from hello), which has a Discord account
- * with no Minecraft account link one, and comes back here signed in on the guild's website.
+ * with no Minecraft account link one, and comes back here signed in on the guild's website. Out of a
+ * Discord call only: in one, linking opens in the browser (`linkButton`, in `account.ts`).
  */
 export function linkAccount(signIn: string): void {
   outside.away(signIn + encodeURIComponent(backTo()));
@@ -318,48 +318,6 @@ export function pageCard(title: string, line: string, word: string, go: () => vo
   document.body.replaceChildren();
   show({ title, line, buttons: [{ word, go }] });
   if (inTown()) tell({ town: "ready" });
-}
-
-// ---------- asking a member to link their account ----------
-
-/** Kept in the tab once a member has answered Later: they are not asked again until the tab closes. */
-const LATER_KEY = "leaf.link.later.v1";
-
-/**
- * The notice that asks a member of the guild's Discord with no Minecraft account linked to link
- * one, or null where there is nothing to ask: anybody else, a member who answered Later in this
- * tab, or anyone in a Discord call, where the guild's sign-in cannot open. Link account goes to the
- * guild's sign-in; Later takes the notice away, and `later` is called.
- */
-export function linkNotice(w: Where, later: () => void): Notice | null {
-  if (w.mode !== "live" || !w.me.askLink || inCall() || keptText(LATER_KEY, "tab") !== null) return null;
-  const { signIn } = w;
-  return {
-    title: "Link your Wynncraft account",
-    line: "Link the account you play on to collect the Leaf your raids and wars earned.",
-    ask: true,
-    buttons: [
-      { word: "Link account", go: () => linkAccount(signIn) },
-      {
-        word: "Later",
-        quiet: true,
-        go: (away) => {
-          keepText(LATER_KEY, "1", "tab");
-          away();
-          later();
-        },
-      },
-    ],
-  };
-}
-
-/** Asks the member to link their account (`linkNotice`), before the town opens: done at once where there is nothing to ask, else when they answer Later. */
-export function askToLink(w: Where): Promise<void> {
-  return new Promise((resolve) => {
-    const notice = linkNotice(w, resolve);
-    if (notice) show(notice);
-    else resolve();
-  });
 }
 
 /**

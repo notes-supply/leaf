@@ -2,14 +2,56 @@
  * The settings menu's Account tab (`menu.ts`): how the player signed in, whether a Wynncraft account
  * is linked, with the way to link one where none is, the switch for the Leaf role in the guild's
  * Discord where Leaf knows a Discord account of theirs, and signing out. Every word of it is in the
- * game's face.
+ * game's face. And the notice that asks a player with none linked to link one, before the town opens.
  *
  * Signed in on the guild's website, an account is linked: that is the only way in there. Signed in
- * with Discord alone, none is, and Link account goes to the guild's sign-in, which links one.
+ * with Discord alone, none may be, and the player plays as a guest, with no skin or guild rank, until
+ * they link one: Link account goes to the guild's sign-in, which links one. In a Discord call, where
+ * the guild's sign-in cannot open, Link in browser opens it in the player's browser instead.
  */
+import { leafSite, openOutside } from "./call.ts";
 import { el } from "./dom.ts";
-import { linkAccount, type Member, townAddress } from "./live.ts";
+import { keepText, keptText } from "./keep.ts";
+import { inCall } from "./launch.ts";
+import { linkAccount, type Member, type Notice, noticeCard, townAddress, type Where } from "./live.ts";
 import { ask, outside } from "./net.ts";
+
+/**
+ * Linking in a Discord call: Leaf's own address outside Discord (`site`), where Discord signed the
+ * player in and null elsewhere (a game in the town's frame), and how an address opens outside Discord.
+ */
+export interface CallLink {
+  readonly site: string | null;
+  readonly open: (url: string) => void;
+}
+
+/** In a Discord call, how linking goes there; out of one, null. */
+const callLink = (): CallLink | null =>
+  inCall()
+    ? {
+        site: leafSite(),
+        open: (url) => {
+          void openOutside(url);
+        },
+      }
+    : null;
+
+/**
+ * The button that links a Wynncraft account at the guild's sign-in (`signIn`, hello's), or null where
+ * there is none. Out of a call, Link account sends the whole window there, to come back here. In a
+ * call, Link in browser opens it in the player's browser, outside Discord (Discord asks them first),
+ * to come back to Leaf's own town there; a game in the town's frame, which does not know that
+ * address, has none.
+ */
+export function linkButton(
+  signIn: string,
+  call: CallLink | null = callLink(),
+): { readonly word: string; readonly go: () => void } | null {
+  if (call === null) return { word: "Link account", go: () => linkAccount(signIn) };
+  const { site, open } = call;
+  if (site === null) return null;
+  return { word: "Link in browser", go: () => open(signIn + encodeURIComponent(new URL("/play/town/", site).href)) };
+}
 
 /** A row of the tab: what it is, how it stands, and a button where there is something to do about it. */
 export interface AccountRow {
@@ -19,18 +61,12 @@ export interface AccountRow {
 }
 
 /** The tab's rows for a player; `signIn` is the guild's sign-in (hello's). */
-export function accountRows(me: Member, signIn: string): AccountRow[] {
+export function accountRows(me: Member, signIn: string, call: CallLink | null = callLink()): AccountRow[] {
   const signedIn = { name: "Signed in with", value: me.signedInWith === "sequoia" ? "Sequoia" : "Discord" };
   // Linked is what the player is now: linked in another browser, a Discord sign-in is linked too.
   if (me.linked) return [signedIn, { name: "Wynncraft account", value: "Linked" }];
-  return [
-    signedIn,
-    {
-      name: "Wynncraft account",
-      value: "Not linked",
-      act: { word: "Link account", go: () => linkAccount(signIn) },
-    },
-  ];
+  const link = linkButton(signIn, call);
+  return [signedIn, { name: "Wynncraft account", value: "Not linked", ...(link === null ? {} : { act: link }) }];
 }
 
 /**
@@ -86,9 +122,12 @@ function leafRoleRow(me: Member): HTMLElement {
   return el("li", "k-card k-settings-account", {}, el("span", "k-name", { text: name }), press);
 }
 
-/** The tab as it is drawn: its rows, and Sign out at the foot. */
-export function accountPage(me: Member, signIn: string): HTMLElement[] {
-  const rows = accountRows(me, signIn).map(({ name, value, act }) =>
+/**
+ * The tab as it is drawn: its rows, and Sign out at the foot. In a Discord call there is no Sign out:
+ * Discord signs the player straight back in.
+ */
+export function accountPage(me: Member, signIn: string, call: CallLink | null = callLink()): HTMLElement[] {
+  const rows = accountRows(me, signIn, call).map(({ name, value, act }) =>
     el(
       "li",
       "k-card k-settings-account",
@@ -105,5 +144,63 @@ export function accountPage(me: Member, signIn: string): HTMLElement[] {
   };
   const out = el("button", "k-btn coral", { type: "button", onclick: () => void press() }, "Sign out");
   const role = me.leafRole === null ? null : leafRoleRow(me);
-  return [el("ul", "k-settings-list", {}, ...rows, role), el("div", "k-settings-foot", {}, out)];
+  const list = el("ul", "k-settings-list", {}, ...rows, role);
+  return call === null ? [list, el("div", "k-settings-foot", {}, out)] : [list];
+}
+
+// ---------- asking a player to link their account ----------
+
+/** Kept in the tab once a player has answered Later: they are not asked again until the tab closes. */
+const LATER_KEY = "leaf.link.later.v1";
+
+/** Why a player is asked to link an account, in a line. */
+export const LINK_WHY =
+  "You're playing as a guest, with no skin or guild rank. Link the account you play on to get them, and your Leaf.";
+
+/**
+ * The notice that asks a player with no Minecraft account linked to link one (`askLink`, from Leaf),
+ * member of the guild or not, or null where there is nothing to ask: anybody else, a player who
+ * answered Later in this tab, or a page with no way to link (`linkButton`). Its button links one;
+ * in a Discord call it opens the browser, and the notice goes as Later does, but is asked again next
+ * time. Later takes the notice away, and `later` is called.
+ */
+export function linkNotice(w: Where, later: () => void, call: CallLink | null = callLink()): Notice | null {
+  if (w.mode !== "live" || !w.me.askLink || keptText(LATER_KEY, "tab") !== null) return null;
+  const link = linkButton(w.signIn, call);
+  if (link === null) return null;
+  return {
+    title: "Link your Wynncraft account",
+    line: LINK_WHY,
+    ask: true,
+    buttons: [
+      {
+        word: link.word,
+        go: (away) => {
+          link.go();
+          // Out of a call the whole window has gone; in one, the town opens behind the browser.
+          if (call === null) return;
+          away();
+          later();
+        },
+      },
+      {
+        word: "Later",
+        quiet: true,
+        go: (away) => {
+          keepText(LATER_KEY, "1", "tab");
+          away();
+          later();
+        },
+      },
+    ],
+  };
+}
+
+/** Asks the player to link their account (`linkNotice`), before the town opens: done at once where there is nothing to ask, else when they answer. */
+export function askToLink(w: Where): Promise<void> {
+  return new Promise((resolve) => {
+    const notice = linkNotice(w, resolve);
+    if (notice) noticeCard(notice);
+    else resolve();
+  });
 }

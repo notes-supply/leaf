@@ -50,6 +50,17 @@ const BackendStanding = Schema.Struct({
   website_admin: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
 });
 
+/**
+ * The Minecraft account a Discord account's member made their primary one, and how it stands, as the
+ * backend's `/internal/leaf/discord-accounts/{discord_id}` answers.
+ */
+const BackendDiscordAccount = Schema.Struct({
+  minecraft_uuid: MinecraftUuid,
+  minecraft_username: Schema.String,
+  ...BackendStanding.fields,
+  sequoia_member: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
+});
+
 /** How someone stands in the guild: their rank (null when they are not a member now), and whether they run the website. */
 export interface Standing {
   readonly guildRank: string | null;
@@ -58,6 +69,21 @@ export interface Standing {
 
 /** A guest's standing: what anyone has when the backend does not say otherwise. */
 const GUEST: Standing = { guildRank: null, admin: false };
+
+/** A standing as the backend says it: an empty rank is none. */
+const standingFrom = (body: typeof BackendStanding.Type): Standing => ({
+  guildRank: typeof body.guild_rank === "string" && body.guild_rank !== "" ? body.guild_rank : null,
+  admin: body.website_admin === true,
+});
+
+/** The Minecraft account a Discord account's member plays on, as the backend names it. */
+export interface LinkedAccount {
+  readonly minecraft: MinecraftId;
+  readonly username: string;
+  readonly standing: Standing;
+  /** Whether Sequoia's Discord gives the Discord account a member's role; null when the backend does not say. */
+  readonly member: boolean | null;
+}
 
 /**
  * The backend's last good word on each of at most `most` keys (a session, an account), and when it
@@ -107,12 +133,20 @@ class LastWord<A> {
  * account would have. Answers are remembered as confirmed sessions are; when the backend does not
  * answer, the player stands as it last said within `HELD_THROUGH_OUTAGE`, or as a guest for that
  * request, as they did before Leaf asked.
+ *
+ * And it asks which Minecraft account a Discord account's member plays on (`discordAccount`), for a
+ * Leaf session, which names a Discord account alone. When the backend names one, the Discord account
+ * signs in as that account's player from then on, as a website session of it would make it
+ * (`accountPlayer`). Each answer is remembered for a minute, an outage's too: none named, Leaf goes
+ * on as it did before it asked.
  */
 export class Identities extends Context.Service<
   Identities,
   {
     readonly identify: (token: string) => Effect.Effect<IdentityResult>;
     readonly standing: (minecraft: MinecraftId, discord: DiscordId) => Effect.Effect<Standing>;
+    /** The account the backend names for a Discord account, now its player's; null when it names none or cannot be asked. */
+    readonly discordAccount: (discord: DiscordId) => Effect.Effect<LinkedAccount | null>;
   }
 >()("leaf/Identities") {
   static readonly layer = Layer.effect(
@@ -182,10 +216,29 @@ export class Identities extends Context.Service<
         capacity: REMEMBERED,
         timeToLive: (exit) => (Exit.isSuccess(exit) && exit.value !== null ? CONFIRMED_FOR : Duration.zero),
       });
+
+      const askAccount = linkedAccountOf(client, backendUrl, backendToken);
+      /** The account the backend names for a Discord account, which it now signs in as, as a website session would. */
+      const linked = (discord: DiscordId) =>
+        Effect.gen(function* () {
+          const account = yield* askAccount(discord);
+          if (account === null) return null;
+          const now = yield* Clock.currentTimeMillis;
+          yield* sql
+            .withTransaction(accountPlayer(discord, account.minecraft, account.username, now))
+            .pipe(Effect.provideService(SecureRandom.SecureRandom, random), Effect.orDie);
+          return account;
+        });
+      // An answer of none, or an outage, is remembered too: a page's every request does not wait on the backend.
+      const accounts = yield* Cache.makeWith(linked, {
+        capacity: REMEMBERED,
+        timeToLive: (exit) => (Exit.isSuccess(exit) ? CONFIRMED_FOR : Duration.zero),
+      });
       return Identities.of({
         identify: (token) => Cache.get(confirmed, token),
         standing: (minecraft, discord) =>
           Effect.map(Cache.get(standings, `${minecraft} ${discord}`), (said) => said ?? GUEST),
+        discordAccount: (discord) => Cache.get(accounts, discord),
       });
     }),
   );
@@ -211,10 +264,7 @@ const standingOf =
       .pipe(
         Effect.flatMap(HttpClientResponse.filterStatusOk),
         Effect.flatMap(HttpClientResponse.schemaBodyJson(BackendStanding)),
-        Effect.map((body): Standing => ({
-          guildRank: typeof body.guild_rank === "string" && body.guild_rank !== "" ? body.guild_rank : null,
-          admin: body.website_admin === true,
-        })),
+        Effect.map(standingFrom),
         askBackend("/internal/leaf/members", TIMEOUT),
         Effect.tap((standing) => Effect.map(Clock.currentTimeMillis, (now) => said.keep(key, standing, now))),
         Effect.catchTag("BackendFailure", (failure) =>
@@ -222,6 +272,44 @@ const standingOf =
             Effect.andThen(Clock.currentTimeMillis),
             Effect.map((now): Standing | null => said.held(key, now) ?? null),
           ),
+        ),
+      );
+  };
+
+/**
+ * Asks the backend which Minecraft account a Discord account's member made their primary one, and how
+ * it stands. None when the backend says none is linked (404, as a backend from before the route says
+ * too), when it cannot be asked, and without Leaf's token to ask with.
+ */
+const linkedAccountOf =
+  (client: HttpClient.HttpClient, backendUrl: string, token: Redacted.Redacted | undefined) =>
+  (discord: DiscordId): Effect.Effect<LinkedAccount | null> => {
+    if (token === undefined) return Effect.succeed(null);
+    const url = new URL(`/internal/leaf/discord-accounts/${encodeURIComponent(discord)}`, backendUrl);
+    return client
+      .execute(
+        HttpClientRequest.get(url).pipe(
+          HttpClientRequest.bearerToken(Redacted.value(token)),
+          HttpClientRequest.acceptJson,
+        ),
+      )
+      .pipe(
+        Effect.flatMap((response) =>
+          response.status === 404
+            ? Effect.succeed(null)
+            : HttpClientResponse.filterStatusOk(response).pipe(
+                Effect.flatMap(HttpClientResponse.schemaBodyJson(BackendDiscordAccount)),
+                Effect.map((body): LinkedAccount => ({
+                  minecraft: body.minecraft_uuid,
+                  username: body.minecraft_username,
+                  standing: standingFrom(body),
+                  member: body.sequoia_member ?? null,
+                })),
+              ),
+        ),
+        askBackend("/internal/leaf/discord-accounts", TIMEOUT),
+        Effect.catchTag("BackendFailure", (failure) =>
+          Effect.as(logFailure("The backend could not say which account a Discord account plays on", failure), null),
         ),
       );
   };

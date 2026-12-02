@@ -1,6 +1,6 @@
 /**
  * The town's front door. Before anything is read or drawn it finds out who the member is (the
- * kit's `openLeaf`, which in a Discord call has Discord sign them in first), asks a member with no
+ * kit's `openLeaf`, which in a Discord call has Discord sign them in first), asks a player with no
  * Minecraft account linked to link one (`askToLink`), opens
  * their town and camp from Leaf (`leaf.ts`), and fetches what the town
  * needs to know of the guild (`live.ts`), from how far Leaf's town says their news has been told;
@@ -10,8 +10,9 @@
  * what was fetched.
  */
 
+import { askToLink } from "@sequoia-leaf/kit/account.ts";
 import { openLeaf } from "@sequoia-leaf/kit/call.ts";
-import { askToLink, serverCard, shutCard } from "@sequoia-leaf/kit/live.ts";
+import { serverCard, shutCard } from "@sequoia-leaf/kit/live.ts";
 import { failedToOpen } from "@sequoia-leaf/kit/report.ts";
 
 import { openCallLine } from "./callline.ts";
