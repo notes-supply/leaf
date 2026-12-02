@@ -19,12 +19,15 @@ export interface Letter {
 }
 
 /**
- * The line for a member of the guild's Discord with no Minecraft account linked (`askLink`, from
- * Leaf): the Leaf the guild paid that account is not theirs to see until they link it.
+ * The line for a player with no Minecraft account linked (`askLink`, from Leaf): they play as a
+ * guest, with no skin, and the Leaf the guild paid that account is not theirs to see until they link it.
  */
 export const notLinked = (me: { readonly askLink: boolean } | null): AwayLine | null =>
   me?.askLink === true
-    ? { art: "leaf", text: "Your Wynncraft account isn't linked. Its Leaf is kept until you link it." }
+    ? {
+        art: "leaf",
+        text: "Your Wynncraft account isn't linked, so you play as a guest with no skin. Any Leaf it earned waits until you link it.",
+      }
     : null;
 
 /** How long somebody was gone, in plain words. */

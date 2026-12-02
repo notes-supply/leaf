@@ -81,6 +81,8 @@ export class SignIns extends Context.Service<
     readonly end: (token: string) => Effect.Effect<void>;
     /** Whether Sequoia's Discord called this account a member when it last signed in with Discord; null when Leaf does not know. */
     readonly memberOf: (discord: DiscordId) => Effect.Effect<boolean | null>;
+    /** Names this Discord account's sessions `name` from now on: its member's Minecraft account's, once Leaf links it. */
+    readonly rename: (discord: DiscordId, name: string) => Effect.Effect<void>;
   }
 >()("leaf/SignIns") {
   static readonly layer = Layer.effect(
@@ -121,6 +123,11 @@ export class SignIns extends Context.Service<
         memberOf: (discord) =>
           lastSaid(discord).pipe(
             Effect.map(Option.match({ onNone: () => null, onSome: (row) => row.member })),
+            Effect.orDie,
+          ),
+        rename: (discord, name) =>
+          sql`UPDATE sign_ins SET name = ${name} WHERE discord_id = ${discord} AND name IS NOT ${name}`.pipe(
+            Effect.asVoid,
             Effect.orDie,
           ),
       });

@@ -1,0 +1,19 @@
+{
+  "id": "discord-linked-accounts",
+  "at": "2026-12-02T17:00Z",
+  "title": "Your skin and rank in Discord calls",
+  "lines": [
+    "Leaf in a Discord call now finds the Wynncraft account you linked on seqwawa.com. You play with your own skin and guild rank."
+  ],
+  "more": [
+    {
+      "head": "Still a guest?",
+      "points": [
+        "Without a linked Wynncraft account you play as a guest, with no skin or rank. Leaf now tells you so when the town opens.",
+        "In a Discord call, press Link in browser to link your account on the website. Then open Leaf again.",
+        "You can also find it in Settings, under Account.",
+        "Anything you played as a guest moves to your account the next time you open Leaf."
+      ]
+    }
+  ]
+}

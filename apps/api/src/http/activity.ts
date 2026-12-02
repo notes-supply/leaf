@@ -3,9 +3,12 @@
  * proxies every request it makes to Leaf. The page asks Discord to sign the player in
  * (`authorize`) and sends the code it gets to `POST /v1/activity/sign-in`. Leaf trades the code with
  * Discord, with the application's secret, for the player's token, reads who they are (`/users/@me`),
- * and signs them in as Discord sign-in does (`discordPlayer`): a Discord account Leaf knows is its
- * player, one it does not is a new one. The Leaf session's cookie is set for Discord's frame alone
- * (`frameCookie`). The answer is the token, which the page hands back to Discord (`authenticate`).
+ * and asks the backend which Minecraft account their member plays on (`callPlayer`). With one, they
+ * sign in as its player, as a website session of it would; with none, as Discord sign-in does
+ * (`discordPlayer`): a Discord account Leaf knows is its player, one it does not is a new one, a
+ * guest with no skin until they link an account. The Leaf session's cookie is set for Discord's
+ * frame alone (`frameCookie`). The answer is the token, which the page hands back to Discord
+ * (`authenticate`).
  * `GET /v1/activity` tells the page the application's client id, which `authorize` needs, and Leaf's
  * own address outside Discord, which the page links to for what is only there.
  */
@@ -22,11 +25,12 @@ import {
 } from "effect/http";
 import { SqlClient } from "effect/sql";
 
-import { frameCookie, leafCookies, SignIns } from "../auth/sign-ins.ts";
+import { Identities } from "../auth/session.ts";
+import { frameCookie, leafCookies, type SignedIn, SignIns } from "../auth/sign-ins.ts";
 import { askBackend, logFailure } from "../backend/failure.ts";
 import { type Activity, AppConfig, DISCORD_API, fromLeafPage } from "../config.ts";
 import { discordPlayer } from "../players/link.ts";
-import type { Logins } from "../players/logins.ts";
+import { Logins } from "../players/logins.ts";
 import { DiscordId } from "../wire.ts";
 import { cookieOf } from "./sign-in.ts";
 
@@ -113,6 +117,23 @@ const told = (outcome: string, response: HttpServerResponse.HttpServerResponse, 
     response,
   );
 
+/**
+ * Who a Discord account signed in with in a call is. When the backend names the Minecraft account its
+ * member plays on (`discordAccount`), the account's player, by the account's name, as a website
+ * session of it would be. Otherwise as Discord sign-in makes them (`discordPlayer`), by their Discord
+ * username: so too while a live raid table holds back taking their first player in.
+ */
+const callPlayer = Effect.fnUntraced(function* (discord: DiscordId, username: string, now: number) {
+  const account = yield* (yield* Identities).discordAccount(discord);
+  const sql = yield* SqlClient.SqlClient;
+  const playerId = yield* sql.withTransaction(discordPlayer(discord, username, now)).pipe(Effect.orDie);
+  const ofAccount = account === null ? null : yield* (yield* Logins).player(account.minecraft);
+  // Whether Sequoia's Discord calls them a member is the backend's to say; Leaf keeps what it said last.
+  const member = account?.member ?? (yield* (yield* SignIns).memberOf(discord));
+  const name = account !== null && ofAccount === playerId ? account.username : username;
+  return { playerId, discord, name, member } satisfies SignedIn;
+});
+
 /** `POST /v1/activity/sign-in`, from the page Discord frames in a call. */
 const signIn = Effect.gen(function* () {
   const settings = yield* AppConfig;
@@ -141,12 +162,9 @@ const signIn = Effect.gen(function* () {
     return yield* told("discord_refused", answer(401, "discord_refused", "Discord did not sign you in. Try again"));
   const { id, username } = traded.user;
   const now = yield* Clock.currentTimeMillis;
-  const sql = yield* SqlClient.SqlClient;
-  const playerId = yield* sql.withTransaction(discordPlayer(id, username, now)).pipe(Effect.orDie);
+  const signedIn = yield* callPlayer(id, username, now);
   const signIns = yield* SignIns;
-  // Whether Sequoia's Discord calls them a member is the backend's to say; Leaf keeps what it said last.
-  const member = yield* signIns.memberOf(id);
-  const token = yield* signIns.begin({ playerId, discord: id, name: username, member, inCall: true }, now);
+  const token = yield* signIns.begin({ ...signedIn, inCall: true }, now);
   const { name, options } = frameCookie(settings.publicOrigin);
   // Drop any prior Leaf session cookie this frame sent so renewals and account switches leave no orphaned session behind.
   const previous = cookieOf(request.headers["cookie"], name);
@@ -155,7 +173,7 @@ const signIn = Effect.gen(function* () {
     { access_token: traded.token, discord_id: id },
     { headers: { "cache-control": "no-store" } },
   );
-  return yield* told("ok", HttpServerResponse.setCookieUnsafe(answered, name, token, options), playerId);
+  return yield* told("ok", HttpServerResponse.setCookieUnsafe(answered, name, token, options), signedIn.playerId);
 });
 
 /**
@@ -185,7 +203,13 @@ export const ActivityRoutes = Layer.effectDiscard(
   Effect.gen(function* () {
     const router = yield* HttpRouter.HttpRouter;
     const needs = yield* Effect.context<
-      AppConfig | SignIns | HttpClient.HttpClient | SecureRandom.SecureRandom | SqlClient.SqlClient | Logins
+      | AppConfig
+      | SignIns
+      | HttpClient.HttpClient
+      | SecureRandom.SecureRandom
+      | SqlClient.SqlClient
+      | Logins
+      | Identities
     >();
     yield* router.add("GET", "/v1/activity", Effect.provideContext(hello, needs));
     yield* router.add("POST", "/v1/activity/sign-in", Effect.provideContext(signIn, needs));

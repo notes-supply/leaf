@@ -28,9 +28,10 @@ import {
   Unauthorized,
 } from "../../api/errors.ts";
 import { Identities } from "../../auth/session.ts";
-import { leafCookies, SignIns } from "../../auth/sign-ins.ts";
+import { leafCookies, type SignedIn, SignIns } from "../../auth/sign-ins.ts";
 import { AppConfig, fromLeafPage } from "../../config.ts";
 import { Logins } from "../../players/logins.ts";
+import type { DiscordId } from "../../wire.ts";
 import { RequestNote } from "../observe.ts";
 import { cookieCount, cookieOf } from "../sign-in.ts";
 
@@ -52,7 +53,8 @@ export function sessionCookies(header: string | undefined): number {
  * Leaf's own sessions, for players who signed in with Discord alone (on the website, or in a Discord
  * call): the cookie, and who it is. A player with a Minecraft account linked stands in the guild as
  * the backend says that account does (`standing`): the rank and the website's say a website session
- * would have, so a member in a call has their quests and the guild's news.
+ * would have, so a member in a call has their quests and the guild's news. One with none is asked of
+ * the backend by their Discord account, in case they have linked one since (`sessionPlayer`).
  */
 const leafSessions = (
   signIns: SignIns["Service"],
@@ -66,20 +68,39 @@ const leafSessions = (
     return cookieOf(request.headers["cookie"], leafCookies(publicOrigin).session);
   });
 
+  /** The player a Discord account signs in as now, and the Minecraft account theirs is, if any. */
+  const playerOf = Effect.fnUntraced(function* (discord: DiscordId) {
+    const player = yield* logins.discordPlayer(discord);
+    if (Option.isNone(player)) return null;
+    return { playerId: player.value, minecraft: (yield* logins.minecraftOf([player.value])).get(player.value) };
+  });
+
+  /**
+   * The player a Leaf session is now, and by what name: linking may have taken their first player into
+   * another. One with no Minecraft account may have linked one since, which the backend names
+   * (`discordAccount`): from then on they are its player, by its name, as a website session would be.
+   */
+  const sessionPlayer = Effect.fnUntraced(function* ({ discord, name }: SignedIn) {
+    const found = yield* playerOf(discord);
+    if (found === null || found.minecraft !== undefined) return found === null ? null : { ...found, name };
+    const account = yield* identities.discordAccount(discord);
+    if (account === null) return { ...found, name };
+    // Taken in, unless a live raid table holds it back: then they play on as their own, and Leaf tries again.
+    const after = yield* playerOf(discord);
+    if (after?.minecraft === undefined) return after === null ? null : { ...after, name };
+    yield* signIns.rename(discord, account.username);
+    return { ...after, name: account.username };
+  });
+
   /** Who a Leaf session belongs to, while it lasts. */
   const admitLeaf = Effect.fnUntraced(function* (token: string) {
     const signedIn = yield* signIns.identify(token, yield* Clock.currentTimeMillis);
-    if (Option.isNone(signedIn)) {
+    const found = Option.isNone(signedIn) ? null : yield* sessionPlayer(signedIn.value);
+    if (Option.isNone(signedIn) || found === null) {
       return yield* new Unauthorized({ code: "unauthorized", message: "Your session has expired. Sign in again" });
     }
-    // The player its Discord account is now: linking may have taken their first player into another.
-    const { discord, name, member } = signedIn.value;
-    const now = yield* logins.discordPlayer(discord);
-    if (Option.isNone(now)) {
-      return yield* new Unauthorized({ code: "unauthorized", message: "Your session has expired. Sign in again" });
-    }
-    const playerId = now.value;
-    const minecraft = (yield* logins.minecraftOf([playerId])).get(playerId);
+    const { discord } = signedIn.value;
+    const { playerId, minecraft, name } = found;
     const linked = minecraft !== undefined;
     const { guildRank, admin } = linked
       ? yield* identities.standing(minecraft, discord)
@@ -95,8 +116,9 @@ const leafSessions = (
       asker: linked ? { by: "leaf", minecraft, discord } : null,
       via: "discord",
       linked,
-      // Asked only while the player they are now has no Minecraft account: linked in another browser, not asked.
-      askLink: member === true && !linked,
+      // Asked while the player they are now has no Minecraft account, member or not: they play as a
+      // guest, with no skin, until they link one. Linked in another browser, not asked.
+      askLink: !linked,
     };
     return identity;
   });
