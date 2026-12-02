@@ -111,7 +111,7 @@ describe("asking a player with no account linked to link one", () => {
       true,
     ]);
     expect(LINK_WHY).toBe(
-      "You're playing as a guest, with no skin or guild rank. Link the account you play on to get them, and your Leaf.",
+      "You're playing as a guest, with no skin. Link the Wynncraft account you play on for your skin, and your rank and Leaf if you're in the guild.",
     );
     expect(asked.buttons.map((b) => b.quiet === true)).toEqual([false, true]);
     press(asked, "Link account");

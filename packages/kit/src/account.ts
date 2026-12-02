@@ -155,7 +155,7 @@ const LATER_KEY = "leaf.link.later.v1";
 
 /** Why a player is asked to link an account, in a line. */
 export const LINK_WHY =
-  "You're playing as a guest, with no skin or guild rank. Link the account you play on to get them, and your Leaf.";
+  "You're playing as a guest, with no skin. Link the Wynncraft account you play on for your skin, and your rank and Leaf if you're in the guild.";
 
 /**
  * The notice that asks a player with no Minecraft account linked to link one (`askLink`, from Leaf),

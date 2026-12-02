@@ -26,7 +26,7 @@ export const notLinked = (me: { readonly askLink: boolean } | null): AwayLine | 
   me?.askLink === true
     ? {
         art: "leaf",
-        text: "Your Wynncraft account isn't linked, so you play as a guest. Its Leaf is kept until you link it.",
+        text: "Your Wynncraft account isn't linked, so you play as a guest with no skin. Any Leaf it earned waits until you link it.",
       }
     : null;
 
