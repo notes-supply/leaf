@@ -113,7 +113,6 @@ function addFellow(member: LiveMember): void {
     seen: false,
     leaving: false,
   };
-  loadSkinFor(fellow);
   liveState.fellows.set(member.id, fellow);
 }
 
@@ -191,6 +190,7 @@ function stepFellows(room: LiveRoom | null, dt: number, dropped: boolean): void 
     if (!f.leaving && room) {
       const m = room.sample(id);
       if (m !== null) {
+        if (!f.seen) loadSkinFor(f);
         f.x = m.x;
         f.y = m.y;
         f.way = clampDir(m.facing);
