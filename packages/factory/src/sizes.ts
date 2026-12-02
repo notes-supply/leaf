@@ -193,9 +193,11 @@ export function lit(y: Pick<Yard, "kind" | "dir" | "land">, tiles: Uint8Array, i
 export function roomRound(y: Pick<Yard, "kind" | "dir" | "land" | "part">, t: number, waiting: Uint8Array): void {
   const i = pieceOf(y, t);
   const f = facingAt(y, i);
+  if (!f) return;
+  const { dx, dy } = f;
   const w = y.land.w;
-  for (let n = 0; n < (f?.dx.length ?? 0); n++) {
-    const c = i + (f?.dx[n] ?? 0) + (f?.dy[n] ?? 0) * w;
+  for (let n = 0; n < dx.length; n++) {
+    const c = i + (dx[n] ?? 0) + (dy[n] ?? 0) * w;
     waiting[c + 1] = 0;
     waiting[c - 1] = 0;
     waiting[c + w] = 0;

@@ -151,6 +151,8 @@ export interface Wire {
   readonly taken: Uint8Array;
   /** For each kind of machine, the recipes it may make (`recipesFor`): all a machine reads of what is unlocked. */
   readonly recipes: readonly (readonly Recipe[])[];
+  /** Bitset (`(ITEM_COUNT + 7) >> 3` bytes per kind) where bit `out` is 1 if kind `k` may make output `out`. */
+  readonly allowsRecipe: Uint8Array;
   /** Power always there (the depot, and what gives it steadily: the waterwheels), and power drawn. */
   readonly steady: number;
   readonly demand: number;
@@ -173,6 +175,8 @@ export interface Wire {
   readonly segStart: TileList;
   /** Segment length in bits `0..14`; bit 15 (`0x8000`) marks a pure closed belt loop. */
   readonly segLen: Uint16Array;
+  /** Tile ahead of each segment's head (`>= kind.length` or `< 0` for off-map). */
+  readonly segOut: TileList;
   readonly segBlocked: Uint16Array;
   readonly tunnelBlocked: Uint8Array;
   /**

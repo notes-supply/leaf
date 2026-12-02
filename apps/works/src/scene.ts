@@ -34,7 +34,6 @@ import {
   NONE,
   REACH,
   REACHES,
-  SHUTS,
   STATES,
   tilesOf,
   TROUBLE,
@@ -48,7 +47,7 @@ import { clamp, type Ctx, makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts"
 
 import { walkers } from "./actors.ts";
 import { ALONG, beltTile, gradedTop, hoodOf, MARCH, PAINTS, ride, STEPS, TILE, woodOf } from "./art/belts.ts";
-import { BEYOND, type Box, glint, type Ground } from "./art/ground.ts";
+import { BEYOND, type Box, glintsIn, type Ground } from "./art/ground.ts";
 import type { Art } from "./art/index.ts";
 import { DEPOT as DEPOT_ART, lookOf } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
@@ -64,8 +63,8 @@ import { straight, turnTile } from "./kinds/carrier.ts";
 import { pageOf } from "./kinds/index.ts";
 import type { Drawn, KindPage } from "./kinds/kind.ts";
 import { farBend, flatBelt } from "./kinds/tunnel.ts";
-import { lampsIn } from "./lamps.ts";
-import { armsAt, asIf, type Layout, layout, pylonTop } from "./layout.ts";
+import { eachLamp } from "./lamps.ts";
+import { armsAt, asIf, isOpenAt, type Layout, layout, pylonTop, rowEnd, rowStart } from "./layout.ts";
 import { boxCorners, corners, dashes, pixelRing } from "./marks.ts";
 import { eachPerson } from "./people.ts";
 import { picture, resizeSurface, stage } from "./picture.ts";
@@ -542,6 +541,8 @@ export function floorFor(gr: Ground, p: Painter): Floor {
 
 /** The tiles in view whose piece lies flat with something over its belt (a splitter, a joiner, a sorter), found as the belts are drawn. */
 const topped: number[] = [];
+/** The visible belt tiles currently carrying an item, gathered in the belt pass so Pass 2 skips empty belts. */
+const carried: number[] = [];
 /** The parts of carried things that lie over the tile to their left or above, to be drawn again over what tops that tile. */
 const lapping: { pic: HTMLCanvasElement; x: number; y: number; w: number; h: number }[] = [];
 
@@ -684,9 +685,7 @@ function floorLayer(f: Frame, hands: Hands): void {
 
   // The trees' shade, and the smog: on the ground, under every belt, piece and redwood.
   onGround(g, f.art, f.w, cx, cy, W, H, S.t);
-  for (let ty = ty0; ty <= ty1; ty++)
-    for (let tx = tx0; tx <= tx1; tx++)
-      if (land.water[ty * land.w + tx] === 1) glint(g, land, tx, ty, tx * TILE - cx, ty * TILE - cy, S.t);
+  glintsIn(g, land, f.L.waterTiles, f.L.waterRows, tx0, ty0, tx1, ty1, cx, cy, S.t);
 
   for (const r of rings) {
     const k = r.life / r.ttl;
@@ -701,58 +700,58 @@ function flatLayer(f: Frame): void {
   const step = steps[1] ?? 0;
   const runTurns = S.run?.turns;
   let tops = 0;
-  for (let ty = ty0; ty <= ty1; ty++)
-    for (let tx = tx0; tx <= tx1; tx++) {
-      const i = ty * land.w + tx;
-      const a = L.arms[i] ?? 0;
-      const k = w.kind[i] ?? NONE;
-      if (a === 0 || k === NONE) continue;
-      // Its tile at this step of its grade's march (or the proposed bend of a far mouth under its hood).
-      g.pic(flatBelt(w, i, a, steps, step, runTurns), tx * TILE - cx, ty * TILE - cy);
-      if (pageOf(k)?.top) topped[tops++] = i;
-    }
+  let carries = 0;
+  for (let k = rowStart(L.beltRows, ty0), end = rowEnd(L.beltRows, ty1); k < end; k++) {
+    const i = L.beltTiles[k] ?? 0;
+    const tx = i % land.w;
+    if (tx < tx0 || tx > tx1) continue;
+    g.pic(flatBelt(w, i, L.arms[i] ?? 0, steps, step, runTurns), tx * TILE - cx, ((i - tx) / land.w) * TILE - cy);
+    if (pageOf(w.kind[i] ?? NONE)?.top) topped[tops++] = i;
+    if (isItem(w.item[i] ?? NONE)) carried[carries++] = i;
+  }
   let laps = 0;
-  for (let ty = ty0; ty <= ty1; ty++)
-    for (let tx = tx0; tx <= tx1; tx++) {
-      const i = ty * land.w + tx;
-      const a = L.arms[i] ?? 0;
-      const n = w.item[i] ?? NONE;
-      if (a === 0 || !isItem(n)) continue;
-      const x = tx * TILE - cx;
-      const y = ty * TILE - cy;
-      const prog8 = w.prog[i] ?? 0;
-      const from = cameFrom(w, i);
-      const to = farBend(w, i, runTurns, pageOf(w.kind[i] ?? NONE)?.rides?.(w, i, a, n) ?? dirAt(w, i));
-      const prog = Math.min(1, prog8 / ACROSS + (prog8 < ACROSS ? now.lead * alongAt(w, i) : 0));
-      if (hooded(w, i, prog)) continue;
-      const pic = art.item(n);
-      const left = x + Math.round(ride(from, to, prog, false)) - (pic.width >> 1);
-      const top = y + Math.round(ride(from, to, prog, true)) - (pic.height >> 1) - 1;
-      g.pic(pic, left, top);
-      // A splitter or a joiner to the left or above is topped after this is drawn, and this lies over its top.
-      const beside = left < x && tx > 0 ? w.kind[i - 1] : top < y && ty > 0 ? w.kind[i - land.w] : NONE;
-      if (pageOf(beside ?? NONE)?.top !== undefined) {
-        const over = (lapping[laps++] ??= { pic, x: 0, y: 0, w: 0, h: 0 });
-        over.pic = pic;
-        over.x = left;
-        over.y = top;
-        over.w = left < x ? x - left : pic.width;
-        over.h = left < x ? pic.height : y - top;
-      }
-      // A belt whose load has nowhere to go says so, like any machine.
-      if (prog8 >= ACROSS) {
-        reading(w, i);
-        if (troubled(i))
-          stand(
-            art.bang,
-            x + 8,
-            y - 4 - Math.round(Math.abs(Math.sin(S.t * 4 + i)) * 2),
-            (ty + 1) * TILE + 0.6,
-            1,
-            markSize,
-          );
-      }
+  for (let c = 0; c < carries; c++) {
+    const i = carried[c] ?? 0;
+    const tx = i % land.w;
+    const ty = (i - tx) / land.w;
+    const a = L.arms[i] ?? 0;
+    const n = w.item[i] ?? NONE;
+    if (!isItem(n)) continue;
+    const x = tx * TILE - cx;
+    const y = ty * TILE - cy;
+    const prog8 = w.prog[i] ?? 0;
+    const from = cameFrom(w, i);
+    const to = farBend(w, i, runTurns, pageOf(w.kind[i] ?? NONE)?.rides?.(w, i, a, n) ?? dirAt(w, i));
+    const prog = Math.min(1, prog8 / ACROSS + (prog8 < ACROSS ? now.lead * alongAt(w, i) : 0));
+    if (hooded(w, i, prog)) continue;
+    const pic = art.item(n);
+    const left = x + Math.round(ride(from, to, prog, false)) - (pic.width >> 1);
+    const top = y + Math.round(ride(from, to, prog, true)) - (pic.height >> 1) - 1;
+    g.pic(pic, left, top);
+    // A splitter or a joiner to the left or above is topped after this is drawn, and this lies over its top.
+    const beside = left < x && tx > 0 ? w.kind[i - 1] : top < y && ty > 0 ? w.kind[i - land.w] : NONE;
+    if (pageOf(beside ?? NONE)?.top !== undefined) {
+      const over = (lapping[laps++] ??= { pic, x: 0, y: 0, w: 0, h: 0 });
+      over.pic = pic;
+      over.x = left;
+      over.y = top;
+      over.w = left < x ? x - left : pic.width;
+      over.h = left < x ? pic.height : y - top;
     }
+    // A belt whose load has nowhere to go says so, like any machine.
+    if (prog8 >= ACROSS) {
+      reading(w, i);
+      if (troubled(i))
+        stand(
+          art.bang,
+          x + 8,
+          y - 4 - Math.round(Math.abs(Math.sin(S.t * 4 + i)) * 2),
+          (ty + 1) * TILE + 0.6,
+          1,
+          markSize,
+        );
+    }
+  }
   // Over what is carried: the arrowheads, the joiners' tops and the sorters' boards (a splitter's, on
   // its ways that lead somewhere).
   for (let n = 0; n < tops; n++) {
@@ -782,15 +781,15 @@ function flatLayer(f: Frame): void {
 function standingLayer(f: Frame): void {
   const { art, now, g, W, H, cx, cy, w, L, tx0, ty0, tx1, ty1 } = f;
   const { land } = w;
-  for (let ty = ty0; ty <= ty1; ty++)
-    for (let tx = tx0; tx <= tx1; tx++) {
-      const i = ty * land.w + tx;
-      const k = w.kind[i] ?? NONE;
-      if (k === NONE || FIXED[k] === 1) continue;
-      const r = holderOf(w, i);
-      const open = SHUTS[k] !== 1 || r < 0 || w.holders.open[r] === 1;
-      piece(art, w, i, k, dirAt(w, i), w.grade[i] ?? 0, w.span[i] ?? 0, open, tx * TILE - cx, ty * TILE - cy, now, 0);
-    }
+  for (let n = rowStart(L.standRows, ty0), end = rowEnd(L.standRows, ty1); n < end; n++) {
+    const i = L.standTiles[n] ?? 0;
+    const tx = i % land.w;
+    if (tx < tx0 || tx > tx1) continue;
+    const k = w.kind[i] ?? NONE;
+    const x = tx * TILE - cx;
+    const y = ((i - tx) / land.w) * TILE - cy;
+    piece(art, w, i, k, dirAt(w, i), w.grade[i] ?? 0, w.span[i] ?? 0, isOpenAt(w, i, k), x, y, now, 0);
+  }
 
   // The depot, with whatever it wears.
   const { dx, dfoot } = depotAt(f);
@@ -906,16 +905,11 @@ function standingLayer(f: Frame): void {
 
 /** Every lamp and fire whose light reaches the picture (`lamps.ts`), wherever the pieces that hold them are. */
 function lamps(f: Frame): void {
-  const { w, L, cx, cy, W, H, now } = f;
+  const { w, L, cx, cy, now } = f;
   const working = (i: number): boolean => reading(w, i) % TROUBLE === WORKING;
   const kiln = (i: number): boolean => pageOf(w.kind[i] ?? NONE)?.fire?.(w, i, mem) ?? false;
-  for (const l of lampsIn(w, L.gate, { x: cx, y: cy, w: W, h: H }, now.pace, working, kiln))
-    light(l.x - cx, l.y - cy, l.r, l.power, l.reach);
+  eachLamp(w, L, f.view, now.pace, working, kiln, (l) => light(l.x - cx, l.y - cy, l.r, l.power, l.reach));
 }
-
-/** Whether a light's pool reaches a picture of `W` by `H`. */
-const shows = (l: Light, W: number, H: number): boolean =>
-  l.x + l.r >= 0 && l.x - l.r <= W && l.y + l.r >= 0 && l.y - l.r <= H;
 
 /** Dusk over everything, on a layer of its own with every lamp and fire cut out of it; their warm glow; then the bits that glow. */
 function lampLayer(f: Frame): void {
@@ -925,7 +919,7 @@ function lampLayer(f: Frame): void {
   g.blend("cut");
   for (let k = 0; k < lit; k++) {
     const l = lights[k];
-    if (!l || !shows(l, W, H)) continue;
+    if (!l) continue;
     // A fire flickers by where it is on the screen.
     const a = clamp(l.power * (l.reach ? 0.9 : 0.93 + 0.07 * Math.sin(S.t * 6 + l.x + corner.x)), 0, 1);
     pool(g, l.reach ? REACHED() : HOLE(), l.x, l.y, l.r, a);
@@ -936,7 +930,7 @@ function lampLayer(f: Frame): void {
   g.blend("add");
   for (let k = 0; k < lit; k++) {
     const l = lights[k];
-    if (l && !l.reach && shows(l, W, H)) pool(g, WARM(), l.x, l.y, l.r * 0.9, clamp(0.14 * l.power, 0, 0.5));
+    if (l && !l.reach) pool(g, WARM(), l.x, l.y, l.r * 0.9, clamp(0.14 * l.power, 0, 0.5));
   }
   g.blend("over");
 

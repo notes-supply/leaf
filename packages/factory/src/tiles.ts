@@ -82,10 +82,17 @@ export function farMouth(y: Yard, i: number): number {
 /** The other mouth of the tunnel on a tile, or -1. */
 export function otherMouth(y: Yard, i: number): number {
   const span = y.span[i] ?? 0;
-  const d = y.dir[i] ?? 0;
-  const far = (Math.abs(span) + 1) * Math.sign(span);
-  const { w } = y.land;
-  return span === 0 ? -1 : at(y, (i % w) + (DX[d & 3] ?? 0) * far, Math.floor(i / w) + (DY[d & 3] ?? 0) * far);
+  if (span === 0) return -1;
+  const far = span > 0 ? span + 1 : span - 1;
+  const d = (y.dir[i] ?? 0) & 3;
+  const { w, h } = y.land;
+  if (d === 0 || d === 2) {
+    const step = d === 0 ? far : -far;
+    const x = (i % w) + step;
+    return x < 0 || x >= w ? -1 : i + step;
+  }
+  const t = i + (d === 1 ? far : -far) * w;
+  return t < 0 || t >= w * h ? -1 : t;
 }
 
 /**

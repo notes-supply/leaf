@@ -4,9 +4,18 @@
  */
 import { toward } from "../land.ts";
 import { ACROSS, CARRY, NONE } from "../tables.ts";
-import { ahead } from "../tiles.ts";
 import type { TileList, Wire, Yard } from "../yard.ts";
-import { arrivalPos, capHeadroom, type Delivery, LEN_MASK, LOOP_BIT, MAX_DEPTH, pullFor, segViaAt } from "./shared.ts";
+import {
+  arrivalPos,
+  capHeadroom,
+  type Delivery,
+  LEN_MASK,
+  LOOP_BIT,
+  MAX_DEPTH,
+  pullFor,
+  segViaAt,
+  targetAt,
+} from "./shared.ts";
 
 // ---------- closed belt loops ----------
 
@@ -134,35 +143,6 @@ export function tryPassThrough(
 
 // ---------- open belt segments ----------
 
-function moveSegItem(
-  y: Yard,
-  tiles: TileList,
-  start: number,
-  len: number,
-  k: number,
-  t: number,
-  n: number,
-  p: number,
-  want: number,
-  end: number,
-  blockedK: number,
-): number {
-  const destK = clampedSlot(want, end, len, blockedK);
-  const destProg = clampedProg(want, end, len, blockedK);
-  if (destK !== k) {
-    const destT = tiles[start + destK] ?? 0;
-    y.item[t] = NONE;
-    y.prog[t] = 0;
-    y.via[t] = 0;
-    y.item[destT] = n;
-    y.prog[destT] = destProg;
-    y.via[destT] = segViaAt(y, tiles, start, len, destK);
-  } else if (destProg !== p) {
-    y.prog[t] = destProg;
-  }
-  return destK;
-}
-
 function finishSegment(
   y: Yard,
   s: number,
@@ -215,10 +195,12 @@ function stepOpenSegment(y: Yard, s: number, len: number, wire: Wire, waiting: U
   const t0 = uAt(tiles, start);
   const head = uAt(tiles, start + len - 1);
   const v = uAt(CARRY, uAt(y.grade, head));
-  const out = ahead(y, head);
-  const side = (uAt(y.dir, head) + 2) & 3;
+  const out = targetAt(wire.segOut, s, y.kind.length);
+  const side = ((y.dir[head] ?? 0) + 2) & 3;
   const end = len * ACROSS;
-  const hadTail = y.item[t0] !== NONE;
+  const items = y.item;
+  const progs = y.prog;
+  const hadTail = items[t0] !== NONE;
 
   let limit = end + v;
   let blockedK = len;
@@ -227,11 +209,11 @@ function stepOpenSegment(y: Yard, s: number, len: number, wire: Wire, waiting: U
   let headRefused = false;
 
   for (let k = len - 1; k >= 0; k--) {
-    const t = uAt(tiles, start + k);
-    const n = uAt(y.item, t);
+    const t = tiles[start + k] ?? 0;
+    const n = items[t] ?? NONE;
     if (n === NONE) continue;
     hadAny = true;
-    const p = uAt(y.prog, t);
+    const p = progs[t] ?? 0;
     let want = itemWant(k, p, v, limit);
     if (want >= end) {
       if (tryExitSeg(y, t, n, p, out, side, want - end, v, wire, del)) {
@@ -242,9 +224,21 @@ function stepOpenSegment(y: Yard, s: number, len: number, wire: Wire, waiting: U
       headRefused = true;
       want = end;
     }
-    const destK = moveSegItem(y, tiles, start, len, k, t, n, p, want, end, blockedK);
-    const destProg = uAt(y.prog, uAt(tiles, start + destK));
-    if (destK !== k || destProg !== p) moved = true;
+    const destK = clampedSlot(want, end, len, blockedK);
+    const destProg = clampedProg(want, end, len, blockedK);
+    if (destK !== k) {
+      const destT = tiles[start + destK] ?? 0;
+      items[t] = NONE;
+      progs[t] = 0;
+      y.via[t] = 0;
+      items[destT] = n;
+      progs[destT] = destProg;
+      y.via[destT] = segViaAt(y, tiles, start, len, destK);
+      moved = true;
+    } else if (destProg !== p) {
+      progs[t] = destProg;
+      moved = true;
+    }
     blockedK = destK;
     limit = destK * ACROSS + destProg - ACROSS;
   }
@@ -290,10 +284,8 @@ export function stepSegment(y: Yard, s: number, wire: Wire, waiting: Uint8Array,
     stepLoop(y, s, len, wire);
     return;
   }
-  const start = uAt(wire.segStart, s);
-  const t0 = uAt(wire.segTiles, start);
-  const head = uAt(wire.segTiles, start + len - 1);
-  if (ahead(y, head) === t0) {
+  const t0 = uAt(wire.segTiles, uAt(wire.segStart, s));
+  if (targetAt(wire.segOut, s, y.kind.length) === t0) {
     stepSelfLoopSegment(y, s, len, wire, waiting, del);
     return;
   }
@@ -353,6 +345,10 @@ export function handIntoSegment(
   const end = len * ACROSS;
   const pull = uAt(wire.nodePull, s);
   const rawPos = arrivalPos(over, vFrom, v, fromWait, pull, uAt(wire.nodeHeadroom, s));
-  if (ahead(y, head) !== t0 && tryPassThrough(y, head, s, n, rawPos, end, v, pull, wire, del, depth)) return;
+  if (
+    targetAt(wire.segOut, s, y.kind.length) !== t0 &&
+    tryPassThrough(y, head, s, n, rawPos, end, v, pull, wire, del, depth)
+  )
+    return;
   placeInSegment(y, s, tiles, start, len, n, side, rawPos > end ? end : rawPos, end, pull, wire);
 }

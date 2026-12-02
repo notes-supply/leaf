@@ -1,0 +1,9 @@
+{
+  "id": "works-perf",
+  "at": "2026-12-02T00:10Z",
+  "title": "The Works: faster rendering and factory simulation",
+  "lines": [
+    "Large Works yards now render about twice as fast when zoomed out and simulate 20–35% faster.",
+    "Pylon wires, belt passes, lamp lookups, map alarms, and factory ticks all do far less work each frame."
+  ]
+}

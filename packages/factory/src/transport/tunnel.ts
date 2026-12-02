@@ -22,6 +22,12 @@ import {
 
 // ---------- a far mouth's ways in, taking turns ----------
 
+/** Looks up a far mouth's tunnel row via its way-in mouth. */
+function farRowOf(y: Yard, far: number): number {
+  const wayInTile = otherMouth(y, far);
+  return wayInTile >= 0 ? tunnelOf(y, wayInTile) : -1;
+}
+
 /**
  * Whether a far mouth's ways in take turns: whether something hands into it from a side, which only
  * wide mouths let it take from (`Wire.tunnelTurns`, by its tunnel's row). Its ways in are numbered as
@@ -29,10 +35,13 @@ import {
  * A tunnel nothing feeds from a side plays as one line, as it always has.
  */
 export function farTurns(y: Yard, wire: Wire, far: number): boolean {
-  const wayInTile = otherMouth(y, far);
-  const r = wayInTile >= 0 ? tunnelOf(y, wayInTile) : -1;
+  const r = farRowOf(y, far);
   return r >= 0 && wire.tunnelTurns[r] === 1;
 }
+
+/** Whether an item at slot `k` (progress `p`) reaches the far-mouth edge (`edge`) this tick. */
+const reachesFar = (k: number, p: number, v: number, len: number, edge: number, stepped: boolean): boolean =>
+  stepped ? k === len - 2 && p === ACROSS : itemWant(k, p, v, edge) >= edge;
 
 /**
  * Whether the tunnel has a thing that comes into its far mouth this tick: the first under the ground
@@ -41,21 +50,19 @@ export function farTurns(y: Yard, wire: Wire, far: number): boolean {
  */
 export function tunnelEntering(y: Yard, far: number, wire: Wire): boolean {
   const wayInTile = otherMouth(y, far);
-  const span = wayInTile >= 0 ? (y.span[wayInTile] ?? 0) : 0;
   const tRow = wayInTile >= 0 ? tunnelOf(y, wayInTile) : -1;
-  if (span <= 0 || tRow < 0) return false;
+  const span = tRow >= 0 ? (y.span[wayInTile] ?? 0) : 0;
+  if (span <= 0) return false;
   const at = tRow * SPAN_MOST;
   const len = span + 2;
   const edge = (len - 1) * ACROSS;
   const node = wire.nodeOf[far] ?? -1;
   const stepped = node >= 0 && wire.nodeStepped[node] === wire.phase;
   const v = CARRY[y.grade[far] ?? 0] ?? 0;
-  for (let k = len - 2; k >= 0; k--) {
-    if (tunnelItem(y, wayInTile, far, at, span, k) === NONE) continue;
-    const p = tunnelProg(y, wayInTile, far, at, span, k);
-    return stepped ? k === len - 2 && p === ACROSS : itemWant(k, p, v, edge) >= edge;
+  for (let u = span - 1; u >= 0; u--) {
+    if (y.tunnels.under[at + u] !== NONE) return reachesFar(u + 1, y.tunnels.along[at + u] ?? 0, v, len, edge, stepped);
   }
-  return false;
+  return y.item[wayInTile] !== NONE && reachesFar(0, y.prog[wayInTile] ?? 0, v, len, edge, stepped);
 }
 
 /**
@@ -170,31 +177,6 @@ function tryExitTunnel(
   return true;
 }
 
-function moveTunnelItem(
-  y: Yard,
-  wayInTile: number,
-  far: number,
-  at: number,
-  span: number,
-  len: number,
-  k: number,
-  n: number,
-  p: number,
-  want: number,
-  end: number,
-  blockedK: number,
-): number {
-  const destK = clampedSlot(want, end, len, blockedK);
-  const destProg = clampedProg(want, end, len, blockedK);
-  if (destK !== k) {
-    clearTunnelSlot(y, wayInTile, far, at, span, k);
-    setTunnelSlot(y, wayInTile, far, at, span, destK, n, destProg, destK === len - 1 ? 0 : -1);
-  } else if (destProg !== p) {
-    setTunnelSlot(y, wayInTile, far, at, span, destK, n, destProg, -1);
-  }
-  return destK;
-}
-
 function finishTunnel(
   y: Yard,
   wayInTile: number,
@@ -240,6 +222,31 @@ function finishFarMouth(
 ): void {
   if (hadFar && y.item[far] === NONE) del.roomBeside(y, far, waiting);
   if (stuck && y.item[far] !== NONE && !del.takesTurns(y, out)) waiting[far] = 1;
+}
+
+function moveTunnelSlot(
+  y: Yard,
+  wayInTile: number,
+  far: number,
+  at: number,
+  span: number,
+  len: number,
+  k: number,
+  n: number,
+  p: number,
+  destK: number,
+  destProg: number,
+): boolean {
+  if (destK !== k) {
+    clearTunnelSlot(y, wayInTile, far, at, span, k);
+    setTunnelSlot(y, wayInTile, far, at, span, destK, n, destProg, destK === len - 1 ? 0 : -1);
+    return true;
+  }
+  if (destProg === p) return false;
+  if (destK === 0) y.prog[wayInTile] = destProg;
+  else if (destK === span + 1) y.prog[far] = destProg;
+  else y.tunnels.along[at + destK - 1] = destProg;
+  return true;
 }
 
 function stepTunnelChain(
@@ -289,9 +296,9 @@ function stepTunnelChain(
       headRefused = true;
       want = end;
     }
-    const destK = moveTunnelItem(y, wayInTile, far, at, span, len, k, n, p, want, end, blockedK);
-    const destProg = tunnelProg(y, wayInTile, far, at, span, destK);
-    if (destK !== k || destProg !== p) moved = true;
+    const destK = clampedSlot(want, end, len, blockedK);
+    const destProg = clampedProg(want, end, len, blockedK);
+    if (moveTunnelSlot(y, wayInTile, far, at, span, len, k, n, p, destK, destProg)) moved = true;
     blockedK = destK;
     limit = destK * ACROSS + destProg - ACROSS;
   }
@@ -332,9 +339,10 @@ function lockTunnelNode(wire: Wire, node: number): void {
 export function stepTunnel(y: Yard, far: number, wire: Wire, waiting: Uint8Array, del: Delivery): void {
   const wayInTile = otherMouth(y, far);
   if (wayInTile < 0) return;
-  const span = y.span[wayInTile] ?? 0;
   const tRow = tunnelOf(y, wayInTile);
-  if (span <= 0 || tRow < 0) return;
+  if (tRow < 0) return;
+  const span = y.span[wayInTile] ?? 0;
+  if (span <= 0) return;
   wire.tunnelBlocked[tRow] = 0;
   lockTunnelNode(wire, wire.nodeOf[wayInTile] ?? -1);
   lockTunnelNode(wire, wire.nodeOf[far] ?? -1);
@@ -389,11 +397,11 @@ function clampHeadroom(wire: Wire, node: number, lim: number): void {
 /** Keeps a tunnel's entrance occupancy and headroom in sync when a side feed lands on or passes through `far`. */
 export function syncTunnelFromFar(y: Yard, far: number, kept: boolean, pos: number, wire: Wire): void {
   const wayInTile = otherMouth(y, far);
+  const tRow = wayInTile >= 0 ? tunnelOf(y, wayInTile) : -1;
   // With turns the far mouth is a carrier of its own, which the line hands into.
-  if (wayInTile < 0 || farTurns(y, wire, far)) return;
+  if (tRow < 0 || wire.tunnelTurns[tRow] === 1) return;
   const span = y.span[wayInTile] ?? 0;
-  const tRow = tunnelOf(y, wayInTile);
-  if (span <= 0 || tRow < 0) return;
+  if (span <= 0) return;
   const len = span + 2;
   if (kept && (wire.tunnelBlocked[tRow] ?? len) > len - 1) wire.tunnelBlocked[tRow] = len - 1;
   const inNode = wire.nodeOf[wayInTile] ?? -1;
@@ -417,8 +425,8 @@ export function handIntoTunnelIn(
 ): void {
   const far = farMouth(y, wayInTile);
   if (far >= 0) wire.waiting[far] = 0;
-  const span = y.span[wayInTile] ?? 0;
   const tRow = tunnelOf(y, wayInTile);
+  const span = y.span[wayInTile] ?? 0;
   if (far < 0 || span <= 0 || tRow < 0 || wire.nodeStepped[node] !== wire.phase) {
     y.item[wayInTile] = n;
     y.prog[wayInTile] = 0;
