@@ -234,8 +234,9 @@ const linkedInLeaf = () =>
 
 describe("a linked player's name", () => {
   it("is their Minecraft account's in a call, not their Discord username, though the backend names none", async () => {
-    // Signed in on the website once: Leaf links her Discord account to her account's player, and keeps its name.
-    backend.sessions["alice-web"] = () => Response.json(sessionOf(alice, "Alice"));
+    // Signed in on the website once: Leaf links her Discord account to her account's player, and keeps
+    // its name, the website's, which Mojang is not asked for while Leaf keeps one.
+    backend.sessions["alice-web"] = () => Response.json(sessionOf(alice, "AliceKept"));
     const website = await app.request("/v1/game/me", { headers: { Cookie: "seq_session=alice-web" } });
     expect(website.status).toBe(200);
 
@@ -243,10 +244,10 @@ describe("a linked player's name", () => {
 
     expect(await me(call)).toMatchObject({
       status: 200,
-      body: { player: { id: alice, username: "Alice" }, rank: "CAPTAIN", linked: true, ask_link: false },
+      body: { player: { id: alice, username: "AliceKept" }, rank: "CAPTAIN", linked: true, ask_link: false },
     });
     // The name the guild's news shows her by stays her account's.
-    expect(await keptNames()).toEqual([{ id: alice, username: "Alice" }]);
+    expect(await keptNames()).toEqual([{ id: alice, username: "AliceKept" }]);
   });
 
   it("is the one Mojang has for the account when Leaf keeps none", async () => {
