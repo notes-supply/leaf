@@ -1055,7 +1055,7 @@ const mix = async () =>
 
 /** Each player's newest visit of the day before `now`, read from every visit of the day, as Leaf first did. */
 const Newest = Schema.Struct({
-  playerId: Schema.String,
+  playerId: PlayerUuid,
   username: Schema.String,
   place: Schema.String,
   campOwner: Schema.NullOr(PlayerUuid),
@@ -1113,6 +1113,30 @@ describe("who is about, as every page is given it", () => {
     expect(moved).toMatchObject({
       at: iso(T0 + 200),
       present: [{ username: "Alice", place: "camp" }, { username: "Bob" }],
+    });
+  });
+
+  it("names a member as Leaf does everywhere, though they last came under another name, and a guest as they came", async () => {
+    // Leaf keeps Bob's name from the game; then he comes under his Discord name, as a call once had him.
+    expect((await app.request("/v1/game/me", { headers: { Authorization: "Bearer bob-token" } })).status).toBe(200);
+    backend.sessions["bob-token"] = () => Response.json(sessionOf(bob, "bob.d", "RECRUIT"));
+    // Leaf asks the backend again once the session it confirmed is a minute old.
+    clock.now = T0 + 2 * MINUTE;
+    await call("bob", "town");
+    // Carol, a guest, has a name kept from before that she no longer goes by.
+    await services.query(
+      (sql) =>
+        sql`INSERT INTO player_names (player_id, username, updated_at, asked_at) VALUES (${carol}, 'Caz', ${T0}, ${T0})`,
+    );
+    await call("carol", "town");
+    clock.now = T0 + 5 * MINUTE;
+
+    expect(await lists()).toMatchObject({
+      present: [],
+      resting: [
+        { id: bob, username: "Bob" },
+        { id: carol, username: "Carol" },
+      ],
     });
   });
 });

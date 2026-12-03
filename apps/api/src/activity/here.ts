@@ -23,7 +23,7 @@ export interface CampOwner {
  * when they left.
  */
 export interface Seen {
-  readonly playerId: string;
+  readonly playerId: PlayerId;
   readonly username: string;
   readonly place: string;
   readonly camp: CampOwner | null;
@@ -55,7 +55,7 @@ export interface Here {
 
 /** A player's newest visit, with who they are and whether they stay. */
 const Latest = Schema.Struct({
-  playerId: Schema.String,
+  playerId: PlayerUuid,
   username: Schema.String,
   place: Schema.String,
   campOwner: Schema.NullOr(PlayerUuid),
@@ -72,17 +72,6 @@ const Latest = Schema.Struct({
 /** Whose camp a visit is in: at a camp its page named, the owner, named as Leaf last heard them ("Someone" for one it never has). */
 const campOf = (v: typeof Latest.Type): CampOwner | null =>
   v.place === "camp" && v.campOwner !== null ? { playerId: v.campOwner, name: v.campOwnerName ?? "Someone" } : null;
-
-/** Everybody on the lists whose camp they are at, by the owner's id. */
-export const campOwners = (here: Here): PlayerId[] =>
-  [...here.present, ...here.resting, ...here.gone].flatMap((p) => (p.camp === null ? [] : [p.camp.playerId]));
-
-/** The lists, each camp's owner named as `named` has them (as the camp list names them), else as before. */
-export const namedCamps = (here: Here, named: ReadonlyMap<string, string>): Here => {
-  const name = <P extends Seen>(p: P): P =>
-    p.camp === null ? p : { ...p, camp: { ...p.camp, name: named.get(p.camp.playerId) ?? p.camp.name } };
-  return { present: here.present.map(name), resting: here.resting.map(name), gone: here.gone.map(name) };
-};
 
 /** Somebody on the lists, from their newest visit: last seen when it closed, or was last heard of. */
 const seen = (v: typeof Latest.Type): Seen => ({
@@ -124,6 +113,34 @@ export function hereFrom(visits: readonly (typeof Latest.Type)[], now: number): 
       .slice(0, RESTING_MOST),
   };
 }
+
+/**
+ * Whom the lists name as Leaf names members everywhere (`PlayerNames`: Leaf's names, else Mojang's):
+ * each member on them, and the owner of each camp somebody is at. A guest goes by the name they came
+ * as: the backend vouches only for members' names, and a guest from Discord has no Minecraft name.
+ */
+export const namedOnLists = (here: Here): PlayerId[] =>
+  [...here.present, ...here.resting, ...here.gone].flatMap((p) =>
+    [p.guest ? null : p.playerId, p.camp?.playerId ?? null].filter((id) => id !== null),
+  );
+
+/**
+ * The lists, each member and each camp's owner named as `named` has them (`namedOnLists`), else as
+ * Leaf last heard them: a member gone since they came in a Discord call is not left under their
+ * Discord name, nor one Mojang has since changed. Those here stay in name order.
+ */
+export const nameLists = (here: Here, named: ReadonlyMap<string, string>): Here => {
+  const name = <P extends Seen>(p: P): P => ({
+    ...p,
+    username: p.guest ? p.username : (named.get(p.playerId) ?? p.username),
+    camp: p.camp === null ? null : { ...p.camp, name: named.get(p.camp.playerId) ?? p.camp.name },
+  });
+  return {
+    present: here.present.map(name).toSorted(byName),
+    resting: here.resting.map(name),
+    gone: here.gone.map(name),
+  };
+};
 
 /**
  * Who is about at `now` (`hereFrom`), in one statement that reads only the newest visits that can
