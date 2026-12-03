@@ -30,6 +30,7 @@ import {
 import { Identities } from "../../auth/session.ts";
 import { leafCookies, type SignedIn, SignIns } from "../../auth/sign-ins.ts";
 import { AppConfig, fromLeafPage } from "../../config.ts";
+import { PlayerNames } from "../../game/names.ts";
 import { Logins } from "../../players/logins.ts";
 import type { DiscordId } from "../../wire.ts";
 import { RequestNote } from "../observe.ts";
@@ -53,13 +54,15 @@ export function sessionCookies(header: string | undefined): number {
  * Leaf's own sessions, for players who signed in with Discord alone (on the website, or in a Discord
  * call): the cookie, and who it is. A player with a Minecraft account linked stands in the guild as
  * the backend says that account does (`standing`): the rank and the website's say a website session
- * would have, so a member in a call has their quests and the guild's news. One with none is asked of
- * the backend by their Discord account, in case they have linked one since (`sessionPlayer`).
+ * would have, so a member in a call has their quests and the guild's news, and goes by that account's
+ * name, as everyone else sees them. One with none is asked of the backend by their Discord account,
+ * in case they have linked one since (`sessionPlayer`).
  */
 const leafSessions = (
   signIns: SignIns["Service"],
   logins: Logins["Service"],
   identities: Identities["Service"],
+  names: PlayerNames["Service"],
   publicOrigin: string,
 ) => {
   /** A Leaf session's cookie, for a player who signed in with Discord alone; "" when there is none. */
@@ -105,11 +108,14 @@ const leafSessions = (
     const { guildRank, admin } = linked
       ? yield* identities.standing(minecraft, discord)
       : { guildRank: null, admin: false };
+    // A linked player goes by their Minecraft account's name, as a website session of it would, not by
+    // the Discord username they signed in with: by that only while Leaf knows no name for the account.
+    const username = linked ? ((yield* names.of([playerId])).get(playerId) ?? name) : name;
     const identity: Identity = {
       playerId,
       minecraft: null,
       discord,
-      username: name,
+      username,
       guildRank,
       admin,
       // The backend did not issue Leaf's session: it is asked for the linked account, with Leaf's token.
@@ -143,6 +149,7 @@ export const sessionChecks = Effect.gen(function* () {
   const identities = yield* Identities;
   const signIns = yield* SignIns;
   const logins = yield* Logins;
+  const names = yield* PlayerNames;
   const settings = yield* AppConfig;
   const { publicOrigin } = settings;
   const bearerToken = HttpApiBuilder.securityDecode(HttpApiSecurity.bearer);
@@ -178,7 +185,7 @@ export const sessionChecks = Effect.gen(function* () {
     return result.identity;
   });
 
-  const { leafCookie, admitLeaf } = leafSessions(signIns, logins, identities, publicOrigin);
+  const { leafCookie, admitLeaf } = leafSessions(signIns, logins, identities, names, publicOrigin);
 
   /**
    * The website's session, or, when the backend has refused it (signed out there, or linked

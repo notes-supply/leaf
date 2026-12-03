@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
-import { playerId } from "@sequoia-leaf/core";
+import { leaf, playerId } from "@sequoia-leaf/core";
 import { Redacted, Schema } from "effect";
 
 import { DISCORD_API } from "../src/config.ts";
@@ -13,6 +13,7 @@ import {
   linkedAccountOf,
   type LogLine,
   MINUTE,
+  sessionOf,
   skinPng,
   testLeaf,
 } from "./support.ts";
@@ -219,6 +220,55 @@ describe("a Discord-only player", () => {
     await leafs.query((sql) => sql`DELETE FROM raid_sitting_seats`);
     clock.now += MINUTE;
     expect((await me(call)).body).toMatchObject({ player: { id: alice, username: "Alice" }, linked: true });
+  });
+});
+
+/** The names Leaf keeps for players, to show them by. */
+const keptNames = () => leafs.query((sql) => sql`SELECT player_id AS id, username FROM player_names`);
+/** Leaf has Alice's Discord account sign in as her account's player, as a website session of it once made it. */
+const linkedInLeaf = () =>
+  leafs.query(
+    (sql) =>
+      sql`INSERT INTO logins (kind, external_id, player_id, linked_at) VALUES ('discord', ${ALICE}, ${alice}, ${T0})`,
+  );
+
+describe("a linked player's name", () => {
+  it("is their Minecraft account's in a call, not their Discord username, though the backend names none", async () => {
+    // Signed in on the website once: Leaf links her Discord account to her account's player, and keeps its name.
+    backend.sessions["alice-web"] = () => Response.json(sessionOf(alice, "Alice"));
+    const website = await app.request("/v1/game/me", { headers: { Cookie: "seq_session=alice-web" } });
+    expect(website.status).toBe(200);
+
+    const call = await inCall(ALICE);
+
+    expect(await me(call)).toMatchObject({
+      status: 200,
+      body: { player: { id: alice, username: "Alice" }, rank: "CAPTAIN", linked: true, ask_link: false },
+    });
+    // The name the guild's news shows her by stays her account's.
+    expect(await keptNames()).toEqual([{ id: alice, username: "Alice" }]);
+  });
+
+  it("is the one Mojang has for the account when Leaf keeps none", async () => {
+    await linkedInLeaf();
+    // A member Leaf knows, whose name it has not kept.
+    await leafs.post(
+      { kind: "earn", playerId: alice, amount: leaf(100), source: "raid", idempotencyKey: "raid:1" },
+      T0,
+    );
+
+    expect((await me(await inCall(ALICE))).body).toMatchObject({ player: { id: alice, username: "Alice" } });
+    expect(await keptNames()).toEqual([{ id: alice, username: "Alice" }]);
+  });
+
+  it("is their Discord username while Leaf can learn no name for the account", async () => {
+    await linkedInLeaf();
+    mojang.profiles.delete(alice);
+
+    expect((await me(await inCall(ALICE))).body).toMatchObject({
+      player: { id: alice, username: "alice_d" },
+      linked: true,
+    });
   });
 });
 
