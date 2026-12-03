@@ -322,6 +322,7 @@ describe("the database", () => {
       { migration_id: 50, name: "raid_sitting_calls" },
       { migration_id: 51, name: "sign_ins_in_call" },
       { migration_id: 52, name: "leaf_roles" },
+      { migration_id: 53, name: "linked_names" },
     ]);
     // Each feed has its own lease and cursor, not started yet.
     expect(await query(path, (sql) => sql`SELECT name, started_at, cursor FROM sync_state ORDER BY name`)).toEqual([
@@ -399,7 +400,7 @@ describe("the database", () => {
 
     expect(account.balance).toBe(110);
     expect(await query(path, (sql) => sql`SELECT max(migration_id) AS latest FROM effect_sql_migrations`)).toEqual([
-      { latest: 52 },
+      { latest: 53 },
     ]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM announcements`)).toEqual([{ n: 0 }]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM saves`)).toEqual([{ n: 0 }]);
@@ -894,6 +895,39 @@ describe("the database", () => {
     expect(lines.map(({ line }) => rowOf(line)?.fight).map((f) => f && [f.way, f.course, f.pool, f.setup])).toEqual([
       ["main", "trail", "fair", null],
       ["own", "trail", "own", null],
+    ]);
+  });
+
+  it("lets go of each linked player's name that is the Discord username they signed in with, for Mojang to give again", async () => {
+    const path = join(directory, "leaf.db");
+    const [own, moved, discordOnly, named] = ["a", "b", "c", "d"].map((n) => `00000000-0000-4000-8000-00000000000${n}`);
+    await onFile(
+      path,
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        // Back to before migration 53, which changes no table. Each player signed in with Discord as
+        // `<x>_d`: one on their own account, one Leaf made for Discord who linked an account since,
+        // one with Discord alone, and one whose name Mojang gave since.
+        yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 53`;
+        yield* sql`INSERT INTO leaf_ids (player_id, made_at, for_discord) VALUES (${moved}, 1, 1), (${discordOnly}, 1, 1)`;
+        yield* sql`
+          INSERT INTO logins (kind, external_id, player_id, linked_at)
+          VALUES ('minecraft', '00000000-0000-4000-8000-0000000000bb', ${moved}, 2)
+        `;
+        yield* sql`
+          INSERT INTO sign_ins (token_hash, player_id, discord_id, name, member, created_at, expires_at)
+          VALUES ('a', ${own}, '1', 'a_d', 1, 1, 9), ('b', ${moved}, '2', 'b_d', 1, 1, 9),
+                 ('c', ${discordOnly}, '3', 'c_d', 0, 1, 9), ('d', ${named}, '4', 'd_d', 1, 1, 9)
+        `;
+        yield* sql`
+          INSERT INTO player_names (player_id, username, updated_at, asked_at)
+          VALUES (${own}, 'a_d', 1, 1), (${moved}, 'b_d', 1, 1), (${discordOnly}, 'c_d', 1, 1), (${named}, 'Dee', 1, 1)
+        `;
+      }),
+    );
+    expect(await query(path, (sql) => sql`SELECT player_id AS player, username FROM player_names ORDER BY 1`)).toEqual([
+      { player: discordOnly, username: "c_d" },
+      { player: named, username: "Dee" },
     ]);
   });
 
