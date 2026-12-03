@@ -438,7 +438,7 @@ describe("linking a Wynncraft account later", () => {
     ).toEqual([{ id: account }, { id: guestId }].toSorted((a, b) => a.id.localeCompare(b.id)));
     // Nobody sees them twice in town, though their visit is still open on record.
     const here = await leafs.run(SqlClient.SqlClient.use((sql) => readHere(sql)(T0 + 2000)));
-    expect([...here.present, ...here.resting, ...here.gone].map((seen) => seen.playerId)).toEqual([account]);
+    expect([...here.present, ...here.resting, ...here.gone].map((seen) => seen.playerId)).toEqual([playerId(account)]);
   });
 
   it("keeps the like given last when somebody liked one camp and unliked the other", async () => {

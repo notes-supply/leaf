@@ -18,7 +18,7 @@ import { PlayerNames } from "../game/names.ts";
 import { LeafInstance } from "../instance.ts";
 import { tally } from "../tally/store.ts";
 import { PlayerUuid } from "../wire.ts";
-import { campOwners, type Here, namedCamps, readByPlace, readHere } from "./here.ts";
+import { type Here, namedOnLists, nameLists, readByPlace, readHere } from "./here.ts";
 
 /** Somebody whose stay in a place Leaf records: who they are now, and what their page said it is on, if it did. */
 export interface Visitor {
@@ -675,9 +675,12 @@ export class Visits extends Context.Service<
       };
       const names = yield* PlayerNames;
       const read = readHere(sql);
-      // Each camp's owner is named as the camp list names them (Leaf's names, else Mojang's), so the two agree.
+      // Members, and each camp's owner, are named as everywhere else (Leaf's names, else Mojang's), so the camp list
+      // and the boards agree with the town.
       const about = (now: number) =>
-        Effect.flatMap(read(now), (here) => Effect.map(names.of(campOwners(here)), (named) => namedCamps(here, named)));
+        Effect.flatMap(read(now), (here) =>
+          Effect.map(names.of(namedOnLists(here)), (named) => nameLists(here, named)),
+        );
       return Visits.of({
         called: (who, spot, stay, now) => write(w, pageSaid(w, who, spot, stay, now), now),
         inRoom: (who, spot, now) =>
