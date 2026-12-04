@@ -19,7 +19,7 @@ const CLIENT = "1576258873759760577";
 const FRAME = `https://${CLIENT}.discordsays.com`;
 const BOT = "the-bot-token";
 const INSTANCE = "i-1503012345678901234-gc-1386049999999999999-1386050000000000000";
-const LAUNCH = `?instance_id=${INSTANCE}&location_id=gc-1-2&launch_id=1503012345678901235&frame_id=f-9&platform=mobile`;
+const LAUNCH = `?instance_id=${INSTANCE}&location_id=gc-1-2&launch_id=1503012345678901235&frame_id=f-9&platform=mobile&mobile_app_version=250.17`;
 
 /** Discord standing in: the code `code-<name>` is the account `<name>`, and only Ann is in the call. */
 const discord =
@@ -121,6 +121,7 @@ describe("a launch of Leaf in a Discord call, in Leaf's log", () => {
           launched: true,
           words: "frame_id,instance_id,platform,location_id,launch_id",
           platform: "mobile",
+          discordVersion: "250.17",
         },
       ],
       ["call_page", { page: "/play/town/", status: 200 }],
@@ -170,6 +171,22 @@ describe("a launch of Leaf in a Discord call, in Leaf's log", () => {
     await app.request("/?frame_id=f-9&platform=ios");
     await app.request("/");
 
-    expect(steps()).toEqual([["call_entry", { launched: false, words: "frame_id,platform", platform: "other" }]]);
+    expect(steps()).toEqual([
+      ["call_entry", { launched: false, words: "frame_id,platform", platform: "other", discordVersion: "none" }],
+    ]);
+  });
+
+  it("names the version of Discord's app a phone launched from: none from a desktop, and never anything but a version", async () => {
+    const desktop = `?instance_id=${INSTANCE}&frame_id=f-9&platform=desktop`;
+    await app.request(`/${desktop}`);
+    await app.request(`/${desktop}&mobile_app_version=${encodeURIComponent("<b>250.17</b>")}`);
+    await app.request(`/${desktop}&mobile_app_version=${"9".repeat(33)}`);
+
+    expect(steps()).toEqual(
+      ["none", "other", "other"].map((version) => [
+        "call_entry",
+        expect.objectContaining({ platform: "desktop", discordVersion: version }),
+      ]),
+    );
   });
 });

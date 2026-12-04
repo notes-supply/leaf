@@ -96,21 +96,28 @@ const TOWN_PAGE = "/play/town/";
 /** The words of Discord's launch query, by name: the log of a launch names which came, never what they said. */
 const LAUNCH_WORDS = ["frame_id", "instance_id", "platform", "guild_id", "channel_id", "location_id", "launch_id"];
 
+/** A version of Discord's app as a phone's launch names it (`250.17`), and nothing longer or odder. */
+const APP_VERSION = /^[\w.() -]{1,32}$/;
+
 /**
  * The log line for Discord opening `/` (`call_entry`): whether it was a whole launch, which of its
- * words came, and the platform (`desktop` or `mobile`, else `other`). A phone's launch that goes no
- * further shows how far it got from this and the lines after it (`call_page`, `call_sign_in`,
- * `call_seat`). Nothing is logged for a `/` with none of Discord's words.
+ * words came, the platform (`desktop` or `mobile`, else `other`), and the version of Discord's app a
+ * phone launched from (`mobile_app_version`; `none` when not said, as from a desktop, `other` when
+ * not a version). A phone's launch that goes no further shows how far it got from this and the lines
+ * after it (`call_page`, `call_sign_in`, `call_seat`), and whether its Discord is an old one. Nothing
+ * is logged for a `/` with none of Discord's words.
  */
 const logEntry = (query: URLSearchParams) => {
   const came = LAUNCH_WORDS.filter((word) => query.has(word));
   if (came.length === 0) return Effect.void;
   const platform = query.get("platform");
+  const app = query.get("mobile_app_version");
   return Effect.logInfo("call_entry").pipe(
     Effect.annotateLogs({
       launched: launchedByDiscord(query),
       words: came.join(","),
       platform: platform === "desktop" || platform === "mobile" ? platform : platform === null ? "none" : "other",
+      discordVersion: app === null ? "none" : APP_VERSION.test(app) ? app : "other",
     }),
   );
 };
