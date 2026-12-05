@@ -47,6 +47,13 @@ function madeOf(n: F.Item, out = new Set<F.Item>(), seen = new Set<F.Item>()): S
 const lies = (p: F.Plotted, n: F.Item): boolean =>
   F.LAND.deposit.some((d, i) => d === n && F.LAND.plot[i] === F.LAND.plots.indexOf(p));
 
+/** What lies in a plot that its clearing's goods are made of, by name. */
+function ownIn(p: F.Plotted): string[] {
+  const from = new Set<F.Item>();
+  for (const k of goods(p.plot)) for (const n of madeOf(k)) from.add(n);
+  return F.ALL_ITEMS.filter((n) => from.has(n) && lies(p, n)).map(F.itemName);
+}
+
 const WORKINGS = F.plot("workings");
 const want = (p: F.Plot): Float64Array => {
   const w = F.CLEARING[p];
@@ -128,25 +135,53 @@ describe("the clearings table", () => {
     }
   });
 
-  test("a plot of the fourth ring asks for nothing made of what lies in it; one with salvage, for tier 6 goods alone, which a yard makes as the ring is put up for sale", () => {
-    const fourth = F.LAND.plots.filter((p) => p.ring === 4);
+  test("no plot's clearing asks for goods made of the salvage or star crystal that lie in it; other things in it may be in its goods", () => {
     const [salvage, crystal] = [F.item("salvage"), F.item("crystal")];
-    expect(fourth.filter((p) => lies(p, salvage)).length).toBe(5);
-    expect(fourth.filter((p) => lies(p, crystal)).length).toBe(8);
-    for (const p of fourth) {
-      const name = F.plotName(p.plot);
-      for (const k of goods(p.plot)) {
-        const from = madeOf(k);
-        const good = F.itemName(k);
-        expect([name, good, lies(p, salvage) && from.has(salvage), lies(p, crystal) && from.has(crystal)]).toEqual([
-          name,
-          good,
-          false,
-          false,
-        ]);
-        if (lies(p, salvage)) expect([name, good, tierOf(k)]).toEqual([name, good, 6]);
-      }
+    const outer = F.LAND.plots.filter((p) => p.ring >= 2);
+    expect(outer.length).toBe(72);
+    for (const p of outer) {
+      const own = ownIn(p);
+      expect([F.plotName(p.plot), own.includes("salvage"), own.includes("crystal")]).toEqual([
+        F.plotName(p.plot),
+        false,
+        false,
+      ]);
     }
+    expect(outer.filter((p) => lies(p, salvage)).length + outer.filter((p) => lies(p, crystal)).length).toBe(28);
+    // Nearly every good of tiers 6 and 7 is made of tar, and many of deadfall, sand or resin: a fourth-ring plot
+    // that holds them asks for goods made of them, as The Narrows' oil is made of its resin.
+    const fourth = outer.filter((p) => p.ring === 4);
+    expect(
+      Object.fromEntries(fourth.flatMap((p) => (ownIn(p).length > 0 ? [[F.plotName(p.plot), ownIn(p)]] : []))),
+    ).toEqual({
+      bottoms: ["tar"],
+      downs: ["deadfall"],
+      pools: ["tar"],
+      shingle: ["sand"],
+      point: ["sand"],
+      brickfield: ["stone"],
+      amberwood: ["deadfall"],
+      dell: ["resin", "tar"],
+      thicket: ["tar"],
+      holt: ["resin"],
+      seeps: ["deadfall", "tar"],
+      spoil: ["deadfall", "tar"],
+      mires: ["tar"],
+      frost: ["stone", "ore"],
+      shelf: ["ore"],
+      strand: ["resin"],
+    });
+    const narrows = F.LAND.plots.find((p) => p.plot === F.plot("narrows"));
+    expect(narrows && ownIn(narrows)).toContain("resin");
+  });
+
+  test("a fourth-ring plot with salvage asks for tier 6 goods alone, which a yard makes as the ring is put up for sale", () => {
+    const salvage = F.item("salvage");
+    const beds = F.LAND.plots.filter((p) => p.ring === 4 && lies(p, salvage));
+    expect(beds.length).toBe(5);
+    for (const p of beds)
+      for (const k of goods(p.plot))
+        expect([F.plotName(p.plot), F.itemName(k), tierOf(k)]).toEqual([F.plotName(p.plot), F.itemName(k), 6]);
   });
 
   test("its words: whole numbers, each good by its name for many", () => {

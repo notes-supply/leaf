@@ -446,8 +446,12 @@ function tile(g: Ctx, P: number, x: number, y: number, n: number): void {
   const detail = (n >> 15) & 255;
   // A line's width and the ground left either side of it: 1 and 1 of 3 pixels, 2 and 1 of 4, 4 and 2 of 8;
   // at 2 (the map of a large land, `ui/mapprice.ts`), the whole tile, its bed no wider so as not to spill onto the next.
+  // Nothing is drawn past a tile's own pixels: only the tiles that change are painted again.
   const m = Math.floor(P / 3);
   const t = P - m * 2;
+  // A mark in a tile's middle (a tunnel under, a line's brass, a lamp, a lit machine): the line's width,
+  // and one pixel at 2, so that what is round it still shows.
+  const dot = t - 1 + Math.min(1, m);
   g.fillStyle =
     (n >> 4) & 1
       ? (WATERS[ground] ?? DARK)
@@ -464,7 +468,7 @@ function tile(g: Ctx, P: number, x: number, y: number, n: number): void {
     // A tunnel under open ground: a dark dot a tile, so the line reads on across.
     if (n >>> 30 === 0) return;
     g.fillStyle = BED;
-    g.fillRect(x + m, y + m, t, t);
+    g.fillRect(x + m, y + m, dot, dot);
     return;
   }
   if (carries(kind)) {
@@ -489,17 +493,17 @@ function tile(g: Ctx, P: number, x: number, y: number, n: number): void {
     const mid = pageOf(kind)?.mapMark;
     if (mid) {
       g.fillStyle = mid;
-      g.fillRect(x + m, y + m, t, t);
+      g.fillRect(x + m, y + m, dot, dot);
     }
     return;
   }
   const lamp = pageOf(kind)?.mapLamp;
   if (lamp) {
-    // A lamp: small, so that a row of them does not read as machines.
+    // A lamp: small, so that a row of them does not read as machines; its dark edge within its tile.
     g.fillStyle = INK;
-    g.fillRect(x + m - 1, y + m - 1, t + 2, t + 2);
+    g.fillRect(x + m - Math.min(1, m), y + m - Math.min(1, m), t + Math.min(2, 2 * m), t + Math.min(2, 2 * m));
     g.fillStyle = lamp;
-    g.fillRect(x + m, y + m, t, t);
+    g.fillRect(x + m, y + m, dot, dot);
     return;
   }
   if (FIXED[kind] === 1) {
@@ -519,11 +523,14 @@ function tile(g: Ctx, P: number, x: number, y: number, n: number): void {
     }
     return;
   }
-  block(g, P, x, y, kind, detail === 1);
+  block(g, P, x, y, kind, detail === 1, dot);
 }
 
-/** A piece's block on a tile of a plan: at 8 pixels with a dark edge, darker along its foot, and its middle lit where its kind lights it (`MIDS`). */
-function block(g: Ctx, P: number, x: number, y: number, kind: number, lit: boolean): void {
+/**
+ * A piece's block on a tile of a plan: at 8 pixels with a dark edge, darker along its foot, and its
+ * middle lit where its kind lights it (`MIDS`), `dot` pixels square (a tile's middle mark).
+ */
+function block(g: Ctx, P: number, x: number, y: number, kind: number, lit: boolean, dot: number): void {
   const colours = LOOKS[kind];
   if (!colours) return;
   // A block: at 8 pixels with a dark edge, and always darker along its foot, so that a row of them is told apart.
@@ -541,7 +548,7 @@ function block(g: Ctx, P: number, x: number, y: number, kind: number, lit: boole
   if (!lit || !mid) return;
   const m = Math.floor(P / 3);
   g.fillStyle = mid.colour;
-  g.fillRect(x + m, y + m, P - m * 2, P - m * 2);
+  g.fillRect(x + m, y + m, dot, dot);
 }
 
 /**

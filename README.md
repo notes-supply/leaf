@@ -957,9 +957,11 @@ that batch's answer rather than join the line again. A batch is done whatever
 becomes of its request; an open, a visit or a tend whose caller has gone while it waited is
 never done. A lane with nothing in its line and nothing unsaved is let go, and its copy
 held for the state's next job: up to 4 MiB of stored text in all, the copy used
-least lately let go first. A Works yard held so takes about 0.66 MB of memory
-however little it holds, since its tile arrays cover the whole land, so a
-thousand of them come to about 660 MB.
+least lately let go first. That bounds their stored text, not their memory: a
+Works yard held so takes about 0.65 MB however little it holds, since its tile
+arrays cover the whole land, so a thousand of them come to about 650 MB (the
+heap a hundred new yards read back add, as `packages/factory/bench.ts` measures
+a yard's heap).
 Each state of a game that goes on by itself is stored with when it is next
 due a tend (`due_at`): two minutes after a batch wrote it (`TEND_AFTER`; an open
 page sends something more often), or never while it stands still (a yard eight
