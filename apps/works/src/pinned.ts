@@ -11,8 +11,19 @@ import { GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 
 import { TILE } from "./art/belts.ts";
+import { lineLit } from "./belt-line.ts";
 import { type Box, pieceBox } from "./big.ts";
-import { S } from "./state.ts";
+import { type Mark, S } from "./state.ts";
+
+/**
+ * What the yard lights as Select lights the area marked (`scene.ts`): that area; else, while the
+ * pinned card's Clear this line asks to be pressed again, its line (`belt-line.ts`).
+ */
+export const marking = {
+  get mark(): Mark | null {
+    return S.mark ?? lineLit();
+  },
+};
 
 /** The tile of the piece marked: the one whose card is pinned; else one the view was brought to with no card (a phone's). -1 for none. */
 function markedTile(): number {

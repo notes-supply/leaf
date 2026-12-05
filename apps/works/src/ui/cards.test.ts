@@ -252,6 +252,7 @@ describe("a card", () => {
       "./cards.ts": [
         "../kinds/index.ts",
         "../sound.ts",
+        "./clear-line.ts",
         "./flow.ts",
         "./goal.ts",
         "./land.ts",
@@ -261,6 +262,7 @@ describe("a card", () => {
         "./refs.ts",
         "./splitter.ts",
       ],
+      "./clear-line.ts": [],
       "./perks.ts": ["../art/machines.ts", "../art/nature.ts", "./parts.ts"],
       "./flow.ts": ["./parts.ts", "./refs.ts"],
       "./goal.ts": ["./parts.ts", "./refs.ts"],

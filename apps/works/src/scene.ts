@@ -68,7 +68,7 @@ import { armsAt, asIf, isOpenAt, type Layout, layout, pylonTop, rowEnd, rowStart
 import { boxCorners, corners, dashes, pixelRing } from "./marks.ts";
 import { eachPerson, otherNameplates } from "./people.ts";
 import { picture, resizeSurface, stage } from "./picture.ts";
-import { pinMark } from "./pinned.ts";
+import { marking, pinMark } from "./pinned.ts";
 import { resolution } from "./resolution.ts";
 import { builds, draws, eyeX, eyeY, type Group, handGrade, type Mark, S, standsOn, tileNudge } from "./state.ts";
 import { beltDir, cameFrom, dirAt, hooded } from "./tiles.ts";
@@ -970,7 +970,7 @@ function marksLayer(f: Frame): void {
     if (FIXED[k ?? NONE] === 1) corners(g, dx - 24, dfoot - 48, 48, 48, GOLD[2], true);
     else if (k !== NONE) corners(g, S.hover.x * TILE - cx, S.hover.y * TILE - cy, TILE, TILE, GOLD[2], true);
   }
-  if (S.mark) marked(g, w, S.mark, cx, cy);
+  if (marking.mark) marked(g, w, marking.mark, cx, cy);
   else if (S.corner) corners(g, S.corner.x * TILE - cx, S.corner.y * TILE - cy, TILE, TILE, GOLD[2], true);
   if (S.run) {
     // A run of belt, shown before it is laid.

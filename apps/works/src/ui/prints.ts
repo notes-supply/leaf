@@ -87,6 +87,7 @@ import {
 } from "@sequoia-leaf/factory";
 import { perMinute, whole } from "@sequoia-leaf/kit/say.ts";
 
+import { clearsAt } from "../belt-line.ts";
 import { isSpark } from "../era.ts";
 import { countedAt } from "../grown.ts";
 import { WORKS_KEYS } from "../keymap.ts";
@@ -291,6 +292,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     yardTier: w.open.tier,
     hints: buttonHints(k),
     move: usable("select"),
+    clears: clearsAt(i),
     refund: worthAt(w, i),
     free: w.free[i] === 1,
     // A piece whose ways out its card presses, a step at a time (a splitter's).

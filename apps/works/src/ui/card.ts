@@ -26,6 +26,7 @@ import { sfx } from "@sequoia-leaf/kit/sound.ts";
 
 import { TILE } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
+import { clearLineAt } from "../belt-line.ts";
 import { pieceBox } from "../big.ts";
 import { buyLand, clearLand, takeInHand } from "../plots.ts";
 import { yardSfx } from "../sound.ts";
@@ -90,6 +91,7 @@ const HANDS: Hands = {
   another: (x, y) => void pickFrom(x, y),
   move: moveFrom,
   remove: (x, y) => void takeAway(x, y),
+  clearLine: (x, y) => void clearLineAt(x, y),
   raise: (x, y) => void raiseAt(x, y),
   way: (x, y, way) => void wayAt(x, y, way),
   buy: buyLand,

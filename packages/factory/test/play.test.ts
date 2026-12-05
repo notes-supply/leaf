@@ -172,6 +172,11 @@ describe("what a visitor is told", () => {
         const handed = ready ? [{ do: "handClearing", plot: F.plotName(ready.plot), start: ready.start }] : [];
         // The board set a tier back, and forward again twenty batches on.
         const backed = batch % 20 === 12 ? [{ do: "boardBack", back: Math.floor(batch / 20) % 2 }] : [];
+        // A belt line with something on it cleared.
+        const riding =
+          batch % 20 === 17 ? y.item.findIndex((n, i) => n !== F.NONE && F.carries(y.kind[i] ?? F.NONE)) : -1;
+        const cleared =
+          riding >= 0 ? [{ do: "clearLine", x: riding % y.land.w, y: Math.floor(riding / y.land.w) }] : [];
         // Each stamped as the owner's page stamps them: about Leaf's clock, now and then behind it or ahead.
         const commands = [
           ...[
@@ -186,6 +191,7 @@ describe("what a visitor is told", () => {
             ...handed,
             ...backed,
             ...allBut,
+            ...cleared,
           ].map((c) => Object.assign(c, { tick: Math.max(0, clock - 40 + player.int(90)) })),
           ...mouthed.map((c) => Object.assign(c, { tick: clock })),
         ];

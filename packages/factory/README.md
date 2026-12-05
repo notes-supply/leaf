@@ -18,6 +18,7 @@ page (`apps/works`) holds a copy and draws it; the town reads its standing's wor
 | one tick                                                                     | `src/tick.ts`, `src/wire.ts` (who hands to whom, the kit), `src/power.ts`        |
 | building, raising, removing, turning, setting pieces, plots                  | `src/build.ts`; many pieces at once: `src/pieces.ts`; colours: `src/lines.ts`    |
 | a plan of the whole yard: kept, and put back over the yard                   | `src/whole.ts`                                                                   |
+| a belt line: which carriers are one line, and clearing what rides on it      | `src/clearline.ts`                                                               |
 | where a figure may stand in a yard, and how its walking is checked           | `src/footing.ts`                                                                 |
 | the node in hand, the line of research, the board                            | `src/orders.ts`, `src/clock.ts`                                                  |
 | Leaf's game: commands, Coins, time, the view and the answer                  | `src/game.ts`                                                                    |
@@ -267,6 +268,19 @@ a yard back.
   names a tunnel twice, by both its mouths, is refused before anything changes, and a run is charged
   the price `priceOf` gives it. Its `turn` turns a belt already standing where the run starts, and
   nothing but a belt.
+- **Clearing a line** (`clearLine`, `src/clearline.ts`) names one tile, and the rules work the line
+  out from the yard (`beltLine`): every belt, splitter, joiner, sorter and tunnel joined to it as
+  things travel, downstream and upstream, as the plumbing says who hands to whom (a way out or the
+  one tile a carrier hands to, which takes from that side, and a tunnel's two mouths), as far as
+  anything that is not a carrier. A splitter's shut way and the side a sorter does not send to are
+  not joined; two belts side by side that hand nothing on to each other are two lines. Every carrier
+  of the line is emptied as pasting a layout empties one (`clearCarrier`), under the ground too, and
+  nothing else changes: no Coins, nothing to the depot or an order, nothing a machine or crate holds,
+  no setting. What it carried is lost, as when a belt is removed, and Undo does not bring it back: it
+  keeps no Undo entry and leaves the history as it was, as a tick does. It needs nothing unlocked.
+  Its news says how many things went from how many carriers, a tunnel counted once
+  (`{ kind: "cleared", items, carriers }`). It is refused `nothing_to_clear` where no carrier
+  stands and on a line with nothing on it.
 - **A copy** (`copy`) is one command, as a move is: the tiles, the turns and the corner. What stands
   on those tiles is stood again there (`copyOf`), all or none whatever its size, with the same checks
   as standing those pieces, and charged as one change.
@@ -351,7 +365,7 @@ Leaf reads a command off the wire with `readCommand`; the page writes one with i
 `writeAct` (`writeCommand` with the tick), every thing, kind, plot and goal by its name, so that what
 the page writes reads back as the same act (`test/page.test.ts`, and every command of random play in
 `test/play.test.ts`). What Leaf sends back is read here too: the view (`readView`), a command's notes,
-which are the yard's news (`readNotes`), and the answer to a batch (`readAnswer`), each tested against
+which are the yard's news (`readNotes`: a line cleared among them), and the answer to a batch (`readAnswer`), each tested against
 what `FACTORY` really gives; and the orders in an answer are put on the page's copy by `hear`, so that
 nothing on the page writes to its yard but the rules. A visitor is given the yard as its owner's
 page is (`FACTORY.visit`, blueprints and all), and Leaf tells a visitor's page each command it keeps
