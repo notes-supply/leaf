@@ -540,11 +540,15 @@ the units are dealt by time. Each 100 ticks is cut into one part for each of the
 the parts of each plot in one stretch, and a unit goes to the plot whose part it is made in, the
 units of one finish spread through the window as if made evenly. From window to window the parts
 turn round, every turn once in each set of windows, in an order mixed from the set's number and the
-machine's own tile. A machine that works steadily so gives each plot its share within a unit in
+machine's own tile, as far from the yard plot's corner (`tileFromCorner`), so that it deals the same on
+a land of any size. A machine that works steadily so gives each plot its share within a unit in
 every window (two for a still on a four-plot corner), whatever its beat and whatever works beside
 it, exactly over each set of windows where its beat divides 100, and its share over time where it
 does not. It is not dealt by what its plots have made so far, which other machines add to: a row of
 machines finishing together would keep one across a border giving one side everything.
+
+Smog is kept by the plot's name. A plot the plots table does not name (a land a test puts together)
+keeps none, and is given none.
 
 A machine is slowed by the plot its own tile is on (its middle, or the middle's top left), even one
 whose smog is split: it works at one pace, that of the plot its card names.

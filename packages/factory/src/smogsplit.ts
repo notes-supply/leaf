@@ -17,7 +17,9 @@
  * (`commonShare`: 2 for a piece two by two across one border, 3 for one three by three, 1 on a corner),
  * so that a run breaks across the window's end only where it must. In each set of windows, one for
  * each turn, every turn comes once, in an order mixed from the set's number, the piece's own tile and
- * the turn (`turnOf`), which follows no line a beat could keep step with. So a piece whose beat
+ * the turn (`turnOf`), which follows no line a beat could keep step with. The tile is mixed in as how
+ * far it is from the yard plot's corner (`tileFromCorner`), as the check mixes tiles, so that the same
+ * piece deals the same on a land of any size: more land round the yard changes nothing. So a piece whose beat
  * divides the window shares exactly over each set, the parts' lengths (a tick apart where the window
  * does not divide by its tiles) even out over it, and a piece that finishes less than once a window,
  * or in step with it, still shares fairly over time. What a window leaves over (half a unit of 33
@@ -33,6 +35,7 @@
  * `smogwords.ts`). The tick reaches all of this, and it makes nothing (`test/budgets.test.ts`).
  */
 import { SMOG } from "./content/smog.ts";
+import { tileFromCorner } from "./keptland.ts";
 import { FACING, type Facing } from "./sizes.ts";
 import { NONE } from "./tables.ts";
 import type { Yard } from "./yard.ts";
@@ -121,14 +124,15 @@ function mixed(n: number): number {
 }
 
 /**
- * How many parts the window `w` is turned by, for the piece on its own tile `i` dealt in `parts` by
- * runs of `share`: one of the turns by whole runs, each once in a set of windows, one for each. The
- * turns of a set come in the order of a mix of the set's number, the tile and the turn, the lowest
- * first: the window's place in its set is how many turns' mixes are below its own turn's.
+ * How many parts the window `w` is turned by, for the piece whose own tile is `at` from the yard
+ * plot's corner (`tileFromCorner`), dealt in `parts` by runs of `share`: one of the turns by whole
+ * runs, each once in a set of windows, one for each. The turns of a set come in the order of a mix of
+ * the set's number, the tile and the turn, the lowest first: the window's place in its set is how
+ * many turns' mixes are below its own turn's.
  */
-function turnOf(w: number, i: number, parts: number, share: number): number {
+function turnOf(w: number, at: number, parts: number, share: number): number {
   const turns = parts / share;
-  const seed = Math.imul(Math.floor(w / turns), 0x9e3779b9) ^ Math.imul(i, 0x85ebca6b);
+  const seed = Math.imul(Math.floor(w / turns), 0x9e3779b9) ^ Math.imul(at, 0x85ebca6b);
   const place = w % turns;
   for (let t = 0; t < turns; t++) {
     const own = mixed(seed + t);
@@ -152,6 +156,7 @@ export function dealt(y: Plotted & Pick<Yard, "tick">, i: number, n: number, u: 
   // The window counted next and how far into it this tick is (a count follows a tick's work).
   const t = y.tick > 0 ? y.tick - 1 : 0;
   const into = ((t % every) * n + every * u) % (every * n);
-  const part = Math.floor((parts * into) / (every * n)) + turnOf(Math.floor(t / every), i, parts, commonShare(y, i, f));
+  const turn = turnOf(Math.floor(t / every), tileFromCorner(y.land, i), parts, commonShare(y, i, f));
+  const part = Math.floor((parts * into) / (every * n)) + turn;
   return plotOfPart(y, i, f, part % parts);
 }

@@ -77,3 +77,35 @@ export function outward(): F.Yard {
   must(y, { do: "saveYard", slot: 0 });
   return y;
 }
+
+/**
+ * A yard whose smog depends on how it is read and dealt: a breaker III across the yard plot's border
+ * with the Long Meadow, half its tiles on each, fed salvage from a full crate and handing what it
+ * breaks to a shut one, so that its smog is dealt between the two plots unit by unit (`smogsplit.ts`);
+ * and the yard plot already smoggy, so that its smog is kept under the yard plot's name. Run on until
+ * both plots have smog made since their last count.
+ */
+export function smogAcross(): F.Yard {
+  const y = F.create({ seed: 7, tier: 6 });
+  must(y, { do: "buyPlot", plot: "meadow", price: F.plotPrice(y, F.plot("meadow")) });
+  y.till = 1_000_000 * F.MILLI;
+  // From the yard plot's corner: its bottom row and the meadow's top row are clear ground there.
+  const [x0, z0] = y.land.origin;
+  const at = (x: number, z: number): { x: number; y: number } => ({ x: x0 + x, y: z0 + z });
+  must(y, { do: "build", kind: "pylon", ...at(7, 9), dir: 0 });
+  must(y, { do: "build", kind: "crate", ...at(5, 11), dir: 0 });
+  must(y, { do: "build", kind: "breaker", ...at(6, 11), dir: 0, grade: 3 });
+  must(y, { do: "build", kind: "belt", ...at(8, 11), dir: 0 });
+  must(y, { do: "build", kind: "crate", ...at(9, 11), dir: 0 });
+  must(y, { do: "crate", ...at(9, 11), open: false });
+  const source = F.holderOf(y, F.at(y, x0 + 5, z0 + 11));
+  for (let k = 0; k < y.open.crate; k++) F.put(y.holders, source, F.item("salvage"));
+  F.setLevel(
+    y,
+    y.land.plots.findIndex((p) => p.plot === F.plot("yard")),
+    1500,
+  );
+  for (let t = 0; t < 680; t++) F.step(y);
+  y.history = [];
+  return y;
+}

@@ -17,7 +17,7 @@
  */
 import { SMOG } from "./content/smog.ts";
 import { dealt, wholly } from "./smogsplit.ts";
-import { NONE, plotName } from "./tables.ts";
+import { isPlot, NONE, plotName } from "./tables.ts";
 import type { Smog, Yard } from "./yard.ts";
 
 /** Adds `n` smog to what plot `p` has made since it was counted, up to the most a count holds, unless `p` is no plot. */
@@ -118,11 +118,16 @@ export function countSmog(y: Yard): void {
   }
 }
 
-/** Smog on each plot that has any, by the plot's name, for a kept yard (`codec.ts`): its level and what was made since it was counted. Nothing for a yard with none. */
+/**
+ * Smog on each plot that has any, by the plot's name, for a kept yard (`codec.ts`): its level and what
+ * was made since it was counted. Nothing for a yard with none, and nothing for a plot the plots table
+ * does not name (a land a test puts together with more plots than the table has), which would
+ * otherwise be kept under another plot's name.
+ */
 export function keptSmog(y: Yard): { smog?: Record<string, [number, number]> } {
   const kept = y.land.plots.flatMap((p, n): [string, [number, number]][] => {
     const [level, made] = [y.smog.level[n] ?? 0, y.smog.made[n] ?? 0];
-    return level === 0 && made === 0 ? [] : [[plotName(p.plot), [level, made]]];
+    return (level === 0 && made === 0) || !isPlot(p.plot) ? [] : [[plotName(p.plot), [level, made]]];
   });
   return kept.length === 0 ? {} : { smog: Object.fromEntries(kept) };
 }
@@ -131,10 +136,15 @@ export function keptSmog(y: Yard): { smog?: Record<string, [number, number]> } {
 const upTo = (v: unknown, most: number): number =>
   typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= most ? v : 0;
 
-/** Puts back the smog kept on each plot of the land, by its name: a level no more than the most, and what was made since it was counted. */
+/**
+ * Puts back the smog kept on each plot of the land, by its name: a level no more than the most, and
+ * what was made since it was counted. A plot the plots table does not name has none kept: it is
+ * given none, rather than the smog kept under another plot's name.
+ */
 export function smogOnto(y: Yard, kept: unknown): void {
   if (typeof kept !== "object" || kept === null || Array.isArray(kept)) return;
   y.land.plots.forEach((p, n) => {
+    if (!isPlot(p.plot)) return;
     const v: unknown = Reflect.get(kept, plotName(p.plot));
     if (!Array.isArray(v)) return;
     setLevel(y, n, upTo(v[0], SMOG.most));
