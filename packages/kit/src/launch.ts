@@ -52,6 +52,10 @@ export const LAUNCH: Launch | null = typeof location === "undefined" ? null : la
 /** Whether the page is open in a Discord call. */
 export const inCall = (): boolean => LAUNCH !== null;
 
+/** The kind of Discord app a launch is in (`desktop`, `mobile`), as its address names it; null when it does not. */
+export const platformOf = (launch: Launch | null): string | null =>
+  launch?.params.find(([key]) => key === "platform")?.[1] ?? null;
+
 /**
  * A Leaf address (`url`, from the page at `from`) with the launch on it: Leaf's own words in it kept,
  * Discord's put on after them. Out of a call, and for another site's address, it is as it came.

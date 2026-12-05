@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { launchOf, withLaunch } from "./launch.ts";
+import { launchOf, platformOf, withLaunch } from "./launch.ts";
 
 /** Discord's launch query, as its frame opens Leaf. */
 const LAUNCH = "?instance_id=i-1-gc-2-3&location_id=gc-2-3&launch_id=1&frame_id=f-9&platform=desktop";
@@ -29,6 +29,13 @@ describe("Discord's launch of Leaf", () => {
   test("is none on a page Discord did not open", () => {
     for (const search of ["", "?frame_id=f-9", "?instance_id=i-1", "?instance_id=&frame_id=f-9", "?of=someone"])
       expect(launchOf(search)).toBeNull();
+  });
+
+  test("names the kind of Discord app it is in, where Discord says", () => {
+    expect(platformOf(launch)).toBe("desktop");
+    expect(platformOf(launchOf(LAUNCH.replace("platform=desktop", "platform=mobile")))).toBe("mobile");
+    expect(platformOf(launchOf("?instance_id=i-1&frame_id=f-9"))).toBeNull();
+    expect(platformOf(null)).toBeNull();
   });
 });
 
