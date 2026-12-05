@@ -7,6 +7,7 @@
  * spirit, so the light end is the surplus there, and cracking cannot use it up.
  */
 import type { NodeInfo } from "./nodes.ts";
+import { FOURTH_IDS } from "./plots.ts";
 
 export const TIER_6: readonly NodeInfo[] = [
   {
@@ -42,7 +43,7 @@ export const TIER_6: readonly NodeInfo[] = [
     say: "The long road is mud from the gate to the ridge. Carts go in. Some come out.",
     want: { tarmac: 2000, sleeper: 4000, varnish: 6000 },
     pay: 30000,
-    unlocks: {},
+    unlocks: { plots: FOURTH_IDS },
     needs: ["cracker", "tarring", "sleepers", "varnishing"],
     gift: { id: "tar-road", line: "A tarred road runs from the gate to the ridge. Carts go in. All of them come out." },
   },

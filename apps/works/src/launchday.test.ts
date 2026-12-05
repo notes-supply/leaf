@@ -15,6 +15,7 @@ import {
   FACTORY,
   holderOf,
   item,
+  LAND,
   litAt,
   play,
   put,
@@ -39,8 +40,8 @@ function must(y: Yard, c: Record<string, unknown>): void {
   if ("refused" in did) throw new Error(`${JSON.stringify(c)}: ${did.refused}`);
 }
 
-/** Where the pad's yard stands: its north-west corner's tile, on the guild's land south of the yard plot. */
-const [OX, OZ] = [42, 48];
+/** Where the pad's yard stands: its north-west corner's tile, on the guild's land south of the yard plot, from that plot's corner. */
+const [OX, OZ] = [LAND.origin[0] - 6, LAND.origin[1] + 12];
 
 /** Puts `count` of a thing into the holder of the piece on (x, z) of the pad's yard. */
 function fill(y: Yard, x: number, z: number, name: Parameters<typeof item>[0], count: number): void {

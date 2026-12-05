@@ -14,6 +14,7 @@ import {
   held,
   holderOf,
   item,
+  LAND,
   litAt,
   play,
   put,
@@ -41,8 +42,8 @@ function must(y: Yard, c: Record<string, unknown>): void {
   if ("refused" in did) throw new Error(`${JSON.stringify(c)}: ${did.refused}`);
 }
 
-/** Where the ring stands: its north-west corner's tile, on the guild's land south of the yard plot. */
-const [OX, OZ] = [42, 48];
+/** Where the ring stands: its north-west corner's tile, on the guild's land south of the yard plot, from that plot's corner. */
+const [OX, OZ] = [LAND.origin[0] - 6, LAND.origin[1] + 12];
 
 /**
  * Tier 7's shared ring (SPEC-2 0.2), as the rules' tests and bench have it (`growers.ts`), on the

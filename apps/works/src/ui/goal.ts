@@ -286,10 +286,14 @@ export function needs(
 
 // ---------- what a goal unlocks, and leaves ----------
 
+/** Plots put up for sale together, beside their row: the least of their prices where that is what a yard pays, else nothing (each plot's sign says). */
+const landNote = (price: number | null): string | undefined =>
+  price === null ? undefined : `from ${coinsText(price)}`;
+
 /** A thing unlocked, as a row: its own card, with the number beside it where it is a number, or a plot's price (of plots, the least). */
 function unlockLine(u: Unlock): Line {
   const amount = "amount" in u ? u.amount : undefined;
-  const note = u.is === "plot" ? coinsText(u.price) : u.is === "land" ? `from ${coinsText(u.price)}` : amount;
+  const note = u.is === "plot" ? coinsText(u.price) : u.is === "land" ? landNote(u.price) : amount;
   // A grade and a number are called what the rules call them, not what the piece they change is called;
   // plots put up for sale together, by how many.
   const named = u.is === "grade" || u.is === "number" || u.is === "blueprints" || u.is === "land";

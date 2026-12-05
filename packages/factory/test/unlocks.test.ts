@@ -174,6 +174,19 @@ describe("what is unlocked", () => {
         says: "40 plots are for sale, from 35,000 Coins. Each plot you buy raises the price of the rest by 8%.",
       },
     ]);
+    // Tier 6's commission puts the fourth ring up the same way. By then a yard owns plots of the second
+    // and third rings (two at least, to reach it), which have raised every price: no base is said, and
+    // each plot's sign says what it costs.
+    expect(F.unlockedBy(F.goal("roadbed"))).toEqual([
+      {
+        is: "land",
+        plots: F.FOURTH_IDS.map(F.plot),
+        first: F.plot("barrows"),
+        price: null,
+        name: "32 plots",
+        says: "32 plots are for sale. Each one's sign shows what it costs you. Each plot you buy raises the price of the rest by 8%.",
+      },
+    ]);
     // One alone is a plot, with the same sentence after its price; plots that do not rise are listed one by one.
     expect(F.unlocked({ plots: ["ridge", "meadow"] }).map((e) => [e.is, e.says])).toEqual([
       ["plot", "Copper Ridge is for sale, for 55,000 Coins. Each plot you buy raises the price of the rest by 8%."],

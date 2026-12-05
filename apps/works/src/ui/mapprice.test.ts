@@ -18,7 +18,7 @@ import {
 } from "@sequoia-leaf/factory";
 import { whole } from "@sequoia-leaf/kit/say.ts";
 
-import { salesOf } from "./mapprice.ts";
+import { mapScale, mapZoom, salesOf } from "./mapprice.ts";
 
 /** A yard past tier 4's commission that owns the first ring's nine plots: the second ring for sale round them. */
 function nine(): Yard {
@@ -65,4 +65,21 @@ test("a plot that needs no clearing is ready to buy as soon as it is for sale", 
   const sales = salesOf(y, 1);
   expect(sales.length).toBeGreaterThan(0);
   expect(sales.every((s) => s.ready)).toBe(true);
+});
+
+test("the map is drawn at 3 pixels a tile, or at 2 where 3 would leave it one screen pixel to each of its own and 2 gives two, or 3 does not fit", () => {
+  // The land of nine plots by nine in a phone's sheet, 340 CSS pixels wide and about as tall again.
+  const large = [144, 108] as const;
+  const before = [112, 84] as const;
+  // Two screen pixels to a CSS pixel: at 3 a tile it would be 432 of them in 680, one each; at 2, 288, two each.
+  expect([mapScale(...large, 680, 1000), mapZoom(...large, 2, 680, 1000)]).toEqual([2, 2]);
+  // Three to a CSS pixel, and the land before the fourth ring at two, keep 3 a tile.
+  expect([mapScale(...large, 1020, 1500), mapZoom(...large, 3, 1020, 1500)]).toEqual([3, 2]);
+  expect([mapScale(...before, 680, 1000), mapZoom(...before, 3, 680, 1000)]).toEqual([3, 2]);
+  // Where neither has two to spare it is 3 a tile, one each, if that fits; in the sheet beside the yard, 358
+  // pixels wide at one to a CSS pixel, the land of nine plots by nine fits only at 2, and the land before at 3.
+  expect([mapScale(...large, 450, 600), mapZoom(...large, 3, 450, 600)]).toEqual([3, 1]);
+  expect([mapScale(...large, 358, 400), mapScale(...before, 358, 400)]).toEqual([2, 3]);
+  // With no room for either, the smaller.
+  expect(mapScale(...large, 200, 200)).toBe(2);
 });

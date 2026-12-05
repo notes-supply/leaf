@@ -1,5 +1,5 @@
 /**
- * The floor on the screen (`floor.ts`), on the guild's land of seven plots by seven. There is no
+ * The floor on the screen (`floor.ts`), on the guild's land of nine plots by nine. There is no
  * canvas and no graphics card here: stand-ins (`@sequoia-leaf/kit/standin-gl.ts`) keep each canvas's
  * size and write down what the card is asked, and the ground's painting is watched for the boxes it
  * paints.

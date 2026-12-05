@@ -64,11 +64,15 @@ export type Unlock = Said &
     | { readonly is: "recipe"; readonly item: Item }
     | { readonly is: "plot"; readonly plot: Plot; readonly price: number }
     | {
-        /** Plots that rise in price (`RISE`), put up for sale together: `first` is the cheapest, `price` its base. */
+        /**
+         * Plots that rise in price (`RISE`), put up for sale together: `first` is the cheapest, and
+         * `price` its base where that is what a yard pays for it (`atBase`), or null where the plots a
+         * yard owns by then have raised it, and only each plot's sign says what it costs.
+         */
         readonly is: "land";
         readonly plots: readonly Plot[];
         readonly first: Plot;
-        readonly price: number;
+        readonly price: number | null;
       }
     | { readonly is: "tool"; readonly tool: Tool }
     | {
@@ -361,18 +365,32 @@ function plotsFor(named: readonly PlotName[]): Unlock[] {
   return rising.length > 1 ? [...out, land(rising)] : out;
 }
 
+/**
+ * Whether plots that rise, put up for sale together, are sold at their base prices: when every plot
+ * that rises as near the yard as the furthest of them is among them, so none could be owned before
+ * they were put up. Land is put up ring by ring outward, so that is the second and third rings, put
+ * up together; the fourth, put up after them, is raised by the plots of theirs a yard owns by then.
+ */
+function atBase(plots: readonly Plot[]): boolean {
+  const ring = Math.max(...LAND.plots.filter((p) => plots.includes(p.plot)).map((p) => p.ring));
+  return LAND.plots.every((p) => !rises(p) || p.ring > ring || plots.includes(p.plot));
+}
+
 /** Plots that rise in price, put up for sale together: how many, and the cheapest of them. */
 function land(names: readonly PlotName[]): Unlock {
   const plots = names.map(plot);
   const first = plots.reduce((a, b) => (baseOf(b) < baseOf(a) ? b : a));
   const n = num(plots.length);
+  const base = atBase(plots);
   return {
     is: "land",
     plots,
     first,
-    price: baseOf(first),
+    price: base ? baseOf(first) : null,
     name: `${n} plots`,
-    says: `${n} plots are for sale, from ${coinsText(baseOf(first))}. ${RISE_LINE}`,
+    says: base
+      ? `${n} plots are for sale, from ${coinsText(baseOf(first))}. ${RISE_LINE}`
+      : `${n} plots are for sale. Each one's sign shows what it costs you. ${RISE_LINE}`,
   };
 }
 

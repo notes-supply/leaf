@@ -228,8 +228,8 @@ test("star crystal's card names the grower before it is known, from crystal feed
     ["In", [`${machineRef(GROWER)} 5 /min`]],
     ["Gathered by", [`${machineRef(kind("gatherer"))} 0.4 /min`]],
   ]);
-  // It lies in ten plots of the third ring, 47 tiles in all.
+  // It lies in ten plots of the third ring and eight of the fourth, 88 tiles in all.
   const lies = rows[3]?.things ?? [];
   const tiles = lies.reduce((n, t) => n + Number.parseInt(typeof t.note === "string" ? t.note : "0", 10), 0);
-  expect([rows[3]?.label, lies.length, tiles]).toEqual(["Lies in", 10, 47]);
+  expect([rows[3]?.label, lies.length, tiles]).toEqual(["Lies in", 18, 88]);
 });

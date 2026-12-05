@@ -14,6 +14,7 @@ import {
   item,
   type ItemName,
   kind,
+  LAND,
   locked,
   plot,
   plotPrice,
@@ -61,8 +62,10 @@ function workings(): Yard {
 
 /** Pylons down to The Old Workings from the depot. */
 function pylons(y: Yard): void {
-  for (const z of [46, 50, 54, 58, 62, 66]) build(y, PYLON, 58, z, 0, Infinity);
-  for (const x of [54, 50]) build(y, PYLON, x, 68, 0, Infinity);
+  // From the yard plot's corner (`LAND.origin`), so that the land may grow round it.
+  const [x0, z0] = LAND.origin;
+  for (const z of [10, 14, 18, 22, 26, 30]) build(y, PYLON, x0 + 10, z0 + z, 0, Infinity);
+  for (const x of [6, 2]) build(y, PYLON, x0 + x, z0 + 32, 0, Infinity);
 }
 
 /** A row as its things and their notes, and the tag of each that has one. */

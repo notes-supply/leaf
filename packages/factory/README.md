@@ -135,6 +135,32 @@ they were done; the node in hand; the line of research; what each goal not done 
 the board's orders, plots owned (in the order bought), the depot's books, and `open`: what may be
 built, bought and used, worked out from the goals done (`openOf`) and never kept.
 
+## The land
+
+The land is the plots table (`content/plots.ts`, the plots themselves in `content/rings/`): plots of 16
+tiles by 12 in rings round the yard plot, each drawn as rows of letters, and the map as large as the
+plots reach (`landFrom`). The first ring is the yard and the eight round it, bought with Coins alone.
+The second ring (16 plots) and the third (24) are put up for sale by tier 4's commission, and the
+fourth (32) by tier 6's: 81 plots, nine by nine, 144 tiles by 108. A plot past the first ring is
+cleared with goods first (`clearing.ts`, sized in line-hours of a grade III machine by its ring: 0.5,
+1.5 and 4.5), and then bought. It must touch land the yard owns, and each one of them owned makes every
+one still to buy 8% dearer (`RISE`, `plotPrice`). Most of the salvage is in the fourth ring: 125 of the
+land's 243 tiles, on five plots spread round it. No plot's clearing asks for goods made of the salvage or
+star crystal that lie in it, the scarce things it is bought for. Other things that lie in a plot may be in
+its goods (The Narrows' oil is made of resin, and nearly every good of tiers 6 and 7 of tar), and
+`test/clearing.test.ts` lists where. A fourth-ring plot with salvage asks for tier 6 goods alone, which a
+yard makes as the ring is put up for sale.
+
+A yard keeps its tiles measured from the yard plot's corner, with the size of the land it was kept on
+(`keptland.ts`), so a ring added round the land moves nothing kept, and `test/rings.test.ts` holds
+every staged yard and save to reading the same with one more ring than the table has. A Leaf leaves a
+yard kept on more land than its own as a newer Leaf's (`later.ts`): once a Leaf with a new ring has kept
+a yard, a Leaf without it answers 409 `state_unreadable` for it, so a deploy that adds a ring cannot be
+rolled back. What a yard holds in memory grows with the land, whatever it owns, since its tile arrays
+cover all of it. A new yard read back takes about 0.65 MB at 144 by 108 tiles, against 0.40 MB at 112 by
+84: the heap a hundred such copies add, Bun's heap with their arrays' memory (`heapStats`), as `bench.ts`
+measures a yard's heap. Its typed arrays alone (`bytesHeld`) are about 0.33 MB of that.
+
 ## Whole numbers
 
 Every number a yard keeps, and every number a tick moves, is whole; the tallies are Float64Array only
@@ -632,8 +658,8 @@ added unmixed.
 Held by `test/budgets.test.ts`, at about 6,000 pieces on 112 by 84 tiles (the scale study's
 generator, `test/gen.ts`, building with commands, every goal of tiers 0 to 3 done) unless said:
 
-- memory, every array a yard reaches but its land: under 400 KB; a yard of nothing but crates, as
-  many as the land holds: under 1 MB;
+- memory, every array a yard reaches but its land: under 500 KB; a yard of nothing but crates, as
+  many as the guild's land holds (14,393 on nine plots by nine): under 2.65 MB;
 - kept: packed, three full blueprints included, under 40 KB; as the store keeps it, UTF-8 text,
   under 56 KB;
 - allocation: a tick of a yard whose plumbing is worked out, in which no order is filled, allocates
