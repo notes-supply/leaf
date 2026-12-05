@@ -52,7 +52,8 @@ import {
 } from "./hud.ts";
 import { ask, mine, refusal, town } from "./leaf.ts";
 import type { Letter } from "./letter.ts";
-import { newestAt, type Part } from "./notes.ts";
+import { newestAt } from "./notes.ts";
+import { fullNotes, questTitle } from "./papers.ts";
 import { emote, EMOTE_NAMES, newsNow } from "./players.ts";
 import { icon, type Sprites } from "./sprites.ts";
 import { tallyPanel } from "./tallyui.ts";
@@ -111,8 +112,9 @@ function quests(body: HTMLElement, on: QuestBoard): () => void {
 
 /**
  * A note for each quest on the board, in place of whatever was there; gives back how to bring them
- * up to date. A quest says what it asks and what it pays, shows a bar for each way to finish it,
- * and at its foot when it ends and, when it can be rerolled, the reroll.
+ * up to date. A quest says what it asks (and what the short name of a raid in it stands for) and
+ * what it pays, shows a bar for each way to finish it, and at its foot when it ends and, when it
+ * can be rerolled, the reroll.
  */
 function notes(body: HTMLElement, on: QuestBoard): () => void {
   body.replaceChildren();
@@ -127,7 +129,7 @@ function notes(body: HTMLElement, on: QuestBoard): () => void {
       "div",
       "k-paper quest",
       {},
-      el("div", "k-row head", {}, el("div", "k-grow", { text: first.title }), pay),
+      el("div", "k-row head", {}, questTitle(first), pay),
       ways,
       el("div", "k-row foot", {}, kind, side),
       said,
@@ -222,27 +224,6 @@ function newsTab(list: HTMLElement): void {
       ),
     ),
   );
-}
-
-/** A note's full notes, shut, and the button that opens and shuts them. */
-function fullNotes(parts: readonly Part[]): HTMLElement[] {
-  const full = el(
-    "div",
-    "more",
-    { hidden: true },
-    ...parts.flatMap((p) => [
-      el("div", "k-label", { text: p.head }),
-      el("ul", "points", {}, ...p.points.map((text) => el("li", "k-read", { text }))),
-    ]),
-  );
-  const toggle = button("sm blue", ["Read more"], (b) => {
-    full.hidden = !full.hidden;
-    b.textContent = full.hidden ? "Read more" : "Less";
-    b.setAttribute("aria-expanded", String(!full.hidden));
-    sfx.paper();
-  });
-  toggle.setAttribute("aria-expanded", "false");
-  return [full, toggle];
 }
 
 /** The quest board: its quests on one tab, and on the other what has changed in the game. */

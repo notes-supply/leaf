@@ -1,8 +1,8 @@
 /**
  * The Grove's words and buttons over its picture, built from the kit: the way back, the pools, the
- * Leaf, the pulls towards a top prize, the pull buttons, Skip, Next where a ceremony waits, the
- * names in the end picture, and one panel with the prizes and their chances (the rules behind its
- * "?"), the Seeds and what they buy, and the last pulls.
+ * Leaf, the pulls towards a top prize (`grovepity.ts`), the pull buttons, Skip, Next where a
+ * ceremony waits, the names in the end picture, and one panel with the prizes and their chances
+ * (the rules behind its "?"), the Seeds and what they buy, and the last pulls.
  * Everything shown is Leaf's view (`pulls.ts` says how it is worded); a press goes to
  * `grovescene.ts`, which asks Leaf.
  */
@@ -27,12 +27,13 @@ import { whole } from "@sequoia-leaf/kit/say.ts";
 import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { tipAt } from "@sequoia-leaf/kit/tip.ts";
-import { type PullsView, RARITIES, type Rarity, RATES } from "@sequoia-leaf/pulls";
+import { type PullsView, RARITIES, type Rarity } from "@sequoia-leaf/pulls";
 import type { BannerPerson } from "@sequoia-leaf/pulls/wire.ts";
 import { catalogOf } from "@sequoia-leaf/raid/content/catalog.ts";
 import type { Era } from "@sequoia-leaf/raid/content/releases.ts";
 
 import { bannerHead, rulesFor } from "./grovefeatured.ts";
+import { pityPlaque } from "./grovepity.ts";
 import { $, button, pic, slot } from "./hud.ts";
 import {
   bookCount,
@@ -40,14 +41,13 @@ import {
   chances,
   clearing,
   EVERGREEN,
+  FIGURES_PLAY,
   GROVE,
   type GroveState,
   nextFree,
   offers,
-  owedLine,
   past,
   percent,
-  pityLine,
   prizeBook,
   prizeName,
   pullSpend,
@@ -249,9 +249,6 @@ export function makeGroveUi(host: GroveHost) {
     leaf.replaceChildren(amount("leaf", whole(balance().leaf)));
 
     const c = b ? v.counters.banner : v.counters.grove;
-    const owed = b ? owedLine(c, b.name) : null;
-    const bar = el("i");
-    bar.style.setProperty("--v", `${(c.top / RATES.top.certainAt) * 100}%`);
     const next = nextFree(v.free);
     // Said under the buttons when not even one pull can be made.
     const shut = v.free.waiting > 0 ? null : cannotPull(1, balance().leaf, leafOpen(), leafShut());
@@ -260,14 +257,7 @@ export function makeGroveUi(host: GroveHost) {
       words.replaceChildren(
         // Only beside a banner does the always-open pool need saying.
         ...bannerHead(v, open, b),
-        el(
-          "div",
-          "k-plaque grove-pity",
-          {},
-          el("span", "", {}, "Top prize: ", el("b", "", { text: pityLine(c) })),
-          el("div", "k-bar", {}, bar),
-          owed ? el("div", "k-read", { text: owed }) : null,
-        ),
+        pityPlaque(c, b, open !== null),
         el(
           "div",
           "k-row",
@@ -364,7 +354,7 @@ export function makeGroveUi(host: GroveHost) {
     sfx.close();
   }
 
-  /** Every prize of the pool on show by rarity, the rarest first: the chance of each rarity, and how many of each prize the player has. */
+  /** Every prize of the pool on show by rarity, the rarest first (under where its figures are played): the chance of each rarity, and how many of each prize the player has. */
   function prizes(body: HTMLElement): void {
     const v = host.view();
     const b = onBanner();
@@ -391,6 +381,7 @@ export function makeGroveUi(host: GroveHost) {
         }),
       ),
     );
+    body.append(el("div", "k-d", { text: FIGURES_PLAY }));
     if (ruled) for (const line of rulesFor(v, b)) body.append(el("div", "k-read", { text: line }));
     for (const [rarity, list] of listed.toReversed()) {
       body.append(

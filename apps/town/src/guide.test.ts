@@ -5,6 +5,7 @@ import { bindDialog, dialog, dialogOpen } from "@sequoia-leaf/kit/dialog.ts";
 import { noKeysHeld } from "@sequoia-leaf/kit/keys.ts";
 import { aPage, Part, standin } from "@sequoia-leaf/kit/standin.ts";
 import { TOWN, type Town, type TownView } from "@sequoia-leaf/town";
+import { place } from "@sequoia-leaf/town/map/map.ts";
 
 import { G, hooks, show } from "./game.ts";
 import {
@@ -154,6 +155,13 @@ describe("Guild Town guide copy and eligibility", () => {
       expect(step.title).not.toMatch(/[\u2014\u2013]/);
       expect(step.text).not.toMatch(/[\u2014\u2013]/);
     }
+  });
+
+  test("The Little Raid's stop and its button's tip say where it is and how to get back to it", () => {
+    expect(GUIDE_STEPS.find((s) => s.place === "table")?.text).toEndWith(
+      "To come back, walk east to the stump, or tap the round board with a red piece on the bar at the bottom.",
+    );
+    expect(place("table").about).toBe("Sequoia's auto-battler, on the great stump in the east.");
   });
 
   test("auto-shows on a player's first town arrival, and keys seen state per player id", () => {

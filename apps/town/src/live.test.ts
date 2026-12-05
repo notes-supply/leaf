@@ -97,6 +97,21 @@ const warAt = (id: number, who: string, land: string, ended: number, at = T0): E
 /** When the day of `T0` began. */
 const DAY = Date.UTC(2026, 10, 25);
 
+/** A quest of two raids and wars as Leaf sends it, nearest by `objective`, every way by `goals`, done at `completed_at`. */
+const twoRaids = (objective: unknown, goals: unknown[], completed_at: string | null = null) => ({
+  id: "daily:7",
+  slot: "daily",
+  title: "Complete 2 TNA raids, 2 TCC raids or 9 wars",
+  objective,
+  progress: 1,
+  target: 9,
+  goals,
+  reward: { leaf: 300 },
+  completed_at,
+});
+/** The raids the board says a quest as Leaf sends it names. */
+const raidsOf = (q: unknown) => readQuests({ quests: [q] })[0]?.raids;
+
 describe("the quest board, live", () => {
   test("the member's quests are notes, each with its kind, its ways to finish it and what a reroll costs", () => {
     const notes = readQuests(QUESTS);
@@ -106,6 +121,7 @@ describe("the quest board, live", () => {
       id: "weekly:2",
       slot: "weekly",
       title: "Complete 12 TCC raids or 60 wars",
+      raids: ["tcc"],
       goals: [
         { have: 0, need: 12, unit: "TCC raids" },
         { have: 0, need: 60, unit: "wars" },
@@ -119,6 +135,7 @@ describe("the quest board, live", () => {
   test("a finished quest is full and paid by the goal that did it, and cannot be rerolled", () => {
     const notes = readQuests(QUESTS);
     expect(notes.find((q) => q.id === "timed:1")).toMatchObject({
+      raids: ["tna"],
       goals: [{ have: 2, need: 2, unit: "TNA raids" }],
       ends: null,
       reroll: null,
@@ -149,6 +166,7 @@ describe("the quest board, live", () => {
         id: "daily:9",
         slot: "daily",
         title: "Complete 3 NOL raids or 9 wars",
+        raids: ["nol"],
         goals: [
           { have: 1, need: 3, unit: "NOL raids" },
           { have: 4, need: 9, unit: "wars" },
@@ -160,6 +178,21 @@ describe("the quest board, live", () => {
     ]);
     for (const one of [alone, { ...open, goals: goals.slice(1) }, { ...open, goals: [goals[0], { type: "wars" }] }])
       expect(readQuests({ quests: [one] })[0]?.goals).toEqual([{ have: 4, need: 9, unit: "wars" }]);
+  });
+
+  test("a quest names each raid its title shortens, in the title's order, once, and only raids the guild has", () => {
+    const tna = { type: "raids", raid: "tna", progress: 0, target: 2 };
+    const tcc = { type: "raids", raid: "tcc", progress: 0, target: 2 };
+    const wars = { type: "wars", raid: null, progress: 1, target: 9 };
+    expect(raidsOf(twoRaids(wars, [tna, tcc, wars]))).toEqual(["tna", "tcc"]);
+    // Done by a war, it still says the raids its title names.
+    expect(raidsOf(twoRaids(wars, [tna, tcc, wars], "2026-11-25T12:00:00.000Z"))).toEqual(["tna", "tcc"]);
+    // Leaf sends only the nearest goal: that one is all it can name.
+    expect(raidsOf(twoRaids(tna, []))).toEqual(["tna"]);
+    expect(raidsOf(twoRaids(tna, [tna, { ...tna, raid: "xyz" }, { type: "raids", progress: 0, target: 2 }]))).toEqual([
+      "tna",
+    ]);
+    expect(raidsOf(twoRaids(wars, [wars]))).toEqual([]);
   });
 
   test("every quest is listed, however many", () => {

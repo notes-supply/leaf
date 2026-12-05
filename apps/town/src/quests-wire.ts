@@ -1,4 +1,5 @@
 /** Wire parsers for `/v1/me/quests` used by `live.ts`. */
+import { type RaidKey, RAIDS } from "@sequoia-leaf/core";
 import { isRecord } from "@sequoia-leaf/kit/net.ts";
 
 import type { Goal, Quest } from "./guild.ts";
@@ -25,6 +26,14 @@ function readGoal(g: unknown, done: boolean): Goal | null {
   return { have: done ? need : Math.min(have, need), need, unit: unitOf(g) };
 }
 
+const isRaid = (v: unknown): v is RaidKey => typeof v === "string" && Object.hasOwn(RAIDS, v);
+
+/** The raids a quest names, in the order its title does, each once: from every way to finish it, open or done, so one done by a war still says the raid its title names. */
+function raidsOf(q: Record<string, unknown>): RaidKey[] {
+  const named = [...list(q.goals), q.objective].map((g) => (isRecord(g) ? g.raid : null));
+  return [...new Set(named.filter(isRaid))];
+}
+
 function goalsOf(q: Record<string, unknown>, done: boolean, nearest: Goal): Goal[] {
   if (done) return [nearest];
   const each = list(q.goals).map((g) => readGoal(g, false));
@@ -47,6 +56,7 @@ export function readQuest(q: unknown): Quest | null {
     id: q.id,
     slot: q.slot,
     title: q.title,
+    raids: raidsOf(q),
     goals: goalsOf(q, done, nearest),
     reward: isRecord(q.reward) ? (num(q.reward.leaf) ?? 0) : 0,
     ends: Number.isFinite(ends) ? ends : null,

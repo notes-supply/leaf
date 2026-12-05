@@ -35,6 +35,9 @@ import { thingOf } from "@sequoia-leaf/town/things.ts";
 export { GROVE };
 export const EVERGREEN = "Evergreen";
 
+/** Where the figures the Grove gives are played: said over its prizes, for a member who has not found the game yet. */
+export const FIGURES_PLAY = "The figures you pull here play in The Little Raid, on the great stump in the east.";
+
 export const RARITY_NAMES = Object.keys(RARITIES).filter((r): r is Rarity => Object.hasOwn(RARITIES, r));
 export const tierOf = (rarity: Rarity): Tier => RARITIES[rarity].tier;
 
@@ -137,6 +140,19 @@ export const pityLine = (c: Pick<Counters, "top">): string => `${c.top} of ${RAT
 export const owedLine = (c: Pick<Counters, "owed">, name: string): string | null =>
   c.owed ? `The next top prize here is ${name}` : null;
 
+/**
+ * What the count towards a top prize means in the pool on show, in a few plain words, each number
+ * from `RATES`: the pull that is always one; on a banner (`b`, by its headliner's name), how often a
+ * top prize is the headliner, and that after a Treant the next one here is; in the always-open pool
+ * while a banner is open, that banners count on their own.
+ */
+export function pityHint(b: Pick<Showing, "name"> | null, bannerOpen: boolean): string {
+  const always = `Pull ${RATES.top.certainAt} is always a top prize.`;
+  if (b)
+    return `${always} Here ${percent(RATES.top.headliner)} of them are ${b.name}; after a Treant, the next one is.`;
+  return bannerOpen ? `${always} Banners keep their own count.` : always;
+}
+
 // ---------- the chances ----------
 
 /** A share in percent, with as many decimals as it needs, up to three: 0.8, 5.952. */
@@ -171,7 +187,9 @@ const named = (tier: Tier): string => either(RARITY_NAMES.filter((r) => tierOf(r
 
 /**
  * The rules in numbers, each from `RATES`: for a banner whose headliner is `headliner` (and the
- * rarities it has featured figures of), or the always-open pool.
+ * rarities it has featured figures of), or the always-open pool. Last, in the words players use
+ * ("pity", "50/50"), which counts carry over: all banners, however many are open, share one count
+ * and one guarantee, which carry on to later banners, and the always-open pool counts apart.
  */
 export function rules(headliner: string | null, featured: readonly Rarity[] = []): string[] {
   const { top, mid, seeds: s, free } = RATES;
@@ -191,6 +209,16 @@ export function rules(headliner: string | null, featured: readonly Rarity[] = []
     `${named("mid")}: ${percent(mid.chance)} of the pulls that are not a top prize, so ${percent((1 - top.chance) * mid.chance)} a pull while a top prize is ${percent(top.chance)}. At least 1 pull in every ${mid.certainAt} is ${RARITY_NAMES.find((r) => tierOf(r) === "mid")} or better.`,
     `Seeds: ${s.filler} for ${named("filler")}, ${s.mid} for ${named("mid")}, ${s.top} for a top prize.`,
     `Free pull: 1 every ${free.every / 3_600_000} hours. Up to ${free.most} wait.`,
+    ...(headliner === null
+      ? [
+          "Pity is your count towards a top prize. This pool keeps its own count, apart from the banners.",
+          "There is no 50/50 here: every top prize is a Treant.",
+        ]
+      : [
+          "Pity is your count towards a top prize. Every banner adds to the same one count, and it carries on to later banners.",
+          "Lost the 50/50 to a Treant? Your next top prize on any banner, open now or later, is that banner's headliner.",
+          "The always-open pool keeps its own count. Pulls there do not count for banners, and banner pulls do not count there.",
+        ]),
   ];
 }
 
