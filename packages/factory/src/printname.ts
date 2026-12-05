@@ -6,7 +6,9 @@
  *
  * A name is plain text, cleaned by the rules on Leaf and on the page alike (`cleanName`), so the name
  * Leaf keeps is the one the page shows. The command's notes say it as kept (`{ kind: "named" }`), and
- * the page puts Leaf's on its copy (`heardName`).
+ * the page puts Leaf's on its copy (`hearNames`), but never on a place a command it sent later
+ * changed again: that command's own word holds there, so a place always ends up called what Leaf
+ * last kept for it.
  *
  * Names are kept beside the blueprints (`names`, by place) only while one of them has a name of its
  * own, and such a yard is kept as version 19 (`BLUEPRINT_NAMES` in `codec.ts`): every other yard is
@@ -212,6 +214,36 @@ export function heardName(y: Yard, n: News): void {
   if (n.kind !== "named") return;
   const print = y.blueprints[n.slot];
   if (print) y.blueprints[n.slot] = withName(print, n.slot, n.name);
+}
+
+/** The commands that change what a place for a blueprint keeps, or what it is called. */
+const KEEPING = new Set<unknown>(["saveBlueprint", "saveYard", "pasteBlueprint", "deleteBlueprint", "namePrint"]);
+
+/** The place a command changes what is kept in, or what it is called, as the wire has it; -1 for a command that changes none. */
+export const placeChanged = (c: { readonly do: unknown; readonly slot?: unknown }): number =>
+  KEEPING.has(c.do) && typeof c.slot === "number" ? c.slot : -1;
+
+/** A command the page sent, as the wire has it, and Leaf's answer to it: what it did, or why not. */
+interface Answered {
+  readonly command: { readonly do: unknown; readonly slot?: unknown; readonly [field: string]: unknown };
+  readonly answer: { readonly notes: readonly News[] } | { readonly refused: string };
+}
+
+/**
+ * Puts on the page's copy the names Leaf's answers say it kept (`heardName`), in the order the
+ * commands were sent, but not on a place a later command changed again: one answered after it, or
+ * one sent and not answered yet (`later`). That command's own answer holds there: its name, or for
+ * a blueprint kept, pasted or thrown away with no name, what the copy did, which is what Leaf did.
+ * So a place ends up called what Leaf last kept for it, as the check cannot say: names are not in
+ * it. A command Leaf turned down has the page take Leaf's yard (`yard.ts`).
+ */
+export function hearNames(y: Yard, answered: readonly Answered[], later: readonly Answered["command"][]): void {
+  answered.forEach(({ answer }, k) => {
+    if (!("notes" in answer)) return;
+    const after = [...answered.slice(k + 1).map((a) => a.command), ...later];
+    for (const n of answer.notes)
+      if (n.kind === "named" && !after.some((c) => placeChanged(c) === n.slot)) heardName(y, n);
+  });
 }
 
 /** The names a yard keeps beside its blueprints, by place: none unless one has a name of its own. */

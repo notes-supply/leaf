@@ -65,8 +65,10 @@ export {
   cutName,
   defaultName,
   heardName,
+  hearNames,
   nameLength,
   namePrint,
+  placeChanged,
   printName,
   unnamed,
 } from "./printname.ts";

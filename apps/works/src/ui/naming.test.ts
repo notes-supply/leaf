@@ -8,15 +8,16 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { create, play, printName, readCommand, within, type Yard } from "@sequoia-leaf/factory";
+import { blueprintCode, create, play, printName, readCommand, within, type Yard } from "@sequoia-leaf/factory";
 import { near, xy } from "@sequoia-leaf/factory/test/near.ts";
 import { typing } from "@sequoia-leaf/kit/keys.ts";
 import { aPage, Part } from "@sequoia-leaf/kit/standin.ts";
 
 import { ctx, type FakeLeaf, opened, until, useFakeLeaf } from "../../test/fake-leaf.ts";
 import { askSave } from "../plans.ts";
-import { S } from "../state.ts";
+import { S, toolHooks } from "../state.ts";
 import { hold, markEnd, markOver, markStart, setTool } from "../tools.ts";
+import { doNow } from "../yard.ts";
 import { drawHand, handPrint } from "./dock.ts";
 import { rename, renameButton, renaming } from "./naming.ts";
 
@@ -40,10 +41,28 @@ class TextArea extends Part {
   rows = 2;
 }
 
+/** Where the focus goes when it is let go of: on nothing that takes keys. */
+const away = new Part("body");
+
+/** A browser lets go of the focus when what has it, or anything holding it, is moved: so does the stand-in here. */
+function letsGoOfFocus(part: Part): Part {
+  let holder: Part | null = null;
+  Object.defineProperty(part, "holder", {
+    configurable: true,
+    get: () => holder,
+    set: (to: Part | null) => {
+      const at: unknown = document.activeElement;
+      if (to !== holder && at instanceof Part && part.contains(at)) away.focus();
+      holder = to;
+    },
+  });
+  return part;
+}
+
 /** An element as the stand-in page makes one: a field, or a canvas an icon is drawn on, which keeps nothing drawn and reads back blank. */
 function make(tag: string): Part {
-  if (tag === "input") return new Input(tag);
-  const part = new Part(tag);
+  if (tag === "input") return letsGoOfFocus(new Input(tag));
+  const part = letsGoOfFocus(new Part(tag));
   if (tag === "canvas") Object.assign(part, { width: 0, height: 0, getContext: () => blank });
   return part;
 }
@@ -64,7 +83,7 @@ const blank: unknown = new Proxy(
   { get: (pen, name) => Reflect.get(pen, name) ?? (() => blank), set: () => true },
 );
 
-/** Runs `fn` on a stand-in page with the line over the dock (`#hand`) in it. */
+/** Runs `fn` on a stand-in page with the line over the dock (`#hand`) in it, drawn again whenever the page says, as the dock does. */
 async function onPage(fn: (hand: Part) => Promise<void> | void): Promise<void> {
   const page = aPage();
   const hand = new Part("div");
@@ -72,9 +91,14 @@ async function onPage(fn: (hand: Part) => Promise<void> | void): Promise<void> {
   Object.assign(document, { getElementById: (id: string) => (id === "hand" ? hand : null), createElement: make });
   for (const [name, value] of Object.entries(MORE))
     Object.defineProperty(globalThis, name, { value, configurable: true });
+  const changed = toolHooks.changed;
+  toolHooks.changed = () => {
+    drawHand(handPrint());
+  };
   try {
     await fn(hand);
   } finally {
+    toolHooks.changed = changed;
     page.done();
     for (const name of Object.keys(MORE)) Reflect.deleteProperty(globalThis, name);
   }
@@ -168,6 +192,34 @@ describe("Save's field", () => {
       const [sent] = await sentTo(fake, 1);
       expect(sent).toMatchObject({ do: "saveBlueprint", slot: 1 });
       expect(sent).not.toHaveProperty("name");
+    });
+  });
+});
+
+describe("a field drawn again while it is typed in", () => {
+  test("Save's: as when something said goes, it keeps the field, what is typed, the caret and the focus, and no key after it reaches the Works", async () => {
+    await opened(yard(), 1000);
+    setTool("select");
+    markStart(...xy(4, 2));
+    markOver(...xy(5, 2));
+    markEnd();
+    await onPage((hand) => {
+      askSave();
+      const f = field(hand);
+      f.focus();
+      type(f, "Mill row");
+      f.setSelectionRange(4, 4);
+      // Something said for a few seconds, and then gone: the line is drawn twice more.
+      drawHand({ ...handPrint(), line: { text: "Not enough Coins.", bad: true } });
+      drawHand(handPrint());
+      expect([field(hand) === f, f.value, f.selectionStart, Object.is(document.activeElement, f)]).toEqual([
+        true,
+        "Mill row",
+        4,
+        true,
+      ]);
+      // The next key goes into the field, which the Works' keys leave alone (`typing`, as `input.ts` asks).
+      expect(typing({ target: document.activeElement })).toBe(true);
     });
   });
 });
@@ -306,6 +358,66 @@ describe("what is typed in a field", () => {
       expect(r.defaultPrevented).toBe(false);
       expect(renaming()).toBe(0);
     });
+  });
+});
+
+/** Waits until Leaf has had `n` commands and the page has heard its answers. */
+async function settled(fake: FakeLeaf, n: number): Promise<void> {
+  await sentTo(fake, n);
+  await Bun.sleep(20);
+}
+/** Does a command to the page's copy and sends it, or the test fails. */
+function doing(c: Parameters<typeof doNow>[0]): void {
+  const done = doNow(c);
+  if ("refused" in done) throw new Error(`${c.do} was refused: ${done.why}`);
+}
+/** What place 0 is called on the page's copy and on Leaf: null for nothing kept there. */
+const calledOn = (fake: FakeLeaf): (string | null)[] =>
+  [S.world, fake.leaf.yard].map((y) => (y.blueprints[0] ? printName(y, 0) : null));
+/** The belt of place 0's blueprint, to keep again over it. */
+const beltTiles = (): number[] => within(S.world, ...xy(4, 2), ...xy(4, 2));
+
+describe("the names the page hears from Leaf", () => {
+  test("renamed, then kept over with no name before Leaf answered: called by its place, as on Leaf", async () => {
+    const fake = await opened(yard(), 1000);
+    doing({ do: "namePrint", slot: 0, name: "Iron" });
+    doing({ do: "saveBlueprint", slot: 0, tiles: beltTiles() });
+    await settled(fake, 2);
+    expect(calledOn(fake)).toEqual(["Blueprint 1", "Blueprint 1"]);
+  });
+
+  test("renamed, and kept over once Leaf has the rename: called by its place, as on Leaf", async () => {
+    const fake = await opened(yard(), 1000);
+    doing({ do: "namePrint", slot: 0, name: "Iron" });
+    await until(() => fake.leaf.posts >= 1);
+    doing({ do: "saveBlueprint", slot: 0, tiles: beltTiles() });
+    await settled(fake, 2);
+    expect(calledOn(fake)).toEqual(["Blueprint 1", "Blueprint 1"]);
+  });
+
+  test.each([
+    ["pasted over", "Blueprint 1"],
+    ["thrown away", null],
+    ["renamed again", "Second"],
+  ] as const)("renamed, then %s before Leaf answered: as Leaf keeps it", async (then, called) => {
+    const fake = await opened(yard(), 1000);
+    const code = S.world.blueprints[0] ? blueprintCode(S.world.blueprints[0]) : null;
+    doing({ do: "namePrint", slot: 0, name: "First" });
+    if (then === "pasted over") doing({ do: "pasteBlueprint", slot: 0, code: code ?? "" });
+    else if (then === "thrown away") doing({ do: "deleteBlueprint", slot: 0 });
+    else doing({ do: "namePrint", slot: 0, name: "  Second " });
+    await settled(fake, 2);
+    expect(calledOn(fake)).toEqual([called, called]);
+  });
+
+  test("a rename Leaf turns down has the page take Leaf's yard, and with it what Leaf keeps there", async () => {
+    const fake = await opened(yard(), 1000);
+    // Another of the member's pages threw the blueprint away: the page's copy still has it.
+    fake.elsewhere({ do: "deleteBlueprint", slot: 0 });
+    doing({ do: "namePrint", slot: 0, name: "Iron" });
+    expect(printName(S.world, 0)).toBe("Iron");
+    await until(() => S.world.blueprints[0] === null);
+    expect(calledOn(fake)).toEqual([null, null]);
   });
 });
 

@@ -58,7 +58,7 @@ import {
   drain,
   hear,
   type Heard,
-  heardName,
+  hearNames,
   isGraded,
   keepLast,
   kindName,
@@ -490,9 +490,14 @@ function hang(hung: readonly Standing[]): void {
   if (!hear(S.world, hung)) giveWay();
 }
 
-/** Puts on the copy the name Leaf's notes say each blueprint a command named was given: the page shows what Leaf keeps. */
-function hearNames(done: Answered<Sending, News, Heard>["done"]): void {
-  for (const { answer } of done) if ("notes" in answer) for (const n of answer.notes) heardName(S.world, n);
+/**
+ * Puts on the copy the names Leaf's answers say it kept (`hearNames`): the page shows what Leaf keeps.
+ * The commands sent after them and not answered yet (`link.sent`, the answered ones already let go)
+ * are the later ones; a place one of them changes again is left to that one's answer.
+ */
+function namesHeard(done: Answered<Sending, News, Heard>["done"]): void {
+  const l = link;
+  hearNames(S.world, done, l.is === "inStep" || l.is === "givingWay" ? l.sent.map((s) => s.command) : []);
 }
 
 /**
@@ -509,7 +514,7 @@ function heard({ done, short }: Answered<Sending, News, Heard>): void {
   const mine = l.sent.filter((sent) => done.some((d) => d.command === sent.command));
   go({ do: "answered", commands: mine.map((sent) => sent.command) });
   if (short) base = { clock: short.clock, at: performance.now() };
-  hearNames(done);
+  namesHeard(done);
   const refused = done.some(({ answer }) => "refused" in answer);
   for (const { answer } of done) {
     if (!("refused" in answer)) continue;
