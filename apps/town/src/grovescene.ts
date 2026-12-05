@@ -48,18 +48,16 @@ import {
   tonesOf,
   worth,
 } from "./grovepicture.ts";
+import { poolOnShow } from "./grovepool.ts";
 import { makeGroveUi } from "./groveui.ts";
 import { hush } from "./hud.ts";
 import { troubleCard } from "./leaf.ts";
 import {
   asksNow,
   bannerLine,
-  firstPool,
-  GROVE,
   type GroveState,
   groveState,
   onward,
-  poolStill,
   refusedLine,
   revealOf,
   type Showing,
@@ -215,8 +213,8 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
   let play: PullsPlay | null = null;
   /** Each banner's person: a look of their own at once, and their own skin once it has come. */
   const faces = makeFaces((face) => loadBannerSkin(face, () => pic.forget()));
-  /** The pool on show. */
-  let pool = GROVE;
+  /** The pool on show through the visit: the banner closing soonest until the player chooses (`grovepool.ts`). */
+  const on = poolOnShow();
   /** Leaf is answering a pull or an exchange. */
   let sent = false;
   /** When Leaf was last asked for the pulls while nothing told the page to. */
@@ -225,7 +223,7 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
   const view = (): PullsView => must(play, "the pulls").state;
   /** Every banner that can be shown, the one closing soonest first; and the one on show, null on the always-open pool. */
   const shown = (): Showing[] => showings(view(), PEOPLE.people(), BANNERS);
-  const banner = (): Showing | null => shown().find((b) => b.id === pool) ?? null;
+  const banner = (): Showing | null => shown().find((b) => b.id === on.now()) ?? null;
   /** The Grove's one state: what may be pressed in it, and whether a command may be sent (`takesCommand`). */
   const state = (): GroveState => {
     // On the way out, or not here at all: the stage says.
@@ -235,11 +233,14 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
   };
   const mark = (): void => ui.at(state());
 
-  /** Each banner's person is met, and the pool on show is one that is open: a banner that has ended gives way to the always-open pool. */
+  /**
+   * Each banner's person is met, and the pool on show follows what Leaf has confirmed: the banner
+   * closing soonest until the player chooses, then their choice while it is open (`poolOnShow`).
+   */
   function settle(): void {
     const all = shown();
     for (const b of all) if (b.person) faces.meet(b.id, b.person);
-    pool = poolStill(pool, all);
+    on.heard(all);
   }
   // Leaf has said who a banner's people are: the headliner on show may be one of them.
   PEOPLE.onChange(() => {
@@ -299,16 +300,16 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
     banners: () => PEOPLE.people(),
     shown,
     banner,
-    pool: () => pool,
+    pool: () => on.now(),
     choose(id) {
-      pool = id;
+      on.choose(id);
       settle();
       sfx.tap();
     },
     state,
     // Only ever from the pool on show: a press drawn for another (a banner since closed, or switched from) sends nothing.
     pull: (from, n, paid, era, button) =>
-      void (from === pool && send({ do: "pull", pool, n, with: paid, era }, button, n)),
+      void (on.pull(from) && send({ do: "pull", pool: from, n, with: paid, era }, button, n)),
     exchange: (prize, button) => void send({ do: "exchange", prize }, button, null),
     leave,
     done,
@@ -318,7 +319,7 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
     },
     picture: (prize) => pic.picture(prize),
   });
-  const pic = makeGrovePicture(sprites, art, ui, { person: faces.of, pool: () => pool, banner });
+  const pic = makeGrovePicture(sprites, art, ui, { person: faces.of, pool: () => on.now(), banner });
   function done(): void {
     if (state() !== "end") return;
     show = null;
@@ -422,8 +423,8 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
     },
     putOn() {
       show = null;
-      // The banner closing soonest is the first thing seen, when there is one.
-      pool = firstPool(shown());
+      // The banner closing soonest is the first thing seen, when there is one, and nothing is chosen yet.
+      on.enter(shown());
       idle = 0;
       hush(true);
       pic.fit();
@@ -489,7 +490,7 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
         waits: show?.waits,
         end: show?.end,
         prizes: show?.list.map((p) => [p.note.prize, p.note.rarity, p.note.have, p.note.fifty ?? ""]),
-        pool,
+        pool: on.now(),
         view: play?.state,
       }),
       jump(to) {
@@ -497,7 +498,7 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
         else jump(to);
       },
       pool(id) {
-        pool = id;
+        on.choose(id);
         settle();
       },
       async again() {

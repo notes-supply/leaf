@@ -304,8 +304,11 @@ on each way in while Leaf has named nobody, and the pulls again when a banner is
   figure from their own skin or the set's, their name, and when it ends) is a choice at the top,
   the one closing soonest first, each with its closing day, and the always-open pool, "Evergreen",
   after them (`showings`, `poolChoices`); the choices wrap into rows where the window is narrow.
-  The Grove opens on the banner closing soonest (`firstPool`), and stays on the one chosen for the
-  visit; one that closes gives way to Evergreen (`poolStill`). Everything shown is the chosen
+  Until the player chooses a pool in a visit (a press on a choice, or a pull), the pool on show is
+  the banner closing soonest that Leaf's latest view and its people let the page show, however late
+  they come (`grovepool.ts`); once they have chosen, their choice stays while it is open, and one
+  that closes gives way to Evergreen. A pull goes only to the pool its button was drawn for, while
+  that pool is still on show. Everything shown is the chosen
   pool's: its headliner and its picture, its featured figures, its closing time, its prizes and
   its rules. With no such banner, Evergreen alone, with its three top figures standing in the
   clearing. Who a banner's headliner is comes from Leaf (`GET /v1/game/banners`), and nothing about
