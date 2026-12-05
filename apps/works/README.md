@@ -33,6 +33,7 @@ bun test                         # the screen's own questions, the yard on a sta
 | a piece of more than one tile on the page   | `big.ts` (its box, drawn once from its own tile; its ways out; its marks)          |
 | drawing a frame                             | `scene.ts` (`drawYard`, a layer at a time), `lamps.ts`, `layout.ts`, `art/*.ts`    |
 | the graphics card, the ground on it         | `@sequoia-leaf/kit/painter.ts` (boxes, the atlas, sheets, layers), `floor.ts`      |
+| a ground the floor paints, the country      | `ground-source.ts` (below), `art/ground.ts` (a yard alone's), `origin.ts`          |
 | the far steps and the map                   | `plan.ts`, `far.ts`, `zoom.ts`, `camera.ts`                                        |
 | the interface hidden (H), the belt arrows   | `bare.ts`, `arrows.ts`, `ui/view-tab.ts` (the settings menu's View tab)            |
 | cards                                       | `ui/card.ts`, `ui/refs.ts`, `ui/prints.ts` (what a card prints), `ui/cards.ts`     |
@@ -80,11 +81,17 @@ bun test                         # the screen's own questions, the yard on a sta
   painted on again once it has been drawn. Each layer of a frame draws what can show, by how far it
   reaches: pieces by their tiles with a margin, lamps by their light (`lamps.ts`). A piece that
   stands is listed (`put`) and drawn far to near; what is as near is drawn in the order listed.
-- **No frame shows ground that is not painted.** The ground is kept whole on the card (`floor.ts`):
-  what a view lacks is painted before the frame is drawn, and the rest ahead of need in the time
-  frames have left. After context loss, the painter gives WebGL 3 seconds to recover. If it cannot,
-  the same scene continues on Canvas 2D and repaints its ground and layers. Browsers without WebGL
-  use Canvas 2D from the start.
+- **No frame shows ground that is not painted.** The floor (`floor.ts`) keeps a window of the
+  ground on one sheet of the card, 2,048 pixels a side over ground that goes on every way: a chunk
+  lives in the place its column and row wrap to, and a chunk behind gives its place to one ahead.
+  What a view lacks is painted before the frame is drawn, and the rest of the window ahead of need,
+  toward where the camera is going, in the time frames have left. A yard alone's whole ground (20
+  chunks by 20 on the guild's land) is its window, kept as long as the page. After context loss, the painter gives WebGL 3 seconds to
+  recover. If it cannot, the same scene continues on Canvas 2D and repaints its ground and layers.
+  Browsers without WebGL use Canvas 2D from the start.
+- **One working space.** The page works in the running yard's art pixels (its land's corner at 0,
+  0). Where that corner lies in the country is one value, kept by `origin.ts` alone; a yard alone
+  lies at zero.
 - **A lesson is taken only when it is learnt** (`stepLessons`), never because something hid it.
 - **A kind of piece is one module here and one in the rules** (`kinds/new-kind.test.ts` adds a
   throwaway one and fails if anything else must change). How a kind looks, lights and reads is asked
@@ -98,6 +105,34 @@ clerk, tier 8 research, while `ui/autohand.ts` shows the switch in Orders locked
 arrows move, once the player has chosen: `arrows.ts`), `works.view.v1` (the yard's sheet's last view),
 `works.folds.v1` (what is folded: lists, goal cards, the card in the corner) and `works.card.v1` (a
 card has been pinned from the yard, so the line over the dock stops saying how).
+
+## The ground source
+
+The floor asks a ground source (`ground-source.ts`) for the ground's pictures. A yard alone's is
+`makeGround(land)` (`art/ground.ts`); the country's sources are written to the same interface.
+Everything is in the page's space: art pixels from the running yard's corner, so a box may lie at
+negative places or far past the land.
+
+| Member                      | What it gives                                                                               |
+| --------------------------- | ------------------------------------------------------------------------------------------- |
+| `bounds`                    | the box past which there is no ground (the picture's own colour shows); null for none       |
+| `key(box, cleared)`         | one line naming what a box shows: equal keys, equal pixels                                  |
+| `painting(g, box, cleared)` | the box's picture painted on a CPU canvas, a small step (a row) at a time; `paint` does all |
+| `rough(tx, ty, cleared)`    | the flat colour of a tile, laid where a view outran the painting                            |
+
+`cleared` says which of the running yard's plots are cleared. What a source keeps to:
+
+- Any box paints the same to the pixel as the whole would, whatever was painted before.
+- A box's key changes exactly when its pixels would: the floor paints a chunk again exactly then.
+  Everything a key reads goes into `Hands.whose` (`floor.ts`), which the floor watches to look
+  for changed chunks out of view.
+- A chunk is 128 by 96 pixels (`CHUNK`), painted ahead in what is left of a frame's first 6 ms.
+  The country's grounds are held to 200 ns a pixel (`docs/COUNTRY.md`, section 11): 2.5 ms a chunk.
+- When the yard that runs changes (`origin.ts`, `runAt`), the floor forgets every chunk: a source
+  turns places of the page into the country's with `toCountry`.
+
+The country's nearest views fit half the window each way (`furthestNear`, `zoom.ts`), so painting
+ahead has room; a yard alone keeps every zoom step it has.
 
 ## Looking at it from outside
 

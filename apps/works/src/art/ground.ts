@@ -1,9 +1,9 @@
 /**
  * The yard's floor, worked out a pixel at a time: as the yard keeps it (grass, packed earth round the
  * depot, the path to the gate) on the plots it owns and has cleared, and as the forest left it
- * elsewhere. What lies in the ground is the same in both, and so is the stream. Any box of it can
- * be painted on its own (`Ground.paint`), the same to the pixel as the whole would be, so the screen
- * paints it a chunk at a time (`floor.ts`).
+ * elsewhere. What lies in the ground is the same in both, and so is the stream. It is the ground
+ * source of a yard alone (`ground-source.ts`): any box of it can be painted on its own, the same to
+ * the pixel as the whole would be, so the screen paints it a chunk at a time (`floor.ts`).
  */
 
 import type { Land } from "@sequoia-leaf/factory";
@@ -11,6 +11,7 @@ import { EARTH, GREEN, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, type Pen, rgb } from "@sequoia-leaf/kit/pix.ts";
 import { clamp, type Ctx, hash, makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
 
+import type { Box, Cleared, GroundSource } from "../ground-source.ts";
 import { TILE } from "./belts.ts";
 import { lie, LYING, patchOf, rawAt } from "./lying.ts";
 import { nearFerns, trunkBox, trunkPixel } from "./nature.ts";
@@ -19,35 +20,23 @@ import { DEEP, PAL, tone } from "./pal.ts";
 /** How far the picture runs past the map on each side, for the forest that rings the clearing. */
 export const MARGIN = { l: 56, r: 56, t: 88, b: 56 } as const;
 
-/** A box of the yard's pixels: its corner (the map's own corner is 0, 0) and its size. */
-export interface Box {
-  readonly x: number;
-  readonly y: number;
-  readonly w: number;
-  readonly h: number;
-}
-
-/** The ground: the land and the forest round it, as far as `x`, `y`, `w`, `h` reach. */
-export interface Ground extends Box {
+/**
+ * The ground of a yard alone: its land and the forest round it, as far as `bounds` reach. Painted, it
+ * is the yard's own floor over each plot cleared, the forest's elsewhere, and past the ground the
+ * colour beyond it.
+ */
+export interface Ground extends GroundSource {
   readonly land: Land;
-  /**
-   * Paints a box of the ground on `g`, the box's corner at `g`'s (0, 0): the yard's own floor over
-   * each plot `owned` says (by its place in the land's list), the forest's elsewhere, and past the
-   * ground the colour beyond it. `g` must be a picture kept on the CPU, as large as the box.
-   */
-  paint(g: Ctx, box: Box, owned: (plot: number) => boolean): void;
-  /**
-   * Paints a box as `paint` does, a small step at a time (a row of the floor's pixels, or one thing
-   * drawn over them), the box done when the steps run out. Stopped part way (`return`), it leaves
-   * `g` as it found it, but for what it painted.
-   */
-  painting(g: Ctx, box: Box, owned: (plot: number) => boolean): Generator<void, void, undefined>;
+  readonly bounds: Box;
   /**
    * The floor's own colour at a pixel as the yard keeps it, under whatever is drawn over it (a rock,
    * a branch, a flower), worked out for that pixel alone; null past the ground.
    */
   colour(x: number, y: number): string | null;
 }
+
+/** The flat colours of ground not painted yet: grass on land the yard has cleared, the forest's floor, the stream, and the forest round the map. */
+const ROUGH = { cleared: "#3d6b3a", wild: DEEP[2], water: WATER[0], margin: DEEP[1] } as const;
 
 /** Whether something holds at all four points `r` pixels out from a point. */
 const ringed = (x: number, y: number, r: number, of: (ax: number, ay: number) => boolean): boolean =>
@@ -318,7 +307,7 @@ function* forest(g: Ctx, gr: Ground, ranks: readonly Trunk[], b: Box): Generator
     g.drawImage(yield* trunkOf(t), t.x, t.y);
     yield;
   }
-  const ferns: Box = { x: gr.x, y: gr.land.h * TILE - 12, w: gr.w, h: 70 };
+  const ferns: Box = { x: gr.bounds.x, y: gr.land.h * TILE - 12, w: gr.bounds.w, h: 70 };
   if (!meets(ferns, b)) return;
   const from = Math.max(b.x, ferns.x) - ferns.x;
   const wide = Math.min(b.x + b.w, ferns.x + ferns.w) - ferns.x - from;
@@ -357,9 +346,9 @@ function* floorPixels(
   gr: Ground,
   at: ReturnType<typeof floorOf>,
   b: Box,
-  owned: (plot: number) => boolean,
+  owned: Cleared,
 ): Generator<void, void, undefined> {
-  const { land } = gr;
+  const { land, bounds: e } = gr;
   const img = g.createImageData(b.w, b.h);
   const px = new Uint32Array(img.data.buffer);
   const mw = land.w * TILE;
@@ -370,11 +359,11 @@ function* floorPixels(
   let n = beyond;
   for (let row = 0; row < b.h; row++, yield) {
     const y = b.y + row;
-    const inY = y >= gr.y && y < gr.y + gr.h;
+    const inY = y >= e.y && y < e.y + e.h;
     const ty = Math.floor(y / TILE);
     for (let k = 0; k < b.w; k++) {
       const x = b.x + k;
-      if (!inY || x < gr.x || x >= gr.x + gr.w) {
+      if (!inY || x < e.x || x >= e.x + e.w) {
         px[row * b.w + k] = beyond;
         continue;
       }
@@ -392,20 +381,14 @@ function* floorPixels(
 }
 
 /** Everything drawn over the floor's pixels in a box, a thing (or a row of tiles) at a time. */
-function* over(
-  g: Ctx,
-  gr: Ground,
-  ranks: readonly Trunk[],
-  b: Box,
-  owned: (plot: number) => boolean,
-): Generator<void, void, undefined> {
-  const { land } = gr;
+function* over(g: Ctx, gr: Ground, ranks: readonly Trunk[], b: Box, owned: Cleared): Generator<void, void, undefined> {
+  const { land, bounds: e } = gr;
   const t = tilesUnder(land, b);
   g.save();
   try {
     g.translate(-b.x, -b.y);
     g.beginPath();
-    g.rect(gr.x, gr.y, gr.w, gr.h);
+    g.rect(e.x, e.y, e.w, e.h);
     g.clip();
     // The flowers show on the yard's own plots only.
     g.save();
@@ -424,26 +407,48 @@ function* over(
   }
 }
 
-/** The ground of a land, to be painted a box at a time. */
+/**
+ * What a box of a land's ground shows: which of the plots under it are cleared (nothing else of the
+ * yard changes its floor), by their places in the land's list, in order.
+ */
+function keyOf(land: Land, b: Box, cleared: Cleared): string {
+  const under: number[] = [];
+  for (let ty = Math.max(0, Math.floor(b.y / TILE)); ty < Math.min(land.h, Math.ceil((b.y + b.h) / TILE)); ty++)
+    for (let tx = Math.max(0, Math.floor(b.x / TILE)); tx < Math.min(land.w, Math.ceil((b.x + b.w) / TILE)); tx++) {
+      const plot = land.plot[ty * land.w + tx] ?? -1;
+      if (!under.includes(plot)) under.push(plot);
+    }
+  let key = "";
+  for (const plot of under.toSorted((a, z) => a - z)) if (cleared(plot)) key += `${plot},`;
+  return key;
+}
+
+/** The ground of a land, to be painted a box at a time: the source of a yard alone. */
 export function makeGround(land: Land): Ground {
   const at = floorOf(land);
   const ranks = trunks(land);
-  const gr: Ground = {
-    land,
+  const bounds: Box = {
     x: -MARGIN.l,
     y: -MARGIN.t,
     w: land.w * TILE + MARGIN.l + MARGIN.r,
     h: land.h * TILE + MARGIN.t + MARGIN.b,
+  };
+  const gr: Ground = {
+    land,
+    bounds,
     *painting(g, b, owned) {
       yield* floorPixels(g, gr, at, b, owned);
       yield* over(g, gr, ranks, b, owned);
     },
     colour(x, y) {
-      return x < gr.x || y < gr.y || x >= gr.x + gr.w || y >= gr.y + gr.h ? null : at(x, y, false);
+      const e = bounds;
+      return x < e.x || y < e.y || x >= e.x + e.w || y >= e.y + e.h ? null : at(x, y, false);
     },
-    paint(g, b, owned) {
-      // Every step at once.
-      Array.from(gr.painting(g, b, owned));
+    key: (b, cleared) => keyOf(land, b, cleared),
+    rough(tx, ty, cleared) {
+      if (tx < 0 || ty < 0 || tx >= land.w || ty >= land.h) return ROUGH.margin;
+      const i = ty * land.w + tx;
+      return land.water[i] === 1 ? ROUGH.water : cleared(land.plot[i] ?? -1) ? ROUGH.cleared : ROUGH.wild;
     },
   };
   return gr;

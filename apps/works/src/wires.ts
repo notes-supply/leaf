@@ -12,8 +12,8 @@ import { CREAM, GOLD } from "@sequoia-leaf/kit/palette.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import { hash, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-import type { Box } from "./art/ground.ts";
 import { isSpark } from "./era.ts";
+import type { Box } from "./ground-source.ts";
 import type { Layout } from "./layout.ts";
 import { S } from "./state.ts";
 

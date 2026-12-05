@@ -10,9 +10,9 @@
 
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
-import type { Ground } from "./art/ground.ts";
 import { Follow } from "./figure/follow.ts";
 import { you } from "./figure/you.ts";
+import type { Box } from "./ground-source.ts";
 import { resolution } from "./resolution.ts";
 import { corner, sizeBuffers } from "./scene.ts";
 import { eyeX, eyeY, S, toPage } from "./state.ts";
@@ -34,9 +34,8 @@ const SPILL = 96;
 
 /** What the camera reads of the yard's picture and the ground it lies on: their sizes, and where the page puts the picture. */
 type Picture = Pick<HTMLCanvasElement, "width" | "height"> & { readonly style: Pick<CSSStyleDeclaration, "transform"> };
-type Extent = Pick<Ground, "x" | "y" | "w" | "h">;
 
-let ground: Extent | null = null;
+let ground: Box | null = null;
 /** Steps of zoom the member has asked for, over or under the size that suits the screen. */
 let steps = 0;
 let canvas: Picture | null = null;
@@ -47,7 +46,7 @@ const transform = { x: NaN, y: NaN, scale: NaN };
 
 const raster = { marks: 1, lower: false };
 
-export function setCamera(c: Picture, g: Extent): void {
+export function setCamera(c: Picture, g: Box): void {
   transform.scale = NaN;
   canvas = c;
   ground = g;
@@ -144,7 +143,7 @@ export function resize(): void {
   bound();
 }
 
-function fitPicture(land: Extent, carry = false): void {
+function fitPicture(land: Box, carry = false): void {
   const z = S.view.z;
   const small = Math.min(1, z);
   const spare = z > 1 && (resolution.fine || carry) ? 1 : 0;

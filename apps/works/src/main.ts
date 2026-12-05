@@ -254,7 +254,7 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   // The yard's picture, shown small and enlarged by the page; over it, the words, which also take every press.
   rememberView(params.get("view"));
   const options = { force2d: params.get("painter") === "2d", fallback };
-  if (!openPicture(scope(), options, (c) => setCamera(c, art.ground), cannotDraw, wipe)) return null;
+  if (!openPicture(scope(), options, (c) => setCamera(c, art.ground.bounds), cannotDraw, wipe)) return null;
   document.body.prepend(picture.canvas);
   return { art, canvas, ctx };
 }

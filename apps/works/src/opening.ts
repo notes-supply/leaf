@@ -6,10 +6,10 @@
 import { TILE } from "./art/belts.ts";
 import type { Art } from "./art/index.ts";
 import { you } from "./figure/you.ts";
-import { handsNow } from "./floor.ts";
+import { floorFor, handsNow } from "./floor.ts";
 import { layout } from "./layout.ts";
 import { picture, stage } from "./picture.ts";
-import { corner, floorFor } from "./scene.ts";
+import { corner } from "./scene.ts";
 import { S } from "./state.ts";
 
 /** How far past the picture the ground is painted round the member's figure, in the yard's pixels: the view is about it, clear of the interface. */

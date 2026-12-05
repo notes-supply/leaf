@@ -47,7 +47,7 @@ import { clamp, type Ctx, makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts"
 
 import { walkers } from "./actors.ts";
 import { ALONG, beltTile, gradedTop, hoodOf, marchAt, PAINTS, ride, TILE, woodOf } from "./art/belts.ts";
-import { BEYOND, type Box, glintsIn, type Ground } from "./art/ground.ts";
+import { BEYOND, glintsIn } from "./art/ground.ts";
 import type { Art } from "./art/index.ts";
 import { DEPOT as DEPOT_ART, lookOf } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
@@ -55,8 +55,9 @@ import { depotOf, depotWears } from "./art/spark.ts";
 import { aimBox, boxIn, drawnFrom, heldIn, markCovers, pointersOn } from "./big.ts";
 import { overYard, plotWords } from "./borders.ts";
 import { drawPlan, drawPlanMarks, wipePlans } from "./far.ts";
-import { Floor, type Hands, handsNow } from "./floor.ts";
+import { type Floor, floorFor, type Hands, handsNow } from "./floor.ts";
 import { bits, floaters, rings } from "./fx.ts";
+import type { Box } from "./ground-source.ts";
 import { onGround } from "./haze.ts";
 import { heldBox, heldMarks } from "./held.ts";
 import { straight, turnTile } from "./kinds/carrier.ts";
@@ -526,19 +527,6 @@ function inHand(f: Frame, grp: Group): void {
   corners(g, box.x * TILE - cx, box.y * TILE - cy, box.w * TILE, box.h * TILE, bad ? CORAL : GOLD[2], true);
 }
 
-/** How many chunks of the floor are still to be painted, for a review page waiting for the land to be whole. */
-export const floorWaiting = (): number | null => floored?.floor.waiting ?? null;
-
-/** The floor on the screen (`floor.ts`), for the ground it was opened on. */
-let floored: { gr: Ground; floor: Floor } | null = null;
-export function floorFor(gr: Ground, p: Painter): Floor {
-  if (floored?.gr !== gr) {
-    floored?.floor.drop();
-    floored = { gr, floor: new Floor(gr, p) };
-  }
-  return floored.floor;
-}
-
 /** The tiles in view whose piece lies flat with something over its belt (a splitter, a joiner, a sorter), found as the belts are drawn. */
 const topped: number[] = [];
 /** The visible belt tiles currently carrying an item, gathered in the belt pass so Pass 2 skips empty belts. */
@@ -664,7 +652,7 @@ export function drawYard(art: Art, now: Moment): void {
   g.end();
   lap("card");
   // In what is left of the frame, the ground that is not painted yet: at the plan's zoom too, for when the view comes back in.
-  floor.paintAhead(hands, { x: S.cam.x + S.view.w / 2, y: S.cam.y + S.view.h / 2 }, began);
+  floor.paintAhead(hands, { x: S.cam.x, y: S.cam.y, w: S.view.w, h: S.view.h }, began);
   lap("painting");
 }
 
@@ -679,7 +667,7 @@ function floorLayer(f: Frame, hands: Hands): void {
     const at = plot && S.clearing.get(plot.plot);
     if (!at) continue;
     g.disc(at.x - cx, at.y - cy, Math.max(1, (S.t - at.at) * 260));
-    f.floor.layClearing(view, n);
+    f.floor.layClearing(view, plot);
   }
   g.disc();
 

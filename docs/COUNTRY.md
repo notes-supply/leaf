@@ -343,23 +343,36 @@ numbers and get their own balance pass and brief.
 
 ## 11. The page (`apps/works`)
 
-- **Two spaces.** The country is in tiles from its corner. A yard is in tiles from its land's
-  corner, as today. A yard is drawn at its site's place; only the camera and the floor know the
-  country's numbers. Before a place becomes a 32-bit number it is taken relative to the camera.
-- **The floor is a window.** Today the floor paints the whole land once. It becomes a window of
-  chunks round the camera, painted ahead of need from one ground source: the seed's land with the
-  land records of the yards in view laid over it. The Works' ground art draws every tile, in a
-  yard or not. New ground art in the same hand: woods, lakes and rivers, shallows, sand, marsh,
-  rock, roads and lanes, bridges and fords, a town's square and its buildings. Outworks' art files
-  are the source where they have it.
+- **One working space.** The page works in the pixels of the yard that runs, as today, and holds
+  one more value: where that yard's corner lies in the country (its origin). The floor, the ground
+  source, the far map, people and the room turn places with it; input, cards, lessons and the
+  scene do not change. When another yard becomes the one that runs, the camera, the figure and
+  people move by the difference of the two origins. One module owns the origin.
+- **The floor is a window.** Today the floor keeps the whole land's ground on the card for good,
+  which a large site cannot afford. It becomes one sheet of chunk places round the camera (2,048
+  pixels a side), painted ahead of where the camera is going, a chunk behind giving its place to
+  one ahead. The floor asks a ground source for pixels. A yard alone has today's source. In the
+  country the source is the seed's land with the land records of the yards in view laid over it.
+- **Ground art.** The Works' ground art draws every tile, in a yard or not. New ground art in the
+  same hand: relief, woods, lakes and rivers with depth, shallows, sand, marsh, rock and rock
+  faces, roads and lanes, bridges and fords, a town's square and its buildings. Outworks draws
+  these with shaders; here each is a colour function in the page's own code, worked out a chunk at
+  a time, so the Canvas 2D painter draws the same picture. No ground costs more than 200
+  nanoseconds a pixel to paint.
+- **Zoom.** In the country the nearest views are those that fit half the floor's window each way.
+  Further out is the far map.
 - **Far out,** the baked far maps are drawn, with towns, roads, sites and who holds them. The
   site chooser is this map.
 - **One yard runs.** The page runs one yard at a time: the one you stand on, else your own when it
-  is in view. Other yards within 96 tiles are stills: fetched once, drawn once, drawn again each
-  minute. Further yards show their ground, fences and a name sign. Walking onto a neighbour's site
-  makes it the yard that runs, by the visit path that exists.
+  is in view. Other yards within 96 tiles are stills: fetched, kept as they were at that moment,
+  drawn each frame by the code that draws a yard, and fetched again each minute. Further yards
+  show their ground, fences and a name sign. Walking onto a neighbour's site makes it the yard
+  that runs: your own commands are all answered first, then the neighbour's yard is followed as a
+  visit is today. Live holds one room for each connection, so a page in the country hears a
+  yard's commands through a watch on that yard beside the room.
 - **Walking.** The figure walks the whole country. Water without a ford, rock faces, standing
-  trees, buildings and pieces are solid. An unowned plot is wild land and may be walked.
+  trees, buildings, pieces and fences are solid. A yard is entered by its gate. An unowned plot is
+  wild land and may be walked.
 - **The trap.** Called anywhere outdoors but on a yard's owned ground. It is steered freely and is
   fast on roads and slow off them. It is a way of moving, not a thing left standing.
 - **People** come from the country room and are drawn as the visit room's are.
@@ -384,23 +397,26 @@ the square stands Guild Town's gatehouse; walking in closes the frame.
 Everything merges to `main` behind `COUNTRY_OPEN`. Each task is one pull request with its tests.
 A preview Leaf on the tailnet runs with the switch on and a copy of production's yards.
 
-| #   | Task                                                                                   | Needs  |
-| --- | -------------------------------------------------------------------------------------- | ------ |
-| A1  | `packages/land`: the copy, its pins, the bake, the parts in the image, the seed survey |        |
-| A2  | The country room in Live, the kit's client for it, the load tool                       |        |
-| B1  | The two checks of section 9 as tools                                                   |        |
-| B2  | Rules 7.1 to 7.3: plots as tile sets, smog by area, the board's table                  | B1     |
-| B3  | Rules 7.4 to 7.6 and `works_lands`: a yard on its own land, version 19                 | B2     |
-| C1  | `packages/country`: `siteLand` for homes, the sheet of sites                           | A1, B2 |
-| C2  | Placing a yard (7.7), claims, taking a home, the switch                                | B3, C1 |
-| D1  | The page: two spaces, the floor as a window, the camera in the country                 | A1, B3 |
-| D2  | The page: people, the trap, walking the country                                        | A2, D1 |
-| D3  | The page: the far map, the chooser, first time                                         | C2, D1 |
-| D4  | The page: one yard runs, stills, neighbours                                            | D2, C2 |
-| D5  | Guild Town's gate and the square                                                       | D2     |
-| E1  | Outposts, estates and carts: rules                                                     | C2     |
-| E2  | Outposts, estates and carts: the page                                                  | E1, D4 |
-| F1  | The preview, the launch steps, the News note                                           | all    |
+| #   | Task                                                                                   | Needs   |
+| --- | -------------------------------------------------------------------------------------- | ------- |
+| A1  | `packages/land`: the copy, its pins, the bake, the parts in the image, the seed survey |         |
+| A2  | The country room in Live, the kit's client for it, the load tool                       |         |
+| B1  | The two checks of section 9 as tools                                                   |         |
+| B2  | Rules 7.1 to 7.3: plots as tile sets, smog by area, the board's table                  | B1      |
+| B3  | Rules 7.4 to 7.6 and `works_lands`: a yard on its own land, version 19                 | B2      |
+| C1  | `packages/country`: `siteLand` for homes, the sheet of sites                           | A1, B2  |
+| C2  | Placing a yard (7.7), claims, taking a home, the switch                                | B3, C1  |
+| D1a | The page: the floor as a window over a ground source, the origin                       |         |
+| D1  | The page: the country's ground source, the camera in the country                       | A1, D1a |
+| D1b | The page: plots drawn by their tiles                                                   | B2, D1a |
+| D1c | The page: the country's ground art                                                     | A1, D1a |
+| D2  | The page: people, the trap, walking the country                                        | A2, D1  |
+| D3  | The page: the far map, the chooser, first time                                         | C2, D1  |
+| D4  | The page: one yard runs, stills, the watch, neighbours                                 | D2, C2  |
+| D5  | Guild Town's gate and the square                                                       | D2      |
+| E1  | Outposts, estates and carts: rules                                                     | C2      |
+| E2  | Outposts, estates and carts: the page                                                  | E1, D4  |
+| F1  | The preview, the launch steps, the News note                                           | all     |
 
 Launch day: back up, turn the switch, post the note. Towns that grow when fed, teams on one yard
 and more vehicles follow as their own updates.

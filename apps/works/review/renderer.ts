@@ -34,7 +34,7 @@ async function check(): Promise<string> {
     const area = surface.getBoundingClientRect();
     const pixel = new Uint8Array(4);
     const art = [
-      ["ground", start * 16, (row + 1) * 16, 143, 102, 72],
+      ["ground", start * 16 + 8, (row + 1) * 16 + 8, 143, 102, 72],
       ["mill", (start + 1) * 16 + 7, (row - 1) * 16 + 6, 240, 204, 132],
       ["belt", start * 16, (row + 2) * 16 + 1, 26, 15, 31],
       ["brick", start * 16 + 2, (row + 2) * 16 + 5, 232, 152, 135],
