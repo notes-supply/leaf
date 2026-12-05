@@ -674,7 +674,7 @@
       #grove .grove-words .k-row {
         flex: none;
       }
-      /* The pulls towards a top prize, a bar beside the count; under them, who is owed. */
+      /* The pulls towards a top prize, a bar beside the count; under them, what the count means and who is owed. */
       #grove .grove-pity {
         display: grid;
         grid-template-columns: auto calc(var(--u) * 40);
@@ -685,6 +685,17 @@
       }
       .grove-pity .k-read {
         grid-column: 1 / -1;
+      }
+      /* What the count means: under it, as wide as the count and its bar, on as many lines as it must. */
+      .grove-pity .k-d {
+        grid-column: 1 / -1;
+        width: 0;
+        min-width: 100%;
+        white-space: normal;
+      }
+      /* An upright screen has no room for it: the pull buttons would go off its foot. */
+      .tall .grove-pity-how {
+        display: none;
       }
       .grove-pity b {
         color: var(--k-gold);

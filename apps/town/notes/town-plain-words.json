@@ -1,0 +1,29 @@
+{
+  "id": "town-plain-words",
+  "at": "2026-12-05T16:30Z",
+  "title": "Clearer quests, Little Raid and pulls",
+  "lines": [
+    "Quests now say what raid names stand for, like TCC is The Canyon Colossus.",
+    "The tour now shows how to get back to The Little Raid, and the Grove explains pity and the 50/50."
+  ],
+  "more": [
+    {
+      "head": "Finding The Little Raid",
+      "points": [
+        "It is on the great stump in the east of town.",
+        "You can also tap the round board with a red piece on the bar at the bottom.",
+        "The tour, the button's tip and the Grove's Prizes tab now say where it is."
+      ]
+    },
+    {
+      "head": "Pity and the 50/50",
+      "points": [
+        "On a wide screen, a short note under your Top prize count now says what it means.",
+        "Pull 80 is always a top prize.",
+        "On a banner, half of top prizes are its headliner. Get a Treant instead, and your next top prize on any banner is that banner's headliner.",
+        "All banners share your count and that promise, and both carry on to later banners. The always-open pool keeps its own count.",
+        "Tap ? in the Prizes tab for the full rules."
+      ]
+    }
+  ]
+}

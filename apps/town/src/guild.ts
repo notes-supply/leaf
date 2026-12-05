@@ -7,6 +7,7 @@
  * (`@sequoia-leaf/town`).
  */
 
+import type { RaidKey } from "@sequoia-leaf/core";
 import type { Look } from "@sequoia-leaf/kit/skin.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
 import type { Stand } from "@sequoia-leaf/town/map/rows.ts";
@@ -49,6 +50,8 @@ export interface Quest {
   /** Its kind, as Leaf's slots are: `daily`, `weekly`, `timed` or `repeatable`. */
   slot: string;
   title: string;
+  /** The raids it names, by the short names its title says them by (`tcc`), each once, so the board can say what they stand for. */
+  raids: readonly RaidKey[];
   /** Every way to finish it while it is open, when Leaf sends each; otherwise the nearest, and for a quest done, the one that did it. */
   goals: readonly Goal[];
   reward: number;
