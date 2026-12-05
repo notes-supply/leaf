@@ -6,10 +6,15 @@
  * the region's far map (`seed-<n>.png`). Each seed is worked out in a process of its own, as many at
  * once as `--at-once` says (the machine's processors, at least 2 and at most 8, by default).
  *
+ * `bun run survey -- --into <folder> --towns <seed>` writes instead, for every town of one seed, a
+ * line of how many home sites it has and how many hold each stamp (`towns-<seed>.txt`): each town's
+ * part worked out in a process of its own.
+ *
  * The facts of a seed:
  * - the towns of its plan;
- * - the capital's home sites, and how many of them hold a 48 by 36 rectangle (the homestead) and a
- *   112 by 84 one (the guild land), unturned, wholly inside the site's outline;
+ * - the capital's home sites, and how many of them hold each stamp of the guild land (section 6,
+ *   "The stamp": the homestead, 48 by 36, and the land out to its second, third and fourth rings, 80
+ *   by 60, 112 by 84 and 144 by 108), unturned, with `CLEAR` tiles clear of the outline all round;
  * - tiles in a straight line from the middle of the capital's square to the nearest water of a
  *   river or a lake, and to the nearest open sea (`toSea`): a basin below the sea's level inland
  *   is no coast;
@@ -25,13 +30,18 @@ import { deflateSync } from "node:zlib";
 import { codeMark, type Keeping, keptMap, keptRegion, keptTown } from "../src/cache.ts";
 import { P } from "../src/cover.ts";
 import { type Land, LAND_CHUNK, LIT, readMap, REGION, STARTER, TEXEL } from "../src/index.ts";
+import type { Cut } from "../src/parcels.ts";
 import { CELL, GRID } from "../src/waters.ts";
 
-/** Tiles, along x and along y: the homestead and the guild land. */
-const RECTANGLES = [
+/** Tiles, along x and along y: the stamps of the guild land, the homestead and out to each ring after it. */
+const STAMPS = [
   [48, 36],
+  [80, 60],
   [112, 84],
+  [144, 108],
 ] as const;
+/** Tiles a stamp keeps clear of the site's outline on every side (`docs/COUNTRY.md`, section 6). */
+const CLEAR = 4;
 /** The capital's number among the towns: the metropolis is the first. */
 const CAPITAL = 0;
 /** Tiles: how far a river or a lake is looked for. */
@@ -50,6 +60,14 @@ interface Facts {
   readonly sea: number;
   readonly wayMedian: number;
   readonly wayLongest: number;
+}
+
+/** How many of some home sites hold each stamp (`STAMPS`), unturned, `CLEAR` tiles clear of the outline. */
+function stampsHeld(homes: readonly Cut[]): number[] {
+  const boxes = homes.map((cut) => ({ inside: cut.outline.box(), w: cut.parcel.w }));
+  return STAMPS.map(
+    ([rw, rh]) => boxes.filter((box) => holds(box.inside, box.w, rw + 2 * CLEAR, rh + 2 * CLEAR)).length,
+  );
 }
 
 /** Whether a box of tiles (1 inside, `w` wide) holds a rectangle of `rw` by `rh` tiles, unturned: some row has `rw` columns side by side each with `rh` tiles inside above it, that row's own counted. */
@@ -235,23 +253,30 @@ function png(width: number, height: number, rgb: Uint8Array): Uint8Array {
 const median = (values: readonly number[]): number =>
   values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
 
+/** Where a survey keeps the parts it works out, under this code. */
+const keepingIn = (folder: string): Keeping => ({ dir: join(folder, "plans"), code: codeMark() });
+
+/** A town's home sites, its part kept (worked out where it is not yet) on a region that has nothing else of its plan laid. */
+function homesOf(seed: number, town: number, folder: string): { region: ReturnType<typeof keptRegion>; homes: Cut[] } {
+  const region = keptRegion(STARTER, seed, keepingIn(folder), true);
+  const homes = keptTown(STARTER, region, town, keepingIn(folder)).cuts.filter((cut) => cut.parcel.kind === "home");
+  return { region, homes };
+}
+
 /** One seed's facts, and its far map drawn into the folder; its parts kept under `<folder>/plans`. */
 function survey(seed: number, folder: string): Facts {
-  const keeping: Keeping = { dir: join(folder, "plans"), code: codeMark() };
-  const region = keptRegion(STARTER, seed, keeping, true);
+  const { region, homes } = homesOf(seed, CAPITAL, folder);
   const capital = region.layout.town;
-  const map = readMap(keptMap(STARTER, region, "region", keeping), seed, "region", capital);
+  const map = readMap(keptMap(STARTER, region, "region", keepingIn(folder)), seed, "region", capital);
   if (map === null) throw new Error(`Seed ${seed}'s far map was not whole.`);
   const side = Math.sqrt(map.length);
   writeFileSync(join(folder, `seed-${seed}.png`), png(side, side, coloured(map)));
-  const homes = keptTown(STARTER, region, CAPITAL, keeping).cuts.filter((cut) => cut.parcel.kind === "home");
-  const boxes = homes.map((cut) => ({ inside: cut.outline.box(), w: cut.parcel.w }));
   const ways = homes.map((cut) => cut.parcel.way.reduce((sum, stretch) => sum + stretch.length, 0));
   return {
     seed,
     towns: region.layout.towns.length,
     homes: homes.length,
-    holds: RECTANGLES.map(([rw, rh]) => boxes.filter((box) => holds(box.inside, box.w, rw, rh)).length),
+    holds: stampsHeld(homes),
     river: toRiverOrLake(region.land, capital.x, capital.y, RIVER_MOST),
     sea: toSea(region.land, capital.x, capital.y),
     wayMedian: Math.round(median(ways)),
@@ -259,31 +284,45 @@ function survey(seed: number, folder: string): Facts {
   };
 }
 
-/** The columns of `facts.txt`: a heading and how each seed's facts say it. */
-const COLUMNS: readonly [string, (f: Facts) => number | string][] = [
-  ["seed", (f) => f.seed],
-  ["towns", (f) => f.towns],
-  ["capital homes", (f) => f.homes],
-  ["hold 48x36", (f) => f.holds[0] ?? 0],
-  ["hold 112x84", (f) => f.holds[1] ?? 0],
-  ["to river or lake", (f) => f.river ?? `over ${RIVER_MOST}`],
-  ["to sea", (f) => f.sea],
-  ["gate way median", (f) => f.wayMedian],
-  ["gate way longest", (f) => f.wayLongest],
+/** A heading for each stamp's column: `hold 48x36`. */
+const STAMP_HEADS = STAMPS.map(([rw, rh]) => `hold ${rw}x${rh}`);
+
+/** The columns of `facts.txt`. */
+const FACTS_HEADS = [
+  "seed",
+  "towns",
+  "capital homes",
+  ...STAMP_HEADS,
+  "to river or lake",
+  "to sea",
+  "gate way median",
+  "gate way longest",
 ];
 
 /** A seed's facts as its line's cells. */
-const cellsOf = (f: Facts): string[] => COLUMNS.map(([, of]) => String(of(f)));
+const cellsOf = (f: Facts): string[] =>
+  [f.seed, f.towns, f.homes, ...f.holds, f.river ?? `over ${RIVER_MOST}`, f.sea, f.wayMedian, f.wayLongest].map(String);
 
-/** Whether a child's answer is a line's cells. */
-const isCells = (x: unknown): x is string[] =>
-  Array.isArray(x) && x.length === COLUMNS.length && x.every((cell) => typeof cell === "string");
+/** The columns of `towns-<seed>.txt`. */
+const TOWN_HEADS = ["town", "kind", "x", "y", "homes", ...STAMP_HEADS];
 
-/** The facts as lines: the headings, then a line of cells for each seed, each column as wide as its heading or widest value. */
-function table(cells: readonly (readonly string[])[]): string {
-  const widths = COLUMNS.map(([name], k) => Math.max(name.length, ...cells.map((row) => row[k]?.length ?? 0)));
+/** One town of a seed as its line's cells: where it is, its home sites, and how many hold each stamp. */
+function townCells(seed: number, town: number, folder: string): string[] {
+  const { region, homes } = homesOf(seed, town, folder);
+  const t = region.layout.towns[town];
+  if (t === undefined) throw new Error(`Seed ${seed} has no town ${town}.`);
+  return [town, t.kind, t.x, t.y, homes.length, ...stampsHeld(homes)].map(String);
+}
+
+/** Whether a child's answer is a line of `n` cells. */
+const isCells = (x: unknown, n: number): x is string[] =>
+  Array.isArray(x) && x.length === n && x.every((cell) => typeof cell === "string");
+
+/** Lines: the headings, then a line of cells for each row, each column as wide as its heading or widest value. */
+function table(heads: readonly string[], cells: readonly (readonly string[])[]): string {
+  const widths = heads.map((name, k) => Math.max(name.length, ...cells.map((row) => row[k]?.length ?? 0)));
   const line = (row: readonly string[]): string => row.map((cell, k) => cell.padStart(widths[k] ?? 0)).join("  ");
-  return [line(COLUMNS.map(([name]) => name)), ...cells.map(line)].join("\n") + "\n";
+  return [line(heads), ...cells.map(line)].join("\n") + "\n";
 }
 
 /** `1-16` and `3` as the seeds they name. */
@@ -294,45 +333,92 @@ const seedsOf = (said: readonly string[]): number[] =>
     return Array.from({ length: to - from + 1 }, (_, k) => from + k);
   });
 
+/**
+ * Asks a child process of this tool for a line of cells for each of some jobs (`args` gives the
+ * child's words for one), `atOnce` at a time; gives the lines in the order of the jobs, leaving out
+ * any that failed, and says each as it ends.
+ */
+async function lines(
+  jobs: readonly number[],
+  args: (job: number) => string[],
+  n: number,
+  atOnce: number,
+  name: (job: number) => string,
+): Promise<string[][]> {
+  const queue = [...jobs];
+  const found = new Map<number, string[]>();
+  const worker = async (): Promise<void> => {
+    const job = queue.shift();
+    if (job === undefined) return;
+    const child = Bun.spawn([process.execPath, import.meta.path, ...args(job)], { stderr: "inherit" });
+    const said: unknown = JSON.parse((await new Response(child.stdout).text()) || "null");
+    if ((await child.exited) === 0 && isCells(said, n)) found.set(job, said);
+    console.log(`${name(job)}: ${found.has(job) ? "surveyed" : "failed"}`);
+    await worker();
+  };
+  await Promise.all(Array.from({ length: Math.min(atOnce, jobs.length) }, worker));
+  return jobs.flatMap((job) => {
+    const cells = found.get(job);
+    return cells === undefined ? [] : [cells];
+  });
+}
+
 /** Surveys the seeds, a process to each, `atOnce` at a time, and writes their facts in the order of the seeds. */
 async function surveyAll(seeds: readonly number[], folder: string, atOnce: number): Promise<boolean> {
   mkdirSync(folder, { recursive: true });
-  const queue = [...seeds];
-  const found = new Map<number, string[]>();
-  const worker = async (): Promise<void> => {
-    const seed = queue.shift();
-    if (seed === undefined) return;
-    const child = Bun.spawn([process.execPath, import.meta.path, "one", String(seed), folder], { stderr: "inherit" });
-    const said: unknown = JSON.parse((await new Response(child.stdout).text()) || "null");
-    if ((await child.exited) === 0 && isCells(said)) found.set(seed, said);
-    console.log(found.has(seed) ? `seed ${seed}: surveyed` : `seed ${seed}: failed`);
-    await worker();
-  };
   const began = performance.now();
-  await Promise.all(Array.from({ length: Math.min(atOnce, seeds.length) }, worker));
-  const all = seeds.flatMap((seed) => {
-    const cells = found.get(seed);
-    return cells === undefined ? [] : [cells];
-  });
-  writeFileSync(join(folder, "facts.txt"), table(all));
+  const all = await lines(
+    seeds,
+    (seed) => ["one", String(seed), folder],
+    FACTS_HEADS.length,
+    atOnce,
+    (seed) => `seed ${seed}`,
+  );
+  writeFileSync(join(folder, "facts.txt"), table(FACTS_HEADS, all));
   console.log(
     `${all.length} of ${seeds.length} seeds surveyed in ${((performance.now() - began) / 1000).toFixed(0)} s into ${folder}`,
   );
   return all.length === seeds.length;
 }
 
+/** Surveys every town of a seed, its base first, then a process to each town, and writes a line for each town. */
+async function surveyTowns(seed: number, folder: string, atOnce: number): Promise<boolean> {
+  mkdirSync(folder, { recursive: true });
+  const began = performance.now();
+  const towns = keptRegion(STARTER, seed, keepingIn(folder), false).layout.towns.map((town) => town.id);
+  const all = await lines(
+    towns,
+    (town) => ["town", String(seed), String(town), folder],
+    TOWN_HEADS.length,
+    atOnce,
+    (town) => `seed ${seed}, town ${town}`,
+  );
+  writeFileSync(join(folder, `towns-${seed}.txt`), table(TOWN_HEADS, all));
+  console.log(
+    `${all.length} of ${towns.length} towns of seed ${seed} surveyed in ${((performance.now() - began) / 1000).toFixed(0)} s into ${folder}`,
+  );
+  return all.length === towns.length;
+}
+
 if (import.meta.main) {
   const { values, positionals } = parseArgs({
     args: process.argv.slice(2),
-    options: { into: { type: "string" }, "at-once": { type: "string" } },
+    options: { into: { type: "string" }, "at-once": { type: "string" }, towns: { type: "string" } },
     allowPositionals: true,
   });
   const [verb, ...rest] = positionals;
   if (verb === "one") console.log(JSON.stringify(cellsOf(survey(Number(rest[0]), rest[1] ?? "."))));
+  else if (verb === "town") console.log(JSON.stringify(townCells(Number(rest[0]), Number(rest[1]), rest[2] ?? ".")));
   else {
     if (values.into === undefined)
       throw new Error("Say where the survey goes: --into <folder>, outside the repository.");
     const atOnce = Number(values["at-once"] ?? Math.max(2, Math.min(8, availableParallelism())));
-    process.exit((await surveyAll(seedsOf(positionals), values.into, atOnce)) ? 0 : 1);
+    const towns = values.towns === undefined ? null : Number(values.towns);
+    if (towns !== null && !Number.isInteger(towns)) throw new Error(`Not a seed: ${values.towns}`);
+    const ok =
+      towns === null
+        ? await surveyAll(seedsOf(positionals), values.into, atOnce)
+        : await surveyTowns(towns, values.into, atOnce);
+    process.exit(ok ? 0 : 1);
   }
 }

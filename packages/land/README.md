@@ -25,7 +25,7 @@ edited: its files are pinned by hashes, and the pins say when anything moved.
 | what is solid on the land; a mover's pace                                       | `src/solid.ts` (`Standing`: what the caller says stands), `src/walk.ts`                                             |
 | the trap and other vehicles; the way home by road                               | `src/vehicles.ts`, `src/byroad.ts`                                                                                  |
 | from where a site may be claimed                                                | `src/claim.ts`                                                                                                      |
-| that the land is the same on every engine                                       | `test/exact.test.ts`                                                                                                |
+| that the land is the same on every engine                                       | `test/exact.test.ts`; in Chromium and Firefox, `test/engines.ts` and `tools/engines.ts`                             |
 | the pins: the land's and the plan's hashes                                      | `test/alone.test.ts` (in every check), `test/land.pins.ts`, `test/plan.pins.ts`                                     |
 | baking the plan's parts; surveying seeds                                        | `tools/bake.ts`, `tools/survey.ts`                                                                                  |
 
@@ -38,6 +38,8 @@ bun run landing                # bakes seed 7's whole plan, then the tests over 
 bun run bake                   # seed 7's whole plan into .cache/plans
 bun run bake -- --seed 3 --into <folder> town-1 stretch-7-7
 bun run survey -- --into <folder outside the repository> 1-16
+bun run survey -- --into <folder outside the repository> --towns 15
+bun run engines                # the land's numbers in Bun, headless Chromium and headless Firefox
 ```
 
 `bun run pins` bakes into the repository's `.cache/plans` (ignored by git) what its tests read of
@@ -45,6 +47,15 @@ seed 7: the waters, the base, both far maps and towns 0 and 1. From nothing that
 on 8 processes here, and the tests 16 more; with the parts kept, the tests alone. A test that needs
 the plan's base or a town is a `*.pins.ts`; one that needs neither is a `*.test.ts` and runs in
 `bun run verify`.
+
+CI runs `bun run pins` in a workflow of its own (`.github/workflows/land.yml`) on a pull request that
+changes this package or `packages/core/src/plane.ts`, keeping `.cache/plans` between runs under the
+code's mark.
+
+`bun run engines` works out the numbers of `test/engines.ts` (seed 7's land alone, the hash
+`test/alone.test.ts` pins, and a seed's waters and the 16 by 16 chunks round its capital) in Bun,
+then in headless Chromium and Firefox from a page built of the same code, and fails where any
+differs. It needs both browsers on the path and is not in CI.
 
 ## The plan's parts
 

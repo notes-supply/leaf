@@ -1,0 +1,49 @@
+name: Land
+
+# The land's pins (packages/land, `bun run pins`): the test region's plan baked, then every test that
+# reads it. A workflow of its own, started only when the land's code changes or Leaf's hashes and
+# noise it is made of (packages/core/src/plane.ts) do, so CI's one job keeps its cap. The parts it
+# bakes are kept between runs under the code's mark (`codeMark`, packages/land/src/cache.ts), which
+# is what a kept part's name is made of: while that is unchanged, a run bakes nothing.
+on:
+  pull_request:
+    paths:
+      - packages/land/**
+      - packages/core/src/plane.ts
+      - .github/workflows/land.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pins:
+    runs-on: ubuntu-24.04
+    # Cold, the bake is most of it (a few minutes on four processors); warm, the tests alone.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        with:
+          version: "2026.10.17"
+          sha256: fe6dd17e68e09682b31d2e7bb7bb755d22636ac1af5d94621e300f2ca9e9fe8a
+          install_args: bun
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Read the code's mark
+        id: mark
+        working-directory: packages/land
+        run: echo "code=$(bun -e 'import { codeMark } from "./src/cache.ts"; console.log(codeMark())')" | tee -a "$GITHUB_OUTPUT"
+      - name: Keep the baked parts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/plans
+          key: land-plans-${{ steps.mark.outputs.code }}
+      - name: Pins
+        working-directory: packages/land
+        run: bun run pins

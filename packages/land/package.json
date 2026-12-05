@@ -12,7 +12,8 @@
     "pins": "bun tools/bake.ts tested && bun test --timeout=600000 ./test/*.pins.ts",
     "landing": "bun tools/bake.ts && bun test --timeout=1800000 ./test/seeds.landing.ts",
     "bake": "bun tools/bake.ts",
-    "survey": "bun tools/survey.ts"
+    "survey": "bun tools/survey.ts",
+    "engines": "bun tools/engines.ts"
   },
   "dependencies": {
     "@sequoia-leaf/core": "workspace:*"
