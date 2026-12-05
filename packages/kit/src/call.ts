@@ -16,12 +16,13 @@
 import type { Page } from "@sequoia-leaf/core";
 
 import { el } from "./dom.ts";
-import { inCall, LAUNCH } from "./launch.ts";
+import { inCall, LAUNCH, platformOf } from "./launch.ts";
 import { noticeCard, pageCard, restart, start, type Where } from "./live.ts";
 import { ask, isRecord, outside } from "./net.ts";
 import { type CallTrouble, callTrouble, watchPage } from "./report.ts";
 import { type Scope, scope } from "./scope.ts";
 import { inTown, tell } from "./shell.ts";
+import { clearDiscordBar } from "./top.ts";
 
 /** How long Discord may take to greet the page before the page says it is waiting for it. */
 const WAITING_AFTER = 3000;
@@ -119,7 +120,7 @@ const leafSays = (body: unknown): string =>
 const said = (what: unknown): string => (what instanceof Error ? `${what.name}: ${what.message}` : String(what));
 
 /** The platform Discord named in the page's address (`desktop`, `mobile`), as the report says it. */
-const platform = (): string => LAUNCH?.params.find(([key]) => key === "platform")?.[1] ?? "none";
+const platform = (): string => platformOf(LAUNCH) ?? "none";
 
 /** Origins `@discord/embedded-app-sdk` accepts RPC messages from, alongside `window.location.origin`. */
 const DISCORD_ORIGINS: ReadonlySet<string> = new Set([
@@ -422,9 +423,11 @@ async function startCall(page: Page, force: boolean): Promise<{ refused: Refused
  * Where the game is (`start()`), with the page watched (`watchPage`, once the player is signed in, so
  * that what it reports is theirs); on the page Discord frames, once Discord has signed the player
  * in. Null where the page's card says why Leaf will not open in the call. Try again signs in again
- * in place where it can, and otherwise loads the page again.
+ * in place where it can, and otherwise loads the page again. In a call the page first keeps its top
+ * clear of Discord's bar (`top.ts`).
  */
 export async function openLeaf(page: Page): Promise<Where | null> {
+  clearDiscordBar();
   let { refused, where } = callTop() ? await startCall(page, false) : { refused: null, where: await start() };
   // A reused frame session that ended or switched accounts before `/v1/game/me` falls back once to a fresh Discord exchange.
   if (held.reused && callSignedOut(where)) {

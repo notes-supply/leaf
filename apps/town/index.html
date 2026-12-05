@@ -12,7 +12,7 @@
       /* Only where the town puts things; how they look is the kit's. */
       :root {
         --edge: max(calc(var(--u) * 4), env(safe-area-inset-left), env(safe-area-inset-right));
-        --top: max(calc(var(--u) * 4), env(safe-area-inset-top));
+        --top: max(calc(var(--u) * 4), var(--k-safe-top));
         --bottom: max(calc(var(--u) * 4), env(safe-area-inset-bottom));
         /* The dock: a slot's side, and how tall the whole plank stands off the bottom. */
         --slot: min(calc(var(--u) * 21), calc((100vw - var(--u) * 28) / 10));

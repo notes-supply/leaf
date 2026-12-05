@@ -2001,6 +2001,32 @@ button.k-cap.waiting {
   }
 }
 
+/* ---------- in a Discord call (`top.ts`): the top of the screen, clear of Discord's bar ---------- */
+
+/*
+ * How far down the top of the screen is covered, which each page's `--top` starts below: by
+ * Discord's bar in a call, as Discord says (`--discord-safe-area-inset-top`, from its mobile guide
+ * for Activities, with the device's own inset as the fallback, as the guide shows it), and by the
+ * device (a notch) out of one. Discord sets that variable on the page it frames, and a game in the
+ * town's frame takes the town's (`top.ts`). Out of Discord nothing sets it, so this is
+ * `env(safe-area-inset-top)`, as `--top` always had it.
+ */
+:root {
+  --k-safe-top: var(--discord-safe-area-inset-top, env(safe-area-inset-top));
+  /*
+   * Our own floor for the top, in Discord's phone app (`platform=mobile`) at a phone's width: not
+   * Discord's word. Discord's documents give no height for its bar, nor say whether its variable
+   * takes it in, and it has been seen to set none until the phone turns: 48px is the top it gave
+   * when it did (github.com/discord/embedded-app-sdk/issues/304).
+   */
+  --k-call-bar: 48px;
+}
+@media (max-width: 760px) {
+  :root[data-call="mobile"] {
+    --k-safe-top: max(var(--discord-safe-area-inset-top, env(safe-area-inset-top)), var(--k-call-bar));
+  }
+}
+
 /* ---------- in a Discord call (`call.ts`): Discord's small picture of it ---------- */
 
 /*

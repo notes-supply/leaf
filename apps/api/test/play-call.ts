@@ -14,6 +14,9 @@
  * opens a launch in it, and Discord's API says so when Leaf asks who is in it (with the bot's token).
  * Discord's phone app frames Leaf from a page with no origin of its own: the same page, fetched and
  * opened as a `data:` address, does that too (it names Leaf's address in full when it has no origin).
+ * `&platform=mobile` says Leaf is in Discord's phone app (`desktop` without it), and `&top=48px` has
+ * the page put Discord's top inset on Leaf's page as it loads (`--discord-safe-area-inset-top`, as
+ * Discord's mobile guide names it; not from a `data:` address, which may not reach into Leaf's).
  * The backend is the tests' stand-in: it says the Discord account `linden` plays on Linden's Minecraft
  * account, a captain's, as a member who linked theirs on the website, so `?as=linden` signs in as that
  * account's player with its rank; anyone else has none linked, and plays as a guest asked to link one.
@@ -97,7 +100,11 @@ const leaf = window.origin === "null" ? "${origin}" : "";
 const to = window.origin === "null" ? "*" : window.origin;
 frame.src = leaf + "/?" + new URLSearchParams({
   instance_id: query.get("instance") || "i-1-gc-1-1", location_id: "gc-1-1", launch_id: "1",
-  channel_id: "1", guild_id: "1", frame_id: "f-" + as, platform: "desktop",
+  channel_id: "1", guild_id: "1", frame_id: "f-" + as, platform: query.get("platform") || "desktop",
+});
+const inset = query.get("top");
+if (inset && window.origin !== "null") frame.addEventListener("load", () => {
+  frame.contentDocument.documentElement.style.setProperty("--discord-safe-area-inset-top", inset);
 });
 const said = (window.said = []);
 const opened = (window.opened = []);
