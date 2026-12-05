@@ -1,0 +1,489 @@
+{
+  "text": "{\"v\":18,\"land\":{\"w\":112,\"h\":84,\"x\":48,\"y\":36},\"seed\":5,\"tick\":50,\"charge\":0,\"at\":0,\"till\":0,\"bank\":12,\"told\":63,\"away\":{\"seconds\":900,\"coins\":12,\"made\":{\"plank\":40}},\"seen\":{\"tick\":50,\"till\":0,\"depot\":{\"plank\":25}},\"plots\":[\"yard\",\"meadow\",\"workings\"],\"felled\":[6438],\"clearing\":{\"plot\":\"flats\",\"start\":\"case-6\",\"want\":{\"kit\":450,\"beacon\":225},\"filled\":{\"kit\":1}},\"cleared\":[\"workings\"],\"begun\":2,\"smog\":{\"hollow\":[40,7],\"grove\":[12,7]},\"launches\":{\"ever\":{\"any\":2,\"dish\":1},\"spent\":{\"any\":1},\"levels\":{\"roots\":1}},\"done\":[\"planks\",\"ingots\",\"tools\",\"gears\",\"boiler\",\"crates\",\"culvert\",\"signs\",\"banners\",\"stew\",\"chain\",\"drawing\",\"rakes\",\"windows\",\"shells\",\"hall\",\"rollers\",\"wax\",\"oilpress\",\"workshop\",\"flywheel\",\"tooling\",\"sorter\",\"planchest\",\"carttrack\",\"nightshift\",\"upgrading\",\"brassfolio\",\"lanterns\",\"flags\",\"longculvert\",\"secondcart\",\"shelves\",\"kits\",\"roadmill\",\"rollcall\",\"tooling3\",\"flywheel2\",\"nightshift2\",\"studydesk\",\"waysin\",\"pipework\",\"fireworks\",\"roadridge\",\"market\",\"lenses\",\"roadcamp\",\"clockmaking\",\"observatory\",\"orreryplans\",\"sky\",\"nightshift3\",\"wholeyard\",\"longreach\",\"gearedlines\",\"brassfittings\",\"felling\",\"launch\",\"starfolio\",\"gatherer4\",\"lines4\",\"deepculvert\",\"widemouths\"],\"hand\":\"survey\",\"queue\":[\"stakes\"],\"line\":[],\"got\":{\"survey\":{\"tool\":1}},\"board\":[{\"id\":0,\"title\":\"Engines for the Treasury\",\"from\":\"The Treasury\",\"line\":\"The vault's winch gave out again. Cinfy has been looking at it and sighing.\",\"want\":{\"engine\":155},\"pay\":5220,\"filled\":{\"engine\":1},\"starts\":50},{\"id\":1,\"title\":\"Gears for the quest board\",\"from\":\"The quest board\",\"line\":\"The board's little crank fell off and the quests are stuck at the top.\",\"want\":{\"gear\":290},\"pay\":3725,\"filled\":{},\"starts\":50},{\"id\":2,\"title\":\"Banner poles and tools for Tindra\",\"from\":\"Tindra\",\"line\":\"Tindra wants a pole by her stall. For a banner. A small one. With a moth on it.\",\"want\":{\"tool\":250,\"pole\":95},\"pay\":7270,\"filled\":{},\"starts\":50},{\"id\":3,\"title\":\"Frames for the market stalls\",\"from\":\"The market stalls\",\"line\":\"New stalls for market day. The old ones have been leaning on each other.\",\"want\":{\"frame\":370},\"pay\":4220,\"filled\":{},\"starts\":50},{\"id\":4,\"title\":\"Engines for the Treasury\",\"from\":\"The Treasury\",\"line\":\"The vault's winch gave out again. Cinfy has been looking at it and sighing.\",\"want\":{\"engine\":175},\"pay\":5965,\"filled\":{},\"starts\":50}],\"serial\":5,\"handed\":0,\"swapAt\":0,\"boardBack\":1,\"depot\":{\"plank\":25},\"sold\":0,\"paid\":0,\"cells\":\"DsYiwAaDgEgIAICASAilBbGASARnj8AgBjgAgIBYAwIAhYAgAgCDRAwMAIiCAgEGAQCHgCEK/wD/ACICh4AhBhvEAoLaCAEAAQMGBgGDUgIGAQgBDAwBhSACB4uABAk=\",\"blueprints\":[\"AAAAgAgAAQCACAACAIAI\",{\"whole\":\"ADYngAgANyeACAE9LYMEDzUuUDgGADYuiAMCBTcuEAIDOC5ADAg5LiAHOi4UAvoCMjFABgM0MUAMBTYxAAs+MQA=\"},\"DwAAUDgGAAEAiAMCBQIAEAIDAwBADAgEACAHBQAUAvo=\",null],\"history\":[\"B2Nhc2UtMzkAAO37i6IAAYABAdUojwkGGA==\",\"B2Nhc2UtNDIAAF6/0ZkAAYABAdUojwkGOA==\",\"B2Nhc2UtNDMAAO37i6IAAYABAdUojwkGGA==\"],\"stamp\":\"19dcf2cb942854.sh17z3\"}",
+  "read": {
+    "coins": { "till": 0, "bank": 12, "paid": 0, "sold": 0, "handed": 0, "serial": 5 },
+    "told": 63,
+    "depot": [["plank", 25]],
+    "seen": { "tick": 50, "till": 0, "depot": [["plank", 25]] },
+    "plots": ["yard", "meadow", "workings"],
+    "cleared": ["workings"],
+    "clearing": {
+      "plot": "flats",
+      "start": "case-6",
+      "want": [
+        ["beacon", 225],
+        ["kit", 450]
+      ],
+      "filled": [["kit", 1]]
+    },
+    "begun": 2,
+    "smog": [
+      ["hollow", 40, 7],
+      ["grove", 12, 7]
+    ],
+    "felled": [[6, 21]],
+    "spare": [["belt", 9]],
+    "goals": {
+      "done": [
+        "planks",
+        "ingots",
+        "tools",
+        "gears",
+        "boiler",
+        "crates",
+        "culvert",
+        "signs",
+        "banners",
+        "stew",
+        "chain",
+        "drawing",
+        "rakes",
+        "windows",
+        "shells",
+        "hall",
+        "rollers",
+        "wax",
+        "oilpress",
+        "workshop",
+        "flywheel",
+        "tooling",
+        "sorter",
+        "planchest",
+        "carttrack",
+        "nightshift",
+        "upgrading",
+        "brassfolio",
+        "lanterns",
+        "flags",
+        "longculvert",
+        "secondcart",
+        "shelves",
+        "kits",
+        "roadmill",
+        "rollcall",
+        "tooling3",
+        "flywheel2",
+        "nightshift2",
+        "studydesk",
+        "waysin",
+        "pipework",
+        "fireworks",
+        "roadridge",
+        "market",
+        "lenses",
+        "roadcamp",
+        "clockmaking",
+        "observatory",
+        "orreryplans",
+        "sky",
+        "nightshift3",
+        "wholeyard",
+        "longreach",
+        "gearedlines",
+        "brassfittings",
+        "felling",
+        "launch",
+        "starfolio",
+        "gatherer4",
+        "lines4",
+        "deepculvert",
+        "widemouths"
+      ],
+      "hand": "survey",
+      "queue": ["stakes"],
+      "line": []
+    },
+    "got": [["survey", [["tool", 1]]]],
+    "board": {
+      "orders": [
+        [
+          0,
+          "Engines for the Treasury",
+          "The Treasury",
+          "The vault's winch gave out again. Cinfy has been looking at it and sighing.",
+          5220,
+          50,
+          [["engine", 155]],
+          [["engine", 1]]
+        ],
+        [
+          1,
+          "Gears for the quest board",
+          "The quest board",
+          "The board's little crank fell off and the quests are stuck at the top.",
+          3725,
+          50,
+          [["gear", 290]],
+          []
+        ],
+        [
+          2,
+          "Banner poles and tools for Tindra",
+          "Tindra",
+          "Tindra wants a pole by her stall. For a banner. A small one. With a moth on it.",
+          7270,
+          50,
+          [
+            ["pole", 95],
+            ["tool", 250]
+          ],
+          []
+        ],
+        [
+          3,
+          "Frames for the market stalls",
+          "The market stalls",
+          "New stalls for market day. The old ones have been leaning on each other.",
+          4220,
+          50,
+          [["frame", 370]],
+          []
+        ],
+        [
+          4,
+          "Engines for the Treasury",
+          "The Treasury",
+          "The vault's winch gave out again. Cinfy has been looking at it and sighing.",
+          5965,
+          50,
+          [["engine", 175]],
+          []
+        ]
+      ],
+      "swapAt": 0,
+      "back": 1
+    },
+    "blueprints": {
+      "open": 4,
+      "kept": [
+        [
+          0,
+          [
+            false,
+            [
+              [
+                ["belt", 0, 0, 0, 0, null],
+                [true, 0, 0, 0, 0, 8]
+              ],
+              [
+                ["belt", 1, 0, 0, 0, null],
+                [true, 0, 0, 0, 0, 8]
+              ],
+              [
+                ["belt", 2, 0, 0, 0, null],
+                [true, 0, 0, 0, 0, 8]
+              ]
+            ]
+          ]
+        ],
+        [
+          1,
+          [
+            true,
+            [
+              [
+                ["belt", 6, 3, 0, 0, null],
+                [true, 0, 0, 0, 0, 8]
+              ],
+              [
+                ["belt", 7, 3, 0, 0, null],
+                [true, 0, 0, 0, 0, 8]
+              ],
+              [
+                ["gatherer", 13, 9, 3, 0, null],
+                [true, 0, 0, 0, 0, 4]
+              ],
+              [
+                ["sorter", 5, 10, 0, 0, "plank"],
+                [true, 0, 0, 2, 1, 1]
+              ],
+              [
+                ["belt", 6, 10, 0, 0, null],
+                [true, 3, 0, 0, 0, 2]
+              ],
+              [
+                ["splitter", 7, 10, 0, 0, null],
+                [true, 0, 2, 0, 0, 1]
+              ],
+              [
+                ["bench", 8, 10, 0, 0, "tool"],
+                [true, 0, 0, 0, 0, 1]
+              ],
+              [
+                ["crate", 9, 10, 0, 0, null],
+                [false, 0, 0, 0, 0, 1]
+              ],
+              [
+                ["tunnel", 10, 10, 0, 2, null],
+                [true, 0, 2, 2, 7, 1]
+              ],
+              [
+                ["mill", 2, 13, 0, 0, "plank"],
+                [true, 0, 0, 0, 0, 1]
+              ],
+              [
+                ["bench", 4, 13, 0, 0, "tool"],
+                [true, 0, 0, 0, 0, 1]
+              ],
+              [
+                ["splitter", 6, 13, 0, 0, null],
+                [true, 0, 0, 0, 0, 1]
+              ],
+              [
+                ["boiler", 14, 13, 0, 0, null],
+                [true, 0, 0, 0, 0, 1]
+              ]
+            ]
+          ]
+        ],
+        [
+          2,
+          [
+            false,
+            [
+              [
+                ["sorter", 0, 0, 0, 0, "plank"],
+                [true, 0, 0, 2, 1, 1]
+              ],
+              [
+                ["belt", 1, 0, 0, 0, null],
+                [true, 3, 0, 0, 0, 2]
+              ],
+              [
+                ["splitter", 2, 0, 0, 0, null],
+                [true, 0, 2, 0, 0, 1]
+              ],
+              [
+                ["bench", 3, 0, 0, 0, "tool"],
+                [true, 0, 0, 0, 0, 1]
+              ],
+              [
+                ["crate", 4, 0, 0, 0, null],
+                [false, 0, 0, 0, 0, 1]
+              ],
+              [
+                ["tunnel", 5, 0, 0, 2, null],
+                [true, 0, 2, 2, 7, 1]
+              ]
+            ]
+          ]
+        ]
+      ]
+    },
+    "away": { "seconds": 900, "coins": 12, "made": [["plank", 40]] },
+    "pieces": [
+      {
+        "at": [6, 3],
+        "kind": "belt",
+        "set": [0, 8, 0, 0, 0, 0, 0, null],
+        "free": 1,
+        "span": 0,
+        "carries": ["plank", 1.6666666666666667],
+        "holds": null,
+        "under": null
+      },
+      {
+        "at": [7, 3],
+        "kind": "belt",
+        "set": [0, 8, 0, 0, 0, 0, 0, null],
+        "free": 1,
+        "span": 0,
+        "carries": [null, 0],
+        "holds": null,
+        "under": null
+      },
+      {
+        "at": [13, 9],
+        "kind": "gatherer",
+        "set": [3, 4, 0, 0, 0, 0, 0, null],
+        "free": 1,
+        "span": 0,
+        "carries": [null, 0],
+        "holds": {
+          "out": null,
+          "also": null,
+          "more": 0,
+          "making": null,
+          "work": 0,
+          "mix": 0,
+          "quarter": 0,
+          "open": 1,
+          "fuel": 0,
+          "stock": []
+        },
+        "under": null
+      },
+      {
+        "at": [5, 10],
+        "kind": "sorter",
+        "set": [0, 1, 0, 0, 0, 3, 1, "plank"],
+        "free": 0,
+        "span": 0,
+        "carries": [null, 0],
+        "holds": null,
+        "under": null
+      },
+      {
+        "at": [6, 10],
+        "kind": "belt",
+        "set": [0, 2, 3, 0, 0, 0, 0, null],
+        "free": 1,
+        "span": 0,
+        "carries": [null, 0],
+        "holds": null,
+        "under": null
+      },
+      {
+        "at": [7, 10],
+        "kind": "splitter",
+        "set": [0, 1, 0, 0, 2, 0, 0, null],
+        "free": 0,
+        "span": 0,
+        "carries": [null, 0],
+        "holds": null,
+        "under": null
+      },
+      {
+        "at": [8, 10],
+        "kind": "bench",
+        "set": [0, 1, 0, 0, 0, 0, 0, "tool"],
+        "free": 0,
+        "span": 0,
+        "carries": [null, 0],
+        "holds": {
+          "out": "tool",
+          "also": null,
+          "more": 0,
+          "making": null,
+          "work": 0,
+          "mix": 0,
+          "quarter": 0,
+          "open": 1,
+          "fuel": 0,
+          "stock": []
+        },
+        "under": null
+      },
+      {
+        "at": [9, 10],
+        "kind": "crate",
+        "set": [0, 0, 0, 0, 0, 0, 0, null],
+        "free": 0,
+        "span": 0,
+        "carries": [null, 0],
+        "holds": {
+          "out": null,
+          "also": null,
+          "more": 0,
+          "making": null,
+          "work": 0,
+          "mix": 0,
+          "quarter": 0,
+          "open": 0,
+          "fuel": 0,
+          "stock": [["plank", 1]]
+        },
+        "under": null
+      },
+      {
+        "at": [10, 10],
+        "kind": "tunnel",
+        "set": [0, 1, 0, 0, 2, 0, 1, null],
+        "free": 0,
+        "span": 2,
+        "carries": [null, 0],
+        "holds": null,
+        "under": [
+          [null, null],
+          [0, 0]
+        ]
+      },
+      {
+        "at": [13, 10],
+        "kind": "tunnel",
+        "set": [0, 1, 0, 0, 3, 3, 0, null],
+        "free": 0,
+        "span": -2,
+        "carries": [null, 0],
+        "holds": null,
+        "under": null
+      },
+      {
+        "at": [2, 13],
+        "kind": "mill",
+        "set": [0, 1, 0, 0, 0, 0, 0, "plank"],
+        "free": 1,
+        "span": 0,
+        "carries": [null, 0],
+        "holds": {
+          "out": null,
+          "also": null,
+          "more": 0,
+          "making": "plank",
+          "work": 3,
+          "mix": 0,
+          "quarter": 0,
+          "open": 1,
+          "fuel": 0,
+          "stock": [["deadfall", 1]]
+        },
+        "under": null
+      },
+      {
+        "at": [4, 13],
+        "kind": "bench",
+        "set": [0, 1, 0, 0, 0, 0, 0, "tool"],
+        "free": 0,
+        "span": 0,
+        "carries": [null, 0],
+        "holds": {
+          "out": null,
+          "also": null,
+          "more": 0,
+          "making": "tool",
+          "work": 0,
+          "mix": 0,
+          "quarter": 0,
+          "open": 1,
+          "fuel": 0,
+          "stock": [
+            ["ingot", 1],
+            ["plank", 1]
+          ]
+        },
+        "under": null
+      },
+      {
+        "at": [6, 13],
+        "kind": "splitter",
+        "set": [0, 1, 0, 2, 0, 0, 0, null],
+        "free": 0,
+        "span": 0,
+        "carries": [null, 0],
+        "holds": null,
+        "under": null
+      },
+      {
+        "at": [14, 13],
+        "kind": "boiler",
+        "set": [0, 0, 0, 0, 0, 0, 0, null],
+        "free": 0,
+        "span": 0,
+        "carries": [null, 0],
+        "holds": {
+          "out": null,
+          "also": null,
+          "more": 0,
+          "making": null,
+          "work": 0,
+          "mix": 0,
+          "quarter": 0,
+          "open": 1,
+          "fuel": 9,
+          "stock": []
+        },
+        "under": null
+      }
+    ]
+  }
+}

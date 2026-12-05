@@ -544,7 +544,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
     // What is wrong and what to do about it comes first; the numbers are under it.
     blocks: [
       ...spareBlocks(m),
-      ...(own?.blocks?.(p) ?? []),
+      ...(own?.blocks?.(p, hands) ?? []),
       ...(advice ? [{ body: advice }] : []),
       ...(p.flow ? [{ body: flowNode(art, p.flow) }] : []),
       ...lines(p.numbers),

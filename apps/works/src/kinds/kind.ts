@@ -97,7 +97,8 @@ export interface Standing {
   readonly actions?: (art: Art, p: StandingPrint, hands: Hands) => Action[];
   /** Its buttons after Empty, before those every piece has (Raise, Rotate, ...): for the depot, in place of those. */
   readonly more?: (art: Art, p: StandingPrint, hands: Hands) => Action[];
-  readonly blocks?: (p: StandingPrint) => Block[];
+  /** Its blocks; with `hands`, any that set something on it (a sorter's choice of what goes to its side). */
+  readonly blocks?: (p: StandingPrint, hands?: Hands) => Block[];
   /** What it says of itself under its name while nothing is wrong, where its rules' line would say what every belt says. */
   readonly said?: (p: StandingPrint) => string;
   /** Its pace now, in place of its kind's flat-out one (`KindPage.pace`) of the same name: a piece whose rows say a rate the rules' `rateOf` gives. */

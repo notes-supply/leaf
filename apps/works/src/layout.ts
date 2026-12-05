@@ -90,7 +90,7 @@ export const pylonTop = (x: number, y: number, tall: boolean): Pt => ({
   y: (y + 1) * TILE - (tall ? 33 : 25),
 });
 
-export { keepsRight, sendsRight, sortSide } from "./kinds/sorter.ts";
+export { sendsAllBut, sendsRight, sortSide, sortsOtherwise } from "./kinds/sorter.ts";
 
 /** Row slice bounds for row-indexed layout tile arrays (`beltRows`, `standRows`, `waterRows`). */
 export const rowStart = (rows: Int32Array, ty: number): number => rows[ty] ?? 0;

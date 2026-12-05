@@ -1224,6 +1224,20 @@
       .board-tier > .k-tabs {
         flex: 1;
       }
+      /*
+       * A sorter's choice of what goes out of its side: side by side where both fit, else one over the
+       * other, and on a narrow card a choice's words on two lines, each a whole line high.
+       */
+      .sorter-mode > .k-tabs {
+        flex-wrap: wrap;
+      }
+      .sorter-mode > .k-tabs > .k-btn,
+      .sorter-mode > .k-tabs > .k-btn:active {
+        flex: 1 1 auto;
+        white-space: normal;
+        text-wrap: balance;
+        line-height: var(--t-m);
+      }
       /* Research, as the small tree it is: each row a piece of it, the later hanging off the earlier. */
       .branch {
         display: flex;

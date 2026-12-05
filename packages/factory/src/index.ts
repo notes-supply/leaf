@@ -50,13 +50,14 @@ export {
   MOUTHS,
   namesOf,
   PLACED,
+  SORT_BUT,
   TRANSPORT,
   VERSION,
   vouch,
 } from "./codec.ts";
 export { type KeptOrder, keptOrder, orderOf } from "./keptboard.ts";
 export { type KeptBlueprint, type KeptPrint } from "./prints.ts";
-export { gradePast, type KeptNames, knownAt10, knownHere, pastTen, WIDER } from "./named.ts";
+export { gradePast, type KeptNames, knownAt10, knownHere, needsSortBut, pastTen, WIDER } from "./named.ts";
 export * from "./game.ts";
 export { UNDO_BYTES, UNDO_ENTRY, UNDO_MOST } from "./history.ts";
 export * from "./land.ts";
@@ -78,6 +79,7 @@ export { type KindGives, type KindPower, type PowerSummary, powerSummary } from 
 export * from "./tiles.ts";
 export {
   ahead,
+  ALL_BUT,
   carries,
   closedWays,
   type Kit,
@@ -87,6 +89,8 @@ export {
   type Power,
   power,
   rewire,
+  sortedWay,
+  sortsAllBut,
   sortWay,
   takes,
   takesTurns,

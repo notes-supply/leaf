@@ -1,0 +1,18 @@
+{
+  "id": "works-sorter-all-but",
+  "at": "2026-12-05T18:47Z",
+  "title": "The Works: sort everything except one item",
+  "lines": ["A sorter can now send everything except its item out of its side.", "Its item goes straight on instead."],
+  "more": [
+    {
+      "head": "How it works",
+      "points": [
+        "Click or tap a sorter, then pick what goes out of its side: Only this item, or Everything except this item.",
+        "Sorters you already have stay set to Only this item.",
+        "A sorter set to everything except its item shows a red line through the item on its board.",
+        "A sorter with no item set still works like a belt.",
+        "Blueprints and copies keep the setting, and Undo can change it back."
+      ]
+    }
+  ]
+}

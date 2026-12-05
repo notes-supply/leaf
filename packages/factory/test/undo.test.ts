@@ -75,6 +75,7 @@ const UNDONE: ReadonlySet<string> = new Set([
   "turn",
   "paint",
   "side",
+  "sortBut",
   "way",
   "first",
   "wayIn",

@@ -396,6 +396,13 @@ export function setSide(y: Yard, x: number, z: number, toRight: boolean): boolea
   return s !== null;
 }
 
+/** Sets a sorter to send everything but the thing it is set to to its side, or only that thing. Says whether there was a sorter. */
+export function setSortBut(y: Yard, x: number, z: number, on: boolean): boolean {
+  const s = setter(y, x, z, "but");
+  s?.set(KIT, y, s.i, on);
+  return s !== null;
+}
+
 /** Empties what a machine, crate or boiler holds, all of it or one kind of thing. Says how many went. */
 export function tipOut(y: Yard, x: number, z: number, only: Item | null = null): number {
   const t = at(y, x, z);

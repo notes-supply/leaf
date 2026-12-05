@@ -304,7 +304,15 @@ a yard back.
 - **The cart stop** (`stop`): takes things in from any side, and each has reached the depot at once.
   A yard may stand as many as it has unlocked.
 - **The sorter** (`sorter`): takes things in from behind; the one thing it is set to (`sort`) goes out
-  to its left, everything else ahead. With nothing set it is a belt.
+  to its left, or once flipped (`side`) to its right, everything else ahead. Set to everything but
+  (`sortBut`), the other way round: that thing goes ahead, and everything else out of its side. With
+  nothing set it is a belt, whatever it is set to send. One rule says the way each thing goes
+  (`sortedWay`), for the tick, the plumbing and the page alike. Its side is kept as a way put first,
+  and everything but as its first way in (`ins`, `ALL_BUT`), in the ways' byte a sorter always had,
+  so blueprints, their codes, copies, plans of the whole yard, Undo and the check carry it as they
+  were. A yard keeping one set to everything but anywhere (standing, in a blueprint or a plan, or in
+  Undo) is kept as version 18 (`SORT_BUT`), which a Leaf of version 17, which would read it as sending
+  only its thing, leaves as a newer Leaf's; every other yard is kept byte for byte as before.
 - **A way put first** (`first`, once the yard has unlocked it): a splitter may put one of its open
   ways out first. What it carries goes that way whenever the tile there takes it, and only otherwise
   to its other open ways, in the turn it keeps. Shutting that way puts none first. Who hands to whom

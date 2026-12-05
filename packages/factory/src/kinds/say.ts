@@ -181,8 +181,19 @@ function refusedBy(k: Kit, y: Yard, i: number, n: Item, also: boolean): string |
   return null;
 }
 
-/** Why a thing held ready (with `also`, a by-product) has nowhere to go, in words: what stands ahead never takes it, or nothing does. */
-export function nowhere(k: Kit, y: Yard, i: number, n: Item, also = false): string {
+/**
+ * Why a thing held ready (with `also`, a by-product) has nowhere to go, in words: what stands ahead
+ * never takes it, or nothing does. `closed` is the ways shut or turned in, a splitter's own; a sorter
+ * says it has none, as its bit in `ins` turns no way in.
+ */
+export function nowhere(
+  k: Kit,
+  y: Yard,
+  i: number,
+  n: Item,
+  also = false,
+  closed = (y.shut[i] ?? 0) | (y.ins[i] ?? 0),
+): string {
   const refused = refusedBy(k, y, i, n, also);
   if (refused !== null) return refused;
   if (sendings(k, y, i, n, also).some(({ to }) => fullAndShut(k, y, to)))
@@ -190,7 +201,6 @@ export function nowhere(k: Kit, y: Yard, i: number, n: Item, also = false): stri
   if (takenAhead(k, y, i, n, also) === "never") return `The piece it points at does not take ${many(k, n)}.`;
   // Only a splitter has ways to shut, or to take things in by.
   const shut = y.shut[i] ?? 0;
-  const closed = shut | (y.ins[i] ?? 0);
   const why =
     closed === 7
       ? shut === 7
