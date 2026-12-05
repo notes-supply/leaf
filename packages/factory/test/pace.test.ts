@@ -357,14 +357,14 @@ describe("the plots the player buys", () => {
     for (let more = true; more;) {
       const p = y.land.plots.find((q) => q.ring === 1 && F.plotState(y, q.plot).state === "for sale");
       more = p !== undefined;
-      if (p) bought(y, F.plotName(p.plot));
+      if (p) bought(y, F.plotName(F.LAND, p.plot));
     }
     // The second ring is for sale round the nine plots, and none of it is cleared: nothing to buy.
     expect(y.land.plots.some((p) => F.plotState(y, p.plot).state === "for sale")).toBe(true);
     expect(toBuy(y, [])).toEqual([]);
     clearedFor(y, "workings");
     clearedFor(y, "flats");
-    const cheap = [F.plot("workings"), F.plot("flats")].toSorted(
+    const cheap = [F.plotOn(F.LAND, "workings"), F.plotOn(F.LAND, "flats")].toSorted(
       (a, b) => F.plotPrice(y, a) - F.plotPrice(y, b) || a - b,
     );
     expect(toBuy(y, [])).toEqual(cheap);

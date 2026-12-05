@@ -1,6 +1,6 @@
 /**
  * Clearing a plot: every plot past the first ring is cleared before it is bought, with goods the
- * yard delivers to the depot (`PlotInfo.clearing`, `CLEARING`). A yard clears one plot at a time
+ * yard delivers to the depot (`Plotted.clearing`). A yard clears one plot at a time
  * (`Yard.clearing`), taken on from a plot for sale that touches its land; the depot gives to it after
  * the node in hand and before the side orders (`orders.ts`). Handed over once it has all it wants,
  * the plot is cleared for good (`Yard.cleared`), and only then is it bought, with Coins, at its price
@@ -12,20 +12,23 @@ import { num } from "@sequoia-leaf/core";
 
 import { plotState } from "./build.ts";
 import { isFilled } from "./orders.ts";
-import { ALL_ITEMS, CLEARING, ITEM_INFO, type Plot } from "./tables.ts";
+import { ALL_ITEMS, ITEM_INFO, type Plot } from "./tables.ts";
 import { counts, type Yard } from "./yard.ts";
 
 /** Where a plot's clearing stands: none is needed, it is still to clear, it is being cleared, or it is cleared. */
 export type ClearingState = "none" | "to clear" | "clearing" | "cleared";
 
 export function clearingState(y: Yard, p: Plot): ClearingState {
-  if (!CLEARING[p]) return "none";
+  if (!clearingOf(y, p)) return "none";
   if (y.cleared.includes(p)) return "cleared";
   return y.clearing?.plot === p ? "clearing" : "to clear";
 }
 
+/** What a plot asks to have delivered before it is bought (`Plotted.clearing`): null for one Coins alone buy. */
+const clearingOf = (y: Yard, p: Plot): Float64Array | null => y.land.plots[p]?.clearing ?? null;
+
 /** A plot's name on the yard's land. */
-const nameOf = (y: Yard, p: Plot): string => y.land.plots.find((q) => q.plot === p)?.name ?? "That plot";
+const nameOf = (y: Yard, p: Plot): string => y.land.plots[p]?.name ?? "That plot";
 
 /** Goods by how many, in words: "600 lanterns and 900 pipes". */
 export function goodsText(want: Float64Array): string {
@@ -59,7 +62,7 @@ export const isStart = (v: unknown): v is string => typeof v === "string" && /^#
  * (`Yard.begun`). Says whether it could.
  */
 export function takeClearing(y: Yard, p: Plot, id: string): boolean {
-  const want = CLEARING[p];
+  const want = clearingOf(y, p);
   if (!want || clearRefusal(y, p) !== null) return false;
   y.begun += 1;
   const start = id === "" ? `#${y.begun}` : id;
@@ -69,7 +72,7 @@ export function takeClearing(y: Yard, p: Plot, id: string): boolean {
 
 /** What a plot's clearing asks for: the clearing being done's own, kept from when it began; else the table's now. */
 export const clearingWant = (y: Yard, p: Plot): Float64Array | null =>
-  y.clearing?.plot === p ? y.clearing.want : (CLEARING[p] ?? null);
+  y.clearing?.plot === p ? y.clearing.want : clearingOf(y, p);
 
 /**
  * Why a command for the clearing on plot `p` named `start` cannot be done to the clearing being done

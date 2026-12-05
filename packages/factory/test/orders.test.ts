@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
-import { give, must } from "./yards.ts";
+import { give, must, walked } from "./yards.ts";
 
 /** Fills an order by hand. */
 const fill = (o: F.Standing): void => {
@@ -100,7 +100,7 @@ describe("what the board asks for", () => {
   test("beacons, clockwork crabs and orreries, once a project that wants them is done or in hand", () => {
     const y = F.create({ seed: 7, tier: 5 });
     // Every plot owned, so that everything those are made of lies in the yard.
-    y.plots = F.PLOT_IDS.flatMap((id) => F.plotNamed(id) ?? []);
+    y.plots = walked(F.LAND).map((p) => p.plot);
     const may = new Set(F.askable(y).map((k) => F.itemName(k)));
     for (const k of ["beacon", "crab", "orrery", "clock", "spyglass", "pipe", "firework"] as const)
       expect(may.has(k)).toBe(true);
@@ -113,7 +113,7 @@ describe("what the board asks for", () => {
   test("folios, once research is known, each with a line of its own; no order is left without one", () => {
     const y = F.create({ seed: 7, tier: 4 });
     // Every plot owned, so that what a Brass folio is made of lies in the yard.
-    y.plots = F.PLOT_IDS.flatMap((id) => F.plotNamed(id) ?? []);
+    y.plots = walked(F.LAND).map((p) => p.plot);
     const orders = Array.from({ length: 400 }, () => F.fresh(y, 11));
     expect(orders.some((o) => (o.want[F.item("brass")] ?? 0) > 0)).toBe(true);
     expect(orders.filter((o) => o.line === "").map((o) => o.title)).toEqual([]);
@@ -123,7 +123,7 @@ describe("what the board asks for", () => {
   test("from tier 4, standing orders drop single-machine step 1 clutter and scale payout sharply with tier", () => {
     const pays = [3, 4, 5, 6, 7, 8].map((tier) => {
       const y = F.create({ seed: 7, tier });
-      y.plots = F.PLOT_IDS.flatMap((id) => F.plotNamed(id) ?? []);
+      y.plots = walked(F.LAND).map((p) => p.plot);
       const orders = Array.from({ length: 120 }, () => F.fresh(y, 13));
       if (tier >= 4) {
         const shallow = orders.flatMap((o) =>
@@ -143,7 +143,7 @@ describe("what the board asks for", () => {
 /** A yard at a tier with every plot owned, so that everything its goals open lies in the yard. */
 const everywhere = (tier: number, seed = 7): F.Yard => {
   const y = F.create({ seed, tier });
-  y.plots = F.PLOT_IDS.flatMap((id) => F.plotNamed(id) ?? []);
+  y.plots = walked(F.LAND).map((p) => p.plot);
   return y;
 };
 /** The things an order asks for. */

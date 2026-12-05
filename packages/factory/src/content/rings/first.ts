@@ -10,6 +10,7 @@ export const FIRST: readonly PlotInfo[] = [
     name: "Windfall Hollow",
     col: -1,
     row: -1,
+    step: 4,
     price: 3000,
     why: "Great drifts of deadfall: fuel for a row of boilers, and planks without end.",
     rows: [
@@ -32,6 +33,7 @@ export const FIRST: readonly PlotInfo[] = [
     name: "Resin Grove",
     col: 0,
     row: -1,
+    step: 3,
     price: 1000,
     why: "Old stumps weeping resin, for lamp oil.",
     rows: [
@@ -54,6 +56,7 @@ export const FIRST: readonly PlotInfo[] = [
     name: "The Far Seam",
     col: 1,
     row: -1,
+    step: 4,
     price: 2600,
     why: "A second, richer ore seam and more stone, on the far side of the stream.",
     rows: [
@@ -76,6 +79,7 @@ export const FIRST: readonly PlotInfo[] = [
     name: "The Clay Bank",
     col: -1,
     row: 0,
+    step: 2,
     price: 500,
     why: "Clay, for pots.",
     rows: [
@@ -98,6 +102,7 @@ export const FIRST: readonly PlotInfo[] = [
     name: "The Yard",
     col: 0,
     row: 0,
+    step: 0,
     price: 0,
     why: "The cleared ground behind the workshop, with the depot in the middle of it.",
     rows: [
@@ -120,6 +125,7 @@ export const FIRST: readonly PlotInfo[] = [
     name: "Stream Bend",
     col: 1,
     row: 0,
+    step: 2,
     price: 900,
     why: "Sand on both banks for glass, and the stream itself, to turn waterwheels.",
     rows: [
@@ -142,6 +148,7 @@ export const FIRST: readonly PlotInfo[] = [
     name: "The Old Quarry",
     col: -1,
     row: 1,
+    step: 2,
     price: 1500,
     why: "More stone than the yard could ever use, and a little ore.",
     rows: [
@@ -164,6 +171,7 @@ export const FIRST: readonly PlotInfo[] = [
     name: "Long Meadow",
     col: 0,
     row: 1,
+    step: 1,
     price: 300,
     why: "Open ground: room to lay things out properly, and a drift of deadfall.",
     rows: [
@@ -186,6 +194,7 @@ export const FIRST: readonly PlotInfo[] = [
     name: "The Millpond",
     col: 1,
     row: 1,
+    step: 4,
     price: 5000,
     why: "The stream slows into a pond: a long bank for waterwheels, with sand and clay beside it.",
     rows: [

@@ -6,7 +6,7 @@ import { expect } from "bun:test";
 import * as F from "../src/index.ts";
 import { learn } from "./goals.ts";
 import { rng } from "./random.ts";
-import { buying, delivering, must } from "./yards.ts";
+import { buying, delivering, must, walked } from "./yards.ts";
 
 type Rec = Record<string, unknown>;
 
@@ -64,8 +64,10 @@ export class Player {
    * The plots the yard plays on: those it owns or may buy. Plots further out are no part of its
    * play, so the same player plays the same on a land with more of them.
    */
-  plotsNear(): F.PlotName[] {
-    return F.PLOT_IDS.filter((id) => F.plotState(this.y, F.plot(id)).state !== "not yet");
+  plotsNear(): string[] {
+    return walked(this.y.land)
+      .filter((p) => F.plotState(this.y, p.plot).state !== "not yet")
+      .map((p) => p.id);
   }
   /** Anywhere the yard plays: a tile of a plot it owns or may buy (`plotsNear`). */
   anywhere(): { x: number; y: number } {
@@ -277,7 +279,7 @@ export class Player {
         // The clearing being done, as the player saw it; now and then one stopped since, or one when there is none.
         const c = y.clearing;
         const start = c && !(r >= 0.95 && r < 0.97) ? c.start : "#0";
-        return { do: r < 0.98 ? "handClearing" : "stopClearing", plot: c ? F.plotName(c.plot) : plot, start };
+        return { do: r < 0.98 ? "handClearing" : "stopClearing", plot: c ? F.plotName(F.LAND, c.plot) : plot, start };
       }
       case 18:
         return { do: "take", node: this.pick([...F.NODES.slice(0, this.names.nodes).map((n) => n.id), "nap"]) };
@@ -353,7 +355,7 @@ export class Player {
       const ahead = this.r() < 0.2 ? this.int(80) : 0;
       const tick = this.r() < 0.05 ? Math.max(0, y.tick - 1 - this.int(5)) : y.tick + ahead;
       const c = F.readCommand({ ...this.command(), tick });
-      if (!c) continue;
+      if (!c || noSuchPlot(c)) continue;
       // What the page would write for it reads back as the same command.
       expect(F.readCommand(JSON.parse(JSON.stringify(F.writeCommand(c))))).toEqual(c);
       const alone = F.decode(F.encode(y), y.land);
@@ -374,16 +376,30 @@ export class Player {
 }
 
 /** The delivering yard with every order on its board filled, so handing over is done as well as refused. */
+/** The ids of the guild's plots table: what a plot's name had to be to read, before a plot was named on its own land. */
+const TABLED: ReadonlySet<string> = new Set(F.PLOTS.map((p) => p.id));
+
+/**
+ * Whether a command names a plot by an id the guild's plots table lacks. Before a plot's number was its
+ * place on its land, such a command did not read; the record of the tick was written passing over it,
+ * as the player still does. The rules now read it, and refuse it where the yard's land has no such
+ * plot (`test/plots.test.ts`).
+ */
+function noSuchPlot(c: F.Command): boolean {
+  const named = c.do === "buyPlot" || c.do === "clearPlot" || c.do === "handClearing" || c.do === "stopClearing";
+  return named && !TABLED.has(c.plot);
+}
+
 /** A yard past tier 4's commission that owns today's nine plots and is clearing The Old Workings, all it wants delivered. */
 export function clearingFilled(): F.Yard {
   const y = F.create({ seed: 16, tier: 5 });
   for (let more = true; more;) {
     const p = y.land.plots.find((q) => q.ring === 1 && F.plotState(y, q.plot).state === "for sale");
     more = p !== undefined;
-    if (p) must(y, buying(y, F.plotName(p.plot)));
+    if (p) must(y, buying(y, F.plotName(F.LAND, p.plot)));
   }
   must(y, { do: "clearPlot", plot: "workings" });
-  y.clearing?.filled.set(F.CLEARING[F.plot("workings")] ?? F.counts());
+  y.clearing?.filled.set(F.LAND.plots[F.plotOn(F.LAND, "workings")]?.clearing ?? F.counts());
   y.history = [];
   return y;
 }

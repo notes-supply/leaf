@@ -60,7 +60,7 @@ describe("a yard kept by any version", () => {
       if (!y) throw new Error(`${name} does not read`);
       expect(pieces(y)).toBeGreaterThanOrEqual(read.pieces);
       expect(ids(y)).toEqual(expect.arrayContaining(read.done));
-      expect(y.plots.map(F.plotName)).toEqual(expect.arrayContaining(read.plots));
+      expect(y.plots.map((p) => F.plotName(F.LAND, p))).toEqual(expect.arrayContaining(read.plots));
       expect([y.sold, y.paid, y.bank]).toEqual([read.sold, read.paid, read.bank]);
       expect(y.till).toBeGreaterThanOrEqual(read.till);
       expect(y.blueprints.filter((b) => b !== null).length).toBeGreaterThanOrEqual(read.blueprints);
@@ -164,7 +164,7 @@ describe("what depends on today's tuning", () => {
     if (!back) throw new Error("the yard does not read");
     expect(ids(back)).toContain(later);
     expect(back.told).toBe(back.done.length);
-    expect(back.plots).toContain(F.plot("pond"));
+    expect(back.plots).toContain(F.plotOn(F.LAND, "pond"));
     expect(back.board.some((o) => o.id === 1_000)).toBe(true);
   });
 });

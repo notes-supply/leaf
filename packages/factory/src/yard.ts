@@ -7,7 +7,7 @@
  *
  * The yard keeps no purse: what it earns gathers in `till` until a command pays it in.
  */
-import type { Land } from "./land.ts";
+import { type Land, ownedFirst } from "./land.ts";
 import { type Launches, noLaunches } from "./launches.ts";
 import { FACING, layOver, pieceOf } from "./sizes.ts";
 import { noSmog } from "./smog.ts";
@@ -28,7 +28,6 @@ import {
   type Open,
   openOf,
   type Plot,
-  plot,
   type Recipe,
   SPAN_MOST,
   SPANS,
@@ -437,7 +436,7 @@ export function emptyYard(land: Land, tier = 0): Yard {
     told: done.length,
     away: null,
     seen: { tick: 0, till: 0, depot: counts() },
-    plots: [plot("yard")],
+    plots: ownedFirst(land),
     clearing: null,
     cleared: [],
     begun: 0,

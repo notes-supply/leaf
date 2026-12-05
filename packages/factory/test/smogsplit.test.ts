@@ -25,16 +25,14 @@ function landBy(on: (x: number, z: number) => number): F.Land {
   const [w, h] = [24, 20];
   const plot = new Uint8Array(w * h);
   for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) plot[z * w + x] = on(x, z);
-  const plots = NAMES.map((name, n) => ({
-    plot: F.plot(name),
+  // As many plots as the tiles are on: a plot has tiles.
+  const plots = NAMES.slice(0, Math.max(...plot) + 1).map((name, n) => ({
+    id: name,
     name,
     why: "",
     price: 0,
     ring: n === 0 ? 0 : 1,
-    x: 0,
-    y: 0,
-    w,
-    h,
+    step: 0,
   }));
   const none = (): Uint8Array => new Uint8Array(w * h);
   return F.landOf({ w, h, deposit: none().fill(F.NONE), water: none(), trunk: none(), plot, plots, depot: [3, 16] });

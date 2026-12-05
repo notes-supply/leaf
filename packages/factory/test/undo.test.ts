@@ -13,7 +13,7 @@ import { bareLand } from "./land.ts";
 import { near, xy } from "./near.ts";
 import { Player } from "./player.ts";
 import { rng } from "./random.ts";
-import { bought, buying, delivering, give, junctions, lay, must, saved, staged, upgrading } from "./yards.ts";
+import { bought, buying, delivering, give, junctions, lay, must, saved, staged, upgrading, walked } from "./yards.ts";
 
 type Rec = Record<string, unknown>;
 
@@ -27,9 +27,9 @@ function laid(seed = 1): F.Yard {
 /** Buys every plot the generator's yard may, each cleared first where it must be, until none is for sale. */
 function buyEvery(gen: { y: F.Yard }): void {
   for (let more = true; more;) {
-    const p = F.PLOT_IDS.find((id) => F.plotState(gen.y, F.plot(id)).state === "for sale");
+    const p = walked(gen.y.land).find((q) => F.plotState(gen.y, q.plot).state === "for sale");
     more = p !== undefined;
-    if (p) bought(gen.y, p);
+    if (p) bought(gen.y, p.id);
   }
 }
 /**

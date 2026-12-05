@@ -23,10 +23,11 @@
  */
 import { NEWER, type Newer } from "./bytes.ts";
 import type { KeptPiece } from "./cells.ts";
-import { PLOT_IDS } from "./content/plots.ts";
+import { PLOTS } from "./content/plots.ts";
 import { historyNamed } from "./history.ts";
 import { ALL_BUT, sortsAllBut } from "./kinds/sorter.ts";
 import { KNOWN_AT_10 } from "./known10.ts";
+import { type Land, plotNamed } from "./land.ts";
 import { anyLaunches, launchNames } from "./launches.ts";
 import type { KeptBlueprint } from "./prints.ts";
 import {
@@ -41,7 +42,6 @@ import {
   itemNamed,
   kindName,
   NONE,
-  plotNamed,
   SORTER,
   SPAN_MOST,
   SPANS,
@@ -146,15 +146,21 @@ export function keptNames(
 
 const every = <T>(set: ReadonlySet<T>, ok: (v: T) => boolean): boolean => [...set].every(ok);
 
-/** Whether this Leaf knows everything a kept yard names, runs tunnels as long as its longest and builds its highest grade. */
-export const knownHere = (n: KeptNames): boolean =>
+/** The guild land's plots, by id: every plot this Leaf's own tables have. */
+const GUILD_PLOTS: ReadonlySet<string> = new Set(PLOTS.map((p) => p.id));
+
+/**
+ * Whether this Leaf knows everything a kept yard names, runs tunnels as long as its longest and builds
+ * its highest grade, on `land`: a plot it names is the guild land's or `land`'s own.
+ */
+export const knownHere = (n: KeptNames, land: Land): boolean =>
   !n.newer &&
   n.launches.known &&
   every(n.goals, (id) => goalNamed(id) !== null) &&
   every(n.things, (name) => itemNamed(name) !== null) &&
   every(n.items, isItem) &&
   every(n.kinds, isKind) &&
-  every(n.plots, (id) => plotNamed(id) !== null) &&
+  every(n.plots, (id) => GUILD_PLOTS.has(id) || plotNamed(land, id) !== null) &&
   n.span <= SPAN_MOST &&
   n.grade <= TOP;
 
@@ -190,7 +196,7 @@ export const WIDER =
   ALL_ITEMS.some((n) => KNOWN_AT_10.items[n] !== itemName(n)) ||
   ALL_KINDS.some((k) => k < KINDS_AT_10 && KNOWN_AT_10.kinds[k] !== kindName(k)) ||
   ALL_KINDS.length < KINDS_AT_10 ||
-  PLOT_IDS.some((id) => !AT_10.plots.has(id));
+  PLOTS.some((p) => !AT_10.plots.has(p.id));
 /** 1 for each goal the last Leaf of version 10 did not have. */
 const LATER_GOAL = Uint8Array.from(GOALS, (g) => (AT_10.goals.has(g.id) ? 0 : 1));
 

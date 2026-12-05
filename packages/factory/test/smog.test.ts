@@ -17,7 +17,7 @@ import { bought, must } from "./yards.ts";
 
 const SALVAGE = F.item("salvage");
 /** The Old Workings' place in the land's list, and its corner. */
-const WORKINGS = F.LAND.plots.findIndex((p) => p.plot === F.plot("workings"));
+const WORKINGS = F.LAND.plots.findIndex((p) => p.plot === F.plotOn(F.LAND, "workings"));
 const corner = F.LAND.plots[WORKINGS] ?? F.LAND.plots[0];
 if (!corner) throw new Error("no Old Workings");
 /** A tile so far east and south of the yard plot's corner, as `x` and `y`: the land may grow round it. */
@@ -85,7 +85,7 @@ describe("the pieces that work", () => {
     must(y, { do: "build", kind: "mill", ...fromYard(-2, 4), dir: 0 });
     const work = Array.from(F.rewire(y).work);
     const on = new Set(work.map((i) => y.land.plots[y.land.plot[i] ?? 0]?.plot));
-    expect([on.has(F.plot("yard")), on.has(F.plot("bank"))]).toEqual([true, true]);
+    expect([on.has(F.plotOn(F.LAND, "yard")), on.has(F.plotOn(F.LAND, "bank"))]).toEqual([true, true]);
     expect(work).toEqual(work.toSorted((a, b) => a - b));
   });
 });
@@ -200,7 +200,7 @@ describe("smog on a plot", () => {
     // Smog made on The Old Workings stays there: the Long Meadow next to it has none.
     const at = breakers(y, 3);
     run(y, at, 1000);
-    const meadow = F.LAND.plots.findIndex((p) => p.plot === F.plot("meadow"));
+    const meadow = F.LAND.plots.findIndex((p) => p.plot === F.plotOn(F.LAND, "meadow"));
     expect([level(y) > 0, y.smog.level[meadow]]).toEqual([true, 0]);
   });
 

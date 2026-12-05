@@ -132,18 +132,20 @@ describe("a yard kept by the first design", () => {
     const y = read(first(20, ["yard"], [...PIECES, ...refused]));
     expect(y.kind[F.at(y, ...xy(4, 2))]).toBe(F.NONE);
     expect(y.kind[F.at(y, ...xy(-4, -12))]).toBe(F.NONE);
-    expect(F.LAND.plot[F.at(y, ...xy(-4, -12))]).toBe(F.LAND.plots.findIndex((q) => q.plot === F.plot("grove")));
+    expect(F.LAND.plot[F.at(y, ...xy(-4, -12))]).toBe(
+      F.LAND.plots.findIndex((q) => q.plot === F.plotOn(F.LAND, "grove")),
+    );
     expect(y.till).toBe((40 + F.price(F.WORKSHOP, 1) + F.price(F.BELT, 1)) * F.MILLI);
   });
 
   test("owns again each plot it owned that its tier sells, and only those", () => {
     const y = read(first(20, ALL_PLOTS));
-    const owned = y.plots.map(F.plotName);
+    const owned = y.plots.map((p) => F.plotName(F.LAND, p));
     expect(owned.length).toBeGreaterThan(1);
     expect(owned.every((name) => ALL_PLOTS.includes(name))).toBe(true);
     // Nothing it owned is still for sale: every plot it could take, it took.
     for (const plot of F.LAND.plots) {
-      const name = F.plotName(plot.plot);
+      const name = F.plotName(F.LAND, plot.plot);
       if (!owned.includes(name)) expect([name, F.plotState(y, plot.plot).state === "for sale"]).toEqual([name, false]);
     }
     // A yard at the fourth order owns what tier 1 sells of them, which is less.
@@ -152,7 +154,9 @@ describe("a yard kept by the first design", () => {
 
   test("is paid back, into its till, what the plots its tier does not sell yet would cost again, and is not told it earned it", () => {
     const y = read(first(20, ALL_PLOTS));
-    const unsold = F.LAND.plots.filter((p) => ALL_PLOTS.includes(F.plotName(p.plot)) && !y.plots.includes(p.plot));
+    const unsold = F.LAND.plots.filter(
+      (p) => ALL_PLOTS.includes(F.plotName(F.LAND, p.plot)) && !y.plots.includes(p.plot),
+    );
     expect(unsold.length).toBeGreaterThan(0);
     expect(y.till).toBe((40 + unsold.reduce((sum, p) => sum + p.price, 0)) * F.MILLI);
     expect(F.postcard(y).till).toBe(y.till / F.MILLI);

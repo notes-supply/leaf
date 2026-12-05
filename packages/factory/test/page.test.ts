@@ -85,10 +85,10 @@ describe("what the page writes for an act", () => {
     { do: "wayIn", way: 0, on: false, x: 6, y: 7 },
     { do: "mouth", dir: 0, open: true, x: 6, y: 7 },
     { do: "mouth", dir: 3, open: false, x: 6, y: 7 },
-    { do: "buyPlot", plot: F.plot("meadow"), price: 300 },
-    { do: "clearPlot", plot: F.plot("workings") },
-    { do: "handClearing", plot: F.plot("workings"), start: "a-3" },
-    { do: "stopClearing", plot: F.plot("workings"), start: "a-3" },
+    { do: "buyPlot", plot: "meadow", price: 300 },
+    { do: "clearPlot", plot: "workings" },
+    { do: "handClearing", plot: "workings", start: "a-3" },
+    { do: "stopClearing", plot: "workings", start: "a-3" },
     { do: "fell", x: 22, y: 33, price: 1000 },
     { do: "take", node: F.goal("crates") },
     { do: "queue", node: F.goal("signs") },
@@ -261,7 +261,7 @@ describe("a command played with the purse, as the page plays it", () => {
         },
         `Not enough Coins: ${2 * crate} short`,
       ],
-      [{ do: "buyPlot", plot: F.plot("meadow"), price: 300 }, "Not enough Coins"],
+      [{ do: "buyPlot", plot: "meadow", price: 300 }, "Not enough Coins"],
     ];
     const kept = F.encode(y);
     for (const [a, why] of cases) {

@@ -1,8 +1,8 @@
 /**
- * The content tables as numbers. Every thing, kind of piece, plot and goal (a node or a piece of
- * research) is a small whole number: its place in its table in `content/`. Names are read and
- * written only at the edges (a command read off the wire, a view, the codec); the rules work on the
- * numbers.
+ * The content tables as numbers. Every thing, kind of piece and goal (a node or a piece of research)
+ * is a small whole number: its place in its table in `content/`; a plot is its place on its own land
+ * (`land.ts`). Names are read and written only at the edges (a command read off the wire, a view,
+ * the codec); the rules work on the numbers.
  *
  * Each kind of number has a type of its own, so the checker keeps a thing apart from a kind or a
  * tile. A number becomes one only through its guard (`isItem`, `isKind`, ...), which checks it.
@@ -14,7 +14,6 @@ import { BLUEPRINT, BUFFER, GRADES, TICKS } from "./content/machines.ts";
 export { ACROSS } from "./content/machines.ts";
 import { MIXES } from "./content/mixes.ts";
 import { NODES, START, type Tool, TOOLS, type Unlocks } from "./content/nodes.ts";
-import { PLOT_IDS, type PlotName, PLOTS } from "./content/plots.ts";
 import { RECIPES } from "./content/recipes.ts";
 import { RESEARCH } from "./content/research.ts";
 import type { KindDef, KindInfo } from "./kinds/kind.ts";
@@ -41,12 +40,8 @@ export const NONE = 255;
 const whole = (n: number, below: number): boolean => n >= 0 && n < below && Math.floor(n) === n;
 export const isItem = (n: number): n is Item => whole(n, ITEMS.length);
 export const isKind = (n: number): n is Kind => whole(n, KINDS.length);
-/** Whether a number is a plot of a plots table: the guild's (`isPlot`), or a longer one a test adds plots to. */
-export const isPlotOf =
-  (ids: readonly string[]) =>
-  (n: number): n is Plot =>
-    whole(n, Math.min(ids.length, NONE));
-export const isPlot = isPlotOf(PLOT_IDS);
+/** Whether a number is one a plot may have on some land: its place in the land's list, below `NONE` (`land.ts`). */
+export const isPlot = (n: number): n is Plot => whole(n, NONE);
 export const isGoal = (n: number): n is Goal => whole(n, NODES.length + RESEARCH.length);
 
 /** A name's number in its table, or null: how a name off the wire is read. */
@@ -58,7 +53,6 @@ const numberOf =
   };
 export const itemNamed = numberOf(ITEMS, isItem);
 export const kindNamed = numberOf(KINDS, isKind);
-export const plotNamed = numberOf(PLOT_IDS, isPlot);
 export const goalNamed = numberOf([...NODES.map((n) => n.id), ...RESEARCH.map((r) => r.id)], isGoal);
 
 /** The number of a name the tables are known to hold. */
@@ -68,7 +62,6 @@ function sure<T extends number>(n: T | null, name: string): T {
 }
 export const item = (name: ItemName): Item => sure(itemNamed(name), name);
 export const kind = (name: KindName): Kind => sure(kindNamed(name), name);
-export const plot = (name: PlotName): Plot => sure(plotNamed(name), name);
 export const goal = (id: string): Goal => sure(goalNamed(id), id);
 
 /** How many colours there are to give a line. */
@@ -114,7 +107,6 @@ export const ALL_KINDS = all(KIND_COUNT, isKind);
 
 export const itemName = (n: Item): ItemName => ITEMS[n] ?? "plank";
 export const kindName = (n: Kind): KindName => KINDS[n] ?? "belt";
-export const plotName = (n: Plot): PlotName => PLOT_IDS[n] ?? "yard";
 
 /** What each thing is worth, how many machines deep it is, and how it is spoken of. */
 export const ITEM_INFO = ALL_ITEMS.map((n) => ITEM[itemName(n)]);
@@ -233,12 +225,6 @@ export function countsOf(w: Wants): Float64Array {
   }
   return out;
 }
-
-/** What clearing each plot wants delivered before it is bought (`PlotInfo.clearing`), by its number; null for a plot Coins alone buy. */
-export const CLEARING: readonly (Float64Array | null)[] = PLOT_IDS.map((id) => {
-  const wants = PLOTS.find((p) => p.id === id)?.clearing;
-  return wants ? countsOf(wants) : null;
-});
 
 // ---------- recipes ----------
 
@@ -522,8 +508,8 @@ export interface Open {
   readonly kinds: Uint8Array;
   /** 1 for each thing whose recipe is known. */
   readonly recipes: Uint8Array;
-  /** 1 for each plot for sale, by its number: as many as the plots table has. */
-  readonly plots: Uint8Array;
+  /** The highest step of the land open (`Unlocks.land`): a plot of that step or a lower one may be for sale. */
+  readonly land: number;
   /** A bit for each tool. */
   readonly tools: number;
   readonly blueprints: number;
@@ -571,7 +557,6 @@ export function openOf(goals: readonly Goal[]): Open {
   ladderDone(done, goalNamed);
   const kinds = new Uint8Array(KIND_COUNT);
   const recipes = Uint8Array.from(ALL_ITEMS, (n) => (LOCKED.has(n) ? 0 : 1));
-  const plots = new Uint8Array(PLOT_IDS.length);
   let tools = 0;
   // From every goal that counts as done, a line grade's below a higher one included (`ladderDone`):
   // such a goal gives all it unlocks, not its grade alone (Brass fittings also grades the gatherer).
@@ -585,7 +570,6 @@ export function openOf(goals: readonly Goal[]): Open {
       if (n !== null && grade !== undefined && kinds[n] !== 0) kinds[n] = Math.max(kinds[n] ?? 0, grade);
     }
     for (const r of u.recipes ?? []) recipes[item(r)] = 1;
-    for (const p of u.plots ?? []) plots[plot(p)] = 1;
     for (const t of u.tools ?? []) tools |= toolBit(t);
   }
   const top = (f: (u: Unlocks) => number | undefined): number => Math.max(0, ...unlocks.map((u) => f(u) ?? 0));
@@ -595,7 +579,7 @@ export function openOf(goals: readonly Goal[]): Open {
     tier: tierOf(done),
     kinds,
     recipes,
-    plots,
+    land: top((u) => u.land),
     tools,
     blueprints: top((u) => u.blueprints?.count),
     pieces: top((u) => u.blueprints?.pieces),

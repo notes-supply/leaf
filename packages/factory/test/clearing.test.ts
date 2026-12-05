@@ -54,9 +54,9 @@ function ownIn(p: F.Plotted): string[] {
   return F.ALL_ITEMS.filter((n) => from.has(n) && lies(p, n)).map(F.itemName);
 }
 
-const WORKINGS = F.plot("workings");
+const WORKINGS = F.plotOn(F.LAND, "workings");
 const want = (p: F.Plot): Float64Array => {
-  const w = F.CLEARING[p];
+  const w = F.LAND.plots[p]?.clearing;
   if (!w) throw new Error("no clearing");
   return w;
 };
@@ -65,7 +65,7 @@ const goods = (p: F.Plot): F.Item[] => F.ALL_ITEMS.filter((k) => (want(p)[k] ?? 
 function shown(y: F.Yard): { plot: string; start: string } {
   const c = y.clearing;
   if (!c) throw new Error("no clearing");
-  return { plot: F.plotName(c.plot), start: c.start };
+  return { plot: F.plotName(F.LAND, c.plot), start: c.start };
 }
 
 /** What The Old Workings' clearing asks for, as a save keeps it. */
@@ -81,7 +81,7 @@ function meadow(): F.Yard {
   for (let more = true; more;) {
     const p = F.LAND.plots.find((q) => q.ring === 1 && F.plotState(y, q.plot).state === "for sale");
     more = p !== undefined;
-    if (p) bought(y, F.plotName(p.plot));
+    if (p) bought(y, F.plotName(F.LAND, p.plot));
   }
   y.hand = -1;
   y.history = [];
@@ -91,9 +91,9 @@ function meadow(): F.Yard {
 describe("the clearings table", () => {
   test("every plot past the first ring has a clearing of 2 or 3 goods, in its ring's line-hours within 10%; the first ring's plots none", () => {
     for (const p of F.LAND.plots) {
-      const name = F.plotName(p.plot);
+      const name = F.plotName(F.LAND, p.plot);
       if (p.ring <= 1) {
-        expect([name, F.CLEARING[p.plot]]).toEqual([name, null]);
+        expect([name, F.LAND.plots[p.plot]?.clearing]).toEqual([name, null]);
         continue;
       }
       const hours = hoursOf(want(p.plot));
@@ -106,12 +106,12 @@ describe("the clearings table", () => {
   test("the second ring asks for goods of tiers 3 and 4, the third of tiers 4 and 5, the fourth of 6 and 7; the depot takes each, and the first ring and The Old Workings make them all, with Skyfall Edge's star crystal for the fourth", () => {
     const first = F.LAND.plots.filter((p) => p.ring <= 1).map((p) => p.plot);
     const inner = new Set(F.makeableOn(F.LAND, OPENS[4] ?? F.create({ tier: 6 }).open, [...first, WORKINGS]));
-    const sky = [...first, WORKINGS, F.plot("skyfall")];
+    const sky = [...first, WORKINGS, F.plotOn(F.LAND, "skyfall")];
     const fourth = new Set(F.makeableOn(F.LAND, OPENS[6] ?? F.create({ tier: 8 }).open, sky));
     const depot = F.create({ seed: 1, tier: 5 });
     const at = F.at(depot, depot.land.depot[0], depot.land.depot[1]);
     for (const p of F.LAND.plots.filter((q) => q.ring >= 2)) {
-      const name = F.plotName(p.plot);
+      const name = F.plotName(F.LAND, p.plot);
       const tiers = TIERS[p.ring] ?? [];
       const makes = p.ring === 4 ? fourth : inner;
       for (const k of goods(p.plot)) {
@@ -129,9 +129,13 @@ describe("the clearings table", () => {
     const asked = F.LAND.plots.filter((p) => p.ring >= 2 && goods(p.plot).some((k) => tierOf(k) === 5));
     expect(asked.length).toBeGreaterThan(0);
     for (const p of asked) {
-      const name = F.plotName(p.plot);
+      const name = F.plotName(F.LAND, p.plot);
       const salvaged = F.LAND.deposit.some((d, i) => d === salvage && F.LAND.plot[i] === F.LAND.plots.indexOf(p));
-      expect([name, p.plot === WORKINGS || F.touching(p, old), salvaged]).toEqual([name, false, false]);
+      expect([name, p.plot === WORKINGS || F.touching(F.LAND, p.plot, old.plot), salvaged]).toEqual([
+        name,
+        false,
+        false,
+      ]);
     }
   });
 
@@ -141,8 +145,8 @@ describe("the clearings table", () => {
     expect(outer.length).toBe(72);
     for (const p of outer) {
       const own = ownIn(p);
-      expect([F.plotName(p.plot), own.includes("salvage"), own.includes("crystal")]).toEqual([
-        F.plotName(p.plot),
+      expect([F.plotName(F.LAND, p.plot), own.includes("salvage"), own.includes("crystal")]).toEqual([
+        F.plotName(F.LAND, p.plot),
         false,
         false,
       ]);
@@ -152,7 +156,7 @@ describe("the clearings table", () => {
     // that holds them asks for goods made of them, as The Narrows' oil is made of its resin.
     const fourth = outer.filter((p) => p.ring === 4);
     expect(
-      Object.fromEntries(fourth.flatMap((p) => (ownIn(p).length > 0 ? [[F.plotName(p.plot), ownIn(p)]] : []))),
+      Object.fromEntries(fourth.flatMap((p) => (ownIn(p).length > 0 ? [[F.plotName(F.LAND, p.plot), ownIn(p)]] : []))),
     ).toEqual({
       bottoms: ["tar"],
       downs: ["deadfall"],
@@ -171,7 +175,7 @@ describe("the clearings table", () => {
       shelf: ["ore"],
       strand: ["resin"],
     });
-    const narrows = F.LAND.plots.find((p) => p.plot === F.plot("narrows"));
+    const narrows = F.LAND.plots.find((p) => p.plot === F.plotOn(F.LAND, "narrows"));
     expect(narrows && ownIn(narrows)).toContain("resin");
   });
 
@@ -181,12 +185,16 @@ describe("the clearings table", () => {
     expect(beds.length).toBe(5);
     for (const p of beds)
       for (const k of goods(p.plot))
-        expect([F.plotName(p.plot), F.itemName(k), tierOf(k)]).toEqual([F.plotName(p.plot), F.itemName(k), 6]);
+        expect([F.plotName(F.LAND, p.plot), F.itemName(k), tierOf(k)]).toEqual([
+          F.plotName(F.LAND, p.plot),
+          F.itemName(k),
+          6,
+        ]);
   });
 
   test("its words: whole numbers, each good by its name for many", () => {
     expect(F.goodsText(want(WORKINGS))).toBe("600 lanterns and 900 pipes");
-    expect(F.goodsText(want(F.plot("acre")))).toBe("300 raid kits, 150 beacons and 150 orreries");
+    expect(F.goodsText(want(F.plotOn(F.LAND, "acre")))).toBe("300 raid kits, 150 beacons and 150 orreries");
   });
 });
 
@@ -200,7 +208,9 @@ describe("clearing a plot", () => {
     expect(F.clearingState(y, WORKINGS)).toBe("to clear");
     expect(refused({ do: "clearPlot", plot: "meadow" })).toBe("You already own that plot");
     // A plot of the first ring for sale is bought with Coins alone.
-    expect(F.clearRefusal(F.create({ seed: 3, tier: 5 }), F.plot("bank"))).toBe("The Clay Bank needs no clearing");
+    expect(F.clearRefusal(F.create({ seed: 3, tier: 5 }), F.plotOn(F.LAND, "bank"))).toBe(
+      "The Clay Bank needs no clearing",
+    );
     expect(refused({ do: "clearPlot", plot: "crater" })).toBe("The Crater does not touch the yard's land yet");
     expect(refused({ do: "buyPlot", plot: "workings", price: 100_000 })).toBe("The Old Workings must be cleared first");
     expect(refused({ do: "handClearing", plot: "workings", start: "a-1" })).toBe("You are clearing no plot");
@@ -292,7 +302,7 @@ describe("clearing a plot", () => {
     for (const late of ["stopClearing", "handClearing"]) {
       expect(give(y, { do: late, ...seen })).toMatchObject({ why: "That clearing has changed since" });
     }
-    expect([y.clearing?.plot, Array.from(y.clearing?.filled ?? [])]).toEqual([F.plot("flats"), filled]);
+    expect([y.clearing?.plot, Array.from(y.clearing?.filled ?? [])]).toEqual([F.plotOn(F.LAND, "flats"), filled]);
     expect(filled[F.item("beacon")]).toBe(100);
   });
 
@@ -463,7 +473,7 @@ describe("a clearing kept", () => {
     ]);
     expect(read({ cleared: ["bank", "workings", "workings", "crater"] })?.cleared).toEqual([
       WORKINGS,
-      F.plot("crater"),
+      F.plotOn(F.LAND, "crater"),
     ]);
     for (const clearing of [
       { plot: "moon", start: "a-1", want: OLD, filled: {} },
@@ -476,6 +486,8 @@ describe("a clearing kept", () => {
 
   test("names only plots the Leaf of version 10 did not know, so that a yard holding one is kept as version 11", () => {
     const known = new Set<string>(KNOWN_AT_10.plots);
-    expect(F.LAND.plots.filter((p) => F.CLEARING[p.plot] && known.has(F.plotName(p.plot)))).toEqual([]);
+    expect(F.LAND.plots.filter((p) => F.LAND.plots[p.plot]?.clearing && known.has(F.plotName(F.LAND, p.plot)))).toEqual(
+      [],
+    );
   });
 });

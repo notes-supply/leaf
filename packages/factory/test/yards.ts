@@ -33,6 +33,12 @@ import { near, xy } from "./near.ts";
 
 type Rec = Record<string, unknown>;
 
+/**
+ * A land's plots in the order the tests' players and stagers have always walked them: the order of the
+ * one table every land shared before a plot's number was its place on its land (`Plotted.checkedAs`).
+ */
+export const walked = (land: F.Land): F.Plotted[] => land.plots.toSorted((a, b) => a.checkedAs - b.checkedAs);
+
 /** Gives a yard a command off the wire at its tick, and says what came of it; a command that does not read throws. */
 export function give(y: F.Yard, c: Rec): ReturnType<typeof F.play> {
   const read = F.readCommand({ tick: y.tick, ...c });
@@ -49,7 +55,7 @@ export function upgrading(y: F.Yard, tiles: readonly number[], raise?: Rec): Rec
 }
 /** The command to buy a plot, by its name, at what it costs the yard now, as the page sends it (nothing for no such plot). */
 export function buying(y: F.Yard, plot: string): Rec {
-  const p = F.plotNamed(plot);
+  const p = F.plotNamed(y.land, plot);
   return { do: "buyPlot", plot, price: p === null ? 0 : F.plotPrice(y, p) };
 }
 /**
@@ -57,8 +63,8 @@ export function buying(y: F.Yard, plot: string): Rec {
  * into it as if delivered, so that it can be bought; nothing for a plot Coins alone buy, or one cleared.
  */
 export function clearedFor(y: F.Yard, plot: string): void {
-  const p = F.plotNamed(plot);
-  const want = p === null ? null : F.CLEARING[p];
+  const p = F.plotNamed(y.land, plot);
+  const want = p === null ? null : y.land.plots[p]?.clearing;
   if (p === null || !want || y.cleared.includes(p)) return;
   must(y, { do: "clearPlot", plot });
   y.clearing?.filled.set(y.clearing.want);
@@ -399,7 +405,9 @@ function built(name: Stage, seed: number): F.Yard {
   if (name === "large") {
     const start = F.create({ seed });
     finishBelow(start, 3);
-    const plots = F.PLOT_IDS.filter((p) => p !== "yard");
+    const plots = walked(F.LAND)
+      .map((p) => p.id)
+      .filter((p) => p !== "yard");
     const g = generate(
       F.LAND,
       600,

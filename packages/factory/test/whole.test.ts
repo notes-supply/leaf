@@ -9,7 +9,7 @@ import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
 import { near, xy } from "./near.ts";
-import { bought, give, lay, must } from "./yards.ts";
+import { bought, give, lay, must, walked } from "./yards.ts";
 
 type Rec = Record<string, unknown>;
 
@@ -34,11 +34,12 @@ const place = (slot: number, id?: string): Rec => ({
 /** Every goal done, tier 4's long works and research among them, with every plot bought out to a ring; nothing to undo. */
 function everything(seed = 1, rings = Infinity): F.Yard {
   const y = F.create({ seed, tier: 5 });
-  const within = (id: F.PlotName): boolean => (y.land.plots.find((p) => p.plot === F.plot(id))?.ring ?? 0) <= rings;
+  const within = (id: string): boolean =>
+    (y.land.plots.find((p) => p.plot === F.plotOn(F.LAND, id))?.ring ?? 0) <= rings;
   for (let more = true; more;) {
-    const p = F.PLOT_IDS.find((id) => within(id) && F.plotState(y, F.plot(id)).state === "for sale");
+    const p = walked(y.land).find((q) => within(q.id) && F.plotState(y, q.plot).state === "for sale");
     more = p !== undefined;
-    if (p) bought(y, p);
+    if (p) bought(y, p.id);
   }
   return y;
 }
@@ -290,7 +291,7 @@ describe("putting a plan of the whole yard back", () => {
 
   test("is refused whole, with nothing changed, for a piece on land the yard does not own, with the reason", () => {
     const y = everything();
-    const meadow = y.land.plots.find((p) => p.plot === F.plot("meadow"));
+    const meadow = y.land.plots.find((p) => p.plot === F.plotOn(F.LAND, "meadow"));
     if (!meadow) throw new Error("no meadow");
     const i = all(y).find((t) => y.land.plot[t] === y.land.plots.indexOf(meadow) && y.land.deposit[t] === F.NONE);
     const tile = { x: (i ?? 0) % y.land.w, y: Math.floor((i ?? 0) / y.land.w) };

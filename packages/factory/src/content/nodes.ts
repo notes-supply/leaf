@@ -8,7 +8,6 @@ import type { KindName } from "../kinds/list.ts";
  */
 import type { ItemName, Wants } from "./items.ts";
 import { LINE_NODES } from "./lines.ts";
-import { OUTER_IDS, type PlotName } from "./plots.ts";
 import { SMOG } from "./smog.ts";
 import { TIER_5 } from "./tier5.ts";
 import { TIER_6 } from "./tier6.ts";
@@ -29,8 +28,8 @@ export interface Unlocks {
   readonly grades?: Partial<Record<KindName, number>>;
   /** Recipes, by what they make. A recipe that nothing unlocks is known from the start. */
   readonly recipes?: readonly ItemName[];
-  /** Plots put up for sale. */
-  readonly plots?: readonly PlotName[];
+  /** The step of the land put up for sale (`PlotInfo.step`): every plot of it, where it touches the yard's land. */
+  readonly land?: number;
   readonly tools?: readonly Tool[];
   /**
    * How many blueprints the yard keeps, the most pieces one holds, and where it says so, the most
@@ -81,7 +80,7 @@ export const ANYWHERE = 255;
 /** What a new yard has. */
 export const START: Unlocks = {
   kinds: ["belt", "gatherer", "mill", "pylon"],
-  plots: ["yard"],
+  land: 0,
   crate: 32,
   reach: 100,
   range: 1,
@@ -158,7 +157,7 @@ export const NODES: readonly NodeInfo[] = [
     say: "The crabs drew plans for a geared gate. It is 90% crab, so just send 10 gears and 10 frames. Splitters and Joiners help share your belts.",
     want: { gear: 10, frame: 10 },
     pay: 500,
-    unlocks: { board: true, plots: ["meadow"] },
+    unlocks: { board: true, land: 1 },
   },
 
   // Tier 1: the home yard.
@@ -211,7 +210,7 @@ export const NODES: readonly NodeInfo[] = [
     say: "The guild keeps taking hills. The banners are still on a shelf.",
     want: { engine: 60, pole: 60 },
     pay: 1500,
-    unlocks: { plots: ["bank", "stream", "quarry"], recipes: ["hamper", "shell"] },
+    unlocks: { land: 2, recipes: ["hamper", "shell"] },
     gift: { id: "banner-pole", line: "A new banner pole stands in town, and the banner is up it." },
   },
 
@@ -297,7 +296,7 @@ export const NODES: readonly NodeInfo[] = [
     say: "The gnomes have questions. They would like somewhere to keep them.",
     want: { frame: 400, glass: 400, hamper: 300 },
     pay: 3000,
-    unlocks: { kinds: ["study"], recipes: ["timber"], plots: ["grove"] },
+    unlocks: { kinds: ["study"], recipes: ["timber"], land: 3 },
     gift: { id: "scholars-hall", line: "The scholars' hall stands in town, full of gnomes with questions." },
   },
 
@@ -311,7 +310,7 @@ export const NODES: readonly NodeInfo[] = [
     say: "A lantern for every raid that came home. The scholars want the first Brass folios, too.",
     want: { lantern: 400, brass: 60 },
     pay: 5000,
-    unlocks: { plots: ["hollow", "seam", "pond"] },
+    unlocks: { land: 4 },
     // Every piece of the tier's research: the Study is what tier 3 is about, and it works while the yard's owner is away.
     needs: [
       "oilpress",
@@ -392,7 +391,7 @@ export const NODES: readonly NodeInfo[] = [
     say: "Every party that goes out takes a kit. Every party that comes back has lost it.",
     want: { kit: 300, engine: 150 },
     pay: 8000,
-    unlocks: { plots: OUTER_IDS },
+    unlocks: { land: 5 },
     gift: { id: "gate-kits", line: "Raid kits from the Works are stacked by the gate." },
   },
   // Tier 4's long works: projects for the days after the gate, none of them needed for the next
