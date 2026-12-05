@@ -65,6 +65,7 @@ The server is configured with environment variables:
 | `GAME_SIGN_IN_URL`            | see below                  | Where the game sends a member to sign in.               |
 | `GAME_LEAF_SPENDING`          | `false`                    | Whether a game's command may spend Leaf.                |
 | `LIVE_MOST_PLAYERS`           | `2000`                     | The most players Live holds at once (read at start).    |
+| `COUNTRY_OPEN`                | `false`                    | Whether the country's live room takes anybody (start).  |
 
 Without `BACKEND_INTERNAL_TOKEN` the server answers requests but does not read
 the credit feed, which is what local development wants. Without `SIERRA_URL` it
@@ -1365,8 +1366,8 @@ welcomes it. Going into a game, the town leaves its own room at once, before
 the game's page is made, since that page may go into a visit's room on the same
 connection. The `live` line counts `told`, the batches told to visits' rooms.
 
-**Where they are, for everybody else.** A player in the town's room, or a
-camp's (`camp:<owner>`), is there as `PUT /v1/game/presence` would have them,
+**Where they are, for everybody else.** A player in the town's room, the
+country's, or a camp's (`camp:<owner>`), is there as `PUT /v1/game/presence` would have them,
 by Live, and `live`: their visit there opens when they come into the room
 (keeping what they last said about staying, and staying if they never said), is
 heard of again every 30 seconds while they are in it, and closes when they leave
@@ -1399,6 +1400,52 @@ the same people, fields and order as Leaf's; a change that does not follow them
 }`), once. A page of version 2 is told all of the lists at every change, as it
 was before; a page from before `who` was sent asks for the lists when told, and
 a page that does not know `about` at all asks every 30 seconds.
+
+**The country** (`COUNTRY_ROOM` in core: `country`; the wire is
+`packages/core/src/country.ts`, the room `apps/api/src/live/country.ts` and the
+tick's frames `hearing.ts`). One room with no copies, for thousands in one land
+65,536 tiles each way (`docs/COUNTRY.md`), up to `LIVE_MOST_PLAYERS`. While
+`COUNTRY_OPEN` is not `true` there is no such room: opening it is refused,
+`unknown_room`, and a `join` of it is answered `unknown_room` and moves nobody.
+Sign-in, `Origin`, the session's recheck, the allowances and the close codes are
+every room's. A place is two whole numbers, in sixteenths of an art pixel from
+the country's corner, so 24 bits each way. Its own frames (other rooms' do not
+change, and every version Leaf speaks may open it):
+
+| Frame | From | Bytes              | Holds                                                                                                                                     |
+| ----- | ---- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Move  | game | 18                 | `3`, `seq` u16, then a going: `x`, `y` u24, `vx`, `vy` i16 (units a second), `facing`, `pose`, `flags`, `jump` u8, `mode` u8              |
+| Frame | Leaf | 15, and 19 a mover | `4`, `tick` u32 (0 after a welcome or a meeting), `time` f64 (Leaf's clock, ms), `count` u16, then per mover `id` u16, `seq` u16, a going |
+
+| From | `t`      | Holds                                                                                                                |
+| ---- | -------- | -------------------------------------------------------------------------------------------------------------------- |
+| Leaf | `met`    | `people`: who came into hearing, each as a roster has them; a frame of their motion follows at once                  |
+| Leaf | `parted` | `ids`: who left hearing, or the room                                                                                 |
+| Leaf | `marks`  | `put`: marks that came into hearing or changed, each `key`, `x`, `y`, `body`; `gone`: keys dropped or out of hearing |
+
+`mode` is 0 on foot and 1 in a trap; a move goes with its mode. A move further
+than the pace of the faster of its mode and the one before allows (on foot 128
+art pixels a second, in a trap 832), half as far again and a quarter of a
+second's going more, is shown as a jump. The country is cut into cells of 128
+tiles, and a player hears the people in their own cell and the eight round it,
+and nobody else. Until their first move says where they are they are in no
+cell: their welcome's roster is themselves alone, and nobody hears of them (a
+page's move goes again at once after every welcome). A welcome's roster is
+whoever they hear, then a frame of where those are, then the marks they hear.
+A move into another cell is met by whoever comes into hearing, both ways (`met`
+and a frame of motion), and parted from by whoever is left behind, both ways.
+Leaving the room is parting from whoever heard them; an `act` goes to whoever
+hears them. Nobody is ever sent the whole room. At each tick, the movers that
+changed in a cell go to everybody who hears that cell: where a cell's hearing
+holds 64 others or fewer (`NEAREST`), its people all hear the same, and their
+frame is made once and shared. Where it holds more, each of its people hears the
+64 nearest that changed (chosen again each second, and at once in a new cell),
+and of the rest, each whose motion changed in the last second once that second,
+at their turn (one in thirty of them at each tick). A mark is a thing with a
+fixed place Leaf puts in the room (`CountryRoom` in `country.ts`: `mark(key, x,
+y, body)`, again to change it, `unmark(key)`); a player is told it as its cell
+comes into their hearing and whenever it changes, and that it is gone as it
+leaves their hearing or is dropped. The room knows nothing of what a mark means.
 
 **What it is not, yet.** Positions are the game's to say, inside the room and
 at its pace: right for walking about together, never for anything that pays or
@@ -1461,6 +1508,31 @@ two members on the same machine, one walking about the town and the other read
 every 100 ms for 24 seconds: the second draws the first where the first said it
 was 125 to 135 ms before, and so at most 10 of the town's pixels behind it at
 the town's walk.
+
+`country.ts` loads the country's room of the same Leaf (`leaf.ts` opens it):
+its walkers come in over five seconds and walk at the pace on foot, straight on
+for two to six seconds at a time and back at the edges, anywhere on a square of
+4,000 by 4,000 tiles at the country's middle (`spread`), or on one of 60 by 60
+(`square`); it times each move from its sender to each other walker told it, and
+counts what each was sent. Measured on the development machine on 5 December
+2026, while other work held most of its cores, each run beside one of the town's
+in the same few minutes (walking the town with 2,000 players took 92 to 102% of
+one core then, behind its ticks, against 50% in the table above; with 1,000, 40
+to 62%, against 25%), drivers of at most 1,000 walkers each:
+
+|               Ground | Players | Leaf's CPU, of one core | Sent to each a second | Moves seen, median and 99th percentile |
+| -------------------: | ------: | ----------------------: | --------------------: | -------------------------------------: |
+| 4,000 by 4,000 tiles |   1,000 |               43 to 69% |         3.7 to 4.1 KB |              28 to 40 and 59 to 165 ms |
+| 4,000 by 4,000 tiles |   2,000 |               87 to 93% |         5.5 to 6.6 KB |             41 to 60 and 161 to 229 ms |
+|       60 by 60 tiles |     400 |               22 to 41% |           28 to 30 KB |              24 to 34 and 54 to 152 ms |
+
+With 2,000 spread, Leaf was behind its ticks (16 to 22 a second, not 30), as the
+town's walk was beside it: what each was sent is less than it would be on time,
+about 7.1 KB a second by the 1,000's, who each hear half as many. A player in the
+country costs what one in the town does, and for the same things: writing their
+frame once a tick, and reading their connection's moves; in a profile, the
+room's own work (hearing, meeting, choosing in a crowd) was about a tenth. In a
+crowd each hears 64 at 20 moves a second and the rest once a second.
 
 ## The game's pages
 

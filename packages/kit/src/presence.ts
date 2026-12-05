@@ -22,7 +22,7 @@
 import { device, member } from "./live.ts";
 import { ask, isRecord, put } from "./net.ts";
 
-export type Place = "town" | "camp" | "works" | "table" | "grove";
+export type Place = "town" | "camp" | "works" | "table" | "grove" | "country";
 
 /** Whose camp somebody is at: its owner's player id (how the camp list and the camps' rooms name a camp) and name. */
 export interface CampOwner {
@@ -73,7 +73,7 @@ export interface Resting {
 
 export const EVERY = 30_000;
 
-const PLACES: readonly Place[] = ["town", "camp", "works", "table", "grove"];
+const PLACES: readonly Place[] = ["town", "camp", "works", "table", "grove", "country"];
 export const isPlace = (v: unknown): v is Place => PLACES.some((p) => p === v);
 
 /** Whose camp a row of the server's lists says somebody is at: only at a camp, with its owner's id and name; else null. */

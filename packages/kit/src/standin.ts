@@ -4,7 +4,7 @@
  * the page tried to go to, and every time it loaded itself again. Pages never load this.
  */
 
-import { CLOSE, decodeMove, encodeSnapshot, type Entry, type ToClient } from "@sequoia-leaf/core";
+import { CLOSE, type CountryToClient, decodeMove, encodeSnapshot, type Entry, type ToClient } from "@sequoia-leaf/core";
 
 import { heard } from "./dom.ts";
 import { isRecord, type LiveSocket, pretend, type Store } from "./net.ts";
@@ -284,7 +284,7 @@ export class FakeSocket implements LiveSocket {
   }
 
   /** Leaf says something in words. */
-  says(m: ToClient): void {
+  says(m: ToClient | CountryToClient): void {
     for (const fn of this.messages) fn(new MessageEvent("message", { data: JSON.stringify(m) }));
   }
 

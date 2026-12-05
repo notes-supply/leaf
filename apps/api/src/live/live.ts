@@ -7,7 +7,6 @@ import {
   listensIn,
   LIVE_VERSION,
   type PlayerId,
-  roomKind,
   SERVER_HZ,
   type ToClient,
 } from "@sequoia-leaf/core";
@@ -35,6 +34,7 @@ import { PLACES } from "../api/schemas.ts";
 import { AppConfig, LIVE_MOST_PLAYERS } from "../config.ts";
 import { Tallies } from "../tally/store.ts";
 import { AboutTold, CHANGES_FROM } from "./about.ts";
+import { CountryRoom } from "./country.ts";
 import { type Census, LiveCounts, type LiveLine, reportLive } from "./counts.ts";
 import {
   type Grace,
@@ -203,7 +203,7 @@ const closeAll = (players: readonly Player[]): Effect.Effect<void> =>
 /** How many players there are, how many connections are open (presence and listeners), and who is in which room. */
 function censusOf(rooms: Rooms, players: ReadonlyMap<string, Player>): Census {
   const inRooms: Record<string, number> = {};
-  for (const room of rooms.all()) inRooms[room.name] = room.size;
+  for (const room of rooms.halls()) inRooms[room.name] = room.size;
   let connected = 0;
   for (const p of players.values()) connected += (p.link.state === "open" ? 1 : 0) + (p.listener ? 1 : 0);
   return { players: players.size, connected, rooms: inRooms };
@@ -339,7 +339,7 @@ export class Live extends Context.Service<
       const visits = yield* Visits;
       const watchers = yield* Watchers;
       const tallies = yield* Tallies;
-      const rooms = new Rooms();
+      const rooms = new Rooms(yield* CountryRoom);
       // By Leaf id, where the rest of Leaf can tell a player something of their own (`LivePlayers`).
       const livePlayers = yield* LivePlayers;
       const players = livePlayers.held;
@@ -438,7 +438,7 @@ export class Live extends Context.Service<
       };
       /** Puts a player in a room of a kind and greets them there (`enter`); says whether it did. */
       const welcome = (p: Player, kindName: string, now: number): boolean => {
-        if (roomKind(kindName) === undefined || listensIn(kindName)) {
+        if (!rooms.knows(kindName) || listensIn(kindName)) {
           p.send(say({ t: "error", code: "unknown_room" }));
           return false;
         }
@@ -457,7 +457,7 @@ export class Live extends Context.Service<
           return true;
         }
         leave(p, now);
-        const room = rooms.place(kindName);
+        const room = rooms.hall(kindName);
         if (!room) return false;
         const occupant = room.join(who, p, now, SERVER_HZ, p.speaks);
         p.place = { at: "room", room, occupant, hearing: watchers.hear(room.kindName, p) };
@@ -483,9 +483,9 @@ export class Live extends Context.Service<
       const take = (p: Player, frame: string | Uint8Array, now: number): void => {
         if (typeof frame !== "string") {
           counts.minute.movesIn++;
-          const move = decodeMove(frame);
-          if (!move || !p.moves.take(now)) return strike(p, now);
           const { place } = p;
+          const move = place.at === "room" ? place.room.read(frame) : decodeMove(frame);
+          if (!move || !p.moves.take(now)) return strike(p, now);
           if (place.at === "room" && place.room.move(place.occupant.member.id, move.seq, move.motion, now))
             acted(p, now);
           return;

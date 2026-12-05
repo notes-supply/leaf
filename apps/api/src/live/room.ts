@@ -1,4 +1,5 @@
 import {
+  decodeMove,
   encodeSnapshot,
   type Entry,
   Flag,
@@ -55,7 +56,7 @@ export interface Occupant {
 }
 
 /** Somebody a snapshot is for, as they stood when it was made: on this connection, greeted so many times. */
-interface Recipient {
+export interface Recipient {
   readonly occupant: Occupant;
   readonly connection: Connection;
   readonly greeted: number;
@@ -65,6 +66,47 @@ interface Recipient {
 interface Shows {
   readonly occupant: Occupant;
   readonly entry: Entry;
+}
+
+/**
+ * What a room has to tell at a tick: everybody it is for (`to`), and what to write to each when
+ * their turn comes (`for`), or nothing, if it is no longer for them.
+ */
+export interface Told {
+  readonly to: readonly Recipient[];
+  for(r: Recipient): Uint8Array | null;
+}
+
+/**
+ * A room as Live has players in it: a copy of a kind of `ROOMS` (`Room`), or the country
+ * (`Country`). Each says what it has to say through its occupants' outboxes, and what it has to
+ * tell at a tick (`flush`) the tick writes.
+ */
+export interface Hall {
+  /** The kind and the copy, as `town/1`; the country's alone, as it has none. */
+  readonly name: string;
+  /** The kind alone, as `town`. */
+  readonly kindName: string;
+  readonly size: number;
+  join(who: Omit<LiveMember, "id">, outbox: Outbox, time: number, hz: number, version: number): Occupant;
+  greet(o: Occupant, time: number, hz: number, version: number): void;
+  leave(id: number): void;
+  /** A move as this room's game sends them, or null for a frame that is not one. */
+  read(frame: Uint8Array): { readonly seq: number; readonly motion: Motion } | null;
+  move(id: number, seq: number, m: Motion, time: number): boolean;
+  reconnected(id: number): void;
+  halt(id: number): void;
+  act(id: number, kind: string, arg: string): void;
+  flush(tick: number, time: number): Told | null;
+}
+
+/**
+ * A room that is the only one of its kind and is always there (the country's, `country.ts`): which
+ * names it takes now (none while it is shut), and whether it has work at the next tick.
+ */
+export interface Lone extends Hall {
+  takes(kindName: string): boolean;
+  readonly working: boolean;
 }
 
 /**
@@ -89,7 +131,7 @@ interface Shows {
  * tests keep the text frames whole: a new kind (`ToClient`) does not compile there until it is
  * placed. Binary frames are kept whole by hand: only `greet` and the tick's snapshot send any.
  */
-export class Snapshot {
+export class Snapshot implements Told {
   readonly to: readonly Recipient[];
   private readonly room: Room;
   private readonly tick: number;
@@ -155,7 +197,7 @@ export type Shown =
       readonly heard: number | null;
     };
 
-/** The fastest a motion may say a player moves, in the room's units a second. */
+/** The fastest a motion may say a player moves, in the room's units a second, unless the room says (`Pace.most`). */
 const MOST_SPEED = 1024;
 /**
  * How long somebody shown walking may go without a move before the room stands them still where
@@ -174,9 +216,17 @@ const PACE_REACH = 8;
  * that arrive bunched together. A game that says its player is somewhere they could not have
  * walked to only has them jump there.
  */
-function outpaced(from: { x: number; y: number }, to: { x: number; y: number }, ms: number, speed: number) {
-  return Math.hypot(to.x - from.x, to.y - from.y) > (speed * Math.max(0, ms) * PACE_SLACK) / 1000 + PACE_REACH;
+function outpaced(from: { x: number; y: number }, to: { x: number; y: number }, ms: number, pace: Pace) {
+  const reach = pace.reach ?? PACE_REACH;
+  return Math.hypot(to.x - from.x, to.y - from.y) > (pace.speed * Math.max(0, ms) * PACE_SLACK) / 1000 + reach;
 }
+
+/**
+ * How far a room reaches and how fast anybody goes in it (`RoomKind`); and, where its units are
+ * not the town's, how far past its pace a move may go before it is a jump (`reach`, 8 by default)
+ * and the fastest a motion may say (`most`, 1024 by default).
+ */
+export type Pace = Pick<RoomKind, "width" | "height" | "speed"> & { readonly reach?: number; readonly most?: number };
 
 const clamp = (n: number, low: number, high: number): number => Math.min(high, Math.max(low, n));
 
@@ -192,18 +242,19 @@ export function moved(
   seq: number,
   m: Motion,
   time: number,
-  kind: Pick<RoomKind, "width" | "height" | "speed">,
+  kind: Pace,
 ): { readonly shown: Shown; readonly went: boolean } {
   const x = clamp(m.x, 0, kind.width);
   const y = clamp(m.y, 0, kind.height);
   const was = shown.state === "seen" ? shown : null;
-  const jumped = was === null || was.heard !== m.jump || outpaced(was.motion, { x, y }, time - was.movedAt, kind.speed);
+  const jumped = was === null || was.heard !== m.jump || outpaced(was.motion, { x, y }, time - was.movedAt, kind);
   const jump = ((was?.jump ?? 0) + (jumped ? 1 : 0)) & 0xff;
+  const most = kind.most ?? MOST_SPEED;
   const motion = {
     x,
     y,
-    vx: clamp(m.vx, -MOST_SPEED, MOST_SPEED),
-    vy: clamp(m.vy, -MOST_SPEED, MOST_SPEED),
+    vx: clamp(m.vx, -most, most),
+    vy: clamp(m.vy, -most, most),
     facing: m.facing,
     pose: m.pose,
     flags: m.flags,
@@ -245,7 +296,7 @@ export const reconnected = (shown: Shown): Shown => (shown.state === "seen" ? { 
  * from the change that gives it work until the tick that finds none left, and the tick goes through
  * those rooms alone: a room of people standing, and a still room, cost nothing.
  */
-export class Room {
+export class Room implements Hall {
   readonly occupants = new Map<number, Occupant>();
   /** The kind and the copy, as `town/1`. */
   readonly name: string;
@@ -324,6 +375,11 @@ export class Room {
     o.shown = next.shown;
     this.busy.add(this);
     return next.went;
+  }
+
+  /** A move as the game sends it in a room of `ROOMS` (core's `decodeMove`). */
+  read(frame: Uint8Array): { readonly seq: number; readonly motion: Motion } | null {
+    return decodeMove(frame);
   }
 
   /** Somebody's game has a new connection: whatever it counts its jumps from, its first move is one. */
@@ -410,13 +466,30 @@ const text = (message: ToClient): string => JSON.stringify(message);
 const entryOf = (o: Occupant, shown: Seen): Entry => ({ id: o.member.id, seq: shown.seq, ...shown.motion });
 
 /**
- * Every copy of every room. A player asks for a kind of room and is put in the first copy with
- * space, or a new one; a copy is closed when its last player leaves, and its number used again.
+ * Every copy of every room, and the country. A player asks for a kind of room and is put in the
+ * first copy with space, or a new one; a copy is closed when its last player leaves, and its number
+ * used again. The country is one room, always there, and takes nobody while it is shut (`Lone`):
+ * to Live it is then no room at all.
  */
 export class Rooms {
   private readonly byKind = new Map<string, Room[]>();
   /** The rooms with work at the next tick (`Room`). */
   private readonly working = new Set<Room>();
+  private readonly country: Lone | null;
+
+  constructor(country: Lone | null = null) {
+    this.country = country;
+  }
+
+  /** Whether a player may be put in a room of a kind: one of `ROOMS`, a camp's, a visit's, or the country while it is open. */
+  knows(kindName: string): boolean {
+    return this.country?.takes(kindName) === true || roomKind(kindName) !== undefined;
+  }
+
+  /** The room a player asking for a kind is put in: the country, while it takes them, or a copy (`place`). */
+  hall(kindName: string): Hall | undefined {
+    return this.country?.takes(kindName) === true ? this.country : this.place(kindName);
+  }
 
   /** A copy of the room of this kind with space for one more, opened if need be; none for a kind there is not. */
   place(kindName: string): Room | undefined {
@@ -436,9 +509,9 @@ export class Rooms {
     return room;
   }
 
-  /** Closes a copy nobody is in. */
-  tidy(room: Room): void {
-    if (room.size > 0) return;
+  /** Closes a copy nobody is in. The country is never closed. */
+  tidy(room: Hall): void {
+    if (room.size > 0 || !(room instanceof Room)) return;
     this.working.delete(room);
     const left = (this.byKind.get(room.kindName) ?? []).filter((r) => r !== room);
     if (left.length > 0) this.byKind.set(room.kindName, left);
@@ -449,8 +522,16 @@ export class Rooms {
     for (const copies of this.byKind.values()) yield* copies;
   }
 
+  /** Every room with anybody in it, or that may have: every copy, and the country while anybody is in it. */
+  *halls(): Iterable<Hall> {
+    yield* this.all();
+    if (this.country !== null && this.country.size > 0) yield this.country;
+  }
+
   /** The rooms with work at this tick, as they are when it begins: each is off the list once its tick finds none left. */
-  busy(): readonly Room[] {
-    return [...this.working];
+  busy(): readonly Hall[] {
+    const busy: Hall[] = [...this.working];
+    if (this.country?.working === true) busy.push(this.country);
+    return busy;
   }
 }

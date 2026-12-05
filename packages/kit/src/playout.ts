@@ -60,11 +60,11 @@ export class Playout {
 /** The longest a track keeps, in milliseconds of Leaf's clock. */
 const KEEP_MS = 2500;
 
-/** Somebody's motion as snapshots told it, and where they are to be drawn at any moment of Leaf's clock. */
-export class Track {
-  private readonly points: { time: number; m: Motion }[] = [];
+/** Somebody's motion as snapshots told it (a room's own, as the country's, `M`), and where they are to be drawn at any moment of Leaf's clock. */
+export class Track<M extends Motion = Motion> {
+  private readonly points: { time: number; m: M }[] = [];
 
-  add(time: number, m: Motion): void {
+  add(time: number, m: M): void {
     const last = this.points.at(-1);
     if (last && time < last.time) return;
     if (last && time === last.time) this.points.pop();
@@ -77,7 +77,7 @@ export class Track {
    * if none is newer yet: never anywhere they have not been. Between two snapshots with different
    * jumps they are drawn where they were, then where they jumped to, never on the way.
    */
-  at(time: number): Motion | null {
+  at(time: number): M | null {
     const pts = this.points;
     const first = pts[0];
     const last = pts.at(-1);

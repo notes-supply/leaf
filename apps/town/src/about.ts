@@ -69,6 +69,7 @@ export const WHERE: Readonly<Record<Exclude<Place, "camp">, string>> = {
   works: "at the Works",
   table: "at the raid table",
   grove: "in the Grove",
+  country: "in the country",
 };
 
 /**

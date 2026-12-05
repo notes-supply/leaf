@@ -43,7 +43,13 @@ describe("settings", () => {
       playWorkers: 1,
       activity: undefined,
       leafRole: undefined,
+      countryOpen: false,
     });
+  });
+
+  it("opens the country only when COUNTRY_OPEN says so", () => {
+    expect(readSettings({ COUNTRY_OPEN: "true" }).countryOpen).toBe(true);
+    expect(readSettings({ COUNTRY_OPEN: "false" }).countryOpen).toBe(false);
   });
 
   it("has the Leaf role, in Sequoia's server, only with the Activity's bot", () => {

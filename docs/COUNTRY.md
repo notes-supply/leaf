@@ -109,7 +109,8 @@ Reading sets a builder needs:
   read to change them.
 - Factory work: `packages/factory`.
 - Site lands and claims: `packages/country`, the README of `packages/land`, `packages/factory/src/land.ts`.
-- The room: `apps/api/src/live`, `packages/core/src/live.ts`, `packages/kit/src/realtime.ts`.
+- The room: `apps/api/src/live` (`country.ts`, `hearing.ts`), `packages/core/src/country.ts`,
+  `packages/kit/src/country.ts`, and `live.ts` and `realtime.ts` beside them for what every room shares.
 - The page: `apps/works`, the READMEs of the kit and `packages/country`.
 
 ## 5. The land (`packages/land`)
@@ -256,25 +257,33 @@ land, it holds it.
 **Merging players.** When two players become one, the state that stays keeps its claims and the
 other's claims are let go.
 
-**The country room.** One room of Live, `country`, with no copies.
+**The country room.** One room of Live, `country`, with no copies (built: the README's Live
+section, "The country", says it exactly).
 
 - Places are in sixteenths of an art pixel, whole numbers, from the country's corner.
+- A player is in no cell, hearing nobody and heard by nobody, until their first move says where
+  they are; the page's move goes again at once after every welcome, so the join and the start are
+  one round trip apart. A welcome's roster is the player's hearing, not the room.
 - The room is cut into cells of 128 tiles. A player hears the people in their own cell and the
-  eight round it: each tick one frame is built for a cell and sent to all who hear it.
-- A player is told who somebody is when that person comes into hearing, and that they went when
-  they leave it. Nobody is sent the whole room.
-- A player hears at most the 64 nearest people at the full rate; others in hearing move once a
-  second. Crowds stay readable and no player's line grows with the square of a crowd.
-- A person moves on foot or in a trap. The mode travels with the move. A move faster than the
-  mode's pace is shown as a jump, as in the town.
-- The claims of sites in hearing come the same way: site, owner, name, land record, which plots are
+  eight round it. Each tick, the movers that changed in a cell go to everybody who hears it: the
+  people of a cell whose hearing is not a crowd hear the same, and share one frame made once.
+- A player is told who somebody is when that person comes into hearing (then where, in a frame of
+  motion), and that they went when they leave it. Nobody is sent the whole room.
+- A player hears at most the 64 nearest people at the full rate, chosen again each second and at
+  once in a new cell; others in hearing whose motion changed are told once a second. Crowds stay
+  readable and no player's line grows with the square of a crowd.
+- A person moves on foot or in a trap. The mode travels with the move. A move faster than the pace
+  of the faster of its mode and the one before is shown as a jump, as in the town, so getting down
+  from a trap is not one.
+- Marks are things with a fixed place that Leaf puts in the room and hearers are told of. The
+  claims of sites in hearing will come as marks: site, owner, name, land record, which plots are
   owned.
 - Sign-in, the Origin check, the recheck of a session and the allowances are Live's own.
 - `country` joins the places a player can be, so "who is about" and the Discord card show it.
 
-**Budget.** Measured with the load tool, extended: 2,000 people spread over the capital's lanes
-cost no more than 60% of one core and 8 KB a second sent to each; 400 on one square cost no more
-than 50% of one core and 40 KB a second each.
+**Budget.** Measured with the load tool, extended (`apps/api/test/load/country.ts`): 2,000 people
+spread over 4,000 by 4,000 tiles cost no more than 60% of one core and 8 KB a second sent to each;
+400 on one square of 60 by 60 tiles cost no more than 50% of one core and 40 KB a second each.
 
 **Plan parts** are static files in the image, served with the pages and cached for good.
 
