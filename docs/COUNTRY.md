@@ -216,14 +216,14 @@ and the first ring's place and old number differ for 7 of its 9 plots, so one of
 the old numbering for every kept yard's check to stay as it was.
 
 **7.2 Smog by area.** A plot's ground clears `ground × tiles / 192`, rounded down. On a plot of 192
-tiles that is today's number, so no existing yard changes. Not built yet: it changes the goldens of
-the tier 5 and 6 staged yards on bare test lands (`townlight`, `roadbed`), whose one plot is far
-past 192 tiles, and so waits on the owner's call.
+tiles that is today's number, so no existing yard changes. It changes the goldens of the tier 5 and
+6 staged yards on bare test lands (`townlight`, `roadbed`), whose one plot is far past 192 tiles.
 
 **7.3 The board does not read the land.** What the board may ask comes from the content tables as
-they stand for the guild land, frozen as a table. A yard on other land draws the same orders. Not
-built yet, for the same reason: on a bare test land the board's orders change, so the four tier 5 and
-6 goldens and the record of the tick's generated yard move.
+they stand for the guild land, frozen as a table. A yard on other land draws the same orders. As
+built: `content/board.ts` holds what lies in each guild plot, by id, and the board reads the plots a
+yard owns by id. On a bare test land the board's orders change, so the four tier 5 and 6 goldens and
+the record of the tick's generated yard moved.
 
 **7.4 The land is given, not shared.** `create` and `decode` take the yard's land. `LAND` remains
 only as the land of unplaced yards and tests.

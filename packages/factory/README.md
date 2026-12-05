@@ -410,8 +410,9 @@ four machines deep or more 0.4 of its share, and a thing no machine makes 0.3. I
 what it asks for times its tier's rate (`ORDER_PAY`): 1 through tier 3, then 6, 12, 20, 32 and 48 at
 tiers 4 to 8; a pair 1.15 times that; give or take a tenth, rounded to 5 Coins. A tier past both
 tables (tier 9, once the first launch is done) is sized 6,000 and 3,000 for each tier and paid at
-the last rate. An order keeps the pay it was hung with. Only Leaf, holding the
-seed, can draw one. It counts from 50 ticks after it is hung (`starts`): until then the depot gives
+the last rate. An order keeps the pay it was hung with. What it may ask for is read from what lies
+in the guild land's plots the yard owns, by id (`content/board.ts`), never from the yard's own land.
+Only Leaf, holding the seed, can draw one. It counts from 50 ticks after it is hung (`starts`): until then the depot gives
 it nothing, it cannot be handed over (`claim`), and the check leaves it out. A hand-over the page
 sends by itself, with its member's switch on, is marked so (`auto: true`; only true or false reads).
 It needs the order clerk (`clerk`, tier 8 research, 200,000 Star folios: `Unlocks.autohand`, asked of
@@ -589,7 +590,7 @@ was made and down by what its ground and its standing redwoods clear; at 1,000, 
 machines on it work at three fourths, half and a fourth of their pace (`content/smog.ts`). None
 passes from one plot to the next.
 
-A plot's ground clears 50 at a count, 300 a minute; each redwood standing on it 20 more. Two pieces
+A plot's ground clears 50 at a count, 300 a minute, for each 192 tiles it has, rounded down (`groundClears`: every plot of the guild land has 192); each redwood standing on it 20 more. Two pieces
 of research raise the ground's on every plot at once: Clean ground (tier 6, in Spark and Brass
 folios) to 75, and Cleaner ground (tier 7, in Star folios) to 100 (`SMOG_RESEARCH` in
 `content/smog.ts`, a number unlocked as the depot's power is: `Unlocks.ground`). The count reads it

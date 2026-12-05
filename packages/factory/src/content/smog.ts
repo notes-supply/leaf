@@ -1,14 +1,16 @@
 /**
  * Smog (`smog.ts` runs it): what a plot clears, counted every `every` ticks, by its ground and by each
  * redwood standing on it; the most a plot holds; and the levels at which its machines lose ticks.
- * `ground` is what a new yard's ground clears (`START`); research raises it on every plot at once
- * (`SMOG_RESEARCH`, `Unlocks.ground`), and the yard reads it from what is open (`Open.ground`).
+ * `ground` is what a new yard's ground clears (`START`) on a plot of `area` tiles, and a plot of any
+ * other size clears it for its share of `area`, rounded down (`groundClears`); research raises it on
+ * every plot at once (`SMOG_RESEARCH`, `Unlocks.ground`), and the yard reads it from what is open
+ * (`Open.ground`).
  */
 import { num, perMinute } from "@sequoia-leaf/core";
 
 import type { ResearchInfo } from "./research.ts";
 
-export const SMOG = { every: 100, ground: 50, redwood: 20, most: 3000, steps: [1000, 2000, 3000] } as const;
+export const SMOG = { every: 100, ground: 50, area: 192, redwood: 20, most: 3000, steps: [1000, 2000, 3000] } as const;
 
 /**
  * What each plot's ground clears at a count once each step of research is known. A step is worth a

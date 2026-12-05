@@ -74,7 +74,7 @@ export function smogFigure(
   const y = F.create({ tier });
   const plot = F.plotOn(F.LAND, at.plot);
   // What the ground clears is what the research of the tiers below has raised it to (`Open.ground`).
-  const clears = F.clearsAt(y, F.standingOn(y, plot));
+  const clears = F.clearsAt(y, plot, F.standingOn(y, plot));
   const study = linesSmog(folios.map((k) => [k, rate]));
   const building = nodes.map((g) => {
     const want = F.GOALS[g]?.want ?? F.counts();

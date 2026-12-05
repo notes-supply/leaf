@@ -14,7 +14,7 @@ import { alight, fuelNow } from "./kinds/burner.ts";
 import { makes, MINUTE, mixPerMinute } from "./planner.ts";
 import { litAt } from "./power.ts";
 import { pieceOf, piecesTiles } from "./sizes.ts";
-import { shareAt, standingOn, stepOf } from "./smog.ts";
+import { groundClears, shareAt, standingOn, stepOf } from "./smog.ts";
 import { smogParts, smogTilesOn } from "./smogsplit.ts";
 import { machineRate } from "./status.ts";
 import {
@@ -35,13 +35,15 @@ import {
 import { KIT } from "./wire.ts";
 import type { Yard } from "./yard.ts";
 
-/** What each plot's ground clears a minute, as the yard's research has it (`Open.ground`). */
+/** What the ground of a plot of `SMOG.area` tiles, as every plot of the guild land is, clears a minute, as the yard's research has it (`Open.ground`). */
 export const groundRate = (open: Pick<Open, "ground">): number => (open.ground * MINUTE) / SMOG.every;
 /** What each redwood standing on a plot clears a minute. */
 const REDWOOD = (SMOG.redwood * MINUTE) / SMOG.every;
 
+/** What a plot's ground clears a minute, for its tiles, as the yard's research has it (`groundClears`). */
+const groundRateOn = (y: Yard, n: number): number => (groundClears(y, n) * MINUTE) / SMOG.every;
 /** What a plot clears a minute: its ground plus every standing redwood on it. */
-export const smogClearsRate = (y: Yard, n: number): number => groundRate(y.open) + REDWOOD * standingOn(y, n);
+export const smogClearsRate = (y: Yard, n: number): number => groundRateOn(y, n) + REDWOOD * standingOn(y, n);
 
 /** What a smoky kind makes a minute at a grade, flat out: 0 for burners (by fuel) and clean kinds. */
 export function machineSmogRate(k: Kind, grade: number): number {
@@ -123,7 +125,7 @@ export function madeInto(y: Yard, out: Float32Array): void {
 function cleared(y: Yard, n: number, of = ""): string {
   const trees = standingOn(y, n);
   const by = trees === 0 ? "" : `, ${trees} redwood${trees === 1 ? "" : "s"} ${whole(REDWOOD * trees)}`;
-  const ground = groundRate(y.open);
+  const ground = groundRateOn(y, n);
   return `${perMinute(ground + REDWOOD * trees, of)}: the ground ${whole(ground)}${by}`;
 }
 

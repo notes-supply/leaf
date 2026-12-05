@@ -542,6 +542,8 @@ function working(): F.Yard {
 describe("Leaf's copy and the page's", () => {
   test("the same yard of stills, a cracker and a powerhouse, tended by Leaf across 24 hours away and run on by the page, gives one check all the way", () => {
     const start = working();
+    // Its one plot is large, and its ground clears more than the machines make (smog by area): it starts smoggy.
+    F.setLevel(start, 0, 2000);
     const text = F.encode(start);
     const leaf = F.decode(text, start.land);
     const page = F.decode(text, start.land);

@@ -151,11 +151,10 @@ describe("tier 7's tables", () => {
     for (const n of ["crystal", "feed", "lattice", "star", "dish"] as const)
       expect([n, F.ASKS[n]?.length]).toEqual([n, 2]);
     expect([F.ITEM_INFO[F.item("dish")]?.step, F.ITEM_INFO[CRYSTAL]?.unsold]).toEqual([5, undefined]);
-    // A yard with tier 7 done on land with everything a dish is made of: orders until one wants dishes alone.
-    const raws = (["tar", "sand", "salvage", "ore", "deadfall", "stone", "crystal"] as const).map(
-      (n, k) => [k, 0, n] as const,
-    );
-    const y = F.create({ land: bareLand(20, 12, raws, [16, 6]), tier: 8, seed: 3 });
+    // A yard with tier 7 done owning every plot of the guild land, which holds everything a dish is made of
+    // (the board reads its ground, `BOARD_GROUND`): orders until one wants dishes alone.
+    const y = F.create({ tier: 8, seed: 3 });
+    y.plots = y.land.plots.map((p) => p.plot);
     const dish = F.item("dish");
     const order = Array.from({ length: 400 }, () => F.fresh(y, 3)).find(
       (o) => (o.want[dish] ?? 0) > 0 && F.ALL_ITEMS.every((n) => n === dish || (o.want[n] ?? 0) === 0),

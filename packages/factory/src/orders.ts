@@ -17,11 +17,12 @@
  * tier's were, for a factory built for the tier before.
  */
 import { ASKS } from "./content/asks.ts";
+import { BOARD_GROUND } from "./content/board.ts";
 import { DEPOT_SCALE_TIER } from "./content/items.ts";
 import { NODES, QUEUE } from "./content/nodes.ts";
 import { LINE } from "./content/research.ts";
 import { TIERS } from "./content/tiers.ts";
-import { LAND, type Land } from "./land.ts";
+import type { Land } from "./land.ts";
 import {
   ALL_GOALS,
   ALL_ITEMS,
@@ -38,6 +39,7 @@ import {
   ITEM_COUNT,
   ITEM_INFO,
   itemName,
+  itemNamed,
   locked,
   makersOf,
   MILLI,
@@ -303,8 +305,7 @@ function rehang(y: Yard, slot: number): void {
 
 /**
  * Everything a yard could make on some land with what is open and the plots it owns: what lies in them,
- * and whatever its machines make of that. A thing grown from itself (star crystal) is made only where
- * the yard owns a tile of it: a grower needs some to begin, so its growing (`isGrown`) adds nothing here.
+ * and whatever its machines make of that (`madeFrom`).
  */
 export function makeableOn(land: Land, open: Open, plots: readonly Plot[]): Item[] {
   const can = new Uint8Array(ITEM_COUNT);
@@ -314,7 +315,17 @@ export function makeableOn(land: Land, open: Open, plots: readonly Plot[]): Item
     const raw = deposit[i] ?? NONE;
     if (raw !== NONE && owned[plot[i] ?? NONE] === true) can[raw] = 1;
   }
-  // Then each thing a recipe it may make makes from what it can, its own thing or beside it, till none is new.
+  return madeFrom(can, open);
+}
+
+/**
+ * Everything that can be made with what is open from the things marked 1 in `can` (which it marks
+ * further): each thing a recipe it may make makes from what it can. A thing grown from itself (star
+ * crystal) is made only where it lies: a grower needs some to begin, so its growing (`isGrown`) adds
+ * nothing here.
+ */
+function madeFrom(can: Uint8Array, open: Open): Item[] {
+  // Each thing a recipe it may make makes from what it can, its own thing or beside it, till none is new.
   const may = (r: Recipe): boolean =>
     !isGrown(r) && locked(open, { make: r.out }) === null && r.from.every((k) => can[k] === 1);
   for (let grew = true; grew;) {
@@ -327,8 +338,26 @@ export function makeableOn(land: Land, open: Open, plots: readonly Plot[]): Item
   }
   return ALL_ITEMS.filter((k) => can[k] === 1);
 }
-/** Everything the yard could make as it stands. */
+/** Everything the yard could make as it stands, on its own land. */
 export const makeable = (y: Yard): Item[] => makeableOn(y.land, y.open, y.plots);
+
+/** What lies in the ground of the guild land's plots of these ids (`BOARD_GROUND`), each thing marked 1. */
+function boardGround(ids: readonly string[]): Uint8Array {
+  const can = new Uint8Array(ITEM_COUNT);
+  for (const id of ids)
+    for (const name of BOARD_GROUND[id] ?? []) {
+      const k = itemNamed(name);
+      if (k !== null) can[k] = 1;
+    }
+  return can;
+}
+
+/**
+ * Everything the yard could make as the board sees it: from what lies in the guild land's plots of
+ * the ids of the plots it owns (`BOARD_GROUND`), never from its own land.
+ */
+export const boardMakeable = (y: Yard): Item[] =>
+  madeFrom(boardGround(y.plots.map((p) => y.land.plots[p]?.id ?? "")), y.open);
 
 /** What the board may ask for: things the yard could make that the nodes done or in hand have given it a reason to make, that the town buys, and that it asks for (not a rocket). */
 export function askable(y: Yard): Item[] {
@@ -337,7 +366,7 @@ export function askable(y: Yard): Item[] {
     const want = isNode(g) ? GOALS[g]?.want : undefined;
     for (const k of ALL_ITEMS) if ((want?.[k] ?? 0) > 0) for (const part of partsOf(k)) met[part] = 1;
   }
-  return makeable(y).filter((k) => met[k] === 1 && ITEM_INFO[k]?.unsold !== true && ITEM_INFO[k]?.noAsk !== true);
+  return boardMakeable(y).filter((k) => met[k] === 1 && ITEM_INFO[k]?.unsold !== true && ITEM_INFO[k]?.noAsk !== true);
 }
 
 /** The tier of each thing (`itemTier`), worked out the first time one is asked for. */
@@ -345,8 +374,8 @@ const ITEM_TIERS: { tiers?: Uint8Array } = {};
 
 /**
  * The first tier at which a thing can be made: the lowest tier whose goals, and every goal before
- * them, open its recipe and those of everything it is made of, on the guild's land with every plot
- * owned (`makeableOn`). A thing no tier makes is past every tier.
+ * them, open its recipe and those of everything it is made of, from what lies in every plot of the
+ * guild land (`BOARD_GROUND`). A thing no tier makes is past every tier.
  */
 export function itemTier(k: Item): number {
   ITEM_TIERS.tiers ??= workOutItemTiers();
@@ -355,9 +384,9 @@ export function itemTier(k: Item): number {
 
 function workOutItemTiers(): Uint8Array {
   const tiers = new Uint8Array(ITEM_COUNT).fill(TIERS.length);
-  const plots = LAND.plots.map((p) => p.plot);
+  const every = boardGround(Object.keys(BOARD_GROUND));
   for (let t = TIERS.length - 1; t >= 0; t--)
-    for (const k of makeableOn(LAND, openOf(goalsBelow(t + 1)), plots)) tiers[k] = t;
+    for (const k of madeFrom(every.slice(), openOf(goalsBelow(t + 1)))) tiers[k] = t;
   return tiers;
 }
 

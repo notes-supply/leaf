@@ -75,11 +75,17 @@ export const shareAt = (s: number): number => [1, 0.75, 0.5, 0.25][s] ?? 0.25;
 export const smogPace = (y: Yard, i: number): number => shareAt(stepOf(y.smog.level[y.land.plot[i] ?? NONE] ?? 0));
 
 /**
- * What a plot clears at a count: its ground, as much as the yard's research lets it (`Open.ground`,
- * worked out from the goals done, so the count after a piece of research is known clears the more),
- * and each redwood standing on it (`standingOn`).
+ * What the ground of plot `p` (by its place in the land's list) clears at a count: as much as the
+ * yard's research lets each `SMOG.area` tiles clear (`Open.ground`, worked out from the goals done,
+ * so the count after a piece of research is known clears the more), for the tiles it has, rounded
+ * down. A plot of `SMOG.area` tiles, as every plot of the guild land is, clears `Open.ground`.
  */
-export const clearsAt = (y: Pick<Yard, "open">, standing: number): number => y.open.ground + SMOG.redwood * standing;
+export const groundClears = (y: Pick<Yard, "open" | "land">, p: number): number =>
+  Math.floor((y.open.ground * (y.land.plots[p]?.tiles ?? 0)) / SMOG.area);
+
+/** What plot `p` clears at a count: its ground (`groundClears`) and each redwood standing on it (`standingOn`). */
+export const clearsAt = (y: Pick<Yard, "open" | "land">, p: number, standing: number): number =>
+  groundClears(y, p) + SMOG.redwood * standing;
 
 /**
  * Counts the land's redwoods standing on each plot into `out`, by the plot's place in the land's list,
@@ -112,7 +118,7 @@ export function countSmog(y: Yard): void {
   if (!any) return;
   standingInto(y, standing);
   for (let p = 0; p < level.length; p++) {
-    const now = (level[p] ?? 0) + (made[p] ?? 0) - clearsAt(y, standing[p] ?? 0);
+    const now = (level[p] ?? 0) + (made[p] ?? 0) - clearsAt(y, p, standing[p] ?? 0);
     setLevel(y, p, now < 0 ? 0 : now > SMOG.most ? SMOG.most : now);
     made[p] = 0;
   }

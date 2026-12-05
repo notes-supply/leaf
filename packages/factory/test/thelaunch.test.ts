@@ -8,7 +8,6 @@
 import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
-import { bareLand } from "./land.ts";
 import {
   type At,
   bareYard,
@@ -122,8 +121,9 @@ describe("tier 8's tables", () => {
   });
 
   test("the board never asks for a rocket or a charged cell, even with every tier 8 node done and every thing makeable", () => {
-    const raws = F.ALL_ITEMS.filter(F.isRaw).map((n, k): [number, number, F.ItemName] => [1 + k, 1, F.itemName(n)]);
-    const y = F.create({ land: bareLand(20, 12, raws, [16, 6]), seed: 4, tier: 9 });
+    // The board reads the guild land's ground (`BOARD_GROUND`): every plot of it owned.
+    const y = F.create({ seed: 4, tier: 9 });
+    y.plots = y.land.plots.map((p) => p.plot);
     const asked = new Set<string>(F.askable(y).map(F.itemName));
     expect(["cell", "hull", "fuel"].every((n) => asked.has(n))).toBe(true);
     expect(

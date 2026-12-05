@@ -383,7 +383,7 @@ describe("real machines across plots", () => {
       for (let w = 0; w < 24; w++) {
         const before = Array.from(y.smog.level);
         const { finished, handed } = run(y, [[i, m.feed]], F.SMOG.every);
-        const given = Array.from(y.smog.level, (v, p) => v - (before[p] ?? 0) + F.SMOG.ground);
+        const given = Array.from(y.smog.level, (v, p) => v - (before[p] ?? 0) + F.groundClears(y, p));
         // A breaker's and a still's 1 for each thing finished, a powerhouse's 4 for each piece of pitch it took.
         const made = m.kind === "powerhouse" ? 4 * handed : finished;
         expect([m.kind, w, sum(given), off(layout, given) <= 1]).toEqual([m.kind, w, made, true]);
