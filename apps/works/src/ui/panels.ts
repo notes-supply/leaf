@@ -30,6 +30,7 @@ import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { tip, tipOff } from "@sequoia-leaf/kit/tip.ts";
 
 import type { Art } from "../art/index.ts";
+import { autoOpen } from "../auto.ts";
 import { yardSfx } from "../sound.ts";
 import { pressKey, S } from "../state.ts";
 import { doNow, screen } from "../yard.ts";
@@ -131,8 +132,10 @@ export function ordersPrint(): {
   readonly orders: readonly OrderLine[];
   /** How many side orders the yard has handed over, ever: as the Tally's board in town counts them. */
   readonly handed: number;
-  /** Whether the page hands filled orders over by itself (`auto.ts`), on this device. */
+  /** Whether the page hands filled orders over by itself (`auto.ts`), on this device: the switch as kept. */
   readonly auto: boolean;
+  /** Whether the yard has unlocked that (the order clerk); until it has, the switch is locked and nothing goes. */
+  readonly autoOpen: boolean;
   readonly clearing: ReturnType<typeof clearingLine>;
 } {
   const w = S.world;
@@ -157,6 +160,7 @@ export function ordersPrint(): {
     })),
     handed: w.handed,
     auto: screen.autoHandOver === true,
+    autoOpen: autoOpen(w),
     clearing: clearingLine(),
   };
 }

@@ -11,7 +11,7 @@ import { describe, expect, test } from "bun:test";
 import type { Ctx } from "@sequoia-leaf/core";
 
 import * as F from "../src/index.ts";
-import { boardFilled, clearingFilled, Player } from "./player.ts";
+import { boardFilled, clearingFilled, clerkFilled, Player } from "./player.ts";
 import { delivering, generated } from "./yards.ts";
 
 type Rec = Record<string, unknown>;
@@ -190,18 +190,23 @@ describe("what a visitor is told", () => {
   });
 });
 
-/** Two yards alike, each with its board filled, last seen now; and the filled orders on the board. */
-function alike(): [F.Yard, F.Yard, number[]] {
-  const [a, b] = [boardFilled(), boardFilled()];
+/**
+ * Two yards alike, at tier 8, each with its board filled, last seen now, with the order clerk known
+ * (which a hand-over the page sends by itself needs) or not; and the filled orders on the board.
+ */
+function alike(clerk = true): [F.Yard, F.Yard, number[]] {
+  const [a, b] = [clerkFilled(clerk), clerkFilled(clerk)];
   for (const y of [a, b]) Object.assign(y, { at: at0, seen: F.here(y) });
   return [a, b, a.board.filter((o) => F.isFilled(o.want, o.filled)).map((o) => o.id)];
 }
+/** What a refused command must leave of a yard as running on alone leaves it: its tick, what it handed over, its till, board, revision, check and save. */
+const keptOf = (w: F.Yard): unknown[] => [w.tick, w.handed, w.till, w.board, w.rev, F.check(w), F.encode(w)];
 /** A hand-over of each order at a tick, off the wire: marked as the page's own, or as pressed. */
 const handOvers = (ids: readonly number[], tick: number, auto: boolean): Rec[] =>
   ids.map((order) => ({ do: "handOver", order, tick, ...(auto ? { auto: true } : {}) }));
 
 describe("a hand-over the page sends by itself (`auto`)", () => {
-  test("does to the yard, its till and its check just what one the member pressed does: the same pay, news and log", () => {
+  test("with the order clerk known, does to the yard, its till and its check just what one the member pressed does: the same pay, news and log", () => {
     const [marked, plain, ids] = alike();
     expect(ids.length).toBeGreaterThan(1);
     const now = at0 + 10_000;
@@ -241,6 +246,42 @@ describe("a hand-over the page sends by itself (`auto`)", () => {
     );
     const [mine, leafs] = follow(copy, told);
     expect([mine, copy.handed]).toEqual([leafs, y.handed]);
+  });
+
+  test("without the order clerk is refused `locked` by Leaf and by the page's copy alike, each left as running on alone leaves it; pressed, it goes as always", () => {
+    const [y, alone, ids] = alike(false);
+    const [first, second] = ids;
+    if (first === undefined || second === undefined) throw new Error("not two filled orders");
+    expect([y.open.tier, y.open.autohand, F.locked(y.open, { autohand: true })]).toEqual([
+      8,
+      false,
+      "Handing orders over automatically is not unlocked yet",
+    ]);
+    // The page's copy, as the owner's page is shown the yard.
+    const shown = F.readView(F.FACTORY.view(y, ctx(at0)));
+    const copy = shown && F.decode(shown.yard, y.land);
+    if (!copy) throw new Error("the view does not read");
+    const now = at0 + 10_000;
+    const [marked] = handOvers([first], F.clockOf(y, now), true).map((raw) => F.FACTORY.command(raw));
+    if (!marked) throw new Error("a marked hand-over does not read");
+    const refused = { refused: F.LOCKED, why: "Handing orders over automatically is not unlocked yet" };
+    F.FACTORY.advance(y, ctx(now));
+    expect(F.FACTORY.apply(y, marked, ctx(now))).toEqual(refused);
+    expect(F.play(copy, marked)).toEqual(refused);
+    // Nothing changed but the time: the yard, its till, what it handed over, its board and its check.
+    F.stepTo(alone, y.tick);
+    expect(keptOf(y)).toEqual(keptOf(alone));
+    expect([copy.tick, copy.handed, F.check(copy)]).toEqual([y.tick, y.handed, F.check(y)]);
+    // Leaf tells a visitor nothing of it; a hand-over pressed is done, told, and the copies agree.
+    const handed = y.handed;
+    const later = now + 2000;
+    expect(leafBatch(y, handOvers([first], F.clockOf(y, later), true), later).did).toEqual([]);
+    const told = leafBatch(y, handOvers([second], F.clockOf(y, later), false), later);
+    expect(told.did.map((echo) => F.readCommand(echo))).toEqual([
+      expect.objectContaining({ do: "handOver", order: second }),
+    ]);
+    const [mine, leafs] = follow(copy, told);
+    expect([mine, y.handed - handed, copy.handed]).toEqual([leafs, 1, y.handed]);
   });
 });
 

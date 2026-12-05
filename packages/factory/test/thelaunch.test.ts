@@ -33,7 +33,7 @@ import {
 import { tunnel } from "./tier5.ts";
 import { give, must } from "./yards.ts";
 
-/** SPEC-2's line-hours of tier 8's goals. */
+/** SPEC-2's line-hours of tier 8's goals, and the order clerk's. */
 const HOURS: readonly (readonly [string, number])[] = [
   ["warmhats", 0.83],
   ["testfiring", 0.13],
@@ -49,6 +49,8 @@ const HOURS: readonly (readonly [string, number])[] = [
   ["launchpad", 56],
   ["charger2", 22],
   ["charger3", 56],
+  // Not SPEC-2's: the order clerk (automatic hand-over), at twice the dearest of tier 8's research before it.
+  ["clerk", 111],
 ];
 
 /** A goal's grade III line-hours: each thing it wants, as the planner counts it (`lineHours`: a rocket as its parts). */

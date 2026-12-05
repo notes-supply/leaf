@@ -1,13 +1,15 @@
 /**
  * A hand-over the Works' page sends by itself (`auto`), against Leaf on SQLite in memory with the
- * production migrations: sent again, as a page that lost Leaf's answer sends it, it pays and logs
- * once; and a batch of nothing else is not the player at the keys, while a hand-over they pressed is.
+ * production migrations: on a yard without the order clerk (tier 8 research) it is refused `locked`,
+ * pays and logs nothing, and is not the player at the keys, while one they pressed is paid as always;
+ * on a yard with it, sent again, as a page that lost Leaf's answer sends it, it pays and logs once;
+ * and a batch of nothing else is not the player at the keys, while a hand-over they pressed is.
  */
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import { playerId } from "@sequoia-leaf/core";
-import { FACTORY, here, isFilled, MILLI, readView, type Yard } from "@sequoia-leaf/factory";
-import { boardFilled } from "@sequoia-leaf/factory/test/player.ts";
+import { FACTORY, here, isFilled, LOCKED, MILLI, readView, type Yard } from "@sequoia-leaf/factory";
+import { boardFilled, clerkFilled } from "@sequoia-leaf/factory/test/player.ts";
 import { Schema } from "effect";
 
 import { asPage, fakeBackend, sessionOf, testLeaf } from "./support.ts";
@@ -57,9 +59,11 @@ async function batch(commands: readonly Record<string, unknown>[]) {
   return Schema.decodeUnknownSync(Answered)(await response.json());
 }
 
-/** Puts a yard with its board filled in Alice's place, standing at Leaf's clock now, her there now; opens it, and gives Leaf's tick and the filled orders. */
-async function keepFilled(): Promise<{ tick: number; filled: Yard["board"] }> {
-  const w = boardFilled();
+/**
+ * Puts a yard with its board filled in Alice's place (by default one at tier 8 that knows the order
+ * clerk), standing at Leaf's clock now, her there now; opens it, and gives Leaf's tick and the filled orders.
+ */
+async function keepFilled(w: Yard = clerkFilled(true)): Promise<{ tick: number; filled: Yard["board"] }> {
   Object.assign(w, { at: clock.now, seen: here(w) });
   const text = FACTORY.encode(w);
   await services.query(
@@ -96,7 +100,66 @@ const logged = () =>
     (sql) => sql`SELECT kind, data FROM activity WHERE player_id = ${alice} AND game = 'works' ORDER BY id`,
   );
 
-describe("a hand-over the Works' page sends by itself", () => {
+/** When Alice last did something, as Leaf's list of who is about has it, a couple of seconds on. */
+async function actedAt(): Promise<unknown> {
+  clock.now += 2000;
+  const lists: unknown = await (await send("GET", "/v1/game/presence")).json();
+  const present = Schema.decodeUnknownSync(
+    Schema.Struct({ present: Schema.Array(Schema.Struct({ acted_at: Schema.NullOr(Schema.String) })) }),
+  )(lists).present;
+  expect(present).toHaveLength(1);
+  return present[0]?.acted_at;
+}
+
+describe("a hand-over the Works' page sends by itself, on a yard without the order clerk", () => {
+  it.each([
+    ["a yard of tier 4", boardFilled],
+    ["a yard of tier 8", () => clerkFilled(false)],
+  ])(
+    "on %s is refused `locked`, paying, handing over and logging nothing, and is not the player at the keys; one pressed is paid as always",
+    async (_, yard) => {
+      const { tick, filled } = await keepFilled(yard());
+      const [a, b] = filled;
+      if (!a || !b) throw new Error("not two filled orders");
+      const before = await kept();
+      expect(before.open.autohand).toBe(false);
+      expect((await send("PUT", "/v1/game/presence", { place: "works" })).status).toBe(200);
+      const marked = [
+        { id: "auto-1", do: "handOver", order: a.id, auto: true, tick },
+        { id: "auto-2", do: "handOver", order: b.id, auto: true, tick },
+      ];
+      expect((await batch(marked)).results).toEqual([
+        { id: "auto-1", refused: LOCKED },
+        { id: "auto-2", refused: LOCKED },
+      ]);
+      const after = await kept();
+      expect([after.handed, after.board.map((o) => o.id), await earned(), await logged()]).toEqual([
+        before.handed,
+        before.board.map((o) => o.id),
+        [],
+        [],
+      ]);
+      expect(await actedAt()).toBeNull();
+      // Sent again, as a page that lost Leaf's answer sends it: answered as before, and still nothing.
+      expect((await batch(marked)).results).toEqual([
+        { id: "auto-1", refused: LOCKED },
+        { id: "auto-2", refused: LOCKED },
+      ]);
+      expect([(await kept()).handed, await earned(), await logged()]).toEqual([before.handed, [], []]);
+      // Pressed, the same order is handed over, paid into the till and logged, and Alice is at the keys.
+      const pressedAt = clock.now;
+      expect((await batch([{ id: "hand-1", do: "handOver", order: a.id, tick }])).results).toEqual([
+        { id: "hand-1", notes: expect.any(Array) },
+      ]);
+      const pressed = await kept();
+      expect([pressed.handed - before.handed, pressed.till - before.till >= a.pay * MILLI]).toEqual([1, true]);
+      expect((await logged()).map((l) => [l.kind, JSON.parse(String(l.data)).order])).toEqual([["works_order", a.id]]);
+      expect(await actedAt()).toBe(new Date(pressedAt).toISOString());
+    },
+  );
+});
+
+describe("a hand-over the Works' page sends by itself, on a yard with the order clerk", () => {
   it("sent again in the same batch, as a page that lost Leaf's answer sends it, is answered as before and pays, hands over and logs once", async () => {
     const { tick, filled } = await keepFilled();
     const [a, b] = filled;
@@ -142,16 +205,6 @@ describe("a hand-over the Works' page sends by itself", () => {
     if (!a || !b) throw new Error("not two filled orders");
     const handed = (await kept()).handed;
     expect((await send("PUT", "/v1/game/presence", { place: "works" })).status).toBe(200);
-    /** When Alice last did something, as Leaf's list of who is about has it, a couple of seconds on. */
-    const actedAt = async (): Promise<unknown> => {
-      clock.now += 2000;
-      const lists: unknown = await (await send("GET", "/v1/game/presence")).json();
-      const present = Schema.decodeUnknownSync(
-        Schema.Struct({ present: Schema.Array(Schema.Struct({ acted_at: Schema.NullOr(Schema.String) })) }),
-      )(lists).present;
-      expect(present).toHaveLength(1);
-      return present[0]?.acted_at;
-    };
     expect(await actedAt()).toBeNull();
     expect((await batch([{ id: "auto-1", do: "handOver", order: a.id, auto: true, tick }])).results).toEqual([
       { id: "auto-1", notes: expect.any(Array) },

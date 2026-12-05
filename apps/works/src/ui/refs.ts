@@ -74,6 +74,8 @@ export function unlockRef(u: Unlock): string {
       return "perk:felling";
     case "mouths":
       return "perk:mouths";
+    case "autohand":
+      return "perk:autohand";
   }
 }
 

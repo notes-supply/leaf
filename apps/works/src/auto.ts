@@ -1,6 +1,9 @@
 /**
  * Filled side orders handed over by the page itself, while the member's switch for it is on
- * (`screen.autoHandOver`, kept on this device alone). Each goes by the page's own hand-over
+ * (`screen.autoHandOver`, kept on this device alone) and the yard has unlocked it (the order clerk,
+ * tier 8 research: `locked(open, { autohand: true })`, which Leaf asks too, refusing a marked
+ * hand-over without it). Locked, nothing goes, whatever the switch; the switch is kept as it was, so
+ * that it works once the research is known. Each goes by the page's own hand-over
  * (`handOver`, in `events.ts`), the one a press sends, marked as sent by the page (`auto`) so that
  * Leaf counts it as a chore, not as the member at the keys. Nothing of the rules hands an order over:
  * a yard whose page is closed keeps its filled orders waiting, as it always has.
@@ -16,7 +19,7 @@
  * again, so what was tried is kept by id.
  */
 
-import { type ActOf, counting, isFilled, type Yard } from "@sequoia-leaf/factory";
+import { type ActOf, counting, isFilled, locked, type Yard } from "@sequoia-leaf/factory";
 
 import { walkers } from "./actors.ts";
 import { S } from "./state.ts";
@@ -29,6 +32,8 @@ export const AUTO = { gap: 1, tries: 3 } as const;
 export interface Moment {
   /** The switch. */
   readonly on: boolean;
+  /** The yard has unlocked handing orders over by itself (the order clerk). */
+  readonly open: boolean;
   readonly visiting: boolean;
   /** The letter about a time away is up, or waits to be. */
   readonly letter: boolean;
@@ -48,15 +53,18 @@ export interface Tried {
 const mayTry = (t: Tried | undefined, reads: number): boolean =>
   t === undefined || (t.times < AUTO.tries && reads > t.reads);
 
-/** The orders to hand over now, of those ready (filled, counting, their caller at the gate), in the board's order. */
+/** The orders to hand over now, of those ready (filled, counting, their caller at the gate), in the board's order: none unless the switch is on and the yard has unlocked it. */
 export function due(m: Moment, ready: readonly number[], tried: ReadonlyMap<number, Tried>): number[] {
-  if (!m.on || m.visiting || m.letter || !m.takes) return [];
+  if (!m.on || !m.open || m.visiting || m.letter || !m.takes) return [];
   return ready.filter((id) => mayTry(tried.get(id), m.reads));
 }
 
 /** The hand-over of an order, as the page does it: marked when the page does it by itself. */
 export const handOverAct = (order: number, auto: boolean): ActOf<"handOver"> =>
   auto ? { do: "handOver", order, auto: true } : { do: "handOver", order };
+
+/** Whether a yard has unlocked handing filled orders over by itself, as the rules say it (`locked`). */
+export const autoOpen = (w: Yard): boolean => locked(w.open, { autohand: true }) === null;
 
 /** An order tried once more, at so many reads of Leaf's yard. */
 export const triedAgain = (t: Tried | undefined, reads: number): Tried => ({ times: (t?.times ?? 0) + 1, reads });
@@ -84,6 +92,7 @@ export function handOverDue(letter: boolean, hand: (order: number) => unknown): 
   const reads = yardReads();
   const moment: Moment = {
     on: screen.autoHandOver === true,
+    open: autoOpen(w),
     visiting: S.visiting !== null,
     letter: letter || w.away !== null,
     takes: takesCommands(),
@@ -97,7 +106,7 @@ export function handOverDue(letter: boolean, hand: (order: number) => unknown): 
   return id;
 }
 
-/** Turns the switch on or off, and keeps it on this device. */
+/** Turns the switch on or off, and keeps it on this device: locked or not, it is kept as turned. */
 export function setAutoHandOver(on: boolean): void {
   if (on) screen.autoHandOver = true;
   else delete screen.autoHandOver;

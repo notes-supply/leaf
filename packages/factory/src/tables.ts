@@ -176,16 +176,12 @@ export const PER_TILE = flagOf((d) => d.perTile);
 export const SIZE_W = Uint8Array.from(KIND_DEFS, (d: KindDef) => d.size?.[0] ?? 1);
 export const SIZE_H = Uint8Array.from(KIND_DEFS, (d: KindDef) => d.size?.[1] ?? 1);
 export const BIG = Uint8Array.from(SIZE_W, (w, k) => (w * (SIZE_H[k] ?? 1) > 1 ? 1 : 0));
+/** The first kind whose definition says this, or an error naming `what` where none does. */
+const kindThat = (has: (d: KindDef) => boolean, what: string): Kind => sure(kindNamed(KIND_DEFS.find(has)?.name), what);
 /** The kind that studies, where research is studied (`KindDef.studies`). */
-export const STUDYING: Kind = sure(
-  kindNamed(KIND_DEFS.find((d: KindDef) => d.studies === true)?.name),
-  "kind that studies",
-);
+export const STUDYING: Kind = kindThat((d) => d.studies === true, "kind that studies");
 /** The kind that gathers the things from the ground (`KindDef.gathers`). */
-export const GATHERING: Kind = sure(
-  kindNamed(KIND_DEFS.find((d: KindDef) => d.gathers === true)?.name),
-  "kind that gathers",
-);
+export const GATHERING: Kind = kindThat((d) => d.gathers === true, "kind that gathers");
 
 // ---------- grades ----------
 
@@ -550,6 +546,8 @@ export interface Open {
   /** Whether redwoods may be felled; whether a tunnel's way in takes things in from its sides too. */
   readonly felling: boolean;
   readonly mouths: boolean;
+  /** Whether the page may hand filled side orders over by itself (`Unlocks.autohand`). */
+  readonly autohand: boolean;
   /** How many plots out from the plot you stand on you build (`Unlocks.range`). */
   readonly range: number;
 }
@@ -612,6 +610,7 @@ export function openOf(goals: readonly Goal[]): Open {
     ins: unlocks.some((u) => u.ins === true),
     felling: unlocks.some((u) => u.felling === true),
     mouths: unlocks.some((u) => u.mouths === true),
+    autohand: unlocks.some((u) => u.autohand === true),
     range: top((u) => u.range),
   };
 }
@@ -632,6 +631,8 @@ export type Lock =
   | { readonly fell: true }
   /** Wide tunnel mouths: four-sided way in and turned far mouth. */
   | { readonly mouths: true }
+  /** Hand a filled side order over by itself, as the page does with its switch on. */
+  | { readonly autohand: true }
   /** Have this many cart stops standing. */
   | { readonly stops: number }
   /** Keep a blueprint in a place, of so many pieces in a box of so many tiles across and down. */
@@ -649,6 +650,7 @@ const FLAG_LOCKS = [
   { ask: "ins", open: "ins", why: "Ways in for splitters are not unlocked yet" },
   { ask: "fell", open: "felling", why: "Felling is not unlocked yet" },
   { ask: "mouths", open: "mouths", why: "Wide mouths are not unlocked yet" },
+  { ask: "autohand", open: "autohand", why: "Handing orders over automatically is not unlocked yet" },
 ] as const;
 
 /** A tool used with another: an area is raised, and the whole yard kept, with Select. */

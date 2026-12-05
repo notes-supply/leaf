@@ -4,9 +4,16 @@
   "title": "The Works: hand over filled orders automatically",
   "lines": [
     "The Orders panel has a new switch, Hand over filled orders automatically.",
-    "Turn it on, and each side order is handed over as soon as it is filled. No more clicking each one."
+    "Unlock it with The order clerk, a tier 8 research. Then each side order is handed over as soon as it is filled."
   ],
   "more": [
+    {
+      "head": "How to unlock it",
+      "points": [
+        "Open Research once you reach tier 8, and study The order clerk. It costs 200,000 Star folios.",
+        "Until then the switch is locked and hands nothing over. Pressing Hand over works as always."
+      ]
+    },
     {
       "head": "How it works",
       "points": [

@@ -89,12 +89,13 @@ export type Unlock = Said &
     | { readonly is: "ins" }
     | { readonly is: "felling" }
     | { readonly is: "mouths" }
+    | { readonly is: "autohand" }
   );
 
 /** What a plot that rises in price says of it, on its card and where it is put up for sale. */
 export const RISE_LINE = `Each plot you buy raises the price of the rest by ${RISE.percent}%.`;
 
-/** What each unlock that is one thing or none lets the yard do, as they are listed: a splitter's flags and ways in, felling, wide mouths. */
+/** What each unlock that is one thing or none lets the yard do, as they are listed: a splitter's flags and ways in, felling, wide mouths, the order clerk's hand-over. */
 const FLAGS = [
   {
     is: "first",
@@ -115,6 +116,11 @@ const FLAGS = [
     is: "mouths",
     name: "Wide mouths",
     says: "A tunnel's entrance takes items from behind and both sides (and from its front once opened on its card). Its exit can be turned ahead, left or right and takes items from its other two sides in turn with the tunnel; any input side on either end can be shut or opened on its card.",
+  },
+  {
+    is: "autohand",
+    name: "Automatic hand-over",
+    says: "The switch in Orders can hand each filled side order over for you, while the Works is open.",
   },
 ] as const;
 
