@@ -30,15 +30,21 @@ class Part extends EventTarget {
   focus(): void {
     page.focused = this;
   }
+  /** Whether a part is this one or inside it, as `Node.contains` says. */
+  contains(other: unknown): boolean {
+    return other === this || this.kids.some((kid) => kid.contains(other));
+  }
 }
 
 beforeEach(() => {
   page.focused = null;
-  const doc = { createElement: (tag: string) => new Part(tag) };
+  const doc = { createElement: (tag: string) => new Part(tag), createTextNode: (text: string) => text };
   Object.defineProperty(globalThis, "document", { value: doc, configurable: true });
+  Object.defineProperty(globalThis, "Node", { value: Part, configurable: true });
 });
 afterEach(() => {
   Reflect.deleteProperty(globalThis, "document");
+  Reflect.deleteProperty(globalThis, "Node");
 });
 
 /** A key going down on the row, as the browser sends it from whatever has the keyboard. */
@@ -127,6 +133,29 @@ describe("a row of choices", () => {
     expect(told).toEqual(["figures", "items", "traits"]);
     expect(seen(row.el)).toEqual(["Figures false -1", "Traits true 0 focused", "Items false -1"]);
   });
+});
+
+test("a choice with a small line has both on its control, and a press on either chooses it", () => {
+  const told: string[] = [];
+  const pools = [
+    { id: "a", name: "Groot Night", sub: "Until 22 Dec" },
+    { id: "b", name: "Evergreen" },
+  ] as const;
+  const row = choices(pools, { kind: "radio", name: "Pool", chosen: "b", choose: (id) => told.push(id) });
+  const [two, one] = partsOf(row.el);
+  expect([two?.className, two?.kids.map((k) => [k.className, k.textContent])]).toEqual([
+    "k-btn k-two",
+    [
+      ["", "Groot Night"],
+      ["k-sub", "Until 22 Dec"],
+    ],
+  ]);
+  expect([one?.className, one?.textContent, one?.kids]).toEqual(["k-btn", "Evergreen", []]);
+  press(row.el, two?.kids[1]);
+  expect(told).toEqual(["a"]);
+  press(row.el, one);
+  press(row.el, two?.kids[0]);
+  expect(told).toEqual(["a", "b", "a"]);
 });
 
 test("the choice an arrow goes to: none for any other key, nor in an empty row", () => {

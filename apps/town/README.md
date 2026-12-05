@@ -289,7 +289,7 @@ in off the trail. The trail between the two lantern posts on the camp's east sid
 
 The Grove (the standing stone among young redwoods, west of the quest board) is where the guild's
 pulls are made. A tap on it, its E prompt and its dock button open its card ("Go in", and whose
-banner is open until when); walking on into it goes straight in. Night closes in as on the way to
+banner closes soonest and until when, and how many more are open); walking on into it goes straight in. Night closes in as on the way to
 the camp, and lifts on the Grove's own picture, which takes the whole page; "Back to town" or
 Escape goes back the same way. The picture is composed for a frame (640 by 360 art pixels, or 360 by
 640 in an upright window) shown as large as the window allows, in the middle of the window's foot;
@@ -300,13 +300,21 @@ picture is drawn enlarged by the next whole number up and the browser brings it 
 each way in, draws Leaf's view, and sends `pull` and `exchange`. Who headlines the banners is asked
 on each way in while Leaf has named nobody, and the pulls again when a banner is due to open or end.
 
-- **The banner.** The first thing seen is the pool on show: a banner that is open and has a
-  headliner (their figure from their own skin, their name, and when it ends), with the always-open
-  pool, "Evergreen", on a tab beside it; with no such banner, Evergreen alone, with its three top
-  figures standing in the clearing. Who a banner's headliner is comes from Leaf
-  (`GET /v1/game/banners`), and nothing about them is in the page.
+- **The banners.** Several may be open at once. Each that is open and has a headliner (their
+  figure from their own skin or the set's, their name, and when it ends) is a choice at the top,
+  the one closing soonest first, each with its closing day, and the always-open pool, "Evergreen",
+  after them (`showings`, `poolChoices`); the choices wrap into rows where the window is narrow.
+  The Grove opens on the banner closing soonest (`firstPool`), and stays on the one chosen for the
+  visit; one that closes gives way to Evergreen (`poolStill`). Everything shown is the chosen
+  pool's: its headliner and its picture, its featured figures, its closing time, its prizes and
+  its rules. With no such banner, Evergreen alone, with its three top figures standing in the
+  clearing. Who a banner's headliner is comes from Leaf (`GET /v1/game/banners`), and nothing about
+  them is in the page; a member's banner Leaf has not named yet is left out until it does.
+  Under a banner with a featured block the count and the pulls come first, the block under them, at
+  the foot while it all fits; where it does not, the words scroll.
 - **Pulling.** "Pull 1" and "Pull 10" say their price in Leaf and ask to be pressed twice. While a
-  free pull waits, one pull is "Free pull". With too little Leaf, with Leaf's spending off, or for
+  free pull waits, one pull is "Free pull". A button pulls from the pool it was drawn for, and only
+  while that pool is still on show. With too little Leaf, with Leaf's spending off, or for
   a guest, a button is shut and a press says why. Leaf takes the Leaf; the page only asks for the
   number again.
 - **The ceremony** plays what Leaf answered. Night falls on the clearing, a drop of light lands on
@@ -321,8 +329,10 @@ on each way in while Leaf has named nobody, and the pulls again when a banner is
   (`timeline` and `ticked` in `pulls.ts`), the prize and the sky going on moving, until "Next", a
   tap on the picture or a key goes on. Skip (or a tap, Space or the right arrow) goes on to the
   next prize; held, to the end, past every wait. Every beat has its sound.
-- **The count towards a top prize** is on the banner ("34 of 80"), and after a lost 50/50 the line
-  under it names who the next top prize is.
+- **The count towards a top prize** is on the banner ("34 of 80"). One count, and one 50/50
+  promise, are kept for all the banners together, so with more than one open the plaque says it is
+  "Counted across all banners", and after a lost 50/50 the line under it names who the next top
+  prize is here, and that on another banner it is that banner's own. Evergreen keeps a count of its own.
 - **The panel** has three tabs: every prize of the pool by rarity with its chance and how many of
   each the member has, with the rules in numbers written from the rules' own table (`RATES`)
   behind its "?"; the

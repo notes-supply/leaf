@@ -1324,6 +1324,15 @@ button.k-info-stat:hover .k-label,
   color: #2b1705;
   text-shadow: 0 1px 0 #fff6;
 }
+/* A choice with a small line under its word (`Choice.sub`): the two stacked, the line in the small type. */
+.k-tabs > .k-btn.k-two {
+  flex-direction: column;
+  gap: var(--u);
+  padding-block: calc(var(--u) * 2);
+}
+.k-two > .k-sub {
+  font: var(--f-small);
+}
 
 /* ---------- small parts ---------- */
 

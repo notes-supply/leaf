@@ -20,7 +20,7 @@ import {
 } from "@sequoia-leaf/pulls";
 import type { BannerPerson } from "@sequoia-leaf/pulls/wire.ts";
 import { catalogAt, catalogOf } from "@sequoia-leaf/raid/content/catalog.ts";
-import { eraAt, RELEASES } from "@sequoia-leaf/raid/content/releases.ts";
+import { ALL_OPEN, CLOSES, eraAt, RELEASES } from "@sequoia-leaf/raid/content/releases.ts";
 import { CAT } from "@sequoia-leaf/raid/testkit.ts";
 
 import {
@@ -31,6 +31,8 @@ import {
   cannotPull,
   chances,
   clearing,
+  closesOn,
+  firstPool,
   GROVE,
   groveState,
   nextFree,
@@ -41,6 +43,7 @@ import {
   percent,
   pityHint,
   pityLine,
+  poolStill,
   prizeBook,
   prizeName,
   pullSpend,
@@ -48,7 +51,9 @@ import {
   revealOf,
   rules,
   seedsOf,
+  SHARED,
   showing,
+  showings,
   takesCommand,
   ticked,
   timeline,
@@ -111,6 +116,12 @@ test("the pity line counts towards the pull that is certain, and a lost 50/50 na
   expect(pityLine({ top: 34 })).toBe(`34 of ${RATES.top.certainAt}`);
   expect(owedLine({ owed: true }, "Mossback")).toBe("The next top prize here is Mossback");
   expect(owedLine({ owed: false }, "Mossback")).toBeNull();
+  // With other banners open, the guarantee is paid by whichever banner the next top prize comes on.
+  expect(owedLine({ owed: true }, "Yule", true)).toBe(
+    "The next top prize here is Yule. On another banner, it is that banner's top prize.",
+  );
+  expect(owedLine({ owed: false }, "Yule", true)).toBeNull();
+  expect(SHARED).toBe("Counted across all banners");
 });
 
 test("beside the count, a few words say what it means in the pool on show, every number from RATES", () => {
@@ -138,7 +149,8 @@ test("a banner is shown only while Leaf's view has it open, a member's once Leaf
   });
   expect(showing(open, WITHOUT, BANNERS)).toBeNull();
   expect(showing({ open: [], era: CAT.era }, WITH, BANNERS)).toBeNull();
-  expect(bannerLine(showing(open, WITH, BANNERS), "UTC")).toBe("Mossback's banner is open until 8 December, 00:00.");
+  expect(bannerLine(showings(open, WITH, BANNERS), "UTC")).toBe("Mossback's banner is open until 8 December, 00:00.");
+  expect(bannerLine([], "UTC")).toBeNull();
 });
 
 test("a banner whose headliner the set draws is shown at once: nobody has to be its headliner", () => {
@@ -173,7 +185,7 @@ test("a banner that shows its headliner by a title is called by its own name, th
   const lent: BannerPerson = { ...night, headliner: { id: "mossback", name: "Mossback" }, called: [] };
   const shown = showing(open, [lent], [night]);
   expect([shown?.title, shown?.name, shown?.person?.id]).toEqual(["A Night Of It", "A guild member", "mossback"]);
-  expect(bannerLine(shown, "UTC")).toBe("A Night Of It is open until 8 December, 00:00.");
+  expect(bannerLine(showings(open, [lent], [night]), "UTC")).toBe("A Night Of It is open until 8 December, 00:00.");
   // Until Leaf says whose skin it is, it waits, as any member's banner does.
   expect(showing(open, [{ ...lent, headliner: null }], [night])).toBeNull();
 });
@@ -454,22 +466,24 @@ test("the prize book lists what Leaf draws from each pool open, and counts that,
 });
 
 test("a view of a new era draws the Grove's words again, and the page asks Leaf for one when a release is due", () => {
-  const night = Date.UTC(2026, 11, 8);
-  const view = PULLS.view(PULLS.create(ctxAt(night - 1)), ctxAt(night - 1));
-  const later = PULLS.view(PULLS.create(ctxAt(night - 1)), ctxAt(night));
+  const opens = ALL_OPEN;
+  const view = PULLS.view(PULLS.create(ctxAt(opens - 1)), ctxAt(opens - 1));
+  const later = PULLS.view(PULLS.create(ctxAt(opens - 1)), ctxAt(opens));
   expect(viewKey({ ...view, open: later.open })).not.toBe(viewKey({ ...later }));
   expect(viewKey(view)).toBe(viewKey({ ...view }));
   // By the page's clock a release is due: Leaf is asked, and only its answer says what is open.
-  expect(askAgain({ ...view, free: { waiting: 1, next: Infinity } }, night - 1)).toBe(false);
-  expect(askAgain({ ...view, free: { waiting: 1, next: Infinity } }, night)).toBe(true);
+  expect(askAgain({ ...view, free: { waiting: 1, next: Infinity } }, opens - 1)).toBe(false);
+  expect(askAgain({ ...view, free: { waiting: 1, next: Infinity } }, opens)).toBe(true);
 });
 
-test("an open Grove crossing 8 December 00:00 shows Groot Night as the Commodore once Leaf's next answer opens it, with no reload", async () => {
-  const night = Date.UTC(2026, 11, 8);
+test("an open Grove crossing the moment the three banners open shows them all once Leaf's next answer opens them, the Commodore once Leaf names him, with no reload", async () => {
+  const opens = ALL_OPEN;
   const answers: ((a: Answer) => void)[] = [];
+  /** The page's clock, for the store's minute's wait. */
+  let clock = opens;
   const store = makePeople(
     () => new Promise<Answer>((done) => answers.push(done)),
-    () => night,
+    () => clock,
   );
   const answer = async (banners: object[]): Promise<void> => {
     answers.shift()?.({ status: 200, body: { banners } });
@@ -478,30 +492,43 @@ test("an open Grove crossing 8 December 00:00 shows Groot Night as the Commodore
   const moss = { id: "banner-1", headliner: { id: "mossback", name: "Mossback" } };
   // What the Grove does with each of Leaf's answers: tells the page's store the banners its era has open.
   const answered = (now: number): PullsView => {
-    const view = PULLS.view(PULLS.create(ctxAt(night - 60_000)), ctxAt(now));
+    const view = PULLS.view(PULLS.create(ctxAt(opens - 60_000)), ctxAt(now));
     store.see(bannersIn(catalogOf(view)));
     return view;
   };
-  const eve = answered(night - 1);
+  const eve = answered(opens - 1);
   await answer([moss]);
-  expect(showing(eve, store.people(), BANNERS)?.id).not.toBe("groot-night");
-  // The idle tab's next answer is after midnight: the store asks Leaf at once, and the Grove shows its word.
-  const view = answered(night);
+  expect(showings(eve, store.people(), BANNERS).map((b) => b.id)).toEqual(["banner-1"]);
+  // The idle tab's next answer is after midnight: the store asks Leaf at once.
+  const view = answered(opens);
+  expect(answers).toHaveLength(1);
+  // Leaf has no row for Groot Night yet: the set's two are shown at once, and the Commodore waits.
+  await answer([moss, { id: "groot-night", headliner: null }]);
+  expect(showings(view, store.people(), BANNERS).map((b) => b.id)).toEqual([
+    "banner-1",
+    "penguin-month",
+    "up-the-tree",
+  ]);
+  // The next view within the minute asks nothing; the first a minute on asks again, and Leaf names him: he is
+  // shown, in his place by his closing day.
+  store.see(bannersIn(catalogOf(view)));
+  expect(answers).toHaveLength(0);
+  clock = opens + 60_000;
+  store.see(bannersIn(catalogOf(view)));
   expect(answers).toHaveLength(1);
   await answer([moss, { id: "groot-night", headliner: { id: "p-gaz", name: "Gazzy" } }]);
-  expect(showing(view, store.people(), BANNERS)).toMatchObject({
-    id: "groot-night",
-    name: "Commodore",
-    title: "Groot Night",
-    person: { id: "p-gaz", name: "Gazzy" },
-  });
+  expect(showings(view, store.people(), BANNERS).map((b) => [b.id, b.name, b.title])).toEqual([
+    ["banner-1", "Mossback", "Mossback"],
+    ["groot-night", "Commodore", "Groot Night"],
+    ["penguin-month", "Yule", "Penguin Month"],
+    ["up-the-tree", "Leetanns", "Up The Tree"],
+  ]);
 });
 
 test("the clearing: the always-open pool's first three Treants on their stands, or a banner's own headliner the set draws", () => {
-  const night = Date.UTC(2026, 11, 8);
-  const view = PULLS.view(PULLS.create(ctxAt(night)), ctxAt(night));
-  // From 8 December the grove gives five Treants, Seqwawa and Crab #8 with them; three stand, and the prize book counts all five.
-  expect(prizeBook(view, GROVE).find(([rarity]) => rarity === "Treant")?.[1]).toHaveLength(5);
+  const view = PULLS.view(PULLS.create(ctxAt(ALL_OPEN)), ctxAt(ALL_OPEN));
+  // From the opening the grove gives six Treants, Seqwawa, Crab #8 and Unc with them; three stand, and the prize book counts all six.
+  expect(prizeBook(view, GROVE).find(([rarity]) => rarity === "Treant")?.[1]).toHaveLength(6);
   expect(clearing(view, null)).toHaveLength(3);
   const book = prizeBook(view, GROVE);
   expect(bookCount({ have: { "figure:seqwawa": 1, "figure:greg": 2, "look:baize": 1 } }, book)).toBe(
@@ -509,21 +536,82 @@ test("the clearing: the always-open pool's first three Treants on their stands, 
   );
   const shown = showing({ open: [{ id: banner.id, until: banner.until }], era: CAT.era }, WITH, BANNERS);
   expect(clearing(view, shown)).toHaveLength(3);
+  // Penguin Month's and Up The Tree's own headliners, which the set draws, stand alone on theirs.
+  const all = showings(view, WITH, BANNERS);
+  expect(["penguin-month", "up-the-tree"].map((id) => clearing(view, all.find((b) => b.id === id) ?? null))).toEqual([
+    [headliner("penguin-month")],
+    [headliner("up-the-tree")],
+  ]);
 });
 
-test("a town left open across a banner's closing asks Leaf again once it is due, and then says no banner", () => {
+/** Leaf's view of a player's pulls at a moment, and the people of every member's banner named. */
+const viewAt = (now: number): PullsView => PULLS.view(PULLS.create(ctxAt(now)), ctxAt(now));
+const NAMED: BannerPerson[] = [
+  ...WITH,
+  { ...banner, id: "groot-night", headliner: { id: "p-gaz", name: "Gazzy" }, called: [] },
+];
+
+test("with several banners open the chooser lists each the page can show, the one closing soonest first, with its closing day; the Grove opens on it", () => {
+  const all = showings(viewAt(ALL_OPEN), NAMED, BANNERS);
+  expect(all.map((b) => [b.id, b.title, closesOn(b.until, "UTC")])).toEqual([
+    ["banner-1", "Mossback", "Until 8 Dec"],
+    ["groot-night", "Groot Night", "Until 22 Dec"],
+    ["penguin-month", "Penguin Month", "Until 5 Jan"],
+    ["up-the-tree", "Up The Tree", "Until 19 Jan"],
+  ]);
+  expect(firstPool(all)).toBe("banner-1");
+  // Without gaz's or the Commodore's member named, those two wait, and the Grove opens on the first it can show.
+  const set = showings(viewAt(ALL_OPEN), WITHOUT, BANNERS);
+  expect([set.map((b) => b.id), firstPool(set)]).toEqual([["penguin-month", "up-the-tree"], "penguin-month"]);
+  expect(firstPool([])).toBe(GROVE);
+  // One closing soonest goes first, however the rows are listed.
+  expect(showings(viewAt(ALL_OPEN), NAMED, BANNERS.toReversed()).map((b) => b.id)).toEqual(all.map((b) => b.id));
+});
+
+test("the pool on show stays while it can be shown, and a banner that closes gives way to the always-open pool", () => {
+  const before = showings(viewAt(CLOSES["banner-1"] - 1), NAMED, BANNERS);
+  const after = showings(viewAt(CLOSES["banner-1"]), NAMED, BANNERS);
+  expect([poolStill("penguin-month", before), poolStill("penguin-month", after)]).toEqual([
+    "penguin-month",
+    "penguin-month",
+  ]);
+  expect([poolStill("banner-1", before), poolStill("banner-1", after), poolStill(GROVE, after)]).toEqual([
+    "banner-1",
+    GROVE,
+    GROVE,
+  ]);
+  // The pull command goes only for the pool its button was drawn for: a paid pull asked in one is not confirmed in another.
+  expect(pullSpend("banner-1", 10)).not.toEqual(pullSpend("groot-night", 10));
+});
+
+/** The town's card at a moment, with every member's banner named. */
+const cardAt = (now: number) => bannerLine(showings(viewAt(now), NAMED, BANNERS), "UTC");
+
+test("the town's card names the banner closing soonest, says how many more are open, and follows each close", () => {
+  const card = cardAt;
+  expect(card(ALL_OPEN - 1)).toBe("Mossback's banner is open until 8 December, 00:00.");
+  expect(card(ALL_OPEN)).toBe("Mossback's banner is open until 8 December, 00:00. 3 more banners are open too.");
+  expect(card(CLOSES["banner-1"])).toBe("Groot Night is open until 22 December, 00:00. 2 more banners are open too.");
+  expect(card(CLOSES["groot-night"])).toBe("Penguin Month is open until 5 January, 00:00. 1 more banner is open too.");
+  expect(card(CLOSES["penguin-month"])).toBe("Up The Tree is open until 19 January, 00:00.");
+  expect(card(CLOSES["up-the-tree"])).toBeNull();
+});
+
+test("a town left open across a banner's closing asks Leaf again once it is due, and then says the next", () => {
   const ends = banner.until;
   const state = PULLS.create(ctxAt(ends - 120_000));
   const before = PULLS.view(state, ctxAt(ends - 120_000));
-  const card = (v: typeof before) => bannerLine(showing(v, WITH, BANNERS), "UTC");
-  expect(card(before)).toBe("Mossback's banner is open until 8 December, 00:00.");
+  const card = (v: typeof before) => bannerLine(showings(v, WITH, BANNERS), "UTC");
+  expect(card(before)).toBe("Mossback's banner is open until 8 December, 00:00. 2 more banners are open too.");
   // Asked two minutes before it ends: nothing is due until it ends, and then not sooner than a minute after asking.
   const asked = ends - 120_000;
   expect(asksNow(before, ends - 1, asked)).toBe(false);
   expect(asksNow(before, ends, ends - 30_000)).toBe(false);
   expect(asksNow(before, ends, asked)).toBe(true);
-  // What Leaf answers then is what the card says: the banner has ended.
-  expect(card(PULLS.view(state, ctxAt(ends)))).toBeNull();
+  // What Leaf answers then is what the card says: gaz's banner has ended, and the next is named.
+  expect(card(PULLS.view(state, ctxAt(ends)))).toBe(
+    "Penguin Month is open until 5 January, 00:00. 1 more banner is open too.",
+  );
   // With no pulls yet the card asks, a minute apart at most.
   expect([asksNow(null, ends, ends - 60_000), asksNow(null, ends, ends - 59_999)]).toEqual([true, false]);
 });

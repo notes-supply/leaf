@@ -58,21 +58,38 @@ export interface Showing {
   readonly headliner: FigureId;
 }
 
-/** The banner to show among the rows (`BANNERS`), if one is open by Leaf's view and its headliner is known: the first such. */
-export function showing(
+/**
+ * Every banner that can be shown among the rows (`BANNERS`): open by Leaf's view, with its headliner
+ * known, in the view's order, the one closing soonest first. A member's banner Leaf has not said who
+ * is in is left out until it does.
+ */
+export function showings(
   view: Pick<PullsView, "open" | "era">,
   people: readonly BannerPerson[],
   rows: readonly Banner[],
-): Showing | null {
-  for (const { id, until } of view.open) {
+): Showing[] {
+  return view.open.flatMap(({ id, until }) => {
     const row = rows.find((b) => b.id === id);
     const person = row?.look === "skin" ? (people.find((b) => b.id === id)?.headliner ?? null) : null;
     const ruled = row && figureIn(catalogOf(view), row.headliner).name;
     const name = row?.look === "set" ? ruled : person && (row?.shows === "title" ? ruled : person.name);
-    if (row && name) return { id, until, name, title: row.name ?? name, person, headliner: row.headliner };
-  }
-  return null;
+    return row && name ? [{ id, until, name, title: row.name ?? name, person, headliner: row.headliner }] : [];
+  });
 }
+/** The first banner that can be shown (`showings`): the one closing soonest, or null for none. */
+export const showing = (
+  view: Pick<PullsView, "open" | "era">,
+  people: readonly BannerPerson[],
+  rows: readonly Banner[],
+): Showing | null => showings(view, people, rows)[0] ?? null;
+/** The pool on show as the Grove opens: the banner closing soonest that can be shown, else the always-open pool. */
+export const firstPool = (shown: readonly Showing[]): string => shown[0]?.id ?? GROVE;
+/**
+ * The pool on show once Leaf's view has changed: the same, while it is the always-open pool or a
+ * banner that can still be shown; a banner that has closed gives way to the always-open pool.
+ */
+export const poolStill = (pool: string, shown: readonly Showing[]): string =>
+  pool === GROVE || shown.some((b) => b.id === pool) ? pool : GROVE;
 
 /**
  * A banner's headliner's name: the set's own figure's, as the catalogue with every release open has
@@ -136,9 +153,19 @@ export const seedsOf = (notes: readonly PullsNote[]): string =>
 /** Pulls made towards the next top prize in a kind of pool, of the pull on which it is certain: "34 of 80". */
 export const pityLine = (c: Pick<Counters, "top">): string => `${c.top} of ${RATES.top.certainAt}`;
 
-/** After a lost 50/50 in a banner: who the next top prize there is. Null when nothing is owed. */
-export const owedLine = (c: Pick<Counters, "owed">, name: string): string | null =>
-  c.owed ? `The next top prize here is ${name}` : null;
+/** Under a banner's count while more than one banner is open: whose pulls it counts. */
+export const SHARED = "Counted across all banners";
+
+/**
+ * After a lost 50/50 in a banner: who the next top prize there is, and with other banners open, that
+ * it is the headliner of whichever banner it comes on. Null when nothing is owed.
+ */
+export const owedLine = (c: Pick<Counters, "owed">, name: string, several = false): string | null =>
+  !c.owed
+    ? null
+    : several
+      ? `The next top prize here is ${name}. On another banner, it is that banner's top prize.`
+      : `The next top prize here is ${name}`;
 
 /**
  * What the count towards a top prize means in the pool on show, in a few plain words, each number
@@ -290,9 +317,22 @@ export const takesCommand = (state: GroveState): boolean => state === "banner" |
 /** A paid pull asks to be pressed again for its own pool and count, at its price, and no other. */
 export const pullSpend = (pool: string, n: number): Spend => ({ on: `pull:${pool}:${n}`, price: n * RATES.leaf });
 
-/** The banner open now, for the Grove's card in town: whose it is and until when. */
-export const bannerLine = (b: Showing | null, zone?: string): string | null =>
-  b && `${b.title === b.name ? `${b.name}'s banner` : b.title} is open until ${dayAndTime(b.until, zone)}.`;
+/** A banner as a sentence names it: its own name, or its headliner's banner. */
+const called = (b: Showing): string => (b.title === b.name ? `${b.name}'s banner` : b.title);
+/**
+ * The banners open now, for the Grove's card in town: the one closing soonest, whose it is and until
+ * when, and how many more are open with it.
+ */
+export function bannerLine(shown: readonly Showing[], zone?: string): string | null {
+  const [first, ...more] = shown;
+  if (!first) return null;
+  const line = `${called(first)} is open until ${dayAndTime(first.until, zone)}.`;
+  if (more.length === 0) return line;
+  return `${line} ${more.length === 1 ? "1 more banner is" : `${whole(more.length)} more banners are`} open too.`;
+}
+/** When a banner closes, as its choice at the Grove says it: "Until 8 Dec", in the player's own zone (or `zone`). */
+export const closesOn = (until: number, zone?: string): string =>
+  `Until ${new Date(until).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: zone })}`;
 
 /**
  * Whether to ask Leaf for the pulls again, by the page's clock: a free pull has fallen due, a banner

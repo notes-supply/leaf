@@ -11,10 +11,11 @@
  */
 import { el } from "./dom.ts";
 
-/** One choice: its id, and the word on its control. */
+/** One choice: its id, the word on its control, and a small line under the word, if it has one ("Until 8 Dec"). */
 export interface Choice<Id extends string> {
   readonly id: Id;
   readonly name: string;
+  readonly sub?: string;
 }
 
 /** What a row of choices is. */
@@ -66,14 +67,26 @@ export function choices<Id extends string>(items: readonly Choice<Id>[], of: Cho
   const controls = new Map(
     items.map((c) => [
       c.id,
-      el("button", `k-btn ${of.look ?? ""}`.trim(), {
-        type: "button",
-        id: idOf(c.id),
-        role: tabs ? "tab" : "radio",
-        text: c.name,
-      }),
+      c.sub === undefined
+        ? el("button", `k-btn ${of.look ?? ""}`.trim(), {
+            type: "button",
+            id: idOf(c.id),
+            role: tabs ? "tab" : "radio",
+            text: c.name,
+          })
+        : el(
+            "button",
+            `k-btn k-two ${of.look ?? ""}`.trim(),
+            { type: "button", id: idOf(c.id), role: tabs ? "tab" : "radio" },
+            el("span", "", { text: c.name }),
+            el("span", "k-sub", { text: c.sub }),
+          ),
     ]),
   );
+  /** The choice whose control a press landed on, or in (on its small line). */
+  const pressed = (at: EventTarget | null): Choice<Id> | undefined =>
+    items.find((c) => controls.get(c.id) === at) ??
+    items.find((c) => typeof Node === "function" && at instanceof Node && controls.get(c.id)?.contains(at));
   let chosen = of.chosen;
   const select = (id: Id): void => {
     chosen = id;
@@ -97,7 +110,7 @@ export function choices<Id extends string>(items: readonly Choice<Id>[], of: Cho
       role: tabs ? "tablist" : "radiogroup",
       "aria-label": of.name,
       onclick: (e: Event) => {
-        const hit = items.find((c) => controls.get(c.id) === e.target);
+        const hit = pressed(e.target);
         if (hit) pick(hit.id);
       },
       onkeydown: (e: Event) => {

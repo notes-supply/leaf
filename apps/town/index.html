@@ -635,16 +635,16 @@
       .grove-panel {
         position: absolute;
       }
-      /* What Leaf refused, under the pools, in the one place that stays whatever is drawn again. */
+      /* What Leaf refused, under the pools (two rows of them at most), in the one place that stays whatever is drawn again. */
       .grove-said {
         left: 50%;
         translate: -50% 0;
-        top: calc(var(--head) + var(--u) * 22);
+        top: calc(var(--head) + var(--u) * 48);
         max-width: 90%;
         text-align: center;
       }
       .tall .grove-said {
-        top: calc(var(--head) + var(--u) * 48);
+        top: calc(var(--head) + var(--u) * 100);
       }
       .grove-back {
         left: var(--side);
@@ -659,11 +659,21 @@
         right: var(--side);
         top: var(--head);
       }
-      /* The pools are the window's too: between its corners, or under them where there is no room between. */
+      /*
+       * The pools are the window's too: between its corners, or under them where there is no room
+       * between. With several banners open they wrap into rows, each choice as wide as its row allows.
+       */
       .grove-pools {
-        left: 50%;
-        translate: -50% 0;
+        left: 0;
+        right: 0;
+        margin-inline: auto;
+        width: fit-content;
         top: var(--head);
+        max-width: calc(100% - var(--side) * 2 - var(--u) * 200);
+      }
+      .grove-pools > .k-tabs {
+        flex-wrap: wrap;
+        justify-content: center;
       }
       /* The pool's words and buttons: one column, the pulls at its foot. */
       .grove-words {
@@ -683,8 +693,12 @@
         padding: var(--u) calc(var(--u) * 4);
         white-space: nowrap;
       }
+      /* What is said under the count wraps, as wide as the count and its bar. */
       .grove-pity .k-read {
         grid-column: 1 / -1;
+        width: 0;
+        min-width: 100%;
+        white-space: normal;
       }
       /* What the count means: under it, as wide as the count and its bar, on as many lines as it must. */
       .grove-pity .k-d {
@@ -724,6 +738,10 @@
       .grove-featured canvas {
         height: calc(var(--u) * 28);
         image-rendering: pixelated;
+      }
+      .grove-featured > .k-row {
+        flex-wrap: wrap;
+        justify-content: inherit;
       }
       /* A pull's button: what it is over what it costs, and its question in the same room. */
       .grove-pull,
@@ -860,7 +878,30 @@
       }
       /* An upright screen: the words across its lower third. */
       .tall .grove-pools {
+        left: var(--side);
+        right: var(--side);
+        width: auto;
+        max-width: none;
         top: calc(var(--head) + var(--u) * 26);
+      }
+      /*
+       * Under the name there is not always room for a banner's featured block as well as the count
+       * and the pulls: with one, the count and the pulls come first, the block under them, all of it
+       * at the foot while it fits, and the words scroll when it does not.
+       */
+      .grove-words:has(.grove-featured) {
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+      }
+      .grove-words:has(.grove-featured) > :is(.k-over:first-child, .grove-headliner, .grove-featured) {
+        order: 1;
+      }
+      .grove-words:has(.grove-featured) > .grove-pity {
+        margin-top: auto;
+      }
+      .grove-words:has(.grove-featured) > .grove-pulls {
+        margin-top: 0;
       }
       .tall .grove-words {
         left: 0;

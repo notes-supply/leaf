@@ -24,8 +24,8 @@ const featuredRarities = (view: Pick<PullsView, "era">, pool: string): Rarity[] 
 export const rulesFor = (view: Pick<PullsView, "era">, b: Showing | null): string[] =>
   rules(b?.name ?? null, b ? featuredRarities(view, b.id) : []);
 
-/** The head of the pool on show, beside an open banner: until when (or "Always open"), then a banner's featured block. */
-export function bannerHead(view: Pick<PullsView, "era">, open: Showing | null, b: Showing | null): HTMLElement[] {
+/** The head of the pool on show, while any banner is open: until when (or "Always open"), then a banner's featured block. */
+export function bannerHead(view: Pick<PullsView, "era">, open: boolean, b: Showing | null): HTMLElement[] {
   if (!open) return [];
   return [el("div", "k-over", { text: b ? `Until ${dayAndTime(b.until)}` : "Always open" }), ...featuredBlock(view, b)];
 }

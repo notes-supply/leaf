@@ -234,7 +234,10 @@ export const hooks: {
   feed: (text: string, tone?: Tone) => void;
   /** Go somewhere, as the stage allows (`main.ts`): it is the one way between places and into games. */
   go: (where: Going) => void;
-  /** The banner open in the Grove, whose it is and until when, in a line; null while there is none or Leaf has not said whose. */
+  /**
+   * The banners open in the Grove, in a line: the one closing soonest, whose it is and until when, and
+   * how many more are open; null while there is none Leaf has said whose.
+   */
   groveBanner: () => string | null;
   /** Tell the town's room that the member touched a thing in town, by its name. */
   tell: (name: string) => void;

@@ -22,7 +22,7 @@ import { figureThing } from "@sequoia-leaf/town/things.ts";
 import { type CampArt, pictureOf } from "./campart.ts";
 import { buildStage, type Light, type Stage as Backdrop } from "./grovestage.ts";
 import type { makeGroveUi } from "./groveui.ts";
-import { GROVE, RARITY_NAMES, type Reveal, seedsOf, setHeadliner, type showing, type Timeline } from "./pulls.ts";
+import { GROVE, RARITY_NAMES, type Reveal, seedsOf, setHeadliner, type Showing, type Timeline } from "./pulls.ts";
 import type { Sprites } from "./sprites.ts";
 
 // ---------------------------------------------------------------- what a ceremony shows
@@ -159,11 +159,11 @@ function partAt(s: Show, at: number): Part {
   return { kind: "end", v: at - s.end };
 }
 
-/** What the picture asks of the Grove: the headliner's figure, the pool on show, and the banner open now. */
+/** What the picture asks of the Grove: a banner's person, the pool on show, and the banner on show. */
 export interface GroveOn {
-  person(): { readonly id: string; readonly body: Body } | null;
+  person(banner: string): { readonly id: string; readonly body: Body } | null;
   pool(): string;
-  banner(): ReturnType<typeof showing>;
+  banner(): Showing | null;
 }
 
 export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<typeof makeGroveUi>, grove: GroveOn) {
@@ -256,7 +256,7 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
    */
   function picture(prize: string, beat: 0 | 1 = 0): HTMLCanvasElement {
     const [kind, id = ""] = prize.split(":");
-    if (kind === "headliner" && !setHeadliner(id)) return grove.person()?.body.frames[0]?.[0] ?? art.parcel.c;
+    if (kind === "headliner" && !setHeadliner(id)) return grove.person(id)?.body.frames[0]?.[0] ?? art.parcel.c;
     return pictureOf(art, figureThing(setHeadliner(id) ?? id), 0, beat)?.c ?? art.parcel.c;
   }
 
@@ -596,7 +596,7 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     const feet = (TALL ? THIRD - 18 : 344) + sink;
     const cx = TALL ? 118 : 110;
     const b = grove.banner();
-    const person = grove.person();
+    const person = b && grove.person(b.id);
     if (grove.pool() !== GROVE && b && person) {
       const k = 8;
       const spr = sized(person.body.frames[0]?.[0] ?? art.parcel.c, `face${b.id}`, k);
