@@ -1,0 +1,397 @@
+# The country
+
+The Works becomes one shared country. Every player's yard stands on its own site beside a town, and
+everyone walks and drives the same land. This is the design. It says what is decided, why, and in
+what order it is built. A builder's brief names the section it builds; anything a brief leaves open,
+this file decides.
+
+State of this file: the design before building (2026-12-05). When code and this file disagree after
+a part has landed, the code and its README are right and this file is corrected in the same pull
+request.
+
+## 1. What a player gets
+
+- **One country.** A land made from one seed: hills, rivers, lakes, woods, roads and about forty
+  towns. Guild Town is its capital. Members and guests share it.
+- **You are your figure.** You walk out of Guild Town's gate onto the capital's square, walk the
+  lanes, call a pony trap and drive. You see everyone who is near you.
+- **Your yard is a place.** It stands on a site beside a town. Its outline follows the land. Anyone
+  passing sees it and can walk in and watch it run. Only you build on it.
+- **Your progress is exact.** The same Works rules run your yard. Pieces, rates, research, tier,
+  till, Coins, blueprints and plans come across unchanged (section 9 says how that is proved).
+- **You grow by land.** At home you buy plots whose shapes follow the land. Further out you take
+  outposts on rich ground and, late, an estate many times the size of a home. Carts carry goods
+  between your sites along the shared roads.
+- **The Works door still works.** The Works' door in Guild Town takes you straight to your yard.
+
+Nothing a player has depends on other people. Other people make the country alive; they are never
+needed to progress.
+
+## 2. Words
+
+Use these words in code, text and briefs. Players see the same words.
+
+| Word           | Meaning                                                                                                 |
+| -------------- | ------------------------------------------------------------------------------------------------------- |
+| the country    | The shared land.                                                                                        |
+| town, capital  | A town of the country. The capital is Guild Town.                                                       |
+| site           | A piece of land one player holds. Its outline is cut by the land's plan.                                |
+| home           | A player's first site. Everyone has one, free.                                                          |
+| outpost        | A site in another town, on rich ground.                                                                 |
+| estate         | A very large site in the country round a town.                                                          |
+| plot           | A part of a site that is bought as one. Players know this word; a plot is no longer always a rectangle. |
+| homestead      | The nine hand-drawn plots at the heart of every home: today's yard plot and first ring.                 |
+| the guild land | The hand-drawn land of 112 by 84 tiles that every yard stands on today.                                 |
+| land record    | The ground of one site as the Works reads it, kept by Leaf and never changed.                           |
+| trap           | The pony trap a player drives.                                                                          |
+| cart           | What carries goods between one player's sites.                                                          |
+
+"Field" is not used for land: `packages/factory/src/fields.ts` means fields of a message.
+
+## 3. Decisions
+
+Each is settled. The reason is given so a later change can be weighed against it.
+
+1. **The Works' rules stay.** The country is added round `packages/factory`. Measured on the 45
+   yards of 2026-12-05, the other route (moving yards onto Outworks' factory core) kept 22 small
+   yards and ran the five biggest at 0.19 to 0.69 of their output.
+2. **One factory state for each player.** A home and its outposts are one saved state with one
+   clock, kept in `play_state` and written with Coins in one transaction, as today. Sites of one
+   player never run apart, so goods between them need no agreement between two clocks.
+3. **A yard's land is its own.** The ground of a site is written once into a land record when the
+   site is taken. The yard names that record. No later change to the seed, the plan or the plot
+   tables can move ground under a factory.
+4. **The plan is frozen at launch.** Seed, land version and layout version do not change after
+   launch day. New country is added as new parts, never by cutting old parts again. A claim also
+   keeps its own box, so a claim outlives any plan.
+5. **Places are the page's to say.** As everywhere in Leaf, the server does not check where a figure
+   stands or walks, and nothing a place could cheat gives a reward. Building is checked by who
+   owns the yard, never by where the figure is. If a place ever gains value, the land code is
+   already shared with the server and the check goes there.
+6. **The world runs inside Leaf.** People in the country are a room of Leaf's Live, with interest by
+   distance. Leaf stays one process. No second service, no second sign-in. The room's code keeps to
+   its own folder and knows nothing of yards, so it can move to a thread or a process when numbers
+   ask for it.
+7. **One page.** The Works' page becomes the country's page. A yard is drawn by the code that draws
+   it today, set at its place in the country. There is no second renderer and no WebAssembly.
+8. **Guild Town keeps its own scene.** It is drawn from the front with a horizon and cannot be laid
+   into a land seen from above without drawing it again. Its gate opens onto the capital's square,
+   with the door's opening the town already uses. From the square outward the screen never
+   changes: square, lane, your gate, your yard.
+9. **Outworks' land code is copied unchanged.** `packages/land` is Outworks' land and plan at
+   `eff89a0`, with its tests and pins. Leaf adds what the Works needs on top (section 6) and does
+   not edit the generator. Outworks' own repository is never changed.
+10. **The early game does not change.** Every home has the homestead at its heart, so tiers 0 to 3
+    are today's tiers 0 to 3, plot for plot.
+11. **Nothing is taken from a yard.** A yard that owns land beyond the homestead keeps the whole
+    guild land, bought and unbought, at today's prices.
+12. **Owners place their own yards.** A yard is placed the first time its owner opens the Works
+    after launch. Until then it runs on the guild land exactly as now. Nobody is moved while away.
+
+## 4. The parts and what each may know
+
+```
+packages/land      the seeded land and its plan (copied from Outworks). Knows nothing of Leaf.
+packages/factory   the Works' rules. Knows a land record, never the seed.
+packages/country   what joins them: site lands, taking a site, routes for carts, the trap,
+                   the country room's messages. Imports land and factory.
+apps/api           land records, claims, plan parts, the country room in Live.
+apps/works         the page: the country round the yard.
+apps/town          Guild Town: a gate that leads out.
+```
+
+`packages/land` and `packages/country` are rules packages: they import nothing of the kit, figures
+or apps and read no DOM, as `packages/factory` does today.
+
+Reading sets a builder needs:
+
+- Land or plan work: `packages/land` alone. Its generator files are pinned by hashes and are not
+  read to change them.
+- Factory work: `packages/factory`.
+- Site lands and claims: `packages/country`, the README of `packages/land`, `packages/factory/src/land.ts`.
+- The room: `apps/api/src/live`, `packages/core/src/live.ts`, `packages/kit/src/realtime.ts`.
+- The page: `apps/works`, the READMEs of the kit and `packages/country`.
+
+## 5. The land (`packages/land`)
+
+Copied from Outworks' `packages/region` at `eff89a0`: the files that make land, towns, roads,
+lanes, sites, the far maps, walking, way-finding and the trap. That is about 11,000 lines and their
+tests. Left behind: everything that knows Outworks' factory (`busy.ts`, `follow.ts`, `board.ts`,
+the factory half of `game.ts` and `messages.ts`).
+
+- **Size.** 65,536 tiles each way. A tile is 16 art pixels, the Works' tile. The capital is at the
+  middle. Towns lie 4,000 tiles or more apart.
+- **Same land everywhere.** The land is a pure function of the seed. The server and every browser
+  work out the same tiles. The copied test that bans inexact arithmetic in these files comes too,
+  and a new check runs the land's pins in Chromium and Firefox.
+- **The plan.** Towns, roads, lanes, every site's outline and the two far maps are baked into parts
+  when the image is built, and served as files that never change (`/play/plan/<mark>/<part>`). The
+  waters are a part too, so the page needs no worker. Baking everything is about 15 processor
+  minutes; the build keeps the parts while the land's code is unchanged.
+- **Ground.** The land's own grounds stay Outworks' eleven (grass, trees, clay, stone, water,
+  shallow water, sand, road, marsh, bare rock, rock face). The Works' deposits are not in the seed:
+  section 6 lays them on each site.
+- **The seed** is chosen once before launch from a survey of candidates: the capital beside a
+  river, a coast within a trap's ride, and at least 150 home sites in the capital that hold the
+  guild land. The survey draws each candidate's far map.
+- **Limits.** Files copied over 500 lines are split along their own seams; the pins prove nothing
+  moved. A copied function over Leaf's limits is listed in a lint override for this package, not
+  rewritten.
+
+Sites in the plan:
+
+| Kind in the plan                        | Size in tiles     | Used as  |
+| --------------------------------------- | ----------------- | -------- |
+| home, in the capital and each open town | 12,000 to 28,000  | homes    |
+| home, in every other town               | 12,000 to 28,000  | outposts |
+| second                                  | 70,000 to 190,000 | estates  |
+| frontier                                | 550,000 and up    | not used |
+
+Which towns are open for homes is a table (`OPEN_TOWNS`). At launch only the capital is open, so
+neighbours are near. The next town opens when three in four of the open home sites are taken.
+
+## 6. A site's land (`packages/country`)
+
+`siteLand(plan, site, rule)` makes the land record of a site. It is a pure function with a version
+number. It runs once, when the site is taken, on a worker thread; what it returns is kept and never
+made again.
+
+A land record holds everything the Works' rules read and nothing else: width and height (the
+site's box), deposits, water, fords, redwood trunks, the depot or outpost house, the plots, and for
+each plot its name, why line, base price, ring, the step that opens it, what clearing it asks, and
+its tiles. Tiles of the box outside the site's outline are on no plot.
+
+How a home's land is made:
+
+1. **The box** is the site's box in the plan. Ground comes from the seed. Water in the box outside
+   the outline stays water, so a waterwheel may stand on a bank.
+2. **The stamp.** The homestead (48 by 36 tiles) is laid whole inside the outline, at the place
+   nearest the site's gate that keeps 4 tiles clear of the outline. A yard that owns land beyond the
+   homestead gets the guild land (112 by 84) laid whole instead, and is offered only sites that hold
+   it. The stamp's ground replaces the seed's. The stamp's plots keep their names, prices,
+   clearings and the steps that open them.
+3. **Natural plots.** The outline's remaining tiles are divided into plots of about 400 tiles,
+   none under 120, at most 250 plots on a land. Each grows outward from its own start tile over
+   neighbouring tiles; crossing a change of ground costs more, so borders run along wood edges and
+   banks. Every plot is in one piece.
+4. **Rings and prices.** A natural plot's ring is 2 plus its distance in plots from the stamp. All
+   natural plots rise in price as outer plots do today (8% for each owned). In order of ring and
+   distance, the natural plots take the base prices and clearings of today's forty outer plots in
+   order of price; plots past the fortieth repeat the last.
+5. **Deposits.** The stamp brings its own. On natural plots the seed's clay and stone stay, woods
+   become deadfall, and the rule lays patches of ore, sand, resin, salvage, tar and star crystal so
+   that a home holds at least what the guild land's outer rings hold of each. Salvage and tar begin
+   at ring 2, star crystal at ring 4. Redwoods stand in woods, one for each 125 tiles of wood.
+6. **The step that opens a plot** is a number: 0 the yard plot, 1 Long Meadow, 2 Clay Bank, Stream
+   Bend and Old Quarry, 3 Resin Grove, 4 Windfall Hollow, Far Seam and Millpond, 5 everything
+   beyond. Goals open a step, not named plots.
+
+Outposts and estates use the same function with other rules (section 10).
+
+The rule's taste is judged from pictures: a tool draws a sheet of twenty sites with their plots,
+and the sheet is looked at before the rule's version is fixed.
+
+## 7. The Works' rules (`packages/factory`)
+
+What changes, in the order it is built. Every step leaves every existing yard exact (section 9).
+
+**7.1 A plot is a set of tiles.** `Land.plot` already says each tile's plot. `Plotted` keeps its
+box for the camera and labels, and gains its tile count, the step that opens it and its clearing.
+A land says which plots share an edge; `touching` reads that. A plot's number is its place on its
+own land and its name is kept as today. `PLOT_IDS`, `CLEARING` by number and `Open.plots` by
+number go; `Unlocks.plots` becomes `Unlocks.land`, the highest step opened. The guild land is made
+by the same code path as any land record, from the rings' letter rows.
+
+**7.2 Smog by area.** A plot's ground clears `ground × tiles / 192`, rounded down. On a plot of 192
+tiles that is today's number, so no existing yard changes.
+
+**7.3 The board does not read the land.** What the board may ask comes from the content tables as
+they stand for the guild land, frozen as a table. A yard on other land draws the same orders.
+
+**7.4 The land is given, not shared.** `create` and `decode` take the yard's land. `LAND` remains
+only as the land of unplaced yards and tests.
+
+**7.5 Wide coordinates.** A site's box may pass 255 tiles a side. From the new saved version, tile
+coordinates in commands, saved yards and whole-yard plans are 16 bits. Old forms are still read.
+
+**7.6 Saved version 19, `SITED`.** A placed yard keeps the id of its land record where it kept the
+land's size. An unplaced yard is still written at its old version, so nothing in production
+changes until an owner places a yard. The steps of the pins' rule apply: constant, `versionFor`,
+`READS`, `later.ts`, the check, a writer case, the goldens.
+
+**7.7 Placing a yard.** `place(yard, land)` sets an unplaced yard on a land record whose stamp is
+the homestead or the guild land: every tile kept goes to the same offset from the yard plot's
+corner. It refuses if any piece, felled redwood or owned plot has no tile there.
+
+**7.8 Outposts** (section 10): the state gains a list of outpost yards, and commands a site number.
+
+How Leaf finds a land: a state names the records it needs; the play service reads them from
+`works_lands` (kept in memory once read, since a record never changes) and hands them to `decode`.
+Catch-up workers are given them with the job. A page gets them with the yard it asks for.
+
+## 8. Leaf's server (`apps/api`)
+
+**Tables.**
+
+```
+works_lands   id TEXT PRIMARY KEY      sha-256 of the body, hex
+              body TEXT NOT NULL       the land record
+              made_at INTEGER NOT NULL
+
+world_claims  site INTEGER PRIMARY KEY the site's id in the plan
+              player_id TEXT NOT NULL
+              kind TEXT NOT NULL       home | outpost | estate
+              x, y, w, h INTEGER       the site's box, in tiles
+              land_id TEXT NOT NULL
+              taken_at INTEGER NOT NULL
+              UNIQUE (player_id) WHERE kind = 'home'
+```
+
+**Taking a site.** Taking a home is a call of its own; taking an outpost is a Works command that
+costs Coins. Either way the play service does it in the yard's one transaction: the claim row, the
+land record, the state and any Coins. The primary key refuses a site somebody took first. A site
+may be taken if its kind fits, its town is open for that kind, and for a yard that keeps the guild
+land, it holds it.
+
+**Merging players.** When two players become one, the state that stays keeps its claims and the
+other's claims are let go.
+
+**The country room.** One room of Live, `country`, with no copies.
+
+- Places are in sixteenths of an art pixel, whole numbers, from the country's corner.
+- The room is cut into cells of 128 tiles. A player hears the people in their own cell and the
+  eight round it: each tick one frame is built for a cell and sent to all who hear it.
+- A player is told who somebody is when that person comes into hearing, and that they went when
+  they leave it. Nobody is sent the whole room.
+- A player hears at most the 64 nearest people at the full rate; others in hearing move once a
+  second. Crowds stay readable and no player's line grows with the square of a crowd.
+- A person moves on foot or in a trap. The mode travels with the move. A move faster than the
+  mode's pace is shown as a jump, as in the town.
+- The claims of sites in hearing come the same way: site, owner, name, land record, which plots are
+  owned.
+- Sign-in, the Origin check, the recheck of a session and the allowances are Live's own.
+- `country` joins the places a player can be, so "who is about" and the Discord card show it.
+
+**Budget.** Measured with the load tool, extended: 2,000 people spread over the capital's lanes
+cost no more than 60% of one core and 8 KB a second sent to each; 400 on one square cost no more
+than 50% of one core and 40 KB a second each.
+
+**Plan parts** are static files in the image, served with the pages and cached for good.
+
+**The switch.** `COUNTRY_OPEN`, false in production until launch day. While it is false there is no
+way out of Guild Town, no site can be taken, the page shows a yard alone as today, and no state is
+written at version 19.
+
+## 9. Proof that progress is exact
+
+Two checks, both run on a copy of production's yards kept outside the repository and deleted after
+each run. Neither prints a name; yards are named by the first 8 characters of an id.
+
+- **Unchanged.** For every rules change of section 7: each yard is read by the old code and by the
+  new, run for an hour of ticks by both, and written. The check number, the till, the goals and
+  the stored text are equal.
+- **Placed.** Each yard is run for an hour on the guild land, and placed on a site and run for the
+  same hour. At every tile of the stamp the two hold the same piece and items; till, Coins changes,
+  goals, orders, smog on every legacy plot and research are equal.
+
+Launch waits until both pass for every yard. The repository's own staged yards run through the
+same two checks in CI.
+
+## 10. Outposts, estates and carts
+
+Built last. The shape is fixed here so that nothing before it needs redoing; the numbers are first
+numbers and get their own balance pass and brief.
+
+- **State.** The Works' state is the home yard and a list of outpost yards. Each is a whole yard on
+  its own land record. They share the home's goals, research and unlocks, tick together on the
+  home's clock, and are kept in the one saved text. A command names its site; with no name it is
+  the home's.
+- **An outpost** has no homestead. It has an outpost house, three tiles square, which powers and
+  lights as a depot does and sells nothing. Its land is rich in its town's two deposits, four times
+  a home's share of them. The plot round the house comes with the claim. Towns' deposits follow
+  their kind: hills give ore, stone and star crystal; a harbour sand and salvage; a wood's edge
+  deadfall and resin; a crossing or open country clay and tar.
+- **An estate** is a second-kind site with plots of about 1,600 tiles and few deposits: room.
+- **Taking them.** The first outpost may be taken when tier 4's commission is done, a second at
+  tier 6, a third at tier 8; an estate at tier 6. The first outpost costs 50,000 Coins and each
+  next one three times the last; an estate 2,000,000.
+- **Routes and carts.** A route runs from one of your sites to another along the lanes and roads;
+  its length is the plan's. A loading dock at the first site takes goods for the route. A cart
+  dock at the other gives them out onto a belt in the order they came. A cart holds 200 things and
+  goes 16 tiles a second. A route starts with two carts; more cost Coins, up to 60. Goods on the
+  road are part of the state and run while you are away, like everything else.
+- **Seen by all.** A route's carts are drawn on the roads for everyone, worked out from the route,
+  the number of carts and the clock. They are never sent one by one.
+- **Yourself.** From your own gate you may ride at once to any of your sites.
+
+## 11. The page (`apps/works`)
+
+- **Two spaces.** The country is in tiles from its corner. A yard is in tiles from its land's
+  corner, as today. A yard is drawn at its site's place; only the camera and the floor know the
+  country's numbers. Before a place becomes a 32-bit number it is taken relative to the camera.
+- **The floor is a window.** Today the floor paints the whole land once. It becomes a window of
+  chunks round the camera, painted ahead of need from one ground source: the seed's land with the
+  land records of the yards in view laid over it. The Works' ground art draws every tile, in a
+  yard or not. New ground art in the same hand: woods, lakes and rivers, shallows, sand, marsh,
+  rock, roads and lanes, bridges and fords, a town's square and its buildings. Outworks' art files
+  are the source where they have it.
+- **Far out,** the baked far maps are drawn, with towns, roads, sites and who holds them. The
+  site chooser is this map.
+- **One yard runs.** The page runs one yard at a time: the one you stand on, else your own when it
+  is in view. Other yards within 96 tiles are stills: fetched once, drawn once, drawn again each
+  minute. Further yards show their ground, fences and a name sign. Walking onto a neighbour's site
+  makes it the yard that runs, by the visit path that exists.
+- **Walking.** The figure walks the whole country. Water without a ford, rock faces, standing
+  trees, buildings and pieces are solid. An unowned plot is wild land and may be walked.
+- **The trap.** Called anywhere outdoors but on a yard's owned ground. It is steered freely and is
+  fast on roads and slow off them. It is a way of moving, not a thing left standing.
+- **People** come from the country room and are drawn as the visit room's are.
+- **A yard alone.** A yard with no site (not yet placed, or a review page) is drawn as today, with
+  nothing round it.
+- **First time.** A player with no home sees the map with three free sites nearest the capital's
+  gate marked, and may take the first with one press or pick any other. An existing player sees
+  the same with their yard waiting to be set down.
+- **Phones.** Everything here works by touch: tap to walk, a button for the trap, the map by
+  pinch.
+
+**Budget.** On the reference desktop and the reference phone the page keeps its frame rate while
+the trap runs at full speed at the natural zoom, with no unpainted chunk on screen. Zoomed far
+out, the far map shows under chunks not yet painted.
+
+**Guild Town** (`apps/town`): the gate gains a way out. It opens the country's page in the door
+frame at the capital's square. The Works' door opens the same page at the player's own yard. On
+the square stands Guild Town's gatehouse; walking in closes the frame.
+
+## 12. Build order
+
+Everything merges to `main` behind `COUNTRY_OPEN`. Each task is one pull request with its tests.
+A preview Leaf on the tailnet runs with the switch on and a copy of production's yards.
+
+| #   | Task                                                                                   | Needs  |
+| --- | -------------------------------------------------------------------------------------- | ------ |
+| A1  | `packages/land`: the copy, its pins, the bake, the parts in the image, the seed survey |        |
+| A2  | The country room in Live, the kit's client for it, the load tool                       |        |
+| B1  | The two checks of section 9 as tools                                                   |        |
+| B2  | Rules 7.1 to 7.3: plots as tile sets, smog by area, the board's table                  | B1     |
+| B3  | Rules 7.4 to 7.6 and `works_lands`: a yard on its own land, version 19                 | B2     |
+| C1  | `packages/country`: `siteLand` for homes, the sheet of sites                           | A1, B2 |
+| C2  | Placing a yard (7.7), claims, taking a home, the switch                                | B3, C1 |
+| D1  | The page: two spaces, the floor as a window, the camera in the country                 | A1, B3 |
+| D2  | The page: people, the trap, walking the country                                        | A2, D1 |
+| D3  | The page: the far map, the chooser, first time                                         | C2, D1 |
+| D4  | The page: one yard runs, stills, neighbours                                            | D2, C2 |
+| D5  | Guild Town's gate and the square                                                       | D2     |
+| E1  | Outposts, estates and carts: rules                                                     | C2     |
+| E2  | Outposts, estates and carts: the page                                                  | E1, D4 |
+| F1  | The preview, the launch steps, the News note                                           | all    |
+
+Launch day: back up, turn the switch, post the note. Towns that grow when fed, teams on one yard
+and more vehicles follow as their own updates.
+
+## 13. Not in this update
+
+- Checking places on the server.
+- Carts of different players holding each other up on a road.
+- Frontier sites, moving a placed yard, selling land between players.
+- Guild Town drawn from above.
+- Anything that needs another player.
