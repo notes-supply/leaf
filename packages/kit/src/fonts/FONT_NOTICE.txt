@@ -14,6 +14,15 @@ the embedded statement above is the licence information available.
 The font is drawn on a grid of ten pixels to the em, so it is sharp at 10px, 20px, 30px and so on
 (and at multiples of 5px on screens with two device pixels to a CSS pixel).
 
+Leaf Bold M (minecraft-bold-m.woff2) is not part of that font. It is our own drawing, one glyph,
+a bold lowercase m (U+006D), drawn from scratch for Leaf on the same ten-pixel grid by
+packages/kit/tools/bold-m.py, which writes this file. Minecraft Bold's m is its regular m drawn
+twice a pixel apart, so the gaps between its legs fill in and it reads as n ("The Naneless
+Anomaly"). The licence statement above does not clearly allow changing the font, so the font files
+are left as they are, and kit.css sets this m over Bold's m alone (unicode-range U+006D). Its advance
+width and its metrics are those of Bold's m, read from minecraft-bold.woff2 when it is drawn, so no
+text is wider or taller for it. It is part of this repository and under its licence.
+
 Inter (inter-variable.woff2), the face of everything read and of every number: one variable file,
 weights 100 to 900.
 
