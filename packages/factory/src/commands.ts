@@ -25,6 +25,7 @@ import {
   turn,
 } from "./build.ts";
 import { clearRefusal, handClearing, stopClearing, takeClearing } from "./clearing.ts";
+import { CLEAR_LINE } from "./clearline.ts";
 import { isCode, pasteBlueprint } from "./code.ts";
 import { STAND_MOST } from "./content/machines.ts";
 import { type Did, done, doneUnless, payIn, priced, refunded, spent, type Turned } from "./did.ts";
@@ -103,6 +104,8 @@ interface Carries extends SorterCarries {
   copy: At & { readonly tiles: readonly number[]; readonly turns: Dir };
   remove: At;
   clear: { readonly tiles: readonly number[] };
+  /** Any tile of a belt line: every item riding on the line goes (`clearline.ts`). */
+  clearLine: At;
   /**
    * With `grade`, raised to it, not the highest; for one tile (a card's Upgrade) with no tool. At the
    * price the player was shown for the whole of it: refused if it is not the price now.
@@ -306,6 +309,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     write: (a) => ({ tiles: a.tiles }),
     act: (y, a, _coins, no) => refunded(y, clear(y, a.tiles), no),
   },
+  clearLine: CLEAR_LINE,
   upgrade: {
     refused: "cannot_upgrade",
     lock: (a) => (a.raise && a.tiles.length === 1 ? null : { use: "upgrade" }),

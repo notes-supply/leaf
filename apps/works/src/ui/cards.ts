@@ -39,6 +39,7 @@ import {
   itemName,
   type Kind,
   KIND_INFO,
+  type Load,
   NODES,
   numeral,
   type Plot,
@@ -66,6 +67,7 @@ import type { Art } from "../art/index.ts";
 import { pageOf } from "../kinds/index.ts";
 import type { Standing } from "../kinds/kind.ts";
 import { yardSfx } from "../sound.ts";
+import { clearLineAction } from "./clear-line.ts";
 import { flowNode, ownPace } from "./flow.ts";
 import {
   type Given,
@@ -203,6 +205,8 @@ export interface StandingPrint extends SorterPrint {
   readonly hints: { readonly rotate: string; readonly flip: string; readonly another: string | null };
   /** Whether it can be taken up to move: once Select is open. */
   readonly move: boolean;
+  /** For a belt, splitter, joiner, sorter or tunnel: what rides on its line now (`belt-line.ts`); none in a visit. */
+  readonly clears: Load | null;
   /** What taking it away gives back, and whether it was one of the pieces to hand. */
   readonly refund: number;
   readonly free: boolean;
@@ -305,6 +309,8 @@ export interface Hands extends LandHands {
   /** Takes the piece in hand to set down somewhere else. */
   move(x: number, y: number): void;
   remove(x: number, y: number): void;
+  /** Clears every item off the line through a tile (`clearLine`). */
+  clearLine(x: number, y: number): void;
   /** Raises the piece on a tile to the next grade, where it stands. */
   raise(x: number, y: number): void;
   way(x: number, y: number, way: number): void;
@@ -525,7 +531,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
     if (page?.faces || p.farOut !== null)
       actions.push({ label: "Rotate", hint: p.hints.rotate, on: () => hands.turn(x, y) });
     if (page?.flips) actions.push({ label: "Flip", hint: p.hints.flip, on: () => hands.flip(x, y) });
-    actions.push(...takeUp(p, hands));
+    actions.push(...takeUp(p, hands), ...clearLineAction(p.clears, x, y, hands));
     actions.push({
       label: "Remove",
       look: "coral sm",

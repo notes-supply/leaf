@@ -232,4 +232,20 @@ export const SCRIPTS: readonly Script[] = [
       send({ do: "remove", ...near(-1, -5) }),
     ],
   },
+  {
+    name: "clearing a line",
+    // Lines running into the depot: one emptied, then again with nothing on it, then where no belt
+    // stands; and the planks' line out of the mill, which keeps what it holds.
+    yard: () => delivering(3),
+    steps: [
+      wait(600),
+      send({ do: "clearLine", ...near(-4, -3) }),
+      send({ do: "clearLine", ...near(-4, -3) }),
+      send({ do: "clearLine", ...near(-2, 5) }),
+      wait(600),
+      send({ do: "clearLine", ...near(4, 2) }),
+      wait(600),
+      send({ do: "collect" }),
+    ],
+  },
 ];

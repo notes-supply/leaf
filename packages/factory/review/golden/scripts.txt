@@ -8,3 +8,4 @@ script the board a tier back | dddrddd: tier 4, 21 pieces, 31 goals done, 1314 d
 script felling and clearing | drddrdddd: tier 5, 0 pieces, 57 goals done, 0 delivered, 0 Coins earned, 0 in the till | did 12f5b2b0a10d end 8400781e7b66
 script a delivering yard | ddd: tier 4, 21 pieces, 31 goals done, 2514 delivered, 4 Coins earned, 0 in the till | did e363537f9f7f end 25a196a9ae9f
 script at the earnings cap | ddddd: tier 0, 23 pieces, 2 goals done, 669 delivered, 242 Coins earned, 0 in the till | did 7710af19aca1 end 4bed337ffd0d
+script clearing a line | drrdd: tier 4, 21 pieces, 31 goals done, 471 delivered, 0 Coins earned, 0 in the till | did 65ffa15e015c end 3da240dcbbd6

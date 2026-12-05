@@ -211,6 +211,9 @@ export class Player {
         return { do: "sort", item: r < 0.4 ? null : this.pick(things), ...this.of(F.SORTER) };
       }
       case 14:
+        // For a player told to name everything, now and then a belt line cleared, so that recorded play is as it was.
+        if (this.every && this.r() < 0.2)
+          return { do: "clearLine", ...this.of(F.BELT, F.SPLITTER, F.JOINER, F.SORTER, F.TUNNEL) };
         return {
           do: "tipOut",
           item: this.r() < 0.5 ? null : this.pick(things),

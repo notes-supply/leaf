@@ -63,9 +63,15 @@ export function hear(y: Yard, hung: readonly Standing[]): boolean {
   return true;
 }
 
+/** A line cleared, read back. */
+const clearedOf = (n: Record<string, unknown>): News | null =>
+  whole(n.items, 1e9) && whole(n.carriers, 1e9) ? { kind: "cleared", items: n.items, carriers: n.carriers } : null;
+
 /** One piece of a yard's news, read back. */
 function newsOf(n: unknown): News | null {
-  if (!isRecord(n) || typeof n.title !== "string" || !whole(n.pay, 1e9)) return null;
+  if (!isRecord(n)) return null;
+  if (n.kind === "cleared") return clearedOf(n);
+  if (typeof n.title !== "string" || !whole(n.pay, 1e9)) return null;
   const { title, pay } = n;
   if (n.kind === "done")
     return typeof n.goal === "string" && goalNamed(n.goal) !== null ? { kind: "done", goal: n.goal, title, pay } : null;

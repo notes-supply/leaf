@@ -4,6 +4,7 @@
  */
 export * from "./build.ts";
 export * from "./clearing.ts";
+export { beltLine, clearLine, type Load, loadOf } from "./clearline.ts";
 export { fromBase64, spanByte, spanOfByte, toBase64 } from "./bytes.ts";
 export { type KeptPiece } from "./cells.ts";
 export * from "./burns.ts";

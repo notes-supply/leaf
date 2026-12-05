@@ -99,13 +99,15 @@ export interface Standing {
   readonly starts: number;
 }
 
-/** Something that happened which a screen will want to make a moment of: a node finished or research known, a standing order filled or handed over. */
+/** Something that happened which a screen will want to make a moment of: a node finished or research known, a standing order filled or handed over, a line cleared. */
 export type News =
   | { readonly kind: "done"; readonly goal: string; readonly title: string; readonly pay: number }
   | { readonly kind: "filled"; readonly id: number; readonly title: string; readonly pay: number }
   | { readonly kind: "standing"; readonly id: number; readonly title: string; readonly pay: number }
   /** A plot being cleared has all it wants: it waits to be handed over (`handClearing`). */
-  | { readonly kind: "clearing"; readonly plot: string; readonly title: string; readonly pay: number };
+  | { readonly kind: "clearing"; readonly plot: string; readonly title: string; readonly pay: number }
+  /** A belt line emptied (`clearLine`): how many things were on it, and on how many carriers. */
+  | { readonly kind: "cleared"; readonly items: number; readonly carriers: number };
 
 /** A time the yard worked on while its owner was away: for how long, the Coins its till gained, and what its depot took in. */
 export interface Away {

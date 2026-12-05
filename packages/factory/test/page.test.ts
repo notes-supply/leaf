@@ -53,6 +53,7 @@ describe("what the page writes for an act", () => {
     { do: "copy", tiles: [1, 2, 300], turns: 1, x: 5, y: 6 },
     { do: "remove", x: 0, y: 35 },
     { do: "clear", tiles: [10, 11] },
+    { do: "clearLine", x: 4, y: 5 },
     { do: "upgrade", tiles: [12], price: 40 },
     { do: "upgrade", tiles: [12], raise: { kind: F.BELT, from: 3, grade: 4 }, price: 32 },
     { do: "saveBlueprint", slot: 0, tiles: [13, 14] },
@@ -315,6 +316,20 @@ describe("what Leaf sends the page, read back", () => {
       { kind: "standing", id: first.id, title: first.title, pay: first.pay },
     ]);
     expect(F.readNotes([{ kind: "done", goal: "nap", title: "", pay: 1 }])).toBeNull();
+  });
+
+  test("a line cleared says how many things were on it, and on how many carriers", () => {
+    const y = delivering(5);
+    y.at = at0;
+    const line = F.beltLine(y, F.at(y, ...xy(-4, -3)));
+    const load = F.loadOf(y, line);
+    const did = F.FACTORY.apply(y, { do: "clearLine", ...near(-4, -3), tick: y.tick }, ctx(at0));
+    if ("refused" in did) throw new Error(did.refused);
+    expect(F.readNotes(JSON.parse(JSON.stringify(did.notes)))).toEqual([{ kind: "cleared", ...load }]);
+    expect(load.items).toBeGreaterThan(0);
+    expect(load.carriers).toBe(line.length);
+    expect(F.readNotes([{ kind: "cleared", items: -1, carriers: 3 }])).toBeNull();
+    expect(F.readNotes([{ kind: "cleared", items: 2 }])).toBeNull();
   });
 
   test("the answer to a batch is Leaf's clock, the yard's tick and check, and the orders hung in the last minute, as the yard holds them", () => {
