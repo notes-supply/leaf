@@ -106,11 +106,8 @@ describe("a land of plots that are not rectangles", () => {
       true,
       false,
     ]);
-    // The check knows each plot by its place, and the yard plot's corner is the land's origin.
-    expect([LANDED.plots.map((p) => p.checkedAs), LANDED.origin]).toEqual([
-      [0, 1, 2, 3, 4],
-      [0, 0],
-    ]);
+    // The yard plot's corner is the land's origin.
+    expect(LANDED.origin).toEqual([0, 0]);
   });
 
   test("a plot is for sale only once its step is open and it shares an edge with a plot the yard owns; a corner is not an edge", () => {

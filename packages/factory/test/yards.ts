@@ -34,10 +34,17 @@ import { near, xy } from "./near.ts";
 type Rec = Record<string, unknown>;
 
 /**
- * A land's plots in the order the tests' players and stagers have always walked them: the order of the
- * one table every land shared before a plot's number was its place on its land (`Plotted.checkedAs`).
+ * The first ring in the order the tests' players and stagers have always walked it: the order of the
+ * one table every land shared before a plot's number was its place on its land. Walked so, every yard
+ * they make is the yard the goldens and the record of the tick were written from.
  */
-export const walked = (land: F.Land): F.Plotted[] => land.plots.toSorted((a, b) => a.checkedAs - b.checkedAs);
+const WALKED_FIRST = ["yard", "meadow", "bank", "stream", "grove", "seam", "quarry", "hollow", "pond"];
+const walkedAs = (p: F.Plotted): number => {
+  const k = WALKED_FIRST.indexOf(p.id);
+  return k >= 0 ? k : p.plot;
+};
+/** A land's plots in the order the tests' players and stagers walk them: the first ring as `WALKED_FIRST`, every other plot in its place. */
+export const walked = (land: F.Land): F.Plotted[] => land.plots.toSorted((a, b) => walkedAs(a) - walkedAs(b));
 
 /** Gives a yard a command off the wire at its tick, and says what came of it; a command that does not read throws. */
 export function give(y: F.Yard, c: Rec): ReturnType<typeof F.play> {

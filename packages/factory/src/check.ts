@@ -134,22 +134,18 @@ function mixSmog(y: Yard, mix: (v: number) => void): void {
   }
 }
 
-/** The number the check mixes a plot in by (`Plotted.checkedAs`); a number the land has no plot of, as it is. */
-const checkedAs = (land: Land, p: number): number => land.plots[p]?.checkedAs ?? p;
-
 /**
  * Mixes in the plots owned, in the order they were bought; those cleared, in the order they were
  * handed over, how many were begun, and the one being cleared with its name, what it asks for and
  * what it has been given, only where there are any; and
- * each redwood felled by its first tile; making nothing. A plot is mixed in by `Plotted.checkedAs`.
+ * each redwood felled by its first tile; making nothing. A plot is mixed in by its number, its place on its land.
  */
 function mixLand(y: Yard, mix: (v: number) => void): void {
-  const { land } = y;
-  for (let k = 0; k < y.plots.length; k++) mix(checkedAs(land, y.plots[k] ?? 0) + 32);
-  for (let k = 0; k < y.cleared.length; k++) mix(0x20000 + checkedAs(land, y.cleared[k] ?? 0));
+  for (let k = 0; k < y.plots.length; k++) mix((y.plots[k] ?? 0) + 32);
+  for (let k = 0; k < y.cleared.length; k++) mix(0x20000 + (y.cleared[k] ?? 0));
   if (y.begun > 0) mix(0x60000 + y.begun);
   if (y.clearing) {
-    mix(0x30000 + checkedAs(land, y.clearing.plot));
+    mix(0x30000 + y.clearing.plot);
     mixText(mix, y.clearing.start);
     mixTally(mix, y.clearing.want);
     mixTally(mix, y.clearing.filled);

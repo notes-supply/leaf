@@ -213,10 +213,9 @@ own land and its name is kept as today. `PLOT_IDS`, `CLEARING` by number and `Op
 number go; `Unlocks.plots` becomes `Unlocks.land`, the highest step opened. The guild land is made
 by the same code path as any land record, from the rings' letter rows. As built: a command names
 its plot by its id and is refused when the yard's land has no such plot (a command is read before
-any land is known). The check mixes owned and cleared plots by `checkedAs`, the place, but on the
-guild land's first ring the number the shared table gave it: the check also mixes smog by place,
-and the first ring's place and old number differ for 7 of its 9 plots, so one of the two had to keep
-the old numbering for every kept yard's check to stay as it was.
+any land is known). The check mixes a plot in by its number, its place: the check is compared
+only between a page and Leaf running the same rules, so nothing needs it equal across versions,
+and every yard's check changed once when plots were numbered by place.
 
 **7.2 Smog by area.** A plot's smog goes by its area in every way: what its ground clears
 (`ground × tiles / 192`), the most it holds and the levels of its steps are the rules' numbers for its

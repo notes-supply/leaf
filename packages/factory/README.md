@@ -148,8 +148,9 @@ price, ring, step and clearing). A plot is a set of tiles in any shape. Its numb
 land's list, and it is kept and named on the wire by its id on that land (`plotNamed`, `plotName`);
 its tile count, the box round its tiles (for the camera and the labels) and which plots share an edge
 of a tile with it (`Land.touch`, `touching`) are worked out from the tiles, and a land with a plot of
-no tiles, a tile on a plot it does not list or two plots of one id is no land. `test/plots.test.ts`
-holds a land of an L, a plot with a hole and a plot meeting the rest at a corner to all of it.
+no tiles, a tile on a plot it does not list or two plots of one id is no land. The check mixes in the
+plots a yard owns and clears by their numbers. `test/plots.test.ts` holds a land of an L, a plot with a
+hole and a plot meeting the rest at a corner to all of it.
 
 Goals open the land a step at a time (`Unlocks.land`, the highest step open in `Open.land`), and a plot
 is for sale once its step is open and it shares an edge with a plot the yard owns: a corner is not an
@@ -164,11 +165,7 @@ yard and the eight round it, bought with Coins alone. The second ring (16 plots)
 are put up for sale by tier 4's commission, and the fourth (32) by tier 6's: 81 plots, nine by nine, 144
 tiles by 108. A plot past the first ring is cleared with goods first (`clearing.ts`, sized in
 line-hours of a grade III machine by its ring: 0.5, 1.5 and 4.5), and then bought. Each plot of ring 2
-or further owned makes every one still to buy 8% dearer (`RISE`, `plotPrice`).
-
-The check mixes the plots a yard owns and clears by `Plotted.checkedAs`: a plot's place, but for the
-guild land's first ring, which keeps the numbers one table shared by every land gave it before a plot
-was numbered by its land (`CHECKED_FIRST`), so every yard kept since has the check it had. Most of the salvage is in the fourth ring: 125 of the
+or further owned makes every one still to buy 8% dearer (`RISE`, `plotPrice`). Most of the salvage is in the fourth ring: 125 of the
 land's 243 tiles, on five plots spread round it. No plot's clearing asks for goods made of the salvage or
 star crystal that lie in it, the scarce things it is bought for. Other things that lie in a plot may be in
 its goods (The Narrows' oil is made of resin, and nearly every good of tiers 6 and 7 of tar), and
