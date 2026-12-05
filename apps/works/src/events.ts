@@ -13,6 +13,7 @@ import { flights, send, speak, toss, type Walker, walker, walkers } from "./acto
 import { TILE } from "./art/belts.ts";
 import { MARGIN } from "./art/ground.ts";
 import { PIPWICK_HAT } from "./art/hats.ts";
+import { handOverAct, handOverDue } from "./auto.ts";
 import { burst, sparkle } from "./fx.ts";
 import { layout } from "./layout.ts";
 import { yardSfx } from "./sound.ts";
@@ -97,14 +98,15 @@ export function callerAt(x: number, y: number): Walker | null {
 /**
  * Hands a filled standing order over, by its id: a crate comes out of the depot's door to whoever
  * is waiting, they are glad of it, the Coins fly to the purse, and they carry it off through the gate.
+ * `auto`: the page does it by itself (`auto.ts`), and says so to Leaf; it looks and sounds the same.
  */
-export function handOver(id: number): boolean {
+export function handOver(id: number, auto = false): boolean {
   const w = S.world;
   const order = w.board.find((o) => o.id === id);
   if (!order || !isFilled(order.want, order.filled)) return false;
   callers();
   const p = walkers.find((q) => q.order === order.id);
-  if ("refused" in doNow({ do: "handOver", order: id })) return false;
+  if ("refused" in doNow(handOverAct(id, auto))) return false;
   const pay = order.pay;
   yardSfx.handOver();
   feed(`Handed over: ${order.title}.`, "gold");
@@ -129,6 +131,16 @@ export function handOver(id: number): boolean {
     }, 900);
   });
   return true;
+}
+
+/**
+ * A moment at the gate, a few times a second: somebody comes for each filled order, and with the
+ * switch on, the page hands one waiting over itself (`handOverDue`). Not while `letter`, the letter
+ * about a time away, is up.
+ */
+export function atTheGate(letter: boolean): void {
+  callers();
+  handOverDue(letter, (order) => handOver(order, true));
 }
 
 /** What the screen makes of the yard's news. */

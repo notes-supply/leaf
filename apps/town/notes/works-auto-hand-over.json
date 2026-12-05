@@ -1,0 +1,21 @@
+{
+  "id": "works-auto-hand-over",
+  "at": "2026-12-05T16:06Z",
+  "title": "The Works: hand over filled orders automatically",
+  "lines": [
+    "The Orders panel has a new switch, Hand over filled orders automatically.",
+    "Turn it on, and each side order is handed over as soon as it is filled. No more clicking each one."
+  ],
+  "more": [
+    {
+      "head": "How it works",
+      "points": [
+        "It only works while the Works is open. Orders that fill while you are away wait for you, as before.",
+        "When you come back, close the While you were away letter first. Then the waiting orders are handed over.",
+        "Orders go one at a time, each about a second apart, with the gnome and the Coins as usual.",
+        "The switch is off at first. It is saved on each device, so turn it on on your phone and computer separately.",
+        "Orders the switch hands over don't count toward your time played."
+      ]
+    }
+  ]
+}

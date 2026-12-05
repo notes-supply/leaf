@@ -35,8 +35,12 @@ import {
   type Yard,
 } from "@sequoia-leaf/factory";
 import { xy } from "@sequoia-leaf/factory/test/near.ts";
+import { aPage } from "@sequoia-leaf/kit/standin.ts";
 
+import { setAutoHandOver } from "../auto.ts";
 import { S } from "../state.ts";
+import { screen } from "../yard.ts";
+import { AUTO_WORDS, autoHandRows } from "./autohand.ts";
 import type { Need } from "./goal.ts";
 import { bookNames, booksPrint, foldedPrint, plaquePrint, trackPrint } from "./hud.ts";
 import { boardTierWords, ordersPrint, placed, plural, powerPrint } from "./panels.ts";
@@ -113,6 +117,41 @@ describe("a panel is kept by what it prints", () => {
     expect(boardTierWords(back)).toBe(
       "New orders come from tier 4. They are smaller, only ask for things from tier 4 and before, and pay tier 4 rates. Switch to tier 5 for bigger orders that pay more.",
     );
+  });
+
+  test("the orders: once there are side orders, a switch hands filled ones over by itself, said with its limit, and kept as pressed", () => {
+    S.world = create({ seed: 3, tier: 4 });
+    expect([ordersPrint().board, ordersPrint().auto]).toEqual([true, false]);
+    const page = aPage();
+    try {
+      expect(autoHandRows({ board: false, auto: false }, () => undefined)).toEqual([]);
+      let changed = 0;
+      const drawn = (): { name: string; on: string | null; line: string; press: () => void } => {
+        const [row, line] = autoHandRows(ordersPrint(), () => void changed++);
+        const press = row?.lastElementChild;
+        if (!row || !line || !press) throw new Error("no switch");
+        expect([press.getAttribute("role"), press.getAttribute("aria-label")]).toEqual(["switch", AUTO_WORDS.name]);
+        return {
+          name: row.childNodes[0]?.textContent ?? "",
+          on: press.getAttribute("aria-checked"),
+          line: line.textContent ?? "",
+          press: () => void press.dispatchEvent(new Event("click")),
+        };
+      };
+      const off = drawn();
+      expect([off.name, off.on, off.line]).toEqual([
+        "Hand over filled orders automatically",
+        "false",
+        "Only while this page is open, and only on this device.",
+      ]);
+      off.press();
+      expect([screen.autoHandOver, ordersPrint().auto, changed, drawn().on]).toEqual([true, true, 1, "true"]);
+      drawn().press();
+      expect([screen.autoHandOver, ordersPrint().auto, changed]).toEqual([undefined, false, 2]);
+    } finally {
+      setAutoHandOver(false);
+      page.done();
+    }
   });
 
   test("power: more than one of a kind is spelt as it is said", () => {

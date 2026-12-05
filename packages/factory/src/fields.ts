@@ -148,6 +148,20 @@ export function researchOf<D extends "study" | "unstudy">(v: Record<string, unkn
 export function orderOf<D extends "swap" | "handOver">(v: Record<string, unknown>, name: D): ActOf<D> | null {
   return whole(v.order, 1e9) ? { do: name, order: v.order } : null;
 }
+/**
+ * A hand-over read off the wire: its order, and whether the page sent it by itself (`auto`, true or
+ * false, or not said; false is as not said). Anything else for `auto` is no command.
+ */
+export function handOverOf(v: Record<string, unknown>): ActOf<"handOver"> | null {
+  const a = orderOf(v, "handOver");
+  if (!a || (v.auto !== undefined && typeof v.auto !== "boolean")) return null;
+  return v.auto === true ? { ...a, auto: true } : a;
+}
+/** A hand-over as the wire has it: marked only when the page sent it by itself. */
+export const writeHandOver = (a: ActOf<"handOver">): Record<string, unknown> => ({
+  order: a.order,
+  ...(a.auto ? { auto: true } : {}),
+});
 
 /** A tile's coordinates as written on the wire. */
 export const spot = ({ x, y }: At): Record<string, unknown> => ({ x, y });

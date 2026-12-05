@@ -313,7 +313,10 @@ a yard back.
 A standing order is sized by the tier reached: 6,000 ticks of work and 3,000 more for each tier open
 beyond the first, shared out between one or two things as `fresh` draws them. Only Leaf, holding the
 seed, can draw one. It counts from 50 ticks after it is hung (`starts`): until then the depot gives
-it nothing, it cannot be handed over (`claim`), and the check leaves it out. A fresh order is hung at
+it nothing, it cannot be handed over (`claim`), and the check leaves it out. A hand-over the page
+sends by itself, with its member's switch on, is marked so (`auto: true`; only true or false reads):
+it does to the yard, its till and its log just what one not marked does, and Leaf counts it a chore
+(`FACTORY.chore`), not the member at the keys. No rule hands an order over by itself. A fresh order is hung at
 the end of the board. What Leaf answers a batch with (`answer`) is the yard's tick, its check, and the
 orders hung in the last minute (`ORDER_TOLD`), counting or not, so that a batch that runs past the tick
 one counts from still tells the page of it. `FACTORY.answer` puts it on the wire (`Short`): Leaf's
