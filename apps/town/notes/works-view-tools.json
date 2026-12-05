@@ -1,0 +1,34 @@
+{
+  "id": "works-view-tools",
+  "at": "2026-12-05T16:17Z",
+  "title": "Hide the interface, still belt arrows, upgrade only belts",
+  "lines": [
+    "In the Works, press H to hide the interface and see your whole yard. Press H or Escape, or click the yard, to bring it back.",
+    "The arrows on belts can stand still now, and Select can upgrade just your belts."
+  ],
+  "more": [
+    {
+      "head": "Hide the interface",
+      "points": [
+        "On a phone, tap the crossed-out eye button beside the other buttons on the right. Tap the yard to bring everything back.",
+        "While it is hidden you can still drag and zoom. Clicks and keys will not build or remove anything.",
+        "The interface always comes back when you reload the page."
+      ]
+    },
+    {
+      "head": "Still belt arrows",
+      "points": [
+        "Open Settings, choose the new View tab, and turn off Moving belt arrows. Items on belts keep moving.",
+        "If your device asks for reduced motion, the arrows start still until you choose."
+      ]
+    },
+    {
+      "head": "Upgrade belts",
+      "points": [
+        "With Select, mark an area and press Upgrade belts. It upgrades the belts, splitters, joiners, sorters and tunnels there, and nothing else.",
+        "With nothing marked, Upgrade all belts does the same for your whole yard.",
+        "Like Upgrade, it raises them to the highest grade you can build, and Undo takes it back."
+      ]
+    }
+  ]
+}

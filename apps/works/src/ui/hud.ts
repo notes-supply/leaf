@@ -19,6 +19,7 @@ import { faceFor, facesCame } from "@sequoia-leaf/kit/skin.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
+import { bareButton } from "../bare.ts";
 import { bordersAvailable } from "../borders.ts";
 import { isSpark } from "../era.ts";
 import { livePositionOf } from "../figure/others.ts";
@@ -288,7 +289,7 @@ function bookButtons(): () => void {
     () => WORKS_KEYS.titled("Plot borders", "borders"),
     () => (isSpark(S.world) ? "Shows plot edges and each plot's smog balance." : "Shows the edges between your plots."),
   );
-  host.append(bordersBtn);
+  host.append(bordersBtn, bareButton());
   return shows(booksPrint, (p) => {
     set(ordersBtn, p.ready > 0 ? String(p.ready) : null);
     set(tierBtn, p.open > 0 ? String(p.open) : null);

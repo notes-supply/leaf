@@ -25,12 +25,14 @@ bun test                         # the screen's own questions, the yard on a sta
 | a visit (`?of=<player>`)                    | `yard.ts` (`Follow`), `visit.test.ts`                                              |
 | what is in hand, drags, Escape              | `hand.ts` (one value, one `step`), `tools.ts`, `input.ts`                          |
 | building, runs, Select, blueprints, undo    | `tools.ts`, `undos.ts`; `doNow` (`yard.ts`) is the one place a price is judged     |
+| Upgrade and Upgrade belts, on Select's line | `ui/dock.ts`, `ui/belt-upgrade.ts`, `tools.ts` (`upgradeMark`)                     |
 | the line over the dock, the dock            | `ui/dock.ts` (a print of the hand)                                                 |
 | a kind of piece: picture, card, lamps, map  | `kinds/<kind>.ts` (one module a kind, listed in `kinds/index.ts`), `kinds/kind.ts` |
 | a piece of more than one tile on the page   | `big.ts` (its box, drawn once from its own tile; its ways out; its marks)          |
 | drawing a frame                             | `scene.ts` (`drawYard`, a layer at a time), `lamps.ts`, `layout.ts`, `art/*.ts`    |
 | the graphics card, the ground on it         | `@sequoia-leaf/kit/painter.ts` (boxes, the atlas, sheets, layers), `floor.ts`      |
 | the far steps and the map                   | `plan.ts`, `far.ts`, `zoom.ts`, `camera.ts`                                        |
+| the interface hidden (H), the belt arrows   | `bare.ts`, `arrows.ts`, `ui/view-tab.ts` (the settings menu's View tab)            |
 | cards                                       | `ui/card.ts`, `ui/refs.ts`, `ui/prints.ts` (what a card prints), `ui/cards.ts`     |
 | a goal anywhere, the tier's screen          | `ui/goal.ts`, `ui/standing.ts`, `ui/tier.ts`, `ui/research.ts`                     |
 | the yard's sheet: map, trouble, makes/needs | `ui/views.ts`, `ui/table.ts`, `trouble.ts`, `walk.ts`, `flows.ts`, `arrivals.ts`   |
@@ -88,7 +90,9 @@ bun test                         # the screen's own questions, the yard on a sta
 - **Nothing in `src/` reaches `review/` or `test/`** (`shipped.test.ts`): the page ships without them.
 
 The screen keeps only its own settings in the browser: `works.screen.v1` (the lessons taken, the
-zoom, the grade chosen for each kind, whether filled orders are handed over by the page itself), `works.view.v1` (the yard's sheet's last view),
+zoom, the grade chosen for each kind, whether plot borders show, whether filled orders are handed
+over by the page itself, and whether belt arrows move, once the player has chosen: `arrows.ts`),
+`works.view.v1` (the yard's sheet's last view),
 `works.folds.v1` (what is folded: lists, goal cards, the card in the corner) and `works.card.v1` (a
 card has been pinned from the yard, so the line over the dock stops saying how).
 

@@ -1,10 +1,12 @@
-/** The Works' settings menu (`menu.ts` in the kit): the yard's own kinds of sound, and the Works' keys (`keymap.ts`). */
+/** The Works' settings menu (`menu.ts` in the kit): the yard's own kinds of sound, the Works' keys (`keymap.ts`), and how the yard is shown (`view-tab.ts`). */
 import { type Menu, settingsMenu } from "@sequoia-leaf/kit/menu.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 
+import { followArrows } from "../arrows.ts";
 import { inputHooks, letGo } from "../input.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { WORKS_SOUNDS } from "../sound.ts";
+import { VIEW_TAB } from "./view-tab.ts";
 
 /**
  * Makes the Works' menu, for as long as `scope` stands: Escape with nothing else to put away opens it
@@ -17,6 +19,7 @@ export function startSettings(scope: Scope, refresh: () => void): Menu {
     {
       sounds: [{ name: "The Works", sounds: WORKS_SOUNDS }],
       keys: WORKS_KEYS,
+      tabs: [VIEW_TAB],
       opened: (open) => {
         if (open) letGo();
       },
@@ -28,5 +31,7 @@ export function startSettings(scope: Scope, refresh: () => void): Menu {
   };
   inputHooks.settingsUp = () => menu.isOpen;
   scope.hold(WORKS_KEYS.listen(refresh));
+  // The belts march as the View tab says.
+  followArrows();
   return menu;
 }

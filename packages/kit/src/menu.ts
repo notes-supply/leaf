@@ -76,7 +76,7 @@ export interface Menu {
 const TICK_MS = 160;
 
 /** A switch: on or off, said as `name`, changed by a press. Gives back how to show it as it now is. */
-function toggle(name: string, on: () => boolean, flip: (on: boolean) => void): [HTMLButtonElement, () => void] {
+export function toggle(name: string, on: () => boolean, flip: (on: boolean) => void): [HTMLButtonElement, () => void] {
   const b = el("button", "k-switch", {
     type: "button",
     role: "switch",

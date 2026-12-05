@@ -109,4 +109,15 @@ describe("the zoom kept", () => {
       grades: {},
     });
   });
+
+  test("the belt arrows' choice is kept, moving or still, and anything else is no choice", () => {
+    for (const arrows of ["moving", "still"] as const)
+      expect(back({ taught: [], zoom: 0, grades: {}, arrows })).toEqual({ taught: [], zoom: 0, grades: {}, arrows });
+    for (const arrows of [true, "stopped", 0, null])
+      expect(parseScreen(JSON.stringify({ taught: [], zoom: 0, grades: {}, arrows }))).toEqual({
+        taught: [],
+        zoom: 0,
+        grades: {},
+      });
+  });
 });

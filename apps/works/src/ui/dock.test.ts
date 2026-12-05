@@ -149,17 +149,25 @@ test("a tool unlocked later goes after the others: none moves but to let the fou
 const pieceAt = (x: number, py: number): Piece => ({ kind: BELT, x, y: py, dir: 0, grade: 1, span: 0, tint: 0 });
 const classOf = (n: Node | undefined): string => (n instanceof HTMLElement ? n.className : "");
 
-/** Runs `fn` on a stand-in page with a `#hand` element in the document. */
+/** Runs `fn` on a stand-in page with a `#hand` element in the document. A tip watches its button's words, which change nothing here. */
 function withHand(fn: (hand: HTMLElement) => void): void {
   const p = aPage();
   const hand = document.createElement("div");
   hand.setAttribute("id", "hand");
   p.body.appendChild(hand);
   Object.assign(document, { getElementById: (id: string) => (id === "hand" ? hand : null) });
+  Object.defineProperty(globalThis, "MutationObserver", {
+    value: class {
+      observe(): void {}
+      disconnect(): void {}
+    },
+    configurable: true,
+  });
   try {
     fn(hand);
   } finally {
     p.done();
+    Reflect.deleteProperty(globalThis, "MutationObserver");
   }
 }
 

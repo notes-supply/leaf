@@ -9,6 +9,9 @@
  * brings the view back to them; with nothing in hand a tap or a click on the ground walks there (and
  * the view takes hold of them again), and one on a piece, a redwood or land for sale opens its card.
  * Moving the view lets go of them.
+ *
+ * With the interface put away (`bare.ts`), a press on the yard only moves the view: a tap or a click
+ * that does not move it brings the interface back, and only the keys that look about are taken.
  */
 
 import { at, BELT, NONE, redwoodAt } from "@sequoia-leaf/factory";
@@ -19,6 +22,7 @@ import { LONG_PRESS } from "@sequoia-leaf/kit/press.ts";
 import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import { unlock } from "@sequoia-leaf/kit/sound.ts";
 
+import { isBare, toggleBare, unbare } from "./bare.ts";
 import { holdView, pan, track, zoom } from "./camera.ts";
 import { callerAt } from "./events.ts";
 import { stepOthers } from "./figure/others.ts";
@@ -106,6 +110,7 @@ const DOES: Readonly<Record<WorksAction, (e: KeyboardEvent, nth: number) => void
   zoomIn: () => zoomBy(1),
   zoomOut: () => zoomBy(-1),
   borders: toggleBorders,
+  bare: toggleBare,
   tool: (_, nth) => {
     const picked = openTools()[nth];
     if (picked !== undefined) setTool(S.tool === picked ? null : picked);
@@ -149,9 +154,27 @@ const LOOKS: ReadonlySet<WorksAction> = new Set([
   "zoomIn",
   "zoomOut",
   "borders",
+  "bare",
   "board",
   "back",
 ]);
+
+/** What may be done with the interface put away (`bare.ts`): look about, and bring it back. */
+const BARE: ReadonlySet<WorksAction> = new Set([
+  "up",
+  "left",
+  "down",
+  "right",
+  "home",
+  "zoomIn",
+  "zoomOut",
+  "borders",
+  "bare",
+  "back",
+]);
+
+/** Whether a key's action is done: a visitor only looks about, and so does anyone with the interface put away. */
+const takes = (id: WorksAction): boolean => (!S.visiting || LOOKS.has(id)) && (!isBare() || BARE.has(id));
 
 interface Down {
   id: number;
@@ -201,6 +224,8 @@ function asksAbout(tx: number, ty: number): boolean {
  * member's own, walk to a point of the ground. What the view was brought to with no card is no longer marked.
  */
 function ask(tx: number, ty: number, pageX: number, pageY: number): void {
+  // With the interface put away, a tap or a click brings it back, and does nothing else.
+  if (unbare()) return;
   S.brought = null;
   const p = toYard(pageX, pageY);
   const who = callerAt(p.x, p.y);
@@ -325,7 +350,7 @@ function fingerDown(d: Down, t: { x: number; y: number }): void {
   }
   // A finger kept on a thing asks what it is (what rides a belt first): its card, pinned, even with a tool in hand.
   d.hold.after(LONG_PRESS, () => {
-    if (d.moved || downs.get(d.id) !== d) return;
+    if (d.moved || downs.get(d.id) !== d || isBare()) return;
     d.moved = true;
     openCard(t.x, t.y, true);
   });
@@ -333,7 +358,7 @@ function fingerDown(d: Down, t: { x: number; y: number }): void {
 
 /** A mouse button goes down: the right takes away, the middle or an empty hand moves the view, else the hand's drag begins. */
 function mouseDown(e: PointerEvent, d: Down, t: { x: number; y: number }): void {
-  if (e.button === 2 && !S.visiting) {
+  if (e.button === 2 && !S.visiting && !isBare()) {
     // With pieces in hand it lets them go: taking one away would leave the hand holding what is not
     // there. With a tunnel's way in set, it lets that go.
     if (S.group || S.hand.is === "tunnel") cancel();
@@ -438,7 +463,7 @@ export function initInput(canvas: InputSurface): void {
     // Enter, as Escape does, puts away the letter.
     if (act === undefined && e.key === "Enter") escape(e, true);
     // A key held down rotates, removes or picks once: only moving the view, zooming and undoing go on.
-    else if (act !== undefined && !act.again && (!S.visiting || LOOKS.has(act.id))) DOES[act.id](e, act.nth);
+    else if (act !== undefined && !act.again && takes(act.id)) DOES[act.id](e, act.nth);
   });
   life.on(window, "keyup", (e) => {
     held.delete(placeOf(e));
@@ -454,6 +479,11 @@ export function initInput(canvas: InputSurface): void {
 function escape(e: KeyboardEvent, enter: boolean): void {
   // The card that was up has taken this Escape.
   if (e.defaultPrevented || heldAgain(e)) return;
+  // The interface put away is brought back before anything else is.
+  if (!enter && unbare()) {
+    e.preventDefault();
+    return;
+  }
   if (inputHooks.letter()) {
     e.preventDefault();
     return;
@@ -502,7 +532,8 @@ const pointed = { on: false };
 
 /** Hit-test once, after the camera has moved and before any layer of the frame is drawn. */
 export function pointInFrame(): void {
-  if (!mouse) {
+  // With the interface put away, nothing is pointed at: nothing is marked on the yard, and no card glances.
+  if (!mouse || isBare()) {
     if (!S.hover && !pointed.on) return;
     pointed.on = false;
     if (S.hover && !running() && !S.finger && S.hand.is !== "idle") unaim();

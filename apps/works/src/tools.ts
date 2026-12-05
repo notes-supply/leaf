@@ -893,7 +893,7 @@ export function clearMark(): boolean {
 }
 
 /** What Upgrade raises: the area marked, or with `all` the whole yard; nothing while pieces are in hand. */
-function raising(all: boolean): Mark | null {
+export function raising(all: boolean): Mark | null {
   const { w, h } = S.world.land;
   if (groupOf(S.hand)) return null;
   return all ? markArea({ x: 0, y: 0 }, { x: w - 1, y: h - 1 }) : remarked();
@@ -906,16 +906,17 @@ export function upgradeCost(all = false): number {
 }
 
 /**
- * Raises every piece marked (with `all`, every piece in the yard) to the highest grade the yard may
- * build of its kind, all of them or none, for the whole price. Says whether it did; the rules'
- * reason is said when it could not. Leaf is sent the tiles of the pieces it raises, and that price.
+ * Raises every piece marked (with `all`, every piece in the yard) of the kinds `only` keeps (every
+ * kind with grades, or the belts alone: `ui/belt-upgrade.ts`) to the highest grade the yard may build
+ * of its kind, all of them or none, for the whole price. Says whether it did; the rules' reason is
+ * said when it could not. Leaf is sent the tiles of the pieces it raises, and their price.
  */
-export function upgradeMark(all = false): boolean {
+export function upgradeMark(all = false, only: (k: Kind) => boolean = isGraded): boolean {
   const w = S.world;
   const m = raising(all);
   if (!m) return false;
-  const was = m.pieces.filter((p) => isGraded(p.kind) && gradeOf(p.kind, p.grade) < highest(w.open, p.kind));
-  const cost = upgradePrice(w, m.tiles);
+  const was = m.pieces.filter((p) => only(p.kind) && gradeOf(p.kind, p.grade) < highest(w.open, p.kind));
+  const cost = upgradePrice(w, tilesOf(w, was));
   const did = doNow({ do: "upgrade", tiles: tilesOf(w, was), price: cost });
   if (refused(did)) return false;
   for (const p of was.slice(0, 160)) sparkle(p.x * TILE + 8, p.y * TILE + 6, 2, 5);
