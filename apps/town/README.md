@@ -332,10 +332,18 @@ on each way in while Leaf has named nobody, and the pulls again when a banner is
   (`timeline` and `ticked` in `pulls.ts`), the prize and the sky going on moving, until "Next", a
   tap on the picture or a key goes on. Skip (or a tap, Space or the right arrow) goes on to the
   next prize; held, to the end, past every wait. Every beat has its sound.
-- **The count towards a top prize** is on the banner ("34 of 80"). One count, and one 50/50
-  promise, are kept for all the banners together, so with more than one open the plaque says it is
-  "Counted across all banners", and after a lost 50/50 the line under it names who the next top
-  prize is here, and that on another banner it is that banner's own. Evergreen keeps a count of its own.
+- **The count towards a top prize** is on the banner ("34 of 80"), with its bar and a small "?" in
+  the same row. One count, and one 50/50 promise, are kept for all the banners together, and
+  Evergreen keeps a count of its own. After a lost 50/50 the line under the count names who the
+  next top prize is here, and with other banners open, that on another banner it is that banner's
+  own. Nothing else is said under the count: the "?" says what it means. The "?" is no taller than
+  the count's line, so the plaque is no taller for it, and its reach is 40 pixels to the finger.
+  It opens a few questions about top prizes in the pool on show, each answered in a few plain
+  sentences (`pityfaq.ts`, every number from `RATES`), in the panel the book opens in
+  (`grovefaq.ts`): what a top prize is, how likely it is, when it is certain, whether it will be
+  the headliner, how the count goes with the other banners, and Evergreen. While they are open
+  nothing under them can be pressed. Their close button and Escape put them away, the keyboard
+  goes back to the "?", and a pool chosen while they are open shows its own answers.
 - **The panel** has three tabs: every prize of the pool by rarity with its chance and how many of
   each the member has, with the rules in numbers written from the rules' own table (`RATES`)
   behind its "?"; the

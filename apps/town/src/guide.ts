@@ -58,7 +58,7 @@ export const GUIDE_STEPS: readonly GuideStep[] = [
     id: "raid",
     place: "table",
     title: "The Little Raid",
-    text: "Over on the east side, our auto-battler is carved right into a great stump. Draft figures, stack traits and watch them scrap, solo or with friends. To come back, walk east to the stump, or tap the round board with a red piece on the bar at the bottom.",
+    text: "Over on the east side, our auto-battler is carved right into a great stump. Draft figures, stack traits and watch them scrap, solo or with friends. To come back later, walk east to the stump. You can also tap its button on the bar at the bottom. That button shows a round board with a red piece.",
     at: { x: STUMP.x, y: STUMP.y - 12 },
     ring: place("table").stand,
     fallback: { x: STUMP.x - 24, y: STUMP.y - 36, w: 48, h: 44 },

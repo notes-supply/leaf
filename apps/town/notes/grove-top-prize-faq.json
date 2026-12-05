@@ -1,0 +1,28 @@
+{
+  "id": "grove-top-prize-faq",
+  "at": "2026-12-05T17:52Z",
+  "title": "Top prizes, explained in the Grove",
+  "lines": [
+    "The Grove has a new ? button next to your Top prize count. Tap it to read how top prizes work.",
+    "The answers are for the banner you are looking at, or for Evergreen."
+  ],
+  "more": [
+    {
+      "head": "What the answers cover",
+      "points": [
+        "What a top prize is, and how likely you are to get one.",
+        "When you are sure to get one, and what players mean by pity.",
+        "Whether your top prize will be the banner's headliner, and what happens after a Treant.",
+        "How your count works across banners and in Evergreen."
+      ]
+    },
+    {
+      "head": "Other changes",
+      "points": [
+        "On wide screens, the short note under your Top prize count is gone. The ? button explains it instead.",
+        "The tour stop and the button tip for The Little Raid now use shorter sentences.",
+        "The exact rules behind the ? in the Prizes tab now list just the numbers."
+      ]
+    }
+  ]
+}

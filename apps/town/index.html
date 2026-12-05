@@ -684,32 +684,36 @@
       #grove .grove-words .k-row {
         flex: none;
       }
-      /* The pulls towards a top prize, a bar beside the count; under them, what the count means and who is owed. */
+      /* The pulls towards a top prize, a bar and a "?" beside the count; under them, who is owed. */
       #grove .grove-pity {
         display: grid;
-        grid-template-columns: auto calc(var(--u) * 40);
+        grid-template-columns: auto calc(var(--u) * 40) auto;
         align-items: center;
         gap: var(--u) calc(var(--u) * 4);
         padding: var(--u) calc(var(--u) * 4);
         white-space: nowrap;
       }
-      /* What is said under the count wraps, as wide as the count and its bar. */
+      /* What is said under the count wraps, as wide as the count, its bar and its "?". */
       .grove-pity .k-read {
         grid-column: 1 / -1;
         width: 0;
         min-width: 100%;
         white-space: normal;
       }
-      /* What the count means: under it, as wide as the count and its bar, on as many lines as it must. */
-      .grove-pity .k-d {
-        grid-column: 1 / -1;
-        width: 0;
-        min-width: 100%;
-        white-space: normal;
+      /*
+       * The "?" beside the count is the count's own height (its line is twelve units), so the plaque
+       * is no taller for it. It is 40 pixels to the finger all the same: its reach goes out past its
+       * edges, and stays inside the plaque's frame.
+       */
+      #grove .grove-pity-faq {
+        position: relative;
+        width: calc(var(--u) * 12);
+        min-height: calc(var(--u) * 12);
       }
-      /* An upright screen has no room for it: the pull buttons would go off its foot. */
-      .tall .grove-pity-how {
-        display: none;
+      #grove .grove-pity-faq::after {
+        content: "";
+        position: absolute;
+        inset: min(0px, calc(50% - 20px));
       }
       .grove-pity b {
         color: var(--k-gold);
@@ -862,6 +866,26 @@
       .grove-past > .k-read {
         flex-basis: 100%;
       }
+      /*
+       * The questions about top prizes are a short read: their panel is as tall as they are, as far
+       * down as the book's foot (`--foot`, below), and scrolls past that.
+       */
+      #grove .grove-panel:has(> .grove-faq) {
+        bottom: auto;
+        max-height: calc(100% - var(--head) - var(--u) * 18 - var(--foot));
+      }
+      /* Each question over its answer. */
+      .grove-ask {
+        display: flex;
+        flex-direction: column;
+        gap: var(--u);
+      }
+      .grove-ask > h3 {
+        color: var(--k-gold);
+      }
+      .grove-ask > p {
+        margin: 0;
+      }
       /* A wide screen: the words down the right of the picture, on its plum field. */
       .desk .grove-words {
         right: calc(var(--g) * 16);
@@ -871,9 +895,10 @@
         text-align: right;
       }
       .desk .grove-panel {
+        --foot: calc(var(--g) * 10);
         left: 50%;
         translate: -50% 0;
-        bottom: calc(var(--g) * 10);
+        bottom: var(--foot);
         width: min(calc(var(--u) * 270), 94%);
       }
       /* An upright screen: the words across its lower third. */
@@ -916,9 +941,10 @@
         padding-block: calc(var(--u) * 3) var(--u);
       }
       .tall .grove-panel {
+        --foot: calc(var(--g) * 6);
         left: calc(var(--g) * 2);
         right: calc(var(--g) * 2);
-        bottom: calc(var(--g) * 6);
+        bottom: var(--foot);
       }
       /* Three tabs and the way out fit its head with nothing to spare. */
       #grove .tall .grove-panel .k-head {
