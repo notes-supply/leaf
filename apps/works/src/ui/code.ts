@@ -17,6 +17,7 @@ import { codeIn, type CopyPrint, pasteIn } from "../plans.ts";
 import { yardSfx } from "../sound.ts";
 import { handSession, S, toolHooks } from "../state.ts";
 import { hold } from "../tools.ts";
+import { heldName } from "./naming.ts";
 import { $, button } from "./parts.ts";
 import { pastePlaces } from "./places.ts";
 
@@ -41,11 +42,11 @@ function open(title: string, fill: (life: Scope, close: () => void) => HTMLEleme
   life.hold(dialog(root, title, close));
 }
 
-/** The box with a blueprint's code in it, chosen, to copy by hand. */
-function showCode(code: string): void {
+/** The box with a blueprint's code in it, chosen, to copy by hand, titled with what the blueprint is called. */
+function showCode(code: string, name: string): void {
   const field = el("textarea", "k-field", { readonly: "", rows: 4, "aria-label": "Blueprint code" });
   field.value = code;
-  open("Blueprint code", (life, close) => {
+  open(`Code for ${name}`, (life, close) => {
     life.on(field, "focus", () => field.setSelectionRange(0, field.value.length));
     return [field, el("div", "k-row end", {}, button("wood sm", ["Close"], close))];
   });
@@ -71,7 +72,7 @@ async function copyCode(slot: number): Promise<void> {
   } catch {
     forget();
     // Refused after the hand moved on (another tool, or Paste code open): the box is not shown over it.
-    if (!session.closed) showCode(code);
+    if (!session.closed) showCode(code, heldName(slot));
     return;
   }
   if (session.closed) return;

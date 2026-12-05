@@ -26,7 +26,6 @@ import {
 } from "./build.ts";
 import { clearRefusal, handClearing, stopClearing, takeClearing } from "./clearing.ts";
 import { CLEAR_LINE } from "./clearline.ts";
-import { isCode, pasteBlueprint } from "./code.ts";
 import { STAND_MOST } from "./content/machines.ts";
 import { type Did, done, doneUnless, payIn, priced, refunded, spent, type Turned } from "./did.ts";
 import {
@@ -72,7 +71,8 @@ import {
   unqueue,
   unstudy,
 } from "./orders.ts";
-import { blueprintAt, clear, copyOf, deleteBlueprint, move, type Piece, saveBlueprint, stand } from "./pieces.ts";
+import { blueprintAt, clear, copyOf, move, type Piece, stand } from "./pieces.ts";
+import { PRINT_COMMANDS, type PrintCarries } from "./printcommands.ts";
 import { type Raise, raiseWire, upgradeAs } from "./raised.ts";
 import { REASON } from "./reasons.ts";
 import { type Leg, legPiece } from "./route.ts";
@@ -91,11 +91,11 @@ import {
   plotNamed,
   TINTS,
 } from "./tables.ts";
-import { placeYard, saveYard } from "./whole.ts";
+import { placeYard } from "./whole.ts";
 import type { Yard } from "./yard.ts";
 
-/** What each command carries, by its name; the sorter's are in `sorters.ts`. */
-interface Carries extends SorterCarries {
+/** What each command carries, by its name; the sorter's are in `sorters.ts`, and those that keep blueprints in `printcommands.ts`. */
+interface Carries extends SorterCarries, PrintCarries {
   build: At & { readonly kind: Kind; readonly dir: Dir; readonly grade: number; readonly right?: boolean };
   lay: { readonly legs: readonly Leg[]; readonly turn?: At & { readonly dir: Dir } };
   stand: { readonly pieces: readonly Piece[] };
@@ -111,12 +111,6 @@ interface Carries extends SorterCarries {
    * price the player was shown for the whole of it: refused if it is not the price now.
    */
   upgrade: { readonly tiles: readonly number[]; readonly raise?: Raise; readonly price: number };
-  saveBlueprint: { readonly slot: number; readonly tiles: readonly number[] };
-  /** Every piece in the yard, as a plan of the whole yard (`whole.ts`). */
-  saveYard: { readonly slot: number };
-  /** A blueprint's code, as pasted (`code.ts`): the rules read it. */
-  pasteBlueprint: { readonly slot: number; readonly code: string };
-  deleteBlueprint: { readonly slot: number };
   turn: At & { readonly dir: Dir };
   /** `onto`: the stroke this adds to, by its first command's id: the newest entry (`history.ts`). */
   paint: At & { readonly tint: number; readonly onto?: string };
@@ -319,33 +313,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     write: ({ tiles, raise, price }) => ({ tiles, ...raiseWire(raise), price }),
     act: (y, a, coins, no) => spent(y, upgradeAs(y, a.tiles, a.price, coins, a.raise), REASON.upgrade, no),
   },
-  saveBlueprint: {
-    refused: "cannot_save_blueprint",
-    lock: needs({ blueprint: 0 }),
-    read: (_v, f) => (f.tiles && f.slot !== null ? { do: "saveBlueprint", slot: f.slot, tiles: f.tiles } : null),
-    write: (a) => ({ slot: a.slot, tiles: a.tiles }),
-    act: (y, a, _coins, no) => doneUnless(saveBlueprint(y, a.slot, a.tiles), no),
-  },
-  saveYard: {
-    refused: "cannot_save_blueprint",
-    lock: needs({ use: "whole" }),
-    read: (_v, f) => (f.slot === null ? null : { do: "saveYard", slot: f.slot }),
-    write: (a) => ({ slot: a.slot }),
-    act: (y, a, _coins, no) => doneUnless(saveYard(y, a.slot), no),
-  },
-  pasteBlueprint: {
-    refused: "cannot_paste_blueprint",
-    lock: needs({ blueprint: 0 }),
-    read: (v, f) => (f.slot !== null && isCode(v.code) ? { do: "pasteBlueprint", slot: f.slot, code: v.code } : null),
-    write: (a) => ({ slot: a.slot, code: a.code }),
-    act: (y, a, _coins, no) => doneUnless(pasteBlueprint(y, a.slot, a.code), no),
-  },
-  deleteBlueprint: {
-    refused: "no_blueprint",
-    read: (_v, f) => (f.slot === null ? null : { do: "deleteBlueprint", slot: f.slot }),
-    write: (a) => ({ slot: a.slot }),
-    act: (y, a, _coins, no) => (deleteBlueprint(y, a.slot) ? done() : no("There is no blueprint there")),
-  },
+  ...PRINT_COMMANDS,
   turn: {
     refused: "cannot_turn",
     read: (v, f) => (f.spot && isDir(v.dir) ? { do: "turn", dir: v.dir, ...f.spot } : null),

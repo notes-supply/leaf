@@ -9,8 +9,9 @@
  *   blueprints and a plan of the whole yard; in version 11, redwoods felled, a plot cleared, another
  *   being cleared, part filled, and smog; in version 12, launches and levels too, and the first
  *   launch done (its postcard names the light in the town's sky); in version 13, belts at grade 4,
- *   standing, in a blueprint and in what Undo would put back; and in version 18, a sorter sending
- *   everything but its item, standing, in a blueprint and a plan, and in Undo;
+ *   standing, in a blueprint and in what Undo would put back; in version 18, a sorter sending
+ *   everything but its item, standing, in a blueprint and a plan, and in Undo; and in version 19,
+ *   blueprints named, a plain one and a plan of the whole yard, beside one called by its place;
  * - `yard-v11-part-<part>`: a yard of one piece, on the guild's land, with one part of its bytes set
  *   to a value that is not its kind's new one (`PARTS`); its bytes from the piece's own on are pinned
  *   as `cells` (`bytesOf`), which is the layout itself: the part's bit, where its payload goes and how
@@ -37,7 +38,18 @@ import { material } from "./state.ts";
  * town's sky (`sky`, from tier 8).
  */
 export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
-  yard: [F.PLACED, F.VERSION, F.LAUNCHED, F.FOURTH, F.TRANSPORT, F.MOUTHS, F.MOUTH_WAYS, F.BOARD_BACK, F.SORT_BUT],
+  yard: [
+    F.PLACED,
+    F.VERSION,
+    F.LAUNCHED,
+    F.FOURTH,
+    F.TRANSPORT,
+    F.MOUTHS,
+    F.MOUTH_WAYS,
+    F.BOARD_BACK,
+    F.SORT_BUT,
+    F.BLUEPRINT_NAMES,
+  ],
   cells: [F.VERSION],
   standing: [1],
   postcard: [1, 2],
@@ -367,6 +379,20 @@ function fullV18(): F.Yard {
   return y;
 }
 
+/**
+ * A yard kept as version 19: version 18's, its board still set back and its sorter sending everything
+ * but planks, with its plain blueprint and its plan of the whole yard named, and a place past them
+ * holding one called by its place.
+ */
+function fullV19(): F.Yard {
+  const y = fullV18();
+  const [x, z] = xyOf(y, -3, 4);
+  sent(y, { do: "namePrint", slot: 2, name: "Sorter: all but planks" });
+  sent(y, { do: "namePrint", slot: 1, name: "The whole yard" });
+  sent(y, { do: "saveBlueprint", slot: 3, tiles: F.within(y, x, z, ...xyOf(y, 5, 4)) });
+  return y;
+}
+
 // ---------- every part of a piece's bytes ----------
 
 /** A part of a piece's bytes: its bit (`cells.ts`), the kind it is set on, and how it is set. */
@@ -513,6 +539,7 @@ export function cases(seen: Seen): void {
   watch(seen, fullV16(), "full");
   watch(seen, fullV17(), "full");
   watch(seen, fullV18(), "full");
+  watch(seen, fullV19(), "full");
   for (const part of PART_CASES) {
     const { y, read } = partYard(part);
     watch(seen, y, `part-${part.name}`, read);

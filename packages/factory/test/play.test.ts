@@ -177,6 +177,9 @@ describe("what a visitor is told", () => {
           batch % 20 === 17 ? y.item.findIndex((n, i) => n !== F.NONE && F.carries(y.kind[i] ?? F.NONE)) : -1;
         const cleared =
           riding >= 0 ? [{ do: "clearLine", x: riding % y.land.w, y: Math.floor(riding / y.land.w) }] : [];
+        // A kept blueprint named, which a visitor is told with no name. The name: a tab and spaces to clean.
+        const print = batch % 20 === 3 ? y.blueprints.findIndex((b) => b !== null) : -1;
+        const named = print >= 0 ? [{ do: "namePrint", slot: print, name: ` Line \t${batch} ` }] : [];
         // Each stamped as the owner's page stamps them: about Leaf's clock, now and then behind it or ahead.
         const commands = [
           ...[
@@ -194,12 +197,16 @@ describe("what a visitor is told", () => {
             ...cleared,
           ].map((c) => Object.assign(c, { tick: Math.max(0, clock - 40 + player.int(90)) })),
           ...mouthed.map((c) => Object.assign(c, { tick: clock })),
+          // Stamped with Leaf's clock, so the play draws no more for it.
+          ...named.map((c) => Object.assign(c, { tick: clock })),
         ];
         const batched = leafBatch(y, commands, now);
         done += batched.did.length;
         for (const echo of batched.did) told.add(F.readCommand(echo)?.do ?? "");
         const [mine, leafs] = follow(copy, batched);
         expect(mine).toBe(leafs);
+        // Whatever the owner named, the visitor's copy calls every blueprint by its place.
+        expect(copy.blueprints.filter((b) => b?.name !== undefined)).toEqual([]);
       }
       // The batches did something: this is not a copy and a yard that both stood still.
       expect(done).toBeGreaterThan(40);

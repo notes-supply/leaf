@@ -159,7 +159,7 @@ describe("decode refuses whole", () => {
       "",
       "not json",
       "[]",
-      JSON.stringify({ ...rec, v: F.SORT_BUT + 1 }),
+      JSON.stringify({ ...rec, v: F.BLUEPRINT_NAMES + 1 }),
       JSON.stringify({ ...rec, v: 5 }),
       JSON.stringify({ ...rec, cells: undefined }),
       JSON.stringify({ ...rec, cells: "!!!!" }),
@@ -369,6 +369,8 @@ const LEFT_OUT = new Set([
   "made",
   // Where a tile's piece of more than one tile stands: worked out from that tile's kind and way, which are mixed in.
   "part",
+  // A blueprint's name: a visitor is given none, and holds its copy to Leaf's check (`printname.ts`).
+  "blueprints.0.name",
   // What Undo would undo is mixed in as its bytes: an entry's id, longest span, highest kind and highest grade are worked out from them.
   "history.0.id",
   "history.0.span",

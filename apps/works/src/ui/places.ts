@@ -1,9 +1,10 @@
 /**
  * The yard's places for blueprints, as the line over the dock shows them with Select in hand (and as
- * Paste code offers them, `code.ts`), and the buttons for blueprints beside them: the bin for one in
- * hand, Save yard, and Place for a plan of the whole yard in hand (`plans.ts`). Each is drawn from
- * what the line's print says (`dock.ts`), and a press that asks again draws the line again
- * (`toolHooks.changed`).
+ * Paste code offers them, `code.ts`), and the buttons for blueprints beside them: Rename and the bin
+ * for one in hand (`naming.ts`), Save yard, and Place for a plan of the whole yard in hand
+ * (`plans.ts`). A kept place says what its blueprint is called on one line, cut short with an
+ * ellipsis, and the whole name in its tip. Each is drawn from what the line's print says
+ * (`dock.ts`), and a press that asks again draws the line again (`toolHooks.changed`).
  */
 import { boxOf, piecesOf, priceOf } from "@sequoia-leaf/factory";
 import { amount, asking, asksAgain, el, pressedTwice, type Spend } from "@sequoia-leaf/kit/dom.ts";
@@ -24,6 +25,7 @@ import {
 } from "../plans.ts";
 import { handSession, S, toolHooks } from "../state.ts";
 import { confirm, hold } from "../tools.ts";
+import { heldName, renameButton, renaming, savedName } from "./naming.ts";
 import { button, iconButton, yardIcon } from "./parts.ts";
 import { thumb } from "./thumb.ts";
 
@@ -33,6 +35,9 @@ export type Place =
   | {
       readonly slot: number;
       readonly kept: true;
+      /** What it is called (`printName`), and whether it is being named in place. */
+      readonly name: string;
+      readonly naming: boolean;
       /** A plan of the whole yard, which shows the whole yard and no price: what it costs depends on the yard it goes back over. */
       readonly whole: boolean;
       readonly w: number;
@@ -59,6 +64,8 @@ function places(key: (slot: number) => Spend): Place[] {
     return {
       slot,
       kept: true,
+      name: heldName(slot),
+      naming: renaming() === slot,
       whole: kept.whole,
       w: box.w,
       h: box.h,
@@ -80,10 +87,10 @@ export function placeButton(p: Place, saving: boolean): HTMLElement {
   const b = p.kept
     ? keptButton(p, saveKey(slot), () => {
         if (!S.saving) hold(slot);
-        else if (pressedTwice(handSession(), saveKey(slot), toolHooks.changed)) saveIn(slot);
+        else if (pressedTwice(handSession(), saveKey(slot), toolHooks.changed)) saveIn(slot, savedName());
       })
     : button(saving ? "wood place empty" : "wood place empty off", ["Empty"], () => {
-        if (S.saving) saveIn(slot);
+        if (S.saving) saveIn(slot, savedName());
       });
   b.dataset.place = String(slot);
   return b;
@@ -116,17 +123,27 @@ function keptButton(p: Extract<Place, { kept: true }>, key: Spend, press: () => 
     p.asking || !kept
       ? [asksAgain(key, [], "Replace?")]
       : [el("span", "print-pic", {}, thumb(piecesOf(kept.pieces), p.whole ? S.world.land : null)), factsOf(p)];
-  return button(p.asking ? "place asking" : "wood place print", face, press);
+  const b = button(p.asking ? "place asking" : `wood place print${p.naming ? " naming" : ""}`, face, press);
+  // The whole name, which the place may cut short.
+  tip(b, p.name);
+  return b;
 }
 
-/** What a kept place says under its picture: its size in tiles and what standing it costs now; a plan of the whole yard, that it is one. */
+/**
+ * What a kept place says beside its picture: what it is called, on one line; then its size in tiles
+ * and what standing it costs now, or for a plan of the whole yard, that it is one.
+ */
 function factsOf(p: Extract<Place, { kept: true }>): HTMLElement {
-  if (p.whole) return el("span", "facts", {}, el("span", "", { text: "Whole yard" }));
+  const name = el("span", "name", { text: p.name });
+  if (p.whole) return el("span", "facts", {}, name, el("span", "", { text: "Whole yard" }));
   const cost = el("span", p.cost === 0 ? "" : "k-gold", { text: p.cost === 0 ? "free" : whole(p.cost) });
-  return el("span", "facts", {}, el("span", "", { text: `${p.w}x${p.h}` }), cost);
+  return el("span", "facts", {}, name, el("span", "", {}, `${p.w}x${p.h} `, cost));
 }
 
-/** The bin, for a blueprint in hand (`bin`, and whether it asks again): pressed twice, it throws the blueprint away. */
+/**
+ * Rename (`naming.ts`) and the bin, for a blueprint in hand (`bin`, and whether it asks again):
+ * pressed twice, the bin throws the blueprint away. Asking, it is named in its tip.
+ */
 export function binButton(bin: { readonly slot: number; readonly asking: boolean } | null): HTMLElement[] {
   if (!bin) return [];
   const { slot, asking: again } = bin;
@@ -136,8 +153,16 @@ export function binButton(bin: { readonly slot: number; readonly asking: boolean
   const b = again
     ? button("sm asking", [asksAgain(deleteKey(slot), [], "Delete?")], drop)
     : iconButton("wood sm", yardIcon("bin"), "Delete this blueprint", drop);
-  tip(b, "Delete this blueprint");
-  return [b];
+  tip(b, again ? `Delete ${heldName(slot)}?` : "Delete this blueprint");
+  if (again) b.setAttribute("aria-label", `Delete ${heldName(slot)}? Press again`);
+  return [...renameButton(slot), b];
+}
+
+/** A place asking again is kept in view in the row of places, which may scroll. */
+export function keepAskingInView(hand: HTMLElement): void {
+  const target = hand.querySelector(".place.asking");
+  if (target && typeof target.scrollIntoView === "function")
+    target.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 
 /**
