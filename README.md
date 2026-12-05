@@ -91,6 +91,7 @@ and lets a game's command take Leaf (see the play service).
 | `packages/factory`    | The Works' rules on flat data, no screen in them; Leaf and the page use them. |
 | `packages/town`       | The town's and the camp's rules and catalogue, and the town's map, as data.   |
 | `packages/pulls`      | The pulls' rules: prizes, banners, odds and Seeds.                            |
+| `packages/land`       | The country's seeded land and plan, from Outworks. Nothing uses it yet.       |
 | `apps/api`            | The server, on Effect: the HTTP API, database and feed syncs.                 |
 | `apps/api/migrations` | The database schema, as Effect migrations applied in order at start.          |
 | `apps/town`           | Guild Town, the browser game's home screen.                                   |

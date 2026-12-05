@@ -1,0 +1,23 @@
+{
+  "name": "@sequoia-leaf/land",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./cache": "./src/cache.ts",
+    "./waters-bytes": "./src/waters-bytes.ts"
+  },
+  "scripts": {
+    "test": "bun test",
+    "pins": "bun tools/bake.ts tested && bun test --timeout=600000 ./test/*.pins.ts",
+    "landing": "bun tools/bake.ts && bun test --timeout=1800000 ./test/seeds.landing.ts",
+    "bake": "bun tools/bake.ts",
+    "survey": "bun tools/survey.ts"
+  },
+  "dependencies": {
+    "@sequoia-leaf/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5"
+  }
+}

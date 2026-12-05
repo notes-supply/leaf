@@ -38,6 +38,15 @@
       "path": "./packages/pulls/tsconfig.test.json"
     },
     {
+      "path": "./packages/land"
+    },
+    {
+      "path": "./packages/land/tsconfig.cache.json"
+    },
+    {
+      "path": "./packages/land/tsconfig.test.json"
+    },
+    {
       "path": "./apps/api"
     },
     {

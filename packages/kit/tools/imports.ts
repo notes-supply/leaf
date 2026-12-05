@@ -4,7 +4,7 @@
  *
  * - `cycle`: no loop of imports a build waits on (all but `import()`), where which runs first matters;
  * - `app-to-app`: no app imports another; `kit-to-app`: the kit imports no app;
- * - `rule-package`: the games' rules (core, factory, raid, town, pulls) import nothing of the kit, the
+ * - `rule-package`: the games' rules (core, factory, raid, town, pulls, land) import nothing of the kit, the
  *   figures or an app, and none of their projects reads the DOM;
  * - `review`: no page, and not the API, reaches review code: a `review/` folder, or `REVIEW_CODE`.
  *   Each is a build and an import into review code it reaches, through review code too, so a build
@@ -20,7 +20,7 @@ import { built, entries, type Graph, root, typed } from "./graph.ts";
 import { byWord, type Counts, holdToBaseline, type Rekey } from "./ratchet.ts";
 
 /** The packages of the games' rules, which run on Leaf and on the page alike. */
-const RULES = ["core", "factory", "raid", "town", "pulls"].map((r) => `packages/${r}`);
+const RULES = ["core", "factory", "raid", "town", "pulls", "land"].map((r) => `packages/${r}`);
 
 /**
  * Review code that ships today: the town's handles for tours and the console, which `main.ts`
