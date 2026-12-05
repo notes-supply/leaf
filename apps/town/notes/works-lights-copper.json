@@ -1,0 +1,35 @@
+{
+  "id": "works-lights-copper",
+  "at": "2026-12-05T19:35Z",
+  "title": "The Works: strings of lights take less copper",
+  "lines": [
+    "A string of lights now takes 2 bulbs, 1 wire and 1 banner pole. It used to take 3 bulbs and 2 wire.",
+    "So each string needs 3 copper, down from 5."
+  ],
+  "more": [
+    {
+      "head": "Coins",
+      "points": [
+        "A string takes less work now. It is worth 41 Coins, down from 52.",
+        "You get the same Coins for the same work as before.",
+        "Side orders ask for a few more strings than before. They pay the same.",
+        "The depot pays about 10 Coins for each string, down from 13."
+      ]
+    },
+    {
+      "head": "What stays the same",
+      "points": [
+        "Story goals ask for the same number of strings as before. They just need less copper.",
+        "Strings you already made stay as they are, in crates, on belts and in goals."
+      ]
+    },
+    {
+      "head": "Machines making lights",
+      "points": [
+        "A workshop or assembler making lights now keeps fewer bulbs and less wire waiting inside.",
+        "If one held more than that, the extra is gone after this update.",
+        "A workshop loses at most 4 bulbs and 4 wire. An assembler loses at most 36 of each."
+      ]
+    }
+  ]
+}
