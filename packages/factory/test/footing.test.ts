@@ -65,7 +65,7 @@ describe("what a figure walks over", () => {
     must(y, { do: "fell", ...near(-2, 15), price: F.fellPrice(y) });
     expect(why(y, -2, 15)).toBeNull();
     must(y, buying(y, "stream"));
-    const stream = F.plot("stream");
+    const stream = F.plotOn(F.LAND, "stream");
     const wet = y.land.water.findIndex((w, i) => w === 1 && y.land.plots[y.land.plot[i] ?? F.NONE]?.plot === stream);
     expect(wet).toBeGreaterThanOrEqual(0);
     expect(why(y, (wet % y.land.w) - F.LAND.depot[0], Math.floor(wet / y.land.w) - F.LAND.depot[1])).toBe(WATER);
@@ -78,7 +78,7 @@ describe("a ford", () => {
   test("is walked over as ground, and is the stream to everything else: nothing is built on it", () => {
     const y = yard();
     for (const plot of ["grove", "seam"]) must(y, buying(y, plot));
-    const seam = F.LAND.plots.findIndex((p) => p.plot === F.plot("seam"));
+    const seam = F.LAND.plots.findIndex((p) => p.plot === F.plotOn(F.LAND, "seam"));
     const i = F.LAND.ford.findIndex((f, t) => f === 1 && F.LAND.plot[t] === seam);
     const [x, z] = [i % F.LAND.w, Math.floor(i / F.LAND.w)];
     expect([F.LAND.water[i], why(y, x - F.LAND.depot[0], z - F.LAND.depot[1])]).toEqual([1, null]);

@@ -14,7 +14,8 @@ import {
   fell as fellTree,
   fellPrice,
   goal,
-  plot,
+  LAND,
+  plotOn,
   plotPrice,
   redwoodAt,
   type Yard,
@@ -38,7 +39,7 @@ useFakeLeaf();
 /** A yard in tier 5 that owns the Meadow, where a redwood stands at 22, 33: felling studied, unless said. */
 function meadow(felling = true): Yard {
   const y = create({ seed: 5, tier: 5 });
-  if (!buyPlot(y, plot("meadow"), 300, Infinity).ok) throw new Error("the Meadow was not bought");
+  if (!buyPlot(y, plotOn(LAND, "meadow"), 300, Infinity).ok) throw new Error("the Meadow was not bought");
   if (felling) learn(y, goal("felling"));
   return y;
 }
@@ -139,5 +140,5 @@ test("before felling is studied, the card says so and has no Fell", async () => 
 
 test("a redwood on a plot the yard does not own asks about the plot", async () => {
   await opened(meadow(), 1_000);
-  expect(refAt(...xy(-14, -4))).toBe(plotRef(plot("bank")));
+  expect(refAt(...xy(-14, -4))).toBe(plotRef(plotOn(LAND, "bank")));
 });

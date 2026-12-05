@@ -5,7 +5,7 @@
 import { isDir } from "./build.ts";
 import { isStart } from "./clearing.ts";
 import type { ActOf } from "./commands.ts";
-import { LAND } from "./land.ts";
+import { isPlotId, LAND } from "./land.ts";
 import { keptOf, type Piece } from "./pieces.ts";
 import type { Raise } from "./raised.ts";
 import { type Leg, legKind, legSpan } from "./route.ts";
@@ -19,9 +19,6 @@ import {
   itemNamed,
   kindName,
   kindNamed,
-  type Plot,
-  plotName,
-  plotNamed,
   SPAN_MOST,
   TOP,
   TUNNEL,
@@ -181,11 +178,10 @@ export const writeItem = (a: At & { readonly item: Item | null }): Record<string
 export const oneClearing =
   <D extends "handClearing" | "stopClearing">(name: D) =>
   (v: Record<string, unknown>): ActOf<D> | null => {
-    const plot = plotNamed(v.plot);
-    return plot !== null && isStart(v.start) ? { do: name, plot, start: v.start } : null;
+    return isPlotId(v.plot) && isStart(v.start) ? { do: name, plot: v.plot, start: v.start } : null;
   };
 
-export const writeClearing = (a: { readonly plot: Plot; readonly start: string }): Record<string, unknown> => ({
-  plot: plotName(a.plot),
+export const writeClearing = (a: { readonly plot: string; readonly start: string }): Record<string, unknown> => ({
+  plot: a.plot,
   start: a.start,
 });

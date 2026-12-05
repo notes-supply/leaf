@@ -20,10 +20,11 @@ import {
   goal,
   isGraded,
   item,
+  LAND,
   litOf,
   MILL,
   play,
-  plot,
+  plotOn,
   power,
   refusal,
   setFirst,
@@ -160,7 +161,7 @@ describe("a card", () => {
 
   test("of a plot is kept by exactly how many Coins it still needs", () => {
     S.world = create({ seed: 5, tier: 3 });
-    const ref = plotRef(plot("meadow"));
+    const ref = plotRef(plotOn(LAND, "meadow"));
     coinsAre(280);
     const key = cardKey(ref);
     expect(printOf(ref)).toMatchObject({ state: "for sale", price: 300, short: 20 });

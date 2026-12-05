@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, expect, test } from "bun:test";
 
-import { buyPlot, CLEARING, create, plot, type PlotName, plotPrice, plotState, type Yard } from "@sequoia-leaf/factory";
+import { buyPlot, create, LAND, plotOn, plotPrice, plotState, type Yard } from "@sequoia-leaf/factory";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { aPage, Part, press } from "@sequoia-leaf/kit/standin.ts";
@@ -27,7 +27,7 @@ class NoCanvas {
 beforeAll(() => Object.defineProperty(globalThis, "HTMLCanvasElement", { value: NoCanvas, configurable: true }));
 afterAll(() => Reflect.deleteProperty(globalThis, "HTMLCanvasElement"));
 
-const WORKINGS = plot("workings");
+const WORKINGS = plotOn(LAND, "workings");
 
 /** A yard Leaf has past tier 4's commission, owning today's nine plots, with a mouse. */
 function nine(): Yard {
@@ -44,8 +44,8 @@ function nine(): Yard {
 }
 
 /** A plot's card as the page prints it now. */
-function card(name: PlotName): PlotPrint {
-  const p = printOf(plotRef(plot(name)));
+function card(name: string): PlotPrint {
+  const p = printOf(plotRef(plotOn(LAND, name)));
   if (p?.card !== "plot") throw new Error("no plot card");
   return p;
 }
@@ -116,7 +116,7 @@ test("in Orders, Stop asks first, saying the goods delivered are not given back;
   const page = aPage();
   const y = nine();
   y.begun = 1;
-  const want = Float64Array.from(CLEARING[WORKINGS] ?? []);
+  const want = Float64Array.from(LAND.plots[WORKINGS]?.clearing ?? []);
   y.clearing = { plot: WORKINGS, start: "#1", want, filled: new Float64Array(want.length) };
   const fake = await opened(y, 1_000_000);
   const life = scope();
@@ -142,7 +142,7 @@ test("in Orders, Stop asks first, saying the goods delivered are not given back;
 test("in Orders, once everything is delivered, Hand over clears the plot, and its card offers Buy at its price then", async () => {
   const page = aPage();
   const y = nine();
-  const want = CLEARING[WORKINGS] ?? new Float64Array();
+  const want = LAND.plots[WORKINGS]?.clearing ?? new Float64Array();
   y.begun = 1;
   y.clearing = { plot: WORKINGS, start: "#1", want: Float64Array.from(want), filled: Float64Array.from(want) };
   const fake = await opened(y, 1_000_000);

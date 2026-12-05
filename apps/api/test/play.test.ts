@@ -39,7 +39,7 @@ import {
   LEAD,
   MILLI,
   play as playWorks,
-  plot as plotOf,
+  plotOn,
   plotPrice,
   readAnswer,
   readCommand,
@@ -2053,10 +2053,10 @@ describe("an Undo in the Works", () => {
     // Workings and The Old Stand, as a staging step writes it over. She is given Coins enough for both plots.
     const w = createYard({ seed: 7, tier: 5 });
     for (const plot of ["meadow", "bank", "stream", "grove", "seam", "quarry", "hollow", "pond"] as const) {
-      const read = readCommand({ tick: w.tick, do: "buyPlot", plot, price: plotPrice(w, plotOf(plot)) });
+      const read = readCommand({ tick: w.tick, do: "buyPlot", plot, price: plotPrice(w, plotOn(w.land, plot)) });
       if (!read || "refused" in playWorks(w, read)) throw new Error(`${plot} was not bought`);
     }
-    w.cleared.push(plotOf("workings"), plotOf("stand"));
+    w.cleared.push(plotOn(w.land, "workings"), plotOn(w.land, "stand"));
     w.history = [];
     w.at = clock.now;
     await yardShown();

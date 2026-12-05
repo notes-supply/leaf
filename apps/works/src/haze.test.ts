@@ -12,7 +12,7 @@ import {
   buyPlot,
   create,
   LAND,
-  plot,
+  plotOn,
   plotPrice,
   plotState,
   PYLON,
@@ -75,7 +75,7 @@ function recorder() {
 
 function workingsYard(tier = 6): { y: Yard; n: number; x: number; top: number; w: number; h: number } {
   const y = create({ seed: 5, tier });
-  const WORKINGS = plot("workings");
+  const WORKINGS = plotOn(LAND, "workings");
   for (let more = true; more;) {
     const p = y.land.plots.find((q) => q.ring === 1 && plotState(y, q.plot).state === "for sale");
     more = p !== undefined;

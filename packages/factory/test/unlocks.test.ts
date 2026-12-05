@@ -18,15 +18,11 @@ const NUMBERED = ["stops", "crate", "reach", "depot", "span", "ground", "away", 
 /** The first goal whose unlocks hold a field. */
 const withField = (has: (u: F.Unlocks) => boolean): F.Unlocks => ALL.find(([, u]) => has(u))?.[1] ?? {};
 
-/** Whether a plot, by its name, rises in price. */
-const rising = (name: F.PlotName): boolean => {
-  const p = F.LAND.plots.find((q) => q.plot === F.plot(name));
-  return p !== undefined && F.rises(p);
-};
-/** The rows plots put up for sale make: one each, but plots that rise in price, two or more of them, are one. */
-const plotRows = (names: readonly F.PlotName[]): number => {
-  const up = names.filter(rising).length;
-  return names.length - up + Math.min(up, 1);
+/** The rows the plots of a step of the land put up for sale make: one each, but plots that rise in price, two or more of them, are one. */
+const plotRows = (step: number | undefined): number => {
+  const plots = F.LAND.plots.filter((p) => p.step === step);
+  const up = plots.filter(F.rises).length;
+  return plots.length - up + Math.min(up, 1);
 };
 
 describe("what is unlocked", () => {
@@ -45,7 +41,7 @@ describe("what is unlocked", () => {
         kinds.length +
         Object.keys(u.grades ?? {}).length +
         (u.recipes ?? []).length +
-        plotRows(u.plots ?? []) +
+        plotRows(u.land) +
         (u.tools ?? []).length +
         (u.blueprints ? 1 : 0) +
         NUMBERED.filter((of) => u[of] !== undefined).length -
@@ -167,8 +163,11 @@ describe("what is unlocked", () => {
     expect(F.unlockedBy(kits)).toEqual([
       {
         is: "land",
-        plots: F.OUTER_IDS.map(F.plot),
-        first: F.plot("workings"),
+        plots: F.LAND.plots
+          .filter((p) => p.step === 5)
+          .map((p) => p.id)
+          .map((id) => F.plotOn(F.LAND, id)),
+        first: F.plotOn(F.LAND, "workings"),
         price: 35_000,
         name: "40 plots",
         says: "40 plots are for sale, from 35,000 Coins. Each plot you buy raises the price of the rest by 8%.",
@@ -180,17 +179,21 @@ describe("what is unlocked", () => {
     expect(F.unlockedBy(F.goal("roadbed"))).toEqual([
       {
         is: "land",
-        plots: F.FOURTH_IDS.map(F.plot),
-        first: F.plot("barrows"),
+        plots: F.LAND.plots
+          .filter((p) => p.step === 6)
+          .map((p) => p.id)
+          .map((id) => F.plotOn(F.LAND, id)),
+        first: F.plotOn(F.LAND, "barrows"),
         price: null,
         name: "32 plots",
         says: "32 plots are for sale. Each one's sign shows what it costs you. Each plot you buy raises the price of the rest by 8%.",
       },
     ]);
-    // One alone is a plot, with the same sentence after its price; plots that do not rise are listed one by one.
-    expect(F.unlocked({ plots: ["ridge", "meadow"] }).map((e) => [e.is, e.says])).toEqual([
-      ["plot", "Copper Ridge is for sale, for 55,000 Coins. Each plot you buy raises the price of the rest by 8%."],
-      ["plot", "Long Meadow is for sale, for 300 Coins."],
+    // Plots that do not rise are listed one by one, in the land's order.
+    expect(F.unlocked({ land: 2 }).map((e) => [e.is, e.says])).toEqual([
+      ["plot", "The Clay Bank is for sale, for 500 Coins."],
+      ["plot", "Stream Bend is for sale, for 900 Coins."],
+      ["plot", "The Old Quarry is for sale, for 1,500 Coins."],
     ]);
   });
 

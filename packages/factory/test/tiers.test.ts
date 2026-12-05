@@ -78,7 +78,7 @@ describe("the lessons", () => {
     expect(id(y)).toBe(idOf(commissionOf(1)));
     expect(y.board.length).toBe(y.open.hooks);
     const plots = (g: F.Goal): string[] =>
-      (F.GOALS[g]?.unlocks.plots ?? []).map((p) => F.plotState(y, F.plot(p)).state);
+      F.LAND.plots.filter((p) => p.step === F.GOALS[g]?.unlocks.land).map((p) => F.plotState(y, p.plot).state);
     expect(plots(at(lessons, lessons.length - 1)).every((s) => s === "for sale")).toBe(true);
     expect(plots(commissionOf(1)).every((s) => s === "not yet")).toBe(true);
   });
@@ -129,7 +129,7 @@ describe("projects and commissions", () => {
     fill(y);
     expect(y.open.tier).toBe(2);
     expect(id(y)).toBe("hall");
-    expect((["bank", "stream", "grove"] as const).map((p) => F.plotState(y, F.plot(p)).state)).toEqual([
+    expect((["bank", "stream", "grove"] as const).map((p) => F.plotState(y, F.plotOn(F.LAND, p)).state)).toEqual([
       "for sale",
       "for sale",
       "not yet",

@@ -16,8 +16,7 @@
  * check on a land of any size.
  */
 import type { KeptPiece } from "./cells.ts";
-import { type Land, tileAt } from "./land.ts";
-import { plotNamed } from "./tables.ts";
+import { type Land, plotNamed, tileAt } from "./land.ts";
 
 /** The land a yard was kept on, as far as its tiles need: its size, and the yard plot's corner on it. */
 export interface KeptLand {
@@ -64,11 +63,7 @@ export const holdsFirst = (land: Land): boolean => reaches(land, FIRST_LAND);
 
 /** Whether every plot a kept yard says it owns (`names`) is one of a land's. */
 const ownsOnly = (land: Land, names: unknown): boolean =>
-  !Array.isArray(names) ||
-  names.every((name) => {
-    const p = plotNamed(name);
-    return p !== null && land.plots.some((q) => q.plot === p);
-  });
+  !Array.isArray(names) || names.every((name) => plotNamed(land, name) !== null);
 
 /**
  * The land a kept yard (`raw`, its `land` and `plots`) was kept on, if it may be read on `land`: one

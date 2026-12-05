@@ -513,7 +513,7 @@ export class Player {
     const add = (what: string): void => void got.set(what, (got.get(what) ?? 0) + 1);
     if (read.do === "build") add(named(read.kind, read.grade));
     if (read.do === "lay") for (const leg of read.legs) add(named(F.legKind(leg), leg.grade));
-    if (read.do === "buyPlot") add(`plot ${F.plotName(read.plot)}`);
+    if (read.do === "buyPlot") add(`plot ${read.plot}`);
     if (read.do === "clear") for (const _ of read.tiles) add("taken up");
   }
 

@@ -262,7 +262,7 @@ describe("what today's rules would not have, read back", () => {
     F.place(y, 0, F.GATHERER, 0);
     const bare = F.at(y, 17, 19);
     F.place(y, bare, F.GATHERER, 0);
-    y.plots.push(F.plot("pond"));
+    y.plots.push(F.plotOn(F.LAND, "pond"));
     const want = F.counts();
     for (const name of ["plank", "gear", "tool"] as const) want[F.item(name)] = 1;
     y.board.push({ id: 99, title: "x", from: "y", line: "", want, pay: 5, filled: F.counts(), starts: 0 });
@@ -270,7 +270,7 @@ describe("what today's rules would not have, read back", () => {
     if (!back) throw new Error("the yard does not read");
     expect([back.kind[0], back.kind[bare]]).toEqual([F.NONE, F.NONE]);
     expect(back.till).toBe(y.till + 2 * F.price(F.GATHERER, 1) * F.MILLI);
-    expect(back.plots).toContain(F.plot("pond"));
+    expect(back.plots).toContain(F.plotOn(F.LAND, "pond"));
     // Its id is past the count of orders ever hung: no order of the yard's.
     expect(back.board.some((o) => o.id === 99)).toBe(false);
     expect(record(F.encode(back)).cells).toBe(record(good).cells);
@@ -425,8 +425,8 @@ const and =
   (more: (c: F.Yard) => void = () => {}) =>
   (c: F.Yard): void => {
     const want = F.countsOf({ lantern: 600, pipe: 900 });
-    c.clearing = { plot: F.plot("workings"), start: "a-2", want, filled: F.countsOf({ pipe: 3 }) };
-    c.cleared = [F.plot("flats")];
+    c.clearing = { plot: F.plotOn(F.LAND, "workings"), start: "a-2", want, filled: F.countsOf({ pipe: 3 }) };
+    c.cleared = [F.plotOn(F.LAND, "flats")];
     c.begun = 2;
     more(c);
   };

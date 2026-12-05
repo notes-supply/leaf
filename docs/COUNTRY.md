@@ -208,13 +208,22 @@ box for the camera and labels, and gains its tile count, the step that opens it 
 A land says which plots share an edge; `touching` reads that. A plot's number is its place on its
 own land and its name is kept as today. `PLOT_IDS`, `CLEARING` by number and `Open.plots` by
 number go; `Unlocks.plots` becomes `Unlocks.land`, the highest step opened. The guild land is made
-by the same code path as any land record, from the rings' letter rows.
+by the same code path as any land record, from the rings' letter rows. As built: a command names
+its plot by its id and is refused when the yard's land has no such plot (a command is read before
+any land is known). The check mixes owned and cleared plots by `checkedAs`, the place, but on the
+guild land's first ring the number the shared table gave it: the check also mixes smog by place,
+and the first ring's place and old number differ for 7 of its 9 plots, so one of the two had to keep
+the old numbering for every kept yard's check to stay as it was.
 
 **7.2 Smog by area.** A plot's ground clears `ground × tiles / 192`, rounded down. On a plot of 192
-tiles that is today's number, so no existing yard changes.
+tiles that is today's number, so no existing yard changes. Not built yet: it changes the goldens of
+the tier 5 and 6 staged yards on bare test lands (`townlight`, `roadbed`), whose one plot is far
+past 192 tiles, and so waits on the owner's call.
 
 **7.3 The board does not read the land.** What the board may ask comes from the content tables as
-they stand for the guild land, frozen as a table. A yard on other land draws the same orders.
+they stand for the guild land, frozen as a table. A yard on other land draws the same orders. Not
+built yet, for the same reason: on a bare test land the board's orders change, so the four tier 5 and
+6 goldens and the record of the tick's generated yard move.
 
 **7.4 The land is given, not shared.** `create` and `decode` take the yard's land. `LAND` remains
 only as the land of unplaced yards and tests.

@@ -9,9 +9,9 @@ import { coinsText, num, perMinute } from "@sequoia-leaf/core";
 
 import { REACH } from "./content/machines.ts";
 import { ANYWHERE, START, type Tool, type Unlocks } from "./content/nodes.ts";
-import { FELLING, type PlotName, PLOTS, RISE } from "./content/plots.ts";
+import { FELLING, RISE } from "./content/plots.ts";
 import { TIERS } from "./content/tiers.ts";
-import { LAND, rises } from "./land.ts";
+import { LAND, type Plotted, rises } from "./land.ts";
 import { carried, makes } from "./planner.ts";
 import { groundRate } from "./smogwords.ts";
 import {
@@ -32,8 +32,6 @@ import {
   PACE,
   PER_TILE,
   type Plot,
-  plot,
-  plotName,
   price,
   RECIPE,
 } from "./tables.ts";
@@ -331,35 +329,26 @@ export function unlocked(u: Unlocks): Unlock[] {
     });
   }
   out.push(...FLAGS.filter((flag) => u[flag.is] === true));
-  out.push(...plotsFor(u.plots ?? []));
+  out.push(...plotsFor(u.land));
   return out;
 }
 
-/** Whether a plot, by its name, rises in price. */
-const risesNamed = (name: PlotName): boolean => {
-  const p = LAND.plots.find((q) => q.plot === plot(name));
-  return p !== undefined && rises(p);
-};
-/** A plot's base price. */
-const baseOf = (p: Plot): number => LAND.plots.find((q) => q.plot === p)?.price ?? 0;
-
-/** Plots put up for sale, one by one; but plots that rise in price, two or more put up together, are one thing (`land`). */
-function plotsFor(named: readonly PlotName[]): Unlock[] {
-  const rising = named.filter(risesNamed);
-  const alone = rising.length > 1 ? named.filter((n) => !risesNamed(n)) : named;
-  const out = alone.map((name): Unlock => {
-    const info = PLOTS.find((p) => p.id === name);
-    const cost = info?.price ?? 0;
-    const rest = risesNamed(name) ? ` ${RISE_LINE}` : "";
+/**
+ * The plots a step of the land puts up for sale (`Unlocks.land`), as the guild land has them, one by
+ * one; but plots that rise in price, two or more put up together, are one thing (`land`).
+ */
+function plotsFor(step: number | undefined): Unlock[] {
+  const named = step === undefined ? [] : LAND.plots.filter((p) => p.step === step);
+  const rising = named.filter(rises);
+  const alone = rising.length > 1 ? named.filter((p) => !rises(p)) : named;
+  const out = alone.map((p): Unlock => {
+    const rest = rises(p) ? ` ${RISE_LINE}` : "";
     return {
       is: "plot",
-      plot: plot(name),
-      price: cost,
-      name: info?.name ?? plotName(plot(name)),
-      says:
-        cost > 0
-          ? `${info?.name ?? ""} is for sale, for ${coinsText(cost)}.${rest}`
-          : `${info?.name ?? ""} is the yard's.`,
+      plot: p.plot,
+      price: p.price,
+      name: p.name,
+      says: p.price > 0 ? `${p.name} is for sale, for ${coinsText(p.price)}.${rest}` : `${p.name} is the yard's.`,
     };
   });
   return rising.length > 1 ? [...out, land(rising)] : out;
@@ -371,25 +360,24 @@ function plotsFor(named: readonly PlotName[]): Unlock[] {
  * they were put up. Land is put up ring by ring outward, so that is the second and third rings, put
  * up together; the fourth, put up after them, is raised by the plots of theirs a yard owns by then.
  */
-function atBase(plots: readonly Plot[]): boolean {
-  const ring = Math.max(...LAND.plots.filter((p) => plots.includes(p.plot)).map((p) => p.ring));
-  return LAND.plots.every((p) => !rises(p) || p.ring > ring || plots.includes(p.plot));
+function atBase(plots: readonly Plotted[]): boolean {
+  const ring = Math.max(...plots.map((p) => p.ring));
+  return LAND.plots.every((p) => !rises(p) || p.ring > ring || plots.includes(p));
 }
 
 /** Plots that rise in price, put up for sale together: how many, and the cheapest of them. */
-function land(names: readonly PlotName[]): Unlock {
-  const plots = names.map(plot);
-  const first = plots.reduce((a, b) => (baseOf(b) < baseOf(a) ? b : a));
+function land(plots: readonly Plotted[]): Unlock {
+  const first = plots.reduce((a, b) => (b.price < a.price ? b : a));
   const n = num(plots.length);
   const base = atBase(plots);
   return {
     is: "land",
-    plots,
-    first,
-    price: base ? baseOf(first) : null,
+    plots: plots.map((p) => p.plot),
+    first: first.plot,
+    price: base ? first.price : null,
     name: `${n} plots`,
     says: base
-      ? `${n} plots are for sale, from ${coinsText(baseOf(first))}. ${RISE_LINE}`
+      ? `${n} plots are for sale, from ${coinsText(first.price)}. ${RISE_LINE}`
       : `${n} plots are for sale. Each one's sign shows what it costs you. ${RISE_LINE}`,
   };
 }

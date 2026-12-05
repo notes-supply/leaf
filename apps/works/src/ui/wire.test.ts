@@ -19,7 +19,7 @@ import {
   LAND,
   MIX_OF,
   outsOf,
-  plot,
+  plotOn,
   plotPrice,
   plotState,
   PYLON,
@@ -56,7 +56,7 @@ import { wrongCount } from "./views.ts";
 
 useFakeLeaf();
 
-const WORKINGS = plot("workings");
+const WORKINGS = plotOn(LAND, "workings");
 
 /** A yard past tier 4's commission (or with `tier` 6, all of tier 5 known) that owns today's nine plots and The Old Workings, with a mouse. */
 function workings(tier = 5): Yard {
@@ -81,8 +81,8 @@ function hintOf(k: Kind): string {
 }
 
 /** A plot's card's print as the page has it now. */
-function plotPrint(name: Parameters<typeof plot>[0]): PlotPrint {
-  const p = printOf(plotRef(plot(name)));
+function plotPrint(name: string): PlotPrint {
+  const p = printOf(plotRef(plotOn(LAND, name)));
   if (p?.card !== "plot") throw new Error("no plot card");
   return p;
 }
@@ -349,7 +349,7 @@ test("slowed machine, dirty machine, plot, and redwood cards explain smog clearl
 test("a breaker across two plots is on both plots' cards with its share, and its own card says where its smog goes", async () => {
   const y = workings(6);
   pylons(y);
-  const MEADOW = plot("meadow");
+  const MEADOW = plotOn(LAND, "meadow");
   // On the Long Meadow's bottom row and The Old Workings' top row: half its tiles on each, its own tile on the meadow.
   const [x0, z] = [LAND.origin[0], LAND.origin[1] + 23];
   const x = [6, 7, 8, 9, 11, 12, 13].map((c) => x0 + c).find((c) => build(y, BREAKER, c, z, 0, Infinity).ok) ?? -1;
@@ -383,7 +383,7 @@ test("a breaker across two plots is on both plots' cards with its share, and its
         note: "50 /min",
         tag: "shared",
       });
-      const n = S.world.land.plots.findIndex((q) => q.plot === plot(name));
+      const n = S.world.land.plots.findIndex((q) => q.plot === plotOn(LAND, name));
       expect(plotLabel(S.world, n)?.detail).toContain("Smog 50 / ");
     }
   } finally {

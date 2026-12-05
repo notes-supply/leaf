@@ -6,11 +6,11 @@ import { expect, test } from "bun:test";
 
 import {
   buyPlot,
-  CLEARING,
   create,
+  LAND,
   play,
-  plot,
   plotName,
+  plotOn,
   plotPrice,
   plotState,
   readCommand,
@@ -41,7 +41,7 @@ function give(y: Yard, c: Record<string, unknown>): void {
 const priced = (y: Yard): string[] =>
   salesOf(y, 1).map((s) => {
     const p = y.land.plots.find((q) => q.x + q.w / 2 === s.x && q.y + q.h / 2 === s.y);
-    return `${p ? plotName(p.plot) : "?"} ${s.price}${s.ready ? " ready" : ""}`;
+    return `${p ? plotName(LAND, p.plot) : "?"} ${s.price}${s.ready ? " ready" : ""}`;
   });
 
 test("prices every plot for sale that touches the yard's land, cleared or not, at its price now; marks those that can be bought now", () => {
@@ -49,12 +49,12 @@ test("prices every plot for sale that touches the yard's land, cleared or not, a
   const forSale = y.land.plots.filter((p) => plotState(y, p.plot).state === "for sale");
   expect(forSale.length).toBeGreaterThan(4);
   // Each plot of the second ring round the nine must be cleared first: priced, not ready.
-  expect(priced(y)).toEqual(forSale.map((p) => `${plotName(p.plot)} ${whole(plotPrice(y, p.plot))}`));
+  expect(priced(y)).toEqual(forSale.map((p) => `${plotName(LAND, p.plot)} ${whole(plotPrice(y, p.plot))}`));
   // The Old Workings cleared, it is ready to buy, at its price then; the rest are as they were.
-  const workings = plot("workings");
+  const workings = plotOn(LAND, "workings");
   give(y, { do: "clearPlot", plot: "workings" });
-  expect(priced(y)).toEqual(forSale.map((p) => `${plotName(p.plot)} ${whole(plotPrice(y, p.plot))}`));
-  y.clearing?.filled.set(CLEARING[workings] ?? []);
+  expect(priced(y)).toEqual(forSale.map((p) => `${plotName(LAND, p.plot)} ${whole(plotPrice(y, p.plot))}`));
+  y.clearing?.filled.set(LAND.plots[workings]?.clearing ?? []);
   give(y, { do: "handClearing", plot: "workings", start: y.clearing?.start });
   expect(priced(y).filter((s) => s.endsWith(" ready"))).toEqual([`workings ${whole(plotPrice(y, workings))} ready`]);
   expect(priced(y).length).toBe(forSale.length);

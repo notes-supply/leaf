@@ -14,7 +14,6 @@ import {
   build,
   buyPlot,
   check,
-  CLEARING,
   CRATE,
   create,
   deliver,
@@ -27,14 +26,15 @@ import {
   holderOf,
   item,
   kind,
+  LAND,
   MILLI,
   NONE,
   piecesAt,
   placed,
   play,
   type Plot,
-  plot,
   plotName,
+  plotOn,
   plotPrice,
   plotState,
   put,
@@ -110,7 +110,7 @@ const sent = (leaf: { commands: unknown[] }): unknown[] =>
 describe("Select's copy", () => {
   test("of more than 160 pieces is one command, done alike on the page and on Leaf", async () => {
     const y = yardAt(3);
-    buyPlot(y, plot("meadow"), 300, Infinity);
+    buyPlot(y, plotOn(LAND, "meadow"), 300, Infinity);
     // 161 belts on the yard's own plot, clear of the depot, and of where the meadow's redwoods would meet a copy of them.
     for (let dy = -6; dy < 6; dy++)
       for (let dx = -8; dx < 8; dx++) {
@@ -239,7 +239,7 @@ describe("what is worked out from the yard and kept", () => {
       deliver(y, item(name), n);
     expect(GOALS[y.hand]?.id).toBe("gears");
     await opened(y);
-    const meadow = plot("meadow");
+    const meadow = plotOn(LAND, "meadow");
     const signed = (): boolean => layout(S.world).signs.some((s) => s.plot.plot === meadow);
     expect(signed()).toBe(false);
     // The last gear reaches the depot as the copy runs on.
@@ -260,17 +260,17 @@ describe("what is worked out from the yard and kept", () => {
       if (!read || "refused" in play(y, read)) throw new Error(`${String(c.do)} was refused`);
     };
     const buy = (p: Plot): void => {
-      const want = CLEARING[p];
+      const want = LAND.plots[p]?.clearing;
       if (want) {
-        give({ do: "clearPlot", plot: plotName(p) });
+        give({ do: "clearPlot", plot: plotName(LAND, p) });
         y.clearing?.filled.set(want);
-        give({ do: "handClearing", plot: plotName(p), start: y.clearing?.start });
+        give({ do: "handClearing", plot: plotName(LAND, p), start: y.clearing?.start });
       }
-      give({ do: "buyPlot", plot: plotName(p), price: plotPrice(y, p) });
+      give({ do: "buyPlot", plot: plotName(LAND, p), price: plotPrice(y, p) });
     };
-    buy(plot("meadow"));
-    buy(plot("workings"));
-    expect(signed()).toContain(plot("skyfall"));
+    buy(plotOn(LAND, "meadow"));
+    buy(plotOn(LAND, "workings"));
+    expect(signed()).toContain(plotOn(LAND, "skyfall"));
     // Every plot, bought cheapest first: at each step, every plot for sale has its sign and no other has one.
     for (let left = sale(); left.length > 0; left = sale()) {
       expect(signed().toSorted((a, b) => a - b)).toEqual(left.toSorted((a, b) => a - b));

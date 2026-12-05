@@ -34,7 +34,7 @@ import { tally, untally } from "./counted.ts";
 import { historyOf, stampOf } from "./history.ts";
 import { boardBackOf, keptBoardBack, keptOrder, standing } from "./keptboard.ts";
 import { FIRST_LAND, holdsFirst, type KeptLand, keptLandOf, keptOn, piecesOn, tileOn } from "./keptland.ts";
-import { LAND, type Land, plotPrice } from "./land.ts";
+import { LAND, type Land, plotName, plotNamed, plotPrice } from "./land.ts";
 import { anyLaunches, keptLaunches, launchesOnto } from "./launches.ts";
 import {
   gradePast,
@@ -61,7 +61,6 @@ import {
   ALL_ITEMS,
   BLUEPRINTS_BEFORE,
   BLUEPRINTS_MOST,
-  CLEARING,
   FIXED,
   type Goal,
   goalNamed,
@@ -76,8 +75,6 @@ import {
   MILLI,
   nextHand,
   NONE,
-  plotName,
-  plotNamed,
   price,
   ready,
   REGRADED,
@@ -246,7 +243,7 @@ function record(y: Yard, keep: Keep, pieces: readonly KeptPiece[]): Rec {
     told: y.told,
     ...(away === null ? {} : { away: { seconds: away.seconds, coins: away.coins, made: tally(away.made) } }),
     seen: { tick: y.seen.tick, till: y.seen.till, depot: tally(y.seen.depot) },
-    plots: y.plots.map(plotName),
+    plots: y.plots.map((p) => plotName(y.land, p)),
     ...(y.felled.includes(1) ? { felled: felledTiles(y) } : {}),
     ...keptClearing(y),
     ...keptSmog(y),
@@ -293,7 +290,7 @@ export function namesOf(raw: unknown, land: Land = LAND): KeptNames | null {
  */
 export function keptUnknown(raw: unknown, land: Land = LAND): boolean {
   const names = namesOf(raw, land);
-  return names !== null && !knownHere(names);
+  return names !== null && !knownHere(names, land);
 }
 
 /** The plot being cleared, its name, what it asks for and what it has been given; the plots cleared, by name; and how many clearings were begun: nothing for a yard that has begun none. */
@@ -305,9 +302,9 @@ function keptClearing(y: Yard): {
   const c = y.clearing;
   return {
     ...(c
-      ? { clearing: { plot: plotName(c.plot), start: c.start, want: tally(c.want), filled: tally(c.filled) } }
+      ? { clearing: { plot: plotName(y.land, c.plot), start: c.start, want: tally(c.want), filled: tally(c.filled) } }
       : {}),
-    ...(y.cleared.length > 0 ? { cleared: y.cleared.map(plotName) } : {}),
+    ...(y.cleared.length > 0 ? { cleared: y.cleared.map((p) => plotName(y.land, p)) } : {}),
     ...(y.begun > 0 ? { begun: y.begun } : {}),
   };
 }
@@ -429,7 +426,7 @@ function fromFirst(raw: Rec, land: Land): Yard | null {
   const till = typeof raw.till === "number" && Number.isFinite(raw.till) && raw.till >= 0 ? raw.till : 0;
   y.till = Math.floor(till * MILLI);
   for (const name of raw.plots) {
-    const p = typeof name === "string" ? plotNamed(name) : null;
+    const p = plotNamed(y.land, name);
     if (p === null || y.plots.includes(p)) continue;
     if (plotState(y, p).state === "for sale") y.plots.push(p);
     // A plot the tier does not sell yet is paid back, in the till, at what it would cost again.
@@ -533,7 +530,7 @@ export function decode(text: string | null | undefined, land: Land = LAND): Yard
   if (!on || !Array.isArray(pieces)) return null;
   const kept = keptPrints(raw);
   // Anything this Leaf does not know, anywhere: a newer Leaf's yard (`keptLater`), not read with it let go.
-  if (!knownHere(keptNames(raw, pieces, kept, on.w * on.h))) return null;
+  if (!knownHere(keptNames(raw, pieces, kept, on.w * on.h), land)) return null;
   return vouch(raw, piecesOn(on, land, pieces), kept, land, on);
 }
 
@@ -594,9 +591,8 @@ function landOnto(y: Yard, raw: Rec, on: KeptLand): void {
 /** Puts back the plots cleared, each the land has with a clearing, once; anything else kept is let go. */
 function clearedOnto(y: Yard, cleared: unknown): void {
   for (const name of Array.isArray(cleared) ? cleared.slice(0, y.land.plots.length) : []) {
-    const p = plotNamed(name);
-    const onLand = p !== null && y.land.plots.some((q) => q.plot === p);
-    if (onLand && CLEARING[p] && !y.cleared.includes(p)) y.cleared.push(p);
+    const p = plotNamed(y.land, name);
+    if (p !== null && y.land.plots[p]?.clearing && !y.cleared.includes(p)) y.cleared.push(p);
   }
 }
 
@@ -606,7 +602,7 @@ function clearedOnto(y: Yard, cleared: unknown): void {
  * what it was given, no more than it wants; else nothing.
  */
 function clearingOf(y: Yard, kept: Record<string, unknown>): Yard["clearing"] {
-  const p = plotNamed(kept.plot);
+  const p = plotNamed(y.land, kept.plot);
   const start = isStart(kept.start) ? kept.start : null;
   const want = untally(kept.want, 1e6);
   if (p === null || start === null || clearRefusal(y, p) !== null || !want.some((k) => k > 0)) return null;
@@ -707,8 +703,8 @@ export function vouch(
 
   // Plots in the order they were bought, each that the land has.
   for (const name of raw.plots) {
-    const p = plotNamed(name);
-    if (p !== null && !y.plots.includes(p) && land.plots.some((q) => q.plot === p)) y.plots.push(p);
+    const p = plotNamed(land, name);
+    if (p !== null && !y.plots.includes(p)) y.plots.push(p);
   }
 
   // The redwoods it felled and its clearing, before its pieces stand where they stood.
