@@ -110,14 +110,12 @@ function fightBar(a: Asks): HTMLElement {
   );
 }
 
-/** Builds everything round the table, once. */
-export function buildTable(a: Asks): void {
-  asks = a;
-  const hud = el("div", "", { id: "hud" });
-  const purse = el("div", "k-plaque hung", { id: "purse" });
-  const track = trackPlaque();
-  const resolve = el("button", "k-plaque hung", { id: "resolve", type: "button" });
-  tip(resolve, "Health", () => healthWords(S.run));
+/**
+ * The top bar's corner: the way out of a run, How to play and the gear. The way out says Leave at
+ * every size, and goes to the front page, which keeps the run and has Back to town. It comes first,
+ * so that where it is hidden (the front page, a run over) the other two stand where they always do.
+ */
+function cornerOf(a: Asks): HTMLElement {
   const help = el(
     "button",
     "k-btn wood icon sm",
@@ -129,11 +127,23 @@ export function buildTable(a: Asks): void {
   sound.classList.add("sm");
   const door = el(
     "button",
-    "k-btn wood icon sm",
-    { id: "door", type: "button", "aria-label": "The front page", onclick: a.frontPage },
+    "k-btn wood sm",
+    { id: "door", type: "button", "aria-label": "Leave the board", onclick: a.frontPage },
     pic(glyph("door")),
+    el("span", "", { text: "Leave" }),
   );
-  tip(door, "Step back from the board", "Your raid is kept as it is.");
+  tip(door, "Leave the board", "Your raid is kept as it is. Carry on, or go back to town, from the front page.");
+  return el("div", "", { id: "corner" }, door, help, sound);
+}
+
+/** Builds everything round the table, once. */
+export function buildTable(a: Asks): void {
+  asks = a;
+  const hud = el("div", "", { id: "hud" });
+  const purse = el("div", "k-plaque hung", { id: "purse" });
+  const track = trackPlaque();
+  const resolve = el("button", "k-plaque hung", { id: "resolve", type: "button" });
+  tip(resolve, "Health", () => healthWords(S.run));
   const last = el(
     "button",
     "k-btn wood sm",
@@ -141,7 +151,7 @@ export function buildTable(a: Asks): void {
     pic(glyph("swords")),
     el("span", "", { text: "Last fight" }),
   );
-  add(hud, purse, track, waySign(), last, resolve, el("div", "", { id: "corner" }, help, sound, door));
+  add(hud, purse, track, waySign(), last, resolve, cornerOf(a));
 
   const rustle = el("button", "k-btn wood", { id: "rustle", type: "button", onclick: a.rustle });
   tip(rustle, "Reroll", () => `New figures on the stall. 1 a room is free; after that each costs ${ECONOMY.rustle}.`);

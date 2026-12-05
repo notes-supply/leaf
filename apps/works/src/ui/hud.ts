@@ -323,12 +323,17 @@ export function toTown(camp?: string): void {
   leave(camp);
 }
 
-/** The corner: back to town, and the gear for the settings menu (`settings.ts`). */
+/**
+ * The corner: Back to town, in words beside its doorway (its picture alone where the corner leads an
+ * upright phone's column, with Back to town in the menu too), and the gear for the settings menu
+ * (`settings.ts`).
+ */
 function corner(gear: HTMLElement): void {
   const host = $("corner");
-  const back = iconButton("wood", yardIcon("town"), "Back to town", () => {
+  const back = button("wood way-out", [yardIcon("town"), el("span", "words", { text: "Back to town" })], () => {
     toTown();
   });
+  back.setAttribute("aria-label", "Back to town");
   tip(
     back,
     "Back to town",

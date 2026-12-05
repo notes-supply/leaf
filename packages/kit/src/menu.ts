@@ -13,7 +13,8 @@
  *   linked, and signing out (`account.ts`). Not in a Discord call, where Discord signs them in.
  * - Whatever tabs a page adds of its own (`MenuOf.tabs`).
  *
- * Under every tab, at the foot of the panel, the links to the Privacy and Terms pages (`legal.ts`).
+ * Under every tab, at the foot of the panel: in a game in the town's frame, Back to town (`townway.ts`);
+ * then the links to the Privacy and Terms pages (`legal.ts`).
  *
  * What it changes is the player's settings on this device (`settings.ts`), which every open page
  * follows at once; what the menu shows follows them too, whichever page changed them, and so does a
@@ -33,6 +34,7 @@ import type { Scope } from "./scope.ts";
 import { LOUDEST, type Settings, settings } from "./settings.ts";
 import { sample, sfx, SHARED_SOUNDS, type SoundKind, unlock } from "./sound.ts";
 import { retip, tip } from "./tip.ts";
+import { townWay } from "./townway.ts";
 
 /** Kinds of sound under one heading in the menu. */
 export interface SoundShelf {
@@ -60,6 +62,8 @@ export interface MenuOf {
   readonly tabs?: readonly MenuTab[];
   /** Told as the menu opens (true) and is put away (false): the page lets go of held keys and takes no play while it is open. */
   readonly opened?: (open: boolean) => void;
+  /** How the game goes back to town, for the menu's Back to town (shown only in the town's frame); the kit's `leave` without it. */
+  readonly leave?: () => void;
 }
 
 /** The menu of a page. */
@@ -175,6 +179,9 @@ class SettingsMenu implements Menu {
       this.#tabs.el,
       this.#keys.line,
       this.#page,
+      townWay(() => {
+        this.close();
+      }, of.leave),
       // In a Discord call a link opens no tab of its own: Discord opens it, outside the call.
       legalLinks(inCall() ? (url) => void openOutside(url) : undefined),
     );

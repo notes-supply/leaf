@@ -44,6 +44,10 @@ button.k-chip {
 .wide-only {
   display: inline;
 }
+/* Shorter words in a wide-only's place, where the screen is a phone's (below). */
+.narrow-only {
+  display: none;
+}
 
 /* ---------- along the top ---------- */
 
@@ -1658,7 +1662,7 @@ body[data-rule] #says {
   overflow: hidden auto;
 }
 /*
- * However short the window, the title bar and the foot (Leave the table among it) are in it: the
+ * However short the window, the title bar and the foot (Back to town in each) are in it: the
  * strips, the categories, the card and the board scroll between them.
  */
 .page > .menu:has(> .menu-mid) {
@@ -1681,11 +1685,13 @@ body[data-rule] #says {
   gap: calc(var(--u) * 2);
 }
 /*
- * The front page's title bar: its title (cut rather than wrapped, so the bar is one height), the news
- * of a room of the Deep Woods taken from the member since they last looked, said once, which takes
- * room from the title when it comes and moves nothing else, and Leave the table before the gear.
+ * The front page's title bar: its title (cut rather than wrapped, so the bar is one height, and so
+ * Back to town and the gear stay in the panel on a phone), the news of a room of the Deep Woods taken
+ * from the member since they last looked, said once, which takes room from the title when it comes
+ * and moves nothing else, and Back to town before the gear.
  */
 .page.front .k-head .k-title {
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -1710,7 +1716,8 @@ body[data-rule] #says {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-#leave-top {
+/* Back to town and the gear never give way to the news or the title: they keep their size and place. */
+.page.front .k-head > .k-btn {
   flex: none;
 }
 .run {
@@ -2034,6 +2041,13 @@ body[data-rule] #says {
     --fs: 1;
   }
   .wide-only {
+    display: none;
+  }
+  .narrow-only {
+    display: inline;
+  }
+  /* The front page's title has the room of its picture, beside Leave and the gear. */
+  .page.front .k-head > .k-px:first-child {
     display: none;
   }
   #hud {
@@ -2361,7 +2375,7 @@ body[data-rule] #says {
   .mode-head {
     --fs: 0.5;
   }
-  /* The foot two rows of two: Almanac and How to play, Table looks and Leave the table. */
+  /* The foot two rows of two: Almanac and How to play, Table looks and Back to town. */
   .menu-foot > .k-btn {
     flex: 1 1 40%;
   }

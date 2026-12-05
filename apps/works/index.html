@@ -142,6 +142,10 @@
         flex: none;
         gap: calc(var(--u) * 3);
       }
+      /* Back to town says so in words beside its doorway, wherever the corner is a row. */
+      #corner > .way-out {
+        padding-inline: calc(var(--u) * 3) calc(var(--u) * 5);
+      }
       .pip {
         position: relative;
       }
@@ -1753,6 +1757,14 @@
         }
         #corner > * {
           order: -1;
+        }
+        /* In the column, Back to town is its doorway alone, a button as square as the books (the menu says it in words). */
+        #corner > .way-out {
+          width: calc(var(--u) * 20);
+          padding-inline: 0;
+        }
+        #corner > .way-out > .words {
+          display: none;
         }
         /* Ten million Leaf fits across the narrowest phone. */
         #purse {

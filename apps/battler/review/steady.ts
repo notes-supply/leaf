@@ -8,8 +8,8 @@
  * its score and the parts that moved, keeps them in `<out-dir>/shifts.json` beside a picture of each
  * moment, and fails on any shift at all: a part that moved by itself, the bottom panel's frame
  * changing size, or the stage fitted again (its zoom, or where the board is) while the window stayed
- * the same; and on the top bar's corner (help, settings, the front page) or either of the front
- * page's Leave the table not wholly in the window. The walk never scrolls but to bring a button into
+ * the same; and on the top bar's corner (the front page, help, settings) or either of the front
+ * page's Back to town not wholly in the window. The walk never scrolls but to bring a button into
  * view, so nothing it records is the member's own scrolling.
  *
  * The front page: the first paint, while Leaf's reads are out and once they are back, and drawn
