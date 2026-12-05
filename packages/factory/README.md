@@ -47,7 +47,7 @@ bun bench.ts --hours --lines   # lines that never wait alone: three of 41 belts 
 bun plan.ts    # the planner's table for every thing the slice can make
 bun pace.ts    # tiers 0 to 3 played as a careful player would, and how long each goal took (about 3 seconds)
 bun review/against.ts origin/main <folder>   # each yard there run an hour by main's rules and these: any difference
-bun review/against.ts origin/main --ours     # the same over the staged, written and frozen yards, as CI runs it
+bun review/against.ts origin/main --ours     # the same over the staged, written and frozen yards, as CI runs it (it reports, and fails nothing)
 ```
 
 ## Kinds of piece

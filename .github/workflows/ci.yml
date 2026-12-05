@@ -17,9 +17,10 @@ concurrency:
 jobs:
   ci:
     runs-on: ubuntu-24.04
-    # A full run takes 3.5 to 5 minutes now, so 5 cancelled runs that were passing. The cap only
-    # stops a run that hangs; one that finishes is billed what it used.
-    timeout-minutes: 8
+    # A full run takes 5 to 8 minutes now, and a slow runner longer: 5 and then 8 each cancelled
+    # runs that were passing. The cap only stops a run that hangs; one that finishes is billed what
+    # it used.
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -94,10 +95,15 @@ jobs:
         run: bun run test
       # The Works' staged, written and frozen yards, each read, woken, run an hour and written by the
       # base's rules and by the pull request's, compared field by field (packages/factory/review/exact.ts).
-      - name: The Works' rules leave every yard as it was
+      # It says what a change does to yards that exist and fails nothing: a balance change is meant
+      # to differ, and a change that is meant to leave every yard alone must show none.
+      - name: What the Works' rules change in yards that exist
         if: ${{ !cancelled() && steps.changed.outputs.code == 'true' && steps.changed.outputs.rules == 'true' }}
         working-directory: packages/factory
-        run: bun review/against.ts "$(if [ -n "$ACT" ]; then git merge-base HEAD origin/main; else echo HEAD^1; fi)" --ours
+        run: |
+          base=$(if [ -n "$ACT" ]; then git merge-base HEAD origin/main; else echo HEAD^1; fi)
+          bun review/against.ts "$base" --ours ||
+            echo "::warning title=The Works' rules::This change alters what yards that exist do (the step's output names each yard and field). Meant for a balance change; a fault in a change meant to leave yards alone."
       # Who imports whom, and what is copied between workspaces, held to their baselines; then how
       # much each page and the API reach, which fails nothing.
       - name: Imports and copies
