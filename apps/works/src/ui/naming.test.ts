@@ -14,7 +14,7 @@ import { typing } from "@sequoia-leaf/kit/keys.ts";
 import { aPage, Part } from "@sequoia-leaf/kit/standin.ts";
 
 import { ctx, type FakeLeaf, opened, until, useFakeLeaf } from "../../test/fake-leaf.ts";
-import { askSave } from "../plans.ts";
+import { askSave, askSaveYard } from "../plans.ts";
 import { S, toolHooks } from "../state.ts";
 import { hold, markEnd, markOver, markStart, setTool } from "../tools.ts";
 import { doNow } from "../yard.ts";
@@ -36,8 +36,8 @@ class Input extends Part {
   }
 }
 
-/** A box of many lines, as the stand-in page makes one: none is made here. */
-class TextArea extends Part {
+/** A box of many lines, as the stand-in page makes one: the code box's, to copy a code from by hand. */
+class TextArea extends Input {
   rows = 2;
 }
 
@@ -62,6 +62,7 @@ function letsGoOfFocus(part: Part): Part {
 /** An element as the stand-in page makes one: a field, or a canvas an icon is drawn on, which keeps nothing drawn and reads back blank. */
 function make(tag: string): Part {
   if (tag === "input") return letsGoOfFocus(new Input(tag));
+  if (tag === "textarea") return letsGoOfFocus(new TextArea(tag));
   const part = letsGoOfFocus(new Part(tag));
   if (tag === "canvas") Object.assign(part, { width: 0, height: 0, getContext: () => blank });
   return part;
@@ -87,8 +88,11 @@ const blank: unknown = new Proxy(
 async function onPage(fn: (hand: Part) => Promise<void> | void): Promise<void> {
   const page = aPage();
   const hand = new Part("div");
-  page.body.appendChild(hand);
-  Object.assign(document, { getElementById: (id: string) => (id === "hand" ? hand : null), createElement: make });
+  // The box a blueprint's code is shown in when the browser will not copy it.
+  const box = new Part("div");
+  page.body.append(hand, box);
+  const byId: Record<string, Part> = { hand, code: box };
+  Object.assign(document, { getElementById: (id: string) => byId[id] ?? null, createElement: make });
   for (const [name, value] of Object.entries(MORE))
     Object.defineProperty(globalThis, name, { value, configurable: true });
   const changed = toolHooks.changed;
@@ -224,6 +228,63 @@ describe("a field drawn again while it is typed in", () => {
   });
 });
 
+describe("Copy code, the browser refusing to copy", () => {
+  test("shows the code under the name of the blueprint it is the code of, whatever that place holds by then", async () => {
+    await opened(yard(), 1000);
+    setTool("select");
+    hold(0);
+    const refuse = { now: (): void => {} };
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: () =>
+          new Promise<void>((_ok, no) => {
+            refuse.now = () => no(new Error("not allowed"));
+          }),
+      },
+    });
+    try {
+      await onPage(async (hand) => {
+        drawHand(handPrint());
+        click(buttonOf(hand, (b) => b.dataset.act === "copy-code"));
+        // While the browser decides, the blueprint in place 0 comes to be called otherwise (Leaf's yard taken).
+        const kept = S.world.blueprints[0];
+        if (kept) S.world.blueprints[0] = { ...kept, name: "Something else" };
+        refuse.now();
+        await Bun.sleep(5);
+        const title = document.getElementById("code")?.childNodes[0];
+        expect(title?.textContent).toBe("Code for Blueprint 1");
+        // Put away with the tool, while the page is still up.
+        setTool(null);
+      });
+    } finally {
+      Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
+});
+
+describe("Save yard pressed with a blueprint being named", () => {
+  test("puts the naming away, and its own field goes with that save: the next Save starts empty", async () => {
+    await opened(yard(), 1000);
+    setTool("select");
+    await onPage((hand) => {
+      rename(0);
+      // As Save yard's button does: the hand moves on, and the line is drawn after it has.
+      askSaveYard();
+      expect(renaming()).toBe(-1);
+      const f = field(hand);
+      type(f, "Plan A");
+      key(f, "Enter");
+      expect(printName(S.world, 1)).toBe("Plan A");
+      markStart(...xy(4, 2));
+      markOver(...xy(5, 2));
+      markEnd();
+      askSave();
+      expect(field(hand).value).toBe("");
+    });
+  });
+});
+
 describe("Rename", () => {
   test("is beside the bin for a blueprint in hand, named for whoever cannot see the pencil", async () => {
     await opened(yard(), 1000);
@@ -324,6 +385,9 @@ describe("Rename", () => {
       expect([f.value.length, left()]).toEqual([18, ""]);
       type(f, "a".repeat(19));
       expect(left()).toBe("5 left");
+      // 가 in its letters, as pasted text not yet composed has it, is one character.
+      type(f, `${"a".repeat(23)}\u{1100}\u{1161}`);
+      expect([f.value, left()]).toEqual([`${"a".repeat(23)}\u{1100}\u{1161}`, "0 left"]);
       type(f, `${"a".repeat(23)}\u{1F468}\u{200d}\u{1F469}\u{200d}\u{1F467}b`);
       expect([f.value, left()]).toEqual([`${"a".repeat(23)}\u{1F468}\u{200d}\u{1F469}\u{200d}\u{1F467}`, "0 left"]);
     });

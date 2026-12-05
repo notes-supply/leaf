@@ -102,6 +102,25 @@ describe("a name as the rules clean it", () => {
     expect(F.cutName(`${"a".repeat(MOST - 1)}${FAMILY}${FAMILY}`)).toBe(`${"a".repeat(MOST - 1)}${FAMILY}`);
   });
 
+  test("keeps the Hangul letters of one syllable together, composed or not, and cuts none in two", () => {
+    // 가 and 각 in their letters, as text pasted before it is composed has them; an old syllable with no composed form.
+    const ga = "\u{1100}\u{1161}";
+    const gak = "\u{1100}\u{1161}\u{11A8}";
+    const old = "\u{1100}\u{119E}";
+    expect([ga, gak, old, "\u{AC00}\u{11A8}", "\u{AC00}\u{AC00}"].map(F.nameLength)).toEqual([1, 1, 1, 1, 2]);
+    // 23 letters and a syllable in its letters: 24 characters, kept whole as typed, and kept composed.
+    expect(F.cutName(`${"a".repeat(23)}${ga}`)).toBe(`${"a".repeat(23)}${ga}`);
+    expect(F.cleanName(`${"a".repeat(23)}${ga}`)).toBe(`${"a".repeat(23)}\u{AC00}`);
+    for (const whole of [gak, old]) {
+      expect(F.cutName(`${"a".repeat(23)}${whole}`)).toBe(`${"a".repeat(23)}${whole}`);
+      expect(F.cutName(`${"a".repeat(24)}${whole}`)).toBe("a".repeat(24));
+      expect(F.cleanName(`${"a".repeat(24)}${whole}`)).toBe("a".repeat(24));
+    }
+    expect(F.cleanName(`${"a".repeat(23)}${old}`)).toBe(`${"a".repeat(23)}${old}`);
+    // 한글, then 한 in its letters.
+    expect(F.cleanName("\u{D55C}\u{AE00} \u{1112}\u{1161}\u{11AB}")).toBe("\u{D55C}\u{AE00} \u{D55C}");
+  });
+
   test("is in composed form, with a mark kept only on something and no more than a few on one letter", () => {
     expect(F.cleanName("e\u{301}")).toBe("\u{e9}");
     expect(F.cleanName("\u{301}abc")).toBe("abc");
