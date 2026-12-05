@@ -129,6 +129,8 @@ export interface Screen {
   zoom: number;
   grades: Record<string, number>;
   borders?: boolean;
+  /** Filled side orders are handed over by the page itself while it is open (`auto.ts`): on this device only. */
+  autoHandOver?: boolean;
 }
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
@@ -156,6 +158,7 @@ export function parseScreen(text: string | null): Screen {
     // As far in or out as the camera goes, and no further.
     if (typeof raw.zoom === "number" && raw.zoom >= -ZOOM.out && raw.zoom <= ZOOM.in) out.zoom = Math.round(raw.zoom);
     if (raw.borders === true) out.borders = true;
+    if (raw.autoHandOver === true) out.autoHandOver = true;
     // A grade above the first, for a kind that has grades: the first is not kept, being what a kind starts at.
     out.grades = parseGrades(raw.grades);
   } catch {

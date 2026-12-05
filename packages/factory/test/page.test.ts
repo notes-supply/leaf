@@ -21,6 +21,8 @@ const ctx = (now: number): Ctx => ({
   postcards: {},
 });
 const at0 = 1_800_000_000_000;
+/** A command as the wire has it, read as Leaf reads it, at tick 7. */
+const readAt7 = (c: Record<string, unknown>): F.Command | null => F.readCommand({ ...c, tick: 7 });
 /** An act read back as Leaf reads it: through JSON, with its tick. */
 const readBack = (a: F.Act, tick = 7): F.Command | null =>
   F.readCommand(JSON.parse(JSON.stringify({ ...F.writeAct(a), tick })));
@@ -87,6 +89,7 @@ describe("what the page writes for an act", () => {
     { do: "unstudy", research: F.goal("workshop") },
     { do: "swap", order: 12 },
     { do: "handOver", order: 3 },
+    { do: "handOver", order: 3, auto: true },
     { do: "boardBack", back: 1 },
     { do: "boardBack", back: 0 },
     { do: "collect" },
@@ -109,6 +112,29 @@ describe("what the page writes for an act", () => {
       id: "0h5c3g4e0o0y-3",
     });
     for (const id of ["x".repeat(65), "two words", 7]) expect(F.readCommand({ ...named, id })).toBeNull();
+  });
+
+  test("for a hand-over the page sent by itself is marked, read only as true or false; Leaf counts a marked one as a chore", () => {
+    expect(F.writeAct({ do: "handOver", order: 3, auto: true })).toEqual({ do: "handOver", order: 3, auto: true });
+    // False is as not said, and is not written back; a mark of anything else is no command.
+    expect(readAt7({ do: "handOver", order: 3, auto: false })).toEqual({ do: "handOver", order: 3, tick: 7 });
+    for (const auto of ["true", 1, 0, null, {}, []]) expect(readAt7({ do: "handOver", order: 3, auto })).toBeNull();
+    // A chore is what the page sends by itself: the collecting, and a hand-over marked so. One the
+    // member pressed is not, nor is a mark on a command that takes none.
+    const chore = (c: Record<string, unknown>): boolean => {
+      const command = readAt7(c);
+      if (!command) throw new Error(`${JSON.stringify(c)} does not read`);
+      return F.FACTORY.chore?.(command) === true;
+    };
+    expect(
+      [
+        { do: "handOver", order: 3, auto: true },
+        { do: "handOver", order: 3 },
+        { do: "handOver", order: 3, auto: false },
+        { do: "collect" },
+        { do: "swap", order: 3, auto: true },
+      ].map(chore),
+    ).toEqual([true, false, false, true, false]);
   });
 
   test("for a run of belt is a leg's kind, where, which way, how far under and its grade, and nothing else", () => {

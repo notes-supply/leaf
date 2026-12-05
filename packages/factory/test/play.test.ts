@@ -190,6 +190,60 @@ describe("what a visitor is told", () => {
   });
 });
 
+/** Two yards alike, each with its board filled, last seen now; and the filled orders on the board. */
+function alike(): [F.Yard, F.Yard, number[]] {
+  const [a, b] = [boardFilled(), boardFilled()];
+  for (const y of [a, b]) Object.assign(y, { at: at0, seen: F.here(y) });
+  return [a, b, a.board.filter((o) => F.isFilled(o.want, o.filled)).map((o) => o.id)];
+}
+/** A hand-over of each order at a tick, off the wire: marked as the page's own, or as pressed. */
+const handOvers = (ids: readonly number[], tick: number, auto: boolean): Rec[] =>
+  ids.map((order) => ({ do: "handOver", order, tick, ...(auto ? { auto: true } : {}) }));
+
+describe("a hand-over the page sends by itself (`auto`)", () => {
+  test("does to the yard, its till and its check just what one the member pressed does: the same pay, news and log", () => {
+    const [marked, plain, ids] = alike();
+    expect(ids.length).toBeGreaterThan(1);
+    const now = at0 + 10_000;
+    const tick = F.clockOf(marked, now);
+    /** Each command as Leaf does it: what it said, paid and logged; none refused. */
+    const done = (y: F.Yard, auto: boolean) => {
+      F.FACTORY.advance(y, ctx(now));
+      return handOvers(ids, tick, auto).map((raw) => {
+        const c = F.FACTORY.command(raw);
+        if (!c) throw new Error(`${JSON.stringify(raw)} does not read`);
+        const did = F.FACTORY.apply(y, c, ctx(now));
+        if ("refused" in did) throw new Error(did.refused);
+        return { notes: did.notes, coins: did.coins, log: did.log ?? [] };
+      });
+    };
+    const handed = marked.handed;
+    const said = done(marked, true);
+    expect(said).toEqual(done(plain, false));
+    expect(said.flatMap((d) => d.log.map((l) => l.kind))).toEqual(ids.map(() => "works_order"));
+    expect([marked.handed - handed, marked.till, F.check(marked), F.encode(marked)]).toEqual([
+      ids.length,
+      plain.till,
+      F.check(plain),
+      F.encode(plain),
+    ]);
+  });
+
+  test("is told to a visitor marked, and a copy that does it at its tick has Leaf's check", () => {
+    const [y, , ids] = alike();
+    const shown = F.readView(F.FACTORY.visit?.(y, ctx(at0)));
+    const copy = shown && F.decode(shown.yard, y.land);
+    if (!copy) throw new Error("the visit does not read");
+    const now = at0 + 10_000;
+    const told = leafBatch(y, handOvers(ids, F.clockOf(y, now), true), now);
+    expect(told.did.map((echo) => F.readCommand(echo))).toEqual(
+      ids.map((order) => expect.objectContaining({ do: "handOver", order, auto: true })),
+    );
+    const [mine, leafs] = follow(copy, told);
+    expect([mine, copy.handed]).toEqual([leafs, y.handed]);
+  });
+});
+
 /** The delivering yard, last seen now, tended to `hours` away in slices of `n` ticks. */
 function tended(hours: number, n: number, tier = 4): F.Yard {
   const y = tier === 4 ? delivering() : F.create({ seed: 1, tier });

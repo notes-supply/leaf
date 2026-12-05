@@ -32,7 +32,8 @@ import { tip, tipOff } from "@sequoia-leaf/kit/tip.ts";
 import type { Art } from "../art/index.ts";
 import { yardSfx } from "../sound.ts";
 import { pressKey, S } from "../state.ts";
-import { doNow } from "../yard.ts";
+import { doNow, screen } from "../yard.ts";
+import { autoHandRows } from "./autohand.ts";
 import { board } from "./board.ts";
 import { clearingCard, clearingLine } from "./clearing.ts";
 import {
@@ -130,6 +131,8 @@ export function ordersPrint(): {
   readonly orders: readonly OrderLine[];
   /** How many side orders the yard has handed over, ever: as the Tally's board in town counts them. */
   readonly handed: number;
+  /** Whether the page hands filled orders over by itself (`auto.ts`), on this device. */
+  readonly auto: boolean;
   readonly clearing: ReturnType<typeof clearingLine>;
 } {
   const w = S.world;
@@ -153,6 +156,7 @@ export function ordersPrint(): {
       why: swapRefusal(w, s.id),
     })),
     handed: w.handed,
+    auto: screen.autoHandOver === true,
     clearing: clearingLine(),
   };
 }
@@ -214,6 +218,12 @@ function boardTierChoice(p: ReturnType<typeof ordersPrint>): HTMLElement[] {
   ];
 }
 
+/** What the side orders begin with once they are up: the tier they are of, and the switch that hands them over by itself. */
+const boardRows = (p: ReturnType<typeof ordersPrint>): HTMLElement[] => [
+  ...boardTierChoice(p),
+  ...autoHandRows(p, () => panelHooks.changed()),
+];
+
 /**
  * What closes the side orders, once there are any: a place for each order Leaf has yet to hang (the
  * order takes that place), then how many the yard has handed over.
@@ -242,15 +252,21 @@ export function swapPressed(life: Scope, id: number, again: () => void): boolean
   return spend.price === 0 || pressedTwice(life, spend, again);
 }
 
+/** Where the keyboard goes back to when a list is drawn again, by what it was on: the tier chosen, or the switch. */
+const REFOCUS: readonly (readonly [string, string])[] = [
+  [".board-tier", ".board-tier [tabindex='0']"],
+  [".auto-hand", ".auto-hand .k-switch"],
+];
+
 /**
  * Puts a list's new children in, and the keyboard back where it was, drawn again: on an order's
- * button, on that order's; on the board's tier, on the tier chosen.
+ * button, on that order's; on the board's tier, on the tier chosen; on the switch, on the switch.
  */
 function redrawn(body: HTMLElement, kids: readonly HTMLElement[]): void {
   const on = document.activeElement?.closest<HTMLElement>("[data-order]")?.dataset.order;
-  const onTier = document.activeElement?.closest(".board-tier") ?? null;
+  const onPart = REFOCUS.find(([part]) => document.activeElement?.closest(part))?.[1] ?? null;
   body.replaceChildren(...kids);
-  const again = on === undefined ? onTier && ".board-tier [tabindex='0']" : `[data-order="${on}"] .k-btn`;
+  const again = on === undefined ? onPart : `[data-order="${on}"] .k-btn`;
   if (again) body.querySelector<HTMLElement>(again)?.focus({ preventScroll: true });
 }
 
@@ -290,7 +306,7 @@ function orders(_art: Art, body: HTMLElement, life: Scope): () => void {
       );
     }
     // Before the side orders: when they open, or the plot being cleared.
-    kids.push(...boardStart(p), ...clearingCard(life, () => draw(ordersPrint()), live), ...boardTierChoice(p));
+    kids.push(...boardStart(p), ...clearingCard(life, () => draw(ordersPrint()), live), ...boardRows(p));
     const shown = placed(places, p.orders);
     places = shown.map((s) => s.id);
     for (const s of shown) {

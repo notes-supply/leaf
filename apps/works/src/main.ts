@@ -46,7 +46,7 @@ import {
   setZoom,
   zoomSteps,
 } from "./camera.ts";
-import { callers, capstones, handOver, onNews } from "./events.ts";
+import { atTheGate, callers, capstones, handOver, onNews } from "./events.ts";
 import { arrive } from "./figure/you.ts";
 import { updateFx } from "./fx.ts";
 import { initInput, inputHooks, pointInFrame, stepInput } from "./input.ts";
@@ -400,7 +400,7 @@ async function boot(): Promise<Page | null> {
     if (slow > 0) return;
     slow = 0.25;
     if (!S.visiting) capstones();
-    callers();
+    atTheGate(letter.reading());
     refreshAll();
   }
 

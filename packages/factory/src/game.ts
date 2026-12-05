@@ -197,8 +197,9 @@ export const FACTORY: Game<Yard, Command, View, News, Short> = {
   decode: (text) => decode(text),
   encode: (y) => encode(y),
   command: readCommand,
-  // The page collects once a minute while the yard is watched, whether or not anybody is.
-  chore: (c) => c.do === "collect",
+  // The page collects once a minute while the yard is watched, whether or not anybody is; and, with
+  // its switch on, hands over each filled order itself, marked so (`auto`).
+  chore: (c) => c.do === "collect" || (c.do === "handOver" && c.auto === true),
   standing: (y) => ({ score: Math.floor((y.sold + y.paid) / MILLI), also: { tier: y.open.tier } }),
   // A model of each capstone the depot has taken in, for the member's camp.
   awards: (y) => capstonesMade(y).map((k) => `model-${k}`),

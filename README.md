@@ -819,7 +819,8 @@ The games on it now: `raid`, The Little Raid (`packages/raid`), `works`, the Wor
   told. A copy that does each at its tick is the state Leaf has, and the
   answer's check says so. With nobody in the room nothing is made for it.
 - A batch with a command that is not a chore (`Game.chore`: one the page
-  sends by itself, the town's `here` and the Works' `collect`) is the player
+  sends by itself, the town's `here`, the Works' `collect`, and a Works
+  hand-over its page marks as its own, `auto`) is the player
   doing something, done or refused, for their time (below).
   `GET /v1/game/people/{player}` answers `{ "id", "name", "games", "played",
 "afk" }`: for each game they stand in or have been in a second, `played`

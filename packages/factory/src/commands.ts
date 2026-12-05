@@ -35,6 +35,7 @@ import {
   type Fields,
   fieldsOf,
   gradeOf,
+  handOverOf,
   isRecord,
   itemAt,
   legOnWire,
@@ -51,6 +52,7 @@ import {
   whole,
   withWas,
   writeClearing,
+  writeHandOver,
   writeItem,
 } from "./fields.ts";
 import { isId, undo } from "./history.ts";
@@ -144,7 +146,8 @@ interface Carries {
   study: { readonly research: Goal };
   unstudy: { readonly research: Goal };
   swap: { readonly order: number };
-  handOver: { readonly order: number };
+  /** `auto`: sent by the page by itself (`Game.chore`); it does to the yard just what one not marked does. */
+  handOver: { readonly order: number; readonly auto?: true };
   /** How many tiers back the board draws new orders as: 0, the yard's own tier, up to `BOARD_BACK_MOST`. */
   boardBack: { readonly back: number };
   // Nothing: it pays the till in.
@@ -501,8 +504,8 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
   },
   handOver: {
     refused: "not_filled",
-    read: (v) => orderOf(v, "handOver"),
-    write: (a) => ({ order: a.order }),
+    read: handOverOf,
+    write: writeHandOver,
     act: (y, a, _coins, no) => {
       const order = y.board.find((o) => o.id === a.order);
       const pay = claim(y, a.order);
