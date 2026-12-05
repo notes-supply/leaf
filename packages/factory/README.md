@@ -329,7 +329,8 @@ a yard back.
   character is ever cut in two; a character holds 6 marks and 12 code points at most. One that
   cleans to nothing, or to its place's name, is none. It is cleaned as the command is read off the
   wire and again as it is kept, and the command's notes say it as kept (`{ kind: "named" }`), which
-  the page puts on its copy (`heardName`). Naming moves no Coins, changes nothing but the name,
+  the page puts on its copy (`hearNames`), but never on a place a command it sent later changed
+  again, so a place ends up called what Leaf last kept for it. Naming moves no Coins, changes nothing but the name,
   keeps no Undo entry (as saving and throwing away keep none), and is refused `no_blueprint` for a
   place with nothing in it. Two blueprints may have the same name. A blueprint's code is the same
   named or not.

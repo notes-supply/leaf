@@ -434,6 +434,149 @@ describe("the page's copy and Leaf's", () => {
   });
 });
 
+/** A command as the page writes it, on a yard whose place 0 keeps the belts and place 1 something too. */
+type Step = (code: string, y: F.Yard) => Record<string, unknown>;
+/** What the page may do to place 1 (and once to place 0), each by a name. */
+const STEPS: Record<string, Step> = {
+  "rename 1 Alpha": () => ({ do: "namePrint", slot: 1, name: "Alpha" }),
+  "rename 1 Beta": () => ({ do: "namePrint", slot: 1, name: "  Beta  " }),
+  "save 1": (_code, y) => ({ do: "saveBlueprint", slot: 1, tiles: belts(y) }),
+  "save 1 Gamma": (_code, y) => ({ do: "saveBlueprint", slot: 1, tiles: belts(y), name: "Gamma" }),
+  "paste 1": (code) => ({ do: "pasteBlueprint", slot: 1, code }),
+  "delete 1": () => ({ do: "deleteBlueprint", slot: 1 }),
+  "rename 0 Delta": () => ({ do: "namePrint", slot: 0, name: "Delta" }),
+};
+
+/** Each way to cut `n` commands, in order, into batches Leaf answers one after another: the sizes of each. */
+function cuts(n: number): number[][] {
+  if (n === 0) return [[]];
+  const out: number[][] = [];
+  for (let first = 1; first <= n; first++) for (const rest of cuts(n - first)) out.push([first, ...rest]);
+  return out;
+}
+
+/** The yard the runs start from, kept as text: the belts kept in place 0, and in place 1 as "Kept"; and the code of place 0's. */
+const started: { text: string; code: string }[] = [];
+function startText(): { text: string; code: string } {
+  const [made] = started;
+  if (made) return made;
+  const y = yard();
+  must(y, { do: "saveBlueprint", slot: 0, tiles: belts(y) });
+  must(y, { do: "saveBlueprint", slot: 1, tiles: belts(y), name: "Kept" });
+  const kept = {
+    text: F.encode(y),
+    code: F.blueprintCode(y.blueprints[0] ?? { pieces: new Uint8Array(), whole: false }) ?? "",
+  };
+  started.push(kept);
+  return kept;
+}
+
+/** The names of a yard's places. */
+const namesOf = (y: F.Yard): (string | null)[] => y.blueprints.map((b, slot) => (b ? F.printName(y, slot) : null));
+
+/**
+ * The page does each step to its copy at once, and Leaf the same off the wire; then Leaf's answers
+ * come back in batches cut as `cut` says, the commands not answered yet waiting. The page's copy is
+ * given each name wrong where it named a place last, as if it had cleaned a name its own way: Leaf's
+ * answers must put each right. Gives the copy's names and Leaf's.
+ */
+function played(steps: readonly string[], cut: readonly number[]): [(string | null)[], (string | null)[]] {
+  const [leaf, page] = [F.decode(startText().text, F.LAND), F.decode(startText().text, F.LAND)];
+  if (!leaf || !page) throw new Error("no copy");
+  const { code } = startText();
+  const sent: { command: F.Wired; answer: { notes: readonly F.News[] } | { refused: string } }[] = [];
+  for (const name of steps) {
+    const step = STEPS[name];
+    const command = step ? { ...step(code, page), tick: page.tick } : {};
+    const read = F.readCommand(command);
+    if (!read || "refused" in F.play(page, read)) continue;
+    const wire = F.writeCommand(read);
+    const done = F.play(leaf, F.readCommand(JSON.parse(JSON.stringify(wire))) ?? read);
+    sent.push({ command: wire, answer: "refused" in done ? { refused: done.refused } : { notes: done.notes } });
+  }
+  // Where the page named a place last, its copy has the name some other way than Leaf.
+  for (const [k, { command }] of sent.entries()) {
+    const slot = F.placeChanged(command);
+    const last = !sent.slice(k + 1).some((s) => F.placeChanged(s.command) === slot);
+    const print = page.blueprints[slot];
+    if (last && print && typeof command.name === "string" && command.name.trim() !== "")
+      page.blueprints[slot] = { ...print, name: "Not Leaf's" };
+  }
+  let at = 0;
+  for (const size of cut) {
+    F.hearNames(
+      page,
+      sent.slice(at, at + size),
+      sent.slice(at + size).map((s) => s.command),
+    );
+    at += size;
+  }
+  return [namesOf(page), namesOf(leaf)];
+}
+
+describe("the names the page's copy hears from Leaf", () => {
+  test("a rename answered after its place was kept over again names nothing there, however Leaf's answers are cut", () => {
+    // Renamed, then kept over with no name before the rename's answer came: the place is called by its place.
+    for (const cut of cuts(2)) {
+      const [page, leaf] = played(["rename 1 Alpha", "save 1"], cut);
+      expect([page, leaf[1]]).toEqual([leaf, "Blueprint 2"]);
+    }
+    // Heard as if nothing came after it, the rename would name the blueprint that took its place.
+    const y = yard();
+    must(y, { do: "saveBlueprint", slot: 1, tiles: belts(y) });
+    const rename = {
+      command: { do: "namePrint", slot: 1, name: "Alpha" },
+      answer: { notes: [{ kind: "named" as const, slot: 1, name: "Alpha" }] },
+    };
+    F.hearNames(y, [rename], [{ do: "saveBlueprint", slot: 1 }]);
+    expect(F.printName(y, 1)).toBe("Blueprint 2");
+    F.hearNames(y, [rename], []);
+    expect(F.printName(y, 1)).toBe("Alpha");
+  });
+
+  test("a rename then a paste, a rename then a throw away, and two renames end as Leaf keeps them", () => {
+    for (const steps of [
+      ["rename 1 Alpha", "paste 1"],
+      ["rename 1 Alpha", "delete 1"],
+      ["rename 1 Alpha", "rename 1 Beta"],
+      ["rename 1 Alpha", "save 1 Gamma"],
+      ["save 1", "rename 1 Alpha"],
+      ["rename 1 Alpha", "rename 0 Delta", "save 1"],
+    ])
+      for (const cut of cuts(steps.length)) {
+        const [page, leaf] = played(steps, cut);
+        expect(page).toEqual(leaf);
+      }
+  });
+
+  test("every run of up to three of them, its answers cut every way, leaves each place called what Leaf last kept", () => {
+    const names = Object.keys(STEPS);
+    const runs: string[][] = [[]];
+    for (let n = 0; n < 3; n++)
+      for (const run of runs.filter((r) => r.length === n)) for (const name of names) runs.push([...run, name]);
+    let tried = 0;
+    for (const run of runs)
+      for (const cut of cuts(run.length)) {
+        const [page, leaf] = played(run, cut);
+        expect({ run, cut, page }).toEqual({ run, cut, page: leaf });
+        tried++;
+      }
+    expect(tried).toBeGreaterThan(1000);
+  }, 60_000);
+
+  test("an answer Leaf refused names nothing: the page takes Leaf's yard for it instead", () => {
+    const y = yard();
+    must(y, { do: "saveBlueprint", slot: 1, tiles: belts(y), name: "Mine" });
+    F.hearNames(y, [{ command: { do: "namePrint", slot: 1, name: "Other" }, answer: { refused: "no_blueprint" } }], []);
+    expect(F.printName(y, 1)).toBe("Mine");
+    expect([
+      F.placeChanged({ do: "placeBlueprint", slot: 1 }),
+      F.placeChanged({ do: "build" }),
+      F.placeChanged({ do: "deleteBlueprint", slot: 4 }),
+    ]).toEqual([-1, -1, 4]);
+  });
+});
+
 describe("what a visitor is given", () => {
   test("the yard with every blueprint called by its place, kept as a yard with no names is", () => {
     const y = yard();
@@ -457,6 +600,12 @@ describe("what a visitor is given", () => {
       { do: "saveYard", slot: 2, name: "Secret too" },
       { do: "namePrint", slot: 1, name: "Still secret" },
       { do: "namePrint", slot: 2, name: "" },
+      // Renamed, then kept over, pasted over and thrown away: the same commands the page hears names for.
+      { do: "namePrint", slot: 2, name: "Secret again" },
+      { do: "saveBlueprint", slot: 2, tiles: belts(y) },
+      { do: "saveYard", slot: 3, name: "Secret three" },
+      { do: "namePrint", slot: 3, name: "Secret four" },
+      { do: "deleteBlueprint", slot: 3 },
     ];
     for (const raw of commands) {
       const c = F.FACTORY.command({ tick: y.tick, id: `c-${y.rev}`, ...raw });

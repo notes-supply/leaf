@@ -6,7 +6,7 @@
  * cancels; putting anything else in hand cancels too. A field takes no more characters than a name
  * may have (the rules' `PRINT_NAMES.most`, counted as a player counts them), and says how many are
  * left once only a few are. What is kept is what the rules clean it to, on the copy and on Leaf
- * (`namePrint`), and the page shows the name Leaf answers with (`heardName`, in `yard.ts`). A name is
+ * (`namePrint`), and the page shows the name Leaf answers with (`hearNames`, in `yard.ts`). A name is
  * only ever set as text. What is typed in a field is the field's, never the Works' keys (`typing`,
  * in `input.ts`). A visit names nothing: it holds no blueprint, there is no Rename, and `doNow`
  * refuses.
@@ -44,8 +44,16 @@ interface Renaming {
   readonly why: HTMLElement;
 }
 
+/** Save's field while Save asks where: what holds it, the field, and its box on the line with the line's words before it. */
+interface Saving {
+  readonly life: Scope;
+  readonly field: Field;
+  readonly box: HTMLElement;
+  readonly words: HTMLElement;
+}
+
 /** What is up: a blueprint being named in place, and Save's field, each with what holds it. */
-const up: { renaming: Renaming | null; saving: { readonly life: Scope; readonly field: Field } | null } = {
+const up: { renaming: Renaming | null; saving: Saving | null } = {
   renaming: null,
   saving: null,
 };
@@ -164,10 +172,14 @@ function placeholder(): string {
   return empty === undefined ? "Give it a name" : defaultName(empty);
 }
 
-/** Save's field, while Save or Save yard asks where: one for as long as it asks. Enter keeps it in the first empty place. */
-function saveField(): Field {
+/**
+ * Save's field and its box, while Save or Save yard asks where: one of each for as long as it asks,
+ * so the field is never moved out of the line before `keepTyping` sees it has the focus. Enter keeps
+ * it in the first empty place.
+ */
+function saving(): Saving {
   const s = up.saving;
-  if (s && !s.life.closed) return s.field;
+  if (s && !s.life.closed) return s;
   const life = handSession().child();
   const field = nameField(life, "", placeholder(), {
     enter: () => {
@@ -182,8 +194,10 @@ function saveField(): Field {
       toolHooks.changed();
     },
   });
-  up.saving = { life, field };
-  return field;
+  const words = el("span");
+  const made = { life, field, words, box: el("span", "say saving", {}, words, field.input, field.left) };
+  up.saving = made;
+  return made;
 }
 
 /** The name typed in Save's field, as the rules keep it, for what Save keeps: none for nothing typed. */
@@ -205,15 +219,11 @@ export function lineHead(line: { readonly text: string; readonly bad: boolean })
     return r.box;
   }
   if (!S.saving) return el("span", line.bad ? "say bad" : "say", { text: line.text });
-  const field = saveField();
-  return el(
-    "span",
-    `say saving${line.bad ? " bad" : ""}`,
-    {},
-    el("span", "", { text: line.text }),
-    field.input,
-    field.left,
-  );
+  // The same box, its words told again: the field in it stays where it is.
+  const s = saving();
+  s.words.textContent = line.text;
+  s.box.className = `say saving${line.bad ? " bad" : ""}`;
+  return s.box;
 }
 
 /**
