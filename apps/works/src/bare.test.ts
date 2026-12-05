@@ -82,11 +82,11 @@ const click = (canvas: EventTarget, x: number, y: number, how: "left" | "right" 
 
 const bareOn = (body: Part): boolean => body.className.split(" ").includes("bare");
 
-/** A yard with a belt on it, opened, with nothing in hand and the mouse not over it. */
+/** A yard with two belts on it, opened, with nothing in hand and the mouse not over it. */
 async function yardWithBelt(): Promise<FakeLeaf> {
   const y = create({ seed: 5, tier: 3 });
   y.at = ctx().now;
-  build(y, BELT, ...xy(-6, -5), 0, Infinity);
+  for (const dx of [-6, -5]) build(y, BELT, ...xy(dx, -5), 0, Infinity);
   const fake = await opened(y, 1000);
   S.finger = false;
   setTool(null);
@@ -144,6 +144,19 @@ describe("hiding the interface", () => {
     click(canvas, ...xy(-6, -5));
     expect([isBare(), deck.open]).toEqual([false, null]);
     expect(S.world.kind[at(S.world, ...xy(-6, -5))]).not.toBe(NONE);
+  });
+
+  test("a press already taking pieces away goes no further once the interface is hidden", async () => {
+    await yardWithBelt();
+    const { canvas } = page();
+    // The right button held over bare ground, then H, then dragged over the two belts.
+    on(canvas, "pointerdown", ...xy(-7, -5), "right");
+    key("KeyH", "h");
+    on(canvas, "pointermove", ...xy(-6, -5), "right");
+    on(canvas, "pointermove", ...xy(-5, -5), "right");
+    on(canvas, "pointerup", ...xy(-5, -5), "right");
+    expect([-6, -5].map((dx) => S.world.kind[at(S.world, ...xy(dx, -5))])).toEqual([BELT, BELT]);
+    expect(isBare()).toBe(true);
   });
 
   test("while hidden, a finger kept on a piece opens no card; lifted, it brings the interface back", async () => {

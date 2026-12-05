@@ -23,6 +23,9 @@ const put = { away: false };
 /** Whether the interface is put away. */
 export const isBare = (): boolean => put.away;
 
+/** What hiding the interface asks of the rest of the screen: every press on the yard let go of (`input.ts`), so none goes on acting. */
+export const bareHooks: { hidden: () => void } = { hidden: () => {} };
+
 /** The page's body, and what has the keyboard: neither where there is no page, as in most tests. */
 function page(): { body: HTMLElement | undefined; focused: Element | null } {
   if (typeof document === "undefined" || typeof HTMLElement === "undefined") return { body: undefined, focused: null };
@@ -35,6 +38,7 @@ export function setBare(away: boolean): void {
   put.away = away;
   const { body, focused } = page();
   if (away) {
+    bareHooks.hidden();
     setTool(null);
     closeCards();
     // Nothing hidden keeps the keyboard: a key goes to the yard, not to a button nobody can see.

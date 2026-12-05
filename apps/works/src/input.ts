@@ -22,7 +22,7 @@ import { LONG_PRESS } from "@sequoia-leaf/kit/press.ts";
 import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import { unlock } from "@sequoia-leaf/kit/sound.ts";
 
-import { isBare, toggleBare, unbare } from "./bare.ts";
+import { bareHooks, isBare, toggleBare, unbare } from "./bare.ts";
 import { holdView, pan, track, zoom } from "./camera.ts";
 import { callerAt } from "./events.ts";
 import { stepOthers } from "./figure/others.ts";
@@ -390,6 +390,8 @@ function mouseAt(e: PointerEvent, d: Down | undefined): { x: number; y: number }
 
 export function initInput(canvas: InputSurface): void {
   const life = scope();
+  // The interface put away, a press already on the yard (the right button taking pieces away) goes no further.
+  bareHooks.hidden = dropPresses;
   life.on(document, "pointerdown", () => unlock(), { capture: true });
 
   // A press on the yard is read here: the cards do not put themselves away for it.
@@ -503,6 +505,11 @@ export function letGo(): void {
   held.clear();
   // A walk asked for by a tap stops too, as the keys held do.
   halt();
+  dropPresses();
+}
+
+/** Lets go of every press on the yard: each is lost, and does nothing more, and the drag the hand held for one ends. */
+function dropPresses(): void {
   for (const d of downs.values()) d.hold.close();
   downs.clear();
   pinch = null;
