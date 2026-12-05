@@ -14,6 +14,7 @@ page (`apps/works`) holds a copy and draws it; the town reads its standing's wor
 | what a kind of piece is and how it plays (and adding one)                    | `src/kinds/<kind>.ts`, numbered in `src/kinds/list.ts`; `src/kinds/kind.ts`      |
 | how a name becomes a number; what is open once some goals are done; `locked` | `src/tables.ts`                                                                  |
 | what a yard holds, and its side tables                                       | `src/yard.ts`, then `src/land.ts`                                                |
+| a land and its plots: tiles, steps, edges shared; the guild land's rows      | `src/land.ts`, then `src/content/plots.ts` and `src/content/rings/`              |
 | a piece of more than one tile: its tiles, its ports, where it may stand      | `src/sizes.ts`, `src/kinds/ports.ts`, `src/footprint.ts`                         |
 | one tick                                                                     | `src/tick.ts`, `src/wire.ts` (who hands to whom, the kit), `src/power.ts`        |
 | building, raising, removing, turning, setting pieces, plots                  | `src/build.ts`; many pieces at once: `src/pieces.ts`; colours: `src/lines.ts`    |
@@ -141,14 +142,33 @@ built, bought and used, worked out from the goals done (`openOf`) and never kept
 
 ## The land
 
-The land is the plots table (`content/plots.ts`, the plots themselves in `content/rings/`): plots of 16
-tiles by 12 in rings round the yard plot, each drawn as rows of letters, and the map as large as the
-plots reach (`landFrom`). The first ring is the yard and the eight round it, bought with Coins alone.
-The second ring (16 plots) and the third (24) are put up for sale by tier 4's commission, and the
-fourth (32) by tier 6's: 81 plots, nine by nine, 144 tiles by 108. A plot past the first ring is
-cleared with goods first (`clearing.ts`, sized in line-hours of a grade III machine by its ring: 0.5,
-1.5 and 4.5), and then bought. It must touch land the yard owns, and each one of them owned makes every
-one still to buy 8% dearer (`RISE`, `plotPrice`). Most of the salvage is in the fourth ring: 125 of the
+Every land is made one way (`landOf`, in `src/land.ts`), from its parts: its ground tile by tile,
+which plot each tile is on, and for each plot what is not worked out from its tiles (its id, name,
+price, ring, step and clearing). A plot is a set of tiles in any shape. Its number is its place in its
+land's list, and it is kept and named on the wire by its id on that land (`plotNamed`, `plotName`);
+its tile count, the box round its tiles (for the camera and the labels) and which plots share an edge
+of a tile with it (`Land.touch`, `touching`) are worked out from the tiles, and a land with a plot of
+no tiles, a tile on a plot it does not list or two plots of one id is no land. `test/plots.test.ts`
+holds a land of an L, a plot with a hole and a plot meeting the rest at a corner to all of it.
+
+Goals open the land a step at a time (`Unlocks.land`, the highest step open in `Open.land`), and a plot
+is for sale once its step is open and it shares an edge with a plot the yard owns: a corner is not an
+edge. The guild land's steps: 0 the yard plot, 1 Long Meadow, 2 the Clay Bank, Stream Bend and the Old
+Quarry, 3 Resin Grove, 4 Windfall Hollow, the Far Seam and the Millpond, 5 the second and third rings, 6
+the fourth.
+
+The guild land is the plots table (`content/plots.ts`, the plots themselves in `content/rings/`):
+plots of 16 tiles by 12 in rings round the yard plot, each drawn as rows of letters and given its step,
+and the map as large as the plots reach, put into a land's parts by `landFrom`. The first ring is the
+yard and the eight round it, bought with Coins alone. The second ring (16 plots) and the third (24)
+are put up for sale by tier 4's commission, and the fourth (32) by tier 6's: 81 plots, nine by nine, 144
+tiles by 108. A plot past the first ring is cleared with goods first (`clearing.ts`, sized in
+line-hours of a grade III machine by its ring: 0.5, 1.5 and 4.5), and then bought. Each plot of ring 2
+or further owned makes every one still to buy 8% dearer (`RISE`, `plotPrice`).
+
+The check mixes the plots a yard owns and clears by `Plotted.checkedAs`: a plot's place, but for the
+guild land's first ring, which keeps the numbers one table shared by every land gave it before a plot
+was numbered by its land (`CHECKED_FIRST`), so every yard kept since has the check it had. Most of the salvage is in the fourth ring: 125 of the
 land's 243 tiles, on five plots spread round it. No plot's clearing asks for goods made of the salvage or
 star crystal that lie in it, the scarce things it is bought for. Other things that lie in a plot may be in
 its goods (The Narrows' oil is made of resin, and nearly every good of tiers 6 and 7 of tar), and
@@ -242,7 +262,7 @@ not unlocked is refused with the grade and kind.
 
 `content/nodes.ts` and `content/research.ts` are two tables; `tables.ts` numbers them as one list of
 goals, the nodes first. Each wants a tally (things delivered, or folios studied), may need other goals
-done first, and unlocks an `Unlocks`: kinds, grades, recipes, plots for sale, tools, blueprints and
+done first, and unlocks an `Unlocks`: kinds, grades, recipes, a step of the land, tools, blueprints and
 their size, cart stops, a crate's size, a pylon's reach, the depot's power, a tunnel's span, what each
 plot's ground clears of smog, the hours the yard runs unwatched, the board and its hooks, and whether
 the page may hand orders over by itself. Where two give a number the larger holds. A recipe
@@ -595,8 +615,7 @@ it, exactly over each set of windows where its beat divides 100, and its share o
 does not. It is not dealt by what its plots have made so far, which other machines add to: a row of
 machines finishing together would keep one across a border giving one side everything.
 
-Smog is kept by the plot's name. A plot the plots table does not name (a land a test puts together)
-keeps none, and is given none.
+Smog is kept by the plot's id on its land.
 
 A machine is slowed by the plot its own tile is on (its middle, or the middle's top left), even one
 whose smog is split: it works at one pace, that of the plot its card names.

@@ -16,7 +16,7 @@ import {
   kind,
   LAND,
   locked,
-  plot,
+  plotOn,
   plotPrice,
   plotState,
   PYLON,
@@ -42,7 +42,7 @@ useFakeLeaf();
 const STILL = kind("still");
 const CRACKER = kind("cracker");
 const POWERHOUSE = kind("powerhouse");
-const WORKINGS = plot("workings");
+const WORKINGS = plotOn(LAND, "workings");
 
 /** A yard with all of tier 6 known that owns today's nine plots and The Old Workings, with a mouse. */
 function workings(): Yard {

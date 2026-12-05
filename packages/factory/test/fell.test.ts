@@ -45,7 +45,7 @@ function everywhere(): F.Yard {
   for (let more = true; more;) {
     more = false;
     for (const p of y.land.plots)
-      if (firstRing(p) && !y.plots.includes(p.plot) && !("refused" in give(y, buying(y, F.plotName(p.plot)))))
+      if (firstRing(p) && !y.plots.includes(p.plot) && !("refused" in give(y, buying(y, F.plotName(F.LAND, p.plot)))))
         more = true;
   }
   return y;

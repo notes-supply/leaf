@@ -16,7 +16,6 @@ import { OWN } from "../src/sizes.ts";
 
 export const itemOf = (n: number): string | null => (F.isItem(n) ? F.itemName(n) : null);
 const goalOf = (g: number): string => F.GOALS[g]?.id ?? `goal ${g}`;
-const plotOf = (p: F.Plot): string => F.plotName(p);
 const byName = ([a]: readonly [string, number], [b]: readonly [string, number]): number => (a < b ? -1 : 1);
 /** A count of each thing, by name, in the names' order: none of what there is none of. */
 export const tallied = (c: F.Counts): [string, number][] =>
@@ -124,14 +123,17 @@ export function material(y: F.Yard): Material {
     told: y.told,
     depot: tallied(y.depot),
     seen: { tick: y.seen.tick, till: y.seen.till, depot: tallied(y.seen.depot) },
-    plots: y.plots.map(plotOf),
-    cleared: y.cleared.map(plotOf),
-    clearing: c && { plot: plotOf(c.plot), start: c.start, want: tallied(c.want), filled: tallied(c.filled) },
+    plots: y.plots.map((p) => F.plotName(y.land, p)),
+    cleared: y.cleared.map((p) => F.plotName(y.land, p)),
+    clearing: c && {
+      plot: F.plotName(y.land, c.plot),
+      start: c.start,
+      want: tallied(c.want),
+      filled: tallied(c.filled),
+    },
     begun: y.begun,
     smog: y.land.plots.flatMap((p, n) =>
-      (y.smog.level[n] ?? 0) > 0 || (y.smog.made[n] ?? 0) > 0
-        ? [[plotOf(p.plot), y.smog.level[n], y.smog.made[n]]]
-        : [],
+      (y.smog.level[n] ?? 0) > 0 || (y.smog.made[n] ?? 0) > 0 ? [[p.id, y.smog.level[n], y.smog.made[n]]] : [],
     ),
     felled: y.land.trees.flatMap((tiles, t) => (y.felled[t] === 1 ? [placeOf(y, tiles[0] ?? 0)] : [])),
     spare: F.ALL_KINDS.flatMap((k) => ((y.spare[k] ?? 0) > 0 ? [[F.kindName(k), y.spare[k]]] : [])),

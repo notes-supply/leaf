@@ -20,14 +20,13 @@ import * as F from "../src/index.ts";
  * (growers, chargers and pads make none; the breakers and stills of their folio lines, copper, pitch,
  * spirit and creosote do).
  */
-export const SMOG_FROM: Readonly<
-  Record<number, { readonly plot: F.PlotName; readonly lost?: readonly [number, number] }>
-> = {
-  5: { plot: "workings", lost: [0, 0] },
-  6: { plot: "workings", lost: [5, 30] },
-  7: { plot: "workings" },
-  8: { plot: "workings" },
-};
+export const SMOG_FROM: Readonly<Record<number, { readonly plot: string; readonly lost?: readonly [number, number] }>> =
+  {
+    5: { plot: "workings", lost: [0, 0] },
+    6: { plot: "workings", lost: [5, 30] },
+    7: { plot: "workings" },
+    8: { plot: "workings" },
+  };
 
 /** What grade III lines making each thing at so many a minute make of smog a minute. */
 export function linesSmog(rates: readonly (readonly [F.Item, number])[]): number {
@@ -73,7 +72,7 @@ export function smogFigure(
   const at = SMOG_FROM[tier];
   if (!at) return null;
   const y = F.create({ tier });
-  const plot = F.plot(at.plot);
+  const plot = F.plotOn(F.LAND, at.plot);
   // What the ground clears is what the research of the tiers below has raised it to (`Open.ground`).
   const clears = F.clearsAt(y, F.standingOn(y, plot));
   const study = linesSmog(folios.map((k) => [k, rate]));

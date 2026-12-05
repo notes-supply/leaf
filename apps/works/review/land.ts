@@ -38,9 +38,8 @@ start.plots.splice(0, start.plots.length, ...land.plots.slice(0, own).map((p) =>
 start.till = 1_000_000_000 * MILLI;
 const made = generate(land, Number(params.get("pieces") ?? 1000), 1, () => undefined, start);
 for (let k = 0; k < 3000; k++) step(made.y);
-// Every plot open, the tests' rings too (the rules' table has room for today's plots alone), after
-// the goals the generator did opened what they open.
-made.y.open = { ...made.y.open, plots: new Uint8Array(land.plots.length).fill(1) };
+// Every plot open, the tests' rings too, after the goals the generator did opened what they open.
+made.y.open = { ...made.y.open, land: Math.max(...land.plots.map((p) => p.step)) };
 S.world = made.y;
 S.alone = true;
 fromLeaf({ coins: 1_000_000_000, leaf: 0, version: 0 });

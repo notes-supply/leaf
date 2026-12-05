@@ -8,7 +8,7 @@
  */
 import { expect, test } from "bun:test";
 
-import { ALL_ITEMS, at, BELT, build, create, plot, type Yard } from "@sequoia-leaf/factory";
+import { ALL_ITEMS, at, BELT, build, create, LAND, plotOn, type Yard } from "@sequoia-leaf/factory";
 import { xy } from "@sequoia-leaf/factory/test/near.ts";
 import { Deck } from "@sequoia-leaf/kit/card.ts";
 import { el, pressedTwice } from "@sequoia-leaf/kit/dom.ts";
@@ -161,7 +161,7 @@ class Part extends EventTarget {
 
 test("Buy on a plot's card, pressed once, asks again after the card follows what lies in its ground and comes back", async () => {
   await opened(yardAt(3), 1_000);
-  const ref = plotRef(plot("meadow"));
+  const ref = plotRef(plotOn(LAND, "meadow"));
   const print = printOf(ref);
   if (print?.card !== "plot") throw new Error("no plot card");
   // Its card, drawn once on a page that holds nothing.
@@ -192,7 +192,7 @@ test("Buy on a plot's card, pressed once, asks again after the card follows what
 
 test("Buy drawn short buys nothing, even with the last Coin come in while it is pressed: it says why", async () => {
   await opened(yardAt(3), 0);
-  const meadow = plot("meadow");
+  const meadow = plotOn(LAND, "meadow");
   const print = printOf(plotRef(meadow));
   if (print?.card !== "plot") throw new Error("no plot card");
   expect(print.short).toBeGreaterThan(0);

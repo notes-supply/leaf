@@ -348,7 +348,7 @@ export function installHandles(p: Page): void {
       zoom(by, window.innerWidth / 2, window.innerHeight / 2);
     },
     plot(id) {
-      const plot = plotNamed(id);
+      const plot = plotNamed(S.world.land, id);
       return plot !== null && buyLand(plot, plotPrice(S.world, plot));
     },
     taught(ids) {

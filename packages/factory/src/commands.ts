@@ -55,6 +55,7 @@ import {
 } from "./fields.ts";
 import { isId, undo } from "./history.ts";
 import { RULES } from "./kinds/list.ts";
+import { isPlotId, plotNamed } from "./land.ts";
 import { paint } from "./lines.ts";
 import {
   BOARD_BACK_MOST,
@@ -87,8 +88,6 @@ import {
   kindNamed,
   type Lock,
   type Plot,
-  plotName,
-  plotNamed,
   TINTS,
 } from "./tables.ts";
 import { placeYard } from "./whole.ts";
@@ -123,15 +122,15 @@ interface Carries extends SorterCarries, PrintCarries {
   wayIn: At & { readonly way: number; readonly on: boolean };
   mouth: At & { readonly dir: Dir; readonly open: boolean };
   /** At the price the player was shown: refused if it is not the price now. */
-  buyPlot: { readonly plot: Plot; readonly price: number };
+  buyPlot: { readonly plot: string; readonly price: number };
   /**
    * Takes on clearing a plot; hands the clearing over once it has all it wants; or stops it
    * (`clearing.ts`): each of the last two by the clearing's plot and the number it was begun as,
    * refused if that is not the clearing being done.
    */
-  clearPlot: { readonly plot: Plot };
-  handClearing: { readonly plot: Plot; readonly start: string };
-  stopClearing: { readonly plot: Plot; readonly start: string };
+  clearPlot: { readonly plot: string };
+  handClearing: { readonly plot: string; readonly start: string };
+  stopClearing: { readonly plot: string; readonly start: string };
   /** Any tile of the redwood, and the price the player was shown. */
   fell: At & { readonly price: number };
   take: { readonly node: Goal };
@@ -185,6 +184,12 @@ export interface Spec<D extends Name> {
 }
 
 const needs = (lock: Lock) => (): Lock | null => lock;
+
+/** Does `f` to the plot of the yard's land a command names by its id: refused where the land has none. */
+function onPlot(y: Yard, id: string, no: (why: string) => Turned, f: (p: Plot) => Did): Did {
+  const p = plotNamed(y.land, id);
+  return p === null ? no("There is no such plot") : f(p);
+}
 
 /** Every command, by its name. */
 export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
@@ -385,39 +390,35 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
   },
   buyPlot: {
     refused: "plot_not_for_sale",
-    read: (v, f) => {
-      const p = plotNamed(v.plot);
-      return p === null || f.price === null ? null : { do: "buyPlot", plot: p, price: f.price };
-    },
-    write: (a) => ({ plot: plotName(a.plot), price: a.price }),
-    act: (y, a, coins, no) => {
-      const did = buyPlot(y, a.plot, a.price, coins);
-      if (!did.ok) return no(did.why);
-      return done(priced(y, did.cost, REASON.buyPlot), [
-        { kind: LOGGED.worksPlot, data: { plot: plotName(a.plot), price: did.cost } },
-      ]);
-    },
+    read: (v, f) => (isPlotId(v.plot) && f.price !== null ? { do: "buyPlot", plot: v.plot, price: f.price } : null),
+    write: (a) => ({ plot: a.plot, price: a.price }),
+    act: (y, a, coins, no) =>
+      onPlot(y, a.plot, no, (p) => {
+        const did = buyPlot(y, p, a.price, coins);
+        if (!did.ok) return no(did.why);
+        return done(priced(y, did.cost, REASON.buyPlot), [
+          { kind: LOGGED.worksPlot, data: { plot: a.plot, price: did.cost } },
+        ]);
+      }),
   },
   clearPlot: {
     refused: "cannot_clear",
-    read: (v) => {
-      const p = plotNamed(v.plot);
-      return p === null ? null : { do: "clearPlot", plot: p };
-    },
-    write: (a) => ({ plot: plotName(a.plot) }),
-    act: (y, a, _coins, no, id) => doneUnless(clearRefusal(y, a.plot), no, () => takeClearing(y, a.plot, id)),
+    read: (v) => (isPlotId(v.plot) ? { do: "clearPlot", plot: v.plot } : null),
+    write: (a) => ({ plot: a.plot }),
+    act: (y, a, _coins, no, id) =>
+      onPlot(y, a.plot, no, (p) => doneUnless(clearRefusal(y, p), no, () => takeClearing(y, p, id))),
   },
   handClearing: {
     refused: "not_cleared",
     read: oneClearing("handClearing"),
     write: writeClearing,
-    act: (y, a, _coins, no) => doneUnless(handClearing(y, a.plot, a.start), no),
+    act: (y, a, _coins, no) => onPlot(y, a.plot, no, (p) => doneUnless(handClearing(y, p, a.start), no)),
   },
   stopClearing: {
     refused: "not_clearing",
     read: oneClearing("stopClearing"),
     write: writeClearing,
-    act: (y, a, _coins, no) => doneUnless(stopClearing(y, a.plot, a.start), no),
+    act: (y, a, _coins, no) => onPlot(y, a.plot, no, (p) => doneUnless(stopClearing(y, p, a.start), no)),
   },
   fell: {
     refused: "cannot_fell",

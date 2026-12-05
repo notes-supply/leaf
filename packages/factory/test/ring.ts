@@ -1,9 +1,10 @@
 /**
  * A throwaway ring of plots round the guild's land, as the land will grow: the plots one further
  * from the yard than any the plots table has (forty round today's nine by nine), each a plot of the
- * plots table's size with deadfall, a pool and a redwood standing where a yard might build. They are
- * added to the plots table (`RINGED_IDS`) and the land is put together from all of them (`RINGED`),
- * as the land is. The land of tier 5, seven plots by seven, is the guild's first three rings (`SEVEN`).
+ * plots table's size with deadfall, a pool and a redwood standing where a yard might build, put up
+ * for sale a step after the last. The land is put together from the plots table and them (`RINGED`),
+ * as the guild land is. The land of tier 5, seven plots by seven, is the guild's first three rings
+ * (`SEVEN`).
  */
 import * as F from "../src/index.ts";
 import { must } from "./yards.ts";
@@ -40,25 +41,23 @@ function rows(n: number): string[] {
 }
 
 /** The plots of a ring `out` plots from the yard, numbered on from `from`, as the plots table has its own. */
-const ringOf = (out: number, from: number): readonly F.PlotInfo<string>[] =>
+const ringOf = (out: number, from: number): readonly F.PlotInfo[] =>
   around(out).map(([col, row], k) => ({
     id: `ring-${col}-${row}`,
     name: `Ring plot ${from + k + 1}`,
     col,
     row,
+    step: 1 + Math.max(...F.PLOTS.map((p) => p.step)),
     price: 1_000_000,
     why: "A plot of a ring added for a test.",
     rows: rows(from + k),
   }));
 
 /** The ring's plots, as the plots table has its own. */
-export const RING: readonly F.PlotInfo<string>[] = ringOf(OUT, 0);
-
-/** The plots table with the ring added at its end. */
-export const RINGED_IDS: readonly string[] = [...F.PLOT_IDS, ...RING.map((p) => p.id)];
+export const RING: readonly F.PlotInfo[] = ringOf(OUT, 0);
 
 /** The guild's land with the ring round it. */
-export const RINGED: F.Land = F.landFrom([...F.PLOTS, ...RING], RINGED_IDS);
+export const RINGED: F.Land = F.landFrom([...F.PLOTS, ...RING]);
 
 /** The land of tier 5, and the guild's until the fourth ring: forty-nine plots, seven by seven. */
 export const SEVEN: F.Land = F.landFrom(F.PLOTS.filter((p) => Math.max(Math.abs(p.col), Math.abs(p.row)) <= 3));
@@ -87,7 +86,7 @@ export function outward(): F.Yard {
  */
 export function smogAcross(): F.Yard {
   const y = F.create({ seed: 7, tier: 6 });
-  must(y, { do: "buyPlot", plot: "meadow", price: F.plotPrice(y, F.plot("meadow")) });
+  must(y, { do: "buyPlot", plot: "meadow", price: F.plotPrice(y, F.plotOn(F.LAND, "meadow")) });
   y.till = 1_000_000 * F.MILLI;
   // From the yard plot's corner: its bottom row and the meadow's top row are clear ground there.
   const [x0, z0] = y.land.origin;
@@ -102,7 +101,7 @@ export function smogAcross(): F.Yard {
   for (let k = 0; k < y.open.crate; k++) F.put(y.holders, source, F.item("salvage"));
   F.setLevel(
     y,
-    y.land.plots.findIndex((p) => p.plot === F.plot("yard")),
+    y.land.plots.findIndex((p) => p.plot === F.plotOn(F.LAND, "yard")),
     1500,
   );
   for (let t = 0; t < 680; t++) F.step(y);

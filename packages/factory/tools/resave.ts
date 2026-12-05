@@ -78,7 +78,7 @@ function losses(raw: Rec, first: F.Yard): string[] {
   const till = typeof raw.till === "number" ? raw.till : 0;
   // The first design kept its till in whole Coins.
   const paid = first.till - (raw.v === 3 ? Math.floor(till * F.MILLI) : till);
-  const owned = new Set<string>(first.plots.map(F.plotName));
+  const owned = new Set<string>(first.plots.map((p) => F.plotName(F.LAND, p)));
   const dropped = (Array.isArray(raw.plots) ? raw.plots : []).filter((n) => typeof n !== "string" || !owned.has(n));
   const felled = count(raw.felled) - first.felled.filter((f) => f === 1).length;
   const plans = count(raw.blueprints) - first.blueprints.filter((b) => b !== null).length;

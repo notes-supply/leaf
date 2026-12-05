@@ -1,24 +1,42 @@
 /**
  * The ground a yard stands on, tile by tile: what lies in it, where the stream runs, where the
  * redwoods stand, which plot each tile is on. A land is read-only and shared by every yard on it.
- * The guild's land is put together from the plots table; any other size can be made with `landOf`.
+ *
+ * Every land is made one way (`landOf`), from its parts: its ground tile by tile, which plot each
+ * tile is on, and for each plot what is not worked out from its tiles. A plot is a set of tiles in
+ * any shape, and its number is its place in its land's list; its tile count, the box round it and
+ * which plots share an edge with it are worked out from the tiles. The guild land is the plots table's
+ * rows of letters put into those parts (`landFrom`).
  */
-import { PLOT_H, PLOT_IDS, PLOT_W, type PlotInfo, PLOTS, RISE } from "./content/plots.ts";
-import { isPlotOf, itemNamed, NONE, type Plot, plot, type Tile } from "./tables.ts";
+import type { Wants } from "./content/items.ts";
+import { CHECKED_FIRST, PLOT_H, PLOT_W, type PlotInfo, PLOTS, RISE } from "./content/plots.ts";
+import { countsOf, isPlot, itemNamed, NONE, type Plot, type Tile } from "./tables.ts";
 
-/** A plot as it lies on a land: its number, its corner and size in tiles, and its price. */
+/** A plot as it lies on a land: its number, its name, its price and what opens it, its tiles and the box round them. */
 export interface Plotted {
+  /** Its number: its place in its land's `plots`, which `Land.plot` gives for each of its tiles. */
   readonly plot: Plot;
+  /** What a yard keeps it by and the wire names it by ("meadow"): unique on its land. */
+  readonly id: string;
   readonly name: string;
   readonly why: string;
   /** Its base price (`PlotInfo.price`): what it costs is `plotPrice`'s to say. */
   readonly price: number;
-  /** How many plots it is from the yard plot, the larger of across and down: 0 for the yard itself. */
+  /** How many rings it is from the yard plot: 0 for the yard itself. A plot rises in price by it (`RISE`). */
   readonly ring: number;
+  /** The step of the land that puts it up for sale (`Open.land`, `PlotInfo.step`): 0 for the yard plot. */
+  readonly step: number;
+  /** What it asks to have delivered before it is bought (`clearing.ts`), by thing; null where Coins alone buy it. */
+  readonly clearing: Float64Array | null;
+  /** How many tiles it has. */
+  readonly tiles: number;
+  /** The box round its tiles, for the camera and the labels: its north-west corner and its size. */
   readonly x: number;
   readonly y: number;
   readonly w: number;
   readonly h: number;
+  /** The number the check mixes it in by where a yard owns or clears it: its place, but on the guild land's first ring (`CHECKED_FIRST`). */
+  readonly checkedAs: number;
 }
 
 export interface Land {
@@ -40,9 +58,11 @@ export interface Land {
   readonly tree: Int32Array;
   /** Each redwood's tiles, two by two where they can be, from its north-west corner. */
   readonly trees: readonly (readonly number[])[];
-  /** Which plot each tile is on, as a place in `plots`, or `NONE`. */
+  /** Which plot each tile is on, as its number (a place in `plots`), or `NONE`. */
   readonly plot: Uint8Array;
   readonly plots: readonly Plotted[];
+  /** For each plot, by its number, the plots that share an edge of a tile with it, in their order on the land. */
+  readonly touch: readonly (readonly Plot[])[];
   /** The middle tile of the depot, which is three tiles square. */
   readonly depot: readonly [number, number];
   /**
@@ -56,23 +76,129 @@ export interface Land {
   readonly step: readonly [number, number, number, number];
 }
 
-/** The parts a land is made from, with `trunk` 1 on each tile a redwood grows on (and `ford` none if not given); the rest is worked out. */
-export type LandParts = Omit<Land, "edge" | "step" | "tree" | "trees" | "origin" | "ford"> & {
-  readonly trunk: Uint8Array;
-  readonly ford?: Uint8Array;
-};
+/** A plot as a land's parts give it: what is not worked out from its tiles. Its number is its place in the list. */
+export interface PlotParts {
+  readonly id: string;
+  readonly name: string;
+  readonly why: string;
+  readonly price: number;
+  readonly ring: number;
+  readonly step: number;
+  readonly clearing?: Wants;
+  /** Only where it is not the plot's place (`Plotted.checkedAs`). */
+  readonly checkedAs?: number;
+}
 
+/**
+ * The parts a land is made from: its ground tile by tile, with `trunk` 1 on each tile a redwood grows
+ * on (and `ford` none if not given); which plot each tile is on, as a place in `plots`, or `NONE`; the
+ * plots; and the depot's middle tile. The rest is worked out (`landOf`).
+ */
+export interface LandParts {
+  readonly w: number;
+  readonly h: number;
+  readonly deposit: Uint8Array;
+  readonly water: Uint8Array;
+  readonly ford?: Uint8Array;
+  readonly trunk: Uint8Array;
+  readonly plot: Uint8Array;
+  readonly plots: readonly PlotParts[];
+  readonly depot: readonly [number, number];
+}
+
+/** What a plot's id may be: a small letter, then up to 31 small letters, digits and `-`. The wire reads no other. */
+export const PLOT_ID = /^[a-z][a-z0-9-]{0,31}$/;
+export const isPlotId = (v: unknown): v is string => typeof v === "string" && PLOT_ID.test(v);
+
+/** The id of the yard plot: the one a new yard owns, whose corner every kept tile is measured from. */
+export const YARD_PLOT = "yard";
+
+/** A land made from its parts. A plot with no tiles, a tile on a plot the list lacks, or two plots of one id is no land. */
 export function landOf(parts: LandParts): Land {
-  const { trunk, ford: forded, ...rest } = parts;
-  const { w, h } = parts;
-  const ford = forded ?? new Uint8Array(w * h);
+  const { w, h, trunk, plot } = parts;
+  const plots = plottedOf(parts);
   const edge = new Uint8Array(w * h);
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++)
       edge[y * w + x] = (x === w - 1 ? 1 : 0) | (y === h - 1 ? 2 : 0) | (x === 0 ? 4 : 0) | (y === 0 ? 8 : 0);
-  const yard = parts.plots.find((p) => p.plot === plot("yard"));
-  const origin = [yard?.x ?? 0, yard?.y ?? 0] as const;
-  return { ...rest, ford, ...redwoods(w, h, trunk, parts.plot), edge, step: [1, w, -1, -w], origin };
+  const yard = plots.find((p) => p.id === YARD_PLOT);
+  return {
+    w,
+    h,
+    deposit: parts.deposit,
+    water: parts.water,
+    ford: parts.ford ?? new Uint8Array(w * h),
+    ...redwoods(w, h, trunk, plot),
+    plot,
+    plots,
+    touch: touchOf(w, h, plot, plots.length),
+    depot: parts.depot,
+    origin: [yard?.x ?? 0, yard?.y ?? 0],
+    edge,
+    step: [1, w, -1, -w],
+  };
+}
+
+/** Each plot of a land's parts as it lies: its tiles counted and boxed. */
+function plottedOf(parts: LandParts): Plotted[] {
+  const { w, plot, plots } = parts;
+  if (plots.length >= NONE) throw new Error(`a land has at most ${NONE - 1} plots`);
+  if (new Set(plots.map((p) => p.id)).size !== plots.length) throw new Error("two plots of a land share an id");
+  for (const p of plots) if (!PLOT_ID.test(p.id)) throw new Error(`${p.id} is not a plot's id (PLOT_ID)`);
+  const box = plots.map(() => ({ tiles: 0, x0: Infinity, y0: Infinity, x1: -1, y1: -1 }));
+  for (let i = 0; i < plot.length; i++) {
+    const n = plot[i] ?? NONE;
+    if (n === NONE) continue;
+    const b = box[n];
+    if (!b) throw new Error(`tile ${i} is on plot ${n}, which the land does not list`);
+    const [x, y] = [i % w, Math.floor(i / w)];
+    b.tiles++;
+    [b.x0, b.y0, b.x1, b.y1] = [Math.min(b.x0, x), Math.min(b.y0, y), Math.max(b.x1, x), Math.max(b.y1, y)];
+  }
+  return plots.map((p, n): Plotted => {
+    const b = box[n];
+    if (!b || b.tiles === 0) throw new Error(`plot ${p.id} has no tiles`);
+    return {
+      plot: plotNumber(n),
+      id: p.id,
+      name: p.name,
+      why: p.why,
+      price: p.price,
+      ring: p.ring,
+      step: p.step,
+      clearing: p.clearing ? countsOf(p.clearing) : null,
+      tiles: b.tiles,
+      x: b.x0,
+      y: b.y0,
+      w: b.x1 - b.x0 + 1,
+      h: b.y1 - b.y0 + 1,
+      checkedAs: p.checkedAs ?? n,
+    };
+  });
+}
+
+/** A plot's number from its place: a land has fewer than `NONE` plots (`plottedOf`). */
+function plotNumber(n: number): Plot {
+  if (!isPlot(n)) throw new Error(`no plot is numbered ${n}`);
+  return n;
+}
+
+/** For each plot, the plots that share an edge of a tile with it: across each tile's east and south sides. */
+function touchOf(w: number, h: number, plot: Uint8Array, count: number): Plot[][] {
+  const pairs = new Set<number>();
+  const meet = (a: number, b: number): void => {
+    if (a !== NONE && b !== NONE && a !== b) pairs.add(a * NONE + b).add(b * NONE + a);
+  };
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const a = plot[y * w + x] ?? NONE;
+      if (x + 1 < w) meet(a, plot[y * w + x + 1] ?? NONE);
+      if (y + 1 < h) meet(a, plot[(y + 1) * w + x] ?? NONE);
+    }
+  const touch: Plot[][] = Array.from({ length: count }, () => []);
+  for (let a = 0; a < count; a++)
+    for (let b = 0; b < count; b++) if (pairs.has(a * NONE + b)) touch[a]?.push(plotNumber(b));
+  return touch;
 }
 
 /**
@@ -113,48 +239,73 @@ const DEPOSIT: ReadonlyMap<string, number> = new Map(
 );
 
 /**
- * Puts a map together from plots drawn as rows of letters, each placed from the yard plot: as large
- * as the plots reach every way. Each plot's number is its place in `ids`: the guild's plots table,
- * or a longer one a test adds plots to.
+ * A land from plots drawn as rows of letters, each placed from the yard plot: as large as the plots
+ * reach every way, each plot its sixteen by twelve, numbered in the order given.
  */
-export function landFrom(infos: readonly PlotInfo<string>[], ids: readonly string[] = PLOT_IDS): Land {
+export function landFrom(infos: readonly PlotInfo[]): Land {
   const col0 = Math.min(...infos.map((p) => p.col));
   const row0 = Math.min(...infos.map((p) => p.row));
   const w = (Math.max(...infos.map((p) => p.col)) - col0 + 1) * PLOT_W;
   const h = (Math.max(...infos.map((p) => p.row)) - row0 + 1) * PLOT_H;
-  const isPlot = isPlotOf(ids);
   const deposit = new Uint8Array(w * h).fill(NONE);
   const water = new Uint8Array(w * h);
   const ford = new Uint8Array(w * h);
   const trunk = new Uint8Array(w * h);
-  const plotAt = new Uint8Array(w * h).fill(NONE);
+  const plot = new Uint8Array(w * h).fill(NONE);
   const depots: [number, number][] = [];
-  const plots = infos.map((p, n): Plotted => {
-    const x0 = (p.col - col0) * PLOT_W;
-    const y0 = (p.row - row0) * PLOT_H;
-    const number = ids.indexOf(p.id);
-    if (!isPlot(number)) throw new Error(`no plot ${p.id} in the plots table`);
+  infos.forEach((p, n) => {
+    const [x0, y0] = [(p.col - col0) * PLOT_W, (p.row - row0) * PLOT_H];
     for (let y = 0; y < PLOT_H; y++)
       for (let x = 0; x < PLOT_W; x++) {
         const i = (y0 + y) * w + x0 + x;
         const letter = p.rows[y]?.[x] ?? ".";
-        plotAt[i] = n;
+        plot[i] = n;
         deposit[i] = DEPOSIT.get(letter) ?? NONE;
         if (letter === "~" || letter === "=") water[i] = 1;
         if (letter === "=") ford[i] = 1;
         if (letter === "T") trunk[i] = 1;
         if (letter === "D") depots.push([x0 + x, y0 + y]);
       }
-    const ring = Math.max(Math.abs(p.col), Math.abs(p.row));
-    return { plot: number, name: p.name, why: p.why, price: p.price, ring, x: x0, y: y0, w: PLOT_W, h: PLOT_H };
+  });
+  const plots = infos.map((p): PlotParts => {
+    const checked = CHECKED_FIRST.indexOf(p.id);
+    return {
+      id: p.id,
+      name: p.name,
+      why: p.why,
+      price: p.price,
+      ring: Math.max(Math.abs(p.col), Math.abs(p.row)),
+      step: p.step,
+      ...(p.clearing ? { clearing: p.clearing } : {}),
+      ...(checked >= 0 ? { checkedAs: checked } : {}),
+    };
   });
   // The depot is the nine tiles marked D; its middle is the fifth of them, reading across and down.
   const depot = depots[4] ?? [Math.floor(w / 2), Math.floor(h / 2)];
-  return landOf({ w, h, deposit, water, ford, trunk, plot: plotAt, plots, depot });
+  return landOf({ w, h, deposit, water, ford, trunk, plot, plots, depot });
 }
 
-/** The guild's land. */
+/** The guild land. */
 export const LAND: Land = landFrom(PLOTS);
+
+/** A plot of a land by its id (`Plotted.id`), as the wire and a kept yard name it, or null. */
+export function plotNamed(land: Land, v: unknown): Plot | null {
+  const n = typeof v === "string" ? land.plots.findIndex((p) => p.id === v) : -1;
+  return n < 0 ? null : plotNumber(n);
+}
+/** A plot of a land by an id it is known to have. */
+export function plotOn(land: Land, id: string): Plot {
+  const p = plotNamed(land, id);
+  if (p === null) throw new Error(`the land has no plot ${id}`);
+  return p;
+}
+/** The plots a new yard owns on a land: its yard plot, where it has one. */
+export function ownedFirst(land: Land): Plot[] {
+  const yard = plotNamed(land, YARD_PLOT);
+  return yard === null ? [] : [yard];
+}
+/** A plot's id on its land ("" for a number the land has no plot of). */
+export const plotName = (land: Land, p: Plot): string => land.plots[p]?.id ?? "";
 
 /** The tile a way leads to from a tile, or -1 off the map. */
 export const toward = (land: Land, i: number, way: number): number => {
@@ -180,10 +331,8 @@ export function besideWater(land: Land, i: number): boolean {
   return false;
 }
 
-/** Whether two plots share an edge. */
-export const touching = (a: Plotted, b: Plotted): boolean =>
-  (a.x < b.x + b.w && b.x < a.x + a.w && (a.y + a.h === b.y || b.y + b.h === a.y)) ||
-  (a.y < b.y + b.h && b.y < a.y + a.h && (a.x + a.w === b.x || b.x + b.w === a.x));
+/** Whether two plots of a land share an edge of a tile (`Land.touch`). */
+export const touching = (land: Land, a: Plot, b: Plot): boolean => land.touch[a]?.includes(b) === true;
 
 /**
  * How much dearer a plot that rises is, in thousandths, with `n` plots that rise owned: 1,000 with
@@ -206,7 +355,7 @@ export const rises = (p: Plotted): boolean => p.ring >= RISE.from;
  * every plot that rises the yard owns. Nothing for a plot the land does not have.
  */
 export function plotPrice(y: { readonly land: Land; readonly plots: readonly Plot[] }, id: Plot): number {
-  const p = y.land.plots.find((q) => q.plot === id);
+  const p = y.land.plots[id];
   if (!p) return 0;
   if (!rises(p)) return p.price;
   const owned = y.land.plots.filter((q) => rises(q) && y.plots.includes(q.plot)).length;

@@ -12,13 +12,12 @@ import type { Setters } from "./kinds/kind.ts";
 import { RULES } from "./kinds/list.ts";
 import { keepsFor } from "./kinds/maker.ts";
 import { digs, exitOf } from "./kinds/tunnel.ts";
-import { plotPrice, type Plotted, touching } from "./land.ts";
+import { plotPrice } from "./land.ts";
 import { join } from "./lines.ts";
 import { isBig, pieceOf } from "./sizes.ts";
 import {
   ALL_ITEMS,
   CARRIES,
-  CLEARING,
   FAST,
   FIXED,
   gradeOf,
@@ -489,15 +488,16 @@ export function setMouth(y: Yard, x: number, z: number, dir: Dir, open: boolean)
 
 // ---------- land ----------
 
-const plotOf = (y: Yard, id: Plot): Plotted | null => y.land.plots.find((p) => p.plot === id) ?? null;
-
-/** Where a plot stands: the yard's already, for sale now, or not yet (and why). */
+/**
+ * Where a plot stands: the yard's already, for sale now, or not yet (and why). A plot is for sale once
+ * the goals done open its step of the land (`Open.land`) and it shares an edge with a plot the yard owns.
+ */
 export function plotState(y: Yard, id: Plot): { state: "owned" | "for sale" | "not yet"; why: string | null } {
-  const plot = plotOf(y, id);
+  const plot = y.land.plots[id];
   if (!plot) return { state: "not yet", why: "There is no such plot" };
   if (y.plots.includes(id)) return { state: "owned", why: null };
-  if (y.open.plots[id] !== 1) return { state: "not yet", why: `${plot.name} is not for sale yet` };
-  const reached = y.land.plots.some((p) => y.plots.includes(p.plot) && touching(p, plot));
+  if (plot.step > y.open.land) return { state: "not yet", why: `${plot.name} is not for sale yet` };
+  const reached = y.land.touch[id]?.some((p) => y.plots.includes(p)) === true;
   if (!reached) return { state: "not yet", why: `${plot.name} does not touch the yard's land yet` };
   return { state: "for sale", why: null };
 }
@@ -511,7 +511,8 @@ export function plotRefusal(y: Yard, id: Plot, shown: number, coins: number): st
   const { state, why } = plotState(y, id);
   if (state === "owned") return "You already own that plot";
   if (state === "not yet") return why;
-  if (CLEARING[id] && !y.cleared.includes(id)) return `${plotOf(y, id)?.name ?? "That plot"} must be cleared first`;
+  if (y.land.plots[id]?.clearing && !y.cleared.includes(id))
+    return `${y.land.plots[id]?.name ?? ""} must be cleared first`;
   const now = plotPrice(y, id);
   if (shown !== now) return `The price has changed: it is now ${coinsText(now)}`;
   return coins < now ? "Not enough Coins" : null;

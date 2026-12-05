@@ -1168,7 +1168,10 @@ export class Builder {
   /** Buys the cheapest plot it may that holds one of `raws` (any plot, with none named), as `toBuy` gives them. Says whether it could. */
   private buyPlot(raws: readonly F.Item[]): boolean {
     const plot = toBuy(this.y, raws)[0];
-    return plot !== undefined && this.cmd({ do: "buyPlot", plot: F.plotName(plot), price: F.plotPrice(this.y, plot) });
+    return (
+      plot !== undefined &&
+      this.cmd({ do: "buyPlot", plot: F.plotName(this.y.land, plot), price: F.plotPrice(this.y, plot) })
+    );
   }
 
   // ---------- belts and power ----------

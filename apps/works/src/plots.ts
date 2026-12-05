@@ -2,7 +2,7 @@
  * What a player does to the yard that stands no piece: buying a plot, with the undergrowth coming
  * down before their eyes, and taking a project or the commission in hand.
  */
-import type { Act, Goal, Plot } from "@sequoia-leaf/factory";
+import { type Act, type Goal, type Plot, plotName } from "@sequoia-leaf/factory";
 import { GOLD, GREEN } from "@sequoia-leaf/kit/palette.ts";
 
 import { TILE } from "./art/belts.ts";
@@ -27,7 +27,7 @@ export function buyLand(id: Plot, price: number): boolean {
   const w = S.world;
   const plot = w.land.plots.find((p) => p.plot === id);
   const sign = layout(w).signs.find((s) => s.plot.plot === id);
-  const no = plot ? does({ do: "buyPlot", plot: id, price }) : "There is no such plot";
+  const no = plot ? does({ do: "buyPlot", plot: plot.id, price }) : "There is no such plot";
   if (!plot || no !== null) {
     yardSfx.no();
     toolHooks.said(`${no}.`);
@@ -43,7 +43,7 @@ export function buyLand(id: Plot, price: number): boolean {
 /** Takes on a plot's clearing: its goods go to it as the depot takes them in, after the project in hand. */
 export function clearLand(id: Plot): boolean {
   const plot = S.world.land.plots.find((p) => p.plot === id);
-  const no = plot ? does({ do: "clearPlot", plot: id }) : "There is no such plot";
+  const no = plot ? does({ do: "clearPlot", plot: plot.id }) : "There is no such plot";
   if (!plot || no !== null) {
     yardSfx.no();
     toolHooks.said(`${no}.`);
@@ -57,7 +57,7 @@ export function clearLand(id: Plot): boolean {
 /** Hands the clearing the card showed over, once it has all it wants: its plot is cleared, and its card offers Buy. */
 export function handClearing(plot: Plot, start: string): boolean {
   const name = S.world.land.plots.find((p) => p.plot === plot)?.name ?? "";
-  const no = does({ do: "handClearing", plot, start });
+  const no = does({ do: "handClearing", plot: plotName(S.world.land, plot), start });
   if (no !== null) {
     yardSfx.no();
     toolHooks.said(`${no}.`);
@@ -70,7 +70,7 @@ export function handClearing(plot: Plot, start: string): boolean {
 
 /** Stops the clearing the card showed: what was delivered to it is not given back. */
 export function stopClearing(plot: Plot, start: string): boolean {
-  const no = does({ do: "stopClearing", plot, start });
+  const no = does({ do: "stopClearing", plot: plotName(S.world.land, plot), start });
   if (no !== null) {
     yardSfx.no();
     toolHooks.said(`${no}.`);

@@ -70,7 +70,7 @@ describe("a staged yard", () => {
     const y = staged("gate");
     expect([y.open.tier, F.GOALS[y.hand === -1 ? 0 : y.hand]?.id]).toEqual([4, "kits"]);
     expect(ids(y).filter((id) => F.NODES.some((n) => n.id === id))).toEqual(below(4));
-    expect((["hollow", "seam", "pond"] as const).map((p) => F.plotState(y, F.plot(p)).state)).toEqual([
+    expect((["hollow", "seam", "pond"] as const).map((p) => F.plotState(y, F.plotOn(F.LAND, p)).state)).toEqual([
       "for sale",
       "for sale",
       "for sale",

@@ -1,18 +1,20 @@
 /**
- * The land, plot by plot. Plots of sixteen tiles by twelve, in rings round the yard, make a map as
- * many plots wide and tall as the rings reach: nine by nine, with the yard in the middle. Each plot is drawn here as rows of letters, one letter
- * a tile, so the map can be read off the page and drawn from the same data.
+ * The guild land, plot by plot. Plots of sixteen tiles by twelve, in rings round the yard, make a map
+ * as many plots wide and tall as the rings reach: nine by nine, with the yard in the middle. Each plot
+ * is drawn here as rows of letters, one letter a tile, so the map can be read off the page and drawn
+ * from the same data.
  *
  * Every plot is placed from the yard, which is at column 0 and row 0: a ring is the plots as many
  * plots away (the eight round the yard are the first). The map is as large as the plots it has, so
- * more land is more plots here, each with a new id at the end of `PLOT_IDS`; nothing kept moves,
- * since a yard keeps its tiles measured from the yard plot's corner (`codec.ts`).
+ * more land is more plots here; nothing kept moves, since a yard keeps its tiles measured from the
+ * yard plot's corner (`codec.ts`). `landFrom` (`land.ts`) puts the rows into the form every land
+ * has, in which a plot is a set of tiles and its number is its place in the land's list.
  *
  * The plots themselves are data, a module for each ring out from the yard (`rings/`): the first is
  * the yard and the eight round it; the second (16) and the third (24, in two modules by its south and
  * west sides and its north and east), put up for sale by tier 4's commission; and the fourth (32, in
  * two modules the same way), put up for sale by tier 6's. A ring of plots is added as a module of its
- * own there, its plots put on the end of `PLOTS` and their ids on the end of `PLOT_IDS`.
+ * own there, its plots put on the end of `PLOTS`.
  *
  *   .  clear ground          d  deadfall        s  stone        o  ore
  *   c  clay                  a  sand            r  resin       v  salvage
@@ -24,11 +26,11 @@
  */
 import type { Wants } from "./items.ts";
 import { FIRST } from "./rings/first.ts";
-import { FOURTH_NORTH_EAST, FOURTH_NORTH_EAST_IDS } from "./rings/fourth-north-east.ts";
-import { FOURTH_SOUTH_WEST, FOURTH_SOUTH_WEST_IDS } from "./rings/fourth-south-west.ts";
-import { SECOND, SECOND_IDS } from "./rings/second.ts";
-import { THIRD_NORTH_EAST, THIRD_NORTH_EAST_IDS } from "./rings/third-north-east.ts";
-import { THIRD_SOUTH_WEST, THIRD_SOUTH_WEST_IDS } from "./rings/third-south-west.ts";
+import { FOURTH_NORTH_EAST } from "./rings/fourth-north-east.ts";
+import { FOURTH_SOUTH_WEST } from "./rings/fourth-south-west.ts";
+import { SECOND } from "./rings/second.ts";
+import { THIRD_NORTH_EAST } from "./rings/third-north-east.ts";
+import { THIRD_SOUTH_WEST } from "./rings/third-south-west.ts";
 
 /**
  * Coins to fell a redwood that stands on a plot the yard owns, once felling is studied: the first
@@ -40,28 +42,46 @@ export const FELLING = { first: 1000, round: 100 } as const;
 export const PLOT_W = 16;
 export const PLOT_H = 12;
 
-const FIRST_IDS = ["yard", "meadow", "bank", "stream", "grove", "seam", "quarry", "hollow", "pond"] as const;
-/** The plots put up for sale by tier 4's commission: the second ring and the third. */
-export const OUTER_IDS = [...SECOND_IDS, ...THIRD_SOUTH_WEST_IDS, ...THIRD_NORTH_EAST_IDS] as const;
-/** The plots put up for sale by tier 6's commission: the fourth ring. */
-export const FOURTH_IDS = [...FOURTH_SOUTH_WEST_IDS, ...FOURTH_NORTH_EAST_IDS] as const;
-export const PLOT_IDS = [...FIRST_IDS, ...OUTER_IDS, ...FOURTH_IDS] as const;
-export type PlotName = (typeof PLOT_IDS)[number];
+/**
+ * The first ring in the order the check knows its plots by (`Plotted.checkedAs`). Before a plot's
+ * number was its place on its own land, every land numbered its plots by one table, which began with
+ * these; the check of every yard kept since mixes the plots it owns and clears by those numbers, so
+ * the guild land's first ring keeps them. Every other plot's is its place, as it was in that table.
+ */
+export const CHECKED_FIRST: readonly string[] = [
+  "yard",
+  "meadow",
+  "bank",
+  "stream",
+  "grove",
+  "seam",
+  "quarry",
+  "hollow",
+  "pond",
+];
 
 /**
  * Land past the first ring is dear, and dearer with each plot of it bought: every plot of ring `from`
  * or further a yard owns makes every such plot it has yet to buy `percent` per cent dearer, in whole
- * thousands of Coins (`plotPrice`, in `build.ts`). Plots nearer keep their own price and count for
+ * thousands of Coins (`plotPrice`, in `land.ts`). Plots nearer keep their own price and count for
  * nothing.
  */
 export const RISE = { from: 2, percent: 8 } as const;
 
-export interface PlotInfo<Id extends string = PlotName> {
-  readonly id: Id;
+export interface PlotInfo {
+  /** What it is called where a yard is kept and on the wire: unique on the land. */
+  readonly id: string;
   readonly name: string;
   /** Where it sits, in plots from the yard: column (east) and row (south), below 0 west and north. */
   readonly col: number;
   readonly row: number;
+  /**
+   * The step of the land that puts it up for sale (`Unlocks.land`): goals open a step, and a plot is
+   * for sale once its step is open. 0 the yard plot, 1 Long Meadow, 2 the Clay Bank, Stream Bend and
+   * the Old Quarry, 3 Resin Grove, 4 Windfall Hollow, the Far Seam and the Millpond, 5 the second and
+   * third rings (tier 4's commission), 6 the fourth ring (tier 6's).
+   */
+  readonly step: number;
   /** Coins to open it: its base price, from which a plot that rises rises (`RISE`). The yard itself is free. */
   readonly price: number;
   /**

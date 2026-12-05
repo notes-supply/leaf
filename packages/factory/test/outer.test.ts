@@ -12,7 +12,7 @@ import { bought, buying, clearedFor, give, must, SAVES } from "./yards.ts";
 
 type Holds = Partial<Record<"d" | "s" | "o" | "c" | "a" | "r" | "v" | "t" | "q" | "~", number>>;
 /** SPEC-2's table of the 40 plots: id, column, row, ring, base price, what it holds (by letter), redwoods, clear tiles. */
-const TABLE: readonly (readonly [F.PlotName, number, number, number, number, Holds, number, number])[] = [
+const TABLE: readonly (readonly [string, number, number, number, number, Holds, number, number])[] = [
   ["workings", 0, 2, 2, 35_000, { t: 12, v: 10 }, 1, 166],
   ["ridge", 0, -2, 2, 55_000, { v: 43, s: 9 }, 2, 132],
   ["blackbank", -2, 0, 2, 58_000, { t: 45, d: 8 }, 2, 131],
@@ -56,14 +56,14 @@ const TABLE: readonly (readonly [F.PlotName, number, number, number, number, Hol
 ];
 
 /** A plot of the plots table, by id. */
-function info(id: F.PlotName): F.PlotInfo {
+function info(id: string): F.PlotInfo {
   const p = F.PLOTS.find((q) => q.id === id);
   if (!p) throw new Error(`no plot ${id}`);
   return p;
 }
 /** A plot as it lies on the guild's land, by id. */
-function plotted(id: F.PlotName): F.Plotted {
-  const p = F.LAND.plots.find((q) => q.plot === F.plot(id));
+function plotted(id: string): F.Plotted {
+  const p = F.LAND.plots.find((q) => q.plot === F.plotOn(F.LAND, id));
   if (!p) throw new Error(`no plot ${id} on the land`);
   return p;
 }
@@ -79,26 +79,26 @@ function nine(): F.Yard {
   for (let more = true; more;) {
     const p = F.LAND.plots.find((q) => q.ring === 1 && F.plotState(y, q.plot).state === "for sale");
     more = p !== undefined;
-    if (p) must(y, buying(y, F.plotName(p.plot)));
+    if (p) must(y, buying(y, F.plotName(F.LAND, p.plot)));
   }
   return y;
 }
 /** Clears a plot and buys it with Coins enough, and gives what it cost. */
-function buy(y: F.Yard, id: F.PlotName): number {
+function buy(y: F.Yard, id: string): number {
   clearedFor(y, id);
-  const spent = F.buyPlot(y, F.plot(id), F.plotPrice(y, F.plot(id)), Infinity);
+  const spent = F.buyPlot(y, F.plotOn(F.LAND, id), F.plotPrice(y, F.plotOn(F.LAND, id)), Infinity);
   if (!spent.ok) throw new Error(spent.why);
   return spent.cost;
 }
 /** What a plot costs a yard now. */
-const priceIn = (y: F.Yard, id: F.PlotName): number => F.plotPrice(y, F.plot(id));
+const priceIn = (y: F.Yard, id: string): number => F.plotPrice(y, F.plotOn(F.LAND, id));
 /** The redwoods on a plot. */
-const treesOn = (id: F.PlotName): (readonly number[])[] =>
-  F.LAND.trees.filter((tiles) => F.LAND.plots[F.LAND.plot[tiles[0] ?? 0] ?? F.NONE]?.plot === F.plot(id));
+const treesOn = (id: string): (readonly number[])[] =>
+  F.LAND.trees.filter((tiles) => F.LAND.plots[F.LAND.plot[tiles[0] ?? 0] ?? F.NONE]?.plot === F.plotOn(F.LAND, id));
 
 describe("the 40 plots", () => {
   test("are the spec's: each in its place and ring, at its base price, with its letters holding what the table says", () => {
-    expect(TABLE.map(([id]) => id)).toEqual([...F.OUTER_IDS]);
+    expect(TABLE.map(([id]) => id)).toEqual(F.LAND.plots.filter((p) => p.step === 5).map((p) => p.id));
     for (const [id, col, row, ring, price, holds, redwoods, clear] of TABLE) {
       const p = info(id);
       expect([id, p.col, p.row, plotted(id).ring, p.price]).toEqual([id, col, row, ring, price]);
@@ -130,7 +130,7 @@ describe("the 40 plots", () => {
     const names = { v: "salvage", t: "tar", q: "crystal" } as const;
     let tiles = 0;
     for (const p of F.LAND.plots.filter((q) => q.ring <= 3)) {
-      const rows = info(F.plotName(p.plot)).rows;
+      const rows = info(F.plotName(F.LAND, p.plot)).rows;
       for (let z = 0; z < p.h; z++)
         for (let x = 0; x < p.w; x++) {
           const c = rows[z]?.[x] ?? ".";
@@ -210,7 +210,7 @@ describe("every plot is of use whatever order the land is bought in", () => {
     const W = F.LAND.w;
     for (const a of F.LAND.plots)
       for (const b of F.LAND.plots) {
-        if (a.plot >= b.plot || !F.touching(a, b)) continue;
+        if (a.plot >= b.plot || !F.touching(F.LAND, a.plot, b.plot)) continue;
         const side = a.x + a.w === b.x || b.x + b.w === a.x;
         const [first, second] = side ? (a.x < b.x ? [a, b] : [b, a]) : a.y < b.y ? [a, b] : [b, a];
         const along = side
@@ -251,7 +251,10 @@ describe("the price of land", () => {
     const y = nine();
     const paid: [string, number][] = [];
     for (;;) {
-      const sale = F.OUTER_IDS.filter((id) => F.plotState(y, F.plot(id)).state === "for sale");
+      const sale = F.LAND.plots
+        .filter((p) => p.step === 5)
+        .map((p) => p.id)
+        .filter((id) => F.plotState(y, F.plotOn(F.LAND, id)).state === "for sale");
       if (sale.length === 0) break;
       const cheapest = sale.reduce((a, b) => (priceIn(y, b) < priceIn(y, a) ? b : a));
       paid.push([info(cheapest).name, buy(y, cheapest)]);
@@ -286,7 +289,7 @@ describe("the price of land", () => {
       else if (left > 0) {
         const risen = owned.filter(F.rises).length;
         for (const p of F.LAND.plots)
-          if (!owned.includes(p) && owned.some((q) => F.touching(p, q)))
+          if (!owned.includes(p) && owned.some((q) => F.touching(F.LAND, p.plot, q.plot)))
             search([...owned, p], [...way, p.name], coins + F.risen(p.price, risen), left - 1);
       }
     };
@@ -317,7 +320,7 @@ describe("the price of land", () => {
       refused: "plot_not_for_sale",
       why: "The price has changed: it is now 41,000 Coins",
     });
-    expect([y.plots.includes(F.plot("stand")), y.till]).toEqual([false, till]);
+    expect([y.plots.includes(F.plotOn(F.LAND, "stand")), y.till]).toEqual([false, till]);
     // A buy that says no price is no command at all.
     expect(F.readCommand({ tick: y.tick, do: "buyPlot", plot: "stand" })).toBeNull();
     expect(give(y, { do: "buyPlot", plot: "stand", price: 41_000 })).not.toHaveProperty("refused");
@@ -331,7 +334,7 @@ describe("the price of land", () => {
     bought(y, "workings");
     expect([priceIn(y, "pond"), priceIn(y, "acre")]).toEqual([5000, 86_000]);
     expect(give(y, { do: "undo", entry: y.history.at(-1)?.id ?? "" })).toHaveProperty("refused");
-    expect(y.plots).toContain(F.plot("workings"));
+    expect(y.plots).toContain(F.plotOn(F.LAND, "workings"));
   });
 });
 
@@ -344,11 +347,17 @@ describe("tier 4's commission", () => {
     const y = F.decode(text);
     if (!y) throw new Error("v8-whole does not read");
     expect(y.done.map((g) => F.GOALS[g]?.id)).toContain("kits");
-    expect(F.OUTER_IDS.every((id) => y.open.plots[F.plot(id)] === 1)).toBe(true);
+    expect(y.open.land).toBeGreaterThanOrEqual(5);
     // Of them, those that share an edge with the nine it owns: the second ring but its corners.
-    const now = F.OUTER_IDS.filter((id) => F.plotState(y, F.plot(id)).state === "for sale");
+    const now = F.LAND.plots
+      .filter((p) => p.step === 5)
+      .map((p) => p.id)
+      .filter((id) => F.plotState(y, F.plotOn(F.LAND, id)).state === "for sale");
     expect(now).toEqual(
-      F.OUTER_IDS.filter((id) => plotted(id).ring === 2 && Math.abs(info(id).col) !== Math.abs(info(id).row)),
+      F.LAND.plots
+        .filter((p) => p.step === 5)
+        .map((p) => p.id)
+        .filter((id) => plotted(id).ring === 2 && Math.abs(info(id).col) !== Math.abs(info(id).row)),
     );
     expect(now.length).toBe(12);
     // Read on today's nine plots alone, with none of the new ones, it is the same yard with the same check.

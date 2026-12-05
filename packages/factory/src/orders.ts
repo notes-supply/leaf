@@ -47,7 +47,6 @@ import {
   openOf,
   partsOf,
   type Plot,
-  plotName,
   ready,
   type Recipe,
   STUDIES,
@@ -143,8 +142,8 @@ function giveClearing(y: Yard, thing: number, n: number): number {
 
 /** The plot being cleared has all it wants: it waits to be handed over (`handClearing`), and a screen is told. */
 function filledClearing(y: Yard, p: Plot): void {
-  const title = y.land.plots.find((q) => q.plot === p)?.name ?? "";
-  y.news.push({ kind: "clearing", plot: plotName(p), title, pay: 0 });
+  const plot = y.land.plots[p];
+  y.news.push({ kind: "clearing", plot: plot?.id ?? "", title: plot?.name ?? "", pay: 0 });
 }
 
 /** A standing order is filled: it waits on the board to be handed over (`claim`), and a screen is told. */

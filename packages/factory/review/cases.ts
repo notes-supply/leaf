@@ -242,7 +242,7 @@ function fullV11(): F.Yard {
   bought(y, "workings");
   const next = y.land.plots.find((p) => p.ring === 2 && F.clearRefusal(y, p.plot) === null);
   if (next) {
-    sent(y, { do: "clearPlot", plot: F.plotName(next.plot) });
+    sent(y, { do: "clearPlot", plot: F.plotName(F.LAND, next.plot) });
     const want = y.clearing?.want;
     const n = F.ALL_ITEMS.find((k) => (want?.[k] ?? 0) > 1);
     if (n !== undefined) y.clearing?.filled.set([...F.counts()].map((_, k) => (k === n ? 1 : 0)));
