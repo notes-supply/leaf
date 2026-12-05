@@ -83,9 +83,9 @@ Each is settled. The reason is given so a later change can be weighed against it
    not edit the generator. Outworks' own repository is never changed.
 10. **The early game does not change.** Every home has the homestead at its heart, so tiers 0 to 3
     are today's tiers 0 to 3, plot for plot.
-11. **Nothing is taken from a yard.** A yard keeps the guild land out to the last ring it has
-    reached (a plot owned, cleared or being cleared there), bought and unbought, at today's prices.
-    Past that ring its land is the country's.
+11. **Nothing is taken from a yard.** A yard keeps every plot it owns, has cleared or is clearing,
+    and round them the guild land out to the last ring it has reached, bought and unbought, at
+    today's prices, as far as its site holds it. Past that its land is the country's.
 12. **Owners place their own yards.** A yard is placed the first time its owner opens the Works
     after launch. Until then it runs on the guild land exactly as now. Nobody is moved while away.
 
@@ -147,9 +147,10 @@ the factory half of `game.ts` and `messages.ts`).
   a home site is 12,000 to 28,000 tiles and 152 by 116 is 17,632. For 112 by 84 the seeds have 127
   to 160. Of the three with a river beside the capital (14, 15 and 2), seed 14 has the river nearest
   (89 tiles from the square), the most sites for the second ring (396 of 425) and 143 for the third;
-  1 holds the fourth, and 30 across all its 41 towns. Section 6 must still say where a yard that
-  keeps the fourth ring is placed. The sea is 18,000 to 21,500 tiles from the capital on every seed,
-  so a coast within a trap's ride is not a test.
+  1 holds the fourth, and 30 across all its 41 towns, so a yard that has reached the fourth ring
+  keeps what it has reached and as much of the rest as its site holds (section 6). The sea is
+  18,000 to 21,500 tiles from the capital on every seed, so a coast within a trap's ride is not a
+  test.
 - **Limits.** Files copied over 500 lines are split along their own seams; the pins prove nothing
   moved. A copied function over Leaf's limits is listed in a lint override for this package, not
   rewritten.
@@ -181,13 +182,19 @@ How a home's land is made:
 
 1. **The box** is the site's box in the plan. Ground comes from the seed. Water in the box outside
    the outline stays water, so a waterwheel may stand on a bank.
-2. **The stamp** is the guild land out to a ring, laid whole inside the outline at the place
-   nearest the site's gate that keeps 4 tiles clear of the outline. For a new yard, and for a yard
-   that owns nothing past the first ring, it is the homestead (48 by 36 tiles). A yard keeps the
-   guild land out to the last ring in which it owns a plot, has cleared one or is clearing one: 80
-   by 60 tiles with the second ring, 112 by 84 with the third, 144 by 108 with the fourth. It is
-   offered only sites that hold its stamp. The stamp's ground replaces the seed's. The stamp's
-   plots keep their names, prices, clearings and the steps that open them.
+2. **The stamp** is the guild land out to a ring, laid inside the outline. For a new yard, and for
+   a yard that owns nothing past the first ring, it is the homestead (48 by 36 tiles), which every
+   home site holds. A yard that has reached further (a plot owned, cleared or being cleared there)
+   has the guild land out to that ring: 80 by 60 tiles with the second, 112 by 84 with the third,
+   144 by 108 with the fourth. The plots the yard has reached must lie whole inside the outline, 4
+   tiles clear of it. An unbought plot of the stamp that does not is left out, and its tiles are
+   the country's. Of the places where that holds, the stamp is laid where the most of its plots
+   stay, and of those nearest the site's gate. A yard is offered every free home site where it
+   holds; a yard that fewer than twenty home sites of the open towns hold is offered the capital's
+   second-kind sites as well, and its home is then one of those. (On the seed, of the capital's
+   425 home sites 396 hold 80 by 60 whole and 143 hold 112 by 84; 1 holds 144 by 108.) The
+   stamp's ground replaces the seed's. The stamp's plots keep their names, prices, clearings and
+   the steps that open them.
 3. **Natural plots.** The outline's remaining tiles are divided into plots of about 400 tiles,
    none under 120, at most 250 plots on a land. Each grows outward from its own start tile over
    neighbouring tiles; crossing a change of ground costs more, so borders run along wood edges and
