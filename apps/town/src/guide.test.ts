@@ -159,9 +159,9 @@ describe("Guild Town guide copy and eligibility", () => {
 
   test("The Little Raid's stop and its button's tip say where it is and how to get back to it", () => {
     expect(GUIDE_STEPS.find((s) => s.place === "table")?.text).toEndWith(
-      "To come back, walk east to the stump, or tap the round board with a red piece on the bar at the bottom.",
+      "To come back later, walk east to the stump. You can also tap its button on the bar at the bottom. That button shows a round board with a red piece.",
     );
-    expect(place("table").about).toBe("Sequoia's auto-battler, on the great stump in the east.");
+    expect(place("table").about).toBe("Sequoia's auto-battler. It is on the great stump in the east.");
   });
 
   test("auto-shows on a player's first town arrival, and keys seen state per player id", () => {

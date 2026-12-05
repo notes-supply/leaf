@@ -1,6 +1,7 @@
 /**
  * The Grove's words and buttons over its picture, built from the kit: the way back, the pools, the
- * Leaf, the pulls towards a top prize (`grovepity.ts`), the pull buttons, Skip, Next where a
+ * Leaf, the pulls towards a top prize (`grovepity.ts`, with the "?" beside them that opens a few
+ * questions about top prizes in the panel, `grovefaq.ts`), the pull buttons, Skip, Next where a
  * ceremony waits, the names in the end picture, and one panel with the prizes and their chances
  * (the rules behind its "?"), the Seeds and what they buy, and the last pulls.
  * Everything shown is Leaf's view (`pulls.ts` says how it is worded); a press goes to
@@ -32,6 +33,7 @@ import type { BannerPerson } from "@sequoia-leaf/pulls/wire.ts";
 import { catalogOf } from "@sequoia-leaf/raid/content/catalog.ts";
 import type { Era } from "@sequoia-leaf/raid/content/releases.ts";
 
+import { askButton, closeButton, makeFaq } from "./grovefaq.ts";
 import { bannerHead, rulesFor } from "./grovefeatured.ts";
 import { pityPlaque } from "./grovepity.ts";
 import { $, button, pic, slot } from "./hud.ts";
@@ -215,6 +217,7 @@ export function makeGroveUi(host: GroveHost) {
   const names = el("div", "grove-names", { hidden: true });
   const end = el("div", "grove-end", { hidden: true });
   const panel = el("div", "k-panel grove-panel", { hidden: true });
+  const faq = makeFaq(panel, words, host);
   /** What Leaf refused, said where it stays whatever is drawn again. */
   const said = el("div", "k-plaque k-read grove-said", { hidden: true });
   const stage = el("div", "grove-stage", {}, canvas, banner, skip, go, names, end, said, panel);
@@ -260,7 +263,7 @@ export function makeGroveUi(host: GroveHost) {
       words.replaceChildren(
         // Only beside a banner does the always-open pool need saying.
         ...bannerHead(v, open.length > 0, b),
-        pityPlaque(b ? v.counters.banner : v.counters.grove, b, open.length),
+        pityPlaque(b ? v.counters.banner : v.counters.grove, b, open.length, faq.open),
         el(
           "div",
           "k-row",
@@ -328,13 +331,7 @@ export function makeGroveUi(host: GroveHost) {
       page,
       choose: openPanel,
     });
-    const close = el(
-      "button",
-      "k-btn wood icon sm",
-      { type: "button", "aria-label": "Close", onclick: closePanel },
-      glyph("close"),
-    );
-    panel.replaceChildren(el("header", "k-head", {}, tabs.el, close), page);
+    panel.replaceChildren(el("header", "k-head", {}, tabs.el, closeButton(closePanel)), page);
     // The book lies over the banner's words: nothing under it can be pressed or reached while it is open.
     [panel.hidden, words.inert] = [false, true];
     const at = document.activeElement;
@@ -345,6 +342,7 @@ export function makeGroveUi(host: GroveHost) {
   }
 
   function closePanel(): void {
+    faq.close();
     if (!book) return;
     const { life, from } = book;
     book = null;
@@ -370,18 +368,17 @@ export function makeGroveUi(host: GroveHost) {
         "k-row",
         {},
         el("span", "k-grow", { text: bookCount(v, listed) }),
-        el("button", "k-btn blue icon sm grove-rules", {
-          type: "button",
-          "aria-label": "Rules",
-          "aria-expanded": String(ruled),
-          "data-keep": "rules",
-          text: "?",
-          onclick: () => {
+        askButton(
+          "grove-rules",
+          "Rules",
+          "rules",
+          () => {
             ruled = !ruled;
             sfx.tap();
             renderPanel();
           },
-        }),
+          { "aria-expanded": String(ruled) },
+        ),
       ),
     );
     body.append(el("div", "k-d", { text: FIGURES_PLAY }));
@@ -467,6 +464,7 @@ export function makeGroveUi(host: GroveHost) {
   function render(): void {
     renderBanner();
     renderPanel();
+    faq.render();
   }
   /** Everything the words show: drawn again only when any of it has changed. */
   const tick = when(() => {
@@ -499,7 +497,7 @@ export function makeGroveUi(host: GroveHost) {
       said.hidden = line === null;
       if (line !== null) render();
     },
-    panelOpen: (): boolean => book !== null,
+    panelOpen: (): boolean => book !== null || faq.isOpen(),
     /** The name of the pool on show, as the picture writes it. */
     poolName: (): string => onBanner()?.title ?? EVERGREEN,
     /** Who stands in the clearing of the pool on show (`clearing`). */

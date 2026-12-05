@@ -108,7 +108,7 @@ export const EAST: Area = {
     {
       id: "table",
       name: "The Little Raid",
-      about: "Sequoia's auto-battler, on the great stump in the east.",
+      about: "Sequoia's auto-battler. It is on the great stump in the east.",
       piece: "great-stump",
       stand: { x: 0, y: 6 },
       face: 3,

@@ -41,7 +41,6 @@ import {
   owedLine,
   past,
   percent,
-  pityHint,
   pityLine,
   poolStill,
   prizeBook,
@@ -51,7 +50,6 @@ import {
   revealOf,
   rules,
   seedsOf,
-  SHARED,
   showing,
   showings,
   takesCommand,
@@ -121,20 +119,6 @@ test("the pity line counts towards the pull that is certain, and a lost 50/50 na
     "The next top prize here is Yule. On another banner, it is that banner's top prize.",
   );
   expect(owedLine({ owed: false }, "Yule", true)).toBeNull();
-  expect(SHARED).toBe("Counted across all banners");
-});
-
-test("beside the count, a few words say what it means in the pool on show, every number from RATES", () => {
-  const always = `Pull ${RATES.top.certainAt} is always a top prize.`;
-  expect(pityHint({ name: "Mossback" }, true)).toBe(
-    `${always} Here ${percent(RATES.top.headliner)} of them are Mossback; after a Treant, the next one is.`,
-  );
-  // The always-open pool has no headliner: beside an open banner it says banners count apart, and alone just the pull.
-  expect(pityHint(null, true)).toBe(`${always} Banners keep their own count.`);
-  expect(pityHint(null, false)).toBe(always);
-  expect(pityHint({ name: "Mossback" }, true)).toBe(
-    "Pull 80 is always a top prize. Here 50% of them are Mossback; after a Treant, the next one is.",
-  );
 });
 
 test("a banner is shown only while Leaf's view has it open, a member's once Leaf has said who it is", () => {
@@ -218,20 +202,13 @@ test("the rules are written from RATES", () => {
     "Dryad or Druid: 6% of the pulls that are not a top prize, so 5.952% a pull while a top prize is 0.8%. At least 1 pull in every 10 is Dryad or better.",
     "Seeds: 1 for Leafkin, Sapling or Sprite, 5 for Dryad or Druid, 20 for a top prize.",
     "Free pull: 1 every 24 hours. Up to 7 wait.",
-    "Pity is your count towards a top prize. Every banner adds to the same one count, and it carries on to later banners.",
-    "Lost the 50/50 to a Treant? Your next top prize on any banner, open now or later, is that banner's headliner.",
-    "The always-open pool keeps its own count. Pulls there do not count for banners, and banner pulls do not count there.",
   ]);
-  expect(rules(null)).toHaveLength(6);
+  expect(rules(null)).toHaveLength(4);
   expect(rules(null)[0]).toStartWith("Top prize (Treant): ");
-  // The always-open pool has no 50/50, and its count is its own.
-  expect(rules(null).slice(-2)).toEqual([
-    "Pity is your count towards a top prize. This pool keeps its own count, apart from the banners.",
-    "There is no 50/50 here: every top prize is a Treant.",
-  ]);
-  // The words players use are each said once, for a banner and for the always-open pool.
+  // The rules are the numbers. What they mean in players' words (pity, the 50/50, which counts are
+  // shared) is said once, in plain sentences, behind the "?" beside the count (`pityfaq.ts`).
   for (const said of [rules("Mossback"), rules(null)])
-    for (const word of [/\bPity\b/gi, /50\/50/g]) expect(said.join(" ").match(word)).toHaveLength(1);
+    for (const word of [/\bpity\b/i, /50\/50/, /always-open/]) expect(said.join(" ")).not.toMatch(word);
   // A banner with featured figures says their odds as the draw makes them: half featured, half the rest.
   expect(rules("Mossback", ["Leafkin", "Sprite"])[2]).toBe(
     "Featured: 50% of the Leafkin or Sprite drawn here are featured figures, and 50% are the other figures of that rarity, each as likely as the others in its half.",
