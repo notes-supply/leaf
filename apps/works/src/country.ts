@@ -25,6 +25,7 @@ import {
   stretchSteps,
   type TileBox,
   townSteps,
+  WIDE,
 } from "@sequoia-leaf/land";
 
 /** Milliseconds before a part that did not come is asked for again. */
@@ -35,6 +36,12 @@ export const PARTS_MS = 1;
 const TOWN_MARGIN = 200;
 /** At most, for the land over a box to be fetched stretch by stretch: a box wider is the far map's, which would fetch the whole country. */
 const STRETCHES_MOST = 2;
+/**
+ * Tiles a site of a stretch may reach past the stretch's own square: a site is cut from a cell of
+ * its kind's grid and belongs to the stretch its cut point lies in, which is within a step of the
+ * cell, so two steps of the widest grid (the frontier's) is as far as any goes.
+ */
+const SITE_REACH = 2 * WIDE.frontier.step;
 
 /** What the page asks of Leaf for the plan: a part's answer, and a call after some milliseconds. A test stands in for both. */
 export interface PartsNet {
@@ -59,8 +66,10 @@ export async function fetchPart(net: PartsNet, part: string): Promise<Uint8Array
   for (;;) {
     // oxlint-disable-next-line no-await-in-loop -- one question at a time: the next is asked only when Leaf said when.
     const answer = await net.get(partPath(part)).catch(() => null);
+    // A body that breaks off part way is no answer: asked again like one that never came.
     // oxlint-disable-next-line no-await-in-loop -- as below.
-    if (answer?.status === 200) return new Uint8Array(await answer.arrayBuffer());
+    const body = answer?.status === 200 ? await answer.arrayBuffer().catch(() => null) : null;
+    if (body !== null) return new Uint8Array(body);
     if (answer?.status === 404) return null;
     const seconds = Number(answer?.status === 202 ? answer.headers.get("retry-after") : Number.NaN);
     // oxlint-disable-next-line no-await-in-loop -- as above.
@@ -122,8 +131,8 @@ export class CountryRegion {
 
   /**
    * The land over a box of tiles is wanted: each town whose home sites and lanes may reach it, and,
-   * where the box is no wider than two stretches, each stretch it touches, asked for once. Says
-   * whether every part it needs is in the region's plan.
+   * where the box is no wider than two stretches, each stretch it touches or whose sites may reach
+   * into it (`SITE_REACH`), asked for once. Says whether every part it needs is in the region's plan.
    */
   want(box: TileBox): boolean {
     const plan = this.region.layout;
@@ -136,8 +145,8 @@ export class CountryRegion {
       this.#ask(townPart(t.id));
     }
     if (box.x1 - box.x0 > STRETCH * STRETCHES_MOST || box.y1 - box.y0 > STRETCH * STRETCHES_MOST) return all;
-    for (let j = stretchOf(box.y0); j <= stretchOf(box.y1 - 1); j++)
-      for (let i = stretchOf(box.x0); i <= stretchOf(box.x1 - 1); i++) {
+    for (let j = stretchOf(box.y0 - SITE_REACH); j <= stretchOf(box.y1 - 1 + SITE_REACH); j++)
+      for (let i = stretchOf(box.x0 - SITE_REACH); i <= stretchOf(box.x1 - 1 + SITE_REACH); i++) {
         if (plan.stretchPartKnown(i, j) !== undefined) continue;
         all = false;
         this.#ask(stretchPart(i, j));
@@ -154,8 +163,10 @@ export class CountryRegion {
   #ask(part: string): void {
     if (this.#asked.has(part)) return;
     this.#asked.add(part);
-    void fetchPart(this.#net, part).then((bytes) =>
-      bytes === null ? undefined : this.#taking.push({ part, steps: this.#takeIn(part, bytes) }),
+    void fetchPart(this.#net, part).then(
+      (bytes) => (bytes === null ? undefined : this.#taking.push({ part, steps: this.#takeIn(part, bytes) })),
+      // Whatever stopped the asking, the part is asked for again when next wanted.
+      () => void this.#asked.delete(part),
     );
   }
 
@@ -171,7 +182,13 @@ export class CountryRegion {
     }
     const stretch = yield* stretchSteps(bytes);
     plan.addStretch(stretch);
-    return stretchBox(stretch.i, stretch.j);
+    // Its own square, and every site of it, which may lie partly in a neighbour's.
+    const box = { ...stretchBox(stretch.i, stretch.j) };
+    for (const { parcel: p } of stretch.cuts) {
+      [box.x0, box.y0] = [Math.min(box.x0, p.x), Math.min(box.y0, p.y)];
+      [box.x1, box.y1] = [Math.max(box.x1, p.x + p.w), Math.max(box.y1, p.y + p.h)];
+    }
+    return box;
   }
 
   /**

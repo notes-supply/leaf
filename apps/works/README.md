@@ -145,7 +145,7 @@ country's ground source (above) starts from it:
   the land of seed 14 with its towns, roads and squares laid. Null where Leaf has neither (the
   country shut: `404`). Nothing of the plan is worked out on the page.
 - `country.want(box)` asks for the land over a box of tiles (the view and a margin): each town whose
-  sites may reach it and, for a box no wider than two stretches, each stretch it touches, each
+  sites may reach it and, for a box no wider than two stretches, each stretch it touches or whose sites may reach into it, each
   fetched once. It says whether all of it is there already.
 - `country.work(ms)` takes what came into the plan a few steps at a time: call it every frame. Each
   part taken in tells `country.came(fn)` the box of land it changed (a town's lanes are laid on the

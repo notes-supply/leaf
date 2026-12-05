@@ -39,6 +39,16 @@ const none = () => new Response(null, { status: 404 });
 const down = () => {
   throw new Error("no answer");
 };
+/** An answer whose head comes and whose body breaks off. */
+const cutOff = () =>
+  new Response(
+    new ReadableStream({
+      start(c) {
+        c.error(new Error("cut off"));
+      },
+    }),
+    { status: 200 },
+  );
 
 describe("a part of the country's plan, fetched from Leaf", () => {
   test("comes at once when Leaf has it kept", async () => {
@@ -62,6 +72,12 @@ describe("a part of the country's plan, fetched from Leaf", () => {
     expect(await fetchPart(leaf.net, "stretch-1-2")).toBeNull();
     expect(leaf.asked.filter((p) => p === partPath("stretch-1-2"))).toEqual([partPath("stretch-1-2")]);
   });
+
+  test("whose body breaks off, is asked again after a while as one that never came", async () => {
+    const leaf = standIn({ [partPath("town-1")]: [cutOff, bytes(4, 5)] });
+    expect(await fetchPart(leaf.net, "town-1")).toEqual(new Uint8Array([4, 5]));
+    expect(leaf.waits).toEqual([AGAIN_MS]);
+  });
 });
 
 /** A region of the starter land with a plan of one made-up town and no roads: no part of it worked out. */
@@ -76,6 +92,9 @@ describe("the country's region on the page", () => {
       [partPath("town-0")]: [bytes(...townBytes({ town: 0, lanes: [], cuts: [] }))],
       [partPath("stretch-8-8")]: [coming(2), bytes(...stretchBytes({ i: 8, j: 8, cuts: [] }))],
       [partPath("stretch-7-8")]: [bytes(...stretchBytes({ i: 7, j: 8, cuts: [] }))],
+      // The box lies 32 tiles south of these two: a site of theirs may reach into it.
+      [partPath("stretch-7-7")]: [bytes(...stretchBytes({ i: 7, j: 7, cuts: [] }))],
+      [partPath("stretch-8-7")]: [bytes(...stretchBytes({ i: 8, j: 7, cuts: [] }))],
     });
     const country = new CountryRegion(leaf.net, openRegion(STARTER, 14, { base: BASE, works: false }));
     const changed: TileBox[] = [];
@@ -83,20 +102,27 @@ describe("the country's region on the page", () => {
     const box = { x0: 32000, y0: 32800, x1: 33000, y1: 33000 };
     expect(country.want(box)).toBe(false);
     expect(country.want(box)).toBe(false);
-    for (let k = 0; k < 20 && (changed.length < 3 || country.taking); k++) {
+    for (let k = 0; k < 20 && (changed.length < 5 || country.taking); k++) {
       // oxlint-disable-next-line no-await-in-loop -- a frame at a time, as the page takes parts in.
       await Bun.sleep(1);
       country.work(50);
     }
     expect(leaf.asked.toSorted()).toEqual(
-      [partPath("stretch-7-8"), partPath("stretch-8-8"), partPath("stretch-8-8"), partPath("town-0")].toSorted(),
+      [
+        partPath("stretch-7-7"),
+        partPath("stretch-8-7"),
+        partPath("stretch-7-8"),
+        partPath("stretch-8-8"),
+        partPath("stretch-8-8"),
+        partPath("town-0"),
+      ].toSorted(),
     );
     expect(leaf.waits).toEqual([2_000]);
     expect(changed).toContainEqual({ x0: 28672, y0: 32768, x1: 32768, y1: 36864 });
     expect(changed).toContainEqual({ x0: 32768, y0: 32768, x1: 36864, y1: 36864 });
     expect(changed).toContainEqual({ x0: 32768 - 2700, y0: 32768 - 2700, x1: 32768 + 2700, y1: 32768 + 2700 });
     expect(country.want(box)).toBe(true);
-    expect(leaf.asked.length).toBe(4);
+    expect(leaf.asked.length).toBe(6);
   });
 
   test("asks for no stretch over a box wider than two stretches: that is the far map's", () => {
