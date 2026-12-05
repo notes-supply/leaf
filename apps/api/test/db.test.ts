@@ -861,8 +861,9 @@ describe("the database", () => {
       await query(path, fightLines),
     );
     const read = lines.map(({ line }) => rowOf(line)?.fight);
-    // Each of the era live when it was written: the later two of the release that opened between.
-    expect(Number(eraAt(LATER))).toBe(eraAt(FOUGHT_AT) + 1);
+    // Each of the era live when it was written: the later two of the releases that opened between (Groot Night,
+    // Penguin Month and Up The Tree together, and gaz's banner's close).
+    expect([eraAt(FOUGHT_AT), eraAt(LATER)].map(Number)).toEqual([3, 7]);
     expect(read.map((f) => f && [f.way, f.course, f.trail, f.pool, f.era, f.setup])).toEqual([
       ["main", "trail", 2, "fair", eraAt(FOUGHT_AT), null],
       ["own", "trail", 0, "own", eraAt(FOUGHT_AT), null],

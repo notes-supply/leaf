@@ -4,7 +4,7 @@ import {
   buy,
   catalogAt,
   choose,
-  eraOf,
+  eraAt,
   type FigureId,
   type ItemId,
   LEGACY_ERA,
@@ -367,7 +367,8 @@ describe("what a card says about a figure", () => {
     expect(ownTraitCount(run, "ember")).toMatchObject({ count: 3, next: 4, step: 1 });
   });
   test("every counter counts to the step normal mode shows: 4 Feathers in January read 4/4, with the member's own 4/5", () => {
-    const tree = catalogAt(eraOf("up-the-tree"));
+    // January, 5 to 19 January: every release open, and of the banners Up The Tree's alone.
+    const tree = catalogAt(eraAt(Date.UTC(2027, 0, 5)));
     const party = partyOfFigures([
       placedAt("finch", 0, 0),
       placedAt("jay", 0, 1),

@@ -9,16 +9,37 @@
  * stay what it opened with. The expansion's first release opens on merge, during the first banner,
  * and so does `gaz-stall`, which puts the first banner's headliner on everyone's stall: the eras
  * before it are live at no moment, so no banner is open in them (`Figure.everyones`).
+ *
+ * Groot Night, Penguin Month and Up The Tree open together (`ALL_OPEN`), so the two eras before the
+ * last of them are live at no moment either, and four banners are open at once. Each banner still
+ * closes on the day it always would (`CLOSES`), as a release that brings nothing opens.
  */
+
+/**
+ * When Groot Night, Penguin Month and Up The Tree open, their banners with them: 6 December 2026,
+ * 00:00 UTC. It must stay after the merge, so they open on Leaf's clock with no deploy at the moment.
+ */
+export const ALL_OPEN = Date.UTC(2026, 11, 6);
+/** When each banner closes: the moment of the release that brings nothing but its close. */
+export const CLOSES = {
+  "banner-1": Date.UTC(2026, 11, 8),
+  "groot-night": Date.UTC(2026, 11, 22),
+  "penguin-month": Date.UTC(2027, 0, 5),
+  "up-the-tree": Date.UTC(2027, 0, 19),
+} as const;
+
 export const RELEASES = [
   { id: "base", at: 0, joins: "opening" },
   { id: "groot", at: 0, joins: "next" },
   { id: "gaz-stall", at: 0, joins: "next" },
-  { id: "groot-night", at: Date.UTC(2026, 11, 8), joins: "opening" },
-  { id: "penguin-month", at: Date.UTC(2026, 11, 22), joins: "opening" },
-  { id: "up-the-tree", at: Date.UTC(2027, 0, 5), joins: "opening" },
-  // Brings nothing: Up The Tree's banner closes as it opens (`banners.ts`).
-  { id: "up-the-tree-ends", at: Date.UTC(2027, 0, 19), joins: "opening" },
+  { id: "groot-night", at: ALL_OPEN, joins: "opening" },
+  { id: "penguin-month", at: ALL_OPEN, joins: "opening" },
+  { id: "up-the-tree", at: ALL_OPEN, joins: "opening" },
+  // Each brings nothing: a banner closes as it opens (`banners.ts`), soonest first.
+  { id: "banner-1-ends", at: CLOSES["banner-1"], joins: "opening" },
+  { id: "groot-night-ends", at: CLOSES["groot-night"], joins: "opening" },
+  { id: "penguin-month-ends", at: CLOSES["penguin-month"], joins: "opening" },
+  { id: "up-the-tree-ends", at: CLOSES["up-the-tree"], joins: "opening" },
 ] as const;
 export type ReleaseId = (typeof RELEASES)[number]["id"];
 

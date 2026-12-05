@@ -347,8 +347,11 @@ table, a run, a sitting, a fight's setup and every view carry their era (`catalo
 from its clock before every command and at each of a sitting's deadlines, at the deadline's own
 moment, and the page reads the era Leaf sent. A run moves into a new era with its next command;
 what it drew before stays as drawn, and a fight is its setup's era's for ever. A release opened
-while a banner is open (`joins: "next"`) joins the pulls with the next release that joins as it opens, so a banner's
-prizes are what it opened with.
+while a banner is open (`joins: "next"`) joins the pulls with the next release that joins as it opens; either way a
+banner's prizes are what its own release brought (`pullsEra` of its release's era). Several releases may open at
+one moment (Groot Night, Penguin Month and Up The Tree, `ALL_OPEN`), so several banners are open at once, and each
+closes as a release that brings nothing opens (`CLOSES`); an era two releases share a moment with is live at no
+moment, and no banner is open in it.
 
 **Two ways to set out.** `start` says which: with all figures (what everything above describes), or
 with `own: true` the figures the member has pulled at the Grove. The first never reads anything a

@@ -1,8 +1,8 @@
 /**
  * Up The Tree outside the fight: nothing of it reaches a stall, a first pick, a regular, a carousel,
- * a pull, the exchange or the almanac before 5 January, 00:00 UTC, and all of it does at that moment;
- * Leetanns is everyone's for its banner's two weeks and no longer; and Crafter's component every third
- * fight on the board.
+ * a pull, the exchange or the almanac before its banner opens (with Groot Night's and Penguin
+ * Month's, `ALL_OPEN`), and all of it does at that moment; Leetanns is everyone's while its banner
+ * is open, until 19 January, and no longer; and Crafter's component every third fight on the board.
  */
 import { describe, expect, test } from "bun:test";
 
@@ -10,7 +10,7 @@ import { planRoom, SENSIBLE } from "./bot.ts";
 import { BANNERS, GROVE } from "./content/banners.ts";
 import { available, catalogAt, type Purpose, type Roster } from "./content/catalog.ts";
 import { type FigureId, specOf, type Stars, type TIERS } from "./content/figures.ts";
-import { eraAt, eraOf } from "./content/releases.ts";
+import { ALL_OPEN, eraAt, eraOf } from "./content/releases.ts";
 import { resolveFight } from "./fight/engine.ts";
 import { ROOM_HOOKS } from "./fight/hooks.ts";
 import type { FightSetup } from "./fight/types.ts";
@@ -21,8 +21,9 @@ import { rackSize } from "./racks.ts";
 import { type Fought, newPiece, startRun } from "./run.ts";
 import { at as seated, partyOfFigures } from "./testkit.ts";
 
-const OPENS = Date.UTC(2027, 0, 5);
-const CLOSES = Date.UTC(2027, 0, 19);
+const BANNER = BANNERS.find((b) => b.id === "up-the-tree");
+const OPENS = BANNER?.from ?? 0;
+const CLOSES = BANNER?.until ?? 0;
 /** Everyone's figures Up The Tree brings, and its headliner. */
 const EVERYONES: readonly FigureId[] = ["vi", "flop", "bhlue", "ace", "unc"];
 const ALL: Roster = Object.fromEntries([...EVERYONES, "leetanns"].map((id) => [id, 0]));
@@ -75,7 +76,7 @@ describe("Up The Tree opens on Leaf's clock", () => {
     ]);
     expect(available(at, { for: "pull", pool: "up-the-tree", rarity: "Yggdrasil" })).toEqual(["leetanns"]);
     expect(available(at, { for: "regular" })).toContain("leetanns");
-    expect(BANNERS.find((b) => b.id === "up-the-tree")).toMatchObject({ from: OPENS, until: CLOSES, look: "set" });
+    expect(BANNER).toMatchObject({ from: ALL_OPEN, until: Date.UTC(2027, 0, 19), look: "set" });
   });
   test("the exchange has nothing of it a millisecond before, and what it has at the moment it has after", () => {
     const [before, at] = [catalogAt(eraAt(OPENS - 1)), catalogAt(eraAt(OPENS))];
@@ -89,8 +90,8 @@ const five: Purpose = { for: "stall", holds: [], figures: { pool: "fair" }, tier
 /** Whether Leetanns is on everyone's five-acorn stall at a moment of Leaf's clock. */
 const has = (t: number): boolean => available(catalogAt(eraAt(t)), five).includes("leetanns");
 
-describe("Leetanns is everyone's for its banner's two weeks", () => {
-  test("not a millisecond before 5 January, from it, and not from 19 January; whoever pulled it keeps it", () => {
+describe("Leetanns is everyone's while its banner is open", () => {
+  test("not a millisecond before it opens, from it, and not from 19 January; whoever pulled it keeps it", () => {
     expect([has(OPENS - 1), has(OPENS), has(CLOSES - 1), has(CLOSES)]).toEqual([false, true, true, false]);
     const own: Purpose = { for: "stall", holds: [], figures: { pool: "own", roster: { leetanns: 1 } }, tier: 5 };
     expect(available(catalogAt(eraAt(CLOSES)), own)).toContain("leetanns");

@@ -8,12 +8,16 @@ import { command, openSitting } from "../sitting/commands.ts";
 import { available, catalogAt } from "./catalog.ts";
 import { type FigureId, traitsOf } from "./figures.ts";
 import { favourites, shownInNormal, traitReach, traitShown } from "./reach.ts";
-import { eraOf, RELEASES } from "./releases.ts";
+import { eraAt, eraOf, RELEASES } from "./releases.ts";
 import type { TraitId } from "./traits.ts";
 
 const NIGHT = catalogAt(eraOf("groot-night"));
 const PENGUINS = catalogAt(eraOf("penguin-month"));
-const TREE = catalogAt(eraOf("up-the-tree"));
+/**
+ * January, from 5 January to 19 January: every release open, and of the banners only Up The Tree's,
+ * so Leetanns the one headliner in the set.
+ */
+const TREE = catalogAt(eraAt(Date.UTC(2027, 0, 5)));
 
 describe("how far normal mode reaches a trait", () => {
   test("the set's figures, and one more for an emblem the era has", () => {
