@@ -4,7 +4,7 @@ import { Allowance } from "../allowance.ts";
 import type { Identity } from "../api/api.ts";
 import { type Link, NO_LINK } from "./lifecycle.ts";
 import type { Pipe } from "./pipe.ts";
-import type { Occupant, Room } from "./room.ts";
+import type { Hall, Occupant } from "./room.ts";
 
 /**
  * Allowances, as a steady rate a second and a burst, all the player's own, kept across their
@@ -26,7 +26,7 @@ const STRIKES = { rate: 1, burst: 200 } as const;
 /** Where a player is in Live: in no room, or in one as its occupant, with what stops them hearing it. */
 export type Place =
   | { readonly at: "none" }
-  | { readonly at: "room"; readonly room: Room; readonly occupant: Occupant; readonly hearing: () => void };
+  | { readonly at: "room"; readonly room: Hall; readonly occupant: Occupant; readonly hearing: () => void };
 export const NOWHERE: Place = { at: "none" };
 
 /**

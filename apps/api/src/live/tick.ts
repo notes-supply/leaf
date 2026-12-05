@@ -2,7 +2,7 @@ import { SERVER_HZ } from "@sequoia-leaf/core";
 import { Clock, Context, Duration, Effect, Schedule, type Scope } from "effect";
 
 import type { LiveCounts } from "./counts.ts";
-import { noTally, type Rooms, type Snapshot, type Tally } from "./room.ts";
+import { noTally, type Rooms, type Tally, type Told } from "./room.ts";
 
 /**
  * How long a tick is: `SERVER_HZ` a second, to the whole millisecond. A fixed schedule measures its
@@ -35,7 +35,7 @@ export const LiveMeter = Context.Reference<((times: TickTimes) => void) | null>(
  * connection, must never hear this one's, nor anybody hear of somebody they were told has left.
  * What became of each is counted in `tally`; says whether anybody was sent it.
  */
-const tellRoom = (snapshot: Snapshot, tally: Tally): Effect.Effect<boolean> =>
+const tellRoom = (snapshot: Told, tally: Tally): Effect.Effect<boolean> =>
   Effect.suspend(() => {
     const before = tally.direct + tally.queued;
     const writes = Effect.forEach(snapshot.to, (r) => r.connection.writeIf(() => snapshot.for(r), tally), {
@@ -62,7 +62,7 @@ export const ticking = (rooms: Rooms, counts: LiveCounts): Effect.Effect<void, n
     const flush = Effect.flatMap(Clock.currentTimeMillis, (now) =>
       Effect.suspend(() => {
         tick++;
-        const snapshots: Snapshot[] = [];
+        const snapshots: Told[] = [];
         for (const room of rooms.busy()) {
           const snapshot = room.flush(tick, now);
           if (snapshot) snapshots.push(snapshot);

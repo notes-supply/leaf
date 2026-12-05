@@ -25,6 +25,7 @@ import { Pages } from "./http/pages.ts";
 import { SignInRoutes } from "./http/sign-in.ts";
 import { OpenStreams } from "./http/streams.ts";
 import { Ledger } from "./ledger/store.ts";
+import { CountryRoom } from "./live/country.ts";
 import { Live, LIVE_SOCKETS, LiveTuned } from "./live/live.ts";
 import { LivePlayers } from "./live/players.ts";
 import { LiveRoute } from "./live/route.ts";
@@ -155,6 +156,7 @@ export const Services = Layer.mergeAll(
   Layer.provideMerge(CallMembers.layer),
   Layer.provideMerge(Watchers.layer),
   Layer.provideMerge(LivePlayers.layer),
+  Layer.provideMerge(CountryRoom.layer),
   Layer.provideMerge(Stores),
   Layer.provideMerge(Database),
   Layer.provide(Mojang.layer),

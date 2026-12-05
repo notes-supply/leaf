@@ -151,6 +151,8 @@ picture file.
 | `keep.ts`       | Keeping view settings in the browser, or in the tab only                                            |
 | `presence.ts`   | Telling the server where in the game the member is, and hearing who else is about                   |
 | `realtime.ts`   | Being in a live room on Leaf: who is there, and where each is to be drawn now (`joinLive`)          |
+| `clocksync.ts`  | Leaf's clock as a page can know it, from pings (`ClockSync`)                                        |
+| `country.ts`    | Being in the country's room: who the player hears, where, and the marks (`joinCountry`)             |
 | `emotes.ts`     | The emotes others see (wave, cheer, laugh, heart): their pictures, for the page and a canvas        |
 | `standin.ts`    | A stand-in server, storage and live connection (`FakeSocket`) for tests; no page loads it           |
 | `standin-gl.ts` | A stand-in graphics card and canvases for tests: it writes down what it is asked; no page loads it  |
@@ -419,6 +421,18 @@ the snapshots either side, where the newest has them past it, and never on the w
 So nobody is ever drawn anywhere they have not been, however slow or uneven the network. Leaf's clock
 (learnt from pings, by the quickest) is for what goes by Leaf's time. Without Leaf it opens
 nothing, and nobody is ever there. Drawing the others is the page's.
+A room with frames of its own gives `joinLive` its encoder for moves (the third argument), and
+hears whatever this file does not read with `ears.own`: a text, while the page is in the room, or
+a binary frame, once welcomed. `same` compares every field a page's motion has, a room's own too.
+
+**The country** (`country.ts`). `joinCountry(ears)` puts the player in the country's room (core's
+`country.ts` is the wire) on `joinLive`'s connection, and keeps what they hear of it: who (the
+welcome's roster, then `met` and `parted`), where (`sample(id)`, with how they go, on foot or in a
+trap, as `joinLive` samples any room), what they do (`act`), and the marks (`marks()`, put, changed
+and gone). The player is heard by nobody until the page says where they are, `move(step, mode,
+jumped)`, in whole sixteenths of an art pixel from the country's corner; a change of mode alone is
+sent too. Everything it knows starts again at each welcome. No page uses it yet.
+
 Once a connection has let go for good, `letGoCard(why, again)` puts the
 kit's card for it over the page, which plays on beneath: "Playing somewhere
 else" with "Play here" (`again`, to take the room back), or the "Signed out"

@@ -57,6 +57,7 @@ import {
 } from "@sequoia-leaf/core";
 
 import { AboutHeard } from "./about.ts";
+import { ClockSync } from "./clocksync.ts";
 import { confirmSignedIn, device, type LetGo, member } from "./live.ts";
 import { type Backoff, backoff, type LiveSocket, outside } from "./net.ts";
 import { Playout, Track } from "./playout.ts";
@@ -64,6 +65,7 @@ import { askAgain, heardAbout, inRoom, letGo } from "./presence.ts";
 
 // What a page needs of the wire to draw who is in its room.
 export { Flag, type LiveMember, type Motion } from "@sequoia-leaf/core";
+export { ClockSync };
 
 // ---------- Leaf's clock ----------
 
@@ -77,45 +79,16 @@ export const leafClock = (now: number): number => now + (leafAhead ?? 0);
 /** Whether this page has heard Leaf's clock: from a room's welcome or a ping, never from its own. */
 export const leafKnown = (): boolean => leafAhead !== null;
 
-/**
- * Leaf's clock as this page can know it, from pings: each answer says how far Leaf's clock is from
- * this one, give or take half the round trip. The answer that came back quickest is the best guess,
- * so the offset is the one from the quickest of the last few. Until a ping comes back, the welcome's.
- */
-export class ClockSync {
-  private readonly samples: { rtt: number; offset: number }[] = [];
-  private best: number;
-
-  constructor(server: number, now: number) {
-    this.best = server - now;
-  }
-
-  /** A pong: `sent` is this page's clock when the ping went (as it came back), `server` Leaf's, `now` this page's. */
-  add(sent: number, server: number, now: number): void {
-    const rtt = Math.max(0, now - sent);
-    this.samples.push({ rtt, offset: server - (sent + rtt / 2) });
-    if (this.samples.length > 8) this.samples.shift();
-    this.best = this.samples.reduce((a, b) => (b.rtt < a.rtt ? b : a)).offset;
-  }
-
-  /** Leaf's clock now. */
-  server(now: number): number {
-    return now + this.best;
-  }
-
-  /** The quickest round trip lately, in milliseconds; null before any ping came back. */
-  rtt(): number | null {
-    return this.samples.length === 0 ? null : Math.min(...this.samples.map((s) => s.rtt));
-  }
-}
-
 // ---------- sending the player's motion ----------
 
 /** Where the page says its player is: a motion, but for the jump, which `joinLive` counts itself. */
 export type Step = Omit<Motion, "jump">;
 
-const MOTION_KEYS = ["x", "y", "vx", "vy", "facing", "pose", "flags", "jump"] as const;
-const same = (a: Motion, b: Motion): boolean => MOTION_KEYS.every((k) => a[k] === b[k]);
+/** Whether two motions say the same, in every field either has: a room's own too (the country's `mode`). */
+const same = (a: Motion, b: Motion): boolean => {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((k) => Reflect.get(a, k) === Reflect.get(b, k));
+};
 
 /**
  * When to send the player's newest motion, given the last one sent and when: at once when it is the
@@ -149,6 +122,11 @@ export interface LiveEars {
   changed?(rev: number): void;
   /** Leaf's word that something the page reads has changed (core's `Nudge`), heard in any room or none. */
   nudged?(n: Nudge): void;
+  /**
+   * A frame of the room's own, which this file does not read, while the page is in the room: the
+   * country's (`country.ts`), text or binary.
+   */
+  own?(frame: string | ArrayBuffer): void;
   status?(s: LiveStatus): void;
 }
 
@@ -447,7 +425,8 @@ const current = (c: Conn<Link>): Link | null => (c.at === "connecting" || c.at =
  * the player's own, whatever room the connection is in; the room's, only while the page is in it
  * (`shown`: welcomed into it, and not stepped out since).
  */
-function said(l: Link, m: ToClient, ears: LiveEars, shown: boolean): void {
+function said(l: Link, m: ToClient | string, ears: LiveEars, shown: boolean): void {
+  if (typeof m === "string") return shown ? ears.own?.(m) : undefined;
   if (isNudge(m)) return ears.nudged?.(m);
   if (shown) roomSaid(l, m, ears);
 }
@@ -478,10 +457,11 @@ function roomSaid(l: Link, m: Exclude<ToClient, Nudge>, ears: LiveEars): void {
   }
 }
 
-/** Applies one binary snapshot to `l`'s people once `l` has been welcomed. */
-function applySnapshot(l: Link, data: ArrayBuffer): void {
-  const snap = l.you === null ? null : decodeSnapshot(new Uint8Array(data));
-  if (!snap) return;
+/** Applies one binary snapshot to `l`'s people once `l` has been welcomed; one of the room's own, it gives its ears (`own`). */
+function applySnapshot(l: Link, data: ArrayBuffer, ears: LiveEars): void {
+  if (l.you === null) return;
+  const snap = decodeSnapshot(new Uint8Array(data));
+  if (!snap) return ears.own?.(data);
   l.playout.heard(snap.time, outside.now());
   for (const entry of snap.entries) if (entry.id !== l.you) l.people.get(entry.id)?.track.add(snap.time, entry);
 }
@@ -509,7 +489,7 @@ function makeLink(room: string, now: number, askAbout: (l: Link) => void): Link 
  * Where the connection is, is `conn` alone, moved only by `stepConn` (in `move`, which then does what
  * the new place asks: a socket's deadline, pings, a wait, a status for the page).
  */
-export function joinLive(first: string, ears: LiveEars = {}): LiveRoom {
+export function joinLive(first: string, ears: LiveEars = {}, encode = encodeMove): LiveRoom {
   /** The room the page wants to be in, or was last in while it is out of every room. */
   let room = first;
   let conn: Conn<Link> = member() === null ? { at: "gone", why: "closed" } : firstConn();
@@ -536,7 +516,7 @@ export function joinLive(first: string, ears: LiveEars = {}): LiveRoom {
     const l = inside(conn);
     if (!l || l.checking || !motion) return;
     seq = (seq + 1) & 0xffff;
-    l.socket.send(encodeMove(seq, motion));
+    l.socket.send(encode(seq, motion));
     sent = motion;
     sentAt = outside.now();
   }
@@ -672,7 +652,7 @@ export function joinLive(first: string, ears: LiveEars = {}): LiveRoom {
     if (m?.t === "welcome") return welcomed(l, m);
     if (m?.t === "pong") return l.clock?.add(m.c, m.s, outside.now());
     // Before its welcome, and once the page has left the room it was welcomed into, only a nudge counts.
-    if (m) said(l, m, ears, shown() === l);
+    said(l, m ?? text, ears, shown() === l);
   }
 
   /**
@@ -727,7 +707,7 @@ export function joinLive(first: string, ears: LiveEars = {}): LiveRoom {
       if (current(conn) !== l) return;
       l.heard = outside.now();
       if (typeof e.data === "string") heard(l, e.data);
-      else if (e.data instanceof ArrayBuffer) applySnapshot(l, e.data);
+      else if (e.data instanceof ArrayBuffer) applySnapshot(l, e.data, ears);
     });
     l.socket.addEventListener("close", (e) => void closed(l, e.code));
     move({ do: "try", link: l, now });

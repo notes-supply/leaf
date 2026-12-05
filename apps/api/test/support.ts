@@ -29,6 +29,7 @@ import { Events } from "../src/events/store.ts";
 import { Mojang, MojangError, type MojangProfile } from "../src/game/mojang.ts";
 import { LeafInstance } from "../src/instance.ts";
 import { Ledger } from "../src/ledger/store.ts";
+import { CountryRoom } from "../src/live/country.ts";
 import { Live, LiveMeter, LiveTuning, type TickTimes } from "../src/live/live.ts";
 import { LivePlayers } from "../src/live/players.ts";
 import { Watchers } from "../src/live/watchers.ts";
@@ -245,6 +246,8 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
     ),
   );
   const live = Live.layer.pipe(
+    // The country's room, which Live puts players in and the routes ask whether it is open.
+    Layer.provideMerge(CountryRoom.layer),
     Layer.provide(stores),
     Layer.provide(outside),
     Layer.provide(

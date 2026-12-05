@@ -1,5 +1,6 @@
 /**
- * Leaf under load, in a process of its own, for `drive.ts` to load:
+ * Leaf under load, in a process of its own, for `drive.ts` (the town, the yards) and `country.ts`
+ * (the country's room, which it opens) to load:
  *
  *   bun apps/api/test/load/leaf.ts <port> [owners] [cold]
  *
@@ -168,6 +169,8 @@ const leaf = testLeaf(
   {
     // As many catch-up workers as Leaf has by default, or as `LEAF_PLAY_WORKERS` says.
     playWorkers: Number(process.env["LEAF_PLAY_WORKERS"] ?? 1),
+    // The country is open, for `country.ts` to load.
+    countryOpen: true,
     ...(process.env["LOAD_DB"] === undefined ? {} : { databasePath: anew(process.env["LOAD_DB"]) }),
   },
   {

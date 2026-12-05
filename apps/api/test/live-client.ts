@@ -4,11 +4,15 @@
  * header, and keeping everything Leaf sends for the caller to wait on.
  */
 import {
+  type CountryFrame,
+  type CountryToClient,
+  decodeCountryFrame,
   decodeSnapshot,
   encodeMove,
   LIVE_PATH,
   livePath,
   type Motion,
+  readCountry,
   readToClient,
   type Snapshot,
   type ToClient,
@@ -42,6 +46,11 @@ export class LiveClient {
   closed: { code: number; reason: string } | null = null;
   /** Told each snapshot as it arrives, with when (`performance.now()`). */
   onSnapshot: (snapshot: Snapshot, at: number) => void = () => undefined;
+  /** What only the country says (core's `country.ts`): its texts, and its frames, as they arrived. */
+  readonly country: CountryToClient[] = [];
+  readonly frames: CountryFrame[] = [];
+  /** Told each of the country's frames as it arrives, with when (`performance.now()`). */
+  onFrame: (frame: CountryFrame, at: number) => void = () => undefined;
   /** How much has arrived: binary frames' bytes, and text frames' characters (their bytes, as Leaf's text is ASCII but for names). */
   readonly received = { binary: 0, text: 0 };
   private readonly ws: WebSocket;
@@ -55,11 +64,10 @@ export class LiveClient {
     ws.addEventListener("message", (e: MessageEvent) => {
       if (typeof e.data === "string") {
         this.received.text += e.data.length;
-        const m = readToClient(e.data);
-        if (m) {
-          this.texts.push(m);
-          this.arrived.push(m.t);
-        }
+        const m = readToClient(e.data) ?? readCountry(e.data);
+        if (m?.t === "met" || m?.t === "parted" || m?.t === "marks") this.country.push(m);
+        else if (m) this.texts.push(m);
+        if (m) this.arrived.push(m.t);
       } else if (e.data instanceof ArrayBuffer) {
         this.received.binary += e.data.byteLength;
         this.arrived.push("snapshot");
@@ -68,6 +76,11 @@ export class LiveClient {
         if (snapshot) {
           this.snapshots.push({ at, snapshot });
           this.onSnapshot(snapshot, at);
+        }
+        const frame = snapshot === null ? decodeCountryFrame(new Uint8Array(e.data)) : null;
+        if (frame) {
+          this.frames.push(frame);
+          this.onFrame(frame, at);
         }
       }
       this.wake();
@@ -149,6 +162,28 @@ export class LiveClient {
       if (i < 0) return undefined;
       const [m] = this.texts.splice(i, 1);
       return m !== undefined && of(m) ? m : undefined;
+    }, ms);
+  }
+
+  /** The first of what only the country says, of this kind (that passes `which`), not yet taken, waiting for it if need be. */
+  heard<T extends CountryToClient["t"]>(
+    t: T,
+    which: (m: Extract<CountryToClient, { t: T }>) => boolean = () => true,
+    ms = 2000,
+  ): Promise<Extract<CountryToClient, { t: T }>> {
+    const of = (m: CountryToClient): m is Extract<CountryToClient, { t: T }> => m.t === t;
+    return this.until(() => {
+      const i = this.country.findIndex((m) => of(m) && which(m));
+      const [m] = i < 0 ? [] : this.country.splice(i, 1);
+      return m !== undefined && of(m) ? m : undefined;
+    }, ms);
+  }
+
+  /** The first of the country's frames that passes `which` not yet taken, waiting for it if need be. */
+  frame(which: (f: CountryFrame) => boolean = () => true, ms = 2000): Promise<CountryFrame> {
+    return this.until(() => {
+      const i = this.frames.findIndex(which);
+      return i < 0 ? undefined : this.frames.splice(i, 1)[0];
     }, ms);
   }
 

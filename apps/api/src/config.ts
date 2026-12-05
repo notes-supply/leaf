@@ -76,6 +76,11 @@ export interface Settings {
   readonly activity: Activity | undefined;
   /** The role Leaf's bot gives Leaf players in the guild's Discord (`discord/roles.ts`), when the bot's token is set. */
   readonly leafRole: LeafRoleAt | undefined;
+  /**
+   * Whether the country is open (`COUNTRY_OPEN`, `docs/COUNTRY.md`): while it is not, its room in
+   * Live takes nobody, and nothing else of it is there. Read as Leaf starts.
+   */
+  readonly countryOpen: boolean;
 }
 
 /** Where the Leaf role is: the guild's Discord server, and the role in it. */
@@ -188,6 +193,7 @@ export const settings: Config.Config<Settings> = Config.all({
     Config.withDefault("https://api.seqwawa.com/auth/web/start?return_to="),
   ),
   gameLeafSpending: Config.Boolean("GAME_LEAF_SPENDING").pipe(Config.withDefault(false)),
+  countryOpen: Config.Boolean("COUNTRY_OPEN").pipe(Config.withDefault(false)),
   liveMostPlayers: Config.schema(Schema.Int.check(Schema.isGreaterThan(0)), "LIVE_MOST_PLAYERS").pipe(
     Config.withDefault(LIVE_MOST_PLAYERS),
   ),
@@ -229,6 +235,7 @@ export const settings: Config.Config<Settings> = Config.all({
       publicDir: read.publicDir,
       gameSignInUrl: read.gameSignInUrl,
       gameLeafSpending: read.gameLeafSpending,
+      countryOpen: read.countryOpen,
       liveMostPlayers: read.liveMostPlayers,
       playWorkers: read.playWorkers,
       activity:

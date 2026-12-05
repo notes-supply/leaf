@@ -188,7 +188,7 @@ export const GuildEvents = Schema.Struct({
 });
 
 /** The places in the game a member can be. */
-export const PLACES = ["town", "camp", "works", "table", "grove"] as const;
+export const PLACES = ["town", "camp", "works", "table", "grove", "country"] as const;
 
 /**
  * Where the member is, and at a camp whose camp it is when the page says (`camp_owner`: the owner's
