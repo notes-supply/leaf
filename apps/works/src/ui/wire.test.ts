@@ -29,12 +29,20 @@ import type { Row } from "@sequoia-leaf/kit/card.ts";
 import { aPage } from "@sequoia-leaf/kit/standin.ts";
 
 import { opened, useFakeLeaf } from "../../test/fake-leaf.ts";
+import { plotLabel } from "../borders.ts";
 import { breaker, outOf } from "../kinds/breaker.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
 import { smoggy } from "../trouble.ts";
 import type { LandHands, PlotPrint } from "./land.ts";
-import { groundCard, machineRates, plotCard, standingSmogSections, standingSmogStats } from "./land.ts";
+import {
+  groundCard,
+  machineRates,
+  plotCard,
+  standingSmogRows,
+  standingSmogSections,
+  standingSmogStats,
+} from "./land.ts";
 import { madeRows } from "./made.ts";
 import { numbersOf } from "./numbers.ts";
 import { printOf } from "./prints.ts";
@@ -261,7 +269,8 @@ test("slowed machine, dirty machine, plot, and redwood cards explain smog clearl
   // Owned plot card lists thresholds, counterplay, and dirty kinds standing on the plot.
   const plotP = plotPrint("workings");
   expect(plotP.smogDetail?.steps).toContain("1,000 (75%)");
-  expect(plotP.smogDetail?.sources).toEqual([{ kind: BREAKER, count: 1, rate: "50 /min" }]);
+  expect(plotP.smogDetail?.sources).toEqual([{ kind: BREAKER, count: 1, across: 0, rate: "50 /min" }]);
+  expect(standing.smog?.split).toEqual([]);
 
   // Redwood on own plot warns before felling that it removes smog clearing.
   const tree = S.world.land.trees.find((tiles) => S.world.land.plot[tiles[0] ?? 0] === n)?.[0] ?? -1;
@@ -281,4 +290,54 @@ test("slowed machine, dirty machine, plot, and redwood cards explain smog clearl
   } finally {
     page.done();
   }
+});
+
+test("a breaker across two plots is on both plots' cards with its share, and its own card says where its smog goes", async () => {
+  const y = workings(6);
+  pylons(y);
+  const MEADOW = plot("meadow");
+  // On the Long Meadow's bottom row and The Old Workings' top row: half its tiles on each, its own tile on the meadow.
+  const x = [54, 55, 56, 57, 59, 60, 61].find((c) => build(y, BREAKER, c, 59, 0, Infinity).ok) ?? -1;
+  expect(x).toBeGreaterThan(0);
+  await opened(y, 1_000);
+  const standing = printOf(tileRef(at(S.world, x, 59)));
+  if (standing?.card !== "standing") throw new Error("no standing print");
+  // A grade I breaker breaks 100 a minute: 50 to each plot, the meadow (its own tile's, which slows it) first.
+  expect([standing.smog?.plot, standing.smog?.makes]).toEqual([MEADOW, "100 /min"]);
+  expect(standingSmogRows(standing.smog)).toEqual([
+    {
+      label: "Smog goes to",
+      things: [
+        { ref: plotRef(MEADOW), note: "50 /min" },
+        { ref: plotRef(WORKINGS), note: "50 /min" },
+      ],
+    },
+  ]);
+  // Each plot's card counts its half, and lists it as shared; the corner plates say the same.
+  const page = aPage();
+  try {
+    for (const name of ["meadow", "workings"] as const) {
+      const p = plotPrint(name);
+      expect([p.smog, p.smogDetail?.sources]).toEqual([
+        expect.stringContaining("Made 50 /min."),
+        [{ kind: BREAKER, count: 1, across: 1, rate: "50 /min" }],
+      ]);
+      expect(plotCard(p, NO_HANDS).rows?.find((r) => r.label === "Making smog here")?.things[0]).toMatchObject({
+        ref: machineRef(BREAKER),
+        count: "×1",
+        note: "50 /min",
+        tag: "shared",
+      });
+      const n = S.world.land.plots.findIndex((q) => q.plot === plot(name));
+      expect(plotLabel(S.world, n)?.detail).toContain("Smog 50 / ");
+    }
+  } finally {
+    page.done();
+  }
+  // The machine's card says how its smog is split.
+  const stats: { label: string; value: string; hint?: string }[] = [];
+  machineRates(stats, BREAKER, 1, null, true);
+  expect(stats.find((st) => st.label === "Smog")?.hint).toContain(
+    "A machine across two plots splits its smog between them by how many of its tiles are on each.",
+  );
 });

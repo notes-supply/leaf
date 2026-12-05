@@ -11,19 +11,7 @@
  *   owned plot's top-left corner on `#words`, showing the plot's name and (from tier 5) its live
  *   smog pace and balance, cached once a second so steady frames do zero tile scans.
  */
-import {
-  BURNS,
-  isKind,
-  madeOn,
-  NONE,
-  pieceOf,
-  shareAt,
-  SMOG_OF,
-  smogClearsRate,
-  smogRate,
-  stepOf,
-  type Yard,
-} from "@sequoia-leaf/factory";
+import { madeInto, madeOn, shareAt, smogClearsRate, stepOf, type Yard } from "@sequoia-leaf/factory";
 import { CORAL, CREAM, GOLD, INK, PAPER } from "@sequoia-leaf/kit/palette.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import { perMinute, whole } from "@sequoia-leaf/kit/say.ts";
@@ -276,16 +264,6 @@ const rateCache: {
   clears: Float32Array;
 } = { yard: null, rev: -1, sec: -1, made: new Float32Array(0), clears: new Float32Array(0) };
 
-function sumMade(y: Yard, made: Float32Array): void {
-  made.fill(0);
-  for (let i = 0; i < y.kind.length; i++) {
-    const k = y.kind[i] ?? NONE;
-    if ((SMOG_OF[k] === 0 && !BURNS[k]) || !isKind(k) || pieceOf(y, i) !== i) continue;
-    const p = y.land.plot[i] ?? NONE;
-    if (p !== NONE && p < made.length) made[p] = (made[p] ?? 0) + smogRate(y, i);
-  }
-}
-
 function cachedRates(y: Yard): { readonly made: Float32Array; readonly clears: Float32Array } {
   const sec = Math.floor(y.tick / 10);
   if (rateCache.yard === y && rateCache.rev === y.rev && rateCache.sec === sec) return rateCache;
@@ -294,7 +272,8 @@ function cachedRates(y: Yard): { readonly made: Float32Array; readonly clears: F
     rateCache.made = new Float32Array(plots);
     rateCache.clears = new Float32Array(plots);
   }
-  sumMade(y, rateCache.made);
+  // Each piece across plots counts on each for its share, as the plot's card says (`madeInto`).
+  madeInto(y, rateCache.made);
   for (let n = 0; n < plots; n++) {
     const plot = y.land.plots[n];
     rateCache.clears[n] = plot && y.plots.includes(plot.plot) ? smogClearsRate(y, n) : 0;

@@ -162,7 +162,8 @@ function workClear(y: Yard, wire: Wire): void {
  * Every piece that works does its work, at its own grade's pace, in the plumbing's order: but one
  * holding as many finished things as it may (one, or for a machine that stands in for several, one for
  * each: `Holders.more`). While no plot is slowed (`Yard.smog.slowed`) that is all; while one is, each
- * piece reads its plot's pace, and one slowed works at its share of its pace (`workSlowed`).
+ * piece reads the pace of the plot its own tile is on (one across plots too, though its smog is split
+ * between them: `smog.ts`), and one slowed works at its share of its pace (`workSlowed`).
  */
 function working(y: Yard, wire: Wire): void {
   if (y.smog.slowed === 0) {

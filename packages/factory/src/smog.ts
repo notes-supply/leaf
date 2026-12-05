@@ -1,24 +1,40 @@
 /**
  * Smog (tiers 5 to 8): each plot has a level, 0 to `SMOG.most`, and what was made on it since it was
  * last counted (`Yard.smog`, by the plot's place in the land's `plots`). A piece whose kind makes smog
- * (`KindInfo.smog`) adds it to the plot its own tile is on as it finishes a thing; nothing else makes
- * any, and none passes from one plot to the next. Every `SMOG.every` ticks each plot is counted: up by
- * what was made, down by what its ground clears and each redwood standing on it, held between 0 and
- * the most. At each step (`SMOG.steps`) the pieces that work on it work at a share of their pace: at
- * step 1 three fourths, at step 2 two, at step 3 one. That is SPEC-2's "3 ticks in 4", "2 in 4" and "1
- * in 4" on average, exactly (`Holders.quarter` carries what is past a whole half-tick), by pace and not
- * by ticks lost, so with the yard short of power, which works on some ticks, the two multiply. A
- * plot's pace changes only where its level is set (`setLevel`), and a tick with no plot slowed reads
- * none, and does just what it did before smog.
+ * (`KindInfo.smog`, or a fuel's) adds it as it finishes a thing or takes a piece of fuel, to the plot
+ * it stands on; a piece across more than one plot splits it between them by how many of its tiles are
+ * on each, in whole units dealt by the time in the window, so no piece keeps anything for it
+ * (`smogsplit.ts`). Nothing else makes any, and none passes from one plot to the next. Every
+ * `SMOG.every` ticks each plot is counted: up by what was made, down by what its ground clears and each
+ * redwood standing on it, held between 0 and the most. At each step (`SMOG.steps`) the pieces that work
+ * on it work at a share of their pace: at step 1 three fourths, at step 2 two, at step 3 one. That is
+ * SPEC-2's "3 ticks in 4", "2 in 4" and "1 in 4" on average, exactly (`Holders.quarter` carries what is
+ * past a whole half-tick), by pace and not by ticks lost, so with the yard short of power, which works
+ * on some ticks, the two multiply. A piece is slowed by the plot its own tile is on (`smogPace`, and the
+ * tick's `working`), even one whose smog is split: it works at one pace, and that is the pace of the
+ * plot its card names. A plot's pace changes only where its level is set (`setLevel`), and a tick with
+ * no plot slowed reads none, and does just what it did before smog.
  */
 import { SMOG } from "./content/smog.ts";
+import { dealt, wholly } from "./smogsplit.ts";
 import { NONE, plotName } from "./tables.ts";
 import type { Smog, Yard } from "./yard.ts";
 
-/** Adds smog to the plot the tile `i` is on (a piece's own tile), as a piece finishes a thing. */
+/** Adds `n` smog to what plot `p` has made since it was counted, up to the most a count holds, unless `p` is no plot. */
+function madeOn(y: Yard, p: number, n: number): void {
+  if (p !== NONE) y.smog.made[p] = Math.min(0xffff, (y.smog.made[p] ?? 0) + n);
+}
+
+/**
+ * Adds `n` smog as the piece on its own tile `i` finishes a thing or takes a piece of fuel: all of it to
+ * the plot it stands on, as before, or for a piece across more than one, each unit to the plot it is
+ * dealt to (`smogsplit.ts`), so that `n` is added in all whichever way it is split.
+ */
 export function smogged(y: Yard, i: number, n: number): void {
-  const p = y.land.plot[i] ?? NONE;
-  if (n > 0 && p !== NONE) y.smog.made[p] = Math.min(0xffff, (y.smog.made[p] ?? 0) + n);
+  if (n <= 0) return;
+  const own = y.land.plot[i] ?? NONE;
+  if (wholly(y, i, own)) madeOn(y, own, n);
+  else for (let u = 0; u < n; u++) madeOn(y, dealt(y, i, n, u), 1);
 }
 
 const [STEP_1, STEP_2, STEP_3] = SMOG.steps;
@@ -55,7 +71,7 @@ export function setLevel(y: Yard, p: number, level: number): void {
 /** The share of its pace a piece on a plot at step `s` works at. */
 export const shareAt = (s: number): number => [1, 0.75, 0.5, 0.25][s] ?? 0.25;
 
-/** The share of its pace the piece on a tile works at, as the smog on its plot lets it. */
+/** The share of its pace the piece on a tile works at, as the smog on the plot of that tile lets it: a piece's own tile, for one across plots too. */
 export const smogPace = (y: Yard, i: number): number => shareAt(stepOf(y.smog.level[y.land.plot[i] ?? NONE] ?? 0));
 
 /** What a plot clears at a count: its ground, and each redwood standing on it (`standingOn`). */

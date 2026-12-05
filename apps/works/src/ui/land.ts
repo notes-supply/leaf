@@ -47,10 +47,13 @@ export type GroundPrint =
 
 /** What a standing piece prints of smog on its plot, for its card (`prints.ts`). */
 export interface StandingSmog {
+  /** The plot its own tile is on: the one whose smog slows it. */
   readonly plot: Plot;
   readonly plotName: string;
   /** What this piece itself makes of smog a minute now, or null for clean pieces. */
   readonly makes: string | null;
+  /** For a dirty piece across more than one plot, each plot its smog goes to and its share a minute, its own tile's plot first; else none. */
+  readonly split: readonly { readonly plot: Plot; readonly rate: string }[];
   /** On a plot slowed by smog: its balance and how to clear it. */
   readonly balance: string | null;
   readonly advice: string | null;
@@ -60,7 +63,13 @@ export interface StandingSmog {
 export interface PlotSmogDetail {
   readonly steps: string;
   readonly advice: string;
-  readonly sources: readonly { readonly kind: Kind; readonly count: number; readonly rate: string }[];
+  /** Each dirty kind on it: how many stand on it, how many of those stand across into another plot, and the smog they make on it a minute. */
+  readonly sources: readonly {
+    readonly kind: Kind;
+    readonly count: number;
+    readonly across: number;
+    readonly rate: string;
+  }[];
 }
 
 export interface PlotPrint {
@@ -229,7 +238,14 @@ const smogSourceRows = (p: PlotPrint): Row[] =>
           label: "Making smog here",
           things: p.smogDetail.sources.map((s) => {
             const name = KIND_INFO[s.kind]?.name;
-            return { ref: machineRef(s.kind), ...(name ? { name } : {}), count: `×${s.count}`, note: s.rate };
+            const shared = s.across === 0 ? {} : { tag: s.across === s.count ? "shared" : `${s.across} shared` };
+            return {
+              ref: machineRef(s.kind),
+              ...(name ? { name } : {}),
+              count: `×${s.count}`,
+              note: s.rate,
+              ...shared,
+            };
           }),
         },
       ]
@@ -249,6 +265,12 @@ export function standingSmogStats(stats: readonly (Stat | string)[], smog: Stand
   const has = stats.some((st) => typeof st !== "string" && st.label === "Smog");
   return has ? stats.map((st) => (typeof st !== "string" && st.label === "Smog" ? live : st)) : [...stats, live];
 }
+
+/** On a dirty machine across more than one plot: each plot its smog goes to, with its share a minute. */
+export const standingSmogRows = (smog: StandingSmog | null): Row[] =>
+  smog && smog.split.length > 1
+    ? [{ label: "Smog goes to", things: smog.split.map((s) => ({ ref: plotRef(s.plot), note: s.rate })) }]
+    : [];
 
 /** On a machine slowed by smog: its plot's live smog balance (linked to the plot card) and how to clear it. */
 export function standingSmogSections(smog: StandingSmog | null): Section[] {
