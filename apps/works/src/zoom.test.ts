@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { parseScreen, type Screen } from "./yard.ts";
-import { FAR, farSteps, markSize, natural, tilePx, ZOOM, zoomFor } from "./zoom.ts";
+import { FAR, farSteps, furthestNear, markSize, natural, tilePx, ZOOM, zoomFor } from "./zoom.ts";
 
 /** The furthest a screen of this many device pixels lets the view be zoomed, out and in, in steps. */
 function reach(cw: number, ch: number): { out: number; in: number } {
@@ -119,5 +119,23 @@ describe("the zoom kept", () => {
         zoom: 0,
         grades: {},
       });
+  });
+});
+
+describe("the nearest views in the country", () => {
+  test("the furthest out a near view goes fits half the floor's window each way, and one step further would not", () => {
+    const win = { w: 2048, h: 2016 };
+    // A 4K screen, a 1080p one, a sharp phone held upright, a small window: in device pixels.
+    for (const [cw, ch, step] of [
+      [3840, 2160, 4],
+      [1920, 1080, 2],
+      [1170, 2532, 3],
+      [640, 480, 1],
+    ] as const) {
+      expect(furthestNear(cw, ch, win)).toBe(step);
+      const fits = (z: number): boolean => Math.ceil(cw / z) <= win.w / 2 && Math.ceil(ch / z) <= win.h / 2;
+      expect(fits(step)).toBe(true);
+      if (step > 1) expect(fits(step - 1)).toBe(false);
+    }
   });
 });

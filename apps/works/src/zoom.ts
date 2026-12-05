@@ -45,6 +45,15 @@ export function farSteps(tilesAcross: number, tilesDown: number, clearW: number,
 }
 
 /**
+ * The furthest-out near step (screen pixels to each of the yard's) for a canvas `cw` by `ch` whose
+ * view fits half the floor's window each way (`win`, in art pixels, `floor.ts`'s `windowSize`): so
+ * no near view needs more ground than the window holds with room to paint ahead. For the country; a
+ * yard alone keeps every step it has.
+ */
+export const furthestNear = (cw: number, ch: number, win: { readonly w: number; readonly h: number }): number =>
+  Math.max(1, Math.ceil(cw / Math.floor(win.w / 2)), Math.ceil(ch / Math.floor(win.h / 2)));
+
+/**
  * How many times a trouble mark is enlarged at a size drawn. The view used to stop at a third of
  * `base`: down to there a mark is its own size, and further out it grows so that it is at least as
  * big on the screen as it was at that third.

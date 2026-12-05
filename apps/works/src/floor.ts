@@ -1,29 +1,36 @@
 /**
- * The floor on the screen: the ground (`art/ground.ts`) kept whole on the graphics card, painted a
- * chunk at a time and never given back.
+ * The floor on the screen: a window of the ground round the camera, kept on one sheet of the
+ * graphics card and painted a chunk at a time from a ground source (`ground-source.ts`).
+ *
+ * The sheet is cut into places for chunks, 2,048 pixels each way for ground that goes on every way.
+ * The chunk at column `c` and row `r` lives in the place its numbers wrap to, so the window follows
+ * the camera without copying anything: a place is taken by whichever chunk the view needs there,
+ * and a chunk behind gives its place to one ahead. A view is laid in at most four parts, where the
+ * window wraps. A source with bounds has a window of its whole ground, as far as the card's largest
+ * sheet allows: a yard alone (its land and the forest round it, 20 chunks by 20 on the guild's land)
+ * is kept whole, as long as the page, on one sheet as large as it ever was.
  *
  * What the view needs and lacks is painted before the frame is drawn, nearest its middle first: the
  * page's first view, a view that has outrun the painting, a plot that changed hands. No frame waits
  * for more than `SHOWN_MS` of it, though: a view that needs more (the furthest zoom on a page just
- * opened) shows the map's flat colours where it is not painted yet, and the frames after it go on.
- * Everything else is painted ahead of need, nearest the view first, a small step at a time in the
- * time frames have left, at the plan's zoom too; so a few seconds after the page opens the whole
- * land is painted, and from then on no frame paints anything but a plot bought.
+ * opened) shows the source's flat colours where it is not painted yet, and the frames after it go
+ * on. The rest of the window is painted ahead of need, a small step at a time in the time frames
+ * have left, at the plan's zoom too: nearest the way the camera is going first, and the window laid
+ * out ahead of it.
  *
- * What a chunk shows depends only on which of the plots under it the yard has cleared. While a plot's
- * undergrowth comes down, its chunks as they will be are painted beside the ground, at once and
- * whole, and shown where the clearing has reached; they become the ground once it is done.
+ * What a chunk shows is its key (`GroundSource.key`). While a plot's undergrowth comes down, its
+ * chunks as they will be are painted beside the ground, at once and whole, and shown where the
+ * clearing has reached; they become the ground once it is done.
  */
 
 import type { Land, Plot } from "@sequoia-leaf/factory";
 import type { Painter, Sheet } from "@sequoia-leaf/kit/painter.ts";
-import { WATER } from "@sequoia-leaf/kit/palette.ts";
-import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
+import { clamp, makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./art/belts.ts";
-import type { Box, Ground } from "./art/ground.ts";
-import { DEEP } from "./art/pal.ts";
+import { type Box, type Cleared, type GroundSource, paint } from "./ground-source.ts";
 import type { Sign } from "./layout.ts";
+import { onMove } from "./origin.ts";
 
 /** A chunk of the ground: a whole number of tiles each way, and a plot (sixteen tiles by twelve) is two chunks by two. */
 export const CHUNK = { w: 128, h: 96 } as const;
@@ -31,23 +38,30 @@ export const CHUNK = { w: 128, h: 96 } as const;
 const BUDGET = 6;
 /** The longest a frame waits for the ground its view lacks, in milliseconds: past it, the chunk being painted is the last. */
 const SHOWN_MS = 50;
-/** The flat colours of ground not painted yet: grass on land the yard has cleared, the forest's floor, the stream, and the forest round the map. */
-const ROUGH = { cleared: "#3d6b3a", wild: DEEP[2], water: WATER[0], margin: DEEP[1] } as const;
-/** Frames in a row with no time left after which a step is painted anyway, so the land is painted where every frame is long. */
+/** Frames in a row with no time left after which a step is painted anyway, so the window is painted where every frame is long. */
 const STARVED = 8;
-/** The longest side of one of the ground's sheets, where the card allows as much. */
-const SHEET_MOST = 4096;
-
-/** Which plots the yard has cleared (by their place in the land's list). */
-export type Cleared = (plot: number) => boolean;
+/** The longest side of the window's sheet, where the card allows as much. */
+const SIDE = 2048;
+/** Painting ahead aims where the camera will be this many milliseconds on, at the speed it has gone lately. */
+const LEAD_MS = 1000;
+/** The camera's speed is taken up over about this many milliseconds, so one uneven frame does not swing the aim. */
+const EASE_MS = 250;
 
 /**
  * Whose the land is this frame: the plots cleared, and those being cleared (owned a moment ago, their
- * undergrowth coming down).
+ * undergrowth coming down); and all of it as one line, which differs whenever any chunk's key may.
  */
 export interface Hands {
   readonly cleared: Cleared;
   readonly clearing: readonly number[];
+  readonly whose: string;
+}
+
+/** Whose the land is, for a land of `plots` plots: `cleared` those cleared, and `clearing` those being cleared. */
+export function handsOf(plots: number, cleared: Cleared, clearing: readonly number[] = []): Hands {
+  let whose = "";
+  for (let n = 0; n < plots; n++) whose += clearing.includes(n) ? "2" : cleared(n) ? "1" : "0";
+  return { cleared, clearing, whose };
 }
 
 /**
@@ -64,138 +78,239 @@ export function handsNow(
     if (clearing.has(plot.plot) && L.owned[n] !== true) clearing.delete(plot.plot);
   });
   const now = plots.flatMap((plot, n) => (clearing.has(plot.plot) ? [n] : []));
-  return { cleared: (n) => L.owned[n] === true && !now.includes(n), clearing: now };
+  return handsOf(plots.length, (n) => L.owned[n] === true && !now.includes(n), now);
 }
 
-/** One of the ground's sheets, and the corner of the ground's chunks it holds, in chunks. */
-interface Page {
-  readonly sheet: Sheet;
-  readonly col: number;
-  readonly row: number;
+/** The window's size in art pixels for ground that goes on every way, on a card whose largest sheet is `most` pixels a side. */
+export function windowSize(most: number): { w: number; h: number } {
+  const side = Math.min(most, SIDE);
+  return { w: Math.max(1, Math.floor(side / CHUNK.w)) * CHUNK.w, h: Math.max(1, Math.floor(side / CHUNK.h)) * CHUNK.h };
+}
+
+/** A run of chunks: the first and last column and row. */
+interface Span {
+  readonly c0: number;
+  readonly r0: number;
+  readonly c1: number;
+  readonly r1: number;
+}
+/** A chunk: its column and row, and what it must show. */
+interface Wanted {
+  readonly c: number;
+  readonly r: number;
+  readonly key: string;
+}
+
+/** A chunk being painted ahead, a step at a time. */
+type Busy = Wanted & { readonly steps: Generator<void, void, undefined> };
+
+/** The chunks a box covers. */
+const spanOf = (b: Box): Span => ({
+  c0: Math.floor(b.x / CHUNK.w),
+  r0: Math.floor(b.y / CHUNK.h),
+  c1: Math.floor((b.x + b.w - 1) / CHUNK.w),
+  r1: Math.floor((b.y + b.h - 1) / CHUNK.h),
+});
+const holds = (s: Span, c: number, r: number): boolean => c >= s.c0 && c <= s.c1 && r >= s.r0 && r <= s.r1;
+/** A number wrapped into 0 to `n`. */
+const wrap = (a: number, n: number): number => ((a % n) + n) % n;
+const middle = (b: Box): Pt => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
+/** The chunk a point is in, as one line. */
+const cellOf = (p: Pt): string => `${Math.floor(p.x / CHUNK.w)},${Math.floor(p.y / CHUNK.h)}`;
+/** Of the chunks `a` to `b` along a line, the `n` at most round their middle. */
+function narrow(a: number, b: number, n: number): [number, number] {
+  if (b - a + 1 <= n) return [a, b];
+  const first = Math.floor((a + b + 1 - n) / 2);
+  return [first, first + n - 1];
+}
+/**
+ * The `n` chunks along a line round `aim`, holding `need` (the view's own) where they fit, and as far
+ * as they can within `bound`; of them, those within it.
+ */
+function around(
+  aim: number,
+  n: number,
+  need: readonly [number, number] | null,
+  bound: readonly [number, number] | null,
+): [number, number] {
+  let first = aim - Math.floor(n / 2);
+  if (need && need[1] - need[0] < n) first = clamp(first, need[1] - n + 1, need[0]);
+  if (!bound) return [first, first + n - 1];
+  first = Math.max(bound[0], Math.min(first, bound[1] - n + 1));
+  return [first, Math.min(first + n - 1, bound[1])];
+}
+/** How far a chunk's middle is from the way from `a` to `b`, with a quarter of how far along it, so the nearer of two on the way comes first. */
+function offWay(p: Pt, a: Pt, b: Pt): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const long = dx * dx + dy * dy;
+  const t = long > 0 ? clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / long, 0, 1) : 0;
+  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy) + (t * Math.sqrt(long)) / 4;
+}
+/** Chunks in the order they are wanted: nearest the way from `from` to `to` first. */
+function inOrder(ws: readonly Wanted[], from: Pt, to: Pt): Wanted[] {
+  const far = (w: Wanted): number => offWay({ x: (w.c + 0.5) * CHUNK.w, y: (w.r + 0.5) * CHUNK.h }, from, to);
+  return ws
+    .map((w) => ({ w, far: far(w) }))
+    .toSorted((a, b) => a.far - b.far)
+    .map((x) => x.w);
 }
 
 export class Floor {
-  readonly #gr: Ground;
+  readonly #src: GroundSource;
   readonly #p: Painter;
-  /** The ground's chunks: the first column and row (in chunks from the map's corner), and how many across and down. */
-  readonly #c0: number;
-  readonly #r0: number;
-  readonly #cols: number;
-  readonly #rows: number;
-  /** The sheets the ground is kept on (one, unless the land is larger than the card's largest texture), and how many chunks each holds across and down. */
-  readonly #pages: Page[] = [];
-  readonly #across: number;
-  readonly #down: number;
-  /** What each chunk is painted for (`#keyOf`), or null for one not painted. */
-  readonly #painted: (string | null)[];
-  /** The plots each chunk lies on, by their place in the land's list. */
-  readonly #under: (readonly number[])[];
-  /** A chunk is painted on one of these, and then copied to its sheet: one for what a frame waits for, one for what is painted ahead. */
-  readonly #now = makeCanvas(CHUNK.w, CHUNK.h);
-  readonly #ahead = makeCanvas(CHUNK.w, CHUNK.h);
-  /** The chunks of plots being cleared, as they will be once it is done. */
-  readonly #next = new Map<number, { readonly c: HTMLCanvasElement; readonly key: string }>();
-  /** The chunk being painted ahead, a step at a time, and what it is for. */
-  #busy: { n: number; key: string; steps: Generator<void, void, undefined> } | null = null;
-  /** Frames in a row that had no time left to paint ahead in. */
-  #starved = 0;
-  /** Whose the land was (`#handsKey`) when every chunk was last found painted for it: nothing is looked for until that changes. */
-  #settled: string | null = null;
-  /** Whose the land was at the last frame, for `waiting`. */
-  #hands: Hands | null = null;
   /** The clock, in milliseconds. */
   readonly #clock: () => number;
+  /** The ground's chunks where it has bounds. */
+  readonly #bounds: Span | null;
+  /** How many places the window has across and down, and the sheet they are on. */
+  readonly #across: number;
+  readonly #down: number;
+  readonly #sheet: Sheet;
+  /** By place: the chunk it holds (column and row), and what it was painted for, or null for nothing. */
+  readonly #heldCol: Int32Array;
+  readonly #heldRow: Int32Array;
+  readonly #key: (string | null)[];
+  /** By place: whose the land was (`Hands.whose`) when its key was last found to be what it shows, so it is not asked again until that changes. */
+  readonly #sure: (string | null)[];
+  /** A chunk is painted on one of these, and then copied to its place: one for what a frame waits for, one for what is painted ahead. */
+  readonly #now = makeCanvas(CHUNK.w, CHUNK.h);
+  readonly #ahead = makeCanvas(CHUNK.w, CHUNK.h);
+  /** The chunks of plots being cleared, as they will be once it is done, by `c,r`; and whose the land was and the window when they were looked for. */
+  readonly #next = new Map<string, Wanted & { readonly pic: HTMLCanvasElement }>();
+  #nextFor: string | null = null;
+  /** The chunk being painted ahead, a step at a time, and what it is for. */
+  #busy: Busy | null = null;
+  /** Frames in a row that had no time left to paint ahead in. */
+  #starved = 0;
+  /**
+   * What is left to paint ahead, nearest the camera's way last; what for (whose the land is and the
+   * window); and the chunks the camera and its aim were in when it was put in order.
+   */
+  #todo: { readonly for: string; readonly way: string; readonly left: Wanted[] } | null = null;
+  /** Where the view's middle was at the last frame and when, and how fast it has gone lately, in pixels a millisecond. */
+  #was: (Pt & { readonly at: number }) | null = null;
+  readonly #speed = { x: 0, y: 0 };
+  /** The window painted ahead at the last frame, and whose the land was then, for `waiting`. */
+  #last: { span: Span | null; hands: Hands | null } = { span: null, hands: null };
+  readonly #unmoved: () => void;
 
   /** `clock` is the time in milliseconds: the page's own, unless a test gives one. */
-  constructor(gr: Ground, p: Painter, clock: () => number = () => performance.now()) {
-    this.#gr = gr;
+  constructor(src: GroundSource, p: Painter, clock: () => number = () => performance.now()) {
+    this.#src = src;
     this.#p = p;
     this.#clock = clock;
     // The card took everything back and has returned: nothing painted is on it.
     p.restored(() => this.wipe());
-    this.#c0 = Math.floor(gr.x / CHUNK.w);
-    this.#r0 = Math.floor(gr.y / CHUNK.h);
-    this.#cols = Math.floor((gr.x + gr.w - 1) / CHUNK.w) - this.#c0 + 1;
-    this.#rows = Math.floor((gr.y + gr.h - 1) / CHUNK.h) - this.#r0 + 1;
-    const most = Math.min(p.most, SHEET_MOST);
-    this.#across = Math.max(1, Math.floor(most / CHUNK.w));
-    this.#down = Math.max(1, Math.floor(most / CHUNK.h));
-    for (let row = 0; row < this.#rows; row += this.#down)
-      for (let col = 0; col < this.#cols; col += this.#across) {
-        const w = Math.min(this.#across, this.#cols - col) * CHUNK.w;
-        const h = Math.min(this.#down, this.#rows - row) * CHUNK.h;
-        this.#pages.push({ sheet: p.sheet(w, h), col, row });
-      }
-    const count = this.#cols * this.#rows;
-    this.#painted = Array.from({ length: count }, () => null);
-    this.#under = Array.from({ length: count }, (_, n) => this.#plotsUnder(n));
+    // Another yard runs: every place of the page has moved, and so has every chunk.
+    this.#unmoved = onMove(() => this.wipe());
+    const b = src.bounds ? spanOf(src.bounds) : null;
+    this.#bounds = b;
+    // Ground with bounds is kept whole where the card allows; ground that goes on every way has the window.
+    const most = b ? { w: p.most, h: p.most } : windowSize(p.most);
+    this.#across = Math.max(1, Math.min(Math.floor(most.w / CHUNK.w), b ? b.c1 - b.c0 + 1 : Infinity));
+    this.#down = Math.max(1, Math.min(Math.floor(most.h / CHUNK.h), b ? b.r1 - b.r0 + 1 : Infinity));
+    this.#sheet = p.sheet(this.#across * CHUNK.w, this.#down * CHUNK.h);
+    const places = this.#across * this.#down;
+    this.#heldCol = new Int32Array(places);
+    this.#heldRow = new Int32Array(places);
+    this.#key = Array.from({ length: places }, () => null);
+    this.#sure = Array.from({ length: places }, () => null);
   }
 
-  /** Nothing painted is on the card any more: it took everything back, and has returned. */
+  /** Nothing painted is on the card any more: it took everything back and has returned, or the page's space moved. */
   wipe(): void {
     this.#busy?.steps.return();
     this.#busy = null;
-    this.#painted.fill(null);
+    this.#key.fill(null);
+    this.#sure.fill(null);
     this.#next.clear();
-    this.#settled = null;
+    this.#nextFor = null;
+    this.#todo = null;
   }
 
-  /** Gives the ground's memory on the card back: this floor is not laid again. */
+  /** Gives the window's memory on the card back: this floor is not laid again. */
   drop(): void {
-    for (const page of this.#pages) this.#p.drop(page.sheet);
-    this.#pages.length = 0;
+    this.#unmoved();
+    this.#p.drop(this.#sheet);
   }
 
-  /** How many chunks are still to be painted, for a review page waiting for the land to be whole. */
+  /** How many chunks of the window are still to be painted, for a review page waiting for the ground to be whole. */
   get waiting(): number {
-    const h = this.#hands;
-    return h ? this.#painted.filter((key, n) => key !== this.#keyOf(n, h.cleared)).length : this.#painted.length;
+    const { span, hands } = this.#last;
+    return span && hands ? this.#stale(span, hands).length : this.#key.length;
   }
 
-  /** A chunk's box of the yard, in the yard's pixels. */
-  #boxOf(n: number): Box {
-    return {
-      x: ((n % this.#cols) + this.#c0) * CHUNK.w,
-      y: (Math.floor(n / this.#cols) + this.#r0) * CHUNK.h,
-      w: CHUNK.w,
-      h: CHUNK.h,
+  /** A chunk's box, in the page's pixels. */
+  #boxOf(c: number, r: number): Box {
+    return { x: c * CHUNK.w, y: r * CHUNK.h, w: CHUNK.w, h: CHUNK.h };
+  }
+
+  /** The place a chunk lives in. */
+  #placeOf(c: number, r: number): number {
+    return wrap(r, this.#down) * this.#across + wrap(c, this.#across);
+  }
+
+  /** Whether a chunk's place holds it, painted for `key`. */
+  #has(c: number, r: number, key: string): boolean {
+    const k = this.#placeOf(c, r);
+    return this.#key[k] === key && this.#heldCol[k] === c && this.#heldRow[k] === r;
+  }
+
+  /** A run of chunks within the ground's bounds, or null where none is. */
+  #clip(s: Span): Span | null {
+    const b = this.#bounds;
+    if (!b) return s;
+    const out = {
+      c0: Math.max(s.c0, b.c0),
+      r0: Math.max(s.r0, b.r0),
+      c1: Math.min(s.c1, b.c1),
+      r1: Math.min(s.r1, b.r1),
     };
+    return out.c0 <= out.c1 && out.r0 <= out.r1 ? out : null;
   }
 
-  /** The plots under a chunk, by their place in the land's list. */
-  #plotsUnder(n: number): readonly number[] {
-    const { land } = this.#gr;
-    const b = this.#boxOf(n);
-    const found = new Set<number>();
-    for (let ty = b.y / TILE; ty < (b.y + b.h) / TILE; ty++)
-      for (let tx = b.x / TILE; tx < (b.x + b.w) / TILE; tx++)
-        if (tx >= 0 && ty >= 0 && tx < land.w && ty < land.h) found.add(land.plot[ty * land.w + tx] ?? -1);
-    return [...found].toSorted((a, b2) => a - b2);
+  /** The chunks of a view the window holds: those within the ground, as many as it has places for round the view's middle. */
+  #held(view: Box): Span | null {
+    const s = this.#clip(spanOf(view));
+    if (!s) return null;
+    const [c0, c1] = narrow(s.c0, s.c1, this.#across);
+    const [r0, r1] = narrow(s.r0, s.r1, this.#down);
+    return { c0, r0, c1, r1 };
   }
 
-  /** What a chunk shows: which of the plots under it are cleared. */
-  #keyOf(n: number, cleared: Cleared): string {
-    let key = "";
-    for (const plot of this.#under[n] ?? []) if (cleared(plot)) key += `${plot},`;
-    return key;
+  /** The window's chunks for a view: as many as it has places for, round where the camera is going, holding the view's own, within the ground. */
+  #wanted(view: Box, aim: Pt): Span {
+    const v = this.#held(view);
+    const b = this.#bounds;
+    const [c0, c1] = around(Math.floor(aim.x / CHUNK.w), this.#across, v && [v.c0, v.c1], b && [b.c0, b.c1]);
+    const [r0, r1] = around(Math.floor(aim.y / CHUNK.h), this.#down, v && [v.r0, v.r1], b && [b.r0, b.r1]);
+    return { c0, r0, c1, r1 };
   }
 
-  /** Whose the land is, as one line: it differs whenever any chunk's key may. */
-  #handsKey(cleared: Cleared): string {
-    let key = "";
-    for (let n = 0; n < this.#gr.land.plots.length; n++) key += cleared(n) ? "1" : "0";
-    return key;
+  /** The chunks of a run that are not painted for what they must show, with what that is. */
+  #stale(s: Span, hands: Hands): Wanted[] {
+    const out: Wanted[] = [];
+    for (let r = s.r0; r <= s.r1; r++)
+      for (let c = s.c0; c <= s.c1; c++) {
+        const k = this.#placeOf(c, r);
+        if (this.#sure[k] === hands.whose && this.#heldCol[k] === c && this.#heldRow[k] === r) continue;
+        const key = this.#src.key(this.#boxOf(c, r), hands.cleared);
+        if (this.#has(c, r, key)) this.#sure[k] = hands.whose;
+        else out.push({ c, r, key });
+      }
+    return out;
   }
 
-  /** Copies a chunk's picture onto its sheet, painted for `key`. */
-  #keep(n: number, c: HTMLCanvasElement, key: string): void {
-    const col = n % this.#cols;
-    const row = Math.floor(n / this.#cols);
-    const page =
-      this.#pages[Math.floor(row / this.#down) * Math.ceil(this.#cols / this.#across) + Math.floor(col / this.#across)];
-    page?.sheet.put(c, (col - page.col) * CHUNK.w, (row - page.row) * CHUNK.h);
-    this.#painted[n] = key;
-    if (this.#busy?.n === n) {
+  /** Copies a chunk's picture to its place, painted for `key`: whatever was there, and whatever was being painted ahead for it, gives way. */
+  #keep(c: number, r: number, pic: HTMLCanvasElement, key: string): void {
+    const k = this.#placeOf(c, r);
+    this.#sheet.put(pic, wrap(c, this.#across) * CHUNK.w, wrap(r, this.#down) * CHUNK.h);
+    this.#heldCol[k] = c;
+    this.#heldRow[k] = r;
+    this.#key[k] = key;
+    this.#sure[k] = null;
+    if (this.#busy && this.#placeOf(this.#busy.c, this.#busy.r) === k) {
       this.#busy.steps.return();
       this.#busy = null;
     }
@@ -205,11 +320,11 @@ export class Floor {
    * Brings a chunk to what it must show, at once: from the picture made while its plot was being
    * cleared, if that is what it shows now, else painted.
    */
-  #bring(n: number, cleared: Cleared, key: string): void {
-    const next = this.#next.get(n);
-    if (next?.key === key) return this.#keep(n, next.c, key);
-    this.#gr.paint(this.#now.g, this.#boxOf(n), cleared);
-    this.#keep(n, this.#now.c, key);
+  #bring(w: Wanted, cleared: Cleared): void {
+    const next = this.#next.get(`${w.c},${w.r}`);
+    if (next?.key === w.key) return this.#keep(w.c, w.r, next.pic, w.key);
+    paint(this.#src, this.#now.g, this.#boxOf(w.c, w.r), cleared);
+    this.#keep(w.c, w.r, this.#now.c, w.key);
   }
 
   /**
@@ -218,165 +333,211 @@ export class Floor {
    * done in that frame.
    */
   *ready(view: Box, hands: Hands): Generator<void, void> {
-    this.#hands = hands;
-    for (const c of this.#lacking(view, hands.cleared)) {
-      yield* this.#gr.painting(this.#now.g, this.#boxOf(c.n), hands.cleared);
-      this.#keep(c.n, this.#now.c, c.key);
+    const held = this.#held(view);
+    if (!held) return;
+    const mid = middle(view);
+    for (const w of inOrder(this.#stale(held, hands), mid, mid)) {
+      yield* this.#src.painting(this.#now.g, this.#boxOf(w.c, w.r), hands.cleared);
+      this.#keep(w.c, w.r, this.#now.c, w.key);
     }
-  }
-
-  /** The chunks a box of the yard's pixels covers: the first and last column and row, among the ground's own. */
-  #span(b: Box): { c0: number; r0: number; c1: number; r1: number } {
-    return {
-      c0: Math.max(0, Math.floor(b.x / CHUNK.w) - this.#c0),
-      r0: Math.max(0, Math.floor(b.y / CHUNK.h) - this.#r0),
-      c1: Math.min(this.#cols - 1, Math.floor((b.x + b.w - 1) / CHUNK.w) - this.#c0),
-      r1: Math.min(this.#rows - 1, Math.floor((b.y + b.h - 1) / CHUNK.h) - this.#r0),
-    };
-  }
-
-  /** The chunks of a view that are not painted for what they must show, with what that is, nearest the view's middle first. */
-  #lacking(view: Box, cleared: Cleared): { n: number; key: string }[] {
-    const s = this.#span(view);
-    const out: { n: number; key: string; far: number }[] = [];
-    for (let row = s.r0; row <= s.r1; row++)
-      for (let col = s.c0; col <= s.c1; col++) {
-        const n = row * this.#cols + col;
-        const key = this.#keyOf(n, cleared);
-        if (this.#painted[n] === key) continue;
-        const b = this.#boxOf(n);
-        out.push({ n, key, far: Math.hypot(b.x + b.w / 2 - view.x - view.w / 2, b.y + b.h / 2 - view.y - view.h / 2) });
-      }
-    return out.toSorted((a, b) => a.far - b.far);
   }
 
   /**
-   * Lays the floor under a view of the yard (its corner the picture's): the yard's own floor on each
+   * Lays the floor under a view of the page (its corner the picture's): the yard's own floor on each
    * plot `hands.cleared` says, the forest's elsewhere. Whatever of it is not painted for what it must
    * show is painted first, for as long as a frame may wait (`SHOWN_MS`), and the rest is laid in the
-   * map's flat colours; the chunks of a plot being cleared, as they will be, are painted first of all.
+   * source's flat colours; the chunks of a plot being cleared, as they will be, are painted first of all.
    */
   lay(view: Box, hands: Hands): void {
     const { cleared, clearing } = hands;
-    this.#hands = hands;
     const began = this.#clock();
-    if (clearing.length > 0) this.#paintNext(hands);
-    const lacking = this.#lacking(view, cleared);
-    const rough = lacking.filter((c, k) => {
+    this.#last.hands = hands;
+    const round = this.#wanted(view, middle(view));
+    if (clearing.length > 0) this.#paintNext(round, hands);
+    // The clearing is done: what was painted for it becomes the ground, out of view too.
+    else if (this.#next.size > 0) this.#cleared(round, cleared);
+    const held = this.#held(view);
+    if (!held) return;
+    const mid = middle(view);
+    const lacking = inOrder(this.#stale(held, hands), mid, mid);
+    const rough = lacking.filter((w, k) => {
       if (k > 0 && this.#clock() - began >= SHOWN_MS) return true;
-      this.#bring(c.n, cleared, c.key);
+      this.#bring(w, cleared);
       return false;
     });
-    if (clearing.length === 0 && this.#next.size > 0) {
-      // The clearing is done: what was painted for it becomes the ground, out of view too.
-      for (const [n, next] of this.#next)
-        if (this.#painted[n] !== next.key && next.key === this.#keyOf(n, cleared)) this.#keep(n, next.c, next.key);
-      this.#next.clear();
-    }
-    for (const page of this.#pages) {
-      const px = (page.col + this.#c0) * CHUNK.w;
-      const py = (page.row + this.#r0) * CHUNK.h;
-      const x0 = Math.max(view.x, px);
-      const y0 = Math.max(view.y, py);
-      const x1 = Math.min(view.x + view.w, px + page.sheet.w);
-      const y1 = Math.min(view.y + view.h, py + page.sheet.h);
-      if (x1 > x0 && y1 > y0) this.#p.from(page.sheet, x0 - px, y0 - py, x1 - x0, y1 - y0, x0 - view.x, y0 - view.y);
-    }
-    for (const c of rough) this.#layRough(c.n, view, cleared);
+    this.#layHeld(view, held);
+    for (const w of rough) this.#layRough(w.c, w.r, view, cleared);
+    // A view wider than the window (a land alone larger than it, seen from far out): the rest is flat.
+    const all = this.#clip(spanOf(view));
+    if (all && (all.c1 - all.c0 >= this.#across || all.r1 - all.r0 >= this.#down))
+      for (let r = all.r0; r <= all.r1; r++)
+        for (let c = all.c0; c <= all.c1; c++) if (!holds(held, c, r)) this.#layRough(c, r, view, cleared);
   }
 
-  /** A chunk not painted yet, in the map's flat colours: the forest round the map, and on the map a colour a tile. */
-  #layRough(n: number, view: Box, cleared: Cleared): void {
-    const gr = this.#gr;
-    const { land } = gr;
-    const b = this.#boxOf(n);
-    const x0 = Math.max(b.x, gr.x);
-    const y0 = Math.max(b.y, gr.y);
-    const x1 = Math.min(b.x + b.w, gr.x + gr.w);
-    const y1 = Math.min(b.y + b.h, gr.y + gr.h);
-    this.#p.rect(x0 - view.x, y0 - view.y, x1 - x0, y1 - y0, ROUGH.margin);
-    for (let ty = Math.max(0, b.y / TILE); ty < Math.min(land.h, (b.y + b.h) / TILE); ty++)
-      for (let tx = Math.max(0, b.x / TILE); tx < Math.min(land.w, (b.x + b.w) / TILE); tx++) {
-        const i = ty * land.w + tx;
-        const colour = land.water[i] === 1 ? ROUGH.water : cleared(land.plot[i] ?? -1) ? ROUGH.cleared : ROUGH.wild;
-        this.#p.rect(tx * TILE - view.x, ty * TILE - view.y, TILE, TILE, colour);
+  /** Lays the window's chunks of a view, in at most four parts: the sheet's own, cut where the window wraps. */
+  #layHeld(view: Box, s: Span): void {
+    const W = this.#across * CHUNK.w;
+    const H = this.#down * CHUNK.h;
+    const x0 = Math.max(view.x, s.c0 * CHUNK.w);
+    const y0 = Math.max(view.y, s.r0 * CHUNK.h);
+    const x1 = Math.min(view.x + view.w, (s.c1 + 1) * CHUNK.w);
+    const y1 = Math.min(view.y + view.h, (s.r1 + 1) * CHUNK.h);
+    for (let y = y0, h = 0; y < y1; y += h) {
+      h = Math.min(y1 - y, H - wrap(y, H));
+      for (let x = x0, w = 0; x < x1; x += w) {
+        w = Math.min(x1 - x, W - wrap(x, W));
+        this.#p.from(this.#sheet, wrap(x, W), wrap(y, H), w, h, x - view.x, y - view.y);
+      }
+    }
+  }
+
+  /** A chunk not painted yet, in the source's flat colours: a colour a tile, within the ground. */
+  #layRough(c: number, r: number, view: Box, cleared: Cleared): void {
+    const at = this.#boxOf(c, r);
+    const e = this.#src.bounds ?? at;
+    const x0 = Math.max(at.x, e.x);
+    const y0 = Math.max(at.y, e.y);
+    const x1 = Math.min(at.x + at.w, e.x + e.w);
+    const y1 = Math.min(at.y + at.h, e.y + e.h);
+    for (let ty = Math.floor(y0 / TILE); ty * TILE < y1; ty++)
+      for (let tx = Math.floor(x0 / TILE); tx * TILE < x1; tx++) {
+        const x = Math.max(x0, tx * TILE);
+        const y = Math.max(y0, ty * TILE);
+        const w = Math.min(x1, (tx + 1) * TILE) - x;
+        const h = Math.min(y1, (ty + 1) * TILE) - y;
+        this.#p.rect(x - view.x, y - view.y, w, h, this.#src.rough(tx, ty, cleared));
       }
   }
 
-  /** Paints the chunks under the plots being cleared as they will be once cleared, each once, at once. */
-  #paintNext(hands: Hands): void {
+  /** Paints the window's chunks under the plots being cleared as they will be once cleared, each once, at once. */
+  #paintNext(s: Span, hands: Hands): void {
+    const scan = `${hands.whose} ${s.c0},${s.r0},${s.c1},${s.r1}`;
+    if (this.#nextFor === scan) return;
+    this.#nextFor = scan;
     const after: Cleared = (plot) => hands.cleared(plot) || hands.clearing.includes(plot);
-    for (let n = 0; n < this.#under.length; n++) {
-      if (this.#next.has(n) || !this.#under[n]?.some((plot) => hands.clearing.includes(plot))) continue;
-      const made = makeCanvas(CHUNK.w, CHUNK.h);
-      this.#gr.paint(made.g, this.#boxOf(n), after);
-      this.#next.set(n, { c: made.c, key: this.#keyOf(n, after) });
-    }
+    for (let r = s.r0; r <= s.r1; r++)
+      for (let c = s.c0; c <= s.c1; c++) {
+        const b = this.#boxOf(c, r);
+        const key = this.#src.key(b, after);
+        if (this.#next.has(`${c},${r}`) || key === this.#src.key(b, hands.cleared)) continue;
+        const made = makeCanvas(CHUNK.w, CHUNK.h);
+        paint(this.#src, made.g, b, after);
+        this.#next.set(`${c},${r}`, { c, r, key, pic: made.c });
+      }
   }
 
-  /** Lays what a plot being cleared will be, within the plot, over what `lay` laid: the caller masks it to where the clearing has reached. */
-  layClearing(view: Box, plot: number): void {
-    const p = this.#gr.land.plots[plot];
-    if (!p) return;
-    const box: Box = { x: p.x * TILE, y: p.y * TILE, w: p.w * TILE, h: p.h * TILE };
-    for (const [n, next] of this.#next) {
-      const at = this.#boxOf(n);
+  /** The clearing is done: each chunk painted for it that the window holds round the view, and that shows what it must, becomes the ground. */
+  #cleared(s: Span, cleared: Cleared): void {
+    for (const n of this.#next.values())
+      if (holds(s, n.c, n.r) && !this.#has(n.c, n.r, n.key) && n.key === this.#src.key(this.#boxOf(n.c, n.r), cleared))
+        this.#keep(n.c, n.r, n.pic, n.key);
+    this.#next.clear();
+    this.#nextFor = null;
+  }
+
+  /** Lays what a plot being cleared (its box in tiles) will be, within the plot, over what `lay` laid: the caller masks it to where the clearing has reached. */
+  layClearing(view: Box, plot: Box): void {
+    const box: Box = { x: plot.x * TILE, y: plot.y * TILE, w: plot.w * TILE, h: plot.h * TILE };
+    for (const next of this.#next.values()) {
+      const at = this.#boxOf(next.c, next.r);
       const x0 = Math.max(box.x, at.x);
       const y0 = Math.max(box.y, at.y);
       const x1 = Math.min(box.x + box.w, at.x + CHUNK.w);
       const y1 = Math.min(box.y + box.h, at.y + CHUNK.h);
-      if (x1 > x0 && y1 > y0) this.#p.part(next.c, x0 - at.x, y0 - at.y, x1 - x0, y1 - y0, x0 - view.x, y0 - view.y);
+      if (x1 > x0 && y1 > y0) this.#p.part(next.pic, x0 - at.x, y0 - at.y, x1 - x0, y1 - y0, x0 - view.x, y0 - view.y);
     }
   }
 
-  /** The chunk nearest a point that is not painted for what it must show, with what that is; or null when all are. */
-  #nearestStale(cleared: Cleared, mid: { x: number; y: number }): { n: number; key: string } | null {
-    let best: { n: number; key: string } | null = null;
-    let least = Number.POSITIVE_INFINITY;
-    for (let n = 0; n < this.#painted.length; n++) {
-      const key = this.#keyOf(n, cleared);
-      if (this.#painted[n] === key) continue;
-      const b = this.#boxOf(n);
-      const far = Math.hypot(b.x + b.w / 2 - mid.x, b.y + b.h / 2 - mid.y);
-      if (far < least) {
-        least = far;
-        best = { n, key };
-      }
+  /** Where the camera is going: from the view's middle, as far as it goes in `LEAD_MS` at the speed it has gone lately. */
+  #way(view: Box): { from: Pt; to: Pt } {
+    const now = this.#clock();
+    const from = middle(view);
+    const was = this.#was;
+    this.#was = { ...from, at: now };
+    const v = this.#speed;
+    if (was && now > was.at) {
+      const dt = now - was.at;
+      // Sent across the land at once, the camera has no speed.
+      const jumped = Math.abs(from.x - was.x) > view.w || Math.abs(from.y - was.y) > view.h;
+      const k = jumped ? 1 : Math.min(1, dt / EASE_MS);
+      v.x += ((jumped ? 0 : (from.x - was.x) / dt) - v.x) * k;
+      v.y += ((jumped ? 0 : (from.y - was.y) / dt) - v.y) * k;
     }
-    return best;
+    return { from, to: { x: from.x + v.x * LEAD_MS, y: from.y + v.y * LEAD_MS } };
   }
 
   /**
-   * Paints ahead of need in what is left of a frame that began at `began` (the clock's time): the
-   * chunk nearest `mid` first, a step at a time (`Ground.painting`); nothing once the frame has run
-   * long, but a step after `STARVED` such frames.
+   * Paints ahead of need in what is left of a frame that began at `began` (the clock's time), for the
+   * camera's view (in the page's pixels): the window laid out round where the camera is going, its
+   * chunks nearest that way first, a step at a time (`GroundSource.painting`); nothing once the frame
+   * has run long, but a step after `STARVED` such frames.
    */
-  paintAhead(hands: Hands, mid: { x: number; y: number }, began: number): void {
-    this.#hands = hands;
-    const whose = this.#handsKey(hands.cleared);
-    if (this.#settled === whose && !this.#busy) return;
+  paintAhead(hands: Hands, view: Box, began: number): void {
+    const way = this.#way(view);
+    const span = this.#wanted(view, way.to);
+    this.#last = { span, hands };
+    const todo = `${hands.whose} ${span.c0},${span.r0},${span.c1},${span.r1}`;
+    if (this.#todo?.for === todo && this.#todo.left.length === 0 && !this.#busy) return;
     const until = began + BUDGET;
     const late = this.#clock() >= until;
     if (late && ++this.#starved < STARVED) return;
     this.#starved = 0;
+    this.#letGo(span, hands);
+    const left = this.#left(todo, way, span, hands);
     for (let first = late; first || this.#clock() < until; first = false) {
-      if (this.#busy && this.#keyOf(this.#busy.n, hands.cleared) !== this.#busy.key) {
-        this.#busy.steps.return();
-        this.#busy = null;
-      }
-      if (!this.#busy) {
-        const stale = this.#nearestStale(hands.cleared, mid);
-        if (!stale) {
-          this.#settled = whose;
-          return;
-        }
-        const steps = this.#gr.painting(this.#ahead.g, this.#boxOf(stale.n), hands.cleared);
-        this.#busy = { ...stale, steps };
-      }
-      const b = this.#busy;
+      const b = this.#busy ?? this.#start(left, hands);
+      if (!b) return;
       if (!b.steps.next().done) continue;
       this.#busy = null;
-      this.#keep(b.n, this.#ahead.c, b.key);
+      this.#keep(b.c, b.r, this.#ahead.c, b.key);
     }
   }
+
+  /**
+   * What is left to paint ahead of the window `todo` names, nearest the camera's way last: put in
+   * order again each time the camera, or where it is going, comes into another chunk.
+   */
+  #left(todo: string, way: { from: Pt; to: Pt }, span: Span, hands: Hands): Wanted[] {
+    const along = `${cellOf(way.from)} ${cellOf(way.to)}`;
+    const was = this.#todo;
+    if (was?.for === todo && was.way === along) return was.left;
+    const left = was?.for === todo ? was.left : this.#stale(span, hands);
+    this.#todo = { for: todo, way: along, left: inOrder(left, way.from, way.to).toReversed() };
+    return this.#todo.left;
+  }
+
+  /** Stops painting ahead a chunk the window no longer holds, or one whose key has changed. */
+  #letGo(span: Span, hands: Hands): void {
+    const busy = this.#busy;
+    if (
+      !busy ||
+      (holds(span, busy.c, busy.r) && this.#src.key(this.#boxOf(busy.c, busy.r), hands.cleared) === busy.key)
+    )
+      return;
+    busy.steps.return();
+    this.#busy = null;
+  }
+
+  /** Begins painting ahead the next chunk left that is not painted already; none when nothing is left. */
+  #start(left: Wanted[], hands: Hands): Busy | null {
+    let w = left.pop();
+    while (w && this.#has(w.c, w.r, w.key)) w = left.pop();
+    this.#busy = w ? { ...w, steps: this.#src.painting(this.#ahead.g, this.#boxOf(w.c, w.r), hands.cleared) } : null;
+    return this.#busy;
+  }
 }
+
+/** The page's floor, and the ground source it was opened on. */
+const page: { floored: { readonly src: GroundSource; readonly floor: Floor } | null } = { floored: null };
+
+/** The floor on the screen, for a ground source: made for it the first time, the last one let go of. */
+export function floorFor(src: GroundSource, p: Painter): Floor {
+  if (page.floored?.src !== src) {
+    page.floored?.floor.drop();
+    page.floored = { src, floor: new Floor(src, p) };
+  }
+  return page.floored.floor;
+}
+
+/** How many chunks of the floor's window are still to be painted, for a review page waiting for the ground to be whole. */
+export const floorWaiting = (): number | null => page.floored?.floor.waiting ?? null;
