@@ -1,0 +1,21 @@
+{
+  "id": "works-smog-split",
+  "at": "2026-12-05T16:24Z",
+  "title": "The Works: a machine across two plots splits its smog",
+  "lines": [
+    "A machine that stands across two plots now splits its smog between them, by how many of its tiles are on each.",
+    "Before, all of its smog went to just one of them."
+  ],
+  "more": [
+    {
+      "head": "What you will see",
+      "points": [
+        "A breaker with half its tiles on each plot adds half its smog to each.",
+        "A still with 6 of its 9 tiles on one plot adds two thirds of its smog there.",
+        "Each plot's card lists the machine with its share, marked shared, so the numbers add up.",
+        "The machine's card has a new line, Smog goes to, with each plot and how much it gets.",
+        "A machine is still slowed by the smog on one plot only, the one named on its card."
+      ]
+    }
+  ]
+}

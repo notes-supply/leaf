@@ -87,6 +87,7 @@ import {
   plotCard,
   type PlotPrint,
   type StandingSmog,
+  standingSmogRows,
   standingSmogSections,
   standingSmogStats,
 } from "./land.ts";
@@ -486,7 +487,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   if (p.studying !== null) rows.push({ label: "Studying", things: [{ ref: nodeRef(p.studying) }] });
   const page = pageOf(k);
   const own = page?.standing;
-  rows.push(...(own?.rows?.(p) ?? []));
+  rows.push(...(own?.rows?.(p) ?? []), ...standingSmogRows(p.smog));
   // Its kind's rows, but where it has its own of the same name: a breaker's mix with the next picked out.
   rows.push(...(base.rows ?? []).filter((r) => !rows.some((o) => o.label === r.label)));
 

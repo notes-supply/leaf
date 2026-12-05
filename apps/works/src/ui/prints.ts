@@ -69,6 +69,7 @@ import {
   smogLine,
   smogRate,
   smogSources,
+  smogSplit,
   smogStepsLine,
   SPANS,
   status,
@@ -82,6 +83,7 @@ import {
   type Unlock,
   unlocked,
   worthAt,
+  type Yard,
 } from "@sequoia-leaf/factory";
 import { perMinute, whole } from "@sequoia-leaf/kit/say.ts";
 
@@ -305,7 +307,19 @@ const POWERHOUSE = kindId("powerhouse");
 const cleanerFuelOpen = (): boolean => locked(S.world.open, { build: POWERHOUSE }) === null;
 const isDirtyKind = (k: Kind): boolean => (SMOG_OF[k] ?? 0) > 0 || (BURNS[k]?.fuels.some((f) => f.smog > 0) ?? false);
 
-/** What a standing piece prints of smog: its own smog rate (for dirty kinds) and, when slowed, its plot's balance and advice. */
+/** For a dirty piece across more than one plot, each plot its smog goes to and its share a minute (`smogSplit`); none for one on one plot. */
+function splitAt(w: Yard, i: number): StandingSmog["split"] {
+  const split = smogSplit(w, i);
+  const rate = smogRate(w, i);
+  return split.length < 2
+    ? []
+    : split.flatMap((s) => {
+        const plot = w.land.plots[s.plot]?.plot;
+        return plot === undefined ? [] : [{ plot, rate: perMinute(rate * s.share) }];
+      });
+}
+
+/** What a standing piece prints of smog: its own smog rate (for dirty kinds), where it goes across plots, and when slowed, its plot's balance and advice. */
 function standingSmogAt(i: number, k: Kind): StandingSmog | null {
   const w = S.world;
   if (!isSpark(w)) return null;
@@ -319,6 +333,7 @@ function standingSmogAt(i: number, k: Kind): StandingSmog | null {
     plot: plot.plot,
     plotName: plot.name,
     makes: dirty ? perMinute(smogRate(w, i)) : null,
+    split: dirty ? splitAt(w, i) : [],
     balance: slowed ? smogBalance(w, p) : null,
     advice: slowed ? smogAdvice(cleanerFuelOpen()) : null,
   };
@@ -368,7 +383,12 @@ function smogDetailAt(n: number, owned: boolean): PlotSmogDetail | null {
   return {
     steps: smogStepsLine(),
     advice: smogAdvice(cleanerFuelOpen()),
-    sources: smogSources(w, n).map((s) => ({ kind: s.kind, count: s.count, rate: perMinute(s.rate) })),
+    sources: smogSources(w, n).map((s) => ({
+      kind: s.kind,
+      count: s.count,
+      across: s.across,
+      rate: perMinute(s.rate),
+    })),
   };
 }
 

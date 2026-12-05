@@ -234,7 +234,7 @@ describe("smog on a plot", () => {
     expect([1, 2, 3].map((g) => F.machineSmogRate(F.BREAKER, g))).toEqual([100, 150, 200]);
     expect(F.machineSmogRate(F.BELT, 1)).toBe(0);
     breakers(y, 2);
-    expect(F.smogSources(y, WORKINGS)).toEqual([{ kind: F.BREAKER, count: 2, rate: 400 }]);
+    expect(F.smogSources(y, WORKINGS)).toEqual([{ kind: F.BREAKER, count: 2, across: 0, rate: 400 }]);
     expect(F.smogStepsLine()).toBe("Slows machines here at 1,000 (75%), 2,000 (50%) and 3,000 (25%).");
     expect(F.smogAdvice(false)).not.toContain("fuel");
     expect(F.smogAdvice(true)).toContain("cleaner fuel");
@@ -258,7 +258,7 @@ describe("smog on a plot", () => {
     expect([F.smogRate(y, i), F.madeOn(y, WORKINGS), F.smogSources(y, WORKINGS)]).toEqual([
       240,
       240,
-      [{ kind: F.kind("powerhouse"), count: 1, rate: 240 }],
+      [{ kind: F.kind("powerhouse"), count: 1, across: 0, rate: 240 }],
     ]);
   });
 });

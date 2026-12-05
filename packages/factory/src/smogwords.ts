@@ -1,7 +1,9 @@
 /**
  * Smog as a player reads it (`smog.ts` has the rules): a plot's card, with its level, what its dirty
  * pieces make a minute as their own cards say it, what it clears, and how its machines work; what a
- * plot for sale and a redwood would clear; and the trouble a smoggy plot is in.
+ * plot for sale and a redwood would clear; and the trouble a smoggy plot is in. A piece across more
+ * than one plot counts on each for its tiles' share of what it makes (`shareOn`), as the rules deal it
+ * (`smogsplit.ts`), so what a plot's card says is made is what its level is counted up by.
  */
 import { perMinute, whole } from "@sequoia-leaf/core";
 
@@ -10,8 +12,9 @@ import { SMOG } from "./content/smog.ts";
 import { alight, fuelNow } from "./kinds/burner.ts";
 import { makes, MINUTE, mixPerMinute } from "./planner.ts";
 import { litAt } from "./power.ts";
-import { pieceOf } from "./sizes.ts";
+import { pieceOf, piecesTiles } from "./sizes.ts";
 import { shareAt, standingOn, stepOf } from "./smog.ts";
+import { smogParts, smogTilesOn } from "./smogsplit.ts";
 import { machineRate } from "./status.ts";
 import { isKind, type Kind, MIX_OF, NONE, RECIPES_N, SMOG_OF } from "./tables.ts";
 import { KIT } from "./wire.ts";
@@ -51,15 +54,53 @@ export function smogRate(y: Yard, i: number): number {
   return each === 0 ? 0 : each * machineRate(y, i).effective;
 }
 
-/** What a plot's dirty pieces make a minute, each as its own card says it (`smogRate`). */
+/** Whether a piece whose kind makes smog, by a thing or by its fuel, stands with its own tile on `i`. */
+export function dirtyAt(y: Yard, i: number): boolean {
+  const k = y.kind[i] ?? NONE;
+  return (SMOG_OF[k] !== 0 || Boolean(BURNS[k])) && isKind(k) && pieceOf(y, i) === i;
+}
+
+/**
+ * The share of the smog the piece on its own tile `i` makes that goes to plot `n`: its tiles on the
+ * plot of all of them on plots (`smogsplit.ts`). All of it for a piece wholly on the plot, none for one
+ * not on it at all.
+ */
+export function shareOn(y: Yard, i: number, n: number): number {
+  const parts = smogParts(y, i);
+  return parts === 0 ? 0 : smogTilesOn(y, i, n) / parts;
+}
+
+/**
+ * The plots the smog of the piece on its own tile `i` goes to, each by its place in the land's plots
+ * with its share (`shareOn`), the plot of its own tile first: just that one for a piece wholly on it.
+ */
+export function smogSplit(y: Yard, i: number): readonly { readonly plot: number; readonly share: number }[] {
+  const plots = new Set(piecesTiles(y, i).map((t) => y.land.plot[t] ?? NONE));
+  return [...plots].filter((p) => p !== NONE).map((plot) => ({ plot, share: shareOn(y, i, plot) }));
+}
+
+/** What a plot's dirty pieces make a minute, each as its own card says it (`smogRate`), each across plots for its share. */
 export function madeOn(y: Yard, n: number): number {
   let made = 0;
   for (let i = 0; i < y.kind.length; i++) {
-    const k = y.kind[i] ?? NONE;
-    if ((SMOG_OF[k] === 0 && !BURNS[k]) || !isKind(k) || y.land.plot[i] !== n || pieceOf(y, i) !== i) continue;
-    made += smogRate(y, i);
+    const share = dirtyAt(y, i) ? shareOn(y, i, n) : 0;
+    if (share > 0) made += smogRate(y, i) * share;
   }
   return made;
+}
+
+/** What every plot's dirty pieces make a minute, into `out` by the plot's place (`madeOn` of each, in one pass over the yard). */
+export function madeInto(y: Yard, out: Float32Array): void {
+  out.fill(0);
+  for (let i = 0; i < y.kind.length; i++) {
+    const parts = dirtyAt(y, i) ? smogParts(y, i) : 0;
+    if (parts === 0) continue;
+    const each = smogRate(y, i) / parts;
+    for (const t of piecesTiles(y, i)) {
+      const p = y.land.plot[t] ?? NONE;
+      if (p < out.length) out[p] = (out[p] ?? 0) + each;
+    }
+  }
 }
 
 /** What a plot clears a minute in words, and in all: "420 /min: the ground 300, 1 redwood 120". */
@@ -85,25 +126,33 @@ export const clearsLine = (y: Yard, n: number): string => `Clears ${cleared(y, n
 /** What a redwood clears, for its card. */
 export const redwoodClears = (): string => `Clears ${perMinute(REDWOOD, "smog")} from this plot.`;
 
-/** The dirty kinds standing on a plot: each kind, how many stand on it, and the smog they make a minute now. */
-export function smogSources(
-  y: Yard,
-  n: number,
-): readonly { readonly kind: Kind; readonly count: number; readonly rate: number }[] {
-  const by = new Map<Kind, { count: number; rate: number }>();
+/** A dirty kind standing on a plot (`smogSources`): how many stand on it, wholly or in part, how many of those stand across into another plot, and the smog they make on it a minute now. */
+export interface SmogSource {
+  readonly kind: Kind;
+  readonly count: number;
+  readonly across: number;
+  readonly rate: number;
+}
+
+/** The dirty kinds standing on a plot, each piece across plots for its share (`shareOn`), the most smog first. */
+export function smogSources(y: Yard, n: number): readonly SmogSource[] {
+  const by = new Map<Kind, { count: number; across: number; rate: number }>();
   for (let i = 0; i < y.kind.length; i++) {
+    const share = dirtyAt(y, i) ? shareOn(y, i, n) : 0;
     const k = y.kind[i] ?? NONE;
-    if ((SMOG_OF[k] === 0 && !BURNS[k]) || !isKind(k) || y.land.plot[i] !== n || pieceOf(y, i) !== i) continue;
-    const rate = smogRate(y, i);
+    if (share === 0 || !isKind(k)) continue;
+    const rate = smogRate(y, i) * share;
+    const across = share < 1 ? 1 : 0;
     const has = by.get(k);
     if (has) {
       has.count++;
+      has.across += across;
       has.rate += rate;
-    } else by.set(k, { count: 1, rate });
+    } else by.set(k, { count: 1, across, rate });
   }
   return [...by.entries()]
     .filter(([, v]) => v.rate > 0)
-    .map(([kind, v]) => ({ kind, count: v.count, rate: v.rate }))
+    .map(([kind, v]) => ({ kind, count: v.count, across: v.across, rate: v.rate }))
     .toSorted((a, b) => b.rate - a.rate || a.kind - b.kind);
 }
 
@@ -119,9 +168,13 @@ export const smogAdvice = (cleanerFuel: boolean): string =>
     ? "Smog stays on its own plot. Spread smoky machines across plots, leave redwoods standing, or burn cleaner fuel."
     : "Smog stays on its own plot. Move smoky machines to other plots or leave redwoods standing to clear it.";
 
-/** One-sentence explanation of smog for a smoky machine's stat tip. */
+/** What a machine across plots does with its smog, in one plain sentence (`smogsplit.ts`). */
+export const SPLIT_LINE =
+  "A machine across two plots splits its smog between them by how many of its tiles are on each.";
+
+/** A short explanation of smog for a smoky machine's stat tip. */
 export const smogHint = (): string =>
-  `Adds smog to its plot. Ground clears ${perMinute(GROUND)} and each redwood clears ${perMinute(REDWOOD)}. Past ${whole(SMOG.steps[0])}, machines on the plot slow down.`;
+  `Adds smog to its plot. Ground clears ${perMinute(GROUND)} and each redwood clears ${perMinute(REDWOOD)}. Past ${whole(SMOG.steps[0])}, machines on the plot slow down. ${SPLIT_LINE}`;
 
 /** One-line plot smog reading for a slowed machine card. */
 export function smogBalance(y: Yard, n: number): string {

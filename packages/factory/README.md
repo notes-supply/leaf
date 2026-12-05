@@ -34,6 +34,7 @@ page (`apps/works`) holds a copy and draws it; the town reads its standing's wor
 | that a change to the tick leaves every yard as it was, to the bit            | `test/replays.ts` (`bun test/replays.ts --write` writes the record again)        |
 | things that do not keep (tier 8): the beat, the charger, the launch pad      | `src/beat.ts`, `src/launch.ts`, `src/kinds/charger.ts`, `src/kinds/launchpad.ts` |
 | the yard's launches and levels: kept, read back and checked                  | `src/launches.ts`                                                                |
+| smog: made, split across plots, counted, slowing; how a card says it         | `src/smog.ts`, `src/smogsplit.ts`, `src/smogwords.ts`; numbers `content/smog.ts` |
 
 ```sh
 bun test       # every rule, the tables, the budgets and the record of the tick (about 50 seconds)
@@ -476,6 +477,38 @@ will do; it does not raise standing pieces to a higher grade; it builds for the 
 (not the commission's lines while the research it waits on is studied); it uses no crate, sorter,
 Paint or blueprint, and a cart stop only for a block with no way home.
 
+## Smog
+
+From tier 5 a breaker, still, cracker or powerhouse makes smog as it finishes a thing or takes a
+piece of fuel (`src/smog.ts`). Each plot keeps its own: a level from 0 to 3,000 and what was made on
+it since it was last counted, both kept and checked. Every 100 ticks each plot is counted, up by what
+was made and down by what its ground and its standing redwoods clear; at 1,000, 2,000 and 3,000 the
+machines on it work at three fourths, half and a fourth of their pace (`content/smog.ts`). None
+passes from one plot to the next.
+
+A machine on one plot gives that plot all its smog. A machine across more than one splits it
+between them by how many of its tiles are on each (`src/smogsplit.ts`): a breaker across a border
+gives each side half, a still with 6 of its 9 tiles on one plot gives that plot two thirds. Every
+unit goes to one plot, so a finish adds what it makes in all, and no machine keeps anything for it:
+the units are dealt by time. Each 100 ticks is cut into one part for each of the machine's tiles,
+the parts of each plot in one stretch, and a unit goes to the plot whose part it is made in, the
+units of one finish spread through the window as if made evenly. From window to window the parts
+turn round, every turn once in each set of windows, in an order mixed from the set's number and the
+machine's own tile. A machine that works steadily so gives each plot its share within a unit in
+every window (two for a still on a four-plot corner), whatever its beat and whatever works beside
+it, exactly over each set of windows where its beat divides 100, and its share over time where it
+does not. It is not dealt by what its plots have made so far, which other machines add to: a row of
+machines finishing together would keep one across a border giving one side everything.
+
+A machine is slowed by the plot its own tile is on (its middle, or the middle's top left), even one
+whose smog is split: it works at one pace, that of the plot its card names.
+
+The cards split what a machine makes a minute the same way (`src/smogwords.ts`), so a plot's card
+says it makes what its level is counted up by: each machine across its border counts for its share
+and is tagged shared, and the machine's card says which plots its smog goes to and how much. The
+split reads only the yard's tick and what stands where, so Leaf's copy and the page's deal it alike
+(`test/smogsplit.test.ts`, which also tries every beat).
+
 ## Things that do not keep
 
 A charged cell (tier 8) is one of three things, with 3, 2 or 1 bars, so no thing carries an age. On
@@ -570,7 +603,7 @@ tiers), grades, tiers and tools, research, the new pieces and blueprints, orders
 folio cost payable by its tier, ids unique), the planner (and that a yard does what it says), what a
 yard as it stands can make and needs (`flow`), the codec and the check, random play (a refusal changes nothing, a yard reads back as itself, every
 command and piece takes effect, what the page would write reads back as the command) and time away,
-how a piece stands (`condition`), the wire from the page's side, the staged yards, the budgets, the
+how a piece stands (`condition`), smog and its split across plots, the wire from the page's side, the staged yards, the budgets, the
 record of the tick (`test/replays.ts`: every staged yard, every save, the delivering, generated and
 junctions yards, random play and the largest yard tended in slices, each run on for hours with the
 kept yard digested every tick of its first minute and every minute after, and held to

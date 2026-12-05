@@ -117,9 +117,14 @@ export * from "./yard.ts";
 export { clearsAt, countSmog, setLevel, shareAt, smogPace, standingOn, stepOf } from "./smog.ts";
 export {
   clearsLine,
+  dirtyAt,
   machineSmogRate,
+  madeInto,
   madeOn,
   redwoodClears,
+  shareOn,
+  type SmogSource,
+  SPLIT_LINE,
   smogAdvice,
   smogBalance,
   smogClearsRate,
@@ -127,6 +132,7 @@ export {
   smogLine,
   smogRate,
   smogSources,
+  smogSplit,
   smogStepsLine,
   smogTrouble,
 } from "./smogwords.ts";

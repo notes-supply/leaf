@@ -92,9 +92,9 @@ export interface Kit {
   readonly tunnelRow: typeof Yards.tunnelRow;
   readonly insTo: typeof Yards.insTo;
   readonly unpackWays: typeof Tiles.unpackWays;
-  /** Adds smog to the plot of the tile `i`, as a piece there finishes a thing (`smog.ts`). */
+  /** Adds smog to the plots under the piece on its own tile `i`, as it finishes a thing: split between them by its tiles on each (`smog.ts`). */
   readonly smogged: typeof Smog.smogged;
-  /** The share of ticks the piece on a tile works at, as the smog on its plot lets it. */
+  /** The share of ticks the piece on a tile works at, as the smog on its plot lets it (a piece's own tile's plot, even across plots). */
   readonly smogPace: typeof Smog.smogPace;
   /** How many of a thing the piece on a tile may hold, as its kind says (`Hooks.most`). */
   readonly mostHeld: (y: Yard, i: number, n: number) => number;
