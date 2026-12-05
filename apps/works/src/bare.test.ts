@@ -112,8 +112,10 @@ describe("hiding the interface", () => {
     await yardWithBelt();
     page();
     setTool(BELT);
+    S.nudge = { id: "belts", text: "Lay a belt here.", x: 1, y: 1, tool: null, lasting: true };
     key("KeyH", "h");
-    expect([isBare(), S.tool, S.hand.is]).toEqual([true, null, "idle"]);
+    // Nothing in hand, and no lesson's ring left on the yard.
+    expect([isBare(), S.tool, S.hand.is, S.nudge]).toEqual([true, null, "idle", null]);
     // A tool's key, Select, Remove and Undo do nothing.
     for (const [code, typed] of [
       ["Digit1", "1"],

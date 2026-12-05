@@ -33,6 +33,7 @@ import { stepFlights, stepWalkers } from "./actors.ts";
 import { noteArrivals } from "./arrivals.ts";
 import { TILE } from "./art/belts.ts";
 import { type Art, openArt } from "./art/index.ts";
+import { isBare } from "./bare.ts";
 import {
   ease,
   inset,
@@ -352,7 +353,7 @@ async function boot(): Promise<Page | null> {
     nudgeAt = S.t + 0.4;
     const step = stepLessons(lessons, S.world, new Set(screen.taught), {
       t: S.t,
-      hidden: letter.reading() || S.visiting !== null,
+      hidden: letter.reading() || S.visiting !== null || isBare(),
       finger: S.finger,
       looking: { picked: S.picked, hand: builds(S.tool) ? S.tool : null },
     });

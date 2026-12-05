@@ -4,8 +4,8 @@
  * hidden (`body.bare`, `index.html`), the plates and words over it too, and only the yard's picture
  * shows; it still moves and zooms. Hiding puts away what is in hand and the card, so nothing is aimed
  * or marked on it; while hidden, a press on the yard only moves the view and only the keys that look
- * about do anything (`input.ts`). H again, Escape, or a tap or click on the yard that does not move
- * it brings the interface back. What is hidden takes up the room it did, so the view does not move.
+ * about do anything (`input.ts`), and no lesson is said, nor taken for having been (`stepLessons`).
+ * H again, Escape, or a tap or click on the yard that does not move it brings the interface back. What is hidden takes up the room it did, so the view does not move.
  * It is not kept: the page always opens with the interface.
  */
 import { close as closeCards } from "@sequoia-leaf/kit/card.ts";
@@ -14,6 +14,7 @@ import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
 import { WORKS_KEYS } from "./keymap.ts";
+import { S } from "./state.ts";
 import { setTool } from "./tools.ts";
 import { iconButton } from "./ui/parts.ts";
 
@@ -41,6 +42,8 @@ export function setBare(away: boolean): void {
     bareHooks.hidden();
     setTool(null);
     closeCards();
+    // No lesson is said while hidden (`main.ts` steps them as hidden), and its ring on the yard goes now.
+    S.nudge = null;
     // Nothing hidden keeps the keyboard: a key goes to the yard, not to a button nobody can see.
     if (focused instanceof HTMLElement) focused.blur();
   }

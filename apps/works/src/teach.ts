@@ -442,8 +442,8 @@ export interface LessonStep {
  * Moves the lessons on at a moment of the screen's clock (`t`). The time since the last step goes to
  * the lesson said then. A lasting lesson is taken once its own condition is met (`LEARNT`), whether or
  * not it is being said; never because something hid it (`hidden`: the letter about a time away, a
- * visit) or another nudge was said in its place. One that is not learnt by doing is taken once it has
- * been said for `SAID_FOR` seconds in all.
+ * visit, the interface put away) or another nudge was said in its place. One that is not learnt by
+ * doing is taken once it has been said for `SAID_FOR` seconds in all.
  */
 export function stepLessons(
   was: Lessons,
