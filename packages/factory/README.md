@@ -589,7 +589,17 @@ was made and down by what its ground and its standing redwoods clear; at 1,000, 
 machines on it work at three fourths, half and a fourth of their pace (`content/smog.ts`). None
 passes from one plot to the next.
 
-A plot's ground clears 50 at a count, 300 a minute; each redwood standing on it 20 more. Two pieces
+Those are the numbers of a plot of 192 tiles (`SMOG.area`), which every plot of the guild land is. A
+plot's smog goes by its area: what its ground clears, the most it holds and the levels of its steps
+are those numbers for its share of 192 tiles, rounded down, the most and the steps never under 1
+(`groundClears`, `levelOn`, `mostOn`, `stepOf`), so a plot twice the size with twice the machines
+fills and empties as fast. Everything that reads a level against a step or the most asks for the
+plot's own: the count, the pace, the cards, and on the page the haze and the plot borders (with their
+warning mark of 400 scaled the same way). Redwoods clear 20 each on a plot of any size. A level is
+held in 32 bits, since a plot of more than 4,194 tiles holds more than 65,535. The one sentence that
+names no plot, a smoky kind's stat tip (`smogHint`), speaks of a plot of 192 tiles.
+
+A plot's ground clears 50 at a count, 300 a minute, on a plot of 192 tiles; each redwood standing on it 20 more. Two pieces
 of research raise the ground's on every plot at once: Clean ground (tier 6, in Spark and Brass
 folios) to 75, and Cleaner ground (tier 7, in Star folios) to 100 (`SMOG_RESEARCH` in
 `content/smog.ts`, a number unlocked as the depot's power is: `Unlocks.ground`). The count reads it

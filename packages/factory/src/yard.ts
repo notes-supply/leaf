@@ -125,14 +125,15 @@ export interface Seen {
 }
 
 /**
- * Smog on each plot, by its place in the land's `plots` (`smog.ts`): its level, 0 to `SMOG.most`, and
- * what was made on it since it was last counted, both kept and checked. Worked out from the level, and
+ * Smog on each plot, by its place in the land's `plots` (`smog.ts`): its level, 0 to the most the plot
+ * holds (`mostOn`: past 65,535 on a plot of more than 4,194 tiles, so 32 bits), and what was made on it
+ * since it was last counted, both kept and checked. Worked out from the level, and
  * neither kept nor checked: each plot's pace in fourths (4, or 3, 2 and 1 at smog's steps) and how many
  * plots are slowed, changed only where a level is set (`setLevel`), so the tick reads a plot's pace
  * only while some plot is slowed; and a place to count the redwoods standing on each plot (`standingInto`).
  */
 export interface Smog {
-  readonly level: Uint16Array;
+  readonly level: Uint32Array;
   readonly made: Uint16Array;
   readonly pace: Uint8Array;
   slowed: number;
@@ -315,8 +316,8 @@ export interface Yard {
    */
   begun: number;
   /**
-   * Smog on each plot, by its place in the land's `plots` (`smog.ts`): its level, 0 to `SMOG.most`,
-   * and what was made on it since it was last counted.
+   * Smog on each plot, by its place in the land's `plots` (`smog.ts`): its level, 0 to the most the
+   * plot holds, and what was made on it since it was last counted.
    */
   readonly smog: Smog;
   /**

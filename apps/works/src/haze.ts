@@ -9,7 +9,7 @@
  * - From 400 smog below step 1, faint wisps warn that smog is building before machines slow down.
  * - With motion reduced (`lessMotion`), wisps hold still at their deterministic spots.
  */
-import { stepOf, type Yard } from "@sequoia-leaf/factory";
+import { type Land, levelOn, stepOf, type Yard } from "@sequoia-leaf/factory";
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { CORAL, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
@@ -30,7 +30,7 @@ const EDGE_ALPHA = [0, 0.14, 0.22, 0.32] as const;
 /** Drifting wisp count and opacity at warning (400..999) and steps 1..3. */
 const WISP_COUNT = [0, 5, 7, 9] as const;
 const WISP_ALPHA = [0, 0.2, 0.28, 0.36] as const;
-/** Smog level at which faint early-warning wisps appear before step 1 slows machines. */
+/** Smog level at which faint early-warning wisps appear before step 1 slows machines, on a plot of 192 tiles (`levelOn`). */
 const WARN_FROM = 400;
 const WARN_WISPS = 3;
 const WARN_ALPHA = 0.13;
@@ -54,11 +54,14 @@ export interface SmogVisual {
   readonly wispAlpha: number;
 }
 
-/** Visual strength for a smog level: clean below 400, faint wisps from 400, full atmosphere at steps 1..3. */
-export function smogVisual(level: number): SmogVisual {
-  const step = stepOf(level);
+/**
+ * Visual strength for plot `n`'s smog level: clean below its warning mark (400 on a plot of 192 tiles),
+ * faint wisps from it, full atmosphere at its steps 1..3; every mark the plot's own (`levelOn`).
+ */
+export function smogVisual(land: Land, n: number, level: number): SmogVisual {
+  const step = stepOf(land, n, level);
   if (step === 0) {
-    const warn = level >= WARN_FROM;
+    const warn = level >= levelOn(land, n, WARN_FROM);
     return {
       step: 0,
       groundWash: 0,
@@ -254,7 +257,7 @@ export function haze(g: HazeSurface, y: Yard, cx: number, cy: number, W: number,
     const plot = land.plots[n];
     if (!plot || !y.plots.includes(plot.plot)) continue;
     const level = y.smog.level[n] ?? 0;
-    const vis = smogVisual(level);
+    const vis = smogVisual(land, n, level);
     const k = easedStrength(n, vis.step, t);
     if (k <= 0.01) continue;
     const [x, top, w, h] = [plot.x * TILE - cx, plot.y * TILE - cy, plot.w * TILE, plot.h * TILE];
@@ -291,7 +294,7 @@ export function overHaze(
     const plot = land.plots[n];
     if (!plot || !y.plots.includes(plot.plot)) continue;
     const level = y.smog.level[n] ?? 0;
-    const vis = smogVisual(level);
+    const vis = smogVisual(land, n, level);
     const k = easedStrength(n, vis.step, t);
     if (k <= 0.01 && vis.wispCount === 0) continue;
     const [x, top, w, h] = [plot.x * TILE - cx, plot.y * TILE - cy, plot.w * TILE, plot.h * TILE];
@@ -330,7 +333,7 @@ export function hazeOnPlan(g: Pen, y: Yard, dx: number, dy: number, px: number):
   const tall = Math.max(3, bar * 3);
   for (let n = 0; n < land.plots.length; n++) {
     const plot = land.plots[n];
-    const s = stepOf(y.smog.level[n] ?? 0);
+    const s = stepOf(land, n, y.smog.level[n] ?? 0);
     if (!plot || s === 0 || !y.plots.includes(plot.plot)) continue;
     const x = dx + plot.x * px;
     const top = dy + plot.y * px;

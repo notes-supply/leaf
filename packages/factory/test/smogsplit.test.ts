@@ -383,7 +383,7 @@ describe("real machines across plots", () => {
       for (let w = 0; w < 24; w++) {
         const before = Array.from(y.smog.level);
         const { finished, handed } = run(y, [[i, m.feed]], F.SMOG.every);
-        const given = Array.from(y.smog.level, (v, p) => v - (before[p] ?? 0) + F.SMOG.ground);
+        const given = Array.from(y.smog.level, (v, p) => v - (before[p] ?? 0) + F.groundClears(y, p));
         // A breaker's and a still's 1 for each thing finished, a powerhouse's 4 for each piece of pitch it took.
         const made = m.kind === "powerhouse" ? 4 * handed : finished;
         expect([m.kind, w, sum(given), off(layout, given) <= 1]).toEqual([m.kind, w, made, true]);
@@ -404,7 +404,8 @@ describe("real machines across plots", () => {
       const i = F.at(y, 11, 4);
       expect([y.land.plot[i], smogTilesOn(y, i, 1)]).toEqual([0, 2]);
       while (y.tick % F.SMOG.every !== 1) run(y, [[i, SALVAGE]], 1);
-      F.setLevel(y, slowed, 2000);
+      // Step 2 on the plot's own levels (`levelOn`): 1,250 on a plot of 120 tiles.
+      F.setLevel(y, slowed, F.levelOn(y.land, slowed, 2000));
       y.smog.made.fill(0);
       run(y, [[i, SALVAGE]], 96);
       // Grade III breaks a thing every 3 ticks: 32 in 96 at full pace, 16 at half.

@@ -329,7 +329,7 @@ function standingSmogAt(i: number, k: Kind): StandingSmog | null {
   const plot = w.land.plots[p];
   if (!plot) return null;
   const dirty = isDirtyKind(k);
-  const slowed = stepOf(w.smog.level[p] ?? 0) >= 1;
+  const slowed = stepOf(w.land, p, w.smog.level[p] ?? 0) >= 1;
   if (!dirty && !slowed) return null;
   return {
     plot: plot.plot,
@@ -383,7 +383,7 @@ function smogDetailAt(n: number, owned: boolean): PlotSmogDetail | null {
   const w = S.world;
   if (!owned || !isSpark(w)) return null;
   return {
-    steps: smogStepsLine(),
+    steps: smogStepsLine(w, n),
     advice: smogAdvice(w.open),
     sources: smogSources(w, n).map((s) => ({
       kind: s.kind,

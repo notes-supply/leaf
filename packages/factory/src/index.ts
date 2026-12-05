@@ -134,7 +134,18 @@ export {
 export type { Ports } from "./kinds/kind.ts";
 export type { Hooks, KindDef, Words } from "./kinds/kind.ts";
 export * from "./yard.ts";
-export { clearsAt, countSmog, setLevel, shareAt, smogPace, standingOn, stepOf } from "./smog.ts";
+export {
+  clearsAt,
+  countSmog,
+  groundClears,
+  levelOn,
+  mostOn,
+  setLevel,
+  shareAt,
+  smogPace,
+  standingOn,
+  stepOf,
+} from "./smog.ts";
 export {
   clearsLine,
   dirtyAt,

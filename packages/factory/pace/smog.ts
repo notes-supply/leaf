@@ -74,7 +74,7 @@ export function smogFigure(
   const y = F.create({ tier });
   const plot = F.plotOn(F.LAND, at.plot);
   // What the ground clears is what the research of the tiers below has raised it to (`Open.ground`).
-  const clears = F.clearsAt(y, F.standingOn(y, plot));
+  const clears = F.clearsAt(y, plot, F.standingOn(y, plot));
   const study = linesSmog(folios.map((k) => [k, rate]));
   const building = nodes.map((g) => {
     const want = F.GOALS[g]?.want ?? F.counts();
@@ -87,9 +87,9 @@ export function smogFigure(
   let lost = 0;
   let counts = 0;
   for (let t = 0; t < total; t += every) {
-    const share = F.shareAt(F.stepOf(level));
+    const share = F.shareAt(F.stepOf(F.LAND, plot, level));
     const made = ((t < research ? study : 0) + (building[Math.floor(t / per)] ?? 0)) * every * share;
-    level = Math.min(F.SMOG.most, Math.max(0, level + made - clears));
+    level = Math.min(F.mostOn(F.LAND, plot), Math.max(0, level + made - clears));
     most = Math.max(most, level);
     lost += 1 - share;
     counts++;

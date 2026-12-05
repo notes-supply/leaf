@@ -14,7 +14,7 @@ import { alight, fuelNow } from "./kinds/burner.ts";
 import { makes, MINUTE, mixPerMinute } from "./planner.ts";
 import { litAt } from "./power.ts";
 import { pieceOf, piecesTiles } from "./sizes.ts";
-import { shareAt, standingOn, stepOf } from "./smog.ts";
+import { groundClears, levelOn, mostOn, shareAt, standingOn, stepOf } from "./smog.ts";
 import { smogParts, smogTilesOn } from "./smogsplit.ts";
 import { machineRate } from "./status.ts";
 import {
@@ -35,13 +35,15 @@ import {
 import { KIT } from "./wire.ts";
 import type { Yard } from "./yard.ts";
 
-/** What each plot's ground clears a minute, as the yard's research has it (`Open.ground`). */
+/** What the ground of a plot of `SMOG.area` tiles, as every plot of the guild land is, clears a minute, as the yard's research has it (`Open.ground`). */
 export const groundRate = (open: Pick<Open, "ground">): number => (open.ground * MINUTE) / SMOG.every;
 /** What each redwood standing on a plot clears a minute. */
 const REDWOOD = (SMOG.redwood * MINUTE) / SMOG.every;
 
+/** What a plot's ground clears a minute, for its tiles, as the yard's research has it (`groundClears`). */
+const groundRateOn = (y: Yard, n: number): number => (groundClears(y, n) * MINUTE) / SMOG.every;
 /** What a plot clears a minute: its ground plus every standing redwood on it. */
-export const smogClearsRate = (y: Yard, n: number): number => groundRate(y.open) + REDWOOD * standingOn(y, n);
+export const smogClearsRate = (y: Yard, n: number): number => groundRateOn(y, n) + REDWOOD * standingOn(y, n);
 
 /** What a smoky kind makes a minute at a grade, flat out: 0 for burners (by fuel) and clean kinds. */
 export function machineSmogRate(k: Kind, grade: number): number {
@@ -123,7 +125,7 @@ export function madeInto(y: Yard, out: Float32Array): void {
 function cleared(y: Yard, n: number, of = ""): string {
   const trees = standingOn(y, n);
   const by = trees === 0 ? "" : `, ${trees} redwood${trees === 1 ? "" : "s"} ${whole(REDWOOD * trees)}`;
-  const ground = groundRate(y.open);
+  const ground = groundRateOn(y, n);
   return `${perMinute(ground + REDWOOD * trees, of)}: the ground ${whole(ground)}${by}`;
 }
 
@@ -134,7 +136,7 @@ const paceWords = (s: number): string =>
 /** A plot's smog, for its card, for a plot the yard owns: its level, what is made and cleared, and how its machines work. */
 export function smogLine(y: Yard, n: number): string {
   const level = y.smog.level[n] ?? 0;
-  return `Smog ${whole(level)} of ${whole(SMOG.most)}. Made ${perMinute(madeOn(y, n))}. Cleared ${cleared(y, n)}. Machines here work ${paceWords(stepOf(level))}.`;
+  return `Smog ${whole(level)} of ${whole(mostOn(y.land, n))}. Made ${perMinute(madeOn(y, n))}. Cleared ${cleared(y, n)}. Machines here work ${paceWords(stepOf(y.land, n, level))}.`;
 }
 
 /** What a plot for sale would clear, for its card: "Clears 420 smog /min: the ground 300, 1 redwood 120." */
@@ -173,9 +175,9 @@ export function smogSources(y: Yard, n: number): readonly SmogSource[] {
     .toSorted((a, b) => b.rate - a.rate || a.kind - b.kind);
 }
 
-/** The smog thresholds and the machine pace at each step, in one plain sentence. */
-export function smogStepsLine(): string {
-  const parts = SMOG.steps.map((at, k) => `${whole(at)} (${Math.floor(shareAt(k + 1) * 100)}%)`);
+/** A plot's smog thresholds (`levelOn`) and the machine pace at each step, in one plain sentence. */
+export function smogStepsLine(y: Yard, n: number): string {
+  const parts = SMOG.steps.map((at, k) => `${whole(levelOn(y.land, n, at))} (${Math.floor(shareAt(k + 1) * 100)}%)`);
   return `Slows machines here at ${parts.slice(0, -1).join(", ")} and ${parts.at(-1) ?? ""}.`;
 }
 
@@ -206,19 +208,23 @@ export function smogAdvice(open: Open): string {
 export const SPLIT_LINE =
   "A machine across two plots splits its smog between them by how many of its tiles are on each.";
 
-/** A short explanation of smog for a smoky machine's stat tip, with what the yard's ground clears now. */
+/**
+ * A short explanation of smog for a smoky kind's stat tip, with what the yard's ground clears now. It
+ * names no plot, so it speaks of a plot of `SMOG.area` tiles, as every plot of the guild land is; a
+ * plot's own card says its own numbers (`smogLine`, `smogStepsLine`).
+ */
 export const smogHint = (open: Pick<Open, "ground">): string =>
   `Adds smog to its plot. Ground clears ${perMinute(groundRate(open))} and each redwood clears ${perMinute(REDWOOD)}. Past ${whole(SMOG.steps[0])}, machines on the plot slow down. ${SPLIT_LINE}`;
 
 /** One-line plot smog reading for a slowed machine card. */
 export function smogBalance(y: Yard, n: number): string {
   const level = y.smog.level[n] ?? 0;
-  return `Smog ${whole(level)} of ${whole(SMOG.most)} (making ${perMinute(madeOn(y, n))}, clearing ${perMinute(smogClearsRate(y, n))}).`;
+  return `Smog ${whole(level)} of ${whole(mostOn(y.land, n))} (making ${perMinute(madeOn(y, n))}, clearing ${perMinute(smogClearsRate(y, n))}).`;
 }
 
 /** The trouble a plot at step 1 or more is in, by name, or nothing: "Smog on The Old Workings: its machines work at 75% of their pace." */
 export function smogTrouble(y: Yard, n: number): string | null {
-  const s = stepOf(y.smog.level[n] ?? 0);
+  const s = stepOf(y.land, n, y.smog.level[n] ?? 0);
   const plot = y.land.plots[n];
   return s === 0 || !plot ? null : `Smog on ${plot.name}: its machines work ${paceWords(s)}.`;
 }

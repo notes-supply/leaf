@@ -7,6 +7,7 @@
 import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
+import { bareLand } from "./land.ts";
 import { give, must } from "./yards.ts";
 
 /**
@@ -207,6 +208,82 @@ describe("a land of plots that are not rectangles", () => {
     expect(() => F.landOf(parts(ROWS, listed))).toThrow("does not list");
     expect(() => F.landOf(parts(ROWS, [...listed, like("ell")]))).toThrow("share an id");
     expect(() => F.landOf(parts(ROWS, [...listed, like("The Corner")]))).toThrow("is not a plot's id");
+  });
+});
+
+/** A land of two plots, one of 16 by 12 tiles (the guild land's size) and one under it of 16 by 24, both owned, tier 6 open. */
+function twoSizes(): F.Yard {
+  const [w, h] = [16, 36];
+  const plot = Uint8Array.from({ length: w * h }, (_, i) => (i < w * 12 ? 0 : 1));
+  const none = (): Uint8Array => new Uint8Array(w * h);
+  const land = F.landOf({
+    w,
+    h,
+    deposit: none().fill(F.NONE),
+    water: none(),
+    trunk: none(),
+    plot,
+    plots: [
+      { id: "yard", name: "The Yard", why: "", price: 0, ring: 0, step: 0 },
+      { id: "long", name: "The Long Plot", why: "", price: 0, ring: 1, step: 0 },
+    ],
+    depot: [3, 3],
+  });
+  const y = F.create({ land, tier: 6, seed: 3 });
+  y.plots = [0, 1].flatMap((n) => (F.isPlot(n) ? [n] : []));
+  return y;
+}
+
+describe("smog by area: a plot's ground, the most it holds and its steps go by its tiles", () => {
+  test("each plot of the land of odd shapes clears, holds and slows by its own share of 192 tiles, rounded down, never under 1", () => {
+    const y = fresh();
+    const by = (f: (p: F.Plot) => number): number[] => [YARD, ELL, RING, ISLAND, CORNER].map(f);
+    expect(by((p) => LANDED.plots[p]?.tiles ?? 0)).toEqual([20, 12, 24, 6, 9]);
+    expect(by((p) => F.groundClears(y, p))).toEqual([5, 3, 6, 1, 2]);
+    expect(by((p) => F.mostOn(LANDED, p))).toEqual([312, 187, 375, 93, 140]);
+    expect(F.SMOG.steps.map((n) => F.levelOn(LANDED, YARD, n))).toEqual([104, 208, 312]);
+    expect(F.SMOG.steps.map((n) => F.levelOn(LANDED, ISLAND, n))).toEqual([31, 62, 93]);
+    // A step reached is a pace lost; the count holds a plot at its own most.
+    expect([103, 104, 208, 312].map((l) => F.stepOf(LANDED, YARD, l))).toEqual([0, 1, 2, 3]);
+    F.setLevel(y, YARD, 104);
+    expect([y.smog.pace[YARD], y.smog.slowed]).toEqual([3, 1]);
+    y.smog.made[ISLAND] = 5000;
+    F.countSmog(y);
+    expect([y.smog.level[ISLAND], y.smog.pace[ISLAND], F.smogStepsLine(y, ISLAND)]).toEqual([
+      93,
+      1,
+      "Slows machines here at 31 (75%), 62 (50%) and 93 (25%).",
+    ]);
+    expect(F.smogLine(y, ISLAND)).toContain("Smog 93 of 93.");
+    // On the guild land every plot has 192 tiles, and every number is the rules' own.
+    expect([F.mostOn(F.LAND, 0), F.levelOn(F.LAND, 0, 1000), F.groundClears(F.create({ tier: 6 }), 0)]).toEqual([
+      3000, 1000, 50,
+    ]);
+  });
+
+  test("a plot of twice the tiles, given twice the smog, fills and empties as one of 192 does, step for step", () => {
+    const y = twoSizes();
+    expect([F.mostOn(y.land, 0), F.mostOn(y.land, 1), F.groundClears(y, 0), F.groundClears(y, 1)]).toEqual([
+      3000, 6000, 50, 100,
+    ]);
+    const steps: string[] = [];
+    for (let k = 0; k < 60; k++) {
+      [y.smog.made[0], y.smog.made[1]] = k < 40 ? [150, 300] : [0, 0];
+      F.countSmog(y);
+      const [a, b] = [y.smog.level[0] ?? 0, y.smog.level[1] ?? 0];
+      expect([k, b]).toEqual([k, 2 * a]);
+      steps.push(`${F.stepOf(y.land, 0, a)}${F.stepOf(y.land, 1, b)}`);
+    }
+    expect(steps.every((s) => s[0] === s[1])).toBe(true);
+    expect(new Set(steps)).toEqual(new Set(["00", "11", "22", "33"]));
+  });
+
+  test("a level past 65,535 is held, kept and read back on a plot that holds that much", () => {
+    const y = F.create({ land: bareLand(128, 96, [], [8, 8]), tier: 6, seed: 3 });
+    expect(F.mostOn(y.land, 0)).toBe(192_000);
+    F.setLevel(y, 0, 150_000);
+    const back = F.decode(F.encode(y), y.land);
+    expect([y.smog.level[0], back?.smog.level[0], back?.smog.pace[0]]).toEqual([150_000, 150_000, 2]);
   });
 });
 
