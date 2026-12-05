@@ -19,7 +19,7 @@ const CLIENT = "1576258873759760577";
 const FRAME = `https://${CLIENT}.discordsays.com`;
 const BOT = "the-bot-token";
 const INSTANCE = "i-1503012345678901234-gc-1386049999999999999-1386050000000000000";
-const LAUNCH = `?instance_id=${INSTANCE}&location_id=gc-1-2&launch_id=1503012345678901235&frame_id=f-9&platform=mobile&mobile_app_version=250.17`;
+const LAUNCH = `?instance_id=${INSTANCE}&location_id=gc-1-2&launch_id=1503012345678901235&frame_id=frame-z9&platform=mobile&mobile_app_version=250.17`;
 
 /** Discord standing in: the code `code-<name>` is the account `<name>`, and only Ann is in the call. */
 const discord =
@@ -139,7 +139,7 @@ describe("a launch of Leaf in a Discord call, in Leaf's log", () => {
     await seat(await signIn("ann"));
 
     const said = JSON.stringify(steps());
-    for (const secret of [INSTANCE, "1503012345678901235", "f-9", "gc-1-2", "code-ann", "token-ann"])
+    for (const secret of [INSTANCE, "1503012345678901235", "frame-z9", "gc-1-2", "code-ann", "token-ann"])
       expect(said).not.toContain(secret);
   });
 
@@ -168,7 +168,7 @@ describe("a launch of Leaf in a Discord call, in Leaf's log", () => {
   });
 
   it("is said for a launch that came without all of its words, and not for the website's /", async () => {
-    await app.request("/?frame_id=f-9&platform=ios");
+    await app.request("/?frame_id=frame-z9&platform=ios");
     await app.request("/");
 
     expect(steps()).toEqual([
@@ -177,7 +177,7 @@ describe("a launch of Leaf in a Discord call, in Leaf's log", () => {
   });
 
   it("names the version of Discord's app a phone launched from: none from a desktop, and never anything but a version", async () => {
-    const desktop = `?instance_id=${INSTANCE}&frame_id=f-9&platform=desktop`;
+    const desktop = `?instance_id=${INSTANCE}&frame_id=frame-z9&platform=desktop`;
     await app.request(`/${desktop}`);
     await app.request(`/${desktop}&mobile_app_version=${encodeURIComponent("<b>250.17</b>")}`);
     await app.request(`/${desktop}&mobile_app_version=${"9".repeat(33)}`);
