@@ -8,14 +8,16 @@
  *     bun review/exact.ts compare a.txt b.txt        each difference by yard and field; exits 1 on any
  *
  * `review/against.ts` does both for the rules at a git ref and the working tree's, in one command.
- * This file imports nothing but the rules' own index, through `FACTORY` (the game as Leaf plays it),
- * so the same file records with any version of the rules it is copied beside.
+ * This file imports nothing but the rules' own index: `FACTORY` (the game as Leaf plays it) and the
+ * two functions that say where a plot stands (`plotState`, `plotPrice`), so the same file records with
+ * any version of the rules it is copied beside.
  *
  * A yard is a file holding its stored text, or a stored row (`{ "text": ... }`), named for it: a real
  * yard by the first 8 characters of its owner's id. Its line holds what the yard came to and never its
  * text: the check number read and after the hour, its tick, till and earnings, the Coins the command
- * moved, the goals done, the orders on the board, the smog on each plot, and a SHA-256 of the text it
- * is written back as. A yard the rules do not read has a line saying so.
+ * moved, the goals done, the orders on the board, the smog on each plot, each plot of its land by name
+ * with where it stands (owned, for sale, not yet) and its price, which an hour of ticks never asks,
+ * and a SHA-256 of the text it is written back as. A yard the rules do not read has a line saying so.
  *
  * Each yard is run as Leaf would run it the moment its owner came back, with Leaf's clock fixed at the
  * moment the yard's tick stands for (its `at`), so nothing depends on when the check is run:
@@ -126,6 +128,7 @@ function unchangedLine(yard: string, text: string): Line {
     done: at("done"),
     board: at("board"),
     smog: at("smog"),
+    land: y.land.plots.map((p) => [p.name, F.plotState(y, p.plot).state, F.plotPrice(y, p.plot)]),
     text: sha256(kept),
   };
 }
