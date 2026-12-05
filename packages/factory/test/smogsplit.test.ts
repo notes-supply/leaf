@@ -435,7 +435,10 @@ describe("its cards", () => {
     const each = new Float32Array(y.land.plots.length);
     F.madeInto(y, each);
     expect(Array.from(each)).toEqual([300, 100, 0, 0]);
-    // A minute of it run: what each plot is counted up by is what its card says, within half a unit a window.
+    // A minute of it run. Each window is read a tick before it is counted, so a hundredth of what is
+    // made (the last tick's) is not read: together the plots are read within that of what their cards
+    // say. And each plot is counted up by its card's share of what was read, within half a unit a
+    // window, however the turns fall.
     const fed = [
       [i, SALVAGE],
       [F.at(y, 4, 4), SALVAGE],
@@ -448,7 +451,10 @@ describe("its cards", () => {
       minute[1] = (minute[1] ?? 0) + (y.smog.made[1] ?? 0);
       run(y, fed, 1);
     }
-    expect(minute.map((v, p) => Math.abs(v - F.madeOn(y, p)) <= (0.5 * F.MINUTE) / F.SMOG.every)).toEqual([true, true]);
+    const [read, cards] = [sum(minute), F.madeOn(y, 0) + F.madeOn(y, 1)];
+    expect([read <= cards, read >= cards - Math.ceil(cards / F.SMOG.every) - 1]).toEqual([true, true]);
+    const slack = (0.5 * F.MINUTE) / F.SMOG.every;
+    expect(minute.map((v, p) => Math.abs(v - (read * F.madeOn(y, p)) / cards) <= slack)).toEqual([true, true]);
     expect(F.smogHint(y.open)).toContain(F.SPLIT_LINE);
   });
 });

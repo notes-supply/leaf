@@ -4,9 +4,9 @@
  * `test/saves/`, `{ "text": ... }`). Each is read, kept again and read again, and the script reports
  * any difference: a yard that does not read; one whose second reading differs from its first (its
  * kept text or its check); one that reads otherwise on a land with a ring of plots round the guild's
- * (`test/ring.ts`: every piece, redwood felled and plan from the depot, and the check); and anything
- * the first reading let go (`losses`): a piece that did not stand, Coins paid back into the till for
- * one, a plot, a redwood felled or a plan not kept. A yard kept on more land than this Leaf's, or by
+ * (`test/ring.ts`: every piece, redwood felled and plan from the depot, and the check, as read and a
+ * minute on); and anything the first reading let go (`losses`): a piece that did not stand, Coins
+ * paid back into the till for one, a plot, a redwood felled or a plan not kept. A yard kept on more land than this Leaf's, or by
  * a newer version, does not read here: it is a newer Leaf's (`keptLater`). It reads nothing but the
  * folder, writes nothing, and ends with 1 if any yard differs.
  */
@@ -19,6 +19,8 @@ import { readKeptLand } from "../src/keptland.ts";
 import { RINGED } from "../test/ring.ts";
 
 type Rec = Record<string, unknown>;
+/** How many ticks each yard is run on, on its own land and on the land with a ring: a minute. */
+const RUN = 600;
 const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Text read as JSON, or undefined for text that is not. */
@@ -110,6 +112,12 @@ function differences(text: string): { lines: string[]; note: string } {
   else {
     if (places(ringed) !== places(first)) lines.push("on a land with a ring, something kept is elsewhere");
     if (F.check(ringed) !== F.check(first)) lines.push("on a land with a ring, the check differs");
+    // And it runs the same there: nothing the tick does may follow a tile's number on the land.
+    for (let t = 0; t < RUN; t++) {
+      F.step(first);
+      F.step(ringed);
+    }
+    if (F.check(ringed) !== F.check(first)) lines.push(`on a land with a ring, ${RUN} ticks on, the check differs`);
   }
   return { lines, note };
 }

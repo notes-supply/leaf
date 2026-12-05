@@ -2,7 +2,8 @@
  * The land grows by rings of plots, and nothing kept moves (`keptland.ts`). A ring of throwaway plots
  * is added round the guild's land (`ring.ts`), and every yard the tests make, kept on the guild's land,
  * reads on the larger one with every piece, redwood felled and plan in the same place from the depot,
- * the same check, and the same run tick by tick; and every save in `saves/` reads as version 8 read it.
+ * the same check, and the same run tick by tick (smog dealt across a plot's border among it, which is
+ * dealt by tiles from the yard plot's corner); and every save in `saves/` reads as version 8 read it.
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -11,7 +12,7 @@ import { join } from "node:path";
 import { rulesModules } from "@sequoia-leaf/core";
 
 import * as F from "../src/index.ts";
-import { outward, RINGED } from "./ring.ts";
+import { outward, RING, RINGED, smogAcross } from "./ring.ts";
 import { delivering, junctions, saved, SAVES, staged } from "./yards.ts";
 
 const read8: unknown = await Bun.file(`${import.meta.dir}/saves/read-v8.json`).json();
@@ -58,6 +59,8 @@ const YARDS: readonly (readonly [string, () => F.Yard])[] = [
   ["staged large", () => staged("large")],
   ["delivering", () => delivering()],
   ["junctions", () => junctions()],
+  // Smog dealt across a plot's border, and kept on the yard plot: what no save from before smog has.
+  ["smog across a border", () => smogAcross()],
   ...SAVES.map((name) => [`save ${name}`, () => saved(name)] as const),
 ];
 
@@ -95,6 +98,21 @@ describe("a ring of plots round the land", () => {
       }
       expect(places(large)).toEqual(places(small));
     });
+});
+
+/** The names of the plots of a yard's land with smog on them. */
+const smoggy = (y: F.Yard): string[] =>
+  y.land.plots.flatMap((p, n) => ((y.smog.level[n] ?? 0) + (y.smog.made[n] ?? 0) > 0 ? [p.name] : []));
+
+describe("smog on a land with a ring", () => {
+  test("is read onto the plots it was kept by, by name; the ring's plots, which the plots table does not name, are given none", () => {
+    const y = smogAcross();
+    const kept: unknown = JSON.parse(F.encode(y)).smog;
+    expect(Object.keys(kept ?? {}).toSorted()).toEqual(["meadow", "yard"]);
+    const large = read(F.encode(y), RINGED);
+    expect(smoggy(large)).toEqual(smoggy(y));
+    expect(large.land.plots.filter((p) => RING.some((q) => q.name === p.name)).length).toBe(RING.length);
+  });
 });
 
 describe("the version of the Works' rules", () => {
