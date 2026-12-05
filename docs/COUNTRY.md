@@ -270,7 +270,8 @@ section, "The country", says it exactly).
 - A player is told who somebody is when that person comes into hearing (then where, in a frame of
   motion), and that they went when they leave it. Nobody is sent the whole room.
 - A player hears at most the 64 nearest people at the full rate, chosen again each second and at
-  once in a new cell; others in hearing whose motion changed are told once a second. Crowds stay
+  once in a new cell; others in hearing whose motion changed are told once a second. Whoever
+  changed is told once more at their turn to all who hear them, crowd or not. Crowds stay
   readable and no player's line grows with the square of a crowd.
 - A person moves on foot or in a trap. The mode travels with the move. A move faster than the pace
   of the faster of its mode and the one before is shown as a jump, as in the town, so getting down

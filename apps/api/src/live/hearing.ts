@@ -248,7 +248,9 @@ interface Making {
 
 /**
  * The frames of the people of a crowded cell: each their own, of the nearest `NEAREST` that
- * changed, and of the rest of their hearing, whoever's turn it is to be told and is owed (`due`).
+ * changed, and of whoever in their hearing is owed and whose turn it is (`due`). One of the nearest
+ * is owed too, when they were not among the nearest as they last changed: whoever is owed is told
+ * at their turn, whoever hears them by then.
  */
 function crowd(m: Making, cell: number, around: readonly number[], due: readonly Dweller[]): void {
   const people = within(m.country, around);
@@ -257,7 +259,7 @@ function crowd(m: Making, cell: number, around: readonly number[], due: readonly
     choose(r, people, m.tick);
     const shows: Dweller[] = [];
     for (const q of r.near) if (q.changedTick === m.tick) shows.push(q);
-    for (const q of far) if (q !== r && !r.near.has(q)) shows.push(q);
+    for (const q of far) if (q !== r && !(q.changedTick === m.tick && r.near.has(q))) shows.push(q);
     const connection = r.outbox.connection();
     if (shows.length > 0 && connection)
       m.to.push({
@@ -275,6 +277,10 @@ function crowd(m: Making, cell: number, around: readonly number[], due: readonly
  * holds `NEAREST` others or fewer, its people all hear the same, and its frame is made once and
  * shared by them. Where it holds more (a crowd), each of its people has a frame of their own
  * (`crowd`).
+ *
+ * Whoever is owed is told again at their turn to every cell that hears them, crowd or not: a cell
+ * that was a crowd when they changed may not be one now, and what its people were not told then
+ * they are told within the second.
  */
 export function told(country: Hearing, tick: number, time: number): Told | null {
   const changed = settle(country, tick, time);
@@ -289,9 +295,10 @@ export function told(country: Hearing, tick: number, time: number): Told | null 
       crowd(m, cell, around, due);
       continue;
     }
-    const moved = around.flatMap((c) => byCell.get(c) ?? []);
-    if (moved.length > 0)
-      heardBy(country.cells.get(cell) ?? [], new Frame(country, m.entries, tick, time, moved), m.to);
+    const shows = around.flatMap((c) => byCell.get(c) ?? []);
+    for (const d of due) if (d.changedTick !== tick && d.cell !== null && hears(cell, d.cell)) shows.push(d);
+    if (shows.length > 0)
+      heardBy(country.cells.get(cell) ?? [], new Frame(country, m.entries, tick, time, shows), m.to);
   }
   return m.to.length === 0 ? null : new Heard(m.to, country);
 }

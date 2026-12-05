@@ -1441,7 +1441,10 @@ holds 64 others or fewer (`NEAREST`), its people all hear the same, and their
 frame is made once and shared. Where it holds more, each of its people hears the
 64 nearest that changed (chosen again each second, and at once in a new cell),
 and of the rest, each whose motion changed in the last second once that second,
-at their turn (one in thirty of them at each tick). A mark is a thing with a
+at their turn (one in thirty of them at each tick). Everybody whose motion
+changed is told once more at their turn to every cell that hears them, so
+nobody is left shown where they were when a crowd forms, thins or is chosen
+again. A mark is a thing with a
 fixed place Leaf puts in the room (`CountryRoom` in `country.ts`: `mark(key, x,
 y, body)`, again to change it, `unmark(key)`); a player is told it as its cell
 comes into their hearing and whenever it changes, and that it is gone as it

@@ -70,7 +70,7 @@ const place = (cx: number, cy: number, dx = 64, dy = 64) => ({
   y: cy * CELL_UNITS + dy * TILE_UNITS,
 });
 
-const going = (x: number, y: number, mode: Mode = "foot", flags = Flag.Moving, jump = 0): Going => ({
+const going = (x: number, y: number, mode: Mode = "foot", flags: number = Flag.Moving, jump = 0): Going => ({
   x,
   y,
   vx: 0,
@@ -105,7 +105,7 @@ function country(open = true) {
       return who;
     },
     /** Somebody's move, as their game sends it, read as the room reads it. */
-    move(name: string, at: { x: number; y: number }, time: number, mode: Mode = "foot", flags = Flag.Moving) {
+    move(name: string, at: { x: number; y: number }, time: number, mode: Mode = "foot", flags: number = Flag.Moving) {
       const who = people.get(name);
       if (!who) throw new Error(`nobody called ${name}`);
       who.seq++;
@@ -338,7 +338,8 @@ describe("a tick", () => {
     for (const x of [a, b, far, near]) x.box.clear();
 
     c.move("A", place(10, 10, 3), 50);
-    expect(c.tick(2, 60)).toBe(3);
+    // A tick that is nobody's turn to be told again (`dueAt`): only what changed goes.
+    expect(c.tick(10, 60)).toBe(3);
     expect(movedIn(a.box)).toEqual([c.id("A")]);
     expect(movedIn(b.box)).toEqual([c.id("A")]);
     expect(movedIn(near.box)).toEqual([c.id("A")]);
@@ -423,6 +424,42 @@ describe("a crowd", () => {
     c.move("p99", place(10, 10, 0, 3), 2000);
     c.tick(100, 2001);
     expect(movedIn(ann.box)).toEqual([c.id("p99")]);
+  });
+
+  it("tells where somebody stopped who was far when they did and is among the nearest by their turn", () => {
+    const { c, ann } = crowd(100);
+    const turn = c.id("p99") % SERVER_HZ;
+    // p99 walks up beside Ann and stands, just after their turn: Ann, who hears them from afar, is owed it.
+    c.move("p99", place(10, 10, 0, 63), (turn + 1) * 33, "foot", 0);
+    c.tick(turn + 1, (turn + 1) * 33 + 1);
+    // Before their next turn Ann chooses again (somebody near her takes a step), and p99 is among her nearest.
+    const again = turn + SERVER_HZ - 2;
+    c.move("p0", place(10, 10, 1, 63), again * 33);
+    c.tick(again, again * 33 + 1);
+    expect(ann.d.near.has(c.room.people.get(c.id("p99")) ?? ann.d)).toBe(true);
+    expect(movedIn(ann.box)).not.toContain(c.id("p99"));
+    for (let t = again + 1; t <= turn + SERVER_HZ; t++) c.tick(t, t * 33 + 1);
+    expect(ann.box.frames.flatMap((f) => f.entries).findLast((e) => e.id === c.id("p99"))).toMatchObject({
+      ...place(10, 10, 0, 63),
+      flags: 0,
+    });
+  });
+
+  it("tells where somebody stopped who was far when they did, though the crowd has thinned by their turn", () => {
+    // 65 others: one over what is heard in full. The furthest stands somewhere else just after their turn.
+    const { c, ann } = crowd(NEAREST + 1);
+    const last = `p${NEAREST}`;
+    const turn = c.id(last) % SERVER_HZ;
+    c.move(last, place(10, 10, 100, 70), (turn + 1) * 33, "foot", 0);
+    c.tick(turn + 1, (turn + 1) * 33 + 1);
+    expect(movedIn(ann.box)).not.toContain(c.id(last));
+    // Somebody leaves: Ann's hearing is no crowd now.
+    c.room.leave(c.id("p0"));
+    for (let t = turn + 2; t <= turn + SERVER_HZ; t++) c.tick(t, t * 33 + 1);
+    expect(ann.box.frames.flatMap((f) => f.entries).findLast((e) => e.id === c.id(last))).toMatchObject({
+      ...place(10, 10, 100, 70),
+      flags: 0,
+    });
   });
 });
 
