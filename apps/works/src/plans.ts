@@ -221,19 +221,19 @@ function saved(pieces: readonly Piece[], x: number, y: number): true {
   return true;
 }
 
-/** Keeps the marked pieces in a place, Save having asked where. */
-function saveMark(slot: number): boolean {
+/** Keeps the marked pieces in a place, Save having asked where, called what was typed (`name`) or by the place. */
+function saveMark(slot: number, name: string | undefined): boolean {
   const m = markOf(S.hand);
   if (!m) return false;
-  const did = doNow({ do: "saveBlueprint", slot, tiles: m.tiles });
+  const did = doNow({ do: "saveBlueprint", slot, tiles: m.tiles, ...(name === undefined ? {} : { name }) });
   if ("refused" in did) return no(did.why);
   go({ do: "save" });
   return saved(m.pieces, (m.x0 + m.x1 + 1) / 2, m.y0);
 }
 
-/** Keeps every piece in the yard in a place, as a plan of the whole yard, Save yard having asked where. */
-function saveYardIn(slot: number): boolean {
-  const did = doNow({ do: "saveYard", slot });
+/** Keeps every piece in the yard in a place, as a plan of the whole yard, Save yard having asked where, named as `saveMark`'s. */
+function saveYardIn(slot: number, name: string | undefined): boolean {
+  const did = doNow({ do: "saveYard", slot, ...(name === undefined ? {} : { name }) });
   if ("refused" in did) return no(did.why);
   go({ do: "saveYard" });
   const [x, y] = S.world.land.depot;
@@ -247,9 +247,9 @@ function saveYardIn(slot: number): boolean {
   );
 }
 
-/** Keeps what Save is asking about in a place: the marked pieces, or with Save yard asking, the whole yard. */
-export const saveIn = (slot: number): boolean =>
-  S.hand.is === "select" && S.hand.stage.is === "savingYard" ? saveYardIn(slot) : saveMark(slot);
+/** Keeps what Save is asking about in a place, called `name` if one was typed: the marked pieces, or with Save yard asking, the whole yard. */
+export const saveIn = (slot: number, name?: string): boolean =>
+  S.hand.is === "select" && S.hand.stage.is === "savingYard" ? saveYardIn(slot, name) : saveMark(slot, name);
 
 /** What the line over the dock says while Save asks where. */
 export const savingLine = (): string =>

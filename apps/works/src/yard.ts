@@ -58,6 +58,7 @@ import {
   drain,
   hear,
   type Heard,
+  hearNames,
   isGraded,
   keepLast,
   kindName,
@@ -490,8 +491,18 @@ function hang(hung: readonly Standing[]): void {
 }
 
 /**
+ * Puts on the copy the names Leaf's answers say it kept (`hearNames`): the page shows what Leaf keeps.
+ * The commands sent after them and not answered yet (`link.sent`, the answered ones already let go)
+ * are the later ones; a place one of them changes again is left to that one's answer.
+ */
+function namesHeard(done: Answered<Sending, News, Heard>["done"]): void {
+  const l = link;
+  hearNames(S.world, done, l.is === "inStep" || l.is === "givingWay" ? l.sent.map((s) => s.command) : []);
+}
+
+/**
  * Hears Leaf's answer to a batch: each command in it is answered, and the copy is still Leaf's yard,
- * with the orders Leaf hung put on its board, or Leaf's is asked for. Leaf may have turned a command
+ * with the orders Leaf hung put on its board and the names it kept on its blueprints, or Leaf's is asked for. Leaf may have turned a command
  * down that the page had shown done. A check that differs is a fault in the rules, counted and told
  * to Leaf, only when nothing else can have come between: no batch of another page's came before this
  * one (Leaf's revision is no more than one past the last the page knew), told by the room or not.
@@ -503,6 +514,7 @@ function heard({ done, short }: Answered<Sending, News, Heard>): void {
   const mine = l.sent.filter((sent) => done.some((d) => d.command === sent.command));
   go({ do: "answered", commands: mine.map((sent) => sent.command) });
   if (short) base = { clock: short.clock, at: performance.now() };
+  namesHeard(done);
   const refused = done.some(({ answer }) => "refused" in answer);
   for (const { answer } of done) {
     if (!("refused" in answer)) continue;

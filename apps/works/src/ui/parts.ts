@@ -187,6 +187,19 @@ const ICONS = {
     "....yy.y..",
     ".....yy...",
   ],
+  // Naming a blueprint: a pencil, its rubber up and its point down.
+  pencil: [
+    "........rr",
+    ".......rrR",
+    "......tttr",
+    ".....yYt..",
+    "....yYo...",
+    "...yYo....",
+    "..yYo.....",
+    ".ccC......",
+    ".cC.......",
+    "k.........",
+  ],
   // Throwing a blueprint away: a bin.
   bin: ["...ww...", "wwwwwwww", "........", ".wwwwww.", ".w.ww.w.", ".w.ww.w.", ".w.ww.w.", ".wwwwww."],
   // Taking away: a spade.

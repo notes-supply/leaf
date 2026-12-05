@@ -53,6 +53,7 @@ import {
 } from "./named.ts";
 import { fillBoard, goalsOnto } from "./orders.ts";
 import { keptOf, packPieces, type Piece, placed, unpackWays } from "./pieces.ts";
+import { keptNames as keptPrintNames, namesOnto } from "./printname.ts";
 import { type KeptBlueprint, keptBlueprint, printText } from "./prints.ts";
 import { keptSmog, smogOnto } from "./smog.ts";
 import {
@@ -134,10 +135,17 @@ export const BOARD_BACK = 17;
  * of the whole yard, or in Undo. Its bytes are as before, but a Leaf of version 17 would read the
  * sorter as sending only its thing, and keep it so. That Leaf leaves this yard as a newer Leaf's.
  * Every other yard is kept as before. Each version reads all the ones before it, so a yard that also
- * has its board set back is kept as this one, and keeps both. The newest version this Leaf writes and
- * reads.
+ * has its board set back is kept as this one, and keeps both.
  */
 export const SORT_BUT = 18;
+/**
+ * 19: a blueprint with a name its owner gave it (`printname.ts`), kept beside the blueprints as
+ * `names`, a field no Leaf of version 18 keeps: that Leaf leaves this yard as a newer Leaf's rather
+ * than let the names go. Every other yard, a visitor's view among them, is kept as before. A yard
+ * that also has its board set back or a sorter sending everything but its thing keeps those too. The
+ * newest version this Leaf writes and reads.
+ */
+export const BLUEPRINT_NAMES = 19;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -183,13 +191,15 @@ export interface Keep {
   readonly seed?: boolean;
   /** What the yard did while its owner was away, for the page's letter. */
   readonly away?: Away | null;
+  /** Whether to keep its blueprints' names: never in what a visitor is shown, where each is called by its place. */
+  readonly names?: boolean;
 }
 
 /**
  * A yard as text: its numbers and orders as JSON, its pieces and blueprints packed; kept as version 9
  * while it names nothing the last Leaf of version 10 did not know (`knownAt10`), as version 11 once it
- * does, as version 12 once it keeps launches (`LAUNCHED`), and as version 13 once it keeps a piece at
- * grade 4 (`FOURTH`).
+ * does, as version 12 once it keeps launches (`LAUNCHED`), as version 13 once it keeps a piece at
+ * grade 4 (`FOURTH`), and so on to version 19 once it keeps a blueprint's name (`BLUEPRINT_NAMES`).
  */
 export function encode(y: Yard, keep: Keep = {}): string {
   const pieces = keptPieces(y);
@@ -204,6 +214,7 @@ export function encode(y: Yard, keep: Keep = {}): string {
  * the whole scan (`WIDER`); else 9.
  */
 function versionFor(y: Yard, rec: Rec, pieces: readonly KeptPiece[]): number {
+  if (rec.names !== undefined) return BLUEPRINT_NAMES;
   if (needsSortBut(y, rec)) return SORT_BUT;
   if (y.boardBack > 0) return BOARD_BACK;
   if (needsMouthWays(y, rec)) return MOUTH_WAYS;
@@ -262,6 +273,7 @@ function record(y: Yard, keep: Keep, pieces: readonly KeptPiece[]): Rec {
             .map((b) => b && (b.whole ? { whole: printText(b) } : printText(b))),
         }
       : {}),
+    ...(keep.names === false ? {} : keptPrintNames(y)),
     ...(y.history.length > 0 ? { history: y.history.map((e) => toBase64(e.bytes)), stamp: stampOf(y.land) } : {}),
   };
 }
@@ -481,6 +493,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  BLUEPRINT_NAMES,
   SORT_BUT,
   BOARD_BACK,
   MOUTH_WAYS,
@@ -690,6 +703,7 @@ export function vouch(
   const preTransport = isPreTransport(raw.v);
   const shift = [land.origin[0] - on.x, land.origin[1] - on.y] as const;
   y.blueprints = Array.from({ length: BLUEPRINTS_MOST }, (_, k) => blueprint(prints[k], ungraded, preTransport, shift));
+  namesOnto(y, raw.names);
 
   // Plots in the order they were bought, each that the land has.
   for (const name of raw.plots) {

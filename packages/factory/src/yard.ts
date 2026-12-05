@@ -99,7 +99,7 @@ export interface Standing {
   readonly starts: number;
 }
 
-/** Something that happened which a screen will want to make a moment of: a node finished or research known, a standing order filled or handed over, a line cleared. */
+/** Something that happened which a screen will want to make a moment of: a node finished or research known, a standing order filled or handed over, a line cleared, a blueprint named. */
 export type News =
   | { readonly kind: "done"; readonly goal: string; readonly title: string; readonly pay: number }
   | { readonly kind: "filled"; readonly id: number; readonly title: string; readonly pay: number }
@@ -107,7 +107,9 @@ export type News =
   /** A plot being cleared has all it wants: it waits to be handed over (`handClearing`). */
   | { readonly kind: "clearing"; readonly plot: string; readonly title: string; readonly pay: number }
   /** A belt line emptied (`clearLine`): how many things were on it, and on how many carriers. */
-  | { readonly kind: "cleared"; readonly items: number; readonly carriers: number };
+  | { readonly kind: "cleared"; readonly items: number; readonly carriers: number }
+  /** A blueprint named (`namePrint`, or saved with a name): what it is called now, as the rules keep it. */
+  | { readonly kind: "named"; readonly slot: number; readonly name: string };
 
 /** A time the yard worked on while its owner was away: for how long, the Coins its till gained, and what its depot took in. */
 export interface Away {
@@ -219,6 +221,8 @@ export const PIECE_BYTES = 10;
 export interface Print {
   readonly pieces: Uint8Array;
   readonly whole: boolean;
+  /** What its owner named it, as the rules clean a name (`printname.ts`); none, called by its place. */
+  readonly name?: string;
 }
 
 export interface Yard {

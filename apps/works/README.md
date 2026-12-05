@@ -25,6 +25,7 @@ bun test                         # the screen's own questions, the yard on a sta
 | a visit (`?of=<player>`)                    | `yard.ts` (`Follow`), `visit.test.ts`                                              |
 | what is in hand, drags, Escape              | `hand.ts` (one value, one `step`), `tools.ts`, `input.ts`                          |
 | building, runs, Select, blueprints, undo    | `tools.ts`, `undos.ts`; `doNow` (`yard.ts`) is the one place a price is judged     |
+| a blueprint's name: Save's field, Rename    | `ui/naming.ts` (the fields, kept as the line is drawn again), `ui/places.ts`       |
 | Upgrade and Upgrade belts, on Select's line | `ui/dock.ts`, `ui/belt-upgrade.ts`, `tools.ts` (`upgradeMark`)                     |
 | Clear this line, on a belt's card           | `ui/clear-line.ts` (the button), `belt-line.ts` (the line, lit by `pinned.ts`)     |
 | the line over the dock, the dock            | `ui/dock.ts` (a print of the hand)                                                 |

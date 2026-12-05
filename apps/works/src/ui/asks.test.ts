@@ -227,6 +227,14 @@ test("Save over a kept place, the yard changed while the places are up: a press 
   mark(...xy(-6, -5), ...xy(-5, -5));
   askSave();
   const page = aPage();
+  // A kept place has its name in a tip, which watches the place's words.
+  Object.defineProperty(globalThis, "MutationObserver", {
+    value: class {
+      observe(): void {}
+      disconnect(): void {}
+    },
+    configurable: true,
+  });
   let shown: HTMLElement = el("button");
   // The dock draws the place again whenever what the hand holds or the yard asks changes; kept, Save is done.
   const draw = (): void => {
@@ -253,5 +261,6 @@ test("Save over a kept place, the yard changed while the places are up: a press 
   } finally {
     toolHooks.changed = wasChanged;
     page.done();
+    Reflect.deleteProperty(globalThis, "MutationObserver");
   }
 });
