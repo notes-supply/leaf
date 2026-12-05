@@ -15,7 +15,9 @@
         "@effect/platform-bun": "4.1.4",
         "@effect/sql-sqlite-bun": "4.1.4",
         "@sequoia-leaf/core": "workspace:*",
+        "@sequoia-leaf/country": "workspace:*",
         "@sequoia-leaf/factory": "workspace:*",
+        "@sequoia-leaf/land": "workspace:*",
         "@sequoia-leaf/pulls": "workspace:*",
         "@sequoia-leaf/raid": "workspace:*",
         "@sequoia-leaf/town": "workspace:*",
@@ -56,8 +58,10 @@
       "name": "@sequoia-leaf/works",
       "dependencies": {
         "@sequoia-leaf/core": "workspace:*",
+        "@sequoia-leaf/country": "workspace:*",
         "@sequoia-leaf/factory": "workspace:*",
         "@sequoia-leaf/kit": "workspace:*",
+        "@sequoia-leaf/land": "workspace:*",
         "@sequoia-leaf/raid": "workspace:*",
       },
       "devDependencies": {
@@ -66,6 +70,15 @@
     },
     "packages/core": {
       "name": "@sequoia-leaf/core",
+      "devDependencies": {
+        "@types/bun": "1.4.5",
+      },
+    },
+    "packages/country": {
+      "name": "@sequoia-leaf/country",
+      "dependencies": {
+        "@sequoia-leaf/land": "workspace:*",
+      },
       "devDependencies": {
         "@types/bun": "1.4.5",
       },
@@ -207,6 +220,8 @@
     "@sequoia-leaf/battler": ["@sequoia-leaf/battler@workspace:apps/battler"],
 
     "@sequoia-leaf/core": ["@sequoia-leaf/core@workspace:packages/core"],
+
+    "@sequoia-leaf/country": ["@sequoia-leaf/country@workspace:packages/country"],
 
     "@sequoia-leaf/factory": ["@sequoia-leaf/factory@workspace:packages/factory"],
 

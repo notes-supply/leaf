@@ -31,6 +31,11 @@ export interface Settings {
   readonly databasePath: string;
   /** Where snapshots of the database are written. */
   readonly backupDirectory: string;
+  /**
+   * Where the parts of the country's plan are kept while the country is open (`country/plan.ts`):
+   * `PLANS_DIR`, else the folder `plans` beside the database.
+   */
+  readonly plansDirectory: string;
   /** Origin of sequoia-backend, which reports raids and wars and checks sessions. */
   readonly backendUrl: string;
   /** sequoia-backend's `APP_INTERNAL_API_TOKEN`. Without it the credit feed is not read. */
@@ -175,6 +180,7 @@ export const settings: Config.Config<Settings> = Config.all({
   metrics: Config.schema(HostPort, "LEAF_METRICS_BIND").pipe(Config.withDefault({ hostname: "0.0.0.0", port: 9095 })),
   databasePath: Config.String("DATABASE_PATH").pipe(Config.withDefault("data/leaf.db")),
   backupDirectory: optional(Config.String("BACKUP_DIR")),
+  plansDirectory: optional(Config.String("PLANS_DIR")),
   backendUrl: Config.String("BACKEND_URL").pipe(Config.withDefault("https://api.seqwawa.com")),
   backendToken: optional(Config.Redacted("BACKEND_INTERNAL_TOKEN")),
   sierraUrl: optional(Config.String("SIERRA_URL")),
@@ -225,6 +231,7 @@ export const settings: Config.Config<Settings> = Config.all({
       metrics: read.metrics,
       databasePath,
       backupDirectory: read.backupDirectory ?? join(dirname(databasePath), "backups"),
+      plansDirectory: read.plansDirectory ?? join(dirname(databasePath), "plans"),
       backendUrl: read.backendUrl,
       backendToken: read.backendToken,
       sierraUrl: read.sierraUrl,

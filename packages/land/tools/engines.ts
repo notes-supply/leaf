@@ -1,5 +1,5 @@
 /**
- * `bun run engines [-- --seed 15]`: that the land is the same on every engine (`docs/COUNTRY.md`,
+ * `bun run engines [-- --seed 14]`: that the land is the same on every engine (`docs/COUNTRY.md`,
  * section 5). Works out the numbers of `test/engines.ts` (the land of seed 7 alone, which
  * `test/alone.test.ts` pins, and a seed's waters and the ground round its capital) here in Bun,
  * then in headless Chromium and headless Firefox, each opening a page built of the same code
@@ -120,7 +120,8 @@ const line = (name: string, n: EngineNumbers | string, same: boolean): string =>
 
 if (import.meta.main) {
   const { values } = parseArgs({ args: process.argv.slice(2), options: { seed: { type: "string" } } });
-  const seed = Number(values.seed ?? 15);
+  // The country's seed (`packages/country`, which this package may not import).
+  const seed = Number(values.seed ?? 14);
   const temp = mkdtempSync(join(tmpdir(), "land-engines-"));
   try {
     await build(temp);

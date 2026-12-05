@@ -1,0 +1,176 @@
+import { afterEach, describe, expect, it } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { COUNTRY_SEED, partPath, PARTS, STARTER, TOWNS } from "@sequoia-leaf/country";
+import { codeMark, keptName } from "@sequoia-leaf/land/cache";
+import { Effect } from "effect";
+
+import { HEAD } from "../src/country/line.ts";
+import { CountryPlan, type Planner } from "../src/country/plan.ts";
+import { fakeBackend, testLeaf } from "./support.ts";
+
+const clock = { now: Date.UTC(2026, 11, 5, 12) };
+const code = codeMark();
+const fileOf = (dir: string, part: string) => join(dir, keptName(STARTER, COUNTRY_SEED, part, code));
+/** What the stand-in keeps of a part: its name, so each part's bytes are its own. */
+const bytesOf = (part: string) => new TextEncoder().encode(`the part ${part}`);
+
+/**
+ * A stand-in for the plan's thread: each part kept as a small file of its own, in the order asked,
+ * every one written down (`made`); a part named in `held` waits until the test lets it go. Its
+ * order puts the rest the other way round, so the test can tell it was asked. `started` counts the
+ * threads started.
+ */
+function standIn(held: ReadonlySet<string> = new Set()) {
+  const made: string[] = [];
+  const ordered: string[][] = [];
+  const waiting = new Map<string, () => void>();
+  const counts = { started: 0 };
+  const planner = (dir: string): Effect.Effect<Planner> =>
+    Effect.sync(() => {
+      counts.started++;
+      return {
+        make: (part) =>
+          Effect.promise(async () => {
+            if (held.has(part)) await new Promise<void>((go) => waiting.set(part, go));
+            mkdirSync(dir, { recursive: true });
+            writeFileSync(fileOf(dir, part), bytesOf(part));
+            made.push(part);
+            return { made: true, ms: 1, heap: 0 };
+          }),
+        order: (parts) =>
+          Effect.sync(() => {
+            ordered.push([...parts]);
+            return parts.toReversed();
+          }),
+      };
+    });
+  /** Lets a held part be kept, once it is being worked out. */
+  const letGo = async (part: string) => {
+    // oxlint-disable-next-line no-await-in-loop -- looks again until the part is being worked out.
+    for (let k = 0; k < 200 && !waiting.has(part); k++) await Bun.sleep(5);
+    waiting.get(part)?.();
+  };
+  return { planner, made, ordered, counts, letGo };
+}
+
+const temps: string[] = [];
+const leafs: ReturnType<typeof testLeaf>[] = [];
+afterEach(async () => {
+  await Promise.all(leafs.splice(0).map((leaf) => leaf.dispose()));
+  for (const dir of temps.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+/** A folder for parts, not made yet. */
+function plansDir(): string {
+  const temp = mkdtempSync(join(process.env["TMPDIR"] ?? tmpdir(), "leaf-plans-"));
+  temps.push(temp);
+  return join(temp, "plans");
+}
+
+/** A Leaf with the country open or shut, keeping parts in `dir` by `planner`. */
+function leafWith(dir: string, countryOpen: boolean, planner: ReturnType<typeof standIn>["planner"]) {
+  const leaf = testLeaf(clock, fakeBackend({}).fetcher, { countryOpen, plansDirectory: dir }, { planner });
+  leafs.push(leaf);
+  return leaf;
+}
+
+/** Waits until every part is kept. */
+const whole = (leaf: ReturnType<typeof testLeaf>) =>
+  leaf.run(
+    Effect.gen(function* () {
+      const plan = yield* CountryPlan;
+      if (plan === null) throw new Error("The country's plan is not there.");
+      yield* plan.whole;
+    }),
+  );
+
+describe("the country's plan", () => {
+  it("is not there while the country is shut: no route, no folder, no thread", async () => {
+    const dir = plansDir();
+    const stand = standIn();
+    const app = leafWith(dir, false, stand.planner).app();
+    const answer = await app.request(partPath("base"));
+    expect(answer.status).toBe(404);
+    expect(await answer.json()).toEqual({ code: "not_found", message: "No such route" });
+    await app.dispose();
+    expect(existsSync(dir)).toBe(false);
+    expect(stand.counts.started).toBe(0);
+  });
+
+  it("is kept whole from an empty folder, its first parts first and the rest in the thread's order; a second start works out nothing", async () => {
+    const dir = plansDir();
+    const first = standIn();
+    await whole(leafWith(dir, true, first.planner));
+    expect(readdirSync(dir).filter((file) => file.endsWith(".bin")).length).toBe(PARTS.length);
+    expect(first.made.slice(0, HEAD.length)).toEqual([...HEAD]);
+    const rest = PARTS.filter((part) => !HEAD.includes(part));
+    expect(first.ordered).toEqual([rest]);
+    expect(first.made.slice(HEAD.length)).toEqual(rest.toReversed());
+    expect(first.counts.started).toBe(1);
+
+    const second = standIn();
+    await whole(leafWith(dir, true, second.planner));
+    expect(second.counts.started).toBe(0);
+    expect(second.made).toEqual([]);
+  });
+
+  it("serves a kept part's bytes, kept by a browser for good", async () => {
+    const dir = plansDir();
+    const leaf = leafWith(dir, true, standIn().planner);
+    await whole(leaf);
+    const app = leaf.app();
+    const answer = await app.request(partPath("town-3"));
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get("content-type")).toBe("application/octet-stream");
+    expect(answer.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+    expect(new Uint8Array(await answer.arrayBuffer())).toEqual(bytesOf("town-3"));
+    await app.dispose();
+  });
+
+  it("puts a part asked for before it is kept at the front of the line, and tells the page when to ask again", async () => {
+    const dir = plansDir();
+    const stand = standIn(new Set(["waters"]));
+    const leaf = leafWith(dir, true, stand.planner);
+    const app = leaf.app();
+    const early = await app.request(partPath("stretch-3-4"));
+    expect(early.status).toBe(202);
+    expect(early.headers.get("cache-control")).toBe("no-store");
+    const seconds = Number(early.headers.get("retry-after"));
+    expect(Number.isInteger(seconds) && seconds >= 1 && seconds <= 30).toBe(true);
+    expect(await early.json()).toEqual({
+      code: "plan_part_coming",
+      message: `This part of the country is being drawn up. Ask again in ${seconds} seconds.`,
+    });
+    await stand.letGo("waters");
+    await whole(leaf);
+    expect(stand.made.slice(0, 2)).toEqual(["waters", "stretch-3-4"]);
+    expect((await app.request(partPath("stretch-3-4"))).status).toBe(200);
+    await app.dispose();
+  });
+
+  it("has no part under another mark, another seed or another name", async () => {
+    const dir = plansDir();
+    const leaf = leafWith(dir, true, standIn().planner);
+    await whole(leaf);
+    const app = leaf.app();
+    const asked = [
+      partPath("base", STARTER.planMark + 1),
+      partPath("base", STARTER.planMark, COUNTRY_SEED + 1),
+      partPath(`town-${TOWNS}`),
+      partPath("stretch-16-0"),
+      partPath("plan.bin"),
+    ];
+    const answers = await Promise.all(
+      asked.map(async (path) => {
+        const answer = await app.request(path);
+        return { path, status: answer.status, body: await answer.json() };
+      }),
+    );
+    const none = { code: "not_found", message: "No such part of the country's plan" };
+    expect(answers).toEqual(asked.map((path) => ({ path, status: 404, body: none })));
+    await app.dispose();
+  });
+});

@@ -68,6 +68,10 @@ plan's mark (`planMarkOf`) is a hash of the versions and the land's data: 338715
 starter land, the same as Outworks'. The code's mark (`codeMark`) is a hash of this package's
 source, minus the files that have no say in the plan.
 
+Leaf keeps the country's parts the same way, beside its database, and serves them to the page
+(`apps/api/src/country`, `apps/works/src/country.ts`); the seed and the parts' names are
+`packages/country`'s.
+
 ## What changed from Outworks
 
 Outworks' `packages/region` at `eff89a0`, with its tests, and `packages/plot/src/heap.ts` (the one

@@ -5,12 +5,15 @@
   "scripts": {
     "dev": "bun --hot index.html",
     "build": "bun build index.html --outdir dist --minify --splitting",
-    "test": "bun test"
+    "test": "bun test",
+    "pins": "bun test --timeout=600000 ./test/*.pins.ts"
   },
   "dependencies": {
     "@sequoia-leaf/core": "workspace:*",
+    "@sequoia-leaf/country": "workspace:*",
     "@sequoia-leaf/factory": "workspace:*",
     "@sequoia-leaf/kit": "workspace:*",
+    "@sequoia-leaf/land": "workspace:*",
     "@sequoia-leaf/raid": "workspace:*"
   },
   "devDependencies": {

@@ -22,6 +22,7 @@ import { TestClock as EffectTestClock } from "effect/testing";
 
 import { routerConfig, Routes, serveLeaf, Stores } from "../src/app.ts";
 import { AppConfig, type Settings, settings } from "../src/config.ts";
+import { countryPlanOf, type Keeping } from "../src/country/plan.ts";
 import { databaseAt } from "../src/db.ts";
 import { Credits } from "../src/earning/run.ts";
 import type { CreditSource } from "../src/earning/sync.ts";
@@ -100,6 +101,9 @@ export function testConfig(overrides: Partial<Settings> = {}): Settings {
   };
 }
 
+/** A planner that never works anything out: the country's plan in a test that does not ask for one. */
+const idlePlanner: Keeping["planner"] = () => Effect.succeed({ make: () => Effect.never, order: () => Effect.never });
+
 /** Stand-ins for services Leaf reaches outside the network stand-in. */
 export interface Fakes {
   /** Mojang, for skins and names. Without it Leaf asks the network stand-in, as it would ask Mojang. */
@@ -116,6 +120,11 @@ export interface Fakes {
   readonly playing?: (real: Play["Service"]) => Play["Service"];
   /** Steps in between the play service and its catch-up workers (none unless the settings ask for some), the same way. */
   readonly catchup?: (real: Catchups | null) => Catchups | null;
+  /**
+   * What works the country's plan out while the country is open (`countryPlanOf`). Without it
+   * nothing is ever worked out: a test of the country's room has no thread baking the plan.
+   */
+  readonly planner?: Keeping["planner"];
   /** Live's timings and sizes, for tests that cannot wait for the real ones. */
   readonly live?: Partial<LiveTuning>;
   /** Which Leaf process this is (`LeafInstance`). Each test Leaf is a process of its own unless given one. */
@@ -289,6 +298,7 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
   ).pipe(
     Layer.provideMerge(Watchers.layer),
     Layer.provideMerge(LivePlayers.layer),
+    Layer.provideMerge(countryPlanOf(fakes.planner ?? idlePlanner).pipe(Layer.provide(outside))),
     Layer.provideMerge(Layer.succeed(References.MaxOpsBeforeYield)(fakes.stepsBeforeYield ?? 2048)),
   );
   // Layers built through the same memo map are built once, so `run` and `app` see the same database.

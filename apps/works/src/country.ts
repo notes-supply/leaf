@@ -1,0 +1,199 @@
+/**
+ * The country's region on the page (`docs/COUNTRY.md`, section 11), as Leaf keeps its plan: nothing
+ * of the plan is worked out here that Leaf has. `openCountry` fetches the waters and the plan's base
+ * (`@sequoia-leaf/country`'s `partPath`) and opens the region on them (`openRegion`), which lays the
+ * roads and squares. `CountryRegion.want` asks for the land over a box: each town whose country
+ * reaches it and each stretch it touches, fetched the first time and kept from then on; `work` takes
+ * what came into the region's plan a few steps at a time, so no frame does all of a town at once,
+ * and says the box of land each changed (`came`). It draws nothing.
+ *
+ * A part Leaf has not kept yet comes back `202` with `Retry-After`: it is asked again after the
+ * seconds Leaf says. A part that does not come at all (no answer, or another answer) is asked again
+ * after `AGAIN_MS`; one Leaf has none of (`404`) never again. One that will not read is let go and
+ * asked for again when next wanted. Copied in its shape from Outworks' `apps/page/src/planparts.ts`.
+ */
+import { COUNTRY_SEED, partPath, STARTER, STRETCHES, stretchPart, townPart, WATERS } from "@sequoia-leaf/country";
+import { outside } from "@sequoia-leaf/kit/net.ts";
+import type { Scope } from "@sequoia-leaf/kit/scope.ts";
+import {
+  openRegion,
+  readBase,
+  readWaters,
+  type Region,
+  type Steps,
+  STRETCH,
+  stretchSteps,
+  type TileBox,
+  townSteps,
+} from "@sequoia-leaf/land";
+
+/** Milliseconds before a part that did not come is asked for again. */
+export const AGAIN_MS = 5_000;
+/** Milliseconds of a frame `work` takes at most, and a step. */
+export const PARTS_MS = 1;
+/** Tiles round a town's home reach where its part may change the land: its lanes, and its sites' outlines. */
+const TOWN_MARGIN = 200;
+/** At most, for the land over a box to be fetched stretch by stretch: a box wider is the far map's, which would fetch the whole country. */
+const STRETCHES_MOST = 2;
+
+/** What the page asks of Leaf for the plan: a part's answer, and a call after some milliseconds. A test stands in for both. */
+export interface PartsNet {
+  get(path: string): Promise<Response>;
+  after(ms: number, fn: () => void): void;
+}
+
+/** Leaf, through the kit's `outside` (each request within its deadline), and the page's scope for waiting. */
+export const leafNet = (scope: Scope): PartsNet => ({
+  get: (path) => outside.fetch(path, { signal: AbortSignal.timeout(outside.deadline) }),
+  after: (ms, fn) => void scope.after(ms, fn),
+});
+
+/** Waits the milliseconds given. */
+const waited = (net: PartsNet, ms: number): Promise<void> => new Promise((go) => net.after(ms, go));
+
+/**
+ * A part's bytes from Leaf, asked again as Leaf says while it is coming, and after `AGAIN_MS` while
+ * nothing answers; null where Leaf has none.
+ */
+export async function fetchPart(net: PartsNet, part: string): Promise<Uint8Array | null> {
+  for (;;) {
+    // oxlint-disable-next-line no-await-in-loop -- one question at a time: the next is asked only when Leaf said when.
+    const answer = await net.get(partPath(part)).catch(() => null);
+    // oxlint-disable-next-line no-await-in-loop -- as below.
+    if (answer?.status === 200) return new Uint8Array(await answer.arrayBuffer());
+    if (answer?.status === 404) return null;
+    const seconds = Number(answer?.status === 202 ? answer.headers.get("retry-after") : Number.NaN);
+    // oxlint-disable-next-line no-await-in-loop -- as above.
+    await waited(net, Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : AGAIN_MS);
+  }
+}
+
+/** The region of the country, opened on the waters and the base fetched from Leaf; null where Leaf has neither, or they do not read. */
+export async function openCountry(net: PartsNet): Promise<CountryRegion | null> {
+  const [waters, base] = await Promise.all([fetchPart(net, WATERS), fetchPart(net, "base")]);
+  const sent = waters === null ? null : readWaters(waters, COUNTRY_SEED);
+  if (sent === null || base === null) {
+    console.error("The country's waters or base did not come from Leaf whole; the country stays shut.");
+    return null;
+  }
+  return new CountryRegion(
+    net,
+    openRegion(STARTER, COUNTRY_SEED, { base: readBase(base), waters: sent, works: false }),
+  );
+}
+
+/** A part that came and is being taken in: its steps, begun at the first `work` after it came. */
+interface Taking {
+  readonly part: string;
+  readonly steps: Steps<TileBox>;
+}
+
+/** The stretch along one side a tile lies in. */
+const stretchOf = (v: number): number => Math.min(STRETCHES - 1, Math.max(0, Math.floor(v / STRETCH)));
+
+/** The box of a stretch's part, in tiles. */
+const stretchBox = (i: number, j: number): TileBox => ({
+  x0: i * STRETCH,
+  y0: j * STRETCH,
+  x1: (i + 1) * STRETCH,
+  y1: (j + 1) * STRETCH,
+});
+
+/** The country's region, its towns and stretches fetched as land is wanted. */
+export class CountryRegion {
+  readonly region: Region;
+  readonly #net: PartsNet;
+  /** Asked for, by name: never asked again unless it did not come. */
+  readonly #asked = new Set<string>();
+  /** Came, first first, being taken in. */
+  readonly #taking: Taking[] = [];
+  /** Told the box of land each part taken in changed. */
+  readonly #came: ((box: TileBox) => void)[] = [];
+
+  constructor(net: PartsNet, region: Region) {
+    this.#net = net;
+    this.region = region;
+  }
+
+  /** `fn` is told the box of land each part changes once it is taken in, for whoever draws it again. */
+  came(fn: (box: TileBox) => void): void {
+    this.#came.push(fn);
+  }
+
+  /**
+   * The land over a box of tiles is wanted: each town whose home sites and lanes may reach it, and,
+   * where the box is no wider than two stretches, each stretch it touches, asked for once. Says
+   * whether every part it needs is in the region's plan.
+   */
+  want(box: TileBox): boolean {
+    const plan = this.region.layout;
+    let all = true;
+    for (const t of plan.towns) {
+      const [dx, dy] = [Math.max(box.x0 - t.x, 0, t.x - box.x1), Math.max(box.y0 - t.y, 0, t.y - box.y1)];
+      const reach = t.home + TOWN_MARGIN;
+      if (dx * dx + dy * dy >= reach * reach || plan.townPartKnown(t.id) !== undefined) continue;
+      all = false;
+      this.#ask(townPart(t.id));
+    }
+    if (box.x1 - box.x0 > STRETCH * STRETCHES_MOST || box.y1 - box.y0 > STRETCH * STRETCHES_MOST) return all;
+    for (let j = stretchOf(box.y0); j <= stretchOf(box.y1 - 1); j++)
+      for (let i = stretchOf(box.x0); i <= stretchOf(box.x1 - 1); i++) {
+        if (plan.stretchPartKnown(i, j) !== undefined) continue;
+        all = false;
+        this.#ask(stretchPart(i, j));
+      }
+    return all;
+  }
+
+  /** Whether any part that came is still being taken in. */
+  get taking(): boolean {
+    return this.#taking.length > 0;
+  }
+
+  /** Fetched once (`fetchPart` asks again until it comes); one Leaf has none of is never asked for again. */
+  #ask(part: string): void {
+    if (this.#asked.has(part)) return;
+    this.#asked.add(part);
+    void fetchPart(this.#net, part).then((bytes) =>
+      bytes === null ? undefined : this.#taking.push({ part, steps: this.#takeIn(part, bytes) }),
+    );
+  }
+
+  /** A part read and added to the plan a step at a time (a town's lanes laid a few a step); gives the box of land it changed. */
+  *#takeIn(part: string, bytes: Uint8Array): Steps<TileBox> {
+    const plan = this.region.layout;
+    if (part.startsWith("town-")) {
+      const town = yield* townSteps(bytes);
+      yield* plan.addingTown(town);
+      const t = plan.towns[town.town];
+      const r = (t?.home ?? 0) + TOWN_MARGIN;
+      return { x0: (t?.x ?? 0) - r, y0: (t?.y ?? 0) - r, x1: (t?.x ?? 0) + r, y1: (t?.y ?? 0) + r };
+    }
+    const stretch = yield* stretchSteps(bytes);
+    plan.addStretch(stretch);
+    return stretchBox(stretch.i, stretch.j);
+  }
+
+  /**
+   * Takes in what came, a step at a time, for about `ms` milliseconds by `now`: the page's share of
+   * the plan in a frame. A part that will not read is said as an error and asked for again when next
+   * wanted.
+   */
+  work(ms = PARTS_MS, now: () => number = () => performance.now()): void {
+    const until = now() + ms;
+    while (this.#taking.length > 0 && now() < until) {
+      const first = this.#taking[0];
+      if (first === undefined) return;
+      try {
+        const next = first.steps.next();
+        if (next.done !== true) continue;
+        this.#taking.shift();
+        for (const fn of this.#came) fn(next.value);
+      } catch (error) {
+        console.error(`The country's ${first.part} would not read; the page lets it go.`, error);
+        this.#taking.shift();
+        this.#asked.delete(first.part);
+      }
+    }
+  }
+}
