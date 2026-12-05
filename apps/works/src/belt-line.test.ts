@@ -28,13 +28,14 @@ import { el } from "@sequoia-leaf/kit/dom.ts";
 import { aPage, press } from "@sequoia-leaf/kit/standin.ts";
 
 import { isRecord, opened, until, useFakeLeaf } from "../test/fake-leaf.ts";
-import { clearLineAt } from "./belt-line.ts";
+import { clearLineAt, lineAt, linesKept } from "./belt-line.ts";
 import { IDLE } from "./hand.ts";
 import { marking } from "./pinned.ts";
 import { S } from "./state.ts";
 import { clearLineAction } from "./ui/clear-line.ts";
 import { printOf } from "./ui/prints.ts";
 import { tileRef } from "./ui/refs.ts";
+import { doNow } from "./yard.ts";
 
 useFakeLeaf();
 // Nothing in hand, whatever a test of another file left: Select's marked area is lit before any line.
@@ -157,4 +158,33 @@ test("a splitter's shut way is not part of its line; a mill has no Clear this li
   expect(clearLineAction(null, 0, 0, { clearLine: () => undefined, refuse: () => undefined })).toEqual([]);
   S.visiting = { id: "q", name: "Somebody" };
   expect(clearsAt(-6, 4)).toBeNull();
+});
+
+test("pointing at every belt of a long line walks it once and keeps one copy, which goes once the yard changes", async () => {
+  // A belt winding over five rows of the yard's plot: one line of 80, a pot on every fourth.
+  const y = create({ seed: 5, tier: 5 });
+  const tiles: number[] = [];
+  for (let dy = -6; dy <= -2; dy++)
+    for (let dx = -8; dx <= 7; dx++) {
+      const east = (dy + 6) % 2 === 0;
+      const dir = (east ? dx === 7 : dx === -8) ? 1 : east ? 0 : 2;
+      if (!build(y, BELT, ...xy(dx, dy), dir, Infinity).ok) throw new Error(`nothing built at ${dx}, ${dy}`);
+      const i = at(y, ...xy(dx, dy));
+      if (tiles.length % 4 === 0) y.item[i] = POT;
+      tiles.push(i);
+    }
+  if (!build(y, MILL, ...xy(4, 3), 0, Infinity).ok) throw new Error("no mill");
+  await opened(y, 0);
+  expect(linesKept()).toBe(0);
+  // Each belt's card, as pointing at it prints it, and a mill's, which walks nothing.
+  for (const t of tiles) expect(printOf(tileRef(t))).toMatchObject({ clears: { items: 20, carriers: 80 } });
+  expect(printOf(tileRef(at(S.world, ...xy(4, 3))))).toMatchObject({ clears: null });
+  expect(linesKept()).toBe(1);
+  const line = lineAt(tiles[0] ?? -1);
+  expect([line.length, tiles.every((t) => lineAt(t) === line), linesKept()]).toEqual([80, true, 1]);
+  // Changed (its first belt turned), the yard's lines are let go and worked out again when next asked about.
+  expect("refused" in doNow({ do: "turn", ...near(-8, -6), dir: 3 })).toBe(false);
+  expect(linesKept()).toBe(0);
+  expect(lineAt(tiles[1] ?? -1)).not.toBe(line);
+  expect(linesKept()).toBe(1);
 });
