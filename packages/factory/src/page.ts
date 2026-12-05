@@ -5,13 +5,13 @@ import type { Command, Short, View } from "./game.ts";
  * `readCommand` (`game.ts`); the page writes one with `writeCommand`, its inverse, from the commands'
  * table (`commands.ts`). What Leaf sends the
  * page is read back here: the yard as the page is given it (`readView`), what a command did
- * (`readNotes`), and Leaf's answer to a batch (`readAnswer`), whose orders the page's copy hears
+ * (`readNotes`: a blueprint named among it), and Leaf's answer to a batch (`readAnswer`), whose orders the page's copy hears
  * (`hear`). On the wire things, kinds, plots and goals go by their names; everywhere else they are
  * numbers.
  */
 import { keptOrder, orderOf } from "./keptboard.ts";
 import { counting } from "./orders.ts";
-import { goalNamed, HOOKS_MOST, plotNamed } from "./tables.ts";
+import { BLUEPRINTS_MOST, goalNamed, HOOKS_MOST, plotNamed } from "./tables.ts";
 import type { News, Standing, Yard } from "./yard.ts";
 
 /** A command as it goes on the wire, with the tick the page's copy stood at. */
@@ -67,10 +67,17 @@ export function hear(y: Yard, hung: readonly Standing[]): boolean {
 const clearedOf = (n: Record<string, unknown>): News | null =>
   whole(n.items, 1e9) && whole(n.carriers, 1e9) ? { kind: "cleared", items: n.items, carriers: n.carriers } : null;
 
+/** A blueprint named, read back: its place, and what it is called now. */
+const namedOf = (n: Record<string, unknown>): News | null =>
+  whole(n.slot, BLUEPRINTS_MOST - 1) && typeof n.name === "string"
+    ? { kind: "named", slot: n.slot, name: n.name }
+    : null;
+
 /** One piece of a yard's news, read back. */
 function newsOf(n: unknown): News | null {
   if (!isRecord(n)) return null;
   if (n.kind === "cleared") return clearedOf(n);
+  if (n.kind === "named") return namedOf(n);
   if (typeof n.title !== "string" || !whole(n.pay, 1e9)) return null;
   const { title, pay } = n;
   if (n.kind === "done")

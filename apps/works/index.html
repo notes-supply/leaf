@@ -887,6 +887,40 @@
         text-overflow: ellipsis;
         white-space: nowrap;
       }
+      /* What a kept place is called: its first line beside the picture, cut short where it is long. */
+      :is(#hand, #code) .facts > .name {
+        color: var(--k-cream);
+      }
+      /* The place whose blueprint is being named in place. */
+      :is(#hand, #code) .place.naming {
+        outline: var(--u) solid var(--k-gold);
+        outline-offset: calc(var(--u) * -1);
+      }
+      /* A blueprint named in place, and Save's field: the field, what is left of it, its buttons, and
+         why a name was not kept, wrapping onto a second line where the line is narrow. */
+      #hand > .say:is(.naming, .saving) {
+        flex-wrap: wrap;
+        gap: calc(var(--u) * 2) calc(var(--u) * 3);
+      }
+      #hand .k-field.name {
+        flex: 1 1 calc(var(--u) * 60);
+        min-width: 0;
+        max-width: calc(var(--u) * 110);
+        padding-block: var(--u);
+      }
+      #hand .say > .left {
+        font: var(--f-small);
+        color: var(--k-dim);
+      }
+      #hand .say > .left:empty,
+      #hand .say > .why:empty {
+        display: none;
+      }
+      #hand .say > .why {
+        flex-basis: 100%;
+        font: var(--f-small);
+        color: var(--k-coral);
+      }
       /* Brighter gold on the brown wood button so the blueprint's price holds 4.5:1 contrast. */
       :is(#hand, #code) .place.wood .facts .k-gold {
         color: var(--k-gold-lt);
@@ -1506,6 +1540,14 @@
           width: calc(var(--u) * 18);
           min-height: calc(var(--u) * 18);
         }
+        /* A name's field takes the whole first line; what is left of it, Save and Cancel go under it. */
+        #hand .k-field.name {
+          flex-basis: 100%;
+          max-width: none;
+        }
+        #hand > .say.naming > .left {
+          margin-right: auto;
+        }
         #hand > .body {
           grid-column: 1 / -1;
           grid-row: 2;
@@ -1846,6 +1888,25 @@
           overflow: hidden;
           text-overflow: ellipsis;
           line-height: calc(var(--u) * 16);
+        }
+        /* A name being typed (the screen short, as with a phone's keyboard up): the field, Save and
+           Cancel in one row, the words before Save's field cut short. */
+        #hand > .say:is(.naming, .saving) {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          overflow: visible;
+          line-height: normal;
+        }
+        #hand > .say.saving > span:first-child {
+          flex: 0 1 auto;
+          min-width: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        #hand .k-field.name {
+          flex: 1 1 calc(var(--u) * 50);
+          max-width: none;
         }
         #hand > .end {
           grid-column: 2;

@@ -82,8 +82,9 @@ import { CATCHING_UP, catchingUp, coins } from "../yard.ts";
 import { type Belted, belted, beltsButton } from "./belt-upgrade.ts";
 import { cardLearnt, machineRef } from "./card.ts";
 import { copyButton, pasteButton } from "./code.ts";
+import { heldName, keepTyping, lineHead } from "./naming.ts";
 import { $, button, fitted, iconButton, shows, when, type YardIcon, yardIcon } from "./parts.ts";
-import { binButton, type Place, placeButton, placesOf, yardButtons } from "./places.ts";
+import { binButton, keepAskingInView, type Place, placeButton, placesOf, yardButtons } from "./places.ts";
 
 /** Every kind this page draws, as a tool. */
 export const TOOLS: readonly Kind[] = DRAWN;
@@ -206,7 +207,7 @@ function groupLine(g: Group, f: boolean): { text: string; bad: boolean } {
   const moving = g.as === "move";
   const what = moving
     ? "Move"
-    : `${g.as === "copy" ? "Copy" : "Blueprint"}, ${price(S.aim?.cost ?? priceOf(S.world, piecesInHand(g), true))}`;
+    : `${typeof g.as === "number" ? heldName(g.as) : "Copy"}, ${price(S.aim?.cost ?? priceOf(S.world, piecesInHand(g), true))}`;
   if (f) return { text: S.aim ? `${what}. Tap again, or Build.` : `${what}: tap where it goes.`, bad: false };
   return { text: `${what}: click to place it.${turns()}`, bad: false };
 }
@@ -537,12 +538,6 @@ function rowGroups(p: HandPrint): HTMLElement[] {
   return out;
 }
 
-function keepAskingInView(hand: HTMLElement): void {
-  const target = hand.querySelector(".place.asking");
-  if (target && typeof target.scrollIntoView === "function")
-    target.scrollIntoView({ block: "nearest", inline: "nearest" });
-}
-
 /** The line over the dock, drawn from its print alone. */
 export function drawHand(p: HandPrint): void {
   const hand = $("hand");
@@ -557,10 +552,10 @@ export function drawHand(p: HandPrint): void {
   const body = row || places ? el("div", "body", {}, row, places) : null;
   const endKids = endButtons(p);
   const ends = endKids.length > 0 ? el("div", "acts end", {}, ...endKids) : null;
-  const kids: HTMLElement[] = [el("span", p.line.bad ? "say bad" : "say", { text: p.line.text })];
+  const kids: HTMLElement[] = [lineHead(p.line)];
   if (body) kids.push(body);
   if (ends) kids.push(ends);
-  hand.replaceChildren(...kids);
+  keepTyping(hand, kids);
   if (body) body.scrollLeft = bodyScroll;
   const gradesEl = hand.querySelector(".grades");
   if (gradesEl) gradesEl.scrollLeft = gradesScroll;

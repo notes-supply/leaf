@@ -18,6 +18,7 @@ page (`apps/works`) holds a copy and draws it; the town reads its standing's wor
 | one tick                                                                     | `src/tick.ts`, `src/wire.ts` (who hands to whom, the kit), `src/power.ts`        |
 | building, raising, removing, turning, setting pieces, plots                  | `src/build.ts`; many pieces at once: `src/pieces.ts`; colours: `src/lines.ts`    |
 | a plan of the whole yard: kept, and put back over the yard                   | `src/whole.ts`                                                                   |
+| a blueprint's name: cleaned, kept, and never shown a visitor                 | `src/printname.ts`, `src/printcommands.ts`, `src/content/printnames.ts`          |
 | a belt line: which carriers are one line, and clearing what rides on it      | `src/clearline.ts`                                                               |
 | where a figure may stand in a yard, and how its walking is checked           | `src/footing.ts`                                                                 |
 | the node in hand, the line of research, the board                            | `src/orders.ts`, `src/clock.ts`                                                  |
@@ -317,6 +318,21 @@ a yard back.
   none, whatever its size. A tunnel named with its span over a tunnel must be that tunnel, going in
   on its tile that way that far, and is raised or lowered; two pieces of one set on one tile, as a
   kept blueprint might hold, are refused.
+- **A blueprint's name** (`printname.ts`). Saving (`saveBlueprint`, `saveYard`) may carry a name,
+  and `namePrint` names a kept blueprint again; one with none, and one pasted from a code (which
+  carries pieces alone), is called by its place ("Blueprint 3": `content/printnames.ts`). A name is
+  cleaned by the rules alike on Leaf and on the page (`cleanName`): control characters, invisible
+  ones and bidirectional overrides dropped (a list of code points, not a Unicode class, so every
+  engine drops the same), every run of spaces, tabs and line breaks one space, none at either end,
+  Unicode's composed form, and cut to 24 characters as a player counts them (`characters`: a letter
+  with its accents, an emoji with its skin tone and the emoji a joiner joins to it, a flag), so no
+  character is ever cut in two; a character holds 6 marks and 12 code points at most. One that
+  cleans to nothing, or to its place's name, is none. It is cleaned as the command is read off the
+  wire and again as it is kept, and the command's notes say it as kept (`{ kind: "named" }`), which
+  the page puts on its copy (`heardName`). Naming moves no Coins, changes nothing but the name,
+  keeps no Undo entry (as saving and throwing away keep none), and is refused `no_blueprint` for a
+  place with nothing in it. Two blueprints may have the same name. A blueprint's code is the same
+  named or not.
 - **A plan of the whole yard** (`whole.ts`, the tier 4 research of that name, the most the game asks
   for any: about 15 hours of grade III lines of each folio) keeps every piece in the yard
   (`saveYard`), on the tiles each stood on, whatever their number or the land they cover, in one of
@@ -394,9 +410,10 @@ the page writes reads back as the same act (`test/page.test.ts`, and every comma
 which are the yard's news (`readNotes`: a line cleared among them), and the answer to a batch (`readAnswer`), each tested against
 what `FACTORY` really gives; and the orders in an answer are put on the page's copy by `hear`, so that
 nothing on the page writes to its yard but the rules. A visitor is given the yard as its owner's
-page is (`FACTORY.visit`, blueprints and all), and Leaf tells a visitor's page each command it keeps
-as `FACTORY.echo` writes it: as the owner's page wrote it, with the tick it was done at, the yard's
-after it. A copy that does each one off the wire (`readCommand`, `play`) at its tick, and runs on to
+page is (`FACTORY.visit`, blueprints and all, but each called by its place: a name one player wrote
+is not for another to read), and Leaf tells a visitor's page each command it keeps as `FACTORY.echo`
+writes it: as the owner's page wrote it, with no name for a blueprint (`unnamed`), with the tick it
+was done at, the yard's after it. A copy that does each one off the wire (`readCommand`, `play`) at its tick, and runs on to
 the tick of Leaf's answer, has Leaf's check there (`test/play.test.ts`, over random play and time
 away). The postcard the town is left (`postcard`) and what a standing says on a
 card (`WORKS_STATS`, in `src/stats.ts`, which reads nothing of the rules) are here as well.
@@ -640,7 +657,11 @@ never a reason to refuse the yard, and nothing a player has is lost (`vouch`):
   keeps; work only toward what is being made, below what that takes; a Study's work and folio only
   while the research they were for is still first in the line;
 - each blueprint as kept, whatever it holds: the rules say whether it may be set down when it is. A
-  plan of the whole yard is kept as `{ "whole": ... }` among them, its pieces on their own tiles.
+  plan of the whole yard is kept as `{ "whole": ... }` among them, its pieces on their own tiles;
+- each blueprint's name kept beside them (`names`, by place, `null` for one called by its place),
+  cleaned again, on a blueprint that is there. A yard keeping any is kept as version 19
+  (`BLUEPRINT_NAMES`), which a Leaf of version 18 leaves as a newer Leaf's rather than let the names
+  go; every other yard, and the yard a visitor is given, is kept byte for byte as before.
 
 `test/saves/` holds yards as each version kept them (7, 6 and the first design's 3), written once;
 `test/saves.test.ts` holds each to reading, with what it read when it was kept.
@@ -649,8 +670,9 @@ never a reason to refuse the yard, and nothing a player has is lost (`vouch`):
 everything `decode` keeps of the rules' state, each number that may pass 32 bits by both its halves.
 It leaves out what only Leaf holds and moves (the seed, `serial`, the orders that do not count yet,
 its clock's moment, the letter), news, what is worked out again (what is open, power, the plumbing,
-a machine's idle note) and which row of a side table holds a piece's parts; a yard read back gives
-the same check. `test/codec.test.ts` changes every other part of a yard in turn, and fails on one
+a machine's idle note), which row of a side table holds a piece's parts, and a blueprint's name: a
+visitor's copy, which has none, is held to the check (the owner's page puts on its copy the name
+Leaf's notes say it kept, so it shows the name Leaf keeps). A yard read back gives the same check. `test/codec.test.ts` changes every other part of a yard in turn, and fails on one
 added unmixed.
 
 ## Budgets

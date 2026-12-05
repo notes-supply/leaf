@@ -1,0 +1,341 @@
+/**
+ * Naming blueprints on the page, against a stand-in Leaf: Save's field names what Save keeps; Rename,
+ * beside the bin for a blueprint in hand, puts it down and names it in place, Enter and Save keeping
+ * the name and Escape and Cancel putting the field away; a field takes no more characters than a name
+ * may have, says what is left once few are, and keeps what is typed when the line is drawn again; a
+ * kept place says its name on one line, as text; what is typed is the field's, never the Works' keys;
+ * the page shows the name Leaf keeps; and a visit names nothing.
+ */
+import { describe, expect, test } from "bun:test";
+
+import { create, play, printName, readCommand, within, type Yard } from "@sequoia-leaf/factory";
+import { near, xy } from "@sequoia-leaf/factory/test/near.ts";
+import { typing } from "@sequoia-leaf/kit/keys.ts";
+import { aPage, Part } from "@sequoia-leaf/kit/standin.ts";
+
+import { ctx, type FakeLeaf, opened, until, useFakeLeaf } from "../../test/fake-leaf.ts";
+import { askSave } from "../plans.ts";
+import { S } from "../state.ts";
+import { hold, markEnd, markOver, markStart, setTool } from "../tools.ts";
+import { drawHand, handPrint } from "./dock.ts";
+import { rename, renameButton, renaming } from "./naming.ts";
+
+useFakeLeaf();
+
+/** A field as the stand-in page makes one: what is typed, and where the caret is. */
+class Input extends Part {
+  value = "";
+  selectionStart: number | null = 0;
+  selectionEnd: number | null = 0;
+  select(): void {
+    [this.selectionStart, this.selectionEnd] = [0, this.value.length];
+  }
+  setSelectionRange(from: number | null, to: number | null): void {
+    [this.selectionStart, this.selectionEnd] = [from, to];
+  }
+}
+
+/** A box of many lines, as the stand-in page makes one: none is made here. */
+class TextArea extends Part {
+  rows = 2;
+}
+
+/** An element as the stand-in page makes one: a field, or a canvas an icon is drawn on, which keeps nothing drawn and reads back blank. */
+function make(tag: string): Part {
+  if (tag === "input") return new Input(tag);
+  const part = new Part(tag);
+  if (tag === "canvas") Object.assign(part, { width: 0, height: 0, getContext: () => blank });
+  return part;
+}
+
+/** What a page has that the stand-in does not: fields, and the observer a tip watches its words with. */
+const MORE: Record<string, unknown> = {
+  HTMLInputElement: Input,
+  HTMLTextAreaElement: TextArea,
+  MutationObserver: class {
+    observe(): void {}
+    disconnect(): void {}
+  },
+};
+
+/** A drawing that keeps nothing, and reads back blank pixels. */
+const blank: unknown = new Proxy(
+  { getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) },
+  { get: (pen, name) => Reflect.get(pen, name) ?? (() => blank), set: () => true },
+);
+
+/** Runs `fn` on a stand-in page with the line over the dock (`#hand`) in it. */
+async function onPage(fn: (hand: Part) => Promise<void> | void): Promise<void> {
+  const page = aPage();
+  const hand = new Part("div");
+  page.body.appendChild(hand);
+  Object.assign(document, { getElementById: (id: string) => (id === "hand" ? hand : null), createElement: make });
+  for (const [name, value] of Object.entries(MORE))
+    Object.defineProperty(globalThis, name, { value, configurable: true });
+  try {
+    await fn(hand);
+  } finally {
+    page.done();
+    for (const name of Object.keys(MORE)) Reflect.deleteProperty(globalThis, name);
+  }
+}
+
+/** Plays a command on a yard as the rules take it, or the test fails. */
+function must(y: Yard, c: Record<string, unknown>): void {
+  const read = readCommand({ tick: y.tick, ...c });
+  const did = read ? play(y, read) : null;
+  if (!did || "refused" in did) throw new Error(`${JSON.stringify(c)} was not done`);
+}
+
+/** A yard with four places for blueprints, a mill and a belt standing, and the two kept in place 0. */
+function yard(): Yard {
+  const y = create({ seed: 5, tier: 5 });
+  must(y, { do: "build", kind: "mill", ...near(5, 2), dir: 2 });
+  must(y, { do: "build", kind: "belt", ...near(4, 2), dir: 2 });
+  must(y, { do: "saveBlueprint", slot: 0, tiles: within(y, ...xy(4, 2), ...xy(5, 2)) });
+  y.history = [];
+  y.at = ctx().now;
+  return y;
+}
+
+/** Everything on the line, in order. */
+const all = (n: Part): Part[] => n.childNodes.flatMap((k) => [k, ...all(k)]);
+const field = (hand: Part): Input => {
+  const found = all(hand).find((n): n is Input => n instanceof Input);
+  if (!found) throw new Error("no field on the line");
+  return found;
+};
+const buttonOf = (hand: Part, ok: (b: Part) => boolean): Part => {
+  const found = all(hand).find((n) => n.localName === "button" && ok(n));
+  if (!found) throw new Error("no such button on the line");
+  return found;
+};
+const click = (b: Part): void => {
+  b.dispatchEvent(new Event("click"));
+};
+/** Something typed into a field, as the page hears it. */
+const type = (f: Input, text: string): void => {
+  f.value = text;
+  f.dispatchEvent(new Event("input"));
+};
+/** A key pressed in a field: the event, to see whether it went any further. */
+const key = (f: Input, name: string): Event => {
+  const e = Object.assign(new Event("keydown", { cancelable: true }), { key: name, isComposing: false });
+  f.dispatchEvent(e);
+  return e;
+};
+/** The commands Leaf was sent, as the wire has them. */
+async function sentTo(fake: FakeLeaf, n: number): Promise<unknown[]> {
+  await until(() => fake.leaf.commands.length >= n);
+  await Bun.sleep(5);
+  return fake.leaf.commands;
+}
+
+describe("Save's field", () => {
+  test("names what Save keeps, as the rules clean it, on the page and on Leaf", async () => {
+    const fake = await opened(yard(), 1000);
+    setTool("select");
+    markStart(...xy(4, 2));
+    markOver(...xy(5, 2));
+    markEnd();
+    askSave();
+    await onPage(async (hand) => {
+      drawHand(handPrint());
+      const f = field(hand);
+      expect([f.getAttribute("placeholder"), f.getAttribute("aria-label")]).toEqual(["Blueprint 2", "Blueprint name"]);
+      type(f, "  Mill \t and   belt \u{202e}");
+      click(buttonOf(hand, (b) => b.dataset.place === "1"));
+      expect(printName(S.world, 1)).toBe("Mill and belt");
+      expect(await sentTo(fake, 1)).toEqual([
+        expect.objectContaining({ do: "saveBlueprint", slot: 1, name: "Mill and belt" }),
+      ]);
+      expect(fake.leaf.yard.blueprints[1]?.name).toBe("Mill and belt");
+    });
+  });
+
+  test("with nothing typed, what Save keeps is called by its place, and Enter keeps it in the first empty one", async () => {
+    const fake = await opened(yard(), 1000);
+    setTool("select");
+    markStart(...xy(4, 2));
+    markOver(...xy(5, 2));
+    markEnd();
+    askSave();
+    await onPage(async (hand) => {
+      drawHand(handPrint());
+      const enter = key(field(hand), "Enter");
+      expect(enter.defaultPrevented).toBe(true);
+      expect([printName(S.world, 1), S.world.blueprints[1]?.name]).toEqual(["Blueprint 2", undefined]);
+      const [sent] = await sentTo(fake, 1);
+      expect(sent).toMatchObject({ do: "saveBlueprint", slot: 1 });
+      expect(sent).not.toHaveProperty("name");
+    });
+  });
+});
+
+describe("Rename", () => {
+  test("is beside the bin for a blueprint in hand, named for whoever cannot see the pencil", async () => {
+    await opened(yard(), 1000);
+    setTool("select");
+    hold(0);
+    await onPage((hand) => {
+      drawHand(handPrint());
+      const b = buttonOf(hand, (n) => n.dataset.act === "rename");
+      expect([b.getAttribute("aria-label"), b.className.split(" ")]).toEqual([
+        "Rename this blueprint",
+        expect.arrayContaining(["icon"]),
+      ]);
+      // The line says what is in hand by its name, once what another test said has gone.
+      performance.now = () => 10_000;
+      expect(handPrint().line.text).toMatch(/^Blueprint 1, /);
+    });
+  });
+
+  test("puts the blueprint down and names it in place: Enter keeps the name as the rules clean it, here and on Leaf", async () => {
+    const fake = await opened(yard(), 1000);
+    setTool("select");
+    hold(0);
+    await onPage(async (hand) => {
+      drawHand(handPrint());
+      click(buttonOf(hand, (n) => n.dataset.act === "rename"));
+      expect([S.group, renaming()]).toEqual([null, 0]);
+      drawHand(handPrint());
+      const [box] = hand.childNodes;
+      expect(box?.className).toBe("say naming");
+      // The place being named is lit, and the field has its name, chosen, and the focus.
+      expect(handPrint().places[0]).toMatchObject({ name: "Blueprint 1", naming: true });
+      const f = field(hand);
+      expect([f.value, f.selectionEnd, Object.is(document.activeElement, f)]).toEqual(["Blueprint 1", 11, true]);
+      type(f, "  Iron \u{200b}  line ");
+      expect(key(f, "Enter").defaultPrevented).toBe(true);
+      expect([renaming(), printName(S.world, 0)]).toEqual([-1, "Iron line"]);
+      expect(await sentTo(fake, 1)).toEqual([expect.objectContaining({ do: "namePrint", slot: 0, name: "Iron line" })]);
+      expect(fake.leaf.yard.blueprints[0]?.name).toBe("Iron line");
+      drawHand(handPrint());
+      expect(handPrint().places[0]).toMatchObject({ name: "Iron line", naming: false });
+    });
+  });
+
+  test("Save keeps the name too; Escape and Cancel put the field away and send nothing", async () => {
+    const fake = await opened(yard(), 1000);
+    setTool("select");
+    await onPage(async (hand) => {
+      rename(0);
+      drawHand(handPrint());
+      type(field(hand), "Not this");
+      expect(key(field(hand), "Escape").defaultPrevented).toBe(true);
+      rename(0);
+      drawHand(handPrint());
+      type(field(hand), "Nor this");
+      click(buttonOf(hand, (b) => b.getAttribute("aria-label") === "Cancel renaming"));
+      expect([renaming(), printName(S.world, 0)]).toEqual([-1, "Blueprint 1"]);
+      await Bun.sleep(20);
+      expect(fake.leaf.commands).toEqual([]);
+      rename(0);
+      drawHand(handPrint());
+      type(field(hand), "This one");
+      click(buttonOf(hand, (b) => b.dataset.act === "save-name"));
+      expect(printName(S.world, 0)).toBe("This one");
+      expect(await sentTo(fake, 1)).toEqual([expect.objectContaining({ do: "namePrint", name: "This one" })]);
+    });
+  });
+
+  test("drawn again while typed in, the line keeps the same field, what is typed, the caret and the focus", async () => {
+    await opened(yard(), 1000);
+    setTool("select");
+    await onPage((hand) => {
+      rename(0);
+      drawHand(handPrint());
+      const f = field(hand);
+      type(f, "Half typed");
+      f.setSelectionRange(4, 4);
+      drawHand({ ...handPrint(), line: { text: "Something went wrong", bad: true } });
+      expect([field(hand) === f, f.value, f.selectionStart, Object.is(document.activeElement, f)]).toEqual([
+        true,
+        "Half typed",
+        4,
+        true,
+      ]);
+      // What the line says that is wrong shows beside the field.
+      expect(all(hand).some((n) => n.className === "why" && n.textContent === "Something went wrong")).toBe(true);
+    });
+  });
+
+  test("takes no more characters than a name may have, and says how many are left once five or fewer are", async () => {
+    await opened(yard(), 1000);
+    setTool("select");
+    await onPage((hand) => {
+      rename(0);
+      drawHand(handPrint());
+      const f = field(hand);
+      const left = (): string => all(hand).find((n) => n.className === "left")?.textContent ?? "";
+      type(f, "a".repeat(18));
+      expect([f.value.length, left()]).toEqual([18, ""]);
+      type(f, "a".repeat(19));
+      expect(left()).toBe("5 left");
+      type(f, `${"a".repeat(23)}\u{1F468}\u{200d}\u{1F469}\u{200d}\u{1F467}b`);
+      expect([f.value, left()]).toEqual([`${"a".repeat(23)}\u{1F468}\u{200d}\u{1F469}\u{200d}\u{1F467}`, "0 left"]);
+    });
+  });
+});
+
+describe("a kept place", () => {
+  test("says what its blueprint is called on its first line, as text, whatever it is called", async () => {
+    const y = yard();
+    must(y, { do: "namePrint", slot: 0, name: "<b>Mill</b> & belt" });
+    await opened(y, 1000);
+    setTool("select");
+    await onPage((hand) => {
+      drawHand(handPrint());
+      const place = buttonOf(hand, (b) => b.dataset.place === "0");
+      const name = all(place).find((n) => n.className === "name");
+      expect([name?.textContent, name?.childNodes.length]).toEqual(["<b>Mill</b> & belt", 0]);
+    });
+  });
+});
+
+describe("what is typed in a field", () => {
+  test("is the field's: the Works' keys leave it alone, and Enter and Escape go no further", async () => {
+    await opened(yard(), 1000);
+    setTool("select");
+    await onPage((hand) => {
+      rename(0);
+      drawHand(handPrint());
+      const f = field(hand);
+      expect(typing({ target: f })).toBe(true);
+      const r = key(f, "r");
+      expect(r.defaultPrevented).toBe(false);
+      expect(renaming()).toBe(0);
+    });
+  });
+});
+
+describe("the page", () => {
+  test("shows the name Leaf keeps, put on its copy from Leaf's notes", async () => {
+    const fake = await opened(yard(), 1000);
+    setTool("select");
+    await onPage(async (hand) => {
+      rename(0);
+      drawHand(handPrint());
+      type(field(hand), "Iron");
+      key(field(hand), "Enter");
+      // The copy holds another name before Leaf answers: Leaf's is the one it shows after.
+      const kept = S.world.blueprints[0];
+      if (kept) S.world.blueprints[0] = { ...kept, name: "Not Leaf's" };
+      await sentTo(fake, 1);
+      await until(() => printName(S.world, 0) === "Iron");
+      expect(printName(S.world, 0)).toBe("Iron");
+    });
+  });
+
+  test("in a visit, names nothing: there is no Rename, and naming does nothing", async () => {
+    await opened(yard(), 1000);
+    S.visiting = { id: "someone", name: "Someone" };
+    try {
+      expect(renameButton(0)).toEqual([]);
+      rename(0);
+      expect(renaming()).toBe(-1);
+    } finally {
+      S.visiting = null;
+    }
+  });
+});

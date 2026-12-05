@@ -810,7 +810,8 @@ The games on it now: `raid`, The Little Raid (`packages/raid`), `works`, the Wor
   out from the whole camp, and none of the owner's own). 404 `nothing_to_visit`
   for a game that cannot be visited or a player with nothing there; it takes one of the visitor's batches of the
   allowance. Nothing of the visitor's is written, and the state run on is kept
-  as after any job. A visitor sends no commands: a batch is always the
+  as after any job. The Works gives a visitor no name its owner gave a blueprint: each is called by
+  its place, in the yard and in each command the visitor is told. A visitor sends no commands: a batch is always the
   caller's own state.
 - For a game whose visitor's page runs the same rules on a copy (`Game.echo`:
   the Works), everybody in the state's visit room (Live's `visit:<game>:<player>`,

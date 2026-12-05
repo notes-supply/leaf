@@ -17,6 +17,7 @@ import { LAND, type Land } from "./land.ts";
 import { fillBoard, ORDER_TOLD, ORDER_WAITS } from "./orders.ts";
 import { shortOf, writeCommand } from "./page.ts";
 import { capstonesMade, postcard } from "./postcard.ts";
+import { unnamed } from "./printname.ts";
 import { GOALS, isNode, locked, MILLI } from "./tables.ts";
 import { step } from "./tick.ts";
 import { drain, emptyYard, type News, type Standing, type Yard } from "./yard.ts";
@@ -171,8 +172,9 @@ export function readCommand(v: unknown): Command | null {
   return rest && { ...rest, tick: v.tick, ...(v.id === undefined ? {} : { id: v.id }) };
 }
 
-const view = (y: Yard, ctx: Ctx): View => ({
-  yard: encode(y, { seed: false, away: awayOf(y) }),
+/** The yard as a page is given it: a visitor's (`names` false) with each blueprint called by its place. */
+const view = (y: Yard, ctx: Ctx, names = true): View => ({
+  yard: encode(y, { seed: false, away: awayOf(y), names }),
   clock: clockOf(y, ctx.now),
 });
 
@@ -190,10 +192,12 @@ export const FACTORY: Game<Yard, Command, View, News, Short> = {
   view: (y, ctx) => view(y, ctx),
   answer: (y, ctx) => shortOf(clockOf(y, ctx.now), answer(y)),
   // A visitor is given the yard as its owner's page is, blueprints and all, so that its copy can do
-  // each command the owner does (a blueprint set down among them); the page shows none of them.
-  visit: (y, ctx) => view(y, ctx),
-  // The command as the owner's page wrote it, at the tick it was done at: the yard's, after it.
-  echo: (y, c) => writeCommand({ ...c, tick: y.tick }),
+  // each command the owner does (a blueprint set down among them); the page shows none of them. Each
+  // is called by its place: a name one player wrote is not for another to read (`printname.ts`).
+  visit: (y, ctx) => view(y, ctx, false),
+  // The command as the owner's page wrote it, at the tick it was done at: the yard's, after it; with
+  // no name for a blueprint, as the yard a visitor is given has none.
+  echo: (y, c) => writeCommand({ ...unnamed(c), tick: y.tick, ...(c.id === undefined ? {} : { id: c.id }) }),
   decode: (text) => decode(text),
   encode: (y) => encode(y),
   command: readCommand,

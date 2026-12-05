@@ -18,6 +18,24 @@ type Rec = Record<string, unknown>;
 const BEFORE_6 = { items: 40, nodes: 39, research: 37 } as const;
 
 /**
+ * The names a player told to name everything (`every`) gives blueprints, in turn: plain, spaced out,
+ * an emoji family and a flag, a right-to-left override, one a place has already, none, one too long,
+ * a tab and a line break, and a letter with more accents than one keeps.
+ */
+const PRINT_NAMES_GIVEN = [
+  "Iron line",
+  "  Glass   works  ",
+  "\u{1F468}\u200d\u{1F469}\u200d\u{1F467} family",
+  "\u202eevil",
+  "Blueprint 1",
+  "",
+  "a".repeat(40),
+  "\u00c5ngstr\u00f6m\tsmelter\n",
+  "\u{1F1F8}\u{1F1EA} planks",
+  `x${"\u0301".repeat(9)}`,
+];
+
+/**
  * A seeded player who gives a yard commands off the wire, valid and not, with ticks between: every
  * kind of command, on pieces of every kind, now and then a tick ahead or in the past.
  */
@@ -27,6 +45,8 @@ export class Player {
   readonly took: Map<string, number>;
   readonly every: boolean;
   readonly names: { readonly items: number; readonly nodes: number; readonly research: number };
+  /** How many blueprint names it has given, for the next (`PRINT_NAMES_GIVEN`): counted, never drawn. */
+  printNames = 0;
   constructor(y: F.Yard, seed: number, took: Map<string, number>, every = false) {
     this.y = y;
     this.r = rng(seed);
@@ -129,6 +149,10 @@ export class Player {
   grade(): Rec {
     return this.r() < 0.3 ? { grade: 1 + this.int(3) } : {};
   }
+  /** For a player told to name everything (`every`), the next name in turn: none for any other, and nothing drawn either way. */
+  printName(): Rec {
+    return this.every ? { name: PRINT_NAMES_GIVEN[this.printNames++ % PRINT_NAMES_GIVEN.length] } : {};
+  }
   command(): Rec {
     const y = this.y;
     const at = this.spot();
@@ -162,7 +186,13 @@ export class Player {
         return { do: "stand", pieces: this.named(F.placed(F.piecesAt(y, this.box()), this.int(4), at.x, at.y)) };
       case 6: {
         const slot = this.int(F.BLUEPRINTS_MOST);
-        if (!y.blueprints[slot] || this.r() < 0.2) return { do: "deleteBlueprint", slot };
+        if (!y.blueprints[slot]) return { do: "deleteBlueprint", slot };
+        // A player told to name everything (`every`) names it half the times another throws it away: the same draws either way.
+        const r = this.r();
+        if (r < 0.2)
+          return this.every && r < 0.1
+            ? { do: "namePrint", slot, ...this.printName() }
+            : { do: "deleteBlueprint", slot };
         // Half the time from a tile where a piece may stand, which a spot at random seldom is.
         const from = this.r() < 0.5 ? this.where() : at;
         return { do: "placeBlueprint", slot, turns: this.int(4), x: from.x, y: from.y };
@@ -171,9 +201,10 @@ export class Player {
         // A yard that may keep the whole yard now and then does, or pastes a code of one of its
         // blueprints (now and then broken in the copying): the same draws as ever for one that may not.
         const r = F.locked(y.open, { use: "whole" }) === null ? this.r() : 1;
-        if (r < 0.15) return { do: "saveYard", slot: this.int(F.BLUEPRINTS_MOST) };
+        if (r < 0.15) return { do: "saveYard", slot: this.int(F.BLUEPRINTS_MOST), ...this.printName() };
         if (r < 0.3) return { do: "pasteBlueprint", slot: this.int(F.BLUEPRINTS_MOST), code: this.code(y) };
-        return { do: "saveBlueprint", slot: this.int(F.BLUEPRINTS_MOST), tiles: this.box() };
+        // Named as it is saved, by a player told to name everything (`every`): nothing drawn for it.
+        return { do: "saveBlueprint", slot: this.int(F.BLUEPRINTS_MOST), tiles: this.box(), ...this.printName() };
       }
       case 8: {
         // Now and then a copy of one piece onto ground where a piece may stand, which a box at

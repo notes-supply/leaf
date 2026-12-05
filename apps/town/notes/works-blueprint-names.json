@@ -1,0 +1,34 @@
+{
+  "id": "works-blueprint-names",
+  "at": "2026-12-05T21:00Z",
+  "title": "The Works: name your blueprints",
+  "lines": ["You can now give your blueprints names.", "Name one when you save it, or rename it any time."],
+  "more": [
+    {
+      "head": "Naming a new blueprint",
+      "points": [
+        "Select an area and press Save.",
+        "Type a name in the box, then pick a place to save it in.",
+        "Press Enter instead to save it in the first empty place.",
+        "Leave the box empty and it gets a plain name like Blueprint 3."
+      ]
+    },
+    {
+      "head": "Renaming a blueprint",
+      "points": [
+        "Pick up the blueprint, then press the pencil next to the bin.",
+        "Type the new name and press Save or Enter.",
+        "Press Cancel or Escape to keep the old name."
+      ]
+    },
+    {
+      "head": "Good to know",
+      "points": [
+        "A name can be up to 24 characters long. Emoji are fine.",
+        "Each place shows its name next to the picture. Its tip shows a long name in full.",
+        "Only you see your blueprint names. People visiting your yard see plain names.",
+        "Blueprint codes do not carry names. A pasted code gets a plain name."
+      ]
+    }
+  ]
+}
