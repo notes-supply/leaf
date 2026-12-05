@@ -1,16 +1,18 @@
 /**
  * Smog (SPEC-2 section 5.2): what a dirty piece finishes is made on its plot; every 100 ticks each
- * plot is counted against its ground (300 a minute) and each redwood standing on it (120); and the
- * pieces that work on a plot at step 1, 2 or 3 work at 3, 2 or 1 fourths of their pace: as 3, 2 or 1
- * tick in 4 would, on average, exactly, and with the yard short of power the two multiply.
+ * plot is counted against its ground (300 a minute, 450 and 600 with Clean ground and Cleaner ground
+ * known) and each redwood standing on it (120); and the pieces that work on a plot at step 1, 2 or 3
+ * work at 3, 2 or 1 fourths of their pace: as 3, 2 or 1 tick in 4 would, on average, exactly, and
+ * with the yard short of power the two multiply.
  */
 import { describe, expect, test } from "bun:test";
 
 import type { Ctx } from "@sequoia-leaf/core";
 
 import * as F from "../src/index.ts";
-import { learn } from "./goals.ts";
+import { CLEAN_GROUND, fill, forget, idOf, learn } from "./goals.ts";
 import { bareLand } from "./land.ts";
+import { bareYard, fill as fillPad, pylons, rocketPad, THREE } from "./launch.ts";
 import { bought, must } from "./yards.ts";
 
 const SALVAGE = F.item("salvage");
@@ -19,9 +21,9 @@ const WORKINGS = F.LAND.plots.findIndex((p) => p.plot === F.plot("workings"));
 const corner = F.LAND.plots[WORKINGS] ?? F.LAND.plots[0];
 if (!corner) throw new Error("no Old Workings");
 
-/** A yard with all of tier 5 known that owns the Long Meadow and The Old Workings, with pylons down to it from the depot. */
-function workings(): F.Yard {
-  const y = F.create({ seed: 1, tier: 6 });
+/** A yard with every goal below `tier` (6 unless said) done but Clean ground and Cleaner ground (its ground clears 300 a minute) that owns the Long Meadow and The Old Workings, with pylons down to it from the depot. */
+function workings(tier = 6): F.Yard {
+  const y = forget(F.create({ seed: 1, tier }), CLEAN_GROUND);
   for (const plot of ["meadow", "workings"]) bought(y, plot);
   for (const z of [46, 50, 54, 58, 62, 66]) must(y, { do: "build", kind: "pylon", x: 58, y: z, dir: 0 });
   for (const x of [54, 50]) must(y, { do: "build", kind: "pylon", x, y: 68, dir: 0 });
@@ -50,6 +52,12 @@ function run(y: F.Yard, at: readonly number[], ticks: number): void {
   }
 }
 const level = (y: F.Yard): number => y.smog.level[WORKINGS] ?? 0;
+/** Fells The Old Workings' one redwood, felling learned first, so that its ground alone clears it. */
+function fellWorkings(y: F.Yard): void {
+  learn(y, F.goal("felling"));
+  const tree = F.LAND.trees.find((tiles) => F.LAND.plot[tiles[0] ?? 0] === WORKINGS)?.[0] ?? -1;
+  must(y, { do: "fell", x: tree % F.LAND.w, y: Math.floor(tree / F.LAND.w), price: F.fellPrice(y) });
+}
 /** What one breaker of a grade on The Old Workings breaks in so many ticks, its smog held at a level, from just after a count. */
 function counted(grade: number, smog: number, ticks: number): number {
   const y = workings();
@@ -168,7 +176,6 @@ describe("smog on a plot", () => {
 
   test("a redwood felled stops clearing at the next count, the plumbing as it was: 120 a minute less, for good", () => {
     const y = workings();
-    learn(y, F.goal("felling"));
     // 2 breakers III make 400 a minute, and the ground and its redwood clear 420: it stays at 0.
     const two = breakers(y, 2);
     run(y, two, 1000);
@@ -179,8 +186,7 @@ describe("smog on a plot", () => {
     // Felled, with nothing built since (the plumbing is not worked out again), the ground alone
     // clears 300: 100 a minute more is made than cleared, and the card says so.
     const plumbing = y.wire;
-    const tree = F.LAND.trees.find((tiles) => F.LAND.plot[tiles[0] ?? 0] === WORKINGS)?.[0] ?? -1;
-    must(y, { do: "fell", x: tree % F.LAND.w, y: Math.floor(tree / F.LAND.w), price: F.fellPrice(y) });
+    fellWorkings(y);
     expect(F.smogLine(y, WORKINGS)).toContain("Cleared 300 /min: the ground 300.");
     while (y.tick % 100 !== 1) run(y, two, 1);
     run(y, two, 600);
@@ -236,13 +242,14 @@ describe("smog on a plot", () => {
     breakers(y, 2);
     expect(F.smogSources(y, WORKINGS)).toEqual([{ kind: F.BREAKER, count: 2, across: 0, rate: 400 }]);
     expect(F.smogStepsLine()).toBe("Slows machines here at 1,000 (75%), 2,000 (50%) and 3,000 (25%).");
-    expect(F.smogAdvice(false)).not.toContain("fuel");
-    expect(F.smogAdvice(true)).toContain("cleaner fuel");
-    expect(F.smogHint()).toContain("300 /min");
-    expect(F.smogHint()).toContain("120 /min");
+    expect(F.smogAdvice(y.open)).not.toContain("fuel");
+    expect(F.smogHint(y.open)).toContain("300 /min");
+    expect(F.smogHint(y.open)).toContain("120 /min");
     F.setLevel(y, WORKINGS, 1240);
     // At step 1 (75% pace), 2 grade III breakers make 300 /min against 420 /min clearing.
     expect(F.smogBalance(y, WORKINGS)).toBe("Smog 1,240 of 3,000 (making 300 /min, clearing 420 /min).");
+    learn(y, F.goal("powerhouse"));
+    expect(F.smogAdvice(y.open)).toContain("cleaner fuel");
   });
 
   test("a cold powerhouse reports zero smog until fuelled, then reports its active fuel's rate", () => {
@@ -299,33 +306,221 @@ function smoggy(): F.Yard {
   return y;
 }
 
+/**
+ * A yard read back twice, as Leaf's copy and the page's: Leaf tends it to each mark (so long after
+ * it is left) in slices of any size, the page runs on to Leaf's tick, and their checks are one at
+ * each. Gives both, and the most smog the yard's one plot had at a mark.
+ */
+function bothCopies(start: F.Yard, marks: readonly number[]): { leaf: F.Yard; page: F.Yard; most: number } {
+  const text = F.encode(start);
+  const leaf = F.decode(text, start.land);
+  const page = F.decode(text, start.land);
+  if (!leaf || !page) throw new Error("does not read back");
+  leaf.at = AT0;
+  leaf.seen = F.here(leaf);
+  page.seen = F.here(page);
+  let most = 0;
+  for (const after of marks) {
+    for (let further = true; further;) {
+      let left = 7777;
+      further = F.FACTORY.tend?.(leaf, ctx(AT0 + after), () => left-- > 0) ?? false;
+    }
+    F.stepTo(page, leaf.tick);
+    expect([after, F.check(page)]).toEqual([after, F.check(leaf)]);
+    most = Math.max(most, leaf.smog.level[0] ?? 0);
+  }
+  return { leaf, page, most };
+}
+
 describe("Leaf's copy and the page's", () => {
   test("the same smoggy yard, tended by Leaf across 24 hours away and run on by the page tick by tick, gives one check all the way", () => {
-    const start = smoggy();
-    const text = F.encode(start);
-    const leaf = F.decode(text, start.land);
-    const page = F.decode(text, start.land);
-    if (!leaf || !page) throw new Error("does not read back");
-    leaf.at = AT0;
-    leaf.seen = F.here(leaf);
-    page.seen = F.here(page);
-    let most = 0;
     const marks = [
       ...Array.from({ length: 12 }, (_, m) => (m + 1) * MINUTE_MS),
       ...Array.from({ length: 24 }, (_, h) => (h + 1) * 60 * MINUTE_MS),
     ];
-    for (const after of marks) {
-      // Leaf tends it in slices of any size; the page runs it on to Leaf's tick.
-      for (let further = true; further;) {
-        let left = 7777;
-        further = F.FACTORY.tend?.(leaf, ctx(AT0 + after), () => left-- > 0) ?? false;
-      }
-      F.stepTo(page, leaf.tick);
-      expect([after, F.check(page)]).toEqual([after, F.check(leaf)]);
-      most = Math.max(most, leaf.smog.level[0] ?? 0);
-    }
+    const { leaf, most } = bothCopies(smoggy(), marks);
     // It did smog, and was 24 hours away in all.
     expect(most).toBeGreaterThan(0);
     expect(Math.abs(leaf.tick - leaf.seen.tick - 24 * 60 * F.MINUTE)).toBeLessThan(F.MINUTE);
+  });
+});
+
+const CLEAN = F.goal("cleanground");
+const CLEANER = F.goal("cleanerground");
+const SPARK = F.item("spark");
+/** What the ground clears at a count with none of the research known, with Clean ground, and with Cleaner ground too, as the tables say. */
+const GROUNDS = [F.SMOG.ground, F.GOALS[CLEAN]?.unlocks.ground ?? 0, F.GOALS[CLEANER]?.unlocks.ground ?? 0] as const;
+
+/** The step of the research a smoggy plot's advice names, by its title, or "none". */
+const named = (open: F.Open): string => F.GOALS[F.nextCleaning(open) ?? -1]?.title ?? "none";
+
+/** Every goal of a tier not yet done, done as play would do it (research learned, nodes filled): the next tier opens. */
+function throughTier(y: F.Yard, tier: number): void {
+  for (const g of F.goalsBelow(tier + 1)) {
+    if (y.open.done[g] === 1) continue;
+    if (F.GOALS[g]?.kind === "research") learn(y, g);
+    else {
+      if (y.hand !== g) must(y, { do: "take", node: idOf(g) });
+      fill(y);
+    }
+  }
+}
+
+describe("research that makes each plot's ground clear more smog", () => {
+  test("the ground clears 50 a count, 75 with Clean ground known and 100 with Cleaner ground too, from the tables; each redwood 20 more", () => {
+    expect([F.START.ground, ...GROUNDS, F.SMOG.redwood]).toEqual([50, 50, 75, 100, 20]);
+    // Tier 7 open, so that both may be studied, and neither known.
+    const y = forget(F.create({ land: bareLand(30, 12, [], [25, 5]), tier: 7, seed: 1 }), CLEAN_GROUND);
+    const clears = (): number[] => [0, 1, 2, 3].map((trees) => F.clearsAt(y, trees));
+    expect(clears()).toEqual([50, 70, 90, 110]);
+    learn(y, CLEAN);
+    expect([y.open.ground, clears()]).toEqual([GROUNDS[1], [75, 95, 115, 135]]);
+    learn(y, CLEANER);
+    expect([y.open.ground, clears()]).toEqual([GROUNDS[2], [100, 120, 140, 160]]);
+  });
+
+  test("a plot whose machines make 400 a minute rises by 100 a minute without it, and holds with Clean ground known", () => {
+    const levels = [false, true].map((known) => {
+      const y = workings();
+      // Its redwood felled, so that its ground alone clears it: 300 a minute, or 450.
+      fellWorkings(y);
+      if (known) learn(y, CLEAN);
+      const at = breakers(y, 2);
+      while (y.tick % 100 !== 0) run(y, at, 1);
+      expect(F.madeOn(y, WORKINGS)).toBe(400);
+      run(y, at, 3000);
+      return level(y);
+    });
+    // 5 minutes: 2,000 made against 1,500 cleared without it, and against 2,250 with it.
+    expect([Math.abs((levels[0] ?? 0) - 500) <= 10, levels[1]]).toEqual([true, 0]);
+  });
+
+  test("a plot over what its ground now clears is not changed at once: it falls at the new rate from the next count", () => {
+    const y = workings();
+    while (y.tick % 100 !== 50) F.step(y);
+    F.setLevel(y, WORKINGS, 2000);
+    // Counted without it: the ground's 50 and its redwood's 20.
+    while (y.tick % 100 !== 1) F.step(y);
+    expect(level(y)).toBe(1930);
+    while (y.tick % 100 !== 50) F.step(y);
+    learn(y, CLEAN);
+    expect([y.open.ground, level(y), y.smog.pace[WORKINGS]]).toEqual([GROUNDS[1], 1930, 4 - F.stepOf(1930)]);
+    // From the next count on, 75 and 20 a count.
+    while (y.tick % 100 !== 1) F.step(y);
+    expect(level(y)).toBe(1835);
+    for (let t = 0; t < 100; t++) F.step(y);
+    expect(level(y)).toBe(1740);
+  });
+
+  test("what is open says it only once the research is known, keeps it past the next tier's opening and a launch, and it is never kept", () => {
+    // Not to be studied in tier 5; in tier 6 once what it needs is known.
+    expect(F.ready(F.create({ seed: 1, tier: 5 }).open, CLEAN)).toBe(false);
+    const y = F.create({ seed: 1, tier: 6 });
+    for (const n of F.GOALS[CLEAN]?.needs ?? []) learn(y, n);
+    must(y, { do: "study", research: idOf(CLEAN) });
+    const want = F.GOALS[CLEAN]?.want ?? F.counts();
+    for (const f of F.FOLIOS) F.giveGoal(y, CLEAN, f, (want[f] ?? 0) - (f === SPARK ? 1 : 0));
+    // Given all but one folio, it is not known, and the ground clears what it did.
+    expect([y.line[0], y.open.done[CLEAN], y.open.ground]).toEqual([CLEAN, 0, GROUNDS[0]]);
+    F.giveGoal(y, CLEAN, SPARK, 1);
+    expect([y.open.done[CLEAN], y.open.ground]).toEqual([1, GROUNDS[1]]);
+    // Kept as the goal's id among those done, and nothing else: read back, it is worked out again.
+    const text = F.encode(y);
+    expect(text).not.toContain('"ground"');
+    const back = F.decode(text);
+    expect([back?.open.ground, back && F.check(back)]).toEqual([GROUNDS[1], F.check(y)]);
+    // The check reads none of what is open.
+    const check = F.check(y);
+    Object.assign(y.open, { ground: 999 });
+    expect(F.check(y)).toBe(check);
+    F.reopen(y);
+    throughTier(y, 6);
+    expect([y.open.tier, y.open.ground]).toEqual([7, GROUNDS[1]]);
+    // A yard of tier 8 knows both; a launch leaves what is open as it was.
+    const pad = bareYard(32, 30, [27, 25]);
+    const at = rocketPad(pad);
+    pylons(pad);
+    fillPad(pad, at, THREE, F.rocketSet(pad.set[at] ?? F.NONE)?.cells ?? 0);
+    expect(pad.open.ground).toBe(GROUNDS[2]);
+    F.step(pad);
+    expect([pad.launches.ever[0], pad.open.ground]).toEqual([1, GROUNDS[2]]);
+  });
+
+  test("every card says what the yard's ground clears now: 300 a minute, 450 and 600, and points to the next step once it may be studied", () => {
+    const y = workings(7);
+    const STAR = F.goal("starfolio");
+    const said = (): string[] => [
+      F.smogLine(y, WORKINGS),
+      F.clearsLine(y, WORKINGS),
+      F.smogHint(y.open),
+      F.smogBalance(y, WORKINGS),
+      F.smogAdvice(y.open),
+    ];
+    const steps: [number, string][] = [];
+    // Cleaner ground needs the Star folio as well as Clean ground: named only once both are known.
+    for (const [g, next] of [
+      [null, "Clean ground"],
+      [CLEAN, null],
+      [STAR, "Cleaner ground"],
+      [CLEANER, null],
+    ] as const) {
+      if (g !== null) learn(y, g);
+      const ground = F.groundRate(y.open);
+      steps.push([ground, named(y.open)]);
+      expect(F.smogClearsRate(y, WORKINGS)).toBe(ground + 120);
+      expect(said()).toEqual([
+        expect.stringContaining(`Cleared ${ground + 120} /min: the ground ${ground}, 1 redwood 120.`),
+        `Clears ${ground + 120} smog /min: the ground ${ground}, 1 redwood 120.`,
+        expect.stringContaining(`Ground clears ${ground} /min and each redwood clears 120 /min.`),
+        expect.stringContaining(`clearing ${ground + 120} /min).`),
+        next === null
+          ? expect.not.stringContaining("in Research")
+          : expect.stringContaining(` ${next}, in Research, makes each plot clear more smog.`),
+      ]);
+    }
+    expect(steps).toEqual([
+      [300, "Clean ground"],
+      [450, "none"],
+      [450, "Cleaner ground"],
+      [600, "none"],
+    ]);
+    // Not named in tier 5, where it may not be studied; in tier 6 only once the still is known; and
+    // once it is known there, nothing: Cleaner ground's tier is not open.
+    const six = workings();
+    const seen = [named(F.create({ seed: 1, tier: 5 }).open), named(six.open)];
+    learn(six, F.goal("still"));
+    seen.push(named(six.open));
+    learn(six, CLEAN);
+    seen.push(named(six.open));
+    expect(seen).toEqual(["none", "none", "Clean ground", "none"]);
+    expect(F.smogAdvice(six.open)).not.toContain("Research");
+    // The research says what it does, as its unlock does.
+    for (const [g, says] of [
+      [CLEAN, "Each plot clears 450 smog /min by itself, up from 300."],
+      [CLEANER, "Each plot clears 600 smog /min by itself, up from 450."],
+    ] as const) {
+      expect(F.unlockedBy(g).map((u) => u.says)).toEqual([says]);
+      expect(F.RESEARCH.find((r) => r.id === idOf(g))?.what).toBe(says);
+    }
+  });
+
+  test("a yard that comes to know Clean ground while Leaf tends it and the page runs it on gives one check all the way", () => {
+    const start = smoggy();
+    F.setLevel(start, 0, 1500);
+    for (const n of F.GOALS[CLEAN]?.needs ?? []) learn(start, n);
+    must(start, { do: "study", research: idOf(CLEAN) });
+    const want = F.GOALS[CLEAN]?.want ?? F.counts();
+    for (const f of F.FOLIOS) F.giveGoal(start, CLEAN, f, (want[f] ?? 0) - (f === SPARK ? 1 : 0));
+    // A Study holding the last folio, which it works on and puts toward the research some ticks in.
+    must(start, { do: "build", kind: "study", x: 12, y: 8, dir: 0 });
+    const desk = F.at(start, 12, 8);
+    F.put(start.holders, F.holderOf(start, desk), SPARK);
+    expect([F.litAt(start, desk), start.open.ground]).toEqual([true, GROUNDS[0]]);
+    start.history = [];
+    const { leaf, page } = bothCopies(
+      start,
+      Array.from({ length: 30 }, (_, m) => (m + 1) * MINUTE_MS),
+    );
+    expect([leaf.open.ground, page.open.ground, leaf.open.done[CLEAN]]).toEqual([GROUNDS[1], GROUNDS[1], 1]);
   });
 });

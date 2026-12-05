@@ -6,6 +6,7 @@ import { GRADE_4_RESEARCH } from "./grade4.ts";
 import type { Wants } from "./items.ts";
 import { LINE_RESEARCH } from "./lines.ts";
 import type { Unlocks } from "./nodes.ts";
+import { SMOG_RESEARCH } from "./smog.ts";
 import { TIER_7_RESEARCH } from "./tier7.ts";
 import { TIER_8_LATE_RESEARCH, TIER_8_RESEARCH } from "./tier8.ts";
 
@@ -434,6 +435,8 @@ export const RESEARCH: readonly ResearchInfo[] = [
   ...GRADE_4_RESEARCH,
   // Per-tier line grades (`lines.ts`).
   ...LINE_RESEARCH,
-  // Tier 8's late research (`tier8.ts`), last of all so that no goal's number moves.
+  // Tier 8's late research (`tier8.ts`), after the rest so that no goal's number moves.
   ...TIER_8_LATE_RESEARCH,
+  // Ground that clears more smog on every plot (`smog.ts`), after that for the same reason.
+  ...SMOG_RESEARCH,
 ];

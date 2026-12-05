@@ -36,7 +36,6 @@ import {
   isRaw,
   type Item,
   type Kind,
-  kind as kindId,
   kindsMaking,
   LEFT,
   LINE,
@@ -66,6 +65,7 @@ import {
   SMOG_OF,
   smogAdvice,
   smogBalance,
+  smogHint,
   smogLine,
   smogRate,
   smogSources,
@@ -186,6 +186,7 @@ function machinePrint(k: Kind, grade = 1, span = 0): MachinePrint {
     // What it does a minute is its pace, on the card itself (`paceOf`).
     numbers: [],
     stops: MOST[k] === "stops" ? [stops(w), w.open.stops] : null,
+    smogHint: smogHint(w.open),
   };
 }
 
@@ -303,8 +304,6 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   };
 }
 
-const POWERHOUSE = kindId("powerhouse");
-const cleanerFuelOpen = (): boolean => locked(S.world.open, { build: POWERHOUSE }) === null;
 const isDirtyKind = (k: Kind): boolean => (SMOG_OF[k] ?? 0) > 0 || (BURNS[k]?.fuels.some((f) => f.smog > 0) ?? false);
 
 /** For a dirty piece across more than one plot, each plot its smog goes to and its share a minute (`smogSplit`); none for one on one plot. */
@@ -335,7 +334,7 @@ function standingSmogAt(i: number, k: Kind): StandingSmog | null {
     makes: dirty ? perMinute(smogRate(w, i)) : null,
     split: dirty ? splitAt(w, i) : [],
     balance: slowed ? smogBalance(w, p) : null,
-    advice: slowed ? smogAdvice(cleanerFuelOpen()) : null,
+    advice: slowed ? smogAdvice(w.open) : null,
   };
 }
 
@@ -382,7 +381,7 @@ function smogDetailAt(n: number, owned: boolean): PlotSmogDetail | null {
   if (!owned || !isSpark(w)) return null;
   return {
     steps: smogStepsLine(),
-    advice: smogAdvice(cleanerFuelOpen()),
+    advice: smogAdvice(w.open),
     sources: smogSources(w, n).map((s) => ({
       kind: s.kind,
       count: s.count,
@@ -488,7 +487,7 @@ function orderPrint(id: string): NodePrint | OrderPrint | null {
   };
 }
 
-const NUMBERED = ["stops", "crate", "reach", "depot", "span", "away", "hooks", "range"] as const;
+const NUMBERED = ["stops", "crate", "reach", "depot", "span", "ground", "away", "hooks", "range"] as const;
 /** The unlocks that are one thing or none: the board, a splitter's flags and its ways in, felling, wide mouths, the order clerk's hand-over. */
 const FLAGGED = ["board", "first", "ins", "felling", "mouths", "autohand"] as const;
 

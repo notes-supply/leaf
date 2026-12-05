@@ -9,7 +9,8 @@
  * for the most it must give of any one of its things for that goal, each thing's summed over every
  * line that wants it; the rest of the mix leaves the plot (sold, cracked or burned elsewhere). The
  * plot is counted every 100 ticks by the rules' own numbers (`SMOG`, `stepOf`, `shareAt`), with the
- * redwoods that stand on it.
+ * redwoods that stand on it and the ground clearing what the research known by the tier's opening lets
+ * it (`clearsAt`).
  */
 import * as F from "../src/index.ts";
 
@@ -73,7 +74,8 @@ export function smogFigure(
   if (!at) return null;
   const y = F.create({ tier });
   const plot = F.plot(at.plot);
-  const clears = F.clearsAt(F.standingOn(y, plot));
+  // What the ground clears is what the research of the tiers below has raised it to (`Open.ground`).
+  const clears = F.clearsAt(y, F.standingOn(y, plot));
   const study = linesSmog(folios.map((k) => [k, rate]));
   const building = nodes.map((g) => {
     const want = F.GOALS[g]?.want ?? F.counts();

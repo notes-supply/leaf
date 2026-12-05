@@ -118,9 +118,11 @@ export { clearsAt, countSmog, setLevel, shareAt, smogPace, standingOn, stepOf } 
 export {
   clearsLine,
   dirtyAt,
+  groundRate,
   machineSmogRate,
   madeInto,
   madeOn,
+  nextCleaning,
   redwoodClears,
   shareOn,
   type SmogSource,

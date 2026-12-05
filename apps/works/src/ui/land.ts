@@ -3,15 +3,7 @@
  * the yard's own land can be felled), and a plot, with what lies in its ground and whether it is for
  * sale. A part of the yard's cards (`cards.ts`).
  */
-import {
-  type Item,
-  type Kind,
-  KIND_INFO,
-  machineSmogRate,
-  type Plot,
-  RISE_LINE,
-  smogHint,
-} from "@sequoia-leaf/factory";
+import { type Item, type Kind, KIND_INFO, machineSmogRate, type Plot, RISE_LINE } from "@sequoia-leaf/factory";
 import {
   type Action,
   type Block,
@@ -251,11 +243,18 @@ const smogSourceRows = (p: PlotPrint): Row[] =>
       ]
     : [];
 
-/** Appends a machine's pace and (for unlocked smoky kinds) its flat-out smog stat to a kind card's stats. */
-export function machineRates(stats: Stat[], k: Kind, grade: number, pace: Stat | null, open = true): void {
+/** Appends a machine's pace and (for unlocked smoky kinds) its flat-out smog stat, explained by `hint` (its print's `smogHint`), to a kind card's stats. */
+export function machineRates(
+  stats: Stat[],
+  k: Kind,
+  grade: number,
+  pace: Stat | null,
+  open: boolean,
+  hint: string,
+): void {
   if (pace) stats.push(pace);
   const rate = open ? machineSmogRate(k, grade) : 0;
-  if (rate > 0) stats.push({ label: "Smog", value: perMinute(rate), hint: smogHint() });
+  if (rate > 0) stats.push({ label: "Smog", value: perMinute(rate), hint });
 }
 
 /** Replaces or appends the live Smog stat on a standing piece, linking straight to its plot card. */

@@ -58,17 +58,23 @@ export function paidFor(g: F.Goal): number {
   return n;
 }
 
+/** The research that makes each plot's ground clear more smog (`content/smog.ts`): a yard made at a later tier knows it. */
+export const CLEAN_GROUND: ReadonlySet<F.Goal> = new Set(["cleanground", "cleanerground"].map((id) => F.goal(id)));
 /** The goals past what the last Leaf of version 10 knew that a yard made at a later tier knows. */
-const LATER_KNOWN: ReadonlySet<F.Goal> = new Set(
-  ["longreach", "longerreach", "rollers", "gearedlines", "woundlines", "tarlines", "launchlines"].map((id) =>
+const LATER_KNOWN: ReadonlySet<F.Goal> = new Set([
+  ...["longreach", "longerreach", "rollers", "gearedlines", "woundlines", "tarlines", "launchlines"].map((id) =>
     F.goal(id),
   ),
-);
-/** A copy of a yard as it was before reach was research: Long reach and Longer reach forgotten, so it names nothing past version 10. */
-export function beforeReach(was: F.Yard): F.Yard {
-  const y = structuredClone(was);
-  y.done = y.done.filter((g) => !LATER_KNOWN.has(g));
+  ...CLEAN_GROUND,
+]);
+
+/** A yard as it would be had it not done some goals that nothing it has done needs: each forgotten, and what is open worked out again. */
+export function forget(y: F.Yard, goals: ReadonlySet<F.Goal>): F.Yard {
+  y.done = y.done.filter((g) => !goals.has(g));
   y.told = Math.min(y.told, y.done.length);
   F.reopen(y);
   return y;
 }
+
+/** A copy of a yard as it was before reach was research: Long reach and Longer reach forgotten, so it names nothing past version 10. */
+export const beforeReach = (was: F.Yard): F.Yard => forget(structuredClone(was), LATER_KNOWN);

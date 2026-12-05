@@ -14,10 +14,12 @@ import {
   type Unlock,
 } from "@sequoia-leaf/factory";
 import type { Description } from "@sequoia-leaf/kit/card.ts";
+import { INK } from "@sequoia-leaf/kit/palette.ts";
+import { outlined } from "@sequoia-leaf/kit/pix.ts";
 
 import type { Art } from "../art/index.ts";
 import { FLAG_AT } from "../art/machines.ts";
-import { stump } from "../art/nature.ts";
+import { fern, stump } from "../art/nature.ts";
 import { yardIcon } from "./parts.ts";
 
 /** The unlocks shown as a perk that are not a number: blueprints, and each that is one thing or none. */
@@ -32,6 +34,8 @@ export const PERK_ART: Readonly<Record<Numbered | Flag, (art: Art) => HTMLCanvas
   reach: (art) => art.m.pylon[1]?.[2]?.c ?? art.icon(PYLON),
   depot: (art) => art.m.fly[0] ?? art.icon(kindOf("depot")),
   span: (art) => art.icon(TUNNEL),
+  // The ground that clears smog: a fern on clean ground.
+  ground: () => outlined(fern(6, 321).c, INK),
   away: () => yardIcon("moon"),
   hooks: () => yardIcon("orders"),
   range: () => yardIcon("map"),

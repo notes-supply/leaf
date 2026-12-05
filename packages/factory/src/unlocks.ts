@@ -13,6 +13,7 @@ import { FELLING, type PlotName, PLOTS, RISE } from "./content/plots.ts";
 import { TIERS } from "./content/tiers.ts";
 import { LAND, rises } from "./land.ts";
 import { carried, makes } from "./planner.ts";
+import { groundRate } from "./smogwords.ts";
 import {
   ALL_KINDS,
   DOES,
@@ -43,7 +44,7 @@ export const numeral = (grade: number): string =>
   ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"][grade] ?? String(grade);
 
 /** The numbers an unlock may raise, by what each is of. */
-export type Numbered = "stops" | "crate" | "reach" | "depot" | "span" | "away" | "hooks" | "range";
+export type Numbered = "stops" | "crate" | "reach" | "depot" | "span" | "ground" | "away" | "hooks" | "range";
 
 /** What every unlock has: what it is called, and the sentence that says what it is. */
 interface Said {
@@ -212,6 +213,14 @@ function number(of: Numbered, to: number): Unlock {
           amount: `${num(to)} tile${s(to)}`,
           says: `A tunnel runs under up to ${num(to)} tile${s(to)}${upFrom(was)}.`,
         };
+      case "ground": {
+        const now = groundRate({ ground: to });
+        return {
+          name: "Each plot clears",
+          amount: perMinute(now, "smog"),
+          says: `Each plot clears ${perMinute(now, "smog")} by itself${upFrom(groundRate({ ground: was }))}.`,
+        };
+      }
       case "away":
         return {
           name: "The yard runs unwatched",
@@ -239,7 +248,7 @@ function number(of: Numbered, to: number): Unlock {
 
 /** The kind a number belongs to: unlocked with its kind, and with nothing before it, the number is part of the kind. */
 const ofKind = (of: Numbered): Kind | undefined => ALL_KINDS.find((k) => OWNS[k]?.includes(of));
-const NUMBERED: readonly Numbered[] = ["stops", "crate", "reach", "depot", "span", "away", "hooks", "range"];
+const NUMBERED: readonly Numbered[] = ["stops", "crate", "reach", "depot", "span", "ground", "away", "hooks", "range"];
 
 /** The line of blueprints an unlock gives: how many, of how many pieces each, in a box of so many tiles where it says. */
 function blueprintsLine(b: NonNullable<Unlocks["blueprints"]>): Unlock {

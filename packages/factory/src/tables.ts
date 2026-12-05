@@ -536,6 +536,8 @@ export interface Open {
   readonly reach: number;
   readonly depot: number;
   readonly span: number;
+  /** What each plot's ground clears of smog at a count. */
+  readonly ground: number;
   /** The ticks the yard runs after its owner's last command. */
   readonly away: number;
   readonly hooks: number;
@@ -603,6 +605,7 @@ export function openOf(goals: readonly Goal[]): Open {
     reach: top((u) => u.reach),
     depot: top((u) => u.depot),
     span: top((u) => u.span),
+    ground: top((u) => u.ground),
     away: top((u) => u.away) * 36_000,
     hooks: top((u) => u.hooks),
     board: unlocks.some((u) => u.board === true),

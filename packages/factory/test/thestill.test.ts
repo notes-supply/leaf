@@ -10,6 +10,7 @@ import { describe, expect, test } from "bun:test";
 import type { Ctx } from "@sequoia-leaf/core";
 
 import * as F from "../src/index.ts";
+import { CLEAN_GROUND, forget } from "./goals.ts";
 import { bareLand } from "./land.ts";
 import { give, must } from "./yards.ts";
 
@@ -50,6 +51,8 @@ const HOURS: readonly (readonly [string, number])[] = [
   ["still2", 11],
   ["still3", 39],
   ["deeperculvert", 11],
+  // Ground that clears more smog, in the same measure: the dearest research of the tier but the third stills.
+  ["cleanground", 15.6],
 ];
 
 /** A bare yard with all of tier 6 known (stills and crackers to grade III), the depot's middle at (33, 6), pylons along row 10. */
@@ -515,7 +518,8 @@ const MINUTE_MS = 60_000;
  * a cracker, its creosote and spirit into a powerhouse; the bottom one's into shut crates.
  */
 function working(): F.Yard {
-  const y = yard();
+  // Its ground as a yard's that has not studied Clean ground, so that two stills III smog it.
+  const y = forget(yard(), CLEAN_GROUND);
   for (const [x, z] of [
     [2, 4],
     [9, 3],
