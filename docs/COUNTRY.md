@@ -306,7 +306,8 @@ each run. Neither prints a name; yards are named by the first 8 characters of an
 
 - **Unchanged.** For every rules change of section 7: each yard is read by the old code and by the
   new, run for an hour of ticks by both, and written. The check number, the till, the goals and
-  the stored text are equal.
+  the stored text are equal. It is `packages/factory/review/against.ts <ref> <folder>`; the yard is
+  woken by the page's chore (`collect`) and run with Leaf's clock fixed at the yard's own moment.
 - **Placed.** Each yard is run for an hour on the guild land, and placed on a site and run for the
   same hour. At every tile of the stamp the two hold the same piece and items; till, Coins changes,
   goals, orders, smog on every legacy plot and research are equal.

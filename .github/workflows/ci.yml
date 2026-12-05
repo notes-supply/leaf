@@ -32,13 +32,14 @@ jobs:
       - name: Decide what to check
         id: changed
         run: |
-          if [ -n "$ACT" ]; then printf '%s=true\n' code infra contract | tee -a "$GITHUB_OUTPUT"; exit; fi
+          if [ -n "$ACT" ]; then printf '%s=true\n' code infra contract rules | tee -a "$GITHUB_OUTPUT"; exit; fi
           files=$(git diff --name-only HEAD^1 HEAD)
           has() { grep -q "$@" <<< "$files" && echo true || echo false; }
           tee -a "$GITHUB_OUTPUT" <<EOF
           code=$(has -vE '\.md$|^infra/|^\.github/workflows/infra\.yml$')
           infra=$(has -E '^(infra/|mise\.toml$|\.github/workflows/ci\.yml$)')
           contract=$(has -E '^(contracts/leaf-api-v1\.json|\.github/workflows/ci\.yml)$')
+          rules=$(has -E '^(packages/(factory|core)/.*\.ts|bun\.lock|\.github/workflows/ci\.yml)$')
           EOF
       # The image builds while the checks below run, and the last step starts it. It keeps Docker's
       # media types, without which podman drops its health check, and so has no provenance, which
@@ -91,6 +92,12 @@ jobs:
       - name: Test
         if: *code
         run: bun run test
+      # The Works' staged, written and frozen yards, each read, woken, run an hour and written by the
+      # base's rules and by the pull request's, compared field by field (packages/factory/review/exact.ts).
+      - name: The Works' rules leave every yard as it was
+        if: ${{ !cancelled() && steps.changed.outputs.code == 'true' && steps.changed.outputs.rules == 'true' }}
+        working-directory: packages/factory
+        run: bun review/against.ts "$(if [ -n "$ACT" ]; then git merge-base HEAD origin/main; else echo HEAD^1; fi)" --ours
       # Who imports whom, and what is copied between workspaces, held to their baselines; then how
       # much each page and the API reach, which fails nothing.
       - name: Imports and copies

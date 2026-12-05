@@ -34,6 +34,7 @@ page (`apps/works`) holds a copy and draws it; the town reads its standing's wor
 | how long the slice takes a player                                            | `pace.ts` (its settings), then `pace/`                                           |
 | what it costs                                                                | `bench.ts`, and `test/budgets.test.ts` for the budgets                           |
 | that a change to the tick leaves every yard as it was, to the bit            | `test/replays.ts` (`bun test/replays.ts --write` writes the record again)        |
+| that the rules at a git ref and now do the same to every yard of a folder    | `review/exact.ts` (what is compared), then `review/against.ts`                   |
 | things that do not keep (tier 8): the beat, the charger, the launch pad      | `src/beat.ts`, `src/launch.ts`, `src/kinds/charger.ts`, `src/kinds/launchpad.ts` |
 | the yard's launches and levels: kept, read back and checked                  | `src/launches.ts`                                                                |
 | smog: made, split across plots, counted, slowing; how a card says it         | `src/smog.ts`, `src/smogsplit.ts`, `src/smogwords.ts`; numbers `content/smog.ts` |
@@ -45,6 +46,8 @@ bun bench.ts --hours   # ms of work an hour of the yard's time for each staged y
 bun bench.ts --hours --lines   # lines that never wait alone: three of 41 belts from full crates into the depot
 bun plan.ts    # the planner's table for every thing the slice can make
 bun pace.ts    # tiers 0 to 3 played as a careful player would, and how long each goal took (about 3 seconds)
+bun review/against.ts origin/main <folder>   # each yard there run an hour by main's rules and these: any difference
+bun review/against.ts origin/main --ours     # the same over the staged, written and frozen yards, as CI runs it
 ```
 
 ## Kinds of piece

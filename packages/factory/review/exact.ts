@@ -1,0 +1,212 @@
+/**
+ * Proof that a change to the rules changed nothing a yard does (`docs/COUNTRY.md`, section 9): every
+ * yard in a folder is read, woken, run on for an hour and written back, by the rules checked out
+ * beside this file, and what it came to is written down as one line; two such recordings are then
+ * compared field by field.
+ *
+ *     bun review/exact.ts record <folder> > a.txt    a line for each yard in the folder
+ *     bun review/exact.ts compare a.txt b.txt        each difference by yard and field; exits 1 on any
+ *
+ * `review/against.ts` does both for the rules at a git ref and the working tree's, in one command.
+ * This file imports nothing but the rules' own index, through `FACTORY` (the game as Leaf plays it),
+ * so the same file records with any version of the rules it is copied beside.
+ *
+ * A yard is a file holding its stored text, or a stored row (`{ "text": ... }`), named for it: a real
+ * yard by the first 8 characters of its owner's id. Its line holds what the yard came to and never its
+ * text: the check number read and after the hour, its tick, till and earnings, the Coins the command
+ * moved, the goals done, the orders on the board, the smog on each plot, and a SHA-256 of the text it
+ * is written back as. A yard the rules do not read has a line saying so.
+ *
+ * Each yard is run as Leaf would run it the moment its owner came back, with Leaf's clock fixed at the
+ * moment the yard's tick stands for (its `at`), so nothing depends on when the check is run:
+ * `advance`, then the page's once-a-minute chore, `collect`, which every yard may do and which wakes
+ * a yard that stands still (`seen`), then `advance` again, an hour (36,000 ticks) on.
+ *
+ * Only one kind of check is written now, `unchanged`: the same yard by two versions of the rules.
+ * A check is what it records of a yard (`line`) and how it compares two lines of a yard (`differ`),
+ * so the check of a yard placed on other land, compared tile by tile through a mapping of tiles, is
+ * another `Check` beside it.
+ */
+import { readdirSync, readFileSync } from "node:fs";
+import { basename, join } from "node:path";
+
+import type { Ctx } from "@sequoia-leaf/core";
+
+import * as F from "../src/index.ts";
+
+/** An hour of the yard's time. */
+export const TICKS = 36_000;
+
+/** One yard's line, by field. `yard` names it. */
+export type Line = Readonly<Record<string, unknown>> & { readonly yard: string };
+
+/** A field in which two lines of one yard differ, with each side as JSON. */
+export interface Difference {
+  readonly yard: string;
+  readonly field: string;
+  readonly a: string;
+  readonly b: string;
+}
+
+/** A kind of check: what it records of a yard, and each field two lines of one yard differ in. */
+export interface Check {
+  readonly name: string;
+  readonly line: (yard: string, text: string) => Line;
+  readonly differ: (a: Line, b: Line) => Difference[];
+}
+
+const ctxAt = (now: number): Ctx => ({
+  now,
+  player: { id: "00000000-0000-4000-8000-0000000e7ac7", guest: false },
+  seed: 1,
+  room: 1e12,
+  awards: [],
+  postcards: {},
+});
+
+type Rec = Record<string, unknown>;
+const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** A yard's stored text, from a file of the text or of a stored row. */
+export function yardText(file: string): string {
+  const text = readFileSync(file, "utf8");
+  const raw: unknown = JSON.parse(text);
+  return isRec(raw) && !("v" in raw) && typeof raw.text === "string" ? raw.text : text;
+}
+
+/** The yards of a folder, in name order: each file's name without its extension, and its text. */
+export const yardsIn = (folder: string): { yard: string; file: string }[] =>
+  readdirSync(folder)
+    .filter((f) => f.endsWith(".json") || f.endsWith(".txt"))
+    .toSorted()
+    .map((f) => ({ yard: basename(f).replace(/\.(json|txt)$/, ""), file: join(folder, f) }));
+
+const sha256 = (text: string): string => new Bun.CryptoHasher("sha256").update(text).digest("hex");
+
+/** A yard read, woken by the chore, run on an hour, and written back; what it came to. */
+function unchangedLine(yard: string, text: string): Line {
+  let y = F.FACTORY.decode(text);
+  if (!y) return { yard, read: null };
+  const start = ctxAt(y.at);
+  const from = y.tick;
+  const read = F.FACTORY.answer?.(y, start).check ?? null;
+  y = F.FACTORY.advance(y, start);
+  const c = F.FACTORY.command({ do: "collect", tick: y.tick, id: "exact" });
+  if (!c) throw new Error("the wire does not read a collect");
+  const done = F.FACTORY.apply(y, c, start);
+  if ("refused" in done) return { yard, read, refused: done.refused };
+  const end = ctxAt(y.at + (TICKS + F.LEAD) * F.TICK_MS);
+  y = F.FACTORY.advance(done.state, end);
+  const kept = F.FACTORY.encode(y);
+  const rec: unknown = JSON.parse(kept);
+  const at = (k: string): unknown => (isRec(rec) ? (rec[k] ?? null) : null);
+  return {
+    yard,
+    read,
+    check: F.FACTORY.answer?.(y, end).check ?? null,
+    ran: y.tick - from,
+    tick: at("tick"),
+    till: at("till"),
+    sold: at("sold"),
+    paid: at("paid"),
+    coins: (done.coins ?? []).map((m) => [m.amount, m.reason, m.key, m.free === true]),
+    done: at("done"),
+    board: at("board"),
+    smog: at("smog"),
+    text: sha256(kept),
+  };
+}
+
+const json = (v: unknown): string => JSON.stringify(v) ?? "undefined";
+
+/** Each field of either line whose values are not the same. */
+function fieldsApart(a: Line, b: Line): Difference[] {
+  const fields = [...new Set([...Object.keys(a), ...Object.keys(b)])];
+  return fields.flatMap((field) => {
+    const [x, z] = [json(a[field]), json(b[field])];
+    return x === z ? [] : [{ yard: a.yard, field, a: x, b: z }];
+  });
+}
+
+/** The same yard by two versions of the rules: every field the same. */
+export const UNCHANGED: Check = { name: "unchanged", line: unchangedLine, differ: fieldsApart };
+export const CHECKS: readonly Check[] = [UNCHANGED];
+
+/** A recording as text: the check's name, then a line of JSON a yard. */
+export const recording = (check: Check, lines: readonly Line[]): string =>
+  [`# ${check.name} ${TICKS}`, ...lines.map((l) => JSON.stringify(l))].join("\n") + "\n";
+
+/** A recording read back: its check and its lines by yard. */
+export function readRecording(text: string): { check: Check; lines: Map<string, Line> } {
+  const [head = "", ...rest] = text.split("\n").filter((l) => l !== "");
+  const [, name, ticks] = head.split(" ");
+  const check = CHECKS.find((c) => c.name === name);
+  if (!check || Number(ticks) !== TICKS) throw new Error(`not a recording of a check this file knows: ${head}`);
+  const lines = new Map<string, Line>();
+  for (const l of rest) {
+    const v: unknown = JSON.parse(l);
+    if (!isRec(v) || typeof v.yard !== "string") throw new Error(`not a yard's line: ${l.slice(0, 80)}`);
+    lines.set(v.yard, { ...v, yard: v.yard });
+  }
+  return { check, lines };
+}
+
+/** Every difference between two recordings, by yard: a yard in one alone is one too. */
+export function compare(a: string, b: string): Difference[] {
+  const [x, z] = [readRecording(a), readRecording(b)];
+  if (x.check !== z.check) throw new Error(`a recording of ${x.check.name} against one of ${z.check.name}`);
+  const yards = [...new Set([...x.lines.keys(), ...z.lines.keys()])].toSorted();
+  return yards.flatMap((yard) => {
+    const [l, r] = [x.lines.get(yard), z.lines.get(yard)];
+    if (!l || !r) return [{ yard, field: "(yard)", a: l ? "there" : "missing", b: r ? "there" : "missing" }];
+    return x.check.differ(l, r);
+  });
+}
+
+const cut = (s: string): string => (s.length > 160 ? `${s.slice(0, 157)}...` : s);
+export const inWords = (d: Difference): string => `${d.yard} ${d.field}: ${cut(d.a)} | ${cut(d.b)}`;
+
+/** One yard's line, made in a process of its own. */
+async function lineApart(yard: string, file: string): Promise<Line> {
+  const run = Bun.spawn([process.execPath, import.meta.path, "one", yard, file], { stdout: "pipe" });
+  const [out, code] = await Promise.all([new Response(run.stdout).text(), run.exited]);
+  const v: unknown = code === 0 ? JSON.parse(out) : null;
+  if (!isRec(v)) throw new Error(`${yard} stopped the check (exit ${code})`);
+  return { ...v, yard };
+}
+
+/** Runs the check on each yard of a folder, `jobs` at a time; the lines in the folder's order. */
+async function record(folder: string, jobs: number): Promise<Line[]> {
+  const yards = yardsIn(folder);
+  const lines: Line[] = [];
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    const k = next++;
+    const one = yards[k];
+    if (!one) return;
+    lines[k] = await lineApart(one.yard, one.file);
+    return worker();
+  };
+  await Promise.all(Array.from({ length: Math.min(jobs, yards.length) }, worker));
+  return lines;
+}
+
+const JOBS = Math.max(1, Math.min(16, navigator.hardwareConcurrency - 1));
+
+if (import.meta.main) {
+  const [how, x = "", z = ""] = process.argv.slice(2);
+  if (how === "one") {
+    process.stdout.write(JSON.stringify(UNCHANGED.line(x, yardText(z))));
+  } else if (how === "record" && x) {
+    process.stdout.write(recording(UNCHANGED, await record(x, JOBS)));
+  } else if (how === "compare" && x && z) {
+    const apart = compare(readFileSync(x, "utf8"), readFileSync(z, "utf8"));
+    for (const d of apart) console.log(inWords(d));
+    const yards = readRecording(readFileSync(x, "utf8")).lines.size;
+    console.log(apart.length === 0 ? `${yards} yards, no difference` : `${apart.length} differences`);
+    process.exit(apart.length === 0 ? 0 : 1);
+  } else {
+    console.error("bun review/exact.ts record <folder> | compare <a> <b>");
+    process.exit(2);
+  }
+}
