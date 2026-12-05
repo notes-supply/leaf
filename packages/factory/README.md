@@ -213,7 +213,8 @@ not unlocked is refused with the grade and kind.
 goals, the nodes first. Each wants a tally (things delivered, or folios studied), may need other goals
 done first, and unlocks an `Unlocks`: kinds, grades, recipes, plots for sale, tools, blueprints and
 their size, cart stops, a crate's size, a pylon's reach, the depot's power, a tunnel's span, the hours
-the yard runs unwatched, the board and its hooks. Where two give a number the larger holds. A recipe
+the yard runs unwatched, the board and its hooks, and whether the page may hand orders over by itself.
+Where two give a number the larger holds. A recipe
 nothing unlocks is known from the start; a new yard has `START`.
 
 - **Tiers.** Tier 0 is open from the start; each next tier opens once every lesson and commission of
@@ -254,7 +255,8 @@ a yard back.
 - **Tools.** A command of a tool the yard has not unlocked is refused with the code `locked`: `paint`
   (Paint); `move`, `copy`, `clear`, `placeBlueprint` and a `stand` of two pieces or more (Select);
   `saveBlueprint` (any blueprints); `upgrade` (Upgrading an area, and Select); `saveYard` (A plan of
-  the whole yard, and Select), and a plan of the whole yard put back needs it too. A single piece
+  the whole yard, and Select), and a plan of the whole yard put back needs it too; a `handOver` the
+  page marks as its own (`auto`, the order clerk). A single piece
   (`build`, or a `stand` of one: a removal undone) and a run of belt (`lay`) never are.
 - **A run of belt** (`lay`) is made of legs (`Leg`, in `route.ts`): a belt or a tunnel, its tile and
   way, and its grade; only a tunnel's leg says how far under (`span`: 0 for the tunnel standing there,
@@ -315,9 +317,13 @@ A standing order is sized by the tier reached: 6,000 ticks of work and 3,000 mor
 beyond the first, shared out between one or two things as `fresh` draws them. Only Leaf, holding the
 seed, can draw one. It counts from 50 ticks after it is hung (`starts`): until then the depot gives
 it nothing, it cannot be handed over (`claim`), and the check leaves it out. A hand-over the page
-sends by itself, with its member's switch on, is marked so (`auto: true`; only true or false reads):
-it does to the yard, its till and its log just what one not marked does, and Leaf counts it a chore
-(`FACTORY.chore`), not the member at the keys. No rule hands an order over by itself. A fresh order is hung at
+sends by itself, with its member's switch on, is marked so (`auto: true`; only true or false reads).
+It needs the order clerk (`clerk`, tier 8 research, 200,000 Star folios: `Unlocks.autohand`, asked of
+`locked` as `{ autohand: true }`): without it, Leaf and the page refuse it `locked` and nothing
+changes, whatever the page has kept; one pressed, not marked, never needs it. Done, it does to the
+yard, its till and its log just what one not marked does, and Leaf counts it a chore
+(`FACTORY.chore`), done or refused, not the member at the keys. No rule hands an order over by
+itself, and nothing tells a press from a page that sends unmarked ones by itself. A fresh order is hung at
 the end of the board. What Leaf answers a batch with (`answer`) is the yard's tick, its check, and the
 orders hung in the last minute (`ORDER_TOLD`), counting or not, so that a batch that runs past the tick
 one counts from still tells the page of it. `FACTORY.answer` puts it on the wire (`Short`): Leaf's

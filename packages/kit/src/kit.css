@@ -1835,6 +1835,15 @@ button.k-info-stat:hover .k-label,
 .k-switch:active {
   translate: 0 var(--u);
 }
+/* A switch that cannot be turned yet (`aria-disabled`): dark, and still under the pointer. */
+.k-switch[aria-disabled="true"],
+.k-switch[aria-disabled="true"]:hover {
+  filter: brightness(0.5) saturate(0.4);
+  cursor: default;
+}
+.k-switch[aria-disabled="true"]:active {
+  translate: none;
+}
 
 /* The Keys tab: each line its keys, as caps, what they do, the words of every line in one column, and a reset where the player changed them. */
 .k-settings-key {

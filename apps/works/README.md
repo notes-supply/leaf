@@ -39,7 +39,7 @@ bun test                         # the screen's own questions, the yard on a sta
 | numbers a minute on a card                  | `ui/numbers.ts`                                                                    |
 | lessons and nudges                          | `teach.ts` (`nudge`, and `stepLessons` for when one is taken)                      |
 | moments, walkers, sparks, sounds            | `events.ts`, `actors.ts`, `fx.ts`, `sound.ts`                                      |
-| orders handed over by the page itself       | `auto.ts` (`due`, one at a time), `ui/autohand.ts` (the switch in Orders)          |
+| orders handed over by the page itself       | `auto.ts` (`due`: one at a time, none before the order clerk), `ui/autohand.ts`    |
 | you in your yard: walking, the view, reach  | `figure/you.ts`, `figure/character.ts`, `figure/follow.ts`, `figure/reach.ts`      |
 | the letter, the top bar, notices, panels    | `ui/letter.ts`, `ui/hud.ts`, `ui/notes.ts`, `ui/panels.ts`, `ui/board.ts`          |
 
@@ -91,8 +91,9 @@ bun test                         # the screen's own questions, the yard on a sta
 
 The screen keeps only its own settings in the browser: `works.screen.v1` (the lessons taken, the
 zoom, the grade chosen for each kind, whether plot borders show, whether filled orders are handed
-over by the page itself, and whether belt arrows move, once the player has chosen: `arrows.ts`),
-`works.view.v1` (the yard's sheet's last view),
+over by the page itself (kept as turned, and doing nothing until the yard has studied the order
+clerk, tier 8 research, while `ui/autohand.ts` shows the switch in Orders locked), and whether belt
+arrows move, once the player has chosen: `arrows.ts`), `works.view.v1` (the yard's sheet's last view),
 `works.folds.v1` (what is folded: lists, goal cards, the card in the corner) and `works.card.v1` (a
 card has been pinned from the yard, so the line over the dock stops saying how).
 

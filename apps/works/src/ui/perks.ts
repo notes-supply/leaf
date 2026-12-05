@@ -21,7 +21,7 @@ import { stump } from "../art/nature.ts";
 import { yardIcon } from "./parts.ts";
 
 /** The unlocks shown as a perk that are not a number: blueprints, and each that is one thing or none. */
-const FLAGS = ["blueprints", "board", "first", "ins", "felling", "mouths"] as const;
+const FLAGS = ["blueprints", "board", "first", "ins", "felling", "mouths", "autohand"] as const;
 type Flag = (typeof FLAGS)[number];
 const isFlag = (is: string): is is Flag => FLAGS.some((f) => f === is);
 
@@ -47,6 +47,7 @@ export const PERK_ART: Readonly<Record<Numbered | Flag, (art: Art) => HTMLCanvas
   ins: (art) => art.waysIn,
   felling: () => stump(5, false),
   mouths: (art) => art.icon(TUNNEL),
+  autohand: () => yardIcon("orders"),
 };
 
 /** A number a goal raises, as it will be: the picture of what it changes, and the rules' sentence for it, which says what it was before. */

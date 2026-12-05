@@ -1,0 +1,18 @@
+{
+  "id": "works-auto-hand-over-unlock",
+  "at": "2026-12-05T17:02Z",
+  "title": "The Works: automatic hand-over now needs tier 8 research",
+  "lines": [
+    "Hand over filled orders automatically now needs The order clerk, a tier 8 research that costs 200,000 Star folios.",
+    "Until you study it, the switch is locked and hands nothing over. Pressing Hand over works as always."
+  ],
+  "more": [
+    {
+      "head": "If you had the switch on",
+      "points": [
+        "It stays on, saved on your device. It starts handing orders over again once you study The order clerk.",
+        "Orders it already handed over stay handed over, with their Coins. Nothing is taken back."
+      ]
+    }
+  ]
+}

@@ -4,6 +4,7 @@
 import { expect } from "bun:test";
 
 import * as F from "../src/index.ts";
+import { learn } from "./goals.ts";
 import { rng } from "./random.ts";
 import { buying, delivering, must } from "./yards.ts";
 
@@ -353,6 +354,19 @@ export function clearingFilled(): F.Yard {
 
 export function boardFilled(): F.Yard {
   const y = delivering(5);
+  for (const o of y.board) for (const n of F.ALL_ITEMS) o.filled[n] = o.want[n] ?? 0;
+  return y;
+}
+
+/**
+ * A yard with tier 8 open and every order on its board counting and filled: with the research that
+ * lets the page hand orders over by itself (`clerk`, the order clerk) known by its Studies' folios
+ * (`learn`), or not.
+ */
+export function clerkFilled(clerk: boolean, seed = 31): F.Yard {
+  const y = F.create({ seed, tier: 8 });
+  if (clerk) learn(y, F.goal("clerk"));
+  F.stepTo(y, y.tick + F.ORDER_WAITS);
   for (const o of y.board) for (const n of F.ALL_ITEMS) o.filled[n] = o.want[n] ?? 0;
   return y;
 }

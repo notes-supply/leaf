@@ -34,6 +34,7 @@ import {
   study,
   type Yard,
 } from "@sequoia-leaf/factory";
+import { learn } from "@sequoia-leaf/factory/test/goals.ts";
 import { xy } from "@sequoia-leaf/factory/test/near.ts";
 import { aPage } from "@sequoia-leaf/kit/standin.ts";
 
@@ -53,6 +54,8 @@ const order = (id: number, planks: number): { id: number; full: boolean } => ({ 
 const ids = (list: readonly { id: number }[]): number[] => list.map((s) => s.id);
 /** Why each order on the board cannot be swapped now, as the orders panel prints it. */
 const why = (): (string | null)[] => ordersPrint().orders.map((o) => o.why);
+/** The words in a node, its children's too, as a browser's `textContent` gives them (the stand-in page keeps each node's own). */
+const wordsIn = (n: Node): string => n.textContent || Array.from(n.childNodes, wordsIn).join("");
 
 test("filled orders are first when the list opens, and an order keeps its place until one leaves", () => {
   const open = ids(placed([], [order(1, 0), order(2, 10), order(3, 4), order(4, 10)]));
@@ -119,12 +122,12 @@ describe("a panel is kept by what it prints", () => {
     );
   });
 
-  test("the orders: once there are side orders, a switch hands filled ones over by itself, said with its limit, and kept as pressed", () => {
-    S.world = create({ seed: 3, tier: 4 });
-    expect([ordersPrint().board, ordersPrint().auto]).toEqual([true, false]);
+  test("the orders: once there are side orders and the order clerk is known, a switch hands filled ones over by itself, said with its limit, and kept as pressed", () => {
+    S.world = create({ seed: 3, tier: 9 });
+    expect([ordersPrint().board, ordersPrint().auto, ordersPrint().autoOpen]).toEqual([true, false, true]);
     const page = aPage();
     try {
-      expect(autoHandRows({ board: false, auto: false }, () => undefined)).toEqual([]);
+      expect(autoHandRows({ board: false, auto: false, autoOpen: true }, () => undefined)).toEqual([]);
       let changed = 0;
       const drawn = (): { name: string; on: string | null; line: string; press: () => void } => {
         const [row, line] = autoHandRows(ordersPrint(), () => void changed++);
@@ -148,6 +151,57 @@ describe("a panel is kept by what it prints", () => {
       expect([screen.autoHandOver, ordersPrint().auto, changed, drawn().on]).toEqual([true, true, 1, "true"]);
       drawn().press();
       expect([screen.autoHandOver, ordersPrint().auto, changed]).toEqual([undefined, false, 2]);
+    } finally {
+      setAutoHandOver(false);
+      page.done();
+    }
+  });
+
+  test("the orders: before the order clerk is known, the switch shows locked, as it was left and not to be pressed, with what unlocks it; what was kept for it stays, and works once it is known", () => {
+    const y = create({ seed: 3, tier: 8 });
+    S.world = y;
+    const page = aPage();
+    try {
+      expect(autoHandRows({ board: false, auto: true, autoOpen: false }, () => undefined)).toEqual([]);
+      expect([ordersPrint().board, ordersPrint().auto, ordersPrint().autoOpen]).toEqual([true, false, false]);
+      let changed = 0;
+      const drawn = () => {
+        const [row, line, ...more] = autoHandRows(ordersPrint(), () => void changed++);
+        const press = row?.lastElementChild;
+        if (!row || !line || !press) throw new Error("no switch");
+        expect(more).toEqual([]);
+        return {
+          locked: row.classList.contains("locked"),
+          name: row.childNodes[0]?.textContent ?? "",
+          switch: ["role", "aria-label", "aria-checked", "aria-disabled"].map((a) => press.getAttribute(a)),
+          line: wordsIn(line),
+          lock: line.querySelector(".k-i-lock") !== null,
+          press: () => void press.dispatchEvent(new Event("click")),
+        };
+      };
+      expect(drawn().switch).toEqual(["switch", AUTO_WORDS.name, "false", "true"]);
+      // Kept on, from before it needed the order clerk: shown on, and still locked.
+      setAutoHandOver(true);
+      expect(ordersPrint().auto).toBe(true);
+      const shut = drawn();
+      expect([shut.locked, shut.name, shut.switch, shut.line, shut.lock]).toEqual([
+        true,
+        "Hand over filled orders automatically",
+        ["switch", AUTO_WORDS.name, "true", "true"],
+        "Unlock it with The order clerk, a tier 8 research.",
+        true,
+      ]);
+      // Pressed, it does nothing: the switch stays as kept, on, for when the order clerk is known.
+      shut.press();
+      expect([changed, screen.autoHandOver, ordersPrint().auto]).toEqual([0, true, true]);
+      learn(y, goal("clerk"));
+      const open = drawn();
+      expect([open.locked, open.switch, open.line, open.lock]).toEqual([
+        false,
+        ["switch", AUTO_WORDS.name, "true", null],
+        "Only while this page is open, and only on this device.",
+        false,
+      ]);
     } finally {
       setAutoHandOver(false);
       page.done();

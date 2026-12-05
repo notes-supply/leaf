@@ -57,6 +57,7 @@ function pictured(u: Unlock): boolean {
     case "ins":
     case "felling":
     case "mouths":
+    case "autohand":
       return typeof PERK_ART[u.is] === "function";
     // A plot's card has the one picture every plot has, and plots put up for sale together are the cheapest's.
     case "plot":

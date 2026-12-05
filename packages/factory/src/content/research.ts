@@ -7,7 +7,7 @@ import type { Wants } from "./items.ts";
 import { LINE_RESEARCH } from "./lines.ts";
 import type { Unlocks } from "./nodes.ts";
 import { TIER_7_RESEARCH } from "./tier7.ts";
-import { TIER_8_RESEARCH } from "./tier8.ts";
+import { TIER_8_LATE_RESEARCH, TIER_8_RESEARCH } from "./tier8.ts";
 
 /** How many pieces of research may be in the line: one studied, and the rest waiting. */
 export const LINE = 4;
@@ -434,4 +434,6 @@ export const RESEARCH: readonly ResearchInfo[] = [
   ...GRADE_4_RESEARCH,
   // Per-tier line grades (`lines.ts`).
   ...LINE_RESEARCH,
+  // Tier 8's late research (`tier8.ts`), last of all so that no goal's number moves.
+  ...TIER_8_LATE_RESEARCH,
 ];

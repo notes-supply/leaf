@@ -1,17 +1,21 @@
 /**
- * Filled orders handed over by the page itself (`auto.ts`): which go when (the switch, a visit, the
- * letter, each tried once and again only after a newer read of Leaf's yard, a few times at most),
- * the switch kept on this device, and a page on a stand-in Leaf that opens with every hook filled.
+ * Filled orders handed over by the page itself (`auto.ts`): which go when (the switch, the order
+ * clerk known, a visit, the letter, each tried once and again only after a newer read of Leaf's yard,
+ * a few times at most), the switch kept on this device, and a page on a stand-in Leaf that opens with
+ * every hook filled: without the order clerk nothing goes, whatever the switch kept, and the switch
+ * stays kept for a yard that has it.
  */
 import { describe, expect, test } from "bun:test";
 
-import { check, create, isFilled, ORDER_WAITS, stepTo, type Yard } from "@sequoia-leaf/factory";
+import { check, create, goal, isFilled, ORDER_WAITS, stepTo, type Yard } from "@sequoia-leaf/factory";
+import { learn } from "@sequoia-leaf/factory/test/goals.ts";
 import { keptText } from "@sequoia-leaf/kit/keep.ts";
 import { type Reply, type Sent, standin } from "@sequoia-leaf/kit/standin.ts";
 
 import { ctx, type FakeLeaf, isRecord, net, opened, until, useFakeLeaf } from "../test/fake-leaf.ts";
 import {
   AUTO,
+  autoOpen,
   due,
   forgetTried,
   handOverAct,
@@ -27,13 +31,13 @@ import { collect, differences, doNow, parseScreen, type Screen, screen, yardRead
 
 useFakeLeaf();
 
-const ON: Moment = { on: true, visiting: false, letter: false, takes: true, reads: 1 };
+const ON: Moment = { on: true, open: true, visiting: false, letter: false, takes: true, reads: 1 };
 const none: ReadonlyMap<number, Tried> = new Map();
 
 describe("which filled orders the page hands over itself", () => {
-  test("every one ready, in the board's order, only with the switch on, on the member's own yard, with no letter up, and the yard taking commands", () => {
+  test("every one ready, in the board's order, only with the switch on and the order clerk known, on the member's own yard, with no letter up, and the yard taking commands", () => {
     expect(due(ON, [4, 2, 7], none)).toEqual([4, 2, 7]);
-    for (const off of [{ on: false }, { visiting: true }, { letter: true }, { takes: false }])
+    for (const off of [{ on: false }, { open: false }, { visiting: true }, { letter: true }, { takes: false }])
       expect([off, due({ ...ON, ...off }, [4, 2, 7], none)]).toEqual([off, []]);
   });
 
@@ -82,9 +86,13 @@ describe("the switch", () => {
   });
 });
 
-/** A yard with every hook of its board (eight, at tier 9) filled, and each order counting. */
-function allFilled(away = false): Yard {
-  const y = create({ seed: 7, tier: 9 });
+/**
+ * A yard with every hook of its board filled (eight, at tier 9), and each order counting: by default
+ * with all of tier 8 done, the order clerk among it; at `tier` 8, with it only if `clerk`.
+ */
+function allFilled(away = false, tier = 9, clerk = false): Yard {
+  const y = create({ seed: 7, tier });
+  if (clerk) learn(y, goal("clerk"));
   y.at = ctx().now;
   // Its owner away long enough for a letter: run on more than five minutes since they were last there.
   stepTo(y, y.tick + (away ? 3100 : ORDER_WAITS));
@@ -158,6 +166,53 @@ describe("a page with the switch on", () => {
     expect("refused" in collect()).toBe(false);
     expect([S.world.away, onBy(AUTO.gap, true)]).toEqual([null, null]);
     expect(onBy(AUTO.gap)).toBe(first ?? -1);
+    setAutoHandOver(false);
+  });
+
+  test("on a yard without the order clerk hands nothing over, and sends nothing, whatever the switch kept; a hand-over pressed goes as always, and the switch stays kept", async () => {
+    forgetTried();
+    const fake = await opened(allFilled(false, 8));
+    const sizes = counting(fake);
+    setAutoHandOver(true);
+    expect([S.world.open.tier, autoOpen(S.world), screen.autoHandOver]).toEqual([8, false, true]);
+    const filled = ready(S.world);
+    expect(filled.length).toBeGreaterThan(1);
+    const handed = fake.leaf.yard.handed;
+    for (let k = 0; k < AUTO.tries + 3; k++) expect(onBy(AUTO.gap)).toBeNull();
+    await Bun.sleep(5);
+    expect([sizes, fake.leaf.commands, fake.leaf.yard.handed - handed]).toEqual([[], [], 0]);
+    // Pressed, an order is handed over as it always was: not marked, and Leaf takes it.
+    const [first = -1] = filled;
+    expect("refused" in doNow(handOverAct(first, false))).toBe(false);
+    await until(() => fake.leaf.yard.handed - handed === 1);
+    expect(fake.leaf.commands.map((c) => (isRecord(c) ? [c.do, c.order, c.auto] : c))).toEqual([
+      ["handOver", first, undefined],
+    ]);
+    // The page's own hand-over, marked, is refused on the page's copy before it is sent.
+    const [second = -1] = ready(S.world);
+    expect(doNow(handOverAct(second, true))).toEqual(
+      expect.objectContaining({ refused: "locked", why: "Handing orders over automatically is not unlocked yet" }),
+    );
+    expect(onBy(AUTO.gap)).toBeNull();
+    expect([differences(), check(S.world)]).toEqual([0, check(fake.leaf.yard)]);
+    // The switch is as it was left, on this device, for when the yard has the order clerk.
+    expect([screen.autoHandOver, parseScreen(keptText("works.screen.v1")).autoHandOver]).toEqual([true, true]);
+    setAutoHandOver(false);
+  });
+
+  test("kept on from a yard without the order clerk, hands over on a tier 8 yard that has it", async () => {
+    forgetTried();
+    const fake = await opened(allFilled(false, 8, true));
+    setAutoHandOver(true);
+    expect([S.world.open.tier, autoOpen(S.world)]).toEqual([8, true]);
+    const handed = fake.leaf.yard.handed;
+    const [first] = ready(S.world);
+    expect(onBy(AUTO.gap)).toBe(first ?? -1);
+    await until(() => fake.leaf.yard.handed - handed === 1);
+    expect(fake.leaf.commands.map((c) => (isRecord(c) ? [c.do, c.order, c.auto] : c))).toEqual([
+      ["handOver", first, true],
+    ]);
+    expect(check(S.world)).toBe(check(fake.leaf.yard));
     setAutoHandOver(false);
   });
 

@@ -61,6 +61,11 @@ export interface Unlocks {
   /** A tunnel's way-in mouth takes things in from its left and right, as well as from behind. */
   readonly mouths?: true;
   /**
+   * The page may hand filled side orders over by itself, while it is open (`handOver` marked `auto`):
+   * without it, Leaf and the page refuse a hand-over so marked.
+   */
+  readonly autohand?: true;
+  /**
    * How many plots out from the plot you stand on you build: 1 is the plots round it. `ANYWHERE` is
    * every plot of any land.
    */
