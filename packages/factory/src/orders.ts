@@ -60,7 +60,7 @@ const ORDER_WORK = { first: 6000, tier: 3000, deepest: 0.4, ground: 0.3 } as con
 /** Ticks of work in a standing order by tier: linear through tier 4, then scaling up with late-game yards. */
 export const ORDER_BUDGET = [6000, 9000, 12000, 15000, 18000, 27000, 40000, 60000, 90000] as const;
 /** Payout multiplier on standing orders by tier: 1x through tier 3, rising from tier 4 for late-game land and upgrades. */
-export const ORDER_PAY = [1, 1, 1, 1, 6, 12, 20, 35, 60] as const;
+export const ORDER_PAY = [1, 1, 1, 1, 6, 12, 20, 32, 48] as const;
 /** Ticks between free swaps: ten minutes of the yard's time. */
 export const SWAP_EVERY = 6000;
 /** How many tiers back a yard's board may be set (`setBoardBack`): to the tier before its own. */

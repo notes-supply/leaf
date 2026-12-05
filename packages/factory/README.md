@@ -321,8 +321,15 @@ a yard back.
 
 ## Standing orders
 
-A standing order is sized by the tier reached: 6,000 ticks of work and 3,000 more for each tier open
-beyond the first, shared out between one or two things as `fresh` draws them. Only Leaf, holding the
+A standing order is sized and paid by the board's tier (`boardTier`: the yard's, or the one before
+when its owner sets the board back). Its ticks of work (`ORDER_BUDGET`) are 6,000 at tier 0 and
+3,000 more for each tier through tier 4, then 27,000, 40,000, 60,000 and 90,000 at tiers 5 to 8,
+shared out between one or two things as `fresh` draws them: each of a pair takes 0.6 of it, a thing
+four machines deep or more 0.4 of its share, and a thing no machine makes 0.3. It pays the worth of
+what it asks for times its tier's rate (`ORDER_PAY`): 1 through tier 3, then 6, 12, 20, 32 and 48 at
+tiers 4 to 8; a pair 1.15 times that; give or take a tenth, rounded to 5 Coins. A tier past both
+tables (tier 9, once the first launch is done) is sized 6,000 and 3,000 for each tier and paid at
+the last rate. An order keeps the pay it was hung with. Only Leaf, holding the
 seed, can draw one. It counts from 50 ticks after it is hung (`starts`): until then the depot gives
 it nothing, it cannot be handed over (`claim`), and the check leaves it out. A hand-over the page
 sends by itself, with its member's switch on, is marked so (`auto: true`; only true or false reads).
