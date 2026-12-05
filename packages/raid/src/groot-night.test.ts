@@ -1,7 +1,10 @@
 /**
  * Groot Night outside the fight: nothing of it reaches a stall, a first pick, a regular, a carousel,
- * a pull, the exchange or the almanac before 8 December, 00:00 UTC, and all of it does at that
- * moment; and what the bot and the regulars learn of it.
+ * a pull, the exchange or the almanac before its banner opens, and at that moment it reaches each
+ * as it suits it; and what the bot and the regulars learn of it. It opens with Penguin Month and Up
+ * The Tree (`ALL_OPEN`), and Up The Tree retires Peep, Munch and Clutch as it opens: from the first
+ * moment they are in the pulls, the exchange and a run with the member's own figures, and out of
+ * everyone's ways. In its own era, which Leaf's clock is never in, they are everyone's.
  */
 import { describe, expect, test } from "bun:test";
 
@@ -9,72 +12,99 @@ import { planRoom, SENSIBLE } from "./bot.ts";
 import { BANNERS, GROVE } from "./content/banners.ts";
 import { available, type Catalog, catalogAt, type Purpose, type Roster } from "./content/catalog.ts";
 import { type FigureId, specOf, type TIERS } from "./content/figures.ts";
-import { eraAt, eraOf } from "./content/releases.ts";
+import { ALL_OPEN, eraAt, eraOf } from "./content/releases.ts";
 import { arrange } from "./formation.ts";
 import { besideOf } from "./hex.ts";
 import { choose, newPiece, startRun } from "./run.ts";
 import { sparParty } from "./spar.ts";
 
-const OPENS = Date.UTC(2026, 11, 8);
+const BANNER = BANNERS.find((b) => b.id === "groot-night");
+const OPENS = BANNER?.from ?? 0;
 const NIGHT = eraOf("groot-night");
 const GN: Catalog = catalogAt(NIGHT);
 /** Everyone's figures Groot Night brings, and its headliner. */
 const EVERYONES: readonly FigureId[] = ["peep", "crab31", "munch", "clutch", "crab8"];
 const ALL: Roster = Object.fromEntries([...EVERYONES, "commodore"].map((id) => [id, 0]));
 
+/** The stall with everyone's figures, or the member's own, at a cost; Groot Night's pulls and the grove's at a rarity. */
+const fair = (tier: (typeof TIERS)[number]): Purpose => ({
+  for: "stall",
+  holds: [],
+  figures: { pool: "fair" },
+  tier,
+});
+const own = (tier: (typeof TIERS)[number]): Purpose => ({
+  for: "stall",
+  holds: [],
+  figures: { pool: "own", roster: ALL },
+  tier,
+});
+const night = (rarity: "Leafkin" | "Sprite" | "Druid" | "Treant" | "Yggdrasil"): Purpose => ({
+  for: "pull",
+  pool: "groot-night",
+  rarity,
+});
+const grove = (rarity: "Leafkin" | "Sprite" | "Druid" | "Treant"): Purpose => ({ for: "pull", pool: GROVE, rarity });
+
 describe("Groot Night opens on Leaf's clock", () => {
-  /** The costs it brings a figure at: all but two acorns. */
-  const BROUGHT = [1, 3, 4, 5] as const;
-  const PURPOSES: readonly (readonly [string, Purpose, readonly FigureId[]])[] = [
-    ...BROUGHT.map(
-      (tier) =>
-        [`the stall at ${tier}`, { for: "stall", holds: [], figures: { pool: "fair" }, tier }, EVERYONES] as const,
-    ),
-    ...BROUGHT.map(
-      (tier) =>
-        [
-          `the own stall at ${tier}`,
-          { for: "stall", holds: [], figures: { pool: "own", roster: ALL }, tier },
-          [...EVERYONES, "commodore"],
-        ] as const,
-    ),
-    ["the first pick", { for: "starter" }, ["peep"]],
-    ["a regular", { for: "regular" }, EVERYONES],
-    ...BROUGHT.map((tier) => [`the carousel at ${tier}`, { for: "carousel", tier }, EVERYONES] as const),
-    ...(["Leafkin", "Sprite", "Druid", "Treant"] as const).map(
-      (rarity) => [`the grove's ${rarity}`, { for: "pull", pool: GROVE, rarity }, EVERYONES] as const,
-    ),
-    ...(["Leafkin", "Sprite", "Druid", "Treant", "Yggdrasil"] as const).map(
-      (rarity) =>
-        [`Groot Night's ${rarity}`, { for: "pull", pool: "groot-night", rarity }, [...EVERYONES, "commodore"]] as const,
-    ),
-    ["the exchange", { for: "exchange" }, EVERYONES],
-    ["the almanac", { for: "almanac" }, EVERYONES],
+  const headlined = [...EVERYONES, "commodore"] as const;
+  /** Each way, the figures of Groot Night looked for in it, and those of them it has at the moment. */
+  const PURPOSES: readonly (readonly [string, Purpose, readonly FigureId[], readonly FigureId[]])[] = [
+    // Everyone's ways: Peep, Munch and Clutch are retired by Up The Tree at the same moment.
+    ["the stall at 1", fair(1), EVERYONES, []],
+    ["the stall at 3", fair(3), EVERYONES, ["crab31"]],
+    ["the stall at 4", fair(4), EVERYONES, []],
+    ["the stall at 5", fair(5), headlined, ["crab8", "commodore"]],
+    ["the first pick", { for: "starter" }, ["peep"], []],
+    ["a regular", { for: "regular" }, headlined, ["crab31", "crab8", "commodore"]],
+    ["the carousel at 1", { for: "carousel", tier: 1 }, EVERYONES, []],
+    ["the carousel at 3", { for: "carousel", tier: 3 }, EVERYONES, ["crab31"]],
+    ["the carousel at 4", { for: "carousel", tier: 4 }, EVERYONES, []],
+    ["the carousel at 5", { for: "carousel", tier: 5 }, headlined, ["crab8", "commodore"]],
+    ["the almanac", { for: "almanac" }, headlined, ["crab31", "crab8", "commodore"]],
+    // Whoever pulled them, the pulls and the exchange: every one of them.
+    ["the own stall at 1", own(1), headlined, ["peep"]],
+    ["the own stall at 3", own(3), headlined, ["crab31", "munch"]],
+    ["the own stall at 4", own(4), headlined, ["clutch"]],
+    ["the own stall at 5", own(5), headlined, ["crab8", "commodore"]],
+    ["the grove's Leafkin", grove("Leafkin"), EVERYONES, ["peep"]],
+    ["the grove's Sprite", grove("Sprite"), EVERYONES, ["crab31", "munch"]],
+    ["the grove's Druid", grove("Druid"), EVERYONES, ["clutch"]],
+    ["the grove's Treant", grove("Treant"), EVERYONES, ["crab8"]],
+    ["Groot Night's Leafkin", night("Leafkin"), headlined, ["peep"]],
+    ["Groot Night's Sprite", night("Sprite"), headlined, ["crab31", "munch"]],
+    ["Groot Night's Druid", night("Druid"), headlined, ["clutch"]],
+    ["Groot Night's Treant", night("Treant"), headlined, ["crab8"]],
+    ["Groot Night's Yggdrasil", night("Yggdrasil"), headlined, ["commodore"]],
+    ["the exchange", { for: "exchange" }, EVERYONES, ["clutch"]],
   ];
-  test.each(PURPOSES.map(([name, purpose, among]) => [name, purpose, among] as const))(
+  test.each(PURPOSES.map(([name, purpose, among, want]) => [name, purpose, among, want] as const))(
     "%s: none of it a millisecond before, and what suits it at the moment",
-    (_name, purpose, among) => {
+    (_name, purpose, among, want) => {
       const [before, at] = [catalogAt(eraAt(OPENS - 1)), catalogAt(eraAt(OPENS))];
       expect(available(before, purpose).filter((id) => among.includes(id))).toEqual([]);
-      expect(available(at, purpose).filter((id) => among.includes(id)).length).toBeGreaterThan(0);
+      expect(available(at, purpose).filter((id) => among.includes(id))).toEqual([...want]);
     },
   );
-  test("each figure where it belongs at the moment: its cost, its rarity, the exchange for a Druid", () => {
-    const at = catalogAt(eraAt(OPENS));
-    const sold = (tier: (typeof TIERS)[number]) =>
-      available(at, { for: "stall", holds: [], figures: { pool: "fair" }, tier });
+  test("in its own era, as the release brings it, each figure is where it belongs: its cost, its rarity, the exchange for a Druid", () => {
+    const sold = (tier: (typeof TIERS)[number]) => available(GN, fair(tier));
     expect([sold(1), sold(3), sold(4), sold(5)].map((list) => list.filter((id) => EVERYONES.includes(id)))).toEqual([
       ["peep"],
       ["crab31", "munch"],
       ["clutch"],
       ["crab8"],
     ]);
-    expect(available(at, { for: "exchange" }).filter((id) => EVERYONES.includes(id))).toEqual(["clutch"]);
-    expect(available(at, { for: "pull", pool: "groot-night", rarity: "Yggdrasil" })).toEqual(["commodore"]);
-    // While the banner is open the Commodore is on everyone's stall in gaz's place, and a regular.
-    expect(sold(5).filter((id) => id === "commodore" || id === "banner-1")).toEqual(["commodore"]);
+    expect(available(GN, { for: "exchange" }).filter((id) => EVERYONES.includes(id))).toEqual(["clutch"]);
+    expect(available(GN, night("Yggdrasil"))).toEqual(["commodore"]);
+  });
+  test("at the moment the Commodore is on everyone's stall beside gaz, Yule and Leetanns, and a regular, until 22 December", () => {
+    const at = catalogAt(eraAt(OPENS));
+    const heads: FigureId[] = ["banner-1", "commodore", "yule", "leetanns"];
+    expect(available(at, fair(5)).filter((id) => heads.includes(id))).toEqual(heads);
     expect(available(at, { for: "regular" })).toContain("commodore");
-    expect(BANNERS.find((b) => b.id === "groot-night")).toMatchObject({ from: OPENS, until: Date.UTC(2026, 11, 22) });
+    expect(BANNER).toMatchObject({ from: ALL_OPEN, until: Date.UTC(2026, 11, 22) });
+    const closed = catalogAt(eraAt(Date.UTC(2026, 11, 22)));
+    expect(available(closed, fair(5)).filter((id) => heads.includes(id))).toEqual(["yule", "leetanns"]);
   });
 });
 

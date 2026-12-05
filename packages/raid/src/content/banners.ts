@@ -4,11 +4,13 @@
  * (`pullsEra`), and its headliner arrives with it. It is open on Leaf's clock from `from` until
  * `until`, opening no earlier than its release does; the first opened by a date of its own, during
  * the base. Every other `from` and `until` is a release's moment, so a banner is open for the whole
- * of an era or none of it. `banner-1` is gaz's figure's id as well as the banner's; a new headliner has its own id,
- * and its banner names it.
+ * of an era or none of it. Several may be open at once: Groot Night, Penguin Month and Up The Tree
+ * open together (`ALL_OPEN`) while the first is still open, and each closes on its own day as a
+ * release that brings nothing opens (`CLOSES`). `banner-1` is gaz's figure's id as well as the
+ * banner's; a new headliner has its own id, and its banner names it.
  */
 import type { FigureId } from "./figures.ts";
-import type { ReleaseId } from "./releases.ts";
+import { ALL_OPEN, CLOSES, type ReleaseId } from "./releases.ts";
 
 export interface Banner {
   readonly id: string;
@@ -47,7 +49,7 @@ export const BANNERS: readonly Banner[] = [
     id: "banner-1",
     opens: "base",
     from: Date.UTC(2026, 10, 23),
-    until: Date.UTC(2026, 11, 8),
+    until: CLOSES["banner-1"],
     headliner: "banner-1",
     look: "skin",
     shows: "name",
@@ -59,8 +61,8 @@ export const BANNERS: readonly Banner[] = [
     id: "groot-night",
     name: "Groot Night",
     opens: "groot-night",
-    from: Date.UTC(2026, 11, 8),
-    until: Date.UTC(2026, 11, 22),
+    from: ALL_OPEN,
+    until: CLOSES["groot-night"],
     headliner: "commodore",
     look: "skin",
     shows: "title",
@@ -71,21 +73,20 @@ export const BANNERS: readonly Banner[] = [
     id: "penguin-month",
     name: "Penguin Month",
     opens: "penguin-month",
-    from: Date.UTC(2026, 11, 22),
-    until: Date.UTC(2027, 0, 5),
+    from: ALL_OPEN,
+    until: CLOSES["penguin-month"],
     headliner: "yule",
     look: "set",
     shows: "title",
     featured: ["flurry", "pomp", "larp", "jet", "dibs"],
   },
-  // Up The Tree: Leetanns, the set's own red panda with every tool there is. It closes as
-  // `up-the-tree-ends` opens, a release that brings nothing but the close.
+  // Up The Tree: Leetanns, the set's own red panda with every tool there is.
   {
     id: "up-the-tree",
     name: "Up The Tree",
     opens: "up-the-tree",
-    from: Date.UTC(2027, 0, 5),
-    until: Date.UTC(2027, 0, 19),
+    from: ALL_OPEN,
+    until: CLOSES["up-the-tree"],
     headliner: "leetanns",
     look: "set",
     shows: "title",

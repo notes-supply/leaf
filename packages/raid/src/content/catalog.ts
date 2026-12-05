@@ -161,11 +161,12 @@ const present = <K extends string>(ids: readonly K[], table: Readonly<Partial<Re
 /**
  * Whether a banner is open while an era is live on Leaf's clock: from its release's moment until the
  * next release's. An era the next opens with is live at no moment, so no banner is open in it: the
- * base's and the expansion's first, whose stored runs keep a headliner to whoever pulled it.
+ * base's and the expansion's first, whose stored runs keep a headliner to whoever pulled it, and
+ * Groot Night's and Penguin Month's, which open with Up The Tree. Several banners may be open in one.
  */
 function openIn(banner: Banner, era: Era): boolean {
   const [from, until] = [RELEASES[era - 1]?.at ?? Infinity, RELEASES[era]?.at ?? Infinity];
-  return banner.from < until && banner.until > from;
+  return from < until && banner.from < until && banner.until > from;
 }
 
 /**

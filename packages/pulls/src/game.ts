@@ -195,7 +195,11 @@ export interface Pulled {
 export interface Pulls {
   /** Copies of each prize ever won. */
   have: Record<string, number>;
-  /** `grove`'s, and one kept for every banner, so they carry from one banner to the next. */
+  /**
+   * `grove`'s, and one kept for every banner, so they carry from one banner to the next: shared by
+   * every banner open at once, each pull from any of them moving it, and an owed headliner paid by
+   * whichever banner the next top-tier prize comes from, as that banner's own.
+   */
   counters: { grove: Counters; banner: Counters };
   seeds: number;
   /** Free pulls waiting, and Leaf's clock when the next falls due. */
@@ -218,8 +222,9 @@ const awardsOf = (prize: string, n: number): string[] =>
 export const HISTORY = 200;
 
 /**
- * What the player's page is given: everything but the stream, the banners open now and until when,
- * and the era Leaf's clock is in, which the page reads what each pool gives by (`prizesOf`).
+ * What the player's page is given: everything but the stream, the banners open now and until when
+ * (several at once, the one closing soonest first: `openBanners`), and the era Leaf's clock is in,
+ * which the page reads what each pool gives by (`prizesOf`).
  */
 export type PullsView = Omit<Pulls, "rng"> & { open: { id: string; until: number }[]; era: Era };
 
@@ -482,6 +487,12 @@ export function advance(s: Pulls, ctx: Pick<Ctx, "now">): Pulls {
   return { ...s, free: { waiting: Math.min(most, s.free.waiting + due), next: s.free.next + due * every } };
 }
 
+/** The banners open at a moment of Leaf's clock, the one closing soonest first (of two closing together, the first listed). */
+export const openBanners = (now: number): PullsView["open"] =>
+  BANNERS.filter(({ id }) => isOpen(id, now))
+    .toSorted((a, b) => a.until - b.until)
+    .map(({ id, until }) => ({ id, until }));
+
 export const pullsView = (s: Pulls, now: number): PullsView => ({
   have: s.have,
   counters: s.counters,
@@ -489,7 +500,7 @@ export const pullsView = (s: Pulls, now: number): PullsView => ({
   free: s.free,
   history: s.history,
   pulls: s.pulls,
-  open: BANNERS.filter(({ id }) => isOpen(id, now)).map(({ id, until }) => ({ id, until })),
+  open: openBanners(now),
   era: eraAt(now),
 });
 

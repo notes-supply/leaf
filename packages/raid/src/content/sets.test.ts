@@ -1,8 +1,10 @@
 /**
  * The sets: a release can take grove figures out of normal mode (`retire`) and a later one bring
- * them back (`return`). Proved with made-up lists on the real patches, a millisecond before each
- * release and at it: everyone's ways lose the retired, the pulls, the exchange and a run with the
- * member's own figures keep them, and the almanac shows the member's own apart.
+ * them back (`return`). Proved with made-up lists on the real patches, in the era before each
+ * release and in its own (several releases may open at one moment of Leaf's clock, so the era a
+ * release opens is not always one the clock is ever in; `catalog.test.ts` has the clock): everyone's
+ * ways lose the retired, the pulls, the exchange and a run with the member's own figures keep them,
+ * and the almanac shows the member's own apart.
  */
 import { describe, expect, test } from "bun:test";
 
@@ -14,7 +16,7 @@ import { GROVE } from "./banners.ts";
 import { available, type Catalog, catalogAt, catalogsOf, PATCHES, type Purpose, type Roster } from "./catalog.ts";
 import type { FigureId, Stars } from "./figures.ts";
 import type { Patch } from "./patch.ts";
-import { type Era, eraAt, eraOf, type ReleaseId, RELEASES } from "./releases.ts";
+import { type Era, eraOf, type ReleaseId, RELEASES } from "./releases.ts";
 
 /**
  * The made-up lists, in place of the real ones of those two releases: Groot Night retires one of the
@@ -36,19 +38,15 @@ const listed = (patches: readonly Patch[], lists: Lists): Patch[] =>
     return more ? { ...p, figures: { ...p.figures, ...more } } : p;
   });
 const TEST: readonly Catalog[] = catalogsOf(listed(PATCHES, LISTS));
-const cat = (era: Era): Catalog => {
+const cat = (era: number): Catalog => {
   const c = TEST[era - 1];
   if (!c) throw new RangeError(`no era ${era}`);
   return c;
 };
 /** Every era, in order. */
 const ERAS: readonly Era[] = RELEASES.map((r) => eraOf(r.id));
-const at = (release: ReleaseId): number => RELEASES.find((r) => r.id === release)?.at ?? 0;
-/** The catalogue a millisecond before a release, and at it. */
-const around = (release: ReleaseId): readonly [Catalog, Catalog] => [
-  cat(eraAt(at(release) - 1)),
-  cat(eraAt(at(release))),
-];
+/** The made-up catalogue of the era before a release, and of the release's own. */
+const around = (release: ReleaseId): readonly [Catalog, Catalog] => [cat(eraOf(release) - 1), cat(eraOf(release))];
 
 /** Of a draw, the figures among `ids`. */
 const among = (c: Catalog, p: Purpose, ids: readonly FigureId[]): FigureId[] =>
@@ -82,7 +80,7 @@ const tierOf = (c: Catalog, id: FigureId) => c.figures[id]?.tier ?? 1;
 
 describe("a release that retires", () => {
   const [before, then] = around("groot-night");
-  /** Everyone's ways: each one has the retired a millisecond before, and none of them at the release. */
+  /** Everyone's ways: each one has the retired in the era before, and none of them in the release's. */
   const EVERYONES: readonly (readonly [string, (id: FigureId) => Purpose])[] = [
     [
       "the stall with everyone's figures",
@@ -93,13 +91,13 @@ describe("a release that retires", () => {
     ["the almanac for everyone", () => ({ for: "almanac" })],
     ["the almanac, the member's own", () => ({ for: "almanac" })],
   ];
-  test.each(EVERYONES)("%s: has them a millisecond before, and none at it", (_name, purpose) => {
+  test.each(EVERYONES)("%s: has them in the era before, and none in the release's", (_name, purpose) => {
     for (const id of NIGHT) {
       expect([id, available(before, purpose(id)).includes(id)]).toEqual([id, true]);
       expect([id, available(then, purpose(id)).includes(id)]).toEqual([id, false]);
     }
   });
-  test("the first pick: the Worm a millisecond before, and not at it", () => {
+  test("the first pick: the Worm in the era before, and not in the release's", () => {
     expect([among(before, { for: "starter" }, NIGHT), among(then, { for: "starter" }, NIGHT)]).toEqual([["worm"], []]);
   });
 
@@ -260,6 +258,10 @@ describe("the lists", () => {
       ["groot-night", night.toSorted()],
       ["penguin-month", penguins.toSorted()],
       ["up-the-tree", tree.toSorted()],
+      // The three open together on Leaf's clock: from that moment all fifteen are out at once.
+      ["banner-1-ends", tree.toSorted()],
+      ["groot-night-ends", tree.toSorted()],
+      ["penguin-month-ends", tree.toSorted()],
       ["up-the-tree-ends", tree.toSorted()],
     ]);
   });

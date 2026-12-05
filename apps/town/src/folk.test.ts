@@ -30,6 +30,7 @@ function sources(): Map<string, string> {
 const MEMBERS_ONLY: Readonly<Record<string, string>> = {
   "apps/town/src/townscene.ts": "the member themself",
   "apps/town/src/grovescene.ts": "a pull banner's headliner, a member, in the Grove",
+  "apps/town/src/grovefaces.ts": "each open banner's headliner, a member, kept by banner for the Grove",
   "apps/town/src/grovepicture.ts": "the headliner's figure, drawn large in the Grove's ceremony",
   "apps/town/src/visitors.ts": "real members visiting or dozing",
   "apps/town/src/players.ts": "other players in town and in camps, live, in their own skins",
@@ -96,6 +97,7 @@ describe("the town's own", () => {
           "apps/town/src/faces.ts",
           "apps/town/src/aboutui.ts",
           "apps/town/src/grovescene.ts",
+          "apps/town/src/grovefaces.ts",
           "apps/works/src/figure/you.ts",
           "apps/works/src/figure/others.ts",
         ]).toContain(path);

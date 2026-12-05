@@ -4,7 +4,7 @@ import { type Ctx, isRefused } from "@sequoia-leaf/core";
 import { figureIn, RAID } from "@sequoia-leaf/raid";
 import { available, catalogAt, everyShared, prizeOf } from "@sequoia-leaf/raid/content/catalog.ts";
 import { isBoughtLook } from "@sequoia-leaf/raid/content/looks.ts";
-import { eraAt, eraOf } from "@sequoia-leaf/raid/content/releases.ts";
+import { ALL_OPEN, eraAt, eraOf } from "@sequoia-leaf/raid/content/releases.ts";
 import { TOWN } from "@sequoia-leaf/town";
 import { figureThing, isThing, memberThing } from "@sequoia-leaf/town/things.ts";
 
@@ -74,9 +74,9 @@ const tiers = (c: Counters, n: number) =>
   new Set(Array.from({ length: n }, (_, seed) => RARITIES[draw({ ...c }, GROVE, { rng: seed }).rarity].tier));
 
 /**
- * The grove's figures, no headliner; those the pools have at T0, as prizes, which Seqwawa joins on 8
- * December (it came with the expansion's first release, while banner-1 was open); and those of one
- * of the raid's prices.
+ * The grove's figures, no headliner; those the pools have at T0, as prizes, which Seqwawa joins as
+ * Groot Night opens (it came with the expansion's first release, while banner-1 was open); and those
+ * of one of the raid's prices.
  */
 const everyones = everyShared().filter((id) => CAT.figures[id] !== undefined);
 const pooled = everyones.filter((id) => id !== "seqwawa");
@@ -101,12 +101,12 @@ function treants(pool: string, now: number): string[] {
 }
 
 describe("a figure made while a banner is open", () => {
-  it("joins the pools as the next release opens: Seqwawa is no prize during banner-1, and is one from 8 December", () => {
-    const opens = Date.UTC(2026, 11, 8);
+  it("joins the pools as the next release opens: Seqwawa is no prize until Groot Night opens, and is one from then", () => {
+    const opens = ALL_OPEN;
     const three = ["figure:greg", "figure:hearthcat", "figure:whitefox"];
     expect([treants("grove", T0), treants("grove", opens - 1)]).toEqual([three, three]);
-    // With Groot Night's own Treant, Crab #8, which joins as its release opens.
-    expect(treants("grove", opens)).toEqual([...three, "figure:seqwawa", "figure:crab8"].toSorted());
+    // With Groot Night's own Treant, Crab #8, and Up The Tree's, Unc, which join as their releases open, at the same moment.
+    expect(treants("grove", opens)).toEqual([...three, "figure:seqwawa", "figure:crab8", "figure:unc"].toSorted());
     // Lost on the 50/50, banner-1 pays out of the three it opened with.
     expect(treants("banner-1", opens - 1)).toEqual(three);
     // On the stall it is from the first.
@@ -116,7 +116,7 @@ describe("a figure made while a banner is open", () => {
 
 describe("a pull shown one list of prizes", () => {
   it("is refused when the pool gives others by Leaf's clock, and nothing is paid; the same list in another era is pulled", () => {
-    const opens = Date.UTC(2026, 11, 8);
+    const opens = ALL_OPEN;
     const s = fresh();
     // Shown the grove a millisecond before Seqwawa joined it, and pulled as it did.
     expect(refused(s, pull("grove", 10, "leaf", opens - 1), ctx(opens))).toBe("prizes_changed");
@@ -124,7 +124,7 @@ describe("a pull shown one list of prizes", () => {
       "prizes_changed",
     );
     expect(refused(s, pull("grove", 10, "leaf", opens), ctx(opens))).toBeNull();
-    // The base alone gave the grove what it gives until 8 December: shown then, it is pulled now.
+    // The base alone gave the grove what it gives until 6 December: shown then, it is pulled now.
     expect(refused(s, { do: "pull", pool: "grove", n: 10, with: "leaf", era: eraOf("base") }, ctx(T0))).toBeNull();
   });
 });
@@ -241,25 +241,29 @@ describe("a pull", () => {
     expect(refused(s, pull("banner-1"), ctx(Date.UTC(2026, 11, 8)))).toBe("closed");
     expect(refused(s, pull("grove", 10, "leaf", Date.UTC(2030, 0, 1)), ctx(Date.UTC(2030, 0, 1)))).toBeNull();
     expect(PULLS.view(s, ctx()).open).toEqual([{ id: "banner-1", until: Date.UTC(2026, 11, 8) }]);
-    // Groot Night opens as banner-1 closes, and closes two weeks later.
+    // Groot Night, Penguin Month and Up The Tree open together while banner-1 is open; each closes on its own day.
+    const gaz = { id: "banner-1", until: Date.UTC(2026, 11, 8) };
     const night = { id: "groot-night", until: Date.UTC(2026, 11, 22) };
-    expect(PULLS.view(s, ctx(Date.UTC(2026, 11, 8) - 1)).open).toEqual([
-      { id: "banner-1", until: Date.UTC(2026, 11, 8) },
-    ]);
-    expect(PULLS.view(s, ctx(Date.UTC(2026, 11, 8))).open).toEqual([night]);
-    // Penguin Month as Groot Night closes, until 5 January.
     const penguins = { id: "penguin-month", until: Date.UTC(2027, 0, 5) };
-    expect(PULLS.view(s, ctx(Date.UTC(2026, 11, 22) - 1)).open).toEqual([night]);
-    expect(PULLS.view(s, ctx(Date.UTC(2026, 11, 22))).open).toEqual([penguins]);
-    // Up The Tree as Penguin Month closes, until 19 January; then nothing.
     const tree = { id: "up-the-tree", until: Date.UTC(2027, 0, 19) };
-    expect(PULLS.view(s, ctx(Date.UTC(2027, 0, 5) - 1)).open).toEqual([penguins]);
-    expect(PULLS.view(s, ctx(Date.UTC(2027, 0, 5))).open).toEqual([tree]);
-    expect(PULLS.view(s, ctx(Date.UTC(2027, 0, 19))).open).toEqual([]);
-    expect(refused(s, pull("groot-night", 10, "leaf", Date.UTC(2026, 11, 8) - 1), ctx(Date.UTC(2026, 11, 8) - 1))).toBe(
-      "closed",
-    );
-    expect(refused(s, pull("groot-night", 10, "leaf", Date.UTC(2026, 11, 8)), ctx(Date.UTC(2026, 11, 8)))).toBeNull();
+    const openAt = (t: number) => PULLS.view(s, ctx(t)).open;
+    expect(openAt(ALL_OPEN - 1)).toEqual([gaz]);
+    // Listed the one closing soonest first.
+    expect(openAt(ALL_OPEN)).toEqual([gaz, night, penguins, tree]);
+    expect(openAt(Date.UTC(2026, 11, 8) - 1)).toEqual([gaz, night, penguins, tree]);
+    expect(openAt(Date.UTC(2026, 11, 8))).toEqual([night, penguins, tree]);
+    expect(openAt(Date.UTC(2026, 11, 22) - 1)).toEqual([night, penguins, tree]);
+    expect(openAt(Date.UTC(2026, 11, 22))).toEqual([penguins, tree]);
+    expect(openAt(Date.UTC(2027, 0, 5) - 1)).toEqual([penguins, tree]);
+    expect(openAt(Date.UTC(2027, 0, 5))).toEqual([tree]);
+    expect(openAt(Date.UTC(2027, 0, 19) - 1)).toEqual([tree]);
+    expect(openAt(Date.UTC(2027, 0, 19))).toEqual([]);
+    for (const b of BANNERS) {
+      expect([b.id, refused(s, pull(b.id, 10, "leaf", b.from - 1), ctx(b.from - 1))]).toEqual([b.id, "closed"]);
+      expect([b.id, refused(s, pull(b.id, 10, "leaf", b.from), ctx(b.from))]).toEqual([b.id, null]);
+      expect([b.id, refused(s, pull(b.id, 10, "leaf", b.until - 1), ctx(b.until - 1))]).toEqual([b.id, null]);
+      expect([b.id, refused(s, pull(b.id, 10, "leaf", b.until), ctx(b.until))]).toEqual([b.id, "closed"]);
+    }
     // A banner these rules do not know (one retired, or never) is closed.
     expect(refused(s, pull("banner-9"))).toBe("closed");
     expect(PULLS.command({ ...pull("grove"), n: 5 })).toBeNull();
@@ -552,7 +556,7 @@ const share = (seen: Map<string, number>, of: readonly string[]): number =>
   of.reduce((n, prize) => n + (seen.get(prize) ?? 0), 0) / [...seen.values()].reduce((a, b) => a + b, 0);
 
 describe("Up The Tree's featured figures", () => {
-  const opens = Date.UTC(2027, 0, 5);
+  const opens = ALL_OPEN;
   const cat = catalogAt(eraAt(opens));
   const tree = prizesOf(cat, "up-the-tree");
   const featured = featuredOf(cat, "up-the-tree").map((f) => f.prize);
@@ -578,7 +582,7 @@ describe("Up The Tree's featured figures", () => {
 });
 
 describe("a banner's featured figures", () => {
-  const opens = Date.UTC(2026, 11, 8);
+  const opens = ALL_OPEN;
   const cat = catalogAt(eraAt(opens));
   const night = prizesOf(cat, "groot-night");
   const featured = featuredOf(cat, "groot-night").map((f) => f.prize);
@@ -661,7 +665,7 @@ describe("a banner's featured figures", () => {
 });
 
 describe("Penguin Month's featured figures", () => {
-  const opens = Date.UTC(2026, 11, 22);
+  const opens = ALL_OPEN;
   const cat = catalogAt(eraAt(opens));
   const penguins = prizesOf(cat, "penguin-month");
   const featured = featuredOf(cat, "penguin-month").map((f) => f.prize);

@@ -30,39 +30,91 @@ import {
 } from "./catalog.ts";
 import { FIGURE_IDS, type FigureId, isFigureId, TIERS } from "./figures.ts";
 import { MEMBER_IDS } from "./members.ts";
-import { type Era, eraAt, eraOf, LAST_ERA, LEGACY_ERA, type ReleaseId, RELEASES } from "./releases.ts";
+import { ALL_OPEN, type Era, eraAt, eraOf, LAST_ERA, LEGACY_ERA, type ReleaseId, RELEASES } from "./releases.ts";
 
 const releaseOf = (id: ReleaseId) => RELEASES.find((r) => r.id === id) ?? RELEASES[0];
-/** The releases that open on a day of their own, and the two moments each is looked at: a millisecond before, and at it. */
+/** The releases that open on a day of their own. */
 const DATED = RELEASES.filter((r) => r.at > 0);
-const MOMENTS = DATED.flatMap((r) => [
-  { release: r.id, t: r.at - 1, said: `a millisecond before ${r.id}` },
-  { release: r.id, t: r.at, said: `at ${r.id}` },
+/** The moments they open at, each once (several releases may share one), named by the releases opening then. */
+const OPENINGS = [...new Set(DATED.map((r) => r.at))].map((at) => ({
+  at,
+  ids: DATED.filter((r) => r.at === at).map((r) => r.id),
+}));
+/** Each moment a release opens at, looked at twice: a millisecond before, and at it. */
+const MOMENTS = OPENINGS.flatMap(({ at, ids }) => [
+  { t: at - 1, said: `a millisecond before ${ids.join(", ")}` },
+  { t: at, said: `at ${ids.join(", ")}` },
 ]);
 
 describe("the releases", () => {
-  test("open in order on Leaf's clock: the base, the expansion's first and gaz-stall at once, each banner's on its day, and the close of the last", () => {
+  test("open in order on Leaf's clock: the base, the expansion's first and gaz-stall at once, the three banners' together, and each banner's close on its day", () => {
+    const all = Date.UTC(2026, 11, 6);
     expect(RELEASES.map((r) => [r.id, r.at])).toEqual([
       ["base", 0],
       ["groot", 0],
       ["gaz-stall", 0],
-      ["groot-night", Date.UTC(2026, 11, 8)],
-      ["penguin-month", Date.UTC(2026, 11, 22)],
-      ["up-the-tree", Date.UTC(2027, 0, 5)],
+      ["groot-night", all],
+      ["penguin-month", all],
+      ["up-the-tree", all],
+      ["banner-1-ends", Date.UTC(2026, 11, 8)],
+      ["groot-night-ends", Date.UTC(2026, 11, 22)],
+      ["penguin-month-ends", Date.UTC(2027, 0, 5)],
       ["up-the-tree-ends", Date.UTC(2027, 0, 19)],
     ]);
-    for (const r of DATED) {
-      const before = RELEASES.indexOf(r);
-      expect([eraAt(r.at - 1), eraAt(r.at)].map(Number)).toEqual([before, before + 1]);
+    expect(ALL_OPEN).toBe(all);
+    // In the order of their moments; at each, the era goes from those before it to every one open by then.
+    expect(RELEASES.map((r) => r.at)).toEqual(RELEASES.map((r) => r.at).toSorted((a, b) => a - b));
+    for (const { at } of OPENINGS) {
+      const [before, by] = [RELEASES.filter((r) => r.at < at).length, RELEASES.filter((r) => r.at <= at).length];
+      expect([eraAt(at - 1), eraAt(at)].map(Number)).toEqual([before, by]);
     }
-    // What no era means stays the era of the expansion's first release, whatever opens after it.
-    expect([eraAt(0), LEGACY_ERA, LAST_ERA, eraAt(Number.MAX_SAFE_INTEGER)]).toEqual([
+    expect(OPENINGS.map(({ at }) => Number(eraAt(at)))).toEqual([6, 7, 8, 9, 10]);
+    // What no era means stays the era of the expansion's first release, whatever opens after it; the era live
+    // today, gaz-stall's, keeps its number.
+    expect([eraAt(0), eraAt(ALL_OPEN - 1), LEGACY_ERA, LAST_ERA, eraAt(Number.MAX_SAFE_INTEGER)]).toEqual([
+      eraOf("gaz-stall"),
       eraOf("gaz-stall"),
       eraOf("groot"),
       eraOf("up-the-tree-ends"),
       eraOf("up-the-tree-ends"),
     ]);
-    expect(Number(LEGACY_ERA)).toBe(2);
+    expect([LEGACY_ERA, eraOf("gaz-stall")].map(Number)).toEqual([2, 3]);
+  });
+
+  test("eras only grow with Leaf's clock, and an era two releases share a moment with is live at no moment", () => {
+    const times = [0, ...DATED.flatMap((r) => [r.at - 1, r.at, r.at + 1])].toSorted((a, b) => a - b);
+    const eras = times.map(eraAt);
+    expect(eras.every((era, i) => i === 0 || era >= (eras[i - 1] ?? era))).toBe(true);
+    const live = new Set(eras.map(Number));
+    expect(RELEASES.map((r) => [r.id, live.has(eraOf(r.id))])).toEqual([
+      ["base", false],
+      ["groot", false],
+      ["gaz-stall", true],
+      ["groot-night", false],
+      ["penguin-month", false],
+      ["up-the-tree", true],
+      ["banner-1-ends", true],
+      ["groot-night-ends", true],
+      ["penguin-month-ends", true],
+      ["up-the-tree-ends", true],
+    ]);
+  });
+
+  test("the releases that close a banner bring nothing: their eras' catalogues are Up The Tree's, but for who is everyone's", () => {
+    const tree = catalogAt(eraOf("up-the-tree"));
+    for (const id of ["banner-1-ends", "groot-night-ends", "penguin-month-ends", "up-the-tree-ends"] as const) {
+      const cat = catalogAt(eraOf(id));
+      expect([id, cat.order, cat.traits, cat.items, cat.boons, cat.ids, cat.fight]).toEqual([
+        id,
+        tree.order,
+        tree.traits,
+        tree.items,
+        tree.boons,
+        tree.ids,
+        tree.fight,
+      ]);
+      expect(PATCHES.some((p) => p.release === id)).toBe(false);
+    }
   });
 });
 
@@ -111,14 +163,18 @@ describe("the catalogue", () => {
 
 /**
  * When a figure is first open: as its release opens. When it joins the pulls: then, or as the next
- * release that joins as it opens does.
+ * release that joins as it opens does; and which release that is, in order, since several may open
+ * at one moment and a banner's prizes are those of the releases up to its own, in order.
  */
 const opens = (f: Figure): number => releaseOf(f.since).at;
-function joins(f: Figure): number {
+function joiningRelease(f: Figure): number {
   const at = RELEASES.findIndex((r) => r.id === f.since);
-  const r = RELEASES[at];
-  return r?.joins === "opening" ? r.at : (RELEASES.slice(at + 1).find((n) => n.joins === "opening")?.at ?? Infinity);
+  if (RELEASES[at]?.joins === "opening") return at;
+  const next = RELEASES.findIndex((n, i) => i > at && n.joins === "opening");
+  return next < 0 ? Infinity : next;
 }
+const joins = (f: Figure): number => RELEASES[joiningRelease(f)]?.at ?? Infinity;
+const orderOf = (id: ReleaseId): number => RELEASES.findIndex((r) => r.id === id);
 /** A roster of every figure there is. */
 const EVERYTHING: Roster = Object.fromEntries(everyFigure().map((id) => [id, 0]));
 const shared = (f: Figure): boolean => f.access === "shared";
@@ -189,7 +245,7 @@ const CASES: readonly Case[] = [
           ? f.access !== "shared" && f.access.headliner === banner.id
           : shared(f) && f.prize === rarity,
       from: (f) =>
-        rarity === "Yggdrasil" || joins(f) <= releaseOf(banner.opens).at
+        rarity === "Yggdrasil" || joiningRelease(f) <= orderOf(banner.opens)
           ? Math.max(opens(f), releaseOf(banner.opens).at)
           : Infinity,
     })),
@@ -295,13 +351,17 @@ describe("a headliner is everyone's only while its banner is open", () => {
     expect(first && eraAt(first.from)).toBe(eraOf("gaz-stall"));
   });
 
-  test("era by era: owners' only before gaz-stall, then each headliner for its banner's two weeks", () => {
+  test("era by era: owners' only before gaz-stall, gaz alone, then the four together, one fewer as each closes", () => {
     expect(RELEASES.map((r) => everyonesWays(catalogAt(eraOf(r.id))))).toEqual([
       all(),
       all(),
       all("banner-1"),
-      all("commodore"),
-      all("yule"),
+      // Groot Night's and Penguin Month's own eras are live at no moment: no banner is open in them.
+      all(),
+      all(),
+      all("banner-1", "commodore", "yule", "leetanns"),
+      all("commodore", "yule", "leetanns"),
+      all("yule", "leetanns"),
       all("leetanns"),
       all(),
     ]);
@@ -314,9 +374,11 @@ describe("a headliner is everyone's only while its banner is open", () => {
       all(...BANNERS.filter((b) => openAt(b, t)).map((b) => b.headliner)),
     ]);
     expect(got).toEqual(want);
-    expect(got.slice(0, 2)).toEqual([
-      ["a millisecond before groot-night", all("banner-1")],
-      ["at groot-night", all("commodore")],
+    expect(got.slice(0, 4)).toEqual([
+      ["a millisecond before groot-night, penguin-month, up-the-tree", all("banner-1")],
+      ["at groot-night, penguin-month, up-the-tree", all("banner-1", "commodore", "yule", "leetanns")],
+      ["a millisecond before banner-1-ends", all("banner-1", "commodore", "yule", "leetanns")],
+      ["at banner-1-ends", all("commodore", "yule", "leetanns")],
     ]);
   });
 
@@ -338,7 +400,7 @@ describe("a headliner is everyone's only while its banner is open", () => {
       // It is still its banner's prize, and nothing else's.
       expect(cat.figures["banner-1"]?.access).toEqual({ headliner: "banner-1" });
     }
-    // Seqwawa still joins the pulls on 8 December.
+    // Seqwawa still joins the pulls with Groot Night, now on 6 December.
     expect([groveTreants("gaz-stall").includes("seqwawa"), groveTreants("groot-night").includes("seqwawa")]).toEqual([
       false,
       true,
@@ -394,8 +456,8 @@ function done(table: Table, c: unknown, now: number, seed = 1): Table {
 const seats = (t: Sitting): Era[] => t.seats.map((seat) => seat.run.era);
 
 describe("picked up across a release", () => {
-  test.each(DATED.map((r) => [r.id, r.at] as const))(
-    "a run moves into %s's era with its next command; what it drew and the fight it locked stay as they were",
+  test.each(OPENINGS.map((o) => [o.ids.join(", "), o.at] as const))(
+    "a run moves into the era of %s with its next command; what it drew and the fight it locked stay as they were",
     (_id, at) => {
       let table = RAID.create(ctxAt(at - 1));
       for (const c of [{ do: "start", trail: 0 }, { do: "choose", option: 0 }, { do: "fight" }])
@@ -422,8 +484,8 @@ describe("picked up across a release", () => {
     },
   );
 
-  test.each(DATED.map((r) => [r.id, r.at] as const))(
-    "a sitting takes %s's era at the first deadline at or after it, in one call or many",
+  test.each(OPENINGS.map((o) => [o.ids.join(", "), o.at] as const))(
+    "a sitting takes the era of %s at the first deadline at or after it, in one call or many",
     (_id, at) => {
       const member = { id: "10000000-0000-0000-0000-00000000ca7b", name: "A member" };
       const opened = openSitting({ now: at - 90_000, seed: 3, player: member });
@@ -442,7 +504,7 @@ describe("picked up across a release", () => {
 });
 
 describe("a live table across a release", () => {
-  test.each(DATED.map((r) => [r.id, r.at] as const))(
+  test.each(OPENINGS.map((o) => [o.ids.join(", "), o.at] as const))(
     "plans a room begun before %s in the era it began in, the regulars' lock too; the next room is the new era's",
     (_id, at) => {
       const member = { id: "10000000-0000-0000-0000-00000000ca7c", name: "A member" };

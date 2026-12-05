@@ -40,6 +40,7 @@ import {
   cannotPull,
   chances,
   clearing,
+  closesOn,
   EVERGREEN,
   FIGURES_PLAY,
   GROVE,
@@ -59,15 +60,17 @@ import {
 export interface GroveHost {
   view(): PullsView;
   banners(): readonly BannerPerson[];
-  /** The banner that is open and whose headliner is known, if any. */
+  /** Every banner that is open and whose headliner is known, the one closing soonest first. */
+  shown(): readonly Showing[];
+  /** The one of them on show; null on the always-open pool. */
   banner(): Showing | null;
   /** The pool on show, and showing another. */
   pool(): string;
   choose(pool: string): void;
   /** What the Grove is doing: only at the banner and at a ceremony's end do its pulls and exchanges take a press. */
   state(): GroveState;
-  /** Pulls from the pool on show, from the prizes it was shown with in an era (`era`). */
-  pull(n: 1 | 10, paid: "leaf" | "free", era: Era, button: HTMLElement): void;
+  /** Pulls from a pool (`from`, the one the button was drawn for) if it is still the one on show, from the prizes it was shown with in an era (`era`). */
+  pull(from: string, n: 1 | 10, paid: "leaf" | "free", era: Era, button: HTMLElement): void;
   exchange(prize: string, button: HTMLElement): void;
   leave(): void;
   /** The ceremony is put away. */
@@ -100,14 +103,15 @@ function refused(b: HTMLElement, why: string): void {
   tipAt({ x: box.left, y: box.top, w: box.width, h: box.height }, why, "", b);
 }
 
-/** The pools beside an open banner, one of them on show: a radio group (`choices.ts`). */
-function poolChoices(open: Showing | null, host: GroveHost): Choices<string> {
-  const pools = open
-    ? [
-        { id: open.id, name: open.title },
-        { id: GROVE, name: EVERGREEN },
-      ]
-    : [];
+/**
+ * Every open banner, the one closing soonest first, each with its closing day, and the always-open
+ * pool after them, one of them on show: a radio group (`choices.ts`). None while no banner is open.
+ */
+function poolChoices(open: readonly Showing[], host: GroveHost): Choices<string> {
+  const pools =
+    open.length === 0
+      ? []
+      : [...open.map((b) => ({ id: b.id, name: b.title, sub: closesOn(b.until) })), { id: GROVE, name: EVERGREEN }];
   return choices(pools, {
     kind: "radio",
     name: "Pool",
@@ -152,7 +156,7 @@ function pullButton(host: GroveHost, n: 1 | 10, confirm: (spend: Spend) => boole
         "leaf grove-pull",
         [el("span", "", { text: "Free pull" }), el("span", "k-sub", { text: `${waiting} waiting` })],
         (pressed) => {
-          host.pull(1, "free", era, pressed);
+          host.pull(pool, 1, "free", era, pressed);
         },
       )
     : button(
@@ -161,7 +165,7 @@ function pullButton(host: GroveHost, n: 1 | 10, confirm: (spend: Spend) => boole
         (pressed) => {
           sfx.tap();
           // Drawn for one pool, it never spends in another: a banner may have ended under the pointer.
-          if (host.pool() === pool && confirm(spend)) host.pull(n, "leaf", era, pressed);
+          if (host.pool() === pool && confirm(spend)) host.pull(pool, n, "leaf", era, pressed);
         },
       );
   b.dataset.keep = `pull:${n}`;
@@ -223,8 +227,8 @@ export function makeGroveUi(host: GroveHost) {
     if (!heldToEnd(e)) host.next();
   });
 
-  /** The pool on show is the banner (and not the always-open pool). */
-  const onBanner = (): Showing | null => (host.pool() === GROVE ? null : host.banner());
+  /** The banner on show (and not the always-open pool). */
+  const onBanner = (): Showing | null => host.banner();
   /** The pulls are offered at a ceremony's end, and not on the banner behind it. */
   const atEnd = (): boolean => host.state() === "end";
   const nameOf = (prize: string): string => prizeName(catalogOf(host.view()), prize, host.banners());
@@ -238,9 +242,9 @@ export function makeGroveUi(host: GroveHost) {
 
   function renderBanner(): void {
     const v = host.view();
-    const open = host.banner();
+    const open = host.shown();
     const b = onBanner();
-    pools.hidden = open === null;
+    pools.hidden = open.length === 0;
     // Drawn again under the keyboard (an arrow chose), the pool chosen keeps it.
     const keyed = pools.contains(document.activeElement);
     const strip = poolChoices(open, host);
@@ -248,7 +252,6 @@ export function makeGroveUi(host: GroveHost) {
     if (keyed) strip.focus();
     leaf.replaceChildren(amount("leaf", whole(balance().leaf)));
 
-    const c = b ? v.counters.banner : v.counters.grove;
     const next = nextFree(v.free);
     // Said under the buttons when not even one pull can be made.
     const shut = v.free.waiting > 0 ? null : cannotPull(1, balance().leaf, leafOpen(), leafShut());
@@ -256,8 +259,8 @@ export function makeGroveUi(host: GroveHost) {
     keepingFocus(words, () =>
       words.replaceChildren(
         // Only beside a banner does the always-open pool need saying.
-        ...bannerHead(v, open, b),
-        pityPlaque(c, b, open !== null),
+        ...bannerHead(v, open.length > 0, b),
+        pityPlaque(b ? v.counters.banner : v.counters.grove, b, open.length),
         el(
           "div",
           "k-row",
@@ -468,7 +471,7 @@ export function makeGroveUi(host: GroveHost) {
   /** Everything the words show: drawn again only when any of it has changed. */
   const tick = when(() => {
     const v = host.view();
-    return JSON.stringify([host.pool(), host.banner(), viewKey(v), balance().leaf, leafOpen(), again, atEnd()]);
+    return JSON.stringify([host.pool(), host.shown(), viewKey(v), balance().leaf, leafOpen(), again, atEnd()]);
   }, render);
   return {
     root,

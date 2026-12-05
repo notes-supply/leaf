@@ -71,6 +71,7 @@ import {
   TABLE_VERSION,
   type TableView,
 } from "@sequoia-leaf/raid";
+import { ALL_OPEN } from "@sequoia-leaf/raid/content/releases.ts";
 import { regularOf } from "@sequoia-leaf/raid/content/rooms.ts";
 import { keptBoard } from "@sequoia-leaf/raid/foe.ts";
 import { decodeTown, readView as readTownView, type TownView } from "@sequoia-leaf/town";
@@ -3921,10 +3922,19 @@ async function banners() {
   return Schema.decodeUnknownSync(Banners)(await response.json());
 }
 
+/** A banner's dates as the banners route gives them, each a day's 00:00 UTC. */
+const bannerDates = (id: string, from: string, until: string) => ({
+  id,
+  from: `${from}T00:00:00.000Z`,
+  until: `${until}T00:00:00.000Z`,
+});
+/** Nobody named, nobody called. */
+const unnamed = (b: ReturnType<typeof bannerDates>) => Object.assign({ headliner: null, called: [] }, b);
+
 describe("the banners", () => {
   /** Groot Night's dates as the route gives them. */
-  const NIGHT = { id: "groot-night", from: "2026-12-08T00:00:00.000Z", until: "2026-12-22T00:00:00.000Z" };
-  const OPENS = Date.UTC(2026, 11, 8);
+  const NIGHT = { id: "groot-night", from: "2026-12-06T00:00:00.000Z", until: "2026-12-22T00:00:00.000Z" };
+  const OPENS = ALL_OPEN;
 
   it("are listed with their dates and headliner, who Leaf then knows, so their name and face are looked up", async () => {
     await app.dispose();
@@ -3967,7 +3977,12 @@ describe("the banners", () => {
     clock.now = OPENS - 1;
     expect((await banners()).banners.map((b) => b.id)).toEqual(["banner-1"]);
     clock.now = OPENS;
-    expect((await banners()).banners.map((b) => b.id)).toEqual(["banner-1", "groot-night"]);
+    expect((await banners()).banners.map((b) => b.id)).toEqual([
+      "banner-1",
+      "groot-night",
+      "penguin-month",
+      "up-the-tree",
+    ]);
     expect((await banners()).banners.find((b) => b.id === "groot-night")).toEqual({
       ...NIGHT,
       headliner: { id: commodore, name: "Mossway" },
@@ -4014,5 +4029,78 @@ describe("the banners", () => {
         () => "refused",
       );
     expect(fifth).toBe("refused");
+  });
+
+  it("list all four while they are open together, each with its own dates and people; a pull on each takes 1,000 Leaf once, keyed by the pulls before it", async () => {
+    await app.dispose();
+    const mojang = fakeMojang();
+    const [gaz, commodore] = [stranger(21), stranger(22)];
+    const grooters = [23, 24, 25, 26].map(stranger);
+    const names = ["Ashgrove", "Birchwood", "Cedarfall", "Dunmere"];
+    mojang.profiles.set(gaz, { name: "Fernwhistle", skin: undefined });
+    mojang.profiles.set(commodore, { name: "Mossway", skin: undefined });
+    for (const [i, id] of grooters.entries()) mojang.profiles.set(id, { name: names[i] ?? "", skin: undefined });
+    start({ mojang: mojang.service }, { gameLeafSpending: true });
+    clock.now = OPENS + 1000;
+    const [gazs, nights, penguins, tree] = [
+      bannerDates("banner-1", "2026-11-23", "2026-12-08"),
+      bannerDates("groot-night", "2026-12-06", "2026-12-22"),
+      bannerDates("penguin-month", "2026-12-06", "2027-01-05"),
+      bannerDates("up-the-tree", "2026-12-06", "2027-01-19"),
+    ];
+    const FOUR = [gazs, nights, penguins, tree];
+    // No rows yet: nobody is named, and nobody is called.
+    expect((await banners()).banners).toEqual(FOUR.map(unnamed));
+    // gaz's member, the Commodore's, and his four grooters in their seats, as they are put in by hand.
+    await services.query(
+      (sql) =>
+        sql`INSERT INTO banner_people (banner, player_id) VALUES ('banner-1', ${gaz}), ('groot-night', ${commodore})`,
+    );
+    await services.query(
+      (sql) => sql`
+        INSERT INTO banner_called (banner, seat, player_id)
+        VALUES ('groot-night', 1, ${grooters[0] ?? ""}), ('groot-night', 2, ${grooters[1] ?? ""}),
+          ('groot-night', 3, ${grooters[2] ?? ""}), ('groot-night', 4, ${grooters[3] ?? ""})
+      `,
+    );
+    const [first, night, ...set] = (await banners()).banners;
+    expect(first).toEqual({ ...gazs, headliner: { id: gaz, name: "Fernwhistle" }, called: [] });
+    expect(night).toEqual({
+      ...nights,
+      headliner: { id: commodore, name: "Mossway" },
+      called: grooters.map((id, i) => ({ seat: i + 1, id, name: names[i] ?? "" })),
+    });
+    // Penguin Month's and Up The Tree's headliners are the set's own: they need nobody.
+    expect(set).toEqual([penguins, tree].map(unnamed));
+
+    await raided(alice, 10_000);
+    const view = await send("GET", "/v1/game/play/pulls");
+    const era = eraAt(clock.now);
+    const pools = FOUR.map((b) => b.id);
+    const each = pools.map((pool, i) => ({ id: `b-${i}`, do: "pull", pool, n: 1, with: "leaf", era }));
+    expect(view.status).toBe(200);
+    const done = await pulled(each);
+    expect(done.results.map((r) => ("notes" in r ? r.notes.length : r.refused))).toEqual([1, 1, 1, 1]);
+    expect(await services.account(alice)).toMatchObject({ balance: 6000 });
+    const born = await bornOf(alice, "pulls");
+    const spent = pools.map((pool, n) => ({
+      kind: "spend",
+      origin: "shop",
+      key: `play:pulls:${alice}:${born}:pull:${n}`,
+      delta: -1000,
+      xp: 0,
+      memo: `Pulls: 1 in ${pool}`,
+    }));
+    expect((await ledgerOf(alice)).slice(1)).toEqual(spent);
+    // Sent again, nothing more is taken.
+    expect((await pulled(each)).results).toEqual(done.results);
+    expect((await ledgerOf(alice)).slice(1)).toEqual(spent);
+    const [pulls] = Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ state: Schema.String })))(
+      await stored(alice, "pulls"),
+    );
+    const kept = PULLS.decode(pulls?.state ?? "");
+    expect(kept?.history.map((p) => p.pool)).toEqual(pools);
+    expect(kept?.counters.grove).toEqual({ top: 0, mid: 0, owed: false });
+    expect(kept?.counters.banner.top).toBe(kept?.history.at(-1)?.top);
   });
 });

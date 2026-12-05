@@ -1,8 +1,9 @@
 /**
  * Penguin Month outside the fight: nothing of it reaches a stall, a first pick, a regular, a
- * carousel, a pull, the exchange or the almanac before 22 December, 00:00 UTC, and all of it does at
- * that moment; the Carving Knife turns up only in the second pick after a boss is beaten; and what
- * the bot learns of it: Huddle seated touching, the Knife used.
+ * carousel, a pull, the exchange or the almanac before its banner opens (with Groot Night's and Up
+ * The Tree's, `ALL_OPEN`), and all of it does at that moment; the Carving Knife turns up only in the
+ * second pick after a boss is beaten; and what the bot learns of it: Huddle seated touching, the
+ * Knife used.
  */
 import { describe, expect, test } from "bun:test";
 
@@ -11,7 +12,7 @@ import { BANNERS, GROVE } from "./content/banners.ts";
 import { available, type Catalog, catalogAt, type Purpose, type Roster } from "./content/catalog.ts";
 import { type FigureId, specOf, type TIERS } from "./content/figures.ts";
 import { drawnComponents } from "./content/items.ts";
-import { eraAt, eraOf } from "./content/releases.ts";
+import { ALL_OPEN, eraAt, eraOf } from "./content/releases.ts";
 import { ROOMS } from "./content/rooms.ts";
 import { arrange } from "./formation.ts";
 import { besideOf, groupsTouching, seatCell } from "./hex.ts";
@@ -22,7 +23,8 @@ import { roomOf } from "./room.ts";
 import { beginFight, choose, newPiece, startRun, takeTakings } from "./run.ts";
 import { ringItems } from "./sitting/sitting.ts";
 
-const OPENS = Date.UTC(2026, 11, 22);
+const BANNER = BANNERS.find((b) => b.id === "penguin-month");
+const OPENS = BANNER?.from ?? 0;
 const PENGUINS = eraOf("penguin-month");
 const PM: Catalog = catalogAt(PENGUINS);
 /** Everyone's figures Penguin Month brings, and its headliner. */
@@ -66,7 +68,7 @@ describe("Penguin Month opens on Leaf's clock", () => {
       expect(available(at, purpose).filter((id) => among.includes(id)).length).toBeGreaterThan(0);
     },
   );
-  test("each figure where it belongs at the moment: its cost, its rarity, and Yule on everyone's stall in the Commodore's place", () => {
+  test("each figure where it belongs at the moment: its cost, its rarity, and Yule on everyone's stall beside the other banners' headliners", () => {
     const at = catalogAt(eraAt(OPENS));
     const sold = (tier: (typeof TIERS)[number]) =>
       available(at, { for: "stall", holds: [], figures: { pool: "fair" }, tier });
@@ -76,9 +78,15 @@ describe("Penguin Month opens on Leaf's clock", () => {
       ["larp"],
       ["flurry", "pomp"],
     ]);
-    expect(sold(5).filter((id) => ["yule", "commodore", "banner-1"].includes(id))).toEqual(["yule"]);
+    // Every banner is open at the moment: gaz, the Commodore, Yule and Leetanns are all on everyone's stall.
+    expect(sold(5).filter((id) => ["yule", "commodore", "banner-1", "leetanns"].includes(id))).toEqual([
+      "banner-1",
+      "commodore",
+      "yule",
+      "leetanns",
+    ]);
     expect(available(at, { for: "pull", pool: "penguin-month", rarity: "Yggdrasil" })).toEqual(["yule"]);
-    expect(BANNERS.find((b) => b.id === "penguin-month")).toMatchObject({ from: OPENS, until: Date.UTC(2027, 0, 5) });
+    expect(BANNER).toMatchObject({ from: ALL_OPEN, until: Date.UTC(2027, 0, 5) });
   });
   test("the Knife and the Huddle charm a millisecond before nowhere, and at the moment in the catalogue", () => {
     const [before, at] = [catalogAt(eraAt(OPENS - 1)), catalogAt(eraAt(OPENS))];
@@ -88,7 +96,7 @@ describe("Penguin Month opens on Leaf's clock", () => {
   });
 });
 
-/** A run of Groot Night's era with two gnomes fielded, sent in, and Leaf's clock past 22 December before the takings. */
+/** A run of the era before Penguin Month with two gnomes fielded, sent in, and Leaf's clock past its opening before the takings. */
 function across(room: number): ReturnType<typeof startRun> {
   const run = startRun(3, { era: eraAt(OPENS - 1) });
   expect(choose(run, 0).ok).toBe(true);
@@ -107,7 +115,7 @@ function across(room: number): ReturnType<typeof startRun> {
 }
 
 describe("a fight settles in the era it was locked in", () => {
-  test("the gnomes pay for a fight locked before 22 December and settled after: two are a step", () => {
+  test("the gnomes pay for a fight locked before Penguin Month opens and settled after: two are a step", () => {
     const run = across(1);
     const taken = takeTakings(run);
     expect(taken.ok).toBe(true);

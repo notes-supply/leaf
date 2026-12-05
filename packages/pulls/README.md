@@ -48,12 +48,17 @@ look).
 ## Pools
 
 `grove` is always open, and its top tier is the Treant figures. A banner (`BANNERS`) is open
-from `from` until `until` by Leaf's clock, and its top tier adds its headliner.
+from `from` until `until` by Leaf's clock, and its top tier adds its headliner. Several may be open
+at once (from 6 December 2026, gaz's, Groot Night, Penguin Month and Up The Tree): the view lists
+them the one closing soonest first (`openBanners`), and each pays what its own release brought,
+with its own featured figures and headliner.
 
 ## One pull
 
-`draw` does one pull on a kind of pool's counters (`grove`'s, or the one all banners share) and the
-state's stream. Every number it uses is in `RATES`, the table the page shows players. A `pull`
+`draw` does one pull on a kind of pool's counters (`grove`'s, or the one all banners share, open at
+once or one after another: a pull on any banner moves it, and a 50/50 lost on one is paid on
+whichever banner the next top-tier prize comes from, as that banner's headliner) and the state's
+stream. Every number it uses is in `RATES`, the table the page shows players. A `pull`
 command stirs Leaf's dice into the stream first, then draws `n` times, and asks Leaf for `n` × 1,000
 Leaf (one spend, keyed by the pulls made before it) or uses free pulls.
 

@@ -16,7 +16,7 @@
 import { bannersIn, PEOPLE } from "@sequoia-leaf/figures/people.ts";
 import { member } from "@sequoia-leaf/kit/live.ts";
 import { openPlay, type Play, type Trouble, waitingLook } from "@sequoia-leaf/kit/play.ts";
-import { bake, type Body, lookFor, paintSkin, skinOf } from "@sequoia-leaf/kit/skin.ts";
+import { bake, skinOf } from "@sequoia-leaf/kit/skin.ts";
 import { noise, note, penta, sfx, tone } from "@sequoia-leaf/kit/sound.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
 import { BANNERS, type PullsCommand, type PullsNote, type PullsView, RARITIES } from "@sequoia-leaf/pulls";
@@ -26,6 +26,7 @@ import { catalogOf } from "@sequoia-leaf/raid/content/catalog.ts";
 import type { CampArt } from "./campart.ts";
 import { whenOutsideDoor } from "./faces.ts";
 import { G, hooks } from "./game.ts";
+import { type Face, makeFaces } from "./grovefaces.ts";
 import {
   arrivalOrder,
   arriveAt,
@@ -47,19 +48,20 @@ import {
   tonesOf,
   worth,
 } from "./grovepicture.ts";
+import { poolOnShow } from "./grovepool.ts";
 import { makeGroveUi } from "./groveui.ts";
 import { hush } from "./hud.ts";
 import { troubleCard } from "./leaf.ts";
 import {
   asksNow,
   bannerLine,
-  GROVE,
   type GroveState,
   groveState,
   onward,
   refusedLine,
   revealOf,
-  showing,
+  type Showing,
+  showings,
   takesCommand,
   ticked,
   tierOf,
@@ -172,7 +174,7 @@ function beats(s: Show): Beat[] {
   return out;
 }
 
-function loadBannerSkin(mine: { id: string; body: Body }, forget: () => void): void {
+function loadBannerSkin(mine: Face, forget: () => void): void {
   const skin = new Image();
   skin.addEventListener("load", () => {
     whenOutsideDoor(() => {
@@ -209,17 +211,19 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
   // ---------------------------------------------------------------- Leaf
 
   let play: PullsPlay | null = null;
-  /** The headliner's figure: a look of their own at once, and their own skin once it has come. */
-  let person: { id: string; body: Body } | null = null;
-  /** The pool on show. */
-  let pool = GROVE;
+  /** Each banner's person: a look of their own at once, and their own skin once it has come. */
+  const faces = makeFaces((face) => loadBannerSkin(face, () => pic.forget()));
+  /** The pool on show through the visit: the banner closing soonest until the player chooses (`grovepool.ts`). */
+  const on = poolOnShow();
   /** Leaf is answering a pull or an exchange. */
   let sent = false;
   /** When Leaf was last asked for the pulls while nothing told the page to. */
   let asked = 0;
 
   const view = (): PullsView => must(play, "the pulls").state;
-  const banner = (): ReturnType<typeof showing> => showing(view(), PEOPLE.people(), BANNERS);
+  /** Every banner that can be shown, the one closing soonest first; and the one on show, null on the always-open pool. */
+  const shown = (): Showing[] => showings(view(), PEOPLE.people(), BANNERS);
+  const banner = (): Showing | null => shown().find((b) => b.id === on.now()) ?? null;
   /** The Grove's one state: what may be pressed in it, and whether a command may be sent (`takesCommand`). */
   const state = (): GroveState => {
     // On the way out, or not here at all: the stage says.
@@ -229,18 +233,14 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
   };
   const mark = (): void => ui.at(state());
 
-  function meet(who: { id: string; name: string }): void {
-    if (person?.id === who.id) return;
-    const mine = { id: who.id, body: bake(paintSkin(lookFor(who.name))) };
-    person = mine;
-    loadBannerSkin(mine, () => pic.forget());
-  }
-
-  /** The pool on show is one that is open: a banner that has ended gives way to the always-open pool. */
+  /**
+   * Each banner's person is met, and the pool on show follows what Leaf has confirmed: the banner
+   * closing soonest until the player chooses, then their choice while it is open (`poolOnShow`).
+   */
   function settle(): void {
-    const b = banner();
-    if (b?.person) meet(b.person);
-    if (pool !== GROVE && pool !== b?.id) pool = GROVE;
+    const all = shown();
+    for (const b of all) if (b.person) faces.meet(b.id, b.person);
+    on.heard(all);
   }
   // Leaf has said who a banner's people are: the headliner on show may be one of them.
   PEOPLE.onChange(() => {
@@ -290,7 +290,7 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
    */
   hooks.groveBanner = (): string | null => {
     keepFresh();
-    return play ? bannerLine(showing(play.state, PEOPLE.people(), BANNERS)) : null;
+    return play ? bannerLine(showings(play.state, PEOPLE.people(), BANNERS)) : null;
   };
 
   // ---------------------------------------------------------------- the page
@@ -298,15 +298,18 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
   const ui = makeGroveUi({
     view,
     banners: () => PEOPLE.people(),
+    shown,
     banner,
-    pool: () => pool,
+    pool: () => on.now(),
     choose(id) {
-      pool = id;
+      on.choose(id);
       settle();
       sfx.tap();
     },
     state,
-    pull: (n, paid, era, button) => void send({ do: "pull", pool, n, with: paid, era }, button, n),
+    // Only ever from the pool on show: a press drawn for another (a banner since closed, or switched from) sends nothing.
+    pull: (from, n, paid, era, button) =>
+      void (on.pull(from) && send({ do: "pull", pool: from, n, with: paid, era }, button, n)),
     exchange: (prize, button) => void send({ do: "exchange", prize }, button, null),
     leave,
     done,
@@ -316,7 +319,7 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
     },
     picture: (prize) => pic.picture(prize),
   });
-  const pic = makeGrovePicture(sprites, art, ui, { person: () => person, pool: () => pool, banner });
+  const pic = makeGrovePicture(sprites, art, ui, { person: faces.of, pool: () => on.now(), banner });
   function done(): void {
     if (state() !== "end") return;
     show = null;
@@ -342,7 +345,7 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
     finish: FINISH[tierOf(drawn.rarity)],
     tones: tonesOf(RARITIES[drawn.rarity].colour),
     pic: pic.picture(drawn.prize),
-    body: drawn.prize.startsWith("headliner:") ? (person?.body ?? null) : null,
+    body: faces.bodyOf(drawn.prize),
   });
 
   /** Begins the ceremony for what Leaf answered: the build and the tell for pulls, the reveal alone for a prize had for Seeds. */
@@ -378,8 +381,8 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
     if ("refused" in answer) {
       sfx.no();
       ui.said(refusedLine(answer.refused));
-      // Shown other prizes than the pool gives now: Leaf's are asked for, and shown.
-      if (answer.refused === "prizes_changed") void leaf.refresh().then(settle);
+      // Shown other prizes than the pool gives now, or a banner that has closed: Leaf's view is asked for, and shown.
+      if (answer.refused === "prizes_changed" || answer.refused === "closed") void leaf.refresh().then(settle);
     } else begin(answer.notes, repeat);
     mark();
   }
@@ -420,8 +423,8 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
     },
     putOn() {
       show = null;
-      // The banner is the first thing seen, when there is one.
-      pool = banner()?.id ?? GROVE;
+      // The banner closing soonest is the first thing seen, when there is one, and nothing is chosen yet.
+      on.enter(shown());
       idle = 0;
       hush(true);
       pic.fit();
@@ -487,7 +490,7 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
         waits: show?.waits,
         end: show?.end,
         prizes: show?.list.map((p) => [p.note.prize, p.note.rarity, p.note.have, p.note.fifty ?? ""]),
-        pool,
+        pool: on.now(),
         view: play?.state,
       }),
       jump(to) {
@@ -495,7 +498,7 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
         else jump(to);
       },
       pool(id) {
-        pool = id;
+        on.choose(id);
         settle();
       },
       async again() {

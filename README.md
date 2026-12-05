@@ -1661,7 +1661,7 @@ which the report's `done` shows. No Leaf, Seeds, counter or history changes.
 The answer: `dry`, `player` (`id`, `name`), `prize` as the pull game names it,
 `rarity`, `copies`, `had` and `have` (copies before and after), the `awards`
 that follow, `by` (`id`, `name`) and `at`. A prize not open yet on Leaf's clock
-gets 409 `not_released` ("Not released until 8 December."), one no release has
+gets 409 `not_released` ("Not released until 6 December."), one no release has
 409 `no_such_prize`, a player Leaf has not seen 404 `no_such_player`, and a
 body that is not one 400 `invalid_grant`. The grant takes one of the player's
 batches, so while their commands come faster than Leaf takes them it gets 429
