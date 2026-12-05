@@ -58,8 +58,9 @@ const SLICE_NS = 2_000_000n;
 const TRIES = 3;
 /**
  * How much stored text the copies held past their lanes may come to in all before the one used
- * least lately is let go: 4 MiB, about a thousand of the largest yards, which held decoded come to
- * about 50 MiB (a large yard's 4 KiB of text is about 46 KiB in memory).
+ * least lately is let go: 4 MiB. Held decoded, a Works yard takes about 0.66 MB however little it
+ * holds, since its tile arrays cover the whole land (144 by 108 tiles), for a few KiB of text: so
+ * the yards there are bound it more than this does, a thousand of them about 660 MB.
  */
 export const HELD_TEXT_BYTES = 4 * 1024 * 1024;
 

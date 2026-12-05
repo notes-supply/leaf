@@ -1,8 +1,7 @@
 /**
- * The page with a yard of its own on a land of any size the tests make: today's (`?land=3`) or
- * tier 5's seven plots by seven (`?land=7`, the tests' two rings round today's nine,
- * `packages/factory/test/ring.ts`). For measuring and looking at the page on more land before
- * the plots themselves are written. Nothing is opened from Leaf (`S.alone`), but you stand in it
+ * The page with a yard of its own on a land of any size the tests make: the guild's, nine plots by
+ * nine, or tier 5's seven plots by seven (`?land=7`, the land before the fourth ring,
+ * `packages/factory/test/ring.ts`). For measuring and looking at the page on more or less land. Nothing is opened from Leaf (`S.alone`), but you stand in it
  * at the depot's door, as in your own yard.
  *
  * `own` is how many plots the yard owns, in the land's order (today's nine first, then the first

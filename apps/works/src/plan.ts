@@ -13,7 +13,8 @@
  * A plan's picture is kept in ordinary memory, with what it drew as one number for each tile, and
  * only the tiles whose number has changed are painted again: when the rules change the yard (`y.rev`, as the layout is kept), and once for each
  * second of the yard's clock for what the lines carry. It is used for the map (`ui/views.ts`), at
- * 3 pixels to a tile, and for the two steps the camera goes furthest out to (`far.ts`), at 8 and 4.
+ * 3 pixels to a tile or 2 (`ui/mapprice.ts`), and for the two steps the camera goes furthest out to
+ * (`far.ts`), at 8 and 4.
  */
 
 import {
@@ -443,7 +444,8 @@ function tile(g: Ctx, P: number, x: number, y: number, n: number): void {
   const lies = (n >> 6) & 15;
   const kind = ((n >> 10) & 31) - 1;
   const detail = (n >> 15) & 255;
-  // A line's width and the ground left either side of it: 1 and 1 of 3 pixels, 2 and 1 of 4, 4 and 2 of 8.
+  // A line's width and the ground left either side of it: 1 and 1 of 3 pixels, 2 and 1 of 4, 4 and 2 of 8;
+  // at 2 (the map of a large land, `ui/mapprice.ts`), the whole tile, its bed no wider so as not to spill onto the next.
   const m = Math.floor(P / 3);
   const t = P - m * 2;
   g.fillStyle =
@@ -469,7 +471,7 @@ function tile(g: Ctx, P: number, x: number, y: number, n: number): void {
     const line = lineColour((n >> 23) & 127);
     // The bed, a pixel wider than the line each side, and then the line: the middle, and an arm to each side it joins.
     for (let pass = 0; pass < 2; pass++) {
-      const grow = pass === 0 ? 1 : 0;
+      const grow = pass === 0 ? Math.min(1, m) : 0;
       const a = m - grow;
       const wide = t + grow * 2;
       g.fillStyle = pass === 0 ? BED : line;

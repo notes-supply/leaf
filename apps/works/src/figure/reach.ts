@@ -8,8 +8,8 @@
  *
  * The rule, when on: you build by hand only near where you stand, on the plot you stand on and the
  * plots round it, as many plots out as the yard's range (`Open.range`: 1, the eight round it, until
- * research makes it more: 2 with `longreach`, 3 with `longerreach`). On the 7 by 7 land, 3 is the
- * whole land from its middle plot; with less you walk out to build by hand far away.
+ * research makes it more: 2 with `longreach`, 3 with `longerreach`). On the 9 by 9 land, 3 is all
+ * but the fourth ring from its middle plot; with less you walk out to build by hand far away.
  *
  * Reach is for building by hand and for nothing else (`footprint`): one piece built, raised or
  * turned in place by building over it, a run of belt, a tunnel, and one piece removed by hand. Every

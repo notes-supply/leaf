@@ -1,0 +1,34 @@
+{
+  "id": "works-fourth-ring",
+  "at": "2026-12-05T20:22Z",
+  "title": "The Works: a fourth ring of land",
+  "lines": [
+    "The Works has a fourth ring of land, with 32 new plots round the outside. They go on sale when you finish tier 6's commission, A road that stays where it is put.",
+    "Five of the new plots hold salvage, so you can break more copper. The Deep Diggings and Rust Hollow have the biggest beds."
+  ],
+  "more": [
+    {
+      "head": "What they cost",
+      "points": [
+        "Each new plot is cleared with goods first, then bought with Coins.",
+        "The cheapest costs 300,000 Coins and the dearest 1,500,000. The salvage plots cost the most.",
+        "Every plot you own past the first ring makes those prices 8% higher.",
+        "So if you own all 40 plots of the second and third rings, the cheapest new plot costs about 6.5 million Coins."
+      ]
+    },
+    {
+      "head": "Clearing",
+      "points": [
+        "The new plots ask for tarmac, sleepers, varnish, crystal feed, lattices, Star folios or dishes.",
+        "The salvage plots ask only for sleepers and varnish, so you can clear them as soon as they go on sale."
+      ]
+    },
+    {
+      "head": "Also",
+      "points": [
+        "There is more star crystal and resin on the new land.",
+        "Four of the new plots are almost all open ground, with plenty of room to build."
+      ]
+    }
+  ]
+}

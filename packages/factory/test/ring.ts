@@ -1,9 +1,9 @@
 /**
  * A throwaway ring of plots round the guild's land, as the land will grow: the plots one further
- * from the yard than any the plots table has (sixteen round today's nine), each a plot of the plots
- * table's size with deadfall, a pool and a redwood standing where a yard might build. They are added
- * to the plots table (`RINGED_IDS`) and the land is put together from all of them (`RINGED`), as the
- * land is. The land of tier 5, seven plots by seven, is the guild's own (`SEVEN`).
+ * from the yard than any the plots table has (forty round today's nine by nine), each a plot of the
+ * plots table's size with deadfall, a pool and a redwood standing where a yard might build. They are
+ * added to the plots table (`RINGED_IDS`) and the land is put together from all of them (`RINGED`),
+ * as the land is. The land of tier 5, seven plots by seven, is the guild's first three rings (`SEVEN`).
  */
 import * as F from "../src/index.ts";
 import { must } from "./yards.ts";
@@ -60,8 +60,8 @@ export const RINGED_IDS: readonly string[] = [...F.PLOT_IDS, ...RING.map((p) => 
 /** The guild's land with the ring round it. */
 export const RINGED: F.Land = F.landFrom([...F.PLOTS, ...RING], RINGED_IDS);
 
-/** The land of tier 5: the guild's own, forty-nine plots, seven by seven. */
-export const SEVEN: F.Land = F.LAND;
+/** The land of tier 5, and the guild's until the fourth ring: forty-nine plots, seven by seven. */
+export const SEVEN: F.Land = F.landFrom(F.PLOTS.filter((p) => Math.max(Math.abs(p.col), Math.abs(p.row)) <= 3));
 
 /** A yard on the larger land that owns a plot of the ring, with a crate on it, its redwood felled and a plan of the whole yard kept. */
 export function outward(): F.Yard {

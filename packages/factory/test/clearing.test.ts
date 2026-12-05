@@ -22,12 +22,30 @@ function hoursOf(want: Float64Array): number {
 }
 
 /** What is open once each tier is done, the first ring's first. */
-const OPENS = [1, 2, 3, 4, 5].map((t) => F.create({ seed: 1, tier: t + 1 }).open);
+const OPENS = [1, 2, 3, 4, 5, 6, 7].map((t) => F.create({ seed: 1, tier: t + 1 }).open);
 const EVERY_PLOT = F.LAND.plots.map((p) => p.plot);
 /** The tier a good is first made in: the first whose end lets a yard that owned all the land make it, all the way down. */
 const tierOf = (n: F.Item): number => OPENS.findIndex((o) => F.makeableOn(F.LAND, o, EVERY_PLOT).includes(n)) + 1;
 /** The line-hours each ring's clearings are sized to. */
-const HOURS: Readonly<Record<number, number>> = { 2: 0.5, 3: 1.5 };
+const HOURS: Readonly<Record<number, number>> = { 2: 0.5, 3: 1.5, 4: 4.5 };
+/** The tiers of the goods each ring's clearings ask for: the one before its land is put up for sale, and the one it opens. */
+const TIERS: Readonly<Record<number, readonly number[]>> = { 2: [3, 4], 3: [4, 5], 4: [6, 7] };
+
+/** What lies in the ground that a good is made of, all the way down: through each recipe, and what a machine breaks or distils it from. */
+function madeOf(n: F.Item, out = new Set<F.Item>(), seen = new Set<F.Item>()): Set<F.Item> {
+  if (seen.has(n)) return out;
+  seen.add(n);
+  const recipe = F.RECIPE[n];
+  const mix = F.MIXES_N.find((m) => m.gives.includes(n));
+  if (recipe) for (const part of recipe.from) madeOf(part, out, seen);
+  else if (mix) madeOf(mix.from, out, seen);
+  else out.add(n);
+  return out;
+}
+
+/** Whether a thing lies in the ground of a plot. */
+const lies = (p: F.Plotted, n: F.Item): boolean =>
+  F.LAND.deposit.some((d, i) => d === n && F.LAND.plot[i] === F.LAND.plots.indexOf(p));
 
 const WORKINGS = F.plot("workings");
 const want = (p: F.Plot): Float64Array => {
@@ -78,14 +96,17 @@ describe("the clearings table", () => {
     }
   });
 
-  test("the second ring asks for goods of tiers 3 and 4, the third of tiers 4 and 5; the depot takes each, and the first ring and The Old Workings make them all", () => {
+  test("the second ring asks for goods of tiers 3 and 4, the third of tiers 4 and 5, the fourth of 6 and 7; the depot takes each, and the first ring and The Old Workings make them all, with Skyfall Edge's star crystal for the fourth", () => {
     const first = F.LAND.plots.filter((p) => p.ring <= 1).map((p) => p.plot);
-    const makes = new Set(F.makeableOn(F.LAND, OPENS[4] ?? F.create({ tier: 6 }).open, [...first, WORKINGS]));
+    const inner = new Set(F.makeableOn(F.LAND, OPENS[4] ?? F.create({ tier: 6 }).open, [...first, WORKINGS]));
+    const sky = [...first, WORKINGS, F.plot("skyfall")];
+    const fourth = new Set(F.makeableOn(F.LAND, OPENS[6] ?? F.create({ tier: 8 }).open, sky));
     const depot = F.create({ seed: 1, tier: 5 });
     const at = F.at(depot, depot.land.depot[0], depot.land.depot[1]);
     for (const p of F.LAND.plots.filter((q) => q.ring >= 2)) {
       const name = F.plotName(p.plot);
-      const tiers = p.ring === 2 ? [3, 4] : [4, 5];
+      const tiers = TIERS[p.ring] ?? [];
+      const makes = p.ring === 4 ? fourth : inner;
       for (const k of goods(p.plot)) {
         const good = F.itemName(k);
         expect([name, good, tiers.includes(tierOf(k))]).toEqual([name, good, true]);
@@ -104,6 +125,27 @@ describe("the clearings table", () => {
       const name = F.plotName(p.plot);
       const salvaged = F.LAND.deposit.some((d, i) => d === salvage && F.LAND.plot[i] === F.LAND.plots.indexOf(p));
       expect([name, p.plot === WORKINGS || F.touching(p, old), salvaged]).toEqual([name, false, false]);
+    }
+  });
+
+  test("a plot of the fourth ring asks for nothing made of what lies in it; one with salvage, for tier 6 goods alone, which a yard makes as the ring is put up for sale", () => {
+    const fourth = F.LAND.plots.filter((p) => p.ring === 4);
+    const [salvage, crystal] = [F.item("salvage"), F.item("crystal")];
+    expect(fourth.filter((p) => lies(p, salvage)).length).toBe(5);
+    expect(fourth.filter((p) => lies(p, crystal)).length).toBe(8);
+    for (const p of fourth) {
+      const name = F.plotName(p.plot);
+      for (const k of goods(p.plot)) {
+        const from = madeOf(k);
+        const good = F.itemName(k);
+        expect([name, good, lies(p, salvage) && from.has(salvage), lies(p, crystal) && from.has(crystal)]).toEqual([
+          name,
+          good,
+          false,
+          false,
+        ]);
+        if (lies(p, salvage)) expect([name, good, tierOf(k)]).toEqual([name, good, 6]);
+      }
     }
   });
 

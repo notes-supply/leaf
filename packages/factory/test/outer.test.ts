@@ -7,6 +7,7 @@
 import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
+import { SEVEN } from "./ring.ts";
 import { bought, buying, clearedFor, give, must, SAVES } from "./yards.ts";
 
 type Holds = Partial<Record<"d" | "s" | "o" | "c" | "a" | "r" | "v" | "t" | "q" | "~", number>>;
@@ -116,18 +117,19 @@ describe("the 40 plots", () => {
     }
   });
 
-  test("make the land seven plots by seven, the yard plot in the middle, with 66 more redwoods: 75", () => {
-    expect([F.LAND.w, F.LAND.h, F.LAND.plots.length]).toEqual([7 * F.PLOT_W, 7 * F.PLOT_H, 49]);
-    expect(F.LAND.origin).toEqual([3 * F.PLOT_W, 3 * F.PLOT_H]);
-    expect(F.LAND.depot).toEqual([3 * F.PLOT_W + 8, 3 * F.PLOT_H + 6]);
-    expect(F.LAND.trees.length).toBe(75);
-    expect([1, 2, 3].map((ring) => F.LAND.plots.filter((p) => p.ring === ring).length)).toEqual([8, 16, 24]);
+  test("make the land seven plots by seven with today's nine, the yard plot in the middle, with 66 more redwoods: 75", () => {
+    // The land until the fourth ring (`fourth.test.ts`) was put round it.
+    expect([SEVEN.w, SEVEN.h, SEVEN.plots.length]).toEqual([7 * F.PLOT_W, 7 * F.PLOT_H, 49]);
+    expect(SEVEN.origin).toEqual([3 * F.PLOT_W, 3 * F.PLOT_H]);
+    expect(SEVEN.depot).toEqual([3 * F.PLOT_W + 8, 3 * F.PLOT_H + 6]);
+    expect(SEVEN.trees.length).toBe(75);
+    expect([1, 2, 3].map((ring) => SEVEN.plots.filter((p) => p.ring === ring).length)).toEqual([8, 16, 24]);
   });
 
   test("salvage, tar and star crystal lie in the ground as the tables have them, and until then are clear ground", () => {
     const names = { v: "salvage", t: "tar", q: "crystal" } as const;
     let tiles = 0;
-    for (const p of F.LAND.plots) {
+    for (const p of F.LAND.plots.filter((q) => q.ring <= 3)) {
       const rows = info(F.plotName(p.plot)).rows;
       for (let z = 0; z < p.h; z++)
         for (let x = 0; x < p.w; x++) {

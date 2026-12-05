@@ -20,13 +20,18 @@ const SALVAGE = F.item("salvage");
 const WORKINGS = F.LAND.plots.findIndex((p) => p.plot === F.plot("workings"));
 const corner = F.LAND.plots[WORKINGS] ?? F.LAND.plots[0];
 if (!corner) throw new Error("no Old Workings");
+/** A tile so far east and south of the yard plot's corner, as `x` and `y`: the land may grow round it. */
+const fromYard = (x: number, z: number): { x: number; y: number } => ({
+  x: F.LAND.origin[0] + x,
+  y: F.LAND.origin[1] + z,
+});
 
 /** A yard with every goal below `tier` (6 unless said) done but Clean ground and Cleaner ground (its ground clears 300 a minute) that owns the Long Meadow and The Old Workings, with pylons down to it from the depot. */
 function workings(tier = 6): F.Yard {
   const y = forget(F.create({ seed: 1, tier }), CLEAN_GROUND);
   for (const plot of ["meadow", "workings"]) bought(y, plot);
-  for (const z of [46, 50, 54, 58, 62, 66]) must(y, { do: "build", kind: "pylon", x: 58, y: z, dir: 0 });
-  for (const x of [54, 50]) must(y, { do: "build", kind: "pylon", x, y: 68, dir: 0 });
+  for (const z of [10, 14, 18, 22, 26, 30]) must(y, { do: "build", kind: "pylon", ...fromYard(10, z), dir: 0 });
+  for (const x of [6, 2]) must(y, { do: "build", kind: "pylon", ...fromYard(x, 32), dir: 0 });
   return y;
 }
 /** Breakers at a grade (III unless said) along The Old Workings' bottom rows (clear ground), with power, so many of them: their tiles. */
@@ -75,9 +80,9 @@ describe("the pieces that work", () => {
     // yard's top rows: a mill on each, the yard's on a row above the bank's.
     const y = F.create({ seed: 1, tier: 5 });
     bought(y, "bank");
-    must(y, { do: "build", kind: "pylon", x: 49, y: 40, dir: 0 });
-    must(y, { do: "build", kind: "mill", x: 52, y: 37, dir: 0 });
-    must(y, { do: "build", kind: "mill", x: 46, y: 40, dir: 0 });
+    must(y, { do: "build", kind: "pylon", ...fromYard(1, 4), dir: 0 });
+    must(y, { do: "build", kind: "mill", ...fromYard(4, 1), dir: 0 });
+    must(y, { do: "build", kind: "mill", ...fromYard(-2, 4), dir: 0 });
     const work = Array.from(F.rewire(y).work);
     const on = new Set(work.map((i) => y.land.plots[y.land.plot[i] ?? 0]?.plot));
     expect([on.has(F.plot("yard")), on.has(F.plot("bank"))]).toEqual([true, true]);

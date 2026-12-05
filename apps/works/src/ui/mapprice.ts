@@ -33,6 +33,27 @@ export const salesOf = (y: Yard, scale: number): Sale[] =>
       : [],
   );
 
+/**
+ * How many pixels to a tile the map is drawn at: 3, or 2 where 3 would leave it one screen pixel to
+ * each of its own and 2 gives it two (the land of nine plots by nine, on a phone of two screen pixels
+ * to a CSS pixel), or where 3 does not fit at all (that land in the sheet beside the yard), so that it
+ * stays whole, as large on the screen, and its prices as easy to read.
+ */
+export const MAP_PX = [3, 2] as const;
+
+/** How many whole screen pixels to each of its own a map of a land `w` by `h` tiles at `px` to a tile has room for, at least 1. */
+export const mapZoom = (w: number, h: number, px: number, roomW: number, roomH: number): number =>
+  Math.max(1, Math.floor(Math.min(roomW / (w * px), roomH / (h * px))));
+
+/**
+ * The map's pixels to a tile in room so many screen pixels wide and high: the first of `MAP_PX` that
+ * fits with two screen pixels to each of its own, else the first that fits with one, else the last.
+ */
+export function mapScale(w: number, h: number, roomW: number, roomH: number): number {
+  const fits = (px: number, n: number): boolean => w * px * n <= roomW && h * px * n <= roomH;
+  return MAP_PX.find((px) => fits(px, 2)) ?? MAP_PX.find((px) => fits(px, 1)) ?? MAP_PX[1];
+}
+
 /** A coin's colours, its body, its face and its writing: gold to buy now, stone to clear first. */
 const READY = [GOLD[1], CREAM, GOLD[2]] as const;
 const TO_CLEAR = [STONE[2], STONE[3], STONE[3]] as const;

@@ -43,7 +43,7 @@ import { smoggy, troubled, troubleGroups } from "../trouble.ts";
 import { NOT_WALKING, type Walk, walkAt, type WalkEvent, walkStep } from "../walk.ts";
 import { closeCard, itemRef, openCard, plotRef, tileRef } from "./card.ts";
 import { mapPress } from "./mappress.ts";
-import { price, type Sale, salesOf } from "./mapprice.ts";
+import { MAP_PX, mapScale, mapZoom, price, type Sale, salesOf } from "./mapprice.ts";
 import { closePanel, openPanel, refreshPanel } from "./panels.ts";
 import { $, fitted, iconButton, yardIcon } from "./parts.ts";
 import { SMALL } from "./screens.ts";
@@ -196,52 +196,66 @@ export function refreshWalk(): void {
 
 // ---------- the map ----------
 
-/** The map's plan: 3 pixels to a tile, kept while the page is open, painted only while the map is up. */
-let mapPlan: Plan | null = null;
-const MAP = 3;
+/** The map's plans, by pixels to a tile (`mapScale`), each kept while the page is open and painted only while the map is up. */
+const mapPlans = new Map<number, Plan>();
+function mapPlan(px: number): Plan {
+  let plan = mapPlans.get(px);
+  if (!plan) mapPlans.set(px, (plan = makePlan(px)));
+  return plan;
+}
 /** How near a tap must be to a piece in trouble to mean it, in CSS pixels: a finger's reach. */
 const REACH = 14;
 
 /** The plots for sale as the map writes them (`salesOf`): worked out when what stands changes, not each frame. */
-let sales: { yard: Yard; rev: number; plots: readonly Sale[] } | null = null;
-function forSale(y: Yard): readonly Sale[] {
-  if (sales?.yard === y && sales.rev === y.rev) return sales.plots;
-  const plots = salesOf(y, MAP);
-  sales = { yard: y, rev: y.rev, plots };
+let sales: { yard: Yard; rev: number; px: number; plots: readonly Sale[] } | null = null;
+function forSale(y: Yard, px: number): readonly Sale[] {
+  if (sales?.yard === y && sales.rev === y.rev && sales.px === px) return sales.plots;
+  const plots = salesOf(y, px);
+  sales = { yard: y, rev: y.rev, px, plots };
   return plots;
 }
 
 /** The price on each plot for sale, gold where it can be bought now. One wider than its plot would run into the next one's: neighbours' go above and below the middle. */
-function prices(g: CanvasRenderingContext2D, y: Yard): void {
-  const room = (y.land.plots[0]?.w ?? 0) * MAP;
-  for (const plot of forSale(y)) {
+function prices(g: CanvasRenderingContext2D, y: Yard, px: number): void {
+  const room = (y.land.plots[0]?.w ?? 0) * px;
+  for (const plot of forSale(y, px)) {
     const wide = widthOf(g, plot.price, 1) + 7 > room;
     price(g, plot.price, plot.x, plot.y + (wide ? (plot.odd ? 5 : -5) : 0), plot.ready);
   }
 }
 
+/**
+ * The map's canvas sized for the land at a whole number of screen pixels to each of its own, as large
+ * as the sheet has room for, at the pixels to a tile that suit that room (`mapScale`): which it gives.
+ */
+function fitMap(c: HTMLCanvasElement, host: HTMLElement): number {
+  const { land } = S.world;
+  const dpr = window.devicePixelRatio || 1;
+  // As wide as the sheet, and no taller than the window leaves under the row of views.
+  const room = (host.clientWidth - 2) * dpr;
+  const high = (window.innerHeight - host.getBoundingClientRect().top - unit() * 12) * dpr;
+  const px = mapScale(land.w, land.h, room, high);
+  if (c.width !== land.w * px) c.width = land.w * px;
+  if (c.height !== land.h * px) c.height = land.h * px;
+  const n = mapZoom(land.w, land.h, px, room, high);
+  const width = `${(c.width * n) / dpr}px`;
+  if (c.style.width !== width) {
+    c.style.width = width;
+    c.style.height = `${(c.height * n) / dpr}px`;
+  }
+  return px;
+}
+
 function mapView(_art: Art, host: HTMLElement): () => void {
-  const plan = (mapPlan ??= makePlan(MAP));
   const c = el("canvas", "k-px map", { "aria-label": "Map of the yard" });
   const g = must(c.getContext("2d"), "2d context");
   const pen = penOn(g);
   host.append(c);
 
-  /** The map at a whole number of screen pixels to each of its own, as large as the sheet has room for. */
+  /** Pixels to a tile, as the map was last fitted to the sheet (`fitMap`). */
+  let px: number = MAP_PX[0];
   const fit = (): void => {
-    const { land } = S.world;
-    if (c.width !== land.w * MAP) c.width = land.w * MAP;
-    if (c.height !== land.h * MAP) c.height = land.h * MAP;
-    const dpr = window.devicePixelRatio || 1;
-    // As wide as the sheet, and no taller than the window leaves under the row of views.
-    const room = host.clientWidth - 2;
-    const high = window.innerHeight - host.getBoundingClientRect().top - unit() * 12;
-    const n = Math.max(1, Math.floor(Math.min((room * dpr) / c.width, (high * dpr) / c.height)));
-    const width = `${(c.width * n) / dpr}px`;
-    if (c.style.width !== width) {
-      c.style.width = width;
-      c.style.height = `${(c.height * n) / dpr}px`;
-    }
+    px = fitMap(c, host);
   };
 
   const draw = (): void => {
@@ -249,18 +263,19 @@ function mapView(_art: Art, host: HTMLElement): () => void {
     const { land } = y;
     const W = land.w;
     // Measured as the sheet or the window changes size (below), and again for a yard of another size.
-    if (c.width !== W * MAP || c.height !== land.h * MAP) fit();
+    if (c.width !== W * px || c.height !== land.h * px) fit();
+    const plan = mapPlan(px);
     g.clearRect(0, 0, c.width, c.height);
     g.drawImage(paintPlan(plan, y, layout(y)), 0, 0);
     overPlan(pen, plan, y, 0, 0, S.borders, [c.width, c.height]);
     const wrong = troubled(y);
     for (let n = 0; n < wrong.count; n++) {
       const i = wrong.tiles[n] ?? 0;
-      alarm(pen, MAP, i % W, Math.floor(i / W), 0, 0, S.t);
+      alarm(pen, px, i % W, Math.floor(i / W), 0, 0, S.t);
     }
-    prices(g, y);
+    prices(g, y, px);
     // The part of the yard now on screen.
-    const k = MAP / TILE;
+    const k = px / TILE;
     const x0 = Math.max(0, Math.round(eyeX() * k));
     const y0 = Math.max(0, Math.round(eyeY() * k));
     const x1 = Math.min(c.width, Math.round((eyeX() + S.view.w) * k));
@@ -280,7 +295,7 @@ function mapView(_art: Art, host: HTMLElement): () => void {
   /** The tile of the map under a point of the page, and how many CSS pixels a tile is there. */
   const tileUnder = (e: PointerEvent): { x: number; y: number; size: number } => {
     const box = c.getBoundingClientRect();
-    const size = (box.width / c.width) * MAP;
+    const size = (box.width / c.width) * px;
     const { land } = S.world;
     return {
       x: Math.min(land.w - 1, Math.max(0, Math.floor((e.clientX - box.left) / size))),

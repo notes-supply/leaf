@@ -34,11 +34,11 @@ function buyEvery(gen: { y: F.Yard }): void {
 }
 /**
  * Every plot of the land bought, each cleared first where it must be and each bought touching the
- * land before it, with the generator's pieces on them; tier 4 open (where an area may be upgraded),
- * and nothing yet to undo.
+ * land before it, with the generator's pieces on them; tier 7 open (past tier 4, where an area may be
+ * upgraded, and tier 6's commission, which puts the fourth ring up for sale), and nothing yet to undo.
  */
 function large(): F.Yard {
-  const y = generate(F.LAND, 600, 20_261_122, buyEvery, F.create({ seed: 20_261_122, tier: 5 })).y;
+  const y = generate(F.LAND, 600, 20_261_122, buyEvery, F.create({ seed: 20_261_122, tier: 7 })).y;
   expect(y.plots.toSorted((a, b) => a - b)).toEqual(F.LAND.plots.map((p) => p.plot).toSorted((a, b) => a - b));
   y.history = [];
   return y;

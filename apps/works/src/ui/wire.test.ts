@@ -16,6 +16,7 @@ import {
   holderOf,
   item,
   type Kind,
+  LAND,
   MIX_OF,
   outsOf,
   plot,
@@ -222,8 +223,10 @@ const noted = (row: Row | undefined): string[] =>
   (row?.things ?? []).map((t) => `${t.ref} ${typeof t.note === "string" ? t.note : ""}`);
 /** Pylons down to The Old Workings from the depot. */
 function pylons(y: Yard): void {
-  for (const z of [46, 50, 54, 58, 62, 66]) build(y, PYLON, 58, z, 0, Infinity);
-  for (const x of [54, 50]) build(y, PYLON, x, 68, 0, Infinity);
+  // From the yard plot's corner (`LAND.origin`), so that the land may grow round it.
+  const [x0, z0] = LAND.origin;
+  for (const z of [10, 14, 18, 22, 26, 30]) build(y, PYLON, x0 + 10, z0 + z, 0, Infinity);
+  for (const x of [6, 2]) build(y, PYLON, x0 + x, z0 + 32, 0, Infinity);
 }
 
 test("the breaker's card gives each thing a minute at its grade; a standing one what it gives now, no more than its belt carries", async () => {
@@ -348,10 +351,11 @@ test("a breaker across two plots is on both plots' cards with its share, and its
   pylons(y);
   const MEADOW = plot("meadow");
   // On the Long Meadow's bottom row and The Old Workings' top row: half its tiles on each, its own tile on the meadow.
-  const x = [54, 55, 56, 57, 59, 60, 61].find((c) => build(y, BREAKER, c, 59, 0, Infinity).ok) ?? -1;
+  const [x0, z] = [LAND.origin[0], LAND.origin[1] + 23];
+  const x = [6, 7, 8, 9, 11, 12, 13].map((c) => x0 + c).find((c) => build(y, BREAKER, c, z, 0, Infinity).ok) ?? -1;
   expect(x).toBeGreaterThan(0);
   await opened(y, 1_000);
-  const standing = printOf(tileRef(at(S.world, x, 59)));
+  const standing = printOf(tileRef(at(S.world, x, z)));
   if (standing?.card !== "standing") throw new Error("no standing print");
   // A grade I breaker breaks 100 a minute: 50 to each plot, the meadow (its own tile's, which slows it) first.
   expect([standing.smog?.plot, standing.smog?.makes]).toEqual([MEADOW, "100 /min"]);

@@ -11,6 +11,7 @@ import {
   build,
   buyPlot,
   create,
+  LAND,
   plot,
   plotPrice,
   plotState,
@@ -261,8 +262,9 @@ describe("plot borders and corner smog labels", () => {
     });
 
     // Power and place a Grade III breaker (200 /min smog) on The Old Workings.
-    for (const z of [46, 50, 54, 58, 62, 66]) build(y, PYLON, 58, z, 0, Infinity);
-    for (const px of [54, 50]) build(y, PYLON, px, 68, 0, Infinity);
+    const [x0, z0] = LAND.origin;
+    for (const z of [10, 14, 18, 22, 26, 30]) build(y, PYLON, x0 + 10, z0 + z, 0, Infinity);
+    for (const px of [6, 2]) build(y, PYLON, x0 + px, z0 + 32, 0, Infinity);
     const p = y.land.plots[n];
     if (!p) throw new Error("no plot");
     build(y, BREAKER, p.x + 1, p.y + 10, 0, Infinity);

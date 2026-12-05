@@ -60,7 +60,7 @@
       "rev": 0,
       "now": "2026-11-25T12:55:00.000Z",
       "state": {
-        "yard": "{\"v\":9,\"land\":{\"w\":112,\"h\":84,\"x\":48,\"y\":36},\"tick\":0,\"charge\":0,\"at\":1795611300000,\"till\":0,\"bank\":0,\"told\":0,\"seen\":{\"tick\":0,\"till\":0,\"depot\":{}},\"plots\":[\"yard\"],\"done\":[],\"hand\":\"planks\",\"line\":[],\"got\":{\"planks\":{}},\"board\":[],\"serial\":0,\"handed\":0,\"swapAt\":0,\"depot\":{},\"sold\":0,\"paid\":0,\"cells\":\"AA==\"}",
+        "yard": "{\"v\":9,\"land\":{\"w\":144,\"h\":108,\"x\":64,\"y\":48},\"tick\":0,\"charge\":0,\"at\":1795611300000,\"till\":0,\"bank\":0,\"told\":0,\"seen\":{\"tick\":0,\"till\":0,\"depot\":{}},\"plots\":[\"yard\"],\"done\":[],\"hand\":\"planks\",\"line\":[],\"got\":{\"planks\":{}},\"board\":[],\"serial\":0,\"handed\":0,\"swapAt\":0,\"depot\":{},\"sold\":0,\"paid\":0,\"cells\":\"AA==\"}",
         "clock": 0
       },
       "purse": {
@@ -81,8 +81,8 @@
             "id": "w-1",
             "do": "build",
             "kind": "gatherer",
-            "x": 52,
-            "y": 39,
+            "x": 68,
+            "y": 51,
             "dir": 0,
             "tick": 0
           }
@@ -96,7 +96,7 @@
       "state": {
         "clock": 0,
         "tick": 0,
-        "check": 3238894516,
+        "check": 1030094282,
         "hung": []
       },
       "purse": {

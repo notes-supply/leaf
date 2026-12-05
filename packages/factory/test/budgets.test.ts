@@ -128,7 +128,13 @@ describe("memory", () => {
 
   // 1.5 MB since tier 5: every holder keeps a count of each of 40 things, not 30, on the land of seven plots by seven.
   // 1.75 MB since tier 8: 61 things, not 52 (18 bytes more a row: 186 KB at the 10,598 rows its 8,546 crates have grown to).
-  test("at worst, a yard of nothing but crates, as many as the guild's land holds with every plot of it owned, holds under 1.75 MB", () => {
+  // 2.65 MB since the fourth ring: nine plots by nine hold 14,393 crates, not 8,546 (2,572 KB, from 1,693). It is the
+  // most one yard can hold, in the page and in Leaf. The page holds one yard. Leaf holds a copy for each yard it has a
+  // job for, and keeps the copies past them by stored text (`HELD_TEXT_BYTES`, 4 MiB in all). This yard is 40 KB of
+  // text and 4.5 MB of heap decoded, as many times its text as 8,546 crates were (24 KB and 2.7 MB), so that bound
+  // holds no more of them than before: about 460 MB at worst. Its text is far under what a SQLite row may be, and a
+  // yard is never sent to Leaf, whose requests stop at 1 MiB.
+  test("at worst, a yard of nothing but crates, as many as the guild's land holds with every plot of it owned, holds under 2.65 MB", () => {
     const y = F.create({ tier: 4, seed: 1 });
     const guild = y.land;
     for (const p of guild.plots) if (!y.plots.includes(p.plot)) y.plots.push(p.plot);
@@ -141,8 +147,8 @@ describe("memory", () => {
       }
     F.rewire(y);
     expect(y.kind.filter((k) => k === F.CRATE).length).toBe(room);
-    expect(room).toBeGreaterThan(8000);
-    expect(F.bytesHeld(y)).toBeLessThan(1.75 * 1024 * 1024);
+    expect(room).toBeGreaterThan(14_000);
+    expect(F.bytesHeld(y)).toBeLessThan(2.65 * 1024 * 1024);
     console.log(`held, ${room} crates: ${kb(F.bytesHeld(y))}`);
   }, 60_000);
 });
