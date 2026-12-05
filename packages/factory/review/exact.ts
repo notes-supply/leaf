@@ -22,6 +22,11 @@
  * `advance`, then the page's once-a-minute chore, `collect`, which every yard may do and which wakes
  * a yard that stands still (`seen`), then `advance` again, an hour (36,000 ticks) on.
  *
+ * Undo's history is let go before the yard is read (`forgetting`). It is kept stamped with a hash of
+ * the rules' every module (`stampOf`), so new rules never read it: the rules a change replaces would
+ * keep it and the new ones drop it, for any change at all, even to a comment. Leaf drops it on the
+ * deploy that brings a change, so dropping it on both sides is what really happens.
+ *
  * Only one kind of check is written now, `unchanged`: the same yard by two versions of the rules.
  * A check is what it records of a yard (`line`) and how it compares two lines of a yard (`differ`),
  * so the check of a yard placed on other land, compared tile by tile through a mapping of tiles, is
@@ -83,9 +88,17 @@ export const yardsIn = (folder: string): { yard: string; file: string }[] =>
 
 const sha256 = (text: string): string => new Bun.CryptoHasher("sha256").update(text).digest("hex");
 
+/** A yard's stored text without its Undo history, which no other rules read; text that is not a record as it is. */
+export function forgetting(text: string): string {
+  const raw: unknown = JSON.parse(text);
+  if (!isRec(raw) || !("history" in raw)) return text;
+  const { history: _history, stamp: _stamp, ...rest } = raw;
+  return JSON.stringify(rest);
+}
+
 /** A yard read, woken by the chore, run on an hour, and written back; what it came to. */
 function unchangedLine(yard: string, text: string): Line {
-  let y = F.FACTORY.decode(text);
+  let y = F.FACTORY.decode(forgetting(text));
   if (!y) return { yard, read: null };
   const start = ctxAt(y.at);
   const from = y.tick;

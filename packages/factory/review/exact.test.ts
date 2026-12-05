@@ -6,7 +6,7 @@ import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
 import { staged } from "../test/yards.ts";
-import { compare, type Line, readRecording, recording, TICKS, UNCHANGED } from "./exact.ts";
+import { compare, forgetting, type Line, readRecording, recording, TICKS, UNCHANGED } from "./exact.ts";
 
 const text = F.FACTORY.encode(staged("small"));
 
@@ -33,6 +33,15 @@ describe("the unchanged check", () => {
     expect(compare(a, recording(UNCHANGED, [])).map((d) => `${d.yard} ${d.field} ${d.b}`)).toEqual([
       "small (yard) missing",
     ]);
+  });
+
+  test("Undo's history, which no other rules read, is let go before the yard is read", () => {
+    expect(text).toContain('"stamp"');
+    const kept = forgetting(text);
+    expect(kept).not.toContain('"history"');
+    expect(kept).not.toContain('"stamp"');
+    expect(forgetting(kept)).toBe(kept);
+    expect(UNCHANGED.line("small", kept)).toEqual(line);
   });
 
   test("a text the rules do not read has a line saying so", () => {
