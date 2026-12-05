@@ -1,0 +1,20 @@
+{
+  "id": "back-to-town",
+  "at": "2026-12-05T16:08Z",
+  "title": "An easier way back to town",
+  "lines": [
+    "The Works and The Little Raid now have a Back to town button in their Settings menu, behind the gear.",
+    "Their other ways out now say what they do in words, not just a picture."
+  ],
+  "more": [
+    {
+      "head": "Where to find it",
+      "points": [
+        "The Works: Back to town is in the top right corner. On a phone held upright it is the door at the top of the side buttons.",
+        "The Little Raid, during a raid: Leave in the top corner takes you to the game's front page. Your raid is kept.",
+        "The Little Raid, front page: Back to town is at the top and at the bottom. On a phone the top one says Leave.",
+        "Settings: open the gear in either game and press Back to town at the bottom of the menu."
+      ]
+    }
+  ]
+}

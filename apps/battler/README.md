@@ -329,9 +329,11 @@ strip's Carry on sits down to its run; End this raid ends that one.
 ## In the town's frame
 
 The page says `ready` once it has drawn, sends `news` for a boss seen off, a raid cleared and a
-first three-star figure, and asks to `leave` from "Leave the table" and "Back to town". It leaves
-the town a postcard (`postcard` in `src/screen/logic.ts`: a raid under way, and every boss ever
-beaten) whenever that changes.
+first three-star figure, and asks to `leave` from the front page's two "Back to town" (the top one
+says "Leave" on a phone), the end page's, and the settings menu's (the kit's, shown only in the
+town's frame). During a run, "Leave" in the top bar's corner goes to the front page, which keeps
+the run. It leaves the town a postcard (`postcard` in `src/screen/logic.ts`: a raid under way, and
+every boss ever beaten) whenever that changes.
 
 The page first awaits the kit's `start()` (who the member is), then opens the table from Leaf, and
 says the member is at the table; signed out, it shows the kit's card for that.
@@ -535,7 +537,7 @@ the stall and the board, a tip over the stall, the member's own figures), with t
 real connection (`review/shifts.ts`, on the tours' page with `?steady`). It fails on a part that
 moved while nothing was scrolled, on the panel along the bottom changing size, and on the table
 being fitted again (its zoom, or where the board sits) while the window stayed the same, and on the
-top bar's corner (help, settings, the front page) or either of the front page's Leave the table
+top bar's corner (the front page, help, settings) or either of the front page's Back to town
 leaving the window; and prints
 each shift with the parts that moved, beside a picture of each moment. It needs Chromium, which
 `bun run verify` does not have: run it by hand before a change to the front page or the table's

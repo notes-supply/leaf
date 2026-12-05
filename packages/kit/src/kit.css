@@ -1663,6 +1663,16 @@ button.k-info-stat:hover .k-label,
 .k-settings > .k-tabs {
   padding: calc(var(--u) * 4) calc(var(--u) * 5) 0;
 }
+/* Back to town, at the foot of a game's panel in the town's frame under every tab (`townway.ts`): the whole width, so it is never missed. */
+.k-settings-out {
+  flex: none;
+  display: flex;
+  padding: calc(var(--u) * 3) calc(var(--u) * 5);
+  border-top: var(--u) solid var(--k-edge);
+}
+.k-settings-out > .k-btn {
+  flex: 1;
+}
 /* Privacy and Terms, small at the foot of the panel under every tab (`legal.ts`). */
 .k-settings-legal {
   flex: none;
@@ -2001,7 +2011,8 @@ button.k-cap.waiting {
   .k-settings-scrim {
     padding: calc(var(--u) * 3);
   }
-  .k-settings-page {
+  .k-settings-page,
+  .k-settings-out {
     padding: calc(var(--u) * 3);
   }
   .k-settings-key {

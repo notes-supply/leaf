@@ -484,7 +484,7 @@ function bottom(go: FrontAsks): HTMLElement {
       "k-btn wood sm",
       { type: "button", id: "leave", onclick: () => go.leave() },
       icon("back"),
-      "Leave the table",
+      "Back to town",
     ),
   );
 }

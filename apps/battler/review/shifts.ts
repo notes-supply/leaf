@@ -187,8 +187,8 @@ const frames = (n: number): Promise<void> =>
   });
 
 /**
- * What must always be wholly in the window, when it is shown: the top bar's corner (help, settings,
- * the front page) and the front page's two Leave the table. One out of it is not a move, but as bad.
+ * What must always be wholly in the window, when it is shown: the top bar's corner (the front page,
+ * help, settings) and the front page's two Back to town. One out of it is not a move, but as bad.
  */
 const ALWAYS_IN = ["corner", "leave-top", "leave"];
 const outOfWindow = (): Shift[] =>

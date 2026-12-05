@@ -453,8 +453,8 @@ function looks(): HTMLElement {
 
 /**
  * The front page in its panel, once the page has been told what it asks for. Its title bar holds,
- * besides the gear, the news of a room taken (`takenLine`) and Leave the table, which is always in
- * the window however short it is (on a phone its picture alone); the foot has Leave the table too.
+ * besides the gear, the news of a room taken (`takenLine`) and Back to town, always in the window
+ * however short it is and in words at every size (Leave on a phone); the foot has Back to town too.
  */
 const frontPage = (): HTMLElement | null => {
   if (!asks) return null;
@@ -463,9 +463,10 @@ const frontPage = (): HTMLElement | null => {
   const out = el(
     "button",
     "k-btn wood sm",
-    { type: "button", id: "leave-top", "aria-label": "Leave the table", onclick: () => leave() },
+    { type: "button", id: "leave-top", onclick: () => leave() },
     icon("back"),
-    el("span", "wide-only", { text: "Leave the table" }),
+    el("span", "wide-only", { text: "Back to town" }),
+    el("span", "narrow-only", { text: "Leave" }),
   );
   return panel("The Little Raid", pic(glyph("swords")), body, false, "front", [takenLine(), out]);
 };
