@@ -11,10 +11,17 @@ export const FONT = "Minecraft";
 export const fontOf = (px: number, bold = false): string =>
   `${bold ? "bold " : ""}${Math.max(1, Math.round(px)) * 10}px ${FONT}, monospace`;
 
-/** Resolves once both weights can be drawn; draw nothing with words in it before then. */
+/**
+ * Resolves once both weights can be drawn; draw nothing with words in it before then. Bold's own m
+ * (`kit.css`) is a face of its own that is fetched only for an m, so it is asked for by one.
+ */
 export async function fontsReady(): Promise<void> {
   try {
-    await Promise.all([document.fonts.load(`10px ${FONT}`), document.fonts.load(`bold 10px ${FONT}`)]);
+    await Promise.all([
+      document.fonts.load(`10px ${FONT}`),
+      document.fonts.load(`bold 10px ${FONT}`),
+      document.fonts.load(`bold 10px ${FONT}`, "m"),
+    ]);
   } catch {
     // The page falls back to a plain monospace face.
   }

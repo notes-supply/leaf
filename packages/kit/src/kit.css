@@ -28,6 +28,18 @@
   font-weight: 700;
   font-display: block;
 }
+/*
+ * Bold's m is two legs under a solid top, read as n, so it has an m of our own (`tools/bold-m.py`),
+ * as wide as the m it covers. Of faces alike, the one declared last is tried first, so this stays
+ * after the one above. Canvas text loads it by name (`fontsReady` in `text.ts`).
+ */
+@font-face {
+  font-family: Minecraft;
+  src: url("./fonts/minecraft-bold-m.woff2") format("woff2");
+  font-weight: 700;
+  font-display: block;
+  unicode-range: U+006D;
+}
 
 :root {
   --u: 2px;
