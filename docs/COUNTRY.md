@@ -124,8 +124,11 @@ the factory half of `game.ts` and `messages.ts`).
 - **Size.** 65,536 tiles each way. A tile is 16 art pixels, the Works' tile. The capital is at the
   middle. Towns lie 4,000 tiles or more apart.
 - **Same land everywhere.** The land is a pure function of the seed. The server and every browser
-  work out the same tiles. The copied test that bans inexact arithmetic in these files comes too,
-  and a new check runs the land's pins in Chromium and Firefox.
+  work out the same tiles. The copied test that bans inexact arithmetic in these files comes too.
+  `bun run engines` (in `packages/land`) works out the hash `test/alone.test.ts` pins, and a seed's
+  waters and the ground round its capital, in Bun, headless Chromium and headless Firefox, and
+  fails where they differ. It is run by hand, not in CI. The plan's pins run in CI in a job of their
+  own whenever the land's code changes.
 - **The plan.** Towns, roads, lanes, every site's outline and the two far maps are baked into parts
   when the image is built, and served as files that never change (`/play/plan/<mark>/<part>`). The
   waters are a part too, so the page needs no worker. Baking everything is about 15 processor
