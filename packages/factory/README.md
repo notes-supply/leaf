@@ -325,7 +325,8 @@ a yard back.
   ones and bidirectional overrides dropped (a list of code points, not a Unicode class, so every
   engine drops the same), every run of spaces, tabs and line breaks one space, none at either end,
   Unicode's composed form, and cut to 24 characters as a player counts them (`characters`: a letter
-  with its accents, an emoji with its skin tone and the emoji a joiner joins to it, a flag), so no
+  with its accents, an emoji with its skin tone and the emoji a joiner joins to it, a flag, the
+  Hangul letters of one syllable), so no
   character is ever cut in two; a character holds 6 marks and 12 code points at most. One that
   cleans to nothing, or to its place's name, is none. It is cleaned as the command is read off the
   wire and again as it is kept, and the command's notes say it as kept (`{ kind: "named" }`), which

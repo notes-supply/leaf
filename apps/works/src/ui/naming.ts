@@ -132,6 +132,7 @@ export function rename(slot: number): void {
   const life = handSession().child();
   const stop = (): void => {
     life.close();
+    toolHooks.changed();
   };
   const field = nameField(life, printName(S.world, slot), defaultName(slot), { enter: keepName, escape: stop });
   const save = button("sm", ["Save"], keepName);
@@ -143,9 +144,11 @@ export function rename(slot: number): void {
   const box = el("div", "say naming", {}, field.input, field.left, save, cancel, why);
   box.dataset.naming = String(slot);
   up.renaming = { slot, life, box, field, why };
+  // Put away with what is in hand (another tool, Save yard): nothing is drawn while the hand moves,
+  // as the kit's press-twice waits draw nothing (the line drawn then would open Save's field under a
+  // session the move then replaces). Whoever moved the hand draws the line, and so does each frame.
   life.hold(() => {
     if (up.renaming?.life === life) up.renaming = null;
-    toolHooks.changed();
   });
   toolHooks.changed();
   field.input.focus({ preventScroll: true });
@@ -164,6 +167,7 @@ function keepName(): void {
   }
   yardSfx.pick();
   r.life.close();
+  toolHooks.changed();
 }
 
 /** What Save's field says with nothing typed: what the first empty place would call what is kept there. */

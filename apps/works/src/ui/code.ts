@@ -61,6 +61,8 @@ function showCode(code: string, name: string): void {
 async function copyCode(slot: number): Promise<void> {
   const code = codeIn(slot);
   if (code === null) return;
+  // Named with its code, before the wait: the box names the blueprint whose code it shows.
+  const name = heldName(slot);
   const session = handSession();
   const forget = (): void => {
     if (S.copied !== slot) return;
@@ -72,7 +74,7 @@ async function copyCode(slot: number): Promise<void> {
   } catch {
     forget();
     // Refused after the hand moved on (another tool, or Paste code open): the box is not shown over it.
-    if (!session.closed) showCode(code, heldName(slot));
+    if (!session.closed) showCode(code, name);
     return;
   }
   if (session.closed) return;

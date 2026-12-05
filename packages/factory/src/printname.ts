@@ -73,7 +73,34 @@ const isTag = (c: number): boolean => c >= 0xe0020 && c <= 0xe007f;
 const isTone = (c: number): boolean => c >= 0x1f3fb && c <= 0x1f3ff;
 const isFlagHalf = (c: number): boolean => c >= 0x1f1e6 && c <= 0x1f1ff;
 
-/** One character as it is gathered: its text, its first code point, how many code points it has, whether an emoji ends it, its marks and halves of a flag, and a joiner waiting for an emoji. */
+/** A code point's part in a Hangul syllable: a first consonant (`L`), a vowel (`V`), a last consonant (`T`), a whole syllable with no last consonant (`LV`) or with one (`LVT`); none, "". */
+type Hangul = "" | "L" | "V" | "T" | "LV" | "LVT";
+/** The Hangul letters, by Unicode's fixed ranges: the same in every engine. */
+const HANGUL_LETTERS: readonly (readonly [number, number, Hangul])[] = [
+  [0x1100, 0x115f, "L"],
+  [0xa960, 0xa97c, "L"],
+  [0x1160, 0x11a7, "V"],
+  [0xd7b0, 0xd7c6, "V"],
+  [0x11a8, 0x11ff, "T"],
+  [0xd7cb, 0xd7fb, "T"],
+];
+const hangulOf = (c: number): Hangul =>
+  c >= 0xac00 && c <= 0xd7a3
+    ? (c - 0xac00) % 28 === 0
+      ? "LV"
+      : "LVT"
+    : (HANGUL_LETTERS.find(([from, to]) => c >= from && c <= to)?.[2] ?? "");
+/** What may follow each part of a Hangul syllable in the same syllable: one written in its letters, as text not yet composed has it. */
+const HANGUL_NEXT: Readonly<Record<Hangul, readonly Hangul[]>> = {
+  "": [],
+  L: ["L", "V", "LV", "LVT"],
+  V: ["V", "T"],
+  LV: ["V", "T"],
+  T: ["T"],
+  LVT: ["T"],
+};
+
+/** One character as it is gathered: its text, its first code point, how many code points it has, whether an emoji ends it, its marks and halves of a flag, a joiner waiting for an emoji, and the Hangul part it ends with. */
 interface Gathering {
   text: string;
   base: number;
@@ -82,6 +109,7 @@ interface Gathering {
   marks: number;
   halves: number;
   joiner: boolean;
+  hangul: Hangul;
 }
 
 /** What becomes of a code point: it begins a character, goes on the one being gathered, or is dropped. */
@@ -116,6 +144,7 @@ function joined(at: Gathering, ch: string, clean: boolean): boolean {
 
 /** What becomes of a code point that is not a joiner, after something it may go on. */
 function goesOn(at: Gathering, ch: string, c: number, clean: boolean): Fate {
+  if (HANGUL_NEXT[at.hangul].includes(hangulOf(c))) return "joins";
   if (MARK.test(ch)) return !clean || ++at.marks <= PRINT_NAMES.marks ? "joins" : "dropped";
   if (isTone(c)) return "joins";
   if (isTag(c)) return !clean || at.base === BLACK_FLAG ? "joins" : "dropped";
@@ -125,23 +154,34 @@ function goesOn(at: Gathering, ch: string, c: number, clean: boolean): Fate {
 /**
  * Some text as the characters a player sees: a letter or symbol with the marks on it; an emoji with
  * its skin tone, its variation and each emoji a joiner joins to it; both halves of a flag; a black
- * flag with its tags. A space is a character of its own. `clean`: a mark, joiner or tag with nothing
+ * flag with its tags; the Hangul letters of one syllable, as text pasted before it is composed has
+ * them (and an old syllable with no composed form always). Not `Intl.Segmenter`: Leaf and the page
+ * must cut alike, and engines segment by the Unicode their own build knows. A space is a character of its own. `clean`: a mark, joiner or tag with nothing
  * to sit on is dropped, as is a joiner that joins no emoji, a tag on anything but the black flag and
  * each mark past `PRINT_NAMES.marks` on one character; without, each is counted as it comes.
  */
 export function characters(text: string, clean = false): string[] {
   const out: string[] = [];
-  let at: Gathering = { text: "", base: -1, size: 0, picture: false, marks: 0, halves: 0, joiner: false };
+  let at: Gathering = { text: "", base: -1, size: 0, picture: false, marks: 0, halves: 0, joiner: false, hangul: "" };
   for (const ch of text) {
     const c = ch.codePointAt(0) ?? 0;
     const fate = fateOf(at, ch, c, clean);
     if (fate === "joins") {
-      [at.text, at.size] = [at.text + ch, at.size + 1];
+      [at.text, at.size, at.hangul] = [at.text + ch, at.size + 1, hangulOf(c)];
       if (isFlagHalf(c)) at.halves = 2;
     } else if (fate === "begins") {
       if (at.text !== "") out.push(at.text);
       const halves = isFlagHalf(c) ? 1 : 0;
-      at = { text: ch, base: c, size: 1, picture: PICTURE.test(ch), marks: 0, halves, joiner: false };
+      at = {
+        text: ch,
+        base: c,
+        size: 1,
+        picture: PICTURE.test(ch),
+        marks: 0,
+        halves,
+        joiner: false,
+        hangul: hangulOf(c),
+      };
     }
   }
   if (at.text !== "") out.push(at.text);
