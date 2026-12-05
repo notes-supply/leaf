@@ -14,3 +14,6 @@ data/
 
 # Built pages.
 dist/
+
+# Parts of the land's plan, kept as they are worked out (packages/land/src/cache.ts).
+.cache/

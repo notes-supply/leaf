@@ -100,6 +100,15 @@
         "@types/bun": "1.4.5",
       },
     },
+    "packages/land": {
+      "name": "@sequoia-leaf/land",
+      "dependencies": {
+        "@sequoia-leaf/core": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "1.4.5",
+      },
+    },
     "packages/pulls": {
       "name": "@sequoia-leaf/pulls",
       "dependencies": {
@@ -204,6 +213,8 @@
     "@sequoia-leaf/figures": ["@sequoia-leaf/figures@workspace:packages/figures"],
 
     "@sequoia-leaf/kit": ["@sequoia-leaf/kit@workspace:packages/kit"],
+
+    "@sequoia-leaf/land": ["@sequoia-leaf/land@workspace:packages/land"],
 
     "@sequoia-leaf/pulls": ["@sequoia-leaf/pulls@workspace:packages/pulls"],
 
