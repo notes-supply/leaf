@@ -45,6 +45,8 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await app.dispose();
+  // The database each test opened is closed with it.
+  await services.dispose();
 });
 
 /** A request as Alice's page sends it: the website's cookie, from Leaf's own page, with the player it believes it is. */
