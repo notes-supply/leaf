@@ -413,10 +413,12 @@ if (import.meta.main) {
     if (values.into === undefined)
       throw new Error("Say where the survey goes: --into <folder>, outside the repository.");
     const atOnce = Number(values["at-once"] ?? Math.max(2, Math.min(8, availableParallelism())));
+    const towns = values.towns === undefined ? null : Number(values.towns);
+    if (towns !== null && !Number.isInteger(towns)) throw new Error(`Not a seed: ${values.towns}`);
     const ok =
-      values.towns === undefined
+      towns === null
         ? await surveyAll(seedsOf(positionals), values.into, atOnce)
-        : await surveyTowns(Number(values.towns), values.into, atOnce);
+        : await surveyTowns(towns, values.into, atOnce);
     process.exit(ok ? 0 : 1);
   }
 }

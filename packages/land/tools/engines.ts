@@ -75,10 +75,21 @@ async function inBrowser(name: string, site: string, temp: string, seed: number)
   const home = mkdtempSync(join(temp, `${name}-`));
   const start = BROWSERS[name];
   if (start === undefined) throw new Error(`No browser ${name}.`);
-  const browser = Bun.spawn(start(home, server.url.href), { stdout: "ignore", stderr: "ignore" });
+  let browser: ReturnType<typeof Bun.spawn>;
+  try {
+    browser = Bun.spawn(start(home, server.url.href), { stdout: "ignore", stderr: "ignore" });
+  } catch (error) {
+    await server.stop(true);
+    return `${name} could not start: ${String(error)}`;
+  }
   const late = setTimeout(() => posted.resolve(JSON.stringify({ error: `nothing came in ${WAIT_MS} ms` })), WAIT_MS);
   try {
-    return read(await Promise.race([posted.promise, browser.exited.then((code) => `${name} exited ${code}`)]));
+    // What the page posted is read; a browser that ended first said nothing to read.
+    const said = await Promise.race([
+      posted.promise.then((text) => ({ text })),
+      browser.exited.then((code) => ({ code })),
+    ]);
+    return "text" in said ? read(said.text) : `${name} exited ${said.code} before the page said anything`;
   } finally {
     clearTimeout(late);
     browser.kill();
