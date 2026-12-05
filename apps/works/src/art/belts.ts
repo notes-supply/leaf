@@ -30,6 +30,14 @@ export const ALONG = CARRY.map((pace) => pace / ACROSS);
  * stand still or run backwards. The things on a line still move at their grade's own pace (`ride`).
  */
 export const MARCH = ALONG.map((a, grade) => (grade <= 4 ? a : 0.825 + (grade - 5) * 0.05));
+/** Whether the march stands still: as the player has it on this device, which `arrows.ts` tells it; till then it marches. */
+export const marching = { still: (): boolean => false };
+/**
+ * How far along its march each grade's belts are, `t` ticks into the yard's clock (`MARCH`): with
+ * the march standing still, every grade at its first step, so its arrows are drawn and do not move.
+ */
+export const marchAt = (t: number, still = marching.still()): number[] =>
+  MARCH.map((pace) => (still ? 0 : Math.floor(t * pace * TILE) % STEPS));
 
 /** For each side of a tile (east, south, west, north): no arm, an arm things come in along, one they leave by, or a way out that is shut. */
 export type Arm = 0 | 1 | 2 | 3;

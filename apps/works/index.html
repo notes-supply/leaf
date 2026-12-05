@@ -53,6 +53,21 @@
         touch-action: none;
       }
 
+      /*
+       * The interface put away (`bare.ts`): the yard's picture alone. Everything over it is hidden but
+       * keeps its room, so the view does not move; what is hidden takes no press and no focus. The
+       * words over the yard go too, but their canvas still takes every press, to move the view. A
+       * notice the kit puts over the page still shows.
+       */
+      body.bare > :not(canvas, .k-scrim),
+      body.bare > :not(canvas, .k-scrim) * {
+        visibility: hidden !important;
+        pointer-events: none !important;
+      }
+      body.bare #words {
+        opacity: 0;
+      }
+
       /* What `?meter` shows: how the screen is keeping up, in a corner over the dock. */
       #meter {
         position: fixed;

@@ -436,7 +436,7 @@ describe("many pieces at once", () => {
     const cost = upgradePrice(S.world, within(S.world, 0, 0, S.world.land.w - 1, S.world.land.h - 1));
     expect(cost).toBeGreaterThan(0);
     // With no Coins it is offered, drawn as short of its whole price.
-    expect(handPrint().upgrade).toEqual({ all: true, cost, asking: false, short: cost });
+    expect(handPrint().upgrade).toMatchObject({ all: true, cost, asking: false, short: cost });
     const before = encode(S.world);
     // Short by one Coin: none is raised, the rules say by how much, and nothing is sent.
     coinsAre(cost - 1);

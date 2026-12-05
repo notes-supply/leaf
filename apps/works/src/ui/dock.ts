@@ -79,6 +79,7 @@ import {
 } from "../tools.ts";
 import { aimedSpan } from "../tunnel.ts";
 import { CATCHING_UP, catchingUp, coins } from "../yard.ts";
+import { type Belted, belted, beltsButton } from "./belt-upgrade.ts";
 import { cardLearnt, machineRef } from "./card.ts";
 import { copyButton, pasteButton } from "./code.ts";
 import { $, button, fitted, iconButton, shows, when, type YardIcon, yardIcon } from "./parts.ts";
@@ -301,8 +302,8 @@ interface HandPrint {
   /** Move, Copy, Remove and Save, for an area marked. */
   readonly acting: boolean;
   readonly save: boolean;
-  /** Upgrade, for an area marked or with nothing marked the whole yard (`all`): its price, and whether it asks to be pressed again. */
-  readonly upgrade: Upgrade | null;
+  /** Upgrade, for an area marked or with nothing marked the whole yard (`all`): its price, and whether it asks to be pressed again; and Upgrade belts beside it. */
+  readonly upgrade: Belted<Upgrade> | null;
   readonly turn: boolean;
   /** Flip, for a sorter in hand. */
   readonly flip: boolean;
@@ -396,7 +397,7 @@ export function handPrint(): HandPrint {
     place: yardPress(),
     acting,
     save: acting && S.world.open.blueprints > 0,
-    upgrade: upgradeOf(stage),
+    upgrade: belted(upgradeOf(stage)),
     turn: builds(tool) || turnsInHand(g),
     flip: flipsInHand(tool),
     undo: undoes(stage),
@@ -514,7 +515,7 @@ function rowGroups(p: HandPrint): HTMLElement[] {
   const tints = p.tints === null ? [] : tintButtons(p.tints);
   const grades = gradeButtons(p);
   const wide = [
-    ...(p.upgrade ? [upgradeButton(p.upgrade)] : []),
+    ...(p.upgrade ? [upgradeButton(p.upgrade), ...beltsButton(p.upgrade.belts)] : []),
     ...yardButtons(p.saveYard, p.place),
     ...pasteButton(p.paste),
   ];

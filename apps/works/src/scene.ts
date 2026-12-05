@@ -46,7 +46,7 @@ import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
 import { clamp, type Ctx, makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { walkers } from "./actors.ts";
-import { ALONG, beltTile, gradedTop, hoodOf, MARCH, PAINTS, ride, STEPS, TILE, woodOf } from "./art/belts.ts";
+import { ALONG, beltTile, gradedTop, hoodOf, marchAt, PAINTS, ride, TILE, woodOf } from "./art/belts.ts";
 import { BEYOND, type Box, glintsIn, type Ground } from "./art/ground.ts";
 import type { Art } from "./art/index.ts";
 import { DEPOT as DEPOT_ART, lookOf } from "./art/machines.ts";
@@ -633,7 +633,7 @@ export function drawYard(art: Art, now: Moment): void {
       ty0: Math.max(0, Math.floor(cy / TILE) - 2),
       tx1: Math.min(land.w - 1, Math.ceil((cx + W) / TILE) + 2),
       ty1: Math.min(land.h - 1, Math.ceil((cy + H) / TILE) + 2),
-      steps: MARCH.map((along) => Math.floor((w.tick + now.lead) * along * TILE) % STEPS),
+      steps: marchAt(w.tick + now.lead),
     };
     floorLayer(f, hands);
     lap("floor");
