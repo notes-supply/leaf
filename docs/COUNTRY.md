@@ -41,7 +41,7 @@ Use these words in code, text and briefs. Players see the same words.
 | estate         | A very large site in the country round a town.                                                          |
 | plot           | A part of a site that is bought as one. Players know this word; a plot is no longer always a rectangle. |
 | homestead      | The nine hand-drawn plots at the heart of every home: today's yard plot and first ring.                 |
-| the guild land | The hand-drawn land of 112 by 84 tiles that every yard stands on today.                                 |
+| the guild land | The hand-drawn land every yard stands on today: 81 plots in four rings round the yard plot, 144 by 108. |
 | land record    | The ground of one site as the Works reads it, kept by Leaf and never changed.                           |
 | trap           | The pony trap a player drives.                                                                          |
 | cart           | What carries goods between one player's sites.                                                          |
@@ -83,8 +83,9 @@ Each is settled. The reason is given so a later change can be weighed against it
    not edit the generator. Outworks' own repository is never changed.
 10. **The early game does not change.** Every home has the homestead at its heart, so tiers 0 to 3
     are today's tiers 0 to 3, plot for plot.
-11. **Nothing is taken from a yard.** A yard that owns land beyond the homestead keeps the whole
-    guild land, bought and unbought, at today's prices.
+11. **Nothing is taken from a yard.** A yard keeps the guild land out to the last ring it has
+    reached (a plot owned, cleared or being cleared there), bought and unbought, at today's prices.
+    Past that ring its land is the country's.
 12. **Owners place their own yards.** A yard is placed the first time its owner opens the Works
     after launch. Until then it runs on the guild land exactly as now. Nobody is moved while away.
 
@@ -132,8 +133,9 @@ the factory half of `game.ts` and `messages.ts`).
   shallow water, sand, road, marsh, bare rock, rock face). The Works' deposits are not in the seed:
   section 6 lays them on each site.
 - **The seed** is chosen once before launch from a survey of candidates: the capital beside a
-  river, a coast within a trap's ride, and at least 150 home sites in the capital that hold the
-  guild land. The survey draws each candidate's far map.
+  river, a coast within a trap's ride, and in the capital at least 150 home sites that hold the
+  guild land out to its third ring (112 by 84 tiles) and 30 that hold all of it (144 by 108). The
+  survey draws each candidate's far map.
 - **Limits.** Files copied over 500 lines are split along their own seams; the pins prove nothing
   moved. A copied function over Leaf's limits is listed in a lint override for this package, not
   rewritten.
@@ -165,26 +167,31 @@ How a home's land is made:
 
 1. **The box** is the site's box in the plan. Ground comes from the seed. Water in the box outside
    the outline stays water, so a waterwheel may stand on a bank.
-2. **The stamp.** The homestead (48 by 36 tiles) is laid whole inside the outline, at the place
-   nearest the site's gate that keeps 4 tiles clear of the outline. A yard that owns land beyond the
-   homestead gets the guild land (112 by 84) laid whole instead, and is offered only sites that hold
-   it. The stamp's ground replaces the seed's. The stamp's plots keep their names, prices,
-   clearings and the steps that open them.
+2. **The stamp** is the guild land out to a ring, laid whole inside the outline at the place
+   nearest the site's gate that keeps 4 tiles clear of the outline. For a new yard, and for a yard
+   that owns nothing past the first ring, it is the homestead (48 by 36 tiles). A yard keeps the
+   guild land out to the last ring in which it owns a plot, has cleared one or is clearing one: 80
+   by 60 tiles with the second ring, 112 by 84 with the third, 144 by 108 with the fourth. It is
+   offered only sites that hold its stamp. The stamp's ground replaces the seed's. The stamp's
+   plots keep their names, prices, clearings and the steps that open them.
 3. **Natural plots.** The outline's remaining tiles are divided into plots of about 400 tiles,
    none under 120, at most 250 plots on a land. Each grows outward from its own start tile over
    neighbouring tiles; crossing a change of ground costs more, so borders run along wood edges and
    banks. Every plot is in one piece.
-4. **Rings and prices.** A natural plot's ring is 2 plus its distance in plots from the stamp. All
-   natural plots rise in price as outer plots do today (8% for each owned). In order of ring and
-   distance, the natural plots take the base prices and clearings of today's forty outer plots in
-   order of price; plots past the fortieth repeat the last.
+4. **Rings and prices.** A natural plot's ring is one more than the stamp's last ring, plus its
+   distance in plots from the stamp. All natural plots rise in price as the guild land's outer
+   plots do today (8% for each owned). The natural plots of a ring, in order of distance, take the
+   base prices and clearings of the guild land's plots of that ring in order of price, repeating
+   the dearest when the ring has more. Rings past the fourth take the fourth's dearest.
 5. **Deposits.** The stamp brings its own. On natural plots the seed's clay and stone stay, woods
    become deadfall, and the rule lays patches of ore, sand, resin, salvage, tar and star crystal so
-   that a home holds at least what the guild land's outer rings hold of each. Salvage and tar begin
-   at ring 2, star crystal at ring 4. Redwoods stand in woods, one for each 125 tiles of wood.
+   that each ring of a home holds at least what the guild land's ring of that number holds of
+   each, and rings past the fourth as much as the fourth. So most of a home's salvage lies in its
+   fourth ring, as on the guild land. Redwoods stand in woods, one for each 125 tiles of wood.
 6. **The step that opens a plot** is a number: 0 the yard plot, 1 Long Meadow, 2 Clay Bank, Stream
-   Bend and Old Quarry, 3 Resin Grove, 4 Windfall Hollow, Far Seam and Millpond, 5 everything
-   beyond. Goals open a step, not named plots.
+   Bend and Old Quarry, 3 Resin Grove, 4 Windfall Hollow, Far Seam and Millpond, 5 the second and
+   third rings (tier 4's commission), 6 the fourth ring and everything beyond (tier 6's). Goals
+   open a step, not named plots.
 
 Outposts and estates use the same function with other rules (section 10).
 
@@ -220,7 +227,7 @@ changes until an owner places a yard. The steps of the pins' rule apply: constan
 `READS`, `later.ts`, the check, a writer case, the goldens.
 
 **7.7 Placing a yard.** `place(yard, land)` sets an unplaced yard on a land record whose stamp is
-the homestead or the guild land: every tile kept goes to the same offset from the yard plot's
+the guild land out to a ring (section 6): every tile kept goes to the same offset from the yard plot's
 corner. It refuses if any piece, felled redwood or owned plot has no tile there.
 
 **7.8 Outposts** (section 10): the state gains a list of outpost yards, and commands a site number.
