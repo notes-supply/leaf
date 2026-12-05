@@ -20,8 +20,6 @@ import {
   setMouth,
   setOpen,
   setRecipe,
-  setSide,
-  setSort,
   setWay,
   tipOut,
   turn,
@@ -77,6 +75,7 @@ import { blueprintAt, clear, copyOf, deleteBlueprint, move, type Piece, saveBlue
 import { type Raise, raiseWire, upgradeAs } from "./raised.ts";
 import { REASON } from "./reasons.ts";
 import { type Leg, legPiece } from "./route.ts";
+import { SORTER_COMMANDS, type SorterCarries } from "./sorters.ts";
 import {
   type Goal,
   GOALS,
@@ -94,8 +93,8 @@ import {
 import { placeYard, saveYard } from "./whole.ts";
 import type { Yard } from "./yard.ts";
 
-/** What each command carries, by its name. */
-interface Carries {
+/** What each command carries, by its name; the sorter's are in `sorters.ts`. */
+interface Carries extends SorterCarries {
   build: At & { readonly kind: Kind; readonly dir: Dir; readonly grade: number; readonly right?: boolean };
   lay: { readonly legs: readonly Leg[]; readonly turn?: At & { readonly dir: Dir } };
   stand: { readonly pieces: readonly Piece[] };
@@ -120,8 +119,6 @@ interface Carries {
   paint: At & { readonly tint: number; readonly onto?: string };
   /** `was`: for a launch pad, the rocket its card showed it set to, by what it counts as (`kinds/launchpad.ts`). */
   recipe: At & { readonly item: Item | null; readonly was?: Item };
-  sort: At & { readonly item: Item | null };
-  side: At & { readonly right: boolean };
   tipOut: At & { readonly item: Item | null };
   crate: At & { readonly open: boolean };
   way: At & { readonly way: number; readonly open: boolean };
@@ -367,18 +364,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     write: (a) => ({ ...writeItem(a), ...(a.was === undefined ? {} : { was: itemName(a.was) }) }),
     act: (y, a, _coins, no) => doneUnless(setRecipe(y, a.x, a.y, a.item, a.was), no),
   },
-  sort: {
-    refused: "not_a_sorter",
-    read: itemAt("sort"),
-    write: writeItem,
-    act: (y, a, _coins, no) => (setSort(y, a.x, a.y, a.item) ? done() : no("There is no sorter there")),
-  },
-  side: {
-    refused: "not_a_sorter",
-    read: (v, f) => (f.spot && typeof v.right === "boolean" ? { do: "side", right: v.right, ...f.spot } : null),
-    write: (a) => ({ right: a.right, ...spot(a) }),
-    act: (y, a, _coins, no) => (setSide(y, a.x, a.y, a.right) ? done() : no("There is no sorter there")),
-  },
+  ...SORTER_COMMANDS,
   tipOut: {
     refused: "nothing_to_tip_out",
     read: itemAt("tipOut"),

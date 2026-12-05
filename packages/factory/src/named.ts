@@ -25,6 +25,7 @@ import { NEWER, type Newer } from "./bytes.ts";
 import type { KeptPiece } from "./cells.ts";
 import { PLOT_IDS } from "./content/plots.ts";
 import { historyNamed } from "./history.ts";
+import { ALL_BUT, sortsAllBut } from "./kinds/sorter.ts";
 import { KNOWN_AT_10 } from "./known10.ts";
 import { anyLaunches, launchNames } from "./launches.ts";
 import type { KeptBlueprint } from "./prints.ts";
@@ -41,10 +42,12 @@ import {
   kindName,
   NONE,
   plotNamed,
+  SORTER,
   SPAN_MOST,
   SPANS,
   TOP,
 } from "./tables.ts";
+import { packWays } from "./tiles.ts";
 import { PIECE_BYTES, type Yard } from "./yard.ts";
 
 /** What a kept yard names, as `keptNames` gathers it. */
@@ -248,6 +251,26 @@ export function needsMouthWays(y: Yard, rec: Rec): boolean {
   return historyNamed(rec.history, y.land.w * y.land.h).some(
     (p) => p !== NEWER && SPANS[p.kind] === 1 && hasMouthWays(p.ways),
   );
+}
+
+/** Whether a piece kept as its kind and its ways' byte is a sorter set to send everything but its thing. */
+const sortsBut = (k: number, ways: number | undefined): boolean =>
+  k === SORTER && ((ways ?? 0) & packWays(0, 0, ALL_BUT)) !== 0;
+
+/**
+ * Whether a yard requires version 18 (`SORT_BUT`): a sorter set to send everything but its thing
+ * standing, kept in a blueprint or a plan of the whole yard, or in an Undo entry.
+ */
+export function needsSortBut(y: Yard, rec: Rec): boolean {
+  for (let i = 0; i < y.kind.length; i++) if (y.kind[i] === SORTER && sortsAllBut(y, i)) return true;
+  for (const b of y.blueprints) {
+    const bp = b?.pieces;
+    if (!bp) continue;
+    for (let at = 0; at + PIECE_BYTES <= bp.length; at += PIECE_BYTES)
+      if (sortsBut(bp[at] ?? NONE, bp[at + 8])) return true;
+  }
+  if (y.history.length === 0) return false;
+  return historyNamed(rec.history, y.land.w * y.land.h).some((p) => p !== NEWER && sortsBut(p.kind, p.ways));
 }
 
 /**

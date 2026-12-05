@@ -155,6 +155,19 @@ describe("what a visitor is told", () => {
                 },
               ]
             : [];
+        // And a sorter set to send everything but its thing, and back again twenty batches on.
+        const sorterAt = batch % 20 === 7 ? y.kind.indexOf(F.SORTER) : -1;
+        const allBut =
+          sorterAt >= 0
+            ? [
+                {
+                  do: "sortBut",
+                  x: sorterAt % y.land.w,
+                  y: Math.floor(sorterAt / y.land.w),
+                  but: !F.sortsAllBut(y, sorterAt),
+                },
+              ]
+            : [];
         const ready = batch % 20 === 5 && F.clearingReady(y) ? y.clearing : null;
         const handed = ready ? [{ do: "handClearing", plot: F.plotName(ready.plot), start: ready.start }] : [];
         // The board set a tier back, and forward again twenty batches on.
@@ -172,6 +185,7 @@ describe("what a visitor is told", () => {
             ...tipped,
             ...handed,
             ...backed,
+            ...allBut,
           ].map((c) => Object.assign(c, { tick: Math.max(0, clock - 40 + player.int(90)) })),
           ...mouthed.map((c) => Object.assign(c, { tick: clock })),
         ];

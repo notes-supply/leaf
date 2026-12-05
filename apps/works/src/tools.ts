@@ -66,7 +66,7 @@ import { OUT_OF_REACH, reachOf } from "./figure/reach.ts";
 import { float, flutter, puff, sparkle } from "./fx.ts";
 import { aimOf, groupOf, markOf, runOf, type Tile } from "./hand.ts";
 import { flips } from "./kinds/index.ts";
-import { keepsRight, sendsRight } from "./layout.ts";
+import { sendsRight, sortsOtherwise } from "./layout.ts";
 import { aimed, DUST, landed, paid, refused } from "./outcome.ts";
 import { aimYard, isWhole, matchingYardChanged, piecesInHand, pressYard } from "./plans.ts";
 import { yardSfx } from "./sound.ts";
@@ -837,12 +837,11 @@ function setDown(): boolean {
   // What a copy would stand that is not there now.
   const stood = g.at.filter((p) => kindAt(w, p.x, p.y) !== p.kind);
   // Pieces of the same kind already standing there that the rules would turn (a sorter to another
-  // side too), raise or lower.
+  // side, or to send the other things, too), raise or lower.
   const changes = g.at.some((p) => {
     const i = at(w, p.x, p.y);
     if (kindAt(w, p.x, p.y) !== p.kind) return false;
-    const turns =
-      (turnable(w, p.x, p.y) && dirOf(i) !== p.dir) || sendsRight(w, i) !== keepsRight(p) || farChanged(w, i, p);
+    const turns = (turnable(w, p.x, p.y) && dirOf(i) !== p.dir) || sortsOtherwise(w, i, p) || farChanged(w, i, p);
     return turns || gradeOf(p.kind, p.grade) !== (w.grade[i] ?? 0) || carrying(w, i);
   });
   const moving = g.as === "move";

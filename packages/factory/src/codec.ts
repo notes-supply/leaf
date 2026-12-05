@@ -45,6 +45,7 @@ import {
   knownHere,
   needsMouths,
   needsMouthWays,
+  needsSortBut,
   needsTransport,
   pastTen,
   regraded,
@@ -125,9 +126,18 @@ export const MOUTH_WAYS = 16;
 /**
  * 17: a board set back a tier (`boardBack`), a field no Leaf of version 16 keeps, which that Leaf
  * leaves as a newer Leaf's rather than put the board back to the yard's tier; every other yard is
- * kept as before. The newest version this Leaf writes and reads.
+ * kept as before.
  */
 export const BOARD_BACK = 17;
+/**
+ * 18: a sorter set to send everything but its thing (`sortBut`), standing, in a blueprint or a plan
+ * of the whole yard, or in Undo. Its bytes are as before, but a Leaf of version 17 would read the
+ * sorter as sending only its thing, and keep it so. That Leaf leaves this yard as a newer Leaf's.
+ * Every other yard is kept as before. Each version reads all the ones before it, so a yard that also
+ * has its board set back is kept as this one, and keeps both. The newest version this Leaf writes and
+ * reads.
+ */
+export const SORT_BUT = 18;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -194,6 +204,7 @@ export function encode(y: Yard, keep: Keep = {}): string {
  * the whole scan (`WIDER`); else 9.
  */
 function versionFor(y: Yard, rec: Rec, pieces: readonly KeptPiece[]): number {
+  if (needsSortBut(y, rec)) return SORT_BUT;
   if (y.boardBack > 0) return BOARD_BACK;
   if (needsMouthWays(y, rec)) return MOUTH_WAYS;
   if (needsMouths(y, rec)) return MOUTHS;
@@ -470,6 +481,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  SORT_BUT,
   BOARD_BACK,
   MOUTH_WAYS,
   MOUTHS,

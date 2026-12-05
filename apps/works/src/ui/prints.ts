@@ -91,7 +91,7 @@ import { isSpark } from "../era.ts";
 import { countedAt } from "../grown.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { pageOf } from "../kinds/index.ts";
-import { layout, sendsRight } from "../layout.ts";
+import { layout, sendsAllBut, sendsRight } from "../layout.ts";
 import { draws, S } from "../state.ts";
 import { usable } from "../tools.ts";
 import { coins } from "../yard.ts";
@@ -282,6 +282,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     set,
     sorts: can ? ALL_ITEMS.filter((t) => can.has(t) || (w.depot[t] ?? 0) > 0 || set === t) : [],
     right: sendsRight(w, i),
+    but: sendsAllBut(w, i),
     studying: STUDIES[k] === 1 ? (w.line[0] ?? null) : null,
     research: researchOpen() && S.panel !== "research",
     raise: raise === null ? null : { to: grade + 1, cost: raise, enough: coins() >= raise },

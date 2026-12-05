@@ -16,7 +16,7 @@ import {
   RIGHT,
   SPLITTER,
 } from "@sequoia-leaf/factory";
-import { BARK, CREAM, GOLD, GREEN, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, CORAL, CREAM, GOLD, GREEN, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
 import { whole } from "@sequoia-leaf/kit/say.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
@@ -64,9 +64,10 @@ export interface Art {
   /**
    * What lies over a sorter's tile, facing a way: its gate, the arrowhead on the side it sends to
    * (its right with `right`, else its left), and the board that shows the thing it sends there;
-   * with no thing (`NONE`), the board is bare.
+   * with no thing (`NONE`), the board is bare. With `but`, the thing is struck through: it sends
+   * everything but that thing there.
    */
-  sorter: (dir: Dir, item: number, right?: boolean) => HTMLCanvasElement;
+  sorter: (dir: Dir, item: number, right?: boolean, but?: boolean) => HTMLCanvasElement;
   /** A splitter taking things in from behind and from its left, for the card of what lets it. */
   waysIn: HTMLCanvasElement;
   /** A machine's picture for a button or a card, as it stands at a grade (the first, unless said). */
@@ -150,14 +151,26 @@ function signMaker(): (price: number) => Sprite {
 }
 
 /**
+ * A bar struck from corner to corner of a sorter's board, over its thing: coral, two pixels wide, with
+ * ink along its left edge so that it shows over pale things and dark.
+ */
+function strike(g: CanvasRenderingContext2D): void {
+  for (let k = 0; k < 8; k++) {
+    R(g, 3 + k, 11 - k, 1, 1, INK);
+    R(g, 4 + k, 11 - k, 2, 1, CORAL);
+  }
+}
+
+/**
  * What lies over a sorter pointing east: a framed board across the belt, things passing under it,
  * and an arrowhead on the way out to its side (left, or right), in brass once it is set to a thing.
- * Turned for the other ways, with the thing on the board the right way up whichever way it points.
+ * Turned for the other ways, with the thing on the board the right way up whichever way it points;
+ * the thing struck through where it sends everything but that thing to its side.
  */
 function sorterTops(plain: ItemArt): Art["sorter"] {
   const made = new Map<number, HTMLCanvasElement>();
-  return (dir, item, right = false) => {
-    const key = ((right ? 4 : 0) + dir) * (ITEM_COUNT + 1) + (isItem(item) ? item : ITEM_COUNT);
+  return (dir, item, right = false, but = false) => {
+    const key = ((but ? 8 : 0) + (right ? 4 : 0) + dir) * (ITEM_COUNT + 1) + (isItem(item) ? item : ITEM_COUNT);
     const had = made.get(key);
     if (had) return had;
     const set = isItem(item);
@@ -185,6 +198,7 @@ function sorterTops(plain: ItemArt): Art["sorter"] {
       const w = Math.min(8, pic.width);
       const h = Math.min(8, pic.height);
       g.drawImage(pic, (pic.width - w) >> 1, (pic.height - h) >> 1, w, h, 4 + ((8 - w) >> 1), 4 + ((8 - h) >> 1), w, h);
+      if (but) strike(g);
     }
     made.set(key, c);
     return c;

@@ -57,6 +57,8 @@ export interface Setters {
   readonly sort?: (k: Kit, y: Yard, i: number, n: Item | null) => void;
   /** The side a sorter sends it: its right, or its left (`side`). */
   readonly side?: (k: Kit, y: Yard, i: number, right: boolean) => void;
+  /** Whether a sorter sends everything but that thing to its side (`sortBut`). */
+  readonly but?: (k: Kit, y: Yard, i: number, on: boolean) => void;
   /** A crate let out, or shut (`crate`). */
   readonly open?: (k: Kit, y: Yard, i: number, open: boolean) => void;
   /** One of a splitter's ways out shut or opened (`way`). */

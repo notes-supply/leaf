@@ -2,7 +2,7 @@
  * Single-tile carriers, junctions (`SPLITTER`, `JOINER`, `SORTER`, 1-tile `BELT`), carrier room
  * queries, readiness checks, and fair high-speed merge pulling (`pullMerges`). Zero-allocation.
  */
-import { sortWay } from "../kinds/sorter.ts";
+import { sortedWay } from "../kinds/sorter.ts";
 import { toward } from "../land.ts";
 import {
   ACROSS,
@@ -97,7 +97,7 @@ function routeJunction(
   const d = y.dir[i] ?? 0;
   if (k === SPLITTER) return routeSplitter(y, i, d, n, over, v, fromWait, wire, del, depth);
   if (k === SORTER) {
-    const way = n === y.set[i] ? sortWay(y, i) : 0;
+    const way = sortedWay(y, i, n);
     const outDir = (d + (WAY_TURN[way] ?? 0)) & 3;
     const to = toward(y.land, i, outDir);
     const side = (outDir + 2) & 3;
@@ -119,7 +119,7 @@ function markJunctionWait(y: Yard, i: number, n: number, wire: Wire, del: Delive
     for (let way = 0; way < 3; way++) if (del.takesTurns(y, del.wayOut(y, i, way))) return;
     wire.waiting[i] = 1;
   } else if (k === SORTER) {
-    const way = n === y.set[i] ? sortWay(y, i) : 0;
+    const way = sortedWay(y, i, n);
     if (!del.takesTurns(y, del.wayOut(y, i, way))) wire.waiting[i] = 1;
   } else if (!del.takesTurns(y, ahead(y, i))) {
     wire.waiting[i] = 1;
@@ -271,7 +271,7 @@ function feedsTarget(y: Yard, i: number, k: number, to: number, del: Delivery): 
   if (k === SORTER) {
     const n = y.item[i] ?? NONE;
     if (n === NONE) return false;
-    return del.wayOut(y, i, n === y.set[i] ? sortWay(y, i) : 0) === to;
+    return del.wayOut(y, i, sortedWay(y, i, n)) === to;
   }
   if (SPANS[k] === 1) return (y.span[i] ?? 0) < 0 && farOut(y, i) === to;
   return ahead(y, i) === to;
