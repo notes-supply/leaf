@@ -15,6 +15,7 @@ import { Part } from "@sequoia-leaf/kit/standin.ts";
 import { ctx, type FakeLeaf, opened, useFakeLeaf } from "../test/fake-leaf.ts";
 import { isBare, setBare } from "./bare.ts";
 import { WORKS_KEYS } from "./keymap.ts";
+import { markedTiles } from "./pinned.ts";
 import { S, toPage } from "./state.ts";
 import { setTool } from "./tools.ts";
 
@@ -159,6 +160,19 @@ describe("hiding the interface", () => {
     on(canvas, "pointerup", ...xy(-5, -5), "right");
     expect([-6, -5].map((dx) => S.world.kind[at(S.world, ...xy(dx, -5))])).toEqual([BELT, BELT]);
     expect(isBare()).toBe(true);
+  });
+
+  test("hiding it takes the brackets off a piece a phone's view was brought to with no card", async () => {
+    await yardWithBelt();
+    page();
+    // The map or the Trouble list brought a phone's view to the belt, with no card: it is marked.
+    const belt = at(S.world, ...xy(-6, -5));
+    S.brought = { tile: belt, at: S.t, card: false };
+    expect(markedTiles()).toEqual([belt]);
+    key("KeyH", "h");
+    expect(isBare()).toBe(true);
+    expect(S.brought).toBeNull();
+    expect(markedTiles()).toEqual([]);
   });
 
   test("while hidden, a finger kept on a piece opens no card; lifted, it brings the interface back", async () => {

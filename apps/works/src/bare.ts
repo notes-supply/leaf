@@ -42,8 +42,10 @@ export function setBare(away: boolean): void {
     bareHooks.hidden();
     setTool(null);
     closeCards();
-    // No lesson is said while hidden (`main.ts` steps them as hidden), and its ring on the yard goes now.
+    // No lesson is said while hidden (`main.ts` steps them as hidden), and its ring on the yard goes now;
+    // so do the brackets of a piece a phone's view was brought to with no card (`pinned.ts`), as a tap does.
     S.nudge = null;
+    S.brought = null;
     // Nothing hidden keeps the keyboard: a key goes to the yard, not to a button nobody can see.
     if (focused instanceof HTMLElement) focused.blur();
   }
