@@ -29,8 +29,12 @@ describe("the order clerk", () => {
     const others = F.ALL_GOALS.filter((g) => g !== CLERK && F.GOALS[g]?.kind === "research" && F.GOALS[g]?.tier === 8);
     expect(others.length).toBeGreaterThan(0);
     for (const g of others) expect([F.GOALS[g]?.id, folios(CLERK) >= folios(g)]).toEqual([F.GOALS[g]?.id, true]);
-    // The last goal of all, so that no goal before it moved its number (a yard's check counts by them).
-    expect(F.ALL_GOALS.at(-1)).toBe(CLERK);
+    // After every goal there was before it, so that none moved its number (a yard's check counts by
+    // them): only research put on the end since comes after it.
+    expect(F.ALL_GOALS.slice(F.ALL_GOALS.indexOf(CLERK) + 1).map((g) => F.GOALS[g]?.id)).toEqual([
+      "cleanground",
+      "cleanerground",
+    ]);
     expect(F.unlockedBy(CLERK).map((u) => [u.is, u.name])).toEqual([["autohand", "Automatic hand-over"]]);
     expect(F.ALL_GOALS.filter((g) => F.GOALS[g]?.unlocks.autohand === true)).toEqual([CLERK]);
   });

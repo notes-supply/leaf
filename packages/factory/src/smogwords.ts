@@ -3,7 +3,8 @@
  * pieces make a minute as their own cards say it, what it clears, and how its machines work; what a
  * plot for sale and a redwood would clear; and the trouble a smoggy plot is in. A piece across more
  * than one plot counts on each for its tiles' share of what it makes (`shareOn`), as the rules deal it
- * (`smogsplit.ts`), so what a plot's card says is made is what its level is counted up by.
+ * (`smogsplit.ts`), so what a plot's card says is made is what its level is counted up by. What the
+ * ground clears is the yard's own, as its research has raised it (`Open.ground`), wherever it is said.
  */
 import { perMinute, whole } from "@sequoia-leaf/core";
 
@@ -16,16 +17,31 @@ import { pieceOf, piecesTiles } from "./sizes.ts";
 import { shareAt, standingOn, stepOf } from "./smog.ts";
 import { smogParts, smogTilesOn } from "./smogsplit.ts";
 import { machineRate } from "./status.ts";
-import { isKind, type Kind, MIX_OF, NONE, RECIPES_N, SMOG_OF } from "./tables.ts";
+import {
+  ALL_GOALS,
+  type Goal,
+  GOALS,
+  isKind,
+  type Kind,
+  kind as kindOf,
+  locked,
+  MIX_OF,
+  NONE,
+  type Open,
+  ready,
+  RECIPES_N,
+  SMOG_OF,
+} from "./tables.ts";
 import { KIT } from "./wire.ts";
 import type { Yard } from "./yard.ts";
 
-/** What a plot's ground clears a minute, and each redwood standing on one. */
-const GROUND = (SMOG.ground * MINUTE) / SMOG.every;
+/** What each plot's ground clears a minute, as the yard's research has it (`Open.ground`). */
+export const groundRate = (open: Pick<Open, "ground">): number => (open.ground * MINUTE) / SMOG.every;
+/** What each redwood standing on a plot clears a minute. */
 const REDWOOD = (SMOG.redwood * MINUTE) / SMOG.every;
 
 /** What a plot clears a minute: its ground plus every standing redwood on it. */
-export const smogClearsRate = (y: Yard, n: number): number => GROUND + REDWOOD * standingOn(y, n);
+export const smogClearsRate = (y: Yard, n: number): number => groundRate(y.open) + REDWOOD * standingOn(y, n);
 
 /** What a smoky kind makes a minute at a grade, flat out: 0 for burners (by fuel) and clean kinds. */
 export function machineSmogRate(k: Kind, grade: number): number {
@@ -107,7 +123,8 @@ export function madeInto(y: Yard, out: Float32Array): void {
 function cleared(y: Yard, n: number, of = ""): string {
   const trees = standingOn(y, n);
   const by = trees === 0 ? "" : `, ${trees} redwood${trees === 1 ? "" : "s"} ${whole(REDWOOD * trees)}`;
-  return `${perMinute(GROUND + REDWOOD * trees, of)}: the ground ${whole(GROUND)}${by}`;
+  const ground = groundRate(y.open);
+  return `${perMinute(ground + REDWOOD * trees, of)}: the ground ${whole(ground)}${by}`;
 }
 
 /** How the machines on a plot at a step work, in words, as a piece's own line says it (`slow`): "at full pace", "at 75% of their pace". */
@@ -162,19 +179,36 @@ export function smogStepsLine(): string {
   return `Slows machines here at ${parts.slice(0, -1).join(", ")} and ${parts.at(-1) ?? ""}.`;
 }
 
-/** Plain, actionable counterplay for smog on a plot; mentions fuel once powerhouses are unlocked. */
-export const smogAdvice = (cleanerFuel: boolean): string =>
-  cleanerFuel
-    ? "Smog stays on its own plot. Spread smoky machines across plots, leave redwoods standing, or burn cleaner fuel."
-    : "Smog stays on its own plot. Move smoky machines to other plots or leave redwoods standing to clear it.";
+/** The research that makes the ground clear more, in the table's order: each step after the one before. */
+const CLEANING = ALL_GOALS.filter((g) => (GOALS[g]?.unlocks.ground ?? 0) > SMOG.ground);
+const POWERHOUSE = kindOf("powerhouse");
+
+/** The research that would next make each plot's ground clear more, once it may be studied (`ready`: its tier open, what it needs known); else none. */
+export function nextCleaning(open: Open): Goal | null {
+  const g = CLEANING.find((c) => open.done[c] !== 1 && (GOALS[c]?.unlocks.ground ?? 0) > open.ground);
+  return g !== undefined && ready(open, g) ? g : null;
+}
+
+/**
+ * Plain, actionable counterplay for smog on a plot: fuel once powerhouses are unlocked, and the
+ * research that makes the ground clear more while it may be studied (`nextCleaning`).
+ */
+export function smogAdvice(open: Open): string {
+  const moves =
+    locked(open, { build: POWERHOUSE }) === null
+      ? "Smog stays on its own plot. Spread smoky machines across plots, leave redwoods standing, or burn cleaner fuel."
+      : "Smog stays on its own plot. Move smoky machines to other plots or leave redwoods standing to clear it.";
+  const g = nextCleaning(open);
+  return g === null ? moves : `${moves} ${GOALS[g]?.title ?? ""}, in Research, makes each plot clear more smog.`;
+}
 
 /** What a machine across plots does with its smog, in one plain sentence (`smogsplit.ts`). */
 export const SPLIT_LINE =
   "A machine across two plots splits its smog between them by how many of its tiles are on each.";
 
-/** A short explanation of smog for a smoky machine's stat tip. */
-export const smogHint = (): string =>
-  `Adds smog to its plot. Ground clears ${perMinute(GROUND)} and each redwood clears ${perMinute(REDWOOD)}. Past ${whole(SMOG.steps[0])}, machines on the plot slow down. ${SPLIT_LINE}`;
+/** A short explanation of smog for a smoky machine's stat tip, with what the yard's ground clears now. */
+export const smogHint = (open: Pick<Open, "ground">): string =>
+  `Adds smog to its plot. Ground clears ${perMinute(groundRate(open))} and each redwood clears ${perMinute(REDWOOD)}. Past ${whole(SMOG.steps[0])}, machines on the plot slow down. ${SPLIT_LINE}`;
 
 /** One-line plot smog reading for a slowed machine card. */
 export function smogBalance(y: Yard, n: number): string {

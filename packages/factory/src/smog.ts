@@ -74,8 +74,12 @@ export const shareAt = (s: number): number => [1, 0.75, 0.5, 0.25][s] ?? 0.25;
 /** The share of its pace the piece on a tile works at, as the smog on the plot of that tile lets it: a piece's own tile, for one across plots too. */
 export const smogPace = (y: Yard, i: number): number => shareAt(stepOf(y.smog.level[y.land.plot[i] ?? NONE] ?? 0));
 
-/** What a plot clears at a count: its ground, and each redwood standing on it (`standingOn`). */
-export const clearsAt = (standing: number): number => SMOG.ground + SMOG.redwood * standing;
+/**
+ * What a plot clears at a count: its ground, as much as the yard's research lets it (`Open.ground`,
+ * worked out from the goals done, so the count after a piece of research is known clears the more),
+ * and each redwood standing on it (`standingOn`).
+ */
+export const clearsAt = (y: Pick<Yard, "open">, standing: number): number => y.open.ground + SMOG.redwood * standing;
 
 /**
  * Counts the land's redwoods standing on each plot into `out`, by the plot's place in the land's list,
@@ -108,7 +112,7 @@ export function countSmog(y: Yard): void {
   if (!any) return;
   standingInto(y, standing);
   for (let p = 0; p < level.length; p++) {
-    const now = (level[p] ?? 0) + (made[p] ?? 0) - clearsAt(standing[p] ?? 0);
+    const now = (level[p] ?? 0) + (made[p] ?? 0) - clearsAt(y, standing[p] ?? 0);
     setLevel(y, p, now < 0 ? 0 : now > SMOG.most ? SMOG.most : now);
     made[p] = 0;
   }

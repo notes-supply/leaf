@@ -12,8 +12,10 @@ import {
   build,
   buyPlot,
   create,
+  goal,
   holderOf,
   item,
+  type Kind,
   MIX_OF,
   outsOf,
   plot,
@@ -23,8 +25,10 @@ import {
   rewire,
   setLevel,
   STUDY,
+  unlockedBy,
   type Yard,
 } from "@sequoia-leaf/factory";
+import { CLEAN_GROUND, forget, learn } from "@sequoia-leaf/factory/test/goals.ts";
 import type { Row } from "@sequoia-leaf/kit/card.ts";
 import { aPage } from "@sequoia-leaf/kit/standin.ts";
 
@@ -46,7 +50,7 @@ import {
 import { madeRows } from "./made.ts";
 import { numbersOf } from "./numbers.ts";
 import { printOf } from "./prints.ts";
-import { itemRef, machineRef, plotRef, tileRef } from "./refs.ts";
+import { itemRef, machineRef, plotRef, tileRef, unlockRef } from "./refs.ts";
 import { wrongCount } from "./views.ts";
 
 useFakeLeaf();
@@ -67,6 +71,12 @@ function workings(tier = 5): Yard {
   S.finger = false;
   setTool(null);
   return y;
+}
+
+/** What a kind's card explains its Smog stat with, as the page prints it now (`smogHint`). */
+function hintOf(k: Kind): string {
+  const p = printOf(machineRef(k));
+  return p?.card === "machine" ? p.smogHint : "";
 }
 
 /** A plot's card's print as the page has it now. */
@@ -117,6 +127,47 @@ test("a plot the yard owns says its smog on its card: its level, what is made an
   );
   // A plot not yet the yard's says what it would clear: Long Acre has two redwoods.
   expect(plotPrint("acre").smog).toBe("Clears 540 smog /min: the ground 300, 2 redwoods 240.");
+});
+
+test("the plot's card, a smoky kind's Smog tip and the research's cards say what the yard's ground clears now", async () => {
+  // Tier 7 open, neither step of the research known, and the Star folio known, so that Cleaner ground
+  // may be studied once Clean ground is.
+  const y = forget(workings(7), CLEAN_GROUND);
+  learn(y, goal("starfolio"));
+  const n = y.land.plots.findIndex((p) => p.plot === WORKINGS);
+  setLevel(y, n, 1240);
+  await opened(y, 1_000);
+  for (const [step, ground, next] of [
+    [null, 300, "Clean ground"],
+    ["cleanground", 450, "Cleaner ground"],
+    ["cleanerground", 600, null],
+  ] as const) {
+    if (step !== null) learn(S.world, goal(step));
+    expect([
+      plotPrint("workings").smog,
+      plotPrint("acre").smog,
+      hintOf(BREAKER),
+      plotPrint("workings").smogDetail?.advice,
+    ]).toEqual([
+      `Smog 1,240 of 3,000. Made 0 /min. Cleared ${ground + 120} /min: the ground ${ground}, 1 redwood 120. Machines here work at 75% of their pace.`,
+      `Clears ${ground + 240} smog /min: the ground ${ground}, 2 redwoods 240.`,
+      expect.stringContaining(`Ground clears ${ground} /min and each redwood clears 120 /min.`),
+      next === null
+        ? expect.not.stringContaining("in Research")
+        : expect.stringContaining(`${next}, in Research, makes each plot clear more smog.`),
+    ]);
+  }
+  // Each step's card in Research shows what it unlocks as a perk: what each plot clears, up from before.
+  expect(
+    ["cleanground", "cleanerground"].map((id) => {
+      const [u] = unlockedBy(goal(id));
+      const p = u ? printOf(unlockRef(u)) : null;
+      return p?.card === "perk" ? [p.unlock.name, "amount" in p.unlock ? p.unlock.amount : "", p.unlock.says] : null;
+    }),
+  ).toEqual([
+    ["Each plot clears", "450 smog /min", "Each plot clears 450 smog /min by itself, up from 300."],
+    ["Each plot clears", "600 smog /min", "Each plot clears 600 smog /min by itself, up from 450."],
+  ]);
 });
 
 test("a plot at step 1 or more is in the Trouble view, by name, and counted on its button", async () => {
@@ -234,11 +285,11 @@ test("slowed machine, dirty machine, plot, and redwood cards explain smog clearl
 
   // Dirty machine dock card shows a Smog stat when open, and hides it while locked (e.g. Glass -> Breaker at tier 0).
   const stats: { label: string; value: string; hint?: string }[] = [];
-  machineRates(stats, BREAKER, 1, null, true);
+  machineRates(stats, BREAKER, 1, null, true, hintOf(BREAKER));
   expect(stats.find((s) => s.label === "Smog")?.value).toBe("100 /min");
   expect(stats.find((s) => s.label === "Smog")?.hint).toContain("Ground clears 300 /min");
   const lockedStats: { label: string; value: string; hint?: string }[] = [];
-  machineRates(lockedStats, BREAKER, 1, null, false);
+  machineRates(lockedStats, BREAKER, 1, null, false, hintOf(BREAKER));
   expect(lockedStats.find((s) => s.label === "Smog")).toBeUndefined();
 
   // Standing slowed breaker card shows its smog rate, balance, counterplay, and a clickable plot link.
@@ -336,7 +387,7 @@ test("a breaker across two plots is on both plots' cards with its share, and its
   }
   // The machine's card says how its smog is split.
   const stats: { label: string; value: string; hint?: string }[] = [];
-  machineRates(stats, BREAKER, 1, null, true);
+  machineRates(stats, BREAKER, 1, null, true, hintOf(BREAKER));
   expect(stats.find((st) => st.label === "Smog")?.hint).toContain(
     "A machine across two plots splits its smog between them by how many of its tiles are on each.",
   );

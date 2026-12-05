@@ -1,0 +1,26 @@
+{
+  "id": "works-clean-ground",
+  "at": "2026-12-05T18:03Z",
+  "title": "The Works: research that makes every plot clear more smog",
+  "lines": [
+    "Two new pieces of research make every plot clear more smog by itself, so redwoods are no longer the only way.",
+    "Clean ground, in tier 6, raises what each plot clears from 300 to 450 smog a minute. Cleaner ground, in tier 7, raises it to 600."
+  ],
+  "more": [
+    {
+      "head": "What they cost",
+      "points": [
+        "Clean ground costs 20,000 Spark folios and 8,000 Brass folios. You need the still first.",
+        "Cleaner ground costs 30,000 Star folios and 20,000 Spark folios. You need Clean ground and the Star folio first."
+      ]
+    },
+    {
+      "head": "What you will see",
+      "points": [
+        "Each plot's card shows the new number on its Cleared line, and redwoods still clear 120 a minute each on top.",
+        "A plot that already has smog starts going down at the new rate a few seconds after the research is done.",
+        "Once one of them can be studied, the smog advice on a plot's card names it."
+      ]
+    }
+  ]
+}

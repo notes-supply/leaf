@@ -152,6 +152,8 @@ export interface MachinePrint {
   readonly numbers: readonly string[];
   /** For a cart stop: how many stand, of how many may. */
   readonly stops: readonly [number, number] | null;
+  /** What a smoky kind's Smog stat explains, with what the yard's ground clears now (`smogHint`). */
+  readonly smogHint: string;
 }
 
 export interface StandingPrint extends SorterPrint {
@@ -408,7 +410,7 @@ function machineCard(art: Art, p: MachinePrint): Description {
   if (draw > 0) stats.push({ label: "Draws", value: num(draw) });
   if ((GIVES[k] ?? 0) > 0) stats.push({ label: "Gives", value: String(p.gives) });
   if (p.stops) stats.push({ label: "Built", value: `${p.stops[0]} of ${p.stops[1]}` });
-  machineRates(stats, k, grade, paceOf(k, grade), p.open);
+  machineRates(stats, k, grade, paceOf(k, grade), p.open, p.smogHint);
   if (p.key) stats.push({ label: "Key", value: p.key });
   const rows: Row[] = pageOf(k)?.rows?.(p) ?? [];
   return {

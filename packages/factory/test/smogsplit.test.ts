@@ -12,6 +12,7 @@ import type { Ctx } from "@sequoia-leaf/core";
 import * as F from "../src/index.ts";
 import { smogged } from "../src/smog.ts";
 import { smogParts, smogTilesOn, wholly } from "../src/smogsplit.ts";
+import { CLEAN_GROUND, forget } from "./goals.ts";
 import { must } from "./yards.ts";
 
 const NAMES = ["yard", "meadow", "bank", "workings"] as const;
@@ -43,9 +44,9 @@ const FOUR = landBy((x, z) => (x < 12 ? 0 : 1) + (z < 10 ? 0 : 2));
 /** Three plots side by side, the meadow one column wide at x 11 and the bank to the right of it. */
 const STRIPES = landBy((x) => (x < 11 ? 0 : x === 11 ? 1 : 2));
 
-/** A yard of tier 7 (all of tier 6 known) on a land, owning each of its plots. */
+/** A yard of tier 7 (all of tier 6 known, but Clean ground, so its ground clears what `SMOG` says) on a land, owning each of its plots. */
 function yardOn(land: F.Land): F.Yard {
-  const y = F.create({ land, tier: 7, seed: 1 });
+  const y = forget(F.create({ land, tier: 7, seed: 1 }), CLEAN_GROUND);
   y.plots.splice(0, y.plots.length, ...land.plots.map((p) => p.plot));
   return y;
 }
@@ -448,7 +449,7 @@ describe("its cards", () => {
       run(y, fed, 1);
     }
     expect(minute.map((v, p) => Math.abs(v - F.madeOn(y, p)) <= (0.5 * F.MINUTE) / F.SMOG.every)).toEqual([true, true]);
-    expect(F.smogHint()).toContain(F.SPLIT_LINE);
+    expect(F.smogHint(y.open)).toContain(F.SPLIT_LINE);
   });
 });
 

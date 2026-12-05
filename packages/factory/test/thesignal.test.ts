@@ -48,6 +48,8 @@ const HOURS: readonly (readonly [string, number])[] = [
   // Grade 4 for gatherers and lines, in the same measure.
   ["gatherer4", 5.6],
   ["lines4", 11],
+  // Ground that clears more smog, the second step: between the Star folio and the deepest culvert.
+  ["cleanerground", 28],
 ];
 
 /** A bare yard with all of tier 7 known (growers to grade III), the depot's middle at (33, 6), pylons along row 10, star crystal at (6, 7) and (20, 8), ore at (24, 8). */

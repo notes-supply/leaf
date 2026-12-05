@@ -9,6 +9,7 @@ import type { KindName } from "../kinds/list.ts";
 import type { ItemName, Wants } from "./items.ts";
 import { LINE_NODES } from "./lines.ts";
 import { OUTER_IDS, type PlotName } from "./plots.ts";
+import { SMOG } from "./smog.ts";
 import { TIER_5 } from "./tier5.ts";
 import { TIER_6 } from "./tier6.ts";
 import { TIER_7 } from "./tier7.ts";
@@ -46,6 +47,8 @@ export interface Unlocks {
   readonly depot?: number;
   /** The most tiles a tunnel passes under. */
   readonly span?: number;
+  /** What each plot's ground clears of smog at a count (`content/smog.ts`). */
+  readonly ground?: number;
   /** Hours the yard runs after its owner's last command. */
   readonly away?: number;
   /** How many orders the board holds. */
@@ -83,6 +86,7 @@ export const START: Unlocks = {
   reach: 100,
   range: 1,
   depot: 20,
+  ground: SMOG.ground,
   away: 8,
   hooks: 3,
 };

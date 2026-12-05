@@ -212,9 +212,9 @@ not unlocked is refused with the grade and kind.
 `content/nodes.ts` and `content/research.ts` are two tables; `tables.ts` numbers them as one list of
 goals, the nodes first. Each wants a tally (things delivered, or folios studied), may need other goals
 done first, and unlocks an `Unlocks`: kinds, grades, recipes, plots for sale, tools, blueprints and
-their size, cart stops, a crate's size, a pylon's reach, the depot's power, a tunnel's span, the hours
-the yard runs unwatched, the board and its hooks, and whether the page may hand orders over by itself.
-Where two give a number the larger holds. A recipe
+their size, cart stops, a crate's size, a pylon's reach, the depot's power, a tunnel's span, what each
+plot's ground clears of smog, the hours the yard runs unwatched, the board and its hooks, and whether
+the page may hand orders over by itself. Where two give a number the larger holds. A recipe
 nothing unlocks is known from the start; a new yard has `START`.
 
 - **Tiers.** Tier 0 is open from the start; each next tier opens once every lesson and commission of
@@ -491,6 +491,17 @@ it since it was last counted, both kept and checked. Every 100 ticks each plot i
 was made and down by what its ground and its standing redwoods clear; at 1,000, 2,000 and 3,000 the
 machines on it work at three fourths, half and a fourth of their pace (`content/smog.ts`). None
 passes from one plot to the next.
+
+A plot's ground clears 50 at a count, 300 a minute; each redwood standing on it 20 more. Two pieces
+of research raise the ground's on every plot at once: Clean ground (tier 6, in Spark and Brass
+folios) to 75, and Cleaner ground (tier 7, in Star folios) to 100 (`SMOG_RESEARCH` in
+`content/smog.ts`, a number unlocked as the depot's power is: `Unlocks.ground`). The count reads it
+from what is open (`Open.ground`, through `clearsAt`), which is worked out from the goals done and
+never kept: a yard keeps nothing new and checks as before, and the count after the research is known
+clears the more, so a plot smoggier than its ground now allows falls at the new rate from then.
+Every card that says what the ground clears says the yard's own number, and the advice on a smoggy
+plot names the next of the two once it may be studied (`nextCleaning`). Neither changes anything
+until a yard studies it: the pacing model's figures with neither known are main's (`pace/smog.ts`).
 
 A machine on one plot gives that plot all its smog. A machine across more than one splits it
 between them by how many of its tiles are on each (`src/smogsplit.ts`): a breaker across a border
