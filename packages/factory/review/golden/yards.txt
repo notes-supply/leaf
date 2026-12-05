@@ -8,7 +8,7 @@ yard gate | tier 4, 67 pieces, 29 goals done, 68616 delivered, 10826 Coins earne
 yard large | tier 3, 494 pieces, 18 goals done, 3116 delivered, 5523 Coins earned, 0 in the till | start 68d9f55e695b end a3f5fc416b02
 yard tier 1 | tier 1, 12 pieces, 4 goals done, 876 delivered, 1 Coins earned, 1 in the till | start d025f564e9d4 end d2a1d06f40b3
 yard junctions | tier 5, 51 pieces, 56 goals done, 2384 delivered, 11 Coins earned, 11 in the till | start 8699df7c0d55 end 2da0e75a0670
-yard townlight | tier 5, 791 pieces, 64 goals done, 2952 delivered, 2989 Coins earned, 2989 in the till | start 7ca9cd69fb31 end a1e7ea0a588a
-yard townlight without slag | tier 5, 577 pieces, 64 goals done, 30 delivered, 310 Coins earned, 310 in the till | start c25430c575ac end 727b2c3a96ea
+yard townlight | tier 5, 791 pieces, 64 goals done, 3076 delivered, 3282 Coins earned, 3282 in the till | start 7ca9cd69fb31 end 1d59131633fc
+yard townlight without slag | tier 5, 577 pieces, 64 goals done, 35 delivered, 333 Coins earned, 333 in the till | start c25430c575ac end 3cdb62585baf
 yard roadbed | tier 6, 336 pieces, 87 goals done, 1399 delivered, 516 Coins earned, 516 in the till | start 45fdaed26370 end 4e09facddcb9
 yard roadbed without cracking | tier 6, 305 pieces, 87 goals done, 1194 delivered, 505 Coins earned, 505 in the till | start 71e5d2845f5a end 90dddf4bb447

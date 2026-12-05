@@ -149,7 +149,7 @@ export const ITEM: Record<ItemName, ItemInfo> = {
   bulb: { name: "Bulb", many: "bulbs", step: 3, worth: 3 },
   spark: { name: "Spark folio", many: "Spark folios", step: 4, worth: 16, folio: true },
   telegraph: { name: "Telegraph", many: "telegraphs", step: 4, worth: 45 },
-  lights: { name: "String of lights", many: "strings of lights", step: 4, worth: 52 },
+  lights: { name: "String of lights", many: "strings of lights", step: 4, worth: 41 },
   tar: { name: "Tar", many: "tar", step: 0, worth: 0.1 },
   pitch: { name: "Pitch", many: "pitch", step: 1, worth: 0, unsold: true, work: 20 },
   creosote: { name: "Creosote", many: "creosote", step: 1, worth: 0, unsold: true, work: 20 },

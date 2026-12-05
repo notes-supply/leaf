@@ -55,7 +55,7 @@ export const RECIPES: readonly RecipeInfo[] = [
   { out: "bulb", from: { wire: 1, glass: 1 }, by: "bench", ticks: 20 },
   { out: "spark", from: { coil: 1, bulb: 1, gear: 1 }, by: "workshop", ticks: 40 },
   { out: "telegraph", from: { coil: 2, bulb: 1, frame: 1 }, by: "workshop", ticks: 80 },
-  { out: "lights", from: { bulb: 3, wire: 2, pole: 1 }, by: "workshop", ticks: 40 },
+  { out: "lights", from: { bulb: 2, wire: 1, pole: 1 }, by: "workshop", ticks: 40 },
   // Tier 6, the still: a cracker turns pitch into creosote and creosote into spirit (a still makes all
   // three, and the planner plans creosote and spirit from it); a bench makes one good of each.
   { out: "creosote", from: { pitch: 2 }, by: "cracker", ticks: 10 },

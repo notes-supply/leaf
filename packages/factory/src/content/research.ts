@@ -315,7 +315,7 @@ export const RESEARCH: readonly ResearchInfo[] = [
     id: "lightstrings",
     tier: 5,
     name: "Strings of lights",
-    what: "A workshop makes a string of lights from 3 bulbs, 2 wire and 1 banner pole.",
+    what: "A workshop makes a string of lights from 2 bulbs, 1 wire and 1 banner pole.",
     cost: { spark: 4000 },
     needs: ["sparkfolio"],
     unlocks: { recipes: ["lights"] },
