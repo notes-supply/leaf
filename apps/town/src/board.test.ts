@@ -172,10 +172,16 @@ describe("the board's news", () => {
   test("the notes written before they had a file each come out in the order the one file had them", () => {
     const before = BEFORE_FILES.split(/\s+/).filter((id) => id !== "");
     expect(before).toHaveLength(150);
-    expect(NOTES.map((n) => n.id).filter((id) => before.includes(id))).toEqual(before);
-    // The ten newest of them, as the News tab showed them then; notes written since come in above.
+    // But the three banners' notes, which now share a moment (the banners open together) and so go by id.
+    const together = ["groot-night", "penguin-month", "up-the-tree"];
+    expect(NOTES.map((n) => n.id).filter((id) => before.includes(id))).toEqual([
+      ...together,
+      ...before.filter((id) => !together.includes(id)),
+    ]);
+    expect(before.slice(0, 3).toSorted()).toEqual(together);
+    // The ten newest of them, as the News tab showed them then (the three banners' by id); notes written since come in above.
     const shown = newestAt(LATER, NOTES.length).map((n) => n.id);
-    expect(shown.filter((id) => before.includes(id)).slice(0, 10)).toEqual(before.slice(0, 10));
+    expect(shown.filter((id) => before.includes(id)).slice(0, 10)).toEqual([...together, ...before.slice(3, 10)]);
   });
 
   test("the news calls Worm, Moth, Rock, Greg and Orphion Graid, and Groot only the Nest of the Grootslangs", () => {
@@ -213,15 +219,17 @@ describe("the board's news", () => {
 
   test("a note waits for its moment by Leaf's clock: not shown, not unread, not read until its `at`", () => {
     world = standin({});
-    // Groot Night's note, merged ahead of the banner, which opens at midnight UTC on 8 December.
+    // Groot Night's note, merged ahead of the banner, which opens at midnight UTC on 6 December with two
+    // more; the note saying all of them are open is on top.
     const night = NOTES.find((n) => n.id === "groot-night");
-    expect(night?.at).toBe("2026-12-08T00:00Z");
-    const at = Date.UTC(2026, 11, 8);
+    expect(night?.at).toBe("2026-12-06T00:00Z");
+    const at = Date.UTC(2026, 11, 6);
     expect(notesAt(at - 1).map((n) => n.id)).not.toContain("groot-night");
-    expect(notesAt(at)[0]?.id).toBe("groot-night");
+    expect(notesAt(at)[0]?.id).toBe("all-banners-open");
+    expect(notesAt(at).map((n) => n.id)).toContain("groot-night");
     // Read a millisecond before, the news is read as it stood then; at the moment it is unread again.
     readNews(at - 1);
-    expect(world.store.getItem(SEEN)).not.toBe("groot-night");
+    expect(world.store.getItem(SEEN)).not.toBe("all-banners-open");
     expect([unread(at - 1), openingTab(at - 1)]).toEqual([false, "Quests"]);
     expect([unread(at), openingTab(at)]).toEqual([true, "News"]);
     // Every note out by a moment is every note whose `at` has come, newest first.

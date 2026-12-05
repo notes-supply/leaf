@@ -1,0 +1,28 @@
+{
+  "id": "all-banners-open",
+  "at": "2026-12-06T00:00Z",
+  "title": "Every banner is open at once",
+  "lines": [
+    "Groot Night, Penguin Month and Up The Tree are all open now. gaz's banner is still open too. Pick one at the top of the Grove.",
+    "Your pulls towards a top prize count across all banners. After a Treant, your next top prize on any banner is that banner's top prize."
+  ],
+  "more": [
+    {
+      "head": "When each banner closes",
+      "points": [
+        "Each banner at the top of the Grove shows the day it closes.",
+        "gaz's banner closes on 8 December, Groot Night on 22 December, Penguin Month on 5 January, and Up The Tree on 19 January.",
+        "Each one closes at 00:00 UTC.",
+        "Evergreen, the pool with no banner, is always open. It keeps its own count towards a top prize."
+      ]
+    },
+    {
+      "head": "The Little Raid",
+      "points": [
+        "All three sets of new figures join every raid now. The fifteen figures they replace all leave at once, Peep, Munch and Clutch among them.",
+        "The top prize of each open banner is in every raid too, until that banner closes.",
+        "Figures that leave can still be pulled at the Grove, and bought in raids with your own figures."
+      ]
+    }
+  ]
+}

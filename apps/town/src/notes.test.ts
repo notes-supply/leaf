@@ -20,6 +20,8 @@ import {
 } from "./notes.ts";
 
 const DAY = 86_400_000;
+/** When the three banners open together, and their notes and the headline's go out. */
+const ALL_OPEN = Date.UTC(2026, 11, 6);
 const note = (id: string, at: string): Note => ({ id, at, title: id, lines: [`${id} happened.`] });
 /** Groot Night's note, merged on 28 November for its banner's opening on 8 December. */
 const NIGHT = note("groot-night", "2026-12-08T00:00Z");
@@ -144,11 +146,15 @@ describe("the poster", () => {
     });
   });
 
-  test("the notes as they are now: Groot Night's waits for its banner", () => {
-    const night = NOTES.find((n) => n.id === "groot-night");
-    expect(night && noteAt(night)).toBe(OPENS);
-    expect(outAt(OPENS - 1)).not.toContain("groot-night");
-    expect(outAt(OPENS)).toContain("groot-night");
+  test("the notes as they are now: the three banners' and the one saying all are open wait for their moment, and go out together, the headline last", () => {
+    const four = ["all-banners-open", "groot-night", "penguin-month", "up-the-tree"];
+    expect(four.map((id) => NOTES.find((n) => n.id === id)).map((n) => n && noteAt(n))).toEqual(
+      four.map(() => ALL_OPEN),
+    );
+    expect(outAt(ALL_OPEN - 1).filter((id) => four.includes(id))).toEqual([]);
+    // Posted to Discord oldest first, and of one moment the reverse of the News tab's order, which has the headline on top.
+    expect(outAt(ALL_OPEN).filter((id) => four.includes(id))).toEqual(four.toReversed());
+    expect(ids(notesAt(ALL_OPEN)).slice(0, 4)).toEqual(four);
   });
 });
 
