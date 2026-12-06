@@ -919,8 +919,13 @@ state made before Leaf kept that (`born` 0) keeps its keys as they were,
 `<game>:<player>:<key>`. A
 trigger applies each entry to its balance, which can never go below zero, and
 entries are never changed or removed. A new player's account opens with 300,
-as one entry keyed `welcome:<player>`. They are the only Coins there are:
-every page shows the ledger's number, and the browser keeps none.
+as one entry keyed `welcome:<player>`, as their first state is made. The
+welcome is theirs from the first moment: a player with no account yet (a state
+written in by a tool, or kept before Leaf opened accounts with states) holds
+300, both on the page and when a command is weighed, and their first entry,
+whether it takes Coins or pays them in, opens the account with the welcome
+before it (`Coins.balance` is the one reading). They are the only Coins there
+are: every page shows the ledger's number, and the browser keeps none.
 
 **Activity.** What a game's commands log (a raid begun, a room won or lost, a
 raid ended and what it paid) is written to `activity` (`player_id`, `at`,

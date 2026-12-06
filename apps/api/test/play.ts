@@ -94,6 +94,7 @@ import { SqlClient } from "effect/sql";
 import { runAchievementSync } from "../src/achievements/run.ts";
 import { runCreditSync } from "../src/earning/run.ts";
 import { Events } from "../src/events/store.ts";
+import type { Coins } from "../src/play/coins.ts";
 import type { LandRecords } from "../src/play/lands.ts";
 import type { Quests } from "../src/quests/store.ts";
 import { LiveClient } from "./live-client.ts";
@@ -767,7 +768,7 @@ const stagingRoute = (
   stage: (
     ops: readonly unknown[],
     who: { readonly id: PlayerId; readonly name: string },
-  ) => Effect.Effect<unknown, unknown, SqlClient.SqlClient | Quests | LandRecords>,
+  ) => Effect.Effect<unknown, unknown, SqlClient.SqlClient | Quests | LandRecords | Coins>,
 ) =>
   HttpRouter.add(
     "POST",

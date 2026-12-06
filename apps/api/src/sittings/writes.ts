@@ -116,8 +116,8 @@ export function loggedOf(id: string, before: Sitting | null, after: Sitting): Lo
 function followsIn(coins: Coins["Service"], playStore: PlayStore["Service"], store: SittingStore) {
   /**
    * Pays what a sitting owes, each once under the sitting's id and the seat, cut to what its member
-   * may still earn now, as a solo run's is (the rest is not paid at all). A member's Coins open with
-   * the welcome first, if they have none yet.
+   * may still earn now, as a solo run's is (the rest is not paid at all). A member's first entry opens
+   * their Coins with the welcome (`Coins.post`).
    */
   const pay = (id: string, owed: readonly Owed[], now: number) =>
     Effect.forEach(
@@ -126,7 +126,6 @@ function followsIn(coins: Coins["Service"], playStore: PlayStore["Service"], sto
         Effect.gen(function* () {
           const member = parsePlayerId(o.member);
           if (member === undefined) return yield* Effect.die(new Error(`A sitting owed Coins to ${o.member}`));
-          yield* coins.open(member, now);
           const amount = Math.min(o.coins, yield* coins.room(member, now));
           if (amount > 0)
             yield* coins.post(member, { amount, reason: PAID_FOR, game: GAME, key: `sitting:${id}:${o.key}` }, now);
