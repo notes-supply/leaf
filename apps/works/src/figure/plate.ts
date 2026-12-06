@@ -16,13 +16,15 @@ export function writePlate(
   alpha: number,
   px: number,
   gold = false,
+  kept = true,
 ): void {
   const pad = 2 * px;
   const [wide, high] = [ctx.canvas.width, ctx.canvas.height];
   const w = widthOf(ctx, name, px) + 6 * px;
   const h = 12 * px;
-  const x = clamp(hx - Math.round(w / 2), pad, Math.max(pad, wide - w - pad));
-  const y = clamp(hy - h, pad, Math.max(pad, high - h - pad));
+  // Kept on the canvas, unless the canvas is a strip of a larger picture (`map/plates.ts`).
+  const x = kept ? clamp(hx - Math.round(w / 2), pad, Math.max(pad, wide - w - pad)) : hx - Math.round(w / 2);
+  const y = kept ? clamp(hy - h, pad, Math.max(pad, high - h - pad)) : hy - h;
   ctx.globalAlpha = alpha * 0.72;
   ctx.fillStyle = INK;
   ctx.fillRect(x, y, w, h);

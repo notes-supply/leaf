@@ -11,7 +11,7 @@ import { hashU } from "@sequoia-leaf/core/plane.ts";
  * roads and lanes as earth edged darker, the square as setts, marsh with pools, rock and sand speckled.
  */
 import { SEED } from "@sequoia-leaf/country/ground";
-import { BARK, CREAM, EARTH, GREEN, INK, PAPER, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, CORAL, CREAM, EARTH, GOLD, GREEN, INK, PAPER, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { LIT, mapGrounds, STARTER, TEXEL } from "@sequoia-leaf/land";
 
 import { ROUGH } from "../art/country/looks.ts";
@@ -67,8 +67,13 @@ const C = {
   grass: dusk(GREEN[2]),
   grassLight: dusk(GREEN[3]),
   grassDark: dusk(GREEN[1]),
+  tuft: dusk(GREEN[4]),
+  flowerCream: dusk(CREAM),
+  flowerGold: dusk(GOLD[2]),
+  flowerCoral: dusk(CORAL),
   canopy: dusk(GREEN[0]),
   crown: dusk(GREEN[1]),
+  crownLit: dusk(GREEN[2]),
   under: dusk(DEEP[1] ?? GREEN[0]),
   deep: dusk(WATER[0]),
   water: dusk(WATER[1]),
@@ -78,6 +83,8 @@ const C = {
   road: dusk(EARTH[1]),
   roadEdge: dusk(EARTH[0]),
   roadFleck: dusk(EARTH[2]),
+  rut: dusk(EARTH[0]),
+  verge: mixPacked(dusk(EARTH[1]), dusk(GREEN[1]), 0.55),
   sett: dusk(STONE[2]),
   settLight: dusk(STONE[3]),
   mortar: dusk(STONE[1]),
@@ -113,13 +120,40 @@ function onEdge(t: TileAt, u: number, v: number, k: number, differs: (g: number)
   );
 }
 
-/** Woods as a canopy: a crown on each tile, lit toward the north-west and dark in the gaps between. */
+/** Woods as a canopy: a crown on each tile, lit toward the north-west, in shade toward the south-east, dark in the gaps between. */
 function woods(tx: number, ty: number, u: number, v: number, k: number): number {
   if (k <= 2) return (tx + ty + u + v) % 2 === 0 ? C.canopy : C.crown;
   const [cx, cy] = [(hashU(tx, ty, 71) % k) * 0.3 + k * 0.35, (hashU(ty, tx, 72) % k) * 0.3 + k * 0.35];
-  const d = Math.hypot(u + 0.5 - cx, v + 0.5 - cy);
-  if (d > k * 0.62) return C.under;
-  return u + v < cx + cy - 1 ? C.crown : C.canopy;
+  const [du, dv] = [u + 0.5 - cx, v + 0.5 - cy];
+  if (Math.hypot(du, dv) > k * 0.62) return C.under;
+  // Fully in, a crown has its lit side, its body and its shade: three greens, as the yard's trees are drawn.
+  if (k >= 6 && du + dv < -k * 0.3) return C.crownLit;
+  return du + dv < 0 ? C.crown : C.canopy;
+}
+
+/** Grass fully in: a tuft here and there (a pixel lighter over two), and now and then a meadow flower. */
+function grass(tx: number, ty: number, u: number, v: number, k: number, h: number): number {
+  if (k >= 6) {
+    // A tuft's foot where the tile's hash puts it: its blade above, and its two sides at its foot.
+    const [fx, fy] = [1 + (hashU(tx, ty, 81) % (k - 2)), 2 + (hashU(ty, tx, 82) % (k - 3))];
+    if ((u === fx && v === fy - 1) || (v === fy && Math.abs(u - fx) === 1)) return C.tuft;
+    // A flower on one tile in eight or so, in one of three colours.
+    const flower = hashU(tx, ty, 83) % 24;
+    if (flower < 3 && u === hashU(tx, ty, 84) % (k - 1) && v === hashU(ty, tx, 85) % (k - 1))
+      return [C.flowerCream, C.flowerGold, C.flowerCoral][flower] ?? C.grass;
+    // With tufts, fewer flecks.
+    return h < 8 ? C.grassLight : h > 248 ? C.grassDark : C.grass;
+  }
+  return h < 22 ? C.grassLight : h > 236 ? C.grassDark : C.grass;
+}
+
+/** Fully in, two ruts along a road that runs one way (across or down): none where it turns or meets another. */
+function rut(t: TileAt, u: number, v: number, k: number): boolean {
+  const [across, down] = [isRoad(t.e) || isRoad(t.w), isRoad(t.n) || isRoad(t.s)];
+  if (k < 6 || across === down) return false;
+  const at = across ? v : u;
+  const third = Math.floor(k / 3);
+  return at === third || at === k - 1 - third;
 }
 
 /** Water: deep, a pale edge along the land, shallows lighter. */
@@ -138,7 +172,9 @@ function road(t: TileAt, tx: number, ty: number, u: number, v: number, k: number
     const across = (tx * k + u + (course % 2) * 2) % 4;
     return (ty * k + v) % 2 === 1 || across === 0 ? C.mortar : grain(tx, ty, u, v, k, 5) < 40 ? C.settLight : C.sett;
   }
-  if (onEdge(t, u, v, k, (g) => !isRoad(g))) return C.roadEdge;
+  // Fully in, a verge of earth and grass where it meets other ground, and its ruts.
+  if (onEdge(t, u, v, k, (g) => !isRoad(g))) return k >= 6 ? C.verge : C.roadEdge;
+  if (rut(t, u, v, k)) return C.rut;
   return grain(tx, ty, u, v, k, 6) < 30 ? C.roadFleck : C.road;
 }
 
@@ -162,5 +198,5 @@ export function tilePixel(t: TileAt, tx: number, ty: number, u: number, v: numbe
   if (g === G.stone) return flecked(C.stone, C.speck, 30, h);
   if (g === G.rock) return flecked(C.rock, C.speck, 50, h);
   if (g === G.face) return flecked(C.face, C.faceDark, 60, h);
-  return h < 22 ? C.grassLight : h > 236 ? C.grassDark : C.grass;
+  return grass(tx, ty, u, v, k, h);
 }

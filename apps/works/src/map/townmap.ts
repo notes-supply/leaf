@@ -60,6 +60,11 @@ export class TownPicture {
     this.picture = c;
   }
 
+  /** The colour of the map's corner as its picture shows it, packed: what lies past it. */
+  get beyond(): number {
+    return this.#px[0] ?? 0;
+  }
+
   /** A texel's colour unlit; off the map, the nearest texel's. */
   #at(i: number, j: number): number {
     const { side } = this.shape;

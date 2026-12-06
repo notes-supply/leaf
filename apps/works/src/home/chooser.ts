@@ -1,3 +1,10 @@
+import { reachedPlots, type Yard } from "@sequoia-leaf/factory";
+import { el, icon } from "@sequoia-leaf/kit/dom.ts";
+import { outside } from "@sequoia-leaf/kit/net.ts";
+import { report } from "@sequoia-leaf/kit/report.ts";
+import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
+import { sfx } from "@sequoia-leaf/kit/sound.ts";
+
 /**
  * The chooser: a screen of its own over the yard (the yard's camera does not move) where the player
  * chooses the site their yard will stand on (`docs/COUNTRY.md` 11). The map of Guild Town's country
@@ -10,13 +17,7 @@
  * and asked again when Leaf says. Taking a site is one press; Leaf's answer opens the page again,
  * on the yard in its home. Closed, it keeps what it fetched and stops asking.
  */
-import { reachedPlots, type Yard } from "@sequoia-leaf/factory";
-import { el, icon } from "@sequoia-leaf/kit/dom.ts";
-import { outside } from "@sequoia-leaf/kit/net.ts";
-import { report } from "@sequoia-leaf/kit/report.ts";
-import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
-import { sfx } from "@sequoia-leaf/kit/sound.ts";
-
+import { wordPixels } from "../map/plates.ts";
 import {
   type Bounds,
   kept,
@@ -555,7 +556,7 @@ export class Chooser {
       g,
       this.#view,
       { marks: s.marks, facts: town.byId, picked: this.#c.picked, lit },
-      Math.max(1, Math.round(dpr())),
+      wordPixels(dpr()),
     );
   }
 }

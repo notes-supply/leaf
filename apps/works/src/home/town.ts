@@ -9,7 +9,7 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { mapShape, type Parcel, readMap } from "@sequoia-leaf/land";
 
 import { type CountryRegion, fetchPart, leafNet, openCountry } from "../country.ts";
-import { TownDrawing } from "../map/draw.ts";
+import { TownDrawing } from "./drawing.ts";
 import { CAPITAL, type Choice } from "./routes.ts";
 import { type SiteFacts, townFacts, type TownMap } from "./sites.ts";
 
@@ -83,6 +83,7 @@ function townOf(country: CountryRegion, map: TownMap | null): Town {
     square: squareOf(country),
     map,
     land: country.region.land,
+    props: layout.props,
   });
   return { country, map, drawing, ...factsOf(country, map, sites) };
 }

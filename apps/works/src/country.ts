@@ -136,6 +136,20 @@ export class CountryRegion {
    */
   want(box: TileBox): boolean {
     const plan = this.region.layout;
+    let all = this.wantTowns(box);
+    if (box.x1 - box.x0 > STRETCH * STRETCHES_MOST || box.y1 - box.y0 > STRETCH * STRETCHES_MOST) return all;
+    for (let j = stretchOf(box.y0 - SITE_REACH); j <= stretchOf(box.y1 - 1 + SITE_REACH); j++)
+      for (let i = stretchOf(box.x0 - SITE_REACH); i <= stretchOf(box.x1 - 1 + SITE_REACH); i++) {
+        if (plan.stretchPartKnown(i, j) !== undefined) continue;
+        all = false;
+        this.#ask(stretchPart(i, j));
+      }
+    return all;
+  }
+
+  /** The towns alone whose home sites and lanes may reach a box, each asked for once (a map far out draws no stretch's sites). Says whether every one is in. */
+  wantTowns(box: TileBox): boolean {
+    const plan = this.region.layout;
     let all = true;
     for (const t of plan.towns) {
       const [dx, dy] = [Math.max(box.x0 - t.x, 0, t.x - box.x1), Math.max(box.y0 - t.y, 0, t.y - box.y1)];
@@ -144,13 +158,6 @@ export class CountryRegion {
       all = false;
       this.#ask(townPart(t.id));
     }
-    if (box.x1 - box.x0 > STRETCH * STRETCHES_MOST || box.y1 - box.y0 > STRETCH * STRETCHES_MOST) return all;
-    for (let j = stretchOf(box.y0 - SITE_REACH); j <= stretchOf(box.y1 - 1 + SITE_REACH); j++)
-      for (let i = stretchOf(box.x0 - SITE_REACH); i <= stretchOf(box.x1 - 1 + SITE_REACH); i++) {
-        if (plan.stretchPartKnown(i, j) !== undefined) continue;
-        all = false;
-        this.#ask(stretchPart(i, j));
-      }
     return all;
   }
 

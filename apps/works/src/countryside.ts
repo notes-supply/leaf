@@ -22,7 +22,9 @@ import { type SitedGround, sitedGround } from "./art/sited.ts";
 import { type CountryRegion, openCountry, PARTS_MS, type PartsNet } from "./country.ts";
 import { CountrySolid } from "./figure/solid.ts";
 import type { Box } from "./ground-source.ts";
+import { homesOn } from "./home/routes.ts";
 import type { Light } from "./lamplight.ts";
+import { CountryFar, countryFar } from "./map/country.ts";
 import { fromCountry, runAt, toCountry } from "./origin.ts";
 import { siteOf } from "./site.ts";
 
@@ -88,6 +90,7 @@ export async function openCountryside(land: Land, net: PartsNet): Promise<Countr
   const region = await openCountry(net);
   if (region === null) return null;
   runAt(corner);
+  countryFar.now = new CountryFar(region, site, net, homesOn());
   const ground = sitedGround(region.region, land);
   const solid = new CountrySolid(region.region);
   const kept: { box: Box | null; round: Round } = { box: null, round: { things: [], lights: [] } };

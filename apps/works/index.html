@@ -351,6 +351,41 @@
         overflow: hidden;
         text-overflow: ellipsis;
       }
+      /* Where the view is on the zoom's ladder in the country (`ui/rungs.ts`): down the left side, the rung stood at lit. */
+      .rungs {
+        position: fixed;
+        z-index: 6;
+        left: var(--edge);
+        top: 50%;
+        transform: translateY(-50%);
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: calc(var(--u) * 2);
+      }
+      .rungs[hidden],
+      .rungs > [hidden] {
+        display: none;
+      }
+      .rungs .back-to-you {
+        margin-top: calc(var(--u) * 3);
+      }
+      /* On a phone, small plates down the right, under the books' column, clear of where a thumb pinches. */
+      @media (max-width: 659px) {
+        .rungs {
+          left: auto;
+          right: var(--edge);
+          top: auto;
+          bottom: calc(var(--bottom) + var(--u) * 84);
+          transform: none;
+          gap: var(--u);
+        }
+        .rungs .k-btn {
+          min-height: calc(var(--u) * 13);
+          padding: 0 calc(var(--u) * 3);
+          font: var(--f-small);
+        }
+      }
       #abroad {
         position: fixed;
         z-index: 6;

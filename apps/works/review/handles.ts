@@ -28,17 +28,18 @@ import { tipOff } from "@sequoia-leaf/kit/tip.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../src/art/belts.ts";
-import { following, holdView, look, zoom } from "../src/camera.ts";
+import { following, holdView, look, rungNow, zoom } from "../src/camera.ts";
 import { forget } from "../src/events.ts";
 import { reachPlots } from "../src/figure/reach.ts";
 import { backToDoor, you } from "../src/figure/you.ts";
 import { fingerTap } from "../src/input.ts";
 import { layout } from "../src/layout.ts";
 import type { Page } from "../src/main.ts";
+import { countryFar } from "../src/map/country.ts";
 import { cardHolds, picture, settle } from "../src/picture.ts";
 import { buyLand } from "../src/plots.ts";
 import { lap, spent } from "../src/scene.ts";
-import { builds, gradeInHand, S, type Tool, toPage } from "../src/state.ts";
+import { builds, eyeX, eyeY, gradeInHand, S, type Tool, toPage } from "../src/state.ts";
 import {
   aimAt,
   confirm,
@@ -158,6 +159,16 @@ declare global {
       /** The tiles of the pieces in trouble, as the yard's sheet counts them. */
       trouble: () => Pt[];
       state: () => Record<string, unknown>;
+      /** Where the view is: its corner (the yard's pixels), its scale and size, and in the country the rung it stands at. */
+      view: () => {
+        z: number;
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+        rung: string | null;
+        sheets: { whole: number; ahead: number } | null;
+      };
       /** Draws a frame now and gives the yard's picture as a PNG's data address: the graphics card keeps a frame only until the page has shown it. */
       shot: () => string;
       /** What the graphics card holds for the picture: bytes by what they are for, the atlas's size and pictures, and what the last frame sent. */
@@ -385,6 +396,15 @@ export function installHandles(p: Page): void {
       const card = cardHolds();
       return card && { memory: card.memory, atlas: card.atlas, sent: { ...card.sent } };
     },
+    view: () => ({
+      z: S.view.z,
+      x: eyeX(),
+      y: eyeY(),
+      w: S.view.w,
+      h: S.view.h,
+      rung: rungNow(),
+      sheets: countryFar.now === null ? null : { ...countryFar.now.sheets },
+    }),
     state() {
       const w = S.world;
       return {
