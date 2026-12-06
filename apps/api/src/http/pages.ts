@@ -175,6 +175,7 @@ const pagesFrom = (root: string) =>
       const files = yield* HttpStaticServer.make({ root, index: "index.html" });
       const served = Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
+        if (request.method !== "GET" && request.method !== "HEAD") return notFound;
         const response = yield* files.pipe(
           Effect.catch((error) =>
             error.reason instanceof HttpServerError.RouteNotFound
@@ -188,7 +189,8 @@ const pagesFrom = (root: string) =>
           "cache-control": cacheControl(request.url, response.status),
         });
       });
-      yield* router.prefixed("/play").add("GET", "/*", served);
+      // GET, and HEAD as GET with no body: a door in town asks whether its game's page is there before it opens it.
+      yield* router.prefixed("/play").add("*", "/*", served);
       yield* router.add("GET", "/", entry);
     }),
   ).pipe(Layer.provide(BunHttpServer.layerHttpServices));

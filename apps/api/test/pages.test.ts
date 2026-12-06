@@ -48,6 +48,21 @@ describe("the game's pages, with PUBLIC_DIR set", () => {
     );
   });
 
+  it("answers a HEAD for a page as its GET, with no body: a door in town asks whether its game's page is there", async () => {
+    const app = leafServing(publicDir);
+    for (const path of ["/play/works/index.html", "/play/works/index.html?at=square", "/play/battler/index.html"]) {
+      // oxlint-disable-next-line no-await-in-loop -- one page after another
+      const head = await app.request(path, { method: "HEAD" });
+      expect([path, head.status]).toEqual([path, 200]);
+      expect(head.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      expect(await head.text()).toBe("");
+    }
+    expect((await app.request("/play/works/nothing.html", { method: "HEAD" })).status).toBe(404);
+    // Anything else asked of a page is no route, as ever.
+    expect((await app.request("/play/works/index.html", { method: "POST" })).status).toBe(404);
+  });
+
   it("serves each app's page as HTML, with the policy, asked about again each time", async () => {
     const app = leafServing(publicDir);
 
