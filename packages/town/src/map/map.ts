@@ -3,6 +3,11 @@
  * ground (which squares are blocked, what a step costs, the water, the hedge), the rest spots, the
  * places, the lights and shadows, the strings of lights, and every spot fixed to a piece, each where
  * it is in the town. The page and the town's clock read all of it from here.
+ *
+ * The town grows by whole areas, each worked out the one way (`addArea`): its own as this loads, and
+ * one the page adds as it opens (`grow`: the country's gate while the country is open), before anything
+ * of the town is drawn. What is worked out of the areas is kept in the same lists either way, so
+ * whatever reads one reads the town as it is.
  */
 
 import { clamp, type Pt, type Rect, vnoise } from "@sequoia-leaf/core";
@@ -10,8 +15,10 @@ import { clamp, type Pt, type Rect, vnoise } from "@sequoia-leaf/core";
 import { CELL, type Ground, makeGround, type Trodden, troddenD } from "./grid.ts";
 import { type Dir, type KindId, kindOf, SEAT_AT, type SeatAt } from "./kinds.ts";
 import {
+  type Area,
   type At,
   type AtBox,
+  type Clearing,
   type Faced,
   type Group,
   type PathOn,
@@ -25,7 +32,7 @@ import {
 } from "./rows.ts";
 import { TOWN_MAP } from "./town.ts";
 
-const { bounds: BOUNDS, ground: GROUND, areas: AREAS } = TOWN_MAP;
+const { bounds: BOUNDS, ground: GROUND } = TOWN_MAP;
 export { BOUNDS };
 
 // ---------- the pieces ----------
@@ -42,9 +49,10 @@ export interface Piece {
   yours: number | null;
 }
 
-const ROWS = AREAS.flatMap((a) => a.pieces);
+/** The areas the town has, in turn: its own, and any it grew by (`grow`). */
+const AREAS: Area[] = [];
 /** The rows that are part of nothing, by id: what a part's point, or a group's, is from. */
-const WHOLES = new Map(ROWS.flatMap((r): [string, Row][] => ("x" in r && r.piece === undefined ? [[r.id, r]] : [])));
+const WHOLES = new Map<string, Row>();
 
 /** Where a row's or a group's points are from: the anchor of the whole it is part of, or the town's corner. */
 function anchorOf(row: Row | Group): Pt {
@@ -74,11 +82,12 @@ function expand(row: Row | Group): Piece[] {
 }
 
 /** Every piece, area by area, each in the area's order: a group's in turn where the group is. */
-export const PIECES: readonly Piece[] = ROWS.flatMap(expand);
+const pieces: Piece[] = [];
+export const PIECES: readonly Piece[] = pieces;
 
-const BY_ID = new Map(PIECES.map((p) => [p.id, p]));
+const BY_ID = new Map<string, Piece>();
 /** The pieces that are rows, by id: everything fixed to a piece names one of these, never one of a group's. */
-const ROW_IDS = new Set(ROWS.flatMap((r) => ("x" in r ? [r.id] : [])));
+const ROW_IDS = new Set<string>();
 
 /** The piece of an id. A name that is no piece's is a mistake in the table: it stops the town. */
 export function piece(id: string): Piece {
@@ -121,22 +130,25 @@ function stretched(path: Trodden | PathOn): Trodden {
   return [a.x, a.y, b.x, b.y, path.half];
 }
 
-/** All the trodden earth: the areas' paths, and each clearing as a stretch with both ends at its middle. */
-const TRODDEN: readonly Trodden[] = [
-  ...AREAS.flatMap((a) => a.paths).map(stretched),
-  ...AREAS.flatMap((a) => a.clearings).map((c): Trodden => {
-    const { x, y } = pointOf(c);
-    return [x, y, x, y, c.r];
-  }),
-];
+/**
+ * All the trodden earth: the areas' paths, then each clearing as a stretch with both ends at its
+ * middle. A new list each time the town grows, never changed in place: what is worked out of a list
+ * is kept by the list (`troddenD`).
+ */
+const TRODDEN: { now: readonly Trodden[] } = { now: [] };
+/** A clearing as trodden earth: a stretch with both ends at its middle. */
+const cleared = (c: Clearing): Trodden => {
+  const { x, y } = pointOf(c);
+  return [x, y, x, y, c.r];
+};
 
 /** How far outside the town's trodden earth a point is (negative: on a path), with a ragged edge. */
-export const pathD = (x: number, y: number): number => troddenD(TRODDEN, x, y);
+export const pathD = (x: number, y: number): number => troddenD(TRODDEN.now, x, y);
 
 /** All the water, each ellipse where it is in the town. */
-const WATER = PIECES.flatMap((p) =>
-  (kindOf(p.kind).water ?? []).map((w) => ({ x: p.x + w.x, y: p.y + w.y, rx: w.rx, ry: w.ry })),
-);
+const WATER: { x: number; y: number; rx: number; ry: number }[] = [];
+const waterOf = (p: Piece): typeof WATER =>
+  (kindOf(p.kind).water ?? []).map((w) => ({ x: p.x + w.x, y: p.y + w.y, rx: w.rx, ry: w.ry }));
 
 /** How far outside the water a point is (negative: in it). */
 export function pondD(x: number, y: number): number {
@@ -147,10 +159,11 @@ export function pondD(x: number, y: number): number {
 }
 
 /** The gateways in the far hedge: each one's middle across, the y the hedge drops to there, and its reach. */
-const GATEWAYS = PIECES.flatMap((p) => {
+const GATEWAYS: { x: number; y: number; half: number; soft: number }[] = [];
+const gatewaysOf = (p: Piece): typeof GATEWAYS => {
   const g = kindOf(p.kind).gateway;
   return g ? [{ x: p.x, y: p.y + g.y, half: g.half, soft: g.soft }] : [];
-});
+};
 
 /** The gateway a column is furthest into, and how far, 0 to 1: there the ground drops away and the sun comes through. */
 function opening(x: number): { y: number; k: number } {
@@ -190,10 +203,11 @@ export const squaresOf = (b: Rect): { x0: number; y0: number; x1: number; y1: nu
 /**
  * The town's own ground: the water, the walls but where a piece opens a way through them, and
  * whatever the pieces stand on are blocked, and a step onto trodden earth is easier than one onto
- * grass; each square as at its middle.
+ * grass; each square as at its middle. Laid again whole when the town grows (`grow`).
  */
-export const TOWN: Ground = (() => {
-  const g = makeGround(BOUNDS.w / CELL, BOUNDS.h / CELL, pathD, BOUNDS);
+export const TOWN: Ground = makeGround(BOUNDS.w / CELL, BOUNDS.h / CELL, pathD, BOUNDS);
+
+function lay(g: Ground): void {
   for (let cy = 0; cy < g.gh; cy++) {
     for (let cx = 0; cx < g.gw; cx++) {
       const px = BOUNDS.x + cx * CELL + 4;
@@ -209,8 +223,7 @@ export const TOWN: Ground = (() => {
   for (const b of GROUND.walls) fill(b, 1);
   for (const p of PIECES) for (const b of placed(p, kindOf(p.kind).opens ?? [])) fill(b, 0);
   for (const b of PIECES.flatMap(blocksOf)) fill(b, 1);
-  return g;
-})();
+}
 
 // ---------- somewhere to rest ----------
 
@@ -240,7 +253,8 @@ function restsOn(p: Piece): RestSpot[] {
 }
 
 /** Every rest spot, those by the fire first, then on the garden bench, the Works' bench and at the stump (`SEAT_AT`), each in the table's order. */
-export const RESTS: readonly RestSpot[] = SEAT_AT.flatMap((at) => PIECES.filter((p) => p.at === at).flatMap(restsOn));
+const rests: RestSpot[] = [];
+export const RESTS: readonly RestSpot[] = rests;
 
 // ---------- places ----------
 
@@ -258,11 +272,8 @@ const placeOf = (pl: PlaceRow): Place => ({
 });
 
 /** Every place, in the order they are listed (`PLACE_IDS`), wherever its area is. */
-export const PLACES: readonly Place[] = PLACE_IDS.flatMap((id) =>
-  AREAS.flatMap((a) => a.places)
-    .filter((pl) => pl.id === id)
-    .map(placeOf),
-);
+const places: Place[] = [];
+export const PLACES: readonly Place[] = places;
 
 export function place(id: PlaceId): Place {
   const p = PLACES.find((q) => q.id === id);
@@ -285,7 +296,9 @@ export interface TownLight {
 }
 
 /** Every light the pieces give, in the pieces' order. */
-export const LIGHTS: readonly TownLight[] = PIECES.flatMap((p) =>
+const lights: TownLight[] = [];
+export const LIGHTS: readonly TownLight[] = lights;
+const lightsOf = (p: Piece): TownLight[] =>
   (kindOf(p.kind).lights ?? []).map((l, i) => ({
     id: `${p.id}:${l.name ?? i}`,
     piece: p.id,
@@ -294,8 +307,7 @@ export const LIGHTS: readonly TownLight[] = PIECES.flatMap((p) =>
     y: p.y + l.y,
     r: l.r,
     power: l.power,
-  })),
-);
+  }));
 
 /** The light of a piece by its name. */
 export function lightOf(id: string, name: string): TownLight {
@@ -305,11 +317,60 @@ export function lightOf(id: string, name: string): TownLight {
 }
 
 /** Every shadow under the pieces, in the pieces' order: an ellipse's middle and radii, its look's or its kind's. */
-export const SHADOWS: readonly ({ piece: string } & Pt & { rx: number; ry: number })[] = PIECES.flatMap((p) => {
+const shadows: ({ piece: string } & Pt & { rx: number; ry: number })[] = [];
+export const SHADOWS: readonly ({ piece: string } & Pt & { rx: number; ry: number })[] = shadows;
+const shadowsOf = (p: Piece): typeof shadows => {
   const k = kindOf(p.kind);
-  const s = k.looks?.[p.look]?.shadow ?? k.shadow;
-  return s ? [{ piece: p.id, x: p.x + s.x, y: p.y + s.y, rx: s.rx, ry: s.ry }] : [];
-});
+  const sh = k.looks?.[p.look]?.shadow ?? k.shadow;
+  return sh ? [{ piece: p.id, x: p.x + sh.x, y: p.y + sh.y, rx: sh.rx, ry: sh.ry }] : [];
+};
+
+// ---------- the areas ----------
+
+/**
+ * An area worked out into the town: its rows (wholes first, so a part finds its whole in the area),
+ * their pieces and what those have (water, a gateway, lights, shadows), its paths and clearings as
+ * trodden earth, and the rest spots and places laid again in their order. A row's id the town has
+ * already is a mistake in the table: it stops the town.
+ */
+function addArea(a: Area): void {
+  AREAS.push(a);
+  for (const r of a.pieces) {
+    if (ROW_IDS.has(r.id) || BY_ID.has(r.id) || BY_ID.has(`${r.id}.0`))
+      throw new Error(`Two pieces in town are called ${r.id}.`);
+    if ("x" in r && r.piece === undefined) WHOLES.set(r.id, r);
+    if ("x" in r) ROW_IDS.add(r.id);
+  }
+  const added = a.pieces.flatMap(expand);
+  for (const p of added) BY_ID.set(p.id, p);
+  pieces.push(...added);
+  WATER.push(...added.flatMap(waterOf));
+  GATEWAYS.push(...added.flatMap(gatewaysOf));
+  lights.push(...added.flatMap(lightsOf));
+  shadows.push(...added.flatMap(shadowsOf));
+  // The paths first and the clearings after, as one list: as the town's own areas have always been laid.
+  const paths = AREAS.flatMap((ar) => ar.paths).map(stretched);
+  TRODDEN.now = [...paths, ...AREAS.flatMap((ar) => ar.clearings).map(cleared)];
+  rests.splice(0, rests.length, ...SEAT_AT.flatMap((at) => PIECES.filter((p) => p.at === at).flatMap(restsOn)));
+  const rows = AREAS.flatMap((ar) => ar.places);
+  places.splice(0, places.length, ...PLACE_IDS.flatMap((id) => rows.filter((pl) => pl.id === id).map(placeOf)));
+}
+
+for (const a of TOWN_MAP.areas) addArea(a);
+lay(TOWN);
+
+/**
+ * The town grows by an area as the page opens (the country's gate, while the country is open:
+ * `areas/country.ts`): worked out as the town's own are, and the ground laid again. Before anything of
+ * the town is drawn, as nothing drawn is drawn again for it.
+ */
+export function grow(a: Area): void {
+  addArea(a);
+  lay(TOWN);
+}
+
+/** Whether the town has grown by an area: the country's gate, say. */
+export const hasArea = (a: Area): boolean => AREAS.includes(a);
 
 // ---------- spots ----------
 

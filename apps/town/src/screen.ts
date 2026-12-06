@@ -58,7 +58,8 @@ export type Cue<T, V> =
   | { readonly kind: "tick"; readonly dt: number; readonly near: boolean }
   | { readonly kind: "walk"; readonly to: T }
   | { readonly kind: "door"; readonly game: GameId; readonly door: Pt; readonly visit: V }
-  | { readonly kind: "back" };
+  /** Back out of the game: where it was gone into, or (`onto`) in by another door, the country's gate coming in from the country. */
+  | { readonly kind: "back"; readonly onto?: { readonly game: GameId; readonly door: Pt } };
 
 /** The place on the stage: the one being walked off from, until night has closed in. */
 export const placeOf = (s: Screen<{ readonly place: Place }, unknown>): Place => (s.at === "dusk" ? s.from : s.place);
@@ -104,10 +105,18 @@ export function next<T extends { readonly place: Place }, V>(s: Screen<T, V>, cu
       if (!mayAct(s)) return s;
       return { at: "closing", place: placeOf(s), game: cue.game, door: cue.door, visit: cue.visit, open: 1 };
     case "back":
-      if (s.at === "closing" || s.at === "inside")
-        return { at: "opening", place: s.place, game: s.game, door: s.door, open: openOf(s), onward: null };
-      return s;
+      return backOut(s, cue.onto);
   }
+}
+
+/** Back out of a game: the view opens out where it was gone into, or at another door (`onto`: in by the town's gate from the country). */
+function backOut<T extends { readonly place: Place }, V>(
+  s: Screen<T, V>,
+  onto: { readonly game: GameId; readonly door: Pt } | undefined,
+): Screen<T, V> {
+  if (s.at !== "closing" && s.at !== "inside") return s;
+  const [game, door] = onto === undefined ? [s.game, s.door] : [onto.game, onto.door];
+  return { at: "opening", place: s.place, game, door, open: openOf(s), onward: null };
 }
 
 function tick<T extends { readonly place: Place }, V>(s: Screen<T, V>, dt: number, near: boolean): Screen<T, V> {

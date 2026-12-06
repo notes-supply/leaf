@@ -21,8 +21,9 @@ import type { PlaceId } from "@sequoia-leaf/town/map/rows.ts";
 import { appendLanternLights, bakeStringsCanvas, drawStringBulbs, initCrabsAndGlints } from "./draw-helpers.ts";
 import { flutter } from "./fx.ts";
 import { G, SEED, today } from "./game.ts";
+import { GATE_TIP, gateSprite } from "./gateart.ts";
 import { gpuCanvas } from "./gpu.ts";
-import { GROUND, paintTrunk, TRUNKS, trunkTall } from "./ground.ts";
+import { GROUND, trunkPicture } from "./ground.ts";
 import { mine } from "./leaf.ts";
 import { unreadNow } from "./players.ts";
 import { flame, type Light, type Prop, type Standing } from "./props.ts";
@@ -113,19 +114,13 @@ const bang =
 /** A stall's number in the catalogue, by its piece. */
 const stallOf = (p: Piece): number => KEEPERS.stalls.findIndex((k) => k.piece === p.id);
 
-/** A trunk, painted from its foot to well past the top of the map. */
-const trunkPicture = (_s: Sprites, p: Piece): Sprite | null => {
-  const t = TRUNKS[p.look];
-  return t ? paintTrunk(t.hw, trunkTall(p.y), t.seed, 250) : null;
-};
-
 const TREASURY = tipOf("treasury");
 const CAMP = tipOf("camp");
 const seat = (pic: (s: Sprites) => Sprite): Part => ({ thing: "seat", sprite: pic, tap: tapSeat });
 
 /** Every kind that stands, and what the page makes of it. */
 const PARTS: Readonly<Record<StandingKind, Part>> = {
-  trunk: { thing: "trunk", sprite: trunkPicture, tap: tapTrunk },
+  trunk: { thing: "trunk", sprite: (_s, p) => trunkPicture(p), tap: tapTrunk },
   treasury: { thing: "treasury", sprite: (s) => s.treasury, z: -10, place: "treasury", tap: nudge, tip: TREASURY },
   counter: {
     thing: "counter",
@@ -193,6 +188,7 @@ const PARTS: Readonly<Record<StandingKind, Part>> = {
     },
   },
   gate: { thing: "gate", sprite: (s) => s.gate, place: "camp", tap: nudge, tip: CAMP },
+  "country-gate": { thing: "gate", sprite: gateSprite, place: "country", tap: nudge, tip: GATE_TIP },
   // Something is waiting at the camp: a letter, or a new thing in the tray.
   signpost: {
     thing: "signpost",

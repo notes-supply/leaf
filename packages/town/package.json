@@ -7,7 +7,7 @@
     "./*": "./src/*"
   },
   "scripts": {
-    "test": "bun test",
+    "test": "bun test --isolate",
     "pins": "BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 bun test --timeout=600000 ./test/*.pins.ts"
   },
   "dependencies": {

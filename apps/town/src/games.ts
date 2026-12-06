@@ -12,7 +12,7 @@ import { RAID_STATS } from "@sequoia-leaf/raid/stats.ts";
 
 import type { AwayLine } from "./guild.ts";
 
-export type GameId = "works" | "table";
+export type GameId = "works" | "table" | "country";
 
 export interface Game {
   /** Also the name of its place in the town. */
@@ -52,9 +52,19 @@ export const GAMES: Readonly<Record<GameId, Game>> = {
     go: "Sit down",
     shut: ["No game yet", "Somebody is still carving the figures. Not long now."],
   },
+  // Guild Town's gate, while the country is open: the Works' page, out on the capital's square.
+  country: {
+    id: "country",
+    name: "The country",
+    url: "../works/index.html?at=square",
+    about: "Guild Town's gate. Outside is the capital's square, and the land round it: roads, sites and other people.",
+    waiting: () => "Walk out onto the square. Your yard can stand on a free site out there.",
+    go: "Go out",
+    shut: ["Gate's stuck", "The way out is slow to open. Wait a moment, or go back to town."],
+  },
 };
 
-export const isGame = (id: string): id is GameId => id === "works" || id === "table";
+export const isGame = (id: string): id is GameId => id === "works" || id === "table" || id === "country";
 
 /**
  * What the Works has waiting, as a line for the arrival letter; it pays nothing. Whatever the yard

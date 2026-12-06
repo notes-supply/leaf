@@ -8,7 +8,7 @@ its copy (`predict`), and imports the catalogue, the mailbox, the town's own and
 from here.
 
 ```sh
-bun test
+bun run test     # each file in a module registry of its own (`--isolate`): a test may grow the town's map
 bun run pins     # the town's budgets that are times (`test/time.pins.ts`), which CI runs in `times`
 ```
 
@@ -116,6 +116,15 @@ hides, the keepers', the trail through the gate, the glints and fireflies, and b
 string of lights. Only the town's edges are nobody's: the far trees over the shops, the walls of
 bark left and right and the ferns along the bottom (`walls`), and where the far hedge tops out.
 `map/rows.ts` is the shape of all of it.
+
+The town may grow by an area as the page opens: the country's gate (`map/areas/country.ts`), in
+the ferns along the bottom where the garden path leaves the town, which the town has only while
+the country is open. It is no area of `TOWN_MAP`, so with the country shut the town is as it always
+was. The page grows the town by it (`grow`, `map.ts`) once Leaf has said the country is open and
+before anything of the town is drawn. Every area, the town's own as this loads and one grown by, is
+worked out the one way (`addArea`) into the same lists, and the ground is laid again. What the
+town's own map holds to (`test/map-checks.ts`) is held of the town with the gate as well
+(`map/country.test.ts`).
 
 A kind (`map/kinds.ts`) says what every piece of it has: the ground it blocks (boxes from the
 anchor; a square is blocked where a box overlaps it), where somebody may rest on it for each way

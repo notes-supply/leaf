@@ -10,7 +10,7 @@ import { bake, type Body, type Look, paintSkin } from "@sequoia-leaf/kit/skin.ts
 import { clamp, type Ctx, dist, must, pick, type Pt } from "@sequoia-leaf/kit/util.ts";
 import { FOLK, folk, KEEPER } from "@sequoia-leaf/town/folk.ts";
 import { BOX_FULL, roomInBox } from "@sequoia-leaf/town/mail.ts";
-import { BOUNDS, KEEPERS, piece, place, PLACES, pondD, TOWN, TRAIL } from "@sequoia-leaf/town/map/map.ts";
+import { BOUNDS, KEEPERS, piece, place, TOWN, TRAIL } from "@sequoia-leaf/town/map/map.ts";
 import type { PlaceId } from "@sequoia-leaf/town/map/rows.ts";
 
 import { initAbout } from "./aboutui.ts";
@@ -34,7 +34,9 @@ import {
 } from "./actors.ts";
 import { stood, stoodAt } from "./apart.ts";
 import type { CampArt } from "./campart.ts";
+import { cameByGate } from "./countrygate.ts";
 import { makeApart } from "./crowd.ts";
+import { doorwayOf, inGateway } from "./doorways.ts";
 import { makeSceneBuffers } from "./draw-helpers.ts";
 import { drawPicture, drawWords, type Picture, sizeBuffers } from "./draw.ts";
 import { beginEvents, stepEvents } from "./events.ts";
@@ -69,21 +71,16 @@ import { placeOf } from "./screen.ts";
 import { drawSkyLights } from "./skylight.ts";
 import type { Sprites } from "./sprites.ts";
 import type { Scene, Stage } from "./stage.ts";
-import { type Door, makeTouch } from "./touch.ts";
-import { crabAt, lightTable, openDoor, props, stepTown, table, thingName, touchThing, twinkleAll } from "./town.ts";
+import { makeTouch } from "./touch.ts";
+import { crabAt, lightTable, openDoor, props, stepTown, thingName, touchThing, twinkleAll } from "./town.ts";
 import { allLights, buildTownSliced, crabsStanding, drawGlows, drawStrings, drawWater } from "./townart.ts";
+import { fadeAt, makeTownDoors, walkBack, walkThrough } from "./towndoors.ts";
 import { initUI, openPanel, showArrival, townDock } from "./ui.ts";
 import { isVisitor, stepVisitors, worksTools } from "./visitors.ts";
 
 const WORKS = piece("works");
 const FIRE = piece("fire");
-const GATE = piece("gate");
 
-/** Where the view closes in when the member goes into each game: the Works' doorway, the stump's board. */
-const DOORWAY: Readonly<Record<GameId, Pt>> = {
-  works: { x: WORKS.x + 29, y: WORKS.y - 16 },
-  table: { x: table.x, y: table.y - 19 },
-};
 /** The Works' threshold: the member fades into the dark between its stand and here. */
 const THRESHOLD = WORKS.y + 1;
 const STROLL = 64;
@@ -174,27 +171,27 @@ export interface Town extends Scene {
   readonly handles: TownHandles;
 }
 
-const AT: Partial<Record<PlaceId, (m: Actor) => boolean>> = {
-  fire: (m) => m.seat?.at === "fire" || dist(m.x, m.y, FIRE.x, FIRE.y - 3) < 30,
-  pond: (m) => pondD(m.x, m.y) < 13,
-  table: (m) => m.seat?.at === "table",
-};
-
-function makeTownDoors(goIn: (id: GameId, of?: string) => void): readonly Door[] {
-  return PLACES.map((pl) => {
-    const game = isGame(pl.id) ? pl.id : null;
-    return Object.assign({}, pl, {
-      reach: pl.id === "fire" ? 10 : 22,
-      box: pl.id === "camp" ? { x: GATE.x - 14, y: GATE.y - 26, w: 28, h: 28 } : undefined,
-      at: AT[pl.id],
-      use: () => openPanel(pl.id),
-      enter: game
-        ? () => goIn(game)
-        : pl.id === "camp" || pl.id === "grove"
-          ? () => hooks.go({ to: pl.id === "camp" ? "camp" : "grove" })
-          : undefined,
-    });
-  });
+/** The town's picture: its painted sky, ground and near ferns, what stands, everybody in it, and its lights and water. */
+function townPicture(
+  painted: { sky: HTMLCanvasElement; ground: HTMLCanvasElement; near: HTMLCanvasElement },
+  bufs: Pick<ReturnType<typeof makeSceneBuffers>, "others" | "people">,
+): Picture {
+  return {
+    sky: painted.sky,
+    skyAt: { x: SKYLINE.worldX, y: SKYLINE.worldY - SKYLINE.horizon },
+    ground: painted.ground,
+    groundAt: { x: GROUND.x, y: GROUND.y },
+    near: painted.near,
+    nearAt: { x: NEAR.x, y: NEAR.y },
+    props,
+    others: bufs.others,
+    people: bufs.people,
+    lights: allLights,
+    beyond: drawSkyLights,
+    under: drawWater,
+    over: drawStrings,
+    glows: drawGlows,
+  };
 }
 
 export async function makeTown(
@@ -233,22 +230,7 @@ export async function makeTown(
   placeFolk(cinfy);
   G.cinfy = cinfy;
   const bufs = makeSceneBuffers(standing, player, cinfy, livePlayers, worksTools);
-  const pic: Picture = {
-    sky,
-    skyAt: { x: SKYLINE.worldX, y: SKYLINE.worldY - SKYLINE.horizon },
-    ground,
-    groundAt: { x: GROUND.x, y: GROUND.y },
-    near,
-    nearAt: { x: NEAR.x, y: NEAR.y },
-    props,
-    others: bufs.others,
-    people: bufs.people,
-    lights: allLights,
-    beyond: drawSkyLights,
-    under: drawWater,
-    over: drawStrings,
-    glows: drawGlows,
-  };
+  const pic = townPicture({ sky, ground, near }, bufs);
   G.folk = FOLK.filter((t) => t.job !== "counter" && t.job !== "calls").map((t) => {
     const a = makeFolk(t, FIRE.x, FIRE.y);
     placeFolk(a);
@@ -325,7 +307,7 @@ export async function makeTown(
 
   /** Through the door: the Works' doors part and the member steps in; at the stump the lantern burns up. */
   function through(id: GameId, of?: string): void {
-    if (!stage.goInside(id, DOORWAY[id], of)) {
+    if (!stage.goInside(id, doorwayOf(id), of)) {
       doorTo(null);
       return;
     }
@@ -334,10 +316,21 @@ export async function makeTown(
     closePanel();
     closeCard();
     closeGuide(true);
-    if (id === "works") {
-      player.dir = 3;
-      walkAlong(player, [{ x: place("works").stand.x, y: THRESHOLD }]);
-    } else lightTable(true);
+    const walk = walkThrough(id, THRESHOLD);
+    if (walk === null) lightTable(true);
+    else {
+      player.dir = walk.dir;
+      walkAlong(player, [walk.to]);
+    }
+  }
+
+  /** Out of a game's door (`walkBack`): from the dark of the Works' doorway, or up from the town's bottom edge through the country's gate; with `snap`, the view there at once. */
+  function comeOut(id: "works" | "country", snap = false): void {
+    const walk = walkBack(id, THRESHOLD);
+    putAt(walk.from.x, walk.from.y);
+    player.dir = walk.dir;
+    walkAlong(player, [walk.to]);
+    if (snap) stage.snap();
   }
 
   /** Walks the member to a game's door and on through it (for the Works, to `of`'s yard, if given). */
@@ -369,7 +362,8 @@ export async function makeTown(
     const pl = place(id);
     halt();
     doorTo({ game: id, phase: "walking" });
-    walkTo(player, pl.stand, () => {
+    // Already in the country's gate, walked on into it: on out through it, not back up to its stand first.
+    walkTo(player, id === "country" && inGateway(player) ? { x: player.x, y: player.y } : pl.stand, () => {
       player.dir = pl.face;
       through(id, of);
     });
@@ -478,7 +472,7 @@ export async function makeTown(
     },
 
     focus() {
-      if (door?.phase === "in") return DOORWAY[door.game];
+      if (door?.phase === "in") return doorwayOf(door.game);
       if (show.guide) return show.guide.at;
       const found = show.found;
       if (found?.glide === true) {
@@ -513,10 +507,11 @@ export async function makeTown(
       if (G.home) guild.step(dt);
       updateFx(dt);
 
-      // Stepping through the Works' door, in or out: into the dark and back.
-      if (door?.game === "works" && door.phase !== "walking") player.alpha = clamp((player.y - THRESHOLD) / 5, 0, 1);
-      // Out once at the Works' stand, or up from the stump.
-      const out = door?.game === "works" ? player.path.length === 0 : player.seat?.at !== "table";
+      // Stepping through the Works' door, in or out: into the dark and back; through the country's gate, away down the road.
+      const fade = door === null || door.phase === "walking" ? null : fadeAt(door.game, player.y, THRESHOLD);
+      if (fade !== null) player.alpha = fade;
+      // Out once at the Works' stand or the gate's, or up from the stump.
+      const out = door?.game === "table" ? player.seat?.at !== "table" : player.path.length === 0;
       if (door?.phase === "out" && out) doorTo(null);
       // Sitting down at the stump is sitting down to play.
       if (awake() && door === null && player.seat?.at === "table") through("table");
@@ -550,10 +545,8 @@ export async function makeTown(
         lightTable(false);
         return;
       }
-      // Out of the dark of the doorway and back to where they stood.
-      putAt(place("works").stand.x, THRESHOLD);
-      player.dir = 0;
-      walkAlong(player, [{ ...place("works").stand }]);
+      // Out of the dark of the doorway and back to where they stood; up through the country's gate.
+      comeOut(id);
     },
 
     wayOut(to) {
@@ -576,7 +569,9 @@ export async function makeTown(
       const letter = compose(view.arrival, guild.news(), [notLinked(member()), worksWaiting(view.doors)]);
       // Loaded again in this tab a little after the last page: back where they stood. Otherwise in through the gate.
       const was = stoodAt(keptText(STOOD, "tab"), Date.now());
-      if (was && !TOWN.footBlocked(was.x, was.y)) {
+      // Come from the country on its own page (`?by=gate`): in by the country's gate, while the town has it.
+      if (cameByGate()) comeOut("country", true);
+      else if (was && !TOWN.footBlocked(was.x, was.y)) {
         putAt(was.x, was.y);
         player.dir = was.dir;
         stage.snap();
