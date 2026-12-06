@@ -54,7 +54,7 @@ import {
 import { markClaims, type MarkLegs } from "./marks.ts";
 import { type GivingUp, type OutpostChoices, outpostsOn, type OutpostTaking } from "./outpost-keeping.ts";
 import { type Buying, type Ends, type Joining, lengthsFor, routesOn } from "./route-keeping.ts";
-import { routesOf } from "./route-marks.ts";
+import { listOf, NO_ROUTES, type RoutesList, routesOf } from "./route-marks.ts";
 import type { SiteBox } from "./site-work.ts";
 import { type Asked, CountrySites, type Sites } from "./sites.ts";
 
@@ -159,6 +159,8 @@ export class Homes extends Context.Service<
     readonly onLand: (
       landId: string,
     ) => Effect.Effect<Shut | Option.Option<{ readonly claim: Claim; readonly name: string | null }>>;
+    /** Every cart route in the country, as the marks were last made (`listOf`). */
+    readonly routes: Effect.Effect<Shut | RoutesList>;
     /** Keeps the room's marks to the claims kept; says how many it put and dropped. */
     readonly mark: Effect.Effect<{ readonly put: number; readonly dropped: number }>;
     /** A town's home sites as outposts, and what the next outpost costs or why one may not be taken (`outpost-keeping.ts`). */
@@ -192,6 +194,8 @@ export class Homes extends Context.Service<
         play: yield* Play,
       };
       const marked = new Map<number, string>();
+      // Every route in the country as one list, made as the marks are: after each change of the country's and each minute.
+      const listed = { now: NO_ROUTES };
       // Each route's legs by its two sites, worked out once on the sites' thread: the plan never changes.
       const legsKept = new Map<string, MarkLegs>();
       const legsOf = (from: number, to: number) =>
@@ -212,7 +216,9 @@ export class Homes extends Context.Service<
           if (sites === null) return { put: 0, dropped: 0 };
           const claims = yield* deps.claims.all;
           const names = yield* deps.names.of([...new Set(claims.map((c) => c.playerId))]);
-          return markClaims(deps.room, claims, names, marked, yield* routesOf(deps.store, claims, legsOf));
+          const routes = yield* routesOf(deps.store, claims, legsOf);
+          listed.now = listOf(routes, claims, names);
+          return markClaims(deps.room, claims, names, marked, routes);
         }),
       );
       // Loaded into the room as Leaf starts, and again after each home taken or moved: on a fiber of
@@ -228,6 +234,7 @@ export class Homes extends Context.Service<
         take: (playing, site) => (homes === null ? Effect.succeed(SHUT) : homes.take(playing, site)),
         claims: (town) => (homes === null ? Effect.succeed(SHUT) : homes.claims(town)),
         onLand: (landId) => (homes === null ? Effect.succeed(SHUT) : homes.onLand(landId)),
+        routes: Effect.sync(() => (sites === null ? SHUT : listed.now)),
         mark,
         outposts: (playing, town) => (outposts === null ? Effect.succeed(SHUT) : outposts.choices(playing, town)),
         takeOutpost: (playing, site) => (outposts === null ? Effect.succeed(SHUT) : outposts.take(playing, site)),

@@ -670,7 +670,13 @@ numbers and get their own balance pass and brief.
   mark sends each route's legs' lengths in whole tiles, adding up to its length, and the towns at its
   ends (`legs`, `towns`: `legsOf`, worked out by Leaf on the sites' thread as the marks are made and
   kept beside them, nothing kept in the state), so a page holding neither town's part still puts a
-  cart on the roads where it is. An empty cart takes up to 200 things leaving,
+  cart on the roads where it is. A mark reaches only the pages near its site, so every route in the
+  country is one public list as well (`GET /v1/game/country/routes`, no session; shut, `404` as the
+  lands are): each route's two sites, length, legs, towns, carts and start, and whose it is (the
+  owner and the name a mark shows), with a tag (`ETag`, `304` when held) that moves exactly when one
+  of those does. It is made as the marks are, after each change of the country's and each minute,
+  never on a request; a route ended by its dock taken up (a command, not a change of the country's)
+  leaves it at the next minute's. An empty cart takes up to 200 things leaving,
   and the loading dock, with room again, wakes the belt that waited on it; arriving, the cart whose
   load was taken first of those aboard gives the cart dock all it has room for, keeping the rest on
   board round after round, and a cart still carrying a load takes nothing more and gives nothing while

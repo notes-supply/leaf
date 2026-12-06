@@ -294,6 +294,22 @@ const manyStills =
       });
     });
 
+/** How long a browser keeps the list of routes: a page asks again each minute, with the tag it holds. */
+const ROUTES_KEPT_FOR = "public, max-age=10";
+
+/** Every cart route in the country as the marks were last made (`Homes.routes`); `304` to a page asking with the tag it holds. */
+const routesList = (homes: Homes["Service"]) =>
+  Effect.gen(function* () {
+    const list = yield* homes.routes;
+    if ("is" in list) return yield* shut;
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const held = (request.headers["if-none-match"] ?? "").replace(/^"(.*)"$/, "$1");
+    const headers = { etag: etagOf(list.tag), "cache-control": ROUTES_KEPT_FOR };
+    return held === list.tag
+      ? HttpServerResponse.empty({ status: 304, headers })
+      : HttpServerResponse.text(list.json, { contentType: "application/json", headers });
+  });
+
 export const CountryClaimsHandlers = HttpApiBuilder.group(LeafApi, "countryClaims", (handlers) =>
   Effect.gen(function* () {
     const homes = yield* Homes;
@@ -304,6 +320,7 @@ export const CountryClaimsHandlers = HttpApiBuilder.group(LeafApi, "countryClaim
       .handle("lands", ({ params }) => Effect.flatMap(townOf(params.town), lands))
       .handle("still", ({ params }) => oneStill(stills, rules)(params))
       .handle("stills", ({ query }) => manyStills(stills, rules)(query))
+      .handle("routes", () => routesList(homes))
       .handle("landHome", ({ params }) =>
         Effect.gen(function* () {
           const found = yield* homes.onLand(params.land);

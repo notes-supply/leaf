@@ -389,3 +389,79 @@ describe("a cart route", () => {
     ]);
   });
 });
+
+/** The country's list of routes: its status, its tag, and its routes. */
+async function listed(
+  l: Leaf,
+  held?: string,
+): Promise<{ status: number; tag: string; routes: Record<string, unknown>[] }> {
+  const res = await l.app.request(
+    "/v1/game/country/routes",
+    held === undefined ? {} : { headers: { "If-None-Match": `"${held}"` } },
+  );
+  if (res.status !== 200)
+    return { status: res.status, tag: (res.headers.get("etag") ?? "").replaceAll('"', ""), routes: [] };
+  const body = await jsonOf(res);
+  const routes = Array.isArray(body["routes"]) ? body["routes"] : [];
+  return { status: 200, tag: String(body["tag"]), routes };
+}
+
+/** The country's list of routes once `ok` holds of it, asked a millisecond at a time: it is made again on a fiber of its own. */
+async function listedOnce(l: Leaf, ok: (list: Awaited<ReturnType<typeof listed>>) => boolean, tries = 2000) {
+  const list = await listed(l);
+  if (ok(list) || tries === 0) return list;
+  await Bun.sleep(1);
+  return listedOnce(l, ok, tries - 1);
+}
+
+describe("the country's list of routes", () => {
+  it("lists a route joined with the legs its mark has, moves its tag with a cart bought, and moves the route with its home", async () => {
+    const l = leafWith();
+    const { ends } = await docked(l);
+    const empty = await listed(l);
+    expect([empty.status, empty.routes]).toEqual([200, []]);
+    const joined = await jsonOf(await l.settled("alice", "POST", "/v1/game/country/routes", ends));
+    const plan = testRegion().layout;
+    const legged = legsOf(plan, OUTPOST().n, A.n);
+    const first = await listedOnce(l, (list) => list.routes.length === 1);
+    expect(first.routes).toEqual([
+      {
+        from: OUTPOST().n,
+        to: A.n,
+        length: Number(joined["length"]),
+        legs: legged?.legs,
+        towns: legged?.towns,
+        carts: F.CARTS_FIRST,
+        since: expect.any(Number),
+        owner: alice,
+        // As a mark shows it: none while Leaf knows no name for the player.
+        name: null,
+      },
+    ]);
+    // Asked again with its tag: the same.
+    expect((await listed(l, first.tag)).status).toBe(304);
+    // A cart bought: the list moves, and the tag held is a miss.
+    expect((await l.call("alice", "POST", "/v1/game/country/routes/0/carts")).status).toBe(200);
+    await listedOnce(l, (list) => list.tag !== first.tag);
+    const bought = await listed(l, first.tag);
+    expect([bought.status, bought.routes[0]?.["carts"]]).toEqual([200, F.CARTS_FIRST + 1]);
+    // The home moved a day on: its route's home end goes with it, of the length worked out for the new site.
+    l.clock.now += 25 * 60 * 60_000;
+    expect((await l.settled("alice", "POST", "/v1/game/country/homes", { site: B.n })).status).toBe(200);
+    const moved = (await listedOnce(l, (list) => list.routes[0]?.["to"] === B.n)).routes[0];
+    expect([moved?.["to"], moved?.["length"], moved?.["legs"]]).toEqual([
+      B.n,
+      routeLength(plan, OUTPOST().n, B.n),
+      legsOf(plan, OUTPOST().n, B.n)?.legs,
+    ]);
+  }, 120_000);
+
+  it("is nothing while the country is shut, as its lands are not", async () => {
+    const { app } = leafWith(false);
+    const shut = await app.request("/v1/game/country/routes");
+    expect([shut.status, await shut.json()]).toEqual([
+      404,
+      { code: "country_shut", message: "The country is not open yet" },
+    ]);
+  });
+});
