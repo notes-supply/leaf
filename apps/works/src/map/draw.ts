@@ -16,12 +16,12 @@
  */
 import { EARTH, GREEN } from "@sequoia-leaf/kit/palette.ts";
 import type { Ctx } from "@sequoia-leaf/kit/util.ts";
-import { type Land, lightsOf, type Outline, type Parcel, type Prop, REGION } from "@sequoia-leaf/land";
+import { lightsOf, type Outline, type Parcel, type Prop, REGION } from "@sequoia-leaf/land";
 
 import { Fences, holderTint, type Look } from "./fences.ts";
 import { cssOf, dusk } from "./looks.ts";
 import { drawSprite, glow, pixelLine, type Sprite, spriteHeight, spriteWidth } from "./pixels.ts";
-import { LandTiles, type Stands } from "./tiles.ts";
+import { LandTiles, type MapLand, type Stands } from "./tiles.ts";
 import { MAP_BLOCK, type TownMap, TownPicture } from "./townmap.ts";
 import type { Bounds } from "./zoom.ts";
 
@@ -72,7 +72,7 @@ export interface Square {
 
 /** What the map is drawn from: the land, the sites (by the box asked for) and their outlines, the roads and lanes, the towns' squares, and the far maps Leaf keeps. */
 export interface MapPlan {
-  readonly land: Pick<Land, "at" | "chunk">;
+  readonly land: MapLand;
   readonly outline: (p: Parcel) => Outline;
   /** The furthest out, in screen pixels a tile, the sites are drawn and pressed (`SITES_FROM` unless said). */
   readonly sitesFrom?: number;

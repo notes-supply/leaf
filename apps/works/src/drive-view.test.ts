@@ -71,7 +71,6 @@ function you(): { ground: Ground | null; at: Place; pace: number } {
   return me;
 }
 
-/** A frame of a sixtieth of a second, by the camera and by the clock its moves go by. */
 /** A frame as the page has it (`main.ts`): the view eased on (the move between rungs too, `ease`), then it goes with you (`track`). */
 const tick = (): void => {
   clock.ms += 1000 / 60;

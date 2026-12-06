@@ -75,7 +75,11 @@ describe("the land's blocks", () => {
   test("a block made before a town's lanes came is made again once they have, and only the blocks they touch", () => {
     const lanes = { laid: false };
     // Road along row 40 once the lanes have come; grass before.
-    const land = { chunk: () => new Uint8Array(0), at: (_x: number, y: number) => (lanes.laid && y === 40 ? 9 : 1) };
+    const land = {
+      chunk: () => new Uint8Array(0),
+      more: () => new Uint8Array(0),
+      at: (_x: number, y: number) => (lanes.laid && y === 40 ? 9 : 1),
+    };
     const tiles = new LandTiles(land, []);
     const box = { x0: 0, y0: 0, x1: 95, y1: 95 };
     while (tiles.making(4, box)) tiles.work(4, box, 1000, () => performance.now());
@@ -90,7 +94,7 @@ describe("the land's blocks", () => {
 
 describe("what can be pressed is drawn", () => {
   test("the chooser draws its sites at every step it has, the furthest a 16th of a pixel a tile, and a press finds one there; the country's map draws none so far out, and presses none", () => {
-    const grass = { chunk: () => new Uint8Array(0), at: () => 1 };
+    const grass = { chunk: () => new Uint8Array(0), more: () => new Uint8Array(0), at: () => 1 };
     const town = new TownDrawing({
       sites: [site(7, 0)],
       outline: () => outlineOf(new Uint8Array(900).fill(1), 30, 0, 0, 30, 30),
@@ -141,7 +145,7 @@ describe("the capital's sites' names", () => {
 
 describe("the land a view needs", () => {
   test("at 5120 by 2880 on the rung a trap is driven on, the land the sheet needs is made, and the making ends with the view still", () => {
-    const land = { chunk: () => new Uint8Array(0), at: () => 1 };
+    const land = { chunk: () => new Uint8Array(0), more: () => new Uint8Array(0), at: () => 1 };
     const tiles = new LandTiles(land, []);
     const s = drivingPx(5120, 2880);
     // The sheet being made: the view and a margin of 384 pixels each way, in tiles.
@@ -159,7 +163,7 @@ describe("the country's far map", () => {
   test("at 5120 by 2880, a 16th of a pixel a tile, the far map's blocks the sheet needs are made, and the making ends", () => {
     const shape = mapShape("region", { x: 32_768, y: 32_768 });
     const country = new MapDrawing({
-      land: { chunk: () => new Uint8Array(0), at: () => 1 },
+      land: { chunk: () => new Uint8Array(0), more: () => new Uint8Array(0), at: () => 1 },
       outline: () => outlineOf(new Uint8Array(900).fill(1), 30, 0, 0, 30, 30),
       sitesIn: () => [],
       lines: () => [],
