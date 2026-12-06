@@ -1,14 +1,17 @@
 /**
- * When a home is offered (`docs/COUNTRY.md` 3.12 and 11, "First time"): to the owner of a yard that
- * still stands on the guild land, while the country is open. They are shown a card the first time
- * the Works opens, which they may put off (it comes back a day later, not at every load), and a gold
- * button beside the way back to town that stays until a home is taken; either opens the chooser.
+ * When a home is offered (`docs/COUNTRY.md` 3.12 and 11, "First time"), while the country is open:
+ * to the owner of a yard that still stands on the guild land, a card the first time the Works opens,
+ * which they may put off (it comes back a day later, not at every load), and a gold button beside the
+ * way back to town that stays until a home is taken; either opens the chooser. To the owner of a yard
+ * in its home (it names its land's record), a button to move it, which opens the chooser to move it;
+ * where the page can tell a move is not allowed (the yard holds land of its site's own), the button's
+ * tip says why, and the chooser says why from Leaf's word in any case (a move less than a day ago).
  *
- * Nothing of it is there for a yard with a home (it names its land's record), for a visitor, for a
- * review page's yard, or for anybody while the country is shut. The page knows the country is open
- * from Leaf's hello, which every page asks once as it opens (`countryOpen`): no request is made for
- * any of it until the player opens the chooser.
+ * Nothing of it is there for a visitor, a review page's own yard, or anybody while the country is
+ * shut. The page knows the country is open from Leaf's hello, which every page asks once as it opens
+ * (`countryOpen`): no request is made for any of it until the player opens the chooser.
  */
+import { LAND, reachedPlots, type Yard } from "@sequoia-leaf/factory";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { countryOpen } from "@sequoia-leaf/kit/live.ts";
@@ -65,8 +68,23 @@ export interface Offering {
   readonly landId: string | undefined;
 }
 
-/** Whether a home is offered: the country open, the player's own yard, and that yard on the guild land (no record of its own). */
-export const offered = (o: Offering): boolean => o.open && !o.visiting && !o.alone && o.landId === undefined;
+/** What is offered: choosing a home (a yard on the guild land), moving it (a yard in its home), or nothing. */
+export type Offer = "choose" | "move" | null;
+
+/** What is offered for the country open and the player's own yard: by whether that yard names a land record of its own. */
+export const offered = (o: Offering): Offer =>
+  !o.open || o.visiting || o.alone ? null : o.landId === undefined ? "choose" : "move";
+
+/** The guild land's plots, by id: a home whose yard holds only these may move (Leaf's own rule, `movingOf`). */
+const GUILD_PLOTS = new Set(LAND.plots.map((p) => p.id));
+
+/** Why a yard in its home may never move, as Leaf says it: the first plot of its site's own it holds; null where it holds none. */
+export function staysWhy(y: Yard): string | null {
+  const own = reachedPlots(y).find((id) => !GUILD_PLOTS.has(id));
+  if (own === undefined) return null;
+  const name = y.land.plots.find((p) => p.id === own)?.name ?? "land of its site's own";
+  return `Your yard holds ${name}, which is its site's own land, so it stays where it is.`;
+}
 
 /** Whether the card is shown as the page opens: never put off, or put off a day ago or more. */
 export function cardDue(kept: string | null, now: number): boolean {
@@ -100,7 +118,13 @@ const reading = (): boolean => S.world.away !== null || !$("letter").hidden;
 /** Offers a home where one is offered: the button now, and the card once the letter, if any, is put away. */
 export function offerHome(): void {
   sayTook();
-  if (!offered({ open: countryOpen(), visiting: S.visiting !== null, alone: S.alone, landId: S.world.land.id })) return;
+  const offer = offered({
+    open: countryOpen(),
+    visiting: S.visiting !== null,
+    alone: S.alone,
+    landId: S.world.land.id,
+  });
+  if (offer === null) return;
   const life = scope();
   const parts: { card: HTMLElement | null } = { card: null };
   const chooser = new Chooser({
@@ -120,15 +144,20 @@ export function offerHome(): void {
     putAway();
     chooser.show();
   };
+  const words = offer === "move" ? "Move your home" : "Choose your home";
   const homeButton = button(
-    "gold home-out",
-    [yardIcon("home"), el("span", "words", { text: "Choose your home" })],
+    offer === "move" ? "wood home-out" : "gold home-out",
+    [yardIcon("home"), el("span", "words", { text: words })],
     choose,
   );
-  homeButton.setAttribute("aria-label", "Choose your home");
-  tip(homeButton, "Choose your home", () => "Choose the site in the country your yard will stand on.");
+  homeButton.setAttribute("aria-label", words);
+  tip(homeButton, words, () =>
+    offer === "move"
+      ? (staysWhy(S.world) ?? "Move your yard to another site, with everything in it. A home moves once a day.")
+      : "Choose the site in the country your yard will stand on.",
+  );
   $("corner").prepend(homeButton);
-  if (!cardDue(keptText(KEPT), outside.now())) return;
+  if (offer === "move" || !cardDue(keptText(KEPT), outside.now())) return;
   const show = (): void => {
     if (reading()) {
       life.after(500, show);

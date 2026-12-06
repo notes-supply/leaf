@@ -10,12 +10,13 @@ import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 
 import { homeRule, siteLand } from "@sequoia-leaf/country";
-import { FACTORY, landText, placeOn, reachedPlots } from "@sequoia-leaf/factory";
+import { FACTORY, LAND, landText, placeOn, reachedPlots } from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { openRegion, placeTowns, type Region, STARTER } from "@sequoia-leaf/land";
 
 import { site } from "../../test/country.ts";
 import { liesIn, previewOf, recordId, wayFrom } from "./land.ts";
+import { staysWhy } from "./offer.ts";
 
 /** A round site of 150 by 120 tiles on open ground north of the capital's square, its area the tiles it holds. */
 const ROUND = site(32200, 32600, 150, 120);
@@ -75,6 +76,19 @@ describe("the land shown for a site", () => {
     expect(shown.lies).toEqual(liesIn(shown.yard));
     for (const l of shown.lies) expect(l.plots).toBeGreaterThan(0);
   });
+});
+
+test("a yard in its home that holds land of its site's own stays: the page says so as Leaf does", () => {
+  const shown = shownForYard();
+  if (shown === null || shown === undefined) throw new Error("no land");
+  expect(staysWhy(shown.yard)).toBeNull();
+  const own = shown.land.plots.find((p) => !LAND.plots.some((g) => g.id === p.id));
+  if (own === undefined) throw new Error("no plot of the site's own");
+  shown.yard.plots.push(own.plot);
+  expect(staysWhy(shown.yard)).toBe(
+    `Your yard holds ${own.name}, which is its site's own land, so it stays where it is.`,
+  );
+  shown.yard.plots.pop();
 });
 
 test("which way a place lies from the depot, in words", () => {

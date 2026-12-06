@@ -156,12 +156,13 @@ describe("moving the map", () => {
 });
 
 describe("when a home is offered", () => {
-  test("to the owner of a yard on the guild land, while the country is open", () => {
-    expect(offered({ open: true, visiting: false, alone: false, landId: undefined })).toBe(true);
-    expect(offered({ open: false, visiting: false, alone: false, landId: undefined })).toBe(false);
-    expect(offered({ open: true, visiting: true, alone: false, landId: undefined })).toBe(false);
-    expect(offered({ open: true, visiting: false, alone: true, landId: undefined })).toBe(false);
-    expect(offered({ open: true, visiting: false, alone: false, landId: "ab12" })).toBe(false);
+  test("choosing one to the owner of a yard on the guild land, moving it to the owner of a yard in its home, while the country is open", () => {
+    expect(offered({ open: true, visiting: false, alone: false, landId: undefined })).toBe("choose");
+    expect(offered({ open: true, visiting: false, alone: false, landId: "ab12" })).toBe("move");
+    expect(offered({ open: false, visiting: false, alone: false, landId: undefined })).toBeNull();
+    expect(offered({ open: false, visiting: false, alone: false, landId: "ab12" })).toBeNull();
+    expect(offered({ open: true, visiting: true, alone: false, landId: "ab12" })).toBeNull();
+    expect(offered({ open: true, visiting: false, alone: true, landId: undefined })).toBeNull();
   });
 
   test("the card comes the first time, and once a day after it is put off", () => {

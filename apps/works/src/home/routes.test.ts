@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { Answer } from "@sequoia-leaf/kit/net.ts";
 
-import { type Choice, homesOn, readChoices, readClaims, readTaking, refusalWords } from "./routes.ts";
+import { type Choice, homesOn, type Move, readChoices, readClaims, readTaking, refusalWords } from "./routes.ts";
 
 const SHUT: Answer = { status: 404, body: { code: "country_shut", message: "The country is not open yet" } };
 const COMING: Answer = { status: 202, body: { code: "coming", message: "Ask again in 3 seconds.", seconds: 3 } };
@@ -19,10 +19,11 @@ describe("the sites a player may take", () => {
       { site: 12, kind: "home", free: false, holds: true, yours: false },
       { site: 13, kind: "second", free: true, holds: false, yours: false },
     ];
-    expect(readChoices({ status: 200, body: { town: 0, home: null, sites } })).toEqual({
+    expect(readChoices({ status: 200, body: { town: 0, home: null, sites, move: null } })).toEqual({
       is: "chosen",
       home: null,
       sites,
+      move: null,
     });
   });
 
@@ -36,7 +37,25 @@ describe("the sites a player may take", () => {
       is: "chosen",
       home: 77,
       sites,
+      move,
     });
+  });
+
+  test("whether the home may move now, and if not why and from when", () => {
+    const lately: Move = {
+      allowed: false,
+      code: "moved_lately",
+      message: "You moved less than a day ago",
+      from: "2026-12-07T10:00:00.000Z",
+    };
+    const bought: Move = { allowed: false, code: "bought_land", message: "Your yard holds Iron Knoll", from: null };
+    for (const move of [lately, bought])
+      expect(readChoices({ status: 200, body: { town: 0, home: 77, sites: [], move } })).toEqual({
+        is: "chosen",
+        home: 77,
+        sites: [],
+        move,
+      });
   });
 
   test("being worked out: coming, with when to ask again", () => {

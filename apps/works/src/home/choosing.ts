@@ -9,7 +9,7 @@
  * the claims asked again for their name), the site stays pressed with the words why, and every other
  * site can be pressed.
  */
-import type { Choice, Choices, Claimed, Refusal, Taking } from "./routes.ts";
+import type { Choice, Choices, Claimed, Move, Refusal, Taking } from "./routes.ts";
 import { refusalWords } from "./routes.ts";
 
 /** What the screen is doing. */
@@ -20,6 +20,11 @@ export type Stage =
   | { readonly is: "home"; readonly site: number };
 
 export interface Choosing {
+  /** Whether the page's yard stands in its home already: the player is moving it, not choosing one. */
+  readonly moving: boolean;
+  /** The player's home, by Leaf's word, and whether they may move it now (none: no home). */
+  readonly home: number | null;
+  readonly move: Move | null;
   /** Leaf's word on the sites, once said; null while it is being worked out or not yet asked. */
   readonly choices: readonly Choice[] | null;
   /** Seconds after which Leaf is asked again: while its word is being worked out, or a take's land made. */
@@ -34,6 +39,9 @@ export interface Choosing {
 }
 
 export const STARTING: Choosing = {
+  moving: false,
+  home: null,
+  move: null,
   choices: null,
   again: null,
   claims: [],
@@ -63,10 +71,11 @@ const takenNow = (choices: readonly Choice[] | null, site: number): readonly Cho
 
 function heard(c: Choosing, answer: Choices): Choosing {
   switch (answer.is) {
-    case "chosen":
-      return answer.home === null
-        ? { ...c, choices: answer.sites, again: null }
-        : { ...c, choices: answer.sites, again: null, stage: { is: "home", site: answer.home } };
+    case "chosen": {
+      const told = { ...c, choices: answer.sites, home: answer.home, move: answer.move, again: null };
+      // A home Leaf knows of while the page's yard is still on the guild land: the page is behind, and opens again.
+      return answer.home !== null && !c.moving ? { ...told, stage: { is: "home", site: answer.home } } : told;
+    }
     case "coming":
       return { ...c, again: answer.seconds };
     case "shut":
@@ -105,11 +114,12 @@ function took(c: Choosing, answer: Taking): Choosing {
   }
 }
 
-/** Whether the site pressed may be taken now: free for the player, and nothing under way. */
+/** Whether the site pressed may be taken now: free for the player, nothing under way, and a home moved only while Leaf allows it. */
 export function takeable(c: Choosing, site: number | null = c.picked): boolean {
   if (site === null || c.stage.is !== "looking" || c.choices === null) return false;
+  if (c.move !== null && !c.move.allowed) return false;
   const choice = c.choices.find((s) => s.site === site);
-  return choice !== undefined && choice.free && choice.holds && !c.claims.some((k) => k.site === site);
+  return choice !== undefined && choice.free && choice.holds && !choice.yours && !c.claims.some((k) => k.site === site);
 }
 
 /** Whether two lists of claims say the same: each site its owner's name, in the same order. */

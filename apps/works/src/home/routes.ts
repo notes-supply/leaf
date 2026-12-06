@@ -22,9 +22,22 @@ export interface Choice {
   readonly yours: boolean;
 }
 
-/** Which sites a player may take, or why there is no list yet. */
+/** Whether a player with a home may move it now; if not, why in Leaf's words, and from when (an instant, for one moved lately). */
+export interface Move {
+  readonly allowed: boolean;
+  readonly code: "bought_land" | "moved_lately" | null;
+  readonly message: string | null;
+  readonly from: string | null;
+}
+
+/** Which sites a player may take, their home if they have one and whether they may move it, or why there is no list yet. */
 export type Choices =
-  | { readonly is: "chosen"; readonly home: number | null; readonly sites: readonly Choice[] }
+  | {
+      readonly is: "chosen";
+      readonly home: number | null;
+      readonly sites: readonly Choice[];
+      readonly move: Move | null;
+    }
   | { readonly is: "coming"; readonly seconds: number }
   | { readonly is: "shut" }
   | { readonly is: "failed" };
@@ -88,6 +101,16 @@ function readChoice(v: unknown): Choice | null {
   return { site, kind: v.kind, free: v.free, holds: v.holds, yours: v.yours === true };
 }
 
+/** Words, or null for none. */
+const textOf = (x: unknown): string | null => (typeof x === "string" && x !== "" ? x : null);
+
+/** A move's answer: null for none (no home), or whether it is allowed and why not. */
+function readMove(v: unknown): Move | null {
+  if (!isRecord(v) || typeof v.allowed !== "boolean") return null;
+  const code = v.code === "bought_land" || v.code === "moved_lately" ? v.code : null;
+  return { allowed: v.allowed, code, message: textOf(v.message), from: textOf(v.from) };
+}
+
 /** `GET /v1/game/country/towns/{town}/homes`, read. */
 export function readChoices(a: Answer): Choices {
   if (shut(a)) return { is: "shut" };
@@ -98,7 +121,8 @@ export function readChoices(a: Answer): Choices {
   if (home === null && a.body.home !== null) return { is: "failed" };
   const sites = a.body.sites.map(readChoice);
   if (sites.some((s) => s === null)) return { is: "failed" };
-  return { is: "chosen", home, sites: sites.filter((s) => s !== null) };
+  const move = home === null ? null : readMove(a.body.move);
+  return { is: "chosen", home, sites: sites.filter((s) => s !== null), move };
 }
 
 const isRefusal = (v: unknown): v is Refusal => REFUSALS.some((r) => r === v);

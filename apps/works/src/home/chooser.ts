@@ -84,7 +84,10 @@ export class Chooser {
     this.#homes = homes;
     this.#previews = new Previews(() => hooks.yard());
     this.#canvas = el("canvas", "choose-map", { "aria-label": "Map of the sites" });
-    this.#title = el("h2", "k-title", { id: "choose-title", text: "Choose your home" });
+    // A yard that stands on a land of its own is in its home: the chooser moves it.
+    const yard = hooks.yard();
+    this.#c = { ...STARTING, moving: yard !== null && yard.land.id !== undefined };
+    this.#title = el("h2", "k-title", { id: "choose-title", text: this.#heading() });
     this.#main = el("div", "choose-main");
     this.#found = el("div", "choose-found");
     this.#foot = el("div", "choose-foot");
@@ -399,6 +402,11 @@ export class Chooser {
     scope().after(OPEN_AFTER, () => outside.reload());
   }
 
+  /** The chooser's title: choosing a home, or moving one. */
+  #heading(): string {
+    return this.#c.moving ? "Move your home" : "Choose your home";
+  }
+
   /** The panel and the map brought up to date with what the chooser holds. */
   #redraw(): void {
     const town = this.#town;
@@ -422,7 +430,7 @@ export class Chooser {
       );
       this.#foot.replaceChildren();
     } else if (f === undefined) {
-      this.#title.textContent = "Choose your home";
+      this.#title.textContent = this.#heading();
       this.#main.replaceChildren(...listBody(s, acts));
       this.#foot.replaceChildren(...(this.#c.said === null ? [] : [el("p", "k-coral", { text: this.#c.said })]));
     } else {
@@ -463,6 +471,7 @@ export class Chooser {
       friend: { typed: this.#friend, found: nearFriend(town.facts, marks, this.#friend) },
       preview: pv === undefined ? (open ? "making" : null) : (pv ?? "failed"),
       picture: pv ? this.#previews.picture(pv) : null,
+      now: outside.now(),
     };
   }
 

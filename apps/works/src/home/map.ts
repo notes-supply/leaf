@@ -352,8 +352,8 @@ export class TownDrawing {
       const sy = (d.p.cut.y - v.y) * v.scale + v.h / 2;
       const colour = mark?.is === "free" || d.p.n === m.picked ? CREAM : STONE[3];
       this.#say(g, String(f.number), sx * dpr, sy * dpr - 9 * px, px, true, colour);
-      if (mark?.is === "taken" && mark.name !== null && across > 64)
-        this.#say(g, mark.name, sx * dpr, sy * dpr + 3 * px, px, false, CREAM);
+      const name = mark?.is === "yours" ? "Your home" : mark?.is === "taken" ? mark.name : null;
+      if (name !== null && across > 64) this.#say(g, name, sx * dpr, sy * dpr + 3 * px, px, false, CREAM);
     }
   }
 

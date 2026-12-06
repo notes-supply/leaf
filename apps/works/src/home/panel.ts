@@ -3,15 +3,19 @@
  * pressed, a line on what this is, the suggestions, "near a friend" and what the colours mean; with a
  * site pressed, the site: whose it is or why it cannot hold the player's yard, its land as it would
  * be for their yard (`land.ts`), its size, plots, way to the square and who is next door, what lies
- * where, the rule about moving, and one gold button that names the site.
+ * where, the rule about moving, and one gold button that names the site. For a player with a home it
+ * moves the home instead: their own site is marked theirs, the button says "Move to site 37", and
+ * while Leaf will not let them move (they moved less than a day ago, or their yard holds land of its
+ * site's own) the panel says why and the button is not offered.
  *
  * Every word is plain and every number goes through the kit's `say.ts`.
  */
 import { el } from "@sequoia-leaf/kit/dom.ts";
-import { whole } from "@sequoia-leaf/kit/say.ts";
+import { duration, whole } from "@sequoia-leaf/kit/say.ts";
 
 import { type Choosing, takeable } from "./choosing.ts";
 import type { Preview } from "./land.ts";
+import type { Move } from "./routes.ts";
 import type { Mark, SiteFacts } from "./sites.ts";
 import type { nearFriend, Suggestion } from "./suggest.ts";
 
@@ -25,6 +29,8 @@ export interface Shown {
   /** The site's land: made, being made, not made (the yard cannot be placed on it), or none (no site that may be taken). */
   readonly preview: Preview | "making" | "failed" | null;
   readonly picture: HTMLCanvasElement | null;
+  /** The page's clock now, in milliseconds since 1970: when a move is allowed again is said from it. */
+  readonly now: number;
 }
 
 /** What a press in the panel does. */
@@ -36,6 +42,15 @@ export interface Acts {
 /** The rule about moving, as the chooser says it (`docs/COUNTRY.md`: a home moves while the yard owns no land past the guild land's). */
 export const MOVING =
   "You can move your home later, once a day, until you buy a plot beyond the guild land's. Then your yard stays there for good.";
+
+/** Why a home may not move now, in a player's words; null while it may. Leaf's instant is said as a wait. */
+export function moveWords(move: Move | null, now: number): string | null {
+  if (move === null || move.allowed) return null;
+  const from = move.from === null ? Number.NaN : Date.parse(move.from);
+  if (move.code === "moved_lately" && Number.isFinite(from))
+    return `You moved your home less than a day ago. You can move it again in ${duration(Math.max(60, (from - now) / 1000))}.`;
+  return move.message === null ? "Your home cannot move now." : `${move.message.replace(/\.$/, "")}.`;
+}
 
 /** "Site 37". */
 export const siteName = (f: Pick<SiteFacts, "number">): string => `Site ${whole(f.number)}`;
@@ -72,11 +87,16 @@ function siteRow(f: SiteFacts, why: string, acts: Acts): HTMLElement {
 /** The panel with no site pressed: what this is, the suggestions and what the colours mean. */
 export function listBody(s: Shown, acts: Acts): HTMLElement[] {
   const free = [...s.marks.values()].filter((m) => m.is === "free").length;
+  const home = s.c.home === null ? undefined : s.facts.get(s.c.home);
   const out: HTMLElement[] = [
     el("p", "k-read", {
-      text: "Your yard will stand on a site of its own beside Guild Town, with everything in it. Press a site to see its land.",
+      text: s.c.moving
+        ? `Your yard stands on ${home === undefined ? "its site" : siteName(home).toLowerCase()}. Press another site to see your yard there: it moves with everything in it.`
+        : "Your yard will stand on a site of its own beside Guild Town, with everything in it. Press a site to see its land.",
     }),
   ];
+  const why = moveWords(s.c.move, s.now);
+  if (why !== null) out.push(el("p", "k-coral", { text: why }));
   if (s.c.choices === null)
     out.push(el("p", "k-dim", { text: "Working out which sites hold your yard. This takes a few seconds." }));
   else out.push(el("p", "", { text: `${whole(free)} of ${whole(s.facts.size)} sites are free for you.` }));
@@ -180,18 +200,19 @@ function landPart(s: Shown): HTMLElement {
 /** The gold button, or what stands in its place while a take is under way or done. */
 function takePart(f: SiteFacts, s: Shown, acts: Acts): HTMLElement {
   const { stage } = s.c;
+  const name = siteName(f).toLowerCase();
   if (stage.is === "taking")
     return el("button", "k-btn gold wide", {
       type: "button",
       disabled: true,
-      text: `Taking ${siteName(f).toLowerCase()}...`,
+      text: s.c.moving ? `Moving to ${name}...` : `Taking ${name}...`,
     });
   const can = takeable(s.c, f.site);
   return el("button", "k-btn gold wide choose-take", {
     type: "button",
     disabled: !can,
     onClick: () => acts.take(),
-    text: `Make ${siteName(f).toLowerCase()} my home`,
+    text: s.c.moving ? `Move to ${name}` : `Make ${name} my home`,
     "data-site": String(f.site),
   });
 }
@@ -203,13 +224,20 @@ export function siteBody(f: SiteFacts, s: Shown, acts: Acts): { body: HTMLElemen
   const body: HTMLElement[] = [el("p", open ? "k-leafy" : m?.is === "taken" ? "" : "k-dim", { text: markWords(m) })];
   const foot: HTMLElement[] = [];
   if (s.c.said !== null) foot.push(el("p", "k-coral choose-said", { text: s.c.said }));
-  if (open) {
-    body.push(landPart(s), factLines(f, s));
-    const pv = typeof s.preview === "string" ? null : s.preview;
-    if (pv !== null && pv.lies.length > 0) body.push(el("p", "k-label", { text: "What lies here" }), liesLines(pv));
-    foot.push(el("p", "k-read k-dim", { text: MOVING }), takePart(f, s, acts));
-  } else body.push(factLines(f, s));
+  if (open) openParts(f, s, acts, body, foot);
+  else body.push(factLines(f, s));
   const back = el("button", "k-btn wood", { type: "button", onClick: () => acts.pick(null), text: "Back" });
   foot.push(el("div", "choose-acts", {}, ...(open ? [foot.pop() ?? back, back] : [back])));
   return { body, foot };
+}
+
+/** A site that may be taken, or is being: its land, facts and what lies where; under them the rule (or why a move is not allowed) and the button. */
+function openParts(f: SiteFacts, s: Shown, acts: Acts, body: HTMLElement[], foot: HTMLElement[]): void {
+  // The land is shown where it is being or was made: not for a site that may not be taken now (a move not allowed).
+  if (s.preview !== null) body.push(landPart(s));
+  body.push(factLines(f, s));
+  const pv = typeof s.preview === "string" ? null : s.preview;
+  if (pv !== null && pv.lies.length > 0) body.push(el("p", "k-label", { text: "What lies here" }), liesLines(pv));
+  const why = moveWords(s.c.move, s.now);
+  foot.push(el("p", why === null ? "k-read k-dim" : "k-coral", { text: why ?? MOVING }), takePart(f, s, acts));
 }

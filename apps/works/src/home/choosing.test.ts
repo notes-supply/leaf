@@ -6,7 +6,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { CHANGED, type Choosing, type Event, NO_ANSWER, SHUT, STARTING, step, takeable } from "./choosing.ts";
-import type { Choice } from "./routes.ts";
+import { moveWords } from "./panel.ts";
+import type { Choice, Move } from "./routes.ts";
 
 const SITES: Choice[] = [
   { site: 1, kind: "home", free: true, holds: true, yours: false },
@@ -16,7 +17,7 @@ const SITES: Choice[] = [
 ];
 
 const run = (...events: Event[]): Choosing => events.reduce(step, STARTING);
-const heard: Event = { do: "choices", answer: { is: "chosen", home: null, sites: SITES } };
+const heard: Event = { do: "choices", answer: { is: "chosen", home: null, sites: SITES, move: null } };
 const taking = (site: number): Event[] => [heard, { do: "pick", site }, { do: "take" }];
 
 describe("Leaf's word on the sites", () => {
@@ -30,8 +31,11 @@ describe("Leaf's word on the sites", () => {
     expect(run({ do: "choices", answer: { is: "failed" } })).toMatchObject({ again: 5, said: NO_ANSWER });
   });
 
-  test("a player who has a home is told so", () => {
-    expect(run({ do: "choices", answer: { is: "chosen", home: 9, sites: [] } }).stage).toEqual({ is: "home", site: 9 });
+  test("a home Leaf knows of while the page's yard is still on the guild land: the page is behind, and opens again", () => {
+    expect(run({ do: "choices", answer: { is: "chosen", home: 9, sites: [], move: null } }).stage).toEqual({
+      is: "home",
+      site: 9,
+    });
   });
 
   test("the country shut meanwhile", () => {
@@ -105,5 +109,48 @@ describe("taking a site", () => {
       said: NO_ANSWER,
     });
     expect(run(...taking(1), { do: "taking", answer: { is: "shut" } }).said).toBe(SHUT);
+  });
+});
+
+/** The steps from a page whose yard stands in its home already. */
+const movingFrom = (...events: Event[]): Choosing => events.reduce(step, { ...STARTING, moving: true });
+
+describe("moving a home", () => {
+  const OURS: Choice[] = [...SITES.slice(0, 3), { site: 4, kind: "home", free: false, holds: true, yours: true }];
+  const moving = (move: Move): Event[] => [{ do: "choices", answer: { is: "chosen", home: 4, sites: OURS, move } }];
+  const allowed: Move = { allowed: true, code: null, message: null, from: null };
+  const lately: Move = {
+    allowed: false,
+    code: "moved_lately",
+    message: "You moved less than a day ago. You may move again from 2026-12-07T12:00:00.000Z",
+    from: "2026-12-07T12:00:00.000Z",
+  };
+  const bought: Move = {
+    allowed: false,
+    code: "bought_land",
+    message: "Your yard holds Iron Knoll, which is its site's own land, so it stays where it is",
+    from: null,
+  };
+
+  test("a yard in its home is moved, not sent to open again: its home known, other free sites taken as a move", () => {
+    const c = movingFrom(...moving(allowed), { do: "pick", site: 1 }, { do: "take" });
+    expect([c.home, c.stage]).toEqual([4, { is: "taking", site: 1 }]);
+    expect(takeable(movingFrom(...moving(allowed)), 4)).toBe(false);
+  });
+
+  test("while Leaf will not let it move, no site is taken, and the player is told why in words", () => {
+    for (const move of [lately, bought]) {
+      const c = movingFrom(...moving(move), { do: "pick", site: 1 }, { do: "take" });
+      expect([takeable(c, 1), c.stage.is]).toEqual([false, "looking"]);
+    }
+    const now = Date.parse("2026-12-07T04:48:00.000Z");
+    expect(moveWords(lately, now)).toBe(
+      "You moved your home less than a day ago. You can move it again in 7 h 12 min.",
+    );
+    expect(moveWords(bought, now)).toBe(
+      "Your yard holds Iron Knoll, which is its site's own land, so it stays where it is.",
+    );
+    expect(moveWords(allowed, now)).toBeNull();
+    expect(moveWords(null, now)).toBeNull();
   });
 });
