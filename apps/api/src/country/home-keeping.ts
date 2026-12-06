@@ -1,18 +1,15 @@
 /**
- * Keeping a home (`docs/COUNTRY.md` 8): the yard's one transaction when a site is taken or a home
- * moved to it (`homes.ts` decides whether it may be). The site's land record is kept first, which the
- * claim names; the claim is kept, or for a move the old one let go and the new kept, and a claim its
- * table refuses (a site taken first, or a second home) undoes the transaction; and the yard, placed
- * on the land (`placeOn`) or new there for a player with none, is kept over the `rev` it was read at
- * by the play service's writer. The old land record of a home moved stays, as every record does.
- *
- * The yard is kept as it stood and is due a tend at once (unless it stands still), so Leaf catches
- * it up as it catches up any yard, a slice at a time or on a worker, never in one go on the thread
- * that serves. Each home kept is logged with what it cost (`country_home_taken`).
+ * Keeping a home (`docs/COUNTRY.md` 8), and the one way every change of the country's reaches a yard
+ * (`throughNow`). A home is taken, or moved, on the yard as the play service holds it brought to now
+ * (`Play.change`): placed on the site's land (`placeOn`), or new there for a player with none, and kept
+ * by the play service over the `rev` its copy came from, in one transaction with the site's land
+ * record and the claim (for a move, the old claim let go and the new kept). A claim its table refuses
+ * (a site taken first, or a second home) undoes the transaction. The old land record of a home moved
+ * stays, as every record does. Each home kept is logged with what it took (`country_home_taken`).
  */
-import { type PlayerId, visitRoom } from "@sequoia-leaf/core";
+import type { PlayerId } from "@sequoia-leaf/core";
 import { create, FACTORY, type Land, landFromRecord, landsNamed, placeOn, type Yard } from "@sequoia-leaf/factory";
-import { Clock, Data, Effect, Option, Result } from "effect";
+import { Effect, Option, Schedule } from "effect";
 import type { SecureRandom } from "effect/crypto";
 import type { SqlClient } from "effect/sql";
 
@@ -20,14 +17,14 @@ import type { PlayerNames } from "../game/names.ts";
 import type { Ledger } from "../ledger/store.ts";
 import type { CountryRoom } from "../live/country.ts";
 import type { Watchers } from "../live/watchers.ts";
-import type { Coins } from "../play/coins.ts";
-import { GAMES, type Held } from "../play/games.ts";
+import type { Changed } from "../play/change.ts";
+import type { CoinEntry, Coins } from "../play/coins.ts";
+import { GAMES } from "../play/games.ts";
 import type { keptPieces } from "../play/kept.ts";
 import { landId, type LandRecords } from "../play/lands.ts";
-import type { Playing } from "../play/service.ts";
+import type { Play, Playing } from "../play/service.ts";
 import type { PlayStore, Stored } from "../play/store.ts";
-import { standsStill } from "../play/tending.ts";
-import { Lost, NOTHING_DONE, writer, type Writing } from "../play/write.ts";
+import { Lost } from "../play/write.ts";
 import type { Claim, Claims } from "./claims.ts";
 import type { SiteBox } from "./site-work.ts";
 
@@ -47,7 +44,8 @@ export type Refusal = {
     | "no_such_site"
     | "not_offered"
     | "bought_land"
-    | "moved_lately";
+    | "moved_lately"
+    | "no_road";
   readonly message: string;
 };
 
@@ -69,6 +67,7 @@ export type Deps = {
   readonly room: CountryRoom["Service"];
   readonly watchers: Watchers["Service"];
   readonly random: SecureRandom.SecureRandom["Service"];
+  readonly play: Play["Service"];
 };
 
 /** The player's yard as stored, read on the land it names: none yet (`yard` null), or the yard. */
@@ -76,12 +75,6 @@ export interface Read {
   readonly yard: Yard | null;
   readonly stored: Stored | null;
 }
-
-/** A claim its table would not keep, which undoes the transaction: its site somebody's, or its player's home there already. */
-class ClaimRefused extends Data.TaggedError("ClaimRefused")<{ readonly why: "site_taken" | "has_home" }> {}
-
-/** Nanoseconds in milliseconds, to the microsecond. */
-const ms = (ns: bigint): number => Number(ns / 1000n) / 1000;
 
 /** The claim a site is kept as, a home unless said; `movedAt` when a home was moved there, null for a first take. */
 export const claimOf = (
@@ -121,10 +114,10 @@ export const heldOf = (deps: Deps, kept: string, postcard: string | null, id: st
  * its own it stands on), or for a player with none a new one made there with Leaf's dice, as any
  * first state is; none where it cannot be placed (the site was asked whether it holds it).
  */
-const yardOnLand = (deps: Deps, yard: Yard | null, land: Land, now: number) =>
+const yardOnLand = (deps: Deps, yard: Yard | null, land: Land, now: number, lengths: readonly number[]) =>
   Effect.gen(function* () {
     if (yard !== null) {
-      const did = placeOn(yard, land);
+      const did = placeOn(yard, land, lengths);
       return "refused" in did ? Option.none<Yard>() : Option.some(did.yard);
     }
     const made = create({ land, seed: yield* deps.random.intBetween(0, 0xffffffff) });
@@ -132,113 +125,142 @@ const yardOnLand = (deps: Deps, yard: Yard | null, land: Land, now: number) =>
     return Option.some(made);
   });
 
-/** What keeping a yard placed on its land writes, over the state stored (none: a new yard), as it stood. */
-export function writingOf(playing: Playing, stored: Stored | null, made: string, held: Held, now: number): Writing {
-  const { playerId: player, guest } = playing;
-  const played = GAMES.works;
-  const changed = made !== (stored?.state ?? made);
-  return {
-    player,
-    played,
-    rev: stored?.rev ?? null,
-    made,
-    stood: stored === null ? null : (played.read(stored.state, null)?.standing() ?? null),
-    guest,
-    at: now,
-    left: {
-      text: made,
-      changed,
-      standing: changed ? held.standing() : null,
-      won: [],
-      dueAt: standsStill(held, player, guest) ? null : now,
-      postcard: held.post(changed),
-    },
-    done: NOTHING_DONE,
-  };
-}
+/**
+ * A yard changed, to keep (`Play.change`): its text, read back with the land records it names (one
+ * not kept yet: `record`), the Coins it moves, what else the transaction writes, and its answer.
+ */
+export const toKeep = <A>(
+  deps: Deps,
+  yard: Yard,
+  record: { readonly id: string; readonly text: string } | null,
+  entries: readonly CoinEntry[],
+  also: Effect.Effect<void, Lost | { readonly refused: A }>,
+  answer: (rev: number) => A,
+) =>
+  Effect.gen(function* (): Effect.fn.Return<Changed<A>> {
+    const text = FACTORY.encode(yard);
+    // A changed state's postcard is made anew as it is kept (`Held.post`), whatever was stored.
+    const held = yield* heldOf(deps, text, null, record?.id ?? null, record?.text ?? null);
+    if (held === null) return yield* Effect.die(new Error("A yard changed by the country does not read back"));
+    return { text, held, entries, also, answer };
+  });
 
-/** The yard's one transaction (see the module's header): `from`, the home moved from, if any. */
-const keepAll = (deps: Deps, keeping: Writing, claim: Claim, text: string, from: Claim | null) =>
-  deps.sql
-    .withTransaction(
-      Effect.gen(function* () {
-        yield* deps.lands.keep(text, keeping.at);
-        const claimed = yield* from === null ? deps.claims.keep(claim) : deps.claims.move(from.site, claim);
-        if (claimed !== "kept") return yield* new ClaimRefused({ why: claimed });
-        if (keeping.rev === null) yield* deps.coins.open(keeping.player, keeping.at);
-        return yield* writer(deps)(keeping);
-      }),
-    )
-    .pipe(Effect.catchTag("SqlError", Effect.die));
-
-const claimRefusal = (why: ClaimRefused["why"]): Refusal =>
+const claimRefusal = (why: "site_taken" | "has_home"): Refusal =>
   why === "site_taken"
     ? refused("site_taken", "Somebody has taken that site")
     : refused("has_home", "You have a home already");
 
 /**
- * A home on a site, kept (`keepAll`): the yard placed on the site's land, or a new one there; moved
- * from `from`, the player's home, if they have one. After it, the yard's watchers are told it
- * changed. A claim refused comes back as the page's refusal; `Lost` where the yard was written
- * meanwhile, for the take to be tried again.
+ * A home on a site, to keep (`toKeep`): the yard as the play service holds it placed on the site's
+ * land, or a new one there; moved from `from`, the player's home, if they have one, its cart routes'
+ * ends at home moved with it, each of the length given (`lengths`, `route-keeping.ts`'s `lengthsFor`).
+ * Its transaction keeps the land record, then the claim (or for a move lets the old one go and keeps
+ * the new), a claim its table refuses undoing it all and answered as the page's refusal; and for a
+ * player with no state yet opens their Coins, as any first state does.
  */
 export function keepHome(
   deps: Deps,
   playing: Playing,
-  read: Read,
-  made: { readonly box: SiteBox; readonly text: string; readonly landNs: bigint },
+  now: Now,
+  made: { readonly box: SiteBox; readonly text: string },
   from: Claim | null,
+  lengths: readonly number[] = [],
 ) {
-  return Effect.gen(function* (): Effect.fn.Return<Taking, Lost> {
+  return Effect.gen(function* (): Effect.fn.Return<Changed<Taking>, Lost> {
     const { box, text } = made;
     const player = playing.playerId;
-    const now = yield* Clock.currentTimeMillis;
+    const { at } = now;
     const id = landId(text);
     const land = landFromRecord(text, id);
     if (land === null) return yield* Effect.die(new Error(`The land of site ${box.site} does not read back`));
-    const placed = yield* yardOnLand(deps, read.yard, land, now);
-    if (Option.isNone(placed)) return refused("does_not_hold", "Your yard does not fit on that site");
-    const kept = FACTORY.encode(placed.value);
-    const played = GAMES.works;
-    // Read back with every land it names: the new one, and its outposts' own.
-    const held = yield* heldOf(deps, kept, read.stored?.postcard ?? null, id, text);
-    if (held === null) return yield* Effect.die(new Error(`The yard placed on site ${box.site} does not read back`));
-    const keeping = writingOf(playing, read.stored, kept, held, now);
-    const claim = claimOf(box, player, id, now, from === null ? null : now);
-    const clock = yield* Clock.Clock;
-    const began = clock.monotonicTimeNanosUnsafe();
-    const done = yield* Effect.result(keepAll(deps, keeping, claim, text, from));
-    const keepNs = clock.monotonicTimeNanosUnsafe() - began;
-    if (Result.isFailure(done)) {
-      if (done.failure instanceof Lost) return yield* done.failure;
-      return claimRefusal(done.failure.why);
-    }
-    const room = visitRoom(played.id, player);
-    if (deps.watchers.heard(room)) deps.watchers.tell(room, JSON.stringify({ t: "changed", rev: done.success.rev }));
-    yield* Effect.logInfo("country_home_taken").pipe(
-      Effect.annotateLogs({
-        player,
-        site: box.site,
-        from: from?.site ?? null,
-        land_ms: ms(made.landNs),
-        keep_ms: ms(keepNs),
-      }),
-    );
-    return { is: "taken", claim, rev: done.success.rev };
+    const placed = yield* yardOnLand(deps, now.yard, land, at, lengths);
+    if (Option.isNone(placed)) return { answer: refused("does_not_hold", "Your yard does not fit on that site") };
+    const claim = claimOf(box, player, id, at, from === null ? null : at);
+    const also = Effect.gen(function* () {
+      yield* deps.lands.keep(text, at);
+      const claimed = yield* from === null ? deps.claims.keep(claim) : deps.claims.move(from.site, claim);
+      if (claimed !== "kept") return yield* Effect.fail({ refused: claimRefusal(claimed) });
+      if (now.yard === null) yield* deps.coins.open(player, at);
+    });
+    const answer = (rev: number): Taking => ({ is: "taken", claim, rev });
+    return yield* toKeep<Taking>(deps, placed.value, { id, text }, [], also, answer);
   });
 }
+
+/** The yard as the play service holds it for a change (`Play.change`), brought to the job's moment: none yet (null), the `rev` it came from (0: not stored yet), its generation, and the moment. */
+export interface Now {
+  readonly yard: Yard | null;
+  readonly rev: number;
+  readonly born: number;
+  readonly at: number;
+}
+
+/**
+ * The one way a change of the country's reaches a player's yard (a home taken or moved, an outpost
+ * taken or given up, a route joined, a cart bought: `docs/COUNTRY.md` 8 and 10), tried once:
+ *
+ * 1. **checked on the yard as kept** (`before`): read, no tick of it run; what catching it up cannot
+ *    change (whose a site is, a dock not standing) is refused here, before any work;
+ * 2. **done as a job of its own in the yard's lane** (`Play.change`), in the one order of the page's
+ *    opens and batches: the play service brings the yard it holds to now as an open does (on its
+ *    catch-up workers, or in its slices with a turn of the thread between, so no tick runs here),
+ *    and hands it to `after`, which checks it again and changes it;
+ * 3. **kept by the play service** over the `rev` its copy came from, in one transaction with the
+ *    change's other parts (the claim, the record, the Coins), the copy left as what was kept.
+ *
+ * Nothing comes between the yard `after` is given and its keeping. Written meanwhile by another Leaf
+ * or a tool (`Lost`), the caller tries it all again from 1 (`retried`, `TRIES` times in all, then
+ * answers that the yard changed). A change never reaches back through the time gone: a cart bought
+ * after a night away carries nothing in the night.
+ */
+export const throughNow = <R, A>(
+  deps: Deps,
+  playing: Playing,
+  before: (kept: Read) => Effect.Effect<R | null>,
+  after: (now: Now) => Effect.Effect<Changed<A>, Lost>,
+) =>
+  Effect.gen(function* (): Effect.fn.Return<A | R | Unreadable, Lost> {
+    const kept = yield* yardOf(deps, playing.playerId);
+    if ("is" in kept) return kept;
+    const no = yield* before(kept);
+    if (no !== null) return no;
+    const done = yield* deps.play.change(playing, GAMES.works, (now) =>
+      Effect.gen(function* (): Effect.fn.Return<Changed<A | Unreadable>, Lost> {
+        const yard = now.text === null ? null : yield* decodeOn(deps, now.text);
+        if (now.text !== null && yard === null) return { answer: UNREADABLE };
+        return yield* after({ yard, rev: now.rev ?? 0, born: now.born, at: now.at });
+      }),
+    );
+    return done.status === "unreadable" ? UNREADABLE : done.answer;
+  });
+
+/** How many times a change is tried in all while its yard is written under it (`Lost`). */
+export const TRIES = 3;
+
+/** A change through `throughNow` tried again from its first step while its yard is written under it, `TRIES` times in all, then answered `changed`. */
+export const retried = <A>(once: Effect.Effect<A, Lost>, changed: A) =>
+  once.pipe(
+    Effect.retry({ while: (e) => e instanceof Lost, schedule: Schedule.recurs(TRIES - 1) }),
+    Effect.catchTag("Lost", () => Effect.succeed(changed)),
+  );
 
 /** The player's yard as stored, read on the land record it names (`LandRecords`): none yet, the yard, or one that does not read. */
 export const yardOf = (deps: Deps, player: PlayerId) =>
   Effect.gen(function* (): Effect.fn.Return<Read | Unreadable> {
     const found = yield* deps.store.read(player, GAMES.works.id);
     if (Option.isNone(found)) return { yard: null, stored: null };
-    const named = yield* deps.lands.named(landsNamed(found.value.state));
+    const yard = yield* decodeOn(deps, found.value.state);
+    return yard === null ? UNREADABLE : { yard, stored: found.value };
+  });
+
+/** A state's text read on the land records it names (`LandRecords`): the yard, or null for one that does not read. */
+const decodeOn = (deps: Deps, text: string) =>
+  Effect.gen(function* () {
+    const named = yield* deps.lands.named(landsNamed(text));
     const lands = new Map<string, Land>();
     for (const [id, body] of "records" in named ? named.records : []) {
       const land = landFromRecord(body, id);
       if (land) lands.set(id, land);
     }
-    const yard = FACTORY.decode(found.value.state, lands);
-    return yard === null ? UNREADABLE : { yard, stored: found.value };
+    return FACTORY.decode(text, lands);
   });

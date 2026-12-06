@@ -308,7 +308,7 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
       playing,
       credits,
       Sittings.layer.pipe(Layer.provideMerge(CallMembers.layer)),
-      Homes.layer.pipe(Layer.provide(CountryRoom.layer)),
+      Homes.layer.pipe(Layer.provide(CountryRoom.layer), Layer.provide(playing)),
       Stills.layer,
     ).pipe(Layer.provideMerge(between.pipe(Layer.provideMerge(stores)))),
     live,

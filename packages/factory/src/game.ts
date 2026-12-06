@@ -21,6 +21,7 @@ import { yardAt } from "./outposts.ts";
 import { shortOf, writeCommand } from "./page.ts";
 import { capstonesMade, postcard } from "./postcard.ts";
 import { unnamed } from "./printname.ts";
+import { endedRoutes } from "./routes.ts";
 import { GOALS, isNode, locked, MILLI } from "./tables.ts";
 import { step } from "./tick.ts";
 import { drain, type News, type Standing, type Yard } from "./yard.ts";
@@ -163,6 +164,8 @@ export function play(y: Yard, c: Command, purse = Infinity): Done<Yard, News> | 
   if (at === null) return { refused: COMMANDS[c.do].refused ?? LOCKED, why: "There is no such yard" };
   const did = act(at, c, purse + Math.floor(y.till / MILLI), c.id ?? "");
   if ("refused" in did) return did;
+  // A dock taken up ends its route (`routes.ts`).
+  if (y.routes.length > 0) endedRoutes(y);
   y.seen = here(y);
   y.rev++;
   return { state: y, notes: drain(y), coins: did.coins, log: [...did.log, ...told(y)] };

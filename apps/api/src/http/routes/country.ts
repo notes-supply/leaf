@@ -9,9 +9,10 @@ import { HttpServerRequest, HttpServerResponse } from "effect/http";
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api";
 
 import { CurrentIdentity, LeafApi } from "../../api/api.ts";
-import { CountryMissing, HomeRefused, Invalid, OutpostRefused } from "../../api/errors.ts";
+import { CountryMissing, HomeRefused, Invalid, OutpostRefused, RouteRefused } from "../../api/errors.ts";
 import { type Coming, Homes, type Moving } from "../../country/homes.ts";
 import type { OutpostRefusal } from "../../country/outpost-keeping.ts";
+import type { Ends } from "../../country/route-keeping.ts";
 import { type Still, Stills, STILLS_AT_ONCE, TAG } from "../../country/stills.ts";
 import { GAMES } from "../../play/games.ts";
 import { playingOf, unreadable } from "./shared.ts";
@@ -87,9 +88,47 @@ export const GameCountryHandlers = HttpApiBuilder.group(LeafApi, "gameCountry", 
       )
       .handle("outposts", ({ params }) => outpostsOf(homes, params.town))
       .handle("takeOutpost", ({ payload }) => outpostTaken(homes, payload.site))
-      .handle("giveUpOutpost", ({ params }) => outpostGiven(homes, params.site));
+      .handle("giveUpOutpost", ({ params }) => outpostGiven(homes, params.site))
+      .handle("joinRoute", ({ payload }) => routeJoined(homes, payload))
+      .handle("buyCart", ({ params }) => cartBought(homes, params.route));
   }),
 );
+
+/** A route joined between two docks of the player's yards (`route-keeping.ts`). */
+const routeJoined = (homes: Homes["Service"], ends: Ends) =>
+  Effect.gen(function* () {
+    const joined = yield* homes.joinRoute(playingOf(yield* CurrentIdentity), ends);
+    switch (joined.is) {
+      case "shut":
+        return yield* shut;
+      case "unreadable":
+        return yield* unreadable;
+      case "coming":
+        return coming(joined);
+      case "refused":
+        return yield* new RouteRefused({ code: joined.code, message: joined.message });
+      case "joined":
+        return { route: joined.route, length: joined.length, rev: joined.rev };
+    }
+  });
+
+/** A route bought another cart. */
+const cartBought = (homes: Homes["Service"], routeText: string) =>
+  Effect.gen(function* () {
+    if (!/^(0|[1-9]\d{0,3})$/.test(routeText))
+      return yield* new RouteRefused({ code: "no_such_route", message: "There is no such route" });
+    const bought = yield* homes.buyCart(playingOf(yield* CurrentIdentity), Number(routeText));
+    switch (bought.is) {
+      case "shut":
+        return yield* shut;
+      case "unreadable":
+        return yield* unreadable;
+      case "refused":
+        return yield* new RouteRefused({ code: bought.code, message: bought.message });
+      case "bought":
+        return { carts: bought.carts, rev: bought.rev };
+    }
+  });
 
 /** An outpost refused as the page is told it: no such site `404`, else `409` with its code. */
 const outpostNo = (no: OutpostRefusal) =>

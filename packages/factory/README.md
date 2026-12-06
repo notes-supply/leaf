@@ -169,6 +169,23 @@ commission of its tier is done (`OUTPOST_TIERS`: 4, 6, 8), and is refused with a
 it, for no Coins back. Leaf does both in the yard's one transaction with the claim
 (`apps/api/src/country/outpost-keeping.ts`).
 
+**Routes and carts** (`routes.ts`): a route joins a loading dock (`kinds/loading.ts`) in one of a
+player's yards to a cart dock (`kinds/cartdock.ts`) in another (both open only while the player holds
+an outpost, `withDocks`), its length in road tiles given by
+Leaf when it is made (`joinDocks`). The player's routes are the home's (`Yard.routes`, `SHARED`), and
+their carts move after every yard's tick (`moveCarts`), on a timetable: cart `c` of `n` leaves the
+loading dock at `since + c × round / n` each round trip of `2 × oneWay` ticks, so where each is is
+a pure function of the route and the clock (`cartAt`). Leaving empty, a cart takes what waits at
+the loading dock, up to `CART_HOLDS` (200), and the dock wakes what waited to hand into it
+(`roomAt`); arriving, the cart whose load was taken first of those aboard (`ORDER`, a ring of cart
+numbers) gives the cart dock all it has room for (200) and keeps the rest; a cart still carrying a
+load takes nothing more, and gives nothing while an earlier load is aboard another. A home placed
+on another land takes its routes with it (`placeOn`'s `lengths`). Every queue is a ring made with the route
+(`kinds/rings.ts`, which the docks share), so a tick moves things and makes nothing, and the order
+things came in is kept to the cart dock's belt. Taking up a dock ends its route (`endedRoutes`).
+More carts cost Coins (`buyCart`, `cartPrice`), and a player has at most four routes for each
+outpost (`ROUTES_EACH`). A state with routes is kept as version 22 (`ROUTES`).
+
 The yards tick together on the home's clock (`step`): the clock moves once, then the home does its
 tick, then each outpost in the order it was taken, so a state is the same whoever runs it. A state
 of one yard ticks as it always has. Catching up is cut into slices as before: a slice is whole

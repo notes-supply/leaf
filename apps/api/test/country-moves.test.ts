@@ -54,10 +54,12 @@ describe("moving a home", () => {
     const l = leafWith();
     await keep(l.leaf, alice, staged("mid"));
     await keep(l.leaf, bob, staged("mid"));
-    expect((await take(l, "alice", A.n))[0]).toBe(200);
+    const [took, taken] = await take(l, "alice", A.n);
+    expect(took).toBe(200);
     const first = await landOf(l, alice);
     const [status, moved] = await take(l, "alice", B.n);
-    expect([status, moved]).toEqual([200, expect.objectContaining({ site: B.n, rev: 3 })]);
+    // A move is one write of the play service's, the yard brought to now and moved together.
+    expect([status, moved]).toEqual([200, expect.objectContaining({ site: B.n, rev: Number(taken["rev"]) + 1 })]);
     expect(await landOf(l, alice)).toBe(String(moved["land"]));
     expect((await take(l, "bob", A.n))[0]).toBe(200);
     expect(await owners(l)).toEqual({ [A.n]: bob, [B.n]: alice });

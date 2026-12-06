@@ -1,5 +1,6 @@
 /**
- * The rules' budgets that are times: held here, in the pins (`bun run pins`), which CI runs on a
+ * The rules' budgets that are times (the tick of a big yard, and of four large yards with routes
+ * between them; a name's cleaning): held here, in the pins (`bun run pins`), which CI runs on a
  * machine of its own when the rules change (`rules` in `.github/workflows/ci.yml`), and not in the
  * unit tests, which count work and run beside whatever else a machine is doing.
  */
@@ -7,6 +8,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
 import { gen, MAKING_MS, running } from "./big-yard.ts";
+import { together, withRoutes } from "./four-yards.ts";
 
 beforeAll(() => void gen(), MAKING_MS);
 
@@ -42,6 +44,20 @@ describe("time", () => {
     console.log(
       `the median tick ${median.toFixed(2)} ms, the beat ${beat.toFixed(3)} ms once in 200 ticks; the first after a change ${changed.toFixed(2)} ms, after power may have moved ${repowered.toFixed(2)} ms`,
     );
+  });
+
+  test("the median tick of four large yards with twelve routes and 240 carts takes under 2 ms", () => {
+    // As the unit test has them (`outposts-scale.test.ts`), which counts their work.
+    const y = withRoutes(together());
+    const times: number[] = [];
+    for (let k = 0; k < 201; k++) {
+      const t = Bun.nanoseconds();
+      F.step(y);
+      times.push((Bun.nanoseconds() - t) / 1e6);
+    }
+    const median = times.toSorted((p, q) => p - q)[100] ?? Infinity;
+    console.log(`four large yards with twelve routes: the median tick ${median.toFixed(3)} ms`);
+    expect(median).toBeLessThan(2);
   });
 
   test("a name of ten thousand characters is cleaned in under half a second", () => {

@@ -28,7 +28,7 @@ import type { Land } from "./land.ts";
 import { emptyPlace, SHARED, type YardPlace } from "./newyard.ts";
 import { REASON } from "./reasons.ts";
 import { HOUSE, MILLI, NONE } from "./tables.ts";
-import { place, type Yard } from "./yard.ts";
+import { openFor, place, type Yard } from "./yard.ts";
 
 /** What the first outpost costs, in Coins; each next costs `OUTPOST_RISE` times the last. */
 export const OUTPOST_FIRST = 50_000;
@@ -64,6 +64,8 @@ export function outpostOf(home: Yard, own: Omit<YardPlace, "home" | "outposts">)
   // The player's fields are the prototype's (`OUTPOST`): `own` brings only its place.
   const outpost: Yard = Object.assign(Object.create(OUTPOST), own, { home, outposts: [] });
   home.outposts.push(outpost);
+  // With an outpost come the docks a cart route joins (`openFor`).
+  home.open = openFor(home, home.outposts.length);
   return outpost;
 }
 
@@ -140,6 +142,7 @@ export function giveUpOutpost(home: Yard, site: number): string | null {
     home.outposts.findIndex((o) => o.site === site),
     1,
   );
+  home.open = openFor(home, home.outposts.length);
   home.history = [];
   home.rev++;
   return null;

@@ -9,7 +9,7 @@ import {
   MOST_FLUSHED,
   type PlayerId,
 } from "@sequoia-leaf/core";
-import { Cause, Clock, Context, Deferred, Effect, Exit, Fiber, Latch, Layer, Metric, Option, Schema } from "effect";
+import { Cause, Clock, Context, Deferred, Effect, Exit, Fiber, Layer, Metric, Option, Schema } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { SqlClient } from "effect/sql";
 
@@ -18,14 +18,15 @@ import { AppConfig } from "../config.ts";
 import { Ledger } from "../ledger/store.ts";
 import { Watchers } from "../live/watchers.ts";
 import { type CommandOutcome, playCommands } from "../metrics.ts";
+import { budget } from "./budget.ts";
 import { catchupDropped, CatchupWorkers } from "./catchup.ts";
+import { type Change, type ChangeAnswer, changing, fromLine } from "./change.ts";
 import { type CoinEntry, coinKey, Coins, payable } from "./coins.ts";
 import { Copies } from "./copies.ts";
 import { type Attempt, ctxOf, type Given, type Played, toRoom, unread } from "./games.ts";
 import { type Keeping, keptPieces } from "./kept.ts";
 import { LandRecords } from "./lands.ts";
 import {
-  type Ask,
   type Copy,
   failedAway,
   type Job,
@@ -40,7 +41,6 @@ import {
   whose,
 } from "./lanes.ts";
 import { PlayPace } from "./pace.ts";
-import { nextSlice, TEND_WAITS } from "./slices.ts";
 import { PlayStore, type StoredAt } from "./store.ts";
 import { left, rests, type TendAsked } from "./tending.ts";
 import { type Lost, NOTHING_DONE, type Taken, writer } from "./write.ts";
@@ -49,13 +49,7 @@ import { type Lost, NOTHING_DONE, type Taken, writer } from "./write.ts";
 const ALLOWANCES_KEPT = 1000;
 /** How often a page saying its copy was not Leaf's state is logged, for a player and a game: once a minute. */
 const DIFFERENCES = { rate: 1 / 60, burst: 1 } as const;
-/**
- * How long one slice of running states on lasts, in nanoseconds; between two, the thread takes one
- * turn, so that whatever waits for it (a request, a room's tick, a timer) goes first. One slice runs
- * at a time for every state and every job together. Live's rooms answer every 16 ms, and a slice
- * can hold up each step of a move on its way: 2 ms keeps them as they are.
- */
-export const SLICE_NS = 2_000_000n;
+export { SLICE_NS } from "./budget.ts";
 /** How many times in all a job is done, each from what is stored, when what is stored moves on under it. */
 const TRIES = 3;
 /**
@@ -203,15 +197,15 @@ function sentOf(played: Played, commands: readonly unknown[]): readonly Sent[] |
  * what it did (`did`); for any other, that it changed what a visitor is shown (`changed`). With
  * nobody there, nothing is made for them.
  *
- * Everything asked of one player's state in one game (an open, a visit, a batch, Leaf's own tend)
- * is a job in that state's lane (`Lane`), which holds at most one copy of it in memory (`Copy`).
+ * Everything asked of one player's state in one game (an open, a visit, a batch, Leaf's own tend, a
+ * change from outside the game's commands: `change.ts`) is a job in that state's lane (`Lane`), which holds at most one copy of it in memory (`Copy`).
  * A job takes its place in the lane's line as it arrives, with the moment it arrived, before
  * anything is waited for; the lane does them one at a time in that order. Doing one: the copy is
  * read from what is stored if there is none or the stored `rev` is no longer its own, run on to the
  * job's moment (a slice at a time, for a game that tends its states), and shown; or each of a
  * batch's commands is done to it in order, once it is run on to where the command is done, and
  * weighed against the balances as they stood before; and then a transaction checks and writes: the
- * stored `rev` first, then those balances, then what the batch did. The copy is written by a batch,
+ * stored `rev` first, then those balances, then what the batch did. The copy is written by a batch or a change,
  * and whenever a job leaves the line empty with the copy unsaved or its postcard not the one stored,
  * as a batch of no commands; nothing else writes it. What is stored having moved on (`Lost`),
  * nothing is written, and the job is done again from it, `TRIES` times in all. Anything going wrong drops the copy. A batch is done whatever
@@ -242,6 +236,8 @@ export class Play extends Context.Service<
     readonly visit: (player: PlayerId, played: Played, caller: Playing) => Effect.Effect<Visiting>;
     /** Puts a tend in the line of each of these games' states due one, and is done; what it gives back waits for them. */
     readonly tend: (games: readonly Played[]) => Effect.Effect<Effect.Effect<void>>;
+    /** A change from outside the game's commands, as a job of its own in the state's lane (`change.ts`). */
+    readonly change: <A>(playing: Playing, played: Played, change: Change<A>) => Effect.Effect<ChangeAnswer<A>, Lost>;
   }
 >()("leaf/Play") {
   static readonly layer = Layer.effect(
@@ -273,54 +269,10 @@ export class Play extends Context.Service<
       // The copies of states whose lanes have let go, by `keyOf`, for each state's next job.
       const copies = new Copies<Copy>(HELD_TEXT_BYTES);
 
-      // The one budget: the slices asked for, and how many players' slices a waiting tend has let go.
-      const asks: Ask[] = [];
-      const asked = yield* Latch.make(false);
       const nanos = () => clock.monotonicTimeNanosUnsafe();
-      let waited = 0;
-      /** The slice to run next, taken from those asked for (`nextSlice`). */
-      const nextAsk = () => {
-        const weighing = asks.map(whose).map(weighed);
-        const turn = nextSlice(weighing, waited, TEND_WAITS);
-        if (turn === null) return undefined;
-        waited = turn.waited;
-        return asks.splice(turn.index, 1)[0];
-      };
-      yield* Effect.forkIn(
-        Effect.gen(function* () {
-          for (;;) {
-            yield* asked.await;
-            const ask = nextAsk();
-            if (ask === undefined) {
-              asked.closeUnsafe();
-              continue;
-            }
-            const began = nanos();
-            ask.job.waited += began - ask.asked;
-            const ran = yield* Effect.exit(Effect.sync(() => ask.work(() => nanos() - began < SLICE_NS)));
-            ask.job.simulated += nanos() - began;
-            Deferred.doneUnsafe(ask.done, ran);
-            // One turn of the thread: whatever waits for it runs before the next slice; with nothing
-            // waiting, the next comes at once.
-            yield* Effect.yieldNow;
-          }
-        }),
-        scope,
-      );
+      // The one budget of slices (`budget.ts`): how a job asks for one.
+      const slice = yield* budget(nanos, scope);
       const { inSqlite, coded } = jobTimes(nanos);
-      /**
-       * Runs `work` for a job when its slice comes, and says what it said: whether there is further
-       * to go. The job goes on in a turn of its own: the slice's end wakes it at once, inside the turn
-       * the slice ran in (Effect resumes a fiber where its wait is ended), which would otherwise hold
-       * the thread for the slice and all the job does next.
-       */
-      const slice = (job: Job, work: (more: () => boolean) => boolean) =>
-        Effect.suspend(() => {
-          const done = Deferred.makeUnsafe<boolean>();
-          asks.push({ job, asked: nanos(), work, done });
-          asked.openUnsafe();
-          return Deferred.await(done).pipe(Effect.tap(() => Effect.yieldNow));
-        });
 
       /**
        * The lane's copy for a job at `at`: the one it holds while the stored `rev` is its own, or
@@ -686,6 +638,18 @@ export class Play extends Context.Service<
               ),
         ).pipe(Effect.as(() => {}));
 
+      // What a change's job (`change.ts`) works with: a visitor told what they are shown changed.
+      const told = (of: Played, player: PlayerId, rev: number) => {
+        const room = of.room(player);
+        if (room !== null && watchers.heard(room)) watchers.tell(room, JSON.stringify({ t: "changed", rev }));
+      };
+      const means = {
+        brought,
+        given: (p: PlayerId, at: number) => store.given(p, false, at),
+        write,
+        coded,
+        tell: told,
+      };
       return Play.of({
         open: (playing, played, differs) =>
           ask("open", playing.playerId, played, (job) =>
@@ -775,6 +739,8 @@ export class Play extends Context.Service<
               }),
             );
           }),
+        change: (playing, played, change) =>
+          Effect.flatMap(ask("change", playing.playerId, played, changing(means, playing, change)), fromLine),
         tend: (games) =>
           Effect.gen(function* () {
             const began = yield* Clock.currentTimeMillis;

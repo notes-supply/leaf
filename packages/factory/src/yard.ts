@@ -7,8 +7,10 @@
  *
  * The yard keeps no purse: what it earns gathers in `till` until a command pays it in.
  */
+import { withDocks } from "./docks.ts";
 import type { Land } from "./land.ts";
 import type { Launches } from "./launches.ts";
+import type { Route } from "./routes.ts";
 import { FACING, layOver, pieceOf } from "./sizes.ts";
 import {
   type Goal,
@@ -364,6 +366,8 @@ export interface Yard {
    * or checked: a yard read afresh is another yard, and starts again.
    */
   rev: number;
+  /** The player's routes between their yards, each with its carts and what they carry (`routes.ts`). */
+  routes: Route[];
   /** The outpost this yard is, by its site's number; null for the home (`outposts.ts`). */
   readonly site: number | null;
   /** An outpost's home, whose clock, Coins, goals, board, blueprints and history are its own too; null for the home. */
@@ -407,15 +411,23 @@ export function reserve(y: Yard, holderRows: number, tunnelRows: number): void {
 }
 
 /**
+ * What is open to a player with so many outposts: what the goals done open, with the docks of cart
+ * routes while they hold an outpost (`withDocks`), and each track of endless research raising its
+ * number (`tracks.ts`). The one way it is worked out, for `reopen` and as an outpost is taken or given up.
+ */
+export const openFor = (y: Yard, outposts: number): Open =>
+  raisedBy(withDocks(openOf(y.done), outposts), y.launches.levels);
+
+/**
  * Works out again what is open, from the goals done. The depot's power, how far power reaches, how
  * much a crate holds and what a machine may make may have changed with it, so power and the plumbing
- * are worked out again when next read (`changed`).
+ * are worked out again when next read (`changed`). `outposts`, the player's outposts, opens the docks of
+ * cart routes (`withDocks`); a state being read gives its record's count before they are read.
  */
-export function reopen(y: Yard): void {
-  // What the goals done open, and each track of endless research raising its number (`tracks.ts`).
-  y.open = raisedBy(openOf(y.done), y.launches.levels);
-  // What is open is the player's: every one of their yards works its power and plumbing out again.
+export function reopen(y: Yard, outposts = (y.home ?? y).outposts.length): void {
   const home = y.home ?? y;
+  y.open = openFor(y, outposts);
+  // What is open is the player's: every one of their yards works its power and plumbing out again.
   for (const p of [home, ...home.outposts]) {
     p.powered = false;
     changed(p);

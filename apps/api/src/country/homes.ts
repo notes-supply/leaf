@@ -20,7 +20,7 @@
 import { OPEN_TOWNS } from "@sequoia-leaf/country";
 import { LAND, reachedPlots, type Yard } from "@sequoia-leaf/factory";
 import { readParcelId } from "@sequoia-leaf/land";
-import { Clock, Context, Effect, Layer, Option, Schedule, Semaphore } from "effect";
+import { Clock, Context, Effect, Layer, Option, Semaphore } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { SqlClient } from "effect/sql";
 
@@ -28,27 +28,33 @@ import { PlayerNames } from "../game/names.ts";
 import { Ledger } from "../ledger/store.ts";
 import { CountryRoom } from "../live/country.ts";
 import { Watchers } from "../live/watchers.ts";
+import type { Changed } from "../play/change.ts";
 import { Coins } from "../play/coins.ts";
 import { keptPieces } from "../play/kept.ts";
 import { LandRecords } from "../play/lands.ts";
-import type { Playing } from "../play/service.ts";
+import { Play, type Playing } from "../play/service.ts";
 import { PlayStore } from "../play/store.ts";
-import { Lost } from "../play/write.ts";
+import type { Lost } from "../play/write.ts";
 import { type Claim, Claims } from "./claims.ts";
 import {
   type Coming,
   type Deps,
   keepHome,
+  type Now,
   type Read,
   type Refusal,
   refused,
+  retried,
   type Shut,
   type Taking,
+  throughNow,
   type Unreadable,
   yardOf,
 } from "./home-keeping.ts";
 import { markClaims } from "./marks.ts";
 import { type GivingUp, type OutpostChoices, outpostsOn, type OutpostTaking } from "./outpost-keeping.ts";
+import { type Buying, type Ends, type Joining, lengthsFor, routesOn } from "./route-keeping.ts";
+import { routesOf } from "./route-marks.ts";
 import type { SiteBox } from "./site-work.ts";
 import { type Asked, CountrySites, type Sites } from "./sites.ts";
 
@@ -58,8 +64,6 @@ export type { Coming, Refusal, Shut, Taking } from "./home-keeping.ts";
 export const SECONDS_UNDER = 20;
 /** How long after moving a home a player must wait to move it again. */
 export const MOVE_EVERY = 24 * 60 * 60_000;
-/** How many times a take is tried, its yard having been written meanwhile. */
-const TRIES = 3;
 
 const SHUT: Shut = { is: "shut" };
 
@@ -161,6 +165,10 @@ export class Homes extends Context.Service<
     readonly takeOutpost: (playing: Playing, site: number) => Effect.Effect<OutpostTaking>;
     /** Gives up the player's outpost on a site, while nothing stands on it but its house. */
     readonly giveUpOutpost: (playing: Playing, site: number) => Effect.Effect<GivingUp>;
+    /** Joins a loading dock to a cart dock in another of the player's yards by a route (`route-keeping.ts`). */
+    readonly joinRoute: (playing: Playing, ends: Ends) => Effect.Effect<Joining>;
+    /** Buys one of the player's routes another cart. */
+    readonly buyCart: (playing: Playing, route: number) => Effect.Effect<Buying>;
   }
 >()("leaf/Homes") {
   static readonly layer = Layer.effect(
@@ -179,6 +187,7 @@ export class Homes extends Context.Service<
         room: yield* CountryRoom,
         watchers: yield* Watchers,
         random: yield* SecureRandom.SecureRandom,
+        play: yield* Play,
       };
       const marked = new Map<number, string>();
       // One refresh at a time, each reading the claims as it begins: one held up asking Mojang for a
@@ -189,7 +198,7 @@ export class Homes extends Context.Service<
           if (sites === null) return { put: 0, dropped: 0 };
           const claims = yield* deps.claims.all;
           const names = yield* deps.names.of([...new Set(claims.map((c) => c.playerId))]);
-          return markClaims(deps.room, claims, names, marked);
+          return markClaims(deps.room, claims, names, marked, yield* routesOf(deps.store, claims));
         }),
       );
       // Loaded into the room as Leaf starts, and again after each home taken or moved: on a fiber of
@@ -199,6 +208,7 @@ export class Homes extends Context.Service<
       yield* markSoon;
       const homes = sites === null ? null : homesOn(sites, deps, markSoon);
       const outposts = sites === null ? null : outpostsOn(sites, deps, markSoon);
+      const routes = sites === null ? null : routesOn({ sites, deps, markSoon });
       return Homes.of({
         choices: (playing, town) => (homes === null ? Effect.succeed(SHUT) : homes.choices(playing, town)),
         take: (playing, site) => (homes === null ? Effect.succeed(SHUT) : homes.take(playing, site)),
@@ -208,6 +218,8 @@ export class Homes extends Context.Service<
         outposts: (playing, town) => (outposts === null ? Effect.succeed(SHUT) : outposts.choices(playing, town)),
         takeOutpost: (playing, site) => (outposts === null ? Effect.succeed(SHUT) : outposts.take(playing, site)),
         giveUpOutpost: (playing, site) => (outposts === null ? Effect.succeed(SHUT) : outposts.giveUp(playing, site)),
+        joinRoute: (playing, ends) => (routes === null ? Effect.succeed(SHUT) : routes.join(playing, ends)),
+        buyCart: (playing, route) => (routes === null ? Effect.succeed(SHUT) : routes.buyCart(playing, route)),
       });
     }),
   );
@@ -280,16 +292,23 @@ function homesOn(sites: Sites, deps: Deps, markSoon: Effect.Effect<void>) {
     });
 
   const take = (playing: Playing, site: number) =>
-    takeOnce(playing, site).pipe(
-      Effect.retry({ while: (e) => e instanceof Lost, schedule: Schedule.recurs(TRIES - 1) }),
-      Effect.catchTag("Lost", () =>
-        Effect.succeed(refused("site_taken", "Your yard changed as the site was taken. Try again")),
-      ),
-      Effect.tap((taking) => (taking.is === "taken" ? markSoon : Effect.void)),
-    );
+    Effect.gen(function* () {
+      const began = yield* Clock.currentTimeMillis;
+      const taking = yield* retried(
+        takeOnce(playing, site),
+        refused("site_taken", "Your yard changed as the site was taken. Try again"),
+      );
+      if (taking.is !== "taken") return taking;
+      yield* markSoon;
+      const took = (yield* Clock.currentTimeMillis) - began;
+      yield* Effect.logInfo("country_home_taken").pipe(
+        Effect.annotateLogs({ player: playing.playerId, site, moved: taking.claim.movedAt !== null, took_ms: took }),
+      );
+      return taking;
+    });
 
   /** Why a player may not take this site now, as a home or a move; or nothing. */
-  const refusalOf = (home: Claim | null, read: Read, site: number) =>
+  const refusalOf = (home: Claim | null, read: { readonly yard: Yard | null }, site: number) =>
     Effect.gen(function* (): Effect.fn.Return<Refusal | null> {
       if (home?.site === site) return refused("site_taken", "That site is your home already");
       if (home !== null) {
@@ -301,28 +320,35 @@ function homesOn(sites: Sites, deps: Deps, markSoon: Effect.Effect<void>) {
       return null;
     });
 
-  /** A take or a move, tried once: refused, coming, or kept (`keepHome`); `Lost` where the yard was written meanwhile. */
+  /** Whose the site is and whether the player may move now: refused before any work (`throughNow`'s first step). */
+  const takeable = (playing: Playing, site: number) => (kept: Read) =>
+    Effect.flatMap(claims.homeOf(playing.playerId), (home) => refusalOf(Option.getOrNull(home), kept, site));
+
+  /** A take or a move, tried once through `throughNow`: refused, coming, or kept (`keepHome`); `Lost` where the yard was written meanwhile. */
   const takeOnce = (playing: Playing, site: number) =>
-    Effect.gen(function* (): Effect.fn.Return<Taking, Lost> {
-      const read = yield* yardOf(deps, playing.playerId);
-      if ("is" in read) return read;
+    throughNow(deps, playing, takeable(playing, site), takeNow(playing, site));
+
+  /** A take or a move on the yard brought to now: checked again, its land made, kept with its claim. */
+  const takeNow = (playing: Playing, site: number) => (now: Now) =>
+    Effect.gen(function* (): Effect.fn.Return<Changed<Taking>, Lost> {
       const home = Option.getOrNull(yield* claims.homeOf(playing.playerId));
-      const no = yield* refusalOf(home, read, site);
-      if (no !== null) return no;
-      const reached = read.yard === null ? [] : reachedPlots(read.yard);
+      const no = yield* refusalOf(home, now, site);
+      if (no !== null) return { answer: no };
+      const reached = now.yard === null ? [] : reachedPlots(now.yard);
       const offer = yield* offered(reached, home?.site ?? null);
-      if (offer.is === "coming") return offer;
+      if (offer.is === "coming") return { answer: offer };
       const second = offer.value.seconds.some((c) => c.site === site);
       // A second-kind site the yard is not offered is refused before its land is made.
-      if (readParcelId(site).kind === "second" && !second) return notOffered;
-      const clock = yield* Clock.Clock;
-      const began = clock.monotonicTimeNanosUnsafe();
+      if (readParcelId(site).kind === "second" && !second) return { answer: notOffered };
       const made = yield* sites.land(site, reached);
-      const landNs = clock.monotonicTimeNanosUnsafe() - began;
-      if ("coming" in made) return { is: "coming", seconds: made.coming };
-      if ("refused" in made) return refusedSite(made.refused, second);
-      if ("holdsNot" in made) return refused("does_not_hold", `${plotName(made.holdsNot)} does not fit on that site`);
-      return yield* keepHome(deps, playing, read, { box: made.box, text: made.text, landNs }, home);
+      if ("coming" in made) return { answer: { is: "coming", seconds: made.coming } };
+      if ("refused" in made) return { answer: refusedSite(made.refused, second) };
+      if ("holdsNot" in made)
+        return { answer: refused("does_not_hold", `${plotName(made.holdsNot)} does not fit on that site`) };
+      // A move takes the player's cart routes with it: each end at home measured anew from the plan.
+      const routes = yield* lengthsFor(sites, now.yard, site);
+      if (!("lengths" in routes)) return { answer: routes };
+      return yield* keepHome(deps, playing, now, { box: made.box, text: made.text }, home, routes.lengths);
     });
 
   /** The claims of a town, each with its owner's name. */

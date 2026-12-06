@@ -12,6 +12,7 @@ import * as F from "@sequoia-leaf/factory";
 import { Effect } from "effect";
 
 import { Coins, WELCOME_COINS } from "../src/play/coins.ts";
+import type { Play } from "../src/play/service.ts";
 import { alice, bob, carol, countryLeaves, jsonOf, keep } from "./country-leaf.ts";
 import { A, B, C, OUTPOST, testSites } from "./country-sites.ts";
 
@@ -117,20 +118,28 @@ describe("taking an outpost", () => {
   });
 
   it("asked twice at once for a free site, takes it once and answers both as taken", async () => {
-    // Both takes held where the site's land is made, until both have read the site free.
-    let arrived = 0;
+    // Both takes read the site free and wait in the yard's line at once, the first held where the
+    // site's land is made until the second has asked: the second is done on what the first kept.
+    let asked = 0;
     const both = Promise.withResolvers<void>();
-    const barrier = Effect.promise(() => {
-      arrived += 1;
-      if (arrived === 2) both.resolve();
-      return both.promise;
+    const playing = (real: Play["Service"]): Play["Service"] => ({
+      ...real,
+      change: (who, played, change) =>
+        Effect.andThen(
+          Effect.sync(() => (asked += 1) === 2 && both.resolve()),
+          real.change(who, played, change),
+        ),
     });
     const sites = () =>
       Effect.map(testSites(), (s) => ({
         ...s,
-        outpostLand: (site: number) => Effect.andThen(barrier, s.outpostLand(site)),
+        outpostLand: (site: number) =>
+          Effect.andThen(
+            Effect.promise(() => both.promise),
+            s.outpostLand(site),
+          ),
       }));
-    const l = leafWith(true, ":memory:", undefined, { sites });
+    const l = leafWith(true, ":memory:", undefined, { sites, playing });
     await homed(l, "alice", alice, A.n);
     const takes = await Promise.all([take(l, "alice"), take(l, "alice")]);
     const answers = await Promise.all(takes.map(async (r) => [r.status, (await jsonOf(r))["site"]]));

@@ -154,9 +154,15 @@ export const Stores = Layer.mergeAll(
  * machine's dice and its processes), the play service and the credit sync on the stores, and the live rooms, which the routes serve and
  * the server's farewell closes, and which write who is in them into the stores' presence and visits.
  */
+/**
+ * The play service: the games' states caught up on workers, off the thread that serves
+ * (`LEAF_PLAY_WORKERS`). One layer, built once, which Homes asks too: a country change to a yard has the
+ * play service bring it to now first (`throughNow`).
+ */
+const Playing = Play.layer.pipe(Layer.provide(Catchup));
+
 export const Services = Layer.mergeAll(
-  // The games' states caught up on workers, off the thread that serves (`LEAF_PLAY_WORKERS`).
-  Play.layer.pipe(Layer.provide(Catchup)),
+  Playing,
   // The sittings ask Discord who is in a call before seating anyone at a call's sitting.
   Sittings.layer,
   Credits.layer,
@@ -164,7 +170,7 @@ export const Services = Layer.mergeAll(
   // What the bot is asked on Discord: `/leaf`, and the Leaf role's buttons.
   Interactions.layer,
   // Homes in the country, while it is open: the choices, the takes, the claims and their marks.
-  Homes.layer,
+  Homes.layer.pipe(Layer.provide(Playing)),
   // The stills of yards in the country, for pages to draw neighbours' yards frozen.
   Stills.layer,
 ).pipe(

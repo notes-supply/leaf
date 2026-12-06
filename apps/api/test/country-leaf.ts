@@ -42,7 +42,8 @@ export function countryLeaves() {
     countryOpen = true,
     databasePath = ":memory:",
     mojang?: Mojang["Service"],
-    more: Pick<Fakes, "playing" | "sites"> = {},
+    more: Pick<Fakes, "playing" | "sites" | "catchup" | "play"> = {},
+    workers = 0,
   ) {
     const clock = { now: T0 };
     const fake = fakeBackend({
@@ -53,7 +54,7 @@ export function countryLeaves() {
     const leaf = testLeaf(
       clock,
       fake.fetcher,
-      { countryOpen, databasePath },
+      { countryOpen, databasePath, playWorkers: workers },
       { sites: testSites, ...more, ...(mojang === undefined ? {} : { mojang }) },
     );
     const app = leaf.app();

@@ -1,0 +1,41 @@
+/**
+ * A loading dock (`routes.ts`, `docs/COUNTRY.md` 10): takes anything in from any side for the carts of
+ * its route, as many things as a cart holds, in the order they come; with no route yet, nothing.
+ */
+import { kind } from "./kind.ts";
+import { anything, everySide } from "./line.ts";
+import { CART_HOLDS, push, ringSize, routeAt, WAITING } from "./rings.ts";
+import { as } from "./say.ts";
+
+export const loading = kind({
+  name: "loading",
+  info: {
+    name: "Loading dock",
+    cost: 500,
+    draw: 0,
+    gives: 0,
+    what: "Takes items in from any side for the carts of its route. Join it to a cart dock in another of your yards.",
+  },
+  rules: {
+    sides: everySide,
+    wants: anything,
+    room: (_k, y, i) => {
+      const r = routeAt(y, i, true);
+      return r !== null && ringSize(r, WAITING) < CART_HOLDS;
+    },
+    give: (_k, y, i, n) => {
+      const r = routeAt(y, i, true);
+      if (r !== null) push(r, WAITING, n);
+    },
+    condition: (_k, y, i) => as(routeAt(y, i, true) === null ? "idle" : "giving"),
+    words: (_k, y, i) => {
+      const r = routeAt(y, i, true);
+      return {
+        line:
+          r === null
+            ? "Not joined to a cart dock yet."
+            : `Holds ${ringSize(r, WAITING)} of ${CART_HOLDS} for the next cart.`,
+      };
+    },
+  },
+});

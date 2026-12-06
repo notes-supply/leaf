@@ -81,7 +81,11 @@ export interface Writers {
   readonly kept: Effect.Success<typeof keptPieces>;
 }
 
-/** The transaction that keeps a state (`Writing`): its new `rev`, and the player's balances as it leaves them, for the page. */
+/**
+ * The transaction that keeps a state (`Writing`): its new `rev`, and the player's balances as it
+ * leaves them, for the page. A change from outside the game's commands (`change.ts`) writes what else
+ * it keeps in the same transaction (`also`), once what is stored is found where its copy came from.
+ */
 export const writer = ({ sql, store, coins, ledger, kept }: Writers) => {
   /** Whether the balances a batch's commands were weighed against are as they were; a batch of none weighed nothing. */
   const unmoved = (player: PlayerId, at: number, { answers, against }: Done) =>
@@ -114,17 +118,10 @@ export const writer = ({ sql, store, coins, ledger, kept }: Writers) => {
         ),
       { discard: true },
     );
-  return ({
-    player,
-    played,
-    rev,
-    made,
-    stood,
-    guest,
-    at,
-    left,
-    done,
-  }: Writing): Effect.Effect<{ readonly rev: number; readonly purse: Balances }, Lost> =>
+  return <E = never>(
+    { player, played, rev, made, stood, guest, at, left, done }: Writing,
+    also: Effect.Effect<void, E> = Effect.void,
+  ): Effect.Effect<{ readonly rev: number; readonly purse: Balances }, Lost | E> =>
     sql
       .withTransaction(
         Effect.gen(function* () {
@@ -134,6 +131,7 @@ export const writer = ({ sql, store, coins, ledger, kept }: Writers) => {
               ? store.create(player, played.id, made, guest, at, left.dueAt)
               : store.isAt(player, played.id, rev);
           if (!(yield* first)) return yield* new Lost();
+          yield* also;
           // Then the balances the commands were weighed against.
           if (!(yield* unmoved(player, at, done))) return yield* new Lost();
           const next = (rev ?? 0) + (left.changed ? 1 : 0);
