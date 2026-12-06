@@ -91,6 +91,15 @@ town. A page works a route's way out from the plan parts it holds (the base's ro
 towns' parts), as Leaf would; `pointAlong(way, t)` is where a cart is on it, `t` being the factory's
 `cartAtTime`.
 
+The walk is three legs (`routeLegs`): out of the first site to its town's square (in one town, to
+where the two sites' ways part), the roads between the towns, and from the far square into the
+second site. Between towns each leg can be had from what it needs alone: an end leg from its town's
+part (`endWay(plan, site)`, door to square; read backwards, the way in), the roads from the plan's
+base (`roadsWay(plan, fromTown, toTown)`). `legsOf(plan, from, to)` gives the legs' lengths in whole
+tiles (each end leg's rounded down, the roads the rest), adding up to `routeLength`, and the towns at
+the ends: what a site's mark sends with each route, so that a page with only the base can put a cart
+on the roads exactly. The pin holds the legs to the length on every pair it checks.
+
 ## A site's land
 
 `siteLand(region, site, rule)` gives the parts the factory makes a land from (`LandParts`; `landOf`

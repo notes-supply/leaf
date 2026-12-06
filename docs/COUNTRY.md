@@ -663,7 +663,14 @@ numbers and get their own balance pass and brief.
   (`cartAt`); a site's mark says its routes (the site each goes to, its length, carts and the moment
   its carts began), from which every page draws them: where cart `c` is at a moment, `cartAtTime`
   (the rules', from the mark as sent), and the road it is on, `routeWay` (the walk the length is
-  measured along, worked out on the page from the plan parts it holds) and `pointAlong`. An empty cart takes up to 200 things leaving,
+  measured along, worked out on the page from the plan parts it holds) and `pointAlong`. The walk
+  is three legs (`routeLegs`): out of the first site to its town's square, the roads between the two
+  towns, and from the far town's square into the second site, each to be had from what it needs
+  alone (an end leg from its town's part, `endWay`; the roads from the plan's base, `roadsWay`). The
+  mark sends each route's legs' lengths in whole tiles, adding up to its length, and the towns at its
+  ends (`legs`, `towns`: `legsOf`, worked out by Leaf on the sites' thread as the marks are made and
+  kept beside them, nothing kept in the state), so a page holding neither town's part still puts a
+  cart on the roads where it is. An empty cart takes up to 200 things leaving,
   and the loading dock, with room again, wakes the belt that waited on it; arriving, the cart whose
   load was taken first of those aboard gives the cart dock all it has room for, keeping the rest on
   board round after round, and a cart still carrying a load takes nothing more and gives nothing while

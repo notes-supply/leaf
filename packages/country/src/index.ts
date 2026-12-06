@@ -19,6 +19,17 @@ export { holds, landParts, siteLand } from "./site.ts";
 export { siteGround, type SiteGround } from "./ground.ts";
 export { CLEAR, type Stamp, stampOn } from "./stamp.ts";
 export { GUILD_RINGS, LAST_RING } from "./rings.ts";
-export { along, meeting, pointAlong, routeLength, routeWay, townOfSite } from "./routes.ts";
+export {
+  along,
+  endWay,
+  legsOf,
+  meeting,
+  pointAlong,
+  roadsWay,
+  routeLegs,
+  routeLength,
+  routeWay,
+  townOfSite,
+} from "./routes.ts";
 export { type NamesMap, SITE_NAMES_VERSION, siteNames } from "./sitenames.ts";
 export { CAPITAL_NAME, TOWN_NAMES_VERSION, townNames } from "./townnames.ts";

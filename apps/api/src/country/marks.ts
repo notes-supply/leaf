@@ -3,7 +3,8 @@
  * keyed by the site, saying the site, its kind, its owner's player id and name, its land record,
  * and the cart routes leaving it: each the site it goes to, its length in road tiles, its carts and
  * the moment of Leaf's clock its carts began, from which a page works out where every cart is
- * (`cartAt` in the Works' `routes.ts`, a tick a tenth of a second). Whoever hears the gate's cell is told it as they come into hearing of it and whenever it
+ * (`cartAtTime` in the Works' `routes.ts`); and its three legs' lengths and the towns at its ends,
+ * so that a page holding neither town's part can still put a cart on the roads between them. Whoever hears the gate's cell is told it as they come into hearing of it and whenever it
  * changes (`live/country.ts`).
  *
  * The marks are kept to the claims as kept (`markClaims`): as Leaf starts, as a home is taken, and
@@ -29,8 +30,14 @@ export interface MarkBody {
   readonly routes?: readonly MarkRoute[];
 }
 
-/** A cart route as a mark says it. */
-export interface MarkRoute {
+/** A route's three legs' lengths in whole tiles (out of its site, the roads between the towns, into the far site) and the towns at its ends (`legsOf` in `packages/country`). */
+export interface MarkLegs {
+  readonly legs: readonly [number, number, number];
+  readonly towns: readonly [number, number];
+}
+
+/** A cart route as a mark says it: with its legs once the sites' thread has worked them out. */
+export interface MarkRoute extends Partial<MarkLegs> {
   readonly to: number;
   readonly length: number;
   readonly carts: number;

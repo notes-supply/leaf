@@ -49,7 +49,7 @@ const handlers = Layer.unwrap(
       Land: ({ site, reached }) => asked(() => work.land(site, reached)),
       OutpostSites: ({ town }) => asked(() => ({ sites: work.outposts(town) })),
       OutpostLand: ({ site }) => asked(() => work.outpostLand(site)),
-      RouteLength: ({ from, to }) => asked(() => ({ length: work.routeLength(from, to) })),
+      RouteLength: ({ from, to }) => asked(() => work.routeLength(from, to)),
     });
   }),
 ).pipe(Layer.orDie);

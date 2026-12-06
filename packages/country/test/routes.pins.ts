@@ -17,8 +17,11 @@ import { keptRegion, keptTown } from "@sequoia-leaf/land/cache";
 import {
   along,
   COUNTRY_SEED,
+  endWay,
+  legsOf,
   meeting,
   pointAlong,
+  roadsWay,
   routeLength,
   routeWay,
   STARTER,
@@ -90,26 +93,39 @@ describe("a route on the real plan", () => {
     ).toEqual([]);
   });
 
-  test("is as long as it was worked out before: every pair of one town's sites, and every site against each other town", () => {
+  test("is as long as it was worked out before, and its three legs add up to it: every pair of one town's sites, and every site against each other town", () => {
     const differ: string[] = [];
     let pairs = 0;
-    for (const sites of BY_TOWN)
-      for (const a of sites)
-        for (const b of sites) {
-          pairs++;
-          if (routeLength(PLAN, a, b) !== before(PLAN, a, b)) differ.push(`${a} to ${b}`);
-        }
+    /** One pair: its length as before, and its legs whole tiles adding up to it, between its sites' towns. */
+    const check = (a: number, b: number): void => {
+      pairs++;
+      const length = routeLength(PLAN, a, b);
+      if (length !== before(PLAN, a, b)) differ.push(`${a} to ${b}: ${length}`);
+      const legged = legsOf(PLAN, a, b);
+      const [out, roads, into] = legged?.legs ?? [-1, -1, -1];
+      const whole = [out, roads, into].every((n) => Number.isInteger(n) && n >= 0) && out + roads + into === length;
+      const towns = legged?.towns[0] === townOfSite(PLAN, a) && legged.towns[1] === townOfSite(PLAN, b);
+      if ((legged === null) !== (length === null) || (legged !== null && (!whole || !towns)))
+        differ.push(`${a} to ${b}: legs ${JSON.stringify(legged)} for ${length}`);
+    };
+    for (const sites of BY_TOWN) for (const a of sites) for (const b of sites) check(a, b);
     const firsts = BY_TOWN.map((s) => s[0] ?? -1);
     for (const sites of BY_TOWN)
-      for (const a of sites)
-        for (const b of firsts) {
-          if (BY_TOWN[townOfSite(PLAN, b)]?.includes(a)) continue;
-          pairs++;
-          if (routeLength(PLAN, a, b) !== before(PLAN, a, b)) differ.push(`${a} to ${b}`);
-        }
-    console.log(`${pairs} pairs, ${differ.length} whose length differs`);
+      for (const a of sites) for (const b of firsts) if (!BY_TOWN[townOfSite(PLAN, b)]?.includes(a)) check(a, b);
+    console.log(`${pairs} pairs, ${differ.length} whose length or legs are not as they should be`);
     expect(differ.slice(0, 10)).toEqual([]);
   }, 1_200_000);
+
+  test("has its roads between two towns from the plan's base alone, the same as with every part: every two towns", () => {
+    const base = keptRegion(STARTER, COUNTRY_SEED, undefined, false).layout;
+    const differ: string[] = [];
+    for (let a = 0; a < TOWNS; a++)
+      for (let b = 0; b < TOWNS; b++)
+        if (JSON.stringify(roadsWay(base, a, b)) !== JSON.stringify(roadsWay(PLAN, a, b))) differ.push(`${a} to ${b}`);
+    expect(differ).toEqual([]);
+    // An end leg wants its town's part: none from the base alone.
+    expect(endWay(base, BY_TOWN[3]?.[0] ?? -1)).toBeNull();
+  });
 
   test("has a way from one door to the other whose length rounds up to the route's, and a point at every part of it", () => {
     const firsts = BY_TOWN.map((s) => s[0] ?? -1);

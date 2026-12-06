@@ -51,7 +51,7 @@ import {
   type Unreadable,
   yardOf,
 } from "./home-keeping.ts";
-import { markClaims } from "./marks.ts";
+import { markClaims, type MarkLegs } from "./marks.ts";
 import { type GivingUp, type OutpostChoices, outpostsOn, type OutpostTaking } from "./outpost-keeping.ts";
 import { type Buying, type Ends, type Joining, lengthsFor, routesOn } from "./route-keeping.ts";
 import { routesOf } from "./route-marks.ts";
@@ -192,6 +192,18 @@ export class Homes extends Context.Service<
         play: yield* Play,
       };
       const marked = new Map<number, string>();
+      // Each route's legs by its two sites, worked out once on the sites' thread: the plan never changes.
+      const legsKept = new Map<string, MarkLegs>();
+      const legsOf = (from: number, to: number) =>
+        Effect.gen(function* (): Effect.fn.Return<MarkLegs | null> {
+          const had = legsKept.get(`${from}>${to}`);
+          if (had !== undefined || sites === null) return had ?? null;
+          const got = yield* sites.routeLength(from, to);
+          if ("coming" in got || got.legs === null || got.towns === null) return null;
+          const legs = { legs: got.legs, towns: got.towns };
+          legsKept.set(`${from}>${to}`, legs);
+          return legs;
+        });
       // One refresh at a time, each reading the claims as it begins: one held up asking Mojang for a
       // name never puts its older list in the room after a newer one.
       const oneAtATime = yield* Semaphore.make(1);
@@ -200,7 +212,7 @@ export class Homes extends Context.Service<
           if (sites === null) return { put: 0, dropped: 0 };
           const claims = yield* deps.claims.all;
           const names = yield* deps.names.of([...new Set(claims.map((c) => c.playerId))]);
-          return markClaims(deps.room, claims, names, marked, yield* routesOf(deps.store, claims));
+          return markClaims(deps.room, claims, names, marked, yield* routesOf(deps.store, claims, legsOf));
         }),
       );
       // Loaded into the room as Leaf starts, and again after each home taken or moved: on a fiber of

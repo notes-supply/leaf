@@ -18,7 +18,7 @@ import { RpcClient, RpcWorker } from "effect/rpc";
 import { AppConfig } from "../config.ts";
 import { type Recent, recent } from "../play/recent.ts";
 import { pool } from "../workers/platform.ts";
-import { type Made, orMissing, type SiteBox, type SiteWork } from "./site-work.ts";
+import { type Made, orMissing, type Routed, type SiteBox, type SiteWork } from "./site-work.ts";
 import { SitesStart, Siting } from "./siting.ts";
 
 /** What a question of the sites' thread came to: its answer, or the part of the plan it needs that Leaf has not kept yet. */
@@ -37,10 +37,7 @@ export interface SiteWorker {
   readonly land: (site: number, reached: readonly string[]) => Effect.Effect<Worked<Made>, unknown>;
   readonly outposts: (town: number) => Effect.Effect<Worked<{ readonly sites: readonly SiteBox[] }>, unknown>;
   readonly outpostLand: (site: number) => Effect.Effect<Worked<Made>, unknown>;
-  readonly routeLength: (
-    from: number,
-    to: number,
-  ) => Effect.Effect<Worked<{ readonly length: number | null }>, unknown>;
+  readonly routeLength: (from: number, to: number) => Effect.Effect<Worked<Routed>, unknown>;
 }
 
 /** What is worked out off the thread: kept, or coming, and in how many seconds to ask again. */
@@ -64,11 +61,8 @@ export interface Sites {
   readonly outposts: (town: number) => Effect.Effect<Asked<readonly SiteBox[]>>;
   /** A home site's land as an outpost, as a record; coming while a part it needs is not kept. */
   readonly outpostLand: (site: number) => Effect.Effect<Made | { readonly coming: number }>;
-  /** A cart route's length between two home sites' gates, in tiles (null where none is known); coming while a part it needs is not kept. */
-  readonly routeLength: (
-    from: number,
-    to: number,
-  ) => Effect.Effect<{ readonly length: number | null } | { readonly coming: number }>;
+  /** A cart route between two home sites' gates: its length in tiles, its legs' and the towns at its ends (nulls where none is known); coming while a part it needs is not kept. */
+  readonly routeLength: (from: number, to: number) => Effect.Effect<Routed | { readonly coming: number }>;
 }
 
 /** The country's sites, or none: the country is shut. None unless given. */
@@ -103,7 +97,7 @@ export const workHere = (work: SiteWork): SiteWorker => ({
   land: (site, reached) => Effect.sync(() => orMissing(() => work.land(site, reached))),
   outposts: (town) => Effect.sync(() => orMissing(() => ({ sites: work.outposts(town) }))),
   outpostLand: (site) => Effect.sync(() => orMissing(() => work.outpostLand(site))),
-  routeLength: (from, to) => Effect.sync(() => orMissing(() => ({ length: work.routeLength(from, to) }))),
+  routeLength: (from, to) => Effect.sync(() => orMissing(() => work.routeLength(from, to))),
 });
 
 /** The key a yard's reach is kept under: its plots, in order. */
