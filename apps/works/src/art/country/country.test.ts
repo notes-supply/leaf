@@ -145,15 +145,16 @@ describe("the country's ground", () => {
     for (let y = 0; y < 200; y++)
       for (let x = 0; x < 300; x++) {
         const at = { x: 523_000 + x * 3, y: 531_000 + y * 2 };
-        if (woods(at.x, at.y, WOOD.broad | M.deep, 0) !== pack(wildFloor(at.x, at.y))) differ.push(at);
+        if (woods(at.x, at.y, WOOD.broad, 1, 0) !== pack(wildFloor(at.x, at.y))) differ.push(at);
       }
     expect(differ).toEqual([]);
   });
 
   test("a chunk of every ground and every join paints within 200 ns a pixel on the build machine", () => {
-    // Measured on the build machine (Bun 1.4.5, one core, 2026-12-06), ns a pixel, the fastest of 20
-    // rounds: grass 68, trees 61, clay 109, stone 104, water 34, road 95, sand 130, shallows 46, marsh
-    // 68, bare rock 80, rock face 72, bridge 45, ford 49, square 145, lake shore 54, gate 70.
+    // Measured on the build machine (Bun 1.4.5, one core, 2026-12-06, the second pass), ns a pixel in
+    // its time, the fastest of 40 rounds: grass 120, trees 99, clay 179, stone 125, water 64, road 163,
+    // sand 134, shallows 101, marsh 129, bare rock 106, rock face 153, bridge 80, ford 112, square 136,
+    // lake shore 132, gate 124.
     // Each is held by its fastest round, a round painting every place once, and in the build
     // machine's time: the yard's own floor is painted in the same rounds, and it paints a chunk in
     // `YARD` ns a pixel there at rest, so a machine busy with other work (as under `bun run verify`,

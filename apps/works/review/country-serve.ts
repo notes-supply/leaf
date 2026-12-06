@@ -10,7 +10,8 @@
  * out each part where Leaf does (`partPath`: `/plan/<mark>/<seed>/<part>`; one it was not given is
  * a 404, which the page asks for no more) and `/places.json`:
  * the places the page jumps to (the capital's square, a river, a lake's shore, a rock face, a bridge,
- * a ford, a marsh, a wood, a town) and the path of the scripted pan (across the capital and out
+ * a ford, a marsh, a wood, a town, a hillside, a cliff that turns a corner, a road through a wood)
+ * and the path of the scripted pan (across the capital and out
  * along a road), found once on the land and kept beside the parts.
  */
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -30,7 +31,7 @@ import {
   STARTER,
 } from "@sequoia-leaf/land";
 
-import { G } from "../src/art/country/looks.ts";
+import { COVER, coverOf, G } from "../src/art/country/looks.ts";
 
 const SEED = COUNTRY_SEED;
 const [partsDir = "", port = "8150"] = process.argv.slice(2);
@@ -91,6 +92,42 @@ function nearest(
   return null;
 }
 
+/** A tile's height in a land chunk's more. */
+const heightOf = (m: Uint8Array, k: number): number => ((m[k * 4] ?? 0) << 8) | (m[k * 4 + 1] ?? 0);
+
+/**
+ * The nearest chunk of the page to the capital where a rock face turns a corner: ten face tiles or
+ * more whose slopes (the way the land rises, from their heights) point at least a right angle apart.
+ */
+function corner(r: Region): Pt | null {
+  const c = r.layout.town;
+  const [ccx, ccy] = [Math.floor(c.x / LAND_CHUNK), Math.floor(c.y / LAND_CHUNK)];
+  for (let ring = 0; ring < 600; ring += 8)
+    for (let cy = ccy - ring; cy <= ccy + ring; cy += 8)
+      for (let cx = ccx - ring; cx <= ccx + ring; cx += 8) {
+        if (Math.max(Math.abs(cx - ccx), Math.abs(cy - ccy)) !== ring) continue;
+        const [g, m] = [r.land.chunk(cx, cy), r.land.more(cx, cy)];
+        for (let wy = 1; wy + 7 <= LAND_CHUNK; wy += 3)
+          for (let wx = 1; wx + 9 <= LAND_CHUNK; wx += 4) {
+            const ways: number[] = [];
+            for (let y = wy; y < wy + 6; y++)
+              for (let x = wx; x < wx + 8; x++) {
+                const k = y * LAND_CHUNK + x;
+                if (g[k] !== G.face) continue;
+                const gx = heightOf(m, k + 1) - heightOf(m, k - 1);
+                const gy = heightOf(m, k + LAND_CHUNK) - heightOf(m, k - LAND_CHUNK);
+                if (gx !== 0 || gy !== 0) ways.push(Math.atan2(gy, gx));
+              }
+            const apart = ways.some((a) =>
+              ways.some((b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) >= Math.PI / 2),
+            );
+            if (ways.length >= 10 && apart)
+              return { x: (cx * LAND_CHUNK + wx + 4) * 16, y: (cy * LAND_CHUNK + wy + 3) * 16 };
+          }
+      }
+  return null;
+}
+
 /** The nearest crossing of a kind to the capital, by the roads' own word. */
 function crossing(r: Region, kind: "bridge" | "ford"): Pt | null {
   const c = r.layout.town;
@@ -99,8 +136,11 @@ function crossing(r: Region, kind: "bridge" | "ford"): Pt | null {
       .filter((x) => x.kind === kind)
       .map((x) => {
         const [a, b] = [road.points[x.from], road.points[x.from + 1] ?? road.points[x.from]];
-        // Its end on land, so the bank is in view.
-        return a && b ? { x: a.x * 16 + 8, y: a.y * 16 + 8 } : null;
+        // A bridge's end on land, so the bank is in view; a ford's middle, being short.
+        if (!a || !b) return null;
+        return kind === "bridge"
+          ? { x: a.x * 16 + 8, y: a.y * 16 + 8 }
+          : { x: ((a.x + b.x) / 2) * 16, y: ((a.y + b.y) / 2) * 16 };
       }),
   );
   return (
@@ -127,6 +167,19 @@ function places(r: Region): { places: Record<string, Pt>; path: Pt[] } {
     marsh: nearest(r, (g) => (g === G.marsh ? 1 : 0), [30, 0]),
     wood: nearest(r, (g, _k, t) => (g === G.trees && (t & MORE.trunk.here) !== 0 ? 1 : 0), [12, 0], 4),
     town: middle(t1),
+    hillside: nearest(
+      r,
+      (g, k) => (g === G.grass && coverOf(k) >= COVER.high ? 1 : g === G.rock || g === G.face ? 2 : 0),
+      [24, 4],
+      4,
+    ),
+    "cliff corner": corner(r),
+    "road in a wood": nearest(
+      r,
+      (g, k) => (g === G.road && (k & (MORE.road.bridge | MORE.road.ford)) === 0 ? 1 : g === G.trees ? 2 : 0),
+      [8, 20],
+      2,
+    ),
   };
   // Across the capital from the west, and out along its first road.
   const road = r.layout.roads.find((x) => x.from === 0 || x.to === 0);

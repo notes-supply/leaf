@@ -55,13 +55,20 @@ function mayLie(p: Patch, tx: number, ty: number, look: number): Chance<Lying> |
   if (look === G.rock) return { list: "scree", count: 3, share: 0.25 * unit((vnoise(tx / 7, ty / 7, 75) - 0.5) * 3) };
   if (look !== G.water && p.lookOf(tx, ty - 1) === G.face) return { list: "scree", count: 3, share: 0.4 };
   const kind = p.kindOf(tx, ty);
-  if (look === G.road) return (kind & (M.bridge | M.ford)) === 0 ? { list: "scree", count: 3, share: 0.03 } : null;
+  if (look === G.road) return (kind & (M.bridge | M.ford)) === 0 ? { list: "scree", count: 3, share: 0.012 } : null;
   const still = look === G.water && (kind & (M.river | M.sea)) === 0 && depthOf(kind) <= 2;
   return still ? { list: "lilies", count: 3, share: 0.3 } : null;
 }
 
-/** Flowers in the grass come in drifts, each of one kind; a few stand alone. */
-function flowersAt(tx: number, ty: number, r: number): { readonly list: Lying; readonly n: number } | null {
+/** Flowers in the meadows come in drifts, each of one kind; a few stand alone, and on heath and high ground fewer still. */
+function flowersAt(
+  tx: number,
+  ty: number,
+  r: number,
+  cover: number,
+): { readonly list: Lying; readonly n: number } | null {
+  if (cover !== COVER.meadow)
+    return r > (cover === COVER.heath ? 0.985 : 0.995) ? { list: "flowers", n: pick(3, tx, ty, 72) } : null;
   const drift = vnoise(tx / 7, ty / 5, 73);
   if (drift > 0.62 && r < 0.75 * (drift - 0.5) * 4)
     return { list: "flowers", n: Math.min(2, Math.floor(vnoise(tx / 9, ty / 9, 74) * 3)) };
@@ -73,7 +80,7 @@ export function lyingAt(p: Patch, tx: number, ty: number): { readonly list: Lyin
   if (p.besideGate(tx, ty)) return null;
   const look = p.lookOf(tx, ty);
   const r = hash(tx, ty, 71);
-  if (look === G.grass) return flowersAt(tx, ty, r);
+  if (look === G.grass) return flowersAt(tx, ty, r, coverOf(p.kindOf(tx, ty)));
   const may = mayLie(p, tx, ty, look);
   return may && r < may.share ? { list: may.list, n: pick(may.count, tx, ty, 72) } : null;
 }
