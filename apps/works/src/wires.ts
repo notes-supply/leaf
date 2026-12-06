@@ -235,7 +235,7 @@ export class Wires {
       return;
     }
     // The glint is gold, or from the Spark era cream.
-    const glint = isSpark(S.world) ? CREAM : GOLD[2];
+    const glint = isSpark(L.yard) ? CREAM : GOLD[2];
     if (g instanceof Painter) {
       if (g.webgl) {
         const baked = this.#bake(g, lines);

@@ -85,36 +85,52 @@ export function smogVisual(land: Land, n: number, level: number): SmogVisual {
   };
 }
 
+/** A yard's eased smog, by plot index: the eased step intensity (0..3) and when it last changed on screen time. */
+interface Eased {
+  readonly from: Float32Array;
+  readonly to: Float32Array;
+  readonly at: Float64Array;
+  readonly seen: Uint8Array;
+}
+
 /**
- * By plot index: the eased step intensity (0..3) and when it last changed on screen time.
- * Both ground wash and overhead veil read this eased value so they fade smoothly together.
+ * Each yard's own easing, by the yard: the yard that runs eases its smog from step to step; a
+ * neighbour's held still is drawn at its fixed strength (`eases` false) and keeps none. Both ground
+ * wash and overhead veil read this eased value so they fade smoothly together.
  */
-const eased = {
-  from: new Float32Array(256),
-  to: new Float32Array(256),
-  at: new Float64Array(256),
-  seen: new Uint8Array(256),
+const eased = { by: new WeakMap<Yard, Eased>() };
+const easedOf = (y: Yard): Eased => {
+  const had = eased.by.get(y);
+  if (had) return had;
+  const made = {
+    from: new Float32Array(256),
+    to: new Float32Array(256),
+    at: new Float64Array(256),
+    seen: new Uint8Array(256),
+  };
+  eased.by.set(y, made);
+  return made;
 };
 
 /** Clears eased wash history (for tests). */
 export function resetHaze(): void {
-  eased.seen.fill(0);
+  eased.by = new WeakMap();
 }
 
 /** Eased ground and overhead wash strength (0..1 of step's target), interpolating cleanly across step changes. */
-function easedStrength(n: number, target: number, t: number): number {
+function easedStrength(e: Eased, n: number, target: number, t: number): number {
   const shown = (): number => {
-    const from = eased.from[n] ?? 0;
-    return from + ((eased.to[n] ?? 0) - from) * Math.min(1, Math.max(0, (t - (eased.at[n] ?? 0)) / EASE));
+    const from = e.from[n] ?? 0;
+    return from + ((e.to[n] ?? 0) - from) * Math.min(1, Math.max(0, (t - (e.at[n] ?? 0)) / EASE));
   };
-  if (eased.seen[n] !== 1) {
-    eased.seen[n] = 1;
-    eased.from[n] = target;
-    eased.to[n] = target;
-  } else if (eased.to[n] !== Math.fround(target)) {
-    eased.from[n] = shown();
-    eased.to[n] = target;
-    eased.at[n] = t;
+  if (e.seen[n] !== 1) {
+    e.seen[n] = 1;
+    e.from[n] = target;
+    e.to[n] = target;
+  } else if (e.to[n] !== Math.fround(target)) {
+    e.from[n] = shown();
+    e.to[n] = target;
+    e.at[n] = t;
   }
   return shown();
 }
@@ -256,7 +272,16 @@ function drawWisps(
 }
 
 /** Lays the ground-level smog tint over the yard's floor, under belts and machines. */
-export function haze(g: HazeSurface, y: Yard, cx: number, cy: number, W: number, H: number, t: number): void {
+export function haze(
+  g: HazeSurface,
+  y: Yard,
+  cx: number,
+  cy: number,
+  W: number,
+  H: number,
+  t: number,
+  eases = true,
+): void {
   const { land } = y;
   const shaped = shapes(land);
   for (let n = 0; n < land.plots.length; n++) {
@@ -264,7 +289,7 @@ export function haze(g: HazeSurface, y: Yard, cx: number, cy: number, W: number,
     if (!plot || !y.plots.includes(plot.plot)) continue;
     const level = y.smog.level[n] ?? 0;
     const vis = smogVisual(land, n, level);
-    const k = easedStrength(n, vis.step, t);
+    const k = eases ? easedStrength(easedOf(y), n, vis.step, t) : vis.step;
     if (k <= 0.01 || !boxSeen(plot, TILE, -cx, -cy, W, H)) continue;
     const wash = washAt(GROUND_WASH, k);
     if (wash > 0.002) for (const r of boxesOf(shaped[n] ?? NO_SHAPE, cx, cy)) g.rect(r.x, r.y, r.w, r.h, IRON[1], wash);
@@ -292,6 +317,7 @@ export function overHaze(
   H: number,
   t: number,
   still = lessMotion(),
+  eases = true,
 ): void {
   const { land } = y;
   const shaped = shapes(land);
@@ -299,7 +325,7 @@ export function overHaze(
     const plot = land.plots[n];
     if (!plot || !y.plots.includes(plot.plot)) continue;
     const vis = smogVisual(land, n, y.smog.level[n] ?? 0);
-    const k = easedStrength(n, vis.step, t);
+    const k = eases ? easedStrength(easedOf(y), n, vis.step, t) : vis.step;
     if ((k > 0.01 || vis.wispCount > 0) && boxSeen(plot, TILE, -cx, -cy, W, H))
       overPlot(g, n, plot, shaped[n] ?? NO_SHAPE, [cx, cy], k, vis, t, still);
   }
@@ -339,9 +365,19 @@ function rim(g: HazeSurface, s: Shape, cx: number, cy: number, a: number): void 
 }
 
 /** What lies over the ground of the view before anything flat: the trees' shade (`trees.ts`), and the ground smog tint. */
-export function onGround(g: Painter, art: Art, y: Yard, cx: number, cy: number, W: number, H: number, t: number): void {
+export function onGround(
+  g: Painter,
+  art: Art,
+  y: Yard,
+  cx: number,
+  cy: number,
+  W: number,
+  H: number,
+  t: number,
+  eases = true,
+): void {
   drawShades(g, art, y, cx, cy, W, H);
-  haze(g, y, cx, cy, W, H, t);
+  haze(g, y, cx, cy, W, H, t, eases);
 }
 
 /** A plot's wash on the map and far plan, at step 1 or more: 22, 36 and 48%. */

@@ -46,9 +46,9 @@ function aLeaf() {
     read: (_state: unknown) => {
       const y = create({ seed: 4, tier: 1 });
       read.push(y);
-      return Promise.resolve(y);
+      return Promise.resolve({ yard: y, lands: [] });
     },
-    drop: (y: Yard) => void dropped.push(y),
+    drop: (s: { readonly lands: readonly string[]; readonly yard?: Yard }) => void (s.yard && dropped.push(s.yard)),
   };
   return { revs, asked, read, dropped, net };
 }

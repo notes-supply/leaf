@@ -144,7 +144,7 @@ export const outHandles = {
         h: d.yard.land.h,
         trunks: d.art?.trunks.length ?? null,
         under: d.art?.under.reduce((n, u) => n + u.length, 0) ?? null,
-        pieces: d.yard.kind.filter((k) => k !== 0).length,
+        pieces: d.yard.kind.filter((k) => k !== NONE).length,
       };
     }),
 };

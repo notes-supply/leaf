@@ -40,7 +40,8 @@ function plugOf(at: Drawn): number {
 
 /** Each thing it makes lets go a puff of the smog it adds, from its throat, as fast as it makes them. */
 function puffs(at: Drawn): void {
-  if (!at.real || !at.working || !isItem(at.making) || lessMotion() || at.t <= (at.mem.puffAt[at.i] ?? 0)) return;
+  if (!at.real || at.still || !at.working || !isItem(at.making) || lessMotion() || at.t <= (at.mem.puffAt[at.i] ?? 0))
+    return;
   const rate = makes(FURNACE, at.grade, RECIPE[at.making] ?? null);
   at.mem.puffAt[at.i] = at.t + 60 / Math.max(1, rate) / Math.max(0.1, at.pace);
   const [u, v] = throatTop;
