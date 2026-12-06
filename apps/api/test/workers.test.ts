@@ -79,6 +79,18 @@ describe("Leaf's workers", () => {
     for (const entry of entries)
       expect([entry, loadsWith(entry).map((p) => basename(p))]).toEqual([entry, ["start.ts"]]);
     expect(loadsWith(join(SRC, "workers", "start.ts"))).toEqual([]);
+    // Every worker Leaf starts is one of those: each pool is given one of them, and only the pool makes a worker.
+    const sources = [...new Bun.Glob("**/*.ts").scanSync({ cwd: SRC })].map((file) => ({
+      file,
+      text: readFileSync(join(SRC, file), "utf8"),
+    }));
+    const pools = sources.flatMap(({ file, text }) =>
+      file === "workers/platform.ts" ? [] : [...text.matchAll(/\bpool\(/g)].map(() => file),
+    );
+    expect(pools.length).toBe(entries.length);
+    expect(sources.filter(({ text }) => /new (globalThis\.)?Worker\(/.test(text)).map(({ file }) => file)).toEqual([
+      "workers/platform.ts",
+    ]);
   });
 
   it(
