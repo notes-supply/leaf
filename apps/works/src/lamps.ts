@@ -12,7 +12,7 @@ import type { Pt } from "@sequoia-leaf/kit/util.ts";
 import { TILE } from "./art/belts.ts";
 import { drawnFrom, pieceBox } from "./big.ts";
 import { lightsRound } from "./countryside.ts";
-import { outLights } from "./figure/out.ts";
+import { outLights } from "./figure/out-draw.ts";
 import { pageOf } from "./kinds/index.ts";
 import type { LampsAt } from "./kinds/kind.ts";
 import type { Layout } from "./layout.ts";

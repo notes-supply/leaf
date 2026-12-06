@@ -31,6 +31,7 @@ import { S } from "../state.ts";
 import { walkedIn, type Watched } from "../stills/watched.ts";
 import { setTool } from "../tools.ts";
 import { $, button, pic, shows } from "./parts.ts";
+import { pressHome } from "./places-card.ts";
 
 /** How many of the people nearest you the bar shows. */
 export const NEAR = 4;
@@ -87,13 +88,20 @@ export function trapWords(o: Out): { button: string; busy: boolean; state: strin
     case "up":
       return { button: "Getting up", busy: true, state: null };
     case "riding":
-      return { button: "Get down", busy: false, state: t !== null && t.speed > 0 ? "Driving" : "In the trap" };
+      return { button: "Get down", busy: false, state: ridingWords(t) };
     case "down":
       return { button: "Getting down", busy: true, state: null };
     case "foot":
     case "going":
       return { button: "Call the trap", busy: false, state: null };
   }
+}
+
+/** How the trap is while you are up in it: standing, driven, or driven by itself to a place further than Home walks, with how far is left. */
+function ridingWords(t: Out["abroad"]["trap"]): string {
+  if (t === null || t.speed <= 0) return "In the trap";
+  const left = t.left;
+  return left === null || left <= HOME_WALK ? "Driving" : `${whole(Math.round(left))} tiles left`;
 }
 
 /** What Home is called: with no yard here, the town its gate takes you to. */
@@ -187,7 +195,7 @@ export function abroadBar(asks: AbroadAsks): () => void {
   const host = $("abroad");
   const where = el("div", "where");
   const trap = button("wood", [], () => callTrap());
-  const home = button("wood", ["Home"], () => out()?.home());
+  const home = button("wood", ["Home"], () => pressHome(home));
   const land = button("wood", ["Land"], () => asks.land());
   const offer = button("gold", [], () => {
     const site = offer.dataset.site;

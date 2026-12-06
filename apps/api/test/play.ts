@@ -63,6 +63,8 @@
  *   staging places a yard on a capital home site too (`{ "place": { "near": 0 } }`, or `{ "beside": n }`
  *   for a neighbour's), Tester's or, staged from one of the four's session, theirs; and
  *   `GET /test/play/works/site` answers each the site of their own, as Leaf will by a land's id.
+ *   `POST /test/play/country` with `{ "stage": [...] }` marks cart routes in the country's room, as
+ *   Leaf marks a route, for the carts on the page (`stageCountry` in `country-routes.ts`).
  *
  * The games Leaf plays (the play service) are served as in production. For the screenshot tours,
  * `POST /test/play/raid` with `{ "stage": [...] }` stages a moment at Tester's raid table that play
@@ -94,10 +96,11 @@ import { SqlClient } from "effect/sql";
 import { runAchievementSync } from "../src/achievements/run.ts";
 import { runCreditSync } from "../src/earning/run.ts";
 import { Events } from "../src/events/store.ts";
+import type { CountryRoom } from "../src/live/country.ts";
 import type { Coins } from "../src/play/coins.ts";
 import type { LandRecords } from "../src/play/lands.ts";
 import type { Quests } from "../src/quests/store.ts";
-import { countryRoutes } from "./country-routes.ts";
+import { countryRoutes, stageCountry } from "./country-routes.ts";
 import { LiveClient } from "./live-client.ts";
 import { stagePulls } from "./stage-pulls.ts";
 import { heldSlot, stageRaid, stageWoods } from "./stage-raid.ts";
@@ -768,7 +771,7 @@ const stagingRoute = (
   stage: (
     ops: readonly unknown[],
     who: { readonly id: PlayerId; readonly name: string },
-  ) => Effect.Effect<unknown, unknown, SqlClient.SqlClient | Quests | LandRecords | Coins>,
+  ) => Effect.Effect<unknown, unknown, SqlClient.SqlClient | Quests | LandRecords | Coins | CountryRoom>,
 ) =>
   HttpRouter.add(
     "POST",
@@ -894,6 +897,7 @@ const served = await leaf.serve(
       ),
     ),
     countryRoutes(asking),
+    stagingRoute("country", (ops) => stageCountry(ops, plans ?? "", clock.now, mates)),
     stagingRoute("pulls", (ops) => stageThePulls(ops)),
     stagingRoute("tally", () => stageTally(tester.id, others, clock.now)),
     stagingRoute("sittings", stageTheSittings),

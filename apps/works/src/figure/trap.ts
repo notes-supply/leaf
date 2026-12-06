@@ -136,6 +136,11 @@ export class Trap {
     return this.#route?.course.end ?? null;
   }
 
+  /** How far it has left to go, in tiles, while it is driven by itself; none while it is steered. */
+  get left(): number | null {
+    return this.#route === null ? null : this.#route.course.left(this) / 16;
+  }
+
   /** The keys held say which way to go (0, 0 for none), from `ago` seconds before the end of the next frame. Steering lets go of any way being driven. */
   steer(dx: number, dy: number, ago = 0): void {
     this.#asked.push({ dx, dy, ago });

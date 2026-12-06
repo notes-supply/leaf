@@ -17,6 +17,7 @@ import { openRegion, readBase, readStretch, readTown, readWaters, STARTER } from
 import { CountrySolid } from "../src/figure/solid.ts";
 import { runAt } from "../src/origin.ts";
 import { natural } from "../src/zoom.ts";
+import { runCarts } from "./lab-carts.ts";
 import { countryRig } from "./lab-country.ts";
 import { againstGround, gone, onRoad, pace, stood, walked } from "./lab-measures.ts";
 import { scenesOf } from "./lab-scenes.ts";
@@ -48,7 +49,12 @@ const SCREENS = { desktop: { w: 2560, h: 1440, dpr: 1 }, phone: { w: 1082, h: 24
 const fix = (n: number, d = 1): string => n.toFixed(d);
 
 const rows: Record<string, unknown>[] = [];
-for (const [size, screen] of Object.entries(SCREENS)) {
+// `CARTS=1`: the carts' scenes instead (`lab-carts.ts`).
+if (process.env.CARTS !== undefined) {
+  const screens = Object.fromEntries(Object.entries(SCREENS).map(([k, s]) => [k, { ...s, z: natural(s.w, s.h) }]));
+  rows.push(...runCarts(region, solid, screens, road));
+}
+for (const [size, screen] of process.env.CARTS === undefined ? Object.entries(SCREENS) : []) {
   const z = natural(screen.w, screen.h);
   for (const judged of scenesOf(region, solid)) {
     for (const rate of RATES) {

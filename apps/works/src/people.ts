@@ -9,7 +9,7 @@ import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 import { HOP, walkers } from "./actors.ts";
 import type { Art } from "./art/index.ts";
 import { drawOthers, otherNameplates as visitorsPlates } from "./figure/others.ts";
-import { crowdNameplates, drawCrowd, drawSigns } from "./figure/out.ts";
+import { crowdNameplates, drawCrowd, drawSigns } from "./figure/out-draw.ts";
 import { drawYou, type Put } from "./figure/you.ts";
 import { S, seenFrom } from "./state.ts";
 

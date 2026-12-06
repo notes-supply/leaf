@@ -60,7 +60,7 @@ export type Which = ({ readonly site: number } | { readonly near: number } | { r
 const regions = new Map<string, Region>();
 
 /** The capital's region from the plan's parts in a folder, with the capital's own part. */
-function capitalIn(dir: string): Region {
+export function capitalIn(dir: string): Region {
   const had = regions.get(dir);
   if (had) return had;
   const part = (name: string): Uint8Array =>

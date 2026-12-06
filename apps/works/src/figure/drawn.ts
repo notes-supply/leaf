@@ -38,7 +38,7 @@ export interface Drawn {
 
 /** The shade under a trap, by the way it faces: long from the side, short end on. */
 const shades = new Map<boolean, HTMLCanvasElement>();
-function trapShade(side: boolean): HTMLCanvasElement {
+export function trapShade(side: boolean): HTMLCanvasElement {
   let c = shades.get(side);
   if (c === undefined) {
     const [w, h] = side ? [34, 5] : [22, 5];

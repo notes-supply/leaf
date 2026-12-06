@@ -220,15 +220,56 @@ export function roadsWay(plan: Plan, fromTown: number, toTown: number): readonly
   return roads === null ? null : joined(roads.roads);
 }
 
-/** The point `t` of the way along a way of points (0 its first, 1 its last), in tiles. */
-export function pointAlong(way: readonly At[], t: number): At {
-  const first = way[0] ?? { x: 0, y: 0 };
-  let left = Math.min(1, Math.max(0, t)) * along(way);
+/**
+ * A way of points measured once, for many points on it (`pointOn`): how far along it each point is, in
+ * tiles, each step added in turn as `along` adds them (the first 0, the last its length). A page
+ * keeps one for each route it draws carts on, where finding a point is then a search, not a walk.
+ */
+export interface Measured {
+  readonly way: readonly At[];
+  readonly at: Float64Array;
+  readonly length: number;
+}
+
+/** Measures a way (`Measured`). */
+export function measure(way: readonly At[]): Measured {
+  const at = new Float64Array(Math.max(1, way.length));
   for (let k = 1; k < way.length; k++) {
-    const [p, q] = [way[k - 1] ?? first, way[k] ?? first];
-    const step = Math.hypot(q.x - p.x, q.y - p.y);
-    if (left <= step && step > 0) return { x: p.x + ((q.x - p.x) * left) / step, y: p.y + ((q.y - p.y) * left) / step };
-    left -= step;
+    const [p, q] = [way[k - 1], way[k]];
+    at[k] = (at[k - 1] ?? 0) + (p && q ? Math.hypot(q.x - p.x, q.y - p.y) : 0);
   }
-  return way.at(-1) ?? first;
+  return { way, at, length: at[way.length - 1] ?? 0 };
+}
+
+/**
+ * The point `t` of a measured way (0 its first, 1 its last), in tiles, and `k`, the point that ends
+ * the step it is on (so the way goes from point `k - 1` to point `k` there). At the end of a step,
+ * that step's end point itself.
+ */
+export function pointOn(m: Measured, t: number): At & { readonly k: number } {
+  const { way, at } = m;
+  const first = way[0] ?? { x: 0, y: 0 };
+  const far = Math.min(1, Math.max(0, t)) * m.length;
+  // The first step that ends as far along as the point or further.
+  let [lo, hi] = [1, way.length - 1];
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((at[mid] ?? 0) < far) lo = mid + 1;
+    else hi = mid;
+  }
+  for (let k = lo; k < way.length; k++) {
+    const [p, q] = [way[k - 1] ?? first, way[k] ?? first];
+    const [left, step] = [far - (at[k - 1] ?? 0), (at[k] ?? 0) - (at[k - 1] ?? 0)];
+    if (left === step) return { x: q.x, y: q.y, k };
+    if (left < step && step > 0)
+      return { x: p.x + ((q.x - p.x) * left) / step, y: p.y + ((q.y - p.y) * left) / step, k };
+  }
+  const last = way.at(-1) ?? first;
+  return { x: last.x, y: last.y, k: Math.max(1, way.length - 1) };
+}
+
+/** The point `t` of the way along a way of points (0 its first, 1 its last), in tiles: `pointOn` the way measured. */
+export function pointAlong(way: readonly At[], t: number): At {
+  const { x, y } = pointOn(measure(way), t);
+  return { x, y };
 }

@@ -72,6 +72,10 @@ describe("the country's interface", () => {
     me.tap({ x: me.place.x + 200, y: me.place.y + 160 });
     run(me, () => (me.abroad.trap?.speed ?? 0) > 0, 2);
     expect(trapWords(me).state).toBe("Driving");
+    // Sent further than Home walks, it says how far is left.
+    me.tap({ x: me.place.x + 1_600, y: me.place.y });
+    run(me, () => (me.abroad.trap?.speed ?? 0) > 0, 2);
+    expect(trapWords(me).state).toMatch(/^\d+ tiles left$/);
   });
 
   test("Home: near your gate it walks you there; far, it calls the trap and drives you; in the trap, it drives; inside the fence, nothing", () => {

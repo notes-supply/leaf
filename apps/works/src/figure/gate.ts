@@ -78,6 +78,12 @@ function keptOf(y: Yard): Kept {
   return made;
 }
 
+/** Just outside a yard's gate, where the trap stops for you, in the yard's own pixels (from its land's corner): a tile south of its sill. */
+export function outsideGate(y: Yard): Place {
+  const g = keptOf(y).gate;
+  return { x: g.x, y: g.y + TILE_PX };
+}
+
 /** Whether a tile is on a plot the yard owns. */
 function mine(k: Kept, tx: number, ty: number): boolean {
   const { land } = k.yard;
