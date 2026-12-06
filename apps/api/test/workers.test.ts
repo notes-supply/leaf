@@ -8,7 +8,8 @@
  * time.
  */
 import { describe, expect, it } from "bun:test";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 
 import { Deferred, Effect, Exit, Fiber } from "effect";
 import { RpcClient, type RpcClientError } from "effect/rpc";
@@ -46,7 +47,52 @@ async function speaking(entry: URL): Promise<{ worker: Worker; heard: ReturnType
 /** How many checkpoints Leaf's metrics have counted. */
 const counted = (metrics: string) => Number(/^leaf_database_checkpoint_seconds_count (\d+)/m.exec(metrics)?.[1] ?? 0);
 
+const SRC = join(import.meta.dir, "..", "src");
+/** Every worker entry Leaf starts: each file `pool` is given, as `new URL("./…", import.meta.url)` beside it. */
+function workerEntries(): string[] {
+  const found: string[] = [];
+  for (const file of new Bun.Glob("**/*.ts").scanSync({ cwd: SRC })) {
+    const text = readFileSync(join(SRC, file), "utf8");
+    for (const m of text.matchAll(/(?:ENTRY = |pool\()new URL\("(\.\/[^"]+)", import\.meta\.url\)/g))
+      if (m[1]) found.push(join(SRC, dirname(file), m[1]));
+  }
+  return found.toSorted();
+}
+/** What a file imports as it is loaded (not what it imports later, `import()`). */
+const loadsWith = (path: string): string[] =>
+  new Bun.Transpiler({ loader: "ts" })
+    .scanImports(readFileSync(path, "utf8"))
+    .filter((i) => i.kind !== "dynamic-import")
+    .map((i) => i.path);
+
 describe("Leaf's workers", () => {
+  it("each start on two small files, their own modules loaded after Bun's start-up collection", () => {
+    // Bun collects a worker's heap as its entry has run; on a heap of Leaf's modules, with other
+    // workers collecting at once, that collection could never end (`workers/start.ts`).
+    const entries = workerEntries();
+    expect(entries.map((e) => e.slice(SRC.length + 1))).toEqual([
+      "country/plan-thread.ts",
+      "country/site-thread.ts",
+      "play/catchup-worker.ts",
+      "workers/checkpointer.ts",
+    ]);
+    for (const entry of entries)
+      expect([entry, loadsWith(entry).map((p) => basename(p))]).toEqual([entry, ["start.ts"]]);
+    expect(loadsWith(join(SRC, "workers", "start.ts"))).toEqual([]);
+    // Every worker Leaf starts is one of those: each pool is given one of them, and only the pool makes a worker.
+    const sources = [...new Bun.Glob("**/*.ts").scanSync({ cwd: SRC })].map((file) => ({
+      file,
+      text: readFileSync(join(SRC, file), "utf8"),
+    }));
+    const pools = sources.flatMap(({ file, text }) =>
+      file === "workers/platform.ts" ? [] : [...text.matchAll(/\bpool\(/g)].map(() => file),
+    );
+    expect(pools.length).toBe(entries.length);
+    expect(sources.filter(({ text }) => /new (globalThis\.)?Worker\(/.test(text)).map(({ file }) => file)).toEqual([
+      "workers/platform.ts",
+    ]);
+  });
+
   it(
     "fail what a worker that stops was asked, and ask another in its place",
     async () => {
