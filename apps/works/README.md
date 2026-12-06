@@ -404,6 +404,18 @@ bun build tour.html --outdir <site>/works-tour      # then /play/works-tour/tour
   (`apps/api/test/play.ts --country <parts>`), and then everybody near in the country's room is drawn
   too. `?crowd=<n>` plays the room on the page with the kit's stand-in for Live: `n` people walking
   round the square, an eighth of them in traps (`country-crowd.ts`).
+- The movement lab: how moving looks, as numbers. A scene (`review/lab.ts`) is what a player does at
+  moments of its own clock (keys, a tap, the trap called or sent along stops); it is played on a rig
+  at frames of 60 or 144 a second or jittering between 8 and 33 ms, and each frame records the
+  mover's place, where it and a point of the ground are drawn on the screen, its speed and its
+  facing. `review/lab-measures.ts` makes the numbers: the true pace and its swing, frames whose step
+  against the ground is a screen pixel off or that shake, seconds stood, the share on a road.
+  `bun review/lab-run.ts <parts> [out.json]` plays the country's scenes (`review/lab-scenes.ts`,
+  found on the plan: the square, the most winding road, a lane off a road, a trunk on open ground)
+  in Bun through the review page's own frame step (`review/country-step.ts`, `review/lab-country.ts`).
+  In the page, `country.lab.start(name)` and `country.lab.next(dt)` step a scene a frame at a time
+  for clips; `review/lab-yard.ts` (built as `bench.ts` is) does the same in a yard alone
+  (`lab.play(name, rate)`, `lab.begin`, `lab.next`).
 - `?meter` on any page: frames a second, the longest frame, and milliseconds a frame by part (the
   layers are the page's own work on them; the card's is in `until free`).
 
