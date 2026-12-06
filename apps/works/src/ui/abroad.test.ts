@@ -42,6 +42,9 @@ describe("the country's interface", () => {
   test("whose site you are on or beside, in the game's words", () => {
     expect(siteWords({ claim: quillon, on: true }, "p-me")).toBe("Quillon's yard");
     expect(siteWords({ claim: quillon, on: false }, "p-me")).toBe("Beside Quillon's yard");
+    // Inside their fence you are their visitor; never in your own.
+    expect(siteWords({ claim: quillon, on: true }, "p-me", true)).toBe("Visiting Quillon's yard");
+    expect(siteWords({ claim: { ...quillon, owner: "p-me" }, on: true }, "p-me", true)).toBe("Your yard");
     expect(siteWords({ claim: mine, on: true }, "p-me")).toBe("Your yard");
     expect(siteWords({ claim: mine, on: false }, "p-me")).toBe("Beside your yard");
     expect(siteWords({ claim: nameless, on: true }, "p-me")).toBe("A home");

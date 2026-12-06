@@ -28,6 +28,7 @@ import type { Offered } from "../home/here.ts";
 import { toCountry } from "../origin.ts";
 import { yardSfx } from "../sound.ts";
 import { S } from "../state.ts";
+import { walkedIn } from "../stills/watched.ts";
 import { setTool } from "../tools.ts";
 import { $, button, pic, shows } from "./parts.ts";
 
@@ -46,11 +47,16 @@ function nearCapital(o: Out): boolean {
   return Math.hypot(at.x / 16 - capital.x, at.y / 16 - capital.y) <= capital.home;
 }
 
-/** Whose site you are on or beside, in words (`me`, your player id): "Your yard", "Beside Quillon's yard"; null for none. */
-export function siteWords(whose: Whose | null, me: string): string | null {
+/**
+ * Whose site you are on or beside, in words (`me`, your player id): "Your yard", "Beside Quillon's
+ * yard"; inside a neighbour's fence (`inside`), where you are their visitor, "Visiting Quillon's
+ * yard"; null for none.
+ */
+export function siteWords(whose: Whose | null, me: string, inside = false): string | null {
   if (whose === null) return null;
   const { claim, on } = whose;
   const yard = claim.owner === me ? "your yard" : claim.name === null ? "a home" : `${claim.name}'s yard`;
+  if (inside && on && claim.owner !== me) return `Visiting ${yard}`;
   return on ? yard.charAt(0).toUpperCase() + yard.slice(1) : `Beside ${yard}`;
 }
 
@@ -59,7 +65,8 @@ export function whereWords(o: Out): { town: string; site: string | null } {
   const gate = townGate(o.region);
   if (gate !== null && atTownGate(gate, o.abroad.place)) return { town: CAPITAL, site: TOWN_GATE };
   const town = nearCapital(o) ? CAPITAL : "The country";
-  return { town, site: siteWords(whoseAt(o.region, o.claims(), o.abroad.place), o.who) };
+  const whose = whoseAt(o.region, o.claims(), o.abroad.place);
+  return { town, site: siteWords(whose, o.who, walkedIn.now?.site === whose?.claim.site) };
 }
 
 /** How the trap is, in words: what its button does, and how it is going (null where nothing is to say). */

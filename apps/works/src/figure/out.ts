@@ -41,6 +41,7 @@ import { onMove } from "../origin.ts";
 import { yardSfx } from "../sound.ts";
 import { S, toolHooks } from "../state.ts";
 import { stillsBeside } from "../stills/drawn.ts";
+import { walkedIn } from "../stills/watched.ts";
 import { giveWay, hearDid } from "../yard.ts";
 import { Abroad } from "./abroad.ts";
 import { type Claim, claimsIn } from "./claims.ts";
@@ -466,11 +467,28 @@ export function goOut(
   return true;
 }
 
-/** What the yard's own room tells, heard by Leaf's watch from the country's room (`goOut`): a batch, a home moved; and once it watches, the yard is read again. */
+/**
+ * What the watched room tells, heard by Leaf's watch from the country's room (`goOut`). Your own
+ * yard's: a batch, a home moved; and once it watches, the yard is read again. Or, inside a
+ * neighbour's yard (`stills/watched.ts`, once Leaf says it watches theirs): their batches, which move
+ * their copy on, and their yard read afresh as the watch begins or it changed under it.
+ */
 export const watchEars = (): Pick<CountryEars, "did" | "changed" | "watching"> => ({
-  did: hearDid,
-  changed: () => giveWay(),
-  watching: (room) => void (room && giveWay()),
+  did: (rev, did, answer, ids) => {
+    const w = walkedIn.now;
+    if (w?.heard) w.did(rev, did, answer, performance.now());
+    else hearDid(rev, did, answer, ids);
+  },
+  changed: () => {
+    const w = walkedIn.now;
+    if (w?.heard) w.lost();
+    else giveWay();
+  },
+  watching: (room) => {
+    const w = walkedIn.now;
+    if (w && room === w.room) Object.assign(w, { heard: true }).lost();
+    else if (room) giveWay();
+  },
 });
 
 /** What the rest of the page does as you cross the fence, and each frame you are out (`ui/abroad.ts`: the interface changes, and the bar says how you go). */

@@ -67,6 +67,8 @@ interface Held {
   tag: string;
   askedAt: number;
   usedAt: number;
+  /** Asked afresh (`again`): what comes is taken, whatever is held. */
+  fresh?: boolean;
 }
 
 /** One site of Leaf's answer: a still, the same as the tag held, or none. */
@@ -122,6 +124,15 @@ export class Stills {
       .filter((h) => now - h.askedAt >= STILL_EVERY)
       .slice(0, STILLS_AT_ONCE);
     if (due.length > 0) void this.#ask(due, now);
+  }
+
+  /**
+   * Asks for a site's still afresh at the next frame, and takes what comes whatever is held: a yard
+   * followed live that is no longer Leaf's (`watched.ts`), or one whose watch has just begun.
+   */
+  again(site: number): void {
+    const h = this.#held.get(site);
+    if (h) Object.assign(h, { tag: "", askedAt: -Infinity, fresh: true });
   }
 
   /** The stills held whose box meets `box` (tiles of the country). */
@@ -203,7 +214,9 @@ export class Stills {
         return;
       }
       // A yard that runs, the same in its owner's hand, runs on; Leaf's tag is held, so that it says the same next time.
-      if (read && was && this.#net.keeps(was.yard, read.yard)) {
+      const fresh = h.fresh === true;
+      h.fresh = false;
+      if (read && was && !fresh && this.#net.keeps(was.yard, read.yard)) {
         h.tag = t.tag;
         this.#net.drop(read);
         return;
