@@ -16,12 +16,12 @@
  */
 import { EARTH, GREEN } from "@sequoia-leaf/kit/palette.ts";
 import type { Ctx } from "@sequoia-leaf/kit/util.ts";
-import { type Land, lightsOf, type Outline, type Parcel, type Prop } from "@sequoia-leaf/land";
+import { type Land, lightsOf, type Outline, type Parcel, type Prop, REGION } from "@sequoia-leaf/land";
 
 import { Fences, holderTint, type Look } from "./fences.ts";
 import { cssOf, dusk } from "./looks.ts";
 import { drawSprite, glow, pixelLine, type Sprite, spriteHeight, spriteWidth } from "./pixels.ts";
-import { LandTiles } from "./tiles.ts";
+import { LandTiles, type Stands } from "./tiles.ts";
 import { MAP_BLOCK, type TownMap, TownPicture } from "./townmap.ts";
 import type { Bounds } from "./zoom.ts";
 
@@ -50,7 +50,15 @@ export const tilesOf = (sc: Scale): Bounds => ({
 /** A line of roads or lanes, in tiles. */
 export interface Line {
   readonly points: readonly { readonly x: number; readonly y: number }[];
+  /** A road between towns, or a town's lane. */
+  readonly kind: "road" | "lane";
 }
+
+/** A plan's roads and lanes as lines that say which they are. */
+export const linesOf = (roads: readonly Pick<Line, "points">[], lanes: readonly Pick<Line, "points">[]): Line[] => [
+  ...roads.map((r) => ({ points: r.points, kind: "road" as const })),
+  ...lanes.map((l) => ({ points: l.points, kind: "lane" as const })),
+];
 
 /** A town's square on the map: its middle, half its width and height, in tiles, and the town's name. */
 export interface Square {
@@ -71,6 +79,8 @@ export interface MapPlan {
   readonly sitesIn: (box: Bounds) => readonly Parcel[];
   readonly lines: () => readonly Line[];
   readonly squares: () => readonly Square[];
+  /** What stands on the land's tiles as the near view has it (`stands.ts`); nothing where not told. */
+  readonly stands?: Stands;
   /** What stands round the towns (`Prop`, in tiles of the country). */
   readonly props: () => readonly Prop[];
   readonly townMap: TownMap | null;
@@ -116,6 +126,40 @@ const STANDS: Partial<Record<Prop["is"], { readonly sprite: Sprite; readonly wid
   crates: { sprite: "crates", wide: 1.2 },
 };
 
+/** Tiles along a side of the squares lines are kept by, and how many such squares cross the country. */
+const LINE_CELL = 64;
+const CELLS_ACROSS = REGION / LINE_CELL;
+
+/** The squares each line's segments pass through (their boxes, a tile's room round them), each with its lines. */
+function cellsOf(lines: readonly Line[]): Map<number, Line[]> {
+  const cells = new Map<number, Line[]>();
+  for (const l of lines) {
+    const seen = new Set<number>();
+    for (let k = 1; k < l.points.length; k++) {
+      const [a, b] = [l.points[k - 1], l.points[k]];
+      if (a === undefined || b === undefined) continue;
+      for (
+        let cy = Math.floor((Math.min(a.y, b.y) - 2) / LINE_CELL);
+        cy <= Math.floor((Math.max(a.y, b.y) + 2) / LINE_CELL);
+        cy++
+      )
+        for (
+          let cx = Math.floor((Math.min(a.x, b.x) - 2) / LINE_CELL);
+          cx <= Math.floor((Math.max(a.x, b.x) + 2) / LINE_CELL);
+          cx++
+        ) {
+          const key = cy * CELLS_ACROSS + cx;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const list = cells.get(key);
+          if (list === undefined) cells.set(key, [l]);
+          else list.push(l);
+        }
+    }
+  }
+  return cells;
+}
+
 const meets = (a: Bounds, b: Bounds): boolean => !(a.x1 < b.x0 || a.x0 > b.x1 || a.y1 < b.y0 || a.y0 > b.y1);
 
 /** The map: made once for its plan, drawn at whatever scale it is asked for. */
@@ -134,9 +178,23 @@ export class MapDrawing {
     this.#town = plan.townMap === null ? null : new TownPicture(plan.townMap);
     this.#region = plan.regionMap === null ? null : new TownPicture(plan.regionMap);
     const squares = plan.squares().map((q) => ({ x0: q.x - q.w, y0: q.y - q.h, x1: q.x + q.w + 1, y1: q.y + q.h + 1 }));
-    this.#tiles = new LandTiles(plan.land, squares);
+    this.#tiles = new LandTiles(plan.land, squares, plan.stands, (box) => this.#linesNear(box));
     this.#fences = new Fences(plan.outline);
     this.#beyond = this.#region === null ? BEYOND : cssOf(this.#region.beyond);
+  }
+
+  /** The plan's lines by the squares of `LINE_CELL` tiles they pass through, made again when the plan has more of them. */
+  #lineCells: { count: number; cells: Map<number, Line[]> } = { count: -1, cells: new Map() };
+
+  /** The lines that pass through the squares a box of tiles touches. */
+  #linesNear(box: Bounds): Line[] {
+    const all = this.plan.lines();
+    if (all.length !== this.#lineCells.count) this.#lineCells = { count: all.length, cells: cellsOf(all) };
+    const near = new Set<Line>();
+    for (let cy = Math.floor(box.y0 / LINE_CELL); cy <= Math.floor(box.y1 / LINE_CELL); cy++)
+      for (let cx = Math.floor(box.x0 / LINE_CELL); cx <= Math.floor(box.x1 / LINE_CELL); cx++)
+        for (const l of this.#lineCells.cells.get(cy * CELLS_ACROSS + cx) ?? []) near.add(l);
+    return [...near];
   }
 
   /** Whether the land's own tiles are drawn at a scale: 2 screen pixels a tile and nearer. */

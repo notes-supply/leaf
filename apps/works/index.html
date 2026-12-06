@@ -311,7 +311,7 @@
           translate 0.18s ease-out,
           visibility 0s;
       }
-      /* Past the Site rung the page is a map (`ui/rungs.ts`): the yard's building and its order step back too. */
+      /* From the Site rung out nobody builds (`ui/rungs.ts`): the yard's building and its order step back too. */
       body.far :is(#track, #feed),
       body.abroad :is(#power, #books, #study, #walk, #hand, #code, #dock, #coach),
       body.far :is(#power, #books, #study, #walk, #hand, #code, #dock, #coach) {
@@ -377,7 +377,7 @@
          the left, where the yard's own buttons have stepped back; near in and at the rung a trap is driven
          on, the yard's buttons stand alone and a pinch zooms. */
       @media (max-width: 659px) {
-        body:not(.far) .rungs {
+        body:not(.map) .rungs {
           display: none;
         }
         .rungs {

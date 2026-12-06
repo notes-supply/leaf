@@ -107,12 +107,15 @@ export function glowRuns(r: number, emit: (x: number, y: number, w: number, band
 /** Lamplight on a map's canvas about a pixel, `r` pixels round, warm at dusk. */
 export function glow(g: Ctx, at: Px, r: number): void {
   const [x, y] = [Math.round(at.x), Math.round(at.y)];
+  // Added to the dusk, as the yard's lamps light it.
   g.fillStyle = LAMPLIGHT;
+  g.globalCompositeOperation = "lighter";
   glowRuns(r, (dx, dy, w, band) => {
     g.globalAlpha = GLOW[band] ?? 0;
     g.fillRect(x + dx, y + dy, w, 1);
   });
   g.globalAlpha = 1;
+  g.globalCompositeOperation = "source-over";
 }
 
 /** Lamplight's colour. */

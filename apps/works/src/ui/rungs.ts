@@ -34,24 +34,29 @@ const bar: { plates: HTMLButtonElement[]; back: HTMLButtonElement | null; nav: H
   nav: null,
 };
 
-/** The rung the view stands at, as last told: what the page shows of the yard by it (`asMap`). */
+/** The rung the view stands at, as last told: what the page shows of the yard by it (`beyondYard`). */
 const shown: { rung: Rung | null } = { rung: null };
 
 /**
- * Whether the page is a map now: past the Site rung (the town, the country), it shows where you are,
- * the bar and Back to you, and nothing of the yard's building (the lesson's tip, the tools, power, the
- * order, the books); coming back in brings them back. The one rule, by rung.
+ * Whether the yard's building has stepped back: from the first far rung on (the site, the town, the
+ * country) nobody builds, so the lesson's tip, the tools, power, the order and the books go, and what a
+ * driver and a walker need stays (the country's bar, the purse, this bar); coming back in brings them
+ * back. The one rule, by rung.
  */
-export const asMap = (): boolean => shown.rung === "town" || shown.rung === "country";
+export const beyondYard = (): boolean => shown.rung === "site" || shown.rung === "town" || shown.rung === "country";
 
-/** Something of the yard's own (a lesson's tip): itself, or nothing while the page is a map. */
-export const yardOnly = <T>(it: T | null): T | null => (asMap() ? null : it);
+/** Whether the page is a map of the town or the country, where on a phone this bar shows. */
+const asMap = (): boolean => shown.rung === "town" || shown.rung === "country";
 
-/** The view stands at a rung (null for a yard alone): the bar shows it lit, and the page steps the yard's building back past the Site rung. */
+/** Something of the yard's own building (a lesson's tip): itself, or nothing beyond the yard's rungs. */
+export const yardOnly = <T>(it: T | null): T | null => (beyondYard() ? null : it);
+
+/** The view stands at a rung (null for a yard alone): the bar shows it lit, and the page steps the yard's building back from the Site rung. */
 export function tellRung(r: Rung | null): void {
   shown.rung = r;
   if (bar.nav === null || bar.back === null) return;
-  document.body.classList.toggle("far", asMap());
+  document.body.classList.toggle("far", beyondYard());
+  document.body.classList.toggle("map", asMap());
   bar.nav.hidden = r === null;
   bar.plates.forEach((p, i) => {
     const lit = RUNGS[i]?.[0] === r;
