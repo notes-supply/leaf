@@ -291,7 +291,8 @@ export class CountryFar {
       holder: (p: Parcel) => this.#held.get(p.n) ?? null,
       picked: null,
     };
-    const name = (p: Parcel): string | undefined => this.#names?.now.get(p.n);
+    // Your own site is named on your home's plate (`#homePlate`), clear of your marker and your yard's plan: no plate of its own.
+    const name = (p: Parcel): string | undefined => (this.#look(p) === "yours" ? undefined : this.#names?.now.get(p.n));
     const whose = (p: Parcel): string | null => (this.#look(p) === "yours" ? null : (this.#held.get(p.n) ?? null));
     return {
       px,
@@ -316,7 +317,7 @@ export class CountryFar {
     if (sc.s < 2 && at !== null) drawSprite(g, "home", px, at);
   }
 
-  /** Your home's plate, at every rung, first of all; none with no home. */
+  /** Your home's plate, at every rung, first of all, with your site's name once it is known ("Your home: Fox Meadow"); none with no home. */
   #homePlate(sc: Scale, px: number): Plate[] {
     const at = this.#homeAt(sc);
     const h = this.#site?.box.h ?? 0;
@@ -324,7 +325,18 @@ export class CountryFar {
     // On the side of its mark toward the middle of the picture, where the view is: never off the screen's edge.
     const off = Math.max(6 * px, Math.round((h / 2) * sc.s));
     const y = at.y > sc.h / 2 ? at.y - off - 2 * px : at.y + off + 12 * px;
-    return [{ x: at.x, y, text: "Your home", gold: true, rank: 0 }];
+    const named = this.#homeName();
+    return [{ x: at.x, y, text: named === undefined ? "Your home" : `Your home: ${named}`, gold: true, rank: 0 }];
+  }
+
+  /** Your home site's name, as the names say it (`siteNames`); none before they are known. */
+  #homeName(): string | undefined {
+    const b = this.#site?.box;
+    if (b === undefined) return undefined;
+    const mine = this.#country.region.layout
+      .sitesIn(b.x, b.y, b.x + b.w, b.y + b.h)
+      .find((p) => this.#look(p) === "yours");
+    return mine === undefined ? undefined : this.#names?.now.get(mine.n);
   }
 
   /**

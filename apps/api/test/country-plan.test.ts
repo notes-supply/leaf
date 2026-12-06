@@ -77,6 +77,13 @@ function leafWith(dir: string, countryOpen: boolean, planner: ReturnType<typeof 
   return leaf;
 }
 
+/** Waits until a file is gone, looking every 20 ms for up to two seconds. */
+async function goneAfter(path: string, tries = 100): Promise<void> {
+  if (!existsSync(path) || tries === 0) return;
+  await Bun.sleep(20);
+  return goneAfter(path, tries - 1);
+}
+
 /** Waits until every part is kept. */
 const whole = (leaf: ReturnType<typeof testLeaf>) =>
   leaf.run(
@@ -137,7 +144,7 @@ describe("the country's plan", () => {
     expect(said?.message).toEqual(`The plans kept here are for another build: ${PARTS.length - 1} parts will be made.`);
     expect(said?.level).toBe("WARN");
     // Let go once this build's plan is whole; this build's own kept.
-    for (let k = 0; k < 100 && existsSync(join(dir, other)); k++) await Bun.sleep(20);
+    await goneAfter(join(dir, other));
     expect(existsSync(join(dir, other))).toBe(false);
     expect(readdirSync(dir).filter((f) => f.endsWith(".bin")).length).toBe(PARTS.length);
   });

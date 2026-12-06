@@ -109,8 +109,14 @@ export function countryMarkers(g: Pen, dx: number, dy: number, k: number, u: num
     x: Math.round(dx + x * k),
     y: Math.round(dy + y * k),
   });
-  cartMarkers(g, on, u);
-  for (const f of visibleOthers()) marker(g, on(f.x, f.y), u, FIGURE, GOLD[2], eighth(f.head), f.alpha);
+  const people = visibleOthers();
+  cartMarkers(
+    g,
+    on,
+    u,
+    people.map((f) => on(f.x, f.y)),
+  );
+  for (const f of people) marker(g, on(f.x, f.y), u, FIGURE, GOLD[2], eighth(f.head), f.alpha);
   const abroad = out()?.abroad;
   const trap = abroad?.trap ?? null;
   const driving = abroad?.phase === "riding" && trap !== null;
@@ -121,10 +127,72 @@ export function countryMarkers(g: Pen, dx: number, dy: number, k: number, u: num
   marker(g, on(c.drawX, c.drawY), u, FIGURE, CORAL, WAYS[c.way] ?? null);
 }
 
-/** The goods carts on their routes at the far rungs (`carts/`), the nearest you first, under the people: loaded going out, empty coming back. */
-function cartMarkers(g: Pen, on: (x: number, y: number) => { x: number; y: number }, u: number): void {
-  for (const c of out()?.carts.marked() ?? [])
-    marker(g, on(c.x, c.y), u, c.loaded ? GOODS : GOODS_EMPTY, EARTH[2], eighth(c.head));
+/**
+ * The goods carts on their routes at the far rungs (`carts/`), under the people: loaded going out,
+ * empty coming back. Never one over another or over a person: where carts crowd (a town's mouth, a
+ * road at the busiest hour) they are drawn as one, stacked (`cartGroups`).
+ */
+function cartMarkers(
+  g: Pen,
+  on: (x: number, y: number) => { x: number; y: number },
+  u: number,
+  people: readonly { x: number; y: number }[],
+): void {
+  const carts = out()?.carts.marked() ?? [];
+  const at = carts.map((c) => on(c.x, c.y));
+  const p = u * MARKER_PX;
+  for (const { lead, count } of cartGroups(at, people, { w: 7 * p, h: 6 * p }, { w: 7 * p, h: 9 * p })) {
+    const c = carts[lead];
+    const here = at[lead];
+    if (c === undefined || here === undefined) continue;
+    const rows = c.loaded ? GOODS : GOODS_EMPTY;
+    // A crowd of carts: one or two more behind, up and to the left, a shade darker.
+    for (let k = Math.min(2, count - 1); k > 0; k--)
+      marker(g, { x: here.x - k * 2 * p, y: here.y - k * 2 * p }, u, rows, EARTH[1], null);
+    marker(g, here, u, rows, EARTH[2], eighth(c.head));
+  }
+}
+
+/** Whether two markers' middles lie nearer than `w` across and `h` down: they meet. */
+const meets = (a: { x: number; y: number }, b: { x: number; y: number }, w: number, h: number): boolean =>
+  Math.abs(a.x - b.x) < w && Math.abs(a.y - b.y) < h;
+
+/** A cart group drawn as one: its nearest cart (by its place in the list) and how many it stands for. */
+export interface CartGroup {
+  readonly lead: number;
+  readonly count: number;
+}
+
+/**
+ * Where carts are drawn at the far rungs, by their markers' middles on the screen (the nearest you
+ * first) and the people's: a cart is drawn alone where its marker (`cart`, its size in screen pixels)
+ * meets no person's (`person`) and no cart drawn already; one that meets a cart drawn already joins
+ * it, so a crowd is one marker, stacked. One that meets only a person (people are drawn over carts,
+ * and none is hidden) joins the nearest stack instead, or, with none, is drawn under the person.
+ */
+export function cartGroups(
+  carts: readonly { x: number; y: number }[],
+  people: readonly { x: number; y: number }[],
+  cart: { w: number; h: number },
+  person: { w: number; h: number },
+): CartGroup[] {
+  const groups: { lead: number; count: number }[] = [];
+  const under: number[] = [];
+  carts.forEach((c, k) => {
+    const near = groups.find((gr) => meets(c, carts[gr.lead] ?? c, cart.w, cart.h));
+    if (near !== undefined) near.count++;
+    else if (people.some((f) => meets(c, f, (cart.w + person.w) / 2, (cart.h + person.h) / 2))) under.push(k);
+    else groups.push({ lead: k, count: 1 });
+  });
+  for (const k of under) {
+    const c = carts[k] ?? { x: 0, y: 0 };
+    const far = (gr: { lead: number }): number =>
+      Math.hypot((carts[gr.lead]?.x ?? 0) - c.x, (carts[gr.lead]?.y ?? 0) - c.y);
+    const nearest = groups.toSorted((a, b) => far(a) - far(b))[0];
+    if (nearest === undefined) groups.push({ lead: k, count: 1 });
+    else nearest.count++;
+  }
+  return groups;
 }
 
 /** The yard's own lamps' light over its plan, its corner at (`dx`, `dy`), `k` of the picture's pixels to one of the yard's: power's reach is not light. */

@@ -11,7 +11,7 @@ import { testCountry } from "../../test/country.ts";
 import { type BlockLand, blockPixels, blockTiles } from "./blockpaint.ts";
 import { LineIndex, linesOf, onSquare, squareBox } from "./lines.ts";
 import { COLOURS as C } from "./looks.ts";
-import { FarSites, OWN, SitedLand, sitedStands, townMapName } from "./sites.ts";
+import { FarSites, OWN, SitedLand, sitedStands, stillMapName, townMapName } from "./sites.ts";
 import { SKETCH_BLOCK, sketchPixels } from "./sketch.ts";
 import { standsIn } from "./stands.ts";
 
@@ -72,5 +72,20 @@ describe("a site far out", () => {
     expect(sites.codeAt(SITE_AT.x + 8, SITE_AT.y + 8)).toBe(SITE.cleared);
     expect(sites.codeAt(SITE_AT.x - 8, SITE_AT.y - 8)).toBe(SITE.country);
     expect(sites.set("sitemap-0", new Uint8Array(3))).toBeNull();
+  });
+
+  test("is a neighbour's yard held still before its town's map: its plots as it cleared them, not the clearing a new yard would own", () => {
+    const sites = new FarSites();
+    const town = Uint8Array.from({ length: 32 * 32 }, () => SITE.wild);
+    const still = Uint8Array.from({ length: 32 * 32 }, (_, k) => (k < 512 ? SITE.cleared : SITE.wild));
+    sites.set(townMapName(0), townSiteMap([{ ...SITE_AT, codes: town }]));
+    sites.set(stillMapName(SITE_AT.x, SITE_AT.y), townSiteMap([{ ...SITE_AT, codes: still }]));
+    expect([sites.codeAt(SITE_AT.x + 4, SITE_AT.y + 2), sites.codeAt(SITE_AT.x + 4, SITE_AT.y + 30)]).toEqual([
+      SITE.cleared,
+      SITE.wild,
+    ]);
+    // Your own over both.
+    sites.set(OWN, townSiteMap([{ ...SITE_AT, codes: Uint8Array.from({ length: 32 * 32 }, () => SITE.water) }]));
+    expect(sites.codeAt(SITE_AT.x + 4, SITE_AT.y + 2)).toBe(SITE.water);
   });
 });
