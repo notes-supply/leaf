@@ -22,7 +22,7 @@ import { stage } from "./picture.ts";
 import { resolution } from "./resolution.ts";
 import { corner, sizeBuffers } from "./scene.ts";
 import { eyeX, eyeY, S, toPage } from "./state.ts";
-import { rungHooks, tellRung } from "./ui/rungs.ts";
+import { tellRung } from "./ui/rungs.ts";
 import {
   countryFar,
   countryStep,
@@ -84,11 +84,7 @@ const country: { on: boolean; last: number; near: number | null } = { on: false,
 /** The ladder the camera stands on: the country's far rungs on a yard on its site, else the plan's steps a yard alone has. */
 const rungs = (): readonly number[] => (country.on ? countryFar(...screenPx()) : FAR);
 
-/**
- * The box the camera may travel: near, the ground (a yard alone's, or its site and the country round
- * it); at the country's far rungs, the whole country, so zooming out and moving the pointer is how
- * the map is travelled.
- */
+/** The box the camera may travel: near, the ground; at the country's far rungs, the whole country and the sea round it. */
 function box(): Box | null {
   if (!ground) return null;
   if (!country.on || S.view.z >= 1) return ground;
@@ -100,28 +96,19 @@ function box(): Box | null {
 
 /** Whether the view is a yard on its site's, whose ladder goes on out to the country. */
 export const inCountry = (): boolean => country.on;
-
 /** Which rung the view stands on, for the mark that says where you are; null for a yard alone. */
 export const rungNow = (): Rung | null => (country.on ? rungOf(S.view.z * 16) : null);
 /** The rung the bar was last told (`ui/rungs.ts`). */
 const rungWas: { now: Rung | null } = { now: null };
 
-/**
- * Goes to a rung in the country, about you (or the middle of the screen): the yard at the near step
- * left for the far rungs, the site at the plan's first, the town at half a pixel a tile, the country
- * at the furthest the screen goes to.
- */
-export function zoomToRung(r: Rung): void {
+/** In the country, goes to a step (`ladder.ts`; `"near"`, the near step left for the far rungs) about a point (CSS pixels; else you), in `ms`. */
+export function stepTo(step: number | "near", about: Pt | null, ms = GLIDE_MS): void {
   if (!country.on) return;
-  const [cw, ch] = screenPx();
-  const base = natural(cw, ch);
-  const far = countryFar(cw, ch);
-  // The site at the driving rung, the town at half a pixel a tile, the country at the furthest.
-  const step =
-    r === "yard" ? (country.near ?? base) : r === "site" ? 0 : r === "town" ? -far.indexOf(1 / 2) : 1 - far.length;
+  const base = natural(...screenPx());
+  const to = step === "near" ? (country.near ?? base) : step;
   const c = youAt();
-  const about = c ? toPage(c.x, c.y) : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-  glideBy(step - (base + steps + going.in), about, false);
+  const at = about ?? (c ? toPage(c.x, c.y) : { x: window.innerWidth / 2, y: window.innerHeight / 2 });
+  glideBy(to - (base + steps + going.in), at, false, ms);
 }
 
 /** The camera over a picture, which may travel over `g`: a yard alone's ground, or (`sited`) its site and the country round it. */
@@ -326,11 +313,7 @@ function zoomAbout(by: number, about: Pt, withYou: boolean): boolean {
 const glide = new Glide();
 const going: { in: number; about: Pt; withYou: boolean } = { in: 0, about: { x: 0, y: 0 }, withYou: false };
 
-/**
- * Steps `by` rungs in the country, moving there (`glide.ts`): out, the rung gone to is drawn at once,
- * shown as large as the one left and eased to its own size; in, the rung left is eased up to the size
- * of the one gone to, which is drawn once the move ends (`glideFrame`). Says whether the zoom changed.
- */
+/** Steps `by` rungs in the country, moving there over `ms` (`glide.ts`; a zoom in is taken as its move ends, `glideFrame`). Says whether it changed. */
 function glideBy(by: number, about: Pt, withYou: boolean, ms = GLIDE_MS): boolean {
   const now = performance.now();
   const shown = glide.size(now);
@@ -349,21 +332,6 @@ function glideBy(by: number, about: Pt, withYou: boolean, ms = GLIDE_MS): boolea
   } else glide.start(now, shown, tilePx(to, ladder) / tilePx(from, ladder), about, ms);
   placePicture();
   return true;
-}
-
-/** The step of the country's ladder a trap is driven on: its first far rung (`drivingPx`), which the movement's `drivingStep` names. */
-export const DRIVING_STEP = 0;
-
-/**
- * In the country, eases the view to a step of the ladder (`DRIVING_STEP`, or "near": the near step
- * left for the far rungs) about a point of the screen, the mover, in CSS pixels, over `ms`: as the
- * movement's `drivingStep` asks, out to the driving rung on a road between towns and back in after.
- */
-export function easeTo(step: number | "near", about: Pt, ms: number): void {
-  if (!country.on) return;
-  const base = natural(...screenPx());
-  const to = step === "near" ? (country.near ?? base) : step;
-  glideBy(to - (base + steps + going.in), about, false, ms);
 }
 
 /** Each frame in the country: the move between rungs goes on, and a zoom in steps once it has ended. */
@@ -419,7 +387,6 @@ export function inView(x: number, y: number, pad = 24): boolean {
  * figure in view: a page opened at the plan's steps opens on the figure.
  */
 export function track(dt: number): void {
-  // In the country, the move between rungs goes on, and a zoom in steps once it has ended (`glide.ts`).
   glideFrame();
   const figure = you();
   if (!figure) return;
@@ -527,6 +494,3 @@ export const zoomSteps = (): number => steps;
 export function setZoom(n: number): void {
   steps = Math.round(n);
 }
-
-// The bar that says where the view is on the ladder presses through the camera.
-Object.assign(rungHooks, { to: zoomToRung, back: () => holdView(true), now: rungNow });

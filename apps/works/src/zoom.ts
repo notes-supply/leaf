@@ -138,6 +138,33 @@ export const DRIVEN = { trapCss: 24, trapArt: 38, seconds: 3 } as const;
 export const ROAD_STEP: number | null = null;
 
 /**
+ * The step of the country's ladder a trap is driven on: its first far rung (`drivingPx`), which draws
+ * the land live with movers as markers (`map/`). `ROAD_STEP` becomes it once the view follows a mover
+ * below one screen pixel an art pixel; until then a road is driven at the furthest near step.
+ */
+export const DRIVING_STEP = 0;
+
+/** A step of the zoom as the page draws it: screen pixels a tile, what draws its ground, and whether movers on it are markers. */
+export interface Step {
+  readonly px: number;
+  /**
+   * "art": the yard and the country in the game's own pictures (`scene.ts`); "plan": a yard alone's
+   * plan (`far.ts`); "map": in the country, the yard's plan on the land's own tiles and further out the
+   * country's map (`map/country.ts`).
+   */
+  readonly ground: "art" | "plan" | "map";
+  /** Whether you, your trap and other people are markers of a fixed size facing the way they go (`map/markers.ts`), not figures. */
+  readonly markers: boolean;
+}
+
+/** Step `step` (whole: 1 and up near, 0 and down far) of a ladder whose far rungs are `rungs`, in the country or for a yard alone. */
+export function stepOf(step: number, rungs: FarRungs, country: boolean): Step {
+  const px = tilePx(step, rungs);
+  if (step >= 1) return { px, ground: "art", markers: false };
+  return { px, ground: country ? "map" : "plan", markers: country };
+}
+
+/**
  * The step the trap is driven at on its ground (`DRIVE`'s paces), for a screen `w` by `h` of its own
  * pixels, `dpr` of them to a CSS pixel, the floor's window `win`: on open ground and in a lane, the
  * nearest step that shows `DRIVEN.seconds` of the pace across the screen, but never one where the trap

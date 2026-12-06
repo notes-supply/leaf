@@ -23,13 +23,14 @@ import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import { unlock } from "@sequoia-leaf/kit/sound.ts";
 
 import { bareHooks, isBare, toggleBare, unbare } from "./bare.ts";
-import { holdView, pan, track, zoom, zoomToRung } from "./camera.ts";
+import { holdView, pan, track, zoom } from "./camera.ts";
 import { callerAt } from "./events.ts";
 import { stepOthers } from "./figure/others.ts";
 import { callTrap, outside as outOfGate } from "./figure/out.ts";
 import { halt, steerYou, stepYou, walkTo, you } from "./figure/you.ts";
 import { aimOf } from "./hand.ts";
 import { WORKS_KEYS, type WorksAction } from "./keymap.ts";
+import { zoomToRung } from "./ladder.ts";
 import { pinched, wheeled } from "./pinch.ts";
 import { isWhole } from "./plans.ts";
 import { askedAt, pressingNow } from "./press.ts";

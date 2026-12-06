@@ -6,11 +6,14 @@ import { Glide, GLIDE_MS } from "./glide.ts";
 import {
   anchored,
   countryFar,
+  DRIVING_STEP,
   drivingPx,
+  FAR,
   type Gathered,
   pinchRung,
   RUNG_MS,
   rungOf,
+  stepOf,
   tilePx,
   WHEEL_RUNG,
   wheelStep,
@@ -66,6 +69,17 @@ describe("the country's ladder", () => {
       "country",
       "country",
     ]);
+  });
+});
+
+describe("the step table", () => {
+  test("near steps are the game's art with figures; far, a yard alone has its plan, the country its map with markers", () => {
+    const far = countryFar(2560, 1440);
+    expect(stepOf(3, far, true)).toEqual({ px: 48, ground: "art", markers: false });
+    expect(stepOf(DRIVING_STEP, far, true)).toEqual({ px: 6, ground: "map", markers: true });
+    expect(stepOf(-7, far, true)).toEqual({ px: 1 / 32, ground: "map", markers: true });
+    expect(stepOf(0, FAR, false)).toEqual({ px: 8, ground: "plan", markers: false });
+    expect(stepOf(-1, FAR, false)).toEqual({ px: 4, ground: "plan", markers: false });
   });
 });
 
