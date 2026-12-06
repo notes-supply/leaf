@@ -1,0 +1,96 @@
+{
+  "note": "A yard past its first launch (tier 9), kept by origin/main at edd1488a, before tier 9 had order sizes of its own: The sky road in hand with 4,321 dishes given, the board hung by those rules and half of its first order filled, and The Downs owned with a crate, belts and a bench on tiles of clear ground that tier 9's coal is kept for. Written once; never written again.",
+  "text": "{\"v\":12,\"land\":{\"w\":144,\"h\":108,\"x\":64,\"y\":48},\"seed\":9,\"tick\":600,\"charge\":0,\"at\":0,\"till\":5000000000,\"bank\":10,\"told\":131,\"seen\":{\"tick\":0,\"till\":0,\"depot\":{\"dish\":4321}},\"plots\":[\"yard\",\"meadow\",\"quarry\",\"flats\",\"acre\",\"heath\",\"downs\"],\"cleared\":[\"flats\",\"acre\",\"heath\",\"downs\"],\"begun\":4,\"launches\":{\"ever\":{\"any\":21}},\"done\":[\"planks\",\"ingots\",\"tools\",\"gears\",\"boiler\",\"crates\",\"culvert\",\"signs\",\"banners\",\"stew\",\"chain\",\"drawing\",\"rakes\",\"windows\",\"shells\",\"hall\",\"rollers\",\"wax\",\"oilpress\",\"workshop\",\"flywheel\",\"tooling\",\"sorter\",\"planchest\",\"carttrack\",\"nightshift\",\"upgrading\",\"brassfolio\",\"lanterns\",\"flags\",\"longculvert\",\"secondcart\",\"shelves\",\"kits\",\"roadmill\",\"rollcall\",\"survey\",\"stakes\",\"tooling3\",\"flywheel2\",\"nightshift2\",\"studydesk\",\"waysin\",\"pipework\",\"fireworks\",\"roadridge\",\"market\",\"lenses\",\"roadcamp\",\"clockmaking\",\"observatory\",\"orreryplans\",\"sky\",\"nightshift3\",\"wholeyard\",\"felling\",\"deepculvert\",\"widemouths\",\"assembler\",\"longreach\",\"longerreach\",\"breaker\",\"firstcopper\",\"windings\",\"ballast\",\"bulbs\",\"sparkfolio\",\"telegraphy\",\"farwire\",\"lightstrings\",\"townlight\",\"marketlights\",\"wholewood\",\"breaker2\",\"breaker3\",\"planroom\",\"still\",\"powerhouse\",\"cracker\",\"tarring\",\"gatepath\",\"sleepers\",\"pitprops\",\"paving\",\"vaultwinch\",\"varnishing\",\"roadbed\",\"hallroof\",\"greatroad\",\"ridgepath\",\"ridgewire\",\"still2\",\"still3\",\"deeperculvert\",\"grower\",\"lumps\",\"lattices\",\"counting\",\"crabminds\",\"starfolio\",\"dishes\",\"signal\",\"listening\",\"allears\",\"almanac\",\"moonlumps\",\"towncells\",\"threelights\",\"grower2\",\"grower3\",\"deepestculvert\",\"cells\",\"warmhats\",\"charging\",\"hulls\",\"rocketfuel\",\"launchpad\",\"testfiring\",\"launch\",\"charger2\",\"charger3\",\"gatherer4\",\"gearedlines\",\"brassfittings\",\"woundlines\",\"tarlines\",\"lines4\",\"launchlines\",\"clerk\",\"cleanground\",\"cleanerground\"],\"hand\":\"skyroad\",\"line\":[],\"got\":{\"skyroad\":{\"dish\":4321}},\"board\":[{\"id\":0,\"title\":\"Frames and engines for the quest board\",\"from\":\"The quest board\",\"line\":\"Somebody painted the quest notes, and now they want frames.\",\"want\":{\"frame\":260,\"engine\":120},\"pay\":36495,\"filled\":{\"frame\":130},\"starts\":50},{\"id\":1,\"title\":\"Gears for the quest board\",\"from\":\"The quest board\",\"line\":\"The board's little crank fell off and the quests are stuck at the top.\",\"want\":{\"gear\":520},\"pay\":23610,\"filled\":{},\"starts\":50},{\"id\":2,\"title\":\"Tools for the raid parties\",\"from\":\"The raid parties\",\"line\":\"The raid parties are short of shovels again. Nobody will say why.\",\"want\":{\"tool\":510},\"pay\":24395,\"filled\":{},\"starts\":50},{\"id\":3,\"title\":\"Banner poles and frames for Tindra\",\"from\":\"Tindra\",\"line\":\"Tindra wants a pole by her stall. For a banner. A small one. With a moth on it.\",\"want\":{\"frame\":220,\"pole\":130},\"pay\":32460,\"filled\":{},\"starts\":50},{\"id\":4,\"title\":\"Gears for Pipwick\",\"from\":\"Pipwick\",\"line\":\"Pipwick is building something that ticks. It should not tick like that.\",\"want\":{\"gear\":490},\"pay\":23575,\"filled\":{},\"starts\":50},{\"id\":5,\"title\":\"Banner poles for Tindra\",\"from\":\"Tindra\",\"line\":\"Tindra wants a pole by her stall. For a banner. A small one. With a moth on it.\",\"want\":{\"pole\":220},\"pay\":34220,\"filled\":{},\"starts\":50},{\"id\":6,\"title\":\"Gears for the quest board\",\"from\":\"The quest board\",\"line\":\"The board's little crank fell off and the quests are stuck at the top.\",\"want\":{\"gear\":430},\"pay\":22110,\"filled\":{},\"starts\":50},{\"id\":7,\"title\":\"Frames and tools for the market stalls\",\"from\":\"The market stalls\",\"line\":\"New stalls for market day. The old ones have been leaning on each other.\",\"want\":{\"tool\":280,\"frame\":250},\"pay\":30355,\"filled\":{},\"starts\":50}],\"serial\":8,\"handed\":0,\"swapAt\":0,\"depot\":{\"frame\":130,\"dish\":4321},\"sold\":276549200,\"paid\":0,\"cells\":\"CIRzCJABgIAIAICACACAgAgAgIAIAICACJ0CI5ABgIAI\",\"history\":[\"AAAnuSvKAwGEcwAA\",\"AAAA9gbnXwGVdAAA\",\"AAAAOWCHuQGWdAAA\",\"AAAAWKueDwGXdAAA\",\"AAAAI3SfzwGYdAAA\",\"AAAAQp04zQGZdAAA\",\"AABPIJUIRwG3dgAA\",\"AAAAU3PCTgHIdwAA\"],\"stamp\":\"029f82f6dd9eec.1iyk2am\"}",
+  "read": {
+    "check": 3816691951,
+    "tier": 9,
+    "hand": "skyroad",
+    "got": {
+      "dish": 4321
+    },
+    "plots": ["yard", "meadow", "quarry", "flats", "acre", "heath", "downs"],
+    "board": [
+      {
+        "id": 0,
+        "want": {
+          "frame": 260,
+          "engine": 120
+        },
+        "filled": {
+          "frame": 130
+        },
+        "pay": 36495
+      },
+      {
+        "id": 1,
+        "want": {
+          "gear": 520
+        },
+        "filled": {},
+        "pay": 23610
+      },
+      {
+        "id": 2,
+        "want": {
+          "tool": 510
+        },
+        "filled": {},
+        "pay": 24395
+      },
+      {
+        "id": 3,
+        "want": {
+          "frame": 220,
+          "pole": 130
+        },
+        "filled": {},
+        "pay": 32460
+      },
+      {
+        "id": 4,
+        "want": {
+          "gear": 490
+        },
+        "filled": {},
+        "pay": 23575
+      },
+      {
+        "id": 5,
+        "want": {
+          "pole": 220
+        },
+        "filled": {},
+        "pay": 34220
+      },
+      {
+        "id": 6,
+        "want": {
+          "gear": 430
+        },
+        "filled": {},
+        "pay": 22110
+      },
+      {
+        "id": 7,
+        "want": {
+          "tool": 280,
+          "frame": 250
+        },
+        "filled": {},
+        "pay": 30355
+      }
+    ],
+    "downs": [
+      "crate 4,6 0",
+      "belt 5,7 0",
+      "belt 6,7 0",
+      "belt 7,7 0",
+      "belt 8,7 0",
+      "belt 9,7 0",
+      "bench 7,9 2",
+      "belt 8,10 0"
+    ],
+    "launches": [21, 0, 0, 0, 0],
+    "version": 12
+  }
+}
