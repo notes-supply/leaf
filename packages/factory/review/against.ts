@@ -14,12 +14,12 @@
  * `golden.ts`), every yard row the writer cases stored (`golden/stored/`), and every frozen save
  * (`test/saves/`). CI runs it against the pull request's base.
  */
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import * as F from "../src/index.ts";
-import { compare, inWords, yardText } from "./exact.ts";
+import { compare, inWords, newerIn, yardsIn, yardText } from "./exact.ts";
 import { YARDS } from "./golden.ts";
 
 const factory = join(import.meta.dir, "..");
@@ -59,6 +59,8 @@ export function ours(to: string): number {
     put(`stored-${f.replace(/\.json$/, "")}`, yardText(join(stored, f)));
   const saves = join(factory, "test", "saves");
   for (const f of readdirSync(saves)) put(`save-${f.replace(/\.json$/, "")}`, yardText(join(saves, f)));
+  // The land records the stored yards name, beside them (`landsBeside`).
+  cpSync(join(factory, "review", "golden", "lands"), join(to, "lands"), { recursive: true });
   return n;
 }
 
@@ -82,9 +84,13 @@ async function main(ref: string, where: string, keep: boolean): Promise<number> 
     exported(ref, old);
     const [a, b] = [join(work, "old.txt"), join(work, "new.txt")];
     await Promise.all([recorded(join(old, "packages", "factory"), folder, a), recorded(factory, folder, b)]);
-    const apart = compare(await Bun.file(a).text(), await Bun.file(b).text());
+    const [left, right] = [await Bun.file(a).text(), await Bun.file(b).text()];
+    const apart = compare(left, right);
     for (const d of apart) console.log(inWords(d));
-    const yards = readdirSync(folder).length;
+    // A yard kept by a version the ref's rules do not know (the new version's writer case) has nothing to compare.
+    const newer = newerIn(left, right);
+    if (newer.length > 0) console.log(`not compared, newer than one side's rules: ${newer.join(", ")}`);
+    const yards = yardsIn(folder).length;
     const secs = ((performance.now() - started) / 1000).toFixed(0);
     console.log(`${ref} against the working tree, ${yards} yards: ${apart.length} differences (${secs} s)`);
     return apart.length === 0 ? 0 : 1;

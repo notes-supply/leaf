@@ -35,7 +35,7 @@ import * as F from "../src/index.ts";
 import { roadbedYard } from "../test/roadbed.ts";
 import { townlightYard } from "../test/townlight.ts";
 import { junctions, lay, must, staged, STAGES } from "../test/yards.ts";
-import { CASE_LAND, cases, seenNow, VERSIONS, watch } from "./cases.ts";
+import { CASE_LANDS, cases, seenNow, VERSIONS, watch } from "./cases.ts";
 import { type Script, SCRIPTS, type Step } from "./scripts.ts";
 import { inWords, yardState } from "./state.ts";
 
@@ -258,7 +258,7 @@ if (import.meta.main) {
     writeFileSync(new URL("scripts.txt", GOLDEN), goldensText(now.scripts));
     writeFileSync(new URL("long.txt", GOLDEN), goldensText(now.long));
     mkdirSync(LANDS, { recursive: true });
-    writeFileSync(new URL(`${CASE_LAND.land.id ?? ""}.txt`, LANDS), CASE_LAND.text);
+    for (const { land, text } of CASE_LANDS) writeFileSync(new URL(`${land.id ?? ""}.txt`, LANDS), text);
     console.log("Written. Say why in the PR's description.");
   }
 }

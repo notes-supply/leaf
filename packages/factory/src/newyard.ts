@@ -1,0 +1,132 @@
+/**
+ * A new yard, and a new place (`outposts.ts`): what is the player's and what is a place's (`SHARED`,
+ * `YardPlace`), a place on a land with nothing on it (`emptyPlace`), and a new yard, a place with
+ * everything the player starts with and the depot (`emptyYard`).
+ */
+import { type Land, ownedFirst } from "./land.ts";
+import { noLaunches } from "./launches.ts";
+import { noSmog } from "./smog.ts";
+import { BLUEPRINTS_MOST, DEPOT, GOALS, goalsBelow, nextHand, NONE, openOf, STARTING } from "./tables.ts";
+import { counts, hold, holders, place, tunnels, type Yard } from "./yard.ts";
+
+/**
+ * What a yard has that is the player's and not a place's: one clock, the Coins and the till, the
+ * goals and research and what they open, the board, the depot's stock, the pieces to hand, the
+ * blueprints, the launches, the news and Undo's history. The home keeps them; an outpost's are the
+ * home's (`outposts.ts`). Everything else is a place's own: its land, what stands on it, its power,
+ * plots, clearing and smog.
+ */
+export const SHARED = [
+  "seed",
+  "tick",
+  "at",
+  "till",
+  "bank",
+  "told",
+  "away",
+  "seen",
+  "spare",
+  "launches",
+  "blueprints",
+  "done",
+  "hand",
+  "queue",
+  "line",
+  "got",
+  "board",
+  "serial",
+  "handed",
+  "swapAt",
+  "boardBack",
+  "depot",
+  "sold",
+  "paid",
+  "open",
+  "news",
+  "history",
+  "rev",
+] as const satisfies readonly (keyof Yard)[];
+/** A yard's place: everything it has that is not the player's (`SHARED`). */
+export type YardPlace = Omit<Yard, (typeof SHARED)[number]>;
+
+/** A place on `land` with nothing on it but the plots a new yard owns: an outpost's, or a home's before it is given what is the player's. */
+export function emptyPlace(land: Land): YardPlace {
+  const n = land.w * land.h;
+  return {
+    land,
+    kind: new Uint8Array(n).fill(NONE),
+    dir: new Uint8Array(n),
+    part: new Uint8Array(n),
+    item: new Uint8Array(n).fill(NONE),
+    prog: new Uint8Array(n),
+    via: new Uint8Array(n),
+    tint: new Uint8Array(n),
+    turn: new Uint8Array(n),
+    shut: new Uint8Array(n),
+    ins: new Uint8Array(n),
+    first: new Uint8Array(n),
+    set: new Uint8Array(n).fill(NONE),
+    grade: new Uint8Array(n),
+    free: new Uint8Array(n),
+    span: new Int8Array(n),
+    row: new Int32Array(n).fill(-1),
+    made: new Uint8Array(n),
+    holders: holders(16),
+    tunnels: tunnels(8),
+    lit: new Uint8Array(n),
+    powered: false,
+    wire: null,
+    supply: 0,
+    demand: 0,
+    charge: 0,
+    plots: ownedFirst(land),
+    clearing: null,
+    cleared: [],
+    begun: 0,
+    smog: noSmog(land.plots.length),
+    felled: new Uint8Array(land.trees.length),
+    site: null,
+    home: null,
+    outposts: [],
+  };
+}
+
+/** A yard with nothing on it but the depot, and the starting pieces to hand; every goal below `tier` done, for trying later parts. */
+export function emptyYard(land: Land, tier = 0): Yard {
+  const done = goalsBelow(tier);
+  const y: Yard = {
+    ...emptyPlace(land),
+    seed: null,
+    tick: 0,
+    at: 0,
+    till: 0,
+    bank: 0,
+    told: done.length,
+    away: null,
+    seen: { tick: 0, till: 0, depot: counts() },
+    spare: Uint8Array.from(STARTING),
+    launches: noLaunches(),
+    blueprints: Array.from({ length: BLUEPRINTS_MOST }, () => null),
+    done,
+    hand: -1,
+    queue: [],
+    line: [],
+    got: GOALS.map(() => null),
+    board: [],
+    serial: 0,
+    handed: 0,
+    swapAt: 0,
+    boardBack: 0,
+    depot: counts(),
+    sold: 0,
+    paid: 0,
+    open: openOf(done),
+    news: [],
+    history: [],
+    rev: 0,
+  };
+  const [cx, cy] = land.depot;
+  place(y, cy * land.w + cx, DEPOT, 0);
+  hold(y, nextHand(y.open));
+  return y;
+}

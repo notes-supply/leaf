@@ -9,7 +9,7 @@ import { fromBase64 } from "../src/bytes.ts";
 import { PARTS, unpackCells } from "../src/cells.ts";
 import * as F from "../src/index.ts";
 import { RINGED } from "../test/ring.ts";
-import { bytesOf, CASE_LAND, cases, PART_CASES, partYard, pinValue, seenNow, VERSIONS } from "./cases.ts";
+import { bytesOf, CASE_LANDS, cases, PART_CASES, partYard, pinValue, seenNow, VERSIONS } from "./cases.ts";
 import { keptLands, longRuns, PINS, scriptLine, TIERS, written, yardLine, YARDS } from "./golden.ts";
 import { SCRIPTS } from "./scripts.ts";
 import { material } from "./state.ts";
@@ -107,10 +107,10 @@ const yardRows = PINS.rows("yard");
 const lands = keptLands();
 
 describe("the land records kept beside the rows", () => {
-  test("each reads, named by the SHA-256 of its text, and the version 20 case's land is one of them", () => {
+  test("each reads, named by the SHA-256 of its text, and every writer case's land is one of them", () => {
     expect(lands.size).toBeGreaterThan(0);
     for (const [id, land] of lands) expect([id, land.id]).toEqual([id, id]);
-    expect(lands.has(CASE_LAND.land.id ?? "")).toBe(true);
+    for (const { land } of CASE_LANDS) expect(lands.has(land.id ?? "")).toBe(true);
   });
 });
 

@@ -54,6 +54,7 @@ export {
   MOUTH_WAYS,
   MOUTHS,
   namesOf,
+  OUTPOSTS,
   PLACED,
   SITED,
   SORT_BUT,
@@ -62,6 +63,7 @@ export {
   vouch,
 } from "./codec.ts";
 export { type KeptOrder, keptOrder, orderOf } from "./keptboard.ts";
+export { addOutpost, outpostOf, yardAt, yardsOf } from "./outposts.ts";
 export { type KeptBlueprint, type KeptPrint } from "./prints.ts";
 export {
   characters,
@@ -139,6 +141,7 @@ export {
 } from "./sizes.ts";
 export type { Ports } from "./kinds/kind.ts";
 export type { Hooks, KindDef, Words } from "./kinds/kind.ts";
+export * from "./newyard.ts";
 export * from "./yard.ts";
 export {
   clearsAt,

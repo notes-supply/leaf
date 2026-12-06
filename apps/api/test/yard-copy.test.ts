@@ -11,7 +11,7 @@ import * as F from "@sequoia-leaf/factory";
 import { beforeReach } from "@sequoia-leaf/factory/test/goals.ts";
 import { boardFilled, Player } from "@sequoia-leaf/factory/test/player.ts";
 import { rng } from "@sequoia-leaf/factory/test/random.ts";
-import { delivering, generated, saved, SAVES, staged, STAGES } from "@sequoia-leaf/factory/test/yards.ts";
+import { delivering, generated, must, saved, SAVES, staged, STAGES } from "@sequoia-leaf/factory/test/yards.ts";
 
 import { copyYard } from "../src/play/copy.ts";
 
@@ -84,4 +84,32 @@ describe("a copy of a yard is the yard", () => {
       // Enough commands were done and gone back on to say so.
       expect(undone).toBeGreaterThan(5);
     }, 60_000);
+
+  test("a player with outposts: each copied as an outpost of the copy, on its land, and the copy plays as the state does", () => {
+    const y = beforeReach(delivering());
+    // Outposts on a land of the guild's shape: their places are their own, whatever land they stand on.
+    const land = F.LAND;
+    for (const site of [3, 4]) F.addOutpost(y, land, site);
+    const one = F.yardAt(y, 3);
+    if (!one) throw new Error("no outpost");
+    must(y, { do: "build", kind: "belt", x: one.land.depot[0] + 3, y: one.land.depot[1], dir: 0, site: 3 });
+    for (let k = 0; k < 30; k++) F.step(y);
+    const copy = copyYard(y);
+    expect(copy.outposts.map((o) => [o.site, o.home === copy, o.land === land, o.wire])).toEqual([
+      [3, true, true, null],
+      [4, true, true, null],
+    ]);
+    // An outpost of the copy is its own: a change to it is the copy's alone, and spends the copy's Coins.
+    const till = y.till;
+    const at = { x: one.land.depot[0] + 4, y: one.land.depot[1], dir: 0, site: 3 };
+    must(copy, { do: "build", kind: "belt", ...at });
+    expect([one.kind[F.at(one, at.x, at.y)], y.till]).toEqual([F.NONE, till]);
+    // Played alike from where it was copied, the two are one state.
+    const again = copyYard(y);
+    for (let k = 0; k < 300; k++) {
+      F.step(y);
+      F.step(again);
+    }
+    expect([F.check(again), F.encode(again)]).toEqual([F.check(y), F.encode(y)]);
+  });
 });

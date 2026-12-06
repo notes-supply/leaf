@@ -13,11 +13,13 @@
  * any version of the rules it is copied beside.
  *
  * A yard is a file holding its stored text, or a stored row (`{ "text": ... }`), named for it: a real
- * yard by the first 8 characters of its owner's id. Its line holds what the yard came to and never its
+ * yard by the first 8 characters of its owner's id. The land records the yards name (a yard on a land
+ * of its own, and a player's outposts) are in a folder `lands` beside them, each named by its id. Its line holds what the yard came to and never its
  * text: the check number read and after the hour, its tick, till and earnings, the Coins the command
  * moved, the goals done, the orders on the board, the smog on each plot, each plot of its land by name
  * with where it stands (owned, for sale, not yet) and its price, which an hour of ticks never asks,
- * and a SHA-256 of the text it is written back as. A yard the rules do not read has a line saying so.
+ * the same of each outpost by its site for a player with outposts, and a SHA-256 of the text it is
+ * written back as. A yard the rules do not read has a line saying so.
  *
  * Each yard is run as Leaf would run it the moment its owner came back, with Leaf's clock fixed at the
  * moment the yard's tick stands for (its `at`), so nothing depends on when the check is run:
@@ -34,8 +36,8 @@
  * so the check of a yard placed on other land, compared tile by tile through a mapping of tiles, is
  * another `Check` beside it.
  */
-import { readdirSync, readFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 
 import type { Ctx } from "@sequoia-leaf/core";
 
@@ -58,7 +60,7 @@ export interface Difference {
 /** A kind of check: what it records of a yard, and each field two lines of one yard differ in. */
 export interface Check {
   readonly name: string;
-  readonly line: (yard: string, text: string) => Line;
+  readonly line: (yard: string, text: string, lands?: F.Lands) => Line;
   readonly differ: (a: Line, b: Line) => Difference[];
 }
 
@@ -79,6 +81,18 @@ export function yardText(file: string): string {
   const text = readFileSync(file, "utf8");
   const raw: unknown = JSON.parse(text);
   return isRec(raw) && !("v" in raw) && typeof raw.text === "string" ? raw.text : text;
+}
+
+/** The land records kept in a folder `lands` beside a yard's file, by id (each file named by its id); none where there is no such folder. */
+export function landsBeside(file: string): F.Lands {
+  const folder = join(dirname(file), "lands");
+  const lands = new Map<string, F.Land>();
+  for (const f of existsSync(folder) ? readdirSync(folder) : []) {
+    const id = f.replace(/\.txt$/, "");
+    const land = F.landFromRecord(readFileSync(join(folder, f), "utf8"), id);
+    if (land) lands.set(id, land);
+  }
+  return lands;
 }
 
 /** The yards of a folder, in name order: each file's name without its extension, and its text. */
@@ -128,9 +142,29 @@ export function anHour(yard: F.Yard): Hour | { readonly refused: string } {
   };
 }
 
-/** A yard read, woken by the chore, run on an hour, and written back; what it came to. */
-function unchangedLine(yard: string, text: string): Line {
-  const read = F.FACTORY.decode(forgetting(text));
+/** Each outpost of a player as a line has it: its site, the smog on its plots and its plots, as the home's. */
+function outpostsOf(y: F.Yard, rec: unknown): Rec {
+  // Rules before outposts have none: the line is as it was.
+  const outposts: readonly F.Yard[] = y.outposts ?? [];
+  if (outposts.length === 0) return {};
+  const kept = isRec(rec) && Array.isArray(rec.outposts) ? rec.outposts : [];
+  return {
+    outposts: outposts.map((o, k) => ({
+      site: o.site,
+      smog: isRec(kept[k]) ? (kept[k].smog ?? null) : null,
+      land: o.land.plots.map((p) => [p.name, F.plotState(o, p.plot).state, F.plotPrice(o, p.plot)]),
+    })),
+  };
+}
+
+/**
+ * A yard read on the lands given, woken by the chore, run on an hour, and written back; what it came
+ * to. A yard these rules leave as a newer Leaf's (`keptLater`: one kept by a version past theirs, the
+ * new version's own writer case among the repository's yards) has a line saying so, and nothing else.
+ */
+function unchangedLine(yard: string, text: string, lands: F.Lands = new Map()): Line {
+  if (F.keptLater(text)) return { yard, newer: true };
+  const read = F.FACTORY.decode(forgetting(text), lands);
   if (!read) return { yard, read: null };
   const hour = anHour(read);
   if ("refused" in hour) return { yard, refused: hour.refused };
@@ -152,6 +186,7 @@ function unchangedLine(yard: string, text: string): Line {
     board: at("board"),
     smog: at("smog"),
     land: y.land.plots.map((p) => [p.name, F.plotState(y, p.plot).state, F.plotPrice(y, p.plot)]),
+    ...outpostsOf(y, rec),
     text: sha256(kept),
   };
 }
@@ -190,7 +225,15 @@ export function readRecording(text: string): { check: Check; lines: Map<string, 
   return { check, lines };
 }
 
-/** Every difference between two recordings, by yard: a yard in one alone is one too. */
+/** The yards either recording's rules left as a newer Leaf's (`unchangedLine`): no two lines of them to compare. */
+export function newerIn(a: string, b: string): string[] {
+  const [x, z] = [readRecording(a), readRecording(b)];
+  return [...new Set([...x.lines.keys(), ...z.lines.keys()])]
+    .filter((yard) => x.lines.get(yard)?.["newer"] === true || z.lines.get(yard)?.["newer"] === true)
+    .toSorted();
+}
+
+/** Every difference between two recordings, by yard: a yard in one alone is one too; a yard either's rules left as newer is none (`newerIn`). */
 export function compare(a: string, b: string): Difference[] {
   const [x, z] = [readRecording(a), readRecording(b)];
   if (x.check !== z.check) throw new Error(`a recording of ${x.check.name} against one of ${z.check.name}`);
@@ -198,6 +241,7 @@ export function compare(a: string, b: string): Difference[] {
   return yards.flatMap((yard) => {
     const [l, r] = [x.lines.get(yard), z.lines.get(yard)];
     if (!l || !r) return [{ yard, field: "(yard)", a: l ? "there" : "missing", b: r ? "there" : "missing" }];
+    if (l["newer"] === true || r["newer"] === true) return [];
     return x.check.differ(l, r);
   });
 }
@@ -235,7 +279,7 @@ const JOBS = Math.max(1, Math.min(16, navigator.hardwareConcurrency - 1));
 if (import.meta.main) {
   const [how, x = "", z = ""] = process.argv.slice(2);
   if (how === "one") {
-    process.stdout.write(JSON.stringify(UNCHANGED.line(x, yardText(z))));
+    process.stdout.write(JSON.stringify(UNCHANGED.line(x, yardText(z), landsBeside(z))));
   } else if (how === "record" && x) {
     process.stdout.write(recording(UNCHANGED, await record(x, JOBS)));
   } else if (how === "compare" && x && z) {

@@ -90,20 +90,23 @@ const order = (o: F.Standing): unknown => [
  * A blueprint: a plain one's pieces from the corner of their box, as kept; a plan of the whole
  * yard's from the yard plot's corner, as its tiles are, so that more land round the yard moves none.
  */
-const print = (y: F.Yard, b: F.Print): unknown => [
-  b.whole,
+const print = (y: F.Yard, b: F.Print): unknown => {
+  // A plan of an outpost's whole yard is of that outpost's land.
+  const { origin } = (F.yardAt(y, b.site) ?? y).land;
+  return [...(b.site === undefined ? [] : [b.site]), b.whole, printPieces(b, origin)];
+};
+const printPieces = (b: F.Print, origin: readonly [number, number]): unknown =>
   F.piecesOf(b.pieces).map((p) => [
     [
       F.kindName(p.kind),
-      b.whole ? p.x - y.land.origin[0] : p.x,
-      b.whole ? p.y - y.land.origin[1] : p.y,
+      b.whole ? p.x - origin[0] : p.x,
+      b.whole ? p.y - origin[1] : p.y,
       p.dir,
       p.span,
       itemOf(p.recipe ?? F.NONE),
     ],
     [p.open ?? true, p.tint ?? 0, p.shut ?? 0, p.first ?? 0, p.ins ?? 0, p.grade ?? 1],
-  ]),
-];
+  ]);
 
 /** What a stored yard must read as, by part (`material`). */
 export type Material = Readonly<Record<string, unknown>>;
@@ -152,6 +155,32 @@ export function material(y: F.Yard): Material {
     },
     away: y.away && { seconds: y.away.seconds, coins: y.away.coins, made: tallied(y.away.made) },
     pieces,
+    // A player's outposts, each its own place by its site (`outposts.ts`): nothing for a yard with none.
+    ...(y.outposts.length > 0 ? { outposts: y.outposts.map(outpostMaterial) } : {}),
+  };
+}
+
+/** An outpost's place, as `material` has the home's: its plots, clearing, smog, the redwoods it felled, and its pieces. */
+function outpostMaterial(o: F.Yard): Material {
+  const c = o.clearing;
+  return {
+    site: o.site,
+    land: o.land.id ?? null,
+    charge: o.charge,
+    plots: o.plots.map((p) => F.plotName(o.land, p)),
+    cleared: o.cleared.map((p) => F.plotName(o.land, p)),
+    clearing: c && {
+      plot: F.plotName(o.land, c.plot),
+      start: c.start,
+      want: tallied(c.want),
+      filled: tallied(c.filled),
+    },
+    begun: o.begun,
+    smog: o.land.plots.flatMap((p, n) =>
+      (o.smog.level[n] ?? 0) > 0 || (o.smog.made[n] ?? 0) > 0 ? [[p.id, o.smog.level[n], o.smog.made[n]]] : [],
+    ),
+    felled: o.land.trees.flatMap((tiles, t) => (o.felled[t] === 1 ? [placeOf(o, tiles[0] ?? 0)] : [])),
+    pieces: ownTiles(o).map((i) => piece(o, i)),
   };
 }
 
@@ -163,7 +192,7 @@ export function yardState(y: F.Yard): Readonly<Record<string, unknown>> {
     clock: { tick: y.tick, at: y.at, charge: y.charge },
     // The power as the page reads it (`power`), worked out again if the yard has not since it was read.
     power: F.power(y),
-    history: y.history.map((e) => e.id),
+    history: y.history.map((e) => (e.site === null ? e.id : `${e.site}:${e.id}`)),
     report: away && { seconds: away.seconds, coins: away.coins, made: tallied(away.made) },
   };
 }

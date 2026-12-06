@@ -160,7 +160,7 @@ describe("decode refuses whole", () => {
       "",
       "not json",
       "[]",
-      JSON.stringify({ ...rec, v: F.SITED + 1 }),
+      JSON.stringify({ ...rec, v: F.OUTPOSTS + 1 }),
       JSON.stringify({ ...rec, v: 5 }),
       JSON.stringify({ ...rec, cells: undefined }),
       JSON.stringify({ ...rec, cells: "!!!!" }),
@@ -381,6 +381,10 @@ const LEFT_OUT = new Set([
   "holders.tile",
   "tunnels.size",
   "tunnels.tile",
+  // Which yard it is and its home: none for a home, whose outposts are each mixed in after it, by site (`outposts.test.ts` holds an outpost's parts to it).
+  "site",
+  "home",
+  "outposts",
 ]);
 
 /** Every part of a yard that holds a value, as a path; an order on the board stands for all of them. */

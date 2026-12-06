@@ -58,13 +58,12 @@
  * undone; a stroke over it goes on as one, so that no part of it is undone.
  */
 import type { CoinChange } from "@sequoia-leaf/core";
-import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts" with { type: "macro" };
 
 import { at, type Dir, insTo, isDir, otherMouth, tunnelExit } from "./build.ts";
-import { fromBase64, NEWER, type Newer, Reader, spanByte, spanOfByte, Writer } from "./bytes.ts";
+import { fromBase64, NEWER, type Newer, Reader, spanByte, spanOfByte, toBase64, Writer } from "./bytes.ts";
 import type { Act, ActOf } from "./commands.ts";
-import type { Land } from "./land.ts";
 import { lineOf } from "./lines.ts";
+import { yardAt } from "./outposts.ts";
 import {
   blueprintAt,
   boxOf,
@@ -81,6 +80,7 @@ import {
 import { REASON } from "./reasons.ts";
 import { legPiece } from "./route.ts";
 import { OWN, pieceOf, piecesTiles, tilesAt } from "./sizes.ts";
+import { stampsOf } from "./stamps.ts";
 import { FIXED, gradeOf, isKind, keptKind, type Kind, NONE, SHUTS, SPAN_MOST, SPANS } from "./tables.ts";
 import { ground } from "./tiles.ts";
 import {
@@ -95,32 +95,6 @@ import {
   vacate,
   type Yard,
 } from "./yard.ts";
-
-/** The version of the Works' rules this was built with: the one the page and Leaf compare. */
-const RULES = rulesVersions().works;
-
-/** Each land's stamp, worked out once. */
-const STAMPS = new WeakMap<Land, string>();
-
-/**
- * What a yard's history is made under: the rules' version and 32 bits of the land (its size, its
- * ground, water, redwoods and plots, and the depot). A yard read under another has no history.
- */
-export function stampOf(land: Land): string {
-  const known = STAMPS.get(land);
-  if (known !== undefined) return known;
-  let h = 0x811c9dc5 | 0;
-  const mix = (v: number): void => {
-    h = Math.imul(h ^ v, 0x01000193);
-  };
-  for (const v of [land.w, land.h, ...land.depot]) mix(v);
-  for (const a of [land.deposit, land.water, land.ford, land.tree, land.plot])
-    for (let i = 0; i < a.length; i++) mix(a[i] ?? 0);
-  for (const p of land.plots) for (const v of [p.plot, p.price, p.x, p.y, p.w, p.h]) mix(v);
-  const stamp = `${RULES}.${(h >>> 0).toString(36)}`;
-  STAMPS.set(land, stamp);
-  return stamp;
-}
 
 /** The most entries a yard keeps; the most bytes one may take, and all of them together. */
 export const UNDO_MOST = 20;
@@ -428,10 +402,11 @@ function readId(r: Reader): string | null {
 
 /** What an entry asks of each piece it would stand again: its span, kind and grade (above the first, where it is kept). */
 type Asked = { readonly span: number; readonly kind: number; readonly grade?: number | undefined };
-/** An entry of the pieces it would stand again, its id read from its first bytes. */
-const entry = (bytes: Uint8Array, pieces: readonly Asked[]): Entry => ({
+/** An entry of the pieces it would stand again, made in the yard of `site`, its id read from its first bytes. */
+const entry = (bytes: Uint8Array, pieces: readonly Asked[], site: number | null): Entry => ({
   id: readId(new Reader(bytes)) ?? "",
   bytes,
+  site,
   span: pieces.reduce((most, p) => Math.max(most, Math.abs(p.span)), 0),
   top: pieces.reduce((most, p) => Math.max(most, p.kind), -1),
   grade: pieces.reduce((most, p) => Math.max(most, p.grade ?? 1), 1),
@@ -439,11 +414,11 @@ const entry = (bytes: Uint8Array, pieces: readonly Asked[]): Entry => ({
 /** What an entry asks of a piece as it stood. */
 const asked = (s: Setting): Asked => ({ span: s.span, kind: s.kind, grade: s.kept.grade });
 /** An entry that cannot be undone, under its id: a command's own entry over the cap, or a stroke's. */
-function overCap(id: string, flags: number): Entry {
+function overCap(id: string, flags: number, site: number | null): Entry {
   const o = new Writer();
   writeId(o, id);
   o.byte(TOO_BIG | (flags & STROKE));
-  return entry(o.bytes(), []);
+  return entry(o.bytes(), [], site);
 }
 
 /** An entry's bytes, of the yard after its command (`y`); `was` is how the pieces on its tiles stood before. */
@@ -483,7 +458,7 @@ function capped(history: readonly Entry[]): Entry[] {
 /** The stroke of the brush a command adds to: the newest entry, if it is a stroke's and the command names it (`onto`). */
 function strokeOf(y: Yard, a: Act): Undoing | null {
   const top = y.history.at(-1);
-  if (a.do !== "paint" || a.onto === undefined || top?.id !== a.onto) return null;
+  if (a.do !== "paint" || a.onto === undefined || top?.id !== a.onto || top.site !== y.site) return null;
   const u = readEntry(top.bytes, y.kind.length);
   return u && (u.flags & STROKE) !== 0 ? u : null;
 }
@@ -533,7 +508,10 @@ export function after(y: Yard, a: Act, b: Before | null, changes: readonly CoinC
   if (u.tiles.length === 0 && u.coins === 0) return;
   const bytes = written(y, u);
   const kept = stroke ? y.history.slice(0, -1) : y.history;
-  y.history = bytes.length > UNDO_ENTRY ? [overCap(u.id, u.flags)] : capped([...kept, entry(bytes, u.was.map(asked))]);
+  y.history =
+    bytes.length > UNDO_ENTRY
+      ? [overCap(u.id, u.flags, y.site)]
+      : capped([...kept, entry(bytes, u.was.map(asked), y.site)]);
 }
 
 // ---------- reading ----------
@@ -617,19 +595,25 @@ export function historyNamed(kept: unknown, tiles: number): (Named | Newer)[] {
   return named;
 }
 
+/** An entry as kept: its bytes as base64, after its yard's site and a colon for an outpost's. */
+export const keptEntry = (e: Entry): string => (e.site === null ? "" : `${e.site}:`) + toBase64(e.bytes);
+
 /**
- * A yard's history read back from what it kept (each entry as base64, the oldest first) and the
- * stamp it was kept under, on its land: each entry; or none at all for any that is not one, or for a
- * history kept under other rules or another land (`stampOf`), or none kept.
+ * The player's history read back from what it kept (each entry as `keptEntry` wrote it, the oldest
+ * first) and the stamp it was kept under (`stampsOf`), on the home and its outposts as they now are:
+ * each entry, read on its own yard's land; or none at all for any that is not one, or names a yard
+ * the player has not, or for a history kept under other rules or other lands, or none kept.
  */
-export function historyOf(kept: unknown, stamp: unknown, land: Land): Entry[] {
-  if (!Array.isArray(kept) || stamp !== stampOf(land)) return [];
-  const tiles = land.w * land.h;
+export function historyOf(kept: unknown, stamp: unknown, home: Yard): Entry[] {
+  if (!Array.isArray(kept) || stamp !== stampsOf(home)) return [];
   const read = kept.flatMap((b) => {
-    const bytes = typeof b === "string" ? fromBase64(b) : null;
+    const [, whose, text] = typeof b === "string" ? (/^(?:(\d{1,10}):)?([^:]*)$/.exec(b) ?? []) : [];
+    const site = whose === undefined ? null : Number(whose);
+    const on = yardAt(home, site);
+    const bytes = on && text !== undefined ? fromBase64(text) : null;
     const named: Named[] = [];
     const seen = (p: Named | Newer): void => void (p !== NEWER && named.push(p));
-    return bytes && readEntry(bytes, tiles, seen) ? [entry(bytes, named)] : [];
+    return on && bytes && readEntry(bytes, on.kind.length, seen) ? [entry(bytes, named, site)] : [];
   });
   return read.length === kept.length ? capped(read) : [];
 }

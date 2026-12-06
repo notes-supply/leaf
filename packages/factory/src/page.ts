@@ -20,6 +20,7 @@ export const writeCommand = (c: Command): Wired & { readonly tick: number } => (
   ...writeAct(c),
   tick: c.tick,
   ...(c.id === undefined ? {} : { id: c.id }),
+  ...(c.site === undefined ? {} : { site: c.site }),
 });
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
