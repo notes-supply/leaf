@@ -77,7 +77,7 @@ function second(): { parcel: Parcel; outline: Outline } {
 export const SECOND = second().parcel;
 
 /** The test country: opened once, the first time it is asked for. */
-const opened: { region: Region | null; outpost: Parcel | null } = { region: null, outpost: null };
+const opened: { region: Region | null; outposts: readonly Parcel[] } = { region: null, outposts: [] };
 export function testRegion(): Region {
   if (opened.region !== null) return opened.region;
   const region = openRegion(STARTER, 15, { base: (land) => withRoad(placeTowns(land)), works: false });
@@ -87,7 +87,7 @@ export function testRegion(): Region {
   for (let j = 6; j <= 9; j++)
     for (let i = 6; i <= 9; i++) region.layout.addStretch({ i, j, cuts: i === si && j === sj ? [second()] : [] });
   opened.region = region;
-  opened.outpost = outpostSite(region);
+  opened.outposts = outpostSites(region);
   return region;
 }
 
@@ -105,26 +105,35 @@ function withRoad(towns: readonly Town[]): { towns: readonly Town[]; roads: Road
 /** Ground no outline holds: water, shallows, a rock face, a road. */
 const NOT_IN_OUTLINES = new Set([SEED.water, SEED.shallows, SEED.face, SEED.road]);
 /**
- * A home site of the first town that takes outposts, 104 by 84 tiles near its square where none of its
- * ground is what no outline holds (an outline drawn by hand fills its box); laid in the town's part.
+ * Two home sites of the first town that takes outposts, 104 by 84 tiles near its square where none of
+ * their ground is what no outline holds (an outline drawn by hand fills its box); laid in the town's part.
  */
-function outpostSite(region: Region): Parcel {
+function outpostSites(region: Region): Parcel[] {
   const town = region.layout.towns.find((t) => t.id > 0);
   if (town === undefined) throw new Error("The test country has one town");
+  const cuts: ReturnType<typeof site>[] = [];
   for (const [dx, dy] of [150, -250, 350, -450].flatMap((a) => [150, -250, 350, -450].map((b) => [a, b] as const))) {
     const [x, y] = [town.x + dx, town.y + dy];
-    if (!groundsOf(region.land, x, y, 104, 84).every((g) => !NOT_IN_OUTLINES.has(g))) continue;
-    const made = site(x, y, 104, 84, town.id);
-    region.layout.addTown({ town: town.id, lanes: [], cuts: [made] });
-    return made.parcel;
+    if (cuts.length === 2 || !groundsOf(region.land, x, y, 104, 84).every((g) => !NOT_IN_OUTLINES.has(g))) continue;
+    cuts.push(site(x, y, 104, 84, town.id));
   }
-  throw new Error(`No dry site near town ${town.id}`);
+  if (cuts.length < 2) throw new Error(`No two dry sites near town ${town.id}`);
+  region.layout.addTown({ town: town.id, lanes: [], cuts });
+  return cuts.map((c) => c.parcel);
 }
-/** The test country's outpost site (`outpostSite`). */
+/** The test country's outpost site, the first of two (`outpostSites`). */
 export function OUTPOST(): Parcel {
   testRegion();
-  if (opened.outpost === null) throw new Error("No outpost site");
-  return opened.outpost;
+  const [first] = opened.outposts;
+  if (first === undefined) throw new Error("No outpost site");
+  return first;
+}
+/** The test country's second outpost site, in the same town. */
+export function OUTPOST2(): Parcel {
+  testRegion();
+  const [, other] = opened.outposts;
+  if (other === undefined) throw new Error("No second outpost site");
+  return other;
 }
 
 /** The sites' work on the test country, as a test Leaf's `sites` fake (`testLeaf`). */

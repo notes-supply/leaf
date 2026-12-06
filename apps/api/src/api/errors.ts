@@ -105,7 +105,7 @@ export class StateUnreadable extends Schema.Error<StateUnreadable>("StateUnreada
  * the country does not have, or a land no home stands on.
  */
 export class CountryMissing extends Schema.Error<CountryMissing>("CountryMissing")(
-  answer("country_shut", "no_such_town", "no_such_site", "no_such_claim"),
+  answer("country_shut", "no_such_town", "no_such_site", "no_such_claim", "no_such_yard"),
   { httpApiStatus: 404 },
 ) {}
 

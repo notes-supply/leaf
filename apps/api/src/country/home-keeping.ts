@@ -27,6 +27,7 @@ import type { PlayStore, Stored } from "../play/store.ts";
 import { Lost } from "../play/write.ts";
 import type { Claim, Claims } from "./claims.ts";
 import type { SiteBox } from "./site-work.ts";
+import { decodeOn } from "./standing.ts";
 
 export type Shut = { readonly is: "shut" };
 export type Coming = { readonly is: "coming"; readonly seconds: number };
@@ -226,7 +227,7 @@ export const throughNow = <R, A>(
     if (no !== null) return no;
     const done = yield* deps.play.change(playing, GAMES.works, (now) =>
       Effect.gen(function* (): Effect.fn.Return<Changed<A | Unreadable>, Lost> {
-        const yard = now.text === null ? null : yield* decodeOn(deps, now.text);
+        const yard = now.text === null ? null : yield* decodeOn(deps.lands, now.text);
         if (now.text !== null && yard === null) return { answer: UNREADABLE };
         return yield* after({ yard, rev: now.rev ?? 0, born: now.born, at: now.at });
       }),
@@ -249,18 +250,6 @@ export const yardOf = (deps: Deps, player: PlayerId) =>
   Effect.gen(function* (): Effect.fn.Return<Read | Unreadable> {
     const found = yield* deps.store.read(player, GAMES.works.id);
     if (Option.isNone(found)) return { yard: null, stored: null };
-    const yard = yield* decodeOn(deps, found.value.state);
+    const yard = yield* decodeOn(deps.lands, found.value.state);
     return yard === null ? UNREADABLE : { yard, stored: found.value };
-  });
-
-/** A state's text read on the land records it names (`LandRecords`): the yard, or null for one that does not read. */
-const decodeOn = (deps: Deps, text: string) =>
-  Effect.gen(function* () {
-    const named = yield* deps.lands.named(landsNamed(text));
-    const lands = new Map<string, Land>();
-    for (const [id, body] of "records" in named ? named.records : []) {
-      const land = landFromRecord(body, id);
-      if (land) lands.set(id, land);
-    }
-    return FACTORY.decode(text, lands);
   });

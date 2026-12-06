@@ -448,16 +448,27 @@ no claim (one left by a move among them). Kept by a browser for 5 seconds, since
 
 **Stills** (built, `apps/api/src/country/stills.ts`). A page draws the yards near the one that runs
 frozen, each fetched again each minute (11). Leaf gives a site's still with no session (`GET
-/v1/game/country/stills/<site>`): the yard on it as Leaf last kept it, with its land record and
-rev, in the form a visit is given a yard, but at the moment the yard was kept (`Game.still`), so
-it depends on the rev alone. Nothing is caught up, run or written. Asked by the site, not the land
-record, because the page knows the sites in view (the plan's, and the claims' marks) and draws a
-still on its site's box; a site whose home moved away has none (`404`). It is sent with a tag as
-its `ETag`, the rev and a hash of whose yard it is on which land (revisions are each player's own,
-and two yards holding the same plots are placed on one land record, so the rev alone, or the land
-and the rev, would match a yard another player now has there), and a page asking with the tag it
-holds is told `304`; a browser keeps it 10 seconds,
-and so does Leaf (the last still of each site, the 256 asked for last), looking at the yard's rev
+/v1/game/country/stills/<site>`): the yard on it as Leaf last kept it, in the form a visit is
+given a yard but at the moment it was kept (`Game.still`). Nothing is caught up, run or written.
+Which yard stands on a site, a player's home or one of their outposts, is the claim's to say
+(`standing.ts`, the one answer the stills, the watch and where a yard stands all take): the still
+is the player's whole state, with `kind` (`home`, or `outpost`: the yard to draw is
+`yardAt(state, site)`), that yard's land record and the state's rev. Asked by the site, not the
+land record, because the page knows the sites in view (the plan's, and the claims' marks) and
+draws a still on its site's box; a site whose home moved away has none (`404`, `no_such_claim`),
+and a claim whose yard is not in its owner's state is `404` `no_such_yard`, "The yard on that site
+cannot be found". It is sent with a tag as its `ETag`: that yard in its owner's hand (`yardHandOf`
+in the rules, the one answer to whether a page's running copy of it is still the yard, which the
+page's `keepsRunning` asks too: its pieces as set, its plots, where its owner was last there, the
+research that sets its rates; never what ticks change), and a hash of whose yard it is on which land
+(two yards holding the same plots are placed on one land record, so the hand alone could match a
+yard another player now has there). So the tag moves when the page must take the yard anew: a
+command at that yard, and a command at any of the player's yards at a later tick (where they were
+last there moved, so every yard of theirs stands still later), an owner back at a yard stood at its
+away limit among them; ticks alone never move it. A tag Leaf does not know (one from before a
+deploy) is a miss for its site, never an error. A page asking with the tag it holds is told `304`;
+a browser keeps it 10 seconds,
+and so does Leaf (the last still of each site, the 256 asked for last), looking at the state's rev
 again only after that and making the still again only when it moved on. A yard being played is
 made a still of at most once in 10 seconds, however many look at it. Several sites come in one call
 (`GET /v1/game/country/stills?sites=..&held=..`, at most 16): a still, the same, or none, each.
@@ -482,8 +493,12 @@ opening in the country, one site for a page that wants a single yard again.
 
 **A watch** (built, `apps/api/src/live/watch.ts`). A page in the country follows one neighbour's
 yard as it is played (11) without leaving the country's room: it asks Live to watch that yard's
-visit room (`{ t: "watch", room }`), and is told what that room is told (`did`, `changed`) without
-being in it, counted in it or seen by it. One watch at a time; changing it is one message, `null`
+room (`{ t: "watch", room }`), and is told what that room is told without being in it, counted in
+it or seen by it. A player's visit room (`visit:works:<uuid>`) is told every batch (`did`) and every
+change of the country's (`changed`) of all their yards; one yard's room (`yard:works:<uuid>:home`,
+or `:<site>` for an outpost: `yardRoom`) is told the commands of each batch that name that yard
+alone, so a page following one outpost hears nothing done at the home. A change of the country's
+(an outpost taken, a cart bought) is told in the visit room, and the marks say what it changed. One watch at a time; changing it is one message, `null`
 ends it, and leaving the country ends it. Leaf answers each with `watching`. The wire only gains: no
 room says or hears anything new, and a page that never watches is sent nothing new. The kit's
 `joinCountry` gains `watch(room)` and asks for the watch again after every welcome. What a watch
@@ -499,7 +514,8 @@ outpost rule of its town's kind), the claim (kind `outpost`, its mark saying so)
 weighed against the balance the transaction reads and keyed as a command's are, so a take asked
 again for the player's own outpost is answered as taken and moves nothing; and giving one up
 (`DELETE /v1/game/country/outposts/<site>`), the claim let go with the outpost, its record kept.
-The stills, the watch and where a yard stands answer for an outpost as for a home. A page learns
+The stills, the watch and where a yard stands answer for an outpost as for a home, each through the
+one answer of which yard stands on a site (`standing.ts`). A page learns
 which towns take outposts from `outpostTown` in `packages/country`, as Leaf does.
 
 **Merging players.** When two players become one, the state that stays keeps its claims and the

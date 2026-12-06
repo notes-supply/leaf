@@ -190,6 +190,8 @@ export {
   type ToServer,
   visitOwnerOf,
   visitRoom,
+  yardRoomOf,
+  yardRoom,
 } from "./live.ts";
 export {
   CELL_TILES,

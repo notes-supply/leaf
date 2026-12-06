@@ -162,6 +162,7 @@ export function play(y: Yard, c: Command, purse = Infinity): Done<Yard, News> | 
   // An Undo is done in the yard its entry was made in; anything else in the yard it names.
   const at = yardAt(y, c.do === "undo" ? y.history.at(-1)?.site : c.site);
   if (at === null) return { refused: COMMANDS[c.do].refused ?? LOCKED, why: "There is no such yard" };
+  y.acted = at.site;
   const did = act(at, c, purse + Math.floor(y.till / MILLI), c.id ?? "");
   if ("refused" in did) return did;
   // A dock taken up ends its route (`routes.ts`).
@@ -222,13 +223,14 @@ export const FACTORY: Game<Yard, Command, View, News, Short, Land> = {
   // A still is a visit's yard at the moment it was kept.
   still: (y) => view(y, y.at, false),
   // The command as the owner's page wrote it, at the tick it was done at: the yard's, after it; with
-  // no name for a blueprint, as the yard a visitor is given has none.
+  // no name for a blueprint, as the yard a visitor is given has none; naming the yard it was done in
+  // (`acted`: for an Undo, which names none, the yard of the entry it undid), for that yard's room.
   echo: (y, c) =>
     writeCommand({
       ...unnamed(c),
       tick: y.tick,
       ...(c.id === undefined ? {} : { id: c.id }),
-      ...(c.site === undefined ? {} : { site: c.site }),
+      ...(y.acted === null ? {} : { site: y.acted }),
     }),
   // A yard on a land of its own names that land's record (`landsNamed`); Leaf reads each record once
   // (`landFromRecord`) and keeps it, and hands it to `decode` by its id.

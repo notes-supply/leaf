@@ -1422,7 +1422,10 @@ it hears `{ "t": "changed", "rev" }` once Leaf keeps a batch of the owner's that
 changes what a visitor is shown of the camp (where things stand, their state,
 who lives there), and nothing of any other; a visitor's page then reads the camp. What was done while a page was not in
 the room is never told, so the Works' visit reads the yard each time the room
-welcomes it. Going into a game, the town leaves its own room at once, before
+welcomes it. **One yard's room** (`yardRoom` in core: `yard:works:<player>:home`, or
+`:<site>` for an outpost) is heard only through a watch, never stood in: it is told the commands
+of each batch that name that yard (a command's `site`), and nothing done to the player's other
+yards. Going into a game, the town leaves its own room at once, before
 the game's page is made, since that page may go into a visit's room on the same
 connection. The `live` line counts `told`, the batches told to visits' rooms.
 
@@ -1477,13 +1480,13 @@ change, and every version Leaf speaks may open it):
 | Move  | game | 18                 | `3`, `seq` u16, then a going: `x`, `y` u24, `vx`, `vy` i16 (units a second), `facing`, `pose`, `flags`, `jump` u8, `mode` u8              |
 | Frame | Leaf | 15, and 19 a mover | `4`, `tick` u32 (0 after a welcome or a meeting), `time` f64 (Leaf's clock, ms), `count` u16, then per mover `id` u16, `seq` u16, a going |
 
-| From | `t`        | Holds                                                                                                                |
-| ---- | ---------- | -------------------------------------------------------------------------------------------------------------------- |
-| Leaf | `met`      | `people`: who came into hearing, each as a roster has them; a frame of their motion follows at once                  |
-| Leaf | `parted`   | `ids`: who left hearing, or the room                                                                                 |
-| Leaf | `marks`    | `put`: marks that came into hearing or changed, each `key`, `x`, `y`, `body`; `gone`: keys dropped or out of hearing |
-| game | `watch`    | `room`: a visit's room (`visit:<game>:<player>`) to be told what it is told, beside the country; null stops          |
-| Leaf | `watching` | `room`: the room now watched, or null; what that room is told comes after it                                         |
+| From | `t`        | Holds                                                                                                                                                               |
+| ---- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Leaf | `met`      | `people`: who came into hearing, each as a roster has them; a frame of their motion follows at once                                                                 |
+| Leaf | `parted`   | `ids`: who left hearing, or the room                                                                                                                                |
+| Leaf | `marks`    | `put`: marks that came into hearing or changed, each `key`, `x`, `y`, `body`; `gone`: keys dropped or out of hearing                                                |
+| game | `watch`    | `room`: a visit's room (`visit:<game>:<player>`), or one yard's (`yard:<game>:<player>:<home or site>`), to be told what it is told, beside the country; null stops |
+| Leaf | `watching` | `room`: the room now watched, or null; what that room is told comes after it                                                                                        |
 
 `mode` is 0 on foot and 1 in a trap; a move goes with its mode. A move further
 than the pace of the faster of its mode and the one before allows (on foot 128
