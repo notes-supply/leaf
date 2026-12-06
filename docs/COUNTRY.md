@@ -169,9 +169,12 @@ neighbours are near. The next town opens when three in four of the open home sit
 
 ## 6. A site's land (`packages/country`)
 
-`siteLand(plan, site, rule)` makes the land record of a site. It is a pure function with a version
-number. It runs once, when the site is taken, on a worker thread; what it returns is kept and never
-made again.
+`siteLand(region, site, rule)` makes the parts of a site's land record (the factory's `LandParts`,
+which `landOf` makes a land of). It is a pure function, and the rule carries a version that salts
+every choice it makes by chance, so a new version is a new land. It runs once, when the site is
+taken, on a worker thread; what it returns is kept and never made again. `holds(region, site,
+reached)` says whether a site holds a yard that has reached those plots. Built: `packages/country`,
+whose README says it step by step; the rule is `homeRule(reached)`, version 1.
 
 A land record holds everything the Works' rules read and nothing else: width and height (the
 site's box), deposits, water, fords, redwood trunks, the depot or outpost house, the plots, and for
@@ -181,7 +184,10 @@ its tiles. Tiles of the box outside the site's outline are on no plot.
 How a home's land is made:
 
 1. **The box** is the site's box in the plan. Ground comes from the seed. Water in the box outside
-   the outline stays water, so a waterwheel may stand on a bank.
+   the outline stays water, shallows forded, so a waterwheel may stand on a bank. The plan's
+   outline holds no water, shallows, rock face or road, so no plot holds them. The seed's grounds
+   become the Works' so: grass, marsh and bare rock are clear ground; trees are woods; clay, stone
+   and sand lie as they are.
 2. **The stamp** is the guild land out to a ring, laid inside the outline. For a new yard, and for
    a yard that owns nothing past the first ring, it is the homestead (48 by 36 tiles), which every
    home site holds. A yard that has reached further (a plot owned, cleared or being cleared there)
@@ -189,35 +195,61 @@ How a home's land is made:
    144 by 108 with the fourth. The plots the yard has reached must lie whole inside the outline, 4
    tiles clear of it. An unbought plot of the stamp that does not is left out, and its tiles are
    the country's. Of the places where that holds, the stamp is laid where the most of its plots
-   stay, and of those nearest the site's gate. A yard is offered every free home site where it
-   holds; a yard that fewer than twenty home sites of the open towns hold is offered the capital's
-   second-kind sites as well, and its home is then one of those. (On the seed, of the capital's
-   425 home sites 396 hold 80 by 60 whole and 143 hold 112 by 84; 1 holds 144 by 108.) The
-   stamp's ground replaces the seed's. The stamp's plots keep their names, prices, clearings and
-   the steps that open them.
+   stay, and of those where the depot is nearest the site's gate. It is never turned. A yard is
+   offered every free home site where it holds; a yard that fewer than twenty home sites of the
+   open towns hold is offered the capital's second-kind sites as well, and its home is then one of
+   those. (On the seed, of the capital's 425 home sites 396 hold 80 by 60 whole and 143 hold 112 by
+   84; 1 holds 144 by 108. A yard that has reached one plot of the fourth ring on one side is held by
+   408 to 424.) The stamp's ground replaces the seed's; being 4 tiles clear, it never lies on the
+   seed's water or a road. The stamp's plots keep their names, prices, clearings and the steps that
+   open them, and come first on the land, in the guild land's order. Where the guild land's stream
+   leaves the stamp, it runs on two tiles wide with fords, and ends in a pool short of the outline,
+   so it rises and ends inside the site.
 3. **Natural plots.** The outline's remaining tiles are divided into plots of about 400 tiles,
    none under 120, at most 250 plots on a land. Each grows outward from its own start tile over
-   neighbouring tiles; crossing a change of ground costs more, so borders run along wood edges and
-   banks. Every plot is in one piece.
+   neighbouring tiles; crossing a change of ground (wood, water, a band of the land's height) costs
+   more, so borders run along wood edges, the stream and brows. The starts lie on a grid about a
+   plot's side apart, shaken by the site's own chance, and a step to any of the eight tiles round
+   costs alike, so on even ground plots meet along straight lines across and down, as fields do:
+   most of a home is open grass, which gives a border nothing else to follow, and square borders
+   suit a factory's belts. A plot with nowhere 7 tiles across (a strip between the stamp and the
+   outline) joins its neighbour. Every plot is in one piece.
 4. **Rings and prices.** A natural plot's ring is one more than the stamp's last ring, plus its
    distance in plots from the stamp. All natural plots rise in price as the guild land's outer
-   plots do today (8% for each owned). The natural plots of a ring, in order of distance, take the
+   plots do today (8% for each owned). The natural plots of a ring, nearest the depot first, take the
    base prices and clearings of the guild land's plots of that ring in order of price, repeating
-   the dearest when the ring has more. Rings past the fourth take the fourth's dearest.
-5. **Deposits.** The stamp brings its own. On natural plots the seed's clay and stone stay, woods
-   become deadfall, and the rule lays patches of ore, sand, resin, salvage, tar and star crystal so
-   that each ring of a home holds at least what the guild land's ring of that number holds of
-   each, and rings past the fourth as much as the fourth. So most of a home's salvage lies in its
-   fourth ring, as on the guild land. Redwoods stand in woods, one for each 125 tiles of wood.
+   the dearest when the ring has more. Rings past the fourth take the fourth's dearest. A plot whose
+   clearing would ask for goods made of the salvage or star crystal lying in it takes the ring's
+   clearing nearest in price that does not.
+5. **Deposits.** The stamp brings its own. On natural plots the seed's clay, stone and sand stay,
+   woods have deadfall in drifts over part of their floor, and the rule lays beds of each of the nine
+   things where the land suggests them (ore and stone high, sand and clay by water and low, tar low
+   and wet, resin and deadfall in woods, salvage and star crystal on open ground) so that each ring of
+   a home holds what the guild land's ring of that number holds of each, and rings past the fourth
+   as much for their size as the fourth. A ring takes beds on at most 40% of its tiles: what a small
+   ring cannot take goes to the next ring out, and what the last cannot, back in, so a home holds its
+   share whatever its rings' sizes. Natural rings are smaller than the guild land's (a fourth ring is
+   about 3,400 tiles against 6,144), so most hold their ring's share, but of the 596 home sites of the
+   capital and towns 24 and 39, 1 is short in its second ring, 34 in their third and 139 in their
+   fourth, each made up further out. Most of a home's salvage lies in its fourth ring and past it.
+   Redwoods stand in woods, one for each 125 tiles of wood.
 6. **The step that opens a plot** is a number: 0 the yard plot, 1 Long Meadow, 2 Clay Bank, Stream
    Bend and Old Quarry, 3 Resin Grove, 4 Windfall Hollow, Far Seam and Millpond, 5 the second and
    third rings (tier 4's commission), 6 the fourth ring and everything beyond (tier 6's). Goals
    open a step, not named plots.
+7. **Names.** A natural plot is named for what it is for and what it is like ("The Seeps", "Iron
+   Knoll", "Long Meadow"), never numbered, no two on a land alike and none a guild plot's name; its
+   why line says what lies in it, its woods, its bank and its room.
 
-Outposts and estates use the same function with other rules (section 10).
+Outposts and estates use the same function with other rules (section 10). A rule carries what
+differs: its stamp, a plot's size, and how many times the guild land's rings' deposits each thing is
+given. Only the home rule is built; an outpost's house and an estate's want of any stamp are added
+to the rule's stamp when section 10 is built.
 
-The rule's taste is judged from pictures: a tool draws a sheet of twenty sites with their plots,
-and the sheet is looked at before the rule's version is fixed.
+The rule's taste is judged from pictures: `bun run sites` in `packages/country` draws a sheet of
+twenty sites of the capital with their plots, three of them again for yards that have reached
+further, and twelve neighbours in their places; the sheet is looked at before the rule's version is
+fixed.
 
 ## 7. The Works' rules (`packages/factory`)
 
