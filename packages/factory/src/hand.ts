@@ -28,6 +28,7 @@
  */
 import { setAt } from "./cells.ts";
 import { keptLandOf } from "./keptland.ts";
+import { yardAt } from "./outposts.ts";
 import { keptPrint } from "./prints.ts";
 import { OWN } from "./sizes.ts";
 import { FIXED, NONE } from "./tables.ts";
@@ -60,3 +61,26 @@ export function handOf(y: Yard): string {
 
 /** Whether two states of a player are the same in their owner's hand: the later is the earlier run on, and nothing more. */
 export const sameHand = (a: Yard, b: Yard): boolean => handOf(a) === handOf(b);
+
+/**
+ * One of a player's yards in its owner's hand (the home, `site` null, or the outpost on `site`): what
+ * of it a page running a copy of that yard on needs Leaf's next still for, and nothing else. That yard's
+ * own set (`setOf`), and of the player's what bears on how every one of their yards runs: where its
+ * owner was last there (`seen`'s tick, which sets where the yard stands still: `stillAt`) and the
+ * levels of endless research (which set its rates). A command at one of a player's yards changes that
+ * yard's hand and, done at a later tick than their last, every yard's (each then stands still later);
+ * a tick changes none. Leaf's still of a yard is tagged with it, and a page keeps its running copy
+ * while it is the same (`sameYardHand`). The player's other things (blueprints, Undo's history, the
+ * board) are in no yard's hand: nothing a yard runs or shows; null for a site none of the yards is on.
+ * Two commands in one tick read as one, as for the player's hand above.
+ */
+export function yardHandOf(home: Yard, site: number | null): string | null {
+  const y = yardAt(home, site);
+  return y === null ? null : JSON.stringify([home.seen.tick, [...home.launches.levels], setOf(y)]);
+}
+
+/** Whether a yard of two states of a player is the same in its owner's hand: the later's that yard is the earlier's run on, and nothing more. */
+export const sameYardHand = (a: Yard, b: Yard, site: number | null): boolean => {
+  const hand = yardHandOf(a, site);
+  return hand !== null && hand === yardHandOf(b, site);
+};

@@ -357,6 +357,12 @@ export interface Yard {
   /** Worked out from the goals done (`reopen`). */
   open: Open;
   news: News[];
+  /**
+   * The yard the last command was done in (its site; null for the home), as the rules found it before
+   * doing it: for an Undo, the yard of the entry it undid. What its echo names (`FACTORY.echo`), so it
+   * is told in that yard's room. Never kept.
+   */
+  acted: number | null;
   /** What Undo would undo, the newest last (`history.ts`). */
   history: Entry[];
   /**

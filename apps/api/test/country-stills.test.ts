@@ -1,15 +1,15 @@
 /**
  * Stills through Leaf's routes (`src/country/stills.ts`, `docs/COUNTRY.md` 8 and 11): a site's still
  * is what a visit's read of the same yard gives at the same revision, and asking for it neither
- * catches the yard up nor writes it; asked again with the revision in hand, it is `304`, until the
- * yard is written; several at once; a site with no claim; and shut, none of it.
+ * catches the yard up nor writes it; asked again with its tag in hand, it is `304`, until the
+ * yard is changed; several at once; a site with no claim; and shut, none of it.
  */
 import { describe, expect, it } from "bun:test";
 
 import * as F from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 
-import { STILL_FRESH_MS } from "../src/country/stills.ts";
+import { STILL_FRESH_MS, TAG } from "../src/country/stills.ts";
 import { alice, bob, countryLeaves, jsonOf, keep } from "./country-leaf.ts";
 import { A, B, C, SMALL } from "./country-sites.ts";
 
@@ -76,9 +76,15 @@ describe("a site's still", () => {
     const res = await l.app.request(`/v1/game/country/stills/${A.n}`);
     expect([res.status, res.headers.get("cache-control")]).toEqual([200, "public, max-age=10"]);
     const still = await jsonOf(res);
-    expect(still).toMatchObject({ site: A.n, rev: kept?.rev, land: expect.any(String), rules: expect.any(String) });
-    // Its tag is its revision and, hashed, whose yard on which land.
-    expect(still["tag"]).toMatch(new RegExp(`^${kept?.rev}\\.[0-9a-f]{12}$`));
+    expect(still).toMatchObject({
+      site: A.n,
+      kind: "home",
+      rev: kept?.rev,
+      land: expect.any(String),
+      rules: expect.any(String),
+    });
+    // Its tag is its yard in its owner's hand (`yardHandOf`) and whose yard on which land, each hashed.
+    expect(still["tag"]).toMatch(TAG);
     expect(res.headers.get("etag")).toBe(`"${String(still["tag"])}"`);
     // Nothing was asked of the play service, and nothing stored moved: not its revision, its text, when it is due, nor when it was written.
     expect([asked.length, await stored(l, alice)]).toEqual([before, kept]);
@@ -94,7 +100,7 @@ describe("a site's still", () => {
     expect(visitLater["state"]).not.toEqual(still["state"]);
   });
 
-  it("is not changed for the revision a page holds, and changes once the yard is written and the still kept has had its seconds", async () => {
+  it("is not changed for the tag a page holds, and changes once the yard is changed and the still kept has had its seconds", async () => {
     const l = leafWith();
     await homes(l);
     const first = await l.app.request(`/v1/game/country/stills/${A.n}`);
@@ -115,7 +121,7 @@ describe("a site's still", () => {
     l.clock.now += STILL_FRESH_MS;
     const after = await l.app.request(`/v1/game/country/stills/${A.n}`, { headers: { "If-None-Match": etag } });
     expect(after.status).toBe(200);
-    expect(after.headers.get("etag")).toMatch(new RegExp(`^"${(await stored(l, alice))?.rev}\\.`));
+    // The belt changed the yard's own place, so its tag.
     expect(after.headers.get("etag")).not.toBe(etag);
   });
 
@@ -131,6 +137,7 @@ describe("a site's still", () => {
         { site: A.n, tag, same: true },
         {
           site: B.n,
+          kind: "home",
           land: expect.any(String),
           rev: (await stored(l, bob))?.rev,
           tag: expect.any(String),

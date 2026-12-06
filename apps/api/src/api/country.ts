@@ -58,14 +58,20 @@ export const CartBought = Schema.Struct({ carts: Schema.Int, rev: Schema.Int });
 /** An outpost given up: the yard's `rev` after it. */
 export const OutpostGiven = Schema.Struct({ rev: Schema.Int });
 
+/** Which of a player's yards stands on a site: their home, or the outpost on it (`country/standing.ts`). */
+const StillKind = Schema.Literals(["home", "outpost", "estate"]);
+
 /**
- * A site's still: the yard that stands there as Leaf last kept it, not caught up or run, as a visit
- * reads a yard (`state`), with its land record, the revision it was kept at, its tag and Leaf's
- * rules. Sent with its tag as `ETag`: asked again with it (`If-None-Match`), it is `304`.
+ * A site's still: the yard that stands there as Leaf last kept it, not caught up or run: the player's
+ * state as a visit reads it (`state`), which of its yards stands on the site (`kind`: the home, or the
+ * outpost on the site, `yardAt(state, site)`), that yard's land record, the revision the state was
+ * kept at, its tag (that yard's own) and Leaf's rules. Sent with its tag as `ETag`: asked again with
+ * it (`If-None-Match`), it is `304`.
  */
 export const StillAnswer = HttpApiSchema.WithHeaders(
   Schema.Struct({
     site: Schema.Number,
+    kind: StillKind,
     land: Schema.String,
     rev: Schema.Int,
     tag: Schema.String,
@@ -75,13 +81,14 @@ export const StillAnswer = HttpApiSchema.WithHeaders(
   { etag: Schema.String, "cache-control": Schema.String },
 );
 
-/** Several sites' stills at once: each a still, the same as the tag asked with, or none. */
+/** Several sites' stills at once: each a still, the same as the tag asked with, or none (no yard there, or its yard not to be found). */
 export const StillsAnswer = Schema.Struct({
   rules: Schema.String,
   stills: Schema.Array(
     Schema.Union([
       Schema.Struct({
         site: Schema.Number,
+        kind: StillKind,
         land: Schema.String,
         rev: Schema.Int,
         tag: Schema.String,

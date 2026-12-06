@@ -13,6 +13,7 @@ import { CountryMissing, HomeRefused, Invalid, OutpostRefused, RouteRefused } fr
 import { type Coming, Homes, type Moving } from "../../country/homes.ts";
 import type { OutpostRefusal } from "../../country/outpost-keeping.ts";
 import type { Ends } from "../../country/route-keeping.ts";
+import { standingOf } from "../../country/standing.ts";
 import { type Still, Stills, STILLS_AT_ONCE, TAG } from "../../country/stills.ts";
 import { GAMES } from "../../play/games.ts";
 import { playingOf, unreadable } from "./shared.ts";
@@ -198,8 +199,8 @@ const SITE = /^(0|[1-9]\d{0,14})$/;
 /** A still's tag (`tagOf`) as its `ETag`. */
 const etagOf = (tag: string): string => `"${tag}"`;
 /** A still's JSON with what goes beside it, its site written as a number. */
-const stillJson = ({ site, land, rev, tag, json }: Still, rules?: string): string =>
-  `{"site":${site},"land":${JSON.stringify(land)},"rev":${rev},"tag":"${tag}",${rules === undefined ? "" : `"rules":${JSON.stringify(rules)},`}"state":${json}}`;
+const stillJson = ({ site, kind, land, rev, tag, json }: Still, rules?: string): string =>
+  `{"site":${site},"kind":"${kind}","land":${JSON.stringify(land)},"rev":${rev},"tag":"${tag}",${rules === undefined ? "" : `"rules":${JSON.stringify(rules)},`}"state":${json}}`;
 
 /**
  * A site's still (`country/stills.ts`), its JSON made once for each revision and sent as it is; `304`
@@ -216,6 +217,8 @@ const oneStill = (stills: Stills["Service"], rules: string) => (params: { readon
         return yield* shut;
       case "none":
         return yield* new CountryMissing({ code: "no_such_claim", message: "No yard stands on that site" });
+      case "missing":
+        return yield* new CountryMissing({ code: "no_such_yard", message: "The yard on that site cannot be found" });
       case "same":
         return HttpServerResponse.empty({
           status: 304,
@@ -239,10 +242,8 @@ const manyStills =
     Effect.gen(function* () {
       const sites = query.sites.split(",");
       const held = query.held === undefined ? [] : query.held.split(",");
-      const fine =
-        sites.length <= STILLS_AT_ONCE &&
-        sites.every((s) => SITE.test(s)) &&
-        held.every((h) => h === "" || TAG.test(h));
+      // A tag held that is not one of Leaf's (from before a deploy, say) is a miss for its site.
+      const fine = sites.length <= STILLS_AT_ONCE && sites.every((s) => SITE.test(s));
       if (!fine || (held.length > 0 && held.length !== sites.length))
         return yield* new Invalid({
           code: "invalid_sites",
@@ -252,9 +253,9 @@ const manyStills =
       for (const [k, written] of sites.entries()) {
         const site = Number(written);
         const tag = held[k] ?? "";
-        const asked = yield* stills.still(site, tag === "" ? null : tag);
+        const asked = yield* stills.still(site, TAG.test(tag) ? tag : null);
         if (asked.is === "shut") return yield* shut;
-        if (asked.is === "none") parts.push(`{"site":${site},"none":true}`);
+        if (asked.is === "none" || asked.is === "missing") parts.push(`{"site":${site},"none":true}`);
         else if (asked.is === "same") parts.push(`{"site":${site},"tag":"${asked.tag}","same":true}`);
         else parts.push(stillJson(asked.still));
       }
@@ -277,9 +278,11 @@ export const CountryClaimsHandlers = HttpApiBuilder.group(LeafApi, "countryClaim
           const found = yield* homes.onLand(params.land);
           if (!Option.isOption(found)) return yield* shut;
           if (Option.isNone(found))
-            return yield* new CountryMissing({ code: "no_such_claim", message: "No home stands on that land" });
+            return yield* new CountryMissing({ code: "no_such_claim", message: "No yard stands on that land" });
           const { claim, name } = found.value;
-          const { site, kind, town, x, y, w, h } = claim;
+          // Which of its player's yards stands there, as every read of a site's yard is told (`standing.ts`).
+          const { site, kind } = standingOf(claim);
+          const { town, x, y, w, h } = claim;
           return HttpApiSchema.withHeaders({
             body: { site, kind, town, x, y, w, h, gate: [claim.gateX, claim.gateY] as const, name },
             headers: { "cache-control": "public, max-age=5" },

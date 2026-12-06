@@ -11,14 +11,14 @@
  * - At most `RUN_MOST` run at once, those nearest the view, within `RUN_MS` of each frame; the rest
  *   stand as they are.
  * - Leaf's next still for a yard that runs (`keepsRunning`): one the same in its owner's hand (the
- *   rules' `sameHand`: nothing done to it since but ticks) leaves the running copy alone; one its
+ *   rules' `sameYardHand`: nothing done to it since but ticks) leaves the running copy alone; one its
  *   owner has had a hand in (a piece built or set, a return to a yard that stood still) replaces it
  *   at once, so what changes on screen is what they did.
  * - The running copy is the still's own yard, let go as the still is (`stopRunning`, by the stills'
  *   one way out). When you walk into a neighbour's yard, the watch's live state takes it over as
  *   another source of its ticks for the same yard (`RunSource`): one thing replacing another.
  */
-import { drain, sameHand, stepTo, stillAt, TICK_MS, type Yard } from "@sequoia-leaf/factory";
+import { drain, sameYardHand, stepTo, stillAt, TICK_MS, type Yard } from "@sequoia-leaf/factory";
 
 import type { Box } from "../ground-source.ts";
 import { fromCountry } from "../origin.ts";
@@ -121,12 +121,13 @@ function runOne(d: StillDrawn, now: number, until: number, source: RunSource): v
 }
 
 /**
- * Whether Leaf's new still of a yard that runs leaves the running copy alone: it is the same in its
- * owner's hand (`sameHand`, the rules' word on everything a command or Leaf changes and a tick does
- * not: every piece as set, the plots, where its owner was last there, and the rest), so it is the
- * copy run on, and the copy runs on. Anything its owner did since, a setting changed or a return to
- * a yard that stood still, and the new still is taken.
+ * Whether Leaf's new still of a yard that runs leaves the running copy alone: the yard is the same in
+ * its owner's hand (`sameYardHand`, the rules' one answer, which Leaf's still's tag is made from too:
+ * every piece of it as set, its plots, where its owner was last there, the research that sets its
+ * rates), so it is the copy run on, and the copy runs on. Anything its owner did since, a setting
+ * changed or a return to a yard that stood still, and the new still is taken. The yard is the
+ * home's (`site` null): the page holds homes' stills.
  */
-export function keepsRunning(copy: Yard, next: Yard): boolean {
-  return isRunning(copy) && copy.land === next.land && sameHand(copy, next);
+export function keepsRunning(copy: Yard, next: Yard, site: number | null = null): boolean {
+  return isRunning(copy) && copy.land === next.land && sameYardHand(copy, next, site);
 }

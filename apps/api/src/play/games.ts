@@ -16,6 +16,7 @@ import {
   type Standing,
   type ToClient,
   visitRoom,
+  yardRoom,
 } from "@sequoia-leaf/core";
 import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts" with { type: "macro" };
 import { FACTORY } from "@sequoia-leaf/factory/game.ts";
@@ -128,11 +129,6 @@ export interface Played {
    * it names (`needs`); null when the text is not one the game can read, or names one not given.
    */
   readonly read: (text: string, postcard: string | null, named?: Named) => Held | null;
-  /**
-   * What anybody is shown of stored text as it was kept (`Game.still`), read with the records it
-   * names as `read` reads them; null when it does not read, or the game gives no stills.
-   */
-  readonly still: (text: string, named: Named) => unknown;
   /** Whether stored text is a newer Leaf's (`NEWER`), which `read` refuses: it is left exactly as it is. */
   readonly newer: (text: string) => boolean;
   /** Whether its states go on by themselves (`Game.tend`), for Leaf to tend. */
@@ -149,6 +145,13 @@ export interface Played {
    * what a visitor is shown (`changed`).
    */
   readonly room: (player: PlayerId) => string | null;
+  /**
+   * The room of one of a player's yards (the home's, `null`, or an outpost's, by its site), for a game
+   * whose commands each name the yard they are done to (an echo's `site`): told the commands of each
+   * batch that name that yard (`yardRoom`), beside the visit's room, which is told them all. None for
+   * a game of one place.
+   */
+  readonly yardRoom: ((player: PlayerId, site: number | null) => string) | null;
 }
 
 /** What a command done comes to, as the service weighs it: every part there, as nothing where the game left it out. */
@@ -205,6 +208,8 @@ const NEWER: Readonly<Record<GameId, (text: string) => boolean>> = {
 export interface PlayedWith<State, Command> {
   /** The live room whose people see a player's state (`Played.room`); none by default. */
   readonly room?: (player: PlayerId) => string | null;
+  /** The room of one of a player's yards (`Played.yardRoom`); none by default. */
+  readonly yardRoom?: (player: PlayerId, site: number | null) => string;
   /** Whether it shows the doors to the other games (`Played.showsDoors`). */
   readonly showsDoors?: boolean;
   /** Reads the staff's commands (`StaffCommand`); none for a game the staff give nothing in. */
@@ -253,18 +258,6 @@ function recordsOf<Rec>(record: (id: string, body: string) => Rec | null) {
   };
 }
 
-/** What anybody is shown of stored text as it was kept (`Played.still`), read with its records as `recordsFor` reads them. */
-function stillsOf<State, Rec>(
-  game: Pick<Game<State, unknown, unknown, unknown, unknown, Rec>, "still" | "decode">,
-  recordsFor: (records: Records) => ReadonlyMap<string, Rec>,
-) {
-  return (text: string, named: Named): unknown => {
-    const decoded =
-      "missing" in named || game.still === undefined ? null : game.decode(text, recordsFor(named.records));
-    return decoded === null ? null : (game.still?.(decoded) ?? null);
-  };
-}
-
 /**
  * Wraps a game for the service, keeping its own types inside. A game's rules may change the state
  * they are given in place (the Works' do), so the state is kept before each command (`copy`), and a
@@ -274,7 +267,7 @@ function stillsOf<State, Rec>(
  */
 export function played<State, Command, View, Note, Short, Rec>(
   game: Game<State, Command, View, Note, Short, Rec>,
-  { room = () => null, showsDoors = false, staff = () => null, copy }: PlayedWith<State, Command> = {},
+  { room = () => null, showsDoors = false, staff = () => null, copy, ...rest }: PlayedWith<State, Command> = {},
 ): Played {
   const commandOf = readerOf((raw) => game.command(raw), staff);
   const keeping = keeperOf(game, copy);
@@ -355,13 +348,13 @@ export function played<State, Command, View, Note, Short, Rec>(
       const decoded = "missing" in named ? null : game.decode(text, recordsFor(named.records));
       return decoded === null ? null : held(decoded, postcard);
     },
-    still: stillsOf(game, recordsFor),
     newer: NEWER[game.id],
     tends: game.tend !== undefined,
     posts: game.postcard !== undefined,
     showsDoors,
     echoes: game.echo !== undefined,
     room,
+    yardRoom: rest.yardRoom ?? null,
   };
 }
 
@@ -381,7 +374,8 @@ interface Telling {
  */
 export function toRoom(of: Played, player: PlayerId, game: Opened, ctx: Ctx, watchers: Telling) {
   const room = of.room(player);
-  if (room === null || !watchers.heard(room)) return null;
+  const visited = room !== null && watchers.heard(room);
+  if (!visited && of.yardRoom === null) return null;
   const shown = (): string => JSON.stringify(game.visit?.(ctx) ?? null);
   const before = of.echoes ? "" : shown();
   const did: unknown[] = [];
@@ -393,12 +387,42 @@ export function toRoom(of: Played, player: PlayerId, game: Opened, ctx: Ctx, wat
       ids.push(id);
     },
     tell(rev: number, after: () => unknown): void {
-      const changed = !of.echoes && shown() !== before;
+      const changed = visited && !of.echoes && shown() !== before;
       const told: ToClient | null =
         did.length > 0 ? { t: "did", rev, did, after: after(), ids } : changed ? { t: "changed", rev } : null;
-      if (told) watchers.tell(room, JSON.stringify(told));
+      if (told && visited) watchers.tell(room, JSON.stringify(told));
+      if (of.yardRoom !== null) toYards(of.yardRoom, player, { rev, did, ids, after }, watchers);
     },
   };
+}
+
+/** The yard an echoed command names: its `site`, or the home's (null). */
+const siteOf = (echo: unknown): number | null => {
+  const site: unknown = typeof echo === "object" && echo !== null ? Reflect.get(echo, "site") : undefined;
+  return typeof site === "number" ? site : null;
+};
+
+/** Tells each yard's room heard the commands of a batch that name that yard (`Played.yardRoom`). */
+function toYards(
+  roomOf: (player: PlayerId, site: number | null) => string,
+  player: PlayerId,
+  batch: {
+    readonly rev: number;
+    readonly did: readonly unknown[];
+    readonly ids: readonly string[];
+    readonly after: () => unknown;
+  },
+  watchers: Telling,
+): void {
+  const bySite = new Map<number | null, number[]>();
+  batch.did.forEach((echo, k) => bySite.set(siteOf(echo), [...(bySite.get(siteOf(echo)) ?? []), k]));
+  for (const [site, ks] of bySite) {
+    const yard = roomOf(player, site);
+    if (!watchers.heard(yard)) continue;
+    const did = ks.map((k) => batch.did[k]);
+    const ids = ks.flatMap((k) => batch.ids[k] ?? []);
+    watchers.tell(yard, JSON.stringify({ t: "did", rev: batch.rev, did, after: batch.after(), ids }));
+  }
 }
 
 /** What Leaf tells every call of a player's, whatever the game: what they have won, and for the town, what each game tells it. */
@@ -444,7 +468,11 @@ const RULES = fromMacro("rulesVersions", () => rulesVersions());
 /** The games on the play service. */
 export const GAMES: Readonly<Record<GameId, Played>> = {
   raid: played(RAID),
-  works: played(FACTORY, { room: (player) => visitRoom("works", player), copy: copyYard }),
+  works: played(FACTORY, {
+    room: (player) => visitRoom("works", player),
+    yardRoom: (player, site) => yardRoom("works", player, site),
+    copy: copyYard,
+  }),
   // The town's doors and letter say what each of the member's games tells it.
   town: played(TOWN, { room: campRoom, showsDoors: true }),
   // The staff give a prize as a pull would (`POST /v1/game/admin/grants`).

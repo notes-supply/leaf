@@ -419,6 +419,25 @@ export const visitOwnerOf = (name: string): PlayerId | undefined => {
 };
 
 /**
+ * One yard's room (`yard:works:<uuid>:home`, or `:<site>` for an outpost): the watches of that one of a
+ * player's yards (`docs/COUNTRY.md` 8 and 11), who are told the commands of each batch that name it,
+ * and nothing done to the player's other yards. Nobody stands in it: it is heard, as a watch is. The
+ * visit's room (`visitRoom`) is told every command, for a visitor's copy of the whole state.
+ */
+export const yardRoom = (game: GameId, player: PlayerId, site: number | null): string =>
+  `yard:${game}:${player}:${site ?? "home"}`;
+const YARD_ROOM = /^yard:([a-z]{1,16}):(.{36}):(home|0|[1-9]\d{0,9})$/;
+
+/** Whose yard a yard's room is, and which (`yardRoom`: null for the home, else an outpost's site); undefined for any other room. */
+export const yardRoomOf = (name: string): { readonly player: PlayerId; readonly site: number | null } | undefined => {
+  const yard = YARD_ROOM.exec(name);
+  if (yard === null) return undefined;
+  const [, game = "", id = "", site = ""] = yard;
+  const player = gameId(game) !== undefined ? parsePlayerId(id) : undefined;
+  return player === undefined ? undefined : { player, site: site === "home" ? null : Number(site) };
+};
+
+/**
  * A camp's room: everybody at one player's camp, its owner too, walking about it as the town's room
  * has them (`camp:<uuid>`), one copy to a camp. Leaf tells them when the owner's camp changes (`changed`).
  */

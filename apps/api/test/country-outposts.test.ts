@@ -14,7 +14,7 @@ import { Effect } from "effect";
 import { Coins, WELCOME_COINS } from "../src/play/coins.ts";
 import type { Play } from "../src/play/service.ts";
 import { alice, bob, carol, countryLeaves, jsonOf, keep } from "./country-leaf.ts";
-import { A, B, C, OUTPOST, testSites } from "./country-sites.ts";
+import { A, B, C, OUTPOST, OUTPOST2, testSites } from "./country-sites.ts";
 
 const { leafWith } = countryLeaves();
 type Leaf = ReturnType<typeof leafWith>;
@@ -39,6 +39,12 @@ async function homed(
   expect((await l.settled(who, "POST", "/v1/game/country/homes", { site })).status).toBe(200);
 }
 
+/** The test town's two outpost sites as the list gives them (by site), the first as said and the second free. */
+const twoSites = (first: { free: boolean; yours: boolean }) =>
+  [
+    { site: OUTPOST().n, ...first },
+    { site: OUTPOST2().n, free: true, yours: false },
+  ].toSorted((a, b) => a.site - b.site);
 const balance = (l: Leaf, player: PlayerId): Promise<number> => l.leaf.run(Coins.use((c) => c.balance(player)));
 const take = (l: Leaf, who: string, site = OUTPOST().n) =>
   l.settled(who, "POST", "/v1/game/country/outposts", { site });
@@ -179,13 +185,13 @@ describe("taking an outpost", () => {
       jsonOf(await l.settled("alice", "GET", `/v1/game/country/towns/${OUTPOST().town}/outposts`));
     expect(await list()).toEqual({
       town: OUTPOST().town,
-      sites: [{ site: OUTPOST().n, free: true, yours: false }],
+      sites: twoSites({ free: true, yours: false }),
       price: F.OUTPOST_FIRST,
       refused: null,
     });
     await take(l, "alice");
     expect(await list()).toMatchObject({
-      sites: [{ site: OUTPOST().n, free: false, yours: true }],
+      sites: twoSites({ free: false, yours: true }),
       price: 3 * F.OUTPOST_FIRST,
       refused: { code: "not_yet" },
     });

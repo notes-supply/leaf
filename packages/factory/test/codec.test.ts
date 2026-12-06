@@ -345,8 +345,10 @@ const LEFT_OUT = new Set([
   "serial",
   "at",
   "away",
-  // News no screen has taken yet, and the count of changes a screen keys what it works out on.
+  // News no screen has taken yet, the yard the last command was done in (for its echo), and the count
+  // of changes a screen keys what it works out on.
   "news",
+  "acted",
   "rev",
   // Shared by every yard on it, and never kept.
   "land",
