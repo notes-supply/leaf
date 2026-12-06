@@ -517,3 +517,5 @@ and more vehicles follow as their own updates.
 - Frontier sites, moving a placed yard, selling land between players.
 - Guild Town drawn from above.
 - Anything that needs another player.
+
+A line to time CI on a change of docs alone; never merged.
