@@ -15,7 +15,7 @@
  * goes by a solid of its own: the yard's fence with its gate shut, so it never comes inside.
  */
 import { PIXEL_UNITS } from "@sequoia-leaf/core";
-import { freed, type Place, type Solid } from "@sequoia-leaf/factory";
+import { freed, type Place, type Solid, SQUARE, standOn, unsound } from "@sequoia-leaf/factory";
 import type { CountryLive, Mode } from "@sequoia-leaf/kit/country.ts";
 import { Flag } from "@sequoia-leaf/kit/realtime.ts";
 import type { Body } from "@sequoia-leaf/kit/skin.ts";
@@ -48,9 +48,12 @@ export const CANNOT = "The trap cannot get through to the lane from here. Walk t
 
 /**
  * The trap comes in so many seconds, rolling the last so many pixels to stand beside you; it goes in
- * so many. Waiting for you, you get up once you come within `reach` pixels of it.
+ * so many. Waiting for you, you get up once you come within `reach` pixels of it; and it goes once you
+ * are `goes` pixels (twelve tiles) further from it than you have been since you called it.
  */
-const CALL = { coming: 0.45, from: 40, going: 0.4, ahead: 14, beside: 14, reach: 20 } as const;
+const CALL = { coming: 0.45, from: 40, going: 0.4, ahead: 14, beside: 14, reach: 20, goes: 12 * 16 } as const;
+/** How far round a place, in squares of the walk, a trap called there looks for a spot to wait at; and how many it tries the walk to. */
+const WAIT_LOOK = { rings: 6, walks: 8 } as const;
 /** The bit of a motion's flags that says somebody is off the ground in a hop (as a yard's room has it). */
 const FLAG_HOP = 2;
 /** The angle of each way a figure faces (down, left, right, up). */
@@ -73,8 +76,9 @@ export class Abroad {
   #from: Place = { x: 0, y: 0 };
   /** The trap is drawing up for you to get down. */
   #leaving = false;
-  /** The trap, once it has come, waits for you to walk to it (`callTo`) instead of you getting up. */
+  /** The trap, once it has come, waits for you to walk to it (`callTo`) instead of you getting up; and the nearest you have been to it since. */
   #waits = false;
+  #nearest = Number.POSITIVE_INFINITY;
   readonly #solid: Solid;
   /** What is solid for the trap: the walker's, or more (a yard's fence with its gate shut, `gate.ts`). */
   readonly #trapSolid: Solid;
@@ -255,9 +259,38 @@ export class Abroad {
    */
   callTo(at: Place): boolean {
     if (this.#phase !== "foot" && this.#phase !== "going") return false;
-    this.#bring(freed(this.#trapSolid, Math.round(at.x), Math.round(at.y)), 0);
+    const spot = this.#waitSpot(at);
+    if (spot === null) return false;
+    this.#bring(spot, 0);
     this.#waits = true;
+    this.#nearest = Math.hypot(this.figure.x - spot.x, this.figure.y - spot.y);
     return true;
+  }
+
+  /** The trap that waits for you is sent away: it goes. Gives back whether one waited. */
+  sendAway(): boolean {
+    if (this.waitsAt === null) return false;
+    this.#waits = false;
+    this.#next("going");
+    return true;
+  }
+
+  /**
+   * Where a trap called to a place waits: the nearest spot round it, square by square of the walk,
+   * where the trap may stand and your feet fit and that you can walk to from where you are; null where
+   * none is near. A place nobody can walk to is not where a trap waits.
+   */
+  #waitSpot(at: Place): Place | null {
+    const [cx, cy] = [Math.floor(at.x / SQUARE), Math.floor(at.y / SQUARE)];
+    const near: Place[] = [];
+    for (let dy = -WAIT_LOOK.rings; dy <= WAIT_LOOK.rings; dy++)
+      for (let dx = -WAIT_LOOK.rings; dx <= WAIT_LOOK.rings; dx++) {
+        const p = standOn(cx + dx, cy + dy);
+        if (unsound(this.#trapSolid, p.x, p.y) === null && unsound(this.#solid, p.x, p.y) === null) near.push(p);
+      }
+    const sorted = near.toSorted((a, b) => Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y));
+    const c = this.figure;
+    return sorted.slice(0, WAIT_LOOK.walks).find((p) => findWay(this.#solid, c, p, COUNTRY_MOST).whole) ?? null;
   }
 
   /** The trap rolls in to a spot, heading `angle`. */
@@ -308,17 +341,31 @@ export class Abroad {
   #onFrom(t: Trap | null): void {
     const p = this.#phase;
     if (p === "coming" && this.#t >= CALL.coming) this.#next(this.#waits ? "waiting" : "up");
-    else if (p === "waiting" && t !== null && Math.hypot(this.figure.x - t.x, this.figure.y - t.y) <= CALL.reach) {
-      // Come to the trap waiting for you: you stop and get up.
-      this.figure.halt();
-      this.#waits = false;
-      this.#next("up");
-    } else if (p === "up" && this.#t >= HOP.seconds) this.#next("riding");
+    else if (p === "waiting" && t !== null) this.#waiting(t);
+    else if (p === "up" && this.#t >= HOP.seconds) this.#next("riding");
     else if (p === "down" && this.#t >= HOP.seconds) this.#next("going");
     else if (p === "going" && this.#t >= CALL.going) {
       this.#trap = null;
       this.#next("foot");
     }
+  }
+
+  /**
+   * The trap waits: come to it (within reach, standing or with your walk ending at it; walking past it
+   * on the way elsewhere is not coming to it), you stop and get up; walked away from it, it goes.
+   */
+  #waiting(t: Trap): void {
+    const c = this.figure;
+    const d = Math.hypot(c.x - t.x, c.y - t.y);
+    this.#nearest = Math.min(this.#nearest, d);
+    const end = c.bound;
+    const come = d <= CALL.reach && (!c.going || end === null || Math.hypot(end.x - t.x, end.y - t.y) <= CALL.reach);
+    const gone = d > this.#nearest + CALL.goes;
+    if (!come && !gone) return;
+    this.#waits = false;
+    if (gone) return this.#next("going");
+    c.halt();
+    this.#next("up");
   }
 
   #next(phase: Phase): void {

@@ -129,10 +129,10 @@ export function trapWords(o: Out): { button: string; busy: boolean; state: strin
       return { button: "The trap is coming", busy: true, state: at, tip: "It draws up for you." };
     case "waiting":
       return {
-        button: "Go to the trap",
+        button: "Send the trap away",
         busy: false,
         state: at,
-        tip: `It waits at ${waits ?? "the gate"}. You walk to it and get up.`,
+        tip: `It waits at ${waits ?? "the gate"}: walk to it and you get up. Press this, or walk 12 tiles away from it, and it goes.`,
       };
     case "up":
       return { button: "Getting up", busy: true, state: null, tip: "You get up into the trap." };
@@ -178,7 +178,7 @@ export const offering: { at: ((tx: number, ty: number) => Offered | null) | null
 /** The offer where you stand, on foot with no yard here: its site, its name and its words; null for none. */
 function offerHere(o: Out): { site: number; name: string; words: string; taking: boolean } | null {
   const p = o.abroad.phase;
-  if (!o.yardless || offering.at === null || (p !== "foot" && p !== "going")) return null;
+  if (!o.yardless || offering.at === null || (p !== "foot" && p !== "going" && p !== "waiting")) return null;
   const at = toCountry(o.abroad.place.x, o.abroad.place.y);
   const f = offering.at(Math.floor(at.x / 16), Math.floor(at.y / 16));
   return f === null ? null : { site: f.site.site, name: f.site.name, words: f.words, taking: f.taking };

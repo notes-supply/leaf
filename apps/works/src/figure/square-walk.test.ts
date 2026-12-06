@@ -99,6 +99,17 @@ describe("by Guild Town's gate", () => {
     expect(driven).toEqual([stand]);
   });
 
+  test("a trap waiting for you is no obligation: walking on into the doorway takes you back to the town all the same", () => {
+    const { me, went, stand } = wanderer((g) => g.stand);
+    // A trap called to wait a little way off, as at a gate.
+    expect(me.abroad.callTo({ x: stand.x + 96, y: stand.y + 48 })).toBe(true);
+    run(me, 2, () => me.abroad.phase === "waiting");
+    expect(me.abroad.phase).toBe("waiting");
+    me.steer(0, -1);
+    run(me, 3, () => went.n > 0);
+    expect(went.n).toBe(1);
+  });
+
   test("with a yard of yours here, Home is your own gate, as ever", () => {
     const { me, stand } = wanderer((g) => g.stand);
     me.yardless = false;

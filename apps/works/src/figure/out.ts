@@ -57,8 +57,12 @@ import { doorOf, goesOut, type Put } from "./you.ts";
 
 /** How far apart two places are, in pixels. */
 const far = (p: Place, q: Place): number => Math.hypot(p.x - q.x, p.y - q.y);
-/** Whether you walk as on foot: on foot, or walking to the trap that waits for you. */
+/** Whether you walk as on foot: on foot, or with the trap waiting for you (no obligation: all you do on foot you do then). */
 const onFoot = (p: Abroad["phase"]): boolean => p === "foot" || p === "waiting";
+/** Whether you go about on foot: on foot, the trap waiting for you, or the trap going. */
+const walking = (p: Abroad["phase"]): boolean => onFoot(p) || p === "going";
+/** What a player reads when a trap called inside a fence has nowhere by the gate to wait that they can walk to. */
+export const NO_ROOM = "There is nowhere by this gate the trap can wait that you can walk to.";
 /** How far over the feet a figure's head is, on foot and up in the trap, in art pixels: where the mark over it stands. */
 const [FIGURE_HEAD, TRAP_HEAD] = [22, 30];
 /** How far short of where a press sent you a walk may stop without a word, in pixels: a tile and a half. */
@@ -227,9 +231,11 @@ export class Out {
     const [p, at] = [this.abroad.phase, this.abroad.place];
     if (this.solids.inside(at)) return null;
     if (p === "riding") return this.abroad.tap(to) ? "drive" : null;
-    if (p !== "foot" && p !== "going" && p !== "waiting") return null;
-    if (p !== "waiting" && Math.hypot(at.x - to.x, at.y - to.y) / 16 <= HOME_WALK) return this.abroad.tap(to) ? "walk" : null;
-    this.#homeward = this.call() === false ? null : to;
+    if (!walking(p)) return null;
+    // The trap waiting for you (at the gate of the yard you stand in): you walk to it, and once up it drives you to the place chosen.
+    if (p === "waiting") this.#homeward = this.#toTrap() ? to : null;
+    else if (Math.hypot(at.x - to.x, at.y - to.y) / 16 <= HOME_WALK) return this.abroad.tap(to) ? "walk" : null;
+    else this.#homeward = this.call() === false ? null : to;
     return this.#homeward === null ? null : "drive";
   }
 
@@ -292,7 +298,7 @@ export class Out {
     this.#toDoor = !riding && gate !== null && onHall(gate, to);
     if (this.#toDoor && gate !== null) to = { x: gate.door.x, y: gate.door.y + 2 };
     const end = riding && this.solids.inside(to) ? this.solids.outside() : to;
-    const by = p === "foot" || p === "going" ? this.#byGate(to) : null;
+    const by = walking(p) ? this.#byGate(to) : null;
     const goes =
       riding || by === null ? this.abroad.tap(end) : this.abroad.figure.goAlong(this.solids.you, by, COUNTRY_MOST);
     // A place there is no going nearer to says so, once you stop (`step`).
@@ -349,17 +355,21 @@ export class Out {
 
   /**
    * Calls the trap, or gets down from it. On foot inside a fence, yours or a neighbour's, where by its
-   * own rule a trap may not come, it is called to just outside that yard's gate, where it waits, and
-   * you walk out to it by the gate and get up (`"gate"`); while it waits, this walks you to it again.
-   * Gives back whether anything happens.
+   * own rule a trap may not come, it is called to just outside that yard's gate, where it waits (where
+   * you can walk to it, else nowhere: `NO_ROOM`), and you walk out to it by the gate and get up
+   * (`"gate"`). While it waits, this sends it away. Gives back whether anything happens.
    */
   call(): boolean | "gate" {
     const [p, at] = [this.abroad.phase, this.abroad.place];
     this.#sent = null;
-    if (p === "waiting") return this.#toTrap();
+    if (p === "waiting") return this.abroad.sendAway();
     if ((p === "foot" || p === "going") && this.solids.trap.at(at.x, at.y) === INSIDE) {
       const gate = this.solids.gateFor(at);
-      if (gate === null || !this.abroad.callTo(gate.porch)) return false;
+      if (gate === null) return false;
+      if (!this.abroad.callTo(gate.porch)) {
+        this.abroad.said(NO_ROOM);
+        return false;
+      }
       this.#waitsAt = this.gateName(gate);
       this.#toTrap();
       return "gate";
@@ -385,16 +395,24 @@ export class Out {
     return name === null ? "the gate" : `${name}'s gate`;
   }
 
-  /** You walk to the trap waiting for you: out by the gate of the yard you stand in, where it waits at that gate. */
+  /**
+   * You walk to the trap waiting for you, to where it stands: out by the gate of the yard you stand in
+   * where it waits by that gate and the gate is open ground, else by the walk out here (`footWay`).
+   */
   #toTrap(): boolean {
     const to = this.abroad.waitsAt;
     if (to === null) return false;
     const from = this.abroad.place;
     const gate = this.solids.gateFor(from);
-    const stops =
-      gate !== null && far(gate.porch, to) <= GATE_NEAR
-        ? [{ x: gate.porch.x, y: gate.porch.y - SILL }, gate.porch]
-        : this.abroad.footWay(from, to);
+    const sill = gate && { x: gate.porch.x, y: gate.porch.y - SILL };
+    const you = this.solids.you;
+    const byGate =
+      gate !== null &&
+      sill !== null &&
+      far(gate.porch, to) <= GATE_NEAR &&
+      you.at(sill.x, sill.y) === null &&
+      you.at(gate.porch.x, gate.porch.y) === null;
+    const stops = byGate ? [sill, gate.porch, to] : this.abroad.footWay(from, to);
     this.#sent = { x: to.x, y: to.y };
     return this.abroad.figure.goAlong(this.solids.you, stops, COUNTRY_MOST);
   }
@@ -435,7 +453,7 @@ export class Out {
    */
   #intoTown(): void {
     const p = this.abroad.phase;
-    if (this.#left || (p !== "foot" && p !== "going")) return;
+    if (this.#left || !walking(p)) return;
     const g = townGate(this.region);
     if (g === null || !inDoorway(g, this.abroad.place)) return;
     if (!this.#pushing && !(this.#toDoor && !this.abroad.figure.going)) return;

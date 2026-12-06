@@ -463,6 +463,59 @@ describe("a yard on its site, walked", () => {
     );
   });
 
+  test("a trap waiting at your gate goes when you press its button again, or once you walk twelve tiles further from it than you have been", () => {
+    const y = yard();
+    const me = new Out(testCountry(), OPEN, () => y, doorOf(y));
+    expect(me.call()).toBe("gate");
+    for (let k = 0; k < 60 && me.abroad.phase !== "waiting"; k++) me.step(1 / 60);
+    me.halt();
+    expect(me.call()).toBe(true);
+    for (let k = 0; k < 60 && me.abroad.phase !== "foot"; k++) me.step(1 / 60);
+    expect([me.abroad.phase, me.abroad.trap]).toEqual(["foot", null]);
+    // Called again; you set off east across your yard, away from it.
+    const door = doorOf(y);
+    me.put(door);
+    expect(me.call()).toBe("gate");
+    me.halt();
+    const t = me.abroad.trap;
+    if (t === null) throw new Error("no trap");
+    const nearest = { d: Math.hypot(me.place.x - t.x, me.place.y - t.y) };
+    for (let k = 0; k < 60 && me.abroad.phase !== "waiting"; k++) me.step(1 / 60);
+    expect(me.tap({ x: door.x + 400, y: door.y - 32 })).toBe(true);
+    // How much further from it than the nearest you had been, each frame while it waited.
+    const farther: number[] = [];
+    for (let k = 0; k < 60 * 20 && me.abroad.phase !== "foot"; k++) {
+      const waited = me.abroad.phase === "waiting";
+      me.step(1 / 60);
+      const d = Math.hypot(me.place.x - t.x, me.place.y - t.y);
+      nearest.d = Math.min(nearest.d, d);
+      if (waited) farther.push(d - nearest.d);
+    }
+    expect(me.abroad.phase).toBe("foot");
+    // It went once you were twelve tiles further off than you had been, and not before.
+    expect(Math.max(...farther)).toBeGreaterThan(12 * 16);
+    expect(Math.max(...farther)).toBeLessThan(12 * 16 + 8);
+  });
+
+  test("a trap waits only where you can walk to it: with the porch an island in water, it waits where you can reach, and you walk to it there and get up", () => {
+    const y = yard();
+    const own = y.land.plots.map((p) => y.plots.includes(p.plot));
+    const g = gateOf(y.land, own);
+    // The porch's tile dry, every tile round it water (the gate's own tile too), on the land the yard does not own.
+    const water = y.land.water.slice();
+    const tx = Math.floor(g.x / 16);
+    const ty = Math.floor(g.y / 16) + 1;
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) if (dx !== 0 || dy !== 0) water[(ty + dy) * y.land.w + tx + dx] = 1;
+    Object.assign(y, { land: { ...y.land, water } });
+    const me = new Out(testCountry(), OPEN, () => y, doorOf(y));
+    expect(me.call()).toBe("gate");
+    const t = me.abroad.trap;
+    expect(t !== null && me.solids.you.at(t.x, t.y)).toBeNull();
+    for (let k = 0; k < 60 * 30 && me.abroad.phase !== "riding"; k++) me.step(1 / 60);
+    expect(me.abroad.phase).toBe("riding");
+  });
+
   test("Home, far from home inside a neighbour's fence, calls the trap to their gate: you walk out to it, get up, and it drives you home", () => {
     const y = yard();
     const them = create({ seed: 5, tier: 4 });

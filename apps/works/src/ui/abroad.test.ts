@@ -149,7 +149,7 @@ describe("the country's interface", () => {
     );
   });
 
-  test("inside your fence the button is the trap to your gate; pressed, it waits there and says so, and the button walks you to it", () => {
+  test("inside your fence the button is the trap to your gate; pressed, it waits there and says so, and the button sends it away", () => {
     const y = yard();
     const me = new Out(testCountry(), OPEN, () => y, doorOf(y));
     expect(trapPlace(me)).toEqual({ is: "fence", gate: "your gate" });
@@ -158,10 +158,10 @@ describe("the country's interface", () => {
     expect(me.trapWaitsAt).toBe("your gate");
     run(me, () => me.abroad.phase === "waiting");
     expect(trapWords(me)).toEqual({
-      button: "Go to the trap",
+      button: "Send the trap away",
       busy: false,
       state: "At your gate",
-      tip: "It waits at your gate. You walk to it and get up.",
+      tip: "It waits at your gate: walk to it and you get up. Press this, or walk 12 tiles away from it, and it goes.",
     });
     run(me, () => me.abroad.phase === "riding");
     expect(me.solids.inside(me.place)).toBe(false);
