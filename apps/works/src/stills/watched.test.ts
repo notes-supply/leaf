@@ -32,6 +32,7 @@ import { pretend } from "@sequoia-leaf/kit/net.ts";
 
 import { ctx, kindOn } from "../../test/fake-leaf.ts";
 import { watchEars } from "../figure/out.ts";
+import { Stills } from "./held.ts";
 import { fetchFresh, groundTagOf } from "./neighbours.ts";
 import { moveWatch, walkedIn, Watched } from "./watched.ts";
 
@@ -45,6 +46,9 @@ afterEach(() => {
   walkedIn.now = null;
   undo.now();
 });
+
+/** A fetch of a still that never comes. */
+const none = () => () => Promise.resolve(null);
 
 /** Lets the fetches on their way come. */
 const settled = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
@@ -208,7 +212,6 @@ describe("a neighbour's yard you walk into", () => {
     const room = { watch: (r: string | null) => void watched.push(r) };
     const waiting = { now: true };
     const to = { site: 7, owner: NEIGHBOUR };
-    const none = () => () => Promise.resolve(null);
     moveWatch(to, room, ME, () => waiting.now, none);
     expect([watched, walkedIn.now]).toEqual([[], null]);
     waiting.now = false;
@@ -253,15 +256,20 @@ describe("a neighbour's yard you walk into", () => {
   });
 
   test("its still is asked fresh, and kept by no browser", async () => {
-    const asked: { path: string; cache: RequestCache | undefined }[] = [];
+    const asked: { path: string; cache: RequestCache | undefined; fresh: string | null }[] = [];
     undo.now = pretend({
       fetch: (path, init) => {
-        asked.push({ path, cache: init?.cache });
+        asked.push({ path, cache: init?.cache, fresh: new Headers(init?.headers).get("cache-control") });
         return Promise.resolve(new Response(null, { status: 404 }));
       },
     });
-    const stills = { put: () => true } as unknown as Parameters<typeof fetchFresh>[0];
+    const stills = new Stills({
+      ask: () => Promise.resolve({ status: 0, body: null }),
+      read: () => Promise.resolve(null),
+      drop: () => {},
+      keeps: () => false,
+    });
     expect(await fetchFresh(stills, 42)()).toBeNull();
-    expect(asked).toEqual([{ path: "/v1/game/country/stills/42?fresh=1", cache: "no-store" }]);
+    expect(asked).toEqual([{ path: "/v1/game/country/stills/42", cache: "no-store", fresh: "no-cache" }]);
   });
 });

@@ -306,16 +306,21 @@ plan (`openCountry`). Any other yard opens alone. Open:
   the trap. Whose site you are on is told by the site's outline (`siteAt`), as boxes lie over each
   other. Walking into one is a still for now: the yard you stand in running is to come.
 - **Walking into a neighbour's yard** (`stills/watched.ts`, `following.ts`). Inside a neighbour's
-  fence (on a plot their yard owns), Leaf's watch moves from your own yard's room to theirs
-  (`moveWatch`; one watch at a time), once your own yard has nothing sent and unanswered. As Leaf
-  says it watches theirs, their yard is asked for afresh (`Stills.again`), and their running copy is
-  moved on by Leaf's word (`Watched.source`: each command at its tick, `hold` behind Leaf's clock,
-  Leaf's check at each answer, as a visit follows a yard; the follow model is one, `following.ts`),
-  read afresh again whenever it is no longer Leaf's. While it is watched, the minute's still does not
-  replace it. The bar says "Visiting Quillon's yard". Step out and the watch returns to your own
-  room, which reads your own yard again (`watchEars`). The neighbour's watched room is their home's
-  own (`yardRoom`), which hears only that yard's commands; your own stays your visit room, which hears
-  a home moved as well.
+  fence (on a plot their yard owns), Leaf's watch moves from your own yard's room to their visit's
+  room (`moveWatch`; one watch at a time), once your own yard has nothing sent and unanswered. Their
+  copy is joined to Leaf's word by revision, never by tick or by guess: only once Leaf says it watches
+  their room (`begun`) is their still fetched, fresh (`Cache-Control: no-cache`, the yard as Leaf keeps
+  it now and kept by no browser), and put in the store as their yard (`Stills.put`); from then their
+  copy does exactly the batches above that still's revision, in order (`Watched.source`, as a visit
+  follows a yard: each command at its tick, `hold` behind Leaf's clock, Leaf's check at each answer).
+  A batch left out, a copy no longer Leaf's or a change Leaf told fetches the still fresh again.
+  Every batch Leaf tells a room names it, and each goes to the room it names alone (`watchEars`):
+  one for a room no longer watched is nobody's, and your own yard hears only its own room. The room
+  is their visit's rather than their home's own, because the copy is their whole state (a still's
+  body) and Leaf's check covers all of it, their outposts too; and its batches come in revision order
+  with none left out. While a yard is watched, the minute's still does not replace it, and a change of
+  what it owns lays its ground again (`groundTagOf`). The bar says "Visiting Quillon's yard". Step out
+  and the watch returns to your own room, which reads your own yard again.
 - **Free sites' lands** (`stills/free.ts`, `stills/bare.ts`). Every home or outpost site nobody holds
   within 96 tiles of the view, the nearest 12, is laid with its natural land (`docs/COUNTRY.md` 6):
   its town's list asked once a minute at most (`GET /v1/game/country/towns/<town>/lands`), its record

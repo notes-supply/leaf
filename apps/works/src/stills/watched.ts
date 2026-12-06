@@ -10,7 +10,7 @@
  *   their yards, in revision order with none left out, as the copy is the player's whole state (a
  *   still's body) and Leaf's check covers all of it, their outposts too.
  * - The page asks to watch the room and waits for Leaf's word that it does (`begun`); only then does
- *   it fetch their still, fresh (`stills/<site>?fresh=1`: the yard as Leaf keeps it now, never one
+ *   it fetch their still, fresh (`Cache-Control: no-cache`: the yard as Leaf keeps it now, never one
  *   made before), with its revision, and put it in the store as their yard (`fetch`).
  * - It does exactly the batches above the still's revision, in order. One missing (a batch past the
  *   last by more than one), a copy that is no longer Leaf's (told too late, a command it refuses, a
@@ -71,14 +71,18 @@ export class Watched {
       this.#fetching.again = true;
       return;
     }
+    void this.#fetchNow();
+  }
+
+  /** Fetches their still fresh, takes it, and fetches again if it was wanted again meanwhile. */
+  async #fetchNow(): Promise<void> {
     this.#fetching.now = true;
-    void this.#fetch().then((got) => {
-      this.#fetching.now = false;
-      if (got) this.#took(got.yard, got.rev);
-      if (!this.#fetching.again) return;
-      this.#fetching.again = false;
-      this.lost();
-    });
+    const got = await this.#fetch();
+    this.#fetching.now = false;
+    if (got) this.#took(got.yard, got.rev);
+    if (!this.#fetching.again) return;
+    this.#fetching.again = false;
+    this.lost();
   }
 
   /** Leaf's clock now, as its batches tell it. */

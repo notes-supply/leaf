@@ -333,7 +333,7 @@ describe("a page whose watch has just begun", () => {
     const kept = await jsonOf(await still(l, home));
     expect([kept["rev"], kept["tag"]]).toEqual([before["rev"], before["tag"]]);
     // ...but asked fresh, the yard as kept now: a later revision, and kept by no browser.
-    const res = await l.app.request(`/v1/game/country/stills/${home}?fresh=1`);
+    const res = await l.app.request(`/v1/game/country/stills/${home}`, { headers: { "Cache-Control": "no-cache" } });
     const fresh = await jsonOf(res);
     expect([Number(fresh["rev"]) > Number(before["rev"]), fresh["tag"] === before["tag"]]).toEqual([true, false]);
     expect(res.headers.get("cache-control")).toBe("no-store");

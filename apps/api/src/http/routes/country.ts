@@ -232,36 +232,34 @@ const stillJson = ({ site, kind, land, rev, tag, json }: Still, rules?: string):
  * A site's still (`country/stills.ts`), its JSON made once for each revision and sent as it is; `304`
  * to a page that asks with the tag it holds (`If-None-Match`).
  */
-const oneStill =
-  (stills: Stills["Service"], rules: string) =>
-  (params: { readonly site: string }, query: { readonly fresh?: string | undefined }) =>
-    Effect.gen(function* () {
-      if (!SITE.test(params.site)) return yield* new CountryMissing({ code: "no_such_site", message: "No such site" });
-      const request = yield* HttpServerRequest.HttpServerRequest;
-      const held = (request.headers["if-none-match"] ?? "").replace(/^"(.*)"$/, "$1");
-      // Asked fresh (a page whose watch has just begun), it is the yard as kept now, and kept by no browser.
-      const fresh = query.fresh === "1";
-      const asked = yield* stills.still(Number(params.site), TAG.test(held) ? held : null, fresh);
-      const kept = fresh ? "no-store" : STILL_KEPT_FOR;
-      switch (asked.is) {
-        case "shut":
-          return yield* shut;
-        case "none":
-          return yield* new CountryMissing({ code: "no_such_claim", message: "No yard stands on that site" });
-        case "missing":
-          return yield* new CountryMissing({ code: "no_such_yard", message: "The yard on that site cannot be found" });
-        case "same":
-          return HttpServerResponse.empty({
-            status: 304,
-            headers: { etag: etagOf(asked.tag), "cache-control": kept },
-          });
-        case "still":
-          return HttpServerResponse.text(stillJson(asked.still, rules), {
-            contentType: "application/json",
-            headers: { etag: etagOf(asked.still.tag), "cache-control": kept },
-          });
-      }
-    });
+const oneStill = (stills: Stills["Service"], rules: string) => (params: { readonly site: string }) =>
+  Effect.gen(function* () {
+    if (!SITE.test(params.site)) return yield* new CountryMissing({ code: "no_such_site", message: "No such site" });
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const held = (request.headers["if-none-match"] ?? "").replace(/^"(.*)"$/, "$1");
+    // Asked fresh (`Cache-Control: no-cache`, a page whose watch has just begun): the yard as kept now, kept by no browser.
+    const fresh = /no-cache/.test(request.headers["cache-control"] ?? "");
+    const asked = yield* stills.still(Number(params.site), TAG.test(held) ? held : null, fresh);
+    const kept = fresh ? "no-store" : STILL_KEPT_FOR;
+    switch (asked.is) {
+      case "shut":
+        return yield* shut;
+      case "none":
+        return yield* new CountryMissing({ code: "no_such_claim", message: "No yard stands on that site" });
+      case "missing":
+        return yield* new CountryMissing({ code: "no_such_yard", message: "The yard on that site cannot be found" });
+      case "same":
+        return HttpServerResponse.empty({
+          status: 304,
+          headers: { etag: etagOf(asked.tag), "cache-control": kept },
+        });
+      case "still":
+        return HttpServerResponse.text(stillJson(asked.still, rules), {
+          contentType: "application/json",
+          headers: { etag: etagOf(asked.still.tag), "cache-control": kept },
+        });
+    }
+  });
 
 /**
  * The stills of several sites at once (`sites`, at most `STILLS_AT_ONCE`, each with the tag the page
@@ -304,7 +302,7 @@ export const CountryClaimsHandlers = HttpApiBuilder.group(LeafApi, "countryClaim
     const { rules } = GAMES.works;
     return handlers
       .handle("lands", ({ params }) => Effect.flatMap(townOf(params.town), lands))
-      .handle("still", ({ params, query }) => oneStill(stills, rules)(params, query))
+      .handle("still", ({ params }) => oneStill(stills, rules)(params))
       .handle("stills", ({ query }) => manyStills(stills, rules)(query))
       .handle("landHome", ({ params }) =>
         Effect.gen(function* () {

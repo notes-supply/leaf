@@ -103,14 +103,17 @@ function stepWatch(o: NonNullable<ReturnType<typeof out>>, stills: Stills, claim
 }
 
 /**
- * A site's still fetched fresh (`?fresh=1`: the yard as Leaf keeps it now, never one made in the last
+ * A site's still fetched fresh (`Cache-Control: no-cache`: the yard as Leaf keeps it now, never one made in the last
  * seconds, and kept by no browser), read on its land records and put in the store as the site's yard;
  * with the revision it is at. Asked only once Leaf watches the site's room (`watched.ts`).
  */
 export const fetchFresh =
   (stills: Stills, site: number): FetchFresh =>
   async () => {
-    const answer = await ask(`/v1/game/country/stills/${site}?fresh=1`, { cache: "no-store" });
+    const answer = await ask(`/v1/game/country/stills/${site}`, {
+      cache: "no-store",
+      headers: { "cache-control": "no-cache" },
+    });
     const body = answer.status === 200 && typeof answer.body === "object" ? answer.body : null;
     const rev = body !== null && "rev" in body ? body.rev : null;
     const tag = body !== null && "tag" in body ? body.tag : null;

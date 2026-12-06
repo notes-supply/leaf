@@ -601,8 +601,6 @@ export class CountryClaimsApi extends HttpApiGroup.make("countryClaims")
     }),
     HttpApiEndpoint.get("still", "/stills/:site", {
       params: { site: Schema.String },
-      // `fresh=1`: made from the yard as Leaf keeps it now, never the one made in the last seconds (a watch just begun).
-      query: { fresh: Schema.optional(Schema.String) },
       success: StillAnswer,
       error: CountryMissing,
     }),

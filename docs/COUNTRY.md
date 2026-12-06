@@ -739,15 +739,18 @@ numbers and get their own balance pass and brief.
   most twelve and asked sixteen at a time, drawn and solid as a yard is, and your own yard's room
   heard by the watch while you are out of the gate. Walking in (as built, D4b second part): step
   inside a neighbour's fence and Leaf's watch, one at a time, moves from your own yard's room to
-  theirs, once nothing of your own yard sent is unanswered (the handover drains first); their yard,
-  already running on the page beside you, is read afresh and from then moves by what Leaf tells of
-  it, each command at its tick a little behind Leaf's clock and held to Leaf's check, as a visit
-  follows a yard (`following.ts`, `stills/watched.ts`): what its owner builds appears as they build
-  it. Nothing else changes on screen as it hands over: the same yard is drawn, its source of ticks
+  their visit's room, once nothing of your own yard sent is unanswered (the handover drains first).
+  Once Leaf says it watches it, their still is fetched fresh (the yard as Leaf keeps it now, with its
+  revision), and from then their yard moves by exactly the batches above that revision, in order,
+  each command at its tick a little behind Leaf's clock and held to Leaf's check, as a visit follows a
+  yard (`following.ts`, `stills/watched.ts`): what its owner builds appears as they build it. Every
+  batch Leaf tells a room names the room, and goes to that room alone; a batch left out fetches the
+  still again. Nothing else changes on screen as it hands over: the same yard is drawn, its source of ticks
   replaced. The bar says "Visiting Quillon's yard"; you walk their paths and build nothing, as out of
   your own gate. Step out and the watch goes back to your own yard's room, which reads your yard
   again from Leaf. Your own yard runs as the page's all the while (it is one yard's ticks, about a
-  twentieth of a millisecond each); only its room is not heard while you are inside another's. A neighbour's yard in view runs too, on the page and only to be looked
+  twentieth of a millisecond each); only its room is not heard while you are inside another's. A
+  neighbour's yard in view runs too, on the page and only to be looked
   at (the owner's call, 12-06: one that stands dead beside a running yard reads as broken): those in
   the view or within a screen of it, the nearest four, are run from where their still stands by the
   rules' own tick, one tick a tick, never catching up and never sent anywhere; one whose owner has
