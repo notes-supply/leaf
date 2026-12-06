@@ -38,6 +38,7 @@ import { Effect, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
 import { Quests } from "../src/quests/store.ts";
+import { keepStaged } from "./stage-kept.ts";
 import type { Other } from "./stage-works.ts";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -156,10 +157,7 @@ export const stageTown = (playerId: PlayerId, ops: readonly unknown[], others: r
         liveIn(s, many);
         s.camp.first = PETS[i % PETS.length] ?? "cat";
         const standing = TOWN.standing?.(s) ?? { score: 0, also: {} };
-        yield* sql`
-          INSERT INTO play_state (player_id, game, rev, state, updated_at) VALUES (${other.id}, 'town', 1, ${TOWN.encode(s)}, ${now})
-          ON CONFLICT (player_id, game) DO UPDATE SET rev = rev + 1, state = excluded.state, updated_at = excluded.updated_at
-        `;
+        yield* keepStaged(other.id, "town", TOWN.encode(s), undefined, now);
         yield* sql`
           INSERT OR REPLACE INTO standings (player_id, game, score, also, guest, updated_at)
           VALUES (${other.id}, 'town', ${standing.score}, ${JSON.stringify(standing.also)}, ${other.guest ? 1 : 0}, ${now})
@@ -218,10 +216,6 @@ export const stageTown = (playerId: PlayerId, ops: readonly unknown[], others: r
       step(s, op, now);
     }
     const text = TOWN.encode(s);
-    if (Option.isSome(stored)) {
-      yield* sql`UPDATE play_state SET rev = rev + 1, state = ${text}, updated_at = ${now} WHERE player_id = ${playerId} AND game = 'town'`;
-    } else {
-      yield* sql`INSERT INTO play_state (player_id, game, rev, state, updated_at) VALUES (${playerId}, 'town', 1, ${text}, ${now})`;
-    }
+    yield* keepStaged(playerId, "town", text, undefined, now);
     return { placed: s.camp.placed.length, fresh: s.camp.fresh.length, letters: s.camp.letters.length };
   });

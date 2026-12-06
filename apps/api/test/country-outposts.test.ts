@@ -11,7 +11,7 @@ import type { PlayerId } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
 import { Effect } from "effect";
 
-import { Coins } from "../src/play/coins.ts";
+import { Coins, WELCOME_COINS } from "../src/play/coins.ts";
 import { alice, bob, carol, countryLeaves, jsonOf, keep } from "./country-leaf.ts";
 import { A, B, C, OUTPOST, testSites } from "./country-sites.ts";
 
@@ -75,8 +75,9 @@ describe("taking an outpost", () => {
     expect(claim).toEqual({ kind: "outpost", land_id: land });
     const state = await stateOf(l, alice);
     expect([state.v, state.outposts]).toEqual([F.OUTPOSTS, [[OUTPOST().n, land]]]);
-    // The till paid in and the price paid: 60,000 less 50,000.
-    expect(await balance(l, alice)).toBe(60_000 - F.OUTPOST_FIRST);
+    // Her yard was kept with no Coins account: the welcome she held opens it, then the till paid in
+    // and the price paid: 300 and 60,000, less 50,000.
+    expect(await balance(l, alice)).toBe(WELCOME_COINS + 60_000 - F.OUTPOST_FIRST);
     // Where its yard stands, and its still, as a home's.
     const where = await jsonOf(await l.app.request(`/v1/game/country/lands/${land}`));
     expect([where["site"], where["kind"]]).toEqual([OUTPOST().n, "outpost"]);
@@ -111,7 +112,7 @@ describe("taking an outpost", () => {
       first["land"],
       first["land"],
     ]);
-    expect(await balance(l, alice)).toBe(60_000 - F.OUTPOST_FIRST);
+    expect(await balance(l, alice)).toBe(WELCOME_COINS + 60_000 - F.OUTPOST_FIRST);
     expect((await stateOf(l, alice)).outposts?.length).toBe(1);
   });
 
@@ -137,7 +138,7 @@ describe("taking an outpost", () => {
       [200, OUTPOST().n],
       [200, OUTPOST().n],
     ]);
-    expect(await balance(l, alice)).toBe(60_000 - F.OUTPOST_FIRST);
+    expect(await balance(l, alice)).toBe(WELCOME_COINS + 60_000 - F.OUTPOST_FIRST);
     expect((await stateOf(l, alice)).outposts?.length).toBe(1);
   });
 
