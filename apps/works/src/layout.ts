@@ -300,7 +300,7 @@ const kept = new WeakMap<Yard, Layout>();
 const waterCache = new WeakMap<Land, { readonly tiles: Int32Array; readonly rows: Int32Array }>();
 
 /** Pre-indexes water tiles by row once per `Land` so `floorLayer` skips dry tiles. */
-function waterIndex(land: Land): { readonly tiles: Int32Array; readonly rows: Int32Array } {
+export function waterIndex(land: Land): { readonly tiles: Int32Array; readonly rows: Int32Array } {
   const had = waterCache.get(land);
   if (had) return had;
   const tiles: number[] = [];

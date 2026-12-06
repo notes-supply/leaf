@@ -2,21 +2,19 @@
  * A free site's land on the near view (`free.ts`): read from Leaf's list of its town's sites' lands
  * and the record that names, the list asked at most once a minute a town; held while wanted and bound
  * as the stills are, let go the moment somebody takes the site, every record it took given back
- * however it goes; and drawn and walked as a yard that owns nothing: every plot wild, no depot, gate or
- * fence for the trap.
+ * however it goes; and walked as its land alone says: wild land, no fence or inside for the trap.
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { landPath } from "@sequoia-leaf/core";
-import { create, NONE, redwoodAt } from "@sequoia-leaf/factory";
+import { create, NONE } from "@sequoia-leaf/factory";
 import { sitedLand } from "@sequoia-leaf/factory/review/sited.ts";
 import { pretend } from "@sequoia-leaf/kit/net.ts";
 import type { Parcel } from "@sequoia-leaf/land";
 
 import { FENCE, INSIDE, siteSolids } from "../figure/gate.ts";
 import { landsHeld } from "../lands.ts";
-import { layout } from "../layout.ts";
-import { bareYard, FREE_HELD, FreeLands, fromLeaf, LIST_EVERY, townLandsPath } from "./free.ts";
+import { FREE_HELD, FreeLands, fromLeaf, LIST_EVERY, townLandsPath } from "./free.ts";
 import { freeNet } from "./neighbours.ts";
 
 const undo = { now: (): void => {} };
@@ -150,28 +148,28 @@ describe("a free site's land", () => {
     expect(asked.get(townLandsPath(0))).toBe(2);
   });
 
-  test("is a yard that owns nothing: every plot wild, no fence or inside for the trap, its depot's tile clear, its redwoods and water solid", () => {
-    const y = bareYard(create({ seed: 4 }).land);
-    expect([y.plots.length, y.cleared.length, layout(y).owned.some(Boolean)]).toEqual([0, 0, false]);
+  test("is its land alone, walked as wild land: no fence or inside for the trap, its clearing walked, its redwoods and water solid", () => {
+    const { land } = create({ seed: 4 });
     const OPEN = { version: () => 0, at: () => null };
     const s = siteSolids(
       () => create({ seed: 9 }),
       OPEN,
-      () => [{ yard: y, at: { x: 100_000, y: 0 } }],
+      () => [{ land, at: { x: 100_000, y: 0 } }],
     );
-    const [dx, dy] = y.land.depot;
-    // Where its depot would stand: wild land, walked by you and driven over by the trap.
+    // The plot a new yard would own there: a clearing, walked by you and driven over by the trap.
+    const [dx, dy] = land.depot;
     const at = { x: 100_000 + dx * 16 + 8, y: dy * 16 + 8 };
     expect([s.you.at(at.x, at.y), s.trap.at(at.x, at.y)]).toEqual([null, null]);
-    for (let x = 0; x < y.land.w; x += 7)
-      for (let z = 0; z < y.land.h; z += 7) {
+    for (let x = 0; x < land.w; x += 7)
+      for (let z = 0; z < land.h; z += 7) {
         const why = s.trap.at(100_000 + x * 16 + 8, z * 16 + 8);
         expect(why === INSIDE || why === FENCE).toBe(false);
       }
-    // Solid as its own land says: a standing redwood and open water, to you and to the trap.
-    const { land } = y;
-    const tree = land.plot.findIndex((p, i) => p !== NONE && redwoodAt(y, i));
-    const pool = land.plot.findIndex((p, i) => p !== NONE && land.water[i] === 1 && land.ford[i] !== 1);
+    // Solid as its own land says: a redwood and open water, to you and to the trap.
+    const tree = Array.from(land.plot.keys()).find((i) => land.plot[i] !== NONE && (land.tree[i] ?? -1) >= 0) ?? -1;
+    const pool =
+      Array.from(land.plot.keys()).find((i) => land.plot[i] !== NONE && land.water[i] === 1 && land.ford[i] !== 1) ??
+      -1;
     for (const i of [tree, pool]) {
       expect(i).toBeGreaterThanOrEqual(0);
       const p = { x: 100_000 + (i % land.w) * 16 + 8, y: Math.floor(i / land.w) * 16 + 8 };

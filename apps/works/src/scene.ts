@@ -32,6 +32,7 @@ import {
   litAt,
   litOf,
   NONE,
+  type Plot,
   power as powerOf,
   REACH,
   REACHES,
@@ -72,6 +73,7 @@ import { picture, resizeSurface, stage } from "./picture.ts";
 import { marking, pinMark } from "./pinned.ts";
 import { resolution } from "./resolution.ts";
 import { builds, draws, eyeX, eyeY, type Group, handGrade, type Mark, S, standsOn, tileNudge } from "./state.ts";
+import { floorFree, freesIn, standFree, standUnder } from "./stills/bare.ts";
 import { inSight, type StillDrawn, stillHooks, stillsShown } from "./stills/drawn.ts";
 import { beltDir, cameFrom, dirAt, hooded } from "./tiles.ts";
 import { eachTrunk, treeShows } from "./trees.ts";
@@ -638,6 +640,7 @@ function floorLayer(f: Frame, hands: Hands, others: readonly Still[]): void {
   glintsIn(g, land, f.L.waterTiles, f.L.waterRows, tx0, ty0, tx1, ty1, cx, cy, S.t);
   for (const { f: o, d } of others)
     glintsIn(g, o.w.land, o.L.waterTiles, o.L.waterRows, o.tx0, o.ty0, o.tx1, o.ty1, o.cx, o.cy, d.t);
+  for (const r of freesIn(origin(), cx, cy, W, H)) floorFree(g, r.d, f.art, { ...r, W, H, lz: 0, t: S.t });
 
   for (const r of rings) {
     const k = r.life / r.ttl;
@@ -788,24 +791,8 @@ function listYard(f: Frame, trunks: () => void): void {
   // A sign is drawn at the foot of its tile, in front of any undergrowth on the same tile.
   for (const sign of L.signs) stand(art.sign(sign.price), sign.x - cx, sign.y - cy, sign.y + 2 + lz);
 
-  // Undergrowth over land that is not the yard's, falling away where a plot has just been bought.
-  for (let n = 0; n < land.plots.length; n++) {
-    const plot = land.plots[n];
-    if (!plot) continue;
-    const clearing = stillNow.of === null ? S.clearing.get(plot.plot) : undefined;
-    if (L.owned[n] && !clearing) continue;
-    const px = plot.x * TILE - cx;
-    const py = plot.y * TILE - cy;
-    if (px > W + 20 || py > H + 20 || px + plot.w * TILE < -20 || py + plot.h * TILE < -20) continue;
-    for (const u of art.under[n] ?? []) {
-      const x = u.x - cx;
-      const y = u.y - cy;
-      if (x < -14 || x > W + 14 || y < -2 || y > H + 16) continue;
-      if (clearing && Math.hypot(u.x - clearing.x, u.y - clearing.y) < (S.t - clearing.at) * CLEARS.speed) continue;
-      const s = art.growth[u.pic];
-      if (s) stand(s, x, y, u.y + lz);
-    }
-  }
+  // Undergrowth over land that is not the yard's, falling away where a plot has just been bought (the running yard's alone).
+  standUnder(art, land, (n) => L.owned[n] !== true, clearingOf, { cx, cy, W, H, lz, t: S.t }, stand);
 }
 
 function standingLayer(f: Frame, others: readonly Still[]): void {
@@ -813,6 +800,8 @@ function standingLayer(f: Frame, others: readonly Still[]): void {
   const { land } = w;
   listYard(f, () => eachTrunk(art, cx, cy, W, H, stand));
   for (const o of others) asStill(o, (sf) => listYard(sf, () => stillTrunks(sf)));
+  // Free sites' lands: their undergrowth and redwoods (`stills/bare.ts`).
+  for (const r of freesIn(origin(), cx, cy, W, H)) standFree(r.d, art, { ...r, W, H, lz: camY - r.cy, t: S.t }, stand);
 
   // The gnomes, and the member in their own yard.
   eachPerson(art, cx, cy, put);
@@ -1016,6 +1005,8 @@ interface Still {
 }
 /** The still being drawn, if any: what is the running yard's alone (the pinned tile, a plot being cleared) is not looked at for it. */
 const stillNow: { of: Still | null } = { of: null };
+/** A plot being cleared before the member's eyes: the running yard's alone. */
+const clearingOf = (p: Plot) => (stillNow.of === null ? S.clearing.get(p) : undefined);
 /** What the screen remembers of each still's pieces, by its yard; and its art, the running yard's with its land's own. */
 const stillMem = new WeakMap<Yard, Memory>();
 const stillArt = new WeakMap<StillDrawn, Art>();

@@ -15,7 +15,7 @@ import { walkTo } from "../src/figure/you.ts";
 import { layout } from "../src/layout.ts";
 import { fromCountry, toCountry } from "../src/origin.ts";
 import { S, toPage } from "../src/state.ts";
-import { stillsShown } from "../src/stills/drawn.ts";
+import { freesShown, stillsShown } from "../src/stills/drawn.ts";
 import { running } from "../src/stills/run.ts";
 
 /** The view's scale, where you are and how you go; null on a yard alone. */
@@ -151,6 +151,16 @@ export const outHandles = {
       .map((p) => ({ n: p.n, x: p.x, y: p.y, w: p.w, h: p.h, far: Math.hypot(p.x + p.w / 2 - tx, p.y + p.h / 2 - ty) }))
       .toSorted((a, b) => a.far - b.far);
   },
+  /** The free sites' lands drawn round you (`stills/free.ts`): each one's corner on the page, its size in tiles, and what its land holds, in bytes. */
+  frees: () =>
+    freesShown().map((d) => ({
+      at: fromCountry(d.at.x, d.at.y),
+      w: d.land.w,
+      h: d.land.h,
+      bytes: Object.values(d.land).reduce((n: number, v) => n + (ArrayBuffer.isView(v) ? v.byteLength : 0), 0),
+      trunks: d.art.trunks.length,
+      under: d.art.under.reduce((n, u) => n + u.length, 0),
+    })),
   /** How many neighbours' yards run at once (`stills/run.ts`): set, and said. */
   runMost: (n?: number): number => {
     if (n !== undefined) running.most = n;
