@@ -281,7 +281,7 @@ export async function openYard(player: string, trouble: (why: Trouble) => void):
   );
   if ("trouble" in opened) return opened.trouble;
   // A yard on a land of its own is read with its land's record: fetched first (`lands.ts`).
-  await fetchLands(opened.state.yard);
+  const landed = await fetchLands(opened.state.yard);
   go({ do: "open", leaf: opened });
   shown = 0;
   follow = S.visiting ? unfollowed() : null;
@@ -296,7 +296,9 @@ export async function openYard(player: string, trouble: (why: Trouble) => void):
   });
   opened.onAnswer(heard);
   collectedAt = performance.now();
-  if (!take()) return "closed";
+  // A land that did not come leaves the yard to be taken as Leaf's yard is asked for again (`read`).
+  if (!landed) giveWay();
+  else if (!take()) return "closed";
   listen(S.visiting?.id ?? player);
   return null;
 }
@@ -412,8 +414,20 @@ function unlike(f: Follow): false {
  */
 function read(): void {
   const text = leafOf(link)?.state.yard ?? "";
-  if (holdsLands(text)) took();
-  else void fetchLands(text).then(took);
+  if (holdsLands(text)) {
+    took();
+    return;
+  }
+  // From before its land is asked for until the yard is taken, nothing is done to the copy Leaf's
+  // yard is to replace. A land that does not come leaves the copy giving way: Leaf's yard is asked
+  // for again in a moment (`ask`), and its land with it.
+  giveWay();
+  void takeWhenLanded(text);
+}
+
+/** Takes Leaf's yard once the land it names has come, if the copy is still giving way for it. */
+async function takeWhenLanded(text: string): Promise<void> {
+  if ((await fetchLands(text)) && link.is === "givingWay") took();
 }
 
 function took(): void {
