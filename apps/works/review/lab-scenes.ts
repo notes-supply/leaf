@@ -305,6 +305,20 @@ function keyScenes(r: Region, solid: Solid): Judged[] {
       pace: { from: 1.5, to: 4 },
     });
   }
+  const f8 = fork?.road[(fork?.at ?? 0) - 8];
+  if (f8 && f1) {
+    // On the road eight tiles short of where the lane leaves it, the road's key held on past the lane's mouth.
+    out.push({
+      scene: {
+        name: "trap: past a lane's mouth, the road's key",
+        start: middle(f8),
+        trap: true,
+        acts: [{ at: 0, steer: keyFor(f1.x - f8.x, f1.y - f8.y) }],
+        seconds: 5,
+      },
+      pace: { from: 2, to: 5 },
+    });
+  }
   const lane = fork?.lane;
   if (lane && lane.length > 3)
     out.push({

@@ -98,7 +98,8 @@ bun test                         # the screen's own questions, the yard on a sta
   reaches: pieces by their tiles with a margin, lamps by their light (`lamps.ts`). A piece that
   stands is listed (`put`) and drawn far to near; what is as near is drawn in the order listed.
 - **No frame shows ground that is not painted.** The floor (`floor.ts`) keeps a window of the
-  ground on one sheet of the card, 2,048 pixels a side over ground that goes on every way: a chunk
+  ground on one sheet of the card, 2,048 pixels a side over ground that goes on every way (2,560 on a
+  screen 1,800 CSS pixels and wider with the WebGL painter, `largeScreen`): a chunk
   lives in the place its column and row wrap to, and a chunk behind gives its place to one ahead.
   What a view lacks is painted before the frame is drawn, and the rest of the window ahead of need,
   toward where the camera is going, in the time frames have left. A yard alone's whole ground (20
@@ -397,6 +398,13 @@ numbers are `feel.ts` (`STRIDE` on foot, `DRIVE` in the trap, `VIEW` for the vie
   along it, so its corners are rounded and it never pauses at one; how far along only grows, so a
   hairpin is gone round), easing only into its last half tile. Against something it slides along at
   the pace's share along it, and rounds the corner of a small thing met head on.
+- **A finger is a key** (`figure/finger.ts`, `FINGER` in `feel.ts`): one finger drawn over the ground
+  with nothing in hand holds a way while it is down, as the walking keys do, from a point that trails
+  it by at most a thumb's reach (so a turn back is a short move), steady against a hand's tremor; back
+  within a tap's length of that point it lets go. A tap still goes there, a long press still asks what
+  is there, and two fingers zoom and move the view. With a tool in hand, in a visit, with the interface
+  put away, at the map's far steps on foot, or with today's walk in a yard alone, one finger moves the
+  view as it always has. The lab plays each scene held by keys again by a finger (`lab-scenes.ts`).
 - **A yard alone keeps today's walk** (`character.ts`, and the view's `FollowAxis`) until the game's
   owner turns `WALKS.yards` on (`feel.ts`); the country has the new one. With it off, a yard alone is
   step for step and pixel for pixel as before. When it is turned on, `character.ts` and `FollowAxis` go.
@@ -443,11 +451,14 @@ the crowd (`out.ts`, above).
   out in the fixed steps and settling without overshoot (`VIEW.ahead`). While you are up, the view is
   driven at the step for the trap's ground (`DriveZoom`, `drive-zoom.ts`; `drivingStep`, `zoom.ts`): on
   open ground and in a lane the nearest step that shows three seconds of its pace across with the trap
-  at least 24 CSS pixels, on a road the far step once the zoom ladder has one (`ROAD_STEP`), and never
-  further out than the floor's window holds; today every ground comes to the furthest near step. A
-  change of ground waits a breath, the steps are spread over about a second, a player's own zoom is
-  kept as an offset from it, and once you are down the view goes back to where it was. The step is set
-  before the frame's middle is worked out, so the view never jumps a frame.
+  at least 24 CSS pixels, never further out than the floor's window holds; on a road the country's
+  driving rung (`ROAD_STEP`, `DRIVING_STEP`: a tile 4 to 6 screen pixels, movers as markers). A change
+  of ground waits a breath; near steps are taken a step at a time over about a second, and the move
+  out to the driving rung and back in from it is one eased move of a second (`glideBy`). A player's
+  own zoom is kept as an offset from it, and once you are down the view goes back to where it was.
+  The step is set before the frame's middle is worked out, so the view never jumps a frame. At a far
+  step the view goes with the trap you drive (on foot it lets go: the map is for looking about), its
+  corner on the screen's grid by the one rounding, and markers are drawn where movers are drawn.
 - **The room** (`abroad.tell`, `crowd.ts`): your moves go to the country's room (`joinCountry`)
   with how you go, in sixteenths of a pixel from the country's corner through `origin.ts`: where you are
   drawn, and the way you face (a trap's of eight, 0 to 7). Everybody the room says you hear is drawn on

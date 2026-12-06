@@ -113,6 +113,13 @@ declare global {
       hold: (on: boolean, lead?: number, at?: number) => void;
       skip: (seconds: number) => void;
       /**
+       * With the screen held (`hold`), a frame of `dt` seconds of the page's own work, then drawn: you
+       * and the view move, the yard does not run on, and the page's clock (`performance.now`) goes on
+       * by `dt`, so what eases by it (the view's move between rungs) moves with the frames. A clip is
+       * then the same frames at any speed of screenshot. Gives back the screen's clock in seconds.
+       */
+      frame: (dt: number) => number;
+      /**
        * Does so many frames' work one after another, as if the screen showed `hz` of them a second,
        * and says what one took: milliseconds by part, the picture's size in the yard's pixels, and
        * how many pieces are on it. The yard is run that far ahead of Leaf, and waits there for it.
@@ -178,6 +185,26 @@ declare global {
 }
 
 /** Puts the handles on `window.works`, working the page through `p`. */
+/**
+ * The page's clock while a script steps its frames (`frame`): the stepped time, and within a frame the
+ * real time passing, so what paints for so many milliseconds of a frame still stops.
+ */
+const stepped = { on: false, ms: 0, real: 0 };
+const realNow = performance.now.bind(performance);
+
+/** The page's clock goes by the frames a script steps from now on. */
+function stepClock(dt: number): void {
+  if (!stepped.on) {
+    Object.assign(stepped, { on: true, ms: realNow() });
+    Object.defineProperty(performance, "now", {
+      value: () => stepped.ms + Math.max(0, realNow() - stepped.real),
+      configurable: true,
+    });
+  }
+  stepped.ms += dt * 1000;
+  stepped.real = realNow();
+}
+
 export function installHandles(p: Page): void {
   /** Does a command as the wire has it, read as Leaf reads one, through `doNow`: why it was refused, or null. */
   function act(command: Record<string, unknown>): string | null {
@@ -226,6 +253,12 @@ export function installHandles(p: Page): void {
     skip(seconds) {
       for (let k = 0; k < seconds * 30; k++) p.advance(1 / 30, null);
       p.refresh();
+    },
+    frame(dt) {
+      stepClock(dt);
+      p.advance(dt, null);
+      p.draw(performance.now());
+      return S.t;
     },
     bench(frames, hz = 60) {
       const was = spent.on;

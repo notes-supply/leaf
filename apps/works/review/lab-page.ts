@@ -75,6 +75,8 @@ export function labHandles(page: Page, around: Around) {
   };
   return {
     scenes: (): string[] => scenesOf(page.region, page.solid).map((j) => j.scene.name),
+    /** A scene as it is played: where it starts and what it does (the country's pixels), for a script that plays it elsewhere. */
+    scene: (name: string) => scenesOf(page.region, page.solid).find((j) => j.scene.name === name)?.scene ?? null,
     async start(name: string): Promise<string> {
       page.frames.held = false;
       // A scene left part played (another started over it) leaves nothing held: no keys, no way, no scene.
