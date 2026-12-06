@@ -503,9 +503,9 @@ export const watchEars = (
     if (w && room === w.room) w.did(rev, did, answer, performance.now());
     else if (room === own) ownDid(rev, did, answer, ids);
   },
-  changed: (_rev, room) => {
+  changed: (rev, room) => {
     const w = walkedIn.now;
-    if (w && room === w.room) w.unlike(performance.now());
+    if (w && room === w.room) w.changed(rev, performance.now());
     else if (room === own) giveWay();
   },
   watching: (room) => {
