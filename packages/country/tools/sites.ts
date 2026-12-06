@@ -43,6 +43,7 @@ import {
   stampOn,
   STARTER,
 } from "../src/index.ts";
+import { cheapestHolding } from "../test/checks.ts";
 import { neighboursPng, sitePng } from "./draw.ts";
 
 /** The yards drawn again, by the plots they have reached: one of the second ring, of the third and of the fourth. */
@@ -130,6 +131,14 @@ function toBuyAll(land: Land, ring = Infinity): number {
   return coins;
 }
 
+/** A cheapest plot as the sheet says it: "38,000 (The Lode)". */
+const saidPlot = (c: { name: string; price: number } | null): string =>
+  c === null ? "none" : `${n(c.price)} (${c.name})`;
+
+/** A thing's cheapest plot here, and the guild land's: "salvage 38,000 (The Lode) against 35,000 (The Old Workings)". */
+const cheapestLine = (land: Land, d: string): string =>
+  `${d} ${saidPlot(cheapestHolding(land, d))} against ${saidPlot(cheapestHolding(LAND, d))}`;
+
 /** A land's tiles on plots out to a ring. */
 const tilesTo = (land: Land, ring = Infinity): number =>
   land.plots.reduce((sum, p) => sum + (p.ring <= ring ? p.tiles : 0), 0);
@@ -158,6 +167,7 @@ function text(site: Parcel, land: Land, why: string, ms: number, reached: readon
     `${land.plots.length} plots. Name, tiles, ring, step, price (and what 192 tiles of it cost), clearing, what lies in it; then why.`,
     `To buy every plot, the cheapest first: ${n(toBuyAll(land))} Coins for ${n(tilesTo(land))} tiles; the guild land ${n(toBuyAll(LAND))} for ${n(tilesTo(LAND))}.`,
     `To buy every plot out to the fourth ring: ${n(toBuyAll(land, 4))} Coins for ${n(tilesTo(land, 4))} tiles; the guild land ends at its fourth ring.`,
+    `The cheapest plot that holds each thing, here and on the guild land: ${DEPOSITS.map((d) => cheapestLine(land, d)).join("; ")}.`,
     "",
   ];
   const lies = land.plots.map(() => new Map<string, number>());

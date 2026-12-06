@@ -14,6 +14,7 @@ import { asksFor, clearingFor, ringTable, roundly } from "../src/rings.ts";
 import {
   clearingFaults,
   depositFaults,
+  firstFaults,
   owedOf,
   ringsOf,
   shapeFaults,
@@ -101,6 +102,21 @@ describe("a home's land", () => {
 
   test("holds in all at least what its rings are owed of each thing, and all nine; and at step 5 the salvage and tar a yard needs before the fourth ring", () => {
     expect([...depositFaults(SITED, 1), ...stepFaults(SITED, 1)]).toEqual([]);
+  });
+
+  test("holds each thing no further out, opened no later and no less than the guild land's first place of it: salvage and tar in the second ring, star crystal by the third", () => {
+    expect(firstFaults(SITED)).toEqual([]);
+    const first = (d: string): number =>
+      Math.min(
+        ...SITED.plots
+          .filter(
+            (p) =>
+              !LAND.plots.some((q) => q.id === p.id) &&
+              SITED.deposit.some((v, i) => SITED.plot[i] === p.plot && v === F.itemNamed(d)),
+          )
+          .map((p) => p.ring),
+      );
+    expect([first("salvage"), first("tar"), first("crystal") <= 3]).toEqual([2, 2, true]);
   });
 
   test("lays nothing on water: the stream carried on over the site's ground holds no deposit and no drift", () => {

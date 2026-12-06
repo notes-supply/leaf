@@ -200,6 +200,14 @@ const FOR: Readonly<
   },
 };
 
+/** Tiles of a plot's main thing under which there is only a little of it, as on a first place of it: what such a plot is for. */
+const LITTLE_MOST = 24;
+const LITTLE: Readonly<Partial<Record<DepositName, string>>> = {
+  salvage: "Old diggings with a little salvage in them: enough to start on",
+  tar: "A seep of tar: enough to start on",
+  crystal: "A little star crystal, which comes out slowly",
+};
+
 /** The reason to buy a plot with nothing to dig: room, a bank, a wood. */
 const ROOM: Readonly<Record<"open" | "bank", readonly string[]>> = {
   open: [
@@ -227,6 +235,8 @@ const pick = (ways: readonly string[], salt: number): string => ways[hashU(salt,
 export function whyOf(f: Facts, salt = 0): string {
   const { main, lesser } = f.laid;
   if (main === null) return roomWhy(f, salt);
+  if (f.laid.tiles[main] < LITTLE_MOST)
+    return `${LITTLE[main] ?? `A little ${SAID[main]}, and room to build`}${lesser === null ? "" : `, and a little ${SAID[lesser]}`}.`;
   const ways = FOR[main];
   const place =
     (f.bank ? ways.bank : undefined) ??

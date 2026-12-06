@@ -2,7 +2,8 @@
  * What lies in a site's natural plots (`docs/COUNTRY.md`, section 6, step 5). The seed's clay, stone
  * and sand stay where they lie. A redwood stands for each `PER_REDWOOD` tiles of wood on a plot, in
  * its deepest wood, and a wood's floor is deadfall in drifts (`DRIFT`). Then each plot is given its
- * role (`districts.ts`): one main thing, at most one lesser, or nothing, by the home's districts, for
+ * role (`districts.ts`): first each thing's first place, no further out, no later and no less than on
+ * the guild land (`FIRSTS`); then one main thing, at most one lesser, or nothing, by the home's districts, for
  * what the rings it lies in are owed: each ring the rule's share of what the guild land's ring of that
  * number holds, and a ring past the guild land's last as much for its size as that last ring.
  *
@@ -16,10 +17,10 @@
 import { hash, vnoise } from "@sequoia-leaf/core/plane.ts";
 import { item, NONE } from "@sequoia-leaf/factory";
 
-import { type PlotFacts, type Role, rolesOf, type Zone } from "./districts.ts";
+import { firstPlaces, makeFirst, type PlotFacts, type Role, rolesOf, seededRoles, type Zone } from "./districts.ts";
 import { SEED, type SiteGround, treesAround } from "./ground.ts";
 import { besideOf } from "./grow.ts";
-import { GUILD_RINGS, LAST_RING } from "./rings.ts";
+import { FIRSTS, GUILD_RINGS, LAST_RING, pricesOf } from "./rings.ts";
 import { type DepositName, DEPOSITS, noDeposits } from "./rule.ts";
 
 /** How much of a wood's floor is deadfall: where its noise, a few tiles across, is over this. */
@@ -157,6 +158,16 @@ class Laying {
     return this.#on.deposit[i] === NONE || this.#drift[i] === 1;
   }
 
+  /** How many of a plot's tiles are free for a bed (`#freeAt`). */
+  freeIn(p: number): number {
+    return (this.tiles[p] ?? []).reduce((n, i) => n + (this.#freeAt(i) ? 1 : 0), 0);
+  }
+
+  /** Whether a tile itself is free for a bed: nothing but a drift lies on it, and no redwood or water is there. */
+  #freeAt(i: number): boolean {
+    return (this.#on.deposit[i] === NONE || this.#drift[i] === 1) && this.#on.trunk[i] === 0 && this.#on.water[i] === 0;
+  }
+
   /** Whether a tile has a redwood, water, or a thing other than `own` lying on it that is not a wood's drift. */
   #taken(j: number, own: number): boolean {
     const on = this.#on;
@@ -222,15 +233,17 @@ class Laying {
     let laid = 0;
     for (let b = 0; b < beds && laid < tiles; b++) {
       const size = Math.ceil((tiles - laid) / (beds - b));
-      laid += this.#bed(p, d, size, (i) => suit(k, i), salt + b);
+      laid += this.#bed(p, d, size, (i) => suit(k, i), salt + b, false);
     }
+    // A plot with no room for a bed clear of other things (a hill home's stone everywhere) takes it against them.
+    if (laid < tiles) laid += this.#bed(p, d, tiles - laid, (i) => suit(k, i), salt + beds, true);
     return laid;
   }
 
   /** One bed of a thing of `size` tiles in a plot, round its best tile with room all round, apart from its other beds of it: how many tiles. */
-  #bed(p: number, d: DepositName, size: number, suit: (i: number) => number, salt: number): number {
+  #bed(p: number, d: DepositName, size: number, suit: (i: number) => number, salt: number, tight: boolean): number {
     const w = this.#g.w;
-    const room = new Set((this.tiles[p] ?? []).filter((i) => this.roomAt(i, p, d)));
+    const room = new Set((this.tiles[p] ?? []).filter((i) => (tight ? this.#freeAt(i) : this.roomAt(i, p, d))));
     const own = NUMBER[DEPOSITS.indexOf(d)];
     const apart = (i: number): boolean => {
       for (let dy = -4; dy <= 4; dy++)
@@ -298,6 +311,7 @@ function factsOf(g: SiteGround, plots: Plotting, laying: Laying, water: Uint8Arr
     marsh: s.marsh / n(p),
     bank: s.bank,
     has: { ...(laying.laid[p]?.tiles ?? noDeposits()) },
+    free: laying.freeIn(p),
     x: s.x / n(p),
     y: s.y / n(p),
     touch: [...(touch[p] ?? [])].toSorted((a, b) => a - b),
@@ -347,32 +361,56 @@ export function layDeposits(
   on: Ground,
   share: Readonly<Record<DepositName, number>>,
   salt: number,
+  depot: readonly [number, number],
 ): Laid[] {
   const laying = new Laying(g, plots.of, on, plots.rings.length);
   laying.ground(salt);
   const suit = suiting(g, on.water, salt);
   const zones = zonesOf(plots, laying.tiles, share);
-  let roles: Role[] | null = null;
-  // Each zone for what it is owed, round after round, while any of it is laid; then the whole home for what is left.
+  // First, each thing's first place, no further out and no later than on the guild land, on the plot that will cost least.
+  const facts = factsOf(g, plots, laying, on.water);
+  const far = (f: PlotFacts): number => (f.x - depot[0]) ** 2 + (f.y - depot[1]) ** 2;
+  const prices = pricesOf(facts.map((f) => ({ ring: f.ring, tiles: f.tiles, far: far(f), holds: new Set() }))).map(
+    (p) => p.price,
+  );
+  let roles = seededRoles(facts);
+  const stampRing = Math.min(...plots.rings) - 1;
+  // The things that first lie nearest first, so star crystal, which may lie a ring further, leaves the second ring to salvage and tar.
+  for (const d of DEPOSITS.toSorted((a, b) => FIRSTS[a].ring - FIRSTS[b].ring)) {
+    for (const p of firstPlaces(factsOf(g, plots, laying, on.water), roles, prices, stampRing, FIRSTS[d], d)) {
+      const role = roles[p];
+      if (role === undefined) continue;
+      makeFirst(role, d, FIRSTS[d].tiles);
+      layRoles(laying, roles, suit, salt);
+      // Laid whole, it is the first place; where the plot had no room for all of it, the next plot is tried.
+      if ((laying.laid[p]?.tiles[d] ?? 0) >= FIRSTS[d].tiles) break;
+    }
+  }
+  // Then each zone for what it is owed, round after round, while any of it is laid; then the whole home for what is left.
   for (const by of [zones, [everywhere(zones)]])
     for (let round = 0, laid = 1; round < ROUNDS && laid > 0; round++) {
-      const chosen = rolesOf(factsOf(g, plots, laying, on.water), by, salt, roles);
-      roles = chosen.roles;
-      laid = 0;
-      roles.forEach((role, p) => {
-        if (role.main !== null && role.mainTiles > 0)
-          laid += laying.layIn(p, role.main, role.mainTiles, true, suit, salt + p);
-        if (role.lesser !== null && role.lesserTiles > 0)
-          laid += laying.layIn(p, role.lesser, role.lesserTiles, false, suit, salt + p);
-        if (role.woodTiles > 0) laid += laying.layIn(p, "deadfall", role.woodTiles, true, suit, salt + p);
-        [role.mainTiles, role.lesserTiles, role.woodTiles] = [0, 0, 0];
-      });
+      roles = rolesOf(factsOf(g, plots, laying, on.water), by, salt, roles).roles;
+      laid = layRoles(laying, roles, suit, salt);
     }
-  roles?.forEach((role, p) => {
+  roles.forEach((role, p) => {
     const own = laying.laid[p];
     if (own) [own.main, own.lesser] = [role.main, role.lesser];
   });
   return laying.laid;
+}
+
+/** Lays the tiles each role still has to lay, and clears them: how many tiles of their things were added. */
+function layRoles(laying: Laying, roles: Role[], suit: (d: number, i: number) => number, salt: number): number {
+  let laid = 0;
+  roles.forEach((role, p) => {
+    if (role.main !== null && role.mainTiles > 0)
+      laid += laying.layIn(p, role.main, role.mainTiles, true, suit, salt + p);
+    if (role.lesser !== null && role.lesserTiles > 0)
+      laid += laying.layIn(p, role.lesser, role.lesserTiles, false, suit, salt + p);
+    if (role.woodTiles > 0) laid += laying.layIn(p, "deadfall", role.woodTiles, true, suit, salt + p);
+    [role.mainTiles, role.lesserTiles, role.woodTiles] = [0, 0, 0];
+  });
+  return laid;
 }
 
 /** All of a site's natural plots as one zone, owed what every zone is. */

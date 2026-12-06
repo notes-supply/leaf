@@ -14,6 +14,7 @@ import { COUNTRY_SEED, DEPOSITS, homeRule, landParts, siteGround, stampOn, START
 import {
   clearingFaults,
   depositFaults,
+  firstFaults,
   placesOf,
   shapeFaults,
   siteFaults,
@@ -53,6 +54,7 @@ describe("every home site of the capital and towns 24 and 39", () => {
           ...clearingFaults(land),
           ...depositFaults(land, 1),
           ...stepFaults(land, 1),
+          ...firstFaults(land),
           ...siteFaults(land, g),
         ];
         faults.push(...found.map((f) => `town ${town}, site ${site.n}: ${f}`));

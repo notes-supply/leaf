@@ -15,6 +15,7 @@
  */
 import { vnoise } from "@sequoia-leaf/core/plane.ts";
 
+import { type First, stepAt } from "./rings.ts";
 import { type DepositName, noDeposits } from "./rule.ts";
 
 /** What a natural plot is, as its role is chosen. */
@@ -32,6 +33,8 @@ export interface PlotFacts {
   readonly bank: boolean;
   /** What lies in it before any bed: the seed's clay, stone and sand, a wood's drifts. */
   readonly has: Readonly<Record<DepositName, number>>;
+  /** How many of its tiles a bed may still lie on: nothing but a drift on them, and no redwood or water. */
+  readonly free: number;
   /** Its middle, in tiles of the box. */
   readonly x: number;
   readonly y: number;
@@ -47,12 +50,16 @@ export interface Role {
   lesserTiles: number;
   /** Deadfall laid in its wood beyond its main and lesser things, which any plot with wood may have. */
   woodTiles: number;
+  /** Whether its main thing is only the seed's own, which another thing may take the place of (the seed's stays on the ground). */
+  fromSeed: boolean;
 }
 
 /** Of a plot's tiles, its main thing at most, its lesser at most, and its main thing at most where nothing else could take what is wanted. */
 const MAIN = 0.4;
 const LESSER = 0.08;
 export const FULL = 0.55;
+/** How many times `FULL` a thing's own plots may hold, where no other plot can take what is wanted of it. */
+const CROWDED = 1.3;
 /** Tiles of a thing wanted, under which it goes as a lesser thing beside a fitting main one. */
 const LEAST_MAIN = 36;
 /** Tiles of the seed's clay, stone or sand in a plot that make it that thing's plot, and that make it its lesser. */
@@ -96,8 +103,6 @@ const GROUP: Readonly<Record<DepositName, number>> = {
 };
 /** How much better a plot suits a thing for touching a plot of it: so a thing's plots lie together. */
 const BESIDE_OWN = 1.4;
-/** Places of a rare thing in a home, at most. */
-const PLACES = 2;
 /** The rare things. */
 const RARE: ReadonlySet<DepositName> = new Set(["salvage", "crystal"]);
 
@@ -146,6 +151,7 @@ export function rolesOf(
     lesser: had?.[p]?.lesser ?? null,
     lesserTiles: 0,
     woodTiles: 0,
+    fromSeed: had?.[p]?.fromSeed ?? false,
   }));
   if (had === null) facts.forEach((f, p) => seeded(f, roles[p]));
   const left = zones.map((zone) => {
@@ -166,7 +172,7 @@ function seeded(f: PlotFacts, role: Role | undefined): void {
   if (role === undefined) return;
   const most = (["clay", "stone", "sand"] as const).toSorted((a, b) => f.has[b] - f.has[a]);
   const [first, second] = most;
-  if (first !== undefined && f.has[first] >= SEEDS_MAIN) role.main = first;
+  if (first !== undefined && f.has[first] >= SEEDS_MAIN) [role.main, role.fromSeed] = [first, true];
   else if (first !== undefined && f.has[first] >= SEEDS_LESSER) role.lesser = first;
   if (role.main !== null && second !== undefined && f.has[second] >= SEEDS_LESSER) role.lesser = second;
 }
@@ -212,12 +218,13 @@ class Chooser {
     return best;
   }
 
-  /** Where a rare thing may go next: beside a place it has in the home, where it can; elsewhere only while it has fewer than `PLACES` places. */
+  /** Where a rare thing may go next: beside a place it has in the zone, where it can; else anywhere in it. */
   #rareFrom(d: DepositName, from: readonly number[]): readonly number[] {
-    const had = new Set(this.#facts.flatMap((_, p) => (this.#holds(p, d) ? [p] : [])));
+    const had = new Set(this.#plots.filter((p) => this.#holds(p, d)));
     if (!RARE.has(d) || had.size === 0) return from;
     const beside = from.filter((p) => this.#facts[p]?.touch.some((q) => had.has(q)));
-    return beside.length > 0 || placesOf(had, this.#facts) >= PLACES ? beside : from;
+    // Where no plot beside its place here can take it, it opens another.
+    return beside.length > 0 ? beside : from;
   }
 
   /**
@@ -229,6 +236,9 @@ class Chooser {
   give(d: DepositName, need: number): number {
     const roles = this.#roles;
     const tilesOf = (p: number): number => this.#facts[p]?.tiles ?? 0;
+    // A rare thing grows on the plots it has here before it goes to another, so it stays in one place.
+    const grown = RARE.has(d) ? this.#more(d, need, false) : 0;
+    if (grown > 0) return grown;
     const lesserFree = this.#plots.filter((p) => roles[p]?.lesser === null && roles[p]?.main !== d);
     const asLesser = (from: readonly number[]): number => {
       const p = this.#best(d, from);
@@ -245,35 +255,34 @@ class Chooser {
       const fitting = lesserFree.filter((p) => BESIDE[d].includes(roles[p]?.main ?? d));
       if (fitting.length > 0 && !RARE.has(d)) return asLesser(fitting);
     }
-    const free = this.#rareFrom(
-      d,
-      this.#plots.filter((p) => roles[p]?.main === null && roles[p]?.lesser !== d),
-    );
-    const p = this.#best(d, free);
+    const open = this.#plots.filter((p) => roles[p]?.main === null && roles[p]?.lesser !== d);
+    const seededOnly = this.#plots.filter((p) => roles[p]?.fromSeed === true && roles[p]?.main !== d);
+    const p = this.#best(d, this.#rareFrom(d, open.length > 0 ? open : seededOnly));
     const role = roles[p];
     if (role !== undefined) {
       const tiles = Math.min(need, Math.max(Math.min(need, LEAST_MAIN), Math.round(MAIN * tilesOf(p))));
-      [role.main, role.mainTiles] = [d, role.mainTiles + tiles];
+      becomes(role, d);
+      role.mainTiles += tiles;
       return tiles;
     }
     if (lesserFree.length > 0 && !RARE.has(d)) return asLesser(lesserFree);
-    return this.#more(d, need);
+    // Last, where every plot is taken (a hill home all the seed's stone), a thing's own plots crowded more.
+    return this.#more(d, need) || this.#more(d, need, true, CROWDED);
   }
 
   /**
    * More of a thing on the plot that has it with the most room left: as its main thing to `FULL` of
-   * its tiles, as its lesser to twice `LESSER`; and deadfall, last (where `wood` says), in any plot's
-   * wood, or a drift of it on a tenth of a plot of open ground. How many tiles.
+   * its tiles (`crowded` times that, last of all), as its lesser to twice `LESSER`; and deadfall, last
+   * (where `wood` says), in any plot's wood, or a drift of it on a tenth of a plot of open ground (a
+   * fifth, crowded). How many tiles.
    */
-  #more(d: DepositName, need: number, wood = true): number {
+  #more(d: DepositName, need: number, wood = true, crowded = 1): number {
     const room = (p: number): [number, "main" | "lesser" | "wood"] => {
       const [f, role] = [this.#facts[p], this.#roles[p]];
       if (f === undefined || role === undefined) return [0, "main"];
-      if (role.main === d) return [Math.round(FULL * f.tiles) - role.mainTiles - f.has[d], "main"];
-      if (role.lesser === d) return [Math.round(2 * LESSER * f.tiles) - role.lesserTiles - f.has[d], "lesser"];
-      // A drift of deadfall lies on open ground too, as on Long Meadow: a tenth of a plot, or more in its wood.
-      const woodRoom = Math.round(Math.max(0.1, 0.6 * f.woods) * f.tiles) - role.woodTiles - f.has.deadfall;
-      return d === "deadfall" && wood ? [woodRoom, "wood"] : [0, "main"];
+      const [most, as] = roomAs(d, f, role, wood, crowded);
+      // Never more than it has tiles still free for: a plot the seed's stone covers takes no more.
+      return [Math.min(most, f.free - role.mainTiles - role.lesserTiles - role.woodTiles), as];
     };
     const p = this.#plots.reduce((a, b) => (room(b)[0] > room(a)[0] ? b : a), this.#plots[0] ?? -1);
     const [left, as] = room(p);
@@ -286,21 +295,67 @@ class Chooser {
   }
 }
 
-/** How many places some plots make: pieces of them that touch, each one place. */
-function placesOf(plots: ReadonlySet<number>, facts: readonly PlotFacts[]): number {
-  const seen = new Set<number>();
-  let places = 0;
-  for (const start of plots) {
-    if (seen.has(start)) continue;
-    places++;
-    const todo = [start];
-    seen.add(start);
-    for (let p = todo.pop(); p !== undefined; p = todo.pop())
-      for (const q of facts[p]?.touch ?? [])
-        if (plots.has(q) && !seen.has(q)) {
-          seen.add(q);
-          todo.push(q);
-        }
-  }
-  return places;
+/** How a plot may take more of a thing, and how many tiles more at most for its share of the plot (`Chooser.#more`). */
+function roomAs(
+  d: DepositName,
+  f: PlotFacts,
+  role: Role,
+  wood: boolean,
+  crowded: number,
+): [number, "main" | "lesser" | "wood"] {
+  if (role.main === d) return [Math.round(FULL * crowded * f.tiles) - role.mainTiles - f.has[d], "main"];
+  if (role.lesser === d) return [Math.round(2 * LESSER * f.tiles) - role.lesserTiles - f.has[d], "lesser"];
+  // A drift of deadfall lies on open ground too, as on Long Meadow: a tenth of a plot, or more in its wood.
+  const share = Math.max(crowded > 1 ? 0.2 : 0.1, 0.6 * f.woods);
+  return d === "deadfall" && wood
+    ? [Math.round(share * f.tiles) - role.woodTiles - f.has.deadfall, "wood"]
+    : [0, "main"];
+}
+
+/** A plot's main thing becomes another: what the seed laid for it stays, as its lesser where it has none. */
+function becomes(role: Role, d: DepositName): void {
+  if (role.fromSeed && role.lesser === null) role.lesser = role.main;
+  [role.main, role.fromSeed] = [d, false];
+}
+
+/** The roles a home's plots begin with: each plot the seed's clay, stone or sand lies in well is that thing's (`seeded`). */
+export function seededRoles(facts: readonly PlotFacts[]): Role[] {
+  const roles: Role[] = facts.map(() => ({
+    main: null,
+    mainTiles: 0,
+    lesser: null,
+    lesserTiles: 0,
+    woodTiles: 0,
+    fromSeed: false,
+  }));
+  facts.forEach((f, p) => seeded(f, roles[p]));
+  return roles;
+}
+
+/**
+ * The plots that may be a thing's first place, the best first (`FIRSTS`: the guild land's first ring
+ * that holds it, and its cheapest plot that does): natural plots of that ring or nearer, opened no
+ * later, whose main thing is none or only the seed's, the one whose price will be the least first
+ * (`prices`); none where the stamp holds it, or a plot there holds enough of it already.
+ */
+export function firstPlaces(
+  facts: readonly PlotFacts[],
+  roles: readonly Role[],
+  prices: readonly number[],
+  stampRing: number,
+  first: First,
+  d: DepositName,
+): number[] {
+  const near = facts.flatMap((f, p) => (f.ring <= first.ring && stepAt(f.ring) <= first.step ? [p] : []));
+  if (first.ring <= stampRing || near.some((p) => (facts[p]?.has[d] ?? 0) >= first.tiles)) return [];
+  const free = (p: number): number => (roles[p]?.main === null ? 0 : roles[p]?.fromSeed === true ? 1 : 2);
+  return near
+    .filter((p) => free(p) < 2)
+    .toSorted((a, b) => free(a) - free(b) || (prices[a] ?? 0) - (prices[b] ?? 0) || a - b);
+}
+
+/** Makes a plot a thing's first place, with `tiles` of it still to lay. */
+export function makeFirst(role: Role, d: DepositName, tiles: number): void {
+  becomes(role, d);
+  role.mainTiles = tiles;
 }

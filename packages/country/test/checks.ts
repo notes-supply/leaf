@@ -248,3 +248,42 @@ export function placesOf(land: Land, d: string): number {
   }
   return places;
 }
+
+/** How many tiles of a thing each plot of a land holds, by the plot's number. */
+function countsOf(land: Land, d: string): number[] {
+  const n = DEPOSITS.find((name) => name === d);
+  const counts = land.plots.map(() => 0);
+  land.deposit.forEach((v, i) => {
+    const p = land.plot[i] ?? NONE;
+    if (n !== undefined && v === item(n) && p !== NONE) counts[p] = (counts[p] ?? 0) + 1;
+  });
+  return counts;
+}
+
+/**
+ * Nothing a tier needs comes later in a home than on the guild land: for each thing, worked out from
+ * the guild land's own plots, a plot of the home no further out than the guild land's first ring that
+ * holds it, opened no later than the guild land's cheapest plot that holds it, holds at least as much
+ * of it as that plot does.
+ */
+export function firstFaults(land: Land): string[] {
+  return DEPOSITS.flatMap((d) => {
+    const guild = countsOf(LAND, d);
+    const holding = LAND.plots.filter((p) => (guild[p.plot] ?? 0) > 0);
+    const ring = Math.min(...holding.map((p) => p.ring));
+    const cheapest = holding.reduce((a, b) => (b.price < a.price ? b : a));
+    const [step, tiles] = [cheapest.step, guild[cheapest.plot] ?? 0];
+    const ours = countsOf(land, d);
+    const first = land.plots.some((p) => p.ring <= ring && p.step <= step && (ours[p.plot] ?? 0) >= tiles);
+    return first ? [] : [`no ${tiles} ${d} by ring ${ring} at step ${step}, as ${cheapest.name} has`];
+  });
+}
+
+/** The cheapest plot of a land that holds a thing: its name and base price; null where none does. */
+export function cheapestHolding(land: Land, d: string): { name: string; price: number } | null {
+  const counts = countsOf(land, d);
+  const holding = land.plots.filter((p) => (counts[p.plot] ?? 0) > 0);
+  if (holding.length === 0) return null;
+  const p = holding.reduce((a, b) => (b.price < a.price ? b : a));
+  return { name: p.name, price: p.price };
+}

@@ -146,3 +146,52 @@ export const GUILD_RINGS: readonly RingHolds[] = Array.from({ length: LAST_RING 
   }
   return { tiles, holds };
 });
+
+/** Where a thing first lies on the guild land: the first ring that holds it, and the cheapest plot that holds it, by its step and how many tiles of the thing it holds. */
+export interface First {
+  readonly ring: number;
+  readonly step: number;
+  readonly tiles: number;
+}
+
+/** How many tiles of each thing each guild plot holds, by its number. */
+const GUILD_COUNTS: readonly Record<DepositName, number>[] = (() => {
+  const counts = LAND.plots.map(() => noDeposits());
+  LAND.deposit.forEach((n, i) => {
+    const d = DEPOSITS.find((name) => item(name) === n);
+    const row = counts[LAND.plot[i] ?? -1];
+    if (d !== undefined && row !== undefined) row[d]++;
+  });
+  return counts;
+})();
+
+/** Where a thing first lies on the guild land (`First`). */
+function firstOf(d: DepositName): First {
+  const holding = LAND.plots.filter((p) => (GUILD_COUNTS[p.plot]?.[d] ?? 0) > 0);
+  const cheapest = holding.reduce((a, b) => (b.price < a.price ? b : a));
+  return {
+    ring: Math.min(...holding.map((p) => p.ring)),
+    step: cheapest.step,
+    tiles: GUILD_COUNTS[cheapest.plot]?.[d] ?? 0,
+  };
+}
+
+/**
+ * Where each thing first lies on the guild land, worked out from its plots (`First`). A home holds
+ * each no further out, opened no later and no less (`docs/COUNTRY.md`, section 6): nothing a tier
+ * needs comes later, or dearer, in a home than on the guild land.
+ */
+export const FIRSTS: Readonly<Record<DepositName, First>> = {
+  deadfall: firstOf("deadfall"),
+  stone: firstOf("stone"),
+  ore: firstOf("ore"),
+  clay: firstOf("clay"),
+  sand: firstOf("sand"),
+  resin: firstOf("resin"),
+  salvage: firstOf("salvage"),
+  tar: firstOf("tar"),
+  crystal: firstOf("crystal"),
+};
+
+/** The step a natural plot of a ring opens at: its ring's on the guild land, the last ring's past it. */
+export const stepAt = (ring: number): number => Math.max(...ringTable(Math.max(2, ring)).map((p) => p.step));
