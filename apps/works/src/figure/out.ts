@@ -462,32 +462,38 @@ export function goOut(
   goesOut(you);
   // The country's room, which also tells the page what the yard's own room is told (Leaf's watch): a
   // batch from another page of yours, a home moved; and once it watches, the yard is read again.
-  you.crowd.room = joinCountry({ ...you.crowd.ears, ...watchEars() });
-  you.crowd.room.watch(visitRoom("works", playerId(who.id)));
+  const own = visitRoom("works", playerId(who.id));
+  you.crowd.room = joinCountry({ ...you.crowd.ears, ...watchEars(own) });
+  you.crowd.room.watch(own);
   return true;
 }
 
 /**
- * What the watched room tells, heard by Leaf's watch from the country's room (`goOut`). Your own
- * yard's: a batch, a home moved; and once it watches, the yard is read again. Or, inside a
- * neighbour's yard (`stills/watched.ts`, once Leaf says it watches theirs): their batches, which move
- * their copy on, and their yard read afresh as the watch begins or it changed under it.
+ * What the watched room tells, heard by Leaf's watch from the country's room (`goOut`), each batch
+ * given to the room it names and to nobody else. Your own yard's (`own`, your visit's room): a batch,
+ * a home moved; and once Leaf watches it, the yard is read again. Or, inside a neighbour's yard
+ * (`stills/watched.ts`): their batches, which move their copy on; and as Leaf watches theirs, or says
+ * it changed, their still fetched fresh. A batch for a room no longer watched (told before Leaf's word
+ * that it watches another) is nobody's. `ownDid` hears your own yard's batches (`hearDid`).
  */
-export const watchEars = (): Pick<CountryEars, "did" | "changed" | "watching"> => ({
-  did: (rev, did, answer, ids) => {
+export const watchEars = (
+  own: string,
+  ownDid: typeof hearDid = hearDid,
+): Pick<CountryEars, "did" | "changed" | "watching"> => ({
+  did: (rev, did, answer, ids, room) => {
     const w = walkedIn.now;
-    if (w?.heard) w.did(rev, did, answer, performance.now());
-    else hearDid(rev, did, answer, ids);
+    if (w?.heard && room === w.room) w.did(rev, did, answer, performance.now());
+    else if (room === own) ownDid(rev, did, answer, ids);
   },
-  changed: () => {
+  changed: (_rev, room) => {
     const w = walkedIn.now;
-    if (w?.heard) w.lost();
-    else giveWay();
+    if (w?.heard && room === w.room) w.lost();
+    else if (room === own) giveWay();
   },
   watching: (room) => {
     const w = walkedIn.now;
-    if (w && room === w.room) Object.assign(w, { heard: true }).lost();
-    else if (room) giveWay();
+    if (w && room === w.room) w.begun();
+    else if (room === own) giveWay();
   },
 });
 
