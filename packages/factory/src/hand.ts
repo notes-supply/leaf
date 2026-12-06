@@ -13,7 +13,8 @@
  *   each yard's land and site, every piece as it is set (its kind, way, span and settings, `setAt`:
  *   not what it holds, how far it is through its work, or where a splitter sends next), the plots owned and cleared, the clearing
  *   begun, the redwoods felled; and for the player, the blueprints and their names, Undo's history, how
- *   far back the board draws, and the levels of endless research; the same for each outpost.
+ *   far back the board draws, the levels of endless research, and each cart route as Leaf set it (its
+ *   ends, length, carts and start: `joinDocks`, `buyCart`, a home moved); the same for each outpost.
  *
  * - Two commands in one tick: the second leaves `seen` as the first set it (its tick, and the till and
  *   depot if it moved neither). So where Leaf kept the yard between them, and the second changed only
@@ -28,6 +29,7 @@
  */
 import { setAt } from "./cells.ts";
 import { keptLandOf } from "./keptland.ts";
+import type { Route } from "./kinds/rings.ts";
 import { yardAt } from "./outposts.ts";
 import { keptPrint } from "./prints.ts";
 import { OWN } from "./sizes.ts";
@@ -46,6 +48,9 @@ function setOf(y: Yard): unknown[] {
   return [y.land.id ?? keptLandOf(y.land), y.site, y.plots, y.cleared, clearing, y.begun, [...y.felled], pieces];
 }
 
+/** A cart route as Leaf and its owner set it (`routes.ts`): its ends, length, carts and when its carts began; not what rides it. */
+const routeOf = (r: Route): unknown[] => [r.from, r.load, r.to, r.drop, r.length, r.carts, r.since];
+
 /** Everything of a player's state that a command or Leaf changes and a tick does not, as text. */
 export function handOf(y: Yard): string {
   return JSON.stringify([
@@ -56,6 +61,7 @@ export function handOf(y: Yard): string {
     y.history.map((e) => [e.id, e.site]),
     y.boardBack,
     [...y.launches.levels],
+    y.routes.map(routeOf),
   ]);
 }
 
@@ -67,7 +73,9 @@ export const sameHand = (a: Yard, b: Yard): boolean => handOf(a) === handOf(b);
  * of it a page running a copy of that yard on needs Leaf's next still for, and nothing else. That yard's
  * own set (`setOf`), and of the player's what bears on how every one of their yards runs: where its
  * owner was last there (`seen`'s tick, which sets where the yard stands still: `stillAt`) and the
- * levels of endless research (which set its rates). A command at one of a player's yards changes that
+ * levels of endless research (which set its rates); and each cart route with an end in it (its ends,
+ * length, carts and start, which Leaf sets as it joins a route or buys a cart, outside the commands).
+ * A command at one of a player's yards changes that
  * yard's hand and, done at a later tick than their last, every yard's (each then stands still later);
  * a tick changes none. Leaf's still of a yard is tagged with it, and a page keeps its running copy
  * while it is the same (`sameYardHand`). The player's other things (blueprints, Undo's history, the
@@ -76,7 +84,9 @@ export const sameHand = (a: Yard, b: Yard): boolean => handOf(a) === handOf(b);
  */
 export function yardHandOf(home: Yard, site: number | null): string | null {
   const y = yardAt(home, site);
-  return y === null ? null : JSON.stringify([home.seen.tick, [...home.launches.levels], setOf(y)]);
+  // The routes with an end in it, as Leaf joins them and buys their carts: its docks give or take by them.
+  const routes = home.routes.filter((r) => r.from === site || r.to === site).map(routeOf);
+  return y === null ? null : JSON.stringify([home.seen.tick, [...home.launches.levels], setOf(y), routes]);
 }
 
 /** Whether a yard of two states of a player is the same in its owner's hand: the later's that yard is the earlier's run on, and nothing more. */
