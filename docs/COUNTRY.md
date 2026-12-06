@@ -447,18 +447,19 @@ country's tiles, and its owner's name, as the site's mark tells anybody near; `4
 no claim (one left by a move among them). Kept by a browser for 5 seconds, since a home can move.
 
 **Every site's land** (built, `apps/api/src/country/natural.ts`). A site's land is the land there,
-whether anybody holds it or not, so a page draws every home site from its own land and never makes
-one. `GET /v1/game/country/towns/<town>/lands`, with no sign-in, answers each home site of the town
-with the id of its land record and whether it is taken (`{ town, sites: [{ site, land, taken }] }`,
-cached by anybody for a minute): a taken site's land is its claim's; a free site's is its natural
-land, the home rule's with nothing reached (`siteLand(region, site, homeRule())`), whose record is at
+whether anybody holds it or not, so a page draws every site from its own land and never makes one.
+`GET /v1/game/country/towns/<town>/lands`, with no sign-in, answers each site of the town (its home
+sites where it is open for homes, its sites as outposts where it is open for those) with the id of its
+land record and whether it is taken (`{ town, sites: [{ site, land, taken }] }`, cached by anybody for
+a minute): a taken site's land is its claim's; a free site's is its natural land, its rule's with
+nothing reached (`siteLand(region, site, homeRule())`, or its town's outpost rule), whose record is at
 `GET /land/<id>` like any other. While the town's sites are worked out it answers `202` coming, with
-when to ask again; a free site whose natural land is not made yet has `land: null`. The natural lands
-are made on the sites' thread in the background from the first asking (about 0.2 s a site: 90 s for
-the capital's 425, about 6.8 MB of records), kept in `works_lands` with which is whose in
-`country_natural_lands` (migration 57) under the plan and rule they were made by, so a start of Leaf
-makes only those not made yet, and none again while that stands. Nothing is made while the country is
-shut, and the route answers `404` then.
+when to ask again; a free site whose natural land is not made yet has `land: null`. A town's natural
+lands are made on the sites' thread in the background from its first asking (about 0.13 s a site: 56 s
+for the capital's 425, about 6.6 MB of records), kept in `works_lands` with which is whose in
+`country_natural_lands` (migration 57) under the land, plan and rules they were made by, so a start of
+Leaf makes only those not made yet, and none again while that stands. Nothing is made while the
+country is shut, and the route answers `404` then.
 
 **Stills** (built, `apps/api/src/country/stills.ts`). A page draws the yards near the one that runs
 frozen, each fetched again each minute (11). Leaf gives a site's still with no session (`GET

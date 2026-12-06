@@ -12,7 +12,7 @@ import { CurrentIdentity, LeafApi } from "../../api/api.ts";
 import { CountryMissing, HomeRefused, Invalid, OutpostRefused, RouteRefused } from "../../api/errors.ts";
 import { Claims } from "../../country/claims.ts";
 import { type Coming, Homes, type Moving } from "../../country/homes.ts";
-import { NaturalLands } from "../../country/natural.ts";
+import { NaturalLands, townSites } from "../../country/natural.ts";
 import type { OutpostRefusal } from "../../country/outpost-keeping.ts";
 import type { Ends } from "../../country/route-keeping.ts";
 import { CountrySites, type Sites } from "../../country/sites.ts";
@@ -34,7 +34,8 @@ const townLands =
   (sites: Sites | null, claims: Claims["Service"], natural: NaturalLands["Service"]) => (town: number) =>
     Effect.gen(function* () {
       if (sites === null) return yield* shut;
-      const asked = yield* sites.homes(town);
+      // Its home sites where it is open for homes, its sites as outposts where it is open for those.
+      const asked = yield* townSites(sites, town);
       // The town's sites still being worked out: asked again then, never an empty list kept a minute.
       const made = yield* natural.of(town);
       if (asked.is === "coming") return coming(asked);

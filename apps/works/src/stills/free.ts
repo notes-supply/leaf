@@ -65,15 +65,29 @@ export interface FreeNet {
   give(ids: readonly string[]): void;
 }
 
-/** Free sites' lands from Leaf: each town's list asked at most once a `LIST_EVERY` (by `clock`, milliseconds), each record taken while held. */
+/** In how many seconds Leaf says to ask again while it works a town's sites out (`202`, its `seconds`). */
+const comingIn = (body: unknown): number => {
+  const seconds = typeof body === "object" && body !== null && "seconds" in body ? body.seconds : null;
+  return typeof seconds === "number" && seconds > 0 ? seconds : 2;
+};
+
+/**
+ * Free sites' lands from Leaf: each town's list asked at most once a `LIST_EVERY` (by `clock`,
+ * milliseconds), or as soon as Leaf says while it works the town's sites out; each record taken
+ * while held.
+ */
 export function fromLeaf(net: FreeNet, clock: () => number): FreeSource {
-  const towns = new Map<number, { readonly at: number; readonly list: Promise<Map<number, Listed> | null> }>();
+  const towns = new Map<number, { next: number; list: Promise<Map<number, Listed> | null> }>();
   const listed = (town: number): Promise<Map<number, Listed> | null> => {
     const had = towns.get(town);
-    if (had && clock() - had.at < LIST_EVERY) return had.list;
-    const list = net.ask(townLandsPath(town)).then((a) => (a.status === 200 ? listOf(a.body) : null));
-    towns.set(town, { at: clock(), list });
-    return list;
+    if (had && clock() < had.next) return had.list;
+    const asked = { next: clock() + LIST_EVERY, list: Promise.resolve<Map<number, Listed> | null>(null) };
+    asked.list = net.ask(townLandsPath(town)).then((a) => {
+      if (a.status === 202) asked.next = clock() + comingIn(a.body) * 1000;
+      return a.status === 200 ? listOf(a.body) : null;
+    });
+    towns.set(town, asked);
+    return asked.list;
   };
   return {
     landOf: async (p) => {

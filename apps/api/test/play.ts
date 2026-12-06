@@ -893,11 +893,7 @@ const served = await leaf.serve(
         who.name,
       ),
     ),
-    countryRoutes(
-      asking,
-      (effect) => leaf.run(effect),
-      () => clock.now,
-    ),
+    countryRoutes(asking),
     stagingRoute("pulls", (ops) => stageThePulls(ops)),
     stagingRoute("tally", () => stageTally(tester.id, others, clock.now)),
     stagingRoute("sittings", stageTheSittings),

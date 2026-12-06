@@ -27,7 +27,7 @@ import {
   StillsAnswer,
   TakeBody,
   TownClaims,
-  TownLands,
+  townLandsEndpoint,
 } from "./country.ts";
 import {
   BadOrigin,
@@ -593,11 +593,7 @@ export class CountryClaimsApi extends HttpApiGroup.make("countryClaims")
       success: TownClaims,
       error: CountryMissing,
     }),
-    HttpApiEndpoint.get("lands", "/towns/:town/lands", {
-      params: TownParams,
-      success: [TownLands, Coming],
-      error: CountryMissing,
-    }),
+    townLandsEndpoint,
     HttpApiEndpoint.get("landHome", "/lands/:land", {
       params: { land: Schema.String },
       success: LandHome,

@@ -7,14 +7,14 @@
 import { describe, expect, it } from "bun:test";
 import { join } from "node:path";
 
-import { homeRule, siteLand } from "@sequoia-leaf/country";
+import { homeRule, outpostRule, siteLand } from "@sequoia-leaf/country";
 import { landText } from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { Effect } from "effect";
 
 import { landId } from "../src/play/lands.ts";
 import { alice, countryLeaves, jsonOf, keep } from "./country-leaf.ts";
-import { A, SITES, testRegion, testSites } from "./country-sites.ts";
+import { A, OUTPOST, OUTPOST2, SITES, testRegion, testSites } from "./country-sites.ts";
 
 const { leafWith, folder } = countryLeaves();
 
@@ -26,8 +26,8 @@ interface Lands {
 const isLands = (v: unknown): v is Lands =>
   typeof v === "object" && v !== null && "sites" in v && Array.isArray(v.sites);
 /** A town's lands as answered now: none while its sites are being worked out. */
-async function landsOf(app: { request: (path: string) => Promise<Response> }): Promise<Lands | null> {
-  const res = await app.request("/v1/game/country/towns/0/lands");
+async function landsOf(app: { request: (path: string) => Promise<Response> }, town = 0): Promise<Lands | null> {
+  const res = await app.request(`/v1/game/country/towns/${town}/lands`);
   const v: unknown = await res.json();
   if (res.status === 202) return null;
   if (!isLands(v)) throw new Error("Not a town's lands");
@@ -35,16 +35,16 @@ async function landsOf(app: { request: (path: string) => Promise<Response> }): P
 }
 
 /** A town's lands once every one is named, asked again every 20 ms for up to a minute. */
-async function allNamed(app: { request: (path: string) => Promise<Response> }, tries = 3000): Promise<Lands> {
-  const lands = await landsOf(app);
+async function allNamed(app: { request: (path: string) => Promise<Response> }, town = 0, tries = 3000): Promise<Lands> {
+  const lands = await landsOf(app, town);
   if (lands === null && tries > 0) {
     await Bun.sleep(20);
-    return allNamed(app, tries - 1);
+    return allNamed(app, town, tries - 1);
   }
   if (lands === null) throw new Error("The town's sites were never worked out");
   if (lands.sites.every((s) => s.land !== null) || tries === 0) return lands;
   await Bun.sleep(20);
-  return allNamed(app, tries - 1);
+  return allNamed(app, town, tries - 1);
 }
 
 describe("a town's lands", () => {
@@ -94,6 +94,19 @@ describe("a town's lands", () => {
     );
     await Bun.sleep(200);
     expect(made.lands).toBe(0);
+  }, 120_000);
+
+  it("names a town open for outposts its sites' lands too: a free one's under its town's outpost rule", async () => {
+    const { app } = leafWith(true);
+    const region = testRegion();
+    const [one, two] = [OUTPOST(), OUTPOST2()];
+    const town = region.layout.towns.find((t) => t.id === one.town);
+    const rule = town === undefined ? null : outpostRule(town.kind);
+    if (rule === null) throw new Error("The test country's outpost town takes no outposts");
+    const named = await allNamed(app, one.town);
+    expect(named.sites.map((s) => s.site).toSorted((a, b) => a - b)).toEqual([one.n, two.n].toSorted((a, b) => a - b));
+    for (const p of [one, two])
+      expect(named.sites.find((s) => s.site === p.n)?.land).toBe(landId(landText(siteLand(region, p, rule))));
   }, 120_000);
 
   it("is nothing while the country is shut", async () => {

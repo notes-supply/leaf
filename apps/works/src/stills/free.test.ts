@@ -12,12 +12,16 @@ import { sitedLand } from "@sequoia-leaf/factory/review/sited.ts";
 import { pretend } from "@sequoia-leaf/kit/net.ts";
 import type { Parcel } from "@sequoia-leaf/land";
 
+import { gameContract } from "../../../../contracts/game.ts";
 import { FENCE, INSIDE, siteSolids } from "../figure/gate.ts";
 import { landsHeld } from "../lands.ts";
 import { FREE_HELD, FreeLands, fromLeaf, LIST_EVERY, townLandsPath } from "./free.ts";
 import { freeNet } from "./neighbours.ts";
 
 const undo = { now: (): void => {} };
+/** A field of a JSON object, or undefined. */
+const field = (value: unknown, key: string): unknown =>
+  typeof value === "object" && value !== null ? Object.getOwnPropertyDescriptor(value, key)?.value : undefined;
 afterEach(() => undo.now());
 
 /** A home site of the capital in the plan, each 200 tiles east of the one before. */
@@ -91,6 +95,39 @@ describe("a free site's land", () => {
     await leaf.landOf(parcel(2));
     expect(asked.get(townLandsPath(0))).toBe(2);
     leaf.give(got.flatMap((g) => g?.ids ?? []));
+  });
+
+  test("reads what Leaf really answers: while the town's sites are worked out it asks again when Leaf says, not a minute on, then each site's land", async () => {
+    const contract = gameContract();
+    const answers = [
+      contract["GET /v1/game/country/towns/{town}/lands, coming"],
+      contract["GET /v1/game/country/towns/{town}/lands"],
+    ];
+    const asked: string[] = [];
+    undo.now = pretend({
+      fetch: (path) => {
+        asked.push(path);
+        if (path !== townLandsPath(0)) return Promise.resolve(new Response(null, { status: 404 }));
+        const next = answers.length > 1 ? answers.shift() : answers[0];
+        return Promise.resolve(Response.json(field(next, "body"), { status: Number(field(next, "status")) }));
+      },
+    });
+    const sites = field(field(answers[1], "body"), "sites");
+    const first = Array.isArray(sites) ? sites[0] : undefined;
+    const [n, land] = [Number(field(first, "site")), String(field(first, "land"))];
+    const seconds = Number(field(field(answers[0], "body"), "seconds"));
+    expect(seconds).toBeGreaterThan(0);
+    const clock = { t: 0 };
+    const leaf = fromLeaf(freeNet, () => clock.t);
+    // Coming: no land yet, and the list not asked again before Leaf said.
+    expect(await leaf.landOf(parcel(n))).toBeNull();
+    clock.t += seconds * 1000 - 1;
+    await leaf.landOf(parcel(n));
+    expect(asked.filter((p) => p === townLandsPath(0)).length).toBe(1);
+    // Then, as Leaf said, asked again: its list names the site's land, whose record is asked for.
+    clock.t += 1;
+    await leaf.landOf(parcel(n));
+    expect([asked.filter((p) => p === townLandsPath(0)).length, asked.includes(landPath(land))]).toEqual([2, true]);
   });
 
   test("driven past thirty free sites and back, its record is held while it is and given back however it goes", async () => {
