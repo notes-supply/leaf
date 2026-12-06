@@ -1,12 +1,16 @@
 /**
  * How each thing is made. Every item that does not come from the ground has exactly one recipe:
  * what goes in and how many of each, which machine does it, and how long that machine takes to make
- * one.
+ * one. A recipe may make one thing more beside it, one with each (`also`): steel's slag.
  */
 import type { ItemName, Wants } from "./items.ts";
 
-/** The machines that make things: one thing in, two in, three in; and the cracker, which turns one of a still's things into the next lighter. */
-export type Maker = "mill" | "bench" | "workshop" | "cracker";
+/**
+ * The machines that make things: one thing in, two in, three in; the cracker, which turns one of a
+ * still's things into the next lighter; and tier 9's blast furnace, and its air works, which makes
+ * oxygen from nothing but power (a recipe of no parts).
+ */
+export type Maker = "mill" | "bench" | "workshop" | "cracker" | "furnace" | "airworks";
 
 export interface RecipeInfo {
   readonly out: ItemName;
@@ -75,4 +79,15 @@ export const RECIPES: readonly RecipeInfo[] = [
   { out: "cell", from: { crystal: 1, coil: 1 }, by: "bench", ticks: 20 },
   { out: "hull", from: { copper: 2, pitch: 1, frame: 1 }, by: "workshop", ticks: 40 },
   { out: "fuel", from: { spirit: 2, creosote: 1 }, by: "bench", ticks: 20 },
+  // Tier 9, the furnace: an air works makes oxygen from power alone, of no parts; a blast furnace makes
+  // steel of ingots, coal and oxygen, with 1 slag beside each by a way out of its own (the first recipe
+  // with a by-product), and anneals copper with coal; a bench and a workshop make the rest. Steel and
+  // oxygen are known from the start, their machines locked; the rest each tier 9 lesson unlocks in turn.
+  { out: "oxygen", from: {}, by: "airworks", ticks: 20 },
+  { out: "steel", from: { ingot: 2, coal: 2, oxygen: 1 }, by: "furnace", also: "slag", ticks: 40 },
+  { out: "annealed", from: { copper: 2, coal: 1 }, by: "furnace", ticks: 40 },
+  { out: "girder", from: { steel: 2, frame: 1 }, by: "bench", ticks: 20 },
+  { out: "cable", from: { annealed: 2, varnish: 1 }, by: "bench", ticks: 20 },
+  { out: "turbine", from: { girder: 1, coil: 1, gear: 2 }, by: "workshop", ticks: 40 },
+  { out: "steelfolio", from: { girder: 1, cable: 1, lattice: 1 }, by: "workshop", ticks: 40 },
 ];

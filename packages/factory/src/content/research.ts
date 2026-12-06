@@ -9,6 +9,7 @@ import type { Unlocks } from "./nodes.ts";
 import { SMOG_RESEARCH } from "./smog.ts";
 import { TIER_7_RESEARCH } from "./tier7.ts";
 import { TIER_8_LATE_RESEARCH, TIER_8_RESEARCH } from "./tier8.ts";
+import { TIER_9_RESEARCH } from "./tier9.ts";
 
 /** How many pieces of research may be in the line: one studied, and the rest waiting. */
 export const LINE = 4;
@@ -439,4 +440,6 @@ export const RESEARCH: readonly ResearchInfo[] = [
   ...TIER_8_LATE_RESEARCH,
   // Ground that clears more smog on every plot (`smog.ts`), after that for the same reason.
   ...SMOG_RESEARCH,
+  // Tier 9, the furnace (`tier9.ts`), after every piece of research there was, for the same reason.
+  ...TIER_9_RESEARCH,
 ];

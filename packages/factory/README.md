@@ -39,6 +39,7 @@ page (`apps/works`) holds a copy and draws it; the town reads its standing's wor
 | that a change to the tick leaves every yard as it was, to the bit            | `test/replays.ts` (`bun test/replays.ts --write` writes the record again)        |
 | that the rules at a git ref and now do the same to every yard of a folder    | `review/exact.ts` (what is compared), then `review/against.ts`                   |
 | things that do not keep (tier 8): the beat, the charger, the launch pad      | `src/beat.ts`, `src/launch.ts`, `src/kinds/charger.ts`, `src/kinds/launchpad.ts` |
+| tier 9, the furnace: coal, the air works, the blast furnace and its slag     | `src/content/tier9.ts`, `src/kinds/airworks.ts`, `src/kinds/furnace.ts`          |
 | the yard's launches and levels: kept, read back and checked                  | `src/launches.ts`                                                                |
 | smog: made, split across plots, counted, slowing; how a card says it         | `src/smog.ts`, `src/smogsplit.ts`, `src/smogwords.ts`; numbers `content/smog.ts` |
 
@@ -199,9 +200,9 @@ line-hours of a grade III machine by its ring: 0.5, 1.5 and 4.5), and then bough
 ring 2 or further owned (rounded down: a guild plot's tiles, so each such guild plot owned) makes every
 one still to buy 8% dearer (`RISE`, `risingOwned`, `plotPrice`); a plot's card says so as its land has it
 (`riseLine`). Most of the salvage is in the fourth ring: 125 of the
-land's 243 tiles, on five plots spread round it. Coal's letter (`k`) lies on 120 tiles of the fourth
-ring's open ground, six plots round it, and is clear ground to every rule and on the page until tier 9
-gives coal its thing, as star crystal's lay in the third ring from tier 5 to tier 7
+land's 243 tiles, on five plots spread round it. Coal, tier 9's deposit, lies on 120 tiles of the
+fourth ring's open ground, six plots round it (`k`), which were clear ground and were kept for it from
+#431 until tier 9 gave coal its thing, as star crystal's lay in the third ring from tier 5 to tier 7
 (`test/coalground.test.ts`). No plot's clearing asks for goods made of the salvage or
 star crystal that lie in it, the scarce things it is bought for. Other things that lie in a plot may be in
 its goods (The Narrows' oil is made of resin, and nearly every good of tiers 6 and 7 of tar), and
@@ -264,7 +265,15 @@ Every recipe a yard of tier 0 or 1 may make takes one of each part: the hamper a
 are unlocked by tier 1's commission, and lanterns and raid kits are made in a workshop. A machine
 makes, is told to make and takes parts in for only the recipes `locked` lets it.
 
-Not built, on purpose: a recipe that makes more than one.
+A recipe may make one thing more beside its own, one with each (`RecipeInfo.also`): tier 9's steel,
+with 1 slag. The machine holds the two ready apart (`Holders.also`, kept and checked), sends each by
+its own way out (`Ports.out`, `"also"`), and begins nothing more until both have left, so a by-product
+with nowhere to go stops it, as a still is stopped by the thing it cannot send. Its card says what
+comes out beside, and the recipe's unlock says it ("Each comes with 1 slag."). A recipe that makes a
+thing beside its own is the last way to come by it (`makersOf`): never how the thing is planned, nor
+what its lock says, while anything else makes it, so slag is still a breaker's, planned and asked for
+as before, and a blast furnace's slag is more of it. Not built: a recipe that makes two or more of
+its own thing, or more than one thing beside it.
 
 ## Grades
 
@@ -441,12 +450,12 @@ when its owner sets the board back). Its ticks of work (`ORDER_BUDGET`) are 6,00
 shared out between one or two things as `fresh` draws them: each of a pair takes 0.6 of it, a thing
 four machines deep or more 0.4 of its share, and a thing no machine makes 0.3. It pays the worth of
 what it asks for times its tier's rate (`ORDER_PAY`): 1 through tier 3, then 6, 12, 20, 32 and 48 at
-tiers 4 to 8; a pair 1.15 times that; give or take a tenth, rounded to 5 Coins. Tier 9, a yard past
-its first launch, is sized and paid as tier 8 (90,000 and 48) until tier 9 has goals and numbers of
-its own, and a tier past the tables' end reads their last (`byTier`), so a tier no table has yet never
-draws a smaller order. Set back from tier 9 the board draws tier 8's orders, as it always has: just
-what the yard's own tier draws now (`drawsAsOwn`, which the Orders panel says). An order keeps the
-size and pay it was hung with. Only Leaf, holding the
+tiers 4 to 8, and 125,000 ticks paid 64 at tier 9, a yard past its first launch; a pair 1.15 times
+that; give or take a tenth, rounded to 5 Coins. A tier past the tables' end reads their last
+(`byTier`), so a tier no table has yet never draws a smaller order: tier 10, a yard past the foundry,
+which has no goals yet, draws tier 9's, and set back to tier 9 it draws just what its own tier draws
+(`drawsAsOwn`, which the Orders panel says). An order keeps the size and pay it was hung with. Only
+Leaf, holding the
 seed, can draw one. It counts from 50 ticks after it is hung (`starts`): until then the depot gives
 it nothing, it cannot be handed over (`claim`), and the check leaves it out. A hand-over the page
 sends by itself, with its member's switch on, is marked so (`auto: true`; only true or false reads).
@@ -618,7 +627,7 @@ Paint or blueprint, and a cart stop only for a block with no way home.
 
 ## Smog
 
-From tier 5 a breaker, still, cracker or powerhouse makes smog as it finishes a thing or takes a
+From tier 5 a breaker, still, cracker, powerhouse or blast furnace (tier 9, 2 for each thing) makes smog as it finishes a thing or takes a
 piece of fuel (`src/smog.ts`). Each plot keeps its own: a level from 0 to 3,000 and what was made on
 it since it was last counted, both kept and checked. Every 100 ticks each plot is counted, up by what
 was made and down by what its ground and its standing redwoods clear; at 1,000, 2,000 and 3,000 the
@@ -689,6 +698,23 @@ before). A yard keeping any is kept as version 12, which a Leaf of version 11 le
 Leaf's. A kept pad reads back up to the most it can come to hold, whatever it has been set to
 (`PAD_HOLDS`): the beat may turn all its charged cells plain at once, past the 1,000 plain cells at
 which it stops taking more (`test/heldback.test.ts` holds every holder to what its own room lets in).
+
+## Tier 9, the furnace
+
+A yard past its first launch is at tier 9 (`content/tier9.ts`). Coal lies in the fourth ring's ground
+and is gathered as stone is. The air works (two tiles by two, 100,000 Coins, 100 power) makes oxygen,
+which the town does not buy, from power alone: a machine of one recipe of no parts, which takes
+nothing in, so it stands anywhere power reaches and works short of power as any machine does. The
+blast furnace (three by three, 250,000 Coins, 120 power, 2 smog for each thing) makes steel of 2
+ingots, 2 coal and 1 oxygen, with a slag beside each out of its right way, and annealed copper of 2
+copper and 1 coal; a bench makes girders of steel and frames and cable of annealed copper and
+varnish, and a workshop turbines and the Steel folio. Eight lessons, each a project wanting a little of
+one new thing and unlocking the next, teach them in turn; the foundry closes the tier and needs the
+second grades of both machines and the depot's heavier main, which its line-hours (`pace.ts --from 9`)
+wait on. Finishing it makes a yard tier 10, which no table has yet: everything read by tier reads its
+last, tier 9's. A yard keeping any of tier 9's things, kinds or goals is kept at the version it would
+have been without them, and a Leaf without tier 9 leaves it as a newer Leaf's (it names what that
+Leaf does not know), so a deploy of tier 9 cannot be rolled back once a yard has taken a tier 9 goal.
 
 ## Keeping a yard
 
@@ -795,8 +821,8 @@ added unmixed.
 Held by `test/budgets.test.ts`, at about 6,000 pieces on 112 by 84 tiles (the scale study's
 generator, `test/gen.ts`, building with commands, every goal of tiers 0 to 3 done) unless said:
 
-- memory, every array a yard reaches but its land: under 520 KB; a yard of nothing but crates, as
-  many as the guild's land holds (14,393 on nine plots by nine): under 2.65 MB;
+- memory, every array a yard reaches but its land: under 560 KB; a yard of nothing but crates, as
+  many as the guild's land holds (14,393 on nine plots by nine): under 3 MB;
 - kept: packed, three full blueprints included, under 40 KB; as the store keeps it, UTF-8 text,
   under 56 KB;
 - allocation: a tick of a yard whose plumbing is worked out, in which no order is filled, allocates

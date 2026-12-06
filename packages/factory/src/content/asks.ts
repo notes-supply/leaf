@@ -256,4 +256,40 @@ export const ASKS: Partial<Record<ItemName, readonly Ask[]>> = {
       line: "Somebody wants rocket fuel for the campfire. Somebody has been told no. Somebody is asking again.",
     },
   ],
+  // Tier 9, the furnace. Coal for a board that may ask for things off the ground, as tar has; oxygen,
+  // which the town does not buy, none.
+  coal: [
+    { from: "The campfire", line: "Somebody put a lump of coal on the campfire. Now everybody wants to sit closer." },
+    { from: "Worm", line: "Worm has heard that coal keeps a log warm all night. Worm would like to try it." },
+  ],
+  steel: [
+    { from: "The gnomes", line: "The gnomes want steel for a new anvil. The old one is in three pieces." },
+    { from: "Rock", line: "Rock has met steel. Rock is not sure who won. Rock would like a rematch." },
+  ],
+  annealed: [
+    { from: "Tindra", line: "Tindra makes copper rings for her stall. Soft copper does not crack when she bends it." },
+    { from: "Crab #3", line: "Crab #3 wants soft copper for new claws. The old claws squeak." },
+  ],
+  girder: [
+    { from: "The gate", line: "The lookouts want a girder over the gate. Then they can stand on it and see further." },
+    { from: "The market stalls", line: "The market wants a roof that does not leak. It needs girders to hold it up." },
+  ],
+  cable: [
+    {
+      from: "Pipwick",
+      line: "Pipwick wants a long cable for something on the roof. Pipwick says it is perfectly safe.",
+    },
+    { from: "The crab pond", line: "The crabs want a cable across the pond. They are going to walk along it." },
+  ],
+  turbine: [
+    {
+      from: "The gnomes",
+      line: "The gnomes put a turbine in the stream to see what happens. They would like another, to see it again.",
+    },
+    { from: "Fika", line: "Fika sat on a turbine and went round. Fika would like another go. Meow." },
+  ],
+  steelfolio: [
+    { from: "The scholars", line: "The scholars write so hard that their folios tear. A Steel folio does not tear." },
+    { from: "Cinfy", line: "Cinfy keeps the Treasury's books in folios. Cinfy would like some that do not burn." },
+  ],
 };
