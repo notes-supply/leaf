@@ -19,12 +19,14 @@ import { mapShape, type Parcel, readMap } from "@sequoia-leaf/land";
 import { type CountryRegion, fetchPart, type PartsNet } from "../country.ts";
 import type { Homes } from "../home/routes.ts";
 import { heldBy } from "../home/sites.ts";
+import { DUSK } from "../lamplight.ts";
 import type { Site } from "../site.ts";
 import { Ahead, type Painting } from "./ahead.ts";
-import { MapDrawing, pixelAt, type Plate, type Scale, SITES_FROM, tilesOf } from "./draw.ts";
+import { linesOf, MapDrawing, pixelAt, type Plate, type Scale, SITES_FROM, tilesOf } from "./draw.ts";
 import type { Look } from "./fences.ts";
 import { drawSprite } from "./pixels.ts";
 import { LABEL_ROOM, wordPixels } from "./plates.ts";
+import { standsIn } from "./stands.ts";
 import type { Bounds } from "./zoom.ts";
 
 /** Milliseconds a frame spends making the land's pictures, and taking in parts of the plan. */
@@ -55,8 +57,8 @@ export class CountryFar {
   readonly #ahead = new Ahead();
   #version = 0;
   /** The yard's plans cut to its plots, by their pixels a tile, and the mask they are cut with. */
-  readonly #cuts = new Map<number, { c: HTMLCanvasElement; g: Ctx; painted: number; land: YardLand; owns: string }>();
-  #mask: { land: YardLand; owns: string; c: HTMLCanvasElement } | null = null;
+  readonly #cuts = new Map<number, { c: HTMLCanvasElement; g: Ctx; painted: number; land: YardLand }>();
+  #mask: { land: YardLand; c: HTMLCanvasElement } | null = null;
 
   constructor(country: CountryRegion, site: Site, net: PartsNet, homes: Homes) {
     this.#country = country;
@@ -92,7 +94,11 @@ export class CountryFar {
         layout
           .sitesIn(Math.floor(box.x0), Math.floor(box.y0), Math.ceil(box.x1), Math.ceil(box.y1))
           .filter((p) => p.kind === "home" && meets(box, { x0: p.x, y0: p.y, x1: p.x + p.w, y1: p.y + p.h })),
-      lines: () => [...layout.roads, ...layout.townParts.flatMap((t) => t.lanes)],
+      lines: () =>
+        linesOf(
+          layout.roads,
+          layout.townParts.flatMap((t) => t.lanes),
+        ),
       squares: () =>
         layout.towns.map((t) => ({
           x: t.x,
@@ -103,6 +109,7 @@ export class CountryFar {
           capital: t.id === 0,
         })),
       props: () => layout.props,
+      stands: (x, y, w, h) => standsIn(land, layout, x, y, w, h),
       townMap,
       regionMap: regionTexels === null ? null : { texels: regionTexels, shape: mapShape("region", capital) },
     });
@@ -183,20 +190,21 @@ export class CountryFar {
   /** Your home's plate, at every rung, first of all. */
   #homePlate(sc: Scale, px: number): Plate {
     const at = this.#homeAt(sc);
-    const below = Math.max(6 * px, Math.round((this.#site.box.h / 2) * sc.s)) + 12 * px;
-    return { x: at.x, y: at.y + below, text: "Your home", gold: true, rank: 0 };
+    // On the side of its mark toward the middle of the picture, where the view is: never off the screen's edge.
+    const off = Math.max(6 * px, Math.round((this.#site.box.h / 2) * sc.s));
+    const y = at.y > sc.h / 2 ? at.y - off - 2 * px : at.y + off + 12 * px;
+    return { x: at.x, y, text: "Your home", gold: true, rank: 0 };
   }
 
   /**
-   * The yard's plan at `P` pixels a tile with all but the yard's own plots cut away (its site's land for
-   * sale, and its land's tiles of no plot), for the country under it to show: a copy, cut again only when
-   * the plan was painted again or the yard owns other plots.
+   * The yard's plan at `P` pixels a tile with what is not its land's plots cut away, for the country under
+   * it to show: on every plot the yard's own ground, as the near view has it (its forest and stream, not
+   * the country's): a copy, cut again only when the plan was painted again.
    */
   cut(plan: HTMLCanvasElement, y: Yard, P: number, painted: number): HTMLCanvasElement {
-    const owns = y.plots.join(",");
     const kept = this.#cuts.get(P);
-    if (kept?.painted === painted && kept.land === y.land && kept.owns === owns) return kept.c;
-    if (this.#mask?.land !== y.land || this.#mask.owns !== owns) this.#mask = { land: y.land, owns, c: ownMask(y) };
+    if (kept?.painted === painted && kept.land === y.land) return kept.c;
+    if (this.#mask?.land !== y.land) this.#mask = { land: y.land, c: plotMask(y.land) };
     const same = kept?.c.width === plan.width && kept.c.height === plan.height;
     const { c, g } = same ? kept : makeCanvas(plan.width, plan.height);
     g.globalCompositeOperation = "copy";
@@ -204,8 +212,12 @@ export class CountryFar {
     g.globalCompositeOperation = "destination-in";
     g.imageSmoothingEnabled = false;
     g.drawImage(this.#mask.c, 0, 0, plan.width, plan.height);
+    // Under the yard's own dusk, as the land round it is (`looks.ts`): on the plan's own pixels only.
+    g.globalCompositeOperation = "source-atop";
+    g.fillStyle = DUSK_CSS;
+    g.fillRect(0, 0, plan.width, plan.height);
     g.globalCompositeOperation = "source-over";
-    this.#cuts.set(P, { c, g, painted, land: y.land, owns });
+    this.#cuts.set(P, { c, g, painted, land: y.land });
     return c;
   }
 
@@ -247,13 +259,14 @@ export function siteLook(
   return held.has(p.n) ? "taken" : "free";
 }
 
-/** A tile a pixel, opaque where the land's tile is on a plot the yard owns. */
-function ownMask(y: Yard): HTMLCanvasElement {
-  const { land } = y;
-  const owned = land.plots.map((p) => y.plots.includes(p.plot));
+/** The yard's dusk (`lamplight.ts`, `DUSK`) as a canvas fills with it. */
+const DUSK_CSS = `rgba(${Math.round(((DUSK[0] ?? 0) * 255) / (DUSK[3] ?? 1))}, ${Math.round(((DUSK[1] ?? 0) * 255) / (DUSK[3] ?? 1))}, ${Math.round(((DUSK[2] ?? 0) * 255) / (DUSK[3] ?? 1))}, ${DUSK[3] ?? 0})`;
+
+/** A tile a pixel, opaque where the land's tile is on one of its plots. */
+function plotMask(land: YardLand): HTMLCanvasElement {
   const { c, g } = makeCanvas(land.w, land.h);
   const img = g.createImageData(land.w, land.h);
-  for (let i = 0; i < land.w * land.h; i++) if (owned[land.plot[i] ?? NONE] === true) img.data[i * 4 + 3] = 255;
+  for (let i = 0; i < land.w * land.h; i++) if ((land.plot[i] ?? NONE) !== NONE) img.data[i * 4 + 3] = 255;
   g.putImageData(img, 0, 0);
   return c;
 }
