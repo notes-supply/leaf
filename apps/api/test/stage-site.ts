@@ -3,9 +3,9 @@
  * country (`stage-works.ts`, `{ place: { site } }` or `{ place: { near } }`): the site's land made by
  * the country's own rule (`siteLand`, `homeRule` for the plots the yard has reached), kept as Leaf
  * keeps a land record, and the yard placed on it (`placeOn`). The play server opens the region from
- * the plan's parts it serves (`play.ts --country <parts>`), once. Until Leaf says by a land record's id
- * which site it is on (leaf#421), the page is told by the review page, which asks the play server for
- * the site last placed on (`lastPlaced`, `GET /test/play/works/site`).
+ * the plan's parts it serves (`play.ts --country <parts>`), once. No claim is kept, so Leaf's word by
+ * the land record's id is none: the page is told by the review page, which asks the play server for
+ * the site its member's yard was last placed on (`lastPlaced`, `GET /test/play/works/site`).
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -30,8 +30,8 @@ import { Effect } from "effect";
 import { LandRecords } from "../src/play/lands.ts";
 
 /**
- * A site placed on, as Leaf will say it by a land record's id (leaf#421): its number in the plan, its
- * kind and town, its box and gate in tiles of the country, and its owner's name.
+ * A site placed on, as the page reads Leaf's word by a land record's id (`site.ts`): its number in the
+ * plan, its kind and town, its box and gate in tiles of the country, and its owner's name.
  */
 export interface Sited {
   readonly site: number;
@@ -42,16 +42,17 @@ export interface Sited {
   readonly owner: string;
 }
 
-/** The site Tester's yard was last placed on, for the page to be told (`GET /test/play/works/site`). */
-export const lastPlaced: { site: Sited | null } = { site: null };
+/** The site each member's yard was last placed on, by their id, for their page to be told (`GET /test/play/works/site`). */
+export const lastPlaced = new Map<string, Sited>();
 
 /**
- * Which site: by its number, or the nth nearest the capital's square (0 the nearest) of those that
- * hold the yard; and, for looking at the land past the stamp, `open` (its natural plots are for
- * sale: the goals that open steps 5 and 6 done) and `own` (that many natural plots, nearest the
- * depot, bought and cleared, a few crates and a pylon built on the first).
+ * Which site: by its number, the nth nearest the capital's square (0 the nearest) of those that
+ * hold the yard, or the one nearest another site (`beside`, a neighbour's); and, for looking at the
+ * land past the stamp, `open` (its natural plots are for sale: the goals that open steps 5 and 6
+ * done) and `own` (that many natural plots, nearest the depot, bought and cleared, a few crates and
+ * a pylon built on the first).
  */
-export type Which = ({ readonly site: number } | { readonly near: number }) & {
+export type Which = ({ readonly site: number } | { readonly near: number } | { readonly beside: number }) & {
   readonly open?: boolean;
   readonly own?: number;
 };
@@ -96,6 +97,15 @@ function homesFor(region: Region, reached: readonly string[]): Parcel[] {
     .toSorted((a, b) => Math.hypot(a.cut.x - t.x, a.cut.y - t.y) - Math.hypot(b.cut.x - t.x, b.cut.y - t.y));
 }
 
+/** Of the home sites that hold a yard, the one nearest the site numbered `n` whose box does not meet its own (the plan's sites are choices, and overlap). */
+function besideOf(homes: readonly Parcel[], n: number): Parcel | undefined {
+  const by = homes.find((s) => s.n === n);
+  if (by === undefined) return undefined;
+  const far = (s: Parcel): number => Math.hypot(s.x + s.w / 2 - by.x - by.w / 2, s.y + s.h / 2 - by.y - by.h / 2);
+  const meets = (s: Parcel): boolean => s.x < by.x + by.w && by.x < s.x + s.w && s.y < by.y + by.h && by.y < s.y + s.h;
+  return homes.filter((s) => !meets(s)).toSorted((a, b) => far(a) - far(b))[0];
+}
+
 /** Opens a placed yard's natural plots for sale, and gives it the nearest of them, bought and cleared, as `which` asks. */
 function pastTheStamp(y: Yard, which: Which): void {
   if (which.open === true || (which.own ?? 0) > 0) {
@@ -123,13 +133,18 @@ function pastTheStamp(y: Yard, which: Which): void {
     }
 }
 
-/** The yard placed on a capital home site's land, and the site; null where the site does not hold it or it is refused. */
-export const placeOnSite = (y: Yard, dir: string, which: Which, now: number) =>
+/** The yard of `owner` placed on a capital home site's land, and the site; null where the site does not hold it or it is refused. */
+export const placeOnSite = (y: Yard, dir: string, which: Which, now: number, owner: string) =>
   Effect.gen(function* () {
     const region = capitalIn(dir);
     const reached = reachedBy(y);
     const homes = homesFor(region, reached);
-    const site = "site" in which ? homes.find((s) => s.n === which.site) : homes[which.near];
+    const site =
+      "site" in which
+        ? homes.find((s) => s.n === which.site)
+        : "near" in which
+          ? homes[which.near]
+          : besideOf(homes, which.beside);
     if (site === undefined) return null;
     const text = landText(siteLand(region, site, homeRule(reached)));
     const id = yield* (yield* LandRecords).keep(text, now);
@@ -144,8 +159,7 @@ export const placeOnSite = (y: Yard, dir: string, which: Which, now: number) =>
       town: site.town,
       box: { x: site.x, y: site.y, w: site.w, h: site.h },
       gate: { x: gate.x, y: gate.y },
-      owner: "Tester",
+      owner,
     };
-    lastPlaced.site = sited;
     return { yard: did.yard, sited };
   });

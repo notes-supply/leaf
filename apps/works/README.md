@@ -52,6 +52,7 @@ bun test                         # the screen's own questions, the yard on a sta
 | orders handed over by the page itself       | `auto.ts` (`due`: one at a time, none before the order clerk), `ui/autohand.ts`    |
 | you in your yard: walking, the view, reach  | `figure/you.ts`, `figure/character.ts`, `figure/follow.ts`, `figure/reach.ts`      |
 | you in the country: walking, taps, the trap | `figure/abroad.ts` (below), `figure/route.ts`, `figure/trap.ts`, `figure/solid.ts` |
+| out of your gate on a yard on its site      | `figure/out.ts`, `figure/gate.ts` (the fence and the gate), `ui/keys-shown.ts`     |
 | people in the country; a visit's visitors   | `figure/crowd.ts`, `figure/others.ts`, `figure/skins.ts`, `figure/drawn.ts`        |
 | the letter, the top bar, notices, panels    | `ui/letter.ts`, `ui/hud.ts`, `ui/notes.ts`, `ui/panels.ts`, `ui/board.ts`          |
 
@@ -230,7 +231,8 @@ sites of one worked out whole in Bun.
 
 `countryside.ts` opens the country round a yard whose land is a land record (`Land.id`), on a site
 Leaf says by that id (`siteOf`, `site.ts`: the site's kind, town, box and gate in the country's tiles,
-and its owner's name; until Leaf answers there, a review page says it), on a Leaf with the country's
+and its owner's name, from `GET /v1/game/country/lands/{land}`; a review page may say instead, for a
+play server's staged yards, which have no claim), on a Leaf with the country's
 plan (`openCountry`). Any other yard opens alone. Open:
 
 - `origin.ts` puts the yard's corner at its site's box. The page's space stays the yard's pixels.
@@ -251,13 +253,33 @@ plan (`openCountry`). Any other yard opens alone. Open:
   yard's own plots, is drawn in one depth order with the yard's pieces, and its lights with the yard's
   lamps (`standsRound` from `trees.ts`, `lightsRound` from `lamps.ts`). Each frame, near or far, asks
   the region for the land the view shows (`step`, from `main.ts`'s pacing).
+- **You** (`figure/out.ts`, on your own yard on its site; not in a visit): you walk out of your gate.
+  Your figure is the country's (`figure/abroad.ts`), handed to `you.ts` (`goesOut`), and what is solid
+  is the site's (`figure/gate.ts`): the yard's own rule inside the fence, as a yard alone has it; the
+  site's land the yard does not own is wild land, walked but for water and redwoods; off the site's
+  plots, the country's. The fence stands along every edge between the yard's land and the rest, wholly
+  outside it, so you leave and come in by the yard's gate (where the path south from the depot's door
+  meets the fence, as a yard alone has it) and nowhere else; the tile just outside the gate is its
+  porch, open. The site's own gate (Leaf's, where the site meets a lane) is another thing: on a site
+  whose stamp stands away from it, you cross the wild land between them. The pony trap is called (V,
+  or the wheel's button) anywhere outside the fence: inside it, it is refused, and the fence is shut to
+  it at the gate too, so a tap inside the fence while you drive stops you just outside the gate. The
+  view leads a moving trap, and the camera may travel round you wherever you go (`around`).
+- **The room.** Wherever you are, the page is in the country's room, and everybody it says you hear
+  is drawn, passing the yard or beyond it. Leaf holds one presence connection a player, so the page
+  then leaves the yard's own room (`leaveRoom`, `yard.ts`): visitors to the yard still see it run and
+  see each other, but not you; and the page hears neither a batch of the yard from the room nor that
+  it changed under it (a home moved from another page). So each time you come back in through the
+  gate the page reads the yard again from Leaf before it takes input (`giveWay`), and on another land
+  loads again; out of the gate, a command Leaf refuses catches it up too. A visit, and a yard alone,
+  are as before.
 
 ## You in the country
 
 `figure/abroad.ts` is you in the country: the Works' own figure (`Character`) walking the land by the
 yard's walking rule (`footing.ts`), and the pony trap. It is a second thing the figure can be given:
-a yard alone walks exactly as before (`you.ts`), and nothing here is wired into `main.ts` or a yard
-yet (the task that puts yards on the land hands it the figure, the solid, the trap and the crowd).
+a yard alone walks exactly as before (`you.ts`); the review page walks the bare country with it, and
+your own yard on its site hands it the site's solids, the trap's and the crowd (`out.ts`, above).
 
 - **What is solid** (`solid.ts`): off the country, deep water and rock faces (the land's ground;
   shallows, fords and bridges are walked), and the foot of whatever the page draws standing

@@ -12,6 +12,7 @@
  * (`standing`), but on the yard's own plots, which are the yard's to draw.
  */
 import { type Land, NONE } from "@sequoia-leaf/factory";
+import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./art/belts.ts";
 import { countryPictures, pictureOf } from "./art/country/sprites.ts";
@@ -19,6 +20,7 @@ import { type Stand, standingIn } from "./art/country/standing.ts";
 import type { Sprite } from "./art/pal.ts";
 import { type SitedGround, sitedGround } from "./art/sited.ts";
 import { type CountryRegion, openCountry, PARTS_MS, type PartsNet } from "./country.ts";
+import { CountrySolid } from "./figure/solid.ts";
 import type { Box } from "./ground-source.ts";
 import type { Light } from "./lamplight.ts";
 import { fromCountry, runAt, toCountry } from "./origin.ts";
@@ -40,8 +42,12 @@ export interface Round {
 export interface Countryside {
   readonly region: CountryRegion;
   readonly ground: SitedGround;
-  /** The box the camera may travel: the site's box, and the country round it. */
+  /** What is solid in the country, for you out of your gate (`figure/out.ts`). */
+  readonly solid: CountrySolid;
+  /** The box the camera may travel: the site's box and the country round it, and round you wherever you are (`around`). */
   readonly frame: Box;
+  /** You are at a place (the page's): the camera may travel round it too, as far as round the site. */
+  around(p: Pt): void;
   /** A frame: asks for the land a view of the page shows, and takes in a little of what came. */
   step(view: Box): void;
   /** What stands in the country round a view of the page, not on the yard's plots, far to near. */
@@ -81,11 +87,15 @@ export async function openCountryside(land: Land, net: PartsNet): Promise<Countr
   if (region === null) return null;
   runAt(corner);
   const ground = sitedGround(region.region, land);
+  const solid = new CountrySolid(region.region);
   const kept: { box: Box | null; round: Round } = { box: null, round: { things: [], lights: [] } };
   region.came((box) => {
     ground.changed(box);
+    solid.changed(box);
     kept.box = null;
   });
+  const round = { x: -LOOK_OUT, y: -LOOK_OUT, w: land.w * TILE + LOOK_OUT * 2, h: land.h * TILE + LOOK_OUT * 2 };
+  const frame = { ...round };
   /** Whether a foot (the country's pixels) is on one of the yard's plots. */
   const onYard = (x: number, y: number): boolean => {
     const at = fromCountry(x, y);
@@ -95,7 +105,13 @@ export async function openCountryside(land: Land, net: PartsNet): Promise<Countr
   opened.now = {
     region,
     ground,
-    frame: { x: -LOOK_OUT, y: -LOOK_OUT, w: land.w * TILE + LOOK_OUT * 2, h: land.h * TILE + LOOK_OUT * 2 },
+    solid,
+    frame,
+    around(p) {
+      const [x0, y0] = [Math.min(round.x, p.x - LOOK_OUT), Math.min(round.y, p.y - LOOK_OUT)];
+      const [x1, y1] = [Math.max(round.x + round.w, p.x + LOOK_OUT), Math.max(round.y + round.h, p.y + LOOK_OUT)];
+      Object.assign(frame, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+    },
     step(view) {
       const at = toCountry(view.x, view.y);
       const [tx, ty] = [Math.floor(at.x / TILE), Math.floor(at.y / TILE)];

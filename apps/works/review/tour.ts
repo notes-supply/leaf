@@ -7,18 +7,24 @@
  *
  * and opened at `/play/works-tour/tour.html` on the play server on this machine; a yard the play
  * server placed on a site stands there in the country (`site-said.ts`), but with `?alone` in the
- * address, where the same yard opens alone, to compare the two.
+ * address, where the same yard opens alone, to compare the two; with `?crowd=<n>`, `n` stand-in
+ * people of the country pass round it (`tour-crowd.ts`).
  */
 import { page } from "../src/main.ts";
 import { standsOn } from "../src/site.ts";
 import { installFrames } from "./frames.ts";
 import { installHandles } from "./handles.ts";
+import { installOut } from "./out-handles.ts";
 import { siteSaid } from "./site-said.ts";
+import { crowdRound } from "./tour-crowd.ts";
 
 // Said before the page could ask: it first waits for its fonts, and asks only once its yard is open.
-standsOn(new URLSearchParams(location.search).has("alone") ? Promise.resolve(null) : siteSaid());
+const said = new URLSearchParams(location.search).has("alone") ? Promise.resolve(null) : siteSaid();
+standsOn(said);
+void crowdRound(said);
 const p = await page;
 if (p) {
   installHandles(p);
   installFrames();
+  installOut();
 }

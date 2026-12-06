@@ -12,8 +12,8 @@
  * figure, and with a moving trap it leads ahead the way it goes, so the road is seen coming
  * (`view`, `VIEW.lead`).
  *
- * The page does not use it yet: the review page does (`review/country.ts`), and the yard on the land
- * will be handed it.
+ * The review page uses it (`review/country.ts`), and a yard on its site (`out.ts`), where the trap
+ * goes by a solid of its own: the yard's fence with its gate shut, so it never comes inside.
  */
 import { PIXEL_UNITS } from "@sequoia-leaf/core";
 import { freed, type Place, type Solid } from "@sequoia-leaf/factory";
@@ -58,6 +58,8 @@ export class Abroad {
   /** The trap is drawing up for you to get down. */
   #leaving = false;
   readonly #solid: Solid;
+  /** What is solid for the trap: the walker's, or more (a yard's fence with its gate shut, `gate.ts`). */
+  readonly #trapSolid: Solid;
   readonly #region: Region;
   readonly #road: (x: number, y: number) => boolean;
   readonly #dust: Dust | null;
@@ -66,10 +68,14 @@ export class Abroad {
   #was: Place | null = null;
   #jumped = true;
 
-  /** You stand at `at` (the page's pixels) on the country (`region`), where `solid` is what is solid; `floor` says the colour underfoot. */
-  constructor(region: Region, solid: Solid, at: Place, floor: Floor | null = null) {
+  /**
+   * You stand at `at` (the page's pixels) on the country (`region`), where `solid` is what is solid
+   * for you and `trapSolid` for the trap; `floor` says the colour underfoot.
+   */
+  constructor(region: Region, solid: Solid, at: Place, floor: Floor | null = null, trapSolid: Solid = solid) {
     this.#region = region;
     this.#solid = solid;
+    this.#trapSolid = trapSolid;
     const road = roadsOf(region);
     this.#road = (x, y) => {
       const c = toCountry(x, y);
@@ -129,9 +135,9 @@ export class Abroad {
   tap(to: Place): boolean {
     const t = this.#trap;
     if (this.#phase === "riding" && t !== null && !this.#leaving) {
-      if (t.driveAlong(this.#solid, [to], COUNTRY_MOST) && t.whole) return true;
-      const road = roadStops(this.#region, this.#solid, t, to);
-      return road !== null ? t.driveAlong(this.#solid, road, COUNTRY_MOST) : t.bound !== null;
+      if (t.driveAlong(this.#trapSolid, [to], COUNTRY_MOST) && t.whole) return true;
+      const road = roadStops(this.#region, this.#trapSolid, t, to);
+      return road !== null ? t.driveAlong(this.#trapSolid, road, COUNTRY_MOST) : t.bound !== null;
     }
     if (this.#phase !== "foot" && this.#phase !== "going") return false;
     const c = this.figure;
@@ -155,7 +161,7 @@ export class Abroad {
     c.halt();
     const angle = ANGLE[c.way] ?? 0;
     const [ax, ay] = [Math.cos(angle), Math.sin(angle)];
-    const spot = freed(this.#solid, c.x + ax * CALL.ahead, c.y + ay * CALL.ahead);
+    const spot = freed(this.#trapSolid, c.x + ax * CALL.ahead, c.y + ay * CALL.ahead);
     this.#trap = new Trap(spot.x, spot.y, angle, () => {});
     this.#from = { x: spot.x - ax * CALL.from, y: spot.y - ay * CALL.from };
     this.#phase = "coming";
@@ -180,7 +186,7 @@ export class Abroad {
     if (this.#phase === "coming" && this.#t >= CALL.coming) this.#next("up");
     else if (this.#phase === "up" && this.#t >= HOP.seconds) this.#next("riding");
     else if (this.#phase === "riding" && t !== null) {
-      t.step(dt, this.#solid, this.#road);
+      t.step(dt, this.#trapSolid, this.#road);
       if (this.#leaving && t.speed === 0) this.#getDown(t);
     } else if (this.#phase === "down" && this.#t >= HOP.seconds) this.#next("going");
     else if (this.#phase === "going" && this.#t >= CALL.going) {

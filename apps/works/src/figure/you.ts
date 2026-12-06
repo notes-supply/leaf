@@ -6,7 +6,8 @@
  * figure of yours, nor on a review page's own yard: the view moves as it always has.
  *
  * Nothing here touches the camera, the input or the scene: they ask this module where you are, step
- * you each frame, and draw you among what stands.
+ * you each frame, and draw you among what stands. On a yard on its site you are out of your gate
+ * (`out.ts`, handed in by `goesOut`): walked, stepped and drawn by that instead.
  */
 import { type Land, NONE, type Place, type Solid, TILE_PX, type Yard, yardSolid } from "@sequoia-leaf/factory";
 import { bake, type Body, FOOT_X, FOOT_Y, lookFor, paintSkin, posed, skinFigure } from "@sequoia-leaf/kit/skin.ts";
@@ -19,12 +20,30 @@ import { dot, Dust, floorOf } from "./dust.ts";
 import { SHADE } from "./feel.ts";
 import { squaresOf } from "./way.ts";
 
-/** Your figure, its look (once it has come), the dust its feet raise, and the plot it stands on (a place in the land's list, or `NONE`). */
+/** You out of your gate on a yard on its site (`out.ts`): what walks, steps and draws you there. */
+export interface Going {
+  readonly figure: Character;
+  /** Where you are: your feet, or the trap's spot while you drive. */
+  readonly place: Place;
+  /** Whether you are going anywhere: walking, or the trap about. */
+  readonly moving: boolean;
+  steer(dx: number, dy: number): void;
+  step(dt: number): void;
+  tap(to: Place): boolean;
+  halt(): void;
+  /** You are put somewhere on foot, the trap gone. */
+  put(at: Place): void;
+  view(dt: number, most: { readonly w: number; readonly h: number }): Place;
+  draw(put: Put, cx: number, cy: number, seen: (v: number) => number, time: number): void;
+}
+
+/** Your figure, its look (once it has come), the dust its feet raise, the plot it stands on (a place in the land's list, or `NONE`), and how you go out of your gate. */
 interface You {
   readonly character: Character;
   body: Body | null;
   readonly dust: Dust | null;
   plot: number;
+  readonly going: Going | null;
 }
 
 const here: { you: You | null } = { you: null };
@@ -70,8 +89,45 @@ export function placeYou(at: Place, ground: YardGround | null = null): Character
     bump: () => dust?.bump(character),
     aside: () => dust?.aside(character),
   });
-  here.you = { character, body: null, dust, plot: plotAt(S.world.land, at) };
+  here.you = { character, body: null, dust, plot: plotAt(S.world.land, at), going: null };
   return character;
+}
+
+/** You are out of your gate (`out.ts`), at the depot's door: that walks, steps and draws you from now on. */
+export function goesOut(going: Going): void {
+  here.you = { character: going.figure, body: null, dust: null, plot: plotAt(S.world.land, going.place), going };
+}
+
+/** Where you are: your feet (where they are drawn, or with `drawn` false where they are), or the trap's spot while you drive; nothing without a figure. */
+export function youAt(drawn = true): Place | null {
+  const y = here.you;
+  if (!y) return null;
+  const c = y.character;
+  return y.going ? y.going.place : drawn ? { x: c.drawX, y: c.drawY } : { x: c.x, y: c.y };
+}
+
+/**
+ * Where the view goes with you this frame (`dt` seconds; `most`, how far across and down it may
+ * lead): your feet, or a moving trap and a lead the way it goes; whether you are going anywhere; and
+ * whether you are steered or sent. Nothing without a figure.
+ */
+export function seenOf(
+  dt: number,
+  most: { readonly w: number; readonly h: number },
+): { x: number; y: number; moving: boolean; steered: boolean } | null {
+  const y = here.you;
+  if (!y) return null;
+  const c = y.character;
+  if (!y.going) return { x: c.drawX, y: c.drawY, moving: c.moving, steered: c.steered || c.going };
+  const at = y.going.view(dt, most);
+  return { x: at.x, y: at.y, moving: y.going.moving, steered: y.going.moving };
+}
+
+/** The walking keys this frame: they walk you, or drive the trap you are in. */
+export function steerYou(dx: number, dy: number): void {
+  const y = here.you;
+  if (y?.going) y.going.steer(dx, dy);
+  else y?.character.steer(dx, dy);
 }
 
 /** You leave the yard: there is no figure of yours (a test's own yard, put back). */
@@ -104,7 +160,8 @@ export function comeIn(name: string, ground: YardGround | null): You {
 /** You are put back at the depot's door, as when the Works opens: a yard was put in place of the one you stood in. */
 export function backToDoor(): void {
   const at = doorOf(S.world.land);
-  here.you?.character.put(at.x, at.y);
+  if (here.you?.going) here.you.going.put(at);
+  else here.you?.character.put(at.x, at.y);
 }
 
 /**
@@ -113,19 +170,23 @@ export function backToDoor(): void {
  */
 export function walkTo(x: number, y: number): boolean {
   const { land } = S.world;
+  const going = here.you?.going;
+  if (going) return going.tap({ x, y });
   return here.you?.character.goTo(solidOf(S.world), x, y, squaresOf(land.w, land.h)) ?? false;
 }
 
 /** You stop where you were going: the yard is put away behind the settings menu, or the window lost the focus. */
 export function halt(): void {
-  here.you?.character.halt();
+  if (here.you?.going) here.you.going.halt();
+  else here.you?.character.halt();
 }
 
 /** A frame of `dt` seconds: you go where the keys or your way take you, and your dust lives. Gives back whether the plot you stand on changed. */
 export function stepYou(dt: number): boolean {
   const y = here.you;
   if (!y) return false;
-  y.character.step(dt, solidOf(S.world));
+  if (y.going) y.going.step(dt);
+  else y.character.step(dt, solidOf(S.world));
   y.dust?.step(dt);
   const plot = plotAt(S.world.land, y.character);
   if (plot === y.plot) return false;
@@ -179,6 +240,10 @@ export function ringOf(r: number): HTMLCanvasElement {
  */
 export function drawYou(put: Put, cx: number, cy: number): void {
   const y = here.you;
+  if (y?.going) {
+    y.going.draw(put, cx, cy, seenFrom, S.t);
+    return;
+  }
   if (!y?.body) return;
   const c = y.character;
   const bound = c.bound;

@@ -26,7 +26,8 @@ import { bareHooks, isBare, toggleBare, unbare } from "./bare.ts";
 import { holdView, pan, track, zoom } from "./camera.ts";
 import { callerAt } from "./events.ts";
 import { stepOthers } from "./figure/others.ts";
-import { halt, stepYou, walkTo, you } from "./figure/you.ts";
+import { callTrap } from "./figure/out.ts";
+import { halt, steerYou, stepYou, walkTo, you } from "./figure/you.ts";
 import { aimOf } from "./hand.ts";
 import { WORKS_KEYS, type WorksAction } from "./keymap.ts";
 import { isWhole } from "./plans.ts";
@@ -107,6 +108,7 @@ const DOES: Readonly<Record<WorksAction, (e: KeyboardEvent, nth: number) => void
     e.preventDefault();
     holdView(true);
   },
+  trap: callTrap,
   zoomIn: () => zoomBy(1),
   zoomOut: () => zoomBy(-1),
   borders: toggleBorders,
@@ -145,33 +147,12 @@ const DOES: Readonly<Record<WorksAction, (e: KeyboardEvent, nth: number) => void
   back: (e) => escape(e, false),
 };
 
+/** Looking about: the walking keys (which move the view in a visit), zooming, the borders, and putting the interface away or back. */
+const LOOKING: readonly WorksAction[] = ["up", "left", "down", "right", "zoomIn", "zoomOut", "borders", "bare", "back"];
 /** What a visitor may do, who changes nothing: look about, and at the top yards. */
-const LOOKS: ReadonlySet<WorksAction> = new Set([
-  "up",
-  "left",
-  "down",
-  "right",
-  "zoomIn",
-  "zoomOut",
-  "borders",
-  "bare",
-  "board",
-  "back",
-]);
-
-/** What may be done with the interface put away (`bare.ts`): look about, and bring it back. */
-const BARE: ReadonlySet<WorksAction> = new Set([
-  "up",
-  "left",
-  "down",
-  "right",
-  "home",
-  "zoomIn",
-  "zoomOut",
-  "borders",
-  "bare",
-  "back",
-]);
+const LOOKS: ReadonlySet<WorksAction> = new Set([...LOOKING, "board"]);
+/** What may be done with the interface put away (`bare.ts`): look about, come back to your figure, call the trap, and bring it back. */
+const BARE: ReadonlySet<WorksAction> = new Set([...LOOKING, "home", "trap"]);
 
 /** Whether a key's action is done: a visitor only looks about, and so does anyone with the interface put away. */
 const takes = (id: WorksAction): boolean => (!S.visiting || LOOKS.has(id)) && (!isBare() || BARE.has(id));
@@ -525,9 +506,8 @@ function dropPresses(): void {
 export function stepInput(dt: number): void {
   const dx = (WORKS_KEYS.isDown(held, "right") ? 1 : 0) - (WORKS_KEYS.isDown(held, "left") ? 1 : 0);
   const dy = (WORKS_KEYS.isDown(held, "down") ? 1 : 0) - (WORKS_KEYS.isDown(held, "up") ? 1 : 0);
-  const me = you();
-  if (me) {
-    me.steer(dx, dy);
+  if (you()) {
+    steerYou(dx, dy);
     if (dx !== 0 || dy !== 0) holdView(false);
     if (stepYou(dt)) keepAim(true);
     track(dt);

@@ -489,7 +489,7 @@ function take(): boolean {
 }
 
 /** The copy must give way to Leaf's yard: it takes no input and stands still until that has come. `differs` is a fault's tick. */
-function giveWay(differs?: number): void {
+export function giveWay(differs?: number): void {
   const began = link.is === "inStep";
   go({ do: "giveWay", now: performance.now(), ...(differs === undefined ? {} : { differs }) });
   if (began) putAway();
@@ -739,14 +739,21 @@ export const visitFollowing = () =>
 export function letGo(): void {
   leafOf(link)?.close();
   go({ do: "close" });
-  found = 0;
-  reads = 0;
-  shown = 0;
-  seen = 0;
+  found = reads = shown = seen = 0;
   putAway = (): void => undefined;
   drawn.land = null;
+  leaveRoom();
+  follow = null;
+}
+
+/**
+ * The page leaves the yard's room for the country's (a yard on its site, `figure/out.ts`): Leaf holds
+ * one presence connection a player. Its visitors no longer see the owner, and the page hears neither a
+ * batch of the yard from the room nor that it changed under it (a home moved from another page): it
+ * reads the yard again each time you come back in through the gate (`figure/out.ts`).
+ */
+export function leaveRoom(): void {
   if (room.is !== "out") room.room.close();
   detachLive();
   enter({ do: "leave" });
-  follow = null;
 }

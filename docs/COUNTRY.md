@@ -550,8 +550,10 @@ numbers and get their own balance pass and brief.
 - **Walking.** The figure walks the whole country. Water without a ford, rock faces, standing
   trees, buildings, boulders, a town's notice board, pieces and fences are solid; undergrowth, reeds
   and fallen trunks are walked through. What is solid is what the page draws standing (a town's
-  gnomes are its people's, and not solid). A yard is entered by its gate. An unowned plot is wild
-  land and may be walked.
+  gnomes are its people's, and not solid). A yard is entered by its gate, and nowhere else: the
+  yard's own (where the path south from the depot's door meets the fence), not the site's (where the
+  site meets a lane); between them lies the site's land the yard does not own, which is wild land and
+  may be walked. The fence lies outside the yard's land, so inside it you walk as in a yard alone.
 - **A tap** near is walked to round what is solid by a search of a bounded size; one that search
   does not reach goes by lanes and roads, then the last stretch off them.
 - **The trap.** Called anywhere outdoors but on a yard's owned ground: it trots up beside you and you
@@ -559,7 +561,9 @@ numbers and get their own balance pass and brief.
   roads and slow off them (the land's vehicles rule), turns along an arc as a pony does and slows into
   a sharp turn. It is a way of moving, not a thing left standing.
 - **People** come from the country room and are drawn as the visit room's are, on foot or in a trap.
-  Name plates are written for the six nearest and whoever is pointed at.
+  Name plates are written for the six nearest and whoever is pointed at. Your own page is in the
+  country room wherever you are, in your yard too, and so not in your yard's own room (Leaf holds
+  one presence connection a player): visitors watch the yard run and see each other, not you.
 - **A yard alone.** A yard with no site (not yet placed, or a review page) is drawn as today, with
   nothing round it.
 - **First time.** A player with no home sees the map with three free sites nearest the capital's
