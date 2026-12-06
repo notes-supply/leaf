@@ -184,7 +184,9 @@ What holds, and what the tests (`country.test.ts`, on `test/country.ts`) prove:
   from the north-west, so where two overlap the same one is on top in every box.
 - Deep in a broadleaf wood, where nothing lights it, the floor is the yard's wild floor
   (`wildFloor`, `art/ground.ts`) pixel for pixel.
-- A chunk of every ground paints within 200 ns a pixel on the build machine (Bun 1.4.5, one core):
+- A chunk of every ground paints within 200 ns a pixel on the build machine (Bun 1.4.5, one core;
+  `test/ground-budget.pins.ts`, run by `bun run pins` on a machine at rest, not by every change's tests,
+  since it reads a clock):
   64 (water) to 179 (clay by a river), in the build machine's time, by the fastest of 40 rounds.
   The test paints the yard's own floor in the same rounds as its clock (90 ns a pixel there), so it
   holds on a busy machine or another one. The land itself makes a chunk of 32 by 32 tiles in 0.8 ms
