@@ -67,14 +67,16 @@ const C = {
   grass: dusk(GREEN[2]),
   grassLight: dusk(GREEN[3]),
   grassDark: dusk(GREEN[1]),
-  tuft: dusk(GREEN[4]),
+  lawn: mixPacked(dusk(GREEN[2]), dusk(GREEN[1]), 0.45),
   flowerCream: dusk(CREAM),
   flowerGold: dusk(GOLD[2]),
   flowerCoral: dusk(CORAL),
   canopy: dusk(GREEN[0]),
   crown: dusk(GREEN[1]),
   crownLit: dusk(GREEN[2]),
-  under: dusk(DEEP[1] ?? GREEN[0]),
+  crownTop: dusk(GREEN[3]),
+  under: dusk(DEEP[2] ?? GREEN[0]),
+  blade: dusk(GREEN[4]),
   deep: dusk(WATER[0]),
   water: dusk(WATER[1]),
   shallow: dusk(WATER[2]),
@@ -97,17 +99,20 @@ const C = {
   stone: dusk(STONE[1]),
   rock: dusk(STONE[2]),
   speck: dusk(STONE[1]),
+  boulder: dusk(STONE[2]),
+  boulderLit: dusk(STONE[3]),
+  boulderShade: dusk(STONE[0]),
   face: dusk(STONE[0]),
-  faceDark: dusk(INK),
+  faceLit: dusk(STONE[1]),
+  faceDark: mixPacked(dusk(STONE[0]), dusk(INK), 0.5),
+  plank: dusk(BARK[2]),
+  seam: dusk(BARK[1]),
+  rail: dusk(BARK[0]),
 } as const;
 
 const G = SEED;
 const isWater = (g: number): boolean => g === G.water || g === G.shallows;
 const isRoad = (g: number): boolean => g === G.road;
-
-/** A number from 0 to 255 for a pixel `u`, `v` of the tile at `tx`, `ty` (`k` pixels a tile), and a salt: the same everywhere. */
-const grain = (tx: number, ty: number, u: number, v: number, k: number, salt: number): number =>
-  hashU(tx * k + u, ty * k + v, salt) & 255;
 
 /** Whether pixel `u`, `v` of `k` lies on the edge of the tile toward a neighbour that `differs`. */
 function onEdge(t: TileAt, u: number, v: number, k: number, differs: (g: number) => boolean): boolean {
@@ -120,83 +125,200 @@ function onEdge(t: TileAt, u: number, v: number, k: number, differs: (g: number)
   );
 }
 
-/** Woods as a canopy: a crown on each tile, lit toward the north-west, in shade toward the south-east, dark in the gaps between. */
-function woods(tx: number, ty: number, u: number, v: number, k: number): number {
-  if (k <= 2) return (tx + ty + u + v) % 2 === 0 ? C.canopy : C.crown;
-  const [cx, cy] = [(hashU(tx, ty, 71) % k) * 0.3 + k * 0.35, (hashU(ty, tx, 72) % k) * 0.3 + k * 0.35];
-  const [du, dv] = [u + 0.5 - cx, v + 0.5 - cy];
-  if (Math.hypot(du, dv) > k * 0.62) return C.under;
-  // Fully in, a crown has its lit side, its body and its shade: three greens, as the yard's trees are drawn.
-  if (k >= 6 && du + dv < -k * 0.3) return C.crownLit;
-  return du + dv < 0 ? C.crown : C.canopy;
+/** A tile's own hash: the same for every pixel of it, so a mark on it is whole. */
+const tileHash = (tx: number, ty: number, salt: number): number => hashU(tx, ty, salt);
+
+/** A tile's crown's middle across or down (whole pixels from the grid's corner, `k` a tile), set off by its hash so a wood is no grid. */
+function crownOf(tx: number, ty: number, k: number, down: boolean): number {
+  const h = tileHash(tx, ty, 71);
+  const jitter = Math.max(1, Math.floor(k / 3));
+  const off = ((down ? h >> 5 : h) % (2 * jitter + 1)) - jitter;
+  return (down ? ty : tx) * k + k / 2 + off;
 }
 
-/** Grass fully in: a tuft here and there (a pixel lighter over two), and now and then a meadow flower. */
-function grass(tx: number, ty: number, u: number, v: number, k: number, h: number): number {
-  if (k >= 6) {
-    // A tuft's foot where the tile's hash puts it: its blade above, and its two sides at its foot.
-    const [fx, fy] = [1 + (hashU(tx, ty, 81) % (k - 2)), 2 + (hashU(ty, tx, 82) % (k - 3))];
-    if ((u === fx && v === fy - 1) || (v === fy && Math.abs(u - fx) === 1)) return C.tuft;
-    // A flower on one tile in eight or so, in one of three colours.
-    const flower = hashU(tx, ty, 83) % 24;
-    if (flower < 3 && u === hashU(tx, ty, 84) % (k - 1) && v === hashU(ty, tx, 85) % (k - 1))
-      return [C.flowerCream, C.flowerGold, C.flowerCoral][flower] ?? C.grass;
-    // With tufts, fewer flecks.
-    return h < 8 ? C.grassLight : h > 248 ? C.grassDark : C.grass;
-  }
-  return h < 22 ? C.grassLight : h > 236 ? C.grassDark : C.grass;
-}
+/** The nearest crown to a pixel so far, worked out without making anything a pixel. */
+const nearest = { x: 0, y: 0, d: 0 };
 
-/** Fully in, two ruts along a road that runs one way (across or down): none where it turns or meets another. */
-function rut(t: TileAt, u: number, v: number, k: number): boolean {
-  const [across, down] = [isRoad(t.e) || isRoad(t.w), isRoad(t.n) || isRoad(t.s)];
-  if (k < 6 || across === down) return false;
-  const at = across ? v : u;
-  const third = Math.floor(k / 3);
-  return at === third || at === k - 1 - third;
+/** Weighs the crown of the tile at (`tx`, `ty`) for the pixel at (`px`, `py`). */
+function weigh(tx: number, ty: number, k: number, px: number, py: number): void {
+  const [x, y] = [crownOf(tx, ty, k, false), crownOf(tx, ty, k, true)];
+  const d = Math.hypot(px - x, py - y);
+  if (d >= nearest.d) return;
+  nearest.x = x;
+  nearest.y = y;
+  nearest.d = d;
 }
-
-/** Water: deep, a pale edge along the land, shallows lighter. */
-function water(t: TileAt, tx: number, ty: number, u: number, v: number, k: number): number {
-  if (onEdge(t, u, v, k, (g) => !isWater(g))) return C.edge;
-  if (t.ground === G.shallows) return C.shallow;
-  // A ripple here and there, a pixel or two long, lighter.
-  return k >= 4 && hashU(Math.floor((tx * k + u) / 2), ty * k + v, 9) % 23 === 0 ? C.water : C.deep;
-}
-
-/** A road or a lane, earth edged darker where it meets other ground; the square, setts laid in courses. */
-function road(t: TileAt, tx: number, ty: number, u: number, v: number, k: number): number {
-  if (t.square) {
-    if (k <= 2) return (tx + ty) % 2 === 0 ? C.sett : C.mortar;
-    const course = Math.floor((ty * k + v) / 2);
-    const across = (tx * k + u + (course % 2) * 2) % 4;
-    return (ty * k + v) % 2 === 1 || across === 0 ? C.mortar : grain(tx, ty, u, v, k, 5) < 40 ? C.settLight : C.sett;
-  }
-  // Fully in, a verge of earth and grass where it meets other ground, and its ruts.
-  if (onEdge(t, u, v, k, (g) => !isRoad(g))) return k >= 6 ? C.verge : C.roadEdge;
-  if (rut(t, u, v, k)) return C.rut;
-  return grain(tx, ty, u, v, k, 6) < 30 ? C.roadFleck : C.road;
-}
-
-/** A ground's own colour with a fleck of another, so many in 256. */
-const flecked = (base: number, fleck: number, n: number, h: number): number => (h < n ? fleck : base);
 
 /**
- * The colour of pixel `u`, `v` of a tile `k` pixels a side (`t`, at `tx`, `ty`): its ground's colour at
- * dusk and its grain; land beside water edged with its bank.
+ * Woods as a canopy of crowns that overlap: each pixel is of the nearest crown among its tile's and the
+ * woods beside it, lit toward the north-west of that crown, in shade toward its south-east, its top
+ * picked out; where no crown reaches, the dark floor between.
+ */
+function woods(t: TileAt, tx: number, ty: number, u: number, v: number, k: number): number {
+  const [px, py] = [tx * k + u + 0.5, ty * k + v + 0.5];
+  nearest.d = Infinity;
+  weigh(tx, ty, k, px, py);
+  if (t.n === G.trees) weigh(tx, ty - 1, k, px, py);
+  if (t.e === G.trees) weigh(tx + 1, ty, k, px, py);
+  if (t.s === G.trees) weigh(tx, ty + 1, k, px, py);
+  if (t.w === G.trees) weigh(tx - 1, ty, k, px, py);
+  const r = k * 0.72;
+  if (nearest.d > r) return C.under;
+  const lean = (px - nearest.x + (py - nearest.y)) / r;
+  if (lean < -0.75 && nearest.d > r * 0.35) return C.crownTop;
+  if (lean < -0.2) return C.crownLit;
+  if (lean > 0.55 || nearest.d > r * 0.85) return C.canopy;
+  return C.crown;
+}
+
+/** Meadow and lawn: the grass a shade darker in patches a few tiles across, as the land lies, whole tiles at a time. */
+const meadowCell = (x: number, y: number): number => tileHash(x, y, 77) % 100;
+
+function meadow(tx: number, ty: number): number {
+  const cell = meadowCell;
+  const [gx, gy] = [Math.floor(tx / 6), Math.floor(ty / 6)];
+  const [fx, fy] = [(tx % 6) / 6, (ty % 6) / 6];
+  const top = cell(gx, gy) * (1 - fx) + cell(gx + 1, gy) * fx;
+  const bottom = cell(gx, gy + 1) * (1 - fx) + cell(gx + 1, gy + 1) * fx;
+  return top * (1 - fy) + bottom * fy > 62 ? C.lawn : C.grass;
+}
+
+/** Whether a meadow flower stands at pixel `u`, `v` of a tile (its hash `h`): from 6 pixels a tile, on one tile in sixteen. */
+const flowerAt = (h: number, u: number, v: number, k: number): boolean =>
+  k >= 6 && h % 16 === 1 && u === 1 + ((h >> 6) % (k - 2)) && v === 1 + ((h >> 10) % (k - 2));
+
+/** A tuft of grass, `l` its lit blades over `d` their shade: one blade at 3 and 4 pixels a tile, three from 5. */
+const TUFTS: readonly (readonly string[])[] = [
+  ["l", "d"],
+  ["l.l", "dld"],
+];
+
+/** Grass: plain green, a tuft on one tile in four (one in five at the smallest sizes), and from 6 pixels now and then a meadow flower. */
+function grass(tx: number, ty: number, u: number, v: number, k: number): number {
+  const h = tileHash(tx, ty, 81);
+  const ground = meadow(tx, ty);
+  if (flowerAt(h, u, v, k)) return [C.flowerCream, C.flowerGold, C.flowerCoral][(h >> 14) % 3] ?? ground;
+  if (k <= 2 || h % (k <= 3 ? 5 : 4) !== 0) return ground;
+  const tuft = TUFTS[k >= 5 ? 1 : 0] ?? [];
+  const [w, rows] = [tuft[0]?.length ?? 1, tuft.length];
+  const [x0, y0] = [(h >> 4) % (k - w + 1), (h >> 8) % (k - rows + 1)];
+  const ch = tuft[v - y0]?.[u - x0];
+  return ch === "l" ? C.blade : ch === "d" ? C.grassDark : ground;
+}
+
+/** A road that runs one way (across or down): its way; none where it turns or meets another. */
+function runs(t: TileAt): "across" | "down" | null {
+  const [across, down] = [isRoad(t.e) || isRoad(t.w), isRoad(t.n) || isRoad(t.s)];
+  return across === down ? null : across ? "across" : "down";
+}
+
+/** A road over water both sides: a bridge, across the way the road runs; over shallows, a ford. */
+function crossing(t: TileAt): { over: "bridge" | "ford"; across: boolean } | null {
+  const ns = isWater(t.n) && isWater(t.s);
+  const ew = isWater(t.e) && isWater(t.w);
+  if (!ns && !ew) return null;
+  const shallow = ns ? t.n === G.shallows && t.s === G.shallows : t.e === G.shallows && t.w === G.shallows;
+  return { over: shallow ? "ford" : "bridge", across: ns };
+}
+
+/** A bridge's planks across the way, a rail along each side over the water; a ford's stones in shallows. */
+function overWater(c: { over: "bridge" | "ford"; across: boolean }, u: number, v: number, k: number): number {
+  const [along, side] = c.across ? [u, v] : [v, u];
+  if (c.over === "ford") return along % 2 === 0 && side > 0 && side < k - 1 ? C.boulder : C.shallow;
+  if (side === 0 || side === k - 1) return C.rail;
+  return k >= 4 && along % 2 === 1 ? C.seam : C.plank;
+}
+
+/** Water: deep, a pale edge along the land, shallows lighter, and here and there a ripple. */
+function water(t: TileAt, tx: number, ty: number, u: number, v: number, k: number): number {
+  if (onEdge(t, u, v, k, (g) => !isWater(g))) return C.edge;
+  const shallow = t.ground === G.shallows;
+  const h = tileHash(tx, ty, 9);
+  // A ripple: on a third of the tiles, two pixels lighter (one at the smallest sizes).
+  const [rx, ry] = [h % Math.max(1, k - 2), (h >> 4) % k];
+  if (h % 3 === 0 && v === ry && u >= rx && u < rx + (k >= 4 ? 2 : 1)) return shallow ? C.edge : C.water;
+  return shallow ? C.shallow : C.deep;
+}
+
+/** The square's setts, laid in courses. */
+function setts(tx: number, ty: number, u: number, v: number, k: number): number {
+  if (k <= 2) return (tx + ty) % 2 === 0 ? C.sett : C.mortar;
+  const course = Math.floor((ty * k + v) / 2);
+  const across = (tx * k + u + (course % 2) * 2) % 4;
+  if ((ty * k + v) % 2 === 1 || across === 0) return C.mortar;
+  return tileHash(tx * k + u, ty * k + v, 5) % 6 === 0 ? C.settLight : C.sett;
+}
+
+/** Whether a stone lies on a road at pixel `u`, `v` of a tile (its hash `h`): on one tile in four. */
+const pebbleAt = (h: number, u: number, v: number, k: number): boolean =>
+  h % 4 === 0 && u === 1 + ((h >> 3) % Math.max(1, k - 2)) && v === 1 + ((h >> 7) % Math.max(1, k - 2));
+
+/** A road or a lane: earth with a verge of earth and grass where it meets other ground, its ruts, a stone or two; a bridge or ford over water; the square, setts laid in courses. */
+function road(t: TileAt, tx: number, ty: number, u: number, v: number, k: number): number {
+  if (t.square) return setts(tx, ty, u, v, k);
+  const c = crossing(t);
+  if (c !== null) return overWater(c, u, v, k);
+  if (k >= 4 && onEdge(t, u, v, k, (g) => !isRoad(g))) return C.verge;
+  const way = runs(t);
+  if (k >= 5 && way !== null) {
+    const at = way === "across" ? v : u;
+    const third = Math.floor(k / 3);
+    if (at === third || at === k - 1 - third) return C.rut;
+  }
+  return pebbleAt(tileHash(tx, ty, 6), u, v, k) ? C.roadFleck : C.road;
+}
+
+/** A boulder or two on stony ground: lit at its top left, in shade at its bottom right; at the smallest sizes a speck. */
+function stones(base: number, tx: number, ty: number, u: number, v: number, k: number, every: number): number {
+  const h = tileHash(tx, ty, 61);
+  if (h % every !== 0) return base;
+  if (k < 4) return u === (h >> 4) % k && v === (h >> 8) % k ? C.speck : base;
+  const w = k >= 5 ? 3 : 2;
+  const [bx, by] = [(h >> 4) % (k - w + 1), (h >> 8) % (k - 1)];
+  const [du, dv] = [u - bx, v - by];
+  if (du < 0 || dv < 0 || du >= w || dv >= 2) return base;
+  return du === 0 && dv === 0 ? C.boulderLit : du === w - 1 || dv === 1 ? C.boulderShade : C.boulder;
+}
+
+/** A mark of another colour, a pixel or two, on one tile in `every`: sand's specks, clay's cracks, marsh's pools and reeds. */
+function marked(
+  base: number,
+  mark: number,
+  tx: number,
+  ty: number,
+  u: number,
+  v: number,
+  k: number,
+  every: number,
+): number {
+  const h = tileHash(tx, ty, 63);
+  if (h % every !== 0) return base;
+  const [mx, my] = [(h >> 4) % Math.max(1, k - 1), (h >> 8) % Math.max(1, k - 1)];
+  return v === my && (u === mx || (k >= 4 && u === mx + 1)) ? mark : base;
+}
+
+/** A rock face: bands of stone, the top one lit where the face begins. */
+function face(t: TileAt, v: number, k: number): number {
+  if (v === 0 && t.n !== G.face) return C.faceLit;
+  return k >= 3 && v % 2 === 1 ? C.faceDark : C.face;
+}
+
+/**
+ * The colour of pixel `u`, `v` of a tile `k` pixels a side (`t`, at `tx`, `ty`): a cell of its ground
+ * drawn at those pixels, as an overworld is: a flat ground with its marks whole, never a speckle of
+ * pixels; land beside water edged with its bank.
  */
 export function tilePixel(t: TileAt, tx: number, ty: number, u: number, v: number, k: number): number {
   const g = t.ground;
   if (isWater(g)) return water(t, tx, ty, u, v, k);
   if (isRoad(g)) return road(t, tx, ty, u, v, k);
   if (k >= 3 && onEdge(t, u, v, k, isWater)) return C.bank;
-  const h = grain(tx, ty, u, v, k, 3);
-  if (g === G.trees) return woods(tx, ty, u, v, k);
-  if (g === G.sand) return flecked(C.sand, C.sandFleck, 40, h);
-  if (g === G.marsh) return flecked(C.marsh, C.pool, 46, h);
-  if (g === G.clay) return flecked(C.clay, C.clayFleck, 40, h);
-  if (g === G.stone) return flecked(C.stone, C.speck, 30, h);
-  if (g === G.rock) return flecked(C.rock, C.speck, 50, h);
-  if (g === G.face) return flecked(C.face, C.faceDark, 60, h);
-  return grass(tx, ty, u, v, k, h);
+  if (g === G.trees) return woods(t, tx, ty, u, v, k);
+  if (g === G.sand) return marked(C.sand, C.sandFleck, tx, ty, u, v, k, 2);
+  if (g === G.marsh) return marked(C.marsh, (tx + ty) % 2 === 0 ? C.pool : C.canopy, tx, ty, u, v, k, 2);
+  if (g === G.clay) return marked(C.clay, C.clayFleck, tx, ty, u, v, k, 3);
+  if (g === G.stone) return stones(C.stone, tx, ty, u, v, k, 3);
+  if (g === G.rock) return stones(C.rock, tx, ty, u, v, k, 2);
+  if (g === G.face) return face(t, v, k);
+  return grass(tx, ty, u, v, k);
 }

@@ -175,6 +175,7 @@ declare global {
         h: number;
         rung: string | null;
         sheets: { whole: number; ahead: number } | null;
+        made: boolean | null;
       };
       /** Draws a frame now and gives the yard's picture as a PNG's data address: the graphics card keeps a frame only until the page has shown it. */
       shot: () => string;
@@ -437,6 +438,7 @@ export function installHandles(p: Page): void {
       h: S.view.h,
       rung: rungNow(),
       sheets: countryFar.now === null ? null : { ...countryFar.now.sheets },
+      made: countryFar.now?.made ?? null,
     }),
     state() {
       const w = S.world;

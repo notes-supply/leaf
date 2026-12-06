@@ -15,6 +15,7 @@ import { floaters } from "./fx.ts";
 import { otherNameplates } from "./people.ts";
 import { wipes } from "./scene.ts";
 import { builds, eyeX, eyeY, S, tileNudge } from "./state.ts";
+import { yardOnly } from "./ui/rungs.ts";
 
 /** A dark plate with a line on it, centred over a point of the canvas. */
 function plate(ctx: Ctx, text: string, x: number, y: number, px: number, colour: string): void {
@@ -110,9 +111,9 @@ function whyNot({ ctx, px, z, cx, cy }: Words): { key: string; said: boolean } {
   return { key: `|${why}|${x},${y}`, said: S.tool !== null };
 }
 
-/** A nudge, unless the member is being told why something cannot go where they pointed (`quiet`). */
+/** A nudge, unless the member is being told why something cannot go where they pointed (`quiet`), or the page is a map (`yardOnly`). */
 function nudgeWords({ ctx, px, z, cx, cy, wide }: Words, quiet: boolean, clear: number): string {
-  const nudged = tileNudge();
+  const nudged = yardOnly(tileNudge());
   if (!nudged || quiet) return "";
   const { text } = nudged;
   const hx = Math.round((nudged.x * TILE + 8 - cx) * z);

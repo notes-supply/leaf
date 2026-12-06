@@ -34,9 +34,24 @@ const bar: { plates: HTMLButtonElement[]; back: HTMLButtonElement | null; nav: H
   nav: null,
 };
 
-/** The view stands at a rung (null for a yard alone): the bar shows it lit. */
+/** The rung the view stands at, as last told: what the page shows of the yard by it (`asMap`). */
+const shown: { rung: Rung | null } = { rung: null };
+
+/**
+ * Whether the page is a map now: past the Site rung (the town, the country), it shows where you are,
+ * the bar and Back to you, and nothing of the yard's building (the lesson's tip, the tools, power, the
+ * order, the books); coming back in brings them back. The one rule, by rung.
+ */
+export const asMap = (): boolean => shown.rung === "town" || shown.rung === "country";
+
+/** Something of the yard's own (a lesson's tip): itself, or nothing while the page is a map. */
+export const yardOnly = <T>(it: T | null): T | null => (asMap() ? null : it);
+
+/** The view stands at a rung (null for a yard alone): the bar shows it lit, and the page steps the yard's building back past the Site rung. */
 export function tellRung(r: Rung | null): void {
+  shown.rung = r;
   if (bar.nav === null || bar.back === null) return;
+  document.body.classList.toggle("far", asMap());
   bar.nav.hidden = r === null;
   bar.plates.forEach((p, i) => {
     const lit = RUNGS[i]?.[0] === r;

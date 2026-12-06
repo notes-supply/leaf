@@ -78,6 +78,46 @@ function edged(at: (i: number, j: number) => number, i: number, j: number, rim: 
   return false;
 }
 
+/** How much of lamplight's warm colour shows in each of its bands, from the lamp out: the outermost a checker. */
+export const GLOW = [0.24, 0.14, 0.08] as const;
+
+/**
+ * Lamplight about a point as runs of whole pixels: a round of radius `r` pixels in three bands, each
+ * `emit`ted as a run (`x` from the middle, `y`, its width, its band), the outer band a checker.
+ */
+/** Half a round's run at a row `y` from its middle, `radius` pixels: -1 off it. */
+const runWidth = (radius: number, y: number): number =>
+  Math.abs(y) > radius ? -1 : Math.floor(Math.sqrt(radius * radius - y * y));
+
+export function glowRuns(r: number, emit: (x: number, y: number, w: number, band: number) => void): void {
+  const R = Math.max(2, Math.round(r));
+  for (let y = -R; y <= R; y++) {
+    const [a, b, c] = [runWidth(R / 3, y), runWidth((2 * R) / 3, y), runWidth(R, y)];
+    if (a >= 0) emit(-a, y, 2 * a + 1, 0);
+    if (b >= 0 && a < 0) emit(-b, y, 2 * b + 1, 1);
+    else if (b > a) {
+      emit(-b, y, b - a, 1);
+      emit(a + 1, y, b - a, 1);
+    }
+    const inner = b >= 0 ? b : -1;
+    for (let x = -c; x <= c; x++) if (Math.abs(x) > inner && (x + y) % 2 === 0) emit(x, y, 1, 2);
+  }
+}
+
+/** Lamplight on a map's canvas about a pixel, `r` pixels round, warm at dusk. */
+export function glow(g: Ctx, at: Px, r: number): void {
+  const [x, y] = [Math.round(at.x), Math.round(at.y)];
+  g.fillStyle = LAMPLIGHT;
+  glowRuns(r, (dx, dy, w, band) => {
+    g.globalAlpha = GLOW[band] ?? 0;
+    g.fillRect(x + dx, y + dy, w, 1);
+  });
+  g.globalAlpha = 1;
+}
+
+/** Lamplight's colour. */
+export const LAMPLIGHT = GOLD[1];
+
 /** The small pictures, a letter a pixel: `k` ink, `w` cream, `y` gold, `Y` dark gold, `r` clay, `R` dark clay, `S` slate, `s` stone, `B` dark bark, `b` bark, `p` paper, `v` water, `.` nothing. */
 const SPRITES = {
   /** A town's hall on its square: a roof of clay, lit windows and a door. */
