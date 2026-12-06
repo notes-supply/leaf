@@ -29,15 +29,20 @@ export const landsHeld = (): number => HELD.size;
 /** Whether the page holds every record a kept yard names. */
 export const holdsLands = (text: string): boolean => landsNamed(text).every((id) => HELD.has(id));
 
-/** Fetches each record a kept yard names that the page does not hold; says whether it holds them all now. */
-async function fetchNamed(text: string): Promise<boolean> {
-  const asked = landsNamed(text).filter((id) => !HELD.has(id));
+/** Fetches each of these records that the page does not hold. */
+async function fetchIds(ids: readonly string[]): Promise<void> {
+  const asked = ids.filter((id) => !HELD.has(id));
   const bodies = await Promise.all(asked.map((id) => askText(landPath(id))));
   for (const [n, id] of asked.entries()) {
     const body = bodies[n];
     const land = body === undefined || body === null ? null : landFromRecord(body, id);
     if (land) HELD.set(id, land);
   }
+}
+
+/** Fetches each record a kept yard names that the page does not hold; says whether it holds them all now. */
+async function fetchNamed(text: string): Promise<boolean> {
+  await fetchIds(landsNamed(text));
   return holdsLands(text);
 }
 
@@ -55,6 +60,13 @@ export async function takeLands(text: string): Promise<{ readonly ids: readonly 
   const ids = landsNamed(text);
   for (const id of ids) TAKEN.set(id, (TAKEN.get(id) ?? 0) + 1);
   return { ids, whole: await fetchNamed(text) };
+}
+
+/** A free site's record (`stills/free.ts`): taken as a still's are, whether it came or not, and read; null where it did not come. */
+export async function takeLand(id: string): Promise<Land | null> {
+  TAKEN.set(id, (TAKEN.get(id) ?? 0) + 1);
+  await fetchIds([id]);
+  return HELD.get(id) ?? null;
 }
 
 /** Gives back records a still took: each let go once no still holds it, unless the page's own yard names it. */

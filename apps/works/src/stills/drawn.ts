@@ -5,7 +5,7 @@
  * own art (its redwoods and undergrowth), made a few trees at a time over the frames after it comes
  * (`neighbours.ts`), none drawn till then.
  */
-import type { Yard } from "@sequoia-leaf/factory";
+import type { Land, Yard } from "@sequoia-leaf/factory";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import type { Art } from "../art/index.ts";
@@ -32,27 +32,43 @@ export interface StillDrawn {
   readonly tag: string;
 }
 
-/** The stills to draw this frame. */
-const shown: { now: readonly StillDrawn[] } = { now: [] };
+/** A free site's land, as the scene draws it (`free.ts`, `bare.ts`): the land, its corner in the country, its own art, and the tag its ground is laid by. */
+export interface FreeDrawn {
+  readonly land: Land;
+  readonly at: Pt;
+  readonly art: LandArt;
+  readonly tag: string;
+}
+
+/** The stills and free sites' lands to draw this frame. */
+const shown: { now: readonly StillDrawn[]; frees: readonly FreeDrawn[] } = { now: [], frees: [] };
 
 /** The stills the scene draws this frame, round the view. */
 export const stillsShown = (): readonly StillDrawn[] => shown.now;
+
+/** The free sites' lands the scene draws this frame, round the view. */
+export const freesShown = (): readonly FreeDrawn[] => shown.frees;
 
 /**
  * The stills shown, as what is solid round you sees them (`figure/gate.ts`): each yard, its land's
  * corner in the page. The same list until the stills change or the page's origin moves (another yard
  * runs, `origin.ts`), when the corners are worked out again where they now lie on the page.
  */
-const solid: { for: readonly StillDrawn[]; at: Pt; beside: readonly Beside[] } = {
+const solid: { for: readonly StillDrawn[]; frees: readonly FreeDrawn[]; at: Pt; beside: readonly Beside[] } = {
   for: [],
+  frees: [],
   at: { x: Number.NaN, y: Number.NaN },
   beside: [],
 };
 export function stillsBeside(): readonly Beside[] {
   const at = origin();
-  if (solid.for === shown.now && solid.at.x === at.x && solid.at.y === at.y) return solid.beside;
-  const beside = shown.now.map((d) => ({ yard: d.yard, at: fromCountry(d.at.x, d.at.y) }));
-  Object.assign(solid, { for: shown.now, at, beside });
+  if (solid.for === shown.now && solid.frees === shown.frees && solid.at.x === at.x && solid.at.y === at.y)
+    return solid.beside;
+  const beside: Beside[] = [
+    ...shown.now.map((d) => ({ yard: d.yard, at: fromCountry(d.at.x, d.at.y) })),
+    ...shown.frees.map((d) => ({ land: d.land, at: fromCountry(d.at.x, d.at.y) })),
+  ];
+  Object.assign(solid, { for: shown.now, frees: shown.frees, at, beside });
   return beside;
 }
 
@@ -77,7 +93,8 @@ export function inSight(
 /** What the scene does as a still is let go (`scene.ts`'s `letStillGo`): what its frame made on the card goes with it. */
 export const stillHooks: { gone: (yard: Yard) => void } = { gone: () => {} };
 
-/** Says which stills the scene draws from this frame on. */
-export function showStills(now: readonly StillDrawn[]): void {
+/** Says which stills, and which free sites' lands, the scene draws from this frame on. */
+export function showStills(now: readonly StillDrawn[], frees: readonly FreeDrawn[] = []): void {
   shown.now = now;
+  shown.frees = frees;
 }
