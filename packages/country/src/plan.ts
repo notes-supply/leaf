@@ -5,6 +5,7 @@
  * (`apps/api/src/country`); the page fetches them (`apps/works/src/country.ts`).
  */
 import {
+  KEPT_KEYS,
   MAP_KINDS,
   mapKey,
   type Parcel,
@@ -59,12 +60,13 @@ export const townPart = (town: number): string => partKey({ town });
 /** A stretch's part (`stretch-2-5`): the second and frontier sites of a square of `STRETCH` tiles. */
 export const stretchPart = (i: number, j: number): string => partKey({ i, j });
 
-/** Every part of the seed's plan: the waters, the base, the maps, the towns' parts and the stretches' parts, row by row. */
+/** Every part of the seed's plan: the waters, the base, the maps, the towns' parts, the land kept round the capital (`land-<k>`) and the stretches' parts, row by row. */
 export const PARTS: readonly string[] = [
   WATERS,
   BASE,
   ...MAPS,
   ...Array.from({ length: TOWNS }, (_, town) => townPart(town)),
+  ...KEPT_KEYS,
   ...Array.from({ length: STRETCHES * STRETCHES }, (_, k) => stretchPart(k % STRETCHES, Math.floor(k / STRETCHES))),
 ];
 

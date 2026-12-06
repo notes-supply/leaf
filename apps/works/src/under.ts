@@ -46,6 +46,7 @@ export function drawUnder(px: number, about: Pt): void {
   const yard = toYard(about.x, about.y);
   const at = toCountry(yard.x, yard.y);
   const corner = { x: Math.round((at.x / 16) * px - about.x * dpr), y: Math.round((at.y / 16) * px - about.y * dpr) };
+  far.ownLand(S.world.land, layout(S.world).owned);
   far.under(g, { s: px, c: corner, w, h });
   // The yard's plan over it as the rung lays it, from 2 pixels a tile: so nothing changes as the rung is taken.
   if (px >= 2) {

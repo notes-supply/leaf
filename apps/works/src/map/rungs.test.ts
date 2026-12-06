@@ -208,16 +208,16 @@ describe("the land's blocks, given land workers", () => {
       },
       sketch: () => Promise.resolve(null),
     }));
-    // A sheet of 10 by 10 blocks round a view of the middle 2 by 2.
+    // A sheet of 10 by 10 blocks round a view of the middle 2 by 2, at 4 pixels a tile (a chunk a block).
     const sheet = { x0: 0, y0: 0, x1: 320, y1: 320 };
     const view = { x0: 128, y0: 128, x1: 191, y1: 191 };
-    expect(tiles.work(new Needed(view, [{ s: 2, box: sheet }]), 1000, () => performance.now())).toBe(false);
+    expect(tiles.work(new Needed(view, [{ s: 4, box: sheet }]), 1000, () => performance.now())).toBe(false);
     expect(asked.length).toBe(4);
     expect(asked.every((b) => b.x0 >= 128 && b.x0 < 192 && b.y0 >= 128 && b.y0 < 192)).toBe(true);
     for (const answer of answers) answer();
     await Promise.resolve();
-    expect(tiles.work(new Needed(view, [{ s: 2, box: sheet }]), 1000, () => performance.now())).toBe(true);
-    expect(tiles.blocks(2, view).length).toBe(4);
-    expect(tiles.making(2, view)).toBe(false);
+    expect(tiles.work(new Needed(view, [{ s: 4, box: sheet }]), 1000, () => performance.now())).toBe(true);
+    expect(tiles.blocks(4, view).length).toBe(4);
+    expect(tiles.making(4, view)).toBe(false);
   });
 });

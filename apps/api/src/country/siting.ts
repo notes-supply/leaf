@@ -2,7 +2,8 @@
  * What the serving thread asks the sites' thread (`site-thread.ts`, `site-work.ts`), and what it
  * hears back: an open town's home sites (`Homes`), which of them hold a yard (`Holding`), the
  * capital's second-kind sites that do (`Seconds`), a site's land as a record (`Land`), and a town's
- * home sites and a site's land as outposts (`OutpostSites`, `OutpostLand`). Each is
+ * home sites and a site's land as outposts (`OutpostSites`, `OutpostLand`), and a town's sites far out
+ * from their land records (`SiteMap`). Each is
  * answered, or says the part of the plan it needs that Leaf has not kept yet (`missing`). The thread
  * is told as it starts where parts are kept and the seed (`SitesStart`).
  */
@@ -64,6 +65,12 @@ export class Siting extends RpcGroup.make(
       }),
       Missing,
     ]),
+  }),
+  Rpc.make("SiteMap", {
+    payload: {
+      sites: Schema.Array(Schema.Struct({ x: Schema.Int, y: Schema.Int, id: Schema.String, text: Schema.String })),
+    },
+    success: Schema.Struct({ bytes: Schema.Uint8Array }),
   }),
   Rpc.make("Land", {
     payload: { site: Schema.Number, reached: Reached },

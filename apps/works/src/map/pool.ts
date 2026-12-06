@@ -12,12 +12,14 @@ import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { type PageWorker, startWorker } from "@sequoia-leaf/kit/worker.ts";
 
 import type { CountryRegion } from "../country.ts";
-import { TILE_BLOCK } from "./blockpaint.ts";
+import { blockTiles } from "./blockpaint.ts";
+import { CROSS_REACH } from "./crossings.ts";
+import type { FarSites } from "./sites.ts";
 import { SKETCH_BLOCK } from "./sketch.ts";
 import type { Makers } from "./tiles.ts";
 
 /** Jobs each worker may have in hand at once: enough that none sits idle between the page's frames, even slow ones. */
-const IN_HAND = 6;
+const IN_HAND = 8;
 /** Blocks along a side of a patch of land one worker keeps. */
 const PATCH = 4;
 
@@ -57,6 +59,8 @@ export class LandPool implements Makers {
   #next = 0;
   /** Jobs given and answered, for a review page. */
   readonly counts = { given: 0, came: 0, ms: 0 };
+  /** Every site's own land far out, held by the page alone: a job is sent the codes of its own block (`codesOf`). */
+  sites: FarSites | null = null;
 
   /** Started in `s` (let go with it) on the country's waters and base as Leaf sent them; null where no worker will start. */
   static start(s: Scope, waters: Uint8Array, base: Uint8Array): LandPool | null {
@@ -106,13 +110,32 @@ export class LandPool implements Makers {
   }
 
   #job(kind: "cells" | "sketch", x0: number, y0: number, grain: number): Promise<CanvasImageSource | null> {
-    const h = this.#workerFor(kind === "cells" ? TILE_BLOCK : SKETCH_BLOCK * grain, x0, y0);
+    const h = this.#workerFor(kind === "cells" ? blockTiles(grain) : SKETCH_BLOCK * grain, x0, y0);
     if (h === undefined) return Promise.resolve(null);
     const id = this.#next++;
     h.jobs.add(id);
     this.counts.given++;
-    h.worker.send([kind, id, x0, y0, grain]);
+    const codes = this.#codesOf(kind, x0, y0, grain);
+    h.worker.send([kind, id, x0, y0, grain, codes], codes === null ? [] : [codes[5].buffer]);
     return new Promise((done) => this.#waiting.set(id, done));
+  }
+
+  /** The sites' codes a block reads (`BoxSites`): its tiles with its rim and its crossings' reach, or its texels' middles; null where no site lies there. */
+  #codesOf(
+    kind: "cells" | "sketch",
+    x0: number,
+    y0: number,
+    grain: number,
+  ): [number, number, number, number, number, Uint8Array<ArrayBuffer>] | null {
+    const sites = this.sites;
+    if (sites === null) return null;
+    const r = CROSS_REACH + 1;
+    const [bx, by, step, w, h] =
+      kind === "cells"
+        ? [x0 - r, y0 - r, 1, blockTiles(grain) + 2 * r, blockTiles(grain) + 2 * r]
+        : [x0, y0, grain, SKETCH_BLOCK, SKETCH_BLOCK];
+    const codes = sites.codesIn(bx, by, step, w, h);
+    return codes === null ? null : [bx, by, step, w, h, new Uint8Array(codes)];
   }
 
   /** The worker of the patch a block (`span` tiles a side, its corner at `x0`, `y0`) lies in, unless its hands are full: then the one with the fewest. */
