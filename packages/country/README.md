@@ -7,23 +7,24 @@ the country's plan, and a site's land (`siteLand`, section 6).
 
 ## What to read for which work
 
-| To work on                                                           | Read                                           |
-| -------------------------------------------------------------------- | ---------------------------------------------- |
-| the seed, the game the land is made under, which towns are open      | `src/plan.ts`                                  |
-| the name of every part of the plan, where a page fetches a part      | `src/plan.ts` (`PARTS`, `isPart`, `partPath`)  |
-| how Leaf works the parts out, keeps them and serves them             | `apps/api/src/country/` (its module headers)   |
-| how the page fetches them and opens the region                       | `apps/works/src/country.ts`                    |
-| the parts themselves, as bytes                                       | `packages/land/README.md`, "The plan's parts"  |
-| a site's land, whole: what it is made of and in what order           | `src/site.ts`, then the rest below             |
-| what a land is made under: the home rule, its version, what may vary | `src/rule.ts`                                  |
-| what of the seed's land a site's land is made from                   | `src/ground.ts`                                |
-| the guild land at a home's heart; whether a site holds a yard        | `src/stamp.ts`; the stream run on, `stream.ts` |
-| how natural plots are grown, joined and halved                       | `src/grow.ts`                                  |
-| their rings, prices, steps and clearings                             | `src/rings.ts`                                 |
-| what lies in them: deposits, drifts, redwoods                        | `src/deposits.ts`                              |
-| their names and lines of why                                         | `src/names.ts`                                 |
-| what every land must be, as checks                                   | `test/checks.ts`                               |
-| the sheet of sites a rule is judged by                               | `tools/sites.ts`, `tools/draw.ts`              |
+| To work on                                                            | Read                                           |
+| --------------------------------------------------------------------- | ---------------------------------------------- |
+| the seed, the game the land is made under, which towns are open       | `src/plan.ts`                                  |
+| the name of every part of the plan, where a page fetches a part       | `src/plan.ts` (`PARTS`, `isPart`, `partPath`)  |
+| how Leaf works the parts out, keeps them and serves them              | `apps/api/src/country/` (its module headers)   |
+| how the page fetches them and opens the region                        | `apps/works/src/country.ts`                    |
+| the parts themselves, as bytes                                        | `packages/land/README.md`, "The plan's parts"  |
+| a site's land, whole: what it is made of and in what order            | `src/site.ts`, then the rest below             |
+| what a land is made under: the home rule, its version, what may vary  | `src/rule.ts`                                  |
+| what of the seed's land a site's land is made from                    | `src/ground.ts`                                |
+| the guild land at a home's heart; whether a site holds a yard         | `src/stamp.ts`; the stream run on, `stream.ts` |
+| how natural plots are grown, joined and halved                        | `src/grow.ts`                                  |
+| their rings, prices, steps and clearings                              | `src/rings.ts`                                 |
+| what each plot is for: its main thing, its lesser, or room; districts | `src/districts.ts`                             |
+| what lies in them: deposits, drifts, redwoods                         | `src/deposits.ts`                              |
+| their names and lines of why                                          | `src/names.ts`                                 |
+| what every land must be, as checks                                    | `test/checks.ts`                               |
+| the sheet of sites a rule is judged by                                | `tools/sites.ts`, `tools/draw.ts`              |
 
 ## Commands
 
@@ -83,24 +84,33 @@ In order (`src/site.ts`):
 4. **Rings, prices, steps, clearings** (`rings.ts`): a natural plot's ring is one past the stamp's last
    plus its distance in plots from the stamp. Each ring's plots, the nearest the depot first, take the
    prices and clearings of the guild land's ring of that number, cheapest first (past the fourth, the
-   fourth's dearest), and that ring's step (5, then 6 from the fourth). No clearing asks for goods made
-   of the salvage or star crystal that lies in the plot: such a plot takes the ring's clearing nearest
-   in price that does not.
-5. **What lies in them** (`deposits.ts`): the seed's clay, stone and sand stay; a redwood for each 125
-   tiles of wood on a plot; a wood's floor is deadfall in drifts. Then beds, ring by ring, until each
-   ring holds what the guild land's ring of its number holds of each of the nine things (past the
-   fourth, as much for its size as the fourth), each where the land suggests: ore and stone high, sand
-   and clay by water and low, tar low and wet, resin and deadfall in woods, salvage and star crystal on
-   open ground. A ring takes beds on at most 40% of its tiles; what it cannot take goes to the next ring
-   out, and from the last back in, so the home holds its share whatever its rings' sizes.
-6. **Names** (`names.ts`): each natural plot is named for what it is for and what it is like ("The
+   fourth's dearest), and that ring's step (5, then 6 from the fourth). Those are for 192 tiles: a
+   natural plot's price and each good of its clearing are as many times as many as its tiles are 192,
+   to two figures (`roundly`), never under the guild plot's own. No clearing asks for goods made of the
+   salvage or star crystal that lies in the plot: such a plot takes the ring's clearing nearest in
+   price that does not. The rise counts the tiles a yard owns in 192 too (`packages/factory`,
+   `risingOwned`).
+5. **What each plot is for** (`districts.ts`): one main thing, at most one lesser, or nothing to dig
+   (sold for room, a bank or a wood). Ore and stone go to the home's high side, clay, sand and tar to
+   its low, wet side and the water, resin to its woods, each thing's plots together, and salvage and
+   star crystal to one or two places far out; a noise of the site's own tips each choice. What a home
+   is owed (each ring the guild land's ring of that number, past the fourth as much for its size as the
+   fourth) is shared by zone: step 5's plots hold the second and third rings' things but star crystal
+   and the third ring's salvage, step 6's the rest.
+6. **What lies in them** (`deposits.ts`): the seed's clay, stone and sand stay (nothing on the stream);
+   a redwood for each 125 tiles of wood on a plot; a wood's floor is deadfall in drifts. Then each
+   plot's main thing in one to three large beds and its lesser in one, round the tiles that suit them,
+   clear of every other thing but drifts; what no plot had room for is given round again, zone by zone
+   and then over the home.
+7. **Names** (`names.ts`): each natural plot is named for what it is for and what it is like ("The
    Seeps", "Iron Knoll", "Long Meadow"), never numbered, no two alike and none a guild plot's; its why
-   says what lies in it, its woods, its bank, its room, in short sentences.
+   is the one reason to buy it, as the guild land's say it.
 
 The seed's grounds become the Works' so: grass, marsh and bare rock are clear ground (marsh draws tar,
 bare rock ore and stone); trees are woods (drifts of deadfall, redwoods); clay, stone and sand lie as
 they are; water is the stream and shallows a ford; rock faces and roads are never in an outline.
 
 Measured on the 596 home sites of the capital and towns 24 and 39 (`test/site.pins.ts`): every land
-sound by every check; a land in about 120 ms (median), 550 ms at most; at most 69 plots on a land;
-natural plots of 130 to 875 tiles.
+sound by every check; a land in about 140 ms (median), 880 ms at most; at most 69 plots on a land;
+natural plots of 130 to 875 tiles; in the median home a third of the natural plots have nothing to dig;
+salvage and star crystal in one place (two at most), each other thing in two at most in the median home.

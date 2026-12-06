@@ -10,18 +10,32 @@ import { describe, expect, test } from "bun:test";
 import { landOf } from "@sequoia-leaf/factory";
 import { keptRegion, keptTown } from "@sequoia-leaf/land/cache";
 
-import { COUNTRY_SEED, GUILD_RINGS, homeRule, landParts, siteGround, stampOn, STARTER } from "../src/index.ts";
-import { clearingFaults, depositFaults, owedOf, ringsOf, shapeFaults, siteFaults, stampFaults } from "./checks.ts";
+import { COUNTRY_SEED, DEPOSITS, homeRule, landParts, siteGround, stampOn, STARTER } from "../src/index.ts";
+import {
+  clearingFaults,
+  depositFaults,
+  placesOf,
+  shapeFaults,
+  siteFaults,
+  stampFaults,
+  stepFaults,
+  thingsIn,
+} from "./checks.ts";
 
 const TOWNS = [0, 24, 39];
+const median = (v: readonly number[]): number => v.toSorted((a, b) => a - b)[v.length >> 1] ?? 0;
+/** A share of some homes' shares, at a place among them (0 the least, 0.5 the median), as a percentage. */
+const share = (v: readonly number[], at: number): string =>
+  `${Math.round(100 * (v.toSorted((a, b) => a - b)[Math.floor(at * (v.length - 1))] ?? 0))}%`;
 const REGION = keptRegion(STARTER, COUNTRY_SEED, undefined, true);
 
 describe("every home site of the capital and towns 24 and 39", () => {
   test("holds the homestead, and its land is sound: the factory makes it, and it passes every check", async () => {
     const faults: string[] = [];
     const times: { ms: number; area: number }[] = [];
-    const least = GUILD_RINGS.map(() => Infinity);
-    const short = GUILD_RINGS.map(() => 0);
+    const rooms: number[] = [];
+    const places: Record<string, number[]> = {};
+    let crowded = 0;
     let [plots, smallest, largestPlot, sites] = [0, Infinity, 0, 0];
     for (const town of TOWNS)
       for (const { parcel: site } of keptTown(STARTER, REGION, town).cuts) {
@@ -38,16 +52,14 @@ describe("every home site of the capital and towns 24 and 39", () => {
           ...stampFaults(land),
           ...clearingFaults(land),
           ...depositFaults(land, 1),
+          ...stepFaults(land, 1),
           ...siteFaults(land, g),
         ];
         faults.push(...found.map((f) => `town ${town}, site ${site.n}: ${f}`));
-        const { holds } = ringsOf(land);
-        const owed = owedOf(land, 1);
-        GUILD_RINGS.forEach((_, ring) => {
-          const shares = (owed[ring] ?? []).map((v, k) => (v === 0 ? Infinity : (holds[ring]?.[k] ?? 0) / v));
-          least[ring] = Math.min(least[ring] ?? Infinity, ...shares);
-          if (shares.some((v) => v < 1)) short[ring] = (short[ring] ?? 0) + 1;
-        });
+        const things = [...thingsIn(land).values()];
+        rooms.push(things.filter((t) => t.size === 0).length / things.length);
+        crowded += things.filter((t) => t.size > 2).length;
+        for (const d of DEPOSITS) (places[d] ??= []).push(placesOf(land, d));
         plots = Math.max(plots, land.plots.length);
         const natural = land.plots.filter((p) => p.ring >= 2).map((p) => p.tiles);
         [smallest, largestPlot] = [Math.min(smallest, ...natural), Math.max(largestPlot, ...natural)];
@@ -59,8 +71,9 @@ describe("every home site of the capital and towns 24 and 39", () => {
       `${sites} sites: at most ${plots} plots, natural plots of ${smallest} to ${largestPlot} tiles; ` +
         `a site's land in ${ms[ms.length >> 1]?.toFixed(0)} ms (median), ${ms.at(-1)?.toFixed(0)} ms at most, ` +
         `the largest site (${largest.area} tiles) ${largest.ms.toFixed(0)} ms; ` +
-        `each ring's least share of the guild ring's, of any thing: ${least.map((v) => (v === Infinity ? "-" : v.toFixed(2))).join(", ")}; ` +
-        `sites with a ring short of some thing, by ring: ${short.join(", ")}`,
+        `of a home's natural plots, those with nothing but deadfall to dig ${share(rooms, 0.5)} (the median home), ${share(rooms, 0)} at the least; ` +
+        `plots holding more than two things besides deadfall ${crowded}; places of each thing in a home, the median and most: ` +
+        DEPOSITS.map((d) => `${d} ${median(places[d] ?? [])}/${Math.max(...(places[d] ?? [0]))}`).join(", "),
     );
     if (process.env.FAULTS) await Bun.write(process.env.FAULTS, faults.join("\n"));
     expect(faults).toEqual([]);

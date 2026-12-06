@@ -215,31 +215,45 @@ How a home's land is made:
    suit a factory's belts. A plot with nowhere 7 tiles across (a strip between the stamp and the
    outline) joins its neighbour. Every plot is in one piece.
 4. **Rings and prices.** A natural plot's ring is one more than the stamp's last ring, plus its
-   distance in plots from the stamp. All natural plots rise in price as the guild land's outer
-   plots do today (8% for each owned). The natural plots of a ring, nearest the depot first, take the
+   distance in plots from the stamp. The natural plots of a ring, nearest the depot first, take the
    base prices and clearings of the guild land's plots of that ring in order of price, repeating
-   the dearest when the ring has more. Rings past the fourth take the fourth's dearest. A plot whose
-   clearing would ask for goods made of the salvage or star crystal lying in it takes the ring's
-   clearing nearest in price that does not.
-5. **Deposits.** The stamp brings its own. On natural plots the seed's clay, stone and sand stay,
-   woods have deadfall in drifts over part of their floor, and the rule lays beds of each of the nine
-   things where the land suggests them (ore and stone high, sand and clay by water and low, tar low
-   and wet, resin and deadfall in woods, salvage and star crystal on open ground) so that each ring of
-   a home holds what the guild land's ring of that number holds of each, and rings past the fourth
-   as much for their size as the fourth. A ring takes beds on at most 40% of its tiles: what a small
-   ring cannot take goes to the next ring out, and what the last cannot, back in, so a home holds its
-   share whatever its rings' sizes. Natural rings are smaller than the guild land's (a fourth ring is
-   about 3,400 tiles against 6,144), so most hold their ring's share, but of the 596 home sites of the
-   capital and towns 24 and 39, 1 is short in its second ring, 34 in their third and 139 in their
-   fourth, each made up further out. Most of a home's salvage lies in its fourth ring and past it.
-   Redwoods stand in woods, one for each 125 tiles of wood.
+   the dearest when the ring has more. Rings past the fourth take the fourth's dearest. Those are a
+   guild plot's, for 192 tiles, and **everything about a plot goes by its area**: a natural plot's
+   base price, and each good its clearing asks for, are as many times the guild plot's as its tiles
+   are 192, to two figures (73,000 Coins; 1,300 lanterns) and never under the guild plot's own. A
+   plot whose clearing would ask for goods made of the salvage or star crystal lying in it takes the
+   ring's clearing nearest in price that does not. All natural plots rise in price as the guild land's
+   outer plots do, and the rise counts area too (section 7.2): every 192 tiles of rising land a yard
+   owns, rounded down, make the rest 8% dearer. So land in the country costs what the guild land costs
+   for its size. A whole home is dear to buy out: a home of 24,000 tiles counts as some 125 guild plots
+   toward the rise, and its last plots cost thousands of times their base.
+5. **Deposits: districts.** The stamp brings its own. On natural plots the seed's clay, stone and
+   sand stay, woods have deadfall in drifts over part of their floor, and redwoods stand in woods, one
+   for each 125 tiles of wood. Then each natural plot is given a role: one main thing, at most one
+   lesser thing beside it, or nothing to dig at all, when it is sold for its room, its bank or its
+   wood (deadfall may lie in any plot's wood, and as a drift on open ground where a home has too
+   little wood). Things go by the home's own shape and height: ore and stone on its high side, clay,
+   sand and tar on its low and wet side and by the water, resin in its woods; a thing's plots lie
+   together; a noise of the site's own tips each choice, so no two homes are alike; and the rare
+   things lie in one or two places far out. A plot's main thing lies in one to three large beds, on
+   at most 40% of it. What a home holds of each thing is what its rings are owed (the guild land's
+   ring of that number, rings past the fourth as much for their size as the fourth), shared by zone,
+   not by ring: the plots of step 5 (rings 2 and 3) hold the guild land's second and third rings'
+   things but star crystal, which no yard needs before the fourth ring opens, and the third ring's
+   salvage (the second ring's is enough to start tier 5 on, as The Old Workings is); the plots of step
+   6 hold the rest. On the 596 home sites of the capital and towns 24 and 39, every home holds its
+   share of each thing, and its step 5 the salvage and tar a yard needs before step 6; in the median
+   home a third of its natural plots have nothing to dig (the capital's least 4%; a hill town's
+   median 14%, where the seed's own stone lies everywhere); salvage and star crystal lie in one place,
+   two at most, and the rest in two at most in the median home, on their side of it.
 6. **The step that opens a plot** is a number: 0 the yard plot, 1 Long Meadow, 2 Clay Bank, Stream
    Bend and Old Quarry, 3 Resin Grove, 4 Windfall Hollow, Far Seam and Millpond, 5 the second and
    third rings (tier 4's commission), 6 the fourth ring and everything beyond (tier 6's). Goals
    open a step, not named plots.
 7. **Names.** A natural plot is named for what it is for and what it is like ("The Seeps", "Iron
    Knoll", "Long Meadow"), never numbered, no two on a land alike and none a guild plot's name; its
-   why line says what lies in it, its woods, its bank and its room.
+   why line says the one reason to buy it, as the guild land's do ("A rich seam of ore up on the high
+   ground, and a little stone."; "A long bank on the stream, for waterwheels.").
 
 Outposts and estates use the same function with other rules (section 10). A rule carries what
 differs: its stamp, a plot's size, and how many times the guild land's rings' deposits each thing is
@@ -274,6 +288,13 @@ Everything that reads a level against a step or the most asks for the plot's own
 Redwoods clear 20 each on a plot of any size. On a plot of 192 tiles every number is today's, so no
 yard on the guild land changes; the staged yards on bare one-plot test lands (`townlight`,
 `roadbed`) do, and their goldens were written again.
+
+**7.2b The rise by area.** Where the rise counts the rising plots a yard owns, it counts their
+tiles in 192, rounded down (`risingOwned`, `RISE.tiles`). On the guild land every plot has 192 tiles,
+so nothing changes there (`review/against.ts origin/main` over the 45 production yards and the 56 of
+the repository: 0 differences). A plot's card says "Each plot you buy raises the price of the rest by
+8%." on a land whose rising plots all have 192 tiles, and "Each 192 tiles of land you buy raise the
+price of the rest by 8%." on any other (`riseLine`). Built with C1's second pass.
 
 **7.3 The board reads the yard's own land.** Dropped from the plan: the board goes on asking for
 what can be made from what lies in the plots a yard owns on its own land (`makeable`), as it always

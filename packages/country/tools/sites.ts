@@ -15,7 +15,18 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-import { goodsText, item, LAND, type Land, landOf, NONE } from "@sequoia-leaf/factory";
+import {
+  goodsText,
+  item,
+  LAND,
+  type Land,
+  landOf,
+  NONE,
+  type Plot,
+  plotPrice,
+  RISE,
+  rises,
+} from "@sequoia-leaf/factory";
 import type { Parcel } from "@sequoia-leaf/land";
 import { keptRegion, keptTown } from "@sequoia-leaf/land/cache";
 
@@ -106,6 +117,23 @@ function chosen(region: ReturnType<typeof keptRegion>, homes: readonly Parcel[])
   return out;
 }
 
+/** What every plot of a land out to a ring costs a yard that buys them all, those that rise the cheapest first, each at its price then (`plotPrice`). */
+function toBuyAll(land: Land, ring = Infinity): number {
+  const owned: Plot[] = [];
+  let coins = 0;
+  for (const p of land.plots
+    .filter((q) => q.ring <= ring)
+    .toSorted((a, b) => Number(rises(a)) - Number(rises(b)) || a.price - b.price || a.plot - b.plot)) {
+    coins += plotPrice({ land, plots: owned }, p.plot);
+    owned.push(p.plot);
+  }
+  return coins;
+}
+
+/** A land's tiles on plots out to a ring. */
+const tilesTo = (land: Land, ring = Infinity): number =>
+  land.plots.reduce((sum, p) => sum + (p.ring <= ring ? p.tiles : 0), 0);
+
 /** "1,234". */
 const n = (v: number): string => v.toLocaleString("en-US");
 
@@ -127,7 +155,9 @@ function text(site: Parcel, land: Land, why: string, ms: number, reached: readon
   const lines = [
     `Site ${site.n}: ${site.w} by ${site.h} tiles, ${n(site.area)} in its outline. On the sheet as ${why}.`,
     `A yard that has reached ${reached.length === 0 ? "the homestead alone" : reached.length === LAND.plots.length ? "every plot of the guild land" : reached.join(", ")}. Made in ${ms.toFixed(0)} ms.`,
-    `${land.plots.length} plots. Name, tiles, ring, step, price, clearing, what lies in it; then why.`,
+    `${land.plots.length} plots. Name, tiles, ring, step, price (and what 192 tiles of it cost), clearing, what lies in it; then why.`,
+    `To buy every plot, the cheapest first: ${n(toBuyAll(land))} Coins for ${n(tilesTo(land))} tiles; the guild land ${n(toBuyAll(LAND))} for ${n(tilesTo(LAND))}.`,
+    `To buy every plot out to the fourth ring: ${n(toBuyAll(land, 4))} Coins for ${n(tilesTo(land, 4))} tiles; the guild land ends at its fourth ring.`,
     "",
   ];
   const lies = land.plots.map(() => new Map<string, number>());
@@ -139,8 +169,9 @@ function text(site: Parcel, land: Land, why: string, ms: number, reached: readon
     const what = [...(lies[p.plot] ?? [])].map(([d, c]) => `${d} ${c}`).join(", ") || "nothing";
     const trees = land.trees.filter((t) => land.plot[t[0] ?? 0] === p.plot).length;
     const clearing = p.clearing ? goodsText(p.clearing) : "none";
+    const per = Math.round((p.price * RISE.tiles) / p.tiles);
     lines.push(
-      `${p.name.padEnd(24)} ${String(p.tiles).padStart(4)}  ring ${p.ring}  step ${p.step}  ${n(p.price).padStart(9)}  ${clearing}  | ${what}${trees > 0 ? `, ${trees} ${trees === 1 ? "redwood" : "redwoods"}` : ""}`,
+      `${p.name.padEnd(24)} ${String(p.tiles).padStart(4)}  ring ${p.ring}  step ${p.step}  ${n(p.price).padStart(9)} (${n(per)} for 192)  ${clearing}  | ${what}${trees > 0 ? `, ${trees} ${trees === 1 ? "redwood" : "redwoods"}` : ""}`,
     );
     lines.push(`${"".padEnd(26)}${p.why}`);
   }

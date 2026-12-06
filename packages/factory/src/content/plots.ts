@@ -43,12 +43,13 @@ export const PLOT_W = 16;
 export const PLOT_H = 12;
 
 /**
- * Land past the first ring is dear, and dearer with each plot of it bought: every plot of ring `from`
- * or further a yard owns makes every such plot it has yet to buy `percent` per cent dearer, in whole
- * thousands of Coins (`plotPrice`, in `land.ts`). Plots nearer keep their own price and count for
- * nothing.
+ * Land past the first ring is dear, and dearer with each plot of it bought: every `tiles` tiles of the
+ * plots of ring `from` or further a yard owns (rounded down) make every such plot it has yet to buy
+ * `percent` per cent dearer, in whole thousands of Coins (`plotPrice`, in `land.ts`). A plot of the
+ * guild land has `tiles` tiles, so there each one bought counts once; a larger plot of another land
+ * counts for its size. Plots nearer keep their own price and count for nothing.
  */
-export const RISE = { from: 2, percent: 8 } as const;
+export const RISE = { from: 2, percent: 8, tiles: PLOT_W * PLOT_H } as const;
 
 export interface PlotInfo {
   /** What it is called where a yard is kept and on the wire: unique on the land. */

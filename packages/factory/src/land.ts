@@ -361,13 +361,20 @@ export const risen = (base: number, n: number): number => Math.floor((base * ris
 export const rises = (p: Plotted): boolean => p.ring >= RISE.from;
 
 /**
+ * How many plots that rise a yard owns, as the rise counts them: their tiles in `RISE.tiles`, rounded
+ * down. On the guild land, where every plot has that many, it is how many it owns.
+ */
+export function risingOwned(y: { readonly land: Land; readonly plots: readonly Plot[] }): number {
+  const tiles = y.land.plots.reduce((sum, q) => sum + (rises(q) && y.plots.includes(q.plot) ? q.tiles : 0), 0);
+  return Math.floor(tiles / RISE.tiles);
+}
+
+/**
  * What a plot costs a yard that owns `plots`: its base price, or for a plot that rises, `risen` by
- * every plot that rises the yard owns. Nothing for a plot the land does not have.
+ * the land that rises the yard owns (`risingOwned`). Nothing for a plot the land does not have.
  */
 export function plotPrice(y: { readonly land: Land; readonly plots: readonly Plot[] }, id: Plot): number {
   const p = y.land.plots[id];
   if (!p) return 0;
-  if (!rises(p)) return p.price;
-  const owned = y.land.plots.filter((q) => rises(q) && y.plots.includes(q.plot)).length;
-  return risen(p.price, owned);
+  return rises(p) ? risen(p.price, risingOwned(y)) : p.price;
 }

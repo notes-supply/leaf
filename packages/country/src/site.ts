@@ -65,7 +65,7 @@ export function landParts(g: SiteGround, rule: SiteRule): LandParts {
   const laid = layDeposits(g, { of: grown.of, rings }, on, rule.deposits, salt);
   const facts = factsOf(g, grown.of, laid, on.water, guild.depot, rule.plots.about);
   const priced = pricesOf(
-    facts.map((f, p) => ({ ring: rings[p] ?? 0, far: f.dx ** 2 + f.dy ** 2, holds: holding(f.laid) })),
+    facts.map((f, p) => ({ ring: rings[p] ?? 0, tiles: f.tiles, far: f.dx ** 2 + f.dy ** 2, holds: holding(f.laid) })),
   );
   const order = facts
     .map((_, p) => p)

@@ -175,11 +175,32 @@ export function depositFaults(land: Land, stampRing: number): string[] {
   return faults;
 }
 
-/** Every tile outside the outline on no plot, its water as the seed's; every natural plot named for what it is, never numbered, as no other plot. */
+/** Of some rows by ring, a thing's total over some rings. */
+const sum = (rows: readonly (readonly number[] | undefined)[], d: number, rings: readonly number[]): number =>
+  rings.reduce((total, ring) => total + (rows[ring]?.[d] ?? 0), 0);
+
+/**
+ * What a yard needs before the fourth ring opens lies in the natural plots that open at step 5: the
+ * guild land's second ring's salvage (tier 5 is begun on it) and the second and third rings' tar (tier
+ * 6's goods are made of it), as much as the natural rings there are owed (`owedOf`).
+ */
+export function stepFaults(land: Land, stampRing: number): string[] {
+  const { holds } = ringsOf(land);
+  const owed = owedOf(land, stampRing);
+  const [salvage, tar] = [DEPOSITS.indexOf("salvage"), DEPOSITS.indexOf("tar")];
+  const faults: string[] = [];
+  if (sum(holds, salvage, [2, 3]) < sum(owed, salvage, [2]))
+    faults.push(`step 5 holds ${sum(holds, salvage, [2, 3])} salvage`);
+  if (sum(holds, tar, [2, 3]) < sum(owed, tar, [2, 3])) faults.push(`step 5 holds ${sum(holds, tar, [2, 3])} tar`);
+  return faults;
+}
+
+/** Every tile outside the outline on no plot, its water as the seed's; nothing lying on water; every natural plot named for what it is, never numbered, as no other plot. */
 export function siteFaults(land: Land, g: SiteGround): string[] {
   const faults: string[] = [];
   g.inside.forEach((v, i) => {
     if (v !== 1 && land.plot[i] !== NONE) faults.push(`tile ${i} outside the outline is on a plot`);
+    if (land.water[i] === 1 && land.deposit[i] !== NONE) faults.push(`tile ${i} is water with something lying on it`);
   });
   const names = new Set<string>();
   for (const p of land.plots) {
@@ -191,4 +212,39 @@ export function siteFaults(land: Land, g: SiteGround): string[] {
     if (p.why.length === 0) faults.push(`${p.id} says nothing of why`);
   }
   return faults;
+}
+
+/** The things besides deadfall that lie in each natural plot (not the guild land's), by plot: a set of deposit numbers. */
+export function thingsIn(land: Land): Map<number, Set<number>> {
+  const out = new Map<number, Set<number>>(land.plots.filter((p) => !GUILD.has(p.id)).map((p) => [p.plot, new Set()]));
+  land.deposit.forEach((d, i) => {
+    if (d !== NONE && d !== item("deadfall")) out.get(land.plot[i] ?? NONE)?.add(d);
+  });
+  return out;
+}
+
+/** How many places a thing lies in on a land's natural plots: pieces of plots that touch, each holding 12 tiles of it or more. */
+export function placesOf(land: Land, d: string): number {
+  const n = DEPOSITS.find((name) => name === d);
+  const counts = new Map<number, number>();
+  land.deposit.forEach((v, i) => {
+    if (n !== undefined && v === item(n) && !GUILD.has(land.plots[land.plot[i] ?? NONE]?.id ?? "yard"))
+      counts.set(land.plot[i] ?? NONE, (counts.get(land.plot[i] ?? NONE) ?? 0) + 1);
+  });
+  const holds = new Set([...counts].flatMap(([p, c]) => (c >= 12 ? [p] : [])));
+  const seen = new Set<number>();
+  let places = 0;
+  for (const start of holds) {
+    if (seen.has(start)) continue;
+    places++;
+    const todo = [start];
+    seen.add(start);
+    for (let p = todo.pop(); p !== undefined; p = todo.pop())
+      for (const q of land.touch[p] ?? [])
+        if (holds.has(q) && !seen.has(q)) {
+          seen.add(q);
+          todo.push(q);
+        }
+  }
+  return places;
 }

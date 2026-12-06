@@ -1,7 +1,7 @@
 /**
  * A natural plot's name, id and line of why (`docs/COUNTRY.md`, section 6), made from what the plot
- * is: what it is for first (`characterOf`: the thing that lies in it most, else its woods, its bank or
- * its open ground), then what it is like (long, broad or little; high or low) and where it lies from
+ * is: what it is for first (`characterOf`: its main thing, else its wood, its bank or its open
+ * ground), then what it is like (long, broad or little; high or low) and where it lies from
  * the yard. Names read as the guild land's do ("Long Meadow", "Iron Knoll", "The Seeps") and are
  * never numbered: a name taken already, on this land or anywhere on the guild land, gives way to the
  * next. Which of a character's words a plot tries first is the site's own (`salt`), so two homes side
@@ -12,7 +12,7 @@ import { hashU } from "@sequoia-leaf/core/plane.ts";
 import { LAND, PLOT_ID, type PlotParts } from "@sequoia-leaf/factory";
 
 import type { Laid } from "./deposits.ts";
-import { type DepositName, DEPOSITS } from "./rule.ts";
+import type { DepositName } from "./rule.ts";
 
 /** What a plot is for, as its name says. */
 type Character = DepositName | "wood" | "bank" | "open";
@@ -65,22 +65,15 @@ export interface Facts {
   readonly dy: number;
 }
 
-/** How much a thing that lies in a plot counts for what the plot is for: star crystal and salvage, scarce, for more; deadfall for less. */
-const weightOf = (f: Facts, d: DepositName): number =>
-  f.laid.tiles[d] * (d === "crystal" ? 6 : d === "salvage" ? 2 : d === "deadfall" ? 0.5 : 1);
-
-/** The things that lie in a plot, what it is for first. */
-const thingsOf = (f: Facts): DepositName[] =>
-  DEPOSITS.filter((d) => f.laid.tiles[d] > 0).toSorted((a, b) => weightOf(f, b) - weightOf(f, a));
-
-/** The thing that lies in a plot most for what it counts (`weightOf`), else its woods, its bank or its open ground. */
+/** What a plot is for: its main thing; with none, its wood, its bank or its open ground. */
 function characterOf(f: Facts): Character {
-  const first = thingsOf(f)[0] ?? "deadfall";
-  const weight = (d: DepositName): number => weightOf(f, d);
-  if (f.woods >= 0.4 && first !== "resin" && first !== "crystal" && first !== "salvage") return "wood";
-  if (weight(first) >= 10) return first;
+  if (f.laid.main !== null) return f.laid.main;
+  if (f.woods >= WOODED) return "wood";
   return f.bank ? "bank" : "open";
 }
+
+/** How much of a plot is wood for it to be sold as a wood. */
+const WOODED = 0.4;
 
 /** The words that go before a place for what a plot is like and where it lies, the likest first. */
 function likeOf(f: Facts): string[] {
@@ -133,42 +126,126 @@ export class Namer {
     const name = namesFor(f, salt).find((n) => !this.#taken.has(n.toLowerCase()) && !this.#taken.has(idOf(n)));
     if (name === undefined || !PLOT_ID.test(idOf(name))) throw new Error("No name is left for a plot.");
     this.#taken.add(name.toLowerCase()).add(idOf(name));
-    return { id: idOf(name), name, why: whyOf(f) };
+    return { id: idOf(name), name, why: whyOf(f, salt) };
   }
 }
 
 /** A count of a thing: "1 redwood", "3 redwoods". */
 const many = (n: number, one: string, more: string): string => `${whole(n)} ${n === 1 ? one : more}`;
 
-/** A plot's line of why: what lies in it, its woods, its bank, its room. Short sentences, numbers as numbers. */
-export function whyOf(f: Facts): string {
-  const said: string[] = [];
-  const things = thingsOf(f).filter((d) => !(d === "deadfall" && f.woods >= 0.4));
-  const [first, ...rest] = things;
-  if (f.woods >= 0.4)
-    said.push(
-      f.laid.redwoods > 0
-        ? `Woods, with deadfall and ${many(f.laid.redwoods, "redwood", "redwoods")}.`
-        : "Woods, with deadfall.",
-    );
-  if (first !== undefined) {
-    const beds = f.laid.beds[first];
-    const thing = SAID[first];
-    const head = beds > 1 ? `${thing[0]?.toUpperCase()}${thing.slice(1)} in ${whole(beds)} beds` : `A bed of ${thing}`;
-    said.push(`${head}${(first === "ore" || first === "stone") && f.high >= 0.6 ? ", on high ground" : ""}.`);
-  }
-  if (f.bank) said.push("A bank for waterwheels.");
-  const lying = DEPOSITS.reduce((sum, d) => sum + f.laid.tiles[d], 0);
-  if (f.woods < 0.4 && lying < f.tiles * 0.08) said.push("Open ground: room to build.");
-  const some = rest.filter((d) => f.laid.tiles[d] >= 12).map((d) => SAID[d]);
-  const little = rest.filter((d) => f.laid.tiles[d] < 12).map((d) => SAID[d]);
-  if (some.length > 0) said.push(`Some ${listed(some)}.`);
-  if (little.length > 0) said.push(`A little ${listed(little)}.`);
-  return said.slice(0, 3).join(" ");
+/** The reason to buy a plot for its main thing, a few ways each, by where it lies: high, low, by the water, or anywhere. */
+const FOR: Readonly<
+  Record<
+    DepositName,
+    {
+      readonly high?: readonly string[];
+      readonly low?: readonly string[];
+      readonly bank?: readonly string[];
+      readonly any: readonly string[];
+    }
+  >
+> = {
+  ore: {
+    high: [
+      "A rich seam of ore up on the high ground",
+      "Ore in big beds along the rise",
+      "Ore near the top of the rise",
+    ],
+    any: ["A rich seam of ore", "Ore in big beds", "Good ore, in big beds"],
+  },
+  stone: {
+    high: [
+      "Stone in heaps on the high ground",
+      "Stone all down the slope",
+      "Stone breaking through on the high ground",
+    ],
+    any: ["Stone in heaps", "Good stone in big beds", "Stone lying in heaps"],
+  },
+  clay: {
+    bank: ["Clay in deep beds down by the water", "Clay along the water's edge"],
+    low: ["Clay in deep beds in the low ground", "Thick clay in the low, damp ground", "Clay in the low ground"],
+    any: ["Heavy clay in deep beds", "Thick clay in deep beds"],
+  },
+  sand: {
+    bank: ["Sand in long drifts by the water", "Sand along the water's edge"],
+    any: ["Sand in great drifts", "Fine sand in long drifts", "Drifts of fine sand"],
+  },
+  tar: {
+    low: ["Tar seeps up through the low, wet ground", "Tar pools in the low ground"],
+    any: ["Black tar seeping up in pools", "Tar seeps up in the wet ground", "Pools of tar in the wet ground"],
+  },
+  resin: {
+    any: [
+      "Old stumps weeping resin under the trees",
+      "Resin weeping from old stumps in the wood",
+      "Resin on old stumps among the trees",
+    ],
+  },
+  deadfall: {
+    any: [
+      "Deadfall in deep drifts under the trees",
+      "Fallen wood in deep drifts",
+      "Drifts of fallen wood under the trees",
+    ],
+  },
+  salvage: {
+    any: ["Old diggings full of salvage", "Salvage in heaps from old diggings", "Old workings, full of salvage"],
+  },
+  crystal: {
+    any: [
+      "Where the star came down: star crystal in the open",
+      "Star crystal, scattered where the star came down",
+      "Star crystal lying in the open grass",
+    ],
+  },
+};
+
+/** The reason to buy a plot with nothing to dig: room, a bank, a wood. */
+const ROOM: Readonly<Record<"open" | "bank", readonly string[]>> = {
+  open: [
+    "Open, level ground: room to lay out a long line",
+    "Flat open ground with nothing in the way",
+    "Room to build, and nothing in the way",
+    "Good flat ground, with room for a big works",
+    "Level ground and nothing on it",
+  ],
+  bank: [
+    "A long bank on the stream, for waterwheels",
+    "Room by the water, and a bank for waterwheels",
+    "A bank on the stream: room for waterwheels",
+  ],
+};
+
+/** One of some ways to say a thing, the site's own. */
+const pick = (ways: readonly string[], salt: number): string => ways[hashU(salt, ways.length, 3) % ways.length] ?? "";
+
+/**
+ * A plot's line of why: the one reason to buy it, as the guild land's say it. Its main thing and where
+ * it lies, and its lesser thing after it ("A rich seam of ore up on the high ground, and a little
+ * stone."); with nothing to dig, its wood and redwoods, its bank, or its room.
+ */
+export function whyOf(f: Facts, salt = 0): string {
+  const { main, lesser } = f.laid;
+  if (main === null) return roomWhy(f, salt);
+  const ways = FOR[main];
+  const place =
+    (f.bank ? ways.bank : undefined) ??
+    (f.high >= 0.6 ? ways.high : undefined) ??
+    (f.high <= 0.4 ? ways.low : undefined);
+  return `${pick(place ?? ways.any, salt)}${lesser === null ? "" : `, and a little ${SAID[lesser]}`}.`;
 }
 
-/** "a", "a and b", "a, b and c". */
-function listed(words: readonly string[]): string {
-  const last = words.at(-1) ?? "";
-  return words.length <= 1 ? last : `${words.slice(0, -1).join(", ")} and ${last}`;
+/** The reason to buy a plot with nothing much to dig: its wood, its bank or its room, and a little of its lesser thing. */
+function roomWhy(f: Facts, salt: number): string {
+  const { lesser, redwoods } = f.laid;
+  const little = lesser === null ? "" : `a little ${SAID[lesser]}`;
+  if (f.woods >= WOODED) {
+    const under = lesser === null ? "deadfall underfoot" : `deadfall and ${little} underfoot`;
+    return redwoods > 0
+      ? `A wood of ${many(redwoods, "redwood", "redwoods")}, with ${under}.`
+      : `Young wood with ${under}.`;
+  }
+  if (lesser !== null)
+    return f.bank ? `A long bank on the stream for waterwheels, with ${little}.` : `Open, level ground with ${little}.`;
+  return `${pick(ROOM[f.bank ? "bank" : "open"], salt)}.`;
 }
