@@ -6,11 +6,32 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { outlineOf, type Parcel } from "@sequoia-leaf/land";
+import { mapShape, outlineOf, type Parcel } from "@sequoia-leaf/land";
 
-// The land's blocks are canvases: a document whose canvases take any drawing and keep none of it.
+// The land's blocks are canvases: a document whose canvases take any drawing and keep none of it, but
+// give the pixels a picture is written in (`createImageData`), as a canvas does.
 const inert: () => unknown = new Proxy(() => inert, { get: () => inert, set: () => true });
-Object.defineProperty(globalThis, "document", { value: { createElement: () => inert }, configurable: true });
+const pixels = (w: number, h: number): { data: Uint8ClampedArray; width: number; height: number } => ({
+  data: new Uint8ClampedArray(w * h * 4),
+  width: w,
+  height: h,
+});
+const ctx = new Proxy<Record<string, unknown>>(
+  { createImageData: pixels },
+  {
+    get: (t, k) => (typeof k === "string" && k in t ? t[k] : inert),
+    set: () => true,
+  },
+);
+const canvas = (): unknown =>
+  new Proxy<Record<string, unknown>>(
+    { getContext: () => ctx },
+    {
+      get: (t, k) => (typeof k === "string" && k in t ? t[k] : inert),
+      set: () => true,
+    },
+  );
+Object.defineProperty(globalThis, "document", { value: { createElement: canvas }, configurable: true });
 const { heldBy } = await import("../home/sites.ts");
 const { CapitalNames, siteLook } = await import("./country.ts");
 const { LandTiles } = await import("./tiles.ts");
@@ -54,7 +75,11 @@ describe("the land's blocks", () => {
   test("a block made before a town's lanes came is made again once they have, and only the blocks they touch", () => {
     const lanes = { laid: false };
     // Road along row 40 once the lanes have come; grass before.
-    const land = { chunk: () => new Uint8Array(0), at: (_x: number, y: number) => (lanes.laid && y === 40 ? 9 : 1) };
+    const land = {
+      chunk: () => new Uint8Array(0),
+      more: () => new Uint8Array(0),
+      at: (_x: number, y: number) => (lanes.laid && y === 40 ? 9 : 1),
+    };
     const tiles = new LandTiles(land, []);
     const box = { x0: 0, y0: 0, x1: 95, y1: 95 };
     while (tiles.making(4, box)) tiles.work(4, box, 1000, () => performance.now());
@@ -69,7 +94,7 @@ describe("the land's blocks", () => {
 
 describe("what can be pressed is drawn", () => {
   test("the chooser draws its sites at every step it has, the furthest a 16th of a pixel a tile, and a press finds one there; the country's map draws none so far out, and presses none", () => {
-    const grass = { chunk: () => new Uint8Array(0), at: () => 1 };
+    const grass = { chunk: () => new Uint8Array(0), more: () => new Uint8Array(0), at: () => 1 };
     const town = new TownDrawing({
       sites: [site(7, 0)],
       outline: () => outlineOf(new Uint8Array(900).fill(1), 30, 0, 0, 30, 30),
@@ -120,7 +145,7 @@ describe("the capital's sites' names", () => {
 
 describe("the land a view needs", () => {
   test("at 5120 by 2880 on the rung a trap is driven on, the land the sheet needs is made, and the making ends with the view still", () => {
-    const land = { chunk: () => new Uint8Array(0), at: () => 1 };
+    const land = { chunk: () => new Uint8Array(0), more: () => new Uint8Array(0), at: () => 1 };
     const tiles = new LandTiles(land, []);
     const s = drivingPx(5120, 2880);
     // The sheet being made: the view and a margin of 384 pixels each way, in tiles.
@@ -131,5 +156,29 @@ describe("the land a view needs", () => {
       rounds++;
     }
     expect(tiles.making(s, box)).toBe(false);
+  }, 60_000);
+});
+
+describe("the country's far map", () => {
+  test("at 5120 by 2880, a 16th of a pixel a tile, the far map's blocks the sheet needs are made, and the making ends", () => {
+    const shape = mapShape("region", { x: 32_768, y: 32_768 });
+    const country = new MapDrawing({
+      land: { chunk: () => new Uint8Array(0), more: () => new Uint8Array(0), at: () => 1 },
+      outline: () => outlineOf(new Uint8Array(900).fill(1), 30, 0, 0, 30, 30),
+      sitesIn: () => [],
+      lines: () => [],
+      squares: () => [],
+      props: () => [],
+      townMap: null,
+      regionMap: { texels: new Uint8Array(shape.side * shape.side), shape },
+    });
+    // The sheet being made: the view and a margin of 384 pixels each way, at a 16th of a pixel a tile.
+    const sc = { s: 1 / 16, c: { x: 1000, y: 1000 }, w: 5120 + 768, h: 2880 + 768 };
+    let rounds = 0;
+    while (!country.made(sc) && rounds < 400) {
+      country.prepare(sc, 50, () => performance.now());
+      rounds++;
+    }
+    expect(country.made(sc)).toBe(true);
   }, 60_000);
 });

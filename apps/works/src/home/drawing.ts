@@ -6,11 +6,12 @@
  * worked out, pressed, suggested), and its name and holder are on plates at the page's own scale.
  */
 import type { Ctx } from "@sequoia-leaf/kit/util.ts";
-import type { Land, Outline, Parcel, Prop } from "@sequoia-leaf/land";
+import type { Outline, Parcel, Prop } from "@sequoia-leaf/land";
 
 import { type Line, MapDrawing, type Square } from "../map/draw.ts";
 import type { Look } from "../map/fences.ts";
 import { LABEL_ROOM, writePlates } from "../map/plates.ts";
+import type { MapLand, Stands } from "../map/tiles.ts";
 import type { TownMap } from "../map/townmap.ts";
 import { type Bounds, type MapView, scaleOf } from "../map/zoom.ts";
 import type { Mark, SiteFacts } from "./sites.ts";
@@ -22,8 +23,10 @@ export interface TownPlan {
   readonly lanes: readonly Line[];
   readonly square: Omit<Square, "name" | "capital">;
   readonly map: TownMap | null;
-  readonly land: Pick<Land, "at" | "chunk">;
+  readonly land: MapLand;
   readonly props: readonly Prop[];
+  /** What stands on the land's tiles as the near view has it (`map/stands.ts`). */
+  readonly stands?: Stands;
 }
 
 /** What a frame of the map is drawn with besides the view: each site's mark, the site pressed and the sites suggested. */
@@ -74,6 +77,7 @@ export class TownDrawing {
       lines: () => plan.lanes,
       squares: () => [{ ...plan.square, name: "Guild Town", capital: true }],
       props: () => plan.props,
+      ...(plan.stands === undefined ? {} : { stands: plan.stands }),
       townMap: plan.map,
       regionMap: null,
       // The chooser draws its town's sites at every step it has, as far out as it goes.

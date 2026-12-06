@@ -305,13 +305,16 @@
        * title. What stays: the purse, Back to town and the gear; and in the tools' place, the country's
        * bar: where you are, the trap, Home, and the people nearest you.
        */
-      :is(#power, #books, #study, #walk, #hand, #code, #dock, #coach) {
+      :is(#power, #books, #study, #walk, #hand, #code, #dock, #coach, #track, #feed) {
         transition:
           opacity 0.18s ease-out,
           translate 0.18s ease-out,
           visibility 0s;
       }
-      body.abroad :is(#power, #books, #study, #walk, #hand, #code, #dock, #coach) {
+      /* From the Site rung out nobody builds (`ui/rungs.ts`): the yard's building and its order step back too. */
+      body.far :is(#track, #feed),
+      body.abroad :is(#power, #books, #study, #walk, #hand, #code, #dock, #coach),
+      body.far :is(#power, #books, #study, #walk, #hand, #code, #dock, #coach) {
         opacity: 0;
         visibility: hidden;
         pointer-events: none;
@@ -320,10 +323,10 @@
           translate 0.18s ease-out,
           visibility 0s linear 0.18s;
       }
-      body.abroad #books {
+      :is(body.abroad, body.far) #books {
         translate: calc(var(--u) * 12) 0;
       }
-      body.abroad :is(#hand, #code, #dock) {
+      :is(body.abroad, body.far) :is(#hand, #code, #dock) {
         translate: 0 calc(var(--u) * 12);
       }
       body.abroad #track .full > :nth-child(n + 3) {
@@ -370,14 +373,14 @@
       .rungs .back-to-you {
         margin-top: calc(var(--u) * 3);
       }
-      /* On a phone, small plates down the right, under the books' column, clear of where a thumb pinches. */
+      /* On a phone the bar shows only once the page is a map (the town, the country): small plates down
+         the left, where the yard's own buttons have stepped back; near in and at the rung a trap is driven
+         on, the yard's buttons stand alone and a pinch zooms. */
       @media (max-width: 659px) {
+        body:not(.map) .rungs {
+          display: none;
+        }
         .rungs {
-          left: auto;
-          right: var(--edge);
-          top: auto;
-          bottom: calc(var(--bottom) + var(--u) * 84);
-          transform: none;
           gap: var(--u);
         }
         .rungs .k-btn {

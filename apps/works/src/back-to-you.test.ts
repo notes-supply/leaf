@@ -21,6 +21,10 @@ Object.defineProperty(globalThis, "window", {
 });
 
 afterAll(() => {
+  // The camera as another test file finds it: a yard alone at the screen's own step.
+  setZoom(0);
+  setCamera({ width: 0, height: 0, style: { transform: "" } }, { x: -100_000, y: -100_000, w: 200_000, h: 200_000 });
+  resize();
   leave();
   Reflect.deleteProperty(globalThis, "window");
 });

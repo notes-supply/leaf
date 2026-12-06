@@ -9,6 +9,7 @@
  */
 import { el } from "@sequoia-leaf/kit/dom.ts";
 
+import { setTool } from "../tools.ts";
 import type { Rung } from "../zoom.ts";
 import { button } from "./parts.ts";
 
@@ -34,9 +35,32 @@ const bar: { plates: HTMLButtonElement[]; back: HTMLButtonElement | null; nav: H
   nav: null,
 };
 
-/** The view stands at a rung (null for a yard alone): the bar shows it lit. */
+/** The rung the view stands at, as last told: what the page shows of the yard by it (`beyondYard`). */
+const shown: { rung: Rung | null } = { rung: null };
+
+/**
+ * Whether the yard's building has stepped back: from the first far rung on (the site, the town, the
+ * country) nobody builds, so the lesson's tip, the tools, power, the order and the books go, and what a
+ * driver and a walker need stays (the country's bar, the purse, this bar); coming back in brings them
+ * back. The one rule, by rung.
+ */
+export const beyondYard = (): boolean => shown.rung === "site" || shown.rung === "town" || shown.rung === "country";
+
+/** Whether the page is a map of the town or the country, where on a phone this bar shows. */
+const asMap = (): boolean => shown.rung === "town" || shown.rung === "country";
+
+/** Something of the yard's own building (a lesson's tip): itself, or nothing beyond the yard's rungs. */
+export const yardOnly = <T>(it: T | null): T | null => (beyondYard() ? null : it);
+
+/** The view stands at a rung (null for a yard alone): the bar shows it lit, and the page steps the yard's building back from the Site rung, the hand put down. */
 export function tellRung(r: Rung | null): void {
+  const was = beyondYard();
+  shown.rung = r;
+  // Stepping back, the building puts down what was in hand, as going out of the gate does (`abroad.ts`); coming back in picks nothing up.
+  if (beyondYard() && !was) setTool(null);
   if (bar.nav === null || bar.back === null) return;
+  document.body.classList.toggle("far", beyondYard());
+  document.body.classList.toggle("map", asMap());
   bar.nav.hidden = r === null;
   bar.plates.forEach((p, i) => {
     const lit = RUNGS[i]?.[0] === r;
