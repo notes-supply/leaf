@@ -11,8 +11,9 @@
  * turn it is made in to its end, and what they hear is kept for whoever follows the worker later
  * (`hear`, `follow`), so its first word (that it is ready) and its stopping are never missed.
  *
- * A worker runs the module at its address in a thread of its own, from the same files the serving
- * thread runs: the image's, which nothing changes while Leaf runs; in development a change to them
+ * A worker runs the module at its address in a thread of its own, its own modules loaded in its
+ * first turn (`afterStart`, `start.ts`: Bun's start-up collection of a heap of them could hang the
+ * worker), from the same files the serving thread runs: the image's, which nothing changes while Leaf runs; in development a change to them
  * starts Leaf again (`bun --watch`), workers and all.
  */
 import { BunWorkerRunner } from "@effect/platform-bun";
@@ -26,10 +27,11 @@ const STOPPING_MS = 1000;
 
 /**
  * How long a worker has to say its first word (that it is ready) before it is given up as one that
- * stopped: what it was asked fails, and the pool makes another. Bun (1.4.5) now and then starts a
- * worker that never runs again once its module has run: it hears no message, and ending it is never
- * heard. That was about one start in a hundred on a machine at a load of 40; a worker that does start
- * says its first word in a quarter of a second, and within two at a load of 60.
+ * stopped: what it was asked fails, and the pool makes another. Bun (1.4.5) now and then started a
+ * worker that never ran again once its module had run: it heard no message, and ending it was never
+ * heard (about one start in a hundred at a load of 40). Its cause, the collection Bun runs as a worker
+ * starts, is met by `start.ts`; this bound stays for anything else that keeps a worker silent. A
+ * worker that does start says its first word in a quarter of a second, and within two at a load of 60.
  */
 export const READY_WITHIN_MS = 5000;
 
