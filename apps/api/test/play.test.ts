@@ -2773,33 +2773,43 @@ const tendingTheWorks = () => {
   });
 
   it("shares one budget: a batch waits behind at most one slice of Leaf tending others at a time, and the tending goes on", async () => {
-    const { game, run } = counted();
-    // Bob's and Carol's yards left eight hours ago, for Leaf to tend; Alice's six hours ago, for her page to bring up.
-    clock.now -= 8 * HOUR;
-    await keepMid(services, undefined, bob);
-    await keepMid(services, undefined, carol);
-    clock.now += 2 * HOUR;
-    await keepMid();
-    clock.now += 6 * HOUR;
-    const tend = services.run(sweep([game]));
-    await run.sliced(1);
-    const before = run.slices.length;
-    const sent = await services.run(
-      Play.use((play) => play.send({ playerId: alice, guest: false }, game, [{ id: "w-1", do: "collect", tick: 0 }])),
-    );
-    const meanwhile = run.slices.slice(before);
-    await tend;
-    expect(sent.status).toBe("done");
-    // From her yard's first slice to its last: one of Leaf's own after every seven of hers, never two in a row.
-    const hers = meanwhile.flatMap((s, n) => (s.owner === alice ? [n] : []));
-    const between = meanwhile.slice(hers[0], (hers.at(-1) ?? 0) + 1).map((s) => (s.owner === alice ? "a" : "t"));
-    expect(hers.length).toBeGreaterThan(8);
-    expect(between.join("")).not.toContain("tt");
-    expect(between.join("")).not.toContain("aaaaaaaa");
-    expect(between.join("")).toContain("aaaaaaa");
-    expect(between.filter((s) => s === "t").length).toBeGreaterThan(1);
-    // Leaf went on tending the others after.
-    expect(run.slices.length).toBeGreaterThan(before + meanwhile.length);
+    // The clock that only goes forward goes a microsecond at every look, so that a slice is the same
+    // work on any machine: on the machine's own clock a busy machine ran less of each yard a slice,
+    // and where each job's steps between its slices fell, and so whose slice came next, moved with it.
+    const LOOK = 1000n;
+    let looked = 0n;
+    clock.monotonic = () => (looked += LOOK);
+    try {
+      const { game, run } = counted();
+      // Bob's and Carol's yards left eight hours ago, for Leaf to tend; Alice's six hours ago, for her page to bring up.
+      clock.now -= 8 * HOUR;
+      await keepMid(services, undefined, bob);
+      await keepMid(services, undefined, carol);
+      clock.now += 2 * HOUR;
+      await keepMid();
+      clock.now += 6 * HOUR;
+      const tend = services.run(sweep([game]));
+      await run.sliced(1);
+      const before = run.slices.length;
+      const sent = await services.run(
+        Play.use((play) => play.send({ playerId: alice, guest: false }, game, [{ id: "w-1", do: "collect", tick: 0 }])),
+      );
+      const meanwhile = run.slices.slice(before);
+      await tend;
+      expect(sent.status).toBe("done");
+      // From her yard's first slice to its last: one of Leaf's own after every seven of hers, never two in a row.
+      const hers = meanwhile.flatMap((s, n) => (s.owner === alice ? [n] : []));
+      const between = meanwhile.slice(hers[0], (hers.at(-1) ?? 0) + 1).map((s) => (s.owner === alice ? "a" : "t"));
+      expect(hers.length).toBeGreaterThan(8);
+      expect(between.join("")).not.toContain("tt");
+      expect(between.join("")).not.toContain("aaaaaaaa");
+      expect(between.join("")).toContain("aaaaaaa");
+      expect(between.filter((s) => s === "t").length).toBeGreaterThan(1);
+      // Leaf went on tending the others after.
+      expect(run.slices.length).toBeGreaterThan(before + meanwhile.length);
+    } finally {
+      delete clock.monotonic;
+    }
   });
 
   it("goes round the yards catching up, so a command to a yard kept up waits for a slice of each, not all of theirs", async () => {
