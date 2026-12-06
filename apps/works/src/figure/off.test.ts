@@ -9,7 +9,7 @@ import { create, goal, GOALS, LAND, MILL, reopen } from "@sequoia-leaf/factory";
 
 import { opened, useFakeLeaf } from "../../test/fake-leaf.ts";
 import { researchOf } from "../ui/standing.ts";
-import { beyondReach, REACH_RESEARCH, reachBox, reaches, reachRule } from "./reach.ts";
+import { beyondReach, REACH_RESEARCH, reaches, reachPlots, reachRule } from "./reach.ts";
 import { leave, placeYou } from "./you.ts";
 
 useFakeLeaf();
@@ -24,7 +24,7 @@ describe("reach is off", () => {
     const corner = LAND.plots.reduce((a, p) => (p.x + p.y < a.x + a.y ? p : a));
     placeYou({ x: (corner.x + 1) * 16, y: (corner.y + 1) * 16 });
     expect(reachRule.on).toBe(false);
-    expect(reachBox()).toBeNull();
+    expect(reachPlots()).toBeNull();
     expect(reaches(LAND.w - 1, LAND.h - 1)).toBe(true);
     expect(beyondReach({ do: "build", kind: MILL, x: LAND.w - 8, y: LAND.h - 8, dir: 0, grade: 1 })).toBeNull();
   });

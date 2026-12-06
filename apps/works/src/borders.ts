@@ -4,11 +4,14 @@
  *
  * - Near view (`drawPlotBorders`): pre-baked dashed strips and L-bracket corners with a dark ink
  *   backing behind each dash only, uploaded once to the painter's atlas and drawn at integer
- *   coordinates (8 batched quads per visible owned plot, zero `g.disc` flushes).
- * - Far view and map (`drawPlanBorders`): crisp 1-pixel dashed perimeters inset inside each owned
- *   plot so adjacent clean and smoky plots keep their own border colour without fighting on shared edges.
+ *   coordinates (a quad for each run of the outline and each corner, zero `g.disc` flushes).
+ * - Far view and map (`drawPlanBorders`): crisp 1-pixel dashed perimeters inset inside each owned plot.
+ * - Both follow the plot's outline, whatever its shape (`shapes.ts`): a strip along each run of it,
+ *   just inside the plot, and a bracket at each corner, outer or inner (an L's). Where two owned plots
+ *   meet, the seam is one line: each plot draws the half on its own side in its own smog's colour, so
+ *   clean and smoky plots keep their colours, and no pixel is drawn by both.
  * - Labels (`plotLabelsKey`, `drawPlotLabels`): compact pixel-art plates tucked in each visible
- *   owned plot's top-left corner on `#words`, showing the plot's name and (from tier 5) its live
+ *   owned plot's top-left corner (of its first tile's rectangle) on `#words`, showing the plot's name and (from tier 5) its live
  *   smog pace and balance, cached once a second so steady frames do zero tile scans.
  */
 import {
@@ -30,6 +33,7 @@ import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { TILE } from "./art/belts.ts";
 import { isSpark } from "./era.ts";
 import { type HazeSurface, overHaze } from "./haze.ts";
+import { boxSeen, type Corner, NO_SHAPE, type Shape, shapes, stripOf } from "./shapes.ts";
 
 /** Smog level at which a plot's border warms to amber before step 1 slows its machines, on a plot of 192 tiles (`levelOn`). */
 const WARN_FROM = 400;
@@ -37,6 +41,8 @@ const WARN_FROM = 400;
 const STRIP = 256;
 /** Size of a corner L-bracket sprite in art pixels. */
 const CORNER = 6;
+/** Size of an inner corner's bracket: its corner two pixels square, round the point, and arms as long as an outer bracket's. */
+const INNER = CORNER + 2;
 
 export type BorderTone = "clean" | "warn" | "heavy";
 
@@ -65,6 +71,8 @@ interface ToneSprites {
   readonly tr: HTMLCanvasElement;
   readonly bl: HTMLCanvasElement;
   readonly br: HTMLCanvasElement;
+  /** Inner corners, by the quarter that is not the plot's: north-west, north-east, south-west, south-east. */
+  readonly inner: readonly [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement];
 }
 
 /** Paints a horizontal dashed strip (4px dash, 4px gap) with `INK` backing only behind each dash. */
@@ -109,6 +117,24 @@ function paintCorner(colour: string, right: boolean, bottom: boolean): HTMLCanva
   return c;
 }
 
+/**
+ * Paints an inner corner's bracket, its arms running east and south (`east`, `south`), else west and
+ * north: the colour on the outside of the bend and the `INK` inside it, as a run's strips have the ink
+ * on the edge's side, so the two runs' strips meet in it.
+ */
+function paintInner(colour: string, east: boolean, south: boolean): HTMLCanvasElement {
+  const { c, g } = makeCanvas(INNER, INNER);
+  const fill = (x: number, y: number, w: number, h: number): void =>
+    g.fillRect(east ? x : INNER - x - w, south ? y : INNER - y - h, w, h);
+  g.fillStyle = colour;
+  fill(0, 0, INNER, 1);
+  fill(0, 0, 1, INNER);
+  g.fillStyle = INK;
+  fill(1, 1, INNER - 1, 1);
+  fill(1, 1, 1, INNER - 1);
+  return c;
+}
+
 function makeToneSprites(colour: string): ToneSprites {
   return {
     hTop: paintHStrip(colour, true),
@@ -119,6 +145,12 @@ function makeToneSprites(colour: string): ToneSprites {
     tr: paintCorner(colour, true, false),
     bl: paintCorner(colour, false, true),
     br: paintCorner(colour, true, true),
+    inner: [
+      paintInner(colour, false, false),
+      paintInner(colour, true, false),
+      paintInner(colour, false, true),
+      paintInner(colour, true, true),
+    ],
   };
 }
 
@@ -144,35 +176,42 @@ function drawVRun(g: HazeSurface, strip: HTMLCanvasElement, x: number, y0: numbe
   }
 }
 
+/**
+ * A corner's bracket, its corner at the point between tiles (`x`, `y`) in the picture: an outer corner's
+ * reaches into the plot's tile there; an inner corner's has its corner on the plot's side of the point.
+ */
+function drawCorner(g: HazeSurface, spr: ToneSprites, c: Corner, x: number, y: number, a: number): void {
+  if (c.inner) {
+    const pic = spr.inner[(c.dy > 0 ? 2 : 0) + (c.dx > 0 ? 1 : 0)];
+    if (pic) g.pic(pic, c.dx > 0 ? x - 2 : x + 2 - INNER, c.dy > 0 ? y - 2 : y + 2 - INNER, a);
+    return;
+  }
+  const pic = c.dy > 0 ? (c.dx > 0 ? spr.tl : spr.tr) : c.dx > 0 ? spr.bl : spr.br;
+  g.pic(pic, c.dx > 0 ? x : x - CORNER, c.dy > 0 ? y : y - CORNER, a);
+}
+
 /** Draws crisp surveyor borders around every owned plot in view (near view, after lamps and before marks). */
 export function drawPlotBorders(g: HazeSurface, y: Yard, cx: number, cy: number, W: number, H: number): void {
   const { land } = y;
+  const shaped = shapes(land);
+  // Where the land's corner is in the picture, on a whole pixel.
+  const [ox, oy] = [Math.round(-cx), Math.round(-cy)];
   for (let n = 0; n < land.plots.length; n++) {
     const plot = land.plots[n];
-    if (!plot || !y.plots.includes(plot.plot)) continue;
-    const x = Math.round(plot.x * TILE - cx);
-    const top = Math.round(plot.y * TILE - cy);
-    const w = plot.w * TILE;
-    const h = plot.h * TILE;
-    if (x > W || top > H || x + w < 0 || top + h < 0) continue;
-    const tone = borderTone(y.land, n, y.smog.level[n] ?? 0);
-    const spr = spritesOf(tone);
-    const a = TONE_STYLE[tone].alpha;
-    const spanW = w - CORNER * 2 - 4;
-    const spanH = h - CORNER * 2 - 4;
-    if (spanW > 0) {
-      drawHRun(g, spr.hTop, x + CORNER + 2, top, spanW, a);
-      drawHRun(g, spr.hBot, x + CORNER + 2, top + h - 2, spanW, a);
-    }
-    if (spanH > 0) {
-      drawVRun(g, spr.vLeft, x, top + CORNER + 2, spanH, a);
-      drawVRun(g, spr.vRight, x + w - 2, top + CORNER + 2, spanH, a);
-    }
-    g.pic(spr.tl, x, top, a);
-    g.pic(spr.tr, x + w - CORNER, top, a);
-    g.pic(spr.bl, x, top + h - CORNER, a);
-    g.pic(spr.br, x + w - CORNER, top + h - CORNER, a);
+    if (!plot || !y.plots.includes(plot.plot) || !boxSeen(plot, TILE, ox, oy, W, H)) continue;
+    const tone = borderTone(land, n, y.smog.level[n] ?? 0);
+    drawOutline(g, shaped[n] ?? NO_SHAPE, spritesOf(tone), TONE_STYLE[tone].alpha, ox, oy);
   }
+}
+
+/** One plot's border in its tone's sprites: a dashed strip along each run, stopping short of each corner by its bracket and two pixels more, and the brackets. */
+function drawOutline(g: HazeSurface, shape: Shape, spr: ToneSprites, a: number, ox: number, oy: number): void {
+  for (const r of shape.runs) {
+    const b = stripOf(r, TILE, ox, oy, 2, -CORNER - 2, -CORNER - 2);
+    if (r.across && b.w > 0) drawHRun(g, r.inside > 0 ? spr.hTop : spr.hBot, b.x, b.y, b.w, a);
+    if (!r.across && b.h > 0) drawVRun(g, r.inside > 0 ? spr.vLeft : spr.vRight, b.x, b.y, b.h, a);
+  }
+  for (const c of shape.corners) drawCorner(g, spr, c, ox + c.x * TILE, oy + c.y * TILE, a);
 }
 
 /** Whether the yard has multiple plots or smog unlocked, so plot borders are offered and drawn. */
@@ -222,23 +261,18 @@ export function drawPlanBorders(
 ): void {
   if (!bordersAvailable(y)) return;
   const { land } = y;
+  const shaped = shapes(land);
   const dash = Math.max(2, Math.round(px / 2));
   for (let n = 0; n < land.plots.length; n++) {
     const plot = land.plots[n];
-    if (!plot || !y.plots.includes(plot.plot)) continue;
-    const x = dx + plot.x * px;
-    const top = dy + plot.y * px;
-    const w = plot.w * px;
-    const h = plot.h * px;
-    if (view && (x > view[0] || top > view[1] || x + w < 0 || top + h < 0)) continue;
-    const tone = borderTone(y.land, n, y.smog.level[n] ?? 0);
+    if (!plot || !y.plots.includes(plot.plot) || (view && !boxSeen(plot, px, dx, dy, view[0], view[1]))) continue;
+    const tone = borderTone(land, n, y.smog.level[n] ?? 0);
     const a = TONE_STYLE[tone].alpha;
-    const hStrip = planStrip(tone, w, false, dash);
-    const vStrip = planStrip(tone, h, true, dash);
-    g.pic(hStrip, x, top, a);
-    g.pic(hStrip, x, top + h - 1, a);
-    g.pic(vStrip, x, top, a);
-    g.pic(vStrip, x + w - 1, top, a);
+    // Each run from corner to corner, and a pixel further round an inner one, as both runs meet at an outer one.
+    for (const r of (shaped[n] ?? NO_SHAPE).runs) {
+      const b = stripOf(r, px, dx, dy, 1, r.in0 ? 1 : 0, r.in1 ? 1 : 0);
+      g.pic(planStrip(tone, r.across ? b.w : b.h, !r.across, dash), b.x, b.y, a);
+    }
   }
 }
 
@@ -312,11 +346,13 @@ interface ViewBox {
 function placeLabel(y: Yard, n: number, v: ViewBox, made: number, clears: number): PlacedLabel | null {
   const plot = y.land.plots[n];
   if (!plot || !y.plots.includes(plot.plot)) return null;
-  const pw = Math.round(plot.w * TILE * v.z);
-  const ph = Math.round(plot.h * TILE * v.z);
+  // In the corner of the plot's first rectangle, which holds its first tile reading across and down.
+  const first = shapes(y.land)[n]?.rects[0] ?? plot;
+  const pw = Math.round(first.w * TILE * v.z);
+  const ph = Math.round(first.h * TILE * v.z);
   if (pw < 90 * v.px || ph < 32 * v.px) return null;
-  const x0 = Math.round((plot.x * TILE - v.cx) * v.z);
-  const y0 = Math.round((plot.y * TILE - v.cy) * v.z);
+  const x0 = Math.round((first.x * TILE - v.cx) * v.z);
+  const y0 = Math.round((first.y * TILE - v.cy) * v.z);
   if (x0 + pw < 0 || y0 + ph < 0 || x0 > v.wide || y0 > v.high) return null;
   const pad = Math.round(5 * v.z);
   const label = plotLabel(y, n, made, clears);

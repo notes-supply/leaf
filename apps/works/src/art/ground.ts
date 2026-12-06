@@ -12,6 +12,7 @@ import { bitmap, type Pen, rgb } from "@sequoia-leaf/kit/pix.ts";
 import { clamp, type Ctx, hash, makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
 
 import type { Box, Cleared, GroundSource } from "../ground-source.ts";
+import { shapes } from "../shapes.ts";
 import { TILE } from "./belts.ts";
 import { lie, LYING, patchOf, rawAt } from "./lying.ts";
 import { nearFerns, trunkBox, trunkPixel } from "./nature.ts";
@@ -390,11 +391,11 @@ function* over(g: Ctx, gr: Ground, ranks: readonly Trunk[], b: Box, owned: Clear
     g.beginPath();
     g.rect(e.x, e.y, e.w, e.h);
     g.clip();
-    // The flowers show on the yard's own plots only.
+    // The flowers show on the yard's own plots only, on their own tiles.
     g.save();
     g.beginPath();
-    land.plots.forEach((plot, n) => {
-      if (owned(n)) g.rect(plot.x * TILE, plot.y * TILE, plot.w * TILE, plot.h * TILE);
+    shapes(land).forEach((shape, n) => {
+      if (owned(n)) for (const r of shape.rects) g.rect(r.x * TILE, r.y * TILE, r.w * TILE, r.h * TILE);
     });
     g.clip();
     flowers(g, land, t);

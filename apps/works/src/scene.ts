@@ -55,7 +55,7 @@ import { depotOf, depotWears } from "./art/spark.ts";
 import { aimBox, boxIn, drawnFrom, heldIn, markCovers, pointersOn } from "./big.ts";
 import { overYard, plotWords } from "./borders.ts";
 import { drawPlan, drawPlanMarks, wipePlans } from "./far.ts";
-import { type Floor, floorFor, type Hands, handsNow } from "./floor.ts";
+import { CLEARS, type Floor, floorFor, type Hands, handsNow } from "./floor.ts";
 import { bits, floaters, rings } from "./fx.ts";
 import type { Box } from "./ground-source.ts";
 import { onGround } from "./haze.ts";
@@ -666,8 +666,8 @@ function floorLayer(f: Frame, hands: Hands): void {
     const plot = land.plots[n];
     const at = plot && S.clearing.get(plot.plot);
     if (!at) continue;
-    g.disc(at.x - cx, at.y - cy, Math.max(1, (S.t - at.at) * 260));
-    f.floor.layClearing(view, plot);
+    g.disc(at.x - cx, at.y - cy, Math.max(1, (S.t - at.at) * CLEARS.speed));
+    f.floor.layClearing(view, land, n);
   }
   g.disc();
 
@@ -829,7 +829,7 @@ function standingLayer(f: Frame): void {
       const x = u.x - cx;
       const y = u.y - cy;
       if (x < -14 || x > W + 14 || y < -2 || y > H + 16) continue;
-      if (clearing && Math.hypot(u.x - clearing.x, u.y - clearing.y) < (S.t - clearing.at) * 260) continue;
+      if (clearing && Math.hypot(u.x - clearing.x, u.y - clearing.y) < (S.t - clearing.at) * CLEARS.speed) continue;
       const s = art.growth[u.pic];
       if (s) stand(s, x, y, u.y);
     }

@@ -30,7 +30,7 @@ import type { Pt } from "@sequoia-leaf/kit/util.ts";
 import { TILE } from "../src/art/belts.ts";
 import { following, holdView, look, zoom } from "../src/camera.ts";
 import { forget } from "../src/events.ts";
-import { reachBox } from "../src/figure/reach.ts";
+import { reachPlots } from "../src/figure/reach.ts";
 import { backToDoor, you } from "../src/figure/you.ts";
 import { fingerTap } from "../src/input.ts";
 import { layout } from "../src/layout.ts";
@@ -59,11 +59,12 @@ import { closePanel, openPanel, type PanelId } from "../src/ui/panels.ts";
 import { $ } from "../src/ui/parts.ts";
 import { again, differences, doNow, screen, visitFollowing, yardReads } from "../src/yard.ts";
 
-/** Where you stand in your own yard, and how: your feet, the tile, whether you walk somewhere and the view goes with you, what is in reach, and where your feet are on the page. */
+/** Where you stand in your own yard, and how: your feet, the tile, whether you walk somewhere and the view goes with you, the plots in reach (their ids, or null for no limit), and where your feet are on the page. */
 function yours(): Record<string, unknown> | null {
   const c = you();
   if (!c) return null;
   const { x, y, tile, going, running, speed, way, pose } = c;
+  const near = reachPlots();
   return {
     x,
     y,
@@ -74,7 +75,7 @@ function yours(): Record<string, unknown> | null {
     way,
     pose,
     following: following(),
-    reach: reachBox(),
+    reach: near && [...near].map((n) => S.world.land.plots[n]?.id ?? ""),
     page: toPage(x, y),
   };
 }

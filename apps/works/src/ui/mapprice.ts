@@ -1,37 +1,58 @@
 /**
  * A price on the map (`views.ts`): on every plot for sale that touches the yard's land, a small coin
- * and the price written beside it, centred on its plot, as far as the map's edges let it be; in gold
- * where the plot can be bought now, and in stone where it must be cleared first.
+ * and the price written beside it, centred on the point of its plot furthest in from its edge
+ * (`shapes.ts`), as far as the map's edges let it be; in gold where the plot can be bought now, and in
+ * stone where it must be cleared first.
  */
-import { plotPrice, plotState, readyToBuy, type Yard } from "@sequoia-leaf/factory";
+import { PLOT_W, plotPrice, plotState, readyToBuy, type Yard } from "@sequoia-leaf/factory";
 import { CREAM, GOLD, INK, STONE } from "@sequoia-leaf/kit/palette.ts";
 import { whole } from "@sequoia-leaf/kit/say.ts";
 import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
 
-/** A plot for sale as the map writes it: its price now, the middle of it, whether it is in an odd column of plots, and whether it can be bought now. */
+import { innerPoints } from "../shapes.ts";
+
+/**
+ * A plot for sale as the map writes it: its price now; the point of it furthest in, in the map's pixels;
+ * how many pixels across its own tiles run on that point's row (`room`); whether that point is in an odd
+ * column of `PLOT_W` tiles, as each plot of the guild land is a column of its own; and whether it can be bought now.
+ */
 export interface Sale {
   readonly price: string;
   readonly x: number;
   readonly y: number;
+  readonly room: number;
   readonly odd: boolean;
   readonly ready: boolean;
 }
 
+/** How many tiles of plot `n` run across through tile (`tx`, `ty`), that one too. */
+function across(y: Yard, n: number, tx: number, ty: number): number {
+  const { land } = y;
+  const on = (x: number): boolean => x >= 0 && x < land.w && land.plot[ty * land.w + x] === n;
+  let [x0, x1] = [tx, tx];
+  while (on(x0 - 1)) x0--;
+  while (on(x1 + 1)) x1++;
+  return x1 - x0 + 1;
+}
+
 /** Every plot for sale that touches the yard's land, on a map of `scale` pixels to a tile: ready where it is cleared, or needs no clearing. */
-export const salesOf = (y: Yard, scale: number): Sale[] =>
-  y.land.plots.flatMap((plot) =>
-    plotState(y, plot.plot).state === "for sale"
-      ? [
-          {
-            price: whole(plotPrice(y, plot.plot)),
-            x: (plot.x + plot.w / 2) * scale,
-            y: (plot.y + plot.h / 2) * scale,
-            odd: Math.floor(plot.x / plot.w) % 2 === 1,
-            ready: readyToBuy(y, plot.plot),
-          },
-        ]
-      : [],
-  );
+export function salesOf(y: Yard, scale: number): Sale[] {
+  const inner = innerPoints(y.land);
+  return y.land.plots.flatMap((plot, n) => {
+    const at = inner[n];
+    if (!at || plotState(y, plot.plot).state !== "for sale") return [];
+    return [
+      {
+        price: whole(plotPrice(y, plot.plot)),
+        x: at.x * scale,
+        y: at.y * scale,
+        room: across(y, n, Math.floor(at.x), Math.floor(at.y)) * scale,
+        odd: Math.floor(at.x / PLOT_W) % 2 === 1,
+        ready: readyToBuy(y, plot.plot),
+      },
+    ];
+  });
+}
 
 /**
  * How many pixels to a tile the map is drawn at: 3, or 2 where 3 would leave it one screen pixel to

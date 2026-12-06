@@ -39,6 +39,7 @@ import type { Pt } from "@sequoia-leaf/kit/util.ts";
 import { type Arms, TILE } from "./art/belts.ts";
 import { drawnFrom } from "./big.ts";
 import { pageOf } from "./kinds/index.ts";
+import { sharedEdges, type Stretch } from "./shapes.ts";
 import { draws, type Group } from "./state.ts";
 
 export interface Sign {
@@ -193,7 +194,12 @@ function fences(y: Yard, owned: readonly boolean[], gateX: number, gateY: number
   return Int32Array.from(out);
 }
 
-/** A signpost for every plot that is for sale: just inside it, at the middle of the edge it shares with the yard. */
+/**
+ * A signpost for every plot that is for sale: just inside it, at the middle of a straight stretch of the
+ * border it shares with the yard's land, found from the tiles. Of the plots the yard owns that it shares
+ * an edge with, the first in the land's order; of the stretches it shares with that one, the longest
+ * (the first of those, across before down, reading north to south and west to east).
+ */
 function signs(y: Yard, owned: readonly boolean[]): Sign[] {
   const { land } = y;
   const out: Sign[] = [];
@@ -207,20 +213,21 @@ function signs(y: Yard, owned: readonly boolean[]): Sign[] {
   };
   land.plots.forEach((plot, n) => {
     if (owned[n] || plotState(y, plot.plot).state !== "for sale") return;
-    const next = land.plots.find(
-      (p, m) =>
-        owned[m] &&
-        ((p.x < plot.x + plot.w && plot.x < p.x + p.w && (p.y + p.h === plot.y || plot.y + plot.h === p.y)) ||
-          (p.y < plot.y + plot.h && plot.y < p.y + p.h && (p.x + p.w === plot.x || plot.x + plot.w === p.x))),
-    );
-    if (!next) return;
-    const [tx, ty] = signSpot(plot, next, clear);
+    const next = land.touch[n]?.find((m) => owned[m]);
+    if (next === undefined) return;
+    const long = sharedEdges(land, n, next).reduce<Stretch | null>((a, s) => (a && a.len >= s.len ? a : s), null);
+    if (!long) return;
+    const mine = (tx: number, ty: number): boolean => on(tx, ty) && land.plot[ty * land.w + tx] === n;
+    const [tx, ty] = signSpot(edgeOf(plot, long), mine, clear);
     out.push({ plot, price: plotPrice(y, plot.plot), x: tx * TILE + 8, y: ty * TILE + 14 });
   });
   return out;
 }
 
-/** A line of tiles along the edge a plot shares with the land beside it: where it starts, the way along it and the way in, and how long and deep the plot is that way. */
+/**
+ * A line of tiles along a stretch of a plot's border: the tile it starts at, the way along it and the way
+ * in, how long and deep the plot's box is that way, and the plot's own tile at the stretch's middle.
+ */
 interface Edge {
   readonly x: number;
   readonly y: number;
@@ -228,50 +235,63 @@ interface Edge {
   readonly inward: readonly [number, number];
   readonly length: number;
   readonly depth: number;
+  readonly at: readonly [number, number];
 }
 
-/** The edge `plot` shares with `next`, starting at the tile just inside it nearest the edge's middle (three tiles along, to stand clear of the path and the gate). */
-function edgeOf(plot: Plotted, next: Plotted): Edge {
-  if (next.x + next.w === plot.x || plot.x + plot.w === next.x) {
-    const east = next.x < plot.x;
-    const x = east ? plot.x + 1 : plot.x + plot.w - 2;
+/**
+ * The line along a stretch of `plot`'s border (`inside` the side it is on), starting a tile in from the
+ * stretch's middle tile, and for a stretch across, three tiles along, to stand clear of the path and the gate.
+ */
+function edgeOf(plot: Plotted, s: Stretch): Edge {
+  const mid = s.len >> 1;
+  if (!s.across) {
+    const x = s.inside > 0 ? s.x : s.x - 1;
     return {
-      x,
-      y: plot.y + Math.floor(plot.h / 2),
+      x: x + s.inside,
+      y: s.y + mid,
       along: [0, 1],
-      inward: [east ? 1 : -1, 0],
+      inward: [s.inside, 0],
       length: plot.h,
       depth: plot.w,
+      at: [x, s.y + mid],
     };
   }
-  const south = next.y < plot.y;
-  const y = south ? plot.y + 1 : plot.y + plot.h - 2;
+  const y = s.inside > 0 ? s.y : s.y - 1;
   return {
-    x: plot.x + Math.floor(plot.w / 2) + 3,
-    y,
+    x: s.x + mid + 3,
+    y: y + s.inside,
     along: [1, 0],
-    inward: [0, south ? 1 : -1],
+    inward: [0, s.inside],
     length: plot.w,
     depth: plot.h,
+    at: [s.x + mid, y],
   };
 }
 
 /**
- * Where a plot for sale's signpost stands: the first tile of the edge it shares with `next`, stepped
- * along the whole edge off water and roots, then a row further in at a time. Where nothing is clear it
- * stands at that first tile all the same: a plot for sale always has its sign.
+ * Where a plot for sale's signpost stands: the first tile of the line along its edge (`edgeOf`), stepped
+ * along it each way off water and roots, then a row further in at a time, over the plot's own tiles;
+ * then along the plot's own row against the edge. Where nothing is clear it stands at the first of the
+ * plot's tiles that was looked at all the same, or on the stretch's middle tile: a plot for sale always has its sign.
  */
-function signSpot(plot: Plotted, next: Plotted, clear: (tx: number, ty: number) => boolean): readonly [number, number] {
-  const e = edgeOf(plot, next);
-  for (let d = 0; d < e.depth; d++)
+function signSpot(
+  e: Edge,
+  mine: (tx: number, ty: number) => boolean,
+  clear: (tx: number, ty: number) => boolean,
+): readonly [number, number] {
+  let first: readonly [number, number] | null = null;
+  for (let d = 0; d <= e.depth; d++)
     for (let k = 0; k < 2 * e.length; k++) {
       const step = k % 2 ? -Math.ceil(k / 2) : Math.ceil(k / 2);
-      const tx = e.x + step * e.along[0] + d * e.inward[0];
-      const ty = e.y + step * e.along[1] + d * e.inward[1];
-      if (tx >= plot.x && ty >= plot.y && tx < plot.x + plot.w && ty < plot.y + plot.h && clear(tx, ty))
-        return [tx, ty];
+      // The row against the edge itself comes last.
+      const row = d === e.depth ? -1 : d;
+      const tx = e.x + step * e.along[0] + row * e.inward[0];
+      const ty = e.y + step * e.along[1] + row * e.inward[1];
+      if (!mine(tx, ty)) continue;
+      if (clear(tx, ty)) return [tx, ty];
+      first ??= [tx, ty];
     }
-  return [e.x, e.y];
+  return first ?? e.at;
 }
 
 let kept: Layout | null = null;

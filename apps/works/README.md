@@ -32,6 +32,8 @@ bun test                         # the screen's own questions, the yard on a sta
 | a kind of piece: picture, card, lamps, map  | `kinds/<kind>.ts` (one module a kind, listed in `kinds/index.ts`), `kinds/kind.ts` |
 | a piece of more than one tile on the page   | `big.ts` (its box, drawn once from its own tile; its ways out; its marks)          |
 | drawing a frame                             | `scene.ts` (`drawYard`, a layer at a time), `lamps.ts`, `layout.ts`, `art/*.ts`    |
+| a plot drawn by its tiles: smog, borders    | `shapes.ts` (each plot's shape, once a land), `haze.ts`, `borders.ts`, `layout.ts` |
+| plots that are not rectangles, to look at   | `test/lands.ts` (the lands), `review/plots.ts`, `shapes.test.ts`                   |
 | the graphics card, the ground on it         | `@sequoia-leaf/kit/painter.ts` (boxes, the atlas, sheets, layers), `floor.ts`      |
 | a ground the floor paints, the country      | `ground-source.ts` (below), `art/ground.ts` (a yard alone's), `origin.ts`          |
 | the far steps and the map                   | `plan.ts`, `far.ts`, `zoom.ts`, `camera.ts`                                        |
@@ -90,6 +92,11 @@ bun test                         # the screen's own questions, the yard on a sta
   chunks by 20 on the guild's land) is its window, kept as long as the page. After context loss, the painter gives WebGL 3 seconds to
   recover. If it cannot, the same scene continues on Canvas 2D and repaints its ground and layers.
   Browsers without WebGL use Canvas 2D from the start.
+- **A plot is its tiles.** Whatever is drawn over a plot or along its edge, and wherever a word, a
+  price, a sign or a clearing about it goes, is worked out from its tiles (`shapes.ts`: its tiles as
+  rectangles, its outline as runs and corners, its point furthest in), never from its box, which is
+  for the camera, culling and a first guess. On the guild land each plot is one rectangle, and is
+  drawn exactly as it was when the page took plots for boxes.
 - **One working space.** The page works in the running yard's art pixels (its land's corner at 0,
   0). Where that corner lies in the country is one value, kept by `origin.ts` alone; a yard alone
   lies at zero.
@@ -184,6 +191,9 @@ bun build tour.html --outdir <site>/works-tour      # then /play/works-tour/tour
 - `review/motion.ts`: on a fresh page, await `checkMotion(60)` or `checkMotion(144)` to check cards and
   outlines on every frame of a walk, drag and zoom. `motion(hz)` returns counts and failed frames.
 - `review/gallery.ts`: a yard with every graded piece at each grade, working and not.
+- `review/plots.ts`: a yard on a land whose plots are not rectangles (`test/lands.ts`: `?land=ell`, or
+  twenty or so plots grown over a noisy ground), with `own`, `smog`, `clearing` and `hold` to stage
+  borders, smog, signs and a clearing on them.
 - `review/sheet-page.ts`: the art laid out with names (`?sheet=machines`, `items`, `grades`).
 - `?meter` on any page: frames a second, the longest frame, and milliseconds a frame by part (the
   layers are the page's own work on them; the card's is in `until free`).

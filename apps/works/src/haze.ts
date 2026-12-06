@@ -6,6 +6,8 @@
  *   a faint ash rim along the plot edge, and soft pre-baked pixel-art smoke wisps that drift slowly
  *   east and clip cleanly at the plot's border via `g.part` (zero `g.disc` flushes, single atlas
  *   batch). Even densely packed plots read clearly without obscuring belts or items.
+ * - All of it lies on a plot's own tiles, whatever its shape (`shapes.ts`): washes over its tiles as
+ *   rectangles, the rim along its outline, wisps placed over its box and clipped to its tiles.
  * - From 400 smog below step 1, faint wisps warn that smog is building before machines slow down.
  * - With motion reduced (`lessMotion`), wisps hold still at their deterministic spots.
  */
@@ -19,6 +21,8 @@ import { hash, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { TILE } from "./art/belts.ts";
 import type { Art } from "./art/index.ts";
 import { IRON } from "./art/pal.ts";
+import type { Box } from "./ground-source.ts";
+import { boxSeen, NO_SHAPE, type Shape, shapes, stripOf } from "./shapes.ts";
 import { drawShades } from "./trees.ts";
 
 /** Ground wash at each smog step (0..3). */
@@ -199,39 +203,39 @@ function wisps(): readonly HTMLCanvasElement[] {
 /** Drawing surface needed by haze passes: batched quads only, never `disc()` flushes. */
 export type HazeSurface = Pick<Painter, "rect" | "part" | "pic">;
 
-/** Draws a single wisp clipped strictly to the plot's horizontal and vertical bounds via `g.part`. */
+/** Draws a single wisp clipped strictly to a box of the plot (in the picture's pixels) via `g.part`. */
 function drawClippedWisp(
   g: HazeSurface,
   pic: HTMLCanvasElement,
-  plotX: number,
-  plotY: number,
-  plotW: number,
-  plotH: number,
+  box: Box,
   atX: number,
   atY: number,
   alpha: number,
 ): void {
-  const sx0 = Math.max(0, plotX - atX);
-  const sy0 = Math.max(0, plotY - atY);
-  const sx1 = Math.min(pic.width, plotX + plotW - atX);
-  const sy1 = Math.min(pic.height, plotY + plotH - atY);
+  const sx0 = Math.max(0, box.x - atX);
+  const sy0 = Math.max(0, box.y - atY);
+  const sx1 = Math.min(pic.width, box.x + box.w - atX);
+  const sy1 = Math.min(pic.height, box.y + box.h - atY);
   if (sx1 <= sx0 || sy1 <= sy0) return;
   g.part(pic, sx0, sy0, sx1 - sx0, sy1 - sy0, atX + sx0, atY + sy0, alpha);
 }
 
-/** Draws drifting smoke wisps clipped inside one plot; static when motion is reduced. */
+/** A plot's tiles as boxes in the picture's pixels, its corner at (`cx`, `cy`). */
+const boxesOf = (s: Shape, cx: number, cy: number): Box[] =>
+  s.rects.map((r) => ({ x: r.x * TILE - cx, y: r.y * TILE - cy, w: r.w * TILE, h: r.h * TILE }));
+
+/** Draws drifting smoke wisps placed over a plot's box and clipped to its tiles; static when motion is reduced. */
 function drawWisps(
   g: HazeSurface,
   n: number,
-  x: number,
-  top: number,
-  w: number,
-  h: number,
+  box: Box,
+  tiles: readonly Box[],
   t: number,
   count: number,
   alpha: number,
   still: boolean,
 ): void {
+  const { x, y: top, w, h } = box;
   const pics = wisps();
   const drift = still ? 0 : t * DRIFT;
   for (let b = 0; b < count; b++) {
@@ -246,24 +250,24 @@ function drawWisps(
     const bob = still ? 0 : Math.sin(t * 0.45 + hash(n, b, 74) * 6.28) * 1.5;
     const atY = Math.round(top + Math.max(2, Math.min(h - pic.height - 2, band + jitter + bob)));
     const atX = Math.round(x + rawX);
-    drawClippedWisp(g, pic, x, top, w, h, atX, atY, alpha * (0.85 + hash(n, b, 75) * 0.3));
+    const a = alpha * (0.85 + hash(n, b, 75) * 0.3);
+    for (const part of tiles) drawClippedWisp(g, pic, part, atX, atY, a);
   }
 }
 
 /** Lays the ground-level smog tint over the yard's floor, under belts and machines. */
 export function haze(g: HazeSurface, y: Yard, cx: number, cy: number, W: number, H: number, t: number): void {
   const { land } = y;
+  const shaped = shapes(land);
   for (let n = 0; n < land.plots.length; n++) {
     const plot = land.plots[n];
     if (!plot || !y.plots.includes(plot.plot)) continue;
     const level = y.smog.level[n] ?? 0;
     const vis = smogVisual(land, n, level);
     const k = easedStrength(n, vis.step, t);
-    if (k <= 0.01) continue;
-    const [x, top, w, h] = [plot.x * TILE - cx, plot.y * TILE - cy, plot.w * TILE, plot.h * TILE];
-    if (x > W || top > H || x + w < 0 || top + h < 0) continue;
+    if (k <= 0.01 || !boxSeen(plot, TILE, -cx, -cy, W, H)) continue;
     const wash = washAt(GROUND_WASH, k);
-    if (wash > 0.002) g.rect(x, top, w, h, IRON[1], wash);
+    if (wash > 0.002) for (const r of boxesOf(shaped[n] ?? NO_SHAPE, cx, cy)) g.rect(r.x, r.y, r.w, r.h, IRON[1], wash);
   }
 }
 
@@ -290,25 +294,47 @@ export function overHaze(
   still = lessMotion(),
 ): void {
   const { land } = y;
+  const shaped = shapes(land);
   for (let n = 0; n < land.plots.length; n++) {
     const plot = land.plots[n];
     if (!plot || !y.plots.includes(plot.plot)) continue;
-    const level = y.smog.level[n] ?? 0;
-    const vis = smogVisual(land, n, level);
+    const vis = smogVisual(land, n, y.smog.level[n] ?? 0);
     const k = easedStrength(n, vis.step, t);
-    if (k <= 0.01 && vis.wispCount === 0) continue;
-    const [x, top, w, h] = [plot.x * TILE - cx, plot.y * TILE - cy, plot.w * TILE, plot.h * TILE];
-    if (x > W || top > H || x + w < 0 || top + h < 0) continue;
-    const veil = washAt(OVER_WASH, k);
-    if (veil > 0.002) g.rect(x, top, w, h, VEIL, veil);
-    const edge = washAt(EDGE_ALPHA, k);
-    if (edge > 0.005) {
-      g.rect(x, top, w, 2, RIM, edge);
-      g.rect(x, top + h - 2, w, 2, RIM, edge);
-      g.rect(x, top + 2, 2, h - 4, RIM, edge);
-      g.rect(x + w - 2, top + 2, 2, h - 4, RIM, edge);
-    }
-    if (vis.wispCount > 0) drawWisps(g, n, x, top, w, h, t, vis.wispCount, vis.wispAlpha, still);
+    if ((k > 0.01 || vis.wispCount > 0) && boxSeen(plot, TILE, -cx, -cy, W, H))
+      overPlot(g, n, plot, shaped[n] ?? NO_SHAPE, [cx, cy], k, vis, t, still);
+  }
+}
+
+/** The smog over one plot, its eased step `k`: the veil over its tiles, the rim along its edge, and its wisps. */
+function overPlot(
+  g: HazeSurface,
+  n: number,
+  plot: Box,
+  shape: Shape,
+  [cx, cy]: readonly [number, number],
+  k: number,
+  vis: SmogVisual,
+  t: number,
+  still: boolean,
+): void {
+  const box = { x: plot.x * TILE - cx, y: plot.y * TILE - cy, w: plot.w * TILE, h: plot.h * TILE };
+  const tiles = boxesOf(shape, cx, cy);
+  const veil = washAt(OVER_WASH, k);
+  if (veil > 0.002) for (const r of tiles) g.rect(r.x, r.y, r.w, r.h, VEIL, veil);
+  const edge = washAt(EDGE_ALPHA, k);
+  if (edge > 0.005) rim(g, shape, cx, cy, edge);
+  if (vis.wispCount > 0) drawWisps(g, n, box, tiles, t, vis.wispCount, vis.wispAlpha, still);
+}
+
+/**
+ * The ash rim just inside a plot's edge, two pixels deep: each run across its whole length (two
+ * pixels further round an inner corner), each run down between them, so no pixel is washed twice.
+ */
+function rim(g: HazeSurface, s: Shape, cx: number, cy: number, a: number): void {
+  for (const r of s.runs) {
+    const [e0, e1] = r.across ? [r.in0 ? 2 : 0, r.in1 ? 2 : 0] : [r.in0 ? 0 : -2, r.in1 ? 0 : -2];
+    const b = stripOf(r, TILE, -cx, -cy, 2, e0, e1);
+    if (b.w > 0 && b.h > 0) g.rect(b.x, b.y, b.w, b.h, RIM, a);
   }
 }
 
@@ -329,15 +355,19 @@ const MAP_BAR = ["", "#c4b8cf", GOLD[1], CORAL] as const;
  */
 export function hazeOnPlan(g: Pen, y: Yard, dx: number, dy: number, px: number): void {
   const { land } = y;
+  const shaped = shapes(land);
   const bar = Math.max(1, Math.round(px / 2));
   const tall = Math.max(3, bar * 3);
   for (let n = 0; n < land.plots.length; n++) {
     const plot = land.plots[n];
     const s = stepOf(land, n, y.smog.level[n] ?? 0);
-    if (!plot || s === 0 || !y.plots.includes(plot.plot)) continue;
-    const x = dx + plot.x * px;
-    const top = dy + plot.y * px;
-    g.rect(x, top, plot.w * px, plot.h * px, IRON[2], MAP_WASH[s] ?? 0);
+    const shape = shaped[n];
+    if (!plot || !shape || s === 0 || !y.plots.includes(plot.plot)) continue;
+    for (const r of shape.rects) g.rect(dx + r.x * px, dy + r.y * px, r.w * px, r.h * px, IRON[2], MAP_WASH[s] ?? 0);
+    // The bars stand in the corner of its first tile, reading across and down: always on the plot.
+    const first = shape.rects[0] ?? plot;
+    const x = dx + first.x * px;
+    const top = dy + first.y * px;
     const col = MAP_BAR[s] ?? IRON[4];
     for (let b = 0; b < s; b++) {
       const bx = x + px + b * (bar + 2);

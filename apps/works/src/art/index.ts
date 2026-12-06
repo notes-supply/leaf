@@ -25,6 +25,7 @@ import { hash, makeCanvas, must, vnoise } from "@sequoia-leaf/kit/util.ts";
 
 import { pageOf } from "../kinds/index.ts";
 import type { Parts } from "../kinds/kind.ts";
+import { shapes } from "../shapes.ts";
 import { atOnce, inSteps } from "../steps.ts";
 import { arms, TILE } from "./belts.ts";
 import { type Ground, makeGround } from "./ground.ts";
@@ -76,23 +77,24 @@ export interface Art {
 
 const WILD = [DEEP[1], DEEP[2], GREEN[0], GREEN[1], GREEN[2]];
 
+/** Where the undergrowth grows on each plot, on its own tiles alone (`shapes.ts`), by the plot's place in the land's list. */
 function undergrowth(land: Land): Under[][] {
-  return land.plots.map((plot, n) => {
+  return shapes(land).map((shape, n) => {
     const out: Under[] = [];
-    for (let ty = plot.y; ty < plot.y + plot.h; ty++)
-      for (let tx = plot.x; tx < plot.x + plot.w; tx++) {
-        const i = ty * land.w + tx;
-        if (land.water[i] === 1 || (land.tree[i] ?? -1) >= 0) continue;
-        // What lies in the ground shows through here and there, so a plot says what it holds.
-        const thick = vnoise(tx / 2.6, ty / 2.6, 130 + n);
-        const keep = (land.deposit[i] === NONE ? 0.62 : 0.3) + (thick - 0.5) * 0.7;
-        if (hash(tx, ty, 120 + n) > keep) continue;
-        out.push({
-          x: tx * TILE + 3 + Math.floor(hash(tx, ty, 121) * 10),
-          y: ty * TILE + 8 + Math.floor(hash(tx, ty, 122) * 8),
-          pic: Math.floor(hash(tx, ty, 123) * 5),
-        });
-      }
+    for (const i of shape.tiles) {
+      const tx = i % land.w;
+      const ty = (i - tx) / land.w;
+      if (land.water[i] === 1 || (land.tree[i] ?? -1) >= 0) continue;
+      // What lies in the ground shows through here and there, so a plot says what it holds.
+      const thick = vnoise(tx / 2.6, ty / 2.6, 130 + n);
+      const keep = (land.deposit[i] === NONE ? 0.62 : 0.3) + (thick - 0.5) * 0.7;
+      if (hash(tx, ty, 120 + n) > keep) continue;
+      out.push({
+        x: tx * TILE + 3 + Math.floor(hash(tx, ty, 121) * 10),
+        y: ty * TILE + 8 + Math.floor(hash(tx, ty, 122) * 8),
+        pic: Math.floor(hash(tx, ty, 123) * 5),
+      });
+    }
     return out.toSorted((a, b) => a.y - b.y);
   });
 }
