@@ -287,9 +287,11 @@ README's "The country's homes"). All of it is `home/`:
   page asks hello once as it opens), the page is the owner's own yard (no visit, no review page's
   yard) and that yard names no land record. Then a gold button beside the way back to town stays
   until a home is taken, and a card asks the first time the Works opens, after the letter of what the
-  yard did while its owner was away; put off, it comes back a day later (`works.home.v1`). Nothing
-  is asked of Leaf until the chooser opens. A yard with a home, a visitor, and everybody while the
-  country is shut see none of it.
+  yard did while its owner was away; put off, it comes back a day later (`works.home.v1`). A yard
+  that stands in its home has a plain "Move your home" button instead and no card; the chooser then
+  moves it (Leaf's `move` says whether it may now, and the panel says why not: a move less than a
+  day ago, or land of its site's own held, which the button's tip says too). Nothing is asked of
+  Leaf until the chooser opens. A visitor, and everybody while the country is shut, see none of it.
 - **The chooser** (`chooser.ts`) is a screen of its own over the yard; the yard's camera does not
   move. It opens the capital once for the page's life (`town.ts`: the waters, the base, the capital's
   part and its far map from Leaf, about 2 MB, kept by the browser for good), asks Leaf which sites
