@@ -1,4 +1,4 @@
-import { hashU } from "@sequoia-leaf/core/plane.ts";
+import { hash, hashU } from "@sequoia-leaf/core/plane.ts";
 /**
  * The colours of a map of the country, in the Works' hand: each ground's rough colour from the country's
  * ground art (`art/country/looks.ts`), under the yard's own dusk (`dusk`), so a map is the same place at
@@ -14,6 +14,7 @@ import { SEED } from "@sequoia-leaf/country/ground";
 import { BARK, CORAL, CREAM, EARTH, GOLD, GREEN, INK, PAPER, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { LIT, mapGrounds, STARTER, TEXEL } from "@sequoia-leaf/land";
 
+import { flowersAt } from "../art/country/dressing.ts";
 import { ROUGH } from "../art/country/looks.ts";
 import { pack } from "../art/ground.ts";
 import { DEEP } from "../art/pal.ts";
@@ -71,6 +72,8 @@ export interface TileAt {
   readonly s: number;
   readonly w: number;
   readonly square: boolean;
+  /** Its cover where it is grass (`COVER`: a meadow, heath), which its flowers go by. */
+  readonly cover: number;
   /** What the land laid crossing water on it (`CROSS`: a bridge, a ford, or none), and whether that runs east and west. */
   readonly crossing: number;
   readonly across: boolean;
@@ -216,39 +219,89 @@ function meadow(tx: number, ty: number): number {
   return top * (1 - fy) + bottom * fy > 62 ? C.lawn : C.grass;
 }
 
-/** The tile last asked of grass: its hash and its green, kept while its pixels are drawn (a tile is drawn a pixel at a time). */
-const grassTile = { tx: Number.NaN, ty: Number.NaN, h: 0, ground: 0 };
-function grassOf(tx: number, ty: number): typeof grassTile {
-  if (grassTile.tx !== tx || grassTile.ty !== ty) {
-    grassTile.tx = tx;
-    grassTile.ty = ty;
-    grassTile.h = tileHash(tx, ty, 81);
-    grassTile.ground = meadow(tx, ty);
-  }
-  return grassTile;
+/** The near view's flowers by their kind (`FLOWERS`, `art/ground.ts`): pink, white, yellow. */
+const FLOWERING = [C.flowerCoral, C.flowerCream, C.flowerGold] as const;
+
+/**
+ * The tile last asked of grass, kept while its pixels are drawn (a tile is drawn a pixel at a time): its
+ * hash, its green, whether its meadow patch's edge runs along its north or its west (lit there), the
+ * kind of flower on it as the near view has it (-1 for none), and whether a stone lies on it.
+ */
+const grassTile = {
+  tx: Number.NaN,
+  ty: Number.NaN,
+  h: 0,
+  ground: 0,
+  rimN: false,
+  rimW: false,
+  flower: -1,
+  stone: false,
+};
+function grassOf(t: TileAt, tx: number, ty: number): typeof grassTile {
+  if (grassTile.tx === tx && grassTile.ty === ty) return grassTile;
+  const h = tileHash(tx, ty, 81);
+  const ground = meadow(tx, ty);
+  const lawn = ground === C.lawn;
+  // The near view's flowers, thinned by a quarter: a pixel each, as dense as a drift, reads as a grid.
+  const flower = (h >>> 20) % 4 === 0 ? -1 : (flowersAt(tx, ty, hash(tx, ty, 71), t.cover)?.n ?? -1);
+  return Object.assign(grassTile, {
+    tx,
+    ty,
+    h,
+    ground,
+    rimN: lawn && meadow(tx, ty - 1) !== C.lawn,
+    rimW: lawn && meadow(tx - 1, ty) !== C.lawn,
+    flower,
+    stone: flower < 0 && h % 31 === 7,
+  });
 }
 
-/** Whether a meadow flower stands at pixel `u`, `v` of a tile (its hash `h`): from 6 pixels a tile, on one tile in sixteen. */
-const flowerAt = (h: number, u: number, v: number, k: number): boolean =>
-  k >= 6 && h % 16 === 1 && u === 1 + ((h >>> 6) % (k - 2)) && v === 1 + ((h >>> 10) % (k - 2));
+/** Where on a tile `k` pixels a side its small thing stands, by its hash: clear of the tile's edge from 3 pixels. */
+const lyingSpot = (h: number, shift: number, k: number): number =>
+  k < 3 ? (h >>> shift) % k : 1 + ((h >>> shift) % Math.max(1, k - 2));
 
 /** Grass as a cell, as the others are (`CELLS`). */
-const grassCell = (_t: TileAt, tx: number, ty: number, u: number, v: number, k: number): number =>
-  grass(tx, ty, u, v, k);
+const grassCell = (t: TileAt, tx: number, ty: number, u: number, v: number, k: number): number =>
+  grass(t, tx, ty, u, v, k);
 
-/** A tuft of grass, `l` its lit blades over `d` their shade: one blade at 3 and 4 pixels a tile, three from 5. */
+/** A tuft of grass, `l` its lit blades over `d` their shade: one blade from 2 to 4 pixels a tile, three from 5. */
 const TUFTS: readonly (readonly string[])[] = [
   ["l", "d"],
   ["l.l", "dld"],
 ];
 
-/** Grass: plain green, a tuft on one tile in four (one in five at the smallest sizes), and from 6 pixels now and then a meadow flower. */
-function grass(tx: number, ty: number, u: number, v: number, k: number): number {
-  const { h, ground } = grassOf(tx, ty);
-  if (flowerAt(h, u, v, k)) return [C.flowerCream, C.flowerGold, C.flowerCoral][(h >>> 14) % 3] ?? ground;
-  if (k <= 2 || h % (k <= 3 ? 5 : 4) !== 0) return ground;
+/** A grass tile's flower or stone at pixel `u`, `v`; null where neither is. */
+function lying(g: typeof grassTile, u: number, v: number, k: number): number | null {
+  const [x, y] = [lyingSpot(g.h, 6, k), lyingSpot(g.h, 10, k)];
+  if (g.flower >= 0) {
+    // Anywhere on its tile but the last row from 5 pixels (its leaf goes under it), so a drift has no grid.
+    const [fx, fy] = [(g.h >>> 6) % k, (g.h >>> 10) % (k >= 5 ? k - 1 : k)];
+    if (u === fx && v === fy) return FLOWERING[g.flower] ?? null;
+    return k >= 5 && u === fx && v === fy + 1 ? C.grassDark : null;
+  }
+  if (!g.stone || v !== y) return null;
+  // A stone, lit at its left, from 4 pixels a tile two pixels wide.
+  return u === x ? C.boulderLit : k >= 4 && u === x + 1 ? C.boulderShade : null;
+}
+
+/**
+ * Grass as the near ground has it, at the rung's own pixels: meadow patches lit along their north-west
+ * rim, flowers where the near view's stand (in drifts of one kind in the meadows, now and then one
+ * alone), a stone here and there, and a tuft on one tile in four (one in five or six at the smallest sizes).
+ */
+function grass(t: TileAt, tx: number, ty: number, u: number, v: number, k: number): number {
+  const g = grassOf(t, tx, ty);
+  const small = lying(g, u, v, k);
+  if (small !== null) return small;
+  if ((g.rimN && v === 0) || (g.rimW && u === 0)) return C.grassLight;
+  return tuftAt(g.h, g.ground, u, v, k);
+}
+
+/** A tuft's pixel on a grass tile of hash `h` (on one tile in four; one in five or six at the smallest sizes), else its green. */
+function tuftAt(h: number, ground: number, u: number, v: number, k: number): number {
+  if (h % (k <= 2 ? 6 : k <= 3 ? 5 : 4) !== 0) return ground;
   const tuft = TUFTS[k >= 5 ? 1 : 0] ?? [];
-  const [w, rows] = [tuft[0]?.length ?? 1, tuft.length];
+  const [w, rows] = [tuft[0]?.length ?? 1, k <= 2 ? 1 : tuft.length];
   const [x0, y0] = [(h >>> 4) % (k - w + 1), (h >>> 8) % (k - rows + 1)];
   const ch = tuft[v - y0]?.[u - x0];
   return ch === "l" ? C.blade : ch === "d" ? C.grassDark : ground;

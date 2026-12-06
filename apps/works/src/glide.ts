@@ -2,9 +2,12 @@
  * The short eased move between two rungs of the zoom in the country (`camera.ts`): the picture as
  * shown is scaled about the pointer from the size it had to the size it goes to, in `GLIDE_MS`,
  * quick at first and slowing. Going out, the rung gone to is drawn at once and starts as large as the
- * one left, so it covers the screen; going in, the rung left is drawn on, growing, and the one gone to
- * is drawn once the move ends at its size. So the screen is never blank, and a picture is shown at a
- * size not its own only while it moves. A yard alone steps at once, as it always has.
+ * one left (twice its own at most), so it covers the screen; going in, the rung left is drawn on,
+ * growing, and the one gone to is drawn once the move ends at its size. Between the yard's near steps
+ * and the driving rung, many times apart, the near view is drawn through the move, never larger than
+ * its own pixels: going out it shrinks to the rung's size and the rung is stepped to as the move ends;
+ * going in it grows from it; and the rung is drawn as it is under it (`under`, `under.ts`). So the
+ * screen is never blank. A yard alone steps at once, as it always has.
  */
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
@@ -18,6 +21,7 @@ export class Glide {
   #at = -Infinity;
   #ms = GLIDE_MS;
   #about: Pt = { x: 0, y: 0 };
+  #under = 0;
 
   /** How far along the move is at `now`, eased: 0 to 1. */
   #along(now: number): number {
@@ -46,19 +50,26 @@ export class Glide {
     this.#about = about;
   }
 
-  /** A move from the size `from` to `to` (each over the picture's own) about `about`, from `now`, over `ms`. */
-  start(now: number, from: number, to: number, about: Pt, ms = GLIDE_MS): void {
+  /** A move from the size `from` to `to` (each over the picture's own) about `about`, from `now`, over `ms`; `under` the screen pixels a tile of a rung drawn under the picture through it (0 for none). */
+  start(now: number, from: number, to: number, about: Pt, ms = GLIDE_MS, under = 0): void {
     this.#from = from;
     this.#to = to;
     this.#at = now;
     this.#ms = ms;
     this.#about = about;
+    this.#under = under;
+  }
+
+  /** The screen pixels a tile of the rung drawn under the picture at `now`; 0 for none. */
+  under(now: number): number {
+    return this.moving(now) ? this.#under : 0;
   }
 
   /** The move ends where it is: the picture at its own size. */
   stop(): void {
     this.#from = this.#to = 1;
     this.#at = -Infinity;
+    this.#under = 0;
   }
 
   /** What goes before the picture's own CSS transform at `now`: nothing once it is at its own size. */

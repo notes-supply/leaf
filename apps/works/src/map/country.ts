@@ -22,10 +22,12 @@ import { heldBy } from "../home/sites.ts";
 import { DUSK } from "../lamplight.ts";
 import type { Site } from "../site.ts";
 import { Ahead, type Painting } from "./ahead.ts";
-import { linesOf, MapDrawing, pixelAt, type Plate, type Scale, SITES_FROM, tilesOf } from "./draw.ts";
+import { BEYOND, MapDrawing, pixelAt, type Plate, type Scale, SITES_FROM, tilesOf } from "./draw.ts";
 import type { Look } from "./fences.ts";
+import { linesOf } from "./lines.ts";
 import { drawSprite } from "./pixels.ts";
 import { LABEL_ROOM, wordPixels } from "./plates.ts";
+import { type LandPool, landWorkers } from "./pool.ts";
 import { standsIn } from "./stands.ts";
 import type { Bounds } from "./zoom.ts";
 
@@ -38,8 +40,13 @@ const CLAIMS_EVERY = 30_000;
 const meets = (a: Bounds, b: Bounds): boolean => !(a.x1 < b.x0 || a.x0 > b.x1 || a.y1 < b.y0 || a.y0 > b.y1);
 
 export class CountryFar {
-  /** Whether the land the view's sheet needs was all made at the last frame: for a review page. */
+  /** Whether the land the view's sheet needs was all made at the last frame, and whether the view's own land is made and on the screen: for a review page. */
   made = false;
+  shown = false;
+  /** Whether the view's land was made at the rung's own pixels or the next rung out's at the last frame: for a review page. */
+  covered = false;
+  /** The version of what is drawn at which the view's own land was all made; null while it is not. */
+  #viewMade: number | null = null;
   /** Screen pixels to a pixel of the game's letters, as the map was last written: the marks over it are drawn by it too. */
   px = 1;
   readonly #country: CountryRegion;
@@ -50,6 +57,8 @@ export class CountryFar {
   readonly #towns: ReadonlyMap<number, string>;
   #drawing: MapDrawing | null = null;
   #asked = false;
+  /** The land workers, started the first time the view goes far out; none where none will start. */
+  readonly #pool: () => LandPool | null;
   #names: CapitalNames | null = null;
   /** Who holds which site in the open towns (`heldBy`): a claim with no name known is still held. */
   #held: ReadonlyMap<number, string | null> = new Map();
@@ -67,6 +76,7 @@ export class CountryFar {
     this.#net = net;
     this.#homes = homes;
     this.#towns = townNames(country.region.layout.towns);
+    this.#pool = landWorkers(country);
     country.came((box) => {
       // A town's part came: the land it laid lanes on is made again, and the sheet drawn again.
       this.#drawing?.changed(box);
@@ -117,8 +127,19 @@ export class CountryFar {
         })),
       props: () => layout.props,
       stands: (x, y, w, h) => standsIn(land, layout, x, y, w, h),
+      country: { land, base: layout },
+      makers: this.#pool,
       townMap,
       regionMap: regionTexels === null ? null : { texels: regionTexels, shape: mapShape("region", capital) },
+    });
+    // The country at the town's grain, which Leaf may still be drawing up: the furthest rungs use it once it comes.
+    const drawing = this.#drawing;
+    void fetchPart(this.#net, "map-country").then((bytes) => {
+      const texels = bytes === null ? null : readMap(bytes, COUNTRY_SEED, "country", capital);
+      if (texels === null) return null;
+      drawing.countryCame({ texels, shape: mapShape("country", capital) });
+      this.#version++;
+      return texels;
     });
     // Made once the capital's part is there: now, or whenever it comes.
     this.#names = new CapitalNames(() =>
@@ -156,9 +177,26 @@ export class CountryFar {
     if (sc.s >= SITES_FROM) this.#country.wantTowns(tilesOf(sc));
     this.#country.work(PARTS_MS);
     const wants = this.#ahead.wants(sc);
-    if (drawing.prepare(wants, WORK_MS, () => performance.now())) this.#version++;
+    if (drawing.prepare(wants, WORK_MS, () => performance.now(), sc)) this.#version++;
     this.made = drawing.made(wants);
-    this.#ahead.frame(g, sc, this.#painting(drawing), this.#version, now);
+    this.covered = drawing.covered(sc);
+    const filled = drawing.made(sc) && this.#viewMade === null;
+    this.#viewMade = drawing.made(sc) ? (this.#viewMade ?? this.#version) : null;
+    this.#ahead.frame(g, sc, this.#painting(drawing), this.#version, now, filled);
+    this.shown = this.#viewMade !== null && this.#ahead.shownVersion >= this.#viewMade;
+  }
+
+  /** The rung drawn as it is under the near view while the view moves to it or from it (`under.ts`): its land asked for as the view's, the map and your home's mark. */
+  under(g: Ctx, sc: Scale): void {
+    const drawing = this.#ready();
+    if (drawing === null) {
+      // Not loaded yet, the first time out: plain ground, never a blank.
+      g.fillStyle = BEYOND;
+      g.fillRect(0, 0, sc.w, sc.h);
+      return;
+    }
+    drawing.prepare(sc, WORK_MS, () => performance.now());
+    this.#painting(drawing).draw(g, sc);
   }
 
   /** What the sheets are drawn with: the map, your home's mark and the plates, at the page's words' pixels. */
@@ -229,6 +267,18 @@ export class CountryFar {
     g.globalCompositeOperation = "source-over";
     this.#cuts.set(P, { c, g, painted, land: y.land });
     return c;
+  }
+
+  /** The land workers at work, and their jobs given and answered: for a review page. */
+  get workers(): {
+    readonly workers: number;
+    readonly given: number;
+    readonly came: number;
+    readonly ms: number;
+    readonly viewMade: boolean;
+  } | null {
+    const pool = this.#pool();
+    return pool === null ? null : { workers: pool.workers, ...pool.counts, viewMade: this.#viewMade !== null };
   }
 
   /** How many sheets were drawn whole at once, and made ahead in strips (`ahead.ts`): for a review page. */

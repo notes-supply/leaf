@@ -1,7 +1,8 @@
 /**
  * The maps a page's view becomes when zoomed right out: one of the whole region, a texel for every
- * 64 tiles, and a finer one of the metropolis's surroundings, a texel for every 16 tiles over 8,192
- * tiles round its square (`MapShape`). They are parts of the region's plan: a pure function of the
+ * 64 tiles; a finer one of the metropolis's surroundings, a texel for every 16 tiles over 8,192 tiles
+ * round its square; and the whole country at that grain, for a far rung that is never shown a texel
+ * larger than its own pixel (`MapShape`). They are parts of the region's plan: a pure function of the
  * seed and the plan's base (the towns stand on the land, and the roads are drawn), worked out where
  * the plan is, kept and carried as its other parts are, and fetched by a page under the plan's mark.
  *
@@ -25,8 +26,8 @@ import { apart, cosine, sine } from "./noise.ts";
 import type { PlanBase } from "./plan.ts";
 import { REGION } from "./relief.ts";
 
-/** By name: the whole region's, and the metropolis's surroundings'. */
-export const MAP_KINDS = ["region", "town"] as const;
+/** By name: the whole region's, the metropolis's surroundings', and the whole country's at the town's grain. */
+export const MAP_KINDS = ["region", "town", "country"] as const;
 export type MapKind = (typeof MAP_KINDS)[number];
 
 /** The key of a map among a seed's parts of the plan (`map-region`, `map-town`); a page asks for it with a slash (`map/region`). */
@@ -44,9 +45,10 @@ export interface MapShape {
 const SIZES: Readonly<Record<MapKind, { readonly side: number; readonly tiles: number }>> = {
   region: { side: REGION / 64, tiles: 64 },
   town: { side: 512, tiles: 16 },
+  country: { side: REGION / 16, tiles: 16 },
 };
 
-/** How a map lies, the metropolis's square's middle being at `town`: the region's over all of it, the town's round the town and kept on the region. */
+/** How a map lies, the metropolis's square's middle being at `town`: the region's and the country's over all of it, the town's round the town and kept on the region. */
 export function mapShape(kind: MapKind, town: At): MapShape {
   const { side, tiles } = SIZES[kind];
   const span = side * tiles;
@@ -97,11 +99,15 @@ export class MapWork {
   readonly #rows: Uint8Array;
   readonly #out = { h: 0 };
 
-  /** A map of a region's land (told of its towns, as every region's is) under its plan's base. */
-  constructor(land: Land, base: PlanBase, kind: MapKind) {
+  /**
+   * A map of a region's land (told of its towns, as every region's is) under its plan's base: one of
+   * the plan's kinds, or any box of the country at any grain (`MapShape`), for a page that makes the
+   * pictures of its far rungs itself (`sketchBox`).
+   */
+  constructor(land: Land, base: PlanBase, kind: MapKind | MapShape) {
     this.#land = land;
     this.#base = base;
-    this.shape = mapShape(kind, base.towns[0] ?? { x: REGION / 2, y: REGION / 2 });
+    this.shape = typeof kind === "string" ? mapShape(kind, base.towns[0] ?? { x: REGION / 2, y: REGION / 2 }) : kind;
     const { side } = this.shape;
     this.texels = new Uint8Array(side * side).fill(SEA_TEXEL);
     this.#heights = new Uint16Array(side * side);
@@ -175,7 +181,13 @@ export class MapWork {
    */
   over(): void {
     const step = this.shape.tiles / 2;
+    const { side, tiles, x0, y0 } = this.shape;
+    const [x1, y1] = [x0 + side * tiles, y0 + side * tiles];
     const line = (ax: number, ay: number, bx: number, by: number, part: number, wide: number): void => {
+      // A line that misses the map's box draws nothing on it: not walked.
+      const reach = wide + step;
+      if (Math.max(ax, bx) + reach < x0 || Math.min(ax, bx) - reach >= x1) return;
+      if (Math.max(ay, by) + reach < y0 || Math.min(ay, by) - reach >= y1) return;
       const steps = Math.max(1, Math.ceil(apart(bx - ax, by - ay) / step));
       for (let s = 0; s <= steps; s++)
         for (let w = -wide; w <= wide; w += step)
@@ -213,6 +225,14 @@ export function workMap(land: Land, base: PlanBase, kind: MapKind): MapWork {
   work.over();
   return work;
 }
+
+/**
+ * A box of the country as a map draws it, `side` texels a side of `tiles` tiles each from (`x0`, `y0`):
+ * read a row at a time (`read`), then lit and drawn over whole (`light`, `over`). Each texel is the
+ * one the plan's own maps would have there at that grain; the box's outermost texels are lit from
+ * their own side alone, so whoever wants every texel lit as the map is reads a texel's rim more.
+ */
+export const sketchBox = (land: Land, base: PlanBase, shape: MapShape): MapWork => new MapWork(land, base, shape);
 
 /** Four texels at a time: another where any bit of them is. */
 function checkOf(texels: Uint8Array): number {

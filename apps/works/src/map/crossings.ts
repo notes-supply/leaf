@@ -20,17 +20,35 @@ export interface Crossings {
   across(i: number, j: number): boolean;
 }
 
-/** The crossings of a box of tiles, from the land's own kind bytes. */
-export function crossingsIn(land: Pick<Land, "at" | "more">, x0: number, y0: number, w: number, h: number): Crossings {
-  const kinds = new Uint8Array(w * h);
-  const { bridge, ford } = MORE.road;
+/** The land's kind byte of each tile of a box of tiles (`MORE.kind`: a wood's kind, a meadow's cover, a crossing), row by row: 0 off the region. */
+export function kindsIn(land: Pick<Land, "more">, x0: number, y0: number, w: number, h: number): Uint8Array {
+  const out = new Uint8Array(w * h);
   const m = LAND_CHUNK - 1;
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) {
       const [x, y] = [x0 + i, y0 + j];
-      if (x < 0 || y < 0 || x >= REGION || y >= REGION || land.at(x, y) !== SEED.road) continue;
+      if (x < 0 || y < 0 || x >= REGION || y >= REGION) continue;
       const more = land.more(Math.floor(x / LAND_CHUNK), Math.floor(y / LAND_CHUNK));
-      const kind = more[((y & m) * LAND_CHUNK + (x & m)) * MORE.bytes + MORE.kind] ?? 0;
+      out[j * w + i] = more[((y & m) * LAND_CHUNK + (x & m)) * MORE.bytes + MORE.kind] ?? 0;
+    }
+  return out;
+}
+
+/** The crossings of a box of tiles, from its grounds and its kind bytes (`kindsIn`, read again unless given). */
+export function crossingsIn(
+  land: Pick<Land, "at" | "more">,
+  x0: number,
+  y0: number,
+  w: number,
+  h: number,
+  read: Uint8Array = kindsIn(land, x0, y0, w, h),
+): Crossings {
+  const kinds = new Uint8Array(w * h);
+  const { bridge, ford } = MORE.road;
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      if (land.at(x0 + i, y0 + j) !== SEED.road) continue;
+      const kind = read[j * w + i] ?? 0;
       kinds[j * w + i] = (kind & bridge) !== 0 ? CROSS.bridge : (kind & ford) !== 0 ? CROSS.ford : CROSS.none;
     }
   const at = (i: number, j: number): number => (i < 0 || j < 0 || i >= w || j >= h ? 0 : (kinds[j * w + i] ?? 0));

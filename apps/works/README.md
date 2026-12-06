@@ -438,15 +438,28 @@ tiles a pixel and shown at a whole number of the screen's pixels to each of its 
 the view's corner on a whole pixel; a pinch or the wheel gathers its factor until it reaches the next
 step. Nothing is smoothed, stretched by a fraction, or stroked.
 
-- **Far out** (`townmap.ts`): the town's far map (`map-town`, 16 tiles a texel) at 1, 2, 4 or 8 pixels
-  a texel. Shown larger it is made a block at a time, unlit (a slope's light and shade, shown large,
-  is a stair round every river), the edge between two grounds dithered over a pixel or two. The
-  lanes are pixel lines over it, as far as the far map reaches.
-- **Near in** (`tiles.ts`): the land's own tiles at 2, 3, 4, 6 or 8 pixels a tile, a chunk of the land
-  (32 tiles) a block, made a step a frame, the blocks nearest the middle first; what is not made yet
-  shows the far map under it at a whole scale. Each tile is its ground and the four round it
-  (`looks.ts`): grass flecked, woods as a canopy of crowns, water deep with a pale edge and a bank,
-  roads and lanes as earth edged darker, the square as setts, marsh, clay, stone and rock speckled.
+- **Every rung at its own pixels** (`tiles.ts`, `draw.ts`): from a pixel a tile in, the land's own
+  tiles as cells (`blockpaint.ts`: 1 to 8 pixels a tile, a chunk of the land, 32 tiles, a block);
+  from a half to an eighth, the country sketched a texel a pixel (`sketch.ts`, unlit), each block
+  texel for texel the far map the plan would keep at its grain; further out, the country's far map
+  (`map-country`, 16 tiles a texel, kept by Leaf and sent gzipped, about 0.9 MB), a block made from
+  its texels at the rung's own pixel. The view's own blocks first, then the margin its sheet is drawn
+  with, nearest the middle first. No texel is shown larger than the rung's own pixel but for a
+  moment: until a rung's blocks come, the next rung out's are drawn under them at the whole ratio
+  (twice; the driving rung, the 2 px rung's or the 1 px rung's), and the next rung in's at half;
+  a far map only at a pixel a texel or less, or twice. What nothing covers yet is plain ground.
+- **The land workers** (`pool.ts`, `land.worker.ts`): up to four (two on a small machine), each with
+  the country's region opened on the parts the page fetched and told every part as it comes; each
+  keeps patches of the land, so the chunks a block's rim reads are made once. Built beside the page
+  as `land.worker.js` (`packages/kit/tools/build-pages.ts`). With none, the page makes the blocks
+  itself a step a frame.
+- **Open ground** (`looks.ts`): meadow patches lit along their north-west rim, flowers on the tiles
+  the near view has them (in drifts of one kind in the meadows, `flowersAt`), a stone here and there
+  and tufts, a pixel to three each.
+- **Between the near steps and the driving rung** (`under.ts`, `glide.ts`): the near view is drawn
+  through the move, shrinking to the rung's size going out and growing from it going in, never
+  larger than its own pixels, about where you were as it began; the rung is drawn as it is, live,
+  on a canvas under it.
 - **Colours** (`looks.ts`): each ground's rough colour from the country's art, at dusk as the yard's
   plan has its grass, the far map's texels and the land's tiles alike.
 - **Sites** (`fences.ts`): fenced land, tinted by who holds it. Far out, a picture of its own tiles with

@@ -5,11 +5,11 @@ import { STARTER as LAND_STARTER } from "@sequoia-leaf/land";
 import { BASE, isPart, MAPS, OPEN_TOWNS, partPath, PARTS, STARTER, STRETCHES, TOWNS, WATERS } from "../src/index.ts";
 
 describe("the country's plan", () => {
-  test("names every part once: the waters, the base, two maps, each town and each of 256 stretches", () => {
-    expect(PARTS.length).toBe(4 + TOWNS + 256);
+  test("names every part once: the waters, the base, three maps, each town and each of 256 stretches", () => {
+    expect(PARTS.length).toBe(5 + TOWNS + 256);
     expect(new Set(PARTS).size).toBe(PARTS.length);
-    expect(PARTS.slice(0, 4)).toEqual([WATERS, BASE, ...MAPS]);
-    expect(MAPS).toEqual(["map-region", "map-town"]);
+    expect(PARTS.slice(0, 5)).toEqual([WATERS, BASE, ...MAPS]);
+    expect(MAPS).toEqual(["map-region", "map-town", "map-country"]);
     expect(STRETCHES).toBe(16);
     expect(PARTS).toContain("town-0");
     expect(PARTS).toContain(`town-${TOWNS - 1}`);

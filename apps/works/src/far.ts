@@ -146,6 +146,14 @@ export function drawPlan(
   return [dx, dy];
 }
 
+/** The yard's plan at `P` pixels a tile as the far rungs lay it (`drawPlan`: cut to its plots in the country), for the rung drawn under the near view as the view moves to it or from it (`under.ts`). */
+export function planAt(y: Yard, L: Layout, P: number): HTMLCanvasElement {
+  let plan = plans.get(P);
+  if (!plan) plans.set(P, (plan = makePlan(P)));
+  const painted = paintPlan(plan, y, L);
+  return countryFar.now?.cut(painted, y, P, plan.painted) ?? painted;
+}
+
 /** The plan as the marks over it are drawn: where to draw, the yard, a tile's size, and where a tile is. */
 interface Over {
   readonly g: Pen;

@@ -24,6 +24,7 @@ import { resolution } from "./resolution.ts";
 import { corner, sizeBuffers } from "./scene.ts";
 import { eyeX, eyeY, S, toPage } from "./state.ts";
 import { tellRung } from "./ui/rungs.ts";
+import { drawUnder, hideUnder } from "./under.ts";
 import {
   countryFar,
   countryStep,
@@ -123,6 +124,9 @@ export function stepTo(step: number | "near", about: Pt | null, ms = GLIDE_MS): 
 /** The camera over a picture, which may travel over `g`: a yard alone's ground; or (`sited`) the whole country round its site, worked out as it is asked (`box`), `g` not kept. */
 export function setCamera(c: Picture, g: Box, sited = false): void {
   transform.scale = NaN;
+  // A picture of its own: no move between rungs goes on into it.
+  glide.stop();
+  going.in = 0;
   canvas = c;
   ground = g;
   country.on = sited;
@@ -206,10 +210,14 @@ function placePicture(): void {
   // In the country, moving between two rungs (`glide.ts`): about you as you go, while the view goes with
   // you, so you stay where you are drawn through the move and land where the step puts you.
   const now = performance.now();
-  const c = going.withYou && glide.moving(now) ? youAt() : null;
+  // Between the near steps and the rungs, about where you were as it began: what you do since shows shrunk with the near view.
+  const c = going.withYou && glide.moving(now) && glide.under(now) === 0 ? youAt() : null;
   if (c) glide.aim(toPage(c.x, c.y));
   const before = glide.css(now);
   Object.assign(placedMove, { k: glide.size(now), about: glide.about });
+  const under = glide.under(now);
+  if (under > 0) drawUnder(under, glide.about);
+  else hideUnder();
   if (transform.x === x && transform.y === y && transform.scale === css && transform.before === before) return;
   Object.assign(transform, { x, y, scale: css, before });
   canvas.style.transform = `${before}translate(${x}px, ${y}px) scale(${css})`;
@@ -347,11 +355,11 @@ function zoomAbout(by: number, about: Pt, withYou: boolean): boolean {
   return S.view.z !== before;
 }
 
-/** The move between rungs in the country (`glide.ts`), and the rungs a zoom in has still to take once it ends, about where. */
+/** The move between rungs in the country (`glide.ts`), and the rungs still to take once it ends (a zoom in's, or a move out to the driving rung's), about where. */
 const glide = new Glide();
 const going: { in: number; about: Pt; withYou: boolean } = { in: 0, about: { x: 0, y: 0 }, withYou: false };
 
-/** Steps `by` rungs in the country, moving there over `ms` (`glide.ts`; a zoom in is taken as its move ends, `glideFrame`). Says whether it changed. */
+/** Steps `by` rungs in the country, moving there over `ms` (`glide.ts`; a zoom in, or a move out from the near steps to the rungs, is taken as its move ends, `glideFrame`). Says whether it changed. */
 function glideBy(by: number, about: Pt, withYou: boolean, ms = GLIDE_MS): boolean {
   const now = performance.now();
   const shown = glide.size(now);
@@ -363,8 +371,18 @@ function glideBy(by: number, about: Pt, withYou: boolean, ms = GLIDE_MS): boolea
   const to = stepFor(zoomFor(base, was - base + by, far, ladder), far, cw, ch, was);
   if (to === was) return false;
   const from = base + steps;
-  Object.assign(going, { about, withYou, in: Math.max(0, to - from) });
-  if (to < from) {
+  const [fromPx, toPx] = [tilePx(from, ladder), tilePx(to, ladder)];
+  // Between the near steps and the rungs, the near view through the move over the rung drawn under it, never larger than its own pixels.
+  const crossing = fromPx >= 16 !== toPx >= 16;
+  Object.assign(going, { about, withYou, in: crossing ? Math.min(0, to - from) : Math.max(0, to - from) });
+  if (crossing && to < from) glide.start(now, shown, toPx / fromPx, about, ms, toPx);
+  else if (crossing) {
+    // About where you are, which the move goes about each frame after (`placePicture`).
+    const c = withYou ? youAt() : null;
+    const at = c ? toPage(c.x, c.y) : about;
+    zoomAbout(to - from, at, withYou);
+    glide.start(now, fromPx / toPx, 1, at, ms, fromPx);
+  } else if (to < from) {
     zoomAbout(to - from, about, withYou);
     glide.start(now, (shown * tilePx(from, ladder)) / tilePx(to, ladder), 1, about, ms);
   } else glide.start(now, shown, tilePx(to, ladder) / tilePx(from, ladder), about, ms);
@@ -565,6 +583,8 @@ export function ease(dt: number): void {
 
 /** How the zoom stands, for keeping between visits. */
 export const zoomSteps = (): number => steps;
+/** The screen pixels a tile of the rung drawn under the near view as the view moves between them (`under.ts`); 0 for none. */
+export const rungUnder = (): number => glide.under(performance.now());
 export function setZoom(n: number): void {
   steps = Math.round(n);
 }

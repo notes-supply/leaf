@@ -1,0 +1,87 @@
+/**
+ * The page's land worker (`pool.ts`), built beside the page as `land.worker.js`: opens the country's
+ * region on the waters and the base the page fetched, takes in each town's and stretch's part as the
+ * page sends it, and makes the pictures of the land the far rungs ask for (`tiles.ts`), off the page's
+ * thread: a block of the land's tiles as cells (`blockpaint.ts`), or a box of the country sketched
+ * (`sketch.ts`). Each is answered as a picture the page lays as it is, or its pixels where this
+ * browser makes no picture in a worker.
+ *
+ * Asked: `["open", waters, base]`, `["part", name, bytes]`, `["cells", id, x0, y0, k]`,
+ * `["sketch", id, x0, y0, g]`. Answers: `["made", id, picture | null, px, pixels | null, ms]`, `ms` the
+ * time the picture took to make, for a review page.
+ */
+import { COUNTRY_SEED, STARTER } from "@sequoia-leaf/country";
+import { workerSide } from "@sequoia-leaf/kit/worker.ts";
+import { openRegion, readBase, readWaters, type Region } from "@sequoia-leaf/land";
+
+import { partIn } from "../country.ts";
+import { type BlockLand, blockPixels, TILE_BLOCK } from "./blockpaint.ts";
+import { LineIndex, linesOf, onSquare, squareBox } from "./lines.ts";
+import { SKETCH_BLOCK, sketchPixels } from "./sketch.ts";
+import { standsIn } from "./stands.ts";
+
+/** The region, once opened, and what a block of it is drawn from. */
+const opened: { region: Region | null; block: BlockLand | null } = { region: null, block: null };
+
+const answer = workerSide((said) => {
+  if (!Array.isArray(said)) return;
+  const [what, a, b, c, d] = said;
+  if (what === "open" && a instanceof Uint8Array && b instanceof Uint8Array) open(a, b);
+  else if (what === "part" && typeof a === "string" && b instanceof Uint8Array) takeIn(a, b);
+  else if ((what === "cells" || what === "sketch") && [a, b, c, d].every((n) => typeof n === "number"))
+    void make(what, Number(a), Number(b), Number(c), Number(d));
+});
+
+function open(waters: Uint8Array, base: Uint8Array): void {
+  const sent = readWaters(waters, COUNTRY_SEED);
+  if (sent === null) return;
+  const region = openRegion(STARTER, COUNTRY_SEED, { base: readBase(base), waters: sent, works: false });
+  const { land, layout } = region;
+  const lines = new LineIndex(() =>
+    linesOf(
+      layout.roads,
+      layout.townParts.flatMap((t) => t.lanes),
+    ),
+  );
+  opened.region = region;
+  opened.block = {
+    land,
+    square: onSquare(layout.towns.map(squareBox)),
+    stands: (x, y, w, h) => standsIn(land, layout, x, y, w, h),
+    ways: (box) => lines.near(box),
+  };
+}
+
+/** A part taken in whole: a worker has no frame to keep. */
+function takeIn(part: string, bytes: Uint8Array): void {
+  const plan = opened.region?.layout;
+  if (plan === undefined) return;
+  const steps = partIn(plan, part, bytes);
+  while (steps.next().done !== true);
+}
+
+/** A picture made, and sent as a picture where this browser makes them here, else as pixels. */
+async function make(what: "cells" | "sketch", id: number, x0: number, y0: number, grain: number): Promise<void> {
+  const { region, block } = opened;
+  if (region === null || block === null) {
+    answer(["made", id, null, 0, null]);
+    return;
+  }
+  try {
+    const began = performance.now();
+    const pixels =
+      what === "cells" ? blockPixels(block, x0, y0, grain) : sketchPixels(region.land, region.layout, x0, y0, grain);
+    const px = what === "cells" ? TILE_BLOCK * grain : SKETCH_BLOCK;
+    const ms = performance.now() - began;
+    if (typeof createImageBitmap !== "function") {
+      answer(["made", id, null, px, pixels.buffer, ms], [pixels.buffer]);
+      return;
+    }
+    const image = await createImageBitmap(new ImageData(new Uint8ClampedArray(pixels.buffer), px, px));
+    answer(["made", id, image, px, null, ms], [image]);
+  } catch (error) {
+    // Answered with nothing, so the page asks again or makes it itself; said, so it is seen.
+    console.error("The land worker could not make a picture", error);
+    answer(["made", id, null, 0, null]);
+  }
+}

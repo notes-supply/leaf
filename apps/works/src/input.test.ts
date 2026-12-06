@@ -27,7 +27,7 @@ import { differences } from "./yard.ts";
 // first whose canvases take any drawing and keep none of it.
 const inert: () => unknown = new Proxy(() => inert, { get: () => inert, set: () => true });
 Object.defineProperty(globalThis, "document", { value: { createElement: () => inert }, configurable: true });
-const { pan, resize, rungNow, setCamera, setZoom, zoomSteps } = await import("./camera.ts");
+const { ease, pan, resize, rungNow, setCamera, setZoom, zoomSteps } = await import("./camera.ts");
 const { initInput, stepInput: walk, pointInFrame } = await import("./input.ts");
 const { zoomToRung } = await import("./ladder.ts");
 
@@ -659,8 +659,13 @@ describe("from the Site rung out, where the yard's building steps back", () => {
       true,
     );
     resize();
+    const realNow = performance.now.bind(performance);
     try {
       zoomToRung("site");
+      // Out from the near steps the near view shrinks over the rung, which is stepped to as the move ends: a second on.
+      const later = realNow() + 2000;
+      Object.defineProperty(globalThis.performance, "now", { value: () => later, configurable: true });
+      ease(1 / 60);
       expect(rungNow()).toBe("site");
       expect(S.hand.is).toBe("idle");
       click(canvas, ...xy(-5, -5));
@@ -672,6 +677,7 @@ describe("from the Site rung out, where the yard's building steps back", () => {
       resize();
       expect([rungNow(), S.hand.is]).toEqual(["yard", "idle"]);
     } finally {
+      Object.defineProperty(globalThis.performance, "now", { value: realNow, configurable: true });
       setCamera(
         { width: 0, height: 0, style: { transform: "" } },
         { x: -100_000, y: -100_000, w: 200_000, h: 200_000 },

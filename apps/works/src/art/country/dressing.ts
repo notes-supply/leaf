@@ -60,8 +60,8 @@ function mayLie(p: Patch, tx: number, ty: number, look: number): Chance<Lying> |
   return still ? { list: "lilies", count: 3, share: 0.3 } : null;
 }
 
-/** Flowers in the meadows come in drifts, each of one kind; a few stand alone, and on heath and high ground fewer still. */
-function flowersAt(
+/** Flowers in the meadows come in drifts, each of one kind; a few stand alone, and on heath and high ground fewer still. The far rungs' meadows are flowered by it too (`map/looks.ts`). */
+export function flowersAt(
   tx: number,
   ty: number,
   r: number,

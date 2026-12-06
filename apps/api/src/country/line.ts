@@ -1,17 +1,24 @@
 /**
  * Which parts of the country's plan are kept, and the line of those still to keep (`PlanLine`):
  * plain state, changed one thing at a time by the plan's service (`plan.ts`), which does the
- * keeping. The line begins in the order a page needs the parts (`HEAD`: the waters, the base, the two
- * maps, the capital's part), and once those are kept the rest is put in the order the plan's thread
- * says (nearest the capital first). A part a page asks for goes to the front.
+ * keeping. The line begins in the order a page needs the parts (`HEAD`: the waters, the base, the
+ * region's and the capital's far maps, the capital's part, then the country's far map, which takes
+ * longest and is wanted only far out), and once those are kept the rest is put in the order the
+ * plan's thread says (nearest the capital first). A part a page asks for goes to the front.
  *
  * It says how long a page should wait before it asks again for a part not kept yet (`wait`), from
  * how long each kind of part took to work out (`TYPICAL_MS` until one has been).
  */
-import { BASE, MAPS, townPart, WATERS } from "@sequoia-leaf/country";
+import { BASE, COUNTRY_MAP, MAPS, townPart, WATERS } from "@sequoia-leaf/country";
 
 /** The parts kept first, in this order, before the rest is put in order. */
-export const HEAD: readonly string[] = [WATERS, BASE, ...MAPS, townPart(0)];
+export const HEAD: readonly string[] = [
+  WATERS,
+  BASE,
+  ...MAPS.filter((m) => m !== COUNTRY_MAP),
+  townPart(0),
+  COUNTRY_MAP,
+];
 
 /** A part's kind, as its name begins: `waters`, `base`, `map`, `town` or `stretch`. */
 const kindOf = (part: string): string => part.split("-")[0] ?? part;

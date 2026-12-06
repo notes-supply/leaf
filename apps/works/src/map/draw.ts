@@ -16,13 +16,15 @@
  */
 import { EARTH, GREEN } from "@sequoia-leaf/kit/palette.ts";
 import type { Ctx } from "@sequoia-leaf/kit/util.ts";
-import { lightsOf, type Outline, type Parcel, type Prop, REGION } from "@sequoia-leaf/land";
+import { type Land, lightsOf, type Outline, type Parcel, type PlanBase, type Prop, REGION } from "@sequoia-leaf/land";
 
+import type { MapLand, Stands } from "./blockpaint.ts";
 import { Fences, holderTint, type Look } from "./fences.ts";
+import { type Line, LineIndex } from "./lines.ts";
 import { cssOf, dusk } from "./looks.ts";
 import { drawSprite, glow, pixelLine, type Sprite, spriteHeight, spriteWidth } from "./pixels.ts";
-import { LandTiles, type MapLand, type Stands } from "./tiles.ts";
-import { MAP_BLOCK, type TownMap, TownPicture } from "./townmap.ts";
+import { LandTiles, type Makers } from "./tiles.ts";
+import { type TownMap, TownPicture } from "./townmap.ts";
 import type { Bounds } from "./zoom.ts";
 
 /** A picture of the country at a scale: screen pixels a tile, the country's grid's pixel at its corner (whole), and its size in pixels. */
@@ -46,19 +48,6 @@ export const tilesOf = (sc: Scale): Bounds => ({
   x1: (sc.c.x + sc.w) / sc.s,
   y1: (sc.c.y + sc.h) / sc.s,
 });
-
-/** A line of roads or lanes, in tiles. */
-export interface Line {
-  readonly points: readonly { readonly x: number; readonly y: number }[];
-  /** A road between towns, or a town's lane. */
-  readonly kind: "road" | "lane";
-}
-
-/** A plan's roads and lanes as lines that say which they are. */
-export const linesOf = (roads: readonly Pick<Line, "points">[], lanes: readonly Pick<Line, "points">[]): Line[] => [
-  ...roads.map((r) => ({ points: r.points, kind: "road" as const })),
-  ...lanes.map((l) => ({ points: l.points, kind: "lane" as const })),
-];
 
 /** A town's square on the map: its middle, half its width and height, in tiles, and the town's name. */
 export interface Square {
@@ -85,6 +74,10 @@ export interface MapPlan {
   readonly props: () => readonly Prop[];
   readonly townMap: TownMap | null;
   readonly regionMap: TownMap | null;
+  /** The whole land and its plan's base, to sketch the country between a town's land and its far map; none where not given. */
+  readonly country?: { readonly land: Land; readonly base: PlanBase } | null;
+  /** What makes the land's pictures off the page (`pool.ts`), when there is something. */
+  readonly makers?: () => Makers | null;
 }
 
 /** How each site is marked, who holds it (null for nobody, or not known), and which is pressed (drawn last). */
@@ -105,10 +98,8 @@ export interface Plate {
 
 /** The colour of a road or lane far out: the road's earth at dusk. */
 const ROAD = cssOf(dusk(EARTH[1]));
-/** The land past every far map: the country's dark grass at dusk, or the sea round the country's own. */
-const BEYOND = cssOf(dusk(GREEN[0]));
-/** The most pixels a texel a far map is drawn at with its edges dithered: past it, it is the land's own tiles that show. */
-const DITHERED_MOST = 16;
+/** The land not drawn yet: the country's dark grass at dusk; past the country, the sea round it (its far map's corner). */
+export const BEYOND = cssOf(dusk(GREEN[0]));
 
 /** The furthest out the country's map draws sites, in screen pixels a tile: a town's rungs; further out the country is its towns and roads. */
 export const SITES_FROM = 1 / 4;
@@ -125,40 +116,6 @@ const STANDS: Partial<Record<Prop["is"], { readonly sprite: Sprite; readonly wid
   sign: { sprite: "sign", wide: 1.2 },
   crates: { sprite: "crates", wide: 1.2 },
 };
-
-/** Tiles along a side of the squares lines are kept by, and how many such squares cross the country. */
-const LINE_CELL = 64;
-const CELLS_ACROSS = REGION / LINE_CELL;
-
-/** The squares each line's segments pass through (their boxes, a tile's room round them), each with its lines. */
-function cellsOf(lines: readonly Line[]): Map<number, Line[]> {
-  const cells = new Map<number, Line[]>();
-  for (const l of lines) {
-    const seen = new Set<number>();
-    for (let k = 1; k < l.points.length; k++) {
-      const [a, b] = [l.points[k - 1], l.points[k]];
-      if (a === undefined || b === undefined) continue;
-      for (
-        let cy = Math.floor((Math.min(a.y, b.y) - 2) / LINE_CELL);
-        cy <= Math.floor((Math.max(a.y, b.y) + 2) / LINE_CELL);
-        cy++
-      )
-        for (
-          let cx = Math.floor((Math.min(a.x, b.x) - 2) / LINE_CELL);
-          cx <= Math.floor((Math.max(a.x, b.x) + 2) / LINE_CELL);
-          cx++
-        ) {
-          const key = cy * CELLS_ACROSS + cx;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          const list = cells.get(key);
-          if (list === undefined) cells.set(key, [l]);
-          else list.push(l);
-        }
-    }
-  }
-  return cells;
-}
 
 const meets = (a: Bounds, b: Bounds): boolean => !(a.x1 < b.x0 || a.x0 > b.x1 || a.y1 < b.y0 || a.y0 > b.y1);
 
@@ -178,23 +135,17 @@ export class MapDrawing {
     this.#town = plan.townMap === null ? null : new TownPicture(plan.townMap);
     this.#region = plan.regionMap === null ? null : new TownPicture(plan.regionMap);
     const squares = plan.squares().map((q) => ({ x0: q.x - q.w, y0: q.y - q.h, x1: q.x + q.w + 1, y1: q.y + q.h + 1 }));
-    this.#tiles = new LandTiles(plan.land, squares, plan.stands, (box) => this.#linesNear(box));
+    const lines = new LineIndex(plan.lines);
+    this.#tiles = new LandTiles(
+      plan.land,
+      squares,
+      plan.stands,
+      (box) => lines.near(box),
+      plan.country ?? null,
+      plan.makers,
+    );
     this.#fences = new Fences(plan.outline);
     this.#beyond = this.#region === null ? BEYOND : cssOf(this.#region.beyond);
-  }
-
-  /** The plan's lines by the squares of `LINE_CELL` tiles they pass through, made again when the plan has more of them. */
-  #lineCells: { count: number; cells: Map<number, Line[]> } = { count: -1, cells: new Map() };
-
-  /** The lines that pass through the squares a box of tiles touches. */
-  #linesNear(box: Bounds): Line[] {
-    const all = this.plan.lines();
-    if (all.length !== this.#lineCells.count) this.#lineCells = { count: all.length, cells: cellsOf(all) };
-    const near = new Set<Line>();
-    for (let cy = Math.floor(box.y0 / LINE_CELL); cy <= Math.floor(box.y1 / LINE_CELL); cy++)
-      for (let cx = Math.floor(box.x0 / LINE_CELL); cx <= Math.floor(box.x1 / LINE_CELL); cx++)
-        for (const l of this.#lineCells.cells.get(cy * CELLS_ACROSS + cx) ?? []) near.add(l);
-    return [...near];
   }
 
   /** Whether the land's own tiles are drawn at a scale: 2 screen pixels a tile and nearer. */
@@ -207,45 +158,40 @@ export class MapDrawing {
     return s >= (this.plan.sitesFrom ?? SITES_FROM);
   }
 
+  /** The country's far map at the town's grain came (`map-country`): the furthest rungs are drawn from it. */
+  countryCame(map: TownMap): void {
+    this.#tiles.far = map;
+  }
+
   /** The land changed in a box of tiles (a town's lanes came): what was made of it is made again. */
   changed(box: Bounds): void {
     this.#tiles.changed(box);
   }
 
-  /** Whether a scale's pictures are all made. */
+  /** Whether a scale's pictures are all made: the land's where it has its own, else the far maps', which are whole once they came. */
   made(sc: Scale): boolean {
-    return MapDrawing.near(sc.s) ? !this.#tiles.making(sc.s, tilesOf(sc)) : this.#blocksWanted(sc).every((b) => b.made);
+    return !this.#tiles.making(sc.s, tilesOf(sc));
   }
 
-  /** Makes the pictures a scale wants for about `ms` milliseconds; says whether any was finished, to draw again. */
-  prepare(sc: Scale, ms: number, now: () => number): boolean {
-    if (MapDrawing.near(sc.s)) return this.#tiles.work(sc.s, tilesOf(sc), ms, now);
-    const until = now() + ms;
-    let drew = false;
-    const wanted = this.#blocksWanted(sc);
-    for (const b of wanted) {
-      if (now() >= until) break;
-      if (b.made) continue;
-      b.pic.block(b.k, b.i, b.j);
-      drew = true;
-    }
-    // What the view needs is kept, whatever the far maps' budget.
-    for (const pic of [this.#region, this.#town])
-      pic?.trim(new Set(wanted.filter((b) => b.pic === pic).map((b) => `${b.k}:${b.i},${b.j}`)));
-    return drew;
+  /** Whether the view's land is made at a scale's own pixels or at the next rung out's, shown at twice: for a review page. */
+  covered(sc: Scale): boolean {
+    const view = tilesOf(sc);
+    const [out] = layersOf(sc.s)[0] ?? [sc.s];
+    return !this.#tiles.making(sc.s, view) || (out !== sc.s && this.#tiles.has(out) && !this.#tiles.making(out, view));
   }
 
-  /** The far maps' larger blocks a scale shows: each far map's, at a whole number of pixels a texel of four or more. */
-  #blocksWanted(sc: Scale): { pic: TownPicture; k: number; i: number; j: number; made: boolean }[] {
-    const box = tilesOf(sc);
-    const out: { pic: TownPicture; k: number; i: number; j: number; made: boolean }[] = [];
-    for (const pic of [this.#region, this.#town]) {
-      if (pic === null) continue;
-      const k = pic.shape.tiles * sc.s;
-      if (k < 4 || k > DITHERED_MOST || !Number.isInteger(k)) continue;
-      for (const { i, j } of blocksOf(pic, box)) out.push({ pic, k, i, j, made: pic.has(k, i, j) });
-    }
-    return out;
+  /**
+   * Makes the pictures a scale wants (those `first` shows first: the view, where a sheet is a margin
+   * larger) for about `ms` milliseconds on the page; says whether any was finished, to draw again.
+   * From a pixel a tile out, until the view's own are made, the next rung out's for the view first, at
+   * a quarter of the work or less: shown at twice their size (`layersOf`) while the rung's own come in
+   * from the middle outward, so a rung slow to fill is never a blank where the player looks.
+   */
+  prepare(sc: Scale, ms: number, now: () => number, first: Scale = sc): boolean {
+    const view = tilesOf(first);
+    const [out, times] = layersOf(sc.s)[0] ?? [sc.s, 1];
+    const sooner = sc.s <= 1 && times > 1 && this.#tiles.making(sc.s, view) && this.#tiles.work(out, view, ms, now);
+    return this.#tiles.work(sc.s, tilesOf(sc), ms, now, view) || sooner;
   }
 
   /** Draws the map at a scale on a canvas the picture's size. */
@@ -254,6 +200,9 @@ export class MapDrawing {
     g.imageSmoothingEnabled = false;
     g.fillStyle = this.#beyond;
     g.fillRect(0, 0, sc.w, sc.h);
+    // Within the country, land not drawn yet is plain ground: never the sea round it.
+    g.fillStyle = BEYOND;
+    g.fillRect(-sc.c.x, -sc.c.y, REGION * sc.s, REGION * sc.s);
     const box = tilesOf(sc);
     this.#ground(g, sc, box);
     if (!MapDrawing.near(sc.s)) this.#lines(g, sc, box);
@@ -261,26 +210,17 @@ export class MapDrawing {
     this.#standing(g, sc);
   }
 
-  /** The far maps (the country's, then the capital's over it) and, near in, the land's own tiles over them. */
+  /**
+   * The ground, never a texel larger than the scale's own pixel but for a moment: the far maps where a
+   * texel is a pixel or less; then the land's pictures, under to over (`layersOf`): the next rung out's
+   * at twice (or the whole times) its size until the scale's own come, the next rung in's at half
+   * (where the view came out from), and the scale's own.
+   */
   #ground(g: Ctx, sc: Scale, box: Bounds): void {
-    for (const pic of [this.#region, this.#town]) {
-      if (pic === null) continue;
-      const { x0, y0, tiles, side } = pic.shape;
-      const f = tiles * sc.s;
-      if (f < 1 || !Number.isInteger(f)) continue;
-      const [ox, oy] = [Math.round(x0 * sc.s) - sc.c.x, Math.round(y0 * sc.s) - sc.c.y];
-      const i0 = Math.max(0, Math.floor((box.x0 - x0) / tiles));
-      const j0 = Math.max(0, Math.floor((box.y0 - y0) / tiles));
-      const i1 = Math.min(side, Math.ceil((box.x1 - x0) / tiles) + 1);
-      const j1 = Math.min(side, Math.ceil((box.y1 - y0) / tiles) + 1);
-      if (i1 > i0 && j1 > j0)
-        g.drawImage(pic.picture, i0, j0, i1 - i0, j1 - j0, ox + i0 * f, oy + j0 * f, (i1 - i0) * f, (j1 - j0) * f);
-      if (f >= 4 && f <= DITHERED_MOST)
-        for (const { i, j } of blocksOf(pic, box))
-          if (pic.has(f, i, j)) g.drawImage(pic.block(f, i, j), ox + i * MAP_BLOCK * f, oy + j * MAP_BLOCK * f);
-    }
-    if (MapDrawing.near(sc.s))
-      for (const b of this.#tiles.blocks(sc.s, box)) g.drawImage(b.canvas, b.x0 * sc.s - sc.c.x, b.y0 * sc.s - sc.c.y);
+    for (const pic of [this.#region, this.#town]) if (pic !== null) drawFar(g, pic, sc, box);
+    for (const [s, times] of layersOf(sc.s))
+      for (const b of this.#tiles.blocks(s, box))
+        g.drawImage(b.canvas, b.x0 * sc.s - sc.c.x, b.y0 * sc.s - sc.c.y, b.px * times, b.px * times);
   }
 
   /** Roads and lanes far out, as pixel lines of the earth they are, at least as wide as the words' pixels. */
@@ -380,22 +320,35 @@ export class MapDrawing {
   }
 }
 
-/** A far map's blocks a box of tiles touches. */
-function blocksOf(pic: TownPicture, box: Bounds): { i: number; j: number }[] {
+/**
+ * A far map at a scale, where a texel is a pixel or less (whole fractions, each pixel a texel's), or twice
+ * a pixel: the next rung out's picture, for a moment, at the rung its own grain is one under. Never
+ * larger.
+ */
+function drawFar(g: Ctx, pic: TownPicture, sc: Scale, box: Bounds): void {
   const { x0, y0, tiles, side } = pic.shape;
-  const span = MAP_BLOCK * tiles;
-  const last = Math.ceil(side / MAP_BLOCK) - 1;
-  const out: { i: number; j: number }[] = [];
-  for (
-    let j = Math.max(0, Math.floor((box.y0 - y0) / span));
-    j <= Math.min(last, Math.floor((box.y1 - y0) / span));
-    j++
-  )
-    for (
-      let i = Math.max(0, Math.floor((box.x0 - x0) / span));
-      i <= Math.min(last, Math.floor((box.x1 - x0) / span));
-      i++
-    )
-      out.push({ i, j });
-  return out;
+  const f = tiles * sc.s;
+  if (f > 2 || !(Number.isInteger(f) || Number.isInteger(1 / f))) return;
+  // Whole groups of texels, so every pixel lands whole.
+  const step = Math.max(1, Math.round(1 / f));
+  const [ox, oy] = [Math.round(x0 * sc.s) - sc.c.x, Math.round(y0 * sc.s) - sc.c.y];
+  const first = (v: number): number => Math.max(0, Math.floor(v / tiles / step) * step);
+  const [i0, j0] = [first(box.x0 - x0), first(box.y0 - y0)];
+  const i1 = Math.min(side, Math.ceil((box.x1 - x0) / tiles) + step);
+  const j1 = Math.min(side, Math.ceil((box.y1 - y0) / tiles) + step);
+  if (i1 > i0 && j1 > j0)
+    g.drawImage(pic.picture, i0, j0, i1 - i0, j1 - j0, ox + i0 * f, oy + j0 * f, (i1 - i0) * f, (j1 - j0) * f);
+}
+
+/**
+ * The land's pictures a scale is drawn with, under to over, each with how many times its own size it is
+ * drawn: the next rung out's (the 2 px rung's for the driving rung where the ratio is whole, else the
+ * 1 px rung's), the next rung in's at half, and the scale's own.
+ */
+export function layersOf(s: number): (readonly [number, number])[] {
+  const out = (s > 2 ? [2, 1] : [s / 2]).find((c) => Number.isInteger(s / c));
+  const layers: (readonly [number, number])[] = out === undefined ? [] : [[out, s / out]];
+  if (s <= 1) layers.push([2 * s, 1 / 2]);
+  layers.push([s, 1]);
+  return layers;
 }

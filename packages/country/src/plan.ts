@@ -47,8 +47,11 @@ export const WATERS = "waters";
 /** The towns and the roads between them, which every other part is worked out on. */
 export const BASE = "base";
 
-/** The two far maps (`map-region`, `map-town`). */
+/** The far maps (`map-region`, `map-town`, `map-country`). */
 export const MAPS: readonly string[] = MAP_KINDS.map(mapKey);
+
+/** The country's far map at the town's grain: the furthest rungs' own picture. */
+export const COUNTRY_MAP = mapKey("country");
 
 /** A town's part (`town-3`): its lanes and home sites. */
 export const townPart = (town: number): string => partKey({ town });

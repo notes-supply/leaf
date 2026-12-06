@@ -229,7 +229,9 @@ function ask(tx: number, ty: number, pageX: number, pageY: number): void {
     return;
   }
   // What is there is asked about (`press.ts`); ground is walked to, on a yard on its site anywhere you can stand.
-  const asked = askedAt(S.world, tx, ty, p, pressingNow());
+  // Beyond the yard's rungs the page is a map: no piece's card (with its Remove), only the walk.
+  const asked = beyondYard() ? null : askedAt(S.world, tx, ty, p, pressingNow());
+  if (beyondYard() && !you()) return;
   if (you() && asked === null) {
     closeCard();
     // A walk asked for takes hold of the view again, as the keys do: a phone has no Space.
@@ -371,7 +373,7 @@ function fingerDown(d: Down, t: { x: number; y: number }, when: number): void {
   if (steering()) d.steer = new Finger(d.x, d.y, when);
   // A finger kept on a thing asks what it is (what rides a belt first): its card, pinned, even with a tool in hand.
   d.hold.after(LONG_PRESS, () => {
-    if (d.moved || downs.get(d.id) !== d || isBare()) return;
+    if (d.moved || downs.get(d.id) !== d || isBare() || beyondYard()) return;
     d.moved = true;
     openCard(t.x, t.y, true);
   });

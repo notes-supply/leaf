@@ -28,6 +28,7 @@ const {
   holdView,
   inset,
   resize,
+  rungUnder,
   setCamera,
   setZoom,
   shownAt: shownByCamera,
@@ -45,7 +46,10 @@ Object.defineProperty(globalThis, "window", {
 });
 
 afterAll(() => {
-  // The page's clock is the page's again for whatever runs next.
+  // The camera as another test file finds it, a yard alone at the screen's own step; and the page's clock the page's again.
+  setZoom(0);
+  setCamera({ width: 0, height: 0, style: { transform: "" } }, { x: -100_000, y: -100_000, w: 200_000, h: 200_000 });
+  resize();
   Object.defineProperty(globalThis.performance, "now", { value: realNow, configurable: true });
   drivenRoad.step = null;
   leave();
@@ -216,6 +220,37 @@ describe("the view at the rung a road is driven on", () => {
     const jumps = shown.slice(1).map((p, k) => Math.hypot(p.x - (shown[k]?.x ?? 0), p.y - (shown[k]?.y ?? 0)));
     // The trap's way starts and turns at once here (east at 832, then south at 288): no frame moves it further.
     expect(Math.max(...jumps)).toBeLessThan(12);
+  });
+
+  test("through the move out to it and back in, neither the near view nor the rung is ever drawn larger than its own pixels, and the rung is drawn under the near view as it moves", () => {
+    drivenRoad.step = DRIVING_STEP;
+    const me = you();
+    const canvas = { width: 0, height: 0, style: { transform: "" } };
+    S.visiting = null;
+    setZoom(0);
+    setCamera(canvas, { x: -100_000, y: -100_000, w: 200_000, h: 200_000 }, true);
+    resize();
+    holdView(true);
+    for (let k = 0; k < 60; k++) tick();
+    /** The largest a move scales the picture by, of every frame, and how many frames the rung was drawn under the picture. */
+    let [largest, under] = [0, 0];
+    for (const leg of [
+      { frames: 180, ground: "road" as const, vx: 832 },
+      { frames: 150, ground: null, vx: 0 },
+    ])
+      for (let k = 0; k < leg.frames; k++) {
+        me.ground = leg.ground;
+        me.pace = Math.abs(leg.vx);
+        me.at = { x: me.at.x + leg.vx / 60, y: me.at.y };
+        tick();
+        const moved = /^translate\([^)]*\) scale\(([\d.e-]+)\) translate/.exec(canvas.style.transform);
+        largest = Math.max(largest, Number(moved?.[1] ?? 1));
+        if (rungUnder() > 0) under++;
+      }
+    // It went out to the rung and came back in.
+    expect(S.view.z).toBeGreaterThanOrEqual(1);
+    expect(largest).toBeLessThanOrEqual(1);
+    expect(under).toBeGreaterThan(60);
   });
 });
 
