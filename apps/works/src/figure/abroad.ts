@@ -1,16 +1,15 @@
 /**
- * You in the country: your own figure walking the land, and the pony trap you call and drive. The
- * figure is the Works' own (`Character`), by the yard's walking rule over the country's solid
- * (`solid.ts`), with the dust its feet raise; a tap is gone to by `route.ts`'s rule. The trap
- * (`trap.ts`) is called anywhere: it trots up beside you, you get up, drive it, and when you call
- * again it draws up, you get down beside it and it goes. It is a way of going, not a thing left
- * standing.
+ * You in the country: your own figure walking the land (`walker.ts`), and the pony trap you call and
+ * drive (`trap.ts`), both by the page's model of moving: fixed steps, drawn between the last two. The
+ * figure walks by the yard's walking rule over the country's solid (`solid.ts`), with the dust its
+ * feet raise; a tap is gone to by `route.ts`'s rule. The trap is called anywhere: it trots up beside
+ * you, you get up, drive it, and when you call again it draws up, you get down beside it and it goes.
  *
- * What you do goes to the country's room (`tell`, `joinCountry` in the kit) with how you go, on
- * foot or in the trap: where your feet are on foot, where the trap is in it, in the room's units
- * (sixteenths of a pixel from the country's corner, through `origin.ts`). The view goes with your
- * figure, and with a moving trap it leads ahead the way it goes, so the road is seen coming
- * (`view`, `VIEW.lead`).
+ * What you do goes to the country's room (`tell`, `joinCountry` in the kit) with how you go: where you
+ * are drawn, in the room's units (sixteenths of a pixel from the country's corner, through
+ * `origin.ts`), and the way you face (a trap's of eight). The view goes with your figure; with the
+ * trap it looks ahead the way the trap heads, by its pace, closing without overshoot (`view`); and the
+ * page drives on a wider view while you are up (`driving`).
  *
  * The review page uses it (`review/country.ts`), and a yard on its site (`out.ts`), where the trap
  * goes by a solid of its own: the yard's fence with its gate shut, so it never comes inside.
@@ -24,17 +23,24 @@ import { type Region, roadsOf } from "@sequoia-leaf/land";
 
 import type { Light } from "../lamplight.ts";
 import { toCountry } from "../origin.ts";
-import { Character } from "./character.ts";
 import { type At, drawBody, drawTrap, trapLights } from "./drawn.ts";
 import { dot, Dust, type Floor } from "./dust.ts";
 import { HOP, VIEW } from "./feel.ts";
+import { type Lines, regionLines } from "./lines.ts";
+import type { Ground } from "./reins.ts";
 import { COUNTRY_MOST, roadStops } from "./route.ts";
+import { STEP, Ticks } from "./ticks.ts";
+import { sideOf } from "./trap-face.ts";
 import { Trap } from "./trap.ts";
+import { Walker } from "./walker.ts";
 import { findWay } from "./way.ts";
 import { type Put, ringOf } from "./you.ts";
 
 /** How you go just now: on foot, the trap coming, getting up, driving, getting down, the trap going. */
 export type Phase = "foot" | "coming" | "up" | "riding" | "down" | "going";
+
+/** What a player reads when the trap cannot reach the lanes from where it stands. */
+export const CANNOT = "The trap cannot get through to the lane from here. Walk to the lane and call it there.";
 
 /** The trap comes in so many seconds, rolling the last so many pixels to stand beside you; it goes in so many. */
 const CALL = { coming: 0.45, from: 40, going: 0.4, ahead: 14, beside: 14 } as const;
@@ -42,15 +48,17 @@ const CALL = { coming: 0.45, from: 40, going: 0.4, ahead: 14, beside: 14 } as co
 const FLAG_HOP = 2;
 /** The angle of each way a figure faces (down, left, right, up). */
 const ANGLE: readonly number[] = [Math.PI / 2, Math.PI, 0, -Math.PI / 2];
+/** How stiffly the view's look ahead settles: a critically damped spring, all but settled in `VIEW.ahead.settle` seconds. */
+const LOOK = 4.74 / VIEW.ahead.settle;
 
 const ease = (k: number): number => 1 - (1 - k) * (1 - k);
-/** Where a trap going `v` pixels a second leads the view, at most `m` pixels either way. */
-const cap = (v: number, m: number): number => Math.max(-m, Math.min(m, v * VIEW.lead.seconds));
 
 export class Abroad {
-  readonly figure: Character;
+  readonly figure: Walker;
   /** Your look, once the page has it. */
   body: Body | null = null;
+  /** Hears what a player should read: the trap cannot get through, or is stuck. */
+  said: (text: string) => void = () => {};
   #trap: Trap | null = null;
   #phase: Phase = "foot";
   /** Seconds into the phase, and where the trap rolls in from. */
@@ -63,9 +71,14 @@ export class Abroad {
   readonly #trapSolid: Solid;
   readonly #region: Region;
   readonly #road: (x: number, y: number) => boolean;
+  readonly #lines: Lines;
   readonly #dust: Dust | null;
-  /** How far the view leads ahead of you, and where you last were said to be, for how fast you go. */
-  readonly #lead = { x: 0, y: 0 };
+  /** How far the view looks ahead of the trap, and how fast that is changing, worked out in fixed steps. */
+  readonly #look = { x: 0, y: 0, vx: 0, vy: 0 };
+  /** The look ahead at the step before the last, and how far into the next step the frame ends: it is drawn between, as places are. */
+  #lookWas = { x: 0, y: 0 };
+  #lookAt = 0;
+  readonly #ticks = new Ticks();
   #was: Place | null = null;
   #jumped = true;
 
@@ -82,10 +95,11 @@ export class Abroad {
       const c = toCountry(x, y);
       return road(c.x, c.y);
     };
+    this.#lines = regionLines(region);
     const dust = floor === null ? null : new Dust(floor);
     this.#dust = dust;
     const start = freed(solid, at.x, at.y);
-    const figure: Character = new Character(start.x, start.y, () => {}, {
+    const figure: Walker = new Walker(start.x, start.y, {
       step: (run) => dust?.footfall(figure, run),
       pullUp: () => dust?.pullUp(figure),
       bump: () => dust?.bump(figure),
@@ -103,6 +117,16 @@ export class Abroad {
     return this.#phase === "riding" ? "trap" : "foot";
   }
 
+  /** Whether you are up in the trap: from getting up until you get down. */
+  get driving(): boolean {
+    return this.#phase === "up" || this.#phase === "riding";
+  }
+
+  /** The ground the trap goes at while you are up in it (what the view is driven at goes by); null on foot. */
+  get ground(): Ground | null {
+    return this.driving ? (this.#trap?.band ?? "off") : null;
+  }
+
   /** The trap while it is about: called, driven or going. */
   get trap(): Trap | null {
     return this.#trap;
@@ -114,13 +138,21 @@ export class Abroad {
     return this.#phase === "riding" && t !== null ? { x: t.x, y: t.y } : { x: this.figure.x, y: this.figure.y };
   }
 
-  /** On foot, the keys walk you; in the trap, they drive it, but while it draws up for you to get down. */
-  steer(dx: number, dy: number): void {
+  /** Where you are drawn this frame: the trap's spot while you drive, else your feet, between the last two steps. */
+  get drawn(): Place {
+    const t = this.#trap;
+    return this.#phase === "riding" && t !== null
+      ? { x: t.drawX, y: t.drawY }
+      : { x: this.figure.drawX, y: this.figure.drawY };
+  }
+
+  /** On foot, the keys walk you; in the trap, they drive it, but while it draws up for you to get down. `ago`: how long before the end of the next frame they changed. */
+  steer(dx: number, dy: number, ago = 0): void {
     const p = this.#phase;
     const walks = p === "foot" || p === "going";
-    this.figure.steer(walks ? dx : 0, walks ? dy : 0);
+    this.figure.steer(walks ? dx : 0, walks ? dy : 0, ago);
     // Drawing up for you to get down, it takes no steering, as it takes no tap.
-    if (p === "riding" && !this.#leaving) this.#trap?.steer(dx, dy);
+    if (p === "riding" && !this.#leaving) this.#trap?.steer(dx, dy, ago);
   }
 
   /** Everything stops where it is going: the window lost the focus. */
@@ -131,15 +163,12 @@ export class Abroad {
 
   /**
    * A tap at a place: on foot you go there, in the trap you drive there, by `route.ts`'s rule (near,
-   * by a bounded search; far, by lanes and roads). Gives back whether there is anywhere to go.
+   * by a bounded search; far, by lanes and roads, the trap by a way planned for it). Where the trap
+   * cannot reach the lanes it does not try, and says so. Gives back whether there is anywhere to go.
    */
   tap(to: Place): boolean {
     const t = this.#trap;
-    if (this.#phase === "riding" && t !== null && !this.#leaving) {
-      if (t.driveAlong(this.#trapSolid, [to], COUNTRY_MOST) && t.whole) return true;
-      const road = roadStops(this.#region, this.#trapSolid, t, to);
-      return road !== null ? t.driveAlong(this.#trapSolid, road, COUNTRY_MOST) : t.bound !== null;
-    }
+    if (this.#phase === "riding" && t !== null && !this.#leaving) return this.#drive(t, to);
     if (this.#phase !== "foot" && this.#phase !== "going") return false;
     const [c, stops] = [this.figure, this.footWay(this.figure, to)];
     // A place the search reaches, or none nearer, is gone to as ever (`goTo`: as near as the search comes); a way by road, along its stops.
@@ -159,6 +188,19 @@ export class Abroad {
     return roadStops(this.#region, this.#solid, from, to) ?? [to];
   }
 
+  /** The trap is sent to a place: straight or round what is near, else by the lanes and roads; refused where it cannot reach them. */
+  #drive(t: Trap, to: Place): boolean {
+    const near = t.driveAlong(this.#trapSolid, [to], COUNTRY_MOST);
+    if (near?.whole === "whole") return true;
+    const road = roadStops(this.#region, this.#trapSolid, t, to);
+    if (road === null) return near !== null;
+    const plan = t.driveAlong(this.#trapSolid, road, COUNTRY_MOST);
+    if (plan !== null && plan.reached > 0) return true;
+    t.halt();
+    this.said(CANNOT);
+    return false;
+  }
+
   /**
    * Calls the trap, or gets down from it: on foot it comes and you get up; driving, it draws up and
    * you get down beside it. Gives back whether anything happens.
@@ -174,8 +216,15 @@ export class Abroad {
     c.halt();
     const angle = ANGLE[c.way] ?? 0;
     const [ax, ay] = [Math.cos(angle), Math.sin(angle)];
-    const spot = freed(this.#trapSolid, c.x + ax * CALL.ahead, c.y + ay * CALL.ahead);
-    this.#trap = new Trap(spot.x, spot.y, angle, () => {});
+    const spot = freed(this.#trapSolid, Math.round(c.x + ax * CALL.ahead), Math.round(c.y + ay * CALL.ahead));
+    this.#trap = new Trap(
+      spot.x,
+      spot.y,
+      angle,
+      this.#lines,
+      () => {},
+      (text) => this.said(text),
+    );
     this.#from = { x: spot.x - ax * CALL.from, y: spot.y - ay * CALL.from };
     this.#phase = "coming";
     this.#t = 0;
@@ -209,6 +258,10 @@ export class Abroad {
     // Off foot it stands, and its hop goes on.
     this.figure.step(dt, this.#solid);
     this.#dust?.step(dt);
+    this.#lookAt = this.#ticks.run(dt, () => {
+      this.#lookWas = { x: this.#look.x, y: this.#look.y };
+      this.#lookAhead();
+    });
   }
 
   #next(phase: Phase): void {
@@ -219,34 +272,45 @@ export class Abroad {
 
   /** You get down beside the trap, on its near side: south of one seen from its side, east of one seen end on. */
   #getDown(t: Trap): void {
-    const side = t.face === 1 || t.face === 2;
+    const way = sideOf(t.face);
+    const side = way === 1 || way === 2;
     const at = freed(this.#solid, t.x + (side ? 0 : CALL.beside), t.y + (side ? CALL.beside : 0));
-    this.figure.put(at.x, at.y);
-    this.figure.way = t.face;
+    this.figure.put(Math.round(at.x), Math.round(at.y));
+    this.figure.way = way;
     this.figure.hop();
     this.#leaving = false;
     this.#next("down");
   }
 
-  /**
-   * The point the view goes with this frame: your feet, or the trap and a lead the way it goes, at
-   * most `most` pixels across and down (a share of the view), eased in and out.
-   */
-  view(dt: number, most: { readonly w: number; readonly h: number }): Place {
+  /** A step of the view's look ahead: toward the way the trap heads by its pace, at most a share of half the view, settling without overshoot. */
+  #lookAhead(): void {
     const t = this.#trap;
     const riding = this.#phase === "riding" && t !== null;
-    const [vx, vy] = riding ? [Math.cos(t.head) * t.speed, Math.sin(t.head) * t.speed] : [0, 0];
-    const [wx, wy] = [cap(vx, most.w * VIEW.lead.most), cap(vy, most.h * VIEW.lead.most)];
-    const k = 1 - Math.exp(-VIEW.lead.ease * dt);
-    this.#lead.x += (wx - this.#lead.x) * k;
-    this.#lead.y += (wy - this.#lead.y) * k;
-    const at = riding ? { x: t.x, y: t.y } : { x: this.figure.drawX, y: this.figure.drawY };
-    return { x: at.x + this.#lead.x, y: at.y + this.#lead.y };
+    const reach = riding ? t.speed * VIEW.ahead.seconds : 0;
+    const want = riding ? { x: Math.cos(t.head) * reach, y: Math.sin(t.head) * reach } : { x: 0, y: 0 };
+    const l = this.#look;
+    l.vx += (LOOK * LOOK * (want.x - l.x) - 2 * LOOK * l.vx) * STEP;
+    l.vy += (LOOK * LOOK * (want.y - l.y) - 2 * LOOK * l.vy) * STEP;
+    l.x += l.vx * STEP;
+    l.y += l.vy * STEP;
+  }
+
+  /**
+   * The point the view goes with this frame: where you are drawn, and while you drive a look ahead the
+   * way the trap heads, at most `most` pixels across and down (a share of the view).
+   */
+  view(most: { readonly w: number; readonly h: number }): Place {
+    const at = this.drawn;
+    const share = VIEW.ahead.most;
+    const cap = (v: number, m: number): number => Math.max(-m * share, Math.min(m * share, v));
+    const [was, k] = [this.#lookWas, this.#lookAt];
+    const look = { x: was.x + (this.#look.x - was.x) * k, y: was.y + (this.#look.y - was.y) * k };
+    return { x: at.x + cap(look.x, most.w), y: at.y + cap(look.y, most.h) };
   }
 
   /** Says where you are to the country's room, and how you go: every frame, as any room's moves are paced. */
   tell(room: CountryLive, dt: number): void {
-    const p = this.place;
+    const p = this.drawn;
     const was = this.#was;
     const moving = was !== null && dt > 0 && (p.x !== was.x || p.y !== was.y);
     const [vx, vy] = moving && was !== null ? [(p.x - was.x) / dt, (p.y - was.y) / dt] : [0, 0];
@@ -283,9 +347,9 @@ export class Abroad {
     return 1;
   }
 
-  /** Where the trap is drawn: rolling in while it comes, else where it is. */
+  /** Where the trap is drawn: rolling in while it comes, else where it is drawn between its steps. */
   #trapAt(t: Trap): Place {
-    if (this.#phase !== "coming") return t;
+    if (this.#phase !== "coming") return { x: t.drawX, y: t.drawY };
     const k = ease(Math.min(1, this.#t / CALL.coming));
     return { x: this.#from.x + (t.x - this.#from.x) * k, y: this.#from.y + (t.y - this.#from.y) * k };
   }

@@ -8,6 +8,7 @@ import { type Solid, unsound } from "@sequoia-leaf/factory";
 import type { Region } from "@sequoia-leaf/land";
 
 import { standingIn } from "../src/art/country/standing.ts";
+import { type Lines, regionLines, unspiked } from "../src/figure/lines.ts";
 import { fromCountry } from "../src/origin.ts";
 import type { Span } from "./lab-measures.ts";
 import type { Pt, Scene } from "./lab.ts";
@@ -18,6 +19,23 @@ export interface Judged {
   readonly pace: Span;
   /** The moment the keys turn, or the mover first meets what it touches, if the scene has one. */
   readonly at?: number;
+  /** Where the scene sends the mover, for how near it came. */
+  readonly to?: Pt;
+}
+
+/**
+ * Ten homes of the capital and, for each, the home two sites away from it (the third nearest gate):
+ * the trap stands at that home's gate and is sent to the first's by a tap, as it goes home by itself.
+ */
+function homeTrips(r: Region): { from: Pt; to: Pt }[] {
+  const gates = r.layout
+    .homes(0, 400)
+    .flatMap((p) => (p.gate === null ? [] : [middle(p.gate)]))
+    .filter((_, k) => k % 7 === 0);
+  return gates.slice(0, 10).flatMap((to) => {
+    const from = gates.toSorted((a, b) => Math.hypot(a.x - to.x, a.y - to.y) - Math.hypot(b.x - to.x, b.y - to.y))[2];
+    return from === undefined ? [] : [{ from, to }];
+  });
 }
 
 const PX = 16;
@@ -43,13 +61,59 @@ function turning(points: readonly Pt[]): number {
   return out;
 }
 
-/** The capital's most winding road, from the capital out, in tiles. */
+/** The capital's most winding road, from the capital out, in tiles, as it is driven along (`unspiked`). */
 function windingRoad(r: Region): readonly Pt[] {
   const out = r.layout.roads
     .filter((x) => x.from === 0 || x.to === 0)
-    .map((x) => (x.from === 0 ? x.points : x.points.toReversed()))
+    .map((x) => unspiked(x.from === 0 ? x.points : x.points.toReversed()))
     .toSorted((a, b) => turning(b) - turning(a));
   return out[0] ?? [];
+}
+
+/** For each stretch of a line of tiles, whether a lane passes within three tiles of it. */
+function lanesBeside(lines: Lines, pts: readonly Pt[]): boolean[] {
+  return pts.map((p, k) => {
+    const q = pts[k + 1] ?? p;
+    const n = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 2));
+    for (let i = 0; i <= n; i++) {
+      const at = fromCountry(middle(p).x + ((q.x - p.x) * PX * i) / n, middle(p).y + ((q.y - p.y) * PX * i) / n);
+      if (lines.near(at.x, at.y, 3 * PX).some((l) => l.line.kind === "lane")) return true;
+    }
+    return false;
+  });
+}
+
+/**
+ * Of the capital's roads (as driven along), the most winding stretch of `long` tiles with no lane
+ * beside it, along which one key stays within 45 degrees of the road's way: its points, and the key.
+ */
+function windingStretch(r: Region, long: number): { points: readonly Pt[]; key: [number, number] } | null {
+  let best: { points: readonly Pt[]; key: [number, number]; turn: number } | null = null;
+  const lines = regionLines(r);
+  for (const road of r.layout.roads.filter((x) => x.from === 0 || x.to === 0))
+    for (const pts of [unspiked(road.points), unspiked(road.points.toReversed())]) {
+      const lanes = lanesBeside(lines, pts);
+      for (let a = 2; a < pts.length; a++) {
+        let [far, b] = [0, a];
+        for (; b + 1 < pts.length && far < long; b++)
+          far += Math.hypot((pts[b + 1]?.x ?? 0) - (pts[b]?.x ?? 0), (pts[b + 1]?.y ?? 0) - (pts[b]?.y ?? 0));
+        if (far < long) break;
+        const run = pts.slice(a, b + 1);
+        const [p, q] = [run[0], run.at(-1)];
+        if (!p || !q || lanes.slice(a, b + 1).some((l) => l)) continue;
+        const key = keyFor(q.x - p.x, q.y - p.y);
+        const ka = Math.atan2(key[1], key[0]);
+        const along = run.every((u, k) => {
+          const v = run[k + 1];
+          if (!v) return true;
+          const d = Math.atan2(v.y - u.y, v.x - u.x) - ka;
+          return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) <= Math.PI / 4;
+        });
+        const turn = turning(run);
+        if (along && (best === null || turn > best.turn)) best = { points: run, key, turn };
+      }
+    }
+  return best;
 }
 
 /** A trunk on open ground, met head on from the west a tile and a half off its middle: where the trap starts, and the trunk's foot. */
@@ -152,20 +216,22 @@ export function scenesOf(r: Region, solid: Solid): Judged[] {
     5,
     { from: 0.25, to: 4.25 },
   );
-  const road = windingRoad(r);
-  const [a, b] = [road[8], road[14]];
-  if (a && b) {
-    const key = keyFor(b.x - a.x, b.y - a.y);
+  const stretch = windingStretch(r, 20 * 52);
+  const first = stretch?.points[0];
+  if (stretch && first)
     out.push({
       scene: {
         name: "trap: a winding road, one key",
-        start: middle(a),
+        start: middle(first),
         trap: true,
-        acts: [{ at: 0, steer: key }],
+        acts: [{ at: 0, steer: stretch.key }],
         seconds: 20,
       },
       pace: { from: 3, to: 20 },
     });
+  const road = windingRoad(r);
+  const a = road[8];
+  if (a) {
     out.push({
       scene: {
         name: "trap: a winding road, driven along it",
@@ -178,22 +244,23 @@ export function scenesOf(r: Region, solid: Solid): Judged[] {
     });
   }
   const fork = forkOf(r);
-  const [f0, f1] = [fork?.road[(fork?.at ?? 0) - 3], fork?.road[fork?.at ?? 0]];
+  const [f0, f1] = [fork?.road[(fork?.at ?? 0) - 1], fork?.road[fork?.at ?? 0]];
   const [l0, l1] = [fork?.lane[0], fork?.lane[2]];
-  if (f0 && f1 && l0 && l1)
+  if (f0 && f1 && l0 && l1) {
+    // On the road two tiles short of where the lane leaves it, the lane's key held from standing.
+    const d = Math.hypot(f1.x - f0.x, f1.y - f0.y);
+    const at = { x: f1.x - ((f1.x - f0.x) / d) * 2, y: f1.y - ((f1.y - f0.y) / d) * 2 };
     out.push({
       scene: {
         name: "trap: a lane off the road, its key",
-        start: middle(f0),
+        start: middle(at),
         trap: true,
-        acts: [
-          { at: 0, steer: keyFor(f1.x - f0.x, f1.y - f0.y) },
-          { at: 0.8, steer: keyFor(l1.x - l0.x, l1.y - l0.y) },
-        ],
-        seconds: 8,
+        acts: [{ at: 0, steer: keyFor(l1.x - l0.x, l1.y - l0.y) }],
+        seconds: 5,
       },
-      pace: { from: 2, to: 8 },
+      pace: { from: 1.5, to: 4 },
     });
+  }
   const lane = fork?.lane;
   if (lane && lane.length > 3)
     out.push({
@@ -218,6 +285,19 @@ export function scenesOf(r: Region, solid: Solid): Judged[] {
       },
       pace: { from: 0, to: 4 },
     });
+  homeTrips(r).forEach((trip, k) =>
+    out.push({
+      scene: {
+        name: `trap: home by itself ${k + 1}`,
+        start: trip.from,
+        trap: true,
+        acts: [{ at: 0.2, tap: trip.to }],
+        seconds: 60,
+      },
+      pace: { from: 1, to: 60 },
+      to: trip.to,
+    }),
+  );
   const open = openGround(r, solid);
   if (open) {
     out.push({

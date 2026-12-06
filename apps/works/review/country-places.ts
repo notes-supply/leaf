@@ -8,6 +8,7 @@ import { must } from "@sequoia-leaf/kit/util.ts";
 import type { Region } from "@sequoia-leaf/land";
 
 import { countryPictures } from "../src/art/country/sprites.ts";
+import { trapLook } from "../src/art/trap.ts";
 
 export type Pt = { x: number; y: number };
 const isPt = (v: unknown): v is Pt =>
@@ -37,8 +38,12 @@ export async function placesOf(r: Region): Promise<{ places: Record<string, Pt>;
   };
 }
 
-/** Every picture of what stands on the land, each list on a row with its name, on a canvas of its own. */
+/** Every picture of what stands on the land, each list on a row with its name, on a canvas of its own; with `?sheet=trap`, the pony trap's eight ways instead. */
 export function sheet(): void {
+  if (new URLSearchParams(location.search).get("sheet") === "trap") {
+    trapSheet();
+    return;
+  }
   const lists = Object.entries(countryPictures());
   const c = document.createElement("canvas");
   const rowH = 80;
@@ -59,5 +64,25 @@ export function sheet(): void {
       x += s.c.width + 6;
     }
   });
+  document.body.append(c);
+}
+
+/** The pony trap's eight ways (down, left, right, up, then the four between), at rest and in the two halves of its trot, its two layers one on the other, on the land's grass. */
+function trapSheet(): void {
+  const look = trapLook();
+  const c = document.createElement("canvas");
+  [c.width, c.height] = [8 * 44 + 8, 3 * 40 + 8];
+  c.id = "sheet";
+  c.style.cssText =
+    "position:fixed;left:0;top:0;image-rendering:pixelated;transform-origin:0 0;transform:scale(4);background:#3b7340";
+  const g = must(c.getContext("2d"), "a canvas");
+  for (const moment of [0, 1, 2])
+    look.frames.forEach((ways, face) => {
+      const layers = ways[moment];
+      if (!layers) return;
+      const [x, y] = [8 + face * 44 + 18, 4 + moment * 40 + 34];
+      g.drawImage(layers.under.c, x - layers.under.ax, y - layers.under.ay);
+      g.drawImage(layers.over.c, x - layers.over.ax, y - layers.over.ay);
+    });
   document.body.append(c);
 }

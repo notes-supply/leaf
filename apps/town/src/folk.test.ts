@@ -54,6 +54,7 @@ const MEMBERS_ONLY: Readonly<Record<string, string>> = {
   "apps/works/src/figure/you.ts": "the member themself, walking in their own yard",
   "apps/works/src/figure/others.ts": "the owner of a yard visited, a member or a guest, live in their own yard",
   "apps/works/src/figure/character.ts": "the poses of the member's own figure as it walks",
+  "apps/works/src/figure/figure.ts": "the poses of the member's own figure, however it is moved",
   "apps/works/src/figure/abroad.ts": "the member themself, walking and driving in the country",
   "apps/works/src/figure/out.ts": "the member themself, out of their gate on a yard on its site",
   "apps/works/src/ui/abroad.ts": "the faces of the players nearest you in the country, in the bar out of the gate",

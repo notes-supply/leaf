@@ -18,6 +18,7 @@ import type { Box } from "../src/ground-source.ts";
 import { fromCountry, toCountry } from "../src/origin.ts";
 import { furthestNear, natural } from "../src/zoom.ts";
 import type { Pt } from "./country-places.ts";
+import type { Stage } from "./country-step.ts";
 import { labHandles } from "./lab-page.ts";
 
 /** What the keys ask (`dx`, `dy`), where the pointer is (CSS pixels), and a script's own steering, which the keys give way to. */
@@ -63,6 +64,7 @@ export interface Page {
   readonly region: Region;
   /** A frame of `dt` seconds drawn at the moment `t` (milliseconds), as the page steps its own. */
   readonly frameOf: (dt: number, t: number) => void;
+  readonly stage: Stage;
 }
 
 /** The next frame, for a script that waits. */

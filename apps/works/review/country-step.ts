@@ -1,13 +1,21 @@
 /**
  * The country's review page's frame, without its drawing: you move, the room hears you, and the view
- * goes with you. The page steps it every frame (`country.ts`), and the movement lab steps the same
- * code with frames of its own (`lab-country.ts`), in the page or in Bun, so what the lab measures is
- * what the page does.
+ * goes with you through one rounding. The page steps it every frame (`country.ts`), and the movement
+ * lab steps the same code with frames of its own (`lab-country.ts`), in the page or in Bun, so what the
+ * lab measures is what the page does.
+ *
+ * The view's corner is put on the screen's grid once a frame (`onGrid`, from where you are drawn), and
+ * the page draws everything that moves at `round(place × grid) / grid` from it: `grid` is the page's
+ * pixels to an art pixel, the screen's own where the painter can enlarge (WebGL), else the art's.
+ * While you are up in the trap the view is driven at its ground's step (`DriveZoom`, `drivingStep`), and
+ * goes back to the zoom it was at once you are down.
  */
 import type { Abroad } from "../src/figure/abroad.ts";
 import type { Crowd } from "../src/figure/crowd.ts";
-import type { Follow } from "../src/figure/follow.ts";
+import { DriveZoom } from "../src/figure/drive-zoom.ts";
+import { type Follow, onGrid } from "../src/figure/follow.ts";
 import type { Box } from "../src/ground-source.ts";
+import { drivingStep, furthestNear, natural } from "../src/zoom.ts";
 
 /** The camera: its middle in the page's pixels, and screen pixels to an art pixel. */
 export interface Cam {
@@ -16,35 +24,80 @@ export interface Cam {
   z: number;
 }
 
-/** The screen, in its own pixels. */
+/** The screen, in its own pixels, and so many of them to a CSS pixel. */
 export interface Screen {
   readonly w: number;
   readonly h: number;
+  readonly dpr: number;
 }
 
-/** What a frame moves: you, the people round you (none in the lab), the view going with you, and the camera. */
+/** What a frame moves: you, the people round you (none in the lab), the view going with you, the camera, and where the view's corner is on the grid. */
 export interface Stage {
   readonly me: Abroad;
   readonly crowd: Crowd | null;
   readonly follow: Follow;
   readonly cam: Cam;
+  /** The page's pixels to an art pixel: the screen's (`cam.z`) or the art's (1). */
+  readonly fine: boolean;
+  /** The view's corner, on the grid, in the page's pixels. */
+  readonly corner: { x: number; y: number };
+  /** The zoom while you drive, and the floor's window it may not outgrow. */
+  readonly drive: DriveZoom;
+  readonly win: { readonly w: number; readonly h: number };
 }
 
-/** The view's box in the page's pixels, for the camera on a screen. */
-export function viewOf(cam: Cam, screen: Screen): Box {
-  const w = Math.ceil(screen.w / cam.z);
-  const h = Math.ceil(screen.h / cam.z);
-  return { x: Math.round(cam.x - w / 2), y: Math.round(cam.y - h / 2), w, h };
+/** A stage at the start: the view's corner where the camera puts it, no driving. */
+export function stageOf(
+  me: Abroad,
+  crowd: Crowd | null,
+  follow: Follow,
+  cam: Cam,
+  fine: boolean,
+  win: { readonly w: number; readonly h: number },
+): Stage {
+  return { me, crowd, follow, cam, fine, corner: { x: cam.x, y: cam.y }, drive: new DriveZoom(), win };
 }
 
-/** A frame of `dt` seconds, the keys already told to you: you move, the room hears, and the view goes with you. */
+/** How many of the page's pixels to an art pixel. */
+export const gridOf = (s: Stage): number => (s.fine ? s.cam.z : 1);
+
+/** How many art pixels the screen shows across and down. */
+const sizeOf = (cam: Cam, screen: Screen): { w: number; h: number } => ({
+  w: Math.ceil(screen.w / cam.z),
+  h: Math.ceil(screen.h / cam.z),
+});
+
+/** The view's box in the page's pixels: from the whole pixel at or before its corner, a pixel more each way for what the corner lies past it. */
+export function viewOf(s: Stage, screen: Screen): Box {
+  const { w, h } = sizeOf(s.cam, screen);
+  return { x: Math.floor(s.corner.x), y: Math.floor(s.corner.y), w: w + 1, h: h + 1 };
+}
+
+/** A frame of `dt` seconds, the keys already told to you: you move, the room hears, the zoom is driven, the view goes with you and is put on the grid. */
 export function stepFrame(s: Stage, dt: number, screen: Screen): void {
   const { me, crowd, follow, cam } = s;
   me.step(dt);
   crowd?.step(dt, me.place);
   if (crowd?.room) me.tell(crowd.room, dt);
-  const half = viewOf(cam, screen);
-  const at = me.view(dt, { w: half.w / 2, h: half.h / 2 });
-  const mid = follow.track(at.x, at.y, dt, me.figure.moving || me.trap !== null, { w: half.w, h: half.h });
+  driveZoom(s, dt, screen);
+  const { w, h } = sizeOf(cam, screen);
+  const at = me.view({ w: w / 2, h: h / 2 });
+  const mid = follow.track(at.x, at.y, dt, me.figure.moving || me.trap !== null, { w, h });
   if (mid) [cam.x, cam.y] = [mid.x, mid.y];
+  const d = me.drawn;
+  const grid = gridOf(s);
+  s.corner.x = onGrid(d.x, cam.x - w / 2, grid);
+  s.corner.y = onGrid(d.y, cam.y - h / 2, grid);
+}
+
+/** While you are up, the zoom for the trap's ground, a step at a time; once you are down, back (`DriveZoom`). */
+function driveZoom(s: Stage, dt: number, screen: Screen): void {
+  const ground = s.me.ground;
+  if (ground === null && !s.drive.on) return;
+  s.cam.z = s.drive.next(dt, ground, s.cam.z, {
+    least: furthestNear(screen.w, screen.h, s.win),
+    most: natural(screen.w, screen.h),
+    of: (g) => drivingStep(g, screen, s.win),
+  });
+  s.drive.stood(s.cam.z);
 }

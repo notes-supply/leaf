@@ -11,13 +11,15 @@
  *     window.lab.next(1 / 60)       // a frame stepped and drawn: the scene's seconds, or -1 at its end
  *     window.lab.scenes             // their names
  *
- * Places in this rig's scenes are the yard's pixels.
+ * Places in this rig's scenes are the yard's pixels. With `?walk=new` the yard walks by the new model
+ * (`WALKS.yards`), as it will once the owner turns it on; without, as a yard alone walks today.
  */
 import { fromLeaf } from "@sequoia-leaf/kit/purse.ts";
 import { FOOT_X, FOOT_Y } from "@sequoia-leaf/kit/skin.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
 
 import { holdView, look } from "../src/camera.ts";
+import { WALKS } from "../src/figure/feel.ts";
 import { comeIn, drawYou, walkTo } from "../src/figure/you.ts";
 import { picture } from "../src/picture.ts";
 import { resolution } from "../src/resolution.ts";
@@ -26,6 +28,7 @@ import { eyeX, eyeY, S } from "../src/state.ts";
 import { aisle, row, start } from "./aisle.ts";
 import { frameTimes, play, type Pt, type Rate, type Rig, type Scene } from "./lab.ts";
 
+WALKS.yards = new URLSearchParams(location.search).get("walk") === "new";
 S.world = aisle();
 S.alone = true;
 fromLeaf({ coins: 1_000_000_000, leaf: 0, version: 0 });
@@ -103,8 +106,9 @@ const rig: Rig = {
   seen() {
     const [f, g] = [feet(), onScreen(ground.x, ground.y)];
     return {
-      x: who.x,
-      y: who.y,
+      // Where the figure is drawn, before rounding: its feet between their last two steps (the new walk), or kept within half a pixel of them (today's).
+      x: who.drawX,
+      y: who.drawY,
       sx: f.x,
       sy: f.y,
       gx: g.x,
@@ -190,7 +194,7 @@ window.lab = {
     if (scene === null) return -1;
     const acts = scene.acts.toSorted((a, b) => a.at - b.at);
     for (let a = acts[stepped.next]; a !== undefined && a.at <= stepped.t + dt + 1e-9; a = acts[++stepped.next]) {
-      if (a.steer) rig.steer(a.steer[0], a.steer[1], a.at);
+      if (a.steer) rig.steer(a.steer[0], a.steer[1], stepped.t + dt - a.at);
       if (a.tap) rig.tap(a.tap);
     }
     stepped.t += dt;

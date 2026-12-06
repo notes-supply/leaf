@@ -37,8 +37,10 @@ import { Abroad } from "./abroad.ts";
 import { type Claim, claimsIn } from "./claims.ts";
 import { Crowd, type View } from "./crowd.ts";
 import { floorOf } from "./dust.ts";
+import { HOP } from "./feel.ts";
 import { INSIDE, type SiteSolids, siteSolids } from "./gate.ts";
 import { writePlate } from "./plate.ts";
+import type { Ground } from "./reins.ts";
 import { COUNTRY_MOST } from "./route.ts";
 import { doorOf, goesOut, type Put } from "./you.ts";
 
@@ -114,6 +116,7 @@ export class Out {
     this.solids = siteSolids(yard, country);
     const floor = ground === null ? null : floorOf(ground);
     this.abroad = new Abroad(region, this.solids.you, at, floor, this.solids.trap);
+    this.abroad.said = (text) => toolHooks.said(text);
     this.#crossed = crossed;
     this.#inside = this.solids.inside(at);
   }
@@ -208,6 +211,17 @@ export class Out {
     return fromIn ? [sill, porch, ...this.abroad.footWay(porch, to)] : [...this.abroad.footWay(from, porch), sill, to];
   }
 
+  /**
+   * Over the fence anywhere but the gate, on foot, one hop, its top over the fence: it starts half a
+   * hop before, once where the figure will be by then lies across the fence from where it is.
+   */
+  #hopOver(inside: boolean): void {
+    const f = this.abroad.figure;
+    if (this.abroad.phase !== "foot" || f.hopping || !f.moving) return;
+    const soon = f.ahead(HOP.seconds / 2);
+    if (this.solids.inside(soon) !== inside && !this.#inGate(soon) && !this.#inGate(this.abroad.place)) f.hop();
+  }
+
   /** Whether a place is in the gate: on its porch or the tile just inside it, where a person goes through without a hop. */
   #inGate(p: Place): boolean {
     const porch = this.solids.outside();
@@ -228,9 +242,10 @@ export class Out {
     const inside = this.solids.inside(this.abroad.place);
     if (inside !== this.#inside) {
       this.#crossed(!inside);
-      // Over the fence anywhere but the gate, on foot, with the figure's hop.
+      // Over the fence anywhere but the gate, on foot, with the figure's hop (`#hopOver`); one it did not see coming, as it lands.
       if (this.abroad.phase === "foot" && !this.#inGate(this.abroad.place)) this.abroad.figure.hop();
     }
+    this.#hopOver(inside);
     this.#inside = inside;
     if (this.#homeward && this.abroad.phase === "riding") {
       this.#homeward = false;
@@ -245,8 +260,16 @@ export class Out {
     if (this.crowd.room) this.abroad.tell(this.crowd.room, dt);
   }
 
-  view(dt: number, most: { readonly w: number; readonly h: number }): Place {
-    return this.abroad.view(dt, most);
+  get drawn(): Place {
+    return this.abroad.drawn;
+  }
+
+  get ground(): Ground | null {
+    return this.abroad.ground;
+  }
+
+  view(most: { readonly w: number; readonly h: number }): Place {
+    return this.abroad.view(most);
   }
 
   draw(put: Put, cx: number, cy: number, seen: (v: number) => number, time: number): void {

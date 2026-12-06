@@ -4,8 +4,9 @@
  * corner. Outworks' trap (`apps/page/src/art/vehicles.ts` at `eff89a0`), pixel for pixel, drawn as
  * the Works draws: its palette, its dark edge (`spr`).
  *
- * It is drawn four ways (the kit's figure's ways: down, left, right, up), at three moments (at rest,
- * and the two halves of a trot), in two layers: `under` whoever sits in it and `over` them; its
+ * It is drawn eight ways (the kit's figure's four: down, left, right, up; and the four between, its
+ * side slanted a pixel in four, the pony lower coming toward you and higher going away), at three
+ * moments (at rest, and the two halves of a trot), in two layers: `under` whoever sits in it and `over` them; its
  * driver is the player's own figure, sitting, drawn between. Its spot is on the ground under its
  * middle. By the way it faces it says where its seats are and where its lantern hangs.
  */
@@ -209,12 +210,38 @@ function trapBack(moment: number): Layers {
   });
 }
 
-const mirror = (s: Sprite): Sprite => ({ c: flipped(s.c), ax: s.c.width - s.ax, ay: s.ay });
+/** How far the far end of a trap seen between two ways is lowered (coming toward you) or raised (going away): a pixel for each four along it. */
+const SLANT = 0.25;
+/** Rows added above and below a side picture to make room for its slant. */
+const SLANT_ROOM = 5;
 
-/** So far across from its spot and so far up, by the way it faces (down, left, right, up). */
+/**
+ * A side picture (`trapSide`) slanted: each column of it moved down by a quarter of a pixel for each
+ * pixel it lies right of the spot (`slope` +1, the pony coming toward you down the screen) or up
+ * (`slope` -1, going away up it). Upright lines stay upright (legs, the lantern's pole, a wheel's
+ * spoke), the pony keeps its own profile, and the long lines of cart and shaft step a pixel in four.
+ */
+function slanted(side: Sprite, slope: 1 | -1): Sprite {
+  const { c: src, ax, ay } = side;
+  const { c, g } = makeCanvas(src.width, src.height + SLANT_ROOM * 2);
+  for (let x = 0; x < src.width; x++)
+    g.drawImage(src, x, 0, 1, src.height, x, SLANT_ROOM + Math.round((x - ax) * SLANT * slope), 1, src.height);
+  return { c, ax, ay: ay + SLANT_ROOM };
+}
+
+/** The trap seen between two ways: its side, slanted, coming toward you (`slope` 1) or going away (-1), the right side showing. */
+function trapSlanted(moment: number, slope: 1 | -1): Layers {
+  const side = trapSide(moment);
+  return { under: slanted(side.under, slope), over: slanted(side.over, slope) };
+}
+
+const mirror = (s: Sprite): Sprite => ({ c: flipped(s.c), ax: s.c.width - s.ax, ay: s.ay });
+const mirrored = (l: Layers): Layers => ({ under: mirror(l.under), over: mirror(l.over) });
+
+/** So far across from its spot and so far up, by the way it faces (down, left, right, up, then down-left, down-right, up-left, up-right). */
 type Spot = readonly [across: number, up: number];
 
-/** The trap's pictures: each way (the kit's `Dir`), each moment, its two layers; its seats, the driver's first; and its lantern. */
+/** The trap's pictures: each of its eight ways (`Face`: the kit's four, then the four between), each moment, its two layers; its seats, the driver's first; and its lantern. */
 export interface TrapLook {
   readonly frames: readonly (readonly Layers[])[];
   readonly seats: readonly (readonly Spot[])[];
@@ -235,6 +262,10 @@ export function trapLook(): TrapLook {
       }),
       [0, 1, 2].map(trapSide),
       [0, 1, 2].map(trapBack),
+      [0, 1, 2].map((m) => mirrored(trapSlanted(m, 1))),
+      [0, 1, 2].map((m) => trapSlanted(m, 1)),
+      [0, 1, 2].map((m) => mirrored(trapSlanted(m, -1))),
+      [0, 1, 2].map((m) => trapSlanted(m, -1)),
     ],
     seats: [
       [
@@ -253,12 +284,32 @@ export function trapLook(): TrapLook {
         [4, 8],
         [-4, 8],
       ],
+      [
+        [8, 8],
+        [11, 10],
+      ],
+      [
+        [-8, 8],
+        [-11, 10],
+      ],
+      [
+        [8, 4],
+        [11, 5],
+      ],
+      [
+        [-8, 4],
+        [-11, 5],
+      ],
     ],
     lamp: [
       [7, 24],
       [0, 20],
       [0, 20],
       [7, 23],
+      [0, 20],
+      [0, 20],
+      [0, 20],
+      [0, 20],
     ],
   };
   return kept.look;

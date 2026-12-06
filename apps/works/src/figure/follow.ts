@@ -46,6 +46,18 @@ class FollowAxis {
   }
 }
 
+/**
+ * One rounding, for everything moved by the new model: the view's corner on the screen's grid (`grid`
+ * of its pixels to an art pixel), worked out from the mover it goes with, so that the mover drawn at
+ * `round(mover × grid)` and the ground drawn from the corner step together. `view` is where the corner
+ * would be, unrounded; the corner is the mover's own pixel less the view's lag behind it, rounded once.
+ * A view that keeps a steady lag keeps the mover still on the screen; one that closes moves it by whole
+ * pixels, one way.
+ */
+export function onGrid(mover: number, view: number, grid: number): number {
+  return (Math.round(mover * grid) - Math.round((mover - view) * grid)) / grid;
+}
+
 /** The part of the view the interface leaves clear, in the yard's pixels. */
 export interface Clear {
   readonly w: number;
@@ -66,6 +78,15 @@ export class Follow {
   readonly #y = new FollowAxis();
   /** Whether what is left closes while the figure stands too: the player asked for the view back. */
   #homing = false;
+
+  /** Another figure is the one the view goes with (a new yard, a new figure): it takes hold of it afresh, not as a move of the last. */
+  forget(): void {
+    this.following = true;
+    this.#with = null;
+    [this.#left.x, this.#left.y] = [0, 0];
+    this.#homing = false;
+    this.#x.grid = this.#y.grid = 0;
+  }
 
   /** The view is dragged, or sent somewhere: it lets go of the figure. */
   letGo(): void {

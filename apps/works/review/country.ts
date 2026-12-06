@@ -33,7 +33,7 @@ import { Abroad } from "../src/figure/abroad.ts";
 import { Crowd } from "../src/figure/crowd.ts";
 import { Follow } from "../src/figure/follow.ts";
 import { CountrySolid } from "../src/figure/solid.ts";
-import { Floor, type Hands } from "../src/floor.ts";
+import { Floor, type Hands, windowSize } from "../src/floor.ts";
 import type { Box, GroundSource } from "../src/ground-source.ts";
 import { lamplight, type Light } from "../src/lamplight.ts";
 import { fromCountry, runAt, toCountry } from "../src/origin.ts";
@@ -42,7 +42,7 @@ import { standInCrowd } from "./country-crowd.ts";
 import { type Frames, handlesFor, type Input } from "./country-handles.ts";
 import { listen, writePlates } from "./country-input.ts";
 import { placesOf, sheet } from "./country-places.ts";
-import { type Screen, type Stage, stepFrame, viewOf } from "./country-step.ts";
+import { gridOf, type Screen, type Stage, stageOf, stepFrame, viewOf } from "./country-step.ts";
 
 /** Tiles round the view whose land is asked for: a town's part comes before the view reaches its lanes. */
 const WANTED = 160;
@@ -143,10 +143,24 @@ document.body.append(label);
 const names = Object.keys(places);
 label.textContent = `${names.map((n, i) => `${i + 1} ${n}`).join("\n")}\nV the trap\nseed ${COUNTRY_SEED}, ${p.webgl ? "WebGL2" : "Canvas 2D"}`;
 
-/** The screen in its own pixels, and the view's box in the page's pixels for the camera on it. */
-const screen = (): Screen => ({ w: innerWidth * devicePixelRatio, h: innerHeight * devicePixelRatio });
-const view = (): Box => viewOf(cam, screen());
-const stage: Stage = { me, crowd, follow, cam };
+/** The screen in its own pixels, what a frame moves (drawn at the screen's own pixels where the painter can enlarge), and the view's box in the page's pixels. */
+const screen = (): Screen => ({
+  w: innerWidth * devicePixelRatio,
+  h: innerHeight * devicePixelRatio,
+  dpr: devicePixelRatio,
+});
+const stage: Stage = stageOf(me, crowd, follow, cam, p.webgl && p.canEnlarge(), windowSize(p.most));
+const view = (): Box => viewOf(stage, screen());
+// What the trap says (it cannot get through, it is stuck) shows for a few seconds.
+const say = document.createElement("p");
+say.style.cssText =
+  "position:fixed;left:50%;bottom:64px;transform:translateX(-50%);margin:0;padding:8px 12px;font:14px monospace;color:#fff3cf;background:#3b1f19;border:2px solid #1a0f1e";
+say.hidden = true;
+document.body.append(say);
+const unsay = { at: 0 };
+me.said = (text) => {
+  [say.textContent, say.hidden, unsay.at] = [text, false, performance.now() + 4000];
+};
 
 /** What stands round the view, kept for a box larger than it, and found again once the view leaves it. */
 const near: { box: Box | null; things: Stand[]; lights: readonly Light[] } = { box: null, things: [], lights: [] };
@@ -174,9 +188,14 @@ const listed: Listed[] = [];
 /** Draws a frame of the view; gives back how long laying the floor took, in milliseconds. */
 function draw(v: Box, t: number): number {
   const dpr = devicePixelRatio;
-  if (canvas.width !== v.w || canvas.height !== v.h) [canvas.width, canvas.height] = [v.w, v.h];
-  canvas.style.transform = `scale(${cam.z / dpr})`;
-  p.origin(0, 0);
+  const grid = gridOf(stage);
+  if (canvas.width !== v.w * grid || canvas.height !== v.h * grid)
+    [canvas.width, canvas.height] = [v.w * grid, v.h * grid];
+  p.scale = grid;
+  canvas.style.transform = `scale(${cam.z / (grid * dpr)})`;
+  // One rounding: the corner on the grid, and everything that moves at whole pixels of the grid from it.
+  p.origin(stage.corner.x - v.x, stage.corner.y - v.y);
+  const seen = (n: number): number => Math.round(n * grid) / grid;
   p.begin("#1a1627");
   const laid = performance.now();
   floor.lay(v, hands());
@@ -194,8 +213,8 @@ function draw(v: Box, t: number): number {
   }
   const put = (c: HTMLCanvasElement, x: number, y: number, z: number, a = 1): void =>
     void listed.push({ c, x, y, z, a });
-  me.draw(put, v.x, v.y, Math.round, t / 1000);
-  crowd.draw(put, v, Math.round);
+  me.draw(put, v.x, v.y, seen, t / 1000);
+  crowd.draw(put, v, seen);
   listed.sort((a, b) => a.z - b.z);
   for (const l of listed) p.pic(l.c, l.x, l.y, l.a);
   const lights = [
@@ -215,8 +234,8 @@ const place = { at: 0 };
 const frames: Frames = { now: null, held: false };
 listen(sc, canvas, input, {
   tap: (x, y) => {
-    const v = view();
-    if (me.tap({ x: v.x + (x * devicePixelRatio) / cam.z, y: v.y + (y * devicePixelRatio) / cam.z })) follow.hold(cam);
+    const c = stage.corner;
+    if (me.tap({ x: c.x + (x * devicePixelRatio) / cam.z, y: c.y + (y * devicePixelRatio) / cam.z })) follow.hold(cam);
   },
   call: () => me.call(),
   zoom: (by) => handles.zoom(cam.z + by),
@@ -245,6 +264,7 @@ function frameOf(dt: number, t: number): void {
   const s = input.scripted;
   me.steer(s ? s.x : input.dx, s ? s.y : input.dy);
   stepFrame(stage, dt, screen());
+  if (!say.hidden && performance.now() > unsay.at) say.hidden = true;
   counted.rough = 0;
   const v = view();
   const c = toCountry(v.x, v.y);
@@ -252,8 +272,9 @@ function frameOf(dt: number, t: number): void {
   country.want({ x0: tx - WANTED, y0: ty - WANTED, x1: tx + (v.w >> 4) + WANTED, y1: ty + (v.h >> 4) + WANTED });
   const floorMs = draw(v, t);
   const k = devicePixelRatio / cam.z;
-  const pointer = input.pointer && { x: v.x + input.pointer.x * k, y: v.y + input.pointer.y * k };
-  writePlates(words, crowd.plates(v, pointer), v, cam.z);
+  const at = stage.corner;
+  const pointer = input.pointer && { x: at.x + input.pointer.x * k, y: at.y + input.pointer.y * k };
+  writePlates(words, crowd.plates(v, pointer), { ...v, x: at.x, y: at.y }, cam.z);
   floor.paintAhead(hands(), v, began);
   country.work(PARTS_MS);
   frames.now?.push({
@@ -284,6 +305,7 @@ const handles = handlesFor({
   place,
   region: r,
   frameOf,
+  stage,
 });
 declare global {
   interface Window {

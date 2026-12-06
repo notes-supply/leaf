@@ -42,7 +42,7 @@ const sq = region.layout.towns[0] ?? region.layout.town;
 runAt({ x: sq.x * 16 - 1500, y: sq.y * 16 - 900 });
 const solid = new CountrySolid(region);
 
-const SCREENS = { desktop: { w: 2560, h: 1440 }, phone: { w: 1082, h: 2402 } } as const;
+const SCREENS = { desktop: { w: 2560, h: 1440, dpr: 1 }, phone: { w: 1082, h: 2402, dpr: 2.625 } } as const;
 const fix = (n: number, d = 1): string => n.toFixed(d);
 
 const rows: Record<string, unknown>[] = [];
@@ -58,6 +58,8 @@ for (const [size, screen] of Object.entries(SCREENS)) {
       const p = pace(seen, judged.pace);
       const g = againstGround(seen);
       const turn = judged.at === undefined ? null : turnLoss(seen, judged.at);
+      const to = judged.to;
+      const home = to === undefined ? null : homeOf(seen, to);
       const row = {
         size,
         z,
@@ -73,15 +75,25 @@ for (const [size, screen] of Object.entries(SCREENS)) {
         stood: stood(seen, judged.pace, judged.scene.trap ? 256 : 64),
         road: onRoad(seen, judged.pace),
         turn,
+        home,
       };
       rows.push(row);
       console.log(
-        `| ${size} z${z} | ${judged.scene.name} | ${rate} | ${fix(row.far)} / ${fix(row.path)} | ${fix(p.least, 0)}-${fix(p.most, 0)} mean ${fix(p.mean, 0)} swing ${fix(p.swing * 100, 0)}% | off ${g.off}/${g.moved} shake ${g.shake} | stood ${fix(row.stood, 2)} s | road ${fix(row.road * 100, 0)}% |${turn ? ` turn: ${fix(turn.before, 0)} -> ${fix(turn.least, 0)} (${fix(turn.lost * 100, 0)}% lost), ${fix(turn.back, 2)} s to go back` : ""}`,
+        `| ${size} z${z} | ${judged.scene.name} | ${rate} | ${fix(row.far)} / ${fix(row.path)} | ${fix(p.least, 0)}-${fix(p.most, 0)} mean ${fix(p.mean, 0)} swing ${fix(p.swing * 100, 0)}% | off ${g.off}/${g.moved} shake ${g.shake} | stood ${fix(row.stood, 2)} s | road ${fix(row.road * 100, 0)}% |${turn ? ` turn: ${fix(turn.before, 0)} -> ${fix(turn.least, 0)} (${fix(turn.lost * 100, 0)}% lost), ${fix(turn.back, 2)} s to go back` : ""}${home ? ` home: ${home.at === null ? `not reached, ${fix(home.missed, 0)} px off` : `there in ${fix(home.at, 1)} s`}` : ""}`,
       );
     }
   }
 }
 if (out !== "") writeFileSync(out, JSON.stringify(rows, null, 1));
+
+/** When the mover came within a tile of a place and stayed, or how near it came. */
+function homeOf(seen: readonly Seen[], to: { x: number; y: number }): { at: number | null; missed: number } {
+  const off = (s: Seen): number => Math.hypot(s.x - to.x, s.y - to.y);
+  const last = seen.at(-1);
+  const missed = last === undefined ? Infinity : off(last);
+  const at = seen.find((s) => off(s) < 16 && s.speed < 1)?.t ?? null;
+  return { at: missed < 16 ? at : null, missed };
+}
 
 /** Around a turn of the keys at `at`: the true speed before it, the least in the second after it, and how long until it goes the other way at half its speed before. */
 function turnLoss(seen: readonly Seen[], at: number): { before: number; least: number; lost: number; back: number } {

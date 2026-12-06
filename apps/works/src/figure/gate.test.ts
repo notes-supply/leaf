@@ -10,6 +10,7 @@ import { blocked, create, NONE, type Place, type Solid, unsound, type Yard, yard
 import { testCountry } from "../../test/country.ts";
 import { fromCountry, runAt } from "../origin.ts";
 import { Character } from "./character.ts";
+import { STRIDE } from "./feel.ts";
 import { FENCE, gateOf, INSIDE, siteSolids } from "./gate.ts";
 import { Out } from "./out.ts";
 import { COUNTRY_MOST } from "./route.ts";
@@ -128,6 +129,40 @@ describe("a yard on its site, walked", () => {
     for (let k = 0; k < 60 * 60 && me.abroad.figure.going; k++) me.step(1 / 60);
     expect(Math.hypot(me.place.x - door.x, me.place.y - door.y)).toBeLessThan(4);
     expect(me.solids.inside(me.place)).toBe(true);
+  });
+
+  test("over the fence a person hops once, the top of the hop over the fence; out by the gate the walk never slows at it", () => {
+    const y = yard();
+    const door = doorOf(y);
+    const gate = gateOf(y.land, owned(y));
+    const me = new Out(testCountry(), OPEN, () => y, door);
+    expect(me.tap({ x: door.x + 40, y: 40 * 16 + 8 })).toBe(true);
+    const [lifts, places] = [[] as number[], [] as Place[]];
+    let crossed: Place | null = null;
+    for (let k = 0; k < 60 * 60 && me.abroad.figure.going; k++) {
+      const was = me.solids.inside(me.place);
+      me.step(1 / 60);
+      if (was && !me.solids.inside(me.place)) crossed = { ...me.place };
+      lifts.push(me.abroad.figure.lift);
+      places.push({ x: me.abroad.figure.drawX, y: me.abroad.figure.drawY });
+    }
+    const hops = lifts.filter((l, k) => l > 0 && (lifts[k - 1] ?? 0) === 0).length;
+    const top = lifts.indexOf(Math.max(...lifts));
+    const atTop = places[top] ?? { x: 0, y: 0 };
+    expect(hops).toBe(1);
+    expect(crossed).not.toBeNull();
+    expect(Math.hypot(atTop.x - (crossed?.x ?? 0), atTop.y - (crossed?.y ?? 0))).toBeLessThan(4);
+    // Out by the gate, from the door: through the gate at the pace, as a point on one way.
+    const out = new Out(testCountry(), OPEN, () => y, door);
+    const to = { x: gate.x + 40, y: gate.y + 48 };
+    expect(out.tap(to)).toBe(true);
+    const speeds: number[] = [];
+    for (let k = 0; k < 60 * 30 && out.abroad.figure.going; k++) {
+      out.step(1 / 60);
+      const f = out.abroad.figure;
+      if (k > 12 && Math.hypot(to.x - f.x, to.y - f.y) > 10) speeds.push(f.speed);
+    }
+    expect(Math.min(...speeds)).toBeGreaterThan(STRIDE.pace * 0.85);
   });
 
   test("a walk out by the gate to ground over a river goes on by the roads and the bridge; and back in the same way", () => {
