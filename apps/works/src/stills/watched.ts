@@ -158,7 +158,11 @@ export interface Fetched {
 
 /** What a watch asks of the page: their still fetched fresh (null where none came), put in the store as their yard (false: not wanted, let go), or let go. */
 export interface WatchNet {
-  fetch(): Promise<Fetched | null>;
+  /**
+   * Their still fetched fresh; `mine` says, as it comes, whether the watch that asked is still the one
+   * in hand: an answer for one that is not is handed on to nothing (no bringing on to now), only back.
+   */
+  fetch(mine: () => boolean): Promise<Fetched | null>;
   put(still: Omit<Still, "site">): boolean;
   drop(still: Omit<Still, "site">): void;
 }
@@ -269,7 +273,7 @@ export class Watched {
 
   async #fetchNow(now: number): Promise<void> {
     this.#fetching.now = true;
-    const got = await this.#net.fetch().catch(() => null);
+    const got = await this.#net.fetch(() => this.#state !== "let go").catch(() => null);
     this.#fetching.now = false;
     const at = Math.max(now, performance.now());
     // A still taken is put in the store as their yard first; one the store does not want (a site no longer held) failed.

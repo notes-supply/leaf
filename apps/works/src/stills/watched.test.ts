@@ -18,7 +18,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { playerId, visitRoom } from "@sequoia-leaf/core";
-import { check, plotState, TICK_MS, type Yard } from "@sequoia-leaf/factory";
+import { check, encode, plotState, TICK_MS, type Yard } from "@sequoia-leaf/factory";
 import { bought, walked } from "@sequoia-leaf/factory/test/yards.ts";
 import { backoff, pretend, STREAM_BACKOFF } from "@sequoia-leaf/kit/net.ts";
 
@@ -26,7 +26,8 @@ import { kindOn } from "../../test/fake-leaf.ts";
 import { aNeighbour, freeTile, freeTiles, keptAt, OUTPOST } from "../../test/owner.ts";
 import { watchEars } from "../figure/out.ts";
 import { VISIT_HOLD } from "../following.ts";
-import { fetchFresh, groundTagOf } from "./neighbours.ts";
+import { Stills } from "./held.ts";
+import { fetchFresh, groundTagOf, watchNet } from "./neighbours.ts";
 import { type Fetched, moveWatch, TRIES, walkedIn, Watched, type WatchNet } from "./watched.ts";
 
 const NEIGHBOUR = "20000000-0000-0000-0000-0000000000a1";
@@ -357,5 +358,45 @@ describe("a neighbour's yard you walk into", () => {
     });
     expect(await fetchFresh(42)()).toBeNull();
     expect(asked).toEqual([{ path: "/v1/game/country/stills/42", cache: "no-store", fresh: "no-cache" }]);
+  });
+
+  test("an answer for a watch no longer in hand is handed on to nothing: A's late still never takes B's turn to be brought on", async () => {
+    const n = aNeighbour({ stage: "small" });
+    const still = n.still();
+    const body = JSON.stringify({
+      rev: still.rev,
+      tag: "t",
+      state: { yard: encode(still.yard), clock: still.yard.tick },
+    });
+    const answers: (() => void)[] = [];
+    undo.now = pretend({
+      fetch: () =>
+        new Promise<Response>((done) => {
+          answers.push(() =>
+            done(new Response(body, { status: 200, headers: { "content-type": "application/json" } })),
+          );
+        }),
+    });
+    const stills = new Stills({
+      ask: () => Promise.resolve({ status: 0, body: null }),
+      read: () => Promise.resolve(null),
+      drop: () => {},
+      keeps: () => false,
+    });
+    // You step into A, then into B before A's still is back: A is no longer the watch in hand.
+    const mine = { a: true };
+    const a = watchNet(stills, 1).fetch(() => mine.a);
+    const b = watchNet(stills, 2).fetch(() => true);
+    mine.a = false;
+    // B's still comes first, and is being brought on to now (first of all); then A's comes late.
+    answers[1]?.();
+    await settled();
+    answers[0]?.();
+    await settled();
+    await settled();
+    // B's is still being brought on, never dropped for A's; A's is handed back as it came, to be let go.
+    const bNow = await Promise.race([b.then(() => "came"), settled().then(() => "being brought on")]);
+    expect(bNow).toBe("being brought on");
+    expect((await a)?.lead).toBeUndefined();
   });
 });

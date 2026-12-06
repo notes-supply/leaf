@@ -28,6 +28,7 @@ import type { Offered } from "../home/here.ts";
 import { toCountry } from "../origin.ts";
 import { yardSfx } from "../sound.ts";
 import { S } from "../state.ts";
+import { awayBySite, awayWords } from "../stills/catching.ts";
 import { walkedIn, type Watched } from "../stills/watched.ts";
 import { setTool } from "../tools.ts";
 import { $, button, pic, shows } from "./parts.ts";
@@ -64,14 +65,21 @@ export function siteWords(whose: Whose | null, me: string, inside = false): stri
 /**
  * Where you are, in words: the town's country, and whose site you are on or beside, or Guild Town's
  * gate (null for none). Inside a neighbour's yard whose watch gave up (`stills/watched.ts`), "Not
- * live" in the town's place: what you see of it runs by the rules alone.
+ * live" in the town's place: what you see of it runs by the rules alone. On or beside a neighbour's
+ * yard that stands at its away limit (`stills/catching.ts`), "Away more than 24 h" there: their owner
+ * has been away longer than it runs on by itself, and it is not broken.
  */
 export function whereWords(o: Out): { town: string; site: string | null } {
   const gate = townGate(o.region);
   if (gate !== null && atTownGate(gate, o.abroad.place)) return { town: CAPITAL, site: TOWN_GATE };
   const whose = whoseAt(o.region, o.claims(), o.abroad.place);
   const w = walkedIn.now;
-  const town = notLive(w, whose?.claim.site) ?? (nearCapital(o) ? CAPITAL : "The country");
+  // A neighbour away longer than their yard runs on by itself: their yard stands, and the bar says why.
+  const away = whose === null || whose.claim.owner === o.who ? undefined : awayBySite.get(whose.claim.site);
+  const town =
+    notLive(w, whose?.claim.site) ??
+    (away === undefined ? null : awayWords(away)) ??
+    (nearCapital(o) ? CAPITAL : "The country");
   return { town, site: siteWords(whose, o.who, w !== null && w.site === whose?.claim.site) };
 }
 

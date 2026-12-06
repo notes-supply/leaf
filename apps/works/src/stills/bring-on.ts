@@ -10,6 +10,9 @@
 import type { Ctx } from "@sequoia-leaf/core";
 import { FACTORY, type Yard } from "@sequoia-leaf/factory";
 
+/** How long a worker brings a yard on before it hears the page again, ms (on a small device it rests as long after each). */
+export const SLICE_MS = 50;
+
 /** A moment of Leaf's clock as a game's call is told it: nobody's call, with nothing to pay or award. */
 export const ctxAt = (now: number): Ctx => ({
   now,

@@ -22,7 +22,7 @@ import { leafClock } from "@sequoia-leaf/kit/realtime.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { type PageWorker, startWorker } from "@sequoia-leaf/kit/worker.ts";
 
-import { bringOn } from "./bring-on.ts";
+import { bringOn, SLICE_MS } from "./bring-on.ts";
 
 /** The most milliseconds a frame spends bringing a yard on where the page has no worker. */
 export const BRING_MS = 2;
@@ -38,9 +38,10 @@ interface Job {
   copy: Yard | null;
 }
 
-/** What bringing yards on asks of the page: Leaf's clock now (milliseconds), the land records a state names, and its worker. */
+/** What bringing yards on asks of the page: Leaf's clock now (milliseconds), the land records a state names, its worker, and how long the worker rests after each slice (ms). */
 export interface NowNet {
   leafNow(): number;
+  rest(): number;
   lands(ids: readonly string[]): Map<string, Land>;
   worker(heard: (said: unknown) => void, failed: () => void): PageWorker | null;
 }
@@ -56,6 +57,8 @@ export const pageNow = (s: Scope, held: ReadonlyMap<string, Land>): NowNet => ({
       }),
     ),
   worker: (heard, failed) => startWorker("now", s, heard, failed),
+  // A device of four cores or fewer (a phone) gives the worker half a core: it rests after each slice as long as the slice ran.
+  rest: () => (typeof navigator !== "undefined" && (navigator.hardwareConcurrency || 2) <= 4 ? SLICE_MS : 0),
 });
 
 export class Bringing {
@@ -129,7 +132,7 @@ export class Bringing {
     const lands = this.#net.lands(landsNamed(text));
     const w = this.#workerOf();
     const ahead = this.#net.leafNow() - Date.now();
-    if (w !== null) w.send(["bring", next.id, text, [...lands], ahead]);
+    if (w !== null) w.send(["bring", next.id, text, [...lands], ahead, this.#net.rest()]);
     else next.copy = decode(text, lands);
   }
 

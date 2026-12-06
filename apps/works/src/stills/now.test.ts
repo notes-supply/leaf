@@ -84,7 +84,12 @@ describe("a neighbour's still brought on to now by the page", () => {
 });
 
 /** A page with no worker, Leaf's clock at `now`. */
-const noWorker = (now: number): NowNet => ({ leafNow: () => now, lands: () => new Map(), worker: () => null });
+const noWorker = (now: number): NowNet => ({
+  leafNow: () => now,
+  lands: () => new Map(),
+  worker: () => null,
+  rest: () => 0,
+});
 
 /** Lets what came be heard. */
 const settled = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
@@ -119,6 +124,7 @@ describe("the yards waiting to be brought to now", () => {
     const worker: PageWorker = { send: (m) => void sent.push(m) };
     const net: NowNet = {
       leafNow: () => kept.at,
+      rest: () => 0,
       lands: () => new Map<string, Land>(),
       worker: (heard) => {
         ear.heard = heard;
