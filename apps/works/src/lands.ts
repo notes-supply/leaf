@@ -16,6 +16,9 @@ export const lands: Lands = HELD;
 /** Whether the page holds every record a kept yard names. */
 export const holdsLands = (text: string): boolean => landsNamed(text).every((id) => HELD.has(id));
 
+/** Lets a record go that nothing the page holds reads any more (a neighbour's still let go, `stills/`). */
+export const dropLand = (id: string): void => void HELD.delete(id);
+
 /** Fetches each record a kept yard names that the page does not hold; says whether it holds them all now. */
 export async function fetchLands(text: string): Promise<boolean> {
   const asked = landsNamed(text).filter((id) => !HELD.has(id));

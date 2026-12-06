@@ -285,6 +285,11 @@ function* paintArt(land: Land): Generator<void, Art> {
   };
 }
 
+/** A land's own art (its redwoods and its undergrowth), for a neighbour's yard held still (`stills/`): a step a tree. */
+export function* landArt(land: Land): Generator<void, Pick<Art, "trunks" | "under">> {
+  return { trunks: yield* redwoods(land), under: undergrowth(land) };
+}
+
 /** All of the art at once: for a sheet of it, or a test. */
 export const makeArt = (land: Land): Art => atOnce(paintArt(land));
 
