@@ -1,0 +1,242 @@
+/**
+ * Cart routes through Leaf's routes (`src/country/route-keeping.ts`, `docs/COUNTRY.md` 10): two docks
+ * joined by a route whose length is the plan's lanes and roads between the two sites' gates; a cart
+ * bought for its price, the Coins moved once; refusals; and none of it while the country is shut.
+ */
+import { describe, expect, it } from "bun:test";
+
+import type { PlayerId } from "@sequoia-leaf/core";
+import { routeLength } from "@sequoia-leaf/country";
+import * as F from "@sequoia-leaf/factory";
+import { Effect } from "effect";
+
+import { Claims } from "../src/country/claims.ts";
+import { routesOf } from "../src/country/route-marks.ts";
+import { Coins } from "../src/play/coins.ts";
+import { PlayStore } from "../src/play/store.ts";
+import { alice, countryLeaves, jsonOf, keep } from "./country-leaf.ts";
+import { A, B, C, OUTPOST, SECOND, testRegion } from "./country-sites.ts";
+
+const { leafWith } = countryLeaves();
+type Leaf = ReturnType<typeof leafWith>;
+
+const code = async (r: Response): Promise<[number, unknown]> => [r.status, (await jsonOf(r))["code"]];
+const balance = (l: Leaf, player: PlayerId): Promise<number> => l.leaf.run(Coins.use((c) => c.balance(player)));
+
+/** A land record kept, read. */
+async function landOf(l: Leaf, id: string): Promise<F.Land> {
+  const [row] = await l.leaf.query<{ body: string }>((sql) => sql`SELECT body FROM works_lands WHERE id = ${id}`);
+  const land = row ? F.landFromRecord(row.body, id) : null;
+  if (!land) throw new Error(`no land ${id}`);
+  return land;
+}
+
+/** The free tile of a land's yard plot (a home's, or an outpost's house's) nearest its depot's place but clear of the depot or house standing there: nothing under it. */
+function freeBy(land: F.Land): { x: number; y: number } {
+  const [dx, dz] = land.depot;
+  const yard = F.plotNamed(land, "yard");
+  let best = { x: dx, y: dz, far: Infinity };
+  for (let i = 0; i < land.w * land.h; i++) {
+    const [x, z] = [i % land.w, Math.floor(i / land.w)];
+    const far = Math.max(Math.abs(x - dx), Math.abs(z - dz));
+    const free = land.plot[i] === yard && land.deposit[i] === F.NONE && land.water[i] === 0 && (land.tree[i] ?? -1) < 0;
+    if (free && far >= 3 && far < best.far) best = { x, y: z, far };
+  }
+  return { x: best.x, y: best.y };
+}
+
+/** Alice's Works state as kept. */
+async function kept(l: Leaf): Promise<string> {
+  const [row] = await l.leaf.query<{ state: string }>(
+    (sql) => sql`SELECT state FROM play_state WHERE player_id = ${alice}`,
+  );
+  return row?.state ?? "";
+}
+
+/**
+ * Alice with a home on A and an outpost, and a route from home fed as it runs: a gatherer on a deposit
+ * of the home's yard plot handing east into a loading dock, and a cart dock in the outpost. Says the
+ * route's ends.
+ */
+async function fedFromHome(l: Leaf) {
+  const y = F.create({ seed: 7, tier: 5 });
+  y.till = 80_000 * F.MILLI;
+  await keep(l.leaf, alice, y);
+  const home = await jsonOf(await l.settled("alice", "POST", "/v1/game/country/homes", { site: A.n }));
+  const outpost = await jsonOf(await l.settled("alice", "POST", "/v1/game/country/outposts", { site: OUTPOST().n }));
+  const [h, o] = [await landOf(l, String(home["land"])), await landOf(l, String(outpost["land"]))];
+  const yard = F.plotNamed(h, "yard");
+  const bare = (i: number): boolean =>
+    h.plot[i] === yard && h.deposit[i] === F.NONE && h.water[i] === 0 && (h.tree[i] ?? -1) < 0;
+  const dug = Array.from(h.deposit.keys()).find(
+    (i) =>
+      h.plot[i] === yard &&
+      h.deposit[i] !== F.NONE &&
+      bare(i + 1) &&
+      Math.max(Math.abs((i % h.w) - h.depot[0]), Math.abs(Math.floor(i / h.w) - h.depot[1])) > 3,
+  );
+  if (dug === undefined) throw new Error("no deposit to gather beside a free tile");
+  const [gx, gz] = [dug % h.w, Math.floor(dug / h.w)];
+  const drop = freeBy(o);
+  const built = await l.call("alice", "POST", "/v1/game/play/works", {
+    player: alice,
+    commands: [
+      { id: "g-1", do: "build", kind: "gatherer", x: gx, y: gz, dir: 0, tick: 0 },
+      { id: "l-1", do: "build", kind: "loading", x: gx + 1, y: gz, dir: 0, tick: 0 },
+      { id: "c-1", do: "build", kind: "cartdock", ...drop, dir: 0, tick: 0, site: OUTPOST().n },
+    ],
+  });
+  const results = (await jsonOf(built))["results"];
+  expect(JSON.stringify(results)).not.toContain("refused");
+  return { from: null, load: { x: gx + 1, y: gz }, to: OUTPOST().n, drop };
+}
+
+/** Alice with a home on A, an outpost, a loading dock in the outpost and a cart dock at home, each near its depot's place (`freeBy`). */
+async function docked(l: Leaf) {
+  const y = F.create({ seed: 7, tier: 5 });
+  y.till = 80_000 * F.MILLI;
+  await keep(l.leaf, alice, y);
+  const home = await jsonOf(await l.settled("alice", "POST", "/v1/game/country/homes", { site: A.n }));
+  const outpost = await jsonOf(await l.settled("alice", "POST", "/v1/game/country/outposts", { site: OUTPOST().n }));
+  const [h, o] = [await landOf(l, String(home["land"])), await landOf(l, String(outpost["land"]))];
+  const [load, drop] = [freeBy(o), freeBy(h)];
+  const built = await l.call("alice", "POST", "/v1/game/play/works", {
+    player: alice,
+    commands: [
+      { id: "l-1", do: "build", kind: "loading", ...load, dir: 0, tick: 0, site: OUTPOST().n },
+      { id: "c-1", do: "build", kind: "cartdock", ...drop, dir: 0, tick: 0 },
+    ],
+  });
+  expect(built.status).toBe(200);
+  return { load, drop, ends: { from: OUTPOST().n, load, to: null, drop } };
+}
+
+/** Alice's state kept after a route fed from home, an hour away, a cart bought and the yard opened; `openFirst`: opened before the cart too. */
+const boughtAfterAnHour = async (openFirst: boolean): Promise<string> => {
+  const l = leafWith();
+  const ends = await fedFromHome(l);
+  expect((await l.settled("alice", "POST", "/v1/game/country/routes", ends)).status).toBe(200);
+  expect((await l.call("alice", "GET", "/v1/game/play/works")).status).toBe(200);
+  // An hour away, nothing run meanwhile.
+  l.clock.now += 3_600_000;
+  if (openFirst) expect((await l.call("alice", "GET", "/v1/game/play/works")).status).toBe(200);
+  expect((await l.call("alice", "POST", "/v1/game/country/routes/0/carts")).status).toBe(200);
+  expect((await l.call("alice", "GET", "/v1/game/play/works")).status).toBe(200);
+  return kept(l);
+};
+
+describe("a route's length", () => {
+  it("is the lanes between two gates of a town, and the lanes and roads between two towns, never shorter than the crow's way, the same both ways", () => {
+    const plan = testRegion().layout;
+    const gate = (n: number) => plan.siteKnown(n)?.gate ?? { x: 0, y: 0 };
+    const crow = (a: number, b: number) => Math.hypot(gate(a).x - gate(b).x, gate(a).y - gate(b).y);
+    const [ab, ac, out] = [
+      routeLength(plan, A.n, B.n),
+      routeLength(plan, A.n, C.n),
+      routeLength(plan, OUTPOST().n, A.n),
+    ];
+    if (ab === null || ac === null || out === null) throw new Error(`no way: ${ab} ${ac} ${out}`);
+    expect(ab).toBeGreaterThanOrEqual(Math.floor(crow(A.n, B.n)));
+    // The test country lays no lanes: its homes meet the roads at the capital's square, by which they are joined.
+    expect(ac).toBeGreaterThanOrEqual(Math.floor(crow(A.n, C.n)));
+    expect(routeLength(plan, C.n, A.n)).toBe(ac);
+    expect(out).toBeGreaterThanOrEqual(Math.floor(crow(OUTPOST().n, A.n)));
+    // A site that is not a home site of the plan has no way.
+    expect(routeLength(plan, A.n, 7)).toBeNull();
+  });
+
+  it("is known from a home on a second-kind site too: from its middle, where its claim stands, to the nearest town's lanes", () => {
+    const plan = testRegion().layout;
+    const [toA, toOutpost] = [routeLength(plan, SECOND.n, A.n), routeLength(plan, SECOND.n, OUTPOST().n)];
+    if (toA === null || toOutpost === null) throw new Error(`no way: ${toA} ${toOutpost}`);
+    const mid = { x: SECOND.x + Math.floor(SECOND.w / 2), y: SECOND.y + Math.floor(SECOND.h / 2) };
+    const gate = plan.siteKnown(A.n)?.gate ?? mid;
+    expect(toA).toBeGreaterThanOrEqual(Math.floor(Math.hypot(mid.x - gate.x, mid.y - gate.y)));
+    expect(toOutpost).toBeGreaterThan(toA);
+    expect(routeLength(plan, OUTPOST().n, SECOND.n)).toBe(toOutpost);
+  });
+});
+
+describe("a cart route", () => {
+  it("joins two docks by the plan's lanes and roads, and buys carts for their price, the Coins moved once", async () => {
+    const l = leafWith();
+    const { ends } = await docked(l);
+    const joined = await l.settled("alice", "POST", "/v1/game/country/routes", ends);
+    const route = await jsonOf(joined);
+    expect([joined.status, route["route"], typeof route["length"]]).toEqual([200, 0, "number"]);
+    expect(Number(route["length"])).toBeGreaterThan(0);
+    // The same docks again: on a route already.
+    expect(await code(await l.settled("alice", "POST", "/v1/game/country/routes", ends))).toEqual([409, "not_joined"]);
+    const before = await balance(l, alice);
+    const bought = await l.call("alice", "POST", "/v1/game/country/routes/0/carts");
+    expect([bought.status, (await jsonOf(bought))["carts"]]).toEqual([200, F.CARTS_FIRST + 1]);
+    expect(await balance(l, alice)).toBe(before - (F.cartPrice(F.CARTS_FIRST) ?? 0));
+    // The outpost's mark says the route, for every page to draw its carts by.
+    const said = await l.leaf.run(
+      Effect.gen(function* () {
+        return yield* routesOf(yield* PlayStore, yield* (yield* Claims).all);
+      }),
+    );
+    expect(said.get(OUTPOST().n)).toEqual([
+      { to: A.n, length: Number(route["length"]), carts: F.CARTS_FIRST + 1, since: expect.any(Number) },
+    ]);
+  });
+
+  it("is changed only on a yard brought to now: a cart bought an hour behind, then caught up, is the yard caught up first and then given it", async () => {
+    const [bought, caughtUpFirst] = [await boughtAfterAnHour(false), await boughtAfterAnHour(true)];
+    expect(bought.length).toBeGreaterThan(0);
+    expect(bought).toBe(caughtUpFirst);
+  });
+
+  it("moves with its home: the route kept with the carts bought, its home end on the dock, its length worked out for the new site", async () => {
+    const l = leafWith();
+    const { ends } = await docked(l);
+    const length = Number((await jsonOf(await l.settled("alice", "POST", "/v1/game/country/routes", ends)))["length"]);
+    expect((await l.call("alice", "POST", "/v1/game/country/routes/0/carts")).status).toBe(200);
+    const moved = await l.settled("alice", "POST", "/v1/game/country/homes", { site: B.n });
+    expect([moved.status, (await jsonOf(moved))["site"]]).toEqual([200, B.n]);
+    const said = await l.leaf.run(
+      Effect.gen(function* () {
+        return yield* routesOf(yield* PlayStore, yield* (yield* Claims).all);
+      }),
+    );
+    const [route] = said.get(OUTPOST().n) ?? [];
+    expect([route?.to, route?.carts, route?.length === routeLength(testRegion().layout, OUTPOST().n, B.n)]).toEqual([
+      B.n,
+      F.CARTS_FIRST + 1,
+      true,
+    ]);
+    expect(route?.length).not.toBe(undefined);
+    expect(typeof length).toBe("number");
+  });
+
+  it("is refused for one yard twice, a yard the player has not, a dock not there, and a route not there", async () => {
+    const l = leafWith();
+    const { load, drop } = await docked(l);
+    const post = (body: unknown) => l.settled("alice", "POST", "/v1/game/country/routes", body);
+    expect(await code(await post({ from: null, load, to: null, drop }))).toEqual([409, "same_yard"]);
+    expect(await code(await post({ from: 5, load, to: null, drop }))).toEqual([409, "no_such_yard"]);
+    expect(await code(await post({ from: OUTPOST().n, load: drop, to: null, drop }))).toEqual([409, "not_joined"]);
+    expect(await code(await l.call("alice", "POST", "/v1/game/country/routes/3/carts"))).toEqual([
+      409,
+      "no_such_route",
+    ]);
+  });
+
+  it("has none of it while the country is shut", async () => {
+    const l = leafWith(false);
+    const answers = [
+      await l.call("alice", "POST", "/v1/game/country/routes", {
+        from: null,
+        load: { x: 0, y: 0 },
+        to: 1,
+        drop: { x: 0, y: 0 },
+      }),
+      await l.call("alice", "POST", "/v1/game/country/routes/0/carts"),
+    ];
+    expect(await Promise.all(answers.map(code))).toEqual([
+      [404, "country_shut"],
+      [404, "country_shut"],
+    ]);
+  });
+});

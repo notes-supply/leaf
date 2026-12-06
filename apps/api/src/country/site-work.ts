@@ -14,10 +14,12 @@ import {
   OPEN_TOWNS,
   outpostRule,
   outpostTown,
+  routeLength,
   secondSites,
   secondStretches,
   siteLand,
   stretchPart,
+  townOfSite,
   townPart,
 } from "@sequoia-leaf/country";
 import { LAND, landText } from "@sequoia-leaf/factory";
@@ -161,6 +163,21 @@ export class SiteWork {
     if (rule === null) return { refused: "town_not_open" };
     const p = this.#homes(town.id).find((q) => q.n === site);
     return p === undefined ? { refused: "no_such_site" } : { box: boxOf(p), text: landText(siteLand(region, p, rule)) };
+  }
+
+  /**
+   * A cart route's length between two sites a home or an outpost stands on, by lane and road
+   * (`routeLength`): each site's part laid where it is not yet (`#site`), and the part of the town
+   * whose lanes it meets (`townOfSite`); null where it is not known.
+   */
+  routeLength(from: number, to: number): number | null {
+    const region = this.#opened;
+    for (const site of [from, to]) {
+      if (this.#site(site) === null) return null;
+      const town = townOfSite(region.layout, site);
+      if (town >= 0) this.#homes(town);
+    }
+    return routeLength(region.layout, from, to);
   }
 
   /** A site by its id, the part it is in laid where it is not yet; null for none of the plan's homes or seconds. */

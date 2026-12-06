@@ -14,7 +14,10 @@ import {
   parcelId,
   placeTowns,
   type Region,
+  type Road,
   STARTER,
+  STRETCH,
+  type Town,
 } from "@sequoia-leaf/land";
 import { Effect } from "effect";
 
@@ -50,16 +53,53 @@ export const C = site(32500, 32600, 104, 84).parcel;
 export const SMALL = site(32200, 32700, 60, 48).parcel;
 export const SITES: readonly Parcel[] = [A, B, C, SMALL];
 
+/** A second-kind site of the country's (no town, no gate) south of the capital's home sites, filling its box. */
+function second(): { parcel: Parcel; outline: Outline } {
+  const { x, y, w, h } = { x: 32200, y: 32900, w: 160, h: 120 };
+  const mid = { x: x + Math.floor(w / 2), y: y + Math.floor(h / 2) };
+  const outline = new Outline(w, h, Array.from({ length: h }, (_, row) => [row, 0, w]).flat());
+  const parcel: Parcel = {
+    kind: "second",
+    town: -1,
+    n: parcelId("second", mid.x, mid.y),
+    cut: mid,
+    area: w * h,
+    hash: 0,
+    way: [],
+    x,
+    y,
+    w,
+    h,
+    gate: null,
+  };
+  return { parcel, outline };
+}
+export const SECOND = second().parcel;
+
 /** The test country: opened once, the first time it is asked for. */
 const opened: { region: Region | null; outpost: Parcel | null } = { region: null, outpost: null };
 export function testRegion(): Region {
   if (opened.region !== null) return opened.region;
-  const region = openRegion(STARTER, 15, { base: (land) => ({ towns: placeTowns(land), roads: [] }), works: false });
+  const region = openRegion(STARTER, 15, { base: (land) => withRoad(placeTowns(land)), works: false });
   region.layout.addTown({ town: 0, lanes: [], cuts: SITES.map((p) => site(p.x, p.y, p.w, p.h)) });
-  for (let j = 6; j <= 9; j++) for (let i = 6; i <= 9; i++) region.layout.addStretch({ i, j, cuts: [] });
+  // One second-kind site, as the capital offers a yard too large for its home sites: no gate, no town.
+  const [si, sj] = [Math.floor(SECOND.x / STRETCH), Math.floor(SECOND.y / STRETCH)];
+  for (let j = 6; j <= 9; j++)
+    for (let i = 6; i <= 9; i++) region.layout.addStretch({ i, j, cuts: i === si && j === sj ? [second()] : [] });
   opened.region = region;
   opened.outpost = outpostSite(region);
   return region;
+}
+
+/** The test country's towns, and one road: straight from the capital's square to the first other town's, for a cart route's length. */
+function withRoad(towns: readonly Town[]): { towns: readonly Town[]; roads: Road[] } {
+  const [capital, other] = [towns[0], towns.find((t) => t.id > 0)];
+  if (capital === undefined || other === undefined) return { towns, roads: [] };
+  const points = [
+    { x: capital.x, y: capital.y },
+    { x: other.x, y: other.y },
+  ];
+  return { towns, roads: [{ id: 0, from: capital.id, to: other.id, points, crossings: [] }] };
 }
 
 /** Ground no outline holds: water, shallows, a rock face, a road. */

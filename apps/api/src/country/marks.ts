@@ -1,7 +1,9 @@
 /**
  * The claims as the country's room tells them (`docs/COUNTRY.md` 8): each a mark at its site's gate,
- * keyed by the site, saying the site, its kind, its owner's player id and name, and its land
- * record. Whoever hears the gate's cell is told it as they come into hearing of it and whenever it
+ * keyed by the site, saying the site, its kind, its owner's player id and name, its land record,
+ * and the cart routes leaving it: each the site it goes to, its length in road tiles, its carts and
+ * the moment of Leaf's clock its carts began, from which a page works out where every cart is
+ * (`cartAt` in the Works' `routes.ts`, a tick a tenth of a second). Whoever hears the gate's cell is told it as they come into hearing of it and whenever it
  * changes (`live/country.ts`).
  *
  * The marks are kept to the claims as kept (`markClaims`): as Leaf starts, as a home is taken, and
@@ -23,13 +25,34 @@ export interface MarkBody {
   readonly owner: string;
   readonly name: string | null;
   readonly land: string;
+  /** The cart routes leaving the site: none for most. */
+  readonly routes?: readonly MarkRoute[];
+}
+
+/** A cart route as a mark says it. */
+export interface MarkRoute {
+  readonly to: number;
+  readonly length: number;
+  readonly carts: number;
+  readonly since: number;
 }
 
 /** A claim's mark, at the middle of its gate's tile, with its owner's name (null while Leaf knows none). */
-export const markOf = (claim: Claim, name: string | null): { x: number; y: number; body: MarkBody } => ({
+export const markOf = (
+  claim: Claim,
+  name: string | null,
+  routes: readonly MarkRoute[] = [],
+): { x: number; y: number; body: MarkBody } => ({
   x: claim.gateX * TILE_UNITS + TILE_UNITS / 2,
   y: claim.gateY * TILE_UNITS + TILE_UNITS / 2,
-  body: { site: claim.site, kind: claim.kind, owner: claim.playerId, name, land: claim.landId },
+  body: {
+    site: claim.site,
+    kind: claim.kind,
+    owner: claim.playerId,
+    name,
+    land: claim.landId,
+    ...(routes.length === 0 ? {} : { routes }),
+  },
 });
 
 /**
@@ -42,12 +65,13 @@ export function markClaims(
   claims: readonly Claim[],
   names: ReadonlyMap<string, string>,
   marked: Map<number, string>,
+  routes: ReadonlyMap<number, readonly MarkRoute[]> = new Map(),
 ): { readonly put: number; readonly dropped: number } {
   const kept = new Set<number>();
   let put = 0;
   for (const claim of claims) {
     kept.add(claim.site);
-    const { x, y, body } = markOf(claim, names.get(claim.playerId) ?? null);
+    const { x, y, body } = markOf(claim, names.get(claim.playerId) ?? null, routes.get(claim.site));
     const said = JSON.stringify(body);
     if (marked.get(claim.site) === said) continue;
     room.mark(markKey(claim.site), x, y, body);

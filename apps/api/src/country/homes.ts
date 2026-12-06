@@ -45,10 +45,13 @@ import {
   type Shut,
   type Taking,
   type Unreadable,
+  yardNow,
   yardOf,
 } from "./home-keeping.ts";
 import { markClaims } from "./marks.ts";
 import { type GivingUp, type OutpostChoices, outpostsOn, type OutpostTaking } from "./outpost-keeping.ts";
+import { type Buying, type Ends, type Joining, lengthsFor, routesOn } from "./route-keeping.ts";
+import { routesOf } from "./route-marks.ts";
 import type { SiteBox } from "./site-work.ts";
 import { type Asked, CountrySites, type Sites } from "./sites.ts";
 
@@ -161,6 +164,10 @@ export class Homes extends Context.Service<
     readonly takeOutpost: (playing: Playing, site: number) => Effect.Effect<OutpostTaking>;
     /** Gives up the player's outpost on a site, while nothing stands on it but its house. */
     readonly giveUpOutpost: (playing: Playing, site: number) => Effect.Effect<GivingUp>;
+    /** Joins a loading dock to a cart dock in another of the player's yards by a route (`route-keeping.ts`). */
+    readonly joinRoute: (playing: Playing, ends: Ends) => Effect.Effect<Joining>;
+    /** Buys one of the player's routes another cart. */
+    readonly buyCart: (playing: Playing, route: number) => Effect.Effect<Buying>;
   }
 >()("leaf/Homes") {
   static readonly layer = Layer.effect(
@@ -189,7 +196,7 @@ export class Homes extends Context.Service<
           if (sites === null) return { put: 0, dropped: 0 };
           const claims = yield* deps.claims.all;
           const names = yield* deps.names.of([...new Set(claims.map((c) => c.playerId))]);
-          return markClaims(deps.room, claims, names, marked);
+          return markClaims(deps.room, claims, names, marked, yield* routesOf(deps.store, claims));
         }),
       );
       // Loaded into the room as Leaf starts, and again after each home taken or moved: on a fiber of
@@ -199,6 +206,7 @@ export class Homes extends Context.Service<
       yield* markSoon;
       const homes = sites === null ? null : homesOn(sites, deps, markSoon);
       const outposts = sites === null ? null : outpostsOn(sites, deps, markSoon);
+      const routes = sites === null ? null : routesOn({ sites, deps, markSoon });
       return Homes.of({
         choices: (playing, town) => (homes === null ? Effect.succeed(SHUT) : homes.choices(playing, town)),
         take: (playing, site) => (homes === null ? Effect.succeed(SHUT) : homes.take(playing, site)),
@@ -208,6 +216,8 @@ export class Homes extends Context.Service<
         outposts: (playing, town) => (outposts === null ? Effect.succeed(SHUT) : outposts.choices(playing, town)),
         takeOutpost: (playing, site) => (outposts === null ? Effect.succeed(SHUT) : outposts.take(playing, site)),
         giveUpOutpost: (playing, site) => (outposts === null ? Effect.succeed(SHUT) : outposts.giveUp(playing, site)),
+        joinRoute: (playing, ends) => (routes === null ? Effect.succeed(SHUT) : routes.join(playing, ends)),
+        buyCart: (playing, route) => (routes === null ? Effect.succeed(SHUT) : routes.buyCart(playing, route)),
       });
     }),
   );
@@ -304,7 +314,7 @@ function homesOn(sites: Sites, deps: Deps, markSoon: Effect.Effect<void>) {
   /** A take or a move, tried once: refused, coming, or kept (`keepHome`); `Lost` where the yard was written meanwhile. */
   const takeOnce = (playing: Playing, site: number) =>
     Effect.gen(function* (): Effect.fn.Return<Taking, Lost> {
-      const read = yield* yardOf(deps, playing.playerId);
+      const read = yield* yardNow(deps, playing);
       if ("is" in read) return read;
       const home = Option.getOrNull(yield* claims.homeOf(playing.playerId));
       const no = yield* refusalOf(home, read, site);
@@ -322,7 +332,10 @@ function homesOn(sites: Sites, deps: Deps, markSoon: Effect.Effect<void>) {
       if ("coming" in made) return { is: "coming", seconds: made.coming };
       if ("refused" in made) return refusedSite(made.refused, second);
       if ("holdsNot" in made) return refused("does_not_hold", `${plotName(made.holdsNot)} does not fit on that site`);
-      return yield* keepHome(deps, playing, read, { box: made.box, text: made.text, landNs }, home);
+      // A move takes the player's cart routes with it: each end at home measured anew from the plan.
+      const routes = yield* lengthsFor(sites, read.yard, site);
+      if (!("lengths" in routes)) return routes;
+      return yield* keepHome(deps, playing, read, { box: made.box, text: made.text, landNs }, home, routes.lengths);
     });
 
   /** The claims of a town, each with its owner's name. */

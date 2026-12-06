@@ -603,6 +603,45 @@ numbers and get their own balance pass and brief.
   road are part of the state and run while you are away, like everything else.
 - **Seen by all.** A route's carts are drawn on the roads for everyone, worked out from the route,
   the number of carts and the clock. They are never sent one by one.
+- (Routes built, E1c: `packages/factory/src/routes.ts`. A loading dock and a cart dock, open to a
+  player while they hold an outpost and never before (so to nobody while the country is shut), are
+  joined by Leaf, which works the length out once from the plan, between where the two sites meet
+  the lanes and roads (`meeting`: a home site at its gate, by its town's lanes; a second-kind site at
+  its middle, where its claim stands, by the nearest town's lanes and roads), along the shortest
+  chain of roads between their towns (`routeLength`). Carts keep a timetable, evenly spaced,
+  `CART_PACE` tiles a second each way, so where each is is a pure function of the route and the clock
+  (`cartAt`); a site's mark says its routes (the site each goes to, its length, carts and the moment
+  its carts began), from which every page draws them. An empty cart takes up to 200 things leaving,
+  and the loading dock, with room again, wakes the belt that waited on it; arriving, the cart whose
+  load was taken first of those aboard gives the cart dock all it has room for, keeping the rest on
+  board round after round, and a cart still carrying a load takes nothing more and gives nothing while
+  an earlier load is aboard another, so things are given on in the order they were taken. So a full
+  far end leaves goods on the road, and with no cart free the loading dock holds a cartload and its
+  belt backs up. Taking up either dock ends the route, and what it carried is lost; an outpost is
+  given up only bare, so its routes have gone first. A home that moves takes its routes with it: each
+  end at home moves with its dock, and its length is worked out anew for the new site by the same Leaf
+  call that moves it (refused, `no_road`, where no lane or road joins the new site to an outpost).
+  Every call of Leaf's that changes a yard outside the play service's commands (a home taken or
+  moved, an outpost taken or given up, a route joined, a cart bought) brings the yard to now first,
+  from where it was kept, and keeps it with the change in one transaction (`yardNow`): a cart bought
+  after a night away carries nothing in the night. More carts cost
+  Coins (2,000, each next 5% dearer, up to 60). A player may have four routes for each outpost they
+  hold. A cart stop may not stand in an outpost: it would send to the home's depot what carts are
+  for. A state with routes is kept as version 22.)
+- **Balance (E1c).** The first numbers stand, with one added: four routes for each outpost. What the
+  pass found, from the planner's trees, the real lands of the capital's homes and six outposts, and
+  route lengths measured on the plan (9,300 to 60,100 tiles from a capital home, 28,900 the median):
+  deposits do not run dry (a grade III gatherer takes 80 a minute from one tile), but room, smog and
+  Coins do, and star crystal. A home that stays alone hits a wall at tier 7: its lines want about
+  4,000 tiles and five plots for their smog, which past the guild land's second ring cost about
+  510,000 Coins for 192 tiles. An outpost's house plot comes free and its plots cost about two
+  thirds of the home's by the tile, so the first outpost pays for itself by tier 7. Tiers 7 and 8 want
+  52,300 and 304,100 star crystals; growing one takes 12 tar and its stills' smog, digging one is
+  0.8 a minute for a grade III gatherer. A home has about 90 crystal tiles over 18 dear plots, a hills
+  outpost about 500 in two: the hills outpost is what opens tiers 7 and 8. Studies stand in any of a
+  player's yards, so folios never ride; carts carry the nodes' goods to the depot (3,000 to 29,000
+  a tier) and whatever a player chooses to make at home from an outpost's things, such as its
+  crystal (21 carts on a 16,000-tile route at tier 8's pace).
 - **Yourself.** From your own gate you may ride at once to any of your sites.
 
 ## 11. The page (`apps/works`)

@@ -11,6 +11,7 @@ import { belt } from "./belt.ts";
 import { bench } from "./bench.ts";
 import { boiler } from "./boiler.ts";
 import { breaker } from "./breaker.ts";
+import { cartdock } from "./cartdock.ts";
 import { charger } from "./charger.ts";
 import { cracker } from "./cracker.ts";
 import { crate } from "./crate.ts";
@@ -22,6 +23,7 @@ import { house } from "./house.ts";
 import { joiner } from "./joiner.ts";
 import type { KindPage } from "./kind.ts";
 import { launchpad } from "./launchpad.ts";
+import { loading } from "./loading.ts";
 import { mill } from "./mill.ts";
 import { powerhouse } from "./powerhouse.ts";
 import { pylon } from "./pylon.ts";
@@ -64,6 +66,8 @@ export const PAGES: Readonly<Record<KindName, KindPage>> = {
   furnace,
   smelter,
   house,
+  loading,
+  cartdock,
 };
 
 /** Each kind's page module, by the kind's number. */

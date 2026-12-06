@@ -47,6 +47,7 @@ import { handOut } from "./kinds/holder.ts";
 import { carryOn } from "./kinds/line.ts";
 import { RULES } from "./kinds/list.ts";
 import { work as make } from "./kinds/maker.ts";
+import { moveCarts } from "./routes.ts";
 import { countSmog, FULL, smogged } from "./smog.ts";
 import { ITEM_COUNT, NONE, PACE, RECIPE, SPANS, SPLITTER, TIMES_MOST, timesOf } from "./tables.ts";
 import { pullMerges, stepJunction, stepSegment, stepTunnel } from "./transport.ts";
@@ -78,6 +79,8 @@ export function step(y: Yard): void {
     const ours = o.wire ?? rewire(o);
     run(o, ours, waitingOf(o, ours));
   }
+  // The routes' carts, once every yard has had its tick (`routes.ts`).
+  if (y.routes.length > 0) moveCarts(y);
 }
 
 /** One yard's part of a tick, at the tick its clock now says. */

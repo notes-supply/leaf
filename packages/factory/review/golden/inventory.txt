@@ -47,3 +47,4 @@ yard 18 stored/yard-v18-full.json
 yard 19 stored/yard-v19-full.json
 yard 20 stored/yard-v20-full.json
 yard 21 stored/yard-v21-full.json
+yard 22 stored/yard-v22-full.json

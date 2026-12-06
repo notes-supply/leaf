@@ -56,6 +56,7 @@ export {
   namesOf,
   OUTPOSTS,
   PLACED,
+  ROUTES,
   SITED,
   SORT_BUT,
   TRANSPORT,
@@ -79,6 +80,25 @@ export {
   yardAt,
   yardsOf,
 } from "./outposts.ts";
+export {
+  ARRIVED,
+  buyCart,
+  CART_HOLDS,
+  CART_PACE,
+  cartAt,
+  cartPrice,
+  CARTS_FIRST,
+  CARTS_MOST,
+  cartRefusal,
+  joinDocks,
+  oneWay,
+  push,
+  type Route,
+  ringSize,
+  ROUTES_EACH,
+  shift,
+  WAITING,
+} from "./routes.ts";
 export { type KeptBlueprint, type KeptPrint } from "./prints.ts";
 export {
   characters,
