@@ -40,12 +40,9 @@ import {
   type Yard,
 } from "@sequoia-leaf/factory";
 import type { Layer, Painter } from "@sequoia-leaf/kit/painter.ts";
-import { CORAL, CREAM, GOLD, INK, SKY } from "@sequoia-leaf/kit/palette.ts";
-import { bubble, bubbleSize, wrap } from "@sequoia-leaf/kit/signs.ts";
-import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
-import { clamp, type Ctx, type Pt } from "@sequoia-leaf/kit/util.ts";
+import { CORAL, CREAM, GOLD } from "@sequoia-leaf/kit/palette.ts";
+import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
-import { walkers } from "./actors.ts";
 import { ALONG, beltTile, gradedTop, hoodOf, marchAt, PAINTS, ride, TILE, woodOf } from "./art/belts.ts";
 import { BEYOND, glintsIn } from "./art/ground.ts";
 import type { Art } from "./art/index.ts";
@@ -53,10 +50,10 @@ import { DEPOT as DEPOT_ART, lookOf } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
 import { depotOf, depotWears } from "./art/spark.ts";
 import { aimBox, boxIn, drawnFrom, heldIn, markCovers, pointersOn } from "./big.ts";
-import { overYard, plotWords } from "./borders.ts";
+import { overYard } from "./borders.ts";
 import { drawPlan, drawPlanMarks, wipePlans } from "./far.ts";
 import { CLEARS, type Floor, floorFor, type Hands, handsNow } from "./floor.ts";
-import { bits, floaters, rings } from "./fx.ts";
+import { bits, rings } from "./fx.ts";
 import type { Box } from "./ground-source.ts";
 import { onGround } from "./haze.ts";
 import { heldBox, heldMarks } from "./held.ts";
@@ -68,7 +65,7 @@ import { lamplight, type Light, SPARK } from "./lamplight.ts";
 import { eachLamp } from "./lamps.ts";
 import { armsAt, asIf, isOpenAt, type Layout, layout, pylonTop, rowEnd, rowStart } from "./layout.ts";
 import { boxCorners, corners, dashes, pixelRing } from "./marks.ts";
-import { eachPerson, otherNameplates } from "./people.ts";
+import { eachPerson } from "./people.ts";
 import { picture, resizeSurface, stage } from "./picture.ts";
 import { marking, pinMark } from "./pinned.ts";
 import { resolution } from "./resolution.ts";
@@ -103,6 +100,8 @@ export const corner: Pt = { x: 0, y: 0 };
 let markSize = 1;
 /** Counts each time what is kept may have been emptied, so that it is all made again. */
 let lost = 0;
+/** How many times what is kept may have been emptied: the words are written again after each (`words.ts`). */
+export const wipes = (): number => lost;
 /** The graphics card took back what it kept (the ground, a plan's picture, the pieces in hand), or the browser emptied the words. */
 export const wipe = (): void => {
   lost++;
@@ -972,131 +971,6 @@ function marksLayer(f: Frame): void {
 
 /** How far across its tile a thing on the piece there moves in a tick, as the frame shows it between ticks: its grade's pace. */
 const alongAt = (y: Yard, i: number): number => ALONG[y.grade[i] ?? 0] ?? 0;
-
-// ---------- words, in the guild's font, over the picture ----------
-
-/** A dark plate with a line on it, centred over a point of the canvas. */
-function plate(ctx: Ctx, text: string, x: number, y: number, px: number, colour: string): void {
-  const wide = ctx.canvas.width;
-  const lines = wrap(ctx, text, Math.min(wide - 12 * px, 150 * px), px);
-  const w = lines.reduce((m, l) => Math.max(m, widthOf(ctx, l, px)), 0) + 8 * px;
-  const h = (lines.length * 11 + 5) * px;
-  const left = clamp(Math.round(x - w / 2), 2 * px, Math.max(2 * px, wide - w - 2 * px));
-  const top = Math.max(2 * px, Math.round(y - h));
-  ctx.fillStyle = INK;
-  ctx.fillRect(left - px, top, w + 2 * px, h);
-  ctx.fillRect(left, top - px, w, h + 2 * px);
-  ctx.fillStyle = "#1f1226";
-  ctx.fillRect(left, top, w, h);
-  ctx.fillStyle = SKY[2];
-  ctx.fillRect(left, top, w, px);
-  lines.forEach((line, n) => write(ctx, line, left + 4 * px, top + (3 + n * 11) * px, { px, colour, shadow: false }));
-}
-
-/** What the words' canvas shows, as a line that changes when any of it does; and each thing on it, to be written. */
-let written = "";
-const todo: (() => void)[] = [];
-
-/**
- * The words over the yard, on a canvas of their own as big as the screen: written again only when
- * what they say, or where, has changed. `clear` is how far down the interface covers the top of
- * the screen, in the canvas's pixels.
- */
-export function drawWords(ctx: Ctx, px: number, clear: number): void {
-  const z = S.view.z;
-  const cx = eyeX();
-  const cy = eyeY();
-  const wide = ctx.canvas.width;
-  todo.length = 0;
-  let key = `${lost}${plotWords(ctx, S.world, cx, cy, z, px, S.borders, todo)}${otherNameplates(ctx, cx, cy, z, px, wide, todo)}`;
-
-  for (const a of walkers) {
-    if (!a.say) continue;
-    const hx = Math.round((a.x - cx) * z);
-    const hy = Math.round((a.y - cy - 18 - (a.carrying ? 7 : 0)) * z);
-    const alpha = clamp(a.sayFor / 0.25, 0, 1) * a.alpha;
-    key += `|${a.say}|${hx},${hy},${alpha}`;
-    todo.push(() => {
-      const lines = wrap(ctx, a.say, 100 * px, px);
-      const size = bubbleSize(ctx, lines, px);
-      ctx.globalAlpha = alpha;
-      bubble(
-        ctx,
-        lines,
-        clamp(hx - Math.round(size.w / 2), 2 * px, Math.max(2 * px, wide - size.w - 2 * px)),
-        Math.max(2 * px, hy - size.h - 3 * px),
-        px,
-        hx,
-      );
-      ctx.globalAlpha = 1;
-    });
-  }
-
-  // Why the thing in hand cannot go where it is pointed.
-  const why = S.run?.why ?? (S.run ? null : S.aim?.why);
-  // For pieces in hand, over the first of them that cannot go.
-  const stuck = S.group?.at[S.group.why.findIndex((r) => r !== null)];
-  const where = S.run ? (S.run.legs.at(-1) ?? S.run.turns.at(-1) ?? S.aim) : (stuck ?? S.aim);
-  if (why && where && (builds(S.tool) || S.group)) {
-    const x = (where.x * TILE + 8 - cx) * z;
-    const y = (where.y * TILE - 4 - cy) * z;
-    key += `|${why}|${x},${y}`;
-    todo.push(() => plate(ctx, why, x, y, px, "#f4a08c"));
-  }
-
-  // A nudge keeps quiet while the member is being told why something cannot go where they pointed.
-  const nudged = tileNudge();
-  if (nudged && !(why && S.tool !== null)) {
-    const { text } = nudged;
-    const hx = Math.round((nudged.x * TILE + 8 - cx) * z);
-    const hy = Math.round((nudged.y * TILE - 6 - cy) * z);
-    const bob = Math.round(Math.sin(S.t * 3)) * px;
-    key += `|${text}|${hx},${hy},${bob},${clear}`;
-    todo.push(() => {
-      const lines = wrap(ctx, text, Math.min(130 * px, wide - 16 * px), px);
-      const size = bubbleSize(ctx, lines, px);
-      const top = hy - size.h - 4 * px + bob;
-      // Under the thing it points at, if there is no room over it; and clear of the interface even
-      // then, when the thing itself is under it.
-      bubble(
-        ctx,
-        lines,
-        clamp(hx - Math.round(size.w / 2), 2 * px, Math.max(2 * px, wide - size.w - 2 * px)),
-        top < clear + 2 * px ? Math.max(hy + 34 * z + bob, clear + 2 * px) : top,
-        px,
-        hx,
-      );
-    });
-  }
-
-  for (const f of floaters) {
-    const at = Math.round((f.x - cx) * z);
-    const y = Math.round((f.y - cy) * z);
-    const alpha = clamp((f.ttl - f.life) / 0.4, 0, 1);
-    key += `|${f.text}|${f.col},${at},${y},${alpha}`;
-    todo.push(() => {
-      const lines = wrap(ctx, f.text, wide - 12 * px, px, true);
-      ctx.globalAlpha = alpha;
-      lines.forEach((line, i) => {
-        const half = Math.round(widthOf(ctx, line, px, true) / 2) + 2 * px;
-        write(ctx, line, clamp(at, half, Math.max(half, wide - half)), y + (i - lines.length) * 11 * px, {
-          px,
-          bold: true,
-          colour: f.col,
-          align: "center",
-          edge: INK,
-        });
-      });
-      ctx.globalAlpha = 1;
-    });
-  }
-
-  if (key !== "") key = `${wide},${ctx.canvas.height},${px}${key}`;
-  if (key === written) return;
-  written = key;
-  ctx.clearRect(0, 0, wide, ctx.canvas.height);
-  for (const say of todo) say();
-}
 
 /** The tops of the pylons and the depot's bracket, for anything that wants to know where the lines run. */
 export { pylonTop };
