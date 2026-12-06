@@ -1,9 +1,11 @@
 /**
  * Hands on the yard: the mouse, the keys, and fingers. With a mouse, pointing shows what would be
  * built and a click builds it; a drag with the belt lays a run, a drag with Select marks out an
- * area, and a drag with nothing in hand moves the view. With a finger, dragging always moves the
- * view and two fingers zoom, so building is never done by accident: a tap aims, and a second tap
- * (or the Build button) builds; an area is marked by tapping two opposite corners.
+ * area, and a drag with nothing in hand moves the view. With a finger, two fingers zoom and move the
+ * view; one finger drawn over the ground with nothing in hand steers you as the walking keys do,
+ * where you walk by the new walk and the view is on you (`figure/finger.ts`), and otherwise moves
+ * the view. So building is never done by accident: a tap aims, and a second tap (or the Build
+ * button) builds; an area is marked by tapping two opposite corners.
  *
  * In their own yard the member is somebody (`figure/you.ts`): the walking keys walk them, and Space
  * brings the view back to them; with nothing in hand a tap or a click on the ground walks there (and
@@ -25,9 +27,10 @@ import { unlock } from "@sequoia-leaf/kit/sound.ts";
 import { bareHooks, isBare, toggleBare, unbare } from "./bare.ts";
 import { holdView, pan, track, zoom } from "./camera.ts";
 import { callerAt } from "./events.ts";
+import { Finger, type Held } from "./figure/finger.ts";
 import { stepOthers } from "./figure/others.ts";
 import { callTrap, outside as outOfGate } from "./figure/out.ts";
-import { halt, steerYou, stepYou, walkTo, you } from "./figure/you.ts";
+import { fingerSteers, halt, steerYou, stepYou, walkTo, you } from "./figure/you.ts";
 import { aimOf } from "./hand.ts";
 import { WORKS_KEYS, type WorksAction } from "./keymap.ts";
 import { zoomToRung } from "./ladder.ts";
@@ -179,6 +182,8 @@ interface Down {
   last: { x: number; y: number };
   /** A finger's wait to ask what it rests on (`LONG_PRESS`): let go of as the press moves, ends or gives way to another. */
   readonly hold: Scope;
+  /** A finger that steers you, as a key held, while it is the only one down (`figure/finger.ts`). */
+  steer: Finger | null;
 }
 /** The presses on the yard, each by its pointer: one is only ever ended by its own pointer's events. */
 const downs = new Map<number, Down>();
@@ -313,6 +318,7 @@ function pressed(e: PointerEvent, canvas: InputSurface, life: Scope): void {
     finger,
     last: t,
     hold: life.child(),
+    steer: null,
   };
   downs.set(e.pointerId, d);
   canvas.setPointerCapture(e.pointerId);
@@ -320,14 +326,29 @@ function pressed(e: PointerEvent, canvas: InputSurface, life: Scope): void {
   else mouseDown(e, d, t);
 }
 
-/** A finger goes down: a second begins a pinch, and one alone waits to ask what it rests on. */
+/**
+ * Whether one finger drawn over the ground steers you rather than moving the view: with nothing in
+ * hand and the interface up, by the new walk, at a near step or up in the trap. Further out a drag
+ * looks about the map, and with a tool in hand, in a visit or with today's walk it moves the view.
+ */
+const steering = (): boolean =>
+  fingerSteers() && S.hand.is === "idle" && !isBare() && !S.visiting && (S.view.z >= 1 || pressingNow() === "riding");
+
+/** The way a finger down on the ground holds, if one does (`figure/finger.ts`). */
+function fingerHeld(): Held {
+  for (const d of downs.values()) if (d.steer) return d.steer.held;
+  return { dx: 0, dy: 0 };
+}
+
+/** A finger goes down: a second begins a pinch (and steers no more), and one alone may steer, and waits to ask what it rests on. */
 function fingerDown(d: Down, t: { x: number; y: number }): void {
   if (downs.size === 2) {
     const [a, b] = [...downs.values()];
     if (a && b) pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
-    for (const o of downs.values()) o.moved = true;
+    for (const o of downs.values()) [o.moved, o.steer] = [true, null];
     return;
   }
+  if (steering()) d.steer = new Finger(d.x, d.y);
   // A finger kept on a thing asks what it is (what rides a belt first): its card, pinned, even with a tool in hand.
   d.hold.after(LONG_PRESS, () => {
     if (d.moved || downs.get(d.id) !== d || isBare()) return;
@@ -405,7 +426,8 @@ export function initInput(canvas: InputSurface): void {
         pinch.d = pinched(pinch.d, dist, cx, cy);
         return;
       }
-      if (d.moved) pan(dx, dy);
+      if (d.steer) d.steer.move(d.x, d.y);
+      else if (d.moved) pan(dx, dy);
       return;
     }
     const fresh = t.x !== d.last.x || t.y !== d.last.y;
@@ -497,15 +519,18 @@ function dropPresses(): void {
 }
 
 /**
- * Each frame: the walking keys walk the member, who goes on along any way they were sent, and the
- * view goes with them; in a visit the keys move the view. Stepping on to another plot changes
+ * Each frame: the walking keys (or a finger that steers) walk the member, who goes on along any way
+ * they were sent, and the view goes with them; in a visit the keys move the view. Stepping on to another plot changes
  * what is in reach, so the hand's aim is worked out again.
  */
 export function stepInput(dt: number): void {
-  // A letter that must be read holds the keys that move you: they go on once it is put away.
+  // A letter that must be read holds the keys that move you, and a finger: they go on once it is put away.
   const free = !inputHooks.reading();
-  const dx = free ? (WORKS_KEYS.isDown(held, "right") ? 1 : 0) - (WORKS_KEYS.isDown(held, "left") ? 1 : 0) : 0;
-  const dy = free ? (WORKS_KEYS.isDown(held, "down") ? 1 : 0) - (WORKS_KEYS.isDown(held, "up") ? 1 : 0) : 0;
+  const kx = (WORKS_KEYS.isDown(held, "right") ? 1 : 0) - (WORKS_KEYS.isDown(held, "left") ? 1 : 0);
+  const ky = (WORKS_KEYS.isDown(held, "down") ? 1 : 0) - (WORKS_KEYS.isDown(held, "up") ? 1 : 0);
+  // The keys before a finger, as two keys held before one.
+  const keys = kx !== 0 || ky !== 0;
+  const { dx, dy } = !free ? { dx: 0, dy: 0 } : keys ? { dx: kx, dy: ky } : fingerHeld();
   if (you()) {
     steerYou(dx, dy);
     if (dx !== 0 || dy !== 0) holdView(false);

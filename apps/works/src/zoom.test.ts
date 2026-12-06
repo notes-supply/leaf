@@ -1,7 +1,20 @@
 import { describe, expect, test } from "bun:test";
 
+import { windowSize } from "./floor.ts";
 import { parseScreen, type Screen } from "./yard.ts";
-import { countryStep, FAR, farSteps, furthestNear, markSize, natural, tilePx, ZOOM, zoomFor } from "./zoom.ts";
+import {
+  countryStep,
+  DRIVING_STEP,
+  drivingStep,
+  FAR,
+  farSteps,
+  furthestNear,
+  markSize,
+  natural,
+  tilePx,
+  ZOOM,
+  zoomFor,
+} from "./zoom.ts";
 
 /** The furthest a screen of this many device pixels lets the view be zoomed, out and in, in steps. */
 function reach(cw: number, ch: number): { out: number; in: number } {
@@ -149,5 +162,37 @@ describe("the nearest views in the country", () => {
       expect(fits(step)).toBe(true);
       if (step > 1) expect(fits(step - 1)).toBe(false);
     }
+  });
+});
+
+describe("the step the trap is driven at", () => {
+  const win = windowSize(2048);
+  const SCREENS = {
+    desktop: { w: 2560, h: 1440, dpr: 1 },
+    laptop: { w: 1440, h: 900, dpr: 1 },
+    phone: { w: 1082, h: 2402, dpr: 2.625 },
+  } as const;
+
+  test("goes by the trap's ground: open ground and lanes at a near step no further out than the floor's window holds, a road at the driving rung", () => {
+    const steps = Object.values(SCREENS).map((s) =>
+      (["off", "lane", "road"] as const).map((g) => drivingStep(g, s, win)),
+    );
+    // With the floor's window at 2,048 pixels open ground and lanes are at the furthest near step; a road at the driving rung.
+    expect(steps).toEqual([
+      [3, 3, DRIVING_STEP],
+      [2, 2, DRIVING_STEP],
+      [3, 3, DRIVING_STEP],
+    ]);
+  });
+
+  test("on a window that holds more, the nearest step showing three seconds of the pace, and the trap never under 24 CSS pixels", () => {
+    // A window of 2,816 holds step 2 on a 2560 screen: open ground 4.4 s across, a lane 2.9 s.
+    const larger = { w: 2816, h: 2816 };
+    expect(drivingStep("off", SCREENS.desktop, larger)).toBe(2);
+    expect(drivingStep("lane", SCREENS.desktop, larger)).toBe(2);
+    // With no window to hold it back, a lane at step 1 (5.7 s across); on a phone the trap's 24 CSS pixels keep step 2.
+    const endless = { w: 1 << 14, h: 1 << 14 };
+    expect(drivingStep("lane", SCREENS.desktop, endless)).toBe(1);
+    expect(drivingStep("lane", SCREENS.phone, endless)).toBe(2);
   });
 });

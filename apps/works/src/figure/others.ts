@@ -24,18 +24,26 @@ const FADE_RATE = 4;
 /** Number of poses defined in the kit's skin sheet (`POSE.stand`..`POSE.blink`). */
 const POSE_MAX = POSE.blink;
 
-/** A remote player rendered in the yard. */
+/** A remote player rendered in the yard: where, the way they go or face (radians from east, for a marker's nose far out), and how much of them shows. */
 export interface RemoteFigure {
   readonly member: LiveMember;
   readonly x: number;
   readonly y: number;
+  readonly head: number;
   readonly alpha: number;
 }
+
+/** Pixels a second under which a remote figure is standing, and faces its way rather than going one. */
+const STANDING = 8;
+/** The way each of a figure's four ways (down, left, right, up) points, in radians from east. */
+const WAY_HEAD = [Math.PI / 2, Math.PI, 0, -Math.PI / 2] as const;
 
 interface Fellow {
   readonly member: LiveMember;
   x: number;
   y: number;
+  /** The way it last went, in radians from east, while it goes; null standing. */
+  going: number | null;
   way: Dir;
   pose: number;
   up: boolean;
@@ -77,6 +85,7 @@ function addFellow(member: LiveMember): void {
     member,
     x: 0,
     y: 0,
+    going: null,
     way: 0,
     pose: POSE.stand,
     up: false,
@@ -163,6 +172,7 @@ function stepFellows(room: LiveRoom | null, dt: number, dropped: boolean): void 
       if (m !== null) {
         f.x = m.x;
         f.y = m.y;
+        f.going = Math.hypot(m.vx, m.vy) >= STANDING ? Math.atan2(m.vy, m.vx) : null;
         f.way = clampDir(m.facing);
         f.pose = clampPose(m.pose);
         f.up = (m.flags & FLAG_HOP) !== 0;
@@ -179,7 +189,7 @@ function stepFellows(room: LiveRoom | null, dt: number, dropped: boolean): void 
       f.alpha = Math.min(1, f.alpha + dt * FADE_RATE);
     }
     if (f.seen && f.alpha > 0) {
-      liveState.visible.push({ member: f.member, x: f.x, y: f.y, alpha: f.alpha });
+      liveState.visible.push({ member: f.member, x: f.x, y: f.y, head: f.going ?? WAY_HEAD[f.way], alpha: f.alpha });
     }
   }
 }

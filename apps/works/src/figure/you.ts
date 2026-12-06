@@ -144,6 +144,13 @@ export function seenOf(most: { readonly w: number; readonly h: number }): Seen |
   return { x: at.x, y: at.y, moving: g.moving, steered: g.moving, drawn: g.drawn, fresh: true };
 }
 
+/**
+ * Whether a finger drawn over the ground steers you (`finger.ts`): by the new walk (`walker.ts`: the
+ * country, and a yard alone once `WALKS.yards` is on). Today's walk in a yard alone leaves a drag to
+ * the view, as it always has.
+ */
+export const fingerSteers = (): boolean => here.you?.character instanceof Walker;
+
 /** The ground the trap goes at while you are up in it: what the view is driven at goes by it (`camera.ts`); null on foot or with no figure. */
 export const drivingGround = (): Ground | null => here.you?.going?.ground ?? null;
 

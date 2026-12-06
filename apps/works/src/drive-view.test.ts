@@ -1,7 +1,9 @@
 /**
  * The view as you get up into the trap and down again (`camera.ts`, `figure/drive-zoom.ts`): it steps
  * out to the step for the trap's ground and back, a step at a time, and every frame is worked out at
- * the one scale it is drawn at, so you stay where you are on the screen through each step.
+ * the one scale it is drawn at, so you stay where you are on the screen through each step. On a road
+ * between towns the view eases out to the country's driving rung (`DRIVING_STEP`) and goes with the
+ * trap there, its corner on the screen's grid, as near.
  */
 import { afterAll, describe, expect, test } from "bun:test";
 
@@ -9,15 +11,20 @@ import type { Place } from "@sequoia-leaf/factory";
 
 import type { Ground } from "./figure/reins.ts";
 
+// The camera eases between rungs by the page's clock (`glide.ts`): here, a clock the frames move.
+const clock = { ms: 0 };
+Object.defineProperty(globalThis.performance, "now", { value: () => clock.ms, configurable: true });
+
 // The camera's module draws onto canvases that are made as it loads (`scene.ts`): a document is there
 // first whose canvases take any drawing and keep none of it. The window, of a desktop's size, comes
 // after the modules have loaded: the camera reads it as it works.
 const inert: () => unknown = new Proxy(() => inert, { get: () => inert, set: () => true });
 Object.defineProperty(globalThis, "document", { value: { createElement: () => inert }, configurable: true });
-const { holdView, resize, setCamera, setZoom, track } = await import("./camera.ts");
+const { following, holdView, resize, setCamera, setZoom, track } = await import("./camera.ts");
 const { goesOut, leave } = await import("./figure/you.ts");
 const { Walker } = await import("./figure/walker.ts");
-const { S, toPage } = await import("./state.ts");
+const { eyeX, eyeY, S, toPage } = await import("./state.ts");
+const { countryFar, DRIVING_STEP, tilePx } = await import("./zoom.ts");
 Object.defineProperty(globalThis, "window", {
   value: { innerWidth: 1440, innerHeight: 900, devicePixelRatio: 1 },
   configurable: true,
@@ -31,27 +38,39 @@ afterAll(() => {
 const AT: Place = { x: 4000, y: 3000 };
 const FEET = { step: () => {}, pullUp: () => {}, bump: () => {}, aside: () => {} };
 
-/** You out of your gate, standing still at `AT`, up in the trap on `ground` or not. */
-function you(): { ground: Ground | null } {
-  const me = { ground: null as Ground | null };
+/** You out of your gate at `AT`, up in the trap on `ground` or not, standing still or driven east at `pace`. */
+function you(): { ground: Ground | null; at: Place; pace: number } {
+  const me = { ground: null as Ground | null, at: { ...AT }, pace: 0 };
   goesOut({
     figure: new Walker(AT.x, AT.y, FEET),
-    place: AT,
-    drawn: AT,
+    get place() {
+      return me.at;
+    },
+    get drawn() {
+      return me.at;
+    },
     get ground() {
       return me.ground;
     },
-    moving: false,
+    get moving() {
+      return me.pace > 0;
+    },
     steer: () => {},
     step: () => {},
     tap: () => false,
     halt: () => {},
     put: () => {},
-    view: () => AT,
+    view: () => me.at,
     draw: () => {},
   });
   return me;
 }
+
+/** A frame of a sixtieth of a second, by the camera and by the clock its moves go by. */
+const tick = (): void => {
+  clock.ms += 1000 / 60;
+  track(1 / 60);
+};
 
 describe("the view as you get up and down", () => {
   test("steps out to the trap's ground's step and back, and at each step you stand still on the screen from its very first frame", () => {
@@ -63,17 +82,17 @@ describe("the view as you get up and down", () => {
     setCamera(canvas, { x: -100_000, y: -100_000, w: 200_000, h: 200_000 });
     resize();
     holdView(true);
-    for (let k = 0; k < 60; k++) track(1 / 60);
+    for (let k = 0; k < 60; k++) tick();
     const natural = S.view.z;
     /** Where you are on the screen at each frame, by the step it was drawn at. */
     const seen: { z: number; x: number; y: number }[] = [];
     const frames = (n: number): void => {
       for (let k = 0; k < n; k++) {
-        track(1 / 60);
+        tick();
         seen.push({ z: S.view.z, ...toPage(AT.x, AT.y) });
       }
     };
-    me.ground = "road";
+    me.ground = "lane";
     frames(120);
     expect(S.view.z).toBeLessThan(natural);
     me.ground = null;
@@ -88,5 +107,53 @@ describe("the view as you get up and down", () => {
     });
     expect(new Set(seen.map((f) => f.z)).size).toBeGreaterThan(2);
     expect(moved).toEqual([]);
+  });
+});
+
+describe("the view at the rung a road is driven on", () => {
+  test("eases out to it while you drive a road, goes with the trap there below a screen pixel an art pixel, its corner on the screen's grid, and comes back in with you once you are down", () => {
+    const me = you();
+    const canvas = { width: 0, height: 0, style: { transform: "" } };
+    S.visiting = null;
+    setZoom(0);
+    setCamera(canvas, { x: -100_000, y: -100_000, w: 200_000, h: 200_000 }, true);
+    resize();
+    holdView(true);
+    for (let k = 0; k < 60; k++) tick();
+    const near = S.view.z;
+    const rung = tilePx(DRIVING_STEP, countryFar(1440, 900)) / 16;
+    me.ground = "road";
+    me.pace = 832;
+    /** Where the trap is drawn on the screen at each frame (CSS pixels, a screen pixel each), and how far the view's corner is off the screen's grid. */
+    const seen: { z: number; x: number; y: number; off: number }[] = [];
+    for (let k = 0; k < 240; k++) {
+      me.at = { x: me.at.x + me.pace / 60, y: me.at.y };
+      tick();
+      const z = S.view.z;
+      const p = toPage(Math.round(me.at.x * z) / z, Math.round(me.at.y * z) / z);
+      const off = Math.max(
+        Math.abs(eyeX() * z - Math.round(eyeX() * z)),
+        Math.abs(eyeY() * z - Math.round(eyeY() * z)),
+      );
+      seen.push({ z, ...p, off });
+    }
+    const far = seen.slice(-120);
+    expect(rung).toBeLessThan(1);
+    expect(far.every((f) => f.z === rung)).toBe(true);
+    expect(following()).toBe(true);
+    // The trap stays in the middle half of the screen, on whole pixels of it, as the view goes with it.
+    for (const f of far) {
+      expect(Math.abs(f.x - 720)).toBeLessThan(360);
+      expect(Math.abs(f.y - 450)).toBeLessThan(225);
+      expect(Math.abs(f.x - Math.round(f.x))).toBeLessThan(1e-6);
+      expect(f.off).toBeLessThan(1e-6);
+    }
+    me.ground = null;
+    me.pace = 0;
+    for (let k = 0; k < 180; k++) tick();
+    expect(S.view.z).toBe(near);
+    expect(following()).toBe(true);
+    const back = toPage(me.at.x, me.at.y);
+    expect(Math.abs(back.x - 720)).toBeLessThan(360);
   });
 });

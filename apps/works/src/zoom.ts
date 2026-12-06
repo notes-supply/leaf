@@ -134,18 +134,18 @@ export const furthestNear = (cw: number, ch: number, win: { readonly w: number; 
 export const DRIVEN = { trapCss: 24, trapArt: 38, seconds: 3 } as const;
 
 /**
- * The far step a road between towns is driven at, once the zoom ladder has one that draws the land
- * live (a tile 4 to 6 screen pixels, you and other people as markers); until then none, and a road is
- * driven at the furthest near step.
- */
-export const ROAD_STEP: number | null = null;
-
-/**
  * The step of the country's ladder a trap is driven on: its first far rung (`drivingPx`), which draws
- * the land live with movers as markers (`map/`). `ROAD_STEP` becomes it once the view follows a mover
- * below one screen pixel an art pixel; until then a road is driven at the furthest near step.
+ * the land live with movers as markers (`map/`), and where the view goes with the trap you drive on the
+ * screen's grid, as near (`camera.ts`).
  */
 export const DRIVING_STEP = 0;
+
+/**
+ * The step a road between towns is driven at: the driving rung (`DRIVING_STEP`, a tile 4 to 6 screen
+ * pixels, you and other people as markers). A screen that cannot stand there (a yard alone, or a review
+ * page with no far steps) keeps the furthest near step it has.
+ */
+export const ROAD_STEP: number | null = DRIVING_STEP;
 
 /** A step of the zoom as the page draws it: screen pixels a tile, what draws its ground, and whether movers on it are markers. */
 export interface Step {
@@ -173,7 +173,7 @@ export function stepOf(step: number, rungs: FarRungs, country: boolean): Step {
  * nearest step that shows `DRIVEN.seconds` of the pace across the screen, but never one where the trap
  * is under `DRIVEN.trapCss` CSS pixels, nor one further out than the floor's window holds
  * (`furthestNear`), nor one nearer than the screen's own (`natural`); on a road, `ROAD_STEP`, or the
- * furthest near step until there is one.
+ * furthest near step if there were none.
  */
 export function drivingStep(
   ground: "road" | "lane" | "off",

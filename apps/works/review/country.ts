@@ -33,14 +33,14 @@ import { Abroad } from "../src/figure/abroad.ts";
 import { Crowd } from "../src/figure/crowd.ts";
 import { Follow } from "../src/figure/follow.ts";
 import { CountrySolid } from "../src/figure/solid.ts";
-import { Floor, type Hands, windowSize } from "../src/floor.ts";
+import { Floor, type Hands, largeScreen } from "../src/floor.ts";
 import type { Box, GroundSource } from "../src/ground-source.ts";
 import { lamplight, type Light } from "../src/lamplight.ts";
 import { fromCountry, runAt, toCountry } from "../src/origin.ts";
 import { natural } from "../src/zoom.ts";
 import { standInCrowd } from "./country-crowd.ts";
 import { type Frames, handlesFor, type Input } from "./country-handles.ts";
-import { listen, writePlates } from "./country-input.ts";
+import { listen, showFinger, writePlates } from "./country-input.ts";
 import { placesOf, sheet } from "./country-places.ts";
 import { gridOf, type Screen, type Stage, stageOf, stepFrame, viewOf } from "./country-step.ts";
 
@@ -111,7 +111,10 @@ words.style.cssText = "position:fixed;left:0;top:0;pointer-events:none;transform
 document.body.append(canvas, words);
 const p = must(Painter.open(canvas, sc, { force2d: params.get("painter") === "2d" }), "a painter");
 const dusk = p.layer();
-const floor = new Floor(src, p);
+// As the page's (`floorFor`); `?floor=small` keeps the smaller window on a large screen, and `?floor=large` gives the 2D painter the larger, to weigh the two.
+const large =
+  params.get("floor") === "large" || (p.webgl && largeScreen(innerWidth) && params.get("floor") !== "small");
+const floor = new Floor(src, p, undefined, large);
 /** Whose the land is: nobody's here; and how often it has changed, so the floor looks for chunks to paint again. */
 const hands = (): Hands => ({ cleared: () => false, clearing: [], whose: String(ground.revision) });
 const pics = countryPictures();
@@ -149,7 +152,7 @@ const screen = (): Screen => ({
   h: innerHeight * devicePixelRatio,
   dpr: devicePixelRatio,
 });
-const stage: Stage = stageOf(me, crowd, follow, cam, p.webgl && p.canEnlarge(), windowSize(p.most));
+const stage: Stage = stageOf(me, crowd, follow, cam, p.webgl && p.canEnlarge(), floor.window);
 const view = (): Box => viewOf(stage, screen());
 // What the trap says (it cannot get through, it is stuck) shows for a few seconds.
 const say = document.createElement("p");
@@ -228,7 +231,7 @@ function draw(v: Box, t: number): number {
 }
 
 /** What the keys, taps and the button ask (`country-input.ts`), and what a script has asked (`country-handles.ts`). */
-const input: Input = { dx: 0, dy: 0, pointer: null, scripted: null };
+const input: Input = { dx: 0, dy: 0, pointer: null, scripted: null, finger: null };
 /** Which of the places you were last put at. */
 const place = { at: 0 };
 const frames: Frames = { now: null, held: false };
@@ -261,8 +264,12 @@ function frame(t: number): void {
 function frameOf(dt: number, t: number): void {
   const began = performance.now();
   standIn?.();
+  // A script's steering, else the keys, else a finger.
   const s = input.scripted;
-  me.steer(s ? s.x : input.dx, s ? s.y : input.dy);
+  const f = input.finger?.held ?? { dx: 0, dy: 0 };
+  const keys = input.dx !== 0 || input.dy !== 0;
+  me.steer(s ? s.x : keys ? input.dx : f.dx, s ? s.y : keys ? input.dy : f.dy);
+  showFinger(input.finger);
   stepFrame(stage, dt, screen());
   if (!say.hidden && performance.now() > unsay.at) say.hidden = true;
   counted.rough = 0;
@@ -306,6 +313,7 @@ const handles = handlesFor({
   region: r,
   frameOf,
   stage,
+  canvas,
 });
 declare global {
   interface Window {

@@ -3,7 +3,9 @@
  * the player has them): they walk you, or drive the trap. V calls the trap or gets down, and so does
  * the button in the corner, for a phone; + and - zoom; 1 to 9 and 0 put you at a place, N and P at the
  * next and the one before. A tap or a click
- * on the ground goes there; a press that moves before it lets go is no tap. The name plates
+ * on the ground goes there; a press that moves before it lets go is no tap. A finger drawn over the
+ * ground steers you as the keys do (`finger.ts`), as on a phone in the game, and a ring where it
+ * steers from and a dot under it show the drag. The name plates
  * (`crowd.plates`) are written on a canvas of the screen's own pixels over the picture, written
  * again only when one of them moves.
  */
@@ -12,6 +14,7 @@ import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
 
 import type { Plate } from "../src/figure/crowd.ts";
+import { Finger } from "../src/figure/finger.ts";
 import { writePlate } from "../src/figure/plate.ts";
 import type { Box } from "../src/ground-source.ts";
 import { WORKS_KEYS } from "../src/keymap.ts";
@@ -59,22 +62,58 @@ export function listen(sc: Scope, canvas: HTMLCanvasElement, input: Input, asked
     steer();
     asked.halt();
   });
-  const down = { x: 0, y: 0, on: false };
-  sc.on(canvas, "pointerdown", (e) => Object.assign(down, { x: e.clientX, y: e.clientY, on: true }));
+  const down = { x: 0, y: 0, on: false, finger: -1 };
+  sc.on(canvas, "pointerdown", (e) => {
+    Object.assign(down, { x: e.clientX, y: e.clientY, on: true });
+    // One finger steers; a second puts it out of the way.
+    if (e.pointerType === "mouse") return;
+    input.finger = down.finger < 0 ? new Finger(e.clientX, e.clientY) : null;
+    down.finger = e.pointerId;
+  });
   sc.on(canvas, "pointermove", (e) => {
     input.pointer = { x: e.clientX, y: e.clientY };
+    if (e.pointerId === down.finger) input.finger?.move(e.clientX, e.clientY);
     if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > TAP_MOST) down.on = false;
   });
-  sc.on(canvas, "pointerup", (e) => {
-    if (down.on) asked.tap(e.clientX, e.clientY);
+  const lift = (e: PointerEvent): void => {
+    if (down.on && e.type === "pointerup") asked.tap(e.clientX, e.clientY);
     down.on = false;
-  });
+    if (e.pointerId !== down.finger) return;
+    input.finger = null;
+    down.finger = -1;
+  };
+  sc.on(canvas, "pointerup", lift);
+  sc.on(canvas, "pointercancel", lift);
   const button = document.createElement("button");
   button.textContent = "Trap (V)";
   button.style.cssText =
     "position:fixed;right:12px;bottom:12px;padding:10px 14px;font:14px monospace;color:#fff3cf;background:#3b1f19;border:2px solid #1a0f1e";
   sc.on(button, "click", () => asked.call());
   document.body.append(button);
+}
+
+/** The finger's ring and dot (`listen`), made once. */
+const marks: { ring: HTMLDivElement | null; dot: HTMLDivElement | null } = { ring: null, dot: null };
+
+/** A round mark of `size` CSS pixels, hidden. */
+function mark(size: number, look: string): HTMLDivElement {
+  const m = document.createElement("div");
+  m.style.cssText = `position:fixed;left:0;top:0;width:${size}px;height:${size}px;margin:${-size / 2}px 0 0 ${-size / 2}px;border-radius:50%;pointer-events:none;display:none;${look}`;
+  document.body.append(m);
+  return m;
+}
+
+/** Shows where a finger steers from and where it is, while one is down (for a clip of steering by touch). */
+export function showFinger(f: Finger | null): void {
+  marks.ring ??= mark(64, "border:2px solid rgba(255,243,207,0.5)");
+  marks.dot ??= mark(28, "background:rgba(255,243,207,0.45)");
+  for (const [m, at] of [
+    [marks.ring, f?.seen.from],
+    [marks.dot, f?.seen.at],
+  ] as const) {
+    m.style.display = at ? "block" : "none";
+    if (at) m.style.transform = `translate(${at.x}px, ${at.y}px)`;
+  }
 }
 
 /** What the plates' canvas shows: a line naming each plate where it is, so it is written again only when that changes. */

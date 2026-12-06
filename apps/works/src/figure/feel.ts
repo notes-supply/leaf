@@ -85,6 +85,14 @@ export const DRIVE = {
   bend: 1600,
 } as const;
 
+/**
+ * A finger that steers (`finger.ts`), in CSS pixels: past `tap` from where it went down it is a drag,
+ * not a tap; the way is from a point that trails it by at most `reach` (so a turn back is a short move
+ * of the thumb), and is kept until the finger's own way leaves it by `steady` radians (a hand's tremor
+ * changes nothing). Back within `tap` of that point, it lets go, as a key let go.
+ */
+export const FINGER = { tap: 9, reach: 32, steady: 0.12 } as const;
+
 /** A figure that is put aside hops: seconds a hop takes, and the pixels it rises. */
 export const HOP = { seconds: 0.3, high: 5 } as const;
 
