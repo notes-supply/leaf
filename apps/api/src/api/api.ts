@@ -16,18 +16,14 @@ import type { DiscordId } from "../wire.ts";
 import {
   CartBought,
   Coming,
+  CountryClaimsApi,
   HomeChoices,
   HomeTaken,
-  LandHome,
   OutpostChoices,
   OutpostGiven,
   RouteBody,
   RouteJoined,
-  StillAnswer,
-  StillsAnswer,
   TakeBody,
-  TownClaims,
-  townLandsEndpoint,
 } from "./country.ts";
 import {
   BadOrigin,
@@ -583,33 +579,6 @@ export class GameCountryApi extends HttpApiGroup.make("gameCountry")
     }),
   )
   .middleware(Player)
-  .prefix("/v1/game/country") {}
-
-/** The claims of a town, for a map, where the yard on a land stands, and the stills of sites' yards: anybody may read them, signed in or not. */
-export class CountryClaimsApi extends HttpApiGroup.make("countryClaims")
-  .add(
-    HttpApiEndpoint.get("claims", "/towns/:town/claims", {
-      params: TownParams,
-      success: TownClaims,
-      error: CountryMissing,
-    }),
-    townLandsEndpoint,
-    HttpApiEndpoint.get("landHome", "/lands/:land", {
-      params: { land: Schema.String },
-      success: LandHome,
-      error: CountryMissing,
-    }),
-    HttpApiEndpoint.get("still", "/stills/:site", {
-      params: { site: Schema.String },
-      success: StillAnswer,
-      error: CountryMissing,
-    }),
-    HttpApiEndpoint.get("stills", "/stills", {
-      query: { sites: Schema.String, held: Schema.optional(Schema.String) },
-      success: StillsAnswer,
-      error: [Invalid, CountryMissing],
-    }),
-  )
   .prefix("/v1/game/country") {}
 
 export class LeafApi extends HttpApi.make("sequoia-leaf")

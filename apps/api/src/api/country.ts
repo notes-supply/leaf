@@ -1,7 +1,7 @@
 import { Schema } from "effect";
-import { HttpApiEndpoint, HttpApiSchema } from "effect/http-api";
+import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api";
 
-import { CountryMissing } from "./errors.ts";
+import { CountryMissing, Invalid } from "./errors.ts";
 
 // What the country's routes answer (`docs/COUNTRY.md` 8): the sites of a town a player may take for
 // a home, a home taken, and the claims of a town for a map. Sites are the plan's ids (numbers below
@@ -167,3 +167,56 @@ export const TownClaims = HttpApiSchema.WithHeaders(
   }),
   { "cache-control": Schema.String },
 );
+
+/** A cart route as the country's list of them sends it (`GET /v1/game/country/routes`): its sites, length, legs, towns, carts and start, and whose it is. */
+const ListedRoute = Schema.Struct({
+  from: Schema.Number,
+  to: Schema.Number,
+  length: Schema.Int,
+  legs: Schema.optional(Schema.Tuple([Schema.Int, Schema.Int, Schema.Int])),
+  towns: Schema.optional(Schema.Tuple([Schema.Int, Schema.Int])),
+  carts: Schema.Int,
+  since: Schema.Number,
+  owner: Schema.String,
+  name: Schema.NullOr(Schema.String),
+});
+
+/**
+ * Every cart route in the country, as its sites' marks say them (`country/route-marks.ts`), with the
+ * list's tag: sent with it as `ETag`, and asked again with it (`If-None-Match`), `304`.
+ */
+export const RoutesList = HttpApiSchema.WithHeaders(
+  Schema.Struct({ tag: Schema.String, routes: Schema.Array(ListedRoute) }),
+  { etag: Schema.String, "cache-control": Schema.String },
+);
+
+/**
+ * What anybody may read of the country, signed in or not: the claims of a town, for a map, its home
+ * sites' lands, where the yard on a land stands, the stills of sites' yards, and every cart route.
+ */
+export class CountryClaimsApi extends HttpApiGroup.make("countryClaims")
+  .add(
+    HttpApiEndpoint.get("claims", "/towns/:town/claims", {
+      params: { town: Schema.String },
+      success: TownClaims,
+      error: CountryMissing,
+    }),
+    townLandsEndpoint,
+    HttpApiEndpoint.get("landHome", "/lands/:land", {
+      params: { land: Schema.String },
+      success: LandHome,
+      error: CountryMissing,
+    }),
+    HttpApiEndpoint.get("still", "/stills/:site", {
+      params: { site: Schema.String },
+      success: StillAnswer,
+      error: CountryMissing,
+    }),
+    HttpApiEndpoint.get("stills", "/stills", {
+      query: { sites: Schema.String, held: Schema.optional(Schema.String) },
+      success: StillsAnswer,
+      error: [Invalid, CountryMissing],
+    }),
+    HttpApiEndpoint.get("routes", "/routes", { success: RoutesList, error: CountryMissing }),
+  )
+  .prefix("/v1/game/country") {}

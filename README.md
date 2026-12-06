@@ -1705,6 +1705,7 @@ route below is `404` with `country_shut`, and nothing is written.
 | `POST /v1/game/country/routes`               | Joins a loading dock and a cart dock in two of the player's yards by road.   |
 | `POST /v1/game/country/routes/{route}/carts` | Buys a route another cart; answers its carts and rev.                        |
 | `GET /v1/game/country/stills?sites=`         | Up to 16 sites' stills at once, each with the tag the page holds.            |
+| `GET /v1/game/country/routes`                | Every cart route in the country, with a tag (`304` when held). No session.   |
 
 - **The sites a player may take** (`{ "town", "home", "yard", "sites": [{ "site",
 "kind", "free", "holds", "yours" }], "move" }`): every home site of an open town, whether it

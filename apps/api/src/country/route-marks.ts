@@ -4,6 +4,8 @@
  * loading dock stands on, with the site it goes to, its length, its carts, and the moment of Leaf's
  * clock its carts began (its `since` tick, by the state's own clock); and its legs, as Leaf has them.
  */
+import { createHash } from "node:crypto";
+
 import { Effect, Option } from "effect";
 
 import { GAMES } from "../play/games.ts";
@@ -55,3 +57,34 @@ export const routesOf = (
     }
     return out;
   });
+
+/** Every cart route in the country as `GET /v1/game/country/routes` sends it (`listOf`), and its tag. */
+export interface RoutesList {
+  readonly json: string;
+  readonly tag: string;
+}
+
+/**
+ * The routes the marks say (`routesOf`), as one list for anybody: each with the site it leaves from,
+ * whose it is (its site's claim's player) and their name as a mark shows it, by the site it leaves
+ * from and then in the player's own order. Its tag is 16 hex of the hash of its routes as sent, so it
+ * moves exactly when a route's ends, length, carts, start, legs or owner's name do.
+ */
+export function listOf(
+  routes: ReadonlyMap<number, readonly MarkRoute[]>,
+  claims: readonly Claim[],
+  names: ReadonlyMap<string, string>,
+): RoutesList {
+  const rows = [...routes]
+    .toSorted(([a], [b]) => a - b)
+    .flatMap(([from, theirs]) => {
+      const owner = claims.find((c) => c.site === from)?.playerId;
+      return owner === undefined ? [] : theirs.map((r) => ({ from, ...r, owner, name: names.get(owner) ?? null }));
+    });
+  const listed = JSON.stringify(rows);
+  const tag = createHash("sha256").update(listed).digest("hex").slice(0, 16);
+  return { json: `{"tag":"${tag}","routes":${listed}}`, tag };
+}
+
+/** The list before Leaf has read any route. */
+export const NO_ROUTES: RoutesList = listOf(new Map(), [], new Map());
