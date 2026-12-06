@@ -74,6 +74,32 @@ describe("the country's interface", () => {
     expect(trapWords(me).state).toBe("Driving");
   });
 
+  test("driven to a place you chose, the trap says how far is left: the road distance less what is covered, and nothing driven to a tap", () => {
+    const y = yard();
+    const me = new Out(testCountry(), OPEN, () => y, doorOf(y));
+    me.put(me.solids.outside());
+    me.call();
+    run(me, () => me.abroad.phase === "riding");
+    // Home to a place 500 tiles away by road, though it lies 200 tiles away straight: what the trap plans is not what is left.
+    const to = { x: me.place.x + 3_200, y: me.place.y };
+    expect(me.home(to, 500)).toBe("drive");
+    const left = (): number =>
+      Number(/^([\d,]+) tiles left$/.exec(trapWords(me).state ?? "")?.[1]?.replaceAll(",", "") ?? NaN);
+    run(me, () => (me.abroad.trap?.speed ?? 0) > 0, 2);
+    const first = left();
+    expect(first).toBeGreaterThan(490);
+    expect(first).toBeLessThanOrEqual(500);
+    // A second on, it is less by what the trap covered: at most a trap's pace, never more than it was.
+    run(me, () => false, 1);
+    const later = left();
+    expect(later).toBeLessThan(first);
+    expect(first - later).toBeLessThanOrEqual(53);
+    // Sent to a tap instead, how far is left cannot be known: it says it is driving.
+    me.tap({ x: me.place.x - 800, y: me.place.y });
+    run(me, () => (me.abroad.trap?.speed ?? 0) > 0, 2);
+    expect(trapWords(me).state).toBe("Driving");
+  });
+
   test("Home: near your gate it walks you there; far, it calls the trap and drives you; in the trap, it drives; inside the fence, nothing", () => {
     const y = yard();
     const me = new Out(testCountry(), OPEN, () => y, doorOf(y));

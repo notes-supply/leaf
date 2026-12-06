@@ -30,10 +30,10 @@ import { close as closeCard, shown } from "@sequoia-leaf/kit/card.ts";
 import { type CountryEars, joinCountry } from "@sequoia-leaf/kit/country.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { bake, lookFor, paintSkin, skinFigure } from "@sequoia-leaf/kit/skin.ts";
-import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 import type { Region } from "@sequoia-leaf/land";
 
-import { gateSign } from "../art/gate-sign.ts";
+import { Carts } from "../carts/carts.ts";
+import { stepCarts } from "../carts/step.ts";
 import { countryside } from "../countryside.ts";
 import type { YardGround } from "../ground-source.ts";
 import type { Light } from "../lamplight.ts";
@@ -45,15 +45,15 @@ import { walkedIn } from "../stills/watched.ts";
 import { giveWay, hearDid } from "../yard.ts";
 import { Abroad } from "./abroad.ts";
 import { type Claim, claimsIn } from "./claims.ts";
-import { Crowd, type View } from "./crowd.ts";
+import { Crowd } from "./crowd.ts";
 import { floorOf } from "./dust.ts";
 import { HOP } from "./feel.ts";
 import { drawThrough, headMark, markOver } from "./found.ts";
 import { type Beside, INSIDE, type SiteSolids, siteSolids } from "./gate.ts";
-import { writePlate } from "./plate.ts";
 import type { Ground } from "./reins.ts";
 import { COUNTRY_MOST } from "./route.ts";
 import { inDoorway, type TownGate, townGate } from "./square.ts";
+import { Trip } from "./trip.ts";
 import { doorOf, goesOut, type Put } from "./you.ts";
 
 /** How far apart two places are, in pixels. */
@@ -102,8 +102,6 @@ const BY_GATE = { most: 1.3, spare: 64 } as const;
 export const HOME_WALK = 48;
 /** Where the page keeps that you were last out of your gate, on this device. */
 const LEFT_OUT = "works.abroad.v1";
-/** How far beside a claimed site's gate its sign stands, in pixels. */
-const SIGN_BESIDE = 14;
 
 /** What a player reads when the trap is called inside the fence. */
 export const TRAP_INSIDE = "The trap waits outside the fence. Walk out by the gate first.";
@@ -119,6 +117,10 @@ export class Out {
   readonly abroad: Abroad;
   readonly solids: SiteSolids;
   readonly crowd = new Crowd();
+  /** The carts on the roads round you (`carts/`). */
+  readonly carts: Carts;
+  /** How far is left of a drive to a place you chose (`trip.ts`). */
+  readonly trip = new Trip();
   /** The country's plan, for whose site a place is on (`claims.ts`). */
   readonly region: Region;
   /** Your player id, to know your own claim among the room's. */
@@ -126,8 +128,8 @@ export class Out {
   /** What is done each time you cross the fence (`outside`, which way), and whether you were inside it at the last frame. */
   readonly #crossed: (outside: boolean) => void;
   #inside: boolean;
-  /** Home was pressed far from it, on foot: once you are up in the trap it is driven there. */
-  #homeward = false;
+  /** Home, or another of your places, was pressed far from it on foot: once you are up in the trap it is driven there. */
+  #homeward: Place | null = null;
   /** The yard, for its land's box: your site. */
   readonly #yard: () => Yard;
   /**
@@ -160,6 +162,7 @@ export class Out {
     beside: () => readonly Beside[] = () => [],
   ) {
     this.region = region;
+    this.carts = new Carts(region);
     this.#yard = yard;
     this.solids = siteSolids(yard, country, beside);
     const floor = ground === null ? null : floorOf(ground);
@@ -198,21 +201,30 @@ export class Out {
   }
 
   /**
-   * Takes you back to just outside your own gate (with no yard here, Guild Town's): in the trap, driven
-   * there by the roads; on foot near it, walked; on foot further than `HOME_WALK` tiles, the trap called
-   * and, once you are up, driven there. Gives back how, or null where it does nothing (inside the
-   * fence, or while the trap comes or you get up or down).
+   * Takes you back to just outside your own gate (with no yard here, Guild Town's), or another of your
+   * places (`to`, the page's pixels: an outpost's gate): in the trap, driven there by the roads; on
+   * foot near it, walked; on foot further than `HOME_WALK` tiles, the trap called and, once you are up,
+   * driven there. `tiles`, how far it is by road (`roadTiles`), is how far is left as you go (`trip`).
+   * Gives back how, or null where it does nothing (inside the fence, or while the trap comes or you get
+   * up or down).
    */
-  home(): "walk" | "drive" | null {
+  home(to: Place = this.homeAt(), tiles: number | null = null): "walk" | "drive" | null {
+    const how = this.#goHome(to);
+    if (how === null || tiles === null) this.trip.end();
+    else this.trip.start(tiles, this.abroad.place);
+    return how;
+  }
+
+  #goHome(to: Place): "walk" | "drive" | null {
     this.#sent = null;
     this.#toDoor = false;
-    const [p, to] = [this.abroad.phase, this.homeAt()];
-    if (this.solids.inside(this.abroad.place)) return null;
+    const [p, at] = [this.abroad.phase, this.abroad.place];
+    if (this.solids.inside(at)) return null;
     if (p === "riding") return this.abroad.tap(to) ? "drive" : null;
     if (p !== "foot" && p !== "going") return null;
-    if (this.homeTiles() <= HOME_WALK) return this.abroad.tap(to) ? "walk" : null;
-    this.#homeward = this.abroad.call();
-    return this.#homeward ? "drive" : null;
+    if (Math.hypot(at.x - to.x, at.y - to.y) / 16 <= HOME_WALK) return this.abroad.tap(to) ? "walk" : null;
+    this.#homeward = this.abroad.call() ? to : null;
+    return this.#homeward === null ? null : "drive";
   }
 
   /** The claims you hear: whose each site is, and where its gate is (`claims.ts`). */
@@ -237,6 +249,7 @@ export class Out {
   /** The keys walk you or drive the trap: a walk asked for is called off by them. */
   steer(dx: number, dy: number): void {
     if (dx !== 0 || dy !== 0) [this.#sent, this.#toDoor] = [null, false];
+    if (dx !== 0 || dy !== 0) this.trip.end();
     this.#pushing = dy < 0;
     this.abroad.steer(dx, dy);
   }
@@ -257,6 +270,7 @@ export class Out {
     const at = this.abroad.place;
     const card = this.#card.at;
     this.put({ x: at.x + dx, y: at.y + dy });
+    this.trip.moved(dx, dy);
     if (card !== null) this.#card.at = { x: card.x + dx, y: card.y + dy };
   }
 
@@ -265,6 +279,7 @@ export class Out {
    * only as far as just outside the gate. On foot, a tap on Guild Town's hall walks you into its doorway.
    */
   tap(to: Place): boolean {
+    this.trip.end();
     const p = this.abroad.phase;
     const riding = p === "riding";
     const gate = townGate(this.region);
@@ -346,9 +361,9 @@ export class Out {
     }
     this.#hopOver(inside);
     this.#inside = inside;
-    if (this.#homeward && this.abroad.phase === "riding") {
-      this.#homeward = false;
-      this.abroad.tap(this.homeAt());
+    if (this.#homeward !== null && this.abroad.phase === "riding") {
+      this.abroad.tap(this.#homeward);
+      this.#homeward = null;
     }
     const t = this.abroad.trap;
     this.#intoTown();
@@ -360,6 +375,8 @@ export class Out {
       closeCard();
     outHooks.stepped();
     this.crowd.step(dt, this.abroad.place);
+    this.trip.step(this.abroad.place);
+    stepCarts(this.carts, dt, this.crowd.room?.marks(), this.abroad.place);
     if (this.crowd.room) this.abroad.tell(this.crowd.room, dt);
   }
 
@@ -454,6 +471,7 @@ export function goOut(
   // With no yard here you are out of every fence from the first: the yard's interface is not there.
   if (by.yardless) outHooks.crossed(true);
   onMove((dx, dy) => you.moved(dx, dy));
+  c.region.came(() => you.carts.came());
   you.abroad.body = bake(paintSkin(lookFor(who.name)));
   skinFigure(who.id, (body) => {
     you.abroad.body = body;
@@ -523,17 +541,6 @@ function onCrossed(away: boolean): void {
   outHooks.crossed(away);
 }
 
-/** Lists the sign at each claimed gate in view among what stands (`put`, the frame's corner at the view's): whose yard it is. */
-export function drawSigns(put: Put, view: View): void {
-  for (const c of here.out?.claims() ?? []) {
-    if (c.name === null) continue;
-    const [x, y] = [Math.round(c.gate.x) + SIGN_BESIDE - view.x, Math.round(c.gate.y) + 4 - view.y];
-    if (x < -120 || x > view.w + 120 || y < -8 || y > view.h + 30) continue;
-    const s = gateSign(c.name);
-    put(s.c, x - s.ax, y - s.ay, c.gate.y + 4);
-  }
-}
-
 /** The trap's key or button: calls it, gets down, or says why not. */
 export function callTrap(): void {
   const did = here.out?.call() ?? false;
@@ -541,42 +548,4 @@ export function callTrap(): void {
     yardSfx.no();
     toolHooks.said(TRAP_INSIDE);
   }
-}
-
-/** Lists the people of the country in view among what stands (`put`, the picture's corner at `cx`, `cy`). */
-export function drawCrowd(put: Put, view: View, seen: (v: number) => number): void {
-  here.out?.crowd.draw(put, view, seen);
-}
-
-/** The trap's lantern and those of the people driving in view, in the page's places. */
-export function outLights(view: View, emit: (l: Light) => void): void {
-  const o = here.out;
-  if (o === null) return;
-  for (const l of o.lights()) emit(l);
-  for (const l of o.crowd.lights(view)) emit({ ...l, x: l.x + view.x, y: l.y + view.y });
-}
-
-/**
- * Queues the name plates of the nearest of the country's people in view (`crowd.ts`), as the yard's
- * visitors' are queued (`otherNameplates`), and gives back what they show, for the words' key.
- */
-export function crowdNameplates(
-  ctx: Ctx,
-  view: View,
-  z: number,
-  px: number,
-  pointer: Place | null,
-  todo: (() => void)[],
-): string {
-  const o = here.out;
-  if (o === null) return "";
-  let key = "";
-  for (const pl of o.crowd.plates(view, pointer)) {
-    const lift = pl.mode === "trap" ? 32 : 24;
-    const [hx, hy] = [Math.round((pl.x - view.x) * z), Math.round((pl.y - view.y - lift) * z) - 2 * px];
-    const alpha = Math.round(pl.alpha * 20) / 20;
-    key += `|c:${pl.name}|${hx},${hy},${alpha}`;
-    todo.push(() => writePlate(ctx, pl.name, hx, hy, alpha, px));
-  }
-  return key;
 }

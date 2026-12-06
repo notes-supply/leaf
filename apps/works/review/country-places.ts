@@ -7,6 +7,7 @@
 import { must } from "@sequoia-leaf/kit/util.ts";
 import type { Region } from "@sequoia-leaf/land";
 
+import { cartLook } from "../src/art/cart.ts";
 import { countryPictures } from "../src/art/country/sprites.ts";
 import { trapLook } from "../src/art/trap.ts";
 
@@ -38,10 +39,12 @@ export async function placesOf(r: Region): Promise<{ places: Record<string, Pt>;
   };
 }
 
-/** Every picture of what stands on the land, each list on a row with its name, on a canvas of its own; with `?sheet=trap`, the pony trap's eight ways instead. */
+/** Every picture of what stands on the land, each list on a row with its name, on a canvas of its own; with `?sheet=trap`, the pony trap's eight ways instead, and with `?sheet=cart` a cart's. */
 export function sheet(): void {
-  if (new URLSearchParams(location.search).get("sheet") === "trap") {
-    trapSheet();
+  const which = new URLSearchParams(location.search).get("sheet");
+  if (which === "trap" || which === "cart") {
+    if (which === "trap") trapSheet();
+    else cartSheet();
     return;
   }
   const lists = Object.entries(countryPictures());
@@ -83,6 +86,29 @@ function trapSheet(): void {
       const [x, y] = [8 + face * 44 + 18, 4 + moment * 40 + 34];
       g.drawImage(layers.under.c, x - layers.under.ax, y - layers.under.ay);
       g.drawImage(layers.over.c, x - layers.over.ax, y - layers.over.ay);
+    });
+  document.body.append(c);
+}
+
+/** A cart's eight ways (as the trap's), at rest and in the two halves of its trot: empty on the left of each pair, loaded on the right, on the land's grass and on a road's earth. */
+function cartSheet(): void {
+  const look = cartLook();
+  const c = document.createElement("canvas");
+  [c.width, c.height] = [8 * 96 + 8, 3 * 40 + 8];
+  c.id = "sheet";
+  c.style.cssText =
+    "position:fixed;left:0;top:0;image-rendering:pixelated;transform-origin:0 0;transform:scale(3);background:#3b7340";
+  const g = must(c.getContext("2d"), "a canvas");
+  g.fillStyle = "#7a5a3c";
+  g.fillRect(0, c.height / 2, c.width, c.height / 2);
+  for (const moment of [0, 1, 2])
+    look.frames.forEach((ways, face) => {
+      const pair = ways[moment];
+      if (!pair) return;
+      pair.forEach((s, loaded) => {
+        const [x, y] = [8 + face * 96 + 22 + loaded * 46, 4 + moment * 40 + 34];
+        g.drawImage(s.c, x - s.ax, y - s.ay);
+      });
     });
   document.body.append(c);
 }

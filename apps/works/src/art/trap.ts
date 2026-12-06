@@ -27,7 +27,7 @@ const COAT = [EARTH[1], PAPER[0], PAPER[1]] as const;
 const MANE = BARK[0];
 
 /** A spoked timber wheel with an iron rim, from the side. */
-function cartWheel(g: Ctx, cx: number, cy: number, turned: boolean): void {
+export function cartWheel(g: Ctx, cx: number, cy: number, turned: boolean): void {
   for (let y = -5; y <= 5; y++)
     for (let x = -5; x <= 5; x++) {
       const far = x * x + y * y;
@@ -65,7 +65,7 @@ const TROT: readonly (readonly [-1 | 0 | 1, -1 | 0 | 1])[] = [
 ];
 
 /** The pony from its right side: its hooves on row 22 from `oy`. Going, its legs trot, it rises a pixel each stride, and its mane and tail swing. */
-function ponySide(g: Ctx, ox: number, oy: number, moment: number): void {
+export function ponySide(g: Ctx, ox: number, oy: number, moment: number): void {
   const sway = moment === 1 ? 1 : 0;
   const up = moment === 0 ? 0 : 1;
   const y = oy + 11 - up;
@@ -89,7 +89,7 @@ function ponySide(g: Ctx, ox: number, oy: number, moment: number): void {
 }
 
 /** The pony coming, from the front: its legs, its chest in its collar, its head with a blaze, its ears; hooves on row 27 from `oy`. */
-function ponyFront(g: Ctx, ox: number, oy: number, moment: number): void {
+export function ponyFront(g: Ctx, ox: number, oy: number, moment: number): void {
   const sway = moment === 1 ? 1 : 0;
   const up = moment === 0 ? 0 : 1;
   R(g, ox + 9, oy + 22, 2, moment === 1 ? 3 : 5, COAT[1]);
@@ -112,7 +112,7 @@ function ponyFront(g: Ctx, ox: number, oy: number, moment: number): void {
 }
 
 /** The pony going away: its ears, its head and its swinging mane, a narrow neck, and its round rump with its tail down the middle. */
-function ponyBack(g: Ctx, ox: number, oy: number, moment: number): void {
+export function ponyBack(g: Ctx, ox: number, oy: number, moment: number): void {
   const sway = moment === 1 ? 1 : 0;
   for (const x of [9, 14]) R(g, ox + x, oy, 1, 2, COAT[1]);
   R(g, ox + 9, oy + 1, 6, 3, COAT[2]);
@@ -134,7 +134,7 @@ function lantern(g: Ctx, x: number, y: number, tall: number, side: 1 | -1, sway:
 }
 
 /** A cart's wheel edge on: a tall timber block, iron at its top and its foot, whose spokes move with the turn. */
-function wheelEnd(g: Ctx, x: number, y: number, turned: boolean): void {
+export function wheelEnd(g: Ctx, x: number, y: number, turned: boolean): void {
   R(g, x, y, 3, 13, BARK[2]);
   R(g, x, y, 3, 1, IRON[1]);
   R(g, x, y + 12, 3, 1, IRON[1]);
@@ -221,7 +221,7 @@ const SLANT_ROOM = 5;
  * (`slope` -1, going away up it). Upright lines stay upright (legs, the lantern's pole, a wheel's
  * spoke), the pony keeps its own profile, and the long lines of cart and shaft step a pixel in four.
  */
-function slanted(side: Sprite, slope: 1 | -1): Sprite {
+export function slanted(side: Sprite, slope: 1 | -1): Sprite {
   const { c: src, ax, ay } = side;
   const { c, g } = makeCanvas(src.width, src.height + SLANT_ROOM * 2);
   for (let x = 0; x < src.width; x++)
@@ -235,7 +235,7 @@ function trapSlanted(moment: number, slope: 1 | -1): Layers {
   return { under: slanted(side.under, slope), over: slanted(side.over, slope) };
 }
 
-const mirror = (s: Sprite): Sprite => ({ c: flipped(s.c), ax: s.c.width - s.ax, ay: s.ay });
+export const mirror = (s: Sprite): Sprite => ({ c: flipped(s.c), ax: s.c.width - s.ax, ay: s.ay });
 const mirrored = (l: Layers): Layers => ({ under: mirror(l.under), over: mirror(l.over) });
 
 /** So far across from its spot and so far up, by the way it faces (down, left, right, up, then down-left, down-right, up-left, up-right). */

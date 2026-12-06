@@ -9,6 +9,8 @@ import { shown } from "@sequoia-leaf/kit/card.ts";
 import { member } from "@sequoia-leaf/kit/live.ts";
 
 import { inset, shownAt } from "../src/camera.ts";
+import { waysHeld } from "../src/carts/kept.ts";
+import { cartsClock } from "../src/carts/step.ts";
 import { regionLines } from "../src/figure/lines.ts";
 import { callTrap, out, outHooks } from "../src/figure/out.ts";
 import { walkTo } from "../src/figure/you.ts";
@@ -181,6 +183,33 @@ export const outHandles = {
     })),
   /** The neighbour's yard you walked into (`stills/watched.ts`): its site, and whether Leaf watches its room; null for none. */
   walkedIn: () => walkedIn.now && { site: walkedIn.now.site, heard: walkedIn.now.heard },
+  /** Clips: the carts' clock (Leaf's) goes on with the page's own (`performance.now`), which a held frame steps, from now. */
+  cartsOnFrames: (): void => {
+    const [leaf, page] = [cartsClock.now(), performance.now()];
+    cartsClock.now = () => leaf + performance.now() - page;
+  },
+  /** The carts on the roads round you (`src/carts/`): those placed near the view (where, how they face, loaded), how many are drawn and were looked at, the ways held, and the carts' clock. */
+  carts: () => {
+    const c = out()?.carts;
+    if (!c) return null;
+    return {
+      shown: c.shown.map((k) => ({
+        x: k.x,
+        y: k.y,
+        face: k.face,
+        loaded: k.loaded,
+        far: k.far,
+        from: k.route.from,
+        to: k.route.to,
+        c: k.c,
+      })),
+      drawn: c.drawnNow().length,
+      marked: c.marked().length,
+      looked: c.looked,
+      ways: waysHeld(),
+      clock: c.clock,
+    };
+  },
   /** How many neighbours' yards run at once (`stills/run.ts`): set, and said. */
   runMost: (n?: number): number => {
     if (n !== undefined) running.most = n;

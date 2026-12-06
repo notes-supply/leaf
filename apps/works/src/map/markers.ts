@@ -5,9 +5,11 @@ import type { Yard } from "@sequoia-leaf/factory";
  * lines of the interface's text tall on a phone as on a large screen, that do not shrink with the
  * ground, each with a nose of ink the way it goes. You on foot are a figure in coral, nosed the way you
  * face; the trap is a cart, with you up on it while you drive, nosed the way it heads (one of eight);
- * other people are figures in gold. A yard alone keeps its own dots (`far.ts`).
+ * other people are figures in gold; a goods cart on its route (`carts/`) is smaller than a person, a
+ * flat cart with a pale crate on it going out and none coming back. A yard alone keeps its own dots
+ * (`far.ts`).
  */
-import { BARK, CORAL, CREAM, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, CORAL, CREAM, EARTH, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 
 import { visibleOthers } from "../figure/others.ts";
@@ -65,6 +67,10 @@ const EMPTY_CART = [
   ".kk.....kk.",
 ] as const;
 
+/** A goods cart going out with its load, and coming back empty: smaller than a person's figure. */
+const GOODS = [".kkkk..", ".kcck..", "kkkkkkk", "kbBBBbk", "kkkkkkk", ".k...k."] as const;
+const GOODS_EMPTY = ["kkkkkkk", "kbBBBbk", "kkkkkkk", ".k...k."] as const;
+
 /** Pixels of the page's words (`plates.ts`) to a pixel of a marker: so it stands about two lines of the interface's text tall, as large on a phone as on a large screen. */
 const MARKER_PX = 2;
 
@@ -103,6 +109,7 @@ export function countryMarkers(g: Pen, dx: number, dy: number, k: number, u: num
     x: Math.round(dx + x * k),
     y: Math.round(dy + y * k),
   });
+  cartMarkers(g, on, u);
   for (const f of visibleOthers()) marker(g, on(f.x, f.y), u, FIGURE, GOLD[2], eighth(f.head), f.alpha);
   const abroad = out()?.abroad;
   const trap = abroad?.trap ?? null;
@@ -112,6 +119,12 @@ export function countryMarkers(g: Pen, dx: number, dy: number, k: number, u: num
   const c = you();
   if (c === null || driving) return;
   marker(g, on(c.drawX, c.drawY), u, FIGURE, CORAL, WAYS[c.way] ?? null);
+}
+
+/** The goods carts on their routes at the far rungs (`carts/`), the nearest you first, under the people: loaded going out, empty coming back. */
+function cartMarkers(g: Pen, on: (x: number, y: number) => { x: number; y: number }, u: number): void {
+  for (const c of out()?.carts.marked() ?? [])
+    marker(g, on(c.x, c.y), u, c.loaded ? GOODS : GOODS_EMPTY, EARTH[2], eighth(c.head));
 }
 
 /** The yard's own lamps' light over its plan, its corner at (`dx`, `dy`), `k` of the picture's pixels to one of the yard's: power's reach is not light. */

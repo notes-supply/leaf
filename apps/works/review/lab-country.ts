@@ -19,7 +19,13 @@ import type { Pt, Rig } from "./lab.ts";
 const CALL_MOST = 3;
 
 /** A rig on the country's region: a fresh you for each scene, on `solid`, on a screen, at `z` screen pixels to an art pixel; a road driven at `roadAt` (the driving rung, or null for the furthest near step). */
-export function countryRig(region: Region, solid: Solid, screen: Screen, z: number, roadAt: number | null = null): Rig {
+export function countryRig(
+  region: Region,
+  solid: Solid,
+  screen: Screen,
+  z: number,
+  roadAt: number | null = null,
+): Rig & { stage(): Stage } {
   const road = roadsOf(region);
   const make = (at: Pt): Stage => {
     const me = new Abroad(region, solid, fromCountry(at.x, at.y));
@@ -29,6 +35,7 @@ export function countryRig(region: Region, solid: Solid, screen: Screen, z: numb
   const state = { stage: make({ x: 0, y: 0 }), ground: { x: 0, y: 0 } };
   const frame = (dt: number): void => stepFrame(state.stage, dt, screen);
   return {
+    stage: () => state.stage,
     start(at, trap, head) {
       const s = make(at);
       state.stage = s;

@@ -70,7 +70,7 @@ import { cancel, keepAim } from "./tools.ts";
 import { initBoard } from "./ui/board.ts";
 import { followCards, initCard, keepCardBeside, refreshCard } from "./ui/card.ts";
 import { initDock, refreshDock } from "./ui/dock.ts";
-import { initHud, myYard, refreshHud } from "./ui/hud.ts";
+import { initHud, myYard, refreshHud, sheetFloor } from "./ui/hud.ts";
 import { letters } from "./ui/letter.ts";
 import { feed, initNotes, tickNotes } from "./ui/notes.ts";
 import { initPanels, panelHooks, refreshPanel } from "./ui/panels.ts";
@@ -99,7 +99,7 @@ function refreshAll(): void {
 }
 
 /** The parts whose size `measure` reads: it reads them again whenever one of them changes size. */
-const MEASURED = ["top", "side", "books", "dock", "hand", "track", "visit", "study", "walk"] as const;
+const MEASURED = ["top", "side", "books", "dock", "hand", "track", "visit", "study", "walk", "abroad"] as const;
 
 /**
  * How much of the screen the interface covers, so the camera can keep the yard clear of it. Each
@@ -134,9 +134,10 @@ function measure(): void {
   const asking = handEl.querySelector(".place.asking");
   if (asking && typeof asking.scrollIntoView === "function")
     asking.scrollIntoView({ block: "nearest", inline: "nearest" });
-  // A finger's card stops above the line over the dock (or the dock, in a visit), and on a phone below
-  // what hangs under the top bar: the order in hand, the research, a walk's bar (`index.html`).
-  const floor = hand.height > 0 ? hand.top : dock.height > 0 ? dock.top : window.innerHeight;
+  // A finger's card stops above the line over the dock (or the dock, in a visit; out of the gate, the
+  // country's bar: `sheetFloor`), and on a phone below what hangs under the top bar: the order in hand,
+  // the research, a walk's bar (`index.html`).
+  const floor = sheetFloor(hand, dock);
   root.setProperty("--sheet-floor", `${Math.round(window.innerHeight - floor)}px`);
   const walk = $("walk").getBoundingClientRect();
   root.setProperty("--sheet-top", `${Math.round(Math.max(top.bottom, track.bottom, study.bottom, walk.bottom))}px`);
