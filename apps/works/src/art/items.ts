@@ -128,6 +128,22 @@ export const ROWS: Readonly<Record<ItemName, readonly string[]>> = {
   rocket: ["...w...", "..888..", "..889..", "..889..", "..889..", "..889..", ".98899.", "9..9..9"],
   // The rocket, wider, with two small ones strapped to its sides.
   heavyrocket: ["....w....", "...888...", ".8.889.8.", "889889889", "889889889", "889889889", "989888989", "9..9.9..9"],
+  // Tier 9. Coal: two dark lumps broken square, a dull facet on each, no shine.
+  coal: ["..&@....", ".&@@0.&.", "&@@@0&@0", "@@0@@@@0", ".@@0@@0.", "..0000.."],
+  // A tall bottle of oxygen, pale, a stone valve on top.
+  oxygen: ["..tt..", "..ss..", ".uUUu.", ".uwUm.", ".uUUm.", ".uUUm.", ".uUUm.", "..mm.."],
+  // A short bar of steel, cool blue-grey, a pale edge along its top.
+  steel: [".^^^^^^.", "^******+", "++++++++", "========"],
+  // A bar of copper bent round into a U, softened in the fire.
+  annealed: ["R.....R", "Rr...rR", "Rr...rR", "Rr...rR", "QRr.rRQ", ".QRRRQ."],
+  // A steel girder seen end on: its top and bottom flanges and the web between, an I.
+  girder: ["^^^^^^^", "+***+==", "..*+...", "..*+...", "..*+...", "^***+==", "======="],
+  // A coil of thick cable, sheathed dark, an amber band, a copper end out of it.
+  cable: [".@@@@..", "@M..M@.", "@.@@.@.", "@M..M@r", ".@@@@.R"],
+  // A turbine from the front: steel blades in a ring round a brass hub.
+  turbine: ["..+*+..", ".+.*.+.", "+*.y.*+", "**yoy**", "+*.y.*+", ".+.*.+.", "..+*+.."],
+  // The Steel folio, bound in steel, a pale girder on its cover.
+  steelfolio: ["=+++++.", "=+^^^+c", "=++^++c", "=++^++c", "=+^^^+c", "bCCCCrc", ".....r."],
 };
 
 /** Each thing's picture with its dark edge, for a belt or a card. */

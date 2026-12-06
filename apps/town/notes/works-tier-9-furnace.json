@@ -1,0 +1,35 @@
+{
+  "id": "works-tier-9-furnace",
+  "at": "2026-12-06T12:28Z",
+  "title": "The Works: tier 9, The furnace",
+  "lines": [
+    "Tier 9 opens with your first launch. Coal now lies on six plots of the outer ring.",
+    "An air works makes oxygen from power alone. A blast furnace makes steel from ingots, coal and oxygen."
+  ],
+  "more": [
+    {
+      "head": "New",
+      "points": [
+        "Each steel comes with 1 slag. The slag leaves by the right side of the furnace's front.",
+        "A blast furnace stops while its slag has nowhere to go.",
+        "A blast furnace also makes annealed copper from copper and coal.",
+        "Girders, cable, turbines and the Steel folio.",
+        "Eight lessons teach each new thing in turn. The foundry finishes the tier."
+      ]
+    },
+    {
+      "head": "Side orders",
+      "points": [
+        "Tier 9 side orders are bigger and pay more than tier 8 orders.",
+        "Orders from tier 8 are smaller again, as on every other tier."
+      ]
+    },
+    {
+      "head": "Also",
+      "points": [
+        "Pieces you built on the coal tiles stay where they are. Move them to gather the coal.",
+        "An open Works page reloads once for this update, and your Undo history starts fresh."
+      ]
+    }
+  ]
+}

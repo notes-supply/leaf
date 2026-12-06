@@ -3,7 +3,7 @@
  * workshop): what a card says one makes a minute and can make, and the buttons that tell it one
  * thing to make.
  */
-import { type Item, ITEM_INFO, type Kind, MADE_BY, makes } from "@sequoia-leaf/factory";
+import { isItem, type Item, ITEM_INFO, type Kind, MADE_BY, makes, RECIPE } from "@sequoia-leaf/factory";
 import type { Action, Row, Stat } from "@sequoia-leaf/kit/card.ts";
 import { icon } from "@sequoia-leaf/kit/dom.ts";
 import { perMinute } from "@sequoia-leaf/kit/say.ts";
@@ -16,6 +16,11 @@ import { itemRef } from "../ui/refs.ts";
 import type { KindPage } from "./kind.ts";
 
 const many = (k: Item): string => ITEM_INFO[k]?.many ?? "";
+/** What comes out with each of a thing, as its recipe's unlock says it: " Each comes with 1 slag."; nothing for most. */
+const besideEach = (k: Item): string => {
+  const also = RECIPE[k]?.also ?? -1;
+  return isItem(also) ? ` Each comes with 1 ${(ITEM_INFO[also]?.name ?? "").toLowerCase()}.` : "";
+};
 
 /**
  * What a machine makes a minute at a grade: from its slowest recipe to its quickest, said as by
@@ -55,7 +60,7 @@ function recipes(art: Art, p: StandingPrint, hands: Hands): Action[] {
       icon: art.item(out),
       lit: p.set === out,
       hint: `Only ${many(out)}`,
-      about: `From ${partsWords(out)}. It takes in no other item.`,
+      about: `From ${partsWords(out)}.${besideEach(out)} It takes in no other item.`,
       on: () => pick(p.set === out ? null : out),
     })),
   ];

@@ -1,6 +1,6 @@
 /**
  * What lies in the ground, as the floor draws it (`ground.ts`): the six things gathered from the
- * start, tier 5's salvage, tier 6's tar and tier 7's star crystal. Each is drawn over the floor on its tile, never in ranks, by its own
+ * start, tier 5's salvage, tier 6's tar, tier 7's star crystal and tier 9's coal. Each is drawn over the floor on its tile, never in ranks, by its own
  * painter; and the floor round each tile that holds one is a soft-edged patch of its own colours.
  */
 import { isItem, itemName, type Land, RAW } from "@sequoia-leaf/factory";
@@ -10,10 +10,10 @@ import { type Ctx, hash, vnoise } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./belts.ts";
 import { rock, stump } from "./nature.ts";
-import { CLAY, IRON, LILAC } from "./pal.ts";
+import { CLAY, COAL, IRON, LILAC } from "./pal.ts";
 
-/** What lies in the ground and is drawn there: the six, tier 5's salvage, tier 6's tar and tier 7's star crystal, in the things' order. */
-export const LYING = [...RAW, "salvage", "tar", "crystal"] as const;
+/** What lies in the ground and is drawn there: the six, tier 5's salvage, tier 6's tar, tier 7's star crystal and tier 9's coal, in the things' order. */
+export const LYING = [...RAW, "salvage", "tar", "crystal", "coal"] as const;
 export type Lying = (typeof LYING)[number];
 /** What lies in the ground on a tile of a land, by name, or nothing. */
 export const rawAt = (land: Land, i: number): Lying | null => {
@@ -134,6 +134,28 @@ function crystal(g: Ctx, { ox, oy, seed, a, b }: At): void {
   }
 }
 
+/**
+ * Coal where it lies: a low heap of dark lumps broken square on earth blackened round them, each with
+ * one dull facet and a shadowed side, and nothing that shines (tar's seep shines, stone and ore are
+ * grey rock with an edge, and coal is neither).
+ */
+function coal(g: Ctx, { ox, oy, seed, a, b }: At): void {
+  const cx = ox + 4 + Math.floor(a * 7);
+  const cy = oy + 9 + Math.floor(b * 3);
+  ell(g, cx + 2, cy + 1, 6.4, 3, EARTH[0]);
+  ell(g, cx + 2, cy, 5.6, 2.4, COAL[0]);
+  const lumps = b > 0.5 ? 4 : 3;
+  for (let k = 0; k < lumps; k++) {
+    const w = 3 + Math.floor(hash(seed, k, 83) * 2);
+    const h = 2 + Math.floor(hash(seed, k, 84) * 2);
+    const lx = cx - 2 + k * 3 + Math.floor(hash(seed, k, 81) * 2) - (k === 3 ? 7 : 0);
+    const ly = cy - h + 1 - Math.floor(hash(seed, k, 82) * 2) + (k === 3 ? 2 : 0);
+    R(g, lx, ly, w, h, COAL[1]);
+    R(g, lx, ly, w - 1, 1, COAL[2]);
+    R(g, lx + w - 1, ly + 1, 1, h - 1, COAL[0]);
+  }
+}
+
 /** How each thing lying in the ground is drawn on its tile. */
 const PAINT: Readonly<Record<Lying, (g: Ctx, at: At) => void>> = {
   deadfall(g, { ox, oy, seed, a, b }) {
@@ -166,6 +188,7 @@ const PAINT: Readonly<Record<Lying, (g: Ctx, at: At) => void>> = {
   salvage,
   tar,
   crystal,
+  coal,
 };
 
 /** Draws what lies in the ground on the tile (`tx`, `ty`). */
@@ -204,6 +227,8 @@ const PATCHES: readonly Patch[] = [
   (rim, f, g2) => (rim ? EARTH[0] : f > 0.975 ? IRON[3] : g2 > 0.6 ? TAR : BARK[0]),
   // Star crystal: dark broken rock where it came down, a lilac chip in it here and there.
   (rim, f, g2) => (rim ? EARTH[0] : f > 0.985 ? LILAC[3] : g2 > 0.6 ? IRON[1] : IRON[2]),
+  // Coal: earth black with its dust, grainy with small dull chips, and no sheen.
+  (rim, f, g2) => (rim ? EARTH[0] : f > 0.92 ? COAL[2] : g2 > 0.55 ? COAL[0] : COAL[1]),
 ];
 export const patchOf = (d: number, rim: boolean, f: number, g2: number, x: number, y: number, jy: number): string =>
   PATCHES[d - 1]?.(rim, f, g2, x, y, jy) ?? EARTH[0];
