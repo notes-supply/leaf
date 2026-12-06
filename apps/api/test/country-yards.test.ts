@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it } from "bun:test";
  */
 import { createHash } from "node:crypto";
 
-import { COUNTRY_ROOM, yardRoom } from "@sequoia-leaf/core";
+import { COUNTRY_ROOM, visitRoom, yardRoom } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
 
 import { STILL_FRESH_MS } from "../src/country/stills.ts";
@@ -306,5 +306,36 @@ describe("a still's tag", () => {
       expect.objectContaining({ site: A.n, kind: "home", tag: expect.any(String) }),
       expect.objectContaining({ site: A.n, kind: "home", tag: expect.any(String) }),
     ]);
+  }, 120_000);
+});
+
+describe("a page whose watch has just begun", () => {
+  it("is told each batch with the room it was told for, the visit's and the yard's", async () => {
+    const l = leafWith();
+    await threeYards(l);
+    const origin = await serving(l);
+    const [visit, home] = [visitRoom("works", alice), yardRoom("works", alice, null)];
+    const all = await watcher(origin, visit);
+    const one = await watcher(origin, home, "carol");
+    await beltIn(l, null);
+    expect([await all.next("did"), await one.next("did")]).toEqual([
+      expect.objectContaining({ t: "did", room: visit }),
+      expect.objectContaining({ t: "did", room: home }),
+    ]);
+  }, 120_000);
+
+  it("asks a still fresh and is given the yard as Leaf keeps it now, never the one made in the last seconds", async () => {
+    const l = leafWith();
+    const { home } = await threeYards(l);
+    const before = await jsonOf(await still(l, home));
+    await beltIn(l, null);
+    // Within the seconds Leaf keeps a still, it is the one from before the belt...
+    const kept = await jsonOf(await still(l, home));
+    expect([kept["rev"], kept["tag"]]).toEqual([before["rev"], before["tag"]]);
+    // ...but asked fresh, the yard as kept now: a later revision, and kept by no browser.
+    const res = await l.app.request(`/v1/game/country/stills/${home}`, { headers: { "Cache-Control": "no-cache" } });
+    const fresh = await jsonOf(res);
+    expect([Number(fresh["rev"]) > Number(before["rev"]), fresh["tag"] === before["tag"]]).toEqual([true, false]);
+    expect(res.headers.get("cache-control")).toBe("no-store");
   }, 120_000);
 });

@@ -15,7 +15,7 @@ import { HOME_WALK, lettingGo, Out } from "../figure/out.ts";
 import { CountrySolid } from "../figure/solid.ts";
 import { townGate } from "../figure/square.ts";
 import { noYard } from "../wander.ts";
-import { homeName, homeWords, landHere, siteWords, TOWN_GATE, trapWords, whereWords } from "./abroad.ts";
+import { homeName, homeWords, landHere, notLive, siteWords, TOWN_GATE, trapWords, whereWords } from "./abroad.ts";
 
 const OPEN: Solid = { version: () => 0, at: () => null };
 const quillon: Claim = {
@@ -42,10 +42,20 @@ describe("the country's interface", () => {
   test("whose site you are on or beside, in the game's words", () => {
     expect(siteWords({ claim: quillon, on: true }, "p-me")).toBe("Quillon's yard");
     expect(siteWords({ claim: quillon, on: false }, "p-me")).toBe("Beside Quillon's yard");
+    // Inside their fence you are their visitor; never in your own.
+    expect(siteWords({ claim: quillon, on: true }, "p-me", true)).toBe("Visiting Quillon's yard");
+    expect(siteWords({ claim: { ...quillon, owner: "p-me" }, on: true }, "p-me", true)).toBe("Your yard");
     expect(siteWords({ claim: mine, on: true }, "p-me")).toBe("Your yard");
     expect(siteWords({ claim: mine, on: false }, "p-me")).toBe("Beside your yard");
     expect(siteWords({ claim: nameless, on: true }, "p-me")).toBe("A home");
     expect(siteWords(null, "p-me")).toBeNull();
+    // Inside a yard whose watch gave up, the town's line says it is not live; nowhere else.
+    expect(notLive({ site: 7, state: "failed" }, 7)).toBe("Not live");
+    expect([
+      notLive({ site: 7, state: "following" }, 7),
+      notLive({ site: 7, state: "failed" }, 8),
+      notLive(null, 7),
+    ]).toEqual([null, null, null]);
   });
 
   test("the trap's button says what it does now: call it, then it comes, you get up, and in it you get down", () => {

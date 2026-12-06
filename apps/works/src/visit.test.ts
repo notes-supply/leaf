@@ -293,7 +293,8 @@ async function owned(yard: Yard = staged("mid"), withRoom = true) {
     });
     if (did.length > 0) leaf.rev++;
     const after = WORKS.answer?.(leaf.yard, leafAt());
-    if (did.length > 0) tell({ t: "did", rev: leaf.rev, did, after, ids });
+    // Named for the room it is told for, as Leaf names every batch it tells a room.
+    if (did.length > 0) tell({ t: "did", rev: leaf.rev, did, after, ids, room: visitRoom("works", playerId(me)) });
     return { results, after };
   };
   net.world = standin({
@@ -367,12 +368,12 @@ describe("the owner's own page, out in the country", () => {
     await o.at(500);
     // Out of the gate: the page leaves the yard's room for the country's, and asks Leaf to watch the yard's.
     leaveRoom();
-    const country = joinCountry(watchEars());
+    const room = visitRoom("works", playerId(TESTER.player.id));
+    const country = joinCountry(watchEars(room));
     const c = sockets?.sockets.at(-1);
     if (!c || c === o.room) throw new Error("the page did not join the country");
     c.open();
     c.says({ t: "welcome", v: 3, you: 1, room: COUNTRY_ROOM, hz: 30, time: 0, roster: [] });
-    const room = visitRoom("works", playerId(TESTER.player.id));
     country.watch(room);
     expect(c.texts().filter((m) => m["t"] === "watch")).toEqual([{ t: "watch", room }]);
     o.tellTo(c);
@@ -391,7 +392,7 @@ describe("the owner's own page, out in the country", () => {
     await o.at(1000);
     expect(o.leaf.reads.length).toBe(reads + 2);
     // A home moved from another page: the yard read again.
-    c.says({ t: "changed", rev: o.leaf.rev });
+    c.says({ t: "changed", rev: o.leaf.rev, room });
     await o.at(1200);
     expect(o.leaf.reads.length).toBe(reads + 3);
     country.close();

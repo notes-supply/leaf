@@ -9,18 +9,20 @@
  * (`free.ts`, drawn by `bare.ts`), so what shows of any site is its own land, never the country's plan
  * under it. A yard alone, a visit, and a page out of the country hold none.
  */
-import { decode, type Land, readView, type Yard } from "@sequoia-leaf/factory";
+import { decode, type Land, NONE, type Place, readView, type Yard } from "@sequoia-leaf/factory";
 import { ask } from "@sequoia-leaf/kit/net.ts";
 
 import { TILE } from "../art/belts.ts";
 import { landArt } from "../art/index.ts";
 import { countryside } from "../countryside.ts";
+import type { Claim } from "../figure/claims.ts";
 import { out } from "../figure/out.ts";
 import type { Box } from "../ground-source.ts";
 import { giveLands, lands, takeLand, takeLands } from "../lands.ts";
 import { layout } from "../layout.ts";
-import { toCountry } from "../origin.ts";
+import { fromCountry, toCountry } from "../origin.ts";
 import { S } from "../state.ts";
+import { waitingForLeaf } from "../yard.ts";
 import { clearedOf } from "./bare.ts";
 import {
   type FreeDrawn,
@@ -33,7 +35,8 @@ import {
 } from "./drawn.ts";
 import { FreeLands, type FreeNet, freeSites, fromLeaf } from "./free.ts";
 import { homesOf, STILL_REACH, Stills, type StillsNet, wantedSites } from "./held.ts";
-import { keepsRunning, runNeighbours, stopRunning } from "./run.ts";
+import { byTheRules, keepsRunning, runNeighbours, type RunSource, stopRunning } from "./run.ts";
+import { type Fetched, moveWatch, walkedIn, type WatchNet } from "./watched.ts";
 
 /** The most milliseconds a frame spends making the stills' land art. */
 const ART_MS = 2;
@@ -44,8 +47,9 @@ interface Making {
   art: LandArt | null;
 }
 const making = new WeakMap<Land, Making>();
-/** Each still as drawn, by its yard; each free site's land, by its land. */
+/** Each still as drawn, by its yard; each free site's land, by its land; and each held yard's site. */
 const drawnOf = new WeakMap<Yard, StillDrawn>();
+const siteOf = new WeakMap<Yard, number>();
 const freeOf = new WeakMap<Land, FreeDrawn>();
 
 /** Leaf, for the store: a still's state read on the land records it names, taken for it, and given back as it is let go. */
@@ -65,8 +69,82 @@ export const stillsNet: StillsNet = {
     stopRunning(still.yard);
     stillHooks.gone(still.yard);
   },
-  keeps: keepsRunning,
+  // The yard you walked into is followed live: the watch is its truth, and only its still fetched fresh replaces it.
+  keeps: (held, next) => watching(held) || keepsRunning(held, next),
 };
+
+/** Whether a yard is the one you walked into, followed live by the watch. */
+const watching = (y: Yard): boolean => walkedIn.now?.heard === true && siteOf.get(y) === walkedIn.now.site;
+
+/** Each running yard's source of ticks: Leaf's word for the yard you walked into, the rules' for the rest. */
+const sourceOf = (d: StillDrawn): RunSource => (watching(d.yard) ? (walkedIn.now?.source ?? byTheRules) : byTheRules);
+
+/** The site of the neighbour's yard you stand inside (on a plot it owns), if any: page pixels `at`. */
+function insideOf(at: Place, stills: Stills): number | null {
+  for (const s of stills.all()) {
+    const corner = fromCountry(s.site.x * TILE, s.site.y * TILE);
+    const { land } = s.yard;
+    const [tx, ty] = [Math.floor((at.x - corner.x) / TILE), Math.floor((at.y - corner.y) / TILE)];
+    if (tx < 0 || ty < 0 || tx >= land.w || ty >= land.h) continue;
+    const plot = land.plot[ty * land.w + tx] ?? NONE;
+    if (plot !== NONE && layout(s.yard).owned[plot] === true) return s.site.n;
+  }
+  return null;
+}
+
+/**
+ * Leaf's watch goes to the neighbour's yard you step inside, and back to your own as you step out
+ * (`moveWatch`); a fetch of its still due again is made (`Watched.step`).
+ */
+function stepWatch(
+  o: NonNullable<ReturnType<typeof out>>,
+  stills: Stills,
+  claims: readonly Claim[],
+  now: number,
+): void {
+  const room = o.crowd.room;
+  if (!room) return;
+  const site = insideOf(o.place, stills);
+  const owner = claims.find((k) => k.site === site)?.owner;
+  const to = site === null || owner === undefined ? null : { site, owner };
+  moveWatch(to, room, o.who, waitingForLeaf, (n) => watchNet(stills, n), now);
+  walkedIn.now?.step(now);
+}
+
+/** What a watch of a site asks of the page: its still fetched fresh, put in the store as the site's yard, or let go. */
+export const watchNet = (stills: Stills, site: number): WatchNet => ({
+  fetch: fetchFresh(site),
+  put: (still) => stills.put(site, still, performance.now()),
+  drop: (still) => stillsNet.drop(still),
+});
+
+/**
+ * A site's still fetched fresh (`Cache-Control: no-cache`: the yard as Leaf keeps it now, never one
+ * made in the last seconds, and kept by no browser), read on its land records, with the revision it is
+ * at; null where none came. Asked only once Leaf watches the site's room, and put in the store only if
+ * the watch that asked is still the newest (`watched.ts`).
+ */
+export const fetchFresh =
+  (site: number): (() => Promise<Fetched | null>) =>
+  async () => {
+    const answer = await ask(`/v1/game/country/stills/${site}`, {
+      cache: "no-store",
+      headers: { "cache-control": "no-cache" },
+    });
+    const body = answer.status === 200 && typeof answer.body === "object" ? answer.body : null;
+    const rev = body !== null && "rev" in body ? body.rev : null;
+    const tag = body !== null && "tag" in body ? body.tag : null;
+    if (typeof rev !== "number" || typeof tag !== "string" || body === null || !("state" in body)) return null;
+    const read = await stillsNet.read(body.state);
+    return read === null ? null : { still: { tag, ...read }, rev };
+  };
+
+/** What a still's ground is laid by: Leaf's tag for it, and what its yard owns and has cleared, so that a plot bought by a yard followed live is laid again. */
+export const groundTagOf = (d: Pick<StillDrawn, "tag" | "yard">): string =>
+  `${d.tag}|${d.yard.plots.join(".")}|${d.yard.cleared.join(".")}`;
+/** The grounds laid last, by their tags. */
+const laid = { key: "" };
+
 /** Leaf, for the free sites' lands: its lists, and a record taken and read as a still's, and given back. */
 export const freeNet: FreeNet = { ask, take: takeLand, give: giveLands };
 const held: { stills: Stills | null; frees: FreeLands | null } = { stills: null, frees: null };
@@ -108,6 +186,7 @@ function stillsDrawn(stills: Stills, until: number): StillDrawn[] {
     const at = { x: s.site.x * TILE, y: s.site.y * TILE };
     const d = drawnOf.get(s.yard) ?? { yard: s.yard, at, art, tag: s.tag, t: S.t, lead: 0, runs: false };
     drawnOf.set(s.yard, d);
+    siteOf.set(s.yard, s.site.n);
     shown.push(d);
   }
   return shown;
@@ -154,10 +233,14 @@ function stepNeighbours(view: Box, now: number): void {
   const until = performance.now() + ART_MS;
   const shown = stillsDrawn(stills, until);
   const free = freesDrawn(frees, until);
-  // Those in or near the view run on (`run.ts`), every frame; a free site's land has nothing to run.
-  runNeighbours(shown, view, now);
+  // Those in or near the view run on (`run.ts`), every frame, the one you walked into by Leaf's word;
+  // a free site's land has nothing to run.
+  stepWatch(o, stills, claims, now);
+  runNeighbours(shown, view, now, sourceOf);
   const [was, wasFree] = [stillsShown(), freesShown()];
-  if (same(shown, was) && same(free, wasFree)) return;
+  const key = [...shown.map(groundTagOf), ...free.map((d) => d.tag)].join(",");
+  if (same(shown, was) && same(free, wasFree) && key === laid.key) return;
+  laid.key = key;
   showStills(shown, free);
   // Laid over the ground, and kept to be laid again over a new ground (a home taken where you stand).
   c.lay([
@@ -165,7 +248,7 @@ function stepNeighbours(view: Box, now: number): void {
       land: d.yard.land,
       at: d.at,
       cleared: (n: number) => layout(d.yard).owned[n] === true,
-      tag: d.tag,
+      tag: groundTagOf(d),
     })),
     ...free.map((d) => ({ land: d.land, at: d.at, cleared: clearedOf(d.land), tag: d.tag })),
   ]);

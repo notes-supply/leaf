@@ -237,7 +237,10 @@ const oneStill = (stills: Stills["Service"], rules: string) => (params: { readon
     if (!SITE.test(params.site)) return yield* new CountryMissing({ code: "no_such_site", message: "No such site" });
     const request = yield* HttpServerRequest.HttpServerRequest;
     const held = (request.headers["if-none-match"] ?? "").replace(/^"(.*)"$/, "$1");
-    const asked = yield* stills.still(Number(params.site), TAG.test(held) ? held : null);
+    // Asked fresh (`Cache-Control: no-cache`, a page whose watch has just begun): the yard as kept now, kept by no browser.
+    const fresh = /no-cache/.test(request.headers["cache-control"] ?? "");
+    const asked = yield* stills.still(Number(params.site), TAG.test(held) ? held : null, fresh);
+    const kept = fresh ? "no-store" : STILL_KEPT_FOR;
     switch (asked.is) {
       case "shut":
         return yield* shut;
@@ -248,12 +251,12 @@ const oneStill = (stills: Stills["Service"], rules: string) => (params: { readon
       case "same":
         return HttpServerResponse.empty({
           status: 304,
-          headers: { etag: etagOf(asked.tag), "cache-control": STILL_KEPT_FOR },
+          headers: { etag: etagOf(asked.tag), "cache-control": kept },
         });
       case "still":
         return HttpServerResponse.text(stillJson(asked.still, rules), {
           contentType: "application/json",
-          headers: { etag: etagOf(asked.still.tag), "cache-control": STILL_KEPT_FOR },
+          headers: { etag: etagOf(asked.still.tag), "cache-control": kept },
         });
     }
   });

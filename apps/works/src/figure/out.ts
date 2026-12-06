@@ -41,6 +41,7 @@ import { onMove } from "../origin.ts";
 import { yardSfx } from "../sound.ts";
 import { S, toolHooks } from "../state.ts";
 import { stillsBeside } from "../stills/drawn.ts";
+import { walkedIn } from "../stills/watched.ts";
 import { giveWay, hearDid } from "../yard.ts";
 import { Abroad } from "./abroad.ts";
 import { type Claim, claimsIn } from "./claims.ts";
@@ -461,16 +462,39 @@ export function goOut(
   goesOut(you);
   // The country's room, which also tells the page what the yard's own room is told (Leaf's watch): a
   // batch from another page of yours, a home moved; and once it watches, the yard is read again.
-  you.crowd.room = joinCountry({ ...you.crowd.ears, ...watchEars() });
-  you.crowd.room.watch(visitRoom("works", playerId(who.id)));
+  const own = visitRoom("works", playerId(who.id));
+  you.crowd.room = joinCountry({ ...you.crowd.ears, ...watchEars(own) });
+  you.crowd.room.watch(own);
   return true;
 }
 
-/** What the yard's own room tells, heard by Leaf's watch from the country's room (`goOut`): a batch, a home moved; and once it watches, the yard is read again. */
-export const watchEars = (): Pick<CountryEars, "did" | "changed" | "watching"> => ({
-  did: hearDid,
-  changed: () => giveWay(),
-  watching: (room) => void (room && giveWay()),
+/**
+ * What the watched room tells, heard by Leaf's watch from the country's room (`goOut`), each batch
+ * given to the room it names and to nobody else. Your own yard's (`own`, your visit's room): a batch,
+ * a home moved; and once Leaf watches it, the yard is read again. Or, inside a neighbour's yard
+ * (`stills/watched.ts`): their batches, Leaf's word that it watches theirs, and that it changed, each
+ * taken or let go as the watch's state has it (`MOVES`). A batch for a room no longer watched (told
+ * before Leaf's word that it watches another) is nobody's. `ownDid` hears your own yard's batches (`hearDid`).
+ */
+export const watchEars = (
+  own: string,
+  ownDid: typeof hearDid = hearDid,
+): Pick<CountryEars, "did" | "changed" | "watching"> => ({
+  did: (rev, did, answer, ids, room) => {
+    const w = walkedIn.now;
+    if (w && room === w.room) w.did(rev, did, answer, performance.now());
+    else if (room === own) ownDid(rev, did, answer, ids);
+  },
+  changed: (_rev, room) => {
+    const w = walkedIn.now;
+    if (w && room === w.room) w.unlike(performance.now());
+    else if (room === own) giveWay();
+  },
+  watching: (room) => {
+    const w = walkedIn.now;
+    if (w && room === w.room) w.word(performance.now());
+    else if (room === own) giveWay();
+  },
 });
 
 /** What the rest of the page does as you cross the fence, and each frame you are out (`ui/abroad.ts`: the interface changes, and the bar says how you go). */

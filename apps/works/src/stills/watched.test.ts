@@ -1,0 +1,272 @@
+/**
+ * Walking into a neighbour's yard (`watched.ts`): their running copy follows Leaf's word, joined to
+ * its still by revision. A stand-in Leaf keeps the owner's whole state with the real rules and does
+ * the owner's commands as the play service does (`test/owner.ts`), each batch at the next revision.
+ * `watch-orders.test.ts` drives the watch with thousands of random orders of what may come to it.
+ *
+ * - The still is fetched only once Leaf says it watches their room, and fresh.
+ * - Every batch above the still's revision is done, one at the still's own tick too; one left out asks
+ *   for the still again.
+ * - An idle owner's yard runs on by its own clock from the moment its still is taken.
+ * - A fetch that fails is asked again after backing off, and at most `TRIES` times.
+ * - Only the newest watch's still is taken: one that comes for a watch let go is let go too.
+ * - A batch is given only to the room it names: one for a room no longer watched reaches nobody, and
+ *   your own yard hears only its own room.
+ * - The room is their visit's, so a build at their outpost keeps the copy Leaf's.
+ * - A plot their owner buys lays their ground again (its tag changes).
+ */
+import { afterEach, describe, expect, test } from "bun:test";
+
+import { playerId, visitRoom } from "@sequoia-leaf/core";
+import { check, plotState, TICK_MS, type Yard } from "@sequoia-leaf/factory";
+import { bought, walked } from "@sequoia-leaf/factory/test/yards.ts";
+import { backoff, pretend, STREAM_BACKOFF } from "@sequoia-leaf/kit/net.ts";
+
+import { kindOn } from "../../test/fake-leaf.ts";
+import { aNeighbour, freeTile, keptAt, OUTPOST } from "../../test/owner.ts";
+import { watchEars } from "../figure/out.ts";
+import { fetchFresh, groundTagOf } from "./neighbours.ts";
+import { type Fetched, moveWatch, TRIES, walkedIn, Watched, type WatchNet } from "./watched.ts";
+
+const NEIGHBOUR = "20000000-0000-0000-0000-0000000000a1";
+const ME = "30000000-0000-0000-0000-0000000000b2";
+const THEIRS = visitRoom("works", playerId(NEIGHBOUR));
+const was = performance.now.bind(performance);
+const undo = { now: (): void => {} };
+afterEach(() => {
+  performance.now = was;
+  walkedIn.now = null;
+  undo.now();
+});
+
+/** What a watch asks of a page whose fetches never come. */
+const none = (): WatchNet => ({ fetch: () => Promise.resolve(null), put: () => true, drop: () => {} });
+
+/** Lets the fetches on their way come. */
+const settled = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
+
+/** The page's clock at `ms`. */
+const at = (ms: number): number => {
+  performance.now = () => ms;
+  return ms;
+};
+
+/** Frames of the page from `from` to `to` ms, every 100: the copy moved on by the watched source. */
+function frames(w: Watched, copy: Yard, from: number, to: number): void {
+  for (let ms = from; ms <= to; ms += 100) w.source(copy, 0, Number.POSITIVE_INFINITY, at(ms));
+}
+
+/** The copy is Leaf's state: the same check as Leaf's at the copy's revision, run on to the copy's tick. */
+function likeLeafs(w: Watched, n: ReturnType<typeof aNeighbour>): void {
+  const c = w.copy;
+  const kept = c === null ? undefined : n.kept.get(c.rev);
+  if (!c || kept === undefined) throw new Error("no copy");
+  expect(check(c.yard)).toBe(check(keptAt(kept, n.lands, c.yard.tick)));
+}
+
+/**
+ * A watched neighbour whose fresh still is `taken` each time it is fetched, null for one that fails:
+ * how many times it was, and what was put in the store and let go.
+ */
+function watching(taken: () => { yard: Yard; rev: number } | null) {
+  const fetched = { n: 0, put: [] as Yard[], dropped: [] as Yard[] };
+  const net: WatchNet = {
+    fetch: () => {
+      fetched.n++;
+      const got = taken();
+      return Promise.resolve(got && { still: { tag: "t", yard: got.yard, lands: [] }, rev: got.rev });
+    },
+    put: (still) => fetched.put.push(still.yard) > 0,
+    drop: (still) => void fetched.dropped.push(still.yard),
+  };
+  return { w: new Watched(1, THEIRS, net), fetched };
+}
+
+describe("a neighbour's yard you walk into", () => {
+  test("is fetched only once Leaf watches their room; a command at its still's own tick, heard after, is done: told by revision", async () => {
+    const n = aNeighbour();
+    const { w, fetched } = watching(n.still);
+    expect(fetched.n).toBe(0);
+    w.word(at(0));
+    await settled();
+    const copy = fetched.put[0];
+    if (!copy) throw new Error("no still");
+    // At the still's own tick, after it was taken.
+    const spot = freeTile(n.leaf);
+    const told = n.batch(0, [{ do: "build", kind: "crate", dir: 0, ...spot }]);
+    w.did(told.rev, told.did, told.after, 0);
+    frames(w, copy, 0, 2000);
+    expect([fetched.n, w.state, kindOn(copy, spot)]).toEqual([1, "following", "crate"]);
+    likeLeafs(w, n);
+  });
+
+  test("a batch left out asks for the still again, and the one fetched lets go of the batches it holds by revision", async () => {
+    const n = aNeighbour();
+    const { w, fetched } = watching(n.still);
+    w.word(at(0));
+    await settled();
+    const first = n.batch(500, [{ do: "build", kind: "crate", dir: 0, ...freeTile(n.leaf) }]);
+    const second = n.batch(900, [{ do: "build", kind: "crate", dir: 0, ...freeTile(n.leaf) }]);
+    // The first never came: the second is one past it.
+    w.did(second.rev, second.did, second.after, at(900));
+    await settled();
+    expect(fetched.n).toBe(2);
+    const copy = fetched.put[1];
+    if (!copy) throw new Error("no still");
+    // The still fetched again holds both: the second, heard before it, is let go, and nothing is done twice.
+    w.did(first.rev, first.did, first.after, at(1000));
+    frames(w, copy, 1000, 3000);
+    likeLeafs(w, n);
+    expect(fetched.n).toBe(2);
+  });
+
+  test("an idle owner's yard runs on by its own clock from the moment its still is taken", async () => {
+    const n = aNeighbour({ stage: "small" });
+    const { w, fetched } = watching(n.still);
+    w.word(at(0));
+    await settled();
+    const copy = fetched.put[0];
+    if (!copy) throw new Error("no still");
+    const from = copy.tick;
+    // Ten seconds with no word from Leaf: it ran on all of them, but for the half second it holds back.
+    frames(w, copy, 0, 10_000);
+    expect(copy.tick - from).toBe(10_000 / TICK_MS - 5);
+    likeLeafs(w, n);
+  });
+
+  test("a fetch that fails is asked again after backing off as the page does, and at the fifth in vain the watch gives up till Leaf's word", async () => {
+    const n = aNeighbour({ stage: "small" });
+    const fails = { now: true };
+    const { w, fetched } = watching(() => (fails.now ? null : n.still()));
+    w.word(at(0));
+    await settled();
+    expect([fetched.n, w.state]).toEqual([1, "stale"]);
+    // Not before the backoff's least wait; by its most.
+    w.step(at(backoff(STREAM_BACKOFF, 1, 0) - 1));
+    expect(fetched.n).toBe(1);
+    const late = { ms: 0 };
+    // Each try after the last has come, one at a time.
+    await Array.from({ length: TRIES - 1 }, (_, k) => k + 1).reduce(async (before, k) => {
+      await before;
+      late.ms += backoff(STREAM_BACKOFF, k, 1);
+      w.step(at(late.ms));
+      await settled();
+    }, Promise.resolve());
+    expect([fetched.n, w.state, w.heard]).toEqual([TRIES, "failed", false]);
+    w.step(at(late.ms + 600_000));
+    expect(fetched.n).toBe(TRIES);
+    // Leaf's word again (a new welcome) asks once more.
+    fails.now = false;
+    w.word(at(late.ms + 600_000));
+    await settled();
+    expect([fetched.n, w.state]).toEqual([TRIES + 1, "following"]);
+  });
+
+  test("only the newest watch's still is taken: one that comes for a watch let go is let go too, wherever it lands", async () => {
+    const n = aNeighbour({ stage: "small" });
+    const waits: ((got: Fetched | null) => void)[] = [];
+    const put: number[] = [];
+    const dropped: number[] = [];
+    const net = (): WatchNet => ({
+      fetch: () => new Promise((done) => void waits.push(done)),
+      put: (still) => put.push(still.yard.tick) > 0,
+      drop: (still) => void dropped.push(still.yard.tick),
+    });
+    const room = { watch: () => {} };
+    const to = { site: 1, owner: NEIGHBOUR };
+    moveWatch(to, room, ME, () => false, net, at(0));
+    walkedIn.now?.word(0);
+    // Out and in again: a newer watch, whose word and fetch come before the old one's still.
+    moveWatch(null, room, ME, () => false, net, at(100));
+    moveWatch(to, room, ME, () => false, net, at(200));
+    walkedIn.now?.word(200);
+    const still = (tick: number): Fetched => {
+      const got = n.still();
+      got.yard.tick = tick;
+      return { still: { tag: "t", yard: got.yard, lands: [] }, rev: got.rev };
+    };
+    waits[1]?.(still(2));
+    await settled();
+    waits[0]?.(still(1));
+    await settled();
+    expect([put, dropped, walkedIn.now?.copy?.yard.tick]).toEqual([[2], [1], 2]);
+  });
+
+  test("follows a build at their outpost too, as the room watched is their visit's and the copy their whole state", async () => {
+    const n = aNeighbour({ outpost: true });
+    const { w, fetched } = watching(n.still);
+    w.word(at(0));
+    await settled();
+    const copy = fetched.put[0];
+    if (!copy) throw new Error("no still");
+    const told = n.batch(500, [{ do: "build", kind: "crate", dir: 0, ...freeTile(n.leaf, OUTPOST), site: OUTPOST }]);
+    w.did(told.rev, told.did, told.after, at(500));
+    frames(w, copy, 500, 2500);
+    expect(fetched.n).toBe(1);
+    likeLeafs(w, n);
+    // Watched by their visit's room.
+    const watched: (string | null)[] = [];
+    moveWatch({ site: 1, owner: NEIGHBOUR }, { watch: (r) => void watched.push(r) }, ME, () => false, none, 0);
+    expect(watched).toEqual([THEIRS]);
+  });
+
+  test("the watch moves once nothing of your own yard is waiting, and back to your own room as you step out", () => {
+    const watched: (string | null)[] = [];
+    const room = { watch: (r: string | null) => void watched.push(r) };
+    const waiting = { now: true };
+    const to = { site: 7, owner: NEIGHBOUR };
+    moveWatch(to, room, ME, () => waiting.now, none, 0);
+    expect([watched, walkedIn.now]).toEqual([[], null]);
+    waiting.now = false;
+    moveWatch(to, room, ME, () => waiting.now, none, 0);
+    const first = walkedIn.now;
+    moveWatch(to, room, ME, () => waiting.now, none, 0);
+    expect(watched).toEqual([THEIRS]);
+    moveWatch(null, room, ME, () => false, none, 0);
+    expect([watched.at(-1), walkedIn.now, first?.state]).toEqual([visitRoom("works", playerId(ME)), null, "let go"]);
+  });
+
+  test("a batch is given to the room it names alone: one for a room no longer watched reaches nobody, your own yard only its own", async () => {
+    const own = visitRoom("works", playerId(ME));
+    const ownHeard: number[] = [];
+    const ears = watchEars(own, (rev) => void ownHeard.push(rev));
+    const n = aNeighbour();
+    const { w, fetched } = watching(n.still);
+    walkedIn.now = w;
+    // Before Leaf watches theirs, a batch of theirs is nobody's; your own room's is your own yard's.
+    ears.did?.(5, [], {}, undefined, THEIRS);
+    ears.did?.(6, [], {}, undefined, own);
+    ears.watching?.(THEIRS);
+    await settled();
+    expect([w.heard, fetched.n, ownHeard]).toEqual([true, 1, [6]]);
+    // Stepped out: their batches still on their way reach nobody, never your own yard.
+    walkedIn.now = null;
+    ears.did?.(7, [], {}, undefined, THEIRS);
+    ears.did?.(8, [], {}, undefined);
+    expect(ownHeard).toEqual([6]);
+  });
+
+  test("its ground is laid again as its owner buys a plot: what it owns is in its ground's tag", () => {
+    const n = aNeighbour();
+    const y = n.still().yard;
+    const before = groundTagOf({ tag: "t", yard: y });
+    // The first plot of the walk a player may buy, cleared first where it asks it.
+    y.till = 1e15;
+    const plot = walked(y.land).find((p) => !y.plots.includes(p.plot) && plotState(y, p.plot).state !== "not yet");
+    if (!plot) throw new Error("no plot to buy");
+    bought(y, plot.id);
+    expect(groundTagOf({ tag: "t", yard: y })).not.toBe(before);
+  });
+
+  test("its still is asked fresh, and kept by no browser", async () => {
+    const asked: { path: string; cache: RequestCache | undefined; fresh: string | null }[] = [];
+    undo.now = pretend({
+      fetch: (path, init) => {
+        asked.push({ path, cache: init?.cache, fresh: new Headers(init?.headers).get("cache-control") });
+        return Promise.resolve(new Response(null, { status: 404 }));
+      },
+    });
+    expect(await fetchFresh(42)()).toBeNull();
+    expect(asked).toEqual([{ path: "/v1/game/country/stills/42", cache: "no-store", fresh: "no-cache" }]);
+  });
+});

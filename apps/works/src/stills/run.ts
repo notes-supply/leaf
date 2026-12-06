@@ -39,11 +39,12 @@ const frames = { n: 0 };
  * What moves a running yard on to a tick, within a frame's time (`until`, a `performance.now`
  * moment): the rules' own tick here; the watch's live state once you walk in (part two).
  */
-export type RunSource = (y: Yard, tick: number, until: number) => void;
+export type RunSource = (y: Yard, tick: number, until: number, now: number) => { readonly lead: number } | undefined;
 
 /** The rules' own tick, from where the still stands, as far as the frame's time allows. */
 export const byTheRules: RunSource = (y, tick, until) => {
   while (y.tick < Math.min(tick, stillAt(y)) && performance.now() < until) stepTo(y, y.tick + 1);
+  return undefined;
 };
 
 /** A running copy: the page's moment (`at`, milliseconds) its clock stood at `tick`, when and in which frame it last ran, and what moves it. */
@@ -73,13 +74,14 @@ function farFrom(d: StillDrawn, view: Box): number {
 
 /**
  * A frame at `now` (the page's clock, milliseconds) with the view `view` (the page's pixels): the
- * stills shown that lie in it or within a screen of it, the nearest `RUN_MOST`, run on; the rest stand.
+ * stills shown that lie in it or within a screen of it, the nearest `RUN_MOST`, run on, each by its
+ * source (`sourceOf`: the rules' ticks, or Leaf's word for the yard you walked into); the rest stand.
  */
 export function runNeighbours(
   shown: readonly StillDrawn[],
   view: Box,
   now: number,
-  source: RunSource = byTheRules,
+  sourceOf: (d: StillDrawn) => RunSource = () => byTheRules,
 ): void {
   const reach = Math.max(view.w, view.h);
   const near = shown
@@ -91,7 +93,7 @@ export function runNeighbours(
   for (const d of shown) if (!near.includes(d)) Object.assign(d, { runs: false, lead: 0 });
   frames.n++;
   const until = performance.now() + RUN_MS;
-  for (const d of near) runOne(d, now, until, source);
+  for (const d of near) runOne(d, now, until, sourceOf(d));
 }
 
 /** Runs one still on to `now`, one tick a tick, no further than `until` lets it. */
@@ -99,16 +101,20 @@ function runOne(d: StillDrawn, now: number, until: number, source: RunSource): v
   const y = d.yard;
   const had = runs.get(y);
   const goesOn = had !== undefined && had.frame === frames.n - 1 && now - had.last <= RESUME_MS;
-  const r = goesOn ? had : { tick: y.tick, at: now, last: now, frame: 0, source: had?.source ?? source };
+  const r = goesOn ? had : { tick: y.tick, at: now, last: now, frame: 0, source };
+  // Its source as it is now: the rules' ticks, or Leaf's word as you walk in (`watched.ts`), one replacing the other.
+  r.source = source;
   runs.set(y, r);
   const dt = (now - r.last) / 1000;
   Object.assign(r, { last: now, frame: frames.n });
   const want = r.tick + Math.floor((now - r.at) / TICK_MS);
-  r.source(y, want, until);
+  const own = r.source(y, want, until, now);
   // What its ticks made known is the owner's news, never the page's: let go of.
   if (y.news.length > 0) drain(y);
-  // Behind (a frame's time spent) or standing still (its owner long away): it goes on from where it stands.
-  if (y.tick < want) Object.assign(r, { tick: y.tick, at: now });
+  // Behind (a frame's time spent) or standing still (its owner long away): it goes on from where it
+  // stands. A source with a clock of its own (Leaf's word, `watched.ts`) keeps its own, and says how far
+  // into its next tick the yard is (`own`); the rules, taking over from it, go on from where it stands.
+  if (own !== undefined || y.tick < want) Object.assign(r, { tick: y.tick, at: now });
   // Stopped at its owner's away limit, it is drawn standing: its clock stops with its ticks, so nothing
   // of a yard that makes nothing flickers or puffs. Its owner back, Leaf's next still runs again.
   d.runs = y.tick < stillAt(y);
@@ -117,7 +123,7 @@ function runOne(d: StillDrawn, now: number, until: number, source: RunSource): v
     return;
   }
   d.t += dt;
-  d.lead = Math.min(1, Math.max(0, (now - r.at) / TICK_MS - (y.tick - r.tick)));
+  d.lead = own?.lead ?? Math.min(1, Math.max(0, (now - r.at) / TICK_MS - (y.tick - r.tick)));
 }
 
 /**

@@ -135,7 +135,7 @@ export const launchpad: KindPage = {
       at.put(pip, at.x + px, at.top + py, at.z + 0.001, at.a);
     }
     // A launch: its rocket rises off the top of the screen, faster and faster, and its pale trail fades.
-    const since = at.real && !lessMotion() ? risenFor(at.i, y.tick, at.t, SHOWN) : null;
+    const since = at.real && !lessMotion() ? risenFor(y, at.i, at.t, SHOWN) : null;
     if (since !== null) {
       const fx = at.x + ROCKET_FOOT.x;
       const foot = at.top + ROCKET_FOOT.y;

@@ -305,6 +305,32 @@ plan (`openCountry`). Any other yard opens alone. Open:
   yard is (`siteSolids`, `figure/gate.ts`): its pieces and water to you, its fence and all its inside to
   the trap. Whose site you are on is told by the site's outline (`siteAt`), as boxes lie over each
   other. Walking into one is a still for now: the yard you stand in running is to come.
+- **Walking into a neighbour's yard** (`stills/watched.ts`, `following.ts`). Inside a neighbour's
+  fence (on a plot their yard owns), Leaf's watch moves from your own yard's room to their visit's
+  room (`moveWatch`; one watch at a time), once your own yard has nothing sent and unanswered. A watch
+  is one small machine, its states (asked, watching, following, stale, failed, let go) and what each
+  event does in each (Leaf's word, a still, a batch, a failure, the copy no longer Leaf's, a step out,
+  a newer watch) one table (`MOVES`). Only once Leaf says it watches their room is their still
+  fetched, fresh (`Cache-Control: no-cache`, the yard as Leaf keeps it now and kept by no browser),
+  and put in the store as their yard (`Stills.put`). From then their copy has a clock of its own (the
+  still's tick at the moment it came), runs on by the rules with time, `hold` behind, and does exactly
+  the batches above the still's revision, in order, each command at its tick and Leaf's check at each
+  answer (`Watched.source`); a batch only corrects it, its clock on to Leaf's and its yard to what the
+  owner did, so an idle owner's yard runs on. A batch left out, a copy no longer Leaf's, Leaf's yard
+  more than a minute past it, or a change Leaf told fetches the still fresh again. A fetch that fails
+  is asked again after the page's backoff (`STREAM_BACKOFF`); after five in a row the watch gives up,
+  their yard runs by the rules as any neighbour's, and the bar says "Not live" under their name until
+  Leaf's word comes again or you step out and in. Each watch has a number, and only the newest one's
+  answers are taken: a still that comes for a watch let go is let go. Every batch Leaf tells a room
+  names it, and each goes to the room it names alone (`watchEars`): one for a room no longer watched
+  is nobody's, and your own yard hears only its own room. The room is their visit's rather than their
+  home's own, because the copy is their whole state (a still's body) and Leaf's check covers all of
+  it, their outposts too; and its batches come in revision order with none left out. Their copy is
+  ticked by the rules alone (`stepOn`), and what the page counts of a yard (`grown.ts`, `pads.ts`) and
+  the launches it shows (`fx.ts`) are kept by that yard: your own yard's counts, sounds and effects
+  are as if no neighbour were there. While a yard is watched, the minute's still does not replace it,
+  and a change of what it owns lays its ground again (`groundTagOf`). The bar says "Visiting Quillon's
+  yard". Step out and the watch returns to your own room, which reads your own yard again.
 - **Free sites' lands** (`stills/free.ts`, `stills/bare.ts`). Every home or outpost site nobody holds
   within 96 tiles of the view, the nearest 12, is laid with its natural land (`docs/COUNTRY.md` 6):
   its town's list asked once a minute at most (`GET /v1/game/country/towns/<town>/lands`), its record

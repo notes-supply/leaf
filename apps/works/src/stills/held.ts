@@ -124,6 +124,23 @@ export class Stills {
     if (due.length > 0) void this.#ask(due, now);
   }
 
+  /**
+   * Puts a still the page fetched itself in a site's place (the yard you walked into, fetched fresh as
+   * the watch began, `watched.ts`), the one held before let go; gives back whether it is held (a site
+   * not wanted is not: the still is let go).
+   */
+  put(site: number, still: Omit<Still, "site">, now: number): boolean {
+    const h = this.#held.get(site);
+    if (h === undefined) {
+      this.#net.drop(still);
+      return false;
+    }
+    const was = h.still;
+    Object.assign(h, { still: { site: h.site, ...still }, tag: still.tag, askedAt: now });
+    if (was && was !== h.still) this.#net.drop(was);
+    return true;
+  }
+
   /** The stills held whose box meets `box` (tiles of the country). */
   in(box: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }): Still[] {
     const out: Still[] = [];

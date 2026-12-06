@@ -40,14 +40,29 @@ export interface Counted {
   readonly seconds: number;
 }
 
-/** The yard counted, the count of changes its growers were last found at, its growers' own tiles, and each one's count. */
-const kept = { yard: null as Yard | null, rev: -1, tiles: [] as number[], counts: new Map<number, Count>() };
+/**
+ * What is counted of a yard: the count of changes its growers were last found at, their own tiles, and
+ * each one's count. Kept by the yard, never the page: a neighbour's yard ticked on the page beside
+ * yours (`stills/`) never touches what is counted of yours.
+ */
+interface Kept {
+  rev: number;
+  tiles: number[];
+  readonly counts: Map<number, Count>;
+}
+const keptBy = new WeakMap<Yard, Kept>();
+function keptOf(y: Yard): Kept {
+  const had = keptBy.get(y);
+  if (had) return had;
+  const made: Kept = { rev: -1, tiles: [], counts: new Map() };
+  keptBy.set(y, made);
+  return made;
+}
 
 /** The yard's growers, by their own tiles, found again whenever it changes. */
 function growersOf(y: Yard): readonly number[] {
-  if (kept.yard === y && kept.rev === y.rev) return kept.tiles;
-  if (kept.yard !== y) kept.counts.clear();
-  kept.yard = y;
+  const kept = keptOf(y);
+  if (kept.rev === y.rev) return kept.tiles;
   kept.rev = y.rev;
   kept.tiles = [];
   for (let i = 0; i < y.kind.length; i++) if (y.kind[i] === GROWER && y.part[i] === OWN) kept.tiles.push(i);
@@ -91,9 +106,9 @@ export function noteGrowers(y: Yard): void {
   const tiles = growersOf(y);
   for (let g = 0; g < tiles.length; g++) {
     const i = tiles[g] ?? 0;
-    const c = kept.counts.get(i);
+    const c = keptOf(y).counts.get(i);
     if (!c) {
-      kept.counts.set(i, begun(y, i));
+      keptOf(y).counts.set(i, begun(y, i));
       continue;
     }
     const r = holderOf(y, i);
@@ -121,7 +136,7 @@ export function beginCounts(y: Yard): void {
   const tiles = growersOf(y);
   for (let g = 0; g < tiles.length; g++) {
     const i = tiles[g] ?? 0;
-    if (!kept.counts.has(i)) kept.counts.set(i, begun(y, i));
+    if (!keptOf(y).counts.has(i)) keptOf(y).counts.set(i, begun(y, i));
   }
 }
 
@@ -131,10 +146,10 @@ export function beginCounts(y: Yard): void {
  * it stood is counted afresh.
  */
 export function commanded(y: Yard): void {
-  if (!GROW || kept.yard !== y) return;
+  if (!GROW || !keptBy.has(y)) return;
   const tiles = growersOf(y);
   for (const i of tiles) {
-    const c = kept.counts.get(i);
+    const c = keptOf(y).counts.get(i);
     if (c) read(c, y, i);
   }
   beginCounts(y);
@@ -142,7 +157,7 @@ export function commanded(y: Yard): void {
 
 /** What the grower on its own tile `i` took in and gave out in the yard's last minute, as counted; nothing for one not counted yet. */
 export function countedAt(y: Yard, i: number): Counted | null {
-  const c = kept.yard === y ? kept.counts.get(i) : undefined;
+  const c = keptBy.get(y)?.counts.get(i);
   if (!c) return null;
   const second = Math.floor(y.tick / EVERY);
   let took = 0;
@@ -163,9 +178,10 @@ export function countedAt(y: Yard, i: number): Counted | null {
  * grower that stands where one stood, as from what it holds now, and begins the rest afresh.
  */
 export function keepCounts(from: Yard, into: Yard): void {
-  if (kept.yard !== from) return;
-  kept.yard = into;
-  kept.rev = -1;
+  const kept = keptBy.get(from);
+  if (!kept) return;
+  keptBy.delete(from);
+  keptBy.set(into, { ...kept, rev: -1 });
   for (const [i, c] of kept.counts) {
     if (into.kind[i] !== GROWER || into.part[i] !== OWN) {
       kept.counts.delete(i);

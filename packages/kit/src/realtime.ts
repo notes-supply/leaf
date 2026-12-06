@@ -117,9 +117,9 @@ export interface LiveEars {
   left?(id: number): void;
   act?(id: number, kind: string, arg: string): void;
   /** In a visit's room: a batch of commands Leaf has just done to the state visited (core's `did`), with the commands' ids when Leaf sends them. */
-  did?(rev: number, did: readonly unknown[], after: unknown, ids?: readonly string[]): void;
-  /** In a camp's room: the owner changed the camp, as Leaf kept it at `rev` (core's `changed`). */
-  changed?(rev: number): void;
+  did?(rev: number, did: readonly unknown[], after: unknown, ids?: readonly string[], room?: string): void;
+  /** In a camp's room: the owner changed the camp, as Leaf kept it at `rev` (core's `changed`); `room`, the room it was told for. */
+  changed?(rev: number, room?: string): void;
   /** Leaf's word that something the page reads has changed (core's `Nudge`), heard in any room or none. */
   nudged?(n: Nudge): void;
   /**
@@ -445,9 +445,9 @@ function roomSaid(l: Link, m: Exclude<ToClient, Nudge>, ears: LiveEars): void {
     case "act":
       return ears.act?.(m.id, m.kind, m.arg);
     case "did":
-      return ears.did?.(m.rev, m.did, m.after, m.ids);
+      return ears.did?.(m.rev, m.did, m.after, m.ids, m.room);
     case "changed":
-      return ears.changed?.(m.rev);
+      return ears.changed?.(m.rev, m.room);
     case "about":
       return m.v === undefined ? heardAbout(m.who) : l.about.given(m.v, m.who);
     case "aboutChanged":

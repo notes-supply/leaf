@@ -19,3 +19,16 @@ export function runOn(w: Yard, tick: number, until: number): boolean {
   }
   return true;
 }
+
+/**
+ * Runs a yard that is not the page's own (a neighbour's, `stills/`) toward `tick` by the rules alone:
+ * nothing of the page's is counted or shown for its ticks (`counters.ts` and the rockets it starts are
+ * the page's yard's). True once there or standing still short of it; false when time ran out first.
+ */
+export function stepOn(w: Yard, tick: number, until: number): boolean {
+  while (w.tick < Math.min(tick, stillAt(w))) {
+    stepTo(w, w.tick + 1);
+    if (w.tick < Math.min(tick, stillAt(w)) && performance.now() >= until) return false;
+  }
+  return true;
+}
