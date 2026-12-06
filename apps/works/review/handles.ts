@@ -32,6 +32,7 @@ import { following, holdView, look, rungNow, zoom } from "../src/camera.ts";
 import { forget } from "../src/events.ts";
 import { reachPlots } from "../src/figure/reach.ts";
 import { backToDoor, you } from "../src/figure/you.ts";
+import { floorWaiting } from "../src/floor.ts";
 import { fingerTap } from "../src/input.ts";
 import { layout } from "../src/layout.ts";
 import type { Page } from "../src/main.ts";
@@ -185,6 +186,12 @@ declare global {
       landWorkers: (most: number) => void;
       /** Draws a frame now and gives the yard's picture as a PNG's data address: the graphics card keeps a frame only until the page has shown it. */
       shot: () => string;
+      /**
+       * The page's own frames as the screen shows them, for `ms` milliseconds (`real-firefox.ts`): each
+       * frame's time and length, the milliseconds of its work by part (`spent`, `scene.ts`), the
+       * picture's size, the view's scale and rung, and the floor's chunks still to paint.
+       */
+      record: (ms: number) => Promise<FrameRow[]>;
       /** What the graphics card holds for the picture: bytes by what they are for, the atlas's size and pictures, and what the last frame sent. */
       holds: () => Record<string, unknown> | null;
     };
@@ -432,6 +439,7 @@ export function installHandles(p: Page): void {
       p.draw(performance.now());
       return picture.canvas.toDataURL("image/png");
     },
+    record: recordFrames,
     holds() {
       const card = cardHolds();
       return card && { memory: card.memory, atlas: card.atlas, sent: { ...card.sent } };
@@ -498,4 +506,54 @@ export function installHandles(p: Page): void {
       };
     },
   };
+}
+
+/** One frame as the screen showed it: when (ms), how long since the last, its work by part, the picture's size, the view's scale and rung, and the floor's chunks still to paint. */
+export interface FrameRow {
+  readonly t: number;
+  readonly dt: number;
+  readonly parts: Record<string, number>;
+  readonly picture: readonly [number, number];
+  readonly z: number;
+  readonly rung: string | null;
+  readonly waiting: number | null;
+}
+
+/**
+ * The page's frames for `ms` milliseconds, each read just after the page's own (a frame's callbacks run
+ * in the order asked, and the page asks for its next before this does): its work is what `spent`
+ * gained since the last read.
+ */
+function recordFrames(ms: number): Promise<FrameRow[]> {
+  const was = spent.on;
+  spent.on = true;
+  const rows: FrameRow[] = [];
+  const seen = { t: performance.now(), parts: { ...spent.ms } };
+  const end = seen.t + ms;
+  return new Promise((done) => {
+    const frame = (t: number): void => {
+      const parts: Record<string, number> = {};
+      for (const [part, sum] of Object.entries(spent.ms)) {
+        const d = sum - (seen.parts[part] ?? 0);
+        if (d > 0) parts[part] = Math.round(d * 100) / 100;
+      }
+      const c = picture.canvas;
+      rows.push({
+        t,
+        dt: t - seen.t,
+        parts,
+        picture: [c.width, c.height],
+        z: S.view.z,
+        rung: rungNow(),
+        waiting: floorWaiting(),
+      });
+      Object.assign(seen, { t, parts: { ...spent.ms } });
+      if (t < end) requestAnimationFrame(frame);
+      else {
+        spent.on = was;
+        done(rows);
+      }
+    };
+    requestAnimationFrame(frame);
+  });
 }
