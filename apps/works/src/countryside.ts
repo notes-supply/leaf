@@ -21,7 +21,7 @@ import { TILE } from "./art/belts.ts";
 import { countryPictures, pictureOf } from "./art/country/sprites.ts";
 import { type Stand, standingIn } from "./art/country/standing.ts";
 import type { Sprite } from "./art/pal.ts";
-import { type SitedGround, sitedGround } from "./art/sited.ts";
+import { type Laid, type SitedGround, sitedGround } from "./art/sited.ts";
 import { type CountryRegion, openCountry, PARTS_MS, type PartsNet } from "./country.ts";
 import { CountrySolid } from "./figure/solid.ts";
 import type { Box } from "./ground-source.ts";
@@ -54,8 +54,12 @@ export interface Countryside {
   step(view: Box): void;
   /** What stands in the country round a view of the page, not on the plots of the yard or the neighbours' laid, far to near. */
   round(view: Box): Round;
-  /** The neighbours' lands held still (`stills/`), each with its corner in the country: what stands of the country on their plots is theirs to draw. */
-  lay(lands: readonly { readonly land: Land; readonly at: { readonly x: number; readonly y: number } }[]): void;
+  /**
+   * The neighbours' lands held still (`stills/`), each with its corner in the country: laid over the
+   * ground (and again over the ground a yard that comes to run brings, `settle`), and what stands of
+   * the country on their plots is theirs to draw.
+   */
+  lay(lands: readonly Laid[]): void;
   /**
    * The yard on `land`, on `site`, runs from now (a home taken where you stand): the page's places
    * become its pixels (`runAt`), its ground is laid in the country, and the far map marks your home.
@@ -141,10 +145,13 @@ export async function openCountryside(land: Land, net: PartsNet, yardless = fals
     lay(lands) {
       kept.laid = lands;
       kept.box = null;
+      kept.ground.lay(lands);
     },
     settle(l, s) {
       runAt(cornerOf(s));
       Object.assign(kept, { land: l, ground: sitedGround(region.region, l), box: null });
+      // The neighbours' lands already laid, over the new ground too.
+      kept.ground.lay(kept.laid);
       countryFar.now?.home(s);
     },
     step(view) {

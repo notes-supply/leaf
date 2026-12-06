@@ -83,6 +83,22 @@ describe("by Guild Town's gate", () => {
     expect(went.n).toBe(0);
   });
 
+  test("with no yard here, Home far from the gate calls the trap and drives to Guild Town's gate", () => {
+    const { me, stand } = wanderer((g) => g.stand);
+    // Far from the gate: further than Home walks.
+    me.put({ x: stand.x, y: stand.y + 16 * 60 });
+    const driven: Place[] = [];
+    const tap = me.abroad.tap.bind(me.abroad);
+    me.abroad.tap = (to) => {
+      driven.push(to);
+      return tap(to);
+    };
+    expect(me.home()).toBe("drive");
+    run(me, 6, () => me.abroad.phase === "riding");
+    me.step(1 / 60);
+    expect(driven).toEqual([stand]);
+  });
+
   test("with a yard of yours here, Home is your own gate, as ever", () => {
     const { me, stand } = wanderer((g) => g.stand);
     me.yardless = false;

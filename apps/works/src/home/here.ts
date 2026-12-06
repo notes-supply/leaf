@@ -155,7 +155,8 @@ export class Here {
     const f = p === undefined ? undefined : this.#factsNow()?.get(p.n);
     const taking = f !== undefined && this.#c.stage.is === "taking" && this.#c.stage.site === f.site;
     if (f === undefined || !(taking || takeable(this.#c, f.site))) {
-      if (this.#c.stage.is === "looking") this.close();
+      // Off the site its card is about, the card goes; on it, it stays with what it says (a refusal, say).
+      if (this.#c.stage.is === "looking" && p?.n !== this.#c.picked) this.close();
       return null;
     }
     return { site: f, words: offerWords(siteName(f), this.#hooks.yard), taking };

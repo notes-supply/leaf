@@ -123,6 +123,8 @@ describe("taking a home where you stand", () => {
       expect(did.settled).toEqual([]);
       expect(did.card?.shown.c.said).toBe(words);
       if (gone) expect(h.offerAt(ON.x, ON.y)).toBeNull();
+      // Still standing on the site, its card stays up with what it says.
+      expect(did.card?.shown.c.said).toBe(words);
     }
   });
 

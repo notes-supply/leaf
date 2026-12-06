@@ -159,7 +159,8 @@ function stepNeighbours(view: Box, now: number): void {
   const [was, wasFree] = [stillsShown(), freesShown()];
   if (same(shown, was) && same(free, wasFree)) return;
   showStills(shown, free);
-  c.ground.lay([
+  // Laid over the ground, and kept to be laid again over a new ground (a home taken where you stand).
+  c.lay([
     ...shown.map((d) => ({
       land: d.yard.land,
       at: d.at,
@@ -168,5 +169,4 @@ function stepNeighbours(view: Box, now: number): void {
     })),
     ...free.map((d) => ({ land: d.land, at: d.at, cleared: clearedOf(d.land), tag: d.tag })),
   ]);
-  c.lay([...shown.map((d) => ({ land: d.yard.land, at: d.at })), ...free.map((d) => ({ land: d.land, at: d.at }))]);
 }

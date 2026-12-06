@@ -50,7 +50,7 @@ export function offerWhereYouStand(s: Settling): void {
     country: c.region,
     yard: wander.yard,
     life: s.held,
-    settled: (took) => void (took === null ? outside.reload() : settle(s, took)),
+    settled: (took) => void (took === null ? outside.reload() : settle(s, took).catch(() => outside.reload())),
     card: cardOnPage(),
   });
   offering.at = (tx, ty) => here.offerAt(tx, ty);

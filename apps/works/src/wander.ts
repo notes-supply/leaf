@@ -79,7 +79,10 @@ const ASKS = 6;
 /**
  * How the page opens: `by`, the address's `at`; `open`, whether the country is open. By the town's gate
  * (`square`) while it is open, Leaf is asked for the member's home (`choices`, waiting as it says while
- * it works it out): on the square, with the home they have or none. Anything else opens the yard.
+ * it works it out): on the square, with the home they have or none. With no word from Leaf (it did not
+ * answer, or kept working it out), on the square as with no home: opening the yard would start one for
+ * somebody with none, and the offer's words are a yard's, as Leaf's take starts one where there is none.
+ * Leaf saying the country is shut, or anything not by the gate, opens the yard.
  */
 export async function arrival(
   by: string | null,
@@ -93,9 +96,13 @@ export async function arrival(
     const c = await choices(CAPITAL);
     if (c.is === "chosen")
       return c.home === null ? { at: "square", home: false, yard: c.yard } : { at: "square", home: true };
-    if (c.is !== "coming") return { at: "yard" };
+    if (c.is === "shut") return { at: "yard" };
+    if (c.is === "failed") return UNSAID;
     // oxlint-disable-next-line no-await-in-loop -- as above
     await wait(c.seconds);
   }
-  return { at: "yard" };
+  return UNSAID;
 }
+
+/** On the square with no word from Leaf on the home: as with no home, and a yard's words. */
+const UNSAID: Arrival = { at: "square", home: false, yard: true };

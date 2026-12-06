@@ -347,7 +347,7 @@ export class Out {
     this.#inside = inside;
     if (this.#homeward && this.abroad.phase === "riding") {
       this.#homeward = false;
-      this.abroad.tap(this.solids.outside());
+      this.abroad.tap(this.homeAt());
     }
     const t = this.abroad.trap;
     this.#intoTown();
