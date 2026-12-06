@@ -76,6 +76,21 @@ describe("a neighbour's yard in view", () => {
     expect([stillAt(back) > back.tick, keepsRunning(d.yard, back)]).toEqual([true, false]);
   });
 
+  test("stopping at its owner's away limit, it is drawn standing from then on: its clock stops with its ticks", () => {
+    const d = drawnAt(aYard());
+    // Twenty ticks before the yard stands still.
+    d.yard.seen = { ...d.yard.seen, tick: d.yard.tick - d.yard.open.away + 20 };
+    const from = d.yard.tick;
+    for (let now = 0; now <= 5000; now += 100) runNeighbours([d], view(), now);
+    expect([d.yard.tick - from, d.runs, d.lead]).toEqual([20, false, 0]);
+    // Its clock stopped within a frame of its ticks (two seconds on), and stays stopped: nothing flickers or puffs.
+    expect(d.t).toBeCloseTo(10 + 1.9, 6);
+    const stopped = d.t;
+    runNeighbours([d], view(), 5100);
+    runNeighbours([d], view(), 5200);
+    expect([d.t, d.runs]).toEqual([stopped, false]);
+  });
+
   test("stands still where its owner has been away long enough, as Leaf stands it; and tells the page nothing", () => {
     const d = drawnAt(aYard());
     d.yard.seen = { ...d.yard.seen, tick: d.yard.tick - d.yard.open.away };

@@ -101,7 +101,7 @@ function runOne(d: StillDrawn, now: number, until: number, source: RunSource): v
   const goesOn = had !== undefined && had.frame === frames.n - 1 && now - had.last <= RESUME_MS;
   const r = goesOn ? had : { tick: y.tick, at: now, last: now, frame: 0, source: had?.source ?? source };
   runs.set(y, r);
-  d.t += (now - r.last) / 1000;
+  const dt = (now - r.last) / 1000;
   Object.assign(r, { last: now, frame: frames.n });
   const want = r.tick + Math.floor((now - r.at) / TICK_MS);
   r.source(y, want, until);
@@ -109,9 +109,15 @@ function runOne(d: StillDrawn, now: number, until: number, source: RunSource): v
   if (y.news.length > 0) drain(y);
   // Behind (a frame's time spent) or standing still (its owner long away): it goes on from where it stands.
   if (y.tick < want) Object.assign(r, { tick: y.tick, at: now });
-  const moving = y.tick < stillAt(y);
-  d.lead = moving ? Math.min(1, Math.max(0, (now - r.at) / TICK_MS - (y.tick - r.tick))) : 0;
-  d.runs = true;
+  // Stopped at its owner's away limit, it is drawn standing: its clock stops with its ticks, so nothing
+  // of a yard that makes nothing flickers or puffs. Its owner back, Leaf's next still runs again.
+  d.runs = y.tick < stillAt(y);
+  if (!d.runs) {
+    d.lead = 0;
+    return;
+  }
+  d.t += dt;
+  d.lead = Math.min(1, Math.max(0, (now - r.at) / TICK_MS - (y.tick - r.tick)));
 }
 
 /**
