@@ -36,7 +36,7 @@ import {
 import { FreeLands, type FreeNet, freeSites, fromLeaf } from "./free.ts";
 import { homesOf, STILL_REACH, Stills, type StillsNet, wantedSites } from "./held.ts";
 import { byTheRules, keepsRunning, runNeighbours, type RunSource, stopRunning } from "./run.ts";
-import { type FetchFresh, moveWatch, walkedIn } from "./watched.ts";
+import { type Fetched, moveWatch, walkedIn, type WatchNet } from "./watched.ts";
 
 /** The most milliseconds a frame spends making the stills' land art. */
 const ART_MS = 2;
@@ -92,23 +92,40 @@ function insideOf(at: Place, stills: Stills): number | null {
   return null;
 }
 
-/** Leaf's watch goes to the neighbour's yard you step inside, and back to your own as you step out (`moveWatch`). */
-function stepWatch(o: NonNullable<ReturnType<typeof out>>, stills: Stills, claims: readonly Claim[]): void {
+/**
+ * Leaf's watch goes to the neighbour's yard you step inside, and back to your own as you step out
+ * (`moveWatch`); a fetch of its still due again is made (`Watched.step`).
+ */
+function stepWatch(
+  o: NonNullable<ReturnType<typeof out>>,
+  stills: Stills,
+  claims: readonly Claim[],
+  now: number,
+): void {
   const room = o.crowd.room;
   if (!room) return;
   const site = insideOf(o.place, stills);
   const owner = claims.find((k) => k.site === site)?.owner;
   const to = site === null || owner === undefined ? null : { site, owner };
-  moveWatch(to, room, o.who, waitingForLeaf, (n) => fetchFresh(stills, n));
+  moveWatch(to, room, o.who, waitingForLeaf, (n) => watchNet(stills, n), now);
+  walkedIn.now?.step(now);
 }
 
+/** What a watch of a site asks of the page: its still fetched fresh, put in the store as the site's yard, or let go. */
+export const watchNet = (stills: Stills, site: number): WatchNet => ({
+  fetch: fetchFresh(site),
+  put: (still) => stills.put(site, still, performance.now()),
+  drop: (still) => stillsNet.drop(still),
+});
+
 /**
- * A site's still fetched fresh (`Cache-Control: no-cache`: the yard as Leaf keeps it now, never one made in the last
- * seconds, and kept by no browser), read on its land records and put in the store as the site's yard;
- * with the revision it is at. Asked only once Leaf watches the site's room (`watched.ts`).
+ * A site's still fetched fresh (`Cache-Control: no-cache`: the yard as Leaf keeps it now, never one
+ * made in the last seconds, and kept by no browser), read on its land records, with the revision it is
+ * at; null where none came. Asked only once Leaf watches the site's room, and put in the store only if
+ * the watch that asked is still the newest (`watched.ts`).
  */
 export const fetchFresh =
-  (stills: Stills, site: number): FetchFresh =>
+  (site: number): (() => Promise<Fetched | null>) =>
   async () => {
     const answer = await ask(`/v1/game/country/stills/${site}`, {
       cache: "no-store",
@@ -119,8 +136,7 @@ export const fetchFresh =
     const tag = body !== null && "tag" in body ? body.tag : null;
     if (typeof rev !== "number" || typeof tag !== "string" || body === null || !("state" in body)) return null;
     const read = await stillsNet.read(body.state);
-    if (read === null || !stills.put(site, { tag, ...read }, performance.now())) return null;
-    return { yard: read.yard, rev };
+    return read === null ? null : { still: { tag, ...read }, rev };
   };
 
 /** What a still's ground is laid by: Leaf's tag for it, and what its yard owns and has cleared, so that a plot bought by a yard followed live is laid again. */
@@ -219,7 +235,7 @@ function stepNeighbours(view: Box, now: number): void {
   const free = freesDrawn(frees, until);
   // Those in or near the view run on (`run.ts`), every frame, the one you walked into by Leaf's word;
   // a free site's land has nothing to run.
-  stepWatch(o, stills, claims);
+  stepWatch(o, stills, claims, now);
   runNeighbours(shown, view, now, sourceOf);
   const [was, wasFree] = [stillsShown(), freesShown()];
   const key = [...shown.map(groundTagOf), ...free.map((d) => d.tag)].join(",");

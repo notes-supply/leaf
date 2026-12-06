@@ -741,11 +741,16 @@ numbers and get their own balance pass and brief.
   inside a neighbour's fence and Leaf's watch, one at a time, moves from your own yard's room to
   their visit's room, once nothing of your own yard sent is unanswered (the handover drains first).
   Once Leaf says it watches it, their still is fetched fresh (the yard as Leaf keeps it now, with its
-  revision), and from then their yard moves by exactly the batches above that revision, in order,
-  each command at its tick a little behind Leaf's clock and held to Leaf's check, as a visit follows a
-  yard (`following.ts`, `stills/watched.ts`): what its owner builds appears as they build it. Every
-  batch Leaf tells a room names the room, and goes to that room alone; a batch left out fetches the
-  still again. Nothing else changes on screen as it hands over: the same yard is drawn, its source of ticks
+  revision), and from then their yard runs on by its own clock from that moment and does exactly the
+  batches above that revision, in order, each command at its tick a little behind Leaf's clock and
+  held to Leaf's check, as a visit follows a yard (`following.ts`, `stills/watched.ts`): what its
+  owner builds appears as they build it, and an idle owner's yard runs on with time. Every batch Leaf
+  tells a room names the room, and goes to that room alone; a batch left out fetches the still again.
+  A watch is one table of states and events (`MOVES`); each has a number, and only the newest one's
+  answers are taken. A fetch that fails is asked again after the page's backoff; after five in a row
+  their yard runs by the rules as any neighbour's and the bar says "Not live" until Leaf's word comes
+  again or you step out and in. What the page counts of a yard, and the launches it shows, are kept by
+  that yard: a neighbour's ticks touch nothing of yours. Nothing else changes on screen as it hands over: the same yard is drawn, its source of ticks
   replaced. The bar says "Visiting Quillon's yard"; you walk their paths and build nothing, as out of
   your own gate. Step out and the watch goes back to your own yard's room, which reads your yard
   again from Leaf. Your own yard runs as the page's all the while (it is one yard's ticks, about a

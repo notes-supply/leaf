@@ -1,5 +1,6 @@
 /** The small reactions, as the town does them: sparks, leaves, dust, smoke, rings on the ground, and words that rise and fade. */
 
+import type { Yard } from "@sequoia-leaf/factory";
 import { CREAM, GOLD } from "@sequoia-leaf/kit/palette.ts";
 
 import { onMove } from "./origin.ts";
@@ -184,39 +185,56 @@ export function clearFx(): void {
   bits.length = 0;
   floaters.length = 0;
   rings.length = 0;
-  launches.clear();
+  launches.of = new WeakMap();
+}
+
+/** A launch: the yard's tick it launched at, and the moment of the screen's clock its rocket was first drawn rising. */
+interface Launch {
+  readonly tick: number;
+  at: number | null;
+}
+/**
+ * Launches the frame shows (tier 8), by yard and by a pad's own tile, as the page counted them
+ * (`pads.ts`): only the yard's own, never another yard's on the page (a neighbour's, `stills/`) whose
+ * pad stands on the same tile of its own land.
+ */
+const launches = { of: new WeakMap<Yard, Map<number, Launch>>() };
+
+/** The yard's pad on its own tile `i` launched at the yard's tick `tick`. */
+export function launched(y: Yard, i: number, tick: number): void {
+  const had = launches.of.get(y);
+  if (had) had.set(i, { tick, at: null });
+  else launches.of.set(y, new Map([[i, { tick, at: null }]]));
+}
+
+/** Leaf's yard read afresh (`into`) in place of the page's copy (`from`): the rockets rising go on rising. */
+export function keepLaunches(from: Yard, into: Yard): void {
+  const had = launches.of.get(from);
+  if (!had) return;
+  launches.of.delete(from);
+  launches.of.set(into, had);
 }
 
 /**
- * Launches the frame shows (tier 8), by a pad's own tile: the yard's tick it launched at, as the page
- * counted it (`pads.ts`), and the moment of the screen's clock its rocket was first drawn rising.
+ * How long ago, in seconds of the screen's clock `t`, the rocket of the yard's pad on its own tile `i`
+ * began to rise, counted from the first time this is asked after its launch; null while none rises,
+ * once `last` seconds have gone, or for a launch already more than `last` seconds of the yard's clock
+ * old (the yard's tick now) when first asked.
  */
-const launches = new Map<number, { tick: number; at: number | null }>();
-
-/** The pad on its own tile `i` launched at the yard's tick `tick`. */
-export function launched(i: number, tick: number): void {
-  launches.set(i, { tick, at: null });
-}
-
-/**
- * How long ago, in seconds of the screen's clock `t`, the rocket of the pad on its own tile `i` began
- * to rise, counted from the first time this is asked after its launch; null while none rises, once
- * `last` seconds have gone, or for a launch already more than `last` seconds of the yard's clock old
- * (`tick` is the yard's now) when first asked.
- */
-export function risenFor(i: number, tick: number, t: number, last: number): number | null {
-  const l = launches.get(i);
-  if (!l) return null;
+export function risenFor(y: Yard, i: number, t: number, last: number): number | null {
+  const all = launches.of.get(y);
+  const l = all?.get(i);
+  if (!all || !l) return null;
   if (l.at === null) {
-    if (tick - l.tick > last * 10) {
-      launches.delete(i);
+    if (y.tick - l.tick > last * 10) {
+      all.delete(i);
       return null;
     }
     l.at = t;
   }
   const since = t - l.at;
   if (since <= last) return since;
-  launches.delete(i);
+  all.delete(i);
   return null;
 }
 

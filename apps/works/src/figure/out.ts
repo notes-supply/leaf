@@ -472,9 +472,9 @@ export function goOut(
  * What the watched room tells, heard by Leaf's watch from the country's room (`goOut`), each batch
  * given to the room it names and to nobody else. Your own yard's (`own`, your visit's room): a batch,
  * a home moved; and once Leaf watches it, the yard is read again. Or, inside a neighbour's yard
- * (`stills/watched.ts`): their batches, which move their copy on; and as Leaf watches theirs, or says
- * it changed, their still fetched fresh. A batch for a room no longer watched (told before Leaf's word
- * that it watches another) is nobody's. `ownDid` hears your own yard's batches (`hearDid`).
+ * (`stills/watched.ts`): their batches, Leaf's word that it watches theirs, and that it changed, each
+ * taken or let go as the watch's state has it (`MOVES`). A batch for a room no longer watched (told
+ * before Leaf's word that it watches another) is nobody's. `ownDid` hears your own yard's batches (`hearDid`).
  */
 export const watchEars = (
   own: string,
@@ -482,17 +482,17 @@ export const watchEars = (
 ): Pick<CountryEars, "did" | "changed" | "watching"> => ({
   did: (rev, did, answer, ids, room) => {
     const w = walkedIn.now;
-    if (w?.heard && room === w.room) w.did(rev, did, answer, performance.now());
+    if (w && room === w.room) w.did(rev, did, answer, performance.now());
     else if (room === own) ownDid(rev, did, answer, ids);
   },
   changed: (_rev, room) => {
     const w = walkedIn.now;
-    if (w?.heard && room === w.room) w.lost();
+    if (w && room === w.room) w.unlike(performance.now());
     else if (room === own) giveWay();
   },
   watching: (room) => {
     const w = walkedIn.now;
-    if (w && room === w.room) w.begun();
+    if (w && room === w.room) w.word(performance.now());
     else if (room === own) giveWay();
   },
 });

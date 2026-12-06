@@ -28,7 +28,7 @@ import type { Offered } from "../home/here.ts";
 import { toCountry } from "../origin.ts";
 import { yardSfx } from "../sound.ts";
 import { S } from "../state.ts";
-import { walkedIn } from "../stills/watched.ts";
+import { walkedIn, type Watched } from "../stills/watched.ts";
 import { setTool } from "../tools.ts";
 import { $, button, pic, shows } from "./parts.ts";
 
@@ -60,14 +60,23 @@ export function siteWords(whose: Whose | null, me: string, inside = false): stri
   return on ? yard.charAt(0).toUpperCase() + yard.slice(1) : `Beside ${yard}`;
 }
 
-/** Where you are, in words: the town's country, and whose site you are on or beside, or Guild Town's gate (null for none). */
+/**
+ * Where you are, in words: the town's country, and whose site you are on or beside, or Guild Town's
+ * gate (null for none). Inside a neighbour's yard whose watch gave up (`stills/watched.ts`), "Not
+ * live" in the town's place: what you see of it runs by the rules alone.
+ */
 export function whereWords(o: Out): { town: string; site: string | null } {
   const gate = townGate(o.region);
   if (gate !== null && atTownGate(gate, o.abroad.place)) return { town: CAPITAL, site: TOWN_GATE };
-  const town = nearCapital(o) ? CAPITAL : "The country";
   const whose = whoseAt(o.region, o.claims(), o.abroad.place);
-  return { town, site: siteWords(whose, o.who, walkedIn.now?.site === whose?.claim.site) };
+  const w = walkedIn.now;
+  const town = notLive(w, whose?.claim.site) ?? (nearCapital(o) ? CAPITAL : "The country");
+  return { town, site: siteWords(whose, o.who, w !== null && w.site === whose?.claim.site) };
 }
+
+/** "Not live" on the site of a watch that gave up (`watch`, the yard you walked into; `site`, the one you are on); null for any other. */
+export const notLive = (watch: Pick<Watched, "site" | "state"> | null, site: number | undefined): string | null =>
+  watch !== null && watch.site === site && watch.state === "failed" ? "Not live" : null;
 
 /** How the trap is, in words: what its button does, and how it is going (null where nothing is to say). */
 export function trapWords(o: Out): { button: string; busy: boolean; state: string | null } {

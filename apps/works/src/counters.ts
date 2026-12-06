@@ -2,10 +2,12 @@
  * The page's own counts, a tick at a time, of what the rules keep nothing of: each grower's last
  * minute (`grown.ts`) and each launch pad's (`pads.ts`). The copy is run on a tick at a time only
  * while some count wants it (`counting`); each is begun before a tick, noted after it, read again
- * after a command, and carried over to Leaf's yard read afresh, in the same order.
+ * after a command, and carried over to Leaf's yard read afresh, in the same order. Each is kept by its
+ * yard, as are the launches they show (`fx.ts`): a neighbour's yard ticked beside yours touches none.
  */
 import type { Yard } from "@sequoia-leaf/factory";
 
+import { keepLaunches } from "./fx.ts";
 import * as grown from "./grown.ts";
 import * as pads from "./pads.ts";
 
@@ -34,4 +36,5 @@ export function commanded(y: Yard): void {
 export function keepCounts(from: Yard, into: Yard): void {
   grown.keepCounts(from, into);
   pads.keepCounts(from, into);
+  keepLaunches(from, into);
 }

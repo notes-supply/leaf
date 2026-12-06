@@ -77,7 +77,7 @@ export function tell(
 
 /**
  * Does to a copy what Leaf told was done, each command as the copy reaches its tick (`commanded` is
- * told after each), and at the tick of each batch's answer holds the copy to Leaf's check and hears
+ * told after each; the copy run on by `runTo`: the page's own yard's counting, `runOn`, or the rules alone), and at the tick of each batch's answer holds the copy to Leaf's check and hears
  * the orders Leaf hung. False when the copy is not Leaf's yard: told after it had passed the tick
  * (from then on it is held further behind), a command it refuses, or a check that differs. Null when
  * the frame's time (`until`) ran out first, between whole ticks or commands: the rest is done in the
@@ -89,13 +89,14 @@ export function followTo(
   to: number,
   until: number,
   commanded: (w: Yard) => void = () => {},
+  runTo: (w: Yard, tick: number, until: number) => boolean = runOn,
 ): boolean | null {
   for (let batch = f.told[0]; batch !== undefined; batch = f.told[0]) {
     for (let c = batch.acts[batch.done]; c !== undefined; c = batch.acts[batch.done]) {
       if (c.tick > to) return true;
       if (c.tick < w.tick) return late(f, w.tick - c.tick);
       // Run on to it a tick at a time where there are growers or pads, so their counts miss none (`runOn`).
-      if (!runOn(w, c.tick, until)) return null;
+      if (!runTo(w, c.tick, until)) return null;
       f.upTo = batch.rev;
       if ("refused" in play(w, c)) return unlike(f);
       commanded(w);
@@ -105,7 +106,7 @@ export function followTo(
     const { after } = batch;
     if (after.tick > to) return true;
     if (after.tick < w.tick) return late(f, w.tick - after.tick);
-    if (!runOn(w, after.tick, until)) return null;
+    if (!runTo(w, after.tick, until)) return null;
     f.told.shift();
     f.counts.batches++;
     if (check(w) !== after.check || !hear(w, after.hung)) return unlike(f);
