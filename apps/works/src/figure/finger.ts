@@ -51,12 +51,15 @@ export class Finger {
 
   /** The finger is now at `x`, `y`, at the moment `t`. */
   move(x: number, y: number, t = this.#t): void {
-    this.#at = { x, y };
     if (!this.#moved) {
-      // Not yet a drag: where it went down settles after it, as a resting thumb drifts.
+      // Not yet a drag: where it went down settles after it, as a resting thumb drifts. Since it was last
+      // told, the finger rested where it was then (a rest leaves the point already there); what it moved
+      // since is all its own, and is a drag if it is a tap's length.
       const k = 1 - Math.exp(-Math.max(0, t - this.#t) / 1000 / FINGER.settle);
-      this.#from = { x: this.#from.x + (x - this.#from.x) * k, y: this.#from.y + (y - this.#from.y) * k };
+      const was = this.#at;
+      this.#from = { x: this.#from.x + (was.x - this.#from.x) * k, y: this.#from.y + (was.y - this.#from.y) * k };
     }
+    this.#at = { x, y };
     this.#t = t;
     let [dx, dy] = [x - this.#from.x, y - this.#from.y];
     let d = Math.hypot(dx, dy);

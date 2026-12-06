@@ -105,6 +105,31 @@ describe("a finger that steers", () => {
     expect(trapByKey.x).toBeGreaterThan(700);
   });
 
+  test("a thumb that rested a second and is then told 32 pixels on in one event steers that way", () => {
+    const f = new Finger(0, 0, 0);
+    f.move(32, 0, 1000);
+    expect([f.moved, f.held]).toEqual([true, { dx: 1, dy: 0 }]);
+  });
+
+  test("a thumb that rested a second and then pushed 32 pixels over 200 ms steers, told once at the end or a move every 8 ms", () => {
+    const once = new Finger(0, 0, 0);
+    once.move(32, 0, 1200);
+    expect(once.held).toEqual({ dx: 1, dy: 0 });
+    const often = new Finger(0, 0, 0);
+    for (let k = 1; k <= 25; k++) often.move((32 * k) / 25, 0, 1000 + k * 8);
+    expect(often.held).toEqual({ dx: 1, dy: 0 });
+  });
+
+  test("a thumb that rested, pushed and then holds still for two seconds keeps steering, told nothing more or told it stands", () => {
+    const quiet = new Finger(0, 0, 0);
+    quiet.move(32, 0, 1000);
+    expect(quiet.held).toEqual({ dx: 1, dy: 0 });
+    const told = new Finger(0, 0, 0);
+    told.move(32, 0, 1000);
+    for (let t = 1100; t <= 3000; t += 100) told.move(32, 0, t);
+    expect(told.held).toEqual({ dx: 1, dy: 0 });
+  });
+
   test("a thumb resting and creeping two pixels a second for ten seconds is never a drag; a push from where it rests is", () => {
     const f = new Finger(100, 300, 0);
     for (let t = 16; t <= 10_000; t += 16) f.move(100 + t * 0.002, 300, t);
