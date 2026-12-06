@@ -1,0 +1,265 @@
+/**
+ * The pony trap's pictures: a sturdy chestnut pony between the shafts of a small timber cart on two
+ * iron-rimmed wheels, a bench for two, a canvas pack behind, and a lantern on a pole at the front
+ * corner. Outworks' trap (`apps/page/src/art/vehicles.ts` at `eff89a0`), pixel for pixel, drawn as
+ * the Works draws: its palette, its dark edge (`spr`).
+ *
+ * It is drawn four ways (the kit's figure's ways: down, left, right, up), at three moments (at rest,
+ * and the two halves of a trot), in two layers: `under` whoever sits in it and `over` them; its
+ * driver is the player's own figure, sitting, drawn between. Its spot is on the ground under its
+ * middle. By the way it faces it says where its seats are and where its lantern hangs.
+ */
+import { BARK, CREAM, EARTH, GOLD, PAPER } from "@sequoia-leaf/kit/palette.ts";
+import { flipped, R } from "@sequoia-leaf/kit/pix.ts";
+import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
+
+import { IRON, spr, type Sprite } from "./pal.ts";
+
+/** Moments of its going: at rest, and the two halves of a trot. */
+export const TURNS = 3;
+/** Pixels rolled between one moment and the next, and the most moments a second (legs that changed every few pixels would flicker at speed). */
+export const ROLL = 5;
+export const TURNS_A_SECOND = 9;
+
+/** The pony's coat, darkest first, and its mane and tail. */
+const COAT = [EARTH[1], PAPER[0], PAPER[1]] as const;
+const MANE = BARK[0];
+
+/** A spoked timber wheel with an iron rim, from the side. */
+function cartWheel(g: Ctx, cx: number, cy: number, turned: boolean): void {
+  for (let y = -5; y <= 5; y++)
+    for (let x = -5; x <= 5; x++) {
+      const far = x * x + y * y;
+      if (far > 27) continue;
+      const spoke = turned ? Math.abs(x) === Math.abs(y) : x === 0 || y === 0;
+      if (far >= 17) R(g, cx + x, cy + y, 1, 1, IRON[1]);
+      else if (spoke || far <= 1) R(g, cx + x, cy + y, 1, 1, BARK[4]);
+    }
+  R(g, cx, cy, 1, 1, IRON[3]);
+}
+
+/** One of the pony's legs from the side: straight at rest, reaching forward with its hoof up, or stretched back. */
+function leg(g: Ctx, x: number, y: number, how: -1 | 0 | 1, far: boolean): void {
+  const c = far ? COAT[0] : COAT[1];
+  if (how === 0) {
+    R(g, x, y, 2, 5, c);
+    R(g, x, y + 5, 2, 1, IRON[0]);
+  } else if (how === 1) {
+    R(g, x, y, 2, 2, c);
+    R(g, x + 1, y + 2, 2, 2, c);
+    R(g, x + 2, y + 4, 2, 1, IRON[0]);
+  } else {
+    R(g, x, y, 2, 2, c);
+    R(g, x - 1, y + 2, 2, 2, c);
+    R(g, x - 2, y + 4, 2, 2, c);
+    R(g, x - 3, y + 5, 2, 1, IRON[0]);
+  }
+}
+
+/** How a pony's two pairs of legs stand at each moment. */
+const TROT: readonly (readonly [-1 | 0 | 1, -1 | 0 | 1])[] = [
+  [0, 0],
+  [1, -1],
+  [-1, 1],
+];
+
+/** The pony from its right side: its hooves on row 22 from `oy`. Going, its legs trot, it rises a pixel each stride, and its mane and tail swing. */
+function ponySide(g: Ctx, ox: number, oy: number, moment: number): void {
+  const sway = moment === 1 ? 1 : 0;
+  const up = moment === 0 ? 0 : 1;
+  const y = oy + 11 - up;
+  const [a, b] = TROT[moment] ?? [0, 0];
+  leg(g, ox + 23, y + 6 + up, b, true);
+  leg(g, ox + 29, y + 6 + up, a, true);
+  R(g, ox + 20 - sway, y + 1, 1, 6, MANE);
+  R(g, ox + 21, y, 10, 6, COAT[2]);
+  R(g, ox + 21, y + 5, 10, 1, COAT[1]);
+  R(g, ox + 25, y, 1, 6, BARK[2]);
+  leg(g, ox + 21, y + 6 + up, a, false);
+  leg(g, ox + 27, y + 6 + up, b, false);
+  R(g, ox + 29, y - 3, 3, 5, COAT[2]);
+  R(g, ox + 31, y - 5, 4, 4, COAT[2]);
+  R(g, ox + 34, y - 3, 2, 2, PAPER[2]);
+  R(g, ox + 31, y - 6, 1, 1, COAT[1]);
+  R(g, ox + 33, y - 4, 1, 1, IRON[0]);
+  R(g, ox + 28 - sway, y - 4, 3, 2, MANE);
+  R(g, ox + 28, y - 2, 2, 3, MANE);
+  R(g, ox + 28, y + 1, 1, 5, IRON[1]);
+}
+
+/** The pony coming, from the front: its legs, its chest in its collar, its head with a blaze, its ears; hooves on row 27 from `oy`. */
+function ponyFront(g: Ctx, ox: number, oy: number, moment: number): void {
+  const sway = moment === 1 ? 1 : 0;
+  const up = moment === 0 ? 0 : 1;
+  R(g, ox + 9, oy + 22, 2, moment === 1 ? 3 : 5, COAT[1]);
+  R(g, ox + 13, oy + 22, 2, moment === 2 ? 3 : 5, COAT[1]);
+  R(g, ox + 9, oy + (moment === 1 ? 25 : 27), 2, 1, IRON[0]);
+  R(g, ox + 13, oy + (moment === 2 ? 25 : 27), 2, 1, IRON[0]);
+  const y = oy + 15 - up;
+  R(g, ox + 7, y + 1, 10, 7, COAT[2]);
+  R(g, ox + 7, y + 7, 10, 1, COAT[1]);
+  R(g, ox + 8, y + 1, 1, 7, IRON[1]);
+  R(g, ox + 15, y + 1, 1, 7, IRON[1]);
+  R(g, ox + 9, y - 4, 6, 8, COAT[2]);
+  R(g, ox + 11, y - 3, 2, 5, CREAM);
+  R(g, ox + 10, y + 2, 4, 2, PAPER[2]);
+  R(g, ox + 9, y - 5, 1, 1, COAT[1]);
+  R(g, ox + 14, y - 5, 1, 1, COAT[1]);
+  R(g, ox + 10, y - 2, 1, 1, IRON[0]);
+  R(g, ox + 13, y - 2, 1, 1, IRON[0]);
+  R(g, ox + 11 - sway, y - 5, 3, 2, MANE);
+}
+
+/** The pony going away: its ears, its head and its swinging mane, a narrow neck, and its round rump with its tail down the middle. */
+function ponyBack(g: Ctx, ox: number, oy: number, moment: number): void {
+  const sway = moment === 1 ? 1 : 0;
+  for (const x of [9, 14]) R(g, ox + x, oy, 1, 2, COAT[1]);
+  R(g, ox + 9, oy + 1, 6, 3, COAT[2]);
+  R(g, ox + 10, oy + 4, 4, 2, COAT[1]);
+  R(g, ox + 11 + sway, oy, 2, 5, MANE);
+  R(g, ox + 8, oy + 6, 8, 6, COAT[1]);
+  R(g, ox + 9, oy + 5, 6, 1, COAT[2]);
+  for (const x of [8, 15]) R(g, ox + x, oy + 7, 1, 5, COAT[0]);
+  R(g, ox + 11 - sway, oy + 6, 2, 6, MANE);
+}
+
+/** A lantern hung from the arm of a pole whose top is at (x, y): it swings `sway` pixels toward the side its arm is on (`side`: 1 for the right). */
+function lantern(g: Ctx, x: number, y: number, tall: number, side: 1 | -1, sway: number): void {
+  R(g, x, y, 1, tall, BARK[2]);
+  R(g, side === 1 ? x : x - 2, y, 3, 1, IRON[2]);
+  const at = side === 1 ? x + 2 + sway : x - 2 - sway;
+  R(g, at, y + 1, 2, 3, GOLD[2]);
+  R(g, at, y + 2, 1, 1, CREAM);
+}
+
+/** A cart's wheel edge on: a tall timber block, iron at its top and its foot, whose spokes move with the turn. */
+function wheelEnd(g: Ctx, x: number, y: number, turned: boolean): void {
+  R(g, x, y, 3, 13, BARK[2]);
+  R(g, x, y, 3, 1, IRON[1]);
+  R(g, x, y + 12, 3, 1, IRON[1]);
+  for (let at = y + (turned ? 2 : 3); at < y + 12; at += 3) R(g, x, at, 3, 1, BARK[4]);
+}
+
+/** Two layers of one size with one spot, under the sitters and over them. */
+interface Layers {
+  readonly under: Sprite;
+  readonly over: Sprite;
+}
+function layered(w: number, h: number, draw: (under: Ctx, over: Ctx) => void): Layers {
+  const [u, o] = [makeCanvas(w, h), makeCanvas(w, h)];
+  draw(u.g, o.g);
+  return { under: spr(u.c, w / 2, h), over: spr(o.c, w / 2, h) };
+}
+
+/** The trap from its right side: the bench's back and the lantern's pole behind the sitters; the cart's planks, the pack, the shaft, a wheel and the pony before them. */
+function trapSide(moment: number): Layers {
+  const sway = moment === 1 ? 1 : 0;
+  return layered(38, 24, (u, o) => {
+    R(u, 3, 7, 2, 5, BARK[2]);
+    lantern(u, 16, 1, 11, 1, sway);
+    R(u, 18 + sway, 5, 2, 1, IRON[1]);
+    R(o, 3, 11, 13, 5, BARK[3]);
+    R(o, 3, 11, 13, 1, BARK[4]);
+    R(o, 3, 15, 13, 1, BARK[1]);
+    R(o, 12, 16, 5, 3, BARK[0]);
+    for (const x of [6, 9, 12]) R(o, x, 12, 1, 3, BARK[1]);
+    R(o, 0, 8, 3, 5, PAPER[0]);
+    R(o, 0, 8, 3, 1, PAPER[1]);
+    R(o, 1, 8, 1, 5, BARK[2]);
+    R(o, 16, 14, 12, 1, BARK[2]);
+    cartWheel(o, 9, 18, moment === 1);
+    ponySide(o, 0, 0, moment);
+  });
+}
+
+/** The trap coming: the bench's back behind the sitters; the front board between the wheels, the lantern and the pony before them. */
+function trapFront(moment: number): Layers {
+  const sway = moment === 1 ? 1 : 0;
+  return layered(24, 28, (u, o) => {
+    R(u, 5, 7, 14, 4, BARK[2]);
+    R(u, 5, 7, 14, 1, BARK[3]);
+    for (const x of [0, 21]) wheelEnd(o, x, 13, moment === 1);
+    R(o, 4, 12, 16, 7, BARK[3]);
+    R(o, 4, 12, 16, 1, BARK[4]);
+    R(o, 4, 18, 16, 2, BARK[0]);
+    for (const x of [8, 12, 16]) R(o, x, 13, 1, 5, BARK[1]);
+    lantern(o, 20, 2, 11, -1, sway);
+    ponyFront(o, 0, 0, moment);
+  });
+}
+
+/** The trap going away: the pony and the lantern beyond the sitters; the bench's back, the back board with its pack and the wheels before them. */
+function trapBack(moment: number): Layers {
+  const sway = moment === 1 ? 1 : 0;
+  return layered(24, 26, (u, o) => {
+    ponyBack(u, 0, 0, moment);
+    lantern(u, 20, 0, 12, -1, sway);
+    R(o, 5, 8, 14, 3, BARK[2]);
+    R(o, 5, 8, 14, 1, BARK[3]);
+    for (const x of [0, 21]) wheelEnd(o, x, 12, moment === 1);
+    R(o, 4, 11, 16, 7, BARK[3]);
+    R(o, 4, 11, 16, 1, BARK[4]);
+    R(o, 4, 17, 16, 1, BARK[1]);
+    R(o, 4, 18, 16, 2, BARK[0]);
+    for (const x of [6, 18]) R(o, x, 12, 1, 5, BARK[1]);
+    R(o, 8, 12, 8, 5, PAPER[0]);
+    R(o, 8, 12, 8, 1, PAPER[1]);
+    R(o, 10, 12, 1, 5, BARK[2]);
+    R(o, 13, 12, 1, 5, BARK[2]);
+  });
+}
+
+const mirror = (s: Sprite): Sprite => ({ c: flipped(s.c), ax: s.c.width - s.ax, ay: s.ay });
+
+/** So far across from its spot and so far up, by the way it faces (down, left, right, up). */
+type Spot = readonly [across: number, up: number];
+
+/** The trap's pictures: each way (the kit's `Dir`), each moment, its two layers; its seats, the driver's first; and its lantern. */
+export interface TrapLook {
+  readonly frames: readonly (readonly Layers[])[];
+  readonly seats: readonly (readonly Spot[])[];
+  readonly lamp: readonly Spot[];
+}
+
+/** Drawn once, the first time it is asked for. */
+const kept: { look: TrapLook | null } = { look: null };
+
+/** The trap's pictures (above). Seats and the lantern are Outworks', the left side the right turned over. */
+export function trapLook(): TrapLook {
+  kept.look ??= {
+    frames: [
+      [0, 1, 2].map(trapFront),
+      [0, 1, 2].map((m) => {
+        const side = trapSide(m);
+        return { under: mirror(side.under), over: mirror(side.over) };
+      }),
+      [0, 1, 2].map(trapSide),
+      [0, 1, 2].map(trapBack),
+    ],
+    seats: [
+      [
+        [-4, 9],
+        [4, 9],
+      ],
+      [
+        [8, 6],
+        [11, 8],
+      ],
+      [
+        [-8, 6],
+        [-11, 8],
+      ],
+      [
+        [4, 8],
+        [-4, 8],
+      ],
+    ],
+    lamp: [
+      [7, 24],
+      [0, 20],
+      [0, 20],
+      [7, 23],
+    ],
+  };
+  return kept.look;
+}

@@ -431,7 +431,8 @@ welcome's roster, then `met` and `parted`), where (`sample(id)`, with how they g
 trap, as `joinLive` samples any room), what they do (`act`), and the marks (`marks()`, put, changed
 and gone). The player is heard by nobody until the page says where they are, `move(step, mode,
 jumped)`, in whole sixteenths of an art pixel from the country's corner; a change of mode alone is
-sent too. Everything it knows starts again at each welcome. No page uses it yet.
+sent too. Everything it knows starts again at each welcome. Only the Works' country review page uses
+it yet (`apps/works/review/country.ts`).
 
 Once a connection has let go for good, `letGoCard(why, again)` puts the
 kit's card for it over the page, which plays on beneath: "Playing somewhere

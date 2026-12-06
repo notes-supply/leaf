@@ -155,7 +155,7 @@ export function shadeOf(up: boolean): HTMLCanvasElement {
 
 /** The ring where you are walking to, at each of its sizes, a pixel at a time round it. */
 const rings = new Map<number, HTMLCanvasElement>();
-function ringOf(r: number): HTMLCanvasElement {
+export function ringOf(r: number): HTMLCanvasElement {
   let c = rings.get(r);
   if (!c) {
     const size = r * 2 + 3;

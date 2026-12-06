@@ -127,6 +127,8 @@ interface Going {
   readonly whole: boolean;
   /** Whether it is far enough to run. */
   readonly runs: boolean;
+  /** The stops after `to`, each walked to in turn once it is reached (`goAlong`): none for a place alone. */
+  readonly beyond: readonly Place[];
 }
 
 const length = (from: Place, points: readonly Place[]): number => {
@@ -213,8 +215,33 @@ export class Character extends Figure {
     const way = findWay(solid, this, { x, y }, most);
     const runs = length(this, way.points) > GAIT.runFar;
     this.#lost = 0;
-    this.#going = way.points.length === 0 ? null : { points: way.points, to: { x, y }, whole: way.whole, runs };
+    this.#going =
+      way.points.length === 0 ? null : { points: way.points, to: { x, y }, whole: way.whole, runs, beyond: [] };
     return this.#going !== null;
+  }
+
+  /**
+   * Sets off along stops, each walked to in turn round whatever is solid, the way to each looked for
+   * as it is reached (no more than `most` squares a search): the way by lanes and roads. A stop there
+   * is no way to is passed over. It runs all but the end of a long way. Gives back whether there is
+   * anywhere to go.
+   */
+  goAlong(solid: Solid, stops: readonly Place[], most: number): boolean {
+    this.#most = most;
+    this.#lost = 0;
+    this.#going = this.#onward(solid, stops, length(this, stops) > GAIT.runFar);
+    return this.#going !== null;
+  }
+
+  /** The way to the first of the stops there is a way to, the rest after it; null where there is a way to none. */
+  #onward(solid: Solid, stops: readonly Place[], runs: boolean): Going | null {
+    for (let k = 0; k < stops.length; k++) {
+      const to = stops[k];
+      if (to === undefined) continue;
+      const way = findWay(solid, this, to, this.#most);
+      if (way.points.length > 0) return { points: way.points, to, whole: way.whole, runs, beyond: stops.slice(k + 1) };
+    }
+    return null;
   }
 
   /** It stops where it is going, by the keys or along a way: the yard is put away behind a menu. A run is pulled up as ever. */
@@ -223,12 +250,18 @@ export class Character extends Figure {
     this.#going = null;
   }
 
-  /** Whether it is walking to a place, and the place its way ends at. */
+  /** Whether the way it walks leads all the way to where it was sent (not as near as a search came). */
+  get whole(): boolean {
+    return this.#going?.whole ?? false;
+  }
+
+  /** Whether it is walking to a place, and the place its way ends at (the last of its stops). */
   get going(): boolean {
     return this.#going !== null;
   }
   get bound(): Place | null {
-    return this.#going?.points.at(-1) ?? null;
+    const going = this.#going;
+    return going === null ? null : (going.beyond.at(-1) ?? going.points.at(-1) ?? null);
   }
 
   /** It is put somewhere: it stands there. */
@@ -306,9 +339,11 @@ export class Character extends Figure {
     const [x, y] = [this.x, this.y];
     const next = findWay(solid, this, going.to, this.#most);
     const end = next.points.at(-1);
-    // A way that gets no nearer is the end of it.
+    // A way that gets no nearer is the end of it: of this stop, where the way goes on to others.
     const nearer = end !== undefined && Math.hypot(end.x - x, end.y - y) > 4;
-    this.#going = nearer ? { ...going, points: next.points, whole: next.whole } : null;
+    this.#going = nearer
+      ? { ...going, points: next.points, whole: next.whole }
+      : this.#onward(solid, going.beyond, going.runs);
   }
 
   /**
@@ -318,7 +353,7 @@ export class Character extends Figure {
    * looked for again, and after a few frames of nowhere it gives the way up, never stands going.
    */
   #byWay(solid: Solid, going: Going, dt: number): number {
-    const left = length(this, going.points);
+    const left = length(this, going.points) + length(going.to, going.beyond);
     let far = this.#pace(going.runs && left > GAIT.arriveWalking ? RUN : WALK, dt);
     const [x, y] = [this.x, this.y];
     while (far > 0) {
@@ -350,9 +385,9 @@ export class Character extends Figure {
     if (!across && Math.abs(sy) > 0.01) this.#to(solid, this.x, this.y + sy);
   }
 
-  /** The last point of a way is reached: it is there, or, where the way led only part of the way, it looks again from here. */
+  /** The last point of a way is reached: it is there, and goes on to the next stop if any; where the way led only part of the way, it looks again from here. */
   #arrived(solid: Solid, going: Going): void {
-    if (going.whole) this.#going = null;
+    if (going.whole) this.#going = this.#onward(solid, going.beyond, going.runs);
     else this.#again(solid);
   }
 

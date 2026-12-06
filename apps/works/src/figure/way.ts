@@ -11,6 +11,11 @@
  * the place cannot be reached within that (it is walled in), the way leads to the square nearest it
  * that the search came to, and the walker looks again from there. Told every square of the land, it
  * finds a way wherever there is one, and where there is none it leads as near as anyone can get.
+ *
+ * A search names its squares from the square it starts on, as Outworks does (`1 << 18` a row): a
+ * square's name is its place from there, so places west of or above the page's corner (the country
+ * round a yard) and places across the whole country (65,536 tiles, 131,072 squares) name each
+ * square once.
  */
 import { blocked, FOOT, freed, type Place, type Solid, SQUARE, standOn, TILE_PX, unsound } from "@sequoia-leaf/factory";
 
@@ -35,8 +40,10 @@ const STEPS = [
   [-1, -1],
 ] as const;
 
-const SPAN = 65536;
-const keyOf = (cx: number, cy: number): number => cy * SPAN + cx;
+/** Squares in a row of a search's names: any two squares of the country are told apart from wherever a search starts. */
+const SPAN = 1 << 18;
+/** A search's own square is named as if it stood this far into a row and down the rows. */
+const HALF = SPAN / 2;
 
 /** One search: the squares it has looked at, and those waiting, the most promising first. */
 class Search {
@@ -49,9 +56,26 @@ class Search {
   /** The waiting squares as a heap of pairs: what the whole way through each would cost at best, and its key. */
   readonly #heap: number[] = [];
   readonly #solid: Solid;
+  /** The square named first in its row and first of the rows. */
+  readonly #x0: number;
+  readonly #y0: number;
 
-  constructor(solid: Solid) {
+  /** A search from the square at `sx`, `sy`. */
+  constructor(solid: Solid, sx: number, sy: number) {
     this.#solid = solid;
+    this.#x0 = sx - HALF;
+    this.#y0 = sy - HALF;
+  }
+
+  /** A square's name, and the square a name is. */
+  key(cx: number, cy: number): number {
+    return (cy - this.#y0) * SPAN + (cx - this.#x0);
+  }
+  xOf(key: number): number {
+    return (key % SPAN) + this.#x0;
+  }
+  yOf(key: number): number {
+    return Math.floor(key / SPAN) + this.#y0;
   }
 
   /** Whether a figure's feet fit half way between two squares next to each other. */
@@ -62,7 +86,7 @@ class Search {
 
   /** Whether a figure's feet fit on a square. */
   open(cx: number, cy: number): boolean {
-    const key = keyOf(cx, cy);
+    const key = this.key(cx, cy);
     let is = this.#open.get(key);
     if (is === undefined) {
       const at = standOn(cx, cy);
@@ -120,11 +144,11 @@ function apart(ax: number, ay: number, bx: number, by: number): number {
 
 /** Looks at the squares round one: each it is cheaper to reach by way of it waits to be looked at. */
 function spread(q: Search, cur: number, tx: number, ty: number): void {
-  const [cx, cy] = [cur % SPAN, Math.floor(cur / SPAN)];
+  const [cx, cy] = [q.xOf(cur), q.yOf(cur)];
   const had = q.cost.get(cur) ?? 0;
   for (const [dx, dy] of STEPS) {
     const [nx, ny] = [cx + dx, cy + dy];
-    const key = keyOf(nx, ny);
+    const key = q.key(nx, ny);
     if (q.done.has(key) || !q.open(nx, ny)) continue;
     // A diagonal is walked only where both squares beside it are open: no corner is cut.
     const diagonal = dx !== 0 && dy !== 0;
@@ -177,8 +201,8 @@ export function findWay(solid: Solid, from: Place, to: Place, most = WAY_MOST): 
   const start = freed(solid, from.x, from.y);
   const [sx, sy] = [Math.floor(start.x / SQUARE), Math.floor(start.y / SQUARE)];
   const [tx, ty] = [Math.floor(goal.x / SQUARE), Math.floor(goal.y / SQUARE)];
-  const q = new Search(solid);
-  const [first, target] = [keyOf(sx, sy), keyOf(tx, ty)];
+  const q = new Search(solid, sx, sy);
+  const [first, target] = [q.key(sx, sy), q.key(tx, ty)];
   q.cost.set(first, 0);
   q.push(apart(sx, sy, tx, ty), first);
   let nearest = first;
@@ -195,7 +219,7 @@ export function findWay(solid: Solid, from: Place, to: Place, most = WAY_MOST): 
       found = true;
       break;
     }
-    const far = apart(cur % SPAN, Math.floor(cur / SPAN), tx, ty);
+    const far = apart(q.xOf(cur), q.yOf(cur), tx, ty);
     if (far < nearestFar) [nearest, nearestFar] = [cur, far];
     spread(q, cur, tx, ty);
   }
@@ -203,7 +227,7 @@ export function findWay(solid: Solid, from: Place, to: Place, most = WAY_MOST): 
   if (end === first && !found) return { points: [], whole: false };
   const squares: Place[] = [];
   for (let key: number | undefined = end; key !== undefined; key = q.from.get(key))
-    squares.push(standOn(key % SPAN, Math.floor(key / SPAN)));
+    squares.push(standOn(q.xOf(key), q.yOf(key)));
   squares.reverse();
   squares[0] = { x: from.x, y: from.y };
   if (found) squares.push(goal);
