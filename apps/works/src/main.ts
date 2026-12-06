@@ -58,7 +58,7 @@ import { initInput, inputHooks, pointInFrame, stepInput } from "./input.ts";
 import { firstGround } from "./opening.ts";
 import { openPicture, picture, stage } from "./picture.ts";
 import { stepClearing } from "./plots.ts";
-import { drawWords, drawYard, lap, spent, wipe } from "./scene.ts";
+import { drawYard, lap, spent, wipe } from "./scene.ts";
 import { murmur, yardSfx } from "./sound.ts";
 import { builds, S } from "./state.ts";
 import { aTurn, inSteps } from "./steps.ts";
@@ -75,6 +75,7 @@ import { $ } from "./ui/parts.ts";
 import { startSettings } from "./ui/settings.ts";
 import { viewHooks } from "./ui/views.ts";
 import { rememberView } from "./view-choice.ts";
+import { drawWords } from "./words.ts";
 import { gate, keepScreen, leadAt, leaveRoom, onRefused, openYard, runYard, screen } from "./yard.ts";
 
 /** What the page says where no Leaf answers: the yard is the guild's server's. */
