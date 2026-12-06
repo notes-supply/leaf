@@ -137,6 +137,17 @@ export const outHandles = {
       .filter((q) => q.line.kind === kind)
       .toSorted((a, b) => a.far - b.far)[0];
     return n === undefined ? null : { x: n.x, y: n.y, ux: n.ux, uy: n.uy };
+  /** The plan's home sites within `r` tiles of where you stand, nearest first: each one's id and box, in tiles of the country. */
+  sitesNear: (r: number) => {
+    const o = out();
+    if (o === null) return [];
+    const c = toCountry(o.place.x, o.place.y);
+    const [tx, ty] = [Math.floor(c.x / 16), Math.floor(c.y / 16)];
+    return o.region.layout
+      .sitesIn(tx - r, ty - r, tx + r, ty + r)
+      .filter((p) => p.kind === "home")
+      .map((p) => ({ n: p.n, x: p.x, y: p.y, w: p.w, h: p.h, far: Math.hypot(p.x + p.w / 2 - tx, p.y + p.h / 2 - ty) }))
+      .toSorted((a, b) => a.far - b.far);
   },
   /** The neighbours' yards drawn as stills (`stills/`): each one's corner and depot door on the page, its size in tiles, and whether its land's art has come. */
   stills: () =>
