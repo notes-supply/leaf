@@ -4,6 +4,7 @@
  * is the one list of them, and the one place a kind is made whole (`RULES`): what its module leaves
  * out of how it plays, it does not do.
  */
+import { airworks } from "./airworks.ts";
 import { assembler } from "./assembler.ts";
 import { belt } from "./belt.ts";
 import { bench } from "./bench.ts";
@@ -13,6 +14,7 @@ import { charger } from "./charger.ts";
 import { cracker } from "./cracker.ts";
 import { crate } from "./crate.ts";
 import { depot } from "./depot.ts";
+import { furnace } from "./furnace.ts";
 import { gatherer } from "./gatherer.ts";
 import { grower } from "./grower.ts";
 import { joiner } from "./joiner.ts";
@@ -56,6 +58,8 @@ export const KIND_DEFS = [
   grower,
   charger,
   launchpad,
+  airworks,
+  furnace,
 ] as const satisfies readonly KindDef[];
 export type KindName = (typeof KIND_DEFS)[number]["name"];
 
