@@ -18,6 +18,15 @@ import type { YardGround } from "../ground-source.ts";
 
 // The picture's canvas is made as its module loads: the stand-in card first, then the scene.
 const card = new FakeCard();
+/**
+ * The floor asks the window's width as it is made (a large screen's window is larger): a desktop's,
+ * for this file's test alone, given back after it.
+ */
+function aWindow(): () => void {
+  if (typeof globalThis.window !== "undefined") return () => {};
+  Object.defineProperty(globalThis, "window", { value: { innerWidth: 1440, innerHeight: 900 }, configurable: true });
+  return () => void Reflect.deleteProperty(globalThis, "window");
+}
 const away = standInCanvases(card);
 const { landArt, makeArt } = await import("../art/index.ts");
 const { resetHaze } = await import("../haze.ts");
@@ -25,6 +34,8 @@ const { openPicture, picture } = await import("../picture.ts");
 const { drawYard, sizeBuffers } = await import("../scene.ts");
 const { IDLE } = await import("../hand.ts");
 const { S } = await import("../state.ts");
+const { leave } = await import("../figure/you.ts");
+const { bits, floaters, rings } = await import("../fx.ts");
 const { atOnce } = await import("../steps.ts");
 const { showStills } = await import("./drawn.ts");
 afterAll(() => {
@@ -105,56 +116,75 @@ const GAP = 640;
 const AT = W + GAP;
 
 test("two yards in one frame: each drawn as it is drawn alone, with a belt being laid and smog easing", () => {
-  picture.canvas = document.createElement("canvas");
-  expect(
-    openPicture(
-      scope(),
-      {},
-      () => {},
-      () => {},
-      () => {},
-    ),
-  ).toBe(true);
-  S.view = { w: AT + them.land.w * 16, h: Math.max(own.land.h, them.land.h) * 16, z: 1, dpr: 1 };
-  sizeBuffers(S.view.w, S.view.h, 1);
-  const [bx, by] = them.land.depot;
-  // A belt being laid in your yard, which would bend the far mouth of their tunnel, its tile in your yard's numbering.
-  const far = farMouth(them);
-  const run = { legs: [], turns: [{ ...far, dir: 1 as const }], cost: 0, why: null, yard: own, rev: own.rev, coins: 0 };
-  const laying = { is: "beltTaps" as const, from: { x: bx + 3, y: by + 3 }, run, aim: null };
+  const unwindow = aWindow();
+  // The page as this test found it, given back after: its view, camera, yard, hand and clock; and nobody of yours standing about.
+  const was = { view: S.view, cam: S.cam, world: S.world, hand: S.hand, t: S.t };
+  leave();
+  // And no effect of the page's left from before (a ring where something was built, a spark, a word).
+  for (const fx of [rings, bits, floaters]) fx.length = 0;
+  try {
+    picture.canvas = document.createElement("canvas");
+    expect(
+      openPicture(
+        scope(),
+        {},
+        () => {},
+        () => {},
+        () => {},
+      ),
+    ).toBe(true);
+    S.view = { w: AT + them.land.w * 16, h: Math.max(own.land.h, them.land.h) * 16, z: 1, dpr: 1 };
+    sizeBuffers(S.view.w, S.view.h, 1);
+    const [bx, by] = them.land.depot;
+    // A belt being laid in your yard, which would bend the far mouth of their tunnel, its tile in your yard's numbering.
+    const far = farMouth(them);
+    const run = {
+      legs: [],
+      turns: [{ ...far, dir: 1 as const }],
+      cost: 0,
+      why: null,
+      yard: own,
+      rev: own.rev,
+      coins: 0,
+    };
+    const laying = { is: "beltTaps" as const, from: { x: bx + 3, y: by + 3 }, run, aim: null };
 
-  /** Yours, two frames apart, your smog stepping down between: with their still beside, or none. */
-  const mine = (beside: boolean): string[][] => {
+    /** Yours, two frames apart, your smog stepping down between: with their still beside, or none. */
+    const mine = (beside: boolean): string[][] => {
+      resetHaze();
+      showStills(beside ? [{ yard: them, at: { x: AT, y: 0 }, t: 50, art: theirs, tag: "1.000000000005" }] : []);
+      S.world = own;
+      S.hand = laying;
+      own.smog.level[0] = 3_000_000;
+      const first = frame(100, 0, -40, W + 40, 0);
+      own.smog.level[0] = 400_000;
+      own.rev++;
+      return [first, frame(100.5, 0, -40, W + 40, 0)];
+    };
+    // Every picture both yards are drawn with onto the card first, so that none moves on it between frames.
+    mine(true);
+    Object.assign(art, theirArt);
+    showStills([]);
+    S.world = them;
+    frame(50, -AT, 0, 0, 0);
+    Object.assign(art, makeArtOwn);
+    const alone = mine(false);
+    const beside = mine(true);
+    expect(beside[0]).toEqual(alone[0]);
+    expect(beside[1]).toEqual(alone[1]);
+
+    // Theirs, as a still beside yours with the belt being laid, and as their yard drawn alone at its moment.
+    const still = frame(101, 0, AT - 40, AT + them.land.w * 16 + 40, -AT);
     resetHaze();
-    showStills(beside ? [{ yard: them, at: { x: AT, y: 0 }, t: 50, art: theirs, tag: "1.000000000005" }] : []);
-    S.world = own;
-    S.hand = laying;
-    own.smog.level[0] = 3_000_000;
-    const first = frame(100, 0, -40, W + 40, 0);
-    own.smog.level[0] = 400_000;
-    own.rev++;
-    return [first, frame(100.5, 0, -40, W + 40, 0)];
-  };
-  // Every picture both yards are drawn with onto the card first, so that none moves on it between frames.
-  mine(true);
-  Object.assign(art, theirArt);
-  showStills([]);
-  S.world = them;
-  frame(50, -AT, 0, 0, 0);
-  Object.assign(art, makeArtOwn);
-  const alone = mine(false);
-  const beside = mine(true);
-  expect(beside[0]).toEqual(alone[0]);
-  expect(beside[1]).toEqual(alone[1]);
-
-  // Theirs, as a still beside yours with the belt being laid, and as their yard drawn alone at its moment.
-  const still = frame(101, 0, AT - 40, AT + them.land.w * 16 + 40, -AT);
-  resetHaze();
-  showStills([]);
-  S.world = them;
-  S.hand = IDLE;
-  Object.assign(art, theirArt);
-  const runningAlone = frame(50, -AT, AT - 40, AT + them.land.w * 16 + 40, -AT);
-  expect(still.length).toBeGreaterThan(0);
-  expect(still).toEqual(runningAlone);
+    showStills([]);
+    S.world = them;
+    S.hand = IDLE;
+    Object.assign(art, theirArt);
+    const runningAlone = frame(50, -AT, AT - 40, AT + them.land.w * 16 + 40, -AT);
+    expect(still.length).toBeGreaterThan(0);
+    expect(still).toEqual(runningAlone);
+  } finally {
+    Object.assign(S, was);
+    unwindow();
+  }
 });

@@ -137,6 +137,7 @@ export const outHandles = {
       .filter((q) => q.line.kind === kind)
       .toSorted((a, b) => a.far - b.far)[0];
     return n === undefined ? null : { x: n.x, y: n.y, ux: n.ux, uy: n.uy };
+  },
   /** The plan's home sites within `r` tiles of where you stand, nearest first: each one's id and box, in tiles of the country. */
   sitesNear: (r: number) => {
     const o = out();
