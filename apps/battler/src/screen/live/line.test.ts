@@ -6,6 +6,7 @@ import { type Call, command, openSitting } from "@sequoia-leaf/raid/sitting/comm
 import type { Sitting } from "@sequoia-leaf/raid/sitting/sitting.ts";
 import { sittingView } from "@sequoia-leaf/raid/sitting/view.ts";
 
+import { GATHER_MS } from "./follow.ts";
 import { CAROUSEL_EVERY, openLine } from "./line.ts";
 
 const call = (n: number): Call => ({ now: n, seed: 7 + n, player: { id: `leaf-${n}`, name: `M${n}` } });
@@ -81,8 +82,10 @@ test("a stage's deadline is read within 100 ms after it, never before", async ()
   // Leaf's clock, as its answer says, is 200 ms short of the deadline. The read is told against two
   // marks of the test's own, at the deadline and 100 ms after it: timers go off in the order they
   // are due, however late a busy machine runs them, so the order says it and the clock does not.
+  // The read is two timers deep (the line's, then the follower's gather), so the later mark is too:
+  // after a stall both second timers are set from the same moment, and the earlier due goes first.
   held.after(200, () => order.push("the deadline"));
-  held.after(300, () => order.push("100 ms after it"));
+  held.after(300 - GATHER_MS, () => held.after(GATHER_MS, () => order.push("100 ms after it")));
   const line = openLine(held, "s1", "leaf-0", { ...answer(1, opened.sitting), now: new Date(due - 200).toISOString() });
   if (!line) throw new Error("no line");
   await until(() => order.length >= 3, "the read and both marks");
