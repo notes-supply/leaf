@@ -89,9 +89,11 @@ export const DRIVE = {
  * A finger that steers (`finger.ts`), in CSS pixels: past `tap` from where it went down it is a drag,
  * not a tap; the way is from a point that trails it by at most `reach` (so a turn back is a short move
  * of the thumb), and is kept until the finger's own way leaves it by `steady` radians (a hand's tremor
- * changes nothing). Back within `tap` of that point, it lets go, as a key let go.
+ * changes nothing). Back within `tap` of that point, it lets go, as a key let go. Until it is a drag,
+ * where it went down settles after it over `settle` seconds: a thumb at rest that creeps (under 30
+ * pixels a second) is never a drag; a push is.
  */
-export const FINGER = { tap: 9, reach: 32, steady: 0.12 } as const;
+export const FINGER = { tap: 9, reach: 32, steady: 0.12, settle: 0.3 } as const;
 
 /** A figure that is put aside hops: seconds a hop takes, and the pixels it rises. */
 export const HOP = { seconds: 0.3, high: 5 } as const;
@@ -157,10 +159,11 @@ export const VIEW = {
   inSight: 36,
   /**
    * How the view looks ahead of a moving trap, so the road is seen coming: the way it heads, where its
-   * pace takes it in so many seconds, but never more than a share of half the view each way; worked out
-   * in fixed steps and settling without overshoot in about `settle` seconds.
+   * pace takes it in so many seconds, but never more than a third of half the clear part of the view
+   * each way (`most`), so the trap is never nearer an edge of what the interface leaves clear than a
+   * third of its length that way; worked out in fixed steps, settling without overshoot in `settle` seconds.
    */
-  ahead: { seconds: 0.35, most: 0.55, settle: 0.8 },
+  ahead: { seconds: 0.35, most: 1 / 3, settle: 0.8 },
 } as const;
 
 /** The shade on the ground under a figure: its colour, the town's. */

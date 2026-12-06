@@ -8,6 +8,7 @@ import { NONE } from "@sequoia-leaf/factory";
 import { shown } from "@sequoia-leaf/kit/card.ts";
 import { member } from "@sequoia-leaf/kit/live.ts";
 
+import { inset } from "../src/camera.ts";
 import { regionLines } from "../src/figure/lines.ts";
 import { callTrap, out, outHooks } from "../src/figure/out.ts";
 import { walkTo } from "../src/figure/you.ts";
@@ -20,14 +21,18 @@ function where(): Record<string, unknown> | null {
   const o = out();
   if (o === null) return null;
   const t = o.abroad.trap;
+  const drawn = o.abroad.drawn;
   return {
     z: S.view.z,
+    // Where you are drawn on the screen (CSS pixels), and what the interface covers at each edge.
+    onScreen: toPage(drawn.x, drawn.y),
+    clear: { ...inset },
     phase: o.abroad.phase,
     place: o.place,
     inCountry: toCountry(o.place.x, o.place.y),
     inside: o.solids.inside(o.place),
     gate: o.solids.outside(),
-    trap: t && { x: t.x, y: t.y, speed: t.speed, bound: t.bound, whole: t.whole },
+    trap: t && { x: t.x, y: t.y, head: t.head, speed: t.speed, bound: t.bound, whole: t.whole },
     people: o.crowd.seen(),
     room: o.crowd.room?.you() ?? null,
     roomState: o.crowd.room?.state() ?? null,

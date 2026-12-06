@@ -23,6 +23,27 @@ function drawn(to: { x: number; y: number }): Finger {
   return f;
 }
 
+/** A trap standing heading east, flicked `far` pixels `way` (radians) in 60 ms as a phone tells it, frames at 60 a second for two seconds: how far it went, and how far it turned. */
+function flicked(far: number, way: number): { gone: number; turned: number } {
+  const t = new Trap(0, 0, 0, linesOf([]));
+  const f = new Finger(0, 0, 0);
+  const moves = Array.from({ length: 8 }, (_, k) => ({
+    x: Math.cos(way) * far * ((k + 1) / 8),
+    y: Math.sin(way) * far * ((k + 1) / 8),
+    t: 7.5 * (k + 1),
+  }));
+  let [next, down] = [0, true];
+  for (let frame = 1; frame <= 120; frame++) {
+    const now = (frame * 1000) / 60;
+    for (let m = moves[next]; m !== undefined && m.t <= now; m = moves[++next]) f.move(m.x, m.y, m.t);
+    if (now >= 60) down = false;
+    const held = down ? f.held : { dx: 0, dy: 0 };
+    t.steer(held.dx, held.dy);
+    t.step(1 / 60, OPEN, () => false);
+  }
+  return { gone: Math.hypot(t.x, t.y), turned: Math.abs(t.head) };
+}
+
 describe("a finger that steers", () => {
   test("lifted within a tap's length of where it went down, it is a tap and holds no way", () => {
     const f = new Finger(10, 10);
@@ -82,5 +103,54 @@ describe("a finger that steers", () => {
     expect(byKey.x).toBeGreaterThan(300);
     expect(trapByFinger.x).toBe(trapByKey.x);
     expect(trapByKey.x).toBeGreaterThan(700);
+  });
+
+  test("a thumb that rested a second and is then told 32 pixels on in one event steers that way", () => {
+    const f = new Finger(0, 0, 0);
+    f.move(32, 0, 1000);
+    expect([f.moved, f.held]).toEqual([true, { dx: 1, dy: 0 }]);
+  });
+
+  test("a thumb that rested a second and then pushed 32 pixels over 200 ms steers, told once at the end or a move every 8 ms", () => {
+    const once = new Finger(0, 0, 0);
+    once.move(32, 0, 1200);
+    expect(once.held).toEqual({ dx: 1, dy: 0 });
+    const often = new Finger(0, 0, 0);
+    for (let k = 1; k <= 25; k++) often.move((32 * k) / 25, 0, 1000 + k * 8);
+    expect(often.held).toEqual({ dx: 1, dy: 0 });
+  });
+
+  test("a thumb that rested, pushed and then holds still for two seconds keeps steering, told nothing more or told it stands", () => {
+    const quiet = new Finger(0, 0, 0);
+    quiet.move(32, 0, 1000);
+    expect(quiet.held).toEqual({ dx: 1, dy: 0 });
+    const told = new Finger(0, 0, 0);
+    told.move(32, 0, 1000);
+    for (let t = 1100; t <= 3000; t += 100) told.move(32, 0, t);
+    expect(told.held).toEqual({ dx: 1, dy: 0 });
+  });
+
+  test("a thumb resting and creeping two pixels a second for ten seconds is never a drag; a push from where it rests is", () => {
+    const f = new Finger(100, 300, 0);
+    for (let t = 16; t <= 10_000; t += 16) f.move(100 + t * 0.002, 300, t);
+    expect([f.moved, f.held]).toEqual([false, { dx: 0, dy: 0 }]);
+    // Twenty pixels past where it crept to, in a tenth of a second: a drag.
+    for (let k = 1; k <= 12; k++) f.move(120 + (20 * k) / 12, 300, 10_000 + k * 8);
+    expect(f.held).toEqual({ dx: 1, dy: 0 });
+  });
+
+  test("a quick flick in the trap, standing, rolls it a pixel or two at most and turns it a little; never off on its way", () => {
+    const rows: string[] = [];
+    for (const far of [12, 20, 40])
+      for (const [name, way] of [
+        ["on", 0],
+        ["across", Math.PI / 2],
+        ["back", Math.PI],
+      ] as const) {
+        const r = flicked(far, way);
+        rows.push(`${far} ${name}: ${r.gone.toFixed(2)} px, ${((r.turned * 180) / Math.PI).toFixed(1)} deg`);
+        expect(r.gone).toBeLessThan(3);
+      }
+    if (process.env.DBG) console.log(rows.join("\n"));
   });
 });
