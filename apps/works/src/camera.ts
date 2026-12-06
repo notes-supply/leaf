@@ -398,7 +398,6 @@ export function inView(x: number, y: number, pad = 24): boolean {
  * figure in view: a page opened at the plan's steps opens on the figure.
  */
 export function track(dt: number): void {
-  glideFrame();
   const figure = you();
   if (!figure) return;
   // Another figure is taken hold of afresh, never as a move of the one before.
@@ -516,8 +515,10 @@ const goesWith = (): boolean =>
 /** Whether the view goes with the member's figure now. */
 export const following = (): boolean => you() !== null && follow.following && goesWith();
 
-/** Each frame: ease towards wherever the camera was sent. */
+/** Each frame: the move between rungs goes on, and the view eases towards wherever the camera was sent. */
 export function ease(dt: number): void {
+  // The move between rungs goes on by the frame, whoever is there (a visit has no figure of yours).
+  glideFrame();
   if (!goal) return;
   const k = Math.min(1, dt * 7);
   S.cam.x += (goal.x - S.cam.x) * k;
