@@ -123,6 +123,7 @@ export class Crowd {
 
   /** Everybody seen now: their name, how they go, where (the page's pixels) and how much of them shows. */
   seen(): {
+    readonly player: string;
     readonly name: string;
     readonly mode: Mode;
     readonly x: number;
@@ -131,7 +132,7 @@ export class Crowd {
   }[] {
     return [...this.#people.values()]
       .filter((p) => p.seen && p.alpha > 0)
-      .map((p) => ({ name: p.member.name, mode: p.mode, x: p.x, y: p.y, alpha: p.alpha }));
+      .map((p) => ({ player: p.member.player, name: p.member.name, mode: p.mode, x: p.x, y: p.y, alpha: p.alpha }));
   }
 
   /** How many are heard, fading in or out among them. */

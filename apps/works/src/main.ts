@@ -50,7 +50,7 @@ import {
 import { leafNet } from "./country.ts";
 import { countryside, openCountryside } from "./countryside.ts";
 import { atTheGate, callers, capstones, handOver, onNews } from "./events.ts";
-import { goOut } from "./figure/out.ts";
+import { goOut, outside } from "./figure/out.ts";
 import { arrive } from "./figure/you.ts";
 import { updateFx } from "./fx.ts";
 import { offerHome } from "./home/offer.ts";
@@ -368,7 +368,7 @@ async function boot(): Promise<Page | null> {
     nudgeAt = S.t + 0.4;
     const step = stepLessons(lessons, S.world, new Set(screen.taught), {
       t: S.t,
-      hidden: letter.reading() || S.visiting !== null || isBare(),
+      hidden: letter.reading() || S.visiting !== null || isBare() || outside(),
       finger: S.finger,
       looking: { picked: S.picked, hand: builds(S.tool) ? S.tool : null },
     });

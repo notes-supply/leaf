@@ -20,10 +20,12 @@
  */
 import { type Place, type Solid, type Yard } from "@sequoia-leaf/factory";
 import { joinCountry } from "@sequoia-leaf/kit/country.ts";
+import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { bake, lookFor, paintSkin, skinFigure } from "@sequoia-leaf/kit/skin.ts";
 import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 import type { Region } from "@sequoia-leaf/land";
 
+import { gateSign } from "../art/gate-sign.ts";
 import { countryside } from "../countryside.ts";
 import type { YardGround } from "../ground-source.ts";
 import type { Light } from "../lamplight.ts";
@@ -31,11 +33,19 @@ import { yardSfx } from "../sound.ts";
 import { S, toolHooks } from "../state.ts";
 import { giveWay } from "../yard.ts";
 import { Abroad } from "./abroad.ts";
+import { type Claim, claimsIn } from "./claims.ts";
 import { Crowd, type View } from "./crowd.ts";
 import { floorOf } from "./dust.ts";
 import { INSIDE, type SiteSolids, siteSolids } from "./gate.ts";
 import { writePlate } from "./plate.ts";
 import { doorOf, goesOut, type Put } from "./you.ts";
+
+/** How near your own gate Home walks you, in tiles; further, it calls the trap and drives you. */
+export const HOME_WALK = 48;
+/** Where the page keeps that you were last out of your gate, on this device. */
+const LEFT_OUT = "works.abroad.v1";
+/** How far beside a claimed site's gate its sign stands, in pixels. */
+const SIGN_BESIDE = 14;
 
 /** What a player reads when the trap is called inside the fence. */
 export const TRAP_INSIDE = "The trap waits outside the fence. Walk out by the gate first.";
@@ -45,13 +55,20 @@ export class Out {
   readonly abroad: Abroad;
   readonly solids: SiteSolids;
   readonly crowd = new Crowd();
-  /** What is done when you come back in through the gate, and whether you were inside the fence at the last frame. */
-  readonly #cameIn: () => void;
+  /** The country's plan, for whose site a place is on (`claims.ts`). */
+  readonly region: Region;
+  /** Your player id, to know your own claim among the room's. */
+  who = "";
+  /** What is done each time you cross the fence (`outside`, which way), and whether you were inside it at the last frame. */
+  readonly #crossed: (outside: boolean) => void;
   #inside: boolean;
+  /** Home was pressed far from it, on foot: once you are up in the trap it is driven there. */
+  #homeward = false;
 
   /**
    * You stand at `at` (the page's places) by the yard `yard` on its site in `region`, the country's
-   * solid `country` off its plots; `cameIn` is called each time you come back in through the gate.
+   * solid `country` off its plots; `crossed` is called each time you go out by the gate (true) or
+   * come back in (false).
    */
   constructor(
     region: Region,
@@ -59,13 +76,46 @@ export class Out {
     yard: () => Yard,
     at: Place,
     ground: YardGround | null = null,
-    cameIn: () => void = () => {},
+    crossed: (outside: boolean) => void = () => {},
   ) {
+    this.region = region;
     this.solids = siteSolids(yard, country);
     const floor = ground === null ? null : floorOf(ground);
     this.abroad = new Abroad(region, this.solids.you, at, floor, this.solids.trap);
-    this.#cameIn = cameIn;
+    this.#crossed = crossed;
     this.#inside = this.solids.inside(at);
+  }
+
+  /** Whether you are out of the gate: outside your yard's fence, on foot or in the trap. */
+  get outside(): boolean {
+    return !this.#inside;
+  }
+
+  /** How far your own gate is, in tiles. */
+  homeTiles(): number {
+    const [at, to] = [this.abroad.place, this.solids.outside()];
+    return Math.hypot(at.x - to.x, at.y - to.y) / 16;
+  }
+
+  /**
+   * Takes you back to just outside your own gate: in the trap, driven there by the roads; on foot
+   * near it, walked; on foot further than `HOME_WALK` tiles, the trap called and, once you are up,
+   * driven there. Gives back how, or null where it does nothing (inside the fence, or while the trap
+   * comes or you get up or down).
+   */
+  home(): "walk" | "drive" | null {
+    const [p, to] = [this.abroad.phase, this.solids.outside()];
+    if (this.solids.inside(this.abroad.place)) return null;
+    if (p === "riding") return this.abroad.tap(to) ? "drive" : null;
+    if (p !== "foot" && p !== "going") return null;
+    if (this.homeTiles() <= HOME_WALK) return this.abroad.tap(to) ? "walk" : null;
+    this.#homeward = this.abroad.call();
+    return this.#homeward ? "drive" : null;
+  }
+
+  /** The claims you hear: whose each site is, and where its gate is (`claims.ts`). */
+  claims(): Claim[] {
+    return claimsIn(this.crowd.room?.marks().values() ?? []);
   }
 
   get figure(): Abroad["figure"] {
@@ -112,9 +162,14 @@ export class Out {
   step(dt: number): void {
     this.abroad.step(dt);
     const inside = this.solids.inside(this.abroad.place);
-    if (inside && !this.#inside) this.#cameIn();
+    if (inside !== this.#inside) this.#crossed(!inside);
     this.#inside = inside;
+    if (this.#homeward && this.abroad.phase === "riding") {
+      this.#homeward = false;
+      this.abroad.tap(this.solids.outside());
+    }
     countryside()?.around(this.abroad.place);
+    outHooks.stepped();
     this.crowd.step(dt, this.abroad.place);
     if (this.crowd.room) this.abroad.tell(this.crowd.room, dt);
   }
@@ -134,6 +189,9 @@ const here: { out: Out | null } = { out: null };
 /** You out of your gate, or nothing: a yard alone, a visit, a review page's own yard, or before the yard has opened. */
 export const out = (): Out | null => here.out;
 
+/** Whether you are outside your yard's fence just now: the yard's own interface steps back (`ui/abroad.ts`). */
+export const outside = (): boolean => here.out?.outside ?? false;
+
 /**
  * You come into your own yard on its site, at the depot's door, wearing your own look and then your
  * own skin, and the page goes into the country's room. Not in a visit, nor on a review page's own
@@ -142,9 +200,10 @@ export const out = (): Out | null => here.out;
 export function goOut(who: { readonly id: string; readonly name: string }, ground: YardGround): boolean {
   const c = countryside();
   if (S.visiting || S.alone || c === null) return false;
-  // Back in through the gate, the yard is read again from Leaf before it takes input (`giveWay`), as when
-  // its room says it changed: out of the gate, the page is not in that room to hear it.
-  const you = new Out(c.region.region, c.solid, () => S.world, doorOf(S.world.land), ground, giveWay);
+  const you = new Out(c.region.region, c.solid, () => S.world, doorOf(S.world.land), ground, onCrossed);
+  you.who = who.id;
+  // Left out in the country, the page opens just outside your own gate (`LEFT_OUT`).
+  if (keptText(LEFT_OUT) === "out") you.put(you.solids.outside());
   you.abroad.body = bake(paintSkin(lookFor(who.name)));
   skinFigure(who.id, (body) => {
     you.abroad.body = body;
@@ -154,6 +213,34 @@ export function goOut(who: { readonly id: string; readonly name: string }, groun
   you.crowd.room = joinCountry(you.crowd.ears);
   // Leaf's watch, when it comes (the country's room told what one yard's room is told), is joined here: this yard's.
   return true;
+}
+
+/** What the rest of the page does as you cross the fence, and each frame you are out (`ui/abroad.ts`: the interface changes, and the bar says how you go). */
+export const outHooks: { crossed: (outside: boolean) => void; stepped: () => void } = {
+  crossed: () => {},
+  stepped: () => {},
+};
+
+/**
+ * As you cross the fence: coming back in, the yard is read again from Leaf before it takes input
+ * (`giveWay`), as when its room says it changed (out of the gate, the page is not in that room to hear
+ * it); and the page keeps which side you were last on.
+ */
+function onCrossed(away: boolean): void {
+  if (!away) giveWay();
+  keepText(LEFT_OUT, away ? "out" : null);
+  outHooks.crossed(away);
+}
+
+/** Lists the sign at each claimed gate in view among what stands (`put`, the frame's corner at the view's): whose yard it is. */
+export function drawSigns(put: Put, view: View): void {
+  for (const c of here.out?.claims() ?? []) {
+    if (c.name === null) continue;
+    const [x, y] = [Math.round(c.gate.x) + SIGN_BESIDE - view.x, Math.round(c.gate.y) + 4 - view.y];
+    if (x < -120 || x > view.w + 120 || y < -8 || y > view.h + 30) continue;
+    const s = gateSign(c.name);
+    put(s.c, x - s.ax, y - s.ay, c.gate.y + 4);
+  }
 }
 
 /** The trap's key or button: calls it, gets down, or says why not. */

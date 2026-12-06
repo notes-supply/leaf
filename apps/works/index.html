@@ -298,6 +298,79 @@
       body.visiting :is(#gauge, #study, #hand, #dock) {
         display: none;
       }
+
+      /*
+       * Out of the gate (`ui/abroad.ts`): what is for building and running the yard steps back, a little
+       * slid and faded as a panel comes in, and returns as you come in. The commission shows only its
+       * title. What stays: the purse, Back to town and the gear; and in the tools' place, the country's
+       * bar: where you are, the trap, Home, and the people nearest you.
+       */
+      :is(#power, #books, #study, #walk, #hand, #code, #dock, #coach) {
+        transition:
+          opacity 0.18s ease-out,
+          translate 0.18s ease-out,
+          visibility 0s;
+      }
+      body.abroad :is(#power, #books, #study, #walk, #hand, #code, #dock, #coach) {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transition:
+          opacity 0.18s ease-out,
+          translate 0.18s ease-out,
+          visibility 0s linear 0.18s;
+      }
+      body.abroad #books {
+        translate: calc(var(--u) * 12) 0;
+      }
+      body.abroad :is(#hand, #code, #dock) {
+        translate: 0 calc(var(--u) * 12);
+      }
+      body.abroad #track .full > :nth-child(n + 3) {
+        display: none;
+      }
+      #abroad {
+        position: fixed;
+        z-index: 6;
+        left: var(--edge);
+        right: var(--edge);
+        bottom: var(--bottom);
+        margin-inline: auto;
+        width: fit-content;
+        max-width: calc(100vw - var(--edge) * 2);
+        box-sizing: border-box;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: calc(var(--u) * 3) calc(var(--u) * 5);
+        padding: calc(var(--u) * 2) calc(var(--u) * 4);
+        animation: slide-up 0.18s ease-out;
+      }
+      #abroad .where {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      #abroad .acts,
+      #abroad .people {
+        display: flex;
+        gap: calc(var(--u) * 2);
+      }
+      #abroad .acts .k-btn {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      #abroad .people:empty {
+        display: none;
+      }
+      #abroad .person {
+        display: flex;
+        align-items: center;
+        gap: calc(var(--u) * 2);
+        padding-inline: calc(var(--u) * 2) calc(var(--u) * 3);
+      }
       /* The research being studied, under the order in hand: its folio, its name, and how far it has come. */
       #study {
         position: fixed;
@@ -2206,8 +2279,13 @@
         #books .nudged,
         #hand .grades.nudged,
         #panel.slide,
+        #abroad,
         .letter .line.in {
           animation: none;
+        }
+        body.abroad #books,
+        body.abroad :is(#hand, #code, #dock) {
+          translate: none;
         }
       }
     </style>
@@ -2234,6 +2312,7 @@
     <div id="hand" class="k-tip"></div>
     <div id="code" class="k-tip" hidden></div>
     <nav id="dock" class="k-shelf" aria-label="Tools"><div id="tools"></div></nav>
+    <div id="abroad" class="k-plaque" hidden></div>
     <aside id="panel" class="k-panel" role="dialog" aria-labelledby="panel-title" hidden></aside>
     <div id="banner" class="k-panel" hidden></div>
     <div id="coach" class="k-say" hidden></div>

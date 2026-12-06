@@ -1,0 +1,111 @@
+/**
+ * What the country's interface says out of the gate (`abroad.ts`): whose site you are on or beside,
+ * how the trap is as it is called, comes, takes you up and drives, and what Home does near your gate
+ * and far from it; and that the page is told each time you cross the fence, out and in, and at no
+ * other time, which is when the yard's interface steps back and returns.
+ */
+import { describe, expect, test } from "bun:test";
+
+import { create, type Place, type Solid, type Yard } from "@sequoia-leaf/factory";
+
+import { testCountry } from "../../test/country.ts";
+import type { Claim } from "../figure/claims.ts";
+import { gateOf } from "../figure/gate.ts";
+import { HOME_WALK, Out } from "../figure/out.ts";
+import { homeWords, siteWords, trapWords } from "./abroad.ts";
+
+const OPEN: Solid = { version: () => 0, at: () => null };
+const quillon: Claim = {
+  site: 7,
+  kind: "home",
+  owner: "p-quillon",
+  name: "Quillon",
+  land: "ab12",
+  gate: { x: 0, y: 0 },
+};
+const mine: Claim = { ...quillon, owner: "p-me", name: "Me" };
+const nameless: Claim = { ...quillon, name: null };
+
+/** A yard at tier 4 on the guild land, and the depot's door. */
+const yard = (): Yard => create({ seed: 4, tier: 4 });
+const doorOf = (y: Yard): Place => ({ x: y.land.depot[0] * 16 + 8, y: (y.land.depot[1] + 2) * 16 + 3 });
+
+/** Steps `me` at 60 frames a second until `done`, or `most` seconds. */
+function run(me: Out, done: () => boolean, most = 20): void {
+  for (let k = 0; k < most * 60 && !done(); k++) me.step(1 / 60);
+}
+
+describe("the country's interface", () => {
+  test("whose site you are on or beside, in the game's words", () => {
+    expect(siteWords({ claim: quillon, on: true }, "p-me")).toBe("Quillon's yard");
+    expect(siteWords({ claim: quillon, on: false }, "p-me")).toBe("Beside Quillon's yard");
+    expect(siteWords({ claim: mine, on: true }, "p-me")).toBe("Your yard");
+    expect(siteWords({ claim: mine, on: false }, "p-me")).toBe("Beside your yard");
+    expect(siteWords({ claim: nameless, on: true }, "p-me")).toBe("A home");
+    expect(siteWords(null, "p-me")).toBeNull();
+  });
+
+  test("the trap's button says what it does now: call it, then it comes, you get up, and in it you get down", () => {
+    const y = yard();
+    const me = new Out(testCountry(), OPEN, () => y, doorOf(y));
+    me.put(me.solids.outside());
+    expect(trapWords(me)).toEqual({ button: "Call the trap", busy: false, state: null });
+    me.call();
+    expect(trapWords(me)).toEqual({ button: "The trap is coming", busy: true, state: null });
+    run(me, () => me.abroad.phase === "up");
+    expect(trapWords(me).button).toBe("Getting up");
+    run(me, () => me.abroad.phase === "riding");
+    expect(trapWords(me)).toEqual({ button: "Get down", busy: false, state: "In the trap" });
+    me.tap({ x: me.place.x + 200, y: me.place.y + 160 });
+    run(me, () => (me.abroad.trap?.speed ?? 0) > 0, 2);
+    expect(trapWords(me).state).toBe("Driving");
+  });
+
+  test("Home: near your gate it walks you there; far, it calls the trap and drives you; in the trap, it drives; inside the fence, nothing", () => {
+    const y = yard();
+    const me = new Out(testCountry(), OPEN, () => y, doorOf(y));
+    expect(me.home()).toBeNull();
+    const gate = me.solids.outside();
+    me.put({ x: gate.x + 96, y: gate.y + 96 });
+    expect(homeWords(me)).toBe("Walks you to your gate. It is 8 tiles away.");
+    expect(me.home()).toBe("walk");
+    run(me, () => !me.abroad.figure.going);
+    expect(Math.hypot(me.place.x - gate.x, me.place.y - gate.y)).toBeLessThan(4);
+    me.put({ x: gate.x, y: gate.y + (HOME_WALK + 20) * 16 });
+    expect(homeWords(me)).toBe("Calls the trap and drives you to your gate by the roads. It is 68 tiles away.");
+    expect(me.home()).toBe("drive");
+    run(me, () => me.abroad.phase === "riding");
+    expect(homeWords(me).startsWith("Drives you to your gate by the roads.")).toBe(true);
+    run(me, () => Math.hypot(me.place.x - gate.x, me.place.y - gate.y) < 16, 30);
+    expect(Math.hypot(me.place.x - gate.x, me.place.y - gate.y)).toBeLessThan(16);
+  });
+
+  test("the page is told each time you cross the fence, out and back in, and at no other time", () => {
+    const y = yard();
+    const told: boolean[] = [];
+    const me = new Out(
+      testCountry(),
+      OPEN,
+      () => y,
+      doorOf(y),
+      null,
+      (away) => void told.push(away),
+    );
+    const g = gateOf(
+      y.land,
+      y.land.plots.map((p) => y.plots.includes(p.plot)),
+    );
+    const walk = (to: Place): void => {
+      me.tap(to);
+      run(me, () => !me.abroad.figure.going, 30);
+    };
+    walk({ x: doorOf(y).x + 24, y: doorOf(y).y });
+    expect(told).toEqual([]);
+    walk({ x: g.x, y: g.y + 40 });
+    expect([told, me.outside]).toEqual([[true], true]);
+    walk({ x: g.x + 60, y: g.y + 60 });
+    expect(told).toEqual([true]);
+    walk(doorOf(y));
+    expect([told, me.outside]).toEqual([[true, false], false]);
+  });
+});

@@ -9,7 +9,7 @@ import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 import { HOP, walkers } from "./actors.ts";
 import type { Art } from "./art/index.ts";
 import { drawOthers, otherNameplates as visitorsPlates } from "./figure/others.ts";
-import { crowdNameplates, drawCrowd } from "./figure/out.ts";
+import { crowdNameplates, drawCrowd, drawSigns } from "./figure/out.ts";
 import { drawYou, type Put } from "./figure/you.ts";
 import { S, seenFrom } from "./state.ts";
 
@@ -47,5 +47,8 @@ export function eachPerson(art: Art, cx: number, cy: number, put: Put): void {
   }
   drawYou(put, cx, cy);
   drawOthers(put, cx, cy);
-  drawCrowd(put, { x: cx, y: cy, w: S.view.w, h: S.view.h }, seenFrom);
+  const view = { x: cx, y: cy, w: S.view.w, h: S.view.h };
+  drawCrowd(put, view, seenFrom);
+  // The sign at each claimed site's gate in view: whose yard it is.
+  drawSigns(put, view);
 }
