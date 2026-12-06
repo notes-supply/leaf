@@ -1,3 +1,4 @@
+import type { Yard } from "@sequoia-leaf/factory";
 /**
  * You, your trap and the people about at the country's far rungs (`far.ts`): markers in the Works' hand
  * at a fixed whole size (the words' pixels, `plates.ts`) that does not shrink with the ground, each
@@ -11,6 +12,9 @@ import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import { visibleOthers } from "../figure/others.ts";
 import { out } from "../figure/out.ts";
 import { you } from "../figure/you.ts";
+import { eachLamp } from "../lamps.ts";
+import type { Layout } from "../layout.ts";
+import { GLOW, glowRuns, LAMPLIGHT } from "./pixels.ts";
 
 /** A figure's way (down, left, right, up) as a step across and down. */
 const WAYS: readonly (readonly [number, number])[] = [
@@ -60,4 +64,22 @@ export function countryMarkers(g: Pen, dx: number, dy: number, k: number, u: num
   if (c === null) return;
   if (driving) marker(g, on(trap.drawX, trap.drawY), u, 1, CREAM, null);
   else marker(g, on(c.drawX, c.drawY), u, 2, CREAM, WAYS[c.way] ?? null);
+}
+
+/** The yard's own lamps' light over its plan, its corner at (`dx`, `dy`), `k` of the picture's pixels to one of the yard's: power's reach is not light. */
+export function yardLamplight(g: Pen, y: Yard, L: Layout, dx: number, dy: number, k: number): void {
+  const all = { x: 0, y: 0, w: y.land.w * 16, h: y.land.h * 16 };
+  eachLamp(
+    y,
+    L,
+    all,
+    1,
+    () => true,
+    () => false,
+    (l) => {
+      if (l.reach) return;
+      const [x, top] = [Math.round(dx + l.x * k), Math.round(dy + l.y * k)];
+      glowRuns(l.r * k, (rx, ry, w, band) => g.rect(x + rx, top + ry, w, 1, LAMPLIGHT, (GLOW[band] ?? 0) * l.power));
+    },
+  );
 }

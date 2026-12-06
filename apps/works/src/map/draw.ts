@@ -16,11 +16,11 @@
  */
 import { EARTH, GREEN } from "@sequoia-leaf/kit/palette.ts";
 import type { Ctx } from "@sequoia-leaf/kit/util.ts";
-import type { Land, Outline, Parcel, Prop } from "@sequoia-leaf/land";
+import { type Land, lightsOf, type Outline, type Parcel, type Prop } from "@sequoia-leaf/land";
 
 import { Fences, holderTint, type Look } from "./fences.ts";
 import { cssOf, dusk } from "./looks.ts";
-import { drawSprite, pixelLine, type Sprite, spriteHeight, spriteWidth } from "./pixels.ts";
+import { drawSprite, glow, pixelLine, type Sprite, spriteHeight, spriteWidth } from "./pixels.ts";
 import { LandTiles } from "./tiles.ts";
 import { MAP_BLOCK, type TownMap, TownPicture } from "./townmap.ts";
 import type { Bounds } from "./zoom.ts";
@@ -265,6 +265,7 @@ export class MapDrawing {
       }
       return;
     }
+    this.#lamplight(g, sc);
     for (const p of this.plan.props()) {
       const look = STANDS[p.is];
       const at = pixelAt(sc, p.x, p.y);
@@ -273,6 +274,16 @@ export class MapDrawing {
       const px = Math.max(1, Math.round((look.wide * sc.s) / spriteWidth(name)));
       drawSprite(g, name, px, { x: at.x, y: at.y - spriteHeight(name, px) / 2 });
     }
+  }
+
+  /** Lamplight, under what stands: each light a thing round a town gives, as far as it reaches. */
+  #lamplight(g: Ctx, sc: Scale): void {
+    for (const p of this.plan.props())
+      for (const l of lightsOf(p)) {
+        const at = pixelAt(sc, p.x + l.x / 16, p.y + l.y / 16);
+        const r = (l.reach / 16) * sc.s;
+        if (at.x > -r && at.y > -r && at.x < sc.w + r && at.y < sc.h + r) glow(g, at, r);
+      }
   }
 
   /**

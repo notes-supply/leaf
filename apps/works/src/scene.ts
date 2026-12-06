@@ -75,6 +75,7 @@ import { resolution } from "./resolution.ts";
 import { builds, draws, eyeX, eyeY, type Group, handGrade, type Mark, S, standsOn, tileNudge } from "./state.ts";
 import { beltDir, cameFrom, dirAt, hooded } from "./tiles.ts";
 import { eachTrunk } from "./trees.ts";
+import { yardOnly } from "./ui/rungs.ts";
 import { Wires } from "./wires.ts";
 
 /** What the frame needs to know about the moment: how far into the next tick it is, and how the yard is going. */
@@ -593,8 +594,7 @@ export function drawYard(art: Art, now: Moment): void {
     drawPlanMarks(g, w, dx, dy);
     lap("marks");
   }
-  // The pieces in hand have a layer as large as they are (a whole yard's is some 10 MB): let go of
-  // once nothing is in hand, and at the plan's zoom, where they are boxes.
+  // The pieces in hand's layer (a whole yard's is some 10 MB) goes with nothing in hand, and at the plan's zoom.
   if ((!near || !S.group) && held.for !== null) {
     on.held.release();
     held.for = null;
@@ -1004,8 +1004,7 @@ const todo: (() => void)[] = [];
  */
 export function drawWords(ctx: Ctx, px: number, clear: number): void {
   const z = S.view.z;
-  const cx = eyeX();
-  const cy = eyeY();
+  const [cx, cy] = [eyeX(), eyeY()];
   const wide = ctx.canvas.width;
   todo.length = 0;
   let key = `${lost}${plotWords(ctx, S.world, cx, cy, z, px, S.borders, todo)}${otherNameplates(ctx, cx, cy, z, px, wide, todo)}`;
@@ -1044,8 +1043,8 @@ export function drawWords(ctx: Ctx, px: number, clear: number): void {
     todo.push(() => plate(ctx, why, x, y, px, "#f4a08c"));
   }
 
-  // A nudge keeps quiet while the member is being told why something cannot go where they pointed.
-  const nudged = tileNudge();
+  // A nudge keeps quiet while the member is told why something cannot go where they pointed, and on the map (`yardOnly`).
+  const nudged = yardOnly(tileNudge());
   if (nudged && !(why && S.tool !== null)) {
     const { text } = nudged;
     const hx = Math.round((nudged.x * TILE + 8 - cx) * z);

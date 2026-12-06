@@ -10,12 +10,17 @@ const inert: () => unknown = new Proxy(() => inert, { get: () => inert, set: () 
 Object.defineProperty(globalThis, "document", { value: { createElement: () => inert }, configurable: true });
 const { ease, resize, setCamera, setZoom, zoom } = await import("./camera.ts");
 const { S } = await import("./state.ts");
+const { GLIDE_MS } = await import("./glide.ts");
 Object.defineProperty(globalThis, "window", {
   value: { innerWidth: 1440, innerHeight: 900, devicePixelRatio: 1 },
   configurable: true,
 });
 
 afterAll(() => {
+  // The camera as another test file finds it: a yard alone at the screen's own step.
+  setZoom(0);
+  setCamera({ width: 0, height: 0, style: { transform: "" } }, { x: -100_000, y: -100_000, w: 200_000, h: 200_000 });
+  resize();
   Reflect.deleteProperty(globalThis, "window");
 });
 
@@ -32,11 +37,10 @@ describe("zooming on a visit", () => {
     const was = S.view.z;
     expect(was).toBeLessThan(1);
     expect(zoom(1, 720, 450)).toBe(true);
-    // The frames of half a second: the move between rungs ends, and the rung zoomed in to is stood at.
-    for (let k = 0; k < 30; k++) {
-      await Bun.sleep(17);
-      ease(1 / 60);
-    }
+    // A frame now, then once the move between rungs has ended: the rung zoomed in to is stood at.
+    ease(1 / 60);
+    await Bun.sleep(GLIDE_MS + 50);
+    ease(1 / 60);
     expect(S.view.z).toBe(was * 2);
   });
 });
