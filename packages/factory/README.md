@@ -702,9 +702,10 @@ which it stops taking more (`test/heldback.test.ts` holds every holder to what i
 ## Tier 9, the furnace
 
 A yard past its first launch is at tier 9 (`content/tier9.ts`). Coal lies in the fourth ring's ground
-and is gathered as stone is. The air works (two tiles by two, 100,000 Coins, 100 power) makes oxygen,
-which the town does not buy, from power alone: a machine of one recipe of no parts, which takes
-nothing in, so it stands anywhere power reaches and works short of power as any machine does. The
+and is gathered as stone is. The air works (two tiles by two, 100,000 Coins, 100 power) makes oxygen
+from power alone: a machine of one recipe of no parts, which takes nothing in, so it stands anywhere
+power reaches and works short of power as any machine does. Oxygen is worth nothing, but the depot
+takes it, so its lesson can be finished; the board never asks for it (`noAsk`). The
 blast furnace (three by three, 250,000 Coins, 120 power, 2 smog for each thing) makes steel of 2
 ingots, 2 coal and 1 oxygen, with a slag beside each out of its right way, and annealed copper of 2
 copper and 1 coal; a bench makes girders of steel and frames and cable of annealed copper and

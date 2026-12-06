@@ -14,7 +14,7 @@
  * bars, and on every beat each charged cell loses 1 (`content/charge.ts`); hull sections and rocket
  * fuel; and the three rockets, which a launch pad launches and nothing carries (`content/rockets.ts`).
  * Tier 9 adds coal, which lies in the ground of the fourth ring, and oxygen, which an air works makes
- * from power alone and the town does not buy; steel, made of them with ingots in a blast furnace, with
+ * from power alone and the town takes for nothing (the air works' lesson asks for it); steel, made of them with ingots in a blast furnace, with
  * a slag beside each, and annealed copper; girders and cable of those, turbines, and the Steel folio.
  * Nothing here fells a living tree: wood is deadfall, picked up off the forest floor.
  *
@@ -112,7 +112,10 @@ export interface ItemInfo {
   readonly folio?: true;
   /** The town does not buy it: the depot and cart stops do not take it, the board never asks for it, and it is worth nothing. */
   readonly unsold?: true;
-  /** The board never asks for it: the rockets, which only a launch pad makes and nothing carries. */
+  /**
+   * The board never asks for it: the rockets, which only a launch pad makes and nothing carries; and
+   * oxygen, which is worth nothing but which the depot takes, so a lesson may ask for it.
+   */
   readonly noAsk?: true;
   /** The work in one, in ticks, where the tables cannot work it out: a thing a mix gives (`mixes.ts`), star crystal, the charged cells, the rockets. */
   readonly work?: number;
@@ -207,7 +210,9 @@ export const ITEM: Record<ItemName, ItemInfo> = {
   // it (`workOf`), past tier 8's 0.08 and tier 7's 0.07 on the whole, and the folio's less, as every
   // folio's is: so an order's pay for its work goes on rising as the tiers have.
   coal: { name: "Coal", many: "coal", step: 0, worth: 0.1 },
-  oxygen: { name: "Oxygen", many: "oxygen", step: 1, worth: 0, unsold: true },
+  // Oxygen is worth nothing, but the town takes it: not `unsold`, so the depot and cart stops take it
+  // and "A lot of air" can be finished; the board never asks for it (`noAsk`).
+  oxygen: { name: "Oxygen", many: "oxygen", step: 1, worth: 0, noAsk: true },
   steel: { name: "Steel", many: "steel", step: 2, worth: 12 },
   annealed: { name: "Annealed copper", many: "annealed copper", step: 2, worth: 8 },
   girder: { name: "Girder", many: "girders", step: 3, worth: 36 },

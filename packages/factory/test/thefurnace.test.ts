@@ -175,11 +175,24 @@ describe("tier 9's tables", () => {
     expect(F.ITEMS.slice(-8)).toEqual([...NINE]);
     expect(NINE.map((n) => F.ITEM_INFO[F.item(n)]?.step)).toEqual([0, 1, 2, 2, 3, 3, 4, 4]);
     expect(F.ITEM_COUNT).toBeLessThan(F.NONE);
-    expect([F.isFolio(F.item("steelfolio")), F.ITEM_INFO[OXYGEN]?.unsold, F.ITEM_INFO[OXYGEN]?.worth]).toEqual([
+    // Oxygen is worth nothing, but the town takes it (not `unsold`), and the board never asks for it.
+    const o = F.ITEM_INFO[OXYGEN];
+    expect([F.isFolio(F.item("steelfolio")), o?.unsold, o?.noAsk, o?.worth, F.ARRIVAL[OXYGEN]]).toEqual([
       true,
+      undefined,
       true,
       0,
+      0,
     ]);
+  });
+
+  test("no goal of any tier asks for a thing the depot does not take, so every one can be finished by delivering", () => {
+    const refused = F.ALL_GOALS.filter(F.isNode).flatMap((g) =>
+      F.ALL_ITEMS.filter((n) => (F.GOALS[g]?.want[n] ?? 0) > 0 && F.ITEM_INFO[n]?.unsold === true).map(
+        (n) => `${F.GOALS[g]?.id}: ${F.itemName(n)}`,
+      ),
+    );
+    expect(refused).toEqual([]);
   });
 
   test("each recipe, by its machine, its parts and its ticks; each after every older recipe of its machine, and none with parts all found in another's of its machine", () => {
@@ -394,20 +407,27 @@ describe("the air works", () => {
     );
   });
 
-  test("stopped with nowhere to send its oxygen: nothing ahead, or the depot, which does not take it", () => {
-    const y = bareYard(30, 20, [26, 16], 10);
+  test("stopped with nowhere to send its oxygen when nothing is ahead; facing the depot, it hands it in for nothing, and it counts toward A lot of air", () => {
+    // Every goal below tier 9 done, Black rock finished, A lot of air in hand.
+    const y = bareYard(30, 20, [26, 16], 9);
+    must(y, { do: "take", node: "coal" });
+    F.deliver(y, COAL, F.GOALS[F.goal("coal")]?.want[COAL] ?? 0);
+    must(y, { do: "take", node: "air" });
     const i = put(y, "airworks", [2, 2], 0);
     // Facing the depot's west wall: its way out, the left of its front, hands to the depot's tile.
     const j = put(y, "airworks", [23, 15], 0);
     expect(F.portTo(y, j, 0)).toBe(F.at(y, 25, 15));
     pylons(y);
-    until(y, y.tick + 40);
+    const till = y.till;
+    until(y, y.tick + 600);
     expect([said(y, i).state, said(y, i).line]).toEqual([
       "blocked",
       "Nowhere to send its oxygen: nothing is on the tile it points at.",
     ]);
-    expect(said(y, j).line).toBe("Oxygen has nowhere to go: the depot does not take it.");
-    expect([F.wants(y, F.at(y, 26, 16), OXYGEN), F.ITEM_INFO[OXYGEN]?.unsold]).toEqual([false, true]);
+    expect([said(y, j).state, F.wants(y, F.at(y, 26, 16), OXYGEN)]).toEqual(["working", true]);
+    const got = y.got[F.goal("air")]?.[OXYGEN] ?? 0;
+    expect(Math.abs(got - 30)).toBeLessThanOrEqual(1);
+    expect(y.till).toBe(till);
   });
 });
 
