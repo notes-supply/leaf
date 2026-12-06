@@ -20,7 +20,7 @@ export const HEAD: readonly string[] = [
   COUNTRY_MAP,
 ];
 
-/** A part's kind, as its name begins: `waters`, `base`, `map`, `town` or `stretch`. */
+/** A part's kind, as its name begins: `waters`, `base`, `map`, `town`, `land` or `stretch`. */
 const kindOf = (part: string): string => part.split("-")[0] ?? part;
 
 /**
@@ -33,6 +33,7 @@ export const TYPICAL_MS: Readonly<Record<string, number>> = {
   map: 2_000,
   town: 15_000,
   stretch: 3_000,
+  land: 200,
 };
 
 /** Seconds a page is told to wait at least and at most before it asks again. */

@@ -105,7 +105,7 @@ export class CountryFar {
     const townTexels = town === null ? null : readMap(town, COUNTRY_SEED, "town", capital);
     const townMap = townTexels === null ? null : { texels: townTexels, shape: mapShape("town", capital) };
     this.#drawing = new MapDrawing({
-      land,
+      land: this.#country.kept,
       outline: (p) => layout.outline(p),
       sitesIn: (box) =>
         layout
@@ -175,8 +175,10 @@ export class CountryFar {
     this.#ask(now);
     // The towns' sites and lanes are drawn at a town's rungs: further out, roads and towns alone.
     if (sc.s >= SITES_FROM) this.#country.wantTowns(tilesOf(sc));
-    this.#country.work(PARTS_MS);
     const wants = this.#ahead.wants(sc);
+    // A pixel a tile, round the capital, the land Leaf keeps: drawn from what comes, nothing worked out.
+    if (sc.s === 1) this.#country.wantKept(tilesOf(wants));
+    this.#country.work(PARTS_MS);
     if (drawing.prepare(wants, WORK_MS, () => performance.now(), sc)) this.#version++;
     this.made = drawing.made(wants);
     this.covered = drawing.covered(sc);

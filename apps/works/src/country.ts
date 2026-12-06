@@ -16,6 +16,10 @@ import { COUNTRY_SEED, partPath, STARTER, STRETCHES, stretchPart, townPart, WATE
 import { outside } from "@sequoia-leaf/kit/net.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import {
+  keptIn,
+  keptKey,
+  keptOf,
+  keptPiece,
   openRegion,
   readBase,
   readWaters,
@@ -27,6 +31,8 @@ import {
   townSteps,
   WIDE,
 } from "@sequoia-leaf/land";
+
+import { KeptLand } from "./map/kept.ts";
 
 /** Milliseconds before a part that did not come is asked for again. */
 export const AGAIN_MS = 5_000;
@@ -101,6 +107,9 @@ interface Taking {
   readonly steps: Steps<TileBox>;
 }
 
+/** No land: what a part that changes none gives. */
+const NO_BOX: TileBox = { x0: 0, y0: 0, x1: -1, y1: -1 };
+
 /** The stretch along one side a tile lies in. */
 const stretchOf = (v: number): number => Math.min(STRETCHES - 1, Math.max(0, Math.floor(v / STRETCH)));
 
@@ -127,6 +136,8 @@ export class CountryRegion {
   readonly #given: { readonly part: string; readonly bytes: Uint8Array }[] = [];
   /** The waters and the base the region was opened on, as Leaf sent them, for a land worker to open its own; none where it was opened otherwise. */
   readonly opened: { readonly waters: Uint8Array; readonly base: Uint8Array } | null;
+  /** The region's land as the far rungs read it, the land Leaf keeps round the capital answering for its tiles as its pieces come (`wantKept`). */
+  readonly kept: KeptLand;
 
   constructor(
     net: PartsNet,
@@ -136,6 +147,7 @@ export class CountryRegion {
     this.#net = net;
     this.region = region;
     this.opened = opened;
+    this.kept = new KeptLand(region.land);
   }
 
   /** `fn` is told each part's bytes taken in so far and as each is taken in (`partIn`), for a land worker to take them in too. */
@@ -195,19 +207,33 @@ export class CountryRegion {
     return all;
   }
 
+  /** The land Leaf keeps round the capital over a box, each piece (`land-<k>`) asked for once: a pixel a tile, the far rungs draw from them, working nothing of the land out. */
+  wantKept(box: TileBox): void {
+    const capital = this.region.layout.towns[0];
+    if (capital === undefined) return;
+    for (const k of keptIn(capital, box)) {
+      const { x0, y0 } = keptPiece(capital, k);
+      if (!this.#asked.has(keptKey(k))) this.kept.coming(x0, y0, true);
+      this.#ask(keptKey(k), () => this.kept.coming(x0, y0, false));
+    }
+  }
+
   /** Whether any part that came is still being taken in. */
   get taking(): boolean {
     return this.#taking.length > 0;
   }
 
-  /** Fetched once (`fetchPart` asks again until it comes); one Leaf has none of is never asked for again. */
-  #ask(part: string): void {
+  /** Fetched once (`fetchPart` asks again until it comes); one Leaf has none of is never asked for again. `none` is told it will not come, this time. */
+  #ask(part: string, none: () => void = () => undefined): void {
     if (this.#asked.has(part)) return;
     this.#asked.add(part);
     void fetchPart(this.#net, part).then(
-      (bytes) => (bytes === null ? undefined : this.#taking.push({ part, steps: this.#takeIn(part, bytes) })),
+      (bytes) => (bytes === null ? none() : this.#taking.push({ part, steps: this.#takeIn(part, bytes) })),
       // Whatever stopped the asking, the part is asked for again when next wanted.
-      () => void this.#asked.delete(part),
+      () => {
+        this.#asked.delete(part);
+        none();
+      },
     );
   }
 
@@ -215,6 +241,15 @@ export class CountryRegion {
   *#takeIn(part: string, bytes: Uint8Array): Steps<TileBox> {
     this.#given.push({ part, bytes });
     for (const fn of this.#bytes) fn(part, bytes);
+    // A kept piece is the land as it is: what was drawn of it stands, and nothing is drawn again.
+    const k = keptOf(part);
+    if (k !== null) {
+      if (this.kept.add(bytes)) return NO_BOX;
+      // Its blocks are the land's then, not waiting for it.
+      const capital = this.region.layout.towns[0];
+      if (capital !== undefined) this.kept.coming(keptPiece(capital, k).x0, keptPiece(capital, k).y0, false);
+      throw new Error("A kept piece of the land that does not read.");
+    }
     return yield* partIn(this.region.layout, part, bytes);
   }
 

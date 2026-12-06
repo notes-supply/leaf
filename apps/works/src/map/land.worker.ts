@@ -1,7 +1,7 @@
 /**
  * The page's land worker (`pool.ts`), built beside the page as `land.worker.js`: opens the country's
  * region on the waters and the base the page fetched, takes in each town's and stretch's part as the
- * page sends it, and makes the pictures of the land the far rungs ask for (`tiles.ts`), off the page's
+ * page sends it (the land kept round the capital too, `kept.ts`), and makes the pictures of the land the far rungs ask for (`tiles.ts`), off the page's
  * thread: a block of the land's tiles as cells (`blockpaint.ts`), or a box of the country sketched
  * (`sketch.ts`). Each is answered as a picture the page lays as it is, or its pixels where this
  * browser makes no picture in a worker.
@@ -12,16 +12,21 @@
  */
 import { COUNTRY_SEED, STARTER } from "@sequoia-leaf/country";
 import { workerSide } from "@sequoia-leaf/kit/worker.ts";
-import { openRegion, readBase, readWaters, type Region } from "@sequoia-leaf/land";
+import { keptOf, openRegion, readBase, readWaters, type Region } from "@sequoia-leaf/land";
 
 import { partIn } from "../country.ts";
-import { type BlockLand, blockPixels, TILE_BLOCK } from "./blockpaint.ts";
+import { type BlockLand, blockPixels, blockTiles } from "./blockpaint.ts";
+import { KeptLand } from "./kept.ts";
 import { LineIndex, linesOf, onSquare, squareBox } from "./lines.ts";
 import { SKETCH_BLOCK, sketchPixels } from "./sketch.ts";
 import { standsIn } from "./stands.ts";
 
-/** The region, once opened, and what a block of it is drawn from. */
-const opened: { region: Region | null; block: BlockLand | null } = { region: null, block: null };
+/** The region, once opened, what a block of it is drawn from, and its land as kept round the capital (`kept.ts`). */
+const opened: { region: Region | null; block: BlockLand | null; kept: KeptLand | null } = {
+  region: null,
+  block: null,
+  kept: null,
+};
 
 const answer = workerSide((said) => {
   if (!Array.isArray(said)) return;
@@ -43,19 +48,25 @@ function open(waters: Uint8Array, base: Uint8Array): void {
       layout.townParts.flatMap((t) => t.lanes),
     ),
   );
+  const kept = new KeptLand(land);
   opened.region = region;
+  opened.kept = kept;
   opened.block = {
-    land,
+    land: kept,
     square: onSquare(layout.towns.map(squareBox)),
     stands: (x, y, w, h) => standsIn(land, layout, x, y, w, h),
     ways: (box) => lines.near(box),
   };
 }
 
-/** A part taken in whole: a worker has no frame to keep. */
+/** A part taken in whole: a worker has no frame to keep. A kept piece of the land answers for its tiles from now. */
 function takeIn(part: string, bytes: Uint8Array): void {
   const plan = opened.region?.layout;
   if (plan === undefined) return;
+  if (keptOf(part) !== null) {
+    opened.kept?.add(bytes);
+    return;
+  }
   const steps = partIn(plan, part, bytes);
   while (steps.next().done !== true);
 }
@@ -71,7 +82,7 @@ async function make(what: "cells" | "sketch", id: number, x0: number, y0: number
     const began = performance.now();
     const pixels =
       what === "cells" ? blockPixels(block, x0, y0, grain) : sketchPixels(region.land, region.layout, x0, y0, grain);
-    const px = what === "cells" ? TILE_BLOCK * grain : SKETCH_BLOCK;
+    const px = what === "cells" ? blockTiles(grain) * grain : SKETCH_BLOCK;
     const ms = performance.now() - began;
     if (typeof createImageBitmap !== "function") {
       answer(["made", id, null, px, pixels.buffer, ms], [pixels.buffer]);

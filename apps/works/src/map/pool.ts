@@ -12,12 +12,12 @@ import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { type PageWorker, startWorker } from "@sequoia-leaf/kit/worker.ts";
 
 import type { CountryRegion } from "../country.ts";
-import { TILE_BLOCK } from "./blockpaint.ts";
+import { blockTiles } from "./blockpaint.ts";
 import { SKETCH_BLOCK } from "./sketch.ts";
 import type { Makers } from "./tiles.ts";
 
 /** Jobs each worker may have in hand at once: enough that none sits idle between the page's frames, even slow ones. */
-const IN_HAND = 6;
+const IN_HAND = 8;
 /** Blocks along a side of a patch of land one worker keeps. */
 const PATCH = 4;
 
@@ -106,7 +106,7 @@ export class LandPool implements Makers {
   }
 
   #job(kind: "cells" | "sketch", x0: number, y0: number, grain: number): Promise<CanvasImageSource | null> {
-    const h = this.#workerFor(kind === "cells" ? TILE_BLOCK : SKETCH_BLOCK * grain, x0, y0);
+    const h = this.#workerFor(kind === "cells" ? blockTiles(grain) : SKETCH_BLOCK * grain, x0, y0);
     if (h === undefined) return Promise.resolve(null);
     const id = this.#next++;
     h.jobs.add(id);

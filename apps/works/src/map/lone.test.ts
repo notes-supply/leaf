@@ -10,7 +10,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { testCountry } from "../../test/country.ts";
-import { type BlockLand, blockPixels, TILE_BLOCK } from "./blockpaint.ts";
+import { type BlockLand, blockPixels, blockTiles } from "./blockpaint.ts";
 import { LineIndex, linesOf, onSquare, squareBox } from "./lines.ts";
 import { SKETCH_BLOCK, sketchPixels } from "./sketch.ts";
 import { standsIn } from "./stands.ts";
@@ -63,10 +63,11 @@ function laid(n: number, size: number, make: (i: number, j: number) => Uint32Arr
 /** About 256 by 256 pixels of a rung round a tile: the land's cells from a pixel a tile in, a sketch further out. */
 function picture(s: number, x: number, y: number): { px: Uint32Array; w: number } {
   if (s >= 1) {
-    const [n, size] = [Math.max(2, Math.ceil(256 / (TILE_BLOCK * s))), TILE_BLOCK * s];
-    const [bx, by] = [Math.floor(x / TILE_BLOCK) - n / 2, Math.floor(y / TILE_BLOCK) - n / 2].map(Math.floor);
+    const tiles = blockTiles(s);
+    const [n, size] = [Math.max(2, Math.ceil(256 / (tiles * s))), tiles * s];
+    const [bx, by] = [Math.floor(x / tiles) - n / 2, Math.floor(y / tiles) - n / 2].map(Math.floor);
     const make = (i: number, j: number): Uint32Array =>
-      blockPixels(block, ((bx ?? 0) + i) * TILE_BLOCK, ((by ?? 0) + j) * TILE_BLOCK, s);
+      blockPixels(block, ((bx ?? 0) + i) * tiles, ((by ?? 0) + j) * tiles, s);
     return { px: laid(n, size, make), w: n * size };
   }
   const span = SKETCH_BLOCK / s;

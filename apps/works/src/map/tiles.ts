@@ -9,7 +9,16 @@
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { type Land, LAND_CHUNK, type PlanBase, REGION } from "@sequoia-leaf/land";
 
-import { type BlockLand, blockPixels, type MapLand, type Stands, TILE_BLOCK, type Ways } from "./blockpaint.ts";
+import {
+  type BlockLand,
+  blockPixels,
+  blockTiles,
+  type MapLand,
+  type Stands,
+  TILE_BLOCK,
+  type Ways,
+} from "./blockpaint.ts";
+import { CROSS_REACH } from "./crossings.ts";
 import { onSquare } from "./lines.ts";
 import { texelColours } from "./looks.ts";
 import { SKETCH_BLOCK, Sketching } from "./sketch.ts";
@@ -52,6 +61,8 @@ interface OnPage {
 
 /** A kind of block: tiles along its side, its pixels along a side, and how it is made on the page or off it (none: on the page always). */
 interface Kind {
+  /** Whether it is drawn from the land's own tiles (`blockpaint.ts`). */
+  readonly cells: boolean;
   readonly tiles: number;
   readonly px: number;
   onPage(x0: number, y0: number): OnPage;
@@ -92,9 +103,9 @@ class Block {
 
 /** The chunks of the land a block of tiles reads, its own and those round it its rim reads, made one a step; then its pixels. */
 function cellsOnPage(b: BlockLand, x0: number, y0: number, k: number): OnPage {
-  const [bi, bj] = [x0 / TILE_BLOCK, y0 / TILE_BLOCK];
+  const [bi, bj, n] = [x0 / TILE_BLOCK, y0 / TILE_BLOCK, blockTiles(k) / TILE_BLOCK];
   const chunks: [number, number][] = [];
-  for (let j = bj - 1; j <= bj + 1; j++) for (let i = bi - 1; i <= bi + 1; i++) chunks.push([i, j]);
+  for (let j = bj - 1; j <= bj + n; j++) for (let i = bi - 1; i <= bi + n; i++) chunks.push([i, j]);
   const max = REGION / LAND_CHUNK;
   return {
     step: () => {
@@ -167,8 +178,9 @@ export class LandTiles {
     const country = this.#country;
     if (s >= 1 && Number.isInteger(s))
       return {
-        tiles: TILE_BLOCK,
-        px: TILE_BLOCK * s,
+        cells: true,
+        tiles: blockTiles(s),
+        px: blockTiles(s) * s,
         onPage: (x0, y0) => cellsOnPage(this.#land, x0, y0, s),
         ask: (m, x0, y0) => m.cells(x0, y0, s),
       };
@@ -178,9 +190,16 @@ export class LandTiles {
     if (s < SKETCHED_TO)
       return far === null
         ? null
-        : { tiles: SKETCH_BLOCK * g, px: SKETCH_BLOCK, onPage: (x0, y0) => farOnPage(far, x0, y0, g), ask: null };
+        : {
+            cells: false,
+            tiles: SKETCH_BLOCK * g,
+            px: SKETCH_BLOCK,
+            onPage: (x0, y0) => farOnPage(far, x0, y0, g),
+            ask: null,
+          };
     if (country === null) return null;
     return {
+      cells: false,
       tiles: SKETCH_BLOCK * g,
       px: SKETCH_BLOCK,
       onPage: (x0, y0) => new Sketching(country.land, country.base, x0, y0, g),
@@ -197,6 +216,11 @@ export class LandTiles {
       const b = this.#blocks.get(key);
       return b === undefined || b.canvas === null ? [] : [{ canvas: b.canvas, x0: b.x0, y0: b.y0, px: b.px }];
     });
+  }
+
+  /** Whether a box of tiles is answered from land Leaf keeps (`kept.ts`): its blocks a pixel a tile cost no working out. */
+  keeps(box: Bounds): boolean {
+    return this.#land.land.keeps?.(box.x0, box.y0, box.x1, box.y1) === true;
   }
 
   /** Whether any block a box wants at `s` pixels a tile is still to be drawn. */
@@ -256,12 +280,18 @@ export class LandTiles {
     let finished = false;
     for (const { key, x0, y0 } of this.#wanted(s, box, first)) {
       const known = this.#blocks.get(key);
-      if ((known?.canvas ?? null) !== null || known?.asked === true) continue;
+      if ((known?.canvas ?? null) !== null || known?.asked === true || this.#waits(kind, x0, y0)) continue;
       if (off !== null && !off.free) break;
       finished = this.#take(kind, off, key, this.#block(key, x0, y0, kind), until, now) || finished;
       if (now() >= until) break;
     }
     return finished;
+  }
+
+  /** Whether a block of the land's tiles (with its rim and its crossings' reach) waits for land still coming (`kept.ts`): made once it comes. */
+  #waits(kind: Kind, x0: number, y0: number): boolean {
+    const r = CROSS_REACH + 1;
+    return kind.cells && this.#land.land.waiting?.(x0 - r, y0 - r, x0 + kind.tiles + r, y0 + kind.tiles + r) === true;
   }
 
   /** A block taken in hand: given to the workers, or made on the page until `until`; says whether it was made now. */

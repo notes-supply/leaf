@@ -21,6 +21,7 @@ import { join, resolve } from "node:path";
 
 import { type Game, openRegion, type Region } from "./game.ts";
 import type { Held } from "./held.ts";
+import { keptKey, keptPiece, workKeptPiece } from "./kept.ts";
 import { LAND_VERSION } from "./land.ts";
 import { mapKey, type MapKind, workedMap } from "./map.ts";
 import { baseBytes, readBase, readTown, stretchBytes, townBytes } from "./plan-bytes.ts";
@@ -341,6 +342,16 @@ export function keptTown(game: Game, region: Region, town: number, keeping: Keep
   const part = readTown(kept(keeping.dir, name, () => townBytes(known ?? region.layout.townPart(town) ?? none(town))));
   region.layout.addTown(part);
   return region.layout.townPartKnown(town) ?? part;
+}
+
+/** A piece of the land kept round a region's capital as bytes (`kept.ts`), kept (worked out where it is not yet): lay the towns that touch the kept square first. */
+export function keptLand(game: Game, region: Region, k: number, keeping: Keeping = inRepo()): Uint8Array {
+  const capital = region.layout.towns[0];
+  if (capital === undefined) throw new Error("The plan has no capital.");
+  const { x0, y0 } = keptPiece(capital, k);
+  return kept(keeping.dir, keptName(game, region.seed, keptKey(k), keeping.code), () =>
+    workKeptPiece(region.land, x0, y0),
+  );
 }
 
 /** A map of a region as bytes (`map.ts`), kept (worked out where it is not yet). */

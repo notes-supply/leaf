@@ -20,6 +20,9 @@ import { BASE, STARTER, STRETCHES, stretchPart, townPart, WATERS } from "@sequoi
 import {
   baseBytes,
   Held,
+  KEPT_PIECE,
+  keptOf,
+  keptPiece,
   MAP_KINDS,
   mapKey,
   openRegion,
@@ -28,11 +31,13 @@ import {
   type Region,
   STRETCH,
   stretchBytes,
+  touchesKept,
   townBytes,
   watersBytes,
   workBase,
   workedMap,
   workedWaters,
+  workKeptPiece,
   workStretch,
   workTown,
 } from "@sequoia-leaf/land";
@@ -68,6 +73,8 @@ export class PlanWork {
   readonly #seed: number;
   readonly #plans: Plans;
   #region: Region | null = null;
+  /** The land with the towns the kept square touches laid, as a page has it there (`#keptPiece`). */
+  #laid: Region | null = null;
   #held: Held | null = null;
 
   constructor(start: PlanStart) {
@@ -102,6 +109,8 @@ export class PlanWork {
     const { land, layout } = this.#open().region;
     const map = MAP_KINDS.find((kind) => mapKey(kind) === key);
     if (map !== undefined) return workedMap(this.#seed, land, layout, map);
+    const kept = keptOf(key);
+    if (kept !== null) return this.#keptPiece(kept);
     const [is, a = "", b = ""] = key.split("-");
     const town = is === "town" ? layout.towns[Number(a)] : undefined;
     if (town !== undefined) return townBytes(workTown(land, town, layout.roads, STARTER.needs));
@@ -113,6 +122,27 @@ export class PlanWork {
     throw new Error(`The plan has no part "${key}".`);
   }
 
+  /**
+   * A piece of the land kept round the capital (`land-<k>`): on a region of its own, opened once with
+   * every town the kept square touches laid (their parts kept as any are), since a piece is the land as
+   * a page has it there; the region the other parts are worked out on keeps its base alone.
+   */
+  #keptPiece(k: number): Uint8Array<ArrayBuffer> {
+    if (this.#laid === null) {
+      const base = readBase(this.#kept(BASE, () => baseBytes(workBase(this.#open().region.land))).bytes);
+      const laid = openRegion(STARTER, this.#seed, { base, works: false });
+      const capital = laid.layout.towns[0];
+      for (const town of laid.layout.towns)
+        if (capital !== undefined && touchesKept(capital, town))
+          laid.layout.addTown(readTown(this.#kept(townPart(town.id), () => this.#worked(townPart(town.id))).bytes));
+      this.#laid = laid;
+    }
+    const capital = this.#laid.layout.towns[0];
+    if (capital === undefined) throw new Error("The plan has no capital.");
+    const { x0, y0 } = keptPiece(capital, k);
+    return workKeptPiece(this.#laid.land, x0, y0);
+  }
+
   /** Keeps a part (worked out now where it is not kept yet), and says what that did. The base is kept as the region opens on it. */
   make(key: string): Kept {
     const began = performance.now();
@@ -122,7 +152,7 @@ export class PlanWork {
 
   /**
    * Parts in the order they are best kept in: first the stretches the capital's sites, its lanes and
-   * the roads out of it touch, then the other towns, then the other stretches, each nearest the
+   * the roads out of it touch, with the land kept round it, then the other towns, then the other stretches, each nearest the
    * capital first; any other part (the waters, the base, a map, the capital's own) before them all,
    * in the order given. Opens the region and reads the capital's part, keeping both where they are
    * not kept yet.
@@ -138,6 +168,11 @@ export class PlanWork {
       const [is, a = "", b = ""] = key.split("-");
       const town = is === "town" && key !== townPart(capital.id) ? layout.towns[Number(a)] : undefined;
       if (town !== undefined) return [2, far(town.x, town.y, town.x, town.y)];
+      const kept = keptOf(key);
+      if (kept !== null) {
+        const { x0, y0 } = keptPiece(capital, kept);
+        return [1, far(x0, y0, x0 + KEPT_PIECE, y0 + KEPT_PIECE)];
+      }
       if (is !== "stretch") return [0, 0];
       const [x, y] = [Number(a) * STRETCH, Number(b) * STRETCH];
       return [touched.has(key) ? 1 : 3, far(x, y, x + STRETCH, y + STRETCH)];

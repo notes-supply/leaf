@@ -30,6 +30,7 @@ export * from "./claim.ts";
 export * from "./dry.ts";
 export * from "./game.ts";
 export * from "./held.ts";
+export * from "./kept.ts";
 export * from "./homecut.ts";
 export * from "./homes.ts";
 export * from "./land.ts";

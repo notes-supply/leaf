@@ -185,13 +185,15 @@ export class MapDrawing {
    * larger) for about `ms` milliseconds on the page; says whether any was finished, to draw again.
    * From a pixel a tile out, until the view's own are made, the next rung out's for the view first, at
    * a quarter of the work or less: shown at twice their size (`layersOf`) while the rung's own come in
-   * from the middle outward, so a rung slow to fill is never a blank where the player looks.
+   * from the middle outward, so a rung slow to fill is never a blank where the player looks; not over
+   * land Leaf keeps a pixel a tile (`kept.ts`), whose own blocks come as fast.
    */
   prepare(sc: Scale, ms: number, now: () => number, first: Scale = sc): boolean {
     const view = tilesOf(first);
     const [out, times] = layersOf(sc.s)[0] ?? [sc.s, 1];
     const own = { s: sc.s, box: tilesOf(sc) };
-    const sooner = sc.s <= 1 && times > 1 && this.#tiles.making(sc.s, view);
+    // Not where Leaf keeps the land a pixel a tile: the rung's own come as soon as the next rung out's would.
+    const sooner = sc.s <= 1 && times > 1 && !(sc.s === 1 && this.#tiles.keeps(view)) && this.#tiles.making(sc.s, view);
     return this.#tiles.work(new Needed(view, sooner ? [{ s: out, box: view }, own] : [own]), ms, now);
   }
 
