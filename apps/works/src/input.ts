@@ -30,6 +30,8 @@ import { callTrap, outside as outOfGate } from "./figure/out.ts";
 import { halt, steerYou, stepYou, walkTo, you } from "./figure/you.ts";
 import { aimOf } from "./hand.ts";
 import { WORKS_KEYS, type WorksAction } from "./keymap.ts";
+import { zoomToRung } from "./ladder.ts";
+import { pinched, wheeled } from "./pinch.ts";
 import { isWhole } from "./plans.ts";
 import { askedAt, pressingNow } from "./press.ts";
 import { S, tileAt, toYard } from "./state.ts";
@@ -90,9 +92,7 @@ function moveView(e: KeyboardEvent): void {
   e.preventDefault();
 }
 
-const zoomBy = (step: number): void => {
-  zoom(step, window.innerWidth / 2, window.innerHeight / 2);
-};
+const zoomBy = (step: number): boolean => zoom(step, window.innerWidth / 2, window.innerHeight / 2);
 
 /** The piece pointed at, or else the one last picked, is the tool in hand. */
 function another(): void {
@@ -112,6 +112,7 @@ const DOES: Readonly<Record<WorksAction, (e: KeyboardEvent, nth: number) => void
     holdView(true);
   },
   trap: callTrap,
+  map: () => zoomToRung("town"),
   zoomIn: () => zoomBy(1),
   zoomOut: () => zoomBy(-1),
   borders: toggleBorders,
@@ -400,9 +401,8 @@ export function initInput(canvas: InputSurface): void {
         pan(cx - pinch.cx, cy - pinch.cy);
         pinch.cx = cx;
         pinch.cy = cy;
-        // The picture goes in whole steps: one more each time the fingers have spread or closed by a third.
-        if (dist > pinch.d * 1.3 && zoom(1, cx, cy)) pinch.d = dist;
-        else if (dist < pinch.d / 1.3 && zoom(-1, cx, cy)) pinch.d = dist;
+        // The picture goes in whole steps as the fingers spread or close (`camera.ts`).
+        pinch.d = pinched(pinch.d, dist, cx, cy);
         return;
       }
       if (d.moved) pan(dx, dy);
@@ -431,7 +431,7 @@ export function initInput(canvas: InputSurface): void {
     "wheel",
     (e) => {
       e.preventDefault();
-      zoom(e.deltaY < 0 ? 1 : -1, e.clientX, e.clientY);
+      wheeled(e.deltaY, e.deltaMode, e.clientX, e.clientY, e.timeStamp);
     },
     { passive: false },
   );

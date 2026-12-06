@@ -157,3 +157,11 @@ export function pinched(v: MapView, held: number, by: number): { readonly steps:
   }
   return { steps, held: gathered };
 }
+
+/** A view as the map's drawing takes it (`draw.ts`): screen pixels a tile, its corner on the country's grid, and its size. */
+export const scaleOf = (v: MapView): { s: number; c: { x: number; y: number }; w: number; h: number } => ({
+  s: perTile(v),
+  c: corner(v),
+  w: v.w,
+  h: v.h,
+});

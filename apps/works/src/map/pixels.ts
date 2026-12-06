@@ -4,11 +4,12 @@
  * drawn from a few rows of letters (a town's hall on its square, the marks a map puts on places), each
  * pixel a whole number of the screen's. Nothing is smoothed.
  */
-import { BARK, CREAM, GOLD, GREEN, INK, PAPER, SKY, STONE } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, CREAM, GOLD, GREEN, INK, PAPER, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import type { Outline, Parcel } from "@sequoia-leaf/land";
 
 import { CLAY } from "../art/pal.ts";
+import { cssOf, dusk } from "./looks.ts";
 
 /** A place on the canvas. */
 interface Px {
@@ -39,7 +40,7 @@ export interface Fenced {
 /**
  * A site far out as a picture at `s` of the screen's pixels a tile (under one): a pixel for each
  * `1 / s` tiles, lit where the tile at the pixel's middle is the site's, its edge (a pixel of it beside
- * one that is not) its fence, the rest its tint. `x`, `y`: where its corner lies on the country's grid
+ * one that is not, `rim` pixels deep) its fence, the rest its tint. `x`, `y`: where its corner lies on the country's grid
  * of pixels at that scale.
  */
 export function sitePicture(
@@ -47,6 +48,7 @@ export function sitePicture(
   outline: Outline,
   s: number,
   look: Fenced,
+  rim = 1,
 ): { canvas: HTMLCanvasElement; x: number; y: number } {
   const [x0, y0] = [Math.floor(p.x * s), Math.floor(p.y * s)];
   const [w, h] = [Math.max(1, Math.ceil((p.x + p.w) * s) - x0), Math.max(1, Math.ceil((p.y + p.h) * s) - y0)];
@@ -63,14 +65,20 @@ export function sitePicture(
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) {
       if (at(i, j) === 0) continue;
-      const rim = at(i - 1, j) === 0 || at(i + 1, j) === 0 || at(i, j - 1) === 0 || at(i, j + 1) === 0;
-      px[j * w + i] = rim ? look.fence : look.tint;
+      px[j * w + i] = edged(at, i, j, rim) ? look.fence : look.tint;
     }
   g.putImageData(img, 0, 0);
   return { canvas: c, x: x0, y: y0 };
 }
 
-/** The small pictures, a letter a pixel: `k` ink, `w` cream, `y` gold, `r` clay, `R` dark clay, `B` dark bark, `p` paper, `.` nothing. */
+/** Whether a pixel of a site's picture is within `rim` pixels of its edge (a pixel beside one that is not the site's). */
+function edged(at: (i: number, j: number) => number, i: number, j: number, rim: number): boolean {
+  for (let d = 1; d <= rim; d++)
+    if (at(i - d, j) === 0 || at(i + d, j) === 0 || at(i, j - d) === 0 || at(i, j + d) === 0) return true;
+  return false;
+}
+
+/** The small pictures, a letter a pixel: `k` ink, `w` cream, `y` gold, `Y` dark gold, `r` clay, `R` dark clay, `S` slate, `s` stone, `B` dark bark, `b` bark, `p` paper, `v` water, `.` nothing. */
 const SPRITES = {
   /** A town's hall on its square: a roof of clay, lit windows and a door. */
   hall: [
@@ -85,23 +93,46 @@ const SPRITES = {
     ".kppBBBppk.",
     ".kkkkkkkkk.",
   ],
+  /** What stands round a town's square, fully in: houses (their roofs clay, slate or thatch), a shed, a lamp, the well, the sign and crates. */
+  house0: ["...kkk...", "..kRrRk..", ".kRrrrRk.", "kRRRRRRRk", ".kpppppk.", ".kpyBypk.", ".kpyBypk.", ".kkkkkkk."],
+  house1: ["...kkk...", "..kSsSk..", ".kSsssSk.", "kSSSSSSSk", ".kpppppk.", ".kpyBypk.", ".kpyBypk.", ".kkkkkkk."],
+  house2: ["...kkk...", "..kYyYk..", ".kYyyyYk.", "kYYYYYYYk", ".kpppppk.", ".kpyBypk.", ".kpyBypk.", ".kkkkkkk."],
+  shed: ["..kkk..", ".kBbBk.", "kBBBBBk", ".kpppk.", ".kpBpk.", ".kkkkk."],
+  lamp: [".y.", "kyk", ".k.", ".k.", ".k.", "kkk"],
+  well: [".kkk.", "kvvvk", "ksssk", ".kkk."],
+  sign: ["kkkkk", "kpppk", "kkkkk", "..k..", "..k.."],
+  crates: ["kkkk", "kbbk", "kkkk"],
+  /** Your home far out: a house with a gold roof. */
+  home: ["...k...", "..kyk..", ".kyyyk.", "kyyyyyk", ".kwwwk.", ".kwBwk.", ".kkkkk."],
   /** A town far out, and the capital. */
   town: ["kkkkk", "kwwwk", "kwrwk", "kwwwk", "kkkkk"],
   capital: ["kkkkkkk", "kwwwwwk", "kwyyywk", "kwyrywk", "kwyyywk", "kwwwwwk", "kkkkkkk"],
 } as const;
-const LETTERS: Readonly<Record<string, string>> = {
+const RAW: Readonly<Record<string, string>> = {
   k: INK,
   w: CREAM,
   y: GOLD[1],
   r: CLAY[2],
   R: CLAY[1],
   B: BARK[1],
+  b: BARK[2],
+  S: SKY[2],
+  Y: GOLD[0],
   p: PAPER[1],
   g: GREEN[3],
-  v: SKY[2],
+  v: WATER[1],
   s: STONE[2],
 };
+/** Each letter's colour at dusk, as the map's land is. */
+const LETTERS: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries(RAW).map(([ch, hex]) => [ch, cssOf(dusk(hex))]),
+);
 export type Sprite = keyof typeof SPRITES;
+
+/** How many pixels tall a small picture is, `px` of the screen's to each of its own. */
+export const spriteHeight = (name: Sprite, px: number): number => SPRITES[name].length * px;
+/** How many of its own pixels wide a small picture is. */
+export const spriteWidth = (name: Sprite): number => Math.max(...SPRITES[name].map((r) => r.length));
 
 /** Sprites drawn once, by name and size. */
 const sprites = new Map<string, HTMLCanvasElement>();

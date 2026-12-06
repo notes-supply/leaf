@@ -34,6 +34,7 @@ import { closePanel, openPanel, type PanelId, togglePanel } from "./panels.ts";
 import { $, button, iconButton, pic, shows, when, type YardIcon, yardIcon } from "./parts.ts";
 import { orderRef } from "./refs.ts";
 import { studyStrip } from "./research.ts";
+import { rungBar } from "./rungs.ts";
 import { givenTo, type Next, nextUp, nextWords, researchOpen, studiable, takeable, tierOpen } from "./standing.ts";
 import { hasViews, refreshWalk, showView, viewHooks, wrongCount } from "./views.ts";
 
@@ -393,13 +394,14 @@ let parts: (() => void)[] = [];
 
 export function initHud(gear: HTMLElement): void {
   parts = S.visiting
-    ? [visitStrip(S.visiting), bookButtons()]
+    ? [visitStrip(S.visiting), bookButtons(), rungBar()]
     : [
         powerPlaque(),
         tracker(),
         studyStrip(() => openPanel("research")),
         bookButtons(),
         abroadBar({ closePanel, look: (x, y) => viewHooks.look(x, y), land: () => showView("land") }),
+        rungBar(),
       ];
   corner(gear);
 }

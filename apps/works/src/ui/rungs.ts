@@ -1,0 +1,61 @@
+/**
+ * Where the view is on the zoom's ladder in the country (`camera.ts`): Yard, Site, Town and Country,
+ * the one it stands at lit, each a press to go there (the Map key goes to the town); and from the site
+ * out, Back to you, which brings the view back to your figure at the zoom it came out from (Space
+ * does too). Only on a yard on its site: a yard alone has no ladder past its plan, and no bar.
+ *
+ * The camera owns the zoom: it tells the bar the rung (`tellRung`) and gives it what its presses do
+ * (`rungHooks`), so the bar, and the interface that holds it, load without the page's picture.
+ */
+import { el } from "@sequoia-leaf/kit/dom.ts";
+
+import type { Rung } from "../zoom.ts";
+import { button } from "./parts.ts";
+
+/** The rungs, near to far, as the bar names them. */
+const RUNGS: readonly (readonly [Rung, string])[] = [
+  ["yard", "Yard"],
+  ["site", "Site"],
+  ["town", "Town"],
+  ["country", "Country"],
+];
+
+/** What the bar's presses do, and the rung the view stands at: the camera's (`camera.ts`). */
+export const rungHooks: { to: (r: Rung) => void; back: () => void; now: () => Rung | null } = {
+  to: () => undefined,
+  back: () => undefined,
+  now: () => null,
+};
+
+/** The bar's plates and Back to you, once it is up. */
+const bar: { plates: HTMLButtonElement[]; back: HTMLButtonElement | null; nav: HTMLElement | null } = {
+  plates: [],
+  back: null,
+  nav: null,
+};
+
+/** The view stands at a rung (null for a yard alone): the bar shows it lit. */
+export function tellRung(r: Rung | null): void {
+  if (bar.nav === null || bar.back === null) return;
+  bar.nav.hidden = r === null;
+  bar.plates.forEach((p, i) => {
+    const lit = RUNGS[i]?.[0] === r;
+    // The rung stood at is the one gold plate among wooden ones.
+    p.classList.toggle("wood", !lit);
+    if (lit) p.setAttribute("aria-current", "true");
+    else p.removeAttribute("aria-current");
+  });
+  bar.back.hidden = r === null || r === "yard";
+}
+
+/** The bar, put on the page hidden; shown and lit as the rung changes. Gives how to bring it up to date. */
+export function rungBar(): () => void {
+  bar.plates = RUNGS.map(([rung, words]) =>
+    button("wood rung", [el("span", "", { text: words })], () => rungHooks.to(rung)),
+  );
+  bar.back = button("wood back-to-you", [el("span", "", { text: "Back to you" })], () => rungHooks.back());
+  bar.nav = el("nav", "rungs k-s", { "aria-label": "Zoom" }, ...bar.plates, bar.back);
+  bar.nav.hidden = true;
+  document.body.append(bar.nav);
+  return () => tellRung(rungHooks.now());
+}

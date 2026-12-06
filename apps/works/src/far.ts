@@ -34,7 +34,10 @@ import { visibleOthers } from "./figure/others.ts";
 import { you } from "./figure/you.ts";
 import { heldBox, takenUp } from "./held.ts";
 import type { Layout } from "./layout.ts";
+import { countryFar } from "./map/country.ts";
+import { countryMarkers } from "./map/markers.ts";
 import { dashes } from "./marks.ts";
+import { origin } from "./origin.ts";
 import { markedTiles, pinPulse } from "./pinned.ts";
 import { alarm, blockColour, makePlan, overPlan, paintPlan, type Plan } from "./plan.ts";
 import { builds, eyeX, eyeY, type Group, S, standsOn, tileNudge, type Tool } from "./state.ts";
@@ -46,6 +49,7 @@ const shown = new Map<Plan, { sheet: Sheet; painted: number }>();
 /** Every plan's picture on the card is to be copied there again: the card took everything back. */
 export function wipePlans(): void {
   for (const kept of shown.values()) kept.painted = -1;
+  countryFar.now?.wipe();
 }
 
 /** A line a pixel wide just outside a box of the picture: it is being pointed at. `breathe` draws it a pixel further out half the time. */
@@ -111,11 +115,21 @@ export function drawPlan(
 ): readonly [number, number] {
   const z = S.view.z;
   const P = Math.round(TILE * z);
-  let plan = plans.get(P);
-  if (!plan) plans.set(P, (plan = makePlan(P)));
   const dx = -Math.round((eyeX() + cornerX) * z);
   const dy = -Math.round((eyeY() + cornerY) * z);
-  const pic = paintPlan(plan, y, L);
+  // In the country, the land round the yard, the towns and the country under it (`map/country.ts`);
+  // out past 2 screen pixels a tile, the yard is its site on that map, and its plan is not drawn.
+  const country = countryFar.now;
+  if (country !== null && view) {
+    const o = origin();
+    const c = { x: Math.round((eyeX() + cornerX + o.x) * z), y: Math.round((eyeY() + cornerY + o.y) * z) };
+    country.frame(g, { s: TILE * z, c, w: view[0], h: view[1] }, performance.now());
+    if (P < 2) return [dx, dy];
+  }
+  let plan = plans.get(P);
+  if (!plan) plans.set(P, (plan = makePlan(P)));
+  const painted = paintPlan(plan, y, L);
+  const pic = country?.cut(painted, y.land, P, plan.painted) ?? painted;
   let kept = shown.get(plan);
   if (kept?.sheet.w !== pic.width || kept.sheet.h !== pic.height) {
     if (kept) g.drop(kept.sheet);
@@ -198,6 +212,24 @@ function pointed(o: Over, tool: Tool): void {
 export function drawPlanMarks(g: Pen, y: Yard, dx: number, dy: number): void {
   const z = S.view.z;
   const P = Math.round(TILE * z);
+  // Out at the country's far rungs the yard is a site on the map: you, and the people about, alone.
+  if (P >= 2) yardMarks(g, y, dx, dy, P);
+  // In the country, markers as large as the words, facing the way they go (`map/markers.ts`).
+  const far = countryFar.now;
+  if (far !== null) countryMarkers(g, dx, dy, z, far.px);
+  else {
+    planYou(g, dx, dy, z);
+    planOthers(g, dx, dy, z);
+  }
+  const nudged = tileNudge();
+  if (!nudged) return;
+  // The place a nudge is about.
+  box(g, dx + nudged.x * P, dy + nudged.y * P, P, P, INK, false);
+  box(g, dx + nudged.x * P - 1, dy + nudged.y * P - 1, P + 2, P + 2, GOLD[2], true);
+}
+
+/** The marks over the yard's plan, `P` pixels a tile: trouble, power's reach, and what is pointed at, marked or about to be built. */
+function yardMarks(g: Pen, y: Yard, dx: number, dy: number, P: number): void {
   const { land } = y;
   const W = land.w;
   const X = (i: number): number => dx + (i % W) * P;
@@ -281,13 +313,5 @@ export function drawPlanMarks(g: Pen, y: Yard, dx: number, dy: number): void {
       // And the tile aimed at, which for a tunnel whose way in is set is where it would come up, or cannot.
       box(g, dx + S.aim.x * P, dy + S.aim.y * P, P, P, col, true);
     }
-  }
-  planYou(g, dx, dy, P / TILE);
-  planOthers(g, dx, dy, P / TILE);
-  const nudged = tileNudge();
-  if (nudged) {
-    // The place a nudge is about.
-    box(g, dx + nudged.x * P, dy + nudged.y * P, P, P, INK, false);
-    box(g, dx + nudged.x * P - 1, dy + nudged.y * P - 1, P + 2, P + 2, GOLD[2], true);
   }
 }

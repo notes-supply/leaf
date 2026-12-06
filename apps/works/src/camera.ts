@@ -9,17 +9,22 @@
  */
 
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
+import { REGION } from "@sequoia-leaf/land";
 
 import { DriveZoom } from "./figure/drive-zoom.ts";
 import { Follow, onGrid } from "./figure/follow.ts";
 import { drivingGround, seenOf, you, youAt } from "./figure/you.ts";
 import { windowSize } from "./floor.ts";
+import { Glide, GLIDE_MS } from "./glide.ts";
 import type { Box } from "./ground-source.ts";
+import { fromCountry } from "./origin.ts";
 import { stage } from "./picture.ts";
 import { resolution } from "./resolution.ts";
 import { corner, sizeBuffers } from "./scene.ts";
 import { eyeX, eyeY, S, toPage } from "./state.ts";
+import { tellRung } from "./ui/rungs.ts";
 import {
+  countryFar,
   countryStep,
   drivingStep,
   FAR,
@@ -27,6 +32,8 @@ import {
   furthestNear,
   markSize,
   natural,
+  type Rung,
+  rungOf,
   tilePx,
   ZOOM,
   zoomFor,
@@ -62,7 +69,7 @@ let canvas: Picture | null = null;
 /** Where the camera is easing to, if it has been sent somewhere. */
 let goal: Pt | null = null;
 
-const transform = { x: NaN, y: NaN, scale: NaN };
+const transform = { x: NaN, y: NaN, scale: NaN, before: "" };
 
 const raster = { marks: 1, lower: false };
 
@@ -72,32 +79,63 @@ const raster = { marks: 1, lower: false };
  * out it goes on to the plan's steps, which show the yard's own land. And the step last taken, to say
  * which way a step into the steps it skips was going.
  */
-const country = { on: false, last: 0 };
+const country: { on: boolean; last: number; near: number | null } = { on: false, last: 0, near: null };
 
-/** The camera over a picture, which may travel over `g`: a yard alone's ground, or (`inCountry`) its site and the country round it. */
-export function setCamera(c: Picture, g: Box, inCountry = false): void {
+/** The ladder the camera stands on: the country's far rungs on a yard on its site, else the plan's steps a yard alone has. */
+const rungs = (): readonly number[] => (country.on ? countryFar(...screenPx()) : FAR);
+
+/** The box the camera may travel: near, the ground; at the country's far rungs, the whole country and the sea round it. */
+function box(): Box | null {
+  if (!ground) return null;
+  if (!country.on || S.view.z >= 1) return ground;
+  // With half a view of the sea round it, so the picture fills the screen and the country's edge can come to its middle.
+  const at = fromCountry(0, 0);
+  const [w, h] = [S.view.w / 2, S.view.h / 2];
+  return { x: at.x - w, y: at.y - h, w: REGION * 16 + 2 * w, h: REGION * 16 + 2 * h };
+}
+
+/** Whether the view is a yard on its site's, whose ladder goes on out to the country. */
+export const inCountry = (): boolean => country.on;
+/** Which rung the view stands on, for the mark that says where you are; null for a yard alone. */
+export const rungNow = (): Rung | null => (country.on ? rungOf(S.view.z * 16) : null);
+/** The rung the bar was last told (`ui/rungs.ts`). */
+const rungWas: { now: Rung | null } = { now: null };
+
+/** In the country, goes to a step (`ladder.ts`; `"near"`, the near step left for the far rungs) about a point (CSS pixels; else you), in `ms`. */
+export function stepTo(step: number | "near", about: Pt | null, ms = GLIDE_MS): void {
+  if (!country.on) return;
+  const base = natural(...screenPx());
+  const to = step === "near" ? (country.near ?? base) : step;
+  const c = youAt();
+  const at = about ?? (c ? toPage(c.x, c.y) : { x: window.innerWidth / 2, y: window.innerHeight / 2 });
+  glideBy(to - (base + steps + going.in), at, false, ms);
+}
+
+/** The camera over a picture, which may travel over `g`: a yard alone's ground, or (`sited`) its site and the country round it. */
+export function setCamera(c: Picture, g: Box, sited = false): void {
   transform.scale = NaN;
   canvas = c;
   ground = g;
-  country.on = inCountry;
+  country.on = sited;
   if (resolution.zoom) refit(false);
 }
 
 /** A step of zoom as the camera may stand at it: in the country, within what the floor's window holds (`countryStep`). */
-function stepFor(step: number, far: number, cw: number, ch: number): number {
+function stepFor(step: number, far: number, cw: number, ch: number, last = country.last): number {
   if (!country.on) return step;
-  return countryStep(step, country.last, far, furthestNear(cw, ch, windowSize(stage.on?.p.most ?? 2048)));
+  return countryStep(step, last, far, furthestNear(cw, ch, windowSize(stage.on?.p.most ?? 2048)));
 }
 
 // Keep the unrounded centre for successive zoom steps, including steps against the limit.
 const remainder = { x: 0, y: 0 };
 function bound(still = false): void {
-  if (!ground) return;
+  const room = box();
+  if (!room) return;
   const k = S.view.dpr / S.view.z;
-  const x0 = ground.x - inset.left * k;
-  const x1 = ground.x + ground.w + inset.right * k - S.view.w;
-  const y0 = ground.y - inset.top * k;
-  const y1 = ground.y + ground.h + inset.bottom * k - S.view.h;
+  const x0 = room.x - inset.left * k;
+  const x1 = room.x + room.w + inset.right * k - S.view.w;
+  const y0 = room.y - inset.top * k;
+  const y1 = room.y + room.h + inset.bottom * k - S.view.h;
   S.cam.x = x1 < x0 ? (x0 + x1) / 2 : clamp(S.cam.x, x0, x1);
   S.cam.y = y1 < y0 ? (y0 + y1) / 2 : clamp(S.cam.y, y0, y1);
   remainder.x = remainder.y = 0;
@@ -111,19 +149,20 @@ function bound(still = false): void {
 }
 
 function placePicture(): void {
-  if (!canvas || !ground) return;
+  const room = box();
+  if (!canvas || !room) return;
   const k = S.view.dpr / S.view.z;
   // A step of the plan is drawn a screen pixel to each of the picture's, so the picture is that much smaller than the view.
   const z = Math.min(1, S.view.z);
   // The picture lies over the part of the view that can have anything in it: its corner on a whole pixel of the screen.
   const scale = resolution.scale;
   corner.x = clamp(
-    ground.x - SPILL - Math.floor(eyeX()),
+    room.x - SPILL - Math.floor(eyeX()),
     0,
     Math.max(0, Math.floor(S.view.w * z - canvas.width / scale)) / z,
   );
   corner.y = clamp(
-    ground.y - SPILL - Math.floor(eyeY()),
+    room.y - SPILL - Math.floor(eyeY()),
     0,
     Math.max(0, Math.floor(S.view.h * z - canvas.height / scale)) / z,
   );
@@ -131,11 +170,11 @@ function placePicture(): void {
   const x = (corner.x + (S.view.z >= 1 ? Math.floor(eyeX()) + resolution.offset(eyeX()) - eyeX() : 0)) / k;
   const y = (corner.y + (S.view.z >= 1 ? Math.floor(eyeY()) + resolution.offset(eyeY()) - eyeY() : 0)) / k;
   const css = 1 / (k * z * scale);
-  if (transform.x === x && transform.y === y && transform.scale === css) return;
-  transform.x = x;
-  transform.y = y;
-  transform.scale = css;
-  canvas.style.transform = `translate(${x}px, ${y}px) scale(${css})`;
+  // In the country, moving between two rungs (`glide.ts`).
+  const before = glide.css(performance.now());
+  if (transform.x === x && transform.y === y && transform.scale === css && transform.before === before) return;
+  Object.assign(transform, { x, y, scale: css, before });
+  canvas.style.transform = `${before}translate(${x}px, ${y}px) scale(${css})`;
 }
 
 /** How many tiles across and down the plots the yard owns reach, end to end. */
@@ -155,6 +194,12 @@ function owned(): { w: number; h: number } {
   return { w: Math.max(0, x1 - x0), h: Math.max(0, y1 - y0) };
 }
 
+/** The window's size in device pixels. */
+const screenPx = (): [number, number] => {
+  const dpr = window.devicePixelRatio || 1;
+  return [Math.max(1, Math.round(window.innerWidth * dpr)), Math.max(1, Math.round(window.innerHeight * dpr))];
+};
+
 /** Fits the picture to the window, keeping the middle of the view where it was. */
 export function resize(): void {
   if (!canvas || !ground) return;
@@ -167,18 +212,24 @@ export function resize(): void {
   // The plan's steps are there only for a yard the window does not show whole, clear of the interface.
   const yard = owned();
   const clear = ch - (inset.top + inset.bottom) * dpr;
-  const far = farSteps(yard.w, yard.h, cw, clear);
-  const step = stepFor(zoomFor(base, steps, far), far, cw, ch);
+  // In the country the ladder goes on past the plan to the town and the country, for any yard.
+  const far = country.on ? countryFar(cw, ch).length : farSteps(yard.w, yard.h, cw, clear);
+  const step = stepFor(zoomFor(base, steps, far, rungs()), far, cw, ch);
   steps = step - base;
+  // The near step left for the far rungs, which the view comes back to (`holdView`).
+  if (country.on && step < 1 && country.last >= 1) country.near = country.last;
   country.last = step;
-  const z = tilePx(step) / 16;
+  const z = tilePx(step, rungs()) / 16;
   S.view = { w: Math.ceil(cw / z), h: Math.ceil(ch / z), z, dpr };
   resolution.origin.x = resolution.origin.y = resolution.from.x = resolution.from.y = 0;
-  raster.marks = markSize(base, z);
-  fitPicture(ground);
+  raster.marks = Math.min(markSize(base, z), markSize(base, 1 / 4));
+  fitPicture(box() ?? ground);
   S.cam.x = mx - S.view.w / 2;
   S.cam.y = my - S.view.h / 2;
   bound();
+  if (rungNow() === rungWas.now) return;
+  rungWas.now = rungNow();
+  tellRung(rungWas.now);
 }
 
 function fitPicture(land: Box, carry = false): void {
@@ -230,7 +281,6 @@ export function pan(dx: number, dy: number): void {
 
 /** Zooms a step in or out, keeping the point of the page under the pointer where it is (going with the figure, nothing in hand, the figure). */
 export function zoom(by: number, pageX: number, pageY: number): boolean {
-  const before = S.view.z;
   // Going with the member's figure and nothing in hand, it zooms about the figure instead, in this one
   // step: the view goes on with the figure from where that leaves it, and nothing moves at the next
   // frame. With a tool in hand it zooms about the pointer, as it always has, and lets go of the figure,
@@ -238,6 +288,12 @@ export function zoom(by: number, pageX: number, pageY: number): boolean {
   const c = following() && S.tool === null ? youAt() : null;
   if (!c) follow.letGo();
   const about = c ? toPage(c.x, c.y) : { x: pageX, y: pageY };
+  return country.on ? glideBy(by, about, c !== null) : zoomAbout(by, about, c !== null);
+}
+
+/** Steps `by` at once about a point of the screen (CSS pixels), which stays where it is; `withYou`, the view goes on with the figure from there. */
+function zoomAbout(by: number, about: Pt, withYou: boolean): boolean {
+  const before = S.view.z;
   const k0 = S.view.dpr / before;
   // From the camera as it is drawn, as the pointer and `toPage` read it: after a change of scale it may differ from `S.cam`.
   const wx = eyeX() + remainder.x + about.x * k0;
@@ -249,8 +305,47 @@ export function zoom(by: number, pageX: number, pageY: number): boolean {
   S.cam.y = wy - about.y * k1;
   goal = null;
   bound(true);
-  if (c) follow.rebase(middleAt());
+  if (withYou) follow.rebase(middleAt());
   return S.view.z !== before;
+}
+
+/** The move between rungs in the country (`glide.ts`), and the rungs a zoom in has still to take once it ends, about where. */
+const glide = new Glide();
+const going: { in: number; about: Pt; withYou: boolean } = { in: 0, about: { x: 0, y: 0 }, withYou: false };
+
+/** Steps `by` rungs in the country, moving there over `ms` (`glide.ts`; a zoom in is taken as its move ends, `glideFrame`). Says whether it changed. */
+function glideBy(by: number, about: Pt, withYou: boolean, ms = GLIDE_MS): boolean {
+  const now = performance.now();
+  const shown = glide.size(now);
+  const [cw, ch] = screenPx();
+  const base = natural(cw, ch);
+  const ladder = countryFar(cw, ch);
+  const far = ladder.length;
+  const was = base + steps + going.in;
+  const to = stepFor(zoomFor(base, was - base + by, far, ladder), far, cw, ch, was);
+  if (to === was) return false;
+  const from = base + steps;
+  Object.assign(going, { about, withYou, in: Math.max(0, to - from) });
+  if (to < from) {
+    zoomAbout(to - from, about, withYou);
+    glide.start(now, (shown * tilePx(from, ladder)) / tilePx(to, ladder), 1, about, ms);
+  } else glide.start(now, shown, tilePx(to, ladder) / tilePx(from, ladder), about, ms);
+  placePicture();
+  return true;
+}
+
+/** Each frame in the country: the move between rungs goes on, and a zoom in steps once it has ended. */
+function glideFrame(): void {
+  if (!country.on) return;
+  const now = performance.now();
+  if (going.in !== 0 && !glide.moving(now)) {
+    const by = going.in;
+    going.in = 0;
+    glide.stop();
+    const c = going.withYou ? youAt() : null;
+    zoomAbout(by, c ? toPage(c.x, c.y) : going.about, c !== null);
+  }
+  placePicture();
 }
 
 /** How far the middle of what the interface leaves clear is from the view's corner, in the yard's pixels. */
@@ -292,6 +387,7 @@ export function inView(x: number, y: number, pad = 24): boolean {
  * figure in view: a page opened at the plan's steps opens on the figure.
  */
 export function track(dt: number): void {
+  glideFrame();
   const figure = you();
   if (!figure) return;
   // Another figure is taken hold of afresh, never as a move of the one before.
@@ -336,7 +432,8 @@ function driveZoom(dt: number): void {
   const screen = { w: Math.round(window.innerWidth * dpr), h: Math.round(window.innerHeight * dpr), dpr };
   const base = natural(screen.w, screen.h);
   const win = windowSize(stage.on?.p.most ?? 2048);
-  const at = base + steps;
+  // The step the view is going to: in the country a zoom in is taken once its move ends (`glideBy`).
+  const at = base + steps + going.in;
   const to = drive.next(dt, on, at, {
     least: 1 - FAR.length,
     most: base + ZOOM.in,
@@ -344,7 +441,7 @@ function driveZoom(dt: number): void {
   });
   if (to === at) return;
   zoom(Math.sign(to - at), window.innerWidth / 2, window.innerHeight / 2);
-  drive.stood(base + steps);
+  drive.stood(base + steps + going.in);
 }
 
 /**
@@ -355,6 +452,17 @@ function driveZoom(dt: number): void {
 export function holdView(home: boolean): void {
   const c = youAt(false);
   if (!c || (follow.following && !home)) return;
+  if (S.view.z < 1 && home && country.on) {
+    // Far out in the country: one press back to you, at the near step you left for the far rungs, or on a page opened far out the screen's own.
+    going.in = 0;
+    glide.stop();
+    const base = natural(...screenPx());
+    steps = (country.near ?? base) - base;
+    resize();
+    look(c.x, c.y, true);
+    follow.home(middleAt());
+    return;
+  }
   if (S.view.z < 1) {
     if (home) look(c.x, c.y, true);
     return;

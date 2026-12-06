@@ -187,6 +187,10 @@ export function whyNot(site: Pick<SiteFacts, "w" | "h">, box: { readonly w: numb
   return "This site's shape leaves no room for your yard.";
 }
 
+/** Who holds each site Leaf says is held: a claim is a claim, its holder's name only what is written on it (null where Leaf does not say). */
+export const heldBy = (claims: readonly Claimed[]): ReadonlyMap<number, string | null> =>
+  new Map(claims.map((c) => [c.site, c.name]));
+
 /**
  * The marks of a town's sites: from Leaf's word on which the player may take (`choices`; none while
  * it is being worked out, when every site not known to be somebody's is "coming") and the town's
@@ -199,7 +203,7 @@ export function marksOf(
   claims: readonly Claimed[],
   box: { readonly w: number; readonly h: number },
 ): Map<number, Mark> {
-  const owners = new Map(claims.map((c) => [c.site, c.name]));
+  const owners = heldBy(claims);
   const said = new Map((choices ?? []).map((c) => [c.site, c]));
   const marks = new Map<number, Mark>();
   for (const f of facts) {

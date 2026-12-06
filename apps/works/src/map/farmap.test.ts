@@ -1,0 +1,135 @@
+/**
+ * The far map as a player meets it (`map/country.ts`, `map/draw.ts`, `map/tiles.ts`, `home/drawing.ts`):
+ * a claim is a claim whether or not its holder's name is known; land drawn before a town's lanes came
+ * is drawn again once they have; what can be pressed is drawn; names come when what they need comes;
+ * and the land a view needs is made and kept, however large the screen.
+ */
+import { describe, expect, test } from "bun:test";
+
+import { outlineOf, type Parcel } from "@sequoia-leaf/land";
+
+// The land's blocks are canvases: a document whose canvases take any drawing and keep none of it.
+const inert: () => unknown = new Proxy(() => inert, { get: () => inert, set: () => true });
+Object.defineProperty(globalThis, "document", { value: { createElement: () => inert }, configurable: true });
+const { heldBy } = await import("../home/sites.ts");
+const { CapitalNames, siteLook } = await import("./country.ts");
+const { LandTiles } = await import("./tiles.ts");
+const { TownDrawing } = await import("../home/drawing.ts");
+const { MapDrawing } = await import("./draw.ts");
+const { drivingPx } = await import("../zoom.ts");
+
+const site = (n: number, x: number): Parcel => ({
+  n,
+  kind: "home",
+  town: 0,
+  x,
+  y: 0,
+  w: 30,
+  h: 30,
+  cut: { x: x + 15, y: 15 },
+  gate: null,
+  way: [],
+  area: 900,
+  hash: n,
+});
+
+describe("who holds a site, far out", () => {
+  test("a site somebody holds is theirs on the map even when their name is not known; the name is only what its plate says", () => {
+    const held = heldBy([
+      { site: 7, name: null },
+      { site: 8, name: "Quillon" },
+    ]);
+    const mine = { x: 900, y: 0, w: 30, h: 30 };
+    expect([
+      siteLook(site(7, 0), mine, held),
+      siteLook(site(8, 100), mine, held),
+      siteLook(site(9, 200), mine, held),
+    ]).toEqual(["taken", "taken", "free"]);
+    expect(siteLook(site(10, 900), mine, held)).toBe("yours");
+    expect([held.get(7), held.get(8)]).toEqual([null, "Quillon"]);
+  });
+});
+
+describe("the land's blocks", () => {
+  test("a block made before a town's lanes came is made again once they have, and only the blocks they touch", () => {
+    const lanes = { laid: false };
+    // Road along row 40 once the lanes have come; grass before.
+    const land = { chunk: () => new Uint8Array(0), at: (_x: number, y: number) => (lanes.laid && y === 40 ? 9 : 1) };
+    const tiles = new LandTiles(land, []);
+    const box = { x0: 0, y0: 0, x1: 95, y1: 95 };
+    while (tiles.making(4, box)) tiles.work(4, box, 1000, () => performance.now());
+    expect(tiles.blocks(4, box).length).toBe(9);
+    lanes.laid = true;
+    tiles.changed({ x0: 0, y0: 38, x1: 95, y1: 42 });
+    // The three blocks along row 40 are made again; the six off it are kept.
+    expect(tiles.blocks(4, box).length).toBe(6);
+    expect(tiles.making(4, box)).toBe(true);
+  });
+});
+
+describe("what can be pressed is drawn", () => {
+  test("the chooser draws its sites at every step it has, the furthest a 16th of a pixel a tile, and a press finds one there; the country's map draws none so far out, and presses none", () => {
+    const grass = { chunk: () => new Uint8Array(0), at: () => 1 };
+    const town = new TownDrawing({
+      sites: [site(7, 0)],
+      outline: () => outlineOf(new Uint8Array(900).fill(1), 30, 0, 0, 30, 30),
+      lanes: [],
+      square: { x: 200, y: 200, w: 12, h: 8 },
+      map: null,
+      land: grass,
+      props: [],
+    });
+    for (const s of [1 / 16, 1 / 8, 1 / 4, 1 / 2, 2, 8]) {
+      expect(town.map.showsSites(s)).toBe(true);
+      expect(town.siteAt(15, 15, 4, s)).toBe(7);
+    }
+    const country = new MapDrawing({
+      land: grass,
+      outline: () => outlineOf(new Uint8Array(900).fill(1), 30, 0, 0, 30, 30),
+      sitesIn: () => [site(7, 0)],
+      lines: () => [],
+      squares: () => [],
+      props: () => [],
+      townMap: null,
+      regionMap: null,
+    });
+    expect([country.showsSites(1 / 16), country.showsSites(1 / 8), country.showsSites(1 / 4)]).toEqual([
+      false,
+      false,
+      true,
+    ]);
+  });
+});
+
+describe("the capital's sites' names", () => {
+  test("are made once the capital's part is there, whenever it comes: not only when the map was opened", () => {
+    const part = { here: false };
+    let made = 0;
+    const names = new CapitalNames(() => {
+      if (!part.here) return null;
+      made++;
+      return new Map([[7, "Fox Close"]]);
+    });
+    expect(names.now.get(7)).toBeUndefined();
+    part.here = true;
+    expect(names.now.get(7)).toBe("Fox Close");
+    expect(names.now.get(7)).toBe("Fox Close");
+    expect(made).toBe(1);
+  });
+});
+
+describe("the land a view needs", () => {
+  test("at 5120 by 2880 on the rung a trap is driven on, the land the sheet needs is made, and the making ends with the view still", () => {
+    const land = { chunk: () => new Uint8Array(0), at: () => 1 };
+    const tiles = new LandTiles(land, []);
+    const s = drivingPx(5120, 2880);
+    // The sheet being made: the view and a margin of 384 pixels each way, in tiles.
+    const box = { x0: 32_000, y0: 32_000, x1: 32_000 + (5120 + 768) / s, y1: 32_000 + (2880 + 768) / s };
+    let rounds = 0;
+    while (tiles.making(s, box) && rounds < 400) {
+      tiles.work(s, box, 50, () => performance.now());
+      rounds++;
+    }
+    expect(tiles.making(s, box)).toBe(false);
+  }, 60_000);
+});

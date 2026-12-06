@@ -36,7 +36,7 @@ class Block {
   }
 
   /** A step: a chunk made, or, with all made, its tiles read and painted. */
-  step(land: Land, square: (x: number, y: number) => boolean): void {
+  step(land: Pick<Land, "at" | "chunk">, square: (x: number, y: number) => boolean): void {
     const next = this.#chunks.pop();
     if (next !== undefined) {
       const [ci, cj] = next;
@@ -48,7 +48,7 @@ class Block {
     this.done = true;
   }
 
-  #paint(land: Land, square: (x: number, y: number) => boolean): void {
+  #paint(land: Pick<Land, "at" | "chunk">, square: (x: number, y: number) => boolean): void {
     const side = TILE_BLOCK + 2;
     const grounds = new Uint8Array(side * side);
     for (let j = 0; j < side; j++)
@@ -80,13 +80,13 @@ class Block {
 
 /** The land's tiles drawn as blocks, made as views ask for them. */
 export class LandTiles {
-  readonly #land: Land;
+  readonly #land: Pick<Land, "at" | "chunk">;
   readonly #squares: readonly Bounds[];
   readonly #blocks = new Map<string, Block>();
   #pixels = 0;
 
   /** On a region's land, with its towns' squares (setts there, in tiles). */
-  constructor(land: Land, squares: readonly Bounds[]) {
+  constructor(land: Pick<Land, "at" | "chunk">, squares: readonly Bounds[]) {
     this.#land = land;
     this.#squares = squares;
   }
@@ -147,17 +147,31 @@ export class LandTiles {
       finished = b.done || finished;
       if (now() >= until) break;
     }
-    this.#forget(box);
+    this.#forget(k, box);
     return finished;
   }
 
-  /** The blocks furthest from a box go once too many pixels are kept. */
-  #forget(box: Bounds): void {
+  /** The land changed in a box of tiles (a town's lanes came): the blocks it touches, and those whose rim reads it, are made again. */
+  changed(box: Bounds): void {
+    for (const [key, b] of this.#blocks) {
+      const x1 = b.x0 + TILE_BLOCK;
+      const y1 = b.y0 + TILE_BLOCK;
+      if (box.x1 < b.x0 - 1 || box.x0 > x1 || box.y1 < b.y0 - 1 || box.y0 > y1) continue;
+      this.#blocks.delete(key);
+      this.#pixels -= (TILE_BLOCK * b.k) ** 2;
+    }
+  }
+
+  /** Once too many pixels are kept, the blocks furthest from a box go: never one the box needs at `k` pixels a tile, the budget being over and above what it needs. */
+  #forget(k: number, box: Bounds): void {
     if (this.#pixels <= KEPT_PIXELS) return;
     const [mx, my] = [(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2];
     const far = (b: Block): number => Math.hypot(b.x0 - mx, b.y0 - my);
+    const needed = (b: Block): boolean =>
+      b.k === k && !(box.x1 < b.x0 || box.x0 >= b.x0 + TILE_BLOCK || box.y1 < b.y0 || box.y0 >= b.y0 + TILE_BLOCK);
     for (const [key, b] of [...this.#blocks].toSorted((a, z) => far(z[1]) - far(a[1]))) {
       if (this.#pixels <= KEPT_PIXELS * 0.8) break;
+      if (needed(b)) continue;
       this.#blocks.delete(key);
       this.#pixels -= (TILE_BLOCK * b.k) ** 2;
     }

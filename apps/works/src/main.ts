@@ -16,7 +16,7 @@
 
 import { ALL_ITEMS, ITEM_INFO, power } from "@sequoia-leaf/factory";
 import { callLine, openLeaf } from "@sequoia-leaf/kit/call.ts";
-import { unit } from "@sequoia-leaf/kit/dom.ts";
+import { el, unit } from "@sequoia-leaf/kit/dom.ts";
 import { onFrameShortfall } from "@sequoia-leaf/kit/frame-report.ts";
 import { keepLeaf, pageCard, serverCard, shutCard, troubleCard } from "@sequoia-leaf/kit/live.ts";
 import { paced } from "@sequoia-leaf/kit/pace.ts";
@@ -223,10 +223,7 @@ async function opened(params: URLSearchParams): Promise<{ id: string; name: stri
 
 /** Says in the yard's place that the browser cannot draw it: the page does not open, or (its graphics card back and refusing to draw) draws no more. */
 function cannotDraw(): null {
-  const line = document.body.appendChild(document.createElement("p"));
-  line.id = "nodraw";
-  line.className = "k-plaque";
-  line.textContent = NO_CANVAS;
+  document.body.append(el("p", "k-plaque", { id: "nodraw", text: NO_CANVAS }));
   return null;
 }
 
@@ -237,8 +234,8 @@ function paceDrawing(frame: (now: number, dt: number) => void): void {
     if (stage.on && stage.on.p.scale > 1) stage.on.p.recover();
     restPicture(resting);
     frame(now, dt);
-    // Round a yard on its site, the land the view shows is asked for, near or far, and a little of what came taken in.
-    countryside()?.step({ x: S.cam.x, y: S.cam.y, w: S.view.w, h: S.view.h });
+    // Round a yard on its site, the land the view shows near is asked for (far, the map asks, `map/country.ts`).
+    if (S.view.z >= 1) countryside()?.step({ x: S.cam.x, y: S.cam.y, w: S.view.w, h: S.view.h });
   }).wake();
 }
 
@@ -464,13 +461,13 @@ async function boot(): Promise<Page | null> {
   }
 
   let told = false;
-  /** A frame, as often as the kit paces them (`pace.ts`): each the screen shows while the member is at the page, a few a second while not. */
+  /** A frame, as often as the kit paces them (`pace.ts`): each the screen shows while the member is at the page, a few a second while not. Behind the chooser, which covers it all (`home/chooser.ts`), nothing is drawn. */
   function frame(now: number, dt: number): void {
     count(now);
     lap();
     if (!S.held) advance(dt, now);
     lap("page");
-    draw(now);
+    if (!document.body.classList.contains("choosing")) draw(now);
     if (told) return;
     told = true;
     tell({ town: "ready" });

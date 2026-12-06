@@ -25,6 +25,7 @@ the country's plan, and a site's land (`siteLand`, section 6).
 | their names and lines of why                                                                                                                                    | `src/names.ts`                                   |
 | a site's name ("Heron Bank"): from the town's far map and where it lies, unique in its group, `SITE_NAMES_VERSION`                                              | `src/sitenames.ts`                               |
 | the stretches and the larger sites (second kind) round a town that Leaf offers a yard few home sites hold                                                       | `src/plan.ts` (`secondStretches`, `secondSites`) |
+| a town's name ("Oakford"): from its kind and where it lies, unique in the country, `TOWN_NAMES_VERSION`; Guild Town the capital                                 | `src/townnames.ts`                               |
 | what every land must be, as checks                                                                                                                              | `test/checks.ts`                                 |
 | the sheet of sites a rule is judged by                                                                                                                          | `tools/sites.ts`, `tools/draw.ts`                |
 
