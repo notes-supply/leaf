@@ -23,7 +23,7 @@ import { bought, walked } from "@sequoia-leaf/factory/test/yards.ts";
 import { backoff, pretend, STREAM_BACKOFF } from "@sequoia-leaf/kit/net.ts";
 
 import { kindOn } from "../../test/fake-leaf.ts";
-import { aNeighbour, freeTile, keptAt, OUTPOST } from "../../test/owner.ts";
+import { aNeighbour, freeTile, freeTiles, keptAt, OUTPOST } from "../../test/owner.ts";
 import { watchEars } from "../figure/out.ts";
 import { fetchFresh, groundTagOf } from "./neighbours.ts";
 import { type Fetched, moveWatch, TRIES, walkedIn, Watched, type WatchNet } from "./watched.ts";
@@ -41,6 +41,12 @@ afterEach(() => {
 
 /** What a watch asks of a page whose fetches never come. */
 const none = (): WatchNet => ({ fetch: () => Promise.resolve(null), put: () => true, drop: () => {} });
+
+/** A still as Leaf answers a fetch of it, with its revision. */
+const answered = (got: { yard: Yard; rev: number }): Fetched => ({
+  still: { tag: `t${got.rev}`, yard: got.yard, lands: [] },
+  rev: got.rev,
+});
 
 /** Lets the fetches on their way come. */
 const settled = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
@@ -190,6 +196,38 @@ describe("a neighbour's yard you walk into", () => {
     waits[0]?.(still(1));
     await settled();
     expect([put, dropped, walkedIn.now?.copy?.yard.tick]).toEqual([[2], [1], 2]);
+  });
+
+  test("a second change Leaf tells while a fresh still is on its way is reached: a still read before it is not followed, and is asked again", async () => {
+    const n = aNeighbour({ rich: true });
+    const [a, b] = freeTiles(n.leaf, 2);
+    const waits: ((got: Fetched | null) => void)[] = [];
+    const taken: number[] = [];
+    const net: WatchNet = {
+      fetch: () => new Promise((done) => void waits.push(done)),
+      put: () => true,
+      drop: () => {},
+    };
+    const w = new Watched(1, THEIRS, net);
+    walkedIn.now = w;
+    const ears = watchEars(visitRoom("works", playerId(ME)), () => {});
+    ears.watching?.(THEIRS);
+    waits[0]?.(answered(n.still()));
+    await settled();
+    taken.push(w.copy?.rev ?? -1);
+    // Leaf changes their yard with nothing to replay (as an outpost taken), and says so: their still is asked again.
+    ears.changed?.(n.untold(100, { do: "build", kind: "crate", dir: 0, ...a }), THEIRS);
+    // Leaf reads that still, and then changes their yard again, and says so, before the still comes.
+    const read = n.still();
+    ears.changed?.(n.untold(200, { do: "build", kind: "crate", dir: 0, ...b }), THEIRS);
+    waits[1]?.(answered(read));
+    await settled();
+    // The still read before the second change is not their yard as Leaf told it: it is asked again.
+    expect([w.state === "following", waits.length]).toEqual([false, 3]);
+    waits[2]?.(answered(n.still()));
+    await settled();
+    taken.push(w.copy?.rev ?? -1);
+    expect([taken, w.state, n.rev.now]).toEqual([[1, 3], "following", 3]);
   });
 
   test("follows a build at their outpost too, as the room watched is their visit's and the copy their whole state", async () => {

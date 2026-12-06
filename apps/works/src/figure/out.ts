@@ -38,13 +38,12 @@ import { countryside } from "../countryside.ts";
 import type { YardGround } from "../ground-source.ts";
 import type { Light } from "../lamplight.ts";
 import { onMove } from "../origin.ts";
-import { yardSfx } from "../sound.ts";
 import { S, toolHooks } from "../state.ts";
 import { stillsBeside } from "../stills/drawn.ts";
 import { walkedIn } from "../stills/watched.ts";
 import { giveWay, hearDid } from "../yard.ts";
 import { Abroad } from "./abroad.ts";
-import { type Claim, claimsIn } from "./claims.ts";
+import { type Claim, claimsIn, whoseAt } from "./claims.ts";
 import { Crowd } from "./crowd.ts";
 import { floorOf } from "./dust.ts";
 import { HOP } from "./feel.ts";
@@ -58,6 +57,12 @@ import { doorOf, goesOut, type Put } from "./you.ts";
 
 /** How far apart two places are, in pixels. */
 const far = (p: Place, q: Place): number => Math.hypot(p.x - q.x, p.y - q.y);
+/** Whether you walk as on foot: on foot, or with the trap waiting for you (no obligation: all you do on foot you do then). */
+const onFoot = (p: Abroad["phase"]): boolean => p === "foot" || p === "waiting";
+/** Whether you go about on foot: on foot, the trap waiting for you, or the trap going. */
+const walking = (p: Abroad["phase"]): boolean => onFoot(p) || p === "going";
+/** What a player reads when a trap called inside a fence has nowhere by the gate to wait that they can walk to. */
+export const NO_ROOM = "There is nowhere by this gate the trap can wait that you can walk to.";
 /** How far over the feet a figure's head is, on foot and up in the trap, in art pixels: where the mark over it stands. */
 const [FIGURE_HEAD, TRAP_HEAD] = [22, 30];
 /** How far short of where a press sent you a walk may stop without a word, in pixels: a tile and a half. */
@@ -98,13 +103,16 @@ export function lettingGo(
 
 /** A walk across the fence goes by the gate where that is at most so many times as far as straight, and so many pixels more; else straight over the fence. */
 const BY_GATE = { most: 1.3, spare: 64 } as const;
+/** How far inside the gate its sill is, from just outside it, in pixels; and how near the trap waits to the gate of the yard you stand in for you to walk out to it by that gate. */
+const SILL = 24;
+const GATE_NEAR = 48;
 /** How near your own gate Home walks you, in tiles; further, it calls the trap and drives you. */
 export const HOME_WALK = 48;
 /** Where the page keeps that you were last out of your gate, on this device. */
 const LEFT_OUT = "works.abroad.v1";
 
-/** What a player reads when the trap is called inside the fence. */
-export const TRAP_INSIDE = "The trap waits outside the fence. Walk out by the gate first.";
+/** What a player reads when the trap is called inside a fence (`gate`: whose, "your gate", "Quillon's gate"): it waits there. */
+export const trapWaits = (gate: string): string => `The trap waits at ${gate}.`;
 /** The hall round its door, from the door's middle at its foot, in pixels: a tap on it is a walk into its doorway. */
 const HALL = { half: 24, up: 44 } as const;
 
@@ -137,6 +145,8 @@ export class Out {
    * (the keys, the menu or the window, the trap, Home, a jump, another press).
    */
   #sent: Place | null = null;
+  /** The gate the trap waits at for you, in words (`call`). */
+  #waitsAt: string | null = null;
   /** The card pinned now, and where you stood when it was pinned (`lettingGo`). */
   readonly #card: { ref: string | null; at: Place | null } = { ref: null, at: null };
   /** With no yard here (`wander.ts`): Home takes you to Guild Town's gate, not your own. */
@@ -203,10 +213,10 @@ export class Out {
   /**
    * Takes you back to just outside your own gate (with no yard here, Guild Town's), or another of your
    * places (`to`, the page's pixels: an outpost's gate): in the trap, driven there by the roads; on
-   * foot near it, walked; on foot further than `HOME_WALK` tiles, the trap called and, once you are up,
-   * driven there. `tiles`, how far it is by road (`roadTiles`), is how far is left as you go (`trip`).
-   * Gives back how, or null where it does nothing (inside the fence, or while the trap comes or you get
-   * up or down).
+   * foot near it, walked; on foot further than `HOME_WALK` tiles, the trap called (inside a neighbour's
+   * fence, to their gate, and walked out to: `call`) and, once you are up, driven there. `tiles`, how
+   * far it is by road (`roadTiles`), is how far is left as you go (`trip`). Gives back how, or null
+   * where it does nothing (inside your own fence, or while the trap comes or you get up or down).
    */
   home(to: Place = this.homeAt(), tiles: number | null = null): "walk" | "drive" | null {
     const how = this.#goHome(to);
@@ -221,10 +231,36 @@ export class Out {
     const [p, at] = [this.abroad.phase, this.abroad.place];
     if (this.solids.inside(at)) return null;
     if (p === "riding") return this.abroad.tap(to) ? "drive" : null;
-    if (p !== "foot" && p !== "going") return null;
-    if (Math.hypot(at.x - to.x, at.y - to.y) / 16 <= HOME_WALK) return this.abroad.tap(to) ? "walk" : null;
-    this.#homeward = this.abroad.call() ? to : null;
+    if (!walking(p)) return null;
+    // The trap waiting for you (at the gate of the yard you stand in): you walk to it, and once up it drives you to the place chosen.
+    if (p === "waiting") this.#homeward = this.#toTrap() ? to : null;
+    else if (Math.hypot(at.x - to.x, at.y - to.y) / 16 <= HOME_WALK) return this.abroad.tap(to) ? "walk" : null;
+    else this.#homeward = this.call() === false ? null : to;
     return this.#homeward === null ? null : "drive";
+  }
+
+  /**
+   * Up in the trap that was to drive you on (Home, or a place you chose), it sets off there; the trap
+   * gone without you (sent away, or walked away from), where it was to drive you is forgotten.
+   */
+  #onward(): void {
+    if (this.#homeward === null) return;
+    if (this.abroad.trap === null) this.#forget();
+    else if (this.abroad.phase === "riding") {
+      this.abroad.tap(this.#homeward);
+      this.#homeward = null;
+    }
+  }
+
+  /** Where the trap was to drive you, and how far was left, forgotten. */
+  #forget(): void {
+    this.#homeward = null;
+    this.trip.end();
+  }
+
+  /** Whether the trap, once you are up, drives you on to a place you chose (Home, or one of your places). */
+  get drivesOn(): boolean {
+    return this.#homeward !== null;
   }
 
   /** The claims you hear: whose each site is, and where its gate is (`claims.ts`). */
@@ -286,7 +322,7 @@ export class Out {
     this.#toDoor = !riding && gate !== null && onHall(gate, to);
     if (this.#toDoor && gate !== null) to = { x: gate.door.x, y: gate.door.y + 2 };
     const end = riding && this.solids.inside(to) ? this.solids.outside() : to;
-    const by = p === "foot" || p === "going" ? this.#byGate(to) : null;
+    const by = walking(p) ? this.#byGate(to) : null;
     const goes =
       riding || by === null ? this.abroad.tap(end) : this.abroad.figure.goAlong(this.solids.you, by, COUNTRY_MOST);
     // A place there is no going nearer to says so, once you stop (`step`).
@@ -317,7 +353,7 @@ export class Out {
     const fromIn = this.solids.inside(from);
     if (fromIn === this.solids.inside(to)) return null;
     const porch = this.solids.outside();
-    const sill = { x: porch.x, y: porch.y - 24 };
+    const sill = { x: porch.x, y: porch.y - SILL };
     const [a, b] = fromIn ? [sill, porch] : [porch, sill];
     const via = far(from, a) + far(a, b) + far(b, to);
     if (via > far(from, to) * BY_GATE.most + BY_GATE.spare) return null;
@@ -330,7 +366,7 @@ export class Out {
    */
   #hopOver(inside: boolean): void {
     const f = this.abroad.figure;
-    if (this.abroad.phase !== "foot" || f.hopping || !f.moving) return;
+    if (!onFoot(this.abroad.phase) || f.hopping || !f.moving) return;
     const soon = f.ahead(HOP.seconds / 2);
     if (this.solids.inside(soon) !== inside && !this.#inGate(soon) && !this.#inGate(this.abroad.place)) f.hop();
   }
@@ -341,13 +377,72 @@ export class Out {
     return Math.abs(p.x - porch.x) <= 8 && p.y >= porch.y - 32 && p.y < porch.y;
   }
 
-  /** Calls the trap, or gets down from it: refused on foot inside the fence (`"inside"`). Gives back whether anything happens. */
-  call(): boolean | "inside" {
+  /**
+   * Calls the trap, or gets down from it. On foot inside a fence, yours or a neighbour's, where by its
+   * own rule a trap may not come, it is called to just outside that yard's gate, where it waits (where
+   * you can walk to it, else nowhere: `NO_ROOM`), and you walk out to it by the gate and get up
+   * (`"gate"`). While it waits, this sends it away. Gives back whether anything happens.
+   */
+  call(): boolean | "gate" {
     const [p, at] = [this.abroad.phase, this.abroad.place];
     this.#sent = null;
-    // The trap's own rule: where it may not stand, it is not called.
-    if ((p === "foot" || p === "going") && this.solids.trap.at(at.x, at.y) === INSIDE) return "inside";
+    if (p === "waiting") {
+      // Sent away, it forgets where it was to drive you (a place you chose: `home`).
+      this.#forget();
+      return this.abroad.sendAway();
+    }
+    if ((p === "foot" || p === "going") && this.solids.trap.at(at.x, at.y) === INSIDE) {
+      const gate = this.solids.gateFor(at);
+      if (gate === null) return false;
+      if (!this.abroad.callTo(gate.porch)) {
+        this.abroad.said(NO_ROOM);
+        return false;
+      }
+      this.#waitsAt = this.gateName(gate);
+      this.#toTrap();
+      return "gate";
+    }
     return this.abroad.call();
+  }
+
+  /** Where the trap waits for you, in words ("your gate", "Quillon's gate"); null unless it waits. */
+  get trapWaitsAt(): string | null {
+    return this.abroad.waitsAt === null ? null : this.#waitsAt;
+  }
+
+  /**
+   * The gate a trap called from where you stand would wait at, in words: "your gate", "Quillon's
+   * gate", "the gate" (a home nobody's name is known for); null outside every fence (`gate`: the one
+   * found, else the one you stand inside).
+   */
+  gateName(gate = this.solids.gateFor(this.abroad.place)): string | null {
+    if (gate === null) return null;
+    if (gate.own) return "your gate";
+    // Whose site the gate stands on (a claim's own gate is where the site meets a lane, not the yard's).
+    const name = whoseAt(this.region, this.claims(), gate.porch)?.claim.name ?? null;
+    return name === null ? "the gate" : `${name}'s gate`;
+  }
+
+  /**
+   * You walk to the trap waiting for you, to where it stands: out by the gate of the yard you stand in
+   * where it waits by that gate and the gate is open ground, else by the walk out here (`footWay`).
+   */
+  #toTrap(): boolean {
+    const to = this.abroad.waitsAt;
+    if (to === null) return false;
+    const from = this.abroad.place;
+    const gate = this.solids.gateFor(from);
+    const sill = gate && { x: gate.porch.x, y: gate.porch.y - SILL };
+    const you = this.solids.you;
+    const byGate =
+      gate !== null &&
+      sill !== null &&
+      far(gate.porch, to) <= GATE_NEAR &&
+      you.at(sill.x, sill.y) === null &&
+      you.at(gate.porch.x, gate.porch.y) === null;
+    const stops = byGate ? [sill, gate.porch, to] : this.abroad.footWay(from, to);
+    this.#sent = { x: to.x, y: to.y };
+    return this.abroad.figure.goAlong(this.solids.you, stops, COUNTRY_MOST);
   }
 
   /** A frame of `dt` seconds: you, the trap and the people round you; and where you are, told to the country's room. */
@@ -357,14 +452,11 @@ export class Out {
     if (inside !== this.#inside) {
       this.#crossed(!inside);
       // Over the fence anywhere but the gate, on foot, with the figure's hop (`#hopOver`); one it did not see coming, as it lands.
-      if (this.abroad.phase === "foot" && !this.#inGate(this.abroad.place)) this.abroad.figure.hop();
+      if (onFoot(this.abroad.phase) && !this.#inGate(this.abroad.place)) this.abroad.figure.hop();
     }
     this.#hopOver(inside);
     this.#inside = inside;
-    if (this.#homeward !== null && this.abroad.phase === "riding") {
-      this.abroad.tap(this.#homeward);
-      this.#homeward = null;
-    }
+    this.#onward();
     const t = this.abroad.trap;
     this.#intoTown();
     // A walk asked for whose way has run out short of where it was sent says so, and why where it can;
@@ -386,7 +478,7 @@ export class Out {
    */
   #intoTown(): void {
     const p = this.abroad.phase;
-    if (this.#left || (p !== "foot" && p !== "going")) return;
+    if (this.#left || !walking(p)) return;
     const g = townGate(this.region);
     if (g === null || !inDoorway(g, this.abroad.place)) return;
     if (!this.#pushing && !(this.#toDoor && !this.abroad.figure.going)) return;
@@ -503,9 +595,9 @@ export const watchEars = (
     if (w && room === w.room) w.did(rev, did, answer, performance.now());
     else if (room === own) ownDid(rev, did, answer, ids);
   },
-  changed: (_rev, room) => {
+  changed: (rev, room) => {
     const w = walkedIn.now;
-    if (w && room === w.room) w.unlike(performance.now());
+    if (w && room === w.room) w.changed(rev, performance.now());
     else if (room === own) giveWay();
   },
   watching: (room) => {
@@ -541,11 +633,12 @@ function onCrossed(away: boolean): void {
   outHooks.crossed(away);
 }
 
-/** The trap's key or button: calls it, gets down, or says why not. */
+/**
+ * The trap's key or button: calls it (inside a fence, to its gate, and says so: in the dock, inside
+ * your own fence; out of your gate the trap's button says it, `ui/abroad.ts`), gets down, or walks you
+ * to it where it waits.
+ */
 export function callTrap(): void {
-  const did = here.out?.call() ?? false;
-  if (did === "inside") {
-    yardSfx.no();
-    toolHooks.said(TRAP_INSIDE);
-  }
+  const o = here.out;
+  if (o?.call() === "gate") toolHooks.said(trapWaits(o.trapWaitsAt ?? "the gate"));
 }

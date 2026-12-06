@@ -79,21 +79,75 @@ export function whereWords(o: Out): { town: string; site: string | null } {
 export const notLive = (watch: Pick<Watched, "site" | "state"> | null, site: number | undefined): string | null =>
   watch !== null && watch.site === site && watch.state === "failed" ? "Not live" : null;
 
-/** How the trap is, in words: what its button does, and how it is going (null where nothing is to say). */
-export function trapWords(o: Out): { button: string; busy: boolean; state: string | null } {
+/**
+ * Where you stand, as the trap's button tells it: inside a fence (and the gate the trap would wait at,
+ * "your gate", "Quillon's gate"), on a road or a lane, or off them (and on whose land, if anybody's).
+ */
+export type TrapPlace =
+  | { readonly is: "fence"; readonly gate: string }
+  | { readonly is: "way"; readonly way: "road" | "lane" }
+  | { readonly is: "open"; readonly land: string | null };
+
+/** What the trap's button says and does where you stand on foot: its words, and its tip. */
+export function callWords(where: TrapPlace): { button: string; tip: string } {
+  switch (where.is) {
+    case "fence":
+      return {
+        button: "Trap to the gate",
+        tip: `A trap cannot come inside a fence. It waits at ${where.gate}, and you walk out to it and get up.`,
+      };
+    case "way":
+      return { button: "Call the trap", tip: `It draws up beside you on the ${where.way}. Press again to get down.` };
+    case "open":
+      return {
+        button: "Call the trap",
+        tip: `It draws up beside you${where.land === null ? "" : ` on ${where.land}`}. It is slower off the lanes and roads. Press again to get down.`,
+      };
+  }
+}
+
+/** Where you stand, as the trap's button tells it (`TrapPlace`). */
+export function trapPlace(o: Out): TrapPlace {
+  const gate = o.gateName();
+  if (gate !== null) return { is: "fence", gate };
+  const way = o.abroad.groundUnder();
+  if (way !== "off") return { is: "way", way };
+  const whose = whoseAt(o.region, o.claims(), o.abroad.place);
+  if (whose === null || !whose.on) return { is: "open", land: null };
+  const { owner, name } = whose.claim;
+  return { is: "open", land: owner === o.who ? "your land" : name === null ? "a home's land" : `${name}'s land` };
+}
+
+/** How the trap is, in words: what its button does and says where you stand (`tip`), and how it is going (null where nothing is to say). */
+export function trapWords(o: Out): { button: string; busy: boolean; state: string | null; tip: string } {
   const t = o.abroad.trap;
+  const waits = o.trapWaitsAt;
+  // Where it waits for you, under the button's words while it comes and waits: "At Quillon's gate".
+  const at = waits === null ? null : `At ${waits}`;
   switch (o.abroad.phase) {
     case "coming":
-      return { button: "The trap is coming", busy: true, state: null };
+      return { button: "The trap is coming", busy: true, state: at, tip: "It draws up for you." };
+    case "waiting":
+      return {
+        button: "Send the trap away",
+        busy: false,
+        state: at,
+        tip: `It waits at ${waits ?? "the gate"}: walk to it and you get up${o.drivesOn ? ", and it drives you where you chose" : ""}. Press this, or walk 12 tiles away from it, and it goes.`,
+      };
     case "up":
-      return { button: "Getting up", busy: true, state: null };
+      return { button: "Getting up", busy: true, state: null, tip: "You get up into the trap." };
     case "riding":
-      return { button: "Get down", busy: false, state: ridingWords(t, o.trip.left) };
+      return {
+        button: "Get down",
+        busy: false,
+        state: ridingWords(t, o.trip.left),
+        tip: "It draws up, and you get down beside it.",
+      };
     case "down":
-      return { button: "Getting down", busy: true, state: null };
+      return { button: "Getting down", busy: true, state: null, tip: "You get down beside the trap." };
     case "foot":
     case "going":
-      return { button: "Call the trap", busy: false, state: null };
+      return { ...callWords(trapPlace(o)), busy: false, state: null };
   }
 }
 
@@ -110,8 +164,13 @@ export const homeName = (o: Out): string => (o.yardless ? CAPITAL : "Home");
 export function homeWords(o: Out): string {
   const far = whole(Math.round(o.homeTiles()));
   const gate = o.yardless ? TOWN_GATE : "your gate";
+  const [waits, by] = [o.trapWaitsAt, o.gateName()];
   if (o.abroad.phase === "riding") return `Drives you to ${gate} by the roads. It is ${far} tiles away.`;
+  if (waits !== null)
+    return `Walks you to the trap at ${waits}, and it drives you to ${gate} by the roads. It is ${far} tiles away.`;
   if (o.homeTiles() <= HOME_WALK) return `Walks you to ${gate}. It is ${far} tiles away.`;
+  if (by !== null)
+    return `Calls the trap to ${by}, walks you out to it, and drives you to ${gate} by the roads. It is ${far} tiles away.`;
   return `Calls the trap and drives you to ${gate} by the roads. It is ${far} tiles away.`;
 }
 
@@ -124,7 +183,7 @@ export const offering: { at: ((tx: number, ty: number) => Offered | null) | null
 /** The offer where you stand, on foot with no yard here: its site, its name and its words; null for none. */
 function offerHere(o: Out): { site: number; name: string; words: string; taking: boolean } | null {
   const p = o.abroad.phase;
-  if (!o.yardless || offering.at === null || (p !== "foot" && p !== "going")) return null;
+  if (!o.yardless || offering.at === null || (p !== "foot" && p !== "going" && p !== "waiting")) return null;
   const at = toCountry(o.abroad.place.x, o.abroad.place.y);
   const f = offering.at(Math.floor(at.x / 16), Math.floor(at.y / 16));
   return f === null ? null : { site: f.site.site, name: f.site.name, words: f.words, taking: f.taking };
@@ -201,8 +260,12 @@ export function abroadBar(asks: AbroadAsks): () => void {
     if (site !== undefined) offering.show(Number(site));
   });
   const people = el("div", "people");
-  const help = { home: "" };
-  tip(trap, () => "Pony trap", "Call it anywhere outside the fence. Press again to get down.");
+  const help = { home: "", trap: "" };
+  tip(
+    trap,
+    () => "Pony trap",
+    () => help.trap,
+  );
   tip(land, () => "Land", "Your site's land for sale. Show me takes you to a plot and its card.");
   tip(
     home,
@@ -231,6 +294,7 @@ export function abroadBar(asks: AbroadAsks): () => void {
     trap.classList.toggle("down", p.trap.state !== null);
     if (p.trap.state !== null) trap.append(el("span", "k-label", { text: p.trap.state }));
     help.home = p.home;
+    help.trap = p.trap.tip;
     people.replaceChildren(
       ...p.people.map((q) => {
         const b = button("person", [pic(faceFor(q.player, q.name, true), 2), el("span", "", { text: q.name })], () =>

@@ -48,9 +48,16 @@ export function placesCard(): Description | null {
   held.towns ??= townNames(o.region.layout.towns);
   const towns = held.towns;
   const at = toCountry(o.abroad.place.x, o.abroad.place.y);
+  // Inside a fence, where a trap may not come, the trap that takes you waits at that yard's gate.
+  const [waits, by] = [o.trapWaitsAt, o.gateName()];
   return {
     name: "Your places",
-    tag: "Home and your outposts",
+    tag:
+      waits !== null
+        ? `The trap waits at ${waits}: walk to it and it drives you there.`
+        : by === null
+          ? "Home and your outposts"
+          : `The trap waits at ${by}, and you walk out to it.`,
     actions: places.map((p) => ({
       label: placeName(p, places, towns),
       look: "wood sm",

@@ -9,7 +9,8 @@
  *   a frame's time spent) goes on from where it stands. Where its owner has been away long enough
  *   that Leaf stands their yard still (`stillAt`, the rules' away limit), it stands still there too.
  * - At most `RUN_MOST` run at once, those nearest the view, within `RUN_MS` of each frame; the rest
- *   stand as they are.
+ *   stand as they are. The yard you walked into is always one of them, wherever it lies and however
+ *   many meet the view: its batches are done only as it runs.
  * - Leaf's next still for a yard that runs (`keepsRunning`): one the same in its owner's hand (the
  *   rules' `sameYardHand`: nothing done to it since but ticks) leaves the running copy alone; one its
  *   owner has had a hand in (a piece built or set, a return to a yard that stood still) replaces it
@@ -76,18 +77,20 @@ function farFrom(d: StillDrawn, view: Box): number {
  * A frame at `now` (the page's clock, milliseconds) with the view `view` (the page's pixels): the
  * stills shown that lie in it or within a screen of it, the nearest `RUN_MOST`, run on, each by its
  * source (`sourceOf`: the rules' ticks, or Leaf's word for the yard you walked into); the rest stand.
+ * The yard you walked into (`walkedIn`) runs first, wherever it lies.
  */
 export function runNeighbours(
   shown: readonly StillDrawn[],
   view: Box,
   now: number,
   sourceOf: (d: StillDrawn) => RunSource = () => byTheRules,
+  walkedIn: (d: StillDrawn) => boolean = () => false,
 ): void {
   const reach = Math.max(view.w, view.h);
   const near = shown
-    .map((d) => ({ d, far: farFrom(d, view) }))
-    .filter((n) => n.far <= reach)
-    .toSorted((a, b) => a.far - b.far)
+    .map((d) => ({ d, far: farFrom(d, view), first: walkedIn(d) }))
+    .filter((n) => n.first || n.far <= reach)
+    .toSorted((a, b) => Number(b.first) - Number(a.first) || a.far - b.far)
     .slice(0, running.most)
     .map((n) => n.d);
   for (const d of shown) if (!near.includes(d)) Object.assign(d, { runs: false, lead: 0 });

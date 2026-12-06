@@ -21,6 +21,7 @@ import { freesShown, stillsShown } from "../src/stills/drawn.ts";
 import { freeSites } from "../src/stills/free.ts";
 import { running } from "../src/stills/run.ts";
 import { walkedIn } from "../src/stills/watched.ts";
+import { trapWords } from "../src/ui/abroad.ts";
 
 /** The view's scale, where you are and how you go; null on a yard alone. */
 function where(): Record<string, unknown> | null {
@@ -50,10 +51,15 @@ export const outHandles = {
   where,
   /** A tap at a place of the page (its pixels): walked to, or driven to in the trap. */
   go: (x: number, y: number): boolean => walkTo(x, y),
-  /** The trap's key: called, got down from, or refused inside the fence. */
+  /** The trap's key: called (inside a fence, to its gate, where it waits), got down from, or walked to where it waits. */
   call: (): unknown => {
     callTrap();
     return out()?.abroad.phase ?? null;
+  },
+  /** What the trap's button says and does where you stand, as the bar shows it (`trapWords`), and where it waits for you. */
+  trapWords: (): unknown => {
+    const o = out();
+    return o && { ...trapWords(o), waits: o.trapWaitsAt, at: o.abroad.waitsAt };
   },
   /** Why your feet may not stand at a place of the page (its pixels), for you and for the trap; nulls where clear. */
   why: (x: number, y: number) => {

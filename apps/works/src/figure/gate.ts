@@ -50,6 +50,11 @@ export interface SiteSolids {
   inside(p: Place): boolean;
   /** Just outside the gate, where the trap stops for you: a tile south of its sill. */
   outside(): Place;
+  /**
+   * Just outside the gate of the yard whose inside a place is in, yours or a neighbour's held still
+   * beside it (where the trap waits for you there), and whether it is yours; null outside every fence.
+   */
+  gateFor(p: Place): { readonly porch: Place; readonly own: boolean } | null;
 }
 
 /** What is worked out of a yard once for each change the rules count (`rev`): which plots it owns, its gate, and its own rule. */
@@ -165,9 +170,21 @@ export function siteSolids(yard: () => Yard, country: Solid, beside: () => reado
       const k = read();
       return mine(k, Math.floor(p.x / TILE_PX), Math.floor(p.y / TILE_PX));
     },
-    outside: () => {
-      const g = read().gate;
-      return { x: g.x, y: g.y + TILE_PX };
+    outside: () => porchOf(read(), { x: 0, y: 0 }),
+    gateFor: (p) => {
+      const k = read();
+      if (mine(k, Math.floor(p.x / TILE_PX), Math.floor(p.y / TILE_PX)))
+        return { porch: porchOf(k, { x: 0, y: 0 }), own: true };
+      for (const b of beside()) {
+        if (!("yard" in b)) continue;
+        const their = keptOf(b.yard);
+        if (mine(their, Math.floor((p.x - b.at.x) / TILE_PX), Math.floor((p.y - b.at.y) / TILE_PX)))
+          return { porch: porchOf(their, b.at), own: false };
+      }
+      return null;
     },
   };
 }
+
+/** Just outside a yard's gate, its land's corner at `at` on the page: a tile south of its sill. */
+const porchOf = (k: Kept, at: Place): Place => ({ x: at.x + k.gate.x, y: at.y + k.gate.y + TILE_PX });

@@ -2,15 +2,18 @@
  * The watch of a neighbour's yard you walk into (`watched.ts`), driven by thousands of random orders
  * of what may come to it, against a stand-in Leaf that keeps the owner's yard (`test/owner.ts`) and
  * tells the page as Leaf's stream does: Leaf's word that it watches a room, each batch to the room it
- * watched as it was made, its word that their yard changed; a still answered or failed, in any order;
- * a stream opened again (what was on its way lost, Leaf's word again); stepping out and in again (a
- * newer watch); the owner building, and time going by, a few seconds or a minute and more.
+ * watched as it was made, its word that their yard changed (by a command or with nothing to replay);
+ * a still read by Leaf as it is asked, or again at a later moment before it is answered, and answered
+ * or failed, in any order; a stream opened again (what was on its way lost, Leaf's word again); stepping
+ * out and in again (a newer watch); the owner building, and time going by, a few seconds or a minute
+ * and more.
  *
  * Beside it your own yard runs as the page's does (a grower and a launch pad, counted by the page),
  * and after every event:
  *
- * 1. The copy at its revision is Leaf's state at that revision, run on to the copy's tick; and a watch
- *    that is not following has its still asked: one on its way, or one due within the page's backoff.
+ * 1. The copy at its revision is Leaf's state at that revision, run on to the copy's tick; a copy
+ *    followed is never at a revision under one Leaf said their yard changed to; and a watch that is
+ *    not following has its still asked: one on its way, or one due within the page's backoff.
  * 2. An idle owner's yard moves on with time: whatever yard of theirs is shown runs a tick a tick of
  *    the page's time, but for the half second to three it holds back for Leaf's word.
  * 3. Nothing of a let-go watch is ever shown: only the newest watch puts a still in the store.
@@ -58,20 +61,41 @@ afterEach(() => {
   walkedIn.now = null;
 });
 
-/** What may come to the watch, and how often in a hundred; with a flaky Leaf (one order in three), a fetch fails far more often than not. */
-const EVENTS_BY = (flaky: boolean): readonly (readonly [Event, number])[] => [
-  ["frame", 30],
-  ["away", 2],
-  ["build", 12],
-  ["untold", 1],
-  ["deliver", 26],
-  ["still", flaky ? 3 : 9],
-  ["failure", flaky ? 11 : 5],
-  ["reconnect", 2],
-  ["out", 3],
-  ["in", 10],
-];
-type Event = "frame" | "away" | "build" | "untold" | "deliver" | "still" | "failure" | "reconnect" | "out" | "in";
+/**
+ * What may come to the watch, and how often in a hundred, by the kind of Leaf an order has (one in
+ * three each): a plain one; a flaky one, whose fetches fail far more often than not; and one that
+ * changes yards with nothing to replay (an outpost taken, a route joined) while fetches wait.
+ */
+const EVENTS_BY = (kind: number): readonly (readonly [Event, number])[] =>
+  kind === 2
+    ? [
+        ["frame", 27],
+        ["away", 2],
+        ["build", 4],
+        ["untold", 9],
+        ["deliver", 26],
+        ["read", 3],
+        ["still", 6],
+        ["failure", 2],
+        ["reconnect", 2],
+        ["out", 3],
+        ["in", 16],
+      ]
+    : [
+        ["frame", 27],
+        ["away", 2],
+        ["build", 12],
+        ["untold", 3],
+        ["deliver", 24],
+        ["read", 7],
+        ["still", kind === 1 ? 3 : 9],
+        ["failure", kind === 1 ? 11 : 5],
+        ["reconnect", 2],
+        ["out", 3],
+        ["in", 6],
+      ];
+type Event =
+  "frame" | "away" | "build" | "untold" | "deliver" | "read" | "still" | "failure" | "reconnect" | "out" | "in";
 
 /** A seeded run of random numbers from 0 to 1 (mulberry32). */
 function numbers(seed: number): () => number {
@@ -88,7 +112,7 @@ function numbers(seed: number): () => number {
 /** An order of events, each with a number for its choices. */
 function anOrder(seed: number): { readonly e: Event; readonly k: number }[] {
   const next = numbers(seed);
-  const by = EVENTS_BY(seed % 3 === 0);
+  const by = EVENTS_BY(seed % 3);
   return Array.from({ length: EVENTS }, () => {
     const roll = next() * 100;
     const sum = { n: 0 };
@@ -141,10 +165,11 @@ type Frame =
   | { readonly t: "did"; readonly room: string; readonly batch: Batch }
   | { readonly t: "changed"; readonly room: string; readonly rev: number };
 
-/** A fetch on its way: whose (the watch that asked), and how it comes. */
+/** A fetch on its way: whose (the watch that asked), how it comes, and the still Leaf read for it. */
 interface Asked {
   readonly by: { w: Watched | null };
   readonly done: (got: Fetched | null) => void;
+  read: { yard: Yard; rev: number };
 }
 
 /** The page, Leaf and the owner in one: what each event does, and the checks after it. */
@@ -162,6 +187,8 @@ class World {
   readonly lastAsked = new Map<Watched, number>();
   readonly nets: { w: Watched | null }[] = [];
   readonly broken: string[] = [];
+  /** The newest revision Leaf said each watch's yard changed to, while it watched. */
+  readonly told = new Map<Watched, number>();
   /** Leaf's state at the copy's revision, run on as the copy runs (`copyIsLeafs`). */
   leafs: { rev: number; yard: Yard } | null = null;
   readonly ears = watchEars(OWN, () => {});
@@ -188,7 +215,8 @@ class World {
     return {
       fetch: () =>
         new Promise((done) => {
-          this.asked.push({ by, done });
+          // Leaf reads it as it is asked: what changes after is not in it, unless Leaf reads it again (`read`).
+          this.asked.push({ by, done, read: this.n.still() });
           if (by.w) this.lastAsked.set(by.w, this.ms);
         }),
       put: (still) => {
@@ -256,16 +284,24 @@ class World {
   deliver(): void {
     const f = this.stream.shift();
     if (!f || f.room === OWN) return;
+    const w = walkedIn.now;
+    if (f.t === "changed" && w?.heard && f.room === w.room) this.told.set(w, Math.max(this.told.get(w) ?? 0, f.rev));
     if (f.t === "watching") this.ears.watching?.(f.room);
     else if (f.t === "changed") this.ears.changed?.(f.rev, f.room);
     else this.ears.did?.(f.batch.rev, f.batch.did, f.batch.after, undefined, f.room);
   }
 
-  /** A fetch on its way comes: the still as Leaf keeps it now, or none. */
+  /** Leaf reads the still for a fetch on its way again, later, as it keeps it now. */
+  read(k: number): void {
+    const a = this.asked[k % Math.max(1, this.asked.length)];
+    if (a) a.read = this.n.still();
+  }
+
+  /** A fetch on its way comes: the still Leaf read for it, or none. */
   async answer(k: number, ok: boolean): Promise<void> {
     const [a] = this.asked.splice(k % Math.max(1, this.asked.length), 1);
     if (!a) return;
-    const got = this.n.still();
+    const got = a.read;
     a.done(ok ? { still: { tag: `t${got.rev}`, yard: got.yard, lands: [] }, rev: got.rev } : null);
     if (a.by.w) this.lastAsked.set(a.by.w, this.ms);
     await new Promise((done) => setTimeout(done, 0));
@@ -281,6 +317,7 @@ class World {
     else if (e === "build") this.build(k);
     else if (e === "untold") this.untold(k);
     else if (e === "deliver") this.deliver();
+    else if (e === "read") this.read(k);
     else if (e === "still" || e === "failure") await this.answer(k, e === "still");
     else if (e === "reconnect") this.reconnect();
     else {
@@ -301,10 +338,11 @@ const drawnOf = (yard: Yard): StillDrawn => ({
   tag: "",
 });
 
-/** 1: the copy at its revision is Leaf's state then, and a watch not following has its still asked. */
+/** 1: the copy at its revision is Leaf's state then, never under a change Leaf told, and a watch not following has its still asked. */
 function copyIsLeafs(s: World): void {
   const w = walkedIn.now;
   const c = w?.copy;
+  if (w?.state === "following" && c) expect(c.rev).toBeGreaterThanOrEqual(s.told.get(w) ?? 0);
   if (w?.state === "following" && c && c.yard === s.shown.yard) {
     const kept = s.n.kept.get(c.rev);
     if (kept === undefined) throw new Error(`no state kept at ${c.rev}`);

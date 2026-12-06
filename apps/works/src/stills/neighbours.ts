@@ -236,7 +236,7 @@ function stepNeighbours(view: Box, now: number): void {
   // Those in or near the view run on (`run.ts`), every frame, the one you walked into by Leaf's word;
   // a free site's land has nothing to run.
   stepWatch(o, stills, claims, now);
-  runNeighbours(shown, view, now, sourceOf);
+  runNeighbours(shown, view, now, sourceOf, (d) => watching(d.yard));
   const [was, wasFree] = [stillsShown(), freesShown()];
   const key = [...shown.map(groundTagOf), ...free.map((d) => d.tag)].join(",");
   if (same(shown, was) && same(free, wasFree) && key === laid.key) return;
