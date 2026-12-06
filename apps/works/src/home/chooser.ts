@@ -429,7 +429,7 @@ export class Chooser {
     if (stage.is === "taken" || stage.is === "home") {
       const name = siteName(town.byId.get(stage.site) ?? { name: "The site" });
       this.#title.textContent = `${name} is your home`;
-      const line = this.#c.said ?? "Your yard is there now, with everything in it.";
+      const line = this.#c.said ?? "Your yard stands there now, with everything in it.";
       this.#main.replaceChildren(
         el("p", "k-leafy", { text: line }),
         el("p", "k-dim", { text: "Opening your yard there..." }),
