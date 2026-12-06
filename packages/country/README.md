@@ -7,24 +7,24 @@ the country's plan, and a site's land (`siteLand`, section 6).
 
 ## What to read for which work
 
-| To work on                                                            | Read                                           |
-| --------------------------------------------------------------------- | ---------------------------------------------- |
-| the seed, the game the land is made under, which towns are open       | `src/plan.ts`                                  |
-| the name of every part of the plan, where a page fetches a part       | `src/plan.ts` (`PARTS`, `isPart`, `partPath`)  |
-| how Leaf works the parts out, keeps them and serves them              | `apps/api/src/country/` (its module headers)   |
-| how the page fetches them and opens the region                        | `apps/works/src/country.ts`                    |
-| the parts themselves, as bytes                                        | `packages/land/README.md`, "The plan's parts"  |
-| a site's land, whole: what it is made of and in what order            | `src/site.ts`, then the rest below             |
-| what a land is made under: the home rule, its version, what may vary  | `src/rule.ts`                                  |
-| what of the seed's land a site's land is made from                    | `src/ground.ts`                                |
-| the guild land at a home's heart; whether a site holds a yard         | `src/stamp.ts`; the stream run on, `stream.ts` |
-| how natural plots are grown, joined and halved                        | `src/grow.ts`                                  |
-| their rings, prices, steps and clearings                              | `src/rings.ts`                                 |
-| what each plot is for: its main thing, its lesser, or room; districts | `src/districts.ts`                             |
-| what lies in them: deposits, drifts, redwoods                         | `src/deposits.ts`                              |
-| their names and lines of why                                          | `src/names.ts`                                 |
-| what every land must be, as checks                                    | `test/checks.ts`                               |
-| the sheet of sites a rule is judged by                                | `tools/sites.ts`, `tools/draw.ts`              |
+| To work on                                                                                                                                                      | Read                                           |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| the seed, the game the land is made under, which towns are open                                                                                                 | `src/plan.ts`                                  |
+| the name of every part of the plan, where a page fetches a part                                                                                                 | `src/plan.ts` (`PARTS`, `isPart`, `partPath`)  |
+| how Leaf works the parts out, keeps them and serves them                                                                                                        | `apps/api/src/country/` (its module headers)   |
+| how the page fetches them and opens the region                                                                                                                  | `apps/works/src/country.ts`                    |
+| the parts themselves, as bytes                                                                                                                                  | `packages/land/README.md`, "The plan's parts"  |
+| a site's land, whole: what it is made of and in what order                                                                                                      | `src/site.ts`, then the rest below             |
+| what a land is made under: the home rule, its version, what may vary                                                                                            | `src/rule.ts`                                  |
+| what of the seed's land a site's land is made from; the seed's grounds by name (`SEED`), which the page's ground art reads too (`@sequoia-leaf/country/ground`) | `src/ground.ts`                                |
+| the guild land at a home's heart; whether a site holds a yard                                                                                                   | `src/stamp.ts`; the stream run on, `stream.ts` |
+| how natural plots are grown, joined and halved                                                                                                                  | `src/grow.ts`                                  |
+| their rings, prices, steps and clearings                                                                                                                        | `src/rings.ts`                                 |
+| what each plot is for: its main thing, its lesser, or room; districts                                                                                           | `src/districts.ts`                             |
+| what lies in them: deposits, drifts, redwoods                                                                                                                   | `src/deposits.ts`                              |
+| their names and lines of why                                                                                                                                    | `src/names.ts`                                 |
+| what every land must be, as checks                                                                                                                              | `test/checks.ts`                               |
+| the sheet of sites a rule is judged by                                                                                                                          | `tools/sites.ts`, `tools/draw.ts`              |
 
 ## Commands
 
