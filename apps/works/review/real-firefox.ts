@@ -18,11 +18,16 @@
  * - **The scenes.**
  *   - `stand`: you stand among the capital's home sites.
  *   - `drive-home`: you stand there, call the trap, get up and press Home: Guild Town's gate with no yard
- *     here. The recording starts as Home is pressed.
+ *     here. The recording is armed and the trap called in one evaluation, after the focus is checked,
+ *     and Home is pressed in the frame you are up: the recording holds the trap coming, getting up, the
+ *     view easing out to the step the trap is driven at, and the drive.
  *   The home site is the one nearest the capital's square (`worksOut.sitesNear`).
  * - **What it gives.** The page's own frames for `seconds` (2 unless given), each its length (to the
  *   next frame: the wait its work caused) beside its work by part (`works.record`), the picture's size,
- *   the view's scale and the floor's chunks still to paint, in
+ *   the view's scale and the floor's chunks still to paint. A frame's parts are the page's frame's own
+ *   work: work in an input's handler (a press of Home planning the trap's way) makes a frame long
+ *   without being in its parts. `PROFILE=<file>` has Firefox's own profiler write a profile there
+ *   as Firefox is closed at the end (load it in profiler.firefox.com), for what a long frame was. In
  *   `<out-dir>/frames.json`. A screenshot at the end, `<out-dir>/end.png`. A table of the long frames
  *   (over 20 ms) and the frame times' spread, printed.
  */
@@ -139,12 +144,29 @@ async function startBrowser(): Promise<{ bidi: Bidi; context: string; stop: () =
     ),
   );
   const port = 9400 + Math.floor(Math.random() * 400);
+  const profiled = process.env.PROFILE;
+  writeFileSync(
+    join(dir, "firefox.sh"),
+    [
+      "unset DISPLAY MOZ_HEADLESS",
+      "export MOZ_ENABLE_WAYLAND=1",
+      ...(profiled === undefined
+        ? []
+        : [
+            "export MOZ_PROFILER_STARTUP=1 MOZ_PROFILER_STARTUP_ENTRIES=16777216 MOZ_PROFILER_STARTUP_INTERVAL=1",
+            "export MOZ_PROFILER_STARTUP_FEATURES=js,stackwalk,cpu MOZ_PROFILER_STARTUP_FILTERS=GeckoMain,Compositor,Renderer,CanvasRenderer",
+            `export MOZ_PROFILER_SHUTDOWN=${profiled}`,
+          ]),
+      `exec firefox --kiosk --no-remote --profile ${profile} --remote-debugging-port=${port} about:blank`,
+    ].join("\n"),
+  );
   writeFileSync(
     join(dir, "sway.cfg"),
     [
       `output HEADLESS-1 mode ${w}x${h} position 0 0 scale 1`,
       "default_border none",
-      `exec env -u DISPLAY -u MOZ_HEADLESS MOZ_ENABLE_WAYLAND=1 firefox --kiosk --no-remote --profile ${profile} --remote-debugging-port=${port} about:blank`,
+      // Through a script: sway splits a command at its commas, and the profiler's settings have them.
+      `exec sh ${join(dir, "firefox.sh")}`,
     ].join("\n"),
   );
   const env: Record<string, string> = {};
@@ -238,14 +260,20 @@ async function play(): Promise<void> {
     `(() => { const at = window.worksOut.page(${gate.x * 16 + 8}, ${gate.y * 16 + 40}); window.worksOut.put(at.x, at.y); return true; })()`,
   );
   await Bun.sleep(3000);
-  if (scene === "stand") return;
-  await ev("window.worksOut.call()");
-  if (!(await until("window.worksOut.where().phase === 'riding'", 15))) throw new Error("The trap never came");
-  await Bun.sleep(1000);
-  await ev(
-    `[...document.querySelectorAll("#abroad button")].find((b) => /Home|Guild Town/.test(b.textContent ?? ""))?.click()`,
-  );
 }
+
+/**
+ * What the scene does as the recording starts, in the page, in the same evaluation: for a drive, the
+ * trap called, and Home pressed in the frame you are up in it, so the recording holds the whole of it
+ * (the trap coming, getting up, the view easing out to the step it is driven at, and the drive).
+ */
+const ACT: Readonly<Record<Scene, string>> = {
+  stand: "",
+  "drive-home": `window.worksOut.call();
+    const home = () => [...document.querySelectorAll("#abroad button")].find((b) => /Home|Guild Town/.test(b.textContent ?? ""));
+    const press = () => (window.worksOut.where().phase === "riding" ? home()?.click() : requestAnimationFrame(press));
+    requestAnimationFrame(press);`,
+};
 
 interface Row {
   readonly t: number;
@@ -264,7 +292,11 @@ try {
     throw new Error(
       "The page does not have the focus, so it rests at 20 frames a second: nothing recorded would be a player's",
     );
-  const rows = await ev<Row[]>(`window.works.record(${seconds * 1000})`, seconds * 1000 + COMMAND_MS);
+  // Armed and acted on in one evaluation: the first row is the frame the press was made in, the drive's first draw among them.
+  const rows = await ev<Row[]>(
+    `(() => { const recording = window.works.record(${seconds * 1000}); ${ACT[scene]} return recording; })()`,
+    seconds * 1000 + COMMAND_MS,
+  );
   writeFileSync(join(out, "frames.json"), JSON.stringify(rows, null, 1));
   const shot = await bidi.send("browsingContext.captureScreenshot", { context });
   const data = Reflect.get(Reflect.get(shot, "result") ?? {}, "data");
@@ -286,6 +318,11 @@ try {
   }
   console.log(`frames and the end's picture in ${out}`);
 } finally {
+  // Closed by itself, Firefox writes its profiler's profile as it goes (`PROFILE`).
+  if (process.env.PROFILE !== undefined) {
+    await bidi.send("browser.close", {}, 20_000).catch(() => null);
+    await ended(join(tmpdir(), "real-firefox-run-"));
+  }
   bidi.close();
   await browser.stop();
 }
