@@ -133,9 +133,9 @@ describe("a panel is kept by what it prints", () => {
     expect([own.same, back.same]).toEqual([false, false]);
   });
 
-  test("the orders: tier 8's and tier 9's tier before are smaller, set back or not; past the foundry, tier 9's are said to be the same as the yard's own, and nothing is replaced", () => {
+  test("the orders: the tier before tier 8, 9 and 10 (past the foundry, the last) is smaller, set back or not; only a tier past the tables' end would draw the same", () => {
     const said = ordersBothWays;
-    for (const tier of [8, 9]) {
+    for (const tier of [8, 9, 10]) {
       const [own, back] = said(tier);
       const before = tier - 1;
       const are = `smaller, only ask for things from tier ${before} and before, and pay tier ${before} rates`;
@@ -145,11 +145,12 @@ describe("a panel is kept by what it prints", () => {
         `New orders come from tier ${before}. They are ${are}. Switch to tier ${tier} for bigger orders that pay more.`,
       );
     }
-    const [own, back] = said(10);
-    expect([own.tier, own.back, own.replaces, own.same]).toEqual([10, 0, 0, true]);
-    expect(boardTierWords(own)).toBe("Tier 9 orders are the same size and pay as tier 10 orders.");
-    expect([back.back, back.replaces, back.same]).toEqual([1, 0, true]);
-    expect(boardTierWords(back)).toBe("New orders come from tier 9. They are the same size and pay as tier 10 orders.");
+    // Tier 10 is the last a yard reaches; a tier 11, were there one with no table of its own, would draw tier 10's.
+    const past = { tier: 11, back: 0, replaces: 0, same: true };
+    expect(boardTierWords(past)).toBe("Tier 10 orders are the same size and pay as tier 11 orders.");
+    expect(boardTierWords({ ...past, back: 1 })).toBe(
+      "New orders come from tier 10. They are the same size and pay as tier 11 orders.",
+    );
   });
 
   test("the orders: once there are side orders and the order clerk is known, a switch hands filled ones over by itself, said with its limit, and kept as pressed", () => {

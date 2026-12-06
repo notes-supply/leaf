@@ -18,6 +18,7 @@ import {
   itemName,
   kindName,
   LAND,
+  ROCKETS_N,
   START,
   TOOLS,
   type Unlock,
@@ -59,7 +60,13 @@ function pictured(u: Unlock): boolean {
     case "felling":
     case "mouths":
     case "autohand":
+    case "tracks":
       return typeof PERK_ART[u.is] === "function";
+    // A rocket is pictured by what a launch of it counts as.
+    case "rocket": {
+      const counts = ROCKETS_N[u.rocket]?.counts;
+      return counts !== undefined && drawn(ROWS[itemName(counts)]);
+    }
     // A plot's card has the one picture every plot has, and plots put up for sale together are the cheapest's.
     case "plot":
     case "land":

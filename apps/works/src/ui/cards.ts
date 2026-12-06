@@ -45,6 +45,7 @@ import {
   numeral,
   type Plot,
   RECIPES_N,
+  type Rocket,
   STUDYING,
   tierName,
   type Tool,
@@ -155,6 +156,8 @@ export interface MachinePrint {
   readonly numbers: readonly string[];
   /** For a cart stop: how many stand, of how many may. */
   readonly stops: readonly [number, number] | null;
+  /** The rockets a launch pad may be set to, of what is open (`padRockets`). */
+  readonly rockets: readonly Rocket[];
   /** What a smoky kind's Smog stat explains, with what the yard's ground clears now (`smogHint`). */
   readonly smogHint: string;
 }

@@ -7,11 +7,12 @@
  *
  * Its card shows each part filling, its charged cells by bars and in all, how long until every charged
  * cell loses a bar, the most it has held since its last launch or since the yard was opened and what
- * came in over the last minute (as the page counted them, `pads.ts`), and a button for each rocket it
- * may be set to, which names the rocket the card showed it set to. Setting it to another takes nothing
- * out, so a button says nothing more than its rocket's name.
+ * came in over the last minute (as the page counted them, `pads.ts`), and a button for each rocket the
+ * yard may set it to (`padRockets`: the test rocket and the rocket, and from tier 10 each researched),
+ * which names the rocket the card showed it set to. Setting it to another takes nothing out, so a
+ * button says nothing more than its rocket's name. Its kind's card lists what each such rocket takes.
  */
-import { CHARGED, kind, outsAs, padAt, type PadReading, ROCKETS_N, secondsTo } from "@sequoia-leaf/factory";
+import { CHARGED, kind, outsAs, padAt, type PadReading, type Rocket, secondsTo } from "@sequoia-leaf/factory";
 import type { Action, Block, Row } from "@sequoia-leaf/kit/card.ts";
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { perMinute, whole } from "@sequoia-leaf/kit/say.ts";
@@ -37,8 +38,6 @@ import { itemRef } from "../ui/refs.ts";
 import type { KindPage } from "./kind.ts";
 
 const LAUNCHPAD = kind("launchpad");
-/** The rockets a pad may be set to now: those that come with it. */
-const CHOICES = ROCKETS_N.filter((r) => r.withPad);
 /** Seconds a launch is shown for: its rocket's rise and its trail fading. */
 const SHOWN = 3;
 
@@ -56,9 +55,9 @@ export function lookOf(p: PadReading | null): { stage: number; lit: number } {
   return { stage, lit: Math.min(PIPS, Math.round((p.charged / Math.max(1, p.rocket.cells)) * PIPS)) };
 }
 
-/** What each rocket it may be set to takes, for its kind's card. */
-const rockets = (): Row[] =>
-  CHOICES.map((r) => ({
+/** What each rocket the yard may set it to takes, for its kind's card. */
+const rockets = (p: { readonly rockets: readonly Rocket[] }): Row[] =>
+  p.rockets.map((r) => ({
     label: r.name,
     things: [
       ...r.parts.map((q) => ({ ref: itemRef(q.item), note: whole(q.need) })),
@@ -107,17 +106,17 @@ function said(p: StandingPrint): Block[] {
   return blocks;
 }
 
-/** A button for each rocket it may be set to: the one it is set to lit; each names the rocket the card shows it set to. */
+/** A button for each rocket the yard may set it to: the one it is set to lit; each names the rocket the card shows it set to. */
 export function rocketButtons(p: StandingPrint, hands: Pick<Hands, "act">): Action[] {
   const pad = p.launch?.pad;
   if (!pad) return [];
-  return CHOICES.map((r) => ({
+  return (p.launch?.rockets ?? []).map((r) => ({
     label: r.name,
     look: "wood sm",
-    lit: r === pad.rocket,
+    lit: r.n === pad.rocket.n,
     on: () => {
-      if (r === pad.rocket) return;
-      if (hands.act({ do: "recipe", x: p.x, y: p.y, item: r.counts, was: pad.rocket.counts })) sfx.tap();
+      if (r.n === pad.rocket.n) return;
+      if (hands.act({ do: "recipe", x: p.x, y: p.y, item: r.sets, was: pad.rocket.sets })) sfx.tap();
     },
   }));
 }

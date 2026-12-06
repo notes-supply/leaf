@@ -144,6 +144,8 @@ export const ROWS: Readonly<Record<ItemName, readonly string[]>> = {
   turbine: ["..+*+..", ".+.*.+.", "+*.y.*+", "**yoy**", "+*.y.*+", ".+.*.+.", "..+*+.."],
   // The Steel folio, bound in steel, a pale girder on its cover.
   steelfolio: ["=+++++.", "=+^^^+c", "=++^++c", "=++^++c", "=+^^^+c", "bCCCCrc", ".....r."],
+  // Tier 10. A steel hull: a curved steel plate, a row of pale rivets, on a girder seen from the side.
+  steelhull: ["..^^^^^..", ".^*****+.", "^*******+", "+^+^+^+^+", "=========", ".+.+.+.+.", "========="],
 };
 
 /** Each thing's picture with its dark edge, for a belt or a card. */

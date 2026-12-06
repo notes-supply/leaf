@@ -5,9 +5,11 @@
  */
 import {
   CRATE,
+  item,
   kind as kindOf,
   type Numbered,
   PYLON,
+  ROCKETS_N,
   SPLITTER,
   STOP,
   TUNNEL,
@@ -22,8 +24,10 @@ import { FLAG_AT } from "../art/machines.ts";
 import { fern, stump } from "../art/nature.ts";
 import { yardIcon } from "./parts.ts";
 
+const ROCKET = item("rocket");
+
 /** The unlocks shown as a perk that are not a number: blueprints, and each that is one thing or none. */
-const FLAGS = ["blueprints", "board", "first", "ins", "felling", "mouths", "autohand"] as const;
+const FLAGS = ["blueprints", "board", "first", "ins", "felling", "mouths", "autohand", "tracks"] as const;
 type Flag = (typeof FLAGS)[number];
 const isFlag = (is: string): is is Flag => FLAGS.some((f) => f === is);
 
@@ -52,10 +56,13 @@ export const PERK_ART: Readonly<Record<Numbered | Flag, (art: Art) => HTMLCanvas
   felling: () => stump(5, false),
   mouths: (art) => art.icon(TUNNEL),
   autohand: () => yardIcon("orders"),
+  tracks: () => yardIcon("research"),
 };
 
 /** A number a goal raises, as it will be: the picture of what it changes, and the rules' sentence for it, which says what it was before. */
 export function perkCard(art: Art, u: Unlock): Description | null {
+  // A rocket a launch pad may be set to: the picture of what a launch of it counts as.
+  if (u.is === "rocket") return { name: u.name, icon: art.item(ROCKETS_N[u.rocket]?.counts ?? ROCKET), tag: u.says };
   const of = u.is === "number" ? u.of : isFlag(u.is) ? u.is : null;
   if (of === null) return null;
   const shown = "amount" in u && u.amount !== undefined ? `${u.name} ${u.amount}` : u.name;

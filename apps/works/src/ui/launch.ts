@@ -5,7 +5,7 @@
  * with what the page counted of it (`pads.ts`: the most since its last launch, and what came in over
  * the last minute). A card draws from this alone.
  */
-import { kind, padAt, type PadReading, toBeat, type Yard } from "@sequoia-leaf/factory";
+import { kind, padAt, type PadReading, padRockets, type Rocket, toBeat, type Yard } from "@sequoia-leaf/factory";
 
 import { type PadCounted, padCounted } from "../pads.ts";
 
@@ -17,11 +17,19 @@ export interface LaunchPrint {
   readonly toBeat: number;
   readonly pad: PadReading | null;
   readonly counted: PadCounted | null;
+  /** For a pad, the rockets the yard may set it to (`padRockets`: from tier 10, those researched too). */
+  readonly rockets: readonly Rocket[];
 }
 
 /** The print of the charger or pad on its own tile `i`; nothing for any other piece. */
 export function launchPrint(y: Yard, i: number): LaunchPrint | null {
   const k = y.kind[i];
   if (k !== CHARGER && k !== PAD) return null;
-  return { toBeat: toBeat(y.tick), pad: padAt(y, i), counted: k === PAD ? padCounted(y, i) : null };
+  const pad = k === PAD;
+  return {
+    toBeat: toBeat(y.tick),
+    pad: padAt(y, i),
+    counted: pad ? padCounted(y, i) : null,
+    rockets: pad ? padRockets(y.open) : [],
+  };
 }
