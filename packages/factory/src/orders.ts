@@ -58,12 +58,23 @@ import {
 } from "./tables.ts";
 import { type Counts, counts, hold, reopen, type Standing, type Yard } from "./yard.ts";
 
-/** How big a standing order is, in ticks of work, and how much it scales in later tiers. */
-const ORDER_WORK = { first: 6000, tier: 3000, deepest: 0.4, ground: 0.3 } as const;
-/** Ticks of work in a standing order by tier: linear through tier 4, then scaling up with late-game yards. */
-export const ORDER_BUDGET = [6000, 9000, 12000, 15000, 18000, 27000, 40000, 60000, 90000] as const;
-/** Payout multiplier on standing orders by tier: 1x through tier 3, rising from tier 4 for late-game land and upgrades. */
-export const ORDER_PAY = [1, 1, 1, 1, 6, 12, 20, 32, 48] as const;
+/** The share of an order's work a thing four machines deep or more takes, and a thing no machine makes. */
+const ORDER_WORK = { deepest: 0.4, ground: 0.3 } as const;
+/**
+ * Ticks of work in a standing order by tier: linear through tier 4, then scaling up with late-game
+ * yards. Tier 9 is a yard past its first launch (tier 8 has no tier after it to open yet), and is
+ * tier 8's, so a launch never makes the orders smaller; tier 9's own numbers come with tier 9's goals.
+ * A tier past the end is the last (`byTier`).
+ */
+export const ORDER_BUDGET = [6000, 9000, 12000, 15000, 18000, 27000, 40000, 60000, 90000, 90000] as const;
+/** Payout multiplier on standing orders by tier: 1x through tier 3, rising from tier 4 for late-game land and upgrades; tier 9 as tier 8, as above. */
+export const ORDER_PAY = [1, 1, 1, 1, 6, 12, 20, 32, 48, 48] as const;
+/** A tier's number in a table by tier, as the board reads its tables: past the table's end, its last, so a tier no table has yet never draws a smaller order. */
+export const byTier = (table: readonly number[], tier: number): number =>
+  table[Math.max(0, Math.min(tier, table.length - 1))] ?? 0;
+/** From this board tier an order asks for things two machines deep or more, and weighs the deepest the most (`orderPool`). */
+const DEEP_FROM = 4;
+const asksDeep = (tier: number): boolean => tier >= DEEP_FROM;
 /** Ticks between free swaps: ten minutes of the yard's time. */
 export const SWAP_EVERY = 6000;
 /** How many tiers back a yard's board may be set (`setBoardBack`): to the tier before its own. */
@@ -386,6 +397,18 @@ export function boardBackRefusal(y: Yard, back: number): string | null {
 }
 
 /**
+ * Whether the board set `back` tiers draws new orders just as at the yard's own tier (`fresh`): of
+ * the same size, at the same rate and of the same things. A yard past its first launch set back to
+ * tier 8 does, until tier 9 has order sizes and things of its own (`ORDER_BUDGET`).
+ */
+export function drawsAsOwn(y: Yard, back: number): boolean {
+  const [own, then] = [y.open.tier, Math.max(0, y.open.tier - back)];
+  const alike = (table: readonly number[]): boolean => byTier(table, own) === byTier(table, then);
+  if (!alike(ORDER_BUDGET) || !alike(ORDER_PAY) || asksDeep(own) !== asksDeep(then)) return false;
+  return askable(y).every((k) => itemTier(k) <= then);
+}
+
+/**
  * The orders setting the board `back` tiers would take down (`setBoardBack`): none when that is no
  * further back than it is; else each not yet filled that asks for anything past the tier it would
  * draw as then.
@@ -444,7 +467,7 @@ const step = (k: Item): number => ITEM_INFO[k]?.step ?? 0;
  */
 function orderPool(y: Yard): Item[] {
   const all = boardAsks(y);
-  if (boardTier(y) >= 4) {
+  if (asksDeep(boardTier(y))) {
     const deep = all.filter((k) => step(k) >= 2);
     if (deep.length > 0) return deep;
   }
@@ -465,7 +488,7 @@ function pickOrderItem(
   const weights = pool.map((k) => {
     if (k === not) return 0;
     const s = step(k);
-    return (tier >= 4 ? 0.4 + s * s : 0.4 + s) * (taken[k] === 1 ? 0.15 : 1);
+    return (asksDeep(tier) ? 0.4 + s * s : 0.4 + s) * (taken[k] === 1 ? 0.15 : 1);
   });
   let at = roll() * weights.reduce((a, b) => a + b, 0);
   for (const [n, k] of pool.entries()) {
@@ -476,7 +499,7 @@ function pickOrderItem(
 }
 
 function orderPay(worth: number, tier: number, pair: boolean, roll: number): number {
-  const mult = ORDER_PAY[tier] ?? ORDER_PAY[ORDER_PAY.length - 1] ?? 1;
+  const mult = byTier(ORDER_PAY, tier);
   return Math.max(5, Math.round((worth * mult * (pair ? 1.15 : 1) * (0.9 + roll * 0.2)) / 5) * 5);
 }
 
@@ -493,8 +516,7 @@ export function fresh(y: Yard, seed: number): Standing {
   for (const o of y.board) for (const k of ALL_ITEMS) if ((o.want[k] ?? 0) > 0) taken[k] = 1;
   const first = pickOrderItem(pool, taken, tier, null, roll) ?? PLANK;
   const second = pool.length > 2 && roll() < 0.35 ? pickOrderItem(pool, taken, tier, first, roll) : null;
-  const baseBudget = ORDER_BUDGET[tier] ?? ORDER_WORK.first + ORDER_WORK.tier * tier;
-  const budget = baseBudget * (second === null ? 1 : 0.6);
+  const budget = byTier(ORDER_BUDGET, tier) * (second === null ? 1 : 0.6);
   const want = counts();
   let worth = 0;
   const items = second === null ? [first] : [first, second];

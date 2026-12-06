@@ -6,6 +6,7 @@
 import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
+import { forget } from "./goals.ts";
 import { give, must, walked } from "./yards.ts";
 
 /** Fills an order by hand. */
@@ -34,6 +35,48 @@ describe("the size of a standing order", () => {
         expect(work(o)).toBeLessThan(budget * 1.25);
       }
     }
+  });
+});
+
+describe("a tier past the end of the order tables", () => {
+  test("is sized and paid as the last by one rule, in both tables: tier 9, a yard past its first launch, as tier 8, and any tier after it too", () => {
+    expect([F.ORDER_BUDGET.length, F.ORDER_PAY.length]).toEqual([10, 10]);
+    expect([F.ORDER_BUDGET[9], F.ORDER_PAY[9]]).toEqual([F.ORDER_BUDGET[8], F.ORDER_PAY[8]]);
+    for (const table of [F.ORDER_BUDGET, F.ORDER_PAY]) {
+      expect(table.map((_, t) => F.byTier(table, t))).toEqual([...table]);
+      expect([9, 10, 12, 40].map((t) => F.byTier(table, t))).toEqual(Array(4).fill(table.at(-1)));
+      expect(F.byTier(table, -1)).toBe(table[0]);
+    }
+    expect([F.byTier(F.ORDER_BUDGET, 11), F.byTier(F.ORDER_PAY, 11)]).toEqual([90_000, 48]);
+    // No tier is ever sized smaller than the one before it, past the tables' end too.
+    for (let t = 1; t <= 12; t++)
+      expect(F.byTier(F.ORDER_BUDGET, t)).toBeGreaterThanOrEqual(F.byTier(F.ORDER_BUDGET, t - 1));
+  });
+
+  test("a yard past its first launch draws its fresh orders as large and paid as a tier 8 yard with the same seed and plots", () => {
+    for (const seed of [7, 13]) {
+      const launched = F.create({ seed, tier: 9 });
+      launched.plots = walked(F.LAND).map((p) => p.plot);
+      // The same yard before the first launch: every goal of tier 8 done but its commission, so tier 8.
+      const before = forget(structuredClone(launched), new Set([F.goal("launch")]));
+      expect([launched.open.tier, before.open.tier, launched.serial]).toEqual([9, 8, before.serial]);
+      const draw = (y: F.Yard): F.Standing[] => Array.from({ length: 120 }, () => F.fresh(y, seed));
+      const [after, eight] = [draw(launched), draw(before)];
+      expect(after).toEqual(eight);
+      const mean = after.reduce((n, o) => n + o.pay, 0) / after.length;
+      expect(mean).toBeGreaterThan(100_000);
+    }
+  });
+
+  test("the board set back from tier 9 draws tier 8, as it always has, and that is the yard's own; from any earlier tier it is not", () => {
+    for (let tier = 1; tier <= 9; tier++) {
+      const y = F.create({ seed: 7, tier });
+      y.plots = walked(F.LAND).map((p) => p.plot);
+      expect([tier, F.drawsAsOwn(y, 0), F.drawsAsOwn(y, 1)]).toEqual([tier, true, tier === 9]);
+    }
+    const y = F.create({ seed: 7, tier: 9 });
+    must(y, { do: "boardBack", back: 1 });
+    expect([y.boardBack, F.boardTier(y), F.takenDownBy(y, 1)]).toEqual([1, 8, []]);
   });
 });
 
@@ -198,7 +241,7 @@ describe("the tier a thing is of", () => {
   });
 
   test("is never past the yard's tier for anything its board may ask for, so a board at the yard's tier asks as it always has", () => {
-    for (let tier = 0; tier <= 8; tier++) {
+    for (let tier = 0; tier <= 9; tier++) {
       const y = everywhere(tier);
       expect(F.askable(y).filter((k) => F.itemTier(k) > y.open.tier)).toEqual([]);
     }
