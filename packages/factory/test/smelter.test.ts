@@ -53,8 +53,8 @@ function smelterYard(grade = 1): { y: F.Yard; i: number } {
 }
 
 describe("the scrap smelter's tables", () => {
-  test("is the last kind, two tiles by two like the breaker, with the breaker's ports: 300,000 Coins, 100 power, 2 smog a thing", () => {
-    expect(F.KINDS.at(-1)).toBe("smelter");
+  test("is kind 26, after it only an outpost's house, two tiles by two like the breaker, with the breaker's ports: 300,000 Coins, 100 power, 2 smog a thing", () => {
+    expect([F.KINDS[26], F.KINDS.slice(27)]).toEqual(["smelter", ["house"]]);
     expect([F.sizeOf(SMELTER, 0), F.COST[SMELTER], F.DRAW[SMELTER], F.SMOG_OF[SMELTER], F.isGraded(SMELTER)]).toEqual([
       [2, 2],
       300_000,

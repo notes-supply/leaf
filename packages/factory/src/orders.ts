@@ -192,10 +192,18 @@ function finish(y: Yard, g: Goal): void {
 /**
  * The research first in the line begins: somewhere to count what it is given, and every Study looks
  * again at what it holds. The work a Study had done was for the research first before, and is dropped.
+ * Research is the player's, so every Study of every yard of theirs does (`lookAgain`).
  */
 function begin(y: Yard): void {
   const g = y.line[0];
   if (g !== undefined) y.got[g] ??= counts();
+  const home = y.home ?? y;
+  lookAgain(home);
+  for (let k = 0; k < home.outposts.length; k++) lookAgain(home.outposts[k] ?? home);
+}
+
+/** Every Study of one yard looks again at what it holds, the work it had done dropped. */
+function lookAgain(y: Yard): void {
   const h = y.holders;
   h.idle.fill(0);
   for (let r = 0; r < h.size; r++)

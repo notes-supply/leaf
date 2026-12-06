@@ -18,6 +18,7 @@ import { depot } from "./depot.ts";
 import { furnace } from "./furnace.ts";
 import { gatherer } from "./gatherer.ts";
 import { grower } from "./grower.ts";
+import { house } from "./house.ts";
 import { joiner } from "./joiner.ts";
 import type { KindPage } from "./kind.ts";
 import { launchpad } from "./launchpad.ts";
@@ -62,6 +63,7 @@ export const PAGES: Readonly<Record<KindName, KindPage>> = {
   airworks,
   furnace,
   smelter,
+  house,
 };
 
 /** Each kind's page module, by the kind's number. */

@@ -63,7 +63,22 @@ export {
   vouch,
 } from "./codec.ts";
 export { type KeptOrder, keptOrder, orderOf } from "./keptboard.ts";
-export { addOutpost, outpostOf, yardAt, yardsOf } from "./outposts.ts";
+export {
+  addOutpost,
+  giveUpOutpost,
+  giveUpRefusal,
+  OUTPOST_FIRST,
+  OUTPOST_RISE,
+  OUTPOST_TIERS,
+  outpostOf,
+  outpostPrice,
+  type OutpostRefusal,
+  outpostRefusal,
+  standHouse,
+  takeOutpost,
+  yardAt,
+  yardsOf,
+} from "./outposts.ts";
 export { type KeptBlueprint, type KeptPrint } from "./prints.ts";
 export {
   characters,

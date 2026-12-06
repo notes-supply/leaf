@@ -1665,14 +1665,17 @@ and from then on their Works yard stands there, on its own land
 (`apps/api/src/country/homes.ts`, `docs/COUNTRY.md` 6 and 8). Shut, every
 route below is `404` with `country_shut`, and nothing is written.
 
-| Route                                      | What it returns                                                              |
-| ------------------------------------------ | ---------------------------------------------------------------------------- |
-| `GET /v1/game/country/towns/{town}/homes`  | The town's home sites, free or not, holding the yard or not, and the home.   |
-| `POST /v1/game/country/homes`              | Takes `{ "site": <id> }` for a home, or moves one; answers its land and rev. |
-| `GET /v1/game/country/towns/{town}/claims` | The town's claims: site, kind, owner's name. Needs no session.               |
-| `GET /v1/game/country/lands/{land}`        | Where the yard on a land record stands, and whose it is. Needs no session.   |
-| `GET /v1/game/country/stills/{site}`       | The yard on a site as Leaf last kept it, not run. Needs no session.          |
-| `GET /v1/game/country/stills?sites=`       | Up to 16 sites' stills at once, each with the tag the page holds.            |
+| Route                                        | What it returns                                                              |
+| -------------------------------------------- | ---------------------------------------------------------------------------- |
+| `GET /v1/game/country/towns/{town}/homes`    | The town's home sites, free or not, holding the yard or not, and the home.   |
+| `POST /v1/game/country/homes`                | Takes `{ "site": <id> }` for a home, or moves one; answers its land and rev. |
+| `GET /v1/game/country/towns/{town}/claims`   | The town's claims: site, kind, owner's name. Needs no session.               |
+| `GET /v1/game/country/lands/{land}`          | Where the yard on a land record stands, and whose it is. Needs no session.   |
+| `GET /v1/game/country/stills/{site}`         | The yard on a site as Leaf last kept it, not run. Needs no session.          |
+| `GET /v1/game/country/towns/{town}/outposts` | A town's home sites as outposts, the next one's price and why not yet.       |
+| `POST /v1/game/country/outposts`             | Takes `{ "site": <id> }` as an outpost; answers its land and rev.            |
+| `DELETE /v1/game/country/outposts/{site}`    | Gives up the player's outpost there, while only its house stands.            |
+| `GET /v1/game/country/stills?sites=`         | Up to 16 sites' stills at once, each with the tag the page holds.            |
 
 - **The sites a player may take** (`{ "town", "home", "sites": [{ "site",
 "kind", "free", "holds", "yours" }], "move" }`): every home site of an open town, whether it
@@ -1733,6 +1736,19 @@ route below is `404` with `country_shut`, and nothing is written.
   At most 16 sites (`STILLS_AT_ONCE`), else `400` `invalid_sites`. A site is
   written as a number is (no 0 before it), else it is no site: `404`
   `no_such_site` in the path, `400` `invalid_sites` in the list.
+- **Outposts** (`docs/COUNTRY.md` 8 and 10, `outpost-keeping.ts`): every town but the
+  capital takes them, on its home sites (`outpostTown`). The list is
+  `{ "town", "sites": [{ "site", "free", "yours" }], "price", "refused" }`: the
+  next outpost's price (null past the third), and why one may not be taken now
+  (null: it may). Taking one makes the site's land on the sites' thread under
+  its town's kind's rule, then in the yard's one transaction keeps the record,
+  the claim (kind `outpost`) and the yard with its new outpost and house, and
+  posts its Coins, keyed as a command's are; asked again for the player's own
+  outpost, it answers as taken and moves nothing. It answers as a home's take
+  does; refused with `409` `site_taken`, `town_not_open`, `no_home`, `too_many`,
+  `not_yet` (its tier's commission not done) or `not_enough_coins`, `404`
+  `no_such_site`, `202` while a part is not kept. Giving one up answers `{ "rev" }`,
+  or `409` `not_yours` or `not_bare` (something stands on it but its house).
 - **The claims of a town** (`{ "town", "claims": [{ "site", "kind", "name" }]
 }`, `name` null while Leaf knows none), kept by a browser for 5 seconds.
 - **Marks.** Each claim is a mark in the country's room at its site's gate

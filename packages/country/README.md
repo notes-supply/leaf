@@ -34,6 +34,7 @@ the country's plan, and a site's land (`siteLand`, section 6).
 bun test                                       # the names, and site lands on sites drawn by hand: in `bun run verify`
 bun run pins                                   # the seed's base, every home site of three towns, the stamp (about 4 minutes)
 bun run sites -- --into <folder outside the repository>   # the sheet: twenty sites of the capital and their texts
+bun run sites -- --outposts --into <folder>               # six outposts across the kinds of town (`tools/outposts.ts`)
 ```
 
 The pins keep the seed's base and the towns' parts in the repository's `.cache/plans` (worked out where
@@ -49,7 +50,8 @@ they are not yet: the base about a minute, a town some seconds). CI runs them in
   (89 tiles) and the most sites for the second ring (396); the third ring 143.
 - **The game** is the land's `STARTER`. The plan's mark (`STARTER.planMark`) is in every part's
   address, so a browser keeps a part for good.
-- **Open towns** (`OPEN_TOWNS`): the capital alone.
+- **Open towns** (`OPEN_TOWNS`): the capital alone, for homes; every other town for outposts
+  (`outpostTown`).
 - **The parts** (`PARTS`), 301 of them: `waters`, `base`, `map-region`, `map-town`, `town-0` to
   `town-40`, and `stretch-<i>-<j>` for `i` and `j` from 0 to 15. Leaf serves each at
   `/plan/<mark>/<seed>/<part>` (`partPath`).
@@ -125,6 +127,19 @@ In order (`src/site.ts`):
 7. **Names** (`names.ts`): each natural plot is named for what it is for and what it is like ("The
    Seeps", "Iron Knoll", "Long Meadow"), never numbered, no two alike and none a guild plot's; its why
    is the one reason to buy it, as the guild land's say it.
+
+**An outpost's land** (`outpostRule(kind)`, `docs/COUNTRY.md` 10) goes through the same steps with
+other values: no stamp, so natural plots are grown over the whole outline, and the one nearest the
+gate is the house's (the land's first plot, `yard`, priced at nothing, which comes with the claim),
+the house's depot place on the nine of its tiles nearest the gate; the rest are ringed from the guild
+land's second ring, so they take its prices, clearings and steps from there; deposits are the town's
+two things (`OUTPOST_THINGS`: hills ore and star crystal, a harbour sand and salvage, a wood's edge
+deadfall and resin, a crossing clay and tar, open country stone and coal) four times a home's share,
+nothing else laid, a first place of each of its two things (`firsts`: four times the guild land's first
+bed, on its cheapest plot, so coal lies by an open-country outpost's house though the guild land has
+it only from its fourth ring), and every thing by its ring (`farOff`). Version 2 since coal. `test/outpost.pins.ts` holds
+every home site of six towns to the checks that apply, the house and the share: 831 lands, a land in
+about 130 ms (median), each thing 4.0 to 4.4 times a home's share.
 
 The seed's grounds become the Works' so: grass, marsh and bare rock are clear ground (marsh draws tar,
 bare rock ore and stone); trees are woods (drifts of deadfall, redwoods); clay, stone and sand lie as

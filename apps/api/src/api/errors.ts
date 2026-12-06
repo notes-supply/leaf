@@ -121,6 +121,12 @@ export class HomeRefused extends Schema.Error<HomeRefused>("HomeRefused")(
   { httpApiStatus: 409 },
 ) {}
 
+/** An outpost not taken or not given up (`docs/COUNTRY.md` 10), changing nothing. */
+export class OutpostRefused extends Schema.Error<OutpostRefused>("OutpostRefused")(
+  answer("site_taken", "town_not_open", "no_home", "too_many", "not_yet", "not_enough_coins", "not_yours", "not_bare"),
+  { httpApiStatus: 409 },
+) {}
+
 /** A request body longer than Leaf reads, refused unread. */
 export class BodyTooLarge extends Schema.Error<BodyTooLarge>("BodyTooLarge")(answer("body_too_large"), {
   httpApiStatus: 413,

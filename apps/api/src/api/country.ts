@@ -31,6 +31,20 @@ export const HomeChoices = Schema.Struct({
 });
 
 /**
+ * A town's home sites as outposts: each, whether it is free, whether it is the player's; what the next
+ * outpost costs (null past the last), and why one may not be taken now (null: it may).
+ */
+export const OutpostChoices = Schema.Struct({
+  town: Schema.Int,
+  sites: Schema.Array(Schema.Struct({ site: Schema.Number, free: Schema.Boolean, yours: Schema.Boolean })),
+  price: Schema.NullOr(Schema.Int),
+  refused: Schema.NullOr(Schema.Struct({ code: Schema.String, message: Schema.String })),
+});
+
+/** An outpost given up: the yard's `rev` after it. */
+export const OutpostGiven = Schema.Struct({ rev: Schema.Int });
+
+/**
  * A site's still: the yard that stands there as Leaf last kept it, not caught up or run, as a visit
  * reads a yard (`state`), with its land record, the revision it was kept at, its tag and Leaf's
  * rules. Sent with its tag as `ETag`: asked again with it (`If-None-Match`), it is `304`.

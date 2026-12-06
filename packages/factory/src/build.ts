@@ -300,11 +300,15 @@ export const stops = (y: Yard): number => y.kind.reduce((n, k) => (MOST[k] === "
 /** Whether tile `i` is a tunnel's far mouth. */
 const farMouthAt = (y: Yard, i: number): boolean => i >= 0 && SPANS[y.kind[i] ?? NONE] === 1 && (y.span[i] ?? 0) < 0;
 
-/** Whether what stands on a tile can be turned: anything not kept fast, or a tunnel's far mouth once wide mouths are unlocked. */
+/**
+ * Whether what stands on a tile can be turned: anything not kept fast, or a tunnel's far mouth once
+ * wide mouths are unlocked. Never a fixed piece (`FIXED`: the depot, an outpost's house), which is set
+ * down with its yard, facing as it always faces, and kept by none.
+ */
 export function turnable(y: Yard, x: number, z: number): boolean {
   const i = at(y, x, z);
   const there = i < 0 ? NONE : (y.kind[i] ?? NONE);
-  if (there === NONE) return false;
+  if (there === NONE || FIXED[there] === 1) return false;
   if (FAST[there] !== 1) return true;
   return farMouthAt(y, i) && y.open.mouths;
 }

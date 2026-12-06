@@ -21,7 +21,7 @@ import { firstPlaces, makeFirst, type PlotFacts, type Role, rolesOf, seededRoles
 import { SEED, type SiteGround, treesAround } from "./ground.ts";
 import { besideOf } from "./grow.ts";
 import { FIRSTS, GUILD_RINGS, LAST_RING, pricesOf } from "./rings.ts";
-import { type DepositName, DEPOSITS, noDeposits } from "./rule.ts";
+import { type DepositName, DEPOSITS, noDeposits, type SiteRule } from "./rule.ts";
 
 /** How much of a wood's floor is deadfall: where its noise, a few tiles across, is over this. */
 const DRIFT = 0.64;
@@ -103,6 +103,7 @@ function suiting(g: SiteGround, water: Uint8Array, salt: number): (d: number, i:
       0.5 * open + 0.3 * hi,
       0.5 * wet + 0.6 * marsh + 0.5 * lo + 0.1 * woods,
       0.5 * open + 0.2 * hi,
+      0.5 * hi + 0.6 * open + 0.2 * rock,
     ].forEach((v, d) => (table[d * n + i] = v + 0.15 * vnoise(x / 12, y / 12, salt + d * 7919)));
   }
   return (d, i) => table[d * n + i] ?? 0;
@@ -326,14 +327,18 @@ function factsOf(g: SiteGround, plots: Plotting, laying: Laying, water: Uint8Arr
 function zonesOf(
   plots: Plotting,
   tiles: readonly (readonly number[])[],
-  share: Readonly<Record<DepositName, number>>,
+  rule: Pick<SiteRule, "deposits" | "farOff">,
 ): Zone[] {
+  const share = rule.deposits;
   const [near, far] = [noDeposits(), noDeposits()];
   const members: [number[], number[]] = [[], []];
   plots.rings.forEach((ring, p) => members[ring <= NEAR_LAST ? 0 : 1].push(p));
   for (const ring of new Set(plots.rings)) {
     const size = plots.rings.reduce((sum, r, p) => sum + (r === ring ? (tiles[p]?.length ?? 0) : 0), 0);
-    for (const d of DEPOSITS) (farOff(ring, d) ? far : near)[d] += Math.ceil(share[d] * quota(ring, d, size));
+    for (const d of DEPOSITS)
+      (ring > NEAR_LAST || (rule.farOff && farOff(ring, d)) ? far : near)[d] += Math.ceil(
+        share[d] * quota(ring, d, size),
+      );
   }
   // A zone with no plots gives what it is owed to the other.
   const [onlyNear, onlyFar] = [members[1].length === 0, members[0].length === 0];
@@ -347,9 +352,8 @@ function zonesOf(
   ];
 }
 
-/** Whether what a ring is owed of a thing lies far out: past `NEAR_LAST`, all star crystal, and the last near ring's salvage. */
-const farOff = (ring: number, d: DepositName): boolean =>
-  ring > NEAR_LAST || d === "crystal" || (d === "salvage" && ring === NEAR_LAST);
+/** Whether what a ring is owed of a thing lies far out for a home (`SiteRule.farOff`): all star crystal, and the last near ring's salvage. */
+const farOff = (ring: number, d: DepositName): boolean => d === "crystal" || (d === "salvage" && ring === NEAR_LAST);
 
 /**
  * Lays what lies in a site's natural plots into the land's arrays (`Ground`), by the rule's share of
@@ -359,14 +363,14 @@ export function layDeposits(
   g: SiteGround,
   plots: Plotting,
   on: Ground,
-  share: Readonly<Record<DepositName, number>>,
+  rule: Pick<SiteRule, "deposits" | "firsts" | "farOff">,
   salt: number,
   depot: readonly [number, number],
 ): Laid[] {
   const laying = new Laying(g, plots.of, on, plots.rings.length);
   laying.ground(salt);
   const suit = suiting(g, on.water, salt);
-  const zones = zonesOf(plots, laying.tiles, share);
+  const zones = zonesOf(plots, laying.tiles, rule);
   // First, each thing's first place, no further out and no later than on the guild land, on the plot that will cost least.
   const facts = factsOf(g, plots, laying, on.water);
   const far = (f: PlotFacts): number => (f.x - depot[0]) ** 2 + (f.y - depot[1]) ** 2;
@@ -377,15 +381,17 @@ export function layDeposits(
   const stampRing = Math.min(...plots.rings) - 1;
   // The things that first lie nearest first, so star crystal, which may lie a ring further, leaves the second ring to salvage and tar.
   const firsts = new Set<number>();
-  for (const d of DEPOSITS.toSorted((a, b) => FIRSTS[a].ring - FIRSTS[b].ring)) {
+  // The rule's things each have a first place (`SiteRule.firsts`): a home every thing, an outpost its town's two.
+  for (const d of rule.firsts.toSorted((a, b) => FIRSTS[a].ring - FIRSTS[b].ring)) {
     const now = factsOf(g, plots, laying, on.water);
-    for (const { p, lesser } of firstPlaces(now, roles, prices, stampRing, FIRSTS[d], d, firsts)) {
+    const first = { ...FIRSTS[d], tiles: FIRSTS[d].tiles * rule.deposits[d] };
+    for (const { p, lesser } of firstPlaces(now, roles, prices, stampRing, first, d, firsts)) {
       const role = roles[p];
       if (role === undefined) continue;
-      makeFirst(role, d, FIRSTS[d].tiles, lesser);
+      makeFirst(role, d, first.tiles, lesser);
       layRoles(laying, roles, suit, salt);
       // Laid whole, it is the first place; where the plot had no room for all of it, the next plot is tried.
-      if ((laying.laid[p]?.tiles[d] ?? 0) < FIRSTS[d].tiles) continue;
+      if ((laying.laid[p]?.tiles[d] ?? 0) < first.tiles) continue;
       firsts.add(p);
       break;
     }

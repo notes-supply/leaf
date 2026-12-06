@@ -1,7 +1,8 @@
 /**
  * What the serving thread asks the sites' thread (`site-thread.ts`, `site-work.ts`), and what it
  * hears back: an open town's home sites (`Homes`), which of them hold a yard (`Holding`), the
- * capital's second-kind sites that do (`Seconds`), and a site's land as a record (`Land`). Each is
+ * capital's second-kind sites that do (`Seconds`), a site's land as a record (`Land`), and a town's
+ * home sites and a site's land as outposts (`OutpostSites`, `OutpostLand`). Each is
  * answered, or says the part of the plan it needs that Leaf has not kept yet (`missing`). The thread
  * is told as it starts where parts are kept and the seed (`SitesStart`).
  */
@@ -38,6 +39,20 @@ export class Siting extends RpcGroup.make(
   Rpc.make("Seconds", {
     payload: { reached: Reached },
     success: Schema.Union([Schema.Struct({ sites: Schema.Array(SiteBoxed) }), Missing]),
+  }),
+  Rpc.make("OutpostSites", {
+    payload: { town: Schema.Int },
+    success: Schema.Union([Schema.Struct({ sites: Schema.Array(SiteBoxed) }), Missing]),
+  }),
+  Rpc.make("OutpostLand", {
+    payload: { site: Schema.Number },
+    // As a land's answer (`Made`): an outpost has no stamp, so it is never told one it does not hold.
+    success: Schema.Union([
+      Schema.Struct({ box: SiteBoxed, text: Schema.String }),
+      Schema.Struct({ refused: Schema.Literals(["no_such_site", "town_not_open"]) }),
+      Schema.Struct({ holdsNot: Schema.String }),
+      Missing,
+    ]),
   }),
   Rpc.make("Land", {
     payload: { site: Schema.Number, reached: Reached },

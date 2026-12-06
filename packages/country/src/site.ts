@@ -14,7 +14,7 @@
  * then the natural plots ring by ring, the nearest the depot first.
  */
 import { hashU } from "@sequoia-leaf/core/plane.ts";
-import { type LandParts, NONE, type PlotParts } from "@sequoia-leaf/factory";
+import { type LandParts, NONE, type PlotParts, YARD_PLOT } from "@sequoia-leaf/factory";
 import type { Parcel, Region } from "@sequoia-leaf/land";
 
 import { type Laid, layDeposits } from "./deposits.ts";
@@ -41,10 +41,22 @@ export const holds = (region: Region, site: Parcel, reached: readonly string[]):
 
 /** The parts of a land made from a site's ground under a rule. */
 export function landParts(g: SiteGround, rule: SiteRule): LandParts {
+  if (rule.stamp === null) return outpostParts(g, rule);
   const stamp = stampOn(g, rule.stamp.reached);
   if (stamp === null) throw new Error("The site does not hold the yard: ask `holds` first.");
+  const on = layingOf(g);
+  const guild = layStamp(on, stamp);
+  const salt = hashU(g.salt, rule.version, 0x5174e);
+  streamOn(on, g, salt);
+  const free = Uint8Array.from(g.inside, (v, i) => (v === 1 && on.plot[i] === NONE ? 1 : 0));
+  const grown = growPlots(fieldOf(g, on, free), rule.plots.about, rule.plots.least, salt);
+  return naturalOn(g, on, { ...grown, last: stamp.ring }, guild, rule, salt);
+}
+
+/** A site's land's arrays before anything is laid: the seed's water and fords, nothing else. */
+const layingOf = (g: SiteGround): Laying => {
   const n = g.w * g.h;
-  const on: Laying = {
+  return {
     w: g.w,
     deposit: new Uint8Array(n).fill(NONE),
     water: Uint8Array.from(g.ground, (v) => (v === SEED.water || v === SEED.shallows ? 1 : 0)),
@@ -52,18 +64,35 @@ export function landParts(g: SiteGround, rule: SiteRule): LandParts {
     trunk: new Uint8Array(n),
     plot: new Uint8Array(n).fill(NONE),
   };
-  const guild = layStamp(on, stamp);
-  const salt = hashU(g.salt, rule.version, 0x5174e);
-  streamOn(on, g, salt);
-  const free = Uint8Array.from(g.inside, (v, i) => (v === 1 && on.plot[i] === NONE ? 1 : 0));
-  const bands = Uint8Array.from(g.high, (v) => v >> 5);
-  const field = { free, kinds: kindsOf(g, on.water), bands, w: g.w, h: g.h };
-  const grown = growPlots(field, rule.plots.about, rule.plots.least, salt);
-  if (guild.plots.length + grown.count > rule.plots.most)
-    throw new Error(`A land of ${guild.plots.length + grown.count} plots.`);
-  const rings = ringsOf(grown.of, grown.count, on.plot, g, stamp.ring);
-  const laid = layDeposits(g, { of: grown.of, rings }, on, rule.deposits, salt, guild.depot);
-  const facts = factsOf(g, grown.of, laid, on.water, guild.depot, rule.plots.about);
+};
+
+/** What natural plots are grown over: the free tiles, the kinds of ground plots meet along, and the bands of the land's height. */
+const fieldOf = (g: SiteGround, on: Laying, free: Uint8Array) => ({
+  free,
+  kinds: kindsOf(g, on.water),
+  bands: Uint8Array.from(g.high, (v) => v >> 5),
+  w: g.w,
+  h: g.h,
+});
+
+/**
+ * The natural plots grown on a site (`of`, `count`), round the plots laid first (`first`: a home's
+ * stamp, or an outpost's house plot, the last ring among them `last`): their rings, deposits, prices
+ * and names, numbered after the first, the nearest the depot first ring by ring; and the land's parts.
+ */
+function naturalOn(
+  g: SiteGround,
+  on: Laying,
+  grown: { readonly of: Int32Array; readonly count: number; readonly last: number },
+  first: { readonly plots: readonly PlotParts[]; readonly depot: readonly [number, number] },
+  rule: SiteRule,
+  salt: number,
+): LandParts {
+  if (first.plots.length + grown.count > rule.plots.most)
+    throw new Error(`A land of ${first.plots.length + grown.count} plots.`);
+  const rings = ringsOf(grown.of, grown.count, on.plot, g, grown.last);
+  const laid = layDeposits(g, { of: grown.of, rings }, on, rule, salt, first.depot);
+  const facts = factsOf(g, grown.of, laid, on.water, first.depot, rule.plots.about);
   const priced = pricesOf(
     facts.map((f, p) => ({ ring: rings[p] ?? 0, tiles: f.tiles, far: f.dx ** 2 + f.dy ** 2, holds: holding(f.laid) })),
   );
@@ -78,11 +107,62 @@ export function landParts(g: SiteGround, rule: SiteRule): LandParts {
     return { ...named, price: cost.price, ring: rings[p] ?? 0, step: cost.step, clearing: cost.clearing };
   });
   const place = new Int32Array(grown.count);
-  order.forEach((p, k) => (place[p] = guild.plots.length + k));
+  order.forEach((p, k) => (place[p] = first.plots.length + k));
   grown.of.forEach((p, i) => p >= 0 && (on.plot[i] = place[p] ?? NONE));
   const { deposit, water, ford, trunk, plot } = on;
-  return { w: g.w, h: g.h, deposit, water, ford, trunk, plot, plots: [...guild.plots, ...natural], depot: guild.depot };
+  return { w: g.w, h: g.h, deposit, water, ford, trunk, plot, plots: [...first.plots, ...natural], depot: first.depot };
 }
+
+/** The ring an outpost's first natural plots take: as a home's beyond the guild land's first ring, priced and cleared from its second. */
+const OUTPOST_LAST = 1;
+/** An outpost's house plot as a land lists it, first: the plot a new yard owns, priced at nothing. */
+const HOUSE_PLOT: PlotParts = {
+  id: YARD_PLOT,
+  name: "The Outpost",
+  why: "The ground round the outpost's house. It comes with the outpost.",
+  price: 0,
+  ring: 0,
+  step: 0,
+};
+
+/**
+ * An outpost's land (`outpostRule`): no stamp; natural plots grown over the whole outline, and of
+ * them the one nearest the gate the house's (its first plot, which comes with the claim), the house on
+ * the nine of its tiles nearest the gate; the rest priced and cleared from the guild land's second
+ * ring, and given the rule's deposits.
+ */
+function outpostParts(g: SiteGround, rule: SiteRule): LandParts {
+  const on = layingOf(g);
+  const salt = hashU(g.salt, rule.version, 0x5174e);
+  const grown = growPlots(fieldOf(g, on, Uint8Array.from(g.inside)), rule.plots.about, rule.plots.least, salt);
+  const house = houseOn(g, grown.of);
+  if (house === null) throw new Error("No plot of the site holds the outpost's house.");
+  // The house's plot comes first; the others keep their order after it.
+  const of = Int32Array.from(grown.of, (p) => (p === house.plot ? -1 : p > house.plot ? p - 1 : p));
+  grown.of.forEach((p, i) => p === house.plot && (on.plot[i] = 0));
+  const first = { plots: [HOUSE_PLOT], depot: house.at };
+  return naturalOn(g, on, { of, count: grown.count - 1, last: OUTPOST_LAST }, first, rule, salt);
+}
+
+/**
+ * Where an outpost's house stands: the middle of the nine tiles of one plot nearest the gate, on the
+ * plot nearest the gate that has such room; none where no plot has.
+ */
+function houseOn(g: SiteGround, of: Int32Array): { readonly plot: number; readonly at: [number, number] } | null {
+  let best: { plot: number; at: [number, number]; far: number } | null = null;
+  for (let y = 1; y < g.h - 1; y++)
+    for (let x = 1; x < g.w - 1; x++) {
+      const p = of[y * g.w + x] ?? -1;
+      if (p < 0 || !nineOf(of, g.w, x, y, p)) continue;
+      const far = (x - g.gate[0]) ** 2 + (y - g.gate[1]) ** 2;
+      if (best === null || far < best.far) best = { plot: p, at: [x, y], far };
+    }
+  return best && { plot: best.plot, at: best.at };
+}
+
+/** Whether the nine tiles round (x, y) are all of plot `p`. */
+const nineOf = (of: Int32Array, w: number, x: number, y: number, p: number): boolean =>
+  [-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => of[(y + dy) * w + x + dx] === p));
 
 /** Squared tiles from the depot. */
 const far = (f: Facts | undefined): number => (f === undefined ? 0 : f.dx ** 2 + f.dy ** 2);

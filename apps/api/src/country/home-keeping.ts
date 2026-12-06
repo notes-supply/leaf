@@ -11,7 +11,7 @@
  * that serves. Each home kept is logged with what it cost (`country_home_taken`).
  */
 import { type PlayerId, visitRoom } from "@sequoia-leaf/core";
-import { create, FACTORY, type Land, landFromRecord, placeOn, type Yard } from "@sequoia-leaf/factory";
+import { create, FACTORY, type Land, landFromRecord, landsNamed, placeOn, type Yard } from "@sequoia-leaf/factory";
 import { Clock, Data, Effect, Option, Result } from "effect";
 import type { SecureRandom } from "effect/crypto";
 import type { SqlClient } from "effect/sql";
@@ -34,6 +34,7 @@ import type { SiteBox } from "./site-work.ts";
 export type Shut = { readonly is: "shut" };
 export type Coming = { readonly is: "coming"; readonly seconds: number };
 export type Unreadable = { readonly is: "unreadable" };
+const UNREADABLE: Unreadable = { is: "unreadable" };
 
 /** Why a site is not taken, or a home not moved, as a page shows it. */
 export type Refusal = {
@@ -82,11 +83,18 @@ class ClaimRefused extends Data.TaggedError("ClaimRefused")<{ readonly why: "sit
 /** Nanoseconds in milliseconds, to the microsecond. */
 const ms = (ns: bigint): number => Number(ns / 1000n) / 1000;
 
-/** The claim a home on a site is kept as; `movedAt` when it was moved there, null for a first take. */
-const claimOf = (box: SiteBox, player: PlayerId, land: string, now: number, movedAt: number | null): Claim => ({
+/** The claim a site is kept as, a home unless said; `movedAt` when a home was moved there, null for a first take. */
+export const claimOf = (
+  box: SiteBox,
+  player: PlayerId,
+  land: string,
+  now: number,
+  movedAt: number | null,
+  kind: Claim["kind"] = "home",
+): Claim => ({
   site: box.site,
   playerId: player,
-  kind: "home",
+  kind,
   town: box.town,
   x: box.x,
   y: box.y,
@@ -98,6 +106,15 @@ const claimOf = (box: SiteBox, player: PlayerId, land: string, now: number, move
   takenAt: now,
   movedAt,
 });
+
+/** A state's text read back with the records it names, those kept and one not kept yet (`text`, of id `id`). */
+export const heldOf = (deps: Deps, kept: string, postcard: string | null, id: string | null, text: string | null) =>
+  Effect.gen(function* () {
+    const named = yield* deps.lands.named(landsNamed(kept).filter((n) => n !== id));
+    const records = new Map("records" in named ? named.records : []);
+    if (id !== null && text !== null) records.set(id, text);
+    return GAMES.works.read(kept, postcard, { records });
+  });
 
 /**
  * The yard as a home on a land keeps it: placed there (`placeOn`, from the guild land or the land of
@@ -116,7 +133,7 @@ const yardOnLand = (deps: Deps, yard: Yard | null, land: Land, now: number) =>
   });
 
 /** What keeping a yard placed on its land writes, over the state stored (none: a new yard), as it stood. */
-function writingOf(playing: Playing, stored: Stored | null, made: string, held: Held, now: number): Writing {
+export function writingOf(playing: Playing, stored: Stored | null, made: string, held: Held, now: number): Writing {
   const { playerId: player, guest } = playing;
   const played = GAMES.works;
   const changed = made !== (stored?.state ?? made);
@@ -183,7 +200,8 @@ export function keepHome(
     if (Option.isNone(placed)) return refused("does_not_hold", "Your yard does not fit on that site");
     const kept = FACTORY.encode(placed.value);
     const played = GAMES.works;
-    const held = played.read(kept, read.stored?.postcard ?? null, { records: new Map([[id, text]]) });
+    // Read back with every land it names: the new one, and its outposts' own.
+    const held = yield* heldOf(deps, kept, read.stored?.postcard ?? null, id, text);
     if (held === null) return yield* Effect.die(new Error(`The yard placed on site ${box.site} does not read back`));
     const keeping = writingOf(playing, read.stored, kept, held, now);
     const claim = claimOf(box, player, id, now, from === null ? null : now);
@@ -209,3 +227,18 @@ export function keepHome(
     return { is: "taken", claim, rev: done.success.rev };
   });
 }
+
+/** The player's yard as stored, read on the land record it names (`LandRecords`): none yet, the yard, or one that does not read. */
+export const yardOf = (deps: Deps, player: PlayerId) =>
+  Effect.gen(function* (): Effect.fn.Return<Read | Unreadable> {
+    const found = yield* deps.store.read(player, GAMES.works.id);
+    if (Option.isNone(found)) return { yard: null, stored: null };
+    const named = yield* deps.lands.named(landsNamed(found.value.state));
+    const lands = new Map<string, Land>();
+    for (const [id, body] of "records" in named ? named.records : []) {
+      const land = landFromRecord(body, id);
+      if (land) lands.set(id, land);
+    }
+    const yard = FACTORY.decode(found.value.state, lands);
+    return yard === null ? UNREADABLE : { yard, stored: found.value };
+  });

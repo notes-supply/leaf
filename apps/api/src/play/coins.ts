@@ -8,6 +8,14 @@ const HOUR_MS = 60 * 60 * 1000;
 /** What a new player's Coins open at. */
 export const WELCOME_COINS = 300;
 
+/**
+ * The key a game's change of Coins is posted under (`CoinEntry.key`): the game, the player, the
+ * state's generation (0 for the first, then left out) and the change's own key (`CoinChange.key`, from
+ * the state's count of changes), so a change done again, by a retry or another Leaf, is posted once.
+ */
+export const coinKey = (game: string, player: string, born: number, key: string): string =>
+  `${game}:${player}:${born === 0 ? key : `${born}:${key}`}`;
+
 /** A change to a balance: what it is, why, which game's command made it (if any), and the fact it records. */
 export interface CoinEntry {
   readonly amount: number;

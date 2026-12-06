@@ -227,8 +227,9 @@ export const printName = (y: Yard, slot: number): string => y.blueprints[slot]?.
 /** A blueprint with a name, cleaned: one that cleans to nothing or to its place's name has none of its own. */
 function withName(print: Print, slot: number, name: string): Print {
   const clean = cleanName(name);
-  const { pieces, whole } = print;
-  return clean === "" || clean === defaultName(slot) ? { pieces, whole } : { pieces, whole, name: clean };
+  // Only its name changes: a plan of an outpost's whole yard stays that outpost's (`site`).
+  const { name: _, ...rest } = print;
+  return clean === "" || clean === defaultName(slot) ? rest : { ...rest, name: clean };
 }
 
 /** Names the blueprint in a place, as `cleanName` keeps it, and the yard's news says what it is called now. Nothing for an empty place. */

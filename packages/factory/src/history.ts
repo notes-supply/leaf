@@ -62,6 +62,7 @@ import type { CoinChange } from "@sequoia-leaf/core";
 import { at, type Dir, insTo, isDir, otherMouth, tunnelExit } from "./build.ts";
 import { fromBase64, NEWER, type Newer, Reader, spanByte, spanOfByte, toBase64, Writer } from "./bytes.ts";
 import type { Act, ActOf } from "./commands.ts";
+import { SIDE_MOST } from "./land.ts";
 import { lineOf } from "./lines.ts";
 import { yardAt } from "./outposts.ts";
 import {
@@ -589,10 +590,18 @@ function readEntry(bytes: Uint8Array, tiles: number, seen?: Seen): Undoing | nul
 export function historyNamed(kept: unknown, tiles: number): (Named | Newer)[] {
   const named: (Named | Newer)[] = [];
   for (const b of Array.isArray(kept) ? kept : []) {
-    const bytes = typeof b === "string" ? fromBase64(b) : b instanceof Uint8Array ? b : null;
-    if (bytes) readEntry(bytes, tiles, (p) => named.push(p));
+    const e = b instanceof Uint8Array ? { site: null, bytes: b } : keptBytes(b);
+    // An outpost's entry is on its own land, not at hand here: read on as many tiles as any land has.
+    if (e) readEntry(e.bytes, e.site === null ? tiles : SIDE_MOST * SIDE_MOST, (p) => named.push(p));
   }
   return named;
+}
+
+/** An entry as `keptEntry` wrote it: the site of the outpost it is of (null for the home's) and its bytes; null for one that is not. */
+function keptBytes(b: unknown): { readonly site: number | null; readonly bytes: Uint8Array } | null {
+  const [, whose, text] = typeof b === "string" ? (/^(?:(\d{1,10}):)?([^:]*)$/.exec(b) ?? []) : [];
+  const bytes = text === undefined ? null : fromBase64(text);
+  return bytes && { site: whose === undefined ? null : Number(whose), bytes };
 }
 
 /** An entry as kept: its bytes as base64, after its yard's site and a colon for an outpost's. */
@@ -607,13 +616,11 @@ export const keptEntry = (e: Entry): string => (e.site === null ? "" : `${e.site
 export function historyOf(kept: unknown, stamp: unknown, home: Yard): Entry[] {
   if (!Array.isArray(kept) || stamp !== stampsOf(home)) return [];
   const read = kept.flatMap((b) => {
-    const [, whose, text] = typeof b === "string" ? (/^(?:(\d{1,10}):)?([^:]*)$/.exec(b) ?? []) : [];
-    const site = whose === undefined ? null : Number(whose);
-    const on = yardAt(home, site);
-    const bytes = on && text !== undefined ? fromBase64(text) : null;
+    const e = keptBytes(b);
+    const on = e && yardAt(home, e.site);
     const named: Named[] = [];
     const seen = (p: Named | Newer): void => void (p !== NEWER && named.push(p));
-    return on && bytes && readEntry(bytes, on.kind.length, seen) ? [entry(bytes, named, site)] : [];
+    return e && on && readEntry(e.bytes, on.kind.length, seen) ? [entry(e.bytes, named, e.site)] : [];
   });
   return read.length === kept.length ? capped(read) : [];
 }

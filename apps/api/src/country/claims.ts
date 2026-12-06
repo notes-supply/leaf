@@ -51,6 +51,8 @@ export class Claims extends Context.Service<
      * somebody's (then nothing changes, as the caller's transaction is undone): meant for the yard's transaction.
      */
     readonly move: (from: number, claim: Claim) => Effect.Effect<Kept>;
+    /** Lets go of a player's outpost on a site: meant for the yard's transaction. Says whether there was one. */
+    readonly release: (site: number, player: PlayerId) => Effect.Effect<boolean>;
   }
 >()("leaf/Claims") {
   static readonly layer = Layer.effect(
@@ -107,6 +109,13 @@ export class Claims extends Context.Service<
         ofSite: (site) => ofSite(site).pipe(Effect.orDie),
         onLand: (land) => onLand(land).pipe(Effect.orDie),
         keep: (c) => keep(c).pipe(Effect.orDie),
+        release: (site, player) =>
+          sql`
+            DELETE FROM world_claims WHERE site = ${site} AND player_id = ${player} AND kind = 'outpost' RETURNING site
+          `.pipe(
+            Effect.map((gone) => gone.length > 0),
+            Effect.orDie,
+          ),
         move: (from, c) =>
           Effect.andThen(
             sql`DELETE FROM world_claims WHERE site = ${from} AND player_id = ${c.playerId}`,

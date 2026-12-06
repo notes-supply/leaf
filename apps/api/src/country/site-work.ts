@@ -12,6 +12,8 @@ import {
   holds,
   homeRule,
   OPEN_TOWNS,
+  outpostRule,
+  outpostTown,
   secondSites,
   secondStretches,
   siteLand,
@@ -142,6 +144,23 @@ export class SiteWork {
     const region = this.#opened;
     if (!holds(region, p, reached)) return { holdsNot: notHeld(region, p, reached) };
     return { box: boxOf(p), text: landText(siteLand(region, p, homeRule(reached))) };
+  }
+
+  /** The home sites of a town open for outposts (every town but the capital), as claims keep them; none for another. */
+  outposts(town: number): SiteBox[] {
+    return outpostTown(town) ? this.#homes(town).map(boxOf) : [];
+  }
+
+  /** A home site's land as an outpost, as a record, under its town's kind's rule (`outpostRule`). */
+  outpostLand(site: number): Made {
+    const { kind, x, y } = readParcelId(site);
+    const region = this.#opened;
+    const town = kind === "home" ? region.layout.townAt(x, y) : undefined;
+    if (town === undefined) return { refused: "no_such_site" };
+    const rule = outpostTown(town.id) ? outpostRule(town.kind) : null;
+    if (rule === null) return { refused: "town_not_open" };
+    const p = this.#homes(town.id).find((q) => q.n === site);
+    return p === undefined ? { refused: "no_such_site" } : { box: boxOf(p), text: landText(siteLand(region, p, rule)) };
   }
 
   /** A site by its id, the part it is in laid where it is not yet; null for none of the plan's homes or seconds. */

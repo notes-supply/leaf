@@ -93,10 +93,11 @@ describe("tier 8's tables", () => {
     expect(each).toEqual([1.78, 4.03, 0.13]);
   });
 
-  test("the charger and the launch pad are kinds 22 and 23, and after them only tier 9's; a charged cell is planned from a cell by a charger, a rocket from its parts by a launch pad", () => {
+  test("the charger and the launch pad are kinds 22 and 23, and after them only tier 9's and an outpost's house; a charged cell is planned from a cell by a charger, a rocket from its parts by a launch pad", () => {
+    // The house is set down with its outpost, never built.
     expect([F.KINDS.slice(22, 24), F.KINDS.slice(24)]).toEqual([
       ["charger", "launchpad"],
-      ["airworks", "furnace", "smelter"],
+      ["airworks", "furnace", "smelter", "house"],
     ]);
     expect([F.sizeOf(CHARGER, 0), F.sizeOf(PAD, 0)]).toEqual([
       [2, 2],
