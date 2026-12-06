@@ -73,6 +73,8 @@ let canvas: Picture | null = null;
 let goal: Pt | null = null;
 
 const transform = { x: NaN, y: NaN, scale: NaN, before: "" };
+/** The zoom's move as the picture last had it (`placePicture`): how much larger it was shown, and about which point of the screen. */
+const shown: { k: number; about: Pt } = { k: 1, about: { x: 0, y: 0 } };
 
 const raster = { marks: 1, lower: false };
 
@@ -182,6 +184,7 @@ function placePicture(): void {
   const c = going.withYou && glide.moving(now) ? youAt() : null;
   if (c) glide.aim(toPage(c.x, c.y));
   const before = glide.css(now);
+  Object.assign(shown, { k: glide.size(now), about: glide.about });
   if (transform.x === x && transform.y === y && transform.scale === css && transform.before === before) return;
   Object.assign(transform, { x, y, scale: css, before });
   canvas.style.transform = `${before}translate(${x}px, ${y}px) scale(${css})`;
@@ -344,10 +347,10 @@ function glideBy(by: number, about: Pt, withYou: boolean, ms = GLIDE_MS): boolea
   return true;
 }
 
-/** Where a point of the page (CSS pixels, as the picture is drawn) is shown now: moved with the picture while the zoom eases between rungs (`glide.ts`). */
+/** Where a point of the page (CSS pixels, as the picture is drawn) is shown: moved with the picture by the zoom's move between rungs (`glide.ts`) as it was last placed. */
 export function shownAt(p: Pt): Pt {
-  const k = glide.size(performance.now());
-  const a = glide.about;
+  // As the picture was last placed, not as the move would stand now: a held page shows its last frame.
+  const { k, about: a } = shown;
   return { x: a.x + (p.x - a.x) * k, y: a.y + (p.y - a.y) * k };
 }
 

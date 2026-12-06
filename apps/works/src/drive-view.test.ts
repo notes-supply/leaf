@@ -21,7 +21,18 @@ Object.defineProperty(globalThis.performance, "now", { value: () => clock.ms, co
 // after the modules have loaded: the camera reads it as it works.
 const inert: () => unknown = new Proxy(() => inert, { get: () => inert, set: () => true });
 Object.defineProperty(globalThis, "document", { value: { createElement: () => inert }, configurable: true });
-const { drivenRoad, ease, following, holdView, inset, resize, setCamera, setZoom, track } = await import("./camera.ts");
+const {
+  drivenRoad,
+  ease,
+  following,
+  holdView,
+  inset,
+  resize,
+  setCamera,
+  setZoom,
+  shownAt: shownByCamera,
+  track,
+} = await import("./camera.ts");
 const { Abroad } = await import("./figure/abroad.ts");
 const { GROUNDS, testCountry } = await import("../test/country.ts");
 const { goesOut, leave } = await import("./figure/you.ts");
@@ -205,6 +216,33 @@ describe("the view at the rung a road is driven on", () => {
     const jumps = shown.slice(1).map((p, k) => Math.hypot(p.x - (shown[k]?.x ?? 0), p.y - (shown[k]?.y ?? 0)));
     // The trap's way starts and turns at once here (east at 832, then south at 288): no frame moves it further.
     expect(Math.max(...jumps)).toBeLessThan(12);
+  });
+});
+
+describe("where you are shown while the view moves between rungs", () => {
+  test("is where the picture last placed you: a page held between frames still says so as its clock goes on", () => {
+    drivenRoad.step = DRIVING_STEP;
+    const me = you();
+    const canvas = { width: 0, height: 0, style: { transform: "" } };
+    S.visiting = null;
+    setZoom(0);
+    setCamera(canvas, { x: -100_000, y: -100_000, w: 200_000, h: 200_000 }, true);
+    resize();
+    holdView(true);
+    for (let k = 0; k < 60; k++) tick();
+    me.ground = "road";
+    // Into the move out to the driving rung (the picture scaled by the move as well as its own), part way.
+    const moving = (): boolean => canvas.style.transform.split("scale(").length > 2;
+    for (let k = 0; k < 120 && !moving(); k++) tick();
+    for (let k = 0; k < 10; k++) tick();
+    // A point of the ground away from you (you are the move's pivot, which no scale moves).
+    const p = toPage(me.at.x + 200, me.at.y + 120);
+    const placed = shownByCamera(p);
+    expect(moving()).toBe(true);
+    // No frame drawn; the clock goes on half a second.
+    clock.ms += 500;
+    expect(shownByCamera(p)).toEqual(placed);
+    drivenRoad.step = null;
   });
 });
 
