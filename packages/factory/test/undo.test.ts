@@ -315,42 +315,58 @@ describe("Undo", () => {
     }
   });
 
-  test("random play undone all the way back stands as it began, each Undo moving back just what its command moved, the yard's running state its own", () => {
-    let undone = 0;
-    let short = 0;
-    const kinds = new Set<string>();
-    for (let seed = 1; seed <= 24; seed++) {
-      // Pieces to hand, some standing and some not: a yard begun, one with its lines laid, one with
-      // every kind of meeting of lines (splitters, sorters, joiners, tunnels), and one with its lines
-      // laid that may put a plan of the whole yard back.
-      const start =
-        [F.create({ seed, tier: 4 }), delivering(seed), junctions(), knowing(seed)][seed % 4] ?? delivering(seed);
-      if (seed % 4 === 0) must(start, { do: "build", kind: "gatherer", ...near(-5, -3), dir: 0 });
-      const got = undoneAll(start, seed);
-      undone += got.undone;
-      short += got.short;
-      for (const k of got.kinds) kinds.add(k);
-    }
-    expect(undone).toBeGreaterThan(100);
-    expect(short).toBeGreaterThan(10);
-    expect([...kinds]).toEqual(
-      // A run of belt and a copy are seldom done at random: a test below does them.
-      expect.arrayContaining([
-        "build",
-        "stand",
-        "placeBlueprint",
-        "move",
-        "remove",
-        "clear",
-        "upgrade",
-        "turn",
-        "paint",
-        "way",
-        "first",
-        "wayIn",
-      ]),
-    );
-  });
+  // Random play from four kinds of yard, six seeds each, a kind to a test: a test's work, not the
+  // machine's load, keeps it inside its time. Pieces to hand, some standing and some not: a yard
+  // begun (with a gatherer), one with its lines laid, one with every kind of meeting of lines
+  // (splitters, sorters, joiners, tunnels), and one with its lines laid that may put a plan of the
+  // whole yard back. A run of belt and a copy are seldom done at random: a test below does them.
+  test.each([
+    [
+      "a yard begun",
+      0,
+      (seed: number) => {
+        const y = F.create({ seed, tier: 4 });
+        must(y, { do: "build", kind: "gatherer", ...near(-5, -3), dir: 0 });
+        return y;
+      },
+      ["build", "stand", "placeBlueprint", "move", "remove", "clear", "upgrade", "turn", "paint", "way"],
+    ],
+    [
+      "a yard with its lines laid",
+      1,
+      delivering,
+      ["build", "stand", "placeBlueprint", "move", "remove", "clear", "upgrade", "turn", "paint"],
+    ],
+    [
+      "every kind of meeting of lines",
+      2,
+      () => junctions(),
+      ["build", "placeBlueprint", "remove", "clear", "upgrade", "turn", "paint", "way", "first", "wayIn"],
+    ],
+    [
+      "a yard that may put a plan of the whole yard back",
+      3,
+      knowing,
+      ["build", "stand", "placeBlueprint", "remove", "clear", "upgrade", "turn", "paint", "way", "first", "wayIn"],
+    ],
+  ] as const)(
+    "random play undone all the way back stands as it began, each Undo moving back just what its command moved, the yard's running state its own: %s",
+    (_, kind, startOf, done) => {
+      let undone = 0;
+      let short = 0;
+      const kinds = new Set<string>();
+      // Seeds 1 to 24, each kind of yard the six whose remainder by 4 is its own.
+      for (let seed = kind === 0 ? 4 : kind; seed <= 24; seed += 4) {
+        const got = undoneAll(startOf(seed), seed);
+        undone += got.undone;
+        short += got.short;
+        for (const k of got.kinds) kinds.add(k);
+      }
+      expect(undone).toBeGreaterThan(100);
+      expect(short).toBeGreaterThan(10);
+      expect([...kinds]).toEqual(expect.arrayContaining([...done]));
+    },
+  );
 
   test("with the yard running between, every Undo is done, its running state its own: ticks change no setting", () => {
     for (const seed of [11, 12, 13, 14]) {

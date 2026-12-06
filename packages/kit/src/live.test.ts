@@ -8,6 +8,7 @@ import {
   followLeaf,
   isGuest,
   keepLeaf,
+  NEWS_SETTLES,
   type Notice,
   passPurse,
   readMember,
@@ -33,6 +34,12 @@ import {
 
 /** What Leaf's game routes really answer, from the contract its own tests write. */
 const GAME: unknown = gameContract();
+
+/** Waits, a turn at a time, until `so` holds: as long as the work takes, which the test's own limit bounds. */
+async function until(so: () => boolean): Promise<void> {
+  // oxlint-disable-next-line no-await-in-loop -- one look a turn
+  while (!so()) await Bun.sleep(5);
+}
 
 let world: Standin | null = null;
 let ears: Listening | null = null;
@@ -270,7 +277,7 @@ describe("following the member's Leaf", () => {
     expect(balance().leaf).toBe(2450);
     const heard: number[] = [];
     ears = followLeaf((_type, _data, id) => heard.push(id));
-    await Bun.sleep(500);
+    await until(() => asked === 2 && balance().leaf === 2560);
     expect(world.sent.map((s) => s.path)).toContain("/v1/me/events/stream?after=140");
     expect(heard).toEqual([141]);
     expect(balance().leaf).toBe(2560);
@@ -295,12 +302,36 @@ describe("following the member's Leaf", () => {
     );
     await start();
     ears = followLeaf();
-    await Bun.sleep(5);
+    await until(stream.opened);
     stream.say(`id: 140\n\n${earned(141)}`);
-    await Bun.sleep(500);
+    // Asked about, and never answered.
+    await until(() => asked === 2);
     stream.say(earned(142));
-    await Bun.sleep(500);
-    expect([asked, balance().leaf]).toEqual([3, 2700]);
+    await until(() => asked === 3 && balance().leaf === 2700);
+  });
+
+  test("news heard for one member asks Leaf nothing once the page is somebody else's", async () => {
+    const stream = keptOpen();
+    let asked = 0;
+    world = standin({
+      "GET /v1/game/hello": HELLO,
+      "GET /v1/game/me": () => ({ status: 200, body: ++asked === 1 ? TESTER : GUEST }),
+      "GET /v1/me/events/stream": stream.open,
+    });
+    await start();
+    const heard: number[] = [];
+    ears = followLeaf((_type, _data, id) => heard.push(id));
+    await until(stream.opened);
+    stream.say(earned(141));
+    await until(() => heard.length === 1);
+    // The page is a guest's before the member's news settles.
+    restart();
+    await start();
+    expect([asked, isGuest()]).toEqual([2, true]);
+    // Begun after the page's own wait, it ends after it: the page has had its moment to ask.
+    await Bun.sleep(NEWS_SETTLES);
+    await Bun.sleep(5);
+    expect(asked).toBe(2);
   });
 });
 

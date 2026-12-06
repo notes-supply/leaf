@@ -83,6 +83,7 @@ import { Banners, Person, Standings } from "../src/api/schemas.ts";
 import type { Settings } from "../src/config.ts";
 import { knownAmong } from "../src/game/known.ts";
 import { PlayerNames } from "../src/game/names.ts";
+import type { Catchups } from "../src/play/catchup.ts";
 import { Coins } from "../src/play/coins.ts";
 import { GAMES, type Played, played } from "../src/play/games.ts";
 import { keptPieces } from "../src/play/kept.ts";
@@ -102,6 +103,7 @@ import {
   type TestClock,
   testLeaf,
 } from "./support.ts";
+import { warmCatchups } from "./warm-workers.ts";
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
 const bob = playerId("10000000-0000-0000-0000-000000000002");
@@ -129,8 +131,8 @@ const heard = (real: Play["Service"]): Play["Service"] => ({
   send: (playing, game, commands) => Effect.andThen(Effect.sync(onBatch), real.send(playing, game, commands)),
 });
 
-/** How many catch-up workers each test's Leaf has: none but in the tests of tending on one. */
-let workers = 0;
+/** The catch-up workers each test's Leaf has: none but in the tests of tending on one, which share one pool, warmed. */
+let catchups: Catchups | null = null;
 
 function start(fakes: Fakes = {}, config: Partial<Settings> = {}) {
   onBatch = () => {};
@@ -142,20 +144,18 @@ function start(fakes: Fakes = {}, config: Partial<Settings> = {}) {
     // A website admin, the guild's staff, for the report of who played.
     "dave-token": () => Response.json({ ...sessionOf(dave, "Dave", null), website_admin: true }),
   });
-  services = testLeaf(
-    clock,
-    fake.fetcher,
-    { playWorkers: workers, ...config },
-    { dice: steadyDice(7), playing: heard, ...fakes },
-  );
+  services = testLeaf(clock, fake.fetcher, config, {
+    dice: steadyDice(7),
+    playing: heard,
+    ...(catchups === null ? {} : { catchup: () => catchups }),
+    ...fakes,
+  });
   app = services.app();
 }
 
 beforeEach(() => start());
 afterEach(async () => {
   await app.dispose();
-  // A Leaf with workers lets go of them as it stops.
-  if (workers > 0) await services.dispose();
 });
 
 /**
@@ -2351,7 +2351,12 @@ function counted(fails: (owner: string) => boolean = () => false) {
     advanced: 0,
     applied: 0,
     visits: 0,
-    slices: [] as { owner: string; began: number; ended: number }[],
+    /** The turns of the thread so far, as a beat counts them (`beating`): none unless one is. */
+    turns: 0,
+    /** Each slice that ran a tick: whose, and in which turn of the thread (one slice is all one turn). */
+    slices: [] as { owner: string; turn: number }[],
+    /** Told as each slice begins, with how many have run before it. */
+    starting: (_before: number): void => undefined,
     /** Once `n` slices have run. */
     sliced: (n: number): Promise<void> => {
       if (run.slices.length >= n) return Promise.resolve();
@@ -2375,7 +2380,7 @@ function counted(fails: (owner: string) => boolean = () => false) {
       return out;
     },
     tend: (w, ctx, more, c) => {
-      const began = performance.now();
+      run.starting(run.slices.length);
       let ticks = 0;
       const further =
         FACTORY.tend?.(
@@ -2390,7 +2395,7 @@ function counted(fails: (owner: string) => boolean = () => false) {
           c,
         ) ?? false;
       if (ticks > 0) {
-        run.slices.push({ owner: ctx.player.id, began, ended: performance.now() });
+        run.slices.push({ owner: ctx.player.id, turn: run.turns });
         for (const waiter of waiting) if (run.slices.length >= waiter.n) waiter.resolve();
       }
       return further;
@@ -2401,6 +2406,16 @@ function counted(fails: (owner: string) => boolean = () => false) {
     },
   });
   return { game, run };
+}
+/** Counts the turns of the thread into `run.turns` (a beat at every one, `setImmediate`) until stopped. */
+function beating(run: { turns: number }): { stop: () => void } {
+  const beat = { on: true };
+  const next = () => {
+    run.turns++;
+    if (beat.on) setImmediate(next);
+  };
+  setImmediate(next);
+  return { stop: () => void (beat.on = false) };
 }
 /**
  * The most ticks of a yard run between two turns of the thread while `job` runs, as `ran` counts
@@ -2673,25 +2688,29 @@ const tendingTheWorks = () => {
     expect(run.slices.length).toBeGreaterThan(1);
   });
 
-  it("rests between slices only for what waits for the thread: a timer due during one runs before the next", async () => {
+  it("rests between slices only for what waits for the thread: a timer due during one runs before the next, and with nothing waiting the next comes at once", async () => {
     const { game, run } = counted();
     await keepMid();
     clock.now += 8 * HOUR;
-    const visiting = services.run(Play.use((play) => play.visit(alice, game, { playerId: bob, guest: false })));
-    await run.sliced(1);
-    // Set while a slice may be running: it runs once that slice ends, before the slice after.
-    const timer = await new Promise<number>((resolve) => setTimeout(() => resolve(performance.now()), 0));
-    const timed = run.slices.length;
-    await visiting;
-
-    expect(run.slices.length - timed).toBeGreaterThan(10);
-    const before = run.slices.filter((s) => s.ended <= timer);
-    expect(before.length).toBeGreaterThan(0);
-    expect(run.slices[before.length]?.began ?? 0).toBeGreaterThanOrEqual(timer);
-    // With nothing else waiting, the next slice comes at once: far less time between slices than in them.
-    const between = run.slices.slice(1).reduce((all, next, n) => all + next.began - (run.slices[n]?.ended ?? 0), 0);
-    const within = run.slices.reduce((all, slice) => all + slice.ended - slice.began, 0);
-    expect(between).toBeLessThan(within / 2);
+    // Set as the third slice begins, which runs on for a slice's time (`SLICE_NS`): due as it ends.
+    const fired: number[] = [];
+    run.starting = (before) => {
+      if (before === 2) setTimeout(() => fired.push(run.slices.length), 0);
+    };
+    const beat = beating(run);
+    try {
+      await services.run(Play.use((play) => play.visit(alice, game, { playerId: bob, guest: false })));
+    } finally {
+      beat.stop();
+    }
+    // It ran once the third slice ended, before the fourth began; and the slices went on after it.
+    expect(fired).toEqual([3]);
+    expect(run.slices.length).toBeGreaterThan(13);
+    // Each slice comes in the turn of the thread after the one before, or the one after that when
+    // something else of Leaf's woke meanwhile and took one: counted in turns, not in time, which a
+    // busy machine stretches. A rest of a millisecond between slices is hundreds of turns.
+    const gaps = run.slices.slice(1).map((slice, n) => slice.turn - (run.slices[n]?.turn ?? 0));
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(2);
   });
 
   it("brings a yard written lately up once for its whole line: fifty visitors, and its owner's command behind them", async () => {
@@ -3213,9 +3232,8 @@ const tendingTheWorks = () => {
         outcome(first.run(Play.use((play) => play.visit(alice, GAMES.works, { playerId: bob, guest: false })))),
         outcome(first.run(Play.use((play) => play.send(owner, GAMES.works, [{ id: "w-1", do: "collect", tick: 0 }])))),
       ];
-      const stopping = performance.now();
       await first.dispose();
-      expect(performance.now() - stopping).toBeLessThan(100);
+      // Cut, not run on to its end and then stopped (which would be "finished"): told, not timed.
       expect(await Promise.all([cut, ...waiting])).toEqual(["stopped", "stopped", "stopped"]);
       const next = testLeaf(clock, noNetwork, { databasePath: path });
       expect(await storedYard(next)).toEqual({ rev: 1, state: kept });
@@ -3421,8 +3439,17 @@ const tendingTheWorks = () => {
 };
 describe("Leaf tending the Works", tendingTheWorks);
 describe("Leaf tending the Works on a catch-up worker", () => {
-  beforeAll(() => void (workers = 1));
-  afterAll(() => void (workers = 0));
+  // One worker for all of them, which has answered before any test counts (`warmCatchups`).
+  const pool: { close: () => Promise<void> } = { close: () => Promise.resolve() };
+  beforeAll(async () => {
+    const warm = await warmCatchups();
+    catchups = warm.catchups;
+    pool.close = warm.close;
+  }, 60_000);
+  afterAll(async () => {
+    catchups = null;
+    await pool.close();
+  });
   tendingTheWorks();
 });
 
@@ -3530,7 +3557,8 @@ const storedIn = (game: string) =>
   );
 
 describe("awards", () => {
-  it("are written once, when the raid beats a boss and the Works' depot takes a capstone in, and reach the camp by the trail", async () => {
+  // Three tests, not one: the raid's whole runs are its work, and the rest needs none of them.
+  it("are written once, when the raid beats a boss, those held keeping the moment they were won", async () => {
     // Whole runs by the bot, as a player plays them, until one beats a boss: one award for each boss.
     let won = await awarded(alice);
     for (let runs = 0; runs < 8 && won.length === 0; runs++) {
@@ -3555,7 +3583,9 @@ describe("awards", () => {
     const trophies = all.flatMap((a) => (typeof a.id === "string" ? [a.id] : []));
     expect(trophies).toHaveLength(all.length);
     expect(new Set(trophies).size).toBe(trophies.length);
+  });
 
+  it("are written once, when the Works' depot takes a capstone in", async () => {
     // A yard whose depot has taken in a clockwork crab: the next batch that changes it (a few seconds on) awards the model.
     const { clock: tick } = yardOf(
       Schema.decodeUnknownSync(Shown)(await (await send("GET", "/v1/game/play/works")).json()).state,
@@ -3569,8 +3599,18 @@ describe("awards", () => {
     );
     clock.now += 5000;
     await send("POST", "/v1/game/play/works", { commands: [{ id: "w-1", do: "collect", tick: tick + 50 }] });
-    expect((await awarded(alice)).map((a) => a.id)).toEqual([...trophies, "model-crab"]);
+    expect((await awarded(alice)).map((a) => a.id)).toEqual(["model-crab"]);
+    clock.now += 5000;
+    await send("POST", "/v1/game/play/works", { commands: [{ id: "w-2", do: "collect", tick: tick + 100 }] });
+    expect((await awarded(alice)).map((a) => a.id)).toEqual(["model-crab"]);
+  });
 
+  it("reach the camp by the trail: each in the tray, new, once", async () => {
+    // Awards the raid and then the Works wrote, as they write them.
+    const trophies = ["trophy-oldbramble"];
+    await services.run(PlayStore.use((store) => store.award(alice, trophies, clock.now)));
+    clock.now += 5000;
+    await services.run(PlayStore.use((store) => store.award(alice, ["model-crab"], clock.now)));
     // The town is told of them on its next call, and puts each in the camp's tray, new, once.
     await townDid([{ id: "t-1", do: "readMail" }]);
     await townDid([{ id: "t-2", do: "readMail" }]);

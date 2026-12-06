@@ -158,7 +158,8 @@ describe("a name as the rules clean it", () => {
     expect([F.cleanName(kiss), F.nameLength(kiss)]).toEqual([kiss, 1]);
   });
 
-  test("ten thousand characters clean fast, to a name no longer than any", () => {
+  // How long they take is a pin (`time.pins.ts`): here, what they come to.
+  test("ten thousand characters clean to a name no longer than any", () => {
     const long = [
       "ab ".repeat(3334),
       `x${"\u{301}".repeat(10_000)}`,
@@ -166,9 +167,7 @@ describe("a name as the rules clean it", () => {
       FAMILY.repeat(2000),
       "\u{202e}".repeat(10_000),
     ];
-    const start = performance.now();
     const cleaned = long.map(F.cleanName);
-    expect(performance.now() - start).toBeLessThan(500);
     for (const name of cleaned) expect(F.nameLength(name)).toBeLessThanOrEqual(MOST);
     expect(cleaned.map((n) => n.length)).toEqual([MOST - 1, 1 + F.PRINT_NAMES.marks, 0, FAMILY.length * MOST, 0]);
   });

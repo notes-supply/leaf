@@ -84,8 +84,14 @@ test("a stage's deadline is read within 100 ms after it, never before", async ()
   // are due, however late a busy machine runs them, so the order says it and the clock does not.
   // The read is two timers deep (the line's, then the follower's gather), so the later mark is too:
   // after a stall both second timers are set from the same moment, and the earlier due goes first.
+  // And the read is told a step of promises after its timer (the stand-in answers after one, as a
+  // fetch does), so the later mark is too: late timers run one after another before either is told.
+  const told = async (what: string): Promise<void> => {
+    await Promise.resolve();
+    order.push(what);
+  };
   held.after(200, () => order.push("the deadline"));
-  held.after(300 - GATHER_MS, () => held.after(GATHER_MS, () => order.push("100 ms after it")));
+  held.after(300 - GATHER_MS, () => held.after(GATHER_MS, () => void told("100 ms after it")));
   const line = openLine(held, "s1", "leaf-0", { ...answer(1, opened.sitting), now: new Date(due - 200).toISOString() });
   if (!line) throw new Error("no line");
   await until(() => order.length >= 3, "the read and both marks");

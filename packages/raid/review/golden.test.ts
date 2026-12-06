@@ -112,12 +112,13 @@ describe("the golden fights at the latest eras", () => {
 });
 
 describe("the golden runs", () => {
-  // A quarter of a habit's runs to a test: a test's work, not the machine's load, keeps it inside its time.
-  const QUARTER = RUNS_A_HABIT / 4;
-  const quarters = HABITS.flatMap((h) =>
-    [0, 1, 2, 3].map((q): [string, number, number, Habit] => [h.name, q * QUARTER, (q + 1) * QUARTER - 1, h]),
+  // A tenth of a habit's runs to a test: a test's work, not the machine's load, keeps it inside its
+  // time. A quarter of the sensible bot's took 23 s of a test's 20 beside 32 busy processors.
+  const TENTH = RUNS_A_HABIT / 10;
+  const tenths = HABITS.flatMap((h) =>
+    Array.from({ length: 10 }, (_, q): [string, number, number, Habit] => [h.name, q * TENTH, (q + 1) * TENTH - 1, h]),
   );
-  test.each(quarters)("the %s bot's runs %d to %d play as written", (name, first, last, habit) => {
+  test.each(tenths)("the %s bot's runs %d to %d play as written", (name, first, last, habit) => {
     const was = written("runs").filter((l) => {
       const [run, who, n] = l.id.split(" ");
       return run === "run" && who === name && Number(n) >= first && Number(n) <= last;

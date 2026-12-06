@@ -18,6 +18,12 @@ import { fakeBackend, testLeaf } from "./support.ts";
 import { Probe } from "./workers/probe.ts";
 
 const probes = pool(new URL("./workers/probe.ts", import.meta.url), 1);
+/**
+ * The most a test that needs a worker that runs waits for one: what Bun takes to start a thread, and
+ * Leaf's give-up of each it starts silent (`READY_WITHIN_MS`), is not work a test can cut. Beside 32
+ * busy processors, 10 starts in 200 took past five seconds and 5 never spoke.
+ */
+const STARTS_MS = 90_000;
 const asked = <A, E>(
   ask: (client: RpcClient.FromGroup<typeof Probe, RpcClientError.RpcClientError>) => Effect.Effect<A, E>,
 ) => Effect.runPromise(Effect.scoped(Effect.flatMap(RpcClient.make(Probe), ask)).pipe(Effect.provide(probes)));
@@ -38,14 +44,18 @@ async function speaking(entry: URL): Promise<{ worker: Worker; heard: ReturnType
 const counted = (metrics: string) => Number(/^leaf_database_checkpoint_seconds_count (\d+)/m.exec(metrics)?.[1] ?? 0);
 
 describe("Leaf's workers", () => {
-  it("fail what a worker that stops was asked, and ask another in its place", async () => {
-    // Asked again while the pool's next worker is one Leaf gave up: each answers when one that runs does.
-    const [stopped, after] = await asked((client) =>
-      Effect.all([Effect.exit(client.Exit()), client.Echo({ text: "again" }).pipe(Effect.retry({ times: 3 }))]),
-    );
-    expect(Exit.isFailure(stopped) && String(stopped.cause)).toContain("The worker stopped");
-    expect(after).toBe("again");
-  });
+  it(
+    "fail what a worker that stops was asked, and ask another in its place",
+    async () => {
+      // Asked again while the pool's next worker is one Leaf gave up: each answers when one that runs does.
+      const [stopped, after] = await asked((client) =>
+        Effect.all([Effect.exit(client.Exit()), client.Echo({ text: "again" }).pipe(Effect.retry({ times: 12 }))]),
+      );
+      expect(Exit.isFailure(stopped) && String(stopped.cause)).toContain("The worker stopped");
+      expect(after).toBe("again");
+    },
+    STARTS_MS,
+  );
 
   it("give up a worker that says nothing at first, as one that stopped, and end it", async () => {
     const worker = new Worker(new URL("./workers/silent.ts", import.meta.url));
@@ -69,26 +79,30 @@ describe("Leaf's workers", () => {
     expect(performance.now() - began).toBeLessThan(900);
   });
 
-  it("tell whoever follows a worker later what it said and that it stopped before then", async () => {
-    const { worker, heard } = await speaking(new URL("./workers/probe.ts", import.meta.url));
-    const said: unknown[] = [];
-    follow(
-      worker,
-      (data) => void said.push(data),
-      () => {},
-    )();
-    // Effect's word that a worker is ready, kept from before anyone followed it.
-    expect(said).toEqual([[0]]);
-    worker.terminate();
-    await Effect.runPromise(Deferred.await(heard.closed));
-    const stopped: string[] = [];
-    follow(
-      worker,
-      () => {},
-      (message) => void stopped.push(message),
-    );
-    expect(stopped).toEqual(["The worker stopped"]);
-  });
+  it(
+    "tell whoever follows a worker later what it said and that it stopped before then",
+    async () => {
+      const { worker, heard } = await speaking(new URL("./workers/probe.ts", import.meta.url));
+      const said: unknown[] = [];
+      follow(
+        worker,
+        (data) => void said.push(data),
+        () => {},
+      )();
+      // Effect's word that a worker is ready, kept from before anyone followed it.
+      expect(said).toEqual([[0]]);
+      worker.terminate();
+      await Effect.runPromise(Deferred.await(heard.closed));
+      const stopped: string[] = [];
+      follow(
+        worker,
+        () => {},
+        (message) => void stopped.push(message),
+      );
+      expect(stopped).toEqual(["The worker stopped"]);
+    },
+    STARTS_MS,
+  );
 
   // A checkpoint worker Leaf gave up fails its checkpoint, and Leaf asks again a minute later
   // (`AFTER_FAILING`, `checkpoints.ts`): two checkpoints may be that minute and more away.

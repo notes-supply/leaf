@@ -176,6 +176,16 @@ function played(seed: number, members: number): { sent: Sent[]; codes: string[];
   }
   return { sent, codes, end: advance(t, FAR) };
 }
+const playedSittings = new Map<string, ReturnType<typeof played>>();
+/** `played`, once for each seed and number of members. */
+const playedOnce = (seed: number, members: number): ReturnType<typeof played> => {
+  const key = `${seed} ${members}`;
+  const known = playedSittings.get(key);
+  if (known) return known;
+  const made = played(seed, members);
+  playedSittings.set(key, made);
+  return made;
+};
 /** The same commands at the same moments, the sitting brought on through the moments `step` gives between them. */
 function again(seed: number, members: number, sent: Sent[], step: (now: number) => number): [string[], Sitting] {
   let t = started(seed, members);
@@ -227,13 +237,15 @@ describe("bringing a sitting to a moment", () => {
     expect(encodeSitting(t)).toBe(kept);
   });
 
-  test.each([
+  // Each sitting played once (`playedOnce`), and brought on again two ways, a way to a test: a
+  // test's work, not the machine's load, keeps it inside its time.
+  const SEEDS = [
     [21, 3],
     [22, 2],
     [23, 5],
-  ] as const)("and the same with commands done at the same moments (seed %d, %d members)", (seed, members) => {
-    const { sent, codes, end } = played(seed, members);
-    const dice: Stream = { rng: seed };
+  ] as const;
+  test.each(SEEDS)("played by its members' commands (seed %d, %d members)", (seed, members) => {
+    const { sent, codes, end } = playedOnce(seed, members);
     expect(end.stage.at).toBe("over");
     // The members played: they bought, picked, said they were ready and had watched, were refused, and one left.
     expect(codes.filter((code) => code === "ok").length).toBeGreaterThan(40);
@@ -241,13 +253,26 @@ describe("bringing a sitting to a moment", () => {
     expect(sent.some((entry) => entry.c.do === "leave")).toBe(true);
     for (const move of ["pick", "ready", "watched"])
       expect(sent.some((entry, i) => entry.c.do === move && codes[i] === "ok")).toBe(true);
-    const bySeconds = again(seed, members, sent, (now) => now + 1000);
-    const byChance = again(seed, members, sent, (now) => now + 1 + below(dice, 30_000));
-    for (const [theirCodes, theirEnd] of [bySeconds, byChance]) {
+  });
+  test.each(SEEDS)(
+    "and the same with commands done at the same moments, brought on second by second (seed %d, %d members)",
+    (seed, members) => {
+      const { sent, codes, end } = playedOnce(seed, members);
+      const [theirCodes, theirEnd] = again(seed, members, sent, (now) => now + 1000);
       expect(theirCodes).toEqual(codes);
       expect(encodeSitting(theirEnd)).toBe(encodeSitting(end));
-    }
-  });
+    },
+  );
+  test.each(SEEDS)(
+    "and the same with commands done at the same moments, brought on in random steps (seed %d, %d members)",
+    (seed, members) => {
+      const { sent, codes, end } = playedOnce(seed, members);
+      const dice: Stream = { rng: seed };
+      const [theirCodes, theirEnd] = again(seed, members, sent, (now) => now + 1 + below(dice, 30_000));
+      expect(theirCodes).toEqual(codes);
+      expect(encodeSitting(theirEnd)).toBe(encodeSitting(end));
+    },
+  );
 });
 
 // ---------- the end ----------

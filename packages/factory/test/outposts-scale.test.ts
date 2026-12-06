@@ -1,27 +1,21 @@
 /**
  * What a state of several yards costs (`src/outposts.ts`): four large yards as one player's, a home
  * and three outposts ticked together, against the same four ticked each alone. A tick of the four is
- * the four yards' ticks and the clock's once, and what they hold is theirs, the player's once.
+ * the four yards' ticks and the clock's once, and what they hold is theirs, the player's once. Its
+ * work is counted in numbers read (`reads.ts`), which a busy machine does not stretch.
  */
 import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
+import { countReads } from "./reads.ts";
 import { staged } from "./yards.ts";
 
-/**
- * The median time of a tick of each yard, over `rounds` runs of `ticks` ticks each, the yards taken in
- * turn every round so that what the machine is doing meanwhile falls on all of them alike; after one
- * round to warm up.
- */
-function tickMs(yards: readonly F.Yard[], rounds = 21, ticks = 100): number[] {
-  const times = yards.map((): number[] => []);
-  for (let round = 0; round <= rounds; round++)
-    yards.forEach((y, k) => {
-      const began = performance.now();
-      for (let t = 0; t < ticks; t++) F.step(y);
-      if (round > 0) times[k]?.push((performance.now() - began) / ticks);
-    });
-  return times.map((t) => t.toSorted((a, b) => a - b)[Math.floor(t.length / 2)] ?? 0);
+/** The numbers a yard reads in `ticks` ticks, after one to work its plumbing out. */
+function readsIn(y: F.Yard, ticks = 20): number {
+  F.step(y);
+  const reads = countReads(y);
+  for (let t = 0; t < ticks; t++) F.step(y);
+  return reads();
 }
 
 /** The large staged yard read back afresh: the same yard, its own arrays. */
@@ -50,18 +44,21 @@ const emptyOf = (own: Partial<F.Yard>): Omit<F.YardPlace, "home" | "outposts"> =
 });
 
 describe("a state of four large yards", () => {
-  test("ticks in about the time of the four alone, and holds what they hold but the player's things once", () => {
+  test("ticks with the work of the four alone, and holds what they hold but the player's things once", () => {
     const alone = [fresh(), fresh(), fresh(), fresh()];
     const four = together();
-    const [both = 0, ...each] = tickMs([four, ...alone]);
-    const sum = each.reduce((a, b) => a + b, 0);
     const held = { four: F.bytesHeld(four), alone: alone.reduce((n, y) => n + F.bytesHeld(y), 0) };
+    const each = alone.map((y) => readsIn(y));
+    const sum = each.reduce((a, b) => a + b, 0);
+    const both = readsIn(four);
     console.log(
-      `a tick: the four together ${both.toFixed(3)} ms, alone ${each.map((t) => t.toFixed(3)).join(" + ")} = ${sum.toFixed(3)} ms; ` +
+      `twenty ticks: the four together read ${both} numbers, alone ${each.join(" + ")} = ${sum}; ` +
         `held: together ${(held.four / 1024).toFixed(0)} KB, alone ${(held.alone / 1024).toFixed(0)} KB`,
     );
-    // Loose: a shared machine's load falls unevenly even taken in turn. The numbers are printed.
-    expect(both).toBeLessThan(sum * 1.5);
+    // The four's work, within a twentieth either way: one depot and one till for the four change a
+    // little of what they do (329,776 against 317,553 when this was written).
+    expect(both).toBeLessThan(sum * 1.05);
+    expect(both).toBeGreaterThan(sum * 0.95);
     expect(held.four).toBeLessThanOrEqual(held.alone);
     expect(four.outposts.map((o) => o.kind.filter((k) => k !== F.NONE).length)).toEqual(
       alone.slice(1).map((y) => y.kind.filter((k) => k !== F.NONE).length),

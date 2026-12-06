@@ -3,5 +3,5 @@
   "compilerOptions": {
     "types": ["bun"]
   },
-  "include": ["src/**/*.test.ts", "review"]
+  "include": ["src/**/*.test.ts", "review", "test"]
 }

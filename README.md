@@ -46,9 +46,18 @@ when set, else Docker's socket when you may write to it, else podman's (`systemc
 --now podman.socket`). It needs a plain clone: in a git worktree its containers cannot read `.git`.
 On GitHub the workflow runs for pull requests, and for main after each merge, in jobs side by side
 (the checks of the whole repository, each large workspace's tests, the rest of the tests, the
-image, and the land's pins when the land changes). In a pull request each is skipped when the
-change cannot break it, and the tests run are those `bun run changed` would run; on main all of
-it runs. The check `ci` waits for them all and passes only when each passed or was not needed.
+image, the land's pins when the land changes, and the rules' times when the factory or the town
+does). In a pull request each is skipped when the change cannot break it, and the tests run are
+those `bun run changed` would run; on main all of it runs. The check `ci` waits for them all and
+passes only when each passed or was not needed.
+
+A test counts work (ticks, turns of the thread, numbers read, slices, rows looked at); it does not
+time it, for every test runs beside whatever else the machine is doing. A budget that is a time
+is a pin (`test/time.pins.ts`, `bun run pins` in its workspace), which CI runs on a machine of its
+own (`times`). A test whose work is long is cut so that each part is short (a tenth of a habit's
+runs, a seed's sitting, a kind of yard), not given a longer limit. The limits kept long are for
+what cannot be cut: making a shared yard once, before a file's tests (`beforeAll`), and starting a
+worker thread, which Bun takes its time over on a busy machine.
 
 ### What a change reaches
 
