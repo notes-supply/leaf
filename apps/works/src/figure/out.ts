@@ -19,6 +19,7 @@
  * is made for them.
  */
 import { type Place, type Solid, type Yard } from "@sequoia-leaf/factory";
+import { close as closeCard, shown } from "@sequoia-leaf/kit/card.ts";
 import { joinCountry } from "@sequoia-leaf/kit/country.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { bake, lookFor, paintSkin, skinFigure } from "@sequoia-leaf/kit/skin.ts";
@@ -43,6 +44,24 @@ import { doorOf, goesOut, type Put } from "./you.ts";
 
 /** How far apart two places are, in pixels. */
 const far = (p: Place, q: Place): number => Math.hypot(p.x - q.x, p.y - q.y);
+/** How far you go from where a card was opened before it lets go, in pixels: two tiles. */
+const CARD_STAYS = 32;
+
+/**
+ * Whether the card pinned on the page lets go this frame (`held.at`, where you stood when it was
+ * opened, kept here): it stays while you stand and look; once you have gone two tiles from there, or
+ * the trap moves at all, it closes, so no card rides along covering the screen and taking the next
+ * press. With no card pinned, nothing is kept.
+ */
+export function lettingGo(held: { at: Place | null }, pinned: boolean, at: Place, trapMoves: boolean): boolean {
+  if (!pinned) {
+    held.at = null;
+    return false;
+  }
+  held.at ??= { x: at.x, y: at.y };
+  return trapMoves || far(held.at, at) > CARD_STAYS;
+}
+
 /** A walk across the fence goes by the gate where that is at most so many times as far as straight, and so many pixels more; else straight over the fence. */
 const BY_GATE = { most: 1.3, spare: 64 } as const;
 /** How near your own gate Home walks you, in tiles; further, it calls the trap and drives you. */
@@ -69,6 +88,10 @@ export class Out {
   #inside: boolean;
   /** Home was pressed far from it, on foot: once you are up in the trap it is driven there. */
   #homeward = false;
+  /** The yard, for its land's box: your site. */
+  readonly #yard: () => Yard;
+  /** Where you stood when the card pinned now was opened (`lettingGo`). */
+  readonly #card: { at: Place | null } = { at: null };
 
   /**
    * You stand at `at` (the page's places) by the yard `yard` on its site in `region`, the country's
@@ -84,6 +107,7 @@ export class Out {
     crossed: (outside: boolean) => void = () => {},
   ) {
     this.region = region;
+    this.#yard = yard;
     this.solids = siteSolids(yard, country);
     const floor = ground === null ? null : floorOf(ground);
     this.abroad = new Abroad(region, this.solids.you, at, floor, this.solids.trap);
@@ -94,6 +118,12 @@ export class Out {
   /** Whether you are out of the gate: outside your yard's fence, on foot or in the trap. */
   get outside(): boolean {
     return !this.#inside;
+  }
+
+  /** Whether you are on your site's land (the yard's land is the site's box), inside the fence or out. */
+  get onSite(): boolean {
+    const [p, { land }] = [this.abroad.place, this.#yard()];
+    return p.x >= 0 && p.y >= 0 && p.x < land.w * 16 && p.y < land.h * 16;
   }
 
   /** How far your own gate is, in tiles. */
@@ -200,6 +230,8 @@ export class Out {
       this.#homeward = false;
       this.abroad.tap(this.solids.outside());
     }
+    const t = this.abroad.trap;
+    if (lettingGo(this.#card, shown()?.pinned === true, this.abroad.place, t !== null && t.speed > 0)) closeCard();
     outHooks.stepped();
     this.crowd.step(dt, this.abroad.place);
     if (this.crowd.room) this.abroad.tell(this.crowd.room, dt);

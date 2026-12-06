@@ -35,7 +35,7 @@ import { $, button, iconButton, pic, shows, when, type YardIcon, yardIcon } from
 import { orderRef } from "./refs.ts";
 import { studyStrip } from "./research.ts";
 import { givenTo, type Next, nextUp, nextWords, researchOpen, studiable, takeable, tierOpen } from "./standing.ts";
-import { hasViews, refreshWalk, viewHooks, wrongCount } from "./views.ts";
+import { hasViews, refreshWalk, showView, viewHooks, wrongCount } from "./views.ts";
 
 const books = new Map<PanelId, HTMLElement>();
 /** What each book's button is called: the tier's, by the tier. */
@@ -399,7 +399,7 @@ export function initHud(gear: HTMLElement): void {
         tracker(),
         studyStrip(() => openPanel("research")),
         bookButtons(),
-        abroadBar({ closePanel, look: (x, y) => viewHooks.look(x, y) }),
+        abroadBar({ closePanel, look: (x, y) => viewHooks.look(x, y), land: () => showView("land") }),
       ];
   corner(gear);
 }

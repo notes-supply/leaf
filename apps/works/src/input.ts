@@ -26,12 +26,12 @@ import { bareHooks, isBare, toggleBare, unbare } from "./bare.ts";
 import { holdView, pan, track, zoom } from "./camera.ts";
 import { callerAt } from "./events.ts";
 import { stepOthers } from "./figure/others.ts";
-import { callTrap, out, outside as outOfGate } from "./figure/out.ts";
+import { callTrap, outside as outOfGate } from "./figure/out.ts";
 import { halt, steerYou, stepYou, walkTo, you } from "./figure/you.ts";
 import { aimOf } from "./hand.ts";
 import { WORKS_KEYS, type WorksAction } from "./keymap.ts";
 import { isWhole } from "./plans.ts";
-import { askedAt } from "./press.ts";
+import { askedAt, pressingNow } from "./press.ts";
 import { S, tileAt, toYard } from "./state.ts";
 import {
   aimAt,
@@ -208,7 +208,7 @@ function ask(tx: number, ty: number, pageX: number, pageY: number): void {
     return;
   }
   // What is there is asked about (`press.ts`); ground is walked to, on a yard on its site anywhere you can stand.
-  const asked = askedAt(S.world, tx, ty, p, out() !== null);
+  const asked = askedAt(S.world, tx, ty, p, pressingNow());
   if (you() && asked === null) {
     closeCard();
     // A walk asked for takes hold of the view again, as the keys do: a phone has no Space.

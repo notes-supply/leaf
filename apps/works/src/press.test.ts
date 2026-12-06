@@ -31,9 +31,9 @@ describe("a press with nothing in hand", () => {
   test("on a yard on its site, land for sale is ground: a press there walks, and never opens its card", () => {
     const y = yard();
     const { tx, ty, p } = forSale(y);
-    expect(askedAt(y, tx, ty, p, true)).toBeNull();
+    expect(askedAt(y, tx, ty, p, "foot")).toBeNull();
     // In a yard alone, as ever, the same press asks about the land.
-    expect(askedAt(y, tx, ty, p, false)).toEqual({ x: tx, y: ty });
+    expect(askedAt(y, tx, ty, p, "alone")).toEqual({ x: tx, y: ty });
   });
 
   test("on a yard on its site, a press on a plot's sign asks about its plot", () => {
@@ -42,7 +42,7 @@ describe("a press with nothing in hand", () => {
     if (sign === undefined) throw new Error("no sign: no land for sale beside the yard");
     // On the board, a little above and to the side of the post.
     const p = { x: sign.x - 12, y: sign.y - 18 };
-    const tile = askedAt(y, Math.floor(p.x / TILE), Math.floor(p.y / TILE), p, true);
+    const tile = askedAt(y, Math.floor(p.x / TILE), Math.floor(p.y / TILE), p, "foot");
     expect(tile).toEqual({ x: Math.floor(sign.x / TILE), y: Math.floor(sign.y / TILE) });
     const i = (tile?.y ?? 0) * y.land.w + (tile?.x ?? 0);
     expect(y.land.plot[i]).toBe(sign.plot.plot);
@@ -54,9 +54,24 @@ describe("a press with nothing in hand", () => {
     const built = build(y, kind("crate"), dx + 4, dy + 3, 0, Number.POSITIVE_INFINITY);
     expect(built.ok).toBe(true);
     const p = { x: (dx + 4) * TILE + 8, y: (dy + 3) * TILE + 8 };
-    for (const sited of [true, false]) {
-      expect(askedAt(y, dx + 4, dy + 3, p, sited)).toEqual({ x: dx + 4, y: dy + 3 });
-      expect(askedAt(y, dx + 6, dy + 3, { x: p.x + 32, y: p.y }, sited)).toBeNull();
+    for (const how of ["foot", "alone"] as const) {
+      expect(askedAt(y, dx + 4, dy + 3, p, how)).toEqual({ x: dx + 4, y: dy + 3 });
+      expect(askedAt(y, dx + 6, dy + 3, { x: p.x + 32, y: p.y }, how)).toBeNull();
     }
+  });
+
+  test("up in the trap, a press on anything is where to go: a piece, a sign, land for sale; never a card", () => {
+    const y = yard();
+    const [dx, dy] = y.land.depot;
+    expect(build(y, kind("crate"), dx + 4, dy + 3, 0, Number.POSITIVE_INFINITY).ok).toBe(true);
+    const piece = { x: (dx + 4) * TILE + 8, y: (dy + 3) * TILE + 8 };
+    expect(askedAt(y, dx + 4, dy + 3, piece, "foot")).not.toBeNull();
+    expect(askedAt(y, dx + 4, dy + 3, piece, "riding")).toBeNull();
+    const sign = layout(y).signs[0];
+    if (sign === undefined) throw new Error("no sign");
+    const onSign = { x: sign.x - 12, y: sign.y - 18 };
+    expect(askedAt(y, Math.floor(onSign.x / TILE), Math.floor(onSign.y / TILE), onSign, "riding")).toBeNull();
+    const { tx, ty, p } = forSale(y);
+    expect(askedAt(y, tx, ty, p, "riding")).toBeNull();
   });
 });

@@ -3,17 +3,29 @@
  * nothing, where the press is on ground and your figure walks there.
  *
  * A piece or a standing redwood is asked about everywhere. Land for sale is asked about by pressing it
- * in a yard alone, as it always has been. On a yard on its site (`sited`) it is ground like any other,
+ * in a yard alone, as it always has been. On a yard on its site on foot it is ground like any other,
  * walked over; it is asked about at its sign, which stands just inside it on the border it shares with
- * the yard's land (`layout.ts`), or from the yard's sheet.
+ * the yard's land (`layout.ts`), or from the yard's Land list. Up in the trap, a press on anything you
+ * could stand beside (ground, a piece of your yard seen over the fence, a sign) is where to drive:
+ * cards are for a person on foot. A gnome at the gate keeps its own (`input.ts`, before this).
  */
 import { at, NONE, type Place, redwoodAt, type Yard } from "@sequoia-leaf/factory";
 
 import { TILE } from "./art/belts.ts";
+import { out } from "./figure/out.ts";
 import { layout } from "./layout.ts";
 
 /** How far round a sign's post a press is on the sign, in the yard's pixels: its board is about forty wide, over the post. */
 const SIGN = { half: 22, up: 24, down: 3 } as const;
+
+/** How a press with nothing in hand reads: in a yard alone, on foot round a yard on its site, or up in the trap. */
+export type Pressing = "alone" | "foot" | "riding";
+
+/** How a press reads now. */
+export const pressingNow = (): Pressing => {
+  const o = out();
+  return o === null ? "alone" : o.abroad.phase === "riding" ? "riding" : "foot";
+};
 
 /** A tile of the yard. */
 export interface Tile {
@@ -29,8 +41,10 @@ export function signAt(w: Yard, p: Place): Tile | null {
   return null;
 }
 
-/** The tile a press on tile `tx`, `ty` at `p` asks about, or null where it is ground; `sited`, on a yard on its site. */
-export function askedAt(w: Yard, tx: number, ty: number, p: Place, sited: boolean): Tile | null {
+/** The tile a press on tile `tx`, `ty` at `p` asks about, or null where it is a place to go to. */
+export function askedAt(w: Yard, tx: number, ty: number, p: Place, how: Pressing): Tile | null {
+  if (how === "riding") return null;
+  const sited = how === "foot";
   const sign = sited ? signAt(w, p) : null;
   if (sign !== null) return sign;
   const i = at(w, tx, ty);
