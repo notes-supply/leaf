@@ -33,7 +33,11 @@ describe("a recording of the page's frames", () => {
   test("is one at a time: a second while one goes is refused with words, and the first keeps every frame", async () => {
     const first = recordFrames(200, drawn);
     await Bun.sleep(30);
-    await expect(recordFrames(100, drawn)).rejects.toThrow("A recording is going: one at a time");
+    const refused = await recordFrames(100, drawn).then(
+      () => null,
+      (e: unknown) => (e instanceof Error ? e.message : String(e)),
+    );
+    expect(refused).toBe("A recording is going: one at a time");
     const { rows } = await first;
     // Every frame of the first's 200 ms, none lost to the second's 100: a frame comes every 4 ms, and no row spans a gap.
     expect(Math.max(...rows.map((r) => r.dt))).toBeLessThan(50);
