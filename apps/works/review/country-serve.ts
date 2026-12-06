@@ -10,7 +10,8 @@
  * out each part where Leaf does (`partPath`: `/plan/<mark>/<seed>/<part>`; one it was not given is
  * a 404, which the page asks for no more) and `/places.json`:
  * the places the page jumps to (the capital's square, a river, a lake's shore, a rock face, a bridge,
- * a ford, a marsh, a wood, a town, a hillside, a cliff that turns a corner, a road through a wood)
+ * a ford, each end of the bridge and the ford, a marsh, a wood, a town, a hillside, a cliff that turns
+ * a corner, a road through a wood)
  * and the path of the scripted pan (across the capital and out
  * along a road), found once on the land and kept beside the parts.
  */
@@ -128,42 +129,38 @@ function corner(r: Region): Pt | null {
   return null;
 }
 
-/** The nearest crossing of a kind to the capital, by the roads' own word. */
-function crossing(r: Region, kind: "bridge" | "ford"): Pt | null {
+/** A tile's middle, in the country's pixels. */
+const middle = (t: { x: number; y: number } | undefined): Pt => ({ x: (t?.x ?? 0) * 16 + 8, y: (t?.y ?? 0) * 16 + 8 });
+
+/** The nearest crossing of a kind to the capital, by the roads' own word: its two ends, the nearer the capital first. */
+function crossing(r: Region, kind: "bridge" | "ford"): readonly [Pt, Pt] | null {
   const c = r.layout.town;
   const found = r.layout.roads.flatMap((road) =>
     road.crossings
       .filter((x) => x.kind === kind)
-      .map((x) => {
-        const [a, b] = [road.points[x.from], road.points[x.from + 1] ?? road.points[x.from]];
-        // A bridge's end on land, so the bank is in view; a ford's middle, being short.
-        if (!a || !b) return null;
-        return kind === "bridge"
-          ? { x: a.x * 16 + 8, y: a.y * 16 + 8 }
-          : { x: ((a.x + b.x) / 2) * 16, y: ((a.y + b.y) / 2) * 16 };
+      .flatMap((x) => {
+        const [a, b] = [road.points[x.from], road.points[x.from + 1]];
+        return a && b ? [[middle(a), middle(b)] as const] : [];
       }),
   );
-  return (
-    found
-      .filter((p) => p !== null)
-      .toSorted((p, q) => Math.hypot(p.x / 16 - c.x, p.y / 16 - c.y) - Math.hypot(q.x / 16 - c.x, q.y / 16 - c.y))[0] ??
-    null
-  );
+  const far = (p: Pt): number => Math.hypot(p.x / 16 - c.x, p.y / 16 - c.y);
+  return found.toSorted(([p], [q]) => far(p) - far(q))[0] ?? null;
 }
-
-/** A tile's middle, in the country's pixels. */
-const middle = (t: { x: number; y: number } | undefined): Pt => ({ x: (t?.x ?? 0) * 16 + 8, y: (t?.y ?? 0) * 16 + 8 });
 
 function places(r: Region): { places: Record<string, Pt>; path: Pt[] } {
   const [t0, t1] = [r.layout.towns[0], r.layout.towns[1]];
   const { river, sea } = MORE.water;
+  const ford = crossing(r, "ford");
   const found: Record<string, Pt | null> = {
     square: middle(t0),
     river: nearest(r, (g, k) => (g === G.water && (k & river) !== 0 ? 1 : 0), [30, 0]),
     "lake shore": nearest(r, (g, k) => (g !== G.water ? 2 : (k & (river | sea)) === 0 ? 1 : 0), [16, 16], 4),
     "rock face": nearest(r, (g) => (g === G.face ? 1 : 0), [14, 0], 8),
-    bridge: crossing(r, "bridge"),
-    ford: crossing(r, "ford"),
+    bridge: crossing(r, "bridge")?.[0] ?? null,
+    "over the bridge": crossing(r, "bridge")?.[1] ?? null,
+    ford: ford && { x: (ford[0].x + ford[1].x) / 2 - 8, y: (ford[0].y + ford[1].y) / 2 - 8 },
+    "before the ford": ford?.[0] ?? null,
+    "over the ford": ford?.[1] ?? null,
     marsh: nearest(r, (g) => (g === G.marsh ? 1 : 0), [30, 0]),
     wood: nearest(r, (g, _k, t) => (g === G.trees && (t & MORE.trunk.here) !== 0 ? 1 : 0), [12, 0], 4),
     town: middle(t1),

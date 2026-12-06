@@ -89,6 +89,12 @@ export const VIEW = {
   bringIn: 7,
   /** How far inside the screen's edge a figure must be to count as in sight, in pixels: a figure and a half. */
   inSight: 36,
+  /**
+   * How the view leads ahead of a moving trap, so the road is seen coming: where it will be in so many
+   * seconds, but never more than a share of half the view each way, closed on by this share of what
+   * is left each second (half of it in about a fifth of a second).
+   */
+  lead: { seconds: 0.3, most: 0.55, ease: 3.5 },
 } as const;
 
 /** The shade on the ground under a figure: its colour, the town's. */

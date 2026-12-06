@@ -1,7 +1,7 @@
 /**
  * Leaf on this machine, for trying the game against it:
  *
- *   bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--crowd <n>] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>]
+ *   bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--crowd <n>] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>] [--country <parts>]
  *
  * It runs the real app on a database in memory, seeded with a day of play for
  * a member called Tester and four other members, and serves `<public-dir>`
@@ -52,6 +52,10 @@
  *   they cannot pay.
  * - `--log`: Leaf's own warnings and errors are printed, one JSON line each, as production prints
  *   them: a page's copy found not to be Leaf's, a state that does not read.
+ * - `--country <parts>`: the country is open (`COUNTRY_OPEN`): its room in Live, and the plan's parts
+ *   served from the folder `<parts>` (`/plan/<mark>/<seed>/<part>`), as `packages/land`'s bake keeps
+ *   them. Nothing missing is worked out: a part not in the folder is answered "coming" for good. The
+ *   country's review page (`apps/works/review/country.ts`) is built into `<public-dir>` to walk it.
  *
  * The games Leaf plays (the play service) are served as in production. For the screenshot tours,
  * `POST /test/play/raid` with `{ "stage": [...] }` stages a moment at Tester's raid table that play
@@ -107,7 +111,7 @@ import {
 } from "./support.ts";
 
 const USAGE =
-  "Usage: bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--log] [--crowd <n>] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>] [--discord <name>[:member]]";
+  "Usage: bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--log] [--crowd <n>] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>] [--discord <name>[:member]] [--country <parts>]";
 
 const [portText = "", publicDirText = "", ...given] = process.argv.slice(2);
 const port = Number(portText);
@@ -130,7 +134,11 @@ const atGames = (busyAt < 0 ? "" : (given[busyAt + 1] ?? "?"))
   });
 /** The options with a value, each with its value, taken out. */
 const discordAt = given.indexOf("--discord");
-const valued = new Set([crowdAt, diceAt, leafAt, busyAt, discordAt].flatMap((i) => (i >= 0 ? [i, i + 1] : [])));
+const countryAt = given.indexOf("--country");
+const plans = countryAt < 0 ? undefined : given[countryAt + 1];
+const valued = new Set(
+  [crowdAt, diceAt, leafAt, busyAt, discordAt, countryAt].flatMap((i) => (i >= 0 ? [i, i + 1] : [])),
+);
 const flags = given.filter((_, i) => !valued.has(i));
 if (
   !Number.isInteger(port) ||
@@ -144,6 +152,7 @@ if (
   (diceAt >= 0 && (steady === undefined || !Number.isInteger(steady))) ||
   (leftLeaf !== undefined && (!Number.isInteger(leftLeaf) || leftLeaf < 0)) ||
   (busyAt >= 0 && atGames.length === 0) ||
+  (countryAt >= 0 && (plans === undefined || !existsSync(plans))) ||
   atGames.some(
     ({ place, n, afk }) =>
       !["works", "table", "grove"].includes(place) ||
@@ -383,6 +392,7 @@ const leaf = testLeaf(
     publicOrigin: origin,
     gameSignInUrl: `${origin}/sign-in?return_to=`,
     gameLeafSpending: spending,
+    ...(plans === undefined ? {} : { countryOpen: true, plansDirectory: resolve(plans) }),
   },
   { mojang: mojang.service, log: printLog, ...(steady === undefined ? {} : { dice: steadyDice(steady) }) },
 );

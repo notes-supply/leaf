@@ -1,0 +1,305 @@
+/**
+ * You in the country: your own figure walking the land, and the pony trap you call and drive. The
+ * figure is the Works' own (`Character`), by the yard's walking rule over the country's solid
+ * (`solid.ts`), with the dust its feet raise; a tap is gone to by `route.ts`'s rule. The trap
+ * (`trap.ts`) is called anywhere: it trots up beside you, you get up, drive it, and when you call
+ * again it draws up, you get down beside it and it goes. It is a way of going, not a thing left
+ * standing.
+ *
+ * What you do goes to the country's room (`tell`, `joinCountry` in the kit) with how you go, on
+ * foot or in the trap: where your feet are on foot, where the trap is in it, in the room's units
+ * (sixteenths of a pixel from the country's corner, through `origin.ts`). The view goes with your
+ * figure, and with a moving trap it leads ahead the way it goes, so the road is seen coming
+ * (`view`, `VIEW.lead`).
+ *
+ * The page does not use it yet: the review page does (`review/country.ts`), and the yard on the land
+ * will be handed it.
+ */
+import { PIXEL_UNITS } from "@sequoia-leaf/core";
+import { freed, type Place, type Solid } from "@sequoia-leaf/factory";
+import type { CountryLive, Mode } from "@sequoia-leaf/kit/country.ts";
+import { Flag } from "@sequoia-leaf/kit/realtime.ts";
+import type { Body } from "@sequoia-leaf/kit/skin.ts";
+import { type Region, roadsOf } from "@sequoia-leaf/land";
+
+import type { Light } from "../lamplight.ts";
+import { toCountry } from "../origin.ts";
+import { Character } from "./character.ts";
+import { type At, drawBody, drawTrap, trapLights } from "./drawn.ts";
+import { dot, Dust, type Floor } from "./dust.ts";
+import { HOP, VIEW } from "./feel.ts";
+import { COUNTRY_MOST, roadStops } from "./route.ts";
+import { Trap } from "./trap.ts";
+import { type Put, ringOf } from "./you.ts";
+
+/** How you go just now: on foot, the trap coming, getting up, driving, getting down, the trap going. */
+export type Phase = "foot" | "coming" | "up" | "riding" | "down" | "going";
+
+/** The trap comes in so many seconds, rolling the last so many pixels to stand beside you; it goes in so many. */
+const CALL = { coming: 0.45, from: 40, going: 0.4, ahead: 14, beside: 14 } as const;
+/** The bit of a motion's flags that says somebody is off the ground in a hop (as a yard's room has it). */
+const FLAG_HOP = 2;
+/** The angle of each way a figure faces (down, left, right, up). */
+const ANGLE: readonly number[] = [Math.PI / 2, Math.PI, 0, -Math.PI / 2];
+
+const ease = (k: number): number => 1 - (1 - k) * (1 - k);
+/** Where a trap going `v` pixels a second leads the view, at most `m` pixels either way. */
+const cap = (v: number, m: number): number => Math.max(-m, Math.min(m, v * VIEW.lead.seconds));
+
+export class Abroad {
+  readonly figure: Character;
+  /** Your look, once the page has it. */
+  body: Body | null = null;
+  #trap: Trap | null = null;
+  #phase: Phase = "foot";
+  /** Seconds into the phase, and where the trap rolls in from. */
+  #t = 0;
+  #from: Place = { x: 0, y: 0 };
+  /** The trap is drawing up for you to get down. */
+  #leaving = false;
+  readonly #solid: Solid;
+  readonly #region: Region;
+  readonly #road: (x: number, y: number) => boolean;
+  readonly #dust: Dust | null;
+  /** How far the view leads ahead of you, and where you last were said to be, for how fast you go. */
+  readonly #lead = { x: 0, y: 0 };
+  #was: Place | null = null;
+  #jumped = true;
+
+  /** You stand at `at` (the page's pixels) on the country (`region`), where `solid` is what is solid; `floor` says the colour underfoot. */
+  constructor(region: Region, solid: Solid, at: Place, floor: Floor | null = null) {
+    this.#region = region;
+    this.#solid = solid;
+    const road = roadsOf(region);
+    this.#road = (x, y) => {
+      const c = toCountry(x, y);
+      return road(c.x, c.y);
+    };
+    const dust = floor === null ? null : new Dust(floor);
+    this.#dust = dust;
+    const start = freed(solid, at.x, at.y);
+    const figure: Character = new Character(start.x, start.y, () => {}, {
+      step: (run) => dust?.footfall(figure, run),
+      pullUp: () => dust?.pullUp(figure),
+      bump: () => dust?.bump(figure),
+      aside: () => dust?.aside(figure),
+    });
+    this.figure = figure;
+  }
+
+  get phase(): Phase {
+    return this.#phase;
+  }
+
+  /** How you go, as the room hears it: in the trap only while you drive it. */
+  get mode(): Mode {
+    return this.#phase === "riding" ? "trap" : "foot";
+  }
+
+  /** The trap while it is about: called, driven or going. */
+  get trap(): Trap | null {
+    return this.#trap;
+  }
+
+  /** Where you are: the trap's spot while you drive, else your feet. */
+  get place(): Place {
+    const t = this.#trap;
+    return this.#phase === "riding" && t !== null ? { x: t.x, y: t.y } : { x: this.figure.x, y: this.figure.y };
+  }
+
+  /** On foot, the keys walk you; in the trap, they drive it, but while it draws up for you to get down. */
+  steer(dx: number, dy: number): void {
+    const p = this.#phase;
+    const walks = p === "foot" || p === "going";
+    this.figure.steer(walks ? dx : 0, walks ? dy : 0);
+    // Drawing up for you to get down, it takes no steering, as it takes no tap.
+    if (p === "riding" && !this.#leaving) this.#trap?.steer(dx, dy);
+  }
+
+  /** Everything stops where it is going: the window lost the focus. */
+  halt(): void {
+    this.figure.halt();
+    this.#trap?.halt();
+  }
+
+  /**
+   * A tap at a place: on foot you go there, in the trap you drive there, by `route.ts`'s rule (near,
+   * by a bounded search; far, by lanes and roads). Gives back whether there is anywhere to go.
+   */
+  tap(to: Place): boolean {
+    const t = this.#trap;
+    if (this.#phase === "riding" && t !== null && !this.#leaving) {
+      if (t.driveAlong(this.#solid, [to], COUNTRY_MOST) && t.whole) return true;
+      const road = roadStops(this.#region, this.#solid, t, to);
+      return road !== null ? t.driveAlong(this.#solid, road, COUNTRY_MOST) : t.bound !== null;
+    }
+    if (this.#phase !== "foot" && this.#phase !== "going") return false;
+    const c = this.figure;
+    if (c.goTo(this.#solid, to.x, to.y, COUNTRY_MOST) && c.whole) return true;
+    const road = roadStops(this.#region, this.#solid, c, to);
+    return road !== null ? c.goAlong(this.#solid, road, COUNTRY_MOST) : c.going;
+  }
+
+  /**
+   * Calls the trap, or gets down from it: on foot it comes and you get up; driving, it draws up and
+   * you get down beside it. Gives back whether anything happens.
+   */
+  call(): boolean {
+    if (this.#phase === "riding") {
+      this.#leaving = true;
+      this.#trap?.halt();
+      return true;
+    }
+    if (this.#phase !== "foot" && this.#phase !== "going") return false;
+    const c = this.figure;
+    c.halt();
+    const angle = ANGLE[c.way] ?? 0;
+    const [ax, ay] = [Math.cos(angle), Math.sin(angle)];
+    const spot = freed(this.#solid, c.x + ax * CALL.ahead, c.y + ay * CALL.ahead);
+    this.#trap = new Trap(spot.x, spot.y, angle, () => {});
+    this.#from = { x: spot.x - ax * CALL.from, y: spot.y - ay * CALL.from };
+    this.#phase = "coming";
+    this.#t = 0;
+    this.#leaving = false;
+    return true;
+  }
+
+  /** You are put somewhere, on foot, the trap gone: a jump, said as one. */
+  put(at: Place): void {
+    const p = freed(this.#solid, at.x, at.y);
+    this.figure.put(p.x, p.y);
+    this.#trap = null;
+    this.#phase = "foot";
+    this.#jumped = true;
+  }
+
+  /** A frame of `dt` seconds. */
+  step(dt: number): void {
+    this.#t += dt;
+    const t = this.#trap;
+    if (this.#phase === "coming" && this.#t >= CALL.coming) this.#next("up");
+    else if (this.#phase === "up" && this.#t >= HOP.seconds) this.#next("riding");
+    else if (this.#phase === "riding" && t !== null) {
+      t.step(dt, this.#solid, this.#road);
+      if (this.#leaving && t.speed === 0) this.#getDown(t);
+    } else if (this.#phase === "down" && this.#t >= HOP.seconds) this.#next("going");
+    else if (this.#phase === "going" && this.#t >= CALL.going) {
+      this.#trap = null;
+      this.#next("foot");
+    }
+    // Off foot it stands, and its hop goes on.
+    this.figure.step(dt, this.#solid);
+    this.#dust?.step(dt);
+  }
+
+  #next(phase: Phase): void {
+    this.#phase = phase;
+    this.#t = 0;
+    if (phase === "up") this.figure.hop();
+  }
+
+  /** You get down beside the trap, on its near side: south of one seen from its side, east of one seen end on. */
+  #getDown(t: Trap): void {
+    const side = t.face === 1 || t.face === 2;
+    const at = freed(this.#solid, t.x + (side ? 0 : CALL.beside), t.y + (side ? CALL.beside : 0));
+    this.figure.put(at.x, at.y);
+    this.figure.way = t.face;
+    this.figure.hop();
+    this.#leaving = false;
+    this.#next("down");
+  }
+
+  /**
+   * The point the view goes with this frame: your feet, or the trap and a lead the way it goes, at
+   * most `most` pixels across and down (a share of the view), eased in and out.
+   */
+  view(dt: number, most: { readonly w: number; readonly h: number }): Place {
+    const t = this.#trap;
+    const riding = this.#phase === "riding" && t !== null;
+    const [vx, vy] = riding ? [Math.cos(t.head) * t.speed, Math.sin(t.head) * t.speed] : [0, 0];
+    const [wx, wy] = [cap(vx, most.w * VIEW.lead.most), cap(vy, most.h * VIEW.lead.most)];
+    const k = 1 - Math.exp(-VIEW.lead.ease * dt);
+    this.#lead.x += (wx - this.#lead.x) * k;
+    this.#lead.y += (wy - this.#lead.y) * k;
+    const at = riding ? { x: t.x, y: t.y } : { x: this.figure.drawX, y: this.figure.drawY };
+    return { x: at.x + this.#lead.x, y: at.y + this.#lead.y };
+  }
+
+  /** Says where you are to the country's room, and how you go: every frame, as any room's moves are paced. */
+  tell(room: CountryLive, dt: number): void {
+    const p = this.place;
+    const was = this.#was;
+    const moving = was !== null && dt > 0 && (p.x !== was.x || p.y !== was.y);
+    const [vx, vy] = moving && was !== null ? [(p.x - was.x) / dt, (p.y - was.y) / dt] : [0, 0];
+    this.#was = p;
+    const c = toCountry(p.x, p.y);
+    const t = this.#trap;
+    const riding = this.#phase === "riding" && t !== null;
+    const flags = (moving ? Flag.Moving : 0) | (this.figure.lift > 2 ? FLAG_HOP : 0);
+    const step = {
+      x: c.x * PIXEL_UNITS,
+      y: c.y * PIXEL_UNITS,
+      vx: vx * PIXEL_UNITS,
+      vy: vy * PIXEL_UNITS,
+      facing: riding ? t.face : this.figure.way,
+      pose: riding ? t.moment : this.figure.pose,
+      flags,
+    };
+    room.move(step, this.mode, this.#jumped);
+    this.#jumped = false;
+  }
+
+  /** The lights you carry: the trap's lantern while it is about. */
+  lights(cx: number, cy: number): Light[] {
+    const t = this.#trap;
+    if (t === null) return [];
+    const at = this.#trapAt(t);
+    return trapLights(t, at.x - cx, at.y - cy, this.#trapAlpha());
+  }
+
+  /** How much of the trap shows: it fades in as it comes and out as it goes. */
+  #trapAlpha(): number {
+    if (this.#phase === "coming") return Math.min(1, this.#t / CALL.coming);
+    if (this.#phase === "going") return Math.max(0, 1 - this.#t / CALL.going);
+    return 1;
+  }
+
+  /** Where the trap is drawn: rolling in while it comes, else where it is. */
+  #trapAt(t: Trap): Place {
+    if (this.#phase !== "coming") return t;
+    const k = ease(Math.min(1, this.#t / CALL.coming));
+    return { x: this.#from.x + (t.x - this.#from.x) * k, y: this.#from.y + (t.y - this.#from.y) * k };
+  }
+
+  /**
+   * Draws you among what stands (`put`, the frame's corner at `cx`, `cy`; `seen` puts a place on the
+   * screen's grid; `time` in seconds): the ring where you are going, the trap, you on foot or in it,
+   * and your dust.
+   */
+  draw(put: Put, cx: number, cy: number, seen: (v: number) => number, time: number): void {
+    const body = this.body;
+    const c = this.figure;
+    const t = this.#trap;
+    const bound = this.#phase === "riding" ? (t?.bound ?? null) : c.bound;
+    if (bound) {
+      const ring = ringOf(3 + Math.round(Math.sin(time * 9)));
+      const r = (ring.width - 3) / 2;
+      put(ring, Math.round(bound.x) - r - 1 - cx, Math.round(bound.y) - r - 1 - cy, bound.y - 16);
+    }
+    if (t !== null) {
+      const at = this.#trapAt(t);
+      const where: At = { x: seen(at.x) - cx, foot: seen(at.y) - cy, z: at.y };
+      const rolling = { face: t.face, moment: this.#phase === "coming" ? 1 + (Math.floor(this.#t * 9) % 2) : t.moment };
+      drawTrap(put, rolling, where, this.#trapAlpha(), this.#phase === "riding" ? body : null);
+    }
+    if (body !== null && this.#phase !== "riding") {
+      const at: At = { x: seen(c.drawX) - cx, foot: seen(c.drawY) - cy, z: c.y };
+      drawBody(put, body, at, c.way, c.pose, c.lift > 2, 1, Math.round(c.lift));
+    }
+    for (const b of this.#dust?.bits ?? []) {
+      const size = Dust.sizeOf(b);
+      const inset = (b.size - size) / 2;
+      put(dot(b.colour, size), Math.round(b.x + inset) - cx, Math.round(b.y + inset) - cy, b.row - 0.5);
+    }
+  }
+}

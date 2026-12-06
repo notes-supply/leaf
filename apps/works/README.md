@@ -50,6 +50,8 @@ bun test                         # the screen's own questions, the yard on a sta
 | moments, walkers, sparks, sounds            | `events.ts`, `actors.ts`, `fx.ts`, `sound.ts`                                      |
 | orders handed over by the page itself       | `auto.ts` (`due`: one at a time, none before the order clerk), `ui/autohand.ts`    |
 | you in your yard: walking, the view, reach  | `figure/you.ts`, `figure/character.ts`, `figure/follow.ts`, `figure/reach.ts`      |
+| you in the country: walking, taps, the trap | `figure/abroad.ts` (below), `figure/route.ts`, `figure/trap.ts`, `figure/solid.ts` |
+| people in the country; a visit's visitors   | `figure/crowd.ts`, `figure/others.ts`, `figure/skins.ts`, `figure/drawn.ts`        |
 | the letter, the top bar, notices, panels    | `ui/letter.ts`, `ui/hud.ts`, `ui/notes.ts`, `ui/panels.ts`, `ui/board.ts`          |
 
 ## What must hold
@@ -200,8 +202,8 @@ What holds, and what the tests (`country.test.ts`, on `test/country.ts`) prove:
 ## The country's land
 
 `country.ts` gives the page the country's region (`docs/COUNTRY.md`, section 11) from the parts of the
-plan Leaf keeps (`GET /plan/<mark>/<seed>/<part>`, `packages/country`). Nothing uses it yet; the
-country's ground source (above) starts from it:
+plan Leaf keeps (`GET /plan/<mark>/<seed>/<part>`, `packages/country`). Only the review page uses
+it yet; the country's ground source (above) starts from it:
 
 - `await openCountry(leafNet(scope))` fetches the waters and the base and opens the region on them:
   the land of seed 14 with its towns, roads and squares laid. Null where Leaf has neither (the
@@ -219,6 +221,37 @@ A part Leaf has not kept yet is answered `202` with `Retry-After`; `fetchPart` a
 after five seconds when nothing answers. `test/country.test.ts` holds that on a stand-in Leaf;
 `test/country.pins.ts` (`bun run pins`) that a region opened from fetched parts has the ground and
 sites of one worked out whole in Bun.
+
+## You in the country
+
+`figure/abroad.ts` is you in the country: the Works' own figure (`Character`) walking the land by the
+yard's walking rule (`footing.ts`), and the pony trap. It is a second thing the figure can be given:
+a yard alone walks exactly as before (`you.ts`), and nothing here is wired into `main.ts` or a yard
+yet (the task that puts yards on the land hands it the figure, the solid, the trap and the crowd).
+
+- **What is solid** (`solid.ts`): off the country, deep water and rock faces (the land's ground;
+  shallows, fords and bridges are walked), and the foot of whatever the page draws standing
+  (`standingIn`): trunks, a town's things and notice board, boulders. Undergrowth, reeds and fallen
+  trunks are walked through. It is read from what is drawn, not from `packages/land`'s `Solids`,
+  which makes a town's gnomes (not drawn here) and trunks over a gate (left out) solid. Feet are
+  found a block of 32 tiles at a time and kept; a part of the plan that changes land is told
+  (`changed`).
+- **A tap** (`route.ts`): near, a way round what is solid as in a yard, by a search of at most
+  `COUNTRY_MOST` squares (never every square of the country); where that does not reach the place,
+  by lanes and roads (`networkWay`), each stretch found as it is reached; where neither does, as near
+  as the search came, looking again from there; nowhere at all, nothing. A search names its squares
+  from where it starts (`way.ts`), so places across the whole country, and west of or above the
+  page's corner, are told apart.
+- **The trap** (`trap.ts`, pictures in `art/trap.ts`): called, it trots up beside you and you get
+  up; called again it draws up, you get down beside it and it goes. Its pace is the land's vehicles
+  rule (832 pixels a second on a road or a lane, 256 off it); it turns along an arc a pony's lean
+  allows (`TURN`) and slows into a sharp turn, and draws up by its brake. It moves by the walking
+  rule, so it never passes into what is solid. The view leads ahead of a moving trap (`VIEW.lead`).
+- **The room** (`abroad.tell`, `crowd.ts`): your moves go to the country's room (`joinCountry`)
+  with how you go, in sixteenths of a pixel from the country's corner through `origin.ts`. Everybody
+  the room says you hear is drawn on foot or in a trap, faded in as they are met and out as they part.
+  Figures are kept by least recent use, up to 160, four baked a frame (`skins.ts`, a visit's too);
+  name plates are written for the six nearest and whoever is pointed at.
 
 ## Looking at it from outside
 
@@ -250,9 +283,14 @@ bun build tour.html --outdir <site>/works-tour      # then /play/works-tour/tour
   twenty or so plots grown over a noisy ground), with `own`, `smog`, `clearing` and `hold` to stage
   borders, smog, signs and a clearing on them.
 - `review/sheet-page.ts`: the art laid out with names (`?sheet=machines`, `items`, `grades`).
-- `review/country.ts`: the country's ground at seed 15 on the real floor, either painter, panned by
-  keys or by `window.country`, with places to jump to; `?sheet` lays out every standing picture. It
-  needs the plan's parts: `review/country-serve.ts` builds it and gives them out (its header says how).
+- `review/country.ts`: you in the country at seed 14 on the real floor, either painter: walk by the
+  keys or a tap, V or the button calls the trap; places to put you at; `window.country` for scripts
+  (`country-handles.ts`: walk, steer, call, drive a road timing each frame, who is seen); `?sheet`
+  lays out every standing picture. It needs the plan's parts: `review/country-serve.ts` builds it and
+  gives them out (its header says how), or the play server does with the country open
+  (`apps/api/test/play.ts --country <parts>`), and then everybody near in the country's room is drawn
+  too. `?crowd=<n>` plays the room on the page with the kit's stand-in for Live: `n` people walking
+  round the square, an eighth of them in traps (`country-crowd.ts`).
 - `?meter` on any page: frames a second, the longest frame, and milliseconds a frame by part (the
   layers are the page's own work on them; the card's is in `until free`).
 

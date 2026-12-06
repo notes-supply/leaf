@@ -1,35 +1,48 @@
 /**
- * The country's ground on the page's floor, panned freely: the country's seed (`COUNTRY_SEED`) at
- * the capital, opened as the page will open it (`openCountry` in `country.ts`: the waters and the
- * base first, then each town's and stretch's part as the view nears it, each repainting the land it
- * changes), painted by `art/country/` (`countryGround`) into the real floor (`floor.ts`) on either
- * painter (`?painter=2d` for Canvas 2D), with what stands on the land drawn far to near and lit under
- * the Works' dusk. The page's own entry with this file in place of `src/main.ts`, built and served
- * with the plan's parts by `country-serve.ts`, which says how to open it.
+ * The country on the page's floor, with you in it: the country's seed (`COUNTRY_SEED`) opened as the
+ * page will open it (`openCountry` in `country.ts`: the waters and the base first, then each town's
+ * and stretch's part as the view nears it, each repainting the land it changes), painted by
+ * `art/country/` into the real floor (`floor.ts`) on either painter (`?painter=2d` for Canvas 2D),
+ * with what stands on the land drawn far to near and lit under the Works' dusk. You stand on the
+ * capital's square (`figure/abroad.ts`): walk by the keys or a tap, as in a yard; call the pony trap
+ * with V or the button and drive it; call again to get down. Everybody near you in the country's
+ * room is drawn too (`figure/crowd.ts`): opened against the play server with the country open, the
+ * real room; with `?crowd=<n>`, the kit's stand-in for Live and `n` people (`country-crowd.ts`).
  *
- * Keys: the arrows or WASD pan (Shift for the trap's speed), + and - zoom (from the natural zoom to
- * the furthest near one), 1 to 9 and 0 jump to the places on the left, N and P to the next and the
- * one before. A script drives it by
- * `window.country` (`handles` below), from inside its own frames.
+ * The page's own entry with this file in place of `src/main.ts`: built and served with the plan's
+ * parts by `country-serve.ts`, or by the play server (`apps/api/test/play.ts --country <parts>`).
+ * Keys: the arrows or WASD walk or drive, V calls the trap or gets down, + and - zoom (from the
+ * screen's natural zoom, the Works' own, to the furthest near one), 1 to 9 and 0 put you at the
+ * first ten places on the left, N and P at the next and the one before. A script drives it by
+ * `window.country` (`country-handles.ts`), from inside its own frames.
  */
 import { COUNTRY_SEED } from "@sequoia-leaf/country";
+import { joinCountry } from "@sequoia-leaf/kit/country.ts";
+import { member, start } from "@sequoia-leaf/kit/live.ts";
 import { Painter } from "@sequoia-leaf/kit/painter.ts";
+import { rgb } from "@sequoia-leaf/kit/pix.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
+import { bake, lookFor, paintSkin, skinFigure } from "@sequoia-leaf/kit/skin.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
 
 import { countryGround } from "../src/art/country/source.ts";
 import { countryPictures, pictureOf } from "../src/art/country/sprites.ts";
 import { type Stand, standingIn } from "../src/art/country/standing.ts";
 import { leafNet, openCountry, PARTS_MS, type PartsNet } from "../src/country.ts";
-import { Floor, type Hands, windowSize } from "../src/floor.ts";
+import { Abroad } from "../src/figure/abroad.ts";
+import { Crowd } from "../src/figure/crowd.ts";
+import { Follow } from "../src/figure/follow.ts";
+import { CountrySolid } from "../src/figure/solid.ts";
+import { Floor, type Hands } from "../src/floor.ts";
 import type { Box, GroundSource } from "../src/ground-source.ts";
 import { lamplight, type Light } from "../src/lamplight.ts";
 import { fromCountry, runAt, toCountry } from "../src/origin.ts";
-import { furthestNear } from "../src/zoom.ts";
+import { natural } from "../src/zoom.ts";
+import { standInCrowd } from "./country-crowd.ts";
+import { type Frames, handlesFor, type Input } from "./country-handles.ts";
+import { listen, writePlates } from "./country-input.ts";
+import { placesOf, sheet } from "./country-places.ts";
 
-/** The trap's speed, in art pixels a second: 52 tiles. */
-const TRAP = 832;
-const WALK = 120;
 /** Tiles round the view whose land is asked for: a town's part comes before the view reaches its lanes. */
 const WANTED = 160;
 
@@ -37,52 +50,12 @@ const sc = scope();
 const params = new URLSearchParams(location.search);
 // The yard's own interface is not drawn here: only the country.
 for (const el of document.body.children) if (el instanceof HTMLElement && el.tagName !== "SCRIPT") el.hidden = true;
-
-/** Every picture of what stands on the land, each list on a row with its name, on a canvas of its own (`?sheet`). */
-function sheet(): void {
-  const all = countryPictures();
-  const lists = Object.entries(all);
-  const c = document.createElement("canvas");
-  const rowH = 80;
-  [c.width, c.height] = [420, lists.length * rowH];
-  c.id = "sheet";
-  c.style.cssText =
-    "position:fixed;left:0;top:0;image-rendering:pixelated;transform-origin:0 0;transform:scale(2);background:#3b7340";
-  const g = must(c.getContext("2d"), "a canvas");
-  g.font = "8px monospace";
-  lists.forEach(([name, pics], row) => {
-    g.fillStyle = "#fff3cf";
-    g.fillText(name, 2, row * rowH + 10);
-    let x = 60;
-    for (const s of pics) {
-      g.drawImage(s.c, x, row * rowH + rowH - 6 - s.ay);
-      g.fillStyle = "#b84d84";
-      g.fillRect(x + s.ax, row * rowH + rowH - 6, 1, 1);
-      x += s.c.width + 6;
-    }
-  });
-  document.body.append(c);
-}
 if (params.has("sheet")) {
   sheet();
   throw new Error("The sheet alone");
 }
 
-type Pt = { x: number; y: number };
-const isPt = (v: unknown): v is Pt =>
-  typeof v === "object" && v !== null && "x" in v && "y" in v && typeof v.x === "number" && typeof v.y === "number";
-
-/** The places to jump to and the pan's path, as the server found them. */
-function readPlaces(said: unknown): { places: Record<string, Pt>; path: Pt[] } {
-  if (typeof said !== "object" || said === null || !("places" in said) || !("path" in said))
-    return { places: {}, path: [] };
-  const found = typeof said.places === "object" && said.places !== null ? Object.entries(said.places) : [];
-  return {
-    places: Object.fromEntries(found.filter((e): e is [string, Pt] => isPt(e[1]))),
-    path: Array.isArray(said.path) ? said.path.filter(isPt) : [],
-  };
-}
-
+const crowdOf = Number(params.get("crowd") ?? 0);
 /** Requests for parts not answered yet, and whose answers have not been read: `settled` waits for them too. */
 const asking = { now: 0 };
 const leaf = leafNet(sc);
@@ -100,19 +73,23 @@ const net: PartsNet = {
 };
 const country = must(await openCountry(net), "the country's waters and base from the server");
 const r = country.region;
-const said: unknown = await (await fetch("/places.json")).json();
-const { places, path } = readPlaces(said);
+const { places, path } = await placesOf(r);
 // The page's space is a yard's, as it will be in the country: here a corner west of the capital's square.
 const square = places.square ?? { x: 0, y: 0 };
 runAt({ x: square.x - 1500, y: square.y - 900 });
+// The crowd stood in for, when asked: the page is then signed in as the kit's tester.
+const standIn = crowdOf > 0 ? standInCrowd(crowdOf, square) : null;
+await start();
 
 /** A ground source that counts the tiles laid in flat colours: a tile of a chunk the view lacked and could not wait for. */
 const counted = { rough: 0, stand: 0 };
 const ground = countryGround(r);
+const solid = new CountrySolid(r);
 // A part that came laid lanes or cut sites: that land is painted again, and what stands on it found again.
 const changed = { at: 0 };
 country.came((box) => {
   ground.changed(box);
+  solid.changed(box);
   near.box = null;
   changed.at = performance.now();
 });
@@ -127,8 +104,10 @@ const src: GroundSource = {
 };
 
 const canvas = document.createElement("canvas");
-canvas.style.cssText = "position:fixed;left:0;top:0;image-rendering:pixelated;transform-origin:0 0";
-document.body.append(canvas);
+canvas.style.cssText = "position:fixed;left:0;top:0;image-rendering:pixelated;transform-origin:0 0;touch-action:none";
+const words = document.createElement("canvas");
+words.style.cssText = "position:fixed;left:0;top:0;pointer-events:none;transform-origin:0 0";
+document.body.append(canvas, words);
 const p = must(Painter.open(canvas, sc, { force2d: params.get("painter") === "2d" }), "a painter");
 const dusk = p.layer();
 const floor = new Floor(src, p);
@@ -136,18 +115,32 @@ const floor = new Floor(src, p);
 const hands = (): Hands => ({ cleared: () => false, clearing: [], whose: String(ground.revision) });
 const pics = countryPictures();
 
+// You, on the capital's square, in your own look and then your own skin.
+const me = new Abroad(r, solid, fromCountry(square.x, square.y), (x, y) =>
+  rgb(ground.rough(Math.floor(x / 16), Math.floor(y / 16), () => false)),
+);
+const who = member();
+me.body = bake(paintSkin(lookFor(who?.name ?? "You")));
+if (who !== null)
+  skinFigure(who.id, (body) => {
+    me.body = body;
+  });
+const crowd = new Crowd();
+crowd.room = joinCountry(crowd.ears);
+const follow = new Follow();
+
 /** The camera: its middle in the page's pixels, and screen pixels to an art pixel. */
-const start = fromCountry(square.x, square.y);
-const cam = { x: start.x, y: start.y, z: 3 };
-const keys = new Set<string>();
+const cam = {
+  x: me.figure.x,
+  y: me.figure.y,
+  z: natural(innerWidth * devicePixelRatio, innerHeight * devicePixelRatio),
+};
 const label = document.createElement("pre");
 label.style.cssText =
-  "position:fixed;left:8px;top:8px;margin:0;font:12px monospace;color:#fff3cf;text-shadow:0 1px #000";
+  "position:fixed;left:8px;top:8px;margin:0;font:12px monospace;color:#fff3cf;text-shadow:0 1px #000;pointer-events:none";
 document.body.append(label);
 const names = Object.keys(places);
-/** The place jumped to last. */
-const place = { at: 0 };
-label.textContent = `${names.map((n, i) => `${i < 10 ? (i + 1) % 10 : "N/P"} ${n}`).join("\n")}\nseed ${COUNTRY_SEED}, ${p.webgl ? "WebGL2" : "Canvas 2D"}`;
+label.textContent = `${names.map((n, i) => `${i + 1} ${n}`).join("\n")}\nV the trap\nseed ${COUNTRY_SEED}, ${p.webgl ? "WebGL2" : "Canvas 2D"}`;
 
 /** The view's box in the page's pixels for the camera and the screen. */
 function view(): Box {
@@ -170,6 +163,16 @@ function standing(v: Box): void {
   near.lights = found.lights;
 }
 
+/** A picture listed among what stands this frame, by how near it stands. */
+interface Listed {
+  c: HTMLCanvasElement;
+  x: number;
+  y: number;
+  z: number;
+  a: number;
+}
+const listed: Listed[] = [];
+
 /** Draws a frame of the view; gives back how long laying the floor took, in milliseconds. */
 function draw(v: Box, t: number): number {
   const dpr = devicePixelRatio;
@@ -184,158 +187,104 @@ function draw(v: Box, t: number): number {
   standing(v);
   counted.stand = performance.now() - stood;
   const o = toCountry(0, 0);
+  listed.length = 0;
   for (const s of near.things) {
     const pic = pictureOf(pics, s);
     const [x, y] = [s.x - o.x - v.x, s.y - o.y - v.y];
-    if (pic && x > -80 && x < v.w + 80 && y > -8 && y < v.h + 80) p.pic(pic.c, x - pic.ax, y - pic.ay);
+    if (pic && x > -80 && x < v.w + 80 && y > -8 && y < v.h + 80)
+      listed.push({ c: pic.c, x: x - pic.ax, y: y - pic.ay, z: s.y - o.y, a: 1 });
   }
-  const lights = near.lights.map((l) => ({
-    x: l.x - o.x - v.x,
-    y: l.y - o.y - v.y,
-    r: l.r,
-    power: l.power,
-    reach: l.reach,
-  }));
+  const put = (c: HTMLCanvasElement, x: number, y: number, z: number, a = 1): void =>
+    void listed.push({ c, x, y, z, a });
+  me.draw(put, v.x, v.y, Math.round, t / 1000);
+  crowd.draw(put, v, Math.round);
+  listed.sort((a, b) => a.z - b.z);
+  for (const l of listed) p.pic(l.c, l.x, l.y, l.a);
+  const lights = [
+    ...near.lights.map((l) => ({ x: l.x - o.x - v.x, y: l.y - o.y - v.y, r: l.r, power: l.power, reach: false })),
+    ...me.lights(v.x, v.y),
+    ...crowd.lights(v),
+  ];
   lamplight(p, dusk, v.w, v.h, lights, lights.length, t / 1000, v.x);
   p.end();
   return floorMs;
 }
 
-/** A pan a script asked for: along points of the country at a speed, for so long, and what each frame took. */
-interface Pan {
-  readonly path: readonly { x: number; y: number }[];
-  readonly speed: number;
-  readonly until: number;
-  along: number;
-  readonly frames: { dt: number; work: number; floor: number; stand: number; rough: number }[];
-  readonly done: (r: Pan["frames"]) => void;
-}
-const pan: { now: Pan | null } = { now: null };
-
-/** A point `d` pixels along a path. */
-function alongPath(pts: readonly { x: number; y: number }[], d: number): { x: number; y: number } {
-  for (let k = 0; k + 1 < pts.length; k++) {
-    const [a, b] = [pts[k] ?? { x: 0, y: 0 }, pts[k + 1] ?? { x: 0, y: 0 }];
-    const len = Math.hypot(b.x - a.x, b.y - a.y);
-    if (d <= len) return { x: a.x + ((b.x - a.x) * d) / len, y: a.y + ((b.y - a.y) * d) / len };
-    d -= len;
-  }
-  return pts.at(-1) ?? { x: 0, y: 0 };
-}
+/** What the keys, taps and the button ask (`country-input.ts`), and what a script has asked (`country-handles.ts`). */
+const input: Input = { dx: 0, dy: 0, pointer: null, scripted: null };
+/** Which of the places you were last put at. */
+const place = { at: 0 };
+const frames: Frames = { now: null };
+listen(sc, canvas, input, {
+  tap: (x, y) => {
+    const v = view();
+    if (me.tap({ x: v.x + (x * devicePixelRatio) / cam.z, y: v.y + (y * devicePixelRatio) / cam.z })) follow.hold(cam);
+  },
+  call: () => me.call(),
+  zoom: (by) => handles.zoom(cam.z + by),
+  jump: (n) => handles.jump(names[(n + names.length - 1) % names.length] ?? ""),
+  step: (by) => handles.jump(names[(place.at + by + names.length) % names.length] ?? ""),
+  halt: () => me.halt(),
+});
 
 /** Whether nothing is coming or being painted: the floor's window is whole, no part is asked for or being taken in, and none came lately. */
 const calm = (): boolean =>
   floor.waiting === 0 && asking.now === 0 && !country.taking && performance.now() - changed.at > 400;
 
-/** The next frame, for a script that waits for the floor. */
-const nextFrame = (): Promise<void> => new Promise<void>((done) => sc.frame(() => done()));
-
 const last = { t: 0 };
 function frame(t: number): void {
   const began = performance.now();
-  const dt = last.t === 0 ? 16 : t - last.t;
+  const dt = last.t === 0 ? 1 / 60 : Math.min(0.1, (t - last.t) / 1000);
   last.t = t;
-  const moving = pan.now;
-  if (moving) {
-    moving.along += (moving.speed * dt) / 1000;
-    const on = alongPath(moving.path, moving.along);
-    const at = fromCountry(on.x, on.y);
-    [cam.x, cam.y] = [at.x, at.y];
-  } else {
-    const speed = ((keys.has("Shift") ? TRAP : WALK) * dt) / 1000;
-    if (keys.has("ArrowLeft") || keys.has("a")) cam.x -= speed;
-    if (keys.has("ArrowRight") || keys.has("d")) cam.x += speed;
-    if (keys.has("ArrowUp") || keys.has("w")) cam.y -= speed;
-    if (keys.has("ArrowDown") || keys.has("s")) cam.y += speed;
-  }
+  standIn?.();
+  const s = input.scripted;
+  me.steer(s ? s.x : input.dx, s ? s.y : input.dy);
+  me.step(dt);
+  crowd.step(dt, me.place);
+  if (crowd.room) me.tell(crowd.room, dt);
+  const half = view();
+  const at = me.view(dt, { w: half.w / 2, h: half.h / 2 });
+  const mid = follow.track(at.x, at.y, dt, me.figure.moving || me.trap !== null, { w: half.w, h: half.h });
+  if (mid) [cam.x, cam.y] = [mid.x, mid.y];
   counted.rough = 0;
   const v = view();
-  const at = toCountry(v.x, v.y);
-  const [tx, ty] = [Math.floor(at.x / 16), Math.floor(at.y / 16)];
+  const c = toCountry(v.x, v.y);
+  const [tx, ty] = [Math.floor(c.x / 16), Math.floor(c.y / 16)];
   country.want({ x0: tx - WANTED, y0: ty - WANTED, x1: tx + (v.w >> 4) + WANTED, y1: ty + (v.h >> 4) + WANTED });
   const floorMs = draw(v, t);
+  const k = devicePixelRatio / cam.z;
+  const pointer = input.pointer && { x: v.x + input.pointer.x * k, y: v.y + input.pointer.y * k };
+  writePlates(words, crowd.plates(v, pointer), v, cam.z);
   floor.paintAhead(hands(), v, began);
   country.work(PARTS_MS);
-  if (moving) {
-    moving.frames.push({
-      dt,
-      work: performance.now() - began,
-      floor: floorMs,
-      stand: counted.stand,
-      rough: counted.rough,
-    });
-    if (t >= moving.until) {
-      pan.now = null;
-      moving.done(moving.frames);
-    }
-  }
+  frames.now?.push({
+    dt: dt * 1000,
+    work: performance.now() - began,
+    floor: floorMs,
+    stand: counted.stand,
+    rough: counted.rough,
+  });
   sc.frame(frame);
 }
 sc.frame(frame);
 
-sc.on(window, "keydown", (e) => {
-  const k = e.key;
-  keys.add(k);
-  // 1 to 9 and 0 jump to the first ten places, N and P go to the next and the one before.
-  const n = k === "0" ? 10 : Number(k);
-  if (n >= 1 && n <= names.length) handles.jump(names[n - 1] ?? "");
-  if (k === "n" || k === "p") handles.jump(names[(place.at + (k === "n" ? 1 : names.length - 1)) % names.length] ?? "");
-  if (k === "+" || k === "=") handles.zoom(cam.z + 1);
-  if (k === "-") handles.zoom(cam.z - 1);
-});
-sc.on(window, "keyup", (e) => keys.delete(e.key));
-sc.on(window, "blur", () => keys.clear());
-
-/** What a script drives the page by. */
-const handles = {
+const handles = handlesFor({
+  me,
+  crowd,
+  cam,
   places,
   path,
-  /** The view's middle to a place of the country (its pixels). */
-  look(x: number, y: number): void {
-    const at = fromCountry(x, y);
-    [cam.x, cam.y] = [at.x, at.y];
-  },
-  jump(name: string): void {
-    const at = places[name];
-    if (at) handles.look(at.x, at.y);
-    place.at = Math.max(0, names.indexOf(name));
-  },
-  /** Screen pixels to an art pixel: from the natural zoom (3) to the furthest near one the window allows. */
-  zoom(z: number): number {
-    const most = furthestNear(innerWidth * devicePixelRatio, innerHeight * devicePixelRatio, windowSize(p.most));
-    cam.z = Math.min(Math.max(z, most), Math.max(3, most));
-    return cam.z;
-  },
-  furthest: (): number =>
-    furthestNear(innerWidth * devicePixelRatio, innerHeight * devicePixelRatio, windowSize(p.most)),
-  /** Waits until the parts the view wants have come and been taken in, and its ground is all painted and the window round it too. */
-  async settled(): Promise<void> {
-    // oxlint-disable-next-line no-await-in-loop -- the floor paints, and parts come, over successive frames
-    for (let k = 0; k < 900 && (k < 10 || !calm()); k++) await nextFrame();
-  },
-  /** How many parts have changed the land so far. */
-  revision: (): number => ground.revision,
-  /** Pans along `pts` (the country's pixels) at `speed` art pixels a second for `ms`, and gives back each frame's times. */
-  pan(pts: readonly { x: number; y: number }[], speed: number, ms: number): Promise<Pan["frames"]> {
-    return new Promise((done) => {
-      pan.now = { path: pts, speed, until: performance.now() + ms, along: 0, frames: [], done };
-    });
-  },
-  /** The picture drawn now with its fires still (the time at 0): its size and its pixels, row by row, four bytes each, in base 64. */
-  grab(): { w: number; h: number; rgba: string } {
-    const v = view();
-    draw(v, 0);
-    const copy = document.createElement("canvas");
-    [copy.width, copy.height] = [canvas.width, canvas.height];
-    const g = copy.getContext("2d");
-    g?.drawImage(canvas, 0, 0);
-    const data = g?.getImageData(0, 0, copy.width, copy.height).data ?? new Uint8ClampedArray();
-    let bin = "";
-    for (let k = 0; k < data.length; k += 0x8000) bin += String.fromCharCode(...data.subarray(k, k + 0x8000));
-    return { w: copy.width, h: copy.height, rgba: btoa(bin) };
-  },
-  painter: p.webgl ? "webgl" : "2d",
-};
+  painter: p,
+  floor,
+  solid,
+  input,
+  frames,
+  calm,
+  sc,
+  view,
+  draw,
+  place,
+});
 declare global {
   interface Window {
     country?: typeof handles;

@@ -22,7 +22,7 @@ edited: its files are pinned by hashes, and the pins say when anything moved.
 | a site's outline as runs                                                        | `src/outline.ts`                                                                                                    |
 | parts as bytes, and kept on disk                                                | `src/plan-bytes.ts`, `src/cache.ts` (reads files: not in the index)                                                 |
 | the two far maps                                                                | `src/map.ts`                                                                                                        |
-| what is solid on the land; a mover's pace                                       | `src/solid.ts` (`Standing`: what the caller says stands), `src/walk.ts`                                             |
+| what is solid on the land; a mover's pace                                       | `src/solid.ts` (`Standing`: what the caller says stands; the Works walks by its own), `src/walk.ts`                 |
 | the trap and other vehicles; the way home by road                               | `src/vehicles.ts`, `src/byroad.ts`                                                                                  |
 | from where a site may be claimed                                                | `src/claim.ts`                                                                                                      |
 | that the land is the same on every engine                                       | `test/exact.test.ts`; in Chromium and Firefox, `test/engines.ts` and `tools/engines.ts`                             |

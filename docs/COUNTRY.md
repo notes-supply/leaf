@@ -514,11 +514,18 @@ numbers and get their own balance pass and brief.
   visit is today. Live holds one room for each connection, so a page in the country hears a
   yard's commands through a watch on that yard beside the room.
 - **Walking.** The figure walks the whole country. Water without a ford, rock faces, standing
-  trees, buildings, pieces and fences are solid. A yard is entered by its gate. An unowned plot is
-  wild land and may be walked.
-- **The trap.** Called anywhere outdoors but on a yard's owned ground. It is steered freely and is
-  fast on roads and slow off them. It is a way of moving, not a thing left standing.
-- **People** come from the country room and are drawn as the visit room's are.
+  trees, buildings, boulders, a town's notice board, pieces and fences are solid; undergrowth, reeds
+  and fallen trunks are walked through. What is solid is what the page draws standing (a town's
+  gnomes are its people's, and not solid). A yard is entered by its gate. An unowned plot is wild
+  land and may be walked.
+- **A tap** near is walked to round what is solid by a search of a bounded size; one that search
+  does not reach goes by lanes and roads, then the last stretch off them.
+- **The trap.** Called anywhere outdoors but on a yard's owned ground: it trots up beside you and you
+  get up; called again, it draws up and you get down beside it. It is steered freely and is fast on
+  roads and slow off them (the land's vehicles rule), turns along an arc as a pony does and slows into
+  a sharp turn. It is a way of moving, not a thing left standing.
+- **People** come from the country room and are drawn as the visit room's are, on foot or in a trap.
+  Name plates are written for the six nearest and whoever is pointed at.
 - **A yard alone.** A yard with no site (not yet placed, or a review page) is drawn as today, with
   nothing round it.
 - **First time.** A player with no home sees the map with three free sites nearest the capital's

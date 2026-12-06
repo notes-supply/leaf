@@ -5,25 +5,15 @@
  *   position, with their skin, shadow, smooth fade-in/out, zoomed-out map dot, and nametag.
  */
 import { RUN } from "@sequoia-leaf/factory";
-import { CREAM, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import { Flag, type LiveMember, type LiveRoom, type LiveStatus, type Step } from "@sequoia-leaf/kit/realtime.ts";
-import {
-  bake,
-  type Body,
-  type Dir,
-  FOOT_X,
-  FOOT_Y,
-  lookFor,
-  paintSkin,
-  POSE,
-  posed,
-  skinFigure,
-} from "@sequoia-leaf/kit/skin.ts";
-import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
-import { clamp, type Ctx, type Pt } from "@sequoia-leaf/kit/util.ts";
+import { type Dir, POSE } from "@sequoia-leaf/kit/skin.ts";
+import type { Ctx, Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { S, seenFrom } from "../state.ts";
-import { type Put, shadeOf, you } from "./you.ts";
+import { drawBody } from "./drawn.ts";
+import { writePlate } from "./plate.ts";
+import { SKINS } from "./skins.ts";
+import { type Put, you } from "./you.ts";
 
 /** Bit in `Motion.flags` marking that the figure is hopped off the ground (smaller shadow). */
 const FLAG_HOP = 2;
@@ -44,7 +34,6 @@ export interface RemoteFigure {
 
 interface Fellow {
   readonly member: LiveMember;
-  body: Body | null;
   x: number;
   y: number;
   way: Dir;
@@ -66,34 +55,17 @@ const liveState: {
   me: number | null;
   owner: OwnerSent;
   fellows: Map<number, Fellow>;
-  skins: Map<string, Body>;
   visible: RemoteFigure[];
 } = {
   room: null,
   me: null,
   owner: { x: 0, y: 0, needSend: true },
   fellows: new Map(),
-  skins: new Map(),
   visible: [],
 };
 
 const clampDir = (n: number): Dir => (n === 1 || n === 2 || n === 3 ? n : 0);
 const clampPose = (n: number): number => (Number.isInteger(n) && n >= 0 && n <= POSE_MAX ? n : POSE.stand);
-
-function loadSkinFor(fellow: Fellow): void {
-  const cached = liveState.skins.get(fellow.member.player);
-  if (cached) {
-    fellow.body = cached;
-    return;
-  }
-  if (typeof document === "undefined") return;
-  fellow.body = bake(paintSkin(lookFor(fellow.member.name)));
-  skinFigure(fellow.member.player, (body) => {
-    if (liveState.skins.size >= 64) liveState.skins.clear();
-    liveState.skins.set(fellow.member.player, body);
-    fellow.body = body;
-  });
-}
 
 function addFellow(member: LiveMember): void {
   const existing = liveState.fellows.get(member.id);
@@ -103,7 +75,6 @@ function addFellow(member: LiveMember): void {
   }
   const fellow: Fellow = {
     member,
-    body: null,
     x: 0,
     y: 0,
     way: 0,
@@ -190,7 +161,6 @@ function stepFellows(room: LiveRoom | null, dt: number, dropped: boolean): void 
     if (!f.leaving && room) {
       const m = room.sample(id);
       if (m !== null) {
-        if (!f.seen) loadSkinFor(f);
         f.x = m.x;
         f.y = m.y;
         f.way = clampDir(m.facing);
@@ -216,6 +186,7 @@ function stepFellows(room: LiveRoom | null, dt: number, dropped: boolean): void 
 
 /** Advances owner motion broadcast and remote figure sampling/fading for one frame. */
 export function stepOthers(dt: number): void {
+  SKINS.frame();
   const room = liveState.room;
   const state = room?.state();
   const live = state?.at === "in";
@@ -227,12 +198,9 @@ export function stepOthers(dt: number): void {
 /** Draws every visible remote player among the yard's standing sprites. */
 export function drawOthers(put: Put, cx: number, cy: number): void {
   for (const f of liveState.fellows.values()) {
-    if (!f.seen || f.alpha <= 0 || !f.body) continue;
-    const x = seenFrom(f.x);
-    const foot = seenFrom(f.y);
-    put(shadeOf(f.up), x - 4 - cx, foot - 2 - cy, f.y - 3, f.alpha);
-    const frame = posed(f.body, f.way, f.pose);
-    if (frame) put(frame, x - FOOT_X - cx, foot - FOOT_Y - cy, f.y, f.alpha);
+    const body = f.seen && f.alpha > 0 ? SKINS.of(f.member.player, f.member.name) : null;
+    if (body === null) continue;
+    drawBody(put, body, { x: seenFrom(f.x) - cx, foot: seenFrom(f.y) - cy, z: f.y }, f.way, f.pose, f.up, f.alpha);
   }
 }
 
@@ -260,7 +228,6 @@ export function otherNameplates(
   const others = liveState.visible;
   if (others.length === 0) return "";
   let key = "";
-  const pad = 2 * px;
   const near = z >= 1;
   for (const f of others) {
     const hx = Math.round((f.x - cx) * z);
@@ -270,19 +237,7 @@ export function otherNameplates(
     const name = f.member.name;
     const isOwner = S.visiting?.id === f.member.player;
     key += `|o:${name}|${hx},${hy},${alpha},${isOwner ? 1 : 0}`;
-    todo.push(() => {
-      const tw = widthOf(ctx, name, px);
-      const w = tw + 6 * px;
-      const h = 12 * px;
-      const x = clamp(hx - Math.round(w / 2), pad, Math.max(pad, wide - w - pad));
-      const y = clamp(hy - h, pad, Math.max(pad, ctx.canvas.height - h - pad));
-      ctx.globalAlpha = alpha * 0.72;
-      ctx.fillStyle = INK;
-      ctx.fillRect(x, y, w, h);
-      ctx.globalAlpha = alpha;
-      write(ctx, name, x + 3 * px, y + 2 * px, { px, colour: isOwner ? GOLD[2] : CREAM, shadow: false });
-      ctx.globalAlpha = 1;
-    });
+    todo.push(() => writePlate(ctx, name, hx, hy, alpha, px, isOwner));
   }
   return key;
 }
