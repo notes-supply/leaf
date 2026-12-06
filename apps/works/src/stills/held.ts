@@ -141,6 +141,18 @@ export class Stills {
     return true;
   }
 
+  /**
+   * A site's still's yard replaced by the same yard brought on to now (`now.ts`), its tag and land
+   * records kept; false where the site holds another still by now (replaced or let go since), and
+   * nothing changes.
+   */
+  swap(site: number, from: Yard, to: Yard): boolean {
+    const h = this.#held.get(site);
+    if (h?.still?.yard !== from) return false;
+    h.still = { ...h.still, yard: to };
+    return true;
+  }
+
   /** The stills held whose box meets `box` (tiles of the country). */
   in(box: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }): Still[] {
     const out: Still[] = [];
