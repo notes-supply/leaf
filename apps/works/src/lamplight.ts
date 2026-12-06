@@ -1,0 +1,97 @@
+/**
+ * The dusk the yard is drawn under, and its lamps and fires: the dusk laid on a layer of its own with
+ * every pool of light cut out of it, then each fire's warm glow added (`lamplight`). The yard's scene
+ * lights its own lamps by it (`scene.ts`), and so does what else stands under the same dusk (the
+ * country's lamps and windows, `art/country/standing.ts`).
+ */
+
+import type { Layer, Painter } from "@sequoia-leaf/kit/painter.ts";
+import { clamp, makeCanvas } from "@sequoia-leaf/kit/util.ts";
+
+/** A pool of light: its middle and radius on the picture, how strong (0 to 1), and whether it marks power's reach. */
+export interface Light {
+  x: number;
+  y: number;
+  r: number;
+  power: number;
+  /** Lamplight that marks power's reach, rather than a fire's own glow. */
+  reach: boolean;
+}
+
+function gradient(size: number, stops: readonly (readonly [number, string])[]): HTMLCanvasElement {
+  const { c, g } = makeCanvas(size, size);
+  const gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  for (const [at, col] of stops) gr.addColorStop(at, col);
+  g.fillStyle = gr;
+  g.fillRect(0, 0, size, size);
+  return c;
+}
+// Opening the page can report that canvas is unavailable before any light art is painted.
+function radial(size: number, stops: readonly (readonly [number, string])[]): () => HTMLCanvasElement {
+  let art: HTMLCanvasElement | undefined;
+  return () => (art ??= gradient(size, stops));
+}
+/** Lamplight that reaches as far as power does: full almost to its edge, then gone. */
+const REACHED = radial(128, [
+  [0, "rgba(0,0,0,1)"],
+  [0.74, "rgba(0,0,0,0.96)"],
+  [0.9, "rgba(0,0,0,0.42)"],
+  [1, "rgba(0,0,0,0)"],
+]);
+/** A fire's or a lantern's own soft pool, as in the town. */
+const HOLE = radial(64, [
+  [0, "rgba(0,0,0,1)"],
+  [0.35, "rgba(0,0,0,0.85)"],
+  [0.7, "rgba(0,0,0,0.32)"],
+  [1, "rgba(0,0,0,0)"],
+]);
+const WARM = radial(64, [
+  [0, "rgba(255,196,120,1)"],
+  [0.4, "rgba(255,160,90,0.5)"],
+  [1, "rgba(255,140,80,0)"],
+]);
+export const SPARK = radial(32, [
+  [0, "rgba(255,236,170,1)"],
+  [0.5, "rgba(255,200,110,0.35)"],
+  [1, "rgba(255,180,90,0)"],
+]);
+/** Dusk, as the layer the lamps are cut out of is cleared to: `rgba(32,14,50,0.5)`, each colour multiplied by how solid, in whole 255ths as a canvas keeps it. */
+const DUSK = [16 / 255, 7 / 255, 25 / 255, 128 / 255] as const;
+/** A pool of light `r` across each way from (`x`, `y`): the pool's picture enlarged, each pixel taking the pixel of it under its middle. */
+const pool = (g: Painter, src: HTMLCanvasElement, x: number, y: number, r: number, a: number): void =>
+  g.stretch(src, x - r, y - r, r * 2, r * 2, a);
+
+/**
+ * Dusk over the picture (`W` by `H`), on `dusk`, with the first `n` of `lights` cut out of it, then
+ * their warm glow. A fire flickers with the time `t` (seconds) by where it is (`shift` is the
+ * picture's corner across, so a fire keeps its flicker as the view moves).
+ */
+export function lamplight(
+  g: Painter,
+  dusk: Layer,
+  W: number,
+  H: number,
+  lights: readonly Light[],
+  n: number,
+  t: number,
+  shift: number,
+): void {
+  dusk.begin(W, H, DUSK);
+  g.blend("cut");
+  for (let k = 0; k < n; k++) {
+    const l = lights[k];
+    if (!l) continue;
+    // A fire flickers by where it is on the screen.
+    const a = clamp(l.power * (l.reach ? 0.9 : 0.93 + 0.07 * Math.sin(t * 6 + l.x + shift)), 0, 1);
+    pool(g, l.reach ? REACHED() : HOLE(), l.x, l.y, l.r, a);
+  }
+  g.blend("over");
+  dusk.end();
+  g.from(dusk, 0, 0, W, H, 0, 0);
+  g.blend("add");
+  for (let k = 0; k < n; k++) {
+    const l = lights[k];
+    if (l && !l.reach) pool(g, WARM(), l.x, l.y, l.r * 0.9, clamp(0.14 * l.power, 0, 0.5));
+  }
+  g.blend("over");
+}

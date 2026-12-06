@@ -16,7 +16,7 @@ import {
   RIGHT,
   SPLITTER,
 } from "@sequoia-leaf/factory";
-import { BARK, CORAL, CREAM, GOLD, GREEN, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, CORAL, CREAM, GOLD, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
 import { whole } from "@sequoia-leaf/kit/say.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
@@ -32,8 +32,8 @@ import { type Ground, makeGround } from "./ground.ts";
 import { type ItemArt, makeItems, makePlain } from "./items.ts";
 import { type Machines, makeMachines } from "./machines.ts";
 import { headsOn, meeting } from "./meeting.ts";
-import { bush, fern, trunk } from "./nature.ts";
-import { bm, DEEP, spr, type Sprite } from "./pal.ts";
+import { trunk, undergrowthPictures } from "./nature.ts";
+import { bm, spr, type Sprite } from "./pal.ts";
 
 /** One piece of the undergrowth over land the yard does not own. */
 export interface Under {
@@ -74,8 +74,6 @@ export interface Art {
   /** A machine's picture for a button or a card, as it stands at a grade (the first, unless said). */
   icon: (kind: Kind, grade?: number, carrying?: Item) => HTMLCanvasElement;
 }
-
-const WILD = [DEEP[1], DEEP[2], GREEN[0], GREEN[1], GREEN[2]];
 
 /** Where the undergrowth grows on each plot, on its own tiles alone (`shapes.ts`), by the plot's place in the land's list. */
 function undergrowth(land: Land): Under[][] {
@@ -271,13 +269,7 @@ function* paintArt(land: Land): Generator<void, Art> {
     m,
     trunks,
     shade: rootShade(),
-    growth: [
-      bush(18, 12, 301, WILD),
-      bush(24, 15, 302, WILD),
-      bush(14, 10, 303, WILD),
-      fern(8, 321, [GREEN[1], GREEN[2], GREEN[0]]),
-      fern(10, 322, [GREEN[0], GREEN[1], GREEN[2]]),
-    ],
+    growth: undergrowthPictures(),
     under: undergrowth(land),
     bang: bm(["rr", "rr", "rr", "rr", "..", "rr"], 1, 6),
     bolt: bm(["..yy", ".yy.", "yyyy", ".yy.", "yy..", "y..."], 2, 6),

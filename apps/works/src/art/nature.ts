@@ -11,12 +11,22 @@ import { DEEP, spr, type Sprite, tone } from "./pal.ts";
 
 /** A rock lit from the upper left; `ramp` is its stone, darkest first. */
 export function rock(w: number, h: number, seed: number, ramp: readonly string[] = STONE): HTMLCanvasElement {
-  return paint(w, h, (x, y) => {
+  return paint(w, h, rockPixel(w, h, seed, ramp));
+}
+
+/** Each pixel's colour of a rock's picture (`rock`), or null where it is clear: for a picture kept as numbers too. */
+export function rockPixel(
+  w: number,
+  h: number,
+  seed: number,
+  ramp: readonly string[] = STONE,
+): (x: number, y: number) => string | null {
+  return (x, y) => {
     const d = Math.hypot((x + 0.5 - w / 2) / (w / 2), (y + 0.5 - h * 0.55) / (h * 0.6));
     if (d > 1 + (vnoise(x / 3, y / 3, seed) - 0.5) * 0.25 || y >= h) return null;
     const lit = (-(x - w / 2) / w - (y - h / 2) / h) * 1.6;
     return tone(ramp, 1.4 + lit * 2 + (hash(x >> 1, y >> 1, seed) - 0.5) * 0.9);
-  });
+  };
 }
 
 export function bush(w: number, h: number, seed: number, ramp: readonly string[] = GREEN): Sprite {
@@ -64,6 +74,18 @@ export function fern(size: number, seed: number, cols: readonly string[] = [GREE
   R(g, size + 2, size + 4, 3, 1, GREEN[0]);
   return { c, ax: size + 3, ay: size + 5 };
 }
+
+/** The colours of land not cleared: the deep floor's and the darker greens. */
+const WILD = [DEEP[1], DEEP[2], GREEN[0], GREEN[1], GREEN[2]] as const;
+
+/** The undergrowth of land not cleared, the yard's and the country's: three bushes and two ferns, dark. */
+export const undergrowthPictures = (): Sprite[] => [
+  bush(18, 12, 301, WILD),
+  bush(24, 15, 302, WILD),
+  bush(14, 10, 303, WILD),
+  fern(8, 321, [GREEN[1], GREEN[2], GREEN[0]]),
+  fern(10, 322, [GREEN[0], GREEN[1], GREEN[2]]),
+];
 
 /** A cut stump with its rings showing; `drip` hangs amber resin down its side. */
 export function stump(seed: number, drip: boolean): HTMLCanvasElement {

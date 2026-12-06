@@ -115,6 +115,27 @@ function earthOf(land: Land): (x: number, y: number) => number {
   return (x, y) => Math.min(yard(x, y), path(x, y));
 }
 
+/** Tufts in grass: one to a patch of it at most, never quite in line; -1 or 1 on a tuft's pixels (a step of the green darker or lighter), else 0. The country's grass has them too. */
+export function tuft(x: number, y: number): number {
+  const gx = Math.floor(x / 13);
+  const gy = Math.floor(y / 9);
+  if (hash(gx, gy, 31) <= 0.62) return 0;
+  const dx = x - (gx * 13 + 1 + Math.floor(hash(gx, gy, 32) * 9));
+  const dy = y - (gy * 9 + 3 + Math.floor(hash(gx, gy, 33) * 5));
+  if ((dx === 0 && dy === 0) || (dx === 2 && dy === 0)) return -1;
+  return dx === 1 && dy === -1 ? 1 : 0;
+}
+
+/**
+ * Uncleared forest floor at a pixel: dark, with a little green coming through. The country's woods
+ * have this floor where nothing lights or shades them (`woods` in `art/country/floors.ts`).
+ */
+export function wildFloor(x: number, y: number): string {
+  const n = vnoise(x / 22, y / 16, 7);
+  if (hash(x, y, 8) > 0.975) return GREEN[1];
+  return n > 0.62 ? GREEN[0] : n < 0.3 ? DEEP[1] : DEEP[2];
+}
+
 /**
  * The colour of the floor at a pixel of the yard, as the yard keeps it or, `wild`, as the forest
  * left it. Painted a pixel at a time for every patch of the screen, so what cannot change the
@@ -173,12 +194,7 @@ export function floorOf(land: Land): (x: number, y: number, wild: boolean) => st
       return patchOf(d, rim, f, g2, x, y, jy);
     }
 
-    if (wild) {
-      // Uncleared forest floor: dark, with a little green coming through.
-      const n = vnoise(x / 22, y / 16, 7);
-      if (hash(x, y, 8) > 0.975) return GREEN[1];
-      return n > 0.62 ? GREEN[0] : n < 0.3 ? DEEP[1] : DEEP[2];
-    }
+    if (wild) return wildFloor(x, y);
 
     // The packed earth of the yard round the depot, and the path from its door down to the gate.
     const td = earth(x, y);
@@ -192,19 +208,11 @@ export function floorOf(land: Land): (x: number, y: number, wild: boolean) => st
     if (edge < 34 && edge < 4 + vnoise(x / 26, y / 20, 8) * 30) idx -= 1;
     if (td < 1.6) idx -= 1;
     idx = clamp(idx, 0, 3);
-    const gx = Math.floor(x / 13);
-    const gy = Math.floor(y / 9);
-    if (hash(gx, gy, 31) > 0.62) {
-      const dx = x - (gx * 13 + 1 + Math.floor(hash(gx, gy, 32) * 9));
-      const dy = y - (gy * 9 + 3 + Math.floor(hash(gx, gy, 33) * 5));
-      if ((dx === 0 && dy === 0) || (dx === 2 && dy === 0)) return tone(GREEN, idx - 1);
-      if (dx === 1 && dy === -1) return tone(GREEN, idx + 1);
-    }
-    return tone(GREEN, idx);
+    return tone(GREEN, idx + tuft(x, y));
   };
 }
 
-const FLOWERS = [
+export const FLOWERS = [
   ["..p..", ".pyp.", "..p..", "..G..", ".GG..", "..G.."],
   ["..w..", ".wyw.", "..w..", "..G..", "..GG.", "..G.."],
   [".y.y.", "..r..", ".y.y.", "..G..", ".GG..", "..G.."],
