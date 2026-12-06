@@ -26,30 +26,32 @@ const SITES: Choice[] = [
   { site: 4, kind: "home", free: false, holds: true, yours: false },
 ];
 
+/** The page's clock as Leaf's word is heard, in the tests that do not turn on it. */
+const NOW = Date.parse("2026-12-07T04:48:00.000Z");
 const run = (...events: Event[]): Choosing => events.reduce(step, STARTING);
-const heard: Event = { do: "choices", answer: { is: "chosen", home: null, sites: SITES, move: null } };
+const heard: Event = { do: "choices", answer: { is: "chosen", home: null, sites: SITES, move: null }, now: NOW };
 const taking = (site: number): Event[] => [heard, { do: "pick", site }, { do: "take" }, { do: "saved", ok: true }];
 
 describe("Leaf's word on the sites", () => {
   test("being worked out: no list yet, and asked again after the seconds Leaf says", () => {
-    const c = run({ do: "choices", answer: { is: "coming", seconds: 4 } });
+    const c = run({ do: "choices", answer: { is: "coming", seconds: 4 }, now: NOW });
     expect([c.choices, c.again]).toEqual([null, 4]);
     expect(step(c, heard)).toMatchObject({ choices: SITES, again: null });
   });
 
   test("no answer: asked again, and said while there is no list", () => {
-    expect(run({ do: "choices", answer: { is: "failed" } })).toMatchObject({ again: 5, said: NO_ANSWER });
+    expect(run({ do: "choices", answer: { is: "failed" }, now: NOW })).toMatchObject({ again: 5, said: NO_ANSWER });
   });
 
   test("a home Leaf knows of while the page's yard is still on the guild land: the page is behind, and opens again", () => {
-    expect(run({ do: "choices", answer: { is: "chosen", home: 9, sites: [], move: null } }).stage).toEqual({
+    expect(run({ do: "choices", answer: { is: "chosen", home: 9, sites: [], move: null }, now: NOW }).stage).toEqual({
       is: "home",
       site: 9,
     });
   });
 
   test("the country shut meanwhile", () => {
-    expect(run({ do: "choices", answer: { is: "shut" } }).said).toBe(SHUT);
+    expect(run({ do: "choices", answer: { is: "shut" }, now: NOW }).said).toBe(SHUT);
   });
 });
 
@@ -134,7 +136,9 @@ const movingFrom = (...events: Event[]): Choosing => events.reduce(step, { ...ST
 
 describe("moving a home", () => {
   const OURS: Choice[] = [...SITES.slice(0, 3), { site: 4, kind: "home", free: false, holds: true, yours: true }];
-  const moving = (move: Move): Event[] => [{ do: "choices", answer: { is: "chosen", home: 4, sites: OURS, move } }];
+  const moving = (move: Move, now = NOW): Event[] => [
+    { do: "choices", answer: { is: "chosen", home: 4, sites: OURS, move }, now },
+  ];
   const allowed: Move = { allowed: true, code: null, message: null, from: null };
   const lately: Move = {
     allowed: false,
@@ -170,5 +174,17 @@ describe("moving a home", () => {
     );
     expect(moveWords(allowed, now)).toBeNull();
     expect(moveWords(null, now)).toBeNull();
+  });
+
+  test("a chooser left open as the day's wait ends asks Leaf again then, and a site may be taken", () => {
+    const ends = Date.parse(lately.from ?? "");
+    // Heard 90 seconds before the wait ends: asked again a second after it does.
+    const waiting = movingFrom(...moving(lately, ends - 90_000));
+    expect(waiting.again).toBe(91);
+    const then = step({ ...waiting, picked: 1 }, moving(allowed, ends + 1000)[0] ?? { do: "asked" });
+    expect([then.again, takeable(then)]).toEqual([null, true]);
+    // A page's clock ahead of Leaf's: still waiting by Leaf's word, so asked again a few seconds on, not at once.
+    expect(step(waiting, moving(lately, ends + 2000)[0] ?? { do: "asked" }).again).toBe(5);
+    expect(movingFrom(...moving(bought)).again).toBeNull();
   });
 });
