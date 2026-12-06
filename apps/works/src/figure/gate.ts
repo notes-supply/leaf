@@ -6,10 +6,11 @@
  * the depot, every piece but those that lie flat). Outside it, on the site's land the yard does not
  * own, wild land: walked, but for water and a standing redwood. Off the site's plots, the country's
  * (`solid.ts`). And the fence itself, along every edge between land the yard owns and land it does
- * not, drawn or not: so you leave and come in by the gate and nowhere else, and the trap, for which
- * the gate is shut too, never comes inside. The fence lies wholly on the outside, so inside it you
- * walk to the very edge of the yard's land, as in a yard alone; and the tile just outside the gate
- * (its porch) carries none while the gate is open, so the way through is a whole tile wide.
+ * not, drawn or not: so you leave and come in by the gate and nowhere else. To the trap the gate is
+ * shut, and the whole of the yard's inside is solid (`INSIDE`): it is never called there, drawn up
+ * there or driven in, by the one rule. The fence lies wholly on the outside, so inside it you walk to
+ * the very edge of the yard's land, as in a yard alone; and the tile just outside the gate (its
+ * porch) carries none while the gate is open, so the way through is a whole tile wide.
  *
  * The gate is the yard's own, where a yard alone has it (`gateOf`): where the path south from the
  * depot's door meets the fence. It is not the site's gate (Leaf's, where the site meets a road or
@@ -30,6 +31,8 @@ import { IN_THE_WAY, WATER } from "@sequoia-leaf/land";
 
 /** Why nothing may stand at a place on the fence. */
 export const FENCE = "fence";
+/** Why the trap may not stand at a place: inside the fence, on the yard's own land. */
+export const INSIDE = "inside";
 /** How deep the fence is, outside the yard's land, in pixels: deeper than one look along a walk (two pixels), so no walk steps over it. */
 const DEPTH = 4;
 
@@ -87,12 +90,13 @@ export function siteSolids(yard: () => Yard, country: Solid): SiteSolids {
     if (fx >= TILE_PX - DEPTH && mine(k, tx + 1, ty)) return true;
     return (fy < DEPTH && mine(k, tx, ty - 1)) || (fy >= TILE_PX - DEPTH && mine(k, tx, ty + 1));
   };
-  /** Why nothing may stand at a place, the gate open or shut. */
+  /** Why nothing may stand at a place: for you (the gate open), or for the trap (`open` false), to which all the yard's inside is solid. */
   const at = (x: number, y: number, open: boolean): string | null => {
     const k = read();
+    const [tx, ty] = [Math.floor(x / TILE_PX), Math.floor(y / TILE_PX)];
+    if (!open && mine(k, tx, ty)) return INSIDE;
     if (fenced(k, x, y, open)) return FENCE;
     const { land } = k.yard;
-    const [tx, ty] = [Math.floor(x / TILE_PX), Math.floor(y / TILE_PX)];
     const on = tx >= 0 && ty >= 0 && tx < land.w && ty < land.h;
     const i = ty * land.w + tx;
     const plot = on ? (land.plot[i] ?? NONE) : NONE;

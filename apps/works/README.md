@@ -262,8 +262,9 @@ plan (`openCountry`). Any other yard opens alone. Open:
   meets the fence, as a yard alone has it) and nowhere else; the tile just outside the gate is its
   porch, open. The site's own gate (Leaf's, where the site meets a lane) is another thing: on a site
   whose stamp stands away from it, you cross the wild land between them. The pony trap is called (V,
-  or the wheel's button) anywhere outside the fence: inside it, it is refused, and the fence is shut to
-  it at the gate too, so a tap inside the fence while you drive stops you just outside the gate. The
+  or the wheel's button) anywhere outside the fence: the whole of the yard's inside is solid to it, so
+  it is refused there, never drawn up there, and never driven in, the gate shut to it; a tap inside the
+  fence while you drive stops you just outside the gate. The
   view leads a moving trap, and the camera may travel round you wherever you go (`around`).
 - **The room.** Wherever you are, the page is in the country's room, and everybody it says you hear
   is drawn, passing the yard or beyond it. Leaf holds one presence connection a player, so the page

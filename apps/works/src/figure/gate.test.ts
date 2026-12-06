@@ -9,7 +9,7 @@ import { blocked, create, NONE, type Place, type Solid, unsound, type Yard, yard
 
 import { testCountry } from "../../test/country.ts";
 import { Character } from "./character.ts";
-import { FENCE, gateOf, siteSolids } from "./gate.ts";
+import { FENCE, gateOf, INSIDE, siteSolids } from "./gate.ts";
 import { Out } from "./out.ts";
 import { squaresOf } from "./way.ts";
 
@@ -56,7 +56,8 @@ describe("a yard on its site, walked", () => {
     const s = siteSolids(() => y, OPEN);
     const gate = gateOf(y.land, owned(y));
     expect(blocked(s.you, gate.x, gate.y - 8, gate.x, gate.y + 8)).toBeNull();
-    expect(blocked(s.trap, gate.x, gate.y - 8, gate.x, gate.y + 8)).toBe(FENCE);
+    expect(blocked(s.trap, gate.x, gate.y + 8, gate.x, gate.y - 8)).toBe(FENCE);
+    expect(blocked(s.trap, gate.x, gate.y - 8, gate.x, gate.y + 8)).toBe(INSIDE);
     const crossings = fenceCrossings(y);
     expect(crossings.length).toBeGreaterThan(80);
     for (const { a, b } of crossings) {
@@ -147,6 +148,42 @@ describe("a yard on its site, walked", () => {
     walk(outside);
     walk(doorOf(y));
     expect(came.in).toBe(2);
+  });
+
+  test("called just outside the gate facing in, the trap draws up outside the fence, never inside it", () => {
+    const y = yard();
+    const gate = gateOf(y.land, owned(y));
+    const me = new Out(testCountry(), OPEN, () => y, doorOf(y));
+    // On the gate's porch, facing north into the yard: the trap is asked for a little ahead, inside the gate.
+    me.put({ x: gate.x, y: gate.y + 8 });
+    // Facing up (north), as `character.ts` counts the ways.
+    me.abroad.figure.way = 3;
+    expect(me.call()).toBe(true);
+    for (let k = 0; k < 120 && me.abroad.phase !== "riding"; k++) me.step(1 / 60);
+    expect(me.abroad.phase).toBe("riding");
+    expect(me.solids.inside(me.place)).toBe(false);
+    expect(me.solids.trap.at(me.place.x, me.place.y)).toBeNull();
+  });
+
+  test("the yard's inside is solid to the trap, all of it: steered at the open gate, it never goes in", () => {
+    const y = yard();
+    const gate = gateOf(y.land, owned(y));
+    const me = new Out(testCountry(), OPEN, () => y, doorOf(y));
+    const door = doorOf(y);
+    expect(me.solids.trap.at(door.x, door.y)).toBe(INSIDE);
+    expect(me.solids.trap.at(gate.x, gate.y - 6)).toBe(INSIDE);
+    // Up on the trap two tiles south of the gate, facing it, then driven north into it for a while.
+    me.put({ x: gate.x, y: gate.y + 40 });
+    me.abroad.figure.way = 0;
+    expect(me.call()).toBe(true);
+    for (let k = 0; k < 120 && me.abroad.phase !== "riding"; k++) me.step(1 / 60);
+    for (let k = 0; k < 60 * 4; k++) {
+      me.steer(0, -1);
+      me.step(1 / 60);
+      expect(me.solids.inside(me.place)).toBe(false);
+    }
+    me.steer(0, 0);
+    expect(me.place.y).toBeGreaterThan(gate.y);
   });
 
   test("the trap is refused inside the fence; outside it comes, and driven at the yard it stops outside the gate", () => {

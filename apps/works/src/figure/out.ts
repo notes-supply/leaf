@@ -33,7 +33,7 @@ import { giveWay } from "../yard.ts";
 import { Abroad } from "./abroad.ts";
 import { Crowd, type View } from "./crowd.ts";
 import { floorOf } from "./dust.ts";
-import { type SiteSolids, siteSolids } from "./gate.ts";
+import { INSIDE, type SiteSolids, siteSolids } from "./gate.ts";
 import { writePlate } from "./plate.ts";
 import { doorOf, goesOut, type Put } from "./you.ts";
 
@@ -102,8 +102,9 @@ export class Out {
 
   /** Calls the trap, or gets down from it: refused on foot inside the fence (`"inside"`). Gives back whether anything happens. */
   call(): boolean | "inside" {
-    const p = this.abroad.phase;
-    if ((p === "foot" || p === "going") && this.solids.inside(this.abroad.place)) return "inside";
+    const [p, at] = [this.abroad.phase, this.abroad.place];
+    // The trap's own rule: where it may not stand, it is not called.
+    if ((p === "foot" || p === "going") && this.solids.trap.at(at.x, at.y) === INSIDE) return "inside";
     return this.abroad.call();
   }
 
