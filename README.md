@@ -53,7 +53,8 @@ it runs. The check `ci` waits for them all and passes only when each passed or w
 ### What a change reaches
 
 `bun run changed` runs what `verify` runs of the whole repository (format, lint, typecheck, the
-import and copy checks) and then the tests of only the workspaces the change can reach. The change
+import and copy checks, and the pages built as the image builds them) and the tests of only the
+workspaces the change can reach. The change
 is what the working tree changes from where the branch left origin/main, files not yet tracked
 too. `bun packages/kit/tools/reach.ts` prints what it would test and why; CI runs the same tests.
 What a changed file reaches (`reach.ts`):
