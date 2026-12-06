@@ -48,9 +48,14 @@ export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
 export const DAY = 24 * HOUR;
 
-/** A clock that tests set by hand. */
+/**
+ * A clock that tests set by hand: the time (`now`), and for a test that counts work in the play
+ * service's slices, the clock that only goes forward (`monotonic`, in nanoseconds), which is the
+ * machine's without it.
+ */
 export interface TestClock {
   now: number;
+  monotonic?: () => bigint;
 }
 
 /** A stand-in for the network: answers each request Leaf makes. */
@@ -198,8 +203,8 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
         currentTimeMillis: Effect.sync(() => clock.now),
         currentTimeNanosUnsafe: () => BigInt(clock.now) * 1_000_000n,
         currentTimeNanos: Effect.sync(() => BigInt(clock.now) * 1_000_000n),
-        monotonicTimeNanosUnsafe: () => real.monotonicTimeNanosUnsafe(),
-        monotonicTimeNanos: real.monotonicTimeNanos,
+        monotonicTimeNanosUnsafe: () => clock.monotonic?.() ?? real.monotonicTimeNanosUnsafe(),
+        monotonicTimeNanos: Effect.sync(() => clock.monotonic?.() ?? real.monotonicTimeNanosUnsafe()),
         // Waits really pass, so an event stream polls as it would.
         sleep: (duration) => real.sleep(duration),
       }),

@@ -86,7 +86,7 @@ import { Coins } from "../src/play/coins.ts";
 import { GAMES, type Played, played } from "../src/play/games.ts";
 import { keptPieces } from "../src/play/kept.ts";
 import { ACTIVITY_KEPT_MS, LOGGED_A_DAY } from "../src/play/logs.ts";
-import { type JobTimes, Play } from "../src/play/service.ts";
+import { type JobTimes, Play, SLICE_NS } from "../src/play/service.ts";
 import { ANSWERS_KEPT, BOARD_MOST, dueAgain, PlayStore } from "../src/play/store.ts";
 import { TEND_AFTER } from "../src/play/tending.ts";
 import {
@@ -98,6 +98,7 @@ import {
   noNetwork,
   sessionOf,
   steadyDice,
+  type TestClock,
   testLeaf,
 } from "./support.ts";
 
@@ -110,7 +111,7 @@ const T0 = Date.UTC(2026, 10, 25, 12);
 const ORIGIN = "https://leaf.seqwawa.com";
 const SESSIONS: Record<PlayerId, string> = { [alice]: "alice-token", [bob]: "bob-token", [carol]: "carol-token" };
 
-const clock = { now: T0 };
+const clock: TestClock = { now: T0 };
 let services: ReturnType<typeof testLeaf>;
 let app: ReturnType<(typeof services)["app"]>;
 
@@ -2337,30 +2338,25 @@ function counted(fails: (owner: string) => boolean = () => false) {
   });
   return { game, run };
 }
-/** How long this thread has run, in milliseconds of its own processor time. */
-const threadRan = (): number => {
-  const { user, system } = process.threadCpuUsage();
-  return (user + system) / 1000;
-};
 /**
- * The longest the thread was held while `job` ran, in milliseconds, by a timer due every millisecond:
- * counted in the time this thread ran between two beats, not the time the clock went, so a busy
- * machine, which keeps the thread waiting as much as it likes, stretches nothing it counts.
+ * The most ticks of a yard run between two turns of the thread while `job` runs, as `ran` counts
+ * them: a beat at every turn (`setImmediate`) reads how many have run since the one before.
  */
-async function longestHold(job: () => Promise<unknown>): Promise<number> {
-  let last = threadRan();
-  let longest = 0;
-  const beat = setInterval(() => {
-    const now = threadRan();
-    longest = Math.max(longest, now - last);
-    last = now;
-  }, 1);
+async function mostInATurn(ran: () => number, job: () => Promise<unknown>): Promise<number> {
+  let last = ran();
+  let most = 0;
+  const beat = (): void => {
+    most = Math.max(most, ran() - last);
+    last = ran();
+    next = setImmediate(beat);
+  };
+  let next = setImmediate(beat);
   try {
     await job();
   } finally {
-    clearInterval(beat);
+    clearImmediate(next);
   }
-  return Math.max(longest, threadRan() - last);
+  return Math.max(most, ran() - last);
 }
 /** The first tick after the moment `from` at which a standing order fills, as a yard runs on from `text` with nobody there, and the order. */
 function nextFill(text: string, from: number) {
@@ -2793,54 +2789,70 @@ const tendingTheWorks = () => {
     expect(JSON.stringify(failed)).not.toContain('"cells"');
   });
 
-  it("never holds the thread for more than a moment, however far behind the yard: opened, sent to, visited, tended, or written meanwhile", async () => {
-    let written: (() => Promise<void>) | null = null;
-    await afterEachRead(() => {
-      const write = written;
-      written = null;
-      return write?.() ?? Promise.resolve();
-    });
-    /** Alice's yard put back eight hours behind, as if she left then. */
-    const behind = async () => {
-      await services.query((sql) => sql`DELETE FROM play_state WHERE player_id = ${alice}`);
-      const now = clock.now;
-      clock.now -= 8 * HOUR;
-      await keepMid();
-      clock.now = now;
-    };
-    const paths: Record<string, () => Promise<unknown>> = {
-      opened: () => send("GET", "/v1/game/play/works"),
-      sent: () => send("POST", "/v1/game/play/works", { commands: [{ id: `c-${++made}`, do: "collect", tick: 0 }] }),
-      visited: () => visit(alice, "works", bob),
-      tended: tending,
-    };
-    const holds: Record<string, number> = {};
-    for (const [name, path] of Object.entries(paths)) {
-      // oxlint-disable-next-line no-await-in-loop -- one after another, each timed alone
-      await behind();
-      // oxlint-disable-next-line no-await-in-loop -- one after another, each timed alone
-      holds[name] = await longestHold(path);
+  it("never runs more than a slice of a yard's catching up in a turn of the thread, however far behind: opened, sent to, visited, tended, or written meanwhile", async () => {
+    // The clock that only goes forward goes a microsecond at every look, so that a slice (`SLICE_NS`)
+    // is the same work on any machine, however busy: a tick for each look at most.
+    const LOOK = 1000n;
+    let looked = 0n;
+    clock.monotonic = () => (looked += LOOK);
+    try {
+      let written: (() => Promise<void>) | null = null;
+      await afterEachRead(() => {
+        const write = written;
+        written = null;
+        return write?.() ?? Promise.resolve();
+      });
+      const { game, run } = counted();
+      const ran = () => run.ticks + run.advanced + run.applied;
+      const owner = { playerId: alice, guest: false };
+      const open = () => services.run(Play.use((play) => play.open(owner, game)));
+      /** Alice's yard put back eight hours behind, as if she left then. */
+      const behind = async () => {
+        await services.query((sql) => sql`DELETE FROM play_state WHERE player_id = ${alice}`);
+        const now = clock.now;
+        clock.now -= 8 * HOUR;
+        await keepMid();
+        clock.now = now;
+      };
+      const paths: Record<string, () => Promise<unknown>> = {
+        opened: open,
+        sent: () =>
+          services.run(Play.use((play) => play.send(owner, game, [{ id: `c-${++made}`, do: "collect", tick: 0 }]))),
+        visited: () => services.run(Play.use((play) => play.visit(alice, game, { playerId: bob, guest: false }))),
+        tended: () => services.run(Play.use((play) => Effect.flatten(play.tend([game])))),
+        // Read, and then written over from elsewhere with a yard eight hours further behind: the open
+        // cannot keep what it ran on, and is done again from what was written.
+        written: async () => {
+          const moved = yardIn((await storedYard()).state);
+          moved.at -= 8 * HOUR;
+          written = () =>
+            services
+              .query(
+                (sql) =>
+                  sql`UPDATE play_state SET rev = rev + 1, state = ${FACTORY.encode(moved)}, updated_at = ${clock.now - 9 * HOUR} WHERE player_id = ${alice}`,
+              )
+              .then(() => undefined);
+          return open();
+        },
+      };
+      const most: Record<string, number> = {};
+      const all: Record<string, number> = {};
+      for (const [name, path] of Object.entries(paths)) {
+        // oxlint-disable-next-line no-await-in-loop -- one after another, each counted alone
+        await behind();
+        const before = ran();
+        // oxlint-disable-next-line no-await-in-loop -- one after another, each counted alone
+        most[name] = await mostInATurn(ran, path);
+        all[name] = ran() - before;
+      }
+      expect((await storedYard()).rev).toBe(3);
+      // Each ran the yard on its eight hours (the last sixteen) here: a game counted so is none a
+      // catch-up worker takes (`onWorkers`).
+      expect(Object.entries(all).filter(([, n]) => n < 8 * 36_000 - LEAD)).toEqual([]);
+      expect(Object.entries(most).filter(([, n]) => n > Number(SLICE_NS / LOOK))).toEqual([]);
+    } finally {
+      delete clock.monotonic;
     }
-    // Read, and then written over from elsewhere with a yard eight hours further behind: the open cannot
-    // keep what it ran on, and is done again from what was written, run on in slices.
-    await behind();
-    const moved = yardIn((await storedYard()).state);
-    moved.at -= 8 * HOUR;
-    written = () =>
-      services
-        .query(
-          (sql) =>
-            sql`UPDATE play_state SET rev = rev + 1, state = ${FACTORY.encode(moved)}, updated_at = ${clock.now - 9 * HOUR} WHERE player_id = ${alice}`,
-        )
-        .then(() => undefined);
-    let again = 0;
-    holds.written = await longestHold(async () => {
-      again = (await send("GET", "/v1/game/play/works")).status;
-    });
-    expect(again).toBe(200);
-    expect((await storedYard()).rev).toBe(3);
-    // Eight hours of the yard is 270 ms of work on the development machine; a slice is 5.
-    expect(Object.entries(holds).filter(([, ms]) => ms > 60)).toEqual([]);
   }, 20_000);
 
   it("runs nothing in a transaction: a yard far behind is run on in slices first, whoever asks, and opening it finds nothing left", async () => {
