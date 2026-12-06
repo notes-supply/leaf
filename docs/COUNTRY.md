@@ -616,9 +616,11 @@ numbers and get their own balance pass and brief.
   the lanes, and stays out of every yard's inside. The site's land a yard does not own is wild land
   and is walked.
 - **A press on the ground goes there.** With nothing in hand, a press on any ground you can stand on
-  walks you there, inside your yard or out; on a thing (a piece, a sign) it is that thing's card. Land
-  is bought at its sign or from the yard's list, never by pressing the ground. With a tool in hand,
-  presses build, on land you own. The camera has no edge round a yard on its site.
+  walks you there, inside your yard or out; on foot, a press on a thing (a piece, a sign) is that
+  thing's card. Up in the trap a press on anything drives there, and a place inside the fence is
+  driven to just outside the gate: cards are for a person on foot. Land is bought at its sign or from
+  the yard's list, never by pressing the ground. With a tool in hand, presses build, on land you own.
+  The camera has no edge round a yard on its site.
 - **A tap** near is walked to round what is solid by a search of a bounded size; one that search
   does not reach goes by lanes and roads, then the last stretch off them.
 - **The trap.** Called anywhere outdoors but on a yard's owned ground: it trots up beside you and you

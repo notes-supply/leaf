@@ -48,18 +48,21 @@ const far = (p: Place, q: Place): number => Math.hypot(p.x - q.x, p.y - q.y);
 const CARD_STAYS = 32;
 
 /**
- * Whether the card pinned on the page lets go this frame (`held.at`, where you stood when it was
- * opened, kept here): it stays while you stand and look; once you have gone two tiles from there, or
- * the trap moves at all, it closes, so no card rides along covering the screen and taking the next
- * press. With no card pinned, nothing is kept.
+ * Whether the card pinned on the page (`pinned`, the thing it is about; null for none) lets go this
+ * frame. Where you stood when it was pinned is the card's own (`held`): kept from the frame it is
+ * pinned, for as long as that card is (drawn again as it follows its thing, or refreshed), and gone
+ * with it; another card pinned is held from where you stand then. It stays while you stand and look;
+ * once you have gone two tiles from there, or the trap moves at all, it closes, so no card rides along
+ * covering the screen and taking the next press.
  */
-export function lettingGo(held: { at: Place | null }, pinned: boolean, at: Place, trapMoves: boolean): boolean {
-  if (!pinned) {
-    held.at = null;
-    return false;
-  }
-  held.at ??= { x: at.x, y: at.y };
-  return trapMoves || far(held.at, at) > CARD_STAYS;
+export function lettingGo(
+  held: { ref: string | null; at: Place | null },
+  pinned: string | null,
+  at: Place,
+  trapMoves: boolean,
+): boolean {
+  if (held.ref !== pinned) Object.assign(held, { ref: pinned, at: pinned === null ? null : { x: at.x, y: at.y } });
+  return held.at !== null && (trapMoves || far(held.at, at) > CARD_STAYS);
 }
 
 /** A walk across the fence goes by the gate where that is at most so many times as far as straight, and so many pixels more; else straight over the fence. */
@@ -90,8 +93,8 @@ export class Out {
   #homeward = false;
   /** The yard, for its land's box: your site. */
   readonly #yard: () => Yard;
-  /** Where you stood when the card pinned now was opened (`lettingGo`). */
-  readonly #card: { at: Place | null } = { at: null };
+  /** The card pinned now, and where you stood when it was pinned (`lettingGo`). */
+  readonly #card: { ref: string | null; at: Place | null } = { ref: null, at: null };
 
   /**
    * You stand at `at` (the page's places) by the yard `yard` on its site in `region`, the country's
@@ -234,7 +237,9 @@ export class Out {
       this.abroad.tap(this.solids.outside());
     }
     const t = this.abroad.trap;
-    if (lettingGo(this.#card, shown()?.pinned === true, this.abroad.place, t !== null && t.speed > 0)) closeCard();
+    const card = shown();
+    if (lettingGo(this.#card, card?.pinned ? card.ref : null, this.abroad.place, t !== null && t.speed > 0))
+      closeCard();
     outHooks.stepped();
     this.crowd.step(dt, this.abroad.place);
     if (this.crowd.room) this.abroad.tell(this.crowd.room, dt);
