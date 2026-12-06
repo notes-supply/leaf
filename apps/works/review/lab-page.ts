@@ -40,6 +40,10 @@ export function labHandles(page: Page, around: Around) {
     scenes: (): string[] => scenesOf(page.region, page.solid).map((j) => j.scene.name),
     async start(name: string): Promise<string> {
       page.frames.held = false;
+      // A scene left part played (another started over it) leaves nothing held: no keys, no way, no scene.
+      page.input.scripted = null;
+      state.judged = null;
+      me.halt();
       const judged = scenesOf(page.region, page.solid).find((j) => j.scene.name === name) ?? null;
       if (judged === null) return "no such scene";
       const { start, trap } = judged.scene;
