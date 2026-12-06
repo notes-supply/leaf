@@ -179,6 +179,15 @@ taken, on a worker thread; what it returns is kept and never made again. `holds(
 reached)` says whether a site holds a yard that has reached those plots. Built: `packages/country`,
 whose README says it step by step; the rule is `homeRule(reached)`, version 2 (coal since tier 9).
 
+A site nobody holds has a land too, its natural land: the land its rule makes with no yard
+(`homeRule()`, the homestead stamp at its smallest, for a home; the outpost rule for an outpost).
+That is exactly the land a new yard would stand on there. Leaf makes it in the background as it
+opens a town and keeps it beside the claimed ones, and lists each site's land by town (`GET
+/v1/game/country/towns/<town>/lands`: its record's id, null until made); a page never makes one. On
+the near view a free site is drawn and walked from it (11): the plot a new yard would own a small
+clearing with no depot, gate or lamps, which tells a passer-by that a home could stand there, and
+the rest wild (the owner's call, 12-06, on the map's builder's contract).
+
 A land record holds everything the Works' rules read and nothing else: width and height (the
 site's box), deposits, water, fords, redwood trunks, the depot or outpost house, the plots, and for
 each plot its name, why line, base price, ring, the step that opens it, what clearing it asks, and
@@ -694,7 +703,11 @@ numbers and get their own balance pass and brief.
   if it is the same in its owner's hand (the rules' `sameHand`: nothing done to it since but ticks),
   and replaces it if its owner did anything since: a piece built or set, or a return to a yard that
   stood still (`stills/run.ts`). Walking in, the watch's live state takes the same yard over as the
-  source of its ticks.
+  source of its ticks. Every free home or outpost site within reach is laid and drawn the same way
+  from its natural land (section 6; `stills/free.ts`, `stills/bare.ts`): the land alone, never a
+  yard, held at most twelve, the nearest first, its record taken and given back as a still's are,
+  its town's list asked once a minute at most. So what shows of any site on the near view is its own
+  land, never the country's plan under it.
 - **Walking.** The figure walks the whole country. Water without a ford, rock faces, standing
   trees, buildings, boulders, a town's notice board, pieces and fences are solid; undergrowth, reeds
   and fallen trunks are walked through. What is solid is what the page draws standing (a town's

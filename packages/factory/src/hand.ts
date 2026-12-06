@@ -15,6 +15,13 @@
  *   begun, the redwoods felled; and for the player, the blueprints and their names, Undo's history, how
  *   far back the board draws, and the levels of endless research; the same for each outpost.
  *
+ * - Two commands in one tick: the second leaves `seen` as the first set it (its tick, and the till and
+ *   depot if it moved neither). So where Leaf kept the yard between them, and the second changed only
+ *   what ticks change too (research in hand or in line, the board's orders, what rides a line), the
+ *   two states read as the same hand, and a page's running copy is that much out until its owner's
+ *   next command. Accepted: it takes Leaf keeping a yard inside one tenth of a second, between two
+ *   commands, and a count of commands beside `seen` would be a new kept version for it.
+ *
  * What ticks change (the clock, what pieces hold and carry, smog, the till and the depot, goals got
  * and done, the board's orders, launches made) is left out: `test/hand.test.ts` runs a busy yard on
  * and finds its hand the same, and gives every command the rules have and finds it changed.

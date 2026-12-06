@@ -61,11 +61,11 @@ interface Kept {
   readonly own: Solid;
 }
 
-/** A neighbour's yard held still round the yard that runs (`stills/`): the yard, and its land's corner in the page's pixels. */
-export interface Beside {
-  readonly yard: Yard;
-  readonly at: Place;
-}
+/**
+ * What lies beside the yard that runs (`stills/`), with its land's corner in the page's pixels: a
+ * neighbour's yard held still, or a free site's land, which nobody holds.
+ */
+export type Beside = { readonly yard: Yard; readonly at: Place } | { readonly land: Land; readonly at: Place };
 
 /** Each yard's own, kept by the yard for its revision. */
 const keptBy = new WeakMap<Yard, Kept>();
@@ -94,11 +94,18 @@ function fenced(k: Kept, x: number, y: number): boolean {
   return (fy < DEPTH && mine(k, tx, ty - 1)) || (fy >= TILE_PX - DEPTH && mine(k, tx, ty + 1));
 }
 
-/** Why nothing may stand on a tile (`i`) of the yard's land it does not own, wild land: water but at a ford, and a standing redwood. */
-function wild(k: Kept, i: number): string | null {
-  const { land } = k.yard;
+/** Why nothing may stand on a tile (`i`) of wild land: water but at a ford, and a redwood if one stands there (`standing`). */
+function wild(land: Land, i: number, standing: boolean): string | null {
   if (land.water[i] === 1 && land.ford[i] !== 1) return WATER;
-  return redwoodAt(k.yard, i) ? IN_THE_WAY : null;
+  return standing ? IN_THE_WAY : null;
+}
+
+/** Why nothing may stand at a place of a free site's land (its own pixels): all of it wild, every redwood standing; undefined off its plots. */
+function freeAt(land: Land, x: number, y: number): string | null | undefined {
+  const [tx, ty] = [Math.floor(x / TILE_PX), Math.floor(y / TILE_PX)];
+  if (tx < 0 || ty < 0 || tx >= land.w || ty >= land.h) return undefined;
+  const i = ty * land.w + tx;
+  return (land.plot[i] ?? NONE) === NONE ? undefined : wild(land, i, (land.tree[i] ?? -1) >= 0);
 }
 
 /**
@@ -115,7 +122,7 @@ function yardAt(k: Kept, x: number, y: number, trap: boolean): string | null | u
   const i = ty * land.w + tx;
   const plot = on ? (land.plot[i] ?? NONE) : NONE;
   if (plot === NONE) return undefined;
-  return (k.owned[plot] ?? false) ? k.own.at(x, y) : wild(k, i);
+  return (k.owned[plot] ?? false) ? k.own.at(x, y) : wild(land, i, redwoodAt(k.yard, i));
 }
 
 /**
@@ -131,7 +138,8 @@ export function siteSolids(yard: () => Yard, country: Solid, beside: () => reado
     const own = yardAt(read(), x, y, trap);
     if (own !== undefined) return own;
     for (const b of beside()) {
-      const there = yardAt(keptOf(b.yard), x - b.at.x, y - b.at.y, trap);
+      const [bx, by] = [x - b.at.x, y - b.at.y];
+      const there = "yard" in b ? yardAt(keptOf(b.yard), bx, by, trap) : freeAt(b.land, bx, by);
       if (there !== undefined) return there;
     }
     return country.at(x, y);

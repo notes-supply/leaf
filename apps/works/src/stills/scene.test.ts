@@ -6,7 +6,7 @@
  */
 import { afterAll, expect, test } from "bun:test";
 
-import { build, create, kind } from "@sequoia-leaf/factory";
+import { build, create, kind, ownedFirst } from "@sequoia-leaf/factory";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 
@@ -20,7 +20,8 @@ function aWindow(): () => void {
   Object.defineProperty(globalThis, "window", { value: { innerWidth: 1440, innerHeight: 900 }, configurable: true });
   return () => void Reflect.deleteProperty(globalThis, "window");
 }
-const away = standInCanvases(new FakeCard());
+const card = new FakeCard();
+const away = standInCanvases(card);
 const { landArt, makeArt } = await import("../art/index.ts");
 const { openPicture, picture } = await import("../picture.ts");
 const { drawYard, rememberedOf, sizeBuffers } = await import("../scene.ts");
@@ -28,6 +29,7 @@ const { S } = await import("../state.ts");
 const { leave } = await import("../figure/you.ts");
 const { atOnce } = await import("../steps.ts");
 const { showStills } = await import("./drawn.ts");
+const { depotOf } = await import("../art/spark.ts");
 afterAll(() => {
   showStills([]);
   away();
@@ -84,6 +86,70 @@ test("the running yard and a still drawn in one frame keep their own memories; t
     expect(mine.readAt.some((t) => t === 101)).toBe(true);
     expect(rememberedOf(them)?.readAt).toEqual(kept);
   } finally {
+    Object.assign(S, was);
+    unwindow();
+  }
+});
+
+test("a free site's land beside the running yard: its redwoods and undergrowth, the plot a new yard would own left clear, no depot or gate", () => {
+  const unwindow = aWindow();
+  const was = { view: S.view, cam: S.cam, world: S.world, hand: S.hand, t: S.t };
+  leave();
+  try {
+    picture.canvas = document.createElement("canvas");
+    expect(
+      openPicture(
+        scope(),
+        {},
+        () => {},
+        () => {},
+        () => {},
+      ),
+    ).toBe(true);
+    const own = create({ seed: 4, tier: 4 });
+    S.world = own;
+    const art = makeArt(own.land);
+    const { land } = create({ seed: 5 });
+    const at = { x: own.land.w * 16, y: 0 };
+    const its = atOnce(landArt(land));
+    showStills([], [{ land, at, art: its, tag: "free-5" }]);
+    S.view = { w: own.land.w * 16 + land.w * 16, h: Math.max(own.land.h, land.h) * 16, z: 1, dpr: 1 };
+    S.cam = { x: 0, y: 0 };
+    sizeBuffers(S.view.w, S.view.h, 1);
+    S.t = 100;
+    card.clear();
+    drawYard(art, { lead: 0, pace: 1 });
+    /** Where the frame drew any of `pics` on the free land, each box's corner in the land's pixels. */
+    const drawn = (pics: readonly unknown[]): { x: number; y: number }[] => {
+      const spots = card.copied.filter((c) => pics.includes(c.pic));
+      return card.batches.flatMap((b) =>
+        b.boxes
+          .filter(
+            (q) =>
+              q.x >= at.x &&
+              spots.some(
+                (c) => c.onto === b.from && q.sx >= c.x && q.sx < c.x + c.w && q.sy >= c.y && q.sy < c.y + c.h,
+              ),
+          )
+          .map((q) => ({ x: q.x - at.x, y: q.y })),
+      );
+    };
+    const trees = its.trunks.map((t) => t.s.c);
+    const growth = drawn(art.growth.map((g) => g.c));
+    expect([drawn(trees).length > 0, growth.length > 0]).toEqual([true, true]);
+    // No undergrowth inside the plot a new yard would own there, a tile in from its edge.
+    const yard = land.plots[ownedFirst(land)[0] ?? -1];
+    if (!yard) throw new Error("no yard plot");
+    const inside = (q: { x: number; y: number }): boolean =>
+      q.x > (yard.x + 1) * 16 &&
+      q.x < (yard.x + yard.w - 2) * 16 &&
+      q.y > (yard.y + 1) * 16 &&
+      q.y < (yard.y + yard.h - 2) * 16;
+    expect(growth.filter(inside)).toEqual([]);
+    // Nothing of a yard's: no depot, no gate.
+    expect([drawn([depotOf(art.m, own).depot.c]), drawn([art.m.gate.c])]).toEqual([[], []]);
+  } finally {
+    showStills([]);
     Object.assign(S, was);
     unwindow();
   }

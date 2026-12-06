@@ -5,7 +5,9 @@
  * within `ART_MS`; and those with their art are laid over the country's ground (`art/sited.ts`), take
  * the country's trees and houses off their plots (`countryside.ts`), and are drawn by the scene
  * (`drawn.ts`): those in or near the view running on from where they stood (`run.ts`), the rest as
- * they stood. A yard alone, a visit, and a page out of the country hold none.
+ * they stood. Every free home or outpost site within reach is laid the same way with its natural land
+ * (`free.ts`, drawn by `bare.ts`), so what shows of any site is its own land, never the country's plan
+ * under it. A yard alone, a visit, and a page out of the country hold none.
  */
 import { decode, type Land, readView, type Yard } from "@sequoia-leaf/factory";
 import { ask } from "@sequoia-leaf/kit/net.ts";
@@ -15,12 +17,22 @@ import { landArt } from "../art/index.ts";
 import { countryside } from "../countryside.ts";
 import { out } from "../figure/out.ts";
 import type { Box } from "../ground-source.ts";
-import { giveLands, lands, takeLands } from "../lands.ts";
+import { giveLands, lands, takeLand, takeLands } from "../lands.ts";
 import { layout } from "../layout.ts";
 import { toCountry } from "../origin.ts";
 import { S } from "../state.ts";
-import { type LandArt, showStills, type StillDrawn, stillHooks, stillsShown } from "./drawn.ts";
-import { homesOf, Stills, type StillsNet, wantedSites } from "./held.ts";
+import { clearedOf } from "./bare.ts";
+import {
+  type FreeDrawn,
+  freesShown,
+  type LandArt,
+  showStills,
+  type StillDrawn,
+  stillHooks,
+  stillsShown,
+} from "./drawn.ts";
+import { FreeLands, type FreeNet, freeSites, fromLeaf } from "./free.ts";
+import { homesOf, STILL_REACH, Stills, type StillsNet, wantedSites } from "./held.ts";
 import { keepsRunning, runNeighbours, stopRunning } from "./run.ts";
 
 /** The most milliseconds a frame spends making the stills' land art. */
@@ -32,8 +44,9 @@ interface Making {
   art: LandArt | null;
 }
 const making = new WeakMap<Land, Making>();
-/** Each still as drawn, by its yard. */
+/** Each still as drawn, by its yard; each free site's land, by its land. */
 const drawnOf = new WeakMap<Yard, StillDrawn>();
+const freeOf = new WeakMap<Land, FreeDrawn>();
 
 /** Leaf, for the store: a still's state read on the land records it names, taken for it, and given back as it is let go. */
 export const stillsNet: StillsNet = {
@@ -54,7 +67,9 @@ export const stillsNet: StillsNet = {
   },
   keeps: keepsRunning,
 };
-const held: { stills: Stills | null } = { stills: null };
+/** Leaf, for the free sites' lands: its lists, and a record taken and read as a still's, and given back. */
+export const freeNet: FreeNet = { ask, take: takeLand, give: giveLands };
+const held: { stills: Stills | null; frees: FreeLands | null } = { stills: null, frees: null };
 
 /** A box of the page as tiles of the country, whole tiles round it. */
 function tilesOf(view: Box): Box {
@@ -70,46 +85,88 @@ export function stepRound(now: number): void {
   stepNeighbours(view, now);
 }
 
-/** The neighbours held still round the view (the page's pixels). */
+/** Whether two lists hold the same things in the same order. */
+const same = <T>(a: readonly T[], b: readonly T[]): boolean => a.length === b.length && a.every((d, k) => d === b[k]);
+
+/** A land's own art, made a step a tree while the frame has time (`until`): a step taken is never lost; null till it is whole. */
+function artOf(land: Land, until: number): LandArt | null {
+  const m = making.get(land) ?? { steps: landArt(land), art: null };
+  making.set(land, m);
+  while (m.art === null && performance.now() < until) {
+    const r = m.steps.next();
+    if (r.done) m.art = r.value;
+  }
+  return m.art;
+}
+
+/** The neighbours held still, each drawn once its land's art has come. */
+function stillsDrawn(stills: Stills, until: number): StillDrawn[] {
+  const shown: StillDrawn[] = [];
+  for (const s of stills.all()) {
+    const art = artOf(s.yard.land, until);
+    if (art === null) continue;
+    const at = { x: s.site.x * TILE, y: s.site.y * TILE };
+    const d = drawnOf.get(s.yard) ?? { yard: s.yard, at, art, tag: s.tag, t: S.t, lead: 0, runs: false };
+    drawnOf.set(s.yard, d);
+    shown.push(d);
+  }
+  return shown;
+}
+
+/** The free sites' lands held, each drawn once its art has come. */
+function freesDrawn(frees: FreeLands, until: number): FreeDrawn[] {
+  const shown: FreeDrawn[] = [];
+  for (const f of frees.all()) {
+    const art = artOf(f.land, until);
+    if (art === null) continue;
+    const d = freeOf.get(f.land) ?? {
+      land: f.land,
+      at: { x: f.site.x * TILE, y: f.site.y * TILE },
+      art,
+      tag: `free-${f.site.n}`,
+    };
+    freeOf.set(f.land, d);
+    shown.push(d);
+  }
+  return shown;
+}
+
+/**
+ * The neighbours held still round the view (the page's pixels), and the land of every free site round
+ * it (`free.ts`): what shows of a site is its own land, taken or not, never the country's plan under it.
+ */
 function stepNeighbours(view: Box, now: number): void {
   const c = countryside();
   const o = out();
   if (c === null || o === null) return;
   const stills = (held.stills ??= new Stills(stillsNet));
+  const frees = (held.frees ??= new FreeLands(fromLeaf(freeNet, () => performance.now())));
   const claims = o.claims();
   const claimed = homesOf(claims);
+  const anybody = new Set(claims.map((k) => k.site));
   const mine = new Set(claims.flatMap((k) => (k.owner === o.who ? [k.site] : [])));
   const sitesIn = (x0: number, y0: number, x1: number, y1: number) => c.region.region.layout.sitesIn(x0, y0, x1, y1);
+  const tiles = tilesOf(view);
   stills.keep(claimed);
-  stills.want(wantedSites(sitesIn, claimed, tilesOf(view), mine), now);
+  stills.want(wantedSites(sitesIn, claimed, tiles, mine), now);
+  frees.keep(anybody);
+  frees.want(freeSites(c.region.region, anybody, tiles, STILL_REACH), now);
   const until = performance.now() + ART_MS;
-  const shown: StillDrawn[] = [];
-  for (const s of stills.all()) {
-    const m = making.get(s.yard.land) ?? { steps: landArt(s.yard.land), art: null };
-    making.set(s.yard.land, m);
-    // A step a tree, while the frame has time: a step taken is never lost, and the art is given once it is whole.
-    while (m.art === null && performance.now() < until) {
-      const r = m.steps.next();
-      if (r.done) m.art = r.value;
-    }
-    if (m.art === null) continue;
-    const at = { x: s.site.x * TILE, y: s.site.y * TILE };
-    const d = drawnOf.get(s.yard) ?? { yard: s.yard, at, art: m.art, tag: s.tag, t: S.t, lead: 0, runs: false };
-    drawnOf.set(s.yard, d);
-    shown.push(d);
-  }
-  // Those in or near the view run on (`run.ts`), every frame.
+  const shown = stillsDrawn(stills, until);
+  const free = freesDrawn(frees, until);
+  // Those in or near the view run on (`run.ts`), every frame; a free site's land has nothing to run.
   runNeighbours(shown, view, now);
-  const was = stillsShown();
-  if (shown.length === was.length && shown.every((d, k) => d === was[k])) return;
-  showStills(shown);
-  c.ground.lay(
-    shown.map((d) => ({
+  const [was, wasFree] = [stillsShown(), freesShown()];
+  if (same(shown, was) && same(free, wasFree)) return;
+  showStills(shown, free);
+  c.ground.lay([
+    ...shown.map((d) => ({
       land: d.yard.land,
       at: d.at,
-      cleared: (n) => layout(d.yard).owned[n] === true,
+      cleared: (n: number) => layout(d.yard).owned[n] === true,
       tag: d.tag,
     })),
-  );
-  c.lay(shown.map((d) => ({ land: d.yard.land, at: d.at })));
+    ...free.map((d) => ({ land: d.land, at: d.at, cleared: clearedOf(d.land), tag: d.tag })),
+  ]);
+  c.lay([...shown.map((d) => ({ land: d.yard.land, at: d.at })), ...free.map((d) => ({ land: d.land, at: d.at }))]);
 }

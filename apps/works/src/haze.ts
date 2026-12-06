@@ -23,7 +23,7 @@ import type { Art } from "./art/index.ts";
 import { IRON } from "./art/pal.ts";
 import type { Box } from "./ground-source.ts";
 import { boxSeen, NO_SHAPE, type Shape, shapes, stripOf } from "./shapes.ts";
-import { drawShades } from "./trees.ts";
+import { drawShades, treeShows } from "./trees.ts";
 
 /** Ground wash at each smog step (0..3). */
 const GROUND_WASH = [0, 0.14, 0.24, 0.34] as const;
@@ -376,7 +376,7 @@ export function onGround(
   t: number,
   eases = true,
 ): void {
-  drawShades(g, art, y, cx, cy, W, H);
+  drawShades(g, art, (tree) => treeShows(tree, y), cx, cy, W, H);
   haze(g, y, cx, cy, W, H, t, eases);
 }
 

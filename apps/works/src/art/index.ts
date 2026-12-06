@@ -36,11 +36,15 @@ import { headsOn, meeting } from "./meeting.ts";
 import { trunk, undergrowthPictures } from "./nature.ts";
 import { bm, spr, type Sprite } from "./pal.ts";
 
-/** One piece of the undergrowth over land the yard does not own. */
+/**
+ * A plot's undergrowth over land the yard does not own, packed (a land's is held as long as the land,
+ * for every neighbour's yard and free site in reach): each piece's place in the land's pixels and its
+ * picture, north to south.
+ */
 export interface Under {
-  x: number;
-  y: number;
-  pic: number;
+  readonly x: Uint16Array;
+  readonly y: Uint16Array;
+  readonly pic: Uint8Array;
 }
 
 export interface Art {
@@ -54,7 +58,7 @@ export interface Art {
   shade: HTMLCanvasElement;
   /** Bushes and ferns for uncleared land, and where they grow on each plot (by the plot's place in the land's list). */
   growth: Sprite[];
-  under: Under[][];
+  under: Under[];
   /** The "!" over a machine in trouble, the bolt over one with no power, and the "z" over a sleeper. */
   bang: Sprite;
   bolt: Sprite;
@@ -78,9 +82,9 @@ export interface Art {
 }
 
 /** Where the undergrowth grows on each plot, on its own tiles alone (`shapes.ts`), by the plot's place in the land's list. */
-function undergrowth(land: Land): Under[][] {
+function undergrowth(land: Land): Under[] {
   return shapes(land).map((shape, n) => {
-    const out: Under[] = [];
+    const out: { x: number; y: number; pic: number }[] = [];
     for (const i of shape.tiles) {
       const tx = i % land.w;
       const ty = (i - tx) / land.w;
@@ -95,7 +99,12 @@ function undergrowth(land: Land): Under[][] {
         pic: Math.floor(hash(tx, ty, 123) * 5),
       });
     }
-    return out.toSorted((a, b) => a.y - b.y);
+    const sorted = out.toSorted((a, b) => a.y - b.y);
+    return {
+      x: Uint16Array.from(sorted, (u) => u.x),
+      y: Uint16Array.from(sorted, (u) => u.y),
+      pic: Uint8Array.from(sorted, (u) => u.pic),
+    };
   });
 }
 

@@ -97,10 +97,10 @@ import { Events } from "../src/events/store.ts";
 import type { Coins } from "../src/play/coins.ts";
 import type { LandRecords } from "../src/play/lands.ts";
 import type { Quests } from "../src/quests/store.ts";
+import { countryRoutes } from "./country-routes.ts";
 import { LiveClient } from "./live-client.ts";
 import { stagePulls } from "./stage-pulls.ts";
 import { heldSlot, stageRaid, stageWoods } from "./stage-raid.ts";
-import { lastPlaced } from "./stage-site.ts";
 import { stageTally } from "./stage-tally.ts";
 import { stageTown } from "./stage-town.ts";
 import { stageWorks } from "./stage-works.ts";
@@ -893,13 +893,10 @@ const served = await leaf.serve(
         who.name,
       ),
     ),
-    HttpRouter.add(
-      "GET",
-      "/test/play/works/site",
-      Effect.gen(function* () {
-        const site = lastPlaced.get(asking(yield* HttpServerRequest.HttpServerRequest).id);
-        return site === undefined ? HttpServerResponse.empty({ status: 404 }) : HttpServerResponse.jsonUnsafe(site);
-      }),
+    countryRoutes(
+      asking,
+      (effect) => leaf.run(effect),
+      () => clock.now,
     ),
     stagingRoute("pulls", (ops) => stageThePulls(ops)),
     stagingRoute("tally", () => stageTally(tester.id, others, clock.now)),

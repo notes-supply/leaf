@@ -68,13 +68,21 @@ export function eachTrunk(
   standsRound({ x: cx, y: cy, w: wide, h: high }, (s, x, y, z) => stand(s, x, y, z, 1));
 }
 
-/** Lays the shade at the foot of each redwood that shows, on the floor of a picture of `wide` by `high` at (`cx`, `cy`). */
-export function drawShades(g: Pen, art: Art, w: Yard, cx: number, cy: number, wide: number, high: number): void {
+/** Lays the shade at the foot of each redwood as much as it shows (`shows`, by its place in the land's trees), on the floor of a picture of `wide` by `high` at (`cx`, `cy`). */
+export function drawShades(
+  g: Pen,
+  art: Pick<Art, "shade" | "trunks">,
+  shows: (tree: number) => number,
+  cx: number,
+  cy: number,
+  wide: number,
+  high: number,
+): void {
   for (const tr of art.trunks) {
-    const shows = treeShows(tr.tree, w);
+    const shown = shows(tr.tree);
     const x = tr.x + SHADE.x - cx;
     const y = tr.y + SHADE.y - cy;
-    if (shows <= 0 || x < -art.shade.width || x > wide || y < -art.shade.height || y > high) continue;
-    g.pic(art.shade, x, y, shows);
+    if (shown <= 0 || x < -art.shade.width || x > wide || y < -art.shade.height || y > high) continue;
+    g.pic(art.shade, x, y, shown);
   }
 }

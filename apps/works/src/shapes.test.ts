@@ -272,7 +272,8 @@ describe("what is drawn along a plot's edge and over it", () => {
   test("undergrowth grows on each plot's own tiles, and the map's price stands at its point furthest in", () => {
     const art = makeArt(ELL);
     art.under.forEach((us, n) => {
-      for (const u of us) expect(ELL.plot[Math.floor(u.y / TILE) * ELL.w + Math.floor(u.x / TILE)]).toBe(n);
+      for (let k = 0; k < us.x.length; k++)
+        expect(ELL.plot[Math.floor((us.y[k] ?? 0) / TILE) * ELL.w + Math.floor((us.x[k] ?? 0) / TILE)]).toBe(n);
     });
     const sales = salesOf(yardOn(ELL, [YARD]), 3);
     expect(sales.map((s) => [s.x / 3, s.y / 3, s.room / 3])).toEqual([
