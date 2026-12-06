@@ -256,10 +256,10 @@ How a home's land is made:
    share of each thing, and its step 5 the salvage and tar a yard needs before step 6; in the median
    home a third of its natural plots have nothing to dig (the capital's least 4%; a hill town's
    median 14%, where the seed's own stone lies everywhere); salvage and star crystal lie in one place,
-   two at most, and the rest in two at most in the median home, on their side of it. The guild land
-   keeps 120 tiles of its fourth ring's open ground for tier 9's coal, under a letter that reads as clear
-   ground until tier 9 gives coal its thing (`k`, `packages/factory/src/content/plots.ts`): a stamp copies
-   the guild land's arrays, not its letters, so a land record made before then holds clear ground there.
+   two at most, and the rest in two at most in the median home, on their side of it. The guild land's
+   fourth ring holds tier 9's coal on 120 tiles of its open ground (`k`, `packages/factory/src/content/plots.ts`):
+   a stamp copies the guild land's arrays, not its letters, so a land record made before tier 9 holds clear
+   ground there and one made since holds coal; natural plots hold none yet (the rule lays only `DEPOSITS`).
 6. **The step that opens a plot** is a number: 0 the yard plot, 1 Long Meadow, 2 Clay Bank, Stream
    Bend and Old Quarry, 3 Resin Grove, 4 Windfall Hollow, Far Seam and Millpond, 5 the second and
    third rings (tier 4's commission), 6 the fourth ring and everything beyond (tier 6's). Goals

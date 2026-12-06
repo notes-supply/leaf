@@ -238,8 +238,8 @@ function redwoods(w: number, h: number, trunk: Uint8Array, plotAt: Uint8Array): 
 /**
  * What lies in the ground under each letter, by name: a name the tables do not have yet is clear ground
  * (`plots.ts`), `NONE` in the land's arrays, so to every rule, to Undo's stamp of the land and on the
- * page alike. Coal (`k`) is such a name: kept on the fourth ring's open ground for tier 9, which gives
- * coal its thing and so switches it on.
+ * page alike. Coal (`k`) was such a name, kept on the fourth ring's open ground, until tier 9 gave coal
+ * its thing.
  */
 const LETTER: Readonly<Record<string, string>> = {
   d: "deadfall",

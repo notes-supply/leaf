@@ -14,4 +14,5 @@ export const TIERS: readonly TierInfo[] = [
   { name: "The still" },
   { name: "The signal" },
   { name: "The launch" },
+  { name: "The furnace" },
 ];

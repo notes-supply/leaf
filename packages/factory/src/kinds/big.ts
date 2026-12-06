@@ -7,7 +7,7 @@
 import type { Wire, Yard } from "../yard.ts";
 import type { Hooks } from "./kind.ts";
 import type { Kit } from "./kit.ts";
-import { MAKER } from "./maker.ts";
+import { MAKER, work as make } from "./maker.ts";
 
 /** It hands on by each of its ways out what that way sends, where it has it and the tile there takes it. */
 export function handPorts(k: Kit, y: Yard, i: number, wire: Wire): void {
@@ -33,3 +33,14 @@ export const firstOut = (k: Kit, y: Yard, i: number): number => k.portTo(y, i, 0
 
 /** A machine of more than one tile: a machine's hooks, handing on by its ways out. */
 export const BIG_MAKER: Hooks = { ...MAKER, next: firstOut, hands: handPorts, ready: readyPorts };
+
+/** A machine's step, and a thing finished adds its kind's smog to its plot (`KindInfo.smog`). */
+export function smokyWork(k: Kit, y: Yard, i: number, r: number, speed: number, wire: Wire): boolean {
+  const was = y.holders.out[r];
+  const worked = make(k, y, i, r, speed, wire);
+  if (was === k.NONE && y.holders.out[r] !== k.NONE) k.smogged(y, i, k.SMOG_OF[y.kind[i] ?? k.NONE] ?? 0);
+  return worked;
+}
+
+/** A machine of more than one tile that makes smog as it finishes each thing: the cracker, the blast furnace. */
+export const SMOKY_MAKER: Hooks = { ...BIG_MAKER, work: smokyWork };

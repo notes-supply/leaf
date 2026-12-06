@@ -190,7 +190,9 @@ const boardStart = (p: ReturnType<typeof ordersPrint>): HTMLElement[] =>
 
 /**
  * What the choice of the board's tier says: what orders of the tier before are, and what choosing them
- * does now. Where they are just the yard's own (past the first launch, until tier 9 has its own), so.
+ * does now. Where they are just the yard's own, so: past the foundry, at tier 10, whose orders no table
+ * has yet, which draws tier 9's (`drawsAsOwn`). From tier 9 back to tier 8 they are smaller, as from
+ * every tier before.
  */
 export function boardTierWords(p: {
   readonly tier: number;

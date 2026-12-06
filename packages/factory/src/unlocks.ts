@@ -166,7 +166,11 @@ const lower = (k: Kind): string => (KIND_INFO[k]?.name ?? "").toLowerCase();
 /** How far a pylon's power reaches, in whole tiles, with its reach at so many hundredths of plain. */
 const pylonTiles = (reach: number): number => Math.floor((REACH.pylon * reach) / 10_000);
 
-/** A recipe in a sentence: "A bench makes hampers from 2 planks and 1 pot." One part of which it takes one is named without its count. */
+/**
+ * A recipe in a sentence: "A bench makes hampers from 2 planks and 1 pot." One part of which it takes
+ * one is named without its count; a recipe of no parts is made "from power alone" (an air works'
+ * oxygen); and a by-product is said after it (`Recipe.also`): "Each comes with 1 slag."
+ */
 export function recipeSays(out: Item): string {
   const r = RECIPE[out];
   if (!r) return "";
@@ -176,7 +180,11 @@ export function recipeSays(out: Item): string {
     if (plain) return ITEM_INFO[p]?.many ?? "";
     return `${c} ${c === 1 ? (ITEM_INFO[p]?.name ?? "").toLowerCase() : (ITEM_INFO[p]?.many ?? "")}`;
   });
-  return `A ${lower(r.by)} makes ${ITEM_INFO[out]?.many ?? ""} from ${listed(parts)}.`;
+  const by = lower(r.by);
+  const from = parts.length > 0 ? `from ${listed(parts)}` : "from power alone";
+  const said = `${/^[aeiou]/.test(by) ? "An" : "A"} ${by} makes ${ITEM_INFO[out]?.many ?? ""} ${from}.`;
+  const beside = ITEM_INFO[r.also]?.name.toLowerCase();
+  return beside === undefined ? said : `${said} Each comes with 1 ${beside}.`;
 }
 
 /** What a kind of piece at a grade above the first does more than the first, and what one costs (a tunnel under `span` tiles). */

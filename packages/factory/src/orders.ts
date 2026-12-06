@@ -63,13 +63,12 @@ import { type Counts, counts, hold, reopen, type Standing, type Yard } from "./y
 const ORDER_WORK = { deepest: 0.4, ground: 0.3 } as const;
 /**
  * Ticks of work in a standing order by tier: linear through tier 4, then scaling up with late-game
- * yards. Tier 9 is a yard past its first launch (tier 8 has no tier after it to open yet), and is
- * tier 8's, so a launch never makes the orders smaller; tier 9's own numbers come with tier 9's goals.
- * A tier past the end is the last (`byTier`).
+ * yards. Tier 9 is a yard past its first launch, the furnace (`content/tier9.ts`). A tier past the
+ * end is the last (`byTier`): tier 10, a yard past the foundry, which has no goals yet, is tier 9's.
  */
-export const ORDER_BUDGET = [6000, 9000, 12000, 15000, 18000, 27000, 40000, 60000, 90000, 90000] as const;
-/** Payout multiplier on standing orders by tier: 1x through tier 3, rising from tier 4 for late-game land and upgrades; tier 9 as tier 8, as above. */
-export const ORDER_PAY = [1, 1, 1, 1, 6, 12, 20, 32, 48, 48] as const;
+export const ORDER_BUDGET = [6000, 9000, 12000, 15000, 18000, 27000, 40000, 60000, 90000, 125000] as const;
+/** Payout multiplier on standing orders by tier: 1x through tier 3, rising from tier 4 for late-game land and upgrades. */
+export const ORDER_PAY = [1, 1, 1, 1, 6, 12, 20, 32, 48, 64] as const;
 /** A tier's number in a table by tier, as the board reads its tables: past the table's end, its last, so a tier no table has yet never draws a smaller order. */
 export const byTier = (table: readonly number[], tier: number): number =>
   table[Math.max(0, Math.min(tier, table.length - 1))] ?? 0;
@@ -408,8 +407,8 @@ export function boardBackRefusal(y: Yard, back: number): string | null {
 
 /**
  * Whether the board set `back` tiers draws new orders just as at the yard's own tier (`fresh`): of
- * the same size, at the same rate and of the same things. A yard past its first launch set back to
- * tier 8 does, until tier 9 has order sizes and things of its own (`ORDER_BUDGET`).
+ * the same size, at the same rate and of the same things. A yard past the foundry, at tier 10, set
+ * back to tier 9 does: no table has tier 10 yet, so it reads tier 9's (`byTier`).
  */
 export function drawsAsOwn(y: Yard, back: number): boolean {
   const [own, then] = [y.open.tier, Math.max(0, y.open.tier - back)];

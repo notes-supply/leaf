@@ -145,10 +145,11 @@ export function heldAs(k: Kit, y: Yard, i: number, out: Item): number {
 
 /**
  * Its words for that (`heldAs`): stopped, which thing cannot leave by which way out, and `until`, what
- * it does not do until it has; or waiting for room ahead, by that way out.
+ * it does not do until it has; or waiting for room ahead, by that way out. With `also`, the thing is a
+ * by-product, and its way out the one that sends by-products.
  */
-export function heldWords(k: Kit, y: Yard, i: number, state: string, out: Item, until: string): Words {
-  const way = wayFor(k, y, i, out);
+export function heldWords(k: Kit, y: Yard, i: number, state: string, out: Item, until: string, also = false): Words {
+  const way = wayFor(k, y, i, out, also);
   return state === "blocked"
     ? { line: `Stopped: its ${many(k, out)} cannot leave by its ${way} way out. ${until}`, stuck: out }
     : { line: `Waiting: no room ahead for its ${many(k, out)}, by its ${way} way out.` };

@@ -70,6 +70,16 @@ test("filled orders are first when the list opens, and an order keeps its place 
   expect(ids(placed(handed, [order(5, 0), order(1, 0), order(3, 10), order(4, 10)]))).toEqual([4, 3, 1, 5]);
 });
 
+/** The Orders panel's print of a yard at a tier, then again with its board set a tier back. */
+function ordersBothWays(tier: number): [ReturnType<typeof ordersPrint>, ReturnType<typeof ordersPrint>] {
+  const y = create({ seed: 3, tier });
+  S.world = y;
+  const own = ordersPrint();
+  const did = play(y, { do: "boardBack", back: 1, tick: y.tick });
+  if ("refused" in did) throw new Error(did.why);
+  return [own, ordersPrint()];
+}
+
 describe("a panel is kept by what it prints", () => {
   test("the orders: an order just swapped says how many minutes until the next, and the minutes count down", () => {
     const y = create({ seed: 5, tier: 1 });
@@ -123,17 +133,23 @@ describe("a panel is kept by what it prints", () => {
     expect([own.same, back.same]).toEqual([false, false]);
   });
 
-  test("the orders: past the first launch, tier 8 orders are said to be the same as the yard's own, set back or not, and nothing is replaced", () => {
-    const y = create({ seed: 3, tier: 9 });
-    S.world = y;
-    const own = ordersPrint();
-    expect([own.tier, own.back, own.replaces, own.same]).toEqual([9, 0, 0, true]);
-    expect(boardTierWords(own)).toBe("Tier 8 orders are the same size and pay as tier 9 orders.");
-    const did = play(y, { do: "boardBack", back: 1, tick: y.tick });
-    if ("refused" in did) throw new Error(did.why);
-    const back = ordersPrint();
+  test("the orders: tier 8's and tier 9's tier before are smaller, set back or not; past the foundry, tier 9's are said to be the same as the yard's own, and nothing is replaced", () => {
+    const said = ordersBothWays;
+    for (const tier of [8, 9]) {
+      const [own, back] = said(tier);
+      const before = tier - 1;
+      const are = `smaller, only ask for things from tier ${before} and before, and pay tier ${before} rates`;
+      expect([own.tier, own.back, own.same, back.back, back.same]).toEqual([tier, 0, false, 1, false]);
+      expect(boardTierWords(own)).toStartWith(`Tier ${before} orders are ${are}.`);
+      expect(boardTierWords(back)).toBe(
+        `New orders come from tier ${before}. They are ${are}. Switch to tier ${tier} for bigger orders that pay more.`,
+      );
+    }
+    const [own, back] = said(10);
+    expect([own.tier, own.back, own.replaces, own.same]).toEqual([10, 0, 0, true]);
+    expect(boardTierWords(own)).toBe("Tier 9 orders are the same size and pay as tier 10 orders.");
     expect([back.back, back.replaces, back.same]).toEqual([1, 0, true]);
-    expect(boardTierWords(back)).toBe("New orders come from tier 8. They are the same size and pay as tier 9 orders.");
+    expect(boardTierWords(back)).toBe("New orders come from tier 9. They are the same size and pay as tier 10 orders.");
   });
 
   test("the orders: once there are side orders and the order clerk is known, a switch hands filled ones over by itself, said with its limit, and kept as pressed", () => {

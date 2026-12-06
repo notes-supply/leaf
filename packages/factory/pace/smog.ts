@@ -16,9 +16,9 @@ import * as F from "../src/index.ts";
 
 /**
  * The plot each tier's dirty work stands on with no second plot bought, and the share of ticks SPEC-2
- * means it to lose, in per cent: none said for tiers 7 and 8, whose figures are printed all the same
- * (growers, chargers and pads make none; the breakers and stills of their folio lines, copper, pitch,
- * spirit and creosote do).
+ * means it to lose, in per cent: none said for tiers 7 to 9, whose figures are printed all the same
+ * (growers, chargers, pads and air works make none; the breakers and stills of their folio lines,
+ * copper, pitch, spirit and creosote do, and tier 9's blast furnaces 2 for each thing they make).
  */
 export const SMOG_FROM: Readonly<Record<number, { readonly plot: string; readonly lost?: readonly [number, number] }>> =
   {
@@ -26,6 +26,7 @@ export const SMOG_FROM: Readonly<Record<number, { readonly plot: string; readonl
     6: { plot: "workings", lost: [5, 30] },
     7: { plot: "workings" },
     8: { plot: "workings" },
+    9: { plot: "workings" },
   };
 
 /** What grade III lines making each thing at so many a minute make of smog a minute. */

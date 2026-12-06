@@ -36,6 +36,17 @@ export const BEAM = ["#93cfd0", "#d6f6f5"] as const;
  * full one, and a lit pip, pale green-cream, which is how a charged cell's bars are read on a belt.
  */
 export const CELL = ["#7f8a8c", "#b3c6b8", "#dbe6cb"] as const;
+/**
+ * Coal (tier 9), darkest first: a charcoal a little bluer than tar's purple black and matt, so that a
+ * bed of it reads apart from a tar seep, a stone and an ore at a glance; its lit facet is dull, never a
+ * shine.
+ */
+export const COAL = ["#18181e", "#2a2b33", "#4c4f5c"] as const;
+/**
+ * Steel (tier 9), darkest first: a cool, dusk-muted blue-grey, darker than an ingot's pale iron and
+ * warmer than the space-age lines' whites (`HULL`), for steel, girders and turbines.
+ */
+export const STEEL = ["#3f4554", "#677083", "#98a1b2", "#c3cad6"] as const;
 /** The muted teal a lattice is crossed with, the Star era's other small light (never both on one piece). */
 export const TEAL = "#8fb5ad";
 /** The dark inside of a doorway or a tunnel. */
@@ -113,6 +124,14 @@ export const PAL: Readonly<Record<string, string>> = {
   "7": "#6e3f33",
   "8": "#c4bfcc",
   "9": "#8f899b",
+  // Coal, for tier 9, darkest first; and steel, darkest first.
+  "0": COAL[0],
+  "@": COAL[1],
+  "&": COAL[2],
+  "=": STEEL[0],
+  "+": STEEL[1],
+  "*": STEEL[2],
+  "^": STEEL[3],
 };
 
 /** A picture with the dark edge every sprite has; `ax`, `ay` are counted before the edge is added. */

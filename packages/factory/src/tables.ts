@@ -340,29 +340,30 @@ const MIXED: readonly (Recipe | null)[] = ALL_ITEMS.map((n) => {
   };
 });
 /**
- * Every recipe that makes each thing: the one it is the thing of first, then those that make it beside
- * their own, then what grows it (`GROWN`), what charges or launches it (`PLANNED`), then a mix's share of it; but the mix's share first where
+ * Every recipe that makes each thing: the one it is the thing of first, then what grows it (`GROWN`),
+ * what charges or launches it (`PLANNED`), then a mix's share of it; but the mix's share first where
  * every recipe of its own only turns other things of that mix into it (a cracker's creosote, from a
- * still's pitch), so that the mix is what makes it and the recipe what makes more of it.
+ * still's pitch), so that the mix is what makes it and the recipe what makes more of it. Last, those
+ * that make it beside their own (`Recipe.also`): a second way to come by a thing, which is never how
+ * it is planned or what its lock says while another makes it (slag is a breaker's, though a blast
+ * furnace makes some beside its steel), and is for a thing nothing else makes (a test's throwaway).
  */
 const MAKING: readonly (readonly Recipe[])[] = ALL_ITEMS.map((n) => {
   const grown = GROWN[n];
-  const own = [
-    ...RECIPES_N.filter((r) => r.out === n),
-    ...RECIPES_N.filter((r) => r.also === n),
-    ...(grown ? [grown] : []),
-    ...(PLANNED[n] ?? []),
-  ];
+  const own = [...RECIPES_N.filter((r) => r.out === n), ...(grown ? [grown] : []), ...(PLANNED[n] ?? [])];
+  const beside = RECIPES_N.filter((r) => r.also === n);
   const [mixed, m] = [MIXED[n], MIX_GIVING[n]];
-  if (!mixed || !m) return own;
-  return own.every((r) => r.from.every((part) => m.gives.includes(part))) ? [mixed, ...own] : [...own, mixed];
+  if (!mixed || !m) return [...own, ...beside];
+  const first = own.every((r) => r.from.every((part) => m.gives.includes(part)));
+  return [...(first ? [mixed, ...own] : [...own, mixed]), ...beside];
 });
 /** What makes each thing first, its own recipe or a mix's share of it: what says where it is made (`locked`). */
 const OWN: readonly (Recipe | null)[] = ALL_ITEMS.map((n) => MAKING[n]?.[0] ?? null);
 /**
- * The recipes that make a thing: the one it is the thing of first, then each that makes it beside its
- * own (`Recipe.also`), one with each. The one place what makes a thing is asked: what the yard can make
- * (`makeableOn`), how a thing is got (`recipeFor`), and so the planner, the work in it and its parts.
+ * The recipes that make a thing (`MAKING`): the one it is the thing of first, and last each that makes
+ * it beside its own (`Recipe.also`), one with each. The one place what makes a thing is asked: what the
+ * yard can make (`makeableOn`), how a thing is got (`recipeFor`), and so the planner, the work in it
+ * and its parts.
  */
 export const makersOf = (n: number): readonly Recipe[] => MAKING[n] ?? [];
 /**

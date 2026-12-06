@@ -5,6 +5,7 @@
  */
 import { ALL_KINDS, type KindName, kindName } from "@sequoia-leaf/factory";
 
+import { airworks } from "./airworks.ts";
 import { assembler } from "./assembler.ts";
 import { belt } from "./belt.ts";
 import { bench } from "./bench.ts";
@@ -14,6 +15,7 @@ import { charger } from "./charger.ts";
 import { cracker } from "./cracker.ts";
 import { crate } from "./crate.ts";
 import { depot } from "./depot.ts";
+import { furnace } from "./furnace.ts";
 import { gatherer } from "./gatherer.ts";
 import { grower } from "./grower.ts";
 import { joiner } from "./joiner.ts";
@@ -56,6 +58,8 @@ export const PAGES: Readonly<Record<KindName, KindPage>> = {
   grower,
   charger,
   launchpad,
+  airworks,
+  furnace,
 };
 
 /** Each kind's page module, by the kind's number. */

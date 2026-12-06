@@ -24,7 +24,6 @@ import {
   FIXED,
   isRaw,
   type Item,
-  type ItemName,
   itemName,
   type Land,
   nextOf,
@@ -37,13 +36,14 @@ import {
   waysOf,
   type Yard,
 } from "@sequoia-leaf/factory";
-import { BARK, CREAM, GOLD, GREEN, INK, PAPER, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, CREAM, GOLD, GREEN, INK, SKY, WATER } from "@sequoia-leaf/kit/palette.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { armAt, PAINTS } from "./art/belts.ts";
-import { CLAY, DARK, DEEP } from "./art/pal.ts";
+import { HUE } from "./art/hues.ts";
+import { DARK, DEEP } from "./art/pal.ts";
 import { drawPlanBorders } from "./borders.ts";
 import { hazeOnPlan } from "./haze.ts";
 import { pageOf } from "./kinds/index.ts";
@@ -63,70 +63,6 @@ function mix(a: string, b: string, t: number): string {
   return `#${one(1)}${one(3)}${one(5)}`;
 }
 
-/** Each thing's own colour on a plan: the line that carries it, and, quietly, where it lies in the ground. */
-const HUE: Readonly<Record<ItemName, string>> = {
-  deadfall: BARK[4],
-  stone: STONE[2],
-  ore: GOLD[0],
-  clay: CLAY[1],
-  sand: PAPER[2],
-  resin: GOLD[1],
-  plank: PAPER[0],
-  brick: CLAY[2],
-  ingot: "#d6d3dc",
-  pot: CLAY[3],
-  glass: WATER[3],
-  oil: GOLD[2],
-  tool: STONE[3],
-  gear: "#c9923c",
-  frame: BARK[3],
-  hamper: PAPER[1],
-  shell: WATER[2],
-  lantern: GOLD[3],
-  engine: STONE[1],
-  pole: SKY[4],
-  kit: GREEN[4],
-  beacon: CREAM,
-  crab: SKY[5],
-  timber: "#bfa98a",
-  brass: "#e0b05a",
-  pipe: "#9a94a3",
-  firework: CLAY[0],
-  spyglass: WATER[1],
-  clock: SKY[3],
-  orrery: GREEN[2],
-  salvage: "#7a6a5c",
-  copper: "#b86a4a",
-  slag: "#4a444e",
-  gravel: "#8b8791",
-  wire: "#d08a5a",
-  coil: "#a85f48",
-  bulb: "#efe6c8",
-  spark: "#d9c27a",
-  telegraph: "#9c8a6a",
-  lights: "#e6d9a8",
-  tar: "#1f1b24",
-  pitch: "#2a2530",
-  creosote: "#5a4636",
-  spirit: "#c9b98a",
-  tarmac: "#353039",
-  sleeper: "#6b5040",
-  varnish: "#b8873f",
-  crystal: "#b9a6d9",
-  feed: "#9fb7a6",
-  lattice: "#8fb5ad",
-  star: "#9f8fd0",
-  dish: "#d4d0de",
-  cell: "#7f8a8c",
-  charged1: "#93a79b",
-  charged2: "#b3c6b8",
-  charged3: "#cfe0d2",
-  hull: "#c3c1cc",
-  fuel: "#b56f5a",
-  testrocket: "#cfcbd6",
-  rocket: "#e3dfe9",
-  heavyrocket: "#d8d2e2",
-};
 const HUES = ALL_ITEMS.map((n) => HUE[itemName(n)]);
 
 /** Each kind's block, lit and in shade, by its number; nothing for the kinds drawn another way (what carries, the lamp of a pylon, the depot). */

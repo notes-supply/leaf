@@ -127,8 +127,8 @@ test("the first four slots are belt, splitter, joiner and tunnel, and the keys 1
 });
 
 test("a tool unlocked later goes after the others: none moves but to let the four take the first slots", () => {
-  // Every goal in an order play could do them, and again with the projects of tier 1 the other way round.
-  const all = goalsBelow(9);
+  // Every goal of every tier, tier 9's too, in an order play could do them, and again with the projects of tier 1 the other way round.
+  const all = goalsBelow(10);
   const one = ["boiler", "crates", "culvert", "signs"].map(goal);
   const swapped = all.map((g) => (one.includes(g) ? (one[one.length - 1 - one.indexOf(g)] ?? g) : g));
   expect(swapped).not.toEqual(all);

@@ -153,8 +153,13 @@ function itemPrint(k: Item): ItemPrint {
   }
   // Each recipe's own machine and each mix's, unlocked or not, so that a card says what to research
   // next (creosote names the cracker before it is known); another kind that makes it too (an
-  // assembler, as a bench), once it is unlocked.
-  const own = new Set(makersOf(k).map((r) => r.by));
+  // assembler, as a bench), and one that makes it beside its own thing (slag, beside a blast
+  // furnace's steel), once it is unlocked.
+  const own = new Set(
+    makersOf(k)
+      .filter((r) => r.also !== k)
+      .map((r) => r.by),
+  );
   const makers = kindsMaking(k).filter((m) => own.has(m) || locked(w.open, { build: m }) === null);
   return {
     card: "item",

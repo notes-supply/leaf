@@ -13,6 +13,7 @@ import { TIER_5 } from "./tier5.ts";
 import { TIER_6 } from "./tier6.ts";
 import { TIER_7 } from "./tier7.ts";
 import { TIER_8 } from "./tier8.ts";
+import { TIER_9 } from "./tier9.ts";
 
 /** `whole`: a blueprint of the whole yard, kept and put back with Select (`whole.ts`). */
 export const TOOLS = ["paint", "select", "upgrade", "whole"] as const;
@@ -494,4 +495,6 @@ export const NODES: readonly NodeInfo[] = [
   ...TIER_7,
   ...TIER_8,
   ...LINE_NODES,
+  // Tier 9, the furnace (`tier9.ts`), after every node there was, so that no goal's number moves.
+  ...TIER_9,
 ];
