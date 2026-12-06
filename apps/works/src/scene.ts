@@ -1008,6 +1008,10 @@ const stillArt = new WeakMap<StillDrawn, Art>();
 /** A still's moment: none of the next tick, at its plain pace. */
 const STILL_MOMENT: Moment = { lead: 0, pace: 1 };
 
+/** What the screen remembers of a yard's pieces (the running yard's, a still's), for a test. */
+export const rememberedOf = (y: Yard): { readonly readAt: Float32Array } | undefined =>
+  y === drawn ? mem : stillMem.get(y);
+
 /** A frame for each still in or near the view, its land's corner where it lies in the page: drawn by the same layers as the running yard. */
 function stillFrames(f: Frame): Still[] {
   const out: Still[] = [];
