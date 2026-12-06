@@ -9,7 +9,7 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { mapShape, type Parcel, readMap } from "@sequoia-leaf/land";
 
 import { type CountryRegion, fetchPart, leafNet, openCountry } from "../country.ts";
-import { TownDrawing } from "./map.ts";
+import { TownDrawing } from "../map/draw.ts";
 import { CAPITAL, type Choice } from "./routes.ts";
 import { type SiteFacts, townFacts, type TownMap } from "./sites.ts";
 
@@ -75,8 +75,15 @@ function factsOf(country: CountryRegion, map: TownMap | null, sites: readonly Pa
 function townOf(country: CountryRegion, map: TownMap | null): Town {
   const { layout } = country.region;
   const sites = layout.homes(CAPITAL);
-  const roads = [...layout.roads, ...(layout.townPart(CAPITAL)?.lanes ?? [])];
-  const drawing = new TownDrawing({ sites, outline: (p) => layout.outline(p), roads, square: squareOf(country), map });
+  const lanes = [...layout.roads, ...(layout.townPart(CAPITAL)?.lanes ?? [])];
+  const drawing = new TownDrawing({
+    sites,
+    outline: (p) => layout.outline(p),
+    lanes,
+    square: squareOf(country),
+    map,
+    land: country.region.land,
+  });
   return { country, map, drawing, ...factsOf(country, map, sites) };
 }
 
