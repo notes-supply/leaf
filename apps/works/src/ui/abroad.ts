@@ -13,13 +13,16 @@
  */
 import { close as closeCards } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
+import { CORAL } from "@sequoia-leaf/kit/palette.ts";
 import { whole } from "@sequoia-leaf/kit/say.ts";
 import { faceFor, facesCame } from "@sequoia-leaf/kit/skin.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
 import { type Whose, whoseAt } from "../figure/claims.ts";
 import { callTrap, HOME_WALK, type Out, out, outHooks } from "../figure/out.ts";
+import { float } from "../fx.ts";
 import { toCountry } from "../origin.ts";
+import { yardSfx } from "../sound.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
 import { $, button, pic, shows } from "./parts.ts";
@@ -170,5 +173,10 @@ export function abroadBar(asks: AbroadAsks): () => void {
   });
   // Each frame you are out, so the trap's button says at once what it does now.
   outHooks.stepped = refresh;
+  // Stopping short of where a press sent you says so over your head.
+  outHooks.short = (at, words) => {
+    yardSfx.no();
+    float(at.x, at.y - 30, words, CORAL, 3);
+  };
   return refresh;
 }

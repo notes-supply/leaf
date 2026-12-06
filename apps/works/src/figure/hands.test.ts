@@ -51,6 +51,7 @@ import { setWayIn } from "../tunnel.ts";
 import { handPrint } from "../ui/dock.ts";
 import { KEYS_SHOWN } from "../ui/keys-shown.ts";
 import { doNow } from "../yard.ts";
+import { WALKS } from "./feel.ts";
 import { beyondReach, OUT_OF_REACH, reaches, reachPlots, reachRule } from "./reach.ts";
 import { leave, placeYou, walkTo, you } from "./you.ts";
 
@@ -61,7 +62,7 @@ Object.defineProperty(globalThis, "document", { value: { createElement: () => in
 const { following, holdView, inset, pan, setCamera, setZoom, zoom } = await import("../camera.ts");
 const { countryFrame } = await import("../countryside.ts");
 const { runAt } = await import("../origin.ts");
-const { fingerTap, initInput, letGo, stepInput } = await import("../input.ts");
+const { fingerTap, initInput, inputHooks, letGo, stepInput } = await import("../input.ts");
 
 useFakeLeaf();
 // Reach is off for now (`reach.ts`); these test the rule, so they switch it on.
@@ -570,6 +571,33 @@ describe("the walking keys", () => {
     key("keyup", "KeyD", "d");
     expect(S.cam.x).toBeGreaterThan(cam1);
     expect(you()).toBeNull();
+  });
+
+  test("hold still while a letter that must be read is up, by today's walk and the new one: the walking keys move you once it is put away", async () => {
+    await opened(everywhere());
+    canvasPage();
+    setTool(null);
+    for (const yards of [false, true]) {
+      WALKS.yards = yards;
+      const c = placeYou(mid(24, 21));
+      const letter = { up: true };
+      inputHooks.reading = () => letter.up;
+      try {
+        stepInput(1 / 60);
+        const x0 = c.x;
+        key("keydown", "KeyD", "d");
+        for (let k = 0; k < 30; k++) stepInput(1 / 60);
+        expect([yards, c.x, c.moving]).toEqual([yards, x0, false]);
+        letter.up = false;
+        for (let k = 0; k < 30; k++) stepInput(1 / 60);
+        key("keyup", "KeyD", "d");
+        expect(c.x - x0).toBeGreaterThan(20);
+      } finally {
+        inputHooks.reading = () => false;
+        WALKS.yards = false;
+        leave();
+      }
+    }
   });
 
   test("a drag lets go of you, a walk takes hold again, and Space brings the view back", async () => {

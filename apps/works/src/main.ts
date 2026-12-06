@@ -314,7 +314,7 @@ async function boot(): Promise<Page | null> {
     refreshAll();
   };
   const letter = letters(scope());
-  inputHooks.letter = () => letter.putAway();
+  Object.assign(inputHooks, { letter: () => letter.putAway(), reading: () => letter.reading() });
   // The yard's sheet goes to a place at once, so that a card can sit beside the piece there.
   viewHooks.look = (x, y): void => look(x, y, true);
   followCards(pan);

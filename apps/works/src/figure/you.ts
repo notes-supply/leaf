@@ -18,6 +18,7 @@ import { S, seenFrom } from "../state.ts";
 import { Character } from "./character.ts";
 import { dot, Dust, floorOf } from "./dust.ts";
 import { SHADE, WALKS } from "./feel.ts";
+import { notYou } from "./found.ts";
 import type { Ground } from "./reins.ts";
 import { Walker } from "./walker.ts";
 import { squaresOf } from "./way.ts";
@@ -218,7 +219,7 @@ export function stepYou(dt: number): boolean {
 }
 
 /** Lists a picture among what stands: its corner in the picture, how near it stands, and how much of it shows. */
-export type Put = (c: HTMLCanvasElement, x: number, y: number, z: number, a?: number) => void;
+export type Put = (c: HTMLCanvasElement, x: number, y: number, z: number, a?: number, k?: number) => void;
 
 /** The shade under a figure, as the town lays one under somebody standing: whole, or smaller while a hop has it off the ground. */
 const shades = new Map<boolean, HTMLCanvasElement>();
@@ -232,6 +233,7 @@ export function shadeOf(up: boolean): HTMLCanvasElement {
     g.fillRect(1 + lift, 0, 6 - lift * 2, 1);
     g.fillRect(1 + lift, 3, 6 - lift * 2, 1);
     c = made;
+    notYou.add(c);
     shades.set(up, c);
   }
   return c;
@@ -251,6 +253,7 @@ export function ringOf(r: number): HTMLCanvasElement {
       g.fillRect(Math.round(r + 1 + Math.cos(a) * r), Math.round(r + 1 + Math.sin(a) * r * 0.55), 1, 1);
     }
     c = made;
+    notYou.add(c);
     rings.set(r, c);
   }
   return c;

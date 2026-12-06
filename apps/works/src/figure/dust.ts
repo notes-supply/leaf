@@ -16,6 +16,7 @@ import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import type { YardGround } from "../ground-source.ts";
 import { type Raised, UNDERFOOT } from "./feel.ts";
+import { notYou } from "./found.ts";
 
 /** The most bits alive at once. */
 const BITS_MOST = 160;
@@ -61,6 +62,7 @@ export function dot(colour: string, size: number): HTMLCanvasElement {
     made.g.fillStyle = colour;
     made.g.fillRect(0, 0, size, size);
     c = made.c;
+    notYou.add(c);
     dots.set(key, c);
   }
   return c;
