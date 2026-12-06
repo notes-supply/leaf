@@ -22,7 +22,7 @@ export interface TownPlan {
   readonly lanes: readonly Line[];
   readonly square: Omit<Square, "name" | "capital">;
   readonly map: TownMap | null;
-  readonly land: Land;
+  readonly land: Pick<Land, "at" | "chunk">;
   readonly props: readonly Prop[];
 }
 
@@ -76,6 +76,8 @@ export class TownDrawing {
       props: () => plan.props,
       townMap: plan.map,
       regionMap: null,
+      // The chooser draws its town's sites at every step it has, as far out as it goes.
+      sitesFrom: 0,
     });
   }
 
@@ -118,8 +120,9 @@ export class TownDrawing {
     );
   }
 
-  /** The site at a tile, or the nearest whose box is within `reach` tiles of it: a finger is wider than a site far out. */
-  siteAt(x: number, y: number, reach: number): number | null {
+  /** The site at a tile, or the nearest whose box is within `reach` tiles of it, at `s` pixels a tile: none where sites are not drawn. */
+  siteAt(x: number, y: number, reach: number, s: number): number | null {
+    if (!this.map.showsSites(s)) return null;
     let best: number | null = null;
     let bestD = reach;
     for (const p of this.#sites) {

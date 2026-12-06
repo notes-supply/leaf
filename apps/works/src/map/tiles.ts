@@ -147,7 +147,7 @@ export class LandTiles {
       finished = b.done || finished;
       if (now() >= until) break;
     }
-    this.#forget(box);
+    this.#forget(k, box);
     return finished;
   }
 
@@ -162,13 +162,16 @@ export class LandTiles {
     }
   }
 
-  /** The blocks furthest from a box go once too many pixels are kept. */
-  #forget(box: Bounds): void {
+  /** Once too many pixels are kept, the blocks furthest from a box go: never one the box needs at `k` pixels a tile, the budget being over and above what it needs. */
+  #forget(k: number, box: Bounds): void {
     if (this.#pixels <= KEPT_PIXELS) return;
     const [mx, my] = [(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2];
     const far = (b: Block): number => Math.hypot(b.x0 - mx, b.y0 - my);
+    const needed = (b: Block): boolean =>
+      b.k === k && !(box.x1 < b.x0 || box.x0 >= b.x0 + TILE_BLOCK || box.y1 < b.y0 || box.y0 >= b.y0 + TILE_BLOCK);
     for (const [key, b] of [...this.#blocks].toSorted((a, z) => far(z[1]) - far(a[1]))) {
       if (this.#pixels <= KEPT_PIXELS * 0.8) break;
+      if (needed(b)) continue;
       this.#blocks.delete(key);
       this.#pixels -= (TILE_BLOCK * b.k) ** 2;
     }

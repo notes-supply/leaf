@@ -45,7 +45,7 @@ export class CountryFar {
   readonly #towns: ReadonlyMap<number, string>;
   #drawing: MapDrawing | null = null;
   #asked = false;
-  #names: ReadonlyMap<number, string> = new Map();
+  #names: CapitalNames | null = null;
   /** Who holds which site in the open towns (`heldBy`): a claim with no name known is still held. */
   #held: ReadonlyMap<number, string | null> = new Map();
   #askedAt = -Infinity;
@@ -104,8 +104,10 @@ export class CountryFar {
       townMap,
       regionMap: regionTexels === null ? null : { texels: regionTexels, shape: mapShape("region", capital) },
     });
-    if (townMap !== null && layout.townPartKnown(0) !== undefined)
-      this.#names = siteNames(layout.homes(0), capital, townMap);
+    // Made once the capital's part is there: now, or whenever it comes.
+    this.#names = new CapitalNames(() =>
+      townMap !== null && layout.townPartKnown(0) !== undefined ? siteNames(layout.homes(0), capital, townMap) : null,
+    );
     this.#version++;
   }
 
@@ -151,7 +153,7 @@ export class CountryFar {
       holder: (p: Parcel) => this.#held.get(p.n) ?? null,
       picked: null,
     };
-    const name = (p: Parcel): string | undefined => this.#names.get(p.n);
+    const name = (p: Parcel): string | undefined => this.#names?.now.get(p.n);
     const whose = (p: Parcel): string | null => (this.#look(p) === "yours" ? null : (this.#held.get(p.n) ?? null));
     return {
       px,
@@ -212,6 +214,23 @@ export class CountryFar {
     this.#ahead.wipe();
   }
 }
+
+/** The capital's sites' names (`siteNames`), made the first time they are asked for once what they need is there (`make` gives null until then). */
+export class CapitalNames {
+  readonly #make: () => ReadonlyMap<number, string> | null;
+  #names: ReadonlyMap<number, string> | null = null;
+
+  constructor(make: () => ReadonlyMap<number, string> | null) {
+    this.#make = make;
+  }
+
+  /** The names as they are: none until they can be made. */
+  get now(): ReadonlyMap<number, string> {
+    this.#names ??= this.#make();
+    return this.#names ?? NO_NAMES;
+  }
+}
+const NO_NAMES: ReadonlyMap<number, string> = new Map();
 
 /** How a site is marked far out: yours (its box is your site's), somebody's (held, `heldBy`), or free. */
 export function siteLook(

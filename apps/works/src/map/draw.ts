@@ -64,8 +64,10 @@ export interface Square {
 
 /** What the map is drawn from: the land, the sites (by the box asked for) and their outlines, the roads and lanes, the towns' squares, and the far maps Leaf keeps. */
 export interface MapPlan {
-  readonly land: Land;
+  readonly land: Pick<Land, "at" | "chunk">;
   readonly outline: (p: Parcel) => Outline;
+  /** The furthest out, in screen pixels a tile, the sites are drawn and pressed (`SITES_FROM` unless said). */
+  readonly sitesFrom?: number;
   readonly sitesIn: (box: Bounds) => readonly Parcel[];
   readonly lines: () => readonly Line[];
   readonly squares: () => readonly Square[];
@@ -98,7 +100,7 @@ const BEYOND = cssOf(dusk(GREEN[0]));
 /** The most pixels a texel a far map is drawn at with its edges dithered: past it, it is the land's own tiles that show. */
 const DITHERED_MOST = 16;
 
-/** The furthest out sites are drawn, in screen pixels a tile: a town's rungs; further out the country is its towns and roads. */
+/** The furthest out the country's map draws sites, in screen pixels a tile: a town's rungs; further out the country is its towns and roads. */
 export const SITES_FROM = 1 / 4;
 
 /** A house's picture by its roof: clay, slate, thatch. */
@@ -140,6 +142,11 @@ export class MapDrawing {
   /** Whether the land's own tiles are drawn at a scale: 2 screen pixels a tile and nearer. */
   static near(s: number): boolean {
     return s >= 2;
+  }
+
+  /** Whether sites are drawn at a scale, and so whether a press there finds one: the one rule for both. */
+  showsSites(s: number): boolean {
+    return s >= (this.plan.sitesFrom ?? SITES_FROM);
   }
 
   /** The land changed in a box of tiles (a town's lanes came): what was made of it is made again. */
@@ -188,7 +195,7 @@ export class MapDrawing {
     const box = tilesOf(sc);
     this.#ground(g, sc, box);
     if (!MapDrawing.near(sc.s)) this.#lines(g, sc, box);
-    if (sc.s >= SITES_FROM) this.#sites(g, sc, box, m);
+    if (this.showsSites(sc.s)) this.#sites(g, sc, box, m);
     this.#standing(g, sc);
   }
 
@@ -286,7 +293,7 @@ export class MapDrawing {
       const below = MapDrawing.near(sc.s) ? Math.round(q.h * sc.s) + 6 * sc.s : 4 * this.lineWidth;
       out.push({ x: at.x, y: at.y + below + room / 2, text: q.name, gold: true, rank: 0 });
     }
-    if (sc.s < SITES_FROM) return out;
+    if (!this.showsSites(sc.s)) return out;
     for (const p of this.plan.sitesIn(tilesOf(sc))) {
       const text = name(p);
       if (text === undefined || Math.min(p.w, p.h) * sc.s < room) continue;

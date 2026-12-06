@@ -392,7 +392,7 @@ export class Chooser {
     const town = this.#town;
     if (town === null) return;
     const at = tileAt(this.#view, sx, sy);
-    const site = town.drawing.siteAt(at.x, at.y, (FINGER * dpr()) / perTile(this.#view));
+    const site = town.drawing.siteAt(at.x, at.y, (FINGER * dpr()) / perTile(this.#view), perTile(this.#view));
     this.#do({ do: "pick", site });
   }
 
