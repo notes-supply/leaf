@@ -305,6 +305,16 @@ plan (`openCountry`). Any other yard opens alone. Open:
   yard is (`siteSolids`, `figure/gate.ts`): its pieces and water to you, its fence and all its inside to
   the trap. Whose site you are on is told by the site's outline (`siteAt`), as boxes lie over each
   other. Walking into one is a still for now: the yard you stand in running is to come.
+- **Walking into a neighbour's yard** (`stills/watched.ts`, `following.ts`). Inside a neighbour's
+  fence (on a plot their yard owns), Leaf's watch moves from your own yard's room to theirs
+  (`moveWatch`; one watch at a time), once your own yard has nothing sent and unanswered. As Leaf
+  says it watches theirs, their yard is asked for afresh (`Stills.again`), and their running copy is
+  moved on by Leaf's word (`Watched.source`: each command at its tick, `hold` behind Leaf's clock,
+  Leaf's check at each answer, as a visit follows a yard; the follow model is one, `following.ts`),
+  read afresh again whenever it is no longer Leaf's. While it is watched, the minute's still does not
+  replace it. The bar says "Visiting Quillon's yard". Step out and the watch returns to your own
+  room, which reads your own yard again (`watchEars`). Until #457's yard rooms land, the watch is of
+  the neighbour's visit room.
 - **Free sites' lands** (`stills/free.ts`, `stills/bare.ts`). Every home or outpost site nobody holds
   within 96 tiles of the view, the nearest 12, is laid with its natural land (`docs/COUNTRY.md` 6):
   its town's list asked once a minute at most (`GET /v1/game/country/towns/<town>/lands`), its record

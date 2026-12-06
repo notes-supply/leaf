@@ -18,6 +18,7 @@ import { S, toPage } from "../src/state.ts";
 import { freesShown, stillsShown } from "../src/stills/drawn.ts";
 import { freeSites } from "../src/stills/free.ts";
 import { running } from "../src/stills/run.ts";
+import { walkedIn } from "../src/stills/watched.ts";
 
 /** The view's scale, where you are and how you go; null on a yard alone. */
 function where(): Record<string, unknown> | null {
@@ -178,6 +179,8 @@ export const outHandles = {
       trunks: d.art.trunks.length,
       under: d.art.under.reduce((n, u) => n + u.x.length, 0),
     })),
+  /** The neighbour's yard you walked into (`stills/watched.ts`): its site, and whether Leaf watches its room; null for none. */
+  walkedIn: () => walkedIn.now && { site: walkedIn.now.site, heard: walkedIn.now.heard },
   /** How many neighbours' yards run at once (`stills/run.ts`): set, and said. */
   runMost: (n?: number): number => {
     if (n !== undefined) running.most = n;
