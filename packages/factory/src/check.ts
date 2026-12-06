@@ -29,6 +29,7 @@ import { mixLaunches } from "./launches.ts";
 import { counting } from "./orders.ts";
 import { yardAt } from "./outposts.ts";
 import { waysOn } from "./pieces.ts";
+import { mixRoutes } from "./routes.ts";
 import { BLUEPRINTS_BEFORE, ITEM_COUNT, NODE_COUNT, NONE, SPAN_MOST } from "./tables.ts";
 import { type Counts, holderOf, type Holders, PIECE_PARTS, tunnelOf, type Tunnels, type Yard } from "./yard.ts";
 
@@ -287,6 +288,7 @@ export function check(y: Yard): number {
     mixSmog(o, mix);
     mixPieces(o, mix);
   }
+  mixRoutes(y, mix);
   return h >>> 0;
 }
 

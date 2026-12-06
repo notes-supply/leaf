@@ -67,4 +67,72 @@ describe("a state of four large yards", () => {
       alone.slice(1).map((y) => y.kind.filter((k) => k !== F.NONE).length),
     );
   }, 120_000);
+
+  test("with twelve routes and 240 carts between them ticks in about the same time, and is kept and stilled small", () => {
+    const plain = together();
+    const routed = withRoutes(together());
+    const [without = 0, withThem = 0] = tickMs([plain, routed]);
+    const kept = F.encode(routed);
+    const still = JSON.stringify(F.FACTORY.still?.(routed) ?? null);
+    console.log(
+      `twelve routes: a tick ${withThem.toFixed(3)} ms against ${without.toFixed(3)} ms without; ` +
+        `kept ${kept.length} B (${gz(kept)} B gzipped) against ${F.encode(plain).length} B; still ${still.length} B (${gz(still)} B gzipped)`,
+    );
+    expect(routed.routes.length).toBe(12);
+    // Leaf's budget: the median tick under 2 ms, the kept text under 56 KB.
+    expect(withThem).toBeLessThan(2);
+    expect(kept.length).toBeLessThan(56 * 1024);
+  }, 120_000);
 });
+
+/** A text's size gzipped. */
+const gz = (t: string): number => Bun.gzipSync(new TextEncoder().encode(t)).length;
+
+/** Free tiles of a yard's owned plots, nothing on or under them, three apart. */
+const freeTiles = (y: F.Yard): number[] =>
+  Array.from(y.kind.keys()).filter((i) => {
+    const [x, z] = [i % y.land.w, Math.floor(i / y.land.w)];
+    const plot = y.land.plot[i] ?? F.NONE;
+    return (
+      x % 3 === 0 &&
+      z % 3 === 0 &&
+      y.kind[i] === F.NONE &&
+      y.land.deposit[i] === F.NONE &&
+      y.land.water[i] === 0 &&
+      y.plots.some((p) => p === plot)
+    );
+  });
+
+/** A home and three outposts joined by twelve routes, four from each outpost home, each with 20 carts and a cartload waiting. */
+function withRoutes(home: F.Yard): F.Yard {
+  home.done = [...new Set([...home.done, ...F.create({ tier: 5 }).done])];
+  F.reopen(home);
+  const at = freeTiles(home);
+  home.outposts.forEach((o, k) => {
+    const theirs = freeTiles(o);
+    for (let r = 0; r < 4; r++) {
+      const [load, drop] = [theirs[r] ?? 0, at[k * 4 + r] ?? 0];
+      const site = o.site;
+      const [lx, lz, dx, dz] = [
+        load % o.land.w,
+        Math.floor(load / o.land.w),
+        drop % home.land.w,
+        Math.floor(drop / home.land.w),
+      ];
+      for (const c of [
+        { do: "build", kind: "loading", x: lx, y: lz, dir: 0, site },
+        { do: "build", kind: "cartdock", x: dx, y: dz, dir: 0 },
+      ]) {
+        const command = F.readCommand({ ...c, tick: home.tick });
+        if (command === null || "refused" in F.play(home, command)) throw new Error("a dock is refused");
+      }
+      const why = F.joinDocks(home, { from: site, load, to: null, drop }, 9_000 + 10_000 * r);
+      if (why !== null) throw new Error(why);
+    }
+  });
+  for (const r of home.routes) {
+    r.carts = 20;
+    while (F.ringSize(r, F.WAITING) < F.CART_HOLDS) F.push(r, F.WAITING, F.item("plank"));
+  }
+  return home;
+}

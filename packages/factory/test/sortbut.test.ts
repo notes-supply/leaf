@@ -359,6 +359,6 @@ describe("the version a yard keeping it is kept as", () => {
     expect(newerThan(text, F.BOARD_BACK)).toBe(true);
     expect(newerThan(text, F.SORT_BUT)).toBe(false);
     expect(F.keptLater(text, y.land)).toBe(false);
-    expect(F.keptLater(JSON.stringify({ ...JSON.parse(text), v: F.OUTPOSTS + 1 }), y.land)).toBe(true);
+    expect(F.keptLater(JSON.stringify({ ...JSON.parse(text), v: F.ROUTES + 1 }), y.land)).toBe(true);
   });
 });

@@ -41,6 +41,20 @@ export const OutpostChoices = Schema.Struct({
   refused: Schema.NullOr(Schema.Struct({ code: Schema.String, message: Schema.String })),
 });
 
+/** A tile of a yard, as a route's docks are named. */
+const Tile = Schema.Struct({ x: Schema.Int, y: Schema.Int });
+/** A route asked for: a loading dock in one of the player's yards and a cart dock in another, each yard by its site (null: the home). */
+export const RouteBody = Schema.Struct({
+  from: Schema.NullOr(Schema.Number),
+  load: Tile,
+  to: Schema.NullOr(Schema.Number),
+  drop: Tile,
+});
+/** A route joined: its place among the player's routes, its length in road tiles, and the yard's `rev`. */
+export const RouteJoined = Schema.Struct({ route: Schema.Int, length: Schema.Int, rev: Schema.Int });
+/** A cart bought: the route's carts now, and the yard's `rev`. */
+export const CartBought = Schema.Struct({ carts: Schema.Int, rev: Schema.Int });
+
 /** An outpost given up: the yard's `rev` after it. */
 export const OutpostGiven = Schema.Struct({ rev: Schema.Int });
 

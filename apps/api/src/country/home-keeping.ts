@@ -21,7 +21,7 @@ import type { Ledger } from "../ledger/store.ts";
 import type { CountryRoom } from "../live/country.ts";
 import type { Watchers } from "../live/watchers.ts";
 import type { Coins } from "../play/coins.ts";
-import { GAMES, type Held } from "../play/games.ts";
+import { ctxOf, GAMES, type Held, NOTHING_GIVEN } from "../play/games.ts";
 import type { keptPieces } from "../play/kept.ts";
 import { landId, type LandRecords } from "../play/lands.ts";
 import type { Playing } from "../play/service.ts";
@@ -47,7 +47,8 @@ export type Refusal = {
     | "no_such_site"
     | "not_offered"
     | "bought_land"
-    | "moved_lately";
+    | "moved_lately"
+    | "no_road";
   readonly message: string;
 };
 
@@ -121,10 +122,10 @@ export const heldOf = (deps: Deps, kept: string, postcard: string | null, id: st
  * its own it stands on), or for a player with none a new one made there with Leaf's dice, as any
  * first state is; none where it cannot be placed (the site was asked whether it holds it).
  */
-const yardOnLand = (deps: Deps, yard: Yard | null, land: Land, now: number) =>
+const yardOnLand = (deps: Deps, yard: Yard | null, land: Land, now: number, lengths: readonly number[]) =>
   Effect.gen(function* () {
     if (yard !== null) {
-      const did = placeOn(yard, land);
+      const did = placeOn(yard, land, lengths);
       return "refused" in did ? Option.none<Yard>() : Option.some(did.yard);
     }
     const made = create({ land, seed: yield* deps.random.intBetween(0, 0xffffffff) });
@@ -178,7 +179,8 @@ const claimRefusal = (why: ClaimRefused["why"]): Refusal =>
 
 /**
  * A home on a site, kept (`keepAll`): the yard placed on the site's land, or a new one there; moved
- * from `from`, the player's home, if they have one. After it, the yard's watchers are told it
+ * from `from`, the player's home, if they have one, its cart routes' ends at home moved with it, each
+ * of the length given (`lengths`, `route-keeping.ts`'s `lengthsFor`). After it, the yard's watchers are told it
  * changed. A claim refused comes back as the page's refusal; `Lost` where the yard was written
  * meanwhile, for the take to be tried again.
  */
@@ -188,6 +190,7 @@ export function keepHome(
   read: Read,
   made: { readonly box: SiteBox; readonly text: string; readonly landNs: bigint },
   from: Claim | null,
+  lengths: readonly number[] = [],
 ) {
   return Effect.gen(function* (): Effect.fn.Return<Taking, Lost> {
     const { box, text } = made;
@@ -196,7 +199,7 @@ export function keepHome(
     const id = landId(text);
     const land = landFromRecord(text, id);
     if (land === null) return yield* Effect.die(new Error(`The land of site ${box.site} does not read back`));
-    const placed = yield* yardOnLand(deps, read.yard, land, now);
+    const placed = yield* yardOnLand(deps, read.yard, land, now, lengths);
     if (Option.isNone(placed)) return refused("does_not_hold", "Your yard does not fit on that site");
     const kept = FACTORY.encode(placed.value);
     const played = GAMES.works;
@@ -227,6 +230,22 @@ export function keepHome(
     return { is: "taken", claim, rev: done.success.rev };
   });
 }
+
+/**
+ * The player's yard as Leaf changes it outside the play service's commands (a home taken or moved, an
+ * outpost taken or given up, a route joined, a cart bought): brought to now first, as a command's yard
+ * is, so a change never reaches back through the time gone (a cart bought after a night away carries
+ * nothing in the night). It is run on here from where it was kept, under what it was, as the play
+ * service runs a yard on before a command (`Game.advance`), and kept with the change in its one
+ * transaction, over the `rev` read. A yard that stands still is brought to now at once.
+ */
+export const yardNow = (deps: Deps, playing: Playing) =>
+  Effect.gen(function* (): Effect.fn.Return<Read | Unreadable> {
+    const read = yield* yardOf(deps, playing.playerId);
+    if ("is" in read || read.yard === null) return read;
+    FACTORY.advance(read.yard, ctxOf(playing, yield* Clock.currentTimeMillis, 0, 0, NOTHING_GIVEN));
+    return read;
+  });
 
 /** The player's yard as stored, read on the land record it names (`LandRecords`): none yet, the yard, or one that does not read. */
 export const yardOf = (deps: Deps, player: PlayerId) =>

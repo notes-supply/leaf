@@ -71,6 +71,18 @@ every page, and a new version is new names. The chooser of a home shows them (`a
 Leaf's marks and claims do not say them yet. On the seed's capital: 425 home sites and 439 larger
 sites, every name two words and unique in its group, about 70 ms a group in Bun.
 
+## A route's length
+
+`routeLength(plan, from, to)` (`src/routes.ts`) is a cart route's length in tiles between two sites a
+home or an outpost stands on, for a plan whose sites' parts and their towns' are added. Where each
+meets the lanes and roads (`meeting`): a home site at its gate, by its town's lanes from the square
+(`gateWay`); a second-kind site, which has no gate, at its middle, where its claim stands, by the
+nearest point of the nearest town's lanes and roads (`networkWay`; `townOfSite` says which town).
+In one town, along the two ways from where they part; between towns, the way to the first town's
+square, the shortest chain of the base's roads to the other town, and the way out to the second
+site, rounded up. None where a site, its town's ways or a road between the towns is not known. Leaf works it out once, as a
+route is made, and keeps it in the player's state, so the Works' rules never read the plan.
+
 ## A site's land
 
 `siteLand(region, site, rule)` gives the parts the factory makes a land from (`LandParts`; `landOf`

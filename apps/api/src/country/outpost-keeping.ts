@@ -41,6 +41,7 @@ import {
   type Shut,
   type Unreadable,
   writingOf,
+  yardNow,
   yardOf,
 } from "./home-keeping.ts";
 import type { SiteBox } from "./site-work.ts";
@@ -85,26 +86,27 @@ const TRIES = 3;
 /** A claim its table would not keep, which undoes the transaction: its site somebody's. */
 class ClaimRefused extends Data.TaggedError("ClaimRefused") {}
 /** The balance the price was weighed against moved meanwhile, which undoes the transaction. */
-class Moved extends Data.TaggedError("Moved") {}
+export class Moved extends Data.TaggedError("Moved") {}
 
 /** The player's balance, as the price is weighed against it. */
-const purseOf = (deps: Deps, player: PlayerId) => Effect.map(deps.coins.balance(player), (balance) => ({ balance }));
+export const purseOf = (deps: Deps, player: PlayerId) =>
+  Effect.map(deps.coins.balance(player), (balance) => ({ balance }));
 /** The Coins a yard may spend on an outpost: the purse's and the till's whole Coins. */
-const spendable = (y: Yard, balance: number): number => balance + Math.floor(y.till / MILLI);
+export const spendable = (y: Yard, balance: number): number => balance + Math.floor(y.till / MILLI);
 
 /** Writes a state kept by a take or a give-up, after `first` (the claim's change) in its one transaction. */
-const keptWith = (deps: Deps, keeping: Writing, first: Effect.Effect<void, ClaimRefused | Moved>) =>
+export const keptWith = <E>(deps: Deps, keeping: Writing, first: Effect.Effect<void, E>) =>
   deps.sql.withTransaction(Effect.andThen(first, writer(deps)(keeping))).pipe(Effect.catchTag("SqlError", Effect.die));
 
 /** What taking and giving up outposts work through: the country's sites, Leaf's services, and the marks' refresh. */
-interface Keeping {
+export interface Keeping {
   readonly sites: Sites;
   readonly deps: Deps;
   readonly markSoon: Effect.Effect<void>;
 }
 
 /** Told after a change: the yard's watchers, and the marks soon. */
-const told = (cx: Keeping, player: PlayerId, rev: number) =>
+export const told = (cx: Keeping, player: PlayerId, rev: number) =>
   Effect.andThen(
     Effect.sync(() => {
       const room = visitRoom(GAMES.works.id, player);
@@ -159,7 +161,7 @@ const keepOutpost = (cx: Keeping, playing: Playing, read: Read & { readonly yard
 const takeOnce = (cx: Keeping, playing: Playing, site: number) =>
   Effect.gen(function* (): Effect.fn.Return<OutpostTaking, Lost> {
     const player = playing.playerId;
-    const read = yield* yardOf(cx.deps, player);
+    const read = yield* yardNow(cx.deps, playing);
     if ("is" in read) return read;
     const home = yield* cx.deps.claims.homeOf(player);
     if (read.yard === null || Option.isNone(home)) return no("no_home", "Take a home before an outpost");
@@ -184,7 +186,7 @@ const takeOnce = (cx: Keeping, playing: Playing, site: number) =>
 const giveUpOnce = (cx: Keeping, playing: Playing, site: number) =>
   Effect.gen(function* (): Effect.fn.Return<GivingUp, Lost> {
     const player = playing.playerId;
-    const read = yield* yardOf(cx.deps, player);
+    const read = yield* yardNow(cx.deps, playing);
     if ("is" in read) return read;
     const held = yield* cx.deps.claims.ofSite(site);
     const mine = Option.isSome(held) && held.value.playerId === player && held.value.kind === "outpost";
@@ -203,7 +205,7 @@ const giveUpOnce = (cx: Keeping, playing: Playing, site: number) =>
   });
 
 /** Tried again while the yard is written under it, then answered `changed`. */
-const retried = <A>(once: Effect.Effect<A, Lost>, changed: A) =>
+export const retried = <A>(once: Effect.Effect<A, Lost>, changed: A) =>
   once.pipe(
     Effect.retry({ while: (e) => e instanceof Lost, schedule: Schedule.recurs(TRIES - 1) }),
     Effect.catchTag("Lost", () => Effect.succeed(changed)),

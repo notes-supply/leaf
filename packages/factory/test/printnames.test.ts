@@ -396,8 +396,8 @@ describe("a yard keeping names", () => {
     expect(newerThan(text, F.SORT_BUT)).toBe(true);
     expect(newerThan(text, F.BLUEPRINT_NAMES)).toBe(false);
     expect(F.keptLater(text, y.land)).toBe(false);
-    expect(F.keptLater(JSON.stringify({ ...JSON.parse(text), v: F.OUTPOSTS + 1 }), y.land)).toBe(true);
-    expect(F.decode(JSON.stringify({ ...JSON.parse(text), v: F.OUTPOSTS + 1 }), y.land)).toBeNull();
+    expect(F.keptLater(JSON.stringify({ ...JSON.parse(text), v: F.ROUTES + 1 }), y.land)).toBe(true);
+    expect(F.decode(JSON.stringify({ ...JSON.parse(text), v: F.ROUTES + 1 }), y.land)).toBeNull();
   });
 });
 
