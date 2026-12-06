@@ -40,7 +40,7 @@ import { countryFar } from "../src/map/country.ts";
 import { landWorkersMost } from "../src/map/pool.ts";
 import { cardHolds, picture, settle } from "../src/picture.ts";
 import { buyLand } from "../src/plots.ts";
-import { lap, spent } from "../src/scene.ts";
+import { lap, spent } from "../src/spent.ts";
 import { builds, eyeX, eyeY, gradeInHand, S, type Tool, toPage } from "../src/state.ts";
 import {
   aimAt,
@@ -508,7 +508,11 @@ export function installHandles(p: Page): void {
   };
 }
 
-/** One frame as the screen showed it: when (ms), how long since the last, its work by part, the picture's size, the view's scale and rung, and the floor's chunks still to paint. */
+/**
+ * One frame of the page's own: when it began (ms), its length (to the next frame's beginning: the wait
+ * its work caused), its work by part, and as it was drawn the picture's size, the view's scale and rung,
+ * and the floor's chunks still to paint.
+ */
 export interface FrameRow {
   readonly t: number;
   readonly dt: number;
@@ -520,40 +524,54 @@ export interface FrameRow {
 }
 
 /**
- * The page's frames for `ms` milliseconds, each read just after the page's own (a frame's callbacks run
- * in the order asked, and the page asks for its next before this does): its work is what `spent`
- * gained since the last read.
+ * The page's frames for `ms` milliseconds, as the page logs them itself (`spent.frames`, `scene.ts`):
+ * each frame's own work beside the wait that work caused, whatever order the browser runs a frame's
+ * callbacks in. What was drawn (the picture, the scale, the floor) is read once a screen's frame and
+ * given to the page's last frame begun by then.
  */
 function recordFrames(ms: number): Promise<FrameRow[]> {
-  const was = spent.on;
-  spent.on = true;
-  const rows: FrameRow[] = [];
-  const seen = { t: performance.now(), parts: { ...spent.ms } };
-  const end = seen.t + ms;
+  const [was, wasFrames] = [spent.on, spent.frames];
+  const frames: { at: number; parts: Record<string, number> }[] = [];
+  Object.assign(spent, { on: true, frames });
+  const drawn: {
+    at: number;
+    picture: readonly [number, number];
+    z: number;
+    rung: string | null;
+    waiting: number | null;
+  }[] = [];
+  const end = performance.now() + ms;
   return new Promise((done) => {
-    const frame = (t: number): void => {
-      const parts: Record<string, number> = {};
-      for (const [part, sum] of Object.entries(spent.ms)) {
-        const d = sum - (seen.parts[part] ?? 0);
-        if (d > 0) parts[part] = Math.round(d * 100) / 100;
-      }
+    const sample = (t: number): void => {
       const c = picture.canvas;
-      rows.push({
-        t,
-        dt: t - seen.t,
-        parts,
+      drawn.push({
+        at: performance.now(),
         picture: [c.width, c.height],
         z: S.view.z,
         rung: rungNow(),
         waiting: floorWaiting(),
       });
-      Object.assign(seen, { t, parts: { ...spent.ms } });
-      if (t < end) requestAnimationFrame(frame);
-      else {
-        spent.on = was;
-        done(rows);
+      if (t < end) {
+        requestAnimationFrame(sample);
+        return;
       }
+      Object.assign(spent, { on: was, frames: wasFrames });
+      const rows = frames.slice(0, -1).map((f, k): FrameRow => {
+        const next = frames[k + 1]?.at ?? f.at;
+        const seen = drawn.findLast((d) => d.at <= next) ?? drawn[0];
+        const parts = Object.fromEntries(Object.entries(f.parts).map(([part, v]) => [part, Math.round(v * 100) / 100]));
+        return {
+          t: f.at,
+          dt: next - f.at,
+          parts,
+          picture: seen?.picture ?? [0, 0],
+          z: seen?.z ?? 0,
+          rung: seen?.rung ?? null,
+          waiting: seen?.waiting ?? null,
+        };
+      });
+      done(rows);
     };
-    requestAnimationFrame(frame);
+    requestAnimationFrame(sample);
   });
 }

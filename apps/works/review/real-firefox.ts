@@ -11,19 +11,23 @@
  * - **The browser.** A sway of its own with wlroots' headless backend draws on the machine's graphics
  *   card (`RENDER`, a render node: `/dev/dri/renderD128` unless given), nothing on the desktop's screens,
  *   at `WxH` (2560x1440 unless given). In it a Firefox with a profile of its own (`MOZ_HEADLESS` unset,
- *   in kiosk mode, a CSS pixel to a screen pixel), driven over WebDriver BiDi. Both go when it ends.
+ *   in kiosk mode, a CSS pixel to a screen pixel), driven over WebDriver BiDi in a tab of its own,
+ *   which has the window's focus: a page without it rests at 20 frames a second (`pace.ts`), and the
+ *   rig refuses to record one. Both go when it ends, however it ends: a command unanswered in its
+ *   time, a Firefox that dies, or an interrupt.
  * - **The scenes.**
  *   - `stand`: you stand among the capital's home sites.
  *   - `drive-home`: you stand there, call the trap, get up and press Home: Guild Town's gate with no yard
  *     here. The recording starts as Home is pressed.
  *   The home site is the one nearest the capital's square (`worksOut.sitesNear`).
- * - **What it gives.** The frames for `seconds` (2 unless given), each its length, its work by part
- *   (`works.record`), the picture's size, the view's scale and the floor's chunks still to paint, in
+ * - **What it gives.** The page's own frames for `seconds` (2 unless given), each its length (to the
+ *   next frame: the wait its work caused) beside its work by part (`works.record`), the picture's size,
+ *   the view's scale and the floor's chunks still to paint, in
  *   `<out-dir>/frames.json`. A screenshot at the end, `<out-dir>/end.png`. A table of the long frames
  *   (over 20 ms) and the frame times' spread, printed.
  */
 /* oxlint-disable no-await-in-loop -- the browser starts, and its readiness is waited on, one step at a time */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -39,20 +43,35 @@ const seconds = Number(secondsText);
 const out = outDir === "" ? mkdtempSync(join(tmpdir(), "real-firefox-")) : outDir;
 mkdirSync(out, { recursive: true });
 
-/** A WebDriver BiDi connection: commands by id, answered in turn. */
+/** The longest any command is waited on, in milliseconds, unless it says longer. */
+const COMMAND_MS = 30_000;
+
+/**
+ * A WebDriver BiDi connection: commands by id, answered in turn. A command not answered within its
+ * bound is refused, and every outstanding command is refused once the connection closes (a Firefox
+ * that died): nothing waits for ever.
+ */
 class Bidi {
   readonly #ws: WebSocket;
   #id = 0;
-  readonly #waiting = new Map<number, (m: Record<string, unknown>) => void>();
+  #closed: string | null = null;
+  readonly #waiting = new Map<number, { ok: (m: Record<string, unknown>) => void; bad: (e: Error) => void }>();
   private constructor(ws: WebSocket) {
     this.#ws = ws;
     ws.addEventListener("message", (e) => {
       const m: unknown = JSON.parse(String(e.data));
       if (typeof m !== "object" || m === null || !("id" in m) || typeof m.id !== "number") return;
       const answer: Record<string, unknown> = { ...m };
-      this.#waiting.get(m.id)?.(answer);
+      this.#waiting.get(m.id)?.ok(answer);
       this.#waiting.delete(m.id);
     });
+    const refuse = (why: string): void => {
+      this.#closed ??= why;
+      for (const asked of this.#waiting.values()) asked.bad(new Error(`Firefox's connection ${why}`));
+      this.#waiting.clear();
+    };
+    ws.addEventListener("close", () => refuse("closed"));
+    ws.addEventListener("error", () => refuse("failed"));
   }
   static open(url: string): Promise<Bidi> {
     return new Promise((ok, bad) => {
@@ -61,16 +80,50 @@ class Bidi {
       ws.addEventListener("error", () => bad(new Error(`no BiDi at ${url}`)));
     });
   }
-  send(method: string, params: object): Promise<Record<string, unknown>> {
+  send(method: string, params: object, ms = COMMAND_MS): Promise<Record<string, unknown>> {
+    if (this.#closed !== null) return Promise.reject(new Error(`${method}: Firefox's connection ${this.#closed}`));
     const id = ++this.#id;
     return new Promise((ok, bad) => {
-      this.#waiting.set(id, (m) => (m.type === "error" ? bad(new Error(`${method}: ${String(m.message)}`)) : ok(m)));
+      const timer = setTimeout(() => {
+        this.#waiting.delete(id);
+        bad(new Error(`${method}: no answer in ${ms} ms`));
+      }, ms);
+      this.#waiting.set(id, {
+        ok: (m) => {
+          clearTimeout(timer);
+          if (m.type === "error") bad(new Error(`${method}: ${String(m.message)}`));
+          else ok(m);
+        },
+        bad: (e) => {
+          clearTimeout(timer);
+          bad(e);
+        },
+      });
       this.#ws.send(JSON.stringify({ id, method, params }));
     });
   }
   close(): void {
     this.#ws.close();
   }
+}
+
+/** The processes whose command line names `path` (Firefox and its children, on the rig's profile), by `/proc`. */
+function using(path: string): number[] {
+  return readdirSync("/proc").flatMap((pid) => {
+    if (!/^\d+$/.test(pid)) return [];
+    try {
+      return readFileSync(`/proc/${pid}/cmdline`, "utf8").includes(path) ? [Number(pid)] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/** Waits for every process on `path` to end, five seconds at most, then ends what is left. */
+async function ended(path: string): Promise<void> {
+  for (let k = 0; k < 50 && using(path).length > 0; k++) await Bun.sleep(100);
+  for (const pid of using(path)) process.kill(pid, "SIGKILL");
+  for (let k = 0; k < 20 && using(path).length > 0; k++) await Bun.sleep(100);
 }
 
 /** Sway on the graphics card, at the size, with a Firefox in it on a profile of its own; BiDi on a port of its own. */
@@ -109,36 +162,51 @@ async function startBrowser(): Promise<{ bidi: Bidi; context: string; stop: () =
     stderr: "ignore",
   });
   const stop = async (): Promise<void> => {
+    stopping.now = null;
     sway.kill();
     await sway.exited;
+    // Firefox outlives sway by a moment, and writes its profile as it goes: it is waited for (or ended) before the folder goes.
+    await ended(profile);
     rmSync(dir, { recursive: true, force: true });
   };
-  for (let k = 0; k < 120; k++) {
-    const bidi = await Bidi.open(`ws://127.0.0.1:${port}/session`).catch(() => null);
-    if (bidi !== null) {
-      await bidi.send("session.new", { capabilities: {} });
-      const tree = await bidi.send("browsingContext.getTree", {});
-      const contexts = Reflect.get(Reflect.get(tree, "result") ?? {}, "contexts");
-      const first: unknown = Array.isArray(contexts) ? contexts[0] : undefined;
-      const context = typeof first === "object" && first !== null ? Reflect.get(first, "context") : undefined;
-      if (typeof context !== "string") break;
-      return { bidi, context, stop };
+  stopping.now = stop;
+  try {
+    for (let k = 0; k < 120; k++) {
+      const bidi = await Bidi.open(`ws://127.0.0.1:${port}/session`).catch(() => null);
+      if (bidi !== null) {
+        await bidi.send("session.new", { capabilities: {} });
+        // A tab of its own: the window's first never takes the focus in sway, and a page without it rests.
+        const made = await bidi.send("browsingContext.create", { type: "tab" });
+        const context = Reflect.get(Reflect.get(made, "result") ?? {}, "context");
+        if (typeof context !== "string") break;
+        return { bidi, context, stop };
+      }
+      await Bun.sleep(250);
     }
-    await Bun.sleep(250);
+  } catch (e) {
+    await stop();
+    throw e;
   }
   await stop();
   throw new Error("Firefox did not start in sway: is sway installed, and the render node right (RENDER)?");
 }
 
+/** What stops sway and lets its folder go, while it runs: also on an interrupt, so no compositor is ever left running. */
+const stopping: { now: (() => Promise<void>) | null } = { now: null };
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
+  process.on(signal, () => {
+    void (stopping.now?.() ?? Promise.resolve()).finally(() => process.exit(130));
+  });
+
 const browser = await startBrowser();
 const { bidi, context } = browser;
-/** A page expression's value, as JSON. */
-async function ev<T>(expr: string): Promise<T> {
-  const r = await bidi.send("script.evaluate", {
-    expression: `Promise.resolve(${expr}).then((v) => JSON.stringify(v))`,
-    target: { context },
-    awaitPromise: true,
-  });
+/** A page expression's value, as JSON, waited on at most `ms` milliseconds. */
+async function ev<T>(expr: string, ms = COMMAND_MS): Promise<T> {
+  const r = await bidi.send(
+    "script.evaluate",
+    { expression: `Promise.resolve(${expr}).then((v) => JSON.stringify(v))`, target: { context }, awaitPromise: true },
+    ms,
+  );
   const result = Reflect.get(r, "result");
   const value: unknown = Reflect.get(Reflect.get(result ?? {}, "result") ?? {}, "value");
   if (Reflect.get(result ?? {}, "type") === "exception") throw new Error(`${expr}: ${JSON.stringify(result)}`);
@@ -191,7 +259,12 @@ interface Row {
 
 try {
   await play();
-  const rows = await ev<Row[]>(`window.works.record(${seconds * 1000})`);
+  // A page whose window does not have the focus rests (`pace.ts`): 20 frames a second, nothing like what a player at it sees.
+  if (!(await ev<boolean>("document.hasFocus()")))
+    throw new Error(
+      "The page does not have the focus, so it rests at 20 frames a second: nothing recorded would be a player's",
+    );
+  const rows = await ev<Row[]>(`window.works.record(${seconds * 1000})`, seconds * 1000 + COMMAND_MS);
   writeFileSync(join(out, "frames.json"), JSON.stringify(rows, null, 1));
   const shot = await bidi.send("browsingContext.captureScreenshot", { context });
   const data = Reflect.get(Reflect.get(shot, "result") ?? {}, "data");
@@ -216,3 +289,4 @@ try {
   bidi.close();
   await browser.stop();
 }
+process.exit(0);

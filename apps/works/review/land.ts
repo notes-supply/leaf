@@ -27,7 +27,7 @@ import { holdView, zoom } from "../src/camera.ts";
 import { floorOf } from "../src/figure/dust.ts";
 import { comeIn } from "../src/figure/you.ts";
 import { floorWaiting } from "../src/floor.ts";
-import { spent } from "../src/scene.ts";
+import { spent } from "../src/spent.ts";
 import { S } from "../src/state.ts";
 import { installHandles } from "./handles.ts";
 
