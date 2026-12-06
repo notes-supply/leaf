@@ -1,0 +1,8 @@
+{
+  "id": "doors-slow-games",
+  "at": "2026-12-06T20:25Z",
+  "title": "Doors wait for slow games",
+  "lines": [
+    "Doors no longer say a game will not open while it is only slow to open. The game opens as soon as it is ready."
+  ]
+}
