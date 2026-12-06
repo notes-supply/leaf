@@ -18,16 +18,17 @@ import { stillsNet } from "./neighbours.ts";
 const undo = { now: (): void => {} };
 afterEach(() => undo.now());
 
-/** Lets every promise the store and Leaf are waiting on come. */
-async function settled(): Promise<void> {
-  for (let k = 0; k < 8; k++) await new Promise((done) => setTimeout(done, 0));
-}
+/** Lets every promise the store and Leaf are waiting on come: a few turns of the clock. */
+const settled = (turns = 8): Promise<void> =>
+  turns === 0 ? Promise.resolve() : new Promise<void>((done) => setTimeout(done, 0)).then(() => settled(turns - 1));
+
+/** A site's box in the plan: each home 200 tiles east of the one before. */
+const box = (n: number): SiteBox => ({ n, x: n * 200, y: 0, w: 40, h: 30 });
 
 test("driven past thirty homes and back, a still's land records are held while it is and given back however it goes", async () => {
   // Thirty homes on records of their own; every fifth with an outpost on another; the outpost of home 7 has no record Leaf gives.
   const records = new Map<string, string>();
   const yards = new Map<number, string>();
-  const box = (n: number): SiteBox => ({ n, x: n * 200, y: 0, w: 40, h: 30 });
   for (let n = 0; n < 30; n++) {
     const home = sitedLand({ w: 120, h: 100, ring: 1, at: [30, 30], seed: n + 1 });
     records.set(landPath(home.land.id ?? ""), home.text);
@@ -61,11 +62,16 @@ test("driven past thirty homes and back, a still's land records are held while i
   const claimed = new Set(Array.from({ length: 30 }, (_, n) => n));
   // There, three homes at a time, a minute apart; and back.
   const path = [...Array.from({ length: 28 }, (_, n) => n), ...Array.from({ length: 28 }, (_, n) => 27 - n)];
-  for (const [k, n] of path.entries()) {
+  /** A minute at each step of the way, three homes at a time wanted, and Leaf's answers come. */
+  const drive = async (k: number): Promise<void> => {
+    const n = path[k];
+    if (n === undefined) return;
     stills.keep(claimed);
     stills.want([box(n), box(n + 1), box(n + 2)], k * STILL_EVERY);
     await settled();
-  }
+    await drive(k + 1);
+  };
+  await drive(0);
   expect(stills.size).toBe(STILLS_HELD);
   // Home 7's read failed part way (its outpost's record did not come): none held for it, and its home's record given back.
   expect(stills.all().some((s) => s.site.n === 7)).toBe(false);
