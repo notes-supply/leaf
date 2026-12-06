@@ -38,6 +38,11 @@ export function withTests(at = root): Map<string, number> {
  * it saves them nothing.
  */
 export const UNCACHED = { BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" };
+/** What a workspace's test process is given to run in: this process's environment, the cache off whatever it says. */
+export const childEnv = (parent: Readonly<Record<string, string | undefined>>): Record<string, string | undefined> => ({
+  ...parent,
+  ...UNCACHED,
+});
 
 /** Runs the tests of `workspaces` (all with tests when empty), with `args` for `bun test`; says whether all passed. */
 export async function runTests(workspaces: readonly string[], args: readonly string[]): Promise<boolean> {
@@ -50,7 +55,7 @@ export async function runTests(workspaces: readonly string[], args: readonly str
   const one = async (w: string): Promise<void> => {
     const run = Bun.spawn(["bun", "test", `--parallel=${WORKERS}`, ...args], {
       cwd: join(root, w),
-      env: { ...process.env, ...UNCACHED },
+      env: childEnv(process.env),
       stdout: "pipe",
       stderr: "pipe",
     });
