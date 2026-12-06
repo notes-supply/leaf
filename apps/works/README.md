@@ -54,6 +54,7 @@ bun test                         # the screen's own questions, the yard on a sta
 | you in your yard: walking, the view, reach  | `figure/you.ts`, `figure/character.ts`, `figure/follow.ts`, `figure/reach.ts`      |
 | you in the country: walking, taps, the trap | `figure/abroad.ts` (below), `figure/route.ts`, `figure/trap.ts`, `figure/solid.ts` |
 | out of your gate on a yard on its site      | `figure/out.ts`, `figure/gate.ts` (the fence and the gate), `ui/keys-shown.ts`     |
+| the interface out of the gate; whose sites  | `ui/abroad.ts` (the bar, the interface stepping back), `figure/claims.ts`          |
 | people in the country; a visit's visitors   | `figure/crowd.ts`, `figure/others.ts`, `figure/skins.ts`, `figure/drawn.ts`        |
 | the letter, the top bar, notices, panels    | `ui/letter.ts`, `ui/hud.ts`, `ui/notes.ts`, `ui/panels.ts`, `ui/board.ts`          |
 
@@ -123,8 +124,9 @@ over by the page itself (kept as turned, and doing nothing until the yard has st
 clerk, tier 8 research, while `ui/autohand.ts` shows the switch in Orders locked), and whether belt
 arrows move, once the player has chosen: `arrows.ts`), `works.view.v1` (the yard's sheet's last view),
 `works.home.v1` (when the card offering a home was last put off: `home/offer.ts`),
-`works.folds.v1` (what is folded: lists, goal cards, the card in the corner) and `works.card.v1` (a
-card has been pinned from the yard, so the line over the dock stops saying how).
+`works.folds.v1` (what is folded: lists, goal cards, the card in the corner), `works.card.v1` (a
+card has been pinned from the yard, so the line over the dock stops saying how) and `works.abroad.v1`
+(you were last out of your gate, so the page opens just outside it).
 
 ## The ground source
 
@@ -276,6 +278,16 @@ plan (`openCountry`). Any other yard opens alone. Open:
   gate the page reads the yard again from Leaf before it takes input (`giveWay`), and on another land
   loads again; out of the gate, a command Leaf refuses catches it up too. A visit, and a yard alone,
   are as before.
+- **The interface out of the gate** (`ui/abroad.ts`). As you go out, what is for building and running
+  the yard steps back (`body.abroad`: the tools, the line over them, the power, the books, the
+  research, the nudges), a little slid and faded; what was in hand, the card and an open panel are put
+  away, the keys do only what they do with the interface hidden, and no lesson is said. The purse,
+  the commission's title, Back to town and the settings stay. In the tools' place a bar says where you
+  are (Guild Town, the only town the plan names; and whose site you are on or beside, from the room's
+  marks, `figure/claims.ts`), holds the trap (its state on its button) and Home (near your gate it
+  walks you there; further, it calls the trap and drives you there by the roads), and lists the four
+  people nearest you, each a press to look at them. A sign at each claimed gate in view says whose yard
+  it is. Left out in the country, the page opens just outside your own gate (`works.abroad.v1`).
 
 ## Choosing a home
 

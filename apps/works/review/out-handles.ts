@@ -6,7 +6,7 @@
  */
 import { member } from "@sequoia-leaf/kit/live.ts";
 
-import { callTrap, out } from "../src/figure/out.ts";
+import { callTrap, out, outHooks } from "../src/figure/out.ts";
 import { walkTo } from "../src/figure/you.ts";
 import { fromCountry, toCountry } from "../src/origin.ts";
 
@@ -21,7 +21,7 @@ function where(): Record<string, unknown> | null {
     inCountry: toCountry(o.place.x, o.place.y),
     inside: o.solids.inside(o.place),
     gate: o.solids.outside(),
-    trap: t && { x: t.x, y: t.y, speed: t.speed },
+    trap: t && { x: t.x, y: t.y, speed: t.speed, bound: t.bound, whole: t.whole },
     people: o.crowd.seen(),
     room: o.crowd.room?.you() ?? null,
     roomState: o.crowd.room?.state() ?? null,
@@ -43,6 +43,30 @@ export const outHandles = {
     const o = out();
     return o && { you: o.solids.you.at(x, y), trap: o.solids.trap.at(x, y) };
   },
+  /** Records the trap each frame you are out, for `frames` frames: where, which way it heads, how fast, and where it is bound. */
+  trace: (frames: number): Promise<unknown[]> =>
+    new Promise((done) => {
+      const rows: unknown[] = [];
+      const was = outHooks.stepped;
+      outHooks.stepped = () => {
+        was();
+        const t = out()?.abroad.trap;
+        rows.push(
+          t && {
+            x: Math.round(t.x),
+            y: Math.round(t.y),
+            head: Number(t.head.toFixed(2)),
+            speed: Math.round(t.speed),
+            bound: t.bound !== null,
+          },
+        );
+        if (rows.length < frames) return;
+        outHooks.stepped = was;
+        done(rows);
+      };
+    }),
+  /** You are put at a place of the page (its pixels), on foot. */
+  put: (x: number, y: number): void => out()?.put({ x, y }),
   /** A place of the country (its pixels) as the page's. */
   page: (x: number, y: number) => fromCountry(x, y),
 };

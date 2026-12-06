@@ -134,7 +134,7 @@ describe("a yard on its site, walked", () => {
       () => y,
       doorOf(y),
       null,
-      () => void came.in++,
+      (outside) => void (outside ? 0 : came.in++),
     );
     const outside = me.solids.outside();
     const walk = (to: Place): void => {

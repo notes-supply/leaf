@@ -1,0 +1,165 @@
+/**
+ * The country's own interface, out of the gate on your yard on its site (`figure/out.ts`). As you go
+ * out, what is for building and running the yard steps back (`body.abroad`, `index.html`: the tools,
+ * the line over them, the power, the books, the research and the nudges, a little slid and faded as
+ * a panel comes in), the commission folds smaller, and what was in hand, the card and an open panel
+ * are put away; as you come back in, it all returns. The purse, Back to town and the settings stay.
+ *
+ * In the tools' place, a bar (`#abroad`): where you are (the town, and whose site you are on or
+ * beside, from the room's marks: `figure/claims.ts`); the pony trap and how it is; Home, which takes
+ * you back to your own gate (`Out.home`); and the people nearest you, each a press to look at them,
+ * as a visit shows the yard's owner.
+ */
+import { close as closeCards } from "@sequoia-leaf/kit/card.ts";
+import { el } from "@sequoia-leaf/kit/dom.ts";
+import { whole } from "@sequoia-leaf/kit/say.ts";
+import { faceFor, facesCame } from "@sequoia-leaf/kit/skin.ts";
+import { tip } from "@sequoia-leaf/kit/tip.ts";
+
+import { type Whose, whoseAt } from "../figure/claims.ts";
+import { callTrap, HOME_WALK, type Out, out, outHooks } from "../figure/out.ts";
+import { toCountry } from "../origin.ts";
+import { S } from "../state.ts";
+import { setTool } from "../tools.ts";
+import { $, button, pic, shows } from "./parts.ts";
+
+/** How many of the people nearest you the bar shows. */
+export const NEAR = 4;
+/** The capital's name: the plan names no other town yet. */
+const CAPITAL = "Guild Town";
+
+/** Whether you are in Guild Town's country: within its home parcels' reach (`Town.home`, in tiles) of its middle. */
+function nearCapital(o: Out): boolean {
+  const capital = o.region.layout.towns[0];
+  if (capital === undefined) return false;
+  const at = toCountry(o.abroad.place.x, o.abroad.place.y);
+  return Math.hypot(at.x / 16 - capital.x, at.y / 16 - capital.y) <= capital.home;
+}
+
+/** Whose site you are on or beside, in words (`me`, your player id): "Your yard", "Beside Quillon's yard"; null for none. */
+export function siteWords(whose: Whose | null, me: string): string | null {
+  if (whose === null) return null;
+  const { claim, on } = whose;
+  const yard = claim.owner === me ? "your yard" : claim.name === null ? "a home" : `${claim.name}'s yard`;
+  return on ? yard.charAt(0).toUpperCase() + yard.slice(1) : `Beside ${yard}`;
+}
+
+/** Where you are, in words: the town's country, and whose site you are on or beside (null for none). */
+export function whereWords(o: Out): { town: string; site: string | null } {
+  const town = nearCapital(o) ? CAPITAL : "The country";
+  return { town, site: siteWords(whoseAt(o.region, o.claims(), o.abroad.place), o.who) };
+}
+
+/** How the trap is, in words: what its button does, and how it is going (null where nothing is to say). */
+export function trapWords(o: Out): { button: string; busy: boolean; state: string | null } {
+  const t = o.abroad.trap;
+  switch (o.abroad.phase) {
+    case "coming":
+      return { button: "The trap is coming", busy: true, state: null };
+    case "up":
+      return { button: "Getting up", busy: true, state: null };
+    case "riding":
+      return { button: "Get down", busy: false, state: t !== null && t.speed > 0 ? "Driving" : "In the trap" };
+    case "down":
+      return { button: "Getting down", busy: true, state: null };
+    case "foot":
+    case "going":
+      return { button: "Call the trap", busy: false, state: null };
+  }
+}
+
+/** What Home does from where you are, in words. */
+export function homeWords(o: Out): string {
+  const far = whole(Math.round(o.homeTiles()));
+  if (o.abroad.phase === "riding") return `Drives you to your gate by the roads. It is ${far} tiles away.`;
+  if (o.homeTiles() <= HOME_WALK) return `Walks you to your gate. It is ${far} tiles away.`;
+  return `Calls the trap and drives you to your gate by the roads. It is ${far} tiles away.`;
+}
+
+/** The people nearest you, nearest first: who, and where (the page's pixels). */
+export function nearest(o: Out): { player: string; name: string; x: number; y: number }[] {
+  const at = o.abroad.place;
+  return o.crowd
+    .seen()
+    .toSorted((a, b) => Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y))
+    .slice(0, NEAR)
+    .map((p) => ({ player: p.player, name: p.name, x: p.x, y: p.y }));
+}
+
+/** What the bar prints: nothing while you are inside the fence (or not out at all). */
+function abroadPrint() {
+  const o = out();
+  if (o === null || !o.outside) return null;
+  return {
+    where: whereWords(o),
+    trap: trapWords(o),
+    home: homeWords(o),
+    people: nearest(o).map((p) => ({ player: p.player, name: p.name })),
+    faces: facesCame(),
+  };
+}
+
+/** What the bar asks of the rest of the interface (`hud.ts`): to put an open panel away, and to look at a place. */
+export interface AbroadAsks {
+  closePanel(): void;
+  look(x: number, y: number): void;
+}
+
+/** The bar out of the gate, in the tools' place; gives back what draws it again when its print changes. */
+export function abroadBar(asks: AbroadAsks): () => void {
+  // As you cross the fence, the yard's interface steps back or returns, and what was in hand is put away going out.
+  outHooks.crossed = (away) => {
+    document.body.classList.toggle("abroad", away);
+    if (!away) return;
+    setTool(null);
+    closeCards();
+    asks.closePanel();
+    S.nudge = null;
+    S.brought = null;
+  };
+  /** Looks at where somebody near you is now. */
+  const lookAt = (player: string): void => {
+    const o = out();
+    const p = o === null ? undefined : nearest(o).find((q) => q.player === player);
+    if (p) asks.look(p.x, p.y);
+  };
+  const host = $("abroad");
+  const where = el("div", "where");
+  const trap = button("wood", [], () => callTrap());
+  const home = button("wood", ["Home"], () => out()?.home());
+  const people = el("div", "people");
+  const help = { home: "" };
+  tip(trap, () => "Pony trap", "Call it anywhere outside the fence. Press again to get down.");
+  tip(
+    home,
+    () => "Home",
+    () => help.home,
+  );
+  host.append(where, el("div", "acts", {}, trap, home), people);
+  const refresh = shows(abroadPrint, (p) => {
+    host.hidden = p === null;
+    if (p === null) return;
+    const town = el("span", "k-label", { text: p.where.town });
+    where.replaceChildren(
+      el("b", "k-name", { text: p.where.site ?? p.where.town }),
+      ...(p.where.site === null ? [] : [town]),
+    );
+    trap.replaceChildren(p.trap.button);
+    trap.disabled = p.trap.busy;
+    trap.classList.toggle("down", p.trap.state !== null);
+    if (p.trap.state !== null) trap.append(el("span", "k-label", { text: p.trap.state }));
+    help.home = p.home;
+    people.replaceChildren(
+      ...p.people.map((q) => {
+        const b = button("person", [pic(faceFor(q.player, q.name, true), 2), el("span", "", { text: q.name })], () =>
+          lookAt(q.player),
+        );
+        tip(b, () => `Find ${q.name}`, "Looks at where they are now.");
+        return b;
+      }),
+    );
+  });
+  // Each frame you are out, so the trap's button says at once what it does now.
+  outHooks.stepped = refresh;
+  return refresh;
+}

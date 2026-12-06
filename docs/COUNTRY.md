@@ -629,6 +629,10 @@ numbers and get their own balance pass and brief.
   the same record id) before one press takes it. It says a home can be moved once a day until the
   yard buys a plot beyond the guild land's; a yard in its home has a "Move your home" button that opens
   the same chooser to move it, saying why not while Leaf will not allow a move.
+- **Out of the gate** the yard's building interface steps back and the country's takes its place:
+  where you are and whose site, the trap, Home (walked near your gate, driven from further), and the
+  people nearest you. A sign at each claimed gate says whose it is. A page left out in the country
+  opens just outside your own gate.
 - **Phones.** Everything here works by touch: tap to walk, a button for the trap, the map by
   pinch.
 

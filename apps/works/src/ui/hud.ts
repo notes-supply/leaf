@@ -27,9 +27,10 @@ import { callTrap, out } from "../figure/out.ts";
 import { WORKS_KEYS, type WorksAction } from "../keymap.ts";
 import { S } from "../state.ts";
 import { collect, keepScreen } from "../yard.ts";
+import { abroadBar } from "./abroad.ts";
 import { foldedCard } from "./folds.ts";
 import { goalPicture, nodeKind, wantsShort } from "./goal.ts";
-import { openPanel, type PanelId, togglePanel } from "./panels.ts";
+import { closePanel, openPanel, type PanelId, togglePanel } from "./panels.ts";
 import { $, button, iconButton, pic, shows, when, type YardIcon, yardIcon } from "./parts.ts";
 import { orderRef } from "./refs.ts";
 import { studyStrip } from "./research.ts";
@@ -393,7 +394,13 @@ let parts: (() => void)[] = [];
 export function initHud(gear: HTMLElement): void {
   parts = S.visiting
     ? [visitStrip(S.visiting), bookButtons()]
-    : [powerPlaque(), tracker(), studyStrip(() => openPanel("research")), bookButtons()];
+    : [
+        powerPlaque(),
+        tracker(),
+        studyStrip(() => openPanel("research")),
+        bookButtons(),
+        abroadBar({ closePanel, look: (x, y) => viewHooks.look(x, y) }),
+      ];
   corner(gear);
 }
 
