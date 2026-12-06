@@ -17,6 +17,19 @@ import { report } from "@sequoia-leaf/kit/report.ts";
 import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 
+import {
+  type Bounds,
+  kept,
+  LAND_LEVEL,
+  type MapView,
+  panned,
+  perTile,
+  pinched,
+  pixelOf,
+  showing,
+  stepped,
+  tileAt,
+} from "../map/zoom.ts";
 import { iconButton } from "../ui/parts.ts";
 import { type Choosing, type Event, STARTING, step, takeable } from "./choosing.ts";
 import { moveMap } from "./gestures.ts";
@@ -27,10 +40,13 @@ import { marksOf, reachBox } from "./sites.ts";
 import { nearFriend, suggest } from "./suggest.ts";
 import { type Saving, takeSite } from "./take.ts";
 import { openTown, type Town, withLarger } from "./town.ts";
-import { type Bounds, kept, panned, showing, tileAt, type View, zoomed } from "./view.ts";
 
 /** Milliseconds a frame spends on the plan's parts and the sites' rings while the map opens. */
-const WORK_MS = 4;
+const WORK_MS = 8;
+/** Device pixels to a CSS pixel. */
+const dpr = (): number => window.devicePixelRatio || 1;
+/** The step a site pressed from the panel is shown at, as near as it may be: a street, its name on it. */
+const STREET = LAND_LEVEL + 1;
 /** CSS pixels round a tap within which a site is pressed: a fingertip. */
 const FINGER = 14;
 /** Milliseconds the page waits after "Site 37 is your home" before it opens the yard there. */
@@ -71,7 +87,9 @@ export class Chooser {
   #town: Town | null = null;
   #loading: Promise<void> | null = null;
   #c: Choosing = STARTING;
-  #view: View = { x: 0, y: 0, scale: 0.1, w: 1, h: 1 };
+  #view: MapView = { x: 0, y: 0, level: 0, w: 1, h: 1 };
+  /** A pinch's or the wheel's factor gathered toward the next step. */
+  #held = 1;
   #friend = "";
   readonly #previews: Previews;
   /** Milliseconds from the chooser first opening to the town on its map, every outline made; null until then. */
@@ -87,6 +105,8 @@ export class Chooser {
   /** The record id of the land shown for the site taken, and the one Leaf answered the take with. */
   #checked: { readonly shown: string; readonly leaf: string } | null = null;
   #framed = false;
+  /** Whether what the map shows changed since it was last drawn (a pan, a step, a mark); a picture made draws it again too. */
+  #stale = true;
 
   constructor(hooks: ChooserHooks, homes: Homes = homesOn()) {
     this.#hooks = hooks;
@@ -158,7 +178,7 @@ export class Chooser {
 
   /** What a review page reads of it: the view, the site pressed by its number, the stage, what is said, and how many sites have each mark. */
   get seen(): {
-    view: View;
+    view: MapView;
     picked: number | null;
     stage: string;
     said: string | null;
@@ -182,9 +202,9 @@ export class Chooser {
     };
   }
 
-  /** Whether the town is open on the map, every site's outline made. */
+  /** Whether the town is open on the map, every picture its view shows made. */
   get ready(): boolean {
-    return this.#town?.drawing.ready === true;
+    return this.#town?.drawing.made(this.#view) === true;
   }
 
   /** Presses a site by its number in the town, as the panel's list does (null lets go). */
@@ -205,13 +225,13 @@ export class Chooser {
   whereIs(number: number): { x: number; y: number } | null {
     const f = this.#town?.facts.find((x) => x.number === number);
     if (f === undefined) return null;
-    const v = this.#view;
-    return { x: (f.x + f.w / 2 - v.x) * v.scale + v.w / 2, y: (f.y + f.h / 2 - v.y) * v.scale + v.h / 2 };
+    const at = pixelOf(this.#view, f.x + f.w / 2, f.y + f.h / 2);
+    return { x: at.x / dpr(), y: at.y / dpr() };
   }
 
-  /** Moves the map to look at a tile at a scale, kept to the town. */
-  look(x: number, y: number, scale: number): void {
-    this.#move(kept({ ...this.#view, x, y, scale }, this.#bounds()));
+  /** Moves the map to look at a tile at a step of its zoom (`LEVELS`), kept to the town. */
+  look(x: number, y: number, level: number): void {
+    this.#move({ ...this.#view, x, y, level });
   }
 
   /** Paints the map now, for a review page that times frames from inside its own frame loop; says how many milliseconds it took. */
@@ -232,9 +252,9 @@ export class Chooser {
     sfx.open();
     life.observe(this.#canvas, "size", () => this.#fit());
     moveMap(life, this.#canvas, {
-      pan: (dx, dy) => this.#move(panned(this.#view, this.#bounds(), dx, dy)),
-      zoom: (by, sx, sy) => this.#move(zoomed(this.#view, this.#bounds(), by, sx, sy)),
-      tap: (sx, sy) => this.#tap(sx, sy),
+      pan: (dx, dy) => this.#move(panned(this.#view, dx * dpr(), dy * dpr(), this.#bounds())),
+      zoom: (by, sx, sy) => this.#pinch(by, sx * dpr(), sy * dpr()),
+      tap: (sx, sy) => this.#tap(sx * dpr(), sy * dpr()),
     });
     // A key pressed with nothing of the chooser focused is the chooser's too.
     life.on(
@@ -277,31 +297,47 @@ export class Chooser {
       e.preventDefault();
       if (this.#c.picked !== null) this.#do({ do: "pick", site: null });
       else this.close();
-    } else if (e.key === "+" || e.key === "=") this.#zoomBy(1.4);
-    else if (e.key === "-") this.#zoomBy(1 / 1.4);
+    } else if (e.key === "+" || e.key === "=") this.#zoomBy(1);
+    else if (e.key === "-") this.#zoomBy(-1);
   }
 
   #bounds(): Bounds {
     return this.#town?.drawing.bounds ?? { x0: 0, y0: 0, x1: 1, y1: 1 };
   }
 
-  #zoomBy(by: number): void {
-    this.#move(zoomed(this.#view, this.#bounds(), by, this.#view.w / 2, this.#view.h / 2));
+  /** A step nearer (1) or further (-1) about the middle. */
+  #zoomBy(steps: number): void {
+    this.#move(stepped(this.#view, steps, this.#view.w / 2, this.#view.h / 2, this.#bounds()));
   }
 
-  #move(v: View): void {
-    this.#view = v;
+  /** A pinch or the wheel: whole steps, once the factor gathered reaches the next. */
+  #pinch(by: number, sx: number, sy: number): void {
+    const p = pinched(this.#view, this.#held, by);
+    this.#held = p.held;
+    if (p.steps !== 0) this.#move(stepped(this.#view, p.steps, sx, sy, this.#bounds()));
+  }
+
+  /**
+   * A view kept to the town: its middle on the town, and never further out than the nearest step that
+   * holds the whole town (further, the town would be a speck in the middle of the screen).
+   */
+  #kept(v: MapView): MapView {
+    const least = showing(v, this.#bounds(), this.#bounds(), undefined, undefined, 1).level;
+    return kept({ ...v, level: Math.max(least, v.level) }, this.#bounds());
+  }
+
+  #move(v: MapView): void {
+    this.#view = this.#kept(v);
     this.#frame();
   }
 
   /** The canvas sized to its box, in device pixels; the view keeps its middle. */
   #fit(): void {
     const r = this.#canvas.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
-    const [w, h] = [Math.max(1, Math.round(r.width * dpr)), Math.max(1, Math.round(r.height * dpr))];
+    const [w, h] = [Math.max(1, Math.round(r.width * dpr())), Math.max(1, Math.round(r.height * dpr()))];
     if (this.#canvas.width !== w) this.#canvas.width = w;
     if (this.#canvas.height !== h) this.#canvas.height = h;
-    this.#view = kept({ ...this.#view, w: Math.max(1, r.width), h: Math.max(1, r.height) }, this.#bounds());
+    this.#view = this.#kept({ ...this.#view, w, h });
     this.#frame();
   }
 
@@ -335,7 +371,7 @@ export class Chooser {
     this.#main.replaceChildren(el("p", "k-dim", { text: "Finding the larger sites further out..." }));
     this.#town = await withLarger(this.#town, sites);
     this.#lastShown = null;
-    this.#move(kept(this.#view, this.#bounds()));
+    this.#move(this.#view);
   }
 
   #do(e: Event): void {
@@ -355,7 +391,7 @@ export class Chooser {
     const town = this.#town;
     if (town === null) return;
     const at = tileAt(this.#view, sx, sy);
-    const site = town.drawing.siteAt(at.x, at.y, FINGER / this.#view.scale);
+    const site = town.drawing.siteAt(at.x, at.y, (FINGER * dpr()) / perTile(this.#view));
     this.#do({ do: "pick", site });
   }
 
@@ -366,7 +402,7 @@ export class Chooser {
     if (f === undefined) return;
     const room = Math.max(f.w, f.h);
     const box = { x0: f.x - room, y0: f.y - room, x1: f.x + f.w + room, y1: f.y + f.h + room };
-    this.#move(showing(this.#view, this.#bounds(), box));
+    this.#move(showing(this.#view, box, this.#bounds(), STREET));
   }
 
   /** Makes the land of the site pressed for the player's yard, where it may be taken. */
@@ -488,7 +524,8 @@ export class Chooser {
   }
 
   /** A frame of the map before the next the browser draws, once however often it is asked for. */
-  #frame(): void {
+  #frame(redraw = true): void {
+    this.#stale ||= redraw;
     const life = this.#life;
     if (life === null || this.#framed) return;
     this.#framed = true;
@@ -502,19 +539,23 @@ export class Chooser {
     const town = this.#town;
     const g = this.#canvas.getContext("2d");
     if (town === null || g === null) return;
-    if (!town.drawing.ready && town.drawing.prepare(this.#view, WORK_MS, () => performance.now())) this.#frame();
-    if (town.drawing.ready) this.#openedMs ??= performance.now() - this.#openedAt;
+    // The land's pictures this view wants are made a few milliseconds a frame, the map drawn again as each is made.
+    const made = town.drawing.prepare(this.#view, WORK_MS, () => performance.now());
+    if (town.drawing.made(this.#view)) this.#openedMs ??= performance.now() - this.#openedAt;
+    else this.#frame(false);
+    if (!made && !this.#stale) return;
+    this.#stale = false;
     const s = this.#shown(town);
     const lit = new Set(
       this.#c.picked === null
         ? [...s.suggestions.map((x) => x.site.site), ...(s.friend.found?.free.map((f) => f.site) ?? [])]
         : [],
     );
-    town.drawing.draw(g, this.#view, window.devicePixelRatio || 1, {
-      marks: s.marks,
-      facts: town.byId,
-      picked: this.#c.picked,
-      lit,
-    });
+    town.drawing.draw(
+      g,
+      this.#view,
+      { marks: s.marks, facts: town.byId, picked: this.#c.picked, lit },
+      Math.max(1, Math.round(dpr())),
+    );
   }
 }

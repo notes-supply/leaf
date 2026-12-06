@@ -43,6 +43,7 @@ bun test                         # the screen's own questions, the yard on a sta
 | the country's land: its plan from Leaf      | `country.ts` (`openCountry`, `CountryRegion`)                                      |
 | a yard on its site, the country round it    | `countryside.ts` (below), `site.ts`, `art/sited.ts`                                |
 | choosing a home: the offer, the chooser     | `home/` (below): `offer.ts`, then `chooser.ts`, `choosing.ts`, `routes.ts`         |
+| a map of a town: its steps, ground, sites   | `map/` (below): `draw.ts`, `zoom.ts`, `townmap.ts`, `tiles.ts`, `looks.ts`         |
 | the interface hidden (H), the belt arrows   | `bare.ts`, `arrows.ts`, `ui/view-tab.ts` (the settings menu's View tab)            |
 | cards                                       | `ui/card.ts`, `ui/refs.ts`, `ui/prints.ts` (what a card prints), `ui/cards.ts`     |
 | a goal anywhere, the tier's screen          | `ui/goal.ts`, `ui/standing.ts`, `ui/tier.ts`, `ui/research.ts`                     |
@@ -310,13 +311,11 @@ README's "The country's homes"). All of it is `home/`:
   the player may take and who has which, and asks again when Leaf says ("coming"). Where it stands is
   one value moved by `step` (`choosing.ts`): Leaf's word, the claims, the site pressed, a take under
   way, done, or refused (a site taken a moment ago is marked so at once, and the choice stays open).
-- **The map** (`map.ts`, on a canvas of its own) is the capital's far map (`map-town`, a texel for
-  every 16 tiles) in the country's rough colours, its roads, lanes and square, and every home site's
-  outline (`shape.ts`: the edge of its tiles as rings, made plainer for a far view, a few sites a
-  frame as it opens) filled by its mark (`sites.ts`: free, somebody's with their name, unable to hold
-  the yard and why, or still being worked out). A drag pans it, two fingers or the wheel zoom it, a
-  tap presses a site (`gestures.ts`), all kept to the town (`view.ts`). It draws when something
-  changed, never on its own.
+- **The map** is a town drawn in the Works' hand (`map/`, below), on a canvas of its own, each site
+  marked (`sites.ts`: free, somebody's with their name, unable to hold the yard and why, or still being
+  worked out). A drag pans it, two fingers or the wheel step its zoom, a tap presses a site
+  (`gestures.ts`), all kept to the town, never further out than the whole town. It draws when
+  something changed, never on its own.
 - **A site pressed** (`panel.ts`) shows its land as Leaf will make it (`land.ts`: `siteLand` under
   `homeRule` for the plots the yard holds anything of, written as the land record and read back, the
   yard placed on it by `placeOn`), its size, plots, way to the square, who is next door, and which
@@ -342,6 +341,31 @@ README's "The country's homes"). All of it is `home/`:
 
 `review/home-handles.ts` puts handles on `window.home` for the tours: open it, press a site, move the
 map, time a pan's paints from inside the frame loop.
+
+## A map of a town
+
+`map/` draws a town as a map, in the Works' hand: the chooser's map (`home/`), and the country's to
+come. It is pixel art at every step (`zoom.ts`): a ladder of steps, each a picture made at so many
+tiles a pixel and shown at a whole number of the screen's pixels to each of its own, nearest neighbour,
+the view's corner on a whole pixel; a pinch or the wheel gathers its factor until it reaches the next
+step. Nothing is smoothed, stretched by a fraction, or stroked.
+
+- **Far out** (`townmap.ts`): the town's far map (`map-town`, 16 tiles a texel) at 1, 2, 4 or 8 pixels
+  a texel. Shown larger it is made a block at a time, unlit (a slope's light and shade, shown large,
+  is a stair round every river), the edge between two grounds dithered over a pixel or two. The
+  lanes are pixel lines over it, as far as the far map reaches.
+- **Near in** (`tiles.ts`): the land's own tiles at 2, 3, 4, 6 or 8 pixels a tile, a chunk of the land
+  (32 tiles) a block, made a step a frame, the blocks nearest the middle first; what is not made yet
+  shows the far map under it at a whole scale. Each tile is its ground and the four round it
+  (`looks.ts`): grass flecked, woods as a canopy of crowns, water deep with a pale edge and a bank,
+  roads and lanes as earth edged darker, the square as setts, marsh, clay, stone and rock speckled.
+- **Colours** (`looks.ts`): each ground's rough colour from the country's art, at dusk as the yard's
+  plan has its grass, the far map's texels and the land's tiles alike.
+- **Sites** (`fences.ts`): fenced land, tinted by who holds it. Far out, a picture of its own tiles with
+  its fence a pixel wide (a free site's land a little lighter); near in, rails along its edge with a
+  post every third tile, over the land's tiles, drawn once at each size and look and kept.
+- **The square** has its hall on it near in, and the town's name on a plate. A site's name, and its
+  holder's under it, are on plates (`figure/plate.ts`) at the kit's own size, where the site has room.
 
 ## You in the country
 

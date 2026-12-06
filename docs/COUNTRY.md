@@ -620,8 +620,9 @@ numbers and get their own balance pass and brief.
   hello says the country is open (its `country`, asked once by every page, so nothing more is asked
   of anybody while it is shut), the owner of a yard on the guild land is offered a home by a card the
   first time the Works opens (put off, it comes back a day later) and a button that stays until a
-  home is taken. The chooser is a screen of its own over the yard, not the yard's far view: the
-  capital's far map with every home site's outline, free, somebody's (with their name), unable to
+  home is taken. The chooser is a screen of its own over the yard, not the yard's far view, drawn in
+  the Works' hand as pixel art at whole steps (`apps/works/src/map/`): the capital's far map far out
+  and the land's own tiles near in, with every home site fenced, free, somebody's (with their name), unable to
   hold the yard (and why) or still being worked out, each site by its name (`siteNames`, made from
   what it is and where it lies, the same for good: "Heron Bank"), and where Leaf offers them the larger
   second-kind sites further out too; suggested, the three free sites nearest the square by road, one
