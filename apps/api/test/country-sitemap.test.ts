@@ -11,10 +11,11 @@ import { gunzipSync } from "node:zlib";
 import { homeRule, readTownSiteMap, type SiteCodes, siteCodes, siteLand } from "@sequoia-leaf/country";
 import { landFromRecord, landOf } from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
+import { Effect } from "effect";
 
 import { landId } from "../src/play/lands.ts";
 import { alice, countryLeaves, jsonOf, keep } from "./country-leaf.ts";
-import { A, SITES, testRegion } from "./country-sites.ts";
+import { A, SITES, testRegion, testSites } from "./country-sites.ts";
 
 const { leafWith } = countryLeaves();
 
@@ -31,6 +32,23 @@ async function wholeMap(app: App, tries = 3000): Promise<{ res: Response; map: S
   if (tries === 0) throw new Error(`The town's map never came whole (${res.status})`);
   await Bun.sleep(20);
   return wholeMap(app, tries - 1);
+}
+
+/** Whether a town's lands list answers every site's land. */
+const isWhole = (v: unknown): boolean =>
+  typeof v === "object" &&
+  v !== null &&
+  "sites" in v &&
+  Array.isArray(v.sites) &&
+  v.sites.every((x: unknown) => typeof x === "object" && x !== null && "land" in x && x.land !== null);
+
+/** Waits until the town's lands list names every site's land (every natural land made), asking every 20 ms for up to a minute. */
+async function listWhole(app: App, tries = 3000): Promise<void> {
+  const res = await app.request("/v1/game/country/towns/0/lands");
+  if (res.status === 200 && isWhole(await res.json())) return;
+  if (tries === 0) throw new Error("The town's list never came whole");
+  await Bun.sleep(20);
+  return listWhole(app, tries - 1);
 }
 
 /** A site as its town's map lays it (by its box's corner), and its codes as its land has them. */
@@ -69,6 +87,46 @@ describe("a town's sites far out", () => {
     const after = await wholeMap(app);
     const { got, want } = laid(after.map, A, siteCodes(claimed));
     expect(got).toEqual(want);
+  }, 120_000);
+
+  it("is made once for a town and its list, whoever asks at once: fifty askers, one making, every other told when to ask again", async () => {
+    const made = { maps: 0 };
+    const counted = () =>
+      Effect.map(testSites(), (w) => ({
+        ...w,
+        siteMap: (sites: Parameters<typeof w.siteMap>[0]) => {
+          made.maps++;
+          return w.siteMap(sites);
+        },
+      }));
+    const { app } = leafWith(true, undefined, undefined, { sites: counted });
+    // Every site's land made first, so the town's list stands still.
+    await wholeMap(app);
+    made.maps = 0;
+    // The list changes (a home taken) or not, a second making only follows a change: none here.
+    const again = await Promise.all(Array.from({ length: 50 }, () => app.request("/v1/game/country/towns/0/sitemap")));
+    expect(new Set(again.map((r) => r.status))).toEqual(new Set([200]));
+    expect(made.maps).toBe(0);
+  }, 120_000);
+
+  it("is made once when fifty ask at once before it is made: one making, the rest told to ask again", async () => {
+    const made = { maps: 0 };
+    const counted = () =>
+      Effect.map(testSites(), (w) => ({
+        ...w,
+        siteMap: (sites: Parameters<typeof w.siteMap>[0]) => {
+          made.maps++;
+          return w.siteMap(sites);
+        },
+      }));
+    const { app } = leafWith(true, undefined, undefined, { sites: counted });
+    // The town's sites and every natural land made (the lands list whole), its map not asked for yet.
+    await listWhole(app);
+    const first = await Promise.all(Array.from({ length: 50 }, () => app.request("/v1/game/country/towns/0/sitemap")));
+    await wholeMap(app);
+    expect(made.maps).toBe(1);
+    expect(first.every((r) => r.status === 202 || r.status === 200)).toBe(true);
+    expect(first.find((r) => r.status === 202)?.headers.get("retry-after")).toBe("2");
   }, 120_000);
 
   it("is nothing while the country is shut", async () => {

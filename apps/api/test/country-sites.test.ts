@@ -25,6 +25,7 @@ function stalled() {
     outposts: () => Effect.never,
     outpostLand: () => Effect.never,
     routeLength: () => Effect.never,
+    siteMap: () => Effect.never,
   };
   return { asked, worker };
 }

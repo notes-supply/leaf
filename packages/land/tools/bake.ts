@@ -70,7 +70,7 @@ function make(seed: number, dir: string, parts: readonly string[]): void {
     const map = MAP_KINDS.find((kind) => mapKey(kind) === part);
     const piece = keptOf(part);
     if (piece !== null) {
-      laid ||= layKept(region, keeping);
+      laid ||= layKept(seed, region, keeping);
       keptLand(STARTER, region, piece, keeping);
     } else if (part === WATERS) keptWaters(STARTER, seed, keeping);
     else if (map !== undefined) keptMap(STARTER, region, map, keeping);
@@ -81,11 +81,21 @@ function make(seed: number, dir: string, parts: readonly string[]): void {
   }
 }
 
-/** Lays every town the square kept round the capital touches, from its baked part, as a page has them there. */
-function layKept(region: ReturnType<typeof keptRegion>, keeping: { dir: string; code: string }): true {
+/**
+ * Lays every town the square kept round the capital touches, as a page has them there: each from its
+ * baked part, baked first where it is not yet, on a region with its base alone, as `town-<n>` is.
+ */
+function layKept(seed: number, region: ReturnType<typeof keptRegion>, keeping: { dir: string; code: string }): true {
   const capital = region.layout.towns[0];
-  for (const town of region.layout.towns)
-    if (capital !== undefined && touchesKept(capital, town)) keptTown(STARTER, region, town.id, keeping);
+  const touching = region.layout.towns.filter((town) => capital !== undefined && touchesKept(capital, town));
+  const missing = touching.filter(
+    (t) => !existsSync(join(keeping.dir, keptName(STARTER, seed, partKey({ town: t.id }), keeping.code))),
+  );
+  if (missing.length > 0) {
+    const bare = keptRegion(STARTER, seed, keeping, true);
+    for (const town of missing) keptTown(STARTER, bare, town.id, keeping);
+  }
+  for (const town of touching) keptTown(STARTER, region, town.id, keeping);
   return true;
 }
 

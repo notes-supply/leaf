@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 
 import { BunRuntime } from "@effect/platform-bun";
-import { BASE, STARTER, WATERS } from "@sequoia-leaf/country";
+import { BASE, type CodesKept, composeSiteMap, STARTER, WATERS } from "@sequoia-leaf/country";
 import { openRegion, readBase, readWaters } from "@sequoia-leaf/land";
 import { codeMark, keptName } from "@sequoia-leaf/land/cache";
 import { Effect, Layer } from "effect";
@@ -18,6 +18,10 @@ import { SitesStart, Siting } from "./siting.ts";
 
 /** Each answer of the work, or the part it found missing. */
 const asked = <A>(work: () => A) => Effect.sync(() => orMissing(work));
+
+/** Sites' codes worked out from their land records, by record id (`composeSiteMap`): the capital's 425 and more, 32 KB a site, about 33 MB at most. */
+const CODES_KEPT = 1024;
+const codesKept: CodesKept = new Map();
 
 const handlers = Layer.unwrap(
   Effect.map(RpcWorker.initialMessage(SitesStart), ({ dir, seed }) => {
@@ -50,6 +54,7 @@ const handlers = Layer.unwrap(
       OutpostSites: ({ town }) => asked(() => ({ sites: work.outposts(town) })),
       OutpostLand: ({ site }) => asked(() => work.outpostLand(site)),
       RouteLength: ({ from, to }) => asked(() => work.routeLength(from, to)),
+      SiteMap: ({ sites }) => Effect.sync(() => ({ bytes: composeSiteMap(sites, codesKept, CODES_KEPT) })),
     });
   }),
 ).pipe(Layer.orDie);

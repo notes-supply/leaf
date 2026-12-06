@@ -11,7 +11,7 @@
  * for the largest second-kind site) is waited for, when a home is taken. A part of the plan Leaf has
  * not kept yet is "coming" too, until the plan's thread has kept it.
  */
-import { COUNTRY_SEED } from "@sequoia-leaf/country";
+import { composeSiteMap, COUNTRY_SEED, type SiteRecord } from "@sequoia-leaf/country";
 import { Context, Effect, Layer, Scope } from "effect";
 import { RpcClient, RpcWorker } from "effect/rpc";
 
@@ -38,6 +38,8 @@ export interface SiteWorker {
   readonly outposts: (town: number) => Effect.Effect<Worked<{ readonly sites: readonly SiteBox[] }>, unknown>;
   readonly outpostLand: (site: number) => Effect.Effect<Worked<Made>, unknown>;
   readonly routeLength: (from: number, to: number) => Effect.Effect<Worked<Routed>, unknown>;
+  /** A town's sites far out, made from their land records (`composeSiteMap`). */
+  readonly siteMap: (sites: readonly SiteRecord[]) => Effect.Effect<Uint8Array, unknown>;
 }
 
 /** What is worked out off the thread: kept, or coming, and in how many seconds to ask again. */
@@ -45,6 +47,8 @@ export type Asked<A> = { readonly is: "kept"; readonly value: A } | { readonly i
 
 /** In how many seconds a page asks again for what is being worked out. */
 export const ASK_AGAIN = 2;
+/** How many towns' maps of their sites far out Leaf keeps: those asked for last (the capital's is 13.7 MB). */
+export const SITE_MAPS_KEPT = 4;
 /** How many answers of which sites hold a yard Leaf keeps: those asked for last. */
 export const HOLDINGS_KEPT = 256;
 
@@ -63,6 +67,16 @@ export interface Sites {
   readonly outpostLand: (site: number) => Effect.Effect<Made | { readonly coming: number }>;
   /** A cart route between two home sites' gates: its length in tiles, its legs' and the towns at its ends (nulls where none is known); coming while a part it needs is not kept. */
   readonly routeLength: (from: number, to: number) => Effect.Effect<Routed | { readonly coming: number }>;
+  /**
+   * A town's sites far out for its lands list as it stands (`key`), made once on the sites' thread from
+   * the records `records` reads (read only by the one making), kept for the few towns asked last;
+   * coming while it is made.
+   */
+  readonly siteMap: (
+    town: number,
+    key: string,
+    records: Effect.Effect<readonly SiteRecord[]>,
+  ) => Effect.Effect<Asked<Uint8Array>>;
 }
 
 /** The country's sites, or none: the country is shut. None unless given. */
@@ -86,6 +100,7 @@ export const threadSites = (dir: string, seed: number): Effect.Effect<SiteWorker
       outposts: (town) => client.OutpostSites({ town }),
       outpostLand: (site) => client.OutpostLand({ site }),
       routeLength: (from, to) => client.RouteLength({ from, to }),
+      siteMap: (sites) => Effect.map(client.SiteMap({ sites }), (got) => got.bytes),
     };
   });
 
@@ -98,6 +113,7 @@ export const workHere = (work: SiteWork): SiteWorker => ({
   outposts: (town) => Effect.sync(() => orMissing(() => ({ sites: work.outposts(town) }))),
   outpostLand: (site) => Effect.sync(() => orMissing(() => work.outpostLand(site))),
   routeLength: (from, to) => Effect.sync(() => orMissing(() => work.routeLength(from, to))),
+  siteMap: (sites) => Effect.sync(() => composeSiteMap(sites)),
 });
 
 /** The key a yard's reach is kept under: its plots, in order. */
@@ -156,6 +172,8 @@ export const sitesOn = (worker: Effect.Effect<SiteWorker, unknown, Scope.Scope>)
       const holdings: Slots<ReadonlySet<number>> = { kind: "holding", kept: recent(HOLDINGS_KEPT) };
       const seconds: Slots<readonly SiteBox[]> = { kind: "seconds", kept: recent(HOLDINGS_KEPT) };
       const outposts: Slots<readonly SiteBox[]> = { kind: "outposts", kept: recent(HOLDINGS_KEPT) };
+      // A town's map is megabytes: the few asked for last.
+      const maps: Slots<Uint8Array> = { kind: "sitemap", kept: recent(SITE_MAPS_KEPT) };
       /** What the thread made of a site's land, or coming for a part it needs that is not kept. */
       const made = (work: (w: SiteWorker) => Effect.Effect<Worked<Made>, unknown>) =>
         Effect.flatMap(started, work).pipe(
@@ -197,6 +215,13 @@ export const sitesOn = (worker: Effect.Effect<SiteWorker, unknown, Scope.Scope>)
           Effect.flatMap(started, (w) => w.routeLength(from, to)).pipe(
             Effect.map((got) => (isMissing(got) ? { coming: ASK_AGAIN } : got)),
             Effect.orDie,
+          ),
+        siteMap: (town, key, records) =>
+          ask(
+            maps,
+            `${town}:${key}`,
+            (w) => Effect.flatMap(records, (got) => w.siteMap(got)),
+            (bytes) => bytes,
           ),
       } satisfies Sites;
     }),

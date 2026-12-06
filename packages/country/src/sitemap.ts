@@ -6,7 +6,7 @@
  * the plots cleared, the forest's under undergrowth on the rest, its stream and fords, its redwoods;
  * everywhere else the country. So the far rungs do, at their own pixels.
  */
-import { type Land, NONE, ownedFirst } from "@sequoia-leaf/factory";
+import { type Land, landFromRecord, NONE, ownedFirst } from "@sequoia-leaf/factory";
 
 /** What a tile of a site is, far out: the country's (off its plots, not its stream), a cleared plot, a wild plot, a redwood, the stream, a ford. */
 export const SITE = { country: 0, cleared: 1, wild: 2, redwood: 3, water: 4, ford: 5 } as const;
@@ -80,4 +80,39 @@ export function readTownSiteMap(bytes: Uint8Array): SiteCodes[] | null {
     at += w * h;
   }
   return at === bytes.byteLength ? sites : null;
+}
+
+/** A site's land as Leaf keeps it: where its box lies, and its record's id and text. */
+export interface SiteRecord {
+  readonly x: number;
+  readonly y: number;
+  readonly id: string;
+  readonly text: string;
+}
+
+/** A site's land's codes by its record's id, as `composeSiteMap` keeps them: a record never changes. */
+export type CodesKept = Map<string, { readonly w: number; readonly h: number; readonly codes: Uint8Array } | null>;
+
+/**
+ * A town's map made from its sites' land records (`townSiteMap`): a record that does not read is the
+ * country's. Each record's codes are worked out once and kept in `kept` (the `most` worked out last),
+ * so a town's list that changes by a site costs that site's alone.
+ */
+export function composeSiteMap(
+  records: readonly SiteRecord[],
+  kept: CodesKept = new Map(),
+  most = Number.POSITIVE_INFINITY,
+): Uint8Array<ArrayBuffer> {
+  const sites: SiteCodes[] = [];
+  for (const r of records) {
+    let had = kept.get(r.id);
+    if (had === undefined) {
+      const land = landFromRecord(r.text, r.id);
+      had = land === null ? null : { w: land.w, h: land.h, codes: siteCodes(land) };
+      if (kept.size >= most) kept.delete(kept.keys().next().value ?? r.id);
+      kept.set(r.id, had);
+    }
+    if (had !== null) sites.push({ x: r.x, y: r.y, ...had });
+  }
+  return townSiteMap(sites);
 }
