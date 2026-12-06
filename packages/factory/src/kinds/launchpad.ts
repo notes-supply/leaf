@@ -1,6 +1,8 @@
 /**
  * The launch pad, five tiles by five (tier 8). It is set to a rocket (`ROCKETS`, chosen on its card;
- * kept as what the rocket counts as, `Yard.set`), and takes things in on the fifteen tile-sides of its
+ * kept as the thing the rocket names, `RocketInfo.sets`, in `Yard.set`), one the yard may set a pad to
+ * (`locked`, `{ rocket }`: the two that come with it, and from tier 10 each a research names), and
+ * takes things in on the fifteen tile-sides of its
  * back and sides: each of its rocket's parts (hull sections, rocket fuel and any load) up to the
  * rocket's number of it; and once it holds all of those (ready), charged cells of any bars, while it
  * holds fewer than its rocket's cells and fewer than `CLOGGED` plain cells. It never takes a plain cell.
@@ -22,8 +24,8 @@ import type { Lay } from "../build.ts";
 import type { KeptPiece } from "../cells.ts";
 import { CLOGGED, LETS_OUT_EVERY } from "../content/rockets.ts";
 import type { Rocket } from "../launch.ts";
-import type { Kept } from "../pieces.ts";
-import type { Item } from "../tables.ts";
+import type { Kept, Piece } from "../pieces.ts";
+import type { Item, Open } from "../tables.ts";
 import type { Holders, Wire, Yard } from "../yard.ts";
 import { firstOut } from "./big.ts";
 import { keep, stockOnto } from "./holder.ts";
@@ -198,35 +200,44 @@ function words(k: Kit, y: Yard, i: number, state: string): Words {
 /** How many of a thing a kept one may hold: as many as a pad can come to hold, whatever it has been set to (`PAD_HOLDS`). */
 const most = (k: Kit, _y: Yard, _i: number, n: number): number => k.PAD_HOLDS[n] ?? 0;
 
-/** Puts back what a kept one was set to and held: its rocket, if a pad may be set to it, then each thing up to what it may hold. */
+/** Puts back what a kept one was set to and held: its rocket, if the yard may set a pad to it, then each thing up to what it may hold. */
 function onto(k: Kit, y: Yard, i: number, r: number, o: KeptPiece): void {
   const kept = o.recipe === undefined ? null : k.rocketSet(o.recipe);
-  if (kept) y.set[i] = kept.counts;
+  if (kept && k.locked(y.open, { rocket: kept.n }) === null) y.set[i] = kept.sets;
   stockOnto(k, y, i, r, o, Number.MAX_SAFE_INTEGER);
 }
 
 /** A new pad is set to the first rocket; one laid over a pad keeps its rocket. */
 function laid(k: Kit, y: Yard, i: number, _lay: Lay): void {
-  if (rocketOf(k, y, i) === null) y.set[i] = k.FIRST_ROCKET?.counts ?? k.NONE;
+  if (rocketOf(k, y, i) === null) y.set[i] = k.FIRST_ROCKET?.sets ?? k.NONE;
 }
 
-/** What a pad keeps in a blueprint or a copy: its rocket, if a pad may be set to it. */
+/** What a pad keeps in a blueprint or a copy: its rocket, any there is; whether a yard may set a pad to it is asked where it is set down (`locks`). */
 function keeps(k: Kit, _kind: number, v: Unchecked): Kept {
   const rocket = typeof v.recipe === "number" ? k.rocketSet(v.recipe) : null;
-  return rocket ? { recipe: rocket.counts } : {};
+  return rocket ? { recipe: rocket.sets } : {};
+}
+
+/** Why a yard may not have a pad set to the rocket a piece names (a blueprint's, a copy's, one stood again), or nothing. */
+function locks(k: Kit, open: Open, p: Piece): string | null {
+  const rocket = p.recipe === undefined ? null : k.rocketSet(p.recipe);
+  return rocket ? k.locked(open, { rocket: rocket.n }) : null;
 }
 
 /**
- * Sets its rocket, by the thing it counts as, if the pad is still set to `was`, what its card showed.
- * It takes nothing out: what it holds stays, for this rocket or another. Says why not, or nothing.
+ * Sets its rocket, by the thing a pad set to it keeps, if the pad is still set to `was`, what its card
+ * showed, and the yard may set a pad to it. It takes nothing out: what it holds stays, for this rocket
+ * or another. Says why not, or nothing.
  */
 function choose(k: Kit, y: Yard, i: number, out: Item | null, was?: Item): string | null {
   const next = out === null ? null : k.rocketSet(out);
   const now = rocketOf(k, y, i);
-  if (!next) return "A launch pad launches a test rocket or a rocket.";
-  if (now && was !== now.counts) return `It has changed since: it is set to the ${now.name.toLowerCase()} now.`;
+  if (!next) return "That is not a rocket a launch pad launches.";
+  if (now && was !== now.sets) return `It has changed since: it is set to the ${now.name.toLowerCase()} now.`;
   if (now === next) return null;
-  y.set[i] = next.counts;
+  const why = k.locked(y.open, { rocket: next.n });
+  if (why !== null) return `${why}.`;
+  y.set[i] = next.sets;
   k.changed(y);
   return null;
 }
@@ -262,6 +273,7 @@ export const launchpad = kind({
     onto,
     laid,
     keeps,
+    locks,
     set: { recipe: choose },
   },
 });

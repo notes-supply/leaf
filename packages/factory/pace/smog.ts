@@ -27,6 +27,7 @@ export const SMOG_FROM: Readonly<Record<number, { readonly plot: string; readonl
     7: { plot: "workings" },
     8: { plot: "workings" },
     9: { plot: "workings" },
+    10: { plot: "workings" },
   };
 
 /** What grade III lines making each thing at so many a minute make of smog a minute. */

@@ -1,0 +1,56 @@
+{
+  "id": "works-tier-10-long-road",
+  "at": "2026-12-06T14:10Z",
+  "title": "The Works: tier 10, The long road",
+  "lines": [
+    "Tier 10 opens when you finish the foundry.",
+    "Steel hulls let a launch pad send up four new rockets. Your rocket launches now pay for endless research."
+  ],
+  "more": [
+    {
+      "head": "Steel hulls",
+      "points": [
+        "A bench makes a steel hull from 1 hull section and 1 girder.",
+        "The first tier 10 project unlocks steel hulls."
+      ]
+    },
+    {
+      "head": "New rockets",
+      "points": [
+        "Research lets a launch pad send up four new rockets.",
+        "The telegraph rocket, the road rocket and the dish rocket each carry a load.",
+        "The heavy rocket is bigger. It needs 2,500 charged cells at once.",
+        "These four rockets take steel hulls instead of hull sections.",
+        "Choose the rocket on the launch pad's card."
+      ]
+    },
+    {
+      "head": "Endless research",
+      "points": [
+        "A project for the scholars unlocks endless research. You find it on the Research screen.",
+        "Spend launches there to raise five tracks. Each level costs one launch more than the last.",
+        "Crates makes every crate hold more. Every rocket launch feeds it, but not a test rocket's.",
+        "Flywheel makes the depot give more power. Telegraph rocket launches feed it.",
+        "Sidings lets you build one more cart stop. Road rocket launches feed it.",
+        "Nights keeps your yard working longer while you are away. Dish rocket launches feed it.",
+        "Roots makes every plot clear more smog. Heavy rocket launches feed it.",
+        "Nights stops at level 10. Your yard then works 72 hours after you leave.",
+        "Crates stops at level 200. The other tracks have no top."
+      ]
+    },
+    {
+      "head": "The long road",
+      "points": [
+        "The long road asks for eight heavy rockets. It pays 15,000,000 Coins.",
+        "Tier 10 side orders are bigger and pay more. The board may ask for steel hulls."
+      ]
+    },
+    {
+      "head": "Also",
+      "points": [
+        "A heavy rocket is worth more now that it takes steel hulls.",
+        "An open Works page reloads once for this update, and your Undo history starts fresh."
+      ]
+    }
+  ]
+}

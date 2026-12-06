@@ -70,11 +70,15 @@ export function nextUp(): Next {
   return goal === undefined || lock === null ? { is: "done" } : { is: "locked", goal, lock };
 }
 
-/** What comes next, in the words every screen says it in: a small line over a title, the title, and a line under it. */
+/**
+ * What comes next, in the words every screen says it in: a small line over a title, the title, and a
+ * line under it. With every project done and endless research unlocked (tier 10), the line points to it.
+ */
 export function nextWords(n: Next): { readonly label: string; readonly title: string; readonly line: string } {
   if (n.is === "take") return { label: `Tier ${S.world.open.tier}`, title: "Take a project", line: `${n.count} ready` };
   if (n.is === "locked") return { label: `Next: ${nodeKind(n.goal)}`, title: GOALS[n.goal]?.title ?? "", line: n.lock };
-  return { label: "", title: "Every project is done", line: "More tiers are coming." };
+  const line = S.world.open.tracks ? "Endless research goes on. Find it in Research." : "More tiers are coming.";
+  return { label: "", title: "Every project is done", line };
 }
 
 /** The research of the tiers open, in the table's order, but what is not listed (`researchListed`). */

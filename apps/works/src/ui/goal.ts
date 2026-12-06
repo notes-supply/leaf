@@ -356,6 +356,21 @@ export function head(g: Goal, side: Node | null = null, fold: Node | null = null
   return el("div", "gh", { "data-goal": info?.id ?? "" }, what, end);
 }
 
+/**
+ * A head as a goal's, for something that is no goal: its name, the picture of what a reference names,
+ * and what stands at its side (a track of endless research's, `tracks.ts`, with its button).
+ */
+export function namedHead(name: string, ref: string, side: Node | null): HTMLElement {
+  const what = el(
+    "span",
+    "gh-what",
+    {},
+    el("span", "gh-pic k-slot", {}, pictureOf(ref, SLOT.head)),
+    el("span", "gh-name k-name k-thing-name", { text: name }),
+  );
+  return el("div", "gh", {}, what, side);
+}
+
 /** How a node is spoken of: "Lesson 2 of 4", "Tier 1 project", "Tier 1 commission". */
 export function nodeKind(g: Goal): string {
   const info = GOALS[g];

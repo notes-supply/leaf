@@ -300,6 +300,13 @@ export class Player {
         return { do: "handOver", order: this.pick(filled.length > 0 ? filled : orders) ?? 0 };
       }
       case 22:
+        // For a player told to name everything, now and then a track of endless research raised, mostly
+        // from the level it stands at; so that recorded play is as it was, nothing drawn otherwise.
+        if (this.every && this.r() < 0.3) {
+          const track = this.int(F.TRACK_IDS.length);
+          const from = (y.launches.levels[track] ?? 0) + (this.r() < 0.9 ? 0 : 1);
+          return { do: "raiseTrack", track: F.TRACK_IDS[track] ?? "", from };
+        }
         return { do: "collect" };
       case 23:
         return { do: "first", way: this.pick([null, 0, 1, 2, 3]), ...this.of(F.SPLITTER) };

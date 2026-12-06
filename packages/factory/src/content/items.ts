@@ -16,6 +16,8 @@
  * Tier 9 adds coal, which lies in the ground of the fourth ring, and oxygen, which an air works makes
  * from power alone and the town takes for nothing (the air works' lesson asks for it); steel, made of them with ingots in a blast furnace, with
  * a slag beside each, and annealed copper; girders and cable of those, turbines, and the Steel folio.
+ * Tier 10 adds the steel hull, a hull section with a girder bolted to it, which the rockets a pad may
+ * be set to only once they are researched take in place of hull sections (`content/rockets.ts`).
  * Nothing here fells a living tree: wood is deadfall, picked up off the forest floor.
  *
  * A new thing goes at the end of the list: a thing riding a belt is kept by its place in it.
@@ -94,6 +96,7 @@ export const ITEMS = [
   "cable",
   "turbine",
   "steelfolio",
+  "steelhull",
 ] as const;
 export type ItemName = (typeof ITEMS)[number];
 
@@ -205,7 +208,10 @@ export const ITEM: Record<ItemName, ItemInfo> = {
   fuel: { name: "Rocket fuel", many: "rocket fuel", step: 2, worth: 8 },
   testrocket: { name: "Test rocket", many: "test rockets", step: 5, worth: 2400, noAsk: true, work: 59060 },
   rocket: { name: "Rocket", many: "rockets", step: 5, worth: 30000, noAsk: true, work: 739400 },
-  heavyrocket: { name: "Heavy rocket", many: "heavy rockets", step: 5, worth: 70000, noAsk: true, work: 1724500 },
+  // A rocket's work is its parts' and its charged cells' (`workOf`), and its worth that at the rocket's
+  // rate, about 0.0406 Coins a tick: the heavy rocket's 2,000 steel hulls (tier 10) make it 2,568,500
+  // ticks, up from 1,724,500 with hull sections, and its worth 104,000, up from 70,000.
+  heavyrocket: { name: "Heavy rocket", many: "heavy rockets", step: 5, worth: 104000, noAsk: true, work: 2568500 },
   // Tier 9, the furnace (`tier9.ts`). Each good's worth is about 0.09 Coins for each tick of work in
   // it (`workOf`), past tier 8's 0.08 and tier 7's 0.07 on the whole, and the folio's less, as every
   // folio's is: so an order's pay for its work goes on rising as the tiers have.
@@ -219,4 +225,6 @@ export const ITEM: Record<ItemName, ItemInfo> = {
   cable: { name: "Cable", many: "cable", step: 3, worth: 26 },
   turbine: { name: "Turbine", many: "turbines", step: 4, worth: 80 },
   steelfolio: { name: "Steel folio", many: "Steel folios", step: 4, worth: 76, folio: true },
+  // Tier 10, the long road (`tier10.ts`): about 0.1 Coins for each tick of work in it, past tier 9's 0.09.
+  steelhull: { name: "Steel hull", many: "steel hulls", step: 4, worth: 60 },
 };

@@ -11,7 +11,7 @@
  *   board (the rules' `orderAt`);
  * - `tool:<tool>` a tool a goal unlocks;
  * - `perk:<what>.<number>` a number a goal raises, as it will be (`perk:blueprints.<count>.<pieces>`,
- *   `perk:board`);
+ *   `perk:board`, `perk:tracks`, and a rocket a launch pad may be set to, `perk:rocket.<n>`);
  * - `tier:<n>` a tier, and `gift:<goal>` what a finished goal leaves in town.
  *
  * What each prints is in `prints.ts`, and how each is drawn in `cards.ts`.
@@ -24,8 +24,10 @@ import {
   type Kind,
   type Land,
   type Plot,
+  ROCKETS_N,
   type Tool,
   type Unlock,
+  unlocked,
   unlockedBy,
 } from "@sequoia-leaf/factory";
 
@@ -45,8 +47,15 @@ export const tierRef = (tier: number): string => `tier:${tier}`;
 /** What a finished goal leaves in town. */
 export const giftRef = (g: Goal): string => `gift:${g}`;
 
+/** The unlocks that are one thing or none, each its own card. */
+type Flag = Extract<Unlock, { is: "board" | "first" | "ins" | "felling" | "mouths" | "autohand" | "tracks" }>;
+const FLAGS: ReadonlySet<string> = new Set(["board", "first", "ins", "felling", "mouths", "autohand", "tracks"]);
+const isFlag = (u: Unlock): u is Flag => FLAGS.has(u.is);
+
 /** The card of a thing unlocked: a kind's, an item's, a plot's (of plots, the cheapest's), a tool's, or the card of a number as it will be. */
 export function unlockRef(u: Unlock): string {
+  // Each that is one thing or none (the board, a splitter's flags, felling, wide mouths, the order clerk, endless research): by its name.
+  if (isFlag(u)) return `perk:${u.is}`;
   switch (u.is) {
     case "kind":
       return machineRef(u.kind);
@@ -65,20 +74,15 @@ export function unlockRef(u: Unlock): string {
       return `perk:blueprints.${u.count}.${u.pieces}`;
     case "number":
       return `perk:${u.of}.${u.to}`;
-    case "board":
-      return "perk:board";
-    case "first":
-      return "perk:first";
-    case "ins":
-      return "perk:ins";
-    case "felling":
-      return "perk:felling";
-    case "mouths":
-      return "perk:mouths";
-    case "autohand":
-      return "perk:autohand";
+    // A rocket a launch pad may be set to: its own card, by its place among the rockets.
+    case "rocket":
+      return `perk:rocket.${u.rocket}`;
   }
 }
+
+/** What a launch pad may be set to the rocket of a place among the rockets unlocks, as `perk:rocket.<n>` names it: nothing for no rocket. */
+export const rocketUnlock = (n: number, land: Land): Unlock | null =>
+  unlocked({ rockets: [ROCKETS_N[n]?.id ?? ""] }, land)[0] ?? null;
 
 /**
  * The thing whose picture stands for a goal: the first thing it unlocks, which is what the yard gets

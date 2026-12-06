@@ -26,6 +26,7 @@ import {
   SPAN_MOST,
   SPANS,
 } from "./tables.ts";
+import { raisedBy } from "./tracks.ts";
 
 /** A count of each thing, by its number. */
 export type Counts = Float64Array;
@@ -411,7 +412,8 @@ export function reserve(y: Yard, holderRows: number, tunnelRows: number): void {
  * are worked out again when next read (`changed`).
  */
 export function reopen(y: Yard): void {
-  y.open = openOf(y.done);
+  // What the goals done open, and each track of endless research raising its number (`tracks.ts`).
+  y.open = raisedBy(openOf(y.done), y.launches.levels);
   // What is open is the player's: every one of their yards works its power and plumbing out again.
   const home = y.home ?? y;
   for (const p of [home, ...home.outposts]) {

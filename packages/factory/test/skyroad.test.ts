@@ -1,7 +1,7 @@
 /**
  * Tier 8's last project, The sky road, asks for rockets a pad launches today: 18, as much work by the
  * planner's line-hours as the 8 heavy rockets it first asked for (kept for tier 10: no pad may be set
- * to one, `thelaunch.test.ts`), with its 10,000 dishes and its 6,000,000 Coins as they were, under its
+ * to one before its research, `thelaunch.test.ts`; tier 10's long road asks for the 8), with its 10,000 dishes and its 6,000,000 Coins as they were, under its
  * own id in its own place. Launched by a real pad while it is in hand, each rocket counts toward it,
  * and the eighteenth finishes it and pays once.
  */
@@ -20,8 +20,10 @@ const lineHours = (k: F.Item, n: number): number => F.lineHours(k, n);
 
 describe("The sky road", () => {
   test("asks for 18 rockets: 8 heavy rockets' line-hours in rockets, rounded, beside its 10,000 dishes, for 6,000,000 Coins", () => {
-    // A heavy rocket is 2,000 hull sections, 8,000 rocket fuel and 2,500 charged cells: 4.03 line-hours;
+    // A heavy rocket was 2,000 hull sections, 8,000 rocket fuel and 2,500 charged cells: 4.03 line-hours;
     // a rocket 900, 3,600 and 1,000: 1.78. Eight heavy rockets are 32.22 line-hours: 18.125 rockets.
+    // From tier 10 it takes 2,000 steel hulls, which a bench makes as fast as a workshop a hull section:
+    // the same 4.03 line-hours (`thelongroad.test.ts`).
     const heavy = lineHours(HEAVY, 8);
     expect([+heavy.toFixed(2), +(heavy / lineHours(ROCKET, 1)).toFixed(3)]).toEqual([32.22, 18.125]);
     const info = F.GOALS[SKYROAD];

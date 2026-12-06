@@ -13,8 +13,9 @@ import { type SmogFigure, smogFigure } from "./smog.ts";
 
 /**
  * What SPEC-2 section 8 means tiers 5 to 8 to take, in minutes from the opening to the commission
- * done, and the part of that spent building; and tier 9, which SPEC-2 does not have, at 1.5 times
- * tier 8's, as tier 9 is pitched (`content/tier9.ts`).
+ * done, and the part of that spent building; and tiers 9 and 10, which SPEC-2 does not have, each at
+ * 1.5 times the one before, as each is pitched (`content/tier9.ts`, `content/tier10.ts`). Tier 10 has
+ * no commission: its time runs to its last node, the long road.
  */
 export const TARGETS_FROM: Readonly<
   Record<number, { minutes: readonly [number, number]; building: readonly [number, number] }>
@@ -24,9 +25,10 @@ export const TARGETS_FROM: Readonly<
   7: { minutes: [4320, 5760], building: [480, 660] },
   8: { minutes: [5760, 7200], building: [600, 780] },
   9: { minutes: [8640, 10800], building: [900, 1170] },
+  10: { minutes: [12960, 16200], building: [1350, 1755] },
 };
-/** The minutes of waiting a goal's lines are built for, tiers 5 to 9. */
-export const MINUTES_FROM: Readonly<Record<number, number>> = { 5: 20, 6: 20, 7: 30, 8: 30, 9: 30 };
+/** The minutes of waiting a goal's lines are built for, tiers 5 to 10. */
+export const MINUTES_FROM: Readonly<Record<number, number>> = { 5: 20, 6: 20, 7: 30, 8: 30, 9: 30, 10: 30 };
 /** Folios a minute the Studies are built for, of each kind, in the Spark and Star eras. */
 export const FOLIOS_FROM = 60;
 /** Seconds of a person's time for a piece set down, as the pace player counts it (`HANDS.piece` at `CARE`). */

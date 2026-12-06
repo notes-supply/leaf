@@ -611,11 +611,13 @@ export function vouch(
   Object.assign(y, { serial, handed, swapAt, sold, paid, board: [], depot: untally(raw.depot, 1e12) });
   y.boardBack = boardBackOf(raw.boardBack);
 
-  // Goals in the order they were done, each that today's tables have.
+  // Goals in the order they were done, each that today's tables have; and the launches, whose track
+  // levels raise what is open (`tracks.ts`), before anything is read against it: a crate's size first.
   for (const id of raw.done) {
     const g = goalNamed(id);
     if (g !== null && !y.done.includes(g)) y.done.push(g);
   }
+  launchesOnto(y.launches, raw.launches);
   reopen(y);
   y.told = Math.min(told, y.done.length);
   for (const o of raw.board) {
@@ -642,7 +644,7 @@ export function vouch(
   return outpostsOnto(y, raw.outposts, lands, studied) ? finished(y, raw, tick) : null;
 }
 
-/** A yard read back made whole, once its pieces and its outposts stand: its board filled, when its owner last saw it, its history, launches and no news. */
+/** A yard read back made whole, once its pieces and its outposts stand: its board filled, when its owner last saw it, its history and no news. */
 function finished(y: Yard, raw: Rec, tick: number): Yard {
   fillBoard(y);
   // A yard kept before it knew its owner's last command is taken as last seen at its last tick.
@@ -652,7 +654,6 @@ function finished(y: Yard, raw: Rec, tick: number): Yard {
   y.seen = last === null || had === null ? here(y) : { tick: last, till: had, depot: untally(seen.depot, 1e12) };
   // What Undo would undo, as kept: none for a yard kept before it had any, or under other rules or other lands.
   y.history = historyOf(raw.history, raw.stamp, y);
-  launchesOnto(y.launches, raw.launches);
   y.news = [];
   return y;
 }

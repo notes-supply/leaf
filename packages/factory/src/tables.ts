@@ -18,7 +18,7 @@ import { RECIPES } from "./content/recipes.ts";
 import { RESEARCH } from "./content/research.ts";
 import type { KindDef, KindInfo } from "./kinds/kind.ts";
 import { KIND_DEFS, type KindName } from "./kinds/list.ts";
-import { PLANNED } from "./launch.ts";
+import { PLANNED, rocketLocked, rocketsOpen } from "./launch.ts";
 
 export type { KindInfo, KindName };
 /** The kinds' names, in kind order: a kind is its number here (`kinds/list.ts`). */
@@ -554,6 +554,10 @@ export interface Open {
   readonly autohand: boolean;
   /** How many plots out from the plot you stand on you build (`Unlocks.range`). */
   readonly range: number;
+  /** A bit for each rocket a launch pad may be set to, by its place in `ROCKETS_N` (`Unlocks.rockets`). */
+  readonly rockets: number;
+  /** Whether launches may be spent on endless research (`Unlocks.tracks`, `tracks.ts`). */
+  readonly tracks: boolean;
 }
 
 /** A tool's bit in `Open.tools`. */
@@ -615,6 +619,8 @@ export function openOf(goals: readonly Goal[]): Open {
     mouths: unlocks.some((u) => u.mouths === true),
     autohand: unlocks.some((u) => u.autohand === true),
     range: top((u) => u.range),
+    rockets: rocketsOpen(unlocks),
+    tracks: unlocks.some((u) => u.tracks === true),
   };
 }
 
@@ -636,6 +642,10 @@ export type Lock =
   | { readonly mouths: true }
   /** Hand a filled side order over by itself, as the page does with its switch on. */
   | { readonly autohand: true }
+  /** Spend launches on endless research. */
+  | { readonly tracks: true }
+  /** Set a launch pad to a rocket, by its place in `ROCKETS_N`. */
+  | { readonly rocket: number }
   /** Have this many cart stops standing. */
   | { readonly stops: number }
   /** Keep a blueprint in a place, of so many pieces in a box of so many tiles across and down. */
@@ -654,6 +664,7 @@ const FLAG_LOCKS = [
   { ask: "fell", open: "felling", why: "Felling is not unlocked yet" },
   { ask: "mouths", open: "mouths", why: "Wide mouths are not unlocked yet" },
   { ask: "autohand", open: "autohand", why: "Handing orders over automatically is not unlocked yet" },
+  { ask: "tracks", open: "tracks", why: "Endless research is not unlocked yet" },
 ] as const;
 
 /** A tool used with another: an area is raised, and the whole yard kept, with Select. */
@@ -688,10 +699,14 @@ export function locked(open: Open, ask: Lock): string | null {
   }
   if ("stops" in ask)
     return ask.stops > open.stops ? `The yard may have ${open.stops} cart stop${open.stops === 1 ? "" : "s"}` : null;
-  if (!("blueprint" in ask)) {
-    const flag = FLAG_LOCKS.find((f) => f.ask in ask);
-    return flag && !open[flag.open] ? flag.why : null;
-  }
+  if ("rocket" in ask) return rocketLocked(open, ask.rocket);
+  if ("blueprint" in ask) return blueprintLocked(open, ask);
+  const flag = FLAG_LOCKS.find((f) => f.ask in ask);
+  return flag && !open[flag.open] ? flag.why : null;
+}
+
+/** Why a yard may not keep a blueprint in a place, of so many pieces in a box of so many tiles. */
+function blueprintLocked(open: Open, ask: Extract<Lock, { blueprint: number }>): string | null {
   const { blueprint: slot, pieces = 0, w = 0, h = 0 } = ask;
   if (open.blueprints === 0) return "Blueprints are not unlocked yet";
   if (slot < 0 || slot >= open.blueprints) return "There is no such blueprint";

@@ -23,7 +23,16 @@ type Rec = Record<string, unknown>;
  * yard with tier 9 done, the air works and the blast furnace.
  */
 const commandsFor = (name: string): number =>
-  ["tier 7", "tier 8", "tier 9"].some((t) => name.includes(t)) ? 3000 : name.includes("tier 6") ? 2000 : 500;
+  ["tier 7", "tier 8", "tier 9", "tier 10"].some((t) => name.includes(t)) ? 3000 : name.includes("tier 6") ? 2000 : 500;
+
+/**
+ * A yard with launches of every kind to spend on endless research (tier 10), as many as its pads might
+ * have launched: so that raising a track is tried with launches to spend, and not only refused.
+ */
+function withLaunches(y: F.Yard): F.Yard {
+  y.launches.ever.set([60, 20, 20, 20, 20]);
+  return y;
+}
 
 describe("random play", () => {
   const took = new Map<string, number>();
@@ -37,6 +46,7 @@ describe("random play", () => {
     ["a yard with tier 7's research done", () => F.create({ seed: 17, tier: 8 })],
     ["a yard with tier 8's research done", () => F.create({ seed: 18, tier: 9 })],
     ["a yard with tier 9's research done", () => F.create({ seed: 19, tier: 10 })],
+    ["a yard with tier 10 done, launches to spend", () => withLaunches(F.create({ seed: 20, tier: 11 }))],
     ["a delivering yard, its board filled", boardFilled],
     ["a yard clearing a plot, all it wants delivered", clearingFilled],
     ["a generated yard", () => F.decode(F.encode(generated().y), generated().y.land) ?? F.create()],
@@ -116,6 +126,7 @@ describe("what a visitor is told", () => {
     ["a yard at tier 3", () => F.create({ seed: 23, tier: 3 }), true],
     ["a yard with tier 4 done", () => F.create({ seed: 24, tier: 5 }), true],
     ["a yard with tier 5's research done", () => F.create({ seed: 25, tier: 6 }), true],
+    ["a yard with tier 10 done, launches to spend", () => withLaunches(F.create({ seed: 26, tier: 11 })), true],
     ["a delivering yard, its board filled", boardFilled, true],
     ["a yard clearing a plot, all it wants delivered", clearingFilled, true],
     ["a generated yard", () => F.decode(F.encode(generated().y), generated().y.land) ?? F.create(), false],
@@ -179,6 +190,15 @@ describe("what a visitor is told", () => {
           batch % 20 === 17 ? y.item.findIndex((n, i) => n !== F.NONE && F.carries(y.kind[i] ?? F.NONE)) : -1;
         const cleared =
           riding >= 0 ? [{ do: "clearLine", x: riding % y.land.w, y: Math.floor(riding / y.land.w) }] : [];
+        // A track of endless research raised where the yard may, from the level it stands at.
+        const track =
+          batch % 20 === 14
+            ? F.ALL_TRACKS.find((t) => F.raiseRefusal(y, t, y.launches.levels[t] ?? 0) === null)
+            : undefined;
+        const raised =
+          track === undefined || !y.open.tracks
+            ? []
+            : [{ do: "raiseTrack", track: F.TRACK_IDS[track], from: y.launches.levels[track] ?? 0 }];
         // A kept blueprint named, which a visitor is told with no name. The name: a tab and spaces to clean.
         const print = batch % 20 === 3 ? y.blueprints.findIndex((b) => b !== null) : -1;
         const named = print >= 0 ? [{ do: "namePrint", slot: print, name: ` Line \t${batch} ` }] : [];
@@ -197,6 +217,7 @@ describe("what a visitor is told", () => {
             ...backed,
             ...allBut,
             ...cleared,
+            ...raised,
           ].map((c) => Object.assign(c, { tick: Math.max(0, clock - 40 + player.int(90)) })),
           ...mouthed.map((c) => Object.assign(c, { tick: clock })),
           // Stamped with Leaf's clock, so the play draws no more for it.

@@ -2,7 +2,7 @@
  * Research, as a screen of its own and as a slim bar in the corner. The screen, top to bottom: what
  * is being studied, with each folio it wants and the pace the Studies give it; what waits after it
  * in the line; what may be studied, as the small tree it is (one that needs another hangs off it);
- * and what is known. Every piece of research on it is laid out by `goal.ts`, as a goal is anywhere.
+ * endless research, at the last tier (`tracks.ts`); and what is known. Every piece of research on it is laid out by `goal.ts`, as a goal is anywhere.
  *
  * Each is kept by what it prints (`researchPrint`, `stripPrint`; `shows`). The screen's bars and the
  * line that says the Studies' pace are asked of the yard at every refresh, so a folio studied moves
@@ -39,6 +39,7 @@ import { head, type Listed, lockChip, type Need, needs, some, unlocks, type Want
 import { $, button, fitted, shows } from "./parts.ts";
 import { itemRef } from "./refs.ts";
 import { given, lockOf, needsOf, researchOf, studyStands } from "./standing.ts";
+import { type TracksPrint, tracksPrint, tracksSection } from "./tracks.ts";
 
 /** What the screen asks of the rest of the page: everything over the yard brought up to date. */
 export const researchHooks: { changed: () => void } = { changed: () => {} };
@@ -140,6 +141,8 @@ export function researchPrint(): {
   readonly todo: readonly Open[];
   readonly known: readonly Goal[];
   readonly left: boolean;
+  /** Endless research, at the last tier (`tracks.ts`). */
+  readonly tracks: TracksPrint;
 } {
   const w = S.world;
   const all = researchOf();
@@ -147,6 +150,7 @@ export function researchPrint(): {
     first: studiedNow(),
     next: w.line.slice(1),
     full: w.line.length >= LINE,
+    tracks: tracksPrint(),
     todo: all
       .filter((g) => w.open.done[g] !== 1 && !w.line.includes(g))
       .map((g) => ({
@@ -177,6 +181,15 @@ function heightsOf(body: HTMLElement, kept: ReadonlyMap<Goal, Kept>): { cards: M
 /** The height a card with none measured is held at: the cards' own, on average. */
 const usual = (cards: ReadonlyMap<Goal, number>): number =>
   cards.size === 0 ? 0 : [...cards.values()].reduce((a, b) => a + b, 0) / cards.size;
+
+/** The card where what is studied would be, with nothing in the line: whether anything is left to know. */
+const nothingStudied = (left: boolean): HTMLElement =>
+  el(
+    "div",
+    "k-card",
+    {},
+    el("div", "k-grow", { text: left ? "Nothing is being studied." : "Everything here is known." }),
+  );
 
 /** A card of research that may be studied, and what it was made for (`Open`, as one string): kept while that is the same. */
 interface Kept {
@@ -231,15 +244,7 @@ export function researchScreen(body: HTMLElement, life: Scope): () => void {
     // 1. What is being studied.
     kids.push(el("div", "k-label", { text: "Being studied" }));
     const first = p.first;
-    if (first === null)
-      kids.push(
-        el(
-          "div",
-          "k-card",
-          {},
-          el("div", "k-grow", { text: p.left ? "Nothing is being studied." : "Everything here is known." }),
-        ),
-      );
+    if (first === null) kids.push(nothingStudied(p.left));
     else {
       const [only, more] = unlockedBy(first.goal, S.world.land);
       pace = el("div", "k-read k-dim");
@@ -290,7 +295,9 @@ export function researchScreen(body: HTMLElement, life: Scope): () => void {
       return hung.length === 0 ? [card(o)] : [el("div", "branch", {}, card(o), ...hung)];
     };
     for (const o of p.todo) if (parent(o.goal) === undefined) kids.push(...branch(o));
-    // 4. What is known.
+    // 4. Endless research, at the last tier.
+    kids.push(...tracksSection(p.tracks));
+    // 5. What is known.
     if (p.known.length > 0)
       kids.push(...foldedList("known", "Known", el("div", "goals-done"), { goals: p.known, sc, height: tall.known }));
     body.replaceChildren(...kids);

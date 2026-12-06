@@ -133,9 +133,9 @@ describe("a panel is kept by what it prints", () => {
     expect([own.same, back.same]).toEqual([false, false]);
   });
 
-  test("the orders: tier 8's and tier 9's tier before are smaller, set back or not; past the foundry, tier 9's are said to be the same as the yard's own, and nothing is replaced", () => {
+  test("the orders: the tier before tier 8, 9 and 10 (past the foundry, the last) is smaller, set back or not; only a tier past the tables' end would draw the same", () => {
     const said = ordersBothWays;
-    for (const tier of [8, 9]) {
+    for (const tier of [8, 9, 10]) {
       const [own, back] = said(tier);
       const before = tier - 1;
       const are = `smaller, only ask for things from tier ${before} and before, and pay tier ${before} rates`;
@@ -145,11 +145,12 @@ describe("a panel is kept by what it prints", () => {
         `New orders come from tier ${before}. They are ${are}. Switch to tier ${tier} for bigger orders that pay more.`,
       );
     }
-    const [own, back] = said(10);
-    expect([own.tier, own.back, own.replaces, own.same]).toEqual([10, 0, 0, true]);
-    expect(boardTierWords(own)).toBe("Tier 9 orders are the same size and pay as tier 10 orders.");
-    expect([back.back, back.replaces, back.same]).toEqual([1, 0, true]);
-    expect(boardTierWords(back)).toBe("New orders come from tier 9. They are the same size and pay as tier 10 orders.");
+    // Tier 10 is the last a yard reaches; a tier 11, were there one with no table of its own, would draw tier 10's.
+    const past = { tier: 11, back: 0, replaces: 0, same: true };
+    expect(boardTierWords(past)).toBe("Tier 10 orders are the same size and pay as tier 11 orders.");
+    expect(boardTierWords({ ...past, back: 1 })).toBe(
+      "New orders come from tier 10. They are the same size and pay as tier 11 orders.",
+    );
   });
 
   test("the orders: once there are side orders and the order clerk is known, a switch hands filled ones over by itself, said with its limit, and kept as pressed", () => {
@@ -483,10 +484,19 @@ describe("the tier's screen", () => {
     S.world = y;
     const last = Math.max(...ALL_GOALS.map((g) => GOALS[g]?.tier ?? 0));
     const opens = ALL_GOALS.some((g) => GOALS[g]?.tier === last && GOALS[g]?.kind === "commission") ? last + 1 : last;
-    expect([y.open.tier, nextWords(nextUp())]).toEqual([
+    // By then the scholars' log of launches has unlocked endless research, and the line points to it.
+    expect([y.open.tier, y.open.tracks, nextWords(nextUp())]).toEqual([
       opens,
-      { label: "", title: "Every project is done", line: "More tiers are coming." },
+      true,
+      { label: "", title: "Every project is done", line: "Endless research goes on. Find it in Research." },
     ]);
+    // A yard without endless research unlocked is told more tiers are coming.
+    yardAt(3);
+    expect(nextWords({ is: "done" })).toEqual({
+      label: "",
+      title: "Every project is done",
+      line: "More tiers are coming.",
+    });
   });
 
   test("a goal that waits on another is locked, and says what is left as a count; one open or done is not", () => {

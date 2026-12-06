@@ -14,6 +14,7 @@ import { TIER_6 } from "./tier6.ts";
 import { TIER_7 } from "./tier7.ts";
 import { TIER_8 } from "./tier8.ts";
 import { TIER_9 } from "./tier9.ts";
+import { TIER_10 } from "./tier10.ts";
 
 /** `whole`: a blueprint of the whole yard, kept and put back with Select (`whole.ts`). */
 export const TOOLS = ["paint", "select", "upgrade", "whole"] as const;
@@ -73,6 +74,10 @@ export interface Unlocks {
    * every plot of any land.
    */
   readonly range?: number;
+  /** Rockets a launch pad may be set to, by their ids (`content/rockets.ts`), beside those that come with it. */
+  readonly rockets?: readonly string[];
+  /** Launches may be spent on endless research (`content/tracks.ts`). */
+  readonly tracks?: true;
 }
 
 /** A range that takes in every plot of any land: building from anywhere. */
@@ -497,4 +502,6 @@ export const NODES: readonly NodeInfo[] = [
   ...LINE_NODES,
   // Tier 9, the furnace (`tier9.ts`), after every node there was, so that no goal's number moves.
   ...TIER_9,
+  // Tier 10, the long road (`tier10.ts`), after those for the same reason.
+  ...TIER_10,
 ];

@@ -79,4 +79,6 @@ export const HUE: Readonly<Record<ItemName, string>> = {
   cable: "#8a6a48",
   turbine: "#b3bac7",
   steelfolio: "#8794aa",
+  // Tier 10: the steel hull a pale steel, between the hull section's and steel's.
+  steelhull: "#aeb5c4",
 };

@@ -20,7 +20,7 @@ export const FUEL = F.item("fuel");
 export const PAD = F.kind("launchpad");
 export const CHARGER = F.kind("charger");
 
-/** A bare yard `w` by `h`, the depot's middle at `depot`, with every goal below `tier` done: 9 knows all of tier 8, 8 none of it. */
+/** A bare yard `w` by `h`, the depot's middle at `depot`, with every goal below `tier` done: 9 knows all of tier 8, 8 none of it, 11 all of tier 10. */
 export function bareYard(w: number, h: number, depot: At, tier = 9, seed = 1): F.Yard {
   return F.create({ land: bareLand(w, h, [], depot), tier, seed });
 }
@@ -51,6 +51,20 @@ export function rocketPad(y: F.Yard): number {
   must(y, { do: "recipe", x: 14, y: 14, item: "rocket", was: "testrocket" });
   fill(y, pad, HULL, 900);
   fill(y, pad, FUEL, 3600);
+  return pad;
+}
+
+export const STEEL_HULL = F.item("steelhull");
+
+/**
+ * A pad facing east on its own tile [14, 14], set to the heavy rocket and holding its steel hulls and
+ * fuel: its tile. The yard must know the heavy rocket's research (tier 10: `bareYard(..., 11)`).
+ */
+export function heavyPad(y: F.Yard): number {
+  const pad = put(y, "launchpad", [14, 14], 0);
+  must(y, { do: "recipe", x: 14, y: 14, item: "heavyrocket", was: "testrocket" });
+  fill(y, pad, STEEL_HULL, 2000);
+  fill(y, pad, FUEL, 8000);
   return pad;
 }
 

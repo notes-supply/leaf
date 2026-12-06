@@ -51,6 +51,7 @@ import {
   NODES,
   NONE,
   orderAt,
+  padRockets,
   type Plot,
   plotPrice,
   plotState,
@@ -114,7 +115,7 @@ import { givenIn } from "./goal.ts";
 import type { ClearingPrint, GroundPrint, PlotPrint, PlotSmogDetail, StandingSmog } from "./land.ts";
 import { launchPrint } from "./launch.ts";
 import { flowOf, numbersOf, saysNumbers } from "./numbers.ts";
-import { orderRef } from "./refs.ts";
+import { orderRef, rocketUnlock } from "./refs.ts";
 import type { FarOutPrint, MouthInPrint, WaysPrint } from "./splitter.ts";
 import { given, givenTo, lockOf, needsOf, nextUp, researchOpen, tierOpen } from "./standing.ts";
 
@@ -195,6 +196,7 @@ function machinePrint(k: Kind, grade = 1, span = 0): MachinePrint {
     // What it does a minute is its pace, on the card itself (`paceOf`).
     numbers: [],
     stops: MOST[k] === "stops" ? [stops(w), w.open.stops] : null,
+    rockets: padRockets(w.open),
     smogHint: smogHint(w.open),
   };
 }
@@ -500,7 +502,7 @@ function orderPrint(id: string): NodePrint | OrderPrint | null {
 
 const NUMBERED = ["stops", "crate", "reach", "depot", "span", "ground", "away", "hooks", "range"] as const;
 /** The unlocks that are one thing or none: the board, a splitter's flags and its ways in, felling, wide mouths, the order clerk's hand-over. */
-const FLAGGED = ["board", "first", "ins", "felling", "mouths", "autohand"] as const;
+const FLAGGED = ["board", "first", "ins", "felling", "mouths", "autohand", "tracks"] as const;
 
 /** A kind, or a kind at a grade, or a tunnel at a grade under so many tiles, as `machineRef` names it. */
 function machineOf(id: string): MachinePrint | null {
@@ -516,6 +518,7 @@ function perkOf(id: string): Unlock | null {
   if (flag !== undefined) return unlocked({ [flag]: true }, S.world.land)[0] ?? null;
   if (of === "blueprints" && numberIn(a) >= 0 && numberIn(b) >= 0)
     return unlocked({ blueprints: { count: numberIn(a), pieces: numberIn(b) } }, S.world.land)[0] ?? null;
+  if (of === "rocket") return rocketUnlock(numberIn(a), S.world.land);
   const numbered = NUMBERED.find((f) => f === of);
   return numbered !== undefined && numberIn(a) >= 0
     ? (unlocked({ [numbered]: numberIn(a) }, S.world.land)[0] ?? null)
