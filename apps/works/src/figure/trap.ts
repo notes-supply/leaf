@@ -12,7 +12,7 @@
  * trot and the way it came is turned round by a loop, never on the spot. With nothing asked of it,
  * it draws up by its brake and stands.
  */
-import { blocked, kept, type Place, type Solid } from "@sequoia-leaf/factory";
+import { blocked, kept, type Place, type Solid, SQUARE } from "@sequoia-leaf/factory";
 import type { Dir } from "@sequoia-leaf/kit/skin.ts";
 import { headOf, HEADS, paceAfter, ROLL_FROM, TOWN_KIND, type VehicleKind, vehicleKind } from "@sequoia-leaf/land";
 
@@ -103,6 +103,8 @@ export class Trap {
   #route: Route | null = null;
   #most = 0;
   #lost = 0;
+  /** The way is looked for again at the start of the next frame: never in the frame that found it wanting. */
+  #retry = false;
   /** Whether it is up against something, so that a bump is told once. */
   #stopped = false;
   #told: Place;
@@ -215,34 +217,49 @@ export class Trap {
       return { angle: Math.atan2(dy, dx), near: Number.POSITIVE_INFINITY, left: Number.POSITIVE_INFINITY };
     const r = this.#route;
     if (r === null) return null;
-    // Points within a stride are passed, as a pony rounds a corner: all but the very last, at which it draws up.
+    // Points within a stride are passed, as a pony rounds a corner: all but a stretch's last where no
+    // stop follows it, or where the stretch led only part of the way: there it draws up.
     const reach = Math.max(10, this.speed * 0.12);
-    const last = r.beyond.length === 0 && r.whole ? 1 : 0;
+    const last = r.beyond.length === 0 || !r.whole ? 1 : 0;
     const far = (q: Place | undefined): number => (q === undefined ? 0 : Math.hypot(q.x - this.x, q.y - this.y));
     while (r.points.length > last && far(r.points[0]) < reach) r.points.shift();
     const p = r.points[0];
     if (p === undefined || (r.points.length === 1 && last === 1 && far(p) < 3)) {
-      this.#route = r.whole ? this.#onward(solid, r.beyond) : this.#again(solid, r);
+      // As near as the search came: the way is looked for again next frame. Else on to the next stop, if any.
+      if (!r.whole) {
+        this.#retry = true;
+        return null;
+      }
+      this.#route = this.#onward(solid, r.beyond);
       return this.#route === null ? null : this.#asked(solid);
     }
     const left = lengthOf(this, r.points) + lengthOf(r.to, r.beyond);
     return { angle: Math.atan2(p.y - this.y, p.x - this.x), near: far(p), left };
   }
 
-  /** The way is looked for again from here: it led only part of the way, or it got nowhere. */
+  /**
+   * The way is looked for again from here: it led only part of the way, or it got nowhere. It is
+   * taken only if it ends a square nearer where it goes than here; else that stop is given up for the
+   * next, or, with none, the trap draws up where it is.
+   */
   #again(solid: Solid, r: Route): Route | null {
     const next = findWay(solid, this, r.to, this.#most);
     const end = next.points.at(-1);
-    const nearer = end !== undefined && Math.hypot(end.x - this.x, end.y - this.y) > 4;
+    const from = Math.hypot(r.to.x - this.x, r.to.y - this.y);
+    const nearer = end !== undefined && from - Math.hypot(r.to.x - end.x, r.to.y - end.y) >= SQUARE;
     return nearer ? { ...r, points: next.points, whole: next.whole } : this.#onward(solid, r.beyond);
   }
 
-  /** How fast it goes this frame, and how far: toward the pace the ground and the turn allow, or drawing up. */
-  #pace(want: number, top: number, dt: number): number {
+  /**
+   * How fast it goes this frame, and how far. The ground's pace is the vehicles rule's (`paceAfter`):
+   * it gathers speed toward it, and coasts down to it off a road. Only what its driver asks for, a
+   * stop or a turn (`wish`, pixels a second), is braked to.
+   */
+  #pace(wish: number, top: number, dt: number): number {
     const k = TRAP_KIND;
-    const from = want <= 0 ? this.speed : Math.max(this.speed, Math.min(want, k.off * ROLL_FROM));
+    const from = wish <= 0 ? this.speed : Math.max(this.speed, Math.min(wish, k.off * ROLL_FROM));
     const free = paceAfter(k, from, top, dt);
-    this.speed = want >= free ? free : Math.max(want, from - k.brake * dt);
+    this.speed = wish >= free ? free : Math.max(wish, from - k.brake * dt);
     if (this.speed < STANDS) this.speed = 0;
     return ((from + this.speed) / 2) * dt;
   }
@@ -258,13 +275,16 @@ export class Trap {
   /** A frame of `dt` seconds of driving, where `solid` says what is solid and `onRoad` where a road or a lane is. */
   step(dt: number, solid: Solid, onRoad: (x: number, y: number) => boolean): void {
     if (dt <= 0) return;
+    if (this.#retry && this.#route !== null) this.#route = this.#again(solid, this.#route);
+    this.#retry = false;
     const asked = this.#asked(solid);
     const top = onRoad(this.x, this.y) ? TRAP_KIND.road : TRAP_KIND.off;
-    let want = 0;
+    // What its driver asks: a stop (nothing), a turn's share of the ground's pace, no more than a point off its way allows.
+    let wish = 0;
     if (asked !== null) {
       const off = this.#turn(asked.angle, dt);
-      want = Math.min(
-        top * (off <= TURN.keeps ? 1 : Math.max(TURN.least, Math.cos(off))),
+      wish = Math.min(
+        off <= TURN.keeps ? Number.POSITIVE_INFINITY : top * Math.max(TURN.least, Math.cos(off)),
         // A point it heads for well off its way is reached by slowing until its turn takes it there, not by circling it.
         off <= TURN.keeps
           ? Number.POSITIVE_INFINITY
@@ -274,12 +294,12 @@ export class Trap {
       );
     }
     const was = this.speed;
-    const far = this.#pace(want, top, dt);
+    const far = this.#pace(wish, top, dt);
     const gone = this.#go(solid, far);
     this.turned += Math.min(gone / ROLL, dt * TURNS_A_SECOND);
     this.face = faceFor(headOf(Math.cos(this.head), Math.sin(this.head), 0), this.face);
     this.#lost = asked !== null && this.#route !== null && gone < 0.001 ? this.#lost + 1 : 0;
-    if (this.#lost === LOST_AGAIN && this.#route !== null) this.#route = this.#again(solid, this.#route);
+    if (this.#lost === LOST_AGAIN) this.#retry = true;
     if (this.#lost >= LOST_MOST) this.#route = null;
     this.#since += dt;
     if (this.speed > 0 ? this.#since >= TELL_EVERY : was > 0) this.#say();
@@ -290,7 +310,8 @@ export class Trap {
     if (far <= 0) return 0;
     const [x, y] = [this.x, this.y];
     const [sx, sy] = [Math.cos(this.head) * far, Math.sin(this.head) * far];
-    if (!this.#to(solid, x + sx, y + sy)) {
+    const slides = !this.#to(solid, x + sx, y + sy);
+    if (slides) {
       const across = Math.abs(sx) > 0.01 && this.#to(solid, x + sx, y);
       const down = Math.abs(sy) > 0.01 && this.#to(solid, this.x, y + sy);
       if (!across && !down) {
@@ -303,8 +324,8 @@ export class Trap {
     }
     this.#stopped = false;
     const gone = Math.hypot(this.x - x, this.y - y);
-    // Sliding along something, it goes only as fast as it slides.
-    if (gone < far) this.speed *= gone / far;
+    // Sliding along something, it goes only as fast as it slides (a place kept to sixteenths is no slide).
+    if (slides && gone < far) this.speed *= gone / far;
     return gone;
   }
 }

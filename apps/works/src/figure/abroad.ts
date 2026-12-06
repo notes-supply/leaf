@@ -107,11 +107,13 @@ export class Abroad {
     return this.#phase === "riding" && t !== null ? { x: t.x, y: t.y } : { x: this.figure.x, y: this.figure.y };
   }
 
-  /** On foot, the keys walk you; in the trap, they drive it. */
+  /** On foot, the keys walk you; in the trap, they drive it, but while it draws up for you to get down. */
   steer(dx: number, dy: number): void {
     const p = this.#phase;
-    this.figure.steer(p === "foot" || p === "going" ? dx : 0, p === "foot" || p === "going" ? dy : 0);
-    if (p === "riding") this.#trap?.steer(dx, dy);
+    const walks = p === "foot" || p === "going";
+    this.figure.steer(walks ? dx : 0, walks ? dy : 0);
+    // Drawing up for you to get down, it takes no steering, as it takes no tap.
+    if (p === "riding" && !this.#leaving) this.#trap?.steer(dx, dy);
   }
 
   /** Everything stops where it is going: the window lost the focus. */

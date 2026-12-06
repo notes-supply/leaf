@@ -11,7 +11,7 @@ import { PIXEL_UNITS } from "@sequoia-leaf/core";
 import { type Place, type Solid, unsound } from "@sequoia-leaf/factory";
 import type { CountryLive, Mode } from "@sequoia-leaf/kit/country.ts";
 import type { Step } from "@sequoia-leaf/kit/realtime.ts";
-import { EDGE, IN_THE_WAY, roadsOf, WATER } from "@sequoia-leaf/land";
+import { EDGE, IN_THE_WAY, roadsOf, THINGS, WATER } from "@sequoia-leaf/land";
 
 import { GROUNDS, testCountry } from "../../test/country.ts";
 import { standingIn } from "../art/country/standing.ts";
@@ -71,6 +71,20 @@ describe("what is solid in the country", () => {
     expect(solid.at(house.x * 16 - 17, house.y * 16 - 1)).toBe(IN_THE_WAY);
     expect(solid.at(house.x * 16, house.y * 16 + 1)).toBeNull();
     expect(solid.at(gnome.x * 16, gnome.y * 16 - 1)).toBeNull();
+  });
+
+  test("every pixel of every town thing's foot is solid, where another's foot shares its tile too (the crates at 31,805.5, 18,611.5)", () => {
+    const open: string[] = [];
+    for (const p of region.layout.props) {
+      if (p.is === "gnome") continue;
+      const [wide, deep] = THINGS[p.is].foot;
+      const [fx, fy] = [Math.round(p.x * 16), Math.round(p.y * 16)];
+      for (let y = fy - deep; y < fy; y++)
+        for (let x = Math.round(fx - wide / 2); x < Math.round(fx + wide / 2); x++)
+          if (solid.at(x + 0.5, y + 0.5) === null) open.push(`${p.is} at ${p.x}, ${p.y}: ${x}, ${y}`);
+    }
+    expect(region.layout.props.some((p) => p.is === "crates" && p.x === 31_805.5 && p.y === 18_611.5)).toBe(true);
+    expect(open.slice(0, 5)).toEqual([]);
   });
 
   test("is asked in the page's places: the running yard's corner moves, and so does what is solid under them", () => {

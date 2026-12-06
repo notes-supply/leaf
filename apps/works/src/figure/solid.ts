@@ -73,31 +73,40 @@ interface Block {
   readonly feet: readonly (readonly Box[] | undefined)[];
 }
 
-/** A block (`bx`, `by`): its tiles' ground as a walker sees it, and the feet of what stands with a foot in it, each on every tile it covers. */
+/** A foot's box laid on every tile of a block (`bx`, `by`) it covers, beside any other foot there: water and rock faces are solid whole. */
+function lay(block: { is: Uint8Array; feet: Box[][] }, box: Box, bx: number, by: number): void {
+  const [tx0, ty0] = [Math.max(bx * BLOCK, Math.floor(box.x0 / PX)), Math.max(by * BLOCK, Math.floor(box.y0 / PX))];
+  const [tx1, ty1] = [
+    Math.min((bx + 1) * BLOCK, Math.floor((box.x1 - 1) / PX) + 1),
+    Math.min((by + 1) * BLOCK, Math.floor((box.y1 - 1) / PX) + 1),
+  ];
+  for (let ty = ty0; ty < ty1; ty++)
+    for (let tx = tx0; tx < tx1; tx++) {
+      const at = (ty - by * BLOCK) * BLOCK + (tx - bx * BLOCK);
+      if (block.is[at] === DEEP || block.is[at] === FACE) continue;
+      (block.feet[at] ??= []).push(box);
+      block.is[at] = FEET_ON;
+    }
+}
+
+/** A block (`bx`, `by`): its tiles' ground as a walker sees it, and the feet of what stands with a foot in it, every one on every tile it covers. */
 function blockOf(region: Region, bx: number, by: number): Block {
   const { land } = region;
-  const is = new Uint8Array(BLOCK * BLOCK);
+  const feet: Box[][] = [];
+  const block = { is: new Uint8Array(BLOCK * BLOCK), feet };
   for (let ly = 0; ly < BLOCK; ly++)
     for (let lx = 0; lx < BLOCK; lx++) {
       const ground = land.at(bx * BLOCK + lx, by * BLOCK + ly);
-      is[ly * BLOCK + lx] = ground === land.parts.water ? DEEP : ground === land.parts.face ? FACE : CLEAR;
+      block.is[ly * BLOCK + lx] = ground === land.parts.water ? DEEP : ground === land.parts.face ? FACE : CLEAR;
     }
-  const feet: Box[][] = [];
   const [x0, y0] = [bx * BLOCK * PX, by * BLOCK * PX];
   for (const s of standingIn(region, { x: x0, y: y0, w: BLOCK * PX, h: BLOCK * PX }).things) {
     const sizes = FEET[s.list];
     const [wide, deep] = sizes?.[s.n % sizes.length] ?? [0, 0];
-    if (wide === 0) continue;
-    const box = { x0: Math.round(s.x - wide / 2), y0: s.y - deep, x1: Math.round(s.x + wide / 2), y1: s.y };
-    for (let ty = Math.max(by * BLOCK, Math.floor(box.y0 / PX)); ty <= Math.floor((box.y1 - 1) / PX); ty++)
-      for (let tx = Math.max(bx * BLOCK, Math.floor(box.x0 / PX)); tx <= Math.floor((box.x1 - 1) / PX); tx++) {
-        const [lx, ly] = [tx - bx * BLOCK, ty - by * BLOCK];
-        if (lx >= BLOCK || ly >= BLOCK || is[ly * BLOCK + lx] !== CLEAR) continue;
-        (feet[ly * BLOCK + lx] ??= []).push(box);
-        is[ly * BLOCK + lx] = FEET_ON;
-      }
+    if (wide > 0)
+      lay(block, { x0: Math.round(s.x - wide / 2), y0: s.y - deep, x1: Math.round(s.x + wide / 2), y1: s.y }, bx, by);
   }
-  return { is, feet };
+  return block;
 }
 
 /** The country's solid on the page (above). `forget` stops it hearing the page's places move. */

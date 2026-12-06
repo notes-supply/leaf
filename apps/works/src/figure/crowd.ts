@@ -5,7 +5,8 @@
  * from the country's corner) and are drawn in the page's, through `origin.ts`.
  *
  * A crowd costs the frame little. Figures are kept by least recent use (`skins.ts`), a few baked a
- * frame. Only who is in view is drawn. Name plates are written for the nearest few to you
+ * frame, the nearest first; past the most kept, the furthest are drawn plain. Only who is in view is
+ * drawn. Name plates are written for the nearest few to you
  * (`PLATES`) and whoever is pointed at, not for everybody: the plates' canvas is written again only
  * when one of those moves, and six plates are six writes, where sixty-four were sixty-four.
  */
@@ -162,9 +163,10 @@ export class Crowd {
   /** Draws everybody in view among what stands (`put`, the frame's corner at `cx`, `cy`; `seen` puts a place on the screen's grid). */
   draw(put: Put, view: View, seen: (v: number) => number): void {
     this.drawn = 0;
-    for (const p of this.#people.values()) {
-      if (!p.seen || p.alpha <= 0 || !inView(view, p.x, p.y)) continue;
-      const body = SKINS.of(p.member.player, p.member.name);
+    // The nearest are asked for their figures first: past the most kept, the furthest wait, drawn plain meanwhile.
+    const shown = [...this.#people.values()].filter((p) => p.seen && p.alpha > 0 && inView(view, p.x, p.y));
+    for (const p of shown.toSorted((a, b) => a.far - b.far)) {
+      const body = SKINS.of(p.member.player, p.member.name) ?? SKINS.plain();
       if (body === null) continue;
       const at = { x: seen(p.x) - view.x, foot: seen(p.y) - view.y, z: p.y };
       if (p.mode === "trap") drawTrap(put, { face: p.way, moment: p.pose % 3 }, at, p.alpha, body);
