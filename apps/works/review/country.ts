@@ -12,9 +12,9 @@
  * The page's own entry with this file in place of `src/main.ts`: built and served with the plan's
  * parts by `country-serve.ts`, or by the play server (`apps/api/test/play.ts --country <parts>`).
  * Keys: the arrows or WASD walk or drive, V calls the trap or gets down, + and - zoom (from the
- * natural zoom to the furthest near one), 1 to 9 and 0 put you at the first ten places on the left,
- * N and P at the next and the one before. A script drives
- * it by `window.country` (`country-handles.ts`), from inside its own frames.
+ * screen's natural zoom, the Works' own, to the furthest near one), 1 to 9 and 0 put you at the
+ * first ten places on the left, N and P at the next and the one before. A script drives it by
+ * `window.country` (`country-handles.ts`), from inside its own frames.
  */
 import { COUNTRY_SEED } from "@sequoia-leaf/country";
 import { joinCountry } from "@sequoia-leaf/kit/country.ts";
@@ -37,6 +37,7 @@ import { Floor, type Hands } from "../src/floor.ts";
 import type { Box, GroundSource } from "../src/ground-source.ts";
 import { lamplight, type Light } from "../src/lamplight.ts";
 import { fromCountry, runAt, toCountry } from "../src/origin.ts";
+import { natural } from "../src/zoom.ts";
 import { standInCrowd } from "./country-crowd.ts";
 import { type Frames, handlesFor, type Input } from "./country-handles.ts";
 import { listen, writePlates } from "./country-input.ts";
@@ -129,7 +130,11 @@ crowd.room = joinCountry(crowd.ears);
 const follow = new Follow();
 
 /** The camera: its middle in the page's pixels, and screen pixels to an art pixel. */
-const cam = { x: me.figure.x, y: me.figure.y, z: 3 };
+const cam = {
+  x: me.figure.x,
+  y: me.figure.y,
+  z: natural(innerWidth * devicePixelRatio, innerHeight * devicePixelRatio),
+};
 const label = document.createElement("pre");
 label.style.cssText =
   "position:fixed;left:8px;top:8px;margin:0;font:12px monospace;color:#fff3cf;text-shadow:0 1px #000;pointer-events:none";

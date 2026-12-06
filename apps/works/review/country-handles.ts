@@ -15,7 +15,7 @@ import type { CountrySolid } from "../src/figure/solid.ts";
 import { type Floor, windowSize } from "../src/floor.ts";
 import type { Box } from "../src/ground-source.ts";
 import { fromCountry, toCountry } from "../src/origin.ts";
-import { furthestNear } from "../src/zoom.ts";
+import { furthestNear, natural } from "../src/zoom.ts";
 import type { Pt } from "./country-places.ts";
 
 /** What the keys ask (`dx`, `dy`), where the pointer is (CSS pixels), and a script's own steering, which the keys give way to. */
@@ -85,9 +85,10 @@ export function handlesFor(page: Page) {
       if (at) handles.look(at.x, at.y);
       page.place.at = Math.max(0, Object.keys(page.places).indexOf(name));
     },
-    /** Screen pixels to an art pixel: from the natural zoom (3) to the furthest near one the window allows. */
+    /** Screen pixels to an art pixel: from the screen's natural zoom (the Works' own, `natural`) to the furthest near one the window allows. */
     zoom(z: number): number {
-      cam.z = Math.min(Math.max(z, handles.furthest()), Math.max(3, handles.furthest()));
+      const nearest = natural(innerWidth * devicePixelRatio, innerHeight * devicePixelRatio);
+      cam.z = Math.min(Math.max(z, handles.furthest()), Math.max(nearest, handles.furthest()));
       return cam.z;
     },
     furthest: (): number =>
