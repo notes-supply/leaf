@@ -10,10 +10,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { BunServices } from "@effect/platform-bun";
+import { PARTS } from "@sequoia-leaf/country";
 import {
   baseBytes,
   KEPT_SIDE,
   keptKey,
+  keptOf,
   keptPiece,
   openRegion,
   readBase,
@@ -26,6 +28,7 @@ import { codeMark, keptName } from "@sequoia-leaf/land/cache";
 import { Effect, Layer } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 
+import { HEAD } from "../src/country/line.ts";
 import { PlanWork } from "../src/country/plan-work.ts";
 import { type Planner, planPartsIn } from "../src/country/plan.ts";
 import { PlanRoute } from "../src/country/route.ts";
@@ -67,6 +70,20 @@ const planner = (dir: string, seed: number): Effect.Effect<Planner> =>
       order: (keys) => Effect.succeed(keys),
     };
   });
+
+describe("the plan's line", () => {
+  it("puts the land kept round the capital after every town and stretch: nothing a page needs to open near the capital waits behind a kept piece", () => {
+    const dir = mkdtempSync(join(tmpdir(), "leaf-kept-"));
+    dirs.push(dir);
+    writeFileSync(join(dir, keptName(STARTER, SEED, "base", codeMark())), baseBytes(testRegion().layout));
+    const order = new PlanWork({ dir, seed: SEED }).order(PARTS.filter((p) => !HEAD.includes(p)));
+    const firstKept = order.findIndex((p) => keptOf(p) !== null);
+    const lastOther = order.findLastIndex((p) => p.startsWith("town-") || p.startsWith("stretch-"));
+    expect(firstKept).toBeGreaterThan(lastOther);
+    // Nearest the capital first among them.
+    expect(order[firstKept]).toBe(keptKey(MIDDLE));
+  }, 120_000);
+});
 
 describe("a kept piece of the land asked for first", () => {
   it("is coming, then the piece, the capital's part made on the way: the land with it laid, tile for tile", async () => {

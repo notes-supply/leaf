@@ -152,8 +152,9 @@ export class PlanWork {
 
   /**
    * Parts in the order they are best kept in: first the stretches the capital's sites, its lanes and
-   * the roads out of it touch, with the land kept round it, then the other towns, then the other stretches, each nearest the
-   * capital first; any other part (the waters, the base, a map, the capital's own) before them all,
+   * the roads out of it touch, then the other towns, then the other stretches, then the land kept round
+   * the capital (wanted only a pixel a tile out, and asked for at the front when it is), each nearest
+   * the capital first; any other part (the waters, the base, a map, the capital's own) before them all,
    * in the order given. Opens the region and reads the capital's part, keeping both where they are
    * not kept yet.
    */
@@ -171,7 +172,7 @@ export class PlanWork {
       const kept = keptOf(key);
       if (kept !== null) {
         const { x0, y0 } = keptPiece(capital, kept);
-        return [1, far(x0, y0, x0 + KEPT_PIECE, y0 + KEPT_PIECE)];
+        return [4, far(x0, y0, x0 + KEPT_PIECE, y0 + KEPT_PIECE)];
       }
       if (is !== "stretch") return [0, 0];
       const [x, y] = [Number(a) * STRETCH, Number(b) * STRETCH];
