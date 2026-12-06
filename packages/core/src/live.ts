@@ -266,7 +266,13 @@ export type ToServer =
   /** The game's clock, for Leaf to send back with its own (`pong`). */
   | { t: "ping"; c: number }
   /** The page has missed a change to who is about: Leaf sends all of it again (`about`, numbered). */
-  | { t: "about" };
+  | { t: "about" }
+  /**
+   * In the country's room: also be told what a visit's room (`visitRoom`) is told, each batch done to
+   * that state and that it changed, without being in it, counted in it or seen by it; null stops.
+   * One at a time: another room changes it. Leaf answers `watching` (core's `country.ts`).
+   */
+  | { t: "watch"; room: string | null };
 
 /** Somebody in a room. `id` is their number in it, the one their motion carries. */
 export interface LiveMember {

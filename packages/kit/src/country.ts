@@ -13,9 +13,17 @@
  *
  * It draws nobody. A page asks it each frame where somebody is to be drawn (`sample`): their motion
  * `INTERP_MS` behind the newest frames as they reach the page, as `realtime.ts` has it in any room.
+ *
+ * A watch (`watch`): the page may also be told what one visit's room is told (each batch done to that
+ * yard, `did`; that it changed, `changed`), without being in it, as a visit's room hands them; one
+ * at a time. Leaf says when it watches (`watching`), and what that room is told comes after that and
+ * not before: the page reads the yard again then, as a visit does at its room's welcome. After each
+ * welcome the kit says again what it would watch, nothing too, once a watch was ever asked for: a
+ * reconnect keeps a watch, and one ended while the connection was down is ended there.
  */
 import {
   COUNTRY_ROOM,
+  type CountryToClient,
   decodeCountryFrame,
   encodeCountryMove,
   type Going,
@@ -27,7 +35,7 @@ import {
 
 import { outside } from "./net.ts";
 import { Playout, Track } from "./playout.ts";
-import { joinLive, type LiveStatus, type RoomState, type Step } from "./realtime.ts";
+import { joinLive, type LiveEars, type LiveStatus, type RoomState, type Step } from "./realtime.ts";
 
 export type { Going, Mark, Mode } from "@sequoia-leaf/core";
 
@@ -42,6 +50,11 @@ export interface CountryEars {
   act?(id: number, kind: string, arg: string): void;
   /** Marks that came into the player's hearing or changed (`put`), and those dropped or out of hearing (`gone`). */
   marks?(put: readonly Mark[], gone: readonly string[]): void;
+  /** Leaf watches this visit's room for the page now (`watch`), or none. */
+  watching?(room: string | null): void;
+  /** What the watched visit's room is told, as a visit's room hands it (`LiveEars`). */
+  did?: LiveEars["did"];
+  changed?: LiveEars["changed"];
   status?(s: LiveStatus): void;
 }
 
@@ -59,6 +72,8 @@ export interface CountryLive {
   move(step: Step, mode: Mode, jumped?: boolean): void;
   /** Something the player did that whoever hears them sees once: one of core's `ACTS`. */
   act(kind: string, arg: string): void;
+  /** Watches a visit's room (core's `visitRoom`) beside the country, or none (`null`); one at a time. */
+  watch(room: string | null): void;
   /** Where somebody heard is to be drawn now, and how they go. */
   sample(id: number): Going | null;
   /** Where the page stands with the room just now (`RoomState`). */
@@ -82,20 +97,28 @@ export function joinCountry(ears: CountryEars = {}): CountryLive {
   let playout = new Playout();
   /** How the player goes, as the page last said: what their next move is sent with. */
   let mode: Mode = "foot";
+  /** What the page last asked to watch (a visit's room, or nothing), said again at each welcome; never asked, nothing is said. */
+  let watched: string | null | undefined;
 
+  const hear = (m: CountryToClient): void => {
+    switch (m.t) {
+      case "met":
+        for (const p of m.people) people.set(p.id, heard(p));
+        return ears.met?.(m.people);
+      case "parted":
+        for (const id of m.ids) people.delete(id);
+        return ears.parted?.(m.ids);
+      case "marks":
+        for (const key of m.gone) marks.delete(key);
+        for (const mark of m.put) marks.set(mark.key, mark);
+        return ears.marks?.(m.put, m.gone);
+      case "watching":
+        return ears.watching?.(m.room);
+    }
+  };
   const said = (text: string): void => {
     const m = readCountry(text);
-    if (m?.t === "met") {
-      for (const p of m.people) people.set(p.id, heard(p));
-      ears.met?.(m.people);
-    } else if (m?.t === "parted") {
-      for (const id of m.ids) people.delete(id);
-      ears.parted?.(m.ids);
-    } else if (m?.t === "marks") {
-      for (const key of m.gone) marks.delete(key);
-      for (const mark of m.put) marks.set(mark.key, mark);
-      ears.marks?.(m.put, m.gone);
-    }
+    if (m !== null) hear(m);
   };
   const moved = (data: ArrayBuffer): void => {
     const frame = decodeCountryFrame(new Uint8Array(data));
@@ -114,7 +137,10 @@ export function joinCountry(ears: CountryEars = {}): CountryLive {
         marks.clear();
         for (const m of roster) people.set(m.id, heard(m));
         ears.welcome?.(id, roster);
+        if (watched !== undefined) live.send({ t: "watch", room: watched });
       },
+      did: (rev, did, after, ids) => ears.did?.(rev, did, after, ids),
+      changed: (rev) => ears.changed?.(rev),
       act: (id, kind, arg) => (people.has(id) ? ears.act?.(id, kind, arg) : undefined),
       own: (frame) => (typeof frame === "string" ? said(frame) : moved(frame)),
       status: (s) => ears.status?.(s),
@@ -133,6 +159,10 @@ export function joinCountry(ears: CountryEars = {}): CountryLive {
       live.move(goes, jumped);
     },
     act: (kind, arg) => live.act(kind, arg),
+    watch(room) {
+      watched = room;
+      live.send({ t: "watch", room });
+    },
     sample(id) {
       const time = playout.time(outside.now());
       return time === null ? null : (people.get(id)?.track.at(time) ?? null);

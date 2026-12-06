@@ -143,6 +143,8 @@ export interface LiveRoom {
   move(step: Step, jumped?: boolean): void;
   /** Something the player did that others see once: one of core's `ACTS`. */
   act(kind: string, arg: string): void;
+  /** Says something else to Leaf on the open connection (a room's own message: the country's `watch`); nothing while there is none. */
+  send(m: ToServer): void;
   /** Where somebody is to be drawn now: `INTERP_MS` behind the newest snapshots as they reach the page (`Playout`). */
   sample(id: number): Motion | null;
   /** Leaf's clock now, as far as this page can tell. */
@@ -489,6 +491,21 @@ function makeLink(room: string, now: number, askAbout: (l: Link) => void): Link 
  * Where the connection is, is `conn` alone, moved only by `stepConn` (in `move`, which then does what
  * the new place asks: a socket's deadline, pings, a wait, a status for the page).
  */
+/**
+ * Acts held a little under what Leaf allows (3 a second, 6 at once): one it would refuse is not
+ * sent, so tapping away at a thing costs the player nothing with Leaf. Says whether one may go now.
+ */
+function actPacer(from: number): (now: number) => boolean {
+  const left = { acts: 5, at: from };
+  return (now) => {
+    left.acts = Math.min(5, left.acts + ((now - left.at) / 1000) * 2.5);
+    left.at = now;
+    if (left.acts < 1) return false;
+    left.acts--;
+    return true;
+  };
+}
+
 export function joinLive(first: string, ears: LiveEars = {}, encode = encodeMove): LiveRoom {
   /** The room the page wants to be in, or was last in while it is out of every room. */
   let room = first;
@@ -496,9 +513,7 @@ export function joinLive(first: string, ears: LiveEars = {}, encode = encodeMove
   /** The wait of the place the connection is in: a try's deadline, the open one's watch, or the next try. */
   let timer: ReturnType<typeof setTimeout> | null = null;
   let pinger: ReturnType<typeof setTimeout> | null = null;
-  /** How many acts may be sent now, and when that was last counted. */
-  let acts = 5;
-  let actedAt = outside.now();
+  const paced = actPacer(outside.now());
   // The player's motion: as the page last said it, as last sent, and when, and a send waiting its turn.
   let motion: Motion | null = null;
   let sent: Motion | null = null;
@@ -723,15 +738,12 @@ export function joinLive(first: string, ears: LiveEars = {}, encode = encodeMove
       want({ ...step, jump: jumped ? (jump + 1) & 0xff : jump });
     },
     act(kind, arg) {
-      // Held a little under what Leaf allows (3 a second, 6 at once): one it would refuse is not
-      // sent, so tapping away at a thing costs the player nothing with Leaf.
-      const now = outside.now();
-      acts = Math.min(5, acts + ((now - actedAt) / 1000) * 2.5);
-      actedAt = now;
       const l = inside(conn);
-      if (acts < 1 || !l) return;
-      acts--;
-      say(l, { t: "act", kind, arg });
+      if (l && paced(outside.now())) say(l, { t: "act", kind, arg });
+    },
+    send(m) {
+      const l = inside(conn);
+      if (l) say(l, m);
     },
     sample(id) {
       const l = shown();

@@ -206,6 +206,12 @@ export interface Game<State, Command, View, Note, Short = never, Rec = never> {
   /** What a visitor is given of somebody's state (`ctx.player` is the visitor); a game without it cannot be visited. */
   visit?(state: State, ctx: Ctx): View;
   /**
+   * What anybody is shown of a state as it was kept, brought to no moment: a still of it, as a visit
+   * is given it but at the state's own moment, so that it depends on the state alone (`docs/COUNTRY.md`
+   * 8). A game without it has none.
+   */
+  still?(state: State): View;
+  /**
    * For a game whose visitor's page runs the same rules on a copy of the state visited: a command
    * just done, as the page does it again, from the state it left. Leaf tells everybody visiting
    * each command of a batch it keeps, in order, with the batch's `answer` (the live wire's `did`),

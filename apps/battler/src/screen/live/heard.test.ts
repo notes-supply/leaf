@@ -68,6 +68,7 @@ function fakeRoom(): { room: LiveRoom; ears: () => LiveEars; opened: () => numbe
     you: () => null,
     move: () => undefined,
     act: () => undefined,
+    send: () => undefined,
     sample: () => null,
     serverNow: () => 0,
     rtt: () => null,

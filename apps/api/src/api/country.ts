@@ -30,6 +30,41 @@ export const HomeChoices = Schema.Struct({
   move: Schema.NullOr(Move),
 });
 
+/**
+ * A site's still: the yard that stands there as Leaf last kept it, not caught up or run, as a visit
+ * reads a yard (`state`), with its land record, the revision it was kept at, its tag and Leaf's
+ * rules. Sent with its tag as `ETag`: asked again with it (`If-None-Match`), it is `304`.
+ */
+export const StillAnswer = HttpApiSchema.WithHeaders(
+  Schema.Struct({
+    site: Schema.Number,
+    land: Schema.String,
+    rev: Schema.Int,
+    tag: Schema.String,
+    rules: Schema.String,
+    state: Schema.Unknown,
+  }),
+  { etag: Schema.String, "cache-control": Schema.String },
+);
+
+/** Several sites' stills at once: each a still, the same as the tag asked with, or none. */
+export const StillsAnswer = Schema.Struct({
+  rules: Schema.String,
+  stills: Schema.Array(
+    Schema.Union([
+      Schema.Struct({
+        site: Schema.Number,
+        land: Schema.String,
+        rev: Schema.Int,
+        tag: Schema.String,
+        state: Schema.Unknown,
+      }),
+      Schema.Struct({ site: Schema.Number, tag: Schema.String, same: Schema.Literal(true) }),
+      Schema.Struct({ site: Schema.Number, none: Schema.Literal(true) }),
+    ]),
+  ),
+});
+
 /** Where the yard on a land record stands: its site, kind, town, box and gate in the country's tiles, and its owner's name, kept by a browser a few seconds. */
 export const LandHome = HttpApiSchema.WithHeaders(
   Schema.Struct({

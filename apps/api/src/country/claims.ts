@@ -40,6 +40,8 @@ export class Claims extends Context.Service<
     readonly ofTown: (town: number) => Effect.Effect<readonly Claim[]>;
     /** A player's home, if they have one. */
     readonly homeOf: (player: PlayerId) => Effect.Effect<Option.Option<Claim>>;
+    /** The claim of a site, if it is somebody's. */
+    readonly ofSite: (site: number) => Effect.Effect<Option.Option<Claim>>;
     /** The claim whose yard stands on a land record, if any. */
     readonly onLand: (landId: string) => Effect.Effect<Option.Option<Claim>>;
     /** Keeps a claim, unless its site is somebody's or it is a home and its player has one: meant for the yard's transaction. */
@@ -74,6 +76,11 @@ export class Claims extends Context.Service<
         Result: Claim,
         execute: (player) => sql`SELECT ${columns} FROM world_claims WHERE player_id = ${player} AND kind = 'home'`,
       });
+      const ofSite = SqlSchema.findOneOption({
+        Request: Schema.Number,
+        Result: Claim,
+        execute: (site) => sql`SELECT ${columns} FROM world_claims WHERE site = ${site}`,
+      });
       const onLand = SqlSchema.findOneOption({
         Request: Schema.String,
         Result: Claim,
@@ -97,6 +104,7 @@ export class Claims extends Context.Service<
         all: all().pipe(Effect.orDie),
         ofTown: (town) => ofTown(town).pipe(Effect.orDie),
         homeOf: (player) => homeOf(player).pipe(Effect.orDie),
+        ofSite: (site) => ofSite(site).pipe(Effect.orDie),
         onLand: (land) => onLand(land).pipe(Effect.orDie),
         keep: (c) => keep(c).pipe(Effect.orDie),
         move: (from, c) =>

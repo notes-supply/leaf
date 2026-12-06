@@ -5,11 +5,14 @@
  * that serves answers `202` with `Retry-After`, for the page to ask again then.
  */
 import { Effect, Option } from "effect";
+import { HttpServerRequest, HttpServerResponse } from "effect/http";
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api";
 
 import { CurrentIdentity, LeafApi } from "../../api/api.ts";
-import { CountryMissing, HomeRefused } from "../../api/errors.ts";
+import { CountryMissing, HomeRefused, Invalid } from "../../api/errors.ts";
 import { type Coming, Homes, type Moving } from "../../country/homes.ts";
+import { type Still, Stills, STILLS_AT_ONCE, TAG } from "../../country/stills.ts";
+import { GAMES } from "../../play/games.ts";
 import { playingOf, unreadable } from "./shared.ts";
 
 const shut = new CountryMissing({ code: "country_shut", message: "The country is not open yet" });
@@ -84,10 +87,87 @@ export const GameCountryHandlers = HttpApiBuilder.group(LeafApi, "gameCountry", 
   }),
 );
 
+/** How long a browser keeps a still: a page asks again each minute, with the tag it holds. */
+const STILL_KEPT_FOR = "public, max-age=10";
+/** A site as a path or a list names it: a number as one is written, with no 0 before it. */
+const SITE = /^(0|[1-9]\d{0,14})$/;
+/** A still's tag (`tagOf`) as its `ETag`. */
+const etagOf = (tag: string): string => `"${tag}"`;
+/** A still's JSON with what goes beside it, its site written as a number. */
+const stillJson = ({ site, land, rev, tag, json }: Still, rules?: string): string =>
+  `{"site":${site},"land":${JSON.stringify(land)},"rev":${rev},"tag":"${tag}",${rules === undefined ? "" : `"rules":${JSON.stringify(rules)},`}"state":${json}}`;
+
+/**
+ * A site's still (`country/stills.ts`), its JSON made once for each revision and sent as it is; `304`
+ * to a page that asks with the tag it holds (`If-None-Match`).
+ */
+const oneStill = (stills: Stills["Service"], rules: string) => (params: { readonly site: string }) =>
+  Effect.gen(function* () {
+    if (!SITE.test(params.site)) return yield* new CountryMissing({ code: "no_such_site", message: "No such site" });
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const held = (request.headers["if-none-match"] ?? "").replace(/^"(.*)"$/, "$1");
+    const asked = yield* stills.still(Number(params.site), TAG.test(held) ? held : null);
+    switch (asked.is) {
+      case "shut":
+        return yield* shut;
+      case "none":
+        return yield* new CountryMissing({ code: "no_such_claim", message: "No yard stands on that site" });
+      case "same":
+        return HttpServerResponse.empty({
+          status: 304,
+          headers: { etag: etagOf(asked.tag), "cache-control": STILL_KEPT_FOR },
+        });
+      case "still":
+        return HttpServerResponse.text(stillJson(asked.still, rules), {
+          contentType: "application/json",
+          headers: { etag: etagOf(asked.still.tag), "cache-control": STILL_KEPT_FOR },
+        });
+    }
+  });
+
+/**
+ * The stills of several sites at once (`sites`, at most `STILLS_AT_ONCE`, each with the tag the page
+ * holds in `held`, empty for none): each a still, the same, or none, in the order asked.
+ */
+const manyStills =
+  (stills: Stills["Service"], rules: string) =>
+  (query: { readonly sites: string; readonly held?: string | undefined }) =>
+    Effect.gen(function* () {
+      const sites = query.sites.split(",");
+      const held = query.held === undefined ? [] : query.held.split(",");
+      const fine =
+        sites.length <= STILLS_AT_ONCE &&
+        sites.every((s) => SITE.test(s)) &&
+        held.every((h) => h === "" || TAG.test(h));
+      if (!fine || (held.length > 0 && held.length !== sites.length))
+        return yield* new Invalid({
+          code: "invalid_sites",
+          message: `Ask for at most ${STILLS_AT_ONCE} sites, as sites=<id>,<id> and held=<tag or nothing>,...`,
+        });
+      const parts: string[] = [];
+      for (const [k, written] of sites.entries()) {
+        const site = Number(written);
+        const tag = held[k] ?? "";
+        const asked = yield* stills.still(site, tag === "" ? null : tag);
+        if (asked.is === "shut") return yield* shut;
+        if (asked.is === "none") parts.push(`{"site":${site},"none":true}`);
+        else if (asked.is === "same") parts.push(`{"site":${site},"tag":"${asked.tag}","same":true}`);
+        else parts.push(stillJson(asked.still));
+      }
+      return HttpServerResponse.text(`{"rules":${JSON.stringify(rules)},"stills":[${parts.join(",")}]}`, {
+        contentType: "application/json",
+        headers: { "cache-control": STILL_KEPT_FOR },
+      });
+    });
+
 export const CountryClaimsHandlers = HttpApiBuilder.group(LeafApi, "countryClaims", (handlers) =>
   Effect.gen(function* () {
     const homes = yield* Homes;
+    const stills = yield* Stills;
+    const { rules } = GAMES.works;
     return handlers
+      .handle("still", ({ params }) => oneStill(stills, rules)(params))
+      .handle("stills", ({ query }) => manyStills(stills, rules)(query))
       .handle("landHome", ({ params }) =>
         Effect.gen(function* () {
           const found = yield* homes.onLand(params.land);

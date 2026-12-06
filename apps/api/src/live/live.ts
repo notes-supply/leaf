@@ -22,7 +22,6 @@ import {
   PubSub,
   Queue,
   Schedule,
-  Schema,
   type Scope,
 } from "effect";
 import { Socket } from "effect/socket";
@@ -52,7 +51,9 @@ import { Pipe } from "./pipe.ts";
 import { NOWHERE, Player } from "./player.ts";
 import { LivePlayers } from "./players.ts";
 import { Rooms } from "./room.ts";
+import { readText } from "./texts.ts";
 import { ticking } from "./tick.ts";
+import { unwatch, watch as watchRoom } from "./watch.ts";
 import { Watchers } from "./watchers.ts";
 
 /**
@@ -233,18 +234,6 @@ const HANDOFF_MS = 5000;
 /** The most often a player's moves and acts are told to Leaf's count of their time (`Visits.acted`): it counts in half minutes. */
 const ACTED_EVERY = 10_000;
 
-/** What the game may send as text. Anything else is not read. */
-const ToServerJson = Schema.fromJsonString(
-  Schema.Union([
-    Schema.Struct({ t: Schema.Literal("join"), room: Schema.String }),
-    Schema.Struct({ t: Schema.Literal("leave") }),
-    Schema.Struct({ t: Schema.Literal("act"), kind: Schema.String, arg: Schema.String }),
-    Schema.Struct({ t: Schema.Literal("ping"), c: Schema.Finite }),
-    Schema.Struct({ t: Schema.Literal("about") }),
-  ]),
-);
-const readText = Schema.decodeUnknownOption(ToServerJson);
-
 const say = (m: ToClient): string => JSON.stringify(m);
 
 /** What came of a player's asking to open a connection: served until it closed, or turned away. */
@@ -413,6 +402,8 @@ export class Live extends Context.Service<
         p.place = NOWHERE;
         if (was.at !== "room") return;
         const { room, occupant } = was;
+        // Out of the country, out of any watch beside it (`watch.ts`).
+        unwatch(p);
         was.hearing();
         room.leave(occupant.member.id);
         rooms.tidy(room);
@@ -475,21 +466,17 @@ export class Live extends Context.Service<
         Queue.offerUnsafe(whereabouts, { kind: "acted", playerId: p.identity.playerId, at: now });
       };
 
-      const strike = (p: Player, now: number): void => {
-        counts.dropped();
-        if (!p.strikes.take(now)) p.pipe?.close(CLOSE.policy, "too much that could not be taken");
-      };
+      const strike = (p: Player, now: number): void => p.strike(now, () => counts.dropped());
 
+      const moved = (p: Player, frame: Uint8Array, now: number): void => {
+        counts.minute.movesIn++;
+        const { place } = p;
+        const move = place.at === "room" ? place.room.read(frame) : decodeMove(frame);
+        if (!move || !p.moves.take(now)) return strike(p, now);
+        if (place.at === "room" && place.room.move(place.occupant.member.id, move.seq, move.motion, now)) acted(p, now);
+      };
       const take = (p: Player, frame: string | Uint8Array, now: number): void => {
-        if (typeof frame !== "string") {
-          counts.minute.movesIn++;
-          const { place } = p;
-          const move = place.at === "room" ? place.room.read(frame) : decodeMove(frame);
-          if (!move || !p.moves.take(now)) return strike(p, now);
-          if (place.at === "room" && place.room.move(place.occupant.member.id, move.seq, move.motion, now))
-            acted(p, now);
-          return;
-        }
+        if (typeof frame !== "string") return moved(p, frame, now);
         counts.minute.textsIn++;
         const message = frame.length > MOST_TEXT || !p.texts.take(now) ? Option.none() : readText(frame);
         if (Option.isNone(message)) return strike(p, now);
@@ -505,6 +492,8 @@ export class Live extends Context.Service<
             return leave(p, now);
           case "act":
             return act(p, m.kind, m.arg, now);
+          case "watch":
+            return void p.send(JSON.stringify(watchRoom(p, m.room, watchers)));
         }
       };
 

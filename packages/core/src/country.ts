@@ -233,7 +233,13 @@ export type CountryToClient =
   /** These left the player's hearing, or the room. */
   | { t: "parted"; ids: number[] }
   /** Marks that came into the player's hearing or changed (`put`), and those dropped or out of hearing (`gone`), by key. */
-  | { t: "marks"; put: Mark[]; gone: string[] };
+  | { t: "marks"; put: Mark[]; gone: string[] }
+  /**
+   * The visit's room the connection now watches (`watch`), or none: what that room is told (`did`,
+   * `changed`) comes after this and not before, so a page reads the yard again on hearing it, as a
+   * visit does at its room's welcome.
+   */
+  | { t: "watching"; room: string | null };
 
 const record = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const whole = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v);
@@ -280,6 +286,7 @@ export function readCountry(text: string): CountryToClient | null {
     const ids = all(v.ids, (id) => (whole(id) ? id : null));
     return ids === null ? null : { t: "parted", ids };
   }
+  if (v.t === "watching") return v.room === null || str(v.room) ? { t: "watching", room: v.room } : null;
   if (v.t !== "marks") return null;
   const put = all(v.put, readMark);
   const gone = all(v.gone, (key) => (str(key) ? key : null));
