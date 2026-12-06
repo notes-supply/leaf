@@ -623,7 +623,7 @@ numbers and get their own balance pass and brief.
   square by road, one by water, one in the woods, the one with most room, and those next door to a
   friend's. A site pressed shows its land as Leaf will make it for the yard (the same `siteLand`,
   the same record id) before one press takes it. It says a home can be moved until the yard buys a
-  plot beyond the guild land's; moving is not built.
+  plot beyond the guild land's; the page has nothing for moving yet (Leaf's side is built, section 8).
 - **Phones.** Everything here works by touch: tap to walk, a button for the trap, the map by
   pinch.
 

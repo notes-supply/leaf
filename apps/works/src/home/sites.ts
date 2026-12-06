@@ -191,7 +191,6 @@ export function marksOf(
   choices: readonly Choice[] | null,
   claims: readonly Claimed[],
   box: { readonly w: number; readonly h: number },
-  home: number | null = null,
 ): Map<number, Mark> {
   const owners = new Map(claims.map((c) => [c.site, c.name]));
   const said = new Map((choices ?? []).map((c) => [c.site, c]));
@@ -199,7 +198,7 @@ export function marksOf(
   for (const f of facts) {
     const c = said.get(f.site);
     const owner = owners.get(f.site);
-    if (f.site === home) marks.set(f.site, { is: "yours" });
+    if (c?.yours === true) marks.set(f.site, { is: "yours" });
     else if (owner !== undefined || c?.free === false) marks.set(f.site, { is: "taken", name: owner ?? null });
     else if (choices === null) marks.set(f.site, { is: "coming" });
     else if (c === undefined) marks.set(f.site, { is: "cannot", why: "This site is not offered to you." });

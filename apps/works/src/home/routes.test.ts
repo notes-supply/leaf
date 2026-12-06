@@ -15,9 +15,9 @@ const COMING: Answer = { status: 202, body: { code: "coming", message: "Ask agai
 describe("the sites a player may take", () => {
   test("a list: each site free or not and holding the yard or not", () => {
     const sites: Choice[] = [
-      { site: 11, kind: "home", free: true, holds: true },
-      { site: 12, kind: "home", free: false, holds: true },
-      { site: 13, kind: "second", free: true, holds: false },
+      { site: 11, kind: "home", free: true, holds: true, yours: false },
+      { site: 12, kind: "home", free: false, holds: true, yours: false },
+      { site: 13, kind: "second", free: true, holds: false, yours: false },
     ];
     expect(readChoices({ status: 200, body: { town: 0, home: null, sites } })).toEqual({
       is: "chosen",
@@ -26,11 +26,16 @@ describe("the sites a player may take", () => {
     });
   });
 
-  test("a player with a home is told it, with no sites", () => {
-    expect(readChoices({ status: 200, body: { town: 0, home: 77, sites: [] } })).toEqual({
+  test("a player with a home is told it, the sites as for anybody with theirs marked", () => {
+    const sites: Choice[] = [
+      { site: 77, kind: "home", free: false, holds: true, yours: true },
+      { site: 78, kind: "home", free: true, holds: true, yours: false },
+    ];
+    const move = { allowed: true, code: null, message: null, from: null };
+    expect(readChoices({ status: 200, body: { town: 0, home: 77, sites, move } })).toEqual({
       is: "chosen",
       home: 77,
-      sites: [],
+      sites,
     });
   });
 
@@ -70,6 +75,8 @@ describe("taking a site", () => {
     [409, "does_not_hold"],
     [409, "has_home"],
     [409, "not_offered"],
+    [409, "bought_land"],
+    [409, "moved_lately"],
     [404, "no_such_site"],
     [400, "invalid_site"],
   ] as const)("%d %s: refused, with Leaf's message", (status, code) => {

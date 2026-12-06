@@ -13,12 +13,13 @@ import { type Answer, ask, isRecord } from "@sequoia-leaf/kit/net.ts";
 /** The capital, the one town open for homes at launch (`OPEN_TOWNS`). */
 export const CAPITAL = 0;
 
-/** A site as the chooser is told of it: its kind in the plan, whether it is free, and whether it holds the player's yard. */
+/** A site as the chooser is told of it: its kind in the plan, whether it is free, whether it holds the player's yard, and whether it is their home. */
 export interface Choice {
   readonly site: number;
   readonly kind: "home" | "second";
   readonly free: boolean;
   readonly holds: boolean;
+  readonly yours: boolean;
 }
 
 /** Which sites a player may take, or why there is no list yet. */
@@ -30,13 +31,23 @@ export type Choices =
 
 /** Why Leaf would not let the player take a site, by its code. */
 export type Refusal =
-  "site_taken" | "town_not_open" | "does_not_hold" | "has_home" | "not_offered" | "no_such_site" | "invalid_site";
+  | "site_taken"
+  | "town_not_open"
+  | "does_not_hold"
+  | "has_home"
+  | "not_offered"
+  | "bought_land"
+  | "moved_lately"
+  | "no_such_site"
+  | "invalid_site";
 const REFUSALS: readonly Refusal[] = [
   "site_taken",
   "town_not_open",
   "does_not_hold",
   "has_home",
   "not_offered",
+  "bought_land",
+  "moved_lately",
   "no_such_site",
   "invalid_site",
 ];
@@ -74,7 +85,7 @@ function readChoice(v: unknown): Choice | null {
   const site = num(v.site);
   if (site === null || (v.kind !== "home" && v.kind !== "second")) return null;
   if (typeof v.free !== "boolean" || typeof v.holds !== "boolean") return null;
-  return { site, kind: v.kind, free: v.free, holds: v.holds };
+  return { site, kind: v.kind, free: v.free, holds: v.holds, yours: v.yours === true };
 }
 
 /** `GET /v1/game/country/towns/{town}/homes`, read. */
@@ -149,6 +160,10 @@ export function refusalWords(code: Refusal, message: string): string {
       return "This town is not open for homes yet.";
     case "does_not_hold":
       return message === "" ? "Your yard does not fit on this site." : `${message.replace(/\.$/, "")}.`;
+    // A move's own refusals, said as Leaf says them (the plot bought, the day it may move from).
+    case "bought_land":
+    case "moved_lately":
+      return message === "" ? "Your home cannot move now." : `${message.replace(/\.$/, "")}.`;
     case "has_home":
       return "You have a home already.";
     case "not_offered":

@@ -9,10 +9,10 @@ import { CHANGED, type Choosing, type Event, NO_ANSWER, SHUT, STARTING, step, ta
 import type { Choice } from "./routes.ts";
 
 const SITES: Choice[] = [
-  { site: 1, kind: "home", free: true, holds: true },
-  { site: 2, kind: "home", free: true, holds: true },
-  { site: 3, kind: "home", free: true, holds: false },
-  { site: 4, kind: "home", free: false, holds: true },
+  { site: 1, kind: "home", free: true, holds: true, yours: false },
+  { site: 2, kind: "home", free: true, holds: true, yours: false },
+  { site: 3, kind: "home", free: true, holds: false, yours: false },
+  { site: 4, kind: "home", free: false, holds: true, yours: false },
 ];
 
 const run = (...events: Event[]): Choosing => events.reduce(step, STARTING);

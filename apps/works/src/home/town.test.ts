@@ -95,13 +95,20 @@ describe("what the plan says of each site", () => {
 
 describe("the map's marks", () => {
   const box = reachBox([]);
-  const choices = SITES.map((p) => ({ site: p.n, kind: "home" as const, free: p.n !== 102, holds: p.n !== 107 }));
+  const choices = SITES.map((p) => ({
+    site: p.n,
+    kind: "home" as const,
+    free: p.n !== 102 && p.n !== 104,
+    holds: p.n !== 107,
+    yours: p.n === 104,
+  }));
 
   test("free, somebody's with their name, unable to hold the yard and why, or still being worked out", () => {
     const marks = marksOf(FACTS, choices, [{ site: 102, name: "Quillon" }], box);
     expect(marks.get(101)).toEqual({ is: "free" });
     expect(marks.get(102)).toEqual({ is: "taken", name: "Quillon" });
     expect(marks.get(107)).toEqual({ is: "cannot", why: "This site's shape leaves no room for your yard." });
+    expect(marks.get(104)).toEqual({ is: "yours" });
     const coming = marksOf(FACTS, null, [{ site: 102, name: "Quillon" }], box);
     expect([coming.get(101), coming.get(102)]).toEqual([{ is: "coming" }, { is: "taken", name: "Quillon" }]);
   });

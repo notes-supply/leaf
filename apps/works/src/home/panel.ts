@@ -35,7 +35,7 @@ export interface Acts {
 
 /** The rule about moving, as the chooser says it (`docs/COUNTRY.md`: a home moves while the yard owns no land past the guild land's). */
 export const MOVING =
-  "You can move your home later, until you buy a plot beyond the guild land's. Then your yard stays there for good.";
+  "You can move your home later, once a day, until you buy a plot beyond the guild land's. Then your yard stays there for good.";
 
 /** "Site 37". */
 export const siteName = (f: Pick<SiteFacts, "number">): string => `Site ${whole(f.number)}`;
