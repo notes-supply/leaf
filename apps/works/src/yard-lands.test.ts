@@ -6,19 +6,29 @@
  * loading itself again for it. Once the land has come, a yard on another land than the one the
  * page's art was made for loads the page again, straight onto it; one on the same land is taken.
  */
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 
-import { landPath } from "@sequoia-leaf/core";
+import { landPath, playerId, visitRoom } from "@sequoia-leaf/core";
 import { FACTORY, placeOn, type Yard } from "@sequoia-leaf/factory";
 import { sitedLand } from "@sequoia-leaf/factory/review/sited.ts";
+import { restart, start } from "@sequoia-leaf/kit/live.ts";
 import { STILL_HERE } from "@sequoia-leaf/kit/play.ts";
-import { type Reply, standin } from "@sequoia-leaf/kit/standin.ts";
+import { type FakeSocket, HELLO, liveSockets, type Reply, standin, TESTER } from "@sequoia-leaf/kit/standin.ts";
 
 import { act, clear, ctx, fakeLeaf, net, until, useFakeLeaf } from "../test/fake-leaf.ts";
 import { S } from "./state.ts";
 import { doNow, openYard, runYard, takesCommands, yardReads } from "./yard.ts";
 
 useFakeLeaf();
+
+const OWNER = playerId("10000000-0000-0000-0000-0000000000c1");
+const live: { sockets: { sockets: FakeSocket[]; done: () => void } | null } = { sockets: null };
+afterEach(() => {
+  live.sockets?.done();
+  live.sockets = null;
+  S.visiting = null;
+  restart();
+});
 
 /**
  * A new yard, and the same yard placed on a land of its own made with `seed` (a land of its own for
@@ -130,5 +140,45 @@ describe("a page opened on a yard on a land of its own", () => {
     stillHere();
     await until(() => yardReads() > reads);
     expect([S.world.land.id, takesCommands(), asked.length, net.world?.reloaded.count]).toEqual([id, true, 1, 0]);
+  });
+});
+
+describe("a page in its yard's room", () => {
+  test("told the yard changed under it (a home taken or moved) reads it again, and on another land loads again", async () => {
+    const { guild, placed, id, text } = placing(5);
+    const fake = fakeLeaf(guild);
+    const reads: number[] = [];
+    net.world = standin({
+      "GET /v1/game/hello": HELLO,
+      "GET /v1/game/me": { status: 200, body: TESTER },
+      [`GET /v1/game/play/works/of/${OWNER}`]: (): Reply => {
+        reads.push(1);
+        return { status: 200, body: { rev: reads.length, now: "x", state: FACTORY.visit?.(fake.leaf.yard, ctx()) } };
+      },
+      [`GET ${landPath(id)}`]: new Response(text),
+    });
+    await start();
+    live.sockets = liveSockets();
+    S.visiting = { id: OWNER, name: "Owner" };
+    expect(await openYard(TESTER.player.id, () => undefined)).toBeNull();
+    const room = live.sockets.sockets[0];
+    if (!room) throw new Error("the page did not go into the yard's room");
+    room.open();
+    room.says({ t: "welcome", v: 2, you: 1, room: `${visitRoom("works", OWNER)}/1`, hz: 30, time: 0, roster: [] });
+    for (let k = 0; k < 50 && reads.length < 2; k++) {
+      runYard(performance.now());
+      // oxlint-disable-next-line no-await-in-loop -- a frame, then what it asked for answered
+      await Bun.sleep(1);
+    }
+    const before = reads.length;
+    // The owner takes a home: Leaf has the yard on its site's land, and tells the room it changed.
+    fake.leaf.yard = placed;
+    room.says({ t: "changed", rev: 9 });
+    for (let k = 0; k < 200 && (net.world?.reloaded.count ?? 0) === 0; k++) {
+      runYard(performance.now());
+      // oxlint-disable-next-line no-await-in-loop -- a frame, then what it asked for answered
+      await Bun.sleep(1);
+    }
+    expect([reads.length > before, net.world?.reloaded.count]).toEqual([true, 1]);
   });
 });

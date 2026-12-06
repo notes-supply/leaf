@@ -88,8 +88,11 @@ export const workHere = (work: SiteWork): SiteWorker => ({
 /** The key a yard's reach is kept under: its plots, in order. */
 const reachKey = (reached: readonly string[]): string => reached.toSorted().join(",");
 
-/** A question's answer as kept: worked out (`value`), or being worked out (null). */
-type Slot<A> = { readonly value: A } | null;
+/** The answers of one kind of question kept, by key: the `HOLDINGS_KEPT` asked for last. */
+interface Slots<A> {
+  readonly kind: string;
+  readonly kept: Recent<A>;
+}
 
 const isMissing = <A>(v: Worked<A>): v is { readonly missing: string } =>
   typeof v === "object" && v !== null && "missing" in v;
@@ -110,34 +113,33 @@ export const sitesOn = (worker: Effect.Effect<SiteWorker, unknown, Scope.Scope>)
        * thread meanwhile (once: asked again while it is, it is coming still). A part not kept yet, or
        * a thread that failed (logged), leaves nothing kept, so the next ask works it out again.
        */
+      /** The questions being worked out, by kind and key: held apart from what is kept, and let go as each is answered. */
+      const working = new Set<string>();
       const ask = <W, A>(
-        slots: Recent<Slot<A>>,
+        slots: Slots<A>,
         key: string,
         work: (w: SiteWorker) => Effect.Effect<Worked<W>, unknown>,
         read: (w: W) => A,
       ): Effect.Effect<Asked<A>> =>
         Effect.suspend((): Effect.Effect<Asked<A>> => {
-          const had = slots.get(key);
-          if (had !== undefined && had !== null) return Effect.succeed({ is: "kept", value: had.value });
+          const had = slots.kept.get(key);
+          if (had !== undefined) return Effect.succeed({ is: "kept", value: had });
           const coming: Asked<A> = { is: "coming", seconds: ASK_AGAIN };
-          if (had === null) return Effect.succeed(coming);
-          slots.set(key, null);
+          const asked = `${slots.kind}:${key}`;
+          if (working.has(asked)) return Effect.succeed(coming);
+          working.add(asked);
           const kept = Effect.flatMap(started, work).pipe(
             Effect.matchCauseEffect({
-              onSuccess: (got) =>
-                Effect.sync(() => (isMissing(got) ? slots.drop(key) : slots.set(key, { value: read(got) }))),
-              onFailure: (cause) =>
-                Effect.andThen(
-                  Effect.sync(() => slots.drop(key)),
-                  Effect.logError("country_sites_failed", cause),
-                ),
+              onSuccess: (got) => Effect.sync(() => (isMissing(got) ? undefined : slots.kept.set(key, read(got)))),
+              onFailure: (cause) => Effect.logError("country_sites_failed", cause),
             }),
+            Effect.ensuring(Effect.sync(() => working.delete(asked))),
           );
           return Effect.as(Effect.forkIn(kept, scope), coming);
         });
-      const homes = recent<Slot<readonly SiteBox[]>>(HOLDINGS_KEPT);
-      const holdings = recent<Slot<ReadonlySet<number>>>(HOLDINGS_KEPT);
-      const seconds = recent<Slot<readonly SiteBox[]>>(HOLDINGS_KEPT);
+      const homes: Slots<readonly SiteBox[]> = { kind: "homes", kept: recent(HOLDINGS_KEPT) };
+      const holdings: Slots<ReadonlySet<number>> = { kind: "holding", kept: recent(HOLDINGS_KEPT) };
+      const seconds: Slots<readonly SiteBox[]> = { kind: "seconds", kept: recent(HOLDINGS_KEPT) };
       return {
         homes: (town) =>
           ask(

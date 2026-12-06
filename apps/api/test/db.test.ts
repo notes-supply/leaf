@@ -47,7 +47,7 @@ function onFile<A, E>(path: string, program: Effect.Effect<A, E, SqlClient.SqlCl
 }
 
 /** Runs SQL against the database file at `path`. */
-/** Undoes migrations 55 and 54: no claim and no land record kept. */
+/** Undoes migrations 56, 55 and 54: no claim and no land record kept. */
 const beforeWorksLands = (sql: SqlClient.SqlClient) =>
   Effect.andThen(sql`DROP TABLE world_claims`, sql`DROP TABLE works_lands`);
 
@@ -329,6 +329,7 @@ describe("the database", () => {
       { migration_id: 53, name: "linked_names" },
       { migration_id: 54, name: "works_lands" },
       { migration_id: 55, name: "world_claims" },
+      { migration_id: 56, name: "world_claims_moved" },
     ]);
     // Each feed has its own lease and cursor, not started yet.
     expect(await query(path, (sql) => sql`SELECT name, started_at, cursor FROM sync_state ORDER BY name`)).toEqual([
@@ -408,7 +409,7 @@ describe("the database", () => {
 
     expect(account.balance).toBe(110);
     expect(await query(path, (sql) => sql`SELECT max(migration_id) AS latest FROM effect_sql_migrations`)).toEqual([
-      { latest: 55 },
+      { latest: 56 },
     ]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM announcements`)).toEqual([{ n: 0 }]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM saves`)).toEqual([{ n: 0 }]);

@@ -326,6 +326,9 @@ function listen(of: string): void {
     joined: onLiveJoined,
     left: onLiveLeft,
     did: hearDid,
+    // The yard changed under the page by no batch (a home taken or moved): Leaf's yard is read again,
+    // which on another land loads the page again (`take`).
+    changed: () => giveWay(),
     status: (status) => {
       onLiveStatus(status);
       enter({ do: "status", status });

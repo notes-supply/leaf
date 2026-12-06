@@ -123,7 +123,29 @@ describe("placing a yard on a land of its own", () => {
       y.till,
       y.done,
     ]);
-    expect(F.placeOn(p, CASE_LAND.land)).toEqual({ refused: "This yard stands on a land of its own already" });
+  });
+
+  test("a placed yard that holds only the guild land's plots moves to another land as it would have been placed there", () => {
+    const y = staged("gate");
+    const first = F.placeOn(F.decode(F.encode(y)) ?? y, CASE_LAND.land);
+    if ("refused" in first) throw new Error(first.refused);
+    const second = sitedLand({ w: 360, h: 300, ring: 1, at: [140, 110], cell: 28, seed: 9 }).land;
+    const moved = F.placeOn(first.yard, second);
+    const straight = F.placeOn(y, second);
+    if ("refused" in moved || "refused" in straight) throw new Error("a yard was not placed");
+    expect(moved.yard.land.id).toBe(second.id);
+    expect(F.encode(moved.yard)).toBe(F.encode(straight.yard));
+  });
+
+  test("a placed yard that holds a plot of its site's own stays where it is, and says which", () => {
+    const placed = F.placeOn(staged("gate"), CASE_LAND.land);
+    if ("refused" in placed) throw new Error(placed.refused);
+    const y = placed.yard;
+    const own = y.land.plots.find((p) => !F.LAND.plots.some((q) => q.id === p.id));
+    if (!own) throw new Error("the land has no plot of its own");
+    y.plots.push(own.plot);
+    const second = sitedLand({ w: 360, h: 300, ring: 1, at: [140, 110], cell: 28, seed: 9 }).land;
+    expect(F.placeOn(y, second)).toEqual({ refused: `The yard holds ${own.name}, which is its site's own land` });
   });
 
   test("refuses, saying which, a land without a plot it owns, one whose ground differs, and one too small for it", () => {

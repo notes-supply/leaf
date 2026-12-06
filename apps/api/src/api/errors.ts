@@ -101,20 +101,22 @@ export class StateUnreadable extends Schema.Error<StateUnreadable>("StateUnreada
 
 /**
  * The country while it is shut (`COUNTRY_OPEN`), where every route of it is none; or a town or site
- * the country does not have.
+ * the country does not have, or a land no home stands on.
  */
 export class CountryMissing extends Schema.Error<CountryMissing>("CountryMissing")(
-  answer("country_shut", "no_such_town", "no_such_site"),
+  answer("country_shut", "no_such_town", "no_such_site", "no_such_claim"),
   { httpApiStatus: 404 },
 ) {}
 
 /**
- * A home Leaf will not let the player take, keeping nothing: the site is somebody's, it is not in a
- * town open for homes, it does not hold the player's yard (the message names the plot), they have a
- * home already, or it is a larger site offered only to a yard few home sites hold.
+ * A home Leaf will not let the player take or move, keeping nothing: the site is somebody's (or
+ * theirs already), it is not in a town open for homes, it does not hold the player's yard (the
+ * message names the plot), they have a home already, it is a larger site offered only to a yard few
+ * home sites hold; or, to move, their yard holds land of its site's own (naming a plot), or they
+ * moved less than a day ago (saying from when they may).
  */
 export class HomeRefused extends Schema.Error<HomeRefused>("HomeRefused")(
-  answer("site_taken", "town_not_open", "does_not_hold", "has_home", "not_offered"),
+  answer("site_taken", "town_not_open", "does_not_hold", "has_home", "not_offered", "bought_land", "moved_lately"),
   { httpApiStatus: 409 },
 ) {}
 

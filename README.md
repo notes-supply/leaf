@@ -1643,23 +1643,28 @@ and from then on their Works yard stands there, on its own land
 (`apps/api/src/country/homes.ts`, `docs/COUNTRY.md` 6 and 8). Shut, every
 route below is `404` with `country_shut`, and nothing is written.
 
-| Route                                      | What it returns                                                           |
-| ------------------------------------------ | ------------------------------------------------------------------------- |
-| `GET /v1/game/country/towns/{town}/homes`  | The town's home sites, each free or not and holding the yard or not.      |
-| `POST /v1/game/country/homes`              | Takes `{ "site": <id> }` for the player's home; answers its land and rev. |
-| `GET /v1/game/country/towns/{town}/claims` | The town's claims: site, kind, owner's name. Needs no session.            |
+| Route                                      | What it returns                                                              |
+| ------------------------------------------ | ---------------------------------------------------------------------------- |
+| `GET /v1/game/country/towns/{town}/homes`  | The town's home sites, free or not, holding the yard or not, and the home.   |
+| `POST /v1/game/country/homes`              | Takes `{ "site": <id> }` for a home, or moves one; answers its land and rev. |
+| `GET /v1/game/country/towns/{town}/claims` | The town's claims: site, kind, owner's name. Needs no session.               |
+| `GET /v1/game/country/lands/{land}`        | Where the yard on a land record stands, and whose it is. Needs no session.   |
 
 - **The sites a player may take** (`{ "town", "home", "sites": [{ "site",
-"kind", "free", "holds" }] }`): every home site of an open town, whether it
+"kind", "free", "holds", "yours" }], "move" }`): every home site of an open town, whether it
   is somebody's, and whether it holds the player's yard (the plots it owns, has
   cleared, is clearing or has smog on, `holds`). A yard within the first ring is
   held by every site, so nothing is worked out for it; for one that has reached
   further, which sites hold it is seconds of work, done on the sites' thread
-  and kept, and answered meanwhile `202` with `{ "code": "coming", "seconds" }`
+  and kept (what is being worked out is held apart from the answers kept, so
+  none is worked out twice), and answered meanwhile `202` with `{ "code": "coming", "seconds" }`
   and `Retry-After`. Where fewer than 20 free home sites of the open towns hold
   the yard, the capital's answer lists its second-kind sites that hold it too
-  (`"kind": "second"`). A player with a home is answered `"home": <site>` and
-  no sites.
+  (`"kind": "second"`). A player with a home is answered `"home": <site>`, the
+  sites as for anybody with their own `"yours": true`, and `"move": { "allowed",
+"code", "message", "from" }`: whether they may move it now, and if not why
+  (`bought_land`, `moved_lately`) and from when; `"move"` is null for a player
+  with no home.
 - **Taking one**: the site's land is made on the sites' thread (`siteLand`
   under the home rule, as a land record), then in the yard's one transaction
   the record is kept, the claim kept (`world_claims`, migration 55) and the yard
@@ -1670,11 +1675,25 @@ route below is `404` with `country_shut`, and nothing is written.
   `not_offered` (a second-kind site to a yard 20 home sites hold); `404`
   `no_such_site`; `400` `invalid_site` for a body that names no site; `202`
   while a part of the plan it needs is not kept yet.
+- **Moving one**: the same call, for a player with a home, while every plot
+  their yard holds is a guild plot (it holds none of its site's own land) and a
+  day has passed since they last moved (the first take is no move). The yard
+  goes to the new site as it went to the first, and in the one transaction the
+  old claim is let go and the new kept (`moved_at`, migration 56); the old land
+  record stays. Refused, keeping nothing, as a take is (`site_taken` for the
+  player's own site too), and `bought_land` (naming a plot of the site's own)
+  or `moved_lately` (saying from when).
+- **Where a yard stands** (`{ "site", "kind", "town", "x", "y", "w", "h",
+"gate": [x, y], "name" }`, in the country's tiles): the claim whose yard
+  stands on a land record, for a page holding the yard (the player's own or one
+  visited); `404` `no_such_claim` for a land on no claim, one a move left among
+  them. Kept by a browser for 5 seconds, as a home can move.
 - **The claims of a town** (`{ "town", "claims": [{ "site", "kind", "name" }]
 }`, `name` null while Leaf knows none), kept by a browser for 5 seconds.
 - **Marks.** Each claim is a mark in the country's room at its site's gate
   (`site:<id>`: the site, its kind, its owner's player id and name, its land
-  record), put as Leaf starts, as a home is taken, and each minute, so a name
+  record), put as Leaf starts, as a home is taken or moved, and each minute (one
+  refresh at a time), so a name
   that changed or a claim a merge let go changes the room within the minute. A
   merge keeps the claims of the Works yard that stays.
 - **The sites' thread** opens the country's region from the parts Leaf keeps

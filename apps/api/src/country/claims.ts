@@ -23,6 +23,8 @@ export const Claim = Schema.Struct({
   gateY: Schema.Int,
   landId: Schema.String,
   takenAt: Schema.Int,
+  /** When the home was moved to this site (migration 56); null for one taken first. */
+  movedAt: Schema.NullOr(Schema.Int),
 });
 export type Claim = typeof Claim.Type;
 
@@ -38,8 +40,15 @@ export class Claims extends Context.Service<
     readonly ofTown: (town: number) => Effect.Effect<readonly Claim[]>;
     /** A player's home, if they have one. */
     readonly homeOf: (player: PlayerId) => Effect.Effect<Option.Option<Claim>>;
+    /** The claim whose yard stands on a land record, if any. */
+    readonly onLand: (landId: string) => Effect.Effect<Option.Option<Claim>>;
     /** Keeps a claim, unless its site is somebody's or it is a home and its player has one: meant for the yard's transaction. */
     readonly keep: (claim: Claim) => Effect.Effect<Kept>;
+    /**
+     * Moves a player's home: lets go of their claim of `from` and keeps `claim`, unless its site is
+     * somebody's (then nothing changes, as the caller's transaction is undone): meant for the yard's transaction.
+     */
+    readonly move: (from: number, claim: Claim) => Effect.Effect<Kept>;
   }
 >()("leaf/Claims") {
   static readonly layer = Layer.effect(
@@ -48,7 +57,7 @@ export class Claims extends Context.Service<
       const sql = yield* SqlClient.SqlClient;
       const columns = sql`
         site, player_id AS playerId, kind, town, x, y, w, h, gate_x AS gateX, gate_y AS gateY,
-        land_id AS landId, taken_at AS takenAt
+        land_id AS landId, taken_at AS takenAt, moved_at AS movedAt
       `;
       const all = SqlSchema.findAll({
         Request: Schema.Void,
@@ -65,13 +74,19 @@ export class Claims extends Context.Service<
         Result: Claim,
         execute: (player) => sql`SELECT ${columns} FROM world_claims WHERE player_id = ${player} AND kind = 'home'`,
       });
+      const onLand = SqlSchema.findOneOption({
+        Request: Schema.String,
+        Result: Claim,
+        execute: (land) =>
+          sql`SELECT ${columns} FROM world_claims WHERE land_id = ${land} ORDER BY taken_at DESC LIMIT 1`,
+      });
       const keep = (c: Claim) =>
         Effect.gen(function* () {
           // Neither the site's key nor a player's one home may be taken twice: either way nothing is written.
           const written = yield* sql`
-            INSERT INTO world_claims (site, player_id, kind, town, x, y, w, h, gate_x, gate_y, land_id, taken_at)
+            INSERT INTO world_claims (site, player_id, kind, town, x, y, w, h, gate_x, gate_y, land_id, taken_at, moved_at)
             VALUES (${c.site}, ${c.playerId}, ${c.kind}, ${c.town}, ${c.x}, ${c.y}, ${c.w}, ${c.h},
-              ${c.gateX}, ${c.gateY}, ${c.landId}, ${c.takenAt})
+              ${c.gateX}, ${c.gateY}, ${c.landId}, ${c.takenAt}, ${c.movedAt})
             ON CONFLICT DO NOTHING RETURNING site
           `;
           if (written.length > 0) return "kept" satisfies Kept;
@@ -82,7 +97,13 @@ export class Claims extends Context.Service<
         all: all().pipe(Effect.orDie),
         ofTown: (town) => ofTown(town).pipe(Effect.orDie),
         homeOf: (player) => homeOf(player).pipe(Effect.orDie),
+        onLand: (land) => onLand(land).pipe(Effect.orDie),
         keep: (c) => keep(c).pipe(Effect.orDie),
+        move: (from, c) =>
+          Effect.andThen(
+            sql`DELETE FROM world_claims WHERE site = ${from} AND player_id = ${c.playerId}`,
+            keep(c),
+          ).pipe(Effect.orDie),
       });
     }),
   );

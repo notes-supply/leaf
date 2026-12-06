@@ -5,20 +5,46 @@ import { HttpApiSchema } from "effect/http-api";
 // a home, a home taken, and the claims of a town for a map. Sites are the plan's ids (numbers below
 // 2^53); towns are the plan's numbers, the capital 0.
 
-/** A site as a chooser shows it: its kind in the plan, whether it is free, and whether it holds the player's yard. */
+/** A site as a chooser shows it: its kind in the plan, whether it is free, whether it holds the player's yard, and whether it is their home. */
 const Choice = Schema.Struct({
   site: Schema.Number,
   kind: Schema.Literals(["home", "second"]),
   free: Schema.Boolean,
   holds: Schema.Boolean,
+  yours: Schema.Boolean,
 });
 
-/** Which sites of an open town the player may take: their home, if they have one (and then no sites), else every one. */
+/** Whether the player may move their home now; if not, why (`code`, `message`), and from when for one moved lately. */
+const Move = Schema.Struct({
+  allowed: Schema.Boolean,
+  code: Schema.NullOr(Schema.Literals(["bought_land", "moved_lately"])),
+  message: Schema.NullOr(Schema.String),
+  from: Schema.NullOr(Schema.String),
+});
+
+/** Every site of an open town for the player: their home among them, if they have one, and whether they may move it (null: no home). */
 export const HomeChoices = Schema.Struct({
   town: Schema.Int,
   home: Schema.NullOr(Schema.Number),
   sites: Schema.Array(Choice),
+  move: Schema.NullOr(Move),
 });
+
+/** Where the yard on a land record stands: its site, kind, town, box and gate in the country's tiles, and its owner's name, kept by a browser a few seconds. */
+export const LandHome = HttpApiSchema.WithHeaders(
+  Schema.Struct({
+    site: Schema.Number,
+    kind: Schema.Literals(["home", "outpost", "estate"]),
+    town: Schema.Int,
+    x: Schema.Int,
+    y: Schema.Int,
+    w: Schema.Int,
+    h: Schema.Int,
+    gate: Schema.Tuple([Schema.Int, Schema.Int]),
+    name: Schema.NullOr(Schema.String),
+  }),
+  { "cache-control": Schema.String },
+);
 
 /** Being worked out on Leaf: ask again in `seconds` (also `Retry-After`). */
 export const Coming = HttpApiSchema.WithHeaders(
