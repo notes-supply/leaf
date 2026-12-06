@@ -16,6 +16,7 @@ import { layout } from "../src/layout.ts";
 import { fromCountry, toCountry } from "../src/origin.ts";
 import { S, toPage } from "../src/state.ts";
 import { stillsShown } from "../src/stills/drawn.ts";
+import { running } from "../src/stills/run.ts";
 
 /** The view's scale, where you are and how you go; null on a yard alone. */
 function where(): Record<string, unknown> | null {
@@ -150,6 +151,11 @@ export const outHandles = {
       .map((p) => ({ n: p.n, x: p.x, y: p.y, w: p.w, h: p.h, far: Math.hypot(p.x + p.w / 2 - tx, p.y + p.h / 2 - ty) }))
       .toSorted((a, b) => a.far - b.far);
   },
+  /** How many neighbours' yards run at once (`stills/run.ts`): set, and said. */
+  runMost: (n?: number): number => {
+    if (n !== undefined) running.most = n;
+    return running.most;
+  },
   /** The neighbours' yards drawn as stills (`stills/`): each one's corner and depot door on the page, its size in tiles, and whether its land's art has come. */
   stills: () =>
     stillsShown().map((d) => {
@@ -163,6 +169,9 @@ export const outHandles = {
         trunks: d.art?.trunks.length ?? null,
         under: d.art?.under.reduce((n, u) => n + u.length, 0) ?? null,
         pieces: d.yard.kind.filter((k) => k !== NONE).length,
+        // Whether it runs on the page (`stills/run.ts`), and at which tick of its own.
+        runs: d.runs,
+        tick: d.yard.tick,
       };
     }),
 };

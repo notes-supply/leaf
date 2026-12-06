@@ -25,6 +25,8 @@ import type { StillDrawn } from "./drawn.ts";
 
 /** The most neighbours' yards run at once: those nearest the view. */
 export const RUN_MOST = 4;
+/** How many run at once as the page has it: `RUN_MOST`, or fewer (none, for a review page comparing frames). */
+export const running = { most: RUN_MOST };
 /** The most milliseconds a frame spends on their ticks; past it the rest wait, and fall behind rather than race. */
 export const RUN_MS = 1;
 /** A yard that stood the frame before, or last ran longer ago than this (milliseconds: a page put away), goes on from where it stands. */
@@ -83,7 +85,7 @@ export function runNeighbours(
     .map((d) => ({ d, far: farFrom(d, view) }))
     .filter((n) => n.far <= reach)
     .toSorted((a, b) => a.far - b.far)
-    .slice(0, RUN_MOST)
+    .slice(0, running.most)
     .map((n) => n.d);
   for (const d of shown) if (!near.includes(d)) Object.assign(d, { runs: false, lead: 0 });
   frames.n++;
