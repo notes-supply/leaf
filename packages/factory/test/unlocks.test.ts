@@ -28,7 +28,7 @@ const plotRows = (step: number | undefined): number => {
 describe("what is unlocked", () => {
   test("every field of every unlock in the tables is one thing in the list, named and said, and nothing is listed twice", () => {
     for (const [id, u] of ALL) {
-      const list = F.unlocked(u);
+      const list = F.unlocked(u, F.LAND);
       const kinds = (u.kinds ?? []).map(F.kind);
       // A number that comes with its own kind, with nothing before it, is the kind's to say.
       const folded = NUMBERED.filter(
@@ -64,7 +64,7 @@ describe("what is unlocked", () => {
 
   test("a kind is said by its own sentence; a grade by what it carries or makes a minute and costs, against the grade below", () => {
     const some = withField((u) => (u.kinds ?? []).length > 0);
-    for (const e of F.unlocked({ kinds: some.kinds ?? [] }))
+    for (const e of F.unlocked({ kinds: some.kinds ?? [] }, F.LAND))
       if (e.is === "kind")
         expect([e.name, e.says, e.amount]).toEqual([
           F.KIND_INFO[e.kind]?.name ?? "",
@@ -72,7 +72,7 @@ describe("what is unlocked", () => {
           undefined,
         ]);
     for (const [, u] of ALL)
-      for (const e of F.unlocked({ grades: u.grades ?? {} })) {
+      for (const e of F.unlocked({ grades: u.grades ?? {} }, F.LAND)) {
         if (e.is !== "grade") continue;
         expect(e.name).toBe(`${F.KIND_INFO[e.kind]?.name} ${F.numeral(e.grade)}`);
         expect(e.says).toContain(`${coinsText(F.price(e.kind, e.grade))}.`);
@@ -110,7 +110,7 @@ describe("what is unlocked", () => {
     for (const of of NUMBERED) {
       const given = ALL.flatMap(([, u]) => (u[of] === undefined ? [] : [u[of]])).toSorted((a, b) => a - b);
       for (const [k, to] of given.entries()) {
-        const [e] = F.unlocked({ [of]: to });
+        const [e] = F.unlocked({ [of]: to }, F.LAND);
         if (e?.is !== "number") throw new Error(`${of} is not a number`);
         const was = given.findLast((v) => v < to) ?? 0;
         expect([of, e.to, e.was]).toEqual([of, to, was]);
@@ -120,7 +120,7 @@ describe("what is unlocked", () => {
     // Blueprints, the same: how many and how large, against the ones before.
     const prints = ALL.flatMap(([, u]) => (u.blueprints ? [u.blueprints] : [])).toSorted((a, b) => a.count - b.count);
     for (const p of prints) {
-      const [e] = F.unlocked({ blueprints: p });
+      const [e] = F.unlocked({ blueprints: p }, F.LAND);
       if (e?.is !== "blueprints") throw new Error("not blueprints");
       expect(e.was.count).toBe(prints.findLast((q) => q.count < p.count)?.count ?? 0);
       expect(e.says).toContain(p.pieces.toLocaleString("en-US"));
@@ -134,20 +134,20 @@ describe("what is unlocked", () => {
     ] as const) {
       const first = ALL.map(([, u]) => u).find((u) => (u.kinds ?? []).includes(name) && u[of] !== undefined);
       if (!first) continue;
-      const list = F.unlocked(first);
-      const [alone] = F.unlocked({ [of]: first[of] });
+      const list = F.unlocked(first, F.LAND);
+      const [alone] = F.unlocked({ [of]: first[of] }, F.LAND);
       const folded = list.find((e) => e.is === "kind" && e.kind === F.kind(name));
       if (alone?.is !== "number" || folded?.is !== "kind") throw new Error(`${name} is not unlocked with its ${of}`);
       expect(list.some((e) => e.is === "number" && e.of === of)).toBe(false);
       expect([folded.amount, folded.says]).toEqual([alone.amount, `${F.KIND_INFO[folded.kind]?.what} ${alone.says}`]);
     }
-    expect(F.unlocked({ span: 99 }).map((e) => e.is)).toEqual(["number"]);
-    expect(F.unlocked({ kinds: ["stop"], stops: 99 }).map((e) => e.is)).toEqual(["kind", "number"]);
+    expect(F.unlocked({ span: 99 }, F.LAND).map((e) => e.is)).toEqual(["number"]);
+    expect(F.unlocked({ kinds: ["stop"], stops: 99 }, F.LAND).map((e) => e.is)).toEqual(["kind", "number"]);
   });
 
   test("a plot is said with its price, a tool by what it does, and the board by how many orders it holds", () => {
     for (const [, u] of ALL)
-      for (const e of F.unlocked(u)) {
+      for (const e of F.unlocked(u, F.LAND)) {
         if (e.is === "plot") {
           const plot = F.LAND.plots.find((p) => p.plot === e.plot);
           expect([e.name, e.price]).toEqual([plot?.name ?? "", plot?.price ?? -1]);
@@ -160,7 +160,7 @@ describe("what is unlocked", () => {
 
   test("plots that rise in price, put up for sale together, are one thing: how many, from the cheapest's price, and how they rise", () => {
     const kits = F.goal("kits");
-    expect(F.unlockedBy(kits)).toEqual([
+    expect(F.unlockedBy(kits, F.LAND)).toEqual([
       {
         is: "land",
         plots: F.LAND.plots
@@ -176,7 +176,7 @@ describe("what is unlocked", () => {
     // Tier 6's commission puts the fourth ring up the same way. By then a yard owns plots of the second
     // and third rings (two at least, to reach it), which have raised every price: no base is said, and
     // each plot's sign says what it costs.
-    expect(F.unlockedBy(F.goal("roadbed"))).toEqual([
+    expect(F.unlockedBy(F.goal("roadbed"), F.LAND)).toEqual([
       {
         is: "land",
         plots: F.LAND.plots
@@ -190,7 +190,7 @@ describe("what is unlocked", () => {
       },
     ]);
     // Plots that do not rise are listed one by one, in the land's order.
-    expect(F.unlocked({ land: 2 }).map((e) => [e.is, e.says])).toEqual([
+    expect(F.unlocked({ land: 2 }, F.LAND).map((e) => [e.is, e.says])).toEqual([
       ["plot", "The Clay Bank is for sale, for 500 Coins."],
       ["plot", "Stream Bend is for sale, for 900 Coins."],
       ["plot", "The Old Quarry is for sale, for 1,500 Coins."],
@@ -198,7 +198,7 @@ describe("what is unlocked", () => {
   });
 
   test("by a goal is the list of that goal's unlocks, so a screen asks by the goal and holds no `Unlocks`", () => {
-    for (const g of F.ALL_GOALS) expect(F.unlockedBy(g)).toEqual(F.unlocked(F.GOALS[g]?.unlocks ?? {}));
+    for (const g of F.ALL_GOALS) expect(F.unlockedBy(g, F.LAND)).toEqual(F.unlocked(F.GOALS[g]?.unlocks ?? {}, F.LAND));
   });
 });
 

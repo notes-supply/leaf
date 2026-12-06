@@ -60,8 +60,8 @@ export function packedCode(packed: Uint8Array): string {
   return `${CODE_PREFIX}${toBase64(all).replace(/=+$/, "")}`;
 }
 
-/** The code of a blueprint's pieces, `PIECE_BYTES` a piece as a blueprint keeps them. */
-const codeOf = (pieces: Uint8Array): string => packedCode(packPrint(pieces));
+/** The code of a blueprint's pieces, `PIECE_PARTS` a piece as a blueprint keeps them. */
+const codeOf = (pieces: Uint16Array): string => packedCode(packPrint(pieces));
 
 /** A blueprint's code; none for a plan of the whole yard. */
 export const blueprintCode = (print: Print): string | null => (print.whole ? null : codeOf(print.pieces));

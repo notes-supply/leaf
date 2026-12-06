@@ -108,11 +108,13 @@ const kindOf = (m: string): string => m.split(": ").slice(0, 2).join(": ");
  * things, not 47 (10 bytes more a row: 13.6 KB at 1,395 rows), and a tunnel's row under the ground is
  * 32 tiles long, not 20 (24 bytes more a row: 11.1 KB at its 473 rows). 500 KB since tier 8: 61
  * things, not 52 (18 bytes more a row: 24.5 KB at 1,395 rows), and the yard's 15 launch numbers (60 bytes).
+ * 520 KB since a yard may stand on a land past 255 tiles a side: a blueprint's pieces are 16-bit
+ * numbers, 10 bytes more a piece (10.7 KB at this yard's 1,072), and a plot's smog level 32 bits.
  */
-const HELD_MOST = 500 * 1024;
+const HELD_MOST = 520 * 1024;
 
 describe("memory", () => {
-  test("a yard of about 6,000 pieces, as built, holds under 500 KB: every array it reaches but its land", () => {
+  test("a yard of about 6,000 pieces, as built, holds under 520 KB: every array it reaches but its land", () => {
     const y = remade(land.w, land.h);
     saveBlueprints(y);
     expect(F.bytesHeld(y)).toBeLessThan(HELD_MOST);
@@ -163,7 +165,7 @@ describe("kept", () => {
     const prints = kept.map((b: unknown) => (typeof b === "string" ? F.fromBase64(b) : null));
     if (!cells) throw new Error("the kept yard has no pieces' bytes");
     expect(cells.length).toBeGreaterThan(10_000);
-    expect(prints.filter((b) => b !== null && b.length >= F.PIECE_BYTES * 100).length).toBe(3);
+    expect(prints.filter((b) => b !== null && b.length >= F.PIECE_PARTS * 100).length).toBe(3);
     const rest = utf8(JSON.stringify({ ...rec, cells: "", blueprints: prints.map(() => "") }));
     const packed = rest + cells.length + prints.reduce((n, b) => n + (b?.length ?? 0), 0);
     expect(packed).toBeLessThan(40 * 1024);

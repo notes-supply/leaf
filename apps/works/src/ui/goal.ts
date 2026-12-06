@@ -27,6 +27,7 @@ import {
   GOALS,
   isNode,
   type Item,
+  LAND,
   NODES,
   type Unlock,
   unlockedBy,
@@ -65,7 +66,7 @@ export function setFaces(of: typeof faces.of): void {
 }
 
 /** A goal's own picture, as its head shows it, at most `size` across; nothing for a goal with none. */
-export const goalPicture = (g: Goal, size: number): Node | null => pictureOf(pictureRef(g), size);
+export const goalPicture = (g: Goal, size: number): Node | null => pictureOf(pictureRef(g, LAND), size);
 
 // ---------- a list ----------
 
@@ -309,7 +310,7 @@ function unlockLine(u: Unlock): Line {
 export function unlocks(g: Goal): Listed | null {
   const info = GOALS[g];
   const next = info?.kind === "commission" ? [{ ref: tierRef(info.tier + 1) }] : [];
-  return listed("Unlocks", [...unlockedBy(g).map(unlockLine), ...next]);
+  return listed("Unlocks", [...unlockedBy(g, LAND).map(unlockLine), ...next]);
 }
 
 /** What a finished goal leaves in the town, in the words its table has for it. */
@@ -347,7 +348,7 @@ export function head(g: Goal, side: Node | null = null, fold: Node | null = null
     "span",
     "gh-what",
     {},
-    el("span", "gh-pic k-slot", {}, pictureOf(pictureRef(g), SLOT.head)),
+    el("span", "gh-pic k-slot", {}, pictureOf(pictureRef(g, LAND), SLOT.head)),
     el("span", "gh-name k-name k-thing-name", { text: info?.title ?? "" }),
   );
   link(what, nodeRef(g));

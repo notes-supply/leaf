@@ -75,7 +75,8 @@ const NEW_YARD = DRAWN.filter((k) => (openOf([]).kinds[k] ?? 0) > 0);
  * `DRAWN` has them.
  */
 export function dockOrder(done: readonly Goal[]): Kind[] {
-  const later = done.flatMap((g) => unlockedBy(g).flatMap((u) => (u.is === "kind" ? [u.kind] : [])));
+  // Kinds alone are read, which no land changes.
+  const later = done.flatMap((g) => unlockedBy(g, LAND).flatMap((u) => (u.is === "kind" ? [u.kind] : [])));
   return [...new Set([...LINE, ...NEW_YARD, ...later, ...DRAWN])];
 }
 

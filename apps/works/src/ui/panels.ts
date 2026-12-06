@@ -14,6 +14,7 @@ import {
   isFilled,
   type Kind,
   KIND_INFO,
+  LAND,
   powerSummary,
   SWAP_EVERY,
   swapRefusal,
@@ -78,7 +79,7 @@ const TITLES: Record<PanelId, () => string> = {
 };
 
 /** The lesson that puts the board of side orders up. */
-const BOARD_AT = ALL_GOALS.find((g) => unlockedBy(g).some((u) => u.is === "board"));
+const BOARD_AT = ALL_GOALS.find((g) => unlockedBy(g, LAND).some((u) => u.is === "board"));
 
 /** An order on the list, as far as where it goes in the list is concerned: which it is, and whether it is filled. */
 interface Placed {

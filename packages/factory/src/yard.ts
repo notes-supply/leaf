@@ -210,16 +210,20 @@ export interface Entry {
   readonly grade: number;
 }
 
-/** A piece kept in a blueprint, 10 bytes: kind, x, y, way, span, recipe, open, tint, a splitter's ways or a sorter's side (`packWays`), grade. */
-export const PIECE_BYTES = 10;
+/**
+ * A piece kept in a blueprint, 10 numbers of 16 bits: kind, x, y, way, span, recipe, open, tint, a
+ * splitter's ways or a sorter's side (`packWays`), grade. 16 bits so that a plan of the whole yard
+ * holds a tile past 255 on a land as large as a site's; every other part fits a byte.
+ */
+export const PIECE_PARTS = 10;
 
 /**
- * A blueprint: its pieces, `PIECE_BYTES` a piece, and whether it is a plan of the whole yard
+ * A blueprint: its pieces, `PIECE_PARTS` a piece, and whether it is a plan of the whole yard
  * (`whole.ts`), whose pieces are kept on the tiles they stood on and go back there. Any other has its
  * pieces from the corner of their box, and is set down wherever it is aimed.
  */
 export interface Print {
-  readonly pieces: Uint8Array;
+  readonly pieces: Uint16Array;
   readonly whole: boolean;
   /** What its owner named it, as the rules clean a name (`printname.ts`); none, called by its place. */
   readonly name?: string;

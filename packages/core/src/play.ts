@@ -164,7 +164,12 @@ export interface Refused {
   readonly refused: string;
 }
 
-export interface Game<State, Command, View, Note, Short = never> {
+/**
+ * `Rec`: what a game makes of a record its states may name (`needs`, `record`): a text Leaf keeps for
+ * good under an id and never changes, such as the land a Works yard stands on. A game whose states
+ * name none leaves it out.
+ */
+export interface Game<State, Command, View, Note, Short = never, Rec = never> {
   readonly id: GameId;
   /** A new player's state. */
   create(ctx: Ctx): State;
@@ -208,8 +213,19 @@ export interface Game<State, Command, View, Note, Short = never> {
    * visitors nothing.
    */
   echo?(state: State, command: Command): unknown;
-  /** Reads stored text back, of this or an older version, or null for nonsense. */
-  decode(text: string): State | null;
+  /**
+   * The records a stored state names, by id, that it is read with (`decode`): none for most states,
+   * and for a game without it. Asked of the text before it is read, so Leaf can fetch them first; a
+   * state of several parts (a home and its outposts) names each part's.
+   */
+  needs?(text: string): readonly string[];
+  /** A record's text (Leaf names it by `id`) read once, for `decode`: Leaf keeps what it gives for good. Null for text no record. */
+  record?(id: string, body: string): Rec | null;
+  /**
+   * Reads stored text back, of this or an older version, with the records it names (`needs`), by id;
+   * null for nonsense, and for a state that names a record it is not given.
+   */
+  decode(text: string, records?: ReadonlyMap<string, Rec>): State | null;
   encode(state: State): string;
   /** Reads a command off the wire, or null. */
   command(v: unknown): Command | null;

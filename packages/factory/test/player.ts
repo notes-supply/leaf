@@ -339,7 +339,7 @@ export class Player {
             { do: "fly" },
             // A grade past the highest there is: a command that does not read.
             { do: "build", kind: "belt", x: 1, y: 2, dir: 0, grade: F.TOP + 1 },
-            { do: "clear", tiles: [1, 2, 99_999] },
+            { do: "clear", tiles: [1, 2, F.TILES] },
             { do: "stand", pieces: "all" },
           ]) ?? {}
         );

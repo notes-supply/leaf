@@ -48,7 +48,7 @@ import {
   TOP,
 } from "./tables.ts";
 import { packWays } from "./tiles.ts";
-import { PIECE_BYTES, type Yard } from "./yard.ts";
+import { PIECE_PARTS, type Yard } from "./yard.ts";
 
 /** What a kept yard names, as `keptNames` gathers it. */
 export interface KeptNames {
@@ -201,11 +201,11 @@ export const WIDER =
 const LATER_GOAL = Uint8Array.from(GOALS, (g) => (AT_10.goals.has(g.id) ? 0 : 1));
 
 /**
- * Whether a blueprint's pieces (`PIECE_BYTES` each, the kind first and the span fifth) hold a kind
+ * Whether a blueprint's pieces (`PIECE_PARTS` each, the kind first and the span fifth) hold a kind
  * past that Leaf's, or a tunnel past so many tiles.
  */
-function printPast(pieces: Uint8Array, most: number): boolean {
-  for (let at = 0; at < pieces.length; at += PIECE_BYTES)
+function printPast(pieces: Uint16Array, most: number): boolean {
+  for (let at = 0; at < pieces.length; at += PIECE_PARTS)
     if ((pieces[at] ?? 0) >= KINDS_AT_10 || (pieces[at + 4] ?? 0) > most) return true;
   return false;
 }
@@ -223,8 +223,8 @@ function hasCarrierAt4(y: Yard, rec: Rec): boolean {
   for (const b of y.blueprints) {
     const bp = b?.pieces;
     if (!bp) continue;
-    for (let at = 0; at + PIECE_BYTES <= bp.length; at += PIECE_BYTES)
-      if (CARRIES[bp[at] ?? NONE] === 1 && (bp[at + PIECE_BYTES - 1] ?? 0) >= 4) return true;
+    for (let at = 0; at + PIECE_PARTS <= bp.length; at += PIECE_PARTS)
+      if (CARRIES[bp[at] ?? NONE] === 1 && (bp[at + PIECE_PARTS - 1] ?? 0) >= 4) return true;
   }
   if (!y.history.some((e) => e.grade >= 4)) return false;
   return historyNamed(rec.history, y.land.w * y.land.h).some(
@@ -239,7 +239,7 @@ function hasTunnelBlueprint(y: Yard, test: (ways: number | undefined) => boolean
   for (const b of y.blueprints) {
     const bp = b?.pieces;
     if (!bp) continue;
-    for (let at = 0; at + PIECE_BYTES <= bp.length; at += PIECE_BYTES)
+    for (let at = 0; at + PIECE_PARTS <= bp.length; at += PIECE_PARTS)
       if (SPANS[bp[at] ?? NONE] === 1 && test(bp[at + 8])) return true;
   }
   return false;
@@ -272,7 +272,7 @@ export function needsSortBut(y: Yard, rec: Rec): boolean {
   for (const b of y.blueprints) {
     const bp = b?.pieces;
     if (!bp) continue;
-    for (let at = 0; at + PIECE_BYTES <= bp.length; at += PIECE_BYTES)
+    for (let at = 0; at + PIECE_PARTS <= bp.length; at += PIECE_PARTS)
       if (sortsBut(bp[at] ?? NONE, bp[at + 8])) return true;
   }
   if (y.history.length === 0) return false;
@@ -324,13 +324,13 @@ export function regraded(
 
 /**
  * Whether a yard keeps a piece at a grade past `most`: standing, in a blueprint or plan (the grade a
- * piece's last byte, `PIECE_BYTES`), or in what Undo would stand again (`Entry.grade`).
+ * piece's last byte, `PIECE_PARTS`), or in what Undo would stand again (`Entry.grade`).
  */
 export function gradePast(y: Yard, most: number): boolean {
   for (const g of y.grade) if (g > most) return true;
   for (const b of y.blueprints) {
-    const pieces = b?.pieces ?? new Uint8Array();
-    for (let at = PIECE_BYTES - 1; at < pieces.length; at += PIECE_BYTES) if ((pieces[at] ?? 0) > most) return true;
+    const pieces = b?.pieces ?? new Uint16Array();
+    for (let at = PIECE_PARTS - 1; at < pieces.length; at += PIECE_PARTS) if ((pieces[at] ?? 0) > most) return true;
   }
   return y.history.some((e) => e.grade > most);
 }

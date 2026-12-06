@@ -55,7 +55,7 @@ import {
 } from "./fields.ts";
 import { isId, undo } from "./history.ts";
 import { RULES } from "./kinds/list.ts";
-import { isPlotId, plotNamed } from "./land.ts";
+import { isPlotId, plotNamed, XY_MOST } from "./land.ts";
 import { paint } from "./lines.ts";
 import {
   BOARD_BACK_MOST,
@@ -226,7 +226,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
       if (!legs) return null;
       const t = v.turn;
       if (t === undefined) return { do: "lay", legs };
-      if (!isRecord(t) || !whole(t.x, 255) || !whole(t.y, 255) || !isDir(t.dir)) return null;
+      if (!isRecord(t) || !whole(t.x, XY_MOST) || !whole(t.y, XY_MOST) || !isDir(t.dir)) return null;
       return { do: "lay", legs, turn: { x: t.x, y: t.y, dir: t.dir } };
     },
     write: (a) => ({

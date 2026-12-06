@@ -13,7 +13,7 @@ export { blueprintCode, cleanCode, CODE_MOST, CODE_PREFIX, codePieces, codeRefus
 export * from "./clock.ts";
 export { type Act, type ActOf, COMMANDS, LOCKED, REFUSED, type Wired, writeAct } from "./commands.ts";
 export { type Turned } from "./did.ts";
-export { readLeg, readPiece } from "./fields.ts";
+export { readLeg, readPiece, TILES } from "./fields.ts";
 export {
   blocked,
   FOOT,
@@ -45,13 +45,17 @@ export {
   decode,
   encode,
   FOURTH,
+  isLandId,
   type Keep,
   keptUnknown,
+  type Lands,
+  landsNamed,
   LAUNCHED,
   MOUTH_WAYS,
   MOUTHS,
   namesOf,
   PLACED,
+  SITED,
   SORT_BUT,
   TRANSPORT,
   VERSION,
@@ -77,6 +81,8 @@ export { gradePast, type KeptNames, knownAt10, knownHere, needsSortBut, pastTen,
 export * from "./game.ts";
 export { UNDO_BYTES, UNDO_ENTRY, UNDO_MOST } from "./history.ts";
 export * from "./land.ts";
+export { landFromRecord, landText } from "./landrecord.ts";
+export { placeOn, placeOnRefusal, type Placing } from "./place.ts";
 export { keptLater } from "./later.ts";
 export { join, lineOf, paint } from "./lines.ts";
 export * from "./orders.ts";

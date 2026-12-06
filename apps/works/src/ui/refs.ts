@@ -22,6 +22,7 @@ import {
   GOALS,
   type Item,
   type Kind,
+  type Land,
   type Plot,
   type Tool,
   type Unlock,
@@ -83,8 +84,8 @@ export function unlockRef(u: Unlock): string {
  * The thing whose picture stands for a goal: the first thing it unlocks, which is what the yard gets
  * for it; for a goal that unlocks nothing, the first thing it asks for.
  */
-export function pictureRef(g: Goal): string | null {
-  const [first] = unlockedBy(g);
+export function pictureRef(g: Goal, land: Land): string | null {
+  const [first] = unlockedBy(g, land);
   if (first) return unlockRef(first);
   const want = GOALS[g]?.want;
   const wanted = ALL_ITEMS.find((k) => (want?.[k] ?? 0) > 0);

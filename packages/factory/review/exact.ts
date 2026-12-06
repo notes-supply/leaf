@@ -98,33 +98,56 @@ export function forgetting(text: string): string {
   return JSON.stringify(rest);
 }
 
-/** A yard read, woken by the chore, run on an hour, and written back; what it came to. */
-function unchangedLine(yard: string, text: string): Line {
-  let y = F.FACTORY.decode(forgetting(text));
-  if (!y) return { yard, read: null };
-  const start = ctxAt(y.at);
-  const from = y.tick;
-  const read = F.FACTORY.answer?.(y, start).check ?? null;
-  y = F.FACTORY.advance(y, start);
+/** A yard woken and run on an hour (`anHour`): it, the ticks it ran, the chore's Coins moved, and its check read and after. */
+export interface Hour {
+  readonly y: F.Yard;
+  readonly ran: number;
+  readonly coins: unknown[];
+  readonly read: number | null;
+  readonly check: number | null;
+}
+
+/** A yard woken by the chore and run on an hour, as Leaf would the moment its owner came back; or what refused the chore. */
+export function anHour(yard: F.Yard): Hour | { readonly refused: string } {
+  const start = ctxAt(yard.at);
+  const from = yard.tick;
+  const read = F.FACTORY.answer?.(yard, start).check ?? null;
+  const y = F.FACTORY.advance(yard, start);
   const c = F.FACTORY.command({ do: "collect", tick: y.tick, id: "exact" });
   if (!c) throw new Error("the wire does not read a collect");
   const done = F.FACTORY.apply(y, c, start);
-  if ("refused" in done) return { yard, read, refused: done.refused };
+  if ("refused" in done) return { refused: done.refused };
   const end = ctxAt(y.at + (TICKS + F.LEAD) * F.TICK_MS);
-  y = F.FACTORY.advance(done.state, end);
+  const after = F.FACTORY.advance(done.state, end);
+  return {
+    y: after,
+    ran: after.tick - from,
+    coins: (done.coins ?? []).map((m) => [m.amount, m.reason, m.key, m.free === true]),
+    read,
+    check: F.FACTORY.answer?.(after, end).check ?? null,
+  };
+}
+
+/** A yard read, woken by the chore, run on an hour, and written back; what it came to. */
+function unchangedLine(yard: string, text: string): Line {
+  const read = F.FACTORY.decode(forgetting(text));
+  if (!read) return { yard, read: null };
+  const hour = anHour(read);
+  if ("refused" in hour) return { yard, refused: hour.refused };
+  const { y } = hour;
   const kept = F.FACTORY.encode(y);
   const rec: unknown = JSON.parse(kept);
   const at = (k: string): unknown => (isRec(rec) ? (rec[k] ?? null) : null);
   return {
     yard,
-    read,
-    check: F.FACTORY.answer?.(y, end).check ?? null,
-    ran: y.tick - from,
+    read: hour.read,
+    check: hour.check,
+    ran: hour.ran,
     tick: at("tick"),
     till: at("till"),
     sold: at("sold"),
     paid: at("paid"),
-    coins: (done.coins ?? []).map((m) => [m.amount, m.reason, m.key, m.free === true]),
+    coins: hour.coins,
     done: at("done"),
     board: at("board"),
     smog: at("smog"),
@@ -136,7 +159,7 @@ function unchangedLine(yard: string, text: string): Line {
 const json = (v: unknown): string => JSON.stringify(v) ?? "undefined";
 
 /** Each field of either line whose values are not the same. */
-function fieldsApart(a: Line, b: Line): Difference[] {
+export function fieldsApart(a: Line, b: Line): Difference[] {
   const fields = [...new Set([...Object.keys(a), ...Object.keys(b)])];
   return fields.flatMap((field) => {
     const [x, z] = [json(a[field]), json(b[field])];
@@ -221,8 +244,13 @@ if (import.meta.main) {
     const yards = readRecording(readFileSync(x, "utf8")).lines.size;
     console.log(apart.length === 0 ? `${yards} yards, no difference` : `${apart.length} differences`);
     process.exit(apart.length === 0 ? 0 : 1);
+  } else if (how === "placed" && x) {
+    // The second kind (`placed.ts`), loaded only here: it reads rules an older Leaf's tree lacks.
+    const { placedOver } = await import("./placed.ts");
+    const without = process.argv.includes("--without") ? Number(process.argv.at(-1)) : 0;
+    process.exit(await placedOver(x, without, JOBS));
   } else {
-    console.error("bun review/exact.ts record <folder> | compare <a> <b>");
+    console.error("bun review/exact.ts record <folder> | compare <a> <b> | placed <folder> [--without n]");
     process.exit(2);
   }
 }

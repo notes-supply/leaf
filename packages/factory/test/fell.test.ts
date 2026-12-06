@@ -91,7 +91,7 @@ describe("felling a redwood", () => {
     const research = F.RESEARCH.find((r) => r.id === "felling");
     expect(research?.what).toContain(expected);
     expect(research?.what).not.toContain("half as much again");
-    const perk = F.unlocked({ felling: true })[0];
+    const perk = F.unlocked({ felling: true }, F.LAND)[0];
     expect(perk?.says).toContain(expected);
     expect(perk?.says).not.toContain("half as much again");
   });

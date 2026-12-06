@@ -284,19 +284,30 @@ of a thing stays content worked out from the guild land (`LAND`), the one thing 
 for.
 
 **7.4 The land is given, not shared.** `create` and `decode` take the yard's land. `LAND` remains
-only as the land of unplaced yards and tests.
+only as the land of unplaced yards, of item tiers, and of tests. As built: a land of its own is a
+land record (`landrecord.ts`: one canonical text, named by its SHA-256); a kept yard is asked which
+records it names (`landsNamed`, the game interface's `needs`), then read with them by id
+(`decode(text, lands)`, Leaf's `record` reading each text once), and one that names a record it is
+not given does not read. The unlock cards ask for the yard's land too.
 
-**7.5 Wide coordinates.** A site's box may pass 255 tiles a side. From the new saved version, tile
-coordinates in commands, saved yards and whole-yard plans are 16 bits. Old forms are still read.
+**7.5 Wide coordinates.** A site's box may pass 255 tiles a side. Tile coordinates are 16 bits on
+the wire, in a blueprint as the yard holds it, and in a kept plan of the whole yard where one of its
+pieces is past the 256th column or row (`"wide": true`); everywhere else, a kept yard and a
+blueprint's code among them, the old form is written and read. A yard's pieces and felled redwoods
+were always kept as tiles.
 
-**7.6 Saved version 19, `SITED`.** A placed yard keeps the id of its land record where it kept the
-land's size. An unplaced yard is still written at its old version, so nothing in production
-changes until an owner places a yard. The steps of the pins' rule apply: constant, `versionFor`,
-`READS`, `later.ts`, the check, a writer case, the goldens.
+**7.6 Saved version 20, `SITED`.** (19 was taken by blueprints' names, #398.) A placed yard keeps the
+id of its land record where it kept the land's size. An unplaced yard is still written at its old
+version, so nothing in production changes until an owner places a yard. The steps of the pins' rule
+apply: constant, `versionFor`, `READS`, `later.ts`, the check (which mixes the record's id), a writer
+case (its land kept beside the rows, `review/golden/lands/`), the goldens.
 
-**7.7 Placing a yard.** `place(yard, land)` sets an unplaced yard on a land record whose stamp is
-the guild land out to a ring (section 6): every tile kept goes to the same offset from the yard plot's
-corner. It refuses if any piece, felled redwood or owned plot has no tile there.
+**7.7 Placing a yard.** `placeOn(yard, land)` (`place` names a piece's placing in the rules) sets an
+unplaced yard on a land record whose stamp is the guild land out to a ring (section 6): every tile
+kept goes to the same offset from the yard plot's corner, every plot by its id. It refuses, saying
+which, a land without a plot the yard owns, has cleared, is clearing or has smog on; a tile of an
+owned plot with no tile there, or on another plot or other ground; a piece of a plan with no tile
+there. What Undo would undo is let go, as on any change of land.
 
 **7.8 Outposts** (section 10): the state gains a list of outpost yards, and commands a site number.
 
@@ -398,7 +409,9 @@ each run. Neither prints a name; yards are named by the first 8 characters of an
   woken by the page's chore (`collect`) and run with Leaf's clock fixed at the yard's own moment.
 - **Placed.** Each yard is run for an hour on the guild land, and placed on a site and run for the
   same hour. At every tile of the stamp the two hold the same piece and items; till, Coins changes,
-  goals, orders, smog on every legacy plot and research are equal.
+  goals, orders, smog on every legacy plot and research are equal. It is `bun review/exact.ts
+placed <folder | --ours>` (`review/placed.ts`); until site lands exist, the land is the guild land's
+  stamp out to the yard's furthest ring in a land of 330 by 290 with irregular plots round it.
 
 Launch waits until both pass for every yard. The repository's own staged yards run through the
 same two checks in CI.

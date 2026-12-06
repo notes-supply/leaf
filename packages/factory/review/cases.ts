@@ -30,6 +30,7 @@ import { bareLand } from "../test/land.ts";
 import { near } from "../test/near.ts";
 import { boardFilled } from "../test/player.ts";
 import { bought, buying, fillHand, must, staged } from "../test/yards.ts";
+import { sitedLand } from "./sited.ts";
 import { material } from "./state.ts";
 
 /**
@@ -49,6 +50,7 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
     F.BOARD_BACK,
     F.SORT_BUT,
     F.BLUEPRINT_NAMES,
+    F.SITED,
   ],
   cells: [F.VERSION],
   standing: [1],
@@ -393,6 +395,29 @@ function fullV19(): F.Yard {
   return y;
 }
 
+/**
+ * The land of the version 20 case (`fullV20`): the guild land out to its second ring, laid far enough
+ * out (its yard plot's corner past tile 255 across) that a plan of the whole yard on it is kept wide.
+ * Its record is pinned beside the rows (`golden/lands/`), since a row of it names it.
+ */
+export const CASE_LAND = sitedLand({ w: 380, h: 320, ring: 2, at: [240, 220], cell: 28 });
+
+/**
+ * A yard kept as version 20: version 19's placed on a land of its own (`CASE_LAND`), with every field
+ * it had, a plan of the whole yard kept again there (past tile 255, so wide), and a belt laid and
+ * taken up there, so Undo holds entries made on that land.
+ */
+function fullV20(): F.Yard {
+  const placed = F.placeOn(fullV19(), CASE_LAND.land);
+  if ("refused" in placed) throw new Error(`the version 20 case is not placed: ${placed.refused}`);
+  const y = placed.yard;
+  sent(y, { do: "saveYard", slot: 1 });
+  const [x, z] = xyOf(y, -6, 2);
+  sent(y, { do: "build", kind: "belt", x, y: z, dir: 0 });
+  sent(y, { do: "remove", x, y: z });
+  return y;
+}
+
 // ---------- every part of a piece's bytes ----------
 
 /** A part of a piece's bytes: its bit (`cells.ts`), the kind it is set on, and how it is set. */
@@ -540,6 +565,7 @@ export function cases(seen: Seen): void {
   watch(seen, fullV17(), "full");
   watch(seen, fullV18(), "full");
   watch(seen, fullV19(), "full");
+  watch(seen, fullV20(), "full");
   for (const part of PART_CASES) {
     const { y, read } = partYard(part);
     watch(seen, y, `part-${part.name}`, read);

@@ -11,16 +11,20 @@ import type { Print } from "./yard.ts";
 const isRec = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
- * A blueprint as kept: each piece in its order, as its kind, x and y (a byte each), then its way
- * with a bit for each part that follows (4 span, 8 tint, 16 a splitter's ways, 32 a shut crate,
- * 64 recipe, 128 a grade above 1), then those, a byte each.
+ * A blueprint as kept: each piece in its order, as its kind, x and y (a byte each, or `wide`, two
+ * each, the low byte first), then its way with a bit for each part that follows (4 span, 8 tint, 16
+ * a splitter's ways, 32 a shut crate, 64 recipe, 128 a grade above 1), then those, a byte each.
  */
-export function packPrint(b: Uint8Array): Uint8Array {
+export function packPrint(b: Uint16Array, wide = false): Uint8Array {
   const o = new Writer();
+  const at = (v: number): void => {
+    o.byte(v & 255);
+    if (wide) o.byte(v >> 8);
+  };
   for (const p of piecesOf(b)) {
     o.byte(p.kind);
-    o.byte(p.x);
-    o.byte(p.y);
+    at(p.x);
+    at(p.y);
     const parts = partsOf(p);
     o.byte(p.dir | (p.open === false ? 32 : 0) | parts.reduce((f, [bit, v]) => (v === undefined ? f : f | bit), 0));
     for (const [, v] of parts) if (v !== undefined) o.byte(v);
@@ -61,15 +65,16 @@ export interface KeptBlueprint {
   readonly whole: boolean;
 }
 
-/** A kept blueprint's pieces read back from their bytes, or null for bytes that are not pieces. */
-export function unpackPrint(bytes: Uint8Array | null): KeptPrint | null {
+/** A kept blueprint's pieces read back from their bytes (`wide`: x and y two bytes each), or null for bytes that are not pieces. */
+export function unpackPrint(bytes: Uint8Array | null, wide = false): KeptPrint | null {
   if (!bytes) return null;
   const r = new Reader(bytes);
+  const at = (): number => (wide ? r.byte() | (r.byte() << 8) : r.byte());
   const out: KeptPrint[number][] = [];
   while (!r.done) {
     const kind = r.byte();
-    const x = r.byte();
-    const y = r.byte();
+    const x = at();
+    const y = at();
     const f = r.byte();
     const span = f & 4 ? r.byte() : 0;
     const tint = f & 8 ? r.byte() : 0;
@@ -93,11 +98,23 @@ export function unpackPrint(bytes: Uint8Array | null): KeptPrint | null {
   return out;
 }
 
-/** A blueprint's pieces as kept, in base64. */
-export const printText = (b: Print): string => toBase64(packPrint(b.pieces));
-/** A blueprint as kept read back: a plan of the whole yard is `{ whole }`, any other its text alone. */
+/** Whether a blueprint's pieces stand anywhere past the 256th column or row: a plan of the whole yard on a land so large. */
+const widePast = (pieces: Uint16Array): boolean => piecesOf(pieces).some((p) => p.x > 255 || p.y > 255);
+
+/**
+ * A blueprint as a yard keeps it: its pieces in base64; a plan of the whole yard as `{ whole }`, and
+ * where a piece of it stands past the 256th column or row, `{ whole, wide: true }` with every x and y
+ * in two bytes. A plan any Leaf before could keep is kept as it kept it.
+ */
+export function keptPrint(b: Print): string | { readonly whole: string; readonly wide?: true } {
+  if (!b.whole) return toBase64(packPrint(b.pieces));
+  const wide = widePast(b.pieces);
+  return { whole: toBase64(packPrint(b.pieces, wide)), ...(wide ? { wide: true as const } : {}) };
+}
+/** A blueprint as kept read back (`keptPrint`): a plan of the whole yard is `{ whole }` or `{ whole, wide }`, any other its text alone. */
 export function keptBlueprint(v: unknown): KeptBlueprint {
   const all = isRec(v) && typeof v.whole === "string";
   const text = all ? v.whole : v;
-  return { pieces: typeof text === "string" ? unpackPrint(fromBase64(text)) : null, whole: all };
+  const wide = all && v.wide === true;
+  return { pieces: typeof text === "string" ? unpackPrint(fromBase64(text), wide) : null, whole: all };
 }

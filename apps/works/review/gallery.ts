@@ -50,7 +50,7 @@ const land = bareLand(
 const y = F.create({ land, tier: F.TIERS.length, seed: 1 });
 // Every goal done but one piece of research that unlocks no piece or recipe: that one is being
 // studied, so the Studies have something to study, and everything the gallery builds may be built.
-const studied = F.ALL_GOALS.find((g) => !F.isNode(g) && F.unlockedBy(g).every((e) => e.is === "number"));
+const studied = F.ALL_GOALS.find((g) => !F.isNode(g) && F.unlockedBy(g, F.LAND).every((e) => e.is === "number"));
 y.done = F.ALL_GOALS.filter((g) => g !== studied);
 F.reopen(y);
 if (studied !== undefined) F.study(y, studied);

@@ -104,6 +104,14 @@ jobs:
           base=$(if [ -n "$ACT" ]; then git merge-base HEAD origin/main; else echo HEAD^1; fi)
           bun review/against.ts "$base" --ours ||
             echo "::warning title=The Works' rules::This change alters what yards that exist do (the step's output names each yard and field). Meant for a balance change; a fault in a change meant to leave yards alone."
+      # Each of those yards placed on a land of its own (its stamp in a larger land, plots round it)
+      # and run the same hour, compared tile for tile through the offset from the yard plot's corner
+      # (packages/factory/review/placed.ts). A rule that reads a tile's number on the land, or the
+      # land's size, where it should read the offset fails it: no change is meant to.
+      - name: A yard placed on a land of its own does what it did
+        if: ${{ !cancelled() && steps.changed.outputs.code == 'true' && steps.changed.outputs.rules == 'true' }}
+        working-directory: packages/factory
+        run: bun review/exact.ts placed --ours
       # Who imports whom, and what is copied between workspaces, held to their baselines; then how
       # much each page and the API reach, which fails nothing.
       - name: Imports and copies

@@ -39,6 +39,7 @@ import {
   itemName,
   type Kind,
   KIND_INFO,
+  LAND,
   type Load,
   NODES,
   numeral,
@@ -563,7 +564,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
 
 /** A goal's picture: that of the thing that stands for it, or a note for a goal with nothing to show. */
 function goalPic(g: Goal): Node {
-  const ref = pictureRef(g);
+  const ref = pictureRef(g, LAND);
   return (ref === null ? null : describe(ref)?.icon) ?? yardIcon("orders");
 }
 
@@ -587,7 +588,7 @@ function nodeCard(p: NodePrint, hands: Hands): Description | null {
   // A node says what whoever asked says; research, what it is, in the sentence of the one thing it
   // unlocks. Of several, each is a row below with its own card: run together, the sentences would not
   // say whose each is.
-  const [only, more] = unlockedBy(g);
+  const [only, more] = unlockedBy(g, LAND);
   const says = node ? node.say : only && !more ? only.says : "";
   return {
     name: info.title,
@@ -655,7 +656,7 @@ export function rowFace(art: Art, p: Print, hands: Hands, faceOf: (ref: string) 
   if (p.card === "item") return itemFace(art, p.item);
   if (p.card === "machine") return machineFace(art, p);
   if (p.card !== "node") return cardOf(art, p, hands);
-  const ref = pictureRef(p.goal);
+  const ref = pictureRef(p.goal, LAND);
   const info = GOALS[p.goal];
   return info ? { name: info.title, icon: (ref === null ? null : faceOf(ref)?.icon) ?? yardIcon("orders") } : null;
 }

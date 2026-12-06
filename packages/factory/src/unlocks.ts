@@ -11,7 +11,7 @@ import { REACH } from "./content/machines.ts";
 import { ANYWHERE, START, type Tool, type Unlocks } from "./content/nodes.ts";
 import { FELLING, RISE } from "./content/plots.ts";
 import { TIERS } from "./content/tiers.ts";
-import { LAND, type Plotted, rises } from "./land.ts";
+import { type Land, type Plotted, rises } from "./land.ts";
 import { carried, makes } from "./planner.ts";
 import { groundRate } from "./smogwords.ts";
 import {
@@ -272,9 +272,9 @@ function blueprintsLine(b: NonNullable<Unlocks["blueprints"]>): Unlock {
  * grades, recipes, tools, blueprints, numbers, the board, a way put first, and plots put up for sale. A number that
  * comes with the kind it belongs to, with nothing before it (a tunnel's first length, the first cart
  * stop), is the kind's: the kind is shown with that number beside it and says its sentence after its
- * own, and the number is not listed again.
+ * own, and the number is not listed again. Plots are those of `land`, the yard's.
  */
-export function unlocked(u: Unlocks): Unlock[] {
+export function unlocked(u: Unlocks, land: Land): Unlock[] {
   const out: Unlock[] = [];
   const kinds = (u.kinds ?? []).map(kind);
   /** The number that comes with a kind, if one does. */
@@ -329,7 +329,7 @@ export function unlocked(u: Unlocks): Unlock[] {
     });
   }
   out.push(...FLAGS.filter((flag) => u[flag.is] === true));
-  out.push(...plotsFor(u.land));
+  out.push(...plotsFor(land, u.land));
   return out;
 }
 
@@ -337,8 +337,8 @@ export function unlocked(u: Unlocks): Unlock[] {
  * The plots a step of the land puts up for sale (`Unlocks.land`), as the guild land has them, one by
  * one; but plots that rise in price, two or more put up together, are one thing (`land`).
  */
-function plotsFor(step: number | undefined): Unlock[] {
-  const named = step === undefined ? [] : LAND.plots.filter((p) => p.step === step);
+function plotsFor(land: Land, step: number | undefined): Unlock[] {
+  const named = step === undefined ? [] : land.plots.filter((p) => p.step === step);
   const rising = named.filter(rises);
   const alone = rising.length > 1 ? named.filter((p) => !rises(p)) : named;
   const out = alone.map((p): Unlock => {
@@ -351,7 +351,7 @@ function plotsFor(step: number | undefined): Unlock[] {
       says: p.price > 0 ? `${p.name} is for sale, for ${coinsText(p.price)}.${rest}` : `${p.name} is the yard's.`,
     };
   });
-  return rising.length > 1 ? [...out, land(rising)] : out;
+  return rising.length > 1 ? [...out, together(land, rising)] : out;
 }
 
 /**
@@ -360,16 +360,16 @@ function plotsFor(step: number | undefined): Unlock[] {
  * they were put up. Land is put up ring by ring outward, so that is the second and third rings, put
  * up together; the fourth, put up after them, is raised by the plots of theirs a yard owns by then.
  */
-function atBase(plots: readonly Plotted[]): boolean {
+function atBase(land: Land, plots: readonly Plotted[]): boolean {
   const ring = Math.max(...plots.map((p) => p.ring));
-  return LAND.plots.every((p) => !rises(p) || p.ring > ring || plots.includes(p));
+  return land.plots.every((p) => !rises(p) || p.ring > ring || plots.includes(p));
 }
 
 /** Plots that rise in price, put up for sale together: how many, and the cheapest of them. */
-function land(plots: readonly Plotted[]): Unlock {
+function together(land: Land, plots: readonly Plotted[]): Unlock {
   const first = plots.reduce((a, b) => (b.price < a.price ? b : a));
   const n = num(plots.length);
-  const base = atBase(plots);
+  const base = atBase(land, plots);
   return {
     is: "land",
     plots: plots.map((p) => p.plot),
@@ -382,10 +382,17 @@ function land(plots: readonly Plotted[]): Unlock {
   };
 }
 
-/** What each goal unlocks, worked out once: the tables do not change. */
-const BY: readonly (readonly Unlock[])[] = GOALS.map((g) => unlocked(g.unlocks));
-/** What a goal unlocks, as `unlocked` lists it: what a screen asks, so that it never holds an `Unlocks`. */
-export const unlockedBy = (g: Goal): readonly Unlock[] => BY[g] ?? [];
+/** What each goal unlocks on each land, worked out once for a land: neither the tables nor a land change. */
+const BY = new WeakMap<Land, readonly (readonly Unlock[])[]>();
+/** What a goal unlocks on a yard's land, as `unlocked` lists it: what a screen asks, so that it never holds an `Unlocks`. */
+export function unlockedBy(g: Goal, land: Land): readonly Unlock[] {
+  let by = BY.get(land);
+  if (!by) {
+    by = GOALS.map((info) => unlocked(info.unlocks, land));
+    BY.set(land, by);
+  }
+  return by[g] ?? [];
+}
 
 /** What a tier is called: "Tier 2: The stream", or "Tier 4" for one with no name yet. */
 export const tierName = (tier: number): string => {

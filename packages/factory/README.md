@@ -14,6 +14,7 @@ page (`apps/works`) holds a copy and draws it; the town reads its standing's wor
 | what a kind of piece is and how it plays (and adding one)                    | `src/kinds/<kind>.ts`, numbered in `src/kinds/list.ts`; `src/kinds/kind.ts`      |
 | how a name becomes a number; what is open once some goals are done; `locked` | `src/tables.ts`                                                                  |
 | what a yard holds, and its side tables                                       | `src/yard.ts`, then `src/land.ts`                                                |
+| a land as a record, a yard on one, and placing a yard on one                 | `src/landrecord.ts`, `src/place.ts`; the placed check `review/placed.ts`         |
 | a land and its plots: tiles, steps, edges shared; the guild land's rows      | `src/land.ts`, then `src/content/plots.ts` and `src/content/rings/`              |
 | a piece of more than one tile: its tiles, its ports, where it may stand      | `src/sizes.ts`, `src/kinds/ports.ts`, `src/footprint.ts`                         |
 | one tick                                                                     | `src/tick.ts`, `src/wire.ts` (who hands to whom, the kit), `src/power.ts`        |
@@ -692,10 +693,48 @@ never a reason to refuse the yard, and nothing a player has is lost (`vouch`):
 - each blueprint's name kept beside them (`names`, by place, `null` for one called by its place),
   cleaned again, on a blueprint that is there. A yard keeping any is kept as version 19
   (`BLUEPRINT_NAMES`), which a Leaf of version 18 leaves as a newer Leaf's rather than let the names
-  go; every other yard, and the yard a visitor is given, is kept byte for byte as before.
+  go; every other yard, and the yard a visitor is given, is kept byte for byte as before;
+- a yard on a land of its own as version 20 (`SITED`, below).
 
 `test/saves/` holds yards as each version kept them (7, 6 and the first design's 3), written once;
 `test/saves.test.ts` holds each to reading, with what it read when it was kept.
+
+## A yard on a land of its own
+
+A land may be given as a land record (`landrecord.ts`): one canonical text for a land's parts, read
+back by Leaf and by a page alike, at once. The same parts always give the same text; Leaf names a
+record by the SHA-256 of its text, in hex, keeps it for good, and the rules take that name as given
+(`landFromRecord(body, id)`, the land's `id`). Its ground and the plot of each tile are kept as runs
+of bytes: a land of 250 by 220 tiles with 63 plots is 20.6 KB (7.1 KB gzipped) and reads in 2 to 3
+ms, one of 500 by 450 with 101 is 56.6 KB (19.5 KB) and reads in 8 to 11 ms (`review/sited.ts` makes
+such lands until site lands exist). A yard holds tile arrays as large as its land: a new yard is 1.1
+MB on 250 by 220 tiles, against 0.32 MB on the guild land; a tick costs the same.
+
+A yard on a land record keeps the record's id where any other yard keeps the size of the land it was
+kept on (`land`), as version 20 (`SITED`); a yard on the guild land is kept as before, at the lowest
+version that holds what it keeps. A kept yard is asked first which records it names
+(`landsNamed`, the game's `needs`), then read with them (`decode(text, lands)`, by id); one that
+names a record it is not given does not read. `LAND` is the land of a yard that names none, the land
+item tiers are worked out on, and the tests'.
+
+A tile's column and row are 16 bits wherever they are written down: commands on the wire (up to
+65,535; a tile list may name any tile of the largest land, `TILES`, and a tile past the yard's own
+is refused, "That is off the map"), a blueprint's pieces as the yard holds them (`PIECE_PARTS`
+16-bit numbers a piece), and a plan of the whole yard as kept: `{ "whole": ... }` as before where
+every piece is within 256 tiles of the land's corner, `{ "whole": ..., "wide": true }`, two bytes
+each, where one is not. A blueprint's code is written as before: its pieces are from its box's
+corner. A yard keeps its pieces and redwoods as tiles, which were always varints.
+
+`placeOn(yard, land)` sets a yard that stands on the guild land on a land whose stamp is the guild
+land out to some ring (`docs/COUNTRY.md`, section 6). Every tile keeps its offset from the yard
+plot's corner and every plot its id, so everything comes across: pieces and what they hold, belts and
+what rides them, tunnels, power, felled redwoods, plans, plots owned, cleared and being cleared, and
+smog by plot; what Undo would undo is let go, as it is on any other land. It refuses whole, saying
+which, a land without a plot the yard holds anything of, a tile of a plot it owns that is missing
+there or on another plot or other ground, and a piece of a plan with no tile there
+(`placeOnRefusal`). `review/placed.ts` holds every yard of a folder to it: run an hour on the guild
+land and placed and run the same hour, equal tile for tile through the offset
+(`bun review/exact.ts placed <folder | --ours>`, in CI over the repository's own).
 
 `check` is one pass over the yard into 32 bits, for Leaf and the page to compare their copies:
 everything `decode` keeps of the rules' state, each number that may pass 32 bits by both its halves.
@@ -711,7 +750,7 @@ added unmixed.
 Held by `test/budgets.test.ts`, at about 6,000 pieces on 112 by 84 tiles (the scale study's
 generator, `test/gen.ts`, building with commands, every goal of tiers 0 to 3 done) unless said:
 
-- memory, every array a yard reaches but its land: under 500 KB; a yard of nothing but crates, as
+- memory, every array a yard reaches but its land: under 520 KB; a yard of nothing but crates, as
   many as the guild's land holds (14,393 on nine plots by nine): under 2.65 MB;
 - kept: packed, three full blueprints included, under 40 KB; as the store keeps it, UTF-8 text,
   under 56 KB;

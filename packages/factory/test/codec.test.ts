@@ -139,7 +139,8 @@ describe("a yard kept before splitters, joiners and sorters had grades", () => {
     const back = F.decode(asKept(y), y.land);
     expect(back && lineGrades(back)).toEqual([2, 5, 5, 5, 2, 2]);
     expect(
-      back && F.piecesOf(back.blueprints[0]?.pieces ?? new Uint8Array()).map((p) => [F.kindName(p.kind), p.grade ?? 1]),
+      back &&
+        F.piecesOf(back.blueprints[0]?.pieces ?? new Uint16Array()).map((p) => [F.kindName(p.kind), p.grade ?? 1]),
     ).toEqual([
       ["belt", 2],
       ["splitter", 2],
@@ -159,7 +160,7 @@ describe("decode refuses whole", () => {
       "",
       "not json",
       "[]",
-      JSON.stringify({ ...rec, v: F.BLUEPRINT_NAMES + 1 }),
+      JSON.stringify({ ...rec, v: F.SITED + 1 }),
       JSON.stringify({ ...rec, v: 5 }),
       JSON.stringify({ ...rec, cells: undefined }),
       JSON.stringify({ ...rec, cells: "!!!!" }),

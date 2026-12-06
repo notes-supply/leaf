@@ -46,7 +46,7 @@ function exported(ref: string, to: string): void {
 }
 
 /** Writes the repository's own yards to a folder, one text a file. */
-function ours(to: string): number {
+export function ours(to: string): number {
   mkdirSync(to, { recursive: true });
   let n = 0;
   const put = (name: string, text: string): void => {

@@ -29,7 +29,7 @@ import { mixLaunches } from "./launches.ts";
 import { counting } from "./orders.ts";
 import { waysOn } from "./pieces.ts";
 import { BLUEPRINTS_BEFORE, ITEM_COUNT, NODE_COUNT, NONE, SPAN_MOST } from "./tables.ts";
-import { type Counts, holderOf, type Holders, PIECE_BYTES, tunnelOf, type Tunnels, type Yard } from "./yard.ts";
+import { type Counts, holderOf, type Holders, PIECE_PARTS, tunnelOf, type Tunnels, type Yard } from "./yard.ts";
 
 /** The kinds a kind's first four bits name: what every yard's check was taken over before kinds went past them. */
 const FOUR_BITS = 16;
@@ -72,23 +72,23 @@ const heldWord = (hs: Holders, r: number): number => (hs.kinds[r] ?? 0) | ((hs.c
 const underWord = (ts: Tunnels, s: number): number => (ts.under[s] ?? 0) | ((ts.along[s] ?? 0) << 8);
 
 /** Mixes in some bytes, how many and then four at a time: a plan of the whole yard is some 16,000 of them. */
-function mixBytes(b: Uint8Array, mix: (v: number) => void): void {
+function mixBytes(b: Uint8Array | Uint16Array, mix: (v: number) => void): void {
   mix(b.length);
   for (let k = 0; k < b.length; k += 4)
     mix((b[k] ?? 0) | ((b[k + 1] ?? 0) << 8) | ((b[k + 2] ?? 0) << 16) | ((b[k + 3] ?? 0) << 24));
 }
 
 /**
- * Mixes in a plan of the whole yard's pieces (`PIECE_BYTES` each: its kind, x, y, then its other
+ * Mixes in a plan of the whole yard's pieces (`PIECE_PARTS` each: its kind, x, y, then its other
  * parts), how many bytes and then each piece, part by part, its x and y as one word of how far it is
  * from the yard plot's corner.
  */
-function mixPlan(land: Land, b: Uint8Array, mix: (v: number) => void): void {
+function mixPlan(land: Land, b: Uint16Array, mix: (v: number) => void): void {
   mix(b.length);
-  for (let k = 0; k + PIECE_BYTES <= b.length; k += PIECE_BYTES) {
+  for (let k = 0; k + PIECE_PARTS <= b.length; k += PIECE_PARTS) {
     mix(b[k] ?? 0);
     mix(fromCorner(land, b[k + 1] ?? 0, b[k + 2] ?? 0));
-    for (let part = 3; part < PIECE_BYTES; part++) mix(b[k + part] ?? 0);
+    for (let part = 3; part < PIECE_PARTS; part++) mix(b[k + part] ?? 0);
   }
 }
 
@@ -139,8 +139,10 @@ function mixSmog(y: Yard, mix: (v: number) => void): void {
  * handed over, how many were begun, and the one being cleared with its name, what it asks for and
  * what it has been given, only where there are any; and
  * each redwood felled by its first tile; making nothing. A plot is mixed in by its number, its place on its land.
+ * A yard on a land record mixes in the record's id first, so two copies on different lands differ.
  */
 function mixLand(y: Yard, mix: (v: number) => void): void {
+  if (y.land.id !== undefined) mixText(mix, y.land.id);
   for (let k = 0; k < y.plots.length; k++) mix((y.plots[k] ?? 0) + 32);
   for (let k = 0; k < y.cleared.length; k++) mix(0x20000 + (y.cleared[k] ?? 0));
   if (y.begun > 0) mix(0x60000 + y.begun);
