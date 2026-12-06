@@ -2,17 +2,20 @@
  * Runs workspaces' tests (`bun run test`, in `bun run verify`): each workspace's in its own folder,
  * as `bun test` there runs them (a test may read that folder's settings: `Bun.Transpiler` reads its
  * tsconfig), the largest first, `AT_ONCE` workspaces at a time, each test file in a process of its
- * own, `WORKERS` at once (`--parallel`): at most sixteen processes, about 5 GB. A workspace's output
- * is printed whole once it ends, so two never interleave. Arguments go to `bun test`; workspaces
- * (`packages/factory`) named first are the only ones run.
+ * own, `WORKERS` at once (`--parallel`): half as many processes as the machine has processors, and
+ * four at least (sixteen here, about 5 GB; on CI's runners of four, one workspace at a time). A
+ * workspace's output is printed whole once it ends, so two never interleave. Arguments go to
+ * `bun test`; workspaces (`packages/factory`) named first are the only ones run.
  */
 import { statSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
 
 import { root } from "./graph.ts";
 
-const AT_ONCE = 4;
 const WORKERS = 4;
+/** One workspace at a time for every eight processors: more would only wait, and a test bound in time with them. */
+const AT_ONCE = Math.max(1, Math.floor(availableParallelism() / 8));
 
 /** Every workspace with tests, by its folder, and how many bytes of tests it has: the largest take longest. */
 export function withTests(at = root): Map<string, number> {

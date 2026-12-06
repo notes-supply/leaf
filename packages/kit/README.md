@@ -200,8 +200,9 @@ Its `audit` step (`tools/audit.ts`) lists what keeps a player from reading or re
 it is: controls with no name, no focus look or no way in by Tab, small words, words too faint for
 what is behind them, crowded small targets on a phone, and dialogs that are not one.
 `tools/tests.ts` (`bun run test`, in `bun run verify`) runs every workspace's tests, each in its own
-folder as `bun test` there runs them, four workspaces at once and each file in a process of its own,
-four at a time: about a minute and a half here, where one workspace after another took five.
+folder as `bun test` there runs them, each file in a process of its own, four at a time, and one
+workspace at a time for every eight processors: about a minute and a half here, where one workspace
+after another took five.
 `tools/pages.ts` (`bun run pages`, the end of `bun run verify`) builds every app's page as the image
 does: the Dockerfile's page stage copied by `.dockerignore` into a folder of its own, its production
 install and `bun build index.html --minify`, so a page that only builds here is found here.
