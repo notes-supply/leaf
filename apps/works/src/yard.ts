@@ -352,7 +352,7 @@ function listen(of: string): void {
  * takes Leaf's yard. A batch this page's rules cannot read is from rules newer than the page's,
  * which loads again.
  */
-function hearDid(rev: number, did: readonly unknown[], answer: unknown, ids?: readonly string[]): void {
+export function hearDid(rev: number, did: readonly unknown[], answer: unknown, ids?: readonly string[]): void {
   const leaf = leafOf(link);
   if (!leaf) return;
   if (!follow) {
@@ -775,10 +775,9 @@ export function letGo(): void {
 }
 
 /**
- * The page leaves the yard's room for the country's (a yard on its site, `figure/out.ts`): Leaf holds
- * one presence connection a player. Its visitors no longer see the owner, and the page hears neither a
- * batch of the yard from the room nor that it changed under it (a home moved from another page): it
- * reads the yard again each time you come back in through the gate (`figure/out.ts`).
+ * The page leaves the yard's room for the country's (a yard on its site, `figure/out.ts`): Leaf holds one
+ * presence connection a player, and the yard's visitors no longer see the owner. The page hears the
+ * yard's room by a watch from the country's instead (`goOut`).
  */
 export function leaveRoom(): void {
   if (room.is !== "out") room.room.close();
