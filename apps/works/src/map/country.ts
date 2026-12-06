@@ -11,7 +11,7 @@
  * going (`ahead.ts`), so a trap driven at a road's pace crosses it without a hitch.
  */
 import { COUNTRY_SEED, OPEN_TOWNS, siteNames, townNames } from "@sequoia-leaf/country";
-import { type Land as YardLand, NONE } from "@sequoia-leaf/factory";
+import { type Land as YardLand, NONE, type Yard } from "@sequoia-leaf/factory";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { mapShape, type Parcel, readMap } from "@sequoia-leaf/land";
@@ -19,12 +19,14 @@ import { mapShape, type Parcel, readMap } from "@sequoia-leaf/land";
 import { type CountryRegion, fetchPart, type PartsNet } from "../country.ts";
 import type { Homes } from "../home/routes.ts";
 import { heldBy } from "../home/sites.ts";
+import { DUSK } from "../lamplight.ts";
 import type { Site } from "../site.ts";
 import { Ahead, type Painting } from "./ahead.ts";
-import { MapDrawing, pixelAt, type Plate, type Scale, SITES_FROM, tilesOf } from "./draw.ts";
+import { linesOf, MapDrawing, pixelAt, type Plate, type Scale, SITES_FROM, tilesOf } from "./draw.ts";
 import type { Look } from "./fences.ts";
 import { drawSprite } from "./pixels.ts";
 import { LABEL_ROOM, wordPixels } from "./plates.ts";
+import { standsIn } from "./stands.ts";
 import type { Bounds } from "./zoom.ts";
 
 /** Milliseconds a frame spends making the land's pictures, and taking in parts of the plan. */
@@ -36,6 +38,8 @@ const CLAIMS_EVERY = 30_000;
 const meets = (a: Bounds, b: Bounds): boolean => !(a.x1 < b.x0 || a.x0 > b.x1 || a.y1 < b.y0 || a.y0 > b.y1);
 
 export class CountryFar {
+  /** Whether the land the view's sheet needs was all made at the last frame: for a review page. */
+  made = false;
   /** Screen pixels to a pixel of the game's letters, as the map was last written: the marks over it are drawn by it too. */
   px = 1;
   readonly #country: CountryRegion;
@@ -90,7 +94,11 @@ export class CountryFar {
         layout
           .sitesIn(Math.floor(box.x0), Math.floor(box.y0), Math.ceil(box.x1), Math.ceil(box.y1))
           .filter((p) => p.kind === "home" && meets(box, { x0: p.x, y0: p.y, x1: p.x + p.w, y1: p.y + p.h })),
-      lines: () => [...layout.roads, ...layout.townParts.flatMap((t) => t.lanes)],
+      lines: () =>
+        linesOf(
+          layout.roads,
+          layout.townParts.flatMap((t) => t.lanes),
+        ),
       squares: () =>
         layout.towns.map((t) => ({
           x: t.x,
@@ -101,6 +109,7 @@ export class CountryFar {
           capital: t.id === 0,
         })),
       props: () => layout.props,
+      stands: (x, y, w, h) => standsIn(land, layout, x, y, w, h),
       townMap,
       regionMap: regionTexels === null ? null : { texels: regionTexels, shape: mapShape("region", capital) },
     });
@@ -141,6 +150,7 @@ export class CountryFar {
     this.#country.work(PARTS_MS);
     const wants = this.#ahead.wants(sc);
     if (drawing.prepare(wants, WORK_MS, () => performance.now())) this.#version++;
+    this.made = drawing.made(wants);
     this.#ahead.frame(g, sc, this.#painting(drawing), this.#version, now);
   }
 
@@ -180,18 +190,21 @@ export class CountryFar {
   /** Your home's plate, at every rung, first of all. */
   #homePlate(sc: Scale, px: number): Plate {
     const at = this.#homeAt(sc);
-    const below = Math.max(6 * px, Math.round((this.#site.box.h / 2) * sc.s)) + 12 * px;
-    return { x: at.x, y: at.y + below, text: "Your home", gold: true, rank: 0 };
+    // On the side of its mark toward the middle of the picture, where the view is: never off the screen's edge.
+    const off = Math.max(6 * px, Math.round((this.#site.box.h / 2) * sc.s));
+    const y = at.y > sc.h / 2 ? at.y - off - 2 * px : at.y + off + 12 * px;
+    return { x: at.x, y, text: "Your home", gold: true, rank: 0 };
   }
 
   /**
-   * The yard's plan at `P` pixels a tile with what is not the yard's (its land's tiles of no plot) cut
-   * away, for the country under it to show: a copy, cut again only when the plan was painted again.
+   * The yard's plan at `P` pixels a tile with what is not its land's plots cut away, for the country under
+   * it to show: on every plot the yard's own ground, as the near view has it (its forest and stream, not
+   * the country's): a copy, cut again only when the plan was painted again.
    */
-  cut(plan: HTMLCanvasElement, land: YardLand, P: number, painted: number): HTMLCanvasElement {
+  cut(plan: HTMLCanvasElement, y: Yard, P: number, painted: number): HTMLCanvasElement {
     const kept = this.#cuts.get(P);
-    if (kept?.painted === painted && kept.land === land) return kept.c;
-    if (this.#mask?.land !== land) this.#mask = { land, c: plotMask(land) };
+    if (kept?.painted === painted && kept.land === y.land) return kept.c;
+    if (this.#mask?.land !== y.land) this.#mask = { land: y.land, c: plotMask(y.land) };
     const same = kept?.c.width === plan.width && kept.c.height === plan.height;
     const { c, g } = same ? kept : makeCanvas(plan.width, plan.height);
     g.globalCompositeOperation = "copy";
@@ -199,8 +212,12 @@ export class CountryFar {
     g.globalCompositeOperation = "destination-in";
     g.imageSmoothingEnabled = false;
     g.drawImage(this.#mask.c, 0, 0, plan.width, plan.height);
+    // Under the yard's own dusk, as the land round it is (`looks.ts`): on the plan's own pixels only.
+    g.globalCompositeOperation = "source-atop";
+    g.fillStyle = DUSK_CSS;
+    g.fillRect(0, 0, plan.width, plan.height);
     g.globalCompositeOperation = "source-over";
-    this.#cuts.set(P, { c, g, painted, land });
+    this.#cuts.set(P, { c, g, painted, land: y.land });
     return c;
   }
 
@@ -242,7 +259,10 @@ export function siteLook(
   return held.has(p.n) ? "taken" : "free";
 }
 
-/** A tile a pixel, opaque where the land's tile is one of its plots. */
+/** The yard's dusk (`lamplight.ts`, `DUSK`) as a canvas fills with it. */
+const DUSK_CSS = `rgba(${Math.round(((DUSK[0] ?? 0) * 255) / (DUSK[3] ?? 1))}, ${Math.round(((DUSK[1] ?? 0) * 255) / (DUSK[3] ?? 1))}, ${Math.round(((DUSK[2] ?? 0) * 255) / (DUSK[3] ?? 1))}, ${DUSK[3] ?? 0})`;
+
+/** A tile a pixel, opaque where the land's tile is on one of its plots. */
 function plotMask(land: YardLand): HTMLCanvasElement {
   const { c, g } = makeCanvas(land.w, land.h);
   const img = g.createImageData(land.w, land.h);

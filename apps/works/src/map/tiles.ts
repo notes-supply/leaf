@@ -1,3 +1,4 @@
+import { SEED } from "@sequoia-leaf/country/ground";
 /**
  * The land's own tiles as a map shows them near in (`zoom.ts`: 2 to 8 pixels a tile): blocks of
  * `TILE_BLOCK` tiles (a chunk of the land each), every tile drawn from its ground and the four round it
@@ -9,7 +10,10 @@
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { type Land, LAND_CHUNK, REGION } from "@sequoia-leaf/land";
 
+import type { Line } from "./draw.ts";
 import { type TileAt, tilePixel } from "./looks.ts";
+import { STAND } from "./stands.ts";
+import { waysIn } from "./ways.ts";
 import type { Bounds } from "./zoom.ts";
 
 /** Tiles along a side of a block: a chunk of the land. */
@@ -36,7 +40,7 @@ class Block {
   }
 
   /** A step: a chunk made, or, with all made, its tiles read and painted. */
-  step(land: Pick<Land, "at" | "chunk">, square: (x: number, y: number) => boolean): void {
+  step(land: Pick<Land, "at" | "chunk">, square: (x: number, y: number) => boolean, stands: Stands, ways: Ways): void {
     const next = this.#chunks.pop();
     if (next !== undefined) {
       const [ci, cj] = next;
@@ -44,13 +48,25 @@ class Block {
       if (ci >= 0 && cj >= 0 && ci < max && cj < max) land.chunk(ci, cj);
       return;
     }
-    this.#paint(land, square);
+    this.#paint(land, square, stands, ways);
     this.done = true;
   }
 
-  #paint(land: Pick<Land, "at" | "chunk">, square: (x: number, y: number) => boolean): void {
+  #paint(
+    land: Pick<Land, "at" | "chunk">,
+    square: (x: number, y: number) => boolean,
+    stands: Stands,
+    ways: Ways,
+  ): void {
     const side = TILE_BLOCK + 2;
     const grounds = new Uint8Array(side * side);
+    const stood = stands(this.x0 - 1, this.y0 - 1, side, side);
+    const st = (i: number, j: number): number => stood[(j + 1) * side + i + 1] ?? 0;
+    const trunk = (i: number, j: number): number => (st(i, j) === STAND.trunk ? 1 : 0);
+    const box = { x0: this.x0 - 1, y0: this.y0 - 1, x1: this.x0 - 1 + side, y1: this.y0 - 1 + side };
+    const laid = waysIn(ways(box), box.x0, box.y0, side, side);
+    const wayAt = (i: number, j: number): number => laid[(j + 1) * side + i + 1] ?? 0;
+    const onWay = (i: number, j: number): number => (wayAt(i, j) > 0 || at(i, j) === ROAD ? 1 : 0);
     for (let j = 0; j < side; j++)
       for (let i = 0; i < side; i++) grounds[j * side + i] = land.at(this.x0 + i - 1, this.y0 + j - 1);
     const { k } = this;
@@ -70,6 +86,15 @@ class Block {
           s: at(i, j + 1),
           w: at(i - 1, j),
           square: square(tx, ty),
+          stand: st(i, j),
+          way: wayAt(i, j),
+          ways: onWay(i, j - 1) | (onWay(i + 1, j) << 1) | (onWay(i, j + 1) << 2) | (onWay(i - 1, j) << 3),
+          trunks:
+            trunk(i, j) |
+            (trunk(i, j - 1) << 1) |
+            (trunk(i + 1, j) << 2) |
+            (trunk(i, j + 1) << 3) |
+            (trunk(i - 1, j) << 4),
         };
         for (let v = 0; v < k; v++)
           for (let u = 0; u < k; u++) out[(j * k + v) * px + i * k + u] = tilePixel(t, tx, ty, u, v, k);
@@ -78,17 +103,34 @@ class Block {
   }
 }
 
+/** What stands on each tile of a box of tiles (`stands.ts`), row by row: nothing, where the drawing is not told. */
+export type Stands = (tx0: number, ty0: number, w: number, h: number) => Uint8Array;
+const NOTHING_STANDS: Stands = (_x, _y, w, h) => new Uint8Array(w * h);
+/** The roads and lanes that pass near a box of tiles (`ways.ts`). */
+export type Ways = (box: Bounds) => readonly Line[];
+/** The ground of a road or lane, as the land has it. */
+const ROAD = SEED.road;
+
 /** The land's tiles drawn as blocks, made as views ask for them. */
 export class LandTiles {
+  readonly #stands: Stands;
+  readonly #ways: Ways;
   readonly #land: Pick<Land, "at" | "chunk">;
   readonly #squares: readonly Bounds[];
   readonly #blocks = new Map<string, Block>();
   #pixels = 0;
 
   /** On a region's land, with its towns' squares (setts there, in tiles). */
-  constructor(land: Pick<Land, "at" | "chunk">, squares: readonly Bounds[]) {
+  constructor(
+    land: Pick<Land, "at" | "chunk">,
+    squares: readonly Bounds[],
+    stands: Stands = NOTHING_STANDS,
+    ways: Ways = () => [],
+  ) {
+    this.#ways = ways;
     this.#land = land;
     this.#squares = squares;
+    this.#stands = stands;
   }
 
   #square = (x: number, y: number): boolean =>
@@ -143,7 +185,7 @@ export class LandTiles {
         this.#blocks.set(key, b);
         this.#pixels += (TILE_BLOCK * k) ** 2;
       }
-      while (!b.done && now() < until) b.step(this.#land, this.#square);
+      while (!b.done && now() < until) b.step(this.#land, this.#square, this.#stands, this.#ways);
       finished = b.done || finished;
       if (now() >= until) break;
     }

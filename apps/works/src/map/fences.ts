@@ -37,7 +37,7 @@ const PAINTS: Readonly<Record<Look, Paint>> = {
   lit: { fence: GOLD[2], tint: null },
   // Somebody's: a light wash, so its land shows (and, later, a still of their yard), fenced in their tint (`paintOf`).
   taken: { fence: SKY[5], tint: [SKY[3], 0.14] },
-  yours: { fence: GOLD[1], tint: [GOLD[1], 0.32] },
+  yours: { fence: GOLD[1], tint: [GOLD[1], 0.16] },
   cannot: { fence: STONE[1], tint: [DEEP[0] ?? STONE[0], 0.5] },
   coming: { fence: STONE[2], tint: [STONE[3], 0.18] },
   picked: { fence: CREAM, tint: [GOLD[2], 0.3] },
@@ -137,25 +137,26 @@ function signAt(x: number, y: number, k: number, side: number): { x: number; y: 
 }
 
 /**
- * The gate fully in (4 pixels a tile and more): on the edge nearest the site's gate (`gate`, from its
+ * The gate from 3 pixels a tile: on the edge nearest the site's gate (`gate`, from its
  * box's corner, in tiles), the rail left open between two taller posts, and its sign just inside.
  */
 function gateOn(g: Ctx, edges: Int32Array, k: number, paint: Paint, gate: { x: number; y: number }): void {
-  if (k < 4 || edges.length < 3) return;
+  if (k < 3 || edges.length < 3) return;
   const [lx, ly, side] = nearestEdge(edges, gate);
   const [x, y] = [lx * k, ly * k];
   const rail = Math.max(1, Math.floor(k / 4));
   // North and south edges run across; east and west down.
   const across = side % 2 === 0;
   const [rx, ry] = [side === 1 ? x + k - rail : x, side === 2 ? y + k - rail : y];
+  // The gap the gate stands open in, a tile wide, between two posts thicker and taller than the fence's.
   g.clearRect(rx, ry, across ? k : rail, across ? rail : k);
   g.fillStyle = postOf(paint);
-  for (const end of [0, k - rail])
-    if (across) g.fillRect(x + end, side === 0 ? ry : ry - 2 * rail, rail, 3 * rail);
-    else g.fillRect(rx, y + end, rail, 2 * rail);
-  // The sign a tile inside and a tile along.
-  const at = signAt(x, y, k, side);
-  drawSprite(g, "sign", Math.max(1, Math.floor(k / 4)), at);
+  const [post, tall] = [Math.max(2, Math.floor(k / 3)), Math.max(3, k)];
+  for (const end of [-post + 1, k - 1])
+    if (across) g.fillRect(x + end, ry + rail - tall, post, tall);
+    else g.fillRect(rx + rail - post, y + end, post, tall);
+  // Its sign, a board a driver steers for, a tile inside and a tile along.
+  drawSprite(g, "sign", Math.max(2, Math.round(k / 3)), signAt(x, y, k, side));
 }
 
 /** Sites as fenced land, their pictures and edges kept. */

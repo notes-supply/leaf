@@ -56,7 +56,7 @@ export const SPARK = radial(32, [
   [1, "rgba(255,180,90,0)"],
 ]);
 /** Dusk, as the layer the lamps are cut out of is cleared to: `rgba(32,14,50,0.5)`, each colour multiplied by how solid, in whole 255ths as a canvas keeps it. */
-const DUSK = [16 / 255, 7 / 255, 25 / 255, 128 / 255] as const;
+export const DUSK = [16 / 255, 7 / 255, 25 / 255, 128 / 255] as const;
 /** A pool of light `r` across each way from (`x`, `y`): the pool's picture enlarged, each pixel taking the pixel of it under its middle. */
 const pool = (g: Painter, src: HTMLCanvasElement, x: number, y: number, r: number, a: number): void =>
   g.stretch(src, x - r, y - r, r * 2, r * 2, a);

@@ -21,7 +21,7 @@ Object.defineProperty(globalThis.performance, "now", { value: () => clock.ms, co
 // after the modules have loaded: the camera reads it as it works.
 const inert: () => unknown = new Proxy(() => inert, { get: () => inert, set: () => true });
 Object.defineProperty(globalThis, "document", { value: { createElement: () => inert }, configurable: true });
-const { drivenRoad, following, holdView, resize, setCamera, setZoom, track } = await import("./camera.ts");
+const { drivenRoad, ease, following, holdView, resize, setCamera, setZoom, track } = await import("./camera.ts");
 const { goesOut, leave } = await import("./figure/you.ts");
 const { Walker } = await import("./figure/walker.ts");
 const { eyeX, eyeY, S, toPage } = await import("./state.ts");
@@ -71,8 +71,10 @@ function you(): { ground: Ground | null; at: Place; pace: number } {
 }
 
 /** A frame of a sixtieth of a second, by the camera and by the clock its moves go by. */
+/** A frame as the page has it (`main.ts`): the view eased on (the move between rungs too, `ease`), then it goes with you (`track`). */
 const tick = (): void => {
   clock.ms += 1000 / 60;
+  ease(1 / 60);
   track(1 / 60);
 };
 

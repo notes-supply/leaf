@@ -35,7 +35,7 @@ import { you } from "./figure/you.ts";
 import { heldBox, takenUp } from "./held.ts";
 import type { Layout } from "./layout.ts";
 import { countryFar } from "./map/country.ts";
-import { countryMarkers } from "./map/markers.ts";
+import { countryMarkers, yardLamplight } from "./map/markers.ts";
 import { dashes } from "./marks.ts";
 import { origin } from "./origin.ts";
 import { markedTiles, pinPulse } from "./pinned.ts";
@@ -129,7 +129,7 @@ export function drawPlan(
   let plan = plans.get(P);
   if (!plan) plans.set(P, (plan = makePlan(P)));
   const painted = paintPlan(plan, y, L);
-  const pic = country?.cut(painted, y.land, P, plan.painted) ?? painted;
+  const pic = country?.cut(painted, y, P, plan.painted) ?? painted;
   let kept = shown.get(plan);
   if (kept?.sheet.w !== pic.width || kept.sheet.h !== pic.height) {
     if (kept) g.drop(kept.sheet);
@@ -141,6 +141,8 @@ export function drawPlan(
   }
   g.from(kept.sheet, 0, 0, pic.width, pic.height, dx, dy);
   overPlan(g, plan, y, dx, dy, S.borders, view);
+  // In the country, the yard's own lamplight over its plan, as the land round it has its towns' (`map/markers.ts`).
+  if (country !== null) yardLamplight(g, y, L, dx, dy, z);
   return [dx, dy];
 }
 
