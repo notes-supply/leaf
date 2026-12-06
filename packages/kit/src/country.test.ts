@@ -145,4 +145,35 @@ describe("the country, on the page", () => {
     s.says(welcome(w.clock.now));
     expect(country?.marks().size).toBe(0);
   });
+
+  test("watches a visit's room beside the country, asks again at each welcome, and hands on what it hears", async () => {
+    const { w, s } = await opened();
+    const heard: string[] = [];
+    country?.close();
+    country = joinCountry({
+      watching: (room) => heard.push(`watching ${room}`),
+      did: (rev, did, _after, ids) => heard.push(`did ${rev} ${did.length} ${ids?.join()}`),
+      changed: (rev) => heard.push(`changed ${rev}`),
+    });
+    const t = sockets[1];
+    if (!t) throw new Error("no socket");
+    t.open();
+    t.says(welcome(w.clock.now));
+    const room = "visit:works:10000000-0000-0000-0000-0000000000c1";
+    country.watch(room);
+    t.says({ t: "watching", room });
+    t.says({ t: "did", rev: 4, did: [{}], after: {}, ids: ["c-1"] });
+    t.says({ t: "changed", rev: 5 });
+    // Welcomed again (a reconnect), the watch is asked for again.
+    t.says(welcome(w.clock.now));
+    country.watch(null);
+    const watches = t.sent.flatMap((f) => (typeof f === "string" && f.includes('"watch"') ? [JSON.parse(f)] : []));
+    expect(watches).toEqual([
+      { t: "watch", room },
+      { t: "watch", room },
+      { t: "watch", room: null },
+    ]);
+    expect(heard).toEqual([`watching ${room}`, "did 4 1 c-1", "changed 5"]);
+    expect(s.closed).not.toBeNull();
+  });
 });

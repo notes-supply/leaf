@@ -127,6 +127,11 @@ export interface Played {
    * it names (`needs`); null when the text is not one the game can read, or names one not given.
    */
   readonly read: (text: string, postcard: string | null, named?: Named) => Held | null;
+  /**
+   * What anybody is shown of stored text as it was kept (`Game.still`), read with the records it
+   * names as `read` reads them; null when it does not read, or the game gives no stills.
+   */
+  readonly still: (text: string, named: Named) => unknown;
   /** Whether stored text is a newer Leaf's (`NEWER`), which `read` refuses: it is left exactly as it is. */
   readonly newer: (text: string) => boolean;
   /** Whether its states go on by themselves (`Game.tend`), for Leaf to tend. */
@@ -247,6 +252,18 @@ function recordsOf<Rec>(record: (id: string, body: string) => Rec | null) {
   };
 }
 
+/** What anybody is shown of stored text as it was kept (`Played.still`), read with its records as `recordsFor` reads them. */
+function stillsOf<State, Rec>(
+  game: Pick<Game<State, unknown, unknown, unknown, unknown, Rec>, "still" | "decode">,
+  recordsFor: (records: Records) => ReadonlyMap<string, Rec>,
+) {
+  return (text: string, named: Named): unknown => {
+    const decoded =
+      "missing" in named || game.still === undefined ? null : game.decode(text, recordsFor(named.records));
+    return decoded === null ? null : (game.still?.(decoded) ?? null);
+  };
+}
+
 /**
  * Wraps a game for the service, keeping its own types inside. A game's rules may change the state
  * they are given in place (the Works' do), so the state is kept before each command (`copy`), and a
@@ -337,6 +354,7 @@ export function played<State, Command, View, Note, Short, Rec>(
       const decoded = "missing" in named ? null : game.decode(text, recordsFor(named.records));
       return decoded === null ? null : held(decoded, postcard);
     },
+    still: stillsOf(game, recordsFor),
     newer: NEWER[game.id],
     tends: game.tend !== undefined,
     posts: game.postcard !== undefined,

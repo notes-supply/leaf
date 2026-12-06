@@ -295,6 +295,7 @@ describe("you, in the country's room", () => {
       you: () => 1,
       move: (step, mode, jumped = false) => void heard.push({ step, mode, jumped }),
       act: () => {},
+      watch: () => {},
       sample: () => null,
       state: () => ({ at: "in" }),
       close: () => {},

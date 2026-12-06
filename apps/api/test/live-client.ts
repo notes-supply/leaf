@@ -65,7 +65,7 @@ export class LiveClient {
       if (typeof e.data === "string") {
         this.received.text += e.data.length;
         const m = readToClient(e.data) ?? readCountry(e.data);
-        if (m?.t === "met" || m?.t === "parted" || m?.t === "marks") this.country.push(m);
+        if (m?.t === "met" || m?.t === "parted" || m?.t === "marks" || m?.t === "watching") this.country.push(m);
         else if (m) this.texts.push(m);
         if (m) this.arrived.push(m.t);
       } else if (e.data instanceof ArrayBuffer) {

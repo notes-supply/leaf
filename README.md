@@ -1453,11 +1453,13 @@ change, and every version Leaf speaks may open it):
 | Move  | game | 18                 | `3`, `seq` u16, then a going: `x`, `y` u24, `vx`, `vy` i16 (units a second), `facing`, `pose`, `flags`, `jump` u8, `mode` u8              |
 | Frame | Leaf | 15, and 19 a mover | `4`, `tick` u32 (0 after a welcome or a meeting), `time` f64 (Leaf's clock, ms), `count` u16, then per mover `id` u16, `seq` u16, a going |
 
-| From | `t`      | Holds                                                                                                                |
-| ---- | -------- | -------------------------------------------------------------------------------------------------------------------- |
-| Leaf | `met`    | `people`: who came into hearing, each as a roster has them; a frame of their motion follows at once                  |
-| Leaf | `parted` | `ids`: who left hearing, or the room                                                                                 |
-| Leaf | `marks`  | `put`: marks that came into hearing or changed, each `key`, `x`, `y`, `body`; `gone`: keys dropped or out of hearing |
+| From | `t`        | Holds                                                                                                                |
+| ---- | ---------- | -------------------------------------------------------------------------------------------------------------------- |
+| Leaf | `met`      | `people`: who came into hearing, each as a roster has them; a frame of their motion follows at once                  |
+| Leaf | `parted`   | `ids`: who left hearing, or the room                                                                                 |
+| Leaf | `marks`    | `put`: marks that came into hearing or changed, each `key`, `x`, `y`, `body`; `gone`: keys dropped or out of hearing |
+| game | `watch`    | `room`: a visit's room (`visit:<game>:<player>`) to be told what it is told, beside the country; null stops          |
+| Leaf | `watching` | `room`: the room now watched, or null; what that room is told comes after it                                         |
 
 `mode` is 0 on foot and 1 in a trap; a move goes with its mode. A move further
 than the pace of the faster of its mode and the one before allows (on foot 128
@@ -1485,6 +1487,22 @@ fixed place Leaf puts in the room (`CountryRoom` in `country.ts`: `mark(key, x,
 y, body)`, again to change it, `unmark(key)`); a player is told it as its cell
 comes into their hearing and whenever it changes, and that it is gone as it
 leaves their hearing or is dropped. The room knows nothing of what a mark means.
+
+**A watch** (`apps/api/src/live/watch.ts`). A player in the country may also be
+told what one visit's room is told (`did` and `changed`, the play service's
+frames for that yard) without being in it, counted in it or seen by it: its
+visitors' roster, its census and its copies are as they were. One watch a
+player; another `watch` changes it in one message, `watch` with null ends it,
+and leaving the country (a `join` of another room, `leave`, or the connection
+ending for good) ends it. Every `watch` is answered `watching`; outside the
+country it is `not_in_room`, and a room that is not a visit's `unknown_room`. A
+connection that drops and comes back within the grace keeps it, and the kit
+asks for it again after every welcome. A watch lacks what a visit's room has of
+its people: the owner's figure moving in their yard is told in that room alone
+(`ownerMovesOnly`), so a page watching from the country sees the owner move
+only through the country's own frames, while the owner is in the country and
+in hearing. The wire only gains: nothing any room says or hears changes, and a
+page that never sends `watch` is sent nothing new.
 
 **What it is not, yet.** Positions are the game's to say, inside the room and
 at its pace: right for walking about together, never for anything that pays or
@@ -1649,6 +1667,8 @@ route below is `404` with `country_shut`, and nothing is written.
 | `POST /v1/game/country/homes`              | Takes `{ "site": <id> }` for a home, or moves one; answers its land and rev. |
 | `GET /v1/game/country/towns/{town}/claims` | The town's claims: site, kind, owner's name. Needs no session.               |
 | `GET /v1/game/country/lands/{land}`        | Where the yard on a land record stands, and whose it is. Needs no session.   |
+| `GET /v1/game/country/stills/{site}`       | The yard on a site as Leaf last kept it, not run. Needs no session.          |
+| `GET /v1/game/country/stills?sites=`       | Up to 16 sites' stills at once, each with the rev the page holds.            |
 
 - **The sites a player may take** (`{ "town", "home", "sites": [{ "site",
 "kind", "free", "holds", "yours" }], "move" }`): every home site of an open town, whether it
@@ -1688,6 +1708,22 @@ route below is `404` with `country_shut`, and nothing is written.
   stands on a land record, for a page holding the yard (the player's own or one
   visited); `404` `no_such_claim` for a land on no claim, one a move left among
   them. Kept by a browser for 5 seconds, as a home can move.
+- **A still** (`{ "site", "land", "rev", "rules", "state" }`): the yard that
+  stands on a site as Leaf last kept it (`apps/api/src/country/stills.ts`), for
+  a page drawing a neighbour's yard frozen. Nothing is caught up, run or
+  written: `state` is what a visit is given (`{ "yard", "clock" }`), at the
+  moment the yard was kept (`Game.still`), so it depends on `rev` alone. Sent
+  with `ETag: "r<rev>"`; asked with it in `If-None-Match`, an unchanged yard is
+  `304` with no body. Kept by a browser for 10 seconds, and by Leaf: the last
+  still of each site (the 256 asked for last), as sent, is given as it is for
+  those 10 seconds, then the yard's rev is read again (one row) and the still
+  made again only if it moved on. `404` `no_such_claim` for a site that is
+  nobody's, or whose yard is not kept.
+- **Several stills** (`?sites=<id>,<id>&revs=<rev>,<rev>`, `revs` optional,
+  each empty for none held): `{ "rules", "stills": [...] }` in the order asked,
+  each a still (`{ "site", "land", "rev", "state" }`), the same as the rev held
+  (`{ "site", "rev", "same": true }`) or none (`{ "site", "none": true }`). At
+  most 16 sites (`STILLS_AT_ONCE`), else `400` `invalid_sites`.
 - **The claims of a town** (`{ "town", "claims": [{ "site", "kind", "name" }]
 }`, `name` null while Leaf knows none), kept by a browser for 5 seconds.
 - **Marks.** Each claim is a mark in the country's room at its site's gate

@@ -95,6 +95,8 @@ describe("HTTP", () => {
       "/v1/game/camps/{player}/like",
       "/v1/game/country/homes",
       "/v1/game/country/lands/{land}",
+      "/v1/game/country/stills",
+      "/v1/game/country/stills/{site}",
       "/v1/game/country/towns/{town}/claims",
       "/v1/game/country/towns/{town}/homes",
       "/v1/game/guild/events",

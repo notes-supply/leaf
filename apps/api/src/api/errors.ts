@@ -67,6 +67,7 @@ export class Invalid extends Schema.Error<Invalid>("Invalid")(
     "invalid_report",
     "invalid_grant",
     "invalid_site",
+    "invalid_sites",
   ),
   { httpApiStatus: 400 },
 ) {}

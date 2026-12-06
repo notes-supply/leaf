@@ -1,4 +1,4 @@
-import { type Device, LIVE_VERSION } from "@sequoia-leaf/core";
+import { CLOSE, type Device, LIVE_VERSION } from "@sequoia-leaf/core";
 
 import { Allowance } from "../allowance.ts";
 import type { Identity } from "../api/api.ts";
@@ -53,6 +53,8 @@ export class Player {
   device: Device | null = null;
   /** When Leaf was last told they did something here (`Visits.acted`), now and then. */
   actedTold = Number.NEGATIVE_INFINITY;
+  /** The visit's room they watch from the country, beside their own room (`watch.ts`), and how to stop. */
+  watch: { readonly room: string; readonly stop: () => void } | null = null;
   readonly moves: Allowance;
   readonly texts: Allowance;
   readonly acts: Allowance;
@@ -68,6 +70,12 @@ export class Player {
     this.opens = new Allowance(OPENS, now);
     this.handoffs = new Allowance(HANDOFFS, now);
     this.strikes = new Allowance(STRIKES, now);
+  }
+
+  /** Something they sent that could not be taken, `dropped`: their connection is closed once they keep it up. */
+  strike(now: number, dropped: () => void): void {
+    dropped();
+    if (!this.strikes.take(now)) this.pipe?.close(CLOSE.policy, "too much that could not be taken");
   }
 
   /** Their connection, while one is open. */

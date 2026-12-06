@@ -409,6 +409,48 @@ with no session (`GET /v1/game/country/lands/<id>`): the site, its kind, town, b
 country's tiles, and its owner's name, as the site's mark tells anybody near; `404` for a land on
 no claim (one left by a move among them). Kept by a browser for 5 seconds, since a home can move.
 
+**Stills** (built, `apps/api/src/country/stills.ts`). A page draws the yards near the one that runs
+frozen, each fetched again each minute (11). Leaf gives a site's still with no session (`GET
+/v1/game/country/stills/<site>`): the yard on it as Leaf last kept it, with its land record and
+rev, in the form a visit is given a yard, but at the moment the yard was kept (`Game.still`), so
+it depends on the rev alone. Nothing is caught up, run or written. Asked by the site, not the land
+record, because the page knows the sites in view (the plan's, and the claims' marks) and draws a
+still on its site's box; a site whose home moved away has none (`404`). It is sent with its rev as
+its `ETag`, so a page asking with the rev it holds is told `304`; a browser keeps it 10 seconds,
+and so does Leaf (the last still of each site, the 256 asked for last), looking at the yard's rev
+again only after that and making the still again only when it moved on. A yard being played is
+made a still of at most once in 10 seconds, however many look at it. Several sites come in one call
+(`GET /v1/game/country/stills?sites=..&revs=..`, at most 16): a still, the same, or none, each.
+
+Measured with a script beside the load tool (`apps/api/data/c4/costs.ts`, not kept), on the 45
+production yards each given a home, on a machine of 32 threads under a load of about 18:
+
+- The largest production yard's still is 74,283 bytes, 33,409 gzipped; the median 1,982 and 949.
+- Making a still takes 1.6 ms (median), 24 ms for the largest; a yard decoded and encoded, as a
+  visit does it without the catch-up.
+- 100 players each looking at 8 stills once a minute while the 5 largest yards are played, each
+  written before every ask (the dearest case): 800 calls one site each cost the serving thread
+  519 ms a minute (0.9%) and sent 4.4 MiB of bodies (Leaf sends them as they are; 2.0 MiB
+  gzipped); 100 calls of 8 sites, 532 ms and 4.7 MiB (2.2 MiB). With those yards written once in
+  the minute, 185 ms and 113 ms. A page's first minute, holding nothing, sends all 800 stills:
+  7.8 MiB (3.3 to 3.5 MiB gzipped), from stills kept.
+- The serving thread's longest stall through those minutes was 29 ms, one still of the largest yard
+  made again.
+
+One call of 8 sites costs about what 8 calls of one cost, so both stay: the batch for a page
+opening in the country, one site for a page that wants a single yard again.
+
+**A watch** (built, `apps/api/src/live/watch.ts`). A page in the country follows one neighbour's
+yard as it is played (11) without leaving the country's room: it asks Live to watch that yard's
+visit room (`{ t: "watch", room }`), and is told what that room is told (`did`, `changed`) without
+being in it, counted in it or seen by it. One watch at a time; changing it is one message, `null`
+ends it, and leaving the country ends it. Leaf answers each with `watching`. The wire only gains: no
+room says or hears anything new, and a page that never watches is sent nothing new. The kit's
+`joinCountry` gains `watch(room)` and asks for the watch again after every welcome. What a watch
+lacks against being in the visit's room is its people: the owner's figure moving in the yard is
+told in the visit's room alone (`ownerMovesOnly`), so a watcher sees the owner only through the
+country's own frames, while the owner is in the country and in hearing.
+
 **Merging players.** When two players become one, the state that stays keeps its claims and the
 other's claims are let go. (Built: the claims go with the Works yard that stays, and the room's marks follow within
 the minute.)

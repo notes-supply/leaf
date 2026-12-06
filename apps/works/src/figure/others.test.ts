@@ -44,6 +44,7 @@ function fakeRoom(): FakeRoom {
         moves.push({ step, jumped });
       },
       act: () => {},
+      send: () => {},
       sample: (id) => samples.get(id) ?? null,
       serverNow: () => 0,
       rtt: () => null,

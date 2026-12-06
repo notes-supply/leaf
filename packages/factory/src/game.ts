@@ -176,10 +176,10 @@ export function readCommand(v: unknown): Command | null {
   return rest && { ...rest, tick: v.tick, ...(v.id === undefined ? {} : { id: v.id }) };
 }
 
-/** The yard as a page is given it: a visitor's (`names` false) with each blueprint called by its place. */
-const view = (y: Yard, ctx: Ctx, names = true): View => ({
+/** The yard as a page is given it at `now`: a visitor's (`names` false) with each blueprint called by its place. */
+const view = (y: Yard, now: number, names = true): View => ({
   yard: encode(y, { seed: false, away: awayOf(y), names }),
-  clock: clockOf(y, ctx.now),
+  clock: clockOf(y, now),
 });
 
 /** The Works on flat data, for Leaf's play service. */
@@ -193,12 +193,14 @@ export const FACTORY: Game<Yard, Command, View, News, Short, Land> = {
   advance,
   tend: (y, ctx, more, c) => runOn(y, ctx.now, more, c),
   apply: (y, c, ctx) => play(y, { ...c, tick: tickOf(y, c, ctx.now) }),
-  view: (y, ctx) => view(y, ctx),
+  view: (y, ctx) => view(y, ctx.now),
   answer: (y, ctx) => shortOf(clockOf(y, ctx.now), answer(y)),
   // A visitor is given the yard as its owner's page is, blueprints and all, so that its copy can do
   // each command the owner does (a blueprint set down among them); the page shows none of them. Each
   // is called by its place: a name one player wrote is not for another to read (`printname.ts`).
-  visit: (y, ctx) => view(y, ctx, false),
+  visit: (y, ctx) => view(y, ctx.now, false),
+  // A still is a visit's yard at the moment it was kept.
+  still: (y) => view(y, y.at, false),
   // The command as the owner's page wrote it, at the tick it was done at: the yard's, after it; with
   // no name for a blueprint, as the yard a visitor is given has none.
   echo: (y, c) => writeCommand({ ...unnamed(c), tick: y.tick, ...(c.id === undefined ? {} : { id: c.id }) }),

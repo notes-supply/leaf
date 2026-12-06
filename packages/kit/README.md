@@ -435,7 +435,10 @@ welcome's roster, then `met` and `parted`), where (`sample(id)`, with how they g
 trap, as `joinLive` samples any room), what they do (`act`), and the marks (`marks()`, put, changed
 and gone). The player is heard by nobody until the page says where they are, `move(step, mode,
 jumped)`, in whole sixteenths of an art pixel from the country's corner; a change of mode alone is
-sent too. Everything it knows starts again at each welcome. Only the Works' country review page uses
+sent too. `watch(room)` asks to be told, beside the country, what one visit's room is told (null
+stops): `ears.watching` hears Leaf say so, then `ears.did` and `ears.changed` what that room hears,
+as `joinLive`'s ears do. The watch is asked for again after every welcome, so a reconnect keeps
+it. Everything else it knows starts again at each welcome. Only the Works' country review page uses
 it yet (`apps/works/review/country.ts`).
 
 Once a connection has let go for good, `letGoCard(why, again)` puts the

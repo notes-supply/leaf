@@ -25,6 +25,7 @@ import { AppConfig, type Settings, settings } from "../src/config.ts";
 import { Homes } from "../src/country/homes.ts";
 import { countryPlanOf, type Keeping } from "../src/country/plan.ts";
 import { countrySitesOf, threadSites } from "../src/country/sites.ts";
+import { Stills } from "../src/country/stills.ts";
 import { databaseAt } from "../src/db.ts";
 import { Credits } from "../src/earning/run.ts";
 import type { CreditSource } from "../src/earning/sync.ts";
@@ -308,6 +309,7 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
       credits,
       Sittings.layer.pipe(Layer.provideMerge(CallMembers.layer)),
       Homes.layer.pipe(Layer.provide(CountryRoom.layer)),
+      Stills.layer,
     ).pipe(Layer.provideMerge(between.pipe(Layer.provideMerge(stores)))),
     live,
   ).pipe(

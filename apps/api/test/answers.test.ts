@@ -12,6 +12,8 @@ const TRANSPORT = [
   { file: "routes/shared.ts", made: "stream", why: "server-sent events" },
   { file: "routes/shared.ts", made: "text", why: "the guild's events, spliced from the JSON text they are kept as" },
   { file: "routes/me.ts", made: "text", why: "the member's events, spliced from the JSON text they are kept as" },
+  { file: "routes/country.ts", made: "text", why: "yards' stills, spliced from the JSON text each is kept as" },
+  { file: "routes/country.ts", made: "empty", why: "a still not changed is 304, with no body" },
 ];
 
 test("the API's handlers make no response by hand but where it is not JSON alone", async () => {

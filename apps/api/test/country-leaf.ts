@@ -16,7 +16,7 @@ import { Effect } from "effect";
 import type { Mojang } from "../src/game/mojang.ts";
 import type { CountryRoom } from "../src/live/country.ts";
 import { testSites } from "./country-sites.ts";
-import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
+import { fakeBackend, type Fakes, sessionOf, testLeaf } from "./support.ts";
 
 /** Wednesday 25 November 2026, noon UTC. */
 export const T0 = Date.UTC(2026, 10, 25, 12);
@@ -37,8 +37,13 @@ export function countryLeaves() {
     folders.push(made);
     return made;
   };
-  /** A Leaf with the country open (or shut) on the test country, and its routes, for alice, bob and carol. */
-  function leafWith(countryOpen = true, databasePath = ":memory:", mojang?: Mojang["Service"]) {
+  /** A Leaf with the country open (or shut) on the test country, and its routes, for alice, bob and carol; with stand-ins of its play service (`more`). */
+  function leafWith(
+    countryOpen = true,
+    databasePath = ":memory:",
+    mojang?: Mojang["Service"],
+    more: Pick<Fakes, "playing"> = {},
+  ) {
     const clock = { now: T0 };
     const fake = fakeBackend({
       "alice-token": () => Response.json(sessionOf(alice, "Alice")),
@@ -49,7 +54,7 @@ export function countryLeaves() {
       clock,
       fake.fetcher,
       { countryOpen, databasePath },
-      { sites: testSites, ...(mojang === undefined ? {} : { mojang }) },
+      { sites: testSites, ...more, ...(mojang === undefined ? {} : { mojang }) },
     );
     const app = leaf.app();
     leaves.push(app, leaf);

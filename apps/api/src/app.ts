@@ -14,6 +14,7 @@ import { Homes } from "./country/homes.ts";
 import { countryPlanOf } from "./country/plan.ts";
 import { PlanRoute } from "./country/route.ts";
 import { countrySitesOf } from "./country/sites.ts";
+import { Stills } from "./country/stills.ts";
 import { Database } from "./db.ts";
 import { Interactions } from "./discord/interactions.ts";
 import { LeafRole } from "./discord/roles.ts";
@@ -164,6 +165,8 @@ export const Services = Layer.mergeAll(
   Interactions.layer,
   // Homes in the country, while it is open: the choices, the takes, the claims and their marks.
   Homes.layer,
+  // The stills of yards in the country, for pages to draw neighbours' yards frozen.
+  Stills.layer,
 ).pipe(
   // Shared between sittings and `/leaf` cards so both honour Discord's `/activity-instances` rate limits together.
   Layer.provideMerge(CallMembers.layer),
