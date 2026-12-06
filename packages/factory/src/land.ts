@@ -235,7 +235,12 @@ function redwoods(w: number, h: number, trunk: Uint8Array, plotAt: Uint8Array): 
   return { tree, trees };
 }
 
-/** What lies in the ground under each letter, by name: a name the tables do not have yet is clear ground (`plots.ts`). */
+/**
+ * What lies in the ground under each letter, by name: a name the tables do not have yet is clear ground
+ * (`plots.ts`), `NONE` in the land's arrays, so to every rule, to Undo's stamp of the land and on the
+ * page alike. Coal (`k`) is such a name: kept on the fourth ring's open ground for tier 9, which gives
+ * coal its thing and so switches it on.
+ */
 const LETTER: Readonly<Record<string, string>> = {
   d: "deadfall",
   s: "stone",
@@ -246,6 +251,7 @@ const LETTER: Readonly<Record<string, string>> = {
   v: "salvage",
   t: "tar",
   q: "crystal",
+  k: "coal",
 };
 /** Each letter's thing as a number, or `NONE`. */
 const DEPOSIT: ReadonlyMap<string, number> = new Map(

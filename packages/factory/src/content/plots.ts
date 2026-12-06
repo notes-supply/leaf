@@ -18,11 +18,16 @@
  *
  *   .  clear ground          d  deadfall        s  stone        o  ore
  *   c  clay                  a  sand            r  resin       v  salvage
- *   t  tar                   q  star crystal
+ *   t  tar                   q  star crystal    k  coal (kept for tier 9: clear ground until then)
  *   ~  the stream            T  a redwood (nothing is built on one)        D  the depot
  *   =  a ford: the stream, with stepping stones across it that are walked over
  *
- * A letter of a thing the tables do not have yet is clear ground until they do (`land.ts`).
+ * A letter of a thing the tables do not have yet is clear ground until they do (`land.ts`), to every
+ * rule and on the page: nothing gathers it, nothing draws it, and no word or colour names it. Star
+ * crystal's `q` lay so in the third ring from tier 5 until tier 7 gave it its thing (#300). Coal's `k`
+ * lies so on six plots of the fourth ring, 120 tiles of its open ground, put there while few yards own
+ * any of it and before yards are placed on land of their own: the pull request that builds tier 9
+ * (coal, the air works, the blast furnace and steel) switches it on by adding coal to the things.
  */
 import type { Wants } from "./items.ts";
 import { FIRST } from "./rings/first.ts";
