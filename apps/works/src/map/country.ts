@@ -11,15 +11,14 @@
  * going (`ahead.ts`), so a trap driven at a road's pace crosses it without a hitch.
  */
 import { COUNTRY_SEED, OPEN_TOWNS, siteCodes, siteNames, townNames, townSiteMap } from "@sequoia-leaf/country";
-import { type Land as YardLand, NONE, type Yard } from "@sequoia-leaf/factory";
+import type { Land as YardLand, Yard } from "@sequoia-leaf/factory";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
-import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
+import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 import { mapShape, type Parcel, readMap } from "@sequoia-leaf/land";
 
 import { type CountryRegion, fetchBytes, fetchPart, type PartsNet } from "../country.ts";
 import type { Homes } from "../home/routes.ts";
 import { heldBy } from "../home/sites.ts";
-import { DUSK } from "../lamplight.ts";
 import type { Site } from "../site.ts";
 import { Ahead, type Painting } from "./ahead.ts";
 import { BEYOND, MapDrawing, pixelAt, type Plate, type Scale, SITES_FROM, tilesOf } from "./draw.ts";
@@ -28,8 +27,9 @@ import { linesOf } from "./lines.ts";
 import { drawSprite } from "./pixels.ts";
 import { LABEL_ROOM, wordPixels } from "./plates.ts";
 import { type LandPool, landWorkers } from "./pool.ts";
-import { FarSites, OWN, SitedLand, sitedStands, siteMapPath, townMapName } from "./sites.ts";
+import { FarSites, OWN, SitedLand, sitedStands, siteMapPath, stillMapName, townMapName } from "./sites.ts";
 import { standsIn } from "./stands.ts";
+import { cutPlan, plotMask } from "./yards.ts";
 import type { Bounds } from "./zoom.ts";
 
 /** Milliseconds a frame spends making the land's pictures, and taking in parts of the plan. */
@@ -76,6 +76,8 @@ export class CountryFar {
   readonly #mapsAsked = new Map<number, number>();
   /** Your yard's land and which plots it owns, as last told (`ownLand`). */
   #own: { land: YardLand; key: string } | null = null;
+  /** Each neighbour's yard's land and which plots it owns, as last told (`stillLands`), by its map's name. */
+  readonly #stills = new Map<string, { land: YardLand; key: string }>();
   #version = 0;
   /** The yard's plans cut to its plots, by their pixels a tile, and the mask they are cut with. */
   readonly #cuts = new Map<number, { c: HTMLCanvasElement; g: Ctx; painted: number; land: YardLand }>();
@@ -221,6 +223,30 @@ export class CountryFar {
     this.#siteMap(OWN, townSiteMap([{ x: box.x, y: box.y, w: land.w, h: land.h, codes: siteCodes(land, cleared) }]));
   }
 
+  /**
+   * The neighbours' yards the page holds still (`stills/`), as the far rungs draw their sites: each
+   * one's plots as it has cleared them, not the clearing a new yard would own (its land's corner in
+   * tiles, `tiles`). Told each frame by whoever draws the far view; each made again only when it changed.
+   */
+  stillLands(
+    stills: readonly {
+      readonly yard: Yard;
+      readonly owned: readonly boolean[];
+      readonly tiles: { readonly x: number; readonly y: number };
+    }[],
+  ): void {
+    for (const s of stills) {
+      const { x, y } = s.tiles;
+      const name = stillMapName(x, y);
+      const key = s.owned.map((o) => (o ? 1 : 0)).join("");
+      if (this.#stills.get(name)?.land === s.yard.land && this.#stills.get(name)?.key === key) continue;
+      this.#stills.set(name, { land: s.yard.land, key });
+      const cleared = new Set(s.owned.flatMap((o, n) => (o ? [n] : [])));
+      const { land } = s.yard;
+      this.#siteMap(name, townSiteMap([{ x, y, w: land.w, h: land.h, codes: siteCodes(land, cleared) }]));
+    }
+  }
+
   /** The towns whose sites may lie in a box: each one's map of its sites asked for, and again a minute after it was. */
   #wantSiteMaps(box: Bounds, now: number): void {
     for (const t of this.#country.region.layout.towns) {
@@ -312,18 +338,7 @@ export class CountryFar {
     if (kept?.painted === painted && kept.land === y.land && this.#mask?.key === key) return kept.c;
     if (this.#mask?.land !== y.land || this.#mask.key !== key)
       this.#mask = { land: y.land, key, c: plotMask(y.land, owned) };
-    const same = kept?.c.width === plan.width && kept.c.height === plan.height;
-    const { c, g } = same ? kept : makeCanvas(plan.width, plan.height);
-    g.globalCompositeOperation = "copy";
-    g.drawImage(plan, 0, 0);
-    g.globalCompositeOperation = "destination-in";
-    g.imageSmoothingEnabled = false;
-    g.drawImage(this.#mask.c, 0, 0, plan.width, plan.height);
-    // Under the yard's own dusk, as the land round it is (`looks.ts`): on the plan's own pixels only.
-    g.globalCompositeOperation = "source-atop";
-    g.fillStyle = DUSK_CSS;
-    g.fillRect(0, 0, plan.width, plan.height);
-    g.globalCompositeOperation = "source-over";
+    const { c, g } = cutPlan(plan, this.#mask.c, kept ?? null);
     this.#cuts.set(P, { c, g, painted, land: y.land });
     return c;
   }
@@ -376,18 +391,6 @@ export function siteLook(
 ): Look {
   if (mine !== null && p.x === mine.x && p.y === mine.y && p.w === mine.w && p.h === mine.h) return "yours";
   return held.has(p.n) ? "taken" : "free";
-}
-
-/** The yard's dusk (`lamplight.ts`, `DUSK`) as a canvas fills with it. */
-const DUSK_CSS = `rgba(${Math.round(((DUSK[0] ?? 0) * 255) / (DUSK[3] ?? 1))}, ${Math.round(((DUSK[1] ?? 0) * 255) / (DUSK[3] ?? 1))}, ${Math.round(((DUSK[2] ?? 0) * 255) / (DUSK[3] ?? 1))}, ${DUSK[3] ?? 0})`;
-
-/** A tile a pixel, opaque where the land's tile is on one of the plots the yard owns: the rest is drawn from its land as every site's (`sites.ts`). */
-function plotMask(land: YardLand, owned: readonly boolean[]): HTMLCanvasElement {
-  const { c, g } = makeCanvas(land.w, land.h);
-  const img = g.createImageData(land.w, land.h);
-  for (let i = 0; i < land.w * land.h; i++) if (owned[land.plot[i] ?? NONE] === true) img.data[i * 4 + 3] = 255;
-  g.putImageData(img, 0, 0);
-  return c;
 }
 
 /** The country at the far rungs, once a yard on its site has opened it (`countryside.ts`); null for a yard alone. */

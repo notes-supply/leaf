@@ -19,6 +19,11 @@ export const siteMapPath = (town: number): string => `/v1/game/country/towns/${t
 export const OWN = "sitemap-own";
 /** A town's map's name among the maps. */
 export const townMapName = (town: number): string => `sitemap-${town}`;
+/** A neighbour's yard held still: its site's map, by where its land's corner lies (`yards.ts`). */
+export const stillMapName = (x: number, y: number): string => `sitemap-still-${x}-${y}`;
+
+/** Which maps say first where they meet: your own site's, then a neighbour's yard held still (its plots as it has cleared them), then its town's. */
+const rankOf = (name: string): number => (name === OWN ? 0 : name.startsWith("sitemap-still-") ? 1 : 2);
 
 /** Each site code's ground far out: a cleared plot is open ground, a wild one the forest's floor, a redwood a wood, the stream and its fords water. */
 const GROUND: readonly number[] = [-1, SEED.grass, SEED.trees, SEED.trees, SEED.water, SEED.shallows];
@@ -79,7 +84,8 @@ export class FarSites implements SiteCodesAt {
     if (same(had, sites)) return null;
     this.#maps.set(name, sites);
     this.#cells = new Map();
-    for (const list of [this.#maps.get(OWN) ?? [], ...[...this.#maps].filter(([n]) => n !== OWN).map(([, m]) => m)])
+    const ranked = [...this.#maps].toSorted(([a], [b]) => rankOf(a) - rankOf(b)).map(([, m]) => m);
+    for (const list of ranked)
       for (const site of list)
         for (let j = Math.floor(site.y / CELL); j <= Math.floor((site.y + site.h - 1) / CELL); j++)
           for (let i = Math.floor(site.x / CELL); i <= Math.floor((site.x + site.w - 1) / CELL); i++) {
