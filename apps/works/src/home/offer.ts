@@ -12,22 +12,49 @@
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { countryOpen } from "@sequoia-leaf/kit/live.ts";
-import { outside } from "@sequoia-leaf/kit/net.ts";
+import { isRecord, outside } from "@sequoia-leaf/kit/net.ts";
+import { whole } from "@sequoia-leaf/kit/say.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
 import { S } from "../state.ts";
+import { feed } from "../ui/notes.ts";
 import { $, button, yardIcon } from "../ui/parts.ts";
-import { Chooser } from "./chooser.ts";
+import { Chooser, type Took } from "./chooser.ts";
 
 /** Where the time the card was last put off is kept, beside the screen's other settings. */
 export const KEPT = "works.home.v1";
 /** How long a card put off stays away: a day. */
 export const AGAIN_MS = 24 * 60 * 60 * 1000;
 
-/** The chooser the page made, if a home is offered: a review page reads it (`review/home-handles.ts`). */
-export const offering: { chooser: Chooser | null } = { chooser: null };
+/** The chooser the page made, if a home is offered, and the home just taken: a review page reads them (`review/home-handles.ts`). */
+export const offering: { chooser: Chooser | null; took: Took | null } = { chooser: null, took: null };
+
+/** Where a home just taken is kept for the page that opens next, in this tab only. */
+const TOOK = "works.home.took";
+
+/** A home taken as kept: null for anything else. */
+function readTook(text: string): Took | null {
+  try {
+    const v: unknown = JSON.parse(text);
+    if (!isRecord(v) || typeof v.number !== "number" || typeof v.leaf !== "string") return null;
+    return { number: v.number, shown: typeof v.shown === "string" ? v.shown : null, leaf: v.leaf };
+  } catch {
+    return null;
+  }
+}
+
+/** On the page that opened on a yard in the home just taken: says so, once. */
+function sayTook(): void {
+  const kept = keptText(TOOK, "tab");
+  if (kept === null) return;
+  keepText(TOOK, null, "tab");
+  const took = readTook(kept);
+  if (took === null || S.world.land.id !== took.leaf) return;
+  offering.took = took;
+  feed(`Site ${whole(took.number)} is your home now.`);
+}
 
 /** What decides whether a home is offered. */
 export interface Offering {
@@ -72,14 +99,16 @@ const reading = (): boolean => S.world.away !== null || !$("letter").hidden;
 
 /** Offers a home where one is offered: the button now, and the card once the letter, if any, is put away. */
 export function offerHome(): void {
+  sayTook();
   if (!offered({ open: countryOpen(), visiting: S.visiting !== null, alone: S.alone, landId: S.world.land.id })) return;
   const life = scope();
   const parts: { card: HTMLElement | null } = { card: null };
   const chooser = new Chooser({
     yard: () => S.world,
-    housed: () => {
+    housed: (took) => {
       homeButton.remove();
       parts.card?.remove();
+      if (took !== null) keepText(TOOK, JSON.stringify(took), "tab");
     },
   });
   offering.chooser = chooser;

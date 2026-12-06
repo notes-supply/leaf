@@ -307,8 +307,10 @@ README's "The country's homes"). All of it is `home/`:
   `homeRule` for the plots the yard holds anything of, written as the land record and read back, the
   yard placed on it by `placeOn`), its size, plots, way to the square, who is next door, and which
   things lie where from the depot; then the rule about moving and one gold button that names the
-  site. A take answered by Leaf opens the page again, on the yard in its home; the land shown is
-  checked against Leaf's record by its id, and a difference is reported.
+  site. A take answered by Leaf opens the page again, on the yard in its home (Leaf's room may open
+  it first, as the yard changed); the land shown is checked against Leaf's record by its id as the
+  answer comes (a difference is reported), and the page that opens says which site is the home
+  (kept for it in the tab, `works.home.took`).
 - **Suggestions** (`suggest.ts`): the three free sites nearest the square, one by water, one in the
   woods, the one with most room; and "near a friend", the free sites next door to the home of
   somebody whose name is typed. A site's number is its place among the town's sites by the way to

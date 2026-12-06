@@ -165,6 +165,7 @@ export class Previews {
   readonly #made = new Map<string, Preview | null>();
   readonly #making = new Set<string>();
   readonly #pictures = new WeakMap<Preview, HTMLCanvasElement>();
+  readonly #ids = new WeakMap<Preview, string>();
 
   constructor(yard: () => Yard | null) {
     this.#yard = yard;
@@ -197,9 +198,21 @@ export class Previews {
     this.#making.add(key);
     after(40, () => {
       this.#making.delete(key);
-      this.#made.set(key, previewOf(region, site, this.#yard()));
+      const pv = previewOf(region, site, this.#yard());
+      this.#made.set(key, pv);
+      // Its record's id, worked out at once: a take is checked against it as Leaf answers, before the page opens again.
+      if (pv !== null)
+        void recordId(pv.text).then((id) => {
+          this.#ids.set(pv, id);
+          return id;
+        });
       made();
     });
+  }
+
+  /** A land's record id, once worked out (a moment after the land is made). */
+  idOf(pv: Preview): string | undefined {
+    return this.#ids.get(pv);
   }
 
   /** A land's picture, made once. */

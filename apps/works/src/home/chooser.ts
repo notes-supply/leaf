@@ -20,7 +20,7 @@ import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { iconButton } from "../ui/parts.ts";
 import { type Choosing, type Event, STARTING, step, takeable } from "./choosing.ts";
 import { moveMap } from "./gestures.ts";
-import { Previews, recordId } from "./land.ts";
+import { Previews } from "./land.ts";
 import { type Acts, friendBody, legend, listBody, type Shown, siteBody, siteName } from "./panel.ts";
 import { CAPITAL, type Homes, homesOn } from "./routes.ts";
 import { marksOf, reachBox } from "./sites.ts";
@@ -37,10 +37,20 @@ const OPEN_AFTER = 1200;
 /** Milliseconds between asking Leaf who has which site while the chooser is up (Leaf lets a browser keep the answer 5 seconds). */
 const CLAIMS_EVERY = 10_000;
 
-/** What the chooser asks of the page: the yard as it is now (null for none), and what to do once the player has a home (the page then opens again). */
+/** A home taken: its site's number, and the id of the land shown for it beside the one Leaf kept. */
+export interface Took {
+  readonly number: number;
+  readonly shown: string | null;
+  readonly leaf: string;
+}
+
+/**
+ * What the chooser asks of the page: the yard as it is now (null for none), and what to do once the
+ * player has a home (with what they took, if they took it here) before the page opens again.
+ */
 export interface ChooserHooks {
   yard(): Yard | null;
-  housed(): void;
+  housed(took: Took | null): void;
 }
 
 export class Chooser {
@@ -314,7 +324,7 @@ export class Chooser {
       this.#c = step(this.#c, { do: "asked" });
       void this.#ask();
     }
-    if (this.#c.stage.is === "home" && was.stage.is !== "home") this.#reopen();
+    if (this.#c.stage.is === "home" && was.stage.is !== "home") this.#reopen(null);
     this.#redraw();
   }
 
@@ -370,21 +380,22 @@ export class Chooser {
     if (this.#c.stage.is === "taken") this.#opened(this.#c.stage.site, this.#c.stage.land);
   }
 
-  /** A home taken: the land shown is checked against Leaf's record, and the yard opened in its home. */
+  /**
+   * A home taken: the land shown is checked against Leaf's record at once (Leaf may open the page
+   * again as soon as the yard changes), and the yard opened in its home.
+   */
   #opened(site: number, land: string): void {
-    const shown = this.#previews.of(site);
-    if (shown)
-      void recordId(shown.text).then((id) => {
-        this.#checked = { shown: id, leaf: land };
-        if (id !== land) report("error", `home: the land shown for site ${site} is not Leaf's (${id} against ${land})`);
-        return id;
-      });
-    this.#reopen();
+    const pv = this.#previews.of(site);
+    const shown = pv ? (this.#previews.idOf(pv) ?? null) : null;
+    this.#checked = shown === null ? null : { shown, leaf: land };
+    if (shown !== null && shown !== land)
+      report("error", `home: the land shown for site ${site} is not Leaf's (${shown} against ${land})`);
+    this.#reopen({ number: this.#town?.byId.get(site)?.number ?? 0, shown, leaf: land });
   }
 
   /** The player has a home: the page opens again a moment later, on the yard there. */
-  #reopen(): void {
-    this.#hooks.housed();
+  #reopen(took: Took | null): void {
+    this.#hooks.housed(took);
     scope().after(OPEN_AFTER, () => outside.reload());
   }
 
