@@ -16,6 +16,8 @@ export interface Light {
   power: number;
   /** Lamplight that marks power's reach, rather than a fire's own glow. */
   reach: boolean;
+  /** The moment a fire flickers at (a neighbour's yard held still: the moment it was taken); the frame's when not said. */
+  at?: number;
 }
 
 function gradient(size: number, stops: readonly (readonly [number, string])[]): HTMLCanvasElement {
@@ -82,7 +84,7 @@ export function lamplight(
     const l = lights[k];
     if (!l) continue;
     // A fire flickers by where it is on the screen.
-    const a = clamp(l.power * (l.reach ? 0.9 : 0.93 + 0.07 * Math.sin(t * 6 + l.x + shift)), 0, 1);
+    const a = clamp(l.power * (l.reach ? 0.9 : 0.93 + 0.07 * Math.sin((l.at ?? t) * 6 + l.x + shift)), 0, 1);
     pool(g, l.reach ? REACHED() : HOLE(), l.x, l.y, l.r, a);
   }
   g.blend("over");

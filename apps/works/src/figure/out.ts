@@ -1,3 +1,4 @@
+import { playerId, visitRoom } from "@sequoia-leaf/core";
 /**
  * You out of your gate: on a yard on its site, your figure is the country's (`abroad.ts`), walked by
  * the site's solids (`gate.ts`: the yard's inside its fence, wild land and the country outside it,
@@ -18,9 +19,9 @@
  * A yard alone, a visit and a review page's own yard are walked as before (`you.ts`): none of this
  * is made for them.
  */
-import { type Place, type Solid, type Yard } from "@sequoia-leaf/factory";
+import { NONE, type Place, type Solid, type Yard } from "@sequoia-leaf/factory";
 import { close as closeCard, shown } from "@sequoia-leaf/kit/card.ts";
-import { joinCountry } from "@sequoia-leaf/kit/country.ts";
+import { type CountryEars, joinCountry } from "@sequoia-leaf/kit/country.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { bake, lookFor, paintSkin, skinFigure } from "@sequoia-leaf/kit/skin.ts";
 import type { Ctx } from "@sequoia-leaf/kit/util.ts";
@@ -32,14 +33,15 @@ import type { YardGround } from "../ground-source.ts";
 import type { Light } from "../lamplight.ts";
 import { yardSfx } from "../sound.ts";
 import { S, toolHooks } from "../state.ts";
-import { giveWay } from "../yard.ts";
+import { stillsBeside } from "../stills/drawn.ts";
+import { giveWay, hearDid } from "../yard.ts";
 import { Abroad } from "./abroad.ts";
 import { type Claim, claimsIn } from "./claims.ts";
 import { Crowd, type View } from "./crowd.ts";
 import { floorOf } from "./dust.ts";
 import { HOP } from "./feel.ts";
 import { drawThrough, headMark, markOver } from "./found.ts";
-import { INSIDE, type SiteSolids, siteSolids } from "./gate.ts";
+import { type Beside, INSIDE, type SiteSolids, siteSolids } from "./gate.ts";
 import { writePlate } from "./plate.ts";
 import type { Ground } from "./reins.ts";
 import { COUNTRY_MOST } from "./route.ts";
@@ -133,10 +135,11 @@ export class Out {
     at: Place,
     ground: YardGround | null = null,
     crossed: (outside: boolean) => void = () => {},
+    beside: () => readonly Beside[] = () => [],
   ) {
     this.region = region;
     this.#yard = yard;
-    this.solids = siteSolids(yard, country);
+    this.solids = siteSolids(yard, country, beside);
     const floor = ground === null ? null : floorOf(ground);
     this.abroad = new Abroad(region, this.solids.you, at, floor, this.solids.trap);
     // A drive that cannot go on says so in the trap's own words (`trap.ts`), where a walk says it (`#stopped`).
@@ -150,10 +153,14 @@ export class Out {
     return !this.#inside;
   }
 
-  /** Whether you are on your site's land (the yard's land is the site's box), inside the fence or out. */
+  /**
+   * Whether you are on your site's land, inside the fence or out: on one of its plots. A site's box is
+   * more than its land (`NONE` round its outline), and a neighbour's box may lie over it there.
+   */
   get onSite(): boolean {
     const [p, { land }] = [this.abroad.place, this.#yard()];
-    return p.x >= 0 && p.y >= 0 && p.x < land.w * 16 && p.y < land.h * 16;
+    const [tx, ty] = [Math.floor(p.x / 16), Math.floor(p.y / 16)];
+    return tx >= 0 && ty >= 0 && tx < land.w && ty < land.h && (land.plot[ty * land.w + tx] ?? NONE) !== NONE;
   }
 
   /** How far your own gate is, in tiles. */
@@ -369,7 +376,7 @@ export const outside = (): boolean => here.out?.outside ?? false;
 export function goOut(who: { readonly id: string; readonly name: string }, ground: YardGround): boolean {
   const c = countryside();
   if (S.visiting || S.alone || c === null) return false;
-  const you = new Out(c.region.region, c.solid, () => S.world, doorOf(S.world.land), ground, onCrossed);
+  const you = new Out(c.region.region, c.solid, () => S.world, doorOf(S.world.land), ground, onCrossed, stillsBeside);
   you.who = who.id;
   // Left out in the country, the page opens just outside your own gate (`LEFT_OUT`).
   if (keptText(LEFT_OUT) === "out") you.put(you.solids.outside());
@@ -379,10 +386,19 @@ export function goOut(who: { readonly id: string; readonly name: string }, groun
   });
   here.out = you;
   goesOut(you);
-  you.crowd.room = joinCountry(you.crowd.ears);
-  // Leaf's watch, when it comes (the country's room told what one yard's room is told), is joined here: this yard's.
+  // The country's room, which also tells the page what the yard's own room is told (Leaf's watch): a
+  // batch from another page of yours, a home moved; and once it watches, the yard is read again.
+  you.crowd.room = joinCountry({ ...you.crowd.ears, ...watchEars() });
+  you.crowd.room.watch(visitRoom("works", playerId(who.id)));
   return true;
 }
+
+/** What the yard's own room tells, heard by Leaf's watch from the country's room (`goOut`): a batch, a home moved; and once it watches, the yard is read again. */
+export const watchEars = (): Pick<CountryEars, "did" | "changed" | "watching"> => ({
+  did: hearDid,
+  changed: () => giveWay(),
+  watching: (room) => void (room && giveWay()),
+});
 
 /** What the rest of the page does as you cross the fence, and each frame you are out (`ui/abroad.ts`: the interface changes, and the bar says how you go). */
 export const outHooks: {

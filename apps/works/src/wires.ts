@@ -142,7 +142,8 @@ export class Wires {
   #lines: Line[] = [];
   #baked: Baked | null = null;
   #dirty = true;
-  #watched = new WeakSet<Painter>();
+  /** What stops each painter telling these lines the card came back (`drop`). */
+  readonly #hearing = new Map<Painter, () => void>();
 
   /** The lines of a layout: strung again only when its ends are not those of the layout before. */
   #strung(L: Layout): readonly Line[] {
@@ -158,6 +159,13 @@ export class Wires {
     return this.#lines;
   }
 
+  /** Lets go of everything these lines keep on the card or ask of a painter: a neighbour's still let go (`scene.ts`, `letStillGo`). */
+  drop(): void {
+    this.#dropBaked();
+    for (const stop of this.#hearing.values()) stop();
+    this.#hearing.clear();
+  }
+
   #dropBaked(): void {
     if (!this.#baked) return;
     this.#baked.painter.drop(this.#baked.sheet);
@@ -166,12 +174,13 @@ export class Wires {
 
   /** Bakes all static dark wire pixels once into a tight-bounds `Sheet` on WebGL. */
   #bake(g: Painter, lines: readonly Line[]): Baked | null {
-    if (!this.#watched.has(g)) {
-      this.#watched.add(g);
-      g.restored(() => {
-        this.#dirty = true;
-      });
-    }
+    if (!this.#hearing.has(g))
+      this.#hearing.set(
+        g,
+        g.restored(() => {
+          this.#dirty = true;
+        }),
+      );
     if (this.#baked && this.#baked.painter !== g) {
       this.#dropBaked();
       this.#dirty = true;
@@ -235,7 +244,7 @@ export class Wires {
       return;
     }
     // The glint is gold, or from the Spark era cream.
-    const glint = isSpark(S.world) ? CREAM : GOLD[2];
+    const glint = isSpark(L.yard) ? CREAM : GOLD[2];
     if (g instanceof Painter) {
       if (g.webgl) {
         const baked = this.#bake(g, lines);

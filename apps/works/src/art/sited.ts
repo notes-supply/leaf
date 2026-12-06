@@ -1,10 +1,11 @@
 /**
  * The ground of a yard on its site: the country's (`art/country/`, `countryGround`) with the running
- * yard's land laid over it (`docs/COUNTRY.md`, section 11). On the tiles of the yard's plots, the
- * yard's own ground as a yard alone has it (`art/ground.ts`): its floor on the plots it has cleared,
- * the forest's elsewhere, the stream, what lies in the ground and the flowers on its own plots.
- * Everywhere else, the country's. The forest that rings a yard alone, and the ferns along its near
- * edge, are a yard alone's: here the country goes on round it.
+ * yard's land laid over it (`docs/COUNTRY.md`, section 11), and the land of each neighbour's yard
+ * held still (`lay`, `stills/`). On the tiles of a yard's plots, its own ground as a yard alone has it
+ * (`art/ground.ts`): its floor on the plots it has cleared, the forest's elsewhere, the stream, what
+ * lies in the ground and the flowers on its own plots. Everywhere else, the country's. The forest that
+ * rings a yard alone, and the ferns along its near edge, are a yard alone's: here the country goes on
+ * round it.
  *
  * Where the two meet there is no seam. A pixel is the yard's where the tile its edge has wandered to
  * (as the yard's floor wanders every edge, `floorOf`) is on one of the land's plots, so the line
@@ -14,12 +15,12 @@
  * and the country's woods, are drawn from the same drifts.
  *
  * A box's key is the country's (where it lies in the country, and the land that came under it) with
- * the yard's (which of the plots under it are cleared), and `revision` is the country's: the floor
- * reads both (`Hands.whose`), so a plot bought repaints only its own chunks, and land arriving only
- * the boxes that read it.
+ * each laid land's under it (which of its plots are cleared), and `revision` counts the country's
+ * changes and the stills laid: the floor reads both (`Hands.whose`), so a plot bought repaints only
+ * its own chunks, and land arriving, or a still laid or let go, only the boxes that read it.
  */
 import { type Land, NONE } from "@sequoia-leaf/factory";
-import { vnoise } from "@sequoia-leaf/kit/util.ts";
+import { type Pt, vnoise } from "@sequoia-leaf/kit/util.ts";
 import type { Region, TileBox } from "@sequoia-leaf/land";
 
 import type { Box, Cleared, YardGround } from "../ground-source.ts";
@@ -29,20 +30,84 @@ import { painted } from "./country/paint.ts";
 import { countryGround } from "./country/source.ts";
 import { floorOf, keyOf, landOver, pack, ROUGH } from "./ground.ts";
 
+/** A neighbour's land laid over the country: the land, its corner in the country (art pixels), which plots it has cleared, and its still's tag. */
+export interface Laid {
+  readonly land: Land;
+  readonly at: Pt;
+  readonly cleared: Cleared;
+  readonly tag: string;
+}
+
 /** The ground of a yard on its site, and what it is told when the country's land changes. */
 export interface SitedGround extends YardGround {
   /** The country's land over a box of its tiles changed: the boxes that read it paint again. */
   changed(box: TileBox): void;
-  /** How many times the country's land has changed under this ground. */
+  /** How many times the country's land, or the stills laid over it, have changed under this ground. */
   readonly revision: number;
-  /** A box's floor as numbers (row by row, packed), before what is drawn over it: the country's, and the yard's on its own. */
+  /** A box's floor as numbers (row by row, packed), before what is drawn over it: the country's, and each yard's on its own. */
   pixels(px: Uint32Array, b: Box, cleared: Cleared): Generator<void, void, undefined>;
-  /** Whether a pixel of the page is the yard's own ground (its wandered tile is on one of the land's plots). */
+  /** Whether a pixel of the page is the running yard's own ground (its wandered tile is on one of the land's plots). */
   yards(x: number, y: number): boolean;
+  /** The neighbours' lands laid over the country now (`stills/`): the boxes they meet paint again. */
+  lay(laid: readonly Laid[]): void;
 }
 
 /** How far a pixel's edge wanders across (`seed` 21) or down (22), as the yard's floor has it (`floorOf`). */
 const wander = (x: number, y: number, seed: number): number => (vnoise(x / 6, y / 6, seed) - 0.5) * 7;
+
+/** A land laid over the country, with what painting it needs: whether a pixel is its own, and its floor for its corner. */
+interface Over {
+  readonly land: Land;
+  /** Whether a tile of the land is on one of its plots. */
+  ours(tx: number, ty: number): boolean;
+  /** Whether a pixel of the land (its corner at 0, 0; the corner in the country at `o`) is its own ground. */
+  mine(x: number, y: number, o: Pt): boolean;
+  /** The land's floor with its corner at `o` in the country, made again only when that moves. */
+  floor(o: Pt): ReturnType<typeof floorOf>;
+}
+
+function overOf(land: Land): Over {
+  const ours = (tx: number, ty: number): boolean =>
+    tx >= 0 && ty >= 0 && tx < land.w && ty < land.h && (land.plot[ty * land.w + tx] ?? NONE) !== NONE;
+  const floors = { at: { x: Number.NaN, y: Number.NaN }, floor: floorOf(land) };
+  return {
+    land,
+    ours,
+    mine: (x, y, o) => {
+      const [cx, cy] = [x + o.x, y + o.y];
+      return ours(Math.floor((x + wander(cx, cy, 21)) / TILE), Math.floor((y + wander(cx, cy, 22)) / TILE));
+    },
+    floor: (o) => {
+      if (floors.at.x !== o.x || floors.at.y !== o.y) Object.assign(floors, { at: o, floor: floorOf(land, o, false) });
+      return floors.floor;
+    },
+  };
+}
+
+/** Whether any pixel of a box (the land's own pixels) may be the land's: it meets the land's box, with a tile to spare for the wander. */
+const meets = (land: Land, b: Box): boolean =>
+  b.x < land.w * TILE + TILE && b.y < land.h * TILE + TILE && b.x + b.w > -TILE && b.y + b.h > -TILE;
+
+/** A land's own pixels of a box (`b`, the land's own pixels) laid into `px` (the box's, row by row, packed), a row a step; the rest left as they were. */
+function* overPixels(over: Over, o: Pt, px: Uint32Array, b: Box, cleared: Cleared): Generator<void, void, undefined> {
+  const { land } = over;
+  const at = over.floor(o);
+  for (let row = 0; row < b.h; row++, yield) {
+    const y = b.y + row;
+    for (let k = 0; k < b.w; k++) {
+      const x = b.x + k;
+      if (!over.mine(x, y, o)) continue;
+      const plot = land.plot[Math.floor(y / TILE) * land.w + Math.floor(x / TILE)] ?? NONE;
+      px[row * b.w + k] = pack(at(x + o.x, y + o.y, !cleared(plot)));
+    }
+  }
+}
+
+/** A box of the page as a box of a land whose corner lies at `at` in the country. */
+const onLand = (b: Box, at: Pt): Box => {
+  const o = origin();
+  return { x: b.x + o.x - at.x, y: b.y + o.y - at.y, w: b.w, h: b.h };
+};
 
 /**
  * The ground of a yard on `land`, its corner where `origin.ts` says in the country of `region`. The
@@ -51,69 +116,69 @@ const wander = (x: number, y: number, seed: number): number => (vnoise(x / 6, y 
  */
 export function sitedGround(region: Region, land: Land): SitedGround {
   const country = countryGround(region);
-  const mw = land.w * TILE;
-  const mh = land.h * TILE;
-  /** Whether a tile of the page is on one of the land's plots: the yard's own ground. */
-  const ours = (tx: number, ty: number): boolean =>
-    tx >= 0 && ty >= 0 && tx < land.w && ty < land.h && (land.plot[ty * land.w + tx] ?? NONE) !== NONE;
-  /** Whether a pixel of the page is the yard's: its wandered tile is (`o` the land's corner in the country). */
-  const yards = (x: number, y: number, o: { x: number; y: number }): boolean => {
-    const [cx, cy] = [x + o.x, y + o.y];
-    return ours(Math.floor((x + wander(cx, cy, 21)) / TILE), Math.floor((y + wander(cx, cy, 22)) / TILE));
+  const own = overOf(land);
+  /** The neighbours' lands laid, each with its painting, and how many times they have changed. */
+  const laid: { now: { readonly laid: Laid; readonly over: Over }[]; key: string; rev: number } = {
+    now: [],
+    key: "",
+    rev: 0,
   };
-  /** The yard's floor for the land's corner where it is now in the country, made again only when that moves. */
-  const floors = { at: { x: Number.NaN, y: Number.NaN }, floor: floorOf(land) };
-  const floorAt = (o: { x: number; y: number }): ReturnType<typeof floorOf> => {
-    if (floors.at.x !== o.x || floors.at.y !== o.y) Object.assign(floors, { at: o, floor: floorOf(land, o, false) });
-    return floors.floor;
-  };
-  /** Whether any pixel of a box may be the yard's: it meets the land's box, with a tile to spare for the wander. */
-  const meets = (b: Box): boolean => b.x < mw + TILE && b.y < mh + TILE && b.x + b.w > -TILE && b.y + b.h > -TILE;
-
-  /** The yard's own pixels of a box laid into `px` (the box's, row by row, packed), a row a step; the country's left as they were. */
-  function* yardPixels(px: Uint32Array, b: Box, cleared: Cleared): Generator<void, void, undefined> {
-    const o = origin();
-    const at = floorAt(o);
-    for (let row = 0; row < b.h; row++, yield) {
-      const y = b.y + row;
-      for (let k = 0; k < b.w; k++) {
-        const x = b.x + k;
-        if (!yards(x, y, o)) continue;
-        const plot = land.plot[Math.floor(y / TILE) * land.w + Math.floor(x / TILE)] ?? NONE;
-        px[row * b.w + k] = pack(at(x + o.x, y + o.y, !cleared(plot)));
-      }
-    }
-  }
+  /** The laid lands a box of the page meets, each with the box as its own pixels. */
+  const under = (b: Box): { readonly laid: Laid; readonly over: Over; readonly box: Box }[] =>
+    laid.now.flatMap((l) => {
+      const box = onLand(b, l.laid.at);
+      return meets(l.laid.land, box) ? [{ ...l, box }] : [];
+    });
 
   return {
     land,
     bounds: null,
     get revision() {
-      return country.revision;
+      return country.revision + laid.rev;
     },
     changed: (box) => country.changed(box),
-    key: (b, cleared) => (meets(b) ? `${country.key(b, cleared)}|${keyOf(land, b, cleared)}` : country.key(b, cleared)),
+    lay(now) {
+      const key = now.map((l) => `${l.land.id ?? ""}@${l.at.x},${l.at.y}:${l.tag}`).join("|");
+      if (key === laid.key) return;
+      const was = new Map(laid.now.map((l) => [l.laid.land, l.over]));
+      laid.now = now.map((l) => ({ laid: l, over: was.get(l.land) ?? overOf(l.land) }));
+      laid.key = key;
+      laid.rev++;
+    },
+    key(b, cleared) {
+      let key = country.key(b, cleared);
+      if (meets(land, b)) key += `|${keyOf(land, b, cleared)}`;
+      for (const l of under(b))
+        key += `|${l.laid.tag}@${l.laid.at.x},${l.laid.at.y}:${keyOf(l.laid.land, l.box, l.laid.cleared)}`;
+      return key;
+    },
     *pixels(px, b, cleared) {
       const o = origin();
       yield* painted(region, b.x + o.x, b.y + o.y, b.w, b.h, px);
-      if (meets(b)) yield* yardPixels(px, b, cleared);
+      for (const l of under(b)) yield* overPixels(l.over, l.laid.at, px, l.box, l.laid.cleared);
+      if (meets(land, b)) yield* overPixels(own, o, px, b, cleared);
     },
     *painting(g, b, cleared) {
       const img = g.createImageData(b.w, b.h);
       yield* this.pixels(new Uint32Array(img.data.buffer), b, cleared);
       g.putImageData(img, 0, 0);
-      if (meets(b)) yield* landOver(g, land, b, cleared);
+      for (const l of under(b)) yield* landOver(g, l.laid.land, l.box, l.laid.cleared);
+      if (meets(land, b)) yield* landOver(g, land, b, cleared);
     },
-    yards: (x, y) => yards(x, y, origin()),
+    yards: (x, y) => own.mine(x, y, origin()),
     rough(tx, ty, cleared) {
-      if (!ours(tx, ty)) return country.rough(tx, ty, cleared);
+      if (!own.ours(tx, ty)) return country.rough(tx, ty, cleared);
       const i = ty * land.w + tx;
       return land.water[i] === 1 ? ROUGH.water : cleared(land.plot[i] ?? NONE) ? ROUGH.cleared : ROUGH.wild;
     },
     colour(x, y) {
       const o = origin();
-      if (!yards(x, y, o)) return country.rough(Math.floor(x / TILE), Math.floor(y / TILE), () => false);
-      return floorAt(o)(x + o.x, y + o.y, false);
+      if (own.mine(x, y, o)) return own.floor(o)(x + o.x, y + o.y, false);
+      for (const l of laid.now) {
+        const [lx, ly] = [x + o.x - l.laid.at.x, y + o.y - l.laid.at.y];
+        if (l.over.mine(lx, ly, l.laid.at)) return l.over.floor(l.laid.at)(x + o.x, y + o.y, false);
+      }
+      return country.rough(Math.floor(x / TILE), Math.floor(y / TILE), () => false);
     },
   };
 }
