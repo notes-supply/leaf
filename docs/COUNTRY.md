@@ -347,6 +347,18 @@ owned plot with no tile there, or on another plot or other ground; a piece of a 
 there. What Undo would undo is let go, as on any change of land.
 
 **7.8 Outposts** (section 10): the state gains a list of outpost yards, and commands a site number.
+As built (the state of several yards; taking an outpost comes next): a player's state is the home
+and `outposts`, each a whole yard on its own land record by its site. What is the player's (the
+clock, Coins and the till, goals and research and what they open, the board, the depot's stock, the
+pieces to hand, blueprints, launches, news and Undo's history) is the home's alone; an outpost reads
+and writes those through the home, so it can hold none of its own. The rest is each yard's own: its
+land, pieces, power (each yard its own grid), plots, clearing and smog. The depot's stock is the
+home's alone: an outpost has no depot, and its house (next) will take and sell nothing. The yards
+tick on the home's clock, the home and then each outpost in the order taken; a slice of catching up
+is whole ticks of all of them. A command names its yard by `site`; Undo's entries and a plan of an
+outpost's whole yard name theirs. A state with an outpost is kept at version 21 (`OUTPOSTS`), each
+outpost's place beside the home's record; one without is kept exactly as before. The exact check
+reads a state of several yards on the land records beside it and records each outpost's place.
 
 How Leaf finds a land: a state names the records it needs; the play service reads them from
 `works_lands` (kept in memory once read, since a record never changes) and hands them to `decode`.
@@ -541,9 +553,10 @@ Built last. The shape is fixed here so that nothing before it needs redoing; the
 numbers and get their own balance pass and brief.
 
 - **State.** The Works' state is the home yard and a list of outpost yards. Each is a whole yard on
-  its own land record. They share the home's goals, research and unlocks, tick together on the
-  home's clock, and are kept in the one saved text. A command names its site; with no name it is
-  the home's.
+  its own land record. They share the home's goals, research and unlocks, its Coins, board and
+  blueprints, tick together on the home's clock, and are kept in the one saved text. Each has its
+  own power and smog; the depot's stock is the home's. A command names its site; with no name it is
+  the home's. (Built: 7.8.)
 - **An outpost** has no homestead. It has an outpost house, three tiles square, which powers and
   lights as a depot does and sells nothing. Its land is rich in its town's two deposits, four times
   a home's share of them. The plot round the house comes with the claim. Towns' deposits follow

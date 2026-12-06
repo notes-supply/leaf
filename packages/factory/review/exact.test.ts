@@ -6,7 +6,8 @@ import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
 import { staged } from "../test/yards.ts";
-import { compare, forgetting, type Line, readRecording, recording, TICKS, UNCHANGED } from "./exact.ts";
+import { compare, forgetting, type Line, newerIn, readRecording, recording, TICKS, UNCHANGED } from "./exact.ts";
+import { sitedLand } from "./sited.ts";
 
 const text = F.FACTORY.encode(staged("small"));
 
@@ -46,5 +47,25 @@ describe("the unchanged check", () => {
 
   test("a text the rules do not read has a line saying so", () => {
     expect(UNCHANGED.line("bad", '{"v":1}')).toEqual({ yard: "bad", read: null });
+  });
+
+  test("a player with an outpost is read on the lands it names, and its line has the outpost's place by its site", () => {
+    const { land } = sitedLand({ w: 64, h: 48, ring: 1, at: [16, 12] });
+    const y = staged("mid");
+    F.addOutpost(y, land, 5);
+    const kept = F.encode(y);
+    const read = UNCHANGED.line("far", kept, new Map([[land.id ?? "", land]]));
+    expect(read["outposts"]).toEqual([{ site: 5, smog: null, land: expect.any(Array) }]);
+    expect(UNCHANGED.line("far", kept)).toEqual({ yard: "far", read: null });
+    // A player with none has no such field: the line is as the rules before outposts write it.
+    expect("outposts" in line).toBe(false);
+  });
+
+  test("a yard kept by a version past these rules has a line saying so, and is no difference against one that reads it", () => {
+    const newer = JSON.stringify({ ...JSON.parse(text), v: F.OUTPOSTS + 1 });
+    expect(UNCHANGED.line("later", newer)).toEqual({ yard: "later", newer: true });
+    const one = recording(UNCHANGED, [{ yard: "later", newer: true }]);
+    const other = recording(UNCHANGED, [{ ...line, yard: "later" }]);
+    expect([compare(one, other), newerIn(one, other)]).toEqual([[], ["later"]]);
   });
 });

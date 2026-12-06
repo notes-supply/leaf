@@ -7,23 +7,17 @@
  *
  * The yard keeps no purse: what it earns gathers in `till` until a command pays it in.
  */
-import { type Land, ownedFirst } from "./land.ts";
-import { type Launches, noLaunches } from "./launches.ts";
+import type { Land } from "./land.ts";
+import type { Launches } from "./launches.ts";
 import { FACING, layOver, pieceOf } from "./sizes.ts";
-import { noSmog } from "./smog.ts";
 import {
-  BLUEPRINTS_MOST,
-  DEPOT,
   type Goal,
-  GOALS,
-  goalsBelow,
   gradeOf,
   HOLDS,
   type Item,
   ITEM_COUNT,
   type Kind,
   MILLI,
-  nextHand,
   NONE,
   type Open,
   openOf,
@@ -31,7 +25,6 @@ import {
   type Recipe,
   SPAN_MOST,
   SPANS,
-  STARTING,
 } from "./tables.ts";
 
 /** A count of each thing, by its number. */
@@ -202,6 +195,8 @@ export interface Wire {
 export interface Entry {
   readonly id: string;
   readonly bytes: Uint8Array;
+  /** The yard its command was done in, by its site's number; null for the home (`outposts.ts`). */
+  readonly site: number | null;
   /** The most tiles any piece it would stand again passes under: what keeping it asks, without reading it again. */
   readonly span: number;
   /** The highest kind, by its number, of any piece it would stand again, -1 for none: what keeping it asks too. */
@@ -225,6 +220,8 @@ export const PIECE_PARTS = 10;
 export interface Print {
   readonly pieces: Uint16Array;
   readonly whole: boolean;
+  /** For a plan of the whole yard taken in an outpost, its site: it is put back only there (`outposts.ts`). */
+  readonly site?: number;
   /** What its owner named it, as the rules clean a name (`printname.ts`); none, called by its place. */
   readonly name?: string;
 }
@@ -366,9 +363,15 @@ export interface Yard {
    * or checked: a yard read afresh is another yard, and starts again.
    */
   rev: number;
+  /** The outpost this yard is, by its site's number; null for the home (`outposts.ts`). */
+  readonly site: number | null;
+  /** An outpost's home, whose clock, Coins, goals, board, blueprints and history are its own too; null for the home. */
+  readonly home: Yard | null;
+  /** The home's outposts, in the order they were taken, each a whole yard on its own land; none on an outpost. */
+  readonly outposts: Yard[];
 }
 
-const holders = (cap: number): Holders => ({
+export const holders = (cap: number): Holders => ({
   size: 0,
   tile: new Int32Array(cap),
   out: new Uint8Array(cap),
@@ -386,7 +389,7 @@ const holders = (cap: number): Holders => ({
   count: new Uint16Array(cap),
   stock: new Uint16Array(cap * ITEM_COUNT),
 });
-const tunnels = (cap: number): Tunnels => ({
+export const tunnels = (cap: number): Tunnels => ({
   size: 0,
   tile: new Int32Array(cap),
   under: new Uint8Array(cap * SPAN_MOST),
@@ -402,78 +405,6 @@ export function reserve(y: Yard, holderRows: number, tunnelRows: number): void {
   if (y.tunnels.size === 0) y.tunnels = tunnels(Math.max(8, tunnelRows));
 }
 
-/** A yard with nothing on it but the depot, and the starting pieces to hand; every goal below `tier` done, for trying later parts. */
-export function emptyYard(land: Land, tier = 0): Yard {
-  const n = land.w * land.h;
-  const done = goalsBelow(tier);
-  const y: Yard = {
-    land,
-    kind: new Uint8Array(n).fill(NONE),
-    dir: new Uint8Array(n),
-    part: new Uint8Array(n),
-    item: new Uint8Array(n).fill(NONE),
-    prog: new Uint8Array(n),
-    via: new Uint8Array(n),
-    tint: new Uint8Array(n),
-    turn: new Uint8Array(n),
-    shut: new Uint8Array(n),
-    ins: new Uint8Array(n),
-    first: new Uint8Array(n),
-    set: new Uint8Array(n).fill(NONE),
-    grade: new Uint8Array(n),
-    free: new Uint8Array(n),
-    span: new Int8Array(n),
-    row: new Int32Array(n).fill(-1),
-    made: new Uint8Array(n),
-    holders: holders(16),
-    tunnels: tunnels(8),
-    lit: new Uint8Array(n),
-    powered: false,
-    wire: null,
-    supply: 0,
-    demand: 0,
-    charge: 0,
-    seed: null,
-    tick: 0,
-    at: 0,
-    till: 0,
-    bank: 0,
-    told: done.length,
-    away: null,
-    seen: { tick: 0, till: 0, depot: counts() },
-    plots: ownedFirst(land),
-    clearing: null,
-    cleared: [],
-    begun: 0,
-    smog: noSmog(land.plots.length),
-    felled: new Uint8Array(land.trees.length),
-    spare: Uint8Array.from(STARTING),
-    launches: noLaunches(),
-    blueprints: Array.from({ length: BLUEPRINTS_MOST }, () => null),
-    done,
-    hand: -1,
-    queue: [],
-    line: [],
-    got: GOALS.map(() => null),
-    board: [],
-    serial: 0,
-    handed: 0,
-    swapAt: 0,
-    boardBack: 0,
-    depot: counts(),
-    sold: 0,
-    paid: 0,
-    open: openOf(done),
-    news: [],
-    history: [],
-    rev: 0,
-  };
-  const [cx, cy] = land.depot;
-  place(y, cy * land.w + cx, DEPOT, 0);
-  hold(y, nextHand(y.open));
-  return y;
-}
-
 /**
  * Works out again what is open, from the goals done. The depot's power, how far power reaches, how
  * much a crate holds and what a machine may make may have changed with it, so power and the plumbing
@@ -481,8 +412,12 @@ export function emptyYard(land: Land, tier = 0): Yard {
  */
 export function reopen(y: Yard): void {
   y.open = openOf(y.done);
-  y.powered = false;
-  changed(y);
+  // What is open is the player's: every one of their yards works its power and plumbing out again.
+  const home = y.home ?? y;
+  for (const p of [home, ...home.outposts]) {
+    p.powered = false;
+    changed(p);
+  }
   y.rev++;
 }
 
@@ -752,12 +687,14 @@ export function insTo(y: Yard, i: number, ins: number): void {
  */
 export function bytesHeld(y: Yard): number {
   const seen = new Set<ArrayBufferView>();
+  // Not the land, which every yard on it shares, nor an outpost's way back to its home: its outposts are walked from it.
   const walk = (v: unknown): void => {
     if (ArrayBuffer.isView(v)) seen.add(v);
     else if (Array.isArray(v)) for (const part of v) walk(part);
-    else if (typeof v === "object" && v !== null) for (const part of Object.values(v)) walk(part);
+    else if (typeof v === "object" && v !== null)
+      for (const [key, part] of Object.entries(v)) if (key !== "land" && key !== "home") walk(part);
   };
-  for (const [key, part] of Object.entries(y)) if (key !== "land") walk(part);
+  walk(y);
   let n = 0;
   for (const a of seen) n += a.byteLength;
   return n;

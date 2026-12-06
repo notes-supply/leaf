@@ -8,8 +8,8 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { stampOf } from "../src/history.ts";
 import * as F from "../src/index.ts";
+import { stampOf } from "../src/stamps.ts";
 
 const ring = (p: F.PlotInfo): number => Math.max(Math.abs(p.col), Math.abs(p.row));
 /** How many tiles of a letter a plot's rows hold. */

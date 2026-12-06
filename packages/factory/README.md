@@ -14,6 +14,7 @@ page (`apps/works`) holds a copy and draws it; the town reads its standing's wor
 | what a kind of piece is and how it plays (and adding one)                    | `src/kinds/<kind>.ts`, numbered in `src/kinds/list.ts`; `src/kinds/kind.ts`      |
 | how a name becomes a number; what is open once some goals are done; `locked` | `src/tables.ts`                                                                  |
 | what a yard holds, and its side tables                                       | `src/yard.ts`, then `src/land.ts`                                                |
+| a player's yards: the home, its outposts, and what is the player's           | `src/outposts.ts`, `src/newyard.ts` (`SHARED`); keeping them `src/keptplace.ts`  |
 | a land as a record, a yard on one, and placing a yard on one                 | `src/landrecord.ts`, `src/place.ts`; the placed check `review/placed.ts`         |
 | a land and its plots: tiles, steps, edges shared; the guild land's rows      | `src/land.ts`, then `src/content/plots.ts` and `src/content/rings/`              |
 | a piece of more than one tile: its tiles, its ports, where it may stand      | `src/sizes.ts`, `src/kinds/ports.ts`, `src/footprint.ts`                         |
@@ -140,6 +141,35 @@ Beside them, plain records: the clock, the till, the power put by, the goals (do
 they were done; the node in hand; the line of research; what each goal not done has been given),
 the board's orders, plots owned (in the order bought), the depot's books, and `open`: what may be
 built, bought and used, worked out from the goals done (`openOf`) and never kept.
+
+### A player's yards
+
+A player's state is the home yard and a list of outpost yards (`Yard.outposts`, `docs/COUNTRY.md`
+10), each a whole yard on its own land record, named by its site's number (`Yard.site`, null for the
+home). What is the player's and not a place's is the home's alone (`SHARED` in `newyard.ts`): the
+clock, Coins and the till, the goals and research and what they open, the board, the depot's stock
+(only a depot puts anything in it, and an outpost has none), the pieces to hand, the blueprints, the
+launches, the news and Undo's history. An outpost is a yard like any other to every rule, but those
+fields of it are read and written on its home, through accessors every outpost shares
+(`outposts.ts`), so an outpost cannot hold Coins or a goal of its own, and research known at home
+is known in every outpost. Everything else is the yard's own: its land, what stands on it, its
+power (each yard is its own grid, lit from its land's depot place), its plots, clearing and smog.
+What is open changing (`reopen`) makes every yard of the player work its power and plumbing out
+again. The board asks for what the player can make from the plots they own in all their yards
+(`makeable`). `addOutpost(home, land, site)` adds one; only tests call it yet.
+
+The yards tick together on the home's clock (`step`): the clock moves once, then the home does its
+tick, then each outpost in the order it was taken, so a state is the same whoever runs it. A state
+of one yard ticks as it always has. Catching up is cut into slices as before: a slice is whole
+ticks of the state, every yard of it each tick, so with four yards of the same size a tick takes
+about four times as long and a slice of the same time covers about a quarter of the ticks; no slice
+stops inside a tick. Measured on four copies of the large staged yard (`test/outposts-scale.test.ts`),
+a tick of the four together takes what the four take alone (0.029 ms against 0.028 ms, under load),
+and the state holds 1,600 KB against 1,613 KB, the player's things once.
+
+A command names its yard by `site` (none: the home), on the wire and in the echo to visitors; an
+Undo is done in the yard its entry was made in, and each entry says which (`Entry.site`). A plan of
+the whole yard taken in an outpost names it, and is put back there and nowhere else.
 
 ## The land
 
@@ -702,7 +732,14 @@ never a reason to refuse the yard, and nothing a player has is lost (`vouch`):
   cleaned again, on a blueprint that is there. A yard keeping any is kept as version 19
   (`BLUEPRINT_NAMES`), which a Leaf of version 18 leaves as a newer Leaf's rather than let the names
   go; every other yard, and the yard a visitor is given, is kept byte for byte as before;
-- a yard on a land of its own as version 20 (`SITED`, below).
+- a yard on a land of its own as version 20 (`SITED`, below);
+- a player with outposts as version 21 (`OUTPOSTS`): the home's record as any yard's, and beside it
+  each outpost's place by its site (`outposts`: its land record's id, power put by, plots, felled
+  redwoods, clearing, smog and pieces), each put back on its own land, its pieces built again through
+  the rules as a home's are (`keptplace.ts`); Undo's entries of an outpost kept after its site and a
+  colon, the history stamped with every yard's land (`stampsOf`), and a plan of an outpost's whole
+  yard with its `site`. A Leaf of version 20 leaves it as a newer Leaf's. A state with no outpost is
+  kept exactly as before.
 
 `test/saves/` holds yards as each version kept them (7, 6 and the first design's 3), written once;
 `test/saves.test.ts` holds each to reading, with what it read when it was kept.

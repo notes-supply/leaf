@@ -51,6 +51,7 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
     F.SORT_BUT,
     F.BLUEPRINT_NAMES,
     F.SITED,
+    F.OUTPOSTS,
   ],
   cells: [F.VERSION],
   standing: [1],
@@ -418,6 +419,41 @@ function fullV20(): F.Yard {
   return y;
 }
 
+/**
+ * The lands of the version 21 case's outposts (`fullV21`): two review lands of their own, the
+ * homestead's stamp at the heart of each, pinned beside the rows (`golden/lands/`) as the version 20
+ * case's is.
+ */
+export const OUTPOST_CASE_LANDS = [
+  sitedLand({ w: 96, h: 72, ring: 1, at: [24, 18], seed: 21 }),
+  sitedLand({ w: 96, h: 72, ring: 1, at: [30, 24], seed: 22 }),
+];
+/** Every land a writer case stands on, each pinned beside the rows. */
+export const CASE_LANDS = [CASE_LAND, ...OUTPOST_CASE_LANDS];
+/** The sites of the version 21 case's outposts. */
+const CASE_SITES = [7001, 7002] as const;
+
+/**
+ * A player kept as version 21: version 20's with two outposts (`addOutpost`), each with pieces of its
+ * own built by commands naming its site; the first with a plan of its whole yard kept, and a belt laid
+ * and taken up there, so that the player's history holds an outpost's entries.
+ */
+function fullV21(): F.Yard {
+  const y = fullV20();
+  CASE_SITES.forEach((site, k) => {
+    const o = F.addOutpost(y, OUTPOST_CASE_LANDS[k]?.land ?? F.LAND, site);
+    const [x, z] = xyOf(o, -4, 2);
+    sent(y, { do: "build", kind: "crate", x, y: z, dir: 0, site });
+    sent(y, { do: "build", kind: "belt", x: x + 1, y: z, dir: 0, site });
+  });
+  const [site] = CASE_SITES;
+  sent(y, { do: "saveYard", slot: 2, site });
+  const [x, z] = xyOf(F.yardAt(y, site) ?? y, -6, 3);
+  sent(y, { do: "build", kind: "belt", x, y: z, dir: 0, site });
+  sent(y, { do: "remove", x, y: z, site });
+  return y;
+}
+
 // ---------- every part of a piece's bytes ----------
 
 /** A part of a piece's bytes: its bit (`cells.ts`), the kind it is set on, and how it is set. */
@@ -566,6 +602,7 @@ export function cases(seen: Seen): void {
   watch(seen, fullV18(), "full");
   watch(seen, fullV19(), "full");
   watch(seen, fullV20(), "full");
+  watch(seen, fullV21(), "full");
   for (const part of PART_CASES) {
     const { y, read } = partYard(part);
     watch(seen, y, `part-${part.name}`, read);

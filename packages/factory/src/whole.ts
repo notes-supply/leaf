@@ -112,6 +112,8 @@ export function saveYard(y: Yard, slot: number): string | null {
     (pieces.length === 0 ? "There is nothing here to save" : null) ??
     pieces.map((p) => pieceRefusal(y.open, p)).find((r) => r !== null) ??
     null;
-  if (why === null) y.blueprints[slot] = { pieces: packPieces(pieces), whole: true };
+  // A plan of an outpost names it: its tiles are its land's (`outposts.ts`).
+  if (why === null)
+    y.blueprints[slot] = { pieces: packPieces(pieces), whole: true, ...(y.site === null ? {} : { site: y.site }) };
   return why;
 }

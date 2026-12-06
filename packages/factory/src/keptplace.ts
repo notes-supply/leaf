@@ -1,0 +1,248 @@
+/**
+ * A yard's place as kept, and read back: what stands on it (`cells`), the plots it owns, the redwoods
+ * it felled, its clearing and its smog, on the land it names (`codec.ts` keeps the rest, the
+ * player's). A home's place is kept in the yard's own record; each outpost's in a record of its own,
+ * by its site, among the home's (`outposts`, version 21: `OUTPOSTS` in `codec.ts`), and put back on
+ * its own land, every piece built again through the rules as a home's are, before the player's
+ * history is read (`docs/COUNTRY.md` 10).
+ */
+import { build, isDir, refusal } from "./build.ts";
+import { fromBase64, toBase64 } from "./bytes.ts";
+import { keptOnto, type KeptPiece, keptPieces, packKept, unpackCells } from "./cells.ts";
+import { clearRefusal, isStart } from "./clearing.ts";
+import { tally, untally } from "./counted.ts";
+import { isLandId, type KeptLand, keptLandOf, keptOn, type Lands, piecesOn, tileOn } from "./keptland.ts";
+import { type Land, plotName, plotNamed } from "./land.ts";
+import { keptNames, knownHere, regraded } from "./named.ts";
+import { emptyPlace, emptyYard } from "./newyard.ts";
+import { outpostOf } from "./outposts.ts";
+import { keptSmog, smogOnto } from "./smog.ts";
+import { ALL_ITEMS, type Goal, highest, HOLDS, isKind, MILLI, NONE, price, REGRADED, SPANS } from "./tables.ts";
+import { counts, reserve, type Yard } from "./yard.ts";
+
+type Rec = Record<string, unknown>;
+const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
+const whole = (v: unknown, most: number): number | null =>
+  typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= most ? v : null;
+
+/** The most outposts a kept state is read with: more than any player may take. */
+const OUTPOSTS_MOST = 16;
+/** The highest site number an outpost is kept under. */
+const SITE_MOST = 0xffffffff;
+
+/** The plot being cleared, its name, what it asks for and what it has been given; the plots cleared, by name; and how many clearings were begun: nothing for a yard that has begun none. */
+export function keptClearing(y: Yard): {
+  clearing?: { plot: string; start: string; want: Record<string, number>; filled: Record<string, number> };
+  cleared?: string[];
+  begun?: number;
+} {
+  const c = y.clearing;
+  return {
+    ...(c
+      ? { clearing: { plot: plotName(y.land, c.plot), start: c.start, want: tally(c.want), filled: tally(c.filled) } }
+      : {}),
+    ...(y.cleared.length > 0 ? { cleared: y.cleared.map((p) => plotName(y.land, p)) } : {}),
+    ...(y.begun > 0 ? { begun: y.begun } : {}),
+  };
+}
+
+/** The first tile of each redwood the yard has felled, in the land's order. */
+export const felledTiles = (y: Yard): number[] =>
+  y.land.trees.flatMap((tiles, t) => (y.felled[t] === 1 && tiles[0] !== undefined ? [tiles[0]] : []));
+
+/** What a kept piece was paid for at the grade it was kept at, in thousandths of a Coin, at today's prices: one to hand was paid nothing. */
+const paidFor = (o: KeptPiece): number =>
+  o.free === true || !isKind(o.kind) ? 0 : price(o.kind, Math.max(1, o.grade ?? 1), o.span ?? 0) * MILLI;
+
+/**
+ * Stands each kept piece again through the rules, as play would build it, and gives it the parts it
+ * was kept with: everything but the far mouths of tunnels, which come with their near mouths. A
+ * splitter, joiner or sorter kept with no grade by a version that gave them none (`ungraded`) stands
+ * at the highest grade the yard may build of its kind. One that cannot stand at the grade it was kept
+ * at stands at the highest the yard may build, if it can there. Gives back what is owed for the rest,
+ * in thousandths of a Coin: the difference for each piece stood at a lower grade, and for each that
+ * could not stand at all, today's price at the grade it was kept at (but for one of the pieces to
+ * hand, which goes back to hand).
+ */
+export function stand(
+  y: Yard,
+  pieces: readonly KeptPiece[],
+  studied: Goal | undefined,
+  ungraded: boolean,
+  preTransport: boolean,
+): number {
+  const kept: [number, KeptPiece][] = [];
+  const far: KeptPiece[] = [];
+  let owed = 0;
+  const tiles = y.land.w * y.land.h;
+  for (const o of pieces) {
+    const i = whole(o.tile, tiles - 1);
+    // The far end of a piece that runs under tiles (a tunnel's far mouth) stands with its way in.
+    if (i !== null && isFarMouth(o)) far.push(o);
+    else {
+      const stood = i === null ? null : standOne(y, i, o, ungraded, preTransport);
+      if (i === null || stood === null) owed += paidFor(o);
+      else {
+        kept.push([i, o]);
+        owed += stood;
+      }
+    }
+  }
+  for (const o of far) {
+    const i = whole(o.tile, tiles - 1);
+    if (i !== null && standsWithItsWayIn(y, i, o)) kept.push([i, o]);
+  }
+  for (const [i, o] of kept) keptOnto(y, i, o, studied);
+  return owed;
+}
+
+/** Whether a kept piece is the far mouth of a piece that runs under tiles, of a real kind and way. */
+const isFarMouth = (o: KeptPiece): boolean =>
+  isKind(o.kind) && isDir(o.dir) && SPANS[o.kind] === 1 && (o.span ?? 0) < 0;
+
+/** Whether a far mouth kept on tile `i` stood there with its way in: of its kind, span and way. */
+const standsWithItsWayIn = (y: Yard, i: number, o: KeptPiece): boolean =>
+  y.kind[i] === o.kind && (y.span[i] ?? 0) < 0 && y.span[i] === o.span && y.dir[i] === o.dir;
+
+/**
+ * Stands one kept piece on its tile `i` (not a tunnel's far mouth), at the grade it was kept at or
+ * else the highest the yard may build: what is owed for it then (the difference for a lower grade, in
+ * thousandths of a Coin), or null for one that cannot stand at all.
+ */
+function standOne(y: Yard, i: number, o: KeptPiece, ungraded: boolean, preTransport: boolean): number | null {
+  const { kind: k, dir: d } = o;
+  if (!isKind(k) || !isDir(d)) return null;
+  const span = o.span ?? 0;
+  const x = i % y.land.w;
+  const z = (i - x) / y.land.w;
+  const kept = regraded(k, o.grade, ungraded, preTransport, REGRADED, () => highest(y.open, k));
+  const parts = (grade: number) => (SPANS[k] === 1 ? { span, grade } : { grade });
+  const may = (grade: number): boolean => y.kind[i] === NONE && refusal(y, k, x, z, Infinity, d, parts(grade)) === null;
+  const top = Math.min(kept, Math.max(1, highest(y.open, k)));
+  const grade = may(kept) ? kept : top < kept && may(top) ? top : null;
+  if (grade === null) return null;
+  // Only a piece kept as one the yard had to hand takes the place of one: the rest were paid for.
+  const spare = y.spare[k] ?? 0;
+  if (o.free !== true) y.spare[k] = 0;
+  const did = build(y, k, x, z, d, Infinity, parts(grade));
+  if (o.free !== true) y.spare[k] = spare;
+  if (!did.ok) return null;
+  // Stood lower than it was kept at: the difference, as today's prices have it.
+  return grade < kept && o.free !== true ? (price(k, kept, span) - price(k, grade, span)) * MILLI : 0;
+}
+
+/** Puts back what a yard did to its land, once its plots are back: the redwoods it felled, its clearing, and its smog. */
+export function landOnto(y: Yard, raw: Rec, on: KeptLand): void {
+  felledOnto(y, raw.felled, on);
+  clearedOnto(y, raw.cleared);
+  y.begun = whole(raw.begun, 1e9) ?? 0;
+  y.clearing = isRec(raw.clearing) ? clearingOf(y, raw.clearing) : null;
+  smogOnto(y, raw.smog);
+}
+
+/** Puts back the plots cleared, each the land has with a clearing, once; anything else kept is let go. */
+function clearedOnto(y: Yard, cleared: unknown): void {
+  for (const name of Array.isArray(cleared) ? cleared.slice(0, y.land.plots.length) : []) {
+    const p = plotNamed(y.land, name);
+    if (p !== null && y.land.plots[p]?.clearing && !y.cleared.includes(p)) y.cleared.push(p);
+  }
+}
+
+/**
+ * The plot being cleared, put back once the count of clearings begun is back, if it could be taken
+ * on now: by its name (`isStart`), asking for what it asked for when it began (something), and with
+ * what it was given, no more than it wants; else nothing.
+ */
+function clearingOf(y: Yard, kept: Record<string, unknown>): Yard["clearing"] {
+  const p = plotNamed(y.land, kept.plot);
+  const start = isStart(kept.start) ? kept.start : null;
+  const want = untally(kept.want, 1e6);
+  if (p === null || start === null || clearRefusal(y, p) !== null || !want.some((k) => k > 0)) return null;
+  const given = untally(kept.filled, 1e6);
+  const filled = counts();
+  for (const k of ALL_ITEMS) filled[k] = Math.min(given[k] ?? 0, want[k] ?? 0);
+  return { plot: p, start, want, filled };
+}
+
+/**
+ * Fells each redwood kept as felled, by a tile of it on the land the yard was kept on (`on`), on a
+ * plot the yard owns; anything else kept is let go. No more are read than the land has redwoods, as many as a yard ever keeps.
+ */
+function felledOnto(y: Yard, kept: unknown, on: KeptLand): void {
+  const { land } = y;
+  for (const v of Array.isArray(kept) ? kept.slice(0, land.trees.length) : []) {
+    const i = tileOn(on, land, whole(v, on.w * on.h - 1) ?? -1);
+    const t = land.tree[i] ?? -1;
+    const plot = land.plots[land.plot[i] ?? NONE];
+    if (t >= 0 && plot && y.plots.includes(plot.plot)) y.felled[t] = 1;
+  }
+}
+
+/** An empty yard with as many holders' rows as the kept pieces hold things, and tunnel rows as they go in under the ground. */
+export function roomFor(land: Land, pieces: readonly KeptPiece[]): Yard {
+  const y = emptyYard(land);
+  reserve(y, pieces.filter((o) => HOLDS[o.kind] === 1).length, pieces.filter((o) => (o.span ?? 0) > 0).length);
+  return y;
+}
+
+// ---------- outposts ----------
+
+/** A home's outposts as kept, each its place by its site, in the order taken: nothing for a home with none. */
+export function keptOutposts(y: Yard): { outposts?: Rec[] } {
+  if (y.outposts.length === 0) return {};
+  return {
+    outposts: y.outposts.map((o) => ({
+      site: o.site,
+      land: o.land.id ?? keptLandOf(o.land),
+      charge: o.charge,
+      plots: o.plots.map((p) => plotName(o.land, p)),
+      ...(o.felled.includes(1) ? { felled: felledTiles(o) } : {}),
+      ...keptClearing(o),
+      ...keptSmog(o),
+      cells: toBase64(packKept(keptPieces(o))),
+    })),
+  };
+}
+
+/**
+ * Puts back a home's outposts as kept (`keptOutposts`), each on its land from `lands` by its id, its
+ * pieces stood through the rules and what cannot stand paid back into the player's till, as a home's
+ * are; `studied` is the research being studied, for a Study's work. Nothing for a home kept with
+ * none. Says false for any that cannot be read (a land not given, pieces that are not pieces, two of
+ * one site, or anything this Leaf does not know): the state is then not read at all.
+ */
+export function outpostsOnto(home: Yard, kept: unknown, lands: Lands, studied: Goal | undefined): boolean {
+  if (kept === undefined) return true;
+  if (!Array.isArray(kept) || kept.length > OUTPOSTS_MOST) return false;
+  for (const o of kept) {
+    const read = isRec(o) ? outpostRead(home, o, lands) : null;
+    if (read === null) return false;
+    const { site, land, on, pieces } = read;
+    const outpost = outpostOf(home, { ...emptyPlace(land), site });
+    reserve(outpost, pieces.filter((p) => HOLDS[p.kind] === 1).length, pieces.filter((p) => (p.span ?? 0) > 0).length);
+    outpost.charge = whole(o.charge, 1e9) ?? 0;
+    for (const name of Array.isArray(o.plots) ? o.plots : []) {
+      const p = plotNamed(land, name);
+      if (p !== null && !outpost.plots.includes(p)) outpost.plots.push(p);
+    }
+    landOnto(outpost, o, on);
+    home.till += stand(outpost, piecesOn(on, land, pieces), studied, false, false);
+  }
+  return true;
+}
+
+/** An outpost as kept, read: its site, its land from `lands`, the land it was kept on and its pieces; null for one that cannot be read, or of a site the home has. */
+function outpostRead(
+  home: Yard,
+  o: Rec,
+  lands: Lands,
+): { site: number; land: Land; on: KeptLand; pieces: KeptPiece[] } | null {
+  const site = whole(o.site, SITE_MOST);
+  const land = isLandId(o.land) ? lands.get(o.land) : undefined;
+  if (site === null || !land || typeof o.cells !== "string" || home.outposts.some((p) => p.site === site)) return null;
+  const on = keptOn(o, land);
+  const bytes = fromBase64(o.cells);
+  const pieces = on && bytes ? unpackCells(bytes, on.w * on.h) : null;
+  if (!on || !Array.isArray(pieces) || !knownHere(keptNames(o, pieces, [], on.w * on.h), land)) return null;
+  return { site, land, on, pieces };
+}

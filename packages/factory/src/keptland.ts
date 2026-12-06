@@ -102,3 +102,9 @@ export const fromCorner = (land: Land, x: number, y: number): number =>
 
 /** A tile, by its number, as the check mixes it in (`fromCorner`). */
 export const tileFromCorner = (land: Land, i: number): number => fromCorner(land, i % land.w, Math.floor(i / land.w));
+
+/** Lands a yard may be read on, by the id of the land record each was read from (`landFromRecord`). */
+export type Lands = ReadonlyMap<string, Land>;
+
+/** What a land record's id is: a SHA-256, in hex. */
+export const isLandId = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);

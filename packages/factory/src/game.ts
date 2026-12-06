@@ -15,23 +15,26 @@ import { after, before, isId } from "./history.ts";
 import type { KeptOrder } from "./keptboard.ts";
 import { LAND, type Land } from "./land.ts";
 import { landFromRecord } from "./landrecord.ts";
+import { emptyYard } from "./newyard.ts";
 import { fillBoard, ORDER_TOLD, ORDER_WAITS } from "./orders.ts";
+import { yardAt } from "./outposts.ts";
 import { shortOf, writeCommand } from "./page.ts";
 import { capstonesMade, postcard } from "./postcard.ts";
 import { unnamed } from "./printname.ts";
 import { GOALS, isNode, locked, MILLI } from "./tables.ts";
 import { step } from "./tick.ts";
-import { drain, emptyYard, type News, type Standing, type Yard } from "./yard.ts";
+import { drain, type News, type Standing, type Yard } from "./yard.ts";
 
 /** How far behind Leaf's clock `advance` leaves a yard, in ticks; and how far ahead a command may be done. */
 export const LEAD = 30;
 
 /**
- * A command: what the player did, the tick the page's copy stood at when they did it, and its id: the
+ * A command: what the player did, the tick the page's copy stood at when they did it, its id (the
  * page's, unique among the player's commands to the Works, which Leaf answers it by and what Undo
- * would undo is named by (`history.ts`). One of the tests' may have none.
+ * would undo is named by: `history.ts`; one of the tests' may have none), and the yard it is done in,
+ * by its site's number: none for the home (`outposts.ts`).
  */
-export type Command = Act & { readonly tick: number; readonly id?: string };
+export type Command = Act & { readonly tick: number; readonly id?: string; readonly site?: number };
 
 /** What the page is given: the yard as kept, without its seed, with its letter, and Leaf's tick now. */
 export interface View {
@@ -155,7 +158,10 @@ export function act(y: Yard, a: Act, coins: number, id = ""): Did {
  */
 export function play(y: Yard, c: Command, purse = Infinity): Done<Yard, News> | Turned {
   stepTo(y, c.tick);
-  const did = act(y, c, purse + Math.floor(y.till / MILLI), c.id ?? "");
+  // An Undo is done in the yard its entry was made in; anything else in the yard it names.
+  const at = yardAt(y, c.do === "undo" ? y.history.at(-1)?.site : c.site);
+  if (at === null) return { refused: COMMANDS[c.do].refused ?? LOCKED, why: "There is no such yard" };
+  const did = act(at, c, purse + Math.floor(y.till / MILLI), c.id ?? "");
   if ("refused" in did) return did;
   y.seen = here(y);
   y.rev++;
@@ -172,9 +178,20 @@ const whole = (v: unknown, most: number): v is number =>
 export function readCommand(v: unknown): Command | null {
   if (!isRecord(v) || !whole(v.tick, 1e12)) return null;
   if (v.id !== undefined && !isId(v.id)) return null;
+  if (v.site !== undefined && !whole(v.site, SITE_MOST)) return null;
   const rest = readAct(v);
-  return rest && { ...rest, tick: v.tick, ...(v.id === undefined ? {} : { id: v.id }) };
+  return (
+    rest && {
+      ...rest,
+      tick: v.tick,
+      ...(v.id === undefined ? {} : { id: v.id }),
+      ...(v.site === undefined ? {} : { site: v.site }),
+    }
+  );
 }
+
+/** The highest site number a command may name: as many as the plan's ids can be. */
+const SITE_MOST = 0xffffffff;
 
 /** The yard as a page is given it at `now`: a visitor's (`names` false) with each blueprint called by its place. */
 const view = (y: Yard, now: number, names = true): View => ({
@@ -203,7 +220,13 @@ export const FACTORY: Game<Yard, Command, View, News, Short, Land> = {
   still: (y) => view(y, y.at, false),
   // The command as the owner's page wrote it, at the tick it was done at: the yard's, after it; with
   // no name for a blueprint, as the yard a visitor is given has none.
-  echo: (y, c) => writeCommand({ ...unnamed(c), tick: y.tick, ...(c.id === undefined ? {} : { id: c.id }) }),
+  echo: (y, c) =>
+    writeCommand({
+      ...unnamed(c),
+      tick: y.tick,
+      ...(c.id === undefined ? {} : { id: c.id }),
+      ...(c.site === undefined ? {} : { site: c.site }),
+    }),
   // A yard on a land of its own names that land's record (`landsNamed`); Leaf reads each record once
   // (`landFromRecord`) and keeps it, and hands it to `decode` by its id.
   needs: (text) => landsNamed(text),

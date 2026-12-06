@@ -265,6 +265,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
       const print = y.blueprints[a.slot];
       // A plan of the whole yard goes back where it was taken, however it is aimed, and makes the yard its layout.
       if (print?.whole) {
+        if ((print.site ?? null) !== y.site) return no("That plan is of another of your yards");
         const did = placeYard(y, print, coins);
         return did.ok ? done(priced(y, did.cost, REASON.build, REASON.remove)) : no(did.why);
       }

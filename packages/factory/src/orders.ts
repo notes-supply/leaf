@@ -26,6 +26,7 @@ import { NODES, QUEUE } from "./content/nodes.ts";
 import { LINE } from "./content/research.ts";
 import { TIERS } from "./content/tiers.ts";
 import { LAND, type Land } from "./land.ts";
+import { yardsOf } from "./outposts.ts";
 import {
   ALL_GOALS,
   ALL_ITEMS,
@@ -321,13 +322,22 @@ function rehang(y: Yard, slot: number): void {
  * and whatever its machines make of that. A thing grown from itself (star crystal) is made only where
  * the yard owns a tile of it: a grower needs some to begin, so its growing (`isGrown`) adds nothing here.
  */
-export function makeableOn(land: Land, open: Open, plots: readonly Plot[]): Item[] {
+export const makeableOn = (land: Land, open: Open, plots: readonly Plot[]): Item[] =>
+  makeableIn(open, [{ land, plots }]);
+
+/** What can be made from what lies in the plots owned of several yards' lands (a player's home and outposts), as `makeableOn` from one. */
+export function makeableIn(
+  open: Open,
+  places: readonly { readonly land: Land; readonly plots: readonly Plot[] }[],
+): Item[] {
   const can = new Uint8Array(ITEM_COUNT);
-  const owned = land.plots.map((p) => plots.includes(p.plot));
-  const { deposit, plot } = land;
-  for (let i = 0; i < deposit.length; i++) {
-    const raw = deposit[i] ?? NONE;
-    if (raw !== NONE && owned[plot[i] ?? NONE] === true) can[raw] = 1;
+  for (const { land, plots } of places) {
+    const owned = land.plots.map((p) => plots.includes(p.plot));
+    const { deposit, plot } = land;
+    for (let i = 0; i < deposit.length; i++) {
+      const raw = deposit[i] ?? NONE;
+      if (raw !== NONE && owned[plot[i] ?? NONE] === true) can[raw] = 1;
+    }
   }
   // Then each thing a recipe it may make makes from what it can, its own thing or beside it, till none is new.
   const may = (r: Recipe): boolean =>
@@ -342,8 +352,8 @@ export function makeableOn(land: Land, open: Open, plots: readonly Plot[]): Item
   }
   return ALL_ITEMS.filter((k) => can[k] === 1);
 }
-/** Everything the yard could make as it stands. */
-export const makeable = (y: Yard): Item[] => makeableOn(y.land, y.open, y.plots);
+/** Everything the player could make as their yards stand: the home's and every outpost's (`outposts.ts`). */
+export const makeable = (y: Yard): Item[] => makeableIn(y.open, yardsOf(y));
 
 /** What the board may ask for: things the yard could make that the nodes done or in hand have given it a reason to make, that the town buys, and that it asks for (not a rocket). */
 export function askable(y: Yard): Item[] {

@@ -59,10 +59,11 @@ export type KeptPrint = readonly {
   readonly grade?: number;
 }[];
 
-/** A blueprint as kept: its pieces before they are vouched for, and whether it is a plan of the whole yard. */
+/** A blueprint as kept: its pieces before they are vouched for, whether it is a plan of the whole yard, and of which outpost. */
 export interface KeptBlueprint {
   readonly pieces: KeptPrint | null;
   readonly whole: boolean;
+  readonly site?: number;
 }
 
 /** A kept blueprint's pieces read back from their bytes (`wide`: x and y two bytes each), or null for bytes that are not pieces. */
@@ -104,17 +105,27 @@ const widePast = (pieces: Uint16Array): boolean => piecesOf(pieces).some((p) => 
 /**
  * A blueprint as a yard keeps it: its pieces in base64; a plan of the whole yard as `{ whole }`, and
  * where a piece of it stands past the 256th column or row, `{ whole, wide: true }` with every x and y
- * in two bytes. A plan any Leaf before could keep is kept as it kept it.
+ * in two bytes; a plan of an outpost with its `site`. A plan any Leaf before could keep is kept as it kept it.
  */
-export function keptPrint(b: Print): string | { readonly whole: string; readonly wide?: true } {
+export function keptPrint(b: Print): string | { readonly whole: string; readonly wide?: true; readonly site?: number } {
   if (!b.whole) return toBase64(packPrint(b.pieces));
   const wide = widePast(b.pieces);
-  return { whole: toBase64(packPrint(b.pieces, wide)), ...(wide ? { wide: true as const } : {}) };
+  return {
+    whole: toBase64(packPrint(b.pieces, wide)),
+    ...(wide ? { wide: true as const } : {}),
+    ...(b.site === undefined ? {} : { site: b.site }),
+  };
 }
 /** A blueprint as kept read back (`keptPrint`): a plan of the whole yard is `{ whole }` or `{ whole, wide }`, any other its text alone. */
 export function keptBlueprint(v: unknown): KeptBlueprint {
   const all = isRec(v) && typeof v.whole === "string";
   const text = all ? v.whole : v;
   const wide = all && v.wide === true;
-  return { pieces: typeof text === "string" ? unpackPrint(fromBase64(text), wide) : null, whole: all };
+  // A plan of an outpost's names its site (`OUTPOSTS`).
+  const site = all && typeof v.site === "number" && Number.isInteger(v.site) && v.site >= 0 ? v.site : undefined;
+  return {
+    pieces: typeof text === "string" ? unpackPrint(fromBase64(text), wide) : null,
+    whole: all,
+    ...(site === undefined ? {} : { site }),
+  };
 }

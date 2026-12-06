@@ -234,7 +234,7 @@ describe("allocation", () => {
     ])
       expect(check.reached).toContain(f);
     // And the loop over the tiles, read on its own: nothing in it makes anything, for any tile.
-    const tiles = loopIn("check.ts", "check", "kind.length");
+    const tiles = loopIn("check.ts", "mixPieces", "kind.length");
     expect([tiles.includes("pieceWord"), makes(tiles)]).toEqual([true, []]);
     // What the rest makes, once a call: its hash's closures, its loops over the goals, the orders, the
     // blueprints and what Undo would undo. Anything more, a per-tile array among it, is new here.

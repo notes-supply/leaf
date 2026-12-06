@@ -27,6 +27,7 @@ import { fromCorner, tileFromCorner } from "./keptland.ts";
 import type { Land } from "./land.ts";
 import { mixLaunches } from "./launches.ts";
 import { counting } from "./orders.ts";
+import { yardAt } from "./outposts.ts";
 import { waysOn } from "./pieces.ts";
 import { BLUEPRINTS_BEFORE, ITEM_COUNT, NODE_COUNT, NONE, SPAN_MOST } from "./tables.ts";
 import { type Counts, holderOf, type Holders, PIECE_PARTS, tunnelOf, type Tunnels, type Yard } from "./yard.ts";
@@ -107,14 +108,23 @@ function mixKept(y: Yard, mix: (v: number) => void): void {
     if (b === null) mix(-1);
     else if (b.whole) {
       mix(-2);
-      mixPlan(y.land, b.pieces, mix);
+      // A plan of an outpost's says which first, and its tiles are of that outpost's land.
+      if (b.site !== undefined) mixNum(mix, b.site);
+      mixPlan(yardAt(y, b.site)?.land ?? y.land, b.pieces, mix);
     } else {
       mix(-3);
       mixBytes(b.pieces, mix);
     }
   }
   mix(y.history.length);
-  for (const { bytes } of y.history) mixBytes(bytes, mix);
+  for (const { bytes, site } of y.history) {
+    // An outpost's entry says whose it is first; the home's are as they always were.
+    if (site !== null) {
+      mix(-4);
+      mixNum(mix, site);
+    }
+    mixBytes(bytes, mix);
+  }
 }
 
 /** Mixes in some text: how long it is, then each of its characters. */
@@ -265,6 +275,23 @@ export function check(y: Yard): number {
   mixKept(y, mix);
   mixTally(mix, y.depot);
   mixBoard(y, mix);
+  mixPieces(y, mix);
+  // Each outpost after its home, in the order taken, by its site: its own power put by, land, smog and pieces (`outposts.ts`).
+  for (let k = 0; k < y.outposts.length; k++) {
+    const o = y.outposts[k];
+    if (!o) continue;
+    mix(-5);
+    mixNum(mix, o.site ?? 0);
+    mix(o.charge);
+    mixLand(o, mix);
+    mixSmog(o, mix);
+    mixPieces(o, mix);
+  }
+  return h >>> 0;
+}
+
+/** Mixes in every piece of a yard: where it stands from the yard plot's corner, how, and what it holds or carries under the ground. */
+function mixPieces(y: Yard, mix: (v: number) => void): void {
   const { kind, holders: hs, tunnels: ts } = y;
   for (let i = 0; i < kind.length; i++) {
     const k = kind[i] ?? NONE;
@@ -281,7 +308,6 @@ export function check(y: Yard): number {
     const r = holderOf(y, i);
     if (r >= 0) mixHolder(hs, r, mix);
   }
-  return h >>> 0;
 }
 
 /**

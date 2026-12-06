@@ -6,7 +6,8 @@
  * its work (a gatherer gathers, a machine makes, a Study studies). Handing on: every tile hands on
  * what it has finished with, each after the tile it hands to (`wire.ts`), so a full belt moves as one.
  * Then smog is counted every `SMOG.every` ticks, and on the beat, every 200 ticks in a yard that knows
- * the charger, every charged cell loses a bar (`beat.ts`).
+ * the charger, every charged cell loses a bar (`beat.ts`). A player with outposts has each of their
+ * yards do all of that in turn, on one clock (`step`).
  * Each step of a piece is its kind's (`kinds/`): this runs down the plumbing's lists and asks each
  * piece's kind for its step, and names no kind.
  *
@@ -60,11 +61,27 @@ import { holderOf, take, type Wire, type Yard } from "./yard.ts";
 const WORK = RULES.map((r) => r.work);
 const HANDS = RULES.map((r) => r.hands);
 
-/** Moves the whole yard on by one tick. */
+/**
+ * Moves the player's state on by one tick: the clock, then the home, then each outpost in the order
+ * it was taken (`outposts.ts`), each its own power, work and handing on, so a state of several yards
+ * is the same whoever runs it. A state of one yard runs as it always has. Given the home.
+ */
 export function step(y: Yard): void {
   const wire = y.wire ?? rewire(y);
   const waiting = waitingOf(y, wire);
   y.tick++;
+  run(y, wire, waiting);
+  const { outposts } = y;
+  for (let k = 0; k < outposts.length; k++) {
+    const o = outposts[k];
+    if (!o) continue;
+    const ours = o.wire ?? rewire(o);
+    run(o, ours, waitingOf(o, ours));
+  }
+}
+
+/** One yard's part of a tick, at the tick its clock now says. */
+function run(y: Yard, wire: Wire, waiting: Uint8Array): void {
   const works = power(y, wire, waiting);
   if (works) working(y, wire);
   handOn(y, wire, waiting);
