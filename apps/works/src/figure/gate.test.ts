@@ -5,7 +5,18 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { blocked, create, NONE, type Place, type Solid, unsound, type Yard, yardSolid } from "@sequoia-leaf/factory";
+import {
+  blocked,
+  build,
+  create,
+  kind,
+  NONE,
+  type Place,
+  type Solid,
+  unsound,
+  type Yard,
+  yardSolid,
+} from "@sequoia-leaf/factory";
 
 import { testCountry } from "../../test/country.ts";
 import { fromCountry, runAt } from "../origin.ts";
@@ -258,6 +269,38 @@ describe("a yard on its site, walked", () => {
     } finally {
       outHooks.short = was;
     }
+  });
+
+  test("a neighbour's yard held still beside yours is solid as your own: its pieces to you, its fence and inside to the trap", () => {
+    const y = yard();
+    const them = create({ seed: 5, tier: 4 });
+    const [dx, dy] = them.land.depot;
+    expect(build(them, kind("crate"), dx + 3, dy + 3, 0, Number.POSITIVE_INFINITY).ok).toBe(true);
+    // Their land's corner lies just east of yours on the page.
+    const at = { x: y.land.w * 16, y: 0 };
+    const s = siteSolids(
+      () => y,
+      OPEN,
+      () => [{ yard: them, at }],
+    );
+    const page = (tx: number, ty: number, fx = 8, fy = 8): Place => ({
+      x: at.x + tx * 16 + fx,
+      y: at.y + ty * 16 + fy,
+    });
+    const crate = page(dx + 3, dy + 3);
+    const clear = page(dx + 5, dy + 3);
+    expect([s.you.at(crate.x, crate.y), s.you.at(clear.x, clear.y)]).toEqual(["in-the-way", null]);
+    expect(s.trap.at(clear.x, clear.y)).toBe(INSIDE);
+    // Along their fence, on the land they do not own, the trap meets it; a person crosses.
+    const g = gateOf(
+      them.land,
+      them.land.plots.map((p) => them.plots.includes(p.plot)),
+    );
+    const sill = { x: at.x + g.x, y: at.y + g.y + 1 };
+    expect([s.trap.at(sill.x, sill.y), s.you.at(sill.x, sill.y)]).toEqual([FENCE, null]);
+    // Off their land, the country's (nothing, here); and your own yard is as it was.
+    expect(s.trap.at(at.x + them.land.w * 16 + 40, 40)).toBeNull();
+    expect(s.inside({ x: crate.x, y: crate.y })).toBe(false);
   });
 
   test("the yard's land it does not own is wild land, walked; off its plots, the country's solid holds", () => {
