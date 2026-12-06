@@ -1,26 +1,41 @@
 # The country, as rules
 
 What joins the seeded land (`@sequoia-leaf/land`) to the Works (`@sequoia-leaf/factory`):
-`docs/COUNTRY.md`, section 4. A rules package: it imports the land (and, later, the factory),
-nothing of the kit or an app, and reads no DOM. For now it holds only what Leaf and the page must
-agree on about the country's plan. Site lands (`siteLand`, section 6) come here next.
+`docs/COUNTRY.md`, section 4. A rules package: it imports the land, the factory and Leaf's hashes,
+nothing of the kit or an app, and reads no DOM. It holds what Leaf and the page must agree on about
+the country's plan, and a site's land (`siteLand`, section 6).
 
 ## What to read for which work
 
-| To work on                                                      | Read                                          |
-| --------------------------------------------------------------- | --------------------------------------------- |
-| the seed, the game the land is made under, which towns are open | `src/plan.ts`                                 |
-| the name of every part of the plan, where a page fetches a part | `src/plan.ts` (`PARTS`, `isPart`, `partPath`) |
-| how Leaf works the parts out, keeps them and serves them        | `apps/api/src/country/` (its module headers)  |
-| how the page fetches them and opens the region                  | `apps/works/src/country.ts`                   |
-| the parts themselves, as bytes                                  | `packages/land/README.md`, "The plan's parts" |
+| To work on                                                           | Read                                           |
+| -------------------------------------------------------------------- | ---------------------------------------------- |
+| the seed, the game the land is made under, which towns are open      | `src/plan.ts`                                  |
+| the name of every part of the plan, where a page fetches a part      | `src/plan.ts` (`PARTS`, `isPart`, `partPath`)  |
+| how Leaf works the parts out, keeps them and serves them             | `apps/api/src/country/` (its module headers)   |
+| how the page fetches them and opens the region                       | `apps/works/src/country.ts`                    |
+| the parts themselves, as bytes                                       | `packages/land/README.md`, "The plan's parts"  |
+| a site's land, whole: what it is made of and in what order           | `src/site.ts`, then the rest below             |
+| what a land is made under: the home rule, its version, what may vary | `src/rule.ts`                                  |
+| what of the seed's land a site's land is made from                   | `src/ground.ts`                                |
+| the guild land at a home's heart; whether a site holds a yard        | `src/stamp.ts`; the stream run on, `stream.ts` |
+| how natural plots are grown, joined and halved                       | `src/grow.ts`                                  |
+| their rings, prices, steps and clearings                             | `src/rings.ts`                                 |
+| what lies in them: deposits, drifts, redwoods                        | `src/deposits.ts`                              |
+| their names and lines of why                                         | `src/names.ts`                                 |
+| what every land must be, as checks                                   | `test/checks.ts`                               |
+| the sheet of sites a rule is judged by                               | `tools/sites.ts`, `tools/draw.ts`              |
 
 ## Commands
 
 ```sh
-bun test       # the names, in `bun run verify`
-bun run pins   # that the seed's base has `TOWNS` towns (bakes the base into .cache/plans: about a minute)
+bun test                                       # the names, and site lands on sites drawn by hand: in `bun run verify`
+bun run pins                                   # the seed's base, every home site of three towns, the stamp (about 4 minutes)
+bun run sites -- --into <folder outside the repository>   # the sheet: twenty sites of the capital and their texts
 ```
+
+The pins keep the seed's base and the towns' parts in the repository's `.cache/plans` (worked out where
+they are not yet: the base about a minute, a town some seconds). CI runs them in the land's workflow
+(`.github/workflows/land.yml`) when this package changes.
 
 ## The plan
 
@@ -35,3 +50,57 @@ bun run pins   # that the seed's base has `TOWNS` towns (bakes the base into .ca
 - **The parts** (`PARTS`), 301 of them: `waters`, `base`, `map-region`, `map-town`, `town-0` to
   `town-40`, and `stretch-<i>-<j>` for `i` and `j` from 0 to 15. Leaf serves each at
   `/plan/<mark>/<seed>/<part>` (`partPath`).
+
+## A site's land
+
+`siteLand(region, site, rule)` gives the parts the factory makes a land from (`LandParts`; `landOf`
+takes them), for a home site of a plan whose town part is added. It is pure: the same site and rule
+give the same parts byte for byte, and the rule's version salts every choice made by chance, so a new
+version is a new land. A land is made once, when its site is taken, and kept. `holds(region, site,
+reached)` says whether a site holds a yard that has reached those plots; `landParts(ground, rule)`
+is the same work on a site's ground read already (`siteGround`), as the tests draw it by hand.
+
+In order (`src/site.ts`):
+
+1. **The box** is the site's. The seed's water in it outside the outline stays water and shallows are
+   forded (a waterwheel may stand on a bank); every other tile outside the outline is on no plot and
+   holds nothing. The plan's outline holds no water, shallows, rock face or road.
+2. **The stamp** (`stamp.ts`) is the guild land out to the furthest ring among the plots the yard has
+   reached (owns, has cleared or is clearing), the homestead at least. Each plot of it that is laid
+   lies whole inside the outline with 4 tiles of it clear all round; the homestead and the reached
+   plots must, and any other plot that does not is left out. Of the places where it may lie, it lies
+   where the most of its plots stay, and of those where the depot is nearest the gate, never turned.
+   It is laid tile for tile, its plots first on the land in the guild land's order. So the stamp never
+   lies on the seed's water or a road; where the guild land's stream leaves it, the stream runs on two
+   tiles wide with fords, and ends in a pool short of the outline (`stream.ts`).
+3. **Natural plots** (`grow.ts`): the rest of the outline in plots of about 400 tiles, grown from
+   starts on a grid about 20 tiles apart (set off and shaken by the site's own chance), a step to any
+   of the eight tiles round costing alike, so on even ground plots meet along straight lines across
+   and down, as fields do; a step onto other ground (wood, water) or up or down a band of the land's
+   height costs more, so borders bend to a wood's edge, the stream or a brow. A plot under 120 tiles,
+   one another surrounds, or one with nowhere 7 tiles across (a strip by the stamp) joins its
+   neighbour; one over 720 is grown again as two. Every plot is in one piece.
+4. **Rings, prices, steps, clearings** (`rings.ts`): a natural plot's ring is one past the stamp's last
+   plus its distance in plots from the stamp. Each ring's plots, the nearest the depot first, take the
+   prices and clearings of the guild land's ring of that number, cheapest first (past the fourth, the
+   fourth's dearest), and that ring's step (5, then 6 from the fourth). No clearing asks for goods made
+   of the salvage or star crystal that lies in the plot: such a plot takes the ring's clearing nearest
+   in price that does not.
+5. **What lies in them** (`deposits.ts`): the seed's clay, stone and sand stay; a redwood for each 125
+   tiles of wood on a plot; a wood's floor is deadfall in drifts. Then beds, ring by ring, until each
+   ring holds what the guild land's ring of its number holds of each of the nine things (past the
+   fourth, as much for its size as the fourth), each where the land suggests: ore and stone high, sand
+   and clay by water and low, tar low and wet, resin and deadfall in woods, salvage and star crystal on
+   open ground. A ring takes beds on at most 40% of its tiles; what it cannot take goes to the next ring
+   out, and from the last back in, so the home holds its share whatever its rings' sizes.
+6. **Names** (`names.ts`): each natural plot is named for what it is for and what it is like ("The
+   Seeps", "Iron Knoll", "Long Meadow"), never numbered, no two alike and none a guild plot's; its why
+   says what lies in it, its woods, its bank, its room, in short sentences.
+
+The seed's grounds become the Works' so: grass, marsh and bare rock are clear ground (marsh draws tar,
+bare rock ore and stone); trees are woods (drifts of deadfall, redwoods); clay, stone and sand lie as
+they are; water is the stream and shallows a ford; rock faces and roads are never in an outline.
+
+Measured on the 596 home sites of the capital and towns 24 and 39 (`test/site.pins.ts`): every land
+sound by every check; a land in about 120 ms (median), 550 ms at most; at most 69 plots on a land;
+natural plots of 130 to 875 tiles.

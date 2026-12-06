@@ -77,6 +77,8 @@
     "packages/country": {
       "name": "@sequoia-leaf/country",
       "dependencies": {
+        "@sequoia-leaf/core": "workspace:*",
+        "@sequoia-leaf/factory": "workspace:*",
         "@sequoia-leaf/land": "workspace:*",
       },
       "devDependencies": {

@@ -1,5 +1,11 @@
 /**
- * What joins the land (`@sequoia-leaf/land`) to the Works (`docs/COUNTRY.md`, section 4). For now,
- * the country's plan as Leaf and the page both name it (`plan.ts`).
+ * What joins the land (`@sequoia-leaf/land`) to the Works (`docs/COUNTRY.md`, section 4): the
+ * country's plan as Leaf and the page both name it (`plan.ts`), and a site's land (`site.ts`) under
+ * its rule (`rule.ts`).
  */
 export * from "./plan.ts";
+export { DEPOSITS, type DepositName, HOME_VERSION, homeRule, type SiteRule } from "./rule.ts";
+export { holds, landParts, siteLand } from "./site.ts";
+export { siteGround, type SiteGround } from "./ground.ts";
+export { CLEAR, type Stamp, stampOn } from "./stamp.ts";
+export { GUILD_RINGS, LAST_RING } from "./rings.ts";
