@@ -125,14 +125,14 @@ function same(a: ArrayLike<number>, b: ArrayLike<number>): boolean {
  * running copy's (every tile's piece, its way, grade and span, the plots it owns and has cleared), so
  * only its goods and counters have moved on, and the copy runs on.
  */
-export function keepsRunning(running: Yard, next: Yard): boolean {
-  if (!isRunning(running) || running.land !== next.land) return false;
+export function keepsRunning(copy: Yard, next: Yard): boolean {
+  if (!isRunning(copy) || copy.land !== next.land) return false;
   return (
-    same(running.kind, next.kind) &&
-    same(running.dir, next.dir) &&
-    same(running.grade, next.grade) &&
-    same(running.span, next.span) &&
-    same(running.plots, next.plots) &&
-    same(running.cleared, next.cleared)
+    same(copy.kind, next.kind) &&
+    same(copy.dir, next.dir) &&
+    same(copy.grade, next.grade) &&
+    same(copy.span, next.span) &&
+    same(copy.plots, next.plots) &&
+    same(copy.cleared, next.cleared)
   );
 }
