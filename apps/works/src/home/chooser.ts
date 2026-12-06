@@ -25,6 +25,7 @@ import { type Acts, friendBody, legend, listBody, type Shown, siteBody, siteName
 import { CAPITAL, type Choice, type Homes, homesOn } from "./routes.ts";
 import { marksOf, reachBox } from "./sites.ts";
 import { nearFriend, suggest } from "./suggest.ts";
+import { type Saving, takeSite } from "./take.ts";
 import { openTown, type Town, withLarger } from "./town.ts";
 import { type Bounds, kept, panned, showing, tileAt, type View, zoomed } from "./view.ts";
 
@@ -46,11 +47,13 @@ export interface Took {
 }
 
 /**
- * What the chooser asks of the page: the yard as it is now (null for none), and what to do once the
- * player has a home (with what they took, if they took it here) before the page opens again.
+ * What the chooser asks of the page: the yard as it is now (null for none), the yard saved before a
+ * take (`saveForHome`), and what to do once the player has a home (with what they took, if they took
+ * it here) before the page opens again.
  */
 export interface ChooserHooks {
   yard(): Yard | null;
+  save(most: number): Promise<Saving>;
   housed(took: Took | null): void;
 }
 
@@ -74,8 +77,13 @@ export class Chooser {
   /** Milliseconds from the chooser first opening to the town on its map, every outline made; null until then. */
   #openedMs: number | null = null;
   #openedAt = 0;
-  /** What was shown last, and for which state. */
-  #lastShown: { readonly c: Choosing; readonly key: string; readonly shown: Shown } | null = null;
+  /** What was shown last, and for which state, yard and changes to it. */
+  #lastShown: {
+    readonly c: Choosing;
+    readonly yard: Yard | null;
+    readonly key: string;
+    readonly shown: Shown;
+  } | null = null;
   /** The record id of the land shown for the site taken, and the one Leaf answered the take with. */
   #checked: { readonly shown: string; readonly leaf: string } | null = null;
   #framed = false;
@@ -371,20 +379,15 @@ export class Chooser {
     if (p !== undefined) this.#previews.make(p, town.country.region, life, () => this.#redraw());
   }
 
-  /** Takes the site pressed: one press, asked again while Leaf makes its land. */
+  /** Takes the site pressed (`take.ts`): one press, the yard saved first, asked again while Leaf makes its land. */
   async #take(): Promise<void> {
-    this.#do({ do: "take" });
-    const { stage } = this.#c;
-    if (stage.is !== "taking") return;
-    for (;;) {
-      // oxlint-disable-next-line no-await-in-loop -- one take at a time, asked again only when Leaf says
-      const answer = await this.#homes.take(stage.site);
-      this.#do({ do: "taking", answer });
-      const again = this.#c.again;
-      if (this.#c.stage.is !== "taking" || again === null) break;
-      // oxlint-disable-next-line no-await-in-loop -- as above
-      await new Promise<void>((go) => scope().after(again * 1000, go));
-    }
+    await takeSite({
+      save: (most) => this.#hooks.save(most),
+      take: (site) => this.#homes.take(site),
+      wait: (seconds) => new Promise<void>((go) => scope().after(seconds * 1000, go)),
+      now: () => this.#c,
+      do: (e) => this.#do(e),
+    });
     if (this.#c.stage.is === "taken") this.#opened(this.#c.stage.site, this.#c.stage.land);
   }
 
@@ -451,13 +454,14 @@ export class Chooser {
     this.#frame();
   }
 
-  /** What the panel and the map show now: worked out once for each state, friend's name and preview made. */
+  /** What the panel and the map show now: worked out once for each state, friend's name, land made and yard as it is (`rev`, plots owned). */
   #shown(town: Town): Shown {
-    const key = `${this.#friend}|${this.#previews.count}`;
+    const yard = this.#hooks.yard();
+    const key = `${this.#friend}|${this.#previews.count}|${yard?.rev ?? 0}|${yard?.plots.length ?? 0}`;
     const last = this.#lastShown;
-    if (last !== null && last.c === this.#c && last.key === key) return last.shown;
+    if (last !== null && last.c === this.#c && last.yard === yard && last.key === key) return last.shown;
     const shown = this.#showing(town);
-    this.#lastShown = { c: this.#c, key, shown };
+    this.#lastShown = { c: this.#c, yard, key, shown };
     return shown;
   }
 

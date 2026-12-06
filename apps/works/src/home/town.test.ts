@@ -166,10 +166,9 @@ describe("what a site is called and how its land is said", () => {
     expect(named.find((f) => f.site === 105)?.name).toBe("Site 2");
   });
 
-  test("its land in tiles, and how many times what the yard owns now, where that is twice or more", () => {
-    expect(landWords(22_322, 1_728)).toBe("22,322 tiles, about 13 times what your yard owns now");
-    expect(landWords(22_322, 0)).toBe("22,322 tiles");
-    expect(landWords(3_000, 2_000)).toBe("3,000 tiles");
+  test("its land in tiles, as land to buy plot by plot, beside what the yard owns now", () => {
+    expect(landWords(22_322, 192)).toBe("22,322 tiles to buy, plot by plot. Your yard owns 192 tiles now.");
+    expect(landWords(22_322, 0)).toBe("22,322 tiles to buy, plot by plot.");
   });
 });
 

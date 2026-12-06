@@ -125,33 +125,50 @@ export async function recordId(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/**
- * A site's land for a yard (none: a player with no yard yet), as Leaf will make it when it is taken;
- * null where the yard cannot be placed on it, which Leaf would refuse too.
- */
+/** A site's land for the plots a yard has reached, as Leaf will make it: its record, read back, and the milliseconds it took. */
+export interface SiteLand {
+  readonly site: number;
+  readonly text: string;
+  readonly land: Land;
+  readonly ms: number;
+}
+
+/** A site's land for the plots `reached` (none: a player with no yard yet); null where its record cannot be read. */
+export function landFor(
+  region: Region,
+  p: Parcel,
+  reached: readonly string[],
+  now: () => number = () => performance.now(),
+): SiteLand | null {
+  const began = now();
+  const text = landText(siteLand(region, p, homeRule(reached)));
+  const land = landFromRecord(text, "");
+  return land === null ? null : { site: p.n, text, land, ms: now() - began };
+}
+
+/** The yard set on a site's land as Leaf sets it (a new yard there for a player with none); null where it cannot be, which Leaf would refuse too. */
+export function placedOn(made: SiteLand, yard: Yard | null): Preview | null {
+  const { land } = made;
+  const placed = yard === null ? { yard: create({ land, seed: 0 }) } : placeOn(yard, land);
+  if ("refused" in placed) return null;
+  return {
+    ...made,
+    yard: placed.yard,
+    plots: land.plots.length,
+    yours: yard === null ? 0 : placed.yard.plots.length,
+    lies: liesIn(placed.yard),
+  };
+}
+
+/** A site's land for a yard (none: a player with no yard yet), as Leaf will make it when it is taken, with the yard on it. */
 export function previewOf(
   region: Region,
   p: Parcel,
   yard: Yard | null,
   now: () => number = () => performance.now(),
 ): Preview | null {
-  const began = now();
-  const reached = yard === null ? [] : reachedPlots(yard);
-  const text = landText(siteLand(region, p, homeRule(reached)));
-  const land = landFromRecord(text, "");
-  if (land === null) return null;
-  const placed = yard === null ? { yard: create({ land, seed: 0 }) } : placeOn(yard, land);
-  if ("refused" in placed) return null;
-  return {
-    site: p.n,
-    text,
-    land,
-    yard: placed.yard,
-    plots: land.plots.length,
-    yours: yard === null ? 0 : placed.yard.plots.length,
-    lies: liesIn(placed.yard),
-    ms: now() - began,
-  };
+  const made = landFor(region, p, yard === null ? [] : reachedPlots(yard), now);
+  return made === null ? null : placedOn(made, yard);
 }
 
 /** The colour a tile of a preview is: the stream, a ford, a redwood, a piece, what lies there, or the plot's ground. */
@@ -171,31 +188,46 @@ function tileColour(y: Yard, i: number, own: ReadonlySet<number>): string {
 /** The edge of a tile's plot: east or south of it lies another plot, or ground of no plot. */
 const edgeAt = (land: Land, i: number, j: number): boolean => (land.plot[i] ?? NONE) !== (land.plot[j] ?? NONE);
 
+/** The yard as a preview last placed it: the yard, its count of changes (`rev`), and how many plots it owned. */
+interface Placed {
+  readonly yard: Yard | null;
+  readonly rev: number;
+  readonly owns: number;
+  readonly pv: Preview | null;
+}
+
+/** Whether a yard is the one placed, unchanged since: the same yard, no command done to it, the same plots owned. */
+const unchanged = (p: Placed, yard: Yard | null): boolean =>
+  p.yard === yard && p.rev === (yard?.rev ?? 0) && p.owns === (yard?.plots.length ?? 0);
+
 /**
  * The lands shown, kept for the chooser's life: each site's for the plots the yard holds anything of
  * (made again for a yard that has reached further meanwhile), made a moment after it is asked for so
- * the panel can first say it is being drawn, and its picture made once (two pixels a tile).
+ * the panel can first say it is being drawn, and its record's id worked out once. The yard placed on
+ * it, and its picture (two pixels a tile), are made again whenever the yard has changed since (a
+ * piece built or taken up, a plot bought: the yard's `rev`), on the land kept.
  */
 export class Previews {
   readonly #yard: () => Yard | null;
-  readonly #made = new Map<string, Preview | null>();
+  readonly #lands = new Map<string, SiteLand | null>();
+  readonly #placed = new Map<string, Placed>();
   /** The lands being made, each by the scope that asked: one whose scope closed first (the chooser shut) is being made no longer. */
   readonly #making = new Map<string, Scope>();
   readonly #pictures = new WeakMap<Preview, HTMLCanvasElement>();
-  readonly #ids = new WeakMap<Preview, string>();
+  readonly #ids = new WeakMap<Land, string>();
 
   constructor(yard: () => Yard | null) {
     this.#yard = yard;
   }
 
-  /** How many have been made: another number whenever one is. */
+  /** How many lands have been made: another number whenever one is. */
   get count(): number {
-    return this.#made.size;
+    return this.#lands.size;
   }
 
-  /** Milliseconds the last one took to make; null before any. */
+  /** Milliseconds the last land took to make; null before any. */
   get lastMs(): number | null {
-    return [...this.#made.values()].at(-1)?.ms ?? null;
+    return [...this.#lands.values()].at(-1)?.ms ?? null;
   }
 
   #key(site: number): string {
@@ -203,9 +235,17 @@ export class Previews {
     return `${site}|${yard === null ? "" : reachedPlots(yard).join(",")}`;
   }
 
-  /** A site's land for the yard: made (null where the yard cannot be placed on it), or undefined while it is not. */
+  /** A site's land with the yard on it as it is now: made (null where the yard cannot be placed on it), or undefined while the land is not. */
   of(site: number): Preview | null | undefined {
-    return this.#made.get(this.#key(site));
+    const key = this.#key(site);
+    const made = this.#lands.get(key);
+    if (made === undefined || made === null) return made;
+    const yard = this.#yard();
+    const kept = this.#placed.get(key);
+    if (kept !== undefined && unchanged(kept, yard)) return kept.pv;
+    const pv = placedOn(made, yard);
+    this.#placed.set(key, { yard, rev: yard?.rev ?? 0, owns: yard?.plots.length ?? 0, pv });
+    return pv;
   }
 
   /**
@@ -214,16 +254,17 @@ export class Previews {
    */
   make(site: Parcel, region: Region, life: Scope, made: () => void): void {
     const key = this.#key(site.n);
-    if (this.#made.has(key) || this.#making.get(key)?.closed === false) return;
+    if (this.#lands.has(key) || this.#making.get(key)?.closed === false) return;
     this.#making.set(key, life);
     life.after(40, () => {
       this.#making.delete(key);
-      const pv = previewOf(region, site, this.#yard());
-      this.#made.set(key, pv);
+      const yard = this.#yard();
+      const land = landFor(region, site, yard === null ? [] : reachedPlots(yard));
+      this.#lands.set(key, land);
       // Its record's id, worked out at once: a take is checked against it as Leaf answers, before the page opens again.
-      if (pv !== null)
-        void recordId(pv.text).then((id) => {
-          this.#ids.set(pv, id);
+      if (land !== null)
+        void recordId(land.text).then((id) => {
+          this.#ids.set(land.land, id);
           return id;
         });
       made();
@@ -232,7 +273,7 @@ export class Previews {
 
   /** A land's record id, once worked out (a moment after the land is made). */
   idOf(pv: Preview): string | undefined {
-    return this.#ids.get(pv);
+    return this.#ids.get(pv.land);
   }
 
   /** A land's picture, made once. */

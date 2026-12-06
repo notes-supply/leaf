@@ -27,7 +27,7 @@ import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import type { Trouble } from "@sequoia-leaf/kit/play.ts";
 import { balance } from "@sequoia-leaf/kit/purse.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
-import { Listened, type Reply, type Sent, standin } from "@sequoia-leaf/kit/standin.ts";
+import { Listened, type Reply, standin } from "@sequoia-leaf/kit/standin.ts";
 
 import { gameContract } from "../../../contracts/game.ts";
 import {
@@ -36,6 +36,7 @@ import {
   ctx,
   type FakeLeaf,
   fakeLeaf,
+  holding,
   isRecord,
   kindAt,
   kindOn,
@@ -92,17 +93,6 @@ function runBoth(fake: FakeLeaf, ms: number): void {
   performance.now = () => 1000 + ms;
   runYard(1000 + ms);
   stepTo(fake.leaf.yard, S.world.tick);
-}
-
-/** Leaf answers each call to `route` only when the test lets it go (`held`, oldest first), as it stands then. */
-function holding(fake: FakeLeaf, route: keyof FakeLeaf["routes"]) {
-  const held: (() => void)[] = [];
-  net.world?.done();
-  net.world = standin({
-    ...fake.routes,
-    [route]: (sent: Sent) => new Promise<Reply>((answer) => held.push(() => answer(fake.routes[route](sent)))),
-  });
-  return held;
 }
 
 /** Just enough of an element for the letter: it hears what reaches it, counts who listens, and holds nothing. */

@@ -157,12 +157,10 @@ function nextDoor(f: SiteFacts, s: Shown): string {
   return [...names, ...empty].join(", ") || "Nobody";
 }
 
-/** A site's land in tiles, and how many times what the yard owns now that is, where it is twice or more. */
+/** A site's land in tiles, as land to buy plot by plot (none of it given), beside what the yard owns now. */
 export function landWords(area: number, owned: number): string {
-  const times = owned > 0 ? area / owned : 0;
-  return times >= 2
-    ? `${whole(area)} tiles, about ${whole(Math.round(times))} times what your yard owns now`
-    : `${whole(area)} tiles`;
+  const buy = `${whole(area)} tiles to buy, plot by plot.`;
+  return owned > 0 ? `${buy} Your yard owns ${whole(owned)} tiles now.` : buy;
 }
 
 /** The site's facts, a line each. */
@@ -221,7 +219,7 @@ function takePart(f: SiteFacts, s: Shown, acts: Acts): HTMLElement {
     return el("button", "k-btn gold wide", {
       type: "button",
       disabled: true,
-      text: s.c.moving ? `Moving to ${name}...` : `Taking ${name}...`,
+      text: !stage.saved ? "Saving your yard..." : s.c.moving ? `Moving to ${name}...` : `Taking ${name}...`,
     });
   const can = takeable(s.c, f.site);
   return el("button", "k-btn gold wide choose-take", {

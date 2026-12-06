@@ -10,7 +10,7 @@ import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 
 import { homeRule, siteLand } from "@sequoia-leaf/country";
-import { FACTORY, LAND, landText, placeOn, reachedPlots } from "@sequoia-leaf/factory";
+import { FACTORY, LAND, landText, NONE, placeOn, play, reachedPlots } from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { openRegion, placeTowns, type Region, STARTER } from "@sequoia-leaf/land";
@@ -99,6 +99,31 @@ test("a land asked for and let go of (the chooser closed before it was made) is 
   await ready;
   expect(previews.of(A.parcel.n)?.text).toBe(leafMakes(YARD).text);
   second.close();
+});
+
+test("a yard changed since a site's land was shown (a piece taken up) is shown again as it is now, on the same land", async () => {
+  const yard = staged("large");
+  const previews = new Previews(() => yard);
+  const life = scope().child();
+  await new Promise<void>((done) => previews.make(A.parcel, region(), life, done));
+  const before = previews.of(A.parcel.n);
+  if (!before) throw new Error("no land");
+  const beforeYard = FACTORY.encode(before.yard);
+  // The first piece the rules let the player take up (not the depot); the plots reached stay the same.
+  const took = yard.kind.some((k, i) => {
+    if (k === NONE) return false;
+    const spot = { x: i % yard.land.w, y: Math.floor(i / yard.land.w) };
+    return !("refused" in play(yard, { do: "remove", ...spot, tick: yard.tick, id: "taken-up" }));
+  });
+  if (!took) throw new Error("nothing to take up");
+  const after = previews.of(A.parcel.n);
+  const placed = placeOn(yard, before.land);
+  if (!after || "refused" in placed) throw new Error("not placed");
+  // The land is the one made; the yard on it, and so its picture (made once a land shown), are made again.
+  expect(after.land).toBe(before.land);
+  expect(FACTORY.encode(after.yard)).not.toBe(beforeYard);
+  expect(FACTORY.encode(after.yard)).toBe(FACTORY.encode(placed.yard));
+  life.close();
 });
 
 test("which way a place lies from the depot, in words", () => {

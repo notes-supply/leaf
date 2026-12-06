@@ -309,7 +309,12 @@ README's "The country's homes"). All of it is `home/`:
   `homeRule` for the plots the yard holds anything of, written as the land record and read back, the
   yard placed on it by `placeOn`), its size, plots, way to the square, who is next door, and which
   things lie where from the depot; then the rule about moving and one gold button that names the
-  site. A take answered by Leaf opens the page again, on the yard in its home (Leaf's room may open
+  site. The land is kept for the plots reached; the yard on it is placed again whenever it has
+  changed since (its `rev`). A take saves the yard first (`take.ts`, `saveForHome` in `yard.ts`): from
+  the press the yard takes no command, and Leaf is asked only once every command the yard sent is
+  answered, so none lands after the yard is set on its new land ("Saving your yard..." while that
+  lasts, up to 20 s); a take refused or given up lets the yard take commands again as it was. A
+  take answered by Leaf opens the page again, on the yard in its home (Leaf's room may open
   it first, as the yard changed); the land shown is checked against Leaf's record by its id as the
   answer comes (a difference is reported), and the page that opens says which site is the home
   (kept for it in the tab, `works.home.took`).

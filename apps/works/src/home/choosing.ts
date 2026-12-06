@@ -15,7 +15,8 @@ import { refusalWords } from "./routes.ts";
 /** What the screen is doing. */
 export type Stage =
   | { readonly is: "looking" }
-  | { readonly is: "taking"; readonly site: number }
+  /** A take under way: the yard being saved first (`saved` false: what it sent answered), then Leaf asked. */
+  | { readonly is: "taking"; readonly site: number; readonly saved: boolean }
   | { readonly is: "taken"; readonly site: number; readonly land: string }
   | { readonly is: "home"; readonly site: number };
 
@@ -57,6 +58,8 @@ export type Event =
   | { readonly do: "claims"; readonly claims: readonly Claimed[] | null }
   | { readonly do: "pick"; readonly site: number | null }
   | { readonly do: "take" }
+  /** The yard saved for the take (every command it sent answered), or not within the time allowed. */
+  | { readonly do: "saved"; readonly ok: boolean }
   | { readonly do: "taking"; readonly answer: Taking }
   | { readonly do: "asked" };
 
@@ -64,6 +67,8 @@ export type Event =
 export const NO_ANSWER = "The guild's server did not answer. Try again in a moment.";
 /** What is said where the country closed meanwhile. */
 export const SHUT = "The country is not open any more.";
+/** What is said where the yard's own commands were not all answered in the time a take waits for them. */
+export const NOT_SAVED = "Your yard could not be saved just now. Try again in a moment.";
 
 /** The sites as Leaf said them, with one marked somebody's. */
 const takenNow = (choices: readonly Choice[] | null, site: number): readonly Choice[] | null =>
@@ -122,6 +127,12 @@ export function takeable(c: Choosing, site: number | null = c.picked): boolean {
   return choice !== undefined && choice.free && choice.holds && !choice.yours && !c.claims.some((k) => k.site === site);
 }
 
+/** The yard saved for the take under way, so Leaf may be asked; or not in time, and the take dropped with why. */
+function saved(c: Choosing, ok: boolean): Choosing {
+  if (c.stage.is !== "taking" || c.stage.saved) return c;
+  return ok ? { ...c, stage: { ...c.stage, saved: true } } : { ...c, stage: { is: "looking" }, said: NOT_SAVED };
+}
+
 /** Whether two lists of claims say the same: each site its owner's name, in the same order. */
 const sameClaims = (a: readonly Claimed[], b: readonly Claimed[]): boolean =>
   a.length === b.length && a.every((k, i) => k.site === b[i]?.site && k.name === b[i]?.name);
@@ -136,7 +147,11 @@ export function step(c: Choosing, e: Event): Choosing {
     case "pick":
       return c.stage.is === "looking" ? { ...c, picked: e.site, said: null } : c;
     case "take":
-      return takeable(c) && c.picked !== null ? { ...c, stage: { is: "taking", site: c.picked }, said: null } : c;
+      return takeable(c) && c.picked !== null
+        ? { ...c, stage: { is: "taking", site: c.picked, saved: false }, said: null }
+        : c;
+    case "saved":
+      return saved(c, e.ok);
     case "taking":
       return took(c, e.answer);
     case "asked":

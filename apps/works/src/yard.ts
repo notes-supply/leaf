@@ -89,6 +89,7 @@ import { outside } from "@sequoia-leaf/kit/net.ts";
 import { type Answered, openPlay, type Play, type Trouble } from "@sequoia-leaf/kit/play.ts";
 import { balance } from "@sequoia-leaf/kit/purse.ts";
 import { joinVisit, type LiveRoom } from "@sequoia-leaf/kit/realtime.ts";
+import { scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { runOn } from "./catch-up.ts";
 import { commanded, keepCounts } from "./counters.ts";
@@ -259,6 +260,10 @@ export type Did = Turned | Done<Yard, News>;
 
 /** What the yard says, and what anything the member does while Leaf's yard is being taken is refused with. */
 export const CATCHING_UP = "The yard is catching up with the guild's server";
+/** What anything the member does is refused with while the yard is saved for a new home (`saveForHome`). */
+export const MOVING_HOME = "Your yard is being saved for its new home";
+/** Whether the yard is held for a home being taken: it takes no command until it is let go. */
+const forHome = { held: false };
 
 /** Hears why Leaf turned down something the page had already shown done. */
 export const onRefused = (fn: (why: string) => void): void => void refusalHearers.push(fn);
@@ -580,6 +585,7 @@ function heard({ done, short }: Answered<Sending, News, Heard>): void {
 function notNow(): Turned | null {
   if (S.visiting) return { refused: "visiting", why: "This yard is somebody else's" };
   if (link.is === "givingWay") return { refused: "catching_up", why: CATCHING_UP };
+  if (forHome.held) return { refused: "moving_home", why: MOVING_HOME };
   if (link.is !== "inStep" && !S.alone) return { refused: "closed", why: "The yard is not open" };
   return null;
 }
@@ -716,6 +722,27 @@ export async function again(): Promise<void> {
   await leafOf(link)?.refresh(link.is === "givingWay" ? link.differs : undefined);
 }
 
+/**
+ * Saves the yard for a home being taken or moved to: from now it takes no command (the page's own,
+ * as a collect, included), and this resolves once every command it sent is answered, queued or
+ * waiting to be sent again as they may be, so none reaches Leaf after the yard is set on its new
+ * land; or, not saved, once `most` milliseconds have gone by first. Either way it comes with what
+ * lets the yard take commands again, for a take Leaf refused or one given up.
+ */
+export async function saveForHome(most: number): Promise<{ readonly saved: boolean; readonly letGo: () => void }> {
+  forHome.held = true;
+  const wait = scope().child();
+  const tooLate = new Promise<boolean>((end) => wait.after(most, () => end(false)));
+  const saved = await Promise.race([drained().then(() => true), tooLate]);
+  wait.close();
+  return {
+    saved,
+    letGo: (): void => {
+      forHome.held = false;
+    },
+  };
+}
+
 /** How many times the copy has been found not to be Leaf's yard since the page opened. */
 export const differences = (): number => found;
 
@@ -740,6 +767,7 @@ export function letGo(): void {
   leafOf(link)?.close();
   go({ do: "close" });
   found = reads = shown = seen = 0;
+  forHome.held = false;
   putAway = (): void => undefined;
   drawn.land = null;
   leaveRoom();

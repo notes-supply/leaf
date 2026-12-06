@@ -5,7 +5,17 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { CHANGED, type Choosing, type Event, NO_ANSWER, SHUT, STARTING, step, takeable } from "./choosing.ts";
+import {
+  CHANGED,
+  type Choosing,
+  type Event,
+  NO_ANSWER,
+  NOT_SAVED,
+  SHUT,
+  STARTING,
+  step,
+  takeable,
+} from "./choosing.ts";
 import { moveWords } from "./panel.ts";
 import type { Choice, Move } from "./routes.ts";
 
@@ -18,7 +28,7 @@ const SITES: Choice[] = [
 
 const run = (...events: Event[]): Choosing => events.reduce(step, STARTING);
 const heard: Event = { do: "choices", answer: { is: "chosen", home: null, sites: SITES, move: null } };
-const taking = (site: number): Event[] => [heard, { do: "pick", site }, { do: "take" }];
+const taking = (site: number): Event[] => [heard, { do: "pick", site }, { do: "take" }, { do: "saved", ok: true }];
 
 describe("Leaf's word on the sites", () => {
   test("being worked out: no list yet, and asked again after the seconds Leaf says", () => {
@@ -52,10 +62,17 @@ describe("taking a site", () => {
     expect(run(heard, { do: "pick", site: 3 }, { do: "take" }).stage.is).toBe("looking");
   });
 
-  test("one press takes the site pressed; nothing else is pressed meanwhile", () => {
+  test("one press takes the site pressed, the yard saved first; nothing else is pressed meanwhile", () => {
+    const pressed = run(heard, { do: "pick", site: 1 }, { do: "take" });
+    expect(pressed.stage).toEqual({ is: "taking", site: 1, saved: false });
     const c = run(...taking(1));
-    expect(c.stage).toEqual({ is: "taking", site: 1 });
+    expect(c.stage).toEqual({ is: "taking", site: 1, saved: true });
     expect(step(c, { do: "pick", site: 2 }).picked).toBe(1);
+  });
+
+  test("a yard not saved in the time a take waits: the take is dropped, and the player told", () => {
+    const c = run(heard, { do: "pick", site: 1 }, { do: "take" }, { do: "saved", ok: false });
+    expect([c.stage, c.said, c.picked, takeable(c)]).toEqual([{ is: "looking" }, NOT_SAVED, 1, true]);
   });
 
   test("taken: the land Leaf made, and the home", () => {
@@ -134,7 +151,7 @@ describe("moving a home", () => {
 
   test("a yard in its home is moved, not sent to open again: its home known, other free sites taken as a move", () => {
     const c = movingFrom(...moving(allowed), { do: "pick", site: 1 }, { do: "take" });
-    expect([c.home, c.stage]).toEqual([4, { is: "taking", site: 1 }]);
+    expect([c.home, c.stage]).toEqual([4, { is: "taking", site: 1, saved: false }]);
     expect(takeable(movingFrom(...moving(allowed)), 4)).toBe(false);
   });
 
