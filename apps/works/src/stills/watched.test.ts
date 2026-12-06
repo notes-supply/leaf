@@ -9,7 +9,7 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { playerId, visitRoom } from "@sequoia-leaf/core";
+import { playerId, visitRoom, yardRoom } from "@sequoia-leaf/core";
 import { check, clockOf, decode, encode, FACTORY as WORKS, stepTo, type Yard } from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 
@@ -19,7 +19,7 @@ import { moveWatch, walkedIn, Watched } from "./watched.ts";
 
 const NEIGHBOUR = "20000000-0000-0000-0000-0000000000a1";
 const ME = "30000000-0000-0000-0000-0000000000b2";
-const was = performance.now;
+const was = performance.now.bind(performance);
 afterEach(() => {
   performance.now = was;
   walkedIn.now = null;
@@ -154,7 +154,7 @@ describe("a neighbour's yard you walk into", () => {
       () => waiting.now,
       (n) => again.push(n),
     );
-    expect(watched).toEqual([visitRoom("works", playerId(NEIGHBOUR))]);
+    expect(watched).toEqual([yardRoom("works", playerId(NEIGHBOUR), null)]);
     walkedIn.now?.lost();
     expect(again).toEqual([7]);
     moveWatch(

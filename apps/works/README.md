@@ -313,8 +313,9 @@ plan (`openCountry`). Any other yard opens alone. Open:
   Leaf's check at each answer, as a visit follows a yard; the follow model is one, `following.ts`),
   read afresh again whenever it is no longer Leaf's. While it is watched, the minute's still does not
   replace it. The bar says "Visiting Quillon's yard". Step out and the watch returns to your own
-  room, which reads your own yard again (`watchEars`). Until #457's yard rooms land, the watch is of
-  the neighbour's visit room.
+  room, which reads your own yard again (`watchEars`). The neighbour's watched room is their home's
+  own (`yardRoom`), which hears only that yard's commands; your own stays your visit room, which hears
+  a home moved as well.
 - **Free sites' lands** (`stills/free.ts`, `stills/bare.ts`). Every home or outpost site nobody holds
   within 96 tiles of the view, the nearest 12, is laid with its natural land (`docs/COUNTRY.md` 6):
   its town's list asked once a minute at most (`GET /v1/game/country/towns/<town>/lands`), its record

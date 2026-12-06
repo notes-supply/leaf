@@ -14,7 +14,7 @@
  * - Your own yard's room is not heard while you are inside theirs: as you step out, the watch goes
  *   back to it and your own yard is read again from Leaf (`figure/out.ts`'s `watchEars`).
  */
-import { playerId, visitRoom } from "@sequoia-leaf/core";
+import { playerId, visitRoom, yardRoom } from "@sequoia-leaf/core";
 import { TICK_MS, type Yard } from "@sequoia-leaf/factory";
 
 import { runOn } from "../catch-up.ts";
@@ -106,7 +106,8 @@ export function moveWatch(
     room.watch(visitRoom("works", playerId(me)));
     return;
   }
-  const w = new Watched(to.site, visitRoom("works", playerId(to.owner)), () => again(to.site));
+  // Their home's own room (`yardRoom`): it hears only that yard's commands.
+  const w = new Watched(to.site, yardRoom("works", playerId(to.owner), null), () => again(to.site));
   walkedIn.now = w;
   room.watch(w.room);
 }
