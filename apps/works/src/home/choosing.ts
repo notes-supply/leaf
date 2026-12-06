@@ -28,7 +28,7 @@ export interface Choosing {
   readonly move: Move | null;
   /** Leaf's word on the sites, once said; null while it is being worked out or not yet asked. */
   readonly choices: readonly Choice[] | null;
-  /** Seconds after which Leaf is asked again: while its word is being worked out, or a take's land made. */
+  /** Seconds after which Leaf is asked again: while its word is being worked out, a take's land made, or a day's wait to move runs out. */
   readonly again: number | null;
   readonly claims: readonly Claimed[];
   readonly picked: number | null;
@@ -54,7 +54,8 @@ export const STARTING: Choosing = {
 
 /** What can happen to it. */
 export type Event =
-  | { readonly do: "choices"; readonly answer: Choices }
+  /** Leaf's word on the sites, heard at `now` (the page's clock, in milliseconds since 1970). */
+  | { readonly do: "choices"; readonly answer: Choices; readonly now: number }
   | { readonly do: "claims"; readonly claims: readonly Claimed[] | null }
   | { readonly do: "pick"; readonly site: number | null }
   | { readonly do: "take" }
@@ -74,10 +75,29 @@ export const NOT_SAVED = "Your yard could not be saved just now. Try again in a 
 const takenNow = (choices: readonly Choice[] | null, site: number): readonly Choice[] | null =>
   choices?.map((c) => (c.site === site ? { ...c, free: false } : c)) ?? null;
 
-function heard(c: Choosing, answer: Choices): Choosing {
+/** Seconds a page's clock may run ahead of Leaf's: a wait asked about again as it ends is asked about no sooner than this. */
+const AHEAD = 5;
+
+/**
+ * When Leaf is to be asked again about a home that may not move yet: a second after the day's wait
+ * ends (`from`), so a chooser left open takes sites again then; none for a move that is allowed, or
+ * one that never will be (land of its site's own bought).
+ */
+function waitEnds(move: Move | null, now: number): number | null {
+  const from = move?.allowed === false && move.from !== null ? Date.parse(move.from) : Number.NaN;
+  return Number.isFinite(from) ? Math.max(AHEAD, Math.ceil((from - now) / 1000) + 1) : null;
+}
+
+function heard(c: Choosing, answer: Choices, now: number): Choosing {
   switch (answer.is) {
     case "chosen": {
-      const told = { ...c, choices: answer.sites, home: answer.home, move: answer.move, again: null };
+      const told = {
+        ...c,
+        choices: answer.sites,
+        home: answer.home,
+        move: answer.move,
+        again: waitEnds(answer.move, now),
+      };
       // A home Leaf knows of while the page's yard is still on the guild land: the page is behind, and opens again.
       return answer.home !== null && !c.moving ? { ...told, stage: { is: "home", site: answer.home } } : told;
     }
@@ -141,7 +161,7 @@ const sameClaims = (a: readonly Claimed[], b: readonly Claimed[]): boolean =>
 export function step(c: Choosing, e: Event): Choosing {
   switch (e.do) {
     case "choices":
-      return heard(c, e.answer);
+      return heard(c, e.answer, e.now);
     case "claims":
       return e.claims === null || sameClaims(c.claims, e.claims) ? c : { ...c, claims: e.claims };
     case "pick":

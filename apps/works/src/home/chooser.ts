@@ -324,7 +324,7 @@ export class Chooser {
     const [choices, claims] = await Promise.all([this.#homes.choices(CAPITAL), this.#homes.claims(CAPITAL)]);
     this.#do({ do: "claims", claims });
     if (choices.is === "chosen") await this.#takeInLarger(choices.sites);
-    this.#do({ do: "choices", answer: choices });
+    this.#do({ do: "choices", answer: choices, now: outside.now() });
     const again = this.#c.again;
     if (again !== null && this.#life !== null) this.#life.after(again * 1000, () => void this.#ask());
   }
