@@ -17,6 +17,7 @@ import { BANNERS, PULLS, type Pulls, rarityOf } from "@sequoia-leaf/pulls";
 import { Effect, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
+import { keepStaged } from "./stage-kept.ts";
 import type { Other } from "./stage-works.ts";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -76,10 +77,6 @@ export const stagePulls = (playerId: PlayerId, ops: readonly unknown[], others: 
       step(s, op, now);
     }
     const text = PULLS.encode(s);
-    if (Option.isSome(stored)) {
-      yield* sql`UPDATE play_state SET rev = rev + 1, state = ${text}, updated_at = ${now} WHERE player_id = ${playerId} AND game = 'pulls'`;
-    } else {
-      yield* sql`INSERT INTO play_state (player_id, game, rev, state, updated_at) VALUES (${playerId}, 'pulls', 1, ${text}, ${now})`;
-    }
+    yield* keepStaged(playerId, "pulls", text, undefined, now);
     return { counters: s.counters, seeds: s.seeds, free: s.free.waiting, prizes: Object.keys(s.have).length };
   });

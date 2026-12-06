@@ -38,6 +38,7 @@ import {
   itemName,
   LEAD,
   MILLI,
+  NONE,
   play as playWorks,
   plotOn,
   plotPrice,
@@ -299,6 +300,69 @@ describe("a state made again", () => {
     clock.now += 1000;
     expect(await buy("l-2")).toMatchObject({ status: "done", results: [{ id: "l-2", notes: ["a lantern"] }] });
     expect(await coinsOf(alice)).toBe(280);
+  });
+});
+
+/** The purse an answer of the play routes shows its page. */
+const purseOf = async (response: Response) =>
+  Schema.decodeUnknownSync(Schema.Struct({ purse: Schema.Struct({ coins: Schema.Number }) }))(await response.json())
+    .purse.coins;
+/** The first empty tile of a plot it owns where the rules alone build a grade I belt in the yard kept as `text`, at `tick`, and what that moves. */
+function beltTile(text: string, tick: number) {
+  const { land, kind, plots } = yardIn(text);
+  for (let i = 0; i < land.w * land.h; i++) {
+    if (kind[i] !== NONE || !plots.some((owned) => owned === land.plot[i])) continue;
+    const at = { x: i % land.w, y: Math.floor(i / land.w) };
+    const belt = FACTORY.command({ id: "t", do: "build", kind: "belt", ...at, dir: 0, tick });
+    const did = belt && FACTORY.apply(yardIn(text), belt, ctxAt(clock.now));
+    if (did && !("refused" in did)) return { ...at, moved: (did.coins ?? []).reduce((sum, c) => sum + c.amount, 0) };
+  }
+  throw new Error("No tile takes a belt");
+}
+
+describe("a player with a state and no Coins account yet", () => {
+  it("is shown the Coins a command is weighed against: the welcome, which their first spend opens their account with", async () => {
+    // Her yard (the largest staged one, where a belt costs a Coin) kept with no Coins account, as a
+    // state written in by a tool is.
+    const large = stagedYard("large");
+    large.at = clock.now;
+    const text = FACTORY.encode(large);
+    await services.query(
+      (sql) =>
+        sql`INSERT INTO play_state (player_id, game, rev, state, updated_at) VALUES (${alice}, 'works', 1, ${text}, ${clock.now})`,
+    );
+    const opening = await send("GET", "/v1/game/play/works");
+    const tick = yardOf(Schema.decodeUnknownSync(Shown)(await opening.clone().json()).state).clock;
+    expect(await purseOf(opening)).toBe(300);
+    const belt = beltTile(text, tick);
+    expect(belt.moved).toBe(-1);
+    const built = await send("POST", "/v1/game/play/works", {
+      commands: [{ id: "b-1", do: "build", kind: "belt", x: belt.x, y: belt.y, dir: 0, tick }],
+    });
+    const answer = await built.clone().json();
+    expect(Schema.decodeUnknownSync(Answered)(answer).results).toEqual([{ id: "b-1", notes: expect.any(Array) }]);
+    expect(await purseOf(built)).toBe(300 + belt.moved);
+    expect(await coinsOf(alice)).toBe(300 + belt.moved);
+    expect((await entries(alice))[0]).toEqual({
+      amount: 300,
+      reason: "Welcome to Guild Town",
+      game: null,
+      key: `welcome:${alice}`,
+    });
+  });
+
+  it("keeps the welcome when its first entry pays in", async () => {
+    // Her yard left an hour ago, with no Coins account: its till fills meanwhile.
+    clock.now -= 60 * 60_000;
+    await keepMid();
+    clock.now += 60 * 60_000;
+    const opening = await send("GET", "/v1/game/play/works");
+    const { clock: tick, yard } = yardOf(Schema.decodeUnknownSync(Shown)(await opening.json()).state);
+    const till = Math.floor(yard.till / MILLI);
+    expect(till).toBeGreaterThan(0);
+    const collected = await send("POST", "/v1/game/play/works", { commands: [{ id: "c-1", do: "collect", tick }] });
+    expect(await purseOf(collected)).toBe(300 + till);
+    expect((await entries(alice)).map((e) => e.amount)).toEqual([300, till]);
   });
 });
 
