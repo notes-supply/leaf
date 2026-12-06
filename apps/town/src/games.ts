@@ -60,7 +60,7 @@ export const GAMES: Readonly<Record<GameId, Game>> = {
     about: "Guild Town's gate. Outside is the capital's square, and the land round it: roads, sites and other people.",
     waiting: () => "Walk out onto the square. Your yard can stand on a free site out there.",
     go: "Go out",
-    shut: ["Gate's shut", "The country is not open yet. Try again in a moment."],
+    shut: ["Gate's stuck", "The way out is slow to open. Wait a moment, or go back to town."],
   },
 };
 
