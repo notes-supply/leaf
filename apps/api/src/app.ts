@@ -9,8 +9,11 @@ import { Identities } from "./auth/session.ts";
 import { SignIns } from "./auth/sign-ins.ts";
 import { Camps } from "./camps/store.ts";
 import { AppConfig } from "./config.ts";
+import { Claims } from "./country/claims.ts";
+import { Homes } from "./country/homes.ts";
 import { countryPlanOf } from "./country/plan.ts";
 import { PlanRoute } from "./country/route.ts";
+import { countrySitesOf } from "./country/sites.ts";
 import { Database } from "./db.ts";
 import { Interactions } from "./discord/interactions.ts";
 import { LeafRole } from "./discord/roles.ts";
@@ -131,6 +134,7 @@ export const Stores = Layer.mergeAll(
   Camps.layer,
   PlayStore.layer,
   LandRecords.layer,
+  Claims.layer,
   RaidDepths.layer,
   PlayPace.layer,
   Coins.layer,
@@ -158,14 +162,17 @@ export const Services = Layer.mergeAll(
   Live.layer.pipe(Layer.provide(LiveTuned)),
   // What the bot is asked on Discord: `/leaf`, and the Leaf role's buttons.
   Interactions.layer,
+  // Homes in the country, while it is open: the choices, the takes, the claims and their marks.
+  Homes.layer,
 ).pipe(
   // Shared between sittings and `/leaf` cards so both honour Discord's `/activity-instances` rate limits together.
   Layer.provideMerge(CallMembers.layer),
   Layer.provideMerge(Watchers.layer),
   Layer.provideMerge(LivePlayers.layer),
   Layer.provideMerge(CountryRoom.layer),
-  // The country's plan, kept and served while the country is open.
+  // The country's plan, kept and served while the country is open; its sites, worked out on a thread of their own.
   Layer.provideMerge(countryPlanOf()),
+  Layer.provideMerge(countrySitesOf()),
   Layer.provideMerge(Stores),
   Layer.provideMerge(Database),
   Layer.provide(Mojang.layer),

@@ -2,6 +2,7 @@
 export interface Recent<V> {
   readonly get: (key: string) => V | undefined;
   readonly set: (key: string, value: V) => void;
+  readonly drop: (key: string) => void;
 }
 
 /** A map of at most `most` entries, keeping those asked for or put last (`Recent`). */
@@ -24,5 +25,6 @@ export function recent<V>(most: number): Recent<V> {
         held.delete(oldest);
       }
     },
+    drop: (key) => void held.delete(key),
   };
 }

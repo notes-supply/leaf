@@ -82,7 +82,7 @@ export * from "./game.ts";
 export { UNDO_BYTES, UNDO_ENTRY, UNDO_MOST } from "./history.ts";
 export * from "./land.ts";
 export { landFromRecord, landText } from "./landrecord.ts";
-export { placeOn, placeOnRefusal, type Placing } from "./place.ts";
+export { placeOn, placeOnRefusal, type Placing, reachedPlots } from "./place.ts";
 export { keptLater } from "./later.ts";
 export { join, lineOf, paint } from "./lines.ts";
 export * from "./orders.ts";

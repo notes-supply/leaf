@@ -108,15 +108,19 @@ function sameLine(yard: string, y: F.Yard, ids: readonly string[], hour: { ran: 
 export const placedLand = (y: F.Yard, without: readonly string[] = []): { land: F.Land; text: string } =>
   sitedLand({ ...SIZE, ring: ringOf(y), without });
 
-/** A yard on the guild land, and placed on a land of its stamp (without some unbought plots of it), each run an hour; every difference, or why it was refused. */
-export function placedDifferences(yard: string, text: string, without = 0): Difference[] {
+/**
+ * A yard on the guild land, and placed on a land of its stamp (without some unbought plots of it;
+ * or `on`, a land given, such as the one Leaf made for a site the yard took), each run an hour;
+ * every difference, or why it was refused.
+ */
+export function placedDifferences(yard: string, text: string, without = 0, on?: F.Land): Difference[] {
   const kept = forgetting(text);
   const guild = F.decode(kept);
   const twin = F.decode(kept);
   if (!guild || !twin) return [];
   const out = without > 0 ? unbought(guild, without) : [];
   if (without > 0 && (ringOf(guild) < 2 || out.length < without)) return [];
-  const { land } = placedLand(guild, out);
+  const land = on ?? placedLand(guild, out).land;
   const did = F.placeOn(twin, land);
   if ("refused" in did) return [{ yard, field: "(placed)", a: "placed", b: did.refused }];
   const ids = land.plots.filter((p) => F.LAND.plots.some((q) => q.id === p.id)).map((p) => p.id);

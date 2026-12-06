@@ -6,6 +6,7 @@ import {
   BodyLimit,
   CurrentIdentity,
   GrantBodyErrors,
+  HomeBodyErrors,
   type Identity,
   isGuest,
   PageErrorBodyErrors,
@@ -372,6 +373,11 @@ export const PageErrorBodyErrorsLive = Layer.succeed(PageErrorBodyErrors)(
       message: "Send an error or frame report as the kit's reporter does",
     }),
   ),
+);
+
+/** A home to take whose body is not `{ "site": <id> }` gets `invalid_site`. */
+export const HomeBodyErrorsLive = Layer.succeed(HomeBodyErrors)(
+  payloadError(new Invalid({ code: "invalid_site", message: 'Send the site to take as { "site": <its id> }' })),
 );
 
 /** A batch whose body is not `{ "commands": [...] }` gets `invalid_command`. */

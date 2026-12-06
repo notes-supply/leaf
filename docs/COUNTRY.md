@@ -380,8 +380,18 @@ land record, the state and any Coins. The primary key refuses a site somebody to
 may be taken if its kind fits, its town is open for that kind, and for a yard that keeps the guild
 land, it holds it.
 
+As built (a home; outposts later): `world_claims` is migration 55 and keeps each claim's town and
+gate as well, for the claims of a town and the claim's mark. The site's land is made on the sites'
+thread (`apps/api/src/country/site-work.ts`) for the plots the yard holds anything of (owns, has
+cleared, is clearing, or has smog on: `reachedPlots`); the record is kept before the claim, which
+names it, and a claim the table refuses undoes the transaction. The routes are in the README ("The
+country's homes"). A second-kind site's land is the home rule's on the larger outline: on the
+capital's smallest and largest (352 by 432 and 528 by 608 tiles) it makes 114 to 197 plots, records
+of 32 to 63 KB, in 0.7 to 1.6 seconds.
+
 **Merging players.** When two players become one, the state that stays keeps its claims and the
-other's claims are let go.
+other's claims are let go. (Built: the claims go with the Works yard that stays, and the room's marks follow within
+the minute.)
 
 **The country room.** One room of Live, `country`, with no copies (built: the README's Live
 section, "The country", says it exactly).

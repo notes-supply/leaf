@@ -26,7 +26,7 @@ import type { Yard } from "./yard.ts";
 /** A yard placed, or why it cannot be. */
 export type Placing = { readonly yard: Yard } | { readonly refused: string };
 
-/** The ids of the plots a yard holds anything of: owns, has cleared, is clearing, or has smog on. */
+/** The plots a yard holds anything of: owns, has cleared, is clearing, or has smog on. */
 function heldPlots(y: Yard): number[] {
   const smoggy = y.land.plots.flatMap((p) =>
     (y.smog.level[p.plot] ?? 0) > 0 || (y.smog.made[p.plot] ?? 0) > 0 ? [p.plot] : [],
@@ -75,6 +75,13 @@ function plansRefusal(y: Yard, land: Land, dx: number, dy: number): string | nul
   }
   return null;
 }
+
+/**
+ * The ids of the plots a yard holds anything of (owns, has cleared, is clearing, or has smog on):
+ * what it has reached, which a land of its own must have for it to be placed there (`placeOn`), and
+ * which a site's land is made to hold (`packages/country`'s `homeRule`).
+ */
+export const reachedPlots = (y: Yard): string[] => heldPlots(y).flatMap((p) => y.land.plots[p]?.id ?? []);
 
 /** Why a yard cannot be placed on a land (`placeOn`), or nothing if it can. */
 export function placeOnRefusal(y: Yard, land: Land): string | null {

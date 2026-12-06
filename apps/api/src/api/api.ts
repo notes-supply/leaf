@@ -13,10 +13,13 @@ import {
 
 import type { Asker } from "../backend/requests.ts";
 import type { DiscordId } from "../wire.ts";
+import { Coming, HomeChoices, HomeTaken, TakeBody, TownClaims } from "./country.ts";
 import {
   BadOrigin,
   BodyTooLarge,
+  CountryMissing,
   GrantRefused,
+  HomeRefused,
   IdentityUnavailable,
   InternalError,
   Invalid,
@@ -192,6 +195,11 @@ export class SittingBodyErrors extends HttpApiMiddleware.Service<SittingBodyErro
 
 /** Answers a guild request whose body is not an aspect, a tome or so many LE (`RequestBody`) with `invalid_request`. */
 export class RequestBodyErrors extends HttpApiMiddleware.Service<RequestBodyErrors>()("leaf/api/RequestBodyErrors", {
+  error: Invalid,
+}) {}
+
+/** Answers a home to take whose body is not `{ "site" }` with `invalid_site`. */
+export class HomeBodyErrors extends HttpApiMiddleware.Service<HomeBodyErrors>()("leaf/api/HomeBodyErrors", {
   error: Invalid,
 }) {}
 
@@ -513,6 +521,39 @@ export class InternalApi extends HttpApiGroup.make("internal")
   .middleware(Backend)
   .prefix("/internal/v1") {}
 
+const TownParams = { town: Schema.String };
+
+/**
+ * The country's homes (`docs/COUNTRY.md` 8): the sites of an open town the player may take, and
+ * taking one. While the country is shut, every route is `404` (`country_shut`).
+ */
+export class GameCountryApi extends HttpApiGroup.make("gameCountry")
+  .add(
+    HttpApiEndpoint.get("homes", "/towns/:town/homes", {
+      params: TownParams,
+      success: [HomeChoices, Coming],
+      error: [CountryMissing, HomeRefused, StateUnreadable],
+    }),
+    HttpApiEndpoint.post("takeHome", "/homes", {
+      payload: TakeBody,
+      success: [HomeTaken, Coming],
+      error: [Invalid, CountryMissing, HomeRefused, StateUnreadable],
+    }).middleware(HomeBodyErrors),
+  )
+  .middleware(Player)
+  .prefix("/v1/game/country") {}
+
+/** The claims of a town, for a map: anybody may read them, signed in or not. */
+export class CountryClaimsApi extends HttpApiGroup.make("countryClaims")
+  .add(
+    HttpApiEndpoint.get("claims", "/towns/:town/claims", {
+      params: TownParams,
+      success: TownClaims,
+      error: CountryMissing,
+    }),
+  )
+  .prefix("/v1/game/country") {}
+
 export class LeafApi extends HttpApi.make("sequoia-leaf")
   .add(SystemApi)
   .add(RatesApi)
@@ -529,6 +570,8 @@ export class LeafApi extends HttpApi.make("sequoia-leaf")
   .add(GameRequestsApi)
   .add(GameTallyApi)
   .add(GameAdminApi)
+  .add(GameCountryApi)
+  .add(CountryClaimsApi)
   .add(InternalApi)
   .middleware(BodyLimit)
   .middleware(Unexpected)

@@ -47,10 +47,11 @@ function onFile<A, E>(path: string, program: Effect.Effect<A, E, SqlClient.SqlCl
 }
 
 /** Runs SQL against the database file at `path`. */
-/** Undoes migration 54: no land record kept. */
-const beforeWorksLands = (sql: SqlClient.SqlClient) => sql`DROP TABLE works_lands`;
+/** Undoes migrations 55 and 54: no claim and no land record kept. */
+const beforeWorksLands = (sql: SqlClient.SqlClient) =>
+  Effect.andThen(sql`DROP TABLE world_claims`, sql`DROP TABLE works_lands`);
 
-/** Undoes migrations 54 and 52 (53 changed only rows): no land record kept, and no Leaf role. */
+/** Undoes migrations 55, 54 and 52 (53 changed only rows): no claim, no land record, and no Leaf role. */
 const beforeLeafRoles = (sql: SqlClient.SqlClient) => Effect.andThen(beforeWorksLands(sql), sql`DROP TABLE leaf_roles`);
 
 /** Undoes migrations 52 and 51: no Leaf role kept, and no session kept as one signed in inside a call. */
@@ -327,6 +328,7 @@ describe("the database", () => {
       { migration_id: 52, name: "leaf_roles" },
       { migration_id: 53, name: "linked_names" },
       { migration_id: 54, name: "works_lands" },
+      { migration_id: 55, name: "world_claims" },
     ]);
     // Each feed has its own lease and cursor, not started yet.
     expect(await query(path, (sql) => sql`SELECT name, started_at, cursor FROM sync_state ORDER BY name`)).toEqual([
@@ -390,6 +392,7 @@ describe("the database", () => {
           "raid_sittings",
           "banner_called",
           "leaf_roles",
+          "world_claims",
           "works_lands",
         ]) {
           yield* sql`DROP TABLE ${sql(table)}`;
@@ -405,7 +408,7 @@ describe("the database", () => {
 
     expect(account.balance).toBe(110);
     expect(await query(path, (sql) => sql`SELECT max(migration_id) AS latest FROM effect_sql_migrations`)).toEqual([
-      { latest: 54 },
+      { latest: 55 },
     ]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM announcements`)).toEqual([{ n: 0 }]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM saves`)).toEqual([{ n: 0 }]);
