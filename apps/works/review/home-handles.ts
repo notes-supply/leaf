@@ -1,7 +1,8 @@
 /**
  * The chooser of a home with handles on `window.home`, for the tours and the frame timing: `open()`
  * puts it up, `seen()` sums it up, `press(n)` presses site n, `where(n)` says where site n is on the
- * map, `look(x, y, scale)` moves the map, and `pan(frames, dx)` pans the map a few pixels each frame
+ * map, `first(mark)` names the first site with a mark ("free", "taken", "cannot"), `look(x, y, scale)`
+ * moves the map, and `pan(frames, dx)` pans the map a few pixels each frame
  * for so many frames and gives each frame's paint in milliseconds, timed from inside the frame loop.
  */
 import { scope } from "@sequoia-leaf/kit/scope.ts";
@@ -42,6 +43,7 @@ export function installHomeHandles(): void {
       ready: () => offering.chooser?.ready ?? false,
       press: (n: number | null) => offering.chooser?.press(n),
       where: (n: number) => offering.chooser?.whereIs(n) ?? null,
+      first: (mark: string) => offering.chooser?.firstWith(mark) ?? null,
       look: (x: number, y: number, scale: number) => offering.chooser?.look(x, y, scale),
       pan,
     },

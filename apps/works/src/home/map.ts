@@ -1,6 +1,6 @@
 import { SEED } from "@sequoia-leaf/country/ground";
 import { CREAM, GOLD, GREEN, INK, LEAF, PAPER, SKY, STONE } from "@sequoia-leaf/kit/palette.ts";
-import { write } from "@sequoia-leaf/kit/text.ts";
+import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { LIT, mapGrounds, type Outline, type Parcel, STARTER, TEXEL } from "@sequoia-leaf/land";
 
@@ -10,7 +10,8 @@ import { LIT, mapGrounds, type Outline, type Parcel, STARTER, TEXEL } from "@seq
  * in the Works' colours, each ground as the country's ground art roughs it in (`ROUGH`), lit by the
  * map's own light; over it the roads and the town's lanes as lines and its square; then every home
  * site's outline, filled by its mark (free, somebody's, too small for the player's yard, still being
- * worked out), with its number and its owner's name once there is room for them.
+ * worked out), with its number and its owner's name once there is room for them; and Guild Town's
+ * square marked the same size at every zoom, so the way to it can be judged from anywhere.
  *
  * A site's outline is its tiles' edge (`shape.ts`), made plainer for a far view so that the whole town
  * costs a few thousand points a frame: each plainer ring is made the first time a view needs it, a few
@@ -32,6 +33,24 @@ export interface TownPlan {
   readonly map: TownMap | null;
 }
 
+/** At least how many sites in view are drawn a mark at a time, as one path each, rather than one by one. */
+const BATCHED = 40;
+
+/** A line of words with its dark edge, drawn once on a canvas of its own: `px` canvas pixels to a font pixel. */
+function wordsPicture(text: string, px: number, bold: boolean, colour: string): HTMLCanvasElement {
+  const probe = makeCanvas(1, 1).g;
+  const w = widthOf(probe, text, px, bold) + px * 2;
+  const { c, g } = makeCanvas(w, px * 12);
+  write(g, text, px, px, { px, bold, colour, edge: INK });
+  return c;
+}
+
+/** The land past the town's map, in the country's dark grass. */
+const BEYOND = GREEN[0];
+
+/** Device pixels a texel of the far map may be and still be drawn sharp. */
+const SHARP_TEXEL = 6;
+
 /** How plain a ring is made for a view, in tiles: the plainest whose error is under a pixel and a bit. */
 const PLAIN = [0, 0.75, 2, 6, 16] as const;
 const plainFor = (scale: number): number => {
@@ -39,6 +58,23 @@ const plainFor = (scale: number): number => {
   while (k + 1 < PLAIN.length && (PLAIN[k + 1] ?? 0) <= 1.2 / scale) k++;
   return k;
 };
+
+/** Tiles round the town past which a road is not drawn: the country's roads run on for tens of thousands. */
+const ROADS_PAST = 2000;
+
+/** The roads and lanes as one path, only their stretches near a box (a road of the country crosses it all). */
+function linesNear(roads: TownPlan["roads"], b: Bounds): Path2D {
+  const path = new Path2D();
+  const near = (p: { readonly x: number; readonly y: number }): boolean =>
+    p.x > b.x0 - ROADS_PAST && p.x < b.x1 + ROADS_PAST && p.y > b.y0 - ROADS_PAST && p.y < b.y1 + ROADS_PAST;
+  for (const road of roads)
+    road.points.forEach((p, k) => {
+      const before = road.points[k - 1];
+      if (before !== undefined && (near(p) || near(before))) path.lineTo(p.x, p.y);
+      else path.moveTo(p.x, p.y);
+    });
+  return path;
+}
 
 /** A ring as a path, in tiles from the country's corner. */
 function pathOf(rings: readonly Ring[], x: number, y: number): Path2D {
@@ -122,6 +158,11 @@ export class TownDrawing {
   readonly #drawn: Drawn[];
   readonly #lines: Path2D;
   #picture: HTMLCanvasElement | null;
+  /** Words drawn once, by what they say, how and how large. */
+  readonly #words = new Map<string, HTMLCanvasElement>();
+  /** The sites of each look as one path, at a plainness, for the marks they were made for. */
+  #batches: { readonly key: string; readonly marks: Marking["marks"]; readonly paths: Map<string, Path2D> } | null =
+    null;
 
   constructor(plan: TownPlan) {
     this.plan = plan;
@@ -135,13 +176,7 @@ export class TownDrawing {
       x1: Math.max(plan.square.x, ...xs) + room,
       y1: Math.max(plan.square.y, ...ys) + room,
     };
-    this.#lines = new Path2D();
-    for (const road of plan.roads) {
-      const [first, ...rest] = road.points;
-      if (first === undefined) continue;
-      this.#lines.moveTo(first.x, first.y);
-      for (const pt of rest) this.#lines.lineTo(pt.x, pt.y);
-    }
+    this.#lines = linesNear(plan.roads, this.bounds);
     this.#picture = plan.map === null ? null : townPicture(plan.map);
   }
 
@@ -186,30 +221,47 @@ export class TownDrawing {
   /** Draws the map as the view shows it on a canvas `dpr` device pixels to a CSS pixel. */
   draw(g: Ctx, v: View, dpr: number, m: Marking): void {
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.fillStyle = INK;
+    // Past the town's map, the land is the country's: plain, a little darker than its grass.
+    g.fillStyle = BEYOND;
     g.fillRect(0, 0, g.canvas.width, g.canvas.height);
     const s = v.scale * dpr;
     const [ox, oy] = [(v.w / 2) * dpr - v.x * s, (v.h / 2) * dpr - v.y * s];
     g.setTransform(s, 0, 0, s, ox, oy);
-    this.#ground(g);
+    this.#ground(g, s);
     this.#roads(g, v);
     const box = seen(v);
     const visible = this.#drawn.filter(
       (d) => !(d.p.x > box.x1 || d.p.y > box.y1 || d.p.x + d.p.w < box.x0 || d.p.y + d.p.h < box.y0),
     );
     const k = plainFor(v.scale);
-    for (const d of visible) this.#site(g, d, k, v.scale, m);
+    if (visible.length >= BATCHED && this.ready) this.#batched(g, k, v.scale, m);
+    else for (const d of visible) this.#site(g, d, k, v.scale, m);
     const picked = visible.find((d) => d.p.n === m.picked);
     if (picked) this.#site(g, picked, k, v.scale, m, true);
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.#words(g, v, visible, m, dpr);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    this.#labels(g, v, visible, m, dpr);
+    this.#square(g, v, dpr);
   }
 
-  #ground(g: Ctx): void {
+  /** Guild Town's square, the same size at every zoom: a gold-edged mark and the town's name over it. */
+  #square(g: Ctx, v: View, dpr: number): void {
+    const px = Math.max(1, Math.round(dpr));
+    const { square } = this.plan;
+    const [sx, sy] = [((square.x - v.x) * v.scale + v.w / 2) * dpr, ((square.y - v.y) * v.scale + v.h / 2) * dpr];
+    const half = 4 * px;
+    g.fillStyle = INK;
+    g.fillRect(Math.round(sx) - half - px, Math.round(sy) - half - px, (half + px) * 2, (half + px) * 2);
+    g.fillStyle = GOLD[1];
+    g.fillRect(Math.round(sx) - half, Math.round(sy) - half, half * 2, half * 2);
+    this.#say(g, "Guild Town", sx, sy - half - 12 * px, px, true, GOLD[2]);
+  }
+
+  /** The far map's ground: its texels sharp while each is a few pixels, blended once each is larger than that, so a river near is a river and not a staircase. */
+  #ground(g: Ctx, devicePerTile: number): void {
     const map = this.plan.map;
     if (map === null || this.#picture === null) return;
     const { side, tiles, x0, y0 } = map.shape;
-    g.imageSmoothingEnabled = false;
+    g.imageSmoothingEnabled = tiles * devicePerTile > SHARP_TEXEL;
     g.drawImage(this.#picture, x0, y0, side * tiles, side * tiles);
   }
 
@@ -222,6 +274,41 @@ export class TownDrawing {
     g.stroke(this.#lines);
     g.fillStyle = PAPER[1];
     g.fillRect(square.x - square.w, square.y - square.h, square.w * 2, square.h * 2);
+  }
+
+  /** The look a site is drawn in: its mark's, edged in gold where it is suggested. */
+  #lookOf(m: Marking, n: number): string {
+    return `${m.marks.get(n)?.is ?? "coming"}${m.lit.has(n) ? "|lit" : ""}`;
+  }
+
+  /**
+   * Every site, a look at a time: the sites of one look as one path, filled once and edged once. The
+   * paths are made again only when the marks or the plainness change, not as the map pans.
+   */
+  #batched(g: Ctx, k: number, scale: number, m: Marking): void {
+    const key = `${k}|${[...m.lit].join(",")}`;
+    if (this.#batches === null || this.#batches.key !== key || this.#batches.marks !== m.marks) {
+      const paths = new Map<string, Path2D>();
+      for (const d of this.#drawn) {
+        const look = this.#lookOf(m, d.p.n);
+        const path = this.#path(d, k);
+        if (path === null) continue;
+        const all = paths.get(look) ?? new Path2D();
+        all.addPath(path);
+        paths.set(look, all);
+      }
+      this.#batches = { key, marks: m.marks, paths };
+    }
+    for (const [look, path] of this.#batches.paths) {
+      const [mark = "coming", lit] = look.split("|");
+      const shown =
+        LOOK[mark === "free" || mark === "taken" || mark === "cannot" || mark === "yours" ? mark : "coming"];
+      g.fillStyle = shown.fill;
+      g.strokeStyle = lit === undefined ? shown.edge : GOLD[1];
+      g.lineWidth = (lit === undefined ? 1 : 2) / scale;
+      g.fill(path, "evenodd");
+      g.stroke(path);
+    }
   }
 
   /** A site: filled by its mark and edged; the site pressed again on top, edged thick in gold. */
@@ -241,8 +328,19 @@ export class TownDrawing {
     g.stroke(path);
   }
 
+  /** A line of words centred over a point of the canvas, drawn once and then copied. */
+  #say(g: Ctx, text: string, x: number, y: number, px: number, bold: boolean, colour: string): void {
+    const key = `${text}|${px}|${bold ? 1 : 0}|${colour}`;
+    let pic = this.#words.get(key);
+    if (pic === undefined) {
+      pic = wordsPicture(text, px, bold, colour);
+      this.#words.set(key, pic);
+    }
+    g.drawImage(pic, Math.round(x - pic.width / 2), Math.round(y) - px);
+  }
+
   /** Each site's number where there is room for it, and an owner's name under it where there is more. */
-  #words(g: Ctx, v: View, visible: readonly Drawn[], m: Marking, dpr: number): void {
+  #labels(g: Ctx, v: View, visible: readonly Drawn[], m: Marking, dpr: number): void {
     const px = Math.max(1, Math.round(dpr));
     for (const d of visible) {
       const across = Math.min(d.p.w, d.p.h) * v.scale;
@@ -252,13 +350,10 @@ export class TownDrawing {
       const mark = m.marks.get(d.p.n);
       const sx = (d.p.cut.x - v.x) * v.scale + v.w / 2;
       const sy = (d.p.cut.y - v.y) * v.scale + v.h / 2;
-      g.save();
-      g.setTransform(1, 0, 0, 1, 0, 0);
       const colour = mark?.is === "free" || d.p.n === m.picked ? CREAM : STONE[3];
-      write(g, String(f.number), sx * dpr, sy * dpr - 9 * px, { px, bold: true, align: "center", colour, edge: INK });
-      if (mark?.is === "taken" && mark.name !== null && across > 90)
-        write(g, mark.name, sx * dpr, sy * dpr + 3 * px, { px, align: "center", colour: CREAM, edge: INK });
-      g.restore();
+      this.#say(g, String(f.number), sx * dpr, sy * dpr - 9 * px, px, true, colour);
+      if (mark?.is === "taken" && mark.name !== null && across > 64)
+        this.#say(g, mark.name, sx * dpr, sy * dpr + 3 * px, px, false, CREAM);
     }
   }
 

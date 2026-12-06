@@ -155,6 +155,64 @@ function tileColour(y: Yard, i: number, own: ReadonlySet<number>): string {
 /** The edge of a tile's plot: east or south of it lies another plot, or ground of no plot. */
 const edgeAt = (land: Land, i: number, j: number): boolean => (land.plot[i] ?? NONE) !== (land.plot[j] ?? NONE);
 
+/**
+ * The lands shown, kept for the chooser's life: each site's for the plots the yard holds anything of
+ * (made again for a yard that has reached further meanwhile), made a moment after it is asked for so
+ * the panel can first say it is being drawn, and its picture made once (two pixels a tile).
+ */
+export class Previews {
+  readonly #yard: () => Yard | null;
+  readonly #made = new Map<string, Preview | null>();
+  readonly #making = new Set<string>();
+  readonly #pictures = new WeakMap<Preview, HTMLCanvasElement>();
+
+  constructor(yard: () => Yard | null) {
+    this.#yard = yard;
+  }
+
+  /** How many have been made: another number whenever one is. */
+  get count(): number {
+    return this.#made.size;
+  }
+
+  /** Milliseconds the last one took to make; null before any. */
+  get lastMs(): number | null {
+    return [...this.#made.values()].at(-1)?.ms ?? null;
+  }
+
+  #key(site: number): string {
+    const yard = this.#yard();
+    return `${site}|${yard === null ? "" : reachedPlots(yard).join(",")}`;
+  }
+
+  /** A site's land for the yard: made (null where the yard cannot be placed on it), or undefined while it is not. */
+  of(site: number): Preview | null | undefined {
+    return this.#made.get(this.#key(site));
+  }
+
+  /** Makes a site's land after `wait` (`after`, the chooser's scope), once, and calls `made`. */
+  make(site: Parcel, region: Region, after: (ms: number, fn: () => void) => void, made: () => void): void {
+    const key = this.#key(site.n);
+    if (this.#made.has(key) || this.#making.has(key)) return;
+    this.#making.add(key);
+    after(40, () => {
+      this.#making.delete(key);
+      this.#made.set(key, previewOf(region, site, this.#yard()));
+      made();
+    });
+  }
+
+  /** A land's picture, made once. */
+  picture(pv: Preview): HTMLCanvasElement {
+    let c = this.#pictures.get(pv);
+    if (c === undefined) {
+      c = previewPicture(pv, 2);
+      this.#pictures.set(pv, c);
+    }
+    return c;
+  }
+}
+
 /** The preview's picture, `px` pixels a tile. */
 export function previewPicture(pv: Preview, px: number): HTMLCanvasElement {
   const { yard: y } = pv;

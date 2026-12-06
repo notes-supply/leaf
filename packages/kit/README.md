@@ -306,7 +306,8 @@ no Leaf, and the page shows `serverCard(line)` in its own words. With Leaf it as
   from `/v1/game/me` and from every play answer, of which the purse keeps the newest (`fromLeaf`);
   a page never takes Leaf or Coins itself, and nothing of either is kept in the browser. Only a
   game's command on Leaf takes Leaf: `leafOpen()` is true while hello's `leaf_spending` is
-  (`leafSpending`), and a page offers such a command only then. Every other Leaf button is passed
+  (`leafSpending`), and a page offers such a command only then. Whether the country is open is
+  hello's `country` too (`countryOpen()`): a page asks nothing of the country while it is shut. Every other Leaf button is passed
   to `closeLeaf`, which always shows it closed, with the tip "Leaf spending opens after the
   play-test." while spending is off and "Leaf cannot be spent here yet." while it is on. A page
   that is the whole window listens to the member's own events (`followLeaf`) and asks Leaf again a

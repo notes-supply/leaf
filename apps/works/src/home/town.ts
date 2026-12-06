@@ -1,0 +1,57 @@
+/**
+ * The capital as the chooser opens it, once for the page's life: the country's region from the plan's
+ * parts Leaf keeps (`country.ts`: the waters and the base, then the capital's part, taken in a few
+ * steps a frame), the capital's far map (`map-town`), the map's drawing of its home sites, and what
+ * the plan says of each site (`sites.ts`). Nothing of the plan is worked out here that Leaf has.
+ */
+import { COUNTRY_SEED } from "@sequoia-leaf/country";
+import { scope } from "@sequoia-leaf/kit/scope.ts";
+import { mapShape, type Parcel, readMap } from "@sequoia-leaf/land";
+
+import { type CountryRegion, fetchPart, leafNet, openCountry } from "../country.ts";
+import { TownDrawing } from "./map.ts";
+import { CAPITAL } from "./routes.ts";
+import { type SiteFacts, townFacts, type TownMap } from "./sites.ts";
+
+/** Milliseconds a frame spends taking in the capital's part. */
+const WORK_MS = 4;
+/** Tiles round the capital's home reach whose land its part may change. */
+const MARGIN = 200;
+
+/** The capital once its parts came: the region, the map's drawing and the sites' facts, by id too. */
+export interface Town {
+  readonly country: CountryRegion;
+  readonly drawing: TownDrawing;
+  readonly facts: readonly SiteFacts[];
+  readonly byId: ReadonlyMap<number, SiteFacts>;
+}
+
+/** The capital's drawing and facts, on a region that holds its part, with its far map if it came. */
+function townOf(country: CountryRegion, map: TownMap | null): Town {
+  const { layout } = country.region;
+  const capital = layout.towns[CAPITAL] ?? { x: 0, y: 0, square: [0, 0] as const };
+  const sites = layout.homes(CAPITAL);
+  const outline = (p: Parcel) => layout.outline(p);
+  const roads = [...layout.roads, ...(layout.townPart(CAPITAL)?.lanes ?? [])];
+  const square = { x: capital.x, y: capital.y, w: capital.square[0], h: capital.square[1] };
+  const drawing = new TownDrawing({ sites, outline, roads, square, map });
+  const facts = townFacts(sites, outline, square, map);
+  return { country, drawing, facts, byId: new Map(facts.map((f) => [f.site, f])) };
+}
+
+/** Opens the capital from what Leaf keeps of the plan; null where Leaf has none of it (the country shut). */
+export async function openTown(): Promise<Town | null> {
+  const net = leafNet(scope());
+  const [country, mapBytes] = await Promise.all([openCountry(net), fetchPart(net, "map-town")]);
+  const capital = country?.region.layout.towns[CAPITAL];
+  if (country === null || capital === undefined) return null;
+  const reach = capital.home + MARGIN;
+  country.want({ x0: capital.x - reach, y0: capital.y - reach, x1: capital.x + reach, y1: capital.y + reach });
+  while (country.region.layout.townPartKnown(CAPITAL) === undefined) {
+    country.work(WORK_MS);
+    // oxlint-disable-next-line no-await-in-loop -- the capital's part is taken in a few steps a frame
+    await new Promise<void>((go) => scope().frame(() => go()));
+  }
+  const texels = mapBytes === null ? null : readMap(mapBytes, COUNTRY_SEED, "town", capital);
+  return townOf(country, texels === null ? null : { texels, shape: mapShape("town", capital) });
+}

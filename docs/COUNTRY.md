@@ -613,7 +613,17 @@ numbers and get their own balance pass and brief.
   nothing round it.
 - **First time.** A player with no home sees the map with three free sites nearest the capital's
   gate marked, and may take the first with one press or pick any other. An existing player sees
-  the same with their yard waiting to be set down.
+  the same with their yard waiting to be set down. As built (D3, `apps/works/src/home/`): while
+  hello says the country is open (its `country`, asked once by every page, so nothing more is asked
+  of anybody while it is shut), the owner of a yard on the guild land is offered a home by a card the
+  first time the Works opens (put off, it comes back a day later) and a button that stays until a
+  home is taken. The chooser is a screen of its own over the yard, not the yard's far view: the
+  capital's far map with every home site's outline, free, somebody's (with their name), unable to
+  hold the yard (and why) or still being worked out; suggested, the three free sites nearest the
+  square by road, one by water, one in the woods, the one with most room, and those next door to a
+  friend's. A site pressed shows its land as Leaf will make it for the yard (the same `siteLand`,
+  the same record id) before one press takes it. It says a home can be moved until the yard buys a
+  plot beyond the guild land's; moving is not built.
 - **Phones.** Everything here works by touch: tap to walk, a button for the trap, the map by
   pinch.
 

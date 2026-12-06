@@ -10,25 +10,22 @@
  * and asked again when Leaf says. Taking a site is one press; Leaf's answer opens the page again,
  * on the yard in its home. Closed, it keeps what it fetched and stops asking.
  */
-import { COUNTRY_SEED } from "@sequoia-leaf/country";
 import { reachedPlots, type Yard } from "@sequoia-leaf/factory";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { outside } from "@sequoia-leaf/kit/net.ts";
 import { report } from "@sequoia-leaf/kit/report.ts";
 import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
-import { mapShape, readMap } from "@sequoia-leaf/land";
 
-import { type CountryRegion, fetchPart, leafNet, openCountry } from "../country.ts";
 import { iconButton } from "../ui/parts.ts";
 import { type Choosing, type Event, STARTING, step, takeable } from "./choosing.ts";
 import { moveMap } from "./gestures.ts";
-import { type Preview, previewOf, previewPicture, recordId } from "./land.ts";
-import { TownDrawing } from "./map.ts";
+import { Previews, recordId } from "./land.ts";
 import { type Acts, friendBody, legend, listBody, type Shown, siteBody, siteName } from "./panel.ts";
 import { CAPITAL, type Homes, homesOn } from "./routes.ts";
-import { marksOf, reachBox, type SiteFacts, townFacts, type TownMap } from "./sites.ts";
+import { marksOf, reachBox } from "./sites.ts";
 import { nearFriend, suggest } from "./suggest.ts";
+import { openTown, type Town } from "./town.ts";
 import { type Bounds, kept, panned, showing, tileAt, type View, zoomed } from "./view.ts";
 
 /** Milliseconds a frame spends on the plan's parts and the sites' rings while the map opens. */
@@ -37,14 +34,8 @@ const WORK_MS = 4;
 const FINGER = 14;
 /** Milliseconds the page waits after "Site 37 is your home" before it opens the yard there. */
 const OPEN_AFTER = 1200;
-
-/** The town once its parts came: the region, the map's drawing and the sites' facts. */
-interface Town {
-  readonly country: CountryRegion;
-  readonly drawing: TownDrawing;
-  readonly facts: readonly SiteFacts[];
-  readonly byId: ReadonlyMap<number, SiteFacts>;
-}
+/** Milliseconds between asking Leaf who has which site while the chooser is up (Leaf lets a browser keep the answer 5 seconds). */
+const CLAIMS_EVERY = 10_000;
 
 /** What the chooser asks of the page: the yard as it is now (null for none), and what to do once the player has a home (the page then opens again). */
 export interface ChooserHooks {
@@ -68,14 +59,20 @@ export class Chooser {
   #c: Choosing = STARTING;
   #view: View = { x: 0, y: 0, scale: 0.1, w: 1, h: 1 };
   #friend = "";
-  readonly #previews = new Map<string, Preview | null>();
-  readonly #pictures = new WeakMap<Preview, HTMLCanvasElement>();
-  readonly #making = new Set<string>();
+  readonly #previews: Previews;
+  /** Milliseconds from the chooser first opening to the town on its map, every outline made; null until then. */
+  #openedMs: number | null = null;
+  #openedAt = 0;
+  /** What was shown last, and for which state. */
+  #lastShown: { readonly c: Choosing; readonly key: string; readonly shown: Shown } | null = null;
+  /** The record id of the land shown for the site taken, and the one Leaf answered the take with. */
+  #checked: { readonly shown: string; readonly leaf: string } | null = null;
   #framed = false;
 
   constructor(hooks: ChooserHooks, homes: Homes = homesOn()) {
     this.#hooks = hooks;
     this.#homes = homes;
+    this.#previews = new Previews(() => hooks.yard());
     this.#canvas = el("canvas", "choose-map", { "aria-label": "Map of the sites" });
     this.#title = el("h2", "k-title", { id: "choose-title", text: "Choose your home" });
     this.#main = el("div", "choose-main");
@@ -138,12 +135,29 @@ export class Chooser {
   }
 
   /** What a review page reads of it: the view, the site pressed by its number, the stage, what is said, and how many sites have each mark. */
-  get seen(): { view: View; picked: number | null; stage: string; said: string | null; marks: Record<string, number> } {
+  get seen(): {
+    view: View;
+    picked: number | null;
+    stage: string;
+    said: string | null;
+    marks: Record<string, number>;
+    checked: { readonly shown: string; readonly leaf: string } | null;
+    timings: { readonly opened: number | null; readonly land: number | null };
+  } {
     const town = this.#town;
     const marks: Record<string, number> = {};
     if (town !== null) for (const m of this.#shown(town).marks.values()) marks[m.is] = (marks[m.is] ?? 0) + 1;
     const picked = this.#c.picked === null ? null : (town?.byId.get(this.#c.picked)?.number ?? null);
-    return { view: this.#view, picked, stage: this.#c.stage.is, said: this.#c.said, marks };
+    const land = this.#previews.lastMs;
+    return {
+      view: this.#view,
+      picked,
+      stage: this.#c.stage.is,
+      said: this.#c.said,
+      marks,
+      checked: this.#checked,
+      timings: { opened: this.#openedMs, land },
+    };
   }
 
   /** Whether the town is open on the map, every site's outline made. */
@@ -155,6 +169,14 @@ export class Chooser {
   press(number: number | null): void {
     const f = number === null ? undefined : this.#town?.facts.find((x) => x.number === number);
     this.#pick(f?.site ?? null);
+  }
+
+  /** The number of the first site (the nearest the square) with a mark; null for none. */
+  firstWith(mark: string): number | null {
+    const town = this.#town;
+    if (town === null) return null;
+    const marks = this.#shown(town).marks;
+    return town.facts.find((f) => marks.get(f.site)?.is === mark)?.number ?? null;
   }
 
   /** Where a site's middle is on the canvas, in CSS pixels, by its number; null for none. */
@@ -205,8 +227,13 @@ export class Chooser {
     );
     this.#root.focus({ preventScroll: true });
     this.#fit();
+    if (this.#loading === null) this.#openedAt = performance.now();
     this.#loading ??= this.#load();
     void this.#loading.then(() => this.#ask());
+    // Who has which, asked again while the chooser is up: a site somebody takes meanwhile is marked theirs.
+    life.every(CLAIMS_EVERY, () => {
+      if (this.#town !== null) void this.#homes.claims(CAPITAL).then((claims) => this.#do({ do: "claims", claims }));
+    });
     this.#redraw();
   }
 
@@ -256,40 +283,17 @@ export class Chooser {
     this.#frame();
   }
 
-  /** Fetches the plan's parts the map needs and opens the capital; the panel says so meanwhile. */
+  /** Opens the capital on the map; the panel says so meanwhile, and where it does not open. */
   async #load(): Promise<void> {
-    const net = leafNet(scope());
-    const [country, mapBytes] = await Promise.all([openCountry(net), fetchPart(net, "map-town")]);
-    if (country === null) {
+    this.#town = await openTown();
+    if (this.#town === null) {
+      // Tried again the next time the chooser opens.
+      this.#loading = null;
       this.#main.replaceChildren(el("p", "k-coral", { text: "The map did not open. Try again later." }));
       return;
     }
-    const capital = country.region.layout.towns[CAPITAL];
-    if (capital === undefined) return;
-    const reach = capital.home + 200;
-    country.want({ x0: capital.x - reach, y0: capital.y - reach, x1: capital.x + reach, y1: capital.y + reach });
-    while (country.region.layout.townPartKnown(CAPITAL) === undefined) {
-      country.work(WORK_MS);
-      // oxlint-disable-next-line no-await-in-loop -- the capital's part is taken in a few steps a frame
-      await new Promise<void>((go) => scope().frame(() => go()));
-    }
-    const texels = mapBytes === null ? null : readMap(mapBytes, COUNTRY_SEED, "town", capital);
-    const map: TownMap | null = texels === null ? null : { texels, shape: mapShape("town", capital) };
-    this.#town = this.#townOf(country, map);
     this.#view = showing(this.#view, this.#bounds(), this.#bounds());
     this.#frame();
-  }
-
-  #townOf(country: CountryRegion, map: TownMap | null): Town {
-    const { layout } = country.region;
-    const capital = layout.towns[CAPITAL] ?? { x: 0, y: 0, square: [0, 0] as const };
-    const sites = layout.homes(CAPITAL);
-    const outline = (p: (typeof sites)[number]) => layout.outline(p);
-    const roads = [...layout.roads, ...(layout.townPart(CAPITAL)?.lanes ?? [])];
-    const square = { x: capital.x, y: capital.y, w: capital.square[0], h: capital.square[1] };
-    const drawing = new TownDrawing({ sites, outline, roads, square, map });
-    const facts = townFacts(sites, outline, square, map);
-    return { country, drawing, facts, byId: new Map(facts.map((f) => [f.site, f])) };
   }
 
   /** Asks Leaf which sites the player may take and who has which; again when Leaf says, while the chooser is up. */
@@ -305,6 +309,7 @@ export class Chooser {
   #do(e: Event): void {
     const was = this.#c;
     this.#c = step(this.#c, e);
+    if (this.#c === was) return;
     if (this.#c.ask && !was.ask) {
       this.#c = step(this.#c, { do: "asked" });
       void this.#ask();
@@ -327,36 +332,25 @@ export class Chooser {
     this.#do({ do: "pick", site });
     const f = site === null ? undefined : this.#town?.byId.get(site);
     if (f === undefined) return;
-    const room = Math.max(f.w, f.h) * 0.6;
+    const room = Math.max(f.w, f.h);
     const box = { x0: f.x - room, y0: f.y - room, x1: f.x + f.w + room, y1: f.y + f.h + room };
     this.#move(showing(this.#view, this.#bounds(), box));
   }
 
-  /** The key a preview is kept by: the site and the plots the yard holds anything of. */
-  #previewKey(site: number): string {
-    const yard = this.#hooks.yard();
-    return `${site}|${yard === null ? "" : reachedPlots(yard).join(",")}`;
-  }
-
-  /**
-   * Makes the land of the site pressed for the player's yard, where it may be taken: a moment after
-   * it is pressed, so the panel first says it is being drawn. Made once for each site and reach.
-   */
+  /** Makes the land of the site pressed for the player's yard, where it may be taken. */
   #makePreview(): void {
     const site = this.#c.picked;
     const town = this.#town;
     const life = this.#life;
     if (site === null || town === null || life === null || !takeable(this.#c, site)) return;
-    const key = this.#previewKey(site);
-    if (this.#previews.has(key) || this.#making.has(key)) return;
     const p = town.country.region.layout.homes(CAPITAL).find((q) => q.n === site);
-    if (p === undefined) return;
-    this.#making.add(key);
-    life.after(40, () => {
-      this.#making.delete(key);
-      this.#previews.set(key, previewOf(town.country.region, p, this.#hooks.yard()));
-      this.#redraw();
-    });
+    if (p !== undefined)
+      this.#previews.make(
+        p,
+        town.country.region,
+        (ms, fn) => life.after(ms, fn),
+        () => this.#redraw(),
+      );
   }
 
   /** Takes the site pressed: one press, asked again while Leaf makes its land. */
@@ -378,9 +372,10 @@ export class Chooser {
 
   /** A home taken: the land shown is checked against Leaf's record, and the yard opened in its home. */
   #opened(site: number, land: string): void {
-    const shown = this.#previews.get(this.#previewKey(site));
+    const shown = this.#previews.of(site);
     if (shown)
       void recordId(shown.text).then((id) => {
+        this.#checked = { shown: id, leaf: land };
         if (id !== land) report("error", `home: the land shown for site ${site} is not Leaf's (${id} against ${land})`);
         return id;
       });
@@ -431,33 +426,33 @@ export class Chooser {
     this.#frame();
   }
 
-  /** What the panel and the map show now. */
+  /** What the panel and the map show now: worked out once for each state, friend's name and preview made. */
   #shown(town: Town): Shown {
+    const key = `${this.#friend}|${this.#previews.count}`;
+    const last = this.#lastShown;
+    if (last !== null && last.c === this.#c && last.key === key) return last.shown;
+    const shown = this.#showing(town);
+    this.#lastShown = { c: this.#c, key, shown };
+    return shown;
+  }
+
+  #showing(town: Town): Shown {
     const yard = this.#hooks.yard();
     const box = reachBox(yard === null ? [] : reachedPlots(yard));
     const marks = marksOf(town.facts, this.#c.choices, this.#c.claims, box);
     const picked = this.#c.picked;
-    const pv = picked === null ? undefined : this.#previews.get(this.#previewKey(picked));
+    // A site's land is shown while it may be taken, or is being taken: not once it is somebody's.
+    const open = picked !== null && (takeable(this.#c, picked) || this.#c.stage.is === "taking");
+    const pv = open ? this.#previews.of(picked) : undefined;
     return {
       c: this.#c,
       facts: town.byId,
       marks,
       suggestions: suggest(town.facts, marks),
       friend: { typed: this.#friend, found: nearFriend(town.facts, marks, this.#friend) },
-      preview: pv === undefined ? (picked !== null && takeable(this.#c, picked) ? "making" : null) : pv,
-      picture: pv ? this.#picture(pv) : null,
+      preview: pv === undefined ? (open ? "making" : null) : (pv ?? "failed"),
+      picture: pv ? this.#previews.picture(pv) : null,
     };
-  }
-
-  /** A preview's picture, made once: two pixels a tile, shown as large as the panel allows. */
-  #picture(pv: Preview): HTMLCanvasElement {
-    let c = this.#pictures.get(pv);
-    if (c === undefined) {
-      c = previewPicture(pv, 2);
-      c.className = "choose-land-pic";
-      this.#pictures.set(pv, c);
-    }
-    return c;
   }
 
   /** A frame of the map before the next the browser draws, once however often it is asked for. */
@@ -474,11 +469,9 @@ export class Chooser {
   #paint(): void {
     const town = this.#town;
     const g = this.#canvas.getContext("2d");
-    if (town === null || g === null) {
-      if (this.#loading !== null) this.#frame();
-      return;
-    }
+    if (town === null || g === null) return;
     if (!town.drawing.ready && town.drawing.prepare(this.#view, WORK_MS, () => performance.now())) this.#frame();
+    if (town.drawing.ready) this.#openedMs ??= performance.now() - this.#openedAt;
     const s = this.#shown(town);
     const lit = new Set(
       this.#c.picked === null

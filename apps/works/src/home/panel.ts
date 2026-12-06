@@ -22,7 +22,8 @@ export interface Shown {
   readonly marks: ReadonlyMap<number, Mark>;
   readonly suggestions: readonly Suggestion[];
   readonly friend: { readonly typed: string; readonly found: ReturnType<typeof nearFriend> };
-  readonly preview: Preview | "making" | null;
+  /** The site's land: made, being made, not made (the yard cannot be placed on it), or none (no site that may be taken). */
+  readonly preview: Preview | "making" | "failed" | null;
   readonly picture: HTMLCanvasElement | null;
 }
 
@@ -130,7 +131,7 @@ function nextDoor(f: SiteFacts, s: Shown): string {
 
 /** The site's facts, a line each. */
 function factLines(f: SiteFacts, s: Shown): HTMLElement {
-  const pv = s.preview === "making" ? null : s.preview;
+  const pv = typeof s.preview === "string" ? null : s.preview;
   const lines: [string, string][] = [
     ["Size", `${whole(f.w)} by ${whole(f.h)} tiles, ${whole(f.area)} of them land`],
     ["From the square", `${whole(f.road)} tiles by road`],
@@ -138,10 +139,10 @@ function factLines(f: SiteFacts, s: Shown): HTMLElement {
   ];
   if (pv !== null) lines.splice(1, 0, ["Plots", `${whole(pv.plots)}, ${whole(pv.yours)} of them yours already`]);
   return el(
-    "dl",
+    "div",
     "choose-facts",
     {},
-    ...lines.flatMap(([k, v]) => [el("dt", "k-dim", { text: k }), el("dd", "", { text: v })]),
+    ...lines.map(([k, v]) => el("p", "", {}, el("span", "k-dim", { text: `${k}: ` }), v)),
   );
 }
 
@@ -167,8 +168,13 @@ function liesLines(pv: Preview): HTMLElement {
 /** The site's land, or a place for it while it is made. */
 function landPart(s: Shown): HTMLElement {
   if (s.picture !== null) return el("div", "choose-land", {}, s.picture);
-  const making = s.preview === "making";
-  return el("div", "choose-land empty k-dim", { text: making ? "Drawing the land..." : "" });
+  const text =
+    s.preview === "making"
+      ? "Drawing the land..."
+      : s.preview === "failed"
+        ? "This site's land could not be drawn."
+        : "";
+  return el("div", "choose-land empty k-dim", { text });
 }
 
 /** The gold button, or what stands in its place while a take is under way or done. */
@@ -199,7 +205,7 @@ export function siteBody(f: SiteFacts, s: Shown, acts: Acts): { body: HTMLElemen
   if (s.c.said !== null) foot.push(el("p", "k-coral choose-said", { text: s.c.said }));
   if (open) {
     body.push(landPart(s), factLines(f, s));
-    const pv = s.preview === "making" ? null : s.preview;
+    const pv = typeof s.preview === "string" ? null : s.preview;
     if (pv !== null && pv.lies.length > 0) body.push(el("p", "k-label", { text: "What lies here" }), liesLines(pv));
     foot.push(el("p", "k-read k-dim", { text: MOVING }), takePart(f, s, acts));
   } else body.push(factLines(f, s));

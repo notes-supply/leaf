@@ -112,13 +112,17 @@ export function takeable(c: Choosing, site: number | null = c.picked): boolean {
   return choice !== undefined && choice.free && choice.holds && !c.claims.some((k) => k.site === site);
 }
 
-/** The next state. */
+/** Whether two lists of claims say the same: each site its owner's name, in the same order. */
+const sameClaims = (a: readonly Claimed[], b: readonly Claimed[]): boolean =>
+  a.length === b.length && a.every((k, i) => k.site === b[i]?.site && k.name === b[i]?.name);
+
+/** The next state; the same object where nothing changed. */
 export function step(c: Choosing, e: Event): Choosing {
   switch (e.do) {
     case "choices":
       return heard(c, e.answer);
     case "claims":
-      return e.claims === null ? c : { ...c, claims: e.claims };
+      return e.claims === null || sameClaims(c.claims, e.claims) ? c : { ...c, claims: e.claims };
     case "pick":
       return c.stage.is === "looking" ? { ...c, picked: e.site, said: null } : c;
     case "take":
