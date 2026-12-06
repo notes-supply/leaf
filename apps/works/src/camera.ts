@@ -269,7 +269,7 @@ export function resize(): void {
   S.view = { w: Math.ceil(cw / z), h: Math.ceil(ch / z), z, dpr };
   resolution.origin.x = resolution.origin.y = resolution.from.x = resolution.from.y = 0;
   raster.marks = Math.min(markSize(base, z), markSize(base, 1 / 4));
-  fitPicture(box() ?? ground);
+  fitPicture();
   S.cam.x = mx - S.view.w / 2;
   S.cam.y = my - S.view.h / 2;
   bound();
@@ -278,7 +278,14 @@ export function resize(): void {
   tellRung(rungWas.now);
 }
 
-function fitPicture(land: Box, carry = false): void {
+/**
+ * Sizes the picture to the view, and no larger than the box the camera may travel (`box`) and the
+ * light that spills past it: a yard alone's ground, or in the country the whole country. Every fit
+ * reads that one box, so none can fit the picture to a yard's own box out in the country.
+ */
+function fitPicture(carry = false): void {
+  const land = box();
+  if (land === null) return;
   const z = S.view.z;
   const small = Math.min(1, z);
   const spare = z > 1 && (resolution.fine || carry) ? 1 : 0;
@@ -306,7 +313,7 @@ function refit(lower: boolean): void {
   if (lower) resolution.lower();
   if (!canvas || !ground || S.view.z <= 1) return;
   const old = resolution.scale;
-  fitPicture(ground, !Number.isInteger(x) || !Number.isInteger(y));
+  fitPicture(!Number.isInteger(x) || !Number.isInteger(y));
   if (old === resolution.scale) return;
   resolution.origin.x = x;
   resolution.origin.y = y;
