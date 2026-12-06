@@ -427,11 +427,12 @@ describe("the launch pad", () => {
       why: "It has changed since: it is set to the test rocket now.",
     });
     expect(give(y, { do: "recipe", ...at, item: "plank", was: "testrocket" })).toMatchObject({
-      why: "A launch pad launches a test rocket or a rocket.",
+      why: "That is not a rocket a launch pad launches.",
     });
-    // A heavy rocket comes with endless research, after the first launch: not with the pad.
+    // A heavy rocket comes with tier 10's research (`thelongroad.test.ts`): not with the pad.
     expect(give(y, { do: "recipe", ...at, item: "heavyrocket", was: "testrocket" })).toMatchObject({
       refused: "cannot_set_recipe",
+      why: "The heavy rocket is not unlocked yet.",
     });
     must(y, { do: "recipe", ...at, item: "rocket", was: "testrocket" });
     fill(y, pad, HULL, 900);

@@ -30,11 +30,12 @@ describe("the order clerk", () => {
     expect(others.length).toBeGreaterThan(0);
     for (const g of others) expect([F.GOALS[g]?.id, folios(CLERK) >= folios(g)]).toEqual([F.GOALS[g]?.id, true]);
     // After every goal there was before it, so that none moved its number (a yard's check counts by
-    // them): only research put on the end since comes after it, the ground's and tier 9's.
+    // them): only research put on the end since comes after it, the ground's, tier 9's and tier 10's.
     expect(F.ALL_GOALS.slice(F.ALL_GOALS.indexOf(CLERK) + 1).map((g) => F.GOALS[g]?.id)).toEqual([
       "cleanground",
       "cleanerground",
       ...F.RESEARCH.filter((r) => r.tier === 9).map((r) => r.id),
+      ...F.RESEARCH.filter((r) => r.tier === 10).map((r) => r.id),
     ]);
     expect(F.unlockedBy(CLERK, F.LAND).map((u) => [u.is, u.name])).toEqual([["autohand", "Automatic hand-over"]]);
     expect(F.ALL_GOALS.filter((g) => F.GOALS[g]?.unlocks.autohand === true)).toEqual([CLERK]);

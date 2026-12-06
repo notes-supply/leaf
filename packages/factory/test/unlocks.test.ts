@@ -51,7 +51,9 @@ describe("what is unlocked", () => {
         (u.ins ? 1 : 0) +
         (u.felling ? 1 : 0) +
         (u.mouths ? 1 : 0) +
-        (u.autohand ? 1 : 0);
+        (u.autohand ? 1 : 0) +
+        (u.rockets ?? []).length +
+        (u.tracks ? 1 : 0);
       expect([id, list.length]).toEqual([id, fields]);
       for (const e of list) {
         // A sentence, begun with a capital or a number (numbers are written as numbers).

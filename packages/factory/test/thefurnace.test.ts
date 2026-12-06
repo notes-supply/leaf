@@ -161,8 +161,8 @@ describe("tier 9's tables", () => {
     const research = ids.indexOf("airworks2");
     expect(ids.slice(research, research + 7)).toEqual(HOURS.slice(-7).map(([id]) => id));
     expect(research).toBe(ids.indexOf("cleanerground") + 1);
-    // After them only what was put on the end since.
-    expect(ids.slice(research + 7)).toEqual([...LATER]);
+    // After them only what was put on the end since: scrap smelting's, then tier 10's (`thelongroad.test.ts`).
+    expect(ids.slice(research + 7)).toEqual([...LATER, ...F.RESEARCH.filter((r) => r.tier === 10).map((r) => r.id)]);
   });
 
   test("the air works and the blast furnace are kinds 24 and 25, and after them only the scrap smelter; two tiles by two and three by three", () => {
@@ -179,8 +179,8 @@ describe("tier 9's tables", () => {
     ]);
   });
 
-  test("its eight things are at the end of the list, within the depths a thing may have", () => {
-    expect(F.ITEMS.slice(-8)).toEqual([...NINE]);
+  test("its eight things are at the end of the list, but for tier 10's steel hull, within the depths a thing may have", () => {
+    expect([F.ITEMS.slice(-9, -1), F.ITEMS.slice(-1)]).toEqual([[...NINE], ["steelhull"]]);
     expect(NINE.map((n) => F.ITEM_INFO[F.item(n)]?.step)).toEqual([0, 1, 2, 2, 3, 3, 4, 4]);
     expect(F.ITEM_COUNT).toBeLessThan(F.NONE);
     // Oxygen is worth nothing, but the town takes it (not `unsold`), and the board never asks for it.
@@ -229,8 +229,8 @@ describe("tier 9's tables", () => {
       if (!r) throw new Error(`no recipe for ${n}`);
       const mine = F.RECIPES_N.filter((o) => o.by === r.by);
       const at = mine.indexOf(r);
-      // After every older recipe of its machine: the older ones all come before tier 9's.
-      expect(mine.slice(at + 1).every((o) => ofNine(o.out))).toBe(true);
+      // After every older recipe of its machine: the older ones all come before tier 9's, and only tier 10's after.
+      expect(mine.slice(at + 1).every((o) => ofNine(o.out) || F.itemTier(o.out) === 10)).toBe(true);
       for (const o of mine)
         if (o !== r && o.from.length > 0)
           expect([n, F.itemName(o.out), o.from.every((p) => r.from.includes(p))]).toEqual([
@@ -580,14 +580,9 @@ describe("a yard with tier 9's pieces", () => {
 });
 
 describe("a yard past the foundry, at tier 10", () => {
-  test("is the last tier there is: no goal of it, no name, and every table read by tier reads tier 9's", () => {
-    const y = F.create({ seed: 2, tier: 11 });
-    expect([y.open.tier, F.tierName(10), F.ALL_GOALS.filter((g) => (F.GOALS[g]?.tier ?? 0) >= 10)]).toEqual([
-      10,
-      "Tier 10",
-      [],
-    ]);
-    expect([F.byTier(F.ORDER_BUDGET, 10), F.byTier(F.ORDER_PAY, 10)]).toEqual([F.ORDER_BUDGET[9], F.ORDER_PAY[9]]);
-    expect([y.hand, F.ALL_GOALS.filter((g) => F.ready(y.open, g))]).toEqual([-1, []]);
+  test("is at the long road, whose goals are ready, none in hand by itself (`thelongroad.test.ts`)", () => {
+    const y = F.create({ seed: 2, tier: 10 });
+    const ready = F.ALL_GOALS.filter((g) => F.ready(y.open, g)).map((g) => F.GOALS[g]?.id);
+    expect([y.open.tier, F.tierName(10), y.hand, ready]).toEqual([10, "Tier 10: The long road", -1, ["hullplates"]]);
   });
 });

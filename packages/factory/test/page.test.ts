@@ -100,6 +100,8 @@ describe("what the page writes for an act", () => {
     { do: "handOver", order: 3, auto: true },
     { do: "boardBack", back: 1 },
     { do: "boardBack", back: 0 },
+    { do: "raiseTrack", track: 3, from: 0 },
+    { do: "raiseTrack", track: 2, from: 9 },
     { do: "collect" },
     { do: "undo", entry: "" },
     { do: "undo", entry: "0h5c3g4e0o0y-2" },

@@ -11,7 +11,23 @@
 import { expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
-import { bareYard, CELL, crate, fill, FUEL, holding, HULL, ONE, PAD, put, pylons, rocketPad, until } from "./launch.ts";
+import {
+  bareYard,
+  CELL,
+  crate,
+  fill,
+  FUEL,
+  heavyPad,
+  holding,
+  HULL,
+  ONE,
+  PAD,
+  put,
+  pylons,
+  rocketPad,
+  STEEL_HULL,
+  until,
+} from "./launch.ts";
 import { rng } from "./random.ts";
 import { give, must } from "./yards.ts";
 
@@ -71,9 +87,25 @@ test("a pad with no power, 999 plain cells and 1,000 charged cells with 1 bar re
   fill(y, pad, CELL, 999);
   fill(y, pad, ONE, 1000);
   until(y, F.CHARGED.beat - 1);
-  expect([same(y), F.PAD_HOLDS[CELL]]).toEqual([true, F.CLOGGED - 1 + 1000]);
+  expect(same(y)).toBe(true);
   expect(apart(y, 2)).toBe(-1);
   expect([holding(y, pad, [CELL, ONE]), same(y)]).toEqual([[1999, 0], true]);
+});
+
+test("a heavy rocket's pad (tier 10), the most a pad can come to, with 999 plain cells and 2,500 charged cells with 1 bar, reads back as it was across the beat that makes them 3,499 plain cells", () => {
+  const y = bareYard(32, 30, [27, 25], 11);
+  const pad = heavyPad(y);
+  fill(y, pad, CELL, 999);
+  fill(y, pad, ONE, 2500);
+  until(y, F.CHARGED.beat - 1);
+  expect([same(y), F.PAD_HOLDS[CELL], F.PAD_HOLDS[STEEL_HULL], F.PAD_HOLDS[FUEL]]).toEqual([
+    true,
+    F.CLOGGED - 1 + 2500,
+    2000,
+    8000,
+  ]);
+  expect(apart(y, 2)).toBe(-1);
+  expect([holding(y, pad, [CELL, ONE]), same(y)]).toEqual([[3499, 0], true]);
 });
 
 /** Every kind that holds things and takes something in, on its own tile in a bare yard knowing tier 8, with power (a gatherer, which takes nothing, stands only on a deposit). */
@@ -122,4 +154,29 @@ test("every kind that holds things, filled at random by its own room, run, passe
     expect.arrayContaining(["crate", "workshop", "study", "charger", "launchpad"]),
   );
   expect(seen).toEqual(all.map((h) => `${h.name}: 0`));
+}, 60_000);
+
+test("a launch pad of a yard that knows every rocket (tier 10), filled at random by its own room and set to each rocket in turn, reads back as it was each time", () => {
+  const r = rng(13);
+  const y = bareYard(32, 30, [27, 25], 11);
+  const i = put(y, "launchpad", [14, 14], 0);
+  pylons(y);
+  const at = { x: 14, y: 14 };
+  let [parted, sets] = [0, new Set<string>()];
+  for (let round = 0; round < 400; round++) {
+    const takes = F.ALL_ITEMS.filter((n) => F.RULES[PAD]?.wants(F.KIT, y, i, n));
+    const n = takes[Math.floor(r() * takes.length)];
+    if (n !== undefined) handIn(y, i, n, Math.floor(r() * 3000));
+    const roll = r();
+    if (roll < 0.2) F.beat(y, y.wire ?? F.rewire(y));
+    else if (roll < 0.3) for (let t = Math.floor(r() * 30); t > 0; t--) F.step(y);
+    else if (roll < 0.5) {
+      const was = F.ITEMS[y.set[i] ?? F.NONE];
+      const next = F.ROCKETS_N[Math.floor(r() * F.ROCKETS_N.length)];
+      if (next && next.sets !== y.set[i]) must(y, { do: "recipe", ...at, item: F.itemName(next.sets), was });
+    }
+    sets.add(F.ITEMS[y.set[i] ?? F.NONE] ?? "");
+    if (!same(y)) parted++;
+  }
+  expect([parted, [...sets].toSorted()]).toEqual([0, F.ROCKETS_N.map((k) => F.itemName(k.sets)).toSorted()]);
 }, 60_000);

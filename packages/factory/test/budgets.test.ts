@@ -112,7 +112,8 @@ const kindOf = (m: string): string => m.split(": ").slice(0, 2).join(": ");
  * numbers, 10 bytes more a piece (10.7 KB at this yard's 1,072), and a plot's smog level 32 bits.
  * 560 KB since tier 9: 69 things, not 61 (16 bytes more a row: 22.3 KB at 1,395 rows), measured at
  * 530.3 KB, against 507.9 KB before it. It holds the yard to what tier 9's things cost, with room for
- * about ten more things (2.8 KB each), so tier 10's handful fits without raising it again.
+ * about ten more things (2.8 KB each), so tier 10's handful fits without raising it again. Tier 10's
+ * one thing, the steel hull, measured 533.1 KB, against 530.3 KB before it: the pin stands.
  */
 const HELD_MOST = 560 * 1024;
 
@@ -143,6 +144,8 @@ describe("memory", () => {
   // measured at 2,821 KB, against 2,572 KB before it, with room for tier 10's handful of things (about 31 KB each).
   // Its text is the same 39.4 KB; a copy of it decoded is 5.06 MB of heap, against 4.62 MB, so Leaf's copies kept by
   // stored text (103 of it in 4 MiB) are about 521 MB at worst, against 476 MB.
+  // Tier 10's one thing, the steel hull: 2,853 KB, against 2,821 KB, under the same pin; its text the same 39.4 KB,
+  // a copy decoded 5.06 MB against 5.01 MB measured beside it on main, so Leaf's 103 copies about 521 MB at worst.
   test("at worst, a yard of nothing but crates, as many as the guild's land holds with every plot of it owned, holds under 3 MB", () => {
     const y = F.create({ tier: 4, seed: 1 });
     const guild = y.land;

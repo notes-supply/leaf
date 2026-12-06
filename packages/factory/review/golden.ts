@@ -33,6 +33,7 @@ import { Pinned, sawLogs, type Seen, uncovered, writePins } from "@sequoia-leaf/
 
 import * as F from "../src/index.ts";
 import { foundryYard } from "../test/foundryyard.ts";
+import { longRoadYard } from "../test/longroadyard.ts";
 import { roadbedYard } from "../test/roadbed.ts";
 import { smelterYard } from "../test/smelteryard.ts";
 import { townlightYard } from "../test/townlight.ts";
@@ -75,7 +76,7 @@ function tierOne(): F.Yard {
   return y;
 }
 
-/** The staged yards: every stage the tests' stagers make, a yard at tier 1, and tier 5's, 6's and 9's. */
+/** The staged yards: every stage the tests' stagers make, a yard at tier 1, and tier 5's, 6's, 9's and 10's. */
 export const YARDS: readonly (readonly [string, () => F.Yard])[] = [
   ...STAGES.map((s): [string, () => F.Yard] => [s, () => staged(s)]),
   ["tier 1", tierOne],
@@ -90,9 +91,11 @@ export const YARDS: readonly (readonly [string, () => F.Yard])[] = [
   // Tier 9's scrap smelter, appended: salvage smelted into a crate, and into the depot, which stops at its first slag.
   ["smelting", () => smelterYard()],
   ["smelting into the depot", () => smelterYard(false)],
+  // Tier 10's, appended: its staged yard bolting a heavy rocket's last steel hulls into a pad set to it.
+  ["long road", () => longRoadYard()],
 ];
-/** The tiers the staged yards stand at, from the first to the last the Works has open in a stager; and tier 9's. */
-export const TIERS = [0, 1, 2, 3, 4, 5, 6, 9];
+/** The tiers the staged yards stand at, from the first to the last the Works has open in a stager; and tier 9's and 10's. */
+export const TIERS = [0, 1, 2, 3, 4, 5, 6, 9, 10];
 
 export function yardLine(name: string, make: () => F.Yard, seen: Seen): Golden & { readonly tier: number } {
   const y = make();
