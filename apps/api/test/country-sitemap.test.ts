@@ -8,7 +8,7 @@
 import { describe, expect, it } from "bun:test";
 import { gunzipSync } from "node:zlib";
 
-import { homeRule, readTownSiteMap, type SiteCodes, siteCodes, siteLand } from "@sequoia-leaf/country";
+import { homeRule, readTownSiteMap, type SiteCodes, siteCodes, siteLand, TOWNS } from "@sequoia-leaf/country";
 import { landFromRecord, landOf } from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { Effect } from "effect";
@@ -32,6 +32,14 @@ async function wholeMap(app: App, tries = 3000): Promise<{ res: Response; map: S
   if (tries === 0) throw new Error(`The town's map never came whole (${res.status})`);
   await Bun.sleep(20);
   return wholeMap(app, tries - 1);
+}
+
+/** A town's map once it is answered, asked again every 20 ms for up to a minute. */
+async function mapCame(app: App, town: number, tries = 3000): Promise<Response> {
+  const res = await app.request(`/v1/game/country/towns/${town}/sitemap`);
+  if (res.status === 200 || tries === 0) return res;
+  await Bun.sleep(20);
+  return mapCame(app, town, tries - 1);
 }
 
 /** Whether a town's lands list answers every site's land. */
@@ -129,9 +137,47 @@ describe("a town's sites far out", () => {
     expect(first.find((r) => r.status === 202)?.headers.get("retry-after")).toBe("2");
   }, 120_000);
 
+  it("is held for the four towns asked for last and no others: ten towns asked, the first made again when asked again, the last not", async () => {
+    const made = { maps: 0 };
+    const counted = () =>
+      Effect.map(testSites(), (w) => ({
+        ...w,
+        siteMap: (sites: Parameters<typeof w.siteMap>[0]) => {
+          made.maps++;
+          return w.siteMap(sites);
+        },
+        // Towns but the capital with no sites as outposts: each one's map made at once.
+        outposts: () => Effect.succeed({ sites: [] }),
+      }));
+    const { app } = leafWith(true, undefined, undefined, { sites: counted });
+    await listWhole(app);
+    const towns = Array.from({ length: 10 }, (_, k) => k);
+    for (const town of towns) {
+      // oxlint-disable-next-line no-await-in-loop -- one town after another, so the last asked are known
+      expect((await mapCame(app, town)).status).toBe(200);
+    }
+    expect(made.maps).toBe(10);
+    // The last four are held: asked again, nothing is made.
+    for (const town of towns.slice(-4)) {
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      expect((await app.request(`/v1/game/country/towns/${town}/sitemap`)).status).toBe(200);
+    }
+    expect(made.maps).toBe(10);
+    // The first was let go: asked again, it is coming, and made again.
+    expect((await app.request("/v1/game/country/towns/0/sitemap")).status).toBe(202);
+    expect((await mapCame(app, 0)).status).toBe(200);
+    expect(made.maps).toBe(11);
+  }, 120_000);
+
   it("is nothing while the country is shut", async () => {
     const { app } = leafWith(false);
     const shut = await app.request("/v1/game/country/towns/0/sitemap");
     expect([shut.status, await shut.json()]).toEqual([404, { code: "not_found", message: "No such route" }]);
+  });
+
+  it("is none for a town the plan has none of", async () => {
+    const { app } = leafWith(true);
+    const none = await app.request(`/v1/game/country/towns/${TOWNS}/sitemap`);
+    expect([none.status, await none.json()]).toEqual([404, { code: "no_such_town", message: "No such town" }]);
   });
 });
