@@ -12,7 +12,7 @@ import { fromCountry, runAt } from "../origin.ts";
 import { Character } from "./character.ts";
 import { STRIDE } from "./feel.ts";
 import { FENCE, gateOf, INSIDE, siteSolids } from "./gate.ts";
-import { Out } from "./out.ts";
+import { Out, outHooks } from "./out.ts";
 import { COUNTRY_MOST } from "./route.ts";
 import { CountrySolid } from "./solid.ts";
 import { findWay, squaresOf } from "./way.ts";
@@ -189,6 +189,75 @@ describe("a yard on its site, walked", () => {
     // From over the river back to the door: by the bridge and the lanes to the gate, then in.
     expect(there(door)).toBe(true);
     expect(me.solids.inside(me.place)).toBe(true);
+  });
+
+  test("a press where you cannot stand walks as near as you can get, then says so and why; one you reach says nothing", () => {
+    const region = testCountry();
+    const y = yard();
+    const gate = gateOf(y.land, owned(y));
+    runAt({ x: (32_740 - y.land.w) * 16, y: 33_061 * 16 - gate.y });
+    const me = new Out(region, new CountrySolid(region), () => y, doorOf(y));
+    const said: string[] = [];
+    const was = outHooks.short;
+    outHooks.short = (_at, words) => void said.push(words);
+    const walk = (to: Place): void => {
+      me.tap(to);
+      for (let k = 0; k < 60 * 120 && me.abroad.figure.going; k++) me.step(1 / 60);
+      me.step(1 / 60);
+    };
+    try {
+      // Out by the gate onto the lane, a press reached: nothing said.
+      walk({ x: me.solids.outside().x + 40, y: me.solids.outside().y + 24 });
+      expect(said).toEqual([]);
+      // The middle of the river: as near as a person gets, on its bank, and said.
+      const river = fromCountry(32_776 * 16 + 8, 33_110 * 16 + 8);
+      expect(me.solids.you.at(river.x, river.y)).toBe("water");
+      walk(river);
+      expect(Math.hypot(me.place.x - river.x, me.place.y - river.y)).toBeGreaterThan(24);
+      expect(said).toEqual(["You can't get any nearer. That's water."]);
+    } finally {
+      outHooks.short = was;
+    }
+  });
+
+  test("a walk stopped short is said once its way has run out: not on a frame with no progress, nor for a walk called off", () => {
+    const region = testCountry();
+    const y = yard();
+    const gate = gateOf(y.land, owned(y));
+    runAt({ x: (32_740 - y.land.w) * 16, y: 33_061 * 16 - gate.y });
+    const me = new Out(region, new CountrySolid(region), () => y, doorOf(y));
+    const said: string[] = [];
+    const was = outHooks.short;
+    outHooks.short = (_at, words) => void said.push(words);
+    const lane = { x: me.solids.outside().x + 40, y: me.solids.outside().y + 24 };
+    const river = fromCountry(32_776 * 16 + 8, 33_110 * 16 + 8);
+    try {
+      // Frames too short for a step of the walk, while its way is walked: nothing said, and it gets there.
+      expect(me.tap(lane)).toBe(true);
+      for (let k = 0; k < 20; k++) me.step(0.001);
+      expect([me.abroad.figure.going, said]).toEqual([true, []]);
+      for (let k = 0; k < 60 * 60 && me.abroad.figure.going; k++) me.step(1 / 60);
+      me.step(1 / 60);
+      expect(said).toEqual([]);
+      // Called off by the menu or the window, by the keys, and by calling the trap: not a walk that failed.
+      for (const off of [() => me.halt(), () => me.steer(1, 0), () => me.call()]) {
+        expect(me.tap(river)).toBe(true);
+        for (let k = 0; k < 10; k++) me.step(1 / 60);
+        off();
+        me.steer(0, 0);
+        for (let k = 0; k < 60; k++) me.step(1 / 60);
+        if (me.abroad.phase !== "foot") me.call();
+        for (let k = 0; k < 60 * 5 && me.abroad.phase !== "foot"; k++) me.step(1 / 60);
+      }
+      expect(said).toEqual([]);
+      // A way that runs out short of the river's middle: said once.
+      expect(me.tap(river)).toBe(true);
+      for (let k = 0; k < 60 * 120 && me.abroad.figure.going; k++) me.step(1 / 60);
+      me.step(1 / 60);
+      expect(said).toEqual(["You can't get any nearer. That's water."]);
+    } finally {
+      outHooks.short = was;
+    }
   });
 
   test("the yard's land it does not own is wild land, walked; off its plots, the country's solid holds", () => {

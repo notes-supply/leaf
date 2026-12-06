@@ -12,6 +12,7 @@ import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { trapLook } from "../art/trap.ts";
 import type { Light } from "../lamplight.ts";
 import { SHADE } from "./feel.ts";
+import { notYou } from "./found.ts";
 import { angleOf, type Face, sideOf } from "./trap-face.ts";
 import { type Put, shadeOf } from "./you.ts";
 
@@ -46,6 +47,7 @@ function trapShade(side: boolean): HTMLCanvasElement {
     made.g.fillRect(2, 0, w - 4, h);
     made.g.fillRect(0, 1, w, h - 2);
     c = made.c;
+    notYou.add(c);
     shades.set(side, c);
   }
   return c;

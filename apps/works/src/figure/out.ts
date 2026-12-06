@@ -38,6 +38,7 @@ import { type Claim, claimsIn } from "./claims.ts";
 import { Crowd, type View } from "./crowd.ts";
 import { floorOf } from "./dust.ts";
 import { HOP } from "./feel.ts";
+import { drawThrough, headMark, markOver } from "./found.ts";
 import { INSIDE, type SiteSolids, siteSolids } from "./gate.ts";
 import { writePlate } from "./plate.ts";
 import type { Ground } from "./reins.ts";
@@ -46,6 +47,23 @@ import { doorOf, goesOut, type Put } from "./you.ts";
 
 /** How far apart two places are, in pixels. */
 const far = (p: Place, q: Place): number => Math.hypot(p.x - q.x, p.y - q.y);
+/** How far over the feet a figure's head is, on foot and up in the trap, in art pixels: where the mark over it stands. */
+const [FIGURE_HEAD, TRAP_HEAD] = [22, 30];
+/** How far short of where a press sent you a walk may stop without a word, in pixels: a tile and a half. */
+const SHORT = 24;
+/** What is said of a place where you cannot stand, as `Solid.at` names it. */
+const SHORT_WHY: Readonly<Record<string, string>> = {
+  water: "That's water.",
+  "in-the-way": "Something stands there.",
+  edge: "That's the edge of the country.",
+};
+
+/** What is said as a walk stops short of where a press sent it: that, and what is there (`why`, `Solid.at`'s) where it says. */
+export function shortWords(why: string | null): string {
+  const there = why === null ? undefined : SHORT_WHY[why];
+  return there === undefined ? "You can't get any nearer." : `You can't get any nearer. ${there}`;
+}
+
 /** How far you go from where a card was opened before it lets go, in pixels: two tiles. */
 const CARD_STAYS = 32;
 
@@ -95,6 +113,11 @@ export class Out {
   #homeward = false;
   /** The yard, for its land's box: your site. */
   readonly #yard: () => Yard;
+  /**
+   * Where a press last sent you, until your way runs out (`step`): forgotten as the walk is called off
+   * (the keys, the menu or the window, the trap, Home, a jump, another press).
+   */
+  #sent: Place | null = null;
   /** The card pinned now, and where you stood when it was pinned (`lettingGo`). */
   readonly #card: { ref: string | null; at: Place | null } = { ref: null, at: null };
 
@@ -116,7 +139,8 @@ export class Out {
     this.solids = siteSolids(yard, country);
     const floor = ground === null ? null : floorOf(ground);
     this.abroad = new Abroad(region, this.solids.you, at, floor, this.solids.trap);
-    this.abroad.said = (text) => toolHooks.said(text);
+    // A drive that cannot go on says so in the trap's own words (`trap.ts`), where a walk says it (`#stopped`).
+    this.abroad.said = (text) => outHooks.short(this.abroad.drawn, text);
     this.#crossed = crossed;
     this.#inside = this.solids.inside(at);
   }
@@ -145,6 +169,7 @@ export class Out {
    * comes or you get up or down).
    */
   home(): "walk" | "drive" | null {
+    this.#sent = null;
     const [p, to] = [this.abroad.phase, this.solids.outside()];
     if (this.solids.inside(this.abroad.place)) return null;
     if (p === "riding") return this.abroad.tap(to) ? "drive" : null;
@@ -173,24 +198,46 @@ export class Out {
     return this.abroad.figure.moving || this.abroad.trap !== null;
   }
 
+  /** The keys walk you or drive the trap: a walk asked for is called off by them. */
   steer(dx: number, dy: number): void {
+    if (dx !== 0 || dy !== 0) this.#sent = null;
     this.abroad.steer(dx, dy);
   }
 
+  /** You stop where you are (the menu came up, the window lost the focus): a walk called off, not one that failed. */
   halt(): void {
+    this.#sent = null;
     this.abroad.halt();
   }
 
   put(at: Place): void {
+    this.#sent = null;
     this.abroad.put(at);
   }
 
   /** A tap at a place: gone to on foot; driven to in the trap, but a place inside the fence is driven to only as far as just outside the gate. */
   tap(to: Place): boolean {
     const p = this.abroad.phase;
-    if (p === "riding") return this.abroad.tap(this.solids.inside(to) ? this.solids.outside() : to);
+    const riding = p === "riding";
+    const end = riding && this.solids.inside(to) ? this.solids.outside() : to;
     const by = p === "foot" || p === "going" ? this.#byGate(to) : null;
-    return by === null ? this.abroad.tap(to) : this.abroad.figure.goAlong(this.solids.you, by, COUNTRY_MOST);
+    const goes =
+      riding || by === null ? this.abroad.tap(end) : this.abroad.figure.goAlong(this.solids.you, by, COUNTRY_MOST);
+    // A place there is no going nearer to says so, once you stop (`step`).
+    this.#sent = { x: end.x, y: end.y };
+    if (!goes) this.#stopped();
+    return goes;
+  }
+
+  /**
+   * You have stopped: on foot, short of where a press sent you, it is said, with what is there where
+   * that is why. Up in the trap the trap says it, in its own words, as its plan cannot go on.
+   */
+  #stopped(): void {
+    const sent = this.#sent;
+    this.#sent = null;
+    if (sent === null || this.abroad.phase === "riding" || far(sent, this.place) <= SHORT) return;
+    outHooks.short(this.abroad.drawn, shortWords(this.solids.you.at(sent.x, sent.y)));
   }
 
   /**
@@ -231,6 +278,7 @@ export class Out {
   /** Calls the trap, or gets down from it: refused on foot inside the fence (`"inside"`). Gives back whether anything happens. */
   call(): boolean | "inside" {
     const [p, at] = [this.abroad.phase, this.abroad.place];
+    this.#sent = null;
     // The trap's own rule: where it may not stand, it is not called.
     if ((p === "foot" || p === "going") && this.solids.trap.at(at.x, at.y) === INSIDE) return "inside";
     return this.abroad.call();
@@ -252,6 +300,9 @@ export class Out {
       this.abroad.tap(this.solids.outside());
     }
     const t = this.abroad.trap;
+    // A walk asked for whose way has run out short of where it was sent says so, and why where it can;
+    // a frame that made no progress on a way still walked is not one.
+    if (this.abroad.phase === "riding" || !this.abroad.figure.going) this.#stopped();
     const card = shown();
     if (lettingGo(this.#card, card?.pinned ? card.ref : null, this.abroad.place, t !== null && t.speed > 0))
       closeCard();
@@ -272,8 +323,32 @@ export class Out {
     return this.abroad.view(most);
   }
 
+  /**
+   * Draws you among what stands, and again over all of it, a little see-through, with a mark over your
+   * head far out (`found.ts`): each through the one rounding that puts you on the screen's grid (`seen`).
+   */
   draw(put: Put, cx: number, cy: number, seen: (v: number) => number, time: number): void {
     this.abroad.draw(put, cx, cy, seen, time);
+    drawThrough(put, (again) => this.abroad.draw(again, cx, cy, seen, time));
+    const k = headMark(S.view);
+    const head = this.#head();
+    if (k > 0) markOver(put, seen(head.x) - cx, seen(head.y) - cy, this.abroad.place.y, k);
+  }
+
+  /** The top of your head, or of yours up in the trap, where it is drawn this frame (the page's pixels): where the mark over it stands. */
+  #head(): Place {
+    const at = this.abroad.drawn;
+    const riding = this.abroad.phase === "riding" && this.abroad.trap !== null;
+    return { x: at.x, y: at.y - (riding ? TRAP_HEAD : this.abroad.figure.lift + FIGURE_HEAD) };
+  }
+
+  /** The lights you carry: the trap's lantern while it is about, and the mark over your head where it shows, through the dusk. */
+  lights(): Light[] {
+    const own = this.abroad.lights(0, 0);
+    const k = headMark(S.view);
+    if (k === 0) return own;
+    const head = this.#head();
+    return [...own, { x: head.x, y: head.y - 4 * k, r: 6 * k, power: 1, reach: false }];
   }
 }
 
@@ -310,9 +385,15 @@ export function goOut(who: { readonly id: string; readonly name: string }, groun
 }
 
 /** What the rest of the page does as you cross the fence, and each frame you are out (`ui/abroad.ts`: the interface changes, and the bar says how you go). */
-export const outHooks: { crossed: (outside: boolean) => void; stepped: () => void } = {
+export const outHooks: {
+  crossed: (outside: boolean) => void;
+  stepped: () => void;
+  /** A walk or a drive stopped short of where a press sent it, at a place (the page's pixels): what to say. */
+  short: (at: Place, words: string) => void;
+} = {
   crossed: () => {},
   stepped: () => {},
+  short: () => {},
 };
 
 /**
@@ -355,7 +436,7 @@ export function drawCrowd(put: Put, view: View, seen: (v: number) => number): vo
 export function outLights(view: View, emit: (l: Light) => void): void {
   const o = here.out;
   if (o === null) return;
-  for (const l of o.abroad.lights(0, 0)) emit(l);
+  for (const l of o.lights()) emit(l);
   for (const l of o.crowd.lights(view)) emit({ ...l, x: l.x + view.x, y: l.y + view.y });
 }
 

@@ -73,11 +73,13 @@ export const inputHooks: {
   caller: (order: number) => void;
   /** Escape or Enter while the letter is up. */
   letter: () => boolean;
+  /** Whether a letter that must be read is up: it holds the keys that move you, or the view. */
+  reading: () => boolean;
   /** Escape with nothing else to put away: the settings menu. */
   settings: () => void;
   /** Whether the settings menu is up: the yard takes no keys while it is. */
   settingsUp: () => boolean;
-} = { caller: () => {}, letter: () => false, settings: () => {}, settingsUp: () => false };
+} = { caller: () => {}, letter: () => false, reading: () => false, settings: () => {}, settingsUp: () => false };
 
 /** The places of the keys held down that walk the member, or move the view (`WORKS_KEYS.isDown`). */
 const held = new Set<string>();
@@ -500,8 +502,10 @@ function dropPresses(): void {
  * what is in reach, so the hand's aim is worked out again.
  */
 export function stepInput(dt: number): void {
-  const dx = (WORKS_KEYS.isDown(held, "right") ? 1 : 0) - (WORKS_KEYS.isDown(held, "left") ? 1 : 0);
-  const dy = (WORKS_KEYS.isDown(held, "down") ? 1 : 0) - (WORKS_KEYS.isDown(held, "up") ? 1 : 0);
+  // A letter that must be read holds the keys that move you: they go on once it is put away.
+  const free = !inputHooks.reading();
+  const dx = free ? (WORKS_KEYS.isDown(held, "right") ? 1 : 0) - (WORKS_KEYS.isDown(held, "left") ? 1 : 0) : 0;
+  const dy = free ? (WORKS_KEYS.isDown(held, "down") ? 1 : 0) - (WORKS_KEYS.isDown(held, "up") ? 1 : 0) : 0;
   if (you()) {
     steerYou(dx, dy);
     if (dx !== 0 || dy !== 0) holdView(false);
