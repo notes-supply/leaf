@@ -22,7 +22,9 @@ import { TestClock as EffectTestClock } from "effect/testing";
 
 import { routerConfig, Routes, serveLeaf, Stores } from "../src/app.ts";
 import { AppConfig, type Settings, settings } from "../src/config.ts";
+import { Homes } from "../src/country/homes.ts";
 import { countryPlanOf, type Keeping } from "../src/country/plan.ts";
+import { countrySitesOf, threadSites } from "../src/country/sites.ts";
 import { databaseAt } from "../src/db.ts";
 import { Credits } from "../src/earning/run.ts";
 import type { CreditSource } from "../src/earning/sync.ts";
@@ -125,6 +127,11 @@ export interface Fakes {
    * nothing is ever worked out: a test of the country's room has no thread baking the plan.
    */
   readonly planner?: Keeping["planner"];
+  /**
+   * What works the country's sites out while the country is open (`countrySitesOf`): the sites'
+   * thread on the plan's folder unless given, as a test of homes gives the work on a region of its own.
+   */
+  readonly sites?: Parameters<typeof countrySitesOf>[0];
   /** Live's timings and sizes, for tests that cannot wait for the real ones. */
   readonly live?: Partial<LiveTuning>;
   /** Which Leaf process this is (`LeafInstance`). Each test Leaf is a process of its own unless given one. */
@@ -291,14 +298,18 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
     Layer.provide(catchupsOf(configured.playWorkers)),
   );
   const layer = Layer.merge(
-    Layer.mergeAll(playing, credits, Sittings.layer.pipe(Layer.provideMerge(CallMembers.layer))).pipe(
-      Layer.provideMerge(between.pipe(Layer.provideMerge(stores))),
-    ),
+    Layer.mergeAll(
+      playing,
+      credits,
+      Sittings.layer.pipe(Layer.provideMerge(CallMembers.layer)),
+      Homes.layer.pipe(Layer.provide(CountryRoom.layer)),
+    ).pipe(Layer.provideMerge(between.pipe(Layer.provideMerge(stores)))),
     live,
   ).pipe(
     Layer.provideMerge(Watchers.layer),
     Layer.provideMerge(LivePlayers.layer),
     Layer.provideMerge(countryPlanOf(fakes.planner ?? idlePlanner).pipe(Layer.provide(outside))),
+    Layer.provideMerge(countrySitesOf(fakes.sites ?? threadSites).pipe(Layer.provide(outside))),
     Layer.provideMerge(Layer.succeed(References.MaxOpsBeforeYield)(fakes.stepsBeforeYield ?? 2048)),
   );
   // Layers built through the same memo map are built once, so `run` and `app` see the same database.

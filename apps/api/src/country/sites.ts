@@ -1,0 +1,180 @@
+/**
+ * The country's sites on Leaf (`docs/COUNTRY.md` 8): which home sites of an open town hold a yard,
+ * the capital's second-kind sites that do, and a site's land, worked out off the thread that serves
+ * on the sites' thread (`site-thread.ts`, started at the first question and kept), never here.
+ *
+ * What takes seconds is never waited for (`Asked`): an open town's sites, which of them hold a yard
+ * that has reached past the first ring, and the capital's second-kind sites that hold one are each
+ * answered "coming, ask again in so many seconds" while the thread works them out, then kept: the
+ * sites for good (the plan never changes), what holds which yard for the `HOLDINGS_KEPT` asked last,
+ * by the town and the plots the yard has reached. A site's land (a few hundred milliseconds, 1.6 s
+ * for the largest second-kind site) is waited for, when a home is taken. A part of the plan Leaf has
+ * not kept yet is "coming" too, until the plan's thread has kept it.
+ */
+import { COUNTRY_SEED } from "@sequoia-leaf/country";
+import { Context, Effect, Layer, Scope } from "effect";
+import { RpcClient, RpcWorker } from "effect/rpc";
+
+import { AppConfig } from "../config.ts";
+import { type Recent, recent } from "../play/recent.ts";
+import { pool } from "../workers/platform.ts";
+import { type Made, orMissing, type SiteBox, type SiteWork } from "./site-work.ts";
+import { SitesStart, Siting } from "./siting.ts";
+
+/** What a question of the sites' thread came to: its answer, or the part of the plan it needs that Leaf has not kept yet. */
+export type Worked<A> = A | { readonly missing: string };
+
+/** What answers the questions: the sites' thread, or the work in this thread, for tests. */
+export interface SiteWorker {
+  readonly homes: (town: number) => Effect.Effect<Worked<{ readonly sites: readonly SiteBox[] }>, unknown>;
+  readonly holding: (
+    town: number,
+    reached: readonly string[],
+  ) => Effect.Effect<Worked<{ readonly sites: readonly number[] }>, unknown>;
+  readonly seconds: (
+    reached: readonly string[],
+  ) => Effect.Effect<Worked<{ readonly sites: readonly SiteBox[] }>, unknown>;
+  readonly land: (site: number, reached: readonly string[]) => Effect.Effect<Worked<Made>, unknown>;
+}
+
+/** What is worked out off the thread: kept, or coming, and in how many seconds to ask again. */
+export type Asked<A> = { readonly is: "kept"; readonly value: A } | { readonly is: "coming"; readonly seconds: number };
+
+/** In how many seconds a page asks again for what is being worked out. */
+export const ASK_AGAIN = 2;
+/** How many answers of which sites hold a yard Leaf keeps: those asked for last. */
+export const HOLDINGS_KEPT = 256;
+
+export interface Sites {
+  /** The home sites of an open town (none for one not open), kept for good once known. */
+  readonly homes: (town: number) => Effect.Effect<Asked<readonly SiteBox[]>>;
+  /** The ids of an open town's home sites that hold a yard that has reached these plots. */
+  readonly holding: (town: number, reached: readonly string[]) => Effect.Effect<Asked<ReadonlySet<number>>>;
+  /** The capital's second-kind sites that hold a yard that has reached these plots. */
+  readonly seconds: (reached: readonly string[]) => Effect.Effect<Asked<readonly SiteBox[]>>;
+  /** A site's land as a record, for a yard that has reached these plots; coming while a part it needs is not kept. */
+  readonly land: (site: number, reached: readonly string[]) => Effect.Effect<Made | { readonly coming: number }>;
+}
+
+/** The country's sites, or none: the country is shut. None unless given. */
+export const CountrySites = Context.Reference<Sites | null>("leaf/CountrySites", { defaultValue: () => null });
+
+/** The sites' thread's module. */
+const ENTRY = new URL("./site-thread.ts", import.meta.url);
+
+/** The sites' thread, for as long as the scope lasts: started with where parts are kept and the seed. */
+export const threadSites = (dir: string, seed: number): Effect.Effect<SiteWorker, unknown, Scope.Scope> =>
+  Effect.gen(function* () {
+    const started = pool(ENTRY, 1).pipe(
+      Layer.provide(RpcWorker.layerInitialMessage(SitesStart, Effect.succeed({ dir, seed }))),
+    );
+    const client = yield* RpcClient.make(Siting).pipe(Effect.provideContext(yield* Layer.build(started)));
+    return {
+      homes: (town) => client.Homes({ town }),
+      holding: (town, reached) => client.Holding({ town, reached }),
+      seconds: (reached) => client.Seconds({ reached }),
+      land: (site, reached) => client.Land({ site, reached }),
+    };
+  });
+
+/** The sites' work done on the thread that asks (for tests, on a region of their own). */
+export const workHere = (work: SiteWork): SiteWorker => ({
+  homes: (town) => Effect.sync(() => orMissing(() => ({ sites: work.homes(town) }))),
+  holding: (town, reached) => Effect.sync(() => orMissing(() => ({ sites: work.holding(town, reached) }))),
+  seconds: (reached) => Effect.sync(() => orMissing(() => ({ sites: work.seconds(reached) }))),
+  land: (site, reached) => Effect.sync(() => orMissing(() => work.land(site, reached))),
+});
+
+/** The key a yard's reach is kept under: its plots, in order. */
+const reachKey = (reached: readonly string[]): string => reached.toSorted().join(",");
+
+/** A question's answer as kept: worked out (`value`), or being worked out (null). */
+type Slot<A> = { readonly value: A } | null;
+
+const isMissing = <A>(v: Worked<A>): v is { readonly missing: string } =>
+  typeof v === "object" && v !== null && "missing" in v;
+
+/** The sites, worked out by `worker` (started at the first question, and kept for as long as the layer lasts). */
+export const sitesOn = (worker: Effect.Effect<SiteWorker, unknown, Scope.Scope>) =>
+  Layer.effect(CountrySites)(
+    Effect.gen(function* () {
+      const scope = yield* Effect.scope;
+      const held: { worker: SiteWorker | null } = { worker: null };
+      const started = Effect.suspend(() =>
+        held.worker === null
+          ? Effect.tap(Scope.provide(worker, scope), (made) => Effect.sync(() => void (held.worker = made)))
+          : Effect.succeed(held.worker),
+      );
+      /**
+       * A question kept in `slots`: its answer if worked out; else coming, and worked out on the
+       * thread meanwhile (once: asked again while it is, it is coming still). A part not kept yet, or
+       * a thread that failed (logged), leaves nothing kept, so the next ask works it out again.
+       */
+      const ask = <W, A>(
+        slots: Recent<Slot<A>>,
+        key: string,
+        work: (w: SiteWorker) => Effect.Effect<Worked<W>, unknown>,
+        read: (w: W) => A,
+      ): Effect.Effect<Asked<A>> =>
+        Effect.suspend((): Effect.Effect<Asked<A>> => {
+          const had = slots.get(key);
+          if (had !== undefined && had !== null) return Effect.succeed({ is: "kept", value: had.value });
+          const coming: Asked<A> = { is: "coming", seconds: ASK_AGAIN };
+          if (had === null) return Effect.succeed(coming);
+          slots.set(key, null);
+          const kept = Effect.flatMap(started, work).pipe(
+            Effect.matchCauseEffect({
+              onSuccess: (got) =>
+                Effect.sync(() => (isMissing(got) ? slots.drop(key) : slots.set(key, { value: read(got) }))),
+              onFailure: (cause) =>
+                Effect.andThen(
+                  Effect.sync(() => slots.drop(key)),
+                  Effect.logError("country_sites_failed", cause),
+                ),
+            }),
+          );
+          return Effect.as(Effect.forkIn(kept, scope), coming);
+        });
+      const homes = recent<Slot<readonly SiteBox[]>>(HOLDINGS_KEPT);
+      const holdings = recent<Slot<ReadonlySet<number>>>(HOLDINGS_KEPT);
+      const seconds = recent<Slot<readonly SiteBox[]>>(HOLDINGS_KEPT);
+      return {
+        homes: (town) =>
+          ask(
+            homes,
+            String(town),
+            (w) => w.homes(town),
+            (got) => got.sites,
+          ),
+        holding: (town, reached) =>
+          ask(
+            holdings,
+            `${town}:${reachKey(reached)}`,
+            (w) => w.holding(town, reached),
+            (got) => new Set(got.sites),
+          ),
+        seconds: (reached) =>
+          ask(
+            seconds,
+            reachKey(reached),
+            (w) => w.seconds(reached),
+            (got) => got.sites,
+          ),
+        land: (site, reached) =>
+          Effect.flatMap(started, (w) => w.land(site, reached)).pipe(
+            Effect.map((made) => (isMissing(made) ? { coming: ASK_AGAIN } : made)),
+            Effect.orDie,
+          ),
+      } satisfies Sites;
+    }),
+  );
+
+/** The country's sites while the country is open, on a thread of their own (but for tests); none while it is shut. */
+export const countrySitesOf = (
+  worker: (dir: string, seed: number) => Effect.Effect<SiteWorker, unknown, Scope.Scope> = threadSites,
+) =>
+  Layer.unwrap(
+    AppConfig.useSync(({ countryOpen, plansDirectory }) =>
+      countryOpen ? sitesOn(worker(plansDirectory, COUNTRY_SEED)) : Layer.empty,
+    ),
+  );

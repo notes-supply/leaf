@@ -47,8 +47,8 @@ export class BadOrigin extends Schema.Error<BadOrigin>("BadOrigin")(answer("bad_
  * not one, a reroll without a cost, a player id that is not a UUID, a place in
  * town that is not one or a camp there that is not one, a number of days that is not one, a batch of commands
  * that is not one of the game's, a guild request that is not one or a tome
- * request without its reason, or a purchase from sequoia-backend that is not
- * one, or has a key that is not one.
+ * request without its reason, a purchase from sequoia-backend that is not
+ * one, or has a key that is not one, or a home to take that names no site.
  */
 export class Invalid extends Schema.Error<Invalid>("Invalid")(
   answer(
@@ -66,6 +66,7 @@ export class Invalid extends Schema.Error<Invalid>("Invalid")(
     "invalid_key",
     "invalid_report",
     "invalid_grant",
+    "invalid_site",
   ),
   { httpApiStatus: 400 },
 ) {}
@@ -97,6 +98,25 @@ export class NotYou extends Schema.Error<NotYou>("NotYou")(answer("not_you"), { 
 export class StateUnreadable extends Schema.Error<StateUnreadable>("StateUnreadable")(answer("state_unreadable"), {
   httpApiStatus: 409,
 }) {}
+
+/**
+ * The country while it is shut (`COUNTRY_OPEN`), where every route of it is none; or a town or site
+ * the country does not have.
+ */
+export class CountryMissing extends Schema.Error<CountryMissing>("CountryMissing")(
+  answer("country_shut", "no_such_town", "no_such_site"),
+  { httpApiStatus: 404 },
+) {}
+
+/**
+ * A home Leaf will not let the player take, keeping nothing: the site is somebody's, it is not in a
+ * town open for homes, it does not hold the player's yard (the message names the plot), they have a
+ * home already, or it is a larger site offered only to a yard few home sites hold.
+ */
+export class HomeRefused extends Schema.Error<HomeRefused>("HomeRefused")(
+  answer("site_taken", "town_not_open", "does_not_hold", "has_home", "not_offered"),
+  { httpApiStatus: 409 },
+) {}
 
 /** A request body longer than Leaf reads, refused unread. */
 export class BodyTooLarge extends Schema.Error<BodyTooLarge>("BodyTooLarge")(answer("body_too_large"), {

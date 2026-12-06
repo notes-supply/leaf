@@ -6,11 +6,13 @@ import { LeafApi } from "../api/api.ts";
 import { BackendLive, InternalHandlers, PurchaseBodyErrorsLive } from "./internal.ts";
 import { GameAdminHandlers } from "./routes/admin.ts";
 import { GameCampsHandlers } from "./routes/camps.ts";
+import { CountryClaimsHandlers, GameCountryHandlers } from "./routes/country.ts";
 import { GameLeafRoleHandlers } from "./routes/leaf-role.ts";
 import { MeHandlers } from "./routes/me.ts";
 import {
   BodyLimitLive,
   GrantBodyErrorsLive,
+  HomeBodyErrorsLive,
   PageErrorBodyErrorsLive,
   PlayBodyErrorsLive,
   PlayerLive,
@@ -52,6 +54,8 @@ export const ApiRoutes = HttpApiBuilder.layer(LeafApi, { openapiPath: "/openapi.
     GameRequestsHandlers,
     GameTallyHandlers,
     GameAdminHandlers,
+    GameCountryHandlers,
+    CountryClaimsHandlers,
     InternalHandlers,
   ]),
   Layer.provide(GuildFeed.layer.pipe(Layer.provideMerge(EventTail.layer))),
@@ -67,6 +71,7 @@ export const ApiRoutes = HttpApiBuilder.layer(LeafApi, { openapiPath: "/openapi.
     PageErrorBodyErrorsLive,
     RequestBodyErrorsLive,
     GrantBodyErrorsLive,
+    HomeBodyErrorsLive,
     BackendLive,
     PurchaseBodyErrorsLive,
     UnexpectedLive,

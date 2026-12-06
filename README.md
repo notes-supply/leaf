@@ -1636,6 +1636,54 @@ page fetches the record of a yard it is given before reading the yard
 (`apps/works/src/lands.ts`), a visit too. While the country is shut the table is
 empty, so every id is `404`.
 
+### The country's homes
+
+While the country is open a player takes a site of the plan for their home,
+and from then on their Works yard stands there, on its own land
+(`apps/api/src/country/homes.ts`, `docs/COUNTRY.md` 6 and 8). Shut, every
+route below is `404` with `country_shut`, and nothing is written.
+
+| Route                                      | What it returns                                                           |
+| ------------------------------------------ | ------------------------------------------------------------------------- |
+| `GET /v1/game/country/towns/{town}/homes`  | The town's home sites, each free or not and holding the yard or not.      |
+| `POST /v1/game/country/homes`              | Takes `{ "site": <id> }` for the player's home; answers its land and rev. |
+| `GET /v1/game/country/towns/{town}/claims` | The town's claims: site, kind, owner's name. Needs no session.            |
+
+- **The sites a player may take** (`{ "town", "home", "sites": [{ "site",
+"kind", "free", "holds" }] }`): every home site of an open town, whether it
+  is somebody's, and whether it holds the player's yard (the plots it owns, has
+  cleared, is clearing or has smog on, `holds`). A yard within the first ring is
+  held by every site, so nothing is worked out for it; for one that has reached
+  further, which sites hold it is seconds of work, done on the sites' thread
+  and kept, and answered meanwhile `202` with `{ "code": "coming", "seconds" }`
+  and `Retry-After`. Where fewer than 20 free home sites of the open towns hold
+  the yard, the capital's answer lists its second-kind sites that hold it too
+  (`"kind": "second"`). A player with a home is answered `"home": <site>` and
+  no sites.
+- **Taking one**: the site's land is made on the sites' thread (`siteLand`
+  under the home rule, as a land record), then in the yard's one transaction
+  the record is kept, the claim kept (`world_claims`, migration 55) and the yard
+  placed on the land and kept, or a new yard made there for a player with none.
+  It answers `{ "site", "town", "land", "rev" }`, `land` the record's id
+  (`GET /land/<id>`). Refused with `409`, keeping nothing: `site_taken`,
+  `town_not_open`, `does_not_hold` (the message names the plot), `has_home`,
+  `not_offered` (a second-kind site to a yard 20 home sites hold); `404`
+  `no_such_site`; `400` `invalid_site` for a body that names no site; `202`
+  while a part of the plan it needs is not kept yet.
+- **The claims of a town** (`{ "town", "claims": [{ "site", "kind", "name" }]
+}`, `name` null while Leaf knows none), kept by a browser for 5 seconds.
+- **Marks.** Each claim is a mark in the country's room at its site's gate
+  (`site:<id>`: the site, its kind, its owner's player id and name, its land
+  record), put as Leaf starts, as a home is taken, and each minute, so a name
+  that changed or a claim a merge let go changes the room within the minute. A
+  merge keeps the claims of the Works yard that stays.
+- **The sites' thread** opens the country's region from the parts Leaf keeps
+  in `PLANS_DIR` (it works no part out; a part not kept yet is "coming"),
+  started at the first question and kept. On the seed's capital it holds about
+  16 MB once opened, up to about 90 MB while a land is made; which of the 425
+  home sites hold a yard is 2 to 5 seconds, a home's land 0.3 to 0.5 seconds,
+  a second-kind site's 0.7 to 1.6.
+
 ### Trying the game on this machine
 
 ```sh

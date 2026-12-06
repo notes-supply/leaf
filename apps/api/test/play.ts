@@ -56,6 +56,8 @@
  *   served from the folder `<parts>` (`/plan/<mark>/<seed>/<part>`), as `packages/land`'s bake keeps
  *   them. Nothing missing is worked out: a part not in the folder is answered "coming" for good. The
  *   country's review page (`apps/works/review/country.ts`) is built into `<public-dir>` to walk it.
+ *   A home can be taken (`POST /v1/game/country/homes`, its sites worked out on the sites' thread
+ *   from the same folder), and the Works' page opened after shows the yard on its site.
  *
  * The games Leaf plays (the play service) are served as in production. For the screenshot tours,
  * `POST /test/play/raid` with `{ "stage": [...] }` stages a moment at Tester's raid table that play

@@ -18,6 +18,9 @@ import { SqlClient, SqlSchema } from "effect/sql";
 import { type Named, RECORDS_HELD } from "./games.ts";
 import { recent } from "./recent.ts";
 
+/** A land record's id: the SHA-256 of its text, in hex. */
+export const landId = (text: string): string => createHash("sha256").update(text).digest("hex");
+
 export class LandRecords extends Context.Service<
   LandRecords,
   {
@@ -60,7 +63,7 @@ export class LandRecords extends Context.Service<
           }),
         keep: (text, now) =>
           Effect.gen(function* () {
-            const id = createHash("sha256").update(text).digest("hex");
+            const id = landId(text);
             yield* sql`
               INSERT INTO works_lands (id, body, made_at) VALUES (${id}, ${text}, ${now}) ON CONFLICT (id) DO NOTHING
             `.pipe(Effect.orDie);
