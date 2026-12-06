@@ -88,7 +88,7 @@ export function trapWords(o: Out): { button: string; busy: boolean; state: strin
     case "up":
       return { button: "Getting up", busy: true, state: null };
     case "riding":
-      return { button: "Get down", busy: false, state: ridingWords(t) };
+      return { button: "Get down", busy: false, state: ridingWords(t, o.trip.left) };
     case "down":
       return { button: "Getting down", busy: true, state: null };
     case "foot":
@@ -97,11 +97,10 @@ export function trapWords(o: Out): { button: string; busy: boolean; state: strin
   }
 }
 
-/** How the trap is while you are up in it: standing, driven, or driven by itself to a place further than Home walks, with how far is left. */
-function ridingWords(t: Out["abroad"]["trap"]): string {
+/** How the trap is while you are up in it: standing, driven, or driven to a place you chose, with how far is left (`left`, tiles; none where it cannot be known). */
+function ridingWords(t: Out["abroad"]["trap"], left: number | null): string {
   if (t === null || t.speed <= 0) return "In the trap";
-  const left = t.left;
-  return left === null || left <= HOME_WALK ? "Driving" : `${whole(Math.round(left))} tiles left`;
+  return left === null ? "Driving" : `${whole(Math.max(1, Math.round(left)))} tiles left`;
 }
 
 /** What Home is called: with no yard here, the town its gate takes you to. */

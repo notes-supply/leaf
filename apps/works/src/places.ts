@@ -94,10 +94,13 @@ export function placeDoor(p: YourPlace): Place {
 const ROADS = new Map<string, number | null>();
 
 /** How far a place is by road from a place of the country (`at`, its pixels), in tiles. */
-export function roadTiles(region: Region, at: Place, p: YourPlace): number {
+export const roadTiles = (region: Region, at: Place, p: YourPlace): number =>
+  roadTilesTo(region, at, placeDoor(p), p.where.town);
+
+/** The town whose square is nearest a place of the country (its pixels). */
+function nearestTown(region: Region, at: Place): Region["layout"]["towns"][number] | undefined {
   const towns = region.layout.towns;
-  const door = placeDoor(p);
-  const here = towns.reduce<(typeof towns)[number] | undefined>(
+  return towns.reduce<(typeof towns)[number] | undefined>(
     (best, t) =>
       best === undefined ||
       Math.hypot(t.x - at.x / 16, t.y - at.y / 16) < Math.hypot(best.x - at.x / 16, best.y - at.y / 16)
@@ -105,7 +108,12 @@ export function roadTiles(region: Region, at: Place, p: YourPlace): number {
         : best,
     undefined,
   );
-  const there = towns[p.where.town];
+}
+
+/** How far a door is by road (both the country's pixels) from `at`, the door in town `town` (none: the town nearest it), in tiles. */
+export function roadTilesTo(region: Region, at: Place, door: Place, town: number | null = null): number {
+  const here = nearestTown(region, at);
+  const there = town === null ? nearestTown(region, door) : region.layout.towns[town];
   const straight = Math.hypot(door.x - at.x, door.y - at.y) / 16;
   if (here === undefined || there === undefined || here.id === there.id) return straight;
   const key = `${here.id}>${there.id}`;

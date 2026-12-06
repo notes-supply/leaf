@@ -53,6 +53,7 @@ import { type Beside, INSIDE, type SiteSolids, siteSolids } from "./gate.ts";
 import type { Ground } from "./reins.ts";
 import { COUNTRY_MOST } from "./route.ts";
 import { inDoorway, type TownGate, townGate } from "./square.ts";
+import { Trip } from "./trip.ts";
 import { doorOf, goesOut, type Put } from "./you.ts";
 
 /** How far apart two places are, in pixels. */
@@ -118,6 +119,8 @@ export class Out {
   readonly crowd = new Crowd();
   /** The carts on the roads round you (`carts/`). */
   readonly carts: Carts;
+  /** How far is left of a drive to a place you chose (`trip.ts`). */
+  readonly trip = new Trip();
   /** The country's plan, for whose site a place is on (`claims.ts`). */
   readonly region: Region;
   /** Your player id, to know your own claim among the room's. */
@@ -201,10 +204,18 @@ export class Out {
    * Takes you back to just outside your own gate (with no yard here, Guild Town's), or another of your
    * places (`to`, the page's pixels: an outpost's gate): in the trap, driven there by the roads; on
    * foot near it, walked; on foot further than `HOME_WALK` tiles, the trap called and, once you are up,
-   * driven there. Gives back how, or null where it does nothing (inside the fence, or while the trap
-   * comes or you get up or down).
+   * driven there. `tiles`, how far it is by road (`roadTiles`), is how far is left as you go (`trip`).
+   * Gives back how, or null where it does nothing (inside the fence, or while the trap comes or you get
+   * up or down).
    */
-  home(to: Place = this.homeAt()): "walk" | "drive" | null {
+  home(to: Place = this.homeAt(), tiles: number | null = null): "walk" | "drive" | null {
+    const how = this.#goHome(to);
+    if (how === null || tiles === null) this.trip.end();
+    else this.trip.start(tiles, this.abroad.place);
+    return how;
+  }
+
+  #goHome(to: Place): "walk" | "drive" | null {
     this.#sent = null;
     this.#toDoor = false;
     const [p, at] = [this.abroad.phase, this.abroad.place];
@@ -238,6 +249,7 @@ export class Out {
   /** The keys walk you or drive the trap: a walk asked for is called off by them. */
   steer(dx: number, dy: number): void {
     if (dx !== 0 || dy !== 0) [this.#sent, this.#toDoor] = [null, false];
+    if (dx !== 0 || dy !== 0) this.trip.end();
     this.#pushing = dy < 0;
     this.abroad.steer(dx, dy);
   }
@@ -258,6 +270,7 @@ export class Out {
     const at = this.abroad.place;
     const card = this.#card.at;
     this.put({ x: at.x + dx, y: at.y + dy });
+    this.trip.moved(dx, dy);
     if (card !== null) this.#card.at = { x: card.x + dx, y: card.y + dy };
   }
 
@@ -266,6 +279,7 @@ export class Out {
    * only as far as just outside the gate. On foot, a tap on Guild Town's hall walks you into its doorway.
    */
   tap(to: Place): boolean {
+    this.trip.end();
     const p = this.abroad.phase;
     const riding = p === "riding";
     const gate = townGate(this.region);
@@ -361,6 +375,7 @@ export class Out {
       closeCard();
     outHooks.stepped();
     this.crowd.step(dt, this.abroad.place);
+    this.trip.step(this.abroad.place);
     stepCarts(this.carts, dt, this.crowd.room?.marks(), this.abroad.place);
     if (this.crowd.room) this.abroad.tell(this.crowd.room, dt);
   }

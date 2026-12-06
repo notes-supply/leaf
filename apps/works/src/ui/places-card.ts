@@ -13,7 +13,7 @@ import { whole } from "@sequoia-leaf/kit/say.ts";
 
 import { out } from "../figure/out.ts";
 import { fromCountry, toCountry } from "../origin.ts";
-import { placeDoor, placeName, roadTiles, type YourPlace, yourPlaces } from "../places.ts";
+import { placeDoor, placeName, roadTiles, roadTilesTo, type YourPlace, yourPlaces } from "../places.ts";
 import { S } from "../state.ts";
 
 /** The list's card's reference. */
@@ -26,17 +26,18 @@ const held: { places: readonly YourPlace[]; towns: ReadonlyMap<number, string> |
   told: false,
 };
 
-/** Takes you to a place of yours: Home's own way for the home, else just outside its gate. */
+/** Takes you to a place of yours: Home's own way for the home, else just outside its gate; how far it is by road is how far is left as you go. */
 function goTo(p: YourPlace): void {
   close();
   const o = out();
   if (o === null) return;
+  const tiles = roadTiles(o.region, toCountry(o.abroad.place.x, o.abroad.place.y), p);
   if (p.kind === "home") {
-    o.home();
+    o.home(undefined, tiles);
     return;
   }
   const door = placeDoor(p);
-  o.home(fromCountry(door.x, door.y));
+  o.home(fromCountry(door.x, door.y), tiles);
 }
 
 /** What the list says: each place, its name and how far by road, a button that takes you there. */
@@ -63,15 +64,23 @@ export function placesCard(): Description | null {
 export function pressHome(button: HTMLElement): void {
   const o = out();
   if (o === null) return;
-  if (o.yardless || yardsOf(S.world).length < 2) o.home();
+  if (o.yardless || yardsOf(S.world).length < 2) homeByRoad(o);
   else void showPlaces(button);
+}
+
+/** Home, as Home goes: how far it is by road (`roadTilesTo`, its town the nearest its gate) is how far is left as you go. */
+function homeByRoad(o: NonNullable<ReturnType<typeof out>>): void {
+  const [at, to] = [toCountry(o.abroad.place.x, o.abroad.place.y), o.homeAt()];
+  o.home(to, roadTilesTo(o.region, at, toCountry(to.x, to.y)));
 }
 
 /** The list beside Home, once Leaf has said where each of your yards stands; home where it places fewer than two. */
 async function showPlaces(button: HTMLElement): Promise<void> {
   const places = await yourPlaces(S.world);
+  const o = out();
+  if (o === null) return;
   if (places.length < 2) {
-    out()?.home();
+    homeByRoad(o);
     return;
   }
   held.places = places;

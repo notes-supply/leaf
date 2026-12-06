@@ -1,12 +1,14 @@
 /**
  * A cart you can read (`docs/COUNTRY.md` 10): pressing a cart on foot pins its card, as pressing
- * anything does (the kit's `pick`), saying whose route it is and between which two towns, and which
+ * anything does (the kit's `pick`), saying whose route it is and between which two towns (the route's
+ * own, as its mark sends them, named from the plan's base), and which
  * of its carts it is and how it goes: "Quillon's cart", "Guild Town to Stonehill", "Cart 3 of 5,
  * going out loaded." Up in the trap a press is where to drive, as everywhere (`press.ts`).
  */
-import { meeting, townNames } from "@sequoia-leaf/country";
+import { townNames } from "@sequoia-leaf/country";
 import type { Place } from "@sequoia-leaf/factory";
 import { type Description, pick, register } from "@sequoia-leaf/kit/card.ts";
+import type { Region } from "@sequoia-leaf/land";
 
 import { cartLook } from "../art/cart.ts";
 import { out } from "../figure/out.ts";
@@ -21,25 +23,32 @@ export const cartRef = (k: Pick<Cart, "route" | "c">): string =>
 /** The towns' names, by number, worked out once. */
 const named: { towns: ReadonlyMap<number, string> | null } = { towns: null };
 
-/** What a cart's card says, by its reference's id; none for a cart no longer known. */
-export function cartCard(id: string): Description | null {
-  const o = out();
+/** What a cart's card says in words, by its reference's id, of the carts placed now (`shown`) on a plan; none for a cart no longer placed. */
+export function cartWords(
+  id: string,
+  shown: readonly Cart[],
+  region: Region,
+): { readonly name: string; readonly tag: string; readonly glance: string } | null {
   const [from, to, since, c] = id.split(".").map(Number);
-  const k = o?.carts.shown.find(
-    (s) => s.route.from === from && s.route.to === to && s.route.since === since && s.c === c,
-  );
-  if (o === null || k === undefined) return null;
-  const plan = o.region.layout;
-  named.towns ??= townNames(plan.towns);
-  const town = (n: number): string => named.towns?.get(meeting(plan, n)?.town ?? -1) ?? "a town";
-  const [a, b] = [town(k.route.from), town(k.route.to)];
-  const look = cartLook().frames[2]?.[0]?.[1];
+  const k = shown.find((s) => s.route.from === from && s.route.to === to && s.route.since === since && s.c === c);
+  if (k === undefined) return null;
+  // The route's own towns, as its mark sends them: named from the plan's base, which every page holds.
+  named.towns ??= townNames(region.layout.towns);
+  const town = (n: number | undefined): string => named.towns?.get(n ?? -1) ?? "a town";
+  const [a, b] = [town(k.route.towns?.[0]), town(k.route.towns?.[1])];
   return {
     name: k.route.owner === null ? "A cart" : `${k.route.owner}'s cart`,
-    icon: look?.c ?? null,
     tag: a === b ? `Within ${a}` : `${a} to ${b}`,
     glance: `Cart ${k.c + 1} of ${k.route.carts}, ${k.loaded ? "going out loaded" : "coming back empty"}.`,
   };
+}
+
+/** What a cart's card says, by its reference's id: its words, and the cart loaded as its picture. */
+export function cartCard(id: string): Description | null {
+  const o = out();
+  const words = o === null ? null : cartWords(id, o.carts.shown, o.region);
+  if (words === null) return null;
+  return { ...words, icon: cartLook().frames[2]?.[0]?.[1]?.c ?? null };
 }
 
 /** Whether the cards know what a cart is: told the first time one is pressed. */
