@@ -31,6 +31,7 @@
 import type { CoinChange } from "@sequoia-leaf/core";
 
 import { fromBase64, toBase64 } from "./bytes.ts";
+import { TICK_MS } from "./clock.ts";
 import { priced } from "./did.ts";
 import {
   ARRIVED,
@@ -140,6 +141,18 @@ export function cartAt(
   const phase = (((tick - r.since - Math.floor((c * round) / r.carts)) % round) + round) % round;
   return phase < way ? { along: phase / way, back: false } : { along: (round - phase) / way, back: true };
 }
+
+/**
+ * Where cart `c` of a route is at a moment of Leaf's clock (`nowMs`), for a route as a site's mark
+ * says it (`since`: the moment of Leaf's clock its carts began, in milliseconds): `cartAt`, the tick
+ * worked out here, so that no page works it out itself. Between two ticks, between their places.
+ */
+export const cartAtTime = (
+  r: { readonly length: number; readonly carts: number; readonly since: number },
+  c: number,
+  nowMs: number,
+): { along: number; back: boolean } =>
+  cartAt({ length: r.length, carts: r.carts, since: 0 }, c, (nowMs - r.since) / TICK_MS);
 
 /** What the next cart of a route costs, in Coins (the third the first, `CART_FIRST`); none past `CARTS_MOST`. */
 export const cartPrice = (carts: number): number | null =>

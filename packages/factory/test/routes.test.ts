@@ -147,6 +147,18 @@ describe("a route", () => {
     expect(seen).toEqual(order);
   });
 
+  it("has its carts where a page says at a moment of Leaf's clock, from the route as a mark says it, and between ticks between their places", () => {
+    const mark = { length: 9_000, carts: 3, since: 1_800_000_000_000 };
+    for (const c of [0, 1, 2])
+      for (const tick of [0, 1, 777, F.oneWay(mark.length) + 5]) {
+        const at = mark.since + tick * F.TICK_MS;
+        expect(F.cartAtTime(mark, c, at)).toEqual(F.cartAt({ ...mark, since: 0 }, c, tick));
+      }
+    // Half a tick on, half way on.
+    const [now, next, half] = [10, 11, 10.5].map((tick) => F.cartAtTime(mark, 0, mark.since + tick * F.TICK_MS));
+    expect(half?.along).toBeCloseTo(((now?.along ?? 0) + (next?.along ?? 0)) / 2, 9);
+  });
+
   it("has its carts where the timetable says, and the same loads however its ticks are cut up and kept", () => {
     const { y } = player(240);
     const r = route(y);
