@@ -11,19 +11,19 @@ import { fill, learn } from "./goals.ts";
 import { SEVEN } from "./ring.ts";
 import { buying, clearedFor, give, must } from "./yards.ts";
 
-type Holds = Partial<Record<"d" | "s" | "o" | "c" | "a" | "r" | "v" | "t" | "q" | "~", number>>;
-/** The fourth ring: id, column, row, base price, what it holds (by letter), redwoods, clear tiles. */
+type Holds = Partial<Record<"d" | "s" | "o" | "c" | "a" | "r" | "v" | "t" | "q" | "k" | "~", number>>;
+/** The fourth ring: id, column, row, base price, what it holds (by letter; `k` the coal kept for tier 9), redwoods, clear tiles besides. */
 const TABLE: readonly (readonly [string, number, number, number, Holds, number, number])[] = [
   ["rusthollow", 0, 4, 1_400_000, { v: 40, s: 8 }, 1, 140],
   ["bottoms", -1, 4, 420_000, { d: 20, c: 17, t: 14 }, 2, 133],
   ["warren", 1, 4, 460_000, { a: 49, s: 8 }, 1, 131],
-  ["downs", -2, 4, 320_000, { d: 4 }, 3, 176],
+  ["downs", -2, 4, 320_000, { d: 4, k: 24 }, 3, 152],
   ["pools", 2, 4, 400_000, { "~": 40, c: 15, t: 12 }, 1, 121],
   ["cinders", -3, 4, 1_000_000, { v: 10, q: 3 }, 1, 175],
-  ["shingle", 3, 4, 560_000, { s: 20, a: 22, q: 3 }, 0, 147],
+  ["shingle", 3, 4, 560_000, { s: 20, a: 22, q: 3, k: 12 }, 0, 135],
   ["woodsend", -4, 4, 700_000, { d: 29, q: 3 }, 5, 140],
   ["point", 4, 4, 620_000, { o: 14, a: 14, q: 3 }, 2, 153],
-  ["barrows", -4, 3, 300_000, { a: 5 }, 2, 179],
+  ["barrows", -4, 3, 300_000, { a: 5, k: 24 }, 2, 155],
   ["starstone", -4, 2, 950_000, { s: 15, q: 9 }, 2, 160],
   ["brickfield", -4, 1, 380_000, { c: 48, s: 11 }, 0, 133],
   ["diggings", -4, 0, 1_500_000, { v: 44, s: 9 }, 1, 135],
@@ -33,16 +33,16 @@ const TABLE: readonly (readonly [string, number, number, number, Holds, number, 
   ["holt", -4, -4, 560_000, { r: 14, d: 14 }, 4, 148],
   ["seeps", -3, -4, 620_000, { t: 40, d: 7 }, 2, 137],
   ["spoil", -2, -4, 1_000_000, { v: 10, d: 15, t: 12 }, 1, 151],
-  ["moor", -1, -4, 340_000, { d: 5 }, 1, 183],
+  ["moor", -1, -4, 340_000, { d: 5, k: 24 }, 1, 159],
   ["saddle", 0, -4, 480_000, { s: 22, o: 21 }, 1, 145],
   ["mires", 1, -4, 420_000, { "~": 20, t: 11, r: 6, c: 14 }, 1, 137],
   ["crags", 2, -4, 640_000, { s: 37, q: 4 }, 0, 151],
-  ["shards", 3, -4, 900_000, { q: 10 }, 0, 182],
+  ["shards", 3, -4, 900_000, { q: 10, k: 12 }, 0, 170],
   ["frost", 4, -4, 520_000, { o: 28, s: 15 }, 1, 145],
   ["scar", 4, -3, 600_000, { o: 31, q: 6 }, 0, 155],
   ["tors", 4, -2, 460_000, { s: 35 }, 1, 153],
   ["shelf", 4, -1, 380_000, { o: 23 }, 1, 165],
-  ["levels", 4, 0, 320_000, { a: 6 }, 1, 182],
+  ["levels", 4, 0, 320_000, { a: 6, k: 24 }, 1, 158],
   ["tinkers", 4, 1, 1_200_000, { v: 21, c: 21 }, 1, 146],
   ["strand", 4, 2, 520_000, { a: 53, r: 8 }, 0, 131],
   ["outfall", 4, 3, 440_000, { c: 21, "~": 49 }, 1, 118],
@@ -166,7 +166,8 @@ describe("the fourth ring", () => {
     for (const p of FOURTH) {
       expect([p.id, p.clearing !== undefined, count(p, ".") >= 110]).toEqual([p.id, true, true]);
     }
-    const open = FOURTH.filter((p) => count(p, ".") >= 176 && count(p, "v") + count(p, "q") === 0);
+    // The coal kept for tier 9 is clear ground until then (`coalground.test.ts`).
+    const open = FOURTH.filter((p) => count(p, ".") + count(p, "k") >= 176 && count(p, "v") + count(p, "q") === 0);
     expect(open.map((p) => p.id)).toEqual(["downs", "barrows", "moor", "levels"]);
     expect(open.every((p) => p.price <= 340_000)).toBe(true);
   });

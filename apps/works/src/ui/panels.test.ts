@@ -120,6 +120,20 @@ describe("a panel is kept by what it prints", () => {
     expect(boardTierWords(back)).toBe(
       "New orders come from tier 4. They are smaller, only ask for things from tier 4 and before, and pay tier 4 rates. Switch to tier 5 for bigger orders that pay more.",
     );
+    expect([own.same, back.same]).toEqual([false, false]);
+  });
+
+  test("the orders: past the first launch, tier 8 orders are said to be the same as the yard's own, set back or not, and nothing is replaced", () => {
+    const y = create({ seed: 3, tier: 9 });
+    S.world = y;
+    const own = ordersPrint();
+    expect([own.tier, own.back, own.replaces, own.same]).toEqual([9, 0, 0, true]);
+    expect(boardTierWords(own)).toBe("Tier 8 orders are the same size and pay as tier 9 orders.");
+    const did = play(y, { do: "boardBack", back: 1, tick: y.tick });
+    if ("refused" in did) throw new Error(did.why);
+    const back = ordersPrint();
+    expect([back.back, back.replaces, back.same]).toEqual([1, 0, true]);
+    expect(boardTierWords(back)).toBe("New orders come from tier 8. They are the same size and pay as tier 9 orders.");
   });
 
   test("the orders: once there are side orders and the order clerk is known, a switch hands filled ones over by itself, said with its limit, and kept as pressed", () => {

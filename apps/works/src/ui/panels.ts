@@ -9,6 +9,7 @@ import {
   ALL_GOALS,
   counting,
   type Counts,
+  drawsAsOwn,
   type Goal,
   GOALS,
   isFilled,
@@ -22,6 +23,7 @@ import {
   TICK_MS,
   tierName,
   unlockedBy,
+  type Yard,
 } from "@sequoia-leaf/factory";
 import { choices } from "@sequoia-leaf/kit/choices.ts";
 import { amount, asking, asksAgain, el, icon, pressedTwice, replay, type Spend } from "@sequoia-leaf/kit/dom.ts";
@@ -116,6 +118,14 @@ interface OrderLine extends Placed {
 export const plural = (name: string): string =>
   /[^aeiou]y$/.test(name) ? `${name.slice(0, -1)}ies` : /(?:ch|sh|s|x)$/.test(name) ? `${name}es` : `${name}s`;
 
+/** Whether the tier before draws orders just as the yard's own (`drawsAsOwn`), worked out once for each change the rules count (`y.rev`). */
+const backKept: { yard: Yard | null; rev: number; same: boolean } = { yard: null, rev: -1, same: false };
+function backIsSame(w: Yard): boolean {
+  if (backKept.yard !== w || backKept.rev !== w.rev)
+    Object.assign(backKept, { yard: w, rev: w.rev, same: drawsAsOwn(w, 1) });
+  return backKept.same;
+}
+
 /**
  * What the orders panel prints: the node in hand and what it still waits on, or with nothing in hand
  * what comes next; whether the board is up and its places; and each order.
@@ -126,10 +136,11 @@ export function ordersPrint(): {
   readonly next: Next | null;
   readonly board: boolean;
   readonly hooks: number;
-  /** The yard's tier; how many tiers back its board is set; and how many orders setting it back would replace now. */
+  /** The yard's tier; how many tiers back its board is set; how many orders setting it back would replace now; and whether the tier before draws them just as its own. */
   readonly tier: number;
   readonly back: number;
   readonly replaces: number;
+  readonly same: boolean;
   readonly orders: readonly OrderLine[];
   /** How many side orders the yard has handed over, ever: as the Tally's board in town counts them. */
   readonly handed: number;
@@ -149,6 +160,7 @@ export function ordersPrint(): {
     tier: w.open.tier,
     back: w.boardBack,
     replaces: takenDownBy(w, 1).length,
+    same: w.open.board && w.open.tier > 0 && backIsSame(w),
     orders: w.board.map((s) => ({
       id: s.id,
       full: isFilled(s.want, s.filled),
@@ -176,9 +188,22 @@ const boardStart = (p: ReturnType<typeof ordersPrint>): HTMLElement[] =>
       ]
     : [];
 
-/** What the choice of the board's tier says: what orders of the tier before are, and what choosing them does now. */
-export function boardTierWords(p: { readonly tier: number; readonly back: number; readonly replaces: number }): string {
+/**
+ * What the choice of the board's tier says: what orders of the tier before are, and what choosing them
+ * does now. Where they are just the yard's own (past the first launch, until tier 9 has its own), so.
+ */
+export function boardTierWords(p: {
+  readonly tier: number;
+  readonly back: number;
+  readonly replaces: number;
+  readonly same: boolean;
+}): string {
   const before = p.tier - 1;
+  const alike = `the same size and pay as tier ${p.tier} orders`;
+  if (p.same)
+    return p.back > 0
+      ? `New orders come from tier ${before}. They are ${alike}.`
+      : `Tier ${before} orders are ${alike}.`;
   const are = `smaller, only ask for things from tier ${before} and before, and pay tier ${before} rates`;
   if (p.back > 0)
     return `New orders come from tier ${before}. They are ${are}. Switch to tier ${p.tier} for bigger orders that pay more.`;

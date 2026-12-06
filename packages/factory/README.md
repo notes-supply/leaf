@@ -169,7 +169,10 @@ line-hours of a grade III machine by its ring: 0.5, 1.5 and 4.5), and then bough
 ring 2 or further owned (rounded down: a guild plot's tiles, so each such guild plot owned) makes every
 one still to buy 8% dearer (`RISE`, `risingOwned`, `plotPrice`); a plot's card says so as its land has it
 (`riseLine`). Most of the salvage is in the fourth ring: 125 of the
-land's 243 tiles, on five plots spread round it. No plot's clearing asks for goods made of the salvage or
+land's 243 tiles, on five plots spread round it. Coal's letter (`k`) lies on 120 tiles of the fourth
+ring's open ground, six plots round it, and is clear ground to every rule and on the page until tier 9
+gives coal its thing, as star crystal's lay in the third ring from tier 5 to tier 7
+(`test/coalground.test.ts`). No plot's clearing asks for goods made of the salvage or
 star crystal that lie in it, the scarce things it is bought for. Other things that lie in a plot may be in
 its goods (The Narrows' oil is made of resin, and nearly every good of tiers 6 and 7 of tar), and
 `test/clearing.test.ts` lists where. A fourth-ring plot with salvage asks for tier 6 goods alone, which a
@@ -408,9 +411,12 @@ when its owner sets the board back). Its ticks of work (`ORDER_BUDGET`) are 6,00
 shared out between one or two things as `fresh` draws them: each of a pair takes 0.6 of it, a thing
 four machines deep or more 0.4 of its share, and a thing no machine makes 0.3. It pays the worth of
 what it asks for times its tier's rate (`ORDER_PAY`): 1 through tier 3, then 6, 12, 20, 32 and 48 at
-tiers 4 to 8; a pair 1.15 times that; give or take a tenth, rounded to 5 Coins. A tier past both
-tables (tier 9, once the first launch is done) is sized 6,000 and 3,000 for each tier and paid at
-the last rate. An order keeps the pay it was hung with. Only Leaf, holding the
+tiers 4 to 8; a pair 1.15 times that; give or take a tenth, rounded to 5 Coins. Tier 9, a yard past
+its first launch, is sized and paid as tier 8 (90,000 and 48) until tier 9 has goals and numbers of
+its own, and a tier past the tables' end reads their last (`byTier`), so a tier no table has yet never
+draws a smaller order. Set back from tier 9 the board draws tier 8's orders, as it always has: just
+what the yard's own tier draws now (`drawsAsOwn`, which the Orders panel says). An order keeps the
+size and pay it was hung with. Only Leaf, holding the
 seed, can draw one. It counts from 50 ticks after it is hung (`starts`): until then the depot gives
 it nothing, it cannot be handed over (`claim`), and the check leaves it out. A hand-over the page
 sends by itself, with its member's switch on, is marked so (`auto: true`; only true or false reads).

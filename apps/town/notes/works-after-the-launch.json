@@ -1,0 +1,31 @@
+{
+  "id": "works-after-the-launch",
+  "at": "2026-12-06T11:06Z",
+  "title": "The Works: full size orders after your first launch, and a sky road you can finish",
+  "lines": [
+    "After your first launch, new side orders are as big as tier 8 orders and pay as much.",
+    "The sky road now asks for 18 rockets and 10,000 dishes. Your launch pad can launch those rockets, so you can finish it."
+  ],
+  "more": [
+    {
+      "head": "Side orders",
+      "points": [
+        "Before this, side orders got much smaller after your first launch.",
+        "You no longer need to set Orders from back to tier 8 for bigger orders. Both tiers now give the same orders.",
+        "Orders already on your board keep the size and pay they show now. Only new orders are bigger."
+      ]
+    },
+    {
+      "head": "The sky road",
+      "points": [
+        "It used to ask for 8 heavy rockets, which no launch pad could launch.",
+        "It still pays 6,000,000 Coins. Dishes you have already sent to it still count.",
+        "Each rocket counts when it launches with The sky road in hand."
+      ]
+    },
+    {
+      "head": "Also",
+      "points": ["An open Works page reloads once for this update, and your Undo history starts fresh."]
+    }
+  ]
+}
