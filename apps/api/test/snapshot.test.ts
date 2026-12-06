@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -8,6 +8,7 @@ import { leaf, playerId } from "@sequoia-leaf/core";
 import { Effect } from "effect";
 
 import {
+  nameAt,
   SNAPSHOT_INTERVAL_MS,
   snapshotIfDue,
   SNAPSHOTS_KEPT,
@@ -109,13 +110,12 @@ describe("snapshots", () => {
 
   it("keeps the newest snapshots and leaves other files alone", async () => {
     const backups = join(directory, "backups");
-    await server.run(
-      Effect.forEach(
-        Array.from({ length: SNAPSHOTS_KEPT + 2 }, (_, index) => T0 + index * HOUR),
-        (at) => takeSnapshot(backups, at),
-        { discard: true },
-      ),
-    );
+    // The oldest is taken as Leaf takes one, and the others before the last are copies of it under the
+    // names Leaf gives them: what is kept goes by the name alone, so the test copies the database
+    // twice, not thirty-one times.
+    const first = await snapshotAt(backups, T0);
+    for (let index = 1; index < SNAPSHOTS_KEPT + 2; index++)
+      copyFileSync(first, join(backups, nameAt(T0 + index * HOUR)));
     writeFileSync(join(backups, "notes.txt"), "not a snapshot");
 
     await snapshotAt(backups, T0 + 100 * HOUR);

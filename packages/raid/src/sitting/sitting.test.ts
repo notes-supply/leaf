@@ -198,23 +198,25 @@ const bad = (): never => {
 // ---------- to a moment ----------
 
 describe("bringing a sitting to a moment", () => {
-  test("in one call, second by second, and in random steps, it is the same sitting", () => {
-    for (const [seed, members] of [
-      [1, 8],
-      [2, 8],
-      [3, 4],
-      [4, 2],
-      [5, 1],
-      [6, 0],
-    ] as const) {
+  // A sitting to a test: a test's work, not the machine's load, keeps it inside its time.
+  test.each([
+    [1, 8],
+    [2, 8],
+    [3, 4],
+    [4, 2],
+    [5, 1],
+    [6, 0],
+  ] as const)(
+    "in one call, second by second, and in random steps, it is the same sitting (seed %d, %d members)",
+    (seed, members) => {
       const t = started(seed, members);
       const once = advance(t, FAR);
       const dice: Stream = { rng: seed };
       expect(once.stage.at).toBe("over");
       expect(encodeSitting(through(t, (now) => now + 1000))).toBe(encodeSitting(once));
       expect(encodeSitting(through(t, (now) => now + 1 + below(dice, 40_000)))).toBe(encodeSitting(once));
-    }
-  });
+    },
+  );
 
   test("it does nothing before a deadline, and leaves the sitting given as it was", () => {
     const t = started(7, 2);
@@ -225,29 +227,27 @@ describe("bringing a sitting to a moment", () => {
     expect(encodeSitting(t)).toBe(kept);
   });
 
-  test("and the same with commands done at the same moments", () => {
-    for (const [seed, members] of [
-      [21, 3],
-      [22, 2],
-      [23, 5],
-    ] as const) {
-      const { sent, codes, end } = played(seed, members);
-      const dice: Stream = { rng: seed };
-      expect(end.stage.at).toBe("over");
-      // The members played: they bought, picked, said they were ready and had watched, were refused, and one left.
-      expect(codes.filter((code) => code === "ok").length).toBeGreaterThan(40);
-      expect(new Set(codes).size).toBeGreaterThan(2);
-      expect(sent.some((entry) => entry.c.do === "leave")).toBe(true);
-      for (const move of ["pick", "ready", "watched"])
-        expect(sent.some((entry, i) => entry.c.do === move && codes[i] === "ok")).toBe(true);
-      const bySeconds = again(seed, members, sent, (now) => now + 1000);
-      const byChance = again(seed, members, sent, (now) => now + 1 + below(dice, 30_000));
-      for (const [theirCodes, theirEnd] of [bySeconds, byChance]) {
-        expect(theirCodes).toEqual(codes);
-        expect(encodeSitting(theirEnd)).toBe(encodeSitting(end));
-      }
+  test.each([
+    [21, 3],
+    [22, 2],
+    [23, 5],
+  ] as const)("and the same with commands done at the same moments (seed %d, %d members)", (seed, members) => {
+    const { sent, codes, end } = played(seed, members);
+    const dice: Stream = { rng: seed };
+    expect(end.stage.at).toBe("over");
+    // The members played: they bought, picked, said they were ready and had watched, were refused, and one left.
+    expect(codes.filter((code) => code === "ok").length).toBeGreaterThan(40);
+    expect(new Set(codes).size).toBeGreaterThan(2);
+    expect(sent.some((entry) => entry.c.do === "leave")).toBe(true);
+    for (const move of ["pick", "ready", "watched"])
+      expect(sent.some((entry, i) => entry.c.do === move && codes[i] === "ok")).toBe(true);
+    const bySeconds = again(seed, members, sent, (now) => now + 1000);
+    const byChance = again(seed, members, sent, (now) => now + 1 + below(dice, 30_000));
+    for (const [theirCodes, theirEnd] of [bySeconds, byChance]) {
+      expect(theirCodes).toEqual(codes);
+      expect(encodeSitting(theirEnd)).toBe(encodeSitting(end));
     }
-  }, 60_000);
+  });
 });
 
 // ---------- the end ----------
@@ -262,8 +262,10 @@ const roomFought = (room: number, kind: RoomRecord["kind"], result: RoomRecord["
 });
 
 describe("how a sitting ends", () => {
-  test("every sitting of regulars ends, with one winner and every place given once", () => {
-    for (let seed = 100; seed < 130; seed++) {
+  // A sitting to a test, thirty of them: a test's work, not the machine's load, keeps it inside its time.
+  test.each(Array.from({ length: 30 }, (_, k) => 100 + k))(
+    "every sitting of regulars ends, with one winner and every place given once (seed %d)",
+    (seed) => {
       const t = started(seed, 0);
       expect(t.stage).toEqual({ at: "over", ended: START });
       expect(places(t)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
@@ -271,8 +273,8 @@ describe("how a sitting ends", () => {
       expect(won.map((s) => s.place)).toEqual([1]);
       expect(t.room).toBeLessThan(40);
       expect(t.owed).toEqual([]);
-    }
-  }, 60_000);
+    },
+  );
 
   test("so does one of members, who do nothing or who plan", () => {
     for (const t of [advance(started(31, 8), FAR), advance(started(32, 3), FAR), ...SITTINGS.map((s) => s.at(-1))]) {

@@ -70,22 +70,23 @@ test("a stage's deadline is read within 100 ms after it, never before", async ()
   const opened = command(openSitting(call(0)), { do: "start" }, { ...call(0), now: 1000 });
   if (!opened.ok || opened.sitting.stage.at === "over") throw new Error("not started");
   const due = opened.sitting.stage.until;
-  const reads: number[] = [];
+  const order: string[] = [];
   world = standin({
     "GET /v1/game/sittings/s1": () => {
-      reads.push(performance.now());
+      order.push("read");
       return new Promise<Reply>(() => undefined);
     },
   });
   const held = scope();
-  // Leaf's clock, as its answer says, is 200 ms short of the deadline.
-  const began = performance.now();
+  // Leaf's clock, as its answer says, is 200 ms short of the deadline. The read is told against two
+  // marks of the test's own, at the deadline and 100 ms after it: timers go off in the order they
+  // are due, however late a busy machine runs them, so the order says it and the clock does not.
+  held.after(200, () => order.push("the deadline"));
+  held.after(300, () => order.push("100 ms after it"));
   const line = openLine(held, "s1", "leaf-0", { ...answer(1, opened.sitting), now: new Date(due - 200).toISOString() });
   if (!line) throw new Error("no line");
-  await until(() => reads.length > 0, "the read at the deadline");
-  const after = (reads[0] ?? Infinity) - began - 200;
-  expect(after).toBeGreaterThanOrEqual(0);
-  expect(after).toBeLessThan(100);
+  await until(() => order.length >= 3, "the read and both marks");
+  expect(order).toEqual(["the deadline", "read", "100 ms after it"]);
   line.close();
   held.close();
 });

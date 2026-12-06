@@ -467,7 +467,10 @@ describe("a new kind of piece", () => {
       // changes nothing it plays: it plays what the record was made with.
       const player = join(at, "packages/factory/test/player.ts");
       expect(readFileSync(player, "utf8")).toContain(`this.pick([...F.KINDS.slice(0, 16), "cart"])`);
-      const replays = bun(at, "test", "packages/factory/test/replays.test.ts");
+      // Every part of the replays (`replayed.ts`), side by side: one after another they take a minute.
+      const parts = readdirSync(join(at, "packages/factory/test")).filter((f) => /^replays-\d+\.test\.ts$/.test(f));
+      expect(parts.length).toBeGreaterThan(0);
+      const replays = bun(at, "test", "--parallel=4", ...parts.map((f) => `./packages/factory/test/${f}`));
       expect([replays.ok, replays.out.includes(" 0 fail")]).toEqual([true, true]);
     } finally {
       rmSync(at, { recursive: true, force: true });
