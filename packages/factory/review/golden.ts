@@ -32,6 +32,7 @@ import { type Golden, goldensIn, goldensText, Hash, hashOf, tell } from "@sequoi
 import { Pinned, sawLogs, type Seen, uncovered, writePins } from "@sequoia-leaf/core/review/pins.ts";
 
 import * as F from "../src/index.ts";
+import { foundryYard } from "../test/foundryyard.ts";
 import { roadbedYard } from "../test/roadbed.ts";
 import { townlightYard } from "../test/townlight.ts";
 import { junctions, lay, must, staged, STAGES } from "../test/yards.ts";
@@ -73,7 +74,7 @@ function tierOne(): F.Yard {
   return y;
 }
 
-/** The staged yards: every stage the tests' stagers make, a yard at tier 1, and tier 5's and 6's. */
+/** The staged yards: every stage the tests' stagers make, a yard at tier 1, and tier 5's, 6's and 9's. */
 export const YARDS: readonly (readonly [string, () => F.Yard])[] = [
   ...STAGES.map((s): [string, () => F.Yard] => [s, () => staged(s)]),
   ["tier 1", tierOne],
@@ -82,9 +83,12 @@ export const YARDS: readonly (readonly [string, () => F.Yard])[] = [
   ["townlight without slag", () => townlightYard(false)],
   ["roadbed", () => roadbedYard()],
   ["roadbed without cracking", () => roadbedYard(false)],
+  // Tier 9's, appended: its staged yard making the foundry's last goods through every tier 9 machine.
+  ["foundry", () => foundryYard()],
+  ["foundry without slag", () => foundryYard(false)],
 ];
-/** The tiers the staged yards stand at, from the first to the last the Works has open in a stager. */
-export const TIERS = [0, 1, 2, 3, 4, 5, 6];
+/** The tiers the staged yards stand at, from the first to the last the Works has open in a stager; and tier 9's. */
+export const TIERS = [0, 1, 2, 3, 4, 5, 6, 9];
 
 export function yardLine(name: string, make: () => F.Yard, seen: Seen): Golden & { readonly tier: number } {
   const y = make();

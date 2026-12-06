@@ -8,7 +8,7 @@
  * nothing else; then the copy type-checks, the sieve plays by the rules beside the other kinds (built,
  * fed, worked, handed on, standing and said, counted a minute, priced and taken up), and the page
  * builds it, counts it in the dock and draws its card's numbers, its map colour and its lamp from its
- * module. A second throwaway (a furnace, which burns for power at ten boilers' worth) is counted as
+ * module. A second throwaway (a firepit, which burns for power at ten boilers' worth) is counted as
  * its own in the power book, beside a boiler gone cold. Anything else that had to change to have a
  * kind fails here.
  *
@@ -256,36 +256,36 @@ console.log(
 );
 `;
 
-/** A second throwaway kind, which burns for power as a boiler does: a furnace, ten boilers' worth. */
-const RULES_FURNACE = `/** A throwaway kind for the test that a second kind that burns for power is counted as its own. */
+/** A second throwaway kind, which burns for power as a boiler does: a firepit, ten boilers' worth. */
+const RULES_FIREPIT = `/** A throwaway kind for the test that a second kind that burns for power is counted as its own. */
 import { BURNER } from "./burner.ts";
 import { kind } from "./kind.ts";
 
-export const furnace = kind({
-  name: "furnace",
-  info: { name: "Furnace", cost: 50, draw: 0, gives: 300, what: "Burns deadfall for a great deal of power." },
+export const firepit = kind({
+  name: "firepit",
+  info: { name: "Firepit", cost: 50, draw: 0, gives: 300, what: "Burns deadfall for a great deal of power." },
   holds: true,
   burns: { fuels: [{ fuel: "deadfall", ticks: 100 }], holds: 4 },
   rules: BURNER,
 });
 `;
 
-/** The furnace on the page: as little as a kind may have. */
-const PAGE_FURNACE = `/** A throwaway kind for the test that a second kind that burns for power is counted as its own. */
+/** The firepit on the page: as little as a kind may have. */
+const PAGE_FIREPIT = `/** A throwaway kind for the test that a second kind that burns for power is counted as its own. */
 import { bm } from "../art/pal.ts";
 import type { KindPage } from "./kind.ts";
 
-export const furnace: KindPage = { picture: () => bm(["nn", "nn"], 2, 2).c, dock: 31 };
+export const firepit: KindPage = { picture: () => bm(["nn", "nn"], 2, 2).c, dock: 31 };
 `;
 
-/** A furnace burning beside a boiler gone cold, in the copy: the rules' power book, and the page's rows of it. */
+/** A firepit burning beside a boiler gone cold, in the copy: the rules' power book, and the page's rows of it. */
 const BURN = `import * as F from "./packages/factory/src/index.ts";
 import { bareLand } from "./packages/factory/test/land.ts";
 import { S } from "./apps/works/src/state.ts";
 import { plural, powerPrint } from "./apps/works/src/ui/panels.ts";
 
-const k = F.kindNamed("furnace");
-if (k === null) throw new Error("no furnace");
+const k = F.kindNamed("firepit");
+if (k === null) throw new Error("no firepit");
 const y = F.create({ land: bareLand(20, 9, [], [15, 4]), tier: 4, seed: 1 });
 y.open.kinds[k] = 1;
 for (const [kind, x] of [[k, 10], [F.BOILER, 12]]) if (!F.build(y, kind, x, 4, 0, Infinity).ok) throw new Error("not built");
@@ -380,7 +380,7 @@ describe("a new kind of piece", () => {
   test("that burns for power is its own row in the power book, at its own power, beside the boilers", () => {
     const at = copy();
     try {
-      addKind(at, "furnace", RULES_FURNACE, PAGE_FURNACE);
+      addKind(at, "firepit", RULES_FIREPIT, PAGE_FIREPIT);
       checks(at);
       writeFileSync(join(at, "burn.ts"), BURN);
       const burnt = bun(at, "burn.ts");
@@ -388,11 +388,11 @@ describe("a new kind of piece", () => {
         burnt: 300,
         gives: [
           { kind: "boiler", burns: true, giving: 0, idle: 1, dark: 0, gives: 0 },
-          { kind: "furnace", burns: true, giving: 1, idle: 0, dark: 0, gives: 300 },
+          { kind: "firepit", burns: true, giving: 1, idle: 0, dark: 0, gives: 300 },
         ],
         rows: [
           ["Boilers", "0 burning, 1 cold", 0],
-          ["Furnaces", "1 burning", 300],
+          ["Firepits", "1 burning", 300],
         ],
       });
     } finally {

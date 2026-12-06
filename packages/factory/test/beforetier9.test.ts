@@ -5,11 +5,13 @@
  * first order half filled; and The Downs owned, with a crate, belts and a bench on tiles of the ground
  * now kept for tier 9's coal. It reads, with the check it was kept with; The sky road keeps its dishes,
  * asks for rockets now and is finished by them; every order hanging stays as it was hung, and a fresh
- * one is as large and paid as tier 8's; and its pieces stand where they stood, nothing paid back.
+ * one is drawn at tier 9's size and pay, larger than tier 8's; and its pieces stand where they stood on
+ * what is coal now, nothing paid back.
  */
 import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
+import { must } from "./yards.ts";
 
 interface Kept {
   readonly text: string;
@@ -73,7 +75,7 @@ describe("a yard kept before tier 9's groundwork, past its first launch", () => 
     expect(again && F.encode(again)).toBe(F.encode(y));
   });
 
-  test("its pieces on The Downs stand on the ground kept for coal as they stood, and nothing was paid back for them", () => {
+  test("its pieces on The Downs stand on what is coal now as they stood, and nothing was paid back for them", () => {
     const y = read();
     expect(onDowns(y)).toEqual(BEFORE.read.downs);
     expect(BEFORE.read.downs).toHaveLength(8);
@@ -83,6 +85,21 @@ describe("a yard kept before tier 9's groundwork, past its first launch", () => 
       expect([piece, rows[z]?.[x]]).toEqual([piece, "k"]);
     }
     expect(y.till).toBe(JSON.parse(BEFORE.text).till);
+  });
+
+  test("a gatherer may not stand where one of its pieces stands on the coal; moved, the tile is coal, and a gatherer may stand there", () => {
+    const y = read();
+    const p = y.land.plots[F.plotOn(y.land, "downs")];
+    if (!p) throw new Error("no Downs");
+    const belt = BEFORE.read.downs.find((d) => d.startsWith("belt "));
+    const [x = 0, z = 0] = (belt?.split(" ")[1] ?? "").split(",").map(Number);
+    const [bx, bz] = [p.x + x, p.y + z];
+    expect([y.land.deposit[F.at(y, bx, bz)], F.refusal(y, F.GATHERER, bx, bz, Infinity)]).toEqual([
+      F.item("coal"),
+      "Something is here already",
+    ]);
+    must(y, { do: "remove", x: bx, y: bz });
+    expect(F.refusal(y, F.GATHERER, bx, bz, Infinity)).toBeNull();
   });
 
   test("The sky road keeps its 4,321 dishes and now asks for 18 rockets, which a pad launches; it never had a heavy rocket", () => {
@@ -108,14 +125,14 @@ describe("a yard kept before tier 9's groundwork, past its first launch", () => 
     );
   });
 
-  test("every order hanging stays as it was hung, an hour on too; a fresh one is drawn as tier 8 draws it, and larger", () => {
+  test("every order hanging stays as it was hung, an hour on too; a fresh one is drawn as tier 9 draws it, larger than tier 8's", () => {
     const y = read();
     expect(boardOf(y)).toEqual(BEFORE.read.board);
     for (let k = 0; k < 36_000; k += 600) {
       for (let t = 0; t < 600; t++) F.step(y);
       expect(boardOf(y).map((o) => [o.id, o.want, o.pay])).toEqual(BEFORE.read.board.map((o) => [o.id, o.want, o.pay]));
     }
-    // A board set back to tier 8 draws the same orders: tier 9's are tier 8's.
+    // A board set back to tier 8 takes none of them down, and draws tier 8's orders: smaller than tier 9's own.
     const seed = y.seed ?? 0;
     const back = read();
     for (let t = 0; t < 36_000; t++) F.step(back);
@@ -123,8 +140,8 @@ describe("a yard kept before tier 9's groundwork, past its first launch", () => 
     expect(boardOf(back)).toEqual(boardOf(y));
     const own = Array.from({ length: 40 }, () => F.fresh(y, seed));
     const then = Array.from({ length: 40 }, () => F.fresh(back, seed));
-    expect(own).toEqual(then);
-    // Sized 90,000 ticks of work where those hanging were sized 33,000: well over twice the pay.
+    expect(mean(own.map((o) => o.pay))).toBeGreaterThan(1.5 * mean(then.map((o) => o.pay)));
+    // Sized 125,000 ticks of work where those hanging were sized 33,000: well over twice the pay.
     expect(mean(own.map((o) => o.pay))).toBeGreaterThan(2 * mean(BEFORE.read.board.map((o) => o.pay)));
   });
 });

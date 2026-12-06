@@ -93,9 +93,17 @@ describe("what is unlocked", () => {
   test("a recipe is said by its machine and its parts, with their counts unless it takes one of one part", () => {
     for (const r of F.RECIPES_N) {
       const says = F.recipeSays(r.out);
-      expect(
-        says.startsWith(`A ${(F.KIND_INFO[r.by]?.name ?? "").toLowerCase()} makes ${F.ITEM_INFO[r.out]?.many} from `),
-      ).toBe(true);
+      const by = (F.KIND_INFO[r.by]?.name ?? "").toLowerCase();
+      expect(says.startsWith(`${/^[aeiou]/.test(by) ? "An" : "A"} ${by} makes ${F.ITEM_INFO[r.out]?.many} from `)).toBe(
+        true,
+      );
+      // A by-product is said after it; a recipe of no parts is made from power alone.
+      const beside = F.ITEM_INFO[r.also]?.name.toLowerCase();
+      expect([r.out, says.endsWith(beside === undefined ? "." : `. Each comes with 1 ${beside}.`)]).toEqual([
+        r.out,
+        true,
+      ]);
+      expect([r.out, says.includes("from power alone")]).toEqual([r.out, r.from.length === 0]);
       const counted = !(r.from.length === 1 && r.need[0] === 1);
       for (const [k, part] of r.from.entries()) {
         const c = r.need[k] ?? 1;
@@ -104,6 +112,11 @@ describe("what is unlocked", () => {
         expect(says).toContain(counted ? `${c} ${word}` : word);
       }
     }
+    // Tier 9's two machines of their own, as their unlocks say them.
+    expect(F.recipeSays(F.item("oxygen"))).toBe("An air works makes oxygen from power alone.");
+    expect(F.recipeSays(F.item("steel"))).toBe(
+      "A blast furnace makes steel from 2 ingots, 2 coal and 1 oxygen. Each comes with 1 slag.",
+    );
   });
 
   test("a number says what it is now and what it was before: the largest the tables give below it, or nothing where there was none", () => {

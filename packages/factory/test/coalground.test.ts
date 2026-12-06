@@ -1,13 +1,14 @@
 /**
- * The ground kept for tier 9's coal: the letter `k` on six plots of the fourth ring, 120 tiles that
- * were clear ground, which read as clear ground until tier 9 gives coal its thing (`land.ts`,
+ * Coal, tier 9's deposit: the letter `k` on six plots of the fourth ring, 120 tiles that were clear
+ * ground until #431 kept them for it, read as clear ground until tier 9 gave coal its thing (`land.ts`,
  * `content/plots.ts`). Where it lies and how it is laid; that it was clear ground and changed nothing
- * else; that the land is, array for array, the land with every `k` read as clear ground, so that every
- * rule and Undo's stamp of the land read it so; and that pieces stand on it as on clear ground, a
- * gatherer is refused there as on clear ground, and the board may ask for what it could before.
+ * else; that the land is, array for array, the land with every `k` read as clear ground but for its
+ * deposits, which hold coal on exactly those tiles; and that a gatherer gathers coal there, every other
+ * piece stands on it as it did, and the board asks for what it did until tier 9's goals want coal.
  */
 import { describe, expect, test } from "bun:test";
 
+import { sitedParts, stampBox } from "../review/sited.ts";
 import * as F from "../src/index.ts";
 import { stampOf } from "../src/stamps.ts";
 
@@ -24,6 +25,7 @@ const info = (id: string): F.PlotInfo => {
   return p;
 };
 const FOURTH = F.PLOTS.filter((p) => ring(p) === 4);
+const COAL_ITEM = F.item("coal");
 const COAL = F.PLOTS.filter((p) => count(p, "k") > 0);
 /** The four plots of the fourth ring that are almost all open ground, bought for room. */
 const OPEN = ["downs", "barrows", "moor", "levels"] as const;
@@ -51,7 +53,7 @@ function asks(land: F.Land): string[] {
   return F.askable(yard).map(F.itemName);
 }
 
-describe("the ground kept for coal", () => {
+describe("coal on the fourth ring", () => {
   test("is 120 tiles on six plots of the fourth ring: 24 on each of the four open plots and 12 on two more", () => {
     expect(COAL.map((p) => [p.id, ring(p), count(p, "k")])).toEqual([
       ["downs", 4, 24],
@@ -111,10 +113,9 @@ describe("the ground kept for coal", () => {
       }
   });
 
-  test("is clear ground to the land: the land is, array for array, the land with every k read as clear ground, and so is Undo's stamp of it", () => {
+  test("is coal to the land: the land is, array for array, the land with every k read as clear ground, but for coal in its deposits on exactly those tiles; Undo's stamp of it changes", () => {
     const was = F.landFrom(BEFORE);
-    for (const key of ["deposit", "water", "ford", "tree", "plot"] as const)
-      expect([key, F.LAND[key]]).toEqual([key, was[key]]);
+    for (const key of ["water", "ford", "tree", "plot"] as const) expect([key, F.LAND[key]]).toEqual([key, was[key]]);
     expect([F.LAND.w, F.LAND.h, F.LAND.depot, F.LAND.origin, F.LAND.trees, F.LAND.touch]).toEqual([
       was.w,
       was.h,
@@ -123,18 +124,21 @@ describe("the ground kept for coal", () => {
       was.trees,
       was.touch,
     ]);
+    // Every plot as it was: its id, name, price, ring, step, clearing and tiles.
     expect(F.LAND.plots).toEqual(was.plots);
-    expect(stampOf(F.LAND)).toBe(stampOf(was));
-    // Its tiles lie nowhere among what a gatherer gathers.
-    for (const p of COAL)
-      for (const [x, z] of coalOn(p)) {
-        const plot = F.LAND.plots.find((q) => q.id === p.id);
-        const i = ((plot?.y ?? 0) + z) * F.LAND.w + (plot?.x ?? 0) + x;
-        expect([p.id, F.LAND.deposit[i], F.LAND.water[i], F.LAND.tree[i]]).toEqual([p.id, F.NONE, 0, -1]);
-      }
+    const tiles = COAL.flatMap((p) => {
+      const plot = F.LAND.plots.find((q) => q.id === p.id);
+      return coalOn(p).map(([x, z]) => ((plot?.y ?? 0) + z) * F.LAND.w + (plot?.x ?? 0) + x);
+    });
+    expect(tiles).toHaveLength(120);
+    const differ = [...F.LAND.deposit.keys()].filter((i) => F.LAND.deposit[i] !== was.deposit[i]);
+    expect(differ.toSorted((a, b) => a - b)).toEqual(tiles.toSorted((a, b) => a - b));
+    for (const i of tiles) expect([i, F.LAND.deposit[i], was.deposit[i]]).toEqual([i, COAL_ITEM, F.NONE]);
+    // A yard's Undo is kept with a stamp of the land it was taken on: it is let go once, as with any land changed.
+    expect(stampOf(F.LAND)).not.toBe(stampOf(was));
   });
 
-  test("is clear ground to every rule: pieces of one tile and of more stand on it, a gatherer is refused as on clear ground, and the board may ask for what it could", () => {
+  test("is coal to every rule: a gatherer may stand there and gathers coal, pieces of one tile and of more stand on it, and the board asks for what it did until tier 9's goals want coal", () => {
     const y = F.create({ seed: 4, tier: 9 });
     y.plots = F.LAND.plots.map((p) => p.plot);
     const charger = F.kind("charger");
@@ -143,9 +147,6 @@ describe("the ground kept for coal", () => {
       if (!plot) throw new Error(`no plot ${p.id}`);
       const [x, z] = coalOn(p)[0] ?? [0, 0];
       const [cx, cz] = [plot.x + x, plot.y + z];
-      // A clear tile of the same plot, away from the coal: its last row's first clear tile.
-      const clear = (p.rows[11] ?? "").indexOf(".");
-      const [ox, oz] = [plot.x + clear, plot.y + 11];
       expect([p.id, F.refusal(y, F.CRATE, cx, cz, Infinity), F.refusal(y, F.BELT, cx + 1, cz, Infinity)]).toEqual([
         p.id,
         null,
@@ -155,15 +156,36 @@ describe("the ground kept for coal", () => {
       const block = coalOn(p).find(([a, b]) => ["k", "k"].every((_, k) => p.rows[b + k]?.slice(a, a + 2) === "kk"));
       if (!block) throw new Error(`no two by two of coal on ${p.id}`);
       const [bx, bz] = [plot.x + block[0], plot.y + block[1]];
-      const covers = F.tilesAt(charger, bx, bz, 0, y.land.w, y.land.h).toSorted((a, b) => a - b);
-      const want = [0, 1, y.land.w, y.land.w + 1].map((d) => bz * y.land.w + bx + d);
-      expect([p.id, covers, F.refusal(y, charger, bx, bz, Infinity)]).toEqual([p.id, want, null]);
-      const gatherer = F.refusal(y, F.GATHERER, cx, cz, Infinity);
-      expect([p.id, gatherer]).toEqual([p.id, F.refusal(y, F.GATHERER, ox, oz, Infinity)]);
-      expect(gatherer).not.toBeNull();
+      expect([p.id, F.refusal(y, charger, bx, bz, Infinity)]).toEqual([p.id, null]);
+      expect([p.id, F.refusal(y, F.GATHERER, cx, cz, Infinity)]).toEqual([p.id, null]);
     }
+    // What a gatherer there gathers (`thefurnace.test.ts` gathers it): coal, at a gatherer's own pace, as stone and ore are.
+    expect([F.ITEM_INFO[COAL_ITEM]?.step, F.ITEM_INFO[COAL_ITEM]?.gather, F.GATHER_WORK[COAL_ITEM]]).toEqual([
+      0,
+      undefined,
+      F.GATHER_WORK[F.item("stone")],
+    ]);
     const was = F.landFrom(BEFORE);
     expect(asks(F.LAND)).toEqual(asks(was));
-    expect(F.makeableOn(F.LAND, y.open, y.plots)).toEqual(F.makeableOn(was, y.open, y.plots));
+    // What a yard could make gains coal, and only coal, where it owns coal.
+    expect(
+      F.makeableOn(F.LAND, y.open, y.plots).filter((k) => !F.makeableOn(was, y.open, y.plots).includes(k)),
+    ).toEqual([COAL_ITEM]);
+  });
+
+  test("comes across into a land record stamped with the guild land out to the fourth ring: read back, each tile of it is coal at its offset", () => {
+    // A record copies the land's deposits as things' numbers, so before tier 9 it held clear ground there.
+    const at: readonly [number, number] = [20, 16];
+    const record = F.landFromRecord(F.landText(sitedParts({ w: 200, h: 150, ring: 4, at })), "c".repeat(64));
+    if (!record) throw new Error("the record does not read");
+    const box = stampBox(4);
+    const tiles = COAL.flatMap((p) => {
+      const plot = F.LAND.plots.find((q) => q.id === p.id);
+      return coalOn(p).map(([x, z]) => [(plot?.x ?? 0) + x - box.x, (plot?.y ?? 0) + z - box.y] as const);
+    });
+    expect(tiles).toHaveLength(120);
+    const there = tiles.filter(([x, z]) => record.deposit[(at[1] + z) * record.w + at[0] + x] === COAL_ITEM);
+    expect(there).toHaveLength(120);
+    expect([...record.deposit].filter((d) => d === COAL_ITEM)).toHaveLength(120);
   });
 });

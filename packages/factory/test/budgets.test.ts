@@ -110,11 +110,14 @@ const kindOf = (m: string): string => m.split(": ").slice(0, 2).join(": ");
  * things, not 52 (18 bytes more a row: 24.5 KB at 1,395 rows), and the yard's 15 launch numbers (60 bytes).
  * 520 KB since a yard may stand on a land past 255 tiles a side: a blueprint's pieces are 16-bit
  * numbers, 10 bytes more a piece (10.7 KB at this yard's 1,072), and a plot's smog level 32 bits.
+ * 560 KB since tier 9: 69 things, not 61 (16 bytes more a row: 22.3 KB at 1,395 rows), measured at
+ * 530.3 KB, against 507.9 KB before it. It holds the yard to what tier 9's things cost, with room for
+ * about ten more things (2.8 KB each), so tier 10's handful fits without raising it again.
  */
-const HELD_MOST = 520 * 1024;
+const HELD_MOST = 560 * 1024;
 
 describe("memory", () => {
-  test("a yard of about 6,000 pieces, as built, holds under 520 KB: every array it reaches but its land", () => {
+  test("a yard of about 6,000 pieces, as built, holds under 560 KB: every array it reaches but its land", () => {
     const y = remade(land.w, land.h);
     saveBlueprints(y);
     expect(F.bytesHeld(y)).toBeLessThan(HELD_MOST);
@@ -136,7 +139,11 @@ describe("memory", () => {
   // text and 4.5 MB of heap decoded, as many times its text as 8,546 crates were (24 KB and 2.7 MB), so that bound
   // holds no more of them than before: about 460 MB at worst. Its text is far under what a SQLite row may be, and a
   // yard is never sent to Leaf, whose requests stop at 1 MiB.
-  test("at worst, a yard of nothing but crates, as many as the guild's land holds with every plot of it owned, holds under 2.65 MB", () => {
+  // 3 MB since tier 9: 69 things, not 61 (16 bytes more a row: 249 KB at the rows its 14,393 crates have grown to),
+  // measured at 2,821 KB, against 2,572 KB before it, with room for tier 10's handful of things (about 31 KB each).
+  // Its text is the same 39.4 KB; a copy of it decoded is 5.06 MB of heap, against 4.62 MB, so Leaf's copies kept by
+  // stored text (103 of it in 4 MiB) are about 521 MB at worst, against 476 MB.
+  test("at worst, a yard of nothing but crates, as many as the guild's land holds with every plot of it owned, holds under 3 MB", () => {
     const y = F.create({ tier: 4, seed: 1 });
     const guild = y.land;
     for (const p of guild.plots) if (!y.plots.includes(p.plot)) y.plots.push(p.plot);
@@ -150,7 +157,7 @@ describe("memory", () => {
     F.rewire(y);
     expect(y.kind.filter((k) => k === F.CRATE).length).toBe(room);
     expect(room).toBeGreaterThan(14_000);
-    expect(F.bytesHeld(y)).toBeLessThan(2.65 * 1024 * 1024);
+    expect(F.bytesHeld(y)).toBeLessThan(3 * 1024 * 1024);
     console.log(`held, ${room} crates: ${kb(F.bytesHeld(y))}`);
   }, 60_000);
 });
