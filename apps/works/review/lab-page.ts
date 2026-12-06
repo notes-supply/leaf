@@ -19,8 +19,8 @@ import { headOf, type Pt } from "./lab.ts";
 /** The finger a scene puts down: its pointer, as a phone's first touch. */
 const TOUCH = 7;
 
-/** A finger's pointer event of `type` at `at` (CSS pixels) on the picture. */
-function touch(page: Page, type: string, at: Pt): void {
+/** A finger's pointer event of `type` at `at` (CSS pixels) on the picture, at the scene's moment `when` (seconds): the scene's clock, as Bun's lab tells it (`lab.ts`). */
+function touch(page: Page, type: string, at: Pt, when: number): void {
   const e = new PointerEvent(type, {
     pointerId: TOUCH,
     pointerType: "touch",
@@ -28,6 +28,7 @@ function touch(page: Page, type: string, at: Pt): void {
     clientX: at.x,
     clientY: at.y,
   });
+  Object.defineProperty(e, "timeStamp", { value: when * 1000 });
   page.canvas.dispatchEvent(e);
 }
 
@@ -45,16 +46,16 @@ export function labHandles(page: Page, around: Around) {
     next: 0,
     finger: null,
   };
-  /** The scene's finger put down, moved to `f` (CSS pixels from where it went down) or lifted (null). */
-  const finger = (f: Pt | null): void => {
+  /** The scene's finger put down, moved to `f` (CSS pixels from where it went down) or lifted (null), at the scene's moment `when`. */
+  const finger = (f: Pt | null, when: number): void => {
     const was = state.finger;
     if (f === null) {
-      if (was) touch(page, "pointerup", was);
+      if (was) touch(page, "pointerup", was, when);
       state.finger = null;
       return;
     }
     const at = { x: innerWidth / 2 + f.x, y: innerHeight * 0.7 + f.y };
-    touch(page, was ? "pointermove" : "pointerdown", at);
+    touch(page, was ? "pointermove" : "pointerdown", at, when);
     state.finger = at;
   };
   /** Whatever the scene does before the frame ending at `to` (its seconds). */
@@ -62,7 +63,7 @@ export function labHandles(page: Page, around: Around) {
     const acts = state.judged?.scene.acts.toSorted((a, b) => a.at - b.at) ?? [];
     for (let a = acts[state.next]; a !== undefined && a.at <= to + 1e-9; a = acts[++state.next]) {
       if (a.steer) page.input.scripted = a.steer[0] === 0 && a.steer[1] === 0 ? null : { x: a.steer[0], y: a.steer[1] };
-      if (a.finger !== undefined) finger(a.finger);
+      if (a.finger !== undefined) finger(a.finger, a.at);
       if (a.tap) me.tap(fromCountry(a.tap.x, a.tap.y));
       if (a.call) me.call();
       if (a.along)
@@ -81,7 +82,7 @@ export function labHandles(page: Page, around: Around) {
       page.frames.held = false;
       // A scene left part played (another started over it) leaves nothing held: no keys, no way, no scene.
       page.input.scripted = null;
-      finger(null);
+      finger(null, state.t);
       state.judged = null;
       me.halt();
       const judged = scenesOf(page.region, page.solid).find((j) => j.scene.name === name) ?? null;
@@ -115,7 +116,7 @@ export function labHandles(page: Page, around: Around) {
       page.frameOf(dt, state.t * 1000);
       if (state.t < judged.scene.seconds - 1e-9) return state.t;
       page.input.scripted = null;
-      finger(null);
+      finger(null, state.t);
       page.frames.held = false;
       state.judged = null;
       return -1;

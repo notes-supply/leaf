@@ -344,6 +344,13 @@ function glideBy(by: number, about: Pt, withYou: boolean, ms = GLIDE_MS): boolea
   return true;
 }
 
+/** Where a point of the page (CSS pixels, as the picture is drawn) is shown now: moved with the picture while the zoom eases between rungs (`glide.ts`). */
+export function shownAt(p: Pt): Pt {
+  const k = glide.size(performance.now());
+  const a = glide.about;
+  return { x: a.x + (p.x - a.x) * k, y: a.y + (p.y - a.y) * k };
+}
+
 /** Each frame in the country: the move between rungs goes on, and a zoom in steps once it has ended. */
 function glideFrame(): void {
   if (!country.on) return;
@@ -421,7 +428,8 @@ export function track(dt: number): void {
   const c = seenOf({ w: clear.w / 2, h: clear.h / 2 });
   if (!c) return;
   edges.drawn = c.drawn;
-  const mid = follow.track(c.x, c.y, dt, c.moving, clear);
+  // A trap driven is kept within the middle third of the clear part, whatever a step of zoom leaves.
+  const mid = follow.track(c.x, c.y, dt, c.moving, clear, drivingGround() === null ? undefined : c.drawn);
   if (!goesWith()) follow.letGo();
   if (!mid) return;
   const grid = resolution.grid(S.view.z);

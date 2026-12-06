@@ -13,8 +13,12 @@ must hold.
 ```sh
 bun run dev                      # with hot reload
 bun run build                    # dist/
-bun test                         # the screen's own questions, the yard on a stand-in Leaf
+bun run test                     # the screen's own questions, the yard on a stand-in Leaf
 ```
+
+Each test file runs on a fresh page (`bun test --isolate`, `test/fresh.ts`): what one file leaves (the
+camera's step, the hand, the view, you, a stubbed window or clock) cannot reach the next. A plain `bun
+test` over several files stops at once and says so; one file alone runs as it is.
 
 ## What to read for which work
 

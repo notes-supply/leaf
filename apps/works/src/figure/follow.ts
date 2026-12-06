@@ -91,6 +91,8 @@ export class Follow {
   readonly #y = new FollowAxis();
   /** Whether what is left closes while the figure stands too: the player asked for the view back. */
   #homing = false;
+  /** Whether what is left closes from a hold taken away from the figure (`hold`): until it has, the view is not kept within the mover's bounds (`track`), so taking hold never jumps. */
+  #gathering = false;
 
   /** Another figure is the one the view goes with (a new yard, a new figure): it takes hold of it afresh, not as a move of the last. */
   forget(): void {
@@ -98,6 +100,7 @@ export class Follow {
     this.#with = null;
     [this.#left.x, this.#left.y] = [0, 0];
     this.#homing = false;
+    this.#gathering = false;
     this.#x.grid = this.#y.grid = 0;
   }
 
@@ -119,6 +122,7 @@ export class Follow {
     if (c === null) return;
     [this.#after.x, this.#after.y] = [c.x, c.y];
     [this.#left.x, this.#left.y] = [mid.x - c.x, mid.y - c.y];
+    this.#gathering = true;
   }
 
   /**
@@ -162,9 +166,11 @@ export class Follow {
    * with the figure moving evenly through it, so the view is as far behind at any frame rate; and it
    * closes faster when the figure runs, so as never to be left further behind than a walk leaves it.
    * Only the first frame puts the view on the figure at once; a frame in which no time has passed
-   * changes nothing. `walking` says whether the figure is on its way somewhere.
+   * changes nothing. `walking` says whether the figure is on its way somewhere. With `mover` (a trap
+   * driven), the view is kept within the share of the clear part a look ahead may take (`within`) of
+   * where the mover is drawn, whatever its lag or a step of zoom left: what is left gives way.
    */
-  track(x: number, y: number, dt: number, walking: boolean, clear: Clear): Place | null {
+  track(x: number, y: number, dt: number, walking: boolean, clear: Clear, mover?: Place): Place | null {
     const was = this.#with;
     this.#with = { x, y };
     if (!this.following) return null;
@@ -186,6 +192,16 @@ export class Follow {
       if (Math.abs(x - after.x) < 0.01) after.x = x;
       if (Math.abs(y - after.y) < 0.01) after.y = y;
       this.#close(x, y, walking, dt, clear);
+    }
+    if (mover !== undefined && !this.#gathering) {
+      const near = within(
+        { x: after.x + this.#left.x - mover.x, y: after.y + this.#left.y - mover.y },
+        {
+          w: clear.w / 2,
+          h: clear.h / 2,
+        },
+      );
+      [this.#left.x, this.#left.y] = [mover.x + near.x - after.x, mover.y + near.y - after.y];
     }
     return { x: after.x + this.#left.x, y: after.y + this.#left.y };
   }
@@ -216,5 +232,6 @@ export class Follow {
     if (Math.hypot(left.x, left.y) >= 0.5) return;
     [left.x, left.y] = [0, 0];
     this.#homing = false;
+    this.#gathering = false;
   }
 }
