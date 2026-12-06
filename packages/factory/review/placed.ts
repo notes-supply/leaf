@@ -104,6 +104,10 @@ function sameLine(yard: string, y: F.Yard, ids: readonly string[], hour: { ran: 
   };
 }
 
+/** The review land a yard on the guild land is placed on: its stamp out to the furthest ring it reached, without the plots named. */
+export const placedLand = (y: F.Yard, without: readonly string[] = []): { land: F.Land; text: string } =>
+  sitedLand({ ...SIZE, ring: ringOf(y), without });
+
 /** A yard on the guild land, and placed on a land of its stamp (without some unbought plots of it), each run an hour; every difference, or why it was refused. */
 export function placedDifferences(yard: string, text: string, without = 0): Difference[] {
   const kept = forgetting(text);
@@ -112,7 +116,7 @@ export function placedDifferences(yard: string, text: string, without = 0): Diff
   if (!guild || !twin) return [];
   const out = without > 0 ? unbought(guild, without) : [];
   if (without > 0 && (ringOf(guild) < 2 || out.length < without)) return [];
-  const { land } = sitedLand({ ...SIZE, ring: ringOf(guild), without: out });
+  const { land } = placedLand(guild, out);
   const did = F.placeOn(twin, land);
   if ("refused" in did) return [{ yard, field: "(placed)", a: "placed", b: did.refused }];
   const ids = land.plots.filter((p) => F.LAND.plots.some((q) => q.id === p.id)).map((p) => p.id);

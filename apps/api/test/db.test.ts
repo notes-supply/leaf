@@ -47,8 +47,11 @@ function onFile<A, E>(path: string, program: Effect.Effect<A, E, SqlClient.SqlCl
 }
 
 /** Runs SQL against the database file at `path`. */
-/** Undoes migration 52: no Leaf role kept. */
-const beforeLeafRoles = (sql: SqlClient.SqlClient) => sql`DROP TABLE leaf_roles`;
+/** Undoes migration 54: no land record kept. */
+const beforeWorksLands = (sql: SqlClient.SqlClient) => sql`DROP TABLE works_lands`;
+
+/** Undoes migrations 54 and 52 (53 changed only rows): no land record kept, and no Leaf role. */
+const beforeLeafRoles = (sql: SqlClient.SqlClient) => Effect.andThen(beforeWorksLands(sql), sql`DROP TABLE leaf_roles`);
 
 /** Undoes migrations 52 and 51: no Leaf role kept, and no session kept as one signed in inside a call. */
 const beforeCallSignIns = (sql: SqlClient.SqlClient) =>
@@ -323,6 +326,7 @@ describe("the database", () => {
       { migration_id: 51, name: "sign_ins_in_call" },
       { migration_id: 52, name: "leaf_roles" },
       { migration_id: 53, name: "linked_names" },
+      { migration_id: 54, name: "works_lands" },
     ]);
     // Each feed has its own lease and cursor, not started yet.
     expect(await query(path, (sql) => sql`SELECT name, started_at, cursor FROM sync_state ORDER BY name`)).toEqual([
@@ -386,6 +390,7 @@ describe("the database", () => {
           "raid_sittings",
           "banner_called",
           "leaf_roles",
+          "works_lands",
         ]) {
           yield* sql`DROP TABLE ${sql(table)}`;
         }
@@ -400,7 +405,7 @@ describe("the database", () => {
 
     expect(account.balance).toBe(110);
     expect(await query(path, (sql) => sql`SELECT max(migration_id) AS latest FROM effect_sql_migrations`)).toEqual([
-      { latest: 53 },
+      { latest: 54 },
     ]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM announcements`)).toEqual([{ n: 0 }]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM saves`)).toEqual([{ n: 0 }]);
@@ -908,11 +913,12 @@ describe("the database", () => {
       path,
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        // Back to before migration 53, which changes no table. Each player signed in with Discord as
+        // Back to before migration 53, which changes no table, and 54, which makes one. Each player signed in with Discord as
         // `<x>_d`: one on their own account, one Leaf made for Discord who linked an account since,
         // one with Discord alone, one whose name Mojang gave since, and one on their own account
         // whom Leaf knew only by a visit: nobody would ask Mojang for theirs.
         yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 53`;
+        yield* beforeWorksLands(sql);
         yield* sql`INSERT INTO leaf_ids (player_id, made_at, for_discord) VALUES (${moved}, 1, 1), (${discordOnly}, 1, 1)`;
         yield* sql`
           INSERT INTO logins (kind, external_id, player_id, linked_at)

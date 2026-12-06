@@ -23,11 +23,13 @@ import { type CoinEntry, Coins, payable } from "./coins.ts";
 import { Copies } from "./copies.ts";
 import { type Attempt, ctxOf, type Given, type Played, toRoom, unread } from "./games.ts";
 import { type Keeping, keptPieces } from "./kept.ts";
+import { LandRecords } from "./lands.ts";
 import {
   type Ask,
   type Copy,
   failedAway,
   type Job,
+  jobTimes,
   keyOf,
   type Kind,
   type Lane,
@@ -248,6 +250,7 @@ export class Play extends Context.Service<
       const sql = yield* SqlClient.SqlClient;
       const store = yield* PlayStore;
       const coins = yield* Coins;
+      const lands = yield* LandRecords;
       const ledger = yield* Ledger;
       // The pieces players leave for others to meet, and what a command meets of them.
       const kept = yield* keptPieces;
@@ -304,24 +307,7 @@ export class Play extends Context.Service<
         }),
         scope,
       );
-      /** Does `effect` for a job, its time counted as the job's in SQLite. */
-      const inSqlite = <A, E>(job: Job, effect: Effect.Effect<A, E>) =>
-        Effect.suspend(() => {
-          const began = nanos();
-          return Effect.ensuring(
-            effect,
-            Effect.sync(() => void (job.sqlite += nanos() - began)),
-          );
-        });
-      /** Does `make` for a job, its time counted as the job's reading or writing the state's text. */
-      const coded = <A>(job: Job, make: () => A): A => {
-        const began = nanos();
-        try {
-          return make();
-        } finally {
-          job.coded += nanos() - began;
-        }
-      };
+      const { inSqlite, coded } = jobTimes(nanos);
       /**
        * Runs `work` for a job when its slice comes, and says what it said: whether there is further
        * to go. The job goes on in a turn of its own: the slice's end wakes it at once, inside the turn
@@ -368,9 +354,12 @@ export class Play extends Context.Service<
           }
           lane.copy = undefined;
           const { rev, state: text, guest, born, dueAt, postcard } = found.value;
-          const held = coded(job, () => played.read(text, postcard));
+          const named = yield* inSqlite(job, lands.named(played.needs(text)));
+          const held = coded(job, () => played.read(text, postcard, named));
           const rest =
-            held === null ? yield* unread(played, player, rev, text) : dueAt !== null && rests(held, player, guest);
+            held === null
+              ? yield* unread(played, player, rev, text, named)
+              : dueAt !== null && rests(held, player, guest);
           // A state stored due that rests (`rests`), or does not read but for a newer Leaf's (`unread`), is due none until it is written again.
           if (dueAt !== null && rest) yield* inSqlite(job, store.rest(player, played.id, rev, held !== null));
           return held && (lane.copy = { rev, text, guest, born, at, held, unsaved: false, stood: held.standing() });
@@ -394,7 +383,8 @@ export class Play extends Context.Service<
        * anything else, what the worker made is the lane's copy, not yet kept, for the line's next
        * write to keep. Says whether that was done (or the state needed nothing, or rests); false
        * leaves it to the job here: no workers, a game they do not tend (`onWorkers`), nothing stored
-       * or due, a state that does not read, or a worker that failed. A worker's result kept over a `rev` moved on is dropped (`Lost`).
+       * or due, a state that does not read (one naming a land record Leaf does not have among them),
+       * or a worker that failed. A worker's result kept over a `rev` moved on is dropped (`Lost`).
        */
       const away = (job: Job, seen?: Option.Option<StoredAt>) =>
         Effect.gen(function* () {
@@ -411,6 +401,8 @@ export class Play extends Context.Service<
           const found = yield* inSqlite(job, store.read(player, played.id));
           if (Option.isNone(found)) return false;
           const { rev, state: text, guest, born, dueAt, postcard } = found.value;
+          const named = yield* inSqlite(job, lands.named(played.needs(text)));
+          if ("missing" in named) return false;
           const { awards } = yield* store.given(player, false, job.at);
           const room = yield* coins.room(player, job.at);
           const question: TendAsked = {
@@ -423,6 +415,7 @@ export class Play extends Context.Service<
             at: job.at,
             awards,
             room,
+            records: Object.fromEntries(named.records),
           };
           const timed = { asked: nanos(), began: nanos() };
           const started = () => void (job.waited += (timed.began = nanos()) - timed.asked);
@@ -441,7 +434,7 @@ export class Play extends Context.Service<
             lane.copy = undefined;
             return true;
           }
-          const held = coded(job, () => played.read(value.text, postcard));
+          const held = coded(job, () => played.read(value.text, postcard, named));
           if (held !== null)
             lane.copy = { rev, text, guest, born, at: job.at, held, unsaved: true, stood: value.stood };
           return held !== null;

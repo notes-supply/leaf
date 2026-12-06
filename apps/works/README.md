@@ -23,6 +23,7 @@ bun test                         # the screen's own questions, the yard on a sta
 | opening, the loop, the canvas               | `main.ts`                                                                          |
 | the yard on Leaf: commands, catching up     | `yard.ts`, `sync.ts` (the link and the room as values), `test/fake-leaf.ts`        |
 | a visit (`?of=<player>`)                    | `yard.ts` (`Follow`), `visit.test.ts`                                              |
+| a yard on a land of its own (a site's)      | `lands.ts` (records fetched from Leaf before the yard is read), `yard.ts` (`take`) |
 | what is in hand, drags, Escape              | `hand.ts` (one value, one `step`), `tools.ts`, `input.ts`                          |
 | building, runs, Select, blueprints, undo    | `tools.ts`, `undos.ts`; `doNow` (`yard.ts`) is the one place a price is judged     |
 | a blueprint's name: Save's field, Rename    | `ui/naming.ts` (the fields, kept as the line is drawn again), `ui/places.ts`       |

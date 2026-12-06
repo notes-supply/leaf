@@ -63,6 +63,7 @@ import {
   keepLast,
   kindName,
   kindNamed,
+  type Land,
   LEAD,
   MILLI,
   type News,
@@ -93,6 +94,7 @@ import { runOn } from "./catch-up.ts";
 import { commanded, keepCounts } from "./counters.ts";
 import { attachLive, detachLive, onLiveJoined, onLiveLeft, onLiveStatus, onLiveWelcome } from "./figure/others.ts";
 import { beyondReach } from "./figure/reach.ts";
+import { fetchLands, holdsLands, lands } from "./lands.ts";
 import { S } from "./state.ts";
 import { askDue, leafOf, type Link, type LinkEvent, type Room, type RoomEvent, roomStep, step } from "./sync.ts";
 import { ZOOM } from "./zoom.ts";
@@ -245,6 +247,12 @@ let collectedAt = 0;
 const refusalHearers: ((why: string) => void)[] = [];
 /** Puts away whatever the member has under way, as the yard stops taking input (`gate`). */
 let putAway = (): void => undefined;
+/**
+ * The land the page's art was made for: the yard's as the page opened (`main.ts` makes the art, the
+ * floor's ground and the camera's bounds from it). A yard on another land comes in by loading the
+ * page again (`take`); taking a new land in place is the country's page's to do.
+ */
+const drawn: { land: Land | null } = { land: null };
 
 /** What doing something to the yard came to: the rules' refusal, or what they did. Leaf's word on it comes with its answer (`heard`). */
 export type Did = Turned | Done<Yard, News>;
@@ -279,6 +287,8 @@ export async function openYard(player: string, trouble: (why: Trouble) => void):
     { player, ...(S.visiting ? { of: S.visiting.id } : {}) },
   );
   if ("trouble" in opened) return opened.trouble;
+  // A yard on a land of its own is read with its land's record: fetched first (`lands.ts`).
+  const landed = await fetchLands(opened.state.yard);
   go({ do: "open", leaf: opened });
   shown = 0;
   follow = S.visiting ? unfollowed() : null;
@@ -293,7 +303,10 @@ export async function openYard(player: string, trouble: (why: Trouble) => void):
   });
   opened.onAnswer(heard);
   collectedAt = performance.now();
-  if (!take()) return "closed";
+  // A land that did not come leaves the yard to be taken as Leaf's yard is asked for again (`read`).
+  if (!landed) giveWay();
+  else if (!take()) return "closed";
+  drawn.land = S.world.land;
   listen(S.visiting?.id ?? player);
   return null;
 }
@@ -403,18 +416,43 @@ function unlike(f: Follow): false {
   return false;
 }
 
-/** Leaf's yard was read (asked for, or by the kit of itself, `sync.ts`): the copy becomes it. */
+/**
+ * Leaf's yard was read (asked for, or by the kit of itself, `sync.ts`): the copy becomes it, once the
+ * page holds the record of the land it names, if any (`lands.ts`).
+ */
 function read(): void {
-  if (!take()) return;
-  go({ do: "took" });
+  const text = leafOf(link)?.state.yard ?? "";
+  if (holdsLands(text)) {
+    took();
+    return;
+  }
+  // From before its land is asked for until the yard is taken, nothing is done to the copy Leaf's
+  // yard is to replace. A land that does not come leaves the copy giving way: Leaf's yard is asked
+  // for again in a moment (`ask`), and its land with it.
+  giveWay();
+  void takeWhenLanded(text);
+}
+
+/** Takes Leaf's yard once the land it names has come, if the copy is still giving way for it. */
+async function takeWhenLanded(text: string): Promise<void> {
+  if ((await fetchLands(text)) && link.is === "givingWay") took();
+}
+
+/** Whether two lands are one: the guild land, or the same land record. */
+const sameLand = (a: Land, b: Land): boolean => a === b || (a.id !== undefined && a.id === b.id);
+
+function took(): void {
+  if (take()) go({ do: "took" });
 }
 
 /** The copy becomes Leaf's yard, run on to the tick already shown. False when Leaf's rules are newer than the page's. */
 function take(): boolean {
   const leaf = leafOf(link);
   const view = leaf?.state;
-  const yard = view ? decode(view.yard) : null;
-  if (!leaf || !view || !yard) {
+  const yard = view ? decode(view.yard, lands) : null;
+  // A yard the page cannot read, or one on another land than the page's art was made for (the
+  // land fetched first, so the page loads again straight onto it), loads the page again.
+  if (!leaf || !view || !yard || (drawn.land !== null && !sameLand(drawn.land, yard.land))) {
     outside.reload();
     return false;
   }
@@ -703,6 +741,7 @@ export function letGo(): void {
   shown = 0;
   seen = 0;
   putAway = (): void => undefined;
+  drawn.land = null;
   if (room.is !== "out") room.room.close();
   detachLive();
   enter({ do: "leave" });

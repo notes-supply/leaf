@@ -25,6 +25,24 @@ import { TOWN, TOWN_VERSION } from "@sequoia-leaf/town";
 import { Effect } from "effect";
 
 import { copyYard } from "./copy.ts";
+import { recent } from "./recent.ts";
+
+/**
+ * The land records a stored state names (`Played.needs`), as Leaf keeps them (`lands.ts`): each
+ * one's text, by its id.
+ */
+export type Records = ReadonlyMap<string, string>;
+/** The records a stored state names, as Leaf found them (`LandRecords.named`); or the first that Leaf does not have. */
+export type Named = { readonly records: Records } | { readonly missing: string };
+const NONE_NAMED: Named = { records: new Map() };
+
+/**
+ * How many land records Leaf holds in memory once read, each as its text (`LandRecords`) and as
+ * each game read it (`played`): those asked for last. A land of 250 by 220 tiles is held in about
+ * 0.7 MB once read, one of 500 by 450 in 2.5 MB; a site's, smaller. A yard held holds its land
+ * besides, whatever this lets go.
+ */
+export const RECORDS_HELD = 64;
 
 /** What one command came to, before Leaf keeps it: a refusal, or what it did and how to keep the state it left. */
 export type Attempt =
@@ -102,8 +120,13 @@ export interface Played {
   readonly reads: (command: unknown) => boolean;
   /** Whether a command is one of the game's that its page sends by itself (`Game.chore`), not for anything the player did. */
   readonly chore: (command: unknown) => boolean;
-  /** A stored state read into memory, with the postcard stored with it (null: none); null when the text is not one the game can read. */
-  readonly read: (text: string, postcard: string | null) => Held | null;
+  /** The land records stored text names (`Game.needs`), by id, for Leaf to give `read`: none for most. */
+  readonly needs: (text: string) => readonly string[];
+  /**
+   * A stored state read into memory, with the postcard stored with it (null: none) and the records
+   * it names (`needs`); null when the text is not one the game can read, or names one not given.
+   */
+  readonly read: (text: string, postcard: string | null, named?: Named) => Held | null;
   /** Whether stored text is a newer Leaf's (`NEWER`), which `read` refuses: it is left exactly as it is. */
   readonly newer: (text: string) => boolean;
   /** Whether its states go on by themselves (`Game.tend`), for Leaf to tend. */
@@ -206,6 +229,25 @@ function keeperOf<State>(
 }
 
 /**
+ * Reads the records Leaf gives a state (`Records`) as its game does (`Game.record`), each once while
+ * it is in use: the `RECORDS_HELD` asked for last are held as read, as a record never changes. One
+ * that does not read is left out, so that a state naming it does not read either.
+ */
+function recordsOf<Rec>(record: (id: string, body: string) => Rec | null) {
+  const held = recent<Rec>(RECORDS_HELD);
+  return (records: Records): ReadonlyMap<string, Rec> => {
+    const read = new Map<string, Rec>();
+    for (const [id, body] of records) {
+      const rec = held.get(id) ?? record(id, body);
+      if (rec === null) continue;
+      held.set(id, rec);
+      read.set(id, rec);
+    }
+    return read;
+  };
+}
+
+/**
  * Wraps a game for the service, keeping its own types inside. A game's rules may change the state
  * they are given in place (the Works' do), so the state is kept before each command (`copy`), and a
  * command done that the service does not keep (for Coins or Leaf) is undone from it: the service
@@ -218,6 +260,7 @@ export function played<State, Command, View, Note, Short, Rec>(
 ): Played {
   const commandOf = readerOf((raw) => game.command(raw), staff);
   const keeping = keeperOf(game, copy);
+  const recordsFor = recordsOf((id, body) => game.record?.(id, body) ?? null);
   const held = (decoded: State, stored: string | null): Held => {
     let state = decoded;
     /** Gives the state as it was before a command that has not been kept. */
@@ -239,9 +282,7 @@ export function played<State, Command, View, Note, Short, Rec>(
       meets: (raw) => meetsOf(game, current(), commandOf(raw)),
       attempt: (raw, at) => {
         const command = commandOf(raw);
-        if (command === null) {
-          return { refused: "invalid_command" };
-        }
+        if (command === null) return { refused: "invalid_command" };
         const before = keeping(current());
         const answer = game.apply(state, command, at);
         if (isRefused(answer)) {
@@ -291,8 +332,9 @@ export function played<State, Command, View, Note, Short, Rec>(
       const command = commandOf(raw);
       return command !== null && game.chore?.(command) === true;
     },
-    read: (text, postcard) => {
-      const decoded = game.decode(text);
+    needs: (text) => game.needs?.(text) ?? [],
+    read: (text, postcard, named = NONE_NAMED) => {
+      const decoded = "missing" in named ? null : game.decode(text, recordsFor(named.records));
       return decoded === null ? null : held(decoded, postcard);
     },
     newer: NEWER[game.id],
@@ -355,9 +397,14 @@ export const unreadable = (game: string, player: PlayerId, rev: number, so: stri
 
 /**
  * Logs a player's state stored that does not read (`unreadable`), and says whether it may rest: be due
- * none until it is written again. One a newer Leaf wrote (`Played.newer`) may not: it is left as it is.
+ * none until it is written again. One a newer Leaf wrote (`Played.newer`) may not, nor one that names
+ * a land record Leaf does not have (`missing`): each is left as it is.
  */
-export function unread(game: Played, player: PlayerId, rev: number, text: string) {
+export function unread(game: Played, player: PlayerId, rev: number, text: string, named: Named = NONE_NAMED) {
+  if ("missing" in named) {
+    const so = `it names the land record ${named.missing}, which Leaf does not have; it is left as it is`;
+    return Effect.as(unreadable(game.id, player, rev, so), false);
+  }
   const newer = game.newer(text);
   const so = newer ? "it is a newer Leaf's, left as it is" : "it is kept as it is";
   return Effect.as(unreadable(game.id, player, rev, so), !newer);

@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./test/*": "./test/*",
+    "./review/*": "./review/*",
     "./*": "./src/*"
   },
   "scripts": {

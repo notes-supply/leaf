@@ -35,6 +35,8 @@ import { Watchers } from "./live/watchers.ts";
 import { Catchup } from "./play/catchup.ts";
 import { Coins } from "./play/coins.ts";
 import { RaidDepths } from "./play/depths.ts";
+import { LandRoute } from "./play/land-route.ts";
+import { LandRecords } from "./play/lands.ts";
 import { PlayPace } from "./play/pace.ts";
 import { Play } from "./play/service.ts";
 import { PlayStore } from "./play/store.ts";
@@ -51,7 +53,7 @@ import { Tallies } from "./tally/store.ts";
  */
 export const Routes = Layer.mergeAll(
   // Each answered request is counted, and 5xx and slow ones logged; the live connection counts its own.
-  Layer.mergeAll(ApiRoutes, Pages, PlanRoute, NotFound, SignInRoutes, ActivityRoutes).pipe(
+  Layer.mergeAll(ApiRoutes, Pages, PlanRoute, LandRoute, NotFound, SignInRoutes, ActivityRoutes).pipe(
     Layer.provide(Observed.layer),
   ),
   LiveRoute,
@@ -128,6 +130,7 @@ export const Stores = Layer.mergeAll(
   Tallies.layer,
   Camps.layer,
   PlayStore.layer,
+  LandRecords.layer,
   RaidDepths.layer,
   PlayPace.layer,
   Coins.layer,
