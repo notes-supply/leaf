@@ -2049,8 +2049,17 @@
         flex-wrap: wrap;
         gap: calc(var(--u) * 3);
       }
-      .choose-acts > .choose-take {
-        flex: 1;
+      /*
+       * The gold button names the site, on a line of its own (Back under it) where its words do not fit
+       * beside Back; in a panel too narrow for them on one line they wrap onto a second rather than run
+       * off its ends.
+       */
+      .choose-acts > .k-btn.gold {
+        flex: 1 1 auto;
+        padding-block: calc(var(--u) * 2);
+        white-space: normal;
+        text-align: center;
+        line-height: var(--t-m);
       }
       /* A suggested site: its name on a line of its own, under it why and how far, at any width. */
       .choose-row.k-btn {
