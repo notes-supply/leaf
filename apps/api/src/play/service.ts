@@ -55,7 +55,7 @@ const DIFFERENCES = { rate: 1 / 60, burst: 1 } as const;
  * at a time for every state and every job together. Live's rooms answer every 16 ms, and a slice
  * can hold up each step of a move on its way: 2 ms keeps them as they are.
  */
-const SLICE_NS = 2_000_000n;
+export const SLICE_NS = 2_000_000n;
 /** How many times in all a job is done, each from what is stored, when what is stored moves on under it. */
 const TRIES = 3;
 /**

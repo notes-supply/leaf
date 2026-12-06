@@ -1119,28 +1119,19 @@ function drivenSocket(
 const TURNS = 40;
 
 /**
- * Runs a race once for each number of turns, from none to `TURNS`, that its other side waits
- * (`k`), on a Leaf whose fibers each take one, and then two, of Effect's steps before letting the
- * others have a turn: where Effect may let another fiber run falls on a different step for each,
- * so whichever step of one side the other's act falls between, some run finds it.
+ * A race run once for each number of turns, from none to `TURNS`, that its other side waits (`k`),
+ * on a Leaf whose fibers each take one, and then two, of Effect's steps before letting the others
+ * have a turn: where Effect may let another fiber run falls on a different step for each, so
+ * whichever step of one side the other's act falls between, some run finds it. Each run is a test
+ * of its own, on a Leaf of its own: one test of all 82 runs took 8 s on a quiet machine and over 20
+ * on a busy one, and a test's time is for one run's work.
  */
-async function everyTurn(race: (k: number) => Promise<void>, live: Partial<LiveTuning> = {}): Promise<void> {
-  for (let run = 0; run <= 2 * TURNS + 1; run++) {
-    const k = run % (TURNS + 1);
-    // oxlint-disable-next-line no-await-in-loop -- one Leaf after another
-    await start(live, false, run <= TURNS ? 1 : 2);
-    try {
-      // oxlint-disable-next-line no-await-in-loop -- one Leaf after another
-      await race(k);
-    } finally {
-      // oxlint-disable-next-line no-await-in-loop -- one Leaf after another
-      await server?.close();
-      // oxlint-disable-next-line no-await-in-loop -- one Leaf after another
-      await services?.dispose();
-      server = null;
-      services = null;
-    }
-  }
+function everyTurn(name: string, race: (k: number) => Promise<void>, live: Partial<LiveTuning> = {}): void {
+  const runs = Array.from({ length: 2 * TURNS + 2 }, (_, run) => [run % (TURNS + 1), run <= TURNS ? 1 : 2] as const);
+  it.each(runs)(`${name} (its other side %d turns on, %d of Effect's steps at a time)`, async (k, steps) => {
+    await start(live, false, steps);
+    await race(k);
+  });
 }
 
 /** Exactly `k` turns of other fibers (none for 0), and then `effect`. */
@@ -1153,70 +1144,64 @@ const after = <A, E, R>(k: number, effect: Effect.Effect<A, E, R>) =>
   );
 
 describe("one step that nothing comes between", () => {
-  it("keeps a player's new connection in the room, however their old one, signed out, closes beside it", async () => {
-    await everyTurn(
-      async (k) => {
-        const live = await services?.run(Live.use((service) => Effect.succeed(service)));
-        if (!live) throw new Error("no Live");
-        const oldIn = await Effect.runPromise(Queue.unbounded<string | Uint8Array>());
-        const oldOut: (string | Uint8Array)[] = [];
-        const go = await Effect.runPromise(Deferred.make<void>());
-        // Her old connection's session has ended, as Leaf finds when it asks: from then it closes,
-        // and her new connection's socket opens `k` turns on.
-        const ended = Effect.sync(() => {
-          void Effect.runFork(after(k, Deferred.succeed(go, undefined)));
-          return false;
-        });
-        const oldSocket = Effect.succeed(drivenSocket(oldIn, oldOut));
-        void services?.run(Effect.scoped(live.open(alicesIdentity, "town", oldSocket, ended))).catch(() => undefined);
-        await turnsUntil(() => oldOut.length > 0);
-        const newIn = await Effect.runPromise(Queue.unbounded<string | Uint8Array>());
-        const newOut: (string | Uint8Array)[] = [];
-        const newSocket = Effect.andThen(Deferred.await(go), Effect.succeed(drivenSocket(newIn, newOut)));
-        void services
-          ?.run(Effect.scoped(live.open(alicesIdentity, "town", newSocket, signedIn)))
+  everyTurn(
+    "keeps a player's new connection in the room, however their old one, signed out, closes beside it",
+    async (k) => {
+      const live = await services?.run(Live.use((service) => Effect.succeed(service)));
+      if (!live) throw new Error("no Live");
+      const oldIn = await Effect.runPromise(Queue.unbounded<string | Uint8Array>());
+      const oldOut: (string | Uint8Array)[] = [];
+      const go = await Effect.runPromise(Deferred.make<void>());
+      // Her old connection's session has ended, as Leaf finds when it asks: from then it closes,
+      // and her new connection's socket opens `k` turns on.
+      const ended = Effect.sync(() => {
+        void Effect.runFork(after(k, Deferred.succeed(go, undefined)));
+        return false;
+      });
+      const oldSocket = Effect.succeed(drivenSocket(oldIn, oldOut));
+      void services?.run(Effect.scoped(live.open(alicesIdentity, "town", oldSocket, ended))).catch(() => undefined);
+      await turnsUntil(() => oldOut.length > 0);
+      const newIn = await Effect.runPromise(Queue.unbounded<string | Uint8Array>());
+      const newOut: (string | Uint8Array)[] = [];
+      const newSocket = Effect.andThen(Deferred.await(go), Effect.succeed(drivenSocket(newIn, newOut)));
+      void services?.run(Effect.scoped(live.open(alicesIdentity, "town", newSocket, signedIn))).catch(() => undefined);
+      await pass(100);
+      await turnsUntil(() => newOut.length > 0);
+      await settledLive();
+
+      const now = await census();
+      expect([k, now?.rooms, now?.connected]).toEqual([k, { "town/1": 1 }, 1]);
+      // And she can move there: her move comes back in the room's next snapshot.
+      Queue.offerUnsafe(newIn, encodeMove(1, at(100, 100)));
+      await tick();
+      await turnsUntil(() => newOut.some((w) => typeof w !== "string"));
+    },
+    { recheckMs: 100 },
+  );
+
+  everyTurn(
+    "never lets in more players than it holds, however their openings take turns",
+    async (k) => {
+      const live = await services?.run(Live.use((service) => Effect.succeed(service)));
+      if (!live) throw new Error("no Live");
+      const opening = (who: ReturnType<typeof someone>, turns: number) =>
+        services?.run(Effect.scoped(after(turns, live.open(who, "town", Effect.succeed(standInSocket([])), signedIn))));
+      // The two let in are served until the test's Leaf stops; the one turned away answers at once.
+      const answers: string[] = [];
+      const turns = { Alice: 0, Bob: k, Carol: 0 };
+      for (const [username, id] of [
+        ["Alice", alice],
+        ["Bob", bob],
+        ["Carol", carol],
+      ] as const)
+        void opening(someone(id, username), turns[username])
+          ?.then((answer) => answers.push(answer))
           .catch(() => undefined);
-        await pass(100);
-        await turnsUntil(() => newOut.length > 0);
-        await settledLive();
-
-        const now = await census();
-        expect([k, now?.rooms, now?.connected]).toEqual([k, { "town/1": 1 }, 1]);
-        // And she can move there: her move comes back in the room's next snapshot.
-        Queue.offerUnsafe(newIn, encodeMove(1, at(100, 100)));
-        await tick();
-        await turnsUntil(() => newOut.some((w) => typeof w !== "string"));
-      },
-      { recheckMs: 100 },
-    );
-  });
-
-  it("never lets in more players than it holds, however their openings take turns", async () => {
-    await everyTurn(
-      async (k) => {
-        const live = await services?.run(Live.use((service) => Effect.succeed(service)));
-        if (!live) throw new Error("no Live");
-        const opening = (who: ReturnType<typeof someone>, turns: number) =>
-          services?.run(
-            Effect.scoped(after(turns, live.open(who, "town", Effect.succeed(standInSocket([])), signedIn))),
-          );
-        // The two let in are served until the test's Leaf stops; the one turned away answers at once.
-        const answers: string[] = [];
-        const turns = { Alice: 0, Bob: k, Carol: 0 };
-        for (const [username, id] of [
-          ["Alice", alice],
-          ["Bob", bob],
-          ["Carol", carol],
-        ] as const)
-          void opening(someone(id, username), turns[username])
-            ?.then((answer) => answers.push(answer))
-            .catch(() => undefined);
-        await turnsUntil(() => answers.length > 0);
-        expect([k, answers, (await census())?.players]).toEqual([k, ["full"], 2]);
-      },
-      { mostPlayers: 2 },
-    );
-  });
+      await turnsUntil(() => answers.length > 0);
+      expect([k, answers, (await census())?.players]).toEqual([k, ["full"], 2]);
+    },
+    { mostPlayers: 2 },
+  );
 });
 
 describe("a room's snapshot", () => {

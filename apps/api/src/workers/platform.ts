@@ -1,9 +1,10 @@
 /**
  * Leaf's threads beside the one that serves: Bun workers, each running an RPC server of its own
  * (`served`), asked through a pool of them (`pool`). The platform is Effect's for Bun
- * (`@effect/platform-bun`'s `BunWorker`) but for one thing: a worker that stops (it exited, or was
- * ended) fails what was asked of it, and the pool puts another in its place. Bun's own platform
- * hears a worker's errors only, so one that exits leaves what it was asked waiting for good.
+ * (`@effect/platform-bun`'s `BunWorker`) but for two things: a worker that stops (it exited, or was
+ * ended) fails what was asked of it, and the pool puts another in its place; and so does one that
+ * says nothing in its first five seconds (`READY_WITHIN_MS`). Bun's own platform hears a worker's
+ * errors only, so one that exits, or never starts, leaves what it was asked waiting for good.
  *
  * This is the one module of Leaf's server that listens to a worker's own events (the lint's
  * `raw-browser` is off for it, as for the pages' `scope.ts`): its listeners are on a worker from the
@@ -24,6 +25,15 @@ import { WorkerError, WorkerUnknownError } from "effect/workers/WorkerError";
 const STOPPING_MS = 1000;
 
 /**
+ * How long a worker has to say its first word (that it is ready) before it is given up as one that
+ * stopped: what it was asked fails, and the pool makes another. Bun (1.4.5) now and then starts a
+ * worker that never runs again once its module has run: it hears no message, and ending it is never
+ * heard. That was about one start in a hundred on a machine at a load of 40; a worker that does start
+ * says its first word in a quarter of a second, and within two at a load of 60.
+ */
+export const READY_WITHIN_MS = 5000;
+
+/**
  * What a worker has said and how it stopped, heard from the turn it was made in: whoever follows it
  * later is told all of it, so nothing it says or does before then is missed.
  */
@@ -38,8 +48,12 @@ interface Heard {
 }
 const hearing = new WeakMap<globalThis.Worker, Heard>();
 
-/** Listens to a worker for as long as it lasts; called as it is made, and again by whoever asks what it has heard. */
-export function hear(worker: globalThis.Worker): Heard {
+/**
+ * Listens to a worker for as long as it lasts; called as it is made, and again by whoever asks what
+ * it has heard. One that says nothing within `readyWithin` of being made is given up, and ended as far
+ * as Bun can.
+ */
+export function hear(worker: globalThis.Worker, readyWithin = READY_WITHIN_MS): Heard {
   const known = hearing.get(worker);
   if (known) return known;
   const heard: Heard = {
@@ -51,17 +65,28 @@ export function hear(worker: globalThis.Worker): Heard {
     fail: null,
   };
   hearing.set(worker, heard);
+  // A worker stops once: its first word of it (an error, its close, or being given up) is the one told.
   const stop = (message: string, cause: unknown): void => {
-    heard.stopped ??= { message, cause };
+    if (heard.stopped !== null) return;
+    heard.stopped = { message, cause };
     heard.fail?.(message, cause);
   };
+  const silent = setTimeout(() => {
+    if (heard.ready) return;
+    stop(`The worker stopped: it said nothing in its first ${readyWithin} ms`, null);
+    worker.terminate();
+  }, readyWithin);
+  // It keeps nothing running: a Leaf, or a test, done with its workers is not held for it.
+  silent.unref();
   worker.addEventListener("message", (event: MessageEvent) => {
+    clearTimeout(silent);
     heard.ready = true;
     if (heard.tell) heard.tell(event.data);
     else heard.said.push(event.data);
   });
   worker.addEventListener("error", (event: ErrorEvent) => stop("The worker failed", event.error ?? event.message));
   worker.addEventListener("close", () => {
+    clearTimeout(silent);
     Deferred.doneUnsafe(heard.closed, Exit.void);
     stop("The worker stopped", null);
   });
