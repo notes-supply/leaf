@@ -16,7 +16,7 @@
     "clones": "bun packages/kit/tools/clones.ts",
     "budget": "bun packages/kit/tools/budget.ts",
     "pages": "bun packages/kit/tools/pages.ts",
-    "test": "bun run --filter '*' test --timeout=20000",
+    "test": "bun packages/kit/tools/tests.ts --timeout=20000",
     "dev": "bun run --filter @sequoia-leaf/api dev",
     "start": "bun apps/api/src/main.ts"
   },

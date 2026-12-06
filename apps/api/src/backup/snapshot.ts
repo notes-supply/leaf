@@ -20,7 +20,7 @@ const VACUUM = join(import.meta.dir, "vacuum.ts");
 const NAME = /^leaf-(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})Z\.db$/;
 
 /** `leaf-2026-11-16T13-00-00Z.db`: sorts by time, and has no colon, which some file systems refuse. */
-function nameAt(at: number): string {
+export function nameAt(at: number): string {
   return `leaf-${new Date(at).toISOString().slice(0, 19).replaceAll(":", "-")}Z.db`;
 }
 

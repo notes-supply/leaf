@@ -2337,12 +2337,21 @@ function counted(fails: (owner: string) => boolean = () => false) {
   });
   return { game, run };
 }
-/** The longest the thread was held while `job` ran, in milliseconds, by a timer due every millisecond. */
+/** How long this thread has run, in milliseconds of its own processor time. */
+const threadRan = (): number => {
+  const { user, system } = process.threadCpuUsage();
+  return (user + system) / 1000;
+};
+/**
+ * The longest the thread was held while `job` ran, in milliseconds, by a timer due every millisecond:
+ * counted in the time this thread ran between two beats, not the time the clock went, so a busy
+ * machine, which keeps the thread waiting as much as it likes, stretches nothing it counts.
+ */
 async function longestHold(job: () => Promise<unknown>): Promise<number> {
-  let last = performance.now();
+  let last = threadRan();
   let longest = 0;
   const beat = setInterval(() => {
-    const now = performance.now();
+    const now = threadRan();
     longest = Math.max(longest, now - last);
     last = now;
   }, 1);
@@ -2351,7 +2360,7 @@ async function longestHold(job: () => Promise<unknown>): Promise<number> {
   } finally {
     clearInterval(beat);
   }
-  return Math.max(longest, performance.now() - last);
+  return Math.max(longest, threadRan() - last);
 }
 /** The first tick after the moment `from` at which a standing order fills, as a yard runs on from `text` with nobody there, and the order. */
 function nextFill(text: string, from: number) {
