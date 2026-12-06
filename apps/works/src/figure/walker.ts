@@ -111,6 +111,11 @@ export class Walker extends Figure {
     const g = this.#going;
     return g === null ? null : (g.beyond.at(-1) ?? g.course.end);
   }
+  /** Where it will be in so many seconds, going on as it goes now. */
+  ahead(seconds: number): Place {
+    return { x: this.x + this.#vx * seconds, y: this.y + this.#vy * seconds };
+  }
+
   get tile(): { readonly x: number; readonly y: number } {
     return { x: Math.floor(this.x / TILE_PX), y: Math.floor(this.y / TILE_PX) };
   }

@@ -271,8 +271,9 @@ plan (`openCountry`). Any other yard opens alone. Open:
   lanes and roads. A press on a piece or a redwood opens its card; land for sale is asked about at its
   sign, or from the sheet's Land list with its Show me (`ui/land-list.ts`), never by pressing the ground.
   A held press or a drag moves the camera. A fence does not hold you: you cross it anywhere with the
-  figure's hop, and a walk across it goes by the gate (where the path south from the depot's door
-  meets it) when that is not far out of the way. The site's own gate (Leaf's, where the site meets a
+  figure's hop (one, begun half a hop before so its top is over the fence), and a walk across it goes
+  by the gate (where the path south from the depot's door meets it, a point on one smooth way) when
+  that is not far out of the way. The site's own gate (Leaf's, where the site meets a
   lane) is another thing. The pony trap is called (V, or the trap's button) anywhere outside the
   fence: the fence and the whole of the yard's inside are solid to it, so it is refused there, never
   drawn up there, and never driven in; a tap inside the fence while you drive stops you just outside
@@ -421,23 +422,31 @@ the crowd (`out.ts`, above).
   page's corner, are told apart.
 - **The trap** (`trap.ts`, pictures in `art/trap.ts`): called, it trots up beside you and you get
   up; called again it draws up, you get down beside it and it goes. Its pace is steady
-  (`reins.ts`): a road's (832 pixels a second) while it is on or beside a road and for a breath after
-  it leaves, a lane's (448) in a lane or a town's square, the open ground's (288) elsewhere, each change
-  eased over about a second. It is steered freely, never on rails; on a road and asked within 35
-  degrees of the road's own way (the plan's line, `lines.ts`, its doubled-back spikes passed over), it
-  is turned to the line and kept on it, slowing only for a bend it could not make; at a fork the key
-  held picks the branch nearer it; asked across, it leaves. It turns at one rate whatever its pace, so
+  (`reins.ts`): the way's it is on or beside (the one it is kept on, else the nearest), a road's (832
+  pixels a second) or a lane's (448, and on a town's square), and leaving every way for open ground,
+  that pace for a breath and then the open ground's (288), each change eased over about a second. It is
+  steered freely, never on rails; on a road and asked within 35 degrees of the road's own way (the
+  plan's line, `lines.ts`, its doubled-back spikes passed over), it is turned to the line and kept on
+  it, heading for a point along it no further than keeps the straight way there inside the road; it
+  brakes before a bend for the arc that keeps it inside the road (a right angle at about 460; under
+  about 70 degrees, nothing); at a fork the key held picks the branch nearer it; asked across, it leaves. It turns at one rate whatever its pace, so
   a turn of less than a right angle costs no speed; asked back the way it came, it pulls up, turns where
   it stands and sets off, in under a second. A touch never stops it dead: it slides along, and rounds a
   small thing met head on. It faces eight ways (`trap-face.ts`; the four between are its side slanted).
   Driven by itself (a far tap), it follows a way planned for a trap (`trap-way.ts`: its own room, lanes
-  and roads first); where it cannot reach the lanes it does not try and the page says so (`CANNOT`);
-  getting no nearer for two seconds, it plans again with what stopped it counted solid, three times,
-  then stops and says so (`STUCK`).
+  and roads first); where it cannot reach the lanes it does not try and the page says so (`CANNOT`).
+  A way that came only as near as its search reached is planned on from near its end; where nothing
+  goes nearer it stands as near as it gets and says so (`NEAREST`). Getting no nearer for two seconds,
+  it plans again with what stopped it counted solid, three times, then stops and says so (`STUCK`).
 - **The view** goes with you; with the trap it looks ahead the way the trap heads by its pace, worked
-  out in the fixed steps and settling without overshoot (`VIEW.ahead`). While you are up, the view steps
-  out to the scale for driving (`drivingStep`, `zoom.ts`) and back once you are down: today that is the
-  furthest near step the floor's window holds.
+  out in the fixed steps and settling without overshoot (`VIEW.ahead`). While you are up, the view is
+  driven at the step for the trap's ground (`DriveZoom`, `drive-zoom.ts`; `drivingStep`, `zoom.ts`): on
+  open ground and in a lane the nearest step that shows three seconds of its pace across with the trap
+  at least 24 CSS pixels, on a road the far step once the zoom ladder has one (`ROAD_STEP`), and never
+  further out than the floor's window holds; today every ground comes to the furthest near step. A
+  change of ground waits a breath, the steps are spread over about a second, a player's own zoom is
+  kept as an offset from it, and once you are down the view goes back to where it was. The step is set
+  before the frame's middle is worked out, so the view never jumps a frame.
 - **The room** (`abroad.tell`, `crowd.ts`): your moves go to the country's room (`joinCountry`)
   with how you go, in sixteenths of a pixel from the country's corner through `origin.ts`: where you are
   drawn, and the way you face (a trap's of eight, 0 to 7). Everybody the room says you hear is drawn on

@@ -68,6 +68,11 @@ export class Figure {
     return now !== before && now % 2 === 1;
   }
 
+  /** Whether it is in a hop. */
+  get hopping(): boolean {
+    return this.#hop > 0;
+  }
+
   /** Hops once; asked again while hopping, it finishes the hop it is in. */
   hop(): void {
     if (this.#hop <= 0) this.#hop = HOP.seconds;
