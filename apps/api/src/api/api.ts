@@ -14,12 +14,15 @@ import {
 import type { Asker } from "../backend/requests.ts";
 import type { DiscordId } from "../wire.ts";
 import {
+  CartBought,
   Coming,
   HomeChoices,
   HomeTaken,
   LandHome,
   OutpostChoices,
   OutpostGiven,
+  RouteBody,
+  RouteJoined,
   StillAnswer,
   StillsAnswer,
   TakeBody,
@@ -44,6 +47,7 @@ import {
   RequestRefused,
   RequestsUnavailable,
   RequestUnknown,
+  RouteRefused,
   SlowDown,
   StaffOnly,
   StateUnreadable,
@@ -561,6 +565,16 @@ export class GameCountryApi extends HttpApiGroup.make("gameCountry")
       success: [HomeTaken, Coming],
       error: [Invalid, CountryMissing, OutpostRefused, StateUnreadable],
     }).middleware(HomeBodyErrors),
+    HttpApiEndpoint.post("joinRoute", "/routes", {
+      payload: RouteBody,
+      success: [RouteJoined, Coming],
+      error: [Invalid, CountryMissing, RouteRefused, StateUnreadable],
+    }).middleware(HomeBodyErrors),
+    HttpApiEndpoint.post("buyCart", "/routes/:route/carts", {
+      params: { route: Schema.String },
+      success: CartBought,
+      error: [CountryMissing, RouteRefused, StateUnreadable],
+    }),
     HttpApiEndpoint.delete("giveUpOutpost", "/outposts/:site", {
       params: { site: Schema.String },
       success: OutpostGiven,

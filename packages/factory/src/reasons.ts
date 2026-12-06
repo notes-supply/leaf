@@ -10,4 +10,5 @@ export const REASON = {
   fell: "Felled in the Works",
   undo: "Undone in the Works",
   outpost: "An outpost for the Works",
+  cart: "A cart for the Works",
 } as const;

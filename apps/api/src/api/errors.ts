@@ -117,13 +117,28 @@ export class CountryMissing extends Schema.Error<CountryMissing>("CountryMissing
  * moved less than a day ago (saying from when they may).
  */
 export class HomeRefused extends Schema.Error<HomeRefused>("HomeRefused")(
-  answer("site_taken", "town_not_open", "does_not_hold", "has_home", "not_offered", "bought_land", "moved_lately"),
+  answer(
+    "site_taken",
+    "town_not_open",
+    "does_not_hold",
+    "has_home",
+    "not_offered",
+    "bought_land",
+    "moved_lately",
+    "no_road",
+  ),
   { httpApiStatus: 409 },
 ) {}
 
 /** An outpost not taken or not given up (`docs/COUNTRY.md` 10), changing nothing. */
 export class OutpostRefused extends Schema.Error<OutpostRefused>("OutpostRefused")(
   answer("site_taken", "town_not_open", "no_home", "too_many", "not_yet", "not_enough_coins", "not_yours", "not_bare"),
+  { httpApiStatus: 409 },
+) {}
+
+/** A route not joined, or a cart not bought (`docs/COUNTRY.md` 10), changing nothing. */
+export class RouteRefused extends Schema.Error<RouteRefused>("RouteRefused")(
+  answer("no_home", "same_yard", "no_such_yard", "no_way", "not_joined", "no_such_route", "not_bought"),
   { httpApiStatus: 409 },
 ) {}
 

@@ -165,10 +165,10 @@ describe("tier 9's tables", () => {
     expect(ids.slice(research + 7)).toEqual([...LATER, ...F.RESEARCH.filter((r) => r.tier === 10).map((r) => r.id)]);
   });
 
-  test("the air works and the blast furnace are kinds 24 and 25, and after them only the scrap smelter and an outpost's house; two tiles by two and three by three", () => {
+  test("the air works and the blast furnace are kinds 24 and 25, and after them only the scrap smelter and what outposts bring; two tiles by two and three by three", () => {
     expect([F.KINDS.slice(24, 26), F.KINDS.slice(26)]).toEqual([
       ["airworks", "furnace"],
-      ["smelter", "house"],
+      ["smelter", "house", "loading", "cartdock"],
     ]);
     expect([F.sizeOf(AIRWORKS, 0), F.sizeOf(FURNACE, 0)]).toEqual([
       [2, 2],

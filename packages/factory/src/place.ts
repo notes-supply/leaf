@@ -18,7 +18,7 @@
 import { fromBase64 } from "./bytes.ts";
 import { unpackCells } from "./cells.ts";
 import { encode, vouch } from "./codec.ts";
-import { keptLandOf, type Lands, piecesOn } from "./keptland.ts";
+import { type KeptLand, keptLandOf, type Lands, piecesOn, tileOn } from "./keptland.ts";
 import { LAND, type Land } from "./land.ts";
 import { piecesOf } from "./pieces.ts";
 import { keptBlueprint } from "./prints.ts";
@@ -89,6 +89,15 @@ function plansRefusal(y: Yard, land: Land, dx: number, dy: number): string | nul
  */
 export const reachedPlots = (y: Yard): string[] => heldPlots(y).flatMap((p) => y.land.plots[p]?.id ?? []);
 
+/** A kept route of a home that moves: its ends at home on their docks' tiles on the new land (`tileOn`), its length the one given. */
+function movedRoute(r: unknown, on: KeptLand, land: Land, length: number | undefined): unknown {
+  if (typeof r !== "object" || r === null) return r;
+  const kept: Record<string, unknown> = { ...r };
+  const moved = (end: unknown, tile: unknown): unknown =>
+    end === null && typeof tile === "number" ? tileOn(on, land, tile) : tile;
+  return { ...kept, load: moved(kept.from, kept.load), drop: moved(kept.to, kept.drop), length: length ?? kept.length };
+}
+
 /** Why a yard cannot be placed on a land (`placeOn`), or nothing if it can. */
 export function placeOnRefusal(y: Yard, land: Land): string | null {
   const own = heldPlots(y).find((p) => !GUILD_PLOTS.has(y.land.plots[p]?.id ?? ""));
@@ -101,10 +110,15 @@ export function placeOnRefusal(y: Yard, land: Land): string | null {
 
 /**
  * A yard set on a land of its own, from the guild land or from the land of its own it stands on
- * (`placeOnRefusal` says why one cannot be).
+ * (`placeOnRefusal` says why one cannot be). A move takes nothing from a player: their outposts come
+ * across untouched, and each cart route's end at home moves with its dock, its length the one given
+ * in `lengths`, by the routes' order, which Leaf works out from the plan for the new site (the rules
+ * never read the plan); its carts, what they carry and their timetable stay.
  */
-export function placeOn(y: Yard, land: Land): Placing {
-  const why = placeOnRefusal(y, land);
+export function placeOn(y: Yard, land: Land, lengths: readonly number[] = []): Placing {
+  const why =
+    placeOnRefusal(y, land) ??
+    (lengths.length < y.routes.length ? "Your cart routes' new lengths are not known" : null);
   if (why !== null) return { refused: why };
   const raw: unknown = JSON.parse(encode(y));
   const on = keptLandOf(y.land);
@@ -115,6 +129,7 @@ export function placeOn(y: Yard, land: Land): Placing {
   const pieces = bytes ? unpackCells(bytes, on.w * on.h) : null;
   if (!Array.isArray(pieces)) return { refused: "That yard cannot be kept" };
   const prints = (Array.isArray(rec.blueprints) ? rec.blueprints : []).map(keptBlueprint);
+  if (Array.isArray(rec.routes)) rec.routes = rec.routes.map((r: unknown, k) => movedRoute(r, on, land, lengths[k]));
   // The outposts come across untouched, each read back on its own land.
   const lands: Lands = new Map(y.outposts.map((o) => [o.land.id ?? "", o.land]));
   const placed = vouch(rec, piecesOn(on, land, pieces), prints, land, on, lands);

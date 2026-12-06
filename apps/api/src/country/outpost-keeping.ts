@@ -8,14 +8,14 @@
  * `rev` it was read at. A take asked again for the player's own outpost is answered as taken, and
  * moves nothing: however often a page asks, the Coins move once. Giving one up (while nothing stands
  * on it but its house) lets go of the claim with the outpost, for no Coins back; its land record
- * stays, as every record does. After either the yard's watchers are told it changed, and the marks
- * follow.
+ * stays, as every record does. Each is a change through `throughNow`, kept by the play service on the
+ * yard it holds; after either, the marks follow.
  */
-import { type PlayerId, visitRoom } from "@sequoia-leaf/core";
+import type { CoinChange, PlayerId } from "@sequoia-leaf/core";
 import { outpostTown } from "@sequoia-leaf/country";
 import {
-  FACTORY,
   giveUpOutpost,
+  giveUpRefusal,
   landFromRecord,
   MILLI,
   OUTPOST_TIERS,
@@ -24,23 +24,26 @@ import {
   takeOutpost,
   type Yard,
 } from "@sequoia-leaf/factory";
-import { Clock, Data, Effect, Option, Result, Schedule } from "effect";
+import { Effect, Option } from "effect";
 
-import { coinKey } from "../play/coins.ts";
+import type { Changed } from "../play/change.ts";
+import { type CoinEntry, coinKey } from "../play/coins.ts";
 import { GAMES } from "../play/games.ts";
 import { landId } from "../play/lands.ts";
 import type { Playing } from "../play/service.ts";
-import { Lost, NOTHING_DONE, writer, type Writing } from "../play/write.ts";
+import { Lost } from "../play/write.ts";
 import type { Claim } from "./claims.ts";
 import {
   claimOf,
   type Coming,
   type Deps,
-  heldOf,
+  type Now,
   type Read,
+  retried,
   type Shut,
+  throughNow,
+  toKeep,
   type Unreadable,
-  writingOf,
   yardOf,
 } from "./home-keeping.ts";
 import type { SiteBox } from "./site-work.ts";
@@ -79,135 +82,133 @@ export type OutpostChoices =
 
 const no = (code: OutpostRefusal["code"], message: string): OutpostRefusal => ({ is: "refused", code, message });
 
-/** How many times a take or a give-up is tried while the yard is written under it (`Lost`). */
-const TRIES = 3;
-
-/** A claim its table would not keep, which undoes the transaction: its site somebody's. */
-class ClaimRefused extends Data.TaggedError("ClaimRefused") {}
-/** The balance the price was weighed against moved meanwhile, which undoes the transaction. */
-class Moved extends Data.TaggedError("Moved") {}
-
 /** The player's balance, as the price is weighed against it. */
-const purseOf = (deps: Deps, player: PlayerId) => Effect.map(deps.coins.balance(player), (balance) => ({ balance }));
+export const purseOf = (deps: Deps, player: PlayerId) =>
+  Effect.map(deps.coins.balance(player), (balance) => ({ balance }));
 /** The Coins a yard may spend on an outpost: the purse's and the till's whole Coins. */
-const spendable = (y: Yard, balance: number): number => balance + Math.floor(y.till / MILLI);
+export const spendable = (y: Yard, balance: number): number => balance + Math.floor(y.till / MILLI);
 
-/** Writes a state kept by a take or a give-up, after `first` (the claim's change) in its one transaction. */
-const keptWith = (deps: Deps, keeping: Writing, first: Effect.Effect<void, ClaimRefused | Moved>) =>
-  deps.sql.withTransaction(Effect.andThen(first, writer(deps)(keeping))).pipe(Effect.catchTag("SqlError", Effect.die));
+/** The Coins a change moves, as entries keyed as a command's are, for the state's generation `born`. */
+export const entriesOf = (coins: readonly CoinChange[], player: PlayerId, born: number): CoinEntry[] => {
+  const game = GAMES.works.id;
+  return coins
+    .filter((c) => c.amount !== 0)
+    .map((c) => ({
+      amount: c.amount,
+      reason: c.reason,
+      game,
+      key: coinKey(game, player, born, c.key),
+      free: c.free === true,
+    }));
+};
 
 /** What taking and giving up outposts work through: the country's sites, Leaf's services, and the marks' refresh. */
-interface Keeping {
+export interface Keeping {
   readonly sites: Sites;
   readonly deps: Deps;
   readonly markSoon: Effect.Effect<void>;
 }
 
-/** Told after a change: the yard's watchers, and the marks soon. */
-const told = (cx: Keeping, player: PlayerId, rev: number) =>
-  Effect.andThen(
-    Effect.sync(() => {
-      const room = visitRoom(GAMES.works.id, player);
-      if (cx.deps.watchers.heard(room)) cx.deps.watchers.tell(room, JSON.stringify({ t: "changed", rev }));
-    }),
-    cx.markSoon,
-  );
-
-/** The outpost on a site kept: the rules' take on the yard as read, then its one transaction. `Lost` where the yard was written meanwhile. */
-const keepOutpost = (cx: Keeping, playing: Playing, read: Read & { readonly yard: Yard }, box: SiteBox, text: string) =>
-  Effect.gen(function* (): Effect.fn.Return<OutpostTaking, Lost> {
+/**
+ * The outpost on a site, to keep (`toKeep`): the rules' take on the yard as the play service holds
+ * it, its transaction keeping the site's land record, the claim and the Coins. A claim refused, or the
+ * balance the price was weighed against moved, is `Lost`: taken again from the start, as a yard written
+ * meanwhile is, the site read again (the player's own outpost, a take of theirs at once with this one,
+ * or somebody's).
+ */
+const keepOutpost = (cx: Keeping, playing: Playing, now: Now & { readonly yard: Yard }, box: SiteBox, text: string) =>
+  Effect.gen(function* (): Effect.fn.Return<Changed<OutpostTaking>, Lost> {
     const player = playing.playerId;
-    const now = yield* Clock.currentTimeMillis;
+    const { at } = now;
     const id = landId(text);
     const land = landFromRecord(text, id);
     if (land === null) return yield* Effect.die(new Error(`The land of site ${box.site} does not read back`));
     const purse = yield* purseOf(cx.deps, player);
-    const took = takeOutpost(read.yard, land, box.site, purse.balance);
-    if (!took.ok) return no(took.code, took.why);
-    const kept = FACTORY.encode(read.yard);
-    const held = yield* heldOf(cx.deps, kept, read.stored?.postcard ?? null, id, text);
-    if (held === null)
-      return yield* Effect.die(new Error(`The yard with an outpost on ${box.site} does not read back`));
-    const born = read.stored?.born ?? 0;
-    const game = GAMES.works.id;
-    const entries = took.coins
-      .filter((c) => c.amount !== 0)
-      .map((c) => ({
-        amount: c.amount,
-        reason: c.reason,
-        game,
-        key: coinKey(game, player, born, c.key),
-        free: c.free === true,
-      }));
-    const keeping = { ...writingOf(playing, read.stored, kept, held, now), done: { ...NOTHING_DONE, entries } };
-    const claim = claimOf(box, player, id, now, null, "outpost");
-    const first = Effect.gen(function* () {
-      yield* cx.deps.lands.keep(text, now);
-      if ((yield* cx.deps.claims.keep(claim)) !== "kept") return yield* new ClaimRefused();
-      // The price weighed against the balance as this transaction reads it.
-      if ((yield* cx.deps.coins.balance(player)) !== purse.balance) return yield* new Moved();
+    const took = takeOutpost(now.yard, land, box.site, purse.balance);
+    if (!took.ok) return { answer: no(took.code, took.why) };
+    const claim = claimOf(box, player, id, at, null, "outpost");
+    const also = Effect.gen(function* () {
+      yield* cx.deps.lands.keep(text, at);
+      if ((yield* cx.deps.claims.keep(claim)) !== "kept") return yield* new Lost();
+      if ((yield* cx.deps.coins.balance(player)) !== purse.balance) return yield* new Lost();
     });
-    // A claim refused is taken again from the start, as a yard written meanwhile is: the site read
-    // again, it is the player's own outpost (a take of theirs at once with this one) or somebody's.
-    const done = yield* Effect.result(keptWith(cx.deps, keeping, first));
-    if (Result.isFailure(done)) return yield* new Lost();
-    yield* told(cx, player, done.success.rev);
-    return { is: "taken", claim, rev: done.success.rev };
+    const entries = entriesOf(took.coins, player, now.born);
+    return yield* toKeep<OutpostTaking>(cx.deps, now.yard, { id, text }, entries, also, (rev) => ({
+      is: "taken",
+      claim,
+      rev,
+    }));
   });
 
-/** A take tried once: refused, coming, the player's own outpost already (taken, nothing moved), or kept. */
-const takeOnce = (cx: Keeping, playing: Playing, site: number) =>
-  Effect.gen(function* (): Effect.fn.Return<OutpostTaking, Lost> {
-    const player = playing.playerId;
-    const read = yield* yardOf(cx.deps, player);
-    if ("is" in read) return read;
+/** A take's checks that need no catching up: a home, and whose the site is (the player's own outpost answered as taken, nothing moved). */
+const takeable = (cx: Keeping, player: PlayerId, site: number) => (kept: Read) =>
+  Effect.gen(function* (): Effect.fn.Return<OutpostTaking | null> {
     const home = yield* cx.deps.claims.homeOf(player);
-    if (read.yard === null || Option.isNone(home)) return no("no_home", "Take a home before an outpost");
+    if (kept.yard === null || Option.isNone(home)) return no("no_home", "Take a home before an outpost");
+    const held = yield* cx.deps.claims.ofSite(site);
+    if (Option.isNone(held)) return null;
+    const mine = held.value.playerId === player && held.value.kind === "outpost";
+    return mine
+      ? { is: "taken", claim: held.value, rev: kept.stored?.rev ?? 0 }
+      : no("site_taken", "Somebody has taken that site");
+  });
+
+/** A take tried once through `throughNow`: refused, coming, the player's own outpost already (taken, nothing moved), or kept. */
+const takeOnce = (cx: Keeping, playing: Playing, site: number) =>
+  throughNow(cx.deps, playing, takeable(cx, playing.playerId, site), takeNow(cx, playing, site));
+
+/** A take on the yard brought to now: checked again, its land made, kept with its claim and the Coins. */
+const takeNow = (cx: Keeping, playing: Playing, site: number) => (now: Now) =>
+  Effect.gen(function* (): Effect.fn.Return<Changed<OutpostTaking>, Lost> {
+    const player = playing.playerId;
+    const home = yield* cx.deps.claims.homeOf(player);
+    if (now.yard === null || Option.isNone(home)) return { answer: no("no_home", "Take a home before an outpost") };
     const held = yield* cx.deps.claims.ofSite(site);
     if (Option.isSome(held)) {
       const mine = held.value.playerId === player && held.value.kind === "outpost";
-      if (mine) return { is: "taken", claim: held.value, rev: read.stored?.rev ?? 0 };
-      return no("site_taken", "Somebody has taken that site");
+      if (mine) return { answer: { is: "taken", claim: held.value, rev: now.rev } };
+      return { answer: no("site_taken", "Somebody has taken that site") };
     }
     const { balance } = yield* purseOf(cx.deps, player);
-    const before = outpostRefusal(read.yard, spendable(read.yard, balance));
-    if (before !== null) return no(before.code, before.why);
+    const before = outpostRefusal(now.yard, spendable(now.yard, balance));
+    if (before !== null) return { answer: no(before.code, before.why) };
     const made = yield* cx.sites.outpostLand(site);
-    if ("coming" in made) return { is: "coming", seconds: made.coming };
-    if ("box" in made) return yield* keepOutpost(cx, playing, { ...read, yard: read.yard }, made.box, made.text);
-    return "refused" in made && made.refused === "town_not_open"
-      ? no("town_not_open", "That town takes no outposts")
-      : no("no_such_site", "There is no such site");
+    if ("coming" in made) return { answer: { is: "coming", seconds: made.coming } };
+    if ("box" in made) return yield* keepOutpost(cx, playing, { ...now, yard: now.yard }, made.box, made.text);
+    return {
+      answer:
+        "refused" in made && made.refused === "town_not_open"
+          ? no("town_not_open", "That town takes no outposts")
+          : no("no_such_site", "There is no such site"),
+    };
   });
 
-/** A give-up tried once: refused, or the outpost let go with its claim. */
-const giveUpOnce = (cx: Keeping, playing: Playing, site: number) =>
-  Effect.gen(function* (): Effect.fn.Return<GivingUp, Lost> {
-    const player = playing.playerId;
-    const read = yield* yardOf(cx.deps, player);
-    if ("is" in read) return read;
+/** A give-up's checks that need no catching up: the outpost the player's, and bare (catching up stands nothing on it). */
+const givable = (cx: Keeping, player: PlayerId, site: number) => (kept: Read) =>
+  Effect.gen(function* (): Effect.fn.Return<GivingUp | null> {
     const held = yield* cx.deps.claims.ofSite(site);
     const mine = Option.isSome(held) && held.value.playerId === player && held.value.kind === "outpost";
-    if (!mine || read.yard === null) return no("not_yours", "You have no outpost there");
-    const why = giveUpOutpost(read.yard, site);
-    if (why !== null) return no("not_bare", why);
-    const kept = FACTORY.encode(read.yard);
-    const state = yield* heldOf(cx.deps, kept, read.stored?.postcard ?? null, null, null);
-    if (state === null)
-      return yield* Effect.die(new Error(`The yard without its outpost on ${site} does not read back`));
-    const keeping = writingOf(playing, read.stored, kept, state, yield* Clock.currentTimeMillis);
-    const done = yield* Effect.result(keptWith(cx.deps, keeping, Effect.asVoid(cx.deps.claims.release(site, player))));
-    if (Result.isFailure(done)) return yield* new Lost();
-    yield* told(cx, player, done.success.rev);
-    return { is: "given", rev: done.success.rev };
+    if (!mine || kept.yard === null) return no("not_yours", "You have no outpost there");
+    const why = giveUpRefusal(kept.yard, site);
+    return why === null ? null : no("not_bare", why);
   });
 
-/** Tried again while the yard is written under it, then answered `changed`. */
-const retried = <A>(once: Effect.Effect<A, Lost>, changed: A) =>
-  once.pipe(
-    Effect.retry({ while: (e) => e instanceof Lost, schedule: Schedule.recurs(TRIES - 1) }),
-    Effect.catchTag("Lost", () => Effect.succeed(changed)),
-  );
+/** A give-up tried once through `throughNow`: refused, or the outpost let go with its claim. */
+const giveUpOnce = (cx: Keeping, playing: Playing, site: number) =>
+  throughNow(cx.deps, playing, givable(cx, playing.playerId, site), giveUpNow(cx, playing, site));
+
+/** A give-up on the yard brought to now: checked again, kept with its claim let go. */
+const giveUpNow = (cx: Keeping, playing: Playing, site: number) => (now: Now) =>
+  Effect.gen(function* (): Effect.fn.Return<Changed<GivingUp>, Lost> {
+    const player = playing.playerId;
+    const held = yield* cx.deps.claims.ofSite(site);
+    const mine = Option.isSome(held) && held.value.playerId === player && held.value.kind === "outpost";
+    if (!mine || now.yard === null) return { answer: no("not_yours", "You have no outpost there") };
+    const why = giveUpOutpost(now.yard, site);
+    if (why !== null) return { answer: no("not_bare", why) };
+    const also = Effect.asVoid(cx.deps.claims.release(site, player));
+    return yield* toKeep<GivingUp>(cx.deps, now.yard, null, [], also, (rev) => ({ is: "given", rev }));
+  });
 
 /** A town's home sites as outposts, with what the next outpost costs, or why one may not be taken. */
 const choicesOf = (cx: Keeping, playing: Playing, town: number) =>
@@ -243,12 +244,15 @@ export function outpostsOn(sites: Sites, deps: Deps, markSoon: Effect.Effect<voi
   const cx: Keeping = { sites, deps, markSoon };
   return {
     take: (playing: Playing, site: number) =>
-      retried(takeOnce(cx, playing, site), no("site_taken", "Your yard changed as the outpost was taken. Try again")),
+      retried(
+        takeOnce(cx, playing, site),
+        no("site_taken", "Your yard changed as the outpost was taken. Try again"),
+      ).pipe(Effect.tap((taking) => (taking.is === "taken" ? markSoon : Effect.void))),
     giveUp: (playing: Playing, site: number) =>
       retried(
         giveUpOnce(cx, playing, site),
         no("not_bare", "Your yard changed as the outpost was given up. Try again"),
-      ),
+      ).pipe(Effect.tap((given) => (given.is === "given" ? markSoon : Effect.void))),
     choices: (playing: Playing, town: number) => choicesOf(cx, playing, town),
   };
 }

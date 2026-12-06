@@ -17,6 +17,8 @@ export const stop = kind({
   owns: ["stops"],
   sinks: true,
   rules: {
+    // It sends to the depot, which an outpost has none of: what an outpost makes goes home by cart.
+    refusal: (_k, y) => (y.home === null ? null : "An outpost has no depot for a cart stop to send to"),
     sides: everySide,
     wants: sold,
     room: always,

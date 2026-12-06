@@ -2,13 +2,14 @@
  * What a state of several yards costs (`src/outposts.ts`): four large yards as one player's, a home
  * and three outposts ticked together, against the same four ticked each alone. A tick of the four is
  * the four yards' ticks and the clock's once, and what they hold is theirs, the player's once. Its
- * work is counted in numbers read (`reads.ts`), which a busy machine does not stretch.
+ * work is counted in numbers read (`reads.ts`), which a busy machine does not stretch; and so is the
+ * work of twelve routes between them (`four-yards.ts`).
  */
 import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
+import { fresh, together, withRoutes } from "./four-yards.ts";
 import { countReads } from "./reads.ts";
-import { staged } from "./yards.ts";
 
 /** The numbers a yard reads in `ticks` ticks, after one to work its plumbing out. */
 function readsIn(y: F.Yard, ticks = 20): number {
@@ -17,31 +18,6 @@ function readsIn(y: F.Yard, ticks = 20): number {
   for (let t = 0; t < ticks; t++) F.step(y);
   return reads();
 }
-
-/** The large staged yard read back afresh: the same yard, its own arrays. */
-const large = staged("large");
-const fresh = (): F.Yard => {
-  const y = F.decode(F.encode(large), large.land);
-  if (!y) throw new Error("the large yard does not read back");
-  return y;
-};
-
-/** Four large yards as one player's: a home and, as outposts, three more yards' places. */
-function together(): F.Yard {
-  const home = fresh();
-  for (const site of [1, 2, 3]) {
-    const own: Partial<F.Yard> = { ...fresh() };
-    // An outpost holds only its place: what is the player's is the home's.
-    for (const k of F.SHARED) Reflect.deleteProperty(own, k);
-    F.outpostOf(home, { ...emptyOf(own), site });
-  }
-  return home;
-}
-/** A place as `outpostOf` takes it, from a yard's own fields with the player's taken out. */
-const emptyOf = (own: Partial<F.Yard>): Omit<F.YardPlace, "home" | "outposts"> => ({
-  ...F.emptyPlace(large.land),
-  ...own,
-});
 
 describe("a state of four large yards", () => {
   test("ticks with the work of the four alone, and holds what they hold but the player's things once", () => {
@@ -64,4 +40,25 @@ describe("a state of four large yards", () => {
       alone.slice(1).map((y) => y.kind.filter((k) => k !== F.NONE).length),
     );
   }, 120_000);
+
+  test("with twelve routes and 240 carts between them does about the same work, and is kept and stilled small", () => {
+    const docked = withRoutes(together(), false);
+    const yard = withRoutes(together());
+    const [without, routed] = [readsIn(docked), readsIn(yard)];
+    const kept = F.encode(yard);
+    const still = JSON.stringify(F.FACTORY.still?.(yard) ?? null);
+    console.log(
+      `twenty ticks: with twelve routes ${routed} numbers read, with their docks and none ${without}; ` +
+        `kept ${kept.length} B (${gz(kept)} B gzipped) against ${F.encode(docked).length} B; still ${still.length} B (${gz(still)} B gzipped)`,
+    );
+    expect(yard.routes.length).toBe(12);
+    // The routes' own work, within a twentieth of the same four yards with their docks and no route
+    // (446,008 against 441,568 when this was written). The tick in time is a pin (`time.pins.ts`).
+    expect(routed).toBeLessThan(without * 1.05);
+    // Leaf's budget for a kept state: under 56 KB.
+    expect(kept.length).toBeLessThan(56 * 1024);
+  }, 120_000);
 });
+
+/** A text's size gzipped. */
+const gz = (t: string): number => Bun.gzipSync(new TextEncoder().encode(t)).length;

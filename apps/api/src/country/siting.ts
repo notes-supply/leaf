@@ -54,6 +54,10 @@ export class Siting extends RpcGroup.make(
       Missing,
     ]),
   }),
+  Rpc.make("RouteLength", {
+    payload: { from: Schema.Number, to: Schema.Number },
+    success: Schema.Union([Schema.Struct({ length: Schema.NullOr(Schema.Number) }), Missing]),
+  }),
   Rpc.make("Land", {
     payload: { site: Schema.Number, reached: Reached },
     success: Schema.Union([

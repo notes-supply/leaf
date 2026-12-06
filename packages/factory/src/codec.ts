@@ -65,6 +65,7 @@ import { fillBoard, goalsOnto } from "./orders.ts";
 import { keptOf, packPieces, type Piece, placed, unpackWays } from "./pieces.ts";
 import { keptNames as keptPrintNames, namesOnto } from "./printname.ts";
 import { type KeptBlueprint, keptBlueprint, keptPrint } from "./prints.ts";
+import { keptRoutes, routesOnto } from "./routes.ts";
 import { keptSmog } from "./smog.ts";
 import { stampsOf } from "./stamps.ts";
 import {
@@ -166,6 +167,13 @@ export const SITED = 20;
  * and reads.
  */
 export const OUTPOSTS = 21;
+/**
+ * 22: a player with cart routes between their yards (`routes.ts`): version 21's state and beside it
+ * each route's ends, length, carts and what waits, rides and has arrived (`routes`). A Leaf of version
+ * 21 leaves it as a newer Leaf's. A state with no route is kept as before. The newest version this
+ * Leaf writes and reads.
+ */
+export const ROUTES = 22;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -235,7 +243,8 @@ export function encode(y: Yard, keep: Keep = {}): string {
  * the whole scan (`WIDER`); else 9.
  */
 function versionFor(y: Yard, rec: Rec, pieces: readonly KeptPiece[]): number {
-  if (ofOutposts(y)) return OUTPOSTS;
+  const several = severalVersion(y);
+  if (several !== null) return several;
   if (y.land.id !== undefined) return SITED;
   if (rec.names !== undefined) return BLUEPRINT_NAMES;
   if (needsSortBut(y, rec)) return SORT_BUT;
@@ -256,6 +265,12 @@ function versionFor(y: Yard, rec: Rec, pieces: readonly KeptPiece[]): number {
  * yard, kept after its outpost was given up, whose site a reader of version 20 would drop.
  */
 const ofOutposts = (y: Yard): boolean => y.outposts.length > 0 || y.blueprints.some((b) => b?.site !== undefined);
+
+/** How many records a kept list holds: none for what is not a list. */
+const keptCount = (v: unknown): number => (Array.isArray(v) ? v.length : 0);
+
+/** The version of a player with outposts: 22 with cart routes, else 21 (`ofOutposts`); none for a player without. */
+const severalVersion = (y: Yard): number | null => (y.routes.length > 0 ? ROUTES : ofOutposts(y) ? OUTPOSTS : null);
 
 /** A kept record's blueprints, each as kept (`keptBlueprint`). */
 const keptPrints = (raw: Rec): KeptBlueprint[] =>
@@ -305,6 +320,7 @@ function record(y: Yard, keep: Keep, pieces: readonly KeptPiece[]): Rec {
     ...(keep.names === false ? {} : keptPrintNames(y)),
     ...(y.history.length > 0 ? { history: y.history.map(keptEntry), stamp: stampsOf(y) } : {}),
     ...keptOutposts(y),
+    ...keptRoutes(y),
   };
 }
 
@@ -430,6 +446,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  ROUTES,
   OUTPOSTS,
   SITED,
   BLUEPRINT_NAMES,
@@ -624,7 +641,8 @@ export function vouch(
     if (g !== null && !y.done.includes(g)) y.done.push(g);
   }
   launchesOnto(y.launches, raw.launches);
-  reopen(y);
+  // The docks of cart routes are open to a player with outposts before the home's pieces stand.
+  reopen(y, keptCount(raw.outposts));
   y.told = Math.min(told, y.done.length);
   for (const o of raw.board) {
     const order = standing(o, tick, y.board.at(-1)?.id ?? -1, serial);
@@ -658,6 +676,8 @@ function finished(y: Yard, raw: Rec, tick: number): Yard {
   const last = whole(seen.tick, tick);
   const had = whole(seen.till, 1e12);
   y.seen = last === null || had === null ? here(y) : { tick: last, till: had, depot: untally(seen.depot, 1e12) };
+  // The player's routes between their yards, once every yard stands (`routes.ts`).
+  routesOnto(y, raw.routes);
   // What Undo would undo, as kept: none for a yard kept before it had any, or under other rules or other lands.
   y.history = historyOf(raw.history, raw.stamp, y);
   y.news = [];

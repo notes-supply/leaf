@@ -92,6 +92,9 @@ export const BOILER = kind("boiler");
 export const DEPOT = kind("depot");
 /** An outpost's house: where a home's depot stands (`kinds/house.ts`). */
 export const HOUSE = kind("house");
+/** A route's two docks (`routes.ts`). */
+export const LOADING = kind("loading");
+export const CARTDOCK = kind("cartdock");
 export const STUDY = kind("study");
 export const STOP = kind("stop");
 export const BREAKER = kind("breaker");

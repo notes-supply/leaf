@@ -1689,6 +1689,8 @@ route below is `404` with `country_shut`, and nothing is written.
 | `GET /v1/game/country/towns/{town}/outposts` | A town's home sites as outposts, the next one's price and why not yet.       |
 | `POST /v1/game/country/outposts`             | Takes `{ "site": <id> }` as an outpost; answers its land and rev.            |
 | `DELETE /v1/game/country/outposts/{site}`    | Gives up the player's outpost there, while only its house stands.            |
+| `POST /v1/game/country/routes`               | Joins a loading dock and a cart dock in two of the player's yards by road.   |
+| `POST /v1/game/country/routes/{route}/carts` | Buys a route another cart; answers its carts and rev.                        |
 | `GET /v1/game/country/stills?sites=`         | Up to 16 sites' stills at once, each with the tag the page holds.            |
 
 - **The sites a player may take** (`{ "town", "home", "sites": [{ "site",

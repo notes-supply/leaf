@@ -32,7 +32,7 @@ export interface Copy {
   unsaved: boolean;
 }
 
-/** One thing asked of a lane: an open, a visit, a batch of commands, or Leaf's own tend. */
+/** One thing asked of a lane: an open, a visit, a batch of commands, Leaf's own tend, or a change from outside the commands (`change.ts`). */
 export interface Job {
   readonly kind: Kind;
   /** The lane whose line it is in. */
@@ -69,7 +69,7 @@ export interface Lane {
 }
 
 /** Which job it is: a player's open, visit or batch, or Leaf's own tend. */
-export type Kind = "open" | "visit" | "batch" | "tend";
+export type Kind = "open" | "visit" | "batch" | "tend" | "change";
 /** A slice of running a state on, asked for by a lane's job, when it was asked for (monotonic, in nanoseconds). */
 export interface Ask {
   readonly job: Job;

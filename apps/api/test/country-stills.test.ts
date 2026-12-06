@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from "bun:test";
 
+import * as F from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 
 import { STILL_FRESH_MS } from "../src/country/stills.ts";
@@ -23,6 +24,28 @@ const stored = async ({ leaf }: Leaf, player: string) =>
         sql`SELECT rev, state, due_at, updated_at FROM play_state WHERE player_id = ${player} AND game = 'works'`,
     )
   )[0];
+
+/** A tile of Alice's yard plot on her home's land with nothing on it or under it, away from the depot. */
+async function freeTile({ leaf }: Leaf): Promise<{ x: number; y: number }> {
+  const [row] = await leaf.query<{ body: string; id: string }>(
+    (sql) =>
+      sql`SELECT l.body, l.id FROM works_lands l JOIN world_claims c ON c.land_id = l.id WHERE c.player_id = ${alice} AND c.kind = 'home'`,
+  );
+  const land = row ? F.landFromRecord(row.body, row.id) : null;
+  if (!land) throw new Error("no land");
+  const yard = F.plotNamed(land, "yard");
+  const [dx, dz] = land.depot;
+  const i = Array.from(land.plot.keys()).find(
+    (t) =>
+      land.plot[t] === yard &&
+      land.deposit[t] === F.NONE &&
+      land.water[t] === 0 &&
+      (land.tree[t] ?? -1) < 0 &&
+      Math.max(Math.abs((t % land.w) - dx), Math.abs(Math.floor(t / land.w) - dz)) > 4,
+  );
+  if (i === undefined) throw new Error("no free tile");
+  return { x: i % land.w, y: Math.floor(i / land.w) };
+}
 
 /** Alice and Bob each with a home: Alice on A, Bob on B. */
 async function homes(l: Leaf): Promise<void> {
@@ -42,6 +65,7 @@ describe("a site's still", () => {
         send: (...a) => (asked.push("send"), real.send(...a)),
         visit: (...a) => (asked.push("visit"), real.visit(...a)),
         tend: (...a) => (asked.push("tend"), real.tend(...a)),
+        change: (playing, played, change) => (asked.push("change"), real.change(playing, played, change)),
       }),
     });
     await homes(l);
@@ -77,11 +101,14 @@ describe("a site's still", () => {
     const etag = first.headers.get("etag") ?? "";
     const same = await l.app.request(`/v1/game/country/stills/${A.n}`, { headers: { "If-None-Match": etag } });
     expect([same.status, await same.text(), same.headers.get("etag")]).toEqual([304, "", etag]);
+    // A belt laid on a free tile of the yard plot: the yard is brought to now as its home is taken, so
+    // nothing but the belt writes it.
     const sent = await l.call("alice", "POST", "/v1/game/play/works", {
       player: alice,
-      commands: [{ id: "c-1", do: "build", kind: "belt", x: 1, y: 1, dir: 0, tick: 0 }],
+      commands: [{ id: "c-1", do: "build", kind: "belt", ...(await freeTile(l)), dir: 0, tick: 0 }],
     });
     expect(sent.status).toBe(200);
+    expect(JSON.stringify((await jsonOf(sent))["results"])).not.toContain("refused");
     // Within the seconds a browser keeps it, Leaf gives the still it made, however often the yard is written.
     const kept = await l.app.request(`/v1/game/country/stills/${A.n}`, { headers: { "If-None-Match": etag } });
     expect(kept.status).toBe(304);
@@ -138,6 +165,9 @@ describe("a site's still", () => {
     const l = leafWith();
     await keep(l.leaf, alice, staged("small"));
     await keep(l.leaf, bob, staged("small"));
+    // Each opened first, so each is kept with its postcard, and a take's wait for a site's land writes nothing.
+    expect((await l.call("alice", "GET", "/v1/game/play/works")).status).toBe(200);
+    expect((await l.call("bob", "GET", "/v1/game/play/works")).status).toBe(200);
     expect((await l.settled("alice", "POST", "/v1/game/country/homes", { site: A.n })).status).toBe(200);
     const alices = await l.app.request(`/v1/game/country/stills/${A.n}`);
     const held = alices.headers.get("etag") ?? "";

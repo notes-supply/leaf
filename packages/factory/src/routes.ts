@@ -1,0 +1,309 @@
+/**
+ * Routes and carts (`docs/COUNTRY.md` 10): a route joins a loading dock in one of a player's yards to a
+ * cart dock in another, along the country's lanes and roads. Its length is the plan's road distance
+ * between the two gates, worked out by Leaf once, when the route is made, and kept: the rules never
+ * read the plan. A route starts with `CARTS_FIRST` carts; more cost Coins (`cartPrice`), up to
+ * `CARTS_MOST`. Routes are the player's (`SHARED`), and their carts run on the home's clock with
+ * everything else, while the player is away too.
+ *
+ * The carts keep a timetable, so where each is is a pure function of the route and the clock
+ * (`cartAt`): a page works it out for any route whose two ends it knows, and Leaf tells pages no cart
+ * one by one. A route's carts go round evenly spaced: each takes `oneWay` ticks each way at
+ * `CART_PACE` tiles a second, so cart `c` of `n` leaves the loading dock every round trip at the tick
+ * `since + c × round / n`. Leaving empty, it takes what waits at the loading dock, up to `CART_HOLDS`
+ * things, and wakes what waited to hand into the dock; arriving, the cart whose load was taken first
+ * of those aboard (`ORDER`) gives the cart dock all it has room for (the dock holds `CART_HOLDS`) and
+ * keeps the rest, which it carries round and gives at its next arrival. A cart still carrying a load
+ * takes nothing more, and gives nothing while an earlier load is aboard another: things are given on
+ * in the order they were taken. So:
+ *
+ * - **the far end full**: the cart dock gives its things onto its belt in the order they came, and a
+ *   cart that finds it full keeps its load on board, round trip after round trip, until there is room;
+ * - **no cart free**: the loading dock holds `CART_HOLDS` things, then takes no more from its belt,
+ *   which backs up, until the next empty cart leaves and the belt hands on again (`roomAt`);
+ * - **an end given up or taken up**: taking up either dock ends its route (`dropEnded`), and what was
+ *   waiting, on the road and arrived is lost, as what rides a belt taken up is. An outpost is given up
+ *   only once nothing but its house stands on it, so its docks, and their routes, have gone first.
+ *
+ * Every queue is a ring of `CART_HOLDS` things made with the route, so a tick moves things and makes
+ * nothing; the order things came in is kept all the way.
+ */
+import type { CoinChange } from "@sequoia-leaf/core";
+
+import { fromBase64, toBase64 } from "./bytes.ts";
+import { priced } from "./did.ts";
+import {
+  ARRIVED,
+  CART_HOLDS,
+  CARTS_FIRST,
+  CARTS_MOST,
+  first,
+  ORDER,
+  push,
+  RINGS,
+  ringSize,
+  type Route,
+  shift,
+  WAITING,
+} from "./kinds/rings.ts";
+import { yardAt } from "./outposts.ts";
+import { REASON } from "./reasons.ts";
+import { CARTDOCK, ITEM_COUNT, LOADING, MILLI } from "./tables.ts";
+import { roomAt } from "./wire.ts";
+import type { Yard } from "./yard.ts";
+
+export {
+  ARRIVED,
+  CART_HOLDS,
+  CARTS_FIRST,
+  CARTS_MOST,
+  first,
+  push,
+  routeAt,
+  type Route,
+  shift,
+  ringSize,
+  WAITING,
+} from "./kinds/rings.ts";
+
+/** How fast a cart goes, in tiles a second. */
+export const CART_PACE = 16;
+/** What a cart costs past the first two, in Coins, and how much dearer each next is, in thousandths. */
+export const CART_FIRST = 2_000;
+export const CART_RISE = 1_050;
+/** The routes a player may have for each outpost they hold: four, twelve with three (the balance pass, `docs/COUNTRY.md` 10). */
+export const ROUTES_EACH = 4;
+/** Ticks a second. */
+const TICKS = 10;
+
+/** A route between two docks, of a length, its carts beginning at `since`, holding nothing. */
+export const routeOf = (ends: Pick<Route, "from" | "load" | "to" | "drop" | "length" | "since">): Route => ({
+  ...ends,
+  carts: CARTS_FIRST,
+  rings: new Uint8Array(RINGS * CART_HOLDS),
+  heads: new Uint8Array(RINGS),
+  sizes: new Uint8Array(RINGS),
+});
+
+/** Ticks a cart takes one way along a route. */
+export const oneWay = (length: number): number => Math.max(1, Math.ceil((length * TICKS) / CART_PACE));
+
+/** Moves things from the front of one ring to the end of another, in order, as many as the other has room for. */
+function pour(r: Route, from: number, to: number): void {
+  while (ringSize(r, from) > 0 && ringSize(r, to) < CART_HOLDS) push(r, to, shift(r, from));
+}
+
+/** The carts of every route on the home's clock this tick: each leaving loads (`depart`), each arriving gives what it may (`arrive`). Given the home. */
+export function moveCarts(home: Yard): void {
+  const { routes, tick } = home;
+  for (let k = 0; k < routes.length; k++) {
+    const r = routes[k];
+    if (!r) continue;
+    const way = oneWay(r.length);
+    const round = 2 * way;
+    for (let c = 0; c < r.carts; c++) {
+      const phase = (((tick - r.since - Math.floor((c * round) / r.carts)) % round) + round) % round;
+      if (phase === 0) depart(home, r, c);
+      else if (phase === way) arrive(r, c);
+    }
+  }
+}
+
+/**
+ * Cart `c` leaves the loading dock: empty, it takes what waits there and goes after the loads aboard
+ * already (`ORDER`); and the dock, with room again, wakes what waited to hand into it, as every taker
+ * with room does (`roomAt`). A cart still carrying a load takes nothing more.
+ */
+function depart(home: Yard, r: Route, c: number): void {
+  if (ringSize(r, 1 + c) > 0 || ringSize(r, WAITING) === 0) return;
+  pour(r, WAITING, 1 + c);
+  push(r, ORDER, c);
+  const y = yardAt(home, r.from);
+  if (y?.wire) roomAt(y, r.load, y.wire.waiting);
+}
+
+/** Cart `c` reaches the cart dock: it gives on all it has room for if its load was taken first of those aboard, else nothing. */
+function arrive(r: Route, c: number): void {
+  if (ringSize(r, ORDER) === 0 || first(r, ORDER) !== c) return;
+  pour(r, 1 + c, ARRIVED);
+  if (ringSize(r, 1 + c) === 0) shift(r, ORDER);
+}
+
+/** Where cart `c` of a route is at a tick: how far along the road from the loading dock, 0 to 1, and whether it is on its way back. */
+export function cartAt(
+  r: Pick<Route, "length" | "since" | "carts">,
+  c: number,
+  tick: number,
+): { along: number; back: boolean } {
+  const way = oneWay(r.length);
+  const round = 2 * way;
+  const phase = (((tick - r.since - Math.floor((c * round) / r.carts)) % round) + round) % round;
+  return phase < way ? { along: phase / way, back: false } : { along: (round - phase) / way, back: true };
+}
+
+/** What the next cart of a route costs, in Coins (the third the first, `CART_FIRST`); none past `CARTS_MOST`. */
+export const cartPrice = (carts: number): number | null =>
+  carts >= CARTS_MOST
+    ? null
+    : Math.round((CART_FIRST * (CART_RISE / 1000) ** Math.max(0, carts - CARTS_FIRST)) / 10) * 10;
+
+/** Whether a dock of a kind stands, as its own tile, on tile `i` of the player's yard of `site`. */
+function docked(home: Yard, site: number | null, i: number, k: number): boolean {
+  const y = yardAt(home, site);
+  return y !== null && y.kind[i] === k && (y.part[i] ?? 0) === 0;
+}
+
+/**
+ * Joins a loading dock (in the yard of `from`, on tile `load`) to a cart dock (in the yard of `to`, on
+ * `drop`) by a route of `length` road tiles, its carts beginning now: refused, saying why, for a dock
+ * not standing there, two ends in one yard, or a dock on a route already. Leaf works the length out
+ * from the plan and calls it (`apps/api/src/country/routes.ts`).
+ */
+export function joinDocks(
+  home: Yard,
+  ends: { readonly from: number | null; readonly load: number; readonly to: number | null; readonly drop: number },
+  length: number,
+): string | null {
+  const { from, load, to, drop } = ends;
+  if (from === to) return "A route joins two of your yards";
+  if (home.routes.length >= ROUTES_EACH * home.outposts.length)
+    return `You may have ${ROUTES_EACH} routes for each outpost you hold`;
+  if (!docked(home, from, load, LOADING)) return "There is no loading dock there";
+  if (!docked(home, to, drop, CARTDOCK)) return "There is no cart dock there";
+  if (home.routes.some((r) => (r.from === from && r.load === load) || (r.to === to && r.drop === drop)))
+    return "That dock has a route already";
+  home.routes = [
+    ...home.routes,
+    routeOf({ from, load, to, drop, length: Math.max(1, Math.round(length)), since: home.tick }),
+  ];
+  home.rev++;
+  return null;
+}
+
+/** Why a route may not have another cart, with `coins` to spend: none of that number, or it has as many as a route may; null if it may. */
+export function cartRefusal(home: Yard, route: number, coins: number): string | null {
+  const r = home.routes[route];
+  if (r === undefined) return "There is no such route";
+  const price = cartPrice(r.carts);
+  if (price === null) return `A route has at most ${CARTS_MOST} carts`;
+  return coins < price ? `Not enough Coins: ${price - coins} short` : null;
+}
+
+/** Gives a route another cart: refused, saying why (`cartRefusal`, the till's whole Coins with the purse's), or the Coins it moved. */
+export function buyCart(
+  home: Yard,
+  route: number,
+  coins: number,
+): { readonly ok: true; readonly coins: CoinChange[] } | { readonly ok: false; readonly why: string } {
+  const why = cartRefusal(home, route, coins + Math.floor(home.till / MILLI));
+  const r = home.routes[route];
+  if (why !== null || r === undefined) return { ok: false, why: why ?? "There is no such route" };
+  const paid = priced(home, cartPrice(r.carts) ?? 0, REASON.cart);
+  r.carts++;
+  home.rev++;
+  return { ok: true, coins: paid };
+}
+
+/** Lets go of every route a dock of which no longer stands (taken up): what it carried is lost. After a command, never in a tick. */
+export function endedRoutes(home: Yard): void {
+  if (home.routes.every((r) => docked(home, r.from, r.load, LOADING) && docked(home, r.to, r.drop, CARTDOCK))) return;
+  home.routes = home.routes.filter(
+    (r) => docked(home, r.from, r.load, LOADING) && docked(home, r.to, r.drop, CARTDOCK),
+  );
+}
+
+/** A record of the player's routes as kept, each with what waits, rides and has arrived, by ring, in order: nothing for none. */
+export function keptRoutes(y: Yard): { routes?: Record<string, unknown>[] } {
+  if (y.routes.length === 0) return {};
+  return {
+    routes: y.routes.map((r) => {
+      const queues: Record<string, string> = {};
+      for (let q = 0; q < RINGS; q++) {
+        const items = Array.from(
+          { length: ringSize(r, q) },
+          (_, k) => r.rings[q * CART_HOLDS + (((r.heads[q] ?? 0) + k) % CART_HOLDS)] ?? 0,
+        );
+        if (items.length > 0) queues[String(q)] = toBase64(Uint8Array.from(items));
+      }
+      const { from, load, to, drop, length, since, carts } = r;
+      return { from, load, to, drop, length, since, carts, queues };
+    }),
+  };
+}
+
+/** A whole number from 0 to `most`, or null. */
+const whole = (v: unknown, most: number): number | null =>
+  typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= most ? v : null;
+/** A yard's site as kept: null for the home, a whole number for an outpost; undefined for anything else. */
+const keptSite = (v: unknown): number | null | undefined => (v === null ? null : (whole(v, 0xffffffff) ?? undefined));
+/** A field of something read off JSON. */
+const field = (v: unknown, k: string): unknown => (typeof v === "object" && v !== null ? Reflect.get(v, k) : undefined);
+
+/** A route as kept, read back holding nothing yet: null for one that is not a route. */
+function routeRead(k: unknown): Route | null {
+  const [from, to] = [keptSite(field(k, "from")), keptSite(field(k, "to"))];
+  const [load, drop, length, since] = ["load", "drop", "length", "since"].map((f) => whole(field(k, f), 1e12));
+  if (from === undefined || to === undefined || load == null || drop == null || length == null || since == null)
+    return null;
+  const r = routeOf({ from, load, to, drop, length, since });
+  r.carts = Math.min(CARTS_MOST, Math.max(CARTS_FIRST, whole(field(k, "carts"), CARTS_MOST) ?? CARTS_FIRST));
+  return r;
+}
+
+/** Puts back what each ring of a route held, in order, as kept: things this Leaf knows, no more than a ring holds; then the order of its loads. */
+function queuesOnto(r: Route, queues: unknown): void {
+  for (let q = 0; q < ORDER; q++) {
+    const text = field(queues, String(q));
+    const items = typeof text === "string" ? (fromBase64(text) ?? new Uint8Array()) : new Uint8Array();
+    for (const n of items.subarray(0, CART_HOLDS)) if (n < ITEM_COUNT) push(r, q, n);
+  }
+  orderOnto(r, field(queues, String(ORDER)));
+}
+
+/**
+ * Puts back the order the carts took their loads in, as kept: each cart once, and only one carrying
+ * a load; then any cart carrying a load the order left out, by its number, so every load is given on.
+ */
+function orderOnto(r: Route, kept: unknown): void {
+  const carts = typeof kept === "string" ? (fromBase64(kept) ?? new Uint8Array()) : new Uint8Array();
+  const placed = new Set<number>();
+  const put = (c: number): void => {
+    if (c >= r.carts || placed.has(c) || ringSize(r, 1 + c) === 0) return;
+    placed.add(c);
+    push(r, ORDER, c);
+  };
+  for (const c of carts) put(c);
+  for (let c = 0; c < r.carts; c++) put(c);
+}
+
+/** Puts back the routes as kept on a home whose yards stand: each of real yards, carts and things; any other let go, and any whose docks no longer stand. */
+export function routesOnto(home: Yard, kept: unknown): void {
+  home.routes = (Array.isArray(kept) ? kept : []).flatMap((k: unknown): Route[] => {
+    const r = routeRead(k);
+    if (r === null) return [];
+    queuesOnto(r, field(k, "queues"));
+    return [r];
+  });
+  endedRoutes(home);
+}
+
+/** Mixes the player's routes into a check: nothing for none. */
+export function mixRoutes(y: Yard, mix: (v: number) => void): void {
+  for (let k = 0; k < y.routes.length; k++) {
+    const r = y.routes[k];
+    if (!r) continue;
+    mix(-6);
+    mix(r.from ?? -1);
+    mix(r.load);
+    mix(r.to ?? -1);
+    mix(r.drop);
+    mix(r.length);
+    mix(r.since);
+    mix(r.carts);
+    for (let q = 0; q < RINGS; q++) {
+      mix(ringSize(r, q));
+      for (let n = 0; n < ringSize(r, q); n++)
+        mix(r.rings[q * CART_HOLDS + (((r.heads[q] ?? 0) + n) % CART_HOLDS)] ?? 0);
+    }
+  }
+}

@@ -52,6 +52,7 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
     F.BLUEPRINT_NAMES,
     F.SITED,
     F.OUTPOSTS,
+    F.ROUTES,
   ],
   cells: [F.VERSION],
   standing: [1],
@@ -454,6 +455,23 @@ function fullV21(): F.Yard {
   return y;
 }
 
+/** A player kept as version 22: version 21's with a route from a loading dock in its first outpost to a cart dock at home, things on the road. */
+function fullV22(): F.Yard {
+  const y = fullV21();
+  const [site] = CASE_SITES;
+  const o = F.yardAt(y, site) ?? y;
+  const [lx, lz] = xyOf(o, 4, 3);
+  const [dx, dz] = xyOf(y, -7, 6);
+  sent(y, { do: "build", kind: "loading", x: lx, y: lz, dir: 0, site });
+  sent(y, { do: "build", kind: "cartdock", x: dx, y: dz, dir: 0 });
+  const joined = F.joinDocks(y, { from: site, load: F.at(o, lx, lz), to: null, drop: F.at(y, dx, dz) }, 120);
+  if (joined !== null) throw new Error(`the version 22 case's route is not joined: ${joined}`);
+  const route = y.routes[0];
+  for (const n of [F.item("plank"), F.item("ore"), F.item("plank")]) if (route) F.push(route, F.WAITING, n);
+  for (let k = 0; k < 80; k++) F.step(y);
+  return y;
+}
+
 // ---------- every part of a piece's bytes ----------
 
 /** A part of a piece's bytes: its bit (`cells.ts`), the kind it is set on, and how it is set. */
@@ -603,6 +621,7 @@ export function cases(seen: Seen): void {
   watch(seen, fullV19(), "full");
   watch(seen, fullV20(), "full");
   watch(seen, fullV21(), "full");
+  watch(seen, fullV22(), "full");
   for (const part of PART_CASES) {
     const { y, read } = partYard(part);
     watch(seen, y, `part-${part.name}`, read);

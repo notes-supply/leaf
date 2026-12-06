@@ -9,7 +9,7 @@ const listed = (v: unknown): v is object => ArrayBuffer.isView(v) || Array.isArr
 
 /**
  * Counts every number read out of a yard's arrays from now on: its tile arrays, side tables,
- * plumbing, land, tallies and orders, and each outpost's own (an outpost reads the player's fields
+ * plumbing, land, tallies, orders and routes, and each outpost's own (an outpost reads the player's fields
  * on its home, which are counted there). The arrays are set in place, each in a counting proxy of
  * itself, so a tick of the yard moves it as ever: for a yard a test made to count, and no other.
  * Gives the count so far.
@@ -31,6 +31,8 @@ export function countReads(y: F.Yard): () => number {
       if (listed(v)) Reflect.set(o, key, new Proxy(v, handler));
     }
   };
+  // The routes are the player's, kept on the home: each one's rings, once.
+  for (const r of y.routes) counting(r);
   const yards = [y, ...y.outposts];
   for (const one of yards) {
     counting(one);

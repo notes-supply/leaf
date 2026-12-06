@@ -55,6 +55,7 @@ describe("taking a home", () => {
     const taken = await settled("alice", "POST", "/v1/game/country/homes", { site: A.n });
     expect(taken.status).toBe(200);
     const body = await jsonOf(taken);
+    // Its rev: kept, then taken, the yard brought to now and kept by the play service in one write (`throughNow`).
     expect(body).toMatchObject({ site: A.n, town: 0, rev: 2 });
     const land = String(body["land"]);
     // The yard stands on the land the record names, which anybody may fetch.
@@ -179,6 +180,8 @@ describe("a claim's mark", () => {
     near.length = 0;
     nearB.length = 0;
     // Alice's yard was played last, so hers stays and Carol's goes, with its claim; then each minute's marks.
+    // Alice's yard the newer: each was written as its home was taken, the play service bringing it to now first.
+    await leaf.query((sql) => sql`UPDATE play_state SET updated_at = ${T0} WHERE player_id = ${carol}`);
     await leaf.query((sql) => sql`UPDATE play_state SET updated_at = ${T0 + MINUTE} WHERE player_id = ${alice}`);
     await leaf.run(mergeInto(alice, carol, minecraftId("00000000-0000-4000-8000-0000000000cc"), T0 + 2 * MINUTE));
     const kept = await leaf.query<{ site: number; player_id: string }>(
@@ -191,12 +194,20 @@ describe("a claim's mark", () => {
   });
 
   it("ends as the claims last kept, however the refreshes before a merge finish", async () => {
-    // Every name is asked of a Mojang that answers only when the test says.
+    // The first name asked of Mojang (alice's, as her home is taken) is answered at once; every later one
+    // only when the test says, so the refresh after carol's take holds both homes' claims, unput.
     const gate = Promise.withResolvers<void>();
+    const held = Promise.withResolvers<void>();
+    let asked = 0;
     const mojang = {
       profile: () =>
         Effect.as(
-          Effect.promise(() => gate.promise),
+          Effect.suspend(() => {
+            asked += 1;
+            if (asked === 1) return Effect.void;
+            held.resolve();
+            return Effect.promise(() => gate.promise);
+          }),
           Option.some({ name: "Someone", skin: undefined }),
         ),
       texture: () => Effect.never,
@@ -210,8 +221,8 @@ describe("a claim's mark", () => {
     // Two homes taken: each refresh of the marks after them waits for Mojang to name their owners.
     expect((await settled("alice", "POST", "/v1/game/country/homes", { site: A.n })).status).toBe(200);
     expect((await settled("carol", "POST", "/v1/game/country/homes", { site: B.n })).status).toBe(200);
-    // The refreshes after them have asked Mojang for their owners' names by now.
-    await Bun.sleep(200);
+    // The refresh after carol's take has read both claims and waits on Mojang for her name.
+    await held.promise;
     await leaf.query(
       (sql) => sql`
         INSERT OR IGNORE INTO standings (player_id, game, score, also, guest, updated_at)
@@ -219,6 +230,8 @@ describe("a claim's mark", () => {
       `,
     );
     // Meanwhile alice merges into carol: alice's yard stays, with its claim; carol's goes, with hers.
+    // Alice's yard the newer: each was written as its home was taken, the play service bringing it to now first.
+    await leaf.query((sql) => sql`UPDATE play_state SET updated_at = ${T0} WHERE player_id = ${carol}`);
     await leaf.query((sql) => sql`UPDATE play_state SET updated_at = ${T0 + MINUTE} WHERE player_id = ${alice}`);
     await leaf.run(mergeInto(alice, carol, minecraftId("00000000-0000-4000-8000-0000000000cc"), T0 + 2 * MINUTE));
     await leaf.query(

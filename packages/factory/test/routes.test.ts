@@ -1,0 +1,309 @@
+/**
+ * Routes and carts (`src/routes.ts`, `docs/COUNTRY.md` 10): what a loading dock takes goes by cart, in
+ * the order it came, to the cart dock at the route's other end; carts go by a timetable, a pure
+ * function of the route and the clock, equal to the state's own after any catching up; the far end
+ * full, no cart free, a dock taken up, a state kept with goods on the road, more carts bought; and an
+ * outpost has no cart stop.
+ */
+import { describe, expect, it } from "bun:test";
+
+import { CASE_LAND } from "../review/cases.ts";
+import * as F from "../src/index.ts";
+import { give, must } from "./yards.ts";
+
+const SITE = 52_001;
+
+/** An outpost's land: one plot of 48 by 36, the depot's place in the middle, resin to its west. */
+function land(): F.Land {
+  const [w, h] = [48, 36];
+  const deposit = new Uint8Array(w * h).fill(F.NONE);
+  for (let y = 16; y < 21; y++) for (let x = 18; x < 20; x++) deposit[y * w + x] = F.item("resin");
+  const plots = [{ id: "yard", name: "The Yard", why: "", price: 0, ring: 0, step: 0 }];
+  const parts = {
+    w,
+    h,
+    deposit,
+    water: new Uint8Array(w * h),
+    trunk: new Uint8Array(w * h),
+    plot: new Uint8Array(w * h),
+    plots,
+    depot: [24, 18] as const,
+  };
+  const text = F.landText(parts);
+  const made = F.landFromRecord(text, new Bun.CryptoHasher("sha256").update(text).digest("hex"));
+  if (!made) throw new Error("no land");
+  return made;
+}
+const LAND = land();
+
+/**
+ * A player past tier 4's commission with an outpost: a resin gatherer handing into a loading dock
+ * there, and at home a cart dock handing onto a belt into a crate, the two joined by a route of
+ * `length` road tiles. Says the player and the docks' tiles.
+ */
+function player(length = 160, intoDepot = false) {
+  const y = F.create({ seed: 3, tier: 5 });
+  const o = F.addOutpost(y, LAND, SITE);
+  must(y, { do: "build", kind: "gatherer", x: 19, y: 18, dir: 0, site: SITE });
+  must(y, { do: "build", kind: "loading", x: 20, y: 18, dir: 0, site: SITE });
+  const [dx, dz] = y.land.depot;
+  // The cart dock hands into a crate, or straight into the depot's west side, which takes all.
+  const [hx, hz] = intoDepot ? [dx - 2, dz] : [dx - 4, dz + 4];
+  must(y, { do: "build", kind: "cartdock", x: hx, y: hz, dir: 0 });
+  if (!intoDepot) must(y, { do: "build", kind: "crate", x: hx + 1, y: hz, dir: 0 });
+  const ends = { from: SITE, load: F.at(o, 20, 18), to: null, drop: F.at(y, hx, hz) };
+  expect(F.joinDocks(y, ends, length)).toBeNull();
+  return { y, o, crate: F.at(y, hx + 1, hz), ends };
+}
+/** Tiles of a yard's owned plots with nothing on or under them, four apart. */
+const free = (y: F.Yard): number[] =>
+  Array.from(y.kind.keys()).filter(
+    (i) =>
+      (i % y.land.w) % 4 === 0 &&
+      Math.floor(i / y.land.w) % 4 === 0 &&
+      y.kind[i] === F.NONE &&
+      y.land.deposit[i] === F.NONE &&
+      y.land.water[i] === 0 &&
+      y.plots.some((p) => p === y.land.plot[i]),
+  );
+const route = (y: F.Yard): F.Route => {
+  const r = y.routes[0];
+  if (!r) throw new Error("no route");
+  return r;
+};
+const run = (y: F.Yard, ticks: number): void => {
+  for (let k = 0; k < ticks; k++) F.step(y);
+};
+
+/** Whether each dock is open to a player: 1 or 0 (-1 for no state). */
+const docks = (z: F.Yard | null | undefined): number[] => [F.LOADING, F.CARTDOCK].map((k) => z?.open.kinds[k] ?? -1);
+
+/** How many things come through a route of 2,400 tiles into the depot in 36,000 ticks, the loading dock full at the start; `awake`: nothing ever waits. */
+const through = (awake: boolean): number => {
+  const { y } = player(2400, true);
+  const r = route(y);
+  while (F.ringSize(r, F.WAITING) < F.CART_HOLDS) F.push(r, F.WAITING, F.item("resin"));
+  for (let k = 0; k < 36_000; k++) {
+    F.step(y);
+    // Nothing ever waits: every piece looks again each tick.
+    if (awake) for (const z of F.yardsOf(y)) z.wire?.waiting.fill(0);
+  }
+  return y.depot[F.item("resin")] ?? 0;
+};
+
+describe("the docks", () => {
+  it("come with a player's first outpost and go with their last: none for a player who holds none, as everyone while the country is shut", () => {
+    const y = F.create({ seed: 3, tier: 8 });
+    expect(docks(y)).toEqual([0, 0]);
+    const [dx, dz] = y.land.depot;
+    expect(give(y, { do: "build", kind: "cartdock", x: dx - 4, y: dz + 4, dir: 0 })).toMatchObject({
+      refused: "cannot_build",
+    });
+    F.addOutpost(y, LAND, SITE);
+    expect(docks(y)).toEqual([1, 1]);
+    expect(docks(F.decode(F.encode(y), new Map([[LAND.id ?? "", LAND]])))).toEqual([1, 1]);
+    F.reopen(y);
+    expect(docks(y)).toEqual([1, 1]);
+    expect(F.giveUpOutpost(y, SITE)).toBeNull();
+    expect(docks(y)).toEqual([0, 0]);
+  });
+
+  it("come and go without taking from what endless research has raised (tier 10's tracks)", () => {
+    const y = F.create({ seed: 3, tier: 8 });
+    y.launches.levels.fill(2);
+    F.reopen(y);
+    const raised = F.TRACKS.map((t) => y.open[t.raises]);
+    F.addOutpost(y, LAND, SITE);
+    expect([docks(y), F.TRACKS.map((t) => y.open[t.raises])]).toEqual([[1, 1], raised]);
+    expect(F.giveUpOutpost(y, SITE)).toBeNull();
+    expect([docks(y), F.TRACKS.map((t) => y.open[t.raises])]).toEqual([[0, 0], raised]);
+  });
+});
+
+describe("a route", () => {
+  it("takes what the loading dock takes, by cart, to the cart dock and on, in the order it came", () => {
+    const { y, crate } = player();
+    const r = route(y);
+    expect([r.carts, F.oneWay(r.length)]).toEqual([F.CARTS_FIRST, 100]);
+    run(y, 3000);
+    expect(F.held(y.holders, F.holderOf(y, crate), F.item("resin"))).toBeGreaterThan(0);
+    // The order kept: three things put on its waiting ring come off the cart dock's in that order.
+    const order = [F.item("plank"), F.item("ore"), F.item("clay")];
+    const fresh = player();
+    const q = route(fresh.y);
+    while (F.ringSize(q, F.WAITING) > 0) F.shift(q, F.WAITING);
+    for (const n of order) F.push(q, F.WAITING, n);
+    // A route of no gatherer's things now: the gatherer taken up.
+    must(fresh.y, { do: "remove", x: 19, y: 18, site: SITE });
+    const seen: number[] = [];
+    for (let k = 0; k < 400 && seen.length < 3; k++) {
+      F.step(fresh.y);
+      const out = fresh.y.holders.stock;
+      const got = order.filter(
+        (n) => (out[F.holderOf(fresh.y, fresh.crate) * F.ITEM_COUNT + n] ?? 0) > 0 && !seen.includes(n),
+      );
+      seen.push(...got);
+    }
+    expect(seen).toEqual(order);
+  });
+
+  it("has its carts where the timetable says, and the same loads however its ticks are cut up and kept", () => {
+    const { y } = player(240);
+    const r = route(y);
+    const way = F.oneWay(r.length);
+    expect(F.cartAt(r, 0, r.since)).toEqual({ along: 0, back: false });
+    expect(F.cartAt(r, 0, r.since + way)).toEqual({ along: 1, back: true });
+    expect(F.cartAt(r, 1, r.since)).toEqual({ along: 1, back: true });
+    const lands = new Map([[LAND.id ?? "", LAND]]);
+    const sliced = F.decode(F.encode(y), lands);
+    if (!sliced) throw new Error("does not read");
+    run(y, 2500);
+    let cut = sliced;
+    for (let k = 0; k < 5; k++) {
+      run(cut, 500);
+      cut = F.decode(F.encode(cut), lands) ?? cut;
+    }
+    expect(F.check(cut)).toBe(F.check(y));
+    expect(F.encode(cut)).toBe(F.encode(y));
+  });
+
+  it("wakes what waits on a full loading dock as a cart takes its load: as much comes through in 36,000 ticks as when nothing ever waits", () => {
+    const [slept, never] = [through(false), through(true)];
+    expect(never).toBeGreaterThan(F.CART_HOLDS);
+    expect(slept).toBe(never);
+  });
+
+  it("keeps the thing its cart dock holds ready while the way ahead is full, kept and read back, and caught up in slices", () => {
+    const { y } = player();
+    const [dx, dz] = y.land.depot;
+    must(y, { do: "remove", x: dx - 3, y: dz + 4 });
+    run(y, 600);
+    const dock = F.holderOf(y, F.at(y, dx - 4, dz + 4));
+    expect(y.holders.out[dock]).toBe(F.item("resin"));
+    const lands = new Map([[LAND.id ?? "", LAND]]);
+    const back = F.decode(F.encode(y), lands);
+    expect(back && F.check(back)).toBe(F.check(y));
+    let cut = back ?? y;
+    run(y, 1000);
+    for (let k = 0; k < 5; k++) {
+      run(cut, 200);
+      cut = F.decode(F.encode(cut), lands) ?? cut;
+    }
+    expect(F.check(cut)).toBe(F.check(y));
+  });
+
+  it("gives things on in the order they were taken: a later cart's load waits while an earlier one is still aboard", () => {
+    const { y } = player();
+    const [dx, dz] = y.land.depot;
+    // Nothing but what the test puts in, and nothing taken from the cart dock: the gatherer and the crate taken up.
+    must(y, { do: "remove", x: 19, y: 18, site: SITE });
+    must(y, { do: "remove", x: dx - 3, y: dz + 4 });
+    const r = route(y);
+    while (F.ringSize(r, F.ARRIVED) < F.CART_HOLDS) F.push(r, F.ARRIVED, F.item("resin"));
+    const sent = (thing: number): void => {
+      while (F.ringSize(r, F.WAITING) < F.CART_HOLDS) F.push(r, F.WAITING, thing);
+      while (F.ringSize(r, F.WAITING) > 0) F.step(y);
+    };
+    // Planks leave on one cart and find the far end full; ore leaves on the next.
+    sent(F.item("plank"));
+    sent(F.item("ore"));
+    // Then the far end takes all that comes: the order it comes in.
+    const seen: number[] = [];
+    for (let k = 0; k < 1200; k++) {
+      F.step(y);
+      while (F.ringSize(r, F.ARRIVED) > 0) {
+        const n = F.shift(r, F.ARRIVED);
+        if (n !== F.item("resin") && seen.at(-1) !== n) seen.push(n);
+      }
+    }
+    expect(seen).toEqual([F.item("plank"), F.item("ore")]);
+  });
+
+  it("moves with its home: the home's dock end moves with the dock, the length is the one given, carts and loads stay", () => {
+    const { y } = player();
+    const r = route(y);
+    while (F.ringSize(r, F.WAITING) < 50) F.push(r, F.WAITING, F.item("plank"));
+    F.buyCart(y, 0, 1e9);
+    // A move is refused without the routes' new lengths, which Leaf works out from the plan.
+    expect(F.placeOn(y, CASE_LAND.land)).toEqual({ refused: "Your cart routes' new lengths are not known" });
+    const placed = F.placeOn(y, CASE_LAND.land, [999]);
+    if ("refused" in placed) throw new Error(placed.refused);
+    const moved = placed.yard;
+    const [after] = moved.routes;
+    expect([after?.from, after?.load, after?.length, after?.carts, after && F.ringSize(after, F.WAITING)]).toEqual([
+      SITE,
+      r.load,
+      999,
+      F.CARTS_FIRST + 1,
+      50,
+    ]);
+    expect(moved.kind[after?.drop ?? -1]).toBe(F.CARTDOCK);
+    const back = F.decode(
+      F.encode(moved),
+      new Map([
+        [LAND.id ?? "", LAND],
+        [CASE_LAND.land.id ?? "", CASE_LAND.land],
+      ]),
+    );
+    expect([back?.routes.length, back && F.check(back)]).toEqual([1, F.check(moved)]);
+  });
+
+  it("with the far end full, keeps its load on board", () => {
+    const { y } = player();
+    // Nothing takes from the cart dock: the crate it handed into taken up.
+    const [dx, dz] = y.land.depot;
+    must(y, { do: "remove", x: dx - 3, y: dz + 4 });
+    run(y, 4000);
+    const r = route(y);
+    expect(F.ringSize(r, F.ARRIVED)).toBe(F.CART_HOLDS);
+    expect(Array.from({ length: r.carts }, (_, c) => F.ringSize(r, 1 + c)).every((n) => n > 0)).toBe(true);
+  });
+
+  it("with no cart free, has the loading dock hold a cartload and take no more, its belt backing up", () => {
+    const { y, o } = player();
+    const r = route(y);
+    // Just after a cart has left (one leaves every half round trip with two carts).
+    while ((y.tick - r.since) % F.oneWay(r.length) !== 1) F.step(y);
+    while (F.ringSize(r, F.WAITING) < F.CART_HOLDS) F.push(r, F.WAITING, F.item("resin"));
+    run(y, 40);
+    const gatherer = F.holderOf(o, F.at(o, 19, 18));
+    expect([F.ringSize(r, F.WAITING), o.holders.out[gatherer]]).toEqual([F.CART_HOLDS, F.item("resin")]);
+  });
+
+  it("ends when a dock is taken up, what it carried lost", () => {
+    const { y } = player();
+    run(y, 300);
+    must(y, { do: "remove", x: 20, y: 18, site: SITE });
+    expect(y.routes).toEqual([]);
+  });
+
+  it("buys more carts, each dearer, to the most a route has", () => {
+    const { y } = player();
+    expect(F.cartRefusal(y, 0, 0)).toBe(`Not enough Coins: ${F.cartPrice(2)} short`);
+    const bought = F.buyCart(y, 0, 1e9);
+    if (!bought.ok) throw new Error(bought.why);
+    expect([route(y).carts, bought.coins.at(-1)?.amount]).toEqual([3, -(F.cartPrice(2) ?? 0)]);
+    expect((F.cartPrice(3) ?? 0) > (F.cartPrice(2) ?? 0)).toBe(true);
+    route(y).carts = F.CARTS_MOST;
+    expect(F.cartRefusal(y, 0, 1e9)).toBe(`A route has at most ${F.CARTS_MOST} carts`);
+  });
+
+  it("is one of at most four for each outpost", () => {
+    const { y, o } = player();
+    const [mine, theirs] = [free(y), free(o)];
+    for (let r = 1; r <= F.ROUTES_EACH; r++) {
+      const [load, drop] = [theirs[r] ?? 0, mine[r] ?? 0];
+      must(y, { do: "build", kind: "loading", x: load % o.land.w, y: Math.floor(load / o.land.w), dir: 0, site: SITE });
+      must(y, { do: "build", kind: "cartdock", x: drop % y.land.w, y: Math.floor(drop / y.land.w), dir: 0 });
+      const why = F.joinDocks(y, { from: SITE, load, to: null, drop }, 100);
+      expect(why).toBe(r < F.ROUTES_EACH ? null : "You may have 4 routes for each outpost you hold");
+    }
+    expect(y.routes.length).toBe(F.ROUTES_EACH);
+  });
+
+  it("is not a cart stop: an outpost has no depot for one to send to", () => {
+    const { y } = player();
+    const did = give(y, { do: "build", kind: "stop", x: 22, y: 22, dir: 0, site: SITE });
+    expect("refused" in did && did.why).toBe("An outpost has no depot for a cart stop to send to");
+  });
+});
