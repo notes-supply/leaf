@@ -1,0 +1,18 @@
+{
+  "name": "@sequoia-leaf/country",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "bun test",
+    "pins": "bun test --timeout=600000 ./test/*.pins.ts"
+  },
+  "dependencies": {
+    "@sequoia-leaf/land": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5"
+  }
+}

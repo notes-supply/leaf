@@ -29,6 +29,7 @@ describe("settings", () => {
       metrics: { hostname: "0.0.0.0", port: 9095 },
       databasePath: "data/leaf.db",
       backupDirectory: "data/backups",
+      plansDirectory: "data/plans",
       backendUrl: "https://api.seqwawa.com",
       backendToken: undefined,
       sierraUrl: undefined,

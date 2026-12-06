@@ -50,3 +50,4 @@ export * from "./vehicles.ts";
 export * from "./walk.ts";
 export * from "./waters-bytes.ts";
 export type { RiverPoints, WatersSent } from "./waters.ts";
+export { SECOND_REACH, WIDE, type WideKind } from "./wide.ts";

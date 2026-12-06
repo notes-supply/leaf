@@ -9,6 +9,8 @@ import { Identities } from "./auth/session.ts";
 import { SignIns } from "./auth/sign-ins.ts";
 import { Camps } from "./camps/store.ts";
 import { AppConfig } from "./config.ts";
+import { countryPlanOf } from "./country/plan.ts";
+import { PlanRoute } from "./country/route.ts";
 import { Database } from "./db.ts";
 import { Interactions } from "./discord/interactions.ts";
 import { LeafRole } from "./discord/roles.ts";
@@ -49,7 +51,9 @@ import { Tallies } from "./tally/store.ts";
  */
 export const Routes = Layer.mergeAll(
   // Each answered request is counted, and 5xx and slow ones logged; the live connection counts its own.
-  Layer.mergeAll(ApiRoutes, Pages, NotFound, SignInRoutes, ActivityRoutes).pipe(Layer.provide(Observed.layer)),
+  Layer.mergeAll(ApiRoutes, Pages, PlanRoute, NotFound, SignInRoutes, ActivityRoutes).pipe(
+    Layer.provide(Observed.layer),
+  ),
   LiveRoute,
   SafetyHeaders,
 ).pipe(Layer.provide(Identities.layer));
@@ -157,6 +161,8 @@ export const Services = Layer.mergeAll(
   Layer.provideMerge(Watchers.layer),
   Layer.provideMerge(LivePlayers.layer),
   Layer.provideMerge(CountryRoom.layer),
+  // The country's plan, kept and served while the country is open.
+  Layer.provideMerge(countryPlanOf()),
   Layer.provideMerge(Stores),
   Layer.provideMerge(Database),
   Layer.provide(Mojang.layer),

@@ -1,15 +1,20 @@
 name: Land
 
 # The land's pins (packages/land, `bun run pins`): the test region's plan baked, then every test that
-# reads it. A workflow of its own, started only when the land's code changes or Leaf's hashes and
-# noise it is made of (packages/core/src/plane.ts) do, so CI's one job keeps its cap. The parts it
-# bakes are kept between runs under the code's mark (`codeMark`, packages/land/src/cache.ts), which
-# is what a kept part's name is made of: while that is unchanged, a run bakes nothing.
+# reads it; then the country's (packages/country: its seed's base) and the Works page's region opened
+# from fetched parts (apps/works/test/country.pins.ts). A workflow of its own, started only when that
+# code changes or Leaf's hashes and noise the land is made of (packages/core/src/plane.ts) do, so
+# CI's one job keeps its cap. The parts it bakes are kept between runs under the code's mark
+# (`codeMark`, packages/land/src/cache.ts), which is what a kept part's name is made of, and this
+# file, which says what is baked: while both are unchanged, a run bakes nothing.
 on:
   pull_request:
     paths:
       - packages/land/**
+      - packages/country/**
       - packages/core/src/plane.ts
+      - apps/works/src/country.ts
+      - apps/works/test/country.pins.ts
       - .github/workflows/land.yml
 
 permissions:
@@ -43,7 +48,15 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/plans
-          key: land-plans-${{ steps.mark.outputs.code }}
-      - name: Pins
+          key: land-plans-${{ steps.mark.outputs.code }}-${{ hashFiles('.github/workflows/land.yml') }}
+      - name: The land's pins
         working-directory: packages/land
+        run: bun run pins
+      - name: The country's pins
+        if: ${{ !cancelled() }}
+        working-directory: packages/country
+        run: bun run pins
+      - name: The Works page's region
+        if: ${{ !cancelled() }}
+        working-directory: apps/works
         run: bun run pins

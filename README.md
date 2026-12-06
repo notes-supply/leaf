@@ -47,25 +47,26 @@ only, and checks only what the pull request changes.
 
 The server is configured with environment variables:
 
-| Variable                      | Default                    | What it is                                              |
-| ----------------------------- | -------------------------- | ------------------------------------------------------- |
-| `PORT`                        | `3000`                     | The port to listen on.                                  |
-| `DATABASE_PATH`               | `data/leaf.db`             | The SQLite file. It is created when missing.            |
-| `BACKUP_DIR`                  | `backups` beside the file  | Where snapshots of the database are written.            |
-| `BACKEND_URL`                 | `https://api.seqwawa.com`  | sequoia-backend, for the credit feed and session check. |
-| `BACKEND_INTERNAL_TOKEN`      | none                       | sequoia-backend's `APP_INTERNAL_API_TOKEN`.             |
-| `SIERRA_URL`                  | none                       | Sierra's internal API, for the awards feed.             |
-| `LEAF_RATES_WEBHOOK_URL`      | none                       | A Discord webhook where Leaf keeps its rate card.       |
-| `BACKUP_S3_ENDPOINT`          | none                       | The S3 endpoint snapshots are copied to.                |
-| `BACKUP_S3_BUCKET`            | none                       | The bucket there.                                       |
-| `BACKUP_S3_ACCESS_KEY_ID`     | none                       | A key that may write to that bucket.                    |
-| `BACKUP_S3_SECRET_ACCESS_KEY` | none                       | Its secret.                                             |
-| `PUBLIC_ORIGIN`               | `https://leaf.seqwawa.com` | The origin Leaf's own pages are served from.            |
-| `PUBLIC_DIR`                  | none                       | The built game pages to serve under `/play`.            |
-| `GAME_SIGN_IN_URL`            | see below                  | Where the game sends a member to sign in.               |
-| `GAME_LEAF_SPENDING`          | `false`                    | Whether a game's command may spend Leaf.                |
-| `LIVE_MOST_PLAYERS`           | `2000`                     | The most players Live holds at once (read at start).    |
-| `COUNTRY_OPEN`                | `false`                    | Whether the country's live room takes anybody (start).  |
+| Variable                      | Default                    | What it is                                               |
+| ----------------------------- | -------------------------- | -------------------------------------------------------- |
+| `PORT`                        | `3000`                     | The port to listen on.                                   |
+| `DATABASE_PATH`               | `data/leaf.db`             | The SQLite file. It is created when missing.             |
+| `BACKUP_DIR`                  | `backups` beside the file  | Where snapshots of the database are written.             |
+| `BACKEND_URL`                 | `https://api.seqwawa.com`  | sequoia-backend, for the credit feed and session check.  |
+| `BACKEND_INTERNAL_TOKEN`      | none                       | sequoia-backend's `APP_INTERNAL_API_TOKEN`.              |
+| `SIERRA_URL`                  | none                       | Sierra's internal API, for the awards feed.              |
+| `LEAF_RATES_WEBHOOK_URL`      | none                       | A Discord webhook where Leaf keeps its rate card.        |
+| `BACKUP_S3_ENDPOINT`          | none                       | The S3 endpoint snapshots are copied to.                 |
+| `BACKUP_S3_BUCKET`            | none                       | The bucket there.                                        |
+| `BACKUP_S3_ACCESS_KEY_ID`     | none                       | A key that may write to that bucket.                     |
+| `BACKUP_S3_SECRET_ACCESS_KEY` | none                       | Its secret.                                              |
+| `PUBLIC_ORIGIN`               | `https://leaf.seqwawa.com` | The origin Leaf's own pages are served from.             |
+| `PUBLIC_DIR`                  | none                       | The built game pages to serve under `/play`.             |
+| `GAME_SIGN_IN_URL`            | see below                  | Where the game sends a member to sign in.                |
+| `GAME_LEAF_SPENDING`          | `false`                    | Whether a game's command may spend Leaf.                 |
+| `LIVE_MOST_PLAYERS`           | `2000`                     | The most players Live holds at once (read at start).     |
+| `COUNTRY_OPEN`                | `false`                    | Whether the country is open: its room, its plan (start). |
+| `PLANS_DIR`                   | `plans` beside the file    | Where the country's plan is kept while it is open.       |
 
 Without `BACKEND_INTERNAL_TOKEN` the server answers requests but does not read
 the credit feed, which is what local development wants. Without `SIERRA_URL` it
@@ -92,7 +93,8 @@ and lets a game's command take Leaf (see the play service).
 | `packages/factory`    | The Works' rules on flat data, no screen in them; Leaf and the page use them. |
 | `packages/town`       | The town's and the camp's rules and catalogue, and the town's map, as data.   |
 | `packages/pulls`      | The pulls' rules: prizes, banners, odds and Seeds.                            |
-| `packages/land`       | The country's seeded land and plan, from Outworks. Nothing uses it yet.       |
+| `packages/land`       | The country's seeded land and plan, from Outworks.                            |
+| `packages/country`    | What joins the land to the Works: the seed, its plan's parts by name.         |
 | `apps/api`            | The server, on Effect: the HTTP API, database and feed syncs.                 |
 | `apps/api/migrations` | The database schema, as Effect migrations applied in order at start.          |
 | `apps/town`           | Guild Town, the browser game's home screen.                                   |
@@ -1559,6 +1561,28 @@ two a file gets is decided by its path alone, never by the query.
 The `Dockerfile` builds the three apps with `bun build index.html --minify`,
 each into `/app/public/<app>`, in a stage of its own, and the image sets
 `PUBLIC_DIR=/app/public`.
+
+### The country's plan
+
+While `COUNTRY_OPEN` is `true`, Leaf keeps the 301 parts of the country's plan
+(`packages/country`: the waters, the base, two far maps, 41 towns and 256
+stretches of seed 14) as files in `PLANS_DIR`, `/data/plans` in the image
+(`apps/api/src/country`). At start it looks which are there and works the rest
+out one at a time on a worker thread of its own, started only when a part is
+missing and let go once none is: the waters, the base, the maps and the capital
+first, then outward from the capital. Nothing of the plan is worked out on the
+thread that serves. A first start works the whole plan out in about 15 minutes
+of one processor; a part is named by the land's code too, so a release that
+changes `packages/land/src` or `packages/core/src/plane.ts` works it all out
+again.
+
+`GET /plan/<mark>/<seed>/<part>` (no sign-in) answers a kept part's bytes,
+`application/octet-stream`, `Cache-Control: public, max-age=31536000,
+immutable`, not compressed (no file of Leaf's is). A part not kept yet is put
+at the front of the line and answered `202` with `Retry-After` (1 to 30
+seconds) and `{"code": "plan_part_coming"}`, kept by nobody; the Works' page
+asks again then (`apps/works/src/country.ts`). Another mark, seed or part is
+`404`. While the country is shut there is no folder, no thread and no route.
 
 ### Trying the game on this machine
 

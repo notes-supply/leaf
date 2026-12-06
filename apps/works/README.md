@@ -35,6 +35,7 @@ bun test                         # the screen's own questions, the yard on a sta
 | the graphics card, the ground on it         | `@sequoia-leaf/kit/painter.ts` (boxes, the atlas, sheets, layers), `floor.ts`      |
 | a ground the floor paints, the country      | `ground-source.ts` (below), `art/ground.ts` (a yard alone's), `origin.ts`          |
 | the far steps and the map                   | `plan.ts`, `far.ts`, `zoom.ts`, `camera.ts`                                        |
+| the country's land: its plan from Leaf      | `country.ts` (`openCountry`, `CountryRegion`): nothing uses it yet                 |
 | the interface hidden (H), the belt arrows   | `bare.ts`, `arrows.ts`, `ui/view-tab.ts` (the settings menu's View tab)            |
 | cards                                       | `ui/card.ts`, `ui/refs.ts`, `ui/prints.ts` (what a card prints), `ui/cards.ts`     |
 | a goal anywhere, the tier's screen          | `ui/goal.ts`, `ui/standing.ts`, `ui/tier.ts`, `ui/research.ts`                     |
@@ -133,6 +134,29 @@ negative places or far past the land.
 
 The country's nearest views fit half the window each way (`furthestNear`, `zoom.ts`), so painting
 ahead has room; a yard alone keeps every zoom step it has.
+
+## The country's land
+
+`country.ts` gives the page the country's region (`docs/COUNTRY.md`, section 11) from the parts of the
+plan Leaf keeps (`GET /plan/<mark>/<seed>/<part>`, `packages/country`). Nothing uses it yet; the
+country's ground source (above) starts from it:
+
+- `await openCountry(leafNet(scope))` fetches the waters and the base and opens the region on them:
+  the land of seed 14 with its towns, roads and squares laid. Null where Leaf has neither (the
+  country shut: `404`). Nothing of the plan is worked out on the page.
+- `country.want(box)` asks for the land over a box of tiles (the view and a margin): each town whose
+  sites may reach it and, for a box no wider than two stretches, each stretch it touches or whose sites may reach into it, each
+  fetched once. It says whether all of it is there already.
+- `country.work(ms)` takes what came into the plan a few steps at a time: call it every frame. Each
+  part taken in tells `country.came(fn)` the box of land it changed (a town's lanes are laid on the
+  land), to paint again.
+- `country.region.land` gives the ground (`chunk`, `more`, `natural`); `country.region.layout` the
+  towns, roads and sites (`sitesIn`, `siteAt`, `outline`).
+
+A part Leaf has not kept yet is answered `202` with `Retry-After`; `fetchPart` asks again then, and
+after five seconds when nothing answers. `test/country.test.ts` holds that on a stand-in Leaf;
+`test/country.pins.ts` (`bun run pins`) that a region opened from fetched parts has the ground and
+sites of one worked out whole in Bun.
 
 ## Looking at it from outside
 

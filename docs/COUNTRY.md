@@ -83,9 +83,9 @@ Each is settled. The reason is given so a later change can be weighed against it
    not edit the generator. Outworks' own repository is never changed.
 10. **The early game does not change.** Every home has the homestead at its heart, so tiers 0 to 3
     are today's tiers 0 to 3, plot for plot.
-11. **Nothing is taken from a yard.** A yard keeps the guild land out to the last ring it has
-    reached (a plot owned, cleared or being cleared there), bought and unbought, at today's prices.
-    Past that ring its land is the country's.
+11. **Nothing is taken from a yard.** A yard keeps every plot it owns, has cleared or is clearing,
+    and round them the guild land out to the last ring it has reached, bought and unbought, at
+    today's prices, as far as its site holds it. Past that its land is the country's.
 12. **Owners place their own yards.** A yard is placed the first time its owner opens the Works
     after launch. Until then it runs on the guild land exactly as now. Nobody is moved while away.
 
@@ -129,17 +129,28 @@ the factory half of `game.ts` and `messages.ts`).
   waters and the ground round its capital, in Bun, headless Chromium and headless Firefox, and
   fails where they differ. It is run by hand, not in CI. The plan's pins run in CI in a job of their
   own whenever the land's code changes.
-- **The plan.** Towns, roads, lanes, every site's outline and the two far maps are baked into parts
-  when the image is built, and served as files that never change (`/play/plan/<mark>/<part>`). The
-  waters are a part too, so the page needs no worker. Baking everything is about 15 processor
-  minutes; the build keeps the parts while the land's code is unchanged.
+- **The plan.** Towns, roads, lanes, every site's outline, the two far maps and the waters are the
+  plan's parts: 301 for the country's seed (`packages/country`). They are not baked into the image:
+  a whole plan is about 15 processor minutes, and the image is built on the machine that runs
+  production. Leaf works them out itself, one at a time on a thread of its own, and keeps them
+  beside its database (section 8); the page fetches them from Leaf as files that never change
+  (`/plan/<mark>/<seed>/<part>`) and works out nothing Leaf has. The waters are a part, so the page
+  needs no worker.
 - **Ground.** The land's own grounds stay Outworks' eleven (grass, trees, clay, stone, water,
   shallow water, sand, road, marsh, bare rock, rock face). The Works' deposits are not in the seed:
   section 6 lays them on each site.
-- **The seed** is chosen once before launch from a survey of candidates: the capital beside a
-  river, a coast within a trap's ride, and in the capital at least 150 home sites that hold the
-  guild land out to its third ring (112 by 84 tiles) and 30 that hold all of it (144 by 108). The
-  survey draws each candidate's far map.
+- **The seed** is 14 (`COUNTRY_SEED`), chosen from a survey of seeds 1 to 16 (`bun run survey` in
+  `packages/land`, which draws each seed's far map). It asked for the capital beside a river, and in
+  the capital at least 150 home sites that hold the guild land out to its third ring (112 by 84
+  tiles) and 30 that hold all of it (144 by 108), each with the stamp 4 tiles clear of the outline
+  (section 6). No seed has 30 for 144 by 108: 0 to 6, and 25 at most with no clearance at all, since
+  a home site is 12,000 to 28,000 tiles and 152 by 116 is 17,632. For 112 by 84 the seeds have 127
+  to 160. Of the three with a river beside the capital (14, 15 and 2), seed 14 has the river nearest
+  (89 tiles from the square), the most sites for the second ring (396 of 425) and 143 for the third;
+  1 holds the fourth, and 30 across all its 41 towns, so a yard that has reached the fourth ring
+  keeps what it has reached and as much of the rest as its site holds (section 6). The sea is
+  18,000 to 21,500 tiles from the capital on every seed, so a coast within a trap's ride is not a
+  test.
 - **Limits.** Files copied over 500 lines are split along their own seams; the pins prove nothing
   moved. A copied function over Leaf's limits is listed in a lint override for this package, not
   rewritten.
@@ -171,13 +182,19 @@ How a home's land is made:
 
 1. **The box** is the site's box in the plan. Ground comes from the seed. Water in the box outside
    the outline stays water, so a waterwheel may stand on a bank.
-2. **The stamp** is the guild land out to a ring, laid whole inside the outline at the place
-   nearest the site's gate that keeps 4 tiles clear of the outline. For a new yard, and for a yard
-   that owns nothing past the first ring, it is the homestead (48 by 36 tiles). A yard keeps the
-   guild land out to the last ring in which it owns a plot, has cleared one or is clearing one: 80
-   by 60 tiles with the second ring, 112 by 84 with the third, 144 by 108 with the fourth. It is
-   offered only sites that hold its stamp. The stamp's ground replaces the seed's. The stamp's
-   plots keep their names, prices, clearings and the steps that open them.
+2. **The stamp** is the guild land out to a ring, laid inside the outline. For a new yard, and for
+   a yard that owns nothing past the first ring, it is the homestead (48 by 36 tiles), which every
+   home site holds. A yard that has reached further (a plot owned, cleared or being cleared there)
+   has the guild land out to that ring: 80 by 60 tiles with the second, 112 by 84 with the third,
+   144 by 108 with the fourth. The plots the yard has reached must lie whole inside the outline, 4
+   tiles clear of it. An unbought plot of the stamp that does not is left out, and its tiles are
+   the country's. Of the places where that holds, the stamp is laid where the most of its plots
+   stay, and of those nearest the site's gate. A yard is offered every free home site where it
+   holds; a yard that fewer than twenty home sites of the open towns hold is offered the capital's
+   second-kind sites as well, and its home is then one of those. (On the seed, of the capital's
+   425 home sites 396 hold 80 by 60 whole and 143 hold 112 by 84; 1 holds 144 by 108.) The
+   stamp's ground replaces the seed's. The stamp's plots keep their names, prices, clearings and
+   the steps that open them.
 3. **Natural plots.** The outline's remaining tiles are divided into plots of about 400 tiles,
    none under 120, at most 250 plots on a land. Each grows outward from its own start tile over
    neighbouring tiles; crossing a change of ground costs more, so borders run along wood edges and
@@ -311,11 +328,32 @@ section, "The country", says it exactly).
 spread over 4,000 by 4,000 tiles cost no more than 60% of one core and 8 KB a second sent to each;
 400 on one square of 60 by 60 tiles cost no more than 50% of one core and 40 KB a second each.
 
-**Plan parts** are static files in the image, served with the pages and cached for good.
+**Plan parts** (`apps/api/src/country`). While the switch is on, Leaf keeps the seed's plan in the
+folder `plans` beside the database (`PLANS_DIR`), each part named as `packages/land`'s cache names
+it: the versions, the plan's mark, the code's mark, the seed and the part. At start it looks which
+are there and works the rest out one at a time on one worker thread of its own: the waters, the
+base, the two far maps, the capital, the stretches the capital's sites, lanes and roads out touch,
+the other towns, then the other stretches, each nearest the capital first. The thread is started
+only when a part is missing and let go once none is; nothing of the plan is worked out on the thread
+that serves. A part is named by the land's code too, so a release that changes `packages/land/src`
+or `packages/core/src/plane.ts` works the whole plan out again.
+
+`GET /plan/<mark>/<seed>/<part>`, with no sign-in (a part holds nothing of any player), answers a
+kept part's bytes, cached for good (`immutable`, a year), not compressed, as none of Leaf's files
+is. A part not kept yet goes to the front of the line and is answered `202` with `Retry-After`
+(1 to 30 seconds, from how long its kind takes), so no request is held while a part is worked out;
+the page asks again then. A mark, seed or part not this Leaf's is `404`.
+
+Measured on a machine of 32 threads under a load of about 18: a first start keeps all 301 parts
+(23 MB) in 11 minutes, of which the towns take 5.7 and the stretches 4.6; a second start works out
+nothing and starts no thread. Under 400 people walking the country (the load tool, four
+processors), ticks were as late with the thread working as without (p95 1.1 to 1.3 ms with, 1.1 to
+1.4 ms without, two runs each). Leaf's memory peaked at 825 MB while the thread worked, against
+185 MB with the country shut; the thread's own JavaScript heap stayed under 160 MB.
 
 **The switch.** `COUNTRY_OPEN`, false in production until launch day. While it is false there is no
-way out of Guild Town, no site can be taken, the page shows a yard alone as today, and no state is
-written at version 19.
+way out of Guild Town, no site can be taken, the page shows a yard alone as today, no state is
+written at version 19, and there is no plan folder, no plan thread and no `/plan` route.
 
 ## 9. Proof that progress is exact
 
@@ -416,26 +454,26 @@ the square stands Guild Town's gatehouse; walking in closes the frame.
 Everything merges to `main` behind `COUNTRY_OPEN`. Each task is one pull request with its tests.
 A preview Leaf on the tailnet runs with the switch on and a copy of production's yards.
 
-| #   | Task                                                                                   | Needs   |
-| --- | -------------------------------------------------------------------------------------- | ------- |
-| A1  | `packages/land`: the copy, its pins, the bake, the parts in the image, the seed survey |         |
-| A2  | The country room in Live, the kit's client for it, the load tool                       |         |
-| B1  | The two checks of section 9 as tools                                                   |         |
-| B2  | Rules 7.1 to 7.3: plots as tile sets, smog by area, the board's table                  | B1      |
-| B3  | Rules 7.4 to 7.6 and `works_lands`: a yard on its own land, version 19                 | B2      |
-| C1  | `packages/country`: `siteLand` for homes, the sheet of sites                           | A1, B2  |
-| C2  | Placing a yard (7.7), claims, taking a home, the switch                                | B3, C1  |
-| D1a | The page: the floor as a window over a ground source, the origin                       |         |
-| D1  | The page: the country's ground source, the camera in the country                       | A1, D1a |
-| D1b | The page: plots drawn by their tiles                                                   | B2, D1a |
-| D1c | The page: the country's ground art                                                     | A1, D1a |
-| D2  | The page: people, the trap, walking the country                                        | A2, D1  |
-| D3  | The page: the far map, the chooser, first time                                         | C2, D1  |
-| D4  | The page: one yard runs, stills, the watch, neighbours                                 | D2, C2  |
-| D5  | Guild Town's gate and the square                                                       | D2      |
-| E1  | Outposts, estates and carts: rules                                                     | C2      |
-| E2  | Outposts, estates and carts: the page                                                  | E1, D4  |
-| F1  | The preview, the launch steps, the News note                                           | all     |
+| #   | Task                                                                   | Needs   |
+| --- | ---------------------------------------------------------------------- | ------- |
+| A1  | `packages/land`: the copy, its pins, the bake, the seed survey         |         |
+| A2  | The country room in Live, the kit's client for it, the load tool       |         |
+| B1  | The two checks of section 9 as tools                                   |         |
+| B2  | Rules 7.1 to 7.3: plots as tile sets, smog by area, the board's table  | B1      |
+| B3  | Rules 7.4 to 7.6 and `works_lands`: a yard on its own land, version 19 | B2      |
+| C1  | `packages/country`: `siteLand` for homes, the sheet of sites           | A1, B2  |
+| C2  | Placing a yard (7.7), claims, taking a home, the switch                | B3, C1  |
+| D1a | The page: the floor as a window over a ground source, the origin       |         |
+| D1  | The page: the country's ground source, the camera in the country       | A1, D1a |
+| D1b | The page: plots drawn by their tiles                                   | B2, D1a |
+| D1c | The page: the country's ground art                                     | A1, D1a |
+| D2  | The page: people, the trap, walking the country                        | A2, D1  |
+| D3  | The page: the far map, the chooser, first time                         | C2, D1  |
+| D4  | The page: one yard runs, stills, the watch, neighbours                 | D2, C2  |
+| D5  | Guild Town's gate and the square                                       | D2      |
+| E1  | Outposts, estates and carts: rules                                     | C2      |
+| E2  | Outposts, estates and carts: the page                                  | E1, D4  |
+| F1  | The preview, the launch steps, the News note                           | all     |
 
 Launch day: back up, turn the switch, post the note. Towns that grow when fed, teams on one yard
 and more vehicles follow as their own updates.
