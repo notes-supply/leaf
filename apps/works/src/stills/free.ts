@@ -50,10 +50,13 @@ export function listOf(body: unknown): Map<number, Listed> | null {
   return list;
 }
 
+/** What a free site's land came to: its land and the records taken for it, or Leaf still working its town's sites out, to be asked again in so many milliseconds. */
+export type FreeLand = { readonly land: Land; readonly ids: readonly string[] } | { readonly comingIn: number };
+
 /** Where a free site's land comes from. */
 export interface FreeSource {
-  /** A free site's natural land and the records taken for it; null where Leaf has none yet, the site is taken, or it did not come (nothing kept then). */
-  landOf(site: Parcel): Promise<{ readonly land: Land; readonly ids: readonly string[] } | null>;
+  /** A free site's natural land and the records taken for it, or when to ask again while Leaf works it out; null where Leaf has none yet, the site is taken, or it did not come (nothing kept then). */
+  landOf(site: Parcel): Promise<FreeLand | null>;
   /** Records taken for a free site, given back as it is let go. */
   give(ids: readonly string[]): void;
 }
@@ -77,21 +80,29 @@ const comingIn = (body: unknown): number => {
  * while held.
  */
 export function fromLeaf(net: FreeNet, clock: () => number): FreeSource {
-  const towns = new Map<number, { next: number; list: Promise<Map<number, Listed> | null> }>();
-  const listed = (town: number): Promise<Map<number, Listed> | null> => {
+  /** Each town's list as last asked, and when it may be asked again; `coming` while Leaf works it out. */
+  const towns = new Map<number, { next: number; coming: boolean; list: Promise<Map<number, Listed> | null> }>();
+  const listed = (town: number) => {
     const had = towns.get(town);
-    if (had && clock() < had.next) return had.list;
-    const asked = { next: clock() + LIST_EVERY, list: Promise.resolve<Map<number, Listed> | null>(null) };
+    if (had && clock() < had.next) return had;
+    const asked = {
+      next: clock() + LIST_EVERY,
+      coming: false,
+      list: Promise.resolve<Map<number, Listed> | null>(null),
+    };
     asked.list = net.ask(townLandsPath(town)).then((a) => {
-      if (a.status === 202) asked.next = clock() + comingIn(a.body) * 1000;
+      if (a.status === 202) Object.assign(asked, { next: clock() + comingIn(a.body) * 1000, coming: true });
       return a.status === 200 ? listOf(a.body) : null;
     });
     towns.set(town, asked);
-    return asked.list;
+    return asked;
   };
   return {
     landOf: async (p) => {
-      const site = (await listed(p.town))?.get(p.n);
+      const town = listed(p.town);
+      const site = (await town.list)?.get(p.n);
+      // "Coming, ask again in so many seconds" is its own answer: the site is asked for again then.
+      if (town.coming) return { comingIn: Math.max(0, town.next - clock()) };
       if (site === undefined || site.taken || site.land === null) return null;
       const land = await net.take(site.land);
       if (land === null) net.give([site.land]);
@@ -114,7 +125,7 @@ export class FreeLands {
   readonly #held = new Map<number, Free>();
   /** Sites whose land is on its way, each by its asking: an answer whose asking has gone is given back. */
   readonly #asking = new Map<number, object>();
-  /** Sites Leaf had no land for, by when: not asked again within `LIST_EVERY`. */
+  /** Sites Leaf had no land for, each by when it may be asked again: `LIST_EVERY` on, or when Leaf said while it works them out. */
   readonly #none = new Map<number, number>();
 
   constructor(source: FreeSource) {
@@ -123,7 +134,7 @@ export class FreeLands {
 
   /** A frame at `now`: the nearest `FREE_HELD` free sites in reach (`sites`, nearest first) are wanted, each one's land asked for once; past the bound the least recently wanted let go. */
   want(sites: readonly Parcel[], now: number): void {
-    for (const [n, at] of this.#none) if (now - at >= LIST_EVERY) this.#none.delete(n);
+    for (const [n, again] of this.#none) if (now >= again) this.#none.delete(n);
     for (const p of sites.slice(0, FREE_HELD)) {
       const had = this.#held.get(p.n);
       if (had) had.usedAt = now;
@@ -168,12 +179,12 @@ export class FreeLands {
     this.#asking.set(p.n, asking);
     const got = await this.#source.landOf(p);
     if (this.#asking.get(p.n) !== asking) {
-      if (got) this.#source.give(got.ids);
+      if (got !== null && "ids" in got) this.#source.give(got.ids);
       return;
     }
     this.#asking.delete(p.n);
-    if (got === null) {
-      this.#none.set(p.n, now);
+    if (got === null || "comingIn" in got) {
+      this.#none.set(p.n, now + (got?.comingIn ?? LIST_EVERY));
       return;
     }
     this.#held.set(p.n, {
