@@ -155,7 +155,7 @@ const takeable = (cx: Keeping, player: PlayerId, site: number) => (kept: Read) =
 
 /** A take tried once through `throughNow`: refused, coming, the player's own outpost already (taken, nothing moved), or kept. */
 const takeOnce = (cx: Keeping, playing: Playing, site: number) =>
-  throughNow(cx.deps, playing, takeable(cx, playing.playerId, site), takeNow(cx, playing, site));
+  throughNow(cx.deps, playing, "outpost", takeable(cx, playing.playerId, site), takeNow(cx, playing, site));
 
 /** A take on the yard brought to now: checked again, its land made, kept with its claim and the Coins. */
 const takeNow = (cx: Keeping, playing: Playing, site: number) => (now: Now) =>
@@ -195,7 +195,7 @@ const givable = (cx: Keeping, player: PlayerId, site: number) => (kept: Read) =>
 
 /** A give-up tried once through `throughNow`: refused, or the outpost let go with its claim. */
 const giveUpOnce = (cx: Keeping, playing: Playing, site: number) =>
-  throughNow(cx.deps, playing, givable(cx, playing.playerId, site), giveUpNow(cx, playing, site));
+  throughNow(cx.deps, playing, "giving up", givable(cx, playing.playerId, site), giveUpNow(cx, playing, site));
 
 /** A give-up on the yard brought to now: checked again, kept with its claim let go. */
 const giveUpNow = (cx: Keeping, playing: Playing, site: number) => (now: Now) =>

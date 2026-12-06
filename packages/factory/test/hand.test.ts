@@ -58,31 +58,34 @@ function twoYards(): { y: F.Yard; site: number } {
   F.addOutpost(y, F.create({ seed: 4 }).land, site);
   return { y, site };
 }
-/** A belt on the first free tile of a yard's own plots (`site`: an outpost's, or none). */
-const belt = (y: F.Yard, site: number | null, tick: number): void => {
+/** The first free tile of a yard's own plots: nothing on or under it, no water and no tree; -1 for none. */
+const freeOf = (at: F.Yard): number =>
+  [...at.kind.keys()].find(
+    (k) =>
+      at.kind[k] === F.NONE &&
+      at.plots.some((p) => p === at.land.plot[k]) &&
+      at.land.deposit[k] === F.NONE &&
+      at.land.water[k] === 0 &&
+      (at.land.tree[k] ?? -1) < 0,
+  ) ?? -1;
+/** A piece of `kind` built on the first free tile of one of a player's yards (`site`: an outpost's, or none) at `tick`; the tile. */
+const builtIn = (y: F.Yard, kind: string, site: number | null, tick: number): number => {
   const at = F.yardAt(y, site);
-  const i =
-    at === null
-      ? -1
-      : [...at.kind.keys()].find(
-          (k) =>
-            at.kind[k] === F.NONE &&
-            at.plots.some((p) => p === at.land.plot[k]) &&
-            at.land.deposit[k] === F.NONE &&
-            at.land.water[k] === 0 &&
-            (at.land.tree[k] ?? -1) < 0,
-        );
-  if (at === null || i === undefined || i < 0) throw new Error("no free tile");
+  const i = at === null ? -1 : freeOf(at);
+  if (at === null || i < 0) throw new Error("no free tile");
   must(y, {
     do: "build",
-    kind: "belt",
+    kind,
     x: i % at.land.w,
     y: Math.floor(i / at.land.w),
     dir: 0,
     tick,
     ...(site === null ? {} : { site }),
   });
+  return i;
 };
+/** A belt on the first free tile of a yard's own plots (`site`: an outpost's, or none). */
+const belt = (y: F.Yard, site: number | null, tick: number): void => void builtIn(y, "belt", site, tick);
 
 describe("one of a player's yards in its owner's hand", () => {
   test("is the same in a busy yard run on, and each yard's is its own", () => {
@@ -115,5 +118,17 @@ describe("one of a player's yards in its owner's hand", () => {
     expect(F.sameYardHand(stood, y, null)).toBe(true);
     must(y, { do: "collect" });
     expect(F.sameYardHand(stood, y, null)).toBe(false);
+  });
+
+  test("moves at both ends of a route as it is joined and as a cart is bought, as the player's hand does", () => {
+    const { y, site } = twoYards();
+    const [load, drop] = [builtIn(y, "loading", site, y.tick), builtIn(y, "cartdock", null, y.tick)];
+    const hands = () => [F.yardHandOf(y, null), F.yardHandOf(y, site), F.handOf(y)];
+    const docked = hands();
+    expect(F.joinDocks(y, { from: site, load, to: null, drop }, 9_000)).toBeNull();
+    const joined = hands();
+    expect(joined.map((h, k) => h === docked[k])).toEqual([false, false, false]);
+    expect(F.buyCart(y, 0, 1e9).ok).toBe(true);
+    expect(hands().map((h, k) => h === joined[k])).toEqual([false, false, false]);
   });
 });

@@ -6,7 +6,7 @@
 import { describe, expect, it } from "bun:test";
 
 import type { PlayerId } from "@sequoia-leaf/core";
-import { routeLength } from "@sequoia-leaf/country";
+import { along, pointAlong, routeLength, routeWay } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
 import { Effect } from "effect";
 
@@ -199,6 +199,45 @@ describe("a route's length", () => {
     expect(toA).toBeGreaterThanOrEqual(Math.floor(Math.hypot(mid.x - gate.x, mid.y - gate.y)));
     expect(toOutpost).toBeGreaterThan(toA);
     expect(routeLength(plan, OUTPOST().n, SECOND.n)).toBe(toOutpost);
+  });
+});
+
+describe("a route's way", () => {
+  it("runs from one door to the other along the walk its length is measured along, in one town, between towns and from a second-kind site", () => {
+    const plan = testRegion().layout;
+    const doorOf = (n: number) => {
+      const p = plan.siteKnown(n);
+      return p?.gate ?? (p ? { x: p.x + Math.floor(p.w / 2), y: p.y + Math.floor(p.h / 2) } : null);
+    };
+    for (const [from, to] of [
+      [A.n, B.n],
+      [OUTPOST().n, A.n],
+      [SECOND.n, OUTPOST().n],
+    ] as const) {
+      const [way, length] = [routeWay(plan, from, to), routeLength(plan, from, to)];
+      if (way === null || length === null) throw new Error(`no way from ${from} to ${to}`);
+      expect(JSON.stringify([way[0], way.at(-1)])).toBe(JSON.stringify([doorOf(from), doorOf(to)]));
+      // Its length is the way's, rounded up as states keep it.
+      expect(Math.ceil(along(way) - 1e-9)).toBe(length);
+      expect(JSON.stringify([pointAlong(way, 0), pointAlong(way, 1)])).toBe(JSON.stringify([way[0], way.at(-1)]));
+    }
+    expect(routeWay(plan, A.n, 7)).toBeNull();
+  });
+
+  it("has a point at every part of it: a cart's share of the way, along its turns", () => {
+    const way = [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 10, y: 10 },
+    ];
+    expect([0, 0.25, 0.5, 0.75, 1, 2].map((t) => pointAlong(way, t))).toEqual([
+      { x: 0, y: 0 },
+      { x: 5, y: 0 },
+      { x: 10, y: 0 },
+      { x: 10, y: 5 },
+      { x: 10, y: 10 },
+      { x: 10, y: 10 },
+    ]);
   });
 });
 

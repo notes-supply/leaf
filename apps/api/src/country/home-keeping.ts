@@ -188,6 +188,16 @@ export function keepHome(
   });
 }
 
+/**
+ * Every change of the country's to a yard, each by the one way in (`throughNow`), which is told which
+ * it carries: a home taken or moved, an outpost taken or given up, a route joined, a cart bought. A
+ * change outside the game's commands moves what the yards it touches hold in their owner's hand
+ * (`yardHandOf`), so that neighbours' pages take them anew: `test/country-hands.test.ts` makes each
+ * of these through Leaf, this list its list, so that a new one cannot be missed.
+ */
+export const COUNTRY_CHANGES = ["home", "outpost", "giving up", "route", "cart"] as const;
+export type CountryChange = (typeof COUNTRY_CHANGES)[number];
+
 /** The yard as the play service holds it for a change (`Play.change`), brought to the job's moment: none yet (null), the `rev` it came from (0: not stored yet), its generation, and the moment. */
 export interface Now {
   readonly yard: Yard | null;
@@ -217,6 +227,7 @@ export interface Now {
 export const throughNow = <R, A>(
   deps: Deps,
   playing: Playing,
+  what: CountryChange,
   before: (kept: Read) => Effect.Effect<R | null>,
   after: (now: Now) => Effect.Effect<Changed<A>, Lost>,
 ) =>
@@ -233,7 +244,7 @@ export const throughNow = <R, A>(
       }),
     );
     return done.status === "unreadable" ? UNREADABLE : done.answer;
-  });
+  }).pipe(Effect.annotateLogs({ country_change: what }));
 
 /** How many times a change is tried in all while its yard is written under it (`Lost`). */
 export const TRIES = 3;

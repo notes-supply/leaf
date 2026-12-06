@@ -631,6 +631,16 @@ numbers and get their own balance pass and brief.
   six towns every land is sound, its house stands and each of its two things lies at 4.0 to 4.4
   times a home's share, `packages/country/test/outpost.pins.ts`.)
 - **An estate** is a second-kind site with plots of about 1,600 tiles and few deposits: room.
+  **Held back** (decided 12-06, until real play says otherwise): as written it sells room for
+  2,000,000 Coins, forty times the first outpost's 50,000, when the first outpost in any town already
+  gives the room and second smog budget that take tier 7 from about 93 hours to 47, and after tier 7
+  room no longer binds (tier 8 wants about 1,170 tiles), so it would come affordable only in tier 8
+  with nothing to do. Estates come in if, in the first weeks of play, players holding one outpost
+  still wait more than about 20 hours at tiers 7 and 8 for room or Coins, or almost nobody takes a
+  second place: then as tier 8's answer to room, priced against its pay (a few hundred thousand) and
+  given one large build area. If what players find weak is a second outpost, the fix goes into
+  outposts (what each town's kind brings) instead. The claim kind `estate` and the plan's
+  second-kind sites stay as they are.
 - **Taking them.** The first outpost may be taken when tier 4's commission is done, a second at
   tier 6, a third at tier 8; an estate at tier 6. The first outpost costs 50,000 Coins and each
   next one three times the last; an estate 2,000,000. (Built for outposts: a home is needed first,
@@ -651,7 +661,9 @@ numbers and get their own balance pass and brief.
   chain of roads between their towns (`routeLength`). Carts keep a timetable, evenly spaced,
   `CART_PACE` tiles a second each way, so where each is is a pure function of the route and the clock
   (`cartAt`); a site's mark says its routes (the site each goes to, its length, carts and the moment
-  its carts began), from which every page draws them. An empty cart takes up to 200 things leaving,
+  its carts began), from which every page draws them: where cart `c` is at a moment, `cartAtTime`
+  (the rules', from the mark as sent), and the road it is on, `routeWay` (the walk the length is
+  measured along, worked out on the page from the plan parts it holds) and `pointAlong`. An empty cart takes up to 200 things leaving,
   and the loading dock, with room again, wakes the belt that waited on it; arriving, the cart whose
   load was taken first of those aboard gives the cart dock all it has room for, keeping the rest on
   board round after round, and a cart still carrying a load takes nothing more and gives nothing while

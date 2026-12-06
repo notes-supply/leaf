@@ -328,7 +328,7 @@ function homesOn(sites: Sites, deps: Deps, markSoon: Effect.Effect<void>) {
 
   /** A take or a move, tried once through `throughNow`: refused, coming, or kept (`keepHome`); `Lost` where the yard was written meanwhile. */
   const takeOnce = (playing: Playing, site: number) =>
-    throughNow(deps, playing, takeable(playing, site), takeNow(playing, site));
+    throughNow(deps, playing, "home", takeable(playing, site), takeNow(playing, site));
 
   /** A take or a move on the yard brought to now: checked again, its land made, kept with its claim. */
   const takeNow = (playing: Playing, site: number) => (now: Now) =>

@@ -76,7 +76,7 @@ const joinable = (cx: Keeping, player: PlayerId, ends: Ends) => (kept: Read) =>
 
 /** Joins two docks by a route, tried once through `throughNow`. */
 const joinOnce = (cx: Keeping, playing: Playing, ends: Ends) =>
-  throughNow(cx.deps, playing, joinable(cx, playing.playerId, ends), joinNow(cx, playing, ends));
+  throughNow(cx.deps, playing, "route", joinable(cx, playing.playerId, ends), joinNow(cx, playing, ends));
 
 /** A join on the yard brought to now: checked again, its length the plan's, kept. */
 const joinNow = (cx: Keeping, playing: Playing, ends: Ends) => (now: Now) =>
@@ -107,7 +107,7 @@ const buyable = (route: number) => (kept: Read) =>
 
 /** Buys a route another cart, tried once through `throughNow`. */
 const buyOnce = (cx: Keeping, playing: Playing, route: number) =>
-  throughNow(cx.deps, playing, buyable(route), buyNow(cx, playing, route));
+  throughNow(cx.deps, playing, "cart", buyable(route), buyNow(cx, playing, route));
 
 /** A cart bought on the yard brought to now: its price weighed against the balance and the till as they are now, kept with the Coins. */
 const buyNow = (cx: Keeping, playing: Playing, route: number) => (now: Now) =>

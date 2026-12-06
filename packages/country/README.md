@@ -83,6 +83,14 @@ square, the shortest chain of the base's roads to the other town, and the way ou
 site, rounded up. None where a site, its town's ways or a road between the towns is not known. Leaf works it out once, as a
 route is made, and keeps it in the player's state, so the Works' rules never read the plan.
 
+`routeWay(plan, from, to)` is that walk as points, from the first site's door to the second's, each
+point once: the length is measured along it leg by leg (the plan's roads end on their towns'
+squares, where every site's way starts, so the legs meet), and `routes.pins.ts` holds the length to
+what it was before the way was, on every pair of one town's sites and every site against each other
+town. A page works a route's way out from the plan parts it holds (the base's roads, and the two
+towns' parts), as Leaf would; `pointAlong(way, t)` is where a cart is on it, `t` being the factory's
+`cartAtTime`.
+
 ## A site's land
 
 `siteLand(region, site, rule)` gives the parts the factory makes a land from (`LandParts`; `landOf`

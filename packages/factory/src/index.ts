@@ -86,6 +86,7 @@ export {
   CART_HOLDS,
   CART_PACE,
   cartAt,
+  cartAtTime,
   cartPrice,
   CARTS_FIRST,
   CARTS_MOST,

@@ -175,7 +175,8 @@ an outpost, `withDocks`), its length in road tiles given by
 Leaf when it is made (`joinDocks`). The player's routes are the home's (`Yard.routes`, `SHARED`), and
 their carts move after every yard's tick (`moveCarts`), on a timetable: cart `c` of `n` leaves the
 loading dock at `since + c × round / n` each round trip of `2 × oneWay` ticks, so where each is is
-a pure function of the route and the clock (`cartAt`). Leaving empty, a cart takes what waits at
+a pure function of the route and the clock (`cartAt`; `cartAtTime` for a route as a site's mark
+says it, at a moment of Leaf's clock). Leaving empty, a cart takes what waits at
 the loading dock, up to `CART_HOLDS` (200), and the dock wakes what waited to hand into it
 (`roomAt`); arriving, the cart whose load was taken first of those aboard (`ORDER`, a ring of cart
 numbers) gives the cart dock all it has room for (200) and keeps the rest; a cart still carrying a
