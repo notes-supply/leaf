@@ -211,10 +211,19 @@ describe("how one list became the next", () => {
       people.toReversed(),
       shuffled({ rng: 7 }, people),
     ];
-    const began = performance.now();
-    const changes = lists.map((after) => listChange(people, after));
-    // About 40 ms on a quiet machine. The whole table this replaced would fill 400 million cells for each.
-    expect(performance.now() - began).toBeLessThan(4000);
+    // Counted in rows looked at, which a busy machine does not stretch: the whole table this replaced
+    // would fill 400 million cells for each.
+    const looks = { n: 0 };
+    const looked = (list: readonly Row[]): readonly Row[] =>
+      new Proxy(list, {
+        get(target, key) {
+          if (typeof key === "string" && key.charCodeAt(0) >= 48 && key.charCodeAt(0) <= 57) looks.n++;
+          // An array's own methods, run on the proxy, are counted too.
+          return Reflect.get(target, key);
+        },
+      });
+    const changes = lists.map((after) => listChange(looked(people), looked(after)));
+    expect(looks.n).toBeLessThan(lists.length * people.length * 8);
     expect(changes[0]).toEqual({ put: [{ acted_at: "now", id: "p10000" }] });
     expect(changes[1]).toEqual({ drop: ["p0"], add: [[14_999, first]] });
     expect(changes.map((change) => applyList(people, change))).toEqual(lists);

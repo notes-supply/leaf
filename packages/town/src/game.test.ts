@@ -22,7 +22,6 @@ import {
 } from "./game.ts";
 import { BOX, letter } from "./mail.ts";
 import { STRETCH, stretchOf } from "./stretch.ts";
-import { THINGS } from "./things.ts";
 
 /** Wednesday 25 November 2026, 12:00 UTC. */
 const T0 = Date.UTC(2026, 10, 25, 12);
@@ -472,23 +471,6 @@ describe("commands off the wire", () => {
 
 // ---------- keeping it ----------
 
-/** The largest camp there can be: as many things set out as may be, the tray as full as it goes and all of it new, the mailbox full. */
-function largest(): Town {
-  const s = fresh();
-  const some = ["rock", "flower-pot", "plank-path", "cushion", "pumpkin", "stepping-stones", "glowcap"];
-  for (let y = YARD.y0 + 1; y <= YARD.y1 && s.camp.placed.length < MOST_PLACED; y += 1)
-    for (let x = YARD.x0 + 1; x < YARD.x1 && s.camp.placed.length < MOST_PLACED; x += 2) {
-      const id = some[(x + y) % some.length] ?? "rock";
-      if (canPlace(s.camp.placed, id, x, y, 0) === "ok") s.camp.placed.push({ n: s.made++, id, x, y, t: 0, s: 0 });
-    }
-  s.camp.tray = Object.fromEntries(THINGS.map((t) => [t.id, MOST_OWNED]));
-  s.camp.fresh = Array.from({ length: MOST_NEW }, (_v, i) => THINGS[i % THINGS.length]?.id ?? "rock");
-  s.camp.letters = Array.from({ length: BOX }, (_v, i) =>
-    letter(`m-${i}`, "Pipwick", "Came by. You were out. I fed the fire. ".repeat(6).trim(), i % 2 ? "pinecone" : ""),
-  );
-  return s;
-}
-
 describe("keeping a town", () => {
   test("it comes back as it was kept, and nonsense does not", () => {
     let s = fresh();
@@ -552,17 +534,6 @@ describe("keeping a town", () => {
       tray: { rock: 3, toadstool: 1 },
       fresh: ["rock", "toadstool", "rock"],
     });
-  });
-
-  test("the largest camp is read back in under a millisecond, trusting what Leaf stored", () => {
-    const s = largest();
-    expect(s.camp.placed).toHaveLength(MOST_PLACED);
-    const text = encodeTown(s);
-    for (let k = 0; k < 20; k++) decodeTown(text);
-    const runs = 200;
-    const start = performance.now();
-    for (let k = 0; k < runs; k++) decodeTown(text);
-    expect((performance.now() - start) / runs).toBeLessThan(1);
   });
 });
 

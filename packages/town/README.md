@@ -9,6 +9,7 @@ from here.
 
 ```sh
 bun test
+bun run pins     # the town's budgets that are times (`test/time.pins.ts`), which CI runs in `times`
 ```
 
 | File           | What it is                                                                                   |

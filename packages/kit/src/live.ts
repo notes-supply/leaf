@@ -431,21 +431,23 @@ export async function confirmSignedIn(): Promise<SessionCheck> {
 }
 
 /** How long after a piece of the member's news the purse asks Leaf again: a raid paid to a party comes as a handful at once. */
-const NEWS_SETTLES = 400;
+export const NEWS_SETTLES = 400;
 
 /**
  * Listens to what happens to the member and asks Leaf for their balances again a moment after
  * anything does, once for whatever came in that moment. `heard` is told each event, and `fresh`
  * the member as the server has them after it. It listens from the newest event when the member was
  * first looked at (`cursor`), so anything paid since, before the stream opened, is heard at once. A
- * guest has no news of their own, and nothing is listened to.
+ * guest has no news of their own, and nothing is listened to. It follows the member the page is as
+ * it begins: once the page is somebody else's, that member's news asks Leaf nothing.
  */
 export function followLeaf(
   heard: (type: string, data: unknown, id: number) => void = () => undefined,
   fresh: (me: Member) => void = () => undefined,
 ): Listening {
   if (isGuest()) return { stop: () => undefined };
-  const since = member()?.cursor;
+  const following = member();
+  const since = following?.cursor;
   /** The question due a moment after the first news not yet asked about. */
   let soon: ReturnType<typeof setTimeout> | null = null;
   const ears = listen(
@@ -454,7 +456,7 @@ export function followLeaf(
       heard(e.type, e.data, e.id);
       soon ??= setTimeout(() => {
         soon = null;
-        void refreshLeaf().then((m) => m && fresh(m));
+        if (member()?.id === following?.id) void refreshLeaf().then((m) => m && fresh(m));
       }, NEWS_SETTLES);
     },
     since === undefined ? {} : { after: since },

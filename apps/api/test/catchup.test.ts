@@ -4,7 +4,7 @@
  * a command while the worker runs, a second sweep, a worker that fails, Leaf stopping, a backlog
  * with a player waiting, and another Leaf writing the yard meanwhile.
  */
-import { describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { join } from "node:path";
 
 import { type PlayerId, playerId } from "@sequoia-leaf/core";
@@ -17,6 +17,7 @@ import { GAMES } from "../src/play/games.ts";
 import { Play } from "../src/play/service.ts";
 import { TEND_AFTER, type TendAsked } from "../src/play/tending.ts";
 import { fakeBackend, HOUR, MINUTE, steadyDice, testLeaf } from "./support.ts";
+import { warmCatchups } from "./warm-workers.ts";
 
 /** Sunday 29 November 2026, noon UTC. */
 const T0 = Date.UTC(2026, 10, 29, 12);
@@ -26,17 +27,27 @@ const alice = owner(999);
 /** Every yard the tests have: each staged one and each save. */
 const fixtures = (): Yard[] => [...STAGES.map((name) => staged(name)), ...SAVES.map((name) => saved(name))];
 
-/** A Leaf with `workers` catch-up workers, its clock in hand, and a way between it and them. */
+/** The one pool of catch-up workers every Leaf here with workers is given, warmed before the tests (`warmCatchups`). */
+const pool: { catchups: Catchups | null; close: () => Promise<void> } = {
+  catchups: null,
+  close: () => Promise.resolve(),
+};
+beforeAll(async () => {
+  const warm = await warmCatchups();
+  pool.catchups = warm.catchups;
+  pool.close = warm.close;
+}, 60_000);
+afterAll(() => pool.close());
+
+/** A Leaf with the catch-up workers (`workers` past 0) or none, its clock in hand, and a way between it and them. */
 function leafWith(workers: number, catchup?: (real: Catchups | null) => Catchups | null, databasePath = ":memory:") {
   const clock = { now: T0 };
+  const given = workers > 0 ? pool.catchups : null;
   const leaf = testLeaf(
     clock,
     fakeBackend().fetcher,
-    { playWorkers: workers, databasePath },
-    {
-      dice: steadyDice(7),
-      ...(catchup === undefined ? {} : { catchup }),
-    },
+    { databasePath },
+    { dice: steadyDice(7), catchup: () => (catchup === undefined ? given : catchup(given)) },
   );
   return { clock, leaf };
 }

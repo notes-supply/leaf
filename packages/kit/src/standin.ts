@@ -222,9 +222,9 @@ export function membersOnly(asked: string[]): Record<string, Route> {
 
 /**
  * A stream that stays open, for a route of server-sent events: each `open()` is a new connection's
- * answer, and `say(text)` sends more on the newest one.
+ * answer, `say(text)` sends more on the newest one, and `opened()` says whether there is one yet.
  */
-export function keptOpen(): { open: () => Response; say: (text: string) => void } {
+export function keptOpen(): { open: () => Response; say: (text: string) => void; opened: () => boolean } {
   const encoder = new TextEncoder();
   let newest: ReadableStreamDefaultController<Uint8Array> | null = null;
   return {
@@ -238,6 +238,7 @@ export function keptOpen(): { open: () => Response; say: (text: string) => void 
         { status: 200, headers: { "Content-Type": "text/event-stream" } },
       ),
     say: (text) => newest?.enqueue(encoder.encode(text)),
+    opened: () => newest !== null,
   };
 }
 

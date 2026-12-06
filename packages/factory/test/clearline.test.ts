@@ -9,6 +9,7 @@ import { describe, expect, test } from "bun:test";
 import * as F from "../src/index.ts";
 import { bareLand } from "./land.ts";
 import { near } from "./near.ts";
+import { countReads } from "./reads.ts";
 import { delivering, give, must } from "./yards.ts";
 
 const POT = F.item("pot");
@@ -46,6 +47,25 @@ const places = (...at: readonly (readonly [number, number])[]): string[] => at.m
 
 /** What rides on a place: the thing, or none. */
 const on = (y: F.Yard, x: number, z: number): number => y.item[F.at(y, x, z)] ?? F.NONE;
+
+/** A belt winding over every tile of `w` by `h`, a thing on every third: one line of them all. */
+function winding(w: number, h: number): F.Yard {
+  const y = bare(w, h + 5);
+  for (let z = 0; z < h; z++)
+    for (let x = 0; x < w; x++) {
+      const east = z % 2 === 0;
+      const dir = (east ? x === w - 1 : x === 0) ? 1 : east ? 0 : 2;
+      expect(F.build(y, F.BELT, x, z, dir, Infinity).ok).toBe(true);
+      if ((x + z) % 3 === 0) ride(y, [x, z]);
+    }
+  return y;
+}
+/** The line through a winding belt's last tile, and the numbers read to work it out (`reads.ts`). */
+function worked(y: F.Yard, w: number, h: number) {
+  const reads = countReads(y);
+  const line = F.beltLine(y, F.at(y, w - 1, h - 1));
+  return { line, reads: reads() };
+}
 
 describe("the line through a tile", () => {
   test("is a straight run, and not the run beside it that hands it nothing", () => {
@@ -170,21 +190,15 @@ describe("the line through a tile", () => {
     expect(held()).toEqual(before);
   });
 
-  test("as large as the yard is worked out without a stack as deep as the line, and cleared whole", () => {
-    // A belt winding over every tile of 200 by 150: one line of 30,000.
+  test("as large as the yard is worked out without a stack as deep as the line, in work in step with its length, and cleared whole", () => {
+    // One line of 30,000, and one of a quarter of that: a quarter of the work, not a sixteenth.
     const [w, h] = [200, 150];
-    const y = bare(w, h + 5);
-    for (let z = 0; z < h; z++)
-      for (let x = 0; x < w; x++) {
-        const east = z % 2 === 0;
-        const dir = (east ? x === w - 1 : x === 0) ? 1 : east ? 0 : 2;
-        expect(F.build(y, F.BELT, x, z, dir, Infinity).ok).toBe(true);
-        if ((x + z) % 3 === 0) ride(y, [x, z]);
-      }
-    const started = performance.now();
-    const line = F.beltLine(y, F.at(y, w - 1, h - 1));
+    const y = winding(w, h);
+    const { line, reads } = worked(y, w, h);
     expect(line.length).toBe(w * h);
-    expect(performance.now() - started).toBeLessThan(2000);
+    const quarter = worked(winding(w / 2, h / 2), w / 2, h / 2);
+    expect(quarter.line.length).toBe((w * h) / 4);
+    expect(reads).toBeLessThan(quarter.reads * 4.2);
     expect(F.loadOf(y, line)).toEqual({ items: (w * h) / 3, carriers: w * h });
     must(y, { do: "clearLine", x: 0, y: 0 });
     expect(y.item.every((n) => n === F.NONE)).toBe(true);

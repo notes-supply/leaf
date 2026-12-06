@@ -7,7 +7,8 @@
     "./*": "./src/*"
   },
   "scripts": {
-    "test": "bun test"
+    "test": "bun test",
+    "pins": "bun test --timeout=600000 ./test/*.pins.ts"
   },
   "dependencies": {
     "@sequoia-leaf/core": "workspace:*",

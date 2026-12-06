@@ -33,26 +33,19 @@ const LIVE = livePath("town");
 /** Where Leaf's test clock starts: Live's ticks and waits pass only as a test moves it on (`pass`). */
 const T0 = Date.UTC(2026, 10, 25, 12);
 const clock = { now: T0 };
-/** The real clock, for the few tests whose point is how long something really takes. */
-const realClock = {
-  get now() {
-    return Date.now();
-  },
-  set now(_: number) {},
-};
 let backend: Backend;
 let services: ReturnType<typeof testLeaf> | null = null;
 let server: Awaited<ReturnType<ReturnType<typeof testLeaf>["serve"]>> | null = null;
 const open: LiveClient[] = [];
 
 /**
- * Leaf on a free port, with Live tuned as the test needs: on its test clock, the real one, or
- * (`hand`) `clock.now` as the test sets it, with waits that really pass; and with every fiber
+ * Leaf on a free port, with Live tuned as the test needs: on its test clock, or (`hand`)
+ * `clock.now` as the test sets it, with waits that really pass; and with every fiber
  * taking `stepsBeforeYield` steps of Effect's before the others have a turn, if given.
  */
 async function start(
   live: Partial<LiveTuning> = {},
-  real: boolean | "hand" = false,
+  real: false | "hand" = false,
   stepsBeforeYield?: number,
 ): Promise<string> {
   const fake = fakeBackend({
@@ -64,7 +57,7 @@ async function start(
   });
   backend = fake.backend;
   services = testLeaf(
-    real === true ? realClock : clock,
+    clock,
     fake.fetcher,
     {},
     {
@@ -366,22 +359,22 @@ describe("a live room", () => {
     });
   });
 
-  // On the real clock: how long it really takes is the point.
-  it("sends a player's motion to everybody in the room within a tick or two", async () => {
-    await start({}, true);
+  it("sends a player's motion to everybody in the room at the next tick", async () => {
+    await start();
     const a = await connect(page("alice"));
     const b = await connect(page("bob"));
     await a.welcome();
     const { you: bobsId } = await b.welcome();
 
-    const sentAt = performance.now();
     const seq = b.move(at(200, 120));
+    // Leaf has it (its answer to a ping sent after it has come), and one of its ticks goes by:
+    // counted in ticks, not in time, which a busy machine stretches.
+    await settled(b);
+    await tick();
     const seen = await a.snapshot((s) => s.entries.some((e) => e.id === bobsId));
-    const took = performance.now() - sentAt;
 
     // Their first move, and so a jump to everybody else.
     expect(seen.entries).toEqual([{ id: bobsId, seq, ...at(200, 120, Flag.Moving, 1) }]);
-    expect(took).toBeLessThan(150);
   });
 
   it("shows a newcomer where everybody already is, at once, and keeps a player inside the room", async () => {

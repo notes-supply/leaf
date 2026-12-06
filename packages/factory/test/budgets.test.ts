@@ -1,99 +1,30 @@
 /**
- * The budgets, each held by a test that measures what it names: on a working yard of about 6,000
- * pieces on 112 by 84 tiles made by the scale study's generator, and on the most a yard can hold.
- * What is measured and not promised is printed beside them.
+ * The budgets, each held by a test that counts what it names: on a working yard of about 6,000
+ * pieces on 112 by 84 tiles made by the scale study's generator (`big-yard.ts`), and on the most a
+ * yard can hold. What is measured and not promised is printed beside them. What takes time, the
+ * median tick, is held by the pins (`time.pins.ts`), which run on a machine of their own.
  */
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 
 import * as F from "../src/index.ts";
+import { gen, land, MAKING_MS, pieces, remade, running, saveBlueprints } from "./big-yard.ts";
 import { loopIn, makes, reached } from "./calls.ts";
-import { type Gen, generate } from "./gen.ts";
-import { makeLand, widened } from "./land.ts";
+import { widened } from "./land.ts";
+import { countReads } from "./reads.ts";
 import { delivering, staged } from "./yards.ts";
 
-const land = makeLand(7, 7, 7);
-let made: Gen | null = null;
-/** The generated yard, made once, and the commands that made it. */
-const gen = (): Gen => (made ??= generate(land, 6000));
-const pieces = (y: F.Yard): number => y.kind.filter((k) => k !== F.NONE).length;
 const kb = (bytes: number): string => `${(bytes / 1024).toFixed(1)} KB`;
 /** The bytes text takes as the store keeps it. */
 const utf8 = (s: string): number => Buffer.byteLength(s, "utf8");
 
-/** Gives a yard's blueprints as many of its pieces as each holds, from boxes across the middle of the yard. */
-function saveBlueprints(y: F.Yard): void {
-  const { w, h } = F.BLUEPRINT;
-  const most = y.open.pieces;
-  for (let slot = 0; slot < y.blueprints.length; slot++)
-    for (let shrink = 0; shrink < 12 && !y.blueprints[slot]; shrink++) {
-      const x0 = 8 + slot * w;
-      const y0 = 30;
-      const tiles = F.within(y, x0, y0, x0 + w - 1 - shrink, y0 + h - 1 - shrink);
-      if (tiles.length <= most) F.saveBlueprint(y, slot, tiles);
-    }
-}
-
-let ran: F.Yard | null = null;
-/** The generated yard after running 3,000 ticks, read back and with its blueprints full, as a yard in play is kept. */
-function running(): F.Yard {
-  if (ran) return ran;
-  const y = F.decode(F.encode(gen().y), land);
-  if (!y) throw new Error("the generated yard does not read back");
-  for (let k = 0; k < 3000; k++) F.step(y);
-  saveBlueprints(y);
-  ran = y;
-  return y;
-}
-
-/** The generated yard made again, by the same commands, on a land of another size with the generator's land at its top left. */
-function remade(w: number, h: number): F.Yard {
-  const y = F.create({ land: widened(land, w, h), tier: 4, seed: 1758855484 });
-  for (const c of gen().commands) {
-    const read = F.readCommand(c);
-    if (read) F.play(y, read);
-  }
-  for (let k = 0; k < 3000; k++) F.step(y);
-  return y;
-}
-
-/**
- * A copy of a yard that counts every number read out of its arrays: the tile arrays, side tables,
- * plumbing, land, tallies and orders. Its arrays are the yard's own, so a tick of it moves the yard.
- */
-function counted(y: F.Yard): { readonly yard: F.Yard; readonly reads: () => number } {
-  let n = 0;
-  const handler: ProxyHandler<object> = {
-    get(target, key) {
-      const c = typeof key === "string" ? key.charCodeAt(0) : 0;
-      if (c >= 48 && c <= 57) n++;
-      const v: unknown = Reflect.get(target, key);
-      return typeof v === "function" ? v.bind(target) : v;
-    },
-  };
-  const wrapped = <T extends object>(o: T): T => {
-    const c = { ...o };
-    for (const [key, v] of Object.entries(c))
-      if (ArrayBuffer.isView(v) || Array.isArray(v)) Reflect.set(c, key, new Proxy(v, handler));
-    return c;
-  };
-  const yard = wrapped({
-    ...y,
-    holders: wrapped(y.holders),
-    tunnels: wrapped(y.tunnels),
-    land: wrapped(y.land),
-    wire: y.wire && wrapped(y.wire),
-    seen: wrapped(y.seen),
-    board: y.board.map(wrapped),
-  });
-  return { yard, reads: () => n };
-}
+beforeAll(() => void gen(), MAKING_MS);
 
 describe("the generated yard", () => {
   test("is about 6,000 pieces", () => {
     expect(pieces(gen().y)).toBeGreaterThan(5500);
-  }, 60_000);
+  });
 });
 
 /** What a function makes, as the allocation guard names it: the function and the kind, without the text it was found in. */
@@ -302,6 +233,15 @@ describe("allocation", () => {
   });
 });
 
+/** The numbers a bare yard on a map of `w` by `h` reads in a tick. */
+function bare(w: number, h: number): number {
+  const y = F.create({ land: widened(land, w, h), tier: 4 });
+  F.rewire(y);
+  const reads = countReads(y);
+  F.step(y);
+  return reads();
+}
+
 describe("work in step with what stands", () => {
   test("a tick reads as many numbers for the same pieces on maps of two sizes", () => {
     // Both maps larger than the generator's, so every piece meets the same ground at every edge.
@@ -309,58 +249,16 @@ describe("work in step with what stands", () => {
     const large = remade(land.w * 2, land.h * 2);
     expect(pieces(large)).toBe(pieces(small));
     expect(Array.from(large.depot)).toEqual(Array.from(small.depot));
-    const a = counted(small);
-    const b = counted(large);
-    F.step(a.yard);
-    F.step(b.yard);
-    expect(a.reads()).toBe(b.reads());
-    expect(a.reads()).toBeGreaterThan(pieces(small));
+    const a = countReads(small);
+    const b = countReads(large);
+    F.step(small);
+    F.step(large);
+    expect(a()).toBe(b());
+    expect(a()).toBeGreaterThan(pieces(small));
     // A bare yard reads next to nothing, on either map.
-    const bare = (w: number, h: number): number => {
-      const y = F.create({ land: widened(land, w, h), tier: 4 });
-      F.rewire(y);
-      const c = counted(y);
-      F.step(c.yard);
-      return c.reads();
-    };
     expect(bare(land.w * 2, land.h * 2)).toBe(bare(land.w + 16, land.h + 12));
     console.log(
-      `reads in a tick: ${a.reads()} for ${pieces(small)} pieces on ${small.land.w} by ${small.land.h} and on ${large.land.w} by ${large.land.h}; a bare yard ${bare(land.w, land.h)}`,
-    );
-  }, 60_000);
-});
-
-describe("time", () => {
-  test("the median tick at about 6,000 pieces takes under 2 ms", () => {
-    const y = running();
-    const time = (before: () => void, n: number): number => {
-      const times: number[] = [];
-      for (let k = 0; k < n; k++) {
-        before();
-        const t = Bun.nanoseconds();
-        F.step(y);
-        times.push((Bun.nanoseconds() - t) / 1e6);
-      }
-      return times.toSorted((p, q) => p - q)[Math.floor(n / 2)] ?? Infinity;
-    };
-    const median = time(() => {}, 501);
-    expect(median).toBeLessThan(2);
-    const changed = time(() => F.changed(y), 21);
-    const repowered = time(() => {
-      y.powered = false;
-      F.changed(y);
-    }, 21);
-    // The beat (tier 8: every charged cell loses a bar, once in 200 ticks in a yard that knows the charger), alone.
-    const wire = F.rewire(y);
-    const beats: number[] = [];
-    for (let k = 0; k < 101; k++) {
-      const t = Bun.nanoseconds();
-      F.beat(y, wire);
-      beats.push((Bun.nanoseconds() - t) / 1e6);
-    }
-    const beat = beats.toSorted((p, q) => p - q)[50] ?? Infinity;
-    console.log(
-      `the median tick ${median.toFixed(2)} ms, the beat ${beat.toFixed(3)} ms once in 200 ticks; the first after a change ${changed.toFixed(2)} ms, after power may have moved ${repowered.toFixed(2)} ms`,
+      `reads in a tick: ${a()} for ${pieces(small)} pieces on ${small.land.w} by ${small.land.h} and on ${large.land.w} by ${large.land.h}; a bare yard ${bare(land.w, land.h)}`,
     );
   }, 60_000);
 });

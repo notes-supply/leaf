@@ -8,42 +8,42 @@ page (`apps/works`) holds a copy and draws it; the town reads its standing's wor
 
 ## What to read for which kind of work
 
-| To work on                                                                   | Read                                                                             |
-| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| what things, grades, recipes, plots, nodes, research and askers are          | `src/content/*.ts` (data only)                                                   |
-| what a kind of piece is and how it plays (and adding one)                    | `src/kinds/<kind>.ts`, numbered in `src/kinds/list.ts`; `src/kinds/kind.ts`      |
-| how a name becomes a number; what is open once some goals are done; `locked` | `src/tables.ts`                                                                  |
-| what a yard holds, and its side tables                                       | `src/yard.ts`, then `src/land.ts`                                                |
-| a player's yards: the home, its outposts, and what is the player's           | `src/outposts.ts`, `src/newyard.ts` (`SHARED`); keeping them `src/keptplace.ts`  |
-| a land as a record, a yard on one, and placing a yard on one                 | `src/landrecord.ts`, `src/place.ts`; the placed check `review/placed.ts`         |
-| a land and its plots: tiles, steps, edges shared; the guild land's rows      | `src/land.ts`, then `src/content/plots.ts` and `src/content/rings/`              |
-| a piece of more than one tile: its tiles, its ports, where it may stand      | `src/sizes.ts`, `src/kinds/ports.ts`, `src/footprint.ts`                         |
-| one tick                                                                     | `src/tick.ts`, `src/wire.ts` (who hands to whom, the kit), `src/power.ts`        |
-| building, raising, removing, turning, setting pieces, plots                  | `src/build.ts`; many pieces at once: `src/pieces.ts`; colours: `src/lines.ts`    |
-| a plan of the whole yard: kept, and put back over the yard                   | `src/whole.ts`                                                                   |
-| a blueprint's name: cleaned, kept, and never shown a visitor                 | `src/printname.ts`, `src/printcommands.ts`, `src/content/printnames.ts`          |
-| a belt line: which carriers are one line, and clearing what rides on it      | `src/clearline.ts`                                                               |
-| where a figure may stand in a yard, and how its walking is checked           | `src/footing.ts`                                                                 |
-| the node in hand, the line of research, the board                            | `src/orders.ts`, `src/clock.ts`                                                  |
-| Leaf's game: commands, Coins, time, the view and the answer                  | `src/game.ts`                                                                    |
-| keeping a yard, and the check                                                | `src/codec.ts`, `src/bytes.ts`, `src/check.ts`                                   |
-| the route for a run of belt and its legs; what a piece is doing              | `src/route.ts`; `src/status.ts` (`condition` decides, `status` words it)         |
-| what a machine or a line makes and needs a minute                            | `src/planner.ts`, and `plan.ts` for the table of the slice                       |
-| what an unlock is, for a screen: a typed list, each with its made sentence   | `src/unlocks.ts`; what a tier is called: `src/content/tiers.ts`                  |
-| what a yard as it stands can make and needs a minute                         | `flow`, in `src/status.ts`                                                       |
-| the wire from the page's side: a command written, what Leaf sends read back  | `src/page.ts`                                                                    |
-| what the town is told: the postcard, the standing's words                    | `src/postcard.ts`, `src/stats.ts`                                                |
-| yards built with commands, for the tests and the play server's tours         | `test/yards.ts` (`delivering`, `generated`, `staged`)                            |
-| how long the slice takes a player                                            | `pace.ts` (its settings), then `pace/`                                           |
-| what it costs                                                                | `bench.ts`, and `test/budgets.test.ts` for the budgets                           |
-| that a change to the tick leaves every yard as it was, to the bit            | `test/replays.ts` (`bun test/replays.ts --write` writes the record again)        |
-| that the rules at a git ref and now do the same to every yard of a folder    | `review/exact.ts` (what is compared), then `review/against.ts`                   |
-| things that do not keep (tier 8): the beat, the charger, the launch pad      | `src/beat.ts`, `src/launch.ts`, `src/kinds/charger.ts`, `src/kinds/launchpad.ts` |
-| tier 9, the furnace: coal, the air works, the blast furnace and its slag     | `src/content/tier9.ts`, `src/kinds/airworks.ts`, `src/kinds/furnace.ts`          |
-| tier 9's scrap smelter: salvage into metal only, a second mix of salvage     | `src/content/smelting.ts`, `src/kinds/smelter.ts`, `src/content/mixes.ts`        |
-| tier 10, the long road: steel hulls, researched rockets, endless research    | `src/content/tier10.ts`, `src/content/tracks.ts`, `src/tracks.ts`                |
-| the yard's launches and levels: kept, read back and checked                  | `src/launches.ts`                                                                |
-| smog: made, split across plots, counted, slowing; how a card says it         | `src/smog.ts`, `src/smogsplit.ts`, `src/smogwords.ts`; numbers `content/smog.ts` |
+| To work on                                                                   | Read                                                                                     |
+| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| what things, grades, recipes, plots, nodes, research and askers are          | `src/content/*.ts` (data only)                                                           |
+| what a kind of piece is and how it plays (and adding one)                    | `src/kinds/<kind>.ts`, numbered in `src/kinds/list.ts`; `src/kinds/kind.ts`              |
+| how a name becomes a number; what is open once some goals are done; `locked` | `src/tables.ts`                                                                          |
+| what a yard holds, and its side tables                                       | `src/yard.ts`, then `src/land.ts`                                                        |
+| a player's yards: the home, its outposts, and what is the player's           | `src/outposts.ts`, `src/newyard.ts` (`SHARED`); keeping them `src/keptplace.ts`          |
+| a land as a record, a yard on one, and placing a yard on one                 | `src/landrecord.ts`, `src/place.ts`; the placed check `review/placed.ts`                 |
+| a land and its plots: tiles, steps, edges shared; the guild land's rows      | `src/land.ts`, then `src/content/plots.ts` and `src/content/rings/`                      |
+| a piece of more than one tile: its tiles, its ports, where it may stand      | `src/sizes.ts`, `src/kinds/ports.ts`, `src/footprint.ts`                                 |
+| one tick                                                                     | `src/tick.ts`, `src/wire.ts` (who hands to whom, the kit), `src/power.ts`                |
+| building, raising, removing, turning, setting pieces, plots                  | `src/build.ts`; many pieces at once: `src/pieces.ts`; colours: `src/lines.ts`            |
+| a plan of the whole yard: kept, and put back over the yard                   | `src/whole.ts`                                                                           |
+| a blueprint's name: cleaned, kept, and never shown a visitor                 | `src/printname.ts`, `src/printcommands.ts`, `src/content/printnames.ts`                  |
+| a belt line: which carriers are one line, and clearing what rides on it      | `src/clearline.ts`                                                                       |
+| where a figure may stand in a yard, and how its walking is checked           | `src/footing.ts`                                                                         |
+| the node in hand, the line of research, the board                            | `src/orders.ts`, `src/clock.ts`                                                          |
+| Leaf's game: commands, Coins, time, the view and the answer                  | `src/game.ts`                                                                            |
+| keeping a yard, and the check                                                | `src/codec.ts`, `src/bytes.ts`, `src/check.ts`                                           |
+| the route for a run of belt and its legs; what a piece is doing              | `src/route.ts`; `src/status.ts` (`condition` decides, `status` words it)                 |
+| what a machine or a line makes and needs a minute                            | `src/planner.ts`, and `plan.ts` for the table of the slice                               |
+| what an unlock is, for a screen: a typed list, each with its made sentence   | `src/unlocks.ts`; what a tier is called: `src/content/tiers.ts`                          |
+| what a yard as it stands can make and needs a minute                         | `flow`, in `src/status.ts`                                                               |
+| the wire from the page's side: a command written, what Leaf sends read back  | `src/page.ts`                                                                            |
+| what the town is told: the postcard, the standing's words                    | `src/postcard.ts`, `src/stats.ts`                                                        |
+| yards built with commands, for the tests and the play server's tours         | `test/yards.ts` (`delivering`, `generated`, `staged`)                                    |
+| how long the slice takes a player                                            | `pace.ts` (its settings), then `pace/`                                                   |
+| what it costs                                                                | `bench.ts`; the budgets `test/budgets.test.ts`, those that are times `test/time.pins.ts` |
+| that a change to the tick leaves every yard as it was, to the bit            | `test/replays.ts` (`bun test/replays.ts --write` writes the record again)                |
+| that the rules at a git ref and now do the same to every yard of a folder    | `review/exact.ts` (what is compared), then `review/against.ts`                           |
+| things that do not keep (tier 8): the beat, the charger, the launch pad      | `src/beat.ts`, `src/launch.ts`, `src/kinds/charger.ts`, `src/kinds/launchpad.ts`         |
+| tier 9, the furnace: coal, the air works, the blast furnace and its slag     | `src/content/tier9.ts`, `src/kinds/airworks.ts`, `src/kinds/furnace.ts`                  |
+| tier 9's scrap smelter: salvage into metal only, a second mix of salvage     | `src/content/smelting.ts`, `src/kinds/smelter.ts`, `src/content/mixes.ts`                |
+| tier 10, the long road: steel hulls, researched rockets, endless research    | `src/content/tier10.ts`, `src/content/tracks.ts`, `src/tracks.ts`                        |
+| the yard's launches and levels: kept, read back and checked                  | `src/launches.ts`                                                                        |
+| smog: made, split across plots, counted, slowing; how a card says it         | `src/smog.ts`, `src/smogsplit.ts`, `src/smogwords.ts`; numbers `content/smog.ts`         |
 
 ```sh
 bun test       # every rule, the tables, the budgets and the record of the tick (about 50 seconds)
@@ -75,7 +75,8 @@ first (`src/kinds/kit.ts` says what is in it; `KIT` in `wire.ts` is it). What ki
 of its own they import: a carrier (`line.ts`), a holder, a maker of recipes, a sink, the words
 (`say.ts`). The tick looks each kind's step up by its number; the steps many kinds share are called by
 their own names, so that one call site for every kind's step does not slow the tick
-(`test/budgets.test.ts` holds its speed, and its allocation guard follows the hooks and the kit).
+(`test/time.pins.ts` holds its speed, and the allocation guard of `test/budgets.test.ts` follows the
+hooks and the kit).
 
 Adding a kind is its module and its line in `list.ts`, and its page module and its line in the
 page's `kinds/index.ts`: `apps/works/src/kinds/new-kind.test.ts` does exactly that to a copy of the
@@ -173,9 +174,10 @@ tick, then each outpost in the order it was taken, so a state is the same whoeve
 of one yard ticks as it always has. Catching up is cut into slices as before: a slice is whole
 ticks of the state, every yard of it each tick, so with four yards of the same size a tick takes
 about four times as long and a slice of the same time covers about a quarter of the ticks; no slice
-stops inside a tick. Measured on four copies of the large staged yard (`test/outposts-scale.test.ts`),
-a tick of the four together takes what the four take alone (0.029 ms against 0.028 ms, under load),
-and the state holds 1,600 KB against 1,613 KB, the player's things once.
+stops inside a tick. Counted on four copies of the large staged yard (`test/outposts-scale.test.ts`),
+twenty ticks of the four together read what the four read alone, within a twentieth (329,776 numbers
+against 317,553: one depot and one till change a little of what they do), and the state holds
+1,353 KB against 1,368 KB, the player's things once.
 
 A command names its yard by `site` (none: the home), on the wire and in the echo to visitors; an
 Undo is done in the yard its entry was made in, and each entry says which (`Entry.site`). A plan of
@@ -876,7 +878,9 @@ added unmixed.
 ## Budgets
 
 Held by `test/budgets.test.ts`, at about 6,000 pieces on 112 by 84 tiles (the scale study's
-generator, `test/gen.ts`, building with commands, every goal of tiers 0 to 3 done) unless said:
+generator, `test/gen.ts`, building with commands, every goal of tiers 0 to 3 done; `test/big-yard.ts`)
+unless said; the times by `test/time.pins.ts` (`bun run pins`, which CI runs in `times` when the rules
+change), not by the unit tests, which count work beside whatever else a machine runs:
 
 - memory, every array a yard reaches but its land: under 560 KB; a yard of nothing but crates, as
   many as the guild's land holds (14,393 on nine plots by nine): under 3 MB;
@@ -887,8 +891,8 @@ generator, `test/gen.ts`, building with commands, every goal of tiers 0 to 3 don
   delivering to the depot); and nothing the tick calls, in any file, makes an array, object,
   closure, string or iterator, but the plumbing worked out again and a goal finished or an order
   filled (`test/calls.ts`);
-- work: a tick reads as many numbers for the same pieces on maps of two sizes;
-- time: the median tick under 2 ms.
+- work: a tick reads as many numbers for the same pieces on maps of two sizes (`test/reads.ts`);
+- time: the median tick under 2 ms; a name of ten thousand characters cleaned in under half a second.
 
 Measured beside them and printed: the first tick after a change, and a tick that fills an order.
 

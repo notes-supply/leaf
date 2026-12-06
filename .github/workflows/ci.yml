@@ -36,6 +36,7 @@ jobs:
       infra: ${{ steps.changed.outputs.infra }}
       contract: ${{ steps.changed.outputs.contract }}
       rules: ${{ steps.changed.outputs.rules }}
+      times: ${{ steps.changed.outputs.times }}
       land: ${{ steps.changed.outputs.land }}
       tests: ${{ steps.reach.outputs.tests }}
     steps:
@@ -49,7 +50,7 @@ jobs:
       - name: Decide what to check
         id: changed
         run: |
-          if [ -n "$ACT" ] || [ "$GITHUB_EVENT_NAME" = push ]; then printf '%s=true\n' code infra contract rules land ask | tee -a "$GITHUB_OUTPUT"; exit; fi
+          if [ -n "$ACT" ] || [ "$GITHUB_EVENT_NAME" = push ]; then printf '%s=true\n' code infra contract rules times land ask | tee -a "$GITHUB_OUTPUT"; exit; fi
           files=$(git diff --name-only HEAD^1 HEAD)
           has() { grep -q "$@" <<< "$files" && echo true || echo false; }
           code=$(has -vE '\.md$|^infra/|^\.github/workflows/infra\.yml$')
@@ -59,6 +60,7 @@ jobs:
           infra=$(has -E '^(infra/|mise\.toml$|\.github/workflows/ci\.yml$)')
           contract=$(has -E '^(contracts/leaf-api-v1\.json|\.github/workflows/ci\.yml)$')
           rules=$(has -E '^(packages/(factory|core)/.*\.ts|bun\.lock|\.github/workflows/ci\.yml)$')
+          times=$(has -E '^(packages/(factory|town|core)/.*\.ts|packages/(factory|town)/package\.json|bun\.lock|\.github/workflows/ci\.yml)$')
           land=$(has -E '^(packages/(land|country)/|packages/core/src/plane\.ts$|apps/works/src/country\.ts$|apps/works/test/country\.pins\.ts$|\.github/workflows/ci\.yml$)')
           ask=$ask
           EOF
@@ -184,6 +186,27 @@ jobs:
         working-directory: packages/factory
         run: bun review/exact.ts placed --ours
 
+  # The budgets that are times (`test/time.pins.ts`: the factory's tick and a name's cleaning, the
+  # town's largest camp read back), on this machine, which runs nothing else: not in the unit tests,
+  # which count work, and run beside whatever a machine is doing.
+  times:
+    name: the rules' times
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.times == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *mise
+      - *install
+      - name: The factory's times
+        working-directory: packages/factory
+        run: bun run pins
+      - name: The town's times
+        if: ${{ !cancelled() }}
+        working-directory: packages/town
+        run: bun run pins
+
   # The land's pins (packages/land, `bun run pins`): the test region's plan baked, then every test
   # that reads it; then the country's (packages/country: its seed's base) and the Works page's region
   # opened from fetched parts (apps/works/test/country.pins.ts). Run when that code changes or Leaf's
@@ -297,7 +320,7 @@ jobs:
 
   # The one check that says all of it passed: every job above passed or was not needed.
   ci:
-    needs: [changes, checks, test, rules, land, contract, infra, image]
+    needs: [changes, checks, test, rules, times, land, contract, infra, image]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

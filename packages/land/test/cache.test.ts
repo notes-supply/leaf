@@ -136,7 +136,9 @@ describe("a kept part", () => {
       await first.exited;
       const killed = performance.now();
       const got = await said(next);
-      expect(performance.now() - killed).toBeLessThan(2000);
+      // Taken over as its maker is gone, not as its lock grows old (`LOCK_MOST_MS`, ten minutes): far
+      // inside that on any machine, however busy.
+      expect(performance.now() - killed).toBeLessThan(LOCK_MOST_MS / 10);
       expect(makers(dir)).toEqual([String(first.pid), String(next.pid)]);
       expect(got).toBe(`made by ${next.pid}`);
       // And whoever asks after reads it.
@@ -176,7 +178,8 @@ describe("a kept part", () => {
         writeFileSync(lock, `${process.pid} 1 a-maker-before`);
         const asked = performance.now();
         expect(kept(dir, NAME, () => bytesOf("made"))).toEqual(bytesOf("made"));
-        expect(performance.now() - asked).toBeLessThan(1000);
+        // At once, and not as the lock grows old (`LOCK_MOST_MS`, ten minutes).
+        expect(performance.now() - asked).toBeLessThan(LOCK_MOST_MS / 10);
         expect(existsSync(lock)).toBe(false);
       }),
   );

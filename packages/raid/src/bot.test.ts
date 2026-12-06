@@ -64,8 +64,11 @@ const share = (habit: Habit, kin: string): number => {
 
 describe("the bot plays by the rules", () => {
   const habits: Habit[] = [SENSIBLE, SAVER, ROLLER, CARELESS, ...KINS.map(fondOf), fondOf("sneak"), fondOf("sage")];
-  test("every habit plays whole runs to an end, and the run is sound after every room", () => {
-    for (const habit of habits) {
+  // A habit to a test: a test's work, not the machine's load, keeps it inside its time (all of them
+  // in one took 23 s of a test's 20 beside 32 busy processors).
+  test.each(habits.map((habit) => [habit.name, habit] as const))(
+    "the %s habit plays whole runs to an end, and the run is sound after every room",
+    (_, habit) => {
       for (const seed of [1, 2, 3]) {
         const run = startRun(seed * 101, { era: LEGACY_ERA });
         let rooms = 0;
@@ -81,8 +84,8 @@ describe("the bot plays by the rules", () => {
         expect(endingOf(run) === "won" || run.resolve === 0).toBe(true);
         expect(run.record.length).toBe(rooms);
       }
-    }
-  });
+    },
+  );
   test("the same seed and habit play the same run", () => {
     expect(playRun(55, SENSIBLE, { era: LEGACY_ERA })).toEqual(playRun(55, SENSIBLE, { era: LEGACY_ERA }));
     expect(playRun(55, CARELESS, { era: LEGACY_ERA })).toEqual(playRun(55, CARELESS, { era: LEGACY_ERA }));
