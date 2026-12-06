@@ -4,7 +4,8 @@
  * every one in the yard loses a bar (`charge.ts`), and a launch pad launches only at a moment when it
  * holds all of its rocket's cells charged (`rockets.ts`). The gnomes' hats want plain cells, which keep;
  * Pipwick's test rocket wants 100 charged at once, and the commission a rocket, 1,000. The long works
- * want rockets by the dozen, and the last a heavy rocket, which comes after the first launch.
+ * want rockets by the dozen. The last, the sky road, wants 18: as much work as the 8 heavy rockets it
+ * first asked for, which no pad launches yet (they are kept for tier 10).
  */
 import type { NodeInfo } from "./nodes.ts";
 import type { ResearchInfo } from "./research.ts";
@@ -171,7 +172,7 @@ export const TIER_8: readonly NodeInfo[] = [
     title: "The sky road",
     from: "The guild",
     say: "The beacon road went to the far camp. This one goes on.",
-    want: { heavyrocket: 8, dish: 10000 },
+    want: { rocket: 18, dish: 10000 },
     pay: 6000000,
     unlocks: {},
     needs: ["threelights"],
