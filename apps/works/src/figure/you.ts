@@ -108,12 +108,13 @@ export function goesOut(going: Going): void {
   here.you = { character: going.figure, body: null, dust: null, plot: plotAt(S.world.land, going.place), going };
 }
 
-/** Where you are: your feet (where they are drawn, or with `drawn` false where they are), or the trap's spot while you drive; nothing without a figure. */
+/** Where you are: your feet, or the trap's spot while you drive (where it is drawn, or with `drawn` false where it is); nothing without a figure. */
 export function youAt(drawn = true): Place | null {
   const y = here.you;
   if (!y) return null;
   const c = y.character;
-  return y.going ? y.going.place : drawn ? { x: c.drawX, y: c.drawY } : { x: c.x, y: c.y };
+  if (y.going) return drawn ? y.going.drawn : y.going.place;
+  return drawn ? { x: c.drawX, y: c.drawY } : { x: c.x, y: c.y };
 }
 
 /** Where the view goes with you this frame (above): the point it goes with, and where you are drawn. */
@@ -145,11 +146,12 @@ export function seenOf(most: { readonly w: number; readonly h: number }): Seen |
 }
 
 /**
- * Whether a finger drawn over the ground steers you (`finger.ts`): by the new walk (`walker.ts`: the
- * country, and a yard alone once `WALKS.yards` is on). Today's walk in a yard alone leaves a drag to
- * the view, as it always has.
+ * Whether you go by the new model (`walker.ts`: the country, and a yard alone once `WALKS.yards` is
+ * on): a finger drawn over the ground steers you (`finger.ts`), and the view keeps its lag behind you
+ * through a step of zoom (`follow.ts`). Today's walk in a yard alone keeps a drag for the view, and
+ * the view's step of zoom, as they always were.
  */
-export const fingerSteers = (): boolean => here.you?.character instanceof Walker;
+export const byNewWalk = (): boolean => here.you?.character instanceof Walker;
 
 /** The ground the trap goes at while you are up in it: what the view is driven at goes by it (`camera.ts`); null on foot or with no figure. */
 export const drivingGround = (): Ground | null => here.you?.going?.ground ?? null;

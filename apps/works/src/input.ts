@@ -30,7 +30,7 @@ import { callerAt } from "./events.ts";
 import { Finger, type Held } from "./figure/finger.ts";
 import { stepOthers } from "./figure/others.ts";
 import { callTrap, outside as outOfGate } from "./figure/out.ts";
-import { fingerSteers, halt, steerYou, stepYou, walkTo, you } from "./figure/you.ts";
+import { byNewWalk, halt, steerYou, stepYou, walkTo, you } from "./figure/you.ts";
 import { aimOf } from "./hand.ts";
 import { WORKS_KEYS, type WorksAction } from "./keymap.ts";
 import { zoomToRung } from "./ladder.ts";
@@ -332,7 +332,7 @@ function pressed(e: PointerEvent, canvas: InputSurface, life: Scope): void {
  * looks about the map, and with a tool in hand, in a visit or with today's walk it moves the view.
  */
 const steering = (): boolean =>
-  fingerSteers() && S.hand.is === "idle" && !isBare() && !S.visiting && (S.view.z >= 1 || pressingNow() === "riding");
+  byNewWalk() && S.hand.is === "idle" && !isBare() && !S.visiting && (S.view.z >= 1 || pressingNow() === "riding");
 
 /** The way a finger down on the ground holds, if one does (`figure/finger.ts`). */
 function fingerHeld(): Held {

@@ -13,6 +13,7 @@ import type { Ground } from "./figure/reins.ts";
 
 // The camera eases between rungs by the page's clock (`glide.ts`): here, a clock the frames move.
 const clock = { ms: 0 };
+const realNow = performance.now.bind(performance);
 Object.defineProperty(globalThis.performance, "now", { value: () => clock.ms, configurable: true });
 
 // The camera's module draws onto canvases that are made as it loads (`scene.ts`): a document is there
@@ -20,7 +21,7 @@ Object.defineProperty(globalThis.performance, "now", { value: () => clock.ms, co
 // after the modules have loaded: the camera reads it as it works.
 const inert: () => unknown = new Proxy(() => inert, { get: () => inert, set: () => true });
 Object.defineProperty(globalThis, "document", { value: { createElement: () => inert }, configurable: true });
-const { following, holdView, resize, setCamera, setZoom, track } = await import("./camera.ts");
+const { drivenRoad, following, holdView, resize, setCamera, setZoom, track } = await import("./camera.ts");
 const { goesOut, leave } = await import("./figure/you.ts");
 const { Walker } = await import("./figure/walker.ts");
 const { eyeX, eyeY, S, toPage } = await import("./state.ts");
@@ -31,6 +32,9 @@ Object.defineProperty(globalThis, "window", {
 });
 
 afterAll(() => {
+  // The page's clock is the page's again for whatever runs next.
+  Object.defineProperty(globalThis.performance, "now", { value: realNow, configurable: true });
+  drivenRoad.step = null;
   leave();
   Reflect.deleteProperty(globalThis, "window");
 });
@@ -110,8 +114,18 @@ describe("the view as you get up and down", () => {
   });
 });
 
+/** Where a point drawn at `p` (CSS pixels, at its own step) is shown while the picture moves between rungs: scaled about the move's point (`glide.ts`, the picture's transform). */
+function shownAt(p: Place, transform: string): Place {
+  const m = /^translate\((-?[\d.e-]+)px, (-?[\d.e-]+)px\) scale\(([\d.e-]+)\) translate/.exec(transform);
+  if (m === null) return p;
+  const [ax, ay, k] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  return { x: ax + (p.x - ax) * k, y: ay + (p.y - ay) * k };
+}
+
 describe("the view at the rung a road is driven on", () => {
   test("eases out to it while you drive a road, goes with the trap there below a screen pixel an art pixel, its corner on the screen's grid, and comes back in with you once you are down", () => {
+    // As it is once the rung's art has landed (`ROAD_STEP`).
+    drivenRoad.step = DRIVING_STEP;
     const me = you();
     const canvas = { width: 0, height: 0, style: { transform: "" } };
     S.visiting = null;
@@ -155,5 +169,35 @@ describe("the view at the rung a road is driven on", () => {
     expect(following()).toBe(true);
     const back = toPage(me.at.x, me.at.y);
     expect(Math.abs(back.x - 720)).toBeLessThan(360);
+  });
+
+  test("through the move out to it and back in, the trap is shown where it is drawn, turning as it goes: it never jumps", () => {
+    drivenRoad.step = DRIVING_STEP;
+    const me = you();
+    const canvas = { width: 0, height: 0, style: { transform: "" } };
+    S.visiting = null;
+    setZoom(0);
+    setCamera(canvas, { x: -100_000, y: -100_000, w: 200_000, h: 200_000 }, true);
+    resize();
+    holdView(true);
+    for (let k = 0; k < 60; k++) tick();
+    /** The trap's way each frame: east along the road, then off it onto open ground going south and slowing, then standing. */
+    const legs: { frames: number; ground: Ground | null; vx: number; vy: number }[] = [
+      { frames: 180, ground: "road", vx: 832, vy: 0 },
+      { frames: 90, ground: null, vx: 0, vy: 288 },
+      { frames: 60, ground: null, vx: 0, vy: 0 },
+    ];
+    const shown: Place[] = [];
+    for (const leg of legs)
+      for (let k = 0; k < leg.frames; k++) {
+        me.ground = leg.ground;
+        me.pace = Math.hypot(leg.vx, leg.vy);
+        me.at = { x: me.at.x + leg.vx / 60, y: me.at.y + leg.vy / 60 };
+        tick();
+        shown.push(shownAt(toPage(me.at.x, me.at.y), canvas.style.transform));
+      }
+    const jumps = shown.slice(1).map((p, k) => Math.hypot(p.x - (shown[k]?.x ?? 0), p.y - (shown[k]?.y ?? 0)));
+    // The trap's own way turns at once here (east at 832, then south at 288): no frame moves it further.
+    expect(Math.max(...jumps)).toBeLessThan(12);
   });
 });

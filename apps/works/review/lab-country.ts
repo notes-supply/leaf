@@ -18,13 +18,13 @@ import type { Pt, Rig } from "./lab.ts";
 /** The longest a call is waited on before a scene starts, in seconds. */
 const CALL_MOST = 3;
 
-/** A rig on the country's region: a fresh you for each scene, on `solid`, on a screen, at `z` screen pixels to an art pixel. */
-export function countryRig(region: Region, solid: Solid, screen: Screen, z: number): Rig {
+/** A rig on the country's region: a fresh you for each scene, on `solid`, on a screen, at `z` screen pixels to an art pixel; a road driven at `roadAt` (the driving rung, or null for the furthest near step). */
+export function countryRig(region: Region, solid: Solid, screen: Screen, z: number, roadAt: number | null = null): Rig {
   const road = roadsOf(region);
   const make = (at: Pt): Stage => {
     const me = new Abroad(region, solid, fromCountry(at.x, at.y));
     const p = me.place;
-    return stageOf(me, null, new Follow(), { x: p.x, y: p.y, z }, true, windowSize(2048));
+    return stageOf(me, null, new Follow(), { x: p.x, y: p.y, z }, true, windowSize(2048), roadAt);
   };
   const state = { stage: make({ x: 0, y: 0 }), ground: { x: 0, y: 0 } };
   const frame = (dt: number): void => stepFrame(state.stage, dt, screen);
@@ -79,8 +79,10 @@ export function countryRig(region: Region, solid: Solid, screen: Screen, z: numb
         // Whole pixels of the screen by the one rounding: rounded again only to drop what floating point adds.
         sx: Math.round((Math.round(d.x * grid) / grid - corner.x) * zoom),
         sy: Math.round((Math.round(d.y * grid) / grid - corner.y) * zoom),
-        gx: Math.round((g.x - corner.x) * zoom),
-        gy: Math.round((g.y - corner.y) * zoom),
+        // The ground goes exactly with the corner, which is on the screen's grid: rounded apart, a point on
+        // a half pixel of a far step's scale does not flip with floating point's last digit.
+        gx: Math.round(g.x * zoom) - Math.round(corner.x * zoom),
+        gy: Math.round(g.y * zoom) - Math.round(corner.y * zoom),
         z: zoom,
         speed: riding ? t.speed : me.figure.speed,
         face: riding ? t.face : me.figure.way,

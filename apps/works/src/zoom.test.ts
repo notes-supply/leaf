@@ -173,16 +173,17 @@ describe("the step the trap is driven at", () => {
     phone: { w: 1082, h: 2402, dpr: 2.625 },
   } as const;
 
-  test("goes by the trap's ground: open ground and lanes at a near step no further out than the floor's window holds, a road at the driving rung", () => {
+  test("goes by the trap's ground: open ground and lanes at a near step no further out than the floor's window holds, a road at the driving rung once it is turned on", () => {
     const steps = Object.values(SCREENS).map((s) =>
       (["off", "lane", "road"] as const).map((g) => drivingStep(g, s, win)),
     );
-    // With the floor's window at 2,048 pixels open ground and lanes are at the furthest near step; a road at the driving rung.
+    // With the floor's window at 2,048 pixels every ground is at the furthest near step until the rung's art lands; then a road at the driving rung.
     expect(steps).toEqual([
-      [3, 3, DRIVING_STEP],
-      [2, 2, DRIVING_STEP],
-      [3, 3, DRIVING_STEP],
+      [3, 3, 3],
+      [2, 2, 2],
+      [3, 3, 3],
     ]);
+    expect(drivingStep("road", SCREENS.desktop, win, DRIVING_STEP)).toBe(DRIVING_STEP);
   });
 
   test("a large screen's window (WebGL) holds step 2 on 2560 by 1440, where 2,048 holds only 3; a phone and a laptop keep 2,048", () => {

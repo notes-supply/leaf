@@ -41,6 +41,11 @@ export class Glide {
     return this.#about;
   }
 
+  /** The point the picture is scaled about moves with what the move goes about (you, as you go). */
+  aim(about: Pt): void {
+    this.#about = about;
+  }
+
   /** A move from the size `from` to `to` (each over the picture's own) about `about`, from `now`, over `ms`. */
   start(now: number, from: number, to: number, about: Pt, ms = GLIDE_MS): void {
     this.#from = from;

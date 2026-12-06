@@ -111,9 +111,16 @@ export class Follow {
   /**
    * The view was moved under the figure it goes with, about the figure (a step of zoom): it goes on
    * with the figure from where it is now, nothing moving at the next frame, as if it had taken hold here.
+   * With `keep` (the new model), the point going after the figure goes on as it was, lag and all, and
+   * only what is left between it and the view is moved: a figure on its way is not jolted ahead.
    */
-  rebase(mid: Place): void {
+  rebase(mid: Place, keep = false): void {
     if (!this.following) return;
+    if (keep && this.#with !== null) {
+      [this.#left.x, this.#left.y] = [mid.x - this.#after.x, mid.y - this.#after.y];
+      this.#x.grid = this.#y.grid = 0;
+      return;
+    }
     this.following = false;
     this.#x.grid = this.#y.grid = 0;
     this.hold(mid);

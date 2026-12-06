@@ -102,6 +102,8 @@ export function handlesFor(page: Page) {
     zoom(z: number): number {
       const nearest = natural(innerWidth * devicePixelRatio, innerHeight * devicePixelRatio);
       cam.z = Math.min(Math.max(z, handles.furthest()), Math.max(nearest, handles.furthest()));
+      // A near step is its own scale: the step the view stands at is the same.
+      page.stage.step = cam.z;
       return cam.z;
     },
     furthest: (): number =>

@@ -15,7 +15,7 @@ import type { Crowd } from "../src/figure/crowd.ts";
 import { DriveZoom } from "../src/figure/drive-zoom.ts";
 import { type Follow, onGrid } from "../src/figure/follow.ts";
 import type { Box } from "../src/ground-source.ts";
-import { drivingStep, furthestNear, natural } from "../src/zoom.ts";
+import { countryFar, countryStep, drivingStep, furthestNear, natural, tilePx } from "../src/zoom.ts";
 
 /** The camera: its middle in the page's pixels, and screen pixels to an art pixel. */
 export interface Cam {
@@ -44,6 +44,12 @@ export interface Stage {
   /** The zoom while you drive, and the floor's window it may not outgrow. */
   readonly drive: DriveZoom;
   readonly win: { readonly w: number; readonly h: number };
+  /**
+   * The step of the zoom's ladder the view stands at (`cam.z` is its scale), and the step a road is
+   * driven at: null on the review page, which draws no far step; the lab may stand at the driving rung.
+   */
+  step: number;
+  readonly road: number | null;
 }
 
 /** A stage at the start: the view's corner where the camera puts it, no driving. */
@@ -54,8 +60,10 @@ export function stageOf(
   cam: Cam,
   fine: boolean,
   win: { readonly w: number; readonly h: number },
+  road: number | null = null,
 ): Stage {
-  return { me, crowd, follow, cam, fine, corner: { x: cam.x, y: cam.y }, drive: new DriveZoom(), win };
+  const corner = { x: cam.x, y: cam.y };
+  return { me, crowd, follow, cam, fine, corner, drive: new DriveZoom(), win, step: cam.z, road };
 }
 
 /** How many of the page's pixels to an art pixel. */
@@ -90,14 +98,22 @@ export function stepFrame(s: Stage, dt: number, screen: Screen): void {
   s.corner.y = onGrid(d.y, cam.y - h / 2, grid);
 }
 
-/** While you are up, the zoom for the trap's ground, a step at a time; once you are down, back (`DriveZoom`). */
+/**
+ * While you are up, the zoom for the trap's ground, a step at a time; once you are down, back
+ * (`DriveZoom`). Near steps the floor's window cannot hold are passed over, as the page's camera does
+ * (`countryStep`); with a road step (the lab), out to the driving rung, a tile `drivingPx` screen pixels.
+ */
 function driveZoom(s: Stage, dt: number, screen: Screen): void {
   const ground = s.me.ground;
   if (ground === null && !s.drive.on) return;
-  s.cam.z = s.drive.next(dt, ground, s.cam.z, {
-    least: furthestNear(screen.w, screen.h, s.win),
+  const nearest = furthestNear(screen.w, screen.h, s.win);
+  const rungs = countryFar(screen.w, screen.h);
+  const to = s.drive.next(dt, ground, s.step, {
+    least: s.road === null ? nearest : 1 - rungs.length,
     most: natural(screen.w, screen.h),
-    of: (g) => drivingStep(g, screen, s.win),
+    of: (g) => drivingStep(g, screen, s.win, s.road),
   });
-  s.drive.stood(s.cam.z);
+  s.step = countryStep(to, s.step, s.road === null ? 0 : rungs.length, nearest);
+  s.cam.z = tilePx(s.step, rungs) / 16;
+  s.drive.stood(s.step);
 }

@@ -14,7 +14,7 @@ import { REGION } from "@sequoia-leaf/land";
 
 import { DriveZoom } from "./figure/drive-zoom.ts";
 import { Follow, onGrid } from "./figure/follow.ts";
-import { drivingGround, seenOf, you, youAt } from "./figure/you.ts";
+import { byNewWalk, drivingGround, seenOf, you, youAt } from "./figure/you.ts";
 import { floorWindow, windowSize } from "./floor.ts";
 import { Glide, GLIDE_MS } from "./glide.ts";
 import type { Box } from "./ground-source.ts";
@@ -28,6 +28,7 @@ import {
   countryFar,
   countryStep,
   drivingStep,
+  ROAD_STEP,
   FAR,
   farSteps,
   furthestNear,
@@ -42,13 +43,14 @@ import {
 
 /** The view going with the member's figure. */
 const follow = new Follow();
-/** The middle of what the interface left clear at the last frame (whole pixels from the view's corner), the view's size then, and the figure it went with. */
-const edges: { at: Pt | null; w: number; h: number; z: number; figure: object | null } = {
+/** The middle of what the interface left clear at the last frame (whole pixels from the view's corner), the view's size then, the figure it went with, and where that was drawn. */
+const edges: { at: Pt | null; w: number; h: number; z: number; figure: object | null; drawn: Pt | null } = {
   at: null,
   w: 0,
   h: 0,
   z: 0,
   figure: null,
+  drawn: null,
 };
 
 /** How much of the screen the interface covers at each edge, in CSS pixels. */
@@ -174,8 +176,12 @@ function placePicture(): void {
   const x = (corner.x + (S.view.z >= 1 ? Math.floor(eyeX()) + resolution.offset(eyeX()) - eyeX() : 0)) / k;
   const y = (corner.y + (S.view.z >= 1 ? Math.floor(eyeY()) + resolution.offset(eyeY()) - eyeY() : 0)) / k;
   const css = 1 / (k * z * scale);
-  // In the country, moving between two rungs (`glide.ts`).
-  const before = glide.css(performance.now());
+  // In the country, moving between two rungs (`glide.ts`): about you as you go, while the view goes with
+  // you, so you stay where you are drawn through the move and land where the step puts you.
+  const now = performance.now();
+  const c = going.withYou && glide.moving(now) ? youAt() : null;
+  if (c) glide.aim(toPage(c.x, c.y));
+  const before = glide.css(now);
   if (transform.x === x && transform.y === y && transform.scale === css && transform.before === before) return;
   Object.assign(transform, { x, y, scale: css, before });
   canvas.style.transform = `${before}translate(${x}px, ${y}px) scale(${css})`;
@@ -309,7 +315,7 @@ function zoomAbout(by: number, about: Pt, withYou: boolean): boolean {
   S.cam.y = wy - about.y * k1;
   goal = null;
   bound(true);
-  if (withYou) follow.rebase(middleAt());
+  if (withYou) follow.rebase(middleAt(), byNewWalk());
   return S.view.z !== before;
 }
 
@@ -398,6 +404,7 @@ export function track(dt: number): void {
   if (figure !== edges.figure) {
     follow.forget();
     edges.figure = figure;
+    edges.drawn = null;
   }
   // The step the view is driven at first: everything below is worked out at the one scale of this frame.
   driveZoom(dt);
@@ -413,6 +420,7 @@ export function track(dt: number): void {
   const clear = { w: S.view.w - (inset.left + inset.right) * k, h: S.view.h - (inset.top + inset.bottom) * k };
   const c = seenOf({ w: clear.w / 2, h: clear.h / 2 });
   if (!c) return;
+  edges.drawn = c.drawn;
   const mid = follow.track(c.x, c.y, dt, c.moving, clear);
   if (!goesWith()) follow.letGo();
   if (!mid) return;
@@ -429,6 +437,9 @@ export function track(dt: number): void {
 
 /** Milliseconds the view eases over out to the driving rung and back in from it, as the pace eases from one ground's to another's. */
 const DRIVE_MS = 1000;
+
+/** The step a road between towns is driven at (`ROAD_STEP`): a test stands at the driving rung here before its art lands. */
+export const drivenRoad: { step: number | null } = { step: ROAD_STEP };
 
 /**
  * While you drive, the step for the trap's ground (`DriveZoom`), and back to the step you stood at once
@@ -448,11 +459,13 @@ function driveZoom(dt: number): void {
   const to = drive.next(dt, on, at, {
     least: 1 - rungs().length,
     most: base + ZOOM.in,
-    of: (g) => drivingStep(g, screen, win),
+    of: (g) => drivingStep(g, screen, win, drivenRoad.step),
   });
   if (to === at) return;
-  const c = following() && S.tool === null ? youAt() : null;
-  if (!c) follow.letGo();
+  // About you while the view holds you, whatever is in hand: this is the trap's zoom, not the player's.
+  // About where you were drawn at the last frame, where the view still has you: you have moved since,
+  // and the view goes after you below as at any frame.
+  const c = following() ? (edges.drawn ?? youAt()) : null;
   const about = c ? toPage(c.x, c.y) : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
   const far = country.on && Math.min(at, stepFor(to, rungs().length, w, h, at)) < 1;
   if (!country.on) zoomAbout(Math.sign(to - at), about, c !== null);
