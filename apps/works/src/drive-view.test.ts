@@ -21,7 +21,8 @@ Object.defineProperty(globalThis.performance, "now", { value: () => clock.ms, co
 // after the modules have loaded: the camera reads it as it works.
 const inert: () => unknown = new Proxy(() => inert, { get: () => inert, set: () => true });
 Object.defineProperty(globalThis, "document", { value: { createElement: () => inert }, configurable: true });
-const { drivenRoad, following, holdView, resize, setCamera, setZoom, track } = await import("./camera.ts");
+const { drivenRoad, following, holdView, inset, resize, setCamera, setZoom, track } = await import("./camera.ts");
+const { within } = await import("./figure/follow.ts");
 const { goesOut, leave } = await import("./figure/you.ts");
 const { Walker } = await import("./figure/walker.ts");
 const { eyeX, eyeY, S, toPage } = await import("./state.ts");
@@ -201,5 +202,76 @@ describe("the view at the rung a road is driven on", () => {
     const jumps = shown.slice(1).map((p, k) => Math.hypot(p.x - (shown[k]?.x ?? 0), p.y - (shown[k]?.y ?? 0)));
     // The trap's way starts and turns at once here (east at 832, then south at 288): no frame moves it further.
     expect(Math.max(...jumps)).toBeLessThan(12);
+  });
+});
+
+describe("the view's lead while you drive", () => {
+  /** Road pace's look ahead (832 pixels a second for 0.35 s), the way it heads. */
+  const LEAD = 832 * 0.35;
+  const WAYS = [
+    { name: "east", dx: 1, dy: 0 },
+    { name: "south", dx: 0, dy: 1 },
+    { name: "west", dx: -1, dy: 0 },
+    { name: "north", dx: 0, dy: -1 },
+  ] as const;
+
+  test("on a phone either way up, with a bar above and below, the trap is never nearer an edge of the clear part than a third of its length, driving any of the four ways", () => {
+    const worst: Record<string, number> = {};
+    for (const [w, h] of [
+      [412, 915],
+      [915, 412],
+    ] as const)
+      for (const way of WAYS) {
+        Object.assign(window, { innerWidth: w, innerHeight: h, devicePixelRatio: 2.625 });
+        Object.assign(inset, { top: 56, bottom: 64, left: 0, right: 0 });
+        const me = { at: { ...AT } };
+        goesOut({
+          figure: new Walker(AT.x, AT.y, FEET),
+          get place() {
+            return me.at;
+          },
+          get drawn() {
+            return me.at;
+          },
+          ground: "off",
+          moving: true,
+          steer: () => {},
+          step: () => {},
+          tap: () => false,
+          halt: () => {},
+          put: () => {},
+          // The page's own lead, kept within the clear part of the view as `Abroad.view` keeps it.
+          view: (half) => {
+            const lead = within({ x: way.dx * LEAD, y: way.dy * LEAD }, half);
+            return { x: me.at.x + lead.x, y: me.at.y + lead.y };
+          },
+          draw: () => {},
+        });
+        const canvas = { width: 0, height: 0, style: { transform: "" } };
+        S.visiting = null;
+        setZoom(0);
+        setCamera(canvas, { x: -100_000, y: -100_000, w: 200_000, h: 200_000 }, true);
+        resize();
+        holdView(true);
+        const clear = { x0: inset.left, x1: w - inset.right, y0: inset.top, y1: h - inset.bottom };
+        for (let k = 0; k < 300; k++) {
+          me.at = { x: me.at.x + (way.dx * 832) / 60, y: me.at.y + (way.dy * 832) / 60 };
+          tick();
+          if (k < 120) continue;
+          const p = toPage(me.at.x, me.at.y);
+          const near = Math.min(
+            (p.x - clear.x0) / (clear.x1 - clear.x0),
+            (clear.x1 - p.x) / (clear.x1 - clear.x0),
+            (p.y - clear.y0) / (clear.y1 - clear.y0),
+            (clear.y1 - p.y) / (clear.y1 - clear.y0),
+          );
+          const key = `${w}x${h} ${way.name}`;
+          worst[key] = Math.min(worst[key] ?? 1, near);
+        }
+      }
+    Object.assign(window, { innerWidth: 1440, innerHeight: 900, devicePixelRatio: 1 });
+    Object.assign(inset, { top: 0, bottom: 0, left: 0, right: 0 });
+    // Within a pixel of a third, whichever way it heads and whichever way up the phone is.
+    for (const [key, near] of Object.entries(worst)) expect([key, near > 1 / 3 - 0.01]).toEqual([key, true]);
   });
 });

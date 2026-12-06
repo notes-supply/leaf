@@ -4,7 +4,9 @@
  * it and helped along a road, by the same steering as the keys (`Abroad.steer`). The way is from a
  * point that trails the finger, never more than `reach` behind it, so a turn back is a short move of
  * the thumb wherever the finger has gone. A finger lifted before it went `tap` is a tap, which goes
- * where it was (`input.ts`); two fingers are the view's (zoom, and move it).
+ * where it was (`input.ts`); two fingers are the view's (zoom, and move it). A thumb resting on the
+ * ground drifts: until the finger is a drag, where it went down settles after it (`FINGER.settle`), so
+ * a creep never starts a walk.
  *
  * Keys and a finger are one model: a way held, as `dx`, `dy` of any length, which the walker and the
  * trap read only as an angle. A drag due east is the key east, number for number (the movement lab
@@ -23,16 +25,18 @@ const NONE: Held = { dx: 0, dy: 0 };
 /** The angle between two ways, 0 to pi. */
 const apart = (a: number, b: number): number => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
-/** One finger down on the ground, in CSS pixels. */
+/** One finger down on the ground, in CSS pixels, at moments in milliseconds (an event's `timeStamp`). */
 export class Finger {
   #from: { x: number; y: number };
   #at: { x: number; y: number };
   #moved = false;
   #held: Held = NONE;
+  #t: number;
 
-  constructor(x: number, y: number) {
+  constructor(x: number, y: number, t = 0) {
     this.#from = { x, y };
     this.#at = { x, y };
+    this.#t = t;
   }
 
   /** Whether it has gone far enough from where it went down to be a drag, not a tap. */
@@ -45,9 +49,15 @@ export class Finger {
     return this.#held;
   }
 
-  /** The finger is now at `x`, `y`. */
-  move(x: number, y: number): void {
+  /** The finger is now at `x`, `y`, at the moment `t`. */
+  move(x: number, y: number, t = this.#t): void {
     this.#at = { x, y };
+    if (!this.#moved) {
+      // Not yet a drag: where it went down settles after it, as a resting thumb drifts.
+      const k = 1 - Math.exp(-Math.max(0, t - this.#t) / 1000 / FINGER.settle);
+      this.#from = { x: this.#from.x + (x - this.#from.x) * k, y: this.#from.y + (y - this.#from.y) * k };
+    }
+    this.#t = t;
     let [dx, dy] = [x - this.#from.x, y - this.#from.y];
     let d = Math.hypot(dx, dy);
     if (!this.#moved && d <= FINGER.tap) return;
