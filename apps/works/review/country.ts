@@ -42,6 +42,7 @@ import { standInCrowd } from "./country-crowd.ts";
 import { type Frames, handlesFor, type Input } from "./country-handles.ts";
 import { listen, writePlates } from "./country-input.ts";
 import { placesOf, sheet } from "./country-places.ts";
+import { type Screen, type Stage, stepFrame, viewOf } from "./country-step.ts";
 
 /** Tiles round the view whose land is asked for: a town's part comes before the view reaches its lanes. */
 const WANTED = 160;
@@ -142,13 +143,10 @@ document.body.append(label);
 const names = Object.keys(places);
 label.textContent = `${names.map((n, i) => `${i + 1} ${n}`).join("\n")}\nV the trap\nseed ${COUNTRY_SEED}, ${p.webgl ? "WebGL2" : "Canvas 2D"}`;
 
-/** The view's box in the page's pixels for the camera and the screen. */
-function view(): Box {
-  const dpr = devicePixelRatio;
-  const w = Math.ceil((innerWidth * dpr) / cam.z);
-  const h = Math.ceil((innerHeight * dpr) / cam.z);
-  return { x: Math.round(cam.x - w / 2), y: Math.round(cam.y - h / 2), w, h };
-}
+/** The screen in its own pixels, and the view's box in the page's pixels for the camera on it. */
+const screen = (): Screen => ({ w: innerWidth * devicePixelRatio, h: innerHeight * devicePixelRatio });
+const view = (): Box => viewOf(cam, screen());
+const stage: Stage = { me, crowd, follow, cam };
 
 /** What stands round the view, kept for a box larger than it, and found again once the view leaves it. */
 const near: { box: Box | null; things: Stand[]; lights: readonly Light[] } = { box: null, things: [], lights: [] };
@@ -214,7 +212,7 @@ function draw(v: Box, t: number): number {
 const input: Input = { dx: 0, dy: 0, pointer: null, scripted: null };
 /** Which of the places you were last put at. */
 const place = { at: 0 };
-const frames: Frames = { now: null };
+const frames: Frames = { now: null, held: false };
 listen(sc, canvas, input, {
   tap: (x, y) => {
     const v = view();
@@ -232,20 +230,21 @@ const calm = (): boolean =>
   floor.waiting === 0 && asking.now === 0 && !country.taking && performance.now() - changed.at > 400;
 
 const last = { t: 0 };
+/** The browser's frame: a frame of the time since the last, unless the lab holds the page and steps it itself (`lab.next`). */
 function frame(t: number): void {
-  const began = performance.now();
   const dt = last.t === 0 ? 1 / 60 : Math.min(0.1, (t - last.t) / 1000);
   last.t = t;
+  if (!frames.held) frameOf(dt, t);
+  sc.frame(frame);
+}
+
+/** A frame of `dt` seconds, drawn at the moment `t` (milliseconds): you move, the view goes with you, and it is drawn. */
+function frameOf(dt: number, t: number): void {
+  const began = performance.now();
   standIn?.();
   const s = input.scripted;
   me.steer(s ? s.x : input.dx, s ? s.y : input.dy);
-  me.step(dt);
-  crowd.step(dt, me.place);
-  if (crowd.room) me.tell(crowd.room, dt);
-  const half = view();
-  const at = me.view(dt, { w: half.w / 2, h: half.h / 2 });
-  const mid = follow.track(at.x, at.y, dt, me.figure.moving || me.trap !== null, { w: half.w, h: half.h });
-  if (mid) [cam.x, cam.y] = [mid.x, mid.y];
+  stepFrame(stage, dt, screen());
   counted.rough = 0;
   const v = view();
   const c = toCountry(v.x, v.y);
@@ -264,7 +263,6 @@ function frame(t: number): void {
     stand: counted.stand,
     rough: counted.rough,
   });
-  sc.frame(frame);
 }
 sc.frame(frame);
 
@@ -284,6 +282,8 @@ const handles = handlesFor({
   view,
   draw,
   place,
+  region: r,
+  frameOf,
 });
 declare global {
   interface Window {

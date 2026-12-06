@@ -6,6 +6,7 @@
  */
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
+import type { Region } from "@sequoia-leaf/land";
 
 import type { Abroad } from "../src/figure/abroad.ts";
 import type { Crowd } from "../src/figure/crowd.ts";
@@ -17,6 +18,7 @@ import type { Box } from "../src/ground-source.ts";
 import { fromCountry, toCountry } from "../src/origin.ts";
 import { furthestNear, natural } from "../src/zoom.ts";
 import type { Pt } from "./country-places.ts";
+import { labHandles } from "./lab-page.ts";
 
 /** What the keys ask (`dx`, `dy`), where the pointer is (CSS pixels), and a script's own steering, which the keys give way to. */
 export interface Input {
@@ -34,9 +36,10 @@ export interface Timed {
   readonly stand: number;
   readonly rough: number;
 }
-/** The frames being timed, while a script times them. */
+/** The frames being timed, while a script times them; and whether the lab holds the page, stepping it itself (`lab-page.ts`). */
 export interface Frames {
   now: Timed[] | null;
+  held: boolean;
 }
 
 /** What the page hands its handles. */
@@ -57,6 +60,9 @@ export interface Page {
   readonly draw: (v: Box, t: number) => number;
   /** Which of the places you were last put at. */
   readonly place: { at: number };
+  readonly region: Region;
+  /** A frame of `dt` seconds drawn at the moment `t` (milliseconds), as the page steps its own. */
+  readonly frameOf: (dt: number, t: number) => void;
 }
 
 /** The next frame, for a script that waits. */
@@ -174,5 +180,5 @@ export function handlesFor(page: Page) {
       return { w: copy.width, h: copy.height, rgba: btoa(bin) };
     },
   };
-  return handles;
+  return { ...handles, lab: labHandles(page, handles) };
 }
