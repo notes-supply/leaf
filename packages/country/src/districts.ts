@@ -332,11 +332,21 @@ export function seededRoles(facts: readonly PlotFacts[]): Role[] {
   return roles;
 }
 
+/** A plot that may be a thing's first place, and whether the thing would be its lesser one. */
+export interface FirstPlace {
+  readonly p: number;
+  readonly lesser: boolean;
+}
+
 /**
  * The plots that may be a thing's first place, the best first (`FIRSTS`: the guild land's first ring
  * that holds it, and its cheapest plot that does): natural plots of that ring or nearer, opened no
- * later, whose main thing is none or only the seed's, the one whose price will be the least first
- * (`prices`); none where the stamp holds it, or a plot there holds enough of it already.
+ * later. First another thing's first place of that very ring with no lesser thing, which takes it as
+ * its lesser, as The Old Workings holds both salvage and a seep of tar; then plots whose main thing is
+ * none or only the seed's, the one whose price will be the least first (`prices`), so the first of a
+ * thing comes no dearer than on the guild land (a plot of the third ring is dearer for its size than
+ * Skyfall Edge, so a home's first star crystal is mostly in its second). None where the stamp holds
+ * it, or a plot there holds enough of it already.
  */
 export function firstPlaces(
   facts: readonly PlotFacts[],
@@ -345,17 +355,32 @@ export function firstPlaces(
   stampRing: number,
   first: First,
   d: DepositName,
-): number[] {
+  firsts: ReadonlySet<number>,
+): FirstPlace[] {
   const near = facts.flatMap((f, p) => (f.ring <= first.ring && stepAt(f.ring) <= first.step ? [p] : []));
   if (first.ring <= stampRing || near.some((p) => (facts[p]?.has[d] ?? 0) >= first.tiles)) return [];
+  const ringOf = (p: number): number => (facts[p]?.ring === first.ring ? 0 : 1);
+  const beside = near.filter(
+    (p) => firsts.has(p) && ringOf(p) === 0 && roles[p]?.lesser === null && roles[p]?.main !== d,
+  );
   const free = (p: number): number => (roles[p]?.main === null ? 0 : roles[p]?.fromSeed === true ? 1 : 2);
-  return near
+  const own = near
     .filter((p) => free(p) < 2)
     .toSorted((a, b) => free(a) - free(b) || (prices[a] ?? 0) - (prices[b] ?? 0) || a - b);
+  return [
+    ...beside
+      .toSorted((a, b) => (prices[a] ?? 0) - (prices[b] ?? 0) || a - b)
+      .map((p) => ({ p, lesser: !RARE.has(d) })),
+    ...own.map((p) => ({ p, lesser: false })),
+  ].filter((place) => place.lesser || !firsts.has(place.p));
 }
 
-/** Makes a plot a thing's first place, with `tiles` of it still to lay. */
-export function makeFirst(role: Role, d: DepositName, tiles: number): void {
+/** Makes a plot a thing's first place, as its main thing or its lesser, with `tiles` of it still to lay. */
+export function makeFirst(role: Role, d: DepositName, tiles: number, lesser = false): void {
+  if (lesser) {
+    [role.lesser, role.lesserTiles] = [d, tiles];
+    return;
+  }
   becomes(role, d);
   role.mainTiles = tiles;
 }

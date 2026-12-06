@@ -376,14 +376,18 @@ export function layDeposits(
   let roles = seededRoles(facts);
   const stampRing = Math.min(...plots.rings) - 1;
   // The things that first lie nearest first, so star crystal, which may lie a ring further, leaves the second ring to salvage and tar.
+  const firsts = new Set<number>();
   for (const d of DEPOSITS.toSorted((a, b) => FIRSTS[a].ring - FIRSTS[b].ring)) {
-    for (const p of firstPlaces(factsOf(g, plots, laying, on.water), roles, prices, stampRing, FIRSTS[d], d)) {
+    const now = factsOf(g, plots, laying, on.water);
+    for (const { p, lesser } of firstPlaces(now, roles, prices, stampRing, FIRSTS[d], d, firsts)) {
       const role = roles[p];
       if (role === undefined) continue;
-      makeFirst(role, d, FIRSTS[d].tiles);
+      makeFirst(role, d, FIRSTS[d].tiles, lesser);
       layRoles(laying, roles, suit, salt);
       // Laid whole, it is the first place; where the plot had no room for all of it, the next plot is tried.
-      if ((laying.laid[p]?.tiles[d] ?? 0) >= FIRSTS[d].tiles) break;
+      if ((laying.laid[p]?.tiles[d] ?? 0) < FIRSTS[d].tiles) continue;
+      firsts.add(p);
+      break;
     }
   }
   // Then each zone for what it is owed, round after round, while any of it is laid; then the whole home for what is left.

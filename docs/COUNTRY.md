@@ -241,7 +241,15 @@ How a home's land is made:
    not by ring: the plots of step 5 (rings 2 and 3) hold the guild land's second and third rings'
    things but star crystal, which no yard needs before the fourth ring opens, and the third ring's
    salvage (the second ring's is enough to start tier 5 on, as The Old Workings is); the plots of step
-   6 hold the rest. On the 596 home sites of the capital and towns 24 and 39, every home holds its
+   6 hold the rest. **Nothing a tier needs comes later, or dearer, in a home than on the guild
+   land**: for each thing, worked out from the guild land's own plots, a home's first place of it
+   lies no further out than the guild land's first ring that holds it, in a plot opened no later,
+   holding at least what the guild land's cheapest plot with it holds, and it is laid first, on the
+   plot whose price will be the least. So every home has a plot of salvage with a seep of tar in its
+   second ring, as The Old Workings is (36,000 to 95,000 Coins for its tiles against 35,000), and a
+   first bed of star crystal by its third, mostly in its second, since a third-ring plot costs more
+   for its size than Skyfall Edge (45,000 to 99,000 against 220,000). On the 596 home sites of the
+   capital and towns 24 and 39, every home holds its
    share of each thing, and its step 5 the salvage and tar a yard needs before step 6; in the median
    home a third of its natural plots have nothing to dig (the capital's least 4%; a hill town's
    median 14%, where the seed's own stone lies everywhere); salvage and star crystal lie in one place,

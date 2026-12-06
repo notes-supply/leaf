@@ -96,7 +96,11 @@ In order (`src/site.ts`):
    star crystal to one or two places far out; a noise of the site's own tips each choice. What a home
    is owed (each ring the guild land's ring of that number, past the fourth as much for its size as the
    fourth) is shared by zone: step 5's plots hold the second and third rings' things but star crystal
-   and the third ring's salvage, step 6's the rest.
+   and the third ring's salvage, step 6's the rest. Before all that, each thing's first place
+   (`rings.ts`, `FIRSTS`, worked out from the guild land's plots): no further out than the guild
+   land's first ring that holds it, opened no later, holding at least what its cheapest plot with it
+   holds, on the plot whose price will be the least (a later thing as the lesser of an earlier one's
+   first place where it can, as The Old Workings holds salvage and tar).
 6. **What lies in them** (`deposits.ts`): the seed's clay, stone and sand stay (nothing on the stream);
    a redwood for each 125 tiles of wood on a plot; a wood's floor is deadfall in drifts. Then each
    plot's main thing in one to three large beds and its lesser in one, round the tiles that suit them,
