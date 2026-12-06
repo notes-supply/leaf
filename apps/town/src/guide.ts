@@ -1,6 +1,7 @@
 /**
  * The new-player guide for Guild Town: a short, skippable tour of the main places in town, shown
- * once on a player's first arrival and replayable any time from Settings.
+ * once on a player's first arrival and replayable any time from Settings. While the country is open
+ * and the town has its gate (`countrygate.ts`), the gate is the tour's last stop.
  *
  * Eligibility uses one server truth (`view.arrival.first`, which `packages/town` computes from
  * `seenAt === 0` and sets to `seenAt > 0` on the player's first `welcome`, never reset across
@@ -17,6 +18,7 @@ import type { TownView } from "@sequoia-leaf/town";
 import { piece, place } from "@sequoia-leaf/town/map/map.ts";
 import type { PlaceId } from "@sequoia-leaf/town/map/rows.ts";
 
+import { hasGate } from "./countrygate.ts";
 import { after, G, hooks, show } from "./game.ts";
 import { closeCard, closePanel, dirtyCovered, slot } from "./hud.ts";
 import { icon } from "./sprites.ts";
@@ -92,6 +94,23 @@ export const GUIDE_STEPS: readonly GuideStep[] = [
   },
 ];
 
+/** Guild Town's gate out to the country, the tour's last stop while the town has it: asked for only then. */
+function gateStep(): GuideStep {
+  const gate = piece("country-gate");
+  return {
+    id: "country",
+    place: "country",
+    title: "Guild Town's gate",
+    text: "At the bottom of town, this gate leads out to the country: the capital's square and the land round it. Your yard can have a home of its own out there, on a free site.",
+    at: { x: gate.x, y: gate.y - 40 },
+    ring: place("country").stand,
+    fallback: { x: gate.x - 24, y: gate.y - 52, w: 48, h: 54 },
+  };
+}
+
+/** The stops of the tour: the town's own, and while the town has the country's gate, the gate last. */
+export const guideSteps = (): readonly GuideStep[] => (hasGate() ? [...GUIDE_STEPS, gateStep()] : GUIDE_STEPS);
+
 /** Browser storage key prefix for remembering a player has seen or skipped the town guide. */
 export const GUIDE_PREFIX = "town.guide.v1.";
 
@@ -148,7 +167,7 @@ export function setHeadingAway(away: boolean): void {
 export const guideActive = (): boolean => tour.step >= 0;
 
 /** The current step of the guide, or null when closed. */
-export const guideStep = (): GuideStep | null => (tour.step >= 0 ? (GUIDE_STEPS[tour.step] ?? null) : null);
+export const guideStep = (): GuideStep | null => (tour.step >= 0 ? (guideSteps()[tour.step] ?? null) : null);
 
 /** Finds the world highlight box for a step: its primary prop's hit box, else the step's fallback. */
 function highlightBox(step: GuideStep): Rect {
@@ -187,9 +206,10 @@ function renderGuide(focusRole: "next" | "back" = "next"): void {
     return;
   }
   const index = tour.step;
-  const last = index === GUIDE_STEPS.length - 1;
+  const count = guideSteps().length;
+  const last = index === count - 1;
   const title = el("h2", "k-title", { text: step.title });
-  const counter = el("span", "k-s k-dim", { text: `${index + 1} / ${GUIDE_STEPS.length}` });
+  const counter = el("span", "k-s k-dim", { text: `${index + 1} / ${count}` });
   const closeBtn = el(
     "button",
     "k-btn wood icon sm",
@@ -244,7 +264,7 @@ export function stepGuide(delta: 1 | -1): void {
   if (!guideActive()) return;
   const next = tour.step + delta;
   if (next < 0) return;
-  if (next >= GUIDE_STEPS.length) {
+  if (next >= guideSteps().length) {
     closeGuide();
     return;
   }
