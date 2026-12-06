@@ -34,8 +34,10 @@ bun test                         # the screen's own questions, the yard on a sta
 | drawing a frame                             | `scene.ts` (`drawYard`, a layer at a time), `lamps.ts`, `layout.ts`, `art/*.ts`    |
 | a plot drawn by its tiles: smog, borders    | `shapes.ts` (each plot's shape, once a land), `haze.ts`, `borders.ts`, `layout.ts` |
 | plots that are not rectangles, to look at   | `test/lands.ts` (the lands), `review/plots.ts`, `shapes.test.ts`                   |
+| the dusk, and the lamps cut out of it       | `lamplight.ts` (the yard's lamps by `lamps.ts`, the country's by its things)       |
 | the graphics card, the ground on it         | `@sequoia-leaf/kit/painter.ts` (boxes, the atlas, sheets, layers), `floor.ts`      |
 | a ground the floor paints, the country      | `ground-source.ts` (below), `art/ground.ts` (a yard alone's), `origin.ts`          |
+| the country's ground art, what stands on it | `art/country/` (below: `source.ts` first), `review/country.ts`                     |
 | the far steps and the map                   | `plan.ts`, `far.ts`, `zoom.ts`, `camera.ts`                                        |
 | the country's land: its plan from Leaf      | `country.ts` (`openCountry`, `CountryRegion`): nothing uses it yet                 |
 | the interface hidden (H), the belt arrows   | `bare.ts`, `arrows.ts`, `ui/view-tab.ts` (the settings menu's View tab)            |
@@ -142,6 +144,44 @@ negative places or far past the land.
 The country's nearest views fit half the window each way (`furthestNear`, `zoom.ts`), so painting
 ahead has room; a yard alone keeps every zoom step it has.
 
+### The country's ground (`art/country/`)
+
+`countryGround(region)` (`source.ts`) is the seeded land of a region (`packages/land`) with nothing
+on it: `bounds` null, a box's key where it lies in the country. A source that lays yards over it asks
+it for what no yard covers. As parts of the plan come (`country.ts`: a town's part lays lanes and
+cuts sites), the page tells it each one's box of land (`changed`, from `CountryRegion.came`): every
+box whose pixels read that land gets another key, and its `revision` (put it in `Hands.whose`) moves,
+so the floor paints those chunks again.
+
+| Module        | What it holds                                                                                      |
+| ------------- | -------------------------------------------------------------------------------------------------- |
+| `paint.ts`    | a box painted as numbers, a step at a time: its patch, a row of pixels a step, its flat things     |
+| `patch.ts`    | the box's tiles and four more each way, read once; heights, light, banks, water, faces, bridges    |
+| `pixels.ts`   | a pixel: relief, banks, the water's edge, rock faces, fords, bridges, squares, gates, stones       |
+| `floors.ts`   | each ground's own floor (grass and its covers, woods, marsh, rock, sand, clay, stone, road, setts) |
+| `dressing.ts` | where things lie and stand, tile by tile: the one rule the flat things and the standing list read  |
+| `pix.ts`      | the flat things' pictures as numbers: pebbles, flowers, heather, lilies, rocks, clay               |
+| `standing.ts` | what stands in a box, as plain values with their feet, and the lights among it                     |
+| `sprites.ts`  | the standing things' pictures (canvases), the Works' own where it has one                          |
+| `looks.ts`    | the land's grounds by number, its more's bits, the palette packed                                  |
+
+What holds, and what the tests (`country.test.ts`, on `test/country.ts`) prove:
+
+- Every pixel is a pure function of its place in the country, so a box alone is the same, to the
+  pixel, as that box cut from a larger painting. A pixel reads at most four tiles past its box (the
+  wandering edge, the water's ring, the light's slope); a rock face's run is read four tiles up and
+  down and a bridge's way five either way, once a tile, in the patch.
+- Flat things (and heather) are painted into the chunk from tiles within two of the box, row by row
+  from the north-west, so where two overlap the same one is on top in every box.
+- Deep in a broadleaf wood, where nothing lights it, the floor is the yard's wild floor
+  (`wildFloor`, `art/ground.ts`) pixel for pixel.
+- A chunk of every ground paints within 200 ns a pixel on the build machine (Bun 1.4.5, one core):
+  34 (water) to 145 (a town's square). The test paints the yard's own floor in the same rounds as
+  its clock (90 ns a pixel there), so it holds on a busy machine or another one. The land itself makes a chunk of 32 by 32 tiles in 0.8 ms on average (0.55 median, 12
+  at worst), about 3 ns a pixel, paid by the first box that reads it, in a step of its own.
+- What stands is drawn by the view, far to near by its feet, among its own things; it is not on the
+  floor. Lights are `Light`s for `lamplight`.
+
 ## The country's land
 
 `country.ts` gives the page the country's region (`docs/COUNTRY.md`, section 11) from the parts of the
@@ -195,6 +235,9 @@ bun build tour.html --outdir <site>/works-tour      # then /play/works-tour/tour
   twenty or so plots grown over a noisy ground), with `own`, `smog`, `clearing` and `hold` to stage
   borders, smog, signs and a clearing on them.
 - `review/sheet-page.ts`: the art laid out with names (`?sheet=machines`, `items`, `grades`).
+- `review/country.ts`: the country's ground at seed 15 on the real floor, either painter, panned by
+  keys or by `window.country`, with places to jump to; `?sheet` lays out every standing picture. It
+  needs the plan's parts: `review/country-serve.ts` builds it and gives them out (its header says how).
 - `?meter` on any page: frames a second, the longest frame, and milliseconds a frame by part (the
   layers are the page's own work on them; the card's is in `until free`).
 

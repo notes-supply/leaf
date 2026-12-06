@@ -23,7 +23,7 @@ function tile(h: number, draw: (g: Ctx) => void, w = 16): Sprite {
 
 // ---------- surfaces, as the town draws them ----------
 
-function planks(g: Ctx, x: number, y: number, w: number, h: number, seed: number): void {
+export function planks(g: Ctx, x: number, y: number, w: number, h: number, seed: number): void {
   for (let bx = x; bx < x + w; bx += 4) {
     const v = hash(bx, 7, seed);
     const bw = Math.min(3, x + w - bx);
@@ -32,7 +32,7 @@ function planks(g: Ctx, x: number, y: number, w: number, h: number, seed: number
   }
 }
 
-function stones(g: Ctx, x: number, y: number, w: number, h: number, seed: number): void {
+export function stones(g: Ctx, x: number, y: number, w: number, h: number, seed: number): void {
   R(g, x, y, w, h, STONE[0]);
   for (let r = 0; r * 4 < h; r++) {
     let bx = x - Math.floor(hash(r, 1, seed) * 5);
@@ -81,7 +81,7 @@ export function gear(
     }
 }
 
-function lantern(g: Ctx, x: number, y: number, glass: string, core: string): void {
+export function lantern(g: Ctx, x: number, y: number, glass: string, core: string): void {
   R(g, x + 2, y, 1, 1, BARK[0]);
   R(g, x, y + 1, 5, 1, BARK[0]);
   R(g, x, y + 2, 5, 5, BARK[0]);
@@ -372,7 +372,7 @@ function bench(step: number, grade = 1): Sprite {
   });
 }
 
-function workshop(lit: boolean, step: number, grade = 1): Sprite {
+export function workshop(lit: boolean, step: number, grade = 1): Sprite {
   return tile(25, (g) => {
     R(g, 11, 0, 2, 5, STONE[0]);
     R(g, 11, 0, 1, 5, STONE[2]);
@@ -745,7 +745,7 @@ function pointer(dir: number, lit: boolean): Canvas {
   return bitmap(Array.from({ length: dir }).reduce<readonly string[]>(quarter, POINTER), lit ? SHONE : SHINE);
 }
 
-function crate(big: boolean, open: boolean): Sprite {
+export function crate(big: boolean, open: boolean): Sprite {
   const w = big ? 14 : 12;
   const h = big ? 15 : 12;
   const { c, g } = makeCanvas(w, h + 4);
@@ -802,7 +802,7 @@ export const DEPOT = {
  * foot, the same chimney and brass wheel, under the town's purple shingles, with a wide door
  * standing open and the light of the place coming out of it.
  */
-function depot(): Sprite {
+export function depot(): Sprite {
   const { c, g } = makeCanvas(52, 64);
   planks(g, 3, 38, 46, 20, 17);
   stones(g, 2, 56, 48, 8, 19);
