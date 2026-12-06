@@ -72,6 +72,7 @@ import { eachPerson } from "./people.ts";
 import { picture, resizeSurface, stage } from "./picture.ts";
 import { marking, pinMark } from "./pinned.ts";
 import { resolution } from "./resolution.ts";
+import { lap } from "./spent.ts";
 import { builds, draws, eyeX, eyeY, type Group, handGrade, type Mark, S, standsOn, tileNudge } from "./state.ts";
 import { floorFree, freesIn, standFree, standUnder } from "./stills/bare.ts";
 import { inSight, type StillDrawn, stillHooks, stillsShown } from "./stills/drawn.ts";
@@ -88,16 +89,6 @@ export interface Moment {
 }
 
 /** The power the depot gives at first: a depot that gives more wears its flywheel. */
-
-/** The milliseconds a frame's parts have taken, counted only while somebody is looking (`on`): `bench`, or the meter. */
-export const spent: { on: boolean; at: number; ms: Record<string, number> } = { on: false, at: 0, ms: {} };
-/** The time since the last call belongs to `part`; with no part, a frame's work begins here. */
-export function lap(part?: string): void {
-  if (!spent.on) return;
-  const now = performance.now();
-  if (part) spent.ms[part] = (spent.ms[part] ?? 0) + now - spent.at;
-  spent.at = now;
-}
 
 /** Where the picture's corner is in the view, in the yard's pixels: the camera says (`camera.ts`). */
 export const corner: Pt = { x: 0, y: 0 };

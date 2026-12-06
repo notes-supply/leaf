@@ -621,7 +621,8 @@ bun build tour.html --outdir <site>/works-tour      # then /play/works-tour/tour
   `skip` move only the screen; `open`, `card`, `close`, `look` and `zoom` show things; the chooser of
   a home has its own on `window.home` (`review/home-handles.ts`); `state()` sums
   the page up (the hand, the lessons, `differences`, `reads`, a visit's following); `bench(frames)`
-  times a frame by part; `shot()` draws a frame and gives the yard's picture as a PNG; `holds()`
+  times a frame by part, and `record(ms)` the screen's own frames by part; `shot()` draws a frame and
+  gives the yard's picture as a PNG; `holds()`
   says what the graphics card keeps for it, in bytes. `window.worksFrames.time(ms, pan)`
   (`review/frames.ts`) times real frames, standing or panned. A yard the play server placed on a
   capital home site (`{ "place": { "near": 0 } }`, with the country open: `play.ts --country`) stands
@@ -661,6 +662,16 @@ bun build tour.html --outdir <site>/works-tour      # then /play/works-tour/tour
   for clips; `review/lab-yard.ts` (built as `bench.ts` is) does the same in a yard alone
   (`lab.play(name, rate)`, `lab.begin`, `lab.next`; `?walk=new` for the new walk); `?sheet=trap` on the
   country's page lays out the trap's eight ways.
+- A scene in a real Firefox on the graphics card, as a player has it (headless browsers are not:
+  headless Chromium never ran a drive short where a real Firefox did, one second in):
+  `bun review/real-firefox.ts <base> <stand|drive-home> [WxH] [seconds] [out-dir]` starts a sway of its
+  own on the machine's card (wlroots' headless backend; nothing on the desktop's screens) with a Firefox
+  on a profile of its own in it, plays the scene on the play server at `<base>` (the country open, the
+  tour page built), and gives back each of the page's own frames, its length beside its work by part
+  (`works.record(ms)`), the picture's size, the view's scale and the floor's chunks still to paint,
+  and a screenshot. It records only a page with the window's focus: without it the page rests at 20
+  frames a second. The camera's
+  and the floor's faults that only a real painter shows are proved here.
 - `?meter` on any page: frames a second, the longest frame, and milliseconds a frame by part (the
   layers are the page's own work on them; the card's is in `until free`).
 

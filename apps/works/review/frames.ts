@@ -8,7 +8,7 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { look } from "../src/camera.ts";
-import { spent } from "../src/scene.ts";
+import { spent } from "../src/spent.ts";
 
 /** A frame: milliseconds since the last, and the page's work in it. */
 export interface Timed {

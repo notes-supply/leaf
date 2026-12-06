@@ -32,6 +32,7 @@ import { following, holdView, look, rungNow, zoom } from "../src/camera.ts";
 import { forget } from "../src/events.ts";
 import { reachPlots } from "../src/figure/reach.ts";
 import { backToDoor, you } from "../src/figure/you.ts";
+import { floorWaiting } from "../src/floor.ts";
 import { fingerTap } from "../src/input.ts";
 import { layout } from "../src/layout.ts";
 import type { Page } from "../src/main.ts";
@@ -39,7 +40,7 @@ import { countryFar } from "../src/map/country.ts";
 import { landWorkersMost } from "../src/map/pool.ts";
 import { cardHolds, picture, settle } from "../src/picture.ts";
 import { buyLand } from "../src/plots.ts";
-import { lap, spent } from "../src/scene.ts";
+import { lap, spent } from "../src/spent.ts";
 import { builds, eyeX, eyeY, gradeInHand, S, type Tool, toPage } from "../src/state.ts";
 import {
   aimAt,
@@ -60,6 +61,7 @@ import { closeBanner } from "../src/ui/notes.ts";
 import { closePanel, openPanel, type PanelId } from "../src/ui/panels.ts";
 import { $ } from "../src/ui/parts.ts";
 import { again, differences, doNow, screen, visitFollowing, yardReads } from "../src/yard.ts";
+import { type Drawn, recordFrames, type Recording, stepClock } from "./record.ts";
 
 /** Where you stand in your own yard, and how: your feet, the tile, whether you walk somewhere and the view goes with you, the plots in reach (their ids, or null for no limit), and where your feet are on the page. */
 function yours(): Record<string, unknown> | null {
@@ -185,6 +187,12 @@ declare global {
       landWorkers: (most: number) => void;
       /** Draws a frame now and gives the yard's picture as a PNG's data address: the graphics card keeps a frame only until the page has shown it. */
       shot: () => string;
+      /**
+       * The page's own frames as the screen shows them, for `ms` milliseconds (`real-firefox.ts`): each
+       * frame's time and length, the milliseconds of its work by part (`spent`, `scene.ts`), the
+       * picture's size, the view's scale and rung, and the floor's chunks still to paint.
+       */
+      record: (ms: number) => Promise<Recording>;
       /** What the graphics card holds for the picture: bytes by what they are for, the atlas's size and pictures, and what the last frame sent. */
       holds: () => Record<string, unknown> | null;
     };
@@ -192,26 +200,6 @@ declare global {
 }
 
 /** Puts the handles on `window.works`, working the page through `p`. */
-/**
- * The page's clock while a script steps its frames (`frame`): the stepped time, and within a frame the
- * real time passing, so what paints for so many milliseconds of a frame still stops.
- */
-const stepped = { on: false, ms: 0, real: 0 };
-const realNow = performance.now.bind(performance);
-
-/** The page's clock goes by the frames a script steps from now on. */
-function stepClock(dt: number): void {
-  if (!stepped.on) {
-    Object.assign(stepped, { on: true, ms: realNow() });
-    Object.defineProperty(performance, "now", {
-      value: () => stepped.ms + Math.max(0, realNow() - stepped.real),
-      configurable: true,
-    });
-  }
-  stepped.ms += dt * 1000;
-  stepped.real = realNow();
-}
-
 export function installHandles(p: Page): void {
   /** Does a command as the wire has it, read as Leaf reads one, through `doNow`: why it was refused, or null. */
   function act(command: Record<string, unknown>): string | null {
@@ -432,6 +420,7 @@ export function installHandles(p: Page): void {
       p.draw(performance.now());
       return picture.canvas.toDataURL("image/png");
     },
+    record: (ms) => recordFrames(ms, drawnNow),
     holds() {
       const card = cardHolds();
       return card && { memory: card.memory, atlas: card.atlas, sent: { ...card.sent } };
@@ -498,4 +487,10 @@ export function installHandles(p: Page): void {
       };
     },
   };
+}
+
+/** What the page's frame was drawn with, for a recording's rows. */
+function drawnNow(): Drawn {
+  const c = picture.canvas;
+  return { picture: [c.width, c.height], z: S.view.z, rung: rungNow(), waiting: floorWaiting() };
 }
