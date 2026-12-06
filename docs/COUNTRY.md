@@ -637,7 +637,10 @@ numbers and get their own balance pass and brief.
   show their ground, fences and a name sign. Walking onto a neighbour's site makes it the yard
   that runs: your own commands are all answered first, then the neighbour's yard is followed as a
   visit is today. Live holds one room for each connection, so a page in the country hears a
-  yard's commands through a watch on that yard beside the room.
+  yard's commands through a watch on that yard beside the room. As built (D4b, first part): the stills, held at
+  most twelve and asked sixteen at a time, drawn and solid as a yard is, and your own yard's room
+  heard by the watch while you are out of the gate; walking onto a neighbour's site does not yet
+  make it the yard that runs.
 - **Walking.** The figure walks the whole country. Water without a ford, rock faces, standing
   trees, buildings, boulders, a town's notice board, pieces and fences are solid; undergrowth, reeds
   and fallen trunks are walked through. What is solid is what the page draws standing (a town's

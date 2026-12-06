@@ -283,11 +283,23 @@ plan (`openCountry`). Any other yard opens alone. Open:
 - **The room.** Wherever you are, the page is in the country's room, and everybody it says you hear
   is drawn, passing the yard or beyond it. Leaf holds one presence connection a player, so the page
   then leaves the yard's own room (`leaveRoom`, `yard.ts`): visitors to the yard still see it run and
-  see each other, but not you; and the page hears neither a batch of the yard from the room nor that
-  it changed under it (a home moved from another page). So each time you come back in through the
-  gate the page reads the yard again from Leaf before it takes input (`giveWay`), and on another land
-  loads again; out of the gate, a command Leaf refuses catches it up too. A visit, and a yard alone,
-  are as before.
+  see each other, but not you. It hears the yard's room by Leaf's watch from the country's instead
+  (`watchEars`, `figure/out.ts`): another page's batch is taken as in the room, its own let go, a home
+  moved from another page read again, and the yard read again as the watch begins. Each time you come
+  back in through the gate the page reads the yard again from Leaf too, before it takes input
+  (`giveWay`). A visit, and a yard alone, are as before.
+- **Neighbours' yards** (`stills/`). Every other claimed site within 96 tiles of the view holds a
+  yard, drawn as Leaf last kept it: asked for in one call of up to 16 sites, each with the tag of the
+  still held, and again each minute, when Leaf answers "the same" for one that has not moved on
+  (`held.ts`); at most 12 held, the least recently wanted let go with the land records only they
+  read. Each is drawn by the code that draws the running yard (`scene.ts`, a frame of its own: its
+  land's corner, its own memory of its pieces, its moment, so nothing of it moves), its pieces,
+  depot, fences, gate, signs, redwoods and undergrowth in one depth order with everything else, its
+  lamps lit; its land laid over the country's ground as the running yard's is (`art/sited.ts`,
+  `lay`); its land's own art (redwoods, undergrowth) made a few trees a frame. It is solid as your own
+  yard is (`siteSolids`, `figure/gate.ts`): its pieces and water to you, its fence and all its inside to
+  the trap. Whose site you are on is told by the site's outline (`siteAt`), as boxes lie over each
+  other. Walking into one is a still for now: the yard you stand in running is to come.
 - **The interface out of the gate** (`ui/abroad.ts`). As you go out, what is for building and running
   the yard steps back (`body.abroad`: the tools, the line over them, the power, the books, the
   research, the nudges), a little slid and faded; what was in hand, the card and an open panel are put
