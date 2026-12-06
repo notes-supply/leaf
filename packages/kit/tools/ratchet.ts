@@ -114,7 +114,7 @@ export function count(counts: Counts, group: string, key: string, by = 1): void 
 const git = (...args: string[]) => Bun.spawnSync(["git", ...args], { cwd: ROOT, stdout: "pipe", stderr: "pipe" });
 
 /** The base's commit, or null where there is none to read. */
-function baseCommit(): string | null {
+export function baseCommit(): string | null {
   const pull = process.env.GITHUB_ACTIONS === "true" && process.env.ACT === undefined && process.env.GITHUB_BASE_REF;
   const base = git("merge-base", "HEAD", pull ? "HEAD^1" : "origin/main");
   const sha = base.stdout.toString().trim();

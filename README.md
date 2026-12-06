@@ -34,19 +34,47 @@ pay into it and take from it.
 mise install     # install the pinned bun
 bun install
 bun run verify   # format check, lint, typecheck, test, the import and copy checks, the read set, and the pages built as the image builds them
+bun run changed  # the same checks of the whole repository, and only the tests the change can reach (below)
 bun run ci       # CI's workflow, on this machine (see below)
 bun fmt          # format everything
 bun run dev      # run the server at http://localhost:3000, restarting on changes
 ```
 
 `bun run ci` runs `.github/workflows/ci.yml` under [act](https://github.com/nektos/act), every
-check in it, in about a minute. It needs `act` (pinned in `mise.toml`) and Docker or podman: it
-uses `DOCKER_HOST` when set, else Docker's socket when you may write to it, else podman's
-(`systemctl --user enable --now podman.socket`). On GitHub the workflow runs for pull requests
-only, in jobs side by side (the checks of the whole repository, each large workspace's tests, the
-rest of the tests, the image, and the land's pins when the land changes), each skipped when the
-pull request cannot break it. The check `ci` waits for them all and passes only when each passed or
-was not needed.
+check in it. It needs `act` (pinned in `mise.toml`) and Docker or podman: it uses `DOCKER_HOST`
+when set, else Docker's socket when you may write to it, else podman's (`systemctl --user enable
+--now podman.socket`). It needs a plain clone: in a git worktree its containers cannot read `.git`.
+On GitHub the workflow runs for pull requests, and for main after each merge, in jobs side by side
+(the checks of the whole repository, each large workspace's tests, the rest of the tests, the
+image, and the land's pins when the land changes). In a pull request each is skipped when the
+change cannot break it, and the tests run are those `bun run changed` would run; on main all of
+it runs. The check `ci` waits for them all and passes only when each passed or was not needed.
+
+### What a change reaches
+
+`bun run changed` runs what `verify` runs of the whole repository (format, lint, typecheck, the
+import and copy checks) and then the tests of only the workspaces the change can reach. The change
+is what the working tree changes from where the branch left origin/main, files not yet tracked
+too. `bun packages/kit/tools/reach.ts` prints what it would test and why; CI runs the same tests.
+What a changed file reaches (`reach.ts`):
+
+- its own workspace, always;
+- a TypeScript file changed in place: every workspace with a file that imports it, through any
+  number of files, types too, as `bun check --explainFiles` and `Bun.build` read them (the graph
+  `bun run imports` checks);
+- any other file of a workspace (data, a style, a manifest), and a file added or removed, which
+  changes what its folder lists: its workspace and every workspace that depends on it;
+- a file outside the workspaces: every workspace (the lockfile, a root config), but docs, infra,
+  CI's workflows, Markdown, the contracts and the Dockerfile, which reach only what reads them;
+- a file that a test reads by its path from another workspace or from outside them: that test's
+  workspace (`READS` in `reach.ts`).
+
+Where the graph cannot be made (a project that does not typecheck, as when an imported file is
+gone), everything is tested. `bun packages/kit/tools/reach-audit.ts` (Linux, `inotifywait`) is how
+`READS` is known to be whole: it runs each workspace's tests with every file and folder they open
+recorded, and fails one the rule would not have sent those tests for. Run it after adding a test
+that reads files by their paths. Main is checked whole after every merge, so a test a pull request
+left out that its change did reach fails there.
 
 The server is configured with environment variables:
 

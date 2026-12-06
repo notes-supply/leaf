@@ -1,27 +1,33 @@
 name: CI
 
-# Pull requests, in jobs side by side, so that a run takes as long as its slowest job rather than
-# the sum of them all. The repository is public, and a public repository's standard runners cost
-# nothing however many jobs start (the organisation's usage report bills Leaf's minutes at 0). Each
-# job is skipped when the change cannot break what it checks; `ci` waits for every one and is the
-# one check that says all of it passed.
+# Pull requests, and main after each merge, in jobs side by side, so that a run takes as long as its
+# slowest job rather than the sum of them all. The repository is public, and a public repository's
+# standard runners cost nothing however many jobs start (the organisation's usage report bills
+# Leaf's minutes at 0). In a pull request each job is skipped when the change cannot break what it
+# checks, and each workspace's tests when the change cannot reach them (`packages/kit/tools/reach.ts`,
+# the README's "What a change reaches"); `ci` waits for every one and is the one check that says all
+# of it passed.
 #
 # A squash-merge puts on main the tree its pull request was checked as, merged with main as it was
-# then, so main is not checked again. Two pull requests that clash only once both are merged show it
-# in the next pull request's run, which merges with main as it is.
+# then. Main is checked again after each merge, all of it: two pull requests that clash only once
+# both are merged fail there at once, not in whichever pull request runs next, and so would a test a
+# pull request's run left out that the change did reach. Main's run also keeps the land's baked
+# parts where every pull request can restore them (a pull request's cache is its own).
 on:
   pull_request:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  # What the merge commit changes from the base branch is what the pull request changes. Under act
-  # (`bun run ci`) there is no merge commit, and everything is checked.
+  # What the merge commit changes from the base branch is what the pull request changes. On main,
+  # and under act (`bun run ci`), where there is no merge commit, everything is checked.
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -31,6 +37,7 @@ jobs:
       contract: ${{ steps.changed.outputs.contract }}
       rules: ${{ steps.changed.outputs.rules }}
       land: ${{ steps.changed.outputs.land }}
+      tests: ${{ steps.reach.outputs.tests }}
     steps:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,16 +49,46 @@ jobs:
       - name: Decide what to check
         id: changed
         run: |
-          if [ -n "$ACT" ]; then printf '%s=true\n' code infra contract rules land | tee -a "$GITHUB_OUTPUT"; exit; fi
+          if [ -n "$ACT" ] || [ "$GITHUB_EVENT_NAME" = push ]; then printf '%s=true\n' code infra contract rules land ask | tee -a "$GITHUB_OUTPUT"; exit; fi
           files=$(git diff --name-only HEAD^1 HEAD)
           has() { grep -q "$@" <<< "$files" && echo true || echo false; }
-          tee -a "$GITHUB_OUTPUT" <<EOF
           code=$(has -vE '\.md$|^infra/|^\.github/workflows/infra\.yml$')
+          ask=$(if [ "$code" = true ]; then echo true; else has -E '^(apps|packages)/'; fi)
+          tee -a "$GITHUB_OUTPUT" <<EOF
+          code=$code
           infra=$(has -E '^(infra/|mise\.toml$|\.github/workflows/ci\.yml$)')
           contract=$(has -E '^(contracts/leaf-api-v1\.json|\.github/workflows/ci\.yml)$')
           rules=$(has -E '^(packages/(factory|core)/.*\.ts|bun\.lock|\.github/workflows/ci\.yml)$')
           land=$(has -E '^(packages/(land|country)/|packages/core/src/plane\.ts$|apps/works/src/country\.ts$|apps/works/test/country\.pins\.ts$|\.github/workflows/ci\.yml$)')
+          ask=$ask
           EOF
+      # Which workspaces' tests the change reaches (`reach.ts`, which says why on its way), as the
+      # groups the test jobs run: the four large workspaces each a job, the rest one. A change to this
+      # file runs them all, as everything is run on main and under act. Docs and infra alone, outside
+      # the workspaces, reach none, and are not asked about.
+      - name: Install Bun
+        if: ${{ steps.changed.outputs.ask == 'true' }}
+        uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        with:
+          version: "2026.10.17"
+          sha256: fe6dd17e68e09682b31d2e7bb7bb755d22636ac1af5d94621e300f2ca9e9fe8a
+          install_args: bun
+      - name: Install dependencies
+        if: ${{ steps.changed.outputs.ask == 'true' }}
+        run: bun install --frozen-lockfile
+      - name: Which workspaces' tests the change reaches
+        id: reach
+        run: |
+          if [ "${{ steps.changed.outputs.ask }}" != true ]; then echo "tests=[]" | tee -a "$GITHUB_OUTPUT"; exit; fi
+          if [ -n "$ACT" ] || [ "$GITHUB_EVENT_NAME" = push ] || grep -qx '.github/workflows/ci.yml' <<< "$(git diff --name-only HEAD^1 HEAD)"; then
+            reached=$(printf '%s\n' apps/* packages/* | jq -Rsc 'split("\n") | map(select(. != ""))')
+          else
+            reached=$(bun packages/kit/tools/reach.ts --json)
+          fi
+          jq -c '["packages/factory", "apps/api", "apps/works", "packages/raid"] as $large
+            | [.[] | select(IN($large[])) | {name: split("/")[1], dirs: .}]
+              + ([.[] | select(IN($large[]) | not)] | if length > 0 then [{name: "the rest", dirs: join(" ")}] else [] end)' \
+            <<< "$reached" | sed 's/^/tests=/' | tee -a "$GITHUB_OUTPUT"
 
   # The checks of the whole repository. Format runs on every change, docs too; the rest when code
   # changed. Each runs even when one before it failed, so that one run reports them all.
@@ -87,29 +124,19 @@ jobs:
         if: *code
         run: bun run budget
 
-  # Each workspace's tests, the large ones each in a job of their own and the small ones together,
+  # Each reached workspace's tests, the large ones each in a job of their own and the small ones together,
   # each file in a process of its own, four at once: a runner has four processors. Under act every
   # job runs at once on one machine, and four each keeps that to twenty.
   test:
     name: test (${{ matrix.name }})
     needs: changes
-    if: ${{ needs.changes.outputs.code == 'true' }}
+    if: ${{ needs.changes.outputs.tests != '[]' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: factory
-            dirs: packages/factory
-          - name: api
-            dirs: apps/api
-          - name: works
-            dirs: apps/works
-          - name: raid
-            dirs: packages/raid
-          - name: the rest
-            dirs: packages/core packages/land packages/country packages/kit packages/town packages/pulls packages/figures apps/battler apps/town
+        include: ${{ fromJSON(needs.changes.outputs.tests) }}
     steps:
       - *checkout
       - *mise
