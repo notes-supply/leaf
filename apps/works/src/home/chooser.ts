@@ -20,7 +20,7 @@ import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { iconButton } from "../ui/parts.ts";
 import { type Choosing, type Event, STARTING, step, takeable } from "./choosing.ts";
 import { moveMap } from "./gestures.ts";
-import { Previews } from "./land.ts";
+import { ownedTiles, Previews, staysWhy } from "./land.ts";
 import { type Acts, friendBody, legend, listBody, type Shown, siteBody, siteName } from "./panel.ts";
 import { CAPITAL, type Choice, type Homes, homesOn } from "./routes.ts";
 import { marksOf, reachBox } from "./sites.ts";
@@ -37,9 +37,10 @@ const OPEN_AFTER = 1200;
 /** Milliseconds between asking Leaf who has which site while the chooser is up (Leaf lets a browser keep the answer 5 seconds). */
 const CLAIMS_EVERY = 10_000;
 
-/** A home taken: its site's number, and the id of the land shown for it beside the one Leaf kept. */
+/** A home taken: its site's number and name, and the id of the land shown for it beside the one Leaf kept. */
 export interface Took {
   readonly number: number;
+  readonly name: string;
   readonly shown: string | null;
   readonly leaf: string;
 }
@@ -397,7 +398,8 @@ export class Chooser {
     this.#checked = shown === null ? null : { shown, leaf: land };
     if (shown !== null && shown !== land)
       report("error", `home: the land shown for site ${site} is not Leaf's (${shown} against ${land})`);
-    this.#reopen({ number: this.#town?.byId.get(site)?.number ?? 0, shown, leaf: land });
+    const f = this.#town?.byId.get(site);
+    this.#reopen({ number: f?.number ?? 0, name: f?.name ?? "The site", shown, leaf: land });
   }
 
   /** The player has a home: the page opens again a moment later, on the yard there. */
@@ -425,7 +427,7 @@ export class Chooser {
     const f = this.#c.picked === null ? undefined : town.byId.get(this.#c.picked);
     const { stage } = this.#c;
     if (stage.is === "taken" || stage.is === "home") {
-      const name = siteName(town.byId.get(stage.site) ?? { number: 0 });
+      const name = siteName(town.byId.get(stage.site) ?? { name: "The site" });
       this.#title.textContent = `${name} is your home`;
       const line = this.#c.said ?? "Your yard is there now, with everything in it.";
       this.#main.replaceChildren(
@@ -476,6 +478,8 @@ export class Chooser {
       preview: pv === undefined ? (open ? "making" : null) : (pv ?? "failed"),
       picture: pv ? this.#previews.picture(pv) : null,
       now: outside.now(),
+      owned: yard === null ? 0 : ownedTiles(yard),
+      stays: yard !== null && this.#c.moving ? staysWhy(yard) : null,
     };
   }
 

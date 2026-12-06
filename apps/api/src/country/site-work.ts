@@ -8,9 +8,18 @@
  * holds the land with its base laid, the open towns' parts and, once a second-kind site is asked
  * of, the stretches round the capital; the land's chunks are read as the sites asked of need them.
  */
-import { holds, homeRule, OPEN_TOWNS, secondStretches, siteLand, stretchPart, townPart } from "@sequoia-leaf/country";
+import {
+  holds,
+  homeRule,
+  OPEN_TOWNS,
+  secondSites,
+  secondStretches,
+  siteLand,
+  stretchPart,
+  townPart,
+} from "@sequoia-leaf/country";
 import { LAND, landText } from "@sequoia-leaf/factory";
-import { type Parcel, readParcelId, readStretch, readTown, type Region, SECOND_REACH } from "@sequoia-leaf/land";
+import { type Parcel, readParcelId, readStretch, readTown, type Region } from "@sequoia-leaf/land";
 
 /** A site as a claim keeps it: its id, its kind as a home, its town, its box and its gate, in tiles. */
 export interface SiteBox {
@@ -98,12 +107,7 @@ export class SiteWork {
       const [i = 0, j = 0] = name.split("-").slice(1).map(Number);
       if (layout.stretchPartKnown(i, j) === undefined) layout.addStretch(readStretch(this.#bytes(name)));
     }
-    const c = layout.towns[0] ?? { x: 0, y: 0 };
-    const r = SECOND_REACH;
-    this.#seconds = layout
-      .sitesIn(c.x - r, c.y - r, c.x + r, c.y + r)
-      .filter((p) => p.kind === "second" && Math.hypot(p.cut.x - c.x, p.cut.y - c.y) <= r)
-      .toSorted((a, b) => a.n - b.n);
+    this.#seconds = secondSites(layout, layout.towns[0] ?? { x: 0, y: 0 });
     return this.#seconds;
   }
 

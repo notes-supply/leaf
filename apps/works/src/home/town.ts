@@ -4,7 +4,7 @@
  * steps a frame), the capital's far map (`map-town`), the map's drawing of its home sites, and what
  * the plan says of each site (`sites.ts`). Nothing of the plan is worked out here that Leaf has.
  */
-import { COUNTRY_SEED, secondStretches } from "@sequoia-leaf/country";
+import { COUNTRY_SEED, secondSites, secondStretches, siteNames } from "@sequoia-leaf/country";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { mapShape, type Parcel, readMap } from "@sequoia-leaf/land";
 
@@ -47,10 +47,27 @@ function squareOf(country: CountryRegion): { x: number; y: number; w: number; h:
   return { x: capital.x, y: capital.y, w: capital.square[0], h: capital.square[1] };
 }
 
+/**
+ * The names of the capital's sites (`siteNames`): its home sites as one group and, once shown, the
+ * larger sites round it as another, each named whole so a name never changes with what is shown.
+ */
+function namesOf(country: CountryRegion, map: TownMap | null, larger: boolean): Map<number, string> {
+  const { layout } = country.region;
+  const square = squareOf(country);
+  if (map === null) return new Map();
+  const homes = siteNames(layout.homes(CAPITAL), square, map);
+  return larger ? new Map([...homes, ...siteNames(secondSites(layout, square), square, map)]) : homes;
+}
+
 /** What the plan says of some sites of the capital, and them by id. */
 function factsOf(country: CountryRegion, map: TownMap | null, sites: readonly Parcel[]) {
   const { layout } = country.region;
-  const facts = townFacts(sites, (p) => layout.outline(p), squareOf(country), map);
+  const names = namesOf(
+    country,
+    map,
+    sites.some((p) => p.kind !== "home"),
+  );
+  const facts = townFacts(sites, (p) => layout.outline(p), squareOf(country), map, names);
   return { sites: new Map(sites.map((p) => [p.n, p])), facts, byId: new Map(facts.map((f) => [f.site, f])) };
 }
 

@@ -11,7 +11,6 @@
  * shut. The page knows the country is open from Leaf's hello, which every page asks once as it opens
  * (`countryOpen`): no request is made for any of it until the player opens the chooser.
  */
-import { LAND, reachedPlots, type Yard } from "@sequoia-leaf/factory";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { countryOpen } from "@sequoia-leaf/kit/live.ts";
@@ -25,6 +24,7 @@ import { S } from "../state.ts";
 import { feed } from "../ui/notes.ts";
 import { $, button, yardIcon } from "../ui/parts.ts";
 import { Chooser, type Took } from "./chooser.ts";
+import { staysWhy } from "./land.ts";
 
 /** Where the time the card was last put off is kept, beside the screen's other settings. */
 export const KEPT = "works.home.v1";
@@ -42,7 +42,8 @@ function readTook(text: string): Took | null {
   try {
     const v: unknown = JSON.parse(text);
     if (!isRecord(v) || typeof v.number !== "number" || typeof v.leaf !== "string") return null;
-    return { number: v.number, shown: typeof v.shown === "string" ? v.shown : null, leaf: v.leaf };
+    const name = typeof v.name === "string" && v.name !== "" ? v.name : `Site ${whole(v.number)}`;
+    return { number: v.number, name, shown: typeof v.shown === "string" ? v.shown : null, leaf: v.leaf };
   } catch {
     return null;
   }
@@ -56,7 +57,7 @@ function sayTook(): void {
   const took = readTook(kept);
   if (took === null || S.world.land.id !== took.leaf) return;
   offering.took = took;
-  feed(`Site ${whole(took.number)} is your home now.`);
+  feed(`${took.name} is your home now.`);
 }
 
 /** What decides whether a home is offered. */
@@ -74,17 +75,6 @@ export type Offer = "choose" | "move" | null;
 /** What is offered for the country open and the player's own yard: by whether that yard names a land record of its own. */
 export const offered = (o: Offering): Offer =>
   !o.open || o.visiting || o.alone ? null : o.landId === undefined ? "choose" : "move";
-
-/** The guild land's plots, by id: a home whose yard holds only these may move (Leaf's own rule, `movingOf`). */
-const GUILD_PLOTS = new Set(LAND.plots.map((p) => p.id));
-
-/** Why a yard in its home may never move, as Leaf says it: the first plot of its site's own it holds; null where it holds none. */
-export function staysWhy(y: Yard): string | null {
-  const own = reachedPlots(y).find((id) => !GUILD_PLOTS.has(id));
-  if (own === undefined) return null;
-  const name = y.land.plots.find((p) => p.id === own)?.name ?? "land of its site's own";
-  return `Your yard holds ${name}, which is its site's own land, so it stays where it is.`;
-}
 
 /** Whether the card is shown as the page opens: never put off, or put off a day ago or more. */
 export function cardDue(kept: string | null, now: number): boolean {
@@ -153,7 +143,7 @@ export function offerHome(): void {
   homeButton.setAttribute("aria-label", words);
   tip(homeButton, words, () =>
     offer === "move"
-      ? (staysWhy(S.world) ?? "Move your yard to another site, with everything in it. A home moves once a day.")
+      ? (staysWhy(S.world) ?? "Move your yard to another site, with everything in it. You can move once a day.")
       : "Choose the site in the country your yard will stand on.",
   );
   $("corner").prepend(homeButton);

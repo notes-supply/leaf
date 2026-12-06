@@ -23,6 +23,8 @@ export interface SiteFacts {
   readonly site: number;
   /** Its number in the town, from 1: the nearest the square by road first. */
   readonly number: number;
+  /** Its name ("Heron Bank": `siteNames` in `packages/country`), or "Site 37" where the town's map has not come. */
+  readonly name: string;
   /** Its box in tiles, from the country's corner. */
   readonly x: number;
   readonly y: number;
@@ -115,14 +117,15 @@ const roadOf = (p: Parcel, square: { readonly x: number; readonly y: number }): 
     : Math.round(Math.hypot(p.x + p.w / 2 - square.x, p.y + p.h / 2 - square.y));
 
 /**
- * What the plan says of each home site of a town: its parcels, each one's outline, the town's square
- * and its map (none while it has not come: no water or wood then).
+ * What the plan says of each home site of a town: its parcels, each one's outline, the town's square,
+ * its map (none while it has not come: no water or wood then) and the sites' names.
  */
 export function townFacts(
   sites: readonly Parcel[],
   outline: (p: Parcel) => Outline,
   square: { readonly x: number; readonly y: number },
   map: TownMap | null,
+  names: ReadonlyMap<number, string> = new Map(),
 ): SiteFacts[] {
   const ext = sites.map((p) => extentsOf(p, outline(p)));
   const order = sites
@@ -143,6 +146,7 @@ export function townFacts(
       return {
         site: p.n,
         number: place + 1,
+        name: names.get(p.n) ?? `Site ${place + 1}`,
         x: p.x,
         y: p.y,
         w: p.w,
@@ -178,8 +182,8 @@ export function reachBox(reached: readonly string[]): { readonly w: number; read
 
 /** Why a site does not hold a yard whose plots make this box, in a few words: its width, its length, or its shape. */
 export function whyNot(site: Pick<SiteFacts, "w" | "h">, box: { readonly w: number; readonly h: number }): string {
-  if (site.w < box.w + 2 * CLEAR) return "Your yard is too wide for this site.";
-  if (site.h < box.h + 2 * CLEAR) return "Your yard is too long for this site.";
+  if (site.w < box.w + 2 * CLEAR) return "Your yard is too wide for this site, east to west.";
+  if (site.h < box.h + 2 * CLEAR) return "Your yard is too long for this site, north to south.";
   return "This site's shape leaves no room for your yard.";
 }
 

@@ -4,7 +4,17 @@
  * the seed's plan, and where a page fetches a part from. Leaf works the parts out and keeps them
  * (`apps/api/src/country`); the page fetches them (`apps/works/src/country.ts`).
  */
-import { MAP_KINDS, mapKey, partKey, REGION, SECOND_REACH, STARTER, STRETCH } from "@sequoia-leaf/land";
+import {
+  MAP_KINDS,
+  mapKey,
+  type Parcel,
+  partKey,
+  type Plan,
+  REGION,
+  SECOND_REACH,
+  STARTER,
+  STRETCH,
+} from "@sequoia-leaf/land";
 
 export { STARTER };
 
@@ -74,4 +84,16 @@ export function secondStretches(town: { readonly x: number; readonly y: number }
     for (let i = 0; i < STRETCHES; i++)
       if (Math.hypot(apart(i * STRETCH, town.x), apart(j * STRETCH, town.y)) <= SECOND_REACH) out.push([i, j]);
   return out;
+}
+
+/**
+ * A town's second-kind sites, its larger sites further out: those of the plan's stretches round it
+ * (`secondStretches`, laid already) whose cut lies within `SECOND_REACH` of its square, by id.
+ */
+export function secondSites(layout: Plan, town: { readonly x: number; readonly y: number }): Parcel[] {
+  const r = SECOND_REACH;
+  return layout
+    .sitesIn(town.x - r, town.y - r, town.x + r, town.y + r)
+    .filter((p) => p.kind === "second" && Math.hypot(p.cut.x - town.x, p.cut.y - town.y) <= r)
+    .toSorted((a, b) => a.n - b.n);
 }

@@ -7,24 +7,26 @@ the country's plan, and a site's land (`siteLand`, section 6).
 
 ## What to read for which work
 
-| To work on                                                                                                                                                      | Read                                           |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| the seed, the game the land is made under, which towns are open                                                                                                 | `src/plan.ts`                                  |
-| the name of every part of the plan, where a page fetches a part                                                                                                 | `src/plan.ts` (`PARTS`, `isPart`, `partPath`)  |
-| how Leaf works the parts out, keeps them and serves them                                                                                                        | `apps/api/src/country/` (its module headers)   |
-| how the page fetches them and opens the region                                                                                                                  | `apps/works/src/country.ts`                    |
-| the parts themselves, as bytes                                                                                                                                  | `packages/land/README.md`, "The plan's parts"  |
-| a site's land, whole: what it is made of and in what order                                                                                                      | `src/site.ts`, then the rest below             |
-| what a land is made under: the home rule, its version, what may vary                                                                                            | `src/rule.ts`                                  |
-| what of the seed's land a site's land is made from; the seed's grounds by name (`SEED`), which the page's ground art reads too (`@sequoia-leaf/country/ground`) | `src/ground.ts`                                |
-| the guild land at a home's heart; whether a site holds a yard                                                                                                   | `src/stamp.ts`; the stream run on, `stream.ts` |
-| how natural plots are grown, joined and halved                                                                                                                  | `src/grow.ts`                                  |
-| their rings, prices, steps and clearings                                                                                                                        | `src/rings.ts`                                 |
-| what each plot is for: its main thing, its lesser, or room; districts                                                                                           | `src/districts.ts`                             |
-| what lies in them: deposits, drifts, redwoods                                                                                                                   | `src/deposits.ts`                              |
-| their names and lines of why                                                                                                                                    | `src/names.ts`                                 |
-| what every land must be, as checks                                                                                                                              | `test/checks.ts`                               |
-| the sheet of sites a rule is judged by                                                                                                                          | `tools/sites.ts`, `tools/draw.ts`              |
+| To work on                                                                                                                                                      | Read                                             |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| the seed, the game the land is made under, which towns are open                                                                                                 | `src/plan.ts`                                    |
+| the name of every part of the plan, where a page fetches a part                                                                                                 | `src/plan.ts` (`PARTS`, `isPart`, `partPath`)    |
+| how Leaf works the parts out, keeps them and serves them                                                                                                        | `apps/api/src/country/` (its module headers)     |
+| how the page fetches them and opens the region                                                                                                                  | `apps/works/src/country.ts`                      |
+| the parts themselves, as bytes                                                                                                                                  | `packages/land/README.md`, "The plan's parts"    |
+| a site's land, whole: what it is made of and in what order                                                                                                      | `src/site.ts`, then the rest below               |
+| what a land is made under: the home rule, its version, what may vary                                                                                            | `src/rule.ts`                                    |
+| what of the seed's land a site's land is made from; the seed's grounds by name (`SEED`), which the page's ground art reads too (`@sequoia-leaf/country/ground`) | `src/ground.ts`                                  |
+| the guild land at a home's heart; whether a site holds a yard                                                                                                   | `src/stamp.ts`; the stream run on, `stream.ts`   |
+| how natural plots are grown, joined and halved                                                                                                                  | `src/grow.ts`                                    |
+| their rings, prices, steps and clearings                                                                                                                        | `src/rings.ts`                                   |
+| what each plot is for: its main thing, its lesser, or room; districts                                                                                           | `src/districts.ts`                               |
+| what lies in them: deposits, drifts, redwoods                                                                                                                   | `src/deposits.ts`                                |
+| their names and lines of why                                                                                                                                    | `src/names.ts`                                   |
+| a site's name ("Heron Bank"): from the town's far map and where it lies, unique in its group, `SITE_NAMES_VERSION`                                              | `src/sitenames.ts`                               |
+| the stretches and the larger sites (second kind) round a town that Leaf offers a yard few home sites hold                                                       | `src/plan.ts` (`secondStretches`, `secondSites`) |
+| what every land must be, as checks                                                                                                                              | `test/checks.ts`                                 |
+| the sheet of sites a rule is judged by                                                                                                                          | `tools/sites.ts`, `tools/draw.ts`                |
 
 ## Commands
 
@@ -51,6 +53,20 @@ they are not yet: the base about a minute, a town some seconds). CI runs them in
 - **The parts** (`PARTS`), 301 of them: `waters`, `base`, `map-region`, `map-town`, `town-0` to
   `town-40`, and `stretch-<i>-<j>` for `i` and `j` from 0 to 15. Leaf serves each at
   `/plan/<mark>/<seed>/<part>` (`partPath`).
+
+## A site's name
+
+`siteNames(sites, square, map)` names a group of a town's sites: all its home sites, or all the larger
+sites round it (`secondSites`), each group named whole so a name never changes with what is shown. A
+name is two words made from what the site is, read from the town's far map (`map-town`: water by it,
+else wood, rock, marsh or sand over much of it, else open ground; a larger site as a holding, with
+places of its own so it is never named as a home site is) and where it lies from the square: "Heron
+Bank", "Birch Copse", "Windy Rise", "West Grange". The sites take names in turn, the nearest the
+square first; a name taken already, or a guild plot's, gives way to the next. Which words a site tries
+first is its own id salted with `SITE_NAMES_VERSION`, so the names are the same for good on Leaf and
+every page, and a new version is new names. The chooser of a home shows them (`apps/works/src/home/`);
+Leaf's marks and claims do not say them yet. On the seed's capital: 425 home sites and 439 larger
+sites, every name two words and unique in its group, about 70 ms a group in Bun.
 
 ## A site's land
 

@@ -619,9 +619,10 @@ numbers and get their own balance pass and brief.
   first time the Works opens (put off, it comes back a day later) and a button that stays until a
   home is taken. The chooser is a screen of its own over the yard, not the yard's far view: the
   capital's far map with every home site's outline, free, somebody's (with their name), unable to
-  hold the yard (and why) or still being worked out; suggested, the three free sites nearest the
-  square by road, one by water, one in the woods, the one with most room, and those next door to a
-  friend's. A site pressed shows its land as Leaf will make it for the yard (the same `siteLand`,
+  hold the yard (and why) or still being worked out, each site by its name (`siteNames`, made from
+  what it is and where it lies, the same for good: "Heron Bank"), and where Leaf offers them the larger
+  second-kind sites further out too; suggested, the three free sites nearest the square by road, one
+  by water, one in the woods, the one with most room, and those next door to a friend's. A site pressed shows its land as Leaf will make it for the yard (the same `siteLand`,
   the same record id) before one press takes it. It says a home can be moved once a day until the
   yard buys a plot beyond the guild land's; a yard in its home has a "Move your home" button that opens
   the same chooser to move it, saying why not while Leaf will not allow a move.

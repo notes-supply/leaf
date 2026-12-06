@@ -19,6 +19,7 @@ import {
   create,
   type Item,
   ITEM_INFO,
+  LAND,
   type Land,
   landFromRecord,
   landText,
@@ -103,6 +104,20 @@ export function liesIn(y: Yard): Lying[] {
   }
   return out;
 }
+
+/** The guild land's plots, by id: a home whose yard holds only these may move (Leaf's own rule, `movingOf`). */
+const GUILD_PLOTS = new Set(LAND.plots.map((p) => p.id));
+
+/** Why a yard in its home may not move, in a player's words: the first of its site's own plots it has; null where it has none. */
+export function staysWhy(y: Yard): string | null {
+  const own = reachedPlots(y).find((id) => !GUILD_PLOTS.has(id));
+  if (own === undefined) return null;
+  const name = y.land.plots.find((p) => p.id === own)?.name ?? "a plot";
+  return `Your yard has ${name}, one of this site's own plots, so it stays here.`;
+}
+
+/** Tiles of land a yard owns now. */
+export const ownedTiles = (y: Yard): number => y.plots.reduce((sum, p) => sum + (y.land.plots[p]?.tiles ?? 0), 0);
 
 /** The land record's id, as Leaf names it: the SHA-256 of its text, in hex. */
 export async function recordId(text: string): Promise<string> {

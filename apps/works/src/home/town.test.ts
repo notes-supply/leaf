@@ -8,6 +8,7 @@ import { describe, expect, test } from "bun:test";
 import { LAND } from "@sequoia-leaf/factory";
 import { Outline, type Parcel } from "@sequoia-leaf/land";
 
+import { landWords } from "./panel.ts";
 import { marksOf, reachBox, type SiteFacts, townFacts, type TownMap, whyNot } from "./sites.ts";
 import { nearFriend, suggest } from "./suggest.ts";
 import { shownSites } from "./town.ts";
@@ -121,8 +122,8 @@ describe("the map's marks", () => {
   test("why a site cannot hold a yard: its width, its length, or its shape", () => {
     const third = reachBox(LAND.plots.filter((p) => p.ring <= 3).map((p) => p.id));
     expect(third).toEqual({ w: 112, h: 84 });
-    expect(whyNot({ w: 100, h: 200 }, third)).toBe("Your yard is too wide for this site.");
-    expect(whyNot({ w: 200, h: 90 }, third)).toBe("Your yard is too long for this site.");
+    expect(whyNot({ w: 100, h: 200 }, third)).toBe("Your yard is too wide for this site, east to west.");
+    expect(whyNot({ w: 200, h: 90 }, third)).toBe("Your yard is too long for this site, north to south.");
     expect(whyNot({ w: 200, h: 200 }, third)).toBe("This site's shape leaves no room for your yard.");
     expect(reachBox([])).toEqual({ w: 48, h: 36 });
   });
@@ -155,6 +156,20 @@ describe("the larger sites Leaf offers a yard that few home sites hold", () => {
       "A larger site, further out",
       LARGER.n,
     ]);
+  });
+});
+
+describe("what a site is called and how its land is said", () => {
+  test("its name where the town's map gave names, else its number", () => {
+    const named = townFacts(SITES, outline, SQUARE, townMap(), new Map([[101, "Heron Bank"]]));
+    expect(named.find((f) => f.site === 101)?.name).toBe("Heron Bank");
+    expect(named.find((f) => f.site === 105)?.name).toBe("Site 2");
+  });
+
+  test("its land in tiles, and how many times what the yard owns now, where that is twice or more", () => {
+    expect(landWords(22_322, 1_728)).toBe("22,322 tiles, about 13 times what your yard owns now");
+    expect(landWords(22_322, 0)).toBe("22,322 tiles");
+    expect(landWords(3_000, 2_000)).toBe("3,000 tiles");
   });
 });
 

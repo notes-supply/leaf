@@ -112,7 +112,10 @@ describe("taking a site", () => {
   test("each refusal in a player's words; the plot Leaf names is said", () => {
     expect(refusalWords("site_taken", "")).toBe("Somebody took this site a moment ago. Choose another.");
     expect(refusalWords("does_not_hold", "Clay Bank does not fit on that site")).toBe(
-      "Clay Bank does not fit on that site.",
+      "Clay Bank does not fit on this site.",
+    );
+    expect(refusalWords("bought_land", "Your yard holds Iron Knoll, which is its site's own land")).toBe(
+      "Your yard has one of this site's own plots, so it stays here.",
     );
     expect(refusalWords("has_home", "")).toBe("You have a home already.");
   });

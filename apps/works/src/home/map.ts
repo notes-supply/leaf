@@ -10,7 +10,7 @@ import { LIT, mapGrounds, type Outline, type Parcel, STARTER, TEXEL } from "@seq
  * in the Works' colours, each ground as the country's ground art roughs it in (`ROUGH`), lit by the
  * map's own light; over it the roads and the town's lanes as lines and its square; then every home
  * site's outline, filled by its mark (free, somebody's, too small for the player's yard, still being
- * worked out), with its number and its owner's name once there is room for them; and Guild Town's
+ * worked out), with its name and its owner's once there is room for them; and Guild Town's
  * square marked the same size at every zoom, so the way to it can be judged from anywhere.
  *
  * A site's outline is its tiles' edge (`shape.ts`), made plainer for a far view so that the whole town
@@ -32,6 +32,9 @@ export interface TownPlan {
   readonly square: { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
   readonly map: TownMap | null;
 }
+
+/** CSS pixels a site is across before its name is written on it: about as wide as a name. */
+const LABEL_ROOM = 72;
 
 /** At least how many sites in view are drawn a mark at a time, as one path each, rather than one by one. */
 const BATCHED = 40;
@@ -363,17 +366,17 @@ export class TownDrawing {
   #labels(g: Ctx, v: View, visible: readonly Drawn[], m: Marking, dpr: number): void {
     const px = Math.max(1, Math.round(dpr));
     for (const d of visible) {
+      // A site's name once it is about as wide as the name, an owner's under it.
       const across = Math.min(d.p.w, d.p.h) * v.scale;
-      if (across < 34) continue;
       const f = m.facts.get(d.p.n);
-      if (f === undefined) continue;
+      if (across < LABEL_ROOM || f === undefined) continue;
       const mark = m.marks.get(d.p.n);
       const sx = (d.p.cut.x - v.x) * v.scale + v.w / 2;
       const sy = (d.p.cut.y - v.y) * v.scale + v.h / 2;
       const colour = mark?.is === "free" || d.p.n === m.picked ? CREAM : STONE[3];
-      this.#say(g, String(f.number), sx * dpr, sy * dpr - 9 * px, px, true, colour);
-      const name = mark?.is === "yours" ? "Your home" : mark?.is === "taken" ? mark.name : null;
-      if (name !== null && across > 64) this.#say(g, name, sx * dpr, sy * dpr + 3 * px, px, false, CREAM);
+      this.#say(g, f.name, sx * dpr, sy * dpr - 9 * px, px, true, colour);
+      const whose = mark?.is === "yours" ? "Your home" : mark?.is === "taken" ? mark.name : null;
+      if (whose !== null) this.#say(g, whose, sx * dpr, sy * dpr + 3 * px, px, false, CREAM);
     }
   }
 

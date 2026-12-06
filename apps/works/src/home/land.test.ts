@@ -16,8 +16,7 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { openRegion, placeTowns, type Region, STARTER } from "@sequoia-leaf/land";
 
 import { site } from "../../test/country.ts";
-import { liesIn, previewOf, Previews, recordId, wayFrom } from "./land.ts";
-import { staysWhy } from "./offer.ts";
+import { liesIn, previewOf, Previews, recordId, staysWhy, wayFrom } from "./land.ts";
 
 /** A round site of 150 by 120 tiles on open ground north of the capital's square, its area the tiles it holds. */
 const ROUND = site(32200, 32600, 150, 120);
@@ -86,9 +85,7 @@ test("a yard in its home that holds land of its site's own stays: the page says 
   const own = shown.land.plots.find((p) => !LAND.plots.some((g) => g.id === p.id));
   if (own === undefined) throw new Error("no plot of the site's own");
   shown.yard.plots.push(own.plot);
-  expect(staysWhy(shown.yard)).toBe(
-    `Your yard holds ${own.name}, which is its site's own land, so it stays where it is.`,
-  );
+  expect(staysWhy(shown.yard)).toBe(`Your yard has ${own.name}, one of this site's own plots, so it stays here.`);
   shown.yard.plots.pop();
 });
 

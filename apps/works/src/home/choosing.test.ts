@@ -95,7 +95,7 @@ describe("taking a site", () => {
       do: "taking",
       answer: { is: "refused", code: "does_not_hold", message: "Clay Bank does not fit on that site" },
     });
-    expect([c.stage.is, c.said]).toEqual(["looking", "Clay Bank does not fit on that site."]);
+    expect([c.stage.is, c.said]).toEqual(["looking", "Clay Bank does not fit on this site."]);
   });
 
   test("a home already: the home, and the page opens on it", () => {
@@ -147,8 +147,9 @@ describe("moving a home", () => {
     expect(moveWords(lately, now)).toBe(
       "You moved your home less than a day ago. You can move it again in 7 h 12 min.",
     );
-    expect(moveWords(bought, now)).toBe(
-      "Your yard holds Iron Knoll, which is its site's own land, so it stays where it is.",
+    expect(moveWords(bought, now)).toBe("Your yard has one of this site's own plots, so it stays here.");
+    expect(moveWords(bought, now, "Your yard has Iron Knoll, one of this site's own plots, so it stays here.")).toBe(
+      "Your yard has Iron Knoll, one of this site's own plots, so it stays here.",
     );
     expect(moveWords(allowed, now)).toBeNull();
     expect(moveWords(null, now)).toBeNull();

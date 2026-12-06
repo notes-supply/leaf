@@ -183,15 +183,19 @@ export function refusalWords(code: Refusal, message: string): string {
     case "town_not_open":
       return "This town is not open for homes yet.";
     case "does_not_hold":
-      return message === "" ? "Your yard does not fit on this site." : `${message.replace(/\.$/, "")}.`;
-    // A move's own refusals, said as Leaf says them (the plot bought, the day it may move from).
+      // Leaf names the plot: "Clay Bank does not fit on that site".
+      return message === ""
+        ? "Your yard does not fit on this site."
+        : `${message.replace(/that site\.?$/, "this site")}.`;
+    // A move's own refusals.
     case "bought_land":
+      return "Your yard has one of this site's own plots, so it stays here.";
     case "moved_lately":
-      return message === "" ? "Your home cannot move now." : `${message.replace(/\.$/, "")}.`;
+      return "You moved your home less than a day ago, so it cannot move yet.";
     case "has_home":
       return "You have a home already.";
     case "not_offered":
-      return "This larger site is only for a yard that fewer than 20 home sites hold.";
+      return "Larger sites are only for a yard too big for the home sites.";
     case "no_such_site":
     case "invalid_site":
       return "That site is not there. Choose another.";

@@ -31,6 +31,10 @@ export interface Shown {
   readonly picture: HTMLCanvasElement | null;
   /** The page's clock now, in milliseconds since 1970: when a move is allowed again is said from it. */
   readonly now: number;
+  /** Tiles of land the player's yard owns now (0 for no yard), for a site's land to be said beside it. */
+  readonly owned: number;
+  /** Why the yard in its home stays where it is, in words, where the page can tell (`staysWhy`); null otherwise. */
+  readonly stays: string | null;
 }
 
 /** What a press in the panel does. */
@@ -39,21 +43,25 @@ export interface Acts {
   take(): void;
 }
 
-/** The rule about moving, as the chooser says it (`docs/COUNTRY.md`: a home moves while the yard owns no land past the guild land's). */
+/** The rule about moving, as the chooser says it (`docs/COUNTRY.md` 3.12: a home moves once a day while its yard holds none of its site's own plots). */
 export const MOVING =
-  "You can move your home later, once a day, until you buy a plot beyond the guild land's. Then your yard stays there for good.";
+  "You can move your home, once a day, until you buy one of this site's own plots. After that your yard stays here.";
+
+/** Why a home stays, where the page cannot name the plot. */
+export const STAYS = "Your yard has one of this site's own plots, so it stays here.";
 
 /** Why a home may not move now, in a player's words; null while it may. Leaf's instant is said as a wait. */
-export function moveWords(move: Move | null, now: number): string | null {
+export function moveWords(move: Move | null, now: number, stays: string | null = null): string | null {
   if (move === null || move.allowed) return null;
+  if (move.code === "bought_land") return stays ?? STAYS;
   const from = move.from === null ? Number.NaN : Date.parse(move.from);
-  if (move.code === "moved_lately" && Number.isFinite(from))
+  if (Number.isFinite(from))
     return `You moved your home less than a day ago. You can move it again in ${duration(Math.max(60, (from - now) / 1000))}.`;
-  return move.message === null ? "Your home cannot move now." : `${move.message.replace(/\.$/, "")}.`;
+  return "You moved your home less than a day ago, so it cannot move yet.";
 }
 
 /** "Site 37". */
-export const siteName = (f: Pick<SiteFacts, "number">): string => `Site ${whole(f.number)}`;
+export const siteName = (f: Pick<SiteFacts, "name">): string => f.name;
 
 /** A site's mark in a few words. */
 export function markWords(m: Mark | undefined): string {
@@ -68,7 +76,7 @@ export function markWords(m: Mark | undefined): string {
       return "Your home";
     case "coming":
     case undefined:
-      return "Working out whether it holds your yard";
+      return "Working out whether your yard fits";
   }
 }
 
@@ -91,14 +99,14 @@ export function listBody(s: Shown, acts: Acts): HTMLElement[] {
   const out: HTMLElement[] = [
     el("p", "k-read", {
       text: s.c.moving
-        ? `Your yard stands on ${home === undefined ? "its site" : siteName(home).toLowerCase()}. Press another site to see your yard there: it moves with everything in it.`
+        ? `Your yard stands on ${home === undefined ? "its site" : siteName(home)}. Press another site to see your yard there: it moves with everything in it.`
         : "Your yard will stand on a site of its own beside Guild Town, with everything in it. Press a site to see its land.",
     }),
   ];
-  const why = moveWords(s.c.move, s.now);
+  const why = moveWords(s.c.move, s.now, s.stays);
   if (why !== null) out.push(el("p", "k-coral", { text: why }));
   if (s.c.choices === null)
-    out.push(el("p", "k-dim", { text: "Working out which sites hold your yard. This takes a few seconds." }));
+    out.push(el("p", "k-dim", { text: "Working out which sites your yard fits on. This takes a few seconds." }));
   else out.push(el("p", "", { text: `${whole(free)} of ${whole(s.facts.size)} sites are free for you.` }));
   if (s.suggestions.length > 0) {
     out.push(el("p", "k-label", { text: "Suggested" }));
@@ -112,7 +120,7 @@ export function friendBody(s: Shown, acts: Acts): HTMLElement[] {
   const { typed, found } = s.friend;
   if (typed.trim() === "") return [];
   if (found === null) return [el("p", "k-dim", { text: `Nobody called ${typed.trim()} has a home yet.` })];
-  const head = `${found.friend}'s home is ${siteName(found.theirs).toLowerCase()}.`;
+  const head = `${found.friend}'s home is ${siteName(found.theirs)}.`;
   if (found.free.length === 0) return [el("p", "", { text: `${head} No free site is next door.` })];
   return [
     el("p", "", { text: `${head} Free next door:` }),
@@ -130,8 +138,8 @@ export const legend = (): HTMLElement =>
       [
         ["free", "Free"],
         ["taken", "Somebody's"],
-        ["cannot", "Cannot hold your yard"],
-        ["picked", "Pressed"],
+        ["cannot", "Your yard does not fit"],
+        ["picked", "Picked"],
       ] as const
     ).map(([k, words]) => el("span", "", {}, el("i", `swatch ${k}`), words)),
   );
@@ -149,11 +157,19 @@ function nextDoor(f: SiteFacts, s: Shown): string {
   return [...names, ...empty].join(", ") || "Nobody";
 }
 
+/** A site's land in tiles, and how many times what the yard owns now that is, where it is twice or more. */
+export function landWords(area: number, owned: number): string {
+  const times = owned > 0 ? area / owned : 0;
+  return times >= 2
+    ? `${whole(area)} tiles, about ${whole(Math.round(times))} times what your yard owns now`
+    : `${whole(area)} tiles`;
+}
+
 /** The site's facts, a line each. */
 function factLines(f: SiteFacts, s: Shown): HTMLElement {
   const pv = typeof s.preview === "string" ? null : s.preview;
   const lines: [string, string][] = [
-    ["Size", `${whole(f.w)} by ${whole(f.h)} tiles, ${whole(f.area)} of them land`],
+    ["Land", landWords(f.area, s.owned)],
     ["From the square", `${whole(f.road)} tiles by road`],
     ["Next door", nextDoor(f, s)],
   ];
@@ -200,7 +216,7 @@ function landPart(s: Shown): HTMLElement {
 /** The gold button, or what stands in its place while a take is under way or done. */
 function takePart(f: SiteFacts, s: Shown, acts: Acts): HTMLElement {
   const { stage } = s.c;
-  const name = siteName(f).toLowerCase();
+  const name = siteName(f);
   if (stage.is === "taking")
     return el("button", "k-btn gold wide", {
       type: "button",
@@ -221,7 +237,8 @@ function takePart(f: SiteFacts, s: Shown, acts: Acts): HTMLElement {
 export function siteBody(f: SiteFacts, s: Shown, acts: Acts): { body: HTMLElement[]; foot: HTMLElement[] } {
   const m = s.marks.get(f.site);
   const open = m?.is === "free" || s.c.stage.is === "taking";
-  const body: HTMLElement[] = [el("p", open ? "k-leafy" : m?.is === "taken" ? "" : "k-dim", { text: markWords(m) })];
+  const said = f.larger ? `${markWords(m)}. A larger site, further out.` : markWords(m);
+  const body: HTMLElement[] = [el("p", open ? "k-leafy" : m?.is === "taken" ? "" : "k-dim", { text: said })];
   const foot: HTMLElement[] = [];
   if (s.c.said !== null) foot.push(el("p", "k-coral choose-said", { text: s.c.said }));
   if (open) openParts(f, s, acts, body, foot);
@@ -238,6 +255,6 @@ function openParts(f: SiteFacts, s: Shown, acts: Acts, body: HTMLElement[], foot
   body.push(factLines(f, s));
   const pv = typeof s.preview === "string" ? null : s.preview;
   if (pv !== null && pv.lies.length > 0) body.push(el("p", "k-label", { text: "What lies here" }), liesLines(pv));
-  const why = moveWords(s.c.move, s.now);
+  const why = moveWords(s.c.move, s.now, s.stays);
   foot.push(el("p", why === null ? "k-read k-dim" : "k-coral", { text: why ?? MOVING }), takePart(f, s, acts));
 }

@@ -315,8 +315,13 @@ README's "The country's homes"). All of it is `home/`:
   (kept for it in the tab, `works.home.took`).
 - **Suggestions** (`suggest.ts`): the three free sites nearest the square, one by water, one in the
   woods, the one with most room; and "near a friend", the free sites next door to the home of
-  somebody whose name is typed. A site's number is its place among the town's sites by the way to
-  the square, the same for everybody.
+  somebody whose name is typed. A site is called by its name ("Heron Bank", `siteNames` in
+  `packages/country`), the same for everybody; its number (its place by the way to the square) only
+  orders the lists.
+- **Larger sites** (`town.ts`, `withLarger`): where Leaf offers the capital's second-kind sites too (a
+  yard fewer than 20 free home sites hold), the stretches round the capital they lie in are fetched
+  the first time (`secondStretches`), and they are drawn, told of, suggested ("A larger site, further
+  out") and previewed as home sites are.
 
 `review/home-handles.ts` puts handles on `window.home` for the tours: open it, press a site, move the
 map, time a pan's paints from inside the frame loop.
