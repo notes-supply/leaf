@@ -6,16 +6,17 @@
 import { describe, expect, it } from "bun:test";
 
 import type { PlayerId } from "@sequoia-leaf/core";
-import { along, pointAlong, routeLength, routeWay } from "@sequoia-leaf/country";
+import { along, endWay, legsOf, pointAlong, roadsWay, routeLegs, routeLength, routeWay } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
 import { Effect } from "effect";
 
 import { Claims } from "../src/country/claims.ts";
 import { routesOf } from "../src/country/route-marks.ts";
+import { CountryRoom } from "../src/live/country.ts";
 import { Coins } from "../src/play/coins.ts";
 import type { Play } from "../src/play/service.ts";
 import { PlayStore } from "../src/play/store.ts";
-import { alice, countryLeaves, jsonOf, keep } from "./country-leaf.ts";
+import { alice, countryLeaves, jsonOf, keep, listener, marksIn, until } from "./country-leaf.ts";
 import { A, B, C, OUTPOST, SECOND, testRegion } from "./country-sites.ts";
 
 const { leafWith } = countryLeaves();
@@ -224,6 +225,52 @@ describe("a route's way", () => {
     expect(routeWay(plan, A.n, 7)).toBeNull();
   });
 
+  it("comes in three legs, each from its own part, that join into it and whose whole tiles add up to its length", () => {
+    const plan = testRegion().layout;
+    for (const [from, to] of [
+      [A.n, B.n],
+      [OUTPOST().n, A.n],
+      [SECOND.n, OUTPOST().n],
+    ] as const) {
+      const [legs, way, legged, length] = [
+        routeLegs(plan, from, to),
+        routeWay(plan, from, to),
+        legsOf(plan, from, to),
+        routeLength(plan, from, to),
+      ];
+      if (legs === null || way === null || legged === null || length === null)
+        throw new Error(`no legs from ${from} to ${to}`);
+      // Each begins where the one before it ends, and joined they are the way.
+      expect([legs.out.at(-1), legs.roads.at(-1)]).toEqual([legs.roads[0], legs.in[0]]);
+      const joined = [...legs.out, ...legs.roads, ...legs.in].filter(
+        (p, k, all) => k === 0 || p.x !== all[k - 1]?.x || p.y !== all[k - 1]?.y,
+      );
+      expect(joined).toEqual([...way]);
+      expect(legged.legs.reduce((n, l) => n + l, 0)).toBe(length);
+      const [ta, tb] = legged.towns;
+      expect(roadsWay(plan, ta, tb)).toEqual(legs.roads);
+      if (ta !== tb) expect([endWay(plan, from), endWay(plan, to)?.toReversed()]).toEqual([legs.out, legs.in]);
+    }
+  });
+
+  it("puts a cart on the roads from the legs alone where the whole way puts it, for a page holding neither town", () => {
+    const plan = testRegion().layout;
+    const [way, legged, length] = [
+      routeWay(plan, OUTPOST().n, A.n),
+      legsOf(plan, OUTPOST().n, A.n),
+      routeLength(plan, OUTPOST().n, A.n),
+    ];
+    if (way === null || legged === null || length === null) throw new Error("no route");
+    const [out, roads] = legged.legs;
+    const between = roadsWay(plan, ...legged.towns) ?? [];
+    for (const share of [0.1, 0.5, 0.9]) {
+      const d = out + share * roads;
+      const [onRoads, onWay] = [pointAlong(between, (d - out) / roads), pointAlong(way, d / length)];
+      // Within the tiles that rounding the legs to whole tiles leaves.
+      expect(Math.hypot(onRoads.x - onWay.x, onRoads.y - onWay.y)).toBeLessThan(3);
+    }
+  });
+
   it("has a point at every part of it: a cart's share of the way, along its turns", () => {
     const way = [
       { x: 0, y: 0 },
@@ -244,6 +291,8 @@ describe("a route's way", () => {
 describe("a cart route", () => {
   it("joins two docks by the plan's lanes and roads, and buys carts for their price, the Coins moved once", async () => {
     const l = leafWith();
+    const room = await l.leaf.run(CountryRoom.use((r) => Effect.succeed(r)));
+    const near = listener(room, OUTPOST().gate ?? OUTPOST().cut, 1);
     const { ends } = await docked(l);
     const joined = await l.settled("alice", "POST", "/v1/game/country/routes", ends);
     const route = await jsonOf(joined);
@@ -255,14 +304,24 @@ describe("a cart route", () => {
     const bought = await l.call("alice", "POST", "/v1/game/country/routes/0/carts");
     expect([bought.status, (await jsonOf(bought))["carts"]]).toEqual([200, F.CARTS_FIRST + 1]);
     expect(await balance(l, alice)).toBe(before - (F.cartPrice(F.CARTS_FIRST) ?? 0));
-    // The outpost's mark says the route, for every page to draw its carts by.
-    const said = await l.leaf.run(
-      Effect.gen(function* () {
-        return yield* routesOf(yield* PlayStore, yield* (yield* Claims).all);
-      }),
-    );
-    expect(said.get(OUTPOST().n)).toEqual([
-      { to: A.n, length: Number(route["length"]), carts: F.CARTS_FIRST + 1, since: expect.any(Number) },
+    // The outpost's mark says the route, for every page to draw its carts by: with its legs and the
+    // towns at its ends, for a page that holds neither town's part.
+    const heard = (): unknown => {
+      const put = marksIn(near).flatMap((m) => (Array.isArray(m["put"]) ? m["put"] : []));
+      const mine = put.findLast((p: unknown) => JSON.stringify(p).includes(`"key":"site:${OUTPOST().n}"`));
+      return JSON.parse(JSON.stringify(mine ?? null))?.body?.routes ?? null;
+    };
+    await until(() => JSON.stringify(heard()).includes(`"carts":${F.CARTS_FIRST + 1}`));
+    const legged = legsOf(testRegion().layout, OUTPOST().n, A.n);
+    expect(heard()).toEqual([
+      {
+        to: A.n,
+        length: Number(route["length"]),
+        carts: F.CARTS_FIRST + 1,
+        since: expect.any(Number),
+        legs: legged?.legs,
+        towns: legged?.towns,
+      },
     ]);
   });
 

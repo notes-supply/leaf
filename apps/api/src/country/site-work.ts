@@ -11,6 +11,7 @@
 import {
   holds,
   homeRule,
+  legsOf,
   OPEN_TOWNS,
   outpostRule,
   outpostTown,
@@ -73,6 +74,14 @@ function capitalStretches(region: Region): string[] {
   const c = region.layout.towns[0];
   return c === undefined ? [] : secondStretches(c).map(([i, j]) => stretchPart(i, j));
 }
+
+/** A cart route as the sites' thread works it out (`SiteWork.routeLength`): its length, its legs' lengths and the towns at its ends; nulls where not known. */
+export interface Routed {
+  readonly length: number | null;
+  readonly legs: readonly [number, number, number] | null;
+  readonly towns: readonly [number, number] | null;
+}
+const NO_ROUTE: Routed = { length: null, legs: null, towns: null };
 
 export class SiteWork {
   readonly #source: RegionSource;
@@ -166,18 +175,20 @@ export class SiteWork {
   }
 
   /**
-   * A cart route's length between two sites a home or an outpost stands on, by lane and road
-   * (`routeLength`): each site's part laid where it is not yet (`#site`), and the part of the town
-   * whose lanes it meets (`townOfSite`); null where it is not known.
+   * A cart route between two sites a home or an outpost stands on, by lane and road: its length
+   * (`routeLength`), its three legs' lengths and the towns at its ends (`legsOf`); each site's part
+   * laid where it is not yet (`#site`), and the part of the town whose lanes it meets (`townOfSite`);
+   * nulls where it is not known.
    */
-  routeLength(from: number, to: number): number | null {
+  routeLength(from: number, to: number): Routed {
     const region = this.#opened;
     for (const site of [from, to]) {
-      if (this.#site(site) === null) return null;
+      if (this.#site(site) === null) return NO_ROUTE;
       const town = townOfSite(region.layout, site);
       if (town >= 0) this.#homes(town);
     }
-    return routeLength(region.layout, from, to);
+    const legged = legsOf(region.layout, from, to);
+    return { length: routeLength(region.layout, from, to), legs: legged?.legs ?? null, towns: legged?.towns ?? null };
   }
 
   /** A site by its id, the part it is in laid where it is not yet; null for none of the plan's homes or seconds. */

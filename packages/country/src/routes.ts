@@ -108,30 +108,54 @@ function parting(a: readonly At[], b: readonly At[]): number {
   return Math.max(0, same - 1);
 }
 
+/** A route's walk in its three legs (`routeLegs`), each as points, with each leg's length in tiles as it lies in the plan, and the towns whose roads it runs between. */
+interface Walk {
+  readonly out: At[];
+  readonly roads: At[][];
+  readonly in: At[];
+  readonly lengths: readonly [number, number, number];
+  readonly towns: readonly [number, number];
+}
+
 /**
- * A route's walk between two sites (`meeting`'s ways), as legs in the order walked: back along the
- * first site's way from its door, the roads between their towns, and out along the second's to its
- * door; within one town, back along the first as far as the two part and out along the second from
- * there. And its length, measured leg by leg, each as it lies in the plan. A leg ends where the next
- * begins: ways start at their town's square and the plan's roads end at theirs.
+ * A route's walk between two sites (`meeting`'s ways), in legs: back along the first site's way from
+ * its door to its town's square, the roads between their towns, and out along the second's from its
+ * town's square to its door; within one town, back along the first as far as the two part, no roads,
+ * and out along the second from there. Each leg is measured as it lies in the plan. A leg ends where
+ * the next begins: ways start at their town's square and the plan's roads end at theirs.
  */
-function walkOf(plan: Plan, from: number, to: number): { readonly legs: At[][]; readonly length: number } | null {
+function walkOf(plan: Plan, from: number, to: number): Walk | null {
   const [a, b] = [meeting(plan, from), meeting(plan, to)];
   if (a === null || b === null || from === to) return null;
+  const towns = [a.town, b.town] as const;
   if (a.town === b.town) {
     const at = parting(a.way, b.way);
     const [out, on] = [a.way.slice(at), b.way.slice(at)];
-    return { legs: [out.toReversed(), on], length: along(out) + along(on) };
+    return { out: out.toReversed(), roads: [], in: on, lengths: [along(out), 0, along(on)], towns };
   }
   const roads = byRoads(plan, a.town, b.town);
   if (roads === null) return null;
-  return { legs: [a.way.toReversed(), ...roads.roads, [...b.way]], length: along(a.way) + roads.length + along(b.way) };
+  const lengths = [along(a.way), roads.length, along(b.way)] as const;
+  return { out: a.way.toReversed(), roads: roads.roads, in: [...b.way], lengths, towns };
+}
+
+/** A walk's length in tiles, rounded up as a state keeps it: its legs' added in the order walked. */
+const lengthOf = ({ lengths: [out, roads, into] }: Walk): number => Math.ceil(out + roads + into);
+
+/** Points in turn, each once: legs joined end to end. */
+function joined(legs: readonly (readonly At[])[]): At[] {
+  const way: At[] = [];
+  for (const p of legs.flat()) {
+    const last = way.at(-1);
+    if (last === undefined || last.x !== p.x || last.y !== p.y) way.push(p);
+  }
+  return way;
 }
 
 /** A route's length between two sites of a plan whose towns' parts are added (`townOfSite`), in tiles: its walk's (`routeWay`); none where it cannot be worked out. */
 export function routeLength(plan: Plan, from: number, to: number): number | null {
   const walk = walkOf(plan, from, to);
-  return walk === null ? null : Math.ceil(walk.length);
+  return walk === null ? null : lengthOf(walk);
 }
 
 /**
@@ -141,13 +165,59 @@ export function routeLength(plan: Plan, from: number, to: number): number | null
  */
 export function routeWay(plan: Plan, from: number, to: number): readonly At[] | null {
   const walk = walkOf(plan, from, to);
+  return walk === null ? null : joined([walk.out, ...walk.roads, walk.in]);
+}
+
+/**
+ * A route's way in its three legs, each as points and each beginning where the one before it ends:
+ * out of the first site to where it meets the roads between the towns (its town's square; in one
+ * town, where the two sites' ways part), the roads between the towns (the square alone in one town),
+ * and from there into the second site. Joined, they are `routeWay`. Between towns, each can be had
+ * from what it needs alone: an end leg from its town's part (`endWay`), the roads from the plan's
+ * base (`roadsWay`, by the towns `routeLegs`' lengths name). None where the length is none.
+ */
+export function routeLegs(
+  plan: Plan,
+  from: number,
+  to: number,
+): { readonly out: readonly At[]; readonly roads: readonly At[]; readonly in: readonly At[] } | null {
+  const walk = walkOf(plan, from, to);
   if (walk === null) return null;
-  const way: At[] = [];
-  for (const p of walk.legs.flat()) {
-    const last = way.at(-1);
-    if (last === undefined || last.x !== p.x || last.y !== p.y) way.push(p);
-  }
-  return way;
+  const meet = walk.out.at(-1) ?? { x: 0, y: 0 };
+  return { out: walk.out, roads: walk.roads.length === 0 ? [meet] : joined(walk.roads), in: walk.in };
+}
+
+/**
+ * A route's three legs' lengths in whole tiles (out, the roads, in), adding up to its length
+ * (`routeLength`): each end leg's length rounded down, the roads leg the rest (in one town, the up to
+ * two tiles rounding leaves, at the point the two ways part). And the towns at either end, whose
+ * roads it runs between (`townOfSite`). What a site's mark sends with a route, so that a page holding
+ * neither town's part still has a cart on the roads where it is: `roadsWay` between those towns,
+ * from the out leg's length on. None where the length is none.
+ */
+export function legsOf(
+  plan: Plan,
+  from: number,
+  to: number,
+): { readonly legs: readonly [number, number, number]; readonly towns: readonly [number, number] } | null {
+  const walk = walkOf(plan, from, to);
+  if (walk === null) return null;
+  const [out, into] = [Math.floor(walk.lengths[0]), Math.floor(walk.lengths[2])];
+  return { legs: [out, lengthOf(walk) - out - into, into], towns: walk.towns };
+}
+
+/** The way out of a site to its town's square, from its door, by its town's lanes (`meeting`): a route's end leg between towns, from that town's part alone; read backwards, the way in. None where it is not known. */
+export function endWay(plan: Plan, site: number): readonly At[] | null {
+  return meeting(plan, site)?.way.toReversed() ?? null;
+}
+
+/** The roads between two towns, from the first's square to the second's, from the plan's base alone: the shortest chain (`routeLength`'s); the square alone for one town; none where no chain of roads joins them. */
+export function roadsWay(plan: Plan, fromTown: number, toTown: number): readonly At[] | null {
+  const town = plan.towns[fromTown];
+  if (town === undefined || plan.towns[toTown] === undefined) return null;
+  if (fromTown === toTown) return [{ x: town.x, y: town.y }];
+  const roads = byRoads(plan, fromTown, toTown);
+  return roads === null ? null : joined(roads.roads);
 }
 
 /** The point `t` of the way along a way of points (0 its first, 1 its last), in tiles. */
