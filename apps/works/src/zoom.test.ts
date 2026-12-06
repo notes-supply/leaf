@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { parseScreen, type Screen } from "./yard.ts";
-import { FAR, farSteps, furthestNear, markSize, natural, tilePx, ZOOM, zoomFor } from "./zoom.ts";
+import { countryStep, FAR, farSteps, furthestNear, markSize, natural, tilePx, ZOOM, zoomFor } from "./zoom.ts";
 
 /** The furthest a screen of this many device pixels lets the view be zoomed, out and in, in steps. */
 function reach(cw: number, ch: number): { out: number; in: number } {
@@ -10,6 +10,18 @@ function reach(cw: number, ch: number): { out: number; in: number } {
 }
 
 const back = (s: Screen): Screen => parseScreen(JSON.stringify(s));
+
+describe("the zoom in the country", () => {
+  test("a near step whose view the floor's window cannot hold is never stood at: out past it to the plan, back in to the nearest", () => {
+    // Steps 2 and up hold; 1 does not. Zoomed out from 2, the plan (0); in from the plan, 2; with no plan steps, 2.
+    expect(countryStep(3, 4, 2, 2)).toBe(3);
+    expect(countryStep(1, 2, 2, 2)).toBe(0);
+    expect(countryStep(1, 0, 2, 2)).toBe(2);
+    expect(countryStep(1, 2, 0, 2)).toBe(2);
+    expect(countryStep(0, 2, 2, 2)).toBe(0);
+    expect(countryStep(-1, 0, 2, 2)).toBe(-1);
+  });
+});
 
 describe("the zoom kept", () => {
   test("however far a screen lets the view be zoomed, the zoom comes back after a reload", () => {

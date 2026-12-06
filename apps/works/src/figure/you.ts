@@ -12,7 +12,7 @@ import { type Land, NONE, type Place, type Solid, TILE_PX, type Yard, yardSolid 
 import { bake, type Body, FOOT_X, FOOT_Y, lookFor, paintSkin, posed, skinFigure } from "@sequoia-leaf/kit/skin.ts";
 import { makeCanvas, must } from "@sequoia-leaf/kit/util.ts";
 
-import type { Ground } from "../art/ground.ts";
+import type { YardGround } from "../ground-source.ts";
 import { S, seenFrom } from "../state.ts";
 import { Character } from "./character.ts";
 import { dot, Dust, floorOf } from "./dust.ts";
@@ -62,7 +62,7 @@ export function yourPlot(): number | null {
  * Puts you at a place of the yard, with no look yet and nothing raised by your feet: what `arrive`
  * does on a page, and the tests do without one. Gives back your figure.
  */
-export function placeYou(at: Place, ground: Ground | null = null): Character {
+export function placeYou(at: Place, ground: YardGround | null = null): Character {
   const dust = ground ? new Dust(floorOf(ground)) : null;
   const character = new Character(at.x, at.y, () => {}, {
     step: (run) => dust?.footfall(character, run),
@@ -84,7 +84,7 @@ export function leave(): void {
  * the one the town gives somebody with no skin) and your own skin once it has come. Not in a visit,
  * nor on a review page's own yard. Gives back whether you came.
  */
-export function arrive(who: { readonly id: string; readonly name: string }, ground: Ground): boolean {
+export function arrive(who: { readonly id: string; readonly name: string }, ground: YardGround): boolean {
   if (S.visiting || S.alone) return false;
   const mine = comeIn(who.name, ground);
   skinFigure(who.id, (body) => {
@@ -94,7 +94,7 @@ export function arrive(who: { readonly id: string; readonly name: string }, grou
 }
 
 /** You stand at the depot's door wearing the look the town gives `name` with no skin: as you arrive, and on a review page's own yard. */
-export function comeIn(name: string, ground: Ground | null): You {
+export function comeIn(name: string, ground: YardGround | null): You {
   placeYou(doorOf(S.world.land), ground);
   const mine = must(here.you, "you, just placed");
   mine.body = bake(paintSkin(lookFor(name)));

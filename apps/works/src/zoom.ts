@@ -54,6 +54,15 @@ export const furthestNear = (cw: number, ch: number, win: { readonly w: number; 
   Math.max(1, Math.ceil(cw / Math.floor(win.w / 2)), Math.ceil(ch / Math.floor(win.h / 2)));
 
 /**
+ * A step of zoom in the country (a yard on its site): a near step whose view the floor's window cannot
+ * hold with room to paint ahead (under `nearest`, `furthestNear`) is not stood at. Zoomed out past
+ * `nearest` (from `last`, the step stood at before), the view goes on to the first step of the plan,
+ * where a yard with plan steps (`far`) has them; zoomed back in, or with none, it stands at `nearest`.
+ */
+export const countryStep = (step: number, last: number, far: number, nearest: number): number =>
+  step < 1 || step >= nearest ? step : step < last && far > 0 ? 0 : nearest;
+
+/**
  * How many times a trouble mark is enlarged at a size drawn. The view used to stop at a third of
  * `base`: down to there a mark is its own size, and further out it grows so that it is at least as
  * big on the screen as it was at that third.

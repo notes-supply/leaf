@@ -52,12 +52,16 @@
  *   they cannot pay.
  * - `--log`: Leaf's own warnings and errors are printed, one JSON line each, as production prints
  *   them: a page's copy found not to be Leaf's, a state that does not read.
+ * - `--still`: Leaf's clock stands where it was once the day was played, so a yard is at one tick
+ *   however long a page takes to open: for pictures of two builds of a page to be compared.
  * - `--country <parts>`: the country is open (`COUNTRY_OPEN`): its room in Live, and the plan's parts
  *   served from the folder `<parts>` (`/plan/<mark>/<seed>/<part>`), as `packages/land`'s bake keeps
  *   them. Nothing missing is worked out: a part not in the folder is answered "coming" for good. The
  *   country's review page (`apps/works/review/country.ts`) is built into `<public-dir>` to walk it.
  *   A home can be taken (`POST /v1/game/country/homes`, its sites worked out on the sites' thread
- *   from the same folder), and the Works' page opened after shows the yard on its site.
+ *   from the same folder), and the Works' page opened after shows the yard on its site; the Works'
+ *   staging places Tester's yard on a capital home site too (`{ "place": { "near": 0 } }`), which
+ *   `GET /test/play/works/site` answers as Leaf does by a land's id.
  *
  * The games Leaf plays (the play service) are served as in production. For the screenshot tours,
  * `POST /test/play/raid` with `{ "stage": [...] }` stages a moment at Tester's raid table that play
@@ -94,6 +98,7 @@ import type { Quests } from "../src/quests/store.ts";
 import { LiveClient } from "./live-client.ts";
 import { stagePulls } from "./stage-pulls.ts";
 import { heldSlot, stageRaid, stageWoods } from "./stage-raid.ts";
+import { lastPlaced } from "./stage-site.ts";
 import { stageTally } from "./stage-tally.ts";
 import { stageTown } from "./stage-town.ts";
 import { stageWorks } from "./stage-works.ts";
@@ -113,11 +118,11 @@ import {
 } from "./support.ts";
 
 const USAGE =
-  "Usage: bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--log] [--crowd <n>] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>] [--discord <name>[:member]] [--country <parts>]";
+  "Usage: bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--log] [--crowd <n>] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>] [--discord <name>[:member]] [--country <parts>] [--still]";
 
 const [portText = "", publicDirText = "", ...given] = process.argv.slice(2);
 const port = Number(portText);
-const known = new Set(["--guest", "--down", "--busy", "--admin", "--spending", "--log"]);
+const known = new Set(["--guest", "--down", "--busy", "--admin", "--spending", "--log", "--still"]);
 const crowdAt = given.indexOf("--crowd");
 const crowdSize = crowdAt < 0 ? 0 : Number(given[crowdAt + 1]);
 const diceAt = given.indexOf("--dice");
@@ -181,6 +186,7 @@ const admin = flags.includes("--admin");
 const [discordName, discordMember] = (discordAt === -1 ? "" : (given[discordAt + 1] ?? "")).split(":");
 const spending = flags.includes("--spending");
 const printLog = flags.includes("--log");
+const still = flags.includes("--still");
 const origin = `http://127.0.0.1:${port}`;
 
 interface Member {
@@ -332,7 +338,8 @@ const atMembers: readonly (Member & { readonly place: string; readonly afk: bool
 );
 
 // The clock is the real one, except while the past day is being played, and as far ahead as a tour
-// of the pulls has moved it (to a day when a banner is open).
+// of the pulls has moved it (to a day when a banner is open); with `--still`, it stands where it was
+// once the day was played.
 let playingAt: number | undefined;
 let ahead = 0;
 const clock: TestClock = {
@@ -630,6 +637,8 @@ if (birchwood && mossling && fernhollow && quillon) {
   await here();
   setInterval(() => void here(), 30_000);
 }
+// `--still`: the clock stands here from now on.
+if (still) playingAt = Date.now() + ahead;
 
 /** With `--at`: one of those at a game does something in their town, as Leaf counts it: they are not away. */
 let busyActs = 0;
@@ -864,7 +873,16 @@ const served = await leaf.serve(
     signingRoute("/sign-out"),
     stagingRoute("raid", stageTheRaid),
     stagingRoute("town", stageTheTown),
-    stagingRoute("works", (ops) => stageWorks(tester.id, ops, others)),
+    stagingRoute("works", (ops) => stageWorks(tester.id, ops, others, plans)),
+    HttpRouter.add(
+      "GET",
+      "/test/play/works/site",
+      Effect.sync(() =>
+        lastPlaced.site === null
+          ? HttpServerResponse.empty({ status: 404 })
+          : HttpServerResponse.jsonUnsafe(lastPlaced.site),
+      ),
+    ),
     stagingRoute("pulls", (ops) => stageThePulls(ops)),
     stagingRoute("tally", () => stageTally(tester.id, others, clock.now)),
     stagingRoute("sittings", stageTheSittings),

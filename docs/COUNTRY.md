@@ -513,7 +513,11 @@ numbers and get their own balance pass and brief.
   a time, so the Canvas 2D painter draws the same picture. No ground costs more than 200
   nanoseconds a pixel to paint.
 - **Zoom.** In the country the nearest views are those that fit half the floor's window each way.
-  Further out is the far map.
+  Further out is the far map; until it is built, the yard's own plan. The camera travels over the
+  site's box and 40 tiles of the country round it.
+- **Where a yard stands.** A land record is the site's box and no more: Leaf says, by the record's
+  id, which site it is on (kind, town, box and gate in the country's tiles, and the owner's name), and
+  the page opens the country round a yard only then.
 - **Far out,** the baked far maps are drawn, with towns, roads, sites and who holds them. The
   site chooser is this map.
 - **One yard runs.** The page runs one yard at a time: the one you stand on, else your own when it

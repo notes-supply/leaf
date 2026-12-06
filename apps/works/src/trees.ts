@@ -9,6 +9,7 @@ import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import { TILE } from "./art/belts.ts";
 import { type Art, SHADE } from "./art/index.ts";
 import type { Sprite } from "./art/pal.ts";
+import { standsRound } from "./countryside.ts";
 import { DUST, puff } from "./fx.ts";
 import { yardSfx } from "./sound.ts";
 import { S, toolHooks } from "./state.ts";
@@ -60,6 +61,8 @@ export function eachTrunk(
     const y = tr.y - cy - Math.round((1 - shows) * FELLING.rise);
     if (shows > 0 && x >= -40 && x <= wide + 40 && y >= -4 && y <= high + 80) stand(tr.s, x, y, tr.y, shows);
   }
+  // Round a yard on its site, what stands in the country: trees, a town's houses and lamps, boulders.
+  standsRound({ x: cx, y: cy, w: wide, h: high }, (s, x, y, z) => stand(s, x, y, z, 1));
 }
 
 /** Lays the shade at the foot of each redwood that shows, on the floor of a picture of `wide` by `high` at (`cx`, `cy`). */

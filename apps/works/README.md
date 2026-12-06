@@ -40,7 +40,8 @@ bun test                         # the screen's own questions, the yard on a sta
 | a ground the floor paints, the country      | `ground-source.ts` (below), `art/ground.ts` (a yard alone's), `origin.ts`          |
 | the country's ground art, what stands on it | `art/country/` (below: `source.ts` first), `review/country.ts`                     |
 | the far steps and the map                   | `plan.ts`, `far.ts`, `zoom.ts`, `camera.ts`                                        |
-| the country's land: its plan from Leaf      | `country.ts` (`openCountry`, `CountryRegion`): nothing uses it yet                 |
+| the country's land: its plan from Leaf      | `country.ts` (`openCountry`, `CountryRegion`)                                      |
+| a yard on its site, the country round it    | `countryside.ts` (below), `site.ts`, `art/sited.ts`                                |
 | the interface hidden (H), the belt arrows   | `bare.ts`, `arrows.ts`, `ui/view-tab.ts` (the settings menu's View tab)            |
 | cards                                       | `ui/card.ts`, `ui/refs.ts`, `ui/prints.ts` (what a card prints), `ui/cards.ts`     |
 | a goal anywhere, the tier's screen          | `ui/goal.ts`, `ui/standing.ts`, `ui/tier.ts`, `ui/research.ts`                     |
@@ -105,6 +106,9 @@ bun test                         # the screen's own questions, the yard on a sta
 - **One working space.** The page works in the running yard's art pixels (its land's corner at 0,
   0). Where that corner lies in the country is one value, kept by `origin.ts` alone; a yard alone
   lies at zero.
+- **A yard on the guild land opens alone, as it always has.** Only a yard on a land record whose
+  site Leaf knows (`site.ts`) opens the country round it (`countryside.ts`): nothing else asks for
+  the plan or a land, and the floor, the camera and the scene do exactly what they did before.
 - **A lesson is taken only when it is learnt** (`stepLessons`), never because something hid it.
 - **A kind of piece is one module here and one in the rules** (`kinds/new-kind.test.ts` adds a
   throwaway one and fails if anything else must change). How a kind looks, lights and reads is asked
@@ -222,6 +226,32 @@ after five seconds when nothing answers. `test/country.test.ts` holds that on a 
 `test/country.pins.ts` (`bun run pins`) that a region opened from fetched parts has the ground and
 sites of one worked out whole in Bun.
 
+## A yard on its site
+
+`countryside.ts` opens the country round a yard whose land is a land record (`Land.id`), on a site
+Leaf says by that id (`siteOf`, `site.ts`: the site's kind, town, box and gate in the country's tiles,
+and its owner's name; until Leaf answers there, a review page says it), on a Leaf with the country's
+plan (`openCountry`). Any other yard opens alone. Open:
+
+- `origin.ts` puts the yard's corner at its site's box. The page's space stays the yard's pixels.
+- **The ground** (`art/sited.ts`) is the country's (`art/country/`) with the yard's land laid over
+  it: on the tiles of the land's plots, the yard's own floor, stream, what lies in the ground and
+  its flowers, as a yard alone has them (`art/ground.ts`); everywhere else the country's. The forest
+  ring and the ferns are a yard alone's. A pixel is the yard's where its wandered tile is (the floor's
+  own wander), so the line between them wanders as every edge of the ground does; and the yard's
+  floor reads its noises at the country's pixels (`floorOf` with the land's corner), so its grass and
+  the meadow round it, and its forest's floor and the country's woods, are drawn from the same
+  drifts: across the line two greens differ no more often than side by side (`art/sited.test.ts`:
+  2.7% across, 4.8% within; 58.9% across at the page's own pixels). A box's key is the country's and
+  the yard's; the floor reads the yard's plots and the country's `revision` as one (`Hands.whose`).
+- **The camera** travels over the site's box and 40 tiles of the country round it (`frame`); zoomed
+  out, a near step whose view the floor's window cannot hold is skipped, on to the plan's steps, which
+  show the yard's own land (`countryStep`, `zoom.ts`).
+- **What stands** in the country round the view (trees, a town's things, boulders), but on the
+  yard's own plots, is drawn in one depth order with the yard's pieces, and its lights with the yard's
+  lamps (`standsRound` from `trees.ts`, `lightsRound` from `lamps.ts`). Each frame, near or far, asks
+  the region for the land the view shows (`step`, from `main.ts`'s pacing).
+
 ## You in the country
 
 `figure/abroad.ts` is you in the country: the Works' own figure (`Character`) walking the land by the
@@ -270,7 +300,10 @@ bun build tour.html --outdir <site>/works-tour      # then /play/works-tour/tour
   `skip` move only the screen; `open`, `card`, `close`, `look` and `zoom` show things; `state()` sums
   the page up (the hand, the lessons, `differences`, `reads`, a visit's following); `bench(frames)`
   times a frame by part; `shot()` draws a frame and gives the yard's picture as a PNG; `holds()`
-  says what the graphics card keeps for it, in bytes.
+  says what the graphics card keeps for it, in bytes. `window.worksFrames.time(ms, pan)`
+  (`review/frames.ts`) times real frames, standing or panned. A yard the play server placed on a
+  capital home site (`{ "place": { "near": 0 } }`, with the country open: `play.ts --country`) stands
+  there in the country (`review/site-said.ts`).
 - `review/bench.ts`: the page with a generated yard of its own (`?pieces=5500`), for timing a frame
   of a yard larger than the guild's land holds. It opens nothing from Leaf (`S.alone`).
 - `bun apps/works/review/check-renderer.ts` checks pixels from the ground, machine, belt and carried
