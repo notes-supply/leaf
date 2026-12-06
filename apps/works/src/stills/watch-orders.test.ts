@@ -95,17 +95,7 @@ const EVENTS_BY = (kind: number): readonly (readonly [Event, number])[] =>
         ["in", 6],
       ];
 type Event =
-  | "frame"
-  | "away"
-  | "build"
-  | "untold"
-  | "deliver"
-  | "read"
-  | "still"
-  | "failure"
-  | "reconnect"
-  | "out"
-  | "in";
+  "frame" | "away" | "build" | "untold" | "deliver" | "read" | "still" | "failure" | "reconnect" | "out" | "in";
 
 /** A seeded run of random numbers from 0 to 1 (mulberry32). */
 function numbers(seed: number): () => number {

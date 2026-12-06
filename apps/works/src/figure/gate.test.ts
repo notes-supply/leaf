@@ -410,11 +410,92 @@ describe("a yard on its site, walked", () => {
     expect(me.place.y).toBeGreaterThan(gate.y);
   });
 
-  test("the trap is refused inside the fence; outside it comes, and driven at the yard it stops outside the gate", () => {
+  test("called inside your fence, the trap waits outside your gate: you walk out by the gate and get up, and it is never inside", () => {
     const y = yard();
     const me = new Out(testCountry(), OPEN, () => y, doorOf(y));
-    expect(me.call()).toBe("inside");
-    expect(me.abroad.trap).toBeNull();
+    expect(me.call()).toBe("gate");
+    const porch = me.solids.outside();
+    const t = me.abroad.trap;
+    expect(t !== null && Math.hypot(t.x - porch.x, t.y - porch.y)).toBeLessThan(16);
+    for (let k = 0; k < 60 * 30 && me.abroad.phase !== "riding"; k++) {
+      me.step(1 / 60);
+      const at = me.abroad.trap;
+      if (at !== null) expect(me.solids.trap.at(at.x, at.y)).not.toBe(INSIDE);
+    }
+    expect([me.abroad.phase, me.solids.inside(me.place)]).toEqual(["riding", false]);
+  });
+
+  test("called inside a neighbour's fence, the trap waits outside their gate, and you walk out to it by that gate", () => {
+    const y = yard();
+    const them = create({ seed: 5, tier: 4 });
+    const at = { x: y.land.w * 16, y: 0 };
+    const me = new Out(
+      testCountry(),
+      OPEN,
+      () => y,
+      doorOf(y),
+      null,
+      () => {},
+      () => [{ yard: them, at }],
+    );
+    const g = gateOf(
+      them.land,
+      them.land.plots.map((p) => them.plots.includes(p.plot)),
+    );
+    const theirPorch = { x: at.x + g.x, y: at.y + g.y + 16 };
+    // Inside their fence, a little north of their gate's sill.
+    me.put({ x: theirPorch.x, y: theirPorch.y - 64 });
+    expect(me.solids.trap.at(me.place.x, me.place.y)).toBe(INSIDE);
+    expect(me.call()).toBe("gate");
+    const t = me.abroad.trap;
+    expect(t !== null && Math.hypot(t.x - theirPorch.x, t.y - theirPorch.y)).toBeLessThan(16);
+    const went: Place[] = [];
+    for (let k = 0; k < 60 * 30 && me.abroad.phase !== "riding"; k++) {
+      me.step(1 / 60);
+      went.push(me.place);
+      const now = me.abroad.trap;
+      if (now !== null) expect(me.solids.trap.at(now.x, now.y)).not.toBe(INSIDE);
+    }
+    expect(me.abroad.phase).toBe("riding");
+    // Out by their gate: through its sill, not over their fence.
+    expect(went.some((p) => Math.abs(p.x - theirPorch.x) <= 8 && p.y < theirPorch.y && p.y >= theirPorch.y - 24)).toBe(
+      true,
+    );
+  });
+
+  test("Home, far from home inside a neighbour's fence, calls the trap to their gate: you walk out to it, get up, and it drives you home", () => {
+    const y = yard();
+    const them = create({ seed: 5, tier: 4 });
+    // Their land lies far east of yours: further than Home walks.
+    const at = { x: y.land.w * 16 + 2400, y: 0 };
+    const me = new Out(
+      testCountry(),
+      OPEN,
+      () => y,
+      doorOf(y),
+      null,
+      () => {},
+      () => [{ yard: them, at }],
+    );
+    const g = gateOf(
+      them.land,
+      them.land.plots.map((p) => them.plots.includes(p.plot)),
+    );
+    const theirPorch = { x: at.x + g.x, y: at.y + g.y + 16 };
+    me.put({ x: theirPorch.x, y: theirPorch.y - 64 });
+    expect(me.home()).toBe("drive");
+    const t = me.abroad.trap;
+    expect(t !== null && Math.hypot(t.x - theirPorch.x, t.y - theirPorch.y)).toBeLessThan(16);
+    for (let k = 0; k < 60 * 30 && me.abroad.phase !== "riding"; k++) me.step(1 / 60);
+    expect(me.abroad.phase).toBe("riding");
+    // Up, it sets off for your gate.
+    for (let k = 0; k < 60 * 3; k++) me.step(1 / 60);
+    expect(me.abroad.trap?.bound ?? null).not.toBeNull();
+  });
+
+  test("outside the fence the trap comes, and driven at the yard it stops outside the gate", () => {
+    const y = yard();
+    const me = new Out(testCountry(), OPEN, () => y, doorOf(y));
     const outside = me.solids.outside();
     me.put(outside);
     expect(me.call()).toBe(true);

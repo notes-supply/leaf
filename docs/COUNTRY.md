@@ -763,9 +763,13 @@ numbers and get their own balance pass and brief.
   owner builds appears as they build it, and an idle owner's yard runs on with time. Every batch Leaf
   tells a room names the room, and goes to that room alone; a batch left out fetches the still again.
   A watch is one table of states and events (`MOVES`); each has a number, and only the newest one's
-  answers are taken. A fetch that fails is asked again after the page's backoff; after five in a row
+  answers are taken. No word of Leaf's is let pass: a still read before a change Leaf told (one with
+  nothing to replay, as an outpost taken) is asked again, never followed as if whole; and the yard you
+  walked into is always one of those that run. A fetch that fails is asked again after the page's backoff; after five in a row
   their yard runs by the rules as any neighbour's and the bar says "Not live" until Leaf's word comes
-  again or you step out and in. What the page counts of a yard, and the launches it shows, are kept by
+  again or you step out and in. The trap called inside any fence waits just outside that yard's
+  gate, and you walk out to it ("The trap waits at Quillon's gate."); its button says what it does
+  wherever you stand. What the page counts of a yard, and the launches it shows, are kept by
   that yard: a neighbour's ticks touch nothing of yours. Nothing else changes on screen as it hands over: the same yard is drawn, its source of ticks
   replaced. The bar says "Visiting Quillon's yard"; you walk their paths and build nothing, as out of
   your own gate. Step out and the watch goes back to your own yard's room, which reads your yard

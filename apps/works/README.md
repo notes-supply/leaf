@@ -282,9 +282,16 @@ plan (`openCountry`). Any other yard opens alone. Open:
   by the gate (where the path south from the depot's door meets it, a point on one smooth way) when
   that is not far out of the way. The site's own gate (Leaf's, where the site meets a
   lane) is another thing. The pony trap is called (V, or the trap's button) anywhere outside the
-  fence: the fence and the whole of the yard's inside are solid to it, so it is refused there, never
-  drawn up there, and never driven in; a tap inside the fence while you drive stops you just outside
-  the gate. The view looks ahead of a moving trap.
+  fence: the fence and the whole of the yard's inside are solid to it, so it is never drawn up there
+  and never driven in; a tap inside the fence while you drive stops you just outside the gate.
+  Called inside any fence, yours or a neighbour's, it draws up just outside that yard's gate and
+  waits ("The trap waits at Quillon's gate."), and you walk out to it by the gate and get up
+  (`Out.call`, `Abroad.callTo`, `gateFor` in `figure/gate.ts`); while it waits its button walks you
+  to it. Home pressed inside a neighbour's fence, far from home, goes the same way. The button and its
+  tip say what it does wherever you stand (`callWords`, `ui/abroad.ts`): inside a fence "Trap to the
+  gate", whose gate it waits at; on a road or a lane, that it draws up beside you there; on your
+  land, a neighbour's or the open country, that it draws up beside you there and is slower off the
+  lanes and roads. The view looks ahead of a moving trap.
 - **The room.** Wherever you are, the page is in the country's room, and everybody it says you hear
   is drawn, passing the yard or beyond it. Leaf holds one presence connection a player, so the page
   then leaves the yard's own room (`leaveRoom`, `yard.ts`): visitors to the yard still see it run and
@@ -320,7 +327,10 @@ plan (`openCountry`). Any other yard opens alone. Open:
   more than a minute past it, or a change Leaf told fetches the still fresh again. A fetch that fails
   is asked again after the page's backoff (`STREAM_BACKOFF`); after five in a row the watch gives up,
   their yard runs by the rules as any neighbour's, and the bar says "Not live" under their name until
-  Leaf's word comes again or you step out and in. Each watch has a number, and only the newest one's
+  Leaf's word comes again or you step out and in. No word of Leaf's is let pass: Leaf's word that
+  their yard changed (a change with nothing to replay, as an outpost taken) keeps its revision as one
+  the copy must reach, and a still that comes back under it, read before that change, is let go and
+  asked again, never followed as if whole. Each watch has a number, and only the newest one's
   answers are taken: a still that comes for a watch let go is let go. Every batch Leaf tells a room
   names it, and each goes to the room it names alone (`watchEars`): one for a room no longer watched
   is nobody's, and your own yard hears only its own room. The room is their visit's rather than their
@@ -341,7 +351,7 @@ plan (`openCountry`). Any other yard opens alone. Open:
   in `figure/gate.ts`): water and redwoods solid, no fence or inside for the trap. It never runs.
   Undergrowth is one function for every yard and free land (`standUnder`), packed per plot.
 - **Neighbours' yards run** (`stills/run.ts`). Those in the view or within a screen of it, the
-  nearest four (`RUN_MOST`), are run on the page from where their still stands by the rules' own tick
+  nearest four (`RUN_MOST`), the yard you walked into always one of them, are run on the page from where their still stands by the rules' own tick
   (`stepTo`), one tick a tick, within 1 ms of each frame (`RUN_MS`), purely to be looked at: their
   belts carry, gnomes work, machines puff at their own place, lamps flicker, smog eases. One that
   stood (out of range, a frame's time spent, a page put away) goes on from where it stands; one whose

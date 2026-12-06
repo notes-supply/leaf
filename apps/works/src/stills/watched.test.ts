@@ -42,6 +42,12 @@ afterEach(() => {
 /** What a watch asks of a page whose fetches never come. */
 const none = (): WatchNet => ({ fetch: () => Promise.resolve(null), put: () => true, drop: () => {} });
 
+/** A still as Leaf answers a fetch of it, with its revision. */
+const answered = (got: { yard: Yard; rev: number }): Fetched => ({
+  still: { tag: `t${got.rev}`, yard: got.yard, lands: [] },
+  rev: got.rev,
+});
+
 /** Lets the fetches on their way come. */
 const settled = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
 
@@ -202,15 +208,11 @@ describe("a neighbour's yard you walk into", () => {
       put: () => true,
       drop: () => {},
     };
-    const fetched = (got: { yard: Yard; rev: number }): Fetched => ({
-      still: { tag: `t${got.rev}`, yard: got.yard, lands: [] },
-      rev: got.rev,
-    });
     const w = new Watched(1, THEIRS, net);
     walkedIn.now = w;
     const ears = watchEars(visitRoom("works", playerId(ME)), () => {});
     ears.watching?.(THEIRS);
-    waits[0]?.(fetched(n.still()));
+    waits[0]?.(answered(n.still()));
     await settled();
     taken.push(w.copy?.rev ?? -1);
     // Leaf changes their yard with nothing to replay (as an outpost taken), and says so: their still is asked again.
@@ -218,11 +220,11 @@ describe("a neighbour's yard you walk into", () => {
     // Leaf reads that still, and then changes their yard again, and says so, before the still comes.
     const read = n.still();
     ears.changed?.(n.untold(200, { do: "build", kind: "crate", dir: 0, ...b }), THEIRS);
-    waits[1]?.(fetched(read));
+    waits[1]?.(answered(read));
     await settled();
     // The still read before the second change is not their yard as Leaf told it: it is asked again.
     expect([w.state === "following", waits.length]).toEqual([false, 3]);
-    waits[2]?.(fetched(n.still()));
+    waits[2]?.(answered(n.still()));
     await settled();
     taken.push(w.copy?.rev ?? -1);
     expect([taken, w.state, n.rev.now]).toEqual([[1, 3], "following", 3]);

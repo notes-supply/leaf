@@ -15,7 +15,19 @@ import { HOME_WALK, lettingGo, Out } from "../figure/out.ts";
 import { CountrySolid } from "../figure/solid.ts";
 import { townGate } from "../figure/square.ts";
 import { noYard } from "../wander.ts";
-import { homeName, homeWords, landHere, notLive, siteWords, TOWN_GATE, trapWords, whereWords } from "./abroad.ts";
+import {
+  callWords,
+  homeName,
+  homeWords,
+  landHere,
+  notLive,
+  siteWords,
+  TOWN_GATE,
+  type TrapPlace,
+  trapPlace,
+  trapWords,
+  whereWords,
+} from "./abroad.ts";
 
 const OPEN: Solid = { version: () => 0, at: () => null };
 const quillon: Claim = {
@@ -32,6 +44,12 @@ const nameless: Claim = { ...quillon, name: null };
 /** A yard at tier 4 on the guild land, and the depot's door. */
 const yard = (): Yard => create({ seed: 4, tier: 4 });
 const doorOf = (y: Yard): Place => ({ x: y.land.depot[0] * 16 + 8, y: (y.land.depot[1] + 2) * 16 + 3 });
+
+/** The trap's button and its tip where you stand, in one line. */
+const where = (p: TrapPlace): string => {
+  const w = callWords(p);
+  return `${w.button} | ${w.tip}`;
+};
 
 /** Steps `me` at 60 frames a second until `done`, or `most` seconds. */
 function run(me: Out, done: () => boolean, most = 20): void {
@@ -62,13 +80,24 @@ describe("the country's interface", () => {
     const y = yard();
     const me = new Out(testCountry(), OPEN, () => y, doorOf(y));
     me.put(me.solids.outside());
-    expect(trapWords(me)).toEqual({ button: "Call the trap", busy: false, state: null });
+    const here = callWords(trapPlace(me));
+    expect(trapWords(me)).toEqual({ button: "Call the trap", busy: false, state: null, tip: here.tip });
     me.call();
-    expect(trapWords(me)).toEqual({ button: "The trap is coming", busy: true, state: null });
+    expect(trapWords(me)).toEqual({
+      button: "The trap is coming",
+      busy: true,
+      state: null,
+      tip: "It draws up for you.",
+    });
     run(me, () => me.abroad.phase === "up");
     expect(trapWords(me).button).toBe("Getting up");
     run(me, () => me.abroad.phase === "riding");
-    expect(trapWords(me)).toEqual({ button: "Get down", busy: false, state: "In the trap" });
+    expect(trapWords(me)).toEqual({
+      button: "Get down",
+      busy: false,
+      state: "In the trap",
+      tip: "It draws up, and you get down beside it.",
+    });
     me.tap({ x: me.place.x + 200, y: me.place.y + 160 });
     run(me, () => (me.abroad.trap?.speed ?? 0) > 0, 2);
     expect(trapWords(me).state).toBe("Driving");
@@ -98,6 +127,44 @@ describe("the country's interface", () => {
     me.tap({ x: me.place.x - 800, y: me.place.y });
     run(me, () => (me.abroad.trap?.speed ?? 0) > 0, 2);
     expect(trapWords(me).state).toBe("Driving");
+  });
+
+  test("the trap's button and its tip say what it does wherever you stand: inside a fence, on a road or a lane, on your land, on a neighbour's, in the open", () => {
+    expect(where({ is: "fence", gate: "Quillon's gate" })).toBe(
+      "Trap to the gate | A trap cannot come inside a fence. It waits at Quillon's gate, and you walk out to it and get up.",
+    );
+    expect(where({ is: "fence", gate: "your gate" })).toContain("It waits at your gate");
+    expect(where({ is: "way", way: "lane" })).toBe(
+      "Call the trap | It draws up beside you on the lane. Press again to get down.",
+    );
+    expect(where({ is: "way", way: "road" })).toBe(
+      "Call the trap | It draws up beside you on the road. Press again to get down.",
+    );
+    expect(where({ is: "open", land: "your land" })).toBe(
+      "Call the trap | It draws up beside you on your land. It is slower off the lanes and roads. Press again to get down.",
+    );
+    expect(where({ is: "open", land: "Quillon's land" })).toContain("beside you on Quillon's land.");
+    expect(where({ is: "open", land: null })).toBe(
+      "Call the trap | It draws up beside you. It is slower off the lanes and roads. Press again to get down.",
+    );
+  });
+
+  test("inside your fence the button is the trap to your gate; pressed, it waits there and says so, and the button walks you to it", () => {
+    const y = yard();
+    const me = new Out(testCountry(), OPEN, () => y, doorOf(y));
+    expect(trapPlace(me)).toEqual({ is: "fence", gate: "your gate" });
+    expect(trapWords(me).button).toBe("Trap to the gate");
+    expect(me.call()).toBe("gate");
+    expect(me.trapWaitsAt).toBe("your gate");
+    run(me, () => me.abroad.phase === "waiting");
+    expect(trapWords(me)).toEqual({
+      button: "Go to the trap",
+      busy: false,
+      state: "At your gate",
+      tip: "It waits at your gate. You walk to it and get up.",
+    });
+    run(me, () => me.abroad.phase === "riding");
+    expect(me.solids.inside(me.place)).toBe(false);
   });
 
   test("Home: near your gate it walks you there; far, it calls the trap and drives you; in the trap, it drives; inside the fence, nothing", () => {

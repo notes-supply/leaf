@@ -37,14 +37,20 @@ import { Walker } from "./walker.ts";
 import { findWay } from "./way.ts";
 import { type Put, ringOf } from "./you.ts";
 
-/** How you go just now: on foot, the trap coming, getting up, driving, getting down, the trap going. */
-export type Phase = "foot" | "coming" | "up" | "riding" | "down" | "going";
+/**
+ * How you go just now: on foot, the trap coming, the trap waiting where it was called for you to walk
+ * to it (outside a yard's gate, `out.ts`), getting up, driving, getting down, the trap going.
+ */
+export type Phase = "foot" | "coming" | "waiting" | "up" | "riding" | "down" | "going";
 
 /** What a player reads when the trap cannot reach the lanes from where it stands. */
 export const CANNOT = "The trap cannot get through to the lane from here. Walk to the lane and call it there.";
 
-/** The trap comes in so many seconds, rolling the last so many pixels to stand beside you; it goes in so many. */
-const CALL = { coming: 0.45, from: 40, going: 0.4, ahead: 14, beside: 14 } as const;
+/**
+ * The trap comes in so many seconds, rolling the last so many pixels to stand beside you; it goes in
+ * so many. Waiting for you, you get up once you come within `reach` pixels of it.
+ */
+const CALL = { coming: 0.45, from: 40, going: 0.4, ahead: 14, beside: 14, reach: 20 } as const;
 /** The bit of a motion's flags that says somebody is off the ground in a hop (as a yard's room has it). */
 const FLAG_HOP = 2;
 /** The angle of each way a figure faces (down, left, right, up). */
@@ -67,6 +73,8 @@ export class Abroad {
   #from: Place = { x: 0, y: 0 };
   /** The trap is drawing up for you to get down. */
   #leaving = false;
+  /** The trap, once it has come, waits for you to walk to it (`callTo`) instead of you getting up. */
+  #waits = false;
   readonly #solid: Solid;
   /** What is solid for the trap: the walker's, or more (a yard's fence with its gate shut, `gate.ts`). */
   readonly #trapSolid: Solid;
@@ -133,6 +141,19 @@ export class Abroad {
     return this.#trap;
   }
 
+  /** Where the trap waits for you to walk to it, from the moment it is called there (`callTo`); null unless it waits. */
+  get waitsAt(): Place | null {
+    const t = this.#trap;
+    const waits = this.#phase === "waiting" || (this.#phase === "coming" && this.#waits);
+    return waits && t !== null ? { x: t.x, y: t.y } : null;
+  }
+
+  /** The way you stand on (or drive on): a road or a lane; else open ground. */
+  groundUnder(): Ground {
+    const p = this.place;
+    return this.#lines.near(p.x, p.y, 96).find((n) => n.far <= n.line.half)?.line.kind ?? "off";
+  }
+
   /** Where you are: the trap's spot while you drive, else your feet. */
   get place(): Place {
     const t = this.#trap;
@@ -150,7 +171,7 @@ export class Abroad {
   /** On foot, the keys walk you; in the trap, they drive it, but while it draws up for you to get down. `ago`: how long before the end of the next frame they changed. */
   steer(dx: number, dy: number, ago = 0): void {
     const p = this.#phase;
-    const walks = p === "foot" || p === "going";
+    const walks = p === "foot" || p === "going" || p === "waiting";
     this.figure.steer(walks ? dx : 0, walks ? dy : 0, ago);
     // Drawing up for you to get down, it takes no steering, as it takes no tap.
     if (p === "riding" && !this.#leaving) this.#trap?.steer(dx, dy, ago);
@@ -170,7 +191,7 @@ export class Abroad {
   tap(to: Place): boolean {
     const t = this.#trap;
     if (this.#phase === "riding" && t !== null && !this.#leaving) return this.#drive(t, to);
-    if (this.#phase !== "foot" && this.#phase !== "going") return false;
+    if (this.#phase !== "foot" && this.#phase !== "going" && this.#phase !== "waiting") return false;
     const [c, stops] = [this.figure, this.footWay(this.figure, to)];
     // A place the search reaches, or none nearer, is gone to as ever (`goTo`: as near as the search comes); a way by road, along its stops.
     return stops.length === 1 && stops[0] === to
@@ -216,8 +237,31 @@ export class Abroad {
     const c = this.figure;
     c.halt();
     const angle = ANGLE[c.way] ?? 0;
-    const [ax, ay] = [Math.cos(angle), Math.sin(angle)];
-    const spot = freed(this.#trapSolid, Math.round(c.x + ax * CALL.ahead), Math.round(c.y + ay * CALL.ahead));
+    this.#bring(
+      freed(
+        this.#trapSolid,
+        Math.round(c.x + Math.cos(angle) * CALL.ahead),
+        Math.round(c.y + Math.sin(angle) * CALL.ahead),
+      ),
+      angle,
+    );
+    return true;
+  }
+
+  /**
+   * Calls the trap to a place away from you (just outside the gate of the yard you stand in, where a
+   * trap may not come, `out.ts`): it draws up there, facing east along the fence, and waits for you to
+   * walk to it. Gives back whether it comes: only on foot.
+   */
+  callTo(at: Place): boolean {
+    if (this.#phase !== "foot" && this.#phase !== "going") return false;
+    this.#bring(freed(this.#trapSolid, Math.round(at.x), Math.round(at.y)), 0);
+    this.#waits = true;
+    return true;
+  }
+
+  /** The trap rolls in to a spot, heading `angle`. */
+  #bring(spot: Place, angle: number): void {
     this.#trap = new Trap(
       spot.x,
       spot.y,
@@ -226,11 +270,11 @@ export class Abroad {
       () => {},
       (text) => this.said(text),
     );
-    this.#from = { x: spot.x - ax * CALL.from, y: spot.y - ay * CALL.from };
+    this.#from = { x: spot.x - Math.cos(angle) * CALL.from, y: spot.y - Math.sin(angle) * CALL.from };
     this.#phase = "coming";
     this.#t = 0;
     this.#leaving = false;
-    return true;
+    this.#waits = false;
   }
 
   /** You are put somewhere, on foot, the trap gone: a jump, said as one. */
@@ -239,6 +283,7 @@ export class Abroad {
     this.figure.put(p.x, p.y);
     this.#trap = null;
     this.#phase = "foot";
+    this.#waits = false;
     this.#jumped = true;
   }
 
@@ -246,16 +291,10 @@ export class Abroad {
   step(dt: number): void {
     this.#t += dt;
     const t = this.#trap;
-    if (this.#phase === "coming" && this.#t >= CALL.coming) this.#next("up");
-    else if (this.#phase === "up" && this.#t >= HOP.seconds) this.#next("riding");
-    else if (this.#phase === "riding" && t !== null) {
+    if (this.#phase === "riding" && t !== null) {
       t.step(dt, this.#trapSolid, this.#road);
       if (this.#leaving && t.speed === 0) this.#getDown(t);
-    } else if (this.#phase === "down" && this.#t >= HOP.seconds) this.#next("going");
-    else if (this.#phase === "going" && this.#t >= CALL.going) {
-      this.#trap = null;
-      this.#next("foot");
-    }
+    } else this.#onFrom(t);
     // Off foot it stands, and its hop goes on.
     this.figure.step(dt, this.#solid);
     this.#dust?.step(dt);
@@ -263,6 +302,23 @@ export class Abroad {
       this.#lookWas = { x: this.#look.x, y: this.#look.y };
       this.#lookAhead();
     });
+  }
+
+  /** The phase's own time spent, or you come to the trap waiting for you: the next phase. */
+  #onFrom(t: Trap | null): void {
+    const p = this.#phase;
+    if (p === "coming" && this.#t >= CALL.coming) this.#next(this.#waits ? "waiting" : "up");
+    else if (p === "waiting" && t !== null && Math.hypot(this.figure.x - t.x, this.figure.y - t.y) <= CALL.reach) {
+      // Come to the trap waiting for you: you stop and get up.
+      this.figure.halt();
+      this.#waits = false;
+      this.#next("up");
+    } else if (p === "up" && this.#t >= HOP.seconds) this.#next("riding");
+    else if (p === "down" && this.#t >= HOP.seconds) this.#next("going");
+    else if (p === "going" && this.#t >= CALL.going) {
+      this.#trap = null;
+      this.#next("foot");
+    }
   }
 
   #next(phase: Phase): void {
