@@ -190,6 +190,10 @@ export class Stills {
   }
 }
 
+/** The sites claimed for a home, which hold a yard: an outpost's holds its house (`docs/COUNTRY.md` 10), and has no still. */
+export const homesOf = (claims: readonly { readonly site: number; readonly kind: string }[]): Set<number> =>
+  new Set(claims.flatMap((k) => (k.kind === "home" ? [k.site] : [])));
+
 /**
  * The claimed sites whose box lies within `STILL_REACH` tiles of `view` (tiles of the country),
  * nearest first, but those in `skip` (your own, the running yard's): the sites to hold still.

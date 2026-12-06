@@ -19,7 +19,7 @@ import { layout } from "../layout.ts";
 import { toCountry } from "../origin.ts";
 import { S } from "../state.ts";
 import { type LandArt, showStills, type StillDrawn, stillsShown } from "./drawn.ts";
-import { Stills, type StillsNet, wantedSites } from "./held.ts";
+import { homesOf, Stills, type StillsNet, wantedSites } from "./held.ts";
 
 /** The most milliseconds a frame spends making the stills' land art. */
 const ART_MS = 2;
@@ -69,7 +69,7 @@ function stepNeighbours(view: Box, now: number): void {
   if (c === null || o === null) return;
   const stills = (held.stills ??= new Stills(net));
   const claims = o.claims();
-  const claimed = new Set(claims.map((k) => k.site));
+  const claimed = homesOf(claims);
   const mine = new Set(claims.flatMap((k) => (k.owner === o.who ? [k.site] : [])));
   const sitesIn = (x0: number, y0: number, x1: number, y1: number) => c.region.region.layout.sitesIn(x0, y0, x1, y1);
   stills.want(wantedSites(sitesIn, claimed, tilesOf(view), mine), now);

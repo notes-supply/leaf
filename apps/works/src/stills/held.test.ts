@@ -9,7 +9,16 @@ import { describe, expect, test } from "bun:test";
 
 import { create, type Yard } from "@sequoia-leaf/factory";
 
-import { type SiteBox, STILL_EVERY, STILL_REACH, Stills, STILLS_AT_ONCE, STILLS_HELD, wantedSites } from "./held.ts";
+import {
+  homesOf,
+  type SiteBox,
+  STILL_EVERY,
+  STILL_REACH,
+  Stills,
+  STILLS_AT_ONCE,
+  STILLS_HELD,
+  wantedSites,
+} from "./held.ts";
 
 /** A still's tag as the stand-in writes it: the revision, then the site in twelve digits. */
 const tagOf = (site: number, rev: number): string => `${rev}.${String(site).padStart(12, "0")}`;
@@ -124,6 +133,16 @@ describe("neighbours' yards held still", () => {
     expect(STILLS_HELD).toBeLessThanOrEqual(STILLS_AT_ONCE);
     expect(leaf.asked.at(-1)).toStartWith("/v1/game/country/stills?sites=0,1,2,3,4,5,6,7,8,9,10,11&");
     expect(many.all().map((s) => s.site.n)).toEqual(Array.from({ length: STILLS_HELD }, (_, n) => n));
+  });
+
+  test("only a home's site is asked for: an outpost holds its house, not a yard", () => {
+    const claims = [
+      { site: 1, kind: "home" },
+      { site: 2, kind: "outpost" },
+      { site: 3, kind: "estate" },
+      { site: 4, kind: "home" },
+    ];
+    expect([...homesOf(claims)]).toEqual([1, 4]);
   });
 
   test("the sites wanted: claimed, within reach of the view, never those skipped (your own, the running yard's), nearest first", () => {
