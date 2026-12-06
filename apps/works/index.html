@@ -2147,6 +2147,16 @@
       #corner > .home-out {
         padding-inline: calc(var(--u) * 3) calc(var(--u) * 5);
       }
+      /* Under a wide window the home's button is its picture alone (its tip says the words), so the way back to town and the gear stay on the screen. */
+      @media (max-width: 1100px) {
+        #corner > .home-out {
+          width: calc(var(--u) * 20);
+          padding-inline: 0;
+        }
+        #corner > .home-out > .words {
+          display: none;
+        }
+      }
       @media (max-width: 659px), (max-height: 500px) {
         .choose {
           flex-direction: column;
