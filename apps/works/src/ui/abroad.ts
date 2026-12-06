@@ -7,8 +7,9 @@
  *
  * In the tools' place, a bar (`#abroad`): where you are (the town, and whose site you are on or
  * beside, from the room's marks: `figure/claims.ts`); the pony trap and how it is; Home, which takes
- * you back to your own gate (`Out.home`); and the people nearest you, each a press to look at them,
- * as a visit shows the yard's owner.
+ * you back to your own gate (`Out.home`); on your own site, Land, the yard's list of its plots for
+ * sale (`land-list.ts`), most wanted when you stand on them; and the people nearest you, each a press
+ * to look at them, as a visit shows the yard's owner.
  */
 import { close as closeCards } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
@@ -92,6 +93,7 @@ function abroadPrint() {
   if (o === null || !o.outside) return null;
   return {
     where: whereWords(o),
+    land: landHere(o),
     trap: trapWords(o),
     home: homeWords(o),
     people: nearest(o).map((p) => ({ player: p.player, name: p.name })),
@@ -99,10 +101,14 @@ function abroadPrint() {
   };
 }
 
-/** What the bar asks of the rest of the interface (`hud.ts`): to put an open panel away, and to look at a place. */
+/** Whether the bar carries the Land button: out of the gate, on your own site's land, where its plots for sale are. */
+export const landHere = (o: Out): boolean => o.outside && o.onSite;
+
+/** What the bar asks of the rest of the interface (`hud.ts`): to put an open panel away, to look at a place, and to open the yard's Land list. */
 export interface AbroadAsks {
   closePanel(): void;
   look(x: number, y: number): void;
+  land(): void;
 }
 
 /** The bar out of the gate, in the tools' place; gives back what draws it again when its print changes. */
@@ -127,18 +133,21 @@ export function abroadBar(asks: AbroadAsks): () => void {
   const where = el("div", "where");
   const trap = button("wood", [], () => callTrap());
   const home = button("wood", ["Home"], () => out()?.home());
+  const land = button("wood", ["Land"], () => asks.land());
   const people = el("div", "people");
   const help = { home: "" };
   tip(trap, () => "Pony trap", "Call it anywhere outside the fence. Press again to get down.");
+  tip(land, () => "Land", "Your site's land for sale. Show me takes you to a plot and its card.");
   tip(
     home,
     () => "Home",
     () => help.home,
   );
-  host.append(where, el("div", "acts", {}, trap, home), people);
+  host.append(where, el("div", "acts", {}, trap, home, land), people);
   const refresh = shows(abroadPrint, (p) => {
     host.hidden = p === null;
     if (p === null) return;
+    land.hidden = !p.land;
     const town = el("span", "k-label", { text: p.where.town });
     where.replaceChildren(
       el("b", "k-name", { text: p.where.site ?? p.where.town }),

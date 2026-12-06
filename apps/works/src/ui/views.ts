@@ -35,6 +35,7 @@ import { must } from "@sequoia-leaf/kit/util.ts";
 import { countedOver, reached } from "../arrivals.ts";
 import { TILE } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
+import { out } from "../figure/out.ts";
 import { cellOf, flowRows, said, SHORT, yardFlows } from "../flows.ts";
 import { layout } from "../layout.ts";
 import { alarm, makePlan, overPlan, paintPlan, type Plan } from "../plan.ts";
@@ -43,6 +44,7 @@ import { eyeX, eyeY, S } from "../state.ts";
 import { smoggy, troubled, troubleGroups } from "../trouble.ts";
 import { NOT_WALKING, type Walk, walkAt, type WalkEvent, walkStep } from "../walk.ts";
 import { closeCard, itemRef, openCard, plotRef, tileRef } from "./card.ts";
+import { landView } from "./land-list.ts";
 import { mapPress } from "./mappress.ts";
 import { MAP_PX, mapScale, mapZoom, price, type Sale, salesOf } from "./mapprice.ts";
 import { closePanel, openPanel, refreshPanel } from "./panels.ts";
@@ -50,13 +52,14 @@ import { $, fitted, iconButton, yardIcon } from "./parts.ts";
 import { SMALL } from "./screens.ts";
 import { type Line, table } from "./table.ts";
 
-export type View = "map" | "trouble" | "needs";
-const VIEWS: readonly View[] = ["map", "trouble", "needs"];
-const NAMES: Readonly<Record<View, string>> = { map: "Map", trouble: "Trouble", needs: "Items" };
+export type View = "map" | "trouble" | "needs" | "land";
+const VIEWS: readonly View[] = ["map", "trouble", "needs", "land"];
+const NAMES: Readonly<Record<View, string>> = { map: "Map", trouble: "Trouble", needs: "Items", land: "Land" };
 
 /** Where the view last used is kept, beside the screen's other settings. */
 const KEPT = "works.view.v1";
-const isView = (v: unknown): v is View => VIEWS.some((one) => one === v);
+/** A view the sheet has: the land for sale only on a yard on its site (`land-list.ts`). */
+const isView = (v: unknown): v is View => VIEWS.some((one) => one === v && (one !== "land" || out() !== null));
 /** The view the sheet opens on: the one last used. */
 let view: View | null = null;
 const lastView = (): View => {
@@ -67,8 +70,8 @@ const lastView = (): View => {
   return view;
 };
 
-/** Whether the yard has the map, the list of trouble and the count: from its second plot. Before that the sheet is the depot's panel alone. */
-export const hasViews = (): boolean => S.world.plots.length > 1;
+/** Whether the yard has the map, the list of trouble and the count: from its second plot, or on a yard on its site. Before that the sheet is the depot's panel alone. */
+export const hasViews = (): boolean => S.world.plots.length > 1 || out() !== null;
 /** How many pieces are in trouble and plots slowed by smog, for the count on the button; nothing is looked at in a yard of one plot. */
 export const wrongCount = (): number => (hasViews() ? troubled(S.world).count + smoggy(S.world).length : 0);
 
@@ -94,9 +97,7 @@ const narrow = (): boolean => window.matchMedia(SMALL).matches;
  * and the piece is marked with none; a tap on it opens it.
  */
 function goTo(i: number, card: boolean): void {
-  const W = S.world.land.w;
-  const x = i % W;
-  const y = Math.floor(i / W);
+  const [x, y] = [i % S.world.land.w, Math.floor(i / S.world.land.w)];
   viewHooks.look(x * TILE + TILE / 2, y * TILE + TILE / 2);
   if (!card) return;
   const opens = !narrow();
@@ -104,6 +105,16 @@ function goTo(i: number, card: boolean): void {
   if (!opens) closeCard();
   else if (cardShown()?.ref !== tileRef(i)) openCard(x, y);
   S.brought = { tile: i, at: S.t, card: opens };
+}
+
+/**
+ * Shows a place from the sheet, the one way every view of it does (the map's choice, the Land list's
+ * Show me): on a phone the sheet gives way first, or the camera would move under it, and the card,
+ * held back there, is a tap on the marked place; beside a wide yard the sheet stays (`goTo`).
+ */
+function showPlace(i: number, card: boolean): void {
+  if (narrow()) closePanel();
+  goTo(i, card);
 }
 
 // ---------- walking a group ----------
@@ -326,8 +337,7 @@ function mapView(_art: Art, host: HTMLElement): () => void {
       }
     }
     sfx.tap();
-    if (narrow()) closePanel();
-    goTo(near >= 0 ? near : at.y * land.w + at.x, near >= 0);
+    showPlace(near >= 0 ? near : at.y * land.w + at.x, near >= 0);
   };
 
   // What the map listens to and asks for is held while it is up, and let go once it has gone.
@@ -477,7 +487,11 @@ const BUILD: Readonly<Record<View, (art: Art, host: HTMLElement) => () => void>>
   map: mapView,
   trouble: troubleView,
   needs: needsView,
+  land: (_art, host) => landSheet(host),
 };
+
+/** The sheet's Land view on a host: the plots for sale, each with Show me. */
+export const landSheet = (host: HTMLElement): (() => void) => landView(host, showPlace);
 
 /** Whether the sheet is the panel that is open. */
 const open = (): boolean => S.panel === "depot";
@@ -492,7 +506,7 @@ export function sheet(art: Art, body: HTMLElement): () => void {
   const slot = el("div", "walk-slot");
   const tabs = el("div", "k-tabs", { role: "tablist" });
   const pressed = new Map<View, HTMLElement>();
-  for (const v of VIEWS) {
+  for (const v of VIEWS.filter(isView)) {
     const tab = el("button", "k-btn", { type: "button", role: "tab", text: NAMES[v] });
     tab.addEventListener("click", () => {
       showView(v);

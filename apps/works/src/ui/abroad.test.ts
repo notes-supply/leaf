@@ -11,8 +11,8 @@ import { create, type Place, type Solid, type Yard } from "@sequoia-leaf/factory
 import { testCountry } from "../../test/country.ts";
 import type { Claim } from "../figure/claims.ts";
 import { gateOf } from "../figure/gate.ts";
-import { HOME_WALK, Out } from "../figure/out.ts";
-import { homeWords, siteWords, trapWords } from "./abroad.ts";
+import { HOME_WALK, lettingGo, Out } from "../figure/out.ts";
+import { homeWords, landHere, siteWords, trapWords } from "./abroad.ts";
 
 const OPEN: Solid = { version: () => 0, at: () => null };
 const quillon: Claim = {
@@ -78,6 +78,45 @@ describe("the country's interface", () => {
     expect(homeWords(me).startsWith("Drives you to your gate by the roads.")).toBe(true);
     run(me, () => Math.hypot(me.place.x - gate.x, me.place.y - gate.y) < 16, 30);
     expect(Math.hypot(me.place.x - gate.x, me.place.y - gate.y)).toBeLessThan(16);
+  });
+
+  test("a pinned card stays while you stand and look; it lets go once you have gone two tiles, or the trap moves at all", () => {
+    const held: { ref: string | null; at: Place | null } = { ref: null, at: null };
+    const at = { x: 100, y: 100 };
+    expect(lettingGo(held, "plot:0", at, false)).toBe(false);
+    expect(lettingGo(held, "plot:0", { x: 116, y: 108 }, false)).toBe(false);
+    expect(lettingGo(held, "plot:0", { x: 140, y: 100 }, false)).toBe(true);
+    // Shut, nothing is kept: the next card is held from where you then stand.
+    expect(lettingGo(held, null, { x: 140, y: 100 }, false)).toBe(false);
+    expect(held.at).toBeNull();
+    expect(lettingGo(held, "plot:0", { x: 140, y: 100 }, false)).toBe(false);
+    expect(lettingGo(held, "plot:0", { x: 141, y: 100 }, true)).toBe(true);
+  });
+
+  test("where a card lets go from is its own: another card pinned while one is up is held from where you stand then", () => {
+    const held: { ref: string | null; at: Place | null } = { ref: null, at: null };
+    expect(lettingGo(held, "plot:0", { x: 100, y: 100 }, false)).toBe(false);
+    expect(lettingGo(held, "plot:0", { x: 124, y: 100 }, false)).toBe(false);
+    // Another sign pressed a tile and a half on: its card is held from there, not from the first's place.
+    expect(lettingGo(held, "plot:1", { x: 124, y: 100 }, false)).toBe(false);
+    expect(lettingGo(held, "plot:1", { x: 136, y: 100 }, false)).toBe(false);
+    // Drawn again as it follows its thing, or refreshed, the same card keeps the place it was opened.
+    expect(lettingGo(held, "plot:1", { x: 150, y: 100 }, false)).toBe(false);
+    expect(lettingGo(held, "plot:1", { x: 160, y: 100 }, false)).toBe(true);
+  });
+
+  test("the bar carries Land out of the gate on your own site's land, and not off it or inside the fence", () => {
+    const y = yard();
+    const me = new Out(testCountry(), OPEN, () => y, doorOf(y));
+    me.step(1 / 60);
+    expect(landHere(me)).toBe(false);
+    const gate = me.solids.outside();
+    me.put({ x: gate.x, y: gate.y + 48 });
+    me.step(1 / 60);
+    expect([me.outside, me.onSite, landHere(me)]).toEqual([true, true, true]);
+    me.put({ x: -200, y: gate.y });
+    me.step(1 / 60);
+    expect([me.outside, me.onSite, landHere(me)]).toEqual([true, false, false]);
   });
 
   test("the page is told each time you cross the fence, out and back in, and at no other time", () => {

@@ -5,14 +5,14 @@
  *
  * Open, the page's space stays the running yard's pixels, and `origin.ts` says where its corner lies
  * in the country. The floor paints the country's ground with the yard's laid over it
- * (`art/sited.ts`); the camera may travel over the site's box and the country round it (`frame`), and
- * zoom out as far as the floor's window allows; each frame asks the region for the land the view
+ * (`art/sited.ts`); the camera may travel anywhere over the country (`frame`: the yard's box bounds
+ * nothing), and zoom out as far as the floor's window allows; each frame asks the region for the land the view
  * shows and takes in what came (`step`); and what stands on the country's land (trees, a town's
  * houses and lamps, boulders) is drawn among the yard's pieces, and its lights with the yard's
  * (`standing`), but on the yard's own plots, which are the yard's to draw.
  */
 import { type Land, NONE } from "@sequoia-leaf/factory";
-import type { Pt } from "@sequoia-leaf/kit/util.ts";
+import { REGION } from "@sequoia-leaf/land";
 
 import { TILE } from "./art/belts.ts";
 import { countryPictures, pictureOf } from "./art/country/sprites.ts";
@@ -26,8 +26,6 @@ import type { Light } from "./lamplight.ts";
 import { fromCountry, runAt, toCountry } from "./origin.ts";
 import { siteOf } from "./site.ts";
 
-/** How far past the site's box the camera may travel, in art pixels: forty tiles of the country round it. */
-const LOOK_OUT = 640;
 /** Tiles round the view whose land is asked for: a town's part comes before the view reaches its lanes. */
 const WANTED = 160;
 /** How far past the view what stands is found at once, in art pixels: found again only once the view leaves that box. */
@@ -44,10 +42,8 @@ export interface Countryside {
   readonly ground: SitedGround;
   /** What is solid in the country, for you out of your gate (`figure/out.ts`). */
   readonly solid: CountrySolid;
-  /** The box the camera may travel: the site's box and the country round it, and round you wherever you are (`around`). */
+  /** The box the camera may travel: the whole country, in the page's pixels. */
   readonly frame: Box;
-  /** You are at a place (the page's): the camera may travel round it too, as far as round the site. */
-  around(p: Pt): void;
   /** A frame: asks for the land a view of the page shows, and takes in a little of what came. */
   step(view: Box): void;
   /** What stands in the country round a view of the page, not on the yard's plots, far to near. */
@@ -74,6 +70,12 @@ export function lightsRound(view: Box, emit: (l: Light) => void): void {
   for (const l of opened.now?.round(view).lights ?? []) emit(l);
 }
 
+/** The whole country, in the page's pixels: the camera's bounds round a yard on its site, where the yard's box bounds nothing. */
+export function countryFrame(): Box {
+  const edge = fromCountry(0, 0);
+  return { x: edge.x, y: edge.y, w: REGION * TILE, h: REGION * TILE };
+}
+
 /** The country round the running yard, once it has opened; null for a yard alone. */
 const opened: { now: Countryside | null } = { now: null };
 export const countryside = (): Countryside | null => opened.now;
@@ -94,8 +96,7 @@ export async function openCountryside(land: Land, net: PartsNet): Promise<Countr
     solid.changed(box);
     kept.box = null;
   });
-  const round = { x: -LOOK_OUT, y: -LOOK_OUT, w: land.w * TILE + LOOK_OUT * 2, h: land.h * TILE + LOOK_OUT * 2 };
-  const frame = { ...round };
+  const frame = countryFrame();
   /** Whether a foot (the country's pixels) is on one of the yard's plots. */
   const onYard = (x: number, y: number): boolean => {
     const at = fromCountry(x, y);
@@ -107,11 +108,6 @@ export async function openCountryside(land: Land, net: PartsNet): Promise<Countr
     ground,
     solid,
     frame,
-    around(p) {
-      const [x0, y0] = [Math.min(round.x, p.x - LOOK_OUT), Math.min(round.y, p.y - LOOK_OUT)];
-      const [x1, y1] = [Math.max(round.x + round.w, p.x + LOOK_OUT), Math.max(round.y + round.h, p.y + LOOK_OUT)];
-      Object.assign(frame, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
-    },
     step(view) {
       const at = toCountry(view.x, view.y);
       const [tx, ty] = [Math.floor(at.x / TILE), Math.floor(at.y / TILE)];

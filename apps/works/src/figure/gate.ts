@@ -5,12 +5,11 @@
  * Inside the fence, the yard's own rule (`yardSolid`: the stream but its fords, a standing redwood,
  * the depot, every piece but those that lie flat). Outside it, on the site's land the yard does not
  * own, wild land: walked, but for water and a standing redwood. Off the site's plots, the country's
- * (`solid.ts`). And the fence itself, along every edge between land the yard owns and land it does
- * not, drawn or not: so you leave and come in by the gate and nowhere else. To the trap the gate is
- * shut, and the whole of the yard's inside is solid (`INSIDE`): it is never called there, drawn up
- * there or driven in, by the one rule. The fence lies wholly on the outside, so inside it you walk to
- * the very edge of the yard's land, as in a yard alone; and the tile just outside the gate (its
- * porch) carries none while the gate is open, so the way through is a whole tile wide.
+ * (`solid.ts`). A fence does not hold a person: you cross it anywhere, with a hop (`out.ts`), and a
+ * way found across it goes by the gate where that is not far out of the way. It holds the trap: along
+ * every edge between land the yard owns and land it does not, drawn or not, wholly outside the yard's
+ * land, the gate shut too; and to the trap the whole of the yard's inside is solid (`INSIDE`), so it
+ * is never called there, drawn up there or driven in, by the one rule.
  *
  * The gate is the yard's own, where a yard alone has it (`gateOf`): where the path south from the
  * depot's door meets the fence. It is not the site's gate (Leaf's, where the site meets a road or
@@ -33,7 +32,7 @@ import { IN_THE_WAY, WATER } from "@sequoia-leaf/land";
 export const FENCE = "fence";
 /** Why the trap may not stand at a place: inside the fence, on the yard's own land. */
 export const INSIDE = "inside";
-/** How deep the fence is, outside the yard's land, in pixels: deeper than one look along a walk (two pixels), so no walk steps over it. */
+/** How deep the fence is to the trap, outside the yard's land, in pixels: deeper than one look along a drive (two pixels), so none passes over it. */
 const DEPTH = 4;
 
 /** The yard's gate: where the path south from the depot's door meets the fence, the middle of its sill in the yard's pixels. */
@@ -44,7 +43,7 @@ export function gateOf(land: Land, owned: readonly boolean[]): Place {
   return { x: cx * TILE_PX + 8, y: gy * TILE_PX };
 }
 
-/** What is solid round a yard on its site: for you (the gate open), for the trap (shut); and whether a place is inside the fence. */
+/** What is solid round a yard on its site: for you (no fence), for the trap (the fence, the gate shut, the yard's inside); and whether a place is inside the fence. */
 export interface SiteSolids {
   readonly you: Solid;
   readonly trap: Solid;
@@ -81,30 +80,34 @@ export function siteSolids(yard: () => Yard, country: Solid): SiteSolids {
     const { land } = k.yard;
     return tx >= 0 && ty >= 0 && tx < land.w && ty < land.h && (k.owned[land.plot[ty * land.w + tx] ?? NONE] ?? false);
   };
-  /** Whether a place is on the fence: on land the yard does not own, near an edge of its tile with the yard's land beyond; but the gate's porch while it is open. */
-  const fenced = (k: Kept, x: number, y: number, open: boolean): boolean => {
+  /** Whether a place is on the fence (the trap's): on land the yard does not own, near an edge of its tile with the yard's land beyond. */
+  const fenced = (k: Kept, x: number, y: number): boolean => {
     const [tx, ty] = [Math.floor(x / TILE_PX), Math.floor(y / TILE_PX)];
-    if (mine(k, tx, ty) || (open && tx * TILE_PX + 8 === k.gate.x && ty * TILE_PX === k.gate.y)) return false;
+    if (mine(k, tx, ty)) return false;
     const [fx, fy] = [x - tx * TILE_PX, y - ty * TILE_PX];
     if (fx < DEPTH && mine(k, tx - 1, ty)) return true;
     if (fx >= TILE_PX - DEPTH && mine(k, tx + 1, ty)) return true;
     return (fy < DEPTH && mine(k, tx, ty - 1)) || (fy >= TILE_PX - DEPTH && mine(k, tx, ty + 1));
   };
-  /** Why nothing may stand at a place: for you (the gate open), or for the trap (`open` false), to which all the yard's inside is solid. */
-  const at = (x: number, y: number, open: boolean): string | null => {
+  /** Why nothing may stand on a tile (`i`) of the yard's land it does not own, wild land: water but at a ford, and a standing redwood. */
+  const wild = (k: Kept, i: number): string | null => {
+    const { land } = k.yard;
+    if (land.water[i] === 1 && land.ford[i] !== 1) return WATER;
+    return redwoodAt(k.yard, i) ? IN_THE_WAY : null;
+  };
+  /** Why nothing may stand at a place: for you, or for the trap (`trap`), to which the fence and all the yard's inside are solid. */
+  const at = (x: number, y: number, trap: boolean): string | null => {
     const k = read();
     const [tx, ty] = [Math.floor(x / TILE_PX), Math.floor(y / TILE_PX)];
-    if (!open && mine(k, tx, ty)) return INSIDE;
-    if (fenced(k, x, y, open)) return FENCE;
+    if (trap && mine(k, tx, ty)) return INSIDE;
+    // A fence holds the trap; a person hops it (`out.ts`).
+    if (trap && fenced(k, x, y)) return FENCE;
     const { land } = k.yard;
     const on = tx >= 0 && ty >= 0 && tx < land.w && ty < land.h;
     const i = ty * land.w + tx;
     const plot = on ? (land.plot[i] ?? NONE) : NONE;
     if (plot === NONE) return country.at(x, y);
-    if (k.owned[plot] ?? false) return k.own.at(x, y);
-    // Wild land: the yard's, not owned.
-    if (land.water[i] === 1 && land.ford[i] !== 1) return WATER;
-    return redwoodAt(k.yard, i) ? IN_THE_WAY : null;
+    return (k.owned[plot] ?? false) ? k.own.at(x, y) : wild(k, i);
   };
   /** A number that moves when the yard changes or the country's solid does. */
   const seen = { rev: -1, country: -1, version: 0 };
@@ -114,8 +117,8 @@ export function siteSolids(yard: () => Yard, country: Solid): SiteSolids {
     return seen.version;
   };
   return {
-    you: { at: (x, y) => at(x, y, true), version },
-    trap: { at: (x, y) => at(x, y, false), version },
+    you: { at: (x, y) => at(x, y, false), version },
+    trap: { at: (x, y) => at(x, y, true), version },
     inside: (p) => {
       const k = read();
       return mine(k, Math.floor(p.x / TILE_PX), Math.floor(p.y / TILE_PX));

@@ -106,12 +106,15 @@ function besideOf(homes: readonly Parcel[], n: number): Parcel | undefined {
   return homes.filter((s) => !meets(s)).toSorted((a, b) => far(a) - far(b))[0];
 }
 
+/** Opens a yard's natural plots for sale: the goals that open steps 5 and 6 done. */
+export function openPastTheStamp(y: Yard): void {
+  for (const id of ["kits", "roadbed"]) if (!y.done.includes(goal(id))) y.done.push(goal(id));
+  reopen(y);
+}
+
 /** Opens a placed yard's natural plots for sale, and gives it the nearest of them, bought and cleared, as `which` asks. */
 function pastTheStamp(y: Yard, which: Which): void {
-  if (which.open === true || (which.own ?? 0) > 0) {
-    for (const id of ["kits", "roadbed"]) if (!y.done.includes(goal(id))) y.done.push(goal(id));
-    reopen(y);
-  }
+  if (which.open === true || (which.own ?? 0) > 0) openPastTheStamp(y);
   const [dx, dy] = y.land.depot;
   const natural = y.land.plots
     .filter((p) => !LAND.plots.some((q) => q.id === p.id) && !y.plots.includes(p.plot))

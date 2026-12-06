@@ -611,10 +611,16 @@ numbers and get their own balance pass and brief.
 - **Walking.** The figure walks the whole country. Water without a ford, rock faces, standing
   trees, buildings, boulders, a town's notice board, pieces and fences are solid; undergrowth, reeds
   and fallen trunks are walked through. What is solid is what the page draws standing (a town's
-  gnomes are its people's, and not solid). A yard is entered by its gate, and nowhere else: the
-  yard's own (where the path south from the depot's door meets the fence), not the site's (where the
-  site meets a lane); between them lies the site's land the yard does not own, which is wild land and
-  may be walked. The fence lies outside the yard's land, so inside it you walk as in a yard alone.
+  gnomes are its people's, and not solid). A fence does not hold a person: you cross any fence with
+  a hop, and a found way goes by a gate where that is not far out of the way. A trap needs a gate and
+  the lanes, and stays out of every yard's inside. The site's land a yard does not own is wild land
+  and is walked.
+- **A press on the ground goes there.** With nothing in hand, a press on any ground you can stand on
+  walks you there, inside your yard or out; on foot, a press on a thing (a piece, a sign) is that
+  thing's card. Up in the trap a press on anything drives there, and a place inside the fence is
+  driven to just outside the gate: cards are for a person on foot. Land is bought at its sign or from
+  the yard's list, never by pressing the ground. With a tool in hand, presses build, on land you own.
+  The camera has no edge round a yard on its site.
 - **A tap** near is walked to round what is solid by a search of a bounded size; one that search
   does not reach goes by lanes and roads, then the last stretch off them.
 - **The trap.** Called anywhere outdoors but on a yard's owned ground: it trots up beside you and you
