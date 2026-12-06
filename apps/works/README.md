@@ -310,8 +310,10 @@ plan (`openCountry`). Any other yard opens alone. Open:
   belts carry, gnomes work, machines puff at their own place, lamps flicker, smog eases. One that
   stood (out of range, a frame's time spent, a page put away) goes on from where it stands; one whose
   owner has been away long enough stands still there, as on Leaf; what its ticks make known is let
-  go. Leaf's next still with the same pieces leaves the running copy alone (`keepsRunning`, Leaf's tag
-  held so it says the same next time); one with other pieces replaces it at once. The running copy is
+  go. Leaf's next still the same in its owner's hand leaves the running copy alone (`keepsRunning`, by
+  the rules' `sameHand`: everything a command or Leaf changes and a tick does not, where its owner was
+  last there with it; Leaf's tag held so it says the same next time); one its owner had a hand in since
+  (a piece built or set, a return to a yard that stood still) replaces it at once. The running copy is
   the still's own yard, let go with it; its source of ticks (`RunSource`) is what the watch's live
   state replaces when you walk in. A land's own art is kept by the land, so a new still of a yard on it
   is drawn at once. No sound comes of it: the page's sounds are your own yard's murmur and the

@@ -10,14 +10,15 @@
  *   that Leaf stands their yard still (`stillAt`, the rules' away limit), it stands still there too.
  * - At most `RUN_MOST` run at once, those nearest the view, within `RUN_MS` of each frame; the rest
  *   stand as they are.
- * - Leaf's next still for a yard that runs (`keepsRunning`): one with the same pieces (only its goods
- *   and counters have moved on) leaves the running copy alone; one with other pieces (its owner built
- *   or took something away) replaces it at once, so what changes on screen is what they did.
+ * - Leaf's next still for a yard that runs (`keepsRunning`): one the same in its owner's hand (the
+ *   rules' `sameHand`: nothing done to it since but ticks) leaves the running copy alone; one its
+ *   owner has had a hand in (a piece built or set, a return to a yard that stood still) replaces it
+ *   at once, so what changes on screen is what they did.
  * - The running copy is the still's own yard, let go as the still is (`stopRunning`, by the stills'
  *   one way out). When you walk into a neighbour's yard, the watch's live state takes it over as
  *   another source of its ticks for the same yard (`RunSource`): one thing replacing another.
  */
-import { drain, stepTo, stillAt, TICK_MS, type Yard } from "@sequoia-leaf/factory";
+import { drain, sameHand, stepTo, stillAt, TICK_MS, type Yard } from "@sequoia-leaf/factory";
 
 import type { Box } from "../ground-source.ts";
 import { fromCountry } from "../origin.ts";
@@ -113,26 +114,13 @@ function runOne(d: StillDrawn, now: number, until: number, source: RunSource): v
   d.runs = true;
 }
 
-/** Whether two lists hold the same numbers in the same order. */
-function same(a: ArrayLike<number>, b: ArrayLike<number>): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-  return true;
-}
-
 /**
- * Whether Leaf's new still of a yard that runs leaves the running copy alone: its pieces are the
- * running copy's (every tile's piece, its way, grade and span, the plots it owns and has cleared), so
- * only its goods and counters have moved on, and the copy runs on.
+ * Whether Leaf's new still of a yard that runs leaves the running copy alone: it is the same in its
+ * owner's hand (`sameHand`, the rules' word on everything a command or Leaf changes and a tick does
+ * not: every piece as set, the plots, where its owner was last there, and the rest), so it is the
+ * copy run on, and the copy runs on. Anything its owner did since, a setting changed or a return to
+ * a yard that stood still, and the new still is taken.
  */
 export function keepsRunning(copy: Yard, next: Yard): boolean {
-  if (!isRunning(copy) || copy.land !== next.land) return false;
-  return (
-    same(copy.kind, next.kind) &&
-    same(copy.dir, next.dir) &&
-    same(copy.grade, next.grade) &&
-    same(copy.span, next.span) &&
-    same(copy.plots, next.plots) &&
-    same(copy.cleared, next.cleared)
-  );
+  return isRunning(copy) && copy.land === next.land && sameHand(copy, next);
 }

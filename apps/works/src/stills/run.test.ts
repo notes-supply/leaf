@@ -8,7 +8,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { build, decode, encode, kind, stillAt, TICK_MS, type Yard } from "@sequoia-leaf/factory";
-import { staged } from "@sequoia-leaf/factory/test/yards.ts";
+import { must, staged } from "@sequoia-leaf/factory/test/yards.ts";
 
 import type { StillDrawn } from "./drawn.ts";
 import { stillsNet } from "./neighbours.ts";
@@ -64,6 +64,18 @@ describe("a neighbour's yard in view", () => {
     expect(ds.map((d) => d.runs)).toEqual([...Array.from({ length: RUN_MOST }, () => true), false, false]);
   });
 
+  test("standing still where its owner was long away, it takes Leaf's next still once its owner is back, though they built nothing", () => {
+    const d = drawnAt(aYard());
+    d.yard.seen = { ...d.yard.seen, tick: d.yard.tick - d.yard.open.away };
+    runNeighbours([d], view(), 0);
+    runNeighbours([d], view(), 5000);
+    // Back, its owner collects as the page does: the yard runs again from there, on Leaf and so here.
+    const back = decode(encode(d.yard), d.yard.land);
+    if (!back) throw new Error("the yard does not read back");
+    must(back, { do: "collect" });
+    expect([stillAt(back) > back.tick, keepsRunning(d.yard, back)]).toEqual([true, false]);
+  });
+
   test("stands still where its owner has been away long enough, as Leaf stands it; and tells the page nothing", () => {
     const d = drawnAt(aYard());
     d.yard.seen = { ...d.yard.seen, tick: d.yard.tick - d.yard.open.away };
@@ -99,6 +111,12 @@ describe("a neighbour's yard in view", () => {
     ).find(([x, y]) => build(built, kind("crate"), x, y, 0, Number.POSITIVE_INFINITY).ok);
     expect(free).toBeDefined();
     expect(keepsRunning(d.yard, built)).toBe(false);
+    // A setting changed (a crate shut): the new still is taken, not thrown away.
+    const shut = next();
+    const crate = shut.kind.findIndex((k) => k === kind("crate"));
+    expect(crate).toBeGreaterThanOrEqual(0);
+    must(shut, { do: "crate", open: false, x: crate % shut.land.w, y: Math.floor(crate / shut.land.w) });
+    expect(keepsRunning(d.yard, shut)).toBe(false);
     // Let go as its still is, however.
     stillsNet.drop({ yard: d.yard, lands: [] });
     expect(isRunning(d.yard)).toBe(false);

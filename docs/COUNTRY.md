@@ -645,9 +645,10 @@ numbers and get their own balance pass and brief.
   the view or within a screen of it, the nearest four, are run from where their still stands by the
   rules' own tick, one tick a tick, never catching up and never sent anywhere; one whose owner has
   been away long enough stands still as Leaf stands it. Leaf's next still leaves a running copy alone
-  if its pieces are the same, and replaces it if its owner built or took something away
-  (`stills/run.ts`). Walking in, the watch's live state takes the same yard over as the source of its
-  ticks.
+  if it is the same in its owner's hand (the rules' `sameHand`: nothing done to it since but ticks),
+  and replaces it if its owner did anything since: a piece built or set, or a return to a yard that
+  stood still (`stills/run.ts`). Walking in, the watch's live state takes the same yard over as the
+  source of its ticks.
 - **Walking.** The figure walks the whole country. Water without a ford, rock faces, standing
   trees, buildings, boulders, a town's notice board, pieces and fences are solid; undergrowth, reeds
   and fallen trunks are walked through. What is solid is what the page draws standing (a town's

@@ -56,7 +56,7 @@ export interface StillsNet {
   read(state: unknown): Promise<{ readonly yard: Yard; readonly lands: readonly string[] } | null>;
   /** A still is let go, however: the land records it took are given back, and what its frame made. */
   drop(still: Pick<Still, "lands" | "yard">): void;
-  /** Whether a new still of a site leaves the yard held for it as it is (one that runs, with the same pieces: `run.ts`). */
+  /** Whether a new still of a site leaves the yard held for it as it is (one that runs, the same in its owner's hand: `run.ts`). */
   keeps(held: Yard, next: Yard): boolean;
 }
 
@@ -202,7 +202,7 @@ export class Stills {
         if (read) this.#net.drop(read);
         return;
       }
-      // A yard that runs with the same pieces runs on; Leaf's tag is held, so that it says the same next time.
+      // A yard that runs, the same in its owner's hand, runs on; Leaf's tag is held, so that it says the same next time.
       if (read && was && this.#net.keeps(was.yard, read.yard)) {
         h.tag = t.tag;
         this.#net.drop(read);

@@ -96,6 +96,7 @@ export {
 export { PRINT_NAMES } from "./content/printnames.ts";
 export { gradePast, type KeptNames, knownAt10, knownHere, needsSortBut, pastTen, WIDER } from "./named.ts";
 export * from "./game.ts";
+export { handOf, sameHand } from "./hand.ts";
 export { UNDO_BYTES, UNDO_ENTRY, UNDO_MOST } from "./history.ts";
 export * from "./land.ts";
 export { landFromRecord, landText } from "./landrecord.ts";
