@@ -162,8 +162,10 @@ jobs:
   # opened from fetched parts (apps/works/test/country.pins.ts). Run when that code changes or Leaf's
   # hashes and noise the land is made of (packages/core/src/plane.ts) do. The parts it bakes are kept
   # between runs under the code's mark (`codeMark`, packages/land/src/cache.ts), which is what a kept
-  # part's name is made of, and this file, which says what is baked: while both are unchanged, a run
-  # bakes nothing. Cold, the bake is most of it (a few minutes on four processors); warm, the tests.
+  # part's name is made of, and the files that say what is baked: while those are unchanged, a run
+  # bakes nothing. Where only those files changed, the parts kept under the same mark are restored and
+  # only the missing ones baked; a part's name says what made it, so no part of other code is read.
+  # Cold, the bake is most of it (five minutes on four processors); warm, the tests.
   land:
     name: the land's pins
     needs: changes
@@ -182,7 +184,8 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/plans
-          key: land-plans-${{ steps.mark.outputs.code }}-${{ hashFiles('.github/workflows/ci.yml') }}
+          key: land-plans-${{ steps.mark.outputs.code }}-${{ hashFiles('packages/land/tools/bake.ts', 'packages/land/package.json', 'packages/country/src/**', 'packages/country/test/*.pins.ts', 'apps/works/test/country.pins.ts') }}
+          restore-keys: land-plans-${{ steps.mark.outputs.code }}-
       - name: The land's pins
         working-directory: packages/land
         run: bun run pins
