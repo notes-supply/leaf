@@ -107,6 +107,16 @@ function goTo(i: number, card: boolean): void {
   S.brought = { tile: i, at: S.t, card: opens };
 }
 
+/**
+ * Shows a place from the sheet, the one way every view of it does (the map's choice, the Land list's
+ * Show me): on a phone the sheet gives way first, or the camera would move under it, and the card,
+ * held back there, is a tap on the marked place; beside a wide yard the sheet stays (`goTo`).
+ */
+function showPlace(i: number, card: boolean): void {
+  if (narrow()) closePanel();
+  goTo(i, card);
+}
+
 // ---------- walking a group ----------
 
 /** The walk (`walk.ts`): the one value the bar and the page's look follow. */
@@ -327,8 +337,7 @@ function mapView(_art: Art, host: HTMLElement): () => void {
       }
     }
     sfx.tap();
-    if (narrow()) closePanel();
-    goTo(near >= 0 ? near : at.y * land.w + at.x, near >= 0);
+    showPlace(near >= 0 ? near : at.y * land.w + at.x, near >= 0);
   };
 
   // What the map listens to and asks for is held while it is up, and let go once it has gone.
@@ -478,8 +487,11 @@ const BUILD: Readonly<Record<View, (art: Art, host: HTMLElement) => () => void>>
   map: mapView,
   trouble: troubleView,
   needs: needsView,
-  land: (_art, host) => landView(host, goTo),
+  land: (_art, host) => landSheet(host),
 };
+
+/** The sheet's Land view on a host: the plots for sale, each with Show me. */
+export const landSheet = (host: HTMLElement): (() => void) => landView(host, showPlace);
 
 /** Whether the sheet is the panel that is open. */
 const open = (): boolean => S.panel === "depot";

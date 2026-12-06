@@ -30,6 +30,7 @@ import { dot, Dust, type Floor } from "./dust.ts";
 import { HOP, VIEW } from "./feel.ts";
 import { COUNTRY_MOST, roadStops } from "./route.ts";
 import { Trap } from "./trap.ts";
+import { findWay } from "./way.ts";
 import { type Put, ringOf } from "./you.ts";
 
 /** How you go just now: on foot, the trap coming, getting up, driving, getting down, the trap going. */
@@ -140,10 +141,22 @@ export class Abroad {
       return road !== null ? t.driveAlong(this.#trapSolid, road, COUNTRY_MOST) : t.bound !== null;
     }
     if (this.#phase !== "foot" && this.#phase !== "going") return false;
-    const c = this.figure;
-    if (c.goTo(this.#solid, to.x, to.y, COUNTRY_MOST) && c.whole) return true;
-    const road = roadStops(this.#region, this.#solid, c, to);
-    return road !== null ? c.goAlong(this.#solid, road, COUNTRY_MOST) : c.going;
+    const [c, stops] = [this.figure, this.footWay(this.figure, to)];
+    // A place the search reaches, or none nearer, is gone to as ever (`goTo`: as near as the search comes); a way by road, along its stops.
+    return stops.length === 1 && stops[0] === to
+      ? c.goTo(this.#solid, to.x, to.y, COUNTRY_MOST)
+      : c.goAlong(this.#solid, stops, COUNTRY_MOST);
+  }
+
+  /**
+   * The stops of a walk on foot from one place to another, found as every walk out here is
+   * (`route.ts`): the place itself, where the bounded search reaches it; else the way by lanes and
+   * roads; else the place, gone toward as near as the search comes and looked for again from there.
+   * The one way a walk is found: a walk across a fence by the gate only adds the gate's stops to it (`out.ts`).
+   */
+  footWay(from: Place, to: Place): Place[] {
+    if (findWay(this.#solid, from, to, COUNTRY_MOST).whole) return [to];
+    return roadStops(this.#region, this.#solid, from, to) ?? [to];
   }
 
   /**

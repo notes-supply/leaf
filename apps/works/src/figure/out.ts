@@ -190,6 +190,8 @@ export class Out {
   /**
    * The stops of a walk across the fence by the gate, where that is not far out of the way
    * (`BY_GATE`); null for a walk that does not cross it, or one that goes straight over it with a hop.
+   * The stretch outside the fence (after the gate going out, before it coming in) is found as every
+   * walk out here is (`Abroad.footWay`): over a river, by the lanes and the bridge.
    */
   #byGate(to: Place): Place[] | null {
     const from = this.abroad.place;
@@ -199,7 +201,8 @@ export class Out {
     const sill = { x: porch.x, y: porch.y - 24 };
     const [a, b] = fromIn ? [sill, porch] : [porch, sill];
     const via = far(from, a) + far(a, b) + far(b, to);
-    return via <= far(from, to) * BY_GATE.most + BY_GATE.spare ? [a, b, to] : null;
+    if (via > far(from, to) * BY_GATE.most + BY_GATE.spare) return null;
+    return fromIn ? [sill, porch, ...this.abroad.footWay(porch, to)] : [...this.abroad.footWay(from, porch), sill, to];
   }
 
   /** Whether a place is in the gate: on its porch or the tile just inside it, where a person goes through without a hop. */

@@ -3,15 +3,20 @@
  * else, the trap never comes inside the fence, wild land is walked, and off the site's plots the
  * country's solid holds. A yard alone is walked by its own rule, as `walk.test.ts` has it, unchanged.
  */
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 
 import { blocked, create, NONE, type Place, type Solid, unsound, type Yard, yardSolid } from "@sequoia-leaf/factory";
 
 import { testCountry } from "../../test/country.ts";
+import { fromCountry, runAt } from "../origin.ts";
 import { Character } from "./character.ts";
 import { FENCE, gateOf, INSIDE, siteSolids } from "./gate.ts";
 import { Out } from "./out.ts";
-import { squaresOf } from "./way.ts";
+import { COUNTRY_MOST } from "./route.ts";
+import { CountrySolid } from "./solid.ts";
+import { findWay, squaresOf } from "./way.ts";
+
+afterEach(() => runAt({ x: 0, y: 0 }));
 
 /** Nothing solid anywhere off the yard's land. */
 const OPEN: Solid = { version: () => 0, at: () => null };
@@ -122,6 +127,32 @@ describe("a yard on its site, walked", () => {
     expect(me.tap(door)).toBe(true);
     for (let k = 0; k < 60 * 60 && me.abroad.figure.going; k++) me.step(1 / 60);
     expect(Math.hypot(me.place.x - door.x, me.place.y - door.y)).toBeLessThan(4);
+    expect(me.solids.inside(me.place)).toBe(true);
+  });
+
+  test("a walk out by the gate to ground over a river goes on by the roads and the bridge; and back in the same way", () => {
+    // The yard stands west of the test country's river, its gate a little south of the bridge's row.
+    const region = testCountry();
+    const y = yard();
+    const gate = gateOf(y.land, owned(y));
+    runAt({ x: (32_740 - y.land.w) * 16, y: 33_061 * 16 - gate.y });
+    const country = new CountrySolid(region);
+    const door = doorOf(y);
+    const far = fromCountry(32_860 * 16 + 8, 33_110 * 16 + 8);
+    const me = new Out(region, country, () => y, door);
+    expect(findWay(me.solids.you, me.solids.outside(), far, COUNTRY_MOST).whole).toBe(false);
+    const there = (to: Place): boolean => {
+      expect(me.tap(to)).toBe(true);
+      for (let k = 0; k < 60 * 180 && me.abroad.figure.going; k++) {
+        me.step(1 / 60);
+        expect(unsound(me.solids.you, me.place.x, me.place.y)).toBeNull();
+      }
+      return Math.hypot(me.place.x - to.x, me.place.y - to.y) < 4;
+    };
+    // Out by the gate, then as any walk out there goes: by the lanes and over the bridge.
+    expect(there(far)).toBe(true);
+    // From over the river back to the door: by the bridge and the lanes to the gate, then in.
+    expect(there(door)).toBe(true);
     expect(me.solids.inside(me.place)).toBe(true);
   });
 
