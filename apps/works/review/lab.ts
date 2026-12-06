@@ -120,11 +120,11 @@ class Hand {
   #finger: Finger | null = null;
   #held: Held = { dx: 0, dy: 0 };
 
-  /** The finger put down, moved to `at` or lifted (null): the rig is steered `ago` seconds before the frame's end if the way it holds changed. */
-  touch(rig: Rig, at: Pt | null, ago: number): void {
+  /** The finger put down, moved to `at` or lifted (null) at the scene's moment `t` (seconds): the rig is steered `ago` seconds before the frame's end if the way it holds changed. */
+  touch(rig: Rig, at: Pt | null, ago: number, t: number): void {
     if (at === null) this.#finger = null;
-    else if (this.#finger === null) this.#finger = new Finger(at.x, at.y);
-    else this.#finger.move(at.x, at.y);
+    else if (this.#finger === null) this.#finger = new Finger(at.x, at.y, t * 1000);
+    else this.#finger.move(at.x, at.y, t * 1000);
     const held = this.#finger?.held ?? { dx: 0, dy: 0 };
     if (held.dx === this.#held.dx && held.dy === this.#held.dy) return;
     this.#held = held;
@@ -143,7 +143,7 @@ export function play(rig: Rig, scene: Scene, frames: readonly number[]): Seen[] 
     // What happened before this frame ends is told to the rig before it is stepped, with its moment.
     for (let a = acts[next]; a !== undefined && a.at <= t + dt + 1e-9; a = acts[++next]) {
       if (a.steer) rig.steer(a.steer[0], a.steer[1], t + dt - a.at);
-      if (a.finger !== undefined) hand.touch(rig, a.finger, t + dt - a.at);
+      if (a.finger !== undefined) hand.touch(rig, a.finger, t + dt - a.at, a.at);
       if (a.tap) rig.tap(a.tap);
       if (a.call) rig.call();
       if (a.along) rig.along(a.along);

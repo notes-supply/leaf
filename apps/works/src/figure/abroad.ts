@@ -26,6 +26,7 @@ import { toCountry } from "../origin.ts";
 import { type At, drawBody, drawTrap, trapLights } from "./drawn.ts";
 import { dot, Dust, type Floor } from "./dust.ts";
 import { HOP, VIEW } from "./feel.ts";
+import { within } from "./follow.ts";
 import { type Lines, regionLines } from "./lines.ts";
 import type { Ground } from "./reins.ts";
 import { COUNTRY_MOST, roadStops } from "./route.ts";
@@ -297,15 +298,13 @@ export class Abroad {
 
   /**
    * The point the view goes with this frame: where you are drawn, and while you drive a look ahead the
-   * way the trap heads, at most `most` pixels across and down (a share of the view).
+   * way the trap heads, kept within the clear part of the view (`half` of it across and down, `within`).
    */
-  view(most: { readonly w: number; readonly h: number }): Place {
+  view(half: { readonly w: number; readonly h: number }): Place {
     const at = this.drawn;
-    const share = VIEW.ahead.most;
-    const cap = (v: number, m: number): number => Math.max(-m * share, Math.min(m * share, v));
     const [was, k] = [this.#lookWas, this.#lookAt];
-    const look = { x: was.x + (this.#look.x - was.x) * k, y: was.y + (this.#look.y - was.y) * k };
-    return { x: at.x + cap(look.x, most.w), y: at.y + cap(look.y, most.h) };
+    const lead = within({ x: was.x + (this.#look.x - was.x) * k, y: was.y + (this.#look.y - was.y) * k }, half);
+    return { x: at.x + lead.x, y: at.y + lead.y };
   }
 
   /** Says where you are to the country's room, and how you go: every frame, as any room's moves are paced. */

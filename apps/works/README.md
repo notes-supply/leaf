@@ -401,8 +401,10 @@ numbers are `feel.ts` (`STRIDE` on foot, `DRIVE` in the trap, `VIEW` for the vie
 - **A finger is a key** (`figure/finger.ts`, `FINGER` in `feel.ts`): one finger drawn over the ground
   with nothing in hand holds a way while it is down, as the walking keys do, from a point that trails
   it by at most a thumb's reach (so a turn back is a short move), steady against a hand's tremor; back
-  within a tap's length of that point it lets go. A tap still goes there, a long press still asks what
-  is there, and two fingers zoom and move the view. With a tool in hand, in a visit, with the interface
+  within a tap's length of that point it lets go. Until it is a drag, where it went down settles after
+  it (`FINGER.settle`): a thumb resting on the ground that creeps never starts a walk, and a quick
+  flick is a short drag (a step or two, a pixel in the trap), never a tap. A tap still goes there, a
+  long press still asks what is there, and two fingers zoom and move the view. With a tool in hand, in a visit, with the interface
   put away, at the map's far steps on foot, or with today's walk in a yard alone, one finger moves the
   view as it always has. The lab plays each scene held by keys again by a finger (`lab-scenes.ts`).
 - **A yard alone keeps today's walk** (`character.ts`, and the view's `FollowAxis`) until the game's
@@ -448,7 +450,9 @@ the crowd (`out.ts`, above).
   goes nearer it stands as near as it gets and says so (`NEAREST`). Getting no nearer for two seconds,
   it plans again with what stopped it counted solid, three times, then stops and says so (`STUCK`).
 - **The view** goes with you; with the trap it looks ahead the way the trap heads by its pace, worked
-  out in the fixed steps and settling without overshoot (`VIEW.ahead`). While you are up, the view is
+  out in the fixed steps and settling without overshoot (`VIEW.ahead`), and never so far that the trap
+  is nearer an edge of what the interface leaves clear than a third of its length that way (`within`,
+  `follow.ts`: each way its own, top and bottom, left and right). While you are up, the view is
   driven at the step for the trap's ground (`DriveZoom`, `drive-zoom.ts`; `drivingStep`, `zoom.ts`): on
   open ground and in a lane the nearest step that shows three seconds of its pace across with the trap
   at least 24 CSS pixels, never further out than the floor's window holds; on a road the country's

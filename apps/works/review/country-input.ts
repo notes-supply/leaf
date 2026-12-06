@@ -67,12 +67,12 @@ export function listen(sc: Scope, canvas: HTMLCanvasElement, input: Input, asked
     Object.assign(down, { x: e.clientX, y: e.clientY, on: true });
     // One finger steers; a second puts it out of the way.
     if (e.pointerType === "mouse") return;
-    input.finger = down.finger < 0 ? new Finger(e.clientX, e.clientY) : null;
+    input.finger = down.finger < 0 ? new Finger(e.clientX, e.clientY, e.timeStamp) : null;
     down.finger = e.pointerId;
   });
   sc.on(canvas, "pointermove", (e) => {
     input.pointer = { x: e.clientX, y: e.clientY };
-    if (e.pointerId === down.finger) input.finger?.move(e.clientX, e.clientY);
+    if (e.pointerId === down.finger) input.finger?.move(e.clientX, e.clientY, e.timeStamp);
     if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > TAP_MOST) down.on = false;
   });
   const lift = (e: PointerEvent): void => {

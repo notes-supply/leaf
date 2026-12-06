@@ -322,7 +322,7 @@ function pressed(e: PointerEvent, canvas: InputSurface, life: Scope): void {
   };
   downs.set(e.pointerId, d);
   canvas.setPointerCapture(e.pointerId);
-  if (finger) fingerDown(d, t);
+  if (finger) fingerDown(d, t, e.timeStamp);
   else mouseDown(e, d, t);
 }
 
@@ -347,15 +347,15 @@ function wayHeld(): Held {
   return { dx: 0, dy: 0 };
 }
 
-/** A finger goes down: a second begins a pinch (and steers no more), and one alone may steer, and waits to ask what it rests on. */
-function fingerDown(d: Down, t: { x: number; y: number }): void {
+/** A finger goes down at the moment `when`: a second begins a pinch (and steers no more), and one alone may steer, and waits to ask what it rests on. */
+function fingerDown(d: Down, t: { x: number; y: number }, when: number): void {
   if (downs.size === 2) {
     const [a, b] = [...downs.values()];
     if (a && b) pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
     for (const o of downs.values()) [o.moved, o.steer] = [true, null];
     return;
   }
-  if (steering()) d.steer = new Finger(d.x, d.y);
+  if (steering()) d.steer = new Finger(d.x, d.y, when);
   // A finger kept on a thing asks what it is (what rides a belt first): its card, pinned, even with a tool in hand.
   d.hold.after(LONG_PRESS, () => {
     if (d.moved || downs.get(d.id) !== d || isBare()) return;
@@ -390,8 +390,8 @@ function mouseDown(e: PointerEvent, d: Down, t: { x: number; y: number }): void 
   press(t.x, t.y, e.pointerId);
 }
 
-/** A finger moved by `dx`, `dy`: two zoom and move the view by their middle; one steers you (`figure/finger.ts`), or moves the view. */
-function fingerMoved(d: Down, dx: number, dy: number): void {
+/** A finger moved by `dx`, `dy` at the moment `when`: two zoom and move the view by their middle; one steers you (`figure/finger.ts`), or moves the view. */
+function fingerMoved(d: Down, dx: number, dy: number, when: number): void {
   if (pinch && downs.size >= 2) {
     const [a, b] = [...downs.values()];
     if (!a || !b) return;
@@ -405,7 +405,7 @@ function fingerMoved(d: Down, dx: number, dy: number): void {
     pinch.d = pinched(pinch.d, dist, cx, cy);
     return;
   }
-  if (d.steer) d.steer.move(d.x, d.y);
+  if (d.steer) d.steer.move(d.x, d.y, when);
   else if (d.moved) pan(dx, dy);
 }
 
@@ -439,7 +439,7 @@ export function initInput(canvas: InputSurface): void {
       d.hold.close();
     }
     if (d.finger) {
-      fingerMoved(d, dx, dy);
+      fingerMoved(d, dx, dy, e.timeStamp);
       return;
     }
     const fresh = t.x !== d.last.x || t.y !== d.last.y;

@@ -369,6 +369,54 @@ async function standing(byNewWalk: boolean): Promise<{ canvas: EventTarget; door
   return { canvas, door };
 }
 
+/** A moment of a hand's finger: where it is (CSS pixels from where it went down) and when (milliseconds from then). */
+interface Touch {
+  readonly x: number;
+  readonly y: number;
+  readonly t: number;
+}
+
+/**
+ * A finger as a hand moves it, on a clock: put down at `p`, moved through `path`, lifted at `up`
+ * milliseconds, each told with its moment as a browser tells it; the page's frames go at 60 a second
+ * all the while, and for `after` milliseconds more.
+ */
+function byHand(
+  canvas: EventTarget,
+  p: { x: number; y: number },
+  path: readonly Touch[],
+  up: number,
+  after = 1000,
+): void {
+  const last = path.at(-1) ?? { x: 0, y: 0, t: 0 };
+  const told = [
+    { type: "pointerdown", x: 0, y: 0, t: 0 },
+    ...path.map((q) => ({ type: "pointermove", ...q })),
+    { type: "pointerup", x: last.x, y: last.y, t: up },
+  ];
+  let next = 0;
+  for (let frame = 0; (frame * 1000) / 60 <= up + after; frame++) {
+    for (let e = told[next]; e !== undefined && e.t <= (frame * 1000) / 60; e = told[++next]) {
+      const event = Object.assign(new Event(e.type), {
+        pointerId: 9,
+        pointerType: "touch",
+        button: 0,
+        clientX: p.x + e.x,
+        clientY: p.y + e.y,
+      });
+      Object.defineProperty(event, "timeStamp", { value: 50_000 + e.t });
+      canvas.dispatchEvent(event);
+    }
+    stepInput(1 / 60);
+  }
+}
+
+/** A flick `far` pixels east in `ms` milliseconds, a move every 8 as a phone tells them, lifted at once. */
+function flick(far: number, ms: number): Touch[] {
+  const n = Math.ceil(ms / 8);
+  return Array.from({ length: n }, (_, k) => ({ x: (far * (k + 1)) / n, y: 0, t: (ms * (k + 1)) / n }));
+}
+
 describe("a finger drawn over the ground with nothing in hand", () => {
   afterEach(() => {
     WALKS.yards = false;
@@ -422,6 +470,26 @@ describe("a finger drawn over the ground with nothing in hand", () => {
     one.lift();
     two.lift();
     expect(S.cam.x).toBeLessThan(cam.x - 5);
+    expect([you()?.x, you()?.y]).toEqual([door.x, door.y]);
+  });
+
+  // A tap where it lifted would walk you 12, 20 or 40 pixels (a screen pixel each here); a flick, a step or two.
+  for (const far of [12, 20, 40])
+    test(`a quick flick of ${far} pixels from rest walks you a step or two that way, as a key let go as soon; never to where it lifted`, async () => {
+      const { canvas, door } = await standing(true);
+      byHand(canvas, toPage(door.x, door.y), flick(far, 60), 60);
+      const gone = (you()?.x ?? 0) - door.x;
+      if (process.env.DBG) console.log("flick", far, gone);
+      expect(you()?.y).toBe(door.y);
+      expect(gone).toBeGreaterThanOrEqual(0);
+      expect(gone).toBeLessThan(8);
+    });
+
+  test("a thumb resting on the ground and creeping two pixels a second never starts a walk", async () => {
+    const { canvas, door } = await standing(true);
+    // Eight seconds, a move every tenth: sixteen pixels in all, past a tap's length many times over.
+    const creep = Array.from({ length: 80 }, (_, k) => ({ x: (k + 1) * 0.2, y: 0, t: (k + 1) * 100 }));
+    byHand(canvas, toPage(door.x, door.y), creep, 8000);
     expect([you()?.x, you()?.y]).toEqual([door.x, door.y]);
   });
 });

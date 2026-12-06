@@ -14,6 +14,19 @@ import type { Place } from "@sequoia-leaf/factory";
 
 import { VIEW } from "./feel.ts";
 
+/**
+ * A look ahead (`look`, from the mover) kept within the clear part of the view, `half` of it across
+ * and down: at most `VIEW.ahead.most` of that each way, so the mover is never nearer an edge of the
+ * clear part than a third of its length that way, whichever way it goes.
+ */
+export function within(look: Place, half: { readonly w: number; readonly h: number }): Place {
+  return { x: capped(look.x, half.w), y: capped(look.y, half.h) };
+}
+
+/** A look ahead one way, kept within `VIEW.ahead.most` of `half` that way, either side. */
+const capped = (v: number, half: number): number =>
+  Math.max(-half * VIEW.ahead.most, Math.min(half * VIEW.ahead.most, v));
+
 /** Keep the last screen pixel through a half-pixel tie. */
 const steady = (had: number, exact: number): number =>
   Math.max(Math.ceil(exact - 0.75), Math.min(had, Math.floor(exact + 0.75)));
