@@ -4,16 +4,18 @@
  * gold stud at a time while friends lean away; it stands in its new shape, the ring snaps shut, the
  * board bumps and a low horn sounds; and the ring stays, faint, under it until it falls again.
  *
- * It is begun by the rules' `fall` that says `back`, and stood up only by their `rise`. If the fight
- * ends first, or goes on past that step without it (nowhere free to stand), it is down for good: it
- * goes in its puff as anyone does, and its ring, half drawn, goes out.
+ * This is the ceremony only. The figure lies there and is stood up by `getsup.ts`, as anyone the
+ * rules stand back up is: begun by their `fall` that says `back`, stood up only by their `rise`. If
+ * the fight ends first, or goes on past that step without it (nowhere free to stand), it is down for
+ * good, goes in its puff as anyone does, and its ring, half drawn, goes out. A Graid figure with no
+ * true form gets none of this: it gets back up as itself (`fightshow.ts`'s "Back up!").
  */
 import { GOLD, STONE } from "@sequoia-leaf/kit/palette.ts";
 import { clamp, type Ctx } from "@sequoia-leaf/kit/util.ts";
 import type { Fight, FightEvent } from "@sequoia-leaf/raid";
 import { hasTrueForm, TRUE_FORMS, type TrueFormId } from "@sequoia-leaf/raid/content/graid.ts";
 
-import { clockNow, feetAt, fightNow, FOOT, FV, travel } from "./board.ts";
+import { clockNow, fightNow, FOOT, FV } from "./board.ts";
 import { burst, ring, say } from "./fx.ts";
 import type { Pt } from "./geometry.ts";
 import type { Actor } from "./motion.ts";
@@ -31,8 +33,8 @@ interface Riser {
   readonly when: Rising;
   /** Where it fell (its feet), from the board's corner. */
   readonly spot: Pt;
-  /** The rules have stood it up (`rise`), on this cell. */
-  risen: number | null;
+  /** The rules have stood it up (`rise`). */
+  risen: boolean;
   /** Friends near it have been told to lean away. */
   leant: boolean;
   /** It has been seen to stand: its ring lies faint under it from then, until it falls again. */
@@ -49,14 +51,13 @@ const NEAR = 30;
 
 const actor = (id: number): Actor | undefined => FV.actors[id];
 
-/** A figure fell, and says it will get back up (`back`): it lies there until it does, and the beats begin. */
+/** A figure with a true form fell, and says it will get back up (`back`): while it lies there (`getsup.ts`), the beats begin. */
 export function fallsToRise(ev: Extract<FightEvent, { t: "fall" }>, at: number): void {
   const a = actor(ev.id);
   const fight = fightNow();
   // One that falls a second time, for good, takes its ring with it.
   for (let i = risers.length - 1; i >= 0; i--) if (risers[i]?.id === ev.id) risers.splice(i, 1);
   if (!a || !fight || !ev.back || !hasTrueForm(a.unit.kind)) return;
-  a.rising = true;
   const spot = { x: a.x, y: a.y };
   risers.push({
     fight,
@@ -64,36 +65,28 @@ export function fallsToRise(ev: Extract<FightEvent, { t: "fall" }>, at: number):
     kind: a.unit.kind,
     when: risingAt(at, ev.back),
     spot,
-    risen: null,
+    risen: false,
     leant: false,
     stood: null,
     out: null,
   });
 }
 
-/** The rules stood it up, on a cell: it stands now, there. */
-export function risesUp(ev: Extract<FightEvent, { t: "rise" }>, at: number): void {
+/** The rules stood it up (`getsup.ts` has it standing): its ceremony ends. Whether it had one. */
+export function risesUp(ev: Extract<FightEvent, { t: "rise" }>, at: number): boolean {
   const r = risers.find((x) => x.id === ev.id && x.fight === fightNow() && x.stood === null);
-  if (!r) return;
-  r.risen = ev.cell;
+  if (!r) return false;
+  r.risen = true;
   stand(r, at);
+  return true;
 }
 
-/** It stands in its new shape: off the ground, the ring snapping shut, a bump, its name, the horn. */
+/** It stands in its new shape: in its ability's pose, the ring snapping shut, a bump, its name, the horn. */
 function stand(r: Riser, c: number): void {
   const a = actor(r.id);
   r.stood = c;
   if (!a) return;
-  a.fallAt = Infinity;
-  a.gone = false;
-  a.rising = false;
-  a.form = "true";
-  a.hopAt = c;
   a.castUntil = c + 6;
-  if (r.risen !== null) {
-    const to = feetAt(r.risen);
-    if (Math.hypot(to.x - a.x, to.y - a.y) > 1) travel(a, to, c, 4, 6);
-  }
   bump(2);
   weigh("big");
   const x = a.x;
@@ -129,11 +122,9 @@ function crumble(r: Riser, c: number): void {
   });
 }
 
-/** It is down for good: it goes in its puff, friends stand up straight, and its ring goes out. */
+/** It is down for good (and goes in its puff, `getsup.ts`): friends stand up straight, and its ring goes out. */
 function staysDown(r: Riser, c: number): void {
   r.out = c;
-  const a = actor(r.id);
-  if (a) a.rising = false;
   for (const o of FV.actors) if (o?.shy) o.shy = null;
 }
 
@@ -152,7 +143,7 @@ export function stepRisings(c: number): void {
       continue;
     }
     if (r.out !== null || !fight) continue;
-    const fate = fateOf(r.when, fight, r.risen !== null);
+    const fate = fateOf(r.when, fight, r.risen);
     if (fate === "stays down") staysDown(r, c);
     else if (!r.leant && beatOf(r.when, c) === "draws") leanAway(r, c);
   }
@@ -181,6 +172,3 @@ export function drawRisings(g: Ctx): void {
     g.globalAlpha = 1;
   }
 }
-
-/** Whether a figure is down only for a moment, lying there until its true form rises. */
-export const isRising = (a: Actor): boolean => a.rising;

@@ -126,8 +126,8 @@ rooms (Greg 17, 34, 64; Orphion 14, 33, 49; Vesta 15, 26, 41).
 copies of one figure count once, however many emblems they hold. A figure carries its own traits
 and the kin of any emblem it holds. Every kin but Graid has four members, one of them at one acorn
 and one at two, so any kin can be started in the first rooms; Graid (the guild's word for a guild
-raid) is the five named after the guild's raids (Worm, Moth, Rock, Greg, Orphion), and has no
-emblem yet.
+raid) is the five named after the guild's raids (Worm, Moth, Rock, Greg, Orphion), and its emblem
+(Party Finder) came with Groot Night.
 
 | Trait   | Steps   | What it does at its first step                                                                                                                                                            |
 | ------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -404,7 +404,10 @@ touching where it comes up; Real Moth covers the hexes two from its target, dama
 Real Rock has 60 attack and attacks 0.6 times a second, grown by its stars and might and its
 items (`Unit.grown`), still rooted; Real Greg pulls every enemy within 3 hexes of where he sits 1
 hex nearer, nearest first, before the damage; Real Orphion gives the whole party 8% of its health
-back. A figure carrying Graid with no true form would get back up as itself.
+back. A figure carrying Graid with no true form, Party Finder's holder, gets back up as itself
+(`form: "plain"`), once, with the step's share of health, and its card says so
+(`fight/party-finder.test.ts`; every emblem's holder against its trait's sentence is
+`fight/emblems.test.ts`).
 
 **Seqwawa** (release 1's patch in `content/releases/`, id `seqwawa`): five acorns, on everyone's stall, Moss · Mender +
 Rooted, 850 health, no attack, reach 4 (only so it sits in the back row: it never attacks). **Rooted**

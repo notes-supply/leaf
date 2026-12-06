@@ -1,0 +1,18 @@
+{
+  "id": "raid-emblem-rise",
+  "at": "2026-12-06T11:07Z",
+  "title": "The Little Raid: Party Finder gets you back up",
+  "lines": [
+    "In The Little Raid, a figure holding the Graid emblem, Party Finder, got back up in the fight but still looked fallen.",
+    "Now you see it stand back up, with its health bar and \"Back up!\" over its head."
+  ],
+  "more": [
+    {
+      "head": "Also",
+      "points": [
+        "Party Finder's card now says that a figure with no true form gets back up as itself.",
+        "It still gets back up only once a fight. The second time it falls, it stays down."
+      ]
+    }
+  ]
+}

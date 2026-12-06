@@ -24,6 +24,11 @@ function worded(gives: ItemId, trait: string): Partial<BoonSpec> {
 }
 /** The health every emblem the base brought has from Groot Night. */
 const STATS: Partial<ItemSpec> = { stats: { ...NO_STATS, ...EMBLEM } };
+/** Party Finder's own words, in full and for a card: Graid's sentence says "in its true form", and its holder has none. */
+const AS_ITSELF = {
+  text: "A figure with no true form gets back up as itself.",
+  short: "With no true form, gets back up as itself.",
+};
 
 export const GROOT_NIGHT: Patch = {
   release: "groot-night",
@@ -255,8 +260,11 @@ export const GROOT_NIGHT: Patch = {
     add: {
       grootercharm: emblem("grooter", "Grooter Ping", "It has been pinged.", EMBLEM),
       choruscharm: emblem("chorus", "Tin Whistle", "One note. Everyone knows it.", EMBLEM),
-      // A holder with no true form gets back up as itself.
-      graidcharm: emblem("graid", "Party Finder", "Looking for one more.", EMBLEM),
+      // A holder with no true form (no figure that has one may hold it) gets back up as itself.
+      graidcharm: {
+        ...emblem("graid", "Party Finder", "Looking for one more.", EMBLEM),
+        ...AS_ITSELF,
+      },
       sneakcharm: emblem("sneak", "False Moustache", "Nobody you know.", EMBLEM),
     },
     change: {
