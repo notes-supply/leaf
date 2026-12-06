@@ -153,32 +153,44 @@ cuts sites), the page tells it each one's box of land (`changed`, from `CountryR
 box whose pixels read that land gets another key, and its `revision` (put it in `Hands.whose`) moves,
 so the floor paints those chunks again.
 
-| Module        | What it holds                                                                                      |
-| ------------- | -------------------------------------------------------------------------------------------------- |
-| `paint.ts`    | a box painted as numbers, a step at a time: its patch, a row of pixels a step, its flat things     |
-| `patch.ts`    | the box's tiles and four more each way, read once; heights, light, banks, water, faces, bridges    |
-| `pixels.ts`   | a pixel: relief, banks, the water's edge, rock faces, fords, bridges, squares, gates, stones       |
-| `floors.ts`   | each ground's own floor (grass and its covers, woods, marsh, rock, sand, clay, stone, road, setts) |
-| `dressing.ts` | where things lie and stand, tile by tile: the one rule the flat things and the standing list read  |
-| `pix.ts`      | the flat things' pictures as numbers: pebbles, flowers, heather, lilies, rocks, clay               |
-| `standing.ts` | what stands in a box, as plain values with their feet, and the lights among it                     |
-| `sprites.ts`  | the standing things' pictures (canvases), the Works' own where it has one                          |
-| `looks.ts`    | the land's grounds by number, its more's bits, the palette packed                                  |
+| Module         | What it holds                                                                                                                   |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `paint.ts`     | a box painted as numbers, a step at a time: its land chunks, its patch, a row of pixels a step, its flat things                 |
+| `patch.ts`     | the box's tiles and four more each way, read once; heights, light, banks, water, bridges, sites                                 |
+| `shapes.ts`    | the shapes the grounds are drawn in: a pixel's ground by the four tiles round it, what is blended between tiles, faces' ways up |
+| `wander.ts`    | how far each pixel's edge wanders: a short wobble and a slow meander                                                            |
+| `pixels.ts`    | a row of pixels: relief, banks, the water's edge, hillsides, squares, gates, stones                                             |
+| `floors.ts`    | each ground's own floor (grass, hillside, the tops, woods, marsh, rock, sand, clay, stone, road, setts)                         |
+| `cliff.ts`     | a rock face as one cliff: its lip, strata along it, its foot, and its shadow beside the foot                                    |
+| `crossings.ts` | a bridge's planks and a ford's gravel bar                                                                                       |
+| `dressing.ts`  | where things lie and stand, tile by tile: the one rule the flat things and the standing list read                               |
+| `pix.ts`       | the flat things' pictures as numbers: pebbles, flowers, heather, lilies, rocks, clay                                            |
+| `standing.ts`  | what stands in a box, as plain values with their feet, and the lights among it                                                  |
+| `sprites.ts`   | the standing things' pictures (canvases), the Works' own where it has one                                                       |
+| `looks.ts`     | the land's grounds by number, its more's bits, the palette packed                                                               |
 
 What holds, and what the tests (`country.test.ts`, on `test/country.ts`) prove:
 
 - Every pixel is a pure function of its place in the country, so a box alone is the same, to the
   pixel, as that box cut from a larger painting. A pixel reads at most four tiles past its box (the
-  wandering edge, the water's ring, the light's slope); a rock face's run is read four tiles up and
-  down and a bridge's way five either way, once a tile, in the patch.
+  wandering edge, the tiles round where it lands, the water's ring, the light's slope); a bridge's
+  way is read five tiles either way and a rock face's breadth six, once a tile, in the patch.
+- No ground shows the grid: a pixel takes the ground most of the four tile middles round where its
+  edge wanders to hold (`Shapes.pick`), so corners round off and a lone tile shrinks to a blob; a
+  tile alone among four of one other ground of the open land is drawn as theirs; and what a tile
+  says of its ground (a wood's depth, grass's wetness, heath, high ground, the tops) is blended
+  between tile middles, its change wandering, not held to the tile's edge.
 - Flat things (and heather) are painted into the chunk from tiles within two of the box, row by row
   from the north-west, so where two overlap the same one is on top in every box.
 - Deep in a broadleaf wood, where nothing lights it, the floor is the yard's wild floor
   (`wildFloor`, `art/ground.ts`) pixel for pixel.
 - A chunk of every ground paints within 200 ns a pixel on the build machine (Bun 1.4.5, one core):
-  34 (water) to 145 (a town's square). The test paints the yard's own floor in the same rounds as
-  its clock (90 ns a pixel there), so it holds on a busy machine or another one. The land itself makes a chunk of 32 by 32 tiles in 0.8 ms on average (0.55 median, 12
-  at worst), about 3 ns a pixel, paid by the first box that reads it, in a step of its own.
+  64 (water) to 179 (clay by a river), in the build machine's time, by the fastest of 40 rounds.
+  The test paints the yard's own floor in the same rounds as its clock (90 ns a pixel there), so it
+  holds on a busy machine or another one. The land itself makes a chunk of 32 by 32 tiles in 0.8 ms
+  on average (0.55 median, 12 at worst), about 3 ns a pixel, paid by the first box that reads it, in
+  a step of its own. In a pixel's way, array literals (`const [a, b] = [x, y]`) cost an allocation
+  each: they are kept out.
 - What stands is drawn by the view, far to near by its feet, among its own things; it is not on the
   floor. Lights are `Light`s for `lamplight`.
 

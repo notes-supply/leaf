@@ -11,51 +11,73 @@
 import { hash, vnoise } from "@sequoia-leaf/kit/util.ts";
 
 import { tuft } from "../ground.ts";
-import { at, COVER, coverOf, M, P, wetOf, WOOD, woodOf } from "./looks.ts";
+import { at, P, WOOD, woodOf } from "./looks.ts";
 
 /** A small step of noise for a pixel, so that a shade's edge is ragged by the pixel. */
 export const dither = (x: number, y: number): number => (hash(x, y, 90) - 0.5) * 0.36;
 
-/** Open ground: meadow in drifts, heath with its heather, high ground with stone showing, the pale tops; wetter is greener. */
-export function grass(x: number, y: number, kind: number, shade: number): number {
-  const wet = wetOf(kind);
+/**
+ * Where a ground drawn between tile middles changes (heath, high ground, the tops), what is added to
+ * it before it is held to a half: a slow wander, so the change runs in curves, and a ragged pixel.
+ */
+export const edge = (x: number, y: number): number => (vnoise(x / 40, y / 40, 63) - 0.5) * 0.5 + dither(x, y);
+
+/**
+ * Open ground: meadow in drifts, with tufts; `tone` is how many steps lighter or darker it is for its
+ * wetness and cover, and `heath` how far it is heath, where it is browner and heather flowers in drifts,
+ * both drawn between tile middles (`Shapes`), so neither changes at a tile's edge.
+ */
+export function grass(x: number, y: number, tone: number, heath: number, shade: number): number {
+  if (heath > 0.02 && heath + edge(x, y) > 0.5) {
+    if (vnoise(x / 23, y / 11, 8) > 0.66 && hash(x >> 1, y, 9) > 0.8) return at(P.sky, hash(x, y, 10) > 0.6 ? 3 : 2);
+    if (hash(x, y >> 1, 11) > 0.96) return at(P.earth, 1);
+  }
   const n = vnoise(x / 34, y / 13, 3);
-  const idx = (n > 0.7 ? 3 : n < 0.27 ? 1 : 2) + (wet >= 2 ? -0.4 : wet === 0 ? 0.35 : 0);
-  const cover = coverOf(kind);
-  const own = cover === COVER.meadow ? null : covered(x, y, cover, shade);
-  if (own !== null) return own;
-  const darker = cover === COVER.high ? 1 : cover === COVER.heath ? 0.8 : 0;
-  return at(P.green, idx - darker + shade + tuft(x, y) + dither(x, y) * 0.6);
+  const idx = (n > 0.7 ? 3 : n < 0.27 ? 1 : 2) + tone - heath * 0.8;
+  return at(P.green, idx + shade + tuft(x, y) + dither(x, y) * 0.6);
 }
 
-/** What the open country's higher covers show at a pixel in place of grass: the pale tops, stone on high ground, heather and earth on heath; null where grass shows. */
-function covered(x: number, y: number, cover: number, shade: number): number | null {
-  if (cover === COVER.tops) return at(P.high, 1.6 + vnoise(x / 9, y / 7, 5) * 1.6 + shade + dither(x, y));
-  if (cover === COVER.high)
-    return vnoise(x / 11, y / 8, 6) > 0.6 || hash(x >> 1, y >> 1, 7) > 0.97
-      ? at(P.stone, 1.25 + shade + dither(x, y))
-      : null;
-  // Heath: darker, browner grass; heather in drifts, its flowers a dusky purple.
-  if (vnoise(x / 23, y / 11, 8) > 0.66 && hash(x >> 1, y, 9) > 0.8) return at(P.sky, hash(x, y, 10) > 0.6 ? 3 : 2);
-  return hash(x, y >> 1, 11) > 0.94 ? at(P.earth, 1) : null;
+/**
+ * A hillside: turf where the ground is gentle, rock where it is steep or high (`rocky` above a half),
+ * a narrow band of scree between, each in large calm areas of few tones. `tone` is the turf's, as
+ * for grass.
+ */
+export function hill(x: number, y: number, rocky: number, tone: number, shade: number): number {
+  if (rocky > 0.5) {
+    if (hash(x >> 1, y >> 1, 17) > 0.988) return at(P.stone, 3);
+    return at(P.stone, 1.3 + shade * 0.8 + edge(x, y));
+  }
+  if (rocky > 0.485) return hash(x, y, 18) > 0.5 ? at(P.stone, hash(x >> 1, y, 19) > 0.5 ? 2 : 1) : at(P.green, 1);
+  const n = vnoise(x / 60, y / 36, 3);
+  return at(P.green, 1.7 + (n - 0.5) * 0.9 + tone * 0.5 + shade + tuft(x, y) * 0.8 + dither(x, y) * 0.5);
+}
+
+/** The pale tops of the highest ground: stone into paper, in broad calm sheets. */
+export function tops(x: number, y: number, shade: number): number {
+  return at(P.high, 1.4 + vnoise(x / 34, y / 24, 5) * 1.1 + shade + dither(x, y) * 0.6);
 }
 
 /**
  * The floor of a wood: the forest's floor as the yard has it where it is not cleared (`floorOf` in
  * `art/ground.ts`), dark with a little green coming through; needles in drifts under pine, moss in
- * the wet woods, leaf litter and a darker floor in the old woods; lit and shaded with the ground.
+ * the wet woods, leaf litter and a darker floor in the old woods; lit and shaded with the ground. Its
+ * fringe is a step lighter than its depths, which are the forest's own floor; `deep` is how deep in
+ * the wood the pixel lies, drawn between tile middles, so the fringe has no edge of its own.
  */
-export function woods(x: number, y: number, kind: number, shade: number): number {
+export function woods(x: number, y: number, kind: number, deep: number, shade: number): number {
   const wood = woodOf(kind);
   const n = vnoise(x / 22, y / 16, 7);
   if ((wood === WOOD.pine || wood === WOOD.old) && littered(x, y, wood)) return at(P.earth, 0);
   let idx = hash(x, y, 8) > 0.975 ? 4 : n > 0.62 ? 3 : n < 0.3 ? 1 : 2;
   if (wood === WOOD.wet && n > 0.52) idx = Math.max(idx, 3);
   if (wood === WOOD.old && idx === 3 && n < 0.7) idx = 2;
-  // The fringe of a wood is lighter than its depths, which are the forest's own floor.
-  if ((kind & M.deep) === 0 && idx < 4) idx += 1;
+  idx += fringe(x, y, idx, deep);
   return at(P.woods, shade === 0 ? idx : idx + shade + dither(x, y));
 }
+
+/** A step lighter at a wood's fringe, out from where it is deep (`deep` below a half, raggedly), but not a fleck already lightest. */
+const fringe = (x: number, y: number, idx: number, deep: number): number =>
+  deep < 1 && idx < 4 && deep + dither(x, y) * 1.4 < 0.5 ? 1 : 0;
 
 /** Whether a pixel of a pine wood is under its needles, or of an old wood under its leaf litter: in drifts, not sprinkled. */
 function littered(x: number, y: number, wood: number): boolean {
@@ -64,27 +86,25 @@ function littered(x: number, y: number, wood: number): boolean {
   return wood === WOOD.pine ? litter > 0.7 && g2 > 0.8 : litter < 0.25 && g2 > 0.7;
 }
 
-/** Marsh: dark wet grass in tussocks, with a pool of open water here and there. */
-export function marsh(x: number, y: number, shade: number): number {
-  const pool = vnoise(x / 11, y / 7, 11) * 0.85 + vnoise(x / 3, y / 3, 12) * 0.15;
-  if (pool > 0.8) return at(P.water, pool > 0.84 ? 1 : 2);
-  if (pool > 0.77) return at(P.earth, 0);
-  if (hash(x, y >> 1, 13) > 0.9) return at(P.green, 2);
-  return at(P.green, 0.6 + vnoise(x / 7, y / 5, 14) * 1.2 + shade + dither(x, y));
+/**
+ * Marsh: dark wet grass in tussocks, with a few large pools of open water; none within about two
+ * tiles of the river or lake beside it (`nearWater`, drawn between tile middles), so the bank's line
+ * holds.
+ */
+export function marsh(x: number, y: number, nearWater: number, shade: number): number {
+  const pool = vnoise(x / 30, y / 20, 11) * 0.8 + vnoise(x / 6, y / 6, 12) * 0.2 - nearWater * 0.5;
+  if (pool > 0.72) return at(P.water, pool > 0.75 ? 1 : 2);
+  if (pool > 0.7) return at(P.earth, 0);
+  if (hash(x, y >> 1, 13) > 0.92) return at(P.green, 2);
+  return at(P.green, 0.7 + vnoise(x / 9, y / 6, 14) * 1.0 + shade + dither(x, y));
 }
 
-/** Bare rock: slabs of stone in broad lit and shaded sheets, each slab's lower edge dark, scree in drifts; pale on the tops; tufts of grass in its hollows. */
-export function bare(x: number, y: number, kind: number, shade: number): number {
-  const sheet = vnoise(x / 26, y / 15, 15);
-  let base = 1.3 + (sheet > 0.64 ? 0.8 : sheet < 0.32 ? -0.6 : 0) + shade * 1.2;
-  if (coverOf(kind) === COVER.tops) return at(P.high, base + 1 + dither(x, y));
-  const slab = vnoise(x / 11, y / 7, 16);
-  if (slab <= 0.58 && vnoise(x / 11, (y - 2) / 7, 16) > 0.58) return at(P.stone, 0);
-  if (slab > 0.58) base += 0.6;
-  const drift = vnoise(x / 18, y / 12, 19);
-  if (drift > 0.72 && hash(x >> 1, y >> 1, 17) > 0.86) return at(P.stone, 3);
-  if (drift < 0.2 && hash(x, y >> 1, 18) > 0.8) return at(P.green, 1);
-  return at(P.stone, base + dither(x, y));
+/** Bare rock: one grey lit and shaded by its slope, a broad sheet a little lighter here and there, the odd pale stone and tuft of grass in a hollow. */
+export function bare(x: number, y: number, shade: number): number {
+  const sheet = vnoise(x / 70, y / 48, 15);
+  if (hash(x >> 1, y >> 1, 17) > 0.99) return at(P.stone, 3);
+  if (sheet < 0.25 && hash(x >> 1, y >> 1, 18) > 0.975) return at(P.green, 1);
+  return at(P.stone, 1.25 + (sheet - 0.5) * 0.6 + shade + edge(x, y));
 }
 
 /** Shallows: pale water, a stone showing here and there, and ripples over it. */
@@ -122,12 +142,16 @@ export function sand(x: number, y: number, rim: boolean, dune: boolean, shade: n
   return hash(x, y, 37) > 0.995 ? P.cream : at(P.paper, 0.4 + shade * 0.6);
 }
 
-/** A road's or a lane's trodden earth, a stone in it here and there. */
-export function road(x: number, y: number, rim: boolean, shade: number): number {
+/**
+ * A road's or a lane's trodden earth: one calm colour, a slightly darker verge along its edge
+ * (`verge`, within a few pixels of it, the very edge `rim`), and a stone in it here and there, so a
+ * road reads as a line to follow from far out.
+ */
+export function road(x: number, y: number, rim: boolean, verge: boolean, shade: number): number {
   if (rim) return at(P.earth, 0);
-  if (hash(x, y, 36) > 0.995) return at(P.stone, 2);
-  if (hash(x >> 1, y >> 1, 46) > 0.988) return at(P.earth, 0);
-  return at(P.earth, (vnoise(x / 19, y / 11, 61) > 0.64 ? 2 : 1) + shade * 0.5);
+  if (verge && hash(x, y, 46) > 0.6) return at(P.earth, 0);
+  if (hash(x, y, 36) > 0.996) return at(P.stone, 2);
+  return at(P.earth, 1 + shade * 0.4);
 }
 
 /** A town's square: grey setts in rows, each row set along by its own amount, a few lit along their tops or worn brown, with dark joints between. */

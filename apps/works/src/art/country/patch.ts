@@ -2,11 +2,12 @@
  * The tiles a box of the country's ground is painted from: read from the land once for the box, and
  * everything a pixel would else work out again and again worked out once for each tile (`Patch`), so
  * that a pixel is a few lookups. The patch holds the box's tiles and `BORDER` more each way, which is
- * as far as any pixel of the box reads: the wandering edge (4 pixels), the water's ring (8), the sand's
- * look up the beach (10), the shade under a rock face (7) and the light's slope (two tiles). What reads
- * further is worked out here for the patch's own tiles, reading the land as far as it needs: how far
- * up and down a rock face runs (four tiles), which way a bridge runs (five tiles either way), and where
- * a site's boundary stones stand (a tile).
+ * as far as any pixel of the box reads: the wandering edge (10 pixels), the tiles round where it lands
+ * (`Shapes.pick`, a tile), the water's ring (8), the sand's look up the beach (10), the shade under a
+ * rock face (7), the light's slope (two tiles) and a rock face's land above and below (two tiles).
+ * What reads further is worked out here for the patch's own tiles, reading the land as far as it
+ * needs: which way a bridge or a ford runs and how wide a ford's road is (five tiles either way), and
+ * where a site's boundary stones stand (a tile).
  */
 
 import { type Land, LAND_CHUNK, type Plan, type Town } from "@sequoia-leaf/land";
@@ -15,8 +16,6 @@ import { depthOf, G, M } from "./looks.ts";
 
 /** Tiles past a box each way that the patch holds. */
 export const BORDER = 4;
-/** A rock face's span is looked for so many pixels up and down at most, as the face is drawn (`face`). */
-export const FACE_REACH = 48;
 /** How far a bridge's tiles are counted either way to say which way it runs: a bridge is at most four tiles wide. */
 const BRIDGE_REACH = 5;
 /** A height step (`MORE.height`) is this many of the land's height units: a bank is drawn where the ground crosses one. */
@@ -27,6 +26,26 @@ export const SITE = { gate: 1, stone: 2 } as const;
 const STONE_EVERY = 12;
 
 const CHUNK_MASK = LAND_CHUNK - 1;
+
+/**
+ * Marks each tile's water within two tiles in `wet` (bit 1 each tile's own): 2 where any of the 25
+ * is wet, 4 where all are, counted five across, then five down.
+ */
+function nearWater(wet: Uint8Array, w: number, h: number): void {
+  const across = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 2; x < w - 2; x++) {
+      let n = 0;
+      for (let dx = -2; dx <= 2; dx++) n += (wet[y * w + x + dx] ?? 0) & 1;
+      across[y * w + x] = n;
+    }
+  for (let y = 2; y < h - 2; y++)
+    for (let x = 2; x < w - 2; x++) {
+      let n = 0;
+      for (let dy = -2; dy <= 2; dy++) n += across[(y + dy) * w + x] ?? 0;
+      wet[y * w + x] = ((wet[y * w + x] ?? 0) & 1) | (n > 0 ? 2 : 0) | (n === 25 ? 4 : 0);
+    }
+}
 
 /** Whether a tile's ground is water as the water's edges see it: water, shallows, and a road that bridges or fords them. */
 const wetGround = (look: number, kind: number): boolean =>
@@ -49,11 +68,8 @@ export class Patch {
   readonly slope: Float64Array;
   /** By cell (between the middles of a tile and the tiles east, south and south-east of it): 1 where it and the three cells east, south and south-east of it lie in one height step, so no bank is near. */
   readonly calm: Uint8Array;
-  /** By tile: 1 where it is wet, 2 where any of the nine round it is, 4 where all of them are. */
+  /** By tile: 1 where it is wet, 2 where any of the 25 within two of it is, 4 where all of them are. */
   readonly wet: Uint8Array;
-  /** By face tile: the pixels at which the run of face tiles it is in begins above it and ends below it. */
-  readonly top: Float64Array;
-  readonly foot: Float64Array;
   /** By bridge tile: 1 where the bridge runs east and west. */
   readonly across: Uint8Array;
   /** By tile: a site's marks on it (`SITE`). */
@@ -74,14 +90,11 @@ export class Patch {
     this.slope = new Float64Array(n);
     this.calm = new Uint8Array(n);
     this.wet = new Uint8Array(n);
-    this.top = new Float64Array(n);
-    this.foot = new Float64Array(n);
     this.across = new Uint8Array(n);
     this.site = new Uint8Array(n);
     this.#read();
     this.#relief();
     this.#waters();
-    this.#faces();
     this.#bridges();
     this.#sites(plan);
     this.squares = plan.towns.filter(
@@ -165,7 +178,7 @@ export class Patch {
     return flat;
   }
 
-  /** Which tiles are wet, and which have water near or all round them. */
+  /** Which tiles are wet, and which have water within two tiles or all round them. */
   #waters(): void {
     const { w, h } = this;
     for (let i = 0; i < w * h; i++) {
@@ -173,34 +186,7 @@ export class Patch {
       this.wet[i] = wetGround(look, kind) ? 1 : 0;
       this.depth[i] = look === G.water || look === G.shallows ? depthOf(kind) : 0;
     }
-    for (let y = 1; y < h - 1; y++)
-      for (let x = 1; x < w - 1; x++) {
-        let any = 0;
-        let all = 1;
-        for (let dy = -1; dy <= 1; dy++)
-          for (let dx = -1; dx <= 1; dx++) {
-            const v = (this.wet[(y + dy) * w + x + dx] ?? 0) & 1;
-            any |= v;
-            all &= v;
-          }
-        this.wet[y * w + x] = ((this.wet[y * w + x] ?? 0) & 1) | (any << 1) | (all << 2);
-      }
-  }
-
-  /** How far each face tile's run of face tiles goes up and down, read past the patch where it must be. */
-  #faces(): void {
-    const reach = Math.ceil(FACE_REACH / 16) + 1;
-    for (let ty = this.ty0; ty < this.ty0 + this.h; ty++)
-      for (let tx = this.tx0; tx < this.tx0 + this.w; tx++) {
-        const i = this.at(tx, ty);
-        if (this.look[i] !== G.face) continue;
-        let up = 0;
-        while (up < reach && this.lookOf(tx, ty - up - 1) === G.face) up++;
-        let down = 0;
-        while (down < reach && this.lookOf(tx, ty + down + 1) === G.face) down++;
-        this.top[i] = up >= reach ? Number.NEGATIVE_INFINITY : (ty - up) * 16;
-        this.foot[i] = down >= reach ? Number.POSITIVE_INFINITY : (ty + down + 1) * 16;
-      }
+    nearWater(this.wet, w, h);
   }
 
   /** Whether a tile is a bridge's: road laid over water. */

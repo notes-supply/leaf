@@ -8,7 +8,8 @@
  * with the plan's parts by `country-serve.ts`, which says how to open it.
  *
  * Keys: the arrows or WASD pan (Shift for the trap's speed), + and - zoom (from the natural zoom to
- * the furthest near one), 1 to 9 jump to the places on the left. A script drives it by
+ * the furthest near one), 1 to 9 and 0 jump to the places on the left, N and P to the next and the
+ * one before. A script drives it by
  * `window.country` (`handles` below), from inside its own frames.
  */
 import { COUNTRY_SEED } from "@sequoia-leaf/country";
@@ -19,7 +20,7 @@ import { must } from "@sequoia-leaf/kit/util.ts";
 import { countryGround } from "../src/art/country/source.ts";
 import { countryPictures, pictureOf } from "../src/art/country/sprites.ts";
 import { type Stand, standingIn } from "../src/art/country/standing.ts";
-import { leafNet, openCountry, PARTS_MS } from "../src/country.ts";
+import { leafNet, openCountry, PARTS_MS, type PartsNet } from "../src/country.ts";
 import { Floor, type Hands, windowSize } from "../src/floor.ts";
 import type { Box, GroundSource } from "../src/ground-source.ts";
 import { lamplight, type Light } from "../src/lamplight.ts";
@@ -82,7 +83,22 @@ function readPlaces(said: unknown): { places: Record<string, Pt>; path: Pt[] } {
   };
 }
 
-const country = must(await openCountry(leafNet(sc)), "the country's waters and base from the server");
+/** Requests for parts not answered yet, and whose answers have not been read: `settled` waits for them too. */
+const asking = { now: 0 };
+const leaf = leafNet(sc);
+const net: PartsNet = {
+  after: (ms, fn) => leaf.after(ms, fn),
+  async get(path) {
+    asking.now++;
+    try {
+      const answer = await leaf.get(path);
+      return new Response(await answer.arrayBuffer(), { status: answer.status, headers: answer.headers });
+    } finally {
+      asking.now--;
+    }
+  },
+};
+const country = must(await openCountry(net), "the country's waters and base from the server");
 const r = country.region;
 const said: unknown = await (await fetch("/places.json")).json();
 const { places, path } = readPlaces(said);
@@ -129,7 +145,9 @@ label.style.cssText =
   "position:fixed;left:8px;top:8px;margin:0;font:12px monospace;color:#fff3cf;text-shadow:0 1px #000";
 document.body.append(label);
 const names = Object.keys(places);
-label.textContent = `${names.map((n, i) => `${i + 1} ${n}`).join("\n")}\nseed ${COUNTRY_SEED}, ${p.webgl ? "WebGL2" : "Canvas 2D"}`;
+/** The place jumped to last. */
+const place = { at: 0 };
+label.textContent = `${names.map((n, i) => `${i < 10 ? (i + 1) % 10 : "N/P"} ${n}`).join("\n")}\nseed ${COUNTRY_SEED}, ${p.webgl ? "WebGL2" : "Canvas 2D"}`;
 
 /** The view's box in the page's pixels for the camera and the screen. */
 function view(): Box {
@@ -205,8 +223,9 @@ function alongPath(pts: readonly { x: number; y: number }[], d: number): { x: nu
   return pts.at(-1) ?? { x: 0, y: 0 };
 }
 
-/** Whether nothing is coming or being painted: the floor's window is whole, no part is being taken in, and none came lately. */
-const calm = (): boolean => floor.waiting === 0 && !country.taking && performance.now() - changed.at > 400;
+/** Whether nothing is coming or being painted: the floor's window is whole, no part is asked for or being taken in, and none came lately. */
+const calm = (): boolean =>
+  floor.waiting === 0 && asking.now === 0 && !country.taking && performance.now() - changed.at > 400;
 
 /** The next frame, for a script that waits for the floor. */
 const nextFrame = (): Promise<void> => new Promise<void>((done) => sc.frame(() => done()));
@@ -257,8 +276,10 @@ sc.frame(frame);
 sc.on(window, "keydown", (e) => {
   const k = e.key;
   keys.add(k);
-  const n = Number(k);
+  // 1 to 9 and 0 jump to the first ten places, N and P go to the next and the one before.
+  const n = k === "0" ? 10 : Number(k);
   if (n >= 1 && n <= names.length) handles.jump(names[n - 1] ?? "");
+  if (k === "n" || k === "p") handles.jump(names[(place.at + (k === "n" ? 1 : names.length - 1)) % names.length] ?? "");
   if (k === "+" || k === "=") handles.zoom(cam.z + 1);
   if (k === "-") handles.zoom(cam.z - 1);
 });
@@ -277,6 +298,7 @@ const handles = {
   jump(name: string): void {
     const at = places[name];
     if (at) handles.look(at.x, at.y);
+    place.at = Math.max(0, names.indexOf(name));
   },
   /** Screen pixels to an art pixel: from the natural zoom (3) to the furthest near one the window allows. */
   zoom(z: number): number {

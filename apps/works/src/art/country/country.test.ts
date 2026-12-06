@@ -17,7 +17,8 @@ import { runAt } from "../../origin.ts";
 import { floorOf, pack, wildFloor } from "../ground.ts";
 import { woods } from "./floors.ts";
 import { G, M, WOOD } from "./looks.ts";
-import { paintAll } from "./paint.ts";
+import { paintAll, patchOf } from "./paint.ts";
+import { Pixels } from "./pixels.ts";
 import { countryGround } from "./source.ts";
 
 const region = testCountry();
@@ -140,20 +141,62 @@ describe("the country's ground", () => {
     expect(other.key(near, () => false)).toBe(nearKey);
   });
 
+  test("a lone tile deep in a wood, drawn as the road round it, is plain road and no ford", () => {
+    // Deep in a wood and a ford are the same bit of a tile's kind byte, each for its own ground.
+    const at = GROUNDS.road;
+    const row = (lone: boolean): Uint32Array => {
+      const patch = patchOf(region, at.x, at.y, 128, 96);
+      const plain = (i: number): boolean =>
+        patch.look[i] === G.road && ((patch.kind[i] ?? 0) & (M.bridge | M.ford)) === 0;
+      const i = patch.look.findIndex(
+        (_, k) =>
+          k % patch.w > 1 &&
+          k % patch.w < patch.w - 2 &&
+          plain(k) &&
+          plain(k - 1) &&
+          plain(k + 1) &&
+          plain(k - patch.w) &&
+          plain(k + patch.w),
+      );
+      expect(i).toBeGreaterThan(0);
+      if (lone) [patch.look[i], patch.kind[i]] = [G.trees, M.ford];
+      const out = new Uint32Array(8);
+      const [tx, ty] = [patch.tx0 + (i % patch.w), patch.ty0 + Math.floor(i / patch.w)];
+      new Pixels(patch).row(out, 0, tx * 16 + 4, ty * 16 + 8, 8);
+      return out;
+    };
+    expect([...row(true)]).toEqual([...row(false)]);
+  });
+
+  test("a wood's floor is painted by its own kind of wood", () => {
+    // The tile's kind byte reaches its floor: with every tree tile's kind of wood made another, the wood paints otherwise.
+    const at = GROUNDS.trees;
+    const rows = (other: boolean): number[] => {
+      const patch = patchOf(region, at.x, at.y, 128, 96);
+      if (other) patch.look.forEach((g, i) => g === G.trees && (patch.kind[i] = (patch.kind[i] ?? 0) ^ 1));
+      const out = new Uint32Array(128 * 4);
+      const pixels = new Pixels(patch);
+      for (let r = 0; r < 4; r++) pixels.row(out, r * 128, at.x, at.y + 40 + r, 128);
+      return [...out];
+    };
+    expect(rows(true)).not.toEqual(rows(false));
+  });
+
   test("where nothing lights or shades it, the floor deep in a broadleaf wood is the yard's wild floor, pixel for pixel, so the two meet without a line", () => {
     const differ: { x: number; y: number }[] = [];
     for (let y = 0; y < 200; y++)
       for (let x = 0; x < 300; x++) {
         const at = { x: 523_000 + x * 3, y: 531_000 + y * 2 };
-        if (woods(at.x, at.y, WOOD.broad | M.deep, 0) !== pack(wildFloor(at.x, at.y))) differ.push(at);
+        if (woods(at.x, at.y, WOOD.broad, 1, 0) !== pack(wildFloor(at.x, at.y))) differ.push(at);
       }
     expect(differ).toEqual([]);
   });
 
   test("a chunk of every ground and every join paints within 200 ns a pixel on the build machine", () => {
-    // Measured on the build machine (Bun 1.4.5, one core, 2026-12-06), ns a pixel, the fastest of 20
-    // rounds: grass 68, trees 61, clay 109, stone 104, water 34, road 95, sand 130, shallows 46, marsh
-    // 68, bare rock 80, rock face 72, bridge 45, ford 49, square 145, lake shore 54, gate 70.
+    // Measured on the build machine (Bun 1.4.5, one core, 2026-12-06, the second pass), ns a pixel in
+    // its time, the fastest of 40 rounds: grass 120, trees 99, clay 179, stone 125, water 64, road 163,
+    // sand 134, shallows 101, marsh 129, bare rock 106, rock face 153, bridge 80, ford 112, square 136,
+    // lake shore 132, gate 124.
     // Each is held by its fastest round, a round painting every place once, and in the build
     // machine's time: the yard's own floor is painted in the same rounds, and it paints a chunk in
     // `YARD` ns a pixel there at rest, so a machine busy with other work (as under `bun run verify`,
