@@ -2031,7 +2031,6 @@
         flex-direction: column;
         gap: calc(var(--u) * 3);
       }
-      /* A suggested site: its name, and beside it why and how far, on as many lines as they need. */
       .choose-foot {
         display: flex;
         flex-direction: column;
@@ -2053,12 +2052,12 @@
       .choose-acts > .choose-take {
         flex: 1;
       }
+      /* A suggested site: its name on a line of its own, under it why and how far, at any width. */
       .choose-row.k-btn {
-        display: grid;
-        grid-template-columns: auto 1fr;
-        align-items: baseline;
-        column-gap: calc(var(--u) * 4);
-        justify-items: start;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: calc(var(--u) * 1);
         width: 100%;
         padding-block: calc(var(--u) * 2);
         white-space: normal;
@@ -2068,7 +2067,6 @@
         font: var(--f-ui);
       }
       .choose-row > .k-s {
-        grid-column: 2;
         font: var(--f-small);
       }
       .choose-land {
