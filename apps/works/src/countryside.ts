@@ -48,8 +48,10 @@ export interface Countryside {
   readonly frame: Box;
   /** A frame: asks for the land a view of the page shows, and takes in a little of what came. */
   step(view: Box): void;
-  /** What stands in the country round a view of the page, not on the yard's plots, far to near. */
+  /** What stands in the country round a view of the page, not on the plots of the yard or the neighbours' laid, far to near. */
   round(view: Box): Round;
+  /** The neighbours' lands held still (`stills/`), each with its corner in the country: what stands of the country on their plots is theirs to draw. */
+  lay(lands: readonly { readonly land: Land; readonly at: { readonly x: number; readonly y: number } }[]): void;
 }
 
 /** The pictures of what stands in the country, drawn the first time a yard on its site asks. */
@@ -93,24 +95,36 @@ export async function openCountryside(land: Land, net: PartsNet): Promise<Countr
   countryFar.now = new CountryFar(region, site, net, homesOn());
   const ground = sitedGround(region.region, land);
   const solid = new CountrySolid(region.region);
-  const kept: { box: Box | null; round: Round } = { box: null, round: { things: [], lights: [] } };
+  const kept: { box: Box | null; round: Round; laid: Parameters<Countryside["lay"]>[0] } = {
+    box: null,
+    round: { things: [], lights: [] },
+    laid: [],
+  };
   region.came((box) => {
     ground.changed(box);
     solid.changed(box);
     kept.box = null;
   });
   const frame = countryFrame();
-  /** Whether a foot (the country's pixels) is on one of the yard's plots. */
+  /** Whether a place of a land (its own pixels) is on one of its plots. */
+  const onPlots = (l: Land, x: number, y: number): boolean => {
+    const [tx, ty] = [Math.floor(x / TILE), Math.floor(y / TILE)];
+    return tx >= 0 && ty >= 0 && tx < l.w && ty < l.h && (l.plot[ty * l.w + tx] ?? NONE) !== NONE;
+  };
+  /** Whether a foot (the country's pixels) is on one of the plots of the yard, or of a neighbour's laid. */
   const onYard = (x: number, y: number): boolean => {
     const at = fromCountry(x, y);
-    const [tx, ty] = [Math.floor(at.x / TILE), Math.floor(at.y / TILE)];
-    return tx >= 0 && ty >= 0 && tx < land.w && ty < land.h && (land.plot[ty * land.w + tx] ?? NONE) !== NONE;
+    return onPlots(land, at.x, at.y) || kept.laid.some((l) => onPlots(l.land, x - l.at.x, y - l.at.y));
   };
   opened.now = {
     region,
     ground,
     solid,
     frame,
+    lay(lands) {
+      kept.laid = lands;
+      kept.box = null;
+    },
     step(view) {
       const at = toCountry(view.x, view.y);
       const [tx, ty] = [Math.floor(at.x / TILE), Math.floor(at.y / TILE)];

@@ -295,7 +295,8 @@ function signSpot(
   return first ?? e.at;
 }
 
-let kept: Layout | null = null;
+/** Each yard's layout, kept by the yard (the running yard's, each neighbour's held still) for the revision it was made at. */
+const kept = new WeakMap<Yard, Layout>();
 const waterCache = new WeakMap<Land, { readonly tiles: Int32Array; readonly rows: Int32Array }>();
 
 /** Pre-indexes water tiles by row once per `Land` so `floorLayer` skips dry tiles. */
@@ -383,16 +384,18 @@ function indexTiles(y: Yard) {
 
 /**
  * The layout for the yard as it stands, worked out once for each change the rules count (`y.rev`:
- * a command done, a goal finished) and for each yard taken, and kept by exactly those.
+ * a command done, a goal finished) and for each yard taken, and kept by exactly those: one for each
+ * yard drawn (the running yard's, and each neighbour's held still), let go with the yard.
  */
 export function layout(y: Yard): Layout {
-  if (kept && kept.yard === y && kept.rev === y.rev) return kept;
+  const had = kept.get(y);
+  if (had?.rev === y.rev) return had;
   const { land } = y;
   const owned = land.plots.map((p) => y.plots.includes(p.plot));
   // The gate stands where the path from the depot's door meets the yard's southern fence.
   const gate = gateOf(land, owned);
   const water = waterIndex(land);
-  kept = {
+  const made: Layout = {
     yard: y,
     rev: y.rev,
     ...indexTiles(y),
@@ -404,7 +407,8 @@ export function layout(y: Yard): Layout {
     signs: signs(y, owned),
     owned,
   };
-  return kept;
+  kept.set(y, made);
+  return made;
 }
 
 /** The arrays a drawing of pieces in hand changes. */

@@ -48,7 +48,7 @@ import {
   zoomSteps,
 } from "./camera.ts";
 import { leafNet } from "./country.ts";
-import { countryside, openCountryside } from "./countryside.ts";
+import { openCountryside } from "./countryside.ts";
 import { atTheGate, callers, capstones, handOver, onNews } from "./events.ts";
 import { goOut, outside } from "./figure/out.ts";
 import { arrive } from "./figure/you.ts";
@@ -62,6 +62,7 @@ import { drawYard, lap, spent, wipe } from "./scene.ts";
 import { murmur, yardSfx } from "./sound.ts";
 import { builds, S } from "./state.ts";
 import { aTurn, inSteps } from "./steps.ts";
+import { stepRound } from "./stills/neighbours.ts";
 import { NO_LESSONS, type Nudge, stepLessons } from "./teach.ts";
 import { cancel, keepAim } from "./tools.ts";
 import { initBoard } from "./ui/board.ts";
@@ -235,8 +236,8 @@ function paceDrawing(frame: (now: number, dt: number) => void): void {
     if (stage.on && stage.on.p.scale > 1) stage.on.p.recover();
     restPicture(resting);
     frame(now, dt);
-    // Round a yard on its site, the land the view shows near is asked for (far, the map asks, `map/country.ts`).
-    if (S.view.z >= 1) countryside()?.step({ x: S.cam.x, y: S.cam.y, w: S.view.w, h: S.view.h });
+    // Round a yard on its site, near: the land in view asked for, and the neighbours held still (far, the map asks, `map/country.ts`).
+    if (S.view.z >= 1) stepRound(now);
   }).wake();
 }
 

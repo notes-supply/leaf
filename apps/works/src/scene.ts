@@ -65,13 +65,15 @@ import { lamplight, type Light, SPARK } from "./lamplight.ts";
 import { eachLamp } from "./lamps.ts";
 import { armsAt, asIf, isOpenAt, type Layout, layout, pylonTop, rowEnd, rowStart } from "./layout.ts";
 import { boxCorners, corners, dashes, pixelRing } from "./marks.ts";
+import { origin } from "./origin.ts";
 import { eachPerson } from "./people.ts";
 import { picture, resizeSurface, stage } from "./picture.ts";
 import { marking, pinMark } from "./pinned.ts";
 import { resolution } from "./resolution.ts";
 import { builds, draws, eyeX, eyeY, type Group, handGrade, type Mark, S, standsOn, tileNudge } from "./state.ts";
+import { type StillDrawn, stillsShown } from "./stills/drawn.ts";
 import { beltDir, cameFrom, dirAt, hooded } from "./tiles.ts";
-import { eachTrunk } from "./trees.ts";
+import { eachTrunk, treeShows } from "./trees.ts";
 import { Wires } from "./wires.ts";
 
 /** What the frame needs to know about the moment: how far into the next tick it is, and how the yard is going. */
@@ -369,7 +371,8 @@ function wear(art: Art, page: KindPage, k: number, c: number, head: number): voi
   const { i, x, top, cx, z, a, real } = onTile;
   const pip = LINED[k] === 1 ? undefined : art.m.pips[onTile.grade - 2];
   if (pip) put(pip, x, top, z + 0.55, a);
-  if (page.pointer) pointersOn(art, onTile, k, page.pointer === "holding", onTile.ghost > 0 || S.picked === i);
+  const picked = onTile.ghost > 0 || (stillNow.of === null && S.picked === i);
+  if (page.pointer) pointersOn(art, onTile, k, page.pointer === "holding", picked);
   if (!real) return;
   // Trouble that has lasted says so over the machine's head: but over one that shows where power does not reach in its own way.
   if (troubled(i) && !(page.sleeps && !onTile.powered)) {
@@ -572,13 +575,15 @@ export function drawYard(art: Art, now: Moment): void {
       ty1: Math.min(land.h - 1, Math.ceil((cy + H) / TILE) + 2),
       steps: marchAt(w.tick + now.lead),
     };
-    floorLayer(f, hands);
+    const others = stillFrames(f);
+    floorLayer(f, hands, others);
     lap("floor");
     flatLayer(f);
+    for (const o of others) asStill(o, flatLayer);
     lap("belts");
-    standingLayer(f);
+    standingLayer(f, others);
     lap("standing");
-    lampLayer(f);
+    lampLayer(f, others);
     lap("dusk");
     overYard(g, w, cx, cy, W, H, S.t, S.borders);
     marksLayer(f);
@@ -606,7 +611,7 @@ export function drawYard(art: Art, now: Moment): void {
 }
 
 /** The floor: the forest's everywhere, the yard's own over it where the land is the yard's, the stream's glints and the rings things land with. */
-function floorLayer(f: Frame, hands: Hands): void {
+function floorLayer(f: Frame, hands: Hands, others: readonly Still[]): void {
   const { g, W, H, cx, cy, tx0, ty0, tx1, ty1, view } = f;
   const { land } = f.w;
   f.floor.lay(view, hands);
@@ -620,8 +625,9 @@ function floorLayer(f: Frame, hands: Hands): void {
   }
   g.disc();
 
-  // The trees' shade, and the smog: on the ground, under every belt, piece and redwood.
+  // The trees' shade, and the smog: on the ground, under every belt, piece and redwood; a still's too.
   onGround(g, f.art, f.w, cx, cy, W, H, S.t);
+  for (const o of others) onGround(g, o.f.art, o.f.w, o.f.cx, o.f.cy, W, H, o.d.t);
   glintsIn(g, land, f.L.waterTiles, f.L.waterRows, tx0, ty0, tx1, ty1, cx, cy, S.t);
 
   for (const r of rings) {
@@ -715,9 +721,16 @@ function flatLayer(f: Frame): void {
 }
 
 /** Everything that stands up, far to near; then what hops into the depot, the lines between pylons and the bits that fly. */
-function standingLayer(f: Frame): void {
-  const { art, now, g, W, H, cx, cy, w, L, tx0, ty0, tx1, ty1 } = f;
+/**
+ * Lists what stands on a yard's land, far to near among everything else: its pieces, its depot with
+ * what it wears, the redwoods (`trunks`), its fences, gate and signs, and undergrowth over the land it
+ * does not own (falling away where the running yard has just bought a plot). Depths are the page's:
+ * a still's are its own land's moved by where it lies (`lz`, none for the running yard).
+ */
+function listYard(f: Frame, trunks: () => void): void {
+  const { art, now, W, H, cx, cy, w, L, tx0, ty0, tx1, ty1 } = f;
   const { land } = w;
+  const lz = camY - cy;
   for (let n = rowStart(L.standRows, ty0), end = rowEnd(L.standRows, ty1); n < end; n++) {
     const i = L.standTiles[n] ?? 0;
     const tx = i % land.w;
@@ -730,7 +743,7 @@ function standingLayer(f: Frame): void {
 
   // The depot, with whatever it wears.
   const { dx, dfoot } = depotAt(f);
-  const dz = dfoot + cy - 1;
+  const dz = dfoot + cy - 1 + lz;
   const era = depotOf(art.m, w);
   const ds = era.depot;
   const dl = dx - ds.ax;
@@ -751,7 +764,7 @@ function standingLayer(f: Frame): void {
     // What it wears as it is now: its flywheel while it gives more than at first, its mast light on the beat.
     for (const [pic, x, z] of depotWears(era, w, S.t)) put(pic, dl + x, dt + z, dz + 0.1);
   }
-  eachTrunk(art, cx, cy, W, H, stand);
+  trunks();
   for (let n = 0; n + 2 < L.fences.length; n += 3) {
     const fx = L.fences[n] ?? 0;
     const fy = L.fences[n + 1] ?? 0;
@@ -759,17 +772,17 @@ function standingLayer(f: Frame): void {
     const x = fx - cx;
     const y = fy - cy;
     if (x < -20 || x > W + 4 || y < -20 || y > H + 12) continue;
-    stand(across ? art.m.fenceAcross : art.m.fenceDown, x, y, fy + (across ? 0.5 : TILE - 0.5));
+    stand(across ? art.m.fenceAcross : art.m.fenceDown, x, y, fy + (across ? 0.5 : TILE - 0.5) + lz);
   }
-  stand(art.m.gate, L.gate.x - cx, L.gate.y - cy + 1, L.gate.y + 1);
+  stand(art.m.gate, L.gate.x - cx, L.gate.y - cy + 1, L.gate.y + 1 + lz);
   // A sign is drawn at the foot of its tile, in front of any undergrowth on the same tile.
-  for (const sign of L.signs) stand(art.sign(sign.price), sign.x - cx, sign.y - cy, sign.y + 2);
+  for (const sign of L.signs) stand(art.sign(sign.price), sign.x - cx, sign.y - cy, sign.y + 2 + lz);
 
   // Undergrowth over land that is not the yard's, falling away where a plot has just been bought.
   for (let n = 0; n < land.plots.length; n++) {
     const plot = land.plots[n];
     if (!plot) continue;
-    const clearing = S.clearing.get(plot.plot);
+    const clearing = stillNow.of === null ? S.clearing.get(plot.plot) : undefined;
     if (L.owned[n] && !clearing) continue;
     const px = plot.x * TILE - cx;
     const py = plot.y * TILE - cy;
@@ -780,9 +793,16 @@ function standingLayer(f: Frame): void {
       if (x < -14 || x > W + 14 || y < -2 || y > H + 16) continue;
       if (clearing && Math.hypot(u.x - clearing.x, u.y - clearing.y) < (S.t - clearing.at) * CLEARS.speed) continue;
       const s = art.growth[u.pic];
-      if (s) stand(s, x, y, u.y);
+      if (s) stand(s, x, y, u.y + lz);
     }
   }
+}
+
+function standingLayer(f: Frame, others: readonly Still[]): void {
+  const { art, now, g, W, H, cx, cy, w, L } = f;
+  const { land } = w;
+  listYard(f, () => eachTrunk(art, cx, cy, W, H, stand));
+  for (const o of others) asStill(o, (sf) => listYard(sf, () => stillTrunks(sf)));
 
   // The gnomes, and the member in their own yard.
   eachPerson(art, cx, cy, put);
@@ -849,9 +869,10 @@ function lamps(f: Frame): void {
 }
 
 /** Dusk over everything, on a layer of its own with every lamp and fire cut out of it; their warm glow; then the bits that glow. */
-function lampLayer(f: Frame): void {
+function lampLayer(f: Frame, others: readonly Still[]): void {
   const { g, W, H, cx, cy } = f;
   lamps(f);
+  for (const o of others) asStill(o, lamps);
   lamplight(g, f.dusk, W, H, lights, lit, S.t, corner.x);
   for (const b of bits) {
     if (!b.glow) continue;
@@ -971,6 +992,75 @@ function marksLayer(f: Frame): void {
 
 /** How far across its tile a thing on the piece there moves in a tick, as the frame shows it between ticks: its grade's pace. */
 const alongAt = (y: Yard, i: number): number => ALONG[y.grade[i] ?? 0] ?? 0;
+
+// ---------- neighbours' yards held still ----------
+
+/** A neighbour's yard held still, framed as the running yard is (`stills/drawn.ts`): its frame and how it is drawn. */
+interface Still {
+  readonly f: Frame;
+  readonly d: StillDrawn;
+}
+/** The still being drawn, if any: what is the running yard's alone (the pinned tile, a plot being cleared) is not looked at for it. */
+const stillNow: { of: Still | null } = { of: null };
+/** What the screen remembers of each still's pieces, by its yard; and its art, the running yard's with its land's own. */
+const stillMem = new WeakMap<Yard, Memory>();
+const stillArt = new WeakMap<StillDrawn, Art>();
+/** A still's moment: none of the next tick, at its plain pace. */
+const STILL_MOMENT: Moment = { lead: 0, pace: 1 };
+
+/** A frame for each still in or near the view, its land's corner where it lies in the page: drawn by the same layers as the running yard. */
+function stillFrames(f: Frame): Still[] {
+  const out: Still[] = [];
+  const o = origin();
+  for (const d of stillsShown()) {
+    if (d.art === null) continue;
+    const { land } = d.yard;
+    const [cx, cy] = [f.cx - (d.at.x - o.x), f.cy - (d.at.y - o.y)];
+    if (cx + f.W < -3 * TILE || cy + f.H < -3 * TILE || cx > (land.w + 3) * TILE || cy > (land.h + 6) * TILE) continue;
+    const art = stillArt.get(d) ?? { ...f.art, ...d.art };
+    stillArt.set(d, art);
+    const view = { x: cx, y: cy, w: f.W, h: f.H };
+    const [tx0, ty0] = [Math.max(0, Math.floor(cx / TILE) - 2), Math.max(0, Math.floor(cy / TILE) - 2)];
+    const tx1 = Math.min(land.w - 1, Math.ceil((cx + f.W) / TILE) + 2);
+    const ty1 = Math.min(land.h - 1, Math.ceil((cy + f.H) / TILE) + 2);
+    const steps = marchAt(d.yard.tick);
+    out.push({
+      d,
+      f: { ...f, art, now: STILL_MOMENT, view, cx, cy, w: d.yard, L: layout(d.yard), tx0, ty0, tx1, ty1, steps },
+    });
+  }
+  return out;
+}
+
+/**
+ * Draws a still (`draw`, a layer of its frame) with its own memory, and at the moment it was taken:
+ * nothing of it moves, and nothing of the running yard is looked at for it.
+ */
+function asStill(o: Still, draw: (f: Frame) => void): void {
+  const [was, t] = [mem, S.t];
+  const own = stillMem.get(o.d.yard) ?? memory(o.d.yard.kind.length);
+  stillMem.set(o.d.yard, own);
+  mem = own;
+  S.t = o.d.t;
+  stillNow.of = o;
+  try {
+    draw(o.f);
+  } finally {
+    mem = was;
+    S.t = t;
+    stillNow.of = null;
+  }
+}
+
+/** A still's redwoods, those standing as it was kept, at the page's depths. */
+function stillTrunks(f: Frame): void {
+  const lz = camY - f.cy;
+  for (const tr of f.art.trunks) {
+    const [x, y] = [tr.x - f.cx, tr.y - f.cy];
+    if (x >= -40 && x <= f.W + 40 && y >= -4 && y <= f.H + 80 && treeShows(tr.tree, f.w) > 0)
+      stand(tr.s, x, y, tr.y + lz);
+  }
+}
 
 /** The tops of the pylons and the depot's bracket, for anything that wants to know where the lines run. */
 export { pylonTop };

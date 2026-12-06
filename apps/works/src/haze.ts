@@ -340,7 +340,7 @@ function rim(g: HazeSurface, s: Shape, cx: number, cy: number, a: number): void 
 
 /** What lies over the ground of the view before anything flat: the trees' shade (`trees.ts`), and the ground smog tint. */
 export function onGround(g: Painter, art: Art, y: Yard, cx: number, cy: number, W: number, H: number, t: number): void {
-  drawShades(g, art, cx, cy, W, H);
+  drawShades(g, art, y, cx, cy, W, H);
   haze(g, y, cx, cy, W, H, t);
 }
 
