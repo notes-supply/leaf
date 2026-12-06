@@ -18,6 +18,7 @@ import { Clock, Context, Effect, Layer, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
 import { LandRecords } from "../play/lands.ts";
+import type { SiteBox } from "./site-work.ts";
 import { type Asked, CountrySites, type Sites } from "./sites.ts";
 
 /**
@@ -110,7 +111,7 @@ export const townSites = (sites: Sites, town: number) =>
     ? sites.homes(town)
     : outpostTown(town)
       ? sites.outposts(town)
-      : Effect.succeed<Asked<readonly { readonly site: number }[]>>({ is: "kept", value: [] });
+      : Effect.succeed<Asked<readonly SiteBox[]>>({ is: "kept", value: [] });
 
 /** Makes the natural land of a town's every site not made yet (`made`), a site at a time, under the town's rule. */
 function makeTown(

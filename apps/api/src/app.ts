@@ -14,6 +14,7 @@ import { Homes } from "./country/homes.ts";
 import { NaturalLands } from "./country/natural.ts";
 import { countryPlanOf } from "./country/plan.ts";
 import { PlanRoute } from "./country/route.ts";
+import { SiteMapRoute } from "./country/sitemap-route.ts";
 import { countrySitesOf } from "./country/sites.ts";
 import { Stills } from "./country/stills.ts";
 import { Database } from "./db.ts";
@@ -58,7 +59,7 @@ import { Tallies } from "./tally/store.ts";
  */
 export const Routes = Layer.mergeAll(
   // Each answered request is counted, and 5xx and slow ones logged; the live connection counts its own.
-  Layer.mergeAll(ApiRoutes, Pages, PlanRoute, LandRoute, NotFound, SignInRoutes, ActivityRoutes).pipe(
+  Layer.mergeAll(ApiRoutes, Pages, PlanRoute, SiteMapRoute, LandRoute, NotFound, SignInRoutes, ActivityRoutes).pipe(
     Layer.provide(Observed.layer),
   ),
   LiveRoute,
