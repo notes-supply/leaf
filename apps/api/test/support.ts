@@ -23,6 +23,7 @@ import { TestClock as EffectTestClock } from "effect/testing";
 import { routerConfig, Routes, serveLeaf, Stores } from "../src/app.ts";
 import { AppConfig, type Settings, settings } from "../src/config.ts";
 import { Homes } from "../src/country/homes.ts";
+import { NaturalLands } from "../src/country/natural.ts";
 import { countryPlanOf, type Keeping } from "../src/country/plan.ts";
 import { countrySitesOf, threadSites } from "../src/country/sites.ts";
 import { Stills } from "../src/country/stills.ts";
@@ -310,6 +311,7 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
       Sittings.layer.pipe(Layer.provideMerge(CallMembers.layer)),
       Homes.layer.pipe(Layer.provide(CountryRoom.layer), Layer.provide(playing)),
       Stills.layer,
+      NaturalLands.layer,
     ).pipe(Layer.provideMerge(between.pipe(Layer.provideMerge(stores)))),
     live,
   ).pipe(

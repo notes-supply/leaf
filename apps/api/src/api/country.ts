@@ -129,6 +129,20 @@ export const TakeBody = Schema.Struct({ site: Schema.Number });
 export const HomeTaken = Schema.Struct({ site: Schema.Number, town: Schema.Int, land: Schema.String, rev: Schema.Int });
 
 /** The claims of a town, each with its owner's name (null while Leaf knows none), kept by a browser for a few seconds. */
+/**
+ * Each home site of a town and the land record that is its land (`GET /land/<id>`): a taken site's,
+ * with its yard's stamp; a free site's natural land (`country/natural.ts`), or null until it is made.
+ */
+export const TownLands = HttpApiSchema.WithHeaders(
+  Schema.Struct({
+    town: Schema.Int,
+    sites: Schema.Array(
+      Schema.Struct({ site: Schema.Number, land: Schema.NullOr(Schema.String), taken: Schema.Boolean }),
+    ),
+  }),
+  { "cache-control": Schema.String },
+);
+
 export const TownClaims = HttpApiSchema.WithHeaders(
   Schema.Struct({
     town: Schema.Int,

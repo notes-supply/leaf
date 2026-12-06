@@ -103,6 +103,7 @@ describe("HTTP", () => {
       "/v1/game/country/stills/{site}",
       "/v1/game/country/towns/{town}/claims",
       "/v1/game/country/towns/{town}/homes",
+      "/v1/game/country/towns/{town}/lands",
       "/v1/game/country/towns/{town}/outposts",
       "/v1/game/guild/events",
       "/v1/game/guild/events/stream",

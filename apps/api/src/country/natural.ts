@@ -1,0 +1,113 @@
+/**
+ * Every home site's natural land (`docs/COUNTRY.md` 8): the land its rule makes for it with no yard on
+ * it (`siteLand` under the home rule, nothing reached), as a land record (`works_lands`, read at
+ * `GET /land/<id>`), so a page draws a free site as the land it is, never the country's plan under it,
+ * and never makes it itself.
+ *
+ * Made once per plan and rule (`MARK`), in the background from the first time a town's lands are asked
+ * of with the country open: each open town's sites asked of the sites' thread, each site's land made
+ * there (about 0.2 s; 90 s for the capital's 425) and kept, and which record is whose kept in
+ * `country_natural_lands`, so a start of Leaf makes only what it has not made. Nothing is made while
+ * the country is shut.
+ */
+import { COUNTRY_SEED, HOME_VERSION, OPEN_TOWNS } from "@sequoia-leaf/country";
+import { codeMark } from "@sequoia-leaf/land/cache";
+import { Clock, Context, Effect, Layer, Schema } from "effect";
+import { SqlClient, SqlSchema } from "effect/sql";
+
+import { LandRecords } from "../play/lands.ts";
+import { type Asked, CountrySites, type Sites } from "./sites.ts";
+
+/** The plan and the rule natural lands are made under: rows made under another are made again. */
+const MARK = `${COUNTRY_SEED}:${HOME_VERSION}:${codeMark()}`;
+
+const Row = Schema.Struct({ site: Schema.Number, town: Schema.Int, landId: Schema.String });
+
+export class NaturalLands extends Context.Service<
+  NaturalLands,
+  {
+    /** A town's home sites' natural lands made so far, each one's record id by its site; the first asking begins the making. */
+    readonly of: (town: number) => Effect.Effect<ReadonlyMap<number, string>>;
+  }
+>()("leaf/NaturalLands") {
+  static readonly layer = Layer.effect(
+    NaturalLands,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const lands = yield* LandRecords;
+      const sites = yield* CountrySites;
+      const scope = yield* Effect.scope;
+      const kept = SqlSchema.findAll({
+        Request: Schema.String,
+        Result: Row,
+        execute: (mark) => sql`SELECT site, town, land_id AS "landId" FROM country_natural_lands WHERE mark = ${mark}`,
+      });
+      const made = new Map<number, Map<number, string>>();
+      const note = (town: number, site: number, id: string): void => {
+        const of = made.get(town) ?? new Map<number, string>();
+        of.set(site, id);
+        made.set(town, of);
+      };
+      for (const row of yield* kept(MARK).pipe(Effect.orDie)) note(row.town, row.site, row.landId);
+      /** Keeps a site's natural land: its record, and which record it is. */
+      const keep = (town: number, site: number, text: string) =>
+        Effect.gen(function* () {
+          const id = yield* lands.keep(text, yield* Clock.currentTimeMillis);
+          yield* sql`
+            INSERT INTO country_natural_lands (site, mark, town, land_id) VALUES (${site}, ${MARK}, ${town}, ${id})
+            ON CONFLICT (site, mark) DO NOTHING
+          `.pipe(Effect.orDie);
+          note(town, site, id);
+        });
+      // The making, begun once at the first asking; begun again at the next only if it failed.
+      const making = { begun: false };
+      const begin =
+        sites === null
+          ? Effect.void
+          : Effect.suspend(() => {
+              if (making.begun) return Effect.void;
+              making.begun = true;
+              const all = makeAll(sites, (town) => made.get(town), keep).pipe(
+                Effect.onError(() => Effect.sync(() => (making.begun = false))),
+              );
+              return Effect.asVoid(Effect.forkIn(all, scope));
+            });
+      return NaturalLands.of({ of: (town) => Effect.as(begin, made.get(town) ?? new Map<number, string>()) });
+    }),
+  );
+}
+
+/** Asks until the sites' thread has it, waiting as long as it says between askings. */
+const whenKept = <A>(ask: Effect.Effect<Asked<A>>): Effect.Effect<A> =>
+  Effect.gen(function* () {
+    for (;;) {
+      const answer = yield* ask;
+      if (answer.is === "kept") return answer.value;
+      yield* Effect.sleep(`${Math.max(1, answer.seconds)} seconds`);
+    }
+  });
+
+/** A site's land once the parts it needs are kept, asked again as often as the thread says. */
+const whenMade = <A extends object>(ask: Effect.Effect<A | { readonly coming: number }>): Effect.Effect<A> =>
+  whenKept(
+    Effect.map(ask, (got): Asked<A> =>
+      "coming" in got ? { is: "coming", seconds: got.coming } : { is: "kept", value: got },
+    ),
+  );
+
+/** Makes the natural land of every open town's home site not made yet, a site at a time. */
+function makeAll(
+  sites: Sites,
+  madeOf: (town: number) => ReadonlyMap<number, string> | undefined,
+  keep: (town: number, site: number, text: string) => Effect.Effect<void>,
+) {
+  return Effect.gen(function* () {
+    for (const town of OPEN_TOWNS) {
+      for (const box of yield* whenKept(sites.homes(town))) {
+        if (madeOf(town)?.has(box.site) === true) continue;
+        const land = yield* whenMade(sites.land(box.site, []));
+        if ("text" in land) yield* keep(town, box.site, land.text);
+      }
+    }
+  });
+}
