@@ -16,6 +16,7 @@ import { layout } from "../src/layout.ts";
 import { fromCountry, toCountry } from "../src/origin.ts";
 import { S, toPage } from "../src/state.ts";
 import { freesShown, stillsShown } from "../src/stills/drawn.ts";
+import { freeSites } from "../src/stills/free.ts";
 import { running } from "../src/stills/run.ts";
 
 /** The view's scale, where you are and how you go; null on a yard alone. */
@@ -151,6 +152,14 @@ export const outHandles = {
       .map((p) => ({ n: p.n, x: p.x, y: p.y, w: p.w, h: p.h, far: Math.hypot(p.x + p.w / 2 - tx, p.y + p.h / 2 - ty) }))
       .toSorted((a, b) => a.far - b.far);
   },
+  /** The free sites within `r` tiles of where you stand, nearest first, as the near view wants them (`freeSites`): each one's id and town. */
+  freeNear: (r: number) => {
+    const o = out();
+    if (o === null) return [];
+    const c = toCountry(o.place.x, o.place.y);
+    const box = { x: Math.floor(c.x / 16), y: Math.floor(c.y / 16), w: 1, h: 1 };
+    return freeSites(o.region, new Set(o.claims().map((k) => k.site)), box, r).map((p) => ({ n: p.n, town: p.town }));
+  },
   /** The free sites' lands drawn round you (`stills/free.ts`): each one's corner on the page, its size in tiles, and what its land holds, in bytes. */
   frees: () =>
     freesShown().map((d) => ({
@@ -159,7 +168,7 @@ export const outHandles = {
       h: d.land.h,
       bytes: Object.values(d.land).reduce((n: number, v) => n + (ArrayBuffer.isView(v) ? v.byteLength : 0), 0),
       trunks: d.art.trunks.length,
-      under: d.art.under.reduce((n, u) => n + u.length, 0),
+      under: d.art.under.reduce((n, u) => n + u.x.length, 0),
     })),
   /** How many neighbours' yards run at once (`stills/run.ts`): set, and said. */
   runMost: (n?: number): number => {
@@ -177,7 +186,7 @@ export const outHandles = {
         w: d.yard.land.w,
         h: d.yard.land.h,
         trunks: d.art?.trunks.length ?? null,
-        under: d.art?.under.reduce((n, u) => n + u.length, 0) ?? null,
+        under: d.art?.under.reduce((n, u) => n + u.x.length, 0) ?? null,
         pieces: d.yard.kind.filter((k) => k !== NONE).length,
         // Whether it runs on the page (`stills/run.ts`), and at which tick of its own.
         runs: d.runs,

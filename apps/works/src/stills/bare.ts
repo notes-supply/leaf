@@ -55,26 +55,24 @@ export function standUnder(
     const px = plot.x * TILE - cx;
     const py = plot.y * TILE - cy;
     if (px > W + 20 || py > H + 20 || px + plot.w * TILE < -20 || py + plot.h * TILE < -20) continue;
-    standGrowth(art, art.under[n] ?? [], c, v, stand);
+    const under = art.under[n];
+    if (under) standGrowth(art, under, c, v, stand);
   }
 }
 
 /** One plot's undergrowth in view, but where a clearing (`c`) has opened out over it. */
-function standGrowth(
-  art: Pick<Art, "growth">,
-  under: readonly Under[],
-  c: Clearing | undefined,
-  v: Seen,
-  stand: Stand,
-): void {
+function standGrowth(art: Pick<Art, "growth">, under: Under, c: Clearing | undefined, v: Seen, stand: Stand): void {
   const { cx, cy, W, H, lz, t } = v;
-  for (const u of under) {
-    const x = u.x - cx;
-    const y = u.y - cy;
+  for (let k = 0; k < under.x.length; k++) {
+    // Two numbers, not a pair: this runs for every piece in view, every frame.
+    const ux = under.x[k] ?? 0;
+    const uy = under.y[k] ?? 0;
+    const x = ux - cx;
+    const y = uy - cy;
     if (x < -14 || x > W + 14 || y < -2 || y > H + 16) continue;
-    if (c && Math.hypot(u.x - c.x, u.y - c.y) < (t - c.at) * CLEARS.speed) continue;
-    const s = art.growth[u.pic];
-    if (s) stand(s, x, y, u.y + lz);
+    if (c && Math.hypot(ux - c.x, uy - c.y) < (t - c.at) * CLEARS.speed) continue;
+    const s = art.growth[under.pic[k] ?? 0];
+    if (s) stand(s, x, y, uy + lz);
   }
 }
 

@@ -304,6 +304,15 @@ plan (`openCountry`). Any other yard opens alone. Open:
   yard is (`siteSolids`, `figure/gate.ts`): its pieces and water to you, its fence and all its inside to
   the trap. Whose site you are on is told by the site's outline (`siteAt`), as boxes lie over each
   other. Walking into one is a still for now: the yard you stand in running is to come.
+- **Free sites' lands** (`stills/free.ts`, `stills/bare.ts`). Every home or outpost site nobody holds
+  within 96 tiles of the view, the nearest 12, is laid with its natural land (`docs/COUNTRY.md` 6):
+  its town's list asked once a minute at most (`GET /v1/game/country/towns/<town>/lands`), its record
+  read as every record is (`lands.ts`, `takeLand`, given back as it is let go). A free site holds its
+  land alone, never a yard: its ground laid over the country's, its undergrowth and redwoods drawn in
+  depth with everything else, its stream's glints, and the plot a new yard would own there
+  (`ownedFirst`) left a clearing; no depot, gate, fence or lamps. It is walked as wild land (`Beside`
+  in `figure/gate.ts`): water and redwoods solid, no fence or inside for the trap. It never runs.
+  Undergrowth is one function for every yard and free land (`standUnder`), packed per plot.
 - **Neighbours' yards run** (`stills/run.ts`). Those in the view or within a screen of it, the
   nearest four (`RUN_MOST`), are run on the page from where their still stands by the rules' own tick
   (`stepTo`), one tick a tick, within 1 ms of each frame (`RUN_MS`), purely to be looked at: their
