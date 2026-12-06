@@ -112,6 +112,17 @@ const closed = (connection: Connection) =>
   TestClock.withLive(Effect.timeout(Deferred.await(connection.closed), "2 seconds"));
 /** A moment of real time, for Leaf to take in what the stand-in sent before the clock moves. */
 const settle = TestClock.withLive(Effect.sleep("30 millis"));
+/**
+ * Waits until Leaf has logged `name` `count` times, and then a moment more: it has taken in how a
+ * connection ended before the clock moves. How long that takes is the machine's to say, so it is
+ * waited for, not given a moment: looked at every millisecond of real time, for at most 10 s.
+ */
+const loggedAs = (logged: () => readonly Logged[], name: string, count = 1) =>
+  TestClock.withLive(
+    Effect.gen(function* () {
+      while (logged().filter((line) => line.message === name).length < count) yield* Effect.sleep("1 millis");
+    }).pipe(Effect.timeout("10 seconds")),
+  ).pipe(Effect.andThen(settle));
 /** How many things wait in a queue after a moment of real time: none, if nothing came. */
 const waiting = <A>(queue: Queue.Queue<A>) => Effect.andThen(settle, Queue.size(queue));
 /** Leaf's next connection, once it has opened and Leaf has said its first word on it. */
@@ -213,7 +224,7 @@ describe("the bot's presence on Discord's gateway", () => {
         yield* next(connection.said);
         yield* TestClock.adjust(INTERVAL);
         const code = yield* closed(connection);
-        yield* settle;
+        yield* loggedAs(logged, "discord_gateway_reconnect");
         yield* TestClock.adjust(1000);
         const again = yield* connected(gateway);
         return { code, path: again.connection.path, first: again.first };
@@ -231,7 +242,7 @@ describe("the bot's presence on Discord's gateway", () => {
   });
 
   it("resumes with the session's id and last sequence number when Discord asks it to reconnect (op 7)", async () => {
-    const { run, gateway } = harness();
+    const { run, gateway, logged } = harness();
     const resumed = await run(() =>
       Effect.gen(function* () {
         const { connection } = yield* connected(gateway);
@@ -239,7 +250,7 @@ describe("the bot's presence on Discord's gateway", () => {
         connection.send({ op: 0, t: "GUILD_SOUNDBOARD_SOUNDS_UPDATE", s: 2, d: {} });
         connection.send({ op: 7, d: null });
         const code = yield* closed(connection);
-        yield* settle;
+        yield* loggedAs(logged, "discord_gateway_reconnect");
         yield* TestClock.adjust(1000);
         const again = yield* connected(gateway);
         return { code, path: again.connection.path, first: again.first };
@@ -253,14 +264,14 @@ describe("the bot's presence on Discord's gateway", () => {
   });
 
   it("identifies a new session at the gateway after an invalid session (op 9, false), 1 to 5 s later", async () => {
-    const { run, gateway } = harness();
+    const { run, gateway, logged } = harness();
     const fresh = await run(() =>
       Effect.gen(function* () {
         const { connection } = yield* connected(gateway);
         connection.send(ready(gateway, 4));
         connection.send({ op: 9, d: false });
         yield* closed(connection);
-        yield* settle;
+        yield* loggedAs(logged, "discord_gateway_reconnect");
         // The dice at a half: 3 s for the new session, then the first loss's 1 s.
         yield* TestClock.adjust(3999);
         const early = yield* waiting(gateway.arrivals);
@@ -278,7 +289,7 @@ describe("the bot's presence on Discord's gateway", () => {
       Effect.gen(function* () {
         const { connection } = yield* connected(gateway);
         connection.close(4004, "Authentication failed.");
-        yield* settle;
+        yield* loggedAs(logged, "discord_gateway_stopped");
         yield* TestClock.adjust("1 day");
         return yield* waiting(gateway.arrivals);
       }),
@@ -314,7 +325,7 @@ describe("the bot's presence on Discord's gateway", () => {
 
   it("waits 1 s, then 2 s, to connect again; after a session that ran two minutes, goes at once and from 1 s again", async () => {
     // A long interval, so the two minutes take one beat.
-    const { run, gateway } = harness({ activity: ACTIVITY }, 100_000);
+    const { run, gateway, logged } = harness({ activity: ACTIVITY }, 100_000);
     const early = await run(() =>
       Effect.gen(function* () {
         const quiet: number[] = [];
@@ -323,7 +334,7 @@ describe("the bot's presence on Discord's gateway", () => {
           Effect.gen(function* () {
             connection.close(4000, "drop");
             yield* closed(connection);
-            yield* settle;
+            yield* loggedAs(logged, "discord_gateway_reconnect", quiet.length + 1);
             yield* TestClock.adjust(wait - 1);
             quiet.push(yield* waiting(gateway.arrivals));
             yield* TestClock.adjust(1);

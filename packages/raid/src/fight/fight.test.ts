@@ -55,6 +55,12 @@ const brawl = (seed: number): FightSetup => ({
   ],
 });
 
+/** How long this thread has run, in milliseconds of its own processor time. */
+const threadRan = (): number => {
+  const { user, system } = process.threadCpuUsage();
+  return (user + system) / 1000;
+};
+
 describe("a fight is decided by the two boards and a seed", () => {
   test("the same seed gives the same fight, event for event", () => {
     const a = recordFight(brawl(11));
@@ -99,12 +105,14 @@ describe("a fight is decided by the two boards and a seed", () => {
   test("it runs thousands of fights a second", () => {
     const setup = brawl(1);
     resolveFight(setup);
-    const started = performance.now();
+    // Counted in the seconds this thread ran, not those the clock went: a busy machine stretches the
+    // clock's, not the work's.
+    const started = threadRan();
     const count = 300;
     for (let i = 0; i < count; i++) resolveFight({ ...setup, seed: i });
-    const perSecond = (count / (performance.now() - started)) * 1000;
-    // Seven a side with abilities, summons and items. It measures about ten thousand here; a shared
-    // test machine has done under a thousand, so the bar only catches a fight gone badly slow.
+    const perSecond = (count / (threadRan() - started)) * 1000;
+    // Seven a side with abilities, summons and items. It measures about ten thousand here, so the
+    // bar only catches a fight gone badly slow.
     expect(perSecond).toBeGreaterThan(150);
   });
 });

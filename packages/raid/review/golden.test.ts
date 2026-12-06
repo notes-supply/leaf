@@ -30,7 +30,8 @@ import {
   type Pins,
   readPins,
   rowName,
-  runLines,
+  runLine,
+  RUNS_A_HABIT,
   Seen,
   SHAPES,
   sittingGoldens,
@@ -49,12 +50,15 @@ import {
  */
 const seen = new Seen();
 const pool = writtenPool();
-const played = new Map<string, Line[]>();
-const runsOf = (habit: Habit): Line[] => {
-  const lines = played.get(habit.name) ?? runLines(habit, seen);
-  played.set(habit.name, lines);
-  return lines;
-};
+const played = new Map<string, Line>();
+/** A habit's runs from `from` up to `to` (all of them by default), each played once in this file, in order. */
+const runsOf = (habit: Habit, from = 0, to = RUNS_A_HABIT): Line[] =>
+  Array.from({ length: to - from }, (_, k) => {
+    const key = `${habit.name} ${from + k}`;
+    const line = played.get(key) ?? runLine(habit, from + k, seen);
+    played.set(key, line);
+    return line;
+  });
 const sittings: Line[] = [];
 const sittingsNow = (): Line[] => {
   if (sittings.length === 0) sittings.push(...sittingGoldens(seen));
@@ -108,16 +112,22 @@ describe("the golden fights at the latest eras", () => {
 });
 
 describe("the golden runs", () => {
-  test.each(HABITS.map((h): [string, Habit] => [h.name, h]))(
-    "100 runs of the %s bot play as written",
-    (name, habit) => {
-      const was = written("runs").filter((l) => l.id.startsWith(`run ${name} `));
-      expect(differences(was, runsOf(habit))).toEqual([]);
-    },
+  // A quarter of a habit's runs to a test: a test's work, not the machine's load, keeps it inside its time.
+  const QUARTER = RUNS_A_HABIT / 4;
+  const quarters = HABITS.flatMap((h) =>
+    [0, 1, 2, 3].map((q): [string, number, number, Habit] => [h.name, q * QUARTER, (q + 1) * QUARTER - 1, h]),
   );
-  test("are of every habit the bot has, and no other", () => {
+  test.each(quarters)("the %s bot's runs %d to %d play as written", (name, first, last, habit) => {
+    const was = written("runs").filter((l) => {
+      const [run, who, n] = l.id.split(" ");
+      return run === "run" && who === name && Number(n) >= first && Number(n) <= last;
+    });
+    expect(differences(was, runsOf(habit, first, last + 1))).toEqual([]);
+  });
+  test("are of every habit the bot has, and no other, a hundred runs each", () => {
     const names = new Set(written("runs").map((l) => l.id.split(" ")[1]));
     expect([...names]).toEqual(HABITS.map((h) => h.name));
+    expect(written("runs")).toHaveLength(HABITS.length * RUNS_A_HABIT);
   });
 });
 
