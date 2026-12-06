@@ -41,6 +41,7 @@ page (`apps/works`) holds a copy and draws it; the town reads its standing's wor
 | things that do not keep (tier 8): the beat, the charger, the launch pad      | `src/beat.ts`, `src/launch.ts`, `src/kinds/charger.ts`, `src/kinds/launchpad.ts` |
 | tier 9, the furnace: coal, the air works, the blast furnace and its slag     | `src/content/tier9.ts`, `src/kinds/airworks.ts`, `src/kinds/furnace.ts`          |
 | tier 9's scrap smelter: salvage into metal only, a second mix of salvage     | `src/content/smelting.ts`, `src/kinds/smelter.ts`, `src/content/mixes.ts`        |
+| tier 10, the long road: steel hulls, researched rockets, endless research    | `src/content/tier10.ts`, `src/content/tracks.ts`, `src/tracks.ts`                |
 | the yard's launches and levels: kept, read back and checked                  | `src/launches.ts`                                                                |
 | smog: made, split across plots, counted, slowing; how a card says it         | `src/smog.ts`, `src/smogsplit.ts`, `src/smogwords.ts`; numbers `content/smog.ts` |
 
@@ -313,8 +314,9 @@ not unlocked is refused with the grade and kind.
 goals, the nodes first. Each wants a tally (things delivered, or folios studied), may need other goals
 done first, and unlocks an `Unlocks`: kinds, grades, recipes, a step of the land, tools, blueprints and
 their size, cart stops, a crate's size, a pylon's reach, the depot's power, a tunnel's span, what each
-plot's ground clears of smog, the hours the yard runs unwatched, the board and its hooks, and whether
-the page may hand orders over by itself. Where two give a number the larger holds. A recipe
+plot's ground clears of smog, the hours the yard runs unwatched, the board and its hooks, whether
+the page may hand orders over by itself, the rockets a launch pad may be set to, and whether launches
+may be spent on endless research. Where two give a number the larger holds. A recipe
 nothing unlocks is known from the start; a new yard has `START`.
 
 - **Tiers.** Tier 0 is open from the start; each next tier opens once every lesson and commission of
@@ -346,7 +348,8 @@ nothing unlocks is known from the start; a new yard has `START`.
 One function says it: `locked(open, lock)`, in `tables.ts`, gives why a yard may not yet do
 something, or nothing. It is asked of a kind of piece at a grade, a recipe (its own unlock and its
 machine's), a tool (an area is raised with Select as well as Upgrading an area), how many cart stops
-may stand, and a blueprint (its place, how many pieces, how large). Nothing else reads what is open
+may stand, a blueprint (its place, how many pieces, how large), the rocket a launch pad is set to,
+and spending launches on endless research. Nothing else reads what is open
 to decide these: building, standing and laying (`refusal`, and `pieceRefusal` for what a piece is set
 to and its colour), moving, raising an area (`highest`), setting a recipe, the plumbing's recipes for
 each machine (`recipesFor`), the router, keeping a blueprint, what the board may ask for, and reading
@@ -453,15 +456,15 @@ a yard back.
 
 A standing order is sized and paid by the board's tier (`boardTier`: the yard's, or the one before
 when its owner sets the board back). Its ticks of work (`ORDER_BUDGET`) are 6,000 at tier 0 and
-3,000 more for each tier through tier 4, then 27,000, 40,000, 60,000 and 90,000 at tiers 5 to 8,
+3,000 more for each tier through tier 4, then 27,000, 40,000, 60,000, 90,000, 125,000 and 160,000 at tiers 5 to 10,
 shared out between one or two things as `fresh` draws them: each of a pair takes 0.6 of it, a thing
 four machines deep or more 0.4 of its share, and a thing no machine makes 0.3. It pays the worth of
 what it asks for times its tier's rate (`ORDER_PAY`): 1 through tier 3, then 6, 12, 20, 32 and 48 at
-tiers 4 to 8, and 125,000 ticks paid 64 at tier 9, a yard past its first launch; a pair 1.15 times
-that; give or take a tenth, rounded to 5 Coins. A tier past the tables' end reads their last
-(`byTier`), so a tier no table has yet never draws a smaller order: tier 10, a yard past the foundry,
-which has no goals yet, draws tier 9's, and set back to tier 9 it draws just what its own tier draws
-(`drawsAsOwn`, which the Orders panel says). An order keeps the size and pay it was hung with. Only
+tiers 4 to 8, 64 at tier 9 (a yard past its first launch) and 78 at tier 10 (past the foundry, the
+last); a pair 1.15 times that; give or take a tenth, rounded to 5 Coins. A tier past the tables' end
+would read their last (`byTier`), so a tier no table has yet never draws a smaller order, and set back
+to the last it would draw just what its own tier draws (`drawsAsOwn`, which the Orders panel says);
+every tier a yard reaches has its own. An order keeps the size and pay it was hung with. Only
 Leaf, holding the
 seed, can draw one. It counts from 50 ticks after it is hung (`starts`): until then the depot gives
 it nothing, it cannot be handed over (`claim`), and the check leaves it out. A hand-over the page
@@ -695,15 +698,16 @@ every tick that divides by 200, in a yard that knows the charger's research, the
 turns each into the one with a bar less, and one with 1 bar into a plain cell: on every tile that
 carries, under every tunnel, and in every holder's row, its counts kept right. It reads nothing but
 the yard as kept, so a yard read back beats as the yard it was kept from, and a yard that does not
-know the research is never passed over. A launch pad set to a rocket (`ROCKETS`, kept as what it
-counts as in `set`) takes its parts, then charged cells, and launches at a tick when it holds them
-all, using its rocket's number of each and the cells with the fewest bars first; the rest stays, and
+know the research is never passed over. A launch pad set to a rocket (`ROCKETS`, kept as the thing it
+names in `set`, `RocketInfo.sets`: what it counts as, but for the three rockets with a load, which count
+as a rocket and are kept by their load's first thing) takes its parts, then charged cells, and
+launches at a tick when it holds them all, using its rocket's number of each and the cells with the fewest bars first; the rest stays, and
 setting it to another rocket takes nothing out. A launch reaches the depot as its rocket's thing and
 adds to the yard's launches of its kinds (`launches.ts`: fifteen numbers, launches ever and spent by
 kind and a level of each track, kept by name only above 0, so a yard with none keeps and checks as
 before). A yard keeping any is kept as version 12, which a Leaf of version 11 leaves as a newer
 Leaf's. A kept pad reads back up to the most it can come to hold, whatever it has been set to
-(`PAD_HOLDS`): the beat may turn all its charged cells plain at once, past the 1,000 plain cells at
+(`PAD_HOLDS`, over every rocket, researched or not): the beat may turn all its charged cells plain at once, past the 1,000 plain cells at
 which it stops taking more (`test/heldback.test.ts` holds every holder to what its own room lets in).
 
 ## Tier 9, the furnace
@@ -719,10 +723,39 @@ copper and 1 coal; a bench makes girders of steel and frames and cable of anneal
 varnish, and a workshop turbines and the Steel folio. Eight lessons, each a project wanting a little of
 one new thing and unlocking the next, teach them in turn; the foundry closes the tier and needs the
 second grades of both machines and the depot's heavier main, which its line-hours (`pace.ts --from 9`)
-wait on. Finishing it makes a yard tier 10, which no table has yet: everything read by tier reads its
-last, tier 9's. A yard keeping any of tier 9's things, kinds or goals is kept at the version it would
-have been without them, and a Leaf without tier 9 leaves it as a newer Leaf's (it names what that
-Leaf does not know), so a deploy of tier 9 cannot be rolled back once a yard has taken a tier 9 goal.
+wait on. Finishing it makes a yard tier 10. A yard keeping any of tier 9's things, kinds or goals is
+kept at the version it would have been without them, and a Leaf without tier 9 leaves it as a newer
+Leaf's (it names what that Leaf does not know), so a deploy of tier 9 cannot be rolled back once a
+yard has taken a tier 9 goal.
+
+## Tier 10, the long road
+
+A yard past the foundry is at tier 10 (`content/tier10.ts`), the last: it has no commission. A bench
+bolts a girder to a hull section to make a steel hull (40 ticks, as long as a workshop takes over a
+hull section, so a rocket of steel hulls is as many line-hours as one of hull sections). The four
+rockets a pad could not be set to take steel hulls where the test rocket and the rocket take hull
+sections, and a piece of research names each (`Unlocks.rockets`, `Open.rockets`): the rules refuse a
+pad set to one before it, by command (`recipe`), stood again, in a blueprint or a copy (the pad's
+`locks`), and read back (`onto`). Five projects in a chain teach the tier: girders and hull sections,
+which unlock the steel hull; steel hulls; one more launch, which unlocks endless research; a heavy
+rocket; and the long road, eight of them.
+
+**Endless research** (`content/tracks.ts`, `tracks.ts`): five tracks, each fed by one kind of launch
+(`LAUNCH_KINDS`: `any` counts every rocket's launch but the test rocket's), each raising a number the
+yard has: Sidings the cart stops (road), Flywheel the depot's power (wire), Nights the time the yard
+runs unwatched (dish), Crates a crate's room (any) and Roots what each plot's ground clears (heavy).
+`raiseTrack` names a track and the level the page showed it at (`raisetrack.ts`): it needs the
+scholars' log (`Unlocks.tracks`, refused `locked`), and is refused `cannot_raise` at another level, at
+the track's top, or short of launches of its kind not yet spent. Level n spends n of them, so n(n + 1)
+/ 2 in all. Each level adds 5% of the yard's own number (what its goals give it, rounded down, never
+compounded), but Sidings one cart stop. What is open is the goals' with each level on top
+(`raisedBy`, which `reopen` asks), never kept: the levels are kept with the launches (`launches.ts`,
+already kept and checked since tier 8), read back before anything is read against what is open (a
+crate's room first). Nights stops at level 10 (72 hours from 48): every hour of it is an hour of ticks
+Leaf runs a yard whose owner is away. Crates stops at level 200, where a crate of the most any goal
+gives still counts in 16 bits. The others have no top. A yard keeping a raised track keeps launches,
+so it is kept as version 12 (`LAUNCHED`) or later, as before; it has done a tier 10 goal, which a
+Leaf without tier 10 does not know, so that Leaf leaves it as a newer Leaf's.
 
 Scrap smelting (`content/smelting.ts`), research after tier 9's for 50,000 Steel folios once the
 Steel folio's lesson is done, unlocks the scrap smelter: the breaker's cousin, two tiles by two with

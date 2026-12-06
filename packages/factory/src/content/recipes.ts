@@ -90,4 +90,7 @@ export const RECIPES: readonly RecipeInfo[] = [
   { out: "cable", from: { annealed: 2, varnish: 1 }, by: "bench", ticks: 20 },
   { out: "turbine", from: { girder: 1, coil: 1, gear: 2 }, by: "workshop", ticks: 40 },
   { out: "steelfolio", from: { girder: 1, cable: 1, lattice: 1 }, by: "workshop", ticks: 40 },
+  // Tier 10, the long road: a bench bolts a girder to a hull section, as long at it as a workshop is
+  // at the hull, so a rocket of steel hulls is as many line-hours as one of hull sections.
+  { out: "steelhull", from: { hull: 1, girder: 1 }, by: "bench", ticks: 40 },
 ];

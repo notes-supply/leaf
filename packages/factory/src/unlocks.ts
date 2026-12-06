@@ -10,8 +10,11 @@ import { coinsText, num, perMinute } from "@sequoia-leaf/core";
 import { REACH } from "./content/machines.ts";
 import { ANYWHERE, START, type Tool, type Unlocks } from "./content/nodes.ts";
 import { FELLING, RISE } from "./content/plots.ts";
+import { LAUNCH_KINDS, ROCKETS } from "./content/rockets.ts";
 import { TIERS } from "./content/tiers.ts";
+import { TRACKS } from "./content/tracks.ts";
 import { type Land, type Plotted, rises } from "./land.ts";
+import { type Rocket, ROCKETS_N } from "./launch.ts";
 import { carried, makes } from "./planner.ts";
 import { groundRate } from "./smogwords.ts";
 import {
@@ -24,10 +27,12 @@ import {
   type Item,
   item,
   ITEM_INFO,
+  itemNamed,
   type Kind,
   kind,
   KIND_INFO,
   kindNamed,
+  NONE,
   OWNS,
   PACE,
   PER_TILE,
@@ -93,6 +98,9 @@ export type Unlock = Said &
     | { readonly is: "felling" }
     | { readonly is: "mouths" }
     | { readonly is: "autohand" }
+    /** A rocket a launch pad may be set to, by its place in `ROCKETS_N`. */
+    | { readonly is: "rocket"; readonly rocket: number }
+    | { readonly is: "tracks" }
   );
 
 /** What a plot that rises in price says of it, on its card and where it is put up for sale. */
@@ -133,6 +141,11 @@ const FLAGS = [
     is: "autohand",
     name: "Automatic hand-over",
     says: "The switch in Orders can hand each filled side order over for you, while the Works is open.",
+  },
+  {
+    is: "tracks",
+    name: "Endless research",
+    says: `Each launch is counted. In Research, spend launches to raise ${TRACKS.length} tracks, a little each level, for good: each level costs one launch more than the last.`,
   },
 ] as const;
 
@@ -311,17 +324,7 @@ export function unlocked(u: Unlocks, land: Land): Unlock[] {
       ...(comes?.is === "number" ? { amount: comes.amount } : {}),
     });
   }
-  for (const [name, grade] of Object.entries(u.grades ?? {})) {
-    const k = kindNamed(name);
-    if (k === null || grade === undefined) continue;
-    out.push({
-      is: "grade",
-      kind: k,
-      grade,
-      name: `${KIND_INFO[k]?.name ?? ""} ${numeral(grade)}`,
-      says: gradeSays(k, grade),
-    });
-  }
+  out.push(...gradesOf(u));
   for (const name of u.recipes ?? []) {
     const made = item(name);
     out.push({ is: "recipe", item: made, name: ITEM_INFO[made]?.name ?? "", says: recipeSays(made) });
@@ -345,10 +348,43 @@ export function unlocked(u: Unlocks, land: Land): Unlock[] {
       says: `The guild hangs side orders on a board at the depot, ${num(hooks)} at a time.`,
     });
   }
+  out.push(...rocketsOf(u));
   out.push(...FLAGS.filter((flag) => u[flag.is] === true));
   out.push(...plotsFor(land, u.land));
   return out;
 }
+
+/** The grades an `Unlocks` gives, each of a kind there is. */
+const gradesOf = (u: Unlocks): Unlock[] =>
+  Object.entries(u.grades ?? {}).flatMap(([name, grade]): Unlock[] => {
+    const k = kindNamed(name);
+    if (k === null || grade === undefined) return [];
+    const called = `${KIND_INFO[k]?.name ?? ""} ${numeral(grade)}`;
+    return [{ is: "grade", kind: k, grade, name: called, says: gradeSays(k, grade) }];
+  });
+
+/**
+ * A rocket in a sentence: what a pad set to it takes at once, and the track of endless research its
+ * launches feed, beside Crates, which every launch feeds.
+ */
+export function rocketSays(r: Rocket): string {
+  // Its parts as its table names them: the hulls first.
+  const parts = Object.entries(ROCKETS[r.n]?.parts ?? {}).map(
+    ([name, need]) => `${num(need ?? 0)} ${ITEM_INFO[itemNamed(name) ?? NONE]?.many ?? ""}`,
+  );
+  const own = TRACKS.find((t) => t.fed !== "any" && r.kinds.includes(LAUNCH_KINDS.indexOf(t.fed)));
+  const feeds = own ? ` Its launches feed ${own.name}.` : "";
+  return `A launch pad can be set to the ${r.name.toLowerCase()}. It takes ${listed([...parts, `${num(r.cells)} charged cells`])} at once.${feeds}`;
+}
+
+/** The rockets an `Unlocks` lets a launch pad be set to. */
+const rocketsOf = (u: Unlocks): Unlock[] =>
+  ROCKETS_N.filter((r) => u.rockets?.includes(r.id)).map((r) => ({
+    is: "rocket",
+    rocket: r.n,
+    name: r.name,
+    says: rocketSays(r),
+  }));
 
 /**
  * The plots a step of the land puts up for sale (`Unlocks.land`), as the guild land has them, one by

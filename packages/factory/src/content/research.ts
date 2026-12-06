@@ -11,6 +11,7 @@ import { SMOG_RESEARCH } from "./smog.ts";
 import { TIER_7_RESEARCH } from "./tier7.ts";
 import { TIER_8_LATE_RESEARCH, TIER_8_RESEARCH } from "./tier8.ts";
 import { TIER_9_RESEARCH } from "./tier9.ts";
+import { TIER_10_RESEARCH } from "./tier10.ts";
 
 /** How many pieces of research may be in the line: one studied, and the rest waiting. */
 export const LINE = 4;
@@ -445,4 +446,6 @@ export const RESEARCH: readonly ResearchInfo[] = [
   ...TIER_9_RESEARCH,
   // Tier 9's scrap smelting (`smelting.ts`), after that for the same reason.
   ...SMELTING_RESEARCH,
+  // Tier 10, the long road (`tier10.ts`), after those for the same reason.
+  ...TIER_10_RESEARCH,
 ];

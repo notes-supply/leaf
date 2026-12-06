@@ -63,12 +63,13 @@ import { type Counts, counts, hold, reopen, type Standing, type Yard } from "./y
 const ORDER_WORK = { deepest: 0.4, ground: 0.3 } as const;
 /**
  * Ticks of work in a standing order by tier: linear through tier 4, then scaling up with late-game
- * yards. Tier 9 is a yard past its first launch, the furnace (`content/tier9.ts`). A tier past the
- * end is the last (`byTier`): tier 10, a yard past the foundry, which has no goals yet, is tier 9's.
+ * yards. Tier 9 is a yard past its first launch, the furnace (`content/tier9.ts`); tier 10 a yard past
+ * the foundry, the long road (`content/tier10.ts`), the last. A tier past the end is the last
+ * (`byTier`), so a tier no table has yet never draws a smaller order.
  */
-export const ORDER_BUDGET = [6000, 9000, 12000, 15000, 18000, 27000, 40000, 60000, 90000, 125000] as const;
+export const ORDER_BUDGET = [6000, 9000, 12000, 15000, 18000, 27000, 40000, 60000, 90000, 125000, 160000] as const;
 /** Payout multiplier on standing orders by tier: 1x through tier 3, rising from tier 4 for late-game land and upgrades. */
-export const ORDER_PAY = [1, 1, 1, 1, 6, 12, 20, 32, 48, 64] as const;
+export const ORDER_PAY = [1, 1, 1, 1, 6, 12, 20, 32, 48, 64, 78] as const;
 /** A tier's number in a table by tier, as the board reads its tables: past the table's end, its last, so a tier no table has yet never draws a smaller order. */
 export const byTier = (table: readonly number[], tier: number): number =>
   table[Math.max(0, Math.min(tier, table.length - 1))] ?? 0;
@@ -407,8 +408,8 @@ export function boardBackRefusal(y: Yard, back: number): string | null {
 
 /**
  * Whether the board set `back` tiers draws new orders just as at the yard's own tier (`fresh`): of
- * the same size, at the same rate and of the same things. A yard past the foundry, at tier 10, set
- * back to tier 9 does: no table has tier 10 yet, so it reads tier 9's (`byTier`).
+ * the same size, at the same rate and of the same things. Every tier has its own tables, so none
+ * does; a tier past their end would, set back to the last (`byTier`), were there one.
  */
 export function drawsAsOwn(y: Yard, back: number): boolean {
   const [own, then] = [y.open.tier, Math.max(0, y.open.tier - back)];

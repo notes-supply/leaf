@@ -181,7 +181,40 @@ export {
 export { SMOG } from "./content/smog.ts";
 export { MIXES } from "./content/mixes.ts";
 export { CHARGE } from "./content/charge.ts";
-export { CLOGGED, LAUNCH_KINDS, type LaunchKind, LETS_OUT_EVERY, ROCKETS, TRACK_IDS } from "./content/rockets.ts";
-export { CHARGED, FIRST_ROCKET, PAD_HOLDS, ROCKET_OF, type Rocket, ROCKETS_N, rocketSet } from "./launch.ts";
+export {
+  CLOGGED,
+  LAUNCH_KINDS,
+  type LaunchKind,
+  LETS_OUT_EVERY,
+  ROCKETS,
+  TRACK_IDS,
+  type TrackId,
+} from "./content/rockets.ts";
+export { type Raised, TRACKS, type TrackInfo } from "./content/tracks.ts";
+export {
+  ALL_TRACKS,
+  isTrack,
+  levelCost,
+  levelsCost,
+  raisedBy,
+  raiseRefusal,
+  stepped,
+  type Track,
+  trackNamed,
+  trackOf,
+  type TrackReading,
+  unspentFor,
+} from "./tracks.ts";
+export {
+  CHARGED,
+  FIRST_ROCKET,
+  PAD_HOLDS,
+  padRockets,
+  ROCKET_OF,
+  type Rocket,
+  rocketLocked,
+  ROCKETS_N,
+  rocketSet,
+} from "./launch.ts";
 export { anyLaunches, type Launches, noLaunches } from "./launches.ts";
 export { beat, beats, toBeat } from "./beat.ts";

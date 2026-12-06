@@ -10,9 +10,10 @@
  */
 import { CHARGE } from "./content/charge.ts";
 import { type ItemName, ITEMS, type Wants } from "./content/items.ts";
+import type { Unlocks } from "./content/nodes.ts";
 import { CLOGGED, LAUNCH_KINDS, ROCKETS } from "./content/rockets.ts";
 import { KIND_DEFS, type KindName } from "./kinds/list.ts";
-import type { Item, Kind, Recipe } from "./tables.ts";
+import type { Item, Kind, Open, Recipe } from "./tables.ts";
 
 /** What a byte holds where there is no thing (`tables.ts`'s `NONE`). */
 const NONE = 255;
@@ -69,14 +70,20 @@ export const CHARGED: Charged = {
   down,
 };
 
-/** A rocket as numbers: each part and how many, its charged cells at once, what it counts as, and the kinds of launch it counts toward by their places. */
+/**
+ * A rocket as numbers: its place in `ROCKETS_N`, each part and how many, its charged cells at once,
+ * what it counts as, the kinds of launch it counts toward by their places, and what a pad set to it
+ * keeps (`sets`).
+ */
 export interface Rocket {
+  readonly n: number;
   readonly id: string;
   readonly name: string;
   readonly parts: readonly { readonly item: Item; readonly need: number }[];
   readonly cells: number;
   readonly counts: Item;
   readonly kinds: readonly number[];
+  readonly sets: Item;
   readonly withPad: boolean;
 }
 
@@ -87,43 +94,66 @@ const partsOf = (w: Wants): Rocket["parts"] =>
     return isThing(n) && need !== undefined ? [{ item: n, need }] : [];
   });
 
-export const ROCKETS_N: readonly Rocket[] = ROCKETS.map((r) => ({
+export const ROCKETS_N: readonly Rocket[] = ROCKETS.map((r, n) => ({
+  n,
   id: r.id,
   name: r.name,
   parts: partsOf(r.parts),
   cells: r.cells,
   counts: thing(r.counts),
   kinds: r.kinds.map((k) => LAUNCH_KINDS.indexOf(k)),
+  sets: thing(r.sets),
   withPad: r.withPad,
 }));
 
-/** The rockets a pad may be set to now: those that come with the pad. */
-const ON_PAD = ROCKETS_N.filter((r) => r.withPad);
-/** Each rocket a pad may be set to, by the thing it counts as, which is what a pad keeps (`Yard.set`). */
+/** Each rocket, by the thing a pad set to it keeps (`Yard.set`, `RocketInfo.sets`). */
 const SET: readonly (Rocket | null)[] = Array.from(
   { length: ITEMS.length },
-  (_, n) => ON_PAD.find((r) => r.counts === n) ?? null,
+  (_, n) => ROCKETS_N.find((r) => r.sets === n) ?? null,
 );
-/** The rocket a launch pad set to the thing `n` launches, or null for a thing no rocket a pad may be set to counts as. */
+if (new Set(ROCKETS_N.map((r) => r.sets)).size !== ROCKETS_N.length) throw new Error("two rockets keep one thing");
+/**
+ * The rocket a launch pad set to the thing `n` launches, or null for a thing no rocket keeps. Whether a
+ * yard may set a pad to it is `locked`'s to say (`{ rocket }`, `Open.rockets`).
+ */
 export const rocketSet = (n: number): Rocket | null => SET[n] ?? null;
 /**
  * The most of each thing a launch pad can come to hold, whatever rocket it is set to or has been, which
  * is what a kept one reads back up to (`Hooks.most`), so that every yard the tick makes reads back as it
  * was. A pad keeps all it holds when its rocket changes, and takes a part only below its rocket's number
- * of it: so of each part, the most any rocket a pad may be set to takes. It takes charged cells only
- * below its rocket's cells: so of charged cells, of each bars, the most cells any such rocket takes. And
- * it takes them only while it holds fewer than `CLOGGED` plain cells, but the beat may then turn every
- * charged cell it holds plain at once: so of plain cells, one fewer than `CLOGGED` and the most charged
- * cells besides.
+ * of it: so of each part, the most any rocket takes. It takes charged cells only below its rocket's
+ * cells: so of charged cells, of each bars, the most cells any rocket takes. And it takes them only
+ * while it holds fewer than `CLOGGED` plain cells, but the beat may then turn every charged cell it
+ * holds plain at once: so of plain cells, one fewer than `CLOGGED` and the most charged cells besides.
+ * Every rocket, whether a yard may set a pad to it yet or not, so that what a kept pad reads back as
+ * never hangs on what its yard has researched.
  */
 export const PAD_HOLDS: Uint32Array = (() => {
   const most = new Uint32Array(ITEMS.length);
-  const cells = Math.max(0, ...ON_PAD.map((r) => r.cells));
-  for (const r of ON_PAD) for (const p of r.parts) most[p.item] = Math.max(most[p.item] ?? 0, p.need);
+  const cells = Math.max(0, ...ROCKETS_N.map((r) => r.cells));
+  for (const r of ROCKETS_N) for (const p of r.parts) most[p.item] = Math.max(most[p.item] ?? 0, p.need);
   for (const b of CHARGED.bars) most[b] = cells;
   most[CHARGED.plain] = CLOGGED - 1 + cells;
   return most;
 })();
+
+/** The rockets a pad may be set to with some goals' unlocks (`Open.rockets`): a bit for each that comes with it, and each a research names. */
+export const rocketsOpen = (unlocks: readonly Unlocks[]): number =>
+  ROCKETS_N.reduce(
+    (bits, r, n) => (r.withPad || unlocks.some((u) => u.rockets?.includes(r.id)) ? bits | (1 << n) : bits),
+    0,
+  );
+
+/** Why a launch pad may not be set to a rocket (by its place in `ROCKETS_N`) with these rockets open (`Open.rockets`): none such, or not researched. `locked` asks it. */
+export function rocketLocked(open: Pick<Open, "rockets">, n: number): string | null {
+  const r = ROCKETS_N[n];
+  if (!r) return "A launch pad launches no such rocket";
+  return (open.rockets & (1 << n)) === 0 ? `The ${r.name.toLowerCase()} is not unlocked yet` : null;
+}
+
+/** The rockets a launch pad may be set to with what is open, in their order. */
+export const padRockets = (open: Pick<Open, "rockets">): Rocket[] =>
+  ROCKETS_N.filter((r) => rocketLocked(open, r.n) === null);
 
 /** The rocket a new launch pad is set to: the first. */
 export const FIRST_ROCKET: Rocket | null = ROCKETS_N[0] ?? null;

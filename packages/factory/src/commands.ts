@@ -75,6 +75,7 @@ import {
 import { blueprintAt, clear, copyOf, move, type Piece, stand } from "./pieces.ts";
 import { PRINT_COMMANDS, type PrintCarries } from "./printcommands.ts";
 import { type Raise, raiseWire, upgradeAs } from "./raised.ts";
+import { RAISE_TRACK, type TrackCarries } from "./raisetrack.ts";
 import { REASON } from "./reasons.ts";
 import { type Leg, legPiece } from "./route.ts";
 import { SORTER_COMMANDS, type SorterCarries } from "./sorters.ts";
@@ -93,8 +94,8 @@ import {
 import { placeYard } from "./whole.ts";
 import type { Yard } from "./yard.ts";
 
-/** What each command carries, by its name; the sorter's are in `sorters.ts`, and those that keep blueprints in `printcommands.ts`. */
-interface Carries extends SorterCarries, PrintCarries {
+/** What each command carries, by its name; the sorter's are in `sorters.ts`, those that keep blueprints in `printcommands.ts`, and raising a track of endless research in `raisetrack.ts`. */
+interface Carries extends SorterCarries, PrintCarries, TrackCarries {
   build: At & { readonly kind: Kind; readonly dir: Dir; readonly grade: number; readonly right?: boolean };
   lay: { readonly legs: readonly Leg[]; readonly turn?: At & { readonly dir: Dir } };
   stand: { readonly pieces: readonly Piece[] };
@@ -478,6 +479,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
       return done([], [{ kind: LOGGED.worksOrder, data: { order: order.id, title: order.title, pay } }]);
     },
   },
+  raiseTrack: RAISE_TRACK,
   boardBack: {
     refused: "cannot_set_board",
     read: (v) => (whole(v.back, BOARD_BACK_MOST) ? { do: "boardBack", back: v.back } : null),
