@@ -27,6 +27,7 @@ import { type At, drawBody, drawTrap, trapLights } from "./drawn.ts";
 import { dot, Dust, type Floor } from "./dust.ts";
 import { HOP, VIEW } from "./feel.ts";
 import { type Lines, regionLines } from "./lines.ts";
+import type { Ground } from "./reins.ts";
 import { COUNTRY_MOST, roadStops } from "./route.ts";
 import { STEP, Ticks } from "./ticks.ts";
 import { sideOf } from "./trap-face.ts";
@@ -116,9 +117,14 @@ export class Abroad {
     return this.#phase === "riding" ? "trap" : "foot";
   }
 
-  /** Whether the page drives on its wider view: from getting up until you get down. */
+  /** Whether you are up in the trap: from getting up until you get down. */
   get driving(): boolean {
     return this.#phase === "up" || this.#phase === "riding";
+  }
+
+  /** The ground the trap goes at while you are up in it (what the view is driven at goes by); null on foot. */
+  get ground(): Ground | null {
+    return this.driving ? (this.#trap?.band ?? "off") : null;
   }
 
   /** The trap while it is about: called, driven or going. */

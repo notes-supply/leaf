@@ -8,6 +8,8 @@
 
 import { clamp } from "@sequoia-leaf/kit/util.ts";
 
+import { DRIVE } from "./figure/feel.ts";
+
 /** The most steps the view may be zoomed in, and out, from the size that suits the screen. */
 export const ZOOM = { in: 3, out: 32 } as const;
 
@@ -53,14 +55,35 @@ export function farSteps(tilesAcross: number, tilesDown: number, clearW: number,
 export const furthestNear = (cw: number, ch: number, win: { readonly w: number; readonly h: number }): number =>
   Math.max(1, Math.ceil(cw / Math.floor(win.w / 2)), Math.ceil(ch / Math.floor(win.h / 2)));
 
+/** What the view driven at asks of a step: the trap no smaller than so many CSS pixels across (its side is so many art pixels), and so many seconds of its pace across the screen. */
+export const DRIVEN = { trapCss: 24, trapArt: 38, seconds: 3 } as const;
+
 /**
- * The scale the trap is driven at, in screen pixels to an art pixel: far enough out that the road ahead
- * is in sight. It should be a tile about five screen pixels, so the fastest road crosses the screen in
- * five or six seconds; the page's steps go no further out than the floor's window holds
- * (`furthestNear`), so for now it is that.
+ * The far step a road between towns is driven at, once the zoom ladder has one that draws the land
+ * live (a tile 4 to 6 screen pixels, you and other people as markers); until then none, and a road is
+ * driven at the furthest near step.
  */
-export const drivingStep = (cw: number, ch: number, win: { readonly w: number; readonly h: number }): number =>
-  furthestNear(cw, ch, win);
+export const ROAD_STEP: number | null = null;
+
+/**
+ * The step the trap is driven at on its ground (`DRIVE`'s paces), for a screen `w` by `h` of its own
+ * pixels, `dpr` of them to a CSS pixel, the floor's window `win`: on open ground and in a lane, the
+ * nearest step that shows `DRIVEN.seconds` of the pace across the screen, but never one where the trap
+ * is under `DRIVEN.trapCss` CSS pixels, nor one further out than the floor's window holds
+ * (`furthestNear`), nor one nearer than the screen's own (`natural`); on a road, `ROAD_STEP`, or the
+ * furthest near step until there is one.
+ */
+export function drivingStep(
+  ground: "road" | "lane" | "off",
+  screen: { readonly w: number; readonly h: number; readonly dpr: number },
+  win: { readonly w: number; readonly h: number },
+): number {
+  const furthest = furthestNear(screen.w, screen.h, win);
+  if (ground === "road") return ROAD_STEP ?? furthest;
+  const trap = Math.ceil((DRIVEN.trapCss / DRIVEN.trapArt) * screen.dpr - 1e-9);
+  const wide = Math.floor(screen.w / (DRIVEN.seconds * DRIVE[ground]));
+  return Math.min(natural(screen.w, screen.h), Math.max(furthest, trap, wide));
+}
 
 /**
  * A step of zoom in the country (a yard on its site): a near step whose view the floor's window cannot

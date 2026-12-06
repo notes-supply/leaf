@@ -37,7 +37,7 @@ import { Floor, type Hands, windowSize } from "../src/floor.ts";
 import type { Box, GroundSource } from "../src/ground-source.ts";
 import { lamplight, type Light } from "../src/lamplight.ts";
 import { fromCountry, runAt, toCountry } from "../src/origin.ts";
-import { drivingStep, natural } from "../src/zoom.ts";
+import { natural } from "../src/zoom.ts";
 import { standInCrowd } from "./country-crowd.ts";
 import { type Frames, handlesFor, type Input } from "./country-handles.ts";
 import { listen, writePlates } from "./country-input.ts";
@@ -144,12 +144,13 @@ const names = Object.keys(places);
 label.textContent = `${names.map((n, i) => `${i + 1} ${n}`).join("\n")}\nV the trap\nseed ${COUNTRY_SEED}, ${p.webgl ? "WebGL2" : "Canvas 2D"}`;
 
 /** The screen in its own pixels, what a frame moves (drawn at the screen's own pixels where the painter can enlarge), and the view's box in the page's pixels. */
-const screen = (): Screen => ({ w: innerWidth * devicePixelRatio, h: innerHeight * devicePixelRatio });
-const stage: Stage = stageOf(me, crowd, follow, cam, p.webgl && p.canEnlarge());
+const screen = (): Screen => ({
+  w: innerWidth * devicePixelRatio,
+  h: innerHeight * devicePixelRatio,
+  dpr: devicePixelRatio,
+});
+const stage: Stage = stageOf(me, crowd, follow, cam, p.webgl && p.canEnlarge(), windowSize(p.most));
 const view = (): Box => viewOf(stage, screen());
-/** The scale the trap is driven at, here. */
-const driving = (): number =>
-  drivingStep(innerWidth * devicePixelRatio, innerHeight * devicePixelRatio, windowSize(p.most));
 // What the trap says (it cannot get through, it is stuck) shows for a few seconds.
 const say = document.createElement("p");
 say.style.cssText =
@@ -262,7 +263,7 @@ function frameOf(dt: number, t: number): void {
   standIn?.();
   const s = input.scripted;
   me.steer(s ? s.x : input.dx, s ? s.y : input.dy);
-  stepFrame(stage, dt, screen(), driving());
+  stepFrame(stage, dt, screen());
   if (!say.hidden && performance.now() > unsay.at) say.hidden = true;
   counted.rough = 0;
   const v = view();

@@ -39,6 +39,7 @@ import { Crowd, type View } from "./crowd.ts";
 import { floorOf } from "./dust.ts";
 import { INSIDE, type SiteSolids, siteSolids } from "./gate.ts";
 import { writePlate } from "./plate.ts";
+import type { Ground } from "./reins.ts";
 import { COUNTRY_MOST } from "./route.ts";
 import { doorOf, goesOut, type Put } from "./you.ts";
 
@@ -250,8 +251,8 @@ export class Out {
     return this.abroad.drawn;
   }
 
-  get driving(): boolean {
-    return this.abroad.driving;
+  get ground(): Ground | null {
+    return this.abroad.ground;
   }
 
   view(most: { readonly w: number; readonly h: number }): Place {

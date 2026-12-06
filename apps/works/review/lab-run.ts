@@ -42,7 +42,7 @@ const sq = region.layout.towns[0] ?? region.layout.town;
 runAt({ x: sq.x * 16 - 1500, y: sq.y * 16 - 900 });
 const solid = new CountrySolid(region);
 
-const SCREENS = { desktop: { w: 2560, h: 1440 }, phone: { w: 1082, h: 2402 } } as const;
+const SCREENS = { desktop: { w: 2560, h: 1440, dpr: 1 }, phone: { w: 1082, h: 2402, dpr: 2.625 } } as const;
 const fix = (n: number, d = 1): string => n.toFixed(d);
 
 const rows: Record<string, unknown>[] = [];

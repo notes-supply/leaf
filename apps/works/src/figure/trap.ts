@@ -18,13 +18,13 @@
  * that gets it no nearer its end for two seconds is planned again from where it is, with what stopped
  * it counted solid, three times at most; then it stops and says so.
  */
-import { blocked, type Place, type Solid, unsound } from "@sequoia-leaf/factory";
+import { blocked, type Place, type Solid, SQUARE, unsound } from "@sequoia-leaf/factory";
 
 import { ROLL, TURNS_A_SECOND } from "../art/trap.ts";
 import type { Course } from "./course.ts";
 import { DRIVE } from "./feel.ts";
 import type { Lines } from "./lines.ts";
-import { Reins } from "./reins.ts";
+import { type Ground, Reins } from "./reins.ts";
 import { Steering, STEP, Ticks } from "./ticks.ts";
 import { type Face, faceOf } from "./trap-face.ts";
 import { type Planned, planTrapWay, Stuck } from "./trap-way.ts";
@@ -53,9 +53,12 @@ const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 /** A way it is driven by itself: the line, where it ends, the stops it was sent along, and how it is getting on. */
 interface Route {
   readonly course: Course;
-  /** What it plans by, and the places it has been stopped on this way. */
+  /** What it plans by, the places it has been stopped on this way, and the most squares a search looks at. */
   readonly solid: Solid;
   readonly stopped: readonly Place[];
+  readonly most: number;
+  /** Whether a way that leads only part of the way has been found to go no nearer: its end is as near as the trap gets. */
+  last: boolean;
   readonly stops: readonly Place[];
   readonly to: Place;
   readonly whole: boolean;
@@ -115,6 +118,11 @@ export class Trap {
     this.#said = said;
   }
 
+  /** The ground whose pace it goes at (`reins.ts`): what the view is driven at goes by it too. */
+  get band(): Ground {
+    return this.#reins.ground;
+  }
+
   /** `TURNS`: 0 at rest, else one of the two of its trot. */
   get moment(): number {
     return this.speed > 8 ? 1 + (Math.floor(this.turned) % 2) : 0;
@@ -159,6 +167,8 @@ export class Trap {
             course: plan.course,
             solid,
             stopped: [],
+            most,
+            last: false,
             stops,
             to: stops.at(-1) ?? this,
             whole: plan.whole === "whole",
@@ -217,7 +227,7 @@ export class Trap {
     if (r === null) return null;
     const left = r.course.left(this);
     if (left < 0.05) {
-      if (this.#pace < CREEP) this.#route = null;
+      if (this.#pace < CREEP) this.#atEnd();
       return null;
     }
     const ahead = Math.max(24, this.#pace * 0.3);
@@ -280,10 +290,15 @@ export class Trap {
     const go = Math.min(d, Math.max(this.#pace, CREEP) * STEP);
     if (d > 1e-6 && !this.#to(solid, this.x + ((end.x - this.x) / d) * go, this.y + ((end.y - this.y) / d) * go))
       return false;
-    if (Math.hypot(end.x - this.x, end.y - this.y) < 1e-6) {
-      [this.#pace, this.#gather, this.#route] = [0, 0, null];
-    }
+    if (Math.hypot(end.x - this.x, end.y - this.y) < 1e-6) this.#atEnd();
     return true;
+  }
+
+  /** At the end of its way it stands: there, where the way led all the way; else as near as it gets, and it says so. */
+  #atEnd(): void {
+    const r = this.#route;
+    [this.#pace, this.#gather, this.#route] = [0, 0, null];
+    if (r !== null && !r.whole) this.#said(NEAREST);
   }
 
   /** All but standing, with nothing asked: onto the whole pixel ahead, and it stands there. */
@@ -337,11 +352,33 @@ export class Trap {
     return true;
   }
 
+  /** The stops of a way still ahead of it (those nearer the way's end than it is), and the end. */
+  #ahead(r: Route): Place[] {
+    const toEnd = (p: Place): number => Math.hypot(p.x - r.to.x, p.y - r.to.y);
+    return [...r.stops.filter((p) => toEnd(p) < toEnd(this) && p !== r.to), r.to];
+  }
+
+  /** Near the end of a way that led only part of the way: planned on from here; where that goes no nearer, this way's end is as near as it gets. */
+  #planOn(r: Route): void {
+    const plan = planTrapWay(r.solid, this, this.#ahead(r), r.most);
+    const toEnd = (p: Place): number => Math.hypot(p.x - r.to.x, p.y - r.to.y);
+    if (plan === null || toEnd(plan.course.end) > toEnd(r.course.end) - SQUARE) {
+      r.last = true;
+      return;
+    }
+    this.#route = { ...r, course: plan.course, whole: plan.whole === "whole", nearest: Infinity, lost: 0 };
+  }
+
   /** Along its way: getting no nearer its end for two seconds, it plans again from here with what stopped it counted solid; after three times, it stops and says so. */
   #progress(solid: Solid): void {
     const r = this.#route;
     if (r === null) return;
     const left = r.course.left(this);
+    // A way that leads only part of the way is planned on from near its end, never stopped at in silence.
+    if (!r.whole && !r.last && left < PLAN_ON) {
+      this.#planOn(r);
+      return;
+    }
     if (left < r.nearest - 4) [r.nearest, r.lost] = [left, 0];
     else r.lost += STEP;
     if (r.lost < STUCK_AFTER) return;
@@ -353,10 +390,7 @@ export class Trap {
     // Planned again on what it is driven over, and every place it has been stopped on this way.
     const stopped = [...r.stopped, { x: this.x + Math.cos(this.head) * 10, y: this.y + Math.sin(this.head) * 10 }];
     const blocking = stopped.reduce<Solid>((under, at) => new Stuck(under, at), solid);
-    // The stops still ahead: those nearer its end than it is.
-    const toEnd = (p: Place): number => Math.hypot(p.x - r.to.x, p.y - r.to.y);
-    const rest = r.stops.filter((p) => toEnd(p) < toEnd(this));
-    const plan = planTrapWay(blocking, this, [...rest, r.to], STUCK_SEARCH);
+    const plan = planTrapWay(blocking, this, this.#ahead(r), STUCK_SEARCH);
     this.#route =
       plan === null
         ? null
@@ -374,5 +408,10 @@ export class Trap {
   }
 }
 
+/** How far from the end of a way that leads only part of the way it plans on from where it is, in pixels. */
+const PLAN_ON = 48;
+
 /** What a player reads when the trap could not get on: plain, and what to do. */
 export const STUCK = "The trap is stuck. Get down and walk on.";
+/** What a player reads when no way a trap can take goes nearer where it was sent. */
+export const NEAREST = "The trap can get no nearer. Get down and walk on.";

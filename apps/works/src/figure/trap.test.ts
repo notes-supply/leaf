@@ -12,7 +12,7 @@ import { IN_THE_WAY } from "@sequoia-leaf/land";
 
 import { DRIVE } from "./feel.ts";
 import { HALVES, type Line, linesOf } from "./lines.ts";
-import { STUCK, Trap } from "./trap.ts";
+import { NEAREST, STUCK, Trap } from "./trap.ts";
 
 const OPEN: Solid = { version: () => 0, at: () => null };
 const NOWHERE = (): boolean => false;
@@ -92,6 +92,46 @@ describe("the trap's pace and the road's help", () => {
     });
     expect(worst).toBeLessThan(line.half);
     expect(t.x).toBeGreaterThan(60 * DRIVE.road * 0.85);
+  });
+
+  test("one key held round a road's corners of 68 and 90 degrees keeps it inside the road's breadth, slowing only for the right angle", () => {
+    // South-east held: the road runs at 68 degrees, turns to east (a corner of 68), then to south (a right angle).
+    const a = { x: 400 * Math.cos(1.19), y: 400 * Math.sin(1.19) };
+    const b = { x: a.x + 900, y: a.y };
+    const line = road([{ x: -2400 * Math.cos(1.19), y: -2400 * Math.sin(1.19) }, a, b, { x: b.x, y: b.y + 6000 }]);
+    const t = new Trap(-2000 * Math.cos(1.19), -2000 * Math.sin(1.19), 1.19, linesOf([line]));
+    let worst = 0;
+    const slow: number[] = [];
+    drive(t, OPEN, [[0, 1, 1]], frames(60, 6), (tr, at) => {
+      worst = Math.max(worst, fromLine(line, tr));
+      // At its pace, through the corner of 68, up to where it slows for the right angle.
+      if (at > 1.5 && tr.x < b.x - 300) slow.push(tr.speed);
+    });
+    expect(worst).toBeLessThan(line.half + DRIVE.beside / 2);
+    // Through the 68-degree corner at a road's pace; only the right angle costs it pace.
+    expect(Math.min(...slow)).toBeGreaterThan(DRIVE.road * 0.98);
+    expect(t.y).toBeGreaterThan(b.y + 400);
+  });
+
+  test("setting off up a lane from its mouth on a road, it goes a lane's pace, never a road's", () => {
+    const main = road([
+      { x: -400, y: 0 },
+      { x: 2000, y: 0 },
+    ]);
+    const lane = road(
+      [
+        { x: 0, y: 0 },
+        { x: 0, y: 2000 },
+      ],
+      "lane",
+    );
+    const t = new Trap(0, 0, Math.PI / 2, linesOf([main, lane]));
+    let most = 0;
+    drive(t, OPEN, [[0, 0, 1]], frames(60, 4), (tr) => {
+      most = Math.max(most, tr.speed);
+    });
+    expect(most).toBeLessThan(DRIVE.lane * 1.01);
+    expect(t.y).toBeGreaterThan(800);
   });
 
   test("at a fork the key held picks the branch nearer it, and the road straight on otherwise", () => {
@@ -260,6 +300,17 @@ const wall = (gap: boolean): Solid => ({
   at: (x, y) => (x >= 200 && x < 216 && !(gap && y >= 300 && y < 360) ? IN_THE_WAY : null),
 });
 
+/** Walls a tile thick at x = 200, 400, 600 and 800, their gaps at the bottom and the top in turn: a search of 1,200 squares gets through one at a time. */
+const COMB: Solid = {
+  version: () => 0,
+  at: (x, y) => {
+    const k = Math.round(x / 200);
+    if (k < 1 || k > 4 || Math.abs(x - k * 200) >= 8) return null;
+    const gap = k % 2 === 1 ? y >= 260 && y < 320 : y >= -120 && y < -60;
+    return gap ? null : IN_THE_WAY;
+  },
+};
+
 describe("the trap driven by itself", () => {
   test("driven to a place it reaches by a way planned for a trap, and stands there", () => {
     const t = new Trap(40, 100, 0, NO_LINES);
@@ -274,6 +325,39 @@ describe("the trap driven by itself", () => {
     t.driveAlong(OPEN, [{ x: 400, y: 100 }], 20_000);
     drive(t, wall(true), [], frames(60, 14));
     expect(Math.hypot(t.x - 400, t.y - 100)).toBeLessThan(2);
+  });
+
+  test("sent past what one search reaches, it plans on from where that search came to, and gets there", () => {
+    const said: string[] = [];
+    const t = new Trap(
+      40,
+      100,
+      0,
+      NO_LINES,
+      () => {},
+      (text) => void said.push(text),
+    );
+    expect(t.driveAlong(COMB, [{ x: 960, y: 100 }], 1200)?.whole).toBe("near");
+    drive(t, COMB, [], frames(60, 20));
+    expect(Math.hypot(t.x - 960, t.y - 100)).toBeLessThan(1);
+    expect(said).toEqual([]);
+  });
+
+  test("sent where no way reaches, it drives as near as it can and says it can get no nearer, never stops part way in silence", () => {
+    const said: string[] = [];
+    const t = new Trap(
+      40,
+      100,
+      0,
+      NO_LINES,
+      () => {},
+      (text) => void said.push(text),
+    );
+    expect(t.driveAlong(wall(false), [{ x: 400, y: 100 }], 600)?.whole).toBe("near");
+    drive(t, wall(false), [], frames(60, 20));
+    expect(said).toEqual([NEAREST]);
+    expect(t.bound).toBeNull();
+    expect(t.x).toBeGreaterThan(180);
   });
 
   test("stopped three times over, it stops and says so", () => {

@@ -7,13 +7,15 @@
  * The view's corner is put on the screen's grid once a frame (`onGrid`, from where you are drawn), and
  * the page draws everything that moves at `round(place × grid) / grid` from it: `grid` is the page's
  * pixels to an art pixel, the screen's own where the painter can enlarge (WebGL), else the art's.
- * While you are up in the trap the view steps out to the scale for driving (`drivingStep`) and back
- * to the zoom it was at once you are down.
+ * While you are up in the trap the view is driven at its ground's step (`DriveZoom`, `drivingStep`), and
+ * goes back to the zoom it was at once you are down.
  */
 import type { Abroad } from "../src/figure/abroad.ts";
 import type { Crowd } from "../src/figure/crowd.ts";
+import { DriveZoom } from "../src/figure/drive-zoom.ts";
 import { type Follow, onGrid } from "../src/figure/follow.ts";
 import type { Box } from "../src/ground-source.ts";
+import { drivingStep, furthestNear, natural } from "../src/zoom.ts";
 
 /** The camera: its middle in the page's pixels, and screen pixels to an art pixel. */
 export interface Cam {
@@ -22,10 +24,11 @@ export interface Cam {
   z: number;
 }
 
-/** The screen, in its own pixels. */
+/** The screen, in its own pixels, and so many of them to a CSS pixel. */
 export interface Screen {
   readonly w: number;
   readonly h: number;
+  readonly dpr: number;
 }
 
 /** What a frame moves: you, the people round you (none in the lab), the view going with you, the camera, and where the view's corner is on the grid. */
@@ -38,16 +41,21 @@ export interface Stage {
   readonly fine: boolean;
   /** The view's corner, on the grid, in the page's pixels. */
   readonly corner: { x: number; y: number };
-  /** The zoom you got up at, while you drive, and the seconds before the next step of zoom. */
-  readonly drive: { from: number | null; wait: number };
+  /** The zoom while you drive, and the floor's window it may not outgrow. */
+  readonly drive: DriveZoom;
+  readonly win: { readonly w: number; readonly h: number };
 }
 
-/** Seconds between steps of zoom as you get up and down. */
-const ZOOM_EVERY = 0.06;
-
 /** A stage at the start: the view's corner where the camera puts it, no driving. */
-export function stageOf(me: Abroad, crowd: Crowd | null, follow: Follow, cam: Cam, fine: boolean): Stage {
-  return { me, crowd, follow, cam, fine, corner: { x: cam.x, y: cam.y }, drive: { from: null, wait: 0 } };
+export function stageOf(
+  me: Abroad,
+  crowd: Crowd | null,
+  follow: Follow,
+  cam: Cam,
+  fine: boolean,
+  win: { readonly w: number; readonly h: number },
+): Stage {
+  return { me, crowd, follow, cam, fine, corner: { x: cam.x, y: cam.y }, drive: new DriveZoom(), win };
 }
 
 /** How many of the page's pixels to an art pixel. */
@@ -65,13 +73,13 @@ export function viewOf(s: Stage, screen: Screen): Box {
   return { x: Math.floor(s.corner.x), y: Math.floor(s.corner.y), w: w + 1, h: h + 1 };
 }
 
-/** A frame of `dt` seconds, the keys already told to you: you move, the room hears, the view goes with you and is put on the grid. `furthest` is the scale for driving. */
-export function stepFrame(s: Stage, dt: number, screen: Screen, furthest: number): void {
+/** A frame of `dt` seconds, the keys already told to you: you move, the room hears, the zoom is driven, the view goes with you and is put on the grid. */
+export function stepFrame(s: Stage, dt: number, screen: Screen): void {
   const { me, crowd, follow, cam } = s;
   me.step(dt);
   crowd?.step(dt, me.place);
   if (crowd?.room) me.tell(crowd.room, dt);
-  driveZoom(s, dt, furthest);
+  driveZoom(s, dt, screen);
   const { w, h } = sizeOf(cam, screen);
   const at = me.view({ w: w / 2, h: h / 2 });
   const mid = follow.track(at.x, at.y, dt, me.figure.moving || me.trap !== null, { w, h });
@@ -82,17 +90,14 @@ export function stepFrame(s: Stage, dt: number, screen: Screen, furthest: number
   s.corner.y = onGrid(d.y, cam.y - h / 2, grid);
 }
 
-/** While you are up, the zoom steps out to `furthest` a step at a time; once you are down, back. */
-function driveZoom(s: Stage, dt: number, furthest: number): void {
-  const { drive, cam, me } = s;
-  drive.wait -= dt;
-  if (me.driving && drive.from === null) drive.from = cam.z;
-  const want = me.driving ? Math.min(furthest, drive.from ?? cam.z) : drive.from;
-  if (want === null || drive.wait > 0) return;
-  if (cam.z === want) {
-    if (!me.driving) drive.from = null;
-    return;
-  }
-  cam.z += Math.sign(want - cam.z);
-  drive.wait = ZOOM_EVERY;
+/** While you are up, the zoom for the trap's ground, a step at a time; once you are down, back (`DriveZoom`). */
+function driveZoom(s: Stage, dt: number, screen: Screen): void {
+  const ground = s.me.ground;
+  if (ground === null && !s.drive.on) return;
+  s.cam.z = s.drive.next(dt, ground, s.cam.z, {
+    least: furthestNear(screen.w, screen.h, s.win),
+    most: natural(screen.w, screen.h),
+    of: (g) => drivingStep(g, screen, s.win),
+  });
+  s.drive.stood(s.cam.z);
 }

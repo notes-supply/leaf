@@ -12,7 +12,6 @@ import { Follow } from "../src/figure/follow.ts";
 import { COUNTRY_MOST } from "../src/figure/route.ts";
 import { windowSize } from "../src/floor.ts";
 import { fromCountry, toCountry } from "../src/origin.ts";
-import { drivingStep } from "../src/zoom.ts";
 import { gridOf, type Screen, type Stage, stageOf, stepFrame } from "./country-step.ts";
 import type { Pt, Rig } from "./lab.ts";
 
@@ -22,14 +21,13 @@ const CALL_MOST = 3;
 /** A rig on the country's region: a fresh you for each scene, on `solid`, on a screen, at `z` screen pixels to an art pixel. */
 export function countryRig(region: Region, solid: Solid, screen: Screen, z: number): Rig {
   const road = roadsOf(region);
-  const furthest = drivingStep(screen.w, screen.h, windowSize(2048));
   const make = (at: Pt): Stage => {
     const me = new Abroad(region, solid, fromCountry(at.x, at.y));
     const p = me.place;
-    return stageOf(me, null, new Follow(), { x: p.x, y: p.y, z }, true);
+    return stageOf(me, null, new Follow(), { x: p.x, y: p.y, z }, true, windowSize(2048));
   };
   const state = { stage: make({ x: 0, y: 0 }), ground: { x: 0, y: 0 } };
-  const frame = (dt: number): void => stepFrame(state.stage, dt, screen, furthest);
+  const frame = (dt: number): void => stepFrame(state.stage, dt, screen);
   return {
     start(at, trap, head) {
       const s = make(at);

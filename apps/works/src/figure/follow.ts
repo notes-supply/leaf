@@ -79,6 +79,15 @@ export class Follow {
   /** Whether what is left closes while the figure stands too: the player asked for the view back. */
   #homing = false;
 
+  /** Another figure is the one the view goes with (a new yard, a new figure): it takes hold of it afresh, not as a move of the last. */
+  forget(): void {
+    this.following = true;
+    this.#with = null;
+    [this.#left.x, this.#left.y] = [0, 0];
+    this.#homing = false;
+    this.#x.grid = this.#y.grid = 0;
+  }
+
   /** The view is dragged, or sent somewhere: it lets go of the figure. */
   letGo(): void {
     this.following = false;

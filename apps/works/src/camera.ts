@@ -10,20 +10,38 @@
 
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
+import { DriveZoom } from "./figure/drive-zoom.ts";
 import { Follow, onGrid } from "./figure/follow.ts";
-import { seenOf, you, youAt } from "./figure/you.ts";
+import { drivingGround, seenOf, you, youAt } from "./figure/you.ts";
 import { windowSize } from "./floor.ts";
 import type { Box } from "./ground-source.ts";
 import { stage } from "./picture.ts";
 import { resolution } from "./resolution.ts";
 import { corner, sizeBuffers } from "./scene.ts";
 import { eyeX, eyeY, S, toPage } from "./state.ts";
-import { countryStep, drivingStep, farSteps, furthestNear, markSize, natural, tilePx, zoomFor } from "./zoom.ts";
+import {
+  countryStep,
+  drivingStep,
+  FAR,
+  farSteps,
+  furthestNear,
+  markSize,
+  natural,
+  tilePx,
+  ZOOM,
+  zoomFor,
+} from "./zoom.ts";
 
 /** The view going with the member's figure. */
 const follow = new Follow();
-/** The middle of what the interface left clear at the last frame (whole pixels from the view's corner), and the view's size then. */
-const edges: { at: Pt | null; w: number; h: number; z: number } = { at: null, w: 0, h: 0, z: 0 };
+/** The middle of what the interface left clear at the last frame (whole pixels from the view's corner), the view's size then, and the figure it went with. */
+const edges: { at: Pt | null; w: number; h: number; z: number; figure: object | null } = {
+  at: null,
+  w: 0,
+  h: 0,
+  z: 0,
+  figure: null,
+};
 
 /** How much of the screen the interface covers at each edge, in CSS pixels. */
 export const inset = { top: 0, bottom: 0, left: 0, right: 0 };
@@ -274,7 +292,15 @@ export function inView(x: number, y: number, pad = 24): boolean {
  * figure in view: a page opened at the plan's steps opens on the figure.
  */
 export function track(dt: number): void {
-  if (!you()) return;
+  const figure = you();
+  if (!figure) return;
+  // Another figure is taken hold of afresh, never as a move of the one before.
+  if (figure !== edges.figure) {
+    follow.forget();
+    edges.figure = figure;
+  }
+  // The step the view is driven at first: everything below is worked out at the one scale of this frame.
+  driveZoom(dt);
   // The interface's edges moved the middle of what it leaves clear: the yard stays where it is on the
   // screen, so nothing moves under a finger between two taps.
   const m = middle();
@@ -287,7 +313,6 @@ export function track(dt: number): void {
   const clear = { w: S.view.w - (inset.left + inset.right) * k, h: S.view.h - (inset.top + inset.bottom) * k };
   const c = seenOf({ w: clear.w / 2, h: clear.h / 2 });
   if (!c) return;
-  driveZoom(dt, c.driving);
   const mid = follow.track(c.x, c.y, dt, c.moving, clear);
   if (S.view.z < 1) follow.letGo();
   if (!mid) return;
@@ -302,24 +327,25 @@ export function track(dt: number): void {
   bound();
 }
 
-/** While you drive, the view steps out to the scale for driving (`drivingStep`) and back to the step it was at once you are down: a step at a time, about the trap. */
-const driving: { from: number | null; wait: number } = { from: null, wait: 0 };
-function driveZoom(dt: number, on: boolean): void {
-  driving.wait -= dt;
-  if (on && driving.from === null) driving.from = steps;
-  if (driving.wait > 0 || driving.from === null) return;
+/** While you drive, the step for the trap's ground (`DriveZoom`), and back to the step you stood at once you are down: a step at a time, about you. */
+const drive = new DriveZoom();
+function driveZoom(dt: number): void {
+  const on = drivingGround();
+  if (on === null && !drive.on) return;
   const dpr = window.devicePixelRatio || 1;
-  const [cw, ch] = [Math.round(window.innerWidth * dpr), Math.round(window.innerHeight * dpr)];
-  const want = on ? drivingStep(cw, ch, windowSize(stage.on?.p.most ?? 2048)) - natural(cw, ch) : driving.from;
-  if (steps === want || S.view.z < 1) {
-    if (!on) driving.from = null;
-    return;
-  }
-  driving.wait = DRIVE_ZOOM_EVERY;
-  zoom(Math.sign(want - steps), window.innerWidth / 2, window.innerHeight / 2);
+  const screen = { w: Math.round(window.innerWidth * dpr), h: Math.round(window.innerHeight * dpr), dpr };
+  const base = natural(screen.w, screen.h);
+  const win = windowSize(stage.on?.p.most ?? 2048);
+  const at = base + steps;
+  const to = drive.next(dt, on, at, {
+    least: 1 - FAR.length,
+    most: base + ZOOM.in,
+    of: (g) => drivingStep(g, screen, win),
+  });
+  if (to === at) return;
+  zoom(Math.sign(to - at), window.innerWidth / 2, window.innerHeight / 2);
+  drive.stood(base + steps);
 }
-/** Seconds between the steps of the view's zoom as you get up and down. */
-const DRIVE_ZOOM_EVERY = 0.06;
 
 /**
  * The view takes hold of the member's figure again from where it is: walking by the keys does, and

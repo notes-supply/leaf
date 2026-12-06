@@ -18,6 +18,7 @@ import { S, seenFrom } from "../state.ts";
 import { Character } from "./character.ts";
 import { dot, Dust, floorOf } from "./dust.ts";
 import { SHADE, WALKS } from "./feel.ts";
+import type { Ground } from "./reins.ts";
 import { Walker } from "./walker.ts";
 import { squaresOf } from "./way.ts";
 
@@ -30,8 +31,8 @@ export interface Going {
   /** Where you are: your feet, or the trap's spot while you drive; and where that is drawn this frame. */
   readonly place: Place;
   readonly drawn: Place;
-  /** Whether you are up in the trap. */
-  readonly driving: boolean;
+  /** The ground the trap goes at while you are up in it (`reins.ts`); null on foot. */
+  readonly ground: Ground | null;
   /** Whether you are going anywhere: walking, or the trap about. */
   readonly moving: boolean;
   steer(dx: number, dy: number): void;
@@ -123,8 +124,6 @@ export interface Seen {
   /** Where you are drawn, and whether by the new model (`walker.ts`, the country): the view is then put on the screen's grid from you. */
   readonly drawn: Place;
   readonly fresh: boolean;
-  /** Whether you are up in the trap: the view drives on its wider scale. */
-  readonly driving: boolean;
 }
 
 /**
@@ -138,11 +137,14 @@ export function seenOf(most: { readonly w: number; readonly h: number }): Seen |
   const c = y.character;
   const fresh = c instanceof Walker;
   const feet = { x: c.drawX, y: c.drawY };
-  if (!y.going) return { ...feet, moving: c.moving, steered: c.steered || c.going, drawn: feet, fresh, driving: false };
+  if (!y.going) return { ...feet, moving: c.moving, steered: c.steered || c.going, drawn: feet, fresh };
   const g = y.going;
   const at = g.view(most);
-  return { x: at.x, y: at.y, moving: g.moving, steered: g.moving, drawn: g.drawn, fresh: true, driving: g.driving };
+  return { x: at.x, y: at.y, moving: g.moving, steered: g.moving, drawn: g.drawn, fresh: true };
 }
+
+/** The ground the trap goes at while you are up in it: what the view is driven at goes by it (`camera.ts`); null on foot or with no figure. */
+export const drivingGround = (): Ground | null => here.you?.going?.ground ?? null;
 
 /** The walking keys this frame: they walk you, or drive the trap you are in. */
 export function steerYou(dx: number, dy: number): void {
