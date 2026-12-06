@@ -1,3 +1,4 @@
+// A probe of CI's time on one workspace; never merged.
 /**
  * The yard's floor, worked out a pixel at a time: as the yard keeps it (grass, packed earth round the
  * depot, the path to the gate) on the plots it owns and has cleared, and as the forest left it
