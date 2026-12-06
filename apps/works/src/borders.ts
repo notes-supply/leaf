@@ -24,6 +24,7 @@ import {
   stepOf,
   type Yard,
 } from "@sequoia-leaf/factory";
+import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { CORAL, CREAM, GOLD, INK, PAPER } from "@sequoia-leaf/kit/palette.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import { perMinute, whole } from "@sequoia-leaf/kit/say.ts";
@@ -227,8 +228,9 @@ export function overYard(
   H: number,
   t: number,
   borders: boolean,
+  eases = true,
 ): void {
-  overHaze(g, y, cx, cy, W, H, t);
+  overHaze(g, y, cx, cy, W, H, t, lessMotion(), eases);
   if (borders && bordersAvailable(y)) drawPlotBorders(g, y, cx, cy, W, H);
 }
 

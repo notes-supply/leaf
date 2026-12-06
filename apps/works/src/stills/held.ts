@@ -38,20 +38,24 @@ export interface SiteBox {
   readonly h: number;
 }
 
-/** A neighbour's yard, held still: its site and box, its tag (Leaf's word for this still), the yard as read. */
+/** A neighbour's yard, held still: its site and box, its tag (Leaf's word for this still), the yard as read, and the land records it took. */
 export interface Still {
   readonly site: SiteBox;
   readonly tag: string;
   readonly yard: Yard;
+  readonly lands: readonly string[];
 }
 
-/** What the store asks of the page: Leaf's answers, a still's state read with its land, and land records let go. */
+/** What the store asks of the page: Leaf's answers, a still's state read with its land records, and those records given back. */
 export interface StillsNet {
   ask(path: string): Promise<Answer>;
-  /** The yard a still's state is (the form a visit is given: `{ yard, clock }`), read with its land record, fetched first; null where it does not read. */
-  read(state: unknown): Promise<Yard | null>;
-  /** A still is let go: the land record it was read with, unless something else still reads it. */
-  drop(yard: Yard): void;
+  /**
+   * The yard a still's state is (the form a visit is given: `{ yard, clock }`), read with the land
+   * records it names, fetched and taken for it; null where it does not read, and then nothing is kept.
+   */
+  read(state: unknown): Promise<{ readonly yard: Yard; readonly lands: readonly string[] } | null>;
+  /** A still is let go, however: the land records it took are given back. */
+  drop(still: Pick<Still, "lands">): void;
 }
 
 /** A site the store holds: its still (or none), when it was last asked for, when it was last wanted. */
@@ -134,6 +138,18 @@ export class Stills {
     return [...this.#held.values()].flatMap((h) => h.still ?? []);
   }
 
+  /**
+   * What is shown is what is claimed now: every site held whose claim has gone (`claimed`, the sites
+   * claimed for a home that the page hears) is let go at once, its land with it.
+   */
+  keep(claimed: ReadonlySet<number>): void {
+    for (const [n, h] of this.#held) {
+      if (claimed.has(n)) continue;
+      this.#held.delete(n);
+      if (h.still) this.#net.drop(h.still);
+    }
+  }
+
   /** How many sites are held, stills or none. */
   get size(): number {
     return this.#held.size;
@@ -141,7 +157,7 @@ export class Stills {
 
   /** Lets every still go: the page leaves the country, or the store is put away. */
   clear(): void {
-    for (const h of this.#held.values()) if (h.still) this.#net.drop(h.still.yard);
+    for (const h of this.#held.values()) if (h.still) this.#net.drop(h.still);
     this.#held.clear();
   }
 
@@ -151,7 +167,7 @@ export class Stills {
     const oldest = [...this.#held.values()].toSorted((a, b) => a.usedAt - b.usedAt);
     for (const h of oldest.slice(0, this.#held.size - STILLS_HELD)) {
       this.#held.delete(h.site.n);
-      if (h.still) this.#net.drop(h.still.yard);
+      if (h.still) this.#net.drop(h.still);
     }
   }
 
@@ -178,15 +194,15 @@ export class Stills {
     const was = h.still;
     if ("none" in t) Object.assign(h, { still: null, tag: "" });
     else {
-      const yard = await this.#net.read(t.state);
+      const read = await this.#net.read(t.state);
       // Let go while it was read: nothing is kept.
       if (this.#held.get(t.site) !== h) {
-        if (yard) this.#net.drop(yard);
+        if (read) this.#net.drop(read);
         return;
       }
-      Object.assign(h, yard ? { still: { site: h.site, tag: t.tag, yard }, tag: t.tag } : { still: null, tag: "" });
+      Object.assign(h, read ? { still: { site: h.site, tag: t.tag, ...read }, tag: t.tag } : { still: null, tag: "" });
     }
-    if (was && was.yard !== h.still?.yard) this.#net.drop(was.yard);
+    if (was && was !== h.still) this.#net.drop(was);
   }
 }
 

@@ -13,7 +13,7 @@ import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 // The picture's canvas is made as its module loads: the stand-in card first, then the scene.
 const away = standInCanvases(new FakeCard());
 const { landArt, makeArt } = await import("../art/index.ts");
-const { openPicture } = await import("../picture.ts");
+const { openPicture, picture } = await import("../picture.ts");
 const { drawYard, rememberedOf, sizeBuffers } = await import("../scene.ts");
 const { S } = await import("../state.ts");
 const { atOnce } = await import("../steps.ts");
@@ -24,6 +24,8 @@ afterAll(() => {
 });
 
 test("the running yard and a still drawn in one frame keep their own memories; the still's read once, at its moment", () => {
+  // The picture's canvas is made as its module loads, perhaps by another file's stand-in: this card's own.
+  picture.canvas = document.createElement("canvas");
   expect(
     openPicture(
       scope(),
@@ -43,7 +45,7 @@ test("the running yard and a still drawn in one frame keep their own memories; t
   const art = makeArt(own.land);
   // The still's land lies just east of the running yard's, and the view takes in both.
   const at = { x: own.land.w * 16, y: 0 };
-  showStills([{ yard: them, at, t: 7, art: atOnce(landArt(them.land)) }]);
+  showStills([{ yard: them, at, t: 7, art: atOnce(landArt(them.land)), tag: "1.000000000005" }]);
   S.view = { w: own.land.w * 16 * 2, h: own.land.h * 16, z: 1, dpr: 1 };
   S.cam = { x: 0, y: 0 };
   sizeBuffers(S.view.w, S.view.h, 1);

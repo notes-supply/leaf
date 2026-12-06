@@ -9,7 +9,7 @@ import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import type { Art } from "../art/index.ts";
 import type { Beside } from "../figure/gate.ts";
-import { fromCountry } from "../origin.ts";
+import { fromCountry, origin } from "../origin.ts";
 
 /** A land's own art. */
 export type LandArt = Pick<Art, "trunks" | "under">;
@@ -23,6 +23,8 @@ export interface StillDrawn {
   readonly t: number;
   /** Its land's own art, once made; null till then. */
   readonly art: LandArt | null;
+  /** Leaf's tag for this still (its revision and whose yard on which land): what its ground is laid by. */
+  readonly tag: string;
 }
 
 /** The stills to draw this frame. */
@@ -31,15 +33,22 @@ const shown: { now: readonly StillDrawn[] } = { now: [] };
 /** The stills the scene draws this frame, round the view. */
 export const stillsShown = (): readonly StillDrawn[] => shown.now;
 
-/** The stills shown, as what is solid round you sees them (`figure/gate.ts`): each yard, its land's corner in the page; the same list till they change. */
-const solid: { for: readonly StillDrawn[]; beside: readonly Beside[] } = { for: [], beside: [] };
+/**
+ * The stills shown, as what is solid round you sees them (`figure/gate.ts`): each yard, its land's
+ * corner in the page. The same list until the stills change or the page's origin moves (another yard
+ * runs, `origin.ts`), when the corners are worked out again where they now lie on the page.
+ */
+const solid: { for: readonly StillDrawn[]; at: Pt; beside: readonly Beside[] } = {
+  for: [],
+  at: { x: Number.NaN, y: Number.NaN },
+  beside: [],
+};
 export function stillsBeside(): readonly Beside[] {
-  if (solid.for !== shown.now)
-    Object.assign(solid, {
-      for: shown.now,
-      beside: shown.now.map((d) => ({ yard: d.yard, at: fromCountry(d.at.x, d.at.y) })),
-    });
-  return solid.beside;
+  const at = origin();
+  if (solid.for === shown.now && solid.at.x === at.x && solid.at.y === at.y) return solid.beside;
+  const beside = shown.now.map((d) => ({ yard: d.yard, at: fromCountry(d.at.x, d.at.y) }));
+  Object.assign(solid, { for: shown.now, at, beside });
+  return beside;
 }
 
 /** Says which stills the scene draws from this frame on. */

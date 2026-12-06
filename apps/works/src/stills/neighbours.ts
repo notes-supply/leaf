@@ -14,7 +14,7 @@ import { landArt } from "../art/index.ts";
 import { countryside } from "../countryside.ts";
 import { out } from "../figure/out.ts";
 import type { Box } from "../ground-source.ts";
-import { dropLand, fetchLands, lands } from "../lands.ts";
+import { giveLands, lands, takeLands } from "../lands.ts";
 import { layout } from "../layout.ts";
 import { toCountry } from "../origin.ts";
 import { S } from "../state.ts";
@@ -32,19 +32,19 @@ interface Making {
 }
 const making = new WeakMap<Yard, Making>();
 
-/** Leaf, for the store: a still's state read on its land record, and a record let go that nothing reads. */
-const net: StillsNet = {
+/** Leaf, for the store: a still's state read on the land records it names, taken for it, and given back as it is let go. */
+export const stillsNet: StillsNet = {
   ask,
   read: async (state) => {
     const v = readView(state);
-    if (v === null || !(await fetchLands(v.yard))) return null;
-    return decode(v.yard, lands);
+    if (v === null) return null;
+    const { ids, whole } = await takeLands(v.yard);
+    const yard = whole ? decode(v.yard, lands) : null;
+    // A read that fails part way (a record that did not come, a yard that does not read) keeps nothing.
+    if (yard === null) giveLands(ids);
+    return yard === null ? null : { yard, lands: ids };
   },
-  drop: (y) => {
-    const id = y.land.id;
-    const read = id === undefined || id === S.world.land.id || held.stills?.all().some((s) => s.yard.land.id === id);
-    if (!read && id !== undefined) dropLand(id);
-  },
+  drop: (still) => giveLands(still.lands),
 };
 const held: { stills: Stills | null } = { stills: null };
 
@@ -67,11 +67,12 @@ function stepNeighbours(view: Box, now: number): void {
   const c = countryside();
   const o = out();
   if (c === null || o === null) return;
-  const stills = (held.stills ??= new Stills(net));
+  const stills = (held.stills ??= new Stills(stillsNet));
   const claims = o.claims();
   const claimed = homesOf(claims);
   const mine = new Set(claims.flatMap((k) => (k.owner === o.who ? [k.site] : [])));
   const sitesIn = (x0: number, y0: number, x1: number, y1: number) => c.region.region.layout.sitesIn(x0, y0, x1, y1);
+  stills.keep(claimed);
   stills.want(wantedSites(sitesIn, claimed, tilesOf(view), mine), now);
   const until = performance.now() + ART_MS;
   const shown: StillDrawn[] = [];
@@ -81,7 +82,8 @@ function stepNeighbours(view: Box, now: number): void {
     // A step a tree, while the frame has time: a step taken is never lost, and the art is given once it is whole.
     while (m.drawn === null && performance.now() < until) {
       const r = m.steps.next();
-      if (r.done) m.drawn = { yard: s.yard, at: { x: s.site.x * TILE, y: s.site.y * TILE }, t: m.t, art: r.value };
+      if (r.done)
+        m.drawn = { yard: s.yard, at: { x: s.site.x * TILE, y: s.site.y * TILE }, t: m.t, art: r.value, tag: s.tag };
     }
     if (m.drawn) shown.push(m.drawn);
   }
@@ -93,11 +95,8 @@ function stepNeighbours(view: Box, now: number): void {
       land: d.yard.land,
       at: d.at,
       cleared: (n) => layout(d.yard).owned[n] === true,
-      tag: tagOf(d),
+      tag: d.tag,
     })),
   );
   c.lay(shown.map((d) => ({ land: d.yard.land, at: d.at })));
 }
-
-/** A still as the ground keys it: its yard's revision and tick. */
-const tagOf = (d: StillDrawn): string => `${d.yard.rev}.${d.yard.tick}`;

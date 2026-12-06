@@ -30,7 +30,7 @@ export const still: KindPage = {
     const drop = at.working && !lessMotion() ? Math.floor(at.t * 5) % 4 : 0;
     at.put(stillOf(at.grade, at.d, plug, fire, drop), at.x - PAD, at.top - PAD - TALL, at.z, at.a);
     // Each thing it gives lets go a puff of the smog it makes, from the top of its column.
-    if (at.real && at.working && !lessMotion() && at.t > (at.mem.puffAt[at.i] ?? 0)) {
+    if (at.real && !at.still && at.working && !lessMotion() && at.t > (at.mem.puffAt[at.i] ?? 0)) {
       at.mem.puffAt[at.i] = at.t + 60 / Math.max(1, mixPerMinute(STILL, at.grade)) / Math.max(0.1, at.pace);
       const [u, v] = columnTop(at.d);
       puff(at.x + u + at.seenX, at.top + v + at.seenY, 1, IRON[3], 6);

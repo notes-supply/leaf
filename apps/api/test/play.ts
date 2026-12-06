@@ -882,7 +882,16 @@ const served = await leaf.serve(
     signingRoute("/sign-out"),
     stagingRoute("raid", stageTheRaid),
     stagingRoute("town", stageTheTown),
-    stagingRoute("works", (ops, who) => stageWorks(who.id, ops, others, plans, who.name)),
+    // The requester is never among the others whose yards are staged beside theirs: one standing each.
+    stagingRoute("works", (ops, who) =>
+      stageWorks(
+        who.id,
+        ops,
+        others.filter((o) => o.id !== who.id),
+        plans,
+        who.name,
+      ),
+    ),
     HttpRouter.add(
       "GET",
       "/test/play/works/site",

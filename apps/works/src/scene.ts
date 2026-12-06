@@ -62,7 +62,7 @@ import { pageOf } from "./kinds/index.ts";
 import type { Drawn, KindPage } from "./kinds/kind.ts";
 import { farBend, flatBelt } from "./kinds/tunnel.ts";
 import { lamplight, type Light, SPARK } from "./lamplight.ts";
-import { eachLamp } from "./lamps.ts";
+import { eachLamp, pageLights } from "./lamps.ts";
 import { armsAt, asIf, isOpenAt, type Layout, layout, pylonTop, rowEnd, rowStart } from "./layout.ts";
 import { boxCorners, corners, dashes, pixelRing } from "./marks.ts";
 import { origin } from "./origin.ts";
@@ -174,6 +174,7 @@ function drawListed(g: Painter, from: number, sorted = true): void {
 
 const lights: Light[] = [];
 let lit = 0;
+/** Lists a light: its place in the picture, how far it reaches, how strong; it flickers at the moment drawn (`S.t`, a still's its own). */
 function light(x: number, y: number, r: number, power: number, reach = false): void {
   let l = lights[lit];
   if (l) {
@@ -182,8 +183,9 @@ function light(x: number, y: number, r: number, power: number, reach = false): v
     l.r = r;
     l.power = power;
     l.reach = reach;
+    l.at = S.t;
   } else {
-    l = { x, y, r, power, reach };
+    l = { x, y, r, power, reach, at: S.t };
     lights.push(l);
   }
   lit++;
@@ -294,6 +296,7 @@ const onTile: Drawn = {
   a: 1,
   real: true,
   ghost: 0,
+  still: false,
   powered: true,
   working: false,
   r: -1,
@@ -348,6 +351,7 @@ function piece(
   onTile.a = ghost > 0 ? ghost : 1;
   onTile.real = real;
   onTile.ghost = ghost;
+  onTile.still = stillNow.of !== null;
   onTile.powered = !real || litAt(y, i);
   onTile.working = c >= 0 && c % TROUBLE === WORKING;
   heldIn(onTile, y, real ? holderOf(y, i) : -1);
@@ -586,6 +590,7 @@ export function drawYard(art: Art, now: Moment): void {
     lampLayer(f, others);
     lap("dusk");
     overYard(g, w, cx, cy, W, H, S.t, S.borders);
+    for (const o of others) overYard(g, o.d.yard, o.f.cx, o.f.cy, W, H, o.d.t, false, false);
     marksLayer(f);
     lap("marks");
   } else {
@@ -627,8 +632,10 @@ function floorLayer(f: Frame, hands: Hands, others: readonly Still[]): void {
 
   // The trees' shade, and the smog: on the ground, under every belt, piece and redwood; a still's too.
   onGround(g, f.art, f.w, cx, cy, W, H, S.t);
-  for (const o of others) onGround(g, o.f.art, o.f.w, o.f.cx, o.f.cy, W, H, o.d.t);
+  for (const o of others) onGround(g, o.f.art, o.f.w, o.f.cx, o.f.cy, W, H, o.d.t, false);
   glintsIn(g, land, f.L.waterTiles, f.L.waterRows, tx0, ty0, tx1, ty1, cx, cy, S.t);
+  for (const { f: o, d } of others)
+    glintsIn(g, o.w.land, o.L.waterTiles, o.L.waterRows, o.tx0, o.ty0, o.tx1, o.ty1, o.cx, o.cy, d.t);
 
   for (const r of rings) {
     const k = r.life / r.ttl;
@@ -641,7 +648,8 @@ function flatLayer(f: Frame): void {
   const { art, now, g, cx, cy, w, L, tx0, ty0, tx1, ty1, steps } = f;
   const { land } = w;
   const step = steps[1] ?? 0;
-  const runTurns = S.run?.turns;
+  // A belt being laid bends only your own yard's lines: a still's frame reads none of it.
+  const runTurns = stillNow.of === null ? S.run?.turns : undefined;
   let tops = 0;
   let carries = 0;
   for (let k = rowStart(L.beltRows, ty0), end = rowEnd(L.beltRows, ty1); k < end; k++) {
@@ -852,6 +860,7 @@ function standingLayer(f: Frame, others: readonly Still[]): void {
   }
 
   wiring.draw(g, f.view, L, corner);
+  for (const o of others) asStill(o, (sf) => wiresOf(sf.w).draw(g, sf.view, sf.L, corner));
 
   for (const b of bits) {
     if (b.glow) continue;
@@ -865,7 +874,10 @@ function lamps(f: Frame): void {
   const { w, L, cx, cy, now } = f;
   const working = (i: number): boolean => reading(w, i) % TROUBLE === WORKING;
   const kiln = (i: number): boolean => pageOf(w.kind[i] ?? NONE)?.fire?.(w, i, mem) ?? false;
-  eachLamp(w, L, f.view, now.pace, working, kiln, (l) => light(l.x - cx, l.y - cy, l.r, l.power, l.reach));
+  const lit = (l: Light): void => light(l.x - cx, l.y - cy, l.r, l.power, l.reach);
+  eachLamp(w, L, f.view, now.pace, working, kiln, lit);
+  // The page's own lights (the country's, the trap's, people's), once: the running yard's frame gives them out.
+  if (stillNow.of === null) pageLights(f.view, lit);
 }
 
 /** Dusk over everything, on a layer of its own with every lamp and fire cut out of it; their warm glow; then the bits that glow. */
@@ -1005,6 +1017,15 @@ const stillNow: { of: Still | null } = { of: null };
 /** What the screen remembers of each still's pieces, by its yard; and its art, the running yard's with its land's own. */
 const stillMem = new WeakMap<Yard, Memory>();
 const stillArt = new WeakMap<StillDrawn, Art>();
+/** Each still's power lines, drawn through its own frame. */
+const stillWires = new WeakMap<Yard, Wires>();
+const wiresOf = (y: Yard): Wires => {
+  const had = stillWires.get(y);
+  if (had) return had;
+  const made = new Wires();
+  stillWires.set(y, made);
+  return made;
+};
 /** A still's moment: none of the next tick, at its plain pace. */
 const STILL_MOMENT: Moment = { lead: 0, pace: 1 };
 

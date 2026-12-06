@@ -20,6 +20,7 @@ import {
 
 import { testCountry } from "../../test/country.ts";
 import { fromCountry, runAt } from "../origin.ts";
+import { showStills, stillsBeside } from "../stills/drawn.ts";
 import { Character } from "./character.ts";
 import { STRIDE } from "./feel.ts";
 import { FENCE, gateOf, INSIDE, siteSolids } from "./gate.ts";
@@ -301,6 +302,39 @@ describe("a yard on its site, walked", () => {
     // Off their land, the country's (nothing, here); and your own yard is as it was.
     expect(s.trap.at(at.x + them.land.w * 16 + 40, 40)).toBeNull();
     expect(s.inside({ x: crate.x, y: crate.y })).toBe(false);
+  });
+
+  test("a neighbour's still is met where it is drawn, after the page's origin moves as well as before", () => {
+    const y = yard();
+    const them = create({ seed: 5, tier: 4 });
+    const [dx, dy] = them.land.depot;
+    expect(build(them, kind("crate"), dx + 3, dy + 3, 0, Number.POSITIVE_INFINITY).ok).toBe(true);
+    // Their land's corner in the country: just east of yours while yours runs at the country's corner.
+    const corner = { x: y.land.w * 16, y: 0 };
+    showStills([{ yard: them, at: corner, t: 0, art: null, tag: "1.000000000005" }]);
+    const me = new Out(
+      testCountry(),
+      OPEN,
+      () => y,
+      doorOf(y),
+      null,
+      () => {},
+      stillsBeside,
+    );
+    const crate = (o: { x: number; y: number }): Place => ({
+      x: corner.x - o.x + (dx + 3) * 16 + 8,
+      y: corner.y - o.y + (dy + 3) * 16 + 8,
+    });
+    try {
+      const before = crate({ x: 0, y: 0 });
+      expect(me.solids.you.at(before.x, before.y)).toBe("in-the-way");
+      // Another yard runs: the page's places move by the difference of the two corners.
+      runAt({ x: 4000, y: 2000 });
+      const after = crate({ x: 4000, y: 2000 });
+      expect([me.solids.you.at(after.x, after.y), me.solids.you.at(before.x, before.y)]).toEqual(["in-the-way", null]);
+    } finally {
+      showStills([]);
+    }
   });
 
   test("the yard's land it does not own is wild land, walked; off its plots, the country's solid holds", () => {

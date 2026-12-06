@@ -23,7 +23,7 @@ const HOT = [CLAY[2], CLAY[0]] as const;
 
 /** Each thing it smelts lets go a puff of the smog it makes, from its stack, as fast as it gives them. */
 function puffs(at: Drawn): void {
-  if (!at.real || !at.working || lessMotion() || at.t <= (at.mem.puffAt[at.i] ?? 0)) return;
+  if (!at.real || at.still || !at.working || lessMotion() || at.t <= (at.mem.puffAt[at.i] ?? 0)) return;
   at.mem.puffAt[at.i] = at.t + 60 / Math.max(1, mixPerMinute(SMELTER, at.grade)) / Math.max(0.1, at.pace);
   const [u, v] = stackTop(at.d);
   puff(at.x + u + at.seenX, at.top + v + at.seenY, 2, IRON[3], 6);
