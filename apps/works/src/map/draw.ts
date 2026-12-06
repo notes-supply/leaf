@@ -142,6 +142,11 @@ export class MapDrawing {
     return s >= 2;
   }
 
+  /** The land changed in a box of tiles (a town's lanes came): what was made of it is made again. */
+  changed(box: Bounds): void {
+    this.#tiles.changed(box);
+  }
+
   /** Whether a scale's pictures are all made. */
   made(sc: Scale): boolean {
     return MapDrawing.near(sc.s) ? !this.#tiles.making(sc.s, tilesOf(sc)) : this.#blocksWanted(sc).every((b) => b.made);

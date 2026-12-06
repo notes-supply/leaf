@@ -18,6 +18,7 @@ import { mapShape, type Parcel, readMap } from "@sequoia-leaf/land";
 
 import { type CountryRegion, fetchPart, type PartsNet } from "../country.ts";
 import type { Homes } from "../home/routes.ts";
+import { heldBy } from "../home/sites.ts";
 import type { Site } from "../site.ts";
 import { Ahead, type Painting } from "./ahead.ts";
 import { MapDrawing, pixelAt, type Plate, type Scale, SITES_FROM, tilesOf } from "./draw.ts";
@@ -45,7 +46,8 @@ export class CountryFar {
   #drawing: MapDrawing | null = null;
   #asked = false;
   #names: ReadonlyMap<number, string> = new Map();
-  readonly #claims = new Map<number, string>();
+  /** Who holds which site in the open towns (`heldBy`): a claim with no name known is still held. */
+  #held: ReadonlyMap<number, string | null> = new Map();
   #askedAt = -Infinity;
   /** The sheets on the card, the next made ahead of the view (`ahead.ts`), and the version of what is to be drawn. */
   readonly #ahead = new Ahead();
@@ -60,7 +62,9 @@ export class CountryFar {
     this.#net = net;
     this.#homes = homes;
     this.#towns = townNames(country.region.layout.towns);
-    country.came(() => {
+    country.came((box) => {
+      // A town's part came: the land it laid lanes on is made again, and the sheet drawn again.
+      this.#drawing?.changed(box);
       this.#version++;
     });
   }
@@ -110,19 +114,16 @@ export class CountryFar {
     if (now - this.#askedAt < CLAIMS_EVERY) return;
     this.#askedAt = now;
     void Promise.all(OPEN_TOWNS.map((t) => this.#homes.claims(t))).then((all) => {
-      const was = [...this.#claims].join();
-      this.#claims.clear();
-      for (const claims of all) for (const c of claims ?? []) if (c.name !== null) this.#claims.set(c.site, c.name);
-      if ([...this.#claims].join() !== was) this.#version++;
+      const held = heldBy(all.flatMap((claims) => claims ?? []));
+      if ([...held].join() !== [...this.#held].join()) this.#version++;
+      this.#held = held;
       return all;
     });
   }
 
   /** How a site is marked: yours, somebody's, or free. */
   #look(p: Parcel): Look {
-    const b = this.#site.box;
-    if (p.x === b.x && p.y === b.y && p.w === b.w && p.h === b.h) return "yours";
-    return this.#claims.has(p.n) ? "taken" : "free";
+    return siteLook(p, this.#site.box, this.#held);
   }
 
   /**
@@ -147,11 +148,11 @@ export class CountryFar {
     drawing.lineWidth = px;
     const marking = {
       look: (p: Parcel) => this.#look(p),
-      holder: (p: Parcel) => this.#claims.get(p.n) ?? null,
+      holder: (p: Parcel) => this.#held.get(p.n) ?? null,
       picked: null,
     };
     const name = (p: Parcel): string | undefined => this.#names.get(p.n);
-    const whose = (p: Parcel): string | null => (this.#look(p) === "yours" ? null : (this.#claims.get(p.n) ?? null));
+    const whose = (p: Parcel): string | null => (this.#look(p) === "yours" ? null : (this.#held.get(p.n) ?? null));
     return {
       px,
       draw: (g, sc) => {
@@ -210,6 +211,16 @@ export class CountryFar {
   wipe(): void {
     this.#ahead.wipe();
   }
+}
+
+/** How a site is marked far out: yours (its box is your site's), somebody's (held, `heldBy`), or free. */
+export function siteLook(
+  p: Parcel,
+  mine: { readonly x: number; readonly y: number; readonly w: number; readonly h: number },
+  held: ReadonlyMap<number, string | null>,
+): Look {
+  if (p.x === mine.x && p.y === mine.y && p.w === mine.w && p.h === mine.h) return "yours";
+  return held.has(p.n) ? "taken" : "free";
 }
 
 /** A tile a pixel, opaque where the land's tile is one of its plots. */

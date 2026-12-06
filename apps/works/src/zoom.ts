@@ -7,7 +7,7 @@
  */
 
 import { clamp } from "@sequoia-leaf/kit/util.ts";
-import { REGION } from "@sequoia-leaf/land";
+import { mapShape, REGION } from "@sequoia-leaf/land";
 
 import { DRIVE } from "./figure/feel.ts";
 
@@ -34,17 +34,20 @@ export const drivingPx = (cw: number, ch: number): number => clamp(Math.round(Ma
 /**
  * The country's far rungs, in screen pixels a tile: the one a trap is driven on (`drivingPx`), then
  * 2, and each half the one before, out to the first that shows the whole country on a screen of `cw`
- * by `ch`. At the driving rung and 2 the yard is its plan on the land's own tiles; at 1 down to a
+ * by `ch`, or a pixel a texel of the country's far map, whichever comes first. At the driving rung and 2 the yard is its plan on the land's own tiles; at 1 down to a
  * quarter the town round it and its sites; further out the country, its towns and its roads (`map/`).
  */
 export function countryFar(cw: number, ch: number): number[] {
   const out = [drivingPx(cw, ch)];
   for (let px = 2; out.length < 16; px /= 2) {
     out.push(px);
-    if (REGION * px <= Math.max(cw, ch)) break;
+    if (REGION * px <= Math.max(cw, ch) || px <= FURTHEST) break;
   }
   return out;
 }
+
+/** No rung is further out than a pixel a texel of the country's far map, the finest picture of the whole country Leaf gives: a small screen pans the country there. */
+const FURTHEST = 1 / mapShape("region", { x: 0, y: 0 }).tiles;
 
 /** A ladder's far rungs: a yard alone's plan steps, or the country's. */
 export type FarRungs = readonly number[];

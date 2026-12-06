@@ -452,11 +452,12 @@ function driveZoom(dt: number): void {
 export function holdView(home: boolean): void {
   const c = youAt(false);
   if (!c || (follow.following && !home)) return;
-  if (S.view.z < 1 && home && country.on && country.near !== null) {
-    // Far out in the country: one press back to you, at the near step you left for the far rungs.
+  if (S.view.z < 1 && home && country.on) {
+    // Far out in the country: one press back to you, at the near step you left for the far rungs, or on a page opened far out the screen's own.
     going.in = 0;
     glide.stop();
-    steps = country.near - natural(...screenPx());
+    const base = natural(...screenPx());
+    steps = (country.near ?? base) - base;
     resize();
     look(c.x, c.y, true);
     follow.home(middleAt());

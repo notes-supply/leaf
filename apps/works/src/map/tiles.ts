@@ -36,7 +36,7 @@ class Block {
   }
 
   /** A step: a chunk made, or, with all made, its tiles read and painted. */
-  step(land: Land, square: (x: number, y: number) => boolean): void {
+  step(land: Pick<Land, "at" | "chunk">, square: (x: number, y: number) => boolean): void {
     const next = this.#chunks.pop();
     if (next !== undefined) {
       const [ci, cj] = next;
@@ -48,7 +48,7 @@ class Block {
     this.done = true;
   }
 
-  #paint(land: Land, square: (x: number, y: number) => boolean): void {
+  #paint(land: Pick<Land, "at" | "chunk">, square: (x: number, y: number) => boolean): void {
     const side = TILE_BLOCK + 2;
     const grounds = new Uint8Array(side * side);
     for (let j = 0; j < side; j++)
@@ -80,13 +80,13 @@ class Block {
 
 /** The land's tiles drawn as blocks, made as views ask for them. */
 export class LandTiles {
-  readonly #land: Land;
+  readonly #land: Pick<Land, "at" | "chunk">;
   readonly #squares: readonly Bounds[];
   readonly #blocks = new Map<string, Block>();
   #pixels = 0;
 
   /** On a region's land, with its towns' squares (setts there, in tiles). */
-  constructor(land: Land, squares: readonly Bounds[]) {
+  constructor(land: Pick<Land, "at" | "chunk">, squares: readonly Bounds[]) {
     this.#land = land;
     this.#squares = squares;
   }
@@ -149,6 +149,17 @@ export class LandTiles {
     }
     this.#forget(box);
     return finished;
+  }
+
+  /** The land changed in a box of tiles (a town's lanes came): the blocks it touches, and those whose rim reads it, are made again. */
+  changed(box: Bounds): void {
+    for (const [key, b] of this.#blocks) {
+      const x1 = b.x0 + TILE_BLOCK;
+      const y1 = b.y0 + TILE_BLOCK;
+      if (box.x1 < b.x0 - 1 || box.x0 > x1 || box.y1 < b.y0 - 1 || box.y0 > y1) continue;
+      this.#blocks.delete(key);
+      this.#pixels -= (TILE_BLOCK * b.k) ** 2;
+    }
   }
 
   /** The blocks furthest from a box go once too many pixels are kept. */

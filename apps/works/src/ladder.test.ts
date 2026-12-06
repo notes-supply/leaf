@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { REGION } from "@sequoia-leaf/land";
+import { mapShape, REGION } from "@sequoia-leaf/land";
 
 import { Glide, GLIDE_MS } from "./glide.ts";
 import {
@@ -54,6 +54,21 @@ describe("the country's ladder", () => {
     expect(countryFar(1440, 900)).toEqual([4, 2, 1, 1 / 2, 1 / 4, 1 / 8, 1 / 16, 1 / 32, 1 / 64]);
     expect(countryFar(2560, 1440)).toEqual([6, 2, 1, 1 / 2, 1 / 4, 1 / 8, 1 / 16, 1 / 32]);
     expect(countryFar(1081, 2402).at(-1)).toBe(1 / 32);
+  });
+
+  test("every rung it offers has land to draw: none further out than a pixel a texel of the country's far map", () => {
+    const texel = mapShape("region", { x: 0, y: 0 }).tiles;
+    for (const [cw, ch] of [
+      [690, 900],
+      [800, 600],
+      [1081, 2401],
+      [1440, 900],
+      [2560, 1440],
+      [3840, 2160],
+    ] as const)
+      for (const px of countryFar(cw, ch)) expect(px * texel).toBeGreaterThanOrEqual(1);
+    // A screen too small for the whole country at a 64th stops there all the same, and is panned.
+    expect(countryFar(690, 900).at(-1)).toBe(1 / texel);
   });
 
   test("the mark says yard, site, town or country by the rung", () => {
