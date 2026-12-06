@@ -252,8 +252,8 @@ export const S: {
    * closes in for a moment (`pinPulse`).
    */
   brought: { readonly tile: number; readonly at: number; readonly card: boolean } | null;
-  /** Plots being cleared before the member's eyes: when each began, in screen seconds, and where from. */
-  clearing: Map<Plot, { at: number; x: number; y: number }>;
+  /** Plots being cleared before the member's eyes: when each began, in screen seconds, where from, and how far it goes (`CLEARS`, `floor.ts`). */
+  clearing: Map<Plot, { at: number; x: number; y: number; reach: number }>;
   /** Redwoods being felled before the member's eyes, by their place in the land's `trees`: when each began, in screen seconds. */
   felling: Map<number, number>;
   /** Which panel is open. */

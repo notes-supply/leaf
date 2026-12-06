@@ -2,12 +2,15 @@
  * What a player does to the yard that stands no piece: buying a plot, with the undergrowth coming
  * down before their eyes, and taking a project or the commission in hand.
  */
-import { type Act, type Goal, type Plot, plotName } from "@sequoia-leaf/factory";
+import { type Act, type Goal, type Land, type Plot, plotName } from "@sequoia-leaf/factory";
 import { GOLD, GREEN } from "@sequoia-leaf/kit/palette.ts";
+import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./art/belts.ts";
+import { CLEARS } from "./floor.ts";
 import { float, flutter } from "./fx.ts";
 import { layout } from "./layout.ts";
+import { innerPoints, shapes } from "./shapes.ts";
 import { yardSfx } from "./sound.ts";
 import { S, toolHooks } from "./state.ts";
 import { doNow } from "./yard.ts";
@@ -18,9 +21,31 @@ function does(act: Act): string | null {
   return "refused" in did ? did.why : null;
 }
 
+/** How far from (`x`, `y`) the undergrowth of plot `n` comes down: past the furthest corner of its tiles, and never less than `CLEARS.reach`. */
+function reachOf(land: Land, n: number, x: number, y: number): number {
+  let far: number = CLEARS.reach;
+  for (const r of shapes(land)[n]?.rects ?? [])
+    for (const [cx, cy] of [
+      [r.x, r.y],
+      [r.x + r.w, r.y],
+      [r.x, r.y + r.h],
+      [r.x + r.w, r.y + r.h],
+    ] as const)
+      far = Math.max(far, Math.hypot(cx * TILE - x, cy * TILE - y));
+  return far;
+}
+
+/** Where plot `n`'s undergrowth comes down from, and how far it goes: from its signpost (`sign`), or for a plot with none, from its point furthest in. */
+export function clearingFrom(land: Land, n: Plot, sign: Pt | null): { x: number; y: number; reach: number } {
+  const inner = innerPoints(land)[n] ?? { x: 0, y: 0 };
+  const from = sign ?? { x: inner.x * TILE, y: inner.y * TILE };
+  return { x: from.x, y: from.y, reach: reachOf(land, n, from.x, from.y) };
+}
+
 /**
  * Buys a plot at the price the member was shown: the undergrowth comes down from its signpost
- * outwards, before their eyes. If the price has changed since (another tab bought a plot), nothing is
+ * outwards (from the point furthest in, for a plot with none), before their eyes, until it has reached
+ * every tile of the plot. If the price has changed since (another tab bought a plot), nothing is
  * bought and the rules say what it costs now.
  */
 export function buyLand(id: Plot, price: number): boolean {
@@ -33,8 +58,8 @@ export function buyLand(id: Plot, price: number): boolean {
     toolHooks.said(`${no}.`);
     return false;
   }
-  const from = sign ?? { x: (plot.x + plot.w / 2) * TILE, y: (plot.y + plot.h / 2) * TILE };
-  S.clearing.set(id, { at: S.t, x: from.x, y: from.y });
+  const from = clearingFrom(w.land, plot.plot, sign ?? null);
+  S.clearing.set(id, { at: S.t, ...from });
   yardSfx.clear();
   float(from.x, from.y - 20, plot.name, GOLD[2], 2.4);
   return true;
@@ -80,13 +105,13 @@ export function stopClearing(plot: Plot, start: string): boolean {
   return true;
 }
 
-/** Each frame: leaves fly where the undergrowth is coming down, and a cleared plot is done with. */
+/** Each frame: leaves fly where the undergrowth is coming down, on the plot's own tiles, and a cleared plot is done with. */
 export function stepClearing(): void {
-  const w = S.world;
+  const { land } = S.world;
   for (const [id, c] of S.clearing) {
-    const plot = w.land.plots.find((p) => p.plot === id);
-    const r = (S.t - c.at) * 260;
-    if (!plot || r > 420) {
+    const plot = land.plots.find((p) => p.plot === id);
+    const r = (S.t - c.at) * CLEARS.speed;
+    if (!plot || r > c.reach) {
       S.clearing.delete(id);
       continue;
     }
@@ -94,8 +119,8 @@ export function stepClearing(): void {
       const a = Math.random() * Math.PI * 2;
       const x = c.x + Math.cos(a) * r;
       const y = c.y + Math.sin(a) * r;
-      if (x < plot.x * TILE || y < plot.y * TILE || x > (plot.x + plot.w) * TILE || y > (plot.y + plot.h) * TILE)
-        continue;
+      const [tx, ty] = [Math.floor(x / TILE), Math.floor(y / TILE)];
+      if (tx < 0 || ty < 0 || tx >= land.w || ty >= land.h || land.plot[ty * land.w + tx] !== plot.plot) continue;
       flutter(x, y, 2, [GREEN[2], GREEN[3], GREEN[1]], 6, 26);
     }
   }

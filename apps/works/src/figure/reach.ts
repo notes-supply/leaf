@@ -8,7 +8,9 @@
  *
  * The rule, when on: you build by hand only near where you stand, on the plot you stand on and the
  * plots round it, as many plots out as the yard's range (`Open.range`: 1, the eight round it, until
- * research makes it more: 2 with `longreach`, 3 with `longerreach`). On the 9 by 9 land, 3 is all
+ * research makes it more: 2 with `longreach`, 3 with `longerreach`). A plot is one out from another
+ * when they share an edge or a corner of a tile (`meets`, `shapes.ts`), whatever their shapes; on a land
+ * of plots in rows, as the guild land is, that is the plots round it. On the 9 by 9 land, 3 is all
  * but the fourth ring from its middle plot; with less you walk out to build by hand far away.
  *
  * Reach is for building by hand and for nothing else (`footprint`): one piece built, raised or
@@ -32,6 +34,7 @@ import {
   type Goal,
   GOALS,
   legPiece,
+  NONE,
   type Piece,
   piecesAt,
   SPANS,
@@ -42,6 +45,7 @@ import {
   type Yard,
 } from "@sequoia-leaf/factory";
 
+import { meets } from "../shapes.ts";
 import { S } from "../state.ts";
 import { yourPlot } from "./you.ts";
 
@@ -59,30 +63,40 @@ export const OUT_OF_REACH = "Out of reach";
 const REACH = "out_of_reach";
 
 /**
- * The tiles within reach, corner to corner, or nothing for no limit: reach is off, or you have no
- * figure here. The
- * one box every question of reach asks: the plot you stand on and `range` plots out on every side,
- * however far past the land's edge that goes.
+ * The plots within reach, by their places in the land's list, or nothing for no limit: reach is off, or
+ * you have no figure here. The one set every question of reach asks: the plot you stand on and every
+ * plot `range` steps from it or fewer, a step being to a plot that shares an edge or a corner with the last.
  */
-export function reachBox(y: Yard = S.world): { x0: number; y0: number; x1: number; y1: number } | null {
+export function reachPlots(y: Yard = S.world): ReadonlySet<number> | null {
   const plot = reachRule.on ? yourPlot() : null;
   if (plot === null) return null;
-  const p = y.land.plots[plot];
   // Off every plot (only ever for a moment, before you are put on clear ground), nothing is in reach.
-  if (!p) return { x0: 0, y0: 0, x1: -1, y1: -1 };
-  const r = y.open.range;
-  return { x0: p.x - r * p.w, y0: p.y - r * p.h, x1: p.x + (r + 1) * p.w - 1, y1: p.y + (r + 1) * p.h - 1 };
+  if (!y.land.plots[plot]) return new Set();
+  const near = meets(y.land);
+  const seen = new Set([plot]);
+  let edge = [plot];
+  for (let r = 0; r < y.open.range; r++) {
+    const next: number[] = [];
+    for (const p of edge)
+      for (const q of near[p] ?? [])
+        if (!seen.has(q)) {
+          seen.add(q);
+          next.push(q);
+        }
+    edge = next;
+  }
+  return seen;
 }
 
-/** Whether a tile is within reach. A tile off the map is let be: the rules say why nothing goes there. */
-export function reaches(x: number, y: number, yard: Yard = S.world): boolean {
-  const box = reachBox(yard);
-  if (!box || x < 0 || y < 0 || x >= yard.land.w || y >= yard.land.h) return true;
-  return x >= box.x0 && x <= box.x1 && y >= box.y0 && y <= box.y1;
+/** Whether a tile is within reach of plots `near` (none for no limit). A tile off the map or on no plot is let be: the rules say why nothing goes there. */
+function within(near: ReadonlySet<number> | null, x: number, y: number, yard: Yard): boolean {
+  if (!near || x < 0 || y < 0 || x >= yard.land.w || y >= yard.land.h) return true;
+  const p = yard.land.plot[y * yard.land.w + x] ?? NONE;
+  return p === NONE || near.has(p);
 }
 
-/** Whether a tile, by its number, is within reach. */
-const tileReaches = (y: Yard, i: number): boolean => i < 0 || reaches(i % y.land.w, Math.floor(i / y.land.w), y);
+/** Whether a tile is within reach. */
+export const reaches = (x: number, y: number, yard: Yard = S.world): boolean => within(reachPlots(yard), x, y, yard);
 
 /** What standing on some tiles takes up: the pieces there, a tunnel by both its mouths. */
 function taken(y: Yard, tiles: readonly number[]): number[] {
@@ -128,7 +142,9 @@ export function footprint(y: Yard, act: Act): number[] {
 
 /** Why a command cannot be done for reach, or null: what a single preview, a run and `doNow` ask. */
 export function reachOf(act: Act, y: Yard = S.world): string | null {
-  return footprint(y, act).every((i) => tileReaches(y, i)) ? null : OUT_OF_REACH;
+  const near = reachPlots(y);
+  const w = y.land.w;
+  return footprint(y, act).every((i) => i < 0 || within(near, i % w, Math.floor(i / w), y)) ? null : OUT_OF_REACH;
 }
 
 /** The refusal of a command out of reach, or null: what `doNow` asks before the rules. */

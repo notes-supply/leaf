@@ -38,6 +38,7 @@ import type { Art } from "../art/index.ts";
 import { cellOf, flowRows, said, SHORT, yardFlows } from "../flows.ts";
 import { layout } from "../layout.ts";
 import { alarm, makePlan, overPlan, paintPlan, type Plan } from "../plan.ts";
+import { innerPoints } from "../shapes.ts";
 import { eyeX, eyeY, S } from "../state.ts";
 import { smoggy, troubled, troubleGroups } from "../trouble.ts";
 import { NOT_WALKING, type Walk, walkAt, type WalkEvent, walkStep } from "../walk.ts";
@@ -217,9 +218,8 @@ function forSale(y: Yard, px: number): readonly Sale[] {
 
 /** The price on each plot for sale, gold where it can be bought now. One wider than its plot would run into the next one's: neighbours' go above and below the middle. */
 function prices(g: CanvasRenderingContext2D, y: Yard, px: number): void {
-  const room = (y.land.plots[0]?.w ?? 0) * px;
   for (const plot of forSale(y, px)) {
-    const wide = widthOf(g, plot.price, 1) + 7 > room;
+    const wide = widthOf(g, plot.price, 1) + 7 > plot.room;
     price(g, plot.price, plot.x, plot.y + (wide ? (plot.odd ? 5 : -5) : 0), plot.ready);
   }
 }
@@ -406,8 +406,8 @@ function troubleView(art: Art, host: HTMLElement): () => void {
         head: () => el("span", "wrong", {}, el("span", "k-grow", { text: s.line })),
         cells: [""],
         on: () => {
-          const p = y.land.plots[s.n];
-          if (p) viewHooks.look((p.x + p.w / 2) * TILE, (p.y + p.h / 2) * TILE);
+          const p = innerPoints(y.land)[s.n];
+          if (p) viewHooks.look(p.x * TILE, p.y * TILE);
           if (narrow()) closePanel();
           pick(plotRef(s.plot), window.innerWidth / 2, window.innerHeight / 2, 2, 2);
         },

@@ -182,7 +182,7 @@ describe("the floor on the screen", () => {
     expect(clearing.painted).toBe(4);
     card.clear();
     w.p.begin(null);
-    w.floor.layClearing(MEADOW, MEADOW_PLOT);
+    w.floor.layClearing(MEADOW, LAND, meadow);
     w.p.end();
     const laid = card.batches.flatMap((b) => b.boxes);
     expect(area(laid)).toBe(MEADOW.w * MEADOW.h);

@@ -31,6 +31,10 @@ import { TILE } from "./art/belts.ts";
 import { type Box, type Cleared, type GroundSource, paint } from "./ground-source.ts";
 import type { Sign } from "./layout.ts";
 import { onMove } from "./origin.ts";
+import { shapes } from "./shapes.ts";
+
+/** How fast a plot's undergrowth comes down, in art pixels a second from where it began (`S.clearing`), and at the least how far it goes. */
+export const CLEARS = { speed: 260, reach: 420 } as const;
 
 /** A chunk of the ground: a whole number of tiles each way, and a plot (sixteen tiles by twelve) is two chunks by two. */
 export const CHUNK = { w: 128, h: 96 } as const;
@@ -435,16 +439,22 @@ export class Floor {
     this.#nextFor = null;
   }
 
-  /** Lays what a plot being cleared (its box in tiles) will be, within the plot, over what `lay` laid: the caller masks it to where the clearing has reached. */
-  layClearing(view: Box, plot: Box): void {
-    const box: Box = { x: plot.x * TILE, y: plot.y * TILE, w: plot.w * TILE, h: plot.h * TILE };
-    for (const next of this.#next.values()) {
-      const at = this.#boxOf(next.c, next.r);
-      const x0 = Math.max(box.x, at.x);
-      const y0 = Math.max(box.y, at.y);
-      const x1 = Math.min(box.x + box.w, at.x + CHUNK.w);
-      const y1 = Math.min(box.y + box.h, at.y + CHUNK.h);
-      if (x1 > x0 && y1 > y0) this.#p.part(next.pic, x0 - at.x, y0 - at.y, x1 - x0, y1 - y0, x0 - view.x, y0 - view.y);
+  /**
+   * Lays what plot `n` of a land, being cleared, will be over what `lay` laid, on the plot's own tiles
+   * alone (its tiles as rectangles, `shapes.ts`): the caller masks it to where the clearing has reached.
+   */
+  layClearing(view: Box, land: Land, n: number): void {
+    for (const plot of shapes(land)[n]?.rects ?? []) {
+      const box: Box = { x: plot.x * TILE, y: plot.y * TILE, w: plot.w * TILE, h: plot.h * TILE };
+      for (const next of this.#next.values()) {
+        const at = this.#boxOf(next.c, next.r);
+        const x0 = Math.max(box.x, at.x);
+        const y0 = Math.max(box.y, at.y);
+        const x1 = Math.min(box.x + box.w, at.x + CHUNK.w);
+        const y1 = Math.min(box.y + box.h, at.y + CHUNK.h);
+        if (x1 > x0 && y1 > y0)
+          this.#p.part(next.pic, x0 - at.x, y0 - at.y, x1 - x0, y1 - y0, x0 - view.x, y0 - view.y);
+      }
     }
   }
 

@@ -50,7 +50,7 @@ import {
 import { setWayIn } from "../tunnel.ts";
 import { handPrint } from "../ui/dock.ts";
 import { doNow } from "../yard.ts";
-import { beyondReach, OUT_OF_REACH, reachBox, reaches, reachRule } from "./reach.ts";
+import { beyondReach, OUT_OF_REACH, reaches, reachPlots, reachRule } from "./reach.ts";
 import { leave, placeYou, walkTo, you } from "./you.ts";
 
 // The camera's module draws onto canvases that are made as it loads (`scene.ts`): a document is there
@@ -106,10 +106,17 @@ const startAt = (x: number, z: number): void => markStart(OX + x, OY + z);
 const overAt = (x: number, z: number): void => markOver(OX + x, OY + z);
 const tap = (x: number, z: number): void => fingerTap(OX + x, OY + z);
 const removeAt = (x: number, z: number): boolean => takeAway(OX + x, OY + z);
-/** What is in reach, as a box of tiles of the first ring. */
+/** What is in reach, as the box round the plots in reach (each a rectangle on the guild land), in tiles of the first ring. */
 function box(): { x0: number; y0: number; x1: number; y1: number } | null {
-  const b = reachBox();
-  return b && { x0: b.x0 - OX, y0: b.y0 - OY, x1: b.x1 - OX, y1: b.y1 - OY };
+  const near = reachPlots();
+  if (!near) return null;
+  const plots = LAND.plots.filter((p) => near.has(p.plot));
+  return {
+    x0: Math.min(...plots.map((p) => p.x)) - OX,
+    y0: Math.min(...plots.map((p) => p.y)) - OY,
+    x1: Math.max(...plots.map((p) => p.x + p.w)) - 1 - OX,
+    y1: Math.max(...plots.map((p) => p.y + p.h)) - 1 - OY,
+  };
 }
 /** Does something with a finger, as on a phone: aiming first, and Build (`confirm`) or a second tap to build. */
 function onPhone(act: () => void): void {

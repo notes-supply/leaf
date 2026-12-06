@@ -1,7 +1,8 @@
 /**
- * Reach grows with research: the one box every question of reach asks (`reachBox`) is the plot you
+ * Reach grows with research: the one set every question of reach asks (`reachPlots`) is the plot you
  * stand on and the yard's range of plots out on every side, 1, 2 with Long reach and 3 with Longer
- * reach, on the guild's land and on one grown by two rings (7 plots a side). A card's Upgrade is the
+ * reach, on the guild's land and on one grown by two rings (7 plots a side). Here each is told as the box
+ * round the plots in reach, which on these lands of rectangles is the old reach box cut at the land's edge. A card's Upgrade is the
  * grade command, so a piece far out of reach is raised from its card, for what a build over it costs.
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
@@ -12,7 +13,7 @@ import { SEVEN } from "@sequoia-leaf/factory/test/ring.ts";
 import { opened, until, useFakeLeaf } from "../../test/fake-leaf.ts";
 import { S } from "../state.ts";
 import { raiseAt } from "../tools.ts";
-import { beyondReach, OUT_OF_REACH, reachBox, reaches, reachRule } from "./reach.ts";
+import { beyondReach, OUT_OF_REACH, reaches, reachPlots, reachRule } from "./reach.ts";
 import { leave, placeYou } from "./you.ts";
 
 useFakeLeaf();
@@ -40,21 +41,29 @@ function plotMiddle(land: Land, col: number, row: number): { x: number; y: numbe
   return { x: (p.x + p.w / 2) * 16, y: (p.y + p.h / 2) * 16 };
 }
 
-/** Stands you on a plot of a yard and gives back the reach box. */
-function boxFrom(y: Yard, col: number, row: number): ReturnType<typeof reachBox> {
+/** Stands you on a plot of a yard and gives back the box round the plots in reach, corner tile to corner tile. */
+function boxFrom(y: Yard, col: number, row: number): { x0: number; y0: number; x1: number; y1: number } | null {
   S.world = y;
   S.visiting = null;
   leave();
   placeYou(plotMiddle(y.land, col, row));
-  return reachBox();
+  const near = reachPlots();
+  if (!near) return null;
+  const plots = y.land.plots.filter((p) => near.has(p.plot));
+  return {
+    x0: Math.min(...plots.map((p) => p.x)),
+    y0: Math.min(...plots.map((p) => p.y)),
+    x1: Math.max(...plots.map((p) => p.x + p.w)) - 1,
+    y1: Math.max(...plots.map((p) => p.y + p.h)) - 1,
+  };
 }
 
-describe("the reach box grows with the yard's range", () => {
-  test("on the guild's land: from a corner plot the eight round it, then the whole yard; from the middle, the whole yard always", () => {
+describe("reach grows with the yard's range", () => {
+  test("on the guild's land: from a corner plot the three round it, then the whole yard; from the middle, the whole yard always", () => {
     for (const [known, corner] of [
-      [0, { x0: -16, y0: -12, x1: 31, y1: 23 }],
-      [1, { x0: -32, y0: -24, x1: 47, y1: 35 }],
-      [2, { x0: -48, y0: -36, x1: 63, y1: 47 }],
+      [0, { x0: 0, y0: 0, x1: 31, y1: 23 }],
+      [1, { x0: 0, y0: 0, x1: 47, y1: 35 }],
+      [2, { x0: 0, y0: 0, x1: 63, y1: 47 }],
     ] as const) {
       const y = yardOf(LAND, known);
       expect([known, y.open.range]).toEqual([known, known + 1]);
@@ -62,8 +71,8 @@ describe("the reach box grows with the yard's range", () => {
       // The far corner of the yard: out of reach at 1 plot, in reach at 2.
       expect([known, reaches(47, 35)]).toEqual([known, known > 0]);
       expect(boxFrom(y, 1, 1)).toEqual({
-        x0: 16 - (known + 1) * 16,
-        y0: 12 - (known + 1) * 12,
+        x0: 0,
+        y0: 0,
         x1: 16 + (known + 2) * 16 - 1,
         y1: 12 + (known + 2) * 12 - 1,
       });
@@ -77,7 +86,7 @@ describe("the reach box grows with the yard's range", () => {
     for (const known of [0, 1, 2]) {
       const r = known + 1;
       const y = yardOf(land, known);
-      expect(boxFrom(y, 0, 0)).toEqual({ x0: -r * 16, y0: -r * 12, x1: (r + 1) * 16 - 1, y1: (r + 1) * 12 - 1 });
+      expect(boxFrom(y, 0, 0)).toEqual({ x0: 0, y0: 0, x1: (r + 1) * 16 - 1, y1: (r + 1) * 12 - 1 });
       expect([reaches((r + 1) * 16 - 1, 0), reaches((r + 1) * 16, 0), reaches(0, (r + 1) * 12)]).toEqual([
         true,
         false,
