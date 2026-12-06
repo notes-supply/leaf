@@ -133,8 +133,11 @@ kit's card: "The table needs the guild's server."
   ability goes off (each in a way of its own, with light gathering in), and sets off on a leap so
   that it comes down as its damage does. Each ability leaves its own mark and has its own sound.
   Figures squash and stretch as they hop, walk, land and are hit, take a sore edge when hit, and
-  tumble off their base and go in a puff of their own when they fall. A Graid figure that will get
-  back up lies where it fell instead, and its true form rises in five beats on the fight's clock
+  tumble off their base and go in a puff of their own when they fall. One the rules will stand back
+  up lies where it fell instead, and stands when their `rise` comes, whatever its why, on the hex
+  they say, in the form they say, with their health (`getsup.ts`, the one place that does it; the
+  looks below only dress it). A Graid figure with no true form (Party Finder's holder) gets up as
+  itself, with "Back up!" in Graid's gold. A true form rises in five beats on the fight's clock
   (`risetime.ts`, `rising.ts`): it lies a moment, the table dims to its hex, its raid's ring draws
   round it a gold stud at a time while friends lean away, it stands in its new shape as the ring
   snaps shut with a bump and a low horn, and the ring stays faint under it until it falls again

@@ -11,7 +11,7 @@
  */
 import { framesOf } from "@sequoia-leaf/figures/sprites.ts";
 import { CREAM, EARTH, GOLD, GREEN, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
-import { type FightEvent, HZ, type TraitId, type UnitKind } from "@sequoia-leaf/raid";
+import { type FightEvent, HZ, type RiseWhy, type TraitId, type UnitKind } from "@sequoia-leaf/raid";
 import type { Catalog } from "@sequoia-leaf/raid/content/catalog.ts";
 import { figureIn, isBossId, isFigureId } from "@sequoia-leaf/raid/content/figures.ts";
 import { traitIn } from "@sequoia-leaf/raid/content/traits.ts";
@@ -29,14 +29,15 @@ import { dealing, flying } from "./dealt.ts";
 import { showMark } from "./fightmarks.ts";
 import { burst, gather, motes, ring, say } from "./fx.ts";
 import type { Pt } from "./geometry.ts";
+import { goneNow, liesDown, standsUp, stepLying } from "./getsup.ts";
 import { pooled } from "./litter.ts";
 import { ownOf } from "./livery.ts";
 import { ATTACK_SHOT, type Look, LOOKS, puffOf, shotLook, VOICES } from "./looks.ts";
 import { arcOf, type At, CARD_DRAWN, MARKS, puff, type Shot } from "./marks.ts";
-import { type Actor, TUMBLE } from "./motion.ts";
+import type { Actor } from "./motion.ts";
 import { aboveHead, shapeOf } from "./plate.ts";
 import type { Cue, Lead } from "./playback.ts";
-import { fallsToRise, isRising, risesUp, stepRisings } from "./rising.ts";
+import { fallsToRise, risesUp, stepRisings } from "./rising.ts";
 import { reachOut, rootsUp, stepRoots } from "./roots.ts";
 import { cutTo, hangShell, stepShells } from "./shell.ts";
 import { snd } from "./sounds.ts";
@@ -278,15 +279,10 @@ const ON: On = {
     say(a.x, headOf(a), `+${ev.amount} attack`, "#f4a08c", { ttl: 0.9 });
     burst(a.x, a.y - 10, 5, ["#f4a08c", GOLD[2]], { speed: 20, grav: -40, ttl: 0.5, toward: UP, spread: 0.7 });
   },
+  // Knocked off its base (`getsup.ts`, which keeps one the rules will stand back up lying there), with weight.
   fall: (ev, at) => {
-    const a = actor(ev.id);
+    const a = liesDown(ev, at);
     if (!a) return;
-    // Knocked off its base, tumbling away from whoever felled it.
-    const by = actor(ev.by);
-    a.fallAt = at;
-    a.tumble = by && by.x > a.x ? -1 : 1;
-    a.castUntil = -99;
-    a.wind = null;
     weigh("fall");
     const big = isBossId(a.unit.kind);
     if (big || a.unit.stars === 3) bump(big ? 2 : 1);
@@ -294,7 +290,11 @@ const ON: On = {
     snd.fall(big);
     fallsToRise(ev, at);
   },
-  rise: (ev, at) => rise(ev, at),
+  // Standing again (`getsup.ts`), whatever the why; then what its getting up looks like.
+  rise: (ev, at) => {
+    const a = standsUp(ev, at);
+    if (a) RISES[ev.why](a, ev, at);
+  },
   summon: (ev, at, cat) => turnsUp(cat, ev, at),
   trait: (ev, at, cat) => trait(cat, ev, at),
   item: (ev, at) => {
@@ -362,19 +362,22 @@ function eachMark(ev: Events["hit"], t: Actor): void {
   if (look.aimed === "drum") pecked(ev.by);
 }
 
-/** Back up: a true form rising (`rising.ts`), the fallen one Seqwawa's roots stand up (`roots.ts`), or a Second Wind. */
-function rise(ev: Events["rise"], at: number): void {
-  const a = actor(ev.id);
-  if (!a) return;
-  a.form = ev.form;
-  if (ev.why === "graid") return risesUp(ev, at);
-  a.fallAt = Infinity;
-  a.gone = false;
-  a.rising = false;
-  a.hopAt = at;
-  if (ev.why === "seqwawa") return rootsUp(ev, at);
-  say(a.x, headOf(a) - 4, "Second Wind!", GOLD[2], { ttl: 1.4 });
-  motes(a.x, a.y - 6, 10, [GOLD[2], CREAM]);
+/**
+ * What getting back up looks like, by why, over an actor already standing (`getsup.ts`): Graid's, a
+ * true form's ring and horn (`rising.ts`) or, for one with no true form, "Back up!" in Graid's
+ * colour; Seqwawa's roots (`roots.ts`); Second Wind's gold.
+ */
+const RISES: Readonly<Record<RiseWhy, (a: Actor, ev: Events["rise"], at: number) => void>> = {
+  graid: (a, ev, at) => {
+    if (!risesUp(ev, at)) cheer(a, "Back up!", TRAIT_COLOUR.graid, feetAt(ev.cell));
+  },
+  seqwawa: (_a, ev, at) => rootsUp(ev, at),
+  wind: (a) => cheer(a, "Second Wind!", GOLD[2]),
+};
+/** A word over its head where it stands up (`to`, its feet), motes in its colour, and a chime. */
+function cheer(a: Actor, word: string, col: string, to: Pt = { x: a.x, y: a.y }): void {
+  say(to.x, to.y - (a.y - headOf(a)) - 4, word, col, { ttl: 1.4 });
+  motes(to.x, to.y - 6, 10, [col, CREAM]);
   snd.rise();
 }
 
@@ -553,6 +556,7 @@ export function stepShown(c: number, cat: Catalog): void {
   stepShells(c);
   stepBubbles(c);
   stepRisings(c);
+  stepLying();
   stepRoots(c);
   FV.shots = FV.shots.filter((s) => {
     const t = actor(s.target);
@@ -562,9 +566,7 @@ export function stepShown(c: number, cat: Catalog): void {
     else if (s.look === null) burst(s.to.x, s.to.y, 3, [s.col, CREAM], { speed: 22, ttl: 0.25 });
     return false;
   });
-  for (const a of FV.actors) {
-    if (!a || a.gone || isRising(a) || c < a.fallAt + TUMBLE) continue;
-    a.gone = true;
+  for (const a of goneNow(c)) {
     const big = isBossId(a.unit.kind) || (isFigureId(a.unit.kind) && figureIn(cat, a.unit.kind).tier === 5);
     puff(a.x + a.tumble * 6, a.y, puffOf(cat, a.unit.kind), big);
   }

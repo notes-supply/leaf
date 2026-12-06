@@ -36,8 +36,9 @@ export type LeapWhy = "sneak" | "ability" | "knocked" | "dash" | "pull";
 export type ZoneKind = "slime" | "puddle" | "dust" | "ice" | "snow";
 /** How a figure stands in a fight: as itself, or (a Graid figure that got back up) in its true form (`content/graid.ts`). */
 export type Form = "plain" | "true";
-/** Why a figure got back up: Second Wind, Graid, or Seqwawa's No GG Left Behind. */
-export type RiseWhy = "wind" | "graid" | "seqwawa";
+/** Why a figure got back up: Second Wind, Graid, or Seqwawa's No GG Left Behind. Listed, so a page can check it stands one up for each. */
+export const RISE_WHYS = ["wind", "graid", "seqwawa"] as const;
+export type RiseWhy = (typeof RISE_WHYS)[number];
 
 /** Everything a fight needs: two parties and a seed, its era, and what binds its room. The same setup always gives the same fight. */
 export interface FightSetup {
