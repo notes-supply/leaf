@@ -69,7 +69,6 @@ import {
   type News,
   play,
   readAnswer,
-  readCommand,
   readNotes,
   readView,
   type Standing,
@@ -95,6 +94,7 @@ import { runOn } from "./catch-up.ts";
 import { commanded, keepCounts } from "./counters.ts";
 import { attachLive, detachLive, onLiveJoined, onLiveLeft, onLiveStatus, onLiveWelcome } from "./figure/others.ts";
 import { beyondReach } from "./figure/reach.ts";
+import { type Follow, followTo, tell, unfollowed, VISIT_HOLD, VISIT_SLACK } from "./following.ts";
 import { fetchLands, holdsLands, lands } from "./lands.ts";
 import { S } from "./state.ts";
 import { askDue, leafOf, type Link, type LinkEvent, type Room, type RoomEvent, roomStep, step } from "./sync.ts";
@@ -116,17 +116,6 @@ const target: { tick: number; told: News[] } = { tick: 0, told: [] };
 const COLLECT_EVERY = 60_000;
 /** How often a visit reads the yard from Leaf again: now and then while Leaf tells it what it does, often while it does not. */
 const VISIT_EVERY = { live: 5 * 60_000, alone: 15_000 };
-/**
- * How far behind Leaf's clock a visit's copy runs, in ticks: at first half a second, time enough for
- * the owner's command to reach Leaf and Leaf's word of it to reach the visitor; and the most, once
- * that word has come too late.
- */
-const VISIT_HOLD = { first: 5, most: 30 };
-/** How many ticks Leaf's clock, as a batch tells it, may be from the visit's reckoning before the visit takes Leaf's. */
-const VISIT_SLACK = 2;
-/** The most batches a visit keeps told and not done (a tab put away, hearing all the while): past it, it reads the yard. */
-const TOLD_MOST = 256;
-
 /** What the screen itself remembers between visits: nudges already taken, the zoom, and the grade chosen for each kind of piece, by its name. */
 export interface Screen {
   taught: string[];
@@ -208,32 +197,6 @@ const enter = (e: RoomEvent<LiveRoom>): void => {
  */
 let seen = 0;
 
-/** A batch Leaf told a visit it kept of the yard: its revision, each command done, Leaf's answer after them, and how many the copy has done. */
-interface Told {
-  readonly rev: number;
-  readonly acts: readonly Command[];
-  readonly after: Heard;
-  done: number;
-}
-/**
- * How a visit follows the yard: the batches told and not yet all done to the copy, oldest first;
- * the revision the copy stands at (read at, or the newest batch begun); how far behind Leaf's clock
- * it runs, in ticks (`VISIT_HOLD`); when it last read the yard; and what came of each batch told.
- */
-interface Follow {
-  told: Told[];
-  upTo: number;
-  hold: number;
-  readAt: number;
-  readonly counts: { batches: number; late: number; unlike: number };
-}
-const unfollowed = (): Follow => ({
-  told: [],
-  upTo: 0,
-  hold: VISIT_HOLD.first,
-  readAt: -Infinity,
-  counts: { batches: 0, late: 0, unlike: 0 },
-});
 /** A visit's following, or none on the owner's page. */
 let follow: Follow | null = null;
 /** How far behind Leaf's clock the copy runs: a visit's hold, or none. */
@@ -374,66 +337,19 @@ export function hearDid(rev: number, did: readonly unknown[], answer: unknown, i
     if (!own) giveWay();
     return;
   }
-  if (rev <= follow.upTo) return;
-  const after = readAnswer(answer);
-  const acts = did.map(readCommand).filter((c): c is Command => c !== null);
-  if (!after || acts.length !== did.length) {
+  const kept = tell(follow, rev, did, answer);
+  if (kept === "old") return;
+  if (kept === "unread") {
     outside.reload();
     return;
   }
-  if (follow.told.length >= TOLD_MOST) {
-    follow.told = [];
-    giveWay();
-  }
-  follow.told.push({ rev, acts, after, done: 0 });
+  if (kept.full) giveWay();
+  const { acts, after } = kept.told;
   const now = performance.now();
   const at = after.clock - follow.hold;
   if (Math.abs(at - tickAt(now)) > VISIT_SLACK) base = { clock: at, at: now };
   // Heard well before the copy reaches it, the copy may run nearer Leaf's clock, down to where it began.
   if (follow.hold > VISIT_HOLD.first && (acts[0]?.tick ?? after.tick) - tickAt(now) > VISIT_SLACK + 1) follow.hold--;
-}
-
-/**
- * Does to a visit's copy what Leaf told it was done, each command as the copy reaches its tick, and
- * at the tick of each batch's answer holds the copy to Leaf's check and hears the orders Leaf hung.
- * False when the copy is not Leaf's yard: told after it had passed the tick (from then on it is held
- * further behind), a command it refuses, or a check that differs. Null when the frame's time
- * (`until`) ran out first, between whole ticks or commands: the rest is done in the next frame.
- */
-function followTo(f: Follow, w: Yard, to: number, until: number): boolean | null {
-  for (let batch = f.told[0]; batch !== undefined; batch = f.told[0]) {
-    for (let c = batch.acts[batch.done]; c !== undefined; c = batch.acts[batch.done]) {
-      if (c.tick > to) return true;
-      if (c.tick < w.tick) return late(f, w.tick - c.tick);
-      // Run on to it a tick at a time where there are growers or pads, so their counts miss none (`runOn`).
-      if (!runOn(w, c.tick, until)) return null;
-      f.upTo = batch.rev;
-      if ("refused" in play(w, c)) return unlike(f);
-      commanded(w);
-      batch.done++;
-      if (performance.now() >= until) return null;
-    }
-    const { after } = batch;
-    if (after.tick > to) return true;
-    if (after.tick < w.tick) return late(f, w.tick - after.tick);
-    if (!runOn(w, after.tick, until)) return null;
-    f.told.shift();
-    f.counts.batches++;
-    if (check(w) !== after.check || !hear(w, after.hung)) return unlike(f);
-  }
-  return true;
-}
-
-/** Leaf's word came after the copy passed the tick it was of: the copy is held that much further behind, and more. */
-function late(f: Follow, by: number): false {
-  f.counts.late++;
-  f.hold = Math.min(VISIT_HOLD.most, f.hold + by + 2);
-  return false;
-}
-
-function unlike(f: Follow): false {
-  f.counts.unlike++;
-  return false;
 }
 
 /**
@@ -652,7 +568,7 @@ export const collect = (): Did => doNow({ do: "collect" });
  */
 function forward(w: Yard, tick: number, until: number): boolean | null {
   target.tick = tick;
-  const followed = follow ? followTo(follow, w, tick, until) : true;
+  const followed = follow ? followTo(follow, w, tick, until, commanded) : true;
   if (followed === false) giveWay();
   return followed === false ? null : followed === true && runOn(w, tick, until);
 }
