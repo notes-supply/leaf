@@ -1694,6 +1694,7 @@ route below is `404` with `country_shut`, and nothing is written.
 | `GET /v1/game/country/towns/{town}/homes`    | The town's home sites, free or not, holding the yard or not, and the home.   |
 | `POST /v1/game/country/homes`                | Takes `{ "site": <id> }` for a home, or moves one; answers its land and rev. |
 | `GET /v1/game/country/towns/{town}/claims`   | The town's claims: site, kind, owner's name. Needs no session.               |
+| `GET /v1/game/country/towns/{town}/lands`    | Each site's land record, taken or free (its natural land). No session.       |
 | `GET /v1/game/country/lands/{land}`          | Where the yard on a land record stands, and whose it is. Needs no session.   |
 | `GET /v1/game/country/stills/{site}`         | The yard on a site as Leaf last kept it, not run. Needs no session.          |
 | `GET /v1/game/country/towns/{town}/outposts` | A town's home sites as outposts, the next one's price and why not yet.       |

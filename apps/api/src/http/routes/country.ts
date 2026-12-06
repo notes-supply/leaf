@@ -10,9 +10,12 @@ import { HttpApiBuilder, HttpApiSchema } from "effect/http-api";
 
 import { CurrentIdentity, LeafApi } from "../../api/api.ts";
 import { CountryMissing, HomeRefused, Invalid, OutpostRefused, RouteRefused } from "../../api/errors.ts";
+import { Claims } from "../../country/claims.ts";
 import { type Coming, Homes, type Moving } from "../../country/homes.ts";
+import { NaturalLands, townSites } from "../../country/natural.ts";
 import type { OutpostRefusal } from "../../country/outpost-keeping.ts";
 import type { Ends } from "../../country/route-keeping.ts";
+import { CountrySites, type Sites } from "../../country/sites.ts";
 import { standingOf } from "../../country/standing.ts";
 import { type Still, Stills, STILLS_AT_ONCE, TAG } from "../../country/stills.ts";
 import { GAMES } from "../../play/games.ts";
@@ -25,6 +28,29 @@ const townOf = (raw: string) =>
   /^\d{1,4}$/.test(raw)
     ? Effect.succeed(Number(raw))
     : new CountryMissing({ code: "no_such_town", message: "No such town" });
+
+/** Each home site of a town and its land's record: a taken site's claim's, a free site's natural land's (null until made). Kept a minute. */
+const townLands =
+  (sites: Sites | null, claims: Claims["Service"], natural: NaturalLands["Service"]) => (town: number) =>
+    Effect.gen(function* () {
+      if (sites === null) return yield* shut;
+      // Its home sites where it is open for homes, its sites as outposts where it is open for those.
+      const asked = yield* townSites(sites, town);
+      // The town's sites still being worked out: asked again then, never an empty list kept a minute.
+      const made = yield* natural.of(town);
+      if (asked.is === "coming") return coming(asked);
+      const taken = new Map((yield* claims.ofTown(town)).map((c) => [c.site, c.landId]));
+      return HttpApiSchema.withHeaders({
+        body: {
+          town,
+          sites: asked.value.map((b) => {
+            const claimed = taken.get(b.site);
+            return { site: b.site, land: claimed ?? made.get(b.site) ?? null, taken: claimed !== undefined };
+          }),
+        },
+        headers: { "cache-control": "public, max-age=60" },
+      });
+    });
 
 /** Whether the player may move their home, as a page reads it (null: no home to move). */
 const moveOf = (move: Moving | null) =>
@@ -269,8 +295,10 @@ export const CountryClaimsHandlers = HttpApiBuilder.group(LeafApi, "countryClaim
   Effect.gen(function* () {
     const homes = yield* Homes;
     const stills = yield* Stills;
+    const lands = townLands(yield* CountrySites, yield* Claims, yield* NaturalLands);
     const { rules } = GAMES.works;
     return handlers
+      .handle("lands", ({ params }) => Effect.flatMap(townOf(params.town), lands))
       .handle("still", ({ params }) => oneStill(stills, rules)(params))
       .handle("stills", ({ query }) => manyStills(stills, rules)(query))
       .handle("landHome", ({ params }) =>

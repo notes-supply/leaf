@@ -1,5 +1,7 @@
 import { Schema } from "effect";
-import { HttpApiSchema } from "effect/http-api";
+import { HttpApiEndpoint, HttpApiSchema } from "effect/http-api";
+
+import { CountryMissing } from "./errors.ts";
 
 // What the country's routes answer (`docs/COUNTRY.md` 8): the sites of a town a player may take for
 // a home, a home taken, and the claims of a town for a map. Sites are the plan's ids (numbers below
@@ -129,6 +131,27 @@ export const TakeBody = Schema.Struct({ site: Schema.Number });
 export const HomeTaken = Schema.Struct({ site: Schema.Number, town: Schema.Int, land: Schema.String, rev: Schema.Int });
 
 /** The claims of a town, each with its owner's name (null while Leaf knows none), kept by a browser for a few seconds. */
+/**
+ * Each home site of a town and the land record that is its land (`GET /land/<id>`): a taken site's,
+ * with its yard's stamp; a free site's natural land (`country/natural.ts`), or null until it is made.
+ */
+export const TownLands = HttpApiSchema.WithHeaders(
+  Schema.Struct({
+    town: Schema.Int,
+    sites: Schema.Array(
+      Schema.Struct({ site: Schema.Number, land: Schema.NullOr(Schema.String), taken: Schema.Boolean }),
+    ),
+  }),
+  { "cache-control": Schema.String },
+);
+
+/** A town's sites' lands (`GET /v1/game/country/towns/:town/lands`): coming while the town's sites are worked out. */
+export const townLandsEndpoint = HttpApiEndpoint.get("lands", "/towns/:town/lands", {
+  params: { town: Schema.String },
+  success: [TownLands, Coming],
+  error: CountryMissing,
+});
+
 export const TownClaims = HttpApiSchema.WithHeaders(
   Schema.Struct({
     town: Schema.Int,

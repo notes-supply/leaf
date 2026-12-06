@@ -1,0 +1,46 @@
+{
+  "GET /v1/game/country/towns/{town}/lands, coming": {
+    "request": {
+      "method": "GET",
+      "path": "/v1/game/country/towns/0/lands"
+    },
+    "status": 202,
+    "body": {
+      "code": "coming",
+      "message": "This is being worked out. Ask again in 2 seconds.",
+      "seconds": 2
+    }
+  },
+  "GET /v1/game/country/towns/{town}/lands": {
+    "request": {
+      "method": "GET",
+      "path": "/v1/game/country/towns/0/lands"
+    },
+    "status": 200,
+    "body": {
+      "town": 0,
+      "sites": [
+        {
+          "site": 2139258364,
+          "land": "7e8cb8846a00678308f2dde31aff182ea1c433104aa25b1965d5a38a3be03629",
+          "taken": false
+        },
+        {
+          "site": 2139258514,
+          "land": "4a4505bec8fbdc0e969f5cf1c78dd88e3daeb46c9a342327fd593313c9a09b37",
+          "taken": false
+        },
+        {
+          "site": 2139258664,
+          "land": "80fdfa723804b7bbddf6a6fb4130a19b4039674797ce2b320ec0d616659cfa6b",
+          "taken": false
+        },
+        {
+          "site": 2144632294,
+          "land": "94f90e01e143a58725dbf59f5a227d30967f22a4486dbef2ba2628ddc1a885e0",
+          "taken": false
+        }
+      ]
+    }
+  }
+}

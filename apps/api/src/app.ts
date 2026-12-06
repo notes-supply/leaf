@@ -11,6 +11,7 @@ import { Camps } from "./camps/store.ts";
 import { AppConfig } from "./config.ts";
 import { Claims } from "./country/claims.ts";
 import { Homes } from "./country/homes.ts";
+import { NaturalLands } from "./country/natural.ts";
 import { countryPlanOf } from "./country/plan.ts";
 import { PlanRoute } from "./country/route.ts";
 import { countrySitesOf } from "./country/sites.ts";
@@ -173,6 +174,8 @@ export const Services = Layer.mergeAll(
   Homes.layer.pipe(Layer.provide(Playing)),
   // The stills of yards in the country, for pages to draw neighbours' yards frozen.
   Stills.layer,
+  // Every home site's natural land, made in the background while the country is open.
+  NaturalLands.layer,
 ).pipe(
   // Shared between sittings and `/leaf` cards so both honour Discord's `/activity-instances` rate limits together.
   Layer.provideMerge(CallMembers.layer),
