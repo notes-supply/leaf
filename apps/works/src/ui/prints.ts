@@ -8,6 +8,7 @@ import {
   aim,
   ALL_ITEMS,
   arrivalOf,
+  besideOf,
   BURNS,
   clearingState,
   clearingWant,
@@ -153,11 +154,12 @@ function itemPrint(k: Item): ItemPrint {
   }
   // Each recipe's own machine and each mix's, unlocked or not, so that a card says what to research
   // next (creosote names the cracker before it is known); another kind that makes it too (an
-  // assembler, as a bench), and one that makes it beside its own thing (slag, beside a blast
-  // furnace's steel), once it is unlocked.
+  // assembler, as a bench), and a second way to come by it (`besideOf`: slag beside a blast furnace's
+  // steel, a scrap smelter's copper, ingots and slag beside a breaker's), once it is unlocked.
+  const second = besideOf(k);
   const own = new Set(
     makersOf(k)
-      .filter((r) => r.also !== k)
+      .filter((r) => !second.includes(r))
       .map((r) => r.by),
   );
   const makers = kindsMaking(k).filter((m) => own.has(m) || locked(w.open, { build: m }) === null);

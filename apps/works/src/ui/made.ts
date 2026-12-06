@@ -43,20 +43,24 @@ function mixer(m: Kind, k: Item): Entry {
  * A thing's rows of where it comes from: what it is made from and in which machines, each with what
  * one of grade 1 makes a minute; for a thing a mix gives, what is broken or distilled for it and in
  * what, each with how many of it one of grade 1 gives a minute, first where its recipes only turn one
- * of the mix's things into another (creosote from pitch); or for a thing from the ground, who gathers
- * it and where it lies.
+ * of the mix's things into another (creosote from pitch), and so for each mix that gives it, in the
+ * order its machines are named (copper broken in a breaker, then smelted in a scrap smelter); or for a
+ * thing from the ground, who gathers it and where it lies.
  */
 export function madeRows(p: ItemPrint): Row[] {
   const k = p.item;
   const recipe = RECIPE[k];
-  const mix = p.makers.map((m) => MIX_OF[m]).find((m) => m?.gives.includes(k));
-  const mixers = mix ? p.makers.filter((m) => MIX_OF[m] === mix) : [];
-  const mixed: Row[] = mix
-    ? [
-        { label: mix.madeFrom, things: [{ ref: itemRef(mix.from) }] },
-        { label: "In", things: mixers.map((m) => mixer(m, k)) },
-      ]
-    : [];
+  const mixes = [...new Set(p.makers.map((m) => MIX_OF[m]).filter((m) => m?.gives.includes(k)))];
+  const mix = mixes[0];
+  const mixers = p.makers.filter((m) => mixes.includes(MIX_OF[m]));
+  const mixed: Row[] = mixes.flatMap((x): Row[] =>
+    x
+      ? [
+          { label: x.madeFrom, things: [{ ref: itemRef(x.from) }] },
+          { label: "In", things: mixers.filter((m) => MIX_OF[m] === x).map((m) => mixer(m, k)) },
+        ]
+      : [],
+  );
   if (recipe) {
     const made: Row[] = [
       {

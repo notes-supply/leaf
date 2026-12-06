@@ -71,11 +71,15 @@ export function mixShare(k: Kind, n: Item): number {
   return gives.length === 0 ? 0 : gives.filter((g) => g === n).length / gives.length;
 }
 
-/** How many things a kind that breaks a mix gives a minute at a grade, flat out: one for each of what it breaks (`MIXES`). */
+/**
+ * How many things a kind that breaks a mix gives a minute at a grade, flat out: one for each of what it
+ * breaks (`MIXES`), a run of its own mix's work at its grade's pace. Read from its own mix, not from how
+ * a thing it gives is planned, since a second mix may give that thing too (the scrap smelter, beside
+ * the breaker): the same figures for the breaker and the still as their planned shares gave.
+ */
 export function mixPerMinute(k: Kind, grade: number): number {
-  const first = MIX_OF[k]?.gives[0];
-  const r = first === undefined ? null : recipeFor(first);
-  return r ? makes(k, grade, r) * (r.need[0] ?? 0) : 0;
+  const m = MIX_OF[k];
+  return m && m.work > 0 ? (MINUTE * (PACE[grade] ?? 0)) / m.work : 0;
 }
 
 /**

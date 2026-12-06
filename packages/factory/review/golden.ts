@@ -34,6 +34,7 @@ import { Pinned, sawLogs, type Seen, uncovered, writePins } from "@sequoia-leaf/
 import * as F from "../src/index.ts";
 import { foundryYard } from "../test/foundryyard.ts";
 import { roadbedYard } from "../test/roadbed.ts";
+import { smelterYard } from "../test/smelteryard.ts";
 import { townlightYard } from "../test/townlight.ts";
 import { junctions, lay, must, staged, STAGES } from "../test/yards.ts";
 import { CASE_LANDS, cases, seenNow, VERSIONS, watch } from "./cases.ts";
@@ -86,6 +87,9 @@ export const YARDS: readonly (readonly [string, () => F.Yard])[] = [
   // Tier 9's, appended: its staged yard making the foundry's last goods through every tier 9 machine.
   ["foundry", () => foundryYard()],
   ["foundry without slag", () => foundryYard(false)],
+  // Tier 9's scrap smelter, appended: salvage smelted into a crate, and into the depot, which stops at its first slag.
+  ["smelting", () => smelterYard()],
+  ["smelting into the depot", () => smelterYard(false)],
 ];
 /** The tiers the staged yards stand at, from the first to the last the Works has open in a stager; and tier 9's. */
 export const TIERS = [0, 1, 2, 3, 4, 5, 6, 9];
