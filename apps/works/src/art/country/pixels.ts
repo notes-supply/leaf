@@ -147,10 +147,11 @@ export class Pixels {
 
   /** Land: its floor by its ground, lit by its slope and stepped by its banks; at the water's edge a muddy, pebbly bank; below a cliff its shadow and scree. */
   #land(look: number, x: number, y: number, jx: number, jy: number, tj: number, tp: number): number {
+    const kind = this.#p.kind[tj] ?? 0;
     // A tile of other ground drawn as the road round it (`Shapes.floor`) keeps its own kind byte, whose bits mean other things: no crossing.
-    const kind = this.#p.look[tj] === G.road ? (this.#p.kind[tj] ?? 0) : 0;
-    if (look === G.road && (kind & M.bridge) !== 0) return planks(this.#p, x, y, tp);
-    if (look === G.road && (kind & M.ford) !== 0) return ford(this.#p, this.#s, x, y, jx, jy);
+    const crossing = this.#p.look[tj] === G.road ? kind : 0;
+    if (look === G.road && (crossing & M.bridge) !== 0) return planks(this.#p, x, y, tp);
+    if (look === G.road && (crossing & M.ford) !== 0) return ford(this.#p, this.#s, x, y, jx, jy);
     const shore = look === G.marsh || look === G.sand ? null : this.#shore(x, y, jx, jy, tj);
     if (shore !== null) return shore;
     this.#s.here(jx, jy);

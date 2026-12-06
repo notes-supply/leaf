@@ -168,6 +168,20 @@ describe("the country's ground", () => {
     expect([...row(true)]).toEqual([...row(false)]);
   });
 
+  test("a wood's floor is painted by its own kind of wood", () => {
+    // The tile's kind byte reaches its floor: with every tree tile's kind of wood made another, the wood paints otherwise.
+    const at = GROUNDS.trees;
+    const rows = (other: boolean): number[] => {
+      const patch = patchOf(region, at.x, at.y, 128, 96);
+      if (other) patch.look.forEach((g, i) => g === G.trees && (patch.kind[i] = (patch.kind[i] ?? 0) ^ 1));
+      const out = new Uint32Array(128 * 4);
+      const pixels = new Pixels(patch);
+      for (let r = 0; r < 4; r++) pixels.row(out, r * 128, at.x, at.y + 40 + r, 128);
+      return [...out];
+    };
+    expect(rows(true)).not.toEqual(rows(false));
+  });
+
   test("where nothing lights or shades it, the floor deep in a broadleaf wood is the yard's wild floor, pixel for pixel, so the two meet without a line", () => {
     const differ: { x: number; y: number }[] = [];
     for (let y = 0; y < 200; y++)
