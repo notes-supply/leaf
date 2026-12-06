@@ -282,4 +282,5 @@ export {
   TIMED,
 } from "./tally.ts";
 
+export { fromMacro } from "./macro.ts";
 export { RULES_ENTRY, rulesModules, rulesVersion, rulesVersions } from "./version.ts";

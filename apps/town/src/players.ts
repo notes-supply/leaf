@@ -22,6 +22,7 @@
  * on every page; the moment they move or do anything, they are up and about again.
  */
 
+import { fromMacro } from "@sequoia-leaf/core";
 import { builtAt } from "@sequoia-leaf/core/build/moment.ts" with { type: "macro" };
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { type Emote, EMOTES } from "@sequoia-leaf/kit/emotes.ts";
@@ -348,7 +349,7 @@ export function inRoom(): boolean {
 /** Leaf's clock now, as far as this page can tell: out of a room, as it last heard. */
 export const leafNow = (): number => room?.serverNow() ?? leafClock(Date.now());
 /** The moment this page was built, written into it then. */
-const BUILT = builtAt();
+const BUILT = fromMacro("builtAt", () => builtAt());
 /** The moment the News tab shows notes at (`newsMoment`): Leaf's clock once known, the page's build before. */
 export const newsNow = (): number => newsMoment(leafNow(), leafKnown(), BUILT);
 const unreadCache = { at: -1, val: false };

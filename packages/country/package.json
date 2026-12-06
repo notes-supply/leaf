@@ -8,7 +8,7 @@
   },
   "scripts": {
     "test": "bun test",
-    "pins": "bun test --timeout=600000 ./test/*.pins.ts",
+    "pins": "BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 bun test --timeout=600000 ./test/*.pins.ts",
     "sites": "bun tools/sites.ts"
   },
   "dependencies": {

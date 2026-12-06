@@ -11,6 +11,8 @@
  * notes (`more`), which open under the lines: a few parts, each a heading and what changed under it.
  */
 
+import { fromMacro } from "@sequoia-leaf/core";
+
 import { type Listed, notesListed } from "../build/notes.ts" with { type: "macro" };
 
 export interface Note {
@@ -71,7 +73,9 @@ export function noteAt(n: Pick<Note, "at">): number {
 const newestFirst = (a: Note, b: Note): number => noteAt(b) - noteAt(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /** Every note, newest first, out or waiting for its moment. */
-export const NOTES: readonly Note[] = notesListed().map(readFile).toSorted(newestFirst);
+export const NOTES: readonly Note[] = fromMacro("notesListed", () => notesListed())
+  .map(readFile)
+  .toSorted(newestFirst);
 const NOTE_TIMES: readonly number[] = NOTES.map(noteAt);
 
 /**

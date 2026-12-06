@@ -3,13 +3,14 @@
  * made on. A history kept under another stamp is not read, alike on the page and on Leaf, so what an
  * entry would put back, and what it would cost, are always the rules' and the land's it was made under.
  */
+import { fromMacro } from "@sequoia-leaf/core";
 import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts" with { type: "macro" };
 
 import type { Land } from "./land.ts";
 import type { Yard } from "./yard.ts";
 
 /** The version of the Works' rules this was built with: the one the page and Leaf compare. */
-const RULES = rulesVersions().works;
+const RULES = fromMacro("rulesVersions", () => rulesVersions()).works;
 
 /** Each land's stamp, worked out once. */
 const STAMPS = new WeakMap<Land, string>();

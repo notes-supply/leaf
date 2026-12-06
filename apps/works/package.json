@@ -6,7 +6,7 @@
     "dev": "bun --hot index.html",
     "build": "bun build index.html --outdir dist --minify --splitting",
     "test": "bun test --isolate",
-    "pins": "bun test --isolate --timeout=600000 ./test/*.pins.ts"
+    "pins": "BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 bun test --isolate --timeout=600000 ./test/*.pins.ts"
   },
   "dependencies": {
     "@sequoia-leaf/core": "workspace:*",
