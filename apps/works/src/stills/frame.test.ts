@@ -10,7 +10,7 @@
  */
 import { afterAll, expect, test } from "bun:test";
 
-import { build, create, kind, TUNNEL, type Yard } from "@sequoia-leaf/factory";
+import { build, create, decode, encode, kind, TUNNEL, type Yard } from "@sequoia-leaf/factory";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { FakeCard, type SentBox, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 
@@ -30,8 +30,8 @@ function aWindow(): () => void {
 const away = standInCanvases(card);
 const { landArt, makeArt } = await import("../art/index.ts");
 const { resetHaze } = await import("../haze.ts");
-const { openPicture, picture } = await import("../picture.ts");
-const { drawYard, sizeBuffers } = await import("../scene.ts");
+const { openPicture, picture, stage } = await import("../picture.ts");
+const { drawYard, letStillGo, sizeBuffers } = await import("../scene.ts");
 const { IDLE } = await import("../hand.ts");
 const { S } = await import("../state.ts");
 const { leave } = await import("../figure/you.ts");
@@ -183,6 +183,40 @@ test("two yards in one frame: each drawn as it is drawn alone, with a belt being
     const runningAlone = frame(50, -AT, AT - 40, AT + them.land.w * 16 + 40, -AT);
     expect(still.length).toBeGreaterThan(0);
     expect(still).toEqual(runningAlone);
+  } finally {
+    Object.assign(S, was);
+    unwindow();
+  }
+});
+
+test("a wired still refreshed a hundred times and let go leaves the card as it found it: its sheets and who hears it", () => {
+  const unwindow = aWindow();
+  const was = { view: S.view, cam: S.cam, world: S.world, hand: S.hand, t: S.t };
+  leave();
+  try {
+    const p = stage.on?.p;
+    if (!p) throw new Error("no painter");
+    S.world = own;
+    S.hand = IDLE;
+    Object.assign(art, makeArtOwn);
+    showStills([]);
+    // Your own yard's lines baked first: what is counted is what the stills add.
+    frame(200, 0, 0, 0, 0);
+    const before = { sheets: p.memory.sheets, hearing: p.hearing };
+    let last: Yard | null = null;
+    for (let k = 0; k < 100; k++) {
+      // Asked again each minute and moved on: another yard, the same pylons strung.
+      const again = decode(encode(them), them.land);
+      if (!again) throw new Error("their yard does not read back");
+      showStills([{ yard: again, at: { x: AT, y: 0 }, t: 50, art: theirs, tag: `${k}.000000000005` }]);
+      frame(200 + k, 0, 0, 0, 0);
+      if (last) letStillGo(last);
+      last = again;
+    }
+    if (last) letStillGo(last);
+    showStills([]);
+    frame(400, 0, 0, 0, 0);
+    expect({ sheets: p.memory.sheets, hearing: p.hearing }).toEqual(before);
   } finally {
     Object.assign(S, was);
     unwindow();

@@ -62,7 +62,7 @@ import { pageOf } from "./kinds/index.ts";
 import type { Drawn, KindPage } from "./kinds/kind.ts";
 import { farBend, flatBelt } from "./kinds/tunnel.ts";
 import { lamplight, type Light, SPARK } from "./lamplight.ts";
-import { eachLamp, pageLights } from "./lamps.ts";
+import { eachLamp, lampReach, pageLights } from "./lamps.ts";
 import { armsAt, asIf, isOpenAt, type Layout, layout, pylonTop, rowEnd, rowStart } from "./layout.ts";
 import { boxCorners, corners, dashes, pixelRing } from "./marks.ts";
 import { origin } from "./origin.ts";
@@ -71,7 +71,7 @@ import { picture, resizeSurface, stage } from "./picture.ts";
 import { marking, pinMark } from "./pinned.ts";
 import { resolution } from "./resolution.ts";
 import { builds, draws, eyeX, eyeY, type Group, handGrade, type Mark, S, standsOn, tileNudge } from "./state.ts";
-import { type StillDrawn, stillsShown } from "./stills/drawn.ts";
+import { inSight, type StillDrawn, stillHooks, stillsShown } from "./stills/drawn.ts";
 import { beltDir, cameFrom, dirAt, hooded } from "./tiles.ts";
 import { eachTrunk, treeShows } from "./trees.ts";
 import { Wires } from "./wires.ts";
@@ -1019,6 +1019,12 @@ const stillMem = new WeakMap<Yard, Memory>();
 const stillArt = new WeakMap<StillDrawn, Art>();
 /** Each still's power lines, drawn through its own frame. */
 const stillWires = new WeakMap<Yard, Wires>();
+/** A still is let go (`stills/`): what its frame made on the card or asked of the painter, its lines' sheet and their listening, goes with it. */
+export function letStillGo(y: Yard): void {
+  stillWires.get(y)?.drop();
+  stillWires.delete(y);
+}
+stillHooks.gone = letStillGo;
 const wiresOf = (y: Yard): Wires => {
   const had = stillWires.get(y);
   if (had) return had;
@@ -1041,7 +1047,7 @@ function stillFrames(f: Frame): Still[] {
     if (d.art === null) continue;
     const { land } = d.yard;
     const [cx, cy] = [f.cx - (d.at.x - o.x), f.cy - (d.at.y - o.y)];
-    if (cx + f.W < -3 * TILE || cy + f.H < -3 * TILE || cx > (land.w + 3) * TILE || cy > (land.h + 6) * TILE) continue;
+    if (!inSight(cx, cy, f.W, f.H, land, lampReach(d.yard))) continue;
     const art = stillArt.get(d) ?? { ...f.art, ...d.art };
     stillArt.set(d, art);
     const view = { x: cx, y: cy, w: f.W, h: f.H };

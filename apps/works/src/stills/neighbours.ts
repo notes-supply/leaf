@@ -18,7 +18,7 @@ import { giveLands, lands, takeLands } from "../lands.ts";
 import { layout } from "../layout.ts";
 import { toCountry } from "../origin.ts";
 import { S } from "../state.ts";
-import { type LandArt, showStills, type StillDrawn, stillsShown } from "./drawn.ts";
+import { type LandArt, showStills, type StillDrawn, stillHooks, stillsShown } from "./drawn.ts";
 import { homesOf, Stills, type StillsNet, wantedSites } from "./held.ts";
 
 /** The most milliseconds a frame spends making the stills' land art. */
@@ -44,7 +44,10 @@ export const stillsNet: StillsNet = {
     if (yard === null) giveLands(ids);
     return yard === null ? null : { yard, lands: ids };
   },
-  drop: (still) => giveLands(still.lands),
+  drop: (still) => {
+    giveLands(still.lands);
+    stillHooks.gone(still.yard);
+  },
 };
 const held: { stills: Stills | null } = { stills: null };
 

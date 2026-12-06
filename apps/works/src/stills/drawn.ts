@@ -51,6 +51,27 @@ export function stillsBeside(): readonly Beside[] {
   return beside;
 }
 
+/**
+ * Whether a still's frame is drawn: while its land, grown by the reach of its farthest lamp (`reach`,
+ * art pixels) and three tiles for what stands taller than its tile, meets a view `w` by `h` whose
+ * corner lies at `x`, `y` of its land. So its light comes and goes with its lamps, never all at once at
+ * the land's edge.
+ */
+export function inSight(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  land: { readonly w: number; readonly h: number },
+  reach: number,
+): boolean {
+  const m = reach + 48;
+  return x + w > -m && y + h > -m && x < land.w * 16 + m && y < land.h * 16 + m;
+}
+
+/** What the scene does as a still is let go (`scene.ts`'s `letStillGo`): what its frame made on the card goes with it. */
+export const stillHooks: { gone: (yard: Yard) => void } = { gone: () => {} };
+
 /** Says which stills the scene draws from this frame on. */
 export function showStills(now: readonly StillDrawn[]): void {
   shown.now = now;

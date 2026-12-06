@@ -54,8 +54,8 @@ export interface StillsNet {
    * records it names, fetched and taken for it; null where it does not read, and then nothing is kept.
    */
   read(state: unknown): Promise<{ readonly yard: Yard; readonly lands: readonly string[] } | null>;
-  /** A still is let go, however: the land records it took are given back. */
-  drop(still: Pick<Still, "lands">): void;
+  /** A still is let go, however: the land records it took are given back, and what its frame made. */
+  drop(still: Pick<Still, "lands" | "yard">): void;
 }
 
 /** A site the store holds: its still (or none), when it was last asked for, when it was last wanted. */

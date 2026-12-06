@@ -105,8 +105,17 @@ export class Painter {
   #repaint(): void {
     for (const tell of this.#restored) tell();
   }
-  restored(told: () => void): void {
+  /** Hears the card come back (to paint again what was kept on it); gives back what stops the hearing. */
+  restored(told: () => void): () => void {
     this.#restored.push(told);
+    return () => {
+      const k = this.#restored.indexOf(told);
+      if (k >= 0) this.#restored.splice(k, 1);
+    };
+  }
+  /** How many hear the card come back: for a test that what listened has let go. */
+  get hearing(): number {
+    return this.#restored.length;
   }
   broken(told: () => void): void {
     this.#broken.push(told);

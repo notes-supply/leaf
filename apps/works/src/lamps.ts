@@ -95,6 +95,10 @@ function tileLamps(w: Yard, i: number, tx: number, ty: number, at: LampsAt, out:
  * Emits every lamp and fire whose light can reach `view` directly from `L.litTiles` (avoiding
  * full-grid scans every frame).
  */
+/** How far the farthest lamp of a yard reaches, in art pixels: its depot's light, a pylon's, any piece's. */
+export const lampReach = (w: Yard): number =>
+  Math.max((REACH.depot / 100) * TILE * 1.2, ((REACH.pylon * w.open.reach) / 10_000) * TILE * 1.2, LAMP_MOST);
+
 export function eachLamp(
   w: Yard,
   L: Layout,

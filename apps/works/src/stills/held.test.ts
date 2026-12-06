@@ -9,6 +9,7 @@ import { describe, expect, test } from "bun:test";
 
 import { create, type Yard } from "@sequoia-leaf/factory";
 
+import { inSight } from "./drawn.ts";
 import {
   homesOf,
   type SiteBox,
@@ -48,7 +49,7 @@ function aLeaf() {
       read.push(y);
       return Promise.resolve({ yard: y, lands: [] });
     },
-    drop: (s: { readonly lands: readonly string[]; readonly yard?: Yard }) => void (s.yard && dropped.push(s.yard)),
+    drop: (s: { readonly lands: readonly string[]; readonly yard: Yard }) => void dropped.push(s.yard),
   };
   return { revs, asked, read, dropped, net };
 }
@@ -133,6 +134,15 @@ describe("neighbours' yards held still", () => {
     expect(STILLS_HELD).toBeLessThanOrEqual(STILLS_AT_ONCE);
     expect(leaf.asked.at(-1)).toStartWith("/v1/game/country/stills?sites=0,1,2,3,4,5,6,7,8,9,10,11&");
     expect(many.all().map((s) => s.site.n)).toEqual(Array.from({ length: STILLS_HELD }, (_, n) => n));
+  });
+
+  test("a still's frame is drawn while its lamps can reach the view, not only while its land is three tiles off it", () => {
+    const land = { w: 100, h: 80 };
+    // The view's right edge four tiles west of the land: a pylon's light (88 pixels) reaches into it.
+    expect(inSight(-64 - 400, 0, 400, 300, land, 88)).toBe(true);
+    expect(inSight(-64 - 400, 0, 400, 300, land, 0)).toBe(false);
+    // Past the reach of every lamp, nothing of it is drawn.
+    expect(inSight(-200 - 400, 0, 400, 300, land, 88)).toBe(false);
   });
 
   test("only a home's site is asked for: an outpost holds its house, not a yard", () => {
