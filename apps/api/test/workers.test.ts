@@ -10,8 +10,9 @@
 import { describe, expect, it } from "bun:test";
 import { join } from "node:path";
 
-import { Deferred, Effect, Exit } from "effect";
+import { Deferred, Effect, Exit, Fiber } from "effect";
 import { RpcClient, type RpcClientError } from "effect/rpc";
+import { TestClock } from "effect/testing";
 
 import { follow, hear, pool, READY_WITHIN_MS } from "../src/workers/platform.ts";
 import { fakeBackend, testLeaf } from "./support.ts";
@@ -24,6 +25,8 @@ const probes = pool(new URL("./workers/probe.ts", import.meta.url), 1);
  * busy processors, 10 starts in 200 took past five seconds and 5 never spoke.
  */
 const STARTS_MS = 90_000;
+/** The turns of the thread a pool let go of has to end a worker not yet ready: far more than it takes. */
+const TURNS = 200;
 const asked = <A, E>(
   ask: (client: RpcClient.FromGroup<typeof Probe, RpcClientError.RpcClientError>) => Effect.Effect<A, E>,
 ) => Effect.runPromise(Effect.scoped(Effect.flatMap(RpcClient.make(Probe), ask)).pipe(Effect.provide(probes)));
@@ -73,10 +76,53 @@ describe("Leaf's workers", () => {
     expect(READY_WITHIN_MS).toBeGreaterThanOrEqual(5000);
   });
 
-  it("end a worker stopped before it is ready at once, not after the time it has to stop", async () => {
-    const began = performance.now();
-    await asked(() => Effect.void);
-    expect(performance.now() - began).toBeLessThan(900);
+  it("end a worker stopped before it is ready at once, not after the time it has to stop, and answer what it was asked", async () => {
+    // The pool's worker, made as Leaf makes it, counted: one that never speaks, nor hears a word to
+    // stop, and that Leaf would give up only after a minute (`hear`).
+    const made: { worker: Worker; ended: number }[] = [];
+    const Real = globalThis.Worker;
+    class Counted extends Real {
+      constructor(entry: string | URL) {
+        super(entry);
+        hear(this, 60_000);
+        made.push({ worker: this, ended: 0 });
+      }
+      override terminate(): void {
+        const one = made.find((m) => m.worker === this);
+        if (one) one.ended++;
+        super.terminate();
+      }
+    }
+    globalThis.Worker = Counted;
+    // Asked something once its worker is made, then let go of, on a clock that does not move: an end
+    // that waited for the worker to stop, or for its time to stop to run out, would never come.
+    const asking = Effect.scoped(
+      Effect.gen(function* () {
+        const client = yield* RpcClient.make(Probe);
+        const echo = yield* Effect.forkChild(client.Echo({ text: "never heard" }));
+        while (made.length === 0) yield* Effect.yieldNow;
+        return echo;
+      }),
+    ).pipe(
+      Effect.flatMap((echo) => Fiber.await(echo)),
+      Effect.provide(pool(new URL("./workers/silent.ts", import.meta.url), 1)),
+      Effect.provide(TestClock.layer()),
+    );
+    try {
+      const ended = Effect.runPromise(asking).then((exit) => ({ exit }));
+      const waited = (async () => {
+        // oxlint-disable-next-line no-await-in-loop -- a turn of the thread at a time
+        for (let n = 0; n < TURNS; n++) await new Promise((resolve) => setImmediate(resolve));
+        return { exit: null };
+      })();
+      const { exit } = await Promise.race([ended, waited]);
+      // Ended within a count of turns, by being ended, not by being told to stop and waited for; and
+      // what it was asked is answered (let go of with it), not left waiting for a worker.
+      expect(exit !== null && Exit.isFailure(exit)).toBe(true);
+      expect(made.map((m) => m.ended)).toEqual([1]);
+    } finally {
+      globalThis.Worker = Real;
+    }
   });
 
   it(
