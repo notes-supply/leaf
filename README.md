@@ -561,8 +561,11 @@ answers. Refused, it answers 409 `request_refused` with the backend's reason and
 nothing taken. With no answer that says, 504 `request_unknown`: it may have been
 made, and is not to be sent again. Leaf waits 30 seconds for it.
 
-`GET /v1/game/hello` answers `{ "sign_in", "leaf_spending" }`: `GAME_SIGN_IN_URL`
-and `GAME_LEAF_SPENDING`. A page that gets it knows it is on a live server.
+`GET /v1/game/hello` answers `{ "sign_in", "leaf_spending", "country" }`:
+`GAME_SIGN_IN_URL`, `GAME_LEAF_SPENDING` and `COUNTRY_OPEN`. A page that gets it
+knows it is on a live server, and whether the country is open: every page asks
+it once as it opens, so the Works offers a home without asking anything more of
+anybody while the country is shut.
 
 `GET /v1/game/me` answers `{ "player": { "id", "username" }, "rank", "guest",
 "leaf", "xp", "level", "event_cursor", "coins", "version" }`. `rank` is the member's guild rank as

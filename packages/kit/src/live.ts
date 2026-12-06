@@ -52,8 +52,11 @@ export interface Member {
 /** Why the game will not open: signed out, not one of the guild, or the server in trouble. */
 export type Shut = "signedout" | "member" | "closed";
 
+/** Live, with hello's word on whether the country is open (`country`): a page asks nothing of the country while it is shut. */
 export type Where =
-  { mode: "none" } | { mode: "live"; me: Member; signIn: string } | { mode: "shut"; why: Shut; signIn: string };
+  | { mode: "none" }
+  | { mode: "live"; me: Member; signIn: string; country: boolean }
+  | { mode: "shut"; why: Shut; signIn: string };
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
@@ -98,7 +101,7 @@ async function look(expectedDiscord?: string): Promise<Where> {
     // From here on the purse is Leaf's word, guest or member.
     fromLeaf(readBalances(me.body) ?? { coins: 0, leaf: member.leaf, version: 0 });
     signedInOn = deviceForWidth(outside.width());
-    return { mode: "live", me: member, signIn };
+    return { mode: "live", me: member, signIn, country: isRecord(hello.body) && hello.body.country === true };
   }
   if (me.status === 401) return { mode: "shut", why: "signedout", signIn };
   if (me.status === 403) return { mode: "shut", why: "member", signIn };
@@ -158,6 +161,11 @@ export const where = (): Where => found ?? { mode: "none" };
 export const member = (): Member | null => {
   const w = where();
   return w.mode === "live" ? w.me : null;
+};
+/** Whether the game is live and Leaf's hello said the country is open. */
+export const countryOpen = (): boolean => {
+  const w = where();
+  return w.mode === "live" && w.country;
 };
 /** Whether the game is live as a guest, who is not in the guild. */
 export const isGuest = (): boolean => member()?.guest === true;

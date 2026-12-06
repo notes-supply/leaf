@@ -1,0 +1,131 @@
+/**
+ * Where choosing a home stands, as one value moved only by `step` (as the hand and the link are):
+ * Leaf's word on which sites the player may take (none while it is being worked out), the town's
+ * claims, the site pressed, and whether a take is under way, done, or what it was refused with.
+ * The chooser's screen (`chooser.ts`) shows it and does what it asks: ask again after so many
+ * seconds, ask for the claims, open the yard.
+ *
+ * A refusal keeps the choice open: a site somebody took a moment ago is marked theirs at once (and
+ * the claims asked again for their name), the site stays pressed with the words why, and every other
+ * site can be pressed.
+ */
+import type { Choice, Choices, Claimed, Refusal, Taking } from "./routes.ts";
+import { refusalWords } from "./routes.ts";
+
+/** What the screen is doing. */
+export type Stage =
+  | { readonly is: "looking" }
+  | { readonly is: "taking"; readonly site: number }
+  | { readonly is: "taken"; readonly site: number; readonly land: string }
+  | { readonly is: "home"; readonly site: number };
+
+export interface Choosing {
+  /** Leaf's word on the sites, once said; null while it is being worked out or not yet asked. */
+  readonly choices: readonly Choice[] | null;
+  /** Seconds after which Leaf is asked again: while its word is being worked out, or a take's land made. */
+  readonly again: number | null;
+  readonly claims: readonly Claimed[];
+  readonly picked: number | null;
+  readonly stage: Stage;
+  /** What the player is told about the site pressed or the last thing that went wrong; null for nothing. */
+  readonly said: string | null;
+  /** Whether a refusal is to be followed by asking for the claims and the sites again. */
+  readonly ask: boolean;
+}
+
+export const STARTING: Choosing = {
+  choices: null,
+  again: null,
+  claims: [],
+  picked: null,
+  stage: { is: "looking" },
+  said: null,
+  ask: false,
+};
+
+/** What can happen to it. */
+export type Event =
+  | { readonly do: "choices"; readonly answer: Choices }
+  | { readonly do: "claims"; readonly claims: readonly Claimed[] | null }
+  | { readonly do: "pick"; readonly site: number | null }
+  | { readonly do: "take" }
+  | { readonly do: "taking"; readonly answer: Taking }
+  | { readonly do: "asked" };
+
+/** What is said where Leaf gave no answer the page knows. */
+export const NO_ANSWER = "The guild's server did not answer. Try again in a moment.";
+/** What is said where the country closed meanwhile. */
+export const SHUT = "The country is not open any more.";
+
+/** The sites as Leaf said them, with one marked somebody's. */
+const takenNow = (choices: readonly Choice[] | null, site: number): readonly Choice[] | null =>
+  choices?.map((c) => (c.site === site ? { ...c, free: false } : c)) ?? null;
+
+function heard(c: Choosing, answer: Choices): Choosing {
+  switch (answer.is) {
+    case "chosen":
+      return answer.home === null
+        ? { ...c, choices: answer.sites, again: null }
+        : { ...c, choices: answer.sites, again: null, stage: { is: "home", site: answer.home } };
+    case "coming":
+      return { ...c, again: answer.seconds };
+    case "shut":
+      return { ...c, again: null, said: SHUT };
+    case "failed":
+      return { ...c, again: 5, said: c.choices === null ? NO_ANSWER : c.said };
+  }
+}
+
+/** What is said where the yard changed on Leaf as the site was being taken (Leaf says it as `site_taken`, the site still free). */
+export const CHANGED = "Your yard changed just as you took the site. Press again to take it.";
+
+function refused(c: Choosing, site: number, code: Refusal, message: string): Choosing {
+  const looking: Stage = { is: "looking" };
+  if (code === "has_home") return { ...c, stage: { is: "home", site }, said: refusalWords(code, message) };
+  if (code === "site_taken" && /yard changed/i.test(message))
+    return { ...c, stage: looking, again: null, said: CHANGED, ask: true };
+  const choices = code === "site_taken" ? takenNow(c.choices, site) : c.choices;
+  return { ...c, choices, stage: looking, again: null, said: refusalWords(code, message), ask: true };
+}
+
+function took(c: Choosing, answer: Taking): Choosing {
+  if (c.stage.is !== "taking") return c;
+  const { site } = c.stage;
+  switch (answer.is) {
+    case "taken":
+      return { ...c, stage: { is: "taken", site: answer.site, land: answer.land }, again: null, said: null };
+    case "coming":
+      return { ...c, again: answer.seconds };
+    case "refused":
+      return refused(c, site, answer.code, answer.message);
+    case "shut":
+      return { ...c, stage: { is: "looking" }, said: SHUT };
+    case "failed":
+      return { ...c, stage: { is: "looking" }, said: NO_ANSWER };
+  }
+}
+
+/** Whether the site pressed may be taken now: free for the player, and nothing under way. */
+export function takeable(c: Choosing, site: number | null = c.picked): boolean {
+  if (site === null || c.stage.is !== "looking" || c.choices === null) return false;
+  const choice = c.choices.find((s) => s.site === site);
+  return choice !== undefined && choice.free && choice.holds && !c.claims.some((k) => k.site === site);
+}
+
+/** The next state. */
+export function step(c: Choosing, e: Event): Choosing {
+  switch (e.do) {
+    case "choices":
+      return heard(c, e.answer);
+    case "claims":
+      return e.claims === null ? c : { ...c, claims: e.claims };
+    case "pick":
+      return c.stage.is === "looking" ? { ...c, picked: e.site, said: null } : c;
+    case "take":
+      return takeable(c) && c.picked !== null ? { ...c, stage: { is: "taking", site: c.picked }, said: null } : c;
+    case "taking":
+      return took(c, e.answer);
+    case "asked":
+      return { ...c, ask: false };
+  }
+}

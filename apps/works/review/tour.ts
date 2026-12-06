@@ -14,6 +14,7 @@ import { page } from "../src/main.ts";
 import { standsOn } from "../src/site.ts";
 import { installFrames } from "./frames.ts";
 import { installHandles } from "./handles.ts";
+import { installHomeHandles } from "./home-handles.ts";
 import { installOut } from "./out-handles.ts";
 import { siteSaid } from "./site-said.ts";
 import { crowdRound } from "./tour-crowd.ts";
@@ -28,3 +29,4 @@ if (p) {
   installFrames();
   installOut();
 }
+installHomeHandles();

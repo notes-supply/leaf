@@ -53,6 +53,7 @@ import { atTheGate, callers, capstones, handOver, onNews } from "./events.ts";
 import { goOut } from "./figure/out.ts";
 import { arrive } from "./figure/you.ts";
 import { updateFx } from "./fx.ts";
+import { offerHome } from "./home/offer.ts";
 import { initInput, inputHooks, pointInFrame, stepInput } from "./input.ts";
 import { firstGround } from "./opening.ts";
 import { openPicture, picture, stage } from "./picture.ts";
@@ -281,6 +282,8 @@ async function openInterface(art: Art, me: string, canvas: HTMLCanvasElement, he
   initCard(art);
   await aTurn(held);
   initHud(startSettings(scope(), refreshAll).gear());
+  // While the country is open, a yard on the guild land is offered a home (`home/offer.ts`).
+  offerHome();
   initDock(art);
   await aTurn(held);
   initInput(canvas);

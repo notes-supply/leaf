@@ -252,6 +252,19 @@ const ICONS = {
     ".bByyyyBb.",
     "bbbbbbbbbb",
   ],
+  // A home in the country: a cottage on its own ground, its window lit.
+  home: [
+    "....rr....",
+    "...rqqr...",
+    "..rqqqqr..",
+    ".rqqqqqqr.",
+    "rrrrrrrrrr",
+    ".cccccccc.",
+    ".cBBcyyyc.",
+    ".cBBcyYyc.",
+    ".cBBccccc.",
+    "gggggggggg",
+  ],
   // Research: a book lying open, its pages lifting from the spine.
   research: [
     ".ww.....ww.",

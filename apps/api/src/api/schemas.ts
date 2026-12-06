@@ -127,6 +127,8 @@ export const Hello = Schema.Struct({
   sign_in: Schema.String,
   /** Whether the game may offer to spend Leaf. */
   leaf_spending: Schema.Boolean,
+  /** Whether the country is open (`COUNTRY_OPEN`): a page offers a home only then, asking nothing more of anybody while it is shut. */
+  country: Schema.Boolean,
 });
 
 /** The Leaf role in the guild's Discord, for a player: they have it (`on`), or said no (`off`). */

@@ -1,0 +1,209 @@
+/**
+ * The chooser's panel, beside the map on a wide screen and a sheet under it on a phone: with no site
+ * pressed, a line on what this is, the suggestions, "near a friend" and what the colours mean; with a
+ * site pressed, the site: whose it is or why it cannot hold the player's yard, its land as it would
+ * be for their yard (`land.ts`), its size, plots, way to the square and who is next door, what lies
+ * where, the rule about moving, and one gold button that names the site.
+ *
+ * Every word is plain and every number goes through the kit's `say.ts`.
+ */
+import { el } from "@sequoia-leaf/kit/dom.ts";
+import { whole } from "@sequoia-leaf/kit/say.ts";
+
+import { type Choosing, takeable } from "./choosing.ts";
+import type { Preview } from "./land.ts";
+import type { Mark, SiteFacts } from "./sites.ts";
+import type { nearFriend, Suggestion } from "./suggest.ts";
+
+/** What the panel shows: the state, the town's sites with their marks, the suggestions, a friend's search and a site's land. */
+export interface Shown {
+  readonly c: Choosing;
+  readonly facts: ReadonlyMap<number, SiteFacts>;
+  readonly marks: ReadonlyMap<number, Mark>;
+  readonly suggestions: readonly Suggestion[];
+  readonly friend: { readonly typed: string; readonly found: ReturnType<typeof nearFriend> };
+  readonly preview: Preview | "making" | null;
+  readonly picture: HTMLCanvasElement | null;
+}
+
+/** What a press in the panel does. */
+export interface Acts {
+  pick(site: number | null): void;
+  take(): void;
+}
+
+/** The rule about moving, as the chooser says it (`docs/COUNTRY.md`: a home moves while the yard owns no land past the guild land's). */
+export const MOVING =
+  "You can move your home later, until you buy a plot beyond the guild land's. Then your yard stays there for good.";
+
+/** "Site 37". */
+export const siteName = (f: Pick<SiteFacts, "number">): string => `Site ${whole(f.number)}`;
+
+/** A site's mark in a few words. */
+export function markWords(m: Mark | undefined): string {
+  switch (m?.is) {
+    case "free":
+      return "Free";
+    case "taken":
+      return m.name === null ? "Somebody's home" : `${m.name}'s home`;
+    case "cannot":
+      return m.why;
+    case "yours":
+      return "Your home";
+    case "coming":
+    case undefined:
+      return "Working out whether it holds your yard";
+  }
+}
+
+/** A row that names a site and why, pressed to show it. */
+function siteRow(f: SiteFacts, why: string, acts: Acts): HTMLElement {
+  return el(
+    "button",
+    "k-btn wood choose-row",
+    { type: "button", onClick: () => acts.pick(f.site) },
+    el("b", "k-name", { text: siteName(f) }),
+    el("span", "", { text: why }),
+    el("span", "k-s k-dim", { text: `${whole(f.road)} tiles from the square` }),
+  );
+}
+
+/** The panel with no site pressed: what this is, the suggestions and what the colours mean. */
+export function listBody(s: Shown, acts: Acts): HTMLElement[] {
+  const free = [...s.marks.values()].filter((m) => m.is === "free").length;
+  const out: HTMLElement[] = [
+    el("p", "k-read", {
+      text: "Your yard will stand on a site of its own beside Guild Town, with everything in it. Press a site to see its land.",
+    }),
+  ];
+  if (s.c.choices === null)
+    out.push(el("p", "k-dim", { text: "Working out which sites hold your yard. This takes a few seconds." }));
+  else out.push(el("p", "", { text: `${whole(free)} of ${whole(s.facts.size)} sites are free for you.` }));
+  if (s.suggestions.length > 0) {
+    out.push(el("p", "k-label", { text: "Suggested" }));
+    out.push(el("div", "choose-rows", {}, ...s.suggestions.map((g) => siteRow(g.site, g.why, acts))));
+  }
+  return out;
+}
+
+/** What the friend's search found, under its field. */
+export function friendBody(s: Shown, acts: Acts): HTMLElement[] {
+  const { typed, found } = s.friend;
+  if (typed.trim() === "") return [];
+  if (found === null) return [el("p", "k-dim", { text: `Nobody called ${typed.trim()} has a home yet.` })];
+  const head = `${found.friend}'s home is ${siteName(found.theirs).toLowerCase()}.`;
+  if (found.free.length === 0) return [el("p", "", { text: `${head} No free site is next door.` })];
+  return [
+    el("p", "", { text: `${head} Free next door:` }),
+    el("div", "choose-rows", {}, ...found.free.map((f) => siteRow(f, `Next to ${found.friend}`, acts))),
+  ];
+}
+
+/** What the colours on the map mean. */
+export const legend = (): HTMLElement =>
+  el(
+    "div",
+    "choose-legend k-s",
+    {},
+    ...(
+      [
+        ["free", "Free"],
+        ["taken", "Somebody's"],
+        ["cannot", "Cannot hold your yard"],
+        ["picked", "Pressed"],
+      ] as const
+    ).map(([k, words]) => el("span", "", {}, el("i", `swatch ${k}`), words)),
+  );
+
+/** Who is next door, in words: owners by name, then how many are free. */
+function nextDoor(f: SiteFacts, s: Shown): string {
+  const names: string[] = [];
+  let free = 0;
+  for (const id of f.next) {
+    const m = s.marks.get(id);
+    if (m?.is === "taken") names.push(m.name ?? "somebody");
+    else if (m?.is === "free" || m?.is === "cannot" || m?.is === "coming") free++;
+  }
+  const empty = free === 0 ? [] : [`${whole(free)} free site${free === 1 ? "" : "s"}`];
+  return [...names, ...empty].join(", ") || "Nobody";
+}
+
+/** The site's facts, a line each. */
+function factLines(f: SiteFacts, s: Shown): HTMLElement {
+  const pv = s.preview === "making" ? null : s.preview;
+  const lines: [string, string][] = [
+    ["Size", `${whole(f.w)} by ${whole(f.h)} tiles, ${whole(f.area)} of them land`],
+    ["From the square", `${whole(f.road)} tiles by road`],
+    ["Next door", nextDoor(f, s)],
+  ];
+  if (pv !== null) lines.splice(1, 0, ["Plots", `${whole(pv.plots)}, ${whole(pv.yours)} of them yours already`]);
+  return el(
+    "dl",
+    "choose-facts",
+    {},
+    ...lines.flatMap(([k, v]) => [el("dt", "k-dim", { text: k }), el("dd", "", { text: v })]),
+  );
+}
+
+/** What lies where, a thing a line, in its own colour. */
+function liesLines(pv: Preview): HTMLElement {
+  return el(
+    "ul",
+    "choose-lies",
+    {},
+    ...pv.lies.map((l) =>
+      el(
+        "li",
+        "",
+        {},
+        el("i", "swatch", { style: `background:${l.colour}` }),
+        el("b", "k-name", { text: l.name }),
+        ` ${whole(l.plots)} plot${l.plots === 1 ? "" : "s"}, ${l.where}`,
+      ),
+    ),
+  );
+}
+
+/** The site's land, or a place for it while it is made. */
+function landPart(s: Shown): HTMLElement {
+  if (s.picture !== null) return el("div", "choose-land", {}, s.picture);
+  const making = s.preview === "making";
+  return el("div", "choose-land empty k-dim", { text: making ? "Drawing the land..." : "" });
+}
+
+/** The gold button, or what stands in its place while a take is under way or done. */
+function takePart(f: SiteFacts, s: Shown, acts: Acts): HTMLElement {
+  const { stage } = s.c;
+  if (stage.is === "taking")
+    return el("button", "k-btn gold wide", {
+      type: "button",
+      disabled: true,
+      text: `Taking ${siteName(f).toLowerCase()}...`,
+    });
+  const can = takeable(s.c, f.site);
+  return el("button", "k-btn gold wide choose-take", {
+    type: "button",
+    disabled: !can,
+    onClick: () => acts.take(),
+    text: `Make ${siteName(f).toLowerCase()} my home`,
+    "data-site": String(f.site),
+  });
+}
+
+/** The panel with a site pressed: what scrolls, and what stays under it (what went wrong, the rule about moving, the buttons). */
+export function siteBody(f: SiteFacts, s: Shown, acts: Acts): { body: HTMLElement[]; foot: HTMLElement[] } {
+  const m = s.marks.get(f.site);
+  const open = m?.is === "free" || s.c.stage.is === "taking";
+  const body: HTMLElement[] = [el("p", open ? "k-leafy" : m?.is === "taken" ? "" : "k-dim", { text: markWords(m) })];
+  const foot: HTMLElement[] = [];
+  if (s.c.said !== null) foot.push(el("p", "k-coral choose-said", { text: s.c.said }));
+  if (open) {
+    body.push(landPart(s), factLines(f, s));
+    const pv = s.preview === "making" ? null : s.preview;
+    if (pv !== null && pv.lies.length > 0) body.push(el("p", "k-label", { text: "What lies here" }), liesLines(pv));
+    foot.push(el("p", "k-read k-dim", { text: MOVING }), takePart(f, s, acts));
+  } else body.push(factLines(f, s));
+  const back = el("button", "k-btn wood", { type: "button", onClick: () => acts.pick(null), text: "Back" });
+  foot.push(el("div", "choose-acts", {}, ...(open ? [foot.pop() ?? back, back] : [back])));
+  return { body, foot };
+}

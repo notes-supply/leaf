@@ -39,8 +39,8 @@ export const RatesHandlers = HttpApiBuilder.group(LeafApi, "rates", (handlers) =
 
 export const GameHelloHandlers = HttpApiBuilder.group(LeafApi, "gameHello", (handlers) =>
   Effect.gen(function* () {
-    const { gameSignInUrl, gameLeafSpending } = yield* AppConfig;
-    const hello = { sign_in: gameSignInUrl, leaf_spending: gameLeafSpending };
+    const { gameSignInUrl, gameLeafSpending, countryOpen } = yield* AppConfig;
+    const hello = { sign_in: gameSignInUrl, leaf_spending: gameLeafSpending, country: countryOpen };
     return handlers.handle("hello", () => Effect.succeed(hello));
   }),
 );
