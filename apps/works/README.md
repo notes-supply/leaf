@@ -286,8 +286,14 @@ plan (`openCountry`). Any other yard opens alone. Open:
   and never driven in; a tap inside the fence while you drive stops you just outside the gate.
   Called inside any fence, yours or a neighbour's, it draws up just outside that yard's gate and
   waits ("The trap waits at Quillon's gate."), and you walk out to it by the gate and get up
-  (`Out.call`, `Abroad.callTo`, `gateFor` in `figure/gate.ts`); while it waits its button walks you
-  to it. Home pressed inside a neighbour's fence, far from home, goes the same way. The button and its
+  (`Out.call`, `Abroad.callTo`, `gateFor` in `figure/gate.ts`). It waits only where it may stand,
+  your feet fit and you can walk to it, and you walk to where it stands; with nowhere like that by the
+  gate it is not called, and you are told so. A trap that waits is no obligation: all you do on foot
+  goes on (the town's door, a tap, Home); you get up only by coming to it, not by walking past; its
+  button ("Send the trap away") sends it off, as does walking twelve tiles further from it than you
+  have been. Home pressed inside a neighbour's fence, far from home, or a place chosen from your
+  places there, goes the same way: the trap waits at their gate, and once you are up drives you to
+  your gate or the place chosen; sent away, it forgets the place. Home's tip and the places card say so. The button and its
   tip say what it does wherever you stand (`callWords`, `ui/abroad.ts`): inside a fence "Trap to the
   gate", whose gate it waits at; on a road or a lane, that it draws up beside you there; on your
   land, a neighbour's or the open country, that it draws up beside you there and is slower off the

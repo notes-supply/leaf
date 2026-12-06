@@ -167,6 +167,35 @@ describe("the country's interface", () => {
     expect(me.solids.inside(me.place)).toBe(false);
   });
 
+  test("inside a neighbour's fence far from home, Home and the trap's button say the trap waits at their gate and then drives you", () => {
+    const y = yard();
+    const them = create({ seed: 5, tier: 4 });
+    const at = { x: y.land.w * 16 + 2400, y: 0 };
+    const me = new Out(
+      testCountry(),
+      OPEN,
+      () => y,
+      doorOf(y),
+      null,
+      () => {},
+      () => [{ yard: them, at }],
+    );
+    const g = gateOf(
+      them.land,
+      them.land.plots.map((p) => them.plots.includes(p.plot)),
+    );
+    me.put({ x: at.x + g.x, y: at.y + g.y - 48 });
+    expect(homeWords(me)).toMatch(
+      /^Calls the trap to the gate, walks you out to it, and drives you to your gate by the roads\. It is [\d,]+ tiles away\.$/,
+    );
+    expect(me.home()).toBe("drive");
+    run(me, () => me.abroad.phase === "waiting");
+    expect(homeWords(me)).toMatch(/^Walks you to the trap at the gate, and it drives you to your gate by the roads\./);
+    expect(trapWords(me).tip).toBe(
+      "It waits at the gate: walk to it and you get up, and it drives you where you chose. Press this, or walk 12 tiles away from it, and it goes.",
+    );
+  });
+
   test("Home: near your gate it walks you there; far, it calls the trap and drives you; in the trap, it drives; inside the fence, nothing", () => {
     const y = yard();
     const me = new Out(testCountry(), OPEN, () => y, doorOf(y));

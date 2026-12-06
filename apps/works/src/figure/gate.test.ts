@@ -546,6 +546,48 @@ describe("a yard on its site, walked", () => {
     expect(me.abroad.trap?.bound ?? null).not.toBeNull();
   });
 
+  test("a place you chose from your places, inside a neighbour's fence: the trap waits at their gate and drives you there; sent away, it forgets the place", () => {
+    const y = yard();
+    const them = create({ seed: 5, tier: 4 });
+    const at = { x: y.land.w * 16 + 2400, y: 0 };
+    const me = new Out(
+      testCountry(),
+      OPEN,
+      () => y,
+      doorOf(y),
+      null,
+      () => {},
+      () => [{ yard: them, at }],
+    );
+    const g = gateOf(
+      them.land,
+      them.land.plots.map((p) => them.plots.includes(p.plot)),
+    );
+    const theirPorch = { x: at.x + g.x, y: at.y + g.y + 16 };
+    const inside = { x: theirPorch.x, y: theirPorch.y - 64 };
+    // An outpost of yours, far off: as the places list gives it, with how far it is by road.
+    const chosen = { x: theirPorch.x + 1200, y: theirPorch.y + 400 };
+    me.put(inside);
+    expect(me.home(chosen, 90)).toBe("drive");
+    expect(me.trapWaitsAt).toBe("the gate");
+    for (let k = 0; k < 60 * 30 && me.abroad.phase !== "riding"; k++) me.step(1 / 60);
+    for (let k = 0; k < 60; k++) me.step(1 / 60);
+    const bound = me.abroad.trap?.bound ?? null;
+    expect(bound !== null && Math.hypot(bound.x - chosen.x, bound.y - chosen.y)).toBeLessThan(48);
+    // Again, and this time sent away while it waits: a trap called after it goes where you drive it, not to that place.
+    me.put(inside);
+    expect(me.home(chosen, 90)).toBe("drive");
+    for (let k = 0; k < 60 && me.abroad.phase !== "waiting"; k++) me.step(1 / 60);
+    me.halt();
+    expect(me.call()).toBe(true);
+    for (let k = 0; k < 60 && me.abroad.phase !== "foot"; k++) me.step(1 / 60);
+    me.put({ x: theirPorch.x + 64, y: theirPorch.y + 64 });
+    expect(me.call()).toBe(true);
+    for (let k = 0; k < 120 && me.abroad.phase !== "riding"; k++) me.step(1 / 60);
+    for (let k = 0; k < 60; k++) me.step(1 / 60);
+    expect([me.abroad.phase, me.abroad.trap?.bound ?? null, me.trip.left]).toEqual(["riding", null, null]);
+  });
+
   test("outside the fence the trap comes, and driven at the yard it stops outside the gate", () => {
     const y = yard();
     const me = new Out(testCountry(), OPEN, () => y, doorOf(y));

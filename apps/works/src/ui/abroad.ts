@@ -132,7 +132,7 @@ export function trapWords(o: Out): { button: string; busy: boolean; state: strin
         button: "Send the trap away",
         busy: false,
         state: at,
-        tip: `It waits at ${waits ?? "the gate"}: walk to it and you get up. Press this, or walk 12 tiles away from it, and it goes.`,
+        tip: `It waits at ${waits ?? "the gate"}: walk to it and you get up${o.drivesOn ? ", and it drives you where you chose" : ""}. Press this, or walk 12 tiles away from it, and it goes.`,
       };
     case "up":
       return { button: "Getting up", busy: true, state: null, tip: "You get up into the trap." };
@@ -164,8 +164,13 @@ export const homeName = (o: Out): string => (o.yardless ? CAPITAL : "Home");
 export function homeWords(o: Out): string {
   const far = whole(Math.round(o.homeTiles()));
   const gate = o.yardless ? TOWN_GATE : "your gate";
+  const [waits, by] = [o.trapWaitsAt, o.gateName()];
   if (o.abroad.phase === "riding") return `Drives you to ${gate} by the roads. It is ${far} tiles away.`;
+  if (waits !== null)
+    return `Walks you to the trap at ${waits}, and it drives you to ${gate} by the roads. It is ${far} tiles away.`;
   if (o.homeTiles() <= HOME_WALK) return `Walks you to ${gate}. It is ${far} tiles away.`;
+  if (by !== null)
+    return `Calls the trap to ${by}, walks you out to it, and drives you to ${gate} by the roads. It is ${far} tiles away.`;
   return `Calls the trap and drives you to ${gate} by the roads. It is ${far} tiles away.`;
 }
 

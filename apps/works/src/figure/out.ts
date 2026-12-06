@@ -239,6 +239,30 @@ export class Out {
     return this.#homeward === null ? null : "drive";
   }
 
+  /**
+   * Up in the trap that was to drive you on (Home, or a place you chose), it sets off there; the trap
+   * gone without you (sent away, or walked away from), where it was to drive you is forgotten.
+   */
+  #onward(): void {
+    if (this.#homeward === null) return;
+    if (this.abroad.trap === null) this.#forget();
+    else if (this.abroad.phase === "riding") {
+      this.abroad.tap(this.#homeward);
+      this.#homeward = null;
+    }
+  }
+
+  /** Where the trap was to drive you, and how far was left, forgotten. */
+  #forget(): void {
+    this.#homeward = null;
+    this.trip.end();
+  }
+
+  /** Whether the trap, once you are up, drives you on to a place you chose (Home, or one of your places). */
+  get drivesOn(): boolean {
+    return this.#homeward !== null;
+  }
+
   /** The claims you hear: whose each site is, and where its gate is (`claims.ts`). */
   claims(): Claim[] {
     return claimsIn(this.crowd.room?.marks().values() ?? []);
@@ -362,7 +386,11 @@ export class Out {
   call(): boolean | "gate" {
     const [p, at] = [this.abroad.phase, this.abroad.place];
     this.#sent = null;
-    if (p === "waiting") return this.abroad.sendAway();
+    if (p === "waiting") {
+      // Sent away, it forgets where it was to drive you (a place you chose: `home`).
+      this.#forget();
+      return this.abroad.sendAway();
+    }
     if ((p === "foot" || p === "going") && this.solids.trap.at(at.x, at.y) === INSIDE) {
       const gate = this.solids.gateFor(at);
       if (gate === null) return false;
@@ -428,10 +456,7 @@ export class Out {
     }
     this.#hopOver(inside);
     this.#inside = inside;
-    if (this.#homeward !== null && this.abroad.phase === "riding") {
-      this.abroad.tap(this.#homeward);
-      this.#homeward = null;
-    }
+    this.#onward();
     const t = this.abroad.trap;
     this.#intoTown();
     // A walk asked for whose way has run out short of where it was sent says so, and why where it can;
