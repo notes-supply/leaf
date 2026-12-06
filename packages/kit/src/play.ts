@@ -50,7 +50,15 @@
  * Every request reaches Leaf through `net.ts`, which the tests stand in for.
  */
 
-import { type GameId, MOST_COMMANDS, MOST_FLUSHED, playPath, readBalances, visitPath } from "@sequoia-leaf/core";
+import {
+  fromMacro,
+  type GameId,
+  MOST_COMMANDS,
+  MOST_FLUSHED,
+  playPath,
+  readBalances,
+  visitPath,
+} from "@sequoia-leaf/core";
 import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts" with { type: "macro" };
 
 import { keepText, keptText } from "./keep.ts";
@@ -144,7 +152,7 @@ export const NOT_YET: NotYet = { every: 1000, tries: 30 };
 export const STILL_HERE = 60_000;
 
 /** The version of each game's rules this page was built with (core's `rulesVersion`), made as it was built. */
-const RULES = rulesVersions();
+const RULES = fromMacro("rulesVersions", () => rulesVersions());
 
 /** How long after loading again for Leaf's rules a page does not load again for the same: a deploy half done may serve the old page a moment longer. */
 export const RULES_AGAIN = 30_000;

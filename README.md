@@ -59,6 +59,13 @@ runs, a seed's sitting, a kind of yard), not given a longer limit. The limits ke
 what cannot be cut: making a shared yard once, before a file's tests (`beforeAll`), and starting a
 worker thread, which Bun takes its time over on a busy machine.
 
+The test runner and the pins run with Bun's transpiler cache off (`BUN_RUNTIME_TRANSPILER_CACHE_PATH=0`,
+`UNCACHED` in `packages/kit/tools/tests.ts`). The cache is one folder for every process on the
+machine, keyed by a file's text alone, and a file transpiled with macros off (Bun 1.4.5 turns them off
+under a runtime plugin) would be served without its macro's answer to every later run, in any
+checkout; off, the tests run no slower. A macro's call goes through `fromMacro` (core), which says
+plainly that the macro did not run, where the call would otherwise fail as a name never defined.
+
 ### What a change reaches
 
 `bun run changed` runs what `verify` runs of the whole repository (format, lint, typecheck, the

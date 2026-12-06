@@ -30,6 +30,20 @@ export function withTests(at = root): Map<string, number> {
   return out;
 }
 
+/**
+ * Bun's transpiler cache, off for the tests: it is one folder for every process on the machine,
+ * keyed by a file's text alone, so a file transpiled with macros off (Bun 1.4.5 turns them off under
+ * a runtime plugin) is served without its macro's answer to every later run, in any checkout. Off,
+ * the tests of kit, town, works and raid took 105 s and 91 s against 126 s and 101 s with it warm:
+ * it saves them nothing.
+ */
+export const UNCACHED = { BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" };
+/** What a workspace's test process is given to run in: this process's environment, the cache off whatever it says. */
+export const childEnv = (parent: Readonly<Record<string, string | undefined>>): Record<string, string | undefined> => ({
+  ...parent,
+  ...UNCACHED,
+});
+
 /** Runs the tests of `workspaces` (all with tests when empty), with `args` for `bun test`; says whether all passed. */
 export async function runTests(workspaces: readonly string[], args: readonly string[]): Promise<boolean> {
   const sizes = withTests();
@@ -41,6 +55,7 @@ export async function runTests(workspaces: readonly string[], args: readonly str
   const one = async (w: string): Promise<void> => {
     const run = Bun.spawn(["bun", "test", `--parallel=${WORKERS}`, ...args], {
       cwd: join(root, w),
+      env: childEnv(process.env),
       stdout: "pipe",
       stderr: "pipe",
     });

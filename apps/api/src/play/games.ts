@@ -3,6 +3,7 @@ import {
   type CoinChange,
   type Ctx,
   type Done,
+  fromMacro,
   type Game,
   type GameId,
   isRefused,
@@ -438,7 +439,7 @@ export const ctxOf = (
 ): Ctx => ({ now, player: { id: playing.playerId, guest: playing.guest }, seed, room, ...given });
 
 /** The version of each game's rules, read from the files Leaf runs as it starts. */
-const RULES = rulesVersions();
+const RULES = fromMacro("rulesVersions", () => rulesVersions());
 
 /** The games on the play service. */
 export const GAMES: Readonly<Record<GameId, Played>> = {

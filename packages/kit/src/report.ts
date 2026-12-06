@@ -19,6 +19,7 @@
 
 import {
   browserOf,
+  fromMacro,
   GAME_OF,
   type Page,
   PAGE_ERROR_MESSAGE,
@@ -37,7 +38,7 @@ import type { Trouble } from "./play.ts";
 import type { LiveStatus } from "./realtime.ts";
 
 /** The version of each game's rules this page was built with, made as it was built. */
-const RULES = rulesVersions();
+const RULES = fromMacro("rulesVersions", () => rulesVersions());
 
 /** The most reports one load of a page sends: an error in a drawing loop would send one a frame. */
 export const MOST = 5;
