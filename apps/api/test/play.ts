@@ -56,7 +56,8 @@
  *   however long a page takes to open: for pictures of two builds of a page to be compared.
  * - `--country <parts>`: the country is open (`COUNTRY_OPEN`): its room in Live, and the plan's parts
  *   served from the folder `<parts>` (`/plan/<mark>/<seed>/<part>`), as `packages/land`'s bake keeps
- *   them. Nothing missing is worked out: a part not in the folder is answered "coming" for good. The
+ *   them. A part not in the folder (none at all, or another build's) is worked out on the plan's own
+ *   thread and kept there, as production's Leaf does (`apps/api/src/country/plan.ts`). The
  *   country's review page (`apps/works/review/country.ts`) is built into `<public-dir>` to walk it.
  *   A home can be taken (`POST /v1/game/country/homes`, its sites worked out on the sites' thread
  *   from the same folder), and the Works' page opened after shows the yard on its site; the Works'
@@ -94,6 +95,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { SqlClient } from "effect/sql";
 
 import { runAchievementSync } from "../src/achievements/run.ts";
+import { threadPlanner } from "../src/country/plan.ts";
 import { runCreditSync } from "../src/earning/run.ts";
 import { Events } from "../src/events/store.ts";
 import type { CountryRoom } from "../src/live/country.ts";
@@ -408,7 +410,12 @@ const leaf = testLeaf(
     gameLeafSpending: spending,
     ...(plans === undefined ? {} : { countryOpen: true, plansDirectory: resolve(plans) }),
   },
-  { mojang: mojang.service, log: printLog, ...(steady === undefined ? {} : { dice: steadyDice(steady) }) },
+  {
+    mojang: mojang.service,
+    log: printLog,
+    ...(steady === undefined ? {} : { dice: steadyDice(steady) }),
+    ...(plans === undefined ? {} : { planner: threadPlanner }),
+  },
 );
 const app = leaf.app();
 backend.api = rewardQueue("tester", tester.id, (path, init) => app.request(path, init)).api;
