@@ -34,6 +34,26 @@ function withLaunches(y: F.Yard): F.Yard {
   return y;
 }
 
+/**
+ * The commands told from a tick by where their owner was last there (`seen`, which every command
+ * moves) alone (`hand.ts`): each changes only what ticks change too. What rides a line, and what a
+ * piece holds (`clearLine`, `tipOut`); what is in hand, in line and being studied, which ticks move
+ * on as each is done (`take`, `queue`, `unqueue`, `study`, `unstudy`); the board's orders, which ticks
+ * fill and draw (`swap`, `handOver`); and the till (`collect`).
+ */
+const BY_SEEN: string[] = [
+  "clearLine",
+  "tipOut",
+  "take",
+  "queue",
+  "unqueue",
+  "study",
+  "unstudy",
+  "swap",
+  "handOver",
+  "collect",
+];
+
 describe("random play", () => {
   const took = new Map<string, number>();
   const starts: [string, () => F.Yard][] = [
@@ -66,6 +86,10 @@ describe("random play", () => {
       ),
     ];
     expect(keys.filter((k) => !took.has(k))).toEqual([]);
+  });
+
+  test("every command is in its owner's hand: each changes what a tick cannot, or is told by where its owner was last there", () => {
+    expect(Object.keys(F.COMMANDS).filter((k) => !took.has(`hand ${k}`))).toEqual(BY_SEEN);
   });
 });
 

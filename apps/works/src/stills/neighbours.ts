@@ -1,12 +1,13 @@
 /**
  * The neighbours' yards round you, held still and drawn (`docs/COUNTRY.md` 11). Each frame round your
  * own yard on its site: the claimed sites within reach of the view are wanted (`held.ts`), your own
- * never; each still that has come is given its land's own art, a few trees a frame within `ART_MS`; and
- * those with their art are laid over the country's ground (`art/sited.ts`), take the country's trees
- * and houses off their plots (`countryside.ts`), and are drawn by the scene (`drawn.ts`) as they stood
- * the moment they came. A yard alone, a visit, and a page out of the country hold none.
+ * never; each still that has come is given its land's own art (kept by the land), a few trees a frame
+ * within `ART_MS`; and those with their art are laid over the country's ground (`art/sited.ts`), take
+ * the country's trees and houses off their plots (`countryside.ts`), and are drawn by the scene
+ * (`drawn.ts`): those in or near the view running on from where they stood (`run.ts`), the rest as
+ * they stood. A yard alone, a visit, and a page out of the country hold none.
  */
-import { decode, readView, type Yard } from "@sequoia-leaf/factory";
+import { decode, type Land, readView, type Yard } from "@sequoia-leaf/factory";
 import { ask } from "@sequoia-leaf/kit/net.ts";
 
 import { TILE } from "../art/belts.ts";
@@ -20,17 +21,19 @@ import { toCountry } from "../origin.ts";
 import { S } from "../state.ts";
 import { type LandArt, showStills, type StillDrawn, stillHooks, stillsShown } from "./drawn.ts";
 import { homesOf, Stills, type StillsNet, wantedSites } from "./held.ts";
+import { keepsRunning, runNeighbours, stopRunning } from "./run.ts";
 
 /** The most milliseconds a frame spends making the stills' land art. */
 const ART_MS = 2;
 
-/** A still's land art on its way, and the still as drawn once it has come. */
+/** A land's own art on its way, kept by the land: a new still of a yard on it is drawn at once. */
 interface Making {
   readonly steps: Generator<void, LandArt>;
-  readonly t: number;
-  drawn: StillDrawn | null;
+  art: LandArt | null;
 }
-const making = new WeakMap<Yard, Making>();
+const making = new WeakMap<Land, Making>();
+/** Each still as drawn, by its yard. */
+const drawnOf = new WeakMap<Yard, StillDrawn>();
 
 /** Leaf, for the store: a still's state read on the land records it names, taken for it, and given back as it is let go. */
 export const stillsNet: StillsNet = {
@@ -46,8 +49,10 @@ export const stillsNet: StillsNet = {
   },
   drop: (still) => {
     giveLands(still.lands);
+    stopRunning(still.yard);
     stillHooks.gone(still.yard);
   },
+  keeps: keepsRunning,
 };
 const held: { stills: Stills | null } = { stills: null };
 
@@ -80,16 +85,21 @@ function stepNeighbours(view: Box, now: number): void {
   const until = performance.now() + ART_MS;
   const shown: StillDrawn[] = [];
   for (const s of stills.all()) {
-    const m = making.get(s.yard) ?? { steps: landArt(s.yard.land), t: S.t, drawn: null };
-    making.set(s.yard, m);
+    const m = making.get(s.yard.land) ?? { steps: landArt(s.yard.land), art: null };
+    making.set(s.yard.land, m);
     // A step a tree, while the frame has time: a step taken is never lost, and the art is given once it is whole.
-    while (m.drawn === null && performance.now() < until) {
+    while (m.art === null && performance.now() < until) {
       const r = m.steps.next();
-      if (r.done)
-        m.drawn = { yard: s.yard, at: { x: s.site.x * TILE, y: s.site.y * TILE }, t: m.t, art: r.value, tag: s.tag };
+      if (r.done) m.art = r.value;
     }
-    if (m.drawn) shown.push(m.drawn);
+    if (m.art === null) continue;
+    const at = { x: s.site.x * TILE, y: s.site.y * TILE };
+    const d = drawnOf.get(s.yard) ?? { yard: s.yard, at, art: m.art, tag: s.tag, t: S.t, lead: 0, runs: false };
+    drawnOf.set(s.yard, d);
+    shown.push(d);
   }
+  // Those in or near the view run on (`run.ts`), every frame.
+  runNeighbours(shown, view, now);
   const was = stillsShown();
   if (shown.length === was.length && shown.every((d, k) => d === was[k])) return;
   showStills(shown);

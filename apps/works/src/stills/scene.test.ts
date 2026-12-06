@@ -60,7 +60,9 @@ test("the running yard and a still drawn in one frame keep their own memories; t
     const art = makeArt(own.land);
     // The still's land lies just east of the running yard's, and the view takes in both.
     const at = { x: own.land.w * 16, y: 0 };
-    showStills([{ yard: them, at, t: 7, art: atOnce(landArt(them.land)), tag: "1.000000000005" }]);
+    showStills([
+      { yard: them, at, t: 7, art: atOnce(landArt(them.land)), tag: "1.000000000005", lead: 0, runs: false },
+    ]);
     S.view = { w: own.land.w * 16 * 2, h: own.land.h * 16, z: 1, dpr: 1 };
     S.cam = { x: 0, y: 0 };
     sizeBuffers(S.view.w, S.view.h, 1);

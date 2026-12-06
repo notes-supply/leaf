@@ -158,17 +158,14 @@ function heldBy(h: Holders, r: number): Partial<Building> {
   };
 }
 
-/** How the piece on a tile is set, as kept: only what is not as a new piece has it. */
-function settingsAt(y: Yard, i: number): Partial<Building> {
-  const [turn, recipe, tint, ways, grade] = [
-    y.turn[i] ?? 0,
-    y.set[i] ?? NONE,
-    y.tint[i] ?? 0,
-    waysOn(y, i),
-    y.grade[i] ?? 0,
-  ];
+/**
+ * How the owner has set the piece on a tile, as kept: only what is not as a new piece has it. Its
+ * recipe, a crate shut, its paint, a splitter's or a tunnel's ways, its grade: what commands set and
+ * a tick never changes (`hand.ts`).
+ */
+export function setAt(y: Yard, i: number): Partial<Building> {
+  const [recipe, tint, ways, grade] = [y.set[i] ?? NONE, y.tint[i] ?? 0, waysOn(y, i), y.grade[i] ?? 0];
   return {
-    ...(turn === 0 ? {} : { turn }),
     ...(recipe === NONE ? {} : { recipe }),
     ...(SHUTS[y.kind[i] ?? NONE] === 1 && y.holders.open[holderOf(y, i)] === 0 ? { closed: true } : {}),
     ...(y.free[i] === 1 ? { free: true } : {}),
@@ -178,7 +175,12 @@ function settingsAt(y: Yard, i: number): Partial<Building> {
   };
 }
 
-/** A tunnel mouth's span, as kept, and for its way-in mouth what is under the ground. */
+/** How the piece on a tile is set, as kept: as its owner set it (`setAt`), and the way a splitter sends next, which ticks move on. */
+function settingsAt(y: Yard, i: number): Partial<Building> {
+  const turn = y.turn[i] ?? 0;
+  return { ...(turn === 0 ? {} : { turn }), ...setAt(y, i) };
+}
+
 function spanAt(y: Yard, i: number): Partial<Building> {
   const span = y.span[i] ?? 0;
   if (span === 0) return {};

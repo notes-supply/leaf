@@ -297,13 +297,27 @@ plan (`openCountry`). Any other yard opens alone. Open:
   still held, and again each minute, when Leaf answers "the same" for one that has not moved on
   (`held.ts`); at most 12 held, the least recently wanted let go with the land records only they
   read. Each is drawn by the code that draws the running yard (`scene.ts`, a frame of its own: its
-  land's corner, its own memory of its pieces, its moment, so nothing of it moves), its pieces,
+  land's corner, its own memory of its pieces, its own moment), its pieces,
   depot, fences, gate, signs, redwoods and undergrowth in one depth order with everything else, its
   lamps lit; its land laid over the country's ground as the running yard's is (`art/sited.ts`,
   `lay`); its land's own art (redwoods, undergrowth) made a few trees a frame. It is solid as your own
   yard is (`siteSolids`, `figure/gate.ts`): its pieces and water to you, its fence and all its inside to
   the trap. Whose site you are on is told by the site's outline (`siteAt`), as boxes lie over each
   other. Walking into one is a still for now: the yard you stand in running is to come.
+- **Neighbours' yards run** (`stills/run.ts`). Those in the view or within a screen of it, the
+  nearest four (`RUN_MOST`), are run on the page from where their still stands by the rules' own tick
+  (`stepTo`), one tick a tick, within 1 ms of each frame (`RUN_MS`), purely to be looked at: their
+  belts carry, gnomes work, machines puff at their own place, lamps flicker, smog eases. One that
+  stood (out of range, a frame's time spent, a page put away) goes on from where it stands; one whose
+  owner has been away long enough stands still there, as on Leaf; what its ticks make known is let
+  go. Leaf's next still the same in its owner's hand leaves the running copy alone (`keepsRunning`, by
+  the rules' `sameHand`: everything a command or Leaf changes and a tick does not, where its owner was
+  last there with it; Leaf's tag held so it says the same next time); one its owner had a hand in since
+  (a piece built or set, a return to a yard that stood still) replaces it at once. The running copy is
+  the still's own yard, let go with it; its source of ticks (`RunSource`) is what the watch's live
+  state replaces when you walk in. A land's own art is kept by the land, so a new still of a yard on it
+  is drawn at once. No sound comes of it: the page's sounds are your own yard's murmur and the
+  buttons'.
 - **The interface out of the gate** (`ui/abroad.ts`). As you go out, what is for building and running
   the yard steps back (`body.abroad`: the tools, the line over them, the power, the books, the
   research, the nudges), a little slid and faded; what was in hand, the card and an open panel are put

@@ -370,9 +370,15 @@ export class Player {
       F.stepTo(alone, tick);
       const did = F.play(y, c);
       if ("refused" in did) expect(F.encode(y)).toBe(F.encode(alone));
-      else this.took.set(c.do, (this.took.get(c.do) ?? 0) + 1);
+      else {
+        this.took.set(c.do, (this.took.get(c.do) ?? 0) + 1);
+        if (handedApartFromSeen(alone, y)) this.took.set(`hand ${c.do}`, 1);
+      }
       for (const kind of y.kind) if (F.isKind(kind)) this.took.set(`piece ${F.kindName(kind)}`, 1);
+      // Ticks never change what is in the owner's hand (`hand.ts`).
+      const hand = F.handOf(y);
       if (this.r() < 0.3) for (let t = 1 + this.int(this.r() < 0.1 ? 400 : 30); t > 0; t--) F.step(y);
+      expect(F.handOf(y)).toBe(hand);
       if (k % 50 === 49) {
         const back = F.decode(F.encode(y), y.land);
         expect(back && [F.check(back), F.encode(back)]).toEqual([F.check(y), F.encode(y)]);
@@ -380,6 +386,19 @@ export class Player {
       after?.(y);
     }
   }
+}
+
+/**
+ * Whether a command done to `before` (the yard as it was, run on to the command's tick), making
+ * `after`, changed what is in its owner's hand apart from where they were last there (`seen`, which
+ * every command moves): its pieces as set, its plots, and the rest `hand.ts` keeps.
+ */
+function handedApartFromSeen(before: F.Yard, after: F.Yard): boolean {
+  const seen = after.seen;
+  after.seen = before.seen;
+  const handed = !F.sameHand(before, after);
+  after.seen = seen;
+  return handed;
 }
 
 /** The delivering yard with every order on its board filled, so handing over is done as well as refused. */

@@ -1,8 +1,9 @@
 /**
  * The neighbours' yards held still, as the scene draws them (`scene.ts`): each yard, where its land's
- * corner lies in the country, the moment of the screen's clock it was taken at (its pieces are drawn
- * as they stood then, and nothing of it moves), and its land's own art (its redwoods and undergrowth),
- * made a few trees at a time over the frames after it comes (`neighbours.ts`), none drawn till then.
+ * corner lies in the country, its own moment of the screen's clock (the moment it was taken while it
+ * stands; moving on, with how far into its next tick it is, while it runs: `run.ts`), and its land's
+ * own art (its redwoods and undergrowth), made a few trees at a time over the frames after it comes
+ * (`neighbours.ts`), none drawn till then.
  */
 import type { Yard } from "@sequoia-leaf/factory";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
@@ -19,8 +20,12 @@ export interface StillDrawn {
   readonly yard: Yard;
   /** Its land's corner in the country, in art pixels. */
   readonly at: Pt;
-  /** The moment of the screen's clock (`S.t`) it was taken at. */
-  readonly t: number;
+  /** Its moment of the screen's clock (`S.t`): the moment it was taken while it stands, its own and moving on while it runs. */
+  t: number;
+  /** How far into its next tick it is drawn, from 0 to 1: none while it stands. */
+  lead: number;
+  /** Whether it runs (`run.ts`): its pieces move, its machines puff, its smog eases, as your own yard's. */
+  runs: boolean;
   /** Its land's own art, once made; null till then. */
   readonly art: LandArt | null;
   /** Leaf's tag for this still (its revision and whose yard on which land): what its ground is laid by. */

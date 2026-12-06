@@ -311,7 +311,7 @@ describe("a yard on its site, walked", () => {
     expect(build(them, kind("crate"), dx + 3, dy + 3, 0, Number.POSITIVE_INFINITY).ok).toBe(true);
     // Their land's corner in the country: just east of yours while yours runs at the country's corner.
     const corner = { x: y.land.w * 16, y: 0 };
-    showStills([{ yard: them, at: corner, t: 0, art: null, tag: "1.000000000005" }]);
+    showStills([{ yard: them, at: corner, t: 0, art: null, tag: "1.000000000005", lead: 0, runs: false }]);
     const me = new Out(
       testCountry(),
       OPEN,

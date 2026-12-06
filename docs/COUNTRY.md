@@ -686,7 +686,15 @@ numbers and get their own balance pass and brief.
   yard's commands through a watch on that yard beside the room. As built (D4b, first part): the stills, held at
   most twelve and asked sixteen at a time, drawn and solid as a yard is, and your own yard's room
   heard by the watch while you are out of the gate; walking onto a neighbour's site does not yet
-  make it the yard that runs.
+  make it the yard that runs. A neighbour's yard in view runs too, on the page and only to be looked
+  at (the owner's call, 12-06: one that stands dead beside a running yard reads as broken): those in
+  the view or within a screen of it, the nearest four, are run from where their still stands by the
+  rules' own tick, one tick a tick, never catching up and never sent anywhere; one whose owner has
+  been away long enough stands still as Leaf stands it. Leaf's next still leaves a running copy alone
+  if it is the same in its owner's hand (the rules' `sameHand`: nothing done to it since but ticks),
+  and replaces it if its owner did anything since: a piece built or set, or a return to a yard that
+  stood still (`stills/run.ts`). Walking in, the watch's live state takes the same yard over as the
+  source of its ticks.
 - **Walking.** The figure walks the whole country. Water without a ford, rock faces, standing
   trees, buildings, boulders, a town's notice board, pieces and fences are solid; undergrowth, reeds
   and fallen trunks are walked through. What is solid is what the page draws standing (a town's
