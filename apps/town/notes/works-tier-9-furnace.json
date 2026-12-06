@@ -10,6 +10,8 @@
     {
       "head": "New",
       "points": [
+        "An air works costs 100,000 Coins. A blast furnace costs 250,000 Coins.",
+        "The depot takes oxygen, but pays nothing for it.",
         "Each steel comes with 1 slag. The slag leaves by the right side of the furnace's front.",
         "A blast furnace stops while its slag has nowhere to go.",
         "A blast furnace also makes annealed copper from copper and coal.",
@@ -18,10 +20,20 @@
       ]
     },
     {
+      "head": "Research",
+      "points": [
+        "Second and third grades for the air works and the blast furnace.",
+        "The depot can make 750 power, up from 500.",
+        "The board can hold 9 orders, up from 8.",
+        "A crate can hold 4,096 items, up from 2,048.",
+        "This research is paid in Steel folios. Three of them also cost Star folios."
+      ]
+    },
+    {
       "head": "Side orders",
       "points": [
         "Tier 9 side orders are bigger and pay more than tier 8 orders.",
-        "Orders from tier 8 are smaller again, as on every other tier."
+        "If you set Orders from back to tier 8, new orders are smaller again."
       ]
     },
     {
