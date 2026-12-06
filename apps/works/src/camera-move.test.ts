@@ -2,7 +2,8 @@
  * The view as the page's places move under it (`camera.ts`, `origin.ts`): a home taken where you stand
  * makes its yard the one that runs, and every place of the page moves by the difference of the two
  * corners. The view stays over the same place of the country and goes on with you as it was: nothing
- * moves on the screen, walking or standing.
+ * moves on the screen, walking or standing. And the picture covers the view wherever you are in the
+ * country, through a rest and a lowered resolution alike.
  */
 import { afterAll, describe, expect, test } from "bun:test";
 
@@ -13,7 +14,9 @@ const realNow = performance.now.bind(performance);
 Object.defineProperty(globalThis.performance, "now", { value: () => clock.ms, configurable: true });
 const inert: () => unknown = new Proxy(() => inert, { get: () => inert, set: () => true });
 Object.defineProperty(globalThis, "document", { value: { createElement: () => inert }, configurable: true });
-const { ease, holdView, look, resize, setCamera, setZoom, shownAt, track, zoom } = await import("./camera.ts");
+const { ease, holdView, look, lowerResolution, resize, restPicture, setCamera, setZoom, shownAt, track, zoom } =
+  await import("./camera.ts");
+const { resolution } = await import("./resolution.ts");
 const { goesOut, leave } = await import("./figure/you.ts");
 const { Walker } = await import("./figure/walker.ts");
 const { runAt, toCountry } = await import("./origin.ts");
@@ -118,6 +121,36 @@ describe("the view as the page's places move", () => {
     look(-40_000, 2_000, true);
     expect(S.cam.x).toBeLessThan(-30_000);
     runAt({ x: 0, y: 0 });
+  });
+
+  test("the picture covers the whole view out in the country, as the page rests and wakes and its resolution is lowered: never only your own yard's ground", () => {
+    runAt({ x: 0, y: 0 });
+    you({ x: 52_000, y: 51_000 });
+    const canvas = { width: 0, height: 0, style: { transform: "" } };
+    const fitted: number[] = [];
+    const fit = resolution.fit.bind(resolution);
+    resolution.fit = (z: number, pixels: number) => {
+      fitted.push(pixels);
+      fit(z, pixels);
+    };
+    try {
+      setZoom(0);
+      // The page hands the camera its yard's ground, and in the country none (`main.ts`); the picture is the view's, wherever it looks.
+      setCamera(canvas, { x: 0, y: 0, w: 0, h: 0 }, true);
+      resize();
+      look(52_000, 51_000, true);
+      const whole = fitted.at(-1) ?? 0;
+      const from = fitted.length;
+      expect(S.view.z).toBeGreaterThan(1);
+      restPicture(true);
+      restPicture(false);
+      lowerResolution();
+      restPicture(false);
+      // Each of the three fitted the picture again, to the view's size every time.
+      expect(fitted.slice(from)).toEqual([whole, whole, whole]);
+    } finally {
+      resolution.fit = fit;
+    }
   });
 
   test("the sparks, rings and words floating over the page stay where they are in the country as its places move", () => {

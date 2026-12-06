@@ -304,9 +304,11 @@ function refit(lower: boolean): void {
   const x = eyeX();
   const y = eyeY();
   if (lower) resolution.lower();
-  if (!canvas || !ground || S.view.z <= 1) return;
+  // The room the picture may cover: a yard alone's ground, or in the country the country's (`box`), as every fit has it.
+  const room = box();
+  if (!canvas || !room || S.view.z <= 1) return;
   const old = resolution.scale;
-  fitPicture(ground, !Number.isInteger(x) || !Number.isInteger(y));
+  fitPicture(room, !Number.isInteger(x) || !Number.isInteger(y));
   if (old === resolution.scale) return;
   resolution.origin.x = x;
   resolution.origin.y = y;
