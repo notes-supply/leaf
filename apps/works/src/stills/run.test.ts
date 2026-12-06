@@ -64,6 +64,22 @@ describe("a neighbour's yard in view", () => {
     expect(ds.map((d) => d.runs)).toEqual([...Array.from({ length: RUN_MOST }, () => true), false, false]);
   });
 
+  test("the yard you walked into always runs, by its own source, though more than RUN_MOST meet the view", () => {
+    // Five yards all meeting the view, as near as each other: the one watched is the last of them.
+    const ds = [0, 0, 0, 0, 0].map((x) => drawnAt(aYard(), x));
+    const watched = ds.at(-1);
+    const heard: Yard[] = [];
+    const sourceOf = (d: StillDrawn) =>
+      d === watched
+        ? (y: Yard) => {
+            heard.push(y);
+            return undefined;
+          }
+        : () => undefined;
+    runNeighbours(ds, view(), 0, sourceOf, (d) => d === watched);
+    expect([watched?.runs, heard.length, ds.filter((d) => d.runs).length]).toEqual([true, 1, RUN_MOST]);
+  });
+
   test("standing still where its owner was long away, it takes Leaf's next still once its owner is back, though they built nothing", () => {
     const d = drawnAt(aYard());
     d.yard.seen = { ...d.yard.seen, tick: d.yard.tick - d.yard.open.away };
