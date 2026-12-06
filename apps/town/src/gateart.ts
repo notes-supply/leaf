@@ -7,6 +7,7 @@
 import { BARK, SKY, STONE } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, R, shingles } from "@sequoia-leaf/kit/pix.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
+import { COUNTRY_PLACE } from "@sequoia-leaf/town/map/areas/country.ts";
 
 import { lantern, PAL, spr, type Sprite } from "./sprites.ts";
 
@@ -40,6 +41,9 @@ function paintGate(): Sprite {
   lantern(g, 34, 18);
   return spr(c, 24, 52);
 }
+
+/** What the gate says when pointed at: its place's words, from its own row (the town has its place only while the country is open). */
+export const GATE_TIP: readonly [string, string] = [COUNTRY_PLACE.name, COUNTRY_PLACE.about ?? ""];
 
 /** The gate's picture, painted once. */
 const painted: { gate: Sprite | null } = { gate: null };
