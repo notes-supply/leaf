@@ -9,7 +9,7 @@
 import { type Land, LIT, mapGrounds, type MapWork, type PlanBase, sketchBox, STARTER, TEXEL } from "@sequoia-leaf/land";
 
 import { texelColours } from "./looks.ts";
-import { type FarSites, siteGround } from "./sites.ts";
+import { type SiteCodesAt, siteGround } from "./sites.ts";
 
 /** Texels along a side of a block sketched. */
 export const SKETCH_BLOCK = 128;
@@ -28,10 +28,10 @@ const PART_OF: ReadonlyMap<number, number> = new Map(
 export class Sketching {
   readonly #work: MapWork;
   readonly #at: { readonly x0: number; readonly y0: number; readonly g: number };
-  readonly #sites: FarSites | null;
+  readonly #sites: SiteCodesAt | null;
   #row = 0;
 
-  constructor(land: Land, base: PlanBase, x0: number, y0: number, g: number, sites: FarSites | null = null) {
+  constructor(land: Land, base: PlanBase, x0: number, y0: number, g: number, sites: SiteCodesAt | null = null) {
     this.#work = sketchBox(land, base, { side: SKETCH_BLOCK + 2, tiles: g, x0: x0 - g, y0: y0 - g });
     this.#at = { x0, y0, g };
     this.#sites = sites;
@@ -59,7 +59,7 @@ export class Sketching {
     return out;
   }
 
-  /** A texel as its site's own land has it where the tile at its middle is a site's (`FarSites`), else as the country sketched it. */
+  /** A texel as its site's own land has it where the tile at its middle is a site's (`sites.ts`), else as the country sketched it. */
   #siteTexel(): (i: number, j: number, t: number) => number {
     const { x0, y0, g } = this.#at;
     const sites = this.#sites;
@@ -79,7 +79,7 @@ export function sketchPixels(
   x0: number,
   y0: number,
   g: number,
-  sites: FarSites | null = null,
+  sites: SiteCodesAt | null = null,
 ): Uint32Array<ArrayBuffer> {
   const s = new Sketching(land, base, x0, y0, g, sites);
   while (!s.step());

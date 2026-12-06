@@ -28,11 +28,44 @@ export const siteGround = (code: number): number => GROUND[code] ?? -1;
 /** What stands on a tile of a wild plot: undergrowth on one tile in three, as the near view scatters it. */
 const wildStand = (x: number, y: number): number => (hashU(x, y, 131) % 3 === 0 ? STAND.under : STAND.none);
 
+/** What a tile of a site is far out (`SITE`), and whether any site lies in a box: the towns' maps on the page (`FarSites`), or one block's codes in a land worker (`BoxSites`). */
+export interface SiteCodesAt {
+  codeAt(x: number, y: number): number;
+  meets(x0: number, y0: number, x1: number, y1: number): boolean;
+}
+
+/** The codes of a box of tiles, a tile every `step` from its corner, as `FarSites.codesIn` gives them: what a land worker is sent with a block. */
+export class BoxSites implements SiteCodesAt {
+  readonly #box: {
+    readonly x0: number;
+    readonly y0: number;
+    readonly step: number;
+    readonly w: number;
+    readonly h: number;
+  };
+  readonly #codes: Uint8Array;
+
+  constructor(x0: number, y0: number, step: number, w: number, h: number, codes: Uint8Array) {
+    this.#box = { x0, y0, step, w, h };
+    this.#codes = codes;
+  }
+
+  codeAt(x: number, y: number): number {
+    const { x0, y0, step, w, h } = this.#box;
+    const [i, j] = [Math.floor((x - x0) / step), Math.floor((y - y0) / step)];
+    return i < 0 || j < 0 || i >= w || j >= h ? SITE.country : (this.#codes[j * w + i] ?? SITE.country);
+  }
+
+  meets(): boolean {
+    return true;
+  }
+}
+
 /** Tiles along a side of a cell of the grid sites are found by. */
 const CELL = 128;
 const cellKey = (i: number, j: number): number => j * 1024 + i;
 
-export class FarSites {
+export class FarSites implements SiteCodesAt {
   /** The maps, by name. */
   readonly #maps = new Map<string, readonly SiteCodes[]>();
   /** Each cell's sites, your own first. */
@@ -55,6 +88,16 @@ export class FarSites {
             else at.push(site);
           }
     return boxOf([...had, ...sites]);
+  }
+
+  /** The codes of `w` by `h` tiles, a tile every `step` from (`x0`, `y0`), each the middle of its step; null where no site lies there. */
+  codesIn(x0: number, y0: number, step: number, w: number, h: number): Uint8Array | null {
+    if (!this.meets(x0, y0, x0 + w * step, y0 + h * step)) return null;
+    const out = new Uint8Array(w * h);
+    const mid = step >> 1;
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) out[j * w + i] = this.codeAt(x0 + i * step + mid, y0 + j * step + mid);
+    return out;
   }
 
   /** Whether any site that came lies in a box of tiles. */
@@ -108,9 +151,9 @@ const same = (a: readonly SiteCodes[], b: readonly SiteCodes[]): boolean =>
 /** The far rungs' land with every site's tiles its own land's (`FarSites`): the ground a site's code says, the country's elsewhere. */
 export class SitedLand implements MapLand {
   readonly #land: MapLand;
-  readonly #sites: FarSites;
+  readonly #sites: SiteCodesAt;
 
-  constructor(land: MapLand, sites: FarSites) {
+  constructor(land: MapLand, sites: SiteCodesAt) {
     this.#land = land;
     this.#sites = sites;
   }
@@ -139,7 +182,7 @@ export class SitedLand implements MapLand {
 
 /** What stands, with every site's tiles its own land's: its redwoods, undergrowth on its wild plots, nothing on its cleared plots or its stream. */
 export const sitedStands =
-  (stands: Stands, sites: FarSites): Stands =>
+  (stands: Stands, sites: SiteCodesAt): Stands =>
   (x0, y0, w, h) => {
     const out = stands(x0, y0, w, h);
     for (let j = 0; j < h; j++)

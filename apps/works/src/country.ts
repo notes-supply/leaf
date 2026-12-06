@@ -159,12 +159,6 @@ export class CountryRegion {
     this.#bytes.push(fn);
   }
 
-  /** Bytes a land worker takes in as it takes the plan's parts, but that are not the plan's (a town's sites far out: `map/sites.ts`): `gave`'s are told them, and whoever is told later. */
-  give(name: string, bytes: Uint8Array): void {
-    this.#given.push({ part: name, bytes });
-    for (const fn of this.#bytes) fn(name, bytes);
-  }
-
   /** `fn` is told the box of land each part changes once it is taken in, for whoever draws it again. */
   came(fn: (box: TileBox) => void): void {
     this.#came.push(fn);

@@ -139,7 +139,12 @@ export class CountryFar {
       props: () => layout.props,
       stands: sitedStands((x, y, w, h) => standsIn(land, layout, x, y, w, h), this.#sites),
       country: { land, base: layout, sites: this.#sites },
-      makers: this.#pool,
+      // The land workers, given the sites' own lands the page holds: each job is sent its block's.
+      makers: () => {
+        const pool = this.#pool();
+        if (pool !== null) pool.sites = this.#sites;
+        return pool;
+      },
       townMap,
       regionMap: regionTexels === null ? null : { texels: regionTexels, shape: mapShape("region", capital) },
     });
@@ -234,7 +239,6 @@ export class CountryFar {
   #siteMap(name: string, bytes: Uint8Array): void {
     const box = this.#sites.set(name, bytes);
     if (box === null) return;
-    this.#country.give(name, bytes);
     this.#drawing?.changed(box);
     this.#version++;
   }

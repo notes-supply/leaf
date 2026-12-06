@@ -6,8 +6,9 @@
  * (`sketch.ts`). Each is answered as a picture the page lays as it is, or its pixels where this
  * browser makes no picture in a worker.
  *
- * Asked: `["open", waters, base]`, `["part", name, bytes]`, `["cells", id, x0, y0, k]`,
- * `["sketch", id, x0, y0, g]`. Answers: `["made", id, picture | null, px, pixels | null, ms]`, `ms` the
+ * Asked: `["open", waters, base]`, `["part", name, bytes]`, `["cells", id, x0, y0, k, codes]`,
+ * `["sketch", id, x0, y0, g, codes]`, `codes` the sites' codes the block reads (`sites.ts`) or null.
+ * Answers: `["made", id, picture | null, px, pixels | null, ms]`, `ms` the
  * time the picture took to make, for a review page.
  */
 import { COUNTRY_SEED, STARTER } from "@sequoia-leaf/country";
@@ -18,7 +19,7 @@ import { partIn } from "../country.ts";
 import { type BlockLand, blockPixels, blockTiles } from "./blockpaint.ts";
 import { KeptLand } from "./kept.ts";
 import { LineIndex, linesOf, onSquare, squareBox } from "./lines.ts";
-import { FarSites, SitedLand, sitedStands } from "./sites.ts";
+import { BoxSites, SitedLand, sitedStands } from "./sites.ts";
 import { SKETCH_BLOCK, sketchPixels } from "./sketch.ts";
 import { standsIn } from "./stands.ts";
 
@@ -28,16 +29,14 @@ const opened: { region: Region | null; block: BlockLand | null; kept: KeptLand |
   block: null,
   kept: null,
 };
-/** Every site's own land far out, as the page sends it (`sites.ts`). */
-const sites = new FarSites();
 
 const answer = workerSide((said) => {
   if (!Array.isArray(said)) return;
-  const [what, a, b, c, d] = said;
+  const [what, a, b, c, d, e] = said;
   if (what === "open" && a instanceof Uint8Array && b instanceof Uint8Array) open(a, b);
   else if (what === "part" && typeof a === "string" && b instanceof Uint8Array) takeIn(a, b);
   else if ((what === "cells" || what === "sketch") && [a, b, c, d].every((n) => typeof n === "number"))
-    void make(what, Number(a), Number(b), Number(c), Number(d));
+    void make(what, Number(a), Number(b), Number(c), Number(d), boxSites(e));
 });
 
 function open(waters: Uint8Array, base: Uint8Array): void {
@@ -55,12 +54,26 @@ function open(waters: Uint8Array, base: Uint8Array): void {
   opened.region = region;
   opened.kept = kept;
   opened.block = {
-    land: new SitedLand(kept, sites),
+    land: kept,
     square: onSquare(layout.towns.map(squareBox)),
-    stands: sitedStands((x, y, w, h) => standsIn(land, layout, x, y, w, h), sites),
+    stands: (x, y, w, h) => standsIn(land, layout, x, y, w, h),
     ways: (box) => lines.near(box),
   };
 }
+
+/** The sites' codes sent with a job (`pool.ts`): its box, a tile every step, and the codes; none where no site lies there. */
+function boxSites(sent: unknown): BoxSites | null {
+  if (!Array.isArray(sent)) return null;
+  const [x0, y0, step, w, h, codes] = sent;
+  if (![x0, y0, step, w, h].every((n) => typeof n === "number") || !(codes instanceof Uint8Array)) return null;
+  return new BoxSites(Number(x0), Number(y0), Number(step), Number(w), Number(h), codes);
+}
+
+/** A block's land with its sites' tiles their own lands' (`sites.ts`). */
+const sited = (block: BlockLand, sites: BoxSites | null): BlockLand =>
+  sites === null
+    ? block
+    : { ...block, land: new SitedLand(block.land, sites), stands: sitedStands(block.stands, sites) };
 
 /** A part taken in whole: a worker has no frame to keep. A kept piece of the land answers for its tiles from now. */
 function takeIn(part: string, bytes: Uint8Array): void {
@@ -70,16 +83,20 @@ function takeIn(part: string, bytes: Uint8Array): void {
     opened.kept?.add(bytes);
     return;
   }
-  if (part.startsWith("sitemap-")) {
-    sites.set(part, bytes);
-    return;
-  }
+
   const steps = partIn(plan, part, bytes);
   while (steps.next().done !== true);
 }
 
 /** A picture made, and sent as a picture where this browser makes them here, else as pixels. */
-async function make(what: "cells" | "sketch", id: number, x0: number, y0: number, grain: number): Promise<void> {
+async function make(
+  what: "cells" | "sketch",
+  id: number,
+  x0: number,
+  y0: number,
+  grain: number,
+  sites: BoxSites | null,
+): Promise<void> {
   const { region, block } = opened;
   if (region === null || block === null) {
     answer(["made", id, null, 0, null]);
@@ -89,7 +106,7 @@ async function make(what: "cells" | "sketch", id: number, x0: number, y0: number
     const began = performance.now();
     const pixels =
       what === "cells"
-        ? blockPixels(block, x0, y0, grain)
+        ? blockPixels(sited(block, sites), x0, y0, grain)
         : sketchPixels(region.land, region.layout, x0, y0, grain, sites);
     const px = what === "cells" ? blockTiles(grain) * grain : SKETCH_BLOCK;
     const ms = performance.now() - began;
