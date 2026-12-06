@@ -77,26 +77,56 @@ export interface Clear {
   readonly h: number;
 }
 
-/** The view going with a figure. */
+/** A place made of none. */
+const NOWHERE: Place = { x: 0, y: 0 };
+const isNothing = (p: Place): boolean => p.x === 0 && p.y === 0;
+
+/**
+ * The view going with a figure. Its middle is one quantity made of parts, each kept once and nothing
+ * else kept: `at`, where the mover is drawn; `lead`, how far its look ahead goes from there; `lag`, how
+ * far the view trails that point, as the town's view trails a walker; and `gather`, what is left to
+ * close between the view and that, from a hold taken elsewhere, a step of zoom about the figure, or
+ * the interface's edges moving. The middle is `at + lead - lag + gather`, worked out when asked, never
+ * kept. `track` moves `at`, `lead` and `lag` and closes `gather`; `hold`, `rebase`, `shift` and `home`
+ * each set `gather` alone, so none of them can count another's part twice.
+ */
 export class Follow {
   /** Whether the view goes with the figure. Dragging the view, or sending it elsewhere, lets go; `hold` and `home` take hold again. */
   following = true;
-  /** The figure the view goes with, where it was last seen. */
-  #with: Place | null = null;
-  /** The point that goes after the figure as the town's view does; the view is that point and what is `#left`. */
-  readonly #after = { x: 0, y: 0 };
-  /** What is left between the view and that point since the view took hold away from the figure. */
-  readonly #left = { x: 0, y: 0 };
+  /** Where the mover is drawn, and how far its look ahead goes from there (`track`); null before the first frame. */
+  #at: Place | null = null;
+  #lead: Place = NOWHERE;
+  /** How far the view's point trails the mover's look ahead: what the walk leaves it behind. */
+  #lag: Place = NOWHERE;
+  /** What is left to close between the view and where it goes with the figure. */
+  #gather: Place = NOWHERE;
   readonly #x = new FollowAxis();
   readonly #y = new FollowAxis();
   /** Whether what is left closes while the figure stands too: the player asked for the view back. */
   #homing = false;
 
+  /** Where the view goes with the mover, but for what is left to gather: its look ahead less its lag. */
+  #goes(): Place | null {
+    const at = this.#at;
+    return at === null ? null : { x: at.x + this.#lead.x - this.#lag.x, y: at.y + this.#lead.y - this.#lag.y };
+  }
+
+  /** The middle of the view: where it goes with the mover and what is left to gather; null before the first frame. */
+  #middle(): Place | null {
+    const goes = this.#goes();
+    return goes === null ? null : { x: goes.x + this.#gather.x, y: goes.y + this.#gather.y };
+  }
+
+  /** Whether anything is left to gather between the view and where it goes with the figure. */
+  get gathering(): boolean {
+    return !isNothing(this.#gather);
+  }
+
   /** Another figure is the one the view goes with (a new yard, a new figure): it takes hold of it afresh, not as a move of the last. */
   forget(): void {
     this.following = true;
-    this.#with = null;
-    [this.#left.x, this.#left.y] = [0, 0];
+    this.#at = null;
+    [this.#lead, this.#lag, this.#gather] = [NOWHERE, NOWHERE, NOWHERE];
     this.#homing = false;
     this.#x.grid = this.#y.grid = 0;
   }
@@ -110,32 +140,36 @@ export class Follow {
 
   /**
    * Takes hold of the figure again from where the view is (its middle at `mid`): nothing moves now,
-   * and what lies between the two closes as the figure walks (`track`). A view that has hold keeps it.
+   * and what lies between the two closes as the figure walks (`track`). The view's lag starts again
+   * from the figure. A view that has hold keeps it.
    */
   hold(mid: Place): void {
     if (this.following) return;
     this.following = true;
-    const c = this.#with;
-    if (c === null) return;
-    [this.#after.x, this.#after.y] = [c.x, c.y];
-    [this.#left.x, this.#left.y] = [mid.x - c.x, mid.y - c.y];
+    this.#lag = NOWHERE;
+    this.#gatherTo(mid);
+  }
+
+  /** What is left to gather, so that the middle is `mid`: the view's other parts as they are. */
+  #gatherTo(mid: Place): void {
+    const goes = this.#goes();
+    if (goes !== null) this.#gather = { x: mid.x - goes.x, y: mid.y - goes.y };
   }
 
   /**
    * The view was moved under the figure it goes with, about the figure (a step of zoom): it goes on
-   * with the figure from where it is now, nothing moving at the next frame, as if it had taken hold here.
-   * With `keep` (the new model), the point going after the figure goes on as it was, lag and all, and
-   * only what is left between it and the view is moved: a figure on its way is not jolted ahead.
+   * with the figure from its middle now (`mid`), nothing moving at the next frame. With `keep` (the new
+   * model) only what is left to gather is set, so a figure on its way keeps its lag and is not jolted,
+   * and a middle the view already has changes nothing. Without it (today's walk), it takes hold afresh.
    */
   rebase(mid: Place, keep = false): void {
     if (!this.following) return;
-    if (keep && this.#with !== null) {
-      [this.#left.x, this.#left.y] = [mid.x - this.#after.x, mid.y - this.#after.y];
-      this.#x.grid = this.#y.grid = 0;
+    this.#x.grid = this.#y.grid = 0;
+    if (keep) {
+      this.#gatherTo(mid);
       return;
     }
     this.following = false;
-    this.#x.grid = this.#y.grid = 0;
     this.hold(mid);
   }
 
@@ -146,48 +180,53 @@ export class Follow {
    */
   shift(dx: number, dy: number): void {
     if (!this.following) return;
-    this.#left.x += dx;
-    this.#left.y += dy;
+    this.#gather = { x: this.#gather.x + dx, y: this.#gather.y + dy };
   }
 
   /** The player asks for the view back: it takes hold, and closes on the figure whether or not the figure walks. */
   home(mid: Place): void {
     this.hold(mid);
-    this.#homing = this.#left.x !== 0 || this.#left.y !== 0;
+    this.#homing = this.gathering;
   }
 
   /**
-   * Each frame, with where the figure stands and `dt` seconds since the last: where the middle of the
-   * view goes, or null while it has let go. The closing is worked out for the whole of the time passed
-   * with the figure moving evenly through it, so the view is as far behind at any frame rate; and it
-   * closes faster when the figure runs, so as never to be left further behind than a walk leaves it.
-   * Only the first frame puts the view on the figure at once; a frame in which no time has passed
-   * changes nothing. `walking` says whether the figure is on its way somewhere.
+   * Each frame, with where the figure stands (`x`, `y`: the point the view goes with, the mover and its
+   * look ahead) and `dt` seconds since the last: where the middle of the view goes, or null while it has
+   * let go. The lag is worked out for the whole of the time passed with the figure moving evenly through
+   * it, so the view is as far behind at any frame rate; and it closes faster when the figure runs, so as
+   * never to be left further behind than a walk leaves it. Only the first frame puts the view on the
+   * figure at once; a frame in which no time has passed changes nothing. `walking` says whether the
+   * figure is on its way somewhere. With `mover` (a trap driven, where it is drawn), and nothing left to
+   * gather, the view is kept within the share of the clear part a look ahead may take (`within`) of the
+   * mover: its lag gives way.
    */
-  track(x: number, y: number, dt: number, walking: boolean, clear: Clear): Place | null {
-    const was = this.#with;
-    this.#with = { x, y };
+  track(x: number, y: number, dt: number, walking: boolean, clear: Clear, mover?: Place): Place | null {
+    const was = this.#at === null ? null : { x: this.#at.x + this.#lead.x, y: this.#at.y + this.#lead.y };
+    const at = mover ?? { x, y };
+    [this.#at, this.#lead] = [at, { x: x - at.x, y: y - at.y }];
     if (!this.following) return null;
-    const after = this.#after;
-    if (was === null) {
-      [after.x, after.y] = [x, y];
-      [this.#left.x, this.#left.y] = [0, 0];
-    } else if (dt > 0) {
+    if (was === null) [this.#lag, this.#gather] = [NOWHERE, NOWHERE];
+    else if (dt > 0) {
       const [vx, vy] = [(x - was.x) / dt, (y - was.y) / dt];
       // A stopped foot can settle by one art pixel on each axis. A relocation still needs the faster follow.
       const distance = Math.hypot(x - was.x, y - was.y);
       const speed = walking || distance > Math.SQRT2 ? distance / dt : 0;
       const rate = Math.max(VIEW.catchUp, speed / VIEW.behindMost);
       const k = Math.exp(-rate * dt);
-      // Behind a point that moves evenly, the view settles at its speed over the rate.
-      after.x = x - vx / rate - (was.x - after.x - vx / rate) * k;
-      after.y = y - vy / rate - (was.y - after.y - vy / rate) * k;
-      // Near enough is there: the closing never quite ends by itself.
-      if (Math.abs(x - after.x) < 0.01) after.x = x;
-      if (Math.abs(y - after.y) < 0.01) after.y = y;
-      this.#close(x, y, walking, dt, clear);
+      // Behind a point that moves evenly, the view settles at its speed over the rate; near enough is there.
+      const lag = (v: number, had: number): number => {
+        const next = v / rate + (had - v / rate) * k;
+        return Math.abs(next) < 0.01 ? 0 : next;
+      };
+      this.#lag = { x: lag(vx, this.#lag.x), y: lag(vy, this.#lag.y) };
+      this.#close(walking, dt, clear);
     }
-    return { x: after.x + this.#left.x, y: after.y + this.#left.y };
+    if (mover !== undefined && !this.gathering) {
+      const goes = this.#goes() ?? at;
+      const near = within({ x: goes.x - at.x, y: goes.y - at.y }, { w: clear.w / 2, h: clear.h / 2 });
+      this.#lag = { x: x - at.x - near.x, y: y - at.y - near.y };
+    }
+    return this.#middle();
   }
 
   /** Snap the figure first, then put the origin a whole number of screen pixels from that pixel. */
@@ -199,22 +238,21 @@ export class Follow {
   }
 
   /**
-   * Closes what is left between a view that took hold away from its figure and the figure: gently
-   * while the figure walks, quicker when the player asked for the view back, quicker still while the
-   * figure is off the screen, and not at all while it stands in sight unasked. It ends exactly on the
-   * figure once less than half a pixel is left.
+   * Closes what is left to gather: gently while the figure walks, quicker when the player asked for
+   * the view back, quicker still while the figure is off the screen, and not at all while it stands in
+   * sight unasked. It ends exactly on the figure once less than half a pixel is left.
    */
-  #close(x: number, y: number, walking: boolean, dt: number, clear: Clear): void {
-    const left = this.#left;
-    if (left.x === 0 && left.y === 0) return;
-    const [dx, dy] = [this.#after.x + left.x - x, this.#after.y + left.y - y];
+  #close(walking: boolean, dt: number, clear: Clear): void {
+    const g = this.#gather;
+    if (isNothing(g)) return;
+    // How far the middle is from the point the view goes with: what is left, less the lag.
+    const [dx, dy] = [g.x - this.#lag.x, g.y - this.#lag.y];
     const unseen = Math.abs(dx) > clear.w / 2 - VIEW.inSight || Math.abs(dy) > clear.h / 2 - VIEW.inSight;
     if (!walking && !this.#homing && !unseen) return;
     const k = Math.exp(-(unseen ? VIEW.bringIn : this.#homing ? VIEW.home : VIEW.gather) * dt);
-    left.x *= k;
-    left.y *= k;
-    if (Math.hypot(left.x, left.y) >= 0.5) return;
-    [left.x, left.y] = [0, 0];
+    this.#gather = { x: g.x * k, y: g.y * k };
+    if (Math.hypot(this.#gather.x, this.#gather.y) >= 0.5) return;
+    this.#gather = NOWHERE;
     this.#homing = false;
   }
 }

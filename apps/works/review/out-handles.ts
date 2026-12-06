@@ -8,7 +8,7 @@ import { NONE } from "@sequoia-leaf/factory";
 import { shown } from "@sequoia-leaf/kit/card.ts";
 import { member } from "@sequoia-leaf/kit/live.ts";
 
-import { inset } from "../src/camera.ts";
+import { inset, shownAt } from "../src/camera.ts";
 import { regionLines } from "../src/figure/lines.ts";
 import { callTrap, out, outHooks } from "../src/figure/out.ts";
 import { walkTo } from "../src/figure/you.ts";
@@ -25,8 +25,8 @@ function where(): Record<string, unknown> | null {
   const drawn = o.abroad.drawn;
   return {
     z: S.view.z,
-    // Where you are drawn on the screen (CSS pixels), and what the interface covers at each edge.
-    onScreen: toPage(drawn.x, drawn.y),
+    // Where you are shown on the screen (CSS pixels, with the zoom's move if one is under way), and what the interface covers at each edge.
+    onScreen: shownAt(toPage(drawn.x, drawn.y)),
     clear: { ...inset },
     phase: o.abroad.phase,
     place: o.place,

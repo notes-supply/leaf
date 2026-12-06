@@ -90,7 +90,14 @@ export function stepFrame(s: Stage, dt: number, screen: Screen): void {
   driveZoom(s, dt, screen);
   const { w, h } = sizeOf(cam, screen);
   const at = me.view({ w: w / 2, h: h / 2 });
-  const mid = follow.track(at.x, at.y, dt, me.figure.moving || me.trap !== null, { w, h });
+  const mid = follow.track(
+    at.x,
+    at.y,
+    dt,
+    me.figure.moving || me.trap !== null,
+    { w, h },
+    me.ground === null ? undefined : me.drawn,
+  );
   if (mid) [cam.x, cam.y] = [mid.x, mid.y];
   const d = me.drawn;
   const grid = gridOf(s);

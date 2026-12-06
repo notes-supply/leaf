@@ -1,0 +1,3 @@
+[test]
+# Each test file runs on a fresh page (`bun test --isolate`): test/fresh.ts.
+preload = ["./test/fresh.ts"]

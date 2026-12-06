@@ -21,8 +21,20 @@ Object.defineProperty(globalThis.performance, "now", { value: () => clock.ms, co
 // after the modules have loaded: the camera reads it as it works.
 const inert: () => unknown = new Proxy(() => inert, { get: () => inert, set: () => true });
 Object.defineProperty(globalThis, "document", { value: { createElement: () => inert }, configurable: true });
-const { drivenRoad, ease, following, holdView, inset, resize, setCamera, setZoom, track } = await import("./camera.ts");
-const { within } = await import("./figure/follow.ts");
+const {
+  drivenRoad,
+  ease,
+  following,
+  holdView,
+  inset,
+  resize,
+  setCamera,
+  setZoom,
+  shownAt: shownByCamera,
+  track,
+} = await import("./camera.ts");
+const { Abroad } = await import("./figure/abroad.ts");
+const { GROUNDS, testCountry } = await import("../test/country.ts");
 const { goesOut, leave } = await import("./figure/you.ts");
 const { Walker } = await import("./figure/walker.ts");
 const { eyeX, eyeY, S, toPage } = await import("./state.ts");
@@ -71,10 +83,11 @@ function you(): { ground: Ground | null; at: Place; pace: number } {
   return me;
 }
 
-/** A frame as the page has it (`main.ts`): the view eased on (the move between rungs too, `ease`), then it goes with you (`track`). */
-const tick = (): void => {
+/** A frame as the page has it (`main.ts`): the view eased on (the move between rungs too, `ease`), you moved (`move`, as `stepInput` does), then the view goes with you (`track`). */
+const tick = (move: () => void = () => {}): void => {
   clock.ms += 1000 / 60;
   ease(1 / 60);
+  move();
   track(1 / 60);
 };
 
@@ -206,17 +219,45 @@ describe("the view at the rung a road is driven on", () => {
   });
 });
 
+describe("where you are shown while the view moves between rungs", () => {
+  test("is where the picture last placed you: a page held between frames still says so as its clock goes on", () => {
+    drivenRoad.step = DRIVING_STEP;
+    const me = you();
+    const canvas = { width: 0, height: 0, style: { transform: "" } };
+    S.visiting = null;
+    setZoom(0);
+    setCamera(canvas, { x: -100_000, y: -100_000, w: 200_000, h: 200_000 }, true);
+    resize();
+    holdView(true);
+    for (let k = 0; k < 60; k++) tick();
+    me.ground = "road";
+    // Into the move out to the driving rung (the picture scaled by the move as well as its own), part way.
+    const moving = (): boolean => canvas.style.transform.split("scale(").length > 2;
+    for (let k = 0; k < 120 && !moving(); k++) tick();
+    for (let k = 0; k < 10; k++) tick();
+    // A point of the ground away from you (you are the move's pivot, which no scale moves).
+    const p = toPage(me.at.x + 200, me.at.y + 120);
+    const placed = shownByCamera(p);
+    expect(moving()).toBe(true);
+    // No frame drawn; the clock goes on half a second.
+    clock.ms += 500;
+    expect(shownByCamera(p)).toEqual(placed);
+    drivenRoad.step = null;
+  });
+});
+
 describe("the view's lead while you drive", () => {
-  /** Road pace's look ahead (832 pixels a second for 0.35 s), the way it heads. */
-  const LEAD = 832 * 0.35;
   const WAYS = [
     { name: "east", dx: 1, dy: 0 },
     { name: "south", dx: 0, dy: 1 },
     { name: "west", dx: -1, dy: 0 },
     { name: "north", dx: 0, dy: -1 },
   ] as const;
+  /** Ground that stands in nothing's way: the trap goes on the way it is steered. */
+  const OPEN = { version: () => 0, at: () => null };
 
-  test("on a phone either way up, with a bar above and below, the trap is never nearer an edge of the clear part than a third of its length, driving any of the four ways", () => {
+  test("on a phone either way up, with a bar above and below, the page's own lead keeps the trap at least a third of the clear part from every edge, driving any of the four ways", () => {
+    const region = testCountry();
     const worst: Record<string, number> = {};
     for (const [w, h] of [
       [412, 915],
@@ -225,41 +266,46 @@ describe("the view's lead while you drive", () => {
       for (const way of WAYS) {
         Object.assign(window, { innerWidth: w, innerHeight: h, devicePixelRatio: 2.625 });
         Object.assign(inset, { top: 56, bottom: 64, left: 0, right: 0 });
-        const me = { at: { ...AT } };
+        // You up in the trap on open grass, the page's own `Abroad` moving you and looking ahead (`view`).
+        const me = new Abroad(region, OPEN, { x: GROUNDS.grass.x, y: GROUNDS.grass.y });
+        me.call();
+        for (let k = 0; k < 600 && me.phase !== "riding"; k++) me.step(1 / 60);
         goesOut({
-          figure: new Walker(AT.x, AT.y, FEET),
+          figure: me.figure,
           get place() {
-            return me.at;
+            return me.place;
           },
           get drawn() {
-            return me.at;
+            return me.drawn;
           },
-          ground: "off",
+          get ground() {
+            return me.ground;
+          },
           moving: true,
-          steer: () => {},
-          step: () => {},
+          steer: (dx, dy) => me.steer(dx, dy),
+          step: (dt) => me.step(dt),
           tap: () => false,
-          halt: () => {},
+          halt: () => me.halt(),
           put: () => {},
-          // The page's own lead, kept within the clear part of the view as `Abroad.view` keeps it.
-          view: (half) => {
-            const lead = within({ x: way.dx * LEAD, y: way.dy * LEAD }, half);
-            return { x: me.at.x + lead.x, y: me.at.y + lead.y };
-          },
+          view: (half) => me.view(half),
           draw: () => {},
         });
         const canvas = { width: 0, height: 0, style: { transform: "" } };
+        const at = me.place;
         S.visiting = null;
         setZoom(0);
-        setCamera(canvas, { x: -100_000, y: -100_000, w: 200_000, h: 200_000 }, true);
+        setCamera(canvas, { x: at.x - 100_000, y: at.y - 100_000, w: 200_000, h: 200_000 }, true);
         resize();
         holdView(true);
         const clear = { x0: inset.left, x1: w - inset.right, y0: inset.top, y1: h - inset.bottom };
-        for (let k = 0; k < 300; k++) {
-          me.at = { x: me.at.x + (way.dx * 832) / 60, y: me.at.y + (way.dy * 832) / 60 };
-          tick();
-          if (k < 120) continue;
-          const p = toPage(me.at.x, me.at.y);
+        for (let k = 0; k < 360; k++) {
+          // As the page's frame: the view eased on, you steered and moved (`stepInput`), then the view goes with you.
+          tick(() => {
+            me.steer(way.dx, way.dy);
+            me.step(1 / 60);
+          });
+          if (k < 180) continue;
+          const p = toPage(me.drawn.x, me.drawn.y);
           const near = Math.min(
             (p.x - clear.x0) / (clear.x1 - clear.x0),
             (clear.x1 - p.x) / (clear.x1 - clear.x0),
@@ -272,6 +318,7 @@ describe("the view's lead while you drive", () => {
       }
     Object.assign(window, { innerWidth: 1440, innerHeight: 900, devicePixelRatio: 1 });
     Object.assign(inset, { top: 0, bottom: 0, left: 0, right: 0 });
+    if (process.env.DBG) console.log(worst);
     // Within a pixel of a third, whichever way it heads and whichever way up the phone is.
     for (const [key, near] of Object.entries(worst)) expect([key, near > 1 / 3 - 0.01]).toEqual([key, true]);
   });
