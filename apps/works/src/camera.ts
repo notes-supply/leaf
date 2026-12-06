@@ -12,11 +12,13 @@ import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { Follow } from "./figure/follow.ts";
 import { you } from "./figure/you.ts";
+import { windowSize } from "./floor.ts";
 import type { Box } from "./ground-source.ts";
+import { stage } from "./picture.ts";
 import { resolution } from "./resolution.ts";
 import { corner, sizeBuffers } from "./scene.ts";
 import { eyeX, eyeY, S, toPage } from "./state.ts";
-import { farSteps, markSize, natural, tilePx, zoomFor } from "./zoom.ts";
+import { countryStep, farSteps, furthestNear, markSize, natural, tilePx, zoomFor } from "./zoom.ts";
 
 /** The view going with the member's figure. */
 const follow = new Follow();
@@ -46,11 +48,27 @@ const transform = { x: NaN, y: NaN, scale: NaN };
 
 const raster = { marks: 1, lower: false };
 
-export function setCamera(c: Picture, g: Box): void {
+/**
+ * In the country (a yard on its site), the nearest step the view may zoom out to: one whose view fits
+ * half the floor's window each way (`furthestNear`), so the ground ahead is painted in time. Further
+ * out it goes on to the plan's steps, which show the yard's own land. And the step last taken, to say
+ * which way a step into the steps it skips was going.
+ */
+const country = { on: false, last: 0 };
+
+/** The camera over a picture, which may travel over `g`: a yard alone's ground, or (`inCountry`) its site and the country round it. */
+export function setCamera(c: Picture, g: Box, inCountry = false): void {
   transform.scale = NaN;
   canvas = c;
   ground = g;
+  country.on = inCountry;
   if (resolution.zoom) refit(false);
+}
+
+/** A step of zoom as the camera may stand at it: in the country, within what the floor's window holds (`countryStep`). */
+function stepFor(step: number, far: number, cw: number, ch: number): number {
+  if (!country.on) return step;
+  return countryStep(step, country.last, far, furthestNear(cw, ch, windowSize(stage.on?.p.most ?? 2048)));
 }
 
 // Keep the unrounded centre for successive zoom steps, including steps against the limit.
@@ -131,8 +149,10 @@ export function resize(): void {
   // The plan's steps are there only for a yard the window does not show whole, clear of the interface.
   const yard = owned();
   const clear = ch - (inset.top + inset.bottom) * dpr;
-  const step = zoomFor(base, steps, farSteps(yard.w, yard.h, cw, clear));
+  const far = farSteps(yard.w, yard.h, cw, clear);
+  const step = stepFor(zoomFor(base, steps, far), far, cw, ch);
   steps = step - base;
+  country.last = step;
   const z = tilePx(step) / 16;
   S.view = { w: Math.ceil(cw / z), h: Math.ceil(ch / z), z, dpr };
   resolution.origin.x = resolution.origin.y = resolution.from.x = resolution.from.y = 0;

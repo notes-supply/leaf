@@ -336,7 +336,8 @@ export class Floor {
    * for the page as it opens, so that its first frame has all of its ground, as it had when this was
    * done in that frame.
    */
-  *ready(view: Box, hands: Hands): Generator<void, void> {
+  *ready(view: Box, given: Hands): Generator<void, void> {
+    const hands = this.#whose(given);
     const held = this.#held(view);
     if (!held) return;
     const mid = middle(view);
@@ -347,12 +348,23 @@ export class Floor {
   }
 
   /**
+   * Whose the land is, as one line for the yard's plots and the source's own land together: a source
+   * whose land changes under it (the country's, as its parts come) says how often (`revision`), and the
+   * floor looks for changed chunks when either moves.
+   */
+  #whose(hands: Hands): Hands {
+    const r = this.#src.revision;
+    return r === undefined ? hands : { ...hands, whose: `${hands.whose}|${r}` };
+  }
+
+  /**
    * Lays the floor under a view of the page (its corner the picture's): the yard's own floor on each
    * plot `hands.cleared` says, the forest's elsewhere. Whatever of it is not painted for what it must
    * show is painted first, for as long as a frame may wait (`SHOWN_MS`), and the rest is laid in the
    * source's flat colours; the chunks of a plot being cleared, as they will be, are painted first of all.
    */
-  lay(view: Box, hands: Hands): void {
+  lay(view: Box, given: Hands): void {
+    const hands = this.#whose(given);
     const { cleared, clearing } = hands;
     const began = this.#clock();
     this.#last.hands = hands;
@@ -482,7 +494,8 @@ export class Floor {
    * chunks nearest that way first, a step at a time (`GroundSource.painting`); nothing once the frame
    * has run long, but a step after `STARVED` such frames.
    */
-  paintAhead(hands: Hands, view: Box, began: number): void {
+  paintAhead(given: Hands, view: Box, began: number): void {
+    const hands = this.#whose(given);
     const way = this.#way(view);
     const span = this.#wanted(view, way.to);
     this.#last = { span, hands };

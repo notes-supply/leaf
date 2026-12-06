@@ -22,11 +22,12 @@ import {
 } from "@sequoia-leaf/factory";
 import { placedLand } from "@sequoia-leaf/factory/review/placed.ts";
 import { fillHand, isStage, staged } from "@sequoia-leaf/factory/test/yards.ts";
-import { Effect, Option, Schema } from "effect";
+import { Clock, Effect, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
 import { LandRecords } from "../src/play/lands.ts";
 import { keepStaged } from "./stage-kept.ts";
+import { placeOnSite, type Sited, type Which } from "./stage-site.ts";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const whole = (v: unknown, most: number): number | null =>
@@ -133,9 +134,11 @@ export interface Other {
  * Stages each step in order in Tester's yard, as one change, and writes where it stands as a batch
  * would. `{ others: [coins, ...] }` puts the yards of `others` on the Works' board instead of any
  * there before: the nth has earned that many Coins, a little before the one after it. `{ place: true }`
- * places the yard on a land of its own (`placed`), as a site's will be once the country opens.
+ * places the yard on a land of its own (`placed`), as a site's will be once the country opens; with
+ * the country open (`plans`, the plan's parts), `{ place: { site: n } }` or `{ place: { near: n } }`
+ * places it on a real home site of the capital (`stage-site.ts`), and answers which and its box.
  */
-export const stageWorks = (playerId: PlayerId, ops: readonly unknown[], others: readonly Other[]) =>
+export const stageWorks = (playerId: PlayerId, ops: readonly unknown[], others: readonly Other[], plans?: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const stored = yield* SqlSchema.findOneOption({
@@ -143,15 +146,23 @@ export const stageWorks = (playerId: PlayerId, ops: readonly unknown[], others: 
       Result: Schema.Struct({ rev: Schema.Int, state: Schema.String }),
       execute: (player) => sql`SELECT rev, state FROM play_state WHERE player_id = ${player} AND game = 'works'`,
     })(playerId);
-    const now = Date.now();
+    // Leaf's own clock: a yard staged is at Leaf's moment, whatever the machine's (`play.ts --still` holds it).
+    const now = yield* Clock.currentTimeMillis;
     // The yard at Leaf's tick now, as the page shows it: a read runs it on without keeping what it
     // ran, so what is stored may be behind.
     let yard = Option.isSome(stored) ? yield* readKept(stored.value.state) : null;
     if (yard) stepTo(yard, clockOf(yard, now));
+    let sited: Sited | null = null;
     for (const op of ops) {
       if (!isRecord(op)) continue;
       if (op.place === true && yard) {
         yard = yield* placed(yard, now);
+        continue;
+      }
+      const which = siteAsked(op.place);
+      if (which !== null && yard && plans !== undefined) {
+        const did = yield* placeOnSite(yard, plans, which, now);
+        if (did) [yard, sited] = [did.yard, did.sited];
         continue;
       }
       if (!Array.isArray(op.others)) {
@@ -169,7 +180,7 @@ export const stageWorks = (playerId: PlayerId, ops: readonly unknown[], others: 
         `;
       }
     }
-    if (!yard) return;
+    if (!yard) return null;
     const text = FACTORY.encode(yard);
     yield* keepStaged(playerId, "works", text, FACTORY.postcard?.(yard), now);
     const standing = FACTORY.standing?.(yard);
@@ -179,4 +190,15 @@ export const stageWorks = (playerId: PlayerId, ops: readonly unknown[], others: 
         VALUES (${playerId}, 'works', ${standing.score}, ${JSON.stringify(standing.also)}, 0, ${now})
       `;
     }
+    return sited === null ? null : { sited };
   });
+
+/** A site asked for by `{ place: { site: n } }` or `{ place: { near: n } }`, with `open` and `own` (`stage-site.ts`); null for anything else. */
+function siteAsked(v: unknown): Which | null {
+  if (!isRecord(v)) return null;
+  const site = whole(v.site, Number.MAX_SAFE_INTEGER);
+  const near = whole(v.near, 1000);
+  const also = { open: v.open === true, own: whole(v.own, 64) ?? 0 };
+  if (site !== null) return { site, ...also };
+  return near === null ? null : { near, ...also };
+}

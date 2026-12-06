@@ -11,6 +11,7 @@ import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./art/belts.ts";
 import { drawnFrom, pieceBox } from "./big.ts";
+import { lightsRound } from "./countryside.ts";
 import { pageOf } from "./kinds/index.ts";
 import type { LampsAt } from "./kinds/kind.ts";
 import type { Layout } from "./layout.ts";
@@ -134,6 +135,8 @@ export function eachLamp(
     if (l) emitIn(l);
   }
   scratch.length = 0;
+  // Round a yard on its site, a town's lamps and windows.
+  lightsRound(view, emit);
 }
 
 /** A piece of more than one tile's lamps, once, from its own tile: from the middle of the foot of its box, where power reaches any of its tiles. */

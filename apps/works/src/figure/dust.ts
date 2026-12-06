@@ -14,7 +14,7 @@ import { rgb as channels } from "@sequoia-leaf/kit/pix.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-import type { Ground } from "../art/ground.ts";
+import type { YardGround } from "../ground-source.ts";
 import { type Raised, UNDERFOOT } from "./feel.ts";
 
 /** The most bits alive at once. */
@@ -73,7 +73,7 @@ export type Floor = (x: number, y: number) => readonly [number, number, number] 
  * The yard's floor as the yard keeps it (`art/ground.ts`): the picture a figure walks on, its own
  * colour under whatever lies on it, worked out for the one pixel under a foot.
  */
-export function floorOf(ground: Ground): Floor {
+export function floorOf(ground: YardGround): Floor {
   return (x, y) => {
     const col = ground.colour(Math.floor(x), Math.floor(y));
     return col === null ? null : channels(col);

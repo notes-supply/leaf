@@ -18,6 +18,7 @@
  *   (`origin.ts`), the floor forgets everything it painted.
  */
 
+import type { Land } from "@sequoia-leaf/factory";
 import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 
 /** A box of the page's space, in art pixels: its corner and its size. */
@@ -49,6 +50,22 @@ export interface GroundSource {
   painting(g: Ctx, box: Box, cleared: Cleared): Generator<void, void, undefined>;
   /** The flat colour of a tile (16 art pixels square, counted from the page's 0, 0) shown where it is not painted yet. */
   rough(tx: number, ty: number, cleared: Cleared): string;
+  /**
+   * How many times the source's own land has changed under it (the country's, as its parts come):
+   * the floor reads it with `Hands.whose`, so it looks for changed chunks when either moves. None for
+   * a source whose land never changes.
+   */
+  readonly revision?: number;
+}
+
+/**
+ * The ground a yard is drawn on: a source with the yard's land, and the floor's own colour at a pixel
+ * of the page (under whatever is drawn over it), which the figure's feet raise. A yard alone's
+ * (`art/ground.ts`) or a yard's on its site, the country round it (`art/sited.ts`).
+ */
+export interface YardGround extends GroundSource {
+  readonly land: Land;
+  colour(x: number, y: number): string | null;
 }
 
 /** Paints a box of a source at once: every step of its `painting`. */

@@ -47,6 +47,8 @@ import {
   setZoom,
   zoomSteps,
 } from "./camera.ts";
+import { leafNet } from "./country.ts";
+import { countryside, openCountryside } from "./countryside.ts";
 import { atTheGate, callers, capstones, handOver, onNews } from "./events.ts";
 import { arrive } from "./figure/you.ts";
 import { updateFx } from "./fx.ts";
@@ -233,6 +235,8 @@ function paceDrawing(frame: (now: number, dt: number) => void): void {
     if (stage.on && stage.on.p.scale > 1) stage.on.p.recover();
     restPicture(resting);
     frame(now, dt);
+    // Round a yard on its site, the land the view shows is asked for, near or far, and a little of what came taken in.
+    countryside()?.step({ x: S.cam.x, y: S.cam.y, w: S.view.w, h: S.view.h });
   }).wake();
 }
 
@@ -249,12 +253,17 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   const art = await openArt(S.world.land, held);
+  // A yard on its site has the country round it (`countryside.ts`); any other yard stands alone.
+  const country = await openCountryside(S.world.land, leafNet(held));
+  if (country) art.ground = country.ground;
+  const frame = country?.frame ?? art.ground.bounds;
   await aTurn(held);
 
   // The yard's picture, shown small and enlarged by the page; over it, the words, which also take every press.
   rememberView(params.get("view"));
   const options = { force2d: params.get("painter") === "2d", fallback };
-  if (!openPicture(scope(), options, (c) => setCamera(c, art.ground.bounds), cannotDraw, wipe)) return null;
+  const camera = (c: HTMLCanvasElement): void => setCamera(c, frame ?? { x: 0, y: 0, w: 0, h: 0 }, country !== null);
+  if (!openPicture(scope(), options, camera, cannotDraw, wipe)) return null;
   document.body.prepend(picture.canvas);
   return { art, canvas, ctx };
 }

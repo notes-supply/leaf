@@ -9,9 +9,9 @@
 import type { Land } from "@sequoia-leaf/factory";
 import { EARTH, GREEN, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, type Pen, rgb } from "@sequoia-leaf/kit/pix.ts";
-import { clamp, type Ctx, hash, makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
+import { clamp, type Ctx, hash, makeCanvas, type Pt, vnoise } from "@sequoia-leaf/kit/util.ts";
 
-import type { Box, Cleared, GroundSource } from "../ground-source.ts";
+import type { Box, Cleared, YardGround } from "../ground-source.ts";
 import { shapes } from "../shapes.ts";
 import { TILE } from "./belts.ts";
 import { lie, LYING, patchOf, rawAt } from "./lying.ts";
@@ -26,18 +26,12 @@ export const MARGIN = { l: 56, r: 56, t: 88, b: 56 } as const;
  * is the yard's own floor over each plot cleared, the forest's elsewhere, and past the ground the
  * colour beyond it.
  */
-export interface Ground extends GroundSource {
-  readonly land: Land;
+export interface Ground extends YardGround {
   readonly bounds: Box;
-  /**
-   * The floor's own colour at a pixel as the yard keeps it, under whatever is drawn over it (a rock,
-   * a branch, a flower), worked out for that pixel alone; null past the ground.
-   */
-  colour(x: number, y: number): string | null;
 }
 
 /** The flat colours of ground not painted yet: grass on land the yard has cleared, the forest's floor, the stream, and the forest round the map. */
-const ROUGH = { cleared: "#3d6b3a", wild: DEEP[2], water: WATER[0], margin: DEEP[1] } as const;
+export const ROUGH = { cleared: "#3d6b3a", wild: DEEP[2], water: WATER[0], margin: DEEP[1] } as const;
 
 /** Whether something holds at all four points `r` pixels out from a point. */
 const ringed = (x: number, y: number, r: number, of: (ax: number, ay: number) => boolean): boolean =>
@@ -65,9 +59,9 @@ const EARTH_REACH = 81;
  * The stream and its banks at a pixel of a land, in it or out of it (`jx`, `jy` where its edge has
  * wandered to, `i` the tile there), or null for neither.
  */
-function streamOf(land: Land): (x: number, y: number, jx: number, jy: number, i: number) => string | null {
+function streamOf(land: Land, at: Pt): (x: number, y: number, jx: number, jy: number, i: number) => string | null {
   const tile = (x: number, y: number): number =>
-    clamp(Math.floor(y / TILE), 0, land.h - 1) * land.w + clamp(Math.floor(x / TILE), 0, land.w - 1);
+    clamp(Math.floor((y - at.y) / TILE), 0, land.h - 1) * land.w + clamp(Math.floor((x - at.x) / TILE), 0, land.w - 1);
   // By tile: whether water is on it or any tile round it. Every point the banks look at is within a tile of the pixel.
   const wetNear = nearby(land, land.water);
   const wet = (x: number, y: number): boolean => land.water[tile(x, y)] === 1;
@@ -92,9 +86,9 @@ function packedEarth(x: number, y: number, td: number): string {
 }
 
 /** How far a pixel is outside the yard's packed earth round the depot and the path from its door down to the gate (below 0 inside). */
-function earthOf(land: Land): (x: number, y: number) => number {
-  const cxp = (land.depot[0] + 0.5) * TILE;
-  const cyp = (land.depot[1] + 0.5) * TILE;
+function earthOf(land: Land, at: Pt): (x: number, y: number) => number {
+  const cxp = at.x + (land.depot[0] + 0.5) * TILE;
+  const cyp = at.y + (land.depot[1] + 0.5) * TILE;
   // The path wanders and widens by the row alone.
   const row = { y: Number.NaN, wander: 0, wide: 0 };
   const path = (x: number, y: number): number => {
@@ -142,8 +136,18 @@ export function wildFloor(x: number, y: number): string {
  * colour is not worked out: the soft edge of a patch of ground with nothing near it, the edge of the
  * map far from it, the yard's earth far from the depot; and what is the same for a whole row is
  * worked out once for it.
+ *
+ * A pixel is asked for in the country's pixels, the land's corner at `at`: a yard alone's corner is
+ * at 0, 0, where the page's pixels and the country's are one. Every noise and grain of the floor is
+ * the country's at that pixel, so a yard's floor and the country's ground round it, which are drawn
+ * from the same noises (`art/country/floors.ts`), line up. `edges` darkens the grass along the land's
+ * edge, as a yard alone has it; a yard on its site has the country beyond its plots, and none.
  */
-export function floorOf(land: Land): (x: number, y: number, wild: boolean) => string {
+export function floorOf(
+  land: Land,
+  at: Pt = { x: 0, y: 0 },
+  edges = true,
+): (x: number, y: number, wild: boolean) => string {
   const mw = land.w * TILE;
   const mh = land.h * TILE;
   const dep = new Uint8Array(land.w * land.h);
@@ -152,15 +156,18 @@ export function floorOf(land: Land): (x: number, y: number, wild: boolean) => st
     dep[i] = raw ? LYING.indexOf(raw) + 1 : 0;
   }
   const tile = (x: number, y: number): number =>
-    clamp(Math.floor(y / TILE), 0, land.h - 1) * land.w + clamp(Math.floor(x / TILE), 0, land.w - 1);
+    clamp(Math.floor((y - at.y) / TILE), 0, land.h - 1) * land.w + clamp(Math.floor((x - at.x) / TILE), 0, land.w - 1);
   // By tile: whether something lies in the ground on it or any tile round it, as far as its patch reaches.
   const depNear = nearby(land, dep);
-  const stream = streamOf(land);
-  const earth = earthOf(land);
+  const stream = streamOf(land, at);
+  const earth = earthOf(land, at);
+  /** How far a pixel of the land is from its edge, as far as the grass darkens along it: none on a site. */
+  const edgeOf = edges ? (lx: number, ly: number): number => Math.min(lx, mw - lx, ly, mh - ly) : (): number => 99;
 
   return (x, y, wild) => {
+    const [lx, ly] = [x - at.x, y - at.y];
     // Beyond the map: the forest floor, darker the further out.
-    if (x < 0 || y < 0 || x >= mw || y >= mh) return tone(DEEP, vnoise(x / 12, y / 9, 72) * 2.4);
+    if (lx < 0 || ly < 0 || lx >= mw || ly >= mh) return tone(DEEP, vnoise(x / 12, y / 9, 72) * 2.4);
     // Nothing in the ground keeps to the grid: every edge wanders a few pixels.
     const jx = x + (vnoise(x / 6, y / 6, 21) - 0.5) * 7;
     const jy = y + (vnoise(x / 6, y / 6, 22) - 0.5) * 7;
@@ -172,15 +179,15 @@ export function floorOf(land: Land): (x: number, y: number, wild: boolean) => st
     // What lies in the ground makes a soft-edged patch round every tile that holds it.
     let d = 0;
     let near = 99;
-    const tx = Math.floor(x / TILE);
-    const ty = Math.floor(y / TILE);
+    const tx = Math.floor(lx / TILE);
+    const ty = Math.floor(ly / TILE);
     if (depNear[ty * land.w + tx] === 1)
       for (let oy = -1; oy <= 1; oy++)
         for (let ox = -1; ox <= 1; ox++) {
           if (tx + ox < 0 || ty + oy < 0 || tx + ox >= land.w || ty + oy >= land.h) continue;
           const k = dep[(ty + oy) * land.w + tx + ox] ?? 0;
           if (k === 0) continue;
-          const far = Math.hypot(x - (tx + ox + 0.5) * TILE, y - (ty + oy + 0.5) * TILE);
+          const far = Math.hypot(lx - (tx + ox + 0.5) * TILE, ly - (ty + oy + 0.5) * TILE);
           if (far < near) {
             near = far;
             d = k;
@@ -204,7 +211,7 @@ export function floorOf(land: Land): (x: number, y: number, wild: boolean) => st
     const n = vnoise(x / 34, y / 13, 3);
     let idx = n > 0.7 ? 3 : n < 0.27 ? 1 : 2;
     // Darker along the map's edge, as much as 34 pixels in.
-    const edge = Math.min(x, mw - x, y, mh - y);
+    const edge = edgeOf(lx, ly);
     if (edge < 34 && edge < 4 + vnoise(x / 26, y / 20, 8) * 30) idx -= 1;
     if (td < 1.6) idx -= 1;
     idx = clamp(idx, 0, 3);
@@ -389,27 +396,45 @@ function* floorPixels(
   g.putImageData(img, 0, 0);
 }
 
-/** Everything drawn over the floor's pixels in a box, a thing (or a row of tiles) at a time. */
+/**
+ * What a land shows over its floor's pixels in a box, `g` already moved so that the land's corner is
+ * at its 0, 0: flowers on the yard's own plots, on their own tiles, and what lies in the ground.
+ */
+function* onLand(g: Ctx, land: Land, b: Box, owned: Cleared): Generator<void, void, undefined> {
+  const t = tilesUnder(land, b);
+  g.save();
+  g.beginPath();
+  shapes(land).forEach((shape, n) => {
+    if (owned(n)) for (const r of shape.rects) g.rect(r.x * TILE, r.y * TILE, r.w * TILE, r.h * TILE);
+  });
+  g.clip();
+  flowers(g, land, t);
+  g.restore();
+  yield;
+  yield* deposits(g, land, t);
+}
+
+/** What a land shows over its floor in a box (`onLand`), drawn on `g` whose corner is the box's: for a yard on its site, whose ground goes on round it. */
+export function* landOver(g: Ctx, land: Land, b: Box, owned: Cleared): Generator<void, void, undefined> {
+  g.save();
+  try {
+    g.translate(-b.x, -b.y);
+    yield* onLand(g, land, b, owned);
+  } finally {
+    g.restore();
+  }
+}
+
+/** Everything drawn over the floor's pixels in a box, a thing (or a row of tiles) at a time: the land's own, then the forest round it. */
 function* over(g: Ctx, gr: Ground, ranks: readonly Trunk[], b: Box, owned: Cleared): Generator<void, void, undefined> {
   const { land, bounds: e } = gr;
-  const t = tilesUnder(land, b);
   g.save();
   try {
     g.translate(-b.x, -b.y);
     g.beginPath();
     g.rect(e.x, e.y, e.w, e.h);
     g.clip();
-    // The flowers show on the yard's own plots only, on their own tiles.
-    g.save();
-    g.beginPath();
-    shapes(land).forEach((shape, n) => {
-      if (owned(n)) for (const r of shape.rects) g.rect(r.x * TILE, r.y * TILE, r.w * TILE, r.h * TILE);
-    });
-    g.clip();
-    flowers(g, land, t);
-    g.restore();
-    yield;
-    yield* deposits(g, land, t);
+    yield* onLand(g, land, b, owned);
     yield* forest(g, gr, ranks, b);
   } finally {
     g.restore();
@@ -420,7 +445,7 @@ function* over(g: Ctx, gr: Ground, ranks: readonly Trunk[], b: Box, owned: Clear
  * What a box of a land's ground shows: which of the plots under it are cleared (nothing else of the
  * yard changes its floor), by their places in the land's list, in order.
  */
-function keyOf(land: Land, b: Box, cleared: Cleared): string {
+export function keyOf(land: Land, b: Box, cleared: Cleared): string {
   const under: number[] = [];
   for (let ty = Math.max(0, Math.floor(b.y / TILE)); ty < Math.min(land.h, Math.ceil((b.y + b.h) / TILE)); ty++)
     for (let tx = Math.max(0, Math.floor(b.x / TILE)); tx < Math.min(land.w, Math.ceil((b.x + b.w) / TILE)); tx++) {
