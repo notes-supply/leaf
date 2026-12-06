@@ -6,6 +6,7 @@ import { GRADE_4_RESEARCH } from "./grade4.ts";
 import type { Wants } from "./items.ts";
 import { LINE_RESEARCH } from "./lines.ts";
 import type { Unlocks } from "./nodes.ts";
+import { SMELTING_RESEARCH } from "./smelting.ts";
 import { SMOG_RESEARCH } from "./smog.ts";
 import { TIER_7_RESEARCH } from "./tier7.ts";
 import { TIER_8_LATE_RESEARCH, TIER_8_RESEARCH } from "./tier8.ts";
@@ -442,4 +443,6 @@ export const RESEARCH: readonly ResearchInfo[] = [
   ...SMOG_RESEARCH,
   // Tier 9, the furnace (`tier9.ts`), after every piece of research there was, for the same reason.
   ...TIER_9_RESEARCH,
+  // Tier 9's scrap smelting (`smelting.ts`), after that for the same reason.
+  ...SMELTING_RESEARCH,
 ];

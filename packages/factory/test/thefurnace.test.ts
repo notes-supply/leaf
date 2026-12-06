@@ -99,8 +99,13 @@ const ofNine = (n: F.Item): boolean => NINE.some((m) => F.item(m) === n);
 const lineHours = (g: F.Goal): number =>
   F.ALL_ITEMS.reduce((sum, n) => sum + F.lineHours(n, F.GOALS[g]?.want[n] ?? 0), 0);
 /** A tier's line-hours, its nodes' and its research's. */
+/** Tier 9 research added since the tier itself: scrap smelting and its grades (`smelter.test.ts`), counted apart. */
+const LATER: ReadonlySet<string> = new Set(["smelting", "smelter2", "smelter3"]);
+/** The tier's own goals, but those added since. */
+const ownOf = (tier: number): F.Goal[] =>
+  F.ALL_GOALS.filter((g) => F.GOALS[g]?.tier === tier && !LATER.has(F.GOALS[g]?.id ?? ""));
 function tierHours(tier: number): { nodes: number; research: number } {
-  const goals = F.ALL_GOALS.filter((g) => F.GOALS[g]?.tier === tier);
+  const goals = ownOf(tier);
   const sum = (node: boolean): number =>
     goals.filter((g) => F.isNode(g) === node).reduce((s, g) => s + lineHours(g), 0);
   return { nodes: sum(true), research: sum(false) };
@@ -115,7 +120,7 @@ const makeableWith = (goals: readonly F.Goal[]): string[] =>
 
 describe("tier 9's tables", () => {
   test("every node and piece of research is in the line-hours it was tuned to, by the planner, within 2%", () => {
-    const nine = F.ALL_GOALS.filter((g) => F.GOALS[g]?.tier === 9).map((g) => F.GOALS[g]?.id ?? "");
+    const nine = ownOf(9).map((g) => F.GOALS[g]?.id ?? "");
     expect(nine).toEqual(HOURS.map(([id]) => id));
     for (const [id, hours] of HOURS) {
       const got = lineHours(F.goal(id));
@@ -150,15 +155,18 @@ describe("tier 9's tables", () => {
     ]);
   });
 
-  test("its goals come after every goal there was: its nodes after the line grades', its research after the ground's", () => {
+  test("its goals come after every goal there was: its nodes after the line grades', its research after the ground's, and only scrap smelting's after it", () => {
     const ids = F.GOALS.map((g) => g.id);
     expect(ids.indexOf("coal")).toBe(ids.indexOf("rollers") + 1);
-    expect(ids.slice(-7)).toEqual(HOURS.slice(-7).map(([id]) => id));
-    expect(ids.indexOf("airworks2")).toBe(ids.indexOf("cleanerground") + 1);
+    const research = ids.indexOf("airworks2");
+    expect(ids.slice(research, research + 7)).toEqual(HOURS.slice(-7).map(([id]) => id));
+    expect(research).toBe(ids.indexOf("cleanerground") + 1);
+    // After them only what was put on the end since.
+    expect(ids.slice(research + 7)).toEqual([...LATER]);
   });
 
-  test("the air works and the blast furnace are the last two kinds, two tiles by two and three by three", () => {
-    expect(F.KINDS.slice(-2)).toEqual(["airworks", "furnace"]);
+  test("the air works and the blast furnace are kinds 24 and 25, and after them only the scrap smelter; two tiles by two and three by three", () => {
+    expect([F.KINDS.slice(24, 26), F.KINDS.slice(26)]).toEqual([["airworks", "furnace"], ["smelter"]]);
     expect([F.sizeOf(AIRWORKS, 0), F.sizeOf(FURNACE, 0)]).toEqual([
       [2, 2],
       [3, 3],
@@ -239,8 +247,8 @@ describe("tier 9's tables", () => {
       ["airworks", []],
       ["breaker", ["salvage"]],
     ]);
-    expect(F.kindsMaking(SLAG).map(F.kindName)).toEqual(["breaker", "furnace"]);
-    expect(F.makersOf(SLAG).map((r) => F.itemName(r.out))).toEqual(["slag", "steel"]);
+    expect(F.kindsMaking(SLAG).map(F.kindName)).toEqual(["breaker", "furnace", "smelter"]);
+    expect(F.makersOf(SLAG).map((r) => F.itemName(r.out))).toEqual(["slag", "steel", "slag"]);
     // What slag and what is made of it count as, and where they are made, are as before: gravel by a mill.
     expect([F.workOf(SLAG), F.workOf(F.item("gravel")), F.itemTier(SLAG), F.itemTier(F.item("gravel"))]).toEqual([
       21, 33, 5, 5,

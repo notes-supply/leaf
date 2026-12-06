@@ -325,9 +325,7 @@ const MIX_GIVING: readonly (Mix | null)[] = ALL_ITEMS.map((n) => MIXES_N.find((x
  * it, 1 for every so many of `from`, at the work of so many of the mix's runs. A thing only a mix gives
  * is planned by it (`recipeFor`): 20 salvage for 8 copper.
  */
-const MIXED: readonly (Recipe | null)[] = ALL_ITEMS.map((n) => {
-  const m = MIX_GIVING[n];
-  if (!m) return null;
+function mixShareOf(m: Mix, n: Item): Recipe {
   const every = m.gives.length / m.gives.filter((g) => g === n).length;
   return {
     out: n,
@@ -338,20 +336,37 @@ const MIXED: readonly (Recipe | null)[] = ALL_ITEMS.map((n) => {
     ticks: (m.work / 2) * every,
     work: m.work * every,
   };
+}
+const MIXED: readonly (Recipe | null)[] = ALL_ITEMS.map((n) => {
+  const m = MIX_GIVING[n];
+  return m ? mixShareOf(m, n) : null;
 });
+/**
+ * The second ways to come by each thing, last of all that make it (`MAKING`): each recipe that makes
+ * it beside its own (`Recipe.also`: slag beside a blast furnace's steel), then each later mix's share of
+ * it where an earlier mix gives it too (the scrap smelter's copper, ingots and slag, after the
+ * breaker's). None is how a thing is planned, worked out or locked while anything else makes it.
+ */
+const BESIDE: readonly (readonly Recipe[])[] = ALL_ITEMS.map((n) => [
+  ...RECIPES_N.filter((r) => r.also === n),
+  ...MIXES_N.filter((m) => m !== MIX_GIVING[n] && m.gives.includes(n)).map((m) => mixShareOf(m, n)),
+]);
+/** The second ways to come by a thing (`BESIDE`): a screen names their machines only once the yard may build one. */
+export const besideOf = (n: number): readonly Recipe[] => BESIDE[n] ?? [];
 /**
  * Every recipe that makes each thing: the one it is the thing of first, then what grows it (`GROWN`),
  * what charges or launches it (`PLANNED`), then a mix's share of it; but the mix's share first where
  * every recipe of its own only turns other things of that mix into it (a cracker's creosote, from a
- * still's pitch), so that the mix is what makes it and the recipe what makes more of it. Last, those
- * that make it beside their own (`Recipe.also`): a second way to come by a thing, which is never how
- * it is planned or what its lock says while another makes it (slag is a breaker's, though a blast
- * furnace makes some beside its steel), and is for a thing nothing else makes (a test's throwaway).
+ * still's pitch), so that the mix is what makes it and the recipe what makes more of it. Last, the
+ * second ways to come by it (`BESIDE`): what makes it beside its own thing, and a later mix's share,
+ * never how it is planned or what its lock says while another makes it (slag is a breaker's, though
+ * a blast furnace and a scrap smelter make some too), and for a thing nothing else makes, how it is
+ * planned (a test's throwaway).
  */
 const MAKING: readonly (readonly Recipe[])[] = ALL_ITEMS.map((n) => {
   const grown = GROWN[n];
   const own = [...RECIPES_N.filter((r) => r.out === n), ...(grown ? [grown] : []), ...(PLANNED[n] ?? [])];
-  const beside = RECIPES_N.filter((r) => r.also === n);
+  const beside = BESIDE[n] ?? [];
   const [mixed, m] = [MIXED[n], MIX_GIVING[n]];
   if (!mixed || !m) return [...own, ...beside];
   const first = own.every((r) => r.from.every((part) => m.gives.includes(part)));

@@ -1,0 +1,29 @@
+{
+  "id": "works-scrap-smelter",
+  "at": "2026-12-06T13:48Z",
+  "title": "The Works: the scrap smelter",
+  "lines": [
+    "A new tier 9 machine, the scrap smelter, turns salvage into metal.",
+    "Of every 20 salvage it gives 10 copper, 6 ingots and 4 slag."
+  ],
+  "more": [
+    {
+      "head": "New",
+      "points": [
+        "A scrap smelter costs 300,000 Coins. It is 2 tiles by 2, like the breaker.",
+        "It gives no glass or gears. The breaker still makes those.",
+        "It smelts salvage as fast as a breaker breaks it.",
+        "It makes twice the breaker's smog.",
+        "It stops while the next thing has nowhere to go."
+      ]
+    },
+    {
+      "head": "Research",
+      "points": [
+        "Scrap smelting unlocks it. It costs 50,000 Steel folios.",
+        "You can study it once the lesson A sturdier folio is done.",
+        "Second and third grades are their own research. The third also costs Star folios."
+      ]
+    }
+  ]
+}

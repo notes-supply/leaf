@@ -24,6 +24,7 @@ import { launchpad } from "./launchpad.ts";
 import { mill } from "./mill.ts";
 import { powerhouse } from "./powerhouse.ts";
 import { pylon } from "./pylon.ts";
+import { smelter } from "./smelter.ts";
 import { sorter } from "./sorter.ts";
 import { splitter } from "./splitter.ts";
 import { still } from "./still.ts";
@@ -60,6 +61,7 @@ export const PAGES: Readonly<Record<KindName, KindPage>> = {
   launchpad,
   airworks,
   furnace,
+  smelter,
 };
 
 /** Each kind's page module, by the kind's number. */

@@ -57,6 +57,11 @@ function slagMakers(tier: number): string[] {
 
 test("slag's card names the breaker alone before the blast furnace may be built, and the furnace beside it once it may", () => {
   const makers = slagMakers;
-  expect([makers(5), makers(9), makers(10)]).toEqual([["Breaker"], ["Breaker"], ["Breaker", "Blast furnace"]]);
+  // At tier 10 the scrap smelter too, its research done (`smelter.test.ts`).
+  expect([makers(5), makers(9), makers(10)]).toEqual([
+    ["Breaker"],
+    ["Breaker"],
+    ["Breaker", "Blast furnace", "Scrap smelter"],
+  ]);
   expect(KIND_INFO[BREAKER]?.name).toBe("Breaker");
 });

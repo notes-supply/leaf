@@ -40,6 +40,7 @@ page (`apps/works`) holds a copy and draws it; the town reads its standing's wor
 | that the rules at a git ref and now do the same to every yard of a folder    | `review/exact.ts` (what is compared), then `review/against.ts`                   |
 | things that do not keep (tier 8): the beat, the charger, the launch pad      | `src/beat.ts`, `src/launch.ts`, `src/kinds/charger.ts`, `src/kinds/launchpad.ts` |
 | tier 9, the furnace: coal, the air works, the blast furnace and its slag     | `src/content/tier9.ts`, `src/kinds/airworks.ts`, `src/kinds/furnace.ts`          |
+| tier 9's scrap smelter: salvage into metal only, a second mix of salvage     | `src/content/smelting.ts`, `src/kinds/smelter.ts`, `src/content/mixes.ts`        |
 | the yard's launches and levels: kept, read back and checked                  | `src/launches.ts`                                                                |
 | smog: made, split across plots, counted, slowing; how a card says it         | `src/smog.ts`, `src/smogsplit.ts`, `src/smogwords.ts`; numbers `content/smog.ts` |
 
@@ -274,6 +275,12 @@ thing beside its own is the last way to come by it (`makersOf`): never how the t
 what its lock says, while anything else makes it, so slag is still a breaker's, planned and asked for
 as before, and a blast furnace's slag is more of it. Not built: a recipe that makes two or more of
 its own thing, or more than one thing beside it.
+
+A mix that gives a thing an earlier mix gives is a last way to come by it in the same way (`besideOf`,
+after the recipes that make it beside their own): tier 9's scrap smelter, after the breaker in
+`MIXES`, gives copper, ingots and slag, which are planned, locked and worked out as the breaker's still.
+A thing's card names such a machine only once the yard may build one. How many things a mix gives a
+minute is read from its own work (`mixPerMinute`), not from how a thing it gives is planned.
 
 ## Grades
 
@@ -627,7 +634,7 @@ Paint or blueprint, and a cart stop only for a block with no way home.
 
 ## Smog
 
-From tier 5 a breaker, still, cracker, powerhouse or blast furnace (tier 9, 2 for each thing) makes smog as it finishes a thing or takes a
+From tier 5 a breaker, still, cracker, powerhouse, blast furnace or scrap smelter (tier 9, 2 for each thing) makes smog as it finishes a thing or takes a
 piece of fuel (`src/smog.ts`). Each plot keeps its own: a level from 0 to 3,000 and what was made on
 it since it was last counted, both kept and checked. Every 100 ticks each plot is counted, up by what
 was made and down by what its ground and its standing redwoods clear; at 1,000, 2,000 and 3,000 the
@@ -716,6 +723,15 @@ wait on. Finishing it makes a yard tier 10, which no table has yet: everything r
 last, tier 9's. A yard keeping any of tier 9's things, kinds or goals is kept at the version it would
 have been without them, and a Leaf without tier 9 leaves it as a newer Leaf's (it names what that
 Leaf does not know), so a deploy of tier 9 cannot be rolled back once a yard has taken a tier 9 goal.
+
+Scrap smelting (`content/smelting.ts`), research after tier 9's for 50,000 Steel folios once the
+Steel folio's lesson is done, unlocks the scrap smelter: the breaker's cousin, two tiles by two with
+the breaker's ports, 300,000 Coins, 100 power and 2 smog for each thing. It breaks salvage at the
+breaker's pace into metal only: of every 20, 10 copper, 6 ingots and 4 slag, and no glass or gears.
+Its second and third grades are research on the blast furnace's scale. It adds no thing and no goal
+but its research, and changes nothing that was: a yard keeping a smelter is kept at the version it
+would have without it, which a Leaf without the smelter leaves as a newer Leaf's (it names a kind
+that Leaf does not know), so its deploy cannot be rolled back once a smelter has been built.
 
 ## Keeping a yard
 

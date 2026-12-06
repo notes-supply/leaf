@@ -14,3 +14,5 @@ yard roadbed | tier 6, 336 pieces, 87 goals done, 1591 delivered, 587 Coins earn
 yard roadbed without cracking | tier 6, 305 pieces, 87 goals done, 1194 delivered, 505 Coins earned, 505 in the till | start 71e5d2845f5a end 90dddf4bb447
 yard foundry | tier 9, 97 pieces, 145 goals done, 22127 delivered, 1795174 Coins earned, 2323 in the till | start d1a2c20caf61 end eaa44ef749c4
 yard foundry without slag | tier 9, 96 pieces, 145 goals done, 21980 delivered, 1792851 Coins earned, 0 in the till | start 2c9db03ff915 end d15555331386
+yard smelting | tier 9, 45 pieces, 143 goals done, 10100 delivered, 1651360 Coins earned, 0 in the till | start ba4a48c91434 end 439c2c14da7d
+yard smelting into the depot | tier 9, 49 pieces, 143 goals done, 10103 delivered, 1651360 Coins earned, 0 in the till | start 949c739a16e3 end 5f6838334bb5
