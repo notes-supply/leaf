@@ -3,18 +3,17 @@
  * seed 15 with its towns, three roads laid by hand and one home site. A box painted alone is the same
  * to the pixel as that box cut from a larger painting; a box's key is where it lies in the country,
  * whatever the page's origin, and equal keys paint equal pixels; a wood's floor is the yard's wild
- * floor where nothing lights it; and a chunk of every ground paints within the budget
- * (`docs/COUNTRY.md`, section 11: 200 ns a pixel).
+ * floor where nothing lights it. What a chunk of each ground costs to paint is held apart, where a
+ * clock's reading cannot fail a change that broke nothing (`test/ground-budget.pins.ts`).
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { LAND } from "@sequoia-leaf/factory";
 import { makeCanvas, rng } from "@sequoia-leaf/kit/util.ts";
 
 import { GROUNDS, JOINS, testCountry } from "../../../test/country.ts";
 import type { Box } from "../../ground-source.ts";
 import { runAt } from "../../origin.ts";
-import { floorOf, pack, wildFloor } from "../ground.ts";
+import { pack, wildFloor } from "../ground.ts";
 import { woods } from "./floors.ts";
 import { G, M, WOOD } from "./looks.ts";
 import { paintAll, patchOf } from "./paint.ts";
@@ -61,13 +60,6 @@ function tilesIn(at: { x: number; y: number }, is: (g: number, kind: number) => 
       if (is(region.land.at(tx, ty), more[((ty & 31) * 32 + (tx & 31)) * 4 + 2] ?? 0)) n++;
     }
   return n;
-}
-
-/** How long painting took, in milliseconds. */
-function time(paint: () => void): number {
-  const began = performance.now();
-  paint();
-  return performance.now() - began;
 }
 
 afterEach(() => runAt({ x: 0, y: 0 }));
@@ -190,32 +182,5 @@ describe("the country's ground", () => {
         if (woods(at.x, at.y, WOOD.broad, 1, 0) !== pack(wildFloor(at.x, at.y))) differ.push(at);
       }
     expect(differ).toEqual([]);
-  });
-
-  test("a chunk of every ground and every join paints within 200 ns a pixel on the build machine", () => {
-    // Measured on the build machine (Bun 1.4.5, one core, 2026-12-06, the second pass), ns a pixel in
-    // its time, the fastest of 40 rounds: grass 120, trees 99, clay 179, stone 125, water 64, road 163,
-    // sand 134, shallows 101, marsh 129, bare rock 106, rock face 153, bridge 80, ford 112, square 136,
-    // lake shore 132, gate 124.
-    // Each is held by its fastest round, a round painting every place once, and in the build
-    // machine's time: the yard's own floor is painted in the same rounds, and it paints a chunk in
-    // `YARD` ns a pixel there at rest, so a machine busy with other work (as under `bun run verify`,
-    // every workspace's tests at once) or another machine is allowed for.
-    const YARD = 90;
-    const yard = floorOf(LAND);
-    const yardChunk = (out: Uint32Array, x0: number, y0: number): void => {
-      for (let y = 0; y < 96; y++) for (let x = 0; x < 128; x++) out[y * 128 + x] = pack(yard(x0 + x, y0 + y, false));
-    };
-    const out = new Uint32Array(128 * 96);
-    const round = (): number[] => [
-      time(() => yardChunk(out, 768, 576)),
-      ...PLACES.map(([, at]) => time(() => paintAll(region, at.x, at.y, 128, 96, out))),
-    ];
-    for (let k = 0; k < 10; k++) round();
-    const best = round();
-    for (let k = 1; k < 20; k++) round().forEach((ms, n) => (best[n] = Math.min(best[n] ?? ms, ms)));
-    const scale = YARD / (((best[0] ?? 0) * 1e6) / (128 * 96));
-    const over = PLACES.filter((_, n) => (((best[n + 1] ?? 0) * 1e6) / (128 * 96)) * scale > 200);
-    expect(over.map(([name]) => name)).toEqual([]);
   });
 });
