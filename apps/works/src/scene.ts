@@ -40,12 +40,9 @@ import {
   type Yard,
 } from "@sequoia-leaf/factory";
 import type { Layer, Painter } from "@sequoia-leaf/kit/painter.ts";
-import { CORAL, CREAM, GOLD, INK, SKY } from "@sequoia-leaf/kit/palette.ts";
-import { bubble, bubbleSize, wrap } from "@sequoia-leaf/kit/signs.ts";
-import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
-import { clamp, type Ctx, type Pt } from "@sequoia-leaf/kit/util.ts";
+import { CORAL, CREAM, GOLD } from "@sequoia-leaf/kit/palette.ts";
+import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
-import { walkers } from "./actors.ts";
 import { ALONG, beltTile, gradedTop, hoodOf, marchAt, PAINTS, ride, TILE, woodOf } from "./art/belts.ts";
 import { BEYOND, glintsIn } from "./art/ground.ts";
 import type { Art } from "./art/index.ts";
@@ -53,10 +50,10 @@ import { DEPOT as DEPOT_ART, lookOf } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
 import { depotOf, depotWears } from "./art/spark.ts";
 import { aimBox, boxIn, drawnFrom, heldIn, markCovers, pointersOn } from "./big.ts";
-import { overYard, plotWords } from "./borders.ts";
+import { overYard } from "./borders.ts";
 import { drawPlan, drawPlanMarks, wipePlans } from "./far.ts";
 import { CLEARS, type Floor, floorFor, type Hands, handsNow } from "./floor.ts";
-import { bits, floaters, rings } from "./fx.ts";
+import { bits, rings } from "./fx.ts";
 import type { Box } from "./ground-source.ts";
 import { onGround } from "./haze.ts";
 import { heldBox, heldMarks } from "./held.ts";
@@ -65,16 +62,18 @@ import { pageOf } from "./kinds/index.ts";
 import type { Drawn, KindPage } from "./kinds/kind.ts";
 import { farBend, flatBelt } from "./kinds/tunnel.ts";
 import { lamplight, type Light, SPARK } from "./lamplight.ts";
-import { eachLamp } from "./lamps.ts";
+import { eachLamp, pageLights } from "./lamps.ts";
 import { armsAt, asIf, isOpenAt, type Layout, layout, pylonTop, rowEnd, rowStart } from "./layout.ts";
 import { boxCorners, corners, dashes, pixelRing } from "./marks.ts";
-import { eachPerson, otherNameplates } from "./people.ts";
+import { origin } from "./origin.ts";
+import { eachPerson } from "./people.ts";
 import { picture, resizeSurface, stage } from "./picture.ts";
 import { marking, pinMark } from "./pinned.ts";
 import { resolution } from "./resolution.ts";
 import { builds, draws, eyeX, eyeY, type Group, handGrade, type Mark, S, standsOn, tileNudge } from "./state.ts";
+import { type StillDrawn, stillsShown } from "./stills/drawn.ts";
 import { beltDir, cameFrom, dirAt, hooded } from "./tiles.ts";
-import { eachTrunk } from "./trees.ts";
+import { eachTrunk, treeShows } from "./trees.ts";
 import { Wires } from "./wires.ts";
 
 /** What the frame needs to know about the moment: how far into the next tick it is, and how the yard is going. */
@@ -103,6 +102,8 @@ export const corner: Pt = { x: 0, y: 0 };
 let markSize = 1;
 /** Counts each time what is kept may have been emptied, so that it is all made again. */
 let lost = 0;
+/** How many times what is kept may have been emptied: the words are written again after each (`words.ts`). */
+export const wipes = (): number => lost;
 /** The graphics card took back what it kept (the ground, a plan's picture, the pieces in hand), or the browser emptied the words. */
 export const wipe = (): void => {
   lost++;
@@ -173,6 +174,7 @@ function drawListed(g: Painter, from: number, sorted = true): void {
 
 const lights: Light[] = [];
 let lit = 0;
+/** Lists a light: its place in the picture, how far it reaches, how strong; it flickers at the moment drawn (`S.t`, a still's its own). */
 function light(x: number, y: number, r: number, power: number, reach = false): void {
   let l = lights[lit];
   if (l) {
@@ -181,8 +183,9 @@ function light(x: number, y: number, r: number, power: number, reach = false): v
     l.r = r;
     l.power = power;
     l.reach = reach;
+    l.at = S.t;
   } else {
-    l = { x, y, r, power, reach };
+    l = { x, y, r, power, reach, at: S.t };
     lights.push(l);
   }
   lit++;
@@ -293,6 +296,7 @@ const onTile: Drawn = {
   a: 1,
   real: true,
   ghost: 0,
+  still: false,
   powered: true,
   working: false,
   r: -1,
@@ -347,6 +351,7 @@ function piece(
   onTile.a = ghost > 0 ? ghost : 1;
   onTile.real = real;
   onTile.ghost = ghost;
+  onTile.still = stillNow.of !== null;
   onTile.powered = !real || litAt(y, i);
   onTile.working = c >= 0 && c % TROUBLE === WORKING;
   heldIn(onTile, y, real ? holderOf(y, i) : -1);
@@ -370,7 +375,8 @@ function wear(art: Art, page: KindPage, k: number, c: number, head: number): voi
   const { i, x, top, cx, z, a, real } = onTile;
   const pip = LINED[k] === 1 ? undefined : art.m.pips[onTile.grade - 2];
   if (pip) put(pip, x, top, z + 0.55, a);
-  if (page.pointer) pointersOn(art, onTile, k, page.pointer === "holding", onTile.ghost > 0 || S.picked === i);
+  const picked = onTile.ghost > 0 || (stillNow.of === null && S.picked === i);
+  if (page.pointer) pointersOn(art, onTile, k, page.pointer === "holding", picked);
   if (!real) return;
   // Trouble that has lasted says so over the machine's head: but over one that shows where power does not reach in its own way.
   if (troubled(i) && !(page.sleeps && !onTile.powered)) {
@@ -573,15 +579,18 @@ export function drawYard(art: Art, now: Moment): void {
       ty1: Math.min(land.h - 1, Math.ceil((cy + H) / TILE) + 2),
       steps: marchAt(w.tick + now.lead),
     };
-    floorLayer(f, hands);
+    const others = stillFrames(f);
+    floorLayer(f, hands, others);
     lap("floor");
     flatLayer(f);
+    for (const o of others) asStill(o, flatLayer);
     lap("belts");
-    standingLayer(f);
+    standingLayer(f, others);
     lap("standing");
-    lampLayer(f);
+    lampLayer(f, others);
     lap("dusk");
     overYard(g, w, cx, cy, W, H, S.t, S.borders);
+    for (const o of others) overYard(g, o.d.yard, o.f.cx, o.f.cy, W, H, o.d.t, false, false);
     marksLayer(f);
     lap("marks");
   } else {
@@ -607,7 +616,7 @@ export function drawYard(art: Art, now: Moment): void {
 }
 
 /** The floor: the forest's everywhere, the yard's own over it where the land is the yard's, the stream's glints and the rings things land with. */
-function floorLayer(f: Frame, hands: Hands): void {
+function floorLayer(f: Frame, hands: Hands, others: readonly Still[]): void {
   const { g, W, H, cx, cy, tx0, ty0, tx1, ty1, view } = f;
   const { land } = f.w;
   f.floor.lay(view, hands);
@@ -621,9 +630,12 @@ function floorLayer(f: Frame, hands: Hands): void {
   }
   g.disc();
 
-  // The trees' shade, and the smog: on the ground, under every belt, piece and redwood.
+  // The trees' shade, and the smog: on the ground, under every belt, piece and redwood; a still's too.
   onGround(g, f.art, f.w, cx, cy, W, H, S.t);
+  for (const o of others) onGround(g, o.f.art, o.f.w, o.f.cx, o.f.cy, W, H, o.d.t, false);
   glintsIn(g, land, f.L.waterTiles, f.L.waterRows, tx0, ty0, tx1, ty1, cx, cy, S.t);
+  for (const { f: o, d } of others)
+    glintsIn(g, o.w.land, o.L.waterTiles, o.L.waterRows, o.tx0, o.ty0, o.tx1, o.ty1, o.cx, o.cy, d.t);
 
   for (const r of rings) {
     const k = r.life / r.ttl;
@@ -636,7 +648,8 @@ function flatLayer(f: Frame): void {
   const { art, now, g, cx, cy, w, L, tx0, ty0, tx1, ty1, steps } = f;
   const { land } = w;
   const step = steps[1] ?? 0;
-  const runTurns = S.run?.turns;
+  // A belt being laid bends only your own yard's lines: a still's frame reads none of it.
+  const runTurns = stillNow.of === null ? S.run?.turns : undefined;
   let tops = 0;
   let carries = 0;
   for (let k = rowStart(L.beltRows, ty0), end = rowEnd(L.beltRows, ty1); k < end; k++) {
@@ -716,9 +729,16 @@ function flatLayer(f: Frame): void {
 }
 
 /** Everything that stands up, far to near; then what hops into the depot, the lines between pylons and the bits that fly. */
-function standingLayer(f: Frame): void {
-  const { art, now, g, W, H, cx, cy, w, L, tx0, ty0, tx1, ty1 } = f;
+/**
+ * Lists what stands on a yard's land, far to near among everything else: its pieces, its depot with
+ * what it wears, the redwoods (`trunks`), its fences, gate and signs, and undergrowth over the land it
+ * does not own (falling away where the running yard has just bought a plot). Depths are the page's:
+ * a still's are its own land's moved by where it lies (`lz`, none for the running yard).
+ */
+function listYard(f: Frame, trunks: () => void): void {
+  const { art, now, W, H, cx, cy, w, L, tx0, ty0, tx1, ty1 } = f;
   const { land } = w;
+  const lz = camY - cy;
   for (let n = rowStart(L.standRows, ty0), end = rowEnd(L.standRows, ty1); n < end; n++) {
     const i = L.standTiles[n] ?? 0;
     const tx = i % land.w;
@@ -731,7 +751,7 @@ function standingLayer(f: Frame): void {
 
   // The depot, with whatever it wears.
   const { dx, dfoot } = depotAt(f);
-  const dz = dfoot + cy - 1;
+  const dz = dfoot + cy - 1 + lz;
   const era = depotOf(art.m, w);
   const ds = era.depot;
   const dl = dx - ds.ax;
@@ -752,7 +772,7 @@ function standingLayer(f: Frame): void {
     // What it wears as it is now: its flywheel while it gives more than at first, its mast light on the beat.
     for (const [pic, x, z] of depotWears(era, w, S.t)) put(pic, dl + x, dt + z, dz + 0.1);
   }
-  eachTrunk(art, cx, cy, W, H, stand);
+  trunks();
   for (let n = 0; n + 2 < L.fences.length; n += 3) {
     const fx = L.fences[n] ?? 0;
     const fy = L.fences[n + 1] ?? 0;
@@ -760,17 +780,17 @@ function standingLayer(f: Frame): void {
     const x = fx - cx;
     const y = fy - cy;
     if (x < -20 || x > W + 4 || y < -20 || y > H + 12) continue;
-    stand(across ? art.m.fenceAcross : art.m.fenceDown, x, y, fy + (across ? 0.5 : TILE - 0.5));
+    stand(across ? art.m.fenceAcross : art.m.fenceDown, x, y, fy + (across ? 0.5 : TILE - 0.5) + lz);
   }
-  stand(art.m.gate, L.gate.x - cx, L.gate.y - cy + 1, L.gate.y + 1);
+  stand(art.m.gate, L.gate.x - cx, L.gate.y - cy + 1, L.gate.y + 1 + lz);
   // A sign is drawn at the foot of its tile, in front of any undergrowth on the same tile.
-  for (const sign of L.signs) stand(art.sign(sign.price), sign.x - cx, sign.y - cy, sign.y + 2);
+  for (const sign of L.signs) stand(art.sign(sign.price), sign.x - cx, sign.y - cy, sign.y + 2 + lz);
 
   // Undergrowth over land that is not the yard's, falling away where a plot has just been bought.
   for (let n = 0; n < land.plots.length; n++) {
     const plot = land.plots[n];
     if (!plot) continue;
-    const clearing = S.clearing.get(plot.plot);
+    const clearing = stillNow.of === null ? S.clearing.get(plot.plot) : undefined;
     if (L.owned[n] && !clearing) continue;
     const px = plot.x * TILE - cx;
     const py = plot.y * TILE - cy;
@@ -781,9 +801,16 @@ function standingLayer(f: Frame): void {
       if (x < -14 || x > W + 14 || y < -2 || y > H + 16) continue;
       if (clearing && Math.hypot(u.x - clearing.x, u.y - clearing.y) < (S.t - clearing.at) * CLEARS.speed) continue;
       const s = art.growth[u.pic];
-      if (s) stand(s, x, y, u.y);
+      if (s) stand(s, x, y, u.y + lz);
     }
   }
+}
+
+function standingLayer(f: Frame, others: readonly Still[]): void {
+  const { art, now, g, W, H, cx, cy, w, L } = f;
+  const { land } = w;
+  listYard(f, () => eachTrunk(art, cx, cy, W, H, stand));
+  for (const o of others) asStill(o, (sf) => listYard(sf, () => stillTrunks(sf)));
 
   // The gnomes, and the member in their own yard.
   eachPerson(art, cx, cy, put);
@@ -833,6 +860,7 @@ function standingLayer(f: Frame): void {
   }
 
   wiring.draw(g, f.view, L, corner);
+  for (const o of others) asStill(o, (sf) => wiresOf(sf.w).draw(g, sf.view, sf.L, corner));
 
   for (const b of bits) {
     if (b.glow) continue;
@@ -846,13 +874,17 @@ function lamps(f: Frame): void {
   const { w, L, cx, cy, now } = f;
   const working = (i: number): boolean => reading(w, i) % TROUBLE === WORKING;
   const kiln = (i: number): boolean => pageOf(w.kind[i] ?? NONE)?.fire?.(w, i, mem) ?? false;
-  eachLamp(w, L, f.view, now.pace, working, kiln, (l) => light(l.x - cx, l.y - cy, l.r, l.power, l.reach));
+  const give = (l: Light): void => light(l.x - cx, l.y - cy, l.r, l.power, l.reach);
+  eachLamp(w, L, f.view, now.pace, working, kiln, give);
+  // The page's own lights (the country's, the trap's, people's), once: the running yard's frame gives them out.
+  if (stillNow.of === null) pageLights(f.view, give);
 }
 
 /** Dusk over everything, on a layer of its own with every lamp and fire cut out of it; their warm glow; then the bits that glow. */
-function lampLayer(f: Frame): void {
+function lampLayer(f: Frame, others: readonly Still[]): void {
   const { g, W, H, cx, cy } = f;
   lamps(f);
+  for (const o of others) asStill(o, lamps);
   lamplight(g, f.dusk, W, H, lights, lit, S.t, corner.x);
   for (const b of bits) {
     if (!b.glow) continue;
@@ -973,129 +1005,86 @@ function marksLayer(f: Frame): void {
 /** How far across its tile a thing on the piece there moves in a tick, as the frame shows it between ticks: its grade's pace. */
 const alongAt = (y: Yard, i: number): number => ALONG[y.grade[i] ?? 0] ?? 0;
 
-// ---------- words, in the guild's font, over the picture ----------
+// ---------- neighbours' yards held still ----------
 
-/** A dark plate with a line on it, centred over a point of the canvas. */
-function plate(ctx: Ctx, text: string, x: number, y: number, px: number, colour: string): void {
-  const wide = ctx.canvas.width;
-  const lines = wrap(ctx, text, Math.min(wide - 12 * px, 150 * px), px);
-  const w = lines.reduce((m, l) => Math.max(m, widthOf(ctx, l, px)), 0) + 8 * px;
-  const h = (lines.length * 11 + 5) * px;
-  const left = clamp(Math.round(x - w / 2), 2 * px, Math.max(2 * px, wide - w - 2 * px));
-  const top = Math.max(2 * px, Math.round(y - h));
-  ctx.fillStyle = INK;
-  ctx.fillRect(left - px, top, w + 2 * px, h);
-  ctx.fillRect(left, top - px, w, h + 2 * px);
-  ctx.fillStyle = "#1f1226";
-  ctx.fillRect(left, top, w, h);
-  ctx.fillStyle = SKY[2];
-  ctx.fillRect(left, top, w, px);
-  lines.forEach((line, n) => write(ctx, line, left + 4 * px, top + (3 + n * 11) * px, { px, colour, shadow: false }));
+/** A neighbour's yard held still, framed as the running yard is (`stills/drawn.ts`): its frame and how it is drawn. */
+interface Still {
+  readonly f: Frame;
+  readonly d: StillDrawn;
+}
+/** The still being drawn, if any: what is the running yard's alone (the pinned tile, a plot being cleared) is not looked at for it. */
+const stillNow: { of: Still | null } = { of: null };
+/** What the screen remembers of each still's pieces, by its yard; and its art, the running yard's with its land's own. */
+const stillMem = new WeakMap<Yard, Memory>();
+const stillArt = new WeakMap<StillDrawn, Art>();
+/** Each still's power lines, drawn through its own frame. */
+const stillWires = new WeakMap<Yard, Wires>();
+const wiresOf = (y: Yard): Wires => {
+  const had = stillWires.get(y);
+  if (had) return had;
+  const made = new Wires();
+  stillWires.set(y, made);
+  return made;
+};
+/** A still's moment: none of the next tick, at its plain pace. */
+const STILL_MOMENT: Moment = { lead: 0, pace: 1 };
+
+/** What the screen remembers of a yard's pieces (the running yard's, a still's), for a test. */
+export const rememberedOf = (y: Yard): { readonly readAt: Float32Array } | undefined =>
+  y === drawn ? mem : stillMem.get(y);
+
+/** A frame for each still in or near the view, its land's corner where it lies in the page: drawn by the same layers as the running yard. */
+function stillFrames(f: Frame): Still[] {
+  const out: Still[] = [];
+  const o = origin();
+  for (const d of stillsShown()) {
+    if (d.art === null) continue;
+    const { land } = d.yard;
+    const [cx, cy] = [f.cx - (d.at.x - o.x), f.cy - (d.at.y - o.y)];
+    if (cx + f.W < -3 * TILE || cy + f.H < -3 * TILE || cx > (land.w + 3) * TILE || cy > (land.h + 6) * TILE) continue;
+    const art = stillArt.get(d) ?? { ...f.art, ...d.art };
+    stillArt.set(d, art);
+    const view = { x: cx, y: cy, w: f.W, h: f.H };
+    const [tx0, ty0] = [Math.max(0, Math.floor(cx / TILE) - 2), Math.max(0, Math.floor(cy / TILE) - 2)];
+    const tx1 = Math.min(land.w - 1, Math.ceil((cx + f.W) / TILE) + 2);
+    const ty1 = Math.min(land.h - 1, Math.ceil((cy + f.H) / TILE) + 2);
+    const steps = marchAt(d.yard.tick);
+    out.push({
+      d,
+      f: { ...f, art, now: STILL_MOMENT, view, cx, cy, w: d.yard, L: layout(d.yard), tx0, ty0, tx1, ty1, steps },
+    });
+  }
+  return out;
 }
 
-/** What the words' canvas shows, as a line that changes when any of it does; and each thing on it, to be written. */
-let written = "";
-const todo: (() => void)[] = [];
-
 /**
- * The words over the yard, on a canvas of their own as big as the screen: written again only when
- * what they say, or where, has changed. `clear` is how far down the interface covers the top of
- * the screen, in the canvas's pixels.
+ * Draws a still (`draw`, a layer of its frame) with its own memory, and at the moment it was taken:
+ * nothing of it moves, and nothing of the running yard is looked at for it.
  */
-export function drawWords(ctx: Ctx, px: number, clear: number): void {
-  const z = S.view.z;
-  const cx = eyeX();
-  const cy = eyeY();
-  const wide = ctx.canvas.width;
-  todo.length = 0;
-  let key = `${lost}${plotWords(ctx, S.world, cx, cy, z, px, S.borders, todo)}${otherNameplates(ctx, cx, cy, z, px, wide, todo)}`;
-
-  for (const a of walkers) {
-    if (!a.say) continue;
-    const hx = Math.round((a.x - cx) * z);
-    const hy = Math.round((a.y - cy - 18 - (a.carrying ? 7 : 0)) * z);
-    const alpha = clamp(a.sayFor / 0.25, 0, 1) * a.alpha;
-    key += `|${a.say}|${hx},${hy},${alpha}`;
-    todo.push(() => {
-      const lines = wrap(ctx, a.say, 100 * px, px);
-      const size = bubbleSize(ctx, lines, px);
-      ctx.globalAlpha = alpha;
-      bubble(
-        ctx,
-        lines,
-        clamp(hx - Math.round(size.w / 2), 2 * px, Math.max(2 * px, wide - size.w - 2 * px)),
-        Math.max(2 * px, hy - size.h - 3 * px),
-        px,
-        hx,
-      );
-      ctx.globalAlpha = 1;
-    });
+function asStill(o: Still, draw: (f: Frame) => void): void {
+  const [was, t] = [mem, S.t];
+  const own = stillMem.get(o.d.yard) ?? memory(o.d.yard.kind.length);
+  stillMem.set(o.d.yard, own);
+  mem = own;
+  S.t = o.d.t;
+  stillNow.of = o;
+  try {
+    draw(o.f);
+  } finally {
+    mem = was;
+    S.t = t;
+    stillNow.of = null;
   }
+}
 
-  // Why the thing in hand cannot go where it is pointed.
-  const why = S.run?.why ?? (S.run ? null : S.aim?.why);
-  // For pieces in hand, over the first of them that cannot go.
-  const stuck = S.group?.at[S.group.why.findIndex((r) => r !== null)];
-  const where = S.run ? (S.run.legs.at(-1) ?? S.run.turns.at(-1) ?? S.aim) : (stuck ?? S.aim);
-  if (why && where && (builds(S.tool) || S.group)) {
-    const x = (where.x * TILE + 8 - cx) * z;
-    const y = (where.y * TILE - 4 - cy) * z;
-    key += `|${why}|${x},${y}`;
-    todo.push(() => plate(ctx, why, x, y, px, "#f4a08c"));
+/** A still's redwoods, those standing as it was kept, at the page's depths. */
+function stillTrunks(f: Frame): void {
+  const lz = camY - f.cy;
+  for (const tr of f.art.trunks) {
+    const [x, y] = [tr.x - f.cx, tr.y - f.cy];
+    if (x >= -40 && x <= f.W + 40 && y >= -4 && y <= f.H + 80 && treeShows(tr.tree, f.w) > 0)
+      stand(tr.s, x, y, tr.y + lz);
   }
-
-  // A nudge keeps quiet while the member is being told why something cannot go where they pointed.
-  const nudged = tileNudge();
-  if (nudged && !(why && S.tool !== null)) {
-    const { text } = nudged;
-    const hx = Math.round((nudged.x * TILE + 8 - cx) * z);
-    const hy = Math.round((nudged.y * TILE - 6 - cy) * z);
-    const bob = Math.round(Math.sin(S.t * 3)) * px;
-    key += `|${text}|${hx},${hy},${bob},${clear}`;
-    todo.push(() => {
-      const lines = wrap(ctx, text, Math.min(130 * px, wide - 16 * px), px);
-      const size = bubbleSize(ctx, lines, px);
-      const top = hy - size.h - 4 * px + bob;
-      // Under the thing it points at, if there is no room over it; and clear of the interface even
-      // then, when the thing itself is under it.
-      bubble(
-        ctx,
-        lines,
-        clamp(hx - Math.round(size.w / 2), 2 * px, Math.max(2 * px, wide - size.w - 2 * px)),
-        top < clear + 2 * px ? Math.max(hy + 34 * z + bob, clear + 2 * px) : top,
-        px,
-        hx,
-      );
-    });
-  }
-
-  for (const f of floaters) {
-    const at = Math.round((f.x - cx) * z);
-    const y = Math.round((f.y - cy) * z);
-    const alpha = clamp((f.ttl - f.life) / 0.4, 0, 1);
-    key += `|${f.text}|${f.col},${at},${y},${alpha}`;
-    todo.push(() => {
-      const lines = wrap(ctx, f.text, wide - 12 * px, px, true);
-      ctx.globalAlpha = alpha;
-      lines.forEach((line, i) => {
-        const half = Math.round(widthOf(ctx, line, px, true) / 2) + 2 * px;
-        write(ctx, line, clamp(at, half, Math.max(half, wide - half)), y + (i - lines.length) * 11 * px, {
-          px,
-          bold: true,
-          colour: f.col,
-          align: "center",
-          edge: INK,
-        });
-      });
-      ctx.globalAlpha = 1;
-    });
-  }
-
-  if (key !== "") key = `${wide},${ctx.canvas.height},${px}${key}`;
-  if (key === written) return;
-  written = key;
-  ctx.clearRect(0, 0, wide, ctx.canvas.height);
-  for (const say of todo) say();
 }
 
 /** The tops of the pylons and the depot's bracket, for anything that wants to know where the lines run. */

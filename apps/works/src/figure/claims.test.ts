@@ -58,4 +58,27 @@ describe("the claims you hear", () => {
     expect(whoseAt(region, claims, at(SITE.x + 5, SITE.y + 5))?.on).toBe(true);
     runAt({ x: 0, y: 0 });
   });
+
+  test("where two claimed sites' boxes lie over each other, you are on the one whose outline you stand in", () => {
+    // Two sites side by side, their boxes over each other by ten tiles; the line between them at x = 105.
+    const west = { ...SITE, n: 1, x: 0, y: 0, w: 110, h: 50 };
+    const east = { ...SITE, n: 2, x: 100, y: 0, w: 110, h: 50 };
+    const layout = {
+      sitesIn: () => [west, east],
+      siteAt: (x: number, y: number) => (y < 0 || y >= 50 ? undefined : x < 105 ? west : x < 210 ? east : undefined),
+    };
+    const claims: Claim[] = [1, 2].map((n) => ({
+      site: n,
+      kind: "home",
+      owner: `p-${n}`,
+      name: `N${n}`,
+      land: "ab12",
+      gate: at(n * 100, 0),
+    }));
+    for (const [tx, site] of [
+      [102, 1],
+      [107, 2],
+    ] as const)
+      expect(whoseAt({ layout }, claims, at(tx, 20))).toMatchObject({ claim: { site }, on: true });
+  });
 });

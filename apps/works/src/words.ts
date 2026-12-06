@@ -1,0 +1,164 @@
+/**
+ * The words over the yard, in the guild's font, on a canvas of their own over the picture (`scene.ts`
+ * draws the picture): the plots' names and prices, people's name plates, what the gnomes say, why the
+ * thing in hand cannot go where it is pointed, a nudge, and what floats up from a piece.
+ */
+import { INK, SKY } from "@sequoia-leaf/kit/palette.ts";
+import { bubble, bubbleSize, wrap } from "@sequoia-leaf/kit/signs.ts";
+import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
+import { clamp, type Ctx } from "@sequoia-leaf/kit/util.ts";
+
+import { walkers } from "./actors.ts";
+import { TILE } from "./art/belts.ts";
+import { plotWords } from "./borders.ts";
+import { floaters } from "./fx.ts";
+import { otherNameplates } from "./people.ts";
+import { wipes } from "./scene.ts";
+import { builds, eyeX, eyeY, S, tileNudge } from "./state.ts";
+
+/** A dark plate with a line on it, centred over a point of the canvas. */
+function plate(ctx: Ctx, text: string, x: number, y: number, px: number, colour: string): void {
+  const wide = ctx.canvas.width;
+  const lines = wrap(ctx, text, Math.min(wide - 12 * px, 150 * px), px);
+  const w = lines.reduce((m, l) => Math.max(m, widthOf(ctx, l, px)), 0) + 8 * px;
+  const h = (lines.length * 11 + 5) * px;
+  const left = clamp(Math.round(x - w / 2), 2 * px, Math.max(2 * px, wide - w - 2 * px));
+  const top = Math.max(2 * px, Math.round(y - h));
+  ctx.fillStyle = INK;
+  ctx.fillRect(left - px, top, w + 2 * px, h);
+  ctx.fillRect(left, top - px, w, h + 2 * px);
+  ctx.fillStyle = "#1f1226";
+  ctx.fillRect(left, top, w, h);
+  ctx.fillStyle = SKY[2];
+  ctx.fillRect(left, top, w, px);
+  lines.forEach((line, n) => write(ctx, line, left + 4 * px, top + (3 + n * 11) * px, { px, colour, shadow: false }));
+}
+
+/** What the words' canvas shows, as a line that changes when any of it does; and each thing on it, to be written. */
+const shown = { written: "" };
+const todo: (() => void)[] = [];
+
+/**
+ * The words over the yard, on a canvas of their own as big as the screen: written again only when
+ * what they say, or where, has changed. `clear` is how far down the interface covers the top of
+ * the screen, in the canvas's pixels.
+ */
+export function drawWords(ctx: Ctx, px: number, clear: number): void {
+  const z = S.view.z;
+  const cx = eyeX();
+  const cy = eyeY();
+  const wide = ctx.canvas.width;
+  todo.length = 0;
+  const at: Words = { ctx, px, z, cx, cy, wide };
+  let key = `${wipes()}${plotWords(ctx, S.world, cx, cy, z, px, S.borders, todo)}${otherNameplates(ctx, cx, cy, z, px, wide, todo)}`;
+  key += sayings(at);
+  const why = whyNot(at);
+  key += why.key + nudgeWords(at, why.said, clear) + floating(at);
+  if (key !== "") key = `${wide},${ctx.canvas.height},${px}${key}`;
+  if (key === shown.written) return;
+  shown.written = key;
+  ctx.clearRect(0, 0, wide, ctx.canvas.height);
+  for (const say of todo) say();
+}
+
+/** What every line of words is written for: the canvas, its pixels to a letter's, the view's zoom and corner, and its width. */
+interface Words {
+  readonly ctx: Ctx;
+  readonly px: number;
+  readonly z: number;
+  readonly cx: number;
+  readonly cy: number;
+  readonly wide: number;
+}
+
+/** What the gnomes say, each in a bubble over its head; gives back what they show, for the key. */
+function sayings({ ctx, px, z, cx, cy, wide }: Words): string {
+  let key = "";
+  for (const a of walkers) {
+    if (!a.say) continue;
+    const hx = Math.round((a.x - cx) * z);
+    const hy = Math.round((a.y - cy - 18 - (a.carrying ? 7 : 0)) * z);
+    const alpha = clamp(a.sayFor / 0.25, 0, 1) * a.alpha;
+    key += `|${a.say}|${hx},${hy},${alpha}`;
+    todo.push(() => {
+      const lines = wrap(ctx, a.say, 100 * px, px);
+      const size = bubbleSize(ctx, lines, px);
+      ctx.globalAlpha = alpha;
+      bubble(
+        ctx,
+        lines,
+        clamp(hx - Math.round(size.w / 2), 2 * px, Math.max(2 * px, wide - size.w - 2 * px)),
+        Math.max(2 * px, hy - size.h - 3 * px),
+        px,
+        hx,
+      );
+      ctx.globalAlpha = 1;
+    });
+  }
+  return key;
+}
+
+/** Why the thing in hand cannot go where it is pointed: over the first of the pieces in hand that cannot go. */
+function whyNot({ ctx, px, z, cx, cy }: Words): { key: string; said: boolean } {
+  const why = S.run?.why ?? (S.run ? null : S.aim?.why);
+  const stuck = S.group?.at[S.group.why.findIndex((r) => r !== null)];
+  const where = S.run ? (S.run.legs.at(-1) ?? S.run.turns.at(-1) ?? S.aim) : (stuck ?? S.aim);
+  if (!why || !where || !(builds(S.tool) || S.group)) return { key: "", said: Boolean(why) && S.tool !== null };
+  const x = (where.x * TILE + 8 - cx) * z;
+  const y = (where.y * TILE - 4 - cy) * z;
+  todo.push(() => plate(ctx, why, x, y, px, "#f4a08c"));
+  return { key: `|${why}|${x},${y}`, said: S.tool !== null };
+}
+
+/** A nudge, unless the member is being told why something cannot go where they pointed (`quiet`). */
+function nudgeWords({ ctx, px, z, cx, cy, wide }: Words, quiet: boolean, clear: number): string {
+  const nudged = tileNudge();
+  if (!nudged || quiet) return "";
+  const { text } = nudged;
+  const hx = Math.round((nudged.x * TILE + 8 - cx) * z);
+  const hy = Math.round((nudged.y * TILE - 6 - cy) * z);
+  const bob = Math.round(Math.sin(S.t * 3)) * px;
+  todo.push(() => {
+    const lines = wrap(ctx, text, Math.min(130 * px, wide - 16 * px), px);
+    const size = bubbleSize(ctx, lines, px);
+    const top = hy - size.h - 4 * px + bob;
+    // Under the thing it points at, if there is no room over it; and clear of the interface even
+    // then, when the thing itself is under it.
+    bubble(
+      ctx,
+      lines,
+      clamp(hx - Math.round(size.w / 2), 2 * px, Math.max(2 * px, wide - size.w - 2 * px)),
+      top < clear + 2 * px ? Math.max(hy + 34 * z + bob, clear + 2 * px) : top,
+      px,
+      hx,
+    );
+  });
+  return `|${text}|${hx},${hy},${bob},${clear}`;
+}
+
+/** What floats up from a piece: a refund, a plot's name, a blueprint saved. */
+function floating({ ctx, px, z, cx, cy, wide }: Words): string {
+  let key = "";
+  for (const f of floaters) {
+    const at = Math.round((f.x - cx) * z);
+    const y = Math.round((f.y - cy) * z);
+    const alpha = clamp((f.ttl - f.life) / 0.4, 0, 1);
+    key += `|${f.text}|${f.col},${at},${y},${alpha}`;
+    todo.push(() => {
+      const lines = wrap(ctx, f.text, wide - 12 * px, px, true);
+      ctx.globalAlpha = alpha;
+      lines.forEach((line, i) => {
+        const half = Math.round(widthOf(ctx, line, px, true) / 2) + 2 * px;
+        write(ctx, line, clamp(at, half, Math.max(half, wide - half)), y + (i - lines.length) * 11 * px, {
+          px,
+          bold: true,
+          colour: f.col,
+          align: "center",
+          edge: INK,
+        });
+      });
+      ctx.globalAlpha = 1;
+    });
+  }
+  return key;
+}

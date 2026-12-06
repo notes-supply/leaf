@@ -3,7 +3,7 @@
  * stood over a short moment, with a puff of dust along its foot; and how much of each shows, its
  * trunk and the shade at its foot, as the yard has it (`redwoodAt`).
  */
-import { at, redwoodAt, standingTree } from "@sequoia-leaf/factory";
+import { at, redwoodAt, standingTree, type Yard } from "@sequoia-leaf/factory";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 
 import { TILE } from "./art/belts.ts";
@@ -38,10 +38,13 @@ export function fellAt(x: number, y: number, price: number): boolean {
   return true;
 }
 
-/** How much of a redwood shows now: all of it while it stands, less and less in the moment it is felled, then none. */
-export function treeShows(tree: number): number {
-  const w = S.world;
+/**
+ * How much of a redwood of a yard (the running yard, or a neighbour's held still) shows now: all of it
+ * while it stands, less and less in the moment it is felled in the running yard, then none.
+ */
+export function treeShows(tree: number, w: Yard = S.world): number {
   if (redwoodAt(w, w.land.trees[tree]?.[0] ?? -1)) return 1;
+  if (w !== S.world) return 0;
   const began = S.felling.get(tree);
   return began === undefined ? 0 : Math.max(0, 1 - (S.t - began) / FELLING.seconds);
 }
@@ -66,9 +69,9 @@ export function eachTrunk(
 }
 
 /** Lays the shade at the foot of each redwood that shows, on the floor of a picture of `wide` by `high` at (`cx`, `cy`). */
-export function drawShades(g: Pen, art: Art, cx: number, cy: number, wide: number, high: number): void {
+export function drawShades(g: Pen, art: Art, w: Yard, cx: number, cy: number, wide: number, high: number): void {
   for (const tr of art.trunks) {
-    const shows = treeShows(tr.tree);
+    const shows = treeShows(tr.tree, w);
     const x = tr.x + SHADE.x - cx;
     const y = tr.y + SHADE.y - cy;
     if (shows <= 0 || x < -art.shade.width || x > wide || y < -art.shade.height || y > high) continue;

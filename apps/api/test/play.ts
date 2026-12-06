@@ -756,10 +756,10 @@ const signingRoute = (path: "/sign-in" | "/sign-out") =>
       ),
     ),
   );
-/** Who a request is from: one of the four by their session (`as-<name>`), else Tester. */
+/** Who a request is from: one of the four, or of the crowd (`--crowd`), by their session (`as-<name>`), else Tester. */
 const asking = (request: HttpServerRequest.HttpServerRequest) => {
-  const said = /seq_session=as-([a-z]+)/.exec(request.headers.cookie ?? "")?.[1];
-  return mates.find((m) => m.name.toLowerCase() === said) ?? tester;
+  const said = /seq_session=as-([a-z0-9]+)/.exec(request.headers.cookie ?? "")?.[1];
+  return [...mates, ...crowd].find((m) => m.name.toLowerCase() === said) ?? tester;
 };
 /** Stages a moment in one of Tester's games, for the tours (the Works', in the game of whoever asks): `stage` does it, and says what it made. */
 const stagingRoute = (
@@ -882,7 +882,16 @@ const served = await leaf.serve(
     signingRoute("/sign-out"),
     stagingRoute("raid", stageTheRaid),
     stagingRoute("town", stageTheTown),
-    stagingRoute("works", (ops, who) => stageWorks(who.id, ops, others, plans, who.name)),
+    // The requester is never among the others whose yards are staged beside theirs: one standing each.
+    stagingRoute("works", (ops, who) =>
+      stageWorks(
+        who.id,
+        ops,
+        others.filter((o) => o.id !== who.id),
+        plans,
+        who.name,
+      ),
+    ),
     HttpRouter.add(
       "GET",
       "/test/play/works/site",

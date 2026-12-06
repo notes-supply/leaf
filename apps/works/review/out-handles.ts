@@ -13,6 +13,7 @@ import { walkTo } from "../src/figure/you.ts";
 import { layout } from "../src/layout.ts";
 import { fromCountry, toCountry } from "../src/origin.ts";
 import { S, toPage } from "../src/state.ts";
+import { stillsShown } from "../src/stills/drawn.ts";
 
 /** Where you are and how you go; null on a yard alone. */
 function where(): Record<string, unknown> | null {
@@ -119,6 +120,33 @@ export const outHandles = {
   put: (x: number, y: number): void => out()?.put({ x, y }),
   /** A place of the country (its pixels) as the page's. */
   page: (x: number, y: number) => fromCountry(x, y),
+  /** The plan's home sites within `r` tiles of where you stand, nearest first: each one's id and box, in tiles of the country. */
+  sitesNear: (r: number) => {
+    const o = out();
+    if (o === null) return [];
+    const c = toCountry(o.place.x, o.place.y);
+    const [tx, ty] = [Math.floor(c.x / 16), Math.floor(c.y / 16)];
+    return o.region.layout
+      .sitesIn(tx - r, ty - r, tx + r, ty + r)
+      .filter((p) => p.kind === "home")
+      .map((p) => ({ n: p.n, x: p.x, y: p.y, w: p.w, h: p.h, far: Math.hypot(p.x + p.w / 2 - tx, p.y + p.h / 2 - ty) }))
+      .toSorted((a, b) => a.far - b.far);
+  },
+  /** The neighbours' yards drawn as stills (`stills/`): each one's corner and depot door on the page, its size in tiles, and whether its land's art has come. */
+  stills: () =>
+    stillsShown().map((d) => {
+      const at = fromCountry(d.at.x, d.at.y);
+      const [dx, dy] = d.yard.land.depot;
+      return {
+        at,
+        door: { x: at.x + dx * 16 + 8, y: at.y + (dy + 2) * 16 + 3 },
+        w: d.yard.land.w,
+        h: d.yard.land.h,
+        trunks: d.art?.trunks.length ?? null,
+        under: d.art?.under.reduce((n, u) => n + u.length, 0) ?? null,
+        pieces: d.yard.kind.filter((k) => k !== NONE).length,
+      };
+    }),
 };
 
 declare global {

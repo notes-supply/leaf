@@ -24,7 +24,7 @@ export const cracker: KindPage = {
     const lit = at.working ? (lessMotion() ? 1 : 1 + (Math.floor(at.t * 6) % 2)) : 0;
     at.put(crackerOf(at.grade, at.d, lit), at.x - PAD, at.top - PAD - TALL, at.z, at.a);
     // Each thing it makes lets go a puff of the smog it adds.
-    if (at.real && at.working && isItem(at.making) && !lessMotion() && at.t > (at.mem.puffAt[at.i] ?? 0)) {
+    if (at.real && !at.still && at.working && isItem(at.making) && !lessMotion() && at.t > (at.mem.puffAt[at.i] ?? 0)) {
       const rate = makes(CRACKER, at.grade, RECIPE[at.making] ?? null);
       at.mem.puffAt[at.i] = at.t + 60 / Math.max(1, rate) / Math.max(0.1, at.pace);
       const [u, v] = stackTop(at.d);

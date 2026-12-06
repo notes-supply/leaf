@@ -62,6 +62,8 @@ export interface Drawn {
   a: number;
   real: boolean;
   ghost: number;
+  /** Drawn as a neighbour's yard held still (`stills/`): nothing of it moves, and it lets nothing go (no puff). */
+  still: boolean;
   powered: boolean;
   working: boolean;
   r: number;
