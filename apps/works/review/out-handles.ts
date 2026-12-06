@@ -15,6 +15,7 @@ import { walkTo } from "../src/figure/you.ts";
 import { layout } from "../src/layout.ts";
 import { fromCountry, toCountry } from "../src/origin.ts";
 import { S, toPage } from "../src/state.ts";
+import { stillsShown } from "../src/stills/drawn.ts";
 
 /** The view's scale, where you are and how you go; null on a yard alone. */
 function where(): Record<string, unknown> | null {
@@ -137,6 +138,21 @@ export const outHandles = {
       .toSorted((a, b) => a.far - b.far)[0];
     return n === undefined ? null : { x: n.x, y: n.y, ux: n.ux, uy: n.uy };
   },
+  /** The neighbours' yards drawn as stills (`stills/`): each one's corner and depot door on the page, its size in tiles, and whether its land's art has come. */
+  stills: () =>
+    stillsShown().map((d) => {
+      const at = fromCountry(d.at.x, d.at.y);
+      const [dx, dy] = d.yard.land.depot;
+      return {
+        at,
+        door: { x: at.x + dx * 16 + 8, y: at.y + (dy + 2) * 16 + 3 },
+        w: d.yard.land.w,
+        h: d.yard.land.h,
+        trunks: d.art?.trunks.length ?? null,
+        under: d.art?.under.reduce((n, u) => n + u.length, 0) ?? null,
+        pieces: d.yard.kind.filter((k) => k !== 0).length,
+      };
+    }),
 };
 
 declare global {

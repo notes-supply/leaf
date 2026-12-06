@@ -78,11 +78,11 @@ function stepNeighbours(view: Box, now: number): void {
   for (const s of stills.all()) {
     const m = making.get(s.yard) ?? { steps: landArt(s.yard.land), t: S.t, drawn: null };
     making.set(s.yard, m);
-    for (let r = m.drawn ? null : m.steps.next(); r && performance.now() < until; r = m.steps.next())
-      if (r.done) {
-        m.drawn = { yard: s.yard, at: { x: s.site.x * TILE, y: s.site.y * TILE }, t: m.t, art: r.value };
-        break;
-      }
+    // A step a tree, while the frame has time: a step taken is never lost, and the art is given once it is whole.
+    while (m.drawn === null && performance.now() < until) {
+      const r = m.steps.next();
+      if (r.done) m.drawn = { yard: s.yard, at: { x: s.site.x * TILE, y: s.site.y * TILE }, t: m.t, art: r.value };
+    }
     if (m.drawn) shown.push(m.drawn);
   }
   const was = stillsShown();
