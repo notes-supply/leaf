@@ -12,6 +12,7 @@ import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { trapLook } from "../art/trap.ts";
 import type { Light } from "../lamplight.ts";
 import { SHADE } from "./feel.ts";
+import { angleOf, type Face, sideOf } from "./trap-face.ts";
 import { type Put, shadeOf } from "./you.ts";
 
 /** Where a picture goes: its foot's place from the frame's corner, on the screen's grid, and how near it stands (the row of its feet). */
@@ -28,9 +29,9 @@ export function drawBody(put: Put, body: Body, at: At, way: Dir, pose: number, u
   if (frame) put(frame, at.x - FOOT_X, at.foot - lift - FOOT_Y, at.z, alpha);
 }
 
-/** A trap as it is drawn: the way it faces and the moment of its going. */
+/** A trap as it is drawn: the way it faces (of eight) and the moment of its going. */
 export interface Drawn {
-  readonly face: Dir;
+  readonly face: Face;
   readonly moment: number;
 }
 
@@ -55,11 +56,11 @@ export function drawTrap(put: Put, t: Drawn, at: At, alpha: number, driver: Body
   const look = trapLook();
   const layers = look.frames[t.face]?.[t.moment];
   if (layers === undefined) return;
-  const shade = trapShade(t.face === 1 || t.face === 2);
+  const shade = trapShade(t.face !== 0 && t.face !== 3);
   put(shade, at.x - (shade.width >> 1), at.foot - 3, at.z - 3, alpha);
   put(layers.under.c, at.x - layers.under.ax, at.foot - layers.under.ay, at.z - 2, alpha);
   const seat = look.seats[t.face]?.[0];
-  const frame = driver === null || seat === undefined ? undefined : posed(driver, t.face, POSE.sit);
+  const frame = driver === null || seat === undefined ? undefined : posed(driver, sideOf(t.face), POSE.sit);
   if (frame && seat) put(frame, at.x + seat[0] - FOOT_X, at.foot - seat[1] - FOOT_Y, at.z, alpha);
   put(layers.over.c, at.x - layers.over.ax, at.foot - layers.over.ay, at.z + 2, alpha);
 }
@@ -67,18 +68,11 @@ export function drawTrap(put: Put, t: Drawn, at: At, alpha: number, driver: Body
 /** How far a trap's lantern lights, and how strongly; and the light it throws ahead of it, the way it faces. */
 const LANTERN = { reach: 22, power: 0.9 } as const;
 const THROWN = { ahead: 10, reach: 42, power: 0.75 } as const;
-/** A pixel along each way a trap faces (down, left, right, up). */
-const AHEAD: readonly (readonly [number, number])[] = [
-  [0, 1],
-  [-1, 0],
-  [1, 0],
-  [0, -1],
-];
 
 /** The lights of a trap whose spot is at `x`, `y`, as bright as it shows (`alpha`): its lantern, and the light thrown ahead. */
 export function trapLights(t: Drawn, x: number, y: number, alpha: number): Light[] {
   const lamp = trapLook().lamp[t.face] ?? [0, 0];
-  const [dx, dy] = AHEAD[t.face] ?? [0, 1];
+  const [dx, dy] = [Math.cos(angleOf(t.face)), Math.sin(angleOf(t.face))];
   return [
     { x: x + lamp[0], y: y - lamp[1], r: LANTERN.reach, power: LANTERN.power * alpha, reach: false },
     {

@@ -54,6 +54,15 @@ export const furthestNear = (cw: number, ch: number, win: { readonly w: number; 
   Math.max(1, Math.ceil(cw / Math.floor(win.w / 2)), Math.ceil(ch / Math.floor(win.h / 2)));
 
 /**
+ * The scale the trap is driven at, in screen pixels to an art pixel: far enough out that the road ahead
+ * is in sight. It should be a tile about five screen pixels, so the fastest road crosses the screen in
+ * five or six seconds; the page's steps go no further out than the floor's window holds
+ * (`furthestNear`), so for now it is that.
+ */
+export const drivingStep = (cw: number, ch: number, win: { readonly w: number; readonly h: number }): number =>
+  furthestNear(cw, ch, win);
+
+/**
  * A step of zoom in the country (a yard on its site): a near step whose view the floor's window cannot
  * hold with room to paint ahead (under `nearest`, `furthestNear`) is not stood at. Zoomed out past
  * `nearest` (from `last`, the step stood at before), the view goes on to the first step of the plan,

@@ -10,7 +10,7 @@
 
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
-import { Follow } from "./figure/follow.ts";
+import { Follow, onGrid } from "./figure/follow.ts";
 import { seenOf, you, youAt } from "./figure/you.ts";
 import { windowSize } from "./floor.ts";
 import type { Box } from "./ground-source.ts";
@@ -18,7 +18,7 @@ import { stage } from "./picture.ts";
 import { resolution } from "./resolution.ts";
 import { corner, sizeBuffers } from "./scene.ts";
 import { eyeX, eyeY, S, toPage } from "./state.ts";
-import { countryStep, farSteps, furthestNear, markSize, natural, tilePx, zoomFor } from "./zoom.ts";
+import { countryStep, drivingStep, farSteps, furthestNear, markSize, natural, tilePx, zoomFor } from "./zoom.ts";
 
 /** The view going with the member's figure. */
 const follow = new Follow();
@@ -285,17 +285,41 @@ export function track(dt: number): void {
   Object.assign(edges, { at: r, w: S.view.w, h: S.view.h, z: S.view.z });
   const k = S.view.dpr / S.view.z;
   const clear = { w: S.view.w - (inset.left + inset.right) * k, h: S.view.h - (inset.top + inset.bottom) * k };
-  const c = seenOf(dt, { w: clear.w / 2, h: clear.h / 2 });
+  const c = seenOf({ w: clear.w / 2, h: clear.h / 2 });
   if (!c) return;
+  driveZoom(dt, c.driving);
   const mid = follow.track(c.x, c.y, dt, c.moving, clear);
   if (S.view.z < 1) follow.letGo();
   if (!mid) return;
-  const origin = follow.origin(c.x, c.y, mid, r, resolution.grid(S.view.z), c.steered);
+  const grid = resolution.grid(S.view.z);
+  // The new model is drawn through one rounding (`onGrid`); a yard alone on today's walk as it always was.
+  const origin = c.fresh
+    ? { x: onGrid(c.drawn.x, mid.x - r.x, grid), y: onGrid(c.drawn.y, mid.y - r.y, grid) }
+    : follow.origin(c.x, c.y, mid, r, grid, c.steered);
   S.cam.x = origin.x;
   S.cam.y = origin.y;
   goal = null;
   bound();
 }
+
+/** While you drive, the view steps out to the scale for driving (`drivingStep`) and back to the step it was at once you are down: a step at a time, about the trap. */
+const driving: { from: number | null; wait: number } = { from: null, wait: 0 };
+function driveZoom(dt: number, on: boolean): void {
+  driving.wait -= dt;
+  if (on && driving.from === null) driving.from = steps;
+  if (driving.wait > 0 || driving.from === null) return;
+  const dpr = window.devicePixelRatio || 1;
+  const [cw, ch] = [Math.round(window.innerWidth * dpr), Math.round(window.innerHeight * dpr)];
+  const want = on ? drivingStep(cw, ch, windowSize(stage.on?.p.most ?? 2048)) - natural(cw, ch) : driving.from;
+  if (steps === want || S.view.z < 1) {
+    if (!on) driving.from = null;
+    return;
+  }
+  driving.wait = DRIVE_ZOOM_EVERY;
+  zoom(Math.sign(want - steps), window.innerWidth / 2, window.innerHeight / 2);
+}
+/** Seconds between the steps of the view's zoom as you get up and down. */
+const DRIVE_ZOOM_EVERY = 0.06;
 
 /**
  * The view takes hold of the member's figure again from where it is: walking by the keys does, and

@@ -42,7 +42,7 @@ export interface Seen {
   /** The scene's clock at the end of the frame, and the frame's length, in seconds. */
   readonly t: number;
   readonly dt: number;
-  /** The mover's place (the country's pixels), and where it is drawn and a fixed point of the ground is drawn (screen pixels). */
+  /** Where the mover is drawn (the country's pixels, before rounding), and where it and a fixed point of the ground land on the screen (screen pixels). */
   readonly x: number;
   readonly y: number;
   readonly sx: number;
@@ -62,8 +62,8 @@ export interface Seen {
 export interface Rig {
   /** You are put at a place of the country, on foot, the trap gone; then up in the trap, if asked, standing there heading `head` (radians from east). */
   start(at: Pt, trap: boolean, head: number): void;
-  /** The keys held change at `at` (the scene's seconds), which falls within the frame about to be stepped. */
-  steer(dx: number, dy: number, at: number): void;
+  /** The keys held change `ago` seconds before the end of the frame about to be stepped. */
+  steer(dx: number, dy: number, ago: number): void;
   tap(to: Pt): void;
   call(): void;
   along(stops: readonly Pt[]): void;
@@ -116,7 +116,7 @@ export function play(rig: Rig, scene: Scene, frames: readonly number[]): Seen[] 
   for (const dt of frames) {
     // What happened before this frame ends is told to the rig before it is stepped, with its moment.
     for (let a = acts[next]; a !== undefined && a.at <= t + dt + 1e-9; a = acts[++next]) {
-      if (a.steer) rig.steer(a.steer[0], a.steer[1], a.at);
+      if (a.steer) rig.steer(a.steer[0], a.steer[1], t + dt - a.at);
       if (a.tap) rig.tap(a.tap);
       if (a.call) rig.call();
       if (a.along) rig.along(a.along);

@@ -1,87 +1,295 @@
 /**
- * The trap where driving goes wrong: a tap toward ground it cannot reach, getting down while a
- * direction is held, and leaving a road. Over plain solids drawn here, and the test country
- * (`test/country.ts`) for getting down.
+ * The pony trap by the new model (`trap.ts`, `reins.ts`), over plain solids and roads laid here: a
+ * steady pace on a road; a key held down a winding road for a minute never leaving it; a fork taken by
+ * the key held, and a road left when asked across it; the same distance at every frame rate; turns that
+ * cost no speed, and a turn back on the spot; a touch on a trunk that never stops it; and a way driven
+ * by itself that is planned again when something stops it, then given up, said.
  */
 import { describe, expect, test } from "bun:test";
 
-import { type Solid, unsound } from "@sequoia-leaf/factory";
-import { IN_THE_WAY, paceAfter } from "@sequoia-leaf/land";
+import { blocked, type Place, type Solid, unsound } from "@sequoia-leaf/factory";
+import { IN_THE_WAY } from "@sequoia-leaf/land";
 
-import { testCountry } from "../../test/country.ts";
-import { fromCountry } from "../origin.ts";
-import { Abroad } from "./abroad.ts";
-import { COUNTRY_MOST } from "./route.ts";
-import { CountrySolid } from "./solid.ts";
-import { Trap, TRAP_KIND } from "./trap.ts";
+import { DRIVE } from "./feel.ts";
+import { HALVES, type Line, linesOf } from "./lines.ts";
+import { STUCK, Trap } from "./trap.ts";
 
-/** Nothing solid anywhere. */
 const OPEN: Solid = { version: () => 0, at: () => null };
-/** A wall a tile thick across all the land, from x = 64 to 80. */
-const WALL: Solid = { version: () => 0, at: (x) => (x >= 64 && x < 80 ? IN_THE_WAY : null) };
+const NOWHERE = (): boolean => false;
+const NO_LINES = linesOf([]);
+/** A trunk's foot, 4 by 3 pixels, at x = 398 to 402, y = 97 to 100. */
+const POST: Solid = { version: () => 0, at: (x, y) => (x >= 398 && x < 402 && y >= 97 && y < 100 ? IN_THE_WAY : null) };
 
-/** Steps a frame at a time at 60 a second until `done` or `most` seconds; gives back the seconds taken. */
-function run(step: (dt: number) => void, done: () => boolean, most: number): number {
-  let t = 0;
-  for (; t < most && !done(); t += 1 / 60) step(1 / 60);
-  return t;
+const road = (points: Place[], kind: Line["kind"] = "road"): Line => ({ kind, points, half: HALVES[kind] });
+
+/** A road from the west eastward that wanders 30 degrees either side of east, a bend every 20 tiles, for `long` pixels. */
+function winding(long: number): Line {
+  const points: Place[] = [{ x: 0, y: 0 }];
+  for (let k = 1, at = { x: 0, y: 0 }; at.x < long; k++) {
+    const a = (Math.PI / 6) * Math.sin(k * 0.9) * (k % 3 === 0 ? 1 : 0.6);
+    at = { x: at.x + Math.cos(a) * 320, y: at.y + Math.sin(a) * 320 };
+    points.push(at);
+  }
+  return road(points);
 }
 
-describe("the trap, where driving goes wrong", () => {
-  test("a tap toward ground it cannot reach never freezes the page: it drives as near as it can, looks again a frame later, and gives up", () => {
-    const t = new Trap(8, 8, 0, () => {});
-    expect(t.driveAlong(WALL, [{ x: 160, y: 8 }], COUNTRY_MOST)).toBe(true);
-    let longest = 0;
-    run(
-      (dt) => {
-        const began = performance.now();
-        t.step(dt, WALL, () => true);
-        longest = Math.max(longest, performance.now() - began);
-        expect(unsound(WALL, t.x, t.y)).toBeNull();
+/** How far a place is from a line's nearest stretch. */
+const fromLine = (line: Line, p: Place): number =>
+  linesOf([line]).near(p.x, p.y, Number.POSITIVE_INFINITY)[0]?.far ?? Infinity;
+
+/** Frames' lengths for so many seconds: steady at a rate, or jittering between 8 and 33 ms from a seed. */
+function frames(rate: number | "jitter", seconds: number): number[] {
+  const out: number[] = [];
+  let s = 5;
+  for (let t = 0; t < seconds - 1e-9;) {
+    s = (s * 16807) % 2147483647;
+    const dt = rate === "jitter" ? (8 + ((s % 1000) / 1000) * 25) / 1000 : 1 / rate;
+    out.push(dt);
+    t += dt;
+  }
+  return out;
+}
+
+/** Steps a trap over frames, holding keys from moments (`keys`: seconds and the way), told with the moment they changed; `each` sees it after every frame. */
+function drive(
+  t: Trap,
+  solid: Solid,
+  keys: readonly [number, number, number][],
+  dts: readonly number[],
+  each: (t: Trap, at: number) => void = () => {},
+  paved: (x: number, y: number) => boolean = NOWHERE,
+): void {
+  let [at, next] = [0, 0];
+  for (const dt of dts) {
+    for (let k = keys[next]; k !== undefined && k[0] < at + dt; k = keys[++next]) t.steer(k[1], k[2], at + dt - k[0]);
+    t.step(dt, solid, paved);
+    at += dt;
+    each(t, at);
+  }
+}
+
+describe("the trap's pace and the road's help", () => {
+  test("its pace is steady: within 2% while one key is held on a road, after it has settled", () => {
+    const line = road([
+      { x: -100, y: 0 },
+      { x: 20_000, y: 0 },
+    ]);
+    const t = new Trap(0, 0, 0, linesOf([line]));
+    const speeds: number[] = [];
+    drive(t, OPEN, [[0, 1, 0]], frames(60, 6), (tr, at) => {
+      if (at > 2) speeds.push(tr.speed);
+    });
+    expect(Math.min(...speeds)).toBeGreaterThan(DRIVE.road * 0.98);
+    expect(Math.max(...speeds)).toBeLessThan(DRIVE.road * 1.02);
+  });
+
+  test("one key held down a winding road for 60 seconds never leaves it", () => {
+    const line = winding(60 * DRIVE.road + 2000);
+    const t = new Trap(0, 0, 0, linesOf([line]));
+    let worst = 0;
+    drive(t, OPEN, [[0, 1, 0]], frames(60, 60), (tr) => {
+      worst = Math.max(worst, fromLine(line, tr));
+    });
+    expect(worst).toBeLessThan(line.half);
+    expect(t.x).toBeGreaterThan(60 * DRIVE.road * 0.85);
+  });
+
+  test("at a fork the key held picks the branch nearer it, and the road straight on otherwise", () => {
+    const main = road([
+      { x: -200, y: 0 },
+      { x: 3000, y: 0 },
+    ]);
+    const branch = road(
+      [
+        { x: 400, y: 0 },
+        { x: 400 + 2000 * Math.cos(0.75), y: 2000 * Math.sin(0.75) },
+      ],
+      "lane",
+    );
+    const lines = linesOf([main, branch]);
+    for (const [key, on] of [
+      [[1, 1], branch],
+      [[1, 0], main],
+    ] as const) {
+      const t = new Trap(0, 0, 0, lines);
+      // Along the road, and the key for the way on held as the fork comes.
+      drive(
+        t,
+        OPEN,
+        [
+          [0, 1, 0],
+          [0.4, key[0], key[1]],
+        ],
+        frames(60, 2.5),
+      );
+      expect(fromLine(on, t)).toBeLessThan(on.half);
+      expect(t.x).toBeGreaterThan(700);
+    }
+  });
+
+  test("asked clearly across the road, it leaves it", () => {
+    const line = road([
+      { x: -200, y: 0 },
+      { x: 5000, y: 0 },
+    ]);
+    const t = new Trap(0, 0, 0, linesOf([line]));
+    drive(
+      t,
+      OPEN,
+      [
+        [0, 1, 0],
+        [1.5, 0, 1],
+      ],
+      frames(60, 3),
+    );
+    expect(t.y).toBeGreaterThan(200);
+  });
+
+  test("its pace eases from the road's to the open ground's over about a second when it leaves the road, after a breath", () => {
+    const line = road([
+      { x: -200, y: 0 },
+      { x: 2000, y: 0 },
+    ]);
+    const t = new Trap(0, 0, 0, linesOf([line]));
+    const after: [number, number][] = [];
+    drive(t, OPEN, [[0, 1, 0]], frames(60, 5), (tr, at) => {
+      if (tr.x > 2000 + line.half + DRIVE.beside) after.push([at, tr.speed]);
+    });
+    const left = after[0]?.[0] ?? 0;
+    const at = (s: number): number => after.find(([a]) => a >= left + s)?.[1] ?? 0;
+    expect(at(DRIVE.breath * 0.8)).toBeGreaterThan(DRIVE.road * 0.97);
+    expect(at(DRIVE.breath + 1.2)).toBeLessThan(DRIVE.off * 1.1);
+    // Never a jolt: it sheds pace by no more than a road's pace in a second, frame to frame.
+    const drops = after.slice(1).map(([, v], k) => (after[k]?.[1] ?? v) - v);
+    expect(Math.max(...drops)).toBeLessThan((DRIVE.road / 60) * 1.2);
+  });
+});
+
+describe("the trap's steering", () => {
+  test("the same keys held for the same time take it the same distance at 30, 60 and 144 frames a second and on jittering frames", () => {
+    const ends: Place[] = [];
+    for (const dts of [frames(30, 4), frames(60, 4), frames(144, 4), frames("jitter", 4)]) {
+      const t = new Trap(0, 0, 0, NO_LINES);
+      drive(
+        t,
+        OPEN,
+        [
+          [0.11, 1, 0],
+          [1.31, 1, 1],
+          [2.21, 0, 0],
+        ],
+        dts,
+      );
+      ends.push({ x: t.x, y: t.y });
+    }
+    const spread = (f: (p: Place) => number): number => Math.max(...ends.map(f)) - Math.min(...ends.map(f));
+    expect(
+      Math.max(
+        spread((p) => p.x),
+        spread((p) => p.y),
+      ),
+    ).toBeLessThan(0.5);
+  });
+
+  test("a turn of less than a right angle costs it no speed", () => {
+    const t = new Trap(0, 0, 0, NO_LINES);
+    const speeds: number[] = [];
+    drive(
+      t,
+      OPEN,
+      [
+        [0, 1, 0],
+        [2, 1, 1],
+      ],
+      frames(60, 3),
+      (tr, at) => {
+        if (at > 1.9) speeds.push(tr.speed);
       },
-      () => false,
-      5,
     );
-    expect(t.bound).toBeNull();
+    expect(Math.min(...speeds)).toBeGreaterThan(DRIVE.off * 0.98);
+  });
+
+  test("asked back the way it came, it slows, turns where it stands and sets off, in a second", () => {
+    const t = new Trap(0, 0, 0, NO_LINES);
+    let back = Infinity;
+    drive(
+      t,
+      OPEN,
+      [
+        [0, 1, 0],
+        [2, -1, 0],
+      ],
+      frames(60, 4),
+      (tr, at) => {
+        if (at > 2 && back === Infinity && Math.cos(tr.head) < -0.95 && tr.speed > DRIVE.off / 2) back = at - 2;
+      },
+    );
+    expect(back).toBeLessThan(1);
+  });
+
+  test("let go, it draws up and stands on a whole pixel", () => {
+    const t = new Trap(0.4, 0.7, 0.3, NO_LINES);
+    drive(
+      t,
+      OPEN,
+      [
+        [0, 1, 1],
+        [1.5, 0, 0],
+      ],
+      frames(144, 3.5),
+    );
     expect(t.speed).toBe(0);
-    expect(t.x).toBeGreaterThan(48);
-    expect(t.x).toBeLessThan(64);
-    expect(longest).toBeLessThan(100);
+    expect([Number.isInteger(t.x), Number.isInteger(t.y), t.drawX, t.drawY]).toEqual([true, true, t.x, t.y]);
   });
 
-  test("leaving a road straight ahead, it coasts down to the ground's pace by the vehicles rule, never by its brake", () => {
-    const t = new Trap(0, 0, 0, () => {});
-    t.steer(1, 0);
-    run(
-      (dt) => t.step(dt, OPEN, () => true),
-      () => t.speed >= TRAP_KIND.road,
-      5,
-    );
-    expect(t.speed).toBe(TRAP_KIND.road);
-    t.step(0.1, OPEN, () => false);
-    expect(t.speed).toBeCloseTo(paceAfter(TRAP_KIND, TRAP_KIND.road, TRAP_KIND.off, 0.1), 3);
+  test("met head on a pixel and a half off its middle, a trunk never stops it: it rounds it and goes on", () => {
+    const t = new Trap(300, 100, 0, NO_LINES);
+    let stood = 0;
+    drive(t, POST, [[0, 1, 0]], frames(60, 3), (tr, at) => {
+      if (at > 0.3 && tr.speed < DRIVE.off / 10) stood += 1 / 60;
+      expect(unsound(POST, tr.x, tr.y)).toBeNull();
+    });
+    expect(t.x).toBeGreaterThan(450);
+    expect(stood).toBeLessThan(0.25);
+  });
+});
+
+/** A wall from x = 200 to 216, with a gap from y = 300 to 360 when `gap`. */
+const wall = (gap: boolean): Solid => ({
+  version: () => 0,
+  at: (x, y) => (x >= 200 && x < 216 && !(gap && y >= 300 && y < 360) ? IN_THE_WAY : null),
+});
+
+describe("the trap driven by itself", () => {
+  test("driven to a place it reaches by a way planned for a trap, and stands there", () => {
+    const t = new Trap(40, 100, 0, NO_LINES);
+    expect(t.driveAlong(wall(true), [{ x: 400, y: 100 }], 20_000)?.whole).toBe("whole");
+    drive(t, wall(true), [], frames(60, 8), (tr) => expect(blocked(wall(true), tr.x, tr.y, tr.x, tr.y)).toBeNull());
+    expect(Math.hypot(t.x - 400, t.y - 100)).toBeLessThan(1);
+    expect(t.bound).toBeNull();
   });
 
-  test("called again while a direction is held, it draws up and you get down", () => {
-    const region = testCountry();
-    const solid = new CountrySolid(region);
-    const start = fromCountry(32_744 * 16 + 8, 33_052 * 16 + 8);
-    const me = new Abroad(region, solid, start);
-    me.figure.way = 2;
-    me.call();
-    run(
-      (dt) => me.step(dt),
-      () => me.phase === "riding",
-      2,
+  test("stopped on its way by what it did not know of, it plans again from where it is with that counted solid", () => {
+    const t = new Trap(40, 100, 0, NO_LINES);
+    t.driveAlong(OPEN, [{ x: 400, y: 100 }], 20_000);
+    drive(t, wall(true), [], frames(60, 14));
+    expect(Math.hypot(t.x - 400, t.y - 100)).toBeLessThan(2);
+  });
+
+  test("stopped three times over, it stops and says so", () => {
+    const said: string[] = [];
+    const t = new Trap(
+      40,
+      100,
+      0,
+      NO_LINES,
+      () => {},
+      (text) => void said.push(text),
     );
-    const held = (dt: number): void => {
-      me.steer(1, 0);
-      me.step(dt);
-    };
-    run(held, () => false, 0.5);
-    expect(me.call()).toBe(true);
-    const took = run(held, () => me.phase !== "riding", 3);
-    expect(me.phase).not.toBe("riding");
-    expect(took).toBeLessThan(1.5);
+    t.driveAlong(OPEN, [{ x: 400, y: 100 }], 20_000);
+    drive(t, wall(false), [], frames(60, 20));
+    expect(said).toEqual([STUCK]);
+    expect(t.bound).toBeNull();
+    expect(t.x).toBeLessThan(200);
   });
 });

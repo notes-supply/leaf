@@ -60,9 +60,13 @@ class Search {
   readonly #x0: number;
   readonly #y0: number;
 
-  /** A search from the square at `sx`, `sy`. */
-  constructor(solid: Solid, sx: number, sy: number) {
+  /** How much room a mover's feet ask for (`unsound`'s `foot`). */
+  readonly #foot: number;
+
+  /** A search from the square at `sx`, `sy`, for feet asking `foot` room. */
+  constructor(solid: Solid, sx: number, sy: number, foot: number) {
     this.#solid = solid;
+    this.#foot = foot;
     this.#x0 = sx - HALF;
     this.#y0 = sy - HALF;
   }
@@ -81,7 +85,7 @@ class Search {
   /** Whether a figure's feet fit half way between two squares next to each other. */
   between(ax: number, ay: number, bx: number, by: number): boolean {
     const [a, b] = [standOn(ax, ay), standOn(bx, by)];
-    return unsound(this.#solid, (a.x + b.x) / 2, (a.y + b.y) / 2) === null;
+    return unsound(this.#solid, (a.x + b.x) / 2, (a.y + b.y) / 2, this.#foot) === null;
   }
 
   /** Whether a figure's feet fit on a square. */
@@ -90,7 +94,7 @@ class Search {
     let is = this.#open.get(key);
     if (is === undefined) {
       const at = standOn(cx, cy);
-      is = unsound(this.#solid, at.x, at.y) === null;
+      is = unsound(this.#solid, at.x, at.y, this.#foot) === null;
       this.#open.set(key, is);
     }
     return is;
@@ -163,7 +167,7 @@ function spread(q: Search, cur: number, tx: number, ty: number): void {
 }
 
 /** A way of points pulled taut: from each point on to the furthest of the next few it walks to in a straight line. */
-function taut(solid: Solid, points: readonly Place[]): Place[] {
+function taut(solid: Solid, points: readonly Place[], room: number): Place[] {
   const out: Place[] = [];
   let at = 0;
   while (at < points.length - 1) {
@@ -171,7 +175,7 @@ function taut(solid: Solid, points: readonly Place[]): Place[] {
     let next = at + 1;
     for (let j = Math.min(points.length - 1, at + TAUT_MOST); j > at + 1; j--) {
       const b = points[j];
-      if (a !== undefined && b !== undefined && blocked(solid, a.x, a.y, b.x, b.y, ROOM) === null) {
+      if (a !== undefined && b !== undefined && blocked(solid, a.x, a.y, b.x, b.y, room) === null) {
         next = j;
         break;
       }
@@ -192,16 +196,18 @@ export interface Way {
 /**
  * The way from one place to another round whatever is solid. The way ends at the place itself, or at
  * the clear ground nearest it where the place is solid; where that cannot be reached within `most`
- * squares, as near to it as the search came (`whole` false). No points: there is nowhere to go.
+ * squares, as near to it as the search came (`whole` false). No points: there is nowhere to go. `foot`
+ * is the room the mover's feet ask for: a figure's own, or a trap's more.
  */
-export function findWay(solid: Solid, from: Place, to: Place, most = WAY_MOST): Way {
+export function findWay(solid: Solid, from: Place, to: Place, most = WAY_MOST, foot = FOOT): Way {
   const goal = freed(solid, to.x, to.y);
+  const room = foot === FOOT ? ROOM : foot + 0.5;
   // The straight way, where it is clear, needs no search.
-  if (blocked(solid, from.x, from.y, goal.x, goal.y, ROOM) === null) return { points: [goal], whole: true };
+  if (blocked(solid, from.x, from.y, goal.x, goal.y, room) === null) return { points: [goal], whole: true };
   const start = freed(solid, from.x, from.y);
   const [sx, sy] = [Math.floor(start.x / SQUARE), Math.floor(start.y / SQUARE)];
   const [tx, ty] = [Math.floor(goal.x / SQUARE), Math.floor(goal.y / SQUARE)];
-  const q = new Search(solid, sx, sy);
+  const q = new Search(solid, sx, sy, foot);
   const [first, target] = [q.key(sx, sy), q.key(tx, ty)];
   q.cost.set(first, 0);
   q.push(apart(sx, sy, tx, ty), first);
@@ -231,5 +237,5 @@ export function findWay(solid: Solid, from: Place, to: Place, most = WAY_MOST): 
   squares.reverse();
   squares[0] = { x: from.x, y: from.y };
   if (found) squares.push(goal);
-  return { points: taut(solid, squares), whole: found };
+  return { points: taut(solid, squares, room), whole: found };
 }

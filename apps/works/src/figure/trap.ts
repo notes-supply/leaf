@@ -1,331 +1,378 @@
 /**
- * The pony trap as it is driven: where it is, the way it heads, how fast it goes. It is steered
- * freely by its driver, by the keys or along a way found for a tap, never on rails, over the same
- * ground and by the same rule as a figure walks (`footing.ts`): it never takes a stretch that rule
- * would not let stand from where it was last told, so it never passes into what is solid.
+ * The pony trap as it is driven, by the page's model of moving (`ticks.ts`: fixed steps, drawn between
+ * the last two). Its numbers are `DRIVE` (`feel.ts`).
  *
- * Its pace is the land's vehicles rule for the town's trap (`VEHICLE_KINDS` in `packages/land`):
- * it gathers speed toward its pace on the ground under it (a road or a lane, 832 pixels a second;
- * anywhere else 256), coasts down to that off the road, and draws up by its brake when its driver
- * wants less (`paceAfter`). A pony and not a car: it turns along an arc, tighter the slower it goes
- * (a pony leans only so far: `TURN.grip`), and slows into a sharp turn, so a corner is taken at a
- * trot and the way it came is turned round by a loop, never on the spot. With nothing asked of it,
- * it draws up by its brake and stands.
+ * - **Its pace is steady**: the ground's (`reins.ts`: a road's while on or beside one and for a breath
+ *   after, a lane's in a lane, the open ground's elsewhere), each change eased over about a second.
+ *   Nothing asked of it, it draws up in `DRIVE.stop` seconds and stands on a whole pixel.
+ * - **Steered freely, helped along a road** (`reins.ts`): it heads where the keys say, or where a way
+ *   it is driven by itself goes; on a road and asked roughly along it, it is kept on the road's line.
+ * - **It turns as a pony does**: at one rate whatever its pace, and a turn of less than a right angle
+ *   costs it no speed. Asked to go back the way it came, it slows, turns where it stands, and sets off.
+ * - **A touch never stops it dead**: against something it slides along it, and rounds the corner of a
+ *   small thing met head on. It goes by the walking rule (`footing.ts`), so it never passes into what
+ *   is solid.
+ * - **It faces eight ways** (`Face`), the way it heads, kept through a little wandering.
+ *
+ * Going somewhere by itself (`driveAlong`), it follows a way planned for a trap (`trap-way.ts`); one
+ * that gets it no nearer its end for two seconds is planned again from where it is, with what stopped
+ * it counted solid, three times at most; then it stops and says so.
  */
-import { blocked, kept, type Place, type Solid, SQUARE } from "@sequoia-leaf/factory";
-import type { Dir } from "@sequoia-leaf/kit/skin.ts";
-import { headOf, HEADS, paceAfter, ROLL_FROM, TOWN_KIND, type VehicleKind, vehicleKind } from "@sequoia-leaf/land";
+import { blocked, type Place, type Solid, unsound } from "@sequoia-leaf/factory";
 
 import { ROLL, TURNS_A_SECOND } from "../art/trap.ts";
-import { findWay } from "./way.ts";
+import type { Course } from "./course.ts";
+import { DRIVE } from "./feel.ts";
+import type { Lines } from "./lines.ts";
+import { Reins } from "./reins.ts";
+import { Steering, STEP, Ticks } from "./ticks.ts";
+import { type Face, faceOf } from "./trap-face.ts";
+import { type Planned, planTrapWay, Stuck } from "./trap-way.ts";
 
-/** The town's trap, as the land's table has it. */
-export const TRAP_KIND: VehicleKind = vehicleKind(TOWN_KIND) ?? {
-  id: "trap",
-  name: "pony trap",
-  price: 0,
-  seats: 2,
-  road: 832,
-  off: 256,
-  gain: 1024,
-  brake: 1760,
-  coast: 544,
-  look: "trap",
-  sound: "hooves",
-};
+export { type Face, faceOf } from "./trap-face.ts";
 
-/** How a pony turns. */
-export const TURN = {
-  /** The fastest it turns, at a walk, in radians a second: a right angle in about a fifth of a second. */
-  most: 7,
-  /** How hard it leans into a turn, in pixels a second each second: at full pace on a road it turns at 3.1 radians a second, an arc of 17 tiles across. */
-  grip: 2600,
-  /** How far off the way asked for it may head and keep its pace, in radians; further, it slows to the share of its pace the turn leaves it. */
-  keeps: 0.45,
-  /** The least share of its pace it slows to for a turn, so it never stops to turn. */
-  least: 0.3,
-} as const;
+/** How stiff its pace's settling is: a critically damped spring settled to within 5% in `DRIVE.settle` (or `DRIVE.stop`) seconds. */
+const SETTLE = 4.74 / DRIVE.settle;
+const STOPS = 4.74 / DRIVE.stop;
+/** Under this speed, in pixels a second, it is all but standing: it creeps onto the pixel it stops on, or turns where it stands. */
+const CREEP = 20;
+/** A place's whole pixel ahead the way it heads (`d`, a share of a pixel): ahead where it heads that way, else the nearest. */
+const snap = (v: number, d: number): number => (d > 0.3 ? Math.ceil(v) : d < -0.3 ? Math.floor(v) : Math.round(v));
+/** Pixels from the end of a way it is driven by itself within which it goes straight onto the end. */
+const ARRIVE = 6;
+/** Pixels aside it looks to round a small thing met head on. */
+const ROUND = 8;
+/** Seconds of getting no nearer the end of its way before it plans again, and how many times. */
+const STUCK_AFTER = 2;
+const STUCK_MOST = 3;
+/** The most squares a search looks at when it plans again. */
+const STUCK_SEARCH = 4000;
 
-/** How often where it is, is told while it goes, in seconds; and how many frames of getting nowhere before a way is looked for again, and given up. */
-const TELL_EVERY = 0.05;
-const LOST_AGAIN = 2;
-const LOST_MOST = 12;
-/** A speed under this, in pixels a second, is standing. */
-const STANDS = 2;
-
-/** What is asked of a trap in a frame: the way to head, how far the point it heads for is, and how far is left to go. */
-interface Asked {
-  readonly angle: number;
-  readonly near: number;
-  readonly left: number;
-}
-
-/** The way a trap is driven by itself: the points of the stretch it is on, where that leads, and the stops after it. */
-interface Route {
-  readonly points: Place[];
-  readonly to: Place;
-  readonly whole: boolean;
-  readonly beyond: readonly Place[];
-}
-
-/** By heading (eight, clockwise from east); nothing for one between two. */
-const STRAIGHT: Readonly<Record<number, Dir>> = { 0: 2, 2: 0, 4: 1, 6: 3 };
-
-/** The way a trap is drawn for a heading: its own for the four straight ones; between two, whichever it was drawn as, else from its side, so a wandering road does not turn it back and forth (Outworks' `faceFor`). */
-export function faceFor(head: number, was: Dir): Dir {
-  const straight = STRAIGHT[head];
-  if (straight !== undefined) return straight;
-  const [a = was, b = was] = [STRAIGHT[(head + 1) % HEADS], STRAIGHT[(head + HEADS - 1) % HEADS]];
-  if (was === a || was === b) return was;
-  return a === 1 || a === 2 ? a : b;
-}
-
-/** An angle brought to between minus a half turn and a half turn. */
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
-const lengthOf = (from: Place, points: readonly Place[]): number => {
-  let [far, at] = [0, from];
-  for (const p of points) [far, at] = [far + Math.hypot(p.x - at.x, p.y - at.y), p];
-  return far;
-};
+/** A way it is driven by itself: the line, where it ends, the stops it was sent along, and how it is getting on. */
+interface Route {
+  readonly course: Course;
+  /** What it plans by, and the places it has been stopped on this way. */
+  readonly solid: Solid;
+  readonly stopped: readonly Place[];
+  readonly stops: readonly Place[];
+  readonly to: Place;
+  readonly whole: boolean;
+  nearest: number;
+  lost: number;
+  again: number;
+}
 
-/** A trap being driven. Places are its spot, the ground under its middle, in the page's pixels. */
+/** What is asked of it in a step: the way to head, and how far it has left to go (none for the keys). */
+interface Asked {
+  readonly angle: number;
+  readonly left: number;
+  readonly keys: boolean;
+}
+
 export class Trap {
+  /** Its spot (the ground under its middle) at the last step, in the page's pixels, and where it is drawn this frame. */
   x: number;
   y: number;
-  /** The way it heads, in radians from east, and how fast it goes, in pixels a second. */
+  drawX: number;
+  drawY: number;
+  /** The way it heads, in radians from east; how fast it goes, in pixels a second; the way it is drawn; how far through its trot it is. */
   head: number;
   speed = 0;
-  /** The way it is drawn (the kit's figure's ways), and how far through the moments of its going it is. */
-  face: Dir;
+  face: Face;
   turned = 0;
-  #steer = { dx: 0, dy: 0 };
+  readonly #ticks = new Ticks();
+  readonly #keys = new Steering();
+  #asked: { dx: number; dy: number; ago: number }[] = [];
+  readonly #reins: Reins;
   #route: Route | null = null;
-  #most = 0;
-  #lost = 0;
-  /** The way is looked for again at the start of the next frame: never in the frame that found it wanting. */
-  #retry = false;
-  /** Whether it is up against something, so that a bump is told once. */
-  #stopped = false;
+  /** Its pace as its ground and its driver set it, and how fast that is changing; what it goes may be less, against something. */
+  #pace = 0;
+  #gather = 0;
+  #turning = false;
+  #was: Place;
   #told: Place;
-  #since = 0;
-  #restX = 0;
-  #restY = 0;
-  readonly #tell: (x: number, y: number) => void;
+  #bumped = false;
   readonly #bump: () => void;
+  readonly #said: (text: string) => void;
 
-  /** `tell` hears where it is, a straight stretch at a time; `bump` that it ran into something. */
-  constructor(x: number, y: number, head: number, tell: (x: number, y: number) => void, bump: () => void = () => {}) {
-    this.x = kept(x);
-    this.y = kept(y);
-    this.head = head;
-    this.face = faceFor(headOf(Math.cos(head), Math.sin(head), 0), 2);
-    this.#told = { x: this.x, y: this.y };
-    this.#tell = tell;
+  /** `lines` are the roads and lanes it is helped along; `bump` hears it run into something; `said` hears what a player should read. */
+  constructor(
+    x: number,
+    y: number,
+    head: number,
+    lines: Lines,
+    bump: () => void = () => {},
+    said: (text: string) => void = () => {},
+  ) {
+    [this.x, this.y, this.drawX, this.drawY, this.head] = [x, y, x, y, head];
+    this.face = faceOf(head, null);
+    this.#was = { x, y };
+    this.#told = { x, y };
+    this.#reins = new Reins(lines);
     this.#bump = bump;
+    this.#said = said;
   }
 
-  /** `TURNS`: 0 at rest, else one of the two of its going. */
+  /** `TURNS`: 0 at rest, else one of the two of its trot. */
   get moment(): number {
     return this.speed > 8 ? 1 + (Math.floor(this.turned) % 2) : 0;
   }
 
-  /** Whether the way it is driven by itself leads all the way (not as near as a search came). */
+  /** Whether the way it is driven by itself leads all the way; and the place it ends, while it is driven by itself. */
   get whole(): boolean {
     return this.#route?.whole ?? false;
   }
-
-  /** Whether it is being driven somewhere by itself, and the place that ends at. */
   get bound(): Place | null {
-    const r = this.#route;
-    return r === null ? null : (r.beyond.at(-1) ?? r.to);
+    return this.#route?.course.end ?? null;
   }
 
-  /** The keys held say which way to go (0, 0 for none). Steering lets go of any way being driven. */
-  steer(dx: number, dy: number): void {
-    this.#steer = { dx, dy };
+  /** The keys held say which way to go (0, 0 for none), from `ago` seconds before the end of the next frame. Steering lets go of any way being driven. */
+  steer(dx: number, dy: number, ago = 0): void {
+    this.#asked.push({ dx, dy, ago });
     if (dx !== 0 || dy !== 0) this.#route = null;
   }
 
-  /** Whether the keys are steering it. */
   get steered(): boolean {
-    return this.#steer.dx !== 0 || this.#steer.dy !== 0;
+    const last = this.#asked.at(-1) ?? this.#keys;
+    return last.dx !== 0 || last.dy !== 0;
   }
 
   /** It draws up where it is: nothing is asked of it. */
   halt(): void {
-    this.#steer = { dx: 0, dy: 0 };
+    this.#keys.clear();
+    this.#asked = [];
     this.#route = null;
   }
 
   /**
-   * Drives along stops, each in turn, by a way found round whatever is solid as each is reached (no
-   * more than `most` squares a search), drawing up at the last. Gives back whether there is anywhere to go.
+   * It is driven by itself along stops, by a way planned for a trap (`trap-way.ts`), at most `most`
+   * squares a search. Gives back the way planned, null for none.
    */
-  driveAlong(solid: Solid, stops: readonly Place[], most: number): boolean {
-    this.#most = most;
-    this.#lost = 0;
-    this.#route = this.#onward(solid, stops);
-    return this.#route !== null;
-  }
-
-  #onward(solid: Solid, stops: readonly Place[]): Route | null {
-    for (let k = 0; k < stops.length; k++) {
-      const to = stops[k];
-      if (to === undefined) continue;
-      const way = findWay(solid, this, to, this.#most);
-      if (way.points.length > 0) return { points: way.points, to, whole: way.whole, beyond: stops.slice(k + 1) };
-    }
-    return null;
+  driveAlong(solid: Solid, stops: readonly Place[], most: number): Planned | null {
+    const plan = planTrapWay(solid, this, stops, most);
+    this.#route =
+      plan === null
+        ? null
+        : {
+            course: plan.course,
+            solid,
+            stopped: [],
+            stops,
+            to: stops.at(-1) ?? this,
+            whole: plan.whole === "whole",
+            nearest: Infinity,
+            lost: 0,
+            again: 0,
+          };
+    return plan;
   }
 
   /** It is put somewhere, standing, heading as it was. */
   put(x: number, y: number): void {
-    this.x = kept(x);
-    this.y = kept(y);
-    this.#told = { x: this.x, y: this.y };
-    this.speed = 0;
+    [this.x, this.y, this.drawX, this.drawY] = [x, y, x, y];
+    this.#was = { x, y };
+    this.#told = { x, y };
+    [this.speed, this.#pace, this.#gather] = [0, 0, 0];
     this.#route = null;
-    [this.#restX, this.#restY] = [0, 0];
+    this.#turning = false;
+    this.#reins.drop();
   }
 
-  /** Tells where it is, if that is not where it was last told. */
-  #say(): void {
-    this.#since = 0;
-    if (this.x === this.#told.x && this.y === this.#told.y) return;
-    this.#told = { x: this.x, y: this.y };
-    this.#tell(this.x, this.y);
+  /** A frame of `dt` seconds, where `solid` says what is solid and `paved` where there is road ground. */
+  step(dt: number, solid: Solid, paved: (x: number, y: number) => boolean): void {
+    const end = this.#ticks.endOf(dt);
+    for (const a of this.#asked) this.#keys.set(a.dx, a.dy, end - a.ago);
+    this.#asked = [];
+    const drawn = { x: this.drawX, y: this.drawY };
+    const k = this.#ticks.run(dt, (from) => {
+      this.#was = { x: this.x, y: this.y };
+      this.#tick(solid, paved, this.#keys.at(from), from);
+    });
+    this.drawX = this.#was.x + (this.x - this.#was.x) * k;
+    this.drawY = this.#was.y + (this.y - this.#was.y) * k;
+    this.turned += Math.min(Math.hypot(this.drawX - drawn.x, this.drawY - drawn.y) / ROLL, dt * TURNS_A_SECOND);
+    this.face = faceOf(this.head, this.face);
   }
 
-  /** Goes straight to a place if the walking rule would let it, from where it was last told (`Character`'s rule). */
-  #to(solid: Solid, x: number, y: number): boolean {
-    const [wx, wy] = [x + this.#restX, y + this.#restY];
-    const [tx, ty] = [kept(wx), kept(wy)];
-    if (blocked(solid, this.#told.x, this.#told.y, tx, ty) !== null) {
-      if (blocked(solid, this.x, this.y, tx, ty) !== null) return false;
-      this.#say();
+  /** One step. */
+  #tick(solid: Solid, paved: (x: number, y: number) => boolean, keys: { dx: number; dy: number }, now: number): void {
+    const asked = this.#ask(keys);
+    const pace = this.#reins.pace(this.x, this.y, paved(this.x, this.y), now);
+    const want = asked === null ? 0 : this.#heading(asked, pace, now);
+    this.#settle(want);
+    const [x, y] = [this.x, this.y];
+    if (this.#arriving(solid)) this.#pace = Math.min(this.#pace, CREEP);
+    else if (want === 0 && this.#pace < CREEP) this.#creep(solid);
+    else this.#go(solid, Math.cos(this.head) * this.#pace * STEP, Math.sin(this.head) * this.#pace * STEP);
+    this.speed = Math.hypot(this.x - x, this.y - y) / STEP;
+    if (this.#route !== null) this.#progress(solid);
+  }
+
+  /** What is asked this step: the way the keys say, or along its way; null for nothing. */
+  #ask(keys: { dx: number; dy: number }): Asked | null {
+    if (keys.dx !== 0 || keys.dy !== 0) return { angle: Math.atan2(keys.dy, keys.dx), left: Infinity, keys: true };
+    const r = this.#route;
+    if (r === null) return null;
+    const left = r.course.left(this);
+    if (left < 0.05) {
+      if (this.#pace < CREEP) this.#route = null;
+      return null;
     }
-    [this.x, this.y] = [tx, ty];
-    [this.#restX, this.#restY] = [wx - tx, wy - ty];
+    const ahead = Math.max(24, this.#pace * 0.3);
+    const clear = (a: Place, b: Place): boolean => blocked(r.solid, a.x, a.y, b.x, b.y) === null;
+    const aim = r.course.aim(this, ahead, clear);
+    return { angle: Math.atan2(aim.y - this.y, aim.x - this.x), left, keys: false };
+  }
+
+  /** It turns toward the way asked (helped along a road), or round where it stands for a way behind it; gives back the pace it wants. */
+  #heading(asked: Asked, pace: number, now: number): number {
+    const helped = asked.keys ? this.#reins.head(asked.angle, this.x, this.y, this.head, this.#pace, now) : null;
+    const angle = helped?.angle ?? asked.angle;
+    const off = wrap(angle - this.head);
+    if (!this.#turning && Math.abs(off) >= DRIVE.back) this.#turning = true;
+    if (this.#turning) {
+      this.#reins.drop();
+      // Asked back the way it came, it pulls up by its brake, not by easing.
+      if (this.#pace > CREEP) {
+        [this.#pace, this.#gather] = [Math.max(0, this.#pace - DRIVE.bend * STEP), 0];
+        return 0;
+      }
+      this.head = wrap(this.head + Math.max(-DRIVE.pivot * STEP, Math.min(DRIVE.pivot * STEP, off)));
+      this.#turning = Math.abs(wrap(angle - this.head)) > 0.35;
+      return this.#turning ? 0 : pace;
+    }
+    this.head = wrap(this.head + Math.max(-DRIVE.turn * STEP, Math.min(DRIVE.turn * STEP, off)));
+    // Kept on a road, it slows only as much as the road's bend ahead asks, and at once.
+    if (asked.keys) {
+      const most = Math.max(DRIVE.off / 2, helped?.most ?? Infinity);
+      if (this.#pace > most)
+        [this.#pace, this.#gather] = [Math.max(most, this.#pace - DRIVE.bend * STEP), Math.min(0, this.#gather)];
+      return Math.min(pace, most);
+    }
+    // Driven by itself: slow enough to make the turn ahead, and to stand at the end of its way.
+    const bend =
+      Math.abs(off) > 0.3
+        ? (DRIVE.turn * Math.max(24, this.#pace * 0.3)) / (2 * Math.sin(Math.min(Math.abs(off), Math.PI / 2)))
+        : Infinity;
+    return Math.max(CREEP * 1.5, Math.min(pace, bend, Math.sqrt(2 * DRIVE.brake * asked.left)));
+  }
+
+  /** Its pace settles toward the pace wanted, eased in and out, quicker to standing. */
+  #settle(want: number): void {
+    const w = want === 0 ? STOPS : SETTLE;
+    this.#gather += (w * w * (want - this.#pace) - 2 * w * this.#gather) * STEP;
+    this.#pace += this.#gather * STEP;
+    if (this.#pace < 0) [this.#pace, this.#gather] = [0, 0];
+    // Driven by itself, it never comes to its way's end faster than it can stand there.
+    const r = this.#route;
+    if (r !== null && !this.#turning)
+      this.#pace = Math.min(this.#pace, Math.max(CREEP, Math.sqrt(2 * DRIVE.brake * r.course.left(this))));
+  }
+
+  /** Within its last few pixels of a way it is driven by itself, it goes straight onto the way's end (a whole pixel) and stands there. Gives back whether it did. */
+  #arriving(solid: Solid): boolean {
+    const r = this.#route;
+    if (r === null || r.course.left(this) > ARRIVE) return false;
+    const end = r.course.end;
+    const d = Math.hypot(end.x - this.x, end.y - this.y);
+    const go = Math.min(d, Math.max(this.#pace, CREEP) * STEP);
+    if (d > 1e-6 && !this.#to(solid, this.x + ((end.x - this.x) / d) * go, this.y + ((end.y - this.y) / d) * go))
+      return false;
+    if (Math.hypot(end.x - this.x, end.y - this.y) < 1e-6) {
+      [this.#pace, this.#gather, this.#route] = [0, 0, null];
+    }
     return true;
   }
 
-  /** The way asked of it this frame: an angle, how far it is to the point it heads for, and how far is left to go (none for the keys); null for nothing asked. */
-  #asked(solid: Solid): Asked | null {
-    const { dx, dy } = this.#steer;
-    if (dx !== 0 || dy !== 0)
-      return { angle: Math.atan2(dy, dx), near: Number.POSITIVE_INFINITY, left: Number.POSITIVE_INFINITY };
+  /** All but standing, with nothing asked: onto the whole pixel ahead, and it stands there. */
+  #creep(solid: Solid): void {
+    const [c, s] = [Math.cos(this.head), Math.sin(this.head)];
+    const stop = { x: snap(this.x, c), y: snap(this.y, s) };
+    const d = Math.hypot(stop.x - this.x, stop.y - this.y);
+    const go = Math.min(d, Math.max(this.#pace, 4) * STEP);
+    if (d > 1e-6 && !this.#to(solid, this.x + ((stop.x - this.x) / d) * go, this.y + ((stop.y - this.y) / d) * go))
+      this.#pace = 0;
+    if (Math.hypot(stop.x - this.x, stop.y - this.y) < 1e-6) [this.#pace, this.#gather] = [0, 0];
+  }
+
+  /** Goes by so much, sliding along whatever is solid, rounding a small thing met head on; fully stopped, it stops, with a bump. */
+  #go(solid: Solid, sx: number, sy: number): void {
+    if (this.#to(solid, this.x + sx, this.y + sy)) {
+      this.#bumped = false;
+      return;
+    }
+    const across = Math.abs(sx) > 1e-6 && this.#to(solid, this.x + sx, this.y);
+    const down = Math.abs(sy) > 1e-6 && this.#to(solid, this.x, this.y + sy);
+    if (across || down || this.#round(solid, sx, sy)) return;
+    if (!this.#bumped && this.#pace > DRIVE.off / 2) this.#bump();
+    this.#bumped = true;
+    [this.#pace, this.#gather] = [0, 0];
+  }
+
+  /** A small thing met head on is driven round: a step aside toward whichever side is clear within `ROUND` pixels. */
+  #round(solid: Solid, sx: number, sy: number): boolean {
+    const n = Math.hypot(sx, sy);
+    if (n < 1e-6) return false;
+    const [ux, uy] = [sx / n, sy / n];
+    for (let k = 1; k <= ROUND; k++)
+      for (const side of [1, -1]) {
+        const [px, py] = [-uy * side * k, ux * side * k];
+        if (unsound(solid, this.x + px + sx, this.y + py + sy) !== null) continue;
+        if (blocked(solid, this.x, this.y, this.x + px, this.y + py) !== null) continue;
+        return this.#to(solid, this.x + (px / k) * n, this.y + (py / k) * n);
+      }
+    return false;
+  }
+
+  /** Goes straight to a place if the walking rule would let it from where it was last told; where only a turn stands in the way, the turn is told first. */
+  #to(solid: Solid, x: number, y: number): boolean {
+    if (blocked(solid, this.#told.x, this.#told.y, x, y) !== null) {
+      if (blocked(solid, this.x, this.y, x, y) !== null) return false;
+      this.#told = { x: this.x, y: this.y };
+    }
+    [this.x, this.y] = [x, y];
+    if (Math.hypot(x - this.#told.x, y - this.#told.y) > 32) this.#told = { x, y };
+    return true;
+  }
+
+  /** Along its way: getting no nearer its end for two seconds, it plans again from here with what stopped it counted solid; after three times, it stops and says so. */
+  #progress(solid: Solid): void {
     const r = this.#route;
-    if (r === null) return null;
-    // Points within a stride are passed, as a pony rounds a corner: all but a stretch's last where no
-    // stop follows it, or where the stretch led only part of the way: there it draws up.
-    const reach = Math.max(10, this.speed * 0.12);
-    const last = r.beyond.length === 0 || !r.whole ? 1 : 0;
-    const far = (q: Place | undefined): number => (q === undefined ? 0 : Math.hypot(q.x - this.x, q.y - this.y));
-    while (r.points.length > last && far(r.points[0]) < reach) r.points.shift();
-    const p = r.points[0];
-    if (p === undefined || (r.points.length === 1 && last === 1 && far(p) < 3)) {
-      // As near as the search came: the way is looked for again next frame. Else on to the next stop, if any.
-      if (!r.whole) {
-        this.#retry = true;
-        return null;
-      }
-      this.#route = this.#onward(solid, r.beyond);
-      return this.#route === null ? null : this.#asked(solid);
+    if (r === null) return;
+    const left = r.course.left(this);
+    if (left < r.nearest - 4) [r.nearest, r.lost] = [left, 0];
+    else r.lost += STEP;
+    if (r.lost < STUCK_AFTER) return;
+    if (r.again >= STUCK_MOST) {
+      this.#route = null;
+      this.#said(STUCK);
+      return;
     }
-    const left = lengthOf(this, r.points) + lengthOf(r.to, r.beyond);
-    return { angle: Math.atan2(p.y - this.y, p.x - this.x), near: far(p), left };
-  }
-
-  /**
-   * The way is looked for again from here: it led only part of the way, or it got nowhere. It is
-   * taken only if it ends a square nearer where it goes than here; else that stop is given up for the
-   * next, or, with none, the trap draws up where it is.
-   */
-  #again(solid: Solid, r: Route): Route | null {
-    const next = findWay(solid, this, r.to, this.#most);
-    const end = next.points.at(-1);
-    const from = Math.hypot(r.to.x - this.x, r.to.y - this.y);
-    const nearer = end !== undefined && from - Math.hypot(r.to.x - end.x, r.to.y - end.y) >= SQUARE;
-    return nearer ? { ...r, points: next.points, whole: next.whole } : this.#onward(solid, r.beyond);
-  }
-
-  /**
-   * How fast it goes this frame, and how far. The ground's pace is the vehicles rule's (`paceAfter`):
-   * it gathers speed toward it, and coasts down to it off a road. Only what its driver asks for, a
-   * stop or a turn (`wish`, pixels a second), is braked to.
-   */
-  #pace(wish: number, top: number, dt: number): number {
-    const k = TRAP_KIND;
-    const from = wish <= 0 ? this.speed : Math.max(this.speed, Math.min(wish, k.off * ROLL_FROM));
-    const free = paceAfter(k, from, top, dt);
-    this.speed = wish >= free ? free : Math.max(wish, from - k.brake * dt);
-    if (this.speed < STANDS) this.speed = 0;
-    return ((from + this.speed) / 2) * dt;
-  }
-
-  /** It turns toward an angle as far as a pony turns in `dt` at its speed; gives back how far off that angle it still heads. */
-  #turn(angle: number, dt: number): number {
-    const off = wrap(angle - this.head);
-    const most = Math.min(TURN.most, TURN.grip / Math.max(1, this.speed)) * dt;
-    this.head = wrap(this.head + Math.max(-most, Math.min(most, off)));
-    return Math.abs(wrap(angle - this.head));
-  }
-
-  /** A frame of `dt` seconds of driving, where `solid` says what is solid and `onRoad` where a road or a lane is. */
-  step(dt: number, solid: Solid, onRoad: (x: number, y: number) => boolean): void {
-    if (dt <= 0) return;
-    if (this.#retry && this.#route !== null) this.#route = this.#again(solid, this.#route);
-    this.#retry = false;
-    const asked = this.#asked(solid);
-    const top = onRoad(this.x, this.y) ? TRAP_KIND.road : TRAP_KIND.off;
-    // What its driver asks: a stop (nothing), a turn's share of the ground's pace, no more than a point off its way allows.
-    let wish = 0;
-    if (asked !== null) {
-      const off = this.#turn(asked.angle, dt);
-      wish = Math.min(
-        off <= TURN.keeps ? Number.POSITIVE_INFINITY : top * Math.max(TURN.least, Math.cos(off)),
-        // A point it heads for well off its way is reached by slowing until its turn takes it there, not by circling it.
-        off <= TURN.keeps
-          ? Number.POSITIVE_INFINITY
-          : (TURN.most * asked.near) / (2 * Math.sin(Math.min(off, Math.PI / 2))),
-        // Near the end of a way it draws up to stand there, by its brake.
-        Math.sqrt(2 * TRAP_KIND.brake * 0.8 * asked.left),
-      );
-    }
-    const was = this.speed;
-    const far = this.#pace(wish, top, dt);
-    const gone = this.#go(solid, far);
-    this.turned += Math.min(gone / ROLL, dt * TURNS_A_SECOND);
-    this.face = faceFor(headOf(Math.cos(this.head), Math.sin(this.head), 0), this.face);
-    this.#lost = asked !== null && this.#route !== null && gone < 0.001 ? this.#lost + 1 : 0;
-    if (this.#lost === LOST_AGAIN) this.#retry = true;
-    if (this.#lost >= LOST_MOST) this.#route = null;
-    this.#since += dt;
-    if (this.speed > 0 ? this.#since >= TELL_EVERY : was > 0) this.#say();
-  }
-
-  /** Goes `far` the way it heads, sliding along whatever is solid; with nowhere to go it stops, with a bump. Gives back how far it went. */
-  #go(solid: Solid, far: number): number {
-    if (far <= 0) return 0;
-    const [x, y] = [this.x, this.y];
-    const [sx, sy] = [Math.cos(this.head) * far, Math.sin(this.head) * far];
-    const slides = !this.#to(solid, x + sx, y + sy);
-    if (slides) {
-      const across = Math.abs(sx) > 0.01 && this.#to(solid, x + sx, y);
-      const down = Math.abs(sy) > 0.01 && this.#to(solid, this.x, y + sy);
-      if (!across && !down) {
-        if (!this.#stopped && this.speed > TRAP_KIND.off * ROLL_FROM) this.#bump();
-        this.#stopped = true;
-        this.speed = 0;
-        [this.#restX, this.#restY] = [0, 0];
-        return 0;
-      }
-    }
-    this.#stopped = false;
-    const gone = Math.hypot(this.x - x, this.y - y);
-    // Sliding along something, it goes only as fast as it slides (a place kept to sixteenths is no slide).
-    if (slides && gone < far) this.speed *= gone / far;
-    return gone;
+    // Planned again on what it is driven over, and every place it has been stopped on this way.
+    const stopped = [...r.stopped, { x: this.x + Math.cos(this.head) * 10, y: this.y + Math.sin(this.head) * 10 }];
+    const blocking = stopped.reduce<Solid>((under, at) => new Stuck(under, at), solid);
+    // The stops still ahead: those nearer its end than it is.
+    const toEnd = (p: Place): number => Math.hypot(p.x - r.to.x, p.y - r.to.y);
+    const rest = r.stops.filter((p) => toEnd(p) < toEnd(this));
+    const plan = planTrapWay(blocking, this, [...rest, r.to], STUCK_SEARCH);
+    this.#route =
+      plan === null
+        ? null
+        : {
+            ...r,
+            course: plan.course,
+            solid: blocking,
+            stopped,
+            whole: plan.whole === "whole",
+            nearest: Infinity,
+            lost: 0,
+            again: r.again + 1,
+          };
+    if (plan === null) this.#said(STUCK);
   }
 }
+
+/** What a player reads when the trap could not get on: plain, and what to do. */
+export const STUCK = "The trap is stuck. Get down and walk on.";

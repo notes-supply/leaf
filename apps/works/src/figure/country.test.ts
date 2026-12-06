@@ -3,7 +3,7 @@
  * roads laid by hand, one over the river on a bridge and one through shallows on a ford): what is
  * solid there, a way over the river by its bridge, a far tap by the roads, a search that names its
  * squares right across the country, and the trap driven at full pace never passing into what is
- * solid, turning like a pony and drawing up by its brake.
+ * solid, kept on its road's line, and driven by itself round stops and to one behind it.
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
@@ -17,9 +17,11 @@ import { GROUNDS, testCountry } from "../../test/country.ts";
 import { standingIn } from "../art/country/standing.ts";
 import { fromCountry, runAt, toCountry } from "../origin.ts";
 import { Abroad } from "./abroad.ts";
+import { DRIVE } from "./feel.ts";
+import { regionLines } from "./lines.ts";
 import { COUNTRY_MOST } from "./route.ts";
 import { CountrySolid } from "./solid.ts";
-import { Trap, TRAP_KIND } from "./trap.ts";
+import { Trap } from "./trap.ts";
 import { findWay } from "./way.ts";
 
 const region = testCountry();
@@ -171,9 +173,10 @@ describe("a way in the country", () => {
 describe("the trap", () => {
   const solid = new CountrySolid(region);
   const road = roadsOf(region);
+  const lines = regionLines(region);
 
-  test("driven along a road at full pace goes 832 pixels a second and never passes into what is solid", () => {
-    const t = new Trap(tile(32_744, BRIDGE_ROW).x, tile(32_744, BRIDGE_ROW).y, 0, () => {});
+  test("driven along a road by one key goes the road's pace, kept on its line, and never passes into what is solid", () => {
+    const t = new Trap(tile(32_744, BRIDGE_ROW).x, tile(32_744, BRIDGE_ROW).y, 0, lines);
     t.steer(1, 0);
     let top = 0;
     run(
@@ -185,24 +188,19 @@ describe("the trap", () => {
       () => t.x > 32_878 * 16,
       10,
     );
-    expect(top).toBe(TRAP_KIND.road);
+    expect(top).toBeGreaterThan(DRIVE.road * 0.97);
+    expect(top).toBeLessThan(DRIVE.road * 1.01);
     expect(Math.floor(t.y / 16)).toBe(BRIDGE_ROW);
   });
 
   test("at full pace, steered off the bridge into the river, it stops at the water with a bump and never goes in", () => {
     const bumps = { n: 0 };
     const start = tile(32_744, BRIDGE_ROW);
-    const t = new Trap(
-      start.x,
-      start.y,
-      0,
-      () => {},
-      () => void bumps.n++,
-    );
+    const t = new Trap(start.x, start.y, 0, lines, () => void bumps.n++);
     t.steer(1, 0);
     run(
       (dt) => t.step(dt, solid, road),
-      () => t.speed >= TRAP_KIND.road && t.x > 32_790 * 16,
+      () => t.speed >= DRIVE.road * 0.97 && t.x > 32_790 * 16,
       5,
     );
     t.steer(0, 1);
@@ -219,40 +217,11 @@ describe("the trap", () => {
     expect(land.at(Math.floor(t.x / 16), Math.floor(t.y / 16))).toBe(land.parts.road);
   });
 
-  test("turns along an arc, not on the spot, and draws up by its brake when let go", () => {
-    const start = tile(32_744, BRIDGE_ROW);
-    const t = new Trap(start.x, start.y, 0, () => {});
-    t.steer(1, 0);
-    run(
-      (dt) => t.step(dt, solid, road),
-      () => t.speed >= TRAP_KIND.road,
-      5,
-    );
-    // Asked to go back the way it came, it slows and loops: a quarter of a second on, it heads across, not back.
-    t.steer(-1, 0);
-    run(
-      (dt) => t.step(dt, solid, () => true),
-      () => false,
-      0.25,
-    );
-    expect(Math.abs(Math.cos(t.head))).toBeLessThan(0.9);
-    expect(t.speed).toBeLessThan(TRAP_KIND.road);
-    t.steer(0, 0);
-    const was = { x: t.x, y: t.y, v: t.speed };
-    const took = run(
-      (dt) => t.step(dt, solid, () => true),
-      () => t.speed === 0,
-      2,
-    );
-    expect(took).toBeCloseTo(was.v / TRAP_KIND.brake, 1);
-    expect(Math.hypot(t.x - was.x, t.y - was.y)).toBeLessThan((was.v * was.v) / (2 * TRAP_KIND.brake) + 4);
-  });
-
   test("driven by itself along stops that zigzag, it rounds each at speed, never circling one, and draws up at the last", () => {
     const at = { x: GROUNDS.grass.x + 8, y: GROUNDS.grass.y + 40 };
     const stops = [1, 2, 3, 4, 5, 6].map((k) => ({ x: at.x + k * 160, y: at.y + (k % 2) * 60 }));
-    const t = new Trap(at.x, at.y, 0, () => {});
-    expect(t.driveAlong(solid, stops, COUNTRY_MOST)).toBe(true);
+    const t = new Trap(at.x, at.y, 0, lines);
+    expect(t.driveAlong(solid, stops, COUNTRY_MOST)).not.toBeNull();
     const long = stops.reduce(
       (sum, p, k) => sum + Math.hypot(p.x - (stops[k - 1] ?? at).x, p.y - (stops[k - 1] ?? at).y),
       0,
@@ -265,12 +234,12 @@ describe("the trap", () => {
     const end = stops.at(-1) ?? at;
     expect(Math.hypot(t.x - end.x, t.y - end.y)).toBeLessThan(4);
     // Rounding the corners costs it a little time over the straight way at its pace, never a loop.
-    expect(took).toBeLessThan((long / TRAP_KIND.road) * 2.5);
+    expect(took).toBeLessThan((long / DRIVE.lane) * 2.5);
   });
 
-  test("a stop just behind it is reached by a tight turn at a crawl, not circled for ever", () => {
+  test("a stop just behind it is reached by turning where it stands, not circled for ever", () => {
     const at = { x: GROUNDS.grass.x + 64, y: GROUNDS.grass.y + 48 };
-    const t = new Trap(at.x, at.y, Math.PI / 2, () => {});
+    const t = new Trap(at.x, at.y, Math.PI / 2, lines);
     t.driveAlong(solid, [{ x: at.x, y: at.y - 14 }], COUNTRY_MOST);
     const took = run(
       (dt) => t.step(dt, solid, () => true),
@@ -321,7 +290,7 @@ describe("you, in the country's room", () => {
     if (last === undefined || trap === null) throw new Error("nothing heard");
     expect(heard[0]?.jumped).toBe(true);
     expect(last).toMatchObject({ mode: "trap", jumped: false });
-    expect(last.step.x).toBe((trap.x + 1000) * PIXEL_UNITS);
+    expect(last.step.x).toBe((trap.drawX + 1000) * PIXEL_UNITS);
     expect(last.step.vx).toBeGreaterThan(400 * PIXEL_UNITS);
     // Called again, it draws up, you get down beside it, and it goes.
     me.steer(0, 0);

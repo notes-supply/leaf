@@ -27,6 +27,64 @@ export const GAIT = {
   there: 0.75,
 } as const;
 
+/**
+ * How you walk by the new model (`walker.ts`): one pace, yours, from the moment a key goes down for as
+ * long as it is held, and the same pace along a tapped way.
+ */
+export const STRIDE = {
+  /** Pixels a second: a brisk walk, seven tiles. Leaf allows 128 on foot. */
+  pace: 112,
+  /** Seconds from standing to the pace, and from the pace to standing: soft, never a slide. */
+  up: 0.06,
+  down: 0.05,
+  /** Pixels walked between two poses of the walk: a foot comes down every 15 pixels, seven and a half times a second. */
+  pose: 7.5,
+  /** Pixels along a tapped way ahead of you that you head for: each corner is rounded by about this. */
+  ahead: 10,
+  /** Pixels before a way's end at which you ease to stand there: half a tile. */
+  ease: 8,
+  /** How far aside, in pixels, you look to round the corner of something you walk into head on. */
+  round: 6,
+} as const;
+
+/**
+ * Which walk a yard alone has: today's (`character.ts`, false) until the game's owner has played the
+ * new one (`walker.ts`) on the preview and it is turned on here. The country has the new one already.
+ * A review page may turn it on for itself.
+ */
+export const WALKS = { yards: false };
+
+/** How the pony trap is driven (`trap.ts`, `reins.ts`). Leaf allows a trap 832 pixels a second. */
+export const DRIVE = {
+  /** Its paces, in pixels a second: on a road between towns, in a lane or a town's square, and off both. */
+  road: 832,
+  lane: 448,
+  off: 288,
+  /** Seconds its pace takes to settle on a new one (a change of ground, setting off): about a second, eased in and out. */
+  settle: 1,
+  /** Seconds it takes to draw up to standing when nothing is asked of it. */
+  stop: 0.6,
+  /** Seconds a road's pace is kept after the trap has left it: a breath. */
+  breath: 0.5,
+  /** How far beside a road's or a lane's breadth still counts as on it, in pixels: the trap's own breadth. */
+  beside: 20,
+  /** How fast it turns, in radians a second, whatever its pace: a right angle in about 0.4 seconds. */
+  turn: 4,
+  /** Asked to head this far or more from where it heads (radians), it turns back: it slows to standing, turns where it stands, and sets off. */
+  back: 2.4,
+  /** How fast it turns where it stands, in radians a second: round in about a third of a second. */
+  pivot: 9,
+  /** Asked to go within this of a road's own way (radians), it is turned to the road and kept on it; once on it, until asked further off than `keep`, or a branch is nearer the way asked by `branch`. */
+  join: (35 * Math.PI) / 180,
+  keep: (50 * Math.PI) / 180,
+  branch: (12 * Math.PI) / 180,
+  /** How far along the road it heads for, in pixels: so many seconds of its pace, and never less than `ahead.least`. */
+  ahead: { seconds: 0.25, least: 40 },
+  /** How fast it slows to stand at the end of a way it is driven by itself, and for a road's bend, in pixels a second each second. */
+  brake: 1100,
+  bend: 1600,
+} as const;
+
 /** A figure that is put aside hops: seconds a hop takes, and the pixels it rises. */
 export const HOP = { seconds: 0.3, high: 5 } as const;
 
@@ -90,11 +148,11 @@ export const VIEW = {
   /** How far inside the screen's edge a figure must be to count as in sight, in pixels: a figure and a half. */
   inSight: 36,
   /**
-   * How the view leads ahead of a moving trap, so the road is seen coming: where it will be in so many
-   * seconds, but never more than a share of half the view each way, closed on by this share of what
-   * is left each second (half of it in about a fifth of a second).
+   * How the view looks ahead of a moving trap, so the road is seen coming: the way it heads, where its
+   * pace takes it in so many seconds, but never more than a share of half the view each way; worked out
+   * in fixed steps and settling without overshoot in about `settle` seconds.
    */
-  lead: { seconds: 0.3, most: 0.55, ease: 3.5 },
+  ahead: { seconds: 0.35, most: 0.55, settle: 0.8 },
 } as const;
 
 /** The shade on the ground under a figure: its colour, the town's. */

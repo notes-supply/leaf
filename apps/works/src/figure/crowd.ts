@@ -19,6 +19,7 @@ import type { Light } from "../lamplight.ts";
 import { fromCountry } from "../origin.ts";
 import { drawBody, drawTrap, trapLights } from "./drawn.ts";
 import { SKINS } from "./skins.ts";
+import { type Face, faceFrom } from "./trap-face.ts";
 import type { Put } from "./you.ts";
 
 /** How many of the nearest wear a plate, and how near the pointer must be to somebody's feet for theirs, in pixels. */
@@ -36,7 +37,8 @@ interface Person {
   readonly member: LiveMember;
   x: number;
   y: number;
-  way: Dir;
+  /** The way they face: of four on foot, of eight in a trap (`Face`). */
+  way: Face;
   pose: number;
   mode: Mode;
   up: boolean;
@@ -148,7 +150,13 @@ export class Crowd {
       const m = p.leaving || room === null ? null : room.sample(id);
       if (m !== null) {
         const at = fromCountry(m.x / PIXEL_UNITS, m.y / PIXEL_UNITS);
-        [p.x, p.y, p.way, p.pose, p.mode] = [at.x, at.y, dirOf(m.facing), m.pose, m.mode];
+        [p.x, p.y, p.way, p.pose, p.mode] = [
+          at.x,
+          at.y,
+          m.mode === "trap" ? faceFrom(m.facing) : dirOf(m.facing),
+          m.pose,
+          m.mode,
+        ];
         p.up = (m.flags & FLAG_HOP) !== 0;
         p.seen = true;
       }
@@ -171,7 +179,7 @@ export class Crowd {
       if (body === null) continue;
       const at = { x: seen(p.x) - view.x, foot: seen(p.y) - view.y, z: p.y };
       if (p.mode === "trap") drawTrap(put, { face: p.way, moment: p.pose % 3 }, at, p.alpha, body);
-      else drawBody(put, body, at, p.way, p.pose, p.up, p.alpha);
+      else drawBody(put, body, at, dirOf(p.way), p.pose, p.up, p.alpha);
       this.drawn++;
     }
   }

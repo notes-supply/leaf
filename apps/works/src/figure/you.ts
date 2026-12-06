@@ -17,14 +17,21 @@ import type { YardGround } from "../ground-source.ts";
 import { S, seenFrom } from "../state.ts";
 import { Character } from "./character.ts";
 import { dot, Dust, floorOf } from "./dust.ts";
-import { SHADE } from "./feel.ts";
+import { SHADE, WALKS } from "./feel.ts";
+import { Walker } from "./walker.ts";
 import { squaresOf } from "./way.ts";
+
+/** Your figure: today's walk in a yard alone, or the new one (`WALKS`), as in the country. */
+export type OnFoot = Character | Walker;
 
 /** You out of your gate on a yard on its site (`out.ts`): what walks, steps and draws you there. */
 export interface Going {
-  readonly figure: Character;
-  /** Where you are: your feet, or the trap's spot while you drive. */
+  readonly figure: Walker;
+  /** Where you are: your feet, or the trap's spot while you drive; and where that is drawn this frame. */
   readonly place: Place;
+  readonly drawn: Place;
+  /** Whether you are up in the trap. */
+  readonly driving: boolean;
   /** Whether you are going anywhere: walking, or the trap about. */
   readonly moving: boolean;
   steer(dx: number, dy: number): void;
@@ -33,13 +40,13 @@ export interface Going {
   halt(): void;
   /** You are put somewhere on foot, the trap gone. */
   put(at: Place): void;
-  view(dt: number, most: { readonly w: number; readonly h: number }): Place;
+  view(most: { readonly w: number; readonly h: number }): Place;
   draw(put: Put, cx: number, cy: number, seen: (v: number) => number, time: number): void;
 }
 
 /** Your figure, its look (once it has come), the dust its feet raise, the plot it stands on (a place in the land's list, or `NONE`), and how you go out of your gate. */
 interface You {
-  readonly character: Character;
+  readonly character: OnFoot;
   body: Body | null;
   readonly dust: Dust | null;
   plot: number;
@@ -49,7 +56,7 @@ interface You {
 const here: { you: You | null } = { you: null };
 
 /** Your figure, or nothing: in a visit, on a review page's own yard, or before the yard has opened. */
-export const you = (): Character | null => here.you?.character ?? null;
+export const you = (): OnFoot | null => here.you?.character ?? null;
 
 /** Where you stand when the Works opens: on the doorstep of the depot. */
 export const doorOf = (land: Land): Place => ({ x: land.depot[0] * TILE_PX + 8, y: (land.depot[1] + 2) * TILE_PX + 3 });
@@ -81,14 +88,15 @@ export function yourPlot(): number | null {
  * Puts you at a place of the yard, with no look yet and nothing raised by your feet: what `arrive`
  * does on a page, and the tests do without one. Gives back your figure.
  */
-export function placeYou(at: Place, ground: YardGround | null = null): Character {
+export function placeYou(at: Place, ground: YardGround | null = null): OnFoot {
   const dust = ground ? new Dust(floorOf(ground)) : null;
-  const character = new Character(at.x, at.y, () => {}, {
-    step: (run) => dust?.footfall(character, run),
+  const feet = {
+    step: (run: boolean) => dust?.footfall(character, run),
     pullUp: () => dust?.pullUp(character),
     bump: () => dust?.bump(character),
     aside: () => dust?.aside(character),
-  });
+  };
+  const character: OnFoot = WALKS.yards ? new Walker(at.x, at.y, feet) : new Character(at.x, at.y, () => {}, feet);
   here.you = { character, body: null, dust, plot: plotAt(S.world.land, at), going: null };
   return character;
 }
@@ -106,21 +114,34 @@ export function youAt(drawn = true): Place | null {
   return y.going ? y.going.place : drawn ? { x: c.drawX, y: c.drawY } : { x: c.x, y: c.y };
 }
 
+/** Where the view goes with you this frame (above): the point it goes with, and where you are drawn. */
+export interface Seen {
+  readonly x: number;
+  readonly y: number;
+  readonly moving: boolean;
+  readonly steered: boolean;
+  /** Where you are drawn, and whether by the new model (`walker.ts`, the country): the view is then put on the screen's grid from you. */
+  readonly drawn: Place;
+  readonly fresh: boolean;
+  /** Whether you are up in the trap: the view drives on its wider scale. */
+  readonly driving: boolean;
+}
+
 /**
- * Where the view goes with you this frame (`dt` seconds; `most`, how far across and down it may
- * lead): your feet, or a moving trap and a lead the way it goes; whether you are going anywhere; and
- * whether you are steered or sent. Nothing without a figure.
+ * Where the view goes with you this frame (`most`, how far across and down it may look ahead): your
+ * feet, or the trap and a look ahead the way it heads; whether you are going anywhere; and whether you
+ * are steered or sent. Nothing without a figure.
  */
-export function seenOf(
-  dt: number,
-  most: { readonly w: number; readonly h: number },
-): { x: number; y: number; moving: boolean; steered: boolean } | null {
+export function seenOf(most: { readonly w: number; readonly h: number }): Seen | null {
   const y = here.you;
   if (!y) return null;
   const c = y.character;
-  if (!y.going) return { x: c.drawX, y: c.drawY, moving: c.moving, steered: c.steered || c.going };
-  const at = y.going.view(dt, most);
-  return { x: at.x, y: at.y, moving: y.going.moving, steered: y.going.moving };
+  const fresh = c instanceof Walker;
+  const feet = { x: c.drawX, y: c.drawY };
+  if (!y.going) return { ...feet, moving: c.moving, steered: c.steered || c.going, drawn: feet, fresh, driving: false };
+  const g = y.going;
+  const at = g.view(most);
+  return { x: at.x, y: at.y, moving: g.moving, steered: g.moving, drawn: g.drawn, fresh: true, driving: g.driving };
 }
 
 /** The walking keys this frame: they walk you, or drive the trap you are in. */

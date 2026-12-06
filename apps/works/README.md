@@ -53,7 +53,9 @@ bun test                         # the screen's own questions, the yard on a sta
 | moments, walkers, sparks, sounds            | `events.ts`, `actors.ts`, `fx.ts`, `sound.ts`                                      |
 | orders handed over by the page itself       | `auto.ts` (`due`: one at a time, none before the order clerk), `ui/autohand.ts`    |
 | you in your yard: walking, the view, reach  | `figure/you.ts`, `figure/character.ts`, `figure/follow.ts`, `figure/reach.ts`      |
+| how anything moves: steps, the one rounding | "How things move" (below): `figure/ticks.ts`, `figure/walker.ts`, `follow.ts`      |
 | you in the country: walking, taps, the trap | `figure/abroad.ts` (below), `figure/route.ts`, `figure/trap.ts`, `figure/solid.ts` |
+| the trap: its pace, the road's help, ways   | `figure/trap.ts`, `figure/reins.ts`, `figure/lines.ts`, `figure/trap-way.ts`       |
 | out of your gate on a yard on its site      | `figure/out.ts`, `figure/gate.ts` (the fence and the gate), `ui/keys-shown.ts`     |
 | the interface out of the gate; whose sites  | `ui/abroad.ts` (the bar, the interface stepping back), `figure/claims.ts`          |
 | people in the country; a visit's visitors   | `figure/crowd.ts`, `figure/others.ts`, `figure/skins.ts`, `figure/drawn.ts`        |
@@ -274,7 +276,7 @@ plan (`openCountry`). Any other yard opens alone. Open:
   lane) is another thing. The pony trap is called (V, or the trap's button) anywhere outside the
   fence: the fence and the whole of the yard's inside are solid to it, so it is refused there, never
   drawn up there, and never driven in; a tap inside the fence while you drive stops you just outside
-  the gate. The view leads a moving trap.
+  the gate. The view looks ahead of a moving trap.
 - **The room.** Wherever you are, the page is in the country's room, and everybody it says you hear
   is drawn, passing the yard or beyond it. Leaf holds one presence connection a player, so the page
   then leaves the yard's own room (`leaveRoom`, `yard.ts`): visitors to the yard still see it run and
@@ -371,12 +373,38 @@ step. Nothing is smoothed, stretched by a fraction, or stroked.
 - **The square** has its hall on it near in, and the town's name on a plate. A site's name, and its
   holder's under it, are on plates (`figure/plate.ts`) at the kit's own size, where the site has room.
 
+## How things move
+
+One model for everything that moves on the page: you on foot, you in the trap, and other people. Its
+numbers are `feel.ts` (`STRIDE` on foot, `DRIVE` in the trap, `VIEW` for the view).
+
+- **Fixed steps** (`figure/ticks.ts`): moving is worked out in steps of a 120th of a second, as many as
+  a frame's time holds, the rest carried to the next frame; what is drawn lies between the last two
+  steps. Keys come with the moment they changed (`steer(dx, dy, ago)`), held from the first step whose
+  middle comes after it. So the same keys held for the same time go the same distance at any frame rate
+  and on a frame that stalled. (The page tells its keys as the frame reads them; the lab, with their
+  moments.)
+- **One rounding**: places are kept as they are, not rounded. Once a frame the view's corner is put on
+  the screen's grid from the mover it goes with (`onGrid`, `figure/follow.ts`), and everything that
+  moves is drawn at whole pixels of that grid from it (`seenFrom`), so a mover and the ground never step
+  against each other. Something at rest stands on a whole art pixel: a walker stops on the pixel ahead,
+  a trap creeps onto it, a way ends on one.
+- **On foot** (`figure/walker.ts`): one pace (`STRIDE.pace`, 112 pixels a second), reached in a few
+  hundredths of a second when a key goes down and held as long as the key, no run by a timer; a tapped
+  way at the same pace, followed as a smooth line (`figure/course.ts`: heading for a point a little
+  along it, so its corners are rounded and it never pauses at one; how far along only grows, so a
+  hairpin is gone round), easing only into its last half tile. Against something it slides along at
+  the pace's share along it, and rounds the corner of a small thing met head on.
+- **A yard alone keeps today's walk** (`character.ts`, and the view's `FollowAxis`) until the game's
+  owner turns `WALKS.yards` on (`feel.ts`); the country has the new one. With it off, a yard alone is
+  step for step and pixel for pixel as before. When it is turned on, `character.ts` and `FollowAxis` go.
+
 ## You in the country
 
-`figure/abroad.ts` is you in the country: the Works' own figure (`Character`) walking the land by the
-yard's walking rule (`footing.ts`), and the pony trap. It is a second thing the figure can be given:
-a yard alone walks exactly as before (`you.ts`); the review page walks the bare country with it, and
-your own yard on its site hands it the site's solids, the trap's and the crowd (`out.ts`, above).
+`figure/abroad.ts` is you in the country: the new walker (`walker.ts`) on the land by the yard's
+walking rule (`footing.ts`), and the pony trap. A yard alone walks as before (`you.ts`); the review page
+walks the bare country with it, and your own yard on its site hands it the site's solids, the trap's and
+the crowd (`out.ts`, above).
 
 - **What is solid** (`solid.ts`): off the country, deep water and rock faces (the land's ground;
   shallows, fords and bridges are walked), and the foot of whatever the page draws standing
@@ -392,15 +420,30 @@ your own yard on its site hands it the site's solids, the trap's and the crowd (
   from where it starts (`way.ts`), so places across the whole country, and west of or above the
   page's corner, are told apart.
 - **The trap** (`trap.ts`, pictures in `art/trap.ts`): called, it trots up beside you and you get
-  up; called again it draws up, you get down beside it and it goes. Its pace is the land's vehicles
-  rule (832 pixels a second on a road or a lane, 256 off it); it turns along an arc a pony's lean
-  allows (`TURN`) and slows into a sharp turn, and draws up by its brake. It moves by the walking
-  rule, so it never passes into what is solid. The view leads ahead of a moving trap (`VIEW.lead`).
+  up; called again it draws up, you get down beside it and it goes. Its pace is steady
+  (`reins.ts`): a road's (832 pixels a second) while it is on or beside a road and for a breath after
+  it leaves, a lane's (448) in a lane or a town's square, the open ground's (288) elsewhere, each change
+  eased over about a second. It is steered freely, never on rails; on a road and asked within 35
+  degrees of the road's own way (the plan's line, `lines.ts`, its doubled-back spikes passed over), it
+  is turned to the line and kept on it, slowing only for a bend it could not make; at a fork the key
+  held picks the branch nearer it; asked across, it leaves. It turns at one rate whatever its pace, so
+  a turn of less than a right angle costs no speed; asked back the way it came, it pulls up, turns where
+  it stands and sets off, in under a second. A touch never stops it dead: it slides along, and rounds a
+  small thing met head on. It faces eight ways (`trap-face.ts`; the four between are its side slanted).
+  Driven by itself (a far tap), it follows a way planned for a trap (`trap-way.ts`: its own room, lanes
+  and roads first); where it cannot reach the lanes it does not try and the page says so (`CANNOT`);
+  getting no nearer for two seconds, it plans again with what stopped it counted solid, three times,
+  then stops and says so (`STUCK`).
+- **The view** goes with you; with the trap it looks ahead the way the trap heads by its pace, worked
+  out in the fixed steps and settling without overshoot (`VIEW.ahead`). While you are up, the view steps
+  out to the scale for driving (`drivingStep`, `zoom.ts`) and back once you are down: today that is the
+  furthest near step the floor's window holds.
 - **The room** (`abroad.tell`, `crowd.ts`): your moves go to the country's room (`joinCountry`)
-  with how you go, in sixteenths of a pixel from the country's corner through `origin.ts`. Everybody
-  the room says you hear is drawn on foot or in a trap, faded in as they are met and out as they part.
-  Figures are kept by least recent use, up to 160, four baked a frame (`skins.ts`, a visit's too);
-  name plates are written for the six nearest and whoever is pointed at.
+  with how you go, in sixteenths of a pixel from the country's corner through `origin.ts`: where you are
+  drawn, and the way you face (a trap's of eight, 0 to 7). Everybody the room says you hear is drawn on
+  foot or in a trap, between what was heard (the kit's playout), through the one rounding, faded in as
+  they are met and out as they part. Figures are kept by least recent use, up to 160, four baked a frame
+  (`skins.ts`, a visit's too); name plates are written for the six nearest and whoever is pointed at.
 
 ## Looking at it from outside
 
@@ -436,8 +479,9 @@ bun build tour.html --outdir <site>/works-tour      # then /play/works-tour/tour
   twenty or so plots grown over a noisy ground), with `own`, `smog`, `clearing` and `hold` to stage
   borders, smog, signs and a clearing on them.
 - `review/sheet-page.ts`: the art laid out with names (`?sheet=machines`, `items`, `grades`).
-- `review/country.ts`: you in the country at seed 14 on the real floor, either painter: walk by the
-  keys or a tap, V or the button calls the trap; places to put you at; `window.country` for scripts
+- `review/country.ts`: you in the country at seed 14 on the real floor, either painter, drawn at the
+  screen's own pixels where the painter can enlarge (`review/country-step.ts`): walk by the keys or a
+  tap, V or the button calls the trap; places to put you at; `window.country` for scripts
   (`country-handles.ts`: walk, steer, call, drive a road timing each frame, who is seen); `?sheet`
   lays out every standing picture. It needs the plan's parts: `review/country-serve.ts` builds it and
   gives them out (its header says how), or the play server does with the country open
@@ -451,11 +495,13 @@ bun build tour.html --outdir <site>/works-tour      # then /play/works-tour/tour
   facing. `review/lab-measures.ts` makes the numbers: the true pace and its swing, frames whose step
   against the ground is a screen pixel off or that shake, seconds stood, the share on a road.
   `bun review/lab-run.ts <parts> [out.json]` plays the country's scenes (`review/lab-scenes.ts`,
-  found on the plan: the square, the most winding road, a lane off a road, a trunk on open ground)
+  found on the plan: the square, the most winding stretch of road with no lane beside it, a lane off a
+  road, a trunk on open ground, open ground, and ten trips home by itself from two sites away)
   in Bun through the review page's own frame step (`review/country-step.ts`, `review/lab-country.ts`).
   In the page, `country.lab.start(name)` and `country.lab.next(dt)` step a scene a frame at a time
   for clips; `review/lab-yard.ts` (built as `bench.ts` is) does the same in a yard alone
-  (`lab.play(name, rate)`, `lab.begin`, `lab.next`).
+  (`lab.play(name, rate)`, `lab.begin`, `lab.next`; `?walk=new` for the new walk); `?sheet=trap` on the
+  country's page lays out the trap's eight ways.
 - `?meter` on any page: frames a second, the longest frame, and milliseconds a frame by part (the
   layers are the page's own work on them; the card's is in `until free`).
 

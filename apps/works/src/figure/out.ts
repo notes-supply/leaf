@@ -114,6 +114,7 @@ export class Out {
     this.solids = siteSolids(yard, country);
     const floor = ground === null ? null : floorOf(ground);
     this.abroad = new Abroad(region, this.solids.you, at, floor, this.solids.trap);
+    this.abroad.said = (text) => toolHooks.said(text);
     this.#crossed = crossed;
     this.#inside = this.solids.inside(at);
   }
@@ -245,8 +246,16 @@ export class Out {
     if (this.crowd.room) this.abroad.tell(this.crowd.room, dt);
   }
 
-  view(dt: number, most: { readonly w: number; readonly h: number }): Place {
-    return this.abroad.view(dt, most);
+  get drawn(): Place {
+    return this.abroad.drawn;
+  }
+
+  get driving(): boolean {
+    return this.abroad.driving;
+  }
+
+  view(most: { readonly w: number; readonly h: number }): Place {
+    return this.abroad.view(most);
   }
 
   draw(put: Put, cx: number, cy: number, seen: (v: number) => number, time: number): void {
