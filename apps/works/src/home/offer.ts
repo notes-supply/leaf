@@ -21,7 +21,6 @@ import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
 import { S } from "../state.ts";
-import { feed } from "../ui/notes.ts";
 import { $, button, yardIcon } from "../ui/parts.ts";
 import { Chooser, type Took } from "./chooser.ts";
 import { staysWhy } from "./land.ts";
@@ -49,7 +48,24 @@ function readTook(text: string): Took | null {
   }
 }
 
-/** On the page that opened on a yard in the home just taken: says so, once. */
+/** The card over the yard that opened in the home just taken: its name, and one button. */
+function tookCard(took: Took, done: () => void): HTMLElement {
+  return el(
+    "div",
+    "k-panel home-card",
+    { role: "dialog", "aria-labelledby": "home-card-title" },
+    el("header", "k-head", {}, el("h2", "k-title", { id: "home-card-title", text: `${took.name} is your home` })),
+    el(
+      "div",
+      "k-body",
+      {},
+      el("p", "k-read", { text: "Your yard stands there now, with everything in it." }),
+      el("div", "home-card-acts", {}, button("gold", ["To my yard"], done)),
+    ),
+  );
+}
+
+/** On the page that opened on a yard in the home just taken: says so, once, in a card. */
 function sayTook(): void {
   const kept = keptText(TOOK, "tab");
   if (kept === null) return;
@@ -57,7 +73,12 @@ function sayTook(): void {
   const took = readTook(kept);
   if (took === null || S.world.land.id !== took.leaf) return;
   offering.took = took;
-  feed(`${took.name} is your home now.`);
+  const shown: HTMLElement = tookCard(took, () => {
+    sfx.close();
+    shown.remove();
+  });
+  document.body.append(shown);
+  sfx.open();
 }
 
 /** What decides whether a home is offered. */
