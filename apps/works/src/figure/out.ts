@@ -19,7 +19,7 @@ import { playerId, visitRoom } from "@sequoia-leaf/core";
  * A yard alone, a visit and a review page's own yard are walked as before (`you.ts`): none of this
  * is made for them.
  */
-import { type Place, type Solid, type Yard } from "@sequoia-leaf/factory";
+import { NONE, type Place, type Solid, type Yard } from "@sequoia-leaf/factory";
 import { close as closeCard, shown } from "@sequoia-leaf/kit/card.ts";
 import { type CountryEars, joinCountry } from "@sequoia-leaf/kit/country.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
@@ -153,10 +153,14 @@ export class Out {
     return !this.#inside;
   }
 
-  /** Whether you are on your site's land (the yard's land is the site's box), inside the fence or out. */
+  /**
+   * Whether you are on your site's land, inside the fence or out: on one of its plots. A site's box is
+   * more than its land (`NONE` round its outline), and a neighbour's box may lie over it there.
+   */
   get onSite(): boolean {
     const [p, { land }] = [this.abroad.place, this.#yard()];
-    return p.x >= 0 && p.y >= 0 && p.x < land.w * 16 && p.y < land.h * 16;
+    const [tx, ty] = [Math.floor(p.x / 16), Math.floor(p.y / 16)];
+    return tx >= 0 && ty >= 0 && tx < land.w && ty < land.h && (land.plot[ty * land.w + tx] ?? NONE) !== NONE;
   }
 
   /** How far your own gate is, in tiles. */

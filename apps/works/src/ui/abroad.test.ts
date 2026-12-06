@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { create, type Place, type Solid, type Yard } from "@sequoia-leaf/factory";
+import { create, NONE, type Place, type Solid, type Yard } from "@sequoia-leaf/factory";
 
 import { testCountry } from "../../test/country.ts";
 import type { Claim } from "../figure/claims.ts";
@@ -117,6 +117,16 @@ describe("the country's interface", () => {
     me.put({ x: -200, y: gate.y });
     me.step(1 / 60);
     expect([me.outside, me.onSite, landHere(me)]).toEqual([true, false, false]);
+    // Inside the site's box but off its land (round its outline, where a neighbour's box may lie): not on your site.
+    const off = { x: gate.x, y: gate.y + 48 };
+    const i = Math.floor(off.y / 16) * y.land.w + Math.floor(off.x / 16);
+    const plot = Uint8Array.from(y.land.plot);
+    plot[i] = NONE;
+    const outlined: Yard = { ...y, land: { ...y.land, plot } };
+    const beside = new Out(testCountry(), OPEN, () => outlined, doorOf(y));
+    beside.put(off);
+    beside.step(1 / 60);
+    expect([beside.outside, beside.onSite, landHere(beside)]).toEqual([true, false, false]);
   });
 
   test("the page is told each time you cross the fence, out and back in, and at no other time", () => {

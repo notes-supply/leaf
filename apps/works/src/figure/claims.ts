@@ -53,13 +53,22 @@ export interface Whose {
 }
 
 /**
- * The claimed site a place (the page's pixels) is on, or else the nearest it is beside (within
- * `BESIDE` tiles of its box); null where it is near none. A site's box is the plan's (`sitesIn`).
+ * The claimed site a place (the page's pixels) is on, by its outline (`siteAt`), or else the nearest it
+ * is beside (within `BESIDE` tiles of its box); null where it is near none. A site's box is the plan's
+ * (`sitesIn`), and boxes may lie over each other where outlines never do.
  */
-export function whoseAt(region: Region, claims: readonly Claim[], p: Place): Whose | null {
+export function whoseAt(
+  region: { readonly layout: Pick<Region["layout"], "sitesIn" | "siteAt"> },
+  claims: readonly Claim[],
+  p: Place,
+): Whose | null {
   if (claims.length === 0) return null;
   const at = toCountry(p.x, p.y);
   const [tx, ty] = [Math.floor(at.x / PX), Math.floor(at.y / PX)];
+  // On a site by its outline, which no other site's shares (boxes may lie over each other).
+  const under = region.layout.siteAt(tx, ty);
+  const own = under === undefined ? undefined : claims.find((c) => c.site === under.n);
+  if (own !== undefined) return { claim: own, on: true };
   const sites = region.layout.sitesIn(tx - BESIDE, ty - BESIDE, tx + BESIDE + 1, ty + BESIDE + 1);
   let best: Whose | null = null;
   let near = Number.POSITIVE_INFINITY;
@@ -69,7 +78,7 @@ export function whoseAt(region: Region, claims: readonly Claim[], p: Place): Who
     const dx = Math.max(s.x - tx, 0, tx - (s.x + s.w - 1));
     const dy = Math.max(s.y - ty, 0, ty - (s.y + s.h - 1));
     const far = Math.max(dx, dy);
-    if (far <= BESIDE && far < near) [best, near] = [{ claim, on: far === 0 }, far];
+    if (far <= BESIDE && far < near) [best, near] = [{ claim, on: false }, far];
   }
   return best;
 }
