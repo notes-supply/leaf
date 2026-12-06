@@ -6,13 +6,27 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import * as F from "@sequoia-leaf/factory";
 import { LAND, landOf, NONE } from "@sequoia-leaf/factory";
 
-import { HOME_VERSION, homeRule, landParts, stampOn } from "../src/index.ts";
-import { clearingFaults, depositFaults, shapeFaults, siteFaults, stampFaults } from "./checks.ts";
+import { type DepositName, DEPOSITS, HOME_VERSION, homeRule, landParts, stampOn } from "../src/index.ts";
+import { asksFor, clearingFor, ringTable, roundly } from "../src/rings.ts";
+import {
+  clearingFaults,
+  depositFaults,
+  firstFaults,
+  owedOf,
+  ringsOf,
+  shapeFaults,
+  siteFaults,
+  stampFaults,
+  stepFaults,
+} from "./checks.ts";
 import { drawnSite } from "./drawn.ts";
 
 const SITE = drawnSite();
+/** A guild plot's number for 192 tiles, for a plot of so many tiles. */
+const byArea = (v: number, tiles: number): number => Math.max(v, roundly((v * tiles) / 192));
 const PARTS = landParts(SITE, homeRule());
 const SITED = landOf(PARTS);
 
@@ -41,23 +55,86 @@ describe("a home's land", () => {
     expect([SITED.water[river], SITED.plot[river]]).toEqual([1, NONE]);
   });
 
-  test("prices a natural plot as the guild land's plots of its ring, the cheapest nearest the depot, and opens it at that ring's step", () => {
-    for (const ring of [2, 3, 4]) {
-      const guild = new Set(LAND.plots.filter((p) => p.ring === ring).map((p) => p.price));
-      const ours = SITED.plots.filter((p) => p.ring === ring);
-      expect(ours.every((p) => guild.has(p.price) && p.step === (ring === 4 ? 6 : 5))).toBe(true);
-      expect(ours.map((p) => p.price)).toEqual(ours.map((p) => p.price).toSorted((a, b) => a - b));
+  test("prices a natural plot by its tiles: a guild plot of its ring's price and clearing for 192 tiles, as many times as it has 192, round, never under", () => {
+    const natural = SITED.plots.filter((p) => !LAND.plots.some((q) => q.id === p.id));
+    for (const p of natural) {
+      const table = ringTable(p.ring);
+      const own = table.find((g) => byArea(g.price, p.tiles) === p.price);
+      expect([p.id, own === undefined]).toEqual([p.id, false]);
+      expect(p.step).toBe(p.ring >= 4 ? 6 : 5);
+      // Each good of its clearing is as many as some guild plot of its ring asks for, by its tiles.
+      const asked = F.ALL_ITEMS.filter((n) => (p.clearing?.[n] ?? 0) > 0);
+      const by = table.find((g) => {
+        const goods = Object.entries(g.clearing);
+        return (
+          goods.length === asked.length &&
+          goods.every(([good, n]) => p.clearing?.[F.itemNamed(good) ?? -1] === byArea(n ?? 0, p.tiles))
+        );
+      });
+      expect([p.id, by === undefined]).toEqual([p.id, false]);
     }
     const dearest = Math.max(...LAND.plots.filter((p) => p.ring === 4).map((p) => p.price));
-    expect(SITED.plots.filter((p) => p.ring > 4).every((p) => p.price === dearest && p.step === 6)).toBe(true);
+    expect(natural.filter((p) => p.ring > 4).every((p) => p.price === byArea(dearest, p.tiles))).toBe(true);
+    expect([roundly(7291), roundly(1250), roundly(35_000 * 2.1), roundly(96)]).toEqual([7300, 1300, 74_000, 96]);
+  });
+
+  test("takes, where a plot's own clearing asks for goods made of what lies in it, the ring's clearing nearest in price that does not", () => {
+    const holds = new Set<DepositName>(["salvage"]);
+    const table = ringTable(3);
+    let swapped = 0;
+    table.forEach((own, at) => {
+      const chosen = clearingFor(table, at, holds);
+      if (!asksFor(own.clearing, holds)) return expect(chosen).toBe(own.clearing);
+      swapped++;
+      const fits = table.filter((g) => !asksFor(g.clearing, holds));
+      const gap = Math.min(...fits.map((g) => Math.abs(g.price - own.price)));
+      const nearest = fits
+        .filter((g) => Math.abs(g.price - own.price) === gap)
+        .toSorted((a, b) => a.price - b.price)[0];
+      expect(chosen).toBe(nearest?.clearing ?? {});
+    });
+    expect(swapped).toBeGreaterThan(0);
   });
 
   test("asks no clearing for goods made of the salvage or star crystal that lie in the plot", () => {
     expect(clearingFaults(SITED)).toEqual([]);
   });
 
-  test("holds in each ring at least what the guild land's ring of that number holds of each thing, and all nine", () => {
-    expect(depositFaults(SITED, 1)).toEqual([]);
+  test("holds in all at least what its rings are owed of each thing, and all nine; and at step 5 the salvage and tar a yard needs before the fourth ring", () => {
+    expect([...depositFaults(SITED, 1), ...stepFaults(SITED, 1)]).toEqual([]);
+  });
+
+  test("holds each thing no further out, opened no later and no less than the guild land's first place of it: salvage and tar in the second ring, star crystal by the third", () => {
+    expect(firstFaults(SITED)).toEqual([]);
+    const first = (d: string): number =>
+      Math.min(
+        ...SITED.plots
+          .filter(
+            (p) =>
+              !LAND.plots.some((q) => q.id === p.id) &&
+              SITED.deposit.some((v, i) => SITED.plot[i] === p.plot && v === F.itemNamed(d)),
+          )
+          .map((p) => p.ring),
+      );
+    expect([first("salvage"), first("tar"), first("crystal") <= 3]).toEqual([2, 2, true]);
+  });
+
+  test("lays nothing on water: the stream carried on over the site's ground holds no deposit and no drift", () => {
+    expect(SITED.water.some((v, i) => v === 1 && SITED.plot[i] !== NONE)).toBe(true);
+    expect(SITED.deposit.filter((d, i) => d !== NONE && SITED.water[i] === 1).length).toBe(0);
+  });
+
+  test("counts a bed over a wood's drift by what it adds: a wooded home asked for three times the deadfall holds it", () => {
+    const woods = drawnSite(176, 160, 5);
+    woods.ground.forEach((v, i) => woods.inside[i] === 1 && v === 1 && (i % 7) % 3 !== 0 && (woods.ground[i] = 2));
+    const rule = homeRule();
+    const thrice = { ...rule, deposits: { ...rule.deposits, deadfall: 3 } };
+    const sited = landOf(landParts(woods, thrice));
+    const k = DEPOSITS.indexOf("deadfall");
+    const owed = owedOf(sited, 1).reduce((sum, row, ring) => sum + (ring > 1 ? (row[k] ?? 0) : 0), 0);
+    const { holds } = ringsOf(sited);
+    const has = holds.reduce((sum, row, ring) => sum + (ring > 1 ? (row?.[k] ?? 0) : 0), 0);
+    expect(has).toBeGreaterThanOrEqual(owed * 3);
   });
 
   test("is the same, byte for byte, for the same site and rule, and another under a rule of another version", () => {

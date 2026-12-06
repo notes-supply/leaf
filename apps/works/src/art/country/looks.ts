@@ -4,14 +4,14 @@
  * the kit's palette), packed once as `pack` packs it, so a pixel is a number and never a string.
  */
 
-import { SEED } from "@sequoia-leaf/country";
+import { SEED } from "@sequoia-leaf/country/ground";
 import { BARK, CREAM, EARTH, GREEN, INK, PAPER, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { MORE } from "@sequoia-leaf/land";
 
 import { pack } from "../ground.ts";
 import { CLAY, DEEP } from "../pal.ts";
 
-/** The land's grounds, by the numbers its chunks hold, as the country names them once (`SEED`). */
+/** The land's grounds, by the numbers its chunks hold, as the country names them once (`SEED`, from the subpath that brings none of the site land's code). */
 export const G = SEED;
 
 /** The bits of a tile's more the art reads (`MORE` in the land). */

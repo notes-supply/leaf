@@ -165,8 +165,10 @@ and the map as large as the plots reach, put into a land's parts by `landFrom`. 
 yard and the eight round it, bought with Coins alone. The second ring (16 plots) and the third (24)
 are put up for sale by tier 4's commission, and the fourth (32) by tier 6's: 81 plots, nine by nine, 144
 tiles by 108. A plot past the first ring is cleared with goods first (`clearing.ts`, sized in
-line-hours of a grade III machine by its ring: 0.5, 1.5 and 4.5), and then bought. Each plot of ring 2
-or further owned makes every one still to buy 8% dearer (`RISE`, `plotPrice`). Most of the salvage is in the fourth ring: 125 of the
+line-hours of a grade III machine by its ring: 0.5, 1.5 and 4.5), and then bought. Each 192 tiles of
+ring 2 or further owned (rounded down: a guild plot's tiles, so each such guild plot owned) makes every
+one still to buy 8% dearer (`RISE`, `risingOwned`, `plotPrice`); a plot's card says so as its land has it
+(`riseLine`). Most of the salvage is in the fourth ring: 125 of the
 land's 243 tiles, on five plots spread round it. No plot's clearing asks for goods made of the salvage or
 star crystal that lie in it, the scarce things it is bought for. Other things that lie in a plot may be in
 its goods (The Narrows' oil is made of resin, and nearly every good of tiers 6 and 7 of tar), and

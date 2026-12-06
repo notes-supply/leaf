@@ -98,6 +98,15 @@ export type Unlock = Said &
 /** What a plot that rises in price says of it, on its card and where it is put up for sale. */
 export const RISE_LINE = `Each plot you buy raises the price of the rest by ${RISE.percent}%.`;
 
+/**
+ * What a plot that rises says of it on a land: `RISE_LINE` where every plot that rises has the guild
+ * land's tiles, so each counts once; else the rise by the tiles bought.
+ */
+export const riseLine = (on: Land): string =>
+  on.plots.every((p) => !rises(p) || p.tiles === RISE.tiles)
+    ? RISE_LINE
+    : `Each ${num(RISE.tiles)} tiles of land you buy raise the price of the rest by ${RISE.percent}%.`;
+
 /** What each unlock that is one thing or none lets the yard do, as they are listed: a splitter's flags and ways in, felling, wide mouths, the order clerk's hand-over. */
 const FLAGS = [
   {

@@ -3,7 +3,7 @@
  * the yard's own land can be felled), and a plot, with what lies in its ground and whether it is for
  * sale. A part of the yard's cards (`cards.ts`).
  */
-import { type Item, type Kind, KIND_INFO, machineSmogRate, type Plot, RISE_LINE } from "@sequoia-leaf/factory";
+import { type Item, type Kind, KIND_INFO, machineSmogRate, type Plot } from "@sequoia-leaf/factory";
 import {
   type Action,
   type Block,
@@ -71,8 +71,8 @@ export interface PlotPrint {
   readonly why: string;
   /** What it costs the yard now. */
   readonly price: number;
-  /** It is for sale and rises in price: each plot of its kind bought makes it dearer. */
-  readonly rises: boolean;
+  /** What it says of how it rises in price (`riseLine`), where it is for sale and rises; else null. */
+  readonly rise: string | null;
   readonly state: "owned" | "for sale" | "not yet";
   readonly not: string | null;
   /** The stream runs through it. */
@@ -295,7 +295,7 @@ function plotBlocks(p: PlotPrint, buys: boolean): Block[] {
     ...clearingBlocks(p.clearing),
     ...plotSmogBlock(p),
     ...(p.state !== "owned" && !buys ? [{ body: `It costs ${coinsText(p.price)}.` }] : []),
-    ...(p.rises ? [{ body: RISE_LINE }] : []),
+    ...(p.rise === null ? [] : [{ body: p.rise }]),
     ...(p.state === "for sale" && p.short > 0 ? [{ body: `You need ${coinsText(p.short)} more.` }] : []),
   ];
 }
