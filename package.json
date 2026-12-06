@@ -10,6 +10,7 @@
   ],
   "scripts": {
     "verify": "bun fmt --check && bun run lint && bun check --build && bun run test && bun run imports && bun run clones && bun run budget && bun run pages",
+    "changed": "bun fmt --check && bun run lint && bun check --build && bun run imports && bun run clones && bun packages/kit/tools/reach.ts --test --timeout=20000 && bun run pages",
     "ci": "DOCKER_HOST=${DOCKER_HOST:-unix://$(test -w /var/run/docker.sock && echo /var/run/docker.sock || echo $XDG_RUNTIME_DIR/podman/podman.sock)} act pull_request --workflows .github/workflows/ci.yml --platform ubuntu-24.04=docker.io/catthehacker/ubuntu:act-24.04 --pull=false --action-offline-mode --container-options=--init --rm",
     "lint": "bun packages/kit/tools/lint.ts",
     "imports": "bun packages/kit/tools/imports.ts",
