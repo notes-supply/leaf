@@ -332,6 +332,15 @@
       body.abroad #track .full > :nth-child(n + 3) {
         display: none;
       }
+      /*
+       * With no yard of yours here (`wander.ts`): nothing of a yard's building or running is ever there,
+       * the order and the power too. Laid out as out of the gate, unseen, so the page measures the screen alike.
+       */
+      body.yardless :is(#gauge, #books, #study, #walk, #hand, #code, #dock, #coach) {
+        visibility: hidden;
+        pointer-events: none;
+        transition: none;
+      }
       /* The yard's sheet's Land list (`ui/land-list.ts`): a plot a row, its name and under it its price, and Show me. */
       .land-list {
         display: flex;

@@ -183,6 +183,13 @@ export class Follow {
     this.#gather = { x: this.#gather.x + dx, y: this.#gather.y + dy };
   }
 
+  /** The page's places moved by (`dx`, `dy`) (`origin.ts`): the view and the figure where they were in the country, each part as it was. */
+  moved(dx: number, dy: number): void {
+    const at = this.#at;
+    if (at !== null) this.#at = { x: at.x + dx, y: at.y + dy };
+    this.#x.grid = this.#y.grid = 0;
+  }
+
   /** The player asks for the view back: it takes hold, and closes on the figure whether or not the figure walks. */
   home(mid: Place): void {
     this.hold(mid);

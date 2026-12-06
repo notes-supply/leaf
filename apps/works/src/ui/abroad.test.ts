@@ -12,7 +12,10 @@ import { testCountry } from "../../test/country.ts";
 import type { Claim } from "../figure/claims.ts";
 import { gateOf } from "../figure/gate.ts";
 import { HOME_WALK, lettingGo, Out } from "../figure/out.ts";
-import { homeWords, landHere, siteWords, trapWords } from "./abroad.ts";
+import { CountrySolid } from "../figure/solid.ts";
+import { townGate } from "../figure/square.ts";
+import { noYard } from "../wander.ts";
+import { homeName, homeWords, landHere, siteWords, TOWN_GATE, trapWords, whereWords } from "./abroad.ts";
 
 const OPEN: Solid = { version: () => 0, at: () => null };
 const quillon: Claim = {
@@ -156,5 +159,23 @@ describe("the country's interface", () => {
     expect(told).toEqual([true]);
     walk(doorOf(y));
     expect([told, me.outside]).toEqual([[true, false], false]);
+  });
+
+  test("with no yard here: Home is Guild Town and takes you to its gate; at the gate the bar's first line says so; no Land", () => {
+    const region = testCountry();
+    const gate = townGate(region);
+    if (gate === null) throw new Error("no gate");
+    const y = noYard();
+    const me = new Out(region, new CountrySolid(region), () => y, { x: gate.stand.x, y: gate.stand.y + 160 });
+    me.yardless = true;
+    expect(homeName(me)).toBe("Guild Town");
+    expect(homeWords(me)).toBe("Walks you to Guild Town's gate. It is 10 tiles away.");
+    expect(whereWords(me).site).not.toBe(TOWN_GATE);
+    me.put(gate.stand);
+    expect(whereWords(me)).toEqual({ town: "Guild Town", site: "Guild Town's gate" });
+    expect(landHere(me)).toBe(false);
+    me.yardless = false;
+    expect(homeName(me)).toBe("Home");
+    expect(homeWords(me)).toMatch(/your gate/);
   });
 });

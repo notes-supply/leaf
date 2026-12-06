@@ -22,6 +22,7 @@ import { tip } from "@sequoia-leaf/kit/tip.ts";
 
 import { S } from "../state.ts";
 import { $, button, yardIcon } from "../ui/parts.ts";
+import { wander } from "../wander.ts";
 import { saveForHome } from "../yard.ts";
 import { Chooser, type Took } from "./chooser.ts";
 import { staysWhy } from "./land.ts";
@@ -49,8 +50,12 @@ function readTook(text: string): Took | null {
   }
 }
 
+/** What the card says of the yard in the home just taken: moved there, or started there (`fresh`). */
+const tookWords = (fresh: boolean): string =>
+  fresh ? "Your new yard stands there now." : "Your yard stands there now, with everything in it.";
+
 /** The card over the yard that opened in the home just taken: its name, and one button. */
-function tookCard(took: Took, done: () => void): HTMLElement {
+function tookCard(took: Took, done: () => void, fresh = false): HTMLElement {
   return el(
     "div",
     "k-panel home-card",
@@ -60,10 +65,29 @@ function tookCard(took: Took, done: () => void): HTMLElement {
       "div",
       "k-body",
       {},
-      el("p", "k-read", { text: "Your yard stands there now, with everything in it." }),
+      el("p", "k-read", { text: tookWords(fresh) }),
       el("div", "home-card-acts", {}, button("gold", ["To my yard"], done)),
     ),
   );
+}
+
+/**
+ * A home taken where you stand (`here.ts`), the page a yard on it now: says so in the card the chooser's
+ * way in says it with, its button taking you to your yard (`to`); `fresh`, a yard started there.
+ */
+export function tellTook(took: Took, to: () => void, fresh: boolean): void {
+  offering.took = took;
+  const shown: HTMLElement = tookCard(
+    took,
+    () => {
+      sfx.close();
+      shown.remove();
+      to();
+    },
+    fresh,
+  );
+  document.body.append(shown);
+  sfx.open();
 }
 
 /** On the page that opened on a yard in the home just taken: says so, once, in a card. */
@@ -127,9 +151,10 @@ function card(choose: () => void, later: () => void): HTMLElement {
 /** Whether the letter of what the yard did while its owner was away is up, or is still to come. */
 const reading = (): boolean => S.world.away !== null || !$("letter").hidden;
 
-/** Offers a home where one is offered: the button now, and the card once the letter, if any, is put away. */
+/** Offers a home where one is offered: the button now, and the card once the letter, if any, is put away. With no yard here, a home is offered where you stand instead (`here.ts`). */
 export function offerHome(): void {
   sayTook();
+  if (wander.yardless) return;
   const offer = offered({
     open: countryOpen(),
     visiting: S.visiting !== null,

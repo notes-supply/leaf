@@ -61,8 +61,8 @@ function namesOf(country: CountryRegion, map: TownMap | null, larger: boolean): 
   return larger ? new Map([...homes, ...siteNames(secondSites(layout, square), square, map)]) : homes;
 }
 
-/** What the plan says of some sites of the capital, and them by id. */
-function factsOf(country: CountryRegion, map: TownMap | null, sites: readonly Parcel[]) {
+/** What the plan says of some sites of the capital, and them by id: the chooser's, and the offer where you stand (`here.ts`). */
+export function factsOf(country: CountryRegion, map: TownMap | null, sites: readonly Parcel[]) {
   const { layout } = country.region;
   const names = namesOf(
     country,
@@ -126,6 +126,14 @@ export async function openTown(): Promise<Town | null> {
     // oxlint-disable-next-line no-await-in-loop -- the capital's part is taken in a few steps a frame
     await new Promise<void>((go) => scope().frame(() => go()));
   }
-  const texels = mapBytes === null ? null : readMap(mapBytes, COUNTRY_SEED, "town", capital);
-  return townOf(country, texels === null ? null : { texels, shape: mapShape("town", capital) });
+  return townOf(country, townMapOf(capital, mapBytes));
+}
+
+/** The capital's far map (`map-town`) as the sites' facts read it; null where it did not come. */
+export function townMapOf(
+  capital: { readonly x: number; readonly y: number },
+  bytes: Uint8Array | null,
+): TownMap | null {
+  const texels = bytes === null ? null : readMap(bytes, COUNTRY_SEED, "town", capital);
+  return texels === null ? null : { texels, shape: mapShape("town", capital) };
 }

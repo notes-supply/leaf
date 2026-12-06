@@ -29,7 +29,11 @@ const SITES: Choice[] = [
 /** The page's clock as Leaf's word is heard, in the tests that do not turn on it. */
 const NOW = Date.parse("2026-12-07T04:48:00.000Z");
 const run = (...events: Event[]): Choosing => events.reduce(step, STARTING);
-const heard: Event = { do: "choices", answer: { is: "chosen", home: null, sites: SITES, move: null }, now: NOW };
+const heard: Event = {
+  do: "choices",
+  answer: { is: "chosen", home: null, yard: true, sites: SITES, move: null },
+  now: NOW,
+};
 const taking = (site: number): Event[] => [heard, { do: "pick", site }, { do: "take" }, { do: "saved", ok: true }];
 
 describe("Leaf's word on the sites", () => {
@@ -44,7 +48,9 @@ describe("Leaf's word on the sites", () => {
   });
 
   test("a home Leaf knows of while the page's yard is still on the guild land: the page is behind, and opens again", () => {
-    expect(run({ do: "choices", answer: { is: "chosen", home: 9, sites: [], move: null }, now: NOW }).stage).toEqual({
+    expect(
+      run({ do: "choices", answer: { is: "chosen", home: 9, yard: true, sites: [], move: null }, now: NOW }).stage,
+    ).toEqual({
       is: "home",
       site: 9,
     });
@@ -137,7 +143,7 @@ const movingFrom = (...events: Event[]): Choosing => events.reduce(step, { ...ST
 describe("moving a home", () => {
   const OURS: Choice[] = [...SITES.slice(0, 3), { site: 4, kind: "home", free: false, holds: true, yours: true }];
   const moving = (move: Move, now = NOW): Event[] => [
-    { do: "choices", answer: { is: "chosen", home: 4, sites: OURS, move }, now },
+    { do: "choices", answer: { is: "chosen", home: 4, yard: true, sites: OURS, move }, now },
   ];
   const allowed: Move = { allowed: true, code: null, message: null, from: null };
   const lately: Move = {

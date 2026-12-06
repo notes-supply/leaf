@@ -262,7 +262,7 @@ describe("a visit, told late", () => {
  * service does (one for each batch that changed the yard), goes into the yard's room, and the room
  * welcomes it. `elsewhere` is Leaf doing the other page's commands and telling the room, with their ids.
  */
-async function owned(yard: Yard = staged("mid")) {
+async function owned(yard: Yard = staged("mid"), withRoom = true) {
   const me = TESTER.player.id;
   yard.at = ctx().now;
   const leaf = { yard, rev: 1, ms: 0, reads: [] as string[], posts: 0, others: 0 };
@@ -318,12 +318,24 @@ async function owned(yard: Yard = staged("mid")) {
   await start();
   sockets = liveSockets();
   S.visiting = null;
-  expect(await openYard(me, () => undefined)).toBeNull();
+  expect(await openYard(me, () => undefined, { room: withRoom })).toBeNull();
   room = sockets.sockets[0] ?? null;
-  if (!room) throw new Error("the owner's page did not go into its yard's room");
-  expect(room.url).toBe(`wss://leaf.example${livePath(visitRoom("works", playerId(me)))}&device=desktop&player=${me}`);
-  room.open();
-  room.says({ t: "welcome", v: 2, you: 1, room: `${visitRoom("works", playerId(me))}/1`, hz: 30, time: 0, roster: [] });
+  if (withRoom && !room) throw new Error("the owner's page did not go into its yard's room");
+  if (room) {
+    expect(room.url).toBe(
+      `wss://leaf.example${livePath(visitRoom("works", playerId(me)))}&device=desktop&player=${me}`,
+    );
+    room.open();
+    room.says({
+      t: "welcome",
+      v: 2,
+      you: 1,
+      room: `${visitRoom("works", playerId(me))}/1`,
+      hz: 30,
+      time: 0,
+      roster: [],
+    });
+  }
   await settle(0);
   const at = async (ms: number) => {
     leaf.ms = ms;
@@ -343,6 +355,13 @@ async function owned(yard: Yard = staged("mid")) {
 }
 
 describe("the owner's own page, out in the country", () => {
+  test("opened for a home taken where you stand, the yard is read and the page goes into no room of the yard's: the country's watches it", async () => {
+    const o = await owned(staged("mid"), false);
+    expect(sockets?.sockets).toEqual([]);
+    expect(o.room).toBeNull();
+    expect(o.leaf.reads).toHaveLength(1);
+  });
+
   test("hears its yard's room by Leaf's watch: read again as the watch begins, another page's batch taken, its own let go, a home moved read", async () => {
     const o = await owned();
     await o.at(500);
@@ -407,7 +426,7 @@ describe("the owner's own page, in its yard's room", () => {
     const o = await owned();
     await o.at(500);
     // Another page of the owner's opens Live: this one is let go, and hears nothing more.
-    o.room.drop(4001);
+    o.room?.drop(4001);
     await o.at(600);
     const spot = pylonSpot();
     o.elsewhere([{ do: "build", kind: "pylon", ...spot, dir: 0 }]);

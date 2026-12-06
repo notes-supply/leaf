@@ -274,11 +274,8 @@ export const coins = (): number => balance().coins + (S.visiting ? 0 : Math.floo
 /** Leaf's tick now, as the page reckons it. */
 const tickAt = (now: number): number => Math.max(shown, base.clock + Math.floor((now - base.at) / TICK_MS));
 
-/**
- * Opens the yard from Leaf, for the member the page is signed in as (`player`), or in a visit the
- * yard visited. Says why it could not; after that, whatever stops the page sending is told to `trouble`.
- */
-export async function openYard(player: string, trouble: (why: Trouble) => void): Promise<Trouble | null> {
+/** How the member had the screen, as kept on this device: read as the page opens, with a yard or none (`wander.ts`), so what is kept as it goes is theirs. */
+export function readScreen(): void {
   Object.assign(screen, parseScreen(keptText(SCREEN)));
   S.borders = screen.borders === true;
   S.grades.fill(0);
@@ -286,6 +283,19 @@ export async function openYard(player: string, trouble: (why: Trouble) => void):
     const k = kindNamed(name);
     if (k !== null) S.grades[k] = grade;
   }
+}
+
+/**
+ * Opens the yard from Leaf, for the member the page is signed in as (`player`), or in a visit the
+ * yard visited, and goes into its room (but with `room` false). Says why it could not; after that,
+ * whatever stops the page sending is told to `trouble`.
+ */
+export async function openYard(
+  player: string,
+  trouble: (why: Trouble) => void,
+  opts: { readonly room: boolean } = { room: true },
+): Promise<Trouble | null> {
+  readScreen();
   const opened = await openPlay<View, Sending, News, Heard>(
     "works",
     { view: readView, notes: readNotes, short: readAnswer },
@@ -312,7 +322,9 @@ export async function openYard(player: string, trouble: (why: Trouble) => void):
   if (!landed) giveWay();
   else if (!take()) return "closed";
   drawn.land = S.world.land;
-  listen(S.visiting?.id ?? player);
+  // Into the yard's room, but for a page in the country's already (a home taken where you stand, `settle.ts`):
+  // Leaf holds one presence connection a player, and the country's room watches the yard's.
+  if (opts.room) listen(S.visiting?.id ?? player);
   return null;
 }
 

@@ -19,10 +19,21 @@ describe("the sites a player may take", () => {
       { site: 12, kind: "home", free: false, holds: true, yours: false },
       { site: 13, kind: "second", free: true, holds: false, yours: false },
     ];
-    expect(readChoices({ status: 200, body: { town: 0, home: null, sites, move: null } })).toEqual({
+    expect(readChoices({ status: 200, body: { town: 0, home: null, yard: true, sites, move: null } })).toEqual({
       is: "chosen",
       home: null,
+      yard: true,
       sites,
+      move: null,
+    });
+  });
+
+  test("whether the player has a yard at all: one with none is offered a site to start one on", () => {
+    expect(readChoices({ status: 200, body: { town: 0, home: null, yard: false, sites: [], move: null } })).toEqual({
+      is: "chosen",
+      home: null,
+      yard: false,
+      sites: [],
       move: null,
     });
   });
@@ -33,9 +44,10 @@ describe("the sites a player may take", () => {
       { site: 78, kind: "home", free: true, holds: true, yours: false },
     ];
     const move = { allowed: true, code: null, message: null, from: null };
-    expect(readChoices({ status: 200, body: { town: 0, home: 77, sites, move } })).toEqual({
+    expect(readChoices({ status: 200, body: { town: 0, home: 77, yard: true, sites, move } })).toEqual({
       is: "chosen",
       home: 77,
+      yard: true,
       sites,
       move,
     });
@@ -50,9 +62,10 @@ describe("the sites a player may take", () => {
     };
     const bought: Move = { allowed: false, code: "bought_land", message: "Your yard holds Iron Knoll", from: null };
     for (const move of [lately, bought])
-      expect(readChoices({ status: 200, body: { town: 0, home: 77, sites: [], move } })).toEqual({
+      expect(readChoices({ status: 200, body: { town: 0, home: 77, yard: true, sites: [], move } })).toEqual({
         is: "chosen",
         home: 77,
+        yard: true,
         sites: [],
         move,
       });
@@ -70,7 +83,8 @@ describe("the sites a player may take", () => {
   test.each([
     ["no answer", { status: 0, body: null }],
     ["a site that is not one", { status: 200, body: { town: 0, home: null, sites: [{ site: "x" }] } }],
-    ["a home that is not a number", { status: 200, body: { town: 0, home: "x", sites: [] } }],
+    ["a home that is not a number", { status: 200, body: { town: 0, home: "x", yard: true, sites: [] } }],
+    ["no word on a yard", { status: 200, body: { town: 0, home: null, sites: [] } }],
     ["another 404", { status: 404, body: { code: "no_such_town" } }],
     ["the yard unreadable", { status: 409, body: { code: "state_unreadable" } }],
   ] as const)("%s: failed", (_why, answer) => {

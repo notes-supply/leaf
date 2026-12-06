@@ -49,6 +49,7 @@ describe("taking a home", () => {
     expect(await choices.json()).toMatchObject({
       town: 0,
       home: null,
+      yard: true,
       sites: expect.arrayContaining([{ site: A.n, kind: "home", free: true, holds: true, yours: false }]),
       move: null,
     });
@@ -72,8 +73,11 @@ describe("taking a home", () => {
     ]);
   });
 
-  it("gives a player with no yard yet a new one on the site", async () => {
+  it("tells a player with no yard yet that they have none, and gives them a new one on the site", async () => {
     const { leaf, settled } = leafWith();
+    const choices = await settled("bob", "GET", "/v1/game/country/towns/0/homes");
+    expect(await choices.json()).toMatchObject({ home: null, yard: false });
+    expect(await stateOf(leaf, bob)).toBeUndefined();
     expect((await settled("bob", "POST", "/v1/game/country/homes", { site: B.n })).status).toBe(200);
     const yard = FACTORY.decode((await stateOf(leaf, bob)) ?? "", new Map());
     expect(yard).toBeNull();

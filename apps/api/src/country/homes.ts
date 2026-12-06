@@ -95,6 +95,8 @@ export type Choosing =
   | {
       readonly is: "chosen";
       readonly home: number | null;
+      /** Whether the player has a Works yard at all: taking a home starts one for a player with none. */
+      readonly yard: boolean;
       readonly sites: readonly Choice[];
       readonly move: Moving | null;
     };
@@ -288,7 +290,7 @@ function homesOn(sites: Sites, deps: Deps, markSoon: Effect.Effect<void>) {
       if (offer.is === "coming") return offer;
       const own = offer.value.homes.get(town) ?? [];
       const listed = town === 0 ? [...own, ...offer.value.seconds] : own;
-      return { is: "chosen", home: home?.site ?? null, sites: listed, move };
+      return { is: "chosen", home: home?.site ?? null, yard: read.yard !== null, sites: listed, move };
     });
 
   const take = (playing: Playing, site: number) =>

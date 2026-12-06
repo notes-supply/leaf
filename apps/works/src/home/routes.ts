@@ -35,6 +35,8 @@ export type Choices =
   | {
       readonly is: "chosen";
       readonly home: number | null;
+      /** Whether the player has a yard at all: one with none starts one on the site they take. */
+      readonly yard: boolean;
       readonly sites: readonly Choice[];
       readonly move: Move | null;
     }
@@ -118,11 +120,11 @@ export function readChoices(a: Answer): Choices {
   if (a.status === 202 && a.body.code === "coming") return comingOf(a.body);
   if (a.status !== 200 || !Array.isArray(a.body.sites)) return { is: "failed" };
   const home = a.body.home === null ? null : num(a.body.home);
-  if (home === null && a.body.home !== null) return { is: "failed" };
+  if ((home === null && a.body.home !== null) || typeof a.body.yard !== "boolean") return { is: "failed" };
   const sites = a.body.sites.map(readChoice);
   if (sites.some((s) => s === null)) return { is: "failed" };
   const move = home === null ? null : readMove(a.body.move);
-  return { is: "chosen", home, sites: sites.filter((s) => s !== null), move };
+  return { is: "chosen", home, yard: a.body.yard, sites: sites.filter((s) => s !== null), move };
 }
 
 const isRefusal = (v: unknown): v is Refusal => REFUSALS.some((r) => r === v);
