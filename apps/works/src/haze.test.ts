@@ -19,6 +19,7 @@ import {
   setLevel,
   type Yard,
 } from "@sequoia-leaf/factory";
+import { bareLand } from "@sequoia-leaf/factory/test/land.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 
@@ -91,7 +92,7 @@ function workingsYard(tier = 6): { y: Yard; n: number; x: number; top: number; w
 
 describe("smog visual parameters and overhead haze", () => {
   test("smogVisual scales cleanly across clean, early-warning (400+), and steps 1..3", () => {
-    expect(smogVisual(0)).toEqual({
+    expect(smogVisual(LAND, 0, 0)).toEqual({
       step: 0,
       groundWash: 0,
       overWash: 0,
@@ -99,15 +100,23 @@ describe("smog visual parameters and overhead haze", () => {
       wispCount: 0,
       wispAlpha: 0,
     });
-    expect(smogVisual(399).wispCount).toBe(0);
-    const warn = smogVisual(400);
+    expect(smogVisual(LAND, 0, 399).wispCount).toBe(0);
+    const warn = smogVisual(LAND, 0, 400);
     expect([warn.step, warn.overWash, warn.edgeAlpha, warn.wispCount > 0]).toEqual([0, 0, 0, true]);
-    const [s1, s2, s3] = [smogVisual(1000), smogVisual(2000), smogVisual(3000)];
+    const [s1, s2, s3] = [smogVisual(LAND, 0, 1000), smogVisual(LAND, 0, 2000), smogVisual(LAND, 0, 3000)];
     expect([s1.step, s2.step, s3.step]).toEqual([1, 2, 3]);
     expect(s1.overWash).toBeLessThan(s2.overWash);
     expect(s2.overWash).toBeLessThan(s3.overWash);
     expect(s1.wispCount).toBeLessThan(s2.wispCount);
     expect(s2.wispCount).toBeLessThan(s3.wispCount);
+  });
+
+  test("a plot of another size has its own marks: twice the tiles, twice the levels, haze and borders alike", () => {
+    // One plot of 24 by 16 tiles: 384, twice the guild land's 192.
+    const big = bareLand(24, 16, [], [3, 3]);
+    expect([399, 400, 799, 800].map((l) => smogVisual(big, 0, l).wispCount > 0)).toEqual([false, false, false, true]);
+    expect([1999, 2000, 3999, 4000, 6000].map((l) => smogVisual(big, 0, l).step)).toEqual([0, 1, 1, 2, 3]);
+    expect([799, 800, 3999, 4000].map((l) => borderTone(big, 0, l))).toEqual(["clean", "warn", "warn", "heavy"]);
   });
 
   test("overHaze draws nothing on clean plots, clipped integer wisps with zero disc flushes on smoky plots", () => {
@@ -128,7 +137,7 @@ describe("smog visual parameters and overhead haze", () => {
     const smoky = recorder();
     const [cx, cy] = [x - 16, top - 16];
     overHaze(smoky.g, y, cx, cy, w + 32, h + 32, 12, false);
-    expect([smoky.rects.length, smoky.parts.length]).toEqual([5, smogVisual(2000).wispCount]);
+    expect([smoky.rects.length, smoky.parts.length]).toEqual([5, smogVisual(LAND, 0, 2000).wispCount]);
     for (const p of smoky.parts) {
       expect(Number.isInteger(p.dx) && Number.isInteger(p.dy)).toBe(true);
       expect(p.dx).toBeGreaterThanOrEqual(x - cx);
@@ -158,7 +167,7 @@ describe("smog visual parameters and overhead haze", () => {
 
 describe("plot borders and corner smog labels", () => {
   test("borderTone maps clean, warn (400..1999), and heavy (2000+)", () => {
-    expect([0, 399, 400, 1000, 1999, 2000, 3000].map(borderTone)).toEqual([
+    expect([0, 399, 400, 1000, 1999, 2000, 3000].map((l) => borderTone(LAND, 0, l))).toEqual([
       "clean",
       "clean",
       "warn",

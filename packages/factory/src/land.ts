@@ -9,7 +9,7 @@
  * rows of letters put into those parts (`landFrom`).
  */
 import type { Wants } from "./content/items.ts";
-import { CHECKED_FIRST, PLOT_H, PLOT_W, type PlotInfo, PLOTS, RISE } from "./content/plots.ts";
+import { PLOT_H, PLOT_W, type PlotInfo, PLOTS, RISE } from "./content/plots.ts";
 import { countsOf, isPlot, itemNamed, NONE, type Plot, type Tile } from "./tables.ts";
 
 /** A plot as it lies on a land: its number, its name, its price and what opens it, its tiles and the box round them. */
@@ -35,8 +35,6 @@ export interface Plotted {
   readonly y: number;
   readonly w: number;
   readonly h: number;
-  /** The number the check mixes it in by where a yard owns or clears it: its place, but on the guild land's first ring (`CHECKED_FIRST`). */
-  readonly checkedAs: number;
 }
 
 export interface Land {
@@ -85,8 +83,6 @@ export interface PlotParts {
   readonly ring: number;
   readonly step: number;
   readonly clearing?: Wants;
-  /** Only where it is not the plot's place (`Plotted.checkedAs`). */
-  readonly checkedAs?: number;
 }
 
 /**
@@ -172,7 +168,6 @@ function plottedOf(parts: LandParts): Plotted[] {
       y: b.y0,
       w: b.x1 - b.x0 + 1,
       h: b.y1 - b.y0 + 1,
-      checkedAs: p.checkedAs ?? n,
     };
   });
 }
@@ -267,19 +262,15 @@ export function landFrom(infos: readonly PlotInfo[]): Land {
         if (letter === "D") depots.push([x0 + x, y0 + y]);
       }
   });
-  const plots = infos.map((p): PlotParts => {
-    const checked = CHECKED_FIRST.indexOf(p.id);
-    return {
-      id: p.id,
-      name: p.name,
-      why: p.why,
-      price: p.price,
-      ring: Math.max(Math.abs(p.col), Math.abs(p.row)),
-      step: p.step,
-      ...(p.clearing ? { clearing: p.clearing } : {}),
-      ...(checked >= 0 ? { checkedAs: checked } : {}),
-    };
-  });
+  const plots = infos.map((p): PlotParts => ({
+    id: p.id,
+    name: p.name,
+    why: p.why,
+    price: p.price,
+    ring: Math.max(Math.abs(p.col), Math.abs(p.row)),
+    step: p.step,
+    ...(p.clearing ? { clearing: p.clearing } : {}),
+  }));
   // The depot is the nine tiles marked D; its middle is the fifth of them, reading across and down.
   const depot = depots[4] ?? [Math.floor(w / 2), Math.floor(h / 2)];
   return landOf({ w, h, deposit, water, ford, trunk, plot, plots, depot });

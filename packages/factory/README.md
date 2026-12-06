@@ -148,8 +148,9 @@ price, ring, step and clearing). A plot is a set of tiles in any shape. Its numb
 land's list, and it is kept and named on the wire by its id on that land (`plotNamed`, `plotName`);
 its tile count, the box round its tiles (for the camera and the labels) and which plots share an edge
 of a tile with it (`Land.touch`, `touching`) are worked out from the tiles, and a land with a plot of
-no tiles, a tile on a plot it does not list or two plots of one id is no land. `test/plots.test.ts`
-holds a land of an L, a plot with a hole and a plot meeting the rest at a corner to all of it.
+no tiles, a tile on a plot it does not list or two plots of one id is no land. The check mixes in the
+plots a yard owns and clears by their numbers. `test/plots.test.ts` holds a land of an L, a plot with a
+hole and a plot meeting the rest at a corner to all of it.
 
 Goals open the land a step at a time (`Unlocks.land`, the highest step open in `Open.land`), and a plot
 is for sale once its step is open and it shares an edge with a plot the yard owns: a corner is not an
@@ -164,11 +165,7 @@ yard and the eight round it, bought with Coins alone. The second ring (16 plots)
 are put up for sale by tier 4's commission, and the fourth (32) by tier 6's: 81 plots, nine by nine, 144
 tiles by 108. A plot past the first ring is cleared with goods first (`clearing.ts`, sized in
 line-hours of a grade III machine by its ring: 0.5, 1.5 and 4.5), and then bought. Each plot of ring 2
-or further owned makes every one still to buy 8% dearer (`RISE`, `plotPrice`).
-
-The check mixes the plots a yard owns and clears by `Plotted.checkedAs`: a plot's place, but for the
-guild land's first ring, which keeps the numbers one table shared by every land gave it before a plot
-was numbered by its land (`CHECKED_FIRST`), so every yard kept since has the check it had. Most of the salvage is in the fourth ring: 125 of the
+or further owned makes every one still to buy 8% dearer (`RISE`, `plotPrice`). Most of the salvage is in the fourth ring: 125 of the
 land's 243 tiles, on five plots spread round it. No plot's clearing asks for goods made of the salvage or
 star crystal that lie in it, the scarce things it is bought for. Other things that lie in a plot may be in
 its goods (The Narrows' oil is made of resin, and nearly every good of tiers 6 and 7 of tar), and
@@ -589,7 +586,17 @@ was made and down by what its ground and its standing redwoods clear; at 1,000, 
 machines on it work at three fourths, half and a fourth of their pace (`content/smog.ts`). None
 passes from one plot to the next.
 
-A plot's ground clears 50 at a count, 300 a minute; each redwood standing on it 20 more. Two pieces
+Those are the numbers of a plot of 192 tiles (`SMOG.area`), which every plot of the guild land is. A
+plot's smog goes by its area: what its ground clears, the most it holds and the levels of its steps
+are those numbers for its share of 192 tiles, rounded down, the most and the steps never under 1
+(`groundClears`, `levelOn`, `mostOn`, `stepOf`), so a plot twice the size with twice the machines
+fills and empties as fast. Everything that reads a level against a step or the most asks for the
+plot's own: the count, the pace, the cards, and on the page the haze and the plot borders (with their
+warning mark of 400 scaled the same way). Redwoods clear 20 each on a plot of any size. A level is
+held in 32 bits, since a plot of more than 4,194 tiles holds more than 65,535. The one sentence that
+names no plot, a smoky kind's stat tip (`smogHint`), speaks of a plot of 192 tiles.
+
+A plot's ground clears 50 at a count, 300 a minute, on a plot of 192 tiles; each redwood standing on it 20 more. Two pieces
 of research raise the ground's on every plot at once: Clean ground (tier 6, in Spark and Brass
 folios) to 75, and Cleaner ground (tier 7, in Star folios) to 100 (`SMOG_RESEARCH` in
 `content/smog.ts`, a number unlocked as the depot's power is: `Unlocks.ground`). The count reads it

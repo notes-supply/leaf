@@ -43,24 +43,6 @@ export const PLOT_W = 16;
 export const PLOT_H = 12;
 
 /**
- * The first ring in the order the check knows its plots by (`Plotted.checkedAs`). Before a plot's
- * number was its place on its own land, every land numbered its plots by one table, which began with
- * these; the check of every yard kept since mixes the plots it owns and clears by those numbers, so
- * the guild land's first ring keeps them. Every other plot's is its place, as it was in that table.
- */
-export const CHECKED_FIRST: readonly string[] = [
-  "yard",
-  "meadow",
-  "bank",
-  "stream",
-  "grove",
-  "seam",
-  "quarry",
-  "hollow",
-  "pond",
-];
-
-/**
  * Land past the first ring is dear, and dearer with each plot of it bought: every plot of ring `from`
  * or further a yard owns makes every such plot it has yet to buy `percent` per cent dearer, in whole
  * thousands of Coins (`plotPrice`, in `land.ts`). Plots nearer keep their own price and count for

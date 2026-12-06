@@ -11,7 +11,16 @@
  *   owned plot's top-left corner on `#words`, showing the plot's name and (from tier 5) its live
  *   smog pace and balance, cached once a second so steady frames do zero tile scans.
  */
-import { madeInto, madeOn, shareAt, smogClearsRate, stepOf, type Yard } from "@sequoia-leaf/factory";
+import {
+  type Land,
+  levelOn,
+  madeInto,
+  madeOn,
+  shareAt,
+  smogClearsRate,
+  stepOf,
+  type Yard,
+} from "@sequoia-leaf/factory";
 import { CORAL, CREAM, GOLD, INK, PAPER } from "@sequoia-leaf/kit/palette.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import { perMinute, whole } from "@sequoia-leaf/kit/say.ts";
@@ -22,7 +31,7 @@ import { TILE } from "./art/belts.ts";
 import { isSpark } from "./era.ts";
 import { type HazeSurface, overHaze } from "./haze.ts";
 
-/** Smog level at which a plot's border warms to amber before step 1 slows its machines. */
+/** Smog level at which a plot's border warms to amber before step 1 slows its machines, on a plot of 192 tiles (`levelOn`). */
 const WARN_FROM = 400;
 /** Length of one pre-baked dashed edge strip in art pixels (one 16-tile plot is 256 px). */
 const STRIP = 256;
@@ -31,11 +40,11 @@ const CORNER = 6;
 
 export type BorderTone = "clean" | "warn" | "heavy";
 
-/** Border tone by plot smog level: parchment when clean, amber from 400 or step 1, coral at step 2+. */
-export function borderTone(level: number): BorderTone {
-  const step = stepOf(level);
+/** Border tone by plot `n`'s smog level: parchment when clean, amber from its warning mark or step 1, coral at step 2+. */
+export function borderTone(land: Land, n: number, level: number): BorderTone {
+  const step = stepOf(land, n, level);
   if (step >= 2) return "heavy";
-  if (step === 1 || level >= WARN_FROM) return "warn";
+  if (step === 1 || level >= levelOn(land, n, WARN_FROM)) return "warn";
   return "clean";
 }
 
@@ -146,7 +155,7 @@ export function drawPlotBorders(g: HazeSurface, y: Yard, cx: number, cy: number,
     const w = plot.w * TILE;
     const h = plot.h * TILE;
     if (x > W || top > H || x + w < 0 || top + h < 0) continue;
-    const tone = borderTone(y.smog.level[n] ?? 0);
+    const tone = borderTone(y.land, n, y.smog.level[n] ?? 0);
     const spr = spritesOf(tone);
     const a = TONE_STYLE[tone].alpha;
     const spanW = w - CORNER * 2 - 4;
@@ -222,7 +231,7 @@ export function drawPlanBorders(
     const w = plot.w * px;
     const h = plot.h * px;
     if (view && (x > view[0] || top > view[1] || x + w < 0 || top + h < 0)) continue;
-    const tone = borderTone(y.smog.level[n] ?? 0);
+    const tone = borderTone(y.land, n, y.smog.level[n] ?? 0);
     const a = TONE_STYLE[tone].alpha;
     const hStrip = planStrip(tone, w, false, dash);
     const vStrip = planStrip(tone, h, true, dash);
@@ -245,8 +254,8 @@ export function plotLabel(y: Yard, n: number, made = madeOn(y, n), clears = smog
   const plot = y.land.plots[n];
   if (!plot || !y.plots.includes(plot.plot)) return null;
   const level = y.smog.level[n] ?? 0;
-  const step = stepOf(level);
-  const tone = borderTone(level);
+  const step = stepOf(y.land, n, level);
+  const tone = borderTone(y.land, n, level);
   if (!isSpark(y) && level === 0 && made === 0) return { name: plot.name, detail: null, tone };
   let detail: string;
   if (step > 0) detail = `${Math.floor(shareAt(step) * 100)}% pace · ${whole(made)} / ${perMinute(clears)}`;

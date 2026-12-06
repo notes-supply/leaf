@@ -246,7 +246,7 @@ describe("smog on a plot", () => {
     expect(F.machineSmogRate(F.BELT, 1)).toBe(0);
     breakers(y, 2);
     expect(F.smogSources(y, WORKINGS)).toEqual([{ kind: F.BREAKER, count: 2, across: 0, rate: 400 }]);
-    expect(F.smogStepsLine()).toBe("Slows machines here at 1,000 (75%), 2,000 (50%) and 3,000 (25%).");
+    expect(F.smogStepsLine(y, WORKINGS)).toBe("Slows machines here at 1,000 (75%), 2,000 (50%) and 3,000 (25%).");
     expect(F.smogAdvice(y.open)).not.toContain("fuel");
     expect(F.smogHint(y.open)).toContain("300 /min");
     expect(F.smogHint(y.open)).toContain("120 /min");
@@ -343,7 +343,11 @@ describe("Leaf's copy and the page's", () => {
       ...Array.from({ length: 12 }, (_, m) => (m + 1) * MINUTE_MS),
       ...Array.from({ length: 24 }, (_, h) => (h + 1) * 60 * MINUTE_MS),
     ];
-    const { leaf, most } = bothCopies(smoggy(), marks);
+    // Its one plot is large, and its ground clears more than the breakers make (smog by area): it starts
+    // at its plot's step 2 (`levelOn`).
+    const y = smoggy();
+    F.setLevel(y, 0, F.levelOn(y.land, 0, 2000));
+    const { leaf, most } = bothCopies(y, marks);
     // It did smog, and was 24 hours away in all.
     expect(most).toBeGreaterThan(0);
     expect(Math.abs(leaf.tick - leaf.seen.tick - 24 * 60 * F.MINUTE)).toBeLessThan(F.MINUTE);
@@ -374,9 +378,10 @@ function throughTier(y: F.Yard, tier: number): void {
 describe("research that makes each plot's ground clear more smog", () => {
   test("the ground clears 50 a count, 75 with Clean ground known and 100 with Cleaner ground too, from the tables; each redwood 20 more", () => {
     expect([F.START.ground, ...GROUNDS, F.SMOG.redwood]).toEqual([50, 50, 75, 100, 20]);
-    // Tier 7 open, so that both may be studied, and neither known.
-    const y = forget(F.create({ land: bareLand(30, 12, [], [25, 5]), tier: 7, seed: 1 }), CLEAN_GROUND);
-    const clears = (): number[] => [0, 1, 2, 3].map((trees) => F.clearsAt(y, trees));
+    // Tier 7 open, so that both may be studied, and neither known; one plot of 192 tiles.
+    const y = forget(F.create({ land: bareLand(16, 12, [], [8, 5]), tier: 7, seed: 1 }), CLEAN_GROUND);
+    const yard = F.plotOn(y.land, "yard");
+    const clears = (): number[] => [0, 1, 2, 3].map((trees) => F.clearsAt(y, yard, trees));
     expect(clears()).toEqual([50, 70, 90, 110]);
     learn(y, CLEAN);
     expect([y.open.ground, clears()]).toEqual([GROUNDS[1], [75, 95, 115, 135]]);
@@ -409,7 +414,11 @@ describe("research that makes each plot's ground clear more smog", () => {
     expect(level(y)).toBe(1930);
     while (y.tick % 100 !== 50) F.step(y);
     learn(y, CLEAN);
-    expect([y.open.ground, level(y), y.smog.pace[WORKINGS]]).toEqual([GROUNDS[1], 1930, 4 - F.stepOf(1930)]);
+    expect([y.open.ground, level(y), y.smog.pace[WORKINGS]]).toEqual([
+      GROUNDS[1],
+      1930,
+      4 - F.stepOf(y.land, WORKINGS, 1930),
+    ]);
     // From the next count on, 75 and 20 a count.
     while (y.tick % 100 !== 1) F.step(y);
     expect(level(y)).toBe(1835);

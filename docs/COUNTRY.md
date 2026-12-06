@@ -213,20 +213,26 @@ own land and its name is kept as today. `PLOT_IDS`, `CLEARING` by number and `Op
 number go; `Unlocks.plots` becomes `Unlocks.land`, the highest step opened. The guild land is made
 by the same code path as any land record, from the rings' letter rows. As built: a command names
 its plot by its id and is refused when the yard's land has no such plot (a command is read before
-any land is known). The check mixes owned and cleared plots by `checkedAs`, the place, but on the
-guild land's first ring the number the shared table gave it: the check also mixes smog by place,
-and the first ring's place and old number differ for 7 of its 9 plots, so one of the two had to keep
-the old numbering for every kept yard's check to stay as it was.
+any land is known). The check mixes a plot in by its number, its place: the check is compared
+only between a page and Leaf running the same rules, so nothing needs it equal across versions,
+and every yard's check changed once when plots were numbered by place.
 
-**7.2 Smog by area.** A plot's ground clears `ground × tiles / 192`, rounded down. On a plot of 192
-tiles that is today's number, so no existing yard changes. Not built yet: it changes the goldens of
-the tier 5 and 6 staged yards on bare test lands (`townlight`, `roadbed`), whose one plot is far
-past 192 tiles, and so waits on the owner's call.
+**7.2 Smog by area.** A plot's smog goes by its area in every way: what its ground clears
+(`ground × tiles / 192`), the most it holds and the levels of its steps are the rules' numbers for its
+share of 192 tiles, rounded down, the most and the steps never under 1. So a plot of 400 tiles with
+twice the machines fills and empties as fast as a guild plot at the same density, not twice as fast.
+Everything that reads a level against a step or the most asks for the plot's own, on the page too.
+Redwoods clear 20 each on a plot of any size. On a plot of 192 tiles every number is today's, so no
+yard on the guild land changes; the staged yards on bare one-plot test lands (`townlight`,
+`roadbed`) do, and their goldens were written again.
 
-**7.3 The board does not read the land.** What the board may ask comes from the content tables as
-they stand for the guild land, frozen as a table. A yard on other land draws the same orders. Not
-built yet, for the same reason: on a bare test land the board's orders change, so the four tier 5 and
-6 goldens and the record of the tick's generated yard move.
+**7.3 The board reads the yard's own land.** Dropped from the plan: the board goes on asking for
+what can be made from what lies in the plots a yard owns on its own land (`makeable`), as it always
+has. A home's plots past its stamp are the country's, with ids no frozen table knows, and a board
+blind to their salvage or crystal would never ask for anything made of them; a yard placed on its
+stamp owns the same plots with the same ground, so its orders are the same without a table. The tier
+of a thing stays content worked out from the guild land (`LAND`), the one thing `orders.ts` reads it
+for.
 
 **7.4 The land is given, not shared.** `create` and `decode` take the yard's land. `LAND` remains
 only as the land of unplaced yards and tests.

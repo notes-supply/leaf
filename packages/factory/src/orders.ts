@@ -15,6 +15,10 @@
  * The board draws its orders as of the yard's tier, or of the tier before it when its owner sets it
  * back (`setBoardBack`): then it asks only for things that tier could make, as big and paid as that
  * tier's were, for a factory built for the tier before.
+ *
+ * What the board may ask for is read from what lies in the plots the yard owns on its own land
+ * (`makeable`), wherever that land is. The tier of a thing (`itemTier`) is content, worked out from the
+ * guild land (`LAND`) with every plot owned: that is the one thing here read from the guild land.
  */
 import { ASKS } from "./content/asks.ts";
 import { DEPOT_SCALE_TIER } from "./content/items.ts";
@@ -345,8 +349,9 @@ const ITEM_TIERS: { tiers?: Uint8Array } = {};
 
 /**
  * The first tier at which a thing can be made: the lowest tier whose goals, and every goal before
- * them, open its recipe and those of everything it is made of, on the guild's land with every plot
- * owned (`makeableOn`). A thing no tier makes is past every tier.
+ * them, open its recipe and those of everything it is made of, on the guild land (`LAND`) with every
+ * plot owned (`makeableOn`), whatever land the yard asking is on. A thing no tier makes is past every
+ * tier.
  */
 export function itemTier(k: Item): number {
   ITEM_TIERS.tiers ??= workOutItemTiers();
