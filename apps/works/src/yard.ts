@@ -287,9 +287,14 @@ export function readScreen(): void {
 
 /**
  * Opens the yard from Leaf, for the member the page is signed in as (`player`), or in a visit the
- * yard visited. Says why it could not; after that, whatever stops the page sending is told to `trouble`.
+ * yard visited, and goes into its room (but with `room` false). Says why it could not; after that,
+ * whatever stops the page sending is told to `trouble`.
  */
-export async function openYard(player: string, trouble: (why: Trouble) => void): Promise<Trouble | null> {
+export async function openYard(
+  player: string,
+  trouble: (why: Trouble) => void,
+  opts: { readonly room: boolean } = { room: true },
+): Promise<Trouble | null> {
   readScreen();
   const opened = await openPlay<View, Sending, News, Heard>(
     "works",
@@ -317,7 +322,9 @@ export async function openYard(player: string, trouble: (why: Trouble) => void):
   if (!landed) giveWay();
   else if (!take()) return "closed";
   drawn.land = S.world.land;
-  listen(S.visiting?.id ?? player);
+  // Into the yard's room, but for a page in the country's already (a home taken where you stand, `settle.ts`):
+  // Leaf holds one presence connection a player, and the country's room watches the yard's.
+  if (opts.room) listen(S.visiting?.id ?? player);
   return null;
 }
 

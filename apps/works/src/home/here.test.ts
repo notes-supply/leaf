@@ -5,9 +5,11 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { bindDialog } from "@sequoia-leaf/kit/dialog.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
+import { parcelId } from "@sequoia-leaf/land";
 
-import { testCountry } from "../../test/country.ts";
+import { site, testCountry } from "../../test/country.ts";
 import { CountryRegion, type PartsNet } from "../country.ts";
 import type { Took } from "./chooser.ts";
 import { CHANGED, NO_ANSWER, SHUT } from "./choosing.ts";
@@ -24,10 +26,23 @@ const OFF = { x: SITE.x - 40, y: SITE.y - 40 };
 const NET: PartsNet = { get: async () => new Response(null, { status: 404 }), after: (_ms, fn) => fn() };
 
 const free: Choice = { site: SITE.n, kind: "home", free: true, holds: true, yours: false };
+/** A larger site further out, of the plan's second kind, that Leaf offers a yard few home sites hold: laid in a stretch of its own. */
+const LARGER = (() => {
+  const cut = site(32650, 32950, 50, 40);
+  const parcel = {
+    ...cut.parcel,
+    kind: "second" as const,
+    town: -1,
+    n: parcelId("second", cut.parcel.cut.x, cut.parcel.cut.y),
+  };
+  region.layout.addStretch({ i: 99, j: 99, cuts: [{ ...cut, parcel }] });
+  return parcel;
+})();
+const larger: Choice = { site: LARGER.n, kind: "second", free: true, holds: true, yours: false };
 const chosen = (sites: Choice[], yard = true): Choices => ({ is: "chosen", home: null, yard, sites, move: null });
 
 /** The offer where you stand with Leaf answering as `said` (choices, claims, takes, in turn), and what it did. */
-async function here(said: { choices: Choices[]; claims?: Claimed[]; takes?: Taking[] }, yard = true) {
+async function here(said: { choices: Choices[]; claims?: Claimed[]; takes?: Taking[] }) {
   const asked = { takes: [] as number[], choices: 0 };
   const homes: Homes = {
     choices: async () => {
@@ -35,8 +50,8 @@ async function here(said: { choices: Choices[]; claims?: Claimed[]; takes?: Taki
       return said.choices.shift() ?? chosen([free]);
     },
     claims: async () => said.claims ?? [],
-    take: async (site) => {
-      asked.takes.push(site);
+    take: async (n) => {
+      asked.takes.push(n);
       return said.takes?.shift() ?? { is: "failed" };
     },
   };
@@ -44,9 +59,8 @@ async function here(said: { choices: Choices[]; claims?: Claimed[]; takes?: Taki
   const h = new Here({
     homes,
     country: new CountryRegion(NET, region),
-    yard,
     life: scope(),
-    settled: (land) => void did.settled.push(land),
+    settled: (took) => void did.settled.push(took),
     card: (c) => {
       did.card = c;
     },
@@ -65,8 +79,19 @@ describe("taking a home where you stand", () => {
     expect(h.offerAt(OFF.x, OFF.y)).toBeNull();
   });
 
+  test("a larger site Leaf offers a yard few home sites hold is offered where you stand, as the chooser shows it", async () => {
+    const { h, did } = await here({ choices: [chosen([{ ...free, holds: false }, larger])] });
+    const on = { x: LARGER.x + Math.floor(LARGER.w / 2), y: LARGER.y + Math.floor(LARGER.h / 2) };
+    const offered = h.offerAt(on.x, on.y);
+    expect(offered?.site.site).toBe(LARGER.n);
+    expect(offered?.site.larger).toBe(true);
+    expect(h.offerAt(ON.x, ON.y)).toBeNull();
+    h.show(LARGER.n);
+    expect(did.card?.shown.marks.get(LARGER.n)).toEqual({ is: "free" });
+  });
+
   test("with no yard at all the offer is to start one there", async () => {
-    const { h } = await here({ choices: [chosen([free], false)] }, false);
+    const { h } = await here({ choices: [chosen([free], false)] });
     expect(h.offerAt(ON.x, ON.y)?.words).toBe("Start your yard here");
     expect(offerWords("Fox Meadow", true)).toBe("Make Fox Meadow your home");
   });
@@ -136,5 +161,65 @@ describe("taking a home where you stand", () => {
     h.show(SITE.n);
     await h.take();
     expect(did.settled).toEqual([null]);
+  });
+
+  test("Escape puts the site's card away, as it does the page's other cards", async () => {
+    // A window and a page enough for the kit's layers.
+    Object.defineProperty(globalThis, "document", {
+      value: { activeElement: null, documentElement: null },
+      configurable: true,
+    });
+    if (!("HTMLElement" in globalThis))
+      // What the layer asks of where the focus was: any class will do, as there was none.
+      Object.defineProperty(globalThis, "HTMLElement", { value: EventTarget, configurable: true });
+    const win = new EventTarget();
+    const unbind = bindDialog(win);
+    const { h, did } = await here({ choices: [chosen([free])] });
+    h.show(SITE.n);
+    expect(did.card).not.toBeNull();
+    win.dispatchEvent(
+      Object.assign(new Event("keydown", { cancelable: true }), { key: "Escape", code: "Escape", repeat: false }),
+    );
+    expect(did.card).toBeNull();
+    unbind();
+    Reflect.deleteProperty(globalThis, "document");
+  });
+
+  test("an answer to an asking older than a newer one is let go, whichever comes back first", async () => {
+    const answers: ((c: Choices) => void)[] = [];
+    let first = true;
+    const homes: Homes = {
+      choices: () => {
+        if (first) {
+          first = false;
+          return Promise.resolve(chosen([free]));
+        }
+        return new Promise<Choices>((go) => void answers.push(go));
+      },
+      claims: async () => [],
+      take: async () => ({ is: "refused", code: "town_not_open", message: "" }),
+    };
+    const did = { card: null as HereCard | null };
+    const h = new Here({
+      homes,
+      country: new CountryRegion(NET, region),
+      life: scope(),
+      settled: () => {},
+      card: (c) => {
+        did.card = c;
+      },
+    });
+    await h.open(NET);
+    h.show(SITE.n);
+    // Two takes refused: each asks Leaf again.
+    await h.take();
+    await h.take();
+    expect(answers).toHaveLength(2);
+    // The newer answers first, the site free; then the older, saying it is somebody's.
+    answers[1]?.(chosen([free]));
+    await Promise.resolve();
+    answers[0]?.(chosen([{ ...free, free: false }]));
+    await new Promise((go) => setTimeout(go, 0));
+    expect(h.offerAt(ON.x, ON.y)?.site.site).toBe(SITE.n);
   });
 });

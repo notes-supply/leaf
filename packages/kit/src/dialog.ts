@@ -71,6 +71,8 @@ export function layer(
     const i = layers.indexOf(l);
     if (i < 0) return;
     layers.splice(i, 1);
+    // With no page (a test of what holds a layer), there is no focus to give back.
+    if (typeof document === "undefined") return;
     const now = document.activeElement;
     const lost = now === null || now === document.body || !now.isConnected || (at()?.contains(now) ?? false);
     if (l.keyed && lost && l.back instanceof HTMLElement && l.back.isConnected) giveBack(l.back);

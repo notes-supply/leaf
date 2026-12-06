@@ -8,7 +8,7 @@
  *
  * Open, the page's space stays the running yard's pixels, and `origin.ts` says where its corner lies
  * in the country. The floor paints the country's ground with the yard's laid over it
- * (`art/sited.ts`); the camera may travel anywhere over the country (`frame`: the yard's box bounds
+ * (`art/sited.ts`); the camera may travel anywhere over the country (`camera.ts` works out its bounds: the yard's box bounds
  * nothing), and zoom out as far as the floor's window allows; each frame asks the region for the land the view
  * shows and takes in what came (`step`); and what stands on the country's land (trees, a town's
  * houses and lamps, boulders) is drawn among the yard's pieces, and its lights with the yard's
@@ -48,8 +48,6 @@ export interface Countryside {
   readonly ground: SitedGround;
   /** What is solid in the country, for you out of your gate (`figure/out.ts`). */
   readonly solid: CountrySolid;
-  /** The box the camera may travel: the whole country, in the page's pixels. */
-  readonly frame: Box;
   /** A frame: asks for the land a view of the page shows, and takes in a little of what came. */
   step(view: Box): void;
   /** What stands in the country round a view of the page, not on the plots of the yard or the neighbours' laid, far to near. */
@@ -129,7 +127,6 @@ export async function openCountryside(land: Land, net: PartsNet, yardless = fals
     round: { things: [], lights: [] },
     laid: [],
   };
-  const frame = countryFrame();
   /** Whether a foot (the country's pixels) is on one of the plots of the yard, or of a neighbour's laid. */
   const onYard = (x: number, y: number): boolean => {
     const at = fromCountry(x, y);
@@ -141,7 +138,6 @@ export async function openCountryside(land: Land, net: PartsNet, yardless = fals
       return kept.ground;
     },
     solid,
-    frame,
     lay(lands) {
       kept.laid = lands;
       kept.box = null;

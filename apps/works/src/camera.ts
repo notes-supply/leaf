@@ -89,13 +89,17 @@ const country: { on: boolean; last: number; near: number | null } = { on: false,
 /** The ladder the camera stands on: the country's far rungs on a yard on its site, else the plan's steps a yard alone has. */
 const rungs = (): readonly number[] => (country.on ? countryFar(...screenPx()) : FAR);
 
-/** The box the camera may travel: near, the ground; at the country's far rungs, the whole country and the sea round it. */
+/**
+ * The box the camera may travel: a yard alone's ground; in the country, the whole country (and far out
+ * the sea round it), worked out from where the running yard's corner lies each time it is asked, so
+ * nothing kept goes stale as the page's places move (`origin.ts`).
+ */
 function box(): Box | null {
   if (!ground) return null;
-  if (!country.on || S.view.z >= 1) return ground;
-  // With half a view of the sea round it, so the picture fills the screen and the country's edge can come to its middle.
+  if (!country.on) return ground;
   const at = fromCountry(0, 0);
-  const [w, h] = [S.view.w / 2, S.view.h / 2];
+  // Far out, with half a view of the sea round it, so the picture fills the screen and the country's edge can come to its middle.
+  const [w, h] = S.view.z >= 1 ? [0, 0] : [S.view.w / 2, S.view.h / 2];
   return { x: at.x - w, y: at.y - h, w: REGION * 16 + 2 * w, h: REGION * 16 + 2 * h };
 }
 
@@ -116,7 +120,7 @@ export function stepTo(step: number | "near", about: Pt | null, ms = GLIDE_MS): 
   glideBy(to - (base + steps + going.in), at, false, ms);
 }
 
-/** The camera over a picture, which may travel over `g`: a yard alone's ground, or (`sited`) its site and the country round it. */
+/** The camera over a picture, which may travel over `g`: a yard alone's ground; or (`sited`) the whole country round its site, worked out as it is asked (`box`), `g` not kept. */
 export function setCamera(c: Picture, g: Box, sited = false): void {
   transform.scale = NaN;
   canvas = c;
@@ -131,7 +135,8 @@ const moving: { stop: (() => void) | null } = { stop: null };
 
 /**
  * The page's places moved by (`dx`, `dy`): another yard runs (a home taken where you stand). The view
- * stays over the same place of the country and goes on with you as it was, nothing moving on the screen.
+ * stays over the same place of the country and goes on with you as it was, nothing moving on the screen:
+ * the picture is placed again in the frame you are drawn in after the move, not before.
  */
 function moved(dx: number, dy: number): void {
   S.cam.x += dx;
@@ -141,7 +146,8 @@ function moved(dx: number, dy: number): void {
   if (edges.drawn) edges.drawn = shift(edges.drawn);
   if (ground) ground = { ...ground, ...shift(ground) };
   follow.moved(dx, dy);
-  placePicture();
+  // The picture is placed at the next frame, once you have moved too (`Out.moved` hears this after the camera does):
+  // placed now, a glide that goes with you would aim at where you were on the page.
 }
 
 /** A step of zoom as the camera may stand at it: in the country, within what the floor's window holds (`countryStep`). */

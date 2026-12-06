@@ -399,6 +399,9 @@ the town's `hall` on `packages/land`'s table). While the country is open, how th
 decided once, from Leaf's word on the member's home (`wander.ts`, `arrival`):
 
 - **With a home**, the yard opens as ever and you stand on the square, Home taking you home.
+- **With no word from Leaf on the home** (it did not answer, or kept working it out), nothing opens,
+  as the yard would start one for somebody with none: the page says the guild's server did not
+  answer, with Try again.
 - **With no home**, whether their yard stands on the guild land or they have none, the page opens no
   yard of theirs: opening it would start one. In its place stands a yard with no land (`noYard`: one
   tile, no plot, nothing on it, not even a depot), its corner at the country's own. Nothing of it is
@@ -414,7 +417,10 @@ decided once, from Leaf's word on the member's home (`wander.ts`, `arrival`):
 - **Taking a home where you stand** (`home/here.ts`): with no home, standing on a free home site of
   the capital's that holds your yard, the bar names the site and offers it: "Make Fox Meadow your
   home", or with no yard at all "Start your yard here". The offer opens the site's card, which is the
-  chooser's own (`panel.ts`'s `siteBody`, with no land drawn: no yard of yours is on the page). The take
+  chooser's own (`panel.ts`'s `siteBody`, with no land drawn: no yard of yours is on the page), put away
+  by Back or Escape. The sites are the ones the chooser shows this player (`shownSites`: the home sites
+  and the larger ones Leaf offers a yard few home sites hold), and whether you have a yard at all is
+  Leaf's word in its answer; an answer to an older asking than the newest is let go. The take
   is the chooser's too (`takeSite`, `step`): the same Leaf call, which starts a first yard on the site
   for somebody with none, and the same refusals in the same words. Once it is taken, the page becomes
   a yard on its site without loading again (`settle.ts`). The screen holds its last frame while the

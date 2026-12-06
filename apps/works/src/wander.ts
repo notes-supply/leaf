@@ -22,30 +22,28 @@ import { readScreen } from "./yard.ts";
 
 /**
  * Whether the page opened by Guild Town's gate (`square`: you stand in front of it on the capital's
- * square); whether it runs no yard of yours (`yardless`); and whether you have a yard at all, on the
- * guild land (`yard`), which taking a site moves there, where with none it starts one.
+ * square), and whether it runs no yard of yours (`yardless`). Whether you have a yard at all is Leaf's
+ * word, heard where it matters (`home/here.ts`), never guessed.
  */
-export const wander: { square: boolean; yardless: boolean; yard: boolean } = {
-  square: false,
-  yardless: false,
-  yard: false,
-};
+export const wander: { square: boolean; yardless: boolean } = { square: false, yardless: false };
 
 /**
  * Opens the page as the member came (`arrival`, the address's `at`): by Guild Town's gate with no home,
  * the yard with no land in place of theirs, the building interface never shown, and their screen as
- * they keep it. Gives back whether it did: Leaf is then not asked for their yard.
+ * they keep it (`country`). Gives back how: `yard`, the yard as ever, which Leaf is asked for; `country`,
+ * Leaf not asked for it; `unknown`, Leaf gave no word on the home, and nothing is opened.
  */
-export async function openWandering(by: string | null): Promise<boolean> {
+export async function openWandering(by: string | null): Promise<"yard" | "country" | "unknown"> {
   const a = await arrival(by, countryOpen(), (town) => homesOn().choices(town), waitFor);
   wander.square = a.at === "square";
-  if (a.at !== "square" || a.home) return false;
-  Object.assign(wander, { yardless: true, yard: a.yard });
+  if (a.at === "unknown") return "unknown";
+  if (a.at !== "square" || a.home) return "yard";
+  wander.yardless = true;
   readScreen();
   S.world = noYard();
   // Out of every fence from the first: what is for building is never put up to be taken down.
   document.body.classList.add("yardless", "abroad");
-  return true;
+  return "country";
 }
 
 /** A yard with no land: one tile that is no plot, nothing on it, its corner where the page puts it. */
@@ -67,22 +65,23 @@ export function noYard(): Yard {
 /** How the page opens: the yard as ever, or on the square by Guild Town's gate, with a home or not, and with a yard or not. */
 export type Arrival =
   | { readonly at: "yard" }
+  /** By the gate, and no word from Leaf on the home: nothing may be opened, as the yard would start one for somebody with none. */
+  | { readonly at: "unknown" }
   | { readonly at: "square"; readonly home: true }
   | { readonly at: "square"; readonly home: false; readonly yard: boolean };
 
 /** Waits so many seconds, on the page's clock. */
 const waitFor = (seconds: number): Promise<void> => new Promise((go) => scope().after(seconds * 1000, go));
 
-/** How many times Leaf is asked while it works out which sites are free (`coming`), before the page opens the yard as ever. */
+/** How many times Leaf is asked while it works out which sites are free (`coming`), before the page says it has no word. */
 const ASKS = 6;
 
 /**
  * How the page opens: `by`, the address's `at`; `open`, whether the country is open. By the town's gate
  * (`square`) while it is open, Leaf is asked for the member's home (`choices`, waiting as it says while
  * it works it out): on the square, with the home they have or none. With no word from Leaf (it did not
- * answer, or kept working it out), on the square as with no home: opening the yard would start one for
- * somebody with none, and the offer's words are a yard's, as Leaf's take starts one where there is none.
- * Leaf saying the country is shut, or anything not by the gate, opens the yard.
+ * answer, or kept working it out), not known: nothing is opened, as the yard would start one for
+ * somebody with none. Leaf saying the country is shut, or anything not by the gate, opens the yard.
  */
 export async function arrival(
   by: string | null,
@@ -97,12 +96,9 @@ export async function arrival(
     if (c.is === "chosen")
       return c.home === null ? { at: "square", home: false, yard: c.yard } : { at: "square", home: true };
     if (c.is === "shut") return { at: "yard" };
-    if (c.is === "failed") return UNSAID;
+    if (c.is === "failed") return { at: "unknown" };
     // oxlint-disable-next-line no-await-in-loop -- as above
     await wait(c.seconds);
   }
-  return UNSAID;
+  return { at: "unknown" };
 }
-
-/** On the square with no word from Leaf on the home: as with no home, and a yard's words. */
-const UNSAID: Arrival = { at: "square", home: false, yard: true };

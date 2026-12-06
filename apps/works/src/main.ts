@@ -19,6 +19,7 @@ import { callLine, openLeaf } from "@sequoia-leaf/kit/call.ts";
 import { el, unit } from "@sequoia-leaf/kit/dom.ts";
 import { onFrameShortfall } from "@sequoia-leaf/kit/frame-report.ts";
 import { keepLeaf, pageCard, serverCard, shutCard, troubleCard } from "@sequoia-leaf/kit/live.ts";
+import { outside as onLeaf } from "@sequoia-leaf/kit/net.ts";
 import { paced } from "@sequoia-leaf/kit/pace.ts";
 import { askPerson } from "@sequoia-leaf/kit/person.ts";
 import type { Trouble } from "@sequoia-leaf/kit/play.ts";
@@ -83,6 +84,8 @@ import { gate, keepScreen, leadAt, leaveRoom, onRefused, openYard, runYard, scre
 
 /** What the page says where no Leaf answers: the yard is the guild's server's. */
 const NEEDS_LEAF = "The Works needs the guild's server.";
+/** What the page says where Leaf gave no word on the home of somebody come out by Guild Town's gate. */
+const NO_WORD = "The guild's server did not answer";
 /** What the page says in the yard's place where the browser cannot draw it. */
 const NO_CANVAS = "This browser cannot draw the yard.";
 
@@ -240,8 +243,14 @@ async function opened(params: URLSearchParams): Promise<{ id: string; name: stri
   const of = params.get("of");
   if (of !== null && of !== me.id) S.visiting = { id: of, name: "Someone" };
   document.body.classList.toggle("visiting", S.visiting !== null);
-  // By Guild Town's gate with no home, no yard of yours opens (`wander.ts`): opening it would start one.
-  if (S.visiting === null && (await openWandering(params.get("at")))) {
+  // By Guild Town's gate with no home, no yard of yours opens (`wander.ts`): opening it would start one;
+  // with no word from Leaf on the home, nothing opens, and the page says so.
+  const way = S.visiting === null ? await openWandering(params.get("at")) : "yard";
+  if (way === "unknown") {
+    pageCard(NO_WORD, "Nothing was opened. Try again in a moment.", "Try again", () => onLeaf.reload());
+    return null;
+  }
+  if (way === "country") {
     callLine(scope(), () => "In the country");
     return me;
   }
@@ -295,13 +304,14 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   if (country) art.ground = country.ground;
   // Your own yard on its site: the page is in the country's room wherever you are (`figure/out.ts`).
   if (country && !S.visiting && !S.alone) leaveRoom();
-  const frame = country?.frame ?? art.ground.bounds;
   await aTurn(held);
 
   // The yard's picture, shown small and enlarged by the page; over it, the words, which also take every press.
   rememberView(params.get("view"));
   const options = { force2d: params.get("painter") === "2d", fallback };
-  const camera = (c: HTMLCanvasElement): void => setCamera(c, frame ?? { x: 0, y: 0, w: 0, h: 0 }, country !== null);
+  // A yard alone's ground; in the country the camera works out the country's bounds itself, as the page's places move.
+  const camera = (c: HTMLCanvasElement): void =>
+    setCamera(c, art.ground.bounds ?? { x: 0, y: 0, w: 0, h: 0 }, country !== null);
   if (!openPicture(scope(), options, camera, cannotDraw, wipe)) return null;
   document.body.prepend(picture.canvas);
   return { art, canvas, ctx };

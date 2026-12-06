@@ -3,9 +3,10 @@ import { outside } from "@sequoia-leaf/kit/net.ts";
  * The page with no yard of yours becoming a yard on its site where you stand (`docs/COUNTRY.md` 11,
  * "Guild Town's gate"), once a home is taken there (`home/here.ts`), with nothing loading again. The
  * screen holds its last frame while the page changes under it (`settling`). The yard is read from Leaf
- * as a page opening on it reads it (`openYard`). The country takes it as the yard that runs
- * (`Countryside.settle`): the page's places become its pixels, and the camera, you and the floor go
- * with them (`origin.ts`). Its art is painted, and the page leaves the yard's room for the country's.
+ * as a page opening on it reads it (`openYard`), but into no room of its own: Leaf holds one presence
+ * connection a player, and the country's room, which the page stays in, watches the yard's. The
+ * country takes it as the yard that runs (`Countryside.settle`): the page's places become its pixels,
+ * and the camera, you, the floor and what floats over it go with them (`origin.ts`). Its art is painted.
  * The building interface comes back, and the button to move your home with it (`home/offer.ts`).
  * Anything that does not go so opens the page again, by the square, where it opens on your yard.
  */
@@ -26,7 +27,7 @@ import { S } from "./state.ts";
 import { inSteps } from "./steps.ts";
 import { offering } from "./ui/abroad.ts";
 import { wander } from "./wander.ts";
-import { leaveRoom, openYard } from "./yard.ts";
+import { openYard } from "./yard.ts";
 
 /** Whether the page is becoming a yard on its site: the screen holds its last frame meanwhile. */
 export const settling = { on: false };
@@ -45,13 +46,15 @@ export interface Settling {
 export function offerWhereYouStand(s: Settling): void {
   const c = countryside();
   if (!wander.yardless || c === null) return;
+  const card = cardOnPage();
   const here = new Here({
     homes: homesOn(),
     country: c.region,
-    yard: wander.yard,
     life: s.held,
-    settled: (took) => void (took === null ? outside.reload() : settle(s, took).catch(() => outside.reload())),
-    card: cardOnPage(),
+    settled: (took, fresh) =>
+      void (took === null ? outside.reload() : settle(s, took, fresh).catch(() => outside.reload())),
+    card: card.draw,
+    cardAt: card.at,
   });
   offering.at = (tx, ty) => here.offerAt(tx, ty);
   offering.show = (site) => here.show(site);
@@ -62,10 +65,11 @@ export function offerWhereYouStand(s: Settling): void {
  * The page becomes a yard on the site just taken (`took`), the screen held meanwhile, and says so in the
  * chooser's card, whose button walks you to your yard; or opens again, by the square, where that does not go.
  */
-async function settle(s: Settling, took: Took): Promise<void> {
+async function settle(s: Settling, took: Took, fresh: boolean): Promise<void> {
   settling.on = true;
   offering.at = null;
-  const trouble = await openYard(s.me, s.trouble);
+  // The yard read with no room of its own: the page stays in the country's, which watches the yard's.
+  const trouble = await openYard(s.me, s.trouble, { room: false });
   const site = trouble === null ? await siteOf(S.world.land) : null;
   const c = countryside();
   if (trouble !== null || site === null || c === null) {
@@ -74,8 +78,6 @@ async function settle(s: Settling, took: Took): Promise<void> {
   }
   c.settle(S.world.land, site);
   Object.assign(s.art, await openArt(S.world.land, s.held), { ground: c.ground });
-  // The page stays in the country's room (`figure/out.ts`), which watches the yard's.
-  leaveRoom();
   wander.yardless = false;
   const you = out();
   if (you !== null) you.yardless = false;
@@ -84,5 +86,5 @@ async function settle(s: Settling, took: Took): Promise<void> {
   s.done();
   await inSteps(firstGround(s.art), s.held);
   settling.on = false;
-  tellTook(took, () => void out()?.home(), !wander.yard);
+  tellTook(took, () => void out()?.home(), fresh);
 }

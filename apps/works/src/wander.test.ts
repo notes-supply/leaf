@@ -39,7 +39,7 @@ describe("how the page opens", () => {
     });
   });
 
-  test("Leaf asked of the capital again after the seconds it says while it works it out; shut opens the yard, and no word is the square with no yard opened", async () => {
+  test("Leaf asked of the capital again after the seconds it says while it works it out; shut opens the yard, and no word is not known: nothing opened", async () => {
     const said: Choices[] = [{ is: "coming", seconds: 3 }, { is: "coming", seconds: 2 }, chosen(null, false)];
     const asked: number[] = [];
     const waited: number[] = [];
@@ -58,12 +58,8 @@ describe("how the page opens", () => {
     const others = await Promise.all(
       ([{ is: "shut" }, { is: "failed" }] as const).map((c) => arrival("square", true, async () => c, now)),
     );
-    expect(others).toEqual([{ at: "yard" }, { at: "square", home: false, yard: true }]);
-    expect(await arrival("square", true, async () => ({ is: "coming", seconds: 1 }), now)).toEqual({
-      at: "square",
-      home: false,
-      yard: true,
-    });
+    expect(others).toEqual([{ at: "yard" }, { at: "unknown" }]);
+    expect(await arrival("square", true, async () => ({ is: "coming", seconds: 1 }), now)).toEqual({ at: "unknown" });
   });
 });
 
