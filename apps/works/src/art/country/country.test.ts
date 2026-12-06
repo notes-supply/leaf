@@ -17,7 +17,8 @@ import { runAt } from "../../origin.ts";
 import { floorOf, pack, wildFloor } from "../ground.ts";
 import { woods } from "./floors.ts";
 import { G, M, WOOD } from "./looks.ts";
-import { paintAll } from "./paint.ts";
+import { paintAll, patchOf } from "./paint.ts";
+import { Pixels } from "./pixels.ts";
 import { countryGround } from "./source.ts";
 
 const region = testCountry();
@@ -138,6 +139,33 @@ describe("the country's ground", () => {
     const other = countryGround(region);
     other.changed({ x0: tx + 1, y0: near.y / 16, x1: tx + 2, y1: near.y / 16 + 1 });
     expect(other.key(near, () => false)).toBe(nearKey);
+  });
+
+  test("a lone tile deep in a wood, drawn as the road round it, is plain road and no ford", () => {
+    // Deep in a wood and a ford are the same bit of a tile's kind byte, each for its own ground.
+    const at = GROUNDS.road;
+    const row = (lone: boolean): Uint32Array => {
+      const patch = patchOf(region, at.x, at.y, 128, 96);
+      const plain = (i: number): boolean =>
+        patch.look[i] === G.road && ((patch.kind[i] ?? 0) & (M.bridge | M.ford)) === 0;
+      const i = patch.look.findIndex(
+        (_, k) =>
+          k % patch.w > 1 &&
+          k % patch.w < patch.w - 2 &&
+          plain(k) &&
+          plain(k - 1) &&
+          plain(k + 1) &&
+          plain(k - patch.w) &&
+          plain(k + patch.w),
+      );
+      expect(i).toBeGreaterThan(0);
+      if (lone) [patch.look[i], patch.kind[i]] = [G.trees, M.ford];
+      const out = new Uint32Array(8);
+      const [tx, ty] = [patch.tx0 + (i % patch.w), patch.ty0 + Math.floor(i / patch.w)];
+      new Pixels(patch).row(out, 0, tx * 16 + 4, ty * 16 + 8, 8);
+      return out;
+    };
+    expect([...row(true)]).toEqual([...row(false)]);
   });
 
   test("where nothing lights or shades it, the floor deep in a broadleaf wood is the yard's wild floor, pixel for pixel, so the two meet without a line", () => {
