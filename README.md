@@ -1497,7 +1497,8 @@ and leaving the country (a `join` of another room, `leave`, or the connection
 ending for good) ends it. Every `watch` is answered `watching`; outside the
 country it is `not_in_room`, and a room that is not a visit's `unknown_room`. A
 connection that drops and comes back within the grace keeps it, and the kit
-asks for it again after every welcome. A watch lacks what a visit's room has of
+says again after every welcome what it would watch, nothing too, once a watch
+was ever asked for, so one ended while the connection was down is ended. A watch lacks what a visit's room has of
 its people: the owner's figure moving in their yard is told in that room alone
 (`ownerMovesOnly`), so a page watching from the country sees the owner move
 only through the country's own frames, while the owner is in the country and
@@ -1668,7 +1669,7 @@ route below is `404` with `country_shut`, and nothing is written.
 | `GET /v1/game/country/towns/{town}/claims` | The town's claims: site, kind, owner's name. Needs no session.               |
 | `GET /v1/game/country/lands/{land}`        | Where the yard on a land record stands, and whose it is. Needs no session.   |
 | `GET /v1/game/country/stills/{site}`       | The yard on a site as Leaf last kept it, not run. Needs no session.          |
-| `GET /v1/game/country/stills?sites=`       | Up to 16 sites' stills at once, each with the rev the page holds.            |
+| `GET /v1/game/country/stills?sites=`       | Up to 16 sites' stills at once, each with the tag the page holds.            |
 
 - **The sites a player may take** (`{ "town", "home", "sites": [{ "site",
 "kind", "free", "holds", "yours" }], "move" }`): every home site of an open town, whether it
@@ -1708,22 +1709,27 @@ route below is `404` with `country_shut`, and nothing is written.
   stands on a land record, for a page holding the yard (the player's own or one
   visited); `404` `no_such_claim` for a land on no claim, one a move left among
   them. Kept by a browser for 5 seconds, as a home can move.
-- **A still** (`{ "site", "land", "rev", "rules", "state" }`): the yard that
+- **A still** (`{ "site", "land", "rev", "tag", "rules", "state" }`): the yard that
   stands on a site as Leaf last kept it (`apps/api/src/country/stills.ts`), for
   a page drawing a neighbour's yard frozen. Nothing is caught up, run or
   written: `state` is what a visit is given (`{ "yard", "clock" }`), at the
-  moment the yard was kept (`Game.still`), so it depends on `rev` alone. Sent
-  with `ETag: "r<rev>"`; asked with it in `If-None-Match`, an unchanged yard is
-  `304` with no body. Kept by a browser for 10 seconds, and by Leaf: the last
+  moment the yard was kept (`Game.still`), so it depends on `rev` alone. Its
+  `tag` is the rev and 12 hex of a hash of whose yard it is on which land
+  (`tagOf`): revisions are each player's own, and two yards holding the same
+  plots are placed on one land record, so a site another player took could hold
+  a yard at the rev a page holds, on the same land. Sent with the tag as `ETag`;
+  asked with it in `If-None-Match`, an unchanged yard is `304` with no body. Kept by a browser for 10 seconds, and by Leaf: the last
   still of each site (the 256 asked for last), as sent, is given as it is for
   those 10 seconds, then the yard's rev is read again (one row) and the still
   made again only if it moved on. `404` `no_such_claim` for a site that is
   nobody's, or whose yard is not kept.
-- **Several stills** (`?sites=<id>,<id>&revs=<rev>,<rev>`, `revs` optional,
+- **Several stills** (`?sites=<id>,<id>&held=<tag>,<tag>`, `held` optional,
   each empty for none held): `{ "rules", "stills": [...] }` in the order asked,
-  each a still (`{ "site", "land", "rev", "state" }`), the same as the rev held
-  (`{ "site", "rev", "same": true }`) or none (`{ "site", "none": true }`). At
-  most 16 sites (`STILLS_AT_ONCE`), else `400` `invalid_sites`.
+  each a still (`{ "site", "land", "rev", "tag", "state" }`), the same as the
+  tag held (`{ "site", "tag", "same": true }`) or none (`{ "site", "none": true }`).
+  At most 16 sites (`STILLS_AT_ONCE`), else `400` `invalid_sites`. A site is
+  written as a number is (no 0 before it), else it is no site: `404`
+  `no_such_site` in the path, `400` `invalid_sites` in the list.
 - **The claims of a town** (`{ "town", "claims": [{ "site", "kind", "name" }]
 }`, `name` null while Leaf knows none), kept by a browser for 5 seconds.
 - **Marks.** Each claim is a mark in the country's room at its site's gate

@@ -176,4 +176,21 @@ describe("the country, on the page", () => {
     expect(heard).toEqual([`watching ${room}`, "did 4 1 c-1", "changed 5"]);
     expect(s.closed).not.toBeNull();
   });
+
+  test("says after a welcome what it would watch, nothing too, though it said so while the connection was down", async () => {
+    const { w } = await opened();
+    const t = sockets[0];
+    if (!t) throw new Error("no socket");
+    t.says(welcome(w.clock.now));
+    country?.watch("visit:works:10000000-0000-0000-0000-0000000000c1");
+    t.drop();
+    // Ended while nothing could carry it.
+    country?.watch(null);
+    await Bun.sleep(800);
+    const u = sockets[1];
+    if (!u) throw new Error("no second socket");
+    u.open();
+    u.says(welcome(w.clock.now));
+    expect(u.texts().filter((m) => m["t"] === "watch")).toEqual([{ t: "watch", room: null }]);
+  });
 });

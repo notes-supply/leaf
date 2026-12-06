@@ -11,7 +11,7 @@ import { HttpApiBuilder, HttpApiSchema } from "effect/http-api";
 import { CurrentIdentity, LeafApi } from "../../api/api.ts";
 import { CountryMissing, HomeRefused, Invalid } from "../../api/errors.ts";
 import { type Coming, Homes, type Moving } from "../../country/homes.ts";
-import { Stills, STILLS_AT_ONCE } from "../../country/stills.ts";
+import { type Still, Stills, STILLS_AT_ONCE, TAG } from "../../country/stills.ts";
 import { GAMES } from "../../play/games.ts";
 import { playingOf, unreadable } from "./shared.ts";
 
@@ -87,23 +87,26 @@ export const GameCountryHandlers = HttpApiBuilder.group(LeafApi, "gameCountry", 
   }),
 );
 
-/** How long a browser keeps a still: a page asks again each minute, with the revision it holds. */
+/** How long a browser keeps a still: a page asks again each minute, with the tag it holds. */
 const STILL_KEPT_FOR = "public, max-age=10";
-/** A site as a path or a list names it. */
-const SITE = /^\d{1,16}$/;
-/** A still's revision as its `ETag`. */
-const etagOf = (rev: number): string => `"r${rev}"`;
+/** A site as a path or a list names it: a number as one is written, with no 0 before it. */
+const SITE = /^(0|[1-9]\d{0,14})$/;
+/** A still's tag (`tagOf`) as its `ETag`. */
+const etagOf = (tag: string): string => `"${tag}"`;
+/** A still's JSON with what goes beside it, its site written as a number. */
+const stillJson = ({ site, land, rev, tag, json }: Still, rules?: string): string =>
+  `{"site":${site},"land":${JSON.stringify(land)},"rev":${rev},"tag":"${tag}",${rules === undefined ? "" : `"rules":${JSON.stringify(rules)},`}"state":${json}}`;
 
 /**
  * A site's still (`country/stills.ts`), its JSON made once for each revision and sent as it is; `304`
- * to a page that asks with the revision it holds (`If-None-Match`).
+ * to a page that asks with the tag it holds (`If-None-Match`).
  */
 const oneStill = (stills: Stills["Service"], rules: string) => (params: { readonly site: string }) =>
   Effect.gen(function* () {
     if (!SITE.test(params.site)) return yield* new CountryMissing({ code: "no_such_site", message: "No such site" });
     const request = yield* HttpServerRequest.HttpServerRequest;
-    const held = /^"r(\d{1,15})"$/.exec(request.headers["if-none-match"] ?? "")?.[1];
-    const asked = yield* stills.still(Number(params.site), held === undefined ? null : Number(held));
+    const held = (request.headers["if-none-match"] ?? "").replace(/^"(.*)"$/, "$1");
+    const asked = yield* stills.still(Number(params.site), TAG.test(held) ? held : null);
     switch (asked.is) {
       case "shut":
         return yield* shut;
@@ -112,49 +115,44 @@ const oneStill = (stills: Stills["Service"], rules: string) => (params: { readon
       case "same":
         return HttpServerResponse.empty({
           status: 304,
-          headers: { etag: etagOf(asked.rev), "cache-control": STILL_KEPT_FOR },
+          headers: { etag: etagOf(asked.tag), "cache-control": STILL_KEPT_FOR },
         });
-      case "still": {
-        const { site, land, rev, json } = asked.still;
-        const body = `{"site":${site},"land":${JSON.stringify(land)},"rev":${rev},"rules":${JSON.stringify(rules)},"state":${json}}`;
-        return HttpServerResponse.text(body, {
+      case "still":
+        return HttpServerResponse.text(stillJson(asked.still, rules), {
           contentType: "application/json",
-          headers: { etag: etagOf(rev), "cache-control": STILL_KEPT_FOR },
+          headers: { etag: etagOf(asked.still.tag), "cache-control": STILL_KEPT_FOR },
         });
-      }
     }
   });
 
 /**
- * The stills of several sites at once (`sites`, at most `STILLS_AT_ONCE`, each with the revision the
- * page holds in `revs`, empty for none): each a still, the same, or none, in the order asked.
+ * The stills of several sites at once (`sites`, at most `STILLS_AT_ONCE`, each with the tag the page
+ * holds in `held`, empty for none): each a still, the same, or none, in the order asked.
  */
 const manyStills =
   (stills: Stills["Service"], rules: string) =>
-  (query: { readonly sites: string; readonly revs?: string | undefined }) =>
+  (query: { readonly sites: string; readonly held?: string | undefined }) =>
     Effect.gen(function* () {
       const sites = query.sites.split(",");
-      const revs = query.revs === undefined ? [] : query.revs.split(",");
+      const held = query.held === undefined ? [] : query.held.split(",");
       const fine =
         sites.length <= STILLS_AT_ONCE &&
         sites.every((s) => SITE.test(s)) &&
-        revs.every((r) => r === "" || SITE.test(r));
-      if (!fine || (revs.length > 0 && revs.length !== sites.length))
+        held.every((h) => h === "" || TAG.test(h));
+      if (!fine || (held.length > 0 && held.length !== sites.length))
         return yield* new Invalid({
           code: "invalid_sites",
-          message: `Ask for at most ${STILLS_AT_ONCE} sites, as sites=<id>,<id> and revs=<rev or nothing>,...`,
+          message: `Ask for at most ${STILLS_AT_ONCE} sites, as sites=<id>,<id> and held=<tag or nothing>,...`,
         });
       const parts: string[] = [];
-      for (const [k, site] of sites.entries()) {
-        const rev = revs[k] ?? "";
-        const asked = yield* stills.still(Number(site), rev === "" ? null : Number(rev));
+      for (const [k, written] of sites.entries()) {
+        const site = Number(written);
+        const tag = held[k] ?? "";
+        const asked = yield* stills.still(site, tag === "" ? null : tag);
         if (asked.is === "shut") return yield* shut;
         if (asked.is === "none") parts.push(`{"site":${site},"none":true}`);
-        else if (asked.is === "same") parts.push(`{"site":${site},"rev":${asked.rev},"same":true}`);
-        else {
-          const { land, rev: at, json } = asked.still;
-          parts.push(`{"site":${site},"land":${JSON.stringify(land)},"rev":${at},"state":${json}}`);
-        }
+        else if (asked.is === "same") parts.push(`{"site":${site},"tag":"${asked.tag}","same":true}`);
+        else parts.push(stillJson(asked.still));
       }
       return HttpServerResponse.text(`{"rules":${JSON.stringify(rules)},"stills":[${parts.join(",")}]}`, {
         contentType: "application/json",

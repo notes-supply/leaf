@@ -10,7 +10,7 @@ import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 
 import { STILL_FRESH_MS } from "../src/country/stills.ts";
 import { alice, bob, countryLeaves, jsonOf, keep } from "./country-leaf.ts";
-import { A, B, SMALL } from "./country-sites.ts";
+import { A, B, C, SMALL } from "./country-sites.ts";
 
 const { leafWith } = countryLeaves();
 type Leaf = ReturnType<typeof leafWith>;
@@ -50,13 +50,12 @@ describe("a site's still", () => {
     const kept = await stored(l, alice);
     const before = asked.length;
     const res = await l.app.request(`/v1/game/country/stills/${A.n}`);
-    expect([res.status, res.headers.get("etag"), res.headers.get("cache-control")]).toEqual([
-      200,
-      `"r${kept?.rev}"`,
-      "public, max-age=10",
-    ]);
+    expect([res.status, res.headers.get("cache-control")]).toEqual([200, "public, max-age=10"]);
     const still = await jsonOf(res);
     expect(still).toMatchObject({ site: A.n, rev: kept?.rev, land: expect.any(String), rules: expect.any(String) });
+    // Its tag is its revision and, hashed, whose yard on which land.
+    expect(still["tag"]).toMatch(new RegExp(`^${kept?.rev}\\.[0-9a-f]{12}$`));
+    expect(res.headers.get("etag")).toBe(`"${String(still["tag"])}"`);
     // Nothing was asked of the play service, and nothing stored moved: not its revision, its text, when it is due, nor when it was written.
     expect([asked.length, await stored(l, alice)]).toEqual([before, kept]);
     // Bob visits it at the same moment, with nothing to catch up: what he is shown is the still's yard.
@@ -89,21 +88,27 @@ describe("a site's still", () => {
     l.clock.now += STILL_FRESH_MS;
     const after = await l.app.request(`/v1/game/country/stills/${A.n}`, { headers: { "If-None-Match": etag } });
     expect(after.status).toBe(200);
-    expect(after.headers.get("etag")).toBe(`"r${(await stored(l, alice))?.rev}"`);
+    expect(after.headers.get("etag")).toMatch(new RegExp(`^"${(await stored(l, alice))?.rev}\\.`));
     expect(after.headers.get("etag")).not.toBe(etag);
   });
 
-  it("comes several at once: a still, the same as the revision held, or none", async () => {
+  it("comes several at once: a still, the same as the tag held, or none", async () => {
     const l = leafWith();
     await homes(l);
-    const rev = (await stored(l, alice))?.rev ?? 0;
-    const res = await l.app.request(`/v1/game/country/stills?sites=${A.n},${B.n},${SMALL.n}&revs=${rev},,`);
+    const tag = String((await jsonOf(await l.app.request(`/v1/game/country/stills/${A.n}`)))["tag"]);
+    const res = await l.app.request(`/v1/game/country/stills?sites=${A.n},${B.n},${SMALL.n}&held=${tag},,`);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       rules: expect.any(String),
       stills: [
-        { site: A.n, rev, same: true },
-        { site: B.n, land: expect.any(String), rev: (await stored(l, bob))?.rev, state: expect.anything() },
+        { site: A.n, tag, same: true },
+        {
+          site: B.n,
+          land: expect.any(String),
+          rev: (await stored(l, bob))?.rev,
+          tag: expect.any(String),
+          state: expect.anything(),
+        },
         { site: SMALL.n, none: true },
       ],
     });
@@ -127,5 +132,36 @@ describe("a site's still", () => {
       [404, "country_shut"],
       [404, "country_shut"],
     ]);
+  });
+
+  it("is another yard's once another player holds the site, though their yard stands at the same revision", async () => {
+    const l = leafWith();
+    await keep(l.leaf, alice, staged("small"));
+    await keep(l.leaf, bob, staged("small"));
+    expect((await l.settled("alice", "POST", "/v1/game/country/homes", { site: A.n })).status).toBe(200);
+    const alices = await l.app.request(`/v1/game/country/stills/${A.n}`);
+    const held = alices.headers.get("etag") ?? "";
+    const hers = await jsonOf(alices);
+    // Alice moves away, and Bob takes the site: his yard is at the revision hers was.
+    expect((await l.settled("alice", "POST", "/v1/game/country/homes", { site: C.n })).status).toBe(200);
+    expect((await l.settled("bob", "POST", "/v1/game/country/homes", { site: A.n })).status).toBe(200);
+    const bobs = await l.app.request(`/v1/game/country/stills/${A.n}`, { headers: { "If-None-Match": held } });
+    expect(bobs.status).toBe(200);
+    const his = await jsonOf(bobs);
+    // The same revision, and (their yards holding the same plots) the same land record: only whose yard differs.
+    expect([his["rev"], his["land"]]).toEqual([hers["rev"], hers["land"]]);
+    expect(bobs.headers.get("etag")).not.toBe(held);
+    const many = await jsonOf(await l.app.request(`/v1/game/country/stills?sites=${A.n}&held=${String(hers["tag"])}`));
+    expect(many["stills"]).toEqual([expect.objectContaining({ site: A.n, tag: his["tag"], state: expect.anything() })]);
+  });
+
+  it("names a site only as a number is written, and writes it so", async () => {
+    const l = leafWith();
+    await homes(l);
+    const padded = `0${A.n}`;
+    const one = await l.app.request(`/v1/game/country/stills/${padded}`);
+    expect([one.status, (await jsonOf(one))["code"]]).toEqual([404, "no_such_site"]);
+    const many = await l.app.request(`/v1/game/country/stills?sites=${padded}`);
+    expect([many.status, (await jsonOf(many))["code"]]).toEqual([400, "invalid_sites"]);
   });
 });

@@ -415,12 +415,15 @@ frozen, each fetched again each minute (11). Leaf gives a site's still with no s
 rev, in the form a visit is given a yard, but at the moment the yard was kept (`Game.still`), so
 it depends on the rev alone. Nothing is caught up, run or written. Asked by the site, not the land
 record, because the page knows the sites in view (the plan's, and the claims' marks) and draws a
-still on its site's box; a site whose home moved away has none (`404`). It is sent with its rev as
-its `ETag`, so a page asking with the rev it holds is told `304`; a browser keeps it 10 seconds,
+still on its site's box; a site whose home moved away has none (`404`). It is sent with a tag as
+its `ETag`, the rev and a hash of whose yard it is on which land (revisions are each player's own,
+and two yards holding the same plots are placed on one land record, so the rev alone, or the land
+and the rev, would match a yard another player now has there), and a page asking with the tag it
+holds is told `304`; a browser keeps it 10 seconds,
 and so does Leaf (the last still of each site, the 256 asked for last), looking at the yard's rev
 again only after that and making the still again only when it moved on. A yard being played is
 made a still of at most once in 10 seconds, however many look at it. Several sites come in one call
-(`GET /v1/game/country/stills?sites=..&revs=..`, at most 16): a still, the same, or none, each.
+(`GET /v1/game/country/stills?sites=..&held=..`, at most 16): a still, the same, or none, each.
 
 Measured with a script beside the load tool (`apps/api/data/c4/costs.ts`, not kept), on the 45
 production yards each given a home, on a machine of 32 threads under a load of about 18:

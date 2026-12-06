@@ -32,27 +32,34 @@ export const HomeChoices = Schema.Struct({
 
 /**
  * A site's still: the yard that stands there as Leaf last kept it, not caught up or run, as a visit
- * reads a yard (`state`), with its land record, the revision it was kept at and Leaf's rules. Sent
- * with its revision as `ETag`: asked again with it (`If-None-Match`), it is `304`.
+ * reads a yard (`state`), with its land record, the revision it was kept at, its tag and Leaf's
+ * rules. Sent with its tag as `ETag`: asked again with it (`If-None-Match`), it is `304`.
  */
 export const StillAnswer = HttpApiSchema.WithHeaders(
   Schema.Struct({
     site: Schema.Number,
     land: Schema.String,
     rev: Schema.Int,
+    tag: Schema.String,
     rules: Schema.String,
     state: Schema.Unknown,
   }),
   { etag: Schema.String, "cache-control": Schema.String },
 );
 
-/** Several sites' stills at once: each a still, the same as the revision asked with, or none. */
+/** Several sites' stills at once: each a still, the same as the tag asked with, or none. */
 export const StillsAnswer = Schema.Struct({
   rules: Schema.String,
   stills: Schema.Array(
     Schema.Union([
-      Schema.Struct({ site: Schema.Number, land: Schema.String, rev: Schema.Int, state: Schema.Unknown }),
-      Schema.Struct({ site: Schema.Number, rev: Schema.Int, same: Schema.Literal(true) }),
+      Schema.Struct({
+        site: Schema.Number,
+        land: Schema.String,
+        rev: Schema.Int,
+        tag: Schema.String,
+        state: Schema.Unknown,
+      }),
+      Schema.Struct({ site: Schema.Number, tag: Schema.String, same: Schema.Literal(true) }),
       Schema.Struct({ site: Schema.Number, none: Schema.Literal(true) }),
     ]),
   ),

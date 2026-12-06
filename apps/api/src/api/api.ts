@@ -571,7 +571,7 @@ export class CountryClaimsApi extends HttpApiGroup.make("countryClaims")
       error: CountryMissing,
     }),
     HttpApiEndpoint.get("stills", "/stills", {
-      query: { sites: Schema.String, revs: Schema.optional(Schema.String) },
+      query: { sites: Schema.String, held: Schema.optional(Schema.String) },
       success: StillsAnswer,
       error: [Invalid, CountryMissing],
     }),

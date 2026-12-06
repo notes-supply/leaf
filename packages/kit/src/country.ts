@@ -17,8 +17,9 @@
  * A watch (`watch`): the page may also be told what one visit's room is told (each batch done to that
  * yard, `did`; that it changed, `changed`), without being in it, as a visit's room hands them; one
  * at a time. Leaf says when it watches (`watching`), and what that room is told comes after that and
- * not before: the page reads the yard again then, as a visit does at its room's welcome. The watch is
- * asked for again after each welcome, so it outlasts a reconnect.
+ * not before: the page reads the yard again then, as a visit does at its room's welcome. After each
+ * welcome the kit says again what it would watch, nothing too, once a watch was ever asked for: a
+ * reconnect keeps a watch, and one ended while the connection was down is ended there.
  */
 import {
   COUNTRY_ROOM,
@@ -96,8 +97,8 @@ export function joinCountry(ears: CountryEars = {}): CountryLive {
   let playout = new Playout();
   /** How the player goes, as the page last said: what their next move is sent with. */
   let mode: Mode = "foot";
-  /** The visit's room the page asked to watch, asked for again at each welcome. */
-  let watched: string | null = null;
+  /** What the page last asked to watch (a visit's room, or nothing), said again at each welcome; never asked, nothing is said. */
+  let watched: string | null | undefined;
 
   const hear = (m: CountryToClient): void => {
     switch (m.t) {
@@ -136,7 +137,7 @@ export function joinCountry(ears: CountryEars = {}): CountryLive {
         marks.clear();
         for (const m of roster) people.set(m.id, heard(m));
         ears.welcome?.(id, roster);
-        if (watched !== null) live.send({ t: "watch", room: watched });
+        if (watched !== undefined) live.send({ t: "watch", room: watched });
       },
       did: (rev, did, after, ids) => ears.did?.(rev, did, after, ids),
       changed: (rev) => ears.changed?.(rev),
