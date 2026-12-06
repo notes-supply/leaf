@@ -171,7 +171,8 @@ describe("a camp's room", () => {
     });
     expect(lit.status).toBe(200);
     const { rev } = await shown(lit);
-    expect(await visitor.next("changed")).toEqual({ t: "changed", rev });
+    // Named for the room it was told for, as every batch and change Leaf tells a room is.
+    expect(await visitor.next("changed")).toEqual({ t: "changed", rev, room: campRoom(alice) });
     // Read again at once, the camp is as the owner left it.
     const seen = await shown(await call("GET", `/v1/game/play/town/of/${alice}`, bob));
     expect(seen.rev).toBe(rev);
