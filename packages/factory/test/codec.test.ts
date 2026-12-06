@@ -10,7 +10,7 @@ import { unpackCells } from "../src/cells.ts";
 import * as F from "../src/index.ts";
 import { beforeReach } from "./goals.ts";
 import { bareLand } from "./land.ts";
-import { delivering, flatOut, generated, must } from "./yards.ts";
+import { delivering, flatOut, generated, junctions, must } from "./yards.ts";
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -401,12 +401,16 @@ function partsOf(v: unknown, path: string, out: string[]): string[] {
   return out;
 }
 
-/** Changes one part of a yard, by its path: a tile's part on a tile where something stands, a side table's on its first row. */
-function change(y: F.Yard, path: string): void {
+/**
+ * Changes one part of a yard, by its path: a tile's part on a tile where something stands, a side
+ * table's on its first row. Gives back what puts it as it was.
+ */
+function change(y: F.Yard, path: string): () => void {
   const keys = path.split(".");
   const key = keys.pop() ?? "";
   const parent: unknown = keys.reduce<unknown>((o, k) => Reflect.get(Object(o), k), y);
   const v: unknown = Reflect.get(Object(parent), key);
+  const back = () => void Reflect.set(Object(parent), key, v);
   // An array the length of the map is a tile's part: changed where a piece stands.
   const tiles = y.kind.length;
   const at = (a: { readonly length: number }): number =>
@@ -414,19 +418,28 @@ function change(y: F.Yard, path: string): void {
   if (typeof v === "number") Reflect.set(Object(parent), key, v + 1);
   else if (typeof v === "string") Reflect.set(Object(parent), key, `${v}!`);
   else if (typeof v === "boolean" || v === null) Reflect.set(Object(parent), key, !v);
-  else if (v instanceof Float64Array) v[at(v)] = (v[at(v)] ?? 0) + 1;
   else if (
+    v instanceof Float64Array ||
     v instanceof Uint8Array ||
     v instanceof Int8Array ||
     v instanceof Uint16Array ||
     v instanceof Int32Array ||
     v instanceof Uint32Array
-  )
-    v[at(v)] = (v[at(v)] ?? 0) ^ 1;
+  ) {
+    const i = at(v);
+    const was = v[i] ?? 0;
+    v[i] = v instanceof Float64Array ? was + 1 : was ^ 1;
+    return () => void (v[i] = was);
+  }
   // An empty place for a blueprint: given one.
-  else if (Array.isArray(v) && v[0] === null) v[0] = { pieces: Uint8Array.of(1), whole: false };
-  else if (Array.isArray(v)) v.push(v[0] ?? 0);
-  else throw new Error(`${path}: nothing to change`);
+  else if (Array.isArray(v) && v[0] === null) {
+    v[0] = { pieces: Uint8Array.of(1), whole: false };
+    return () => void (v[0] = null);
+  } else if (Array.isArray(v)) {
+    v.push(v[0] ?? 0);
+    return () => void v.pop();
+  } else throw new Error(`${path}: nothing to change`);
+  return back;
 }
 
 /** A plot being cleared, given something, and a plot cleared, added to a copy of a yard, and then whatever `more` adds. */
@@ -440,20 +453,24 @@ const and =
     more(c);
   };
 
-/** The parts of a yard that change without the check changing, `add` having first added to a copy whatever it adds. */
+/**
+ * The parts of a yard that change without the check changing, `add` having first added to a copy
+ * whatever it adds: one copy, each part changed in turn and put back, and the copy's check the same
+ * at the end as at the start (so no part was put back wrong, which would hide another).
+ */
 function unmixed(y: F.Yard, add: (copy: F.Yard) => void = () => {}): string[] {
-  const copy = (): F.Yard => {
-    const c = F.decode(F.encode(y), y.land);
-    if (!c) throw new Error("the yard does not read back");
-    add(c);
-    return c;
-  };
-  return partsOf(copy(), "", []).filter((path) => {
-    const c = copy();
-    const before = F.check(c);
-    change(c, path);
-    return F.check(c) === before;
+  const c = F.decode(F.encode(y), y.land);
+  if (!c) throw new Error("the yard does not read back");
+  add(c);
+  const before = F.check(c);
+  const found = partsOf(c, "", []).filter((path) => {
+    const back = change(c, path);
+    const same = F.check(c) === before;
+    back();
+    return same;
   });
+  expect(F.check(c)).toBe(before);
+  return found;
 }
 
 describe("the check", () => {
@@ -491,8 +508,12 @@ describe("the check", () => {
   });
 
   test("changes with every part of a yard but those it names as left out, and finds a part added without being mixed in", () => {
-    const y = running();
-    expect(F.saveBlueprint(y, 1, F.within(y, 10, 10, 30, 26))).toBeNull();
+    // A small yard of every kind of meeting of lines (the generated yard has the same 153 parts, at
+    // fifty times the cost of making), a blueprint saved, run on.
+    const y = junctions();
+    const [cx, cz] = y.land.depot;
+    expect(F.saveBlueprint(y, 1, F.within(y, cx - 8, cz - 6, cx + 2, cz + 6))).toBeNull();
+    for (let k = 0; k < 3000; k++) F.step(y);
     // Every kind of part is there to change: a holder, a tunnel, an order, a blueprint, something to undo.
     expect([
       y.holders.size > 0,
