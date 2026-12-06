@@ -1,9 +1,14 @@
 name: CI
 
-# Pull requests only, in one job that checks only what the change can break: GitHub bills each job
-# by the started minute. A squash-merge puts on main the tree its pull request was checked as,
-# merged with main as it was then, so main is not checked again. Two pull requests that clash only
-# once both are merged show it in the next pull request's run, which merges with main as it is.
+# Pull requests, in jobs side by side, so that a run takes as long as its slowest job rather than
+# the sum of them all. The repository is public, and a public repository's standard runners cost
+# nothing however many jobs start (the organisation's usage report bills Leaf's minutes at 0). Each
+# job is skipped when the change cannot break what it checks; `ci` waits for every one and is the
+# one check that says all of it passed.
+#
+# A squash-merge puts on main the tree its pull request was checked as, merged with main as it was
+# then, so main is not checked again. Two pull requests that clash only once both are merged show it
+# in the next pull request's run, which merges with main as it is.
 on:
   pull_request:
 
@@ -15,25 +20,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  ci:
+  # What the merge commit changes from the base branch is what the pull request changes. Under act
+  # (`bun run ci`) there is no merge commit, and everything is checked.
+  changes:
     runs-on: ubuntu-24.04
-    # A full run takes 5 to 8 minutes now, and a slow runner longer: 5 and then 8 each cancelled
-    # runs that were passing. The cap only stops a run that hangs; one that finishes is billed what
-    # it used.
-    timeout-minutes: 14
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.changed.outputs.code }}
+      infra: ${{ steps.changed.outputs.infra }}
+      contract: ${{ steps.changed.outputs.contract }}
+      rules: ${{ steps.changed.outputs.rules }}
+      land: ${{ steps.changed.outputs.land }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           # The merge commit and the base branch it merges into, its first parent: what changed is
           # told by it, the lint's counts are held to its, and the baselines may not rise above its (ratchet.ts).
           fetch-depth: 2
-      # What the merge commit changes from the base branch is what the pull request changes. Under
-      # act (`bun run ci`) there is no merge commit, and everything is checked.
       - name: Decide what to check
         id: changed
         run: |
-          if [ -n "$ACT" ]; then printf '%s=true\n' code infra contract rules | tee -a "$GITHUB_OUTPUT"; exit; fi
+          if [ -n "$ACT" ]; then printf '%s=true\n' code infra contract rules land | tee -a "$GITHUB_OUTPUT"; exit; fi
           files=$(git diff --name-only HEAD^1 HEAD)
           has() { grep -q "$@" <<< "$files" && echo true || echo false; }
           tee -a "$GITHUB_OUTPUT" <<EOF
@@ -41,28 +50,155 @@ jobs:
           infra=$(has -E '^(infra/|mise\.toml$|\.github/workflows/ci\.yml$)')
           contract=$(has -E '^(contracts/leaf-api-v1\.json|\.github/workflows/ci\.yml)$')
           rules=$(has -E '^(packages/(factory|core)/.*\.ts|bun\.lock|\.github/workflows/ci\.yml)$')
+          land=$(has -E '^(packages/(land|country)/|packages/core/src/plane\.ts$|apps/works/src/country\.ts$|apps/works/test/country\.pins\.ts$|\.github/workflows/ci\.yml$)')
           EOF
-      # The image builds while the checks below run, and the last step starts it. It keeps Docker's
-      # media types, without which podman drops its health check, and so has no provenance, which
-      # needs OCI's. A failed build writes no image file.
-      - name: Start building the image
-        if: &code ${{ !cancelled() && steps.changed.outputs.code == 'true' }}
-        run: |
-          (docker build --provenance=false --output type=docker,oci-mediatypes=false --iidfile "$RUNNER_TEMP/image" . || true
-            touch "$RUNNER_TEMP/built") > "$RUNNER_TEMP/build.log" 2>&1 &
-      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+
+  # The checks of the whole repository. Format runs on every change, docs too; the rest when code
+  # changed. Each runs even when one before it failed, so that one run reports them all.
+  checks:
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - &mise
+        uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
         with:
           version: "2026.10.17"
           sha256: fe6dd17e68e09682b31d2e7bb7bb755d22636ac1af5d94621e300f2ca9e9fe8a
-          install_args: bun${{ steps.changed.outputs.infra == 'true' && ' opentofu' || '' }}
-      # Each check below runs even when one before it failed, so that one run reports them all.
+          install_args: bun
       - name: Format
         run: bun fmt --check
-      # Clients test against a copy of contracts/leaf-api-v1.json. A copy that drifts from ours tests
-      # nothing true, as when the mod read GET /v1/me/events backwards. The mod is public, so this
-      # compares ours with the copy on its main branch; change the mod's copy with or before ours.
+      - name: Install dependencies
+        if: &code ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
+        run: bun install --frozen-lockfile
+      - name: Lint
+        if: *code
+        run: bun run lint
+      - name: Typecheck
+        if: *code
+        run: bun check --build
+      # Who imports whom, and what is copied between workspaces, held to their baselines; then how
+      # much each page and the API reach, which fails nothing.
+      - name: Imports and copies
+        if: *code
+        run: bun run imports && bun run clones
+      - name: Read set
+        if: *code
+        run: bun run budget
+
+  # Each workspace's tests, the large ones each in a job of their own and the small ones together,
+  # each file in a process of its own, four at once: a runner has four processors. Under act every
+  # job runs at once on one machine, and four each keeps that to twenty.
+  test:
+    name: test (${{ matrix.name }})
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: factory
+            dirs: packages/factory
+          - name: api
+            dirs: apps/api
+          - name: works
+            dirs: apps/works
+          - name: raid
+            dirs: packages/raid
+          - name: the rest
+            dirs: packages/core packages/land packages/country packages/kit packages/town packages/pulls packages/figures apps/battler apps/town
+    steps:
+      - *checkout
+      - *mise
+      - &install
+        name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Test
+        env:
+          DIRS: ${{ matrix.dirs }}
+        run: |
+          failed=""
+          for dir in $DIRS; do
+            echo "::group::$dir"
+            (cd "$dir" && bun test --parallel=4 --timeout=20000) || failed="$failed $dir"
+            echo "::endgroup::"
+          done
+          if [ -n "$failed" ]; then echo "::error::Tests failed in$failed"; exit 1; fi
+
+  # The Works' staged, written and frozen yards, each read, woken, run an hour and written by the
+  # base's rules and by the pull request's, compared field by field (packages/factory/review/exact.ts).
+  # It says what a change does to yards that exist and fails nothing: a balance change is meant
+  # to differ, and a change that is meant to leave every yard alone must show none.
+  rules:
+    name: what the Works' rules change
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.rules == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - *mise
+      - *install
+      - name: What the Works' rules change in yards that exist
+        working-directory: packages/factory
+        run: |
+          base=$(if [ -n "$ACT" ]; then git merge-base HEAD origin/main; else echo HEAD^1; fi)
+          bun review/against.ts "$base" --ours ||
+            echo "::warning title=The Works' rules::This change alters what yards that exist do (the step's output names each yard and field). Meant for a balance change; a fault in a change meant to leave yards alone."
+
+  # The land's pins (packages/land, `bun run pins`): the test region's plan baked, then every test
+  # that reads it; then the country's (packages/country: its seed's base) and the Works page's region
+  # opened from fetched parts (apps/works/test/country.pins.ts). Run when that code changes or Leaf's
+  # hashes and noise the land is made of (packages/core/src/plane.ts) do. The parts it bakes are kept
+  # between runs under the code's mark (`codeMark`, packages/land/src/cache.ts), which is what a kept
+  # part's name is made of, and this file, which says what is baked: while both are unchanged, a run
+  # bakes nothing. Cold, the bake is most of it (a few minutes on four processors); warm, the tests.
+  land:
+    name: the land's pins
+    needs: changes
+    if: ${{ needs.changes.outputs.land == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - *mise
+      - *install
+      - name: Read the code's mark
+        id: mark
+        working-directory: packages/land
+        run: echo "code=$(bun -e 'import { codeMark } from "./src/cache.ts"; console.log(codeMark())')" | tee -a "$GITHUB_OUTPUT"
+      - name: Keep the baked parts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/plans
+          key: land-plans-${{ steps.mark.outputs.code }}-${{ hashFiles('.github/workflows/ci.yml') }}
+      - name: The land's pins
+        working-directory: packages/land
+        run: bun run pins
+      - name: The country's pins
+        if: ${{ !cancelled() }}
+        working-directory: packages/country
+        run: bun run pins
+      - name: The Works page's region
+        if: ${{ !cancelled() }}
+        working-directory: apps/works
+        run: bun run pins
+
+  # Clients test against a copy of contracts/leaf-api-v1.json. A copy that drifts from ours tests
+  # nothing true, as when the mod read GET /v1/me/events backwards. The mod is public, so this
+  # compares ours with the copy on its main branch; change the mod's copy with or before ours.
+  contract:
+    name: the contract and Sequoia-mod's copy
+    needs: changes
+    if: ${{ needs.changes.outputs.contract == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - *checkout
       - name: Compare the contract with Sequoia-mod's copy
-        if: ${{ !cancelled() && steps.changed.outputs.contract == 'true' }}
         run: |
           copy="$RUNNER_TEMP/leaf-api-v1.json"
           curl --fail --silent --show-error --location --retry 3 --output "$copy" \
@@ -73,53 +209,44 @@ jobs:
             exit 1
           fi
           echo "Sequoia-mod's copy matches ($(sha256sum < contracts/leaf-api-v1.json | cut -c1-16))"
-      # That the infrastructure configuration is well-formed. Comparing it with production needs
-      # credentials; the Infrastructure workflow does that.
+
+  # That the infrastructure configuration is well-formed. Comparing it with production needs
+  # credentials; the Infrastructure workflow does that.
+  infra:
+    name: infra/
+    needs: changes
+    if: ${{ needs.changes.outputs.infra == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - *checkout
+      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        with:
+          version: "2026.10.17"
+          sha256: fe6dd17e68e09682b31d2e7bb7bb755d22636ac1af5d94621e300f2ca9e9fe8a
+          install_args: opentofu
       - name: Check infra/
-        if: ${{ !cancelled() && steps.changed.outputs.infra == 'true' }}
         run: |
           tofu -chdir=infra fmt -check -diff
           tofu -chdir=infra init -backend=false -input=false -lockfile=readonly
           tofu -chdir=infra validate
-      - name: Install dependencies
-        if: *code
-        run: bun install --frozen-lockfile
-      - name: Lint
-        if: *code
-        run: bun run lint
-      - name: Typecheck
-        if: *code
-        run: bun check --build
-      - name: Test
-        if: *code
-        run: bun run test
-      # The Works' staged, written and frozen yards, each read, woken, run an hour and written by the
-      # base's rules and by the pull request's, compared field by field (packages/factory/review/exact.ts).
-      # It says what a change does to yards that exist and fails nothing: a balance change is meant
-      # to differ, and a change that is meant to leave every yard alone must show none.
-      - name: What the Works' rules change in yards that exist
-        if: ${{ !cancelled() && steps.changed.outputs.code == 'true' && steps.changed.outputs.rules == 'true' }}
-        working-directory: packages/factory
-        run: |
-          base=$(if [ -n "$ACT" ]; then git merge-base HEAD origin/main; else echo HEAD^1; fi)
-          bun review/against.ts "$base" --ours ||
-            echo "::warning title=The Works' rules::This change alters what yards that exist do (the step's output names each yard and field). Meant for a balance change; a fault in a change meant to leave yards alone."
-      # Who imports whom, and what is copied between workspaces, held to their baselines; then how
-      # much each page and the API reach, which fails nothing.
-      - name: Imports and copies
-        if: *code
-        run: bun run imports && bun run clones
-      - name: Read set
-        if: *code
-        run: bun run budget
-      # The image's own health check asks /healthz, which reads the database. It is asked every
-      # second, not every 5 or 10: Docker reads the start interval, podman the interval. The
-      # container and image are removed by id, so nothing else on a developer's machine is touched.
+
+  # The image, built as production builds it and started. It keeps Docker's media types, without
+  # which podman drops its health check, and so has no provenance, which needs OCI's. Its own health
+  # check asks /healthz, which reads the database. It is asked every second, not every 5 or 10:
+  # Docker reads the start interval, podman the interval. The container and image are removed by
+  # id, so nothing else on a developer's machine is touched.
+  image:
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - name: Build the image
+        run: docker build --provenance=false --output type=docker,oci-mediatypes=false --iidfile "$RUNNER_TEMP/image" .
       - name: Start the image and wait until it reports healthy
-        if: *code
         run: |
-          until [ -e "$RUNNER_TEMP/built" ]; do sleep 1; done
-          cat "$RUNNER_TEMP/build.log"
           image=$(cat "$RUNNER_TEMP/image")
           id=$(docker run --detach --health-interval 1s --health-start-interval 1s "$image")
           trap 'docker rm --force "$id" > /dev/null; docker rmi "$image" > /dev/null || true' EXIT
@@ -129,3 +256,17 @@ jobs:
           done
           docker logs "$id"
           exit 1
+
+  # The one check that says all of it passed: every job above passed or was not needed.
+  ci:
+    needs: [changes, checks, test, rules, land, contract, infra, image]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or was not needed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<< "$NEEDS" > /dev/null

@@ -43,7 +43,10 @@ bun run dev      # run the server at http://localhost:3000, restarting on change
 check in it, in about a minute. It needs `act` (pinned in `mise.toml`) and Docker or podman: it
 uses `DOCKER_HOST` when set, else Docker's socket when you may write to it, else podman's
 (`systemctl --user enable --now podman.socket`). On GitHub the workflow runs for pull requests
-only, and checks only what the pull request changes.
+only, in jobs side by side (the checks of the whole repository, each large workspace's tests, the
+rest of the tests, the image, and the land's pins when the land changes), each skipped when the
+pull request cannot break it. The check `ci` waits for them all and passes only when each passed or
+was not needed.
 
 The server is configured with environment variables:
 
