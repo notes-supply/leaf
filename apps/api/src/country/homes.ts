@@ -1,35 +1,27 @@
-import { type PlayerId, visitRoom } from "@sequoia-leaf/core";
+import type { PlayerId } from "@sequoia-leaf/core";
 /**
- * Taking a home (`docs/COUNTRY.md` 6 and 8), while the country is open: which sites a player may
- * take (`choices`), taking one (`take`), the claims of a town for a map (`claims`), and the room's
- * marks kept to the claims (`mark`). Shut, there is none of it: every answer is `shut`.
+ * Homes in the country (`docs/COUNTRY.md` 6 and 8), while it is open: which sites a player may take
+ * (`choices`), taking one or moving a home to one (`take`), the claims of a town for a map
+ * (`claims`), where the yard on a land record stands (`onLand`), and the room's marks kept to the
+ * claims (`mark`). Shut, there is none of it: every answer is `shut`.
  *
  * A yard is offered every free home site of an open town that holds it (`holds`, for the plots it
- * has reached: `reachedPlots`); a yard within the first ring is held by every one, and nothing is
- * worked out for it. Where fewer than `SECONDS_UNDER` free home sites of the open towns hold it, the
- * capital's second-kind sites that hold it are offered too, its land made under the home rule on the
- * larger outline. What takes seconds is worked out on the sites' thread and answered "coming" meanwhile (`sites.ts`).
+ * holds anything of: `reachedPlots`); a yard within the first ring is held by every one, and nothing
+ * is worked out for it. Where fewer than `SECONDS_UNDER` free home sites of the open towns hold it,
+ * the capital's second-kind sites that hold it are offered too, its land made under the home rule on
+ * the larger outline. What takes seconds is worked out on the sites' thread and answered "coming"
+ * meanwhile (`sites.ts`).
  *
- * Taking one: the site's land is made on the sites' thread, as a record; then in the yard's one
- * transaction (the play service's writer, over the `rev` the yard was read at) the claim is kept,
- * which its primary key refuses for a site taken first and its index for a second home, the record
- * kept, and the yard placed on it (`placeOn`) and kept, or a new one made there for a player with
- * none. After it, the room is told the mark and the yard's watchers that it changed. Nothing of a
- * refused take is kept; a yard written meanwhile (`Lost`) has the whole take tried again.
+ * A player with a home moves it by taking another site, while every plot their yard holds is the
+ * guild land's (it holds none of its site's own land) and a day has passed since they last moved
+ * (`movingOf`). Taking or moving, the site's land is made on the sites' thread, then kept in the
+ * yard's one transaction (`home-keeping.ts`); after it the room's marks follow (the old site's
+ * gone, the new one's put). A yard written meanwhile (`Lost`) has the whole take tried again.
  */
 import { OPEN_TOWNS } from "@sequoia-leaf/country";
-import {
-  create,
-  FACTORY,
-  LAND,
-  type Land,
-  landFromRecord,
-  placeOn,
-  reachedPlots,
-  type Yard,
-} from "@sequoia-leaf/factory";
+import { FACTORY, LAND, type Land, landFromRecord, landsNamed, reachedPlots, type Yard } from "@sequoia-leaf/factory";
 import { readParcelId } from "@sequoia-leaf/land";
-import { Clock, Context, Data, Effect, Layer, Option, Result, Schedule } from "effect";
+import { Clock, Context, Effect, Layer, Option, Schedule, Semaphore } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { SqlClient } from "effect/sql";
 
@@ -38,57 +30,71 @@ import { Ledger } from "../ledger/store.ts";
 import { CountryRoom } from "../live/country.ts";
 import { Watchers } from "../live/watchers.ts";
 import { Coins } from "../play/coins.ts";
-import { GAMES, type Held } from "../play/games.ts";
+import { GAMES } from "../play/games.ts";
 import { keptPieces } from "../play/kept.ts";
-import { landId, LandRecords } from "../play/lands.ts";
+import { LandRecords } from "../play/lands.ts";
 import type { Playing } from "../play/service.ts";
-import { PlayStore, type Stored } from "../play/store.ts";
-import { standsStill } from "../play/tending.ts";
-import { Lost, NOTHING_DONE, writer, type Writing } from "../play/write.ts";
+import { PlayStore } from "../play/store.ts";
+import { Lost } from "../play/write.ts";
 import { type Claim, Claims } from "./claims.ts";
+import {
+  type Coming,
+  type Deps,
+  keepHome,
+  type Read,
+  type Refusal,
+  refused,
+  type Shut,
+  type Taking,
+  type Unreadable,
+} from "./home-keeping.ts";
 import { markClaims } from "./marks.ts";
 import type { SiteBox } from "./site-work.ts";
 import { type Asked, CountrySites, type Sites } from "./sites.ts";
 
-/** A claim its table would not keep, which undoes the take's transaction: its site somebody's, or its player's home there already. */
-class ClaimRefused extends Data.TaggedError("ClaimRefused")<{ readonly why: "site_taken" | "has_home" }> {}
+export type { Coming, Refusal, Shut, Taking } from "./home-keeping.ts";
 
 /** Under how many free home sites of the open towns holding a yard the capital's second-kind sites are offered too. */
 export const SECONDS_UNDER = 20;
+/** How long after moving a home a player must wait to move it again. */
+export const MOVE_EVERY = 24 * 60 * 60_000;
 /** How many times a take is tried, its yard having been written meanwhile. */
 const TRIES = 3;
 
-/** A site as a chooser shows it: whether it is free, and whether it holds the player's yard. */
+const SHUT: Shut = { is: "shut" };
+const UNREADABLE: Unreadable = { is: "unreadable" };
+
+/** A site as a chooser shows it: whether it is free, whether it holds the player's yard, and whether it is their home. */
 export interface Choice {
   readonly site: number;
   readonly kind: SiteBox["kind"];
   readonly free: boolean;
   readonly holds: boolean;
+  readonly yours: boolean;
 }
 
-export type Shut = { readonly is: "shut" };
-export type Coming = { readonly is: "coming"; readonly seconds: number };
-export type Unreadable = { readonly is: "unreadable" };
-const SHUT: Shut = { is: "shut" };
-const UNREADABLE: Unreadable = { is: "unreadable" };
+/** Whether a home may be moved now; if not, why, and from when for one moved lately. */
+export type Moving =
+  | { readonly allowed: true }
+  | {
+      readonly allowed: false;
+      readonly code: "bought_land" | "moved_lately";
+      readonly message: string;
+      readonly from: number | null;
+    };
 
-/** Which sites of a town a player may take: their home, if they have one, else every site with whether it is free and holds their yard. */
+/** The sites of a town as a player may choose among them: their home, if any, and whether they may move it. */
 export type Choosing =
   | Shut
   | Coming
   | Unreadable
   | { readonly is: "not_open" }
-  | { readonly is: "chosen"; readonly home: number | null; readonly sites: readonly Choice[] };
-
-/** Why a site is not taken, as a page shows it. */
-export type Refusal = {
-  readonly is: "refused";
-  readonly code: "site_taken" | "town_not_open" | "does_not_hold" | "has_home" | "no_such_site" | "not_offered";
-  readonly message: string;
-};
-
-export type Taking =
-  Shut | Coming | Unreadable | Refusal | { readonly is: "taken"; readonly claim: Claim; readonly rev: number };
+  | {
+      readonly is: "chosen";
+      readonly home: number | null;
+      readonly sites: readonly Choice[];
+      readonly move: Moving | null;
+    };
 
 /** A claim of a town as a map shows it. */
 export interface TownClaim {
@@ -97,11 +103,40 @@ export interface TownClaim {
   readonly name: string | null;
 }
 
-const refused = (code: Refusal["code"], message: string): Refusal => ({ is: "refused", code, message });
+/** The guild land's plots, by id: a home whose yard holds only these may move. */
+const GUILD_PLOTS = new Set(LAND.plots.map((p) => p.id));
 
 /** Whether a yard has reached no further than the first ring: every home site holds it. */
 const homestead = (reached: readonly string[]): boolean =>
   reached.every((id) => (LAND.plots.find((p) => p.id === id)?.ring ?? Infinity) <= 1);
+
+/** An instant as a page reads it. */
+const iso = (at: number): string => new Date(at).toISOString();
+
+/**
+ * Whether a home may move now: its yard holds no plot of its site's own (each it owns, has cleared,
+ * is clearing or has smog on is the guild land's), and a day has passed since it last moved.
+ */
+export function movingOf(home: Claim, yard: Yard | null, now: number): Moving {
+  const own = (yard === null ? [] : reachedPlots(yard)).find((id) => !GUILD_PLOTS.has(id));
+  if (yard !== null && own !== undefined) {
+    const name = yard.land.plots.find((p) => p.id === own)?.name ?? "land of its site's own";
+    return {
+      allowed: false,
+      code: "bought_land",
+      message: `Your yard holds ${name}, which is its site's own land, so it stays where it is`,
+      from: null,
+    };
+  }
+  const from = home.movedAt === null ? null : home.movedAt + MOVE_EVERY;
+  if (from === null || now >= from) return { allowed: true };
+  return {
+    allowed: false,
+    code: "moved_lately",
+    message: `You moved less than a day ago. You may move again from ${iso(from)}`,
+    from,
+  };
+}
 
 /** The sites a yard is offered: each open town's home sites, and the capital's second-kind sites where it is held by few. */
 interface Offered {
@@ -115,6 +150,10 @@ export class Homes extends Context.Service<
     readonly choices: (playing: Playing, town: number) => Effect.Effect<Choosing>;
     readonly take: (playing: Playing, site: number) => Effect.Effect<Taking>;
     readonly claims: (town: number) => Effect.Effect<Shut | readonly TownClaim[]>;
+    /** The claim whose yard stands on a land record, with its owner's name; none for a land on no claim. */
+    readonly onLand: (
+      landId: string,
+    ) => Effect.Effect<Shut | Option.Option<{ readonly claim: Claim; readonly name: string | null }>>;
     /** Keeps the room's marks to the claims kept; says how many it put and dropped. */
     readonly mark: Effect.Effect<{ readonly put: number; readonly dropped: number }>;
   }
@@ -123,7 +162,7 @@ export class Homes extends Context.Service<
     Homes,
     Effect.gen(function* () {
       const sites = yield* CountrySites;
-      const deps = {
+      const deps: Deps = {
         sql: yield* SqlClient.SqlClient,
         store: yield* PlayStore,
         coins: yield* Coins,
@@ -137,14 +176,19 @@ export class Homes extends Context.Service<
         random: yield* SecureRandom.SecureRandom,
       };
       const marked = new Map<number, string>();
-      const mark = Effect.gen(function* () {
-        if (sites === null) return { put: 0, dropped: 0 };
-        const claims = yield* deps.claims.all;
-        const names = yield* deps.names.of([...new Set(claims.map((c) => c.playerId))]);
-        return markClaims(deps.room, claims, names, marked);
-      });
-      // Loaded into the room as Leaf starts, and again after each home taken: on a fiber of its own,
-      // as an owner's name Leaf does not have yet is asked of Mojang, which nothing waits for.
+      // One refresh at a time, each reading the claims as it begins: one held up asking Mojang for a
+      // name never puts its older list in the room after a newer one.
+      const oneAtATime = yield* Semaphore.make(1);
+      const mark = oneAtATime.withPermit(
+        Effect.gen(function* () {
+          if (sites === null) return { put: 0, dropped: 0 };
+          const claims = yield* deps.claims.all;
+          const names = yield* deps.names.of([...new Set(claims.map((c) => c.playerId))]);
+          return markClaims(deps.room, claims, names, marked);
+        }),
+      );
+      // Loaded into the room as Leaf starts, and again after each home taken or moved: on a fiber of
+      // its own, as an owner's name Leaf does not have yet is asked of Mojang, which nothing waits for.
       const scope = yield* Effect.scope;
       const markSoon = Effect.asVoid(Effect.forkIn(mark, scope));
       yield* markSoon;
@@ -153,87 +197,92 @@ export class Homes extends Context.Service<
         choices: (playing, town) => (homes === null ? Effect.succeed(SHUT) : homes.choices(playing, town)),
         take: (playing, site) => (homes === null ? Effect.succeed(SHUT) : homes.take(playing, site)),
         claims: (town) => (homes === null ? Effect.succeed(SHUT) : homes.claims(town)),
+        onLand: (landId) => (homes === null ? Effect.succeed(SHUT) : homes.onLand(landId)),
         mark,
       });
     }),
   );
 }
 
-type Deps = {
-  readonly sql: SqlClient.SqlClient;
-  readonly store: PlayStore["Service"];
-  readonly coins: Coins["Service"];
-  readonly ledger: Ledger["Service"];
-  readonly kept: Effect.Success<typeof keptPieces>;
-  readonly claims: Claims["Service"];
-  readonly lands: LandRecords["Service"];
-  readonly names: PlayerNames["Service"];
-  readonly room: CountryRoom["Service"];
-  readonly watchers: Watchers["Service"];
-  readonly random: SecureRandom.SecureRandom["Service"];
-};
-
-/** The player's yard as stored: none yet, the yard (a guild-land one: a placed yard's owner has a home), or one that does not read. */
-const yardOf = (store: PlayStore["Service"], player: PlayerId) =>
-  Effect.map(store.read(player, GAMES.works.id), (found) => {
+/** The player's yard as stored, read on the land record it names (`LandRecords`): none yet, the yard, or one that does not read. */
+const yardOf = (deps: Deps, player: PlayerId) =>
+  Effect.gen(function* (): Effect.fn.Return<Read | Unreadable> {
+    const found = yield* deps.store.read(player, GAMES.works.id);
     if (Option.isNone(found)) return { yard: null, stored: null };
-    const yard = FACTORY.decode(found.value.state);
+    const named = yield* deps.lands.named(landsNamed(found.value.state));
+    const lands = new Map<string, Land>();
+    for (const [id, body] of "records" in named ? named.records : []) {
+      const land = landFromRecord(body, id);
+      if (land) lands.set(id, land);
+    }
+    const yard = FACTORY.decode(found.value.state, lands);
     return yard === null ? UNREADABLE : { yard, stored: found.value };
   });
 
-/** The home choices and takes, on the country's sites. */
-function homesOn(sites: Sites, deps: Deps, markSoon: Effect.Effect<void>) {
-  const { claims } = deps;
-  /** An open town's home sites as offered to a yard that has reached these plots; or coming. */
-  const townOffer = (town: number, reached: readonly string[]) =>
+/** What yards are offered, on the country's sites and the claims kept. */
+function offersOn(sites: Sites, claims: Claims["Service"]) {
+  /** An open town's home sites as offered to a yard that has reached these plots (none held where `held` is false); or coming. */
+  const townOffer = (town: number, reached: readonly string[], home: number | null, held: boolean) =>
     Effect.gen(function* (): Effect.fn.Return<Asked<readonly Choice[]>> {
       const all = yield* sites.homes(town);
       if (all.is === "coming") return all;
-      const holding = homestead(reached) ? null : yield* sites.holding(town, reached);
+      const holding = !held || homestead(reached) ? null : yield* sites.holding(town, reached);
       if (holding?.is === "coming") return holding;
       const taken = new Set((yield* claims.ofTown(town)).map((c) => c.site));
       const value = all.value.map((b): Choice => ({
         site: b.site,
         kind: b.kind,
         free: !taken.has(b.site),
-        holds: holding?.value.has(b.site) ?? true,
+        holds: held && (holding?.value.has(b.site) ?? true),
+        yours: b.site === home,
       }));
       return { is: "kept", value };
     });
   /** What a yard is offered across the open towns; coming while any of it is worked out. */
-  const offered = (reached: readonly string[]) =>
+  const offered = (reached: readonly string[], home: number | null, held = true) =>
     Effect.gen(function* (): Effect.fn.Return<Asked<Offered>> {
       const homes = new Map<number, readonly Choice[]>();
       for (const town of OPEN_TOWNS) {
-        const offer = yield* townOffer(town, reached);
+        const offer = yield* townOffer(town, reached, home, held);
         if (offer.is === "coming") return offer;
         homes.set(town, offer.value);
       }
       const free = [...homes.values()].flat().filter((c) => c.free && c.holds).length;
-      if (free >= SECONDS_UNDER) return { is: "kept", value: { homes, seconds: [] } };
-      const held = yield* sites.seconds(reached);
-      if (held.is === "coming") return held;
+      if (!held || free >= SECONDS_UNDER) return { is: "kept", value: { homes, seconds: [] } };
+      const second = yield* sites.seconds(reached);
+      if (second.is === "coming") return second;
       const taken = new Set((yield* claims.ofTown(0)).map((c) => c.site));
-      const seconds = held.value.map((b): Choice => ({
+      const seconds = second.value.map((b): Choice => ({
         site: b.site,
         kind: b.kind,
         free: !taken.has(b.site),
         holds: true,
+        yours: b.site === home,
       }));
       return { is: "kept", value: { homes, seconds } };
     });
+  return offered;
+}
+
+/** The home choices, takes and moves, on the country's sites. */
+function homesOn(sites: Sites, deps: Deps, markSoon: Effect.Effect<void>) {
+  const { claims } = deps;
+  const offered = offersOn(sites, claims);
 
   const choices = (playing: Playing, town: number) =>
     Effect.gen(function* (): Effect.fn.Return<Choosing> {
       if (!OPEN_TOWNS.includes(town)) return { is: "not_open" };
-      const home = yield* claims.homeOf(playing.playerId);
-      if (Option.isSome(home)) return { is: "chosen", home: home.value.site, sites: [] };
-      const read = yield* yardOf(deps.store, playing.playerId);
+      const read = yield* yardOf(deps, playing.playerId);
       if ("is" in read) return read;
-      const offer = yield* offered(read.yard === null ? [] : reachedPlots(read.yard));
+      const home = Option.getOrNull(yield* claims.homeOf(playing.playerId));
+      const move = home === null ? null : movingOf(home, read.yard, yield* Clock.currentTimeMillis);
+      // A yard that holds land of its site's own is held by no other site: nothing is worked out for it.
+      const held = move === null || move.allowed || move.code === "moved_lately";
+      const offer = yield* offered(read.yard === null ? [] : reachedPlots(read.yard), home?.site ?? null, held);
       if (offer.is === "coming") return offer;
       const own = offer.value.homes.get(town) ?? [];
-      return { is: "chosen", home: null, sites: town === 0 ? [...own, ...offer.value.seconds] : own };
+      const listed = town === 0 ? [...own, ...offer.value.seconds] : own;
+      return { is: "chosen", home: home?.site ?? null, sites: listed, move };
     });
 
   const take = (playing: Playing, site: number) =>
@@ -245,17 +294,29 @@ function homesOn(sites: Sites, deps: Deps, markSoon: Effect.Effect<void>) {
       Effect.tap((taking) => (taking.is === "taken" ? markSoon : Effect.void)),
     );
 
-  /** A take, tried once: refused, coming, or kept (`keepHome`); `Lost` where the yard was written meanwhile. */
-  const takeOnce = (playing: Playing, site: number) =>
-    Effect.gen(function* (): Effect.fn.Return<Taking, Lost> {
-      const player = playing.playerId;
-      if (Option.isSome(yield* claims.homeOf(player))) return refused("has_home", "You have a home already");
+  /** Why a player may not take this site now, as a home or a move; or nothing. */
+  const refusalOf = (home: Claim | null, read: Read, site: number) =>
+    Effect.gen(function* (): Effect.fn.Return<Refusal | null> {
+      if (home?.site === site) return refused("site_taken", "That site is your home already");
+      if (home !== null) {
+        const move = movingOf(home, read.yard, yield* Clock.currentTimeMillis);
+        if (!move.allowed) return refused(move.code, move.message);
+      }
       if ((yield* claims.all).some((c) => c.site === site))
         return refused("site_taken", "Somebody has taken that site");
-      const read = yield* yardOf(deps.store, player);
+      return null;
+    });
+
+  /** A take or a move, tried once: refused, coming, or kept (`keepHome`); `Lost` where the yard was written meanwhile. */
+  const takeOnce = (playing: Playing, site: number) =>
+    Effect.gen(function* (): Effect.fn.Return<Taking, Lost> {
+      const read = yield* yardOf(deps, playing.playerId);
       if ("is" in read) return read;
+      const home = Option.getOrNull(yield* claims.homeOf(playing.playerId));
+      const no = yield* refusalOf(home, read, site);
+      if (no !== null) return no;
       const reached = read.yard === null ? [] : reachedPlots(read.yard);
-      const offer = yield* offered(reached);
+      const offer = yield* offered(reached, home?.site ?? null);
       if (offer.is === "coming") return offer;
       const second = offer.value.seconds.some((c) => c.site === site);
       // A second-kind site the yard is not offered is refused before its land is made.
@@ -267,9 +328,10 @@ function homesOn(sites: Sites, deps: Deps, markSoon: Effect.Effect<void>) {
       if ("coming" in made) return { is: "coming", seconds: made.coming };
       if ("refused" in made) return refusedSite(made.refused, second);
       if ("holdsNot" in made) return refused("does_not_hold", `${plotName(made.holdsNot)} does not fit on that site`);
-      return yield* keepHome(deps, playing, read, made.box, made.text, landNs);
+      return yield* keepHome(deps, playing, read, { box: made.box, text: made.text, landNs }, home);
     });
 
+  /** The claims of a town, each with its owner's name. */
   const townClaims = (town: number) =>
     Effect.gen(function* () {
       const kept = yield* claims.ofTown(town);
@@ -277,7 +339,16 @@ function homesOn(sites: Sites, deps: Deps, markSoon: Effect.Effect<void>) {
       return kept.map((c): TownClaim => ({ site: c.site, kind: c.kind, name: names.get(c.playerId) ?? null }));
     });
 
-  return { choices, take, claims: townClaims };
+  /** The claim whose yard stands on a land, with its owner's name. */
+  const onLand = (landId: string) =>
+    Effect.gen(function* () {
+      const claim = yield* claims.onLand(landId);
+      if (Option.isNone(claim)) return Option.none();
+      const names = yield* deps.names.of([claim.value.playerId]);
+      return Option.some({ claim: claim.value, name: names.get(claim.value.playerId) ?? null });
+    });
+
+  return { choices, take, claims: townClaims, onLand };
 }
 
 const notOffered = refused(
@@ -291,137 +362,3 @@ const refusedSite = (why: "no_such_site" | "town_not_open", second: boolean): Re
   why === "no_such_site" && !second
     ? refused("no_such_site", "There is no such site")
     : refused("town_not_open", "That site is not in a town open for homes");
-
-/** Nanoseconds in milliseconds, to the microsecond. */
-const ms = (ns: bigint): number => Number(ns / 1000n) / 1000;
-
-/** The claim a home on a site is kept as. */
-const claimOf = (box: SiteBox, player: PlayerId, land: string, now: number): Claim => ({
-  site: box.site,
-  playerId: player,
-  kind: "home",
-  town: box.town,
-  x: box.x,
-  y: box.y,
-  w: box.w,
-  h: box.h,
-  gateX: box.gate[0],
-  gateY: box.gate[1],
-  landId: land,
-  takenAt: now,
-});
-
-/**
- * The yard as a home on a land keeps it: placed there (`placeOn`), or for a player with none a new
- * one made there with Leaf's dice, as any first state is; none where it cannot be placed (the site
- * was asked whether it holds it).
- */
-const yardOnLand = (deps: Deps, yard: Yard | null, land: Land, now: number) =>
-  Effect.gen(function* () {
-    if (yard !== null) {
-      const did = placeOn(yard, land);
-      return "refused" in did ? Option.none<Yard>() : Option.some(did.yard);
-    }
-    const made = create({ land, seed: yield* deps.random.intBetween(0, 0xffffffff) });
-    made.at = now;
-    return Option.some(made);
-  });
-
-/**
- * The yard's one transaction for a home: the land record first, which the claim names; the claim,
- * whose refusal (a site taken first, or a second home) undoes the transaction; and the yard kept
- * over the `rev` it was read at, as the play service keeps one (`writer`), a new yard's Coins opened
- * with the welcome as any first state's are.
- */
-const keepAll = (deps: Deps, keeping: Writing, claim: Claim, text: string, first: boolean) =>
-  deps.sql
-    .withTransaction(
-      Effect.gen(function* () {
-        yield* deps.lands.keep(text, keeping.at);
-        const claimed = yield* deps.claims.keep(claim);
-        if (claimed !== "kept") return yield* new ClaimRefused({ why: claimed });
-        if (first) yield* deps.coins.open(keeping.player, keeping.at);
-        return yield* writer(deps)(keeping);
-      }),
-    )
-    .pipe(Effect.catchTag("SqlError", Effect.die));
-
-/**
- * What keeping a yard placed on its land writes, over the state stored (none: a new yard). The yard
- * is kept as it stood, placed, and not run on here: a yard behind its moment (its owner away) is
- * due a tend at once (unless it stands still), so Leaf catches it up as it catches any up, a slice
- * at a time or on a worker, never in one go on the thread that serves.
- */
-function writingOf(playing: Playing, stored: Stored | null, made: string, held: Held, now: number): Writing {
-  const { playerId: player, guest } = playing;
-  const played = GAMES.works;
-  const changed = made !== (stored?.state ?? made);
-  return {
-    player,
-    played,
-    rev: stored?.rev ?? null,
-    made,
-    stood: stored === null ? null : (played.read(stored.state, null)?.standing() ?? null),
-    guest,
-    at: now,
-    left: {
-      text: made,
-      changed,
-      standing: changed ? held.standing() : null,
-      won: [],
-      dueAt: standsStill(held, player, guest) ? null : now,
-      postcard: held.post(changed),
-    },
-    done: NOTHING_DONE,
-  };
-}
-
-const claimRefusal = (why: ClaimRefused["why"]): Refusal =>
-  why === "site_taken"
-    ? refused("site_taken", "Somebody has taken that site")
-    : refused("has_home", "You have a home already");
-
-/**
- * A home on a site, kept (`keepAll`): the yard placed on the site's land, or a new one there. After
- * it, the yard's watchers are told it changed. A claim refused comes back as the page's refusal;
- * `Lost` where the yard was written meanwhile, for the take to be tried again.
- */
-function keepHome(
-  deps: Deps,
-  playing: Playing,
-  read: { readonly yard: Yard | null; readonly stored: Stored | null },
-  box: SiteBox,
-  text: string,
-  landNs: bigint,
-) {
-  return Effect.gen(function* (): Effect.fn.Return<Taking, Lost> {
-    const { playerId: player } = playing;
-    const now = yield* Clock.currentTimeMillis;
-    const id = landId(text);
-    const land = landFromRecord(text, id);
-    if (land === null) return yield* Effect.die(new Error(`The land of site ${box.site} does not read back`));
-    const placed = yield* yardOnLand(deps, read.yard, land, now);
-    if (Option.isNone(placed)) return refused("does_not_hold", "Your yard does not fit on that site");
-    const made = FACTORY.encode(placed.value);
-    const played = GAMES.works;
-    const held = played.read(made, read.stored?.postcard ?? null, { records: new Map([[id, text]]) });
-    if (held === null) return yield* Effect.die(new Error(`The yard placed on site ${box.site} does not read back`));
-    const keeping = writingOf(playing, read.stored, made, held, now);
-    const claim = claimOf(box, player, id, now);
-    const clock = yield* Clock.Clock;
-    const began = clock.monotonicTimeNanosUnsafe();
-    const kept = yield* Effect.result(keepAll(deps, keeping, claim, text, read.stored === null));
-    const keepNs = clock.monotonicTimeNanosUnsafe() - began;
-    if (Result.isFailure(kept)) {
-      if (kept.failure instanceof Lost) return yield* kept.failure;
-      return claimRefusal(kept.failure.why);
-    }
-    const room = visitRoom(played.id, player);
-    if (deps.watchers.heard(room)) deps.watchers.tell(room, JSON.stringify({ t: "changed", rev: kept.success.rev }));
-    // What it cost: the land's making off the thread that serves, and the transaction on it.
-    yield* Effect.logInfo("country_home_taken").pipe(
-      Effect.annotateLogs({ player, site: box.site, land_ms: ms(landNs), keep_ms: ms(keepNs) }),
-    );
-    return { is: "taken", claim, rev: kept.success.rev };
-  });
-}

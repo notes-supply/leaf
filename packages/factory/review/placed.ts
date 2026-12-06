@@ -129,6 +129,29 @@ export function placedDifferences(yard: string, text: string, without = 0, on?: 
   return fieldsApart(sameLine(yard, a.y, ids, a), sameLine(yard, b.y, ids, b));
 }
 
+/**
+ * A yard moved (`docs/COUNTRY.md` 8, moving a home): placed on `first`, then moved to `second`,
+ * against the same yard placed straight on `second`. The two are kept alike (every field and tile,
+ * the kept text whole), and each run an hour, equal in all the placed check compares; every
+ * difference, or why one was refused.
+ */
+export function movedDifferences(yard: string, text: string, first: F.Land, second: F.Land): Difference[] {
+  const kept = forgetting(text);
+  const [straight, via] = [F.decode(kept), F.decode(kept)];
+  if (!straight || !via) return [];
+  const direct = F.placeOn(straight, second);
+  const placed = F.placeOn(via, first);
+  const moved = "refused" in placed ? placed : F.placeOn(placed.yard, second);
+  if ("refused" in direct || "refused" in moved)
+    return [{ yard, field: "(moved)", a: JSON.stringify(direct), b: JSON.stringify(moved) }];
+  if (F.encode(direct.yard) !== F.encode(moved.yard))
+    return [{ yard, field: "(kept)", a: "placed straight", b: "moved" }];
+  const ids = second.plots.filter((p) => F.LAND.plots.some((q) => q.id === p.id)).map((p) => p.id);
+  const [a, b] = [anHour(direct.yard), anHour(moved.yard)];
+  if ("refused" in a || "refused" in b) return [{ yard, field: "(hour)", a: JSON.stringify(a), b: JSON.stringify(b) }];
+  return fieldsApart(sameLine(yard, a.y, ids, a), sameLine(yard, b.y, ids, b));
+}
+
 /** Runs the placed check on each yard of a folder, a process each, `jobs` at a time; every difference, by yard. */
 export async function placedAll(folder: string, without: number, jobs: number): Promise<Difference[]> {
   const yards = yardsIn(folder);

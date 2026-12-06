@@ -1,6 +1,8 @@
 /**
  * Placing a yard (`docs/COUNTRY.md`, 7.7, `place` there: `placeOn` here, as `place` is a piece's): a yard that stands on the guild land set on a land of its
- * own whose stamp is the guild land out to some ring. Every tile of the stamp keeps its offset from
+ * own whose stamp is the guild land out to some ring; or one that stands on a land of its own moved
+ * to another, while it holds nothing of the land's own plots (every plot it holds is the guild
+ * land's, by id: section 8, moving a home). Every tile of the stamp keeps its offset from
  * the yard plot's corner and its plots keep their ids; unbought plots of the stamp may be missing,
  * and other plots lie round it. Everything the yard has comes across by that offset or by a plot's
  * id: its pieces and what they hold, belts and what rides them, tunnels, power, the redwoods it
@@ -17,11 +19,14 @@ import { fromBase64 } from "./bytes.ts";
 import { unpackCells } from "./cells.ts";
 import { encode, vouch } from "./codec.ts";
 import { keptLandOf, piecesOn } from "./keptland.ts";
-import type { Land } from "./land.ts";
+import { LAND, type Land } from "./land.ts";
 import { piecesOf } from "./pieces.ts";
 import { keptBlueprint } from "./prints.ts";
 import { NONE } from "./tables.ts";
 import type { Yard } from "./yard.ts";
+
+/** The guild land's plots, by id: the plots a yard may hold and still be placed or moved. */
+const GUILD_PLOTS = new Set(LAND.plots.map((p) => p.id));
 
 /** A yard placed, or why it cannot be. */
 export type Placing = { readonly yard: Yard } | { readonly refused: string };
@@ -85,14 +90,18 @@ export const reachedPlots = (y: Yard): string[] => heldPlots(y).flatMap((p) => y
 
 /** Why a yard cannot be placed on a land (`placeOn`), or nothing if it can. */
 export function placeOnRefusal(y: Yard, land: Land): string | null {
-  if (y.land.id !== undefined) return "This yard stands on a land of its own already";
+  const own = heldPlots(y).find((p) => !GUILD_PLOTS.has(y.land.plots[p]?.id ?? ""));
+  if (own !== undefined) return `The yard holds ${y.land.plots[own]?.name ?? "a plot"}, which is its site's own land`;
   const missing = heldPlots(y).find((p) => !land.plots.some((q) => q.id === y.land.plots[p]?.id));
   if (missing !== undefined) return `${y.land.plots[missing]?.name ?? "A plot"} is not on that land`;
   const [dx, dy] = [land.origin[0] - y.land.origin[0], land.origin[1] - y.land.origin[1]];
   return tilesRefusal(y, land, dx, dy) ?? plansRefusal(y, land, dx, dy);
 }
 
-/** A yard that stands on the guild land, set on a land of its own (`placeOnRefusal` says why one cannot be). */
+/**
+ * A yard set on a land of its own, from the guild land or from the land of its own it stands on
+ * (`placeOnRefusal` says why one cannot be).
+ */
 export function placeOn(y: Yard, land: Land): Placing {
   const why = placeOnRefusal(y, land);
   if (why !== null) return { refused: why };

@@ -13,7 +13,7 @@ import {
 
 import type { Asker } from "../backend/requests.ts";
 import type { DiscordId } from "../wire.ts";
-import { Coming, HomeChoices, HomeTaken, TakeBody, TownClaims } from "./country.ts";
+import { Coming, HomeChoices, HomeTaken, LandHome, TakeBody, TownClaims } from "./country.ts";
 import {
   BadOrigin,
   BodyTooLarge,
@@ -543,12 +543,17 @@ export class GameCountryApi extends HttpApiGroup.make("gameCountry")
   .middleware(Player)
   .prefix("/v1/game/country") {}
 
-/** The claims of a town, for a map: anybody may read them, signed in or not. */
+/** The claims of a town, for a map, and where the yard on a land stands: anybody may read them, signed in or not. */
 export class CountryClaimsApi extends HttpApiGroup.make("countryClaims")
   .add(
     HttpApiEndpoint.get("claims", "/towns/:town/claims", {
       params: TownParams,
       success: TownClaims,
+      error: CountryMissing,
+    }),
+    HttpApiEndpoint.get("landHome", "/lands/:land", {
+      params: { land: Schema.String },
+      success: LandHome,
       error: CountryMissing,
     }),
   )

@@ -86,8 +86,11 @@ Each is settled. The reason is given so a later change can be weighed against it
 11. **Nothing is taken from a yard.** A yard keeps every plot it owns, has cleared or is clearing,
     and round them the guild land out to the last ring it has reached, bought and unbought, at
     today's prices, as far as its site holds it. Past that its land is the country's.
-12. **Owners place their own yards.** A yard is placed the first time its owner opens the Works
-    after launch. Until then it runs on the guild land exactly as now. Nobody is moved while away.
+12. **Owners place their own yards.** A yard is placed when its owner takes a home for it. Until
+    then it runs on the guild land exactly as now; nobody is moved while away. A home may be moved
+    to another site while its yard holds none of its site's own land (every plot it owns, has
+    cleared, is clearing or has smog on is a guild plot), once a day, so a choice made in haste is
+    mendable while mending it costs nobody anything.
 
 ## 4. The parts and what each may know
 
@@ -388,6 +391,23 @@ names it, and a claim the table refuses undoes the transaction. The routes are i
 country's homes"). A second-kind site's land is the home rule's on the larger outline: on the
 capital's smallest and largest (352 by 432 and 528 by 608 tiles) it makes 114 to 197 plots, records
 of 32 to 63 KB, in 0.7 to 1.6 seconds.
+
+**Moving a home** (built). The call that takes a home moves one, for a player who has one, while
+every plot their yard holds is a guild plot (by id: it holds none of its site's own land) and a day
+has passed since they last moved (`moved_at`, migration 56; the first take is no move). The yard
+goes to the new site as it went to the first: the land made for what it has reached, the record
+kept, the yard set on it by the same offsets from the yard plot's corner (`placeOn` takes a yard
+that stands on a land of its own while it holds only guild plots), and in the one transaction the
+old claim let go and the new kept; after it the room's marks follow, the old site's gone. The old
+land record stays, as records do. A move is refused, keeping nothing, with what a first take is
+refused with, and `bought_land` (naming a plot of the site's own) or `moved_lately` (saying from
+when). The placed check proves it: a yard placed and then moved equals the same yard placed straight
+on the second site, every field and tile, after an hour (`movedDifferences`).
+
+**Where a yard stands.** A page holding a yard on a land record asks whose site that land is on,
+with no session (`GET /v1/game/country/lands/<id>`): the site, its kind, town, box and gate in the
+country's tiles, and its owner's name, as the site's mark tells anybody near; `404` for a land on
+no claim (one left by a move among them). Kept by a browser for 5 seconds, since a home can move.
 
 **Merging players.** When two players become one, the state that stays keeps its claims and the
 other's claims are let go. (Built: the claims go with the Works yard that stays, and the room's marks follow within
