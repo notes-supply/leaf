@@ -85,22 +85,26 @@ export class Follow {
   #with: Place | null = null;
   /** The point that goes after the figure as the town's view does; the view is that point and what is `#left`. */
   readonly #after = { x: 0, y: 0 };
-  /** What is left between the view and that point since the view took hold away from the figure. */
+  /** What is left between the view and that point: the interface's edges moved, a step of zoom about the figure (`shift`, `rebase`). */
   readonly #left = { x: 0, y: 0 };
+  /**
+   * What a hold taken away from the figure left between them (`hold`): closed as `#left` is, and never
+   * kept within a mover's bounds (`track`), so taking hold never jumps. Nothing beside it says it is
+   * there: it is there while it is not nothing.
+   */
+  readonly #gather = { x: 0, y: 0 };
   readonly #x = new FollowAxis();
   readonly #y = new FollowAxis();
   /** Whether what is left closes while the figure stands too: the player asked for the view back. */
   #homing = false;
-  /** Whether what is left closes from a hold taken away from the figure (`hold`): until it has, the view is not kept within the mover's bounds (`track`), so taking hold never jumps. */
-  #gathering = false;
 
   /** Another figure is the one the view goes with (a new yard, a new figure): it takes hold of it afresh, not as a move of the last. */
   forget(): void {
     this.following = true;
     this.#with = null;
     [this.#left.x, this.#left.y] = [0, 0];
+    [this.#gather.x, this.#gather.y] = [0, 0];
     this.#homing = false;
-    this.#gathering = false;
     this.#x.grid = this.#y.grid = 0;
   }
 
@@ -121,8 +125,8 @@ export class Follow {
     const c = this.#with;
     if (c === null) return;
     [this.#after.x, this.#after.y] = [c.x, c.y];
-    [this.#left.x, this.#left.y] = [mid.x - c.x, mid.y - c.y];
-    this.#gathering = true;
+    [this.#left.x, this.#left.y] = [0, 0];
+    [this.#gather.x, this.#gather.y] = [mid.x - c.x, mid.y - c.y];
   }
 
   /**
@@ -157,7 +161,7 @@ export class Follow {
   /** The player asks for the view back: it takes hold, and closes on the figure whether or not the figure walks. */
   home(mid: Place): void {
     this.hold(mid);
-    this.#homing = this.#left.x !== 0 || this.#left.y !== 0;
+    this.#homing = this.#left.x !== 0 || this.#left.y !== 0 || this.#gather.x !== 0 || this.#gather.y !== 0;
   }
 
   /**
@@ -193,7 +197,7 @@ export class Follow {
       if (Math.abs(y - after.y) < 0.01) after.y = y;
       this.#close(x, y, walking, dt, clear);
     }
-    if (mover !== undefined && !this.#gathering) {
+    if (mover !== undefined) {
       const near = within(
         { x: after.x + this.#left.x - mover.x, y: after.y + this.#left.y - mover.y },
         {
@@ -203,7 +207,7 @@ export class Follow {
       );
       [this.#left.x, this.#left.y] = [mover.x + near.x - after.x, mover.y + near.y - after.y];
     }
-    return { x: after.x + this.#left.x, y: after.y + this.#left.y };
+    return { x: after.x + this.#left.x + this.#gather.x, y: after.y + this.#left.y + this.#gather.y };
   }
 
   /** Snap the figure first, then put the origin a whole number of screen pixels from that pixel. */
@@ -221,17 +225,16 @@ export class Follow {
    * figure once less than half a pixel is left.
    */
   #close(x: number, y: number, walking: boolean, dt: number, clear: Clear): void {
-    const left = this.#left;
-    if (left.x === 0 && left.y === 0) return;
-    const [dx, dy] = [this.#after.x + left.x - x, this.#after.y + left.y - y];
+    const [left, gather] = [this.#left, this.#gather];
+    if (left.x === 0 && left.y === 0 && gather.x === 0 && gather.y === 0) return;
+    const [dx, dy] = [this.#after.x + left.x + gather.x - x, this.#after.y + left.y + gather.y - y];
     const unseen = Math.abs(dx) > clear.w / 2 - VIEW.inSight || Math.abs(dy) > clear.h / 2 - VIEW.inSight;
     if (!walking && !this.#homing && !unseen) return;
     const k = Math.exp(-(unseen ? VIEW.bringIn : this.#homing ? VIEW.home : VIEW.gather) * dt);
-    left.x *= k;
-    left.y *= k;
-    if (Math.hypot(left.x, left.y) >= 0.5) return;
-    [left.x, left.y] = [0, 0];
+    for (const o of [left, gather]) [o.x, o.y] = [o.x * k, o.y * k];
+    // It ends exactly on the figure once less than half a pixel is left of the two together.
+    if (Math.hypot(left.x + gather.x, left.y + gather.y) >= 0.5) return;
+    [left.x, left.y, gather.x, gather.y] = [0, 0, 0, 0];
     this.#homing = false;
-    this.#gathering = false;
   }
 }
