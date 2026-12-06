@@ -9,6 +9,7 @@
  */
 import { el } from "@sequoia-leaf/kit/dom.ts";
 
+import { setTool } from "../tools.ts";
 import type { Rung } from "../zoom.ts";
 import { button } from "./parts.ts";
 
@@ -51,9 +52,12 @@ const asMap = (): boolean => shown.rung === "town" || shown.rung === "country";
 /** Something of the yard's own building (a lesson's tip): itself, or nothing beyond the yard's rungs. */
 export const yardOnly = <T>(it: T | null): T | null => (beyondYard() ? null : it);
 
-/** The view stands at a rung (null for a yard alone): the bar shows it lit, and the page steps the yard's building back from the Site rung. */
+/** The view stands at a rung (null for a yard alone): the bar shows it lit, and the page steps the yard's building back from the Site rung, the hand put down. */
 export function tellRung(r: Rung | null): void {
+  const was = beyondYard();
   shown.rung = r;
+  // Stepping back, the building puts down what was in hand, as going out of the gate does (`abroad.ts`); coming back in picks nothing up.
+  if (beyondYard() && !was) setTool(null);
   if (bar.nav === null || bar.back === null) return;
   document.body.classList.toggle("far", beyondYard());
   document.body.classList.toggle("map", asMap());

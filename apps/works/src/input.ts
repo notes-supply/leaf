@@ -70,6 +70,7 @@ import { openTools, refreshDock } from "./ui/dock.ts";
 import { toggleBorders } from "./ui/hud.ts";
 import { closeBanner } from "./ui/notes.ts";
 import { closePanel, togglePanel } from "./ui/panels.ts";
+import { beyondYard } from "./ui/rungs.ts";
 import { hasViews, toggleView } from "./ui/views.ts";
 
 /** What input asks of the rest of the screen. */
@@ -155,15 +156,27 @@ const DOES: Readonly<Record<WorksAction, (e: KeyboardEvent, nth: number) => void
 };
 
 /** Looking about: the walking keys (which move the view in a visit), zooming, the borders, and putting the interface away or back. */
-const LOOKING: readonly WorksAction[] = ["up", "left", "down", "right", "zoomIn", "zoomOut", "borders", "bare", "back"];
+const LOOKING: readonly WorksAction[] = [
+  "up",
+  "left",
+  "down",
+  "right",
+  "zoomIn",
+  "zoomOut",
+  "map",
+  "borders",
+  "bare",
+  "back",
+];
 /** What a visitor may do, who changes nothing: look about, and at the top yards. */
 const LOOKS: ReadonlySet<WorksAction> = new Set([...LOOKING, "board"]);
-/** What may be done with the interface put away (`bare.ts`) or out of the gate: look about, come back to your figure, call the trap, and bring it back. */
+/** What may be done with the interface put away (`bare.ts`), out of the gate or beyond the yard's rungs (`ui/rungs.ts`): look about, come back to your figure, call the trap, and bring it back. */
 const BARE: ReadonlySet<WorksAction> = new Set([...LOOKING, "home", "trap"]);
 
-/** Whether a key's action is done: a visitor only looks about, and so does anyone with the interface put away. */
-const takes = (id: WorksAction): boolean =>
-  (!S.visiting || LOOKS.has(id)) && ((!isBare() && !outOfGate()) || BARE.has(id));
+/** Whether the yard's own building is to hand: not with the interface put away, out of the gate, or from the Site rung out. */
+const building = (): boolean => !isBare() && !outOfGate() && !beyondYard();
+/** Whether a key's action is done: a visitor only looks about, and so does anyone with the building stepped back. */
+const takes = (id: WorksAction): boolean => (!S.visiting || LOOKS.has(id)) && (building() || BARE.has(id));
 
 interface Down {
   id: number;
@@ -366,7 +379,7 @@ function fingerDown(d: Down, t: { x: number; y: number }, when: number): void {
 
 /** A mouse button goes down: the right takes away, the middle or an empty hand moves the view, else the hand's drag begins. */
 function mouseDown(e: PointerEvent, d: Down, t: { x: number; y: number }): void {
-  if (e.button === 2 && !S.visiting && !isBare()) {
+  if (e.button === 2 && !S.visiting && !isBare() && !beyondYard()) {
     // With pieces in hand it lets them go: taking one away would leave the hand holding what is not
     // there. With a tunnel's way in set, it lets that go.
     if (S.group || S.hand.is === "tunnel") cancel();

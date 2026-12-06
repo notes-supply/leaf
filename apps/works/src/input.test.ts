@@ -27,8 +27,9 @@ import { differences } from "./yard.ts";
 // first whose canvases take any drawing and keep none of it.
 const inert: () => unknown = new Proxy(() => inert, { get: () => inert, set: () => true });
 Object.defineProperty(globalThis, "document", { value: { createElement: () => inert }, configurable: true });
-const { pan, zoomSteps } = await import("./camera.ts");
+const { pan, resize, rungNow, setCamera, setZoom, zoomSteps } = await import("./camera.ts");
 const { initInput, stepInput: walk, pointInFrame } = await import("./input.ts");
+const { zoomToRung } = await import("./ladder.ts");
 
 const stepInput = (dt: number): void => {
   walk(dt);
@@ -644,5 +645,39 @@ describe("a tunnel", () => {
     S.grades[TUNNEL] = 2;
     click(canvas, ...xy(-6, -3));
     expect([S.hand.is, S.world.grade[at(S.world, ...xy(-6, -3))]]).toEqual(["build", 2]);
+  });
+});
+
+describe("from the Site rung out, where the yard's building steps back", () => {
+  test("the hand is put down: a click (or the right button) on a piece's place takes nothing away, a tool's key picks nothing up, and coming back in does not pick it up again", async () => {
+    const { canvas } = await crates();
+    setTool("remove");
+    // The yard on its site, the ladder going on out to the country; out to the Site rung.
+    setCamera(
+      { width: 0, height: 0, style: { transform: "" } },
+      { x: -2_000_000, y: -2_000_000, w: 4_000_000, h: 4_000_000 },
+      true,
+    );
+    resize();
+    try {
+      zoomToRung("site");
+      expect(rungNow()).toBe("site");
+      expect(S.hand.is).toBe("idle");
+      click(canvas, ...xy(-5, -5));
+      click(canvas, ...xy(-5, -5), "right");
+      key("keydown", "KeyE", "e");
+      key("keyup", "KeyE", "e");
+      expect([kindOf(...xy(-5, -5)), S.hand.is]).toEqual([CRATE, "idle"]);
+      setZoom(0);
+      resize();
+      expect([rungNow(), S.hand.is]).toEqual(["yard", "idle"]);
+    } finally {
+      setCamera(
+        { width: 0, height: 0, style: { transform: "" } },
+        { x: -100_000, y: -100_000, w: 200_000, h: 200_000 },
+      );
+      setZoom(0);
+      resize();
+    }
   });
 });
