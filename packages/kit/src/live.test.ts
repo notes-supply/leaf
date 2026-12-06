@@ -4,6 +4,7 @@ import { type Balances, readBalances } from "@sequoia-leaf/core";
 
 import { gameContract } from "../../../contracts/game.ts";
 import {
+  countryOpen,
   followLeaf,
   isGuest,
   keepLeaf,
@@ -79,6 +80,7 @@ describe("finding out where the game is", () => {
     expect(w).toEqual({
       mode: "live",
       signIn: HELLO.body.sign_in,
+      country: false,
       me: {
         id: TESTER.player.id,
         name: "Tester",
@@ -95,6 +97,16 @@ describe("finding out where the game is", () => {
     });
     expect(where()).toBe(w);
     expect(balance().leaf).toBe(2450);
+    expect(countryOpen()).toBe(false);
+  });
+
+  test("hello says the country is open: live, and the page may offer a home", async () => {
+    world = standin({
+      "GET /v1/game/hello": { status: 200, body: { ...HELLO.body, country: true } },
+      "GET /v1/game/me": { status: 200, body: TESTER },
+    });
+    expect(await start()).toMatchObject({ mode: "live", country: true });
+    expect(countryOpen()).toBe(true);
   });
 
   test("200 as a guest: live, as them, with the ledger's Leaf, to spend on what is for everyone but not for members", async () => {

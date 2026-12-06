@@ -243,7 +243,7 @@ export function keptOpen(): { open: () => Response; say: (text: string) => void 
 
 export const HELLO = {
   status: 200,
-  body: { sign_in: "https://api.example/auth/web/start?return_to=", leaf_spending: false },
+  body: { sign_in: "https://api.example/auth/web/start?return_to=", leaf_spending: false, country: false },
 };
 
 // ---------- Leaf's side of a live connection ----------

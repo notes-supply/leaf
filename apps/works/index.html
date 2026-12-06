@@ -1969,6 +1969,235 @@
           width: min(calc(var(--u) * 132), calc(100vw - var(--edge) - var(--u) * 135 - var(--side)));
         }
       }
+      /* Choosing a home (`src/home/`): a screen of its own over the yard, the map beside its panel; on a
+         phone the map over a sheet. */
+      .choose {
+        position: fixed;
+        z-index: 85;
+        inset: 0;
+        display: flex;
+        gap: var(--edge);
+        padding: var(--top) var(--edge) var(--bottom);
+        box-sizing: border-box;
+        background: var(--k-deep);
+        outline: none;
+      }
+      .choose[hidden] {
+        display: none;
+      }
+      .choose-mapbox {
+        position: relative;
+        flex: 1;
+        min-width: 0;
+        min-height: 0;
+      }
+      .choose-map {
+        display: block;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+        cursor: grab;
+      }
+      .choose-zoom {
+        position: absolute;
+        left: calc(var(--u) * 3);
+        bottom: calc(var(--u) * 3);
+        display: flex;
+        flex-direction: column;
+        gap: calc(var(--u) * 2);
+      }
+      .choose-side {
+        flex: none;
+        width: min(calc(var(--u) * 210), 44vw);
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+      }
+      .choose-side > .k-body {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        gap: calc(var(--u) * 4);
+      }
+      .choose-side p {
+        margin: 0;
+      }
+      .choose-main,
+      .choose-friend,
+      .choose-found,
+      .choose-rows {
+        display: flex;
+        flex-direction: column;
+        gap: calc(var(--u) * 3);
+      }
+      .choose-foot {
+        display: flex;
+        flex-direction: column;
+        gap: calc(var(--u) * 3);
+        padding: calc(var(--u) * 4);
+        border-top: calc(var(--u) * 1) solid var(--k-ink);
+      }
+      .choose-foot[hidden] {
+        display: none;
+      }
+      .choose-foot p {
+        margin: 0;
+      }
+      .choose-acts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: calc(var(--u) * 3);
+      }
+      /*
+       * The gold button names the site, on a line of its own (Back under it) where its words do not fit
+       * beside Back; in a panel too narrow for them on one line they wrap onto a second rather than run
+       * off its ends.
+       */
+      .choose-acts > .k-btn.gold {
+        flex: 1 1 auto;
+        padding-block: calc(var(--u) * 2);
+        white-space: normal;
+        text-align: center;
+        line-height: var(--t-m);
+      }
+      /* A suggested site: its name on a line of its own, under it why and how far, at any width. */
+      .choose-row.k-btn {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: calc(var(--u) * 1);
+        width: 100%;
+        padding-block: calc(var(--u) * 2);
+        white-space: normal;
+        text-align: left;
+      }
+      .choose-row > span {
+        font: var(--f-ui);
+      }
+      .choose-row > .k-s {
+        font: var(--f-small);
+      }
+      .choose-land {
+        display: grid;
+        place-items: center;
+        border: calc(var(--u) * 1) solid var(--k-ink);
+        background: var(--k-plum);
+      }
+      .choose-land.empty {
+        min-height: calc(var(--u) * 90);
+      }
+      .choose-land > canvas {
+        display: block;
+        width: 100%;
+        height: auto;
+        image-rendering: pixelated;
+      }
+      .choose-facts {
+        display: flex;
+        flex-direction: column;
+        gap: calc(var(--u) * 1);
+      }
+      .choose-lies {
+        display: flex;
+        flex-direction: column;
+        gap: calc(var(--u) * 1);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .choose-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: calc(var(--u) * 2) calc(var(--u) * 5);
+      }
+      .choose .swatch {
+        display: inline-block;
+        width: calc(var(--u) * 5);
+        height: calc(var(--u) * 5);
+        margin-right: calc(var(--u) * 2);
+        border: calc(var(--u) * 0.5) solid var(--k-ink);
+        vertical-align: middle;
+      }
+      .choose .swatch.free {
+        background: #93b77a;
+      }
+      .choose .swatch.taken {
+        background: #6b3a80;
+      }
+      .choose .swatch.cannot {
+        background: #3a2a3e;
+      }
+      .choose .swatch.picked {
+        background: var(--k-gold);
+      }
+      .home-card {
+        position: fixed;
+        z-index: 21;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        width: min(calc(var(--u) * 190), calc(100vw - var(--edge) * 2));
+      }
+      .home-card .k-body {
+        display: flex;
+        flex-direction: column;
+        gap: calc(var(--u) * 4);
+      }
+      .home-card p {
+        margin: 0;
+      }
+      .home-card-acts {
+        display: flex;
+        gap: calc(var(--u) * 3);
+      }
+      #corner > .home-out {
+        padding-inline: calc(var(--u) * 3) calc(var(--u) * 5);
+      }
+      /* Under a wide window the home's button is its picture alone (its tip says the words), so the way back to town and the gear stay on the screen. */
+      @media (max-width: 1100px) {
+        #corner > .home-out {
+          width: calc(var(--u) * 20);
+          padding-inline: 0;
+        }
+        #corner > .home-out > .words {
+          display: none;
+        }
+        /* With the home's button beside it, Back to town is its doorway alone too (its tip says the words): the gear stays on the screen. */
+        #corner:has(> .home-out) > .way-out {
+          width: calc(var(--u) * 20);
+          padding-inline: 0;
+        }
+        #corner:has(> .home-out) > .way-out > .words {
+          display: none;
+        }
+      }
+      @media (max-width: 659px), (max-height: 500px) {
+        .choose {
+          flex-direction: column;
+          gap: calc(var(--u) * 2);
+        }
+        .choose-side {
+          width: auto;
+          max-height: 50dvh;
+        }
+        #corner > .home-out {
+          width: calc(var(--u) * 20);
+          padding-inline: 0;
+        }
+        #corner > .home-out > .words {
+          display: none;
+        }
+      }
+      @media (max-height: 500px) {
+        .choose {
+          flex-direction: row;
+        }
+        .choose-side {
+          width: min(calc(var(--u) * 180), 50vw);
+          max-height: none;
+        }
+      }
       /* Asked for less motion: nothing here bobs, blinks or slides in; a nudge's bubble still points. Last, so
          that it wins over every rule above that sets an animation. */
       @media (prefers-reduced-motion: reduce) {

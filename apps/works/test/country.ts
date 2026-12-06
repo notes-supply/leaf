@@ -31,8 +31,8 @@ const road = (id: number, points: readonly { x: number; y: number }[], bridges: 
   crossings: bridges.map((from) => ({ kind: "bridge" as const, from })),
 });
 
-/** A home site of a roughly round outline in a box, its gate in the middle of its top row. */
-function site(x: number, y: number, w: number, h: number): Cut {
+/** A home site of a roughly round outline in a box, its gate in the middle of its top row (the chooser's tests lay one too). */
+export function site(x: number, y: number, w: number, h: number): Cut {
   const runs: number[] = [];
   for (let ly = 0; ly < h; ly++) {
     const half = (w / 2) * Math.sqrt(Math.max(0, 1 - ((ly + 0.5 - h / 2) / (h / 2)) ** 2));

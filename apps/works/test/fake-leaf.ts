@@ -179,3 +179,14 @@ export async function opened(yard?: Yard, coins = 0): Promise<FakeLeaf> {
     Object.defineProperty(globalThis, "window", { value: { setTimeout: () => 0 }, configurable: true });
   return fake;
 }
+
+/** Leaf answers each call to `route` only when the test lets it go (`held`, oldest first), as it stands then. */
+export function holding(fake: FakeLeaf, route: keyof FakeLeaf["routes"]) {
+  const held: (() => void)[] = [];
+  net.world?.done();
+  net.world = standin({
+    ...fake.routes,
+    [route]: (sent: Sent) => new Promise<Reply>((answer) => held.push(() => answer(fake.routes[route](sent)))),
+  });
+  return held;
+}

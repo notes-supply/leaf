@@ -42,6 +42,7 @@ bun test                         # the screen's own questions, the yard on a sta
 | the far steps and the map                   | `plan.ts`, `far.ts`, `zoom.ts`, `camera.ts`                                        |
 | the country's land: its plan from Leaf      | `country.ts` (`openCountry`, `CountryRegion`)                                      |
 | a yard on its site, the country round it    | `countryside.ts` (below), `site.ts`, `art/sited.ts`                                |
+| choosing a home: the offer, the chooser     | `home/` (below): `offer.ts`, then `chooser.ts`, `choosing.ts`, `routes.ts`         |
 | the interface hidden (H), the belt arrows   | `bare.ts`, `arrows.ts`, `ui/view-tab.ts` (the settings menu's View tab)            |
 | cards                                       | `ui/card.ts`, `ui/refs.ts`, `ui/prints.ts` (what a card prints), `ui/cards.ts`     |
 | a goal anywhere, the tier's screen          | `ui/goal.ts`, `ui/standing.ts`, `ui/tier.ts`, `ui/research.ts`                     |
@@ -121,6 +122,7 @@ zoom, the grade chosen for each kind, whether plot borders show, whether filled 
 over by the page itself (kept as turned, and doing nothing until the yard has studied the order
 clerk, tier 8 research, while `ui/autohand.ts` shows the switch in Orders locked), and whether belt
 arrows move, once the player has chosen: `arrows.ts`), `works.view.v1` (the yard's sheet's last view),
+`works.home.v1` (when the card offering a home was last put off: `home/offer.ts`),
 `works.folds.v1` (what is folded: lists, goal cards, the card in the corner) and `works.card.v1` (a
 card has been pinned from the yard, so the line over the dock stops saying how).
 
@@ -275,6 +277,60 @@ plan (`openCountry`). Any other yard opens alone. Open:
   loads again; out of the gate, a command Leaf refuses catches it up too. A visit, and a yard alone,
   are as before.
 
+## Choosing a home
+
+While the country is open, the owner of a yard on the guild land chooses the site in Guild Town's
+country their yard will stand on (`docs/COUNTRY.md` 3.12 and 11), through Leaf's routes (the root
+README's "The country's homes"). All of it is `home/`:
+
+- **When** (`offer.ts`): hello says the country is open (`countryOpen`, the kit's `live.ts`; every
+  page asks hello once as it opens), the page is the owner's own yard (no visit, no review page's
+  yard) and that yard names no land record. Then a gold button beside the way back to town stays
+  until a home is taken, and a card asks the first time the Works opens, after the letter of what the
+  yard did while its owner was away; put off, it comes back a day later (`works.home.v1`). A yard
+  that stands in its home has a plain "Move your home" button instead and no card; the chooser then
+  moves it (Leaf's `move` says whether it may now, and the panel says why not: a move less than a
+  day ago, or land of its site's own held, which the button's tip says too). Nothing is asked of
+  Leaf until the chooser opens. A visitor, and everybody while the country is shut, see none of it.
+- **The chooser** (`chooser.ts`) is a screen of its own over the yard; the yard's camera does not
+  move. It opens the capital once for the page's life (`town.ts`: the waters, the base, the capital's
+  part and its far map from Leaf, about 2 MB, kept by the browser for good), asks Leaf which sites
+  the player may take and who has which, and asks again when Leaf says ("coming"). Where it stands is
+  one value moved by `step` (`choosing.ts`): Leaf's word, the claims, the site pressed, a take under
+  way, done, or refused (a site taken a moment ago is marked so at once, and the choice stays open).
+- **The map** (`map.ts`, on a canvas of its own) is the capital's far map (`map-town`, a texel for
+  every 16 tiles) in the country's rough colours, its roads, lanes and square, and every home site's
+  outline (`shape.ts`: the edge of its tiles as rings, made plainer for a far view, a few sites a
+  frame as it opens) filled by its mark (`sites.ts`: free, somebody's with their name, unable to hold
+  the yard and why, or still being worked out). A drag pans it, two fingers or the wheel zoom it, a
+  tap presses a site (`gestures.ts`), all kept to the town (`view.ts`). It draws when something
+  changed, never on its own.
+- **A site pressed** (`panel.ts`) shows its land as Leaf will make it (`land.ts`: `siteLand` under
+  `homeRule` for the plots the yard holds anything of, written as the land record and read back, the
+  yard placed on it by `placeOn`), its size, plots, way to the square, who is next door, and which
+  things lie where from the depot; then the rule about moving and one gold button that names the
+  site. The land is kept for the plots reached; the yard on it is placed again whenever it has
+  changed since (its `rev`). A take saves the yard first (`take.ts`, `saveForHome` in `yard.ts`): from
+  the press the yard takes no command, and Leaf is asked only once every command the yard sent is
+  answered, so none lands after the yard is set on its new land ("Saving your yard..." while that
+  lasts, up to 20 s); a take refused or given up lets the yard take commands again as it was. A
+  take answered by Leaf opens the page again, on the yard in its home (Leaf's room may open
+  it first, as the yard changed); the land shown is checked against Leaf's record by its id as the
+  answer comes (a difference is reported), and the page that opens says which site is the home
+  (kept for it in the tab, `works.home.took`).
+- **Suggestions** (`suggest.ts`): the three free sites nearest the square, one by water, one in the
+  woods, the one with most room; and "near a friend", the free sites next door to the home of
+  somebody whose name is typed. A site is called by its name ("Heron Bank", `siteNames` in
+  `packages/country`), the same for everybody; its number (its place by the way to the square) only
+  orders the lists.
+- **Larger sites** (`town.ts`, `withLarger`): where Leaf offers the capital's second-kind sites too (a
+  yard fewer than 20 free home sites hold), the stretches round the capital they lie in are fetched
+  the first time (`secondStretches`), and they are drawn, told of, suggested ("A larger site, further
+  out") and previewed as home sites are.
+
+`review/home-handles.ts` puts handles on `window.home` for the tours: open it, press a site, move the
+map, time a pan's paints from inside the frame loop.
+
 ## You in the country
 
 `figure/abroad.ts` is you in the country: the Works' own figure (`Character`) walking the land by the
@@ -320,7 +376,8 @@ bun build tour.html --outdir <site>/works-tour      # then /play/works-tour/tour
   tours (the kit's `packages/kit/tools/drive.ts`): `stage(...)` stages a moment on the play server
   (`POST /test/play/works`, `stage-works.ts`) and takes it; `pick`, `grade`, `aim`, `tap`, `drag`,
   `drop`, `confirm`, `build`, `remove`, `plot`, `act` and `after` act as a member would; `hold` and
-  `skip` move only the screen; `open`, `card`, `close`, `look` and `zoom` show things; `state()` sums
+  `skip` move only the screen; `open`, `card`, `close`, `look` and `zoom` show things; the chooser of
+  a home has its own on `window.home` (`review/home-handles.ts`); `state()` sums
   the page up (the hand, the lessons, `differences`, `reads`, a visit's following); `bench(frames)`
   times a frame by part; `shot()` draws a frame and gives the yard's picture as a PNG; `holds()`
   says what the graphics card keeps for it, in bytes. `window.worksFrames.time(ms, pan)`
