@@ -7,7 +7,7 @@
  * then it opens. Without Leaf there is no town: where it will not open, the kit's card says why.
  *
  * The town itself (`main.ts`) is only loaded after that, because the moment it loads it reads
- * what was fetched.
+ * what was fetched; and while the country is open, the town grows by its gate first (`countrygate.ts`).
  */
 
 import { askToLink } from "@sequoia-leaf/kit/account.ts";
@@ -16,6 +16,7 @@ import { serverCard, shutCard } from "@sequoia-leaf/kit/live.ts";
 import { failedToOpen } from "@sequoia-leaf/kit/report.ts";
 
 import { openCallLine } from "./callline.ts";
+import { openGate } from "./countrygate.ts";
 import { NEEDS_LEAF, openTown, town, troubleCard } from "./leaf.ts";
 import { prepare } from "./live.ts";
 
@@ -42,6 +43,7 @@ async function open(): Promise<void> {
     shutCard("closed");
     return;
   }
+  openGate();
   await import("./main.ts");
   openCallLine();
 }

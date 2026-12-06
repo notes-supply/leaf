@@ -101,6 +101,16 @@ says so.
   sitting down on one of the logs at the stump, goes in without the card. The doors of the Works
   part and the member steps into the light (at the stump the lantern burns up), the view closes
   in on the spot, and the game opens out of it over the whole town. Coming back runs the other way.
+- **The country's gate.** While the country is open, the town grows by its gate (`countrygate.ts`,
+  before the town is loaded): a gate in the ferns along the bottom where the garden path leaves,
+  drawn as the camp gate is (`gateart.ts`), its place "To the country" on the dock. Its card and
+  door are a game's (`GAMES.country`): walking on into it, south, or Go out, walks the member out
+  through it, fading down the road, and opens the Works' page out on the capital's square
+  (`../works/index.html?at=square`). Walking into Guild Town's hall on the square comes back in by
+  the gate (`leave` with `by: "gate"`), whichever door the member went out by: up from the town's
+  bottom edge to the gate's stand. Opened on its own (`?by=gate`), the page puts the member there
+  too. With the country shut there is no gate, no place for it and nothing on the dock.
+
 - **The town's own** (`folk.ts`, in `packages/town`). Everybody who lives in the town and is not a member is drawn as
   one of the town's own sprites, never with a skin: Cinfy the keeper, a gnome in a gold hat behind
   the Treasury's counter; Sootpaw, a black cat, mostly asleep on the lamp stall; Bramblewick and

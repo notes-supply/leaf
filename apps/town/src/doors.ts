@@ -34,8 +34,11 @@ export interface Visit {
 export interface Asks {
   /** A line for the town's feed. */
   news(text: string, tone: Tone): void;
-  /** The game has been put away: the town may carry on (with `camp`, on to that player's camp, as the game asked). */
-  back(camp?: string): void;
+  /**
+   * The game has been put away: the town may carry on (with `camp`, on to that player's camp; `by`
+   * "gate", in by the town's gate from the country, as the game asked).
+   */
+  back(camp?: string, by?: "gate"): void;
 }
 
 /** How long the game has to save after it is told the town is closing it, in milliseconds. */
@@ -91,8 +94,8 @@ export function goIn(game: Game, asks: Asks): Visit {
   let spot: Pt | null = null;
   let waited = 0;
   let signIn = 0;
-  /** The camp the game asked to go on to as it left, if any. */
-  let onTo: string | undefined;
+  /** How the game asked to leave: on to a camp, or in by the town's gate, if either. */
+  let left: Extract<ToTown, { town: "leave" }> = { town: "leave" };
 
   function open(): void {
     // A game that was slow to say it is ready (on the guild's server it fetches the member's saves
@@ -137,7 +140,7 @@ export function goIn(game: Game, asks: Asks): Visit {
     stop();
     purse.stop();
     shutDoor(root);
-    asks.back(onTo);
+    asks.back(left.camp, left.by);
   }
 
   function leave(): void {
@@ -174,7 +177,7 @@ export function goIn(game: Game, asks: Asks): Visit {
       purse.ready();
       open();
     } else if (msg.town === "leave") {
-      onTo = msg.camp;
+      left = msg;
       leave();
     } else heardInside(msg, asks);
   });

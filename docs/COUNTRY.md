@@ -799,8 +799,10 @@ numbers and get their own balance pass and brief.
 the trap runs at full speed at the natural zoom, with no unpainted chunk on screen. Zoomed far
 out, the far map shows under chunks not yet painted.
 
-**Guild Town** (`apps/town`): the gate gains a way out. It opens the country's page in the door
-frame at the capital's square. The Works' door opens the same page at the player's own yard. On
+**Guild Town** (`apps/town`): a gate of its own for the country, in the ferns along the bottom
+where the garden path leaves the town (the north gate stays the camps'), which the town has only
+while the country is open. On the square Guild Town's door faces south, so the way out goes south
+in the town too. It opens the country's page in the door frame at the capital's square. The Works' door opens the same page at the player's own yard. On
 the square, Guild Town is the capital's hall, its door open; walking on into it closes the frame.
 
 ## 12. Build order

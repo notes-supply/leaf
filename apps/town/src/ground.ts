@@ -302,6 +302,12 @@ export const trunkTall = (y: number): number => y + 210;
  */
 const trunkCache = new Map<string, Painted>();
 
+/** A great trunk by its look, painted from its foot (`y`) to well past the top of the map; none for a look there is not. */
+export const trunkPicture = (p: { readonly look: number; readonly y: number }): Painted | null => {
+  const t = TRUNKS[p.look];
+  return t ? paintTrunk(t.hw, trunkTall(p.y), t.seed, 250) : null;
+};
+
 export function paintTrunk(hw: number, height: number, seed: number, dim: number, above = 0): Painted {
   const key = `${hw}:${height}:${seed}:${dim}:${above}`;
   const cached = trunkCache.get(key);

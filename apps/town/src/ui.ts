@@ -28,9 +28,9 @@ import { goSit, hop, inTown, rouse, say, sitters, stop } from "./actors.ts";
 import { kindLine, noteWhen, openingTab, type QuestBoard, questBoard, redrawn, rerollSpend, TABS } from "./board.ts";
 import { type CampArt, pictureOf } from "./campart.ts";
 import { named, registerCards, thingRef } from "./cards.ts";
+import { doorCard } from "./doorcard.ts";
 import { folkArt } from "./folkart.ts";
 import { type Actor, after, G, hooks, type PanelId } from "./game.ts";
-import { GAMES } from "./games.ts";
 import { type AwayLine, guild, type Quest } from "./guild.ts";
 import {
   $,
@@ -373,25 +373,6 @@ function market(body: HTMLElement): () => void {
   };
 }
 
-// ---------- the doors into the games ----------
-
-/** A game's card: what it is, what is waiting there, and the way in. */
-function doorCard(id: "works" | "table"): (body: HTMLElement) => null {
-  return (body) => {
-    const game = GAMES[id];
-    const go = button("wide", [game.go], () => {
-      hooks.go({ to: "game", game: id });
-    });
-    go.dataset.first = "";
-    body.append(
-      el("div", "k-row", {}, slot(shown(icon(id), 2), 34), el("div", "k-grow k-read", { text: game.about })),
-      el("div", "k-paper", {}, el("div", "k-read", { text: game.waiting(town().doors) })),
-      go,
-    );
-    return null;
-  };
-}
-
 // ---------- the campfire ----------
 
 /** What the townsfolk by the fire say back to an emote. Other players see the emote itself, through the room. */
@@ -647,6 +628,7 @@ const BUILD: Record<PanelId, PanelSpec["build"]> = {
   market,
   works: doorCard("works"),
   table: doorCard("table"),
+  country: doorCard("country"),
   fire: fireside,
   pond,
   camp: campCard,
