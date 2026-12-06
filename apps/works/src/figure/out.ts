@@ -33,6 +33,7 @@ import type { YardGround } from "../ground-source.ts";
 import type { Light } from "../lamplight.ts";
 import { yardSfx } from "../sound.ts";
 import { S, toolHooks } from "../state.ts";
+import { stillsBeside } from "../stills/drawn.ts";
 import { giveWay, hearDid } from "../yard.ts";
 import { Abroad } from "./abroad.ts";
 import { type Claim, claimsIn } from "./claims.ts";
@@ -40,7 +41,7 @@ import { Crowd, type View } from "./crowd.ts";
 import { floorOf } from "./dust.ts";
 import { HOP } from "./feel.ts";
 import { drawThrough, headMark, markOver } from "./found.ts";
-import { INSIDE, type SiteSolids, siteSolids } from "./gate.ts";
+import { type Beside, INSIDE, type SiteSolids, siteSolids } from "./gate.ts";
 import { writePlate } from "./plate.ts";
 import type { Ground } from "./reins.ts";
 import { COUNTRY_MOST } from "./route.ts";
@@ -134,10 +135,11 @@ export class Out {
     at: Place,
     ground: YardGround | null = null,
     crossed: (outside: boolean) => void = () => {},
+    beside: () => readonly Beside[] = () => [],
   ) {
     this.region = region;
     this.#yard = yard;
-    this.solids = siteSolids(yard, country);
+    this.solids = siteSolids(yard, country, beside);
     const floor = ground === null ? null : floorOf(ground);
     this.abroad = new Abroad(region, this.solids.you, at, floor, this.solids.trap);
     // A drive that cannot go on says so in the trap's own words (`trap.ts`), where a walk says it (`#stopped`).
@@ -370,7 +372,7 @@ export const outside = (): boolean => here.out?.outside ?? false;
 export function goOut(who: { readonly id: string; readonly name: string }, ground: YardGround): boolean {
   const c = countryside();
   if (S.visiting || S.alone || c === null) return false;
-  const you = new Out(c.region.region, c.solid, () => S.world, doorOf(S.world.land), ground, onCrossed);
+  const you = new Out(c.region.region, c.solid, () => S.world, doorOf(S.world.land), ground, onCrossed, stillsBeside);
   you.who = who.id;
   // Left out in the country, the page opens just outside your own gate (`LEFT_OUT`).
   if (keptText(LEFT_OUT) === "out") you.put(you.solids.outside());

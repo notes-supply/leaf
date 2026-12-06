@@ -8,6 +8,8 @@ import type { Yard } from "@sequoia-leaf/factory";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import type { Art } from "../art/index.ts";
+import type { Beside } from "../figure/gate.ts";
+import { fromCountry } from "../origin.ts";
 
 /** A land's own art. */
 export type LandArt = Pick<Art, "trunks" | "under">;
@@ -28,6 +30,17 @@ const shown: { now: readonly StillDrawn[] } = { now: [] };
 
 /** The stills the scene draws this frame, round the view. */
 export const stillsShown = (): readonly StillDrawn[] => shown.now;
+
+/** The stills shown, as what is solid round you sees them (`figure/gate.ts`): each yard, its land's corner in the page; the same list till they change. */
+const solid: { for: readonly StillDrawn[]; beside: readonly Beside[] } = { for: [], beside: [] };
+export function stillsBeside(): readonly Beside[] {
+  if (solid.for !== shown.now)
+    Object.assign(solid, {
+      for: shown.now,
+      beside: shown.now.map((d) => ({ yard: d.yard, at: fromCountry(d.at.x, d.at.y) })),
+    });
+  return solid.beside;
+}
 
 /** Says which stills the scene draws from this frame on. */
 export function showStills(now: readonly StillDrawn[]): void {

@@ -61,59 +61,87 @@ interface Kept {
   readonly own: Solid;
 }
 
+/** A neighbour's yard held still round the yard that runs (`stills/`): the yard, and its land's corner in the page's pixels. */
+export interface Beside {
+  readonly yard: Yard;
+  readonly at: Place;
+}
+
+/** Each yard's own, kept by the yard for its revision. */
+const keptBy = new WeakMap<Yard, Kept>();
+function keptOf(y: Yard): Kept {
+  const k = keptBy.get(y);
+  if (k !== undefined && k.rev === y.rev) return k;
+  const owned = y.land.plots.map((p) => y.plots.includes(p.plot));
+  const made = { yard: y, rev: y.rev, owned, gate: gateOf(y.land, owned), own: yardSolid(y) };
+  keptBy.set(y, made);
+  return made;
+}
+
+/** Whether a tile is on a plot the yard owns. */
+function mine(k: Kept, tx: number, ty: number): boolean {
+  const { land } = k.yard;
+  return tx >= 0 && ty >= 0 && tx < land.w && ty < land.h && (k.owned[land.plot[ty * land.w + tx] ?? NONE] ?? false);
+}
+
+/** Whether a place is on the fence (the trap's): on land the yard does not own, near an edge of its tile with the yard's land beyond. */
+function fenced(k: Kept, x: number, y: number): boolean {
+  const [tx, ty] = [Math.floor(x / TILE_PX), Math.floor(y / TILE_PX)];
+  if (mine(k, tx, ty)) return false;
+  const [fx, fy] = [x - tx * TILE_PX, y - ty * TILE_PX];
+  if (fx < DEPTH && mine(k, tx - 1, ty)) return true;
+  if (fx >= TILE_PX - DEPTH && mine(k, tx + 1, ty)) return true;
+  return (fy < DEPTH && mine(k, tx, ty - 1)) || (fy >= TILE_PX - DEPTH && mine(k, tx, ty + 1));
+}
+
+/** Why nothing may stand on a tile (`i`) of the yard's land it does not own, wild land: water but at a ford, and a standing redwood. */
+function wild(k: Kept, i: number): string | null {
+  const { land } = k.yard;
+  if (land.water[i] === 1 && land.ford[i] !== 1) return WATER;
+  return redwoodAt(k.yard, i) ? IN_THE_WAY : null;
+}
+
+/**
+ * Why nothing may stand at a place of a yard's land (its own pixels): for you, or for the trap (`trap`),
+ * to which the fence and all the yard's inside are solid; undefined off its plots, where it says nothing.
+ */
+function yardAt(k: Kept, x: number, y: number, trap: boolean): string | null | undefined {
+  const [tx, ty] = [Math.floor(x / TILE_PX), Math.floor(y / TILE_PX)];
+  if (trap && mine(k, tx, ty)) return INSIDE;
+  // A fence holds the trap; a person hops it (`out.ts`).
+  if (trap && fenced(k, x, y)) return FENCE;
+  const { land } = k.yard;
+  const on = tx >= 0 && ty >= 0 && tx < land.w && ty < land.h;
+  const i = ty * land.w + tx;
+  const plot = on ? (land.plot[i] ?? NONE) : NONE;
+  if (plot === NONE) return undefined;
+  return (k.owned[plot] ?? false) ? k.own.at(x, y) : wild(k, i);
+}
+
 /**
  * The solids round the yard that runs (`yard`, asked each time: the page may take another) on its
- * site, with the country's (`country`, in the page's places) off the site's plots.
+ * site, and round each neighbour's yard held still beside it (`beside`, asked each time), with the
+ * country's (`country`, in the page's places) off all their plots. A neighbour's yard is solid as
+ * your own: its pieces and water to you, its fence and all its inside to the trap.
  */
-export function siteSolids(yard: () => Yard, country: Solid): SiteSolids {
-  const kept: { now: Kept | null } = { now: null };
-  const read = (): Kept => {
-    const y = yard();
-    const k = kept.now;
-    if (k !== null && k.yard === y && k.rev === y.rev) return k;
-    const owned = y.land.plots.map((p) => y.plots.includes(p.plot));
-    kept.now = { yard: y, rev: y.rev, owned, gate: gateOf(y.land, owned), own: yardSolid(y) };
-    return kept.now;
-  };
-  /** Whether a tile is on a plot the yard owns. */
-  const mine = (k: Kept, tx: number, ty: number): boolean => {
-    const { land } = k.yard;
-    return tx >= 0 && ty >= 0 && tx < land.w && ty < land.h && (k.owned[land.plot[ty * land.w + tx] ?? NONE] ?? false);
-  };
-  /** Whether a place is on the fence (the trap's): on land the yard does not own, near an edge of its tile with the yard's land beyond. */
-  const fenced = (k: Kept, x: number, y: number): boolean => {
-    const [tx, ty] = [Math.floor(x / TILE_PX), Math.floor(y / TILE_PX)];
-    if (mine(k, tx, ty)) return false;
-    const [fx, fy] = [x - tx * TILE_PX, y - ty * TILE_PX];
-    if (fx < DEPTH && mine(k, tx - 1, ty)) return true;
-    if (fx >= TILE_PX - DEPTH && mine(k, tx + 1, ty)) return true;
-    return (fy < DEPTH && mine(k, tx, ty - 1)) || (fy >= TILE_PX - DEPTH && mine(k, tx, ty + 1));
-  };
-  /** Why nothing may stand on a tile (`i`) of the yard's land it does not own, wild land: water but at a ford, and a standing redwood. */
-  const wild = (k: Kept, i: number): string | null => {
-    const { land } = k.yard;
-    if (land.water[i] === 1 && land.ford[i] !== 1) return WATER;
-    return redwoodAt(k.yard, i) ? IN_THE_WAY : null;
-  };
-  /** Why nothing may stand at a place: for you, or for the trap (`trap`), to which the fence and all the yard's inside are solid. */
+export function siteSolids(yard: () => Yard, country: Solid, beside: () => readonly Beside[] = () => []): SiteSolids {
+  const read = (): Kept => keptOf(yard());
+  /** Why nothing may stand at a place: the yard that runs, else the neighbour's whose plots it is on, else the country. */
   const at = (x: number, y: number, trap: boolean): string | null => {
-    const k = read();
-    const [tx, ty] = [Math.floor(x / TILE_PX), Math.floor(y / TILE_PX)];
-    if (trap && mine(k, tx, ty)) return INSIDE;
-    // A fence holds the trap; a person hops it (`out.ts`).
-    if (trap && fenced(k, x, y)) return FENCE;
-    const { land } = k.yard;
-    const on = tx >= 0 && ty >= 0 && tx < land.w && ty < land.h;
-    const i = ty * land.w + tx;
-    const plot = on ? (land.plot[i] ?? NONE) : NONE;
-    if (plot === NONE) return country.at(x, y);
-    return (k.owned[plot] ?? false) ? k.own.at(x, y) : wild(k, i);
+    const own = yardAt(read(), x, y, trap);
+    if (own !== undefined) return own;
+    for (const b of beside()) {
+      const there = yardAt(keptOf(b.yard), x - b.at.x, y - b.at.y, trap);
+      if (there !== undefined) return there;
+    }
+    return country.at(x, y);
   };
-  /** A number that moves when the yard changes or the country's solid does. */
-  const seen = { rev: -1, country: -1, version: 0 };
+  /** A number that moves when the yard changes, the neighbours held still do, or the country's solid does. */
+  const seen = { rev: -1, country: -1, beside: beside(), version: 0 };
   const version = (): number => {
-    const [r, c] = [yard().rev, country.version()];
-    if (r !== seen.rev || c !== seen.country) Object.assign(seen, { rev: r, country: c, version: seen.version + 1 });
+    const [r, c, b] = [yard().rev, country.version(), beside()];
+    if (r !== seen.rev || c !== seen.country || b !== seen.beside)
+      Object.assign(seen, { rev: r, country: c, beside: b, version: seen.version + 1 });
     return seen.version;
   };
   return {
