@@ -224,7 +224,8 @@ export class Previews {
   picture(pv: Preview): HTMLCanvasElement {
     let c = this.#pictures.get(pv);
     if (c === undefined) {
-      c = previewPicture(pv, 2);
+      // A larger site's land (up to 600 tiles a side) a pixel a tile, as the panel shows it no wider.
+      c = previewPicture(pv, pv.land.w > 300 ? 1 : 2);
       this.#pictures.set(pv, c);
     }
     return c;

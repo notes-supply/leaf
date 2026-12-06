@@ -8,17 +8,9 @@
  * holds the land with its base laid, the open towns' parts and, once a second-kind site is asked
  * of, the stretches round the capital; the land's chunks are read as the sites asked of need them.
  */
-import { holds, homeRule, OPEN_TOWNS, siteLand, STRETCHES, stretchPart, townPart } from "@sequoia-leaf/country";
+import { holds, homeRule, OPEN_TOWNS, secondStretches, siteLand, stretchPart, townPart } from "@sequoia-leaf/country";
 import { LAND, landText } from "@sequoia-leaf/factory";
-import {
-  type Parcel,
-  readParcelId,
-  readStretch,
-  readTown,
-  type Region,
-  SECOND_REACH,
-  STRETCH,
-} from "@sequoia-leaf/land";
+import { type Parcel, readParcelId, readStretch, readTown, type Region, SECOND_REACH } from "@sequoia-leaf/land";
 
 /** A site as a claim keeps it: its id, its kind as a home, its town, its box and its gate, in tiles. */
 export interface SiteBox {
@@ -63,18 +55,10 @@ export interface RegionSource {
   readonly part: (name: string) => Uint8Array | null;
 }
 
-/** How far a place lies from a stretch along one side, in tiles: 0 within it. */
-const apart = (lo: number, at: number): number => Math.max(lo - at, 0, at - (lo + STRETCH));
-
-/** The stretches the capital's second-kind sites may lie in: those within `SECOND_REACH` of its square. */
+/** The stretches the capital's second-kind sites may lie in, by their parts' names. */
 function capitalStretches(region: Region): string[] {
   const c = region.layout.towns[0];
-  if (c === undefined) return [];
-  const parts: string[] = [];
-  for (let j = 0; j < STRETCHES; j++)
-    for (let i = 0; i < STRETCHES; i++)
-      if (Math.hypot(apart(i * STRETCH, c.x), apart(j * STRETCH, c.y)) <= SECOND_REACH) parts.push(stretchPart(i, j));
-  return parts;
+  return c === undefined ? [] : secondStretches(c).map(([i, j]) => stretchPart(i, j));
 }
 
 export class SiteWork {

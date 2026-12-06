@@ -154,6 +154,20 @@ export class CountryRegion {
     return all;
   }
 
+  /**
+   * The stretches named (`[i, j]`), each asked for once, for a page that knows which it needs (the
+   * capital's larger sites: `secondStretches`). Says whether every one is in the region's plan.
+   */
+  wantStretches(stretches: readonly (readonly [number, number])[]): boolean {
+    let all = true;
+    for (const [i, j] of stretches) {
+      if (this.region.layout.stretchPartKnown(i, j) !== undefined) continue;
+      all = false;
+      this.#ask(stretchPart(i, j));
+    }
+    return all;
+  }
+
   /** Whether any part that came is still being taken in. */
   get taking(): boolean {
     return this.#taking.length > 0;

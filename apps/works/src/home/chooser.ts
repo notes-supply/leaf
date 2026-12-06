@@ -22,10 +22,10 @@ import { type Choosing, type Event, STARTING, step, takeable } from "./choosing.
 import { moveMap } from "./gestures.ts";
 import { Previews } from "./land.ts";
 import { type Acts, friendBody, legend, listBody, type Shown, siteBody, siteName } from "./panel.ts";
-import { CAPITAL, type Homes, homesOn } from "./routes.ts";
+import { CAPITAL, type Choice, type Homes, homesOn } from "./routes.ts";
 import { marksOf, reachBox } from "./sites.ts";
 import { nearFriend, suggest } from "./suggest.ts";
-import { openTown, type Town } from "./town.ts";
+import { openTown, type Town, withLarger } from "./town.ts";
 import { type Bounds, kept, panned, showing, tileAt, type View, zoomed } from "./view.ts";
 
 /** Milliseconds a frame spends on the plan's parts and the sites' rings while the map opens. */
@@ -314,9 +314,19 @@ export class Chooser {
     if (this.#life === null || this.#town === null) return;
     const [choices, claims] = await Promise.all([this.#homes.choices(CAPITAL), this.#homes.claims(CAPITAL)]);
     this.#do({ do: "claims", claims });
+    if (choices.is === "chosen") await this.#takeInLarger(choices.sites);
     this.#do({ do: "choices", answer: choices });
     const again = this.#c.again;
     if (again !== null && this.#life !== null) this.#life.after(again * 1000, () => void this.#ask());
+  }
+
+  /** The larger sites further out that Leaf offers (a yard few home sites hold) shown on the map with the rest, fetched the first time. */
+  async #takeInLarger(sites: readonly Choice[]): Promise<void> {
+    if (this.#town === null || !sites.some((c) => c.kind === "second")) return;
+    this.#main.replaceChildren(el("p", "k-dim", { text: "Finding the larger sites further out..." }));
+    this.#town = await withLarger(this.#town, sites);
+    this.#lastShown = null;
+    this.#move(kept(this.#view, this.#bounds()));
   }
 
   #do(e: Event): void {
@@ -356,7 +366,7 @@ export class Chooser {
     const town = this.#town;
     const life = this.#life;
     if (site === null || town === null || life === null || !takeable(this.#c, site)) return;
-    const p = town.country.region.layout.homes(CAPITAL).find((q) => q.n === site);
+    const p = town.sites.get(site);
     if (p !== undefined) this.#previews.make(p, town.country.region, life, () => this.#redraw());
   }
 

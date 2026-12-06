@@ -76,6 +76,17 @@ function linesNear(roads: TownPlan["roads"], b: Bounds): Path2D {
   return path;
 }
 
+/** The box round some sites and the square, with a little room. */
+function boundsOf(sites: readonly Parcel[], square: { readonly x: number; readonly y: number }): Bounds {
+  const room = 64;
+  return {
+    x0: Math.min(square.x, ...sites.map((p) => p.x)) - room,
+    y0: Math.min(square.y, ...sites.map((p) => p.y)) - room,
+    x1: Math.max(square.x, ...sites.map((p) => p.x + p.w)) + room,
+    y1: Math.max(square.y, ...sites.map((p) => p.y + p.h)) + room,
+  };
+}
+
 /** A ring as a path, in tiles from the country's corner. */
 function pathOf(rings: readonly Ring[], x: number, y: number): Path2D {
   const path = new Path2D();
@@ -154,9 +165,9 @@ export interface Marking {
 /** The map of one town: made once, drawn whenever its view or marks change. */
 export class TownDrawing {
   readonly plan: TownPlan;
-  readonly bounds: Bounds;
+  #bounds: Bounds;
   readonly #drawn: Drawn[];
-  readonly #lines: Path2D;
+  #lines: Path2D;
   #picture: HTMLCanvasElement | null;
   /** Words drawn once, by what they say, how and how large. */
   readonly #words = new Map<string, HTMLCanvasElement>();
@@ -167,17 +178,26 @@ export class TownDrawing {
   constructor(plan: TownPlan) {
     this.plan = plan;
     this.#drawn = plan.sites.map((p) => ({ p, rings: null, paths: [] }));
-    const xs = plan.sites.flatMap((p) => [p.x, p.x + p.w]);
-    const ys = plan.sites.flatMap((p) => [p.y, p.y + p.h]);
-    const room = 64;
-    this.bounds = {
-      x0: Math.min(plan.square.x, ...xs) - room,
-      y0: Math.min(plan.square.y, ...ys) - room,
-      x1: Math.max(plan.square.x, ...xs) + room,
-      y1: Math.max(plan.square.y, ...ys) + room,
-    };
-    this.#lines = linesNear(plan.roads, this.bounds);
+    this.#bounds = boundsOf(plan.sites, plan.square);
+    this.#lines = linesNear(plan.roads, this.#bounds);
     this.#picture = plan.map === null ? null : townPicture(plan.map);
+  }
+
+  /** The box of tiles the map keeps to: every site drawn and the square, with a little room. */
+  get bounds(): Bounds {
+    return this.#bounds;
+  }
+
+  /** Draws these sites too (the larger ones further out, once Leaf offers them); the map's box grows to hold them. */
+  add(sites: readonly Parcel[]): void {
+    const had = new Set(this.#drawn.map((d) => d.p.n));
+    for (const p of sites) if (!had.has(p.n)) this.#drawn.push({ p, rings: null, paths: [] });
+    this.#bounds = boundsOf(
+      this.#drawn.map((d) => d.p),
+      this.plan.square,
+    );
+    this.#lines = linesNear(this.plan.roads, this.#bounds);
+    this.#batches = null;
   }
 
   /** Whether every site's exact rings are made. */

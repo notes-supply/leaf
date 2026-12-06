@@ -1,12 +1,13 @@
 /**
- * A few sites for a player who does not want to study a map: the free sites nearest the square, one
- * by water, one in the woods and the one with the most room, no site twice; and "near a friend":
+ * A few sites for a player who does not want to study a map: the free sites nearest the square (and,
+ * where Leaf offers them, the larger sites further out), one by water, one in the woods and the one
+ * with the most room, no site twice; and "near a friend":
  * the free sites next door to one taken by somebody whose name the player types.
  */
 import type { Mark, SiteFacts } from "./sites.ts";
 
 /** Why a site is suggested, as the list says it. */
-export type Why = "Near the square" | "By the water" | "In the woods" | "Most room";
+export type Why = "Near the square" | "A larger site, further out" | "By the water" | "In the woods" | "Most room";
 
 export interface Suggestion {
   readonly why: Why;
@@ -29,7 +30,17 @@ function best(sites: readonly SiteFacts[], score: (f: SiteFacts) => number, leas
 /** The suggestions among a town's sites (in their order: the nearest the square first) for the marks this player has. */
 export function suggest(facts: readonly SiteFacts[], marks: ReadonlyMap<number, Mark>): Suggestion[] {
   const free = facts.filter((f) => marks.get(f.site)?.is === "free");
-  const out: Suggestion[] = free.slice(0, NEAREST).map((site) => ({ why: "Near the square", site }));
+  const out: Suggestion[] = [
+    ...free
+      .filter((f) => !f.larger)
+      .slice(0, NEAREST)
+      .map((site) => ({ why: "Near the square" as const, site })),
+    // The larger sites Leaf offers a yard few home sites hold: the nearest the square.
+    ...free
+      .filter((f) => f.larger)
+      .slice(0, NEAREST)
+      .map((site) => ({ why: "A larger site, further out" as const, site })),
+  ];
   const left = (): SiteFacts[] => free.filter((f) => !out.some((s) => s.site.site === f.site));
   const water = best(left(), (f) => f.water, WATER_LEAST - 1);
   if (water) out.push({ why: "By the water", site: water });

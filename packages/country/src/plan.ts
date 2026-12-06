@@ -4,7 +4,7 @@
  * the seed's plan, and where a page fetches a part from. Leaf works the parts out and keeps them
  * (`apps/api/src/country`); the page fetches them (`apps/works/src/country.ts`).
  */
-import { MAP_KINDS, mapKey, partKey, REGION, STARTER, STRETCH } from "@sequoia-leaf/land";
+import { MAP_KINDS, mapKey, partKey, REGION, SECOND_REACH, STARTER, STRETCH } from "@sequoia-leaf/land";
 
 export { STARTER };
 
@@ -60,3 +60,18 @@ export const isPart = (name: string): boolean => NAMED.has(name);
  */
 export const partPath = (part: string, mark: number = STARTER.planMark, seed: number = COUNTRY_SEED): string =>
   `/plan/${mark}/${seed}/${part}`;
+
+/** How far a place lies from a stretch along one side, in tiles: 0 within it. */
+const apart = (lo: number, at: number): number => Math.max(lo - at, 0, at - (lo + STRETCH));
+
+/**
+ * The stretches a town's second-kind sites may lie in, as `[i, j]`: those within `SECOND_REACH` of its
+ * square. Leaf lays them to offer the capital's larger sites, and a page fetches them to show them.
+ */
+export function secondStretches(town: { readonly x: number; readonly y: number }): [number, number][] {
+  const out: [number, number][] = [];
+  for (let j = 0; j < STRETCHES; j++)
+    for (let i = 0; i < STRETCHES; i++)
+      if (Math.hypot(apart(i * STRETCH, town.x), apart(j * STRETCH, town.y)) <= SECOND_REACH) out.push([i, j]);
+  return out;
+}

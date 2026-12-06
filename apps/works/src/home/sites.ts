@@ -38,6 +38,8 @@ export interface SiteFacts {
   readonly wood: number;
   /** The sites next door, by id, the nearest first. */
   readonly next: readonly number[];
+  /** Whether it is one of the larger sites further out (the plan's second kind), offered a yard few home sites hold. */
+  readonly larger: boolean;
 }
 
 /** Texels round a site's box the water by it is counted in: 48 tiles. */
@@ -150,6 +152,7 @@ export function townFacts(
         water: map === null ? 0 : countIn(map, p, WATER_REACH, isWater).n,
         wood: wood.n / wood.of,
         next,
+        larger: p.kind === "second",
       };
     })
     .toSorted((a, b) => a.number - b.number);

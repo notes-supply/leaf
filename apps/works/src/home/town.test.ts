@@ -10,6 +10,7 @@ import { Outline, type Parcel } from "@sequoia-leaf/land";
 
 import { marksOf, reachBox, type SiteFacts, townFacts, type TownMap, whyNot } from "./sites.ts";
 import { nearFriend, suggest } from "./suggest.ts";
+import { shownSites } from "./town.ts";
 
 /** A site filling its box, `road` tiles from the square by lane. */
 function site(n: number, x: number, y: number, w: number, h: number, road: number): Parcel {
@@ -124,6 +125,36 @@ describe("the map's marks", () => {
     expect(whyNot({ w: 200, h: 90 }, third)).toBe("Your yard is too long for this site.");
     expect(whyNot({ w: 200, h: 200 }, third)).toBe("This site's shape leaves no room for your yard.");
     expect(reachBox([])).toEqual({ w: 48, h: 36 });
+  });
+});
+
+describe("the larger sites Leaf offers a yard that few home sites hold", () => {
+  /** A second-kind site of 400 by 300 tiles further out, as the plan cuts one round the capital. */
+  const LARGER: Parcel = { ...site(201, 600, 300, 400, 300, 0), kind: "second", town: -1, way: [] };
+  /** Every home site taken or too small but one, and the larger site free: Leaf lists it, as it does under 20 home sites. */
+  const choices = [
+    ...SITES.map((p) => ({ site: p.n, kind: "home" as const, free: p.n === 101, holds: p.n === 101, yours: false })),
+    { site: LARGER.n, kind: "second" as const, free: true, holds: true, yours: false },
+  ];
+  const known = (n: number): Parcel | undefined => (n === LARGER.n ? LARGER : undefined);
+
+  test("are among the sites shown, beside the town's home sites", () => {
+    expect(shownSites(SITES, choices, known).map((p) => p.n)).toEqual([...SITES.map((p) => p.n), LARGER.n]);
+    expect(shownSites(SITES, null, known)).toEqual(SITES);
+  });
+
+  test("are marked free, told apart as larger, and suggested by name of what they are", () => {
+    const all = shownSites(SITES, choices, known);
+    const facts = townFacts(all, outline, SQUARE, townMap());
+    const larger = facts.find((f) => f.site === LARGER.n);
+    expect(larger?.larger).toBe(true);
+    expect(facts.find((f) => f.site === 101)?.larger).toBe(false);
+    const marks = marksOf(facts, choices, [], reachBox([]));
+    expect(marks.get(LARGER.n)).toEqual({ is: "free" });
+    expect(suggest(facts, marks).map((g) => [g.why, g.site.site])).toContainEqual([
+      "A larger site, further out",
+      LARGER.n,
+    ]);
   });
 });
 
