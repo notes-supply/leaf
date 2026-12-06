@@ -7,10 +7,26 @@
  *   as it is drawn with no still beside it: nothing of the still reaches its frame.
  * - The still is drawn as the same yard drawn running alone at the moment it was taken, with nothing of
  *   the page's: its power lines, its smog at its own strength, its belts unbent by the belt being laid.
+ * - A neighbour's yard that runs (`run.ts`) is drawn as the same yard drawn alone at its own moment,
+ *   part-way into its tick, at its own pace, its smog easing; its machines puff at its own place.
  */
 import { afterAll, expect, test } from "bun:test";
 
-import { build, create, decode, encode, kind, TUNNEL, type Yard } from "@sequoia-leaf/factory";
+import {
+  ACROSS,
+  build,
+  create,
+  decode,
+  encode,
+  item,
+  kind,
+  NONE,
+  power,
+  stepTo,
+  TUNNEL,
+  type Yard,
+} from "@sequoia-leaf/factory";
+import { smelterYard } from "@sequoia-leaf/factory/test/smelteryard.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { FakeCard, type SentBox, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 
@@ -76,12 +92,12 @@ function atlasOf(): number {
   return [...counts].toSorted((p, q) => q[1] - p[1])[0]?.[0] ?? -1;
 }
 
-/** A frame drawn at the screen's moment `t`, the camera's corner at `camX`; the boxes drawn from the atlas whose left edge lies in `from`..`to` of the picture, each moved by `dx`. */
-function frame(t: number, camX: number, from: number, to: number, dx: number): string[] {
+/** A frame drawn at the screen's moment `t` (and `now`: part-way into the tick, at a pace), the camera's corner at `camX`; the boxes drawn from the atlas whose left edge lies in `from`..`to` of the picture, each moved by `dx`. */
+function frame(t: number, camX: number, from: number, to: number, dx: number, now = { lead: 0, pace: 1 }): string[] {
   S.t = t;
   S.cam = { x: camX, y: 0 };
   card.clear();
-  drawYard(art, { lead: 0, pace: 1 });
+  drawYard(art, now);
   const atlas = atlasOf();
   const boxes: SentBox[] = card.batches.filter((b) => b.from === atlas).flatMap((b) => b.boxes);
   return boxes
@@ -152,7 +168,11 @@ test("two yards in one frame: each drawn as it is drawn alone, with a belt being
     /** Yours, two frames apart, your smog stepping down between: with their still beside, or none. */
     const mine = (beside: boolean): string[][] => {
       resetHaze();
-      showStills(beside ? [{ yard: them, at: { x: AT, y: 0 }, t: 50, art: theirs, tag: "1.000000000005" }] : []);
+      showStills(
+        beside
+          ? [{ yard: them, at: { x: AT, y: 0 }, t: 50, art: theirs, tag: "1.000000000005", lead: 0, runs: false }]
+          : [],
+      );
       S.world = own;
       S.hand = laying;
       own.smog.level[0] = 3_000_000;
@@ -208,7 +228,9 @@ test("a wired still refreshed a hundred times and let go leaves the card as it f
       // Asked again each minute and moved on: another yard, the same pylons strung.
       const again = decode(encode(them), them.land);
       if (!again) throw new Error("their yard does not read back");
-      showStills([{ yard: again, at: { x: AT, y: 0 }, t: 50, art: theirs, tag: `${k}.000000000005` }]);
+      showStills([
+        { yard: again, at: { x: AT, y: 0 }, t: 50, art: theirs, tag: `${k}.000000000005`, lead: 0, runs: false },
+      ]);
       frame(200 + k, 0, 0, 0, 0);
       if (last) letStillGo(last);
       last = again;
@@ -218,6 +240,122 @@ test("a wired still refreshed a hundred times and let go leaves the card as it f
     frame(400, 0, 0, 0, 0);
     expect({ sheets: p.memory.sheets, hearing: p.hearing }).toEqual(before);
   } finally {
+    Object.assign(S, was);
+    unwindow();
+  }
+});
+
+/** The picture opened on this file's card, the page's view as wide as both yards, nothing of the page's about. */
+function aPage(): void {
+  leave();
+  for (const fx of [rings, bits, floaters]) fx.length = 0;
+  picture.canvas = document.createElement("canvas");
+  expect(
+    openPicture(
+      scope(),
+      {},
+      () => {},
+      () => {},
+      () => {},
+    ),
+  ).toBe(true);
+  S.view = { w: AT + them.land.w * 16, h: Math.max(own.land.h, them.land.h) * 16, z: 1, dpr: 1 };
+  sizeBuffers(S.view.w, S.view.h, 1);
+  S.hand = IDLE;
+}
+
+test("a neighbour's yard that runs is drawn as it is drawn alone at its own moment, part-way into its tick, its smog easing", () => {
+  const unwindow = aWindow();
+  const was = { view: S.view, cam: S.cam, world: S.world, hand: S.hand, t: S.t };
+  // A thing a quarter of the way along a belt of theirs: drawn half a tick further on, part-way into the tick.
+  const [bx, by] = them.land.depot;
+  const belt = (by + 4) * them.land.w + bx + 3;
+  try {
+    aPage();
+    them.item[belt] = item("stone");
+    them.prog[belt] = ACROSS / 4;
+    const moment = { t: 60.25, lead: 0.5, runs: true };
+    const [from, to] = [AT - 40, AT + them.land.w * 16 + 40];
+    /** Theirs, running beside yours. */
+    const beside = (): string[] => {
+      resetHaze();
+      Object.assign(art, makeArtOwn);
+      S.world = own;
+      showStills([{ yard: them, at: { x: AT, y: 0 }, art: theirs, tag: "1.000000000005", ...moment }]);
+      return frame(101, 0, from, to, -AT);
+    };
+    /** Theirs drawn alone at that moment, running. */
+    const alone = (): string[] => {
+      resetHaze();
+      showStills([]);
+      S.world = them;
+      Object.assign(art, theirArt);
+      return frame(moment.t, -AT, from, to, -AT, { lead: moment.lead, pace: power(them).pace });
+    };
+    // Every picture both are drawn with onto the card first.
+    beside();
+    alone();
+    const running = beside();
+    /** Where the last frame drew the stone on their belt: boxes its picture's size about the belt's tile, in their land's pixels. */
+    const riding = (): string[] => {
+      const pic = art.item(item("stone"));
+      const [x, y] = [AT + (bx + 3) * 16, (by + 4) * 16];
+      return card.batches.flatMap((b) =>
+        b.boxes
+          .filter((q) => q.w === pic.width && q.h === pic.height && Math.abs(q.x - x) < 32 && Math.abs(q.y - y) < 32)
+          .map((q) => `${q.x - AT},${q.y}`),
+      );
+    };
+    beside();
+    const rides = riding();
+    alone();
+    expect(rides).toHaveLength(1);
+    expect(rides).toEqual(riding());
+    // At the start of its tick the stone stands elsewhere: the lead is what is drawn.
+    frame(moment.t, -AT, from, to, -AT);
+    expect(riding()).not.toEqual(rides);
+    expect(running.length).toBeGreaterThan(0);
+    expect(running).toEqual(alone());
+  } finally {
+    them.item[belt] = NONE;
+    Object.assign(art, makeArtOwn);
+    showStills([]);
+    Object.assign(S, was);
+    unwindow();
+  }
+});
+
+test("a running neighbour's machines puff at its own place on the page; a standing one's let nothing go", () => {
+  const unwindow = aWindow();
+  const was = { view: S.view, cam: S.cam, world: S.world, hand: S.hand, t: S.t };
+  try {
+    aPage();
+    // A smelter fed salvage by a gatherer, which works between waits for it.
+    const sm = smelterYard();
+    sm.seen = { ...sm.seen, tick: sm.tick };
+    const smArt = atOnce(landArt(sm.land));
+    S.world = own;
+    /** Thirty seconds of its moments drawn beside yours, run on as it runs (or not); the puffs let go, in the page's pixels. */
+    const puffs = (runs: boolean): { x: number; y: number }[] => {
+      bits.length = 0;
+      const d = { yard: sm, at: { x: AT, y: 0 }, art: smArt, tag: "1.000000000006", t: 70, lead: 0, runs };
+      showStills([d]);
+      for (let k = 0; k < 120; k++) {
+        if (runs) {
+          stepTo(sm, sm.tick + (k % 2 === 0 ? 2 : 3));
+          d.t = 70 + k * 0.25;
+        }
+        frame(300 + k * 0.25, 0, 0, 0, 0);
+      }
+      return bits.map((b) => ({ x: b.x, y: b.y }));
+    };
+    const ran = puffs(true);
+    expect(ran.length).toBeGreaterThan(0);
+    expect(ran.every((b) => b.x >= AT && b.x < AT + sm.land.w * 16 && b.y > -40 && b.y < sm.land.h * 16)).toBe(true);
+    expect(puffs(false)).toEqual([]);
+  } finally {
+    showStills([]);
+    bits.length = 0;
     Object.assign(S, was);
     unwindow();
   }

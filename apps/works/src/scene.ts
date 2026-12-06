@@ -32,6 +32,7 @@ import {
   litAt,
   litOf,
   NONE,
+  power as powerOf,
   REACH,
   REACHES,
   STATES,
@@ -351,7 +352,8 @@ function piece(
   onTile.a = ghost > 0 ? ghost : 1;
   onTile.real = real;
   onTile.ghost = ghost;
-  onTile.still = stillNow.of !== null;
+  // A neighbour's yard that stands lets nothing go; one that runs puffs at its own place, as yours does.
+  onTile.still = stillNow.of?.d.runs === false;
   onTile.powered = !real || litAt(y, i);
   onTile.working = c >= 0 && c % TROUBLE === WORKING;
   heldIn(onTile, y, real ? holderOf(y, i) : -1);
@@ -590,7 +592,7 @@ export function drawYard(art: Art, now: Moment): void {
     lampLayer(f, others);
     lap("dusk");
     overYard(g, w, cx, cy, W, H, S.t, S.borders);
-    for (const o of others) overYard(g, o.d.yard, o.f.cx, o.f.cy, W, H, o.d.t, false, false);
+    for (const o of others) overYard(g, o.d.yard, o.f.cx, o.f.cy, W, H, o.d.t, false, o.d.runs);
     marksLayer(f);
     lap("marks");
   } else {
@@ -632,7 +634,7 @@ function floorLayer(f: Frame, hands: Hands, others: readonly Still[]): void {
 
   // The trees' shade, and the smog: on the ground, under every belt, piece and redwood; a still's too.
   onGround(g, f.art, f.w, cx, cy, W, H, S.t);
-  for (const o of others) onGround(g, o.f.art, o.f.w, o.f.cx, o.f.cy, W, H, o.d.t, false);
+  for (const o of others) onGround(g, o.f.art, o.f.w, o.f.cx, o.f.cy, W, H, o.d.t, o.d.runs);
   glintsIn(g, land, f.L.waterTiles, f.L.waterRows, tx0, ty0, tx1, ty1, cx, cy, S.t);
   for (const { f: o, d } of others)
     glintsIn(g, o.w.land, o.L.waterTiles, o.L.waterRows, o.tx0, o.ty0, o.tx1, o.ty1, o.cx, o.cy, d.t);
@@ -1054,18 +1056,18 @@ function stillFrames(f: Frame): Still[] {
     const [tx0, ty0] = [Math.max(0, Math.floor(cx / TILE) - 2), Math.max(0, Math.floor(cy / TILE) - 2)];
     const tx1 = Math.min(land.w - 1, Math.ceil((cx + f.W) / TILE) + 2);
     const ty1 = Math.min(land.h - 1, Math.ceil((cy + f.H) / TILE) + 2);
-    const steps = marchAt(d.yard.tick);
-    out.push({
-      d,
-      f: { ...f, art, now: STILL_MOMENT, view, cx, cy, w: d.yard, L: layout(d.yard), tx0, ty0, tx1, ty1, steps },
-    });
+    // One that runs (`stills/run.ts`) is drawn at its own tick and lead, at its own pace, as your own is.
+    const now = d.runs ? { lead: d.lead, pace: powerOf(d.yard).pace } : STILL_MOMENT;
+    const steps = marchAt(d.yard.tick + d.lead);
+    out.push({ d, f: { ...f, art, now, view, cx, cy, w: d.yard, L: layout(d.yard), tx0, ty0, tx1, ty1, steps } });
   }
   return out;
 }
 
 /**
- * Draws a still (`draw`, a layer of its frame) with its own memory, and at the moment it was taken:
- * nothing of it moves, and nothing of the running yard is looked at for it.
+ * Draws a still (`draw`, a layer of its frame) with its own memory, at its own moment: the moment it
+ * was taken while it stands (nothing of it moves), its own clock while it runs. Nothing of the running
+ * yard is looked at for it.
  */
 function asStill(o: Still, draw: (f: Frame) => void): void {
   const [was, t] = [mem, S.t];

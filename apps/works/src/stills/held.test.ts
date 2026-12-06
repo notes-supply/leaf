@@ -30,6 +30,8 @@ function aLeaf() {
   const asked: string[] = [];
   const read: Yard[] = [];
   const dropped: Yard[] = [];
+  /** The yards that run with the pieces Leaf's next still has: kept as they are (`run.ts`'s `keepsRunning`). */
+  const running = new Set<Yard>();
   const net = {
     ask: (path: string) => {
       asked.push(path);
@@ -50,8 +52,9 @@ function aLeaf() {
       return Promise.resolve({ yard: y, lands: [] });
     },
     drop: (s: { readonly lands: readonly string[]; readonly yard: Yard }) => void dropped.push(s.yard),
+    keeps: (held: Yard) => running.has(held),
   };
-  return { revs, asked, read, dropped, net };
+  return { revs, asked, read, dropped, running, net };
 }
 
 const box = (n: number, x = n * 200): SiteBox => ({ n, x, y: 0, w: 100, h: 80 });
@@ -98,6 +101,28 @@ describe("neighbours' yards held still", () => {
     expect(leaf.read).toHaveLength(3);
     expect(leaf.dropped).toEqual(two ? [two.yard] : []);
     expect(leaf.dropped).toHaveLength(1);
+  });
+
+  test("a yard that runs, asked again with the same pieces, runs on: the new still is let go, and Leaf's tag held", async () => {
+    const leaf = aLeaf();
+    leaf.revs.set(1, 5);
+    const stills = new Stills(leaf.net);
+    stills.want([box(1)], 0);
+    await settled();
+    const [one] = stills.all();
+    if (!one) throw new Error("no still");
+    leaf.running.add(one.yard);
+    leaf.revs.set(1, 6);
+    stills.want([box(1)], STILL_EVERY);
+    await settled();
+    // Read, found the same as the running copy, and let go; the running copy stays.
+    expect(stills.all().map((s) => s.yard)).toEqual([one.yard]);
+    expect(leaf.dropped).toEqual(leaf.read.slice(1));
+    // Asked with the new tag: Leaf says the same, and nothing more is read.
+    stills.want([box(1)], 2 * STILL_EVERY);
+    await settled();
+    expect(leaf.asked.at(-1)).toBe("/v1/game/country/stills?sites=1&held=6.000000000001");
+    expect(leaf.read).toHaveLength(2);
   });
 
   test("past the bound, the least recently wanted are let go, with their land; sixteen at most in a call, one call at a time", async () => {

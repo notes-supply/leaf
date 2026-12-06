@@ -1,0 +1,106 @@
+/**
+ * A neighbour's yard in view runs (`run.ts`): from where its still stands, one tick a tick by the
+ * rules' own, never catching up; only those in or within a screen of the view, the nearest
+ * `RUN_MOST`; standing still where its owner has been away long enough, as on Leaf; its news never the
+ * page's; and let go with its still. Leaf's next still leaves a running copy with the same pieces
+ * alone, and replaces one whose pieces differ.
+ */
+import { describe, expect, test } from "bun:test";
+
+import { build, decode, encode, kind, stillAt, TICK_MS, type Yard } from "@sequoia-leaf/factory";
+import { staged } from "@sequoia-leaf/factory/test/yards.ts";
+
+import type { StillDrawn } from "./drawn.ts";
+import { stillsNet } from "./neighbours.ts";
+import { isRunning, keepsRunning, RUN_MOST, runNeighbours } from "./run.ts";
+
+/** A staged yard whose owner was there just now: it runs. */
+function aYard(): Yard {
+  const y = staged("mid");
+  y.seen = { ...y.seen, tick: y.tick };
+  return y;
+}
+
+/** A yard drawn with its land's corner `x` pixels east of the page's corner. */
+const drawnAt = (yard: Yard, x = 0): StillDrawn => ({
+  yard,
+  at: { x, y: 0 },
+  t: 10,
+  lead: 0,
+  runs: false,
+  art: null,
+  tag: "1.000000000001",
+});
+
+/** A view of 800 by 600 pixels with its corner at `x`. */
+const view = (x = 0) => ({ x, y: 0, w: 800, h: 600 });
+
+describe("a neighbour's yard in view", () => {
+  test("runs one tick a tick from where its still stands, part-way into the next between; and never catches up", () => {
+    const d = drawnAt(aYard());
+    const from = d.yard.tick;
+    runNeighbours([d], view(), 0);
+    expect([d.runs, d.yard.tick - from]).toEqual([true, 0]);
+    runNeighbours([d], view(), 100);
+    runNeighbours([d], view(), 200);
+    runNeighbours([d], view(), 1000);
+    runNeighbours([d], view(), 1000 + TICK_MS / 2);
+    expect([d.yard.tick - from, d.lead]).toEqual([10, 0.5]);
+    // Its own moment moves with the page's clock while it runs.
+    expect(d.t).toBeCloseTo(10 + 1.05, 6);
+    // Out of range for ten seconds it stands; back in view it goes on from where it stood.
+    runNeighbours([d], view(100_000), 1100);
+    expect([d.runs, d.lead]).toEqual([false, 0]);
+    runNeighbours([d], view(), 11_100);
+    expect(d.yard.tick - from).toBe(10);
+    runNeighbours([d], view(), 11_200);
+    expect(d.yard.tick - from).toBe(11);
+  });
+
+  test("only those in or within a screen of the view run, the nearest first, at most RUN_MOST", () => {
+    // Six yards, each further east: those within a screen of the view are the first five.
+    const ds = [0, 1, 2, 3, 4, 9].map((k) => drawnAt(aYard(), k * 400));
+    runNeighbours(ds.toReversed(), view(), 0);
+    expect(ds.map((d) => d.runs)).toEqual([...Array.from({ length: RUN_MOST }, () => true), false, false]);
+  });
+
+  test("stands still where its owner has been away long enough, as Leaf stands it; and tells the page nothing", () => {
+    const d = drawnAt(aYard());
+    d.yard.seen = { ...d.yard.seen, tick: d.yard.tick - d.yard.open.away };
+    const at = d.yard.tick;
+    expect(stillAt(d.yard)).toBe(at);
+    runNeighbours([d], view(), 0);
+    runNeighbours([d], view(), 5000);
+    expect([d.yard.tick, d.lead]).toEqual([at, 0]);
+    const runs = drawnAt(aYard());
+    runNeighbours([runs], view(), 0);
+    runNeighbours([runs], view(), 60_000);
+    expect(runs.yard.news).toEqual([]);
+  });
+
+  test("Leaf's next still with the same pieces leaves it running; one with other pieces does not; it is let go with its still", () => {
+    const d = drawnAt(aYard());
+    const next = (): Yard => {
+      const y = decode(encode(d.yard), d.yard.land);
+      if (!y) throw new Error("the yard does not read back");
+      return y;
+    };
+    // Standing, any new still is taken.
+    expect(keepsRunning(d.yard, next())).toBe(false);
+    runNeighbours([d], view(), 0);
+    runNeighbours([d], view(), 3000);
+    expect(keepsRunning(d.yard, next())).toBe(true);
+    // A piece built: the new still is taken.
+    const built = next();
+    const [dx, dy] = built.land.depot;
+    const free = Array.from(
+      { length: 400 },
+      (_, k) => [dx - 10 + (k % 20), dy - 10 + Math.floor(k / 20)] as const,
+    ).find(([x, y]) => build(built, kind("crate"), x, y, 0, Number.POSITIVE_INFINITY).ok);
+    expect(free).toBeDefined();
+    expect(keepsRunning(d.yard, built)).toBe(false);
+    // Let go as its still is, however.
+    stillsNet.drop({ yard: d.yard, lands: [] });
+    expect(isRunning(d.yard)).toBe(false);
+  });
+});
