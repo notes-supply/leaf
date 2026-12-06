@@ -159,7 +159,14 @@ is known in every outpost. Everything else is the yard's own: its land, what sta
 power (each yard is its own grid, lit from its land's depot place), its plots, clearing and smog.
 What is open changing (`reopen`) makes every yard of the player work its power and plumbing out
 again. The board asks for what the player can make from the plots they own in all their yards
-(`makeable`). `addOutpost(home, land, site)` adds one; only tests call it yet.
+(`makeable`). `addOutpost(home, land, site)` adds one with its house: a piece of three by three on
+its land's depot place, set down with it, never built or taken up, which takes and sells nothing
+(`kinds/house.ts`; an outpost's power is its land's depot place's, as a home's is). Taking one
+(`takeOutpost`) costs Coins (`OUTPOST_FIRST`, 50,000, then `OUTPOST_RISE` times the last) once the
+commission of its tier is done (`OUTPOST_TIERS`: 4, 6, 8), and is refused with a code and its words
+(`outpostRefusal`); giving one up (`giveUpOutpost`) is allowed while nothing but its house stands on
+it, for no Coins back. Leaf does both in the yard's one transaction with the claim
+(`apps/api/src/country/outpost-keeping.ts`).
 
 The yards tick together on the home's clock (`step`): the clock moves once, then the home does its
 tick, then each outpost in the order it was taken, so a state is the same whoever runs it. A state

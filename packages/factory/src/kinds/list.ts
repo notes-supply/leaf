@@ -17,6 +17,7 @@ import { depot } from "./depot.ts";
 import { furnace } from "./furnace.ts";
 import { gatherer } from "./gatherer.ts";
 import { grower } from "./grower.ts";
+import { house } from "./house.ts";
 import { joiner } from "./joiner.ts";
 import { gradeKept, tintKept } from "./kept.ts";
 import type { Hooks, KindDef } from "./kind.ts";
@@ -62,6 +63,7 @@ export const KIND_DEFS = [
   airworks,
   furnace,
   smelter,
+  house,
 ] as const satisfies readonly KindDef[];
 export type KindName = (typeof KIND_DEFS)[number]["name"];
 

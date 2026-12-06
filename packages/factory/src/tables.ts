@@ -90,6 +90,8 @@ export const PYLON = kind("pylon");
 export const WHEEL = kind("wheel");
 export const BOILER = kind("boiler");
 export const DEPOT = kind("depot");
+/** An outpost's house: where a home's depot stands (`kinds/house.ts`). */
+export const HOUSE = kind("house");
 export const STUDY = kind("study");
 export const STOP = kind("stop");
 export const BREAKER = kind("breaker");

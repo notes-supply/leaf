@@ -18,7 +18,7 @@
 import { fromBase64 } from "./bytes.ts";
 import { unpackCells } from "./cells.ts";
 import { encode, vouch } from "./codec.ts";
-import { keptLandOf, piecesOn } from "./keptland.ts";
+import { keptLandOf, type Lands, piecesOn } from "./keptland.ts";
 import { LAND, type Land } from "./land.ts";
 import { piecesOf } from "./pieces.ts";
 import { keptBlueprint } from "./prints.ts";
@@ -72,7 +72,8 @@ function tilesRefusal(y: Yard, land: Land, dx: number, dy: number): string | nul
 /** Why a plan of the whole yard would have a piece with no tile on `land`, by `dx`, `dy`; or nothing. */
 function plansRefusal(y: Yard, land: Land, dx: number, dy: number): string | null {
   for (const b of y.blueprints) {
-    if (!b?.whole) continue;
+    // A plan of an outpost's whole yard is on that outpost's land, which the home's move leaves be.
+    if (!b?.whole || b.site !== undefined) continue;
     const off = piecesOf(b.pieces).find(
       (p) => p.x + dx < 0 || p.y + dy < 0 || p.x + dx >= land.w || p.y + dy >= land.h,
     );
@@ -114,6 +115,8 @@ export function placeOn(y: Yard, land: Land): Placing {
   const pieces = bytes ? unpackCells(bytes, on.w * on.h) : null;
   if (!Array.isArray(pieces)) return { refused: "That yard cannot be kept" };
   const prints = (Array.isArray(rec.blueprints) ? rec.blueprints : []).map(keptBlueprint);
-  const placed = vouch(rec, piecesOn(on, land, pieces), prints, land, on);
+  // The outposts come across untouched, each read back on its own land.
+  const lands: Lands = new Map(y.outposts.map((o) => [o.land.id ?? "", o.land]));
+  const placed = vouch(rec, piecesOn(on, land, pieces), prints, land, on, lands);
   return placed ? { yard: placed } : { refused: "That yard cannot be kept" };
 }

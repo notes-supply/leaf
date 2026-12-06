@@ -2,7 +2,7 @@
  * Where each thing lies in a home (`docs/COUNTRY.md`, section 6): its districts. A natural plot is for
  * one thing, with at most one lesser thing beside it, or for nothing to dig at all, and is then sold
  * for its room, its bank or its wood. Things go by the home's own shape and height (`suitOf`): ore and
- * stone on its high side, clay, sand and tar on its low and wet side and by the water, resin in its
+ * stone on its high side, coal with them on open ground, clay, sand and tar on its low and wet side and by the water, resin in its
  * woods; and the rare things, salvage and star crystal, in one or two places far out. A thing's plots
  * lie together, each touching another of them where one can, so a home has a geography; a noise of the
  * site's own over each group of things tips the choice, so no two homes answer alike.
@@ -71,6 +71,7 @@ const ORDER: readonly DepositName[] = [
   "crystal",
   "ore",
   "stone",
+  "coal",
   "tar",
   "clay",
   "sand",
@@ -80,7 +81,7 @@ const ORDER: readonly DepositName[] = [
 /** The main things each thing goes beside as a lesser one. */
 const BESIDE: Readonly<Record<DepositName, readonly DepositName[]>> = {
   deadfall: ["resin"],
-  stone: ["ore", "salvage", "crystal"],
+  stone: ["ore", "salvage", "crystal", "coal"],
   ore: ["stone", "salvage"],
   clay: ["tar", "sand"],
   sand: ["clay"],
@@ -88,6 +89,7 @@ const BESIDE: Readonly<Record<DepositName, readonly DepositName[]>> = {
   salvage: [],
   tar: ["clay"],
   crystal: [],
+  coal: ["stone"],
 };
 /** The groups whose plots share a district, each tipped by a noise of its own. */
 const GROUP: Readonly<Record<DepositName, number>> = {
@@ -100,6 +102,7 @@ const GROUP: Readonly<Record<DepositName, number>> = {
   deadfall: 2,
   salvage: 3,
   crystal: 3,
+  coal: 0,
 };
 /** How much better a plot suits a thing for touching a plot of it: so a thing's plots lie together. */
 const BESIDE_OWN = 1.4;
@@ -124,6 +127,7 @@ function landSuit(d: DepositName, f: PlotFacts): number {
     deadfall: 2 * f.woods,
     salvage: 0.5 * open + 0.2 * f.high,
     crystal: 0.5 * open,
+    coal: 0.6 * hard + 0.6 * open,
   };
   return by[d];
 }

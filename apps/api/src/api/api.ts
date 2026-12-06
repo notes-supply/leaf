@@ -18,6 +18,8 @@ import {
   HomeChoices,
   HomeTaken,
   LandHome,
+  OutpostChoices,
+  OutpostGiven,
   StillAnswer,
   StillsAnswer,
   TakeBody,
@@ -36,6 +38,7 @@ import {
   Missing,
   NotAMember,
   NotYou,
+  OutpostRefused,
   PurchaseRefused,
   Refused,
   RequestRefused,
@@ -548,6 +551,21 @@ export class GameCountryApi extends HttpApiGroup.make("gameCountry")
       success: [HomeTaken, Coming],
       error: [Invalid, CountryMissing, HomeRefused, StateUnreadable],
     }).middleware(HomeBodyErrors),
+    HttpApiEndpoint.get("outposts", "/towns/:town/outposts", {
+      params: TownParams,
+      success: [OutpostChoices, Coming],
+      error: [CountryMissing, OutpostRefused, StateUnreadable],
+    }),
+    HttpApiEndpoint.post("takeOutpost", "/outposts", {
+      payload: TakeBody,
+      success: [HomeTaken, Coming],
+      error: [Invalid, CountryMissing, OutpostRefused, StateUnreadable],
+    }).middleware(HomeBodyErrors),
+    HttpApiEndpoint.delete("giveUpOutpost", "/outposts/:site", {
+      params: { site: Schema.String },
+      success: OutpostGiven,
+      error: [CountryMissing, OutpostRefused, StateUnreadable],
+    }),
   )
   .middleware(Player)
   .prefix("/v1/game/country") {}

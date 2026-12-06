@@ -19,7 +19,7 @@ import { Ledger } from "../ledger/store.ts";
 import { Watchers } from "../live/watchers.ts";
 import { type CommandOutcome, playCommands } from "../metrics.ts";
 import { catchupDropped, CatchupWorkers } from "./catchup.ts";
-import { type CoinEntry, Coins, payable } from "./coins.ts";
+import { type CoinEntry, coinKey, Coins, payable } from "./coins.ts";
 import { Copies } from "./copies.ts";
 import { type Attempt, ctxOf, type Given, type Played, toRoom, unread } from "./games.ts";
 import { type Keeping, keptPieces } from "./kept.ts";
@@ -508,7 +508,7 @@ export class Play extends Context.Service<
               for (const [n, change] of did.coins.entries()) {
                 // Past what the player may still earn, the command is done all the same and pays what is left.
                 const amount = amounts[n] ?? 0;
-                const key = `${played.id}:${player}:${ofState(born, change.key)}`;
+                const key = coinKey(played.id, player, born, change.key);
                 // A change whose key was paid before is not paid again, and the command stands.
                 if (amount === 0 || entries.some((e) => e.key === key) || (yield* coins.posted(key))) continue;
                 const free = change.free === true;

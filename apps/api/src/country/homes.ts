@@ -1,4 +1,3 @@
-import type { PlayerId } from "@sequoia-leaf/core";
 /**
  * Homes in the country (`docs/COUNTRY.md` 6 and 8), while it is open: which sites a player may take
  * (`choices`), taking one or moving a home to one (`take`), the claims of a town for a map
@@ -19,7 +18,7 @@ import type { PlayerId } from "@sequoia-leaf/core";
  * gone, the new one's put). A yard written meanwhile (`Lost`) has the whole take tried again.
  */
 import { OPEN_TOWNS } from "@sequoia-leaf/country";
-import { FACTORY, LAND, type Land, landFromRecord, landsNamed, reachedPlots, type Yard } from "@sequoia-leaf/factory";
+import { LAND, reachedPlots, type Yard } from "@sequoia-leaf/factory";
 import { readParcelId } from "@sequoia-leaf/land";
 import { Clock, Context, Effect, Layer, Option, Schedule, Semaphore } from "effect";
 import { SecureRandom } from "effect/crypto";
@@ -30,7 +29,6 @@ import { Ledger } from "../ledger/store.ts";
 import { CountryRoom } from "../live/country.ts";
 import { Watchers } from "../live/watchers.ts";
 import { Coins } from "../play/coins.ts";
-import { GAMES } from "../play/games.ts";
 import { keptPieces } from "../play/kept.ts";
 import { LandRecords } from "../play/lands.ts";
 import type { Playing } from "../play/service.ts";
@@ -47,8 +45,10 @@ import {
   type Shut,
   type Taking,
   type Unreadable,
+  yardOf,
 } from "./home-keeping.ts";
 import { markClaims } from "./marks.ts";
+import { type GivingUp, type OutpostChoices, outpostsOn, type OutpostTaking } from "./outpost-keeping.ts";
 import type { SiteBox } from "./site-work.ts";
 import { type Asked, CountrySites, type Sites } from "./sites.ts";
 
@@ -62,7 +62,6 @@ export const MOVE_EVERY = 24 * 60 * 60_000;
 const TRIES = 3;
 
 const SHUT: Shut = { is: "shut" };
-const UNREADABLE: Unreadable = { is: "unreadable" };
 
 /** A site as a chooser shows it: whether it is free, whether it holds the player's yard, and whether it is their home. */
 export interface Choice {
@@ -156,6 +155,12 @@ export class Homes extends Context.Service<
     ) => Effect.Effect<Shut | Option.Option<{ readonly claim: Claim; readonly name: string | null }>>;
     /** Keeps the room's marks to the claims kept; says how many it put and dropped. */
     readonly mark: Effect.Effect<{ readonly put: number; readonly dropped: number }>;
+    /** A town's home sites as outposts, and what the next outpost costs or why one may not be taken (`outpost-keeping.ts`). */
+    readonly outposts: (playing: Playing, town: number) => Effect.Effect<OutpostChoices>;
+    /** Takes an outpost on a site, or answers as taken one the player has there already. */
+    readonly takeOutpost: (playing: Playing, site: number) => Effect.Effect<OutpostTaking>;
+    /** Gives up the player's outpost on a site, while nothing stands on it but its house. */
+    readonly giveUpOutpost: (playing: Playing, site: number) => Effect.Effect<GivingUp>;
   }
 >()("leaf/Homes") {
   static readonly layer = Layer.effect(
@@ -193,31 +198,20 @@ export class Homes extends Context.Service<
       const markSoon = Effect.asVoid(Effect.forkIn(mark, scope));
       yield* markSoon;
       const homes = sites === null ? null : homesOn(sites, deps, markSoon);
+      const outposts = sites === null ? null : outpostsOn(sites, deps, markSoon);
       return Homes.of({
         choices: (playing, town) => (homes === null ? Effect.succeed(SHUT) : homes.choices(playing, town)),
         take: (playing, site) => (homes === null ? Effect.succeed(SHUT) : homes.take(playing, site)),
         claims: (town) => (homes === null ? Effect.succeed(SHUT) : homes.claims(town)),
         onLand: (landId) => (homes === null ? Effect.succeed(SHUT) : homes.onLand(landId)),
         mark,
+        outposts: (playing, town) => (outposts === null ? Effect.succeed(SHUT) : outposts.choices(playing, town)),
+        takeOutpost: (playing, site) => (outposts === null ? Effect.succeed(SHUT) : outposts.take(playing, site)),
+        giveUpOutpost: (playing, site) => (outposts === null ? Effect.succeed(SHUT) : outposts.giveUp(playing, site)),
       });
     }),
   );
 }
-
-/** The player's yard as stored, read on the land record it names (`LandRecords`): none yet, the yard, or one that does not read. */
-const yardOf = (deps: Deps, player: PlayerId) =>
-  Effect.gen(function* (): Effect.fn.Return<Read | Unreadable> {
-    const found = yield* deps.store.read(player, GAMES.works.id);
-    if (Option.isNone(found)) return { yard: null, stored: null };
-    const named = yield* deps.lands.named(landsNamed(found.value.state));
-    const lands = new Map<string, Land>();
-    for (const [id, body] of "records" in named ? named.records : []) {
-      const land = landFromRecord(body, id);
-      if (land) lands.set(id, land);
-    }
-    const yard = FACTORY.decode(found.value.state, lands);
-    return yard === null ? UNREADABLE : { yard, stored: found.value };
-  });
 
 /** What yards are offered, on the country's sites and the claims kept. */
 function offersOn(sites: Sites, claims: Claims["Service"]) {

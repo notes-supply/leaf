@@ -32,6 +32,12 @@ export const OPEN_TOWNS: readonly number[] = [0];
 /** The towns of the seed's plan: the capital is the first. `test/plan.pins.ts` holds it to the base. */
 export const TOWNS = 41;
 
+/**
+ * Whether a town is open for outposts (`docs/COUNTRY.md` 10): every town but the capital. A page
+ * reads this, as Leaf does, and Leaf's outposts' routes answer `town_not_open` for any other.
+ */
+export const outpostTown = (town: number): boolean => town > 0 && town < TOWNS;
+
 /** Stretches along a side of the land: squares of `STRETCH` tiles, each a part of the plan. */
 export const STRETCHES = REGION / STRETCH;
 

@@ -235,7 +235,7 @@ export function encode(y: Yard, keep: Keep = {}): string {
  * the whole scan (`WIDER`); else 9.
  */
 function versionFor(y: Yard, rec: Rec, pieces: readonly KeptPiece[]): number {
-  if (y.outposts.length > 0) return OUTPOSTS;
+  if (ofOutposts(y)) return OUTPOSTS;
   if (y.land.id !== undefined) return SITED;
   if (rec.names !== undefined) return BLUEPRINT_NAMES;
   if (needsSortBut(y, rec)) return SORT_BUT;
@@ -250,6 +250,12 @@ function versionFor(y: Yard, rec: Rec, pieces: readonly KeptPiece[]): number {
   if (!WIDER) return pastTen(y) ? VERSION : PLACED;
   return knownAt10(keptNames(rec, pieces, keptPrints(rec), y.land.w * y.land.h)) ? PLACED : VERSION;
 }
+
+/**
+ * Whether a player's state holds anything of outposts: an outpost, or a plan of an outpost's whole
+ * yard, kept after its outpost was given up, whose site a reader of version 20 would drop.
+ */
+const ofOutposts = (y: Yard): boolean => y.outposts.length > 0 || y.blueprints.some((b) => b?.site !== undefined);
 
 /** A kept record's blueprints, each as kept (`keptBlueprint`). */
 const keptPrints = (raw: Rec): KeptBlueprint[] =>

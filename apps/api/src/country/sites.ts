@@ -35,6 +35,8 @@ export interface SiteWorker {
     reached: readonly string[],
   ) => Effect.Effect<Worked<{ readonly sites: readonly SiteBox[] }>, unknown>;
   readonly land: (site: number, reached: readonly string[]) => Effect.Effect<Worked<Made>, unknown>;
+  readonly outposts: (town: number) => Effect.Effect<Worked<{ readonly sites: readonly SiteBox[] }>, unknown>;
+  readonly outpostLand: (site: number) => Effect.Effect<Worked<Made>, unknown>;
 }
 
 /** What is worked out off the thread: kept, or coming, and in how many seconds to ask again. */
@@ -54,6 +56,10 @@ export interface Sites {
   readonly seconds: (reached: readonly string[]) => Effect.Effect<Asked<readonly SiteBox[]>>;
   /** A site's land as a record, for a yard that has reached these plots; coming while a part it needs is not kept. */
   readonly land: (site: number, reached: readonly string[]) => Effect.Effect<Made | { readonly coming: number }>;
+  /** The home sites of a town open for outposts (none for another), kept for good once known. */
+  readonly outposts: (town: number) => Effect.Effect<Asked<readonly SiteBox[]>>;
+  /** A home site's land as an outpost, as a record; coming while a part it needs is not kept. */
+  readonly outpostLand: (site: number) => Effect.Effect<Made | { readonly coming: number }>;
 }
 
 /** The country's sites, or none: the country is shut. None unless given. */
@@ -74,6 +80,8 @@ export const threadSites = (dir: string, seed: number): Effect.Effect<SiteWorker
       holding: (town, reached) => client.Holding({ town, reached }),
       seconds: (reached) => client.Seconds({ reached }),
       land: (site, reached) => client.Land({ site, reached }),
+      outposts: (town) => client.OutpostSites({ town }),
+      outpostLand: (site) => client.OutpostLand({ site }),
     };
   });
 
@@ -83,6 +91,8 @@ export const workHere = (work: SiteWork): SiteWorker => ({
   holding: (town, reached) => Effect.sync(() => orMissing(() => ({ sites: work.holding(town, reached) }))),
   seconds: (reached) => Effect.sync(() => orMissing(() => ({ sites: work.seconds(reached) }))),
   land: (site, reached) => Effect.sync(() => orMissing(() => work.land(site, reached))),
+  outposts: (town) => Effect.sync(() => orMissing(() => ({ sites: work.outposts(town) }))),
+  outpostLand: (site) => Effect.sync(() => orMissing(() => work.outpostLand(site))),
 });
 
 /** The key a yard's reach is kept under: its plots, in order. */
@@ -140,6 +150,13 @@ export const sitesOn = (worker: Effect.Effect<SiteWorker, unknown, Scope.Scope>)
       const homes: Slots<readonly SiteBox[]> = { kind: "homes", kept: recent(HOLDINGS_KEPT) };
       const holdings: Slots<ReadonlySet<number>> = { kind: "holding", kept: recent(HOLDINGS_KEPT) };
       const seconds: Slots<readonly SiteBox[]> = { kind: "seconds", kept: recent(HOLDINGS_KEPT) };
+      const outposts: Slots<readonly SiteBox[]> = { kind: "outposts", kept: recent(HOLDINGS_KEPT) };
+      /** What the thread made of a site's land, or coming for a part it needs that is not kept. */
+      const made = (work: (w: SiteWorker) => Effect.Effect<Worked<Made>, unknown>) =>
+        Effect.flatMap(started, work).pipe(
+          Effect.map((got) => (isMissing(got) ? { coming: ASK_AGAIN } : got)),
+          Effect.orDie,
+        );
       return {
         homes: (town) =>
           ask(
@@ -162,11 +179,15 @@ export const sitesOn = (worker: Effect.Effect<SiteWorker, unknown, Scope.Scope>)
             (w) => w.seconds(reached),
             (got) => got.sites,
           ),
-        land: (site, reached) =>
-          Effect.flatMap(started, (w) => w.land(site, reached)).pipe(
-            Effect.map((made) => (isMissing(made) ? { coming: ASK_AGAIN } : made)),
-            Effect.orDie,
+        land: (site, reached) => made((w) => w.land(site, reached)),
+        outposts: (town) =>
+          ask(
+            outposts,
+            String(town),
+            (w) => w.outposts(town),
+            (got) => got.sites,
           ),
+        outpostLand: (site) => made((w) => w.outpostLand(site)),
       } satisfies Sites;
     }),
   );

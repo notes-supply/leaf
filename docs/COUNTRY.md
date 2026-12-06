@@ -177,7 +177,7 @@ which `landOf` makes a land of). It is a pure function, and the rule carries a v
 every choice it makes by chance, so a new version is a new land. It runs once, when the site is
 taken, on a worker thread; what it returns is kept and never made again. `holds(region, site,
 reached)` says whether a site holds a yard that has reached those plots. Built: `packages/country`,
-whose README says it step by step; the rule is `homeRule(reached)`, version 1.
+whose README says it step by step; the rule is `homeRule(reached)`, version 2 (coal since tier 9).
 
 A land record holds everything the Works' rules read and nothing else: width and height (the
 site's box), deposits, water, fords, redwood trunks, the depot or outpost house, the plots, and for
@@ -259,7 +259,13 @@ How a home's land is made:
    two at most, and the rest in two at most in the median home, on their side of it. The guild land's
    fourth ring holds tier 9's coal on 120 tiles of its open ground (`k`, `packages/factory/src/content/plots.ts`):
    a stamp copies the guild land's arrays, not its letters, so a land record made before tier 9 holds clear
-   ground there and one made since holds coal; natural plots hold none yet (the rule lays only `DEPOSITS`).
+   ground there and one made since holds coal. Coal is a tenth thing the rule lays (`DEPOSITS`, rule
+   version 2), with ore and stone, on open ground: its first place, worked out from the guild land's
+   own plots as every thing's is, lies no further out than the fourth ring and is opened no later, on
+   the plot that will cost least, so in every home of the capital it is a bed of 24 tiles in the second
+   ring at 49,000 to 140,000 Coins (median 88,000) against the guild land's cheapest, The Barrows at
+   300,000; and the fourth ring and beyond are owed the guild land's share by ring (a home holds 120 to
+   460 tiles of coal, median 267).
 6. **The step that opens a plot** is a number: 0 the yard plot, 1 Long Meadow, 2 Clay Bank, Stream
    Bend and Old Quarry, 3 Resin Grove, 4 Windfall Hollow, Far Seam and Millpond, 5 the second and
    third rings (tier 4's commission), 6 the fourth ring and everything beyond (tier 6's). Goals
@@ -271,8 +277,15 @@ How a home's land is made:
 
 Outposts and estates use the same function with other rules (section 10). A rule carries what
 differs: its stamp, a plot's size, and how many times the guild land's rings' deposits each thing is
-given. Only the home rule is built; an outpost's house and an estate's want of any stamp are added
-to the rule's stamp when section 10 is built.
+given. Built: the home rule and the outpost rule (`outpostRule`, section 10): no stamp, natural plots
+over the whole outline, the one nearest the gate the house's (the land's first plot, which comes
+with the claim; the house on its nine tiles nearest the gate), the rest priced, cleared and owed
+from the guild land's second ring, its town's two things four times a home's share and nothing else
+laid, each thing by its ring (`farOff` false: an outpost rich in star crystal has it near its house),
+and each of its two things given a first place as a home's are, of four times the guild land's first
+bed, on the plot that will cost least (so an open-country outpost has 96 tiles of coal in its second
+ring, which the guild land holds only from its fourth).
+An estate's want of any stamp is added when it is built.
 
 The rule's taste is judged from pictures: `bun run sites` in `packages/country` draws a sheet of
 twenty sites of the capital with their plots, three of them again for yards that have reached
@@ -469,6 +482,17 @@ lacks against being in the visit's room is its people: the owner's figure moving
 told in the visit's room alone (`ownerMovesOnly`), so a watcher sees the owner only through the
 country's own frames, while the owner is in the country and in hearing.
 
+**Outposts** (built, `apps/api/src/country/outpost-keeping.ts`). A town's home sites as outposts,
+with what the next costs and why one may not be taken yet (`GET /v1/game/country/towns/<town>/outposts`);
+taking one (`POST /v1/game/country/outposts`), the Works' rules' take (its tier, its price, its
+house) in the yard's one transaction with the land record (made on the sites' thread under the
+outpost rule of its town's kind), the claim (kind `outpost`, its mark saying so) and the Coins,
+weighed against the balance the transaction reads and keyed as a command's are, so a take asked
+again for the player's own outpost is answered as taken and moves nothing; and giving one up
+(`DELETE /v1/game/country/outposts/<site>`), the claim let go with the outpost, its record kept.
+The stills, the watch and where a yard stands answer for an outpost as for a home. A page learns
+which towns take outposts from `outpostTown` in `packages/country`, as Leaf does.
+
 **Merging players.** When two players become one, the state that stays keeps its claims and the
 other's claims are let go. (Built: the claims go with the Works yard that stays, and the room's marks follow within
 the minute.)
@@ -560,12 +584,18 @@ numbers and get their own balance pass and brief.
 - **An outpost** has no homestead. It has an outpost house, three tiles square, which powers and
   lights as a depot does and sells nothing. Its land is rich in its town's two deposits, four times
   a home's share of them. The plot round the house comes with the claim. Towns' deposits follow
-  their kind: hills give ore, stone and star crystal; a harbour sand and salvage; a wood's edge
-  deadfall and resin; a crossing or open country clay and tar.
+  their kind: hills give ore and star crystal (stone lies everywhere in hill ground); a harbour sand
+  and salvage; a wood's edge deadfall and resin; a crossing clay and tar; open country stone and coal,
+  for tier 9's furnace. (Built:
+  every town but the capital takes outposts, on its home sites, `outpostTown`; on 831 home sites of
+  six towns every land is sound, its house stands and each of its two things lies at 4.0 to 4.4
+  times a home's share, `packages/country/test/outpost.pins.ts`.)
 - **An estate** is a second-kind site with plots of about 1,600 tiles and few deposits: room.
 - **Taking them.** The first outpost may be taken when tier 4's commission is done, a second at
   tier 6, a third at tier 8; an estate at tier 6. The first outpost costs 50,000 Coins and each
-  next one three times the last; an estate 2,000,000.
+  next one three times the last; an estate 2,000,000. (Built for outposts: a home is needed first,
+  and an outpost may be given up while nothing stands on it but its house, for no Coins back:
+  section 8.)
 - **Routes and carts.** A route runs from one of your sites to another along the lanes and roads;
   its length is the plan's. A loading dock at the first site takes goods for the route. A cart
   dock at the other gives them out onto a belt in the order they came. A cart holds 200 things and

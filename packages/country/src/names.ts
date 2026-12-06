@@ -27,6 +27,7 @@ const WORDS: Readonly<Record<Character, { readonly places: readonly string[]; re
   tar: { places: ["Seeps", "Tar Pits", "Mire", "Pitch Hollow", "Black Bottom"], before: ["Black", "Sour"] },
   salvage: { places: ["Diggings", "Workings", "Scrap Heaps", "Dump", "Spoil"], before: ["Old", "Lost"] },
   crystal: { places: ["Starfall", "Glints", "Star Field", "Shards", "Bright Hollow"], before: ["Star", "Bright"] },
+  coal: { places: ["Coal Pits", "Coalfield", "Black Seam", "Pit Heap", "Coal Bank"], before: ["Black", "Smoky"] },
   deadfall: { places: ["Windfall", "Brash", "Deadwood", "Fallen Wood", "Lop Wood"], before: ["Old", "Dry"] },
   wood: { places: ["Wood", "Copse", "Holt", "Spinney", "Hanger", "Thicket"], before: ["Dark", "Deep"] },
   bank: { places: ["Bank", "Reach", "Water Meadow", "Bend", "Shore"], before: ["Reedy", "Still"] },
@@ -44,6 +45,7 @@ const SAID: Readonly<Record<DepositName, string>> = {
   salvage: "salvage",
   tar: "tar",
   crystal: "star crystal",
+  coal: "coal",
 };
 
 /** What a natural plot is, as it is named. */
@@ -191,6 +193,9 @@ const FOR: Readonly<
   salvage: {
     any: ["Old diggings full of salvage", "Salvage in heaps from old diggings", "Old workings, full of salvage"],
   },
+  coal: {
+    any: ["Coal in black seams near the surface", "A coalfield, its seams just under the turf", "Black seams of coal"],
+  },
   crystal: {
     any: [
       "Where the star came down: star crystal in the open",
@@ -206,6 +211,7 @@ const LITTLE: Readonly<Partial<Record<DepositName, string>>> = {
   salvage: "Old diggings with a little salvage in them: enough to start on",
   tar: "A seep of tar: enough to start on",
   crystal: "A little star crystal, which comes out slowly",
+  coal: "A thin seam of coal: enough to start on",
 };
 
 /** The reason to buy a plot with nothing to dig: room, a bank, a wood. */

@@ -47,6 +47,8 @@ const handlers = Layer.unwrap(
       Holding: ({ town, reached }) => asked(() => ({ sites: work.holding(town, reached) })),
       Seconds: ({ reached }) => asked(() => ({ sites: work.seconds(reached) })),
       Land: ({ site, reached }) => asked(() => work.land(site, reached)),
+      OutpostSites: ({ town }) => asked(() => ({ sites: work.outposts(town) })),
+      OutpostLand: ({ site }) => asked(() => work.outpostLand(site)),
     });
   }),
 ).pipe(Layer.orDie);

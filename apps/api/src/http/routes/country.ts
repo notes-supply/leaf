@@ -9,8 +9,9 @@ import { HttpServerRequest, HttpServerResponse } from "effect/http";
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api";
 
 import { CurrentIdentity, LeafApi } from "../../api/api.ts";
-import { CountryMissing, HomeRefused, Invalid } from "../../api/errors.ts";
+import { CountryMissing, HomeRefused, Invalid, OutpostRefused } from "../../api/errors.ts";
 import { type Coming, Homes, type Moving } from "../../country/homes.ts";
+import type { OutpostRefusal } from "../../country/outpost-keeping.ts";
 import { type Still, Stills, STILLS_AT_ONCE, TAG } from "../../country/stills.ts";
 import { GAMES } from "../../play/games.ts";
 import { playingOf, unreadable } from "./shared.ts";
@@ -83,9 +84,73 @@ export const GameCountryHandlers = HttpApiBuilder.group(LeafApi, "gameCountry", 
               return { site: taken.claim.site, town: taken.claim.town, land: taken.claim.landId, rev: taken.rev };
           }
         }),
-      );
+      )
+      .handle("outposts", ({ params }) => outpostsOf(homes, params.town))
+      .handle("takeOutpost", ({ payload }) => outpostTaken(homes, payload.site))
+      .handle("giveUpOutpost", ({ params }) => outpostGiven(homes, params.site));
   }),
 );
+
+/** An outpost refused as the page is told it: no such site `404`, else `409` with its code. */
+const outpostNo = (no: OutpostRefusal) =>
+  no.code === "no_such_site"
+    ? new CountryMissing({ code: "no_such_site", message: no.message })
+    : new OutpostRefused({ code: no.code, message: no.message });
+
+/** A town's home sites as outposts (`outpost-keeping.ts`). */
+const outpostsOf = (homes: Homes["Service"], townText: string) =>
+  Effect.gen(function* () {
+    const town = yield* townOf(townText);
+    const chosen = yield* homes.outposts(playingOf(yield* CurrentIdentity), town);
+    switch (chosen.is) {
+      case "shut":
+        return yield* shut;
+      case "not_open":
+        return yield* new OutpostRefused({ code: "town_not_open", message: "That town takes no outposts" });
+      case "unreadable":
+        return yield* unreadable;
+      case "coming":
+        return coming(chosen);
+      case "chosen":
+        return { town, sites: chosen.sites, price: chosen.price, refused: chosen.refused };
+    }
+  });
+
+/** An outpost taken, or as taken already. */
+const outpostTaken = (homes: Homes["Service"], site: number) =>
+  Effect.gen(function* () {
+    const taken = yield* homes.takeOutpost(playingOf(yield* CurrentIdentity), site);
+    switch (taken.is) {
+      case "shut":
+        return yield* shut;
+      case "unreadable":
+        return yield* unreadable;
+      case "coming":
+        return coming(taken);
+      case "refused":
+        return yield* outpostNo(taken);
+      case "taken":
+        return { site: taken.claim.site, town: taken.claim.town, land: taken.claim.landId, rev: taken.rev };
+    }
+  });
+
+/** An outpost given up. */
+const outpostGiven = (homes: Homes["Service"], siteText: string) =>
+  Effect.gen(function* () {
+    if (!/^(0|[1-9]\d{0,14})$/.test(siteText))
+      return yield* new CountryMissing({ code: "no_such_site", message: "No such site" });
+    const given = yield* homes.giveUpOutpost(playingOf(yield* CurrentIdentity), Number(siteText));
+    switch (given.is) {
+      case "shut":
+        return yield* shut;
+      case "unreadable":
+        return yield* unreadable;
+      case "refused":
+        return yield* outpostNo(given);
+      case "given":
+        return { rev: given.rev };
+    }
+  });
 
 /** How long a browser keeps a still: a page asks again each minute, with the tag it holds. */
 const STILL_KEPT_FOR = "public, max-age=10";

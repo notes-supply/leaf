@@ -14,10 +14,29 @@
  * The yards tick together on the home's clock, the home first and then each outpost in the order it
  * was taken, every tick (`tick.ts`), so a state is the same whoever runs it. A command names its yard
  * by `site` (none: the home); Undo's entries name theirs.
+ *
+ * An outpost has a house where a home has its depot (`kinds/house.ts`), stood with it. Taking one
+ * (`takeOutpost`) costs Coins, the first `OUTPOST_FIRST` and each next `OUTPOST_RISE` times the last,
+ * once the commission of its tier (`OUTPOST_TIERS`) is done; it may be given up (`giveUpOutpost`)
+ * while nothing stands on it but its house, for no Coins back. Leaf takes and gives up outposts in the
+ * yard's one transaction with the claim and the land record (`apps/api/src/country/outposts.ts`).
  */
+import type { CoinChange } from "@sequoia-leaf/core";
+
+import { priced } from "./did.ts";
 import type { Land } from "./land.ts";
 import { emptyPlace, SHARED, type YardPlace } from "./newyard.ts";
-import type { Yard } from "./yard.ts";
+import { REASON } from "./reasons.ts";
+import { HOUSE, MILLI, NONE } from "./tables.ts";
+import { place, type Yard } from "./yard.ts";
+
+/** What the first outpost costs, in Coins; each next costs `OUTPOST_RISE` times the last. */
+export const OUTPOST_FIRST = 50_000;
+export const OUTPOST_RISE = 3;
+/** The tier whose commission must be done for each outpost, the first first: as many outposts as there are. */
+export const OUTPOST_TIERS: readonly number[] = [4, 6, 8];
+/** What the `n`th outpost costs (0 the first). */
+export const outpostPrice = (n: number): number => OUTPOST_FIRST * OUTPOST_RISE ** n;
 
 /** What every outpost is made from: the player's fields, each read and written on its home. */
 const OUTPOST: object = Object.create(
@@ -56,7 +75,74 @@ export function outpostOf(home: Yard, own: Omit<YardPlace, "home" | "outposts">)
 export function addOutpost(home: Yard, land: Land, site: number): Yard {
   if (home.home !== null) throw new Error("An outpost has no outposts");
   if (home.outposts.some((o) => o.site === site)) throw new Error(`The home has an outpost on site ${site}`);
-  return outpostOf(home, { ...emptyPlace(land), site });
+  return standHouse(outpostOf(home, { ...emptyPlace(land), site }));
+}
+
+/** Stands an outpost's house where its land's depot is: on a new outpost, and on one read back. Says the outpost. */
+export function standHouse(outpost: Yard): Yard {
+  const [x, z] = outpost.land.depot;
+  place(outpost, z * outpost.land.w + x, HOUSE, 0);
+  return outpost;
+}
+
+/** Why a home may not take another outpost: as many as may be taken, its tier's commission not done, or Coins short; with what the page says. */
+export interface OutpostRefusal {
+  readonly code: "too_many" | "not_yet" | "not_enough_coins";
+  readonly why: string;
+}
+
+/** Why a home may not take another outpost now, with `coins` to spend (the purse's and the till's whole Coins); null if it may. */
+export function outpostRefusal(home: Yard, coins: number): OutpostRefusal | null {
+  const n = home.outposts.length;
+  const tier = OUTPOST_TIERS[n];
+  if (tier === undefined) return { code: "too_many", why: `You have ${n} outposts: no more may be taken` };
+  if (home.open.tier <= tier)
+    return { code: "not_yet", why: `Outpost ${n + 1} may be taken once tier ${tier}'s commission is done` };
+  const price = outpostPrice(n);
+  return coins < price ? { code: "not_enough_coins", why: `Not enough Coins: ${price - coins} short` } : null;
+}
+
+/**
+ * Takes an outpost on `land`, its site `site`, for a home with `coins` in the purse: refused, saying
+ * why (`outpostRefusal`, the till's whole Coins counted with the purse's), or done: the new outpost,
+ * and the Coins it moved (what was in the till paid in, and its price), keyed by the home's count of
+ * changes as every command's are. What Undo would undo is let go, as on any change of land.
+ */
+export function takeOutpost(
+  home: Yard,
+  land: Land,
+  site: number,
+  coins: number,
+):
+  | { readonly ok: true; readonly outpost: Yard; readonly coins: CoinChange[] }
+  | ({ readonly ok: false } & OutpostRefusal) {
+  if (home.home !== null || yardAt(home, site) !== null)
+    return { ok: false, code: "too_many", why: "You have that outpost already" };
+  const no = outpostRefusal(home, coins + Math.floor(home.till / MILLI));
+  if (no !== null) return { ok: false, ...no };
+  const paid = priced(home, outpostPrice(home.outposts.length), REASON.outpost);
+  home.history = [];
+  return { ok: true, outpost: addOutpost(home, land, site), coins: paid };
+}
+
+/** Why an outpost may not be given up: none of that site, or something standing on it but its house; null if it may. */
+export function giveUpRefusal(home: Yard, site: number): string | null {
+  const o = yardAt(home, site);
+  if (o === null || o === home) return "You have no outpost there";
+  return o.kind.some((k) => k !== NONE && k !== HOUSE) ? "Take up everything on the outpost first" : null;
+}
+
+/** Gives up an outpost, for no Coins back, letting go of what Undo would undo: refused, saying why (`giveUpRefusal`), or done. */
+export function giveUpOutpost(home: Yard, site: number): string | null {
+  const why = giveUpRefusal(home, site);
+  if (why !== null) return why;
+  home.outposts.splice(
+    home.outposts.findIndex((o) => o.site === site),
+    1,
+  );
+  home.history = [];
+  home.rev++;
+  return null;
 }
 
 /** The player's yard a command names by its site: the home for none, else that outpost, or none. */

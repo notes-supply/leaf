@@ -42,6 +42,7 @@ export const COLOUR: Readonly<Record<DepositName, Rgb>> = {
   salvage: [70, 160, 170],
   tar: [34, 30, 34],
   crystal: [220, 120, 240],
+  coal: [62, 66, 80],
 };
 
 /** A tint for each ring from the yard's, lighter to darker; past the last, the last. */

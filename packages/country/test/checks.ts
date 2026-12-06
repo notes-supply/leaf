@@ -287,3 +287,37 @@ export function cheapestHolding(land: Land, d: string): { name: string; price: n
   const p = holding.reduce((a, b) => (b.price < a.price ? b : a));
   return { name: p.name, price: p.price };
 }
+
+/** An outpost's house stands: its plot is the land's first, the yard plot, and the nine tiles round the depot's place are all of it, clear ground. */
+export function houseFaults(land: Land): string[] {
+  const [x, y] = land.depot;
+  const first = land.plots[0];
+  if (first?.id !== "yard") return ["the house's plot is not the land's first"];
+  const nine = [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => (y + dy) * land.w + x + dx));
+  return nine.some((i) => land.plot[i] !== first.plot || land.water[i] === 1 || land.deposit[i] !== NONE)
+    ? ["the house does not stand on nine clear tiles of its plot"]
+    : [];
+}
+
+/**
+ * An outpost holds, in its natural plots, `share` times what a home's natural plots are owed of each of
+ * its two things on rings of the same number and size, each ring's share rounded up as the rule rounds
+ * it (from the guild land's second ring; past its last, the last's for each of as many tiles); and how
+ * many times a home's owed share each thing came to.
+ */
+export function richOf(land: Land, things: readonly string[], share: number): { faults: string[]; times: number[] } {
+  const { holds, tiles } = ringsOf(land);
+  const last = GUILD_RINGS[LAST_RING];
+  const times: number[] = [];
+  const faults = things.flatMap((d) => {
+    const k = DEPOSITS.findIndex((name) => name === d);
+    const thing = DEPOSITS[k] ?? "deadfall";
+    const owed = (n: number, ring: number): number =>
+      ring <= LAST_RING ? (GUILD_RINGS[ring]?.holds[thing] ?? 0) : ((last?.holds[thing] ?? 0) * n) / (last?.tiles ?? 1);
+    const has = holds.reduce((total, row, ring) => total + (ring > 1 ? (row?.[k] ?? 0) : 0), 0);
+    const wants = tiles.reduce((total, n, ring) => total + (ring > 1 ? Math.ceil(share * owed(n, ring)) : 0), 0);
+    times.push((has * share) / Math.max(1, wants));
+    return has < wants ? [`the natural plots hold ${has} ${d} of ${wants}`] : [];
+  });
+  return { faults, times };
+}

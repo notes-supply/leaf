@@ -191,6 +191,7 @@ export const FIRSTS: Readonly<Record<DepositName, First>> = {
   salvage: firstOf("salvage"),
   tar: firstOf("tar"),
   crystal: firstOf("crystal"),
+  coal: firstOf("coal"),
 };
 
 /** The step a natural plot of a ring opens at: its ring's on the guild land, the last ring's past it. */

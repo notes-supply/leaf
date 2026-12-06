@@ -9,4 +9,5 @@ export const REASON = {
   buyPlot: "A plot for the Works",
   fell: "Felled in the Works",
   undo: "Undone in the Works",
+  outpost: "An outpost for the Works",
 } as const;

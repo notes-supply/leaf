@@ -5,7 +5,10 @@
  */
 import { describe, expect, it } from "bun:test";
 
+import { CASE_LAND } from "../review/cases.ts";
+import { ENTRY_FLAGS } from "../src/history.ts";
 import * as F from "../src/index.ts";
+import { namesOnto } from "../src/printname.ts";
 import { delivering, give, must } from "./yards.ts";
 
 /** An hour of ticks. */
@@ -222,9 +225,12 @@ describe("a state of several yards", () => {
     must(y, { do: "saveYard", slot: 0, site: ONE });
     expect(y.blueprints[0]).toMatchObject({ whole: true, site: ONE });
     expect(F.decode(F.encode(y), lands())?.blueprints[0]).toEqual(y.blueprints[0]);
-    const standing = (): number => one.kind.filter((k) => k !== F.NONE).length;
+    // What the player stood there: everything but the outpost's house.
+    const built = (): number[] =>
+      Array.from(one.kind.keys()).filter((i) => ![F.NONE, F.HOUSE].includes(one.kind[i] ?? F.NONE));
+    const standing = (): number => built().length;
     const was = standing();
-    must(y, { do: "clear", tiles: Array.from(one.kind.keys()).filter((i) => one.kind[i] !== F.NONE), site: ONE });
+    must(y, { do: "clear", tiles: built(), site: ONE });
     expect(standing()).toBe(0);
     const back = { do: "placeBlueprint", slot: 0, turns: 0, x: 0, y: 0 };
     for (const elsewhere of [{}, { site: TWO }]) {
@@ -233,5 +239,142 @@ describe("a state of several yards", () => {
     }
     must(y, { ...back, site: ONE });
     expect(standing()).toBe(was);
+  });
+});
+
+describe("what an outpost shares, and what is its own (review of E1a)", () => {
+  it("begins research in every yard: a Study in an outpost drops what it had begun for the research before", () => {
+    const y = F.create({ seed: 1, tier: 5 });
+    const o = F.addOutpost(y, LANDS[0] ?? F.LAND, ONE);
+    must(y, { do: "build", kind: "study", x: 22, y: 22, dir: 0, site: ONE });
+    const [first, next] = F.ALL_GOALS.filter((g) => !F.isNode(g) && F.studyRefusal(y, g) === null);
+    if (first === undefined || next === undefined) throw new Error("no research to study");
+    for (const g of [first, next]) must(y, { do: "study", research: F.GOALS[g]?.id ?? "" });
+    const r = F.holderOf(o, F.at(o, 22, 22));
+    o.holders.making[r] = F.item("timber");
+    o.holders.work[r] = 7;
+    o.holders.idle[r] = 1;
+    // The research first in the line taken out at home: the next begins, for every Study of the player's.
+    must(y, { do: "unstudy", research: F.GOALS[first]?.id ?? "" });
+    expect([o.holders.making[r], o.holders.work[r], o.holders.idle[r]]).toEqual([F.NONE, 0, 0]);
+  });
+
+  it("leaves for a newer Leaf a save whose only unknown is in an outpost's Undo entries", () => {
+    const y = player({ one: true });
+    y.history = [];
+    must(y, { do: "remove", x: 21, y: 18, site: ONE, id: "r-1" });
+    const kept = record(y);
+    const [entry] = Array.isArray(kept["history"]) ? kept["history"] : [];
+    const [, site, text] = /^(\d+):(.*)$/.exec(String(entry)) ?? [];
+    const bytes = F.fromBase64(text ?? "");
+    if (site !== String(ONE) || !bytes) throw new Error("no outpost entry");
+    expect(F.decode(F.encode(y), lands())?.history.length).toBe(1);
+    // A flag no reader here knows, on the entry's flags (after its id's length and its three bytes).
+    const unknown = [1, 2, 4, 8, 16, 32, 64, 128].find((bit) => (ENTRY_FLAGS & bit) === 0) ?? 128;
+    const later = Uint8Array.from(bytes);
+    later[4] = (later[4] ?? 0) | unknown;
+    const save = JSON.stringify({ ...kept, history: [`${site}:${F.toBase64(later)}`] });
+    expect([F.keptLater(save, y.land), F.decode(save, lands())]).toEqual([true, null]);
+  });
+
+  it("keeps a plan of an outpost's whole yard that outpost's when it is named, renamed, or named from Leaf's notes", () => {
+    const y = player({ one: true });
+    const whole = F.goalNamed("wholeyard");
+    if (whole === null) throw new Error("no plan of the whole yard");
+    y.done.push(whole);
+    F.reopen(y);
+    must(y, { do: "saveYard", slot: 0, site: ONE });
+    must(y, { do: "namePrint", slot: 0, name: "The mill row" });
+    expect(y.blueprints[0]).toMatchObject({ whole: true, site: ONE, name: "The mill row" });
+    must(y, { do: "namePrint", slot: 0, name: "" });
+    expect(y.blueprints[0]?.site).toBe(ONE);
+    namesOnto(y, ["From the notes"]);
+    expect(y.blueprints[0]).toMatchObject({ site: ONE, name: "From the notes" });
+    const did = give(y, { do: "placeBlueprint", slot: 0, turns: 0, x: 0, y: 0 });
+    expect("refused" in did && did.why).toBe("That plan is of another of your yards");
+  });
+
+  it("is kept at version 21 while it keeps a plan of an outpost's whole yard, after its last outpost is given up", () => {
+    const y = player({ one: true });
+    const whole = F.goalNamed("wholeyard");
+    if (whole === null) throw new Error("no plan of the whole yard");
+    y.done.push(whole);
+    F.reopen(y);
+    must(y, { do: "saveYard", slot: 0, site: ONE });
+    const one = F.yardAt(y, ONE);
+    if (!one) throw new Error("no outpost");
+    must(y, {
+      do: "clear",
+      tiles: Array.from(one.kind.keys()).filter((i) => ![F.NONE, F.HOUSE].includes(one.kind[i] ?? F.NONE)),
+      site: ONE,
+    });
+    expect(F.giveUpOutpost(y, ONE)).toBeNull();
+    // A reader of version 20 drops a plan's site, and the plan could then be put down at home.
+    expect(record(y)["v"]).toBe(F.OUTPOSTS);
+    expect(F.decode(F.encode(y), y.land)?.blueprints[0]?.site).toBe(ONE);
+  });
+
+  it("moves its home by the rule a home without outposts moves by, its outposts and their plans coming across untouched", () => {
+    const y = player({ one: true });
+    const whole = F.goalNamed("wholeyard");
+    if (whole === null) throw new Error("no plan of the whole yard");
+    y.done.push(whole);
+    F.reopen(y);
+    must(y, { do: "saveYard", slot: 1, site: ONE });
+    const placed = F.placeOn(y, CASE_LAND.land);
+    if ("refused" in placed) throw new Error(placed.refused);
+    const moved = placed.yard;
+    expect([moved.land.id, moved.outposts.map((o) => [o.site, o.land.id])]).toEqual([
+      CASE_LAND.land.id,
+      y.outposts.map((o) => [o.site, o.land.id]),
+    ]);
+    expect(outpostPlace(moved, ONE)).toEqual(outpostPlace(y, ONE));
+    expect(moved.blueprints[1]).toEqual(y.blueprints[1]);
+  });
+});
+
+describe("taking an outpost", () => {
+  it("is allowed once its tier's commission is done, costs its price, rising, and stands its house", () => {
+    const tier4 = F.create({ seed: 3, tier: 4 });
+    expect(F.takeOutpost(tier4, LANDS[0] ?? F.LAND, ONE, 1e9)).toEqual({
+      ok: false,
+      code: "not_yet",
+      why: "Outpost 1 may be taken once tier 4's commission is done",
+    });
+    const y = F.create({ seed: 3, tier: 5 });
+    expect(F.takeOutpost(y, LANDS[0] ?? F.LAND, ONE, F.OUTPOST_FIRST - 1)).toEqual({
+      ok: false,
+      code: "not_enough_coins",
+      why: "Not enough Coins: 1 short",
+    });
+    const took = F.takeOutpost(y, LANDS[0] ?? F.LAND, ONE, F.OUTPOST_FIRST);
+    if (!took.ok) throw new Error(took.why);
+    expect(took.coins.map((c) => [c.amount, c.reason])).toEqual([[-F.OUTPOST_FIRST, "An outpost for the Works"]]);
+    const [x, z] = took.outpost.land.depot;
+    expect(took.outpost.kind[z * took.outpost.land.w + x]).toBe(F.HOUSE);
+    // Taken once: the same site again is refused; a second waits for tier 6's commission, at three times the price.
+    expect(F.takeOutpost(y, LANDS[0] ?? F.LAND, ONE, 1e9)).toMatchObject({
+      ok: false,
+      why: "You have that outpost already",
+    });
+    expect(F.outpostRefusal(y, 1e9)?.why).toBe("Outpost 2 may be taken once tier 6's commission is done");
+    const later = F.create({ seed: 3, tier: 7 });
+    expect(F.outpostPrice(1)).toBe(3 * F.OUTPOST_FIRST);
+    expect(F.outpostRefusal(later, F.outpostPrice(0) - 1)).toEqual({
+      code: "not_enough_coins",
+      why: "Not enough Coins: 1 short",
+    });
+  });
+
+  it("may be given up while nothing but its house stands on it, for no Coins back", () => {
+    const y = F.create({ seed: 3, tier: 5 });
+    const took = F.takeOutpost(y, LANDS[0] ?? F.LAND, ONE, F.OUTPOST_FIRST);
+    if (!took.ok) throw new Error(took.why);
+    must(y, { do: "build", kind: "belt", x: 20, y: 18, dir: 0, site: ONE });
+    expect(F.giveUpOutpost(y, ONE)).toBe("Take up everything on the outpost first");
+    must(y, { do: "remove", x: 20, y: 18, site: ONE });
+    const till = y.till;
+    expect(F.giveUpOutpost(y, ONE)).toBeNull();
+    expect([y.outposts.length, y.till, F.giveUpOutpost(y, ONE)]).toEqual([0, till, "You have no outpost there"]);
   });
 });

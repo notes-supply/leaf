@@ -15,7 +15,7 @@ import { isLandId, type KeptLand, keptLandOf, keptOn, type Lands, piecesOn, tile
 import { type Land, plotName, plotNamed } from "./land.ts";
 import { keptNames, knownHere, regraded } from "./named.ts";
 import { emptyPlace, emptyYard } from "./newyard.ts";
-import { outpostOf } from "./outposts.ts";
+import { outpostOf, standHouse } from "./outposts.ts";
 import { keptSmog, smogOnto } from "./smog.ts";
 import { ALL_ITEMS, type Goal, highest, HOLDS, isKind, MILLI, NONE, price, REGRADED, SPANS } from "./tables.ts";
 import { counts, reserve, type Yard } from "./yard.ts";
@@ -218,7 +218,7 @@ export function outpostsOnto(home: Yard, kept: unknown, lands: Lands, studied: G
     const read = isRec(o) ? outpostRead(home, o, lands) : null;
     if (read === null) return false;
     const { site, land, on, pieces } = read;
-    const outpost = outpostOf(home, { ...emptyPlace(land), site });
+    const outpost = standHouse(outpostOf(home, { ...emptyPlace(land), site }));
     reserve(outpost, pieces.filter((p) => HOLDS[p.kind] === 1).length, pieces.filter((p) => (p.span ?? 0) > 0).length);
     outpost.charge = whole(o.charge, 1e9) ?? 0;
     for (const name of Array.isArray(o.plots) ? o.plots : []) {

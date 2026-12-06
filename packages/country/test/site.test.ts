@@ -9,8 +9,17 @@ import { describe, expect, test } from "bun:test";
 import * as F from "@sequoia-leaf/factory";
 import { LAND, landOf, NONE } from "@sequoia-leaf/factory";
 
-import { type DepositName, DEPOSITS, HOME_VERSION, homeRule, landParts, stampOn } from "../src/index.ts";
-import { asksFor, clearingFor, ringTable, roundly } from "../src/rings.ts";
+import {
+  type DepositName,
+  DEPOSITS,
+  HOME_VERSION,
+  homeRule,
+  landParts,
+  OUTPOST_THINGS,
+  outpostRule,
+  stampOn,
+} from "../src/index.ts";
+import { asksFor, clearingFor, FIRSTS, ringTable, roundly } from "../src/rings.ts";
 import {
   clearingFaults,
   depositFaults,
@@ -100,7 +109,7 @@ describe("a home's land", () => {
     expect(clearingFaults(SITED)).toEqual([]);
   });
 
-  test("holds in all at least what its rings are owed of each thing, and all nine; and at step 5 the salvage and tar a yard needs before the fourth ring", () => {
+  test("holds in all at least what its rings are owed of each thing, and all ten; and at step 5 the salvage and tar a yard needs before the fourth ring", () => {
     expect([...depositFaults(SITED, 1), ...stepFaults(SITED, 1)]).toEqual([]);
   });
 
@@ -117,6 +126,26 @@ describe("a home's land", () => {
           .map((p) => p.ring),
       );
     expect([first("salvage"), first("tar"), first("crystal") <= 3]).toEqual([2, 2, true]);
+    // Coal, which the guild land holds from its fourth ring (tier 9), by the fourth at the latest.
+    expect(first("coal") <= 4).toBe(true);
+  });
+
+  test("lays coal, the tenth thing, and an open-country outpost has it by its house: a first place in its second ring of four times the guild land's first bed", () => {
+    expect(DEPOSITS.at(-1)).toBe("coal");
+    const rule = outpostRule("open");
+    if (rule === null) throw new Error("open country takes no outposts");
+    expect([OUTPOST_THINGS.open, OUTPOST_THINGS.crossing, rule.firsts, rule.version]).toEqual([
+      ["stone", "coal"],
+      ["clay", "tar"],
+      ["stone", "coal"],
+      2,
+    ]);
+    const land = landOf(landParts(SITE, rule));
+    const coal = F.itemNamed("coal");
+    const nearest = land.plots.filter((p) => land.deposit.some((v, i) => land.plot[i] === p.plot && v === coal));
+    const ring = Math.min(...nearest.map((p) => p.ring));
+    const inRing = land.deposit.filter((v, i) => v === coal && land.plots[land.plot[i] ?? -1]?.ring === ring).length;
+    expect([ring, inRing >= 4 * FIRSTS.coal.tiles]).toEqual([2, true]);
   });
 
   test("lays nothing on water: the stream carried on over the site's ground holds no deposit and no drift", () => {

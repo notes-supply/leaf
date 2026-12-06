@@ -1,3 +1,4 @@
+import { SEED } from "@sequoia-leaf/country/ground";
 /**
  * The country's sites for Leaf's tests, in about a second and with no plan baked: seed 15 with its
  * towns placed, no roads, and four home sites of the capital laid by hand on open ground north of
@@ -5,19 +6,28 @@
  * 60 by 48 (the homestead and no more). The stretches round the capital are there, empty: the
  * capital has no second-kind sites. The sites' work runs on the thread that asks (`workHere`).
  */
-import { openRegion, Outline, type Parcel, parcelId, placeTowns, type Region, STARTER } from "@sequoia-leaf/land";
+import {
+  groundsOf,
+  openRegion,
+  Outline,
+  type Parcel,
+  parcelId,
+  placeTowns,
+  type Region,
+  STARTER,
+} from "@sequoia-leaf/land";
 import { Effect } from "effect";
 
 import { SiteWork } from "../src/country/site-work.ts";
 import { workHere } from "../src/country/sites.ts";
 
-/** A home site of the capital filling its box (`x`, `y`, `w` by `h` tiles), its gate in the middle of its top row. */
-function site(x: number, y: number, w: number, h: number): { parcel: Parcel; outline: Outline } {
+/** A home site of a town (the capital unless said) filling its box (`x`, `y`, `w` by `h` tiles), its gate in the middle of its top row. */
+function site(x: number, y: number, w: number, h: number, town = 0): { parcel: Parcel; outline: Outline } {
   const mid = { x: x + Math.floor(w / 2), y: y + Math.floor(h / 2) };
   const outline = new Outline(w, h, Array.from({ length: h }, (_, row) => [row, 0, w]).flat());
   const parcel: Parcel = {
     kind: "home",
-    town: 0,
+    town,
     n: parcelId("home", mid.x, mid.y),
     cut: mid,
     area: w * h,
@@ -41,14 +51,40 @@ export const SMALL = site(32200, 32700, 60, 48).parcel;
 export const SITES: readonly Parcel[] = [A, B, C, SMALL];
 
 /** The test country: opened once, the first time it is asked for. */
-const opened: { region: Region | null } = { region: null };
+const opened: { region: Region | null; outpost: Parcel | null } = { region: null, outpost: null };
 export function testRegion(): Region {
   if (opened.region !== null) return opened.region;
   const region = openRegion(STARTER, 15, { base: (land) => ({ towns: placeTowns(land), roads: [] }), works: false });
   region.layout.addTown({ town: 0, lanes: [], cuts: SITES.map((p) => site(p.x, p.y, p.w, p.h)) });
   for (let j = 6; j <= 9; j++) for (let i = 6; i <= 9; i++) region.layout.addStretch({ i, j, cuts: [] });
   opened.region = region;
+  opened.outpost = outpostSite(region);
   return region;
+}
+
+/** Ground no outline holds: water, shallows, a rock face, a road. */
+const NOT_IN_OUTLINES = new Set([SEED.water, SEED.shallows, SEED.face, SEED.road]);
+/**
+ * A home site of the first town that takes outposts, 104 by 84 tiles near its square where none of its
+ * ground is what no outline holds (an outline drawn by hand fills its box); laid in the town's part.
+ */
+function outpostSite(region: Region): Parcel {
+  const town = region.layout.towns.find((t) => t.id > 0);
+  if (town === undefined) throw new Error("The test country has one town");
+  for (const [dx, dy] of [150, -250, 350, -450].flatMap((a) => [150, -250, 350, -450].map((b) => [a, b] as const))) {
+    const [x, y] = [town.x + dx, town.y + dy];
+    if (!groundsOf(region.land, x, y, 104, 84).every((g) => !NOT_IN_OUTLINES.has(g))) continue;
+    const made = site(x, y, 104, 84, town.id);
+    region.layout.addTown({ town: town.id, lanes: [], cuts: [made] });
+    return made.parcel;
+  }
+  throw new Error(`No dry site near town ${town.id}`);
+}
+/** The test country's outpost site (`outpostSite`). */
+export function OUTPOST(): Parcel {
+  testRegion();
+  if (opened.outpost === null) throw new Error("No outpost site");
+  return opened.outpost;
 }
 
 /** The sites' work on the test country, as a test Leaf's `sites` fake (`testLeaf`). */

@@ -45,6 +45,7 @@ import {
 } from "../src/index.ts";
 import { cheapestHolding } from "../test/checks.ts";
 import { neighboursPng, sitePng } from "./draw.ts";
+import { drawOutposts } from "./outposts.ts";
 
 /** The yards drawn again, by the plots they have reached: one of the second ring, of the third and of the fourth. */
 const REACHED: readonly (readonly string[])[] = [
@@ -160,7 +161,7 @@ function byRing(land: Land): number[][] {
 }
 
 /** A land's text: its plots, then what lies in each ring against the guild land's ring of that number. */
-function text(site: Parcel, land: Land, why: string, ms: number, reached: readonly string[]): string {
+export function text(site: Parcel, land: Land, why: string, ms: number, reached: readonly string[]): string {
   const lines = [
     `Site ${site.n}: ${site.w} by ${site.h} tiles, ${n(site.area)} in its outline. On the sheet as ${why}.`,
     `A yard that has reached ${reached.length === 0 ? "the homestead alone" : reached.length === LAND.plots.length ? "every plot of the guild land" : reached.join(", ")}. Made in ${ms.toFixed(0)} ms.`,
@@ -203,11 +204,23 @@ function text(site: Parcel, land: Land, why: string, ms: number, reached: readon
 }
 
 if (import.meta.main) {
-  const { values } = parseArgs({ args: process.argv.slice(2), options: { into: { type: "string" } } });
+  const { values } = parseArgs({
+    args: process.argv.slice(2),
+    options: { into: { type: "string" }, outposts: { type: "boolean" } },
+  });
   if (values.into === undefined) throw new Error("Say where the sheet goes: --into <folder outside the repository>.");
   const into = values.into;
   mkdirSync(into, { recursive: true });
   const region = keptRegion(STARTER, COUNTRY_SEED, undefined, false);
+  // The outposts' sheet (`outposts.ts`): six outposts across the kinds of town.
+  if (values.outposts === true) {
+    // Other towns' parts are worked out where they are not kept yet (some seconds each).
+    const towns = keptRegion(STARTER, COUNTRY_SEED, undefined, true);
+    const index = drawOutposts(towns, into, (site, land, why, ms) => text(site, land, why, ms, []));
+    writeFileSync(join(into, "index.txt"), `${index.join("\n")}\n`);
+    console.log(`The outposts' sheet is in ${into}.`);
+    process.exit(0);
+  }
   const homes = keptTown(STARTER, region, 0).cuts.map((c) => c.parcel);
   const picks = chosen(region, homes);
   const index: string[] = [];
