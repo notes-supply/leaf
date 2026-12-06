@@ -60,8 +60,9 @@
  *   country's review page (`apps/works/review/country.ts`) is built into `<public-dir>` to walk it.
  *   A home can be taken (`POST /v1/game/country/homes`, its sites worked out on the sites' thread
  *   from the same folder), and the Works' page opened after shows the yard on its site; the Works'
- *   staging places Tester's yard on a capital home site too (`{ "place": { "near": 0 } }`), which
- *   `GET /test/play/works/site` answers as Leaf does by a land's id.
+ *   staging places a yard on a capital home site too (`{ "place": { "near": 0 } }`, or `{ "beside": n }`
+ *   for a neighbour's), Tester's or, staged from one of the four's session, theirs; and
+ *   `GET /test/play/works/site` answers each the site of their own, as Leaf will by a land's id.
  *
  * The games Leaf plays (the play service) are served as in production. For the screenshot tours,
  * `POST /test/play/raid` with `{ "stage": [...] }` stages a moment at Tester's raid table that play
@@ -755,10 +756,18 @@ const signingRoute = (path: "/sign-in" | "/sign-out") =>
       ),
     ),
   );
-/** Stages a moment in one of Tester's games, for the tours: `stage` does it, and says what it made. */
+/** Who a request is from: one of the four by their session (`as-<name>`), else Tester. */
+const asking = (request: HttpServerRequest.HttpServerRequest) => {
+  const said = /seq_session=as-([a-z]+)/.exec(request.headers.cookie ?? "")?.[1];
+  return mates.find((m) => m.name.toLowerCase() === said) ?? tester;
+};
+/** Stages a moment in one of Tester's games, for the tours (the Works', in the game of whoever asks): `stage` does it, and says what it made. */
 const stagingRoute = (
   game: string,
-  stage: (ops: readonly unknown[]) => Effect.Effect<unknown, unknown, SqlClient.SqlClient | Quests | LandRecords>,
+  stage: (
+    ops: readonly unknown[],
+    who: { readonly id: PlayerId; readonly name: string },
+  ) => Effect.Effect<unknown, unknown, SqlClient.SqlClient | Quests | LandRecords>,
 ) =>
   HttpRouter.add(
     "POST",
@@ -769,7 +778,7 @@ const stagingRoute = (
       const ops =
         typeof body === "object" && body !== null && "stage" in body && Array.isArray(body.stage) ? body.stage : [];
       // Staged through the same Leaf the routes use, on the same database.
-      const made = yield* Effect.promise(() => leaf.run(stage(ops).pipe(Effect.orDie)));
+      const made = yield* Effect.promise(() => leaf.run(stage(ops, asking(request)).pipe(Effect.orDie)));
       return HttpServerResponse.jsonUnsafe({ made: made ?? null });
     }),
   );
@@ -873,15 +882,14 @@ const served = await leaf.serve(
     signingRoute("/sign-out"),
     stagingRoute("raid", stageTheRaid),
     stagingRoute("town", stageTheTown),
-    stagingRoute("works", (ops) => stageWorks(tester.id, ops, others, plans)),
+    stagingRoute("works", (ops, who) => stageWorks(who.id, ops, others, plans, who.name)),
     HttpRouter.add(
       "GET",
       "/test/play/works/site",
-      Effect.sync(() =>
-        lastPlaced.site === null
-          ? HttpServerResponse.empty({ status: 404 })
-          : HttpServerResponse.jsonUnsafe(lastPlaced.site),
-      ),
+      Effect.gen(function* () {
+        const site = lastPlaced.get(asking(yield* HttpServerRequest.HttpServerRequest).id);
+        return site === undefined ? HttpServerResponse.empty({ status: 404 }) : HttpServerResponse.jsonUnsafe(site);
+      }),
     ),
     stagingRoute("pulls", (ops) => stageThePulls(ops)),
     stagingRoute("tally", () => stageTally(tester.id, others, clock.now)),

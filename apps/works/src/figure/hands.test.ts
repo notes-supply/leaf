@@ -49,6 +49,7 @@ import {
 } from "../tools.ts";
 import { setWayIn } from "../tunnel.ts";
 import { handPrint } from "../ui/dock.ts";
+import { KEYS_SHOWN } from "../ui/keys-shown.ts";
 import { doNow } from "../yard.ts";
 import { beyondReach, OUT_OF_REACH, reaches, reachPlots, reachRule } from "./reach.ts";
 import { leave, placeYou, walkTo, you } from "./you.ts";
@@ -617,7 +618,7 @@ describe("the walking keys", () => {
     }
   });
 
-  test("are named for walking in the Keys tab, and Space is the view back to you", () => {
+  test("are named for walking in the Keys tab, Space is the view back to you, and V the pony trap", () => {
     const walking = WORKS_KEYS.shelves().find((s) => s.name === "Walking");
     expect(walking?.lines.map((l) => [l.id, l.does])).toEqual([
       ["up", "Walk up"],
@@ -625,8 +626,13 @@ describe("the walking keys", () => {
       ["down", "Walk down"],
       ["right", "Walk right"],
       ["home", "Bring the view back to you"],
+      ["trap", "Call the pony trap, or get down"],
     ]);
     expect(WORKS_KEYS.name("home")).toBe("Space");
+    expect(WORKS_KEYS.name("trap")).toBe("V");
+    // A yard alone has no trap: the Keys tab does not list it.
+    const listed = KEYS_SHOWN.shelves().find((s) => s.name === "Walking");
+    expect(listed?.lines.map((l) => l.id)).toEqual(["up", "left", "down", "right", "home"]);
     expect(WORKS_KEYS.shared()).toEqual([]);
   });
 });

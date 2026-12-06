@@ -38,6 +38,7 @@ import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { type Arms, TILE } from "./art/belts.ts";
 import { drawnFrom } from "./big.ts";
+import { gateOf } from "./figure/gate.ts";
 import { pageOf } from "./kinds/index.ts";
 import { sharedEdges, type Stretch } from "./shapes.ts";
 import { draws, type Group } from "./state.ts";
@@ -389,10 +390,7 @@ export function layout(y: Yard): Layout {
   const { land } = y;
   const owned = land.plots.map((p) => y.plots.includes(p.plot));
   // The gate stands where the path from the depot's door meets the yard's southern fence.
-  const [cx, cy] = land.depot;
-  let gy = cy + 2;
-  while (gy < land.h && (owned[land.plot[gy * land.w + cx] ?? NONE] ?? false)) gy++;
-  const gate = { x: cx * TILE + 8, y: gy * TILE };
+  const gate = gateOf(land, owned);
   const water = waterIndex(land);
   kept = {
     yard: y,

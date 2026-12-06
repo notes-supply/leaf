@@ -11,7 +11,7 @@
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { Follow } from "./figure/follow.ts";
-import { you } from "./figure/you.ts";
+import { seenOf, you, youAt } from "./figure/you.ts";
 import { windowSize } from "./floor.ts";
 import type { Box } from "./ground-source.ts";
 import { stage } from "./picture.ts";
@@ -217,9 +217,9 @@ export function zoom(by: number, pageX: number, pageY: number): boolean {
   // step: the view goes on with the figure from where that leaves it, and nothing moves at the next
   // frame. With a tool in hand it zooms about the pointer, as it always has, and lets go of the figure,
   // as a drag does, so that what is aimed stays under the pointer.
-  const c = following() && S.tool === null ? you() : null;
+  const c = following() && S.tool === null ? youAt() : null;
   if (!c) follow.letGo();
-  const about = c ? toPage(c.drawX, c.drawY) : { x: pageX, y: pageY };
+  const about = c ? toPage(c.x, c.y) : { x: pageX, y: pageY };
   const k0 = S.view.dpr / before;
   // From the camera as it is drawn, as the pointer and `toPage` read it: after a change of scale it may differ from `S.cam`.
   const wx = eyeX() + remainder.x + about.x * k0;
@@ -274,8 +274,7 @@ export function inView(x: number, y: number, pad = 24): boolean {
  * figure in view: a page opened at the plan's steps opens on the figure.
  */
 export function track(dt: number): void {
-  const c = you();
-  if (!c) return;
+  if (!you()) return;
   // The interface's edges moved the middle of what it leaves clear: the yard stays where it is on the
   // screen, so nothing moves under a finger between two taps.
   const m = middle();
@@ -286,10 +285,12 @@ export function track(dt: number): void {
   Object.assign(edges, { at: r, w: S.view.w, h: S.view.h, z: S.view.z });
   const k = S.view.dpr / S.view.z;
   const clear = { w: S.view.w - (inset.left + inset.right) * k, h: S.view.h - (inset.top + inset.bottom) * k };
-  const mid = follow.track(c.drawX, c.drawY, dt, c.moving, clear);
+  const c = seenOf(dt, { w: clear.w / 2, h: clear.h / 2 });
+  if (!c) return;
+  const mid = follow.track(c.x, c.y, dt, c.moving, clear);
   if (S.view.z < 1) follow.letGo();
   if (!mid) return;
-  const origin = follow.origin(c.drawX, c.drawY, mid, r, resolution.grid(S.view.z), c.steered || c.going);
+  const origin = follow.origin(c.x, c.y, mid, r, resolution.grid(S.view.z), c.steered);
   S.cam.x = origin.x;
   S.cam.y = origin.y;
   goal = null;
@@ -302,7 +303,7 @@ export function track(dt: number): void {
  * figure in the middle of the view.
  */
 export function holdView(home: boolean): void {
-  const c = you();
+  const c = youAt(false);
   if (!c || (follow.following && !home)) return;
   if (S.view.z < 1) {
     if (home) look(c.x, c.y, true);

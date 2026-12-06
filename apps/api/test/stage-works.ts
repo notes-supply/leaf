@@ -27,7 +27,7 @@ import { SqlClient, SqlSchema } from "effect/sql";
 
 import { LandRecords } from "../src/play/lands.ts";
 import { keepStaged } from "./stage-kept.ts";
-import { placeOnSite, type Sited, type Which } from "./stage-site.ts";
+import { lastPlaced, placeOnSite, type Sited, type Which } from "./stage-site.ts";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const whole = (v: unknown, most: number): number | null =>
@@ -136,9 +136,16 @@ export interface Other {
  * there before: the nth has earned that many Coins, a little before the one after it. `{ place: true }`
  * places the yard on a land of its own (`placed`), as a site's will be once the country opens; with
  * the country open (`plans`, the plan's parts), `{ place: { site: n } }` or `{ place: { near: n } }`
- * places it on a real home site of the capital (`stage-site.ts`), and answers which and its box.
+ * places it on a real home site of the capital (`stage-site.ts`; `{ place: { beside: n } }` on the one
+ * nearest site n, a neighbour's), and answers which and its box.
  */
-export const stageWorks = (playerId: PlayerId, ops: readonly unknown[], others: readonly Other[], plans?: string) =>
+export const stageWorks = (
+  playerId: PlayerId,
+  ops: readonly unknown[],
+  others: readonly Other[],
+  plans?: string,
+  name = "Tester",
+) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const stored = yield* SqlSchema.findOneOption({
@@ -161,8 +168,9 @@ export const stageWorks = (playerId: PlayerId, ops: readonly unknown[], others: 
       }
       const which = siteAsked(op.place);
       if (which !== null && yard && plans !== undefined) {
-        const did = yield* placeOnSite(yard, plans, which, now);
+        const did = yield* placeOnSite(yard, plans, which, now, name);
         if (did) [yard, sited] = [did.yard, did.sited];
+        if (did) lastPlaced.set(playerId, did.sited);
         continue;
       }
       if (!Array.isArray(op.others)) {
@@ -193,12 +201,14 @@ export const stageWorks = (playerId: PlayerId, ops: readonly unknown[], others: 
     return sited === null ? null : { sited };
   });
 
-/** A site asked for by `{ place: { site: n } }` or `{ place: { near: n } }`, with `open` and `own` (`stage-site.ts`); null for anything else. */
+/** A site asked for by `{ place: { site: n } }`, `{ place: { near: n } }` or `{ place: { beside: n } }`, with `open` and `own` (`stage-site.ts`); null for anything else. */
 function siteAsked(v: unknown): Which | null {
   if (!isRecord(v)) return null;
   const site = whole(v.site, Number.MAX_SAFE_INTEGER);
+  const beside = whole(v.beside, Number.MAX_SAFE_INTEGER);
   const near = whole(v.near, 1000);
   const also = { open: v.open === true, own: whole(v.own, 64) ?? 0 };
   if (site !== null) return { site, ...also };
+  if (beside !== null) return { beside, ...also };
   return near === null ? null : { near, ...also };
 }

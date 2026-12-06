@@ -23,6 +23,7 @@ import { bareButton } from "../bare.ts";
 import { bordersAvailable } from "../borders.ts";
 import { isSpark } from "../era.ts";
 import { livePositionOf } from "../figure/others.ts";
+import { callTrap, out } from "../figure/out.ts";
 import { WORKS_KEYS, type WorksAction } from "../keymap.ts";
 import { S } from "../state.ts";
 import { collect, keepScreen } from "../yard.ts";
@@ -214,6 +215,7 @@ export const booksPrint = () => ({
   tier: tierOpen() ? S.world.open.tier : null,
   research: researchOpen(),
   yard: hasViews(),
+  out: out() !== null,
   bordersOn: S.borders,
   bordersShown: bordersAvailable(S.world),
   // Looked for at most once a second, and not at all in a yard of one plot or in a visit.
@@ -289,7 +291,14 @@ function bookButtons(): () => void {
     () => WORKS_KEYS.titled("Plot borders", "borders"),
     () => (isSpark(S.world) ? "Shows plot edges and each plot's smog balance." : "Shows the edges between your plots."),
   );
-  host.append(bordersBtn, bareButton());
+  // Out of your gate on a yard on its site: the pony trap, for a phone, which has no V.
+  const trapBtn = iconButton("wood", yardIcon("trap"), "Pony trap", callTrap);
+  tip(
+    trapBtn,
+    () => WORKS_KEYS.titled("Pony trap", "trap"),
+    () => "Call the pony trap, or get down. It waits outside the fence.",
+  );
+  host.append(trapBtn, bordersBtn, bareButton());
   return shows(booksPrint, (p) => {
     set(ordersBtn, p.ready > 0 ? String(p.ready) : null);
     set(tierBtn, p.open > 0 ? String(p.open) : null);
@@ -299,6 +308,7 @@ function bookButtons(): () => void {
     depotBtn.hidden = p.yard;
     yardBtn.hidden = !p.yard;
     bordersBtn.hidden = !p.bordersShown;
+    trapBtn.hidden = !p.out;
     bordersBtn.classList.toggle("down", p.bordersOn);
     bordersBtn.classList.toggle("blue", p.bordersOn);
     bordersBtn.classList.toggle("wood", !p.bordersOn);

@@ -55,6 +55,7 @@ const MEMBERS_ONLY: Readonly<Record<string, string>> = {
   "apps/works/src/figure/others.ts": "the owner of a yard visited, a member or a guest, live in their own yard",
   "apps/works/src/figure/character.ts": "the poses of the member's own figure as it walks",
   "apps/works/src/figure/abroad.ts": "the member themself, walking and driving in the country",
+  "apps/works/src/figure/out.ts": "the member themself, out of their gate on a yard on its site",
   "apps/works/src/figure/crowd.ts": "the players near in the country, live, in their own skins",
   "apps/works/src/figure/drawn.ts": "a player's figure drawn on foot or sitting in a trap, a member or a guest",
   "apps/works/src/figure/skins.ts": "other players' own skins, kept while they are about",
@@ -103,6 +104,7 @@ describe("the town's own", () => {
           "apps/town/src/grovescene.ts",
           "apps/town/src/grovefaces.ts",
           "apps/works/src/figure/you.ts",
+          "apps/works/src/figure/out.ts",
           "apps/works/src/figure/skins.ts",
         ]).toContain(path);
     // And one of the town's own is only ever made as itself.

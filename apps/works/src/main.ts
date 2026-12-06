@@ -50,6 +50,7 @@ import {
 import { leafNet } from "./country.ts";
 import { countryside, openCountryside } from "./countryside.ts";
 import { atTheGate, callers, capstones, handOver, onNews } from "./events.ts";
+import { goOut } from "./figure/out.ts";
 import { arrive } from "./figure/you.ts";
 import { updateFx } from "./fx.ts";
 import { initInput, inputHooks, pointInFrame, stepInput } from "./input.ts";
@@ -73,7 +74,7 @@ import { $ } from "./ui/parts.ts";
 import { startSettings } from "./ui/settings.ts";
 import { viewHooks } from "./ui/views.ts";
 import { rememberView } from "./view-choice.ts";
-import { gate, keepScreen, leadAt, onRefused, openYard, runYard, screen } from "./yard.ts";
+import { gate, keepScreen, leadAt, leaveRoom, onRefused, openYard, runYard, screen } from "./yard.ts";
 
 /** What the page says where no Leaf answers: the yard is the guild's server's. */
 const NEEDS_LEAF = "The Works needs the guild's server.";
@@ -256,6 +257,8 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   // A yard on its site has the country round it (`countryside.ts`); any other yard stands alone.
   const country = await openCountryside(S.world.land, leafNet(held));
   if (country) art.ground = country.ground;
+  // Your own yard on its site: the page is in the country's room wherever you are (`figure/out.ts`).
+  if (country && !S.visiting && !S.alone) leaveRoom();
   const frame = country?.frame ?? art.ground.bounds;
   await aTurn(held);
 
@@ -329,7 +332,7 @@ async function boot(): Promise<Page | null> {
   fit();
   // The dock's height is only known once it has been laid out with its tools in it.
   measure();
-  if (!arrive(me, art.ground)) look(home().x, home().y, true);
+  if (!goOut(me, art.ground) && !arrive(me, art.ground)) look(home().x, home().y, true);
   held.on(window, "resize", fit);
   // The dock grows a row when the story opens more tools than fit: everything over it moves up. All
   // that one layout resized is measured once.
