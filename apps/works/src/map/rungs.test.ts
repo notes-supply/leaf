@@ -32,7 +32,7 @@ const canvas = (): unknown =>
 Object.defineProperty(globalThis, "document", { value: { createElement: canvas }, configurable: true });
 const { makeCanvas } = await import("@sequoia-leaf/kit/util.ts");
 const { layersOf, MapDrawing } = await import("./draw.ts");
-const { LandTiles } = await import("./tiles.ts");
+const { LandTiles, Needed } = await import("./tiles.ts");
 const { testCountry } = await import("../../test/country.ts");
 
 describe("a rung's pictures", () => {
@@ -134,6 +134,58 @@ describe("a rung slow to fill", () => {
   });
 });
 
+describe("a rung slow to fill on a large screen", () => {
+  test("at 5120 by 2880 pixels, more than the blocks kept, its own blocks and the next rung out's are both kept until made: the making ends, each block asked for once", async () => {
+    const asked = new Map<string, number>();
+    const hands = { held: 0 };
+    // Workers that take 1,024 blocks a frame and answer each by the next.
+    const one = (job: string): Promise<CanvasImageSource | null> => {
+      asked.set(job, (asked.get(job) ?? 0) + 1);
+      hands.held++;
+      return Promise.resolve().then(() => {
+        hands.held--;
+        return makeCanvas(32, 32).c;
+      });
+    };
+    const makers = {
+      get free() {
+        return hands.held < 1024;
+      },
+      cells: (x: number, y: number, k: number) => one(`cells ${k} ${x},${y}`),
+      sketch: (x: number, y: number, g: number) => one(`sketch ${g} ${x},${y}`),
+    };
+    const land = { chunk: () => new Uint8Array(0), more: () => new Uint8Array(0), at: () => 1 };
+    const map = new MapDrawing({
+      land,
+      outline: () => {
+        throw new Error("No site");
+      },
+      sitesIn: () => [],
+      lines: () => [],
+      squares: () => [],
+      props: () => [],
+      townMap: null,
+      regionMap: null,
+      country: { land: testCountry().land, base: { towns: [], roads: [] } },
+      makers: () => makers,
+    });
+    // 2560 by 1440 at two device pixels a pixel, at a pixel a tile, in a sheet 384 pixels larger each way.
+    const view = { s: 1, c: { x: 30_000, y: 30_000 }, w: 5120, h: 2880 };
+    const sheet = { s: 1, c: { x: 30_000 - 384, y: 30_000 - 384 }, w: 5120 + 768, h: 2880 + 768 };
+    // A frame: what the view needs made, then the workers' answers in.
+    const frames = async (left: number): Promise<number> => {
+      if (map.made(sheet) || left === 0) return left;
+      map.prepare(sheet, 1000, () => performance.now(), view);
+      await Promise.resolve().then(() => undefined);
+      return frames(left - 1);
+    };
+    expect(await frames(120)).toBeGreaterThan(0);
+    expect(map.made(sheet)).toBe(true);
+    expect([...asked.values()].every((n) => n === 1)).toBe(true);
+    expect([...asked.keys()].some((job) => job.startsWith("sketch 2 "))).toBe(true);
+  }, 60_000);
+});
+
 describe("the land's blocks, given land workers", () => {
   test("are asked of them, the view's own first, as many as they take at once; made when they come", async () => {
     const asked: { x0: number; y0: number }[] = [];
@@ -159,12 +211,12 @@ describe("the land's blocks, given land workers", () => {
     // A sheet of 10 by 10 blocks round a view of the middle 2 by 2.
     const sheet = { x0: 0, y0: 0, x1: 320, y1: 320 };
     const view = { x0: 128, y0: 128, x1: 191, y1: 191 };
-    expect(tiles.work(2, sheet, 1000, () => performance.now(), view)).toBe(false);
+    expect(tiles.work(new Needed(view, [{ s: 2, box: sheet }]), 1000, () => performance.now())).toBe(false);
     expect(asked.length).toBe(4);
     expect(asked.every((b) => b.x0 >= 128 && b.x0 < 192 && b.y0 >= 128 && b.y0 < 192)).toBe(true);
     for (const answer of answers) answer();
     await Promise.resolve();
-    expect(tiles.work(2, sheet, 1000, () => performance.now(), view)).toBe(true);
+    expect(tiles.work(new Needed(view, [{ s: 2, box: sheet }]), 1000, () => performance.now())).toBe(true);
     expect(tiles.blocks(2, view).length).toBe(4);
     expect(tiles.making(2, view)).toBe(false);
   });

@@ -21,6 +21,22 @@ const KEPT_PIXELS = 16_000_000;
 /** The furthest out the page sketches the country, in pixels a tile: further out, the far maps Leaf keeps. */
 export const SKETCHED_TO = 1 / 8;
 
+/**
+ * What a view's frame needs of the land's pictures, at every scale it is made at, said once: each scale
+ * (`s`) with its box of tiles, made in this order, those meeting `view` first. `LandTiles.work` makes it
+ * and never throws any of it out to keep its budget, so one scale's making cannot throw out another's
+ * and be made again for ever; every caller gives it, whole.
+ */
+export class Needed {
+  readonly view: Bounds;
+  readonly wants: readonly { readonly s: number; readonly box: Bounds }[];
+
+  constructor(view: Bounds, wants: readonly { readonly s: number; readonly box: Bounds }[]) {
+    this.view = view;
+    this.wants = wants;
+  }
+}
+
 /** What makes blocks off the page's thread (`pool.ts`): whether it takes another now, and each kind's job. */
 export interface Makers {
   readonly free: boolean;
@@ -111,6 +127,8 @@ export class LandTiles {
   readonly #makers: () => Makers | null;
   readonly #blocks = new Map<string, Block>();
   #pixels = 0;
+  /** The pixels kept when the budget was last kept: not kept again until more is made. */
+  #trimmed = -1;
   /** Whether a block came from the workers since the last `work`. */
   #came = false;
   /** The country's far map at the town's grain (`map-country`), once it came: the furthest rungs' own pictures. */
@@ -218,15 +236,24 @@ export class LandTiles {
     return b;
   }
 
-  /** Draws what a box wants at `s` pixels a tile (what meets `first` first), for no more than `ms` milliseconds on the page; says whether a block was finished since last asked. */
-  work(s: number, box: Bounds, ms: number, now: () => number, first: Bounds = box): boolean {
-    const kind = this.#kind(s);
-    if (kind === null) return false;
-    const makers = this.#makers();
+  /** Draws what a frame needs (`Needed`), scale by scale, for no more than `ms` milliseconds on the page; then keeps the budget, never throwing out what it needs. Says whether a block was finished since last asked. */
+  work(needed: Needed, ms: number, now: () => number): boolean {
     const until = now() + ms;
     let finished = false;
+    for (const { s, box } of needed.wants) finished = this.#make(s, box, needed.view, until, now) || finished;
+    this.#forget(needed);
+    finished = this.#came || finished;
+    this.#came = false;
+    return finished;
+  }
+
+  /** Makes what a box wants at `s` pixels a tile (what meets `first` first) until `until`; says whether a block was finished. */
+  #make(s: number, box: Bounds, first: Bounds, until: number, now: () => number): boolean {
+    const kind = this.#kind(s);
+    if (kind === null || now() >= until) return false;
     // Off the page where there are workers and the kind is made there; else on it, in the time given.
-    const off = kind.ask !== null ? makers : null;
+    const off = kind.ask !== null ? this.#makers() : null;
+    let finished = false;
     for (const { key, x0, y0 } of this.#wanted(s, box, first)) {
       const known = this.#blocks.get(key);
       if ((known?.canvas ?? null) !== null || known?.asked === true) continue;
@@ -234,9 +261,6 @@ export class LandTiles {
       finished = this.#take(kind, off, key, this.#block(key, x0, y0, kind), until, now) || finished;
       if (now() >= until) break;
     }
-    this.#forget(s, box);
-    finished = this.#came || finished;
-    this.#came = false;
     return finished;
   }
 
@@ -302,15 +326,20 @@ export class LandTiles {
     if (b.canvas !== null) close(b.canvas);
   }
 
-  /** Once too many pixels are kept, the blocks furthest from a box go: never one the box needs at `s` pixels a tile, the budget being over and above what it needs. */
-  #forget(s: number, box: Bounds): void {
-    if (this.#pixels <= KEPT_PIXELS) return;
-    const needed = new Set(this.#wanted(s, box).map((w) => w.key));
-    const [mx, my] = [(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2];
+  /**
+   * Once too many pixels are kept, the blocks furthest from the view go: never one the frame needs at
+   * any scale (`Needed`), even where that alone is over the budget. Done again only once more was made.
+   */
+  #forget(needed: Needed): void {
+    if (this.#pixels <= KEPT_PIXELS || this.#pixels === this.#trimmed) return;
+    const keep = new Set(needed.wants.flatMap(({ s, box }) => this.#wanted(s, box).map((w) => w.key)));
+    const { view } = needed;
+    const [mx, my] = [(view.x0 + view.x1) / 2, (view.y0 + view.y1) / 2];
     const far = (b: Block): number => Math.hypot(b.x0 - mx, b.y0 - my);
     for (const [key, b] of [...this.#blocks].toSorted((a, z) => far(z[1]) - far(a[1]))) {
       if (this.#pixels <= KEPT_PIXELS * 0.8) break;
-      if (!needed.has(key)) this.#drop(key, b);
+      if (!keep.has(key)) this.#drop(key, b);
     }
+    this.#trimmed = this.#pixels;
   }
 }

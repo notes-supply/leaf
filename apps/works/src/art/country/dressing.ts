@@ -60,6 +60,11 @@ function mayLie(p: Patch, tx: number, ty: number, look: number): Chance<Lying> |
   return still ? { list: "lilies", count: 3, share: 0.3 } : null;
 }
 
+/** Where a meadow's drift of flowers lies: how deep in one a tile is (a drift from `DRIFT`), and the one kind it is of. */
+export const DRIFT = 0.62;
+export const driftAt = (tx: number, ty: number): number => vnoise(tx / 7, ty / 5, 73);
+export const driftKind = (tx: number, ty: number): number => Math.min(2, Math.floor(vnoise(tx / 9, ty / 9, 74) * 3));
+
 /** Flowers in the meadows come in drifts, each of one kind; a few stand alone, and on heath and high ground fewer still. The far rungs' meadows are flowered by it too (`map/looks.ts`). */
 export function flowersAt(
   tx: number,
@@ -69,9 +74,8 @@ export function flowersAt(
 ): { readonly list: Lying; readonly n: number } | null {
   if (cover !== COVER.meadow)
     return r > (cover === COVER.heath ? 0.985 : 0.995) ? { list: "flowers", n: pick(3, tx, ty, 72) } : null;
-  const drift = vnoise(tx / 7, ty / 5, 73);
-  if (drift > 0.62 && r < 0.75 * (drift - 0.5) * 4)
-    return { list: "flowers", n: Math.min(2, Math.floor(vnoise(tx / 9, ty / 9, 74) * 3)) };
+  const drift = driftAt(tx, ty);
+  if (drift > DRIFT && r < 0.75 * (drift - 0.5) * 4) return { list: "flowers", n: driftKind(tx, ty) };
   return r > 0.975 ? { list: "flowers", n: pick(3, tx, ty, 72) } : null;
 }
 

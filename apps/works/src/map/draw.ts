@@ -23,7 +23,7 @@ import { Fences, holderTint, type Look } from "./fences.ts";
 import { type Line, LineIndex } from "./lines.ts";
 import { cssOf, dusk } from "./looks.ts";
 import { drawSprite, glow, pixelLine, type Sprite, spriteHeight, spriteWidth } from "./pixels.ts";
-import { LandTiles, type Makers } from "./tiles.ts";
+import { LandTiles, type Makers, Needed } from "./tiles.ts";
 import { type TownMap, TownPicture } from "./townmap.ts";
 import type { Bounds } from "./zoom.ts";
 
@@ -190,8 +190,9 @@ export class MapDrawing {
   prepare(sc: Scale, ms: number, now: () => number, first: Scale = sc): boolean {
     const view = tilesOf(first);
     const [out, times] = layersOf(sc.s)[0] ?? [sc.s, 1];
-    const sooner = sc.s <= 1 && times > 1 && this.#tiles.making(sc.s, view) && this.#tiles.work(out, view, ms, now);
-    return this.#tiles.work(sc.s, tilesOf(sc), ms, now, view) || sooner;
+    const own = { s: sc.s, box: tilesOf(sc) };
+    const sooner = sc.s <= 1 && times > 1 && this.#tiles.making(sc.s, view);
+    return this.#tiles.work(new Needed(view, sooner ? [{ s: out, box: view }, own] : [own]), ms, now);
   }
 
   /** Draws the map at a scale on a canvas the picture's size. */

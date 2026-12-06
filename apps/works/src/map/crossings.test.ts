@@ -30,7 +30,7 @@ const canvas = (): unknown => {
   return c;
 };
 Object.defineProperty(globalThis, "document", { value: { createElement: canvas }, configurable: true });
-const { LandTiles } = await import("./tiles.ts");
+const { LandTiles, Needed } = await import("./tiles.ts");
 const { COLOURS: C } = await import("./looks.ts");
 
 /**
@@ -63,7 +63,7 @@ const land = {
 function tileOf(k: number, tx: number, ty: number): number[] {
   const tiles = new LandTiles(land, []);
   const box = { x0: tx, y0: ty, x1: tx + 1, y1: ty + 1 };
-  while (tiles.making(k, box)) tiles.work(k, box, 1000, () => performance.now());
+  while (tiles.making(k, box)) tiles.work(new Needed(box, [{ s: k, box }]), 1000, () => performance.now());
   const [block] = tiles.blocks(k, box);
   const img = block === undefined ? null : (keptOn.get(block.canvas)?.img ?? null);
   if (block === undefined || img === null) throw new Error("No block");
