@@ -2154,6 +2154,14 @@
         #corner > .home-out > .words {
           display: none;
         }
+        /* With the home's button beside it, Back to town is its doorway alone too (its tip says the words): the gear stays on the screen. */
+        #corner:has(> .home-out) > .way-out {
+          width: calc(var(--u) * 20);
+          padding-inline: 0;
+        }
+        #corner:has(> .home-out) > .way-out > .words {
+          display: none;
+        }
       }
       @media (max-width: 659px), (max-height: 500px) {
         .choose {
