@@ -85,6 +85,11 @@ export class Bringing {
     });
   }
 
+  /** Leaf's clock now, milliseconds, as the page has it. */
+  leafNow(): number {
+    return this.#net.leafNow();
+  }
+
   /** A still let go or replaced (`from`, its yard): its job dropped by its number, and nothing of it kept. */
   forget(from: Yard): void {
     const k = this.#waiting.findIndex((j) => j.from === from);

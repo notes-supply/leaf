@@ -25,6 +25,7 @@ import { backoff, pretend, STREAM_BACKOFF } from "@sequoia-leaf/kit/net.ts";
 import { kindOn } from "../../test/fake-leaf.ts";
 import { aNeighbour, freeTile, freeTiles, keptAt, OUTPOST } from "../../test/owner.ts";
 import { watchEars } from "../figure/out.ts";
+import { VISIT_HOLD } from "../following.ts";
 import { fetchFresh, groundTagOf } from "./neighbours.ts";
 import { type Fetched, moveWatch, TRIES, walkedIn, Watched, type WatchNet } from "./watched.ts";
 
@@ -138,6 +139,56 @@ describe("a neighbour's yard you walk into", () => {
     frames(w, copy, 0, 10_000);
     expect(copy.tick - from).toBe(10_000 / TICK_MS - 5);
     likeLeafs(w, n);
+  });
+
+  test("a still brought on to now, Leaf's clock its lead ahead of it, is followed from Leaf's clock: its owner's next batch moves nothing at once", async () => {
+    const n = aNeighbour({ rich: true });
+    // Leaf's clock thirty ticks (its lead) ahead of the still's tick, as a still brought on to now stands (`now.ts`).
+    const kept = n.still();
+    const fetched = { put: [] as Yard[] };
+    // Each still as Leaf keeps it now; the first as a still brought on to now comes, Leaf's lead short of its clock.
+    const fetches = { n: 0 };
+    const net: WatchNet = {
+      fetch: () => {
+        const got = fetches.n++ === 0 ? kept : n.still();
+        return Promise.resolve({
+          still: { tag: "t", yard: got.yard, lands: [] },
+          rev: got.rev,
+          lead: fetches.n === 1 ? 30 : 0,
+        });
+      },
+      put: (still) => fetched.put.push(still.yard) > 0,
+      drop: () => {},
+    };
+    const w = new Watched(1, THEIRS, net);
+    w.word(at(0));
+    await settled();
+    const copy = fetched.put[0];
+    if (!copy) throw new Error("no still");
+    const steps: number[] = [];
+    const frame = (ms: number): void => {
+      const was = copy.tick;
+      w.source(copy, 0, Number.POSITIVE_INFINITY, at(ms));
+      steps.push(copy.tick - was);
+    };
+    for (let ms = 0; ms <= 2000; ms += 100) frame(ms);
+    // The owner builds: Leaf's clock as the batch tells it is the copy's already.
+    const told = n.batch(2000 + 3000, [{ do: "build", kind: "crate", dir: 0, ...freeTile(n.leaf) }]);
+    w.did(told.rev, told.did, told.after, at(2050));
+    for (let ms = 2100; ms <= 6000; ms += 100) frame(ms);
+    // A tick a frame, and one more as it makes up Leaf's lead down to its hold: never a jump.
+    expect(Math.max(...steps)).toBeLessThanOrEqual(2);
+    likeLeafs(w, n);
+    // Leaf changes their yard and tells no batch of it (as an owner's page opening), then the owner builds:
+    // a revision left out, so their still is fetched afresh, at Leaf's clock. Taken, it moves the copy no more than its hold.
+    n.untold(6000 + 3000, { do: "build", kind: "crate", dir: 0, ...freeTiles(n.leaf, 2)[1] });
+    const next = n.batch(6100 + 3000, [{ do: "build", kind: "crate", dir: 0, ...freeTiles(n.leaf, 3)[2] }]);
+    w.did(next.rev, next.did, next.after, at(6100));
+    await settled();
+    const again = fetched.put.at(-1);
+    if (!again || again === copy) throw new Error("not fetched afresh");
+    const from = copy.tick;
+    expect(Math.abs(again.tick - from)).toBeLessThanOrEqual(VISIT_HOLD.first + 2);
   });
 
   test("a fetch that fails is asked again after backing off as the page does, and at the fifth in vain the watch gives up till Leaf's word", async () => {

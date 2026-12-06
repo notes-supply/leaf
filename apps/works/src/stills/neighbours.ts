@@ -9,7 +9,7 @@
  * (`free.ts`, drawn by `bare.ts`), so what shows of any site is its own land, never the country's plan
  * under it. A yard alone, a visit, and a page out of the country hold none.
  */
-import { decode, type Land, NONE, type Place, readView, type Yard } from "@sequoia-leaf/factory";
+import { clockOf, decode, type Land, NONE, type Place, readView, type Yard } from "@sequoia-leaf/factory";
 import { ask } from "@sequoia-leaf/kit/net.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 
@@ -164,6 +164,9 @@ const seen: { view: Box } = { view: { x: 0, y: 0, w: 0, h: 0 } };
 
 const bringingOf = (): Bringing => (held.bringing ??= new Bringing(pageNow(scope(), lands)));
 
+/** What the page has brought on to now so far, for a review page; null before any still. */
+export const bringingCounts = (): Bringing["counts"] | null => held.bringing?.counts ?? null;
+
 /**
  * The yard you walked into, fetched fresh: brought on to now before the watch takes it (first of all
  * that wait), so its copy follows from now, never from the still's past; null where it is let go first.
@@ -176,7 +179,8 @@ async function bringFetched(got: Fetched | null): Promise<Fetched | null> {
     return null;
   }
   brought.add(to);
-  return { still: { ...got.still, yard: to }, rev: got.rev };
+  // Leaf's clock as it is now for this yard, ahead of the tick it was brought to by Leaf's lead.
+  return { still: { ...got.still, yard: to }, rev: got.rev, lead: clockOf(to, bringingOf().leafNow()) - to.tick };
 }
 
 /** A yard brought on to now takes its still's place, if the site holds that still yet; gives whether it did. */
