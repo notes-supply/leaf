@@ -1,12 +1,13 @@
 import type { Yard } from "@sequoia-leaf/factory";
 /**
- * You, your trap and the people about at the country's far rungs (`far.ts`): markers in the Works' hand
- * at a fixed whole size (the words' pixels, `plates.ts`) that does not shrink with the ground, each
- * with a nose the way it goes. You on foot are cream, nosed the way you face; the trap is a larger
- * wooden one nosed the way it heads (one of eight), with you cream on it while you drive; other
- * people are gold. A yard alone keeps its own dots (`far.ts`).
+ * You, your trap and the people about at the country's far rungs (`far.ts`): small pictures in the
+ * Works' hand at a fixed size in the page's own scale (twice the words' pixels, `plates.ts`), about two
+ * lines of the interface's text tall on a phone as on a large screen, that do not shrink with the
+ * ground, each with a nose of ink the way it goes. You on foot are a figure in coral, nosed the way you
+ * face; the trap is a cart, with you up on it while you drive, nosed the way it heads (one of eight);
+ * other people are figures in gold. A yard alone keeps its own dots (`far.ts`).
  */
-import { BARK, CREAM, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, CORAL, CREAM, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 
 import { visibleOthers } from "../figure/others.ts";
@@ -30,40 +31,87 @@ function eighth(head: number): readonly [number, number] {
   return [Math.round(Math.cos(a)), Math.round(Math.sin(a))];
 }
 
-/** A marker at (`x`, `y`): a square `half` pixels each way of `col` edged ink, `u` screen pixels a pixel, its nose the way it goes. */
+/** The markers' small pictures, a letter a pixel: `k` ink, `w` cream (a face), `c` its coat, `b` wood, `B` dark wood, `.` nothing. */
+const FIGURE = [
+  "..kkk..",
+  ".kwwwk.",
+  ".kwwwk.",
+  "..kkk..",
+  ".kccck.",
+  "kccccck",
+  ".kccck.",
+  ".kk.kk.",
+  ".kk.kk.",
+] as const;
+const CART = [
+  ".....kkk...",
+  "....kwwwk..",
+  "....kwwwk..",
+  ".kkkkkkkkk.",
+  "kbbbbbbbbbk",
+  "kbBBBBBBBbk",
+  "kbbbbbbbbbk",
+  ".kkkkkkkkk.",
+  ".kk.....kk.",
+  ".kk.....kk.",
+] as const;
+const EMPTY_CART = [
+  ".kkkkkkkkk.",
+  "kbbbbbbbbbk",
+  "kbBBBBBBBbk",
+  "kbbbbbbbbbk",
+  ".kkkkkkkkk.",
+  ".kk.....kk.",
+  ".kk.....kk.",
+] as const;
+
+/** Pixels of the page's words (`plates.ts`) to a pixel of a marker: so it stands about two lines of the interface's text tall, as large on a phone as on a large screen. */
+const MARKER_PX = 2;
+
+/**
+ * A marker, its middle at `at`, `u` screen pixels to a pixel of the page's words: its picture's rows
+ * in `coat` for its `c`, a nose of ink the way it goes, and faded by `alpha`.
+ */
 function marker(
   g: Pen,
   at: { x: number; y: number },
   u: number,
-  half: number,
-  col: string,
+  rows: readonly string[],
+  coat: string,
   way: readonly [number, number] | null,
   alpha = 1,
 ): void {
-  const { x, y } = at;
-  g.rect(x - (half + 1) * u, y - (half + 1) * u, (2 * half + 2) * u, (2 * half + 2) * u, INK, alpha);
-  g.rect(x - half * u, y - half * u, 2 * half * u, 2 * half * u, col, alpha);
+  const p = u * MARKER_PX;
+  const [w, h] = [Math.max(...rows.map((r) => r.length)), rows.length];
+  const [x0, y0] = [Math.round(at.x - (w * p) / 2), Math.round(at.y - (h * p) / 2)];
+  const paints: Readonly<Record<string, string>> = { k: INK, w: CREAM, c: coat, b: BARK[3], B: BARK[1] };
+  rows.forEach((letters, j) => {
+    for (let i = 0; i < letters.length; i++) {
+      const col = paints[letters[i] ?? "."];
+      if (col !== undefined) g.rect(x0 + i * p, y0 + j * p, p, p, col, alpha);
+    }
+  });
   if (way === null) return;
-  const n = half + 2;
-  g.rect(x + way[0] * n * u - u, y + way[1] * n * u - u, 2 * u, 2 * u, INK, alpha);
+  // The nose: two of the marker's pixels square of ink, just past its edge the way it goes.
+  const [nx, ny] = [at.x + way[0] * (w / 2 + 1.5) * p, at.y + way[1] * (h / 2 + 1.5) * p];
+  g.rect(Math.round(nx - p), Math.round(ny - p), 2 * p, 2 * p, INK, alpha);
 }
 
-/** The markers over the map, the yard's corner at (`dx`, `dy`) on the picture, `k` of its pixels to one of the page's. */
+/** The markers over the map, the yard's corner at (`dx`, `dy`) on the picture, `k` of its pixels to one of the page's, `u` screen pixels to a pixel of the page's words. */
 export function countryMarkers(g: Pen, dx: number, dy: number, k: number, u: number): void {
   const on = (x: number, y: number): { x: number; y: number } => ({
     x: Math.round(dx + x * k),
     y: Math.round(dy + y * k),
   });
-  for (const f of visibleOthers()) marker(g, on(f.x, f.y), u, 2, GOLD[2], eighth(f.head), f.alpha);
+  for (const f of visibleOthers()) marker(g, on(f.x, f.y), u, FIGURE, GOLD[2], eighth(f.head), f.alpha);
   const abroad = out()?.abroad;
   const trap = abroad?.trap ?? null;
   const driving = abroad?.phase === "riding" && trap !== null;
   // Where each is drawn this frame (between its last two steps), through the one rounding the view's corner is on.
-  if (trap !== null) marker(g, on(trap.drawX, trap.drawY), u, 3, BARK[1], eighth(trap.head));
+  if (trap !== null) marker(g, on(trap.drawX, trap.drawY), u, driving ? CART : EMPTY_CART, GOLD[2], eighth(trap.head));
   const c = you();
-  if (c === null) return;
-  if (driving) marker(g, on(trap.drawX, trap.drawY), u, 1, CREAM, null);
-  else marker(g, on(c.drawX, c.drawY), u, 2, CREAM, WAYS[c.way] ?? null);
+  if (c === null || driving) return;
+  marker(g, on(c.drawX, c.drawY), u, FIGURE, CORAL, WAYS[c.way] ?? null);
 }
 
 /** The yard's own lamps' light over its plan, its corner at (`dx`, `dy`), `k` of the picture's pixels to one of the yard's: power's reach is not light. */
