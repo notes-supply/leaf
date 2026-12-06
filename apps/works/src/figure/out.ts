@@ -1,3 +1,4 @@
+import { playerId, visitRoom } from "@sequoia-leaf/core";
 /**
  * You out of your gate: on a yard on its site, your figure is the country's (`abroad.ts`), walked by
  * the site's solids (`gate.ts`: the yard's inside its fence, wild land and the country outside it,
@@ -20,7 +21,7 @@
  */
 import { type Place, type Solid, type Yard } from "@sequoia-leaf/factory";
 import { close as closeCard, shown } from "@sequoia-leaf/kit/card.ts";
-import { joinCountry } from "@sequoia-leaf/kit/country.ts";
+import { type CountryEars, joinCountry } from "@sequoia-leaf/kit/country.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { bake, lookFor, paintSkin, skinFigure } from "@sequoia-leaf/kit/skin.ts";
 import type { Ctx } from "@sequoia-leaf/kit/util.ts";
@@ -32,7 +33,7 @@ import type { YardGround } from "../ground-source.ts";
 import type { Light } from "../lamplight.ts";
 import { yardSfx } from "../sound.ts";
 import { S, toolHooks } from "../state.ts";
-import { giveWay } from "../yard.ts";
+import { giveWay, hearDid } from "../yard.ts";
 import { Abroad } from "./abroad.ts";
 import { type Claim, claimsIn } from "./claims.ts";
 import { Crowd, type View } from "./crowd.ts";
@@ -379,10 +380,19 @@ export function goOut(who: { readonly id: string; readonly name: string }, groun
   });
   here.out = you;
   goesOut(you);
-  you.crowd.room = joinCountry(you.crowd.ears);
-  // Leaf's watch, when it comes (the country's room told what one yard's room is told), is joined here: this yard's.
+  // The country's room, which also tells the page what the yard's own room is told (Leaf's watch): a
+  // batch from another page of yours, a home moved; and once it watches, the yard is read again.
+  you.crowd.room = joinCountry({ ...you.crowd.ears, ...watchEars() });
+  you.crowd.room.watch(visitRoom("works", playerId(who.id)));
   return true;
 }
+
+/** What the yard's own room tells, heard by Leaf's watch from the country's room (`goOut`): a batch, a home moved; and once it watches, the yard is read again. */
+export const watchEars = (): Pick<CountryEars, "did" | "changed" | "watching"> => ({
+  did: hearDid,
+  changed: () => giveWay(),
+  watching: (room) => void (room && giveWay()),
+});
 
 /** What the rest of the page does as you cross the fence, and each frame you are out (`ui/abroad.ts`: the interface changes, and the bar says how you go). */
 export const outHooks: {
