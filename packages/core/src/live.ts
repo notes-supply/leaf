@@ -344,14 +344,15 @@ export type ToClient =
    * `rev` is the state's stored revision after the batch, `did` each command done, in order, as the
    * game writes it (`Game.echo`), `after` the game's answer to the batch (`Game.answer`), and `ids`
    * each of those commands' ids as the page that sent them gave them, so that the owner's own page
-   * knows its own.
+   * knows its own; `room` the room it was told for (a visit's or a yard's), so that a page that
+   * watches one room and then another gives each batch to the room it names.
    */
-  | { t: "did"; rev: number; did: unknown[]; after: unknown; ids?: string[] }
+  | { t: "did"; rev: number; did: unknown[]; after: unknown; ids?: string[]; room?: string }
   /**
    * In a camp's room: Leaf has kept a batch of the owner's that changed what a visitor is shown of
    * the camp, and `rev` is the state's stored revision after it. A visitor's page reads the camp again.
    */
-  | { t: "changed"; rev: number }
+  | { t: "changed"; rev: number; room?: string }
   | Nudge;
 
 /**
@@ -500,6 +501,9 @@ function readAboutChanged(v: Record<string, unknown>): ToClient | null {
   return change !== null && num(v.v) ? { t: "aboutChanged", v: v.v, ...change } : null;
 }
 
+/** The room a batch or a change was told for, as Leaf names it (a watch hears another room's: `watch`). */
+const roomOf = (v: Record<string, unknown>): { room?: string } => (typeof v.room === "string" ? { room: v.room } : {});
+
 /** What Leaf sent as text, or null for anything that is not one of its messages. */
 export function readToClient(text: string): ToClient | null {
   let v: unknown;
@@ -533,10 +537,10 @@ export function readToClient(text: string): ToClient | null {
     case "did": {
       if (!num(v.rev) || !Array.isArray(v.did) || !("after" in v)) return null;
       const ids = Array.isArray(v.ids) && v.ids.every(str) ? v.ids.filter(str) : undefined;
-      return { t: "did", rev: v.rev, did: v.did, after: v.after, ...(ids ? { ids } : {}) };
+      return { t: "did", rev: v.rev, did: v.did, after: v.after, ...(ids ? { ids } : {}), ...roomOf(v) };
     }
     case "changed":
-      return num(v.rev) ? { t: "changed", rev: v.rev } : null;
+      return num(v.rev) ? { t: "changed", rev: v.rev, ...roomOf(v) } : null;
     default:
       return readNudge(v);
   }

@@ -98,8 +98,12 @@ interface Made {
 export class Stills extends Context.Service<
   Stills,
   {
-    /** A site's still, or that it is the same as the one whose tag a page holds (`held`; null: none held). */
-    readonly still: (site: number, held: string | null) => Effect.Effect<Asked>;
+    /**
+     * A site's still, or that it is the same as the one whose tag a page holds (`held`; null: none
+     * held). `fresh`: at the revision Leaf keeps now, never the one made in the last seconds (a page
+     * whose watch has just begun, which then does each batch above the still's revision).
+     */
+    readonly still: (site: number, held: string | null, fresh?: boolean) => Effect.Effect<Asked>;
   }
 >()("leaf/Stills") {
   static readonly layer = Layer.effect(
@@ -128,7 +132,7 @@ export class Stills extends Context.Service<
           kept.set(String(site), { still, player, at: now });
           return { is: "still" as const, still };
         });
-      const still = (site: number, held: string | null) =>
+      const still = (site: number, held: string | null, fresh = false) =>
         Effect.gen(function* (): Effect.fn.Return<Asked> {
           if (!countryOpen) return SHUT;
           const claim = yield* claims.ofSite(site);
@@ -141,7 +145,7 @@ export class Stills extends Context.Service<
               ? had
               : undefined;
           // Made within the last seconds: served as it is, though the yard may have been written since.
-          if (ours !== undefined && now - ours.at < STILL_FRESH_MS) return answer(ours.still, held);
+          if (!fresh && ours !== undefined && now - ours.at < STILL_FRESH_MS) return answer(ours.still, held);
           const at = yield* store.storedAt(standing.player, works.id);
           if (Option.isNone(at)) return NONE;
           if (ours?.still.rev === at.value.rev) {

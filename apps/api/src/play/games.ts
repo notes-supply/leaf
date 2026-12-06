@@ -389,7 +389,11 @@ export function toRoom(of: Played, player: PlayerId, game: Opened, ctx: Ctx, wat
     tell(rev: number, after: () => unknown): void {
       const changed = visited && !of.echoes && shown() !== before;
       const told: ToClient | null =
-        did.length > 0 ? { t: "did", rev, did, after: after(), ids } : changed ? { t: "changed", rev } : null;
+        did.length > 0
+          ? { t: "did", rev, did, after: after(), ids, ...(room === null ? {} : { room }) }
+          : changed
+            ? { t: "changed", rev, ...(room === null ? {} : { room }) }
+            : null;
       if (told && visited) watchers.tell(room, JSON.stringify(told));
       if (of.yardRoom !== null) toYards(of.yardRoom, player, { rev, did, ids, after }, watchers);
     },
@@ -421,7 +425,7 @@ function toYards(
     if (!watchers.heard(yard)) continue;
     const did = ks.map((k) => batch.did[k]);
     const ids = ks.flatMap((k) => batch.ids[k] ?? []);
-    watchers.tell(yard, JSON.stringify({ t: "did", rev: batch.rev, did, after: batch.after(), ids }));
+    watchers.tell(yard, JSON.stringify({ t: "did", rev: batch.rev, did, after: batch.after(), ids, room: yard }));
   }
 }
 

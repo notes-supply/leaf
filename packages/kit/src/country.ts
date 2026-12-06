@@ -139,8 +139,8 @@ export function joinCountry(ears: CountryEars = {}): CountryLive {
         ears.welcome?.(id, roster);
         if (watched !== undefined) live.send({ t: "watch", room: watched });
       },
-      did: (rev, did, after, ids) => ears.did?.(rev, did, after, ids),
-      changed: (rev) => ears.changed?.(rev),
+      did: (rev, did, after, ids, room) => ears.did?.(rev, did, after, ids, room),
+      changed: (rev, room) => ears.changed?.(rev, room),
       act: (id, kind, arg) => (people.has(id) ? ears.act?.(id, kind, arg) : undefined),
       own: (frame) => (typeof frame === "string" ? said(frame) : moved(frame)),
       status: (s) => ears.status?.(s),

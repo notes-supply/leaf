@@ -641,7 +641,7 @@ export class Play extends Context.Service<
       // What a change's job (`change.ts`) works with: a visitor told what they are shown changed.
       const told = (of: Played, player: PlayerId, rev: number) => {
         const room = of.room(player);
-        if (room !== null && watchers.heard(room)) watchers.tell(room, JSON.stringify({ t: "changed", rev }));
+        if (room !== null && watchers.heard(room)) watchers.tell(room, JSON.stringify({ t: "changed", rev, room }));
       };
       const means = {
         brought,
