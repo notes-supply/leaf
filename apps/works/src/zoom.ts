@@ -134,18 +134,19 @@ export const furthestNear = (cw: number, ch: number, win: { readonly w: number; 
 export const DRIVEN = { trapCss: 24, trapArt: 38, seconds: 3 } as const;
 
 /**
- * The far step a road between towns is driven at, once the zoom ladder has one that draws the land
- * live (a tile 4 to 6 screen pixels, you and other people as markers); until then none, and a road is
- * driven at the furthest near step.
- */
-export const ROAD_STEP: number | null = null;
-
-/**
  * The step of the country's ladder a trap is driven on: its first far rung (`drivingPx`), which draws
- * the land live with movers as markers (`map/`). `ROAD_STEP` becomes it once the view follows a mover
- * below one screen pixel an art pixel; until then a road is driven at the furthest near step.
+ * the land live with movers as markers (`map/`), and where the view goes with the trap you drive on the
+ * screen's grid, as near (`camera.ts`).
  */
 export const DRIVING_STEP = 0;
+
+/**
+ * The step a road between towns is driven at: the driving rung (`DRIVING_STEP`, a tile 4 to 6 screen
+ * pixels, you and other people as markers), once its art has landed; until then none, and a road is
+ * driven at the furthest near step. The view already goes with the trap there, on the screen's grid,
+ * and eases out and back in a second (`camera.ts`): this one line is turned to `DRIVING_STEP`.
+ */
+export const ROAD_STEP: number | null = null;
 
 /** A step of the zoom as the page draws it: screen pixels a tile, what draws its ground, and whether movers on it are markers. */
 export interface Step {
@@ -172,16 +173,17 @@ export function stepOf(step: number, rungs: FarRungs, country: boolean): Step {
  * pixels, `dpr` of them to a CSS pixel, the floor's window `win`: on open ground and in a lane, the
  * nearest step that shows `DRIVEN.seconds` of the pace across the screen, but never one where the trap
  * is under `DRIVEN.trapCss` CSS pixels, nor one further out than the floor's window holds
- * (`furthestNear`), nor one nearer than the screen's own (`natural`); on a road, `ROAD_STEP`, or the
- * furthest near step until there is one.
+ * (`furthestNear`), nor one nearer than the screen's own (`natural`); on a road, `road` (`ROAD_STEP`),
+ * or the furthest near step while there is none.
  */
 export function drivingStep(
   ground: "road" | "lane" | "off",
   screen: { readonly w: number; readonly h: number; readonly dpr: number },
   win: { readonly w: number; readonly h: number },
+  road: number | null = ROAD_STEP,
 ): number {
   const furthest = furthestNear(screen.w, screen.h, win);
-  if (ground === "road") return ROAD_STEP ?? furthest;
+  if (ground === "road") return road ?? furthest;
   const trap = Math.ceil((DRIVEN.trapCss / DRIVEN.trapArt) * screen.dpr - 1e-9);
   const wide = Math.floor(screen.w / (DRIVEN.seconds * DRIVE[ground]));
   return Math.min(natural(screen.w, screen.h), Math.max(furthest, trap, wide));

@@ -10,10 +10,11 @@ import type { Region } from "@sequoia-leaf/land";
 
 import type { Abroad } from "../src/figure/abroad.ts";
 import type { Crowd } from "../src/figure/crowd.ts";
+import type { Finger } from "../src/figure/finger.ts";
 import { COUNTRY_MOST } from "../src/figure/route.ts";
 import { SKINS } from "../src/figure/skins.ts";
 import type { CountrySolid } from "../src/figure/solid.ts";
-import { type Floor, windowSize } from "../src/floor.ts";
+import type { Floor } from "../src/floor.ts";
 import type { Box } from "../src/ground-source.ts";
 import { fromCountry, toCountry } from "../src/origin.ts";
 import { furthestNear, natural } from "../src/zoom.ts";
@@ -27,6 +28,8 @@ export interface Input {
   dy: number;
   pointer: Pt | null;
   scripted: Pt | null;
+  /** A finger down on the ground, steering as the keys do (`finger.ts`). */
+  finger: Finger | null;
 }
 
 /** A frame's times, in milliseconds: since the last, the page's own work, laying the floor, finding what stands; and the tiles laid flat. */
@@ -65,6 +68,8 @@ export interface Page {
   /** A frame of `dt` seconds drawn at the moment `t` (milliseconds), as the page steps its own. */
   readonly frameOf: (dt: number, t: number) => void;
   readonly stage: Stage;
+  /** The picture, whose pointer events a lab scene's finger is told through. */
+  readonly canvas: HTMLCanvasElement;
 }
 
 /** The next frame, for a script that waits. */
@@ -97,10 +102,12 @@ export function handlesFor(page: Page) {
     zoom(z: number): number {
       const nearest = natural(innerWidth * devicePixelRatio, innerHeight * devicePixelRatio);
       cam.z = Math.min(Math.max(z, handles.furthest()), Math.max(nearest, handles.furthest()));
+      // A near step is its own scale: the step the view stands at is the same.
+      page.stage.step = cam.z;
       return cam.z;
     },
     furthest: (): number =>
-      furthestNear(innerWidth * devicePixelRatio, innerHeight * devicePixelRatio, windowSize(page.painter.most)),
+      furthestNear(innerWidth * devicePixelRatio, innerHeight * devicePixelRatio, page.floor.window),
     /** Waits until the parts the view wants have come and been taken in, and its ground is all painted and the window round it too. */
     async settled(): Promise<void> {
       await frames(() => false, 10);
@@ -155,8 +162,9 @@ export function handlesFor(page: Page) {
       const at = fromCountry(x, y);
       return page.solid.at(at.x, at.y);
     },
-    /** How things stand: how you go and where (the country's pixels), how fast, and the crowd. */
+    /** How things stand: the zoom, how you go and where (the country's pixels), how fast, and the crowd. */
     state: () => ({
+      z: cam.z,
       phase: me.phase,
       mode: me.mode,
       at: here(),

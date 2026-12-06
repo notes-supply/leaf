@@ -2,16 +2,18 @@
  * The movement lab's scenes on the country (`lab.ts`), found on the region's own plan: the capital's
  * square, the most winding road out of it, its longest lane that branches off a road, and a trunk
  * standing on open ground. Each scene holds keys, taps or calls at moments of its own clock; the
- * stretches its numbers are taken over are given beside it (`Judged`).
+ * stretches its numbers are taken over are given beside it (`Judged`). Each scene held by keys is
+ * played again by a finger (`byFinger`), whose numbers are the keys'.
  */
 import { type Solid, unsound } from "@sequoia-leaf/factory";
 import type { Region } from "@sequoia-leaf/land";
 
 import { standingIn } from "../src/art/country/standing.ts";
+import { FINGER } from "../src/figure/feel.ts";
 import { type Lines, regionLines, unspiked } from "../src/figure/lines.ts";
 import { fromCountry } from "../src/origin.ts";
 import type { Span } from "./lab-measures.ts";
-import type { Pt, Scene } from "./lab.ts";
+import type { Act, Pt, Scene } from "./lab.ts";
 
 /** A scene and the stretch of it its pace is judged over, and the turn or touch in it. */
 export interface Judged {
@@ -171,8 +173,50 @@ function forkOf(r: Region): { lane: readonly Pt[]; road: readonly Pt[]; at: numb
   return { lane: off.points.toReversed(), road: road.points, at: off.at };
 }
 
-/** The scenes, on a region whose capital's part has come, and its solid. */
+/** Seconds between two moves of a finger, as a phone tells them, and the moves a drag or a turn of the thumb takes. */
+const [MOVE, MOVES] = [0.008, 12];
+
+/**
+ * A scene held by keys, played by a finger: each key held is the finger drawn a thumb's reach that way
+ * over a tenth of a second, put down so that it is a drag (a tap's length out) at the key's moment; a
+ * change of keys is the finger moved there over a tenth of a second about that moment; keys let go, it
+ * is lifted.
+ */
+function byFinger(j: Judged): Judged {
+  const acts: Act[] = [];
+  const was: { at: Pt | null } = { at: null };
+  // The moves it takes for the finger, drawn out evenly, to go a tap's length.
+  const out = Math.ceil((FINGER.tap * MOVES) / FINGER.reach + 1e-9);
+  for (const a of j.scene.acts) {
+    const s = a.steer;
+    if (s === undefined) acts.push(a);
+    else if (s[0] === 0 && s[1] === 0) {
+      acts.push({ at: a.at, finger: null });
+      was.at = null;
+    } else {
+      const n = Math.hypot(s[0], s[1]);
+      const [from, to] = [was.at ?? { x: 0, y: 0 }, { x: (s[0] / n) * FINGER.reach, y: (s[1] / n) * FINGER.reach }];
+      const start = was.at === null ? a.at - out * MOVE : a.at - (MOVES / 2) * MOVE;
+      if (was.at === null) acts.push({ at: start, finger: from });
+      for (let k = 1; k <= MOVES; k++)
+        acts.push({
+          at: start + k * MOVE,
+          finger: { x: from.x + ((to.x - from.x) * k) / MOVES, y: from.y + ((to.y - from.y) * k) / MOVES },
+        });
+      was.at = to;
+    }
+  }
+  return { ...j, scene: { ...j.scene, name: `${j.scene.name}, by a finger`, acts } };
+}
+
+/** The scenes, on a region whose capital's part has come, and its solid: those held by keys again by a finger. */
 export function scenesOf(r: Region, solid: Solid): Judged[] {
+  const out = keyScenes(r, solid);
+  return [...out, ...out.filter((j) => j.scene.acts.some((a) => a.steer !== undefined)).map(byFinger)];
+}
+
+/** The scenes as keys, taps and calls play them. */
+function keyScenes(r: Region, solid: Solid): Judged[] {
   const sq = middle(r.layout.towns[0] ?? r.layout.town);
   const out: Judged[] = [];
   const walk = (name: string, acts: Scene["acts"], seconds: number, pace: Span): void =>
@@ -259,6 +303,20 @@ export function scenesOf(r: Region, solid: Solid): Judged[] {
         seconds: 5,
       },
       pace: { from: 1.5, to: 4 },
+    });
+  }
+  const f8 = fork?.road[(fork?.at ?? 0) - 8];
+  if (f8 && f1) {
+    // On the road eight tiles short of where the lane leaves it, the road's key held on past the lane's mouth.
+    out.push({
+      scene: {
+        name: "trap: past a lane's mouth, the road's key",
+        start: middle(f8),
+        trap: true,
+        acts: [{ at: 0, steer: keyFor(f1.x - f8.x, f1.y - f8.y) }],
+        seconds: 5,
+      },
+      pace: { from: 2, to: 5 },
     });
   }
   const lane = fork?.lane;

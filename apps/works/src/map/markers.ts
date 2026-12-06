@@ -50,13 +50,14 @@ export function countryMarkers(g: Pen, dx: number, dy: number, k: number, u: num
     x: Math.round(dx + x * k),
     y: Math.round(dy + y * k),
   });
-  for (const f of visibleOthers()) marker(g, on(f.x, f.y), u, 2, GOLD[2], null, f.alpha);
+  for (const f of visibleOthers()) marker(g, on(f.x, f.y), u, 2, GOLD[2], eighth(f.head), f.alpha);
   const abroad = out()?.abroad;
   const trap = abroad?.trap ?? null;
   const driving = abroad?.phase === "riding" && trap !== null;
-  if (trap !== null) marker(g, on(trap.x, trap.y), u, 3, BARK[1], eighth(trap.head));
+  // Where each is drawn this frame (between its last two steps), through the one rounding the view's corner is on.
+  if (trap !== null) marker(g, on(trap.drawX, trap.drawY), u, 3, BARK[1], eighth(trap.head));
   const c = you();
   if (c === null) return;
-  if (driving) marker(g, on(trap.x, trap.y), u, 1, CREAM, null);
-  else marker(g, on(c.x, c.y), u, 2, CREAM, WAYS[c.way] ?? null);
+  if (driving) marker(g, on(trap.drawX, trap.drawY), u, 1, CREAM, null);
+  else marker(g, on(c.drawX, c.drawY), u, 2, CREAM, WAYS[c.way] ?? null);
 }

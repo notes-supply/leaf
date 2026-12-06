@@ -8,6 +8,8 @@
  *
  * Nothing here draws or reads the page: it runs in Bun (`lab-run.ts`, the tests) and in the page alike.
  */
+import { FINGER } from "../src/figure/feel.ts";
+import { Finger, type Held } from "../src/figure/finger.ts";
 
 /** A place, in the country's pixels or on the screen. */
 export interface Pt {
@@ -16,13 +18,15 @@ export interface Pt {
 }
 
 /**
- * What the player does at a moment (seconds from the scene's start): holds keys (0, 0 lets go), taps
- * a place of the country, calls the trap, or sends the trap along stops by itself (the review page's
- * `drive`).
+ * What the player does at a moment (seconds from the scene's start): holds keys (0, 0 lets go), puts a
+ * finger down on the ground or moves it (CSS pixels from where it first went down; null lifts it),
+ * taps a place of the country, calls the trap, or sends the trap along stops by itself (the review
+ * page's `drive`).
  */
 export interface Act {
   readonly at: number;
   readonly steer?: readonly [number, number];
+  readonly finger?: Pt | null;
   readonly tap?: Pt;
   readonly call?: true;
   readonly along?: readonly Pt[];
@@ -101,22 +105,45 @@ export function frameTimes(rate: Rate, seconds: number, seed = 7): number[] {
   return out;
 }
 
-/** The way the first keys held point, in radians from east (none held: south). */
+/** The way the first keys held point, or the first finger drawn a drag's length, in radians from east (none: south). */
 export function headOf(acts: readonly Act[]): number {
-  const s = acts.find((a) => a.steer !== undefined && (a.steer[0] !== 0 || a.steer[1] !== 0))?.steer;
-  return s === undefined ? Math.PI / 2 : Math.atan2(s[1], s[0]);
+  for (const a of acts) {
+    if (a.steer !== undefined && (a.steer[0] !== 0 || a.steer[1] !== 0)) return Math.atan2(a.steer[1], a.steer[0]);
+    const f = a.finger;
+    if (f && Math.hypot(f.x, f.y) > FINGER.tap) return Math.atan2(f.y, f.x);
+  }
+  return Math.PI / 2;
+}
+
+/** A finger as the player's hand has it in a scene: put down, moved and lifted, steering the rig as the page's own finger steers you (`finger.ts`). */
+class Hand {
+  #finger: Finger | null = null;
+  #held: Held = { dx: 0, dy: 0 };
+
+  /** The finger put down, moved to `at` or lifted (null): the rig is steered `ago` seconds before the frame's end if the way it holds changed. */
+  touch(rig: Rig, at: Pt | null, ago: number): void {
+    if (at === null) this.#finger = null;
+    else if (this.#finger === null) this.#finger = new Finger(at.x, at.y);
+    else this.#finger.move(at.x, at.y);
+    const held = this.#finger?.held ?? { dx: 0, dy: 0 };
+    if (held.dx === this.#held.dx && held.dy === this.#held.dy) return;
+    this.#held = held;
+    rig.steer(held.dx, held.dy, ago);
+  }
 }
 
 /** Plays a scene on a rig at a series of frame lengths, giving back every frame seen. */
 export function play(rig: Rig, scene: Scene, frames: readonly number[]): Seen[] {
   const acts = scene.acts.toSorted((a, b) => a.at - b.at);
   rig.start(scene.start, scene.trap, headOf(acts));
+  const hand = new Hand();
   const out: Seen[] = [];
   let [t, next] = [0, 0];
   for (const dt of frames) {
     // What happened before this frame ends is told to the rig before it is stepped, with its moment.
     for (let a = acts[next]; a !== undefined && a.at <= t + dt + 1e-9; a = acts[++next]) {
       if (a.steer) rig.steer(a.steer[0], a.steer[1], t + dt - a.at);
+      if (a.finger !== undefined) hand.touch(rig, a.finger, t + dt - a.at);
       if (a.tap) rig.tap(a.tap);
       if (a.call) rig.call();
       if (a.along) rig.along(a.along);

@@ -8,18 +8,20 @@ import { NONE } from "@sequoia-leaf/factory";
 import { shown } from "@sequoia-leaf/kit/card.ts";
 import { member } from "@sequoia-leaf/kit/live.ts";
 
+import { regionLines } from "../src/figure/lines.ts";
 import { callTrap, out, outHooks } from "../src/figure/out.ts";
 import { walkTo } from "../src/figure/you.ts";
 import { layout } from "../src/layout.ts";
 import { fromCountry, toCountry } from "../src/origin.ts";
 import { S, toPage } from "../src/state.ts";
 
-/** Where you are and how you go; null on a yard alone. */
+/** The view's scale, where you are and how you go; null on a yard alone. */
 function where(): Record<string, unknown> | null {
   const o = out();
   if (o === null) return null;
   const t = o.abroad.trap;
   return {
+    z: S.view.z,
     phase: o.abroad.phase,
     place: o.place,
     inCountry: toCountry(o.place.x, o.place.y),
@@ -119,6 +121,17 @@ export const outHandles = {
   put: (x: number, y: number): void => out()?.put({ x, y }),
   /** A place of the country (its pixels) as the page's. */
   page: (x: number, y: number) => fromCountry(x, y),
+  /** The nearest road or lane (`kind`) to a place of the page (its pixels; else you) within `r`: the foot on it, and its way there as a step of one pixel. */
+  line: (kind: "road" | "lane", x?: number, y?: number, r = 4000) => {
+    const o = out();
+    if (o === null) return null;
+    const at = { x: x ?? o.place.x, y: y ?? o.place.y };
+    const n = regionLines(o.region)
+      .near(at.x, at.y, r)
+      .filter((q) => q.line.kind === kind)
+      .toSorted((a, b) => a.far - b.far)[0];
+    return n === undefined ? null : { x: n.x, y: n.y, ux: n.ux, uy: n.uy };
+  },
 };
 
 declare global {

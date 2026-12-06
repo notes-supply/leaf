@@ -44,8 +44,18 @@ const BUDGET = 6;
 const SHOWN_MS = 50;
 /** Frames in a row with no time left after which a step is painted anyway, so the window is painted where every frame is long. */
 const STARVED = 8;
-/** The longest side of the window's sheet, where the card allows as much. */
-const SIDE = 2048;
+/**
+ * The longest side of the window's sheet, where the card allows as much: 2,048, and 2,560 on a large
+ * screen (`largeScreen`) with the WebGL painter, where it holds a near step one further out (2 on a 2560
+ * by 1440 screen, where 2,048 holds only 3) for a trap driven on open ground or in a lane. The 2D
+ * painter keeps 2,048: there the larger step drops frames.
+ */
+const SIDE = { most: 2048, large: 2560 } as const;
+/** A screen at least this many CSS pixels across is large: a desktop's monitor, not a laptop's or a phone's. */
+const LARGE_CSS = 1800;
+
+/** Whether a screen so many CSS pixels across is large enough for the larger window. */
+export const largeScreen = (cssWide: number): boolean => cssWide >= LARGE_CSS;
 /** Painting ahead aims where the camera will be this many milliseconds on, at the speed it has gone lately. */
 const LEAD_MS = 1000;
 /** The camera's speed is taken up over about this many milliseconds, so one uneven frame does not swing the aim. */
@@ -85,9 +95,9 @@ export function handsNow(
   return handsOf(plots.length, (n) => L.owned[n] === true && !now.includes(n), now);
 }
 
-/** The window's size in art pixels for ground that goes on every way, on a card whose largest sheet is `most` pixels a side. */
-export function windowSize(most: number): { w: number; h: number } {
-  const side = Math.min(most, SIDE);
+/** The window's size in art pixels for ground that goes on every way, on a card whose largest sheet is `most` pixels a side, on a `large` screen or not. */
+export function windowSize(most: number, large = false): { w: number; h: number } {
+  const side = Math.min(most, large ? SIDE.large : SIDE.most);
   return { w: Math.max(1, Math.floor(side / CHUNK.w)) * CHUNK.w, h: Math.max(1, Math.floor(side / CHUNK.h)) * CHUNK.h };
 }
 
@@ -199,8 +209,8 @@ export class Floor {
   #last: { span: Span | null; hands: Hands | null } = { span: null, hands: null };
   readonly #unmoved: () => void;
 
-  /** `clock` is the time in milliseconds: the page's own, unless a test gives one. */
-  constructor(src: GroundSource, p: Painter, clock: () => number = () => performance.now()) {
+  /** `clock` is the time in milliseconds: the page's own, unless a test gives one; on a `large` screen the window is larger (`windowSize`). */
+  constructor(src: GroundSource, p: Painter, clock: () => number = () => performance.now(), large = false) {
     this.#src = src;
     this.#p = p;
     this.#clock = clock;
@@ -211,7 +221,7 @@ export class Floor {
     const b = src.bounds ? spanOf(src.bounds) : null;
     this.#bounds = b;
     // Ground with bounds is kept whole where the card allows; ground that goes on every way has the window.
-    const most = b ? { w: p.most, h: p.most } : windowSize(p.most);
+    const most = b ? { w: p.most, h: p.most } : windowSize(p.most, large);
     this.#across = Math.max(1, Math.min(Math.floor(most.w / CHUNK.w), b ? b.c1 - b.c0 + 1 : Infinity));
     this.#down = Math.max(1, Math.min(Math.floor(most.h / CHUNK.h), b ? b.r1 - b.r0 + 1 : Infinity));
     this.#sheet = p.sheet(this.#across * CHUNK.w, this.#down * CHUNK.h);
@@ -240,6 +250,11 @@ export class Floor {
   }
 
   /** How many chunks of the window are still to be painted, for a review page waiting for the ground to be whole. */
+  /** The window's size in art pixels: what a view may need of it with room to paint ahead (`furthestNear`). */
+  get window(): { w: number; h: number } {
+    return { w: this.#across * CHUNK.w, h: this.#down * CHUNK.h };
+  }
+
   get waiting(): number {
     const { span, hands } = this.#last;
     return span && hands ? this.#stale(span, hands).length : this.#key.length;
@@ -553,14 +568,17 @@ export class Floor {
 /** The page's floor, and the ground source it was opened on. */
 const page: { floored: { readonly src: GroundSource; readonly floor: Floor } | null } = { floored: null };
 
-/** The floor on the screen, for a ground source: made for it the first time, the last one let go of. */
+/** The floor on the screen, for a ground source: made for it the first time (its window as large as the screen and painter are then), the last one let go of. */
 export function floorFor(src: GroundSource, p: Painter): Floor {
   if (page.floored?.src !== src) {
     page.floored?.floor.drop();
-    page.floored = { src, floor: new Floor(src, p) };
+    page.floored = { src, floor: new Floor(src, p, undefined, p.webgl && largeScreen(window.innerWidth)) };
   }
   return page.floored.floor;
 }
+
+/** The page's floor's window, in art pixels, once it has one. */
+export const floorWindow = (): { w: number; h: number } | null => page.floored?.floor.window ?? null;
 
 /** How many chunks of the floor's window are still to be painted, for a review page waiting for the ground to be whole. */
 export const floorWaiting = (): number | null => page.floored?.floor.waiting ?? null;

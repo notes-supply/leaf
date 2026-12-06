@@ -33,6 +33,13 @@ export class DriveZoom {
   #stood: number | null = null;
   #wait = 0;
   #now = 0;
+  /** The step the view is going to, as last worked out; null when it stands where it should. */
+  #goal: number | null = null;
+
+  /** The step the view is going to: a move that can go there at once (out to a far step) need not take each step between. */
+  get goal(): number | null {
+    return this.#goal;
+  }
 
   /** Whether the view is being driven at, or brought back from, a ground's step. */
   get on(): boolean {
@@ -51,6 +58,7 @@ export class DriveZoom {
       this.#offset += at - this.#stood;
     if (ground !== null) this.#drive(ground, at);
     const want = this.#want(ground, steps);
+    this.#goal = want === at ? null : want;
     if (want === null || want === at) {
       if (ground === null) this.#from = null;
       this.#stood = this.#from === null ? null : at;

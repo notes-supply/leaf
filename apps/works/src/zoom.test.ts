@@ -1,7 +1,20 @@
 import { describe, expect, test } from "bun:test";
 
+import { largeScreen, windowSize } from "./floor.ts";
 import { parseScreen, type Screen } from "./yard.ts";
-import { countryStep, FAR, farSteps, furthestNear, markSize, natural, tilePx, ZOOM, zoomFor } from "./zoom.ts";
+import {
+  countryStep,
+  DRIVING_STEP,
+  drivingStep,
+  FAR,
+  farSteps,
+  furthestNear,
+  markSize,
+  natural,
+  tilePx,
+  ZOOM,
+  zoomFor,
+} from "./zoom.ts";
 
 /** The furthest a screen of this many device pixels lets the view be zoomed, out and in, in steps. */
 function reach(cw: number, ch: number): { out: number; in: number } {
@@ -149,5 +162,51 @@ describe("the nearest views in the country", () => {
       expect(fits(step)).toBe(true);
       if (step > 1) expect(fits(step - 1)).toBe(false);
     }
+  });
+});
+
+describe("the step the trap is driven at", () => {
+  const win = windowSize(2048);
+  const SCREENS = {
+    desktop: { w: 2560, h: 1440, dpr: 1 },
+    laptop: { w: 1440, h: 900, dpr: 1 },
+    phone: { w: 1082, h: 2402, dpr: 2.625 },
+  } as const;
+
+  test("goes by the trap's ground: open ground and lanes at a near step no further out than the floor's window holds, a road at the driving rung once it is turned on", () => {
+    const steps = Object.values(SCREENS).map((s) =>
+      (["off", "lane", "road"] as const).map((g) => drivingStep(g, s, win)),
+    );
+    // With the floor's window at 2,048 pixels every ground is at the furthest near step until the rung's art lands; then a road at the driving rung.
+    expect(steps).toEqual([
+      [3, 3, 3],
+      [2, 2, 2],
+      [3, 3, 3],
+    ]);
+    expect(drivingStep("road", SCREENS.desktop, win, DRIVING_STEP)).toBe(DRIVING_STEP);
+  });
+
+  test("a large screen's window (WebGL) holds step 2 on 2560 by 1440, where 2,048 holds only 3; a phone and a laptop keep 2,048", () => {
+    expect(windowSize(4096, true)).toEqual({ w: 2560, h: 2496 });
+    expect(windowSize(4096)).toEqual({ w: 2048, h: 2016 });
+    expect(furthestNear(2560, 1440, windowSize(4096, true))).toBe(2);
+    expect(furthestNear(2560, 1440, windowSize(4096))).toBe(3);
+    expect([largeScreen(2560), largeScreen(1920), largeScreen(1440), largeScreen(412)]).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  test("on a window that holds more, the nearest step showing three seconds of the pace, and the trap never under 24 CSS pixels", () => {
+    // A window of 2,816 holds step 2 on a 2560 screen: open ground 4.4 s across, a lane 2.9 s.
+    const larger = { w: 2816, h: 2816 };
+    expect(drivingStep("off", SCREENS.desktop, larger)).toBe(2);
+    expect(drivingStep("lane", SCREENS.desktop, larger)).toBe(2);
+    // With no window to hold it back, a lane at step 1 (5.7 s across); on a phone the trap's 24 CSS pixels keep step 2.
+    const endless = { w: 1 << 14, h: 1 << 14 };
+    expect(drivingStep("lane", SCREENS.desktop, endless)).toBe(1);
+    expect(drivingStep("lane", SCREENS.phone, endless)).toBe(2);
   });
 });

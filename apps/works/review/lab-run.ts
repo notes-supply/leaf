@@ -23,6 +23,8 @@ import { scenesOf } from "./lab-scenes.ts";
 import { frameTimes, play, RATES, type Seen } from "./lab.ts";
 
 const [dir = "", out = ""] = process.argv.slice(2);
+// `ROAD=0`: a road is driven at the driving rung (`DRIVING_STEP`), as once its art has landed (`ROAD_STEP`).
+const road = process.env.ROAD === undefined ? null : Number(process.env.ROAD);
 if (dir === "") throw new Error("Give the folder the country's parts were baked into.");
 const parts = new Map(
   readdirSync(dir)
@@ -51,7 +53,7 @@ for (const [size, screen] of Object.entries(SCREENS)) {
   for (const judged of scenesOf(region, solid)) {
     for (const rate of RATES) {
       const seen: Seen[] = play(
-        countryRig(region, solid, screen, z),
+        countryRig(region, solid, screen, z, road),
         judged.scene,
         frameTimes(rate, judged.scene.seconds),
       );

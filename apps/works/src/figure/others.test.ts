@@ -156,4 +156,27 @@ describe("live figures in a Works yard", () => {
     stepOthers(0.1);
     expect(visibleOthers()).toEqual([]);
   });
+
+  test("a figure going somewhere heads the way it goes, and one standing the way it faces, for its marker far out", () => {
+    const fake = fakeRoom();
+    attachLive(fake.room);
+    onLiveWelcome(1, [member(1, "p-me", "Notes"), member(2, "p-echo", "EchoLuu")]);
+    // Driving north-east at a road's pace, facing right.
+    fake.samples.set(2, {
+      x: 320,
+      y: 240,
+      vx: 588,
+      vy: -588,
+      facing: 2,
+      pose: POSE.stand,
+      flags: Flag.Moving,
+      jump: 1,
+    });
+    stepOthers(0.1);
+    expect(visibleOthers()[0]?.head).toBeCloseTo(-Math.PI / 4, 6);
+    // Standing, facing up.
+    fake.samples.set(2, { x: 320, y: 240, vx: 0, vy: 0, facing: 3, pose: POSE.stand, flags: 0, jump: 1 });
+    stepOthers(0.1);
+    expect(visibleOthers()[0]?.head).toBe(-Math.PI / 2);
+  });
 });

@@ -13,6 +13,8 @@ import { noKeysHeld } from "@sequoia-leaf/kit/keys.ts";
 import { LONG_PRESS } from "@sequoia-leaf/kit/press.ts";
 
 import { ctx, type FakeLeaf, isRecord, opened, until, useFakeLeaf } from "../test/fake-leaf.ts";
+import { WALKS } from "./figure/feel.ts";
+import { leave, placeYou, you } from "./figure/you.ts";
 import { aimOf } from "./hand.ts";
 import { WORKS_KEYS } from "./keymap.ts";
 import { S, toPage } from "./state.ts";
@@ -335,6 +337,92 @@ describe("a finger", () => {
     press("pointerdown");
     press("pointerup");
     expect(deck.open).toBeNull();
+  });
+});
+
+/** A finger (`id`) put down at `p` on the page and drawn `by` in twelve moves, a frame between each, then held for `held` frames. */
+const drag = (canvas: EventTarget, id: number, p: { x: number; y: number }, by: { x: number; y: number }, held = 0) => {
+  const finger = (type: string, x: number, y: number): void => {
+    canvas.dispatchEvent(
+      Object.assign(new Event(type), { pointerId: id, pointerType: "touch", button: 0, clientX: x, clientY: y }),
+    );
+  };
+  finger("pointerdown", p.x, p.y);
+  for (let k = 1; k <= 12; k++) {
+    finger("pointermove", p.x + (by.x * k) / 12, p.y + (by.y * k) / 12);
+    stepInput(1 / 60);
+  }
+  for (let k = 0; k < held; k++) stepInput(1 / 60);
+  return { lift: () => finger("pointerup", p.x + by.x, p.y + by.y) };
+};
+
+/** You in a yard alone, by today's walk or the new one, at the depot's door; the view with you. */
+async function standing(byNewWalk: boolean): Promise<{ canvas: EventTarget; door: { x: number; y: number } }> {
+  await openedEmptyHanded();
+  S.finger = true;
+  WALKS.yards = byNewWalk;
+  const [x, y] = S.world.land.depot;
+  const door = { x: x * 16 + 8, y: y * 16 + 40 };
+  placeYou(door);
+  const canvas = canvasPage();
+  stepInput(1 / 60);
+  return { canvas, door };
+}
+
+describe("a finger drawn over the ground with nothing in hand", () => {
+  afterEach(() => {
+    WALKS.yards = false;
+    leave();
+  });
+
+  test("by today's walk in a yard alone it moves the view, as it always has, and you stay where you are", async () => {
+    const { canvas, door } = await standing(false);
+    const cam = { ...S.cam };
+    drag(canvas, 5, toPage(door.x, door.y), { x: 40, y: 0 }, 30).lift();
+    expect(S.cam.x).toBeLessThan(cam.x - 5);
+    expect(you()?.x).toBe(door.x);
+  });
+
+  test("by the new walk it walks you the way it is drawn while it is down, and you stop once it lifts", async () => {
+    const { canvas, door } = await standing(true);
+    const held = drag(canvas, 5, toPage(door.x, door.y), { x: 40, y: 0 }, 60);
+    const gone = (you()?.x ?? 0) - door.x;
+    expect(gone).toBeGreaterThan(100);
+    expect(you()?.y).toBe(door.y);
+    held.lift();
+    for (let k = 0; k < 30; k++) stepInput(1 / 60);
+    const stopped = you()?.x ?? 0;
+    for (let k = 0; k < 30; k++) stepInput(1 / 60);
+    expect(you()?.x).toBe(stopped);
+  });
+
+  test("by the new walk, two fingers still move the view, and steer nothing", async () => {
+    const { canvas, door } = await standing(true);
+    const p = toPage(door.x, door.y);
+    const cam = { ...S.cam };
+    const one = drag(canvas, 5, p, { x: 0, y: 0 });
+    const two = drag(canvas, 6, { x: p.x, y: p.y + 60 }, { x: 0, y: 0 });
+    // Both fingers drawn the same way: the view goes with them, and you stand.
+    for (let k = 1; k <= 12; k++) {
+      for (const [id, y0] of [
+        [5, p.y],
+        [6, p.y + 60],
+      ] as const)
+        canvas.dispatchEvent(
+          Object.assign(new Event("pointermove"), {
+            pointerId: id,
+            pointerType: "touch",
+            button: 0,
+            clientX: p.x + (40 * k) / 12,
+            clientY: y0,
+          }),
+        );
+      stepInput(1 / 60);
+    }
+    one.lift();
+    two.lift();
+    expect(S.cam.x).toBeLessThan(cam.x - 5);
+    expect([you()?.x, you()?.y]).toEqual([door.x, door.y]);
   });
 });
 
