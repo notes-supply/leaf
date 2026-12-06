@@ -38,8 +38,10 @@ describe("reach research", () => {
     });
     // What each research says it does is what its unlock says.
     for (const id of ["longreach", "longerreach"] as const)
-      expect(F.unlockedBy(F.goal(id)).map((u) => u.says)).toEqual([info(id)?.what ?? ""]);
-    expect(F.unlocked({ range: F.ANYWHERE }).map((u) => u.says)).toEqual(["You can build anywhere on your land."]);
+      expect(F.unlockedBy(F.goal(id), F.LAND).map((u) => u.says)).toEqual([info(id)?.what ?? ""]);
+    expect(F.unlocked({ range: F.ANYWHERE }, F.LAND).map((u) => u.says)).toEqual([
+      "You can build anywhere on your land.",
+    ]);
   });
 
   test("Longer reach waits on Long reach, and is studied only once tier 5 is open", () => {

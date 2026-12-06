@@ -250,7 +250,7 @@ describe("a blueprint's code", () => {
     const tiles = F.within(y, 1, 1, 40, 30);
     must(y, { do: "saveBlueprint", slot: 5, tiles });
     const code = codeIn(y, 5);
-    expect([F.piecesOf(y.blueprints[5]?.pieces ?? new Uint8Array()).length, code.length <= F.CODE_MOST]).toEqual([
+    expect([F.piecesOf(y.blueprints[5]?.pieces ?? new Uint16Array()).length, code.length <= F.CODE_MOST]).toEqual([
       1200,
       true,
     ]);
@@ -274,12 +274,12 @@ describe("a blueprint's code", () => {
     expect([y.open.blueprints, y.open.pieces, y.open.box]).toEqual([4, 1000, { w: 40, h: 25 }]);
     for (let z = 1; z <= 25; z++) for (let x = 1; x <= 40; x++) put(y, "belt", x, z);
     must(y, { do: "saveBlueprint", slot: 3, tiles: F.within(y, 1, 1, 40, 25) });
-    expect(F.piecesOf(y.blueprints[3]?.pieces ?? new Uint8Array()).length).toBe(1000);
+    expect(F.piecesOf(y.blueprints[3]?.pieces ?? new Uint16Array()).length).toBe(1000);
     put(y, "belt", 1, 26);
     expect(give(y, { do: "saveBlueprint", slot: 2, tiles: F.within(y, 1, 1, 1, 26) })).toMatchObject({
       why: "A blueprint is at most 40 tiles by 25. This is 1 by 26",
     });
-    const line = F.unlockedBy(F.goal("shelves")).find((u) => u.is === "blueprints");
+    const line = F.unlockedBy(F.goal("shelves"), F.LAND).find((u) => u.is === "blueprints");
     expect(line?.says).toBe("Keep 4 blueprints of up to 1,000 pieces each, in a box of up to 40 tiles by 25.");
   });
 
@@ -313,14 +313,14 @@ describe("a blueprint's code", () => {
     must(full, { do: "saveBlueprint", slot: 0, tiles: F.within(full, 1, 1, F.BLUEPRINT.w, F.BLUEPRINT.h) });
     const small = kept();
     const lengths = {
-      small: [F.piecesOf(small.blueprints[0]?.pieces ?? new Uint8Array()).length, codeIn(small, 0).length],
-      busiest: [F.piecesOf(y.blueprints[0]?.pieces ?? new Uint8Array()).length, codeIn(y, 0).length],
-      full: [F.piecesOf(full.blueprints[0]?.pieces ?? new Uint8Array()).length, codeIn(full, 0).length],
+      small: [F.piecesOf(small.blueprints[0]?.pieces ?? new Uint16Array()).length, codeIn(small, 0).length],
+      busiest: [F.piecesOf(y.blueprints[0]?.pieces ?? new Uint16Array()).length, codeIn(y, 0).length],
+      full: [F.piecesOf(full.blueprints[0]?.pieces ?? new Uint16Array()).length, codeIn(full, 0).length],
     };
     console.log(`Blueprint codes, [pieces, characters]: ${JSON.stringify(lengths)}`);
     // Each reads back as the pieces it was written from.
     for (const from of [small, y, full])
-      expect(F.codePieces(codeIn(from, 0))).toEqual(F.piecesOf(from.blueprints[0]?.pieces ?? new Uint8Array()));
+      expect(F.codePieces(codeIn(from, 0))).toEqual(F.piecesOf(from.blueprints[0]?.pieces ?? new Uint16Array()));
     expect(lengths.full[0]).toBe(F.BLUEPRINT.w * F.BLUEPRINT.h);
     expect(lengths.full[1]).toBeLessThanOrEqual(F.CODE_MOST);
     for (const [, chars] of Object.values(lengths)) expect(chars).toBeLessThanOrEqual(F.CODE_MOST);

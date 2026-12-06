@@ -229,7 +229,7 @@ describe("what a blueprint is called", () => {
       history: y.history,
       till: y.till,
       bank: y.bank,
-      code: F.blueprintCode(y.blueprints[1] ?? { pieces: new Uint8Array(), whole: false }),
+      code: F.blueprintCode(y.blueprints[1] ?? { pieces: new Uint16Array(), whole: false }),
     };
     const did = give(y, { do: "namePrint", slot: 1, name: "  Glass\n\nworks " });
     expect("refused" in did ? did : [did.coins, did.log, did.notes]).toEqual([
@@ -237,13 +237,13 @@ describe("what a blueprint is called", () => {
       [],
       [{ kind: "named", slot: 1, name: "Glass works" }],
     ]);
-    expect(y.blueprints[1]?.pieces).toEqual(pieces ?? new Uint8Array());
+    expect(y.blueprints[1]?.pieces).toEqual(pieces ?? new Uint16Array());
     expect({
       check: F.check(y),
       history: y.history,
       till: y.till,
       bank: y.bank,
-      code: F.blueprintCode(y.blueprints[1] ?? { pieces: new Uint8Array(), whole: false }),
+      code: F.blueprintCode(y.blueprints[1] ?? { pieces: new Uint16Array(), whole: false }),
     }).toEqual(before);
     // Undo still undoes what it did before the name.
     expect(y.history.length).toBeGreaterThan(0);
@@ -396,8 +396,8 @@ describe("a yard keeping names", () => {
     expect(newerThan(text, F.SORT_BUT)).toBe(true);
     expect(newerThan(text, F.BLUEPRINT_NAMES)).toBe(false);
     expect(F.keptLater(text, y.land)).toBe(false);
-    expect(F.keptLater(JSON.stringify({ ...JSON.parse(text), v: F.BLUEPRINT_NAMES + 1 }), y.land)).toBe(true);
-    expect(F.decode(JSON.stringify({ ...JSON.parse(text), v: F.BLUEPRINT_NAMES + 1 }), y.land)).toBeNull();
+    expect(F.keptLater(JSON.stringify({ ...JSON.parse(text), v: F.SITED + 1 }), y.land)).toBe(true);
+    expect(F.decode(JSON.stringify({ ...JSON.parse(text), v: F.SITED + 1 }), y.land)).toBeNull();
   });
 });
 
@@ -484,7 +484,7 @@ function startText(): { text: string; code: string } {
   must(y, { do: "saveBlueprint", slot: 1, tiles: belts(y), name: "Kept" });
   const kept = {
     text: F.encode(y),
-    code: F.blueprintCode(y.blueprints[0] ?? { pieces: new Uint8Array(), whole: false }) ?? "",
+    code: F.blueprintCode(y.blueprints[0] ?? { pieces: new Uint16Array(), whole: false }) ?? "",
   };
   started.push(kept);
   return kept;

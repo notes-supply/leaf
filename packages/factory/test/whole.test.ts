@@ -121,7 +121,7 @@ describe("the research", () => {
     );
     expect(lineHours(WHOLE)).toBeGreaterThan(4 * most);
     expect(lineHours(WHOLE)).toBeCloseTo(14.6, 1);
-    expect(F.unlockedBy(WHOLE)).toEqual([
+    expect(F.unlockedBy(WHOLE, F.LAND)).toEqual([
       {
         is: "tool",
         tool: "whole",
@@ -151,7 +151,7 @@ describe("saving the whole yard", () => {
     must(y, { do: "saveYard", slot: 2 });
     const print = y.blueprints[2];
     expect(print?.whole).toBe(true);
-    expect(F.piecesOf(print?.pieces ?? new Uint8Array())).toEqual(F.piecesAt(y, all(y)));
+    expect(F.piecesOf(print?.pieces ?? new Uint16Array())).toEqual(F.piecesAt(y, all(y)));
     // More than the box a blueprint of an area may cover: the depot's lines reach from 19 to 30 across.
     expect(F.boxOf(F.piecesAt(y, all(y))).w).toBeGreaterThan(10);
     const back = F.decode(F.encode(y), y.land);

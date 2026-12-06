@@ -241,7 +241,7 @@ export function researchScreen(body: HTMLElement, life: Scope): () => void {
         ),
       );
     else {
-      const [only, more] = unlockedBy(first.goal);
+      const [only, more] = unlockedBy(first.goal, S.world.land);
       pace = el("div", "k-read k-dim");
       kids.push(
         el(

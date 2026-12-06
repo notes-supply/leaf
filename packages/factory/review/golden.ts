@@ -25,7 +25,7 @@
  * (`@sequoia-leaf/core/review/golden.ts`); a change of the stored shape alone changes no golden but
  * `keys.txt`.
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 
 import { type Ctx, isRefused } from "@sequoia-leaf/core";
 import { type Golden, goldensIn, goldensText, Hash, hashOf, tell } from "@sequoia-leaf/core/review/golden.ts";
@@ -35,12 +35,25 @@ import * as F from "../src/index.ts";
 import { roadbedYard } from "../test/roadbed.ts";
 import { townlightYard } from "../test/townlight.ts";
 import { junctions, lay, must, staged, STAGES } from "../test/yards.ts";
-import { cases, seenNow, VERSIONS, watch } from "./cases.ts";
+import { CASE_LAND, cases, seenNow, VERSIONS, watch } from "./cases.ts";
 import { type Script, SCRIPTS, type Step } from "./scripts.ts";
 import { inWords, yardState } from "./state.ts";
 
 export const GOLDEN = new URL("golden/", import.meta.url);
 export const PINS = new Pinned(GOLDEN);
+/** Where the land records rows of a yard on a land of its own name are kept, each as `<id>.txt`, byte for byte (its id is its text's SHA-256): written with the rows, never changed. */
+const LANDS = new URL("lands/", GOLDEN);
+
+/** Every land record kept beside the rows, read back by its id, for reading a row that names one. */
+export function keptLands(): F.Lands {
+  const out = new Map<string, F.Land>();
+  for (const file of existsSync(LANDS) ? readdirSync(LANDS) : []) {
+    const id = file.replace(/\.txt$/, "");
+    const land = F.landFromRecord(readFileSync(new URL(file, LANDS), "utf8"), id);
+    if (land) out.set(id, land);
+  }
+  return out;
+}
 /** How long each staged yard is run on: ten minutes of the yard's time. */
 export const TICKS = 6000;
 const HOUR_MS = 3600 * 1000;
@@ -244,6 +257,8 @@ if (import.meta.main) {
     writeFileSync(new URL("yards.txt", GOLDEN), goldensText(now.yards));
     writeFileSync(new URL("scripts.txt", GOLDEN), goldensText(now.scripts));
     writeFileSync(new URL("long.txt", GOLDEN), goldensText(now.long));
+    mkdirSync(LANDS, { recursive: true });
+    writeFileSync(new URL(`${CASE_LAND.land.id ?? ""}.txt`, LANDS), CASE_LAND.text);
     console.log("Written. Say why in the PR's description.");
   }
 }

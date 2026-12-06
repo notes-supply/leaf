@@ -513,7 +513,7 @@ describe("research that makes each plot's ground clear more smog", () => {
       [CLEAN, "Each plot clears 450 smog /min by itself, up from 300."],
       [CLEANER, "Each plot clears 600 smog /min by itself, up from 450."],
     ] as const) {
-      expect(F.unlockedBy(g).map((u) => u.says)).toEqual([says]);
+      expect(F.unlockedBy(g, F.LAND).map((u) => u.says)).toEqual([says]);
       expect(F.RESEARCH.find((r) => r.id === idOf(g))?.what).toBe(says);
     }
   });

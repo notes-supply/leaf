@@ -8,12 +8,13 @@ import { type Ctx, type Done, type Game, LOGGED, type Logged } from "@sequoia-le
 
 import { check } from "./check.ts";
 import { awayOf, here, stillAt, TICK_MS } from "./clock.ts";
-import { decode, encode } from "./codec.ts";
+import { decode, encode, landsNamed } from "./codec.ts";
 import { type Act, type ActOf, COMMANDS, LOCKED, readAct, type Spec } from "./commands.ts";
 import type { Did, Turned } from "./did.ts";
 import { after, before, isId } from "./history.ts";
 import type { KeptOrder } from "./keptboard.ts";
 import { LAND, type Land } from "./land.ts";
+import { landFromRecord } from "./landrecord.ts";
 import { fillBoard, ORDER_TOLD, ORDER_WAITS } from "./orders.ts";
 import { shortOf, writeCommand } from "./page.ts";
 import { capstonesMade, postcard } from "./postcard.ts";
@@ -137,6 +138,9 @@ function actOne<D extends Act["do"]>(y: Yard, a: ActOf<D>, coins: number, id: st
  * or the history forgotten (`history.ts`).
  */
 export function act(y: Yard, a: Act, coins: number, id = ""): Did {
+  // A command reads tiles of any land (`TILES`): one past the yard's own is refused before anything is asked of it.
+  if ("tiles" in a && a.tiles.some((t) => t >= y.kind.length))
+    return { refused: COMMANDS[a.do].refused ?? LOCKED, why: "That is off the map" };
   const was = before(y, a);
   const did = actOne(y, a, coins, id);
   if (!("refused" in did)) after(y, a, was, did.coins, id);
@@ -179,7 +183,7 @@ const view = (y: Yard, ctx: Ctx, names = true): View => ({
 });
 
 /** The Works on flat data, for Leaf's play service. */
-export const FACTORY: Game<Yard, Command, View, News, Short> = {
+export const FACTORY: Game<Yard, Command, View, News, Short, Land> = {
   id: "works",
   create: (ctx) => {
     const y = create({ seed: ctx.seed });
@@ -198,7 +202,11 @@ export const FACTORY: Game<Yard, Command, View, News, Short> = {
   // The command as the owner's page wrote it, at the tick it was done at: the yard's, after it; with
   // no name for a blueprint, as the yard a visitor is given has none.
   echo: (y, c) => writeCommand({ ...unnamed(c), tick: y.tick, ...(c.id === undefined ? {} : { id: c.id }) }),
-  decode: (text) => decode(text),
+  // A yard on a land of its own names that land's record (`landsNamed`); Leaf reads each record once
+  // (`landFromRecord`) and keeps it, and hands it to `decode` by its id.
+  needs: (text) => landsNamed(text),
+  record: (id, body) => landFromRecord(body, id),
+  decode: (text, records) => decode(text, records ?? new Map<string, Land>()),
   encode: (y) => encode(y),
   command: readCommand,
   // The page collects once a minute while the yard is watched, whether or not anybody is; and, with

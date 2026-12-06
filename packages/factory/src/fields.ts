@@ -5,7 +5,7 @@
 import { isDir } from "./build.ts";
 import { isStart } from "./clearing.ts";
 import type { ActOf } from "./commands.ts";
-import { isPlotId, LAND } from "./land.ts";
+import { isPlotId, SIDE_MOST, XY_MOST } from "./land.ts";
 import { keptOf, type Piece } from "./pieces.ts";
 import type { Raise } from "./raised.ts";
 import { type Leg, legKind, legSpan } from "./route.ts";
@@ -34,13 +34,13 @@ export const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 export const whole = (v: unknown, most: number): v is number =>
   typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= most;
-/** The most tiles a command may name: every tile of the guild's land. */
-export const TILES = LAND.w * LAND.h;
+/** The most tiles a command may name, and one past the highest tile: every tile of the largest land (`SIDE_MOST`). */
+export const TILES = SIDE_MOST * SIDE_MOST;
 /** A grade off the wire: 1 when it is not said. */
 export const gradeOf = (v: unknown): number | null => (v === undefined ? 1 : whole(v, TOP) && v >= 1 ? v : null);
 
 /** A piece read off the wire (or out of a kept record), every field checked, on a tile up to (`mx`, `my`); or nothing. */
-export function readPiece(v: unknown, mx = 255, my = 255): Piece | null {
+export function readPiece(v: unknown, mx = XY_MOST, my = XY_MOST): Piece | null {
   if (!isRecord(v)) return null;
   const k = kindNamed(v.kind);
   if (k === null || FIXED[k] === 1 || !isDir(v.dir)) return null;
@@ -56,7 +56,7 @@ export function readPiece(v: unknown, mx = 255, my = 255): Piece | null {
 export function readLeg(v: unknown): Leg | null {
   if (!isRecord(v)) return null;
   const k = kindNamed(v.kind);
-  if ((k !== BELT && k !== TUNNEL) || !isDir(v.dir) || !whole(v.x, 255) || !whole(v.y, 255)) return null;
+  if ((k !== BELT && k !== TUNNEL) || !isDir(v.dir) || !whole(v.x, XY_MOST) || !whole(v.y, XY_MOST)) return null;
   if (!whole(v.span, k === TUNNEL ? SPAN_MOST : 0)) return null;
   const grade = gradeOf(v.grade);
   if (grade === null) return null;
@@ -96,7 +96,7 @@ export interface Fields {
 }
 export function fieldsOf(v: Record<string, unknown>): Fields {
   return {
-    spot: whole(v.x, 255) && whole(v.y, 255) ? { x: v.x, y: v.y } : null,
+    spot: whole(v.x, XY_MOST) && whole(v.y, XY_MOST) ? { x: v.x, y: v.y } : null,
     item: v.item === null ? null : (itemNamed(v.item) ?? undefined),
     tiles:
       Array.isArray(v.tiles) && v.tiles.length <= TILES && v.tiles.every((t): t is number => whole(t, TILES - 1))

@@ -161,7 +161,7 @@ test("the plot's card, a smoky kind's Smog tip and the research's cards say what
   // Each step's card in Research shows what it unlocks as a perk: what each plot clears, up from before.
   expect(
     ["cleanground", "cleanerground"].map((id) => {
-      const [u] = unlockedBy(goal(id));
+      const [u] = unlockedBy(goal(id), LAND);
       const p = u ? printOf(unlockRef(u)) : null;
       return p?.card === "perk" ? [p.unlock.name, "amount" in p.unlock ? p.unlock.amount : "", p.unlock.says] : null;
     }),

@@ -47,7 +47,7 @@ import {
 } from "./tables.ts";
 import { farShutToBits, farWay, packWays, unpackWays } from "./tiles.ts";
 import { KIT } from "./wire.ts";
-import { changed, cover, holderOf, PIECE_BYTES, tunnelOf, type Yard } from "./yard.ts";
+import { changed, cover, holderOf, PIECE_PARTS, tunnelOf, type Yard } from "./yard.ts";
 
 export { packWays, unpackWays } from "./tiles.ts";
 
@@ -482,9 +482,9 @@ export function blueprintRefusal(open: Open, slot: number, pieces: readonly Piec
   return locked(open, { blueprint: slot, pieces: pieces.length, w, h });
 }
 
-/** A blueprint's pieces as bytes, `PIECE_BYTES` a piece. */
-export function packPieces(pieces: readonly Piece[]): Uint8Array {
-  const out = new Uint8Array(pieces.length * PIECE_BYTES);
+/** A blueprint's pieces as numbers, `PIECE_PARTS` a piece. */
+export function packPieces(pieces: readonly Piece[]): Uint16Array {
+  const out = new Uint16Array(pieces.length * PIECE_PARTS);
   pieces.forEach((p, n) =>
     out.set(
       [
@@ -499,18 +499,18 @@ export function packPieces(pieces: readonly Piece[]): Uint8Array {
         packWays(p.shut ?? 0, (p.first ?? -1) + 1, p.ins ?? 0),
         p.grade ?? 1,
       ],
-      n * PIECE_BYTES,
+      n * PIECE_PARTS,
     ),
   );
   return out;
 }
 
-/** A blueprint's pieces read back from its bytes. */
-export function piecesOf(bytes: Uint8Array): Piece[] {
+/** A blueprint's pieces read back from its numbers. */
+export function piecesOf(bytes: Uint16Array): Piece[] {
   const out: Piece[] = [];
-  for (let from = 0; from + PIECE_BYTES <= bytes.length; from += PIECE_BYTES) {
+  for (let from = 0; from + PIECE_PARTS <= bytes.length; from += PIECE_PARTS) {
     const [k = NONE, x = 0, z = 0, d = 0, span = 0, recipe = NONE, open = 1, tint = 0, ways = 0, grade = 1] =
-      bytes.subarray(from, from + PIECE_BYTES);
+      bytes.subarray(from, from + PIECE_PARTS);
     if (!isKind(k) || !isDir(d)) continue;
     out.push({
       kind: k,

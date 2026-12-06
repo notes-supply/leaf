@@ -505,11 +505,13 @@ function machineOf(id: string): MachinePrint | null {
 function perkOf(id: string): Unlock | null {
   const [of = "", a = "", b = ""] = id.split(".");
   const flag = FLAGGED.find((f) => f === of);
-  if (flag !== undefined) return unlocked({ [flag]: true })[0] ?? null;
+  if (flag !== undefined) return unlocked({ [flag]: true }, S.world.land)[0] ?? null;
   if (of === "blueprints" && numberIn(a) >= 0 && numberIn(b) >= 0)
-    return unlocked({ blueprints: { count: numberIn(a), pieces: numberIn(b) } })[0] ?? null;
+    return unlocked({ blueprints: { count: numberIn(a), pieces: numberIn(b) } }, S.world.land)[0] ?? null;
   const numbered = NUMBERED.find((f) => f === of);
-  return numbered !== undefined && numberIn(a) >= 0 ? (unlocked({ [numbered]: numberIn(a) })[0] ?? null) : null;
+  return numbered !== undefined && numberIn(a) >= 0
+    ? (unlocked({ [numbered]: numberIn(a) }, S.world.land)[0] ?? null)
+    : null;
 }
 
 /** A tier: whether it is open yet. */

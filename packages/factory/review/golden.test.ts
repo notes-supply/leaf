@@ -9,8 +9,8 @@ import { fromBase64 } from "../src/bytes.ts";
 import { PARTS, unpackCells } from "../src/cells.ts";
 import * as F from "../src/index.ts";
 import { RINGED } from "../test/ring.ts";
-import { bytesOf, cases, PART_CASES, partYard, pinValue, seenNow, VERSIONS } from "./cases.ts";
-import { longRuns, PINS, scriptLine, TIERS, written, yardLine, YARDS } from "./golden.ts";
+import { bytesOf, CASE_LAND, cases, PART_CASES, partYard, pinValue, seenNow, VERSIONS } from "./cases.ts";
+import { keptLands, longRuns, PINS, scriptLine, TIERS, written, yardLine, YARDS } from "./golden.ts";
 import { SCRIPTS } from "./scripts.ts";
 import { material } from "./state.ts";
 
@@ -103,33 +103,43 @@ describe("a piece's bytes", () => {
 });
 
 const yardRows = PINS.rows("yard");
+/** The land records kept beside the rows, for the rows of a yard on a land of its own. */
+const lands = keptLands();
+
+describe("the land records kept beside the rows", () => {
+  test("each reads, named by the SHA-256 of its text, and the version 20 case's land is one of them", () => {
+    expect(lands.size).toBeGreaterThan(0);
+    for (const [id, land] of lands) expect([id, land.id]).toEqual([id, id]);
+    expect(lands.has(CASE_LAND.land.id ?? "")).toBe(true);
+  });
+});
 
 describe("every yard row kept", () => {
   test.each(yardRows.map((r) => [r.path, r] as const))(
     "%s reads, on its first read, as it was written, reads the same once stored again, and runs on",
     (path, { row, version }) => {
       expect(JSON.parse(row.text).v).toBe(version);
-      const y = F.FACTORY.decode(row.text);
+      const y = F.FACTORY.decode(row.text, lands);
       if (!y) throw new Error("does not read");
       // A row of `test/saves` says what it read as in its own terms, which `saves.test.ts` holds it to.
       if (path.startsWith("stored/")) expect(readsOtherwise(row.read, material(y))).toEqual([]);
-      const again = F.FACTORY.decode(F.FACTORY.encode(y));
+      const again = F.FACTORY.decode(F.FACTORY.encode(y), lands);
       if (!again) throw new Error("does not read once stored again");
       expect(readsOtherwise(material(y), material(again))).toEqual([]);
       for (let k = 0; k < 10; k++) F.step(y);
-      expect(F.FACTORY.decode(F.FACTORY.encode(y))).not.toBeNull();
+      expect(F.FACTORY.decode(F.FACTORY.encode(y), lands)).not.toBeNull();
     },
   );
-  test.each(yardRows.filter((r) => r.path.includes("-full")).map((r) => [r.path, r.row] as const))(
-    "%s reads as the same yard on a land with more plots round it, and a plan of the whole yard with it",
-    (_, row) => {
-      const here = F.FACTORY.decode(row.text);
-      const wider = F.decode(row.text, RINGED);
-      if (!here || !wider) throw new Error("does not read");
-      expect(wider.land.origin).not.toEqual(here.land.origin);
-      expect(readsOtherwise(material(here), material(wider))).toEqual([]);
-    },
-  );
+  // A yard on a land of its own is read on that land alone.
+  test.each(
+    yardRows.filter((r) => r.path.includes("-full") && r.version < F.SITED).map((r) => [r.path, r.row] as const),
+  )("%s reads as the same yard on a land with more plots round it, and a plan of the whole yard with it", (_, row) => {
+    const here = F.FACTORY.decode(row.text);
+    const wider = F.decode(row.text, RINGED);
+    if (!here || !wider) throw new Error("does not read");
+    expect(wider.land.origin).not.toEqual(here.land.origin);
+    expect(readsOtherwise(material(here), material(wider))).toEqual([]);
+  });
   test("a node finished and not yet logged is logged by the next command, once", () => {
     const row = yardRows.find((r) => r.path.endsWith("yard-v9-full.json"));
     const y = row && F.FACTORY.decode(row.row.text);

@@ -232,7 +232,7 @@ describe("a card", () => {
       ...y.board.map((o) => orderRef(o.id)),
       // A kind at each grade above the first, and everything a new yard has or a goal unlocks or leaves.
       ...ALL_KINDS.filter(isGraded).flatMap((k) => [machineRef(k, 2), machineRef(k, 3)]),
-      ...[...unlocked(START), ...ALL_GOALS.flatMap((g) => unlockedBy(g))].map(unlockRef),
+      ...[...unlocked(START, LAND), ...ALL_GOALS.flatMap((g) => unlockedBy(g, LAND))].map(unlockRef),
       ...TOOLS.map(toolRef),
       ...[0, 1, 2, 3, 4].map(tierRef),
       ...ALL_GOALS.map(giftRef),

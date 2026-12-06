@@ -14,9 +14,12 @@
  *
  * The check (`check.ts`) mixes in each tile the same way (`fromCorner`), so the same yard has the same
  * check on a land of any size.
+ *
+ * A yard on a land record (`SITED`, `landrecord.ts`) keeps the record's id instead, and its tiles are
+ * tiles of that land: it is read on that land and no other.
  */
 import type { KeptPiece } from "./cells.ts";
-import { type Land, plotNamed, tileAt } from "./land.ts";
+import { type Land, plotNamed, SIDE_MOST, tileAt } from "./land.ts";
 
 /** The land a yard was kept on, as far as its tiles need: its size, and the yard plot's corner on it. */
 export interface KeptLand {
@@ -28,9 +31,6 @@ export interface KeptLand {
 
 /** The guild's first land: 48 tiles by 36, the yard plot's corner at (16, 12). */
 export const FIRST_LAND: KeptLand = { w: 48, h: 36, x: 16, y: 12 };
-
-/** The most tiles a land may be across or down, as a kept yard says it. */
-const SIDE_MOST = 4096;
 
 /** A land as a yard keeps it. */
 export const keptLandOf = (land: Land): KeptLand => ({ w: land.w, h: land.h, x: land.origin[0], y: land.origin[1] });
@@ -71,6 +71,8 @@ const ownsOnly = (land: Land, names: unknown): boolean =>
  * lacks. Null for one kept on more land, as for one that says no land it could be.
  */
 export function keptOn(raw: { readonly land?: unknown; readonly plots?: unknown }, land: Land): KeptLand | null {
+  // A yard on a land record keeps its id, and its tiles are that land's own.
+  if (typeof raw.land === "string") return land.id === raw.land && ownsOnly(land, raw.plots) ? keptLandOf(land) : null;
   const from = readKeptLand(raw.land);
   return from !== null && reaches(land, from) && ownsOnly(land, raw.plots) ? from : null;
 }

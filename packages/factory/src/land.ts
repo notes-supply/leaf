@@ -38,6 +38,8 @@ export interface Plotted {
 }
 
 export interface Land {
+  /** The id of the land record it was read from (`landrecord.ts`); none for the guild land and lands made in code. */
+  readonly id?: string;
   readonly w: number;
   readonly h: number;
   /** What a gatherer would gather at each tile, or `NONE`. */
@@ -102,6 +104,11 @@ export interface LandParts {
   readonly depot: readonly [number, number];
 }
 
+/** The most tiles a land may be across or down: no land is made larger, and no kept yard says one is. */
+export const SIDE_MOST = 4096;
+/** The most a tile's column or row may be where one is written down: 16 bits, on the wire and in a kept plan. */
+export const XY_MOST = 0xffff;
+
 /** What a plot's id may be: a small letter, then up to 31 small letters, digits and `-`. The wire reads no other. */
 export const PLOT_ID = /^[a-z][a-z0-9-]{0,31}$/;
 export const isPlotId = (v: unknown): v is string => typeof v === "string" && PLOT_ID.test(v);
@@ -136,20 +143,32 @@ export function landOf(parts: LandParts): Land {
 }
 
 /** Each plot of a land's parts as it lies: its tiles counted and boxed. */
-function plottedOf(parts: LandParts): Plotted[] {
-  const { w, plot, plots } = parts;
+/** Throws for parts that are no land: a side past `SIDE_MOST`, too many plots, two of one id, an id no plot may have. */
+function holdsParts(parts: LandParts): void {
+  const { w, h, plots } = parts;
   if (plots.length >= NONE) throw new Error(`a land has at most ${NONE - 1} plots`);
+  if (!(w >= 1 && h >= 1 && w <= SIDE_MOST && h <= SIDE_MOST))
+    throw new Error(`a land is 1 to ${SIDE_MOST} tiles a side`);
   if (new Set(plots.map((p) => p.id)).size !== plots.length) throw new Error("two plots of a land share an id");
   for (const p of plots) if (!PLOT_ID.test(p.id)) throw new Error(`${p.id} is not a plot's id (PLOT_ID)`);
+}
+
+function plottedOf(parts: LandParts): Plotted[] {
+  const { w, plot, plots } = parts;
+  holdsParts(parts);
   const box = plots.map(() => ({ tiles: 0, x0: Infinity, y0: Infinity, x1: -1, y1: -1 }));
   for (let i = 0; i < plot.length; i++) {
     const n = plot[i] ?? NONE;
     if (n === NONE) continue;
     const b = box[n];
     if (!b) throw new Error(`tile ${i} is on plot ${n}, which the land does not list`);
-    const [x, y] = [i % w, Math.floor(i / w)];
+    const x = i % w;
+    const y = (i - x) / w;
     b.tiles++;
-    [b.x0, b.y0, b.x1, b.y1] = [Math.min(b.x0, x), Math.min(b.y0, y), Math.max(b.x1, x), Math.max(b.y1, y)];
+    if (x < b.x0) b.x0 = x;
+    if (x > b.x1) b.x1 = x;
+    if (y < b.y0) b.y0 = y;
+    if (y > b.y1) b.y1 = y;
   }
   return plots.map((p, n): Plotted => {
     const b = box[n];

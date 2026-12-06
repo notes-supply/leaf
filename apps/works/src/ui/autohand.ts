@@ -6,14 +6,14 @@
  * unlocked, and nothing is handed over meanwhile (`due`).
  */
 
-import { ALL_GOALS, type Goal, GOALS, unlockedBy } from "@sequoia-leaf/factory";
+import { ALL_GOALS, type Goal, GOALS, LAND, unlockedBy } from "@sequoia-leaf/factory";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 
 import { setAutoHandOver } from "../auto.ts";
 
 /** The research that unlocks the switch, as the tables have it: the one goal whose unlocks list it. */
-const CLERK: Goal | undefined = ALL_GOALS.find((g) => unlockedBy(g).some((u) => u.is === "autohand"));
+const CLERK: Goal | undefined = ALL_GOALS.find((g) => unlockedBy(g, LAND).some((u) => u.is === "autohand"));
 const clerk = CLERK === undefined ? undefined : GOALS[CLERK];
 
 /** What the switch is called, the line under it (its limit), and, locked, what unlocks it. */

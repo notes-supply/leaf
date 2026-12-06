@@ -489,7 +489,7 @@ describe("v14 save format, v13 migration, and live-vs-fresh determinism", () => 
       as13.grade[F.at(as13, 9, 8)],
       as13.prog[F.at(as13, 4, 8)],
     ]).toEqual([8, 8, 8, 8, 15]);
-    const printGrades = F.piecesOf(as13.blueprints[0]?.pieces ?? new Uint8Array()).map((p) => p.grade);
+    const printGrades = F.piecesOf(as13.blueprints[0]?.pieces ?? new Uint16Array()).map((p) => p.grade);
     expect(printGrades).toEqual([8, 8, 8]);
   });
 

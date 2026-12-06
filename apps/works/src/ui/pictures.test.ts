@@ -17,6 +17,7 @@ import {
   isNode,
   itemName,
   kindName,
+  LAND,
   START,
   TOOLS,
   type Unlock,
@@ -104,7 +105,7 @@ describe("a picture for everything a screen shows", () => {
   });
 
   test("every thing a new yard has or a goal unlocks, each with a card to open", () => {
-    const all = [...unlocked(START), ...ALL_GOALS.flatMap((g) => unlockedBy(g))];
+    const all = [...unlocked(START, LAND), ...ALL_GOALS.flatMap((g) => unlockedBy(g, LAND))];
     expect(all.length).toBeGreaterThan(30);
     for (const u of all) {
       expect([u.name, pictured(u)]).toEqual([u.name, true]);
@@ -115,10 +116,10 @@ describe("a picture for everything a screen shows", () => {
   test("every goal: a lesson, a project, a commission and a piece of research each stand for a thing that has one", () => {
     for (const g of ALL_GOALS) {
       const id = GOALS[g]?.id ?? "";
-      const ref = pictureRef(g);
+      const ref = pictureRef(g, LAND);
       expect([id, ref !== null]).toEqual([id, true]);
       // Research is known by what it unlocks: a piece of it that unlocked nothing would have only a folio to show.
-      if (!isNode(g)) expect([id, unlockedBy(g).length > 0]).toEqual([id, true]);
+      if (!isNode(g)) expect([id, unlockedBy(g, LAND).length > 0]).toEqual([id, true]);
     }
   });
 });

@@ -212,8 +212,8 @@ function keeperOf<State>(
  * goes on only from a state whose command was done. One the rules refuse leaves the state as the
  * rules left it, as running on to it alone would (`Game.apply`).
  */
-export function played<State, Command, View, Note, Short>(
-  game: Game<State, Command, View, Note, Short>,
+export function played<State, Command, View, Note, Short, Rec>(
+  game: Game<State, Command, View, Note, Short, Rec>,
   { room = () => null, showsDoors = false, staff = () => null, copy }: PlayedWith<State, Command> = {},
 ): Played {
   const commandOf = readerOf((raw) => game.command(raw), staff);

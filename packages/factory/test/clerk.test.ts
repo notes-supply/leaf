@@ -35,7 +35,7 @@ describe("the order clerk", () => {
       "cleanground",
       "cleanerground",
     ]);
-    expect(F.unlockedBy(CLERK).map((u) => [u.is, u.name])).toEqual([["autohand", "Automatic hand-over"]]);
+    expect(F.unlockedBy(CLERK, F.LAND).map((u) => [u.is, u.name])).toEqual([["autohand", "Automatic hand-over"]]);
     expect(F.ALL_GOALS.filter((g) => F.GOALS[g]?.unlocks.autohand === true)).toEqual([CLERK]);
   });
 

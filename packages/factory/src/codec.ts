@@ -34,7 +34,7 @@ import { tally, untally } from "./counted.ts";
 import { historyOf, stampOf } from "./history.ts";
 import { boardBackOf, keptBoardBack, keptOrder, standing } from "./keptboard.ts";
 import { FIRST_LAND, holdsFirst, type KeptLand, keptLandOf, keptOn, piecesOn, tileOn } from "./keptland.ts";
-import { LAND, type Land, plotName, plotNamed, plotPrice } from "./land.ts";
+import { LAND, type Land, plotName, plotNamed, plotPrice, XY_MOST } from "./land.ts";
 import { anyLaunches, keptLaunches, launchesOnto } from "./launches.ts";
 import {
   gradePast,
@@ -54,7 +54,7 @@ import {
 import { fillBoard, goalsOnto } from "./orders.ts";
 import { keptOf, packPieces, type Piece, placed, unpackWays } from "./pieces.ts";
 import { keptNames as keptPrintNames, namesOnto } from "./printname.ts";
-import { type KeptBlueprint, keptBlueprint, printText } from "./prints.ts";
+import { type KeptBlueprint, keptBlueprint, keptPrint } from "./prints.ts";
 import { keptSmog, smogOnto } from "./smog.ts";
 import {
   ALL_GOALS,
@@ -143,6 +143,15 @@ export const SORT_BUT = 18;
  * newest version this Leaf writes and reads.
  */
 export const BLUEPRINT_NAMES = 19;
+/**
+ * 20: a yard that stands on a land of its own, a land record (`landrecord.ts`): it keeps the record's
+ * id where any other yard keeps the size of the land it was kept on (`land`), and is read with that
+ * record (`landsNamed`, `decode`). A Leaf of version 19 leaves it as a newer Leaf's. A yard on the
+ * guild land is kept as before, at the lowest version that holds what it keeps. Every version before
+ * it reads as its own, so a yard on its own land keeps whatever else it keeps. The newest version
+ * this Leaf writes and reads.
+ */
+export const SITED = 20;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -196,7 +205,8 @@ export interface Keep {
  * A yard as text: its numbers and orders as JSON, its pieces and blueprints packed; kept as version 9
  * while it names nothing the last Leaf of version 10 did not know (`knownAt10`), as version 11 once it
  * does, as version 12 once it keeps launches (`LAUNCHED`), as version 13 once it keeps a piece at
- * grade 4 (`FOURTH`), and so on to version 19 once it keeps a blueprint's name (`BLUEPRINT_NAMES`).
+ * grade 4 (`FOURTH`), and so on to version 19 once it keeps a blueprint's name (`BLUEPRINT_NAMES`),
+ * and 20 for a yard on a land record (`SITED`).
  */
 export function encode(y: Yard, keep: Keep = {}): string {
   const pieces = keptPieces(y);
@@ -211,6 +221,7 @@ export function encode(y: Yard, keep: Keep = {}): string {
  * the whole scan (`WIDER`); else 9.
  */
 function versionFor(y: Yard, rec: Rec, pieces: readonly KeptPiece[]): number {
+  if (y.land.id !== undefined) return SITED;
   if (rec.names !== undefined) return BLUEPRINT_NAMES;
   if (needsSortBut(y, rec)) return SORT_BUT;
   if (y.boardBack > 0) return BOARD_BACK;
@@ -233,7 +244,7 @@ const keptPrints = (raw: Rec): KeptBlueprint[] =>
 function record(y: Yard, keep: Keep, pieces: readonly KeptPiece[]): Rec {
   const away = keep.away === undefined ? y.away : keep.away;
   return {
-    land: keptLandOf(y.land),
+    land: y.land.id ?? keptLandOf(y.land),
     ...(y.seed === null || keep.seed === false ? {} : { seed: y.seed }),
     tick: y.tick,
     charge: y.charge,
@@ -267,7 +278,7 @@ function record(y: Yard, keep: Keep, pieces: readonly KeptPiece[]): Rec {
           // As many places as every yard had, and any past them up to the last that holds something.
           blueprints: y.blueprints
             .slice(0, Math.max(BLUEPRINTS_BEFORE, y.blueprints.findLastIndex((b) => b !== null) + 1))
-            .map((b) => b && (b.whole ? { whole: printText(b) } : printText(b))),
+            .map((b) => b && keptPrint(b)),
         }
       : {}),
     ...(keep.names === false ? {} : keptPrintNames(y)),
@@ -490,6 +501,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  SITED,
   BLUEPRINT_NAMES,
   SORT_BUT,
   BOARD_BACK,
@@ -515,10 +527,42 @@ function parsed(text: string): unknown {
   }
 }
 
-/** A yard read back from text, on the guild's land unless another is given; nothing if the text is not a yard. */
-export function decode(text: string | null | undefined, land: Land = LAND): Yard | null {
+/** Lands a yard may be read on, by the id of the land record each was read from (`landFromRecord`). */
+export type Lands = ReadonlyMap<string, Land>;
+
+/** What a land record's id is: a SHA-256, in hex. */
+export const isLandId = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
+
+/**
+ * The land records a kept yard names, by id, which it is read with (`decode`): a yard on a land of
+ * its own (`SITED`) names its one; a yard on the guild land, and text that is no yard, none.
+ */
+export function landsNamed(text: string): string[] {
+  const raw = parsed(text);
+  return isRec(raw) && isLandId(raw.land) ? [raw.land] : [];
+}
+
+/**
+ * The land a kept yard is read on: the record it names, from `given` (lands by id, or the one land
+ * a caller holds, which must be that record), or none if it is not given; for a yard that names
+ * none, the land given, or the guild land where lands by id are.
+ */
+function landFor(raw: Rec, given: Land | Lands): Land | null {
+  const named = isLandId(raw.land) ? raw.land : null;
+  if ("plots" in given) return named === null || given.id === named ? given : null;
+  return named === null ? LAND : (given.get(named) ?? null);
+}
+
+/**
+ * A yard read back from text, on the land it names (`landsNamed`), from those given, or on the land
+ * given (the guild land unless another is); nothing if the text is not a yard, or names a land
+ * record it is not given.
+ */
+export function decode(text: string | null | undefined, given: Land | Lands = LAND): Yard | null {
   const raw = text ? parsed(text) : null;
   if (!isRec(raw)) return null;
+  const land = landFor(raw, given);
+  if (!land) return null;
   // A yard of the first design was kept on the first land, and is not read on less (`holdsFirst`).
   if (raw.v === FIRST && Array.isArray(raw.cells)) return holdsFirst(land) ? fromFirst(raw, land) : null;
   if (typeof raw.cells !== "string" || !READS.has(raw.v)) return null;
@@ -557,7 +601,7 @@ function blueprint(
     const grade = regraded(k, kept, ungraded, preTransport, REGRADED, line);
     const [x, z] = [kx + sx, ky + sy];
     if (!isKind(k) || FIXED[k] === 1 || !isDir(d)) return null;
-    if (whole(x, 255) === null || whole(z, 255) === null || whole(span, 255) === null) return null;
+    if (whole(x, XY_MOST) === null || whole(z, XY_MOST) === null || whole(span, 255) === null) return null;
     pieces.push({
       kind: k,
       x,
