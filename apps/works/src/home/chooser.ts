@@ -357,13 +357,7 @@ export class Chooser {
     const life = this.#life;
     if (site === null || town === null || life === null || !takeable(this.#c, site)) return;
     const p = town.country.region.layout.homes(CAPITAL).find((q) => q.n === site);
-    if (p !== undefined)
-      this.#previews.make(
-        p,
-        town.country.region,
-        (ms, fn) => life.after(ms, fn),
-        () => this.#redraw(),
-      );
+    if (p !== undefined) this.#previews.make(p, town.country.region, life, () => this.#redraw());
   }
 
   /** Takes the site pressed: one press, asked again while Leaf makes its land. */

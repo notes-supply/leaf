@@ -29,6 +29,7 @@ import {
   type Yard,
 } from "@sequoia-leaf/factory";
 import { BARK, CREAM, GOLD, GREEN, INK, PAPER, WATER } from "@sequoia-leaf/kit/palette.ts";
+import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import type { Parcel, Region } from "@sequoia-leaf/land";
 
@@ -163,7 +164,8 @@ const edgeAt = (land: Land, i: number, j: number): boolean => (land.plot[i] ?? N
 export class Previews {
   readonly #yard: () => Yard | null;
   readonly #made = new Map<string, Preview | null>();
-  readonly #making = new Set<string>();
+  /** The lands being made, each by the scope that asked: one whose scope closed first (the chooser shut) is being made no longer. */
+  readonly #making = new Map<string, Scope>();
   readonly #pictures = new WeakMap<Preview, HTMLCanvasElement>();
   readonly #ids = new WeakMap<Preview, string>();
 
@@ -191,12 +193,15 @@ export class Previews {
     return this.#made.get(this.#key(site));
   }
 
-  /** Makes a site's land after `wait` (`after`, the chooser's scope), once, and calls `made`. */
-  make(site: Parcel, region: Region, after: (ms: number, fn: () => void) => void, made: () => void): void {
+  /**
+   * Makes a site's land a moment from now, while `life` lasts (the chooser up), once, and calls `made`.
+   * Closed first, it is not made, and the next ask makes it.
+   */
+  make(site: Parcel, region: Region, life: Scope, made: () => void): void {
     const key = this.#key(site.n);
-    if (this.#made.has(key) || this.#making.has(key)) return;
-    this.#making.add(key);
-    after(40, () => {
+    if (this.#made.has(key) || this.#making.get(key)?.closed === false) return;
+    this.#making.set(key, life);
+    life.after(40, () => {
       this.#making.delete(key);
       const pv = previewOf(region, site, this.#yard());
       this.#made.set(key, pv);

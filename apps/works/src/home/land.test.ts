@@ -12,10 +12,11 @@ import { createHash } from "node:crypto";
 import { homeRule, siteLand } from "@sequoia-leaf/country";
 import { FACTORY, LAND, landText, placeOn, reachedPlots } from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
+import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { openRegion, placeTowns, type Region, STARTER } from "@sequoia-leaf/land";
 
 import { site } from "../../test/country.ts";
-import { liesIn, previewOf, recordId, wayFrom } from "./land.ts";
+import { liesIn, previewOf, Previews, recordId, wayFrom } from "./land.ts";
 import { staysWhy } from "./offer.ts";
 
 /** A round site of 150 by 120 tiles on open ground north of the capital's square, its area the tiles it holds. */
@@ -89,6 +90,18 @@ test("a yard in its home that holds land of its site's own stays: the page says 
     `Your yard holds ${own.name}, which is its site's own land, so it stays where it is.`,
   );
   shown.yard.plots.pop();
+});
+
+test("a land asked for and let go of (the chooser closed before it was made) is made when asked for again", async () => {
+  const previews = new Previews(() => YARD);
+  const first = scope().child();
+  previews.make(A.parcel, region(), first, () => undefined);
+  first.close();
+  const second = scope().child();
+  const ready = new Promise<void>((done) => previews.make(A.parcel, region(), second, done));
+  await ready;
+  expect(previews.of(A.parcel.n)?.text).toBe(leafMakes(YARD).text);
+  second.close();
 });
 
 test("which way a place lies from the depot, in words", () => {
