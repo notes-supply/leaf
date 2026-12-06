@@ -63,6 +63,7 @@ import {
   keepLast,
   kindName,
   kindNamed,
+  type Land,
   LEAD,
   MILLI,
   type News,
@@ -246,6 +247,12 @@ let collectedAt = 0;
 const refusalHearers: ((why: string) => void)[] = [];
 /** Puts away whatever the member has under way, as the yard stops taking input (`gate`). */
 let putAway = (): void => undefined;
+/**
+ * The land the page's art was made for: the yard's as the page opened (`main.ts` makes the art, the
+ * floor's ground and the camera's bounds from it). A yard on another land comes in by loading the
+ * page again (`take`); taking a new land in place is the country's page's to do.
+ */
+const drawn: { land: Land | null } = { land: null };
 
 /** What doing something to the yard came to: the rules' refusal, or what they did. Leaf's word on it comes with its answer (`heard`). */
 export type Did = Turned | Done<Yard, News>;
@@ -299,6 +306,7 @@ export async function openYard(player: string, trouble: (why: Trouble) => void):
   // A land that did not come leaves the yard to be taken as Leaf's yard is asked for again (`read`).
   if (!landed) giveWay();
   else if (!take()) return "closed";
+  drawn.land = S.world.land;
   listen(S.visiting?.id ?? player);
   return null;
 }
@@ -430,6 +438,9 @@ async function takeWhenLanded(text: string): Promise<void> {
   if ((await fetchLands(text)) && link.is === "givingWay") took();
 }
 
+/** Whether two lands are one: the guild land, or the same land record. */
+const sameLand = (a: Land, b: Land): boolean => a === b || (a.id !== undefined && a.id === b.id);
+
 function took(): void {
   if (take()) go({ do: "took" });
 }
@@ -439,7 +450,9 @@ function take(): boolean {
   const leaf = leafOf(link);
   const view = leaf?.state;
   const yard = view ? decode(view.yard, lands) : null;
-  if (!leaf || !view || !yard) {
+  // A yard the page cannot read, or one on another land than the page's art was made for (the
+  // land fetched first, so the page loads again straight onto it), loads the page again.
+  if (!leaf || !view || !yard || (drawn.land !== null && !sameLand(drawn.land, yard.land))) {
     outside.reload();
     return false;
   }
@@ -728,6 +741,7 @@ export function letGo(): void {
   shown = 0;
   seen = 0;
   putAway = (): void => undefined;
+  drawn.land = null;
   if (room.is !== "out") room.room.close();
   detachLive();
   enter({ do: "leave" });

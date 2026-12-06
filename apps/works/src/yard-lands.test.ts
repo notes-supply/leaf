@@ -1,9 +1,10 @@
 /**
- * The page taking Leaf's yard when it stands on a land the page has not (`lands.ts`, `yard.ts`'s
- * `read`): a read the kit makes of itself while the page is in step brings it. From before the land
- * is asked for until the yard is taken the page gives way, so nothing the member does is done to a
- * copy about to be replaced; and a land that does not come leaves the page giving way, to ask again
- * with Leaf's yard in a moment, never loading itself again.
+ * The page given Leaf's yard on a land the page has not (`lands.ts`, `yard.ts`'s `read` and `take`): a
+ * read the kit makes of itself while the page is in step brings it. From before the land is asked
+ * for, the page gives way, so nothing the member does is done to a copy about to be replaced. A land
+ * that does not come leaves the page giving way, to ask again with Leaf's yard in a moment; never
+ * loading itself again for it. Once the land has come, a yard on another land than the one the
+ * page's art was made for loads the page again, straight onto it; one on the same land is taken.
  */
 import { describe, expect, test } from "bun:test";
 
@@ -15,7 +16,7 @@ import { type Reply, standin } from "@sequoia-leaf/kit/standin.ts";
 
 import { act, clear, ctx, fakeLeaf, net, until, useFakeLeaf } from "../test/fake-leaf.ts";
 import { S } from "./state.ts";
-import { doNow, openYard, runYard, takesCommands } from "./yard.ts";
+import { doNow, openYard, runYard, takesCommands, yardReads } from "./yard.ts";
 
 useFakeLeaf();
 
@@ -56,8 +57,8 @@ async function openWith(
   };
 }
 
-describe("a yard Leaf has placed on a land the page has not", () => {
-  test("is taken once its land has come, the page giving way meanwhile: what the member does then is refused, not lost", async () => {
+describe("a yard Leaf has placed on another land than the page opened on", () => {
+  test("loads the page again once its land has come, the page giving way meanwhile: what the member does then is refused, not lost", async () => {
     const { guild, placed, id, text } = placing(1);
     const fake = fakeLeaf(guild);
     const held = Promise.withResolvers<void>();
@@ -74,12 +75,14 @@ describe("a yard Leaf has placed on a land the page has not", () => {
     await until(() => asked.length > 0);
     expect(takesCommands()).toBe(false);
     expect(doNow(act({ do: "build", kind: "belt", dir: 0, ...a }))).toMatchObject({ refused: "catching_up" });
+    expect(net.world?.reloaded.count).toBe(0);
     held.resolve();
-    await until(() => S.world.land.id === id);
-    expect([S.world.land.id, takesCommands(), fake.leaf.commands.length]).toEqual([id, true, 0]);
+    await until(() => (net.world?.reloaded.count ?? 0) > 0);
+    // The page loads again onto the new land; the yard it drew is not given another land's pieces.
+    expect([net.world?.reloaded.count, S.world.land.id, fake.leaf.commands.length]).toEqual([1, undefined, 0]);
   });
 
-  test("whose land does not come at once waits for it, asked again with the yard, and the page does not load itself again", async () => {
+  test("whose land does not come at once waits for it, asked again with the yard, and loads the page again only once it has", async () => {
     const { guild, placed, id, text } = placing(2);
     const fake = fakeLeaf(guild);
     const asked: number[] = [];
@@ -94,7 +97,38 @@ describe("a yard Leaf has placed on a land the page has not", () => {
     expect([S.world.land.id, takesCommands(), net.world?.reloaded.count]).toEqual([undefined, false, 0]);
     // The page's next frame asks for Leaf's yard again, and its land with it.
     runYard(performance.now());
-    await until(() => S.world.land.id === id);
-    expect([asked.length, takesCommands(), net.world?.reloaded.count]).toEqual([2, true, 0]);
+    await until(() => (net.world?.reloaded.count ?? 0) > 0);
+    expect([asked.length, net.world?.reloaded.count]).toEqual([2, 1]);
+  });
+});
+
+describe("a page opened on a yard on a land of its own", () => {
+  test("whose land did not come at once loads again once it has: its art was begun on no yard of that land", async () => {
+    const { placed, id, text } = placing(3);
+    const fake = fakeLeaf(placed);
+    const asked: number[] = [];
+    await openWith(fake, id, () => {
+      asked.push(1);
+      return Promise.resolve(asked.length === 1 ? "offline" : new Response(text));
+    });
+    expect([asked.length, takesCommands(), net.world?.reloaded.count]).toEqual([1, false, 0]);
+    runYard(performance.now());
+    await until(() => (net.world?.reloaded.count ?? 0) > 0);
+    expect([asked.length, net.world?.reloaded.count]).toEqual([2, 1]);
+  });
+
+  test("takes Leaf's yard on that land again in place, the land asked for once", async () => {
+    const { placed, id, text } = placing(4);
+    const fake = fakeLeaf(placed);
+    const asked: number[] = [];
+    const stillHere = await openWith(fake, id, () => {
+      asked.push(1);
+      return Promise.resolve(new Response(text));
+    });
+    expect([S.world.land.id, takesCommands()]).toEqual([id, true]);
+    const reads = yardReads();
+    stillHere();
+    await until(() => yardReads() > reads);
+    expect([S.world.land.id, takesCommands(), asked.length, net.world?.reloaded.count]).toEqual([id, true, 1, 0]);
   });
 });
