@@ -236,6 +236,27 @@ export const outHandles = {
   brought: () => bringingCounts(),
   /** Just outside the gate of the yard whose inside a place of the page is in (its pixels), and whether it is yours; null outside every fence. */
   gateFor: (x: number, y: number) => out()?.solids.gateFor({ x, y }) ?? null,
+  /**
+   * For a review page alone: the porch of the yard whose inside a place is in (the page's pixels), and
+   * a tile either side of it, made water on this page, its ground laid again (its drawn tag marked);
+   * Leaf's yard is as it was. Gives the tiles made water.
+   */
+  wetPorch: (x: number, y: number): number => {
+    const g = out()?.solids.gateFor({ x, y });
+    if (!g) return 0;
+    for (const d of stillsShown()) {
+      const at = fromCountry(d.at.x, d.at.y);
+      const { land } = d.yard;
+      const [tx, ty] = [Math.floor((g.porch.x - at.x) / 16), Math.floor((g.porch.y - at.y) / 16)];
+      if (tx < 1 || ty < 0 || tx + 1 >= land.w || ty >= land.h) continue;
+      for (const dx of [-1, 0, 1]) land.water[ty * land.w + tx + dx] = 1;
+      Object.assign(d, { tag: `${d.tag}~wet` });
+      return 3;
+    }
+    return 0;
+  },
+  /** For a review page: the trap called to wait at a place of the page (its pixels), as it waits at a gate; whether it came. */
+  trapWaitAt: (x: number, y: number): boolean => out()?.abroad.callTo({ x, y }) ?? false,
   /** Guild Town's door and where you stand in front of it, the page's pixels; null where the page has no town gate. */
   townDoor: () => {
     const o = out();

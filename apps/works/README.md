@@ -370,6 +370,21 @@ plan (`openCountry`). Any other yard opens alone. Open:
   state replaces when you walk in. A land's own art is kept by the land, so a new still of a yard on it
   is drawn at once. No sound comes of it: the page's sounds are your own yard's murmur and the
   buttons'.
+- **Neighbours' yards as they are now** (`stills/now.ts`, `stills/bring-on.ts`, `stills/now.worker.ts`).
+  A still is a yard as Leaf last kept it, at its owner's last command: for an owner away a while, long
+  ago. Before it runs, the page brings it on to Leaf's now (`leafClock`) by the rules' own calls, as
+  Leaf's play service brings a stored state on (`Game.tend` in slices, then `Game.advance`, never past
+  where it stands still for its owner's time away), so what it reaches is what Leaf reaches when its
+  owner comes back, and their first command changes nothing to be seen. It is done off the frame, in a
+  worker built beside the page (`now.worker.js`), one yard at a time: the yard you walked into first,
+  then the nearest the view; where the browser starts no worker, on the page in slices of 2 ms a frame.
+  Until it comes the yard stands as its still; then it takes the still's place (`Stills.swap`) and runs
+  from now. A still let go or replaced part way has its job dropped by its number. A tick of a large
+  real yard is 40 to 135 µs in a worker, so a yard at its away limit (24 to 48 hours) takes a minute or
+  two on a desktop, an owner away an hour a few seconds; the worker holds one yard, 6 to 8 MB. The yard
+  you walked into is followed from Leaf's clock (`Fetched.lead`): taken Leaf's lead short of it, it
+  makes the lead up a tick each 100 ms down to its hold, so its owner's next command, or a still fetched
+  afresh, moves it no more than that.
 - **The interface out of the gate** (`ui/abroad.ts`). As you go out, what is for building and running
   the yard steps back (`body.abroad`: the tools, the line over them, the power, the books, the
   research, the nudges), a little slid and faded; what was in hand, the card and an open panel are put

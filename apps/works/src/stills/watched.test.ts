@@ -167,9 +167,9 @@ describe("a neighbour's yard you walk into", () => {
     if (!copy) throw new Error("no still");
     const steps: number[] = [];
     const frame = (ms: number): void => {
-      const was = copy.tick;
+      const before = copy.tick;
       w.source(copy, 0, Number.POSITIVE_INFINITY, at(ms));
-      steps.push(copy.tick - was);
+      steps.push(copy.tick - before);
     };
     for (let ms = 0; ms <= 2000; ms += 100) frame(ms);
     // The owner builds: Leaf's clock as the batch tells it is the copy's already.
