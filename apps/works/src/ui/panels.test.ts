@@ -484,10 +484,19 @@ describe("the tier's screen", () => {
     S.world = y;
     const last = Math.max(...ALL_GOALS.map((g) => GOALS[g]?.tier ?? 0));
     const opens = ALL_GOALS.some((g) => GOALS[g]?.tier === last && GOALS[g]?.kind === "commission") ? last + 1 : last;
-    expect([y.open.tier, nextWords(nextUp())]).toEqual([
+    // By then the scholars' log of launches has unlocked endless research, and the line points to it.
+    expect([y.open.tier, y.open.tracks, nextWords(nextUp())]).toEqual([
       opens,
-      { label: "", title: "Every project is done", line: "More tiers are coming." },
+      true,
+      { label: "", title: "Every project is done", line: "Endless research goes on. Find it in Research." },
     ]);
+    // A yard without endless research unlocked is told more tiers are coming.
+    yardAt(3);
+    expect(nextWords({ is: "done" })).toEqual({
+      label: "",
+      title: "Every project is done",
+      line: "More tiers are coming.",
+    });
   });
 
   test("a goal that waits on another is locked, and says what is left as a count; one open or done is not", () => {
