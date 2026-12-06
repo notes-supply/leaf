@@ -1,0 +1,152 @@
+import { hashU } from "@sequoia-leaf/core/plane.ts";
+import { readTownSiteMap, SITE, type SiteCodes } from "@sequoia-leaf/country";
+/**
+ * Sites far out, each from its own land (`docs/COUNTRY.md` 11): Leaf's map of each town's sites
+ * (`GET /v1/game/country/towns/<town>/sitemap`, `packages/country` `sitemap.ts`) and your own site
+ * from your running yard's land, its owned plots cleared; read a tile at a time by the far rungs' land
+ * (`SitedLand`) and what stands (`sitedStands`), so a site's plots, redwoods and stream are drawn as its
+ * land has them, never the country's under it. Your own comes first, then the towns', each as it came.
+ */
+import { SEED } from "@sequoia-leaf/country/ground";
+
+import type { MapLand, Stands } from "./blockpaint.ts";
+import { STAND } from "./stands.ts";
+import type { Bounds } from "./zoom.ts";
+
+/** Where a town's map is asked for. */
+export const siteMapPath = (town: number): string => `/v1/game/country/towns/${town}/sitemap`;
+/** The name your own site's map goes by among the maps (a land worker is sent it by that name). */
+export const OWN = "sitemap-own";
+/** A town's map's name among the maps. */
+export const townMapName = (town: number): string => `sitemap-${town}`;
+
+/** Each site code's ground far out: a cleared plot is open ground, a wild one the forest's floor, a redwood a wood, the stream and its fords water. */
+const GROUND: readonly number[] = [-1, SEED.grass, SEED.trees, SEED.trees, SEED.water, SEED.shallows];
+/** A site code's ground far out; -1 for the country's. */
+export const siteGround = (code: number): number => GROUND[code] ?? -1;
+
+/** What stands on a tile of a wild plot: undergrowth on one tile in three, as the near view scatters it. */
+const wildStand = (x: number, y: number): number => (hashU(x, y, 131) % 3 === 0 ? STAND.under : STAND.none);
+
+/** Tiles along a side of a cell of the grid sites are found by. */
+const CELL = 128;
+const cellKey = (i: number, j: number): number => j * 1024 + i;
+
+export class FarSites {
+  /** The maps, by name. */
+  readonly #maps = new Map<string, readonly SiteCodes[]>();
+  /** Each cell's sites, your own first. */
+  #cells = new Map<number, SiteCodes[]>();
+
+  /** A map came (`OWN` for your own site, else a town's): its sites are drawn from it from now. Gives the box it changed, to draw again; none where it does not read or says what it said. */
+  set(name: string, bytes: Uint8Array): Bounds | null {
+    const sites = readTownSiteMap(bytes);
+    if (sites === null) return null;
+    const had = this.#maps.get(name) ?? [];
+    if (same(had, sites)) return null;
+    this.#maps.set(name, sites);
+    this.#cells = new Map();
+    for (const list of [this.#maps.get(OWN) ?? [], ...[...this.#maps].filter(([n]) => n !== OWN).map(([, m]) => m)])
+      for (const site of list)
+        for (let j = Math.floor(site.y / CELL); j <= Math.floor((site.y + site.h - 1) / CELL); j++)
+          for (let i = Math.floor(site.x / CELL); i <= Math.floor((site.x + site.w - 1) / CELL); i++) {
+            const at = this.#cells.get(cellKey(i, j));
+            if (at === undefined) this.#cells.set(cellKey(i, j), [site]);
+            else at.push(site);
+          }
+    return boxOf([...had, ...sites]);
+  }
+
+  /** Whether any site that came lies in a box of tiles. */
+  meets(x0: number, y0: number, x1: number, y1: number): boolean {
+    for (let j = Math.floor(y0 / CELL); j <= Math.floor(y1 / CELL); j++)
+      for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++)
+        if (this.#cells.has(cellKey(i, j))) return true;
+    return false;
+  }
+
+  /** What a tile of a site is far out (`SITE`): the country's where no map that came says otherwise. */
+  codeAt(x: number, y: number): number {
+    const sites = this.#cells.get(cellKey(Math.floor(x / CELL), Math.floor(y / CELL)));
+    if (sites === undefined) return SITE.country;
+    for (const s of sites) {
+      const [i, j] = [x - s.x, y - s.y];
+      if (i < 0 || j < 0 || i >= s.w || j >= s.h) continue;
+      const c = s.codes[j * s.w + i] ?? SITE.country;
+      if (c !== SITE.country) return c;
+    }
+    return SITE.country;
+  }
+}
+
+/** The box a list of sites covers; none for none. */
+function boxOf(sites: readonly SiteCodes[]): Bounds | null {
+  if (sites.length === 0) return null;
+  return {
+    x0: Math.min(...sites.map((s) => s.x)),
+    y0: Math.min(...sites.map((s) => s.y)),
+    x1: Math.max(...sites.map((s) => s.x + s.w)),
+    y1: Math.max(...sites.map((s) => s.y + s.h)),
+  };
+}
+
+/** Whether two maps say the same. */
+const same = (a: readonly SiteCodes[], b: readonly SiteCodes[]): boolean =>
+  a.length === b.length &&
+  a.every((s, k) => {
+    const t = b[k];
+    return (
+      t !== undefined &&
+      s.x === t.x &&
+      s.y === t.y &&
+      s.w === t.w &&
+      s.h === t.h &&
+      s.codes.every((c, n) => c === t.codes[n])
+    );
+  });
+
+/** The far rungs' land with every site's tiles its own land's (`FarSites`): the ground a site's code says, the country's elsewhere. */
+export class SitedLand implements MapLand {
+  readonly #land: MapLand;
+  readonly #sites: FarSites;
+
+  constructor(land: MapLand, sites: FarSites) {
+    this.#land = land;
+    this.#sites = sites;
+  }
+
+  waiting(x0: number, y0: number, x1: number, y1: number): boolean {
+    return this.#land.waiting?.(x0, y0, x1, y1) === true;
+  }
+
+  keeps(x0: number, y0: number, x1: number, y1: number): boolean {
+    return this.#land.keeps?.(x0, y0, x1, y1) === true;
+  }
+
+  at(x: number, y: number): number {
+    const g = siteGround(this.#sites.codeAt(x, y));
+    return g >= 0 ? g : this.#land.at(x, y);
+  }
+
+  chunk(cx: number, cy: number): Uint8Array {
+    return this.#land.chunk(cx, cy);
+  }
+
+  more(cx: number, cy: number): Uint8Array {
+    return this.#land.more(cx, cy);
+  }
+}
+
+/** What stands, with every site's tiles its own land's: its redwoods, undergrowth on its wild plots, nothing on its cleared plots or its stream. */
+export const sitedStands =
+  (stands: Stands, sites: FarSites): Stands =>
+  (x0, y0, w, h) => {
+    const out = stands(x0, y0, w, h);
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) {
+        const c = sites.codeAt(x0 + i, y0 + j);
+        if (c === SITE.country) continue;
+        out[j * w + i] = c === SITE.redwood ? STAND.trunk : c === SITE.wild ? wildStand(x0 + i, y0 + j) : STAND.none;
+      }
+    return out;
+  };

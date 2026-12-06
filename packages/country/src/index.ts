@@ -16,7 +16,7 @@ export {
   type SiteRule,
 } from "./rule.ts";
 export { holds, landParts, siteLand } from "./site.ts";
-export { readTownSiteMap, SITE, type SiteCodes, siteCodes, type TownSiteMap, townSiteMap } from "./sitemap.ts";
+export { readTownSiteMap, SITE, type SiteCodes, siteCodes, townSiteMap } from "./sitemap.ts";
 export { siteGround, type SiteGround } from "./ground.ts";
 export { CLEAR, type Stamp, stampOn } from "./stamp.ts";
 export { GUILD_RINGS, LAST_RING } from "./rings.ts";

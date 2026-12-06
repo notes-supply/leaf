@@ -68,10 +68,13 @@ const waited = (net: PartsNet, ms: number): Promise<void> => new Promise((go) =>
  * A part's bytes from Leaf, asked again as Leaf says while it is coming, and after `AGAIN_MS` while
  * nothing answers; null where Leaf has none.
  */
-export async function fetchPart(net: PartsNet, part: string): Promise<Uint8Array | null> {
+export const fetchPart = (net: PartsNet, part: string): Promise<Uint8Array | null> => fetchBytes(net, partPath(part));
+
+/** Bytes from Leaf at a path, asked again as Leaf says while they are coming, and after `AGAIN_MS` while nothing answers; null where Leaf has none. */
+export async function fetchBytes(net: PartsNet, path: string): Promise<Uint8Array | null> {
   for (;;) {
     // oxlint-disable-next-line no-await-in-loop -- one question at a time: the next is asked only when Leaf said when.
-    const answer = await net.get(partPath(part)).catch(() => null);
+    const answer = await net.get(path).catch(() => null);
     // A body that breaks off part way is no answer: asked again like one that never came.
     // oxlint-disable-next-line no-await-in-loop -- as below.
     const body = answer?.status === 200 ? await answer.arrayBuffer().catch(() => null) : null;
@@ -154,6 +157,12 @@ export class CountryRegion {
   gave(fn: (part: string, bytes: Uint8Array) => void): void {
     for (const g of this.#given) fn(g.part, g.bytes);
     this.#bytes.push(fn);
+  }
+
+  /** Bytes a land worker takes in as it takes the plan's parts, but that are not the plan's (a town's sites far out: `map/sites.ts`): `gave`'s are told them, and whoever is told later. */
+  give(name: string, bytes: Uint8Array): void {
+    this.#given.push({ part: name, bytes });
+    for (const fn of this.#bytes) fn(name, bytes);
   }
 
   /** `fn` is told the box of land each part changes once it is taken in, for whoever draws it again. */

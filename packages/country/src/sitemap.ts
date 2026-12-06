@@ -1,6 +1,6 @@
 /**
  * Sites far out drawn from their own land (`docs/COUNTRY.md` 11): what a far rung needs of a site's
- * land, a byte a tile (`SITE`), and a town's sites laid together over the box they cover (`townSiteMap`),
+ * land, a byte a tile (`SITE`), and a town's sites each with its box (`townSiteMap`),
  * as Leaf answers it from the records it keeps (a taken site's claim's land, a free site's natural
  * land) and as a page reads it. The near view lays a land over the country on its plots: its floor on
  * the plots cleared, the forest's under undergrowth on the rest, its stream and fords, its redwoods;
@@ -41,49 +41,43 @@ export interface SiteCodes {
   readonly codes: Uint8Array;
 }
 
-/** A town's sites' codes read: the box they cover, and its codes row by row (`SITE.country` off every site). */
-export interface TownSiteMap {
-  readonly x0: number;
-  readonly y0: number;
-  readonly w: number;
-  readonly h: number;
-  readonly codes: Uint8Array;
-}
+/** Bytes a town's map begins with: its version and how many sites; then each site's box, then its codes. */
+const HEAD = 2;
+const BOX = 4;
+const VERSION = 2;
 
-/** Bytes a town's map begins with: its version, then its box. */
-const HEAD = 5;
-const VERSION = 1;
-
-/** A town's sites laid together over the box they cover, as bytes (`readTownSiteMap`): none, an empty box. */
+/** A town's sites, each with its box and codes, as bytes (`readTownSiteMap`). */
 export function townSiteMap(sites: readonly SiteCodes[]): Uint8Array<ArrayBuffer> {
-  const x0 = Math.min(...sites.map((s) => s.x));
-  const y0 = Math.min(...sites.map((s) => s.y));
-  const [w, h] =
-    sites.length === 0
-      ? [0, 0]
-      : [Math.max(...sites.map((s) => s.x + s.w)) - x0, Math.max(...sites.map((s) => s.y + s.h)) - y0];
-  const out = new Uint8Array(HEAD * 4 + w * h);
-  const head = new DataView(out.buffer, 0, HEAD * 4);
-  [VERSION, sites.length === 0 ? 0 : x0, sites.length === 0 ? 0 : y0, w, h].forEach((v, k) =>
-    head.setUint32(k * 4, v, true),
-  );
-  const codes = out.subarray(HEAD * 4);
-  for (const s of sites)
-    for (let j = 0; j < s.h; j++)
-      for (let i = 0; i < s.w; i++) {
-        const c = s.codes[j * s.w + i] ?? SITE.country;
-        if (c !== SITE.country) codes[(s.y - y0 + j) * w + (s.x - x0 + i)] = c;
-      }
+  const size = sites.reduce((n, s) => n + BOX * 4 + s.w * s.h, HEAD * 4);
+  const out = new Uint8Array(size);
+  const view = new DataView(out.buffer);
+  view.setUint32(0, VERSION, true);
+  view.setUint32(4, sites.length, true);
+  let at = HEAD * 4;
+  for (const s of sites) {
+    [s.x, s.y, s.w, s.h].forEach((v, k) => view.setUint32(at + k * 4, v, true));
+    at += BOX * 4;
+    out.set(s.codes.subarray(0, s.w * s.h), at);
+    at += s.w * s.h;
+  }
   return out;
 }
 
-/** A town's map's bytes read; null for anything else. */
-export function readTownSiteMap(bytes: Uint8Array): TownSiteMap | null {
+/** A town's map's bytes read, its sites in order; null for anything else. */
+export function readTownSiteMap(bytes: Uint8Array): SiteCodes[] | null {
   if (bytes.byteLength < HEAD * 4) return null;
-  const head = new DataView(bytes.buffer, bytes.byteOffset, HEAD * 4);
-  const [version = 0, x0 = 0, y0 = 0, w = 0, h = 0] = Array.from({ length: HEAD }, (_, k) =>
-    head.getUint32(k * 4, true),
-  );
-  if (version !== VERSION || bytes.byteLength !== HEAD * 4 + w * h) return null;
-  return { x0, y0, w, h, codes: new Uint8Array(bytes.buffer, bytes.byteOffset + HEAD * 4, w * h) };
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (view.getUint32(0, true) !== VERSION) return null;
+  const sites: SiteCodes[] = [];
+  let at = HEAD * 4;
+  for (let n = view.getUint32(4, true); n > 0; n--) {
+    if (at + BOX * 4 > bytes.byteLength) return null;
+    const [x, y, w, h] = [0, 1, 2, 3].map((k) => view.getUint32(at + k * 4, true));
+    if (x === undefined || y === undefined || w === undefined || h === undefined) return null;
+    at += BOX * 4;
+    if (at + w * h > bytes.byteLength) return null;
+    sites.push({ x, y, w, h, codes: bytes.subarray(at, at + w * h) });
+    at += w * h;
+  }
+  return at === bytes.byteLength ? sites : null;
 }

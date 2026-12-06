@@ -23,6 +23,7 @@ import { Fences, holderTint, type Look } from "./fences.ts";
 import { type Line, LineIndex } from "./lines.ts";
 import { cssOf, dusk } from "./looks.ts";
 import { drawSprite, glow, pixelLine, type Sprite, spriteHeight, spriteWidth } from "./pixels.ts";
+import type { FarSites } from "./sites.ts";
 import { LandTiles, type Makers, Needed } from "./tiles.ts";
 import { type TownMap, TownPicture } from "./townmap.ts";
 import type { Bounds } from "./zoom.ts";
@@ -75,7 +76,7 @@ export interface MapPlan {
   readonly townMap: TownMap | null;
   readonly regionMap: TownMap | null;
   /** The whole land and its plan's base, to sketch the country between a town's land and its far map; none where not given. */
-  readonly country?: { readonly land: Land; readonly base: PlanBase } | null;
+  readonly country?: { readonly land: Land; readonly base: PlanBase; readonly sites?: FarSites } | null;
   /** What makes the land's pictures off the page (`pool.ts`), when there is something. */
   readonly makers?: () => Makers | null;
 }

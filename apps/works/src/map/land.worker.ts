@@ -18,6 +18,7 @@ import { partIn } from "../country.ts";
 import { type BlockLand, blockPixels, blockTiles } from "./blockpaint.ts";
 import { KeptLand } from "./kept.ts";
 import { LineIndex, linesOf, onSquare, squareBox } from "./lines.ts";
+import { FarSites, SitedLand, sitedStands } from "./sites.ts";
 import { SKETCH_BLOCK, sketchPixels } from "./sketch.ts";
 import { standsIn } from "./stands.ts";
 
@@ -27,6 +28,8 @@ const opened: { region: Region | null; block: BlockLand | null; kept: KeptLand |
   block: null,
   kept: null,
 };
+/** Every site's own land far out, as the page sends it (`sites.ts`). */
+const sites = new FarSites();
 
 const answer = workerSide((said) => {
   if (!Array.isArray(said)) return;
@@ -52,9 +55,9 @@ function open(waters: Uint8Array, base: Uint8Array): void {
   opened.region = region;
   opened.kept = kept;
   opened.block = {
-    land: kept,
+    land: new SitedLand(kept, sites),
     square: onSquare(layout.towns.map(squareBox)),
-    stands: (x, y, w, h) => standsIn(land, layout, x, y, w, h),
+    stands: sitedStands((x, y, w, h) => standsIn(land, layout, x, y, w, h), sites),
     ways: (box) => lines.near(box),
   };
 }
@@ -65,6 +68,10 @@ function takeIn(part: string, bytes: Uint8Array): void {
   if (plan === undefined) return;
   if (keptOf(part) !== null) {
     opened.kept?.add(bytes);
+    return;
+  }
+  if (part.startsWith("sitemap-")) {
+    sites.set(part, bytes);
     return;
   }
   const steps = partIn(plan, part, bytes);
@@ -81,7 +88,9 @@ async function make(what: "cells" | "sketch", id: number, x0: number, y0: number
   try {
     const began = performance.now();
     const pixels =
-      what === "cells" ? blockPixels(block, x0, y0, grain) : sketchPixels(region.land, region.layout, x0, y0, grain);
+      what === "cells"
+        ? blockPixels(block, x0, y0, grain)
+        : sketchPixels(region.land, region.layout, x0, y0, grain, sites);
     const px = what === "cells" ? blockTiles(grain) * grain : SKETCH_BLOCK;
     const ms = performance.now() - began;
     if (typeof createImageBitmap !== "function") {

@@ -21,6 +21,7 @@ import {
 import { CROSS_REACH } from "./crossings.ts";
 import { onSquare } from "./lines.ts";
 import { texelColours } from "./looks.ts";
+import type { FarSites } from "./sites.ts";
 import { SKETCH_BLOCK, Sketching } from "./sketch.ts";
 import type { TownMap } from "./townmap.ts";
 import type { Bounds } from "./zoom.ts";
@@ -134,7 +135,7 @@ const close = (c: CanvasImageSource): void => {
 /** The land's pictures at every far rung, made as views ask for them. */
 export class LandTiles {
   readonly #land: BlockLand;
-  readonly #country: { readonly land: Land; readonly base: PlanBase } | null;
+  readonly #country: { readonly land: Land; readonly base: PlanBase; readonly sites?: FarSites } | null;
   readonly #makers: () => Makers | null;
   readonly #blocks = new Map<string, Block>();
   #pixels = 0;
@@ -155,7 +156,7 @@ export class LandTiles {
     squares: readonly Bounds[],
     stands: Stands = (_x, _y, w, h) => new Uint8Array(w * h),
     ways: Ways = () => [],
-    country: { readonly land: Land; readonly base: PlanBase } | null = null,
+    country: { readonly land: Land; readonly base: PlanBase; readonly sites?: FarSites } | null = null,
     makers: () => Makers | null = () => null,
   ) {
     this.#land = { land, square: onSquare(squares), stands, ways };
@@ -202,7 +203,7 @@ export class LandTiles {
       cells: false,
       tiles: SKETCH_BLOCK * g,
       px: SKETCH_BLOCK,
-      onPage: (x0, y0) => new Sketching(country.land, country.base, x0, y0, g),
+      onPage: (x0, y0) => new Sketching(country.land, country.base, x0, y0, g, country.sites ?? null),
       ask: (m, x0, y0) => m.sketch(x0, y0, g),
     };
   }

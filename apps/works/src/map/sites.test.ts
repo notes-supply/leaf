@@ -1,0 +1,76 @@
+/**
+ * Sites far out drawn from their own land (`map/sites.ts`): a site's tiles are its land's (its stream,
+ * its redwoods, its plots) at the land's own pixels and in the sketch, never the country's under it;
+ * your own site's map comes before a town's; a map that says the same again draws nothing again.
+ */
+import { describe, expect, test } from "bun:test";
+
+import { SITE, townSiteMap } from "@sequoia-leaf/country";
+
+import { testCountry } from "../../test/country.ts";
+import { type BlockLand, blockPixels, blockTiles } from "./blockpaint.ts";
+import { LineIndex, linesOf, onSquare, squareBox } from "./lines.ts";
+import { COLOURS as C } from "./looks.ts";
+import { FarSites, OWN, SitedLand, sitedStands, townMapName } from "./sites.ts";
+import { SKETCH_BLOCK, sketchPixels } from "./sketch.ts";
+import { standsIn } from "./stands.ts";
+
+const { land, layout } = testCountry();
+const lines = new LineIndex(() => linesOf(layout.roads, []));
+const stands = (x: number, y: number, w: number, h: number) => standsIn(land, layout, x, y, w, h);
+
+/** A site of 32 by 32 tiles on open ground away from the capital: its left half its stream, its right half redwoods. */
+const SITE_AT = { x: 33_024, y: 32_512, w: 32, h: 32 };
+const codes = Uint8Array.from({ length: 32 * 32 }, (_, k) => (k % 32 < 16 ? SITE.water : SITE.redwood));
+
+describe("a site far out", () => {
+  test("is drawn from its own land at the land's own pixels and in the sketch, not the country's under it", () => {
+    const sites = new FarSites();
+    expect(sites.set(townMapName(0), townSiteMap([{ ...SITE_AT, codes }]))).toEqual({
+      x0: SITE_AT.x,
+      y0: SITE_AT.y,
+      x1: SITE_AT.x + 32,
+      y1: SITE_AT.y + 32,
+    });
+    const plain: BlockLand = {
+      land,
+      square: onSquare(layout.towns.map(squareBox)),
+      stands,
+      ways: (box) => lines.near(box),
+    };
+    const sited: BlockLand = { ...plain, land: new SitedLand(land, sites), stands: sitedStands(stands, sites) };
+    for (const k of [4, 1]) {
+      const side = blockTiles(k);
+      const [bx, by] = [Math.floor(SITE_AT.x / side) * side, Math.floor(SITE_AT.y / side) * side];
+      const px = blockPixels(sited, bx, by, k);
+      const at = (tx: number, ty: number): number =>
+        px[((ty - by) * k + (k >> 1)) * side * k + (tx - bx) * k + (k >> 1)] ?? 0;
+      // The stream's middle is deep water; the redwoods' are a wood's (its crowns or its floor).
+      expect(at(SITE_AT.x + 8, SITE_AT.y + 16)).toBe(C.deep);
+      const wood = [C.crown, C.crownLit, C.crownTop, C.canopy, C.under];
+      expect(wood).toContain(at(SITE_AT.x + 24, SITE_AT.y + 16));
+      // The country's own ground there is neither.
+      expect(blockPixels(plain, bx, by, k)).not.toEqual(px);
+    }
+    const g = 2;
+    const span = SKETCH_BLOCK * g;
+    const [sx, sy] = [Math.floor(SITE_AT.x / span) * span, Math.floor(SITE_AT.y / span) * span];
+    const sketch = sketchPixels(land, layout, sx, sy, g, sites);
+    const texel = (tx: number, ty: number): number =>
+      sketch[Math.floor((ty - sy) / g) * SKETCH_BLOCK + Math.floor((tx - sx) / g)] ?? 0;
+    expect(texel(SITE_AT.x + 8, SITE_AT.y + 16)).not.toBe(texel(SITE_AT.x + 24, SITE_AT.y + 16));
+    expect(sketchPixels(land, layout, sx, sy, g, sites)).not.toEqual(sketchPixels(land, layout, sx, sy, g));
+  }, 60_000);
+
+  test("is your own first, and a map that says the same again draws nothing again", () => {
+    const sites = new FarSites();
+    const bytes = townSiteMap([{ ...SITE_AT, codes }]);
+    sites.set(townMapName(0), bytes);
+    expect(sites.set(townMapName(0), bytes)).toBeNull();
+    const own = Uint8Array.from({ length: 32 * 32 }, () => SITE.cleared);
+    sites.set(OWN, townSiteMap([{ ...SITE_AT, codes: own }]));
+    expect(sites.codeAt(SITE_AT.x + 8, SITE_AT.y + 8)).toBe(SITE.cleared);
+    expect(sites.codeAt(SITE_AT.x - 8, SITE_AT.y - 8)).toBe(SITE.country);
+    expect(sites.set("sitemap-0", new Uint8Array(3))).toBeNull();
+  });
+});

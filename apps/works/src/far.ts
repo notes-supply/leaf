@@ -123,13 +123,14 @@ export function drawPlan(
   if (country !== null && view) {
     const o = origin();
     const c = { x: Math.round((eyeX() + cornerX + o.x) * z), y: Math.round((eyeY() + cornerY + o.y) * z) };
+    country.ownLand(y.land, L.owned);
     country.frame(g, { s: TILE * z, c, w: view[0], h: view[1] }, performance.now());
     if (P < 2) return [dx, dy];
   }
   let plan = plans.get(P);
   if (!plan) plans.set(P, (plan = makePlan(P)));
   const painted = paintPlan(plan, y, L);
-  const pic = country?.cut(painted, y, P, plan.painted) ?? painted;
+  const pic = country?.cut(painted, y, L.owned, P, plan.painted) ?? painted;
   let kept = shown.get(plan);
   if (kept?.sheet.w !== pic.width || kept.sheet.h !== pic.height) {
     if (kept) g.drop(kept.sheet);
@@ -151,7 +152,7 @@ export function planAt(y: Yard, L: Layout, P: number): HTMLCanvasElement {
   let plan = plans.get(P);
   if (!plan) plans.set(P, (plan = makePlan(P)));
   const painted = paintPlan(plan, y, L);
-  return countryFar.now?.cut(painted, y, P, plan.painted) ?? painted;
+  return countryFar.now?.cut(painted, y, L.owned, P, plan.painted) ?? painted;
 }
 
 /** The plan as the marks over it are drawn: where to draw, the yard, a tile's size, and where a tile is. */
