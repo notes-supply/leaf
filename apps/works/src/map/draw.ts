@@ -222,12 +222,16 @@ export class MapDrawing {
     if (MapDrawing.near(sc.s)) return this.#tiles.work(sc.s, tilesOf(sc), ms, now);
     const until = now() + ms;
     let drew = false;
-    for (const b of this.#blocksWanted(sc)) {
+    const wanted = this.#blocksWanted(sc);
+    for (const b of wanted) {
       if (now() >= until) break;
       if (b.made) continue;
       b.pic.block(b.k, b.i, b.j);
       drew = true;
     }
+    // What the view needs is kept, whatever the far maps' budget.
+    for (const pic of [this.#region, this.#town])
+      pic?.trim(new Set(wanted.filter((b) => b.pic === pic).map((b) => `${b.k}:${b.i},${b.j}`)));
     return drew;
   }
 

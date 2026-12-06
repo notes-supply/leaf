@@ -86,12 +86,16 @@ export class TownPicture {
       return c;
     }
     c = this.#make(k, bi, bj);
-    if (this.#blocks.size >= KEPT) {
-      const oldest = this.#blocks.keys().next().value;
-      if (oldest !== undefined) this.#blocks.delete(oldest);
-    }
     this.#blocks.set(key, c);
     return c;
+  }
+
+  /** Once more than `KEPT` blocks are kept, the least lately drawn go: never one of `needed` (keys `k:i,j`), the budget being over and above what a view needs. */
+  trim(needed: ReadonlySet<string>): void {
+    for (const key of this.#blocks.keys()) {
+      if (this.#blocks.size <= KEPT) return;
+      if (!needed.has(key)) this.#blocks.delete(key);
+    }
   }
 
   #make(k: number, bi: number, bj: number): HTMLCanvasElement {
