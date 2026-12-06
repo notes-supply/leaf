@@ -165,7 +165,7 @@ export class Stills {
       const answer = await this.#net.ask(`/v1/game/country/stills?sites=${sites}&held=${tags}`);
       const told = answer.status === 200 ? toldOf(answer.body) : null;
       // No answer: each is asked again in a minute, as it was.
-      for (const t of told ?? []) await this.#take(t);
+      await Promise.all((told ?? []).map((t) => this.#take(t)));
     } finally {
       this.#asking = false;
     }

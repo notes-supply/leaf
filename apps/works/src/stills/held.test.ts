@@ -11,13 +11,15 @@ import { create, type Yard } from "@sequoia-leaf/factory";
 
 import { type SiteBox, STILL_EVERY, STILL_REACH, Stills, STILLS_AT_ONCE, STILLS_HELD, wantedSites } from "./held.ts";
 
+/** A still's tag as the stand-in writes it: the revision, then the site in twelve digits. */
+const tagOf = (site: number, rev: number): string => `${rev}.${String(site).padStart(12, "0")}`;
+
 /** A stand-in Leaf: each site's yard at a revision (none where unset), the calls made, the yards read and let go. */
 function aLeaf() {
   const revs = new Map<number, number>();
   const asked: string[] = [];
   const read: Yard[] = [];
   const dropped: Yard[] = [];
-  const tagOf = (site: number, rev: number): string => `${rev}.${String(site).padStart(12, "0")}`;
   const net = {
     ask: (path: string) => {
       asked.push(path);

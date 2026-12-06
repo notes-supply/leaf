@@ -54,6 +54,12 @@ export interface Countryside {
   lay(lands: readonly { readonly land: Land; readonly at: { readonly x: number; readonly y: number } }[]): void;
 }
 
+/** Whether a place of a land (its own pixels) is on one of its plots. */
+function onPlots(l: Land, x: number, y: number): boolean {
+  const [tx, ty] = [Math.floor(x / TILE), Math.floor(y / TILE)];
+  return tx >= 0 && ty >= 0 && tx < l.w && ty < l.h && (l.plot[ty * l.w + tx] ?? NONE) !== NONE;
+}
+
 /** The pictures of what stands in the country, drawn the first time a yard on its site asks. */
 const drawn: { pics: ReturnType<typeof countryPictures> | null } = { pics: null };
 
@@ -106,11 +112,6 @@ export async function openCountryside(land: Land, net: PartsNet): Promise<Countr
     kept.box = null;
   });
   const frame = countryFrame();
-  /** Whether a place of a land (its own pixels) is on one of its plots. */
-  const onPlots = (l: Land, x: number, y: number): boolean => {
-    const [tx, ty] = [Math.floor(x / TILE), Math.floor(y / TILE)];
-    return tx >= 0 && ty >= 0 && tx < l.w && ty < l.h && (l.plot[ty * l.w + tx] ?? NONE) !== NONE;
-  };
   /** Whether a foot (the country's pixels) is on one of the plots of the yard, or of a neighbour's laid. */
   const onYard = (x: number, y: number): boolean => {
     const at = fromCountry(x, y);
