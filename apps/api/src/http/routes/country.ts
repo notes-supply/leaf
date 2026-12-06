@@ -64,7 +64,7 @@ export const GameCountryHandlers = HttpApiBuilder.group(LeafApi, "gameCountry", 
             case "coming":
               return coming(chosen);
             case "chosen":
-              return { town, home: chosen.home, sites: chosen.sites, move: moveOf(chosen.move) };
+              return { town, home: chosen.home, yard: chosen.yard, sites: chosen.sites, move: moveOf(chosen.move) };
           }
         }),
       )

@@ -26,6 +26,8 @@ const Move = Schema.Struct({
 export const HomeChoices = Schema.Struct({
   town: Schema.Int,
   home: Schema.NullOr(Schema.Number),
+  /** Whether the player has a Works yard at all: one with none is offered a site to start one on. */
+  yard: Schema.Boolean,
   sites: Schema.Array(Choice),
   move: Schema.NullOr(Move),
 });

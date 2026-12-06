@@ -16,6 +16,12 @@ import { playerId, visitRoom } from "@sequoia-leaf/core";
  * not hear that its yard changed under it (a home moved from another page), so each time you come back
  * in through the gate it reads the yard again from Leaf before it takes input.
  *
+ * A member with no yard here (`wander.ts`) is out of every fence, on a yard with no land: Home takes
+ * them to Guild Town's gate on the capital's square (`square.ts`), and walking on into its doorway, on
+ * foot, takes anybody back to the town. Opened by that gate (`?at=square`), the page stands you in
+ * front of it. When the page's places move (a home taken where you stand, `origin.ts`), you stay where
+ * you are in the country, on foot.
+ *
  * A yard alone, a visit and a review page's own yard are walked as before (`you.ts`): none of this
  * is made for them.
  */
@@ -31,6 +37,7 @@ import { gateSign } from "../art/gate-sign.ts";
 import { countryside } from "../countryside.ts";
 import type { YardGround } from "../ground-source.ts";
 import type { Light } from "../lamplight.ts";
+import { onMove } from "../origin.ts";
 import { yardSfx } from "../sound.ts";
 import { S, toolHooks } from "../state.ts";
 import { stillsBeside } from "../stills/drawn.ts";
@@ -45,6 +52,7 @@ import { type Beside, INSIDE, type SiteSolids, siteSolids } from "./gate.ts";
 import { writePlate } from "./plate.ts";
 import type { Ground } from "./reins.ts";
 import { COUNTRY_MOST } from "./route.ts";
+import { inDoorway, type TownGate, townGate } from "./square.ts";
 import { doorOf, goesOut, type Put } from "./you.ts";
 
 /** How far apart two places are, in pixels. */
@@ -98,6 +106,12 @@ const SIGN_BESIDE = 14;
 
 /** What a player reads when the trap is called inside the fence. */
 export const TRAP_INSIDE = "The trap waits outside the fence. Walk out by the gate first.";
+/** The hall round its door, from the door's middle at its foot, in pixels: a tap on it is a walk into its doorway. */
+const HALL = { half: 24, up: 44 } as const;
+
+/** Whether a place is on Guild Town's hall, as it is drawn round its door: a tap there walks you in. */
+const onHall = (g: TownGate, p: Place): boolean =>
+  Math.abs(p.x - g.door.x) <= HALL.half && p.y >= g.door.y - HALL.up && p.y < g.door.y;
 
 /** You on a yard on its site: the figure abroad, the trap, the site's solids, and the country's people round you. */
 export class Out {
@@ -122,6 +136,13 @@ export class Out {
   #sent: Place | null = null;
   /** The card pinned now, and where you stood when it was pinned (`lettingGo`). */
   readonly #card: { ref: string | null; at: Place | null } = { ref: null, at: null };
+  /** With no yard here (`wander.ts`): Home takes you to Guild Town's gate, not your own. */
+  yardless = false;
+  /** Whether the keys push you north (into a door in front of you), and whether a tap sent you into Guild Town's doorway. */
+  #pushing = false;
+  #toDoor = false;
+  /** Whether you have gone back into the town by its gate: once. */
+  #left = false;
 
   /**
    * You stand at `at` (the page's places) by the yard `yard` on its site in `region`, the country's
@@ -163,21 +184,28 @@ export class Out {
     return tx >= 0 && ty >= 0 && tx < land.w && ty < land.h && (land.plot[ty * land.w + tx] ?? NONE) !== NONE;
   }
 
-  /** How far your own gate is, in tiles. */
+  /** Where Home takes you: just outside your own gate; with no yard here, in front of Guild Town's gate. */
+  homeAt(): Place {
+    const g = this.yardless ? townGate(this.region) : null;
+    return g?.stand ?? this.solids.outside();
+  }
+
+  /** How far where Home takes you is, in tiles. */
   homeTiles(): number {
-    const [at, to] = [this.abroad.place, this.solids.outside()];
+    const [at, to] = [this.abroad.place, this.homeAt()];
     return Math.hypot(at.x - to.x, at.y - to.y) / 16;
   }
 
   /**
-   * Takes you back to just outside your own gate: in the trap, driven there by the roads; on foot
-   * near it, walked; on foot further than `HOME_WALK` tiles, the trap called and, once you are up,
-   * driven there. Gives back how, or null where it does nothing (inside the fence, or while the trap
-   * comes or you get up or down).
+   * Takes you back to just outside your own gate (with no yard here, Guild Town's): in the trap, driven
+   * there by the roads; on foot near it, walked; on foot further than `HOME_WALK` tiles, the trap called
+   * and, once you are up, driven there. Gives back how, or null where it does nothing (inside the
+   * fence, or while the trap comes or you get up or down).
    */
   home(): "walk" | "drive" | null {
     this.#sent = null;
-    const [p, to] = [this.abroad.phase, this.solids.outside()];
+    this.#toDoor = false;
+    const [p, to] = [this.abroad.phase, this.homeAt()];
     if (this.solids.inside(this.abroad.place)) return null;
     if (p === "riding") return this.abroad.tap(to) ? "drive" : null;
     if (p !== "foot" && p !== "going") return null;
@@ -207,25 +235,40 @@ export class Out {
 
   /** The keys walk you or drive the trap: a walk asked for is called off by them. */
   steer(dx: number, dy: number): void {
-    if (dx !== 0 || dy !== 0) this.#sent = null;
+    if (dx !== 0 || dy !== 0) [this.#sent, this.#toDoor] = [null, false];
+    this.#pushing = dy < 0;
     this.abroad.steer(dx, dy);
   }
 
   /** You stop where you are (the menu came up, the window lost the focus): a walk called off, not one that failed. */
   halt(): void {
-    this.#sent = null;
+    [this.#sent, this.#toDoor, this.#pushing] = [null, false, false];
     this.abroad.halt();
   }
 
   put(at: Place): void {
-    this.#sent = null;
+    [this.#sent, this.#toDoor] = [null, false];
     this.abroad.put(at);
   }
 
-  /** A tap at a place: gone to on foot; driven to in the trap, but a place inside the fence is driven to only as far as just outside the gate. */
+  /** The page's places moved by (`dx`, `dy`) (another yard runs, `origin.ts`): you stay where you are in the country, on foot, the trap gone. */
+  moved(dx: number, dy: number): void {
+    const at = this.abroad.place;
+    const card = this.#card.at;
+    this.put({ x: at.x + dx, y: at.y + dy });
+    if (card !== null) this.#card.at = { x: card.x + dx, y: card.y + dy };
+  }
+
+  /**
+   * A tap at a place: gone to on foot; driven to in the trap, but a place inside the fence is driven to
+   * only as far as just outside the gate. On foot, a tap on Guild Town's hall walks you into its doorway.
+   */
   tap(to: Place): boolean {
     const p = this.abroad.phase;
     const riding = p === "riding";
+    const gate = townGate(this.region);
+    this.#toDoor = !riding && gate !== null && onHall(gate, to);
+    if (this.#toDoor && gate !== null) to = { x: gate.door.x, y: gate.door.y + 2 };
     const end = riding && this.solids.inside(to) ? this.solids.outside() : to;
     const by = p === "foot" || p === "going" ? this.#byGate(to) : null;
     const goes =
@@ -307,6 +350,7 @@ export class Out {
       this.abroad.tap(this.solids.outside());
     }
     const t = this.abroad.trap;
+    this.#intoTown();
     // A walk asked for whose way has run out short of where it was sent says so, and why where it can;
     // a frame that made no progress on a way still walked is not one.
     if (this.abroad.phase === "riding" || !this.abroad.figure.going) this.#stopped();
@@ -316,6 +360,22 @@ export class Out {
     outHooks.stepped();
     this.crowd.step(dt, this.abroad.place);
     if (this.crowd.room) this.abroad.tell(this.crowd.room, dt);
+  }
+
+  /**
+   * On foot in Guild Town's doorway, walking on into it (the keys pushing north, or a tap on the hall
+   * that brought you there): back to the town, by its gate (`outHooks.toTown`), once.
+   */
+  #intoTown(): void {
+    const p = this.abroad.phase;
+    if (this.#left || (p !== "foot" && p !== "going")) return;
+    const g = townGate(this.region);
+    if (g === null || !inDoorway(g, this.abroad.place)) return;
+    if (!this.#pushing && !(this.#toDoor && !this.abroad.figure.going)) return;
+    this.#left = true;
+    this.#sent = null;
+    this.abroad.halt();
+    outHooks.toTown();
   }
 
   get drawn(): Place {
@@ -371,15 +431,28 @@ export const outside = (): boolean => here.out?.outside ?? false;
 /**
  * You come into your own yard on its site, at the depot's door, wearing your own look and then your
  * own skin, and the page goes into the country's room. Not in a visit, nor on a review page's own
- * yard, nor for a yard alone. Gives back whether you did.
+ * yard, nor for a yard alone. Gives back whether you did. Come out of Guild Town by its gate
+ * (`square`), you stand in front of it on the capital's square instead; with no yard here (`yardless`,
+ * `wander.ts`), you are there with no yard of yours, out of every fence.
  */
-export function goOut(who: { readonly id: string; readonly name: string }, ground: YardGround): boolean {
+export function goOut(
+  who: { readonly id: string; readonly name: string },
+  ground: YardGround,
+  by: { readonly square: boolean; readonly yardless: boolean } = { square: false, yardless: false },
+): boolean {
   const c = countryside();
   if (S.visiting || S.alone || c === null) return false;
-  const you = new Out(c.region.region, c.solid, () => S.world, doorOf(S.world.land), ground, onCrossed, stillsBeside);
+  const gate = by.square ? townGate(c.region.region) : null;
+  const at = by.yardless && gate !== null ? gate.stand : doorOf(S.world.land);
+  const you = new Out(c.region.region, c.solid, () => S.world, at, ground, onCrossed, stillsBeside);
   you.who = who.id;
-  // Left out in the country, the page opens just outside your own gate (`LEFT_OUT`).
-  if (keptText(LEFT_OUT) === "out") you.put(you.solids.outside());
+  you.yardless = by.yardless;
+  // Out of the town's gate, in front of it; else, left out in the country, just outside your own gate (`LEFT_OUT`).
+  if (gate !== null && !by.yardless) you.put(gate.stand);
+  else if (gate === null && keptText(LEFT_OUT) === "out") you.put(you.solids.outside());
+  // With no yard here you are out of every fence from the first: the yard's interface is not there.
+  if (by.yardless) outHooks.crossed(true);
+  onMove((dx, dy) => you.moved(dx, dy));
   you.abroad.body = bake(paintSkin(lookFor(who.name)));
   skinFigure(who.id, (body) => {
     you.abroad.body = body;
@@ -406,10 +479,13 @@ export const outHooks: {
   stepped: () => void;
   /** A walk or a drive stopped short of where a press sent it, at a place (the page's pixels): what to say. */
   short: (at: Place, words: string) => void;
+  /** You walked on into Guild Town's doorway: back to the town, by its gate. */
+  toTown: () => void;
 } = {
   crossed: () => {},
   stepped: () => {},
   short: () => {},
+  toTown: () => {},
 };
 
 /**

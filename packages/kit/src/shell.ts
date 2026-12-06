@@ -9,8 +9,8 @@ import { type Balances, readBalances } from "@sequoia-leaf/core";
 import { withLaunch } from "./launch.ts";
 
 export type ToTown =
-  /** Back to the town; with `camp`, on to that player's camp. */
-  | { readonly town: "leave"; readonly camp?: string }
+  /** Back to the town; with `camp`, on to that player's camp; `by: "gate"`, in by the town's gate from the country. */
+  | { readonly town: "leave"; readonly camp?: string; readonly by?: "gate" }
   /** Something worth a line in the town's feed. */
   | { readonly town: "news"; readonly text: string; readonly tone?: "gold" | "leaf" | "coral" | "rose" }
   /** The game is on screen and ready, so the town can stop covering for it. */
@@ -55,6 +55,15 @@ export function leave(camp?: string): void {
   }
 }
 
+/**
+ * Back to the town in by its gate, from the country (the Works' page, out by Guild Town's gate on the
+ * capital's square); opened alone, to the town's page told so (`?by=gate`).
+ */
+export function leaveByGate(): void {
+  if (inTown()) tell({ town: "leave", by: "gate" });
+  else window.location.assign(withLaunch("../town/?by=gate", window.location.href));
+}
+
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
 /** In a game: hear the town. Returns how to stop. */
@@ -80,8 +89,11 @@ const toneOf = (v: unknown): "gold" | "leaf" | "coral" | "rose" =>
   v === "leaf" || v === "coral" || v === "rose" ? v : "gold";
 
 /** What a game says to the town, read; null for anything that is not one of its messages. */
-function readToTown(d: Record<string, unknown>): ToTown | null {
-  if (d.town === "leave") return typeof d.camp === "string" ? { town: "leave", camp: d.camp } : { town: "leave" };
+export function readToTown(d: Record<string, unknown>): ToTown | null {
+  if (d.town === "leave") {
+    if (typeof d.camp === "string") return { town: "leave", camp: d.camp };
+    return d.by === "gate" ? { town: "leave", by: "gate" } : { town: "leave" };
+  }
   if (d.town === "ready") return { town: "ready" };
   if (d.town === "open") return typeof d.url === "string" ? { town: "open", url: d.url } : null;
   if (d.town === "purse") {

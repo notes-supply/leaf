@@ -59,7 +59,7 @@ import { leave, placeYou, walkTo, you } from "./you.ts";
 // first whose canvases take any drawing and keep none of it.
 const inert: () => unknown = new Proxy(() => inert, { get: () => inert, set: () => true });
 Object.defineProperty(globalThis, "document", { value: { createElement: () => inert }, configurable: true });
-const { following, holdView, inset, pan, setCamera, setZoom, zoom } = await import("../camera.ts");
+const { following, holdView, inset, look, pan, setCamera, setZoom, zoom } = await import("../camera.ts");
 const { countryFrame } = await import("../countryside.ts");
 const { runAt } = await import("../origin.ts");
 const { fingerTap, initInput, inputHooks, letGo, stepInput } = await import("../input.ts");
@@ -775,6 +775,8 @@ describe("the camera round a yard on its site", () => {
     setCamera({ width: 320, height: 200, style: { transform: "" } }, countryFrame(), true);
     setZoom(0);
     zoom(0, 0, 0);
+    // Over the site, wherever an earlier view was (the camera keeps its place in the country as the corner moves).
+    look(0, 0, true);
     const was = { ...S.cam };
     // Twenty screens west and down: far past the site's box and the forty tiles a yard alone's camera may look out.
     pan(320 * 20, 200 * 20);

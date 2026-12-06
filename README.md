@@ -1703,7 +1703,7 @@ route below is `404` with `country_shut`, and nothing is written.
 | `POST /v1/game/country/routes/{route}/carts` | Buys a route another cart; answers its carts and rev.                        |
 | `GET /v1/game/country/stills?sites=`         | Up to 16 sites' stills at once, each with the tag the page holds.            |
 
-- **The sites a player may take** (`{ "town", "home", "sites": [{ "site",
+- **The sites a player may take** (`{ "town", "home", "yard", "sites": [{ "site",
 "kind", "free", "holds", "yours" }], "move" }`): every home site of an open town, whether it
   is somebody's, and whether it holds the player's yard (the plots it owns, has
   cleared, is clearing or has smog on, `holds`). A yard within the first ring is
@@ -1717,7 +1717,8 @@ route below is `404` with `country_shut`, and nothing is written.
   sites as for anybody with their own `"yours": true`, and `"move": { "allowed",
 "code", "message", "from" }`: whether they may move it now, and if not why
   (`bought_land`, `moved_lately`) and from when; `"move"` is null for a player
-  with no home.
+  with no home. `"yard"` says whether the player has a Works yard at all: one with
+  none is offered a site to start one on (the Works' page by Guild Town's gate).
 - **Taking one**: the site's land is made on the sites' thread (`siteLand`
   under the home rule, as a land record), then in the yard's one transaction
   the record is kept, the claim kept (`world_claims`, migration 55) and the yard

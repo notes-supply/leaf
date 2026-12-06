@@ -140,7 +140,7 @@ export const outHandles = {
       .toSorted((a, b) => a.far - b.far)[0];
     return n === undefined ? null : { x: n.x, y: n.y, ux: n.ux, uy: n.uy };
   },
-  /** The plan's home sites within `r` tiles of where you stand, nearest first: each one's id and box, in tiles of the country. */
+  /** The plan's home sites within `r` tiles of where you stand, nearest first: each one's id, box and gate, in tiles of the country. */
   sitesNear: (r: number) => {
     const o = out();
     if (o === null) return [];
@@ -149,7 +149,15 @@ export const outHandles = {
     return o.region.layout
       .sitesIn(tx - r, ty - r, tx + r, ty + r)
       .filter((p) => p.kind === "home")
-      .map((p) => ({ n: p.n, x: p.x, y: p.y, w: p.w, h: p.h, far: Math.hypot(p.x + p.w / 2 - tx, p.y + p.h / 2 - ty) }))
+      .map((p) => ({
+        n: p.n,
+        x: p.x,
+        y: p.y,
+        w: p.w,
+        h: p.h,
+        gate: p.gate,
+        far: Math.hypot(p.x + p.w / 2 - tx, p.y + p.h / 2 - ty),
+      }))
       .toSorted((a, b) => a.far - b.far);
   },
   /** The free sites within `r` tiles of where you stand, nearest first, as the near view wants them (`freeSites`): each one's id and town. */

@@ -6,10 +6,12 @@
  * are put away; as you come back in, it all returns. The purse, Back to town and the settings stay.
  *
  * In the tools' place, a bar (`#abroad`): where you are (the town, and whose site you are on or
- * beside, from the room's marks: `figure/claims.ts`); the pony trap and how it is; Home, which takes
- * you back to your own gate (`Out.home`); on your own site, Land, the yard's list of its plots for
- * sale (`land-list.ts`), most wanted when you stand on them; and the people nearest you, each a press
- * to look at them, as a visit shows the yard's owner.
+ * beside, from the room's marks: `figure/claims.ts`; or Guild Town's gate, `figure/square.ts`); the
+ * pony trap and how it is; Home, which takes you back to your own gate (`Out.home`), or with no yard
+ * here (`wander.ts`) "Guild Town", to its gate; on your own site, Land, the yard's list of its plots
+ * for sale (`land-list.ts`), most wanted when you stand on them; with no yard here, on a free home
+ * site that holds your yard, the offer to take it there (`home/here.ts`); and the people nearest you,
+ * each a press to look at them, as a visit shows the yard's owner.
  */
 import { close as closeCards } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
@@ -20,7 +22,9 @@ import { tip } from "@sequoia-leaf/kit/tip.ts";
 
 import { type Whose, whoseAt } from "../figure/claims.ts";
 import { callTrap, HOME_WALK, type Out, out, outHooks } from "../figure/out.ts";
+import { atTownGate, townGate } from "../figure/square.ts";
 import { float } from "../fx.ts";
+import type { Offered } from "../home/here.ts";
 import { toCountry } from "../origin.ts";
 import { yardSfx } from "../sound.ts";
 import { S } from "../state.ts";
@@ -31,6 +35,8 @@ import { $, button, pic, shows } from "./parts.ts";
 export const NEAR = 4;
 /** The capital's name: the plan names no other town yet. */
 const CAPITAL = "Guild Town";
+/** Where you are, at the capital's hall on its square: the way back into the town. */
+export const TOWN_GATE = "Guild Town's gate";
 
 /** Whether you are in Guild Town's country: within its home parcels' reach (`Town.home`, in tiles) of its middle. */
 function nearCapital(o: Out): boolean {
@@ -48,8 +54,10 @@ export function siteWords(whose: Whose | null, me: string): string | null {
   return on ? yard.charAt(0).toUpperCase() + yard.slice(1) : `Beside ${yard}`;
 }
 
-/** Where you are, in words: the town's country, and whose site you are on or beside (null for none). */
+/** Where you are, in words: the town's country, and whose site you are on or beside, or Guild Town's gate (null for none). */
 export function whereWords(o: Out): { town: string; site: string | null } {
+  const gate = townGate(o.region);
+  if (gate !== null && atTownGate(gate, o.abroad.place)) return { town: CAPITAL, site: TOWN_GATE };
   const town = nearCapital(o) ? CAPITAL : "The country";
   return { town, site: siteWords(whoseAt(o.region, o.claims(), o.abroad.place), o.who) };
 }
@@ -72,12 +80,37 @@ export function trapWords(o: Out): { button: string; busy: boolean; state: strin
   }
 }
 
+/** What Home is called: with no yard here, the town its gate takes you to. */
+export const homeName = (o: Out): string => (o.yardless ? CAPITAL : "Home");
+
 /** What Home does from where you are, in words. */
 export function homeWords(o: Out): string {
   const far = whole(Math.round(o.homeTiles()));
-  if (o.abroad.phase === "riding") return `Drives you to your gate by the roads. It is ${far} tiles away.`;
-  if (o.homeTiles() <= HOME_WALK) return `Walks you to your gate. It is ${far} tiles away.`;
-  return `Calls the trap and drives you to your gate by the roads. It is ${far} tiles away.`;
+  const gate = o.yardless ? TOWN_GATE : "your gate";
+  if (o.abroad.phase === "riding") return `Drives you to ${gate} by the roads. It is ${far} tiles away.`;
+  if (o.homeTiles() <= HOME_WALK) return `Walks you to ${gate}. It is ${far} tiles away.`;
+  return `Calls the trap and drives you to ${gate} by the roads. It is ${far} tiles away.`;
+}
+
+/** What is offered where you stand (`home/here.ts`): with no yard here, on foot, on a free home site that holds your yard. */
+export const offering: { at: ((tx: number, ty: number) => Offered | null) | null; show: (site: number) => void } = {
+  at: null,
+  show: () => {},
+};
+
+/** The offer where you stand, on foot with no yard here: its site, its name and its words; null for none. */
+function offerHere(o: Out): { site: number; name: string; words: string; taking: boolean } | null {
+  const p = o.abroad.phase;
+  if (!o.yardless || offering.at === null || (p !== "foot" && p !== "going")) return null;
+  const at = toCountry(o.abroad.place.x, o.abroad.place.y);
+  const f = offering.at(Math.floor(at.x / 16), Math.floor(at.y / 16));
+  return f === null ? null : { site: f.site.site, name: f.site.name, words: f.words, taking: f.taking };
+}
+
+/** Where you are, in words, with the free site you stand on named where it is offered you (`whereWords`). */
+function whereHere(o: Out, offer: { readonly name: string } | null): { town: string; site: string | null } {
+  const where = whereWords(o);
+  return offer === null ? where : { town: where.town, site: offer.name };
 }
 
 /** The people nearest you, nearest first: who, and where (the page's pixels). */
@@ -94,10 +127,13 @@ export function nearest(o: Out): { player: string; name: string; x: number; y: n
 function abroadPrint() {
   const o = out();
   if (o === null || !o.outside) return null;
+  const offer = offerHere(o);
   return {
-    where: whereWords(o),
+    where: whereHere(o, offer),
     land: landHere(o),
+    offer,
     trap: trapWords(o),
+    homeName: homeName(o),
     home: homeWords(o),
     people: nearest(o).map((p) => ({ player: p.player, name: p.name })),
     faces: facesCame(),
@@ -137,6 +173,10 @@ export function abroadBar(asks: AbroadAsks): () => void {
   const trap = button("wood", [], () => callTrap());
   const home = button("wood", ["Home"], () => out()?.home());
   const land = button("wood", ["Land"], () => asks.land());
+  const offer = button("gold", [], () => {
+    const site = offer.dataset.site;
+    if (site !== undefined) offering.show(Number(site));
+  });
   const people = el("div", "people");
   const help = { home: "" };
   tip(trap, () => "Pony trap", "Call it anywhere outside the fence. Press again to get down.");
@@ -146,11 +186,18 @@ export function abroadBar(asks: AbroadAsks): () => void {
     () => "Home",
     () => help.home,
   );
-  host.append(where, el("div", "acts", {}, trap, home, land), people);
+  host.append(where, offer, el("div", "acts", {}, trap, home, land), people);
   const refresh = shows(abroadPrint, (p) => {
     host.hidden = p === null;
     if (p === null) return;
     land.hidden = !p.land;
+    offer.hidden = p.offer === null;
+    if (p.offer !== null) {
+      offer.dataset.site = String(p.offer.site);
+      offer.replaceChildren(p.offer.words);
+      offer.disabled = p.offer.taking;
+    }
+    home.replaceChildren(p.homeName);
     const town = el("span", "k-label", { text: p.where.town });
     where.replaceChildren(
       el("b", "k-name", { text: p.where.site ?? p.where.town }),

@@ -2,7 +2,8 @@
  * Where the view is on the zoom's ladder in the country (`camera.ts`): Yard, Site, Town and Country,
  * the one it stands at lit, each a press to go there (the Map key goes to the town); and from the site
  * out, Back to you, which brings the view back to your figure at the zoom it came out from (Space
- * does too). Only on a yard on its site: a yard alone has no ladder past its plan, and no bar.
+ * does too). Only on a yard on its site: a yard alone has no ladder past its plan, and no bar. With no
+ * yard here (`body.yardless`, `wander.ts`) the rungs are the same, about you, and the nearest is "Near".
  *
  * The camera owns the zoom: it tells the bar the rung (`tellRung`) and gives it what its presses do
  * (`rungHooks`), so the bar, and the interface that holds it, load without the page's picture.
@@ -70,6 +71,10 @@ export function tellRung(r: Rung | null): void {
     else p.removeAttribute("aria-current");
   });
   bar.back.hidden = r === null || r === "yard";
+  // With no yard here the nearest rung is the near steps about you: no yard of yours is there.
+  const near = document.body.classList.contains("yardless") ? "Near" : "Yard";
+  const first = bar.plates[0]?.firstElementChild;
+  if (first && first.textContent !== near) first.textContent = near;
 }
 
 /** The bar, put on the page hidden; shown and lit as the rung changes. Gives how to bring it up to date. */

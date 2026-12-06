@@ -769,6 +769,14 @@ numbers and get their own balance pass and brief.
   where you are and whose site, the trap, Home (walked near your gate, driven from further), and the
   people nearest you. A sign at each claimed gate says whose it is. A page left out in the country
   opens just outside your own gate.
+- **By Guild Town's gate** (D5, `apps/works/src/wander.ts`). The town's gate opens this page on the
+  capital's square (`?at=square`), in front of Guild Town there: the capital's hall, its door open.
+  With a home, the yard opens and you stand on the square. With none, no yard of yours opens (opening
+  it would start one): you are a person in the country with nothing to build, Home is "Guild Town",
+  and on a free home site that holds your yard the bar offers it ("Make Fox Meadow your home"; with
+  no yard at all, "Start your yard here"), by the chooser's card and the chooser's take. Once it is
+  taken, the page becomes the yard on its site without loading again. Walking on into the hall's
+  doorway takes anybody back into the town, inside its gate.
 - **Phones.** Everything here works by touch: tap to walk, a button for the trap, the map by
   pinch.
 
@@ -778,7 +786,7 @@ out, the far map shows under chunks not yet painted.
 
 **Guild Town** (`apps/town`): the gate gains a way out. It opens the country's page in the door
 frame at the capital's square. The Works' door opens the same page at the player's own yard. On
-the square stands Guild Town's gatehouse; walking in closes the frame.
+the square, Guild Town is the capital's hall, its door open; walking on into it closes the frame.
 
 ## 12. Build order
 

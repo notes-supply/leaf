@@ -47,6 +47,7 @@ test` over several files stops at once and says so; one file alone runs as it is
 | the country's land: its plan from Leaf      | `country.ts` (`openCountry`, `CountryRegion`)                                      |
 | a yard on its site, the country round it    | `countryside.ts` (below), `site.ts`, `art/sited.ts`                                |
 | choosing a home: the offer, the chooser     | `home/` (below): `offer.ts`, then `chooser.ts`, `choosing.ts`, `routes.ts`         |
+| by Guild Town's gate, with no yard here     | `wander.ts`, `figure/square.ts`, `home/here.ts`, `settle.ts` (below)               |
 | a map of a town: its steps, ground, sites   | `map/` (below): `draw.ts`, `zoom.ts`, `townmap.ts`, `tiles.ts`, `looks.ts`         |
 | the interface hidden (H), the belt arrows   | `bare.ts`, `arrows.ts`, `ui/view-tab.ts` (the settings menu's View tab)            |
 | cards                                       | `ui/card.ts`, `ui/refs.ts`, `ui/prints.ts` (what a card prints), `ui/cards.ts`     |
@@ -389,6 +390,39 @@ README's "The country's homes"). All of it is `home/`:
 
 `review/home-handles.ts` puts handles on `window.home` for the tours: open it, press a site, move the
 map, time a pan's paints from inside the frame loop.
+
+## By Guild Town's gate
+
+Guild Town's gate opens this page out in the country (`?at=square`; `docs/COUNTRY.md` 11), on the
+capital's square in front of Guild Town there: the capital's hall, its door open (`figure/square.ts`,
+the town's `hall` on `packages/land`'s table). While the country is open, how the page opens is
+decided once, from Leaf's word on the member's home (`wander.ts`, `arrival`):
+
+- **With a home**, the yard opens as ever and you stand on the square, Home taking you home.
+- **With no home**, whether their yard stands on the guild land or they have none, the page opens no
+  yard of theirs: opening it would start one. In its place stands a yard with no land (`noYard`: one
+  tile, no plot, nothing on it, not even a depot), its corner at the country's own. Nothing of it is
+  drawn or walked into, and you are outside every fence. What is for building is never shown
+  (`body.yardless` with `body.abroad`), and the building keys do nothing, as out of any gate. You
+  walk, call the trap and drive, and see the land, the roads, the neighbours' yards and the people.
+  The ladder is the same, its rungs about you: the nearest, the near steps, is called "Near" (no yard of
+  yours is there), Site is the driving rung, and Space and Back to you bring the view back to you.
+  Home is "Guild Town" and takes you to its gate. The far map marks no home of yours.
+- **Back to the town**: walking on into the hall's doorway, on foot, by the keys pushing north or a
+  tap on the hall, leaves the page for the town, in by its gate (the kit's `leaveByGate`). Anybody may,
+  with a home or none. Standing in the doorway, or passing along it, does not.
+- **Taking a home where you stand** (`home/here.ts`): with no home, standing on a free home site of
+  the capital's that holds your yard, the bar names the site and offers it: "Make Fox Meadow your
+  home", or with no yard at all "Start your yard here". The offer opens the site's card, which is the
+  chooser's own (`panel.ts`'s `siteBody`, with no land drawn: no yard of yours is on the page). The take
+  is the chooser's too (`takeSite`, `step`): the same Leaf call, which starts a first yard on the site
+  for somebody with none, and the same refusals in the same words. Once it is taken, the page becomes
+  a yard on its site without loading again (`settle.ts`). The screen holds its last frame while the
+  yard is read from Leaf, the country takes it as the yard that runs (`Countryside.settle`: the page's
+  places move to its pixels, with the camera, you and the floor told, `origin.ts`), and its art is
+  painted. Then the building comes back, with "Move your home", and the chooser's card says the site is
+  your home, its button walking you to your yard. Anything that does not go so opens the page again
+  by the square, where it opens on the yard.
 
 ## A map of a town
 

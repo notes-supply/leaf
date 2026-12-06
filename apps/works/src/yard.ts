@@ -274,11 +274,8 @@ export const coins = (): number => balance().coins + (S.visiting ? 0 : Math.floo
 /** Leaf's tick now, as the page reckons it. */
 const tickAt = (now: number): number => Math.max(shown, base.clock + Math.floor((now - base.at) / TICK_MS));
 
-/**
- * Opens the yard from Leaf, for the member the page is signed in as (`player`), or in a visit the
- * yard visited. Says why it could not; after that, whatever stops the page sending is told to `trouble`.
- */
-export async function openYard(player: string, trouble: (why: Trouble) => void): Promise<Trouble | null> {
+/** How the member had the screen, as kept on this device: read as the page opens, with a yard or none (`wander.ts`), so what is kept as it goes is theirs. */
+export function readScreen(): void {
   Object.assign(screen, parseScreen(keptText(SCREEN)));
   S.borders = screen.borders === true;
   S.grades.fill(0);
@@ -286,6 +283,14 @@ export async function openYard(player: string, trouble: (why: Trouble) => void):
     const k = kindNamed(name);
     if (k !== null) S.grades[k] = grade;
   }
+}
+
+/**
+ * Opens the yard from Leaf, for the member the page is signed in as (`player`), or in a visit the
+ * yard visited. Says why it could not; after that, whatever stops the page sending is told to `trouble`.
+ */
+export async function openYard(player: string, trouble: (why: Trouble) => void): Promise<Trouble | null> {
+  readScreen();
   const opened = await openPlay<View, Sending, News, Heard>(
     "works",
     { view: readView, notes: readNotes, short: readAnswer },

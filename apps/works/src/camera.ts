@@ -18,7 +18,7 @@ import { byNewWalk, drivingGround, seenOf, you, youAt } from "./figure/you.ts";
 import { floorWindow, windowSize } from "./floor.ts";
 import { Glide, GLIDE_MS } from "./glide.ts";
 import type { Box } from "./ground-source.ts";
-import { fromCountry } from "./origin.ts";
+import { fromCountry, onMove } from "./origin.ts";
 import { stage } from "./picture.ts";
 import { resolution } from "./resolution.ts";
 import { corner, sizeBuffers } from "./scene.ts";
@@ -122,7 +122,26 @@ export function setCamera(c: Picture, g: Box, sited = false): void {
   canvas = c;
   ground = g;
   country.on = sited;
+  moving.stop ??= onMove(moved);
   if (resolution.zoom) refit(false);
+}
+
+/** How the camera stops following the page's places as they move (`origin.ts`): following once it has a picture. */
+const moving: { stop: (() => void) | null } = { stop: null };
+
+/**
+ * The page's places moved by (`dx`, `dy`): another yard runs (a home taken where you stand). The view
+ * stays over the same place of the country and goes on with you as it was, nothing moving on the screen.
+ */
+function moved(dx: number, dy: number): void {
+  S.cam.x += dx;
+  S.cam.y += dy;
+  const shift = (p: Pt): Pt => ({ x: p.x + dx, y: p.y + dy });
+  if (goal) goal = shift(goal);
+  if (edges.drawn) edges.drawn = shift(edges.drawn);
+  if (ground) ground = { ...ground, ...shift(ground) };
+  follow.moved(dx, dy);
+  placePicture();
 }
 
 /** A step of zoom as the camera may stand at it: in the country, within what the floor's window holds (`countryStep`). */

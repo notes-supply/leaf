@@ -2,6 +2,9 @@
  * The country round a yard on its site (`docs/COUNTRY.md`, section 11). It opens for a yard whose land
  * is a land record (`Land.id`) on a site Leaf knows (`siteOf`, `site.ts`), on a Leaf that has the country's
  * plan (`openCountry`); any other yard opens alone, as before, and nothing of the country is fetched.
+ * It opens too round a member with no yard there (`wander.ts`), whose yard with no land lies at the
+ * country's corner; and when they take a home where they stand, the yard on its site comes to run in
+ * it (`settle`), the page's places moving with it (`origin.ts`).
  *
  * Open, the page's space stays the running yard's pixels, and `origin.ts` says where its corner lies
  * in the country. The floor paints the country's ground with the yard's laid over it
@@ -26,7 +29,7 @@ import { homesOn } from "./home/routes.ts";
 import type { Light } from "./lamplight.ts";
 import { CountryFar, countryFar } from "./map/country.ts";
 import { fromCountry, runAt, toCountry } from "./origin.ts";
-import { siteOf } from "./site.ts";
+import { type Site, siteOf } from "./site.ts";
 
 /** Tiles round the view whose land is asked for: a town's part comes before the view reaches its lanes. */
 const WANTED = 160;
@@ -41,6 +44,7 @@ export interface Round {
 
 export interface Countryside {
   readonly region: CountryRegion;
+  /** The country's ground with the running yard's laid over it: laid again for a yard that comes to run (`settle`). */
   readonly ground: SitedGround;
   /** What is solid in the country, for you out of your gate (`figure/out.ts`). */
   readonly solid: CountrySolid;
@@ -52,6 +56,11 @@ export interface Countryside {
   round(view: Box): Round;
   /** The neighbours' lands held still (`stills/`), each with its corner in the country: what stands of the country on their plots is theirs to draw. */
   lay(lands: readonly { readonly land: Land; readonly at: { readonly x: number; readonly y: number } }[]): void;
+  /**
+   * The yard on `land`, on `site`, runs from now (a home taken where you stand): the page's places
+   * become its pixels (`runAt`), its ground is laid in the country, and the far map marks your home.
+   */
+  settle(land: Land, site: Site): void;
 }
 
 /** Whether a place of a land (its own pixels) is on one of its plots. */
@@ -90,41 +99,53 @@ export function countryFrame(): Box {
 const opened: { now: Countryside | null } = { now: null };
 export const countryside = (): Countryside | null => opened.now;
 
-/** The country round a yard on `land`, opened from Leaf; null for a yard that stands alone. */
-export async function openCountryside(land: Land, net: PartsNet): Promise<Countryside | null> {
-  const site = await siteOf(land);
-  if (site === null) return null;
-  const corner = { x: site.box.x * TILE, y: site.box.y * TILE };
+/** The running yard's corner in the country: its site's box's, or the country's own for a yard with no land (`wander.ts`). */
+const cornerOf = (site: Site | null): { x: number; y: number } =>
+  site === null ? { x: 0, y: 0 } : { x: site.box.x * TILE, y: site.box.y * TILE };
+
+/** The country round a yard on `land`, opened from Leaf; null for a yard that stands alone. With `yardless`, round a member with no yard there. */
+export async function openCountryside(land: Land, net: PartsNet, yardless = false): Promise<Countryside | null> {
+  const site = yardless ? null : await siteOf(land);
+  if (site === null && !yardless) return null;
   const region = await openCountry(net);
   if (region === null) return null;
-  runAt(corner);
+  runAt(cornerOf(site));
   countryFar.now = new CountryFar(region, site, net, homesOn());
-  const ground = sitedGround(region.region, land);
   const solid = new CountrySolid(region.region);
-  const kept: { box: Box | null; round: Round; laid: Parameters<Countryside["lay"]>[0] } = {
+  const kept: {
+    land: Land;
+    ground: SitedGround;
+    box: Box | null;
+    round: Round;
+    laid: Parameters<Countryside["lay"]>[0];
+  } = {
+    land,
+    ground: sitedGround(region.region, land),
     box: null,
     round: { things: [], lights: [] },
     laid: [],
   };
-  region.came((box) => {
-    ground.changed(box);
-    solid.changed(box);
-    kept.box = null;
-  });
   const frame = countryFrame();
   /** Whether a foot (the country's pixels) is on one of the plots of the yard, or of a neighbour's laid. */
   const onYard = (x: number, y: number): boolean => {
     const at = fromCountry(x, y);
-    return onPlots(land, at.x, at.y) || kept.laid.some((l) => onPlots(l.land, x - l.at.x, y - l.at.y));
+    return onPlots(kept.land, at.x, at.y) || kept.laid.some((l) => onPlots(l.land, x - l.at.x, y - l.at.y));
   };
-  opened.now = {
+  const now: Countryside = {
     region,
-    ground,
+    get ground() {
+      return kept.ground;
+    },
     solid,
     frame,
     lay(lands) {
       kept.laid = lands;
       kept.box = null;
+    },
+    settle(l, s) {
+      runAt(cornerOf(s));
+      Object.assign(kept, { land: l, ground: sitedGround(region.region, l), box: null });
+      countryFar.now?.home(s);
     },
     step(view) {
       const at = toCountry(view.x, view.y);
@@ -154,5 +175,11 @@ export async function openCountryside(land: Land, net: PartsNet): Promise<Countr
       return kept.round;
     },
   };
-  return opened.now;
+  region.came((box) => {
+    now.ground.changed(box);
+    solid.changed(box);
+    kept.box = null;
+  });
+  opened.now = now;
+  return now;
 }

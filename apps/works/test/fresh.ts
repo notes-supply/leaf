@@ -9,8 +9,9 @@
  * Loaded first by `bun test` here (`bunfig.toml`): a run that is not isolated (a plain `bun test` over
  * several files) stops at its second file and says how to run, rather than failing tests that are not
  * the runner's. Bun 1.4 has no hook that resets the page before each file while keeping the rules'
- * macros (any runtime plugin turns them off), and a reset at a file's first test would undo the file's
- * own set-up: its fresh global object is the way.
+ * macros (a runtime plugin that loads the test files breaks the macros they import from another
+ * package), and a reset at a file's first test would undo the file's own set-up: its fresh global
+ * object is the way.
  */
 import { beforeEach } from "bun:test";
 

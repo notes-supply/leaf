@@ -43,7 +43,8 @@ export class CountryFar {
   /** Screen pixels to a pixel of the game's letters, as the map was last written: the marks over it are drawn by it too. */
   px = 1;
   readonly #country: CountryRegion;
-  readonly #site: Site;
+  /** Your home's site; none for a member with no yard there (`wander.ts`). */
+  #site: Site | null;
   readonly #net: PartsNet;
   readonly #homes: Homes;
   readonly #towns: ReadonlyMap<number, string>;
@@ -60,7 +61,7 @@ export class CountryFar {
   readonly #cuts = new Map<number, { c: HTMLCanvasElement; g: Ctx; painted: number; land: YardLand }>();
   #mask: { land: YardLand; c: HTMLCanvasElement } | null = null;
 
-  constructor(country: CountryRegion, site: Site, net: PartsNet, homes: Homes) {
+  constructor(country: CountryRegion, site: Site | null, net: PartsNet, homes: Homes) {
     this.#country = country;
     this.#site = site;
     this.#net = net;
@@ -71,6 +72,12 @@ export class CountryFar {
       this.#drawing?.changed(box);
       this.#version++;
     });
+  }
+
+  /** Your home is `site` from now (taken where you stood): marked yours, with its mark and plate. */
+  home(site: Site): void {
+    this.#site = site;
+    this.#version++;
   }
 
   /** The drawing, once the far maps came (asked for the first time the view goes far out). */
@@ -134,7 +141,7 @@ export class CountryFar {
 
   /** How a site is marked: yours, somebody's, or free. */
   #look(p: Parcel): Look {
-    return siteLook(p, this.#site.box, this.#held);
+    return siteLook(p, this.#site?.box ?? null, this.#held);
   }
 
   /**
@@ -171,29 +178,32 @@ export class CountryFar {
         drawing.draw(g, sc, marking);
         this.#homeMark(g, sc, px);
       },
-      plates: (sc) => [this.#homePlate(sc, px), ...drawing.plates(sc, LABEL_ROOM * px, name, whose, null)],
+      plates: (sc) => [...this.#homePlate(sc, px), ...drawing.plates(sc, LABEL_ROOM * px, name, whose, null)],
       made: (sc) => drawing.made(sc),
     };
   }
 
-  /** Where your home's middle is on a picture. */
-  #homeAt(sc: Scale): { x: number; y: number } {
-    const b = this.#site.box;
-    return pixelAt(sc, b.x + b.w / 2, b.y + b.h / 2);
+  /** Where your home's middle is on a picture; null with no home. */
+  #homeAt(sc: Scale): { x: number; y: number } | null {
+    const b = this.#site?.box;
+    return b === undefined ? null : pixelAt(sc, b.x + b.w / 2, b.y + b.h / 2);
   }
 
   /** Your home's mark far out (under two pixels a tile), drawn as large as the words, whatever the rung. */
   #homeMark(g: Ctx, sc: Scale, px: number): void {
-    if (sc.s < 2) drawSprite(g, "home", px, this.#homeAt(sc));
+    const at = this.#homeAt(sc);
+    if (sc.s < 2 && at !== null) drawSprite(g, "home", px, at);
   }
 
-  /** Your home's plate, at every rung, first of all. */
-  #homePlate(sc: Scale, px: number): Plate {
+  /** Your home's plate, at every rung, first of all; none with no home. */
+  #homePlate(sc: Scale, px: number): Plate[] {
     const at = this.#homeAt(sc);
+    const h = this.#site?.box.h ?? 0;
+    if (at === null) return [];
     // On the side of its mark toward the middle of the picture, where the view is: never off the screen's edge.
-    const off = Math.max(6 * px, Math.round((this.#site.box.h / 2) * sc.s));
+    const off = Math.max(6 * px, Math.round((h / 2) * sc.s));
     const y = at.y > sc.h / 2 ? at.y - off - 2 * px : at.y + off + 12 * px;
-    return { x: at.x, y, text: "Your home", gold: true, rank: 0 };
+    return [{ x: at.x, y, text: "Your home", gold: true, rank: 0 }];
   }
 
   /**
@@ -249,13 +259,13 @@ export class CapitalNames {
 }
 const NO_NAMES: ReadonlyMap<number, string> = new Map();
 
-/** How a site is marked far out: yours (its box is your site's), somebody's (held, `heldBy`), or free. */
+/** How a site is marked far out: yours (its box is your site's; none with no home), somebody's (held, `heldBy`), or free. */
 export function siteLook(
   p: Parcel,
-  mine: { readonly x: number; readonly y: number; readonly w: number; readonly h: number },
+  mine: { readonly x: number; readonly y: number; readonly w: number; readonly h: number } | null,
   held: ReadonlyMap<number, string | null>,
 ): Look {
-  if (p.x === mine.x && p.y === mine.y && p.w === mine.w && p.h === mine.h) return "yours";
+  if (mine !== null && p.x === mine.x && p.y === mine.y && p.w === mine.w && p.h === mine.h) return "yours";
   return held.has(p.n) ? "taken" : "free";
 }
 
