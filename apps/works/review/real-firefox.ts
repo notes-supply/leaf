@@ -13,8 +13,10 @@
  *   at `WxH` (2560x1440 unless given). In it a Firefox with a profile of its own (`MOZ_HEADLESS` unset,
  *   in kiosk mode, a CSS pixel to a screen pixel), driven over WebDriver BiDi in a tab of its own,
  *   which has the window's focus: a page without it rests at 20 frames a second (`pace.ts`), and the
- *   rig refuses to record one. Both go when it ends, however it ends: a command unanswered in its
- *   time, a Firefox that dies, or an interrupt.
+ *   rig refuses to record one. Both go when it ends, however it ends (a command unanswered in its
+ *   time, a Firefox that dies, or an interrupt), and only they: the rig keeps the pids of the sway and
+ *   the Firefox it started and ends those and their children, so builders' rigs side by side never
+ *   end one another's.
  * - **The scenes.**
  *   - `stand`: you stand among the capital's home sites.
  *   - `drive-home`: you stand there, call the trap, get up and press Home: Guild Town's gate with no yard
@@ -27,14 +29,17 @@
  *   the view's scale and the floor's chunks still to paint. A frame's parts are the page's frame's own
  *   work: work in an input's handler (a press of Home planning the trap's way) makes a frame long
  *   without being in its parts. `PROFILE=<file>` has Firefox's own profiler write a profile there
- *   as Firefox is closed at the end (load it in profiler.firefox.com), for what a long frame was. In
- *   `<out-dir>/frames.json`. A screenshot at the end, `<out-dir>/end.png`. A table of the long frames
- *   (over 20 ms) and the frame times' spread, printed.
+ *   as Firefox is closed at the end (load it in profiler.firefox.com), for what a long frame was, and
+ *   the rig prints when the page's clock began, to line the two up. In `<out-dir>/frames.json`, with
+ *   the clock the frames were timed on (`record.ts`). A screenshot at the end, `<out-dir>/end.png`. A
+ *   table of the long frames (over 20 ms) and the frame times' spread, printed.
  */
 /* oxlint-disable no-await-in-loop -- the browser starts, and its readiness is waited on, one step at a time */
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import type { Recording } from "./record.ts";
 
 const [base = "", scene = "drive-home", size = "2560x1440", secondsText = "2", outDir = ""] = process.argv.slice(2);
 const SCENES = ["stand", "drive-home"] as const;
@@ -112,30 +117,114 @@ class Bidi {
   }
 }
 
-/** The processes whose command line names `path` (Firefox and its children, on the rig's profile), by `/proc`. */
-function using(path: string): number[] {
-  return readdirSync("/proc").flatMap((pid) => {
-    if (!/^\d+$/.test(pid)) return [];
-    try {
-      return readFileSync(`/proc/${pid}/cmdline`, "utf8").includes(path) ? [Number(pid)] : [];
-    } catch {
-      return [];
-    }
+/**
+ * A process the rig started, or a child of one: its pid and the moment it started (its `stat`'s 22nd
+ * field), so that a pid the system has since given to another process is never touched.
+ */
+interface Ours {
+  readonly pid: number;
+  readonly since: string;
+}
+
+/** Process `pid`'s parent and start, by `/proc`, or null for none (or a zombie, which is ended already). */
+function stat(pid: number): { parent: number; since: string } | null {
+  try {
+    const text = readFileSync(`/proc/${pid}/stat`, "utf8");
+    // After the command's name in brackets (which may hold spaces): state, parent, ..., start time 20th.
+    const fields = text.slice(text.lastIndexOf(")") + 2).split(" ");
+    const since = fields[19];
+    return fields[0] === "Z" || since === undefined ? null : { parent: Number(fields[1]), since };
+  } catch {
+    return null;
+  }
+}
+
+/** Process `root` and every process now descended from it, by parent pid: never one matched by its name or path. */
+function family(root: number): Ours[] {
+  const children = new Map<number, number[]>();
+  for (const name of readdirSync("/proc")) {
+    const of = /^\d+$/.test(name) ? stat(Number(name)) : null;
+    if (of !== null) children.set(of.parent, [...(children.get(of.parent) ?? []), Number(name)]);
+  }
+  const pids = [root];
+  for (let i = 0; i < pids.length; i++) pids.push(...(children.get(pids[i] ?? 0) ?? []));
+  return pids.flatMap((pid) => {
+    const since = stat(pid)?.since;
+    return since === undefined ? [] : [{ pid, since }];
   });
 }
 
-/** Waits for every process on `path` to end, five seconds at most, then ends what is left. */
-async function ended(path: string): Promise<void> {
-  for (let k = 0; k < 50 && using(path).length > 0; k++) await Bun.sleep(100);
-  for (const pid of using(path)) process.kill(pid, "SIGKILL");
-  for (let k = 0; k < 20 && using(path).length > 0; k++) await Bun.sleep(100);
+/** Those of `ps` still running: the same pid, started at the same moment. */
+const living = (ps: readonly Ours[]): Ours[] => ps.filter((p) => stat(p.pid)?.since === p.since);
+
+/** Sends `signal` to each of `ps` still running, by its pid; one that ended in between is let be. */
+function signalEach(ps: readonly Ours[], signal: NodeJS.Signals): void {
+  for (const p of living(ps))
+    try {
+      process.kill(p.pid, signal);
+    } catch {
+      // Ended since it was looked at.
+    }
 }
 
-/** Sway on the graphics card, at the size, with a Firefox in it on a profile of its own; BiDi on a port of its own. */
-async function startBrowser(): Promise<{ bidi: Bidi; context: string; stop: () => Promise<void> }> {
+/**
+ * Ends a process the rig started and its children: asks the first (`root`) to end, waits for the
+ * family five seconds at most, then kills whatever of it is left. Only these, by pid: another
+ * builder's rig on the same machine is never touched.
+ */
+async function end(root: number): Promise<void> {
+  const ps = family(root);
+  signalEach(ps.slice(0, 1), "SIGTERM");
+  for (let k = 0; k < 50 && living(ps).length > 0; k++) await Bun.sleep(100);
+  signalEach(ps, "SIGKILL");
+  for (let k = 0; k < 20 && living(ps).length > 0; k++) await Bun.sleep(100);
+}
+
+/** The environment without the desktop's display and a headless Firefox's switch, with `more`. */
+function envWith(more: Record<string, string>): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(process.env))
+    if (v !== undefined && k !== "WAYLAND_DISPLAY" && k !== "DISPLAY" && k !== "MOZ_HEADLESS") env[k] = v;
+  return Object.assign(env, more);
+}
+
+/** The Wayland socket a compositor opened in its runtime folder `run`, waited for while it lives; null if none came. */
+async function socketIn(run: string, alive: () => boolean): Promise<string | null> {
+  for (let k = 0; k < 100 && alive(); k++) {
+    const socket = readdirSync(run).find((f) => /^wayland-\d+$/.test(f));
+    if (socket !== undefined) return join(run, socket);
+    await Bun.sleep(100);
+  }
+  return null;
+}
+
+/** The settings that have Firefox's profiler record from its start and write the profile to `file` as it is closed. */
+const profilerEnv = (file: string): Record<string, string> => ({
+  MOZ_PROFILER_STARTUP: "1",
+  MOZ_PROFILER_STARTUP_ENTRIES: "16777216",
+  MOZ_PROFILER_STARTUP_INTERVAL: "1",
+  MOZ_PROFILER_STARTUP_FEATURES: "js,stackwalk,cpu",
+  MOZ_PROFILER_STARTUP_FILTERS: "GeckoMain,Compositor,Renderer,CanvasRenderer",
+  MOZ_PROFILER_SHUTDOWN: file,
+});
+
+/**
+ * Sway on the graphics card, at the size, in a runtime folder of its own; a Firefox in it on a
+ * profile of its own, started by the rig (no shell line: every path and setting is an argument or in
+ * the environment, so a space in one is only a space), BiDi on a port of its own. The rig keeps both
+ * pids, and ends those and their children only.
+ */
+async function startBrowser(): Promise<{
+  bidi: Bidi;
+  context: string;
+  closed: Promise<unknown>;
+  stop: () => Promise<void>;
+}> {
   const dir = mkdtempSync(join(tmpdir(), "real-firefox-run-"));
   const profile = join(dir, "profile");
+  const run = join(dir, "run");
   mkdirSync(profile);
+  mkdirSync(run, { mode: 0o700 });
   // A CSS pixel to a screen pixel, and no first-run pages.
   writeFileSync(
     join(profile, "user.js"),
@@ -143,57 +232,50 @@ async function startBrowser(): Promise<{ bidi: Bidi; context: string; stop: () =
       "\n",
     ),
   );
-  const port = 9400 + Math.floor(Math.random() * 400);
-  const profiled = process.env.PROFILE;
-  writeFileSync(
-    join(dir, "firefox.sh"),
-    [
-      "unset DISPLAY MOZ_HEADLESS",
-      "export MOZ_ENABLE_WAYLAND=1",
-      ...(profiled === undefined
-        ? []
-        : [
-            "export MOZ_PROFILER_STARTUP=1 MOZ_PROFILER_STARTUP_ENTRIES=16777216 MOZ_PROFILER_STARTUP_INTERVAL=1",
-            "export MOZ_PROFILER_STARTUP_FEATURES=js,stackwalk,cpu MOZ_PROFILER_STARTUP_FILTERS=GeckoMain,Compositor,Renderer,CanvasRenderer",
-            `export MOZ_PROFILER_SHUTDOWN=${profiled}`,
-          ]),
-      `exec firefox --kiosk --no-remote --profile ${profile} --remote-debugging-port=${port} about:blank`,
-    ].join("\n"),
-  );
   writeFileSync(
     join(dir, "sway.cfg"),
-    [
-      `output HEADLESS-1 mode ${w}x${h} position 0 0 scale 1`,
-      "default_border none",
-      // Through a script: sway splits a command at its commas, and the profiler's settings have them.
-      `exec sh ${join(dir, "firefox.sh")}`,
-    ].join("\n"),
+    [`output HEADLESS-1 mode ${w}x${h} position 0 0 scale 1`, "default_border none"].join("\n"),
   );
-  const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(process.env))
-    if (v !== undefined && k !== "WAYLAND_DISPLAY" && k !== "DISPLAY") env[k] = v;
-  Object.assign(env, {
-    WLR_BACKENDS: "headless",
-    WLR_RENDERER: "gles2",
-    WLR_RENDER_DRM_DEVICE: process.env.RENDER ?? "/dev/dri/renderD128",
-    WLR_LIBINPUT_NO_DEVICES: "1",
-  });
+  const port = 9400 + Math.floor(Math.random() * 400);
   const sway = Bun.spawn(["sway", "--unsupported-gpu", "-c", join(dir, "sway.cfg")], {
-    env,
+    env: envWith({
+      XDG_RUNTIME_DIR: run,
+      WLR_BACKENDS: "headless",
+      WLR_RENDERER: "gles2",
+      WLR_RENDER_DRM_DEVICE: process.env.RENDER ?? "/dev/dri/renderD128",
+      WLR_LIBINPUT_NO_DEVICES: "1",
+    }),
     stdout: "ignore",
     stderr: "ignore",
   });
+  let firefox: ReturnType<typeof Bun.spawn> | null = null;
   const stop = async (): Promise<void> => {
     stopping.now = null;
-    sway.kill();
-    await sway.exited;
-    // Firefox outlives sway by a moment, and writes its profile as it goes: it is waited for (or ended) before the folder goes.
-    await ended(profile);
+    // Firefox (and its children) first, then sway: these by their pids, and nothing else on the machine.
+    if (firefox !== null) await end(firefox.pid);
+    await end(sway.pid);
     rmSync(dir, { recursive: true, force: true });
   };
   stopping.now = stop;
   try {
-    for (let k = 0; k < 120; k++) {
+    const socket = await socketIn(run, () => sway.exitCode === null);
+    if (socket === null)
+      throw new Error("Sway never opened its display: is sway installed, and the render node right (RENDER)?");
+    const profiled = process.env.PROFILE;
+    firefox = Bun.spawn(
+      ["firefox", "--kiosk", "--no-remote", "--profile", profile, `--remote-debugging-port=${port}`, "about:blank"],
+      {
+        // The display by its socket's whole path: a client takes one as it is.
+        env: envWith({
+          WAYLAND_DISPLAY: socket,
+          MOZ_ENABLE_WAYLAND: "1",
+          ...(profiled === undefined ? {} : profilerEnv(profiled)),
+        }),
+        stdout: "ignore",
+        stderr: "ignore",
+      },
+    );
+    for (let k = 0; k < 120 && firefox.exitCode === null; k++) {
       const bidi = await Bidi.open(`ws://127.0.0.1:${port}/session`).catch(() => null);
       if (bidi !== null) {
         await bidi.send("session.new", { capabilities: {} });
@@ -201,7 +283,7 @@ async function startBrowser(): Promise<{ bidi: Bidi; context: string; stop: () =
         const made = await bidi.send("browsingContext.create", { type: "tab" });
         const context = Reflect.get(Reflect.get(made, "result") ?? {}, "context");
         if (typeof context !== "string") break;
-        return { bidi, context, stop };
+        return { bidi, context, closed: firefox.exited, stop };
       }
       await Bun.sleep(250);
     }
@@ -275,16 +357,6 @@ const ACT: Readonly<Record<Scene, string>> = {
     requestAnimationFrame(press);`,
 };
 
-interface Row {
-  readonly t: number;
-  readonly dt: number;
-  readonly parts: Record<string, number>;
-  readonly picture: readonly [number, number];
-  readonly z: number;
-  readonly rung: string | null;
-  readonly waiting: number | null;
-}
-
 try {
   await play();
   // A page whose window does not have the focus rests (`pace.ts`): 20 frames a second, nothing like what a player at it sees.
@@ -293,11 +365,11 @@ try {
       "The page does not have the focus, so it rests at 20 frames a second: nothing recorded would be a player's",
     );
   // Armed and acted on in one evaluation: the first row is the frame the press was made in, the drive's first draw among them.
-  const rows = await ev<Row[]>(
+  const { clock, rows } = await ev<Recording>(
     `(() => { const recording = window.works.record(${seconds * 1000}); ${ACT[scene]} return recording; })()`,
     seconds * 1000 + COMMAND_MS,
   );
-  writeFileSync(join(out, "frames.json"), JSON.stringify(rows, null, 1));
+  writeFileSync(join(out, "frames.json"), JSON.stringify({ clock, rows }, null, 1));
   const shot = await bidi.send("browsingContext.captureScreenshot", { context });
   const data = Reflect.get(Reflect.get(shot, "result") ?? {}, "data");
   if (typeof data === "string") writeFileSync(join(out, "end.png"), Buffer.from(data, "base64"));
@@ -305,7 +377,7 @@ try {
   const q = (p: number): number => dts[Math.min(dts.length - 1, Math.floor(p * dts.length))] ?? 0;
   const start = rows[0]?.t ?? 0;
   console.log(
-    `${scene} at ${w}x${h}: ${rows.length} frames in ${seconds} s; dt p50 ${q(0.5).toFixed(1)} p95 ${q(0.95).toFixed(1)} max ${q(1).toFixed(1)} ms`,
+    `${scene} at ${w}x${h}: ${rows.length} frames in ${seconds} s of the ${clock} clock; dt p50 ${q(0.5).toFixed(1)} p95 ${q(0.95).toFixed(1)} max ${q(1).toFixed(1)} ms`,
   );
   for (const r of rows.filter((x) => x.dt > 20)) {
     const parts = Object.entries(r.parts)
@@ -317,11 +389,14 @@ try {
     );
   }
   console.log(`frames and the end's picture in ${out}`);
+  // A row's `t` is on the page's clock; a profile's times are from the epoch.
+  if (process.env.PROFILE !== undefined)
+    console.log(`the page's clock began at ${await ev<number>("performance.timeOrigin")} ms from the epoch`);
 } finally {
-  // Closed by itself, Firefox writes its profiler's profile as it goes (`PROFILE`).
+  // Closed by itself, Firefox writes its profiler's profile as it goes (`PROFILE`): the rig's own Firefox is waited for.
   if (process.env.PROFILE !== undefined) {
     await bidi.send("browser.close", {}, 20_000).catch(() => null);
-    await ended(join(tmpdir(), "real-firefox-run-"));
+    await Promise.race([browser.closed, Bun.sleep(20_000)]);
   }
   bidi.close();
   await browser.stop();

@@ -61,6 +61,7 @@ import { closeBanner } from "../src/ui/notes.ts";
 import { closePanel, openPanel, type PanelId } from "../src/ui/panels.ts";
 import { $ } from "../src/ui/parts.ts";
 import { again, differences, doNow, screen, visitFollowing, yardReads } from "../src/yard.ts";
+import { type Drawn, recordFrames, type Recording, stepClock } from "./record.ts";
 
 /** Where you stand in your own yard, and how: your feet, the tile, whether you walk somewhere and the view goes with you, the plots in reach (their ids, or null for no limit), and where your feet are on the page. */
 function yours(): Record<string, unknown> | null {
@@ -191,7 +192,7 @@ declare global {
        * frame's time and length, the milliseconds of its work by part (`spent`, `scene.ts`), the
        * picture's size, the view's scale and rung, and the floor's chunks still to paint.
        */
-      record: (ms: number) => Promise<FrameRow[]>;
+      record: (ms: number) => Promise<Recording>;
       /** What the graphics card holds for the picture: bytes by what they are for, the atlas's size and pictures, and what the last frame sent. */
       holds: () => Record<string, unknown> | null;
     };
@@ -199,26 +200,6 @@ declare global {
 }
 
 /** Puts the handles on `window.works`, working the page through `p`. */
-/**
- * The page's clock while a script steps its frames (`frame`): the stepped time, and within a frame the
- * real time passing, so what paints for so many milliseconds of a frame still stops.
- */
-const stepped = { on: false, ms: 0, real: 0 };
-const realNow = performance.now.bind(performance);
-
-/** The page's clock goes by the frames a script steps from now on. */
-function stepClock(dt: number): void {
-  if (!stepped.on) {
-    Object.assign(stepped, { on: true, ms: realNow() });
-    Object.defineProperty(performance, "now", {
-      value: () => stepped.ms + Math.max(0, realNow() - stepped.real),
-      configurable: true,
-    });
-  }
-  stepped.ms += dt * 1000;
-  stepped.real = realNow();
-}
-
 export function installHandles(p: Page): void {
   /** Does a command as the wire has it, read as Leaf reads one, through `doNow`: why it was refused, or null. */
   function act(command: Record<string, unknown>): string | null {
@@ -439,7 +420,7 @@ export function installHandles(p: Page): void {
       p.draw(performance.now());
       return picture.canvas.toDataURL("image/png");
     },
-    record: recordFrames,
+    record: (ms) => recordFrames(ms, drawnNow),
     holds() {
       const card = cardHolds();
       return card && { memory: card.memory, atlas: card.atlas, sent: { ...card.sent } };
@@ -508,70 +489,8 @@ export function installHandles(p: Page): void {
   };
 }
 
-/**
- * One frame of the page's own: when it began (ms), its length (to the next frame's beginning: the wait
- * its work caused), its work by part, and as it was drawn the picture's size, the view's scale and rung,
- * and the floor's chunks still to paint.
- */
-export interface FrameRow {
-  readonly t: number;
-  readonly dt: number;
-  readonly parts: Record<string, number>;
-  readonly picture: readonly [number, number];
-  readonly z: number;
-  readonly rung: string | null;
-  readonly waiting: number | null;
-}
-
-/**
- * The page's frames for `ms` milliseconds, as the page logs them itself (`spent.frames`, `scene.ts`):
- * each frame's own work beside the wait that work caused, whatever order the browser runs a frame's
- * callbacks in. What was drawn (the picture, the scale, the floor) is read once a screen's frame and
- * given to the page's last frame begun by then.
- */
-function recordFrames(ms: number): Promise<FrameRow[]> {
-  const [was, wasFrames] = [spent.on, spent.frames];
-  const frames: { at: number; parts: Record<string, number> }[] = [];
-  Object.assign(spent, { on: true, frames });
-  const drawn: {
-    at: number;
-    picture: readonly [number, number];
-    z: number;
-    rung: string | null;
-    waiting: number | null;
-  }[] = [];
-  const end = performance.now() + ms;
-  return new Promise((done) => {
-    const sample = (t: number): void => {
-      const c = picture.canvas;
-      drawn.push({
-        at: performance.now(),
-        picture: [c.width, c.height],
-        z: S.view.z,
-        rung: rungNow(),
-        waiting: floorWaiting(),
-      });
-      if (t < end) {
-        requestAnimationFrame(sample);
-        return;
-      }
-      Object.assign(spent, { on: was, frames: wasFrames });
-      const rows = frames.slice(0, -1).map((f, k): FrameRow => {
-        const next = frames[k + 1]?.at ?? f.at;
-        const seen = drawn.findLast((d) => d.at <= next) ?? drawn[0];
-        const parts = Object.fromEntries(Object.entries(f.parts).map(([part, v]) => [part, Math.round(v * 100) / 100]));
-        return {
-          t: f.at,
-          dt: next - f.at,
-          parts,
-          picture: seen?.picture ?? [0, 0],
-          z: seen?.z ?? 0,
-          rung: seen?.rung ?? null,
-          waiting: seen?.waiting ?? null,
-        };
-      });
-      done(rows);
-    };
-    requestAnimationFrame(sample);
-  });
+/** What the page's frame was drawn with, for a recording's rows. */
+function drawnNow(): Drawn {
+  const c = picture.canvas;
+  return { picture: [c.width, c.height], z: S.view.z, rung: rungNow(), waiting: floorWaiting() };
 }
