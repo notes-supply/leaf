@@ -132,7 +132,7 @@ the factory half of `game.ts` and `messages.ts`).
   waters and the ground round its capital, in Bun, headless Chromium and headless Firefox, and
   fails where they differ. It is run by hand, not in CI. The plan's pins run in CI in a job of their
   own whenever the land's code changes.
-- **The plan.** Towns, roads, lanes, every site's outline, the two far maps and the waters are the
+- **The plan.** Towns, roads, lanes, every site's outline, the far maps and the waters are the
   plan's parts: 301 for the country's seed (`packages/country`). They are not baked into the image:
   a whole plan is about 15 processor minutes, and the image is built on the machine that runs
   production. Leaf works them out itself, one at a time on a thread of its own, and keeps them
@@ -570,7 +570,7 @@ spread over 4,000 by 4,000 tiles cost no more than 60% of one core and 8 KB a se
 folder `plans` beside the database (`PLANS_DIR`), each part named as `packages/land`'s cache names
 it: the versions, the plan's mark, the code's mark, the seed and the part. At start it looks which
 are there and works the rest out one at a time on one worker thread of its own: the waters, the
-base, the two far maps, the capital, the stretches the capital's sites, lanes and roads out touch,
+base, the far maps, the capital, the stretches the capital's sites, lanes and roads out touch,
 the other towns, then the other stretches, each nearest the capital first. The thread is started
 only when a part is missing and let go once none is; nothing of the plan is worked out on the thread
 that serves. A part is named by the land's code too, so a release that changes `packages/land/src`
@@ -734,8 +734,11 @@ numbers and get their own balance pass and brief.
 - **Where a yard stands.** A land record is the site's box and no more: Leaf says, by the record's
   id, which site it is on (kind, town, box and gate in the country's tiles, and the owner's name), and
   the page opens the country round a yard only then.
-- **Far out,** the baked far maps are drawn, with towns, roads, sites and who holds them. The
-  site chooser is this map.
+- **Far out,** every rung is drawn at its own pixels, with towns, roads, sites and who holds them:
+  the land's own tiles from a pixel a tile in, made by the page's land workers; the country
+  sketched as the far maps are between a half and an eighth; further out the country's far map at
+  16 tiles a texel (`map-country`, a part of the plan). No texel is shown larger than the rung's
+  own pixel but for a moment. The site chooser is this map.
 - **One yard runs.** The page runs one yard at a time: the one you stand on, else your own when it
   is in view. Other yards within 96 tiles are stills: fetched, kept as they were at that moment,
   drawn each frame by the code that draws a yard, and fetched again each minute. Further yards

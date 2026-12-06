@@ -69,16 +69,25 @@ export class Ahead {
   /** Sheets drawn whole at once (the view outran the one made ahead, or stepped), and made ahead in strips. */
   readonly counts = { whole: 0, ahead: 0 };
 
+  /** The version of what is drawn on the sheet shown; -1 for none. */
+  get shownVersion(): number {
+    return this.#front?.version ?? -1;
+  }
+
   /** The picture whose land is wanted now: the sheet being made, else the one shown, else the view's. */
   wants(sc: Scale): Scale {
     return this.#back?.sc ?? (this.#front !== null && holds(this.#front.sc, sc) ? this.#front.sc : this.#ahead(sc));
   }
 
-  /** A frame at a far rung: the sheets made and shown as the view `sc` needs, `version` being what is to be drawn. */
-  frame(g: Painter, sc: Scale, p: Painting, version: number, now: number): void {
+  /**
+   * A frame at a far rung: the sheets made and shown as the view `sc` needs, `version` being what is to be
+   * drawn. `now` the view's own land is all made the first time (`filled`), the sheet is drawn whole at
+   * once, to show it this frame, not a strip a frame.
+   */
+  frame(g: Painter, sc: Scale, p: Painting, version: number, now: number, filled = false): void {
     this.#moved(sc);
     const f = this.#front;
-    if (f === null || !holds(f.sc, sc)) {
+    if (f === null || !holds(f.sc, sc) || (filled && f.version !== version)) {
       // Left the sheet shown, or another rung: one drawn whole now.
       this.#drop(g, this.#back);
       this.#back = null;

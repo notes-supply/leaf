@@ -4,8 +4,8 @@
  * skips a part already there under that name. Taken from Outworks' `tools/plans.ts` at `eff89a0`.
  *
  * - `bun run bake [--seed 7] [--into <folder>] [--at-once <n>] [part ...]` bakes the parts named,
- *   or with none named the whole plan: the waters, the base, both far maps (`map-region`,
- *   `map-town`), every town (`town-<n>`) and every stretch (`stretch-<i>-<j>`, 256 of them). The
+ *   or with none named the whole plan: the waters, the base, the far maps (`map-region`,
+ *   `map-town`, `map-country`), every town (`town-<n>`) and every stretch (`stretch-<i>-<j>`, 256 of them). The
  *   folder is the repository's `.cache/plans` unless one is given.
  * - `bun tools/bake.ts tested` bakes into `.cache/plans` what `bun run pins` reads, before it runs.
  * - `bun tools/bake.ts mark` prints the plan's mark.
@@ -41,7 +41,7 @@ const MAPS = MAP_KINDS.map(mapKey);
 /** Stretches along a side of the region. */
 const STRETCHES = REGION / STRETCH;
 
-/** What `bun run pins` reads of the tests' region: its base, its waters, the metropolis's part and the first smaller town's, and the two maps. */
+/** What `bun run pins` reads of the tests' region: its base, its waters, the metropolis's part and the first smaller town's, and the far maps. */
 export const TESTED = ["base", WATERS, "town-0", "town-1", ...MAPS] as const;
 
 /** Bakes parts of a seed's plan into a folder in this process, on one region: a stretch's region has nothing but its base laid, and its stretches share one `Held`. */
@@ -62,7 +62,7 @@ function make(seed: number, dir: string, parts: readonly string[]): void {
   }
 }
 
-/** Every part of a seed's plan, once its base is baked: the base, the waters, the two maps, each town's part (the metropolis's first), and each stretch's, row by row. */
+/** Every part of a seed's plan, once its base is baked: the base, the waters, the far maps, each town's part (the metropolis's first), and each stretch's, row by row. */
 function wholeOf(seed: number, dir: string): string[] {
   const { towns } = keptRegion(STARTER, seed, { dir, code: codeMark() }, false).layout;
   const stretches: string[] = [];

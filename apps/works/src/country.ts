@@ -81,13 +81,17 @@ export async function fetchPart(net: PartsNet, part: string): Promise<Uint8Array
 export async function openCountry(net: PartsNet): Promise<CountryRegion | null> {
   const [waters, base] = await Promise.all([fetchPart(net, WATERS), fetchPart(net, "base")]);
   const sent = waters === null ? null : readWaters(waters, COUNTRY_SEED);
-  if (sent === null || base === null) {
+  if (waters === null || sent === null || base === null) {
     console.error("The country's waters or base did not come from Leaf whole; the country stays shut.");
     return null;
   }
   return new CountryRegion(
     net,
     openRegion(STARTER, COUNTRY_SEED, { base: readBase(base), waters: sent, works: false }),
+    {
+      waters,
+      base,
+    },
   );
 }
 
@@ -118,10 +122,26 @@ export class CountryRegion {
   readonly #taking: Taking[] = [];
   /** Told the box of land each part taken in changed. */
   readonly #came: ((box: TileBox) => void)[] = [];
+  /** Told each part's bytes as it is taken in; and each part's bytes taken in so far, for whoever is told later. */
+  readonly #bytes: ((part: string, bytes: Uint8Array) => void)[] = [];
+  readonly #given: { readonly part: string; readonly bytes: Uint8Array }[] = [];
+  /** The waters and the base the region was opened on, as Leaf sent them, for a land worker to open its own; none where it was opened otherwise. */
+  readonly opened: { readonly waters: Uint8Array; readonly base: Uint8Array } | null;
 
-  constructor(net: PartsNet, region: Region) {
+  constructor(
+    net: PartsNet,
+    region: Region,
+    opened: { readonly waters: Uint8Array; readonly base: Uint8Array } | null = null,
+  ) {
     this.#net = net;
     this.region = region;
+    this.opened = opened;
+  }
+
+  /** `fn` is told each part's bytes taken in so far and as each is taken in (`partIn`), for a land worker to take them in too. */
+  gave(fn: (part: string, bytes: Uint8Array) => void): void {
+    for (const g of this.#given) fn(g.part, g.bytes);
+    this.#bytes.push(fn);
   }
 
   /** `fn` is told the box of land each part changes once it is taken in, for whoever draws it again. */
@@ -193,23 +213,9 @@ export class CountryRegion {
 
   /** A part read and added to the plan a step at a time (a town's lanes laid a few a step); gives the box of land it changed. */
   *#takeIn(part: string, bytes: Uint8Array): Steps<TileBox> {
-    const plan = this.region.layout;
-    if (part.startsWith("town-")) {
-      const town = yield* townSteps(bytes);
-      yield* plan.addingTown(town);
-      const t = plan.towns[town.town];
-      const r = (t?.home ?? 0) + TOWN_MARGIN;
-      return { x0: (t?.x ?? 0) - r, y0: (t?.y ?? 0) - r, x1: (t?.x ?? 0) + r, y1: (t?.y ?? 0) + r };
-    }
-    const stretch = yield* stretchSteps(bytes);
-    plan.addStretch(stretch);
-    // Its own square, and every site of it, which may lie partly in a neighbour's.
-    const box = { ...stretchBox(stretch.i, stretch.j) };
-    for (const { parcel: p } of stretch.cuts) {
-      [box.x0, box.y0] = [Math.min(box.x0, p.x), Math.min(box.y0, p.y)];
-      [box.x1, box.y1] = [Math.max(box.x1, p.x + p.w), Math.max(box.y1, p.y + p.h)];
-    }
-    return box;
+    this.#given.push({ part, bytes });
+    for (const fn of this.#bytes) fn(part, bytes);
+    return yield* partIn(this.region.layout, part, bytes);
   }
 
   /**
@@ -234,4 +240,24 @@ export class CountryRegion {
       }
     }
   }
+}
+
+/** A part of the plan (a town's, a stretch's) read and added to it a step at a time (a town's lanes laid a few a step); gives the box of land it changed. */
+export function* partIn(plan: Region["layout"], part: string, bytes: Uint8Array): Steps<TileBox> {
+  if (part.startsWith("town-")) {
+    const town = yield* townSteps(bytes);
+    yield* plan.addingTown(town);
+    const t = plan.towns[town.town];
+    const r = (t?.home ?? 0) + TOWN_MARGIN;
+    return { x0: (t?.x ?? 0) - r, y0: (t?.y ?? 0) - r, x1: (t?.x ?? 0) + r, y1: (t?.y ?? 0) + r };
+  }
+  const stretch = yield* stretchSteps(bytes);
+  plan.addStretch(stretch);
+  // Its own square, and every site of it, which may lie partly in a neighbour's.
+  const box = { ...stretchBox(stretch.i, stretch.j) };
+  for (const { parcel: p } of stretch.cuts) {
+    [box.x0, box.y0] = [Math.min(box.x0, p.x), Math.min(box.y0, p.y)];
+    [box.x1, box.y1] = [Math.max(box.x1, p.x + p.w), Math.max(box.y1, p.y + p.h)];
+  }
+  return box;
 }

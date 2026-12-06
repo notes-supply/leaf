@@ -3,7 +3,7 @@
  * road between towns three tiles wide, a lane one or two, stamped along their lines, so a driver tells
  * them apart at a glance and where a lane meets a road the two join.
  */
-import type { Line } from "./draw.ts";
+import type { Line } from "./lines.ts";
 
 /** What way a tile is on, as its byte: none, a lane, a road. */
 export const WAY = { none: 0, lane: 1, road: 2 } as const;

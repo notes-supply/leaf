@@ -9,7 +9,8 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { mapShape, type Parcel, readMap } from "@sequoia-leaf/land";
 
 import { type CountryRegion, fetchPart, leafNet, openCountry } from "../country.ts";
-import { linesOf } from "../map/draw.ts";
+import { linesOf } from "../map/lines.ts";
+import { landWorkers } from "../map/pool.ts";
 import { standsIn } from "../map/stands.ts";
 import { TownDrawing } from "./drawing.ts";
 import { CAPITAL, type Choice } from "./routes.ts";
@@ -87,6 +88,8 @@ function townOf(country: CountryRegion, map: TownMap | null): Town {
     land: country.region.land,
     props: layout.props,
     stands: (x, y, w, h) => standsIn(country.region.land, layout, x, y, w, h),
+    country: { land: country.region.land, base: layout },
+    makers: landWorkers(country),
   });
   return { country, map, drawing, ...factsOf(country, map, sites) };
 }

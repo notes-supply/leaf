@@ -36,6 +36,7 @@ import { fingerTap } from "../src/input.ts";
 import { layout } from "../src/layout.ts";
 import type { Page } from "../src/main.ts";
 import { countryFar } from "../src/map/country.ts";
+import { landWorkersMost } from "../src/map/pool.ts";
 import { cardHolds, picture, settle } from "../src/picture.ts";
 import { buyLand } from "../src/plots.ts";
 import { lap, spent } from "../src/scene.ts";
@@ -176,7 +177,12 @@ declare global {
         rung: string | null;
         sheets: { whole: number; ahead: number } | null;
         made: boolean | null;
+        shown: boolean | null;
+        covered: boolean | null;
+        workers: { workers: number; given: number; came: number; ms: number; viewMade: boolean } | null;
       };
+      /** The most land workers the page starts, before it first goes far out: to see a phone's few on a large machine. */
+      landWorkers: (most: number) => void;
       /** Draws a frame now and gives the yard's picture as a PNG's data address: the graphics card keeps a frame only until the page has shown it. */
       shot: () => string;
       /** What the graphics card holds for the picture: bytes by what they are for, the atlas's size and pictures, and what the last frame sent. */
@@ -430,6 +436,9 @@ export function installHandles(p: Page): void {
       const card = cardHolds();
       return card && { memory: card.memory, atlas: card.atlas, sent: { ...card.sent } };
     },
+    landWorkers(most) {
+      landWorkersMost.now = most;
+    },
     view: () => ({
       z: S.view.z,
       x: eyeX(),
@@ -439,6 +448,9 @@ export function installHandles(p: Page): void {
       rung: rungNow(),
       sheets: countryFar.now === null ? null : { ...countryFar.now.sheets },
       made: countryFar.now?.made ?? null,
+      shown: countryFar.now?.shown ?? null,
+      covered: countryFar.now?.covered ?? null,
+      workers: countryFar.now?.workers ?? null,
     }),
     state() {
       const w = S.world;

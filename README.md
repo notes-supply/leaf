@@ -1642,8 +1642,8 @@ each into `/app/public/<app>`, in a stage of its own, and the image sets
 
 ### The country's plan
 
-While `COUNTRY_OPEN` is `true`, Leaf keeps the 301 parts of the country's plan
-(`packages/country`: the waters, the base, two far maps, 41 towns and 256
+While `COUNTRY_OPEN` is `true`, Leaf keeps the 302 parts of the country's plan
+(`packages/country`: the waters, the base, three far maps, 41 towns and 256
 stretches of seed 14) as files in `PLANS_DIR`, `/data/plans` in the image
 (`apps/api/src/country`). At start it looks which are there and works the rest
 out one at a time on a worker thread of its own, started only when a part is
@@ -1656,7 +1656,9 @@ again.
 
 `GET /plan/<mark>/<seed>/<part>` (no sign-in) answers a kept part's bytes,
 `application/octet-stream`, `Cache-Control: public, max-age=31536000,
-immutable`, not compressed (no file of Leaf's is). A part not kept yet is put
+immutable`, gzipped for a browser that takes gzip (`Vary: Accept-Encoding`;
+each part zipped once, off the serving thread, and kept so: the country's far
+map is 16.8 MB as it is and 0.9 MB so). A part not kept yet is put
 at the front of the line and answered `202` with `Retry-After` (1 to 30
 seconds) and `{"code": "plan_part_coming"}`, kept by nobody; the Works' page
 asks again then (`apps/works/src/country.ts`). Another mark, seed or part is

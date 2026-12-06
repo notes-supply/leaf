@@ -34,7 +34,7 @@ const canvas = (): unknown =>
 Object.defineProperty(globalThis, "document", { value: { createElement: canvas }, configurable: true });
 const { heldBy } = await import("../home/sites.ts");
 const { CapitalNames, siteLook } = await import("./country.ts");
-const { LandTiles } = await import("./tiles.ts");
+const { LandTiles, Needed } = await import("./tiles.ts");
 const { TownDrawing } = await import("../home/drawing.ts");
 const { MapDrawing } = await import("./draw.ts");
 const { drivingPx } = await import("../zoom.ts");
@@ -82,7 +82,7 @@ describe("the land's blocks", () => {
     };
     const tiles = new LandTiles(land, []);
     const box = { x0: 0, y0: 0, x1: 95, y1: 95 };
-    while (tiles.making(4, box)) tiles.work(4, box, 1000, () => performance.now());
+    while (tiles.making(4, box)) tiles.work(new Needed(box, [{ s: 4, box }]), 1000, () => performance.now());
     expect(tiles.blocks(4, box).length).toBe(9);
     lanes.laid = true;
     tiles.changed({ x0: 0, y0: 38, x1: 95, y1: 42 });
@@ -152,7 +152,7 @@ describe("the land a view needs", () => {
     const box = { x0: 32_000, y0: 32_000, x1: 32_000 + (5120 + 768) / s, y1: 32_000 + (2880 + 768) / s };
     let rounds = 0;
     while (tiles.making(s, box) && rounds < 400) {
-      tiles.work(s, box, 50, () => performance.now());
+      tiles.work(new Needed(box, [{ s, box }]), 50, () => performance.now());
       rounds++;
     }
     expect(tiles.making(s, box)).toBe(false);

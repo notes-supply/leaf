@@ -130,6 +130,45 @@ describe("the country's plan", () => {
     await app.dispose();
   });
 
+  it("sends a kept part gzipped to a browser that takes gzip, the same bytes once undone, and says it differs by what a browser takes", async () => {
+    const dir = plansDir();
+    const leaf = leafWith(dir, true, standIn().planner);
+    await whole(leaf);
+    const app = leaf.app();
+    const answer = await app.request(partPath("town-3"), { headers: { "accept-encoding": "gzip, deflate, br" } });
+    expect([answer.status, answer.headers.get("content-encoding"), answer.headers.get("vary")]).toEqual([
+      200,
+      "gzip",
+      "accept-encoding",
+    ]);
+    expect(Bun.gunzipSync(new Uint8Array(await answer.arrayBuffer()))).toEqual(bytesOf("town-3"));
+    await app.dispose();
+  });
+
+  it("reads what a browser takes by its weights: gzip only where gzip, or anything (`*`), is taken at a weight above none; every answer says it differs by it", async () => {
+    const dir = plansDir();
+    const leaf = leafWith(dir, true, standIn().planner);
+    await whole(leaf);
+    const app = leaf.app();
+    const sent: [string, string | null][] = [];
+    for (const takes of ["gzip;q=0", "identity", "*;q=0", "gzip, *;q=0", "br;q=1, gzip;q=0.5", "br, *", "gzip"]) {
+      // oxlint-disable-next-line no-await-in-loop -- one answer at a time is plenty for seven
+      const answer = await app.request(partPath("town-3"), { headers: { "accept-encoding": takes } });
+      expect(answer.headers.get("vary")).toBe("accept-encoding");
+      sent.push([takes, answer.headers.get("content-encoding")]);
+    }
+    expect(sent).toEqual([
+      ["gzip;q=0", null],
+      ["identity", null],
+      ["*;q=0", null],
+      ["gzip, *;q=0", "gzip"],
+      ["br;q=1, gzip;q=0.5", "gzip"],
+      ["br, *", "gzip"],
+      ["gzip", "gzip"],
+    ]);
+    await app.dispose();
+  });
+
   it("puts a part asked for before it is kept at the front of the line, and tells the page when to ask again", async () => {
     const dir = plansDir();
     const stand = standIn(new Set(["waters"]));
