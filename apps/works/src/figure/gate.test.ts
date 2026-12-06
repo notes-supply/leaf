@@ -50,8 +50,22 @@ function fenceCrossings(y: Yard): { a: Place; b: Place }[] {
   return out;
 }
 
+/** Walks `me` to `to`, giving back where it crossed the fence and the highest it hopped there. */
+function walkOver(me: Out, to: Place): { at: Place | null; lift: number } {
+  expect(me.tap(to)).toBe(true);
+  const seen: { at: Place | null; lift: number } = { at: null, lift: 0 };
+  for (let k = 0; k < 60 * 60 && me.abroad.figure.going; k++) {
+    const was = me.solids.inside(me.place);
+    me.step(1 / 60);
+    if (was && !me.solids.inside(me.place)) seen.at = { ...me.place };
+    if (seen.at !== null) seen.lift = Math.max(seen.lift, me.abroad.figure.lift);
+  }
+  expect(Math.hypot(me.place.x - to.x, me.place.y - to.y)).toBeLessThan(4);
+  return seen;
+}
+
 describe("a yard on its site, walked", () => {
-  test("you go out and come in by the gate and nowhere else; the trap's gate is shut", () => {
+  test("a person crosses the fence anywhere; to the trap the fence and the gate are shut", () => {
     const y = yard();
     const s = siteSolids(() => y, OPEN);
     const gate = gateOf(y.land, owned(y));
@@ -61,12 +75,13 @@ describe("a yard on its site, walked", () => {
     const crossings = fenceCrossings(y);
     expect(crossings.length).toBeGreaterThan(80);
     for (const { a, b } of crossings) {
-      expect(blocked(s.you, a.x, a.y, b.x, b.y)).not.toBeNull();
-      expect(blocked(s.you, b.x, b.y, a.x, a.y)).not.toBeNull();
+      // Nothing but what stands there anyway (water, a piece) stops a person; the fence never does.
+      expect(blocked(s.you, a.x, a.y, b.x, b.y)).not.toBe(FENCE);
+      expect(blocked(s.trap, b.x, b.y, a.x, a.y)).not.toBeNull();
     }
-    // Most of the fence stands on plain ground: there it is the fence that stops you, nothing else.
-    const byFence = crossings.filter(({ a, b }) => blocked(s.you, a.x, a.y, b.x, b.y) === FENCE);
-    expect(byFence.length / crossings.length).toBeGreaterThan(0.8);
+    // Most of the fence stands on plain ground: there a person walks straight across.
+    const open = crossings.filter(({ a, b }) => blocked(s.you, a.x, a.y, b.x, b.y) === null);
+    expect(open.length / crossings.length).toBeGreaterThan(0.8);
   });
 
   test("a tap reaches past the gate where it stands in a corner of the fence, as on a site's natural plots", () => {
@@ -90,27 +105,24 @@ describe("a yard on its site, walked", () => {
     expect(Math.hypot(c.x - to.x, c.y - to.y)).toBeLessThan(2);
   });
 
-  test("walking to a place outside the fence, far from the gate, goes out by the gate", () => {
+  test("a walk across the fence goes by the gate where that is not far out of the way; else straight over it, with a hop", () => {
     const y = yard();
-    const s = siteSolids(() => y, OPEN);
     const gate = gateOf(y.land, owned(y));
     const door = doorOf(y);
-    // North of the yard, the far side from the gate.
-    const to = { x: door.x + 40, y: 40 * 16 + 8 };
-    expect(s.inside(door) && !s.inside(to)).toBe(true);
-    const still = { step: () => {}, pullUp: () => {}, bump: () => {}, aside: () => {} };
-    const c = new Character(door.x, door.y, () => {}, still);
-    expect(c.goTo(s.you, to.x, to.y, squaresOf(y.land.w, y.land.h))).toBe(true);
-    let out: Place | null = null;
-    for (let k = 0; k < 60 * 60 && c.going; k++) {
-      const was = { x: c.x, y: c.y };
-      c.step(1 / 60, s.you);
-      if (s.inside(was) && !s.inside(c)) out = was;
-    }
-    expect(Math.hypot(c.x - to.x, c.y - to.y)).toBeLessThan(4);
-    expect(out).not.toBeNull();
-    expect(Math.abs((out?.x ?? 0) - gate.x)).toBeLessThan(8);
-    expect(Math.abs((out?.y ?? 0) - gate.y)).toBeLessThan(8);
+    // Just outside, a little to the side of the gate: by the gate, and no hop.
+    const near = walkOver(new Out(testCountry(), OPEN, () => y, door), { x: gate.x + 40, y: gate.y + 40 });
+    expect(Math.abs((near.at?.x ?? 0) - gate.x)).toBeLessThan(9);
+    expect(near.lift).toBe(0);
+    // North of the yard, the far side from the gate: straight over the fence, with a hop.
+    const me = new Out(testCountry(), OPEN, () => y, door);
+    const far = walkOver(me, { x: door.x + 40, y: 40 * 16 + 8 });
+    expect((far.at?.y ?? 0) < gate.y - 64).toBe(true);
+    expect(far.lift).toBeGreaterThan(2);
+    // And back to the door: in over the fence again, and there.
+    expect(me.tap(door)).toBe(true);
+    for (let k = 0; k < 60 * 60 && me.abroad.figure.going; k++) me.step(1 / 60);
+    expect(Math.hypot(me.place.x - door.x, me.place.y - door.y)).toBeLessThan(4);
+    expect(me.solids.inside(me.place)).toBe(true);
   });
 
   test("the yard's land it does not own is wild land, walked; off its plots, the country's solid holds", () => {

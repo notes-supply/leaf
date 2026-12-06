@@ -251,26 +251,30 @@ plan (`openCountry`). Any other yard opens alone. Open:
   drifts: across the line two greens differ no more often than side by side (`art/sited.test.ts`:
   2.7% across, 4.8% within; 58.9% across at the page's own pixels). A box's key is the country's and
   the yard's; the floor reads the yard's plots and the country's `revision` as one (`Hands.whose`).
-- **The camera** travels over the site's box and 40 tiles of the country round it (`frame`); zoomed
-  out, a near step whose view the floor's window cannot hold is skipped, on to the plan's steps, which
-  show the yard's own land (`countryStep`, `zoom.ts`).
+- **The camera** has no edge: it follows you as you move and may be dragged anywhere over the
+  country (`countryFrame`: the yard's box bounds nothing). Zoomed out, the near view ends at the
+  furthest step whose view the floor's window can hold (`furthestNear`); past it come the far steps,
+  which show the yard's own plan until the country's far map takes their place (`countryStep`,
+  `zoom.ts`).
 - **What stands** in the country round the view (trees, a town's things, boulders), but on the
   yard's own plots, is drawn in one depth order with the yard's pieces, and its lights with the yard's
   lamps (`standsRound` from `trees.ts`, `lightsRound` from `lamps.ts`). Each frame, near or far, asks
   the region for the land the view shows (`step`, from `main.ts`'s pacing).
-- **You** (`figure/out.ts`, on your own yard on its site; not in a visit): you walk out of your gate.
+- **You** (`figure/out.ts`, on your own yard on its site; not in a visit) are a person in the country.
   Your figure is the country's (`figure/abroad.ts`), handed to `you.ts` (`goesOut`), and what is solid
-  is the site's (`figure/gate.ts`): the yard's own rule inside the fence, as a yard alone has it; the
+  is the site's (`figure/gate.ts`): the yard's own rule on the land it owns, as a yard alone has it; the
   site's land the yard does not own is wild land, walked but for water and redwoods; off the site's
-  plots, the country's. The fence stands along every edge between the yard's land and the rest, wholly
-  outside it, so you leave and come in by the yard's gate (where the path south from the depot's door
-  meets the fence, as a yard alone has it) and nowhere else; the tile just outside the gate is its
-  porch, open. The site's own gate (Leaf's, where the site meets a lane) is another thing: on a site
-  whose stamp stands away from it, you cross the wild land between them. The pony trap is called (V,
-  or the wheel's button) anywhere outside the fence: the whole of the yard's inside is solid to it, so
-  it is refused there, never drawn up there, and never driven in, the gate shut to it; a tap inside the
-  fence while you drive stops you just outside the gate. The
-  view leads a moving trap, and the camera may travel round you wherever you go (`around`).
+  plots, the country's. A press with nothing in hand on any ground you can stand on walks you there
+  (`press.ts`): inside the yard, on your site's land for sale, out in the country; far, the way goes by
+  lanes and roads. A press on a piece or a redwood opens its card; land for sale is asked about at its
+  sign, or from the sheet's Land list with its Show me (`ui/land-list.ts`), never by pressing the ground.
+  A held press or a drag moves the camera. A fence does not hold you: you cross it anywhere with the
+  figure's hop, and a walk across it goes by the gate (where the path south from the depot's door
+  meets it) when that is not far out of the way. The site's own gate (Leaf's, where the site meets a
+  lane) is another thing. The pony trap is called (V, or the trap's button) anywhere outside the
+  fence: the fence and the whole of the yard's inside are solid to it, so it is refused there, never
+  drawn up there, and never driven in; a tap inside the fence while you drive stops you just outside
+  the gate. The view leads a moving trap.
 - **The room.** Wherever you are, the page is in the country's room, and everybody it says you hear
   is drawn, passing the yard or beyond it. Leaf holds one presence connection a player, so the page
   then leaves the yard's own room (`leaveRoom`, `yard.ts`): visitors to the yard still see it run and

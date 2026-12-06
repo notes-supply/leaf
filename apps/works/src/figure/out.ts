@@ -38,8 +38,13 @@ import { Crowd, type View } from "./crowd.ts";
 import { floorOf } from "./dust.ts";
 import { INSIDE, type SiteSolids, siteSolids } from "./gate.ts";
 import { writePlate } from "./plate.ts";
+import { COUNTRY_MOST } from "./route.ts";
 import { doorOf, goesOut, type Put } from "./you.ts";
 
+/** How far apart two places are, in pixels. */
+const far = (p: Place, q: Place): number => Math.hypot(p.x - q.x, p.y - q.y);
+/** A walk across the fence goes by the gate where that is at most so many times as far as straight, and so many pixels more; else straight over the fence. */
+const BY_GATE = { most: 1.3, spare: 64 } as const;
 /** How near your own gate Home walks you, in tiles; further, it calls the trap and drives you. */
 export const HOME_WALK = 48;
 /** Where the page keeps that you were last out of your gate, on this device. */
@@ -146,8 +151,31 @@ export class Out {
 
   /** A tap at a place: gone to on foot; driven to in the trap, but a place inside the fence is driven to only as far as just outside the gate. */
   tap(to: Place): boolean {
-    const driving = this.abroad.phase === "riding";
-    return this.abroad.tap(driving && this.solids.inside(to) ? this.solids.outside() : to);
+    const p = this.abroad.phase;
+    if (p === "riding") return this.abroad.tap(this.solids.inside(to) ? this.solids.outside() : to);
+    const by = p === "foot" || p === "going" ? this.#byGate(to) : null;
+    return by === null ? this.abroad.tap(to) : this.abroad.figure.goAlong(this.solids.you, by, COUNTRY_MOST);
+  }
+
+  /**
+   * The stops of a walk across the fence by the gate, where that is not far out of the way
+   * (`BY_GATE`); null for a walk that does not cross it, or one that goes straight over it with a hop.
+   */
+  #byGate(to: Place): Place[] | null {
+    const from = this.abroad.place;
+    const fromIn = this.solids.inside(from);
+    if (fromIn === this.solids.inside(to)) return null;
+    const porch = this.solids.outside();
+    const sill = { x: porch.x, y: porch.y - 24 };
+    const [a, b] = fromIn ? [sill, porch] : [porch, sill];
+    const via = far(from, a) + far(a, b) + far(b, to);
+    return via <= far(from, to) * BY_GATE.most + BY_GATE.spare ? [a, b, to] : null;
+  }
+
+  /** Whether a place is in the gate: on its porch or the tile just inside it, where a person goes through without a hop. */
+  #inGate(p: Place): boolean {
+    const porch = this.solids.outside();
+    return Math.abs(p.x - porch.x) <= 8 && p.y >= porch.y - 32 && p.y < porch.y;
   }
 
   /** Calls the trap, or gets down from it: refused on foot inside the fence (`"inside"`). Gives back whether anything happens. */
@@ -162,13 +190,16 @@ export class Out {
   step(dt: number): void {
     this.abroad.step(dt);
     const inside = this.solids.inside(this.abroad.place);
-    if (inside !== this.#inside) this.#crossed(!inside);
+    if (inside !== this.#inside) {
+      this.#crossed(!inside);
+      // Over the fence anywhere but the gate, on foot, with the figure's hop.
+      if (this.abroad.phase === "foot" && !this.#inGate(this.abroad.place)) this.abroad.figure.hop();
+    }
     this.#inside = inside;
     if (this.#homeward && this.abroad.phase === "riding") {
       this.#homeward = false;
       this.abroad.tap(this.solids.outside());
     }
-    countryside()?.around(this.abroad.place);
     outHooks.stepped();
     this.crowd.step(dt, this.abroad.place);
     if (this.crowd.room) this.abroad.tell(this.crowd.room, dt);

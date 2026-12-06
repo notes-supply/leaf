@@ -329,6 +329,28 @@
       body.abroad #track .full > :nth-child(n + 3) {
         display: none;
       }
+      /* The yard's sheet's Land list (`ui/land-list.ts`): a plot a row, its name and under it its price, and Show me. */
+      .land-list {
+        display: flex;
+        flex-direction: column;
+        gap: var(--u);
+      }
+      .land-list .land {
+        display: flex;
+        align-items: center;
+        gap: calc(var(--u) * 3);
+      }
+      .land-list .what {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .land-list .what > * {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
       #abroad {
         position: fixed;
         z-index: 6;

@@ -1,14 +1,18 @@
+import { NONE } from "@sequoia-leaf/factory";
 /**
  * Handles for a script driving you out of your gate on the tour page (`window.worksOut`), on a yard
  * on its site (`src/figure/out.ts`): where you are and how you go, the people the country's room says
  * you hear, walking or driving to a place as a tap does, calling the trap as its key does, and the
  * yard's tiles as the page's places and the country's.
  */
+import { shown } from "@sequoia-leaf/kit/card.ts";
 import { member } from "@sequoia-leaf/kit/live.ts";
 
 import { callTrap, out, outHooks } from "../src/figure/out.ts";
 import { walkTo } from "../src/figure/you.ts";
+import { layout } from "../src/layout.ts";
 import { fromCountry, toCountry } from "../src/origin.ts";
+import { S, toPage } from "../src/state.ts";
 
 /** Where you are and how you go; null on a yard alone. */
 function where(): Record<string, unknown> | null {
@@ -65,6 +69,52 @@ export const outHandles = {
         done(rows);
       };
     }),
+  /**
+   * Places to press, in the yard's pixels: a spot of land for sale beside the yard (clear to stand on,
+   * a few tiles from its sign), that plot's sign (on its board), and the lane at your site's gate.
+   */
+  spots: () => {
+    const o = out();
+    const w = S.world;
+    const sign = layout(w).signs[0];
+    if (o === null || sign === undefined) return null;
+    const { land } = w;
+    const plot = sign.plot.plot;
+    let spot: { x: number; y: number } | null = null;
+    for (let r = 3; r < 12 && spot === null; r++)
+      for (const [dx, dy] of [
+        [0, r],
+        [r, 0],
+        [-r, 0],
+        [0, -r],
+      ] as const) {
+        const [tx, ty] = [Math.floor(sign.x / 16) + dx, Math.floor(sign.y / 16) + dy];
+        const p = { x: tx * 16 + 8, y: ty * 16 + 8 };
+        if (land.plot[ty * land.w + tx] === plot && o.solids.you.at(p.x, p.y) === null && spot === null) spot = p;
+      }
+    const mine = o.claims().find((c) => c.owner === o.who);
+    // A tile of the yard's own near its depot with nothing on it, and the one east of it free too: to walk to, and build a belt on.
+    let free: { x: number; y: number } | null = null;
+    const [dx, dy] = land.depot;
+    const clear = (tx: number, ty: number): boolean => {
+      const i = ty * land.w + tx;
+      return (
+        (w.kind[i] ?? NONE) === NONE &&
+        land.water[i] !== 1 &&
+        o.solids.inside({ x: tx * 16 + 8, y: ty * 16 + 8 }) &&
+        o.solids.you.at(tx * 16 + 8, ty * 16 + 8) === null
+      );
+    };
+    for (let r = 2; r < 30 && free === null; r++)
+      for (let ty = dy - r; ty <= dy + r && free === null; ty++)
+        for (let tx = dx - r; tx <= dx + r && free === null; tx++)
+          if (clear(tx, ty) && clear(tx + 1, ty)) free = { x: tx * 16 + 8, y: ty * 16 + 8 };
+    return { forSale: spot, sign: { x: sign.x - 10, y: sign.y - 16 }, lane: mine?.gate ?? null, free };
+  },
+  /** A place of the yard (its pixels) on the screen, in CSS pixels from the window's corner. */
+  screen: (x: number, y: number) => toPage(x, y),
+  /** The card shown, if any: what it is about. */
+  card: () => shown() ?? null,
   /** You are put at a place of the page (its pixels), on foot. */
   put: (x: number, y: number): void => out()?.put({ x, y }),
   /** A place of the country (its pixels) as the page's. */

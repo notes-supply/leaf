@@ -59,6 +59,8 @@ import { leave, placeYou, walkTo, you } from "./you.ts";
 const inert: () => unknown = new Proxy(() => inert, { get: () => inert, set: () => true });
 Object.defineProperty(globalThis, "document", { value: { createElement: () => inert }, configurable: true });
 const { following, holdView, inset, pan, setCamera, setZoom, zoom } = await import("../camera.ts");
+const { countryFrame } = await import("../countryside.ts");
+const { runAt } = await import("../origin.ts");
 const { fingerTap, initInput, letGo, stepInput } = await import("../input.ts");
 
 useFakeLeaf();
@@ -733,6 +735,28 @@ describe("a zoom while the view goes with you", () => {
     const under = { x: S.cam.x + 10 * (S.view.dpr / S.view.z), y: S.cam.y + 10 * (S.view.dpr / S.view.z) };
     expect(zoom(-1, 10, 10)).toBe(true);
     expect(Math.abs(S.cam.x + 10 * (S.view.dpr / S.view.z) - under.x)).toBeLessThan(1);
+    setZoom(0);
+  });
+});
+
+describe("the camera round a yard on its site", () => {
+  test("has no edge: dragged far past the site's box, over the country, it goes, and comes back", async () => {
+    await opened(everywhere());
+    canvasPage();
+    runAt({ x: 32048 * 16, y: 32480 * 16 });
+    setCamera({ width: 320, height: 200, style: { transform: "" } }, countryFrame(), true);
+    setZoom(0);
+    zoom(0, 0, 0);
+    const was = { ...S.cam };
+    // Twenty screens west and down: far past the site's box and the forty tiles a yard alone's camera may look out.
+    pan(320 * 20, 200 * 20);
+    const k = S.view.dpr / S.view.z;
+    expect(was.x - S.cam.x).toBeCloseTo(320 * 20 * k, 0);
+    expect(was.y - S.cam.y).toBeCloseTo(200 * 20 * k, 0);
+    expect(S.cam.x + S.view.w).toBeLessThan(-640);
+    pan(-320 * 20, -200 * 20);
+    expect([Math.round(S.cam.x), Math.round(S.cam.y)]).toEqual([Math.round(was.x), Math.round(was.y)]);
+    runAt({ x: 0, y: 0 });
     setZoom(0);
   });
 });

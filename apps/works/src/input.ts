@@ -14,7 +14,7 @@
  * that does not move it brings the interface back, and only the keys that look about are taken.
  */
 
-import { at, BELT, NONE, redwoodAt } from "@sequoia-leaf/factory";
+import { at, BELT } from "@sequoia-leaf/factory";
 import { point, shown, surface } from "@sequoia-leaf/kit/card.ts";
 import { placeOf } from "@sequoia-leaf/kit/keyboard.ts";
 import { forControl, heldAgain, typing } from "@sequoia-leaf/kit/keys.ts";
@@ -26,11 +26,12 @@ import { bareHooks, isBare, toggleBare, unbare } from "./bare.ts";
 import { holdView, pan, track, zoom } from "./camera.ts";
 import { callerAt } from "./events.ts";
 import { stepOthers } from "./figure/others.ts";
-import { callTrap, outside as outOfGate } from "./figure/out.ts";
+import { callTrap, out, outside as outOfGate } from "./figure/out.ts";
 import { halt, steerYou, stepYou, walkTo, you } from "./figure/you.ts";
 import { aimOf } from "./hand.ts";
 import { WORKS_KEYS, type WorksAction } from "./keymap.ts";
 import { isWhole } from "./plans.ts";
+import { askedAt } from "./press.ts";
 import { S, tileAt, toYard } from "./state.ts";
 import {
   aimAt,
@@ -192,15 +193,6 @@ function hoverOn(t: { x: number; y: number }): void {
   }
 }
 
-/** Whether a tap on a tile asks about what is there: a piece, a redwood, or land for sale. Anything else is ground, which is walked to. */
-function asksAbout(tx: number, ty: number): boolean {
-  const w = S.world;
-  const i = at(w, tx, ty);
-  if (i < 0) return false;
-  const plot = w.land.plots[w.land.plot[i] ?? NONE];
-  return (w.kind[i] ?? NONE) !== NONE || redwoodAt(w, i) || (plot !== undefined && !w.plots.includes(plot.plot));
-}
-
 /**
  * A tap or click on a tile with nothing in hand: ask about what is there, or with a figure of the
  * member's own, walk to a point of the ground. What the view was brought to with no card is no longer marked.
@@ -215,17 +207,20 @@ function ask(tx: number, ty: number, pageX: number, pageY: number): void {
     inputHooks.caller(who.order);
     return;
   }
-  if (you() && !asksAbout(tx, ty)) {
+  // What is there is asked about (`press.ts`); ground is walked to, on a yard on its site anywhere you can stand.
+  const asked = askedAt(S.world, tx, ty, p, out() !== null);
+  if (you() && asked === null) {
     closeCard();
     // A walk asked for takes hold of the view again, as the keys do: a phone has no Space.
     if (walkTo(p.x, p.y)) holdView(false);
     return;
   }
-  if (at(S.world, tx, ty) < 0) {
+  const t = asked ?? { x: tx, y: ty };
+  if (at(S.world, t.x, t.y) < 0) {
     closeCard();
     return;
   }
-  openCard(tx, ty);
+  openCard(t.x, t.y);
 }
 
 /** A finger's tap with a tool in hand: aim first, build on the second tap of the same tile. Paint goes on at the first. */

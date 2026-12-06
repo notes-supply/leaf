@@ -27,7 +27,7 @@ import { SqlClient, SqlSchema } from "effect/sql";
 
 import { LandRecords } from "../src/play/lands.ts";
 import { keepStaged } from "./stage-kept.ts";
-import { lastPlaced, placeOnSite, type Sited, type Which } from "./stage-site.ts";
+import { lastPlaced, openPastTheStamp, placeOnSite, type Sited, type Which } from "./stage-site.ts";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const whole = (v: unknown, most: number): number | null =>
@@ -134,7 +134,8 @@ export interface Other {
  * Stages each step in order in Tester's yard, as one change, and writes where it stands as a batch
  * would. `{ others: [coins, ...] }` puts the yards of `others` on the Works' board instead of any
  * there before: the nth has earned that many Coins, a little before the one after it. `{ place: true }`
- * places the yard on a land of its own (`placed`), as a site's will be once the country opens; with
+ * places the yard on a land of its own (`placed`), as a site's will be once the country opens;
+ * `{ open: true }` puts its natural plots past the stamp up for sale (`openPastTheStamp`); with
  * the country open (`plans`, the plan's parts), `{ place: { site: n } }` or `{ place: { near: n } }`
  * places it on a real home site of the capital (`stage-site.ts`; `{ place: { beside: n } }` on the one
  * nearest site n, a neighbour's), and answers which and its box.
@@ -162,6 +163,11 @@ export const stageWorks = (
     let sited: Sited | null = null;
     for (const op of ops) {
       if (!isRecord(op)) continue;
+      // The land past the stamp for sale, on a yard already in its home (one taken by Leaf's own call).
+      if (op.open === true && yard) {
+        openPastTheStamp(yard);
+        continue;
+      }
       if (op.place === true && yard) {
         yard = yield* placed(yard, now);
         continue;
