@@ -93,7 +93,9 @@ type Staged =
   | { text: string }
   | { away: number }
   | { fill: number }
-  | { feed: true | { but: Record<string, number> } };
+  | { feed: true | { but: Record<string, number> } }
+  /** The yard placed on a land of its own: the rules' placed check's (`stage-works.ts`). */
+  | { place: true };
 /** A tool as a script names it: a kind of piece by its name, the spade, Select, the brush, or nothing. */
 type Named = string | null;
 
@@ -394,6 +396,7 @@ export function installHandles(p: Page): void {
         hand: goalId(w.hand),
         done: w.done.map(goalId),
         tier: w.open.tier,
+        land: { id: w.land.id ?? null, w: w.land.w, h: w.land.h, depot: w.land.depot, plots: w.land.plots.length },
         built: layout(w).built,
         painted: w.kind.reduce((n, k, i) => n + (k !== NONE && (w.tint[i] ?? 0) > 0 ? 1 : 0), 0),
         nudge: S.nudge?.id ?? p.nudged(),

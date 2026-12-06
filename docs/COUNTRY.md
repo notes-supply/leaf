@@ -317,7 +317,9 @@ only as the land of unplaced yards, of item tiers, and of tests. As built: a lan
 land record (`landrecord.ts`: one canonical text, named by its SHA-256); a kept yard is asked which
 records it names (`landsNamed`, the game interface's `needs`), then read with them by id
 (`decode(text, lands)`, Leaf's `record` reading each text once), and one that names a record it is
-not given does not read. The unlock cards ask for the yard's land too.
+not given does not read. The unlock cards ask for the yard's land too. Leaf keeps the records in
+`works_lands` and gives a state the ones it names; a page fetches each from `GET /land/<id>` before
+it reads a yard naming it (section 8).
 
 **7.5 Wide coordinates.** A site's box may pass 255 tiles a side. Tile coordinates are 16 bits on
 the wire, in a blueprint as the yard holds it, and in a kept plan of the whole yard where one of its
@@ -361,6 +363,16 @@ world_claims  site INTEGER PRIMARY KEY the site's id in the plan
               taken_at INTEGER NOT NULL
               UNIQUE (player_id) WHERE kind = 'home'
 ```
+
+**Land records** (built). `works_lands` is migration 54. The play service asks a stored state which
+records it names (`Played.needs`), reads them (`LandRecords`) and gives them to the game with the
+text; a catch-up worker is given them with the job. A record never changes, so one read is held in
+memory: the 64 asked for last, as text (20 KB for 250 by 220 tiles) and as each game read it (0.7 MB
+for 250 by 220, 2.5 MB for 500 by 450; a site's, smaller); a yard held holds its land besides. A
+state naming a record Leaf does not have does not read, and Leaf logs which record, leaves it as it
+is and keeps it due. `GET /land/<id>`, with no sign-in, answers the record's text (JSON, cached for
+good, `immutable`, a year) or `404`. The route is there while the country is shut; the table is
+empty then, so every id is `404`.
 
 **Taking a site.** Taking a home is a call of its own; taking an outpost is a Works command that
 costs Coins. Either way the play service does it in the yard's one transaction: the claim row, the
@@ -534,7 +546,7 @@ A preview Leaf on the tailnet runs with the switch on and a copy of production's
 | A2  | The country room in Live, the kit's client for it, the load tool       |         |
 | B1  | The two checks of section 9 as tools                                   |         |
 | B2  | Rules 7.1 to 7.3: plots as tile sets, smog by area, the board's table  | B1      |
-| B3  | Rules 7.4 to 7.6 and `works_lands`: a yard on its own land, version 19 | B2      |
+| B3  | Rules 7.4 to 7.6 and `works_lands`: a yard on its own land, version 20 | B2      |
 | C1  | `packages/country`: `siteLand` for homes, the sheet of sites           | A1, B2  |
 | C2  | Placing a yard (7.7), claims, taking a home, the switch                | B3, C1  |
 | D1a | The page: the floor as a window over a ground source, the origin       |         |

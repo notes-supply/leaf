@@ -535,9 +535,12 @@ export const isLandId = (v: unknown): v is string => typeof v === "string" && /^
 
 /**
  * The land records a kept yard names, by id, which it is read with (`decode`): a yard on a land of
- * its own (`SITED`) names its one; a yard on the guild land, and text that is no yard, none.
+ * its own (`SITED`) names its one; a yard on the guild land, and text that is no yard, none. Leaf
+ * asks it of every yard it reads, so a text with no land kept as an id (`"land":"`, which a string
+ * the yard keeps cannot hold unescaped) is not read at all.
  */
 export function landsNamed(text: string): string[] {
+  if (!text.includes('"land":"')) return [];
   const raw = parsed(text);
   return isRec(raw) && isLandId(raw.land) ? [raw.land] : [];
 }

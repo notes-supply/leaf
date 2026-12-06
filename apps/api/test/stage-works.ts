@@ -1,15 +1,31 @@
 /**
  * Staging a moment in Tester's yard, for the screenshot tours: what play does not reach by itself
- * (a yard part-way through the tiers, or a new one; a time away; a standing order filled). Only the
- * play server on this machine (`play.ts`) serves it, at `POST /test/play/works`; the guild's own
- * Leaf has no such route.
+ * (a yard part-way through the tiers, or a new one; a time away; a standing order filled; the yard
+ * placed on a land of its own). Only the play server on this machine (`play.ts`) serves it, at
+ * `POST /test/play/works`; the guild's own Leaf has no such route.
  */
 import type { PlayerId } from "@sequoia-leaf/core";
-import { ALL_ITEMS, clockOf, deliver, FACTORY, GOALS, here, itemName, stepTo, type Yard } from "@sequoia-leaf/factory";
+import {
+  ALL_ITEMS,
+  clockOf,
+  deliver,
+  FACTORY,
+  GOALS,
+  here,
+  itemName,
+  type Land,
+  landFromRecord,
+  landsNamed,
+  placeOn,
+  stepTo,
+  type Yard,
+} from "@sequoia-leaf/factory";
+import { placedLand } from "@sequoia-leaf/factory/review/placed.ts";
 import { fillHand, isStage, staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { Effect, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
+import { LandRecords } from "../src/play/lands.ts";
 import { keepStaged } from "./stage-kept.ts";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -81,6 +97,32 @@ function step(y: Yard | null, op: Record<string, unknown>, now: number): Yard | 
   return y;
 }
 
+/** A kept yard read on the land it names, from the records Leaf keeps (`LandRecords`); null if it does not read. */
+const readKept = (text: string) =>
+  Effect.gen(function* () {
+    const named = yield* (yield* LandRecords).named(landsNamed(text));
+    const lands = new Map<string, Land>();
+    for (const [id, body] of "records" in named ? named.records : []) {
+      const land = landFromRecord(body, id);
+      if (land) lands.set(id, land);
+    }
+    return FACTORY.decode(text, lands);
+  });
+
+/**
+ * The yard placed on the land of its own that the rules' placed check places yards on (`placedLand`:
+ * its stamp out to the furthest ring it reached, at (90, 80) in a land of 330 by 290 tiles with
+ * irregular plots round it), the record kept as Leaf keeps one; the yard as it was if it is refused.
+ */
+const placed = (y: Yard, now: number) =>
+  Effect.gen(function* () {
+    const { land, text } = placedLand(y);
+    const did = placeOn(y, land);
+    if ("refused" in did) return y;
+    yield* (yield* LandRecords).keep(text, now);
+    return did.yard;
+  });
+
 /** Somebody else the play server knows, whose yard can be put on the board. */
 export interface Other {
   readonly id: PlayerId;
@@ -90,7 +132,8 @@ export interface Other {
 /**
  * Stages each step in order in Tester's yard, as one change, and writes where it stands as a batch
  * would. `{ others: [coins, ...] }` puts the yards of `others` on the Works' board instead of any
- * there before: the nth has earned that many Coins, a little before the one after it.
+ * there before: the nth has earned that many Coins, a little before the one after it. `{ place: true }`
+ * places the yard on a land of its own (`placed`), as a site's will be once the country opens.
  */
 export const stageWorks = (playerId: PlayerId, ops: readonly unknown[], others: readonly Other[]) =>
   Effect.gen(function* () {
@@ -103,10 +146,14 @@ export const stageWorks = (playerId: PlayerId, ops: readonly unknown[], others: 
     const now = Date.now();
     // The yard at Leaf's tick now, as the page shows it: a read runs it on without keeping what it
     // ran, so what is stored may be behind.
-    let yard = Option.isSome(stored) ? FACTORY.decode(stored.value.state) : null;
+    let yard = Option.isSome(stored) ? yield* readKept(stored.value.state) : null;
     if (yard) stepTo(yard, clockOf(yard, now));
     for (const op of ops) {
       if (!isRecord(op)) continue;
+      if (op.place === true && yard) {
+        yard = yield* placed(yard, now);
+        continue;
+      }
       if (!Array.isArray(op.others)) {
         yard = step(yard, op, now);
         continue;

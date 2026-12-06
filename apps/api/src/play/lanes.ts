@@ -109,6 +109,30 @@ export const keyOf = (player: PlayerId, played: Played) => `${played.id}:${playe
 /** Nanoseconds in milliseconds. */
 const msOf = (ns: bigint) => Number(ns) / 1e6;
 
+/**
+ * Times a job's work by the monotonic clock `nanos`: `inSqlite` does an effect for it, its time
+ * counted as the job's in SQLite; `coded` does `make`, its time counted as the job's reading or
+ * writing the state's text.
+ */
+export const jobTimes = (nanos: () => bigint) => ({
+  inSqlite: <A, E>(job: Job, effect: Effect.Effect<A, E>) =>
+    Effect.suspend(() => {
+      const began = nanos();
+      return Effect.ensuring(
+        effect,
+        Effect.sync(() => void (job.sqlite += nanos() - began)),
+      );
+    }),
+  coded: <A>(job: Job, make: () => A): A => {
+    const began = nanos();
+    try {
+      return make();
+    } finally {
+      job.coded += nanos() - began;
+    }
+  },
+});
+
 /** Counts where a job's time went (`leaf_play_job_seconds`), by the monotonic clock `nanos`, and tells the meter, if there is one. */
 export const measured = (job: Job, nanos: () => bigint, meter: ((times: JobTimes) => void) | null) =>
   Effect.suspend(() => {

@@ -93,6 +93,7 @@ import { runOn } from "./catch-up.ts";
 import { commanded, keepCounts } from "./counters.ts";
 import { attachLive, detachLive, onLiveJoined, onLiveLeft, onLiveStatus, onLiveWelcome } from "./figure/others.ts";
 import { beyondReach } from "./figure/reach.ts";
+import { fetchLands, holdsLands, lands } from "./lands.ts";
 import { S } from "./state.ts";
 import { askDue, leafOf, type Link, type LinkEvent, type Room, type RoomEvent, roomStep, step } from "./sync.ts";
 import { ZOOM } from "./zoom.ts";
@@ -279,6 +280,8 @@ export async function openYard(player: string, trouble: (why: Trouble) => void):
     { player, ...(S.visiting ? { of: S.visiting.id } : {}) },
   );
   if ("trouble" in opened) return opened.trouble;
+  // A yard on a land of its own is read with its land's record: fetched first (`lands.ts`).
+  await fetchLands(opened.state.yard);
   go({ do: "open", leaf: opened });
   shown = 0;
   follow = S.visiting ? unfollowed() : null;
@@ -403,17 +406,25 @@ function unlike(f: Follow): false {
   return false;
 }
 
-/** Leaf's yard was read (asked for, or by the kit of itself, `sync.ts`): the copy becomes it. */
+/**
+ * Leaf's yard was read (asked for, or by the kit of itself, `sync.ts`): the copy becomes it, once the
+ * page holds the record of the land it names, if any (`lands.ts`).
+ */
 function read(): void {
-  if (!take()) return;
-  go({ do: "took" });
+  const text = leafOf(link)?.state.yard ?? "";
+  if (holdsLands(text)) took();
+  else void fetchLands(text).then(took);
+}
+
+function took(): void {
+  if (take()) go({ do: "took" });
 }
 
 /** The copy becomes Leaf's yard, run on to the tick already shown. False when Leaf's rules are newer than the page's. */
 function take(): boolean {
   const leaf = leafOf(link);
   const view = leaf?.state;
-  const yard = view ? decode(view.yard) : null;
+  const yard = view ? decode(view.yard, lands) : null;
   if (!leaf || !view || !yard) {
     outside.reload();
     return false;

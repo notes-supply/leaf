@@ -66,8 +66,8 @@ export function left(
 
 /**
  * A stored state to bring on to a moment (`at`), as Leaf's own tend does: its game, whose it is and
- * whether they were a guest when it was written, its text and the postcard stored with it, whether
- * it was stored due a tend, what its owner has won, and how much they may still earn (for the call
+ * whether they were a guest when it was written, its text, the postcard stored with it and the
+ * land records it names, whether it was stored due a tend, what its owner has won, and how much they may still earn (for the call
  * that keeps it). Only for a game that shows no doors: its postcards are none.
  */
 export interface TendAsked {
@@ -80,6 +80,8 @@ export interface TendAsked {
   readonly at: number;
   readonly awards: readonly string[];
   readonly room: number;
+  /** The land records the state names (`Played.needs`), each one's text by its id. */
+  readonly records: Readonly<Record<string, string>>;
 }
 
 /**
@@ -100,7 +102,7 @@ export type Tended =
  */
 export function tendOf(played: Played, asked: TendAsked): Tended {
   const { player, guest, text, at } = asked;
-  const held = played.read(text, asked.postcard);
+  const held = played.read(text, asked.postcard, { records: new Map(Object.entries(asked.records)) });
   if (held === null) return { status: "unreadable" };
   if (asked.due && rests(held, player, guest)) return { status: "rests" };
   const stood = held.standing();

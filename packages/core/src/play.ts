@@ -279,5 +279,7 @@ export const COMMAND_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
 
 /** The play service's routes, by game. */
 export const playPath = (game: GameId): string => `/v1/game/play/${game}`;
+/** Where a page reads a land record by its id (`docs/COUNTRY.md` 7.4): the land a yard on a site stands on. */
+export const landPath = <Id extends string>(id: Id): `/land/${Id}` => `/land/${id}`;
 /** Where a visitor reads a player's state in a game. */
 export const visitPath = (game: GameId, player: string): string => `${playPath(game)}/of/${encodeURIComponent(player)}`;

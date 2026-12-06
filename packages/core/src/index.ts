@@ -239,6 +239,7 @@ export {
   type Kept,
   type Meeting,
   KEPT_BYTES,
+  landPath,
   type LeafFor,
   type LeafSpend,
   type Logged,

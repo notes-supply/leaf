@@ -1584,6 +1584,26 @@ seconds) and `{"code": "plan_part_coming"}`, kept by nobody; the Works' page
 asks again then (`apps/works/src/country.ts`). Another mark, seed or part is
 `404`. While the country is shut there is no folder, no thread and no route.
 
+### Land records
+
+A Works yard placed on a land of its own (a site's) names the land's record:
+one canonical text the rules write (`landText`), named by its SHA-256 in hex
+(`docs/COUNTRY.md` 7.4). Leaf keeps each in `works_lands`, written once and
+never changed (`apps/api/src/play/lands.ts`). The play service asks a stored
+state which records it names (`Played.needs`; a yard on the guild land names
+none, found without reading it) and reads it with them; a catch-up worker is
+given them with the job. Leaf holds the 64 records asked for last in memory, as
+text and as read, so each is read from the database once while in use. A state
+naming a record Leaf does not have does not read: Leaf logs which, and leaves it
+as it is, still due.
+
+`GET /land/<id>` (no sign-in: a land holds nothing of any player) answers the
+record's text as `application/json`, `Cache-Control: public, max-age=31536000,
+immutable`, or `404` with `no-store` for an id Leaf does not have. The Works'
+page fetches the record of a yard it is given before reading the yard
+(`apps/works/src/lands.ts`), a visit too. While the country is shut the table is
+empty, so every id is `404`.
+
 ### Trying the game on this machine
 
 ```sh

@@ -58,7 +58,7 @@
  * does not reach by itself (`stage-raid.ts`; and for the endless runs, `{ "woods": true }` puts the
  * four on the endless boards, `{ "hold": { room, by } }` has one of them hold a room of the Deep
  * Woods, and `{ "taken": { room, by } }` tells Tester one took a room from them), `POST /test/play/works` one in Tester's yard (a
- * kept yard, a time away, a filled order, the others' yards on the board: `stage-works.ts`), and
+ * kept yard, a time away, a filled order, the others' yards on the board, the yard placed on a land of its own: `stage-works.ts`), and
  * `POST /test/play/town` one in Tester's town and camp (a lived-in camp, a caller waiting, a time
  * away, a full mailbox, Coins to shop with, the others' camps on the board, prizes won, a
  * banner's person and a timed quest at any hour: `stage-town.ts`; and, for the guild's news,
@@ -83,6 +83,7 @@ import { SqlClient } from "effect/sql";
 import { runAchievementSync } from "../src/achievements/run.ts";
 import { runCreditSync } from "../src/earning/run.ts";
 import { Events } from "../src/events/store.ts";
+import type { LandRecords } from "../src/play/lands.ts";
 import type { Quests } from "../src/quests/store.ts";
 import { LiveClient } from "./live-client.ts";
 import { stagePulls } from "./stage-pulls.ts";
@@ -736,7 +737,7 @@ const signingRoute = (path: "/sign-in" | "/sign-out") =>
 /** Stages a moment in one of Tester's games, for the tours: `stage` does it, and says what it made. */
 const stagingRoute = (
   game: string,
-  stage: (ops: readonly unknown[]) => Effect.Effect<unknown, unknown, SqlClient.SqlClient | Quests>,
+  stage: (ops: readonly unknown[]) => Effect.Effect<unknown, unknown, SqlClient.SqlClient | Quests | LandRecords>,
 ) =>
   HttpRouter.add(
     "POST",

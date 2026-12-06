@@ -211,6 +211,19 @@ export async function ask(path: string, init: RequestInit = {}): Promise<Answer>
   return { status: res.status, body };
 }
 
+/**
+ * Asks the server for a text: the text, or null for any answer but 200, or none within the
+ * deadline. Never throws.
+ */
+export async function askText(path: string): Promise<string | null> {
+  try {
+    const res = await outside.fetch(path, { credentials: "same-origin", signal: within(outside.deadline) });
+    return res.status === 200 ? await res.text() : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Sends JSON with a PUT. */
 export const put = (path: string, body: unknown, keepalive = false): Promise<Answer> =>
   ask(path, {
