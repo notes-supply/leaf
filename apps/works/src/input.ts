@@ -334,8 +334,15 @@ function pressed(e: PointerEvent, canvas: InputSurface, life: Scope): void {
 const steering = (): boolean =>
   byNewWalk() && S.hand.is === "idle" && !isBare() && !S.visiting && (S.view.z >= 1 || pressingNow() === "riding");
 
-/** The way a finger down on the ground holds, if one does (`figure/finger.ts`). */
-function fingerHeld(): Held {
+/**
+ * The way held this frame: the walking keys', else a finger's on the ground (`figure/finger.ts`), as
+ * two keys held go before one. A letter that must be read holds both: they go on once it is put away.
+ */
+function wayHeld(): Held {
+  if (inputHooks.reading()) return { dx: 0, dy: 0 };
+  const dx = (WORKS_KEYS.isDown(held, "right") ? 1 : 0) - (WORKS_KEYS.isDown(held, "left") ? 1 : 0);
+  const dy = (WORKS_KEYS.isDown(held, "down") ? 1 : 0) - (WORKS_KEYS.isDown(held, "up") ? 1 : 0);
+  if (dx !== 0 || dy !== 0) return { dx, dy };
   for (const d of downs.values()) if (d.steer) return d.steer.held;
   return { dx: 0, dy: 0 };
 }
@@ -383,6 +390,25 @@ function mouseDown(e: PointerEvent, d: Down, t: { x: number; y: number }): void 
   press(t.x, t.y, e.pointerId);
 }
 
+/** A finger moved by `dx`, `dy`: two zoom and move the view by their middle; one steers you (`figure/finger.ts`), or moves the view. */
+function fingerMoved(d: Down, dx: number, dy: number): void {
+  if (pinch && downs.size >= 2) {
+    const [a, b] = [...downs.values()];
+    if (!a || !b) return;
+    const dist = Math.hypot(a.x - b.x, a.y - b.y);
+    const cx = (a.x + b.x) / 2;
+    const cy = (a.y + b.y) / 2;
+    pan(cx - pinch.cx, cy - pinch.cy);
+    pinch.cx = cx;
+    pinch.cy = cy;
+    // The picture goes in whole steps as the fingers spread or close (`camera.ts`).
+    pinch.d = pinched(pinch.d, dist, cx, cy);
+    return;
+  }
+  if (d.steer) d.steer.move(d.x, d.y);
+  else if (d.moved) pan(dx, dy);
+}
+
 /** A captured drag keeps receiving events outside the window. */
 function mouseAt(e: PointerEvent, d: Down | undefined): { x: number; y: number } | null {
   const outside = e.clientX < 0 || e.clientY < 0 || e.clientX >= window.innerWidth || e.clientY >= window.innerHeight;
@@ -413,21 +439,7 @@ export function initInput(canvas: InputSurface): void {
       d.hold.close();
     }
     if (d.finger) {
-      if (pinch && downs.size >= 2) {
-        const [a, b] = [...downs.values()];
-        if (!a || !b) return;
-        const dist = Math.hypot(a.x - b.x, a.y - b.y);
-        const cx = (a.x + b.x) / 2;
-        const cy = (a.y + b.y) / 2;
-        pan(cx - pinch.cx, cy - pinch.cy);
-        pinch.cx = cx;
-        pinch.cy = cy;
-        // The picture goes in whole steps as the fingers spread or close (`camera.ts`).
-        pinch.d = pinched(pinch.d, dist, cx, cy);
-        return;
-      }
-      if (d.steer) d.steer.move(d.x, d.y);
-      else if (d.moved) pan(dx, dy);
+      fingerMoved(d, dx, dy);
       return;
     }
     const fresh = t.x !== d.last.x || t.y !== d.last.y;
@@ -524,13 +536,7 @@ function dropPresses(): void {
  * what is in reach, so the hand's aim is worked out again.
  */
 export function stepInput(dt: number): void {
-  // A letter that must be read holds the keys that move you, and a finger: they go on once it is put away.
-  const free = !inputHooks.reading();
-  const kx = (WORKS_KEYS.isDown(held, "right") ? 1 : 0) - (WORKS_KEYS.isDown(held, "left") ? 1 : 0);
-  const ky = (WORKS_KEYS.isDown(held, "down") ? 1 : 0) - (WORKS_KEYS.isDown(held, "up") ? 1 : 0);
-  // The keys before a finger, as two keys held before one.
-  const keys = kx !== 0 || ky !== 0;
-  const { dx, dy } = !free ? { dx: 0, dy: 0 } : keys ? { dx: kx, dy: ky } : fingerHeld();
+  const { dx, dy } = wayHeld();
   if (you()) {
     steerYou(dx, dy);
     if (dx !== 0 || dy !== 0) holdView(false);

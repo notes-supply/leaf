@@ -28,12 +28,12 @@ import {
   countryFar,
   countryStep,
   drivingStep,
-  ROAD_STEP,
   FAR,
   farSteps,
   furthestNear,
   markSize,
   natural,
+  ROAD_STEP,
   type Rung,
   rungOf,
   tilePx,
@@ -352,7 +352,8 @@ function glideFrame(): void {
     const by = going.in;
     going.in = 0;
     glide.stop();
-    const c = going.withYou ? youAt() : null;
+    // About where you were drawn at the last frame, where the view still has you (as `driveZoom`).
+    const c = going.withYou ? (edges.drawn ?? youAt()) : null;
     zoomAbout(by, c ? toPage(c.x, c.y) : going.about, c !== null);
   }
   placePicture();
@@ -444,7 +445,7 @@ export const drivenRoad: { step: number | null } = { step: ROAD_STEP };
 /**
  * While you drive, the step for the trap's ground (`DriveZoom`), and back to the step you stood at once
  * you are down, about you: between near steps a step at a time; out to the driving rung on a road
- * between towns, and back in from it, in one move of about a second (`glideBy`).
+ * between towns from wherever the view stands, and back in from it, in one move of a second (`glideBy`).
  */
 const drive = new DriveZoom();
 function driveZoom(dt: number): void {
@@ -467,9 +468,11 @@ function driveZoom(dt: number): void {
   // and the view goes after you below as at any frame.
   const c = following() ? (edges.drawn ?? youAt()) : null;
   const about = c ? toPage(c.x, c.y) : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-  const far = country.on && Math.min(at, stepFor(to, rungs().length, w, h, at)) < 1;
+  // Out to a far step or back in from one, the whole way in one move; between near steps, a step.
+  const toward = drive.goal ?? to;
+  const far = country.on && Math.min(at, stepFor(toward, rungs().length, w, h, at)) < 1;
   if (!country.on) zoomAbout(Math.sign(to - at), about, c !== null);
-  else glideBy(Math.sign(to - at), about, c !== null, far ? DRIVE_MS : GLIDE_MS);
+  else glideBy(far ? toward - at : Math.sign(to - at), about, c !== null, far ? DRIVE_MS : GLIDE_MS);
   drive.stood(base + steps + going.in);
 }
 
@@ -507,7 +510,8 @@ function middleAt(): Pt {
 }
 
 /** Whether the view may go with you at the step it stands at: any near step, and a far one while you drive or it brings you back in from one (on foot the map is for looking about). */
-const goesWith = (): boolean => S.view.z >= 1 || drivingGround() !== null || drive.on;
+const goesWith = (): boolean =>
+  S.view.z >= 1 || drivingGround() !== null || drive.on || (going.in > 0 && going.withYou);
 
 /** Whether the view goes with the member's figure now. */
 export const following = (): boolean => you() !== null && follow.following && goesWith();

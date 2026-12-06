@@ -153,6 +153,8 @@ describe("the view at the rung a road is driven on", () => {
     }
     const far = seen.slice(-120);
     expect(rung).toBeLessThan(1);
+    // Out from the screen's own step to the rung in one move of about a second, not a step at a time and then the move.
+    expect(seen.findIndex((f) => f.z === rung)).toBeLessThan(75);
     expect(far.every((f) => f.z === rung)).toBe(true);
     expect(following()).toBe(true);
     // The trap stays in the middle half of the screen, on whole pixels of it, as the view goes with it.
@@ -197,7 +199,7 @@ describe("the view at the rung a road is driven on", () => {
         shown.push(shownAt(toPage(me.at.x, me.at.y), canvas.style.transform));
       }
     const jumps = shown.slice(1).map((p, k) => Math.hypot(p.x - (shown[k]?.x ?? 0), p.y - (shown[k]?.y ?? 0)));
-    // The trap's own way turns at once here (east at 832, then south at 288): no frame moves it further.
+    // The trap's way starts and turns at once here (east at 832, then south at 288): no frame moves it further.
     expect(Math.max(...jumps)).toBeLessThan(12);
   });
 });

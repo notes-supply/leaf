@@ -191,7 +191,12 @@ describe("the step the trap is driven at", () => {
     expect(windowSize(4096)).toEqual({ w: 2048, h: 2016 });
     expect(furthestNear(2560, 1440, windowSize(4096, true))).toBe(2);
     expect(furthestNear(2560, 1440, windowSize(4096))).toBe(3);
-    expect([largeScreen(2560), largeScreen(1920), largeScreen(1440), largeScreen(412)]).toEqual([true, true, false, false]);
+    expect([largeScreen(2560), largeScreen(1920), largeScreen(1440), largeScreen(412)]).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
   });
 
   test("on a window that holds more, the nearest step showing three seconds of the pace, and the trap never under 24 CSS pixels", () => {
