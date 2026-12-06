@@ -10,7 +10,8 @@
  * `country_natural_lands`, so a start of Leaf makes only what it has not made. Nothing is made while
  * the country is shut.
  */
-import { COUNTRY_SEED, HOME_VERSION, OPEN_TOWNS } from "@sequoia-leaf/country";
+import { COUNTRY_SEED, HOME_VERSION, OPEN_TOWNS, STARTER } from "@sequoia-leaf/country";
+import { LAND_VERSION, LAYOUT_VERSION } from "@sequoia-leaf/land";
 import { codeMark } from "@sequoia-leaf/land/cache";
 import { Clock, Context, Effect, Layer, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
@@ -18,8 +19,13 @@ import { SqlClient, SqlSchema } from "effect/sql";
 import { LandRecords } from "../play/lands.ts";
 import { type Asked, CountrySites, type Sites } from "./sites.ts";
 
-/** The plan and the rule natural lands are made under: rows made under another are made again. */
-const MARK = `${COUNTRY_SEED}:${HOME_VERSION}:${codeMark()}`;
+/**
+ * The land, the plan and the rule natural lands are made under, as a kept part of the plan is named
+ * (`keptName`), and the home rule's version: rows made under another are made again. In built files
+ * the code's mark is the same for every release; a release that changes the land or the plan raises
+ * its version.
+ */
+const MARK = `${LAND_VERSION}:${LAYOUT_VERSION}:${STARTER.planMark}:${codeMark()}:${COUNTRY_SEED}:${HOME_VERSION}`;
 
 const Row = Schema.Struct({ site: Schema.Number, town: Schema.Int, landId: Schema.String });
 
