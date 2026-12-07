@@ -34,6 +34,17 @@ const PATCH = 4;
  * one a turn, `land.worker.ts`).
  */
 const FLOOR_IN_HAND = 2;
+/**
+ * The floor's chunks a worker may have in hand for views that lack them now (`urgent`): about what it
+ * paints in a frame, as while the view waits to come back in (`WAIT_IN_HAND`, `floor-help.ts`).
+ */
+const URGENT_IN_HAND = 4;
+/**
+ * A worker with jobs in hand that has answered none for this long, in milliseconds, is given no more
+ * of the floor's chunks or what stands (the page has those itself) until it answers again: a stopped
+ * worker's unanswered jobs are never added to. As long as the floor takes a chunk back (`LATE_MS`).
+ */
+export const QUIET_MS = 1000;
 
 /** A worker and what it has in hand, by job. */
 interface Held {
@@ -44,7 +55,13 @@ interface Held {
   stands: number;
   feet: number;
   failed: boolean;
+  /** Since when it has had jobs in hand and answered none (the page's clock); null with none in hand. */
+  silentSince: number | null;
 }
+
+/** Whether a worker answers: it has nothing in hand, or answered something within `QUIET_MS` (at `now`). */
+export const answers = (h: Pick<Held, "silentSince">, now: number): boolean =>
+  h.silentSince === null || now - h.silentSince < QUIET_MS;
 
 /**
  * The jobs a worker has in hand that the far rungs' pictures and the walking solid's feet count against
@@ -59,28 +76,35 @@ const ownJobs = (h: Held): number => h.jobs.size - h.floors - h.stands;
  * else each worker's room, none for one with a block of feet in hand (a walking-solid block waits on
  * it). Never none for all of them because one has a block: a drive asks for blocks all the time.
  */
-export function floorRoom(held: readonly Pick<Held, "failed" | "feet" | "floors">[], waits: boolean): number {
+export function floorRoom(
+  held: readonly Pick<Held, "failed" | "feet" | "floors" | "silentSince">[],
+  waits: boolean,
+  now: number,
+): number {
   if (waits) return 0;
-  return held.reduce((n, h) => n + (h.failed || h.feet > 0 ? 0 : Math.max(0, FLOOR_IN_HAND - h.floors)), 0);
+  const open = held.filter((h) => !h.failed && h.feet === 0 && answers(h, now));
+  return open.reduce((n, h) => n + Math.max(0, FLOOR_IN_HAND - h.floors), 0);
 }
 
 /**
  * The worker a chunk of the floor goes to, of `held` (`own`: its patch's): none while a mover waits on a
- * search (`waits`, the trap setting off), never one with a block of feet in hand (feet first). Its
- * patch's if that has room, else the one with the most room; one a view lacks now (`urgent`) goes to
- * the one with the fewest chunks whatever its room. None where none may take it: the page paints it.
+ * search (`waits`, the trap setting off), never one with a block of feet in hand (feet first), never
+ * one that has answered nothing for `QUIET_MS` (at `now`). Its patch's if that has room, else the one
+ * with the most room; one a view lacks now (`urgent`) goes to the one with the fewest chunks up to
+ * `URGENT_IN_HAND`. None where none may take it: the page paints it.
  */
-export function floorWorkerOf<H extends Pick<Held, "failed" | "feet" | "floors" | "jobs">>(
+export function floorWorkerOf<H extends Pick<Held, "failed" | "feet" | "floors" | "jobs" | "silentSince">>(
   held: readonly H[],
   own: H | undefined,
   urgent: boolean,
   waits: boolean,
+  now: number,
 ): H | undefined {
   if (waits) return undefined;
-  const free = held.filter((h) => !h.failed && h.feet === 0);
+  const free = held.filter((h) => !h.failed && h.feet === 0 && answers(h, now));
   const roomy = free.filter((h) => h.floors < FLOOR_IN_HAND);
   if (own !== undefined && roomy.includes(own)) return own;
-  const pick = roomy.length > 0 || !urgent ? roomy : free;
+  const pick = roomy.length > 0 || !urgent ? roomy : free.filter((h) => h.floors < URGENT_IN_HAND);
   return pick.toSorted((a, b) => a.floors - b.floors || a.jobs.size - b.jobs.size)[0];
 }
 
@@ -95,6 +119,12 @@ function workersFor(): number {
   // A review page may ask for none, to see a browser that starts none.
   if (landWorkersMost.now <= 0) return 0;
   return Math.max(1, Math.min(small ? 2 : cores >= 12 ? 8 : 4, cores - 1, landWorkersMost.now));
+}
+
+/** A job (`id`) given to the worker holding `h`: from the first in hand, it is waited on to answer (`answers`). */
+function gave(h: Held, id: number): void {
+  if (h.jobs.size === 0) h.silentSince = performance.now();
+  h.jobs.add(id);
 }
 
 /** A worker's answer to a block of feet: the block packed, or none. */
@@ -138,8 +168,11 @@ export class LandPool implements Makers {
   /** Each job's answer awaited, by its id: what the worker said, or null for nothing (it failed). */
   readonly #waiting = new Map<number, (said: readonly unknown[] | null) => void>();
   #next = 0;
-  /** Jobs given and answered, for a review page; and of them the floor's chunks, and the milliseconds the workers took to paint them. */
-  readonly counts = { given: 0, came: 0, ms: 0, floors: 0, floorMs: 0 };
+  /**
+   * Jobs given and answered, for a review page, and the milliseconds the workers took for the far
+   * rungs' pictures and the feet; of them the floor's chunks and their milliseconds, and what stands and its.
+   */
+  readonly counts = { given: 0, came: 0, ms: 0, floors: 0, floorMs: 0, stands: 0, standsMs: 0 };
   /** Every site's own land far out, held by the page alone: a job is sent the codes of its own block (`codesOf`). */
   sites: FarSites | null = null;
 
@@ -154,6 +187,7 @@ export class LandPool implements Makers {
         stands: 0,
         feet: 0,
         failed: false,
+        silentSince: null,
       };
       const worker = startWorker(
         "land",
@@ -201,7 +235,7 @@ export class LandPool implements Makers {
     const h = this.#workerFor(kind === "cells" ? blockTiles(grain) : SKETCH_BLOCK * grain, x0, y0);
     if (h === undefined) return Promise.resolve(null);
     const id = this.#next++;
-    h.jobs.add(id);
+    gave(h, id);
     this.counts.given++;
     const codes = this.#codesOf(kind, x0, y0, grain);
     h.worker.send([kind, id, x0, y0, grain, codes], codes === null ? [] : [codes[5].buffer]);
@@ -216,7 +250,7 @@ export class LandPool implements Makers {
     const h = this.#feetWorker(bx, by);
     if (h === undefined) return Promise.resolve(null);
     const id = this.#next++;
-    h.jobs.add(id);
+    gave(h, id);
     h.feet++;
     this.counts.given++;
     // One a mover waits on (the trap setting off): the worker makes nothing else meanwhile (`turns.ts`).
@@ -226,12 +260,12 @@ export class LandPool implements Makers {
 
   /** How many more of the floor's chunks the workers may be given now (`floorRoom`). */
   get room(): number {
-    return floorRoom(this.#held, moverWaits.now());
+    return floorRoom(this.#held, moverWaits.now(), performance.now());
   }
 
-  /** Whether a chunk a view lacks now may be given now (`floorWorkerOf`): no mover waiting, and a worker with no block of feet in hand. */
+  /** Whether a chunk a view lacks now may be given now: a worker `floorWorkerOf` would give it to. */
   get takes(): boolean {
-    return !moverWaits.now() && this.#held.some((h) => !h.failed && h.feet === 0);
+    return floorWorkerOf(this.#held, undefined, true, moverWaits.now(), performance.now()) !== undefined;
   }
 
   /**
@@ -249,10 +283,10 @@ export class LandPool implements Makers {
     first = false,
   ): Promise<Uint8ClampedArray<ArrayBuffer> | null> {
     const own = this.#workerFor(FEET_BLOCK, Math.floor(x / 16), Math.floor(y / 16));
-    const held = floorWorkerOf(this.#held, own, urgent, moverWaits.now());
+    const held = floorWorkerOf(this.#held, own, urgent, moverWaits.now(), performance.now());
     if (held === undefined) return Promise.resolve(null);
     const id = this.#next++;
-    held.jobs.add(id);
+    gave(held, id);
     held.floors++;
     this.counts.given++;
     this.counts.floors++;
@@ -270,12 +304,13 @@ export class LandPool implements Makers {
     // Not while a mover waits on a search (the trap setting off): asked again once it has set off.
     if (moverWaits.now()) return Promise.resolve(null);
     // A long job (some 10 to 30 ms): to the worker with no block of feet in hand and the fewest jobs.
+    const now = performance.now();
     const held = this.#held
-      .filter((m) => !m.failed)
+      .filter((m) => !m.failed && answers(m, now))
       .toSorted((a, b) => a.feet - b.feet || a.floors + a.stands - b.floors - b.stands || a.jobs.size - b.jobs.size)[0];
     if (held === undefined) return Promise.resolve(null);
     const id = this.#next++;
-    held.jobs.add(id);
+    gave(held, id);
     held.stands++;
     this.counts.given++;
     held.worker.send(["stands", id, x, y, w, h]);
@@ -325,13 +360,19 @@ export class LandPool implements Makers {
       return;
     const id = said[1];
     if (!h.jobs.delete(id)) return;
+    h.silentSince = h.jobs.size > 0 ? performance.now() : null;
     this.counts.came++;
     if (said[0] === "feet") h.feet--;
-    if (said[0] === "stands") h.stands--;
+    // Each answer's time where its kind sends it (`land.worker.ts`): the floor's and what stands at 3, a picture's and feet at 5.
+    const took = (at: number): number => (typeof said[at] === "number" ? said[at] : 0);
     if (said[0] === "floor") {
       h.floors--;
-      this.counts.floorMs += typeof said[3] === "number" ? said[3] : 0;
-    } else this.counts.ms += typeof said[5] === "number" ? said[5] : 0;
+      this.counts.floorMs += took(3);
+    } else if (said[0] === "stands") {
+      h.stands--;
+      this.counts.stands++;
+      this.counts.standsMs += took(3);
+    } else this.counts.ms += took(5);
     this.#waiting.get(id)?.(said);
     this.#waiting.delete(id);
   }
@@ -339,7 +380,7 @@ export class LandPool implements Makers {
   /** A worker would not run: let go, and what it had in hand answered with nothing, to be asked again. */
   #failed(h: Held): void {
     h.failed = true;
-    Object.assign(h, { floors: 0, stands: 0, feet: 0 });
+    Object.assign(h, { floors: 0, stands: 0, feet: 0, silentSince: null });
     for (const id of h.jobs) {
       this.#waiting.get(id)?.(null);
       this.#waiting.delete(id);

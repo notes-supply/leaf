@@ -25,7 +25,7 @@ import { fromCountry, onMove } from "./origin.ts";
 import { stage } from "./picture.ts";
 import { resolution } from "./resolution.ts";
 import { corner, sizeBuffers } from "./scene.ts";
-import { eyeX, eyeY, S, toPage } from "./state.ts";
+import { eyeX, eyeY, S, toPage, toYard } from "./state.ts";
 import { tellRung } from "./ui/rungs.ts";
 import { drawUnder, hideUnder } from "./under.ts";
 import {
@@ -484,7 +484,8 @@ export function inView(x: number, y: number, pad = 24): boolean {
  */
 export function track(dt: number): void {
   const figure = you();
-  if (!figure) return;
+  // With no figure of yours, nothing asks to come back in: any wait is given up.
+  if (!figure) return held.frame(() => undefined);
   // Another figure is taken hold of afresh, never as a move of the one before.
   if (figure !== edges.figure) {
     follow.forget();
@@ -578,28 +579,49 @@ const held = new BackInWait(
  * left for the far rungs, unless another is given), which the floor paints ahead there (`backIn`).
  * Null at a near step, or with none to come back to.
  */
-export function backInView(step: number | null = country.near): Box | null {
+export function backInView(step: number | null = country.near, about: Pt | null = youAt()): Box | null {
   if (!country.on || S.view.z >= 1 || step === null) return null;
-  return stepView(step);
+  return stepView(step, about);
 }
 
-/** The view a near step `step` would show, you where you are drawn on the screen now (the middle of the view with no figure of yours); null for a far step. */
-function stepView(step: number): Box | null {
+/**
+ * The view a near step `step` would show about the point `about` of the yard, kept where it is on the
+ * screen now (the middle of the view with none); null for a far step.
+ */
+function stepView(step: number, about: Pt | null): Box | null {
   const [cw, ch] = screenPx();
   const z = tilePx(step, rungs()) / 16;
   if (z < 1) return null;
-  const c = youAt() ?? { x: S.cam.x + S.view.w / 2, y: S.cam.y + S.view.h / 2 };
-  // Where you are on the screen now, in its pixels: the near view keeps you there.
+  const c = about ?? { x: S.cam.x + S.view.w / 2, y: S.cam.y + S.view.h / 2 };
+  // Where it is on the screen now, in its pixels: the near view keeps it there.
   const [sx, sy] = [(c.x - S.cam.x) * S.view.z, (c.y - S.cam.y) * S.view.z];
   const [w, h] = [Math.ceil(cw / z), Math.ceil(ch / z)];
   return { x: Math.round(c.x - sx / z), y: Math.round(c.y - sy / z), w, h };
 }
 
-/** Whether the view, about to go from the step `at` to the step `step`, back in from a far rung, waits a frame for the near floor still lacking there. */
+/** The near view the way back in asks to come to now (`BackInWait.step`): what the floor paints ahead at a far rung; null while none is asked. For a review page, and a test. */
+export const backInAsked = (): Box | null => (held.step === null ? null : backInView(held.step, driveAbout().at));
+
+/**
+ * Whether the view, about to go from the step `at` to the step `step`, back in from a far rung, waits a
+ * frame for the near floor still lacking there. One box: the view waited on is the view the floor paints
+ * ahead and the view the move then shows, the step's about the point the move goes about (`driveAbout`).
+ */
 function waitsForFloor(at: number, step: number): boolean {
   if (step <= at) return false;
-  const view = backInView(step);
-  return held.waits(view, view === null ? null : floorLacking(view), countryside());
+  const view = backInView(step, driveAbout().at);
+  backIn.view = view;
+  return held.waits(view, view === null ? null : floorLacking(view), countryside(), step);
+}
+
+/**
+ * The point of the yard the trap's zoom goes about (`driveTo`): while the view holds you, whatever is in
+ * hand, where you were drawn at the last frame (you have moved since, and the view goes after you as at
+ * any frame); else the middle of the screen.
+ */
+function driveAbout(): { at: Pt; withYou: boolean } {
+  const c = following() ? (edges.drawn ?? youAt()) : null;
+  return { at: c ?? toYard(window.innerWidth / 2, window.innerHeight / 2), withYou: c !== null };
 }
 
 /** The step a road between towns is driven at now (`zoom.ts`). */
@@ -632,11 +654,9 @@ function driveZoom(dt: number): void {
 
 /** The view driven from the step `at` towards `to` (the screen `w` by `h` pixels), as `driveZoom` decided. */
 function driveTo(at: number, to: number, w: number, h: number): void {
-  // About you while the view holds you, whatever is in hand: this is the trap's zoom, not the player's.
-  // About where you were drawn at the last frame, where the view still has you: you have moved since,
-  // and the view goes after you below as at any frame.
-  const c = following() ? (edges.drawn ?? youAt()) : null;
-  const about = c ? toPage(c.x, c.y) : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+  // This is the trap's zoom, not the player's: about you while the view holds you (`driveAbout`).
+  const { at: c, withYou } = driveAbout();
+  const about = toPage(c.x, c.y);
   // Out to a far step or back in from one, the whole way in one move; between near steps, a step.
   const toward = drive.goal ?? to;
   const step = stepFor(toward, rungs().length, w, h, at);
@@ -646,8 +666,8 @@ function driveTo(at: number, to: number, w: number, h: number): void {
     drive.notYet(at);
     return;
   }
-  if (!country.on) zoomAbout(Math.sign(to - at), about, c !== null);
-  else glideBy(far ? toward - at : Math.sign(to - at), about, c !== null, far ? DRIVE_MS : GLIDE_MS);
+  if (!country.on) zoomAbout(Math.sign(to - at), about, withYou);
+  else glideBy(far ? toward - at : Math.sign(to - at), about, withYou, far ? DRIVE_MS : GLIDE_MS);
   drive.stood(natural(w, h) + steps + going.in);
 }
 
@@ -696,11 +716,13 @@ export function ease(dt: number): void {
   // The move between rungs goes on by the frame, whoever is there (a visit has no figure of yours).
   glideFrame();
   // At a far rung, the near view it comes back in to: its floor painted ahead (`floor.ts`), what stands round it asked for.
-  backIn.view = backInView();
+  // What is painted is what the way back in waits on (`waitsForFloor`): the step it asks to come back to, about the
+  // point its move goes about; else the one left for the far rungs, about you.
+  backIn.view = held.step === null ? backInView() : backInView(held.step, driveAbout().at);
   if (backIn.view === null) backIn.coming = false;
   if (backIn.view !== null) countryside()?.ahead(backIn.view);
   // Near in, easing to the step the trap is driven at (or back from it): what stands round the view it comes to, asked for ahead.
-  const coming = country.on && S.view.z >= 1 && drive.goal !== null ? stepView(drive.goal) : null;
+  const coming = country.on && S.view.z >= 1 && drive.goal !== null ? stepView(drive.goal, driveAbout().at) : null;
   if (coming !== null) countryside()?.ahead(coming);
   if (!goal) return;
   const k = Math.min(1, dt * 7);

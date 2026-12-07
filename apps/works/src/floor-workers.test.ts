@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 
 import { bitsOf, card, frame, laidRight, readCopies, type Watched, watched } from "../test/floor-watch.ts";
-import { backIn, type FloorHelp, floorHelp } from "./floor-help.ts";
+import { backIn, type FloorHelp, floorHelp, LATE_MS, RESTS_MS } from "./floor-help.ts";
 import { CHUNK, type Hands } from "./floor.ts";
 import type { Box, GroundSource } from "./ground-source.ts";
 
@@ -118,6 +118,16 @@ function tick(w: Watched, view: Box, hz: number): ReturnType<typeof frame> {
   return f;
 }
 
+/** The pixels of each chunk the workers painted that the card was given for the floor's sheet since it was last cleared (a frame). */
+const putPixels = (w: Watched): unknown[] =>
+  card.copied
+    .filter((c) => c.onto === w.sheet)
+    .map((c): unknown => {
+      const pic: unknown = c.pic;
+      return typeof pic === "object" && pic !== null && "data" in pic ? pic.data : null;
+    })
+    .filter((px) => px !== null);
+
 const VIEW = { w: 1280, h: 720 };
 /** Whether a chunk was painted on the page's thread (not put from the workers' pixels). */
 const byPage = (d: Watched["done"][number]): boolean => !(d.on instanceof Uint8ClampedArray);
@@ -171,19 +181,36 @@ describe("the floor's country ground painted by the land's workers", () => {
     expect(asked).toBeGreaterThan(0);
     // The view goes far away before any answer comes: the window is laid out there.
     tick(w, viewAt(40_000, 40_000), 60);
-    const copies = card.copied.length;
+    const stale = new Set<unknown>();
+    const answered = w.done.length;
     await help.answer(asked);
+    for (const d of w.done.slice(answered)) stale.add(d.on);
+    const put: unknown[] = [];
     tick(w, viewAt(40_000, 40_000), 60);
+    put.push(...putPixels(w));
     expect(w.floor.counts.dropped).toBe(asked);
     // And what was asked there, answered after the card took everything back, is let go too.
     const there = help.asked.length;
     w.floor.wipe();
+    const before = w.done.length;
     await help.answer();
-    const before = w.floor.counts.workers;
+    for (const d of w.done.slice(before)) stale.add(d.on);
+    const puts = w.floor.counts.workers;
     w.floor.paintAhead(STILL, viewAt(40_000, 40_000), clock.at, 1000 / 60);
-    expect(w.floor.counts.workers - before).toBe(0);
+    put.push(...putPixels(w));
+    expect(w.floor.counts.workers - puts).toBe(0);
     expect(there).toBeGreaterThan(0);
-    expect(copies).toBeGreaterThanOrEqual(0);
+    // None of the stale answers' pixels ever reached the card.
+    expect(stale.size).toBe(asked + there);
+    expect(put.filter((px) => stale.has(px)).length).toBe(0);
+    // What is asked for the view as it is now still is, once it comes.
+    tick(w, viewAt(40_000, 40_000), 60);
+    const fresh = w.done.length;
+    await help.answer();
+    const now = new Set(w.done.slice(fresh).map((d) => d.on));
+    expect(now.size).toBeGreaterThan(0);
+    tick(w, viewAt(40_000, 40_000), 60);
+    expect(putPixels(w).filter((px) => now.has(px)).length).toBeGreaterThan(0);
   });
 
   test("never more than 64 in the workers' hands; and what came is put in the frame's share, the rest in the next", async () => {
@@ -204,15 +231,19 @@ describe("the floor's country ground painted by the land's workers", () => {
     expect(clock.at - began).toBeLessThanOrEqual(1000 / 144 / 2 + PUT_MS);
   });
 
-  test("a view that outruns them is laid rough where they have its chunks in hand: its frame paints none of them", () => {
+  test("a view that outruns them is laid rough where they have its chunks in hand: its frame paints none of those, and those past what may be in hand as the page always did", () => {
     const w = onCountry();
     const help = workers(w, 4);
     tick(w, viewAt(0, 0), 60);
-    // Sent across the land at once: every chunk of the new view lacks; as many as may be in hand (64) are given now, whatever the room, and the rest as it frees.
+    // Sent across the land at once: every chunk of the new view lacks (some 100); as many as may be in hand (64) are given now, whatever the room.
     const f = frame(w, viewAt(30_000, 0), STILL);
-    expect(f.painted).toBe(0);
     expect(f.drawn.some((b) => b.sw === 1 && b.sh === 1)).toBe(true);
     expect(help.asked.filter((a) => a.urgent).length).toBe(64);
+    // The rest none took is the page's: painted in the frame's time for it (`SHOWN_MS`, 50 ms of 4 ms chunks), never one in their hands.
+    expect(f.painted).toBeGreaterThan(0);
+    expect(f.painted).toBeLessThanOrEqual(Math.ceil(50 / PAINT_MS));
+    const given = new Set(help.all.map((b) => `${b.x},${b.y}`));
+    expect(w.painted.filter((b) => given.has(`${b.x},${b.y}`))).toEqual([]);
   });
 
   test("at a far rung, only the near view you would come back in to is painted, once, and again only once it has moved a third of itself", async () => {
@@ -377,14 +408,34 @@ describe("the floor's country ground painted by the land's workers", () => {
     expect(Math.max(...runs)).toBeGreaterThanOrEqual(4);
   });
 
+  test("chunks a stopped worker never answers count against the 64 once taken back, and once everything is forgotten, until they are answered", async () => {
+    const w = onCountry();
+    const help = workers(w, 1000);
+    for (let k = 0; k < 4; k++) tick(w, viewAt(0, 0), 60);
+    expect(help.all.length).toBe(64);
+    // A second on, taken back as late and painted here; the rest over, the workers trusted again, and everything forgotten.
+    clock.at += LATE_MS + 1;
+    tick(w, viewAt(0, 0), 60);
+    expect(w.floor.counts.late).toBe(64);
+    clock.at += RESTS_MS + 1;
+    w.floor.wipe();
+    // None of the 64 answered: none more is given, though the view lacks its ground.
+    for (let k = 0; k < 20; k++) tick(w, viewAt(5_000, 0), 60);
+    expect(help.all.length).toBe(64);
+    // Answered at last (and let go: forgotten), the workers are given chunks again.
+    await help.answer();
+    tick(w, viewAt(5_000, 0), 60);
+    expect(help.all.length).toBeGreaterThan(64);
+  });
+
   test("a chunk a stopped worker holds a second is taken back: the page paints it, and the view is never left in flat colours", () => {
     const w = onCountry();
     workers(w, 16);
     const view = viewAt(0, 0);
-    // The workers take the view and never answer.
-    expect(frame(w, view, STILL).painted).toBe(0);
+    // The workers take as much of the view as may be in hand (64), and never answer; the page paints what they did not take.
+    const first = frame(w, view, STILL).painted;
     clock.at += 500;
-    expect(frame(w, view, STILL).painted).toBe(0);
+    expect(frame(w, view, STILL).painted).toBeLessThanOrEqual(first);
     // A second on: what they hold is taken back, and the view's ground painted here, as it was before there were workers.
     clock.at += 600;
     let painted = 0;
@@ -393,5 +444,64 @@ describe("the floor's country ground painted by the land's workers", () => {
     expect(w.floor.counts.late).toBeGreaterThan(0);
     const last = frame(w, view, STILL);
     expect(last.drawn.some((b) => b.sw === 1 && b.sh === 1)).toBe(false);
+  });
+});
+
+/** Country ground whose land changes as parts come (`revision`): each chunk shows another land at each revision. */
+function changing(rev: { n: number }): GroundSource {
+  const of = country(1000);
+  return {
+    ...of,
+    get revision() {
+      return rev.n;
+    },
+    key: (b) => `${b.x},${b.y}@${rev.n}`,
+  };
+}
+
+describe("what the way back in waits on, as the land is now", () => {
+  test("a part come since the floor was last laid makes the chunks it changed lacking: none taken as painted on the last look", () => {
+    floorHelp.now = () => null;
+    clock.at = 0;
+    const rev = { n: 1 };
+    const w = watched(changing(rev), 0, clock);
+    const view = viewAt(0, 0);
+    for (let k = 0; k < 20; k++) frame(w, view, STILL);
+    expect(w.floor.lacking(view)?.all).toBe(0);
+    rev.n = 2;
+    expect(w.floor.lacking(view)?.all).toBeGreaterThan(0);
+  });
+
+  test("a chunk in the workers' hands for what it showed before is lacking, not in hand", () => {
+    clock.at = 0;
+    const rev = { n: 1 };
+    const w = watched(changing(rev), 0, clock);
+    workers(w, 1000);
+    const view = viewAt(0, 0);
+    frame(w, view, STILL);
+    const was = w.floor.lacking(view);
+    expect(was?.inHand).toBeGreaterThan(0);
+    rev.n = 2;
+    const now = w.floor.lacking(view);
+    expect(now?.all).toBeGreaterThan(0);
+    expect(now?.inHand).toBe(0);
+  });
+});
+
+describe("one budget, one start", () => {
+  test("what came is put in the frame's share counted from the frame's beginning, however late in it the floor is laid", async () => {
+    const w = onCountry();
+    const help = workers(w, 1000);
+    for (let k = 0; k < 10; k++) tick(w, viewAt(0, 0), 60);
+    expect(help.asked.length).toBeGreaterThan(16);
+    await help.answer();
+    // The frame began 10 ms ago, past its share of 8 (at 60 a second): one chunk is put, the frame's least, and no more.
+    const began = clock.at;
+    clock.at += 10;
+    const before = w.floor.counts.workers;
+    w.p.begin(null);
+    w.floor.lay(viewAt(0, 0), STILL, began);
+    w.p.end();
+    expect(w.floor.counts.workers - before).toBe(1);
   });
 });

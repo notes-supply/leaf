@@ -79,7 +79,9 @@ describe("what a land worker is asked, in a player's order", () => {
     w.send("picture", "picture 0");
     w.send("later", "stands");
     w.run();
-    expect(w.made.indexOf("stands")).toBeLessThanOrEqual(4);
+    // Made, and after four pictures in a row: one picture queued at a time, as at a drive.
+    expect(w.made.indexOf("stands")).toBe(4);
+    expect(w.made.filter((j) => j === "stands").length).toBe(1);
   });
 
   test("while a mover waits on its blocks of feet (setting off), the worker makes nothing else; once it has set off the rest goes on", () => {

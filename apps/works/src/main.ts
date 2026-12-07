@@ -493,7 +493,8 @@ async function boot(): Promise<Page | null> {
     pointInFrame();
     keepAim();
     keepCardBeside();
-    drawYard(art, { lead: S.held ? heldLead : leadAt(now), pace: power(S.world).pace });
+    // The frame's beginning: one start for all that is made ahead in it, the floor's and the far map's (`aheadUntil`).
+    drawYard(art, { lead: S.held ? heldLead : leadAt(now), pace: power(S.world).pace }, now);
     drawWords(ctx, wordPx, inset.top * S.view.dpr);
     lap("words");
   }

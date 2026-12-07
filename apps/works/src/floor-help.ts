@@ -89,6 +89,8 @@ export class BackInWait {
   #since: number | null = null;
   #told = false;
   #asked = false;
+  /** The near step the view asks to come back in to, while it asks: the view the floor paints ahead is that step's (`camera.ts`, `ease`). */
+  #step: number | null = null;
   readonly #clock: () => number;
   readonly #tell: (text: string) => void;
 
@@ -102,7 +104,14 @@ export class BackInWait {
   frame(zoom: () => void): void {
     this.#asked = false;
     zoom();
-    if (!this.#asked) this.#letGo();
+    if (this.#asked) return;
+    this.#letGo();
+    this.#step = null;
+  }
+
+  /** The near step the view asks to come back in to (`waits`); null while it asks for none. What is waited on is what is painted. */
+  get step(): number | null {
+    return this.#step;
   }
 
   /**
@@ -110,8 +119,9 @@ export class BackInWait {
    * its floor (`lacking`) or what stands round it, asked of the land's workers for it now (`round`: found
    * on the page as it is shown, that is a frame of 10 to 25 ms).
    */
-  waits(view: Box | null, lacking: Lacking | null, round: Pick<Round, "ahead" | "has"> | null): boolean {
+  waits(view: Box | null, lacking: Lacking | null, round: Pick<Round, "ahead" | "has"> | null, step: number | null = null): boolean {
     this.#asked = true;
+    this.#step = step;
     const lacks = backInLacks(view, lacking, round);
     const now = this.#clock();
     if (this.#since === null && lacking !== null && lacking.all > 0) backInWaits.began.push(lacking);
@@ -223,10 +233,15 @@ const BURST = 16;
 const BURST_MS = 250;
 
 export class Errands {
-  /** The chunks in hand, by `c,r`, each when it was given; what came, first first, not put on the sheet yet; and those chunks, by `c,r`. */
-  readonly #flying = new Map<string, number>();
+  /** The chunks in hand, by `c,r`, each when it was given and what for; what came, first first, not put on the sheet yet; and those chunks, by `c,r`, with what for. */
+  readonly #flying = new Map<string, { readonly given: number; readonly key: string }>();
   readonly #came: Came[] = [];
-  readonly #cameAt = new Set<string>();
+  readonly #cameAt = new Map<string, string>();
+  /**
+   * Chunks given and not answered yet: those in hand, and those taken back as late or forgotten since,
+   * which a worker still holds. Each counts against `FLYING_MOST` until its answer comes, whatever came of it.
+   */
+  #unanswered = 0;
   /** Chunks the workers could not paint, by `c,r`: the page's to paint, until everything is forgotten. */
   readonly #pages = new Set<string>();
   /** When a chunk was last taken back as late: the workers are given nothing for `RESTS_MS` after. */
@@ -278,9 +293,9 @@ export class Errands {
     return this.#burst;
   }
 
-  /** How many chunks are out: in the workers' hands, or come and not yet put (`FLYING_MOST`). */
+  /** How many chunks are out: in the workers' hands (answered or not, `#unanswered`), or come and not yet put (`FLYING_MOST`). */
   get #out(): number {
-    return this.#flying.size + this.#came.length;
+    return this.#unanswered + this.#came.length;
   }
 
   /** How many more chunks may be given to `help` now. */
@@ -313,13 +328,13 @@ export class Errands {
   }
 
   /**
-   * Whether a chunk of the country's ground a view lacks now, at column `c`, row `r`, is the workers'
-   * (`help`): not one they could not paint or held too long, the workers trusted, and in their hands or
-   * one of them free to take it (`FloorHelp.takes`). Else the page paints it, as before.
+   * Whether a chunk of the country's ground a view lacks now, at column `c`, row `r`, painted for `key`,
+   * is the workers' (`help`): not one they could not paint or held too long, the workers trusted, and in
+   * their hands for it or one of them free to take it (`FloorHelp.takes`). Else the page paints it, as before.
    */
-  takes(c: number, r: number, help: FloorHelp): boolean {
+  takes(c: number, r: number, key: string, help: FloorHelp): boolean {
     if (!this.theirs(c, r) || this.late(c, r) || !this.trusted) return false;
-    return this.has(c, r) || help.takes;
+    return this.has(c, r, key) || help.takes;
   }
 
   /** Lets go of what came and is no longer wanted (`wanted`), however long the frame has run: counted as dropped. */
@@ -328,7 +343,7 @@ export class Errands {
       const got = this.#came[i];
       if (got === undefined || wanted(got.c, got.r, got.key)) continue;
       this.#came.splice(i, 1);
-      this.#cameAt.delete(`${got.c},${got.r}`);
+      if (this.#cameAt.get(`${got.c},${got.r}`) === got.key) this.#cameAt.delete(`${got.c},${got.r}`);
       this.counts.dropped++;
     }
     if (this.#came.length === 0) this.#burst = false;
@@ -341,7 +356,7 @@ export class Errands {
 
   /** Whether the chunk at column `c`, row `r` was in the workers' hands `LATE_MS` or more: taken back from them, for the page to paint. */
   late(c: number, r: number): boolean {
-    const given = this.#flying.get(`${c},${r}`);
+    const given = this.#flying.get(`${c},${r}`)?.given;
     if (given === undefined || this.#clock() - given < LATE_MS) return false;
     this.#flying.delete(`${c},${r}`);
     this.counts.late++;
@@ -353,7 +368,7 @@ export class Errands {
   sweep(): void {
     const now = this.#clock();
     let any = false;
-    for (const [at, given] of this.#flying)
+    for (const [at, { given }] of this.#flying)
       if (now - given >= LATE_MS) {
         this.#flying.delete(at);
         this.counts.late++;
@@ -364,9 +379,9 @@ export class Errands {
     this.#failed();
   }
 
-  /** Whether the chunk at column `c`, row `r` is in the workers' hands, or came and waits to be put. */
-  has(c: number, r: number): boolean {
-    return this.#flying.has(`${c},${r}`) || this.#cameAt.has(`${c},${r}`);
+  /** Whether the chunk at column `c`, row `r` is in the workers' hands painted for `key`, or came so and waits to be put: one asked for what it showed before is not. */
+  has(c: number, r: number, key: string): boolean {
+    return this.#flying.get(`${c},${r}`)?.key === key || this.#cameAt.get(`${c},${r}`) === key;
   }
 
   /** Gives `help` a chunk to paint, its box in the country's pixels (`at`), unless as many as may be are in hand (`urgent`, `first`: `FloorHelp.ground`); says whether it was. */
@@ -374,7 +389,8 @@ export class Errands {
     // Only when a worker may take it (`FloorHelp.room`, `takes`): none answering null for want of one.
     if (this.#out >= FLYING_MOST || !this.theirs(c, r) || (urgent ? !help.takes : help.room <= 0)) return false;
     const given = this.#clock();
-    this.#flying.set(`${c},${r}`, given);
+    this.#flying.set(`${c},${r}`, { given, key });
+    this.#unanswered++;
     void this.#painted(c, r, key, help.ground(at.x, at.y, at.w, at.h, urgent, first), given);
     return true;
   }
@@ -382,7 +398,7 @@ export class Errands {
   /** The next chunk that came, first first; none when none waits. */
   next(): Came | undefined {
     const got = this.#came.shift();
-    if (got !== undefined) this.#cameAt.delete(`${got.c},${got.r}`);
+    if (got !== undefined && this.#cameAt.get(`${got.c},${got.r}`) === got.key) this.#cameAt.delete(`${got.c},${got.r}`);
     if (this.#came.length === 0) this.#burst = false;
     return got;
   }
@@ -392,7 +408,7 @@ export class Errands {
     return this.#came.length > 0;
   }
 
-  /** Everything painted is forgotten: what is in hand is let go when it comes (it is no longer in hand). */
+  /** Everything painted is forgotten: what is in hand is let go when it comes (it is no longer in hand), and counts against the bound till then. */
   forget(): void {
     this.#flying.clear();
     this.#came.length = 0;
@@ -410,15 +426,16 @@ export class Errands {
     given: number,
   ): Promise<void> {
     const got = await pixels;
+    this.#unanswered--;
     // Forgotten since, or taken back as late (and maybe given again since): let go.
-    if (this.#flying.get(`${c},${r}`) !== given) return;
+    if (this.#flying.get(`${c},${r}`)?.given !== given) return;
     this.#flying.delete(`${c},${r}`);
     if (got === null) {
       this.#pages.add(`${c},${r}`);
       this.#failed();
     } else {
       this.#came.push({ c, r, key, pixels: got, at: this.#clock() });
-      this.#cameAt.add(`${c},${r}`);
+      this.#cameAt.set(`${c},${r}`, key);
     }
   }
 }

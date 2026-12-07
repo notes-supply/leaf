@@ -58,6 +58,7 @@ export function watched(of: GroundSource, takes = 0, clock = { at: 0 }): Watched
     rough: (tx, ty, cleared) => of.rough(tx, ty, cleared),
     // The country's ground alone, where the source says so, for the land's workers (`floor-workers.test.ts`).
     ...(of.plain ? { plain: (b: Box) => of.plain?.(b) ?? null } : {}),
+
     *painting(g, b, cleared) {
       painted.push(b);
       yield* of.painting(g, b, cleared);
@@ -66,6 +67,8 @@ export function watched(of: GroundSource, takes = 0, clock = { at: 0 }): Watched
       done.push({ box: b, bits: bitsOf(cleared), key, on: g.canvas, copies: card.copied.length, clears: log.clears });
     },
   };
+  // How often its land has changed, read as it is now, where the source says (a getter: a spread would copy its value).
+  if ("revision" in of) Object.defineProperty(src, "revision", { get: () => of.revision });
   const c = document.createElement("canvas");
   c.width = 400;
   c.height = 300;

@@ -87,6 +87,78 @@ describe("what stands round the view", () => {
     expect(rounds.round({ ...view, x: view.x + 280 }).things.some(help.isTheirs)).toBe(true);
   });
 
+  test("refused while the view waits to come back in, it is not waited for: the page finds it as it is shown", async () => {
+    let refuse = true;
+    const help = workers();
+    const pool = {
+      stands: (x: number, y: number, w: number, h: number): Promise<Standing | null> =>
+        refuse ? Promise.resolve(null) : help.pool.stands(x, y, w, h),
+    };
+    const rounds = new Rounds(
+      region,
+      () => pool,
+      () => false,
+    );
+    rounds.round({ x: 0, y: 0, w: 1280, h: 720 });
+    const back = { x: JOINS.square.x - 640, y: JOINS.square.y - 360, w: 1280, h: 720 };
+    rounds.ahead(back);
+    expect(rounds.has(back)).toBe(false);
+    await Promise.resolve();
+    // Refused: to hand, as the page will find it, frame after frame while it is asked again and refused.
+    for (let k = 0; k < 3; k++) {
+      expect(rounds.has(back)).toBe(true);
+      rounds.ahead(back);
+      expect(rounds.has(back)).toBe(true);
+      await Promise.resolve();
+    }
+    // Taken by the workers once the trap has set off: theirs.
+    refuse = false;
+    rounds.ahead(back);
+    await Promise.resolve();
+    expect(rounds.has(back)).toBe(true);
+    expect(rounds.round(back).things.some(help.isTheirs)).toBe(true);
+  });
+
+  test("an answer to a box asked before the places moved never stands for the box asked after", async () => {
+    const answers: (() => void)[] = [];
+    const asked: Box[] = [];
+    const pool = {
+      stands: (x: number, y: number, w: number, h: number): Promise<Standing | null> => {
+        const box = { x, y, w, h };
+        asked.push(box);
+        // Answered when the test says, each with a board of its own box.
+        return new Promise((done) => answers.push(() => done({ things: [theirs(box)], lights: [] })));
+      },
+    };
+    const rounds = new Rounds(
+      region,
+      () => pool,
+      () => false,
+    );
+    rounds.round({ x: 0, y: 0, w: 1280, h: 720 });
+    const a = { x: JOINS.square.x - 640, y: JOINS.square.y - 360, w: 1280, h: 720 };
+    rounds.ahead(a);
+    rounds.forget();
+    // Asked again for a box overlapping the first, so the first's answer would hold the view if taken for it.
+    const b = { ...a, x: a.x + 100 };
+    rounds.ahead(b);
+    expect(asked.length).toBe(2);
+    // A's answer comes first: not to hand for B, and never shown for it.
+    answers[0]?.();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(rounds.has(b)).toBe(false);
+    answers[1]?.();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(rounds.has(b)).toBe(true);
+    // The one board shown is B's, in the middle of the box asked for B (the page's pixels, here the country's).
+    const boards = rounds.round(b).things.filter((s) => s.list === "board" && s.n === 7);
+    const mid = (k: number): number => (asked[k]?.x ?? 0) + (asked[k]?.w ?? 0) / 2;
+    expect(boards.map((s) => s.x)).toEqual([mid(1)]);
+    expect(mid(0)).not.toBe(mid(1));
+  });
+
   test("about to be shown, it is asked ahead (a far rung's view coming back in), and taken once shown", async () => {
     const help = workers();
     const rounds = new Rounds(

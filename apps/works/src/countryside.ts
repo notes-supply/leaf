@@ -198,6 +198,8 @@ export class Rounds {
   #past = AROUND;
   #round: Round = { things: [], lights: [] };
   readonly #asked: { box: Box | null; found: Standing | null; at: number } = { box: null, found: null, at: 0 };
+  /** The box last refused by the workers (a trap setting off has their turns), until an answer comes: the page finds what stands there itself as it is shown. */
+  #refused: Box | null = null;
 
   constructor(
     region: Region,
@@ -256,8 +258,9 @@ export class Rounds {
   /** Whether what stands round a view is to hand: found for a box holding it, or come from the workers for one; always with no workers (the page finds it at once, as before). */
   has(view: Box): boolean {
     const [b, a] = [this.#box, this.#asked];
-    // With no workers, or the workers resting, the page finds it as it is shown: nothing to wait for.
+    // With no workers, the workers resting, or refused, the page finds it as it is shown: nothing to wait for.
     if (this.#workers() === null || this.#resting() || (b !== null && holds(b, view))) return true;
+    if (this.#refused !== null && holds(this.#refused, view)) return true;
     return a.box !== null && a.found !== null && holds(a.box, view);
   }
 
@@ -275,7 +278,7 @@ export class Rounds {
 
   /** The page's places moved, or what lies on them changed: what was found or asked is for them no longer. */
   forget(): void {
-    this.#box = null;
+    [this.#box, this.#refused] = [null, null];
     Object.assign(this.#asked, { box: null, found: null });
   }
 
@@ -283,9 +286,10 @@ export class Rounds {
     const got = await found;
     if (this.#asked.box !== box) return;
     // Refused (a trap setting off has the workers' turns): asked again at the next frame, as the page
-    // finding it itself costs a frame 10 to 25 ms, its land not made on the page any more.
-    if (got === null) this.#asked.box = null;
-    else this.#asked.found = got;
+    // finding it itself costs a frame 10 to 25 ms, its land not made on the page any more. Meanwhile
+    // nothing waits for it: as shown, the page finds it.
+    if (got === null) [this.#asked.box, this.#refused] = [null, box];
+    else [this.#asked.found, this.#refused] = [got, null];
   }
 }
 

@@ -495,6 +495,8 @@ const wantsPower = (kind: Kind): boolean => (DRAW[kind] ?? 0) > 0 || (GIVES[kind
 interface Frame {
   readonly art: Art;
   readonly now: Moment;
+  /** When the frame began, on the page's clock: what is made ahead in it counts its one share from here (`aheadUntil`). */
+  readonly began: number;
   readonly g: Painter;
   /** The layers the dusk and the pieces in hand are drawn on. */
   readonly dusk: Layer;
@@ -528,10 +530,9 @@ const depotAt = (f: Frame): { dx: number; dfoot: number } => ({
  * or is about to be built. Each layer draws only what can show in the picture, judged by how far
  * what it draws reaches.
  */
-export function drawYard(art: Art, now: Moment): void {
+export function drawYard(art: Art, now: Moment, began = performance.now()): void {
   const on = stage.on;
   if (!on) return;
-  const began = performance.now();
   const g = on.p;
   const W = picture.canvas.width / g.scale;
   const H = picture.canvas.height / g.scale;
@@ -555,6 +556,7 @@ export function drawYard(art: Art, now: Moment): void {
     const f: Frame = {
       art,
       now,
+      began,
       g,
       dusk: on.dusk,
       held: on.held,
@@ -613,7 +615,7 @@ export function drawYard(art: Art, now: Moment): void {
 function floorLayer(f: Frame, hands: Hands, others: readonly Still[]): void {
   const { g, W, H, cx, cy, tx0, ty0, tx1, ty1, view } = f;
   const { land } = f.w;
-  f.floor.lay(view, hands);
+  f.floor.lay(view, hands, f.began);
   // Bought a moment ago: the cleared ground opens out from the signpost, over the forest's floor.
   for (const n of hands.clearing) {
     const plot = land.plots[n];
