@@ -37,9 +37,9 @@ export interface GuideStep {
   /** Fallback highlight box in town pixels if no prop hit box is found. */
   readonly fallback: Rect;
   /**
-   * Its card at the top of the screen, not over the dock, where the screen is wider than the card: a stop
-   * at the town's bottom edge, where a card at the bottom would take the view past the edge, onto what the
-   * town does not paint either side of it (`hud.ts`'s `covered`). A phone's card covers the whole width.
+   * Its card at the top of the screen, not over the dock: a stop at the town's bottom edge, where a card
+   * at the bottom would take the view past the edge, onto what the town does not paint beside the card
+   * (`hud.ts`'s `covered`).
    */
   readonly high?: true;
 }

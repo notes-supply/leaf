@@ -56,15 +56,29 @@ const PICTURES: readonly {
   { is: "sign", thing: "signpost", half: 11, up: 27 },
 ];
 
+/** A box in the page's places. */
+export interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+/** A thing of the capital's square's picture, as a box in the page's places; null where the plan has no capital. */
+export function squareThingBox(region: Region, thing: SquareThing): Box | null {
+  const capital = region.layout.towns.find((t) => t.id === 0);
+  const pic = PICTURES.find((p) => p.thing === thing);
+  const prop = pic === undefined ? undefined : TOWN.props.find((q) => q.is === pic.is);
+  if (capital === undefined || pic === undefined || prop === undefined) return null;
+  const foot = fromCountry(Math.round((capital.x + prop.x) * PX), Math.round((capital.y + prop.y) * PX));
+  return { x: foot.x - pic.half, y: foot.y - pic.up, w: pic.half * 2 + 1, h: pic.up };
+}
+
 /** The thing of the capital's square whose picture a place (the page's) is on, or null: on its picture, never below its foot. */
 export function squareThingAt(region: Region, p: Place): SquareThing | null {
-  const capital = region.layout.towns.find((t) => t.id === 0);
-  if (capital === undefined) return null;
-  for (const { is, thing, half, up } of PICTURES) {
-    const prop = TOWN.props.find((q) => q.is === is);
-    if (prop === undefined) continue;
-    const foot = fromCountry(Math.round((capital.x + prop.x) * PX), Math.round((capital.y + prop.y) * PX));
-    if (Math.abs(p.x - foot.x) <= half && p.y < foot.y && p.y >= foot.y - up) return thing;
+  for (const { thing } of PICTURES) {
+    const b = squareThingBox(region, thing);
+    if (b !== null && p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h) return thing;
   }
   return null;
 }

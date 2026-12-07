@@ -2,18 +2,16 @@
  * The signpost on the capital's square (`figure/square.ts`), pressed on foot: where the homes are. With no
  * home of yours, how many of the capital's sites are free for your yard and the nearest by road, in the
  * chooser's own numbers and names (`here.ts`, from Leaf's choices), and a button that chooses one (the
- * Works' page with the chooser up, `square-press.ts`). With a home, how far it is, and Home.
+ * Works' page with the chooser up, `square-press.ts`). With a home, how far it is, and Home. Its card is
+ * the kit's, as a piece's is: it stands beside the signpost and you, clear of both (`showSignpost`).
  */
-import { layer } from "@sequoia-leaf/kit/dialog.ts";
-import { el } from "@sequoia-leaf/kit/dom.ts";
+import { close, type Description, pick, register } from "@sequoia-leaf/kit/card.ts";
 import { tilesText, whole } from "@sequoia-leaf/kit/say.ts";
 
-import { button } from "../ui/parts.ts";
-import { offerCard, offerOnPage } from "./here.ts";
 import { noneFree, siteName } from "./panel.ts";
 import type { Mark, SiteFacts } from "./sites.ts";
 
-/** What the signpost says, and what its gold button says and does. */
+/** What the signpost says, and what its button says and does. */
 export interface Signpost {
   readonly title: string;
   readonly lines: readonly string[];
@@ -40,43 +38,43 @@ export function homesWords(
   if (nearest === null) return noneFree(others);
   return [
     `${whole(free.length)} of ${whole(facts.length)} sites are free.`,
-    `The nearest is ${siteName(nearest)}, ${tilesText(nearest.road)}.`,
+    `The nearest is ${siteName(nearest)}, ${tilesText(nearest.road)} away.`,
   ];
 }
 
 /** What the signpost says of your home: how far it is. */
 export const yourHomeWords = (tiles: number): string[] => [`Your home is ${tilesText(Math.round(tiles))} away.`];
 
-/** The signpost's card: its title over what it says, its gold button and Close. */
-function signpostCard(s: Signpost & { readonly close: () => void }): HTMLElement {
-  return offerCard(
-    s.title,
-    s.lines.map((text) => el("p", "k-read", { text })),
-    [el("div", "home-card-acts", {}, button("gold", [s.go.words], s.go.act), button("wood", ["Close"], s.close))],
-  );
-}
+/** The signpost's card's reference. */
+export const SIGNPOST_REF = "signpost:square";
 
-/** The signpost's card on the page: one at a time, put away by Close, by Escape, or by its button. */
-const page: { card: ReturnType<typeof offerOnPage<Signpost & { readonly close: () => void }>> | null } = {
-  card: null,
-};
-const up: { layered: (() => void) | null } = { layered: null };
-
-/** Puts the signpost's card away. */
-export function closeSignpost(): void {
-  up.layered?.();
-  up.layered = null;
-  page.card?.draw(null);
-}
-
-/** Opens the signpost's card with what it says now. */
-export function openSignpost(s: Signpost): void {
-  page.card ??= offerOnPage(signpostCard);
-  const card = page.card;
+/** What the signpost's card says, as the kit's card shows it: its title, its lines, and its one button. */
+export function signpostCard(s: Signpost): Description {
   const act = (): void => {
-    closeSignpost();
+    close();
     s.go.act();
   };
-  card.draw({ ...s, go: { words: s.go.words, act }, close: closeSignpost });
-  up.layered ??= layer(card.at, closeSignpost);
+  return {
+    name: s.title,
+    glance: s.lines.join(" "),
+    actions: [{ label: s.go.words, look: "sm", on: act }],
+  };
+}
+
+/** What the card is asked for, worked out again whenever the kit draws it (Leaf's word on the homes may come meanwhile). */
+const held: { said: (() => Signpost) | null } = { said: null };
+
+/** A box on the screen. */
+interface ScreenBox {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+/** Opens the signpost's card beside `box` (the signpost and you, on the screen), saying what `said` says when drawn. */
+export function showSignpost(said: () => Signpost, box: ScreenBox): void {
+  if (held.said === null) register("signpost", () => (held.said === null ? null : signpostCard(held.said())));
+  held.said = said;
+  pick(SIGNPOST_REF, box.x, box.y, box.w, box.h);
 }
