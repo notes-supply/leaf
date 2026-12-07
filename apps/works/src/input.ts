@@ -80,7 +80,7 @@ export const inputHooks: {
   caller: (order: number) => void;
   /** Escape or Enter while the letter is up. */
   letter: () => boolean;
-  /** Whether a letter that must be read is up: it holds the keys that move you, or the view. */
+  /** Whether a letter that must be read is up: it holds every key that acts in the world, and those that move you or the view (`READING`). */
   reading: () => boolean;
   /** Escape with nothing else to put away: the settings menu. */
   settings: () => void;
@@ -91,9 +91,17 @@ export const inputHooks: {
 /** The places of the keys held down that walk the member, or move the view (`WORKS_KEYS.isDown`). */
 const held = new Set<string>();
 
+/**
+ * How many times a walking key has gone down (not its repeats), or a finger begun to steer: a fresh
+ * press is told from a key held by it (the trap's road, `figure/reins.ts`), however quickly it was let go
+ * and pressed again.
+ */
+const presses = { n: 0 };
+
 /** A key that walks the member (or in a visit moves the view), held until it comes up. */
 function moveView(e: KeyboardEvent): void {
   held.add(placeOf(e));
+  if (!e.repeat) presses.n++;
   e.preventDefault();
 }
 
@@ -176,8 +184,26 @@ const BARE: ReadonlySet<WorksAction> = new Set([...LOOKING, "home", "trap"]);
 
 /** Whether the yard's own building is to hand: not with the interface put away, out of the gate, or from the Site rung out. */
 const building = (): boolean => !isBare() && !outOfGate() && !beyondYard();
-/** Whether a key's action is done: a visitor only looks about, and so does anyone with the building stepped back. */
-const takes = (id: WorksAction): boolean => (!S.visiting || LOOKS.has(id)) && (building() || BARE.has(id));
+/**
+ * What may be done while a letter that must be read is up: look about (zoom, the town's rung, the
+ * borders), and put it away. No key acts in the world under it: not the trap's, Space, building,
+ * Undo or a panel. The walking keys are only noted as held: the way held is nothing while it is up
+ * (`wayHeld`), and they move you once it is put away.
+ */
+const READING: ReadonlySet<WorksAction> = new Set([
+  "up",
+  "left",
+  "down",
+  "right",
+  "zoomIn",
+  "zoomOut",
+  "map",
+  "borders",
+  "back",
+]);
+/** Whether a key's action is done: under a letter only looking about; a visitor only looks about, and so does anyone with the building stepped back. */
+const takes = (id: WorksAction): boolean =>
+  (!inputHooks.reading() || READING.has(id)) && (!S.visiting || LOOKS.has(id)) && (building() || BARE.has(id));
 
 interface Down {
   id: number;
@@ -369,7 +395,10 @@ function fingerDown(d: Down, t: { x: number; y: number }, when: number): void {
     for (const o of downs.values()) [o.moved, o.steer] = [true, null];
     return;
   }
-  if (steering()) d.steer = new Finger(d.x, d.y, when);
+  if (steering()) {
+    d.steer = new Finger(d.x, d.y, when);
+    presses.n++;
+  }
   // A finger kept on a thing asks what it is (what rides a belt first): its card, pinned, even with a tool in hand.
   d.hold.after(LONG_PRESS, () => {
     if (d.moved || downs.get(d.id) !== d || isBare() || beyondYard()) return;
@@ -552,7 +581,7 @@ function dropPresses(): void {
 export function stepInput(dt: number): void {
   const { dx, dy } = wayHeld();
   if (you()) {
-    steerYou(dx, dy);
+    steerYou(dx, dy, presses.n);
     if (dx !== 0 || dy !== 0) holdView(false);
     if (stepYou(dt)) keepAim(true);
     track(dt);

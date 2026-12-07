@@ -15,7 +15,7 @@
  * goes by a solid of its own: the yard's fence with its gate shut, so it never comes inside.
  */
 import { PIXEL_UNITS } from "@sequoia-leaf/core";
-import { freed, type Place, type Solid, SQUARE, standOn, unsound } from "@sequoia-leaf/factory";
+import { blocked, freed, type Place, type Solid, SQUARE, standOn, unsound } from "@sequoia-leaf/factory";
 import type { CountryLive, Mode } from "@sequoia-leaf/kit/country.ts";
 import { Flag } from "@sequoia-leaf/kit/realtime.ts";
 import type { Body } from "@sequoia-leaf/kit/skin.ts";
@@ -52,6 +52,24 @@ export const CANNOT = "The trap cannot get through to the lane from here. Walk t
  * are `goes` pixels (twelve tiles) further from it than you have been since you called it.
  */
 const CALL = { coming: 0.45, from: 40, going: 0.4, ahead: 14, beside: 14, reach: 20, goes: 12 * 16 } as const;
+/**
+ * The room you are set down with when you get down from the trap, in pixels each side of your feet and
+ * up from them (`unsound`'s box): half a tile, so nobody is set down at the lip of deep water with the
+ * water under their body. And how many rings of squares round the trap's near side are looked through for it.
+ */
+const ROOM = 8;
+const ROOM_RINGS = 8;
+
+/**
+ * Whether the whole of the room a figure set down needs is clear (`ROOM` each side of its feet and up),
+ * looked at every two pixels as the walking rule looks along a way: nothing solid is narrower, so no
+ * boulder's foot falls between the looks.
+ */
+function roomAt(solid: Solid, x: number, y: number): boolean {
+  for (let dy = -ROOM; dy <= 0; dy += 2)
+    for (let dx = -ROOM; dx <= ROOM; dx += 2) if (solid.at(x + dx, y + dy) !== null) return false;
+  return true;
+}
 /** How far round a place, in squares of the walk, a trap called there looks for a spot to wait at; and how many it tries the walk to. */
 const WAIT_LOOK = { rings: 6, walks: 8 } as const;
 /** The bit of a motion's flags that says somebody is off the ground in a hop (as a yard's room has it). */
@@ -69,6 +87,8 @@ export class Abroad {
   body: Body | null = null;
   /** Hears what a player should read: the trap cannot get through, or is stuck. */
   said: (text: string) => void = () => {};
+  /** Whether a road is driven at the driving rung just now, where the trap holds a road more strongly (`Trap.holdsRoad`). */
+  roadHold: () => boolean = () => false;
   #trap: Trap | null = null;
   #phase: Phase = "foot";
   /** Seconds into the phase, and where the trap rolls in from. */
@@ -172,13 +192,17 @@ export class Abroad {
       : { x: this.figure.drawX, y: this.figure.drawY };
   }
 
-  /** On foot, the keys walk you; in the trap, they drive it, but while it draws up for you to get down. `ago`: how long before the end of the next frame they changed. */
-  steer(dx: number, dy: number, ago = 0): void {
+  /**
+   * On foot, the keys walk you; in the trap, they drive it, but while it draws up for you to get down.
+   * `ago`: how long before the end of the next frame they changed; `presses`: how many times a walking
+   * key has gone down (the trap tells a fresh press from a key held).
+   */
+  steer(dx: number, dy: number, ago = 0, presses?: number): void {
     const p = this.#phase;
     const walks = p === "foot" || p === "going" || p === "waiting";
     this.figure.steer(walks ? dx : 0, walks ? dy : 0, ago);
     // Drawing up for you to get down, it takes no steering, as it takes no tap.
-    if (p === "riding" && !this.#leaving) this.#trap?.steer(dx, dy, ago);
+    if (p === "riding" && !this.#leaving) this.#trap?.steer(dx, dy, ago, presses);
   }
 
   /** Everything stops where it is going: the window lost the focus. */
@@ -303,6 +327,7 @@ export class Abroad {
       () => {},
       (text) => this.said(text),
     );
+    this.#trap.holdsRoad = () => this.roadHold();
     this.#from = { x: spot.x - Math.cos(angle) * CALL.from, y: spot.y - Math.sin(angle) * CALL.from };
     this.#phase = "coming";
     this.#t = 0;
@@ -374,16 +399,38 @@ export class Abroad {
     if (phase === "up") this.figure.hop();
   }
 
-  /** You get down beside the trap, on its near side: south of one seen from its side, east of one seen end on. */
+  /** You get down beside the trap, on its near side (south of one seen from its side, east of one seen end on) where there is room to stand. */
   #getDown(t: Trap): void {
     const way = sideOf(t.face);
     const side = way === 1 || way === 2;
-    const at = freed(this.#solid, t.x + (side ? 0 : CALL.beside), t.y + (side ? CALL.beside : 0));
+    const at = this.#roomBeside(t, { x: t.x + (side ? 0 : CALL.beside), y: t.y + (side ? CALL.beside : 0) });
     this.figure.put(Math.round(at.x), Math.round(at.y));
     this.figure.way = way;
     this.figure.hop();
     this.#leaving = false;
     this.#next("down");
+  }
+
+  /**
+   * Where you get down from the trap: `near`, its near side, where you have room to stand there (`ROOM`,
+   * the whole of it) and can step to it straight from the trap; else the nearest such spot, the square
+   * `near` is in first and then the rings round it; else the walking rule's nearest clear ground.
+   */
+  #roomBeside(t: Place, near: Place): Place {
+    const solid = this.#solid;
+    const fits = (p: Place): boolean => roomAt(solid, p.x, p.y) && blocked(solid, t.x, t.y, p.x, p.y) === null;
+    const asked = { x: Math.round(near.x), y: Math.round(near.y) };
+    if (fits(asked)) return asked;
+    const [cx, cy] = [Math.floor(near.x / SQUARE), Math.floor(near.y / SQUARE)];
+    const far = (p: Place): number => Math.hypot(p.x - near.x, p.y - near.y);
+    for (let r = 0; r <= ROOM_RINGS; r++) {
+      const ring: Place[] = [];
+      for (let dy = -r; dy <= r; dy++)
+        for (let dx = -r; dx <= r; dx += Math.abs(dy) === r ? 1 : 2 * r) ring.push(standOn(cx + dx, cy + dy));
+      const best = ring.filter(fits).toSorted((a, b) => far(a) - far(b))[0];
+      if (best !== undefined) return best;
+    }
+    return freed(solid, near.x, near.y);
   }
 
   /** A step of the view's look ahead: toward the way the trap heads by its pace, at most a share of half the view, settling without overshoot. */

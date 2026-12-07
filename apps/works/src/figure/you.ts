@@ -36,7 +36,8 @@ export interface Going {
   readonly ground: Ground | null;
   /** Whether you are going anywhere: walking, or the trap about. */
   readonly moving: boolean;
-  steer(dx: number, dy: number): void;
+  /** The keys held; `presses`, how many times a walking key has gone down (a fresh press told from a key held). */
+  steer(dx: number, dy: number, presses?: number): void;
   step(dt: number): void;
   tap(to: Place): boolean;
   halt(): void;
@@ -157,9 +158,9 @@ export const byNewWalk = (): boolean => here.you?.character instanceof Walker;
 export const drivingGround = (): Ground | null => here.you?.going?.ground ?? null;
 
 /** The walking keys this frame: they walk you, or drive the trap you are in. */
-export function steerYou(dx: number, dy: number): void {
+export function steerYou(dx: number, dy: number, presses?: number): void {
   const y = here.you;
-  if (y?.going) y.going.steer(dx, dy);
+  if (y?.going) y.going.steer(dx, dy, presses);
   else y?.character.steer(dx, dy);
 }
 

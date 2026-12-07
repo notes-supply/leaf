@@ -17,8 +17,13 @@ import { fromCountry, toCountry } from "../origin.ts";
 const PX = 16;
 const CELL = 64;
 
-/** A road or a lane: its points in the page's pixels, and how far either side of its line it is laid, with its edge, in pixels. */
+/**
+ * A road or a lane: what it is in the plan (`road:<road's id>`, `lane:<town's id>:<its lane>`, the
+ * same however often the lines are laid out again), its points in the page's pixels, and how far either
+ * side of its line it is laid, with its edge, in pixels.
+ */
 export interface Line {
+  readonly id: string;
   readonly kind: "road" | "lane";
   readonly points: readonly { readonly x: number; readonly y: number }[];
   readonly half: number;
@@ -140,8 +145,9 @@ const keyOf = (cx: number, cy: number): number => cy * 4096 + cx;
 /** Every road and lane known, by the cells their stretches cross. */
 function laidOut(region: Region): Map<number, Line[]> {
   const out = new Map<number, Line[]>();
-  const lay = (kind: Line["kind"], pts: readonly { x: number; y: number }[], half: number): void => {
+  const lay = (id: string, kind: Line["kind"], pts: readonly { x: number; y: number }[], half: number): void => {
     const line: Line = {
+      id,
       kind,
       points: unspiked(pts).map((p) => fromCountry(p.x * PX + PX / 2, p.y * PX + PX / 2)),
       half,
@@ -160,7 +166,8 @@ function laidOut(region: Region): Map<number, Line[]> {
       else list.push(line);
     }
   };
-  for (const road of region.layout.roads) lay("road", road.points, HALVES.road);
-  for (const town of region.layout.townParts) for (const lane of town.lanes) lay("lane", lane.points, HALVES.lane);
+  for (const road of region.layout.roads) lay(`road:${road.id}`, "road", road.points, HALVES.road);
+  for (const town of region.layout.townParts)
+    town.lanes.forEach((lane, k) => lay(`lane:${town.town}:${k}`, "lane", lane.points, HALVES.lane));
   return out;
 }

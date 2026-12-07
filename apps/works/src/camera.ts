@@ -28,13 +28,13 @@ import { drawUnder, hideUnder } from "./under.ts";
 import {
   countryFar,
   countryStep,
+  drivenRoad,
   drivingStep,
   FAR,
   farSteps,
   furthestNear,
   markSize,
   natural,
-  ROAD_STEP,
   type Rung,
   rungOf,
   tilePx,
@@ -499,8 +499,8 @@ export function track(dt: number): void {
 /** Milliseconds the view eases over out to the driving rung and back in from it, as the pace eases from one ground's to another's. */
 const DRIVE_MS = 1000;
 
-/** The step a road between towns is driven at (`ROAD_STEP`): a test stands at the driving rung here before its art lands. */
-export const drivenRoad: { step: number | null } = { step: ROAD_STEP };
+/** The step a road between towns is driven at now (`zoom.ts`). */
+export { drivenRoad };
 
 /**
  * While you drive, the step for the trap's ground (`DriveZoom`), and back to the step you stood at once
@@ -510,13 +510,15 @@ export const drivenRoad: { step: number | null } = { step: ROAD_STEP };
 const drive = new DriveZoom();
 function driveZoom(dt: number): void {
   const on = drivingGround();
-  if (on === null && !drive.on) return;
   const [w, h] = screenPx();
-  const screen = { w, h, dpr: window.devicePixelRatio || 1 };
   const base = natural(w, h);
-  const win = windowNow();
   // The step the view is going to: in the country a zoom in is taken once its move ends (`glideBy`).
   const at = base + steps + going.in;
+  // At the driving rung (or going out to it) a road is held more strongly; near in, steering is as it was.
+  drivenRoad.atRung = drivenRoad.step !== null && at === drivenRoad.step;
+  if (on === null && !drive.on) return;
+  const screen = { w, h, dpr: window.devicePixelRatio || 1 };
+  const win = windowNow();
   const to = drive.next(dt, on, at, {
     least: 1 - rungs().length,
     most: base + ZOOM.in,

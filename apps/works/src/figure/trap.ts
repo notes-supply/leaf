@@ -24,7 +24,7 @@ import { ROLL, TURNS_A_SECOND } from "../art/trap.ts";
 import type { Course } from "./course.ts";
 import { DRIVE } from "./feel.ts";
 import type { Lines } from "./lines.ts";
-import { type Ground, Reins } from "./reins.ts";
+import { type Asking, type Ground, Reins } from "./reins.ts";
 import { Steering, STEP, Ticks } from "./ticks.ts";
 import { type Face, faceOf } from "./trap-face.ts";
 import { type Planned, planTrapWay, Stuck } from "./trap-way.ts";
@@ -87,7 +87,18 @@ export class Trap {
   turned = 0;
   readonly #ticks = new Ticks();
   readonly #keys = new Steering();
-  #asked: { dx: number; dy: number; ago: number }[] = [];
+  #asked: { dx: number; dy: number; ago: number; presses: number }[] = [];
+  /**
+   * The keys and how many times a walking key had gone down, at the last step, and that count now: a key
+   * held without change is told from a fresh press, a quick let-go and press between two frames included.
+   */
+  #keysWere = { dx: 0, dy: 0, presses: 0 };
+  #presses = 0;
+  /**
+   * Whether it is driven at the driving rung, where a road is held more strongly (`reins.ts`): a key
+   * held without change keeps the road whatever it does, and a fresh press is judged as a join.
+   */
+  holdsRoad: () => boolean = () => false;
   readonly #reins: Reins;
   #route: Route | null = null;
   /** Its pace as its ground and its driver set it, and how fast that is changing; what it goes may be less, against something. */
@@ -136,9 +147,13 @@ export class Trap {
     return this.#route?.course.end ?? null;
   }
 
-  /** The keys held say which way to go (0, 0 for none), from `ago` seconds before the end of the next frame. Steering lets go of any way being driven. */
-  steer(dx: number, dy: number, ago = 0): void {
-    this.#asked.push({ dx, dy, ago });
+  /**
+   * The keys held say which way to go (0, 0 for none), from `ago` seconds before the end of the next
+   * frame; `presses`, how many times a walking key has gone down (the input's count). Steering lets go of
+   * any way being driven.
+   */
+  steer(dx: number, dy: number, ago = 0, presses = this.#presses): void {
+    this.#asked.push({ dx, dy, ago, presses });
     if (dx !== 0 || dy !== 0) this.#route = null;
   }
 
@@ -193,7 +208,10 @@ export class Trap {
   /** A frame of `dt` seconds, where `solid` says what is solid and `paved` where there is road ground. */
   step(dt: number, solid: Solid, paved: (x: number, y: number) => boolean): void {
     const end = this.#ticks.endOf(dt);
-    for (const a of this.#asked) this.#keys.set(a.dx, a.dy, end - a.ago);
+    for (const a of this.#asked) {
+      this.#keys.set(a.dx, a.dy, end - a.ago);
+      this.#presses = a.presses;
+    }
     this.#asked = [];
     const drawn = { x: this.drawX, y: this.drawY };
     const k = this.#ticks.run(dt, (from) => {
@@ -209,8 +227,12 @@ export class Trap {
   /** One step. */
   #tick(solid: Solid, paved: (x: number, y: number) => boolean, keys: { dx: number; dy: number }, now: number): void {
     const asked = this.#ask(keys);
+    const was = this.#keysWere;
+    const held = keys.dx === was.dx && keys.dy === was.dy && this.#presses === was.presses;
+    this.#keysWere = { dx: keys.dx, dy: keys.dy, presses: this.#presses };
+    const asking: Asking = this.holdsRoad() ? (held ? "held" : "fresh") : "near";
     const pace = this.#reins.pace(this.x, this.y, paved(this.x, this.y), now);
-    const want = asked === null ? 0 : this.#heading(asked, pace, now);
+    const want = asked === null ? 0 : this.#heading(asked, pace, now, asking);
     this.#settle(want);
     const [x, y] = [this.x, this.y];
     if (this.#arriving(solid)) this.#pace = Math.min(this.#pace, CREEP);
@@ -237,8 +259,10 @@ export class Trap {
   }
 
   /** It turns toward the way asked (helped along a road), or round where it stands for a way behind it; gives back the pace it wants. */
-  #heading(asked: Asked, pace: number, now: number): number {
-    const helped = asked.keys ? this.#reins.head(asked.angle, this.x, this.y, this.head, this.#pace, now) : null;
+  #heading(asked: Asked, pace: number, now: number, asking: Asking): number {
+    const helped = asked.keys
+      ? this.#reins.head(asked.angle, this.x, this.y, this.head, this.#pace, now, asking)
+      : null;
     const angle = helped?.angle ?? asked.angle;
     const off = wrap(angle - this.head);
     if (!this.#turning && Math.abs(off) >= DRIVE.back) this.#turning = true;

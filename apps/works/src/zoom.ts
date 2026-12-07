@@ -148,6 +148,13 @@ export const DRIVING_STEP = 0;
  */
 export const ROAD_STEP: number | null = null;
 
+/**
+ * The step a road between towns is driven at now (`ROAD_STEP`; a test or a review page stands at the
+ * driving rung here before its art lands), and whether the view is at it (or going out to it) just now
+ * (`atRung`, the camera's): there a road is held more strongly as it is driven (`figure/reins.ts`).
+ */
+export const drivenRoad: { step: number | null; atRung: boolean } = { step: ROAD_STEP, atRung: false };
+
 /** A step of the zoom as the page draws it: screen pixels a tile, what draws its ground, and whether movers on it are markers. */
 export interface Step {
   readonly px: number;
