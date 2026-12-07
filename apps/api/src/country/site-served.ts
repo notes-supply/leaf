@@ -55,6 +55,9 @@ const handlers = Layer.unwrap(
       OutpostLand: ({ site }) => asked(() => work.outpostLand(site)),
       RouteLength: ({ from, to }) => asked(() => work.routeLength(from, to)),
       Drives: ({ from, town }) => asked(() => ({ sites: work.drives(from, town) })),
+      OutpostTowns: () => asked(() => ({ towns: work.outpostTowns() })),
+      Ends: () => asked(() => work.ends()),
+      Takeable: ({ site, as }) => asked(() => work.takeable(site, as)),
       SiteMap: ({ sites }) => Effect.sync(() => ({ bytes: composeSiteMap(sites, codesKept, CODES_KEPT) })),
     });
   }),

@@ -47,6 +47,7 @@ import {
   type Unreadable,
   yardOf,
 } from "./home-keeping.ts";
+import { naturalTaking } from "./natural.ts";
 import type { SiteBox, Way } from "./site-work.ts";
 import { LAND_NOT_MADE, type Sites } from "./sites.ts";
 
@@ -101,6 +102,11 @@ export interface Place {
 export type Places = Shut | Coming | Unreadable | { readonly is: "places"; readonly places: readonly Place[] };
 
 const no = (code: OutpostRefusal["code"], message: string): OutpostRefusal => ({ is: "refused", code, message });
+/** A site that may not be taken as an outpost, in the take's words. */
+const refusedOutpost = (why: "no_such_site" | "town_not_open"): OutpostRefusal =>
+  why === "town_not_open"
+    ? no("town_not_open", "That town takes no outposts")
+    : no("no_such_site", "There is no such site");
 
 /** The player's balance, as the price is weighed against it. */
 export const purseOf = (deps: Deps, player: PlayerId) =>
@@ -199,16 +205,29 @@ const takeNow = (cx: Keeping, playing: Playing, site: number, asked: number) => 
     const { balance } = yield* purseOf(cx.deps, player);
     const before = outpostRefusal(now.yard, spendable(now.yard, balance), asked);
     if (before !== null) return { answer: no(before.code, before.why) };
-    const made = yield* cx.sites.outpostLand(site);
-    if ("coming" in made) return { answer: { is: "coming", seconds: made.coming } };
-    if ("box" in made) return yield* keepOutpost(cx, playing, { ...now, yard: now.yard }, made, asked);
-    if ("refused" in made && made.refused === "not_made") return { answer: no("land_not_made", LAND_NOT_MADE) };
-    return {
-      answer:
-        "refused" in made && made.refused === "town_not_open"
-          ? no("town_not_open", "That town takes no outposts")
-          : no("no_such_site", "There is no such site"),
-    };
+    const land = yield* outpostLandOf(cx, site);
+    if ("box" in land) return yield* keepOutpost(cx, playing, { ...now, yard: now.yard }, land, asked);
+    return { answer: land };
+  });
+
+/**
+ * A site's land as an outpost, or why not: whether it may be taken as one asked first (`takeable`),
+ * whichever way its land then comes; then its natural land where it is made (the land every outpost
+ * there is given), else made on the sites' thread.
+ */
+const outpostLandOf = (cx: Keeping, site: number) =>
+  Effect.gen(function* (): Effect.fn.Return<
+    { readonly box: SiteBox; readonly text: string } | Coming | OutpostRefusal
+  > {
+    const may = yield* cx.sites.takeable(site, "outpost");
+    if ("coming" in may) return { is: "coming", seconds: may.coming };
+    if ("refused" in may) return refusedOutpost(may.refused);
+    const made =
+      (yield* naturalTaking(cx.deps.natural, cx.deps.lands, may.box, "outpost")) ?? (yield* cx.sites.outpostLand(site));
+    if ("coming" in made) return { is: "coming", seconds: made.coming };
+    if ("box" in made) return made;
+    if ("refused" in made && made.refused === "not_made") return no("land_not_made", LAND_NOT_MADE);
+    return refusedOutpost("refused" in made && made.refused === "town_not_open" ? "town_not_open" : "no_such_site");
   });
 
 /** A give-up's checks that need no catching up: the outpost the player's, and bare (catching up stands nothing on it). */

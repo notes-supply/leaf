@@ -26,6 +26,7 @@ import type { Play, Playing } from "../play/service.ts";
 import type { PlayStore, Stored } from "../play/store.ts";
 import { Lost } from "../play/write.ts";
 import type { Claim, Claims } from "./claims.ts";
+import type { NaturalLands } from "./natural.ts";
 import type { SiteBox } from "./site-work.ts";
 import { decodeOn } from "./standing.ts";
 
@@ -70,6 +71,8 @@ export type Deps = {
   readonly watchers: Watchers["Service"];
   readonly random: SecureRandom.SecureRandom["Service"];
   readonly play: Play["Service"];
+  /** Every site's natural land, which a take of it gives where it is the land the take would make (`naturalTaking`). */
+  readonly natural: NaturalLands["Service"];
 };
 
 /** The player's yard as stored, read on the land it names: none yet (`yard` null), or the yard. */

@@ -53,6 +53,7 @@ import {
   yardOf,
 } from "./home-keeping.ts";
 import { markClaims, type MarkLegs } from "./marks.ts";
+import { NaturalLands, naturalTaking } from "./natural.ts";
 import { type GivingUp, type OutpostChoices, outpostsOn, type OutpostTaking, type Places } from "./outpost-keeping.ts";
 import { type Buying, type Ends, type Joining, lengthsFor, routesOn, type Sending } from "./route-keeping.ts";
 import { listOf, NO_ROUTES, type RoutesList, routesOf } from "./route-marks.ts";
@@ -202,6 +203,7 @@ export class Homes extends Context.Service<
         watchers: yield* Watchers,
         random: yield* SecureRandom.SecureRandom,
         play: yield* Play,
+        natural: yield* NaturalLands,
       };
       const marked = new Map<number, string>();
       // Every route in the country as one list, made as the marks are: after each change of the country's and each minute.
@@ -364,6 +366,25 @@ function homesOn(sites: Sites, deps: Deps, markSoon: Effect.Effect<void>) {
   const takeOnce = (playing: Playing, site: number) =>
     throughNow(deps, playing, "home", takeable(playing, site), takeNow(playing, site));
 
+  /**
+   * A site's land as a home for a yard that has reached these plots, or why not: whether it may be taken
+   * as a home asked first (`takeable`), whichever way its land then comes; then, for a yard within the
+   * first ring, the site's natural land where it is made (the land its making would give), else made on
+   * the sites' thread, which says too whether the site holds the yard.
+   */
+  const homeLandOf = (site: number, reached: readonly string[], second: boolean) =>
+    Effect.gen(function* (): Effect.fn.Return<{ readonly box: SiteBox; readonly text: string } | Coming | Refusal> {
+      const may = yield* sites.takeable(site, "home");
+      if ("coming" in may) return { is: "coming", seconds: may.coming };
+      if ("refused" in may) return refusedSite(may.refused, second);
+      const natural = homestead(reached) ? yield* naturalTaking(deps.natural, deps.lands, may.box, "home") : null;
+      const made = natural ?? (yield* sites.land(site, reached));
+      if ("coming" in made) return { is: "coming", seconds: made.coming };
+      if ("refused" in made) return refusedSite(made.refused, second);
+      if ("holdsNot" in made) return refused("does_not_hold", `${plotName(made.holdsNot)} does not fit on that site`);
+      return made;
+    });
+
   /** A take or a move on the yard brought to now: checked again, its land made, kept with its claim. */
   const takeNow = (playing: Playing, site: number) => (now: Now) =>
     Effect.gen(function* (): Effect.fn.Return<Changed<Taking>, Lost> {
@@ -376,11 +397,8 @@ function homesOn(sites: Sites, deps: Deps, markSoon: Effect.Effect<void>) {
       const second = offer.value.seconds.some((c) => c.site === site);
       // A second-kind site the yard is not offered is refused before its land is made.
       if (readParcelId(site).kind === "second" && !second) return { answer: notOffered };
-      const made = yield* sites.land(site, reached);
-      if ("coming" in made) return { answer: { is: "coming", seconds: made.coming } };
-      if ("refused" in made) return { answer: refusedSite(made.refused, second) };
-      if ("holdsNot" in made)
-        return { answer: refused("does_not_hold", `${plotName(made.holdsNot)} does not fit on that site`) };
+      const made = yield* homeLandOf(site, reached, second);
+      if (!("box" in made)) return { answer: made };
       // A move takes the player's cart routes with it: each end at home measured anew from the plan.
       const routes = yield* lengthsFor(sites, now.yard, site);
       if (!("lengths" in routes)) return { answer: routes };

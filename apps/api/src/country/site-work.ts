@@ -9,6 +9,7 @@
  * of, the stretches round the capital; the land's chunks are read as the sites asked of need them.
  */
 import {
+  endOf,
   holds,
   homeRule,
   legsOf,
@@ -16,10 +17,12 @@ import {
   outpostRule,
   outpostShare,
   outpostTown,
+  roadsBetween,
   routeLength,
   secondSites,
   secondStretches,
   siteLand,
+  type SiteRule,
   SOUND_SECONDS,
   stretchPart,
   townOfSite,
@@ -60,10 +63,11 @@ export function orMissing<A>(work: () => A): A | { readonly missing: string } {
 }
 
 /** A site's land as a record, with the site's box; or why it is none. */
-export type Made =
-  | { readonly box: SiteBox; readonly text: string }
-  | { readonly refused: "no_such_site" | "town_not_open" }
-  | { readonly holdsNot: string };
+/** Why a site may not be taken as asked: no such site, or a town that takes none of that kind. */
+export type Refused = { readonly refused: "no_such_site" | "town_not_open" };
+export type Made = { readonly box: SiteBox; readonly text: string } | Refused | { readonly holdsNot: string };
+/** Whether a site may be taken as a home or as an outpost (`SiteWork.takeable`): its box, or why not. */
+export type Takeable = { readonly box: SiteBox } | Refused;
 
 /** Where the region comes from: opened (it may read parts), and a kept part's bytes, or null. */
 export interface RegionSource {
@@ -97,6 +101,14 @@ export interface Way {
 /** A route's three legs (out, the roads, in) as a drive's lanes and roads; none where none joins them. */
 const wayOf = (legs: readonly [number, number, number] | null): Way | null =>
   legs === null ? null : { lanes: legs[0] + legs[2], roads: legs[1] };
+/** Every drive's ends (`SiteWork.ends`): each site's, and the roads between the towns they meet. */
+export interface Ends {
+  readonly ends: readonly { readonly site: number; readonly town: number; readonly length: number }[];
+  readonly roads: readonly { readonly from: number; readonly to: number; readonly length: number | null }[];
+  /** The towns open for outposts left out, their parts not kept yet: their drives are worked out as asked. */
+  readonly leftOut: readonly number[];
+}
+
 /** The drive to a site from a home (`SiteWork.drives`): its lanes' and roads' tiles; null where none joins them. */
 export interface Drive {
   readonly site: number;
@@ -171,13 +183,57 @@ export class SiteWork {
    * it the site cannot take: the first whose leaving out would let it.
    */
   land(site: number, reached: readonly string[]): Made {
-    const p = this.#site(site);
-    if (p === null) return { refused: "no_such_site" };
-    const open = p.kind === "home" ? OPEN_TOWNS.includes(p.town) : this.#capitalSeconds().includes(p);
-    if (!open) return { refused: "town_not_open" };
+    const asked = this.#asHome(site);
+    if ("refused" in asked) return asked;
+    const p = asked.parcel;
     const region = this.#opened;
     if (!holds(region, p, reached)) return { holdsNot: notHeld(region, p, reached) };
     return { box: boxOf(p), text: landText(siteLand(region, p, homeRule(reached))) };
+  }
+
+  /**
+   * Every drive's ends, once (`Ends`): each site a member may drive from or to (the capital's home and
+   * second-kind sites, and every town's sites as outposts, each town's part laid; a town whose part is
+   * not kept yet left out), and the roads
+   * between each town those of the capital meet and each town open for outposts. From them any drive
+   * between towns is said at once (`driveOf`), as `drives` would work it out.
+   */
+  ends(): Ends {
+    const { layout } = this.#opened;
+    // A town whose part is not kept yet is left out: its drives are worked out as asked (`drives`).
+    const laid = (t: number): Parcel[] | null => {
+      try {
+        return this.#homes(t);
+      } catch (e) {
+        if (e instanceof Missing) return null;
+        throw e;
+      }
+    };
+    const all = this.outpostTowns();
+    const towns = all.filter((t) => laid(t) !== null);
+    const from = [...OPEN_TOWNS.flatMap((t) => this.#homes(t)), ...this.#capitalSeconds()];
+    const to = towns.flatMap((t) => laid(t) ?? []);
+    const ends = [...from, ...to].flatMap((p) => {
+      const end = endOf(layout, p.n);
+      return end === null ? [] : [{ site: p.n, ...end }];
+    });
+    const endBySite = new Map(ends.map((e) => [e.site, e]));
+    const starts = new Set(from.flatMap((p) => endBySite.get(p.n)?.town ?? []));
+    const roads = [...starts].flatMap((a) =>
+      towns.filter((b) => b !== a).map((b) => ({ from: a, to: b, length: roadsBetween(layout, a, b) })),
+    );
+    return { ends, roads, leftOut: all.filter((t) => !towns.includes(t)) };
+  }
+
+  /** The towns open for outposts, the nearest the capital's square first (as the country is made ahead, `warm.ts`). */
+  outpostTowns(): number[] {
+    const { towns } = this.#opened.layout;
+    const capital = towns[0] ?? { x: 0, y: 0 };
+    const far = (t: { readonly x: number; readonly y: number }): number => Math.hypot(t.x - capital.x, t.y - capital.y);
+    return towns
+      .filter((t) => outpostTown(t.id))
+      .toSorted((a, b) => far(a) - far(b))
+      .map((t) => t.id);
   }
 
   /** The home sites of a town open for outposts (every town but the capital), as claims keep them; none for another. */
@@ -187,15 +243,41 @@ export class SiteWork {
 
   /** A home site's land as an outpost, as a record, under its town's kind's rule (`outpostRule`). */
   outpostLand(site: number): Made {
+    const asked = this.#asOutpost(site);
+    if ("refused" in asked) return asked;
+    const { parcel: p, rule } = asked;
+    return { box: boxOf(p), text: landText(siteLand(this.#opened, p, rule)) };
+  }
+
+  /**
+   * Whether a site may be taken as a home or as an outpost: its box, or why not (no such site, or a
+   * town that takes none of that kind). The one place a take's site is refused, whichever way its land
+   * then comes (made here, or a natural land read, `naturalTaking`): `land` and `outpostLand` ask it too.
+   */
+  takeable(site: number, as: "home" | "outpost"): Takeable {
+    const asked = as === "home" ? this.#asHome(site) : this.#asOutpost(site);
+    return "refused" in asked ? asked : { box: boxOf(asked.parcel) };
+  }
+
+  /** A site taken as a home: a home site of a town open for homes, or one of the capital's second-kind sites. */
+  #asHome(site: number): { readonly parcel: Parcel } | Refused {
+    const p = this.#site(site);
+    if (p === null) return { refused: "no_such_site" };
+    const open = p.kind === "home" ? OPEN_TOWNS.includes(p.town) : this.#capitalSeconds().includes(p);
+    return open ? { parcel: p } : { refused: "town_not_open" };
+  }
+
+  /** A site taken as an outpost: a home site of a town open for outposts (every town but the capital), with its town's rule. */
+  #asOutpost(site: number): { readonly parcel: Parcel; readonly rule: SiteRule } | Refused {
     const { kind, x, y } = readParcelId(site);
-    const region = this.#opened;
-    const town = kind === "home" ? region.layout.townAt(x, y) : undefined;
+    const { layout } = this.#opened;
+    const town = kind === "home" ? layout.townAt(x, y) : undefined;
     if (town === undefined) return { refused: "no_such_site" };
     // Its two things its town's share of a home's, by how far the town lies from the capital (`outpostShare`).
-    const rule = outpostTown(town.id) ? outpostRule(town.kind, outpostShare(region.layout, town.id)) : null;
+    const rule = outpostTown(town.id) ? outpostRule(town.kind, outpostShare(layout, town.id)) : null;
     if (rule === null) return { refused: "town_not_open" };
     const p = this.#homes(town.id).find((q) => q.n === site);
-    return p === undefined ? { refused: "no_such_site" } : { box: boxOf(p), text: landText(siteLand(region, p, rule)) };
+    return p === undefined ? { refused: "no_such_site" } : { parcel: p, rule };
   }
 
   /**

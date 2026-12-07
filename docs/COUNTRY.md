@@ -479,6 +479,18 @@ for the capital's 425, about 6.6 MB of records), kept in `works_lands` with whic
 Leaf makes only those not made yet, and none again while that stands. Nothing is made while the
 country is shut, and the route answers `404` then.
 
+**Made ahead from the start** (built, `apps/api/src/country/warm.ts`). What a member's first minutes
+ask is made from Leaf's start while the country is open, on a fiber of its own (never in the way of
+the start or the health check), the most wanted first: the capital's home sites, every one's natural
+land and its map far out; then every drive's ends (`SiteWork.ends`: each site's way to its town's
+square and the roads between towns, so a drive is said at once, `driveOf`); then each town that takes
+outposts the same way, the nearest first. On a quiet day the capital is made in about a minute and
+the rest in about a quarter of an hour; a restart makes only what the database does not keep (the
+natural lands are kept), so it costs a member asking in its first seconds one "coming". A take on a
+site whose natural land is made is given that land, read not made (`naturalTaking`: a home for a yard
+within the first ring, every outpost; the same record). `apps/api/test/cold-country.ts` measures a
+start as production has it, members at once, and what Leaf's other answers wait meanwhile.
+
 **Stills** (built, `apps/api/src/country/stills.ts`). A page draws the yards near the one that runs
 frozen, each fetched again each minute (11). Leaf gives a site's still with no session (`GET
 /v1/game/country/stills/<site>`): the yard on it as Leaf last kept it, in the form a visit is

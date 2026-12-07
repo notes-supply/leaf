@@ -1680,21 +1680,25 @@ switch is turned, not by the players' first start:
    build's plan is missing (the folder was not baked at this commit, or not
    copied), Leaf does not start: it logs `plan_not_baked` with how many of the
    558 it keeps and how many files are another build's, says what to do, and
-   exits, so the deploy fails its health check (with Coolify's rolling update,
-   the release before keeps serving); nothing in the folder is let go. Bake and copy again, or set
+   exits; nothing in the folder is let go. The new container never becomes
+   healthy (the image's `HEALTHCHECK`), so Coolify's rolling update rolls back:
+   it fails the deployment, stops the new container, and the release before
+   keeps serving (Coolify 4.7.10, read from its deploy job on 7 December). That
+   holds while the app maps no host port and sets no fixed or custom container
+   name, any of which makes Coolify stop the old container first. Bake and copy again, or set
    `COUNTRY_PLAN_BAKED=false` for Leaf to work the missing parts out itself
    (one at a time, while players are told "coming").
-5. Make the capital's 425 natural lands (every free home site's land) before
-   anybody looks at a free site: ask the capital's map of its sites once and
-   again until it answers `200` (`202` meanwhile), e.g.
-   `until [ "$(curl -s -o /dev/null -w '%{http_code}' https://<leaf>/v1/game/country/towns/0/sitemap)" = 200 ]; do sleep 5; done`.
-   It takes about 50 s (49 s on a desktop with the plan baked, 56 s
-   measured on the sites' thread), and the log says it is done:
-   `country_natural_lands` with `town: 0`, `made: 425`, `kept: 0` and the
-   milliseconds it took. The lands are kept in the database
-   (`country_natural_lands`), so a later start makes none again (`made: 0`)
-   until a release changes the land's code or the home rule, when this step
-   is done again. Another town's are made the same way on its own first asking.
+5. Nothing to do for the natural lands: Leaf makes the country ahead from its
+   start (`apps/api/src/country/warm.ts`), the capital first. The log says
+   `country_warm` with `town: 0` once the capital's 425 natural lands and its
+   map are made (about a minute; `country_natural_lands` with `made: 425`), then
+   each outpost town's, nearest first (about 20 s each; all 40 in about a quarter
+   of an hour). Deploy at least that long before opening. The lands are kept in
+   the database (`country_natural_lands`), so a later start makes none again
+   (`made: 0`) until a release changes the land's code or a rule's version; a
+   restart costs a member asking in its first seconds one "coming". To measure a
+   start as production has it, before the day:
+   `bun apps/api/test/cold-country.ts --plans <folder> --members 40 --after 120`.
 
 `GET /plan/<mark>/<seed>/<part>` (no sign-in) answers a kept part's bytes,
 `application/octet-stream`, `Cache-Control: public, max-age=31536000,
