@@ -12,6 +12,7 @@ import { tunnelOf, type Wire, type Yard } from "../yard.ts";
 import { comeFirst, intoMerging, owedTurn, takeReady } from "./arrival.ts";
 import { farOnTurn, farRoom } from "./farline.ts";
 import { clampedProg, clampedSlot, itemWant, setLineHeadroom, tryPassThrough, updateTailAfterPlace } from "./line.ts";
+import { packsIn } from "./pull.ts";
 import {
   arrivalPos,
   clearTunnelSlot,
@@ -347,12 +348,24 @@ export function stepTunnel(y: Yard, far: number, wire: Wire, waiting: Uint8Array
   const took = wire.tunnelBlocked[tRow] ?? 0;
   wire.tunnelBlocked[tRow] = 0;
   lockTunnelNode(wire, wire.nodeOf[far] ?? -1);
-  if (wire.tunnelTurns[tRow] === 1) {
-    stepWithTurns(y, far, wayInTile, tRow, span, wire, waiting, del);
-    return;
+  if (wire.tunnelTurns[tRow] === 1) stepWithTurns(y, far, wayInTile, tRow, span, wire, waiting, del);
+  else {
+    lockTunnelNode(wire, wire.nodeOf[wayInTile] ?? -1);
+    stepTunnelChain(y, wayInTile, far, tRow, span, wire, waiting, del, false, tookAt(took));
   }
-  lockTunnelNode(wire, wire.nodeOf[wayInTile] ?? -1);
-  stepTunnelChain(y, wayInTile, far, tRow, span, wire, waiting, del, false, tookAt(took));
+  if (wire.waysIn.length !== 0) wayInStepped(y, wayInTile, wire, del);
+}
+
+/**
+ * A way-in mouth fed from more than one side, faster than a tile a tick, merges as a belt's first tile
+ * does, its tunnel the line: once its tunnel has stepped it takes in what is ready (`takeReady`), and the
+ * carriers of one tile that hand to it step right after (`drain`).
+ */
+function wayInStepped(y: Yard, wayInTile: number, wire: Wire, del: Delivery): void {
+  const node = wire.nodeOf[wayInTile] ?? -1;
+  if (!merges(wire, node)) return;
+  takeReady(y, wayInTile, node, wire, del);
+  del.drain(y, wayInTile, wire, del);
 }
 
 /** How far past its end the thing a fast carrier took from a tunnel's way-in mouth went (`TOOK_IN`), or -1. */
@@ -465,7 +478,9 @@ export function handIntoTunnelIn(
   const turns = wire.tunnelTurns[tRow] === 1;
   const end = (turns ? span + 1 : span + 2) * ACROSS;
   const pull = wire.nodePull[node] ?? 0;
-  const rawPos = arrivalPos(over, vFrom, v, fromWait, pull, wire.nodeHeadroom[node] ?? 0);
+  // One fed from more than one side packs what comes in behind what came before, as a belt does (`packsIn`).
+  const packs = wire.waysIn.length === 0 ? fromWait : packsIn(y, wayInTile, node, side, fromWait, wire, del);
+  const rawPos = arrivalPos(over, vFrom, v, packs, pull, wire.nodeHeadroom[node] ?? 0);
   if (passesWhole(y, far, node, n, rawPos, end, v, pull, wire, del, depth, turns)) return;
   placeInTunnel(y, wayInTile, far, node, tRow, span, n, side, rawPos > end ? end : rawPos, pull, wire, turns);
 }
