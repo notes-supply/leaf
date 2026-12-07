@@ -35,7 +35,7 @@ import { iconButton } from "../ui/parts.ts";
 import { type Choosing, type Event, STARTING, step, takeable } from "./choosing.ts";
 import { moveMap } from "./gestures.ts";
 import { ownedTiles, Previews, staysWhy } from "./land.ts";
-import { type Acts, friendBody, legend, listBody, type Shown, siteBody, siteName } from "./panel.ts";
+import { type Acts, friendBody, legend, listBody, otherHomeTowns, type Shown, siteBody, siteName } from "./panel.ts";
 import { CAPITAL, type Choice, type Homes, homesOn } from "./routes.ts";
 import { marksOf, reachBox } from "./sites.ts";
 import { nearFriend, suggest } from "./suggest.ts";
@@ -106,6 +106,8 @@ export class Chooser {
   /** The record id of the land shown for the site taken, and the one Leaf answered the take with. */
   #checked: { readonly shown: string; readonly leaf: string } | null = null;
   #framed = false;
+  /** The other towns that take homes, by name: worked out once, the first time the panel is shown. */
+  #others: readonly string[] | null = null;
   /** Whether what the map shows changed since it was last drawn (a pan, a step, a mark); a picture made draws it again too. */
   #stale = true;
 
@@ -521,6 +523,7 @@ export class Chooser {
       now: outside.now(),
       owned: yard === null ? 0 : ownedTiles(yard),
       stays: yard !== null && this.#c.moving ? staysWhy(yard) : null,
+      others: (this.#others ??= otherHomeTowns(town.country.region.layout.towns)),
     };
   }
 

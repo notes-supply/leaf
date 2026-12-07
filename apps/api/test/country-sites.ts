@@ -136,5 +136,8 @@ export function OUTPOST2(): Parcel {
   return other;
 }
 
-/** The sites' work on the test country, as a test Leaf's `sites` fake (`testLeaf`). */
-export const testSites = () => Effect.sync(() => workHere(new SiteWork({ open: testRegion, part: () => null })));
+/** The sites' work on the test country, its second-kind sites offered where `sound` says so. */
+export const testSitesSound = (sound: (site: number) => boolean) =>
+  Effect.sync(() => workHere(new SiteWork({ open: testRegion, part: () => null }, sound)));
+/** The sites' work on the test country, as a test Leaf's `sites` fake (`testLeaf`): its second-kind site offered. */
+export const testSites = () => testSitesSound(() => true);

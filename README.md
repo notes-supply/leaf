@@ -1766,7 +1766,9 @@ route below is `404` with `country_shut`, and nothing is written.
   It answers `{ "site", "town", "land", "rev" }`, `land` the record's id
   (`GET /land/<id>`). Refused with `409`, keeping nothing: `site_taken`,
   `town_not_open`, `does_not_hold` (the message names the plot), `has_home`,
-  `not_offered` (a second-kind site to a yard 20 home sites hold),
+  `not_offered` (a second-kind site not offered to the yard: they are
+  offered only to a yard fewer than 20 home sites hold, and only those whose
+  land passes every check a home's land is held to, `SOUND_SECONDS`),
   `land_not_made` ("This site's land could not be made. Choose another site.":
   Leaf logs `country_land_not_made` and offers the site no more); `404`
   `no_such_site`; `400` `invalid_site` for a body that names no site; `202`

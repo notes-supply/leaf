@@ -10,12 +10,13 @@
  *
  * Every word is plain and every number goes through the kit's `say.ts`.
  */
+import { OPEN_TOWNS, townNames } from "@sequoia-leaf/country";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { duration, whole } from "@sequoia-leaf/kit/say.ts";
 
 import { type Choosing, takeable } from "./choosing.ts";
 import type { Preview } from "./land.ts";
-import type { Move } from "./routes.ts";
+import { CAPITAL, type Move } from "./routes.ts";
 import type { Mark, SiteFacts } from "./sites.ts";
 import type { nearFriend, Suggestion } from "./suggest.ts";
 
@@ -35,6 +36,8 @@ export interface Shown {
   readonly owned: number;
   /** Why the yard in its home stays where it is, in words, where the page can tell (`staysWhy`); null otherwise. */
   readonly stays: string | null;
+  /** The other towns that take homes, by name (`otherHomeTowns`): none at launch. */
+  readonly others: readonly string[];
 }
 
 /** What a press in the panel does. */
@@ -58,6 +61,21 @@ export function moveWords(move: Move | null, now: number, stays: string | null =
   if (Number.isFinite(from))
     return `You moved your home less than a day ago. You can move it again in ${duration(Math.max(60, (from - now) / 1000))}.`;
   return "You moved your home less than a day ago, so it cannot move yet.";
+}
+
+/** The towns besides the capital that take homes (`OPEN_TOWNS`), by name, from the plan's towns. */
+export function otherHomeTowns(towns: Parameters<typeof townNames>[0]): string[] {
+  const names = townNames(towns);
+  return OPEN_TOWNS.filter((t) => t !== CAPITAL).map((t) => names.get(t) ?? `Town ${whole(t)}`);
+}
+
+/** What the chooser says when no site here is free for the yard: so, and where else homes are taken, or that nowhere is yet. */
+export function noneFree(others: readonly string[]): string[] {
+  const elsewhere =
+    others.length === 0
+      ? "No other town takes homes yet."
+      : `${new Intl.ListFormat("en", { type: "conjunction" }).format(others)} ${others.length === 1 ? "takes" : "take"} homes too.`;
+  return ["No site here is free for your yard.", elsewhere];
 }
 
 /** "Site 37". */
@@ -107,6 +125,7 @@ export function listBody(s: Shown, acts: Acts): HTMLElement[] {
   if (why !== null) out.push(el("p", "k-coral", { text: why }));
   if (s.c.choices === null)
     out.push(el("p", "k-dim", { text: "Working out which sites your yard fits on. This takes a few seconds." }));
+  else if (free === 0) out.push(...noneFree(s.others).map((text) => el("p", "", { text })));
   else out.push(el("p", "", { text: `${whole(free)} of ${whole(s.facts.size)} sites are free for you.` }));
   if (s.suggestions.length > 0) {
     out.push(el("p", "k-label", { text: "Suggested" }));
