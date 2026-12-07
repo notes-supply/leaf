@@ -135,8 +135,9 @@ export class Out {
   readonly trip = new Trip();
   /** The country's plan, for whose site a place is on (`claims.ts`). */
   readonly region: Region;
-  /** Your player id, to know your own claim among the room's. */
+  /** Your player id, to know your own claim among the room's; and your name, for your own routes' carts. */
   who = "";
+  whoName: string | null = null;
   /** What is done each time you cross the fence (`outside`, which way), and whether you were inside it at the last frame. */
   readonly #crossed: (outside: boolean) => void;
   #inside: boolean;
@@ -495,7 +496,7 @@ export class Out {
     this.crowd.step(dt, this.abroad.place);
     this.trip.step(this.abroad.place);
     // Your routes from your home (the state's, never the yard you stand in) and its site's number.
-    stepCarts(this.carts, dt, this.abroad.place, ownNow(this.who));
+    stepCarts(this.carts, dt, this.abroad.place, ownNow({ player: this.who, name: this.whoName }));
     if (this.crowd.room) this.abroad.tell(this.crowd.room, dt);
   }
 
@@ -585,6 +586,7 @@ export function goOut(
   const at = by.yardless && gate !== null ? gate.stand : doorOf(S.world.land);
   const you = new Out(c.region.region, c.solid, () => S.world, at, ground, onCrossed, stillsBeside, c.solid);
   you.who = who.id;
+  you.whoName = who.name;
   you.yardless = by.yardless;
   // Out of the town's gate, in front of it; else, left out in the country, just outside your own gate (`LEFT_OUT`).
   if (gate !== null && !by.yardless) you.put(gate.stand);

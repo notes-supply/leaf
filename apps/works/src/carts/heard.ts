@@ -9,26 +9,39 @@
  *   last asked (`ASK_EVERY_MS`), with the tag it holds (`If-None-Match`): Leaf answers `304` while no
  *   route changed, and `404` while the country is shut (no routes). One asking at a time; one that
  *   fails is asked again a minute later.
- * - **Joining.** Each route is keyed by its identity (`routeId`: its owner's player and its number). Yours from your state win over the
- *   list's (they are newer: carts bought this frame), keeping the legs and towns the list gives them
- *   where your state has none; one the list has not yet has none, and its carts wait for them (`carts.ts`
- *   works them out from the plan where it can). The same list is given back while nothing changed, so
- *   whoever holds ways by it (`carts.ts`, `#hold`) does nothing again.
+ * - **Joining.** Each route is keyed by its identity (`routeId`: its owner's player and its loading
+ *   dock, which stays the route's while its number moves). Yours from your state win over the list's
+ *   (they are newer: carts bought this frame, a route ended), keeping the legs and towns the list gives
+ *   them while their ends and length are still the list's, and the owner's name where yours has none;
+ *   one the list has not yet has none, and its carts wait for them (`carts.ts` works them out from the
+ *   plan where it can). The same list is given back while nothing changed, so whoever holds ways by it
+ *   (`carts.ts`, `#hold`) does nothing again.
  */
 import { routeSince } from "@sequoia-leaf/factory";
 
 import { routeKey } from "./kept.ts";
 
 /**
+ * A route's loading dock: the yard it stands in (an outpost's site; none for its owner's home, which
+ * may move and takes its docks with it) and its tile there. One dock, one route.
+ */
+export interface Dock {
+  readonly site: number | null;
+  readonly tile: number;
+}
+
+/**
  * A cart route as the page knows it: whose (their name, none while Leaf knows none), which it is (its
- * owner's player and its number among their routes, the one a cart is bought on: `routeId`), between
- * which two sites, how long in road tiles and how many carts, and when its carts began (Leaf's clock,
+ * owner's player and its loading dock: `routeId`), its number among its owner's routes now (the one a
+ * cart is bought on, which moves when an earlier route ends: never its identity), between which two
+ * sites, how long in road tiles and how many carts, and when its carts began (Leaf's clock,
  * milliseconds); and its three legs' lengths in whole tiles (out, the roads, in) and the towns at its
  * ends, none while they are not known, when its carts are not drawn.
  */
 export interface KnownRoute {
   readonly owner: string | null;
   readonly player: string | null;
+  readonly dock: Dock | null;
   readonly route: number | null;
   readonly from: number;
   readonly to: number;
@@ -61,12 +74,19 @@ function townsOf(v: unknown): readonly [number, number] | null {
   return isNumber(a) && isNumber(b) ? [a, b] : null;
 }
 
+/** A route's loading dock as Leaf says it: its yard's site (none for the home) and its tile; none for anything else. */
+function dockOf(v: unknown): Dock | null {
+  const [site, tile] = [field(v, "site"), field(v, "tile")];
+  return isNumber(tile) && (site === null || isNumber(site)) ? { site, tile } : null;
+}
+
 /**
- * A route's identity: its owner's player and its number among their routes. Two routes between the
- * same two sites are two routes; none for a route Leaf did not number.
+ * A route's identity: its owner's player and its loading dock, which stays the route's while it lasts
+ * (its home moved, an earlier route ended). Two routes between the same two sites are two routes;
+ * none for a route Leaf did not say the dock of.
  */
-export const routeId = (r: Pick<KnownRoute, "player" | "route">): string | null =>
-  r.player === null || r.route === null ? null : `${r.player}#${r.route}`;
+export const routeId = (r: Pick<KnownRoute, "player" | "dock">): string | null =>
+  r.player === null || r.dock === null ? null : `${r.player}@${r.dock.site ?? "home"}:${r.dock.tile}`;
 
 /** A route as Leaf's list says it; null for one that does not read. */
 export function listedRoute(v: unknown): KnownRoute | null {
@@ -79,6 +99,7 @@ export function listedRoute(v: unknown): KnownRoute | null {
   return {
     owner: typeof name === "string" ? name : null,
     player: typeof player === "string" ? player : null,
+    dock: dockOf(field(v, "dock")),
     route: isNumber(route) ? route : null,
     from,
     to,
@@ -142,9 +163,10 @@ export class RouteList {
   }
 }
 
-/** One of your own routes as your state holds it: its two docks' sites (none for your home's), its length, carts and start (in your yard's ticks). */
+/** One of your own routes as your state holds it: its two docks' sites (none for your home's), its loading dock's tile, its length, carts and start (in your yard's ticks). */
 export interface StateRoute {
   readonly from: number | null;
+  readonly load: number;
   readonly to: number | null;
   readonly length: number;
   readonly carts: number;
@@ -173,22 +195,33 @@ export const homeRoutes = (
   homeSite: number | null,
 ): HomeRoutes => ({ homeSite, at: state.home.at, tick: state.home.tick, routes: state.home.routes });
 
+/** Every route of one player's (`player`) as their own state holds it: newer than Leaf's list, which it stands in for whole. */
+export interface OwnRoutes {
+  readonly player: string;
+  readonly routes: readonly KnownRoute[];
+}
+
 /**
  * Your own routes from your home (`HomeRoutes`), you `me` (your player, and your name where known):
- * each between its two sites, numbered as Leaf numbers it (its place among your routes), its start on
- * Leaf's clock as Leaf lists it, from the home's own clock (`routeSince`, as `route-marks.ts`): never
- * from the page's clock, which runs on ahead of a yard catching up. None with no home site.
+ * each by its loading dock, between its two sites, numbered as Leaf numbers it now (its place among
+ * your routes), its start on Leaf's clock as Leaf lists it, from the home's own clock (`routeSince`, as
+ * `route-marks.ts`): never from the page's clock, which runs on ahead of a yard catching up. Not known
+ * (null) with no home site.
  */
-export function ownRoutes(y: HomeRoutes, me: { readonly player: string; readonly name: string | null }): KnownRoute[] {
+export function ownRoutes(
+  y: HomeRoutes,
+  me: { readonly player: string; readonly name: string | null },
+): OwnRoutes | null {
   const home = y.homeSite;
-  if (home === null) return [];
-  return y.routes.flatMap((r, n) =>
+  if (home === null) return null;
+  const routes = y.routes.flatMap((r, n) =>
     r.length <= 0 || r.carts < 1
       ? []
       : [
           {
             owner: me.name,
             player: me.player,
+            dock: { site: r.from, tile: r.load },
             route: n,
             from: r.from ?? home,
             to: r.to ?? home,
@@ -200,10 +233,12 @@ export function ownRoutes(y: HomeRoutes, me: { readonly player: string; readonly
           },
         ],
   );
+  return { player: me.player, routes };
 }
 
-/** One of your routes as one key: which it is, its sites, length, carts and start. */
-const ownKey = (r: KnownRoute): string => `${routeId(r)}:${routeKey(r.from, r.to)}:${r.length}:${r.carts}:${r.since}`;
+/** One of your routes as one key: which it is, its number now, its sites, length, carts, start and owner's name. */
+const ownKey = (r: KnownRoute): string =>
+  `${routeId(r)}#${r.route}:${routeKey(r.from, r.to)}:${r.length}:${r.carts}:${r.since}:${r.owner}`;
 
 /** The last joining: the list and your own routes it was made of, and what it gave. */
 const joined: { listed: readonly KnownRoute[] | null; own: string; routes: readonly KnownRoute[] } = {
@@ -213,21 +248,42 @@ const joined: { listed: readonly KnownRoute[] | null; own: string; routes: reado
 };
 
 /**
+ * Your route (`yours`, newer) with what Leaf's row of it (`r`) adds: its legs and towns only while its
+ * two ends and its length are still the row's (a home moved, a road changed: worked out again, never
+ * the old ends'), and the owner's name where yours has none.
+ */
+function withListed(yours: KnownRoute, r: KnownRoute): KnownRoute {
+  const same = yours.from === r.from && yours.to === r.to && yours.length === r.length;
+  return {
+    ...yours,
+    owner: yours.owner ?? r.owner,
+    legs: yours.legs ?? (same ? r.legs : null),
+    towns: yours.towns ?? (same ? r.towns : null),
+  };
+}
+
+/**
  * The routes the page knows: Leaf's list (`listed`) joined with your own (`own`, `ownRoutes`) by each
- * route's identity (`routeId`), yours in the list's place where it has them (with its legs and towns
- * where yours have none), after it where it has not yet; the same list given back while neither
+ * route's identity (`routeId`, its loading dock), yours in the list's place where it has them (with
+ * its legs and towns while they still fit, `withListed`), after it where it has not yet; a listed
+ * route of yours your state no longer has (ended since) not at all: your state is newer, and whole.
+ * With your routes not known (`null`), the list as it is. The same list given back while neither
  * changed. Two routes between the same two sites are two, never one.
  */
-export function knownRoutes(listed: readonly KnownRoute[], own: readonly KnownRoute[]): readonly KnownRoute[] {
-  const key = own.map(ownKey).join("|");
+export function knownRoutes(listed: readonly KnownRoute[], own: OwnRoutes | null): readonly KnownRoute[] {
+  const key = own === null ? "" : `${own.player}|${own.routes.map(ownKey).join("|")}`;
   if (joined.listed === listed && joined.own === key) return joined.routes;
-  const mine = new Map(own.map((r) => [routeId(r) ?? ownKey(r), r]));
-  const routes = listed.map((r) => {
+  if (own === null) {
+    Object.assign(joined, { listed, own: key, routes: listed });
+    return listed;
+  }
+  const mine = new Map(own.routes.map((r) => [routeId(r) ?? ownKey(r), r]));
+  const routes = listed.flatMap((r) => {
     const id = routeId(r);
     const yours = id === null ? undefined : mine.get(id);
-    if (id === null || yours === undefined) return r;
+    if (id === null || yours === undefined) return r.player === own.player ? [] : [r];
     mine.delete(id);
-    return { ...yours, legs: yours.legs ?? r.legs, towns: yours.towns ?? r.towns };
+    return [withListed(yours, r)];
   });
   Object.assign(joined, { listed, own: key, routes: [...routes, ...mine.values()] });
   return joined.routes;

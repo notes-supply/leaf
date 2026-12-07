@@ -52,6 +52,7 @@ export function labRoute(region: Region): LabRoute {
   const r0: KnownRoute = {
     owner: "Quillon",
     player: "lab",
+    dock: { site: from.n, tile: 0 },
     route: 0,
     from: from.n,
     to: to.n,

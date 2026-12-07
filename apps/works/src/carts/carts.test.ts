@@ -37,6 +37,7 @@ function route(carts: number, since = 1_000_000, to = RC.away): KnownRoute {
   return {
     owner: "Quillon",
     player: "q",
+    dock: { site: RC.home, tile: n },
     route: n,
     from: RC.home,
     to,
@@ -112,6 +113,7 @@ describe("carts on the roads", () => {
     const r: KnownRoute = {
       owner: "Quillon",
       player: "q",
+      dock: { site: D.from, tile: 0 },
       route: 0,
       from: D.from,
       to: D.to,

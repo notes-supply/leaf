@@ -222,12 +222,18 @@ export const stageCountry = (
     const refused: { site: number; kind: string; owner: string; kept: string }[] = [];
     const claim = (owner: string, site: number, kind: "home" | "outpost") =>
       Effect.map(keepClaim(claims, region, owner, site, kind, now), (kept) => {
-        if (kept !== "kept") refused.push({ site, kind, owner, kept });
+        if (kept === "kept") return true;
+        refused.push({ site, kind, owner, kept });
+        return false;
       });
     for (const [k, [site, routes]] of [...bySite.entries()].entries()) {
       const gate = plan.site(site)?.gate;
       const owner = owners[k % Math.max(1, owners.length)];
       if (gate === undefined || gate === null || owner === undefined) continue;
+      // The origin claimed first: its routes staged only once the owner holds it, and a home counted only once kept.
+      const kind = homed.has(owner.id) ? "outpost" : "home";
+      if (!(yield* claim(owner.id, site, kind))) continue;
+      if (kind === "home") homed.add(owner.id);
       const [x, y] = [gate.x * TILE_UNITS + TILE_UNITS / 2, gate.y * TILE_UNITS + TILE_UNITS / 2];
       STAGED.add(site);
       room.mark(markKey(site), x, y, {
@@ -241,13 +247,18 @@ export const stageCountry = (
       // Leaf's own list: the owner's claims and a state of these routes, as a player who joined them would have.
       // An outpost of their own at a far end nobody's staged outpost holds yet: Leaf reads the routes of a player with one.
       const far = routes.map((r) => r["to"]).find((t): t is number => typeof t === "number" && !taken.has(t));
-      yield* claim(owner.id, site, homed.has(owner.id) ? "outpost" : "home");
-      homed.add(owner.id);
       if (far !== undefined && !theirs.has(owner.id)) {
         taken.add(far);
         yield* claim(owner.id, far, "outpost");
       }
-      const states = routes.map((r) => Object.assign({}, r, { from: site, since: (num(r["since"], now) - now) / 100 }));
+      // Each from a loading dock of its own (one dock, one route), in the home (none, as a state holds it) or the outpost.
+      const states = routes.map((r, i) =>
+        Object.assign({}, r, {
+          from: kind === "home" ? null : site,
+          load: i,
+          since: (num(r["since"], now) - now) / 100,
+        }),
+      );
       theirs.set(owner.id, [...(theirs.get(owner.id) ?? []), ...states]);
       marked.push(...routes.map((r) => Object.assign({ from: site, gate }, r, { owner: owner.name })));
     }

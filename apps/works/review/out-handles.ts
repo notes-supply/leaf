@@ -219,7 +219,7 @@ export const outHandles = {
     const o = out();
     if (o === null) return null;
     // The same routes the frame places: Leaf's list joined with your own.
-    const routes = knownRoutes(routeList().listed, ownNow(o.who));
+    const routes = knownRoutes(routeList().listed, ownNow({ player: o.who, name: o.whoName }));
     const view = { x: S.cam.x, y: S.cam.y, w: S.view.w, h: S.view.h };
     const t0 = performance.now();
     for (let k = 0; k < n; k++) o.carts.step(0, routes, view, o.abroad.place, cartsClock.now(), cartsDrawn());

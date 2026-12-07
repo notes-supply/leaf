@@ -11,7 +11,7 @@ import { cartSizeAt } from "../map/cartmarks.ts";
 import { countryFar } from "../map/country.ts";
 import { S } from "../state.ts";
 import type { Carts } from "./carts.ts";
-import { homeRoutes, type KnownRoute, knownRoutes, type ListNet, ownRoutes, RouteList } from "./heard.ts";
+import { homeRoutes, knownRoutes, type ListNet, type OwnRoutes, ownRoutes, RouteList } from "./heard.ts";
 
 /** Leaf's clock as the carts read it, in milliseconds: as the page last heard it. A review page's clips, which step the page's own clock, may set it to theirs. */
 export const cartsClock = { now: (): number => leafClock(outside.now()) };
@@ -30,15 +30,21 @@ const leafList: ListNet = {
     }),
 };
 
-/** Your own routes now (`who`, your player), from your home (`homeRoutes`: the state's, and its site's number from the far map): what each frame of the carts joins with Leaf's list. */
-export const ownNow = (who: string): readonly KnownRoute[] =>
-  ownRoutes(homeRoutes(S, countryFar.now?.homeSite ?? null), { player: who, name: null });
+/**
+ * Your own routes now (`me`: your player, and your name), from your home (`homeRoutes`: the state's,
+ * and its site's number, `homeSite`, from the far map): what each frame of the carts joins with Leaf's
+ * list. Not known (null) while the far map knows no home site of yours.
+ */
+export const ownNow = (
+  me: { readonly player: string; readonly name: string | null },
+  homeSite: number | null = countryFar.now?.homeSite ?? null,
+): OwnRoutes | null => ownRoutes(homeRoutes(S, homeSite), me);
 
 /** Whether carts are placed at the view's rung now: where the markers draw any (`cartSizeAt`), none at the Country rung. */
 export const cartsDrawn = (): boolean => cartSizeAt(16 * S.view.z) !== null;
 
 /** A frame of `dt` seconds of the carts round you (`me`, the page's pixels), of the routes the page knows, your own (`own`, `ownRoutes`) among them. */
-export function stepCarts(carts: Carts, dt: number, me: Place, own: readonly KnownRoute[]): void {
+export function stepCarts(carts: Carts, dt: number, me: Place, own: OwnRoutes | null): void {
   LIST.step(leafList, performance.now());
   const view = { x: S.cam.x, y: S.cam.y, w: S.view.w, h: S.view.h };
   carts.step(dt, knownRoutes(LIST.listed, own), view, me, cartsClock.now(), cartsDrawn());
