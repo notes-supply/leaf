@@ -7,6 +7,7 @@ import {
   ALL_ITEMS,
   type Item,
   item,
+  itemNamed,
   LAND,
   type Land,
   MIXES_N,
@@ -331,7 +332,7 @@ export function houseBedFaults(land: Land, things: readonly string[], side: numb
       near.set(land.deposit[i] ?? NONE, (near.get(land.deposit[i] ?? NONE) ?? 0) + 1);
   });
   for (const d of things) {
-    const n = near.get(item(d)) ?? 0;
+    const n = near.get(itemNamed(d) ?? NONE) ?? 0;
     if (n < side * side) faults.push(`the house has ${n} ${d} within its power, not ${side * side}`);
   }
   return faults;

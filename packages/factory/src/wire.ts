@@ -661,4 +661,3 @@ export const KIT: Kit = {
   litAt,
   pace: (y: Yard): number => power(y).pace,
 };
-export type { Kit };

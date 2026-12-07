@@ -27,15 +27,26 @@ async function share(k: number): Promise<Found> {
   );
   const [text, code] = await Promise.all([new Response(run.stdout).text(), run.exited]);
   if (code !== 0) throw new Error(`share ${k} of the outpost sites ended with ${code}`);
-  return JSON.parse(text) as Found;
+  const found: unknown = JSON.parse(text);
+  if (!isFound(found)) throw new Error(`share ${k} of the outpost sites said something else`);
+  return found;
 }
+
+/** Whether what a share said is what it finds. */
+const isFound = (v: unknown): v is Found =>
+  typeof v === "object" &&
+  v !== null &&
+  ["faults", "times", "rich", "plots"].every((key) => Array.isArray(Reflect.get(v, key)));
 
 describe("every outpost site of the plan", () => {
   test("is sound, its house stands with a bed of each of its town's two things by it, and it holds four times a home's share of them", async () => {
     const shares = await Promise.all(Array.from({ length: SHARES }, (_, k) => share(k)));
-    const [faults, times, rich, plots] = (["faults", "times", "rich", "plots"] as const).map((key) =>
-      shares.flatMap((s) => s[key]),
-    ) as [string[], number[], number[], number[]];
+    const faults = shares.flatMap((s) => s.faults);
+    const [times, rich, plots] = [
+      shares.flatMap((s) => s.times),
+      shares.flatMap((s) => s.rich),
+      shares.flatMap((s) => s.plots),
+    ];
     console.log(
       `${times.length} outposts in ${SHARES} processes: a land in ${median(times).toFixed(0)} ms (median), ${Math.max(...times).toFixed(0)} ms at most; ` +
         `${Math.min(...plots)} to ${Math.max(...plots)} plots; each of the two things ${Math.min(...rich).toFixed(1)} to ` +

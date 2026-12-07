@@ -116,10 +116,9 @@ describe("an outpost's house", () => {
     );
     must(y, { do: "handClearing", plot: "pit", start: "c-1", site: SITE });
     must(y, { do: "buyPlot", plot: "pit", price: 1000, site: SITE });
-    expect([
-      o.plots.includes(F.plotNamed(o.land, "pit") ?? -1),
-      y.plots.includes(F.plotNamed(o.land, "pit") ?? -1),
-    ]).toEqual([true, false]);
+    const pit = F.plotNamed(o.land, "pit");
+    if (pit === null) throw new Error("no Pit");
+    expect([o.plots.includes(pit), y.plots.includes(pit)]).toEqual([true, false]);
   });
 
   it("reads back equal with its clearing part filled", () => {
