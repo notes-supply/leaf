@@ -18,7 +18,7 @@
  */
 import { along, roadsWay } from "@sequoia-leaf/country";
 import { type Land, NONE, type Place, type Yard, yardsOf } from "@sequoia-leaf/factory";
-import { whole } from "@sequoia-leaf/kit/say.ts";
+import { tilesText } from "@sequoia-leaf/kit/say.ts";
 import type { Region } from "@sequoia-leaf/land";
 
 import { outsideGate } from "./figure/gate.ts";
@@ -136,11 +136,7 @@ export function roadTilesTo(region: Region, at: Place, door: Place, town: number
  * tip, the bar while you drive. The one place it is said, so the time by trap joins the tiles here
  * alone once the road's pace is settled. Under a tile, "Here".
  */
-export function wayWords(tiles: number): string {
-  if (tiles < 1) return "Here";
-  const n = Math.round(tiles);
-  return n === 1 ? "1 tile" : `${whole(n)} tiles`;
-}
+export const wayWords = (tiles: number): string => (tiles < 1 ? "Here" : tilesText(tiles));
 
 /** Forgets Leaf's words on lands (a test's own page). */
 export const forgetPlaces = (): void => asked.clear();

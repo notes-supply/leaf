@@ -188,8 +188,22 @@ export interface Wire {
   readonly nodeHeadroom: Int16Array;
   readonly nodePull: Uint8Array;
   readonly nodeStepped: Uint8Array;
-  /** Fast (`v > ACROSS`) joiners, splitters with ways in and far mouths that take turns, for end-of-tick fair merge pulls. */
-  readonly merges: TileList;
+  /**
+   * Carriers of one tile faster than a tile a tick (joiners, splitters, sorters, belts of one tile, far
+   * mouths that take turns), downstream first, for the end of handing on (`transport/catchup.ts`).
+   */
+  readonly fast: TileList;
+  /**
+   * For each node faster than a tile a tick, its ways in, a bit each, and whether more than one thing
+   * hands into it (`transport/shared.ts`'s `FEEDS`, `SINGLES`, `MERGING`); empty where none does.
+   */
+  readonly waysIn: Uint16Array;
+  /** For each fast node more than one thing hands into, the tick (`phase`) a thing last came into it (`transport/pull.ts`'s `packsIn`); empty where none does. */
+  readonly nodeIn: Uint8Array;
+  /** For each fast node more than one thing hands into, the ways in owed a place this tick, stamped with the tick (`transport/arrival.ts`'s `turnAfter`); empty where none does. */
+  readonly nodeOwed: Uint16Array;
+  /** For each fast belt more than one thing hands into, the tick (`phase`) its head was last refused by what it hands to (`transport/arrival.ts`'s `goesOn`); empty where none merges. */
+  readonly nodeHeld: Uint8Array;
   /** Rolling 1..255 tick stamp for `nodeStepped`, so ticks never touch map-sized arrays. */
   phase: number;
 }

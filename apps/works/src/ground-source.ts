@@ -52,6 +52,12 @@ export interface GroundSource {
   /** The flat colour of a tile (16 art pixels square, counted from the page's 0, 0) shown where it is not painted yet. */
   rough(tx: number, ty: number, cleared: Cleared): string;
   /**
+   * Where a box is the country's ground alone, no land laid over it: its corner in the country's
+   * pixels, for the land's workers to paint as the page would (`floor.ts`, `map/pool.ts`). Null where
+   * a land is laid over it; none on a source that is not the country's.
+   */
+  plain?(box: Box): { readonly x: number; readonly y: number } | null;
+  /**
    * How many times the source's own land has changed under it (the country's, as its parts come):
    * the floor reads it with `Hands.whose`, so it looks for changed chunks when either moves. None for
    * a source whose land never changes.

@@ -528,10 +528,9 @@ const depotAt = (f: Frame): { dx: number; dfoot: number } => ({
  * or is about to be built. Each layer draws only what can show in the picture, judged by how far
  * what it draws reaches.
  */
-export function drawYard(art: Art, now: Moment): void {
+export function drawYard(art: Art, now: Moment, began = performance.now()): void {
   const on = stage.on;
   if (!on) return;
-  const began = performance.now();
   const g = on.p;
   const W = picture.canvas.width / g.scale;
   const H = picture.canvas.height / g.scale;
@@ -574,7 +573,7 @@ export function drawYard(art: Art, now: Moment): void {
       steps: marchAt(w.tick + now.lead),
     };
     const others = stillFrames(f);
-    floorLayer(f, hands, others);
+    floorLayer(f, hands, others, began);
     lap("floor");
     flatLayer(f);
     for (const o of others) asStill(o, flatLayer);
@@ -610,10 +609,11 @@ export function drawYard(art: Art, now: Moment): void {
 }
 
 /** The floor: the forest's everywhere, the yard's own over it where the land is the yard's, the stream's glints and the rings things land with. */
-function floorLayer(f: Frame, hands: Hands, others: readonly Still[]): void {
+function floorLayer(f: Frame, hands: Hands, others: readonly Still[], began: number): void {
   const { g, W, H, cx, cy, tx0, ty0, tx1, ty1, view } = f;
   const { land } = f.w;
-  f.floor.lay(view, hands);
+  // From the frame's beginning: one start for all that is made ahead in it (`aheadUntil`).
+  f.floor.lay(view, hands, began);
   // Bought a moment ago: the cleared ground opens out from the signpost, over the forest's floor.
   for (const n of hands.clearing) {
     const plot = land.plots[n];

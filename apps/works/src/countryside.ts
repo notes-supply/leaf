@@ -16,19 +16,21 @@
  */
 import { townPart } from "@sequoia-leaf/country";
 import { type Land, NONE, outpostRefusal } from "@sequoia-leaf/factory";
-import { REGION } from "@sequoia-leaf/land";
+import { REGION, type Region } from "@sequoia-leaf/land";
 
 import { TILE } from "./art/belts.ts";
 import { countryPictures, pictureOf } from "./art/country/sprites.ts";
-import { type Stand, standingIn } from "./art/country/standing.ts";
+import { type Stand, type Standing, standingIn } from "./art/country/standing.ts";
 import type { Sprite } from "./art/pal.ts";
 import { type Laid, type SitedGround, sitedGround } from "./art/sited.ts";
 import { askAhead, type CountryRegion, openCountry, PARTS_MS, type PartsNet } from "./country.ts";
 import { CountrySolid } from "./figure/solid.ts";
+import { type FloorHelp, floorHelp, LATE_MS, RESTS_MS } from "./floor-help.ts";
 import type { Box, GroundSource } from "./ground-source.ts";
 import { homesOn } from "./home/routes.ts";
 import type { Light } from "./lamplight.ts";
 import { CountryFar, countryFar } from "./map/country.ts";
+import { landWorkers } from "./map/pool.ts";
 import { fromCountry, runAt, toCountry } from "./origin.ts";
 import { type Site, siteOf } from "./site.ts";
 import { S } from "./state.ts";
@@ -37,6 +39,11 @@ import { S } from "./state.ts";
 const WANTED = 160;
 /** How far past the view what stands is found at once, in art pixels: found again only once the view leaves that box. */
 const AROUND = 256;
+/**
+ * How far past the view what stands is asked of the land's workers for: twice as far, asked as the view
+ * has gone half of it from the middle of the box it has, so each answer has `AROUND` of the way to come in.
+ */
+const ASKED = 2 * AROUND;
 
 /** What stands in the country round the view: each thing in the page's pixels (its foot), and the lights among them. */
 export interface Round {
@@ -54,8 +61,16 @@ export interface Countryside {
   step(view: Box): void;
   /** Whether the land the view last stepped showed is all in the plan and taken in: what a player needs first has come (`main.ts`, the far maps wait for it). */
   readonly nearIn: boolean;
-  /** What stands in the country round a view of the page, not on the plots of the yard or the neighbours' laid, far to near. */
+  /**
+   * What stands in the country round a view of the page, not on the plots of the yard or the
+   * neighbours' laid, far to near: found for the view and `AROUND` past it, and again once the view
+   * leaves that; by the land's workers, asked as the view nears its edge, where they have it by then.
+   */
   round(view: Box): Round;
+  /** What stands round a view about to be shown (the near view a far rung comes back in to), asked of the land's workers now. */
+  ahead(view: Box): void;
+  /** Whether what stands round a view is to hand, not to be found on the page's thread as it is shown: the way back in from a far rung waits for it. */
+  has(view: Box): boolean;
   /**
    * The neighbours' lands held still (`stills/`), each with its corner in the country: laid over the
    * ground (and again over the ground a yard that comes to run brings, `settle`), and what stands of
@@ -80,6 +95,13 @@ export interface Countryside {
    */
   arrive(): void;
 }
+
+/** Whether a box holds a view whole. */
+const holds = (b: Box, v: Box): boolean => v.x >= b.x && v.y >= b.y && v.x + v.w <= b.x + b.w && v.y + v.h <= b.y + b.h;
+/** A view and `by` past it: the box what stands is found in. */
+const around = (v: Box, by = AROUND): Box => ({ x: v.x - by, y: v.y - by, w: v.w + by * 2, h: v.h + by * 2 });
+/** A box with `by` cut off each side: a view outside it is near the box's edge. */
+const within = (b: Box, by: number): Box => ({ x: b.x + by, y: b.y + by, w: b.w - by * 2, h: b.h - by * 2 });
 
 /** Whether a place of a land (its own pixels) is on one of its plots. */
 function onPlots(l: Land, x: number, y: number): boolean {
@@ -172,14 +194,131 @@ export async function siteYard(land: Land, net: PartsNet): Promise<Sited | null>
   return { site, ground: sitedGround(null, land) };
 }
 
-/** What a countryside keeps: the land that runs, its ground, the box what stands was found for and what stands there, the lands laid, and whether the view's land is in. */
+/** What a countryside keeps: the land that runs, its ground, the lands laid, and whether the view's land is in. */
 interface Kept {
   land: Land;
   ground: SitedGround;
-  box: Box | null;
-  round: Round;
   laid: Parameters<Countryside["lay"]>[0];
   nearIn: boolean;
+}
+
+/**
+ * What stands round the view (`Countryside.round`): found for a view and `AROUND` past it, kept until
+ * the view leaves that box. As the view nears the box's edge, or a far rung's view is about to come
+ * back in (`ahead`), the land's workers are asked for the box round the view as it is then, and what
+ * they found is taken once the view leaves the old one; found here at once only where nothing came.
+ */
+export class Rounds {
+  readonly #region: Region;
+  readonly #workers: () => Pick<FloorHelp, "stands"> | null;
+  /** Whether a foot (the country's pixels) is on a yard's plots: what stands there is the yard's to draw. */
+  readonly #onYard: (x: number, y: number) => boolean;
+  /** The page's clock, in milliseconds; and when an answer was last given up as late (`LATE_MS`): the workers are asked nothing for `RESTS_MS` after. */
+  readonly #clock: () => number;
+  #lateAt = Number.NEGATIVE_INFINITY;
+  /** The box found for, in the page's pixels, and what stands round it; and the box asked of the workers, and what they found once it came. */
+  #box: Box | null = null;
+  /** How far past the view the box was when it was found (`AROUND`) or asked (`ASKED`). */
+  #past = AROUND;
+  #round: Round = { things: [], lights: [] };
+  readonly #asked: { box: Box | null; found: Standing | null; at: number } = { box: null, found: null, at: 0 };
+  /** The box last refused by the workers (a trap setting off has their turns), until an ask is taken: the page finds what stands there itself as it is shown. */
+  #refused: Box | null = null;
+
+  constructor(
+    region: Region,
+    workers: () => Pick<FloorHelp, "stands"> | null,
+    onYard: (x: number, y: number) => boolean,
+    clock: () => number = () => performance.now(),
+  ) {
+    this.#region = region;
+    this.#workers = workers;
+    this.#onYard = onYard;
+    this.#clock = clock;
+  }
+
+  /**
+   * Whether the workers are asked nothing now: an answer not come in `LATE_MS` (a stopped or slow
+   * worker) is given up, and the page finds what stands itself for `RESTS_MS`, as a late floor chunk is painted.
+   */
+  #resting(): boolean {
+    const a = this.#asked;
+    if (a.box !== null && a.found === null && this.#clock() - a.at >= LATE_MS) {
+      Object.assign(a, { box: null, found: null });
+      this.#lateAt = this.#clock();
+    }
+    return this.#clock() - this.#lateAt < RESTS_MS;
+  }
+
+  round(view: Box): Round {
+    const b = this.#box;
+    if (b !== null && holds(b, view)) {
+      // Near the box's edge: what stands round the view as it is now, asked of the land's workers.
+      if (!holds(within(b, this.#past / 2), view)) this.ahead(view);
+      return this.#round;
+    }
+    const asked = this.#asked;
+    // What the workers found for a box holding the view; else found here, at once.
+    const came = asked.box !== null && asked.found !== null && holds(asked.box, view) ? asked : null;
+    const box = came?.box ?? around(view);
+    const at = toCountry(box.x, box.y);
+    const found = came?.found ?? standingIn(this.#region, { x: at.x, y: at.y, w: box.w, h: box.h });
+    // What was asked is the box now: let go, so the next is asked as the view nears this one's edge.
+    Object.assign(asked, { box: null, found: null });
+    const o = toCountry(0, 0);
+    [this.#box, this.#past] = [box, came === null ? AROUND : ASKED];
+    this.#round = {
+      things: found.things
+        .filter((s) => !this.#onYard(s.x, s.y))
+        .map((s) => ({ list: s.list, n: s.n, x: s.x - o.x, y: s.y - o.y }))
+        .toSorted((a, z) => a.y - z.y),
+      lights: found.lights
+        .filter((l) => !this.#onYard(l.x, l.y))
+        .map((l) => ({ x: l.x - o.x, y: l.y - o.y, r: l.r, power: l.power, reach: l.reach })),
+    };
+    return this.#round;
+  }
+
+  /** Whether what stands round a view is to hand: found for a box holding it, or come from the workers for one; always with no workers (the page finds it at once, as before). */
+  has(view: Box): boolean {
+    const [b, a] = [this.#box, this.#asked];
+    // With no workers, the workers resting, or refused, the page finds it as it is shown: nothing to wait for.
+    if (this.#workers() === null || this.#resting() || (b !== null && holds(b, view))) return true;
+    if (this.#refused !== null && holds(this.#refused, view)) return true;
+    return a.box !== null && a.found !== null && holds(a.box, view);
+  }
+
+  /** What stands round a view, asked of the land's workers unless the box found or asked for holds it. */
+  ahead(view: Box): void {
+    const pool = this.#workers();
+    const asked = this.#asked;
+    if (pool === null || this.#resting() || (asked.box !== null && holds(asked.box, view))) return;
+    if (this.#box !== null && holds(within(this.#box, this.#past / 2), view)) return;
+    const box = around(view, ASKED);
+    const at = toCountry(box.x, box.y);
+    const job = pool.stands(at.x, at.y, box.w, box.h);
+    // Refused now (a trap setting off has the workers' turns): asked again at the next frame, as the page finding it
+    // itself costs a frame 10 to 25 ms. Meanwhile nothing waits for it: as shown, the page finds it.
+    if (job === null) return void ([asked.box, this.#refused] = [null, box]);
+    // Taken: what stands round it is the workers' to find again, and waited for.
+    this.#refused = null;
+    Object.assign(asked, { box, found: null, at: this.#clock() });
+    void this.#took(box, job);
+  }
+
+  /** The page's places moved, or what lies on them changed: what was found or asked is for them no longer. */
+  forget(): void {
+    [this.#box, this.#refused] = [null, null];
+    Object.assign(this.#asked, { box: null, found: null });
+  }
+
+  async #took(box: Box, found: Promise<Standing | null>): Promise<void> {
+    const got = await found;
+    if (this.#asked.box !== box) return;
+    // None could find it (a worker failed): asked again at the next frame.
+    if (got === null) this.#asked.box = null;
+    else this.#asked.found = got;
+  }
 }
 
 /** What a countryside opens on: the site (asked for unless `sited` says it), the region from Leaf, and the ground, which takes the country in. */
@@ -210,14 +349,15 @@ export async function openCountryside(
   const { site, region, ground } = on;
   const far = new CountryFar(region, site, net, homesOn());
   far.outpostsShut = outpostsShut;
+  // The floor's chunks of the country's ground, and what stands round the view, are the land's workers' to make too:
+  // from the moment the ground has the country's region (`countryCame`), the same pixels the page would paint.
+  floorHelp.now = landWorkers(region);
   const solid = new CountrySolid(region.region);
   // The walking solid's feet are made by the land's workers: no search a press starts makes land on the page's thread.
   solid.makeWith({ feet: (bx, by) => far.feet(bx, by) });
   const kept: Kept = {
     land,
     ground,
-    box: null,
-    round: { things: [], lights: [] },
     laid: [],
     nearIn: false,
   };
@@ -226,6 +366,8 @@ export async function openCountryside(
     const at = fromCountry(x, y);
     return onPlots(kept.land, at.x, at.y) || kept.laid.some((l) => onPlots(l.land, x - l.at.x, y - l.at.y));
   };
+  // What stands is asked of the land's workers as the floor's chunks are (`floorHelp`): a review page's stall stops both.
+  const rounds = new Rounds(region.region, () => floorHelp.now(), onYard);
   const now: Countryside = {
     region,
     get ground() {
@@ -237,12 +379,13 @@ export async function openCountryside(
     solid,
     lay(lands) {
       kept.laid = lands;
-      kept.box = null;
+      rounds.forget();
       kept.ground.lay(lands);
     },
     settle(l, s) {
       runAt(cornerOf(s));
-      Object.assign(kept, { land: l, ground: sitedGround(region.region, l), box: null });
+      Object.assign(kept, { land: l, ground: sitedGround(region.region, l) });
+      rounds.forget();
       // The neighbours' lands already laid, over the new ground too.
       kept.ground.lay(kept.laid);
       countryFar.now?.home(s);
@@ -255,37 +398,20 @@ export async function openCountryside(
     run(l, corner) {
       runAt(corner);
       kept.land = l;
-      kept.box = null;
+      rounds.forget();
       kept.ground.run(l);
     },
     step(view) {
       kept.nearIn = stepNear(region, view);
     },
-    round(view) {
-      const b = kept.box;
-      if (b && view.x >= b.x && view.y >= b.y && view.x + view.w <= b.x + b.w && view.y + view.h <= b.y + b.h)
-        return kept.round;
-      const box = { x: view.x - AROUND, y: view.y - AROUND, w: view.w + AROUND * 2, h: view.h + AROUND * 2 };
-      const at = toCountry(box.x, box.y);
-      const found = standingIn(region.region, { x: at.x, y: at.y, w: box.w, h: box.h });
-      const o = toCountry(0, 0);
-      kept.box = box;
-      kept.round = {
-        things: found.things
-          .filter((s) => !onYard(s.x, s.y))
-          .map((s) => ({ list: s.list, n: s.n, x: s.x - o.x, y: s.y - o.y }))
-          .toSorted((a, z) => a.y - z.y),
-        lights: found.lights
-          .filter((l) => !onYard(l.x, l.y))
-          .map((l) => ({ x: l.x - o.x, y: l.y - o.y, r: l.r, power: l.power, reach: l.reach })),
-      };
-      return kept.round;
-    },
+    round: (view) => rounds.round(view),
+    ahead: (view) => rounds.ahead(view),
+    has: (view) => rounds.has(view),
   };
   region.came((box) => {
     now.ground.changed(box);
     solid.changed(box);
-    kept.box = null;
+    rounds.forget();
   });
   if (sited === null) now.arrive();
   else before.now = now;

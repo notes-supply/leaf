@@ -1081,9 +1081,10 @@ Leaf runs every yard tick for tick, looked at or not (tending, above), for
 eight hours after its owner's last command; then it stands still until their
 next. Opening or sending brings a yard to three seconds short of Leaf's clock,
 and each command is done at the tick the page's copy stood at when it was
-made. What the yard did since its owner's last command is counted from what it
-remembers of that moment, and shown to the page for its letter once that was
-five minutes ago or more. Its Coins are
+made. What the yard did since its owner's last command (or since they took or
+moved their home, which is them there) is counted from what it remembers of
+that moment, and shown to the page for its letter once that was five minutes
+ago or more, unless it would say nothing of a yard with nothing built. Its Coins are
 keyed `works:<player>:<born>:bank:<n>` by the yard's own count, and every one it pays
 in is `free`: the till paid in before any price is taken and when the page
 collects it, and what a piece cost given back when it is taken away. A plot
@@ -1766,7 +1767,9 @@ route below is `404` with `country_shut`, and nothing is written.
   It answers `{ "site", "town", "land", "rev" }`, `land` the record's id
   (`GET /land/<id>`). Refused with `409`, keeping nothing: `site_taken`,
   `town_not_open`, `does_not_hold` (the message names the plot), `has_home`,
-  `not_offered` (a second-kind site to a yard 20 home sites hold),
+  `not_offered` (a second-kind site not offered to the yard: they are
+  offered only to a yard fewer than 20 home sites hold, and only those whose
+  land passes every check a home's land is held to, `SOUND_SECONDS`),
   `land_not_made` ("This site's land could not be made. Choose another site.":
   Leaf logs `country_land_not_made` and offers the site no more); `404`
   `no_such_site`; `400` `invalid_site` for a body that names no site; `202`

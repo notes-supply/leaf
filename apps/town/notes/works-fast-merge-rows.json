@@ -1,0 +1,29 @@
+{
+  "id": "works-fast-merge-rows",
+  "at": "2026-12-07T12:00Z",
+  "title": "The Works: rows of mergers keep full speed",
+  "lines": [
+    "Rows of joiners, splitters and belts fed from the side now keep their belt's full speed on lines of grades 6 to 9.",
+    "You no longer need crates as mergers to get the full rate."
+  ],
+  "more": [
+    {
+      "head": "What was wrong",
+      "points": [
+        "Lines of grades 6 to 9 carry 900 to 2,400 items a minute.",
+        "In a row of mergers feeding one belt, one item that had to wait could hold up the whole row.",
+        "Nine joiners on a grade 8 belt delivered about 1,050 items a minute instead of 1,800.",
+        "The rate also changed with the way the row faced."
+      ]
+    },
+    {
+      "head": "Now",
+      "points": [
+        "A row of joiners or splitters carries everything its inputs bring, up to what its belt carries.",
+        "Joiners and splitters still take turns, so an input that brings less than its share gets all it brings.",
+        "Where a belt is fed from the side, the line the game moves first still goes first, as on slower belts.",
+        "Lines of grades 1 to 5 work exactly as before."
+      ]
+    }
+  ]
+}

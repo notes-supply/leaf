@@ -210,7 +210,9 @@ How a home's land is made:
    stay, and of those where the depot is nearest the site's gate. It is never turned. A yard is
    offered every free home site where it holds; a yard that fewer than twenty home sites of the
    open towns hold is offered the capital's second-kind sites as well, and its home is then one of
-   those. (On the seed, of the capital's 425 home sites 396 hold 80 by 60 whole and 143 hold 112 by
+   those: only those whose land passes every check a home's land is held to (`test/checks.ts`) for
+   a yard reaching each ring it holds, 168 of the 439 (`SOUND_SECONDS`, made with the plan and held
+   by `seconds.pins.ts`). (On the seed, of the capital's 425 home sites 396 hold 80 by 60 whole and 143 hold 112 by
    84; 1 holds 144 by 108. A yard that has reached one plot of the fourth ring on one side is held by
    408 to 424.) The stamp's ground replaces the seed's; being 4 tiles clear, it never lies on the
    seed's water or a road. The stamp's plots keep their names, prices, clearings and the steps that
@@ -306,6 +308,11 @@ and each of its two things given a first place as a home's are, of four times th
 bed, on the plot that will cost least (so an open-country outpost has 96 tiles of coal in its second
 ring, which the guild land holds only from its fourth).
 An estate's want of any stamp is added when it is built.
+
+**Second-kind lands, after opening.** The other 271 second-kind sites are not offered: on their big,
+irregular outlines (narrow necks, water cutting them in parts) the home rule leaves plots no chain
+from the yard plot reaches, or none beside them, or a ring short of a thing. They need a making of
+their own for such outlines before they can be offered; that is work for after opening.
 
 The rule's taste is judged from pictures: `bun run sites` in `packages/country` draws a sheet of
 twenty sites of the capital with their plots, three of them again for yards that have reached
@@ -931,8 +938,12 @@ numbers and get their own balance pass and brief.
   and the land's own tiles near in, with every home site fenced, free, somebody's (with their name), unable to
   hold the yard (and why) or still being worked out, each site by its name (`siteNames`, made from
   what it is and where it lies, the same for good: "Heron Bank"), and where Leaf offers them the larger
-  second-kind sites further out too; suggested, the three free sites nearest the square by road, one
-  by water, one in the woods, the one with most room, and those next door to a friend's. A site pressed shows its land as Leaf will make it for the yard (the same `siteLand`,
+  second-kind sites further out too; suggested, the three free sites nearest the square by road
+  ("Nearest the square"), the larger sites nearest it, one by water, one wooded, the free site with
+  the most room of all where none of those is it, and those next door to a friend's: each heading
+  true of every site it can stand over, whatever is free. With none free, it says so and names the
+  other towns that take homes, or says none does yet. Taking or moving a home is never a time away
+  (`placeOn` sees the yard). A site pressed shows its land as Leaf will make it for the yard (the same `siteLand`,
   the same record id) before one press takes it. It says a home can be moved once a day until the
   yard buys a plot beyond the guild land's; a yard in its home has a "Move your home" button that opens
   the same chooser to move it, saying why not while Leaf will not allow a move.

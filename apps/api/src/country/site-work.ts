@@ -20,6 +20,7 @@ import {
   secondSites,
   secondStretches,
   siteLand,
+  SOUND_SECONDS,
   stretchPart,
   townOfSite,
   townPart,
@@ -86,11 +87,14 @@ const NO_ROUTE: Routed = { length: null, legs: null, towns: null };
 
 export class SiteWork {
   readonly #source: RegionSource;
+  readonly #sound: (site: number) => boolean;
   #region: Region | null = null;
   #seconds: readonly Parcel[] | null = null;
 
-  constructor(source: RegionSource) {
+  /** `sound`: whether a second-kind site's land passes every check a home's is held to, so it may be offered (`SOUND_SECONDS`). */
+  constructor(source: RegionSource, sound: (site: number) => boolean = (n) => SOUND_SECONDS.has(n)) {
     this.#source = source;
+    this.#sound = sound;
   }
 
   get #opened(): Region {
@@ -137,10 +141,10 @@ export class SiteWork {
     return this.#homes(town).flatMap((p) => (holds(region, p, reached) ? [p.n] : []));
   }
 
-  /** The capital's second-kind sites that hold a yard that has reached these plots. */
+  /** The capital's second-kind sites offered (only those whose land is sound) that hold a yard that has reached these plots. */
   seconds(reached: readonly string[]): SiteBox[] {
     const region = this.#opened;
-    return this.#capitalSeconds().flatMap((p) => (holds(region, p, reached) ? [boxOf(p)] : []));
+    return this.#capitalSeconds().flatMap((p) => (this.#sound(p.n) && holds(region, p, reached) ? [boxOf(p)] : []));
   }
 
   /**

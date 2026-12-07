@@ -20,6 +20,7 @@ export {
   type SiteRule,
 } from "./rule.ts";
 export { holds, landParts, REGROWN_MOST, siteLand } from "./site.ts";
+export { SOUND_SECONDS } from "./sound.ts";
 export {
   type CodesKept,
   composeSiteMap,

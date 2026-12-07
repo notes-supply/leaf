@@ -9,13 +9,16 @@ import { toward } from "../land.ts";
 import { ACROSS, CARRY, NONE, SPAN_MOST } from "../tables.ts";
 import { farDir, farInTile, farMouth, farSlot, otherMouth } from "../tiles.ts";
 import { tunnelOf, type Wire, type Yard } from "../yard.ts";
+import { comeFirst, intoMerging, takeReady } from "./arrival.ts";
 import { clampedProg, clampedSlot, itemWant, setLineHeadroom, tryPassThrough, updateTailAfterPlace } from "./line.ts";
 import {
   arrivalPos,
   clearTunnelSlot,
   type Delivery,
   MAX_DEPTH,
+  merges,
   setTunnelSlot,
+  TOOK_IN,
   tunnelItem,
   tunnelProg,
 } from "./shared.ts";
@@ -97,8 +100,7 @@ function stepFarMouth(y: Yard, far: number, wire: Wire, del: Delivery): boolean 
   if (node < 0) return false;
   wire.nodeStepped[node] = wire.phase;
   if (n === NONE) {
-    wire.nodeHeadroom[node] = ACROSS + v;
-    wire.nodePull[node] = v > ACROSS ? v - ACROSS : 0;
+    farOpened(y, far, node, ACROSS + v, v > ACROSS ? v - ACROSS : 0, wire, del);
     return false;
   }
   wire.nodeHeadroom[node] = -1;
@@ -114,8 +116,11 @@ function stepFarMouth(y: Yard, far: number, wire: Wire, del: Delivery): boolean 
   const outDir = farDir(y, far);
   const out = toward(y.land, far, outDir);
   const side = (outDir + 2) & 3;
-  if (!del.accepts(y, out, n, side, wire)) {
+  const at = farTakes(y, out, n, side, over, v, wasWait, wire, del);
+  if (at < 0) {
     y.prog[far] = ACROSS;
+    // Shut, and how far past its edge it could have gone, as a joiner keeps it (`blockedOver`).
+    wire.nodeHeadroom[node] = -2 - over;
     return !del.takesTurns(y, out);
   }
   del.hand(y, out, n, side, over, v, wasWait, wire, 0);
@@ -123,9 +128,31 @@ function stepFarMouth(y: Yard, far: number, wire: Wire, del: Delivery): boolean 
   y.prog[far] = 0;
   y.via[far] = 0;
   del.roomBeside(y, far, wire.waiting);
-  wire.nodeHeadroom[node] = over;
-  wire.nodePull[node] = over < v ? over : v - 1;
+  farOpened(y, far, node, at, at < v ? at : v - 1, wire, del);
   return false;
+}
+
+/** How far past its edge the thing `n` a far mouth hands to `out` goes (`intoMerging` where something merges fast), or -1 where it is refused. */
+function farTakes(
+  y: Yard,
+  out: number,
+  n: number,
+  side: number,
+  over: number,
+  v: number,
+  wasWait: boolean,
+  wire: Wire,
+  del: Delivery,
+): number {
+  if (wire.waysIn.length !== 0) return intoMerging(y, out, n, side, over, v, wasWait, wire, del, 0);
+  return del.accepts(y, out, n, side, wire) ? over : -1;
+}
+
+/** A far mouth that takes turns has room this tick (`room`, `pull`): one fed from more than one way takes what is ready (`takeReady`). */
+function farOpened(y: Yard, far: number, node: number, room: number, pull: number, wire: Wire, del: Delivery): void {
+  wire.nodeHeadroom[node] = room;
+  wire.nodePull[node] = pull;
+  if (merges(wire, node)) takeReady(y, far, node, wire, del);
 }
 
 function updateFarHeadroom(
@@ -170,6 +197,7 @@ function tryExitTunnel(
   turns: boolean,
 ): boolean {
   // With turns, the line hands into its far mouth (`out`) from behind, on the tunnel's turn.
+  if (!turns && wire.waysIn.length !== 0) comeFirst(y, out, side, over, v, p === ACROSS, wire, del, 0);
   if (turns ? !farRoom(y, out, wire) || !farOnTurn(y, out, 0, wire, del) : !del.accepts(y, out, n, side, wire))
     return false;
   clearTunnelSlot(y, wayInTile, far, at, span, k);
@@ -249,6 +277,11 @@ function moveTunnelSlot(
   return true;
 }
 
+/** Whether the tile `i` holds a thing. */
+const hadAt = (y: Yard, i: number): boolean => y.item[i] !== NONE;
+/** How far past a line's end its next thing may come this tick: behind one taken `took` past it (`TOOK_IN`), else as far as it moves. */
+const firstLimit = (took: number, v: number): number => (took >= 0 ? took - ACROSS : v);
+
 function stepTunnelChain(
   y: Yard,
   wayInTile: number,
@@ -259,6 +292,7 @@ function stepTunnelChain(
   waiting: Uint8Array,
   del: Delivery,
   turns: boolean,
+  took: number,
 ): boolean {
   const at = tRow * SPAN_MOST;
   // With turns the line ends at the far mouth's edge, and hands into it.
@@ -268,16 +302,17 @@ function stepTunnelChain(
   const out = turns ? far : toward(y.land, far, outDir);
   const side = (outDir + 2) & 3;
   const end = len * ACROSS;
-  const hadIn = y.item[wayInTile] !== NONE;
+  // `took`: a fast carrier took the way-in mouth's thing before this stepped, the last in it (`TOOK_IN`).
+  const hadIn = took >= 0 || hadAt(y, wayInTile);
   const hadFar = y.item[far] !== NONE;
 
-  let limit = end + v;
+  let limit = end + firstLimit(took, v);
   let blockedK = len;
-  let hadAny = false;
-  let exited = false;
-  let moved = false;
+  let hadAny = took >= 0;
+  let exited = took >= 0;
+  let moved = took >= 0;
   let headRefused = false;
-  let farExitLimit = end + v;
+  let farExitLimit = limit;
 
   for (let k = len - 1; k >= 0; k--) {
     const n = tunnelItem(y, wayInTile, far, at, span, k);
@@ -343,16 +378,28 @@ export function stepTunnel(y: Yard, far: number, wire: Wire, waiting: Uint8Array
   if (tRow < 0) return;
   const span = y.span[wayInTile] ?? 0;
   if (span <= 0) return;
+  const took = wire.tunnelBlocked[tRow] ?? 0;
   wire.tunnelBlocked[tRow] = 0;
   lockTunnelNode(wire, wire.nodeOf[wayInTile] ?? -1);
   lockTunnelNode(wire, wire.nodeOf[far] ?? -1);
   if (wire.tunnelTurns[tRow] !== 1) {
-    stepTunnelChain(y, wayInTile, far, tRow, span, wire, waiting, del, false);
+    stepTunnelChain(
+      y,
+      wayInTile,
+      far,
+      tRow,
+      span,
+      wire,
+      waiting,
+      del,
+      false,
+      (took & TOOK_IN) === 0 ? -1 : took & ~TOOK_IN,
+    );
     return;
   }
   // The far mouth first, as a joiner steps before what feeds it; it waits only while nothing in the tunnel moves.
   const stuck = stepFarMouth(y, far, wire, del);
-  if (!stepTunnelChain(y, wayInTile, far, tRow, span, wire, waiting, del, true) && stuck) waiting[far] = 1;
+  if (!stepTunnelChain(y, wayInTile, far, tRow, span, wire, waiting, del, true, -1) && stuck) waiting[far] = 1;
 }
 
 function placeInTunnel(

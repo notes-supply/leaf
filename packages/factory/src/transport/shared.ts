@@ -1,11 +1,23 @@
 /**
  * Shared constants, interfaces, and zero-allocation helpers for the 1D transport-line belt engine.
  */
-import { ACROSS, NONE } from "../tables.ts";
+import { ACROSS, CARRY, NONE } from "../tables.ts";
 import type { TileList, Wire, Yard } from "../yard.ts";
 
 /** Maximum pass-through hops in one tick: guards pure-junction cycles without limiting real lines. */
 export const MAX_DEPTH = 16;
+/**
+ * Set in `Wire.segBlocked` where a fast carrier took the thing on a belt's first tile in before the belt
+ * stepped (`arrival.ts`), with where it landed past the belt's end below it (`arrivesAt`, as a normal
+ * exit keeps room behind it): the belt steps as if that thing had gone on then (`stepSegment`).
+ */
+export const TOOK_TAIL = 0x8000;
+/**
+ * Set in `Wire.tunnelBlocked` where a fast carrier took the thing in a tunnel's way-in mouth, the last
+ * in it, before the tunnel stepped (`arrival.ts`), with how far past its end it went below it: the
+ * tunnel steps as if that thing had gone on then (`stepTunnel`).
+ */
+export const TOOK_IN = 0x80;
 /** Bit 15 in `Wire.segLen` marks a pure closed belt loop. */
 export const LOOP_BIT = 0x8000;
 export const LEN_MASK = 0x7fff;
@@ -53,6 +65,26 @@ export interface Delivery {
   readonly portTo: (y: Yard, i: number, port: number) => number;
 }
 
+/**
+ * A fast carrier's ways in (`Wire.waysIn`), a bit each as `mergeSource` numbers them: what hands in
+ * by a way that is not a carrier of one tile (a belt, a tunnel playing as one line, a holder) in the
+ * low four bits (`FEEDS`), a carrier of one tile in the next four (`SINGLES`), and `MERGING` where
+ * more than one thing hands into it.
+ */
+export const FEEDS = 0x0f;
+export const SINGLES = 0xf0;
+export const MERGING = 0x100;
+/** Where `Wire.waysIn` keeps, for a carrier whose ways in do not take turns, the way the tick steps first, then second and third, two bits each. */
+export const ORDER = 9;
+/**
+ * Set in `Wire.waysIn` where the line out of a fast merging node, followed at its own speed, runs into a
+ * slower carrier: it is capped, and every place it takes now is one it lacks later (`goesFirst`).
+ */
+export const CAPPED = 0x8000;
+/** Whether the node `node` is a fast carrier more than one thing hands into (`Wire.waysIn`). */
+export const merges = (wire: { readonly waysIn: Uint16Array }, node: number): boolean =>
+  node >= 0 && node < wire.waysIn.length && ((wire.waysIn[node] ?? 0) & MERGING) !== 0;
+
 /** Compiled transport-line arrays embedded into `Wire`. */
 export interface CompiledTransport {
   readonly order: TileList;
@@ -68,7 +100,11 @@ export interface CompiledTransport {
   readonly nodeHeadroom: Int16Array;
   readonly nodePull: Uint8Array;
   readonly nodeStepped: Uint8Array;
-  readonly merges: TileList;
+  readonly fast: TileList;
+  readonly waysIn: Uint16Array;
+  readonly nodeIn: Uint8Array;
+  readonly nodeOwed: Uint16Array;
+  readonly nodeHeld: Uint8Array;
 }
 
 /** Scales excess progress `over` from speed `vFrom` into speed `vTo`. */
@@ -102,6 +138,19 @@ export function arrivalPos(
   const want = (fromWait || vFrom > v) && pull > scaled ? pull : scaled;
   const pos = want < headroom ? want : headroom;
   return pos < 0 ? 0 : pos;
+}
+
+/**
+ * Where in the carrier `to` a thing handed to it `over` past its edge at `vFrom` comes to by the tick's
+ * end, where it came from a carrier faster than a tile a tick and as fast as `to`: as `to` places it
+ * (`arrivalPos`), further where it waited and `to` pulls it up behind what went before, and less where
+ * `to` holds it back. What handed it keeps room behind it from there; `over` for anything else.
+ */
+export function arrivesAt(y: Yard, to: number, over: number, vFrom: number, fromWait: boolean, wire: Wire): number {
+  if (vFrom <= ACROSS) return over;
+  const node = wire.nodeOf.length > 0 ? (wire.nodeOf[to] ?? -1) : -1;
+  if (node < 0 || wire.nodeStepped[node] !== wire.phase || (CARRY[y.grade[to] ?? 0] ?? 0) !== vFrom) return over;
+  return arrivalPos(over, vFrom, vFrom, fromWait, wire.nodePull[node] ?? 0, wire.nodeHeadroom[node] ?? 0);
 }
 
 export function tunnelItem(y: Yard, wayInTile: number, far: number, at: number, span: number, k: number): number {

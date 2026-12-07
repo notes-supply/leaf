@@ -4,7 +4,8 @@
  * until they come back. What it did meanwhile is counted, not guessed: the difference from the moment
  * it was last seen (`seen`).
  */
-import { ALL_ITEMS, type Goal, isNode, MILLI } from "./tables.ts";
+import { isFilled } from "./orders.ts";
+import { ALL_ITEMS, FIXED, type Goal, isNode, MILLI, NONE } from "./tables.ts";
 import { type Away, counts, type Seen, type Yard } from "./yard.ts";
 
 /** One tick of the yard in Leaf's time. */
@@ -18,7 +19,15 @@ export const here = (y: Yard): Seen => ({ tick: y.tick, till: y.till, depot: Flo
 /** The tick the yard stands still at: as long after its owner was last there as it runs unwatched. */
 export const stillAt = (y: Yard): number => y.seen.tick + y.open.away;
 
-/** What the yard did since its owner was last there, if that was five minutes ago or more. */
+/** Whether the yard and its outposts hold nothing built, only what came with them (the depot, a house): nothing there could make anything. */
+const nothingBuilt = (y: Yard): boolean =>
+  [y, ...y.outposts].every((s) => s.kind.every((k) => k === NONE || FIXED[k] === 1));
+
+/**
+ * What the yard did since its owner was last there, if that was five minutes ago or more. None where
+ * its letter would say nothing (no Coins, nothing taken in, nothing finished or made known, no order
+ * filled to hand over) of a yard where nothing could have been made, as a new member's before they build.
+ */
 export function awayOf(y: Yard): Away | null {
   const ticks = y.tick - y.seen.tick;
   if (ticks * TICK_MS < AWAY_LEAST_MS) return null;
@@ -28,6 +37,8 @@ export function awayOf(y: Yard): Away | null {
     if (got > 0) made[n] = got;
   }
   const coins = Math.floor(y.till / MILLI) - Math.floor(y.seen.till / MILLI);
+  const said = coins > 0 || made.some((n) => n > 0) || y.done.length > y.told;
+  if (!said && !y.board.some((o) => isFilled(o.want, o.filled)) && nothingBuilt(y)) return null;
   return { seconds: Math.floor((ticks * TICK_MS) / 1000), coins, made };
 }
 

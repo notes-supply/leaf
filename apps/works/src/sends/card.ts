@@ -8,7 +8,7 @@
  */
 import { CARTS_FIRST } from "@sequoia-leaf/factory";
 import { el } from "@sequoia-leaf/kit/dom.ts";
-import { timeText, whole } from "@sequoia-leaf/kit/say.ts";
+import { tilesText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 
 import { offerCard } from "../home/here.ts";
 import { fromWords } from "../kinds/route-card.ts";
@@ -58,7 +58,7 @@ function yardRow(s: SendsShown, y: SendYard, may: boolean, acts: SendActs): HTML
   const name = el("p", "k-name", { text: s.nameOf(y.site) });
   if (y.refused !== null || y.length === null || y.round === null)
     return el("div", "send-yard", {}, name, el("p", "k-dim", { text: `${y.refused?.message ?? UNASKED}.` }));
-  const road = `${whole(y.length)} tiles of road. A cart's way there and back: ${timeText(y.round)}.`;
+  const road = `${tilesText(y.length)} of road. A cart's way there and back: ${timeText(y.round)}.`;
   const send = el("button", "k-btn gold sm send-here", {
     type: "button",
     disabled: !may,

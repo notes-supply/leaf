@@ -18,6 +18,10 @@
  * have left, at the plan's zoom too: nearest the way the camera is going first, and the window laid
  * out ahead of it.
  *
+ * The land's workers (`floorHelp`, `map/pool.ts`) paint the country's ground alone (`GroundSource.plain`)
+ * with the page's own function, in painting ahead's order; what comes is put in the frame's share if still
+ * wanted. A yard's chunks are the page's. A view that outruns them is laid rough where they have its chunks.
+ *
  * What a chunk shows is its key (`GroundSource.key`). While a plot's undergrowth comes down, its
  * chunks as they will be are painted beside the ground, at once and whole, and shown where the
  * clearing has reached; they become the ground once it is done.
@@ -29,11 +33,12 @@
  */
 
 import type { Land, Plot } from "@sequoia-leaf/factory";
-import { screenFrameMs } from "@sequoia-leaf/kit/pace.ts";
+import { aheadUntil, screenFrameMs } from "@sequoia-leaf/kit/pace.ts";
 import type { Painter, Sheet } from "@sequoia-leaf/kit/painter.ts";
 import { clamp, makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./art/belts.ts";
+import { AheadList, backIn, Errands, FarView, type FloorHelp, floorHelp, type Lacking } from "./floor-help.ts";
 import { type Box, type Cleared, type GroundSource, paint } from "./ground-source.ts";
 import type { Sign } from "./layout.ts";
 import { onMove } from "./origin.ts";
@@ -44,13 +49,6 @@ export const CLEARS = { speed: 260, reach: 420 } as const;
 
 /** A chunk of the ground: a whole number of tiles each way, and a plot (sixteen tiles by twelve) is two chunks by two. */
 export const CHUNK = { w: 128, h: 96 } as const;
-/**
- * Painting ahead takes what is left of a frame until this share of the screen's frame time after it
- * began (`SHARE`), and never past `BUDGET` milliseconds: at 60 frames a second the 6 it always had, at
- * 144 under 3, so the frames keep the screen's pace; resting at 20 a second, no more than it did.
- */
-const SHARE = 0.4;
-const BUDGET = 6;
 /** The longest a frame waits for the ground its view lacks, in milliseconds: past it, the chunk being painted is the last. */
 const SHOWN_MS = 50;
 /** Frames in a row with no time left after which a step is painted anyway, so the window is painted where every frame is long. */
@@ -208,17 +206,24 @@ export class Floor {
   #busy: Busy | null = null;
   /** Frames in a row that had no time left to paint ahead in. */
   #starved = 0;
+  /** The chunks in the land's workers' hands, and what came back from them (`floor-help.ts`); a chunk none could paint is looked for again. */
+  readonly #errands = new Errands(
+    () => (this.#todo = null),
+    () => this.#clock(),
+  );
+  /** At a far rung, the near view painted ahead for (`floor-help.ts`). */
+  readonly #far = new FarView();
   /**
    * What is left to paint ahead, nearest the camera's way last; what for (whose the land is and the
    * window); and the chunks the camera and its aim were in when it was put in order.
    */
-  #todo: { readonly for: string; readonly way: string; readonly left: Wanted[] } | null = null;
+  #todo: { readonly for: string; readonly way: string; readonly left: AheadList<Wanted> } | null = null;
   /** Where the view's middle was at the last frame and when, and how fast it has gone lately, in pixels a millisecond. */
   #was: (Pt & { readonly at: number }) | null = null;
   readonly #speed = { x: 0, y: 0 };
-  /** The window painted ahead at the last frame, and whose the land was then, for `waiting`. */
-  #last: { span: Span | null; hands: Hands | null } = { span: null, hands: null };
-  /** How many of the view's own chunks the last frame laid in flat colours, not painted yet: none once the view is painted (`shown`). */
+  /** The window painted ahead at the last frame, and the hands then (whose the yard's plots are; the source's land is read as it is now, `#whose`), for `waiting` and `lacking`. */
+  #last: { span: Span | null; given: Hands | null } = { span: null, given: null };
+  /** How many of the view's own chunks the last frame laid in flat colours (in the workers' hands, or past `SHOWN_MS`): none once the view is painted (`shown`). */
   #rough = -1;
 
   readonly #unmoved: () => void;
@@ -253,6 +258,7 @@ export class Floor {
 
   /** Nothing painted is on the card any more: it took everything back and has returned, or the page's space moved. */
   wipe(): void {
+    this.#errands.forget();
     this.#busy?.steps.return();
     this.#busy = null;
     this.#key.fill(null);
@@ -289,15 +295,30 @@ export class Floor {
     this.#p.drop(this.#sheet);
   }
 
-  /** How many chunks of the window are still to be painted, for a review page waiting for the ground to be whole. */
   /** The window's size in art pixels: what a view may need of it with room to paint ahead (`furthestNear`). */
   get window(): { w: number; h: number } {
     return { w: this.#across * CHUNK.w, h: this.#down * CHUNK.h };
   }
 
+  /** How many chunks of the window are still to be painted, for a review page waiting for the ground to be whole. */
   get waiting(): number {
-    const { span, hands } = this.#last;
-    return span && hands ? this.#stale(span, hands).length : this.#key.length;
+    const { span, given } = this.#last;
+    return span && given ? this.#stale(span, this.#whose(given)).length : this.#key.length;
+  }
+
+  /**
+   * How many chunks of a view of the page are not painted for what they must show, as the land was
+   * last laid or painted ahead for: what laying it would lack. Null before anything was.
+   */
+  lacking(page: Box): Lacking | null {
+    // Whose the land is now (`revision`): its parts may have come since. In hand only for what a chunk must show now.
+    const hands = this.#last.given && this.#whose(this.#last.given);
+    if (hands === null) return null;
+    const held = this.#held(this.#grid(page));
+    const stale = held ? this.#stale(held, hands) : [];
+    const chunks = held ? (held.c1 - held.c0 + 1) * (held.r1 - held.r0 + 1) : 0;
+    const inHand = stale.filter((w) => this.#errands.has(w.c, w.r, w.key)).length;
+    return { all: stale.length, yards: stale.filter((w) => !this.#plain(w)).length, inHand, chunks };
   }
 
   /** Whether the last frame's view was laid all painted, none of it in flat colours: what you see is whole, whatever of the window round it is still to come. */
@@ -367,9 +388,11 @@ export class Floor {
   }
 
   /** Copies a chunk's picture to its place, painted for `key`: whatever was there, and whatever was being painted ahead for it, gives way. */
-  #keep(c: number, r: number, pic: HTMLCanvasElement, key: string): void {
+  #keep(c: number, r: number, pic: HTMLCanvasElement | Uint8ClampedArray<ArrayBuffer>, key: string): void {
     const k = this.#placeOf(c, r);
-    this.#sheet.put(pic, wrap(c, this.#across) * CHUNK.w, wrap(r, this.#down) * CHUNK.h);
+    // A chunk the land's workers painted comes as its pixels.
+    const put = pic instanceof Uint8ClampedArray ? new ImageData(pic, CHUNK.w, CHUNK.h) : pic;
+    this.#sheet.put(put, wrap(c, this.#across) * CHUNK.w, wrap(r, this.#down) * CHUNK.h);
     this.#heldCol[k] = c;
     this.#heldRow[k] = r;
     this.#key[k] = key;
@@ -388,6 +411,7 @@ export class Floor {
     const next = this.#next.get(`${w.c},${w.r}`);
     if (next?.key === w.key) return this.#keep(w.c, w.r, next.pic, w.key);
     paint(this.#src, this.#now.g, this.#boxOf(w.c, w.r), cleared);
+    this.#errands.paintedHere(this.#help() !== null && !this.#plain(w));
     this.#keep(w.c, w.r, this.#now.c, w.key);
   }
 
@@ -423,13 +447,17 @@ export class Floor {
    * plot `hands.cleared` says, the forest's elsewhere. Whatever of it is not painted for what it must
    * show is painted first, for as long as a frame may wait (`SHOWN_MS`), and the rest is laid in the
    * source's flat colours; the chunks of a plot being cleared, as they will be, are painted first of all.
+   * What the workers painted is put first, in the share of the frame begun at `frame` (`aheadUntil`: one start).
    */
-  lay(page: Box, given: Hands): void {
+  lay(page: Box, given: Hands, frame = this.#clock()): void {
     const hands = this.#whose(given);
     const view = this.#grid(page);
     const { cleared, clearing } = hands;
     const began = this.#clock();
-    this.#last.hands = hands;
+    this.#last.given = given;
+    // What the land's workers painted, put on the sheet before the view is laid: in its share of the frame.
+    this.#putCame(hands, aheadUntil(frame), this.#held(view));
+    const help = this.#help();
     const round = this.#wanted(view, middle(view));
     if (clearing.length > 0) this.#paintNext(round, hands);
     // The clearing is done: what was painted for it becomes the ground, out of view too.
@@ -439,6 +467,12 @@ export class Floor {
     const mid = middle(view);
     const lacking = inOrder(this.#stale(held, hands), mid, mid);
     const rough = lacking.filter((w, k) => {
+      // The country's ground is the workers': in their hands for it, or given now, laid rough till it comes; else the page's.
+      const ours = help !== null && this.#plain(w) && this.#errands.takes(w.c, w.r, w.key, help);
+      if (ours && (this.#errands.has(w.c, w.r, w.key) || this.#give(w, help, true))) {
+        this.#errands.fellBehind();
+        return true;
+      }
       if (k > 0 && this.#clock() - began >= SHOWN_MS) return true;
       this.#bring(w, cleared);
       return false;
@@ -562,39 +596,110 @@ export class Floor {
    */
   paintAhead(given: Hands, page: Box, began: number, frame = screenFrameMs()): void {
     const hands = this.#whose(given);
-    const view = this.#grid(page);
+    // At a far rung, the near view it comes back in to (`backIn`), and that alone: no floor is laid there.
+    const back = this.#far.for(backIn.view, backIn.coming);
+    const view = this.#grid(back ?? page);
     const way = this.#way(view);
-    const span = this.#wanted(view, way.to);
-    this.#last = { span, hands };
+    const span = (back !== null && this.#held(view)) || this.#wanted(view, way.to);
+    this.#last = { span, given };
+    // While the view waits to come back in (the far picture held still), what it waits on is asked at once and the page
+    // paints beside the workers in the frame's whole time. Else one budget with the far map's (`aheadUntil`).
+    const waiting = back !== null && backIn.coming;
+    const until = waiting ? began + frame : aheadUntil(began, frame);
+    this.#errands.sweep();
+    this.#putCame(hands, until, null);
     const todo = `${hands.whose} ${span.c0},${span.r0},${span.c1},${span.r1}`;
     if (this.#todo?.for === todo && this.#todo.left.length === 0 && !this.#busy) return;
-    const until = began + Math.min(BUDGET, SHARE * frame);
     const late = this.#clock() >= until;
-    if (late && ++this.#starved < STARVED) return;
-    this.#starved = 0;
     this.#letGo(span, hands);
     const left = this.#left(todo, way, span, hands);
+    // The land's workers take the country's ground alone, nearest the way first, as many as they have room for.
+    const help = this.#help();
+    if (help !== null) this.#ask(left, help, waiting);
+    if (late && ++this.#starved < STARVED) return;
+    this.#starved = 0;
+    // What the workers had no room for stays theirs while they keep up; when they fall behind, or the view waits, the page paints it too.
+    this.#paintHere(left, hands, until, late, this.#errands.leaves(help, waiting));
+  }
+
+  /** Paints ahead on the page's thread, a step at a time until `until` (one step at least where the frame was `late`): what the land's workers do not take (`helped`). */
+  #paintHere(left: AheadList<Wanted>, hands: Hands, until: number, late: boolean, helped: boolean): void {
     for (let first = late; first || this.#clock() < until; first = false) {
-      const b = this.#busy ?? this.#start(left, hands);
+      const b = this.#busy ?? this.#start(left, hands, helped);
       if (!b) return;
       if (!b.steps.next().done) continue;
       this.#busy = null;
+      this.#errands.paintedHere(this.#help() !== null && !this.#plain(b));
       this.#keep(b.c, b.r, this.#ahead.c, b.key);
     }
+  }
+
+  /** The land's workers, where they are there and the source has the country's ground for them to paint. */
+  #help(): FloorHelp | null {
+    return this.#src.plain === undefined || !this.#errands.trusted ? null : floorHelp.now();
+  }
+
+  /** The floor's chunks painted by the land's workers and on the page's thread (`Errands.counts`): for a review page. */
+  get counts(): Errands["counts"] {
+    return this.#errands.counts;
+  }
+
+  /** Gives the land's workers what of `left` they may paint (the country's ground alone), nearest the camera's way first, as many as they have room for. */
+  #ask(left: AheadList<Wanted>, help: FloorHelp, first = false): void {
+    const room = first ? this.#errands.waitRoom(help) : this.#errands.room(help);
+    this.#errands.ask(left.theirs, room, this.#painted, (w) => this.#give(w, help, first, first));
+  }
+
+  /** Whether a chunk's place holds it painted for what it must show (`#has`). */
+  readonly #painted = (w: Wanted): boolean => this.#has(w.c, w.r, w.key);
+
+  /** A chunk given to the land's workers, where it is the country's ground alone (`urgent`: a view lacks it now); says whether it was. */
+  #give(w: Wanted, help: FloorHelp, urgent: boolean, first = false): boolean {
+    const at = this.#src.plain?.(this.#boxOf(w.c, w.r)) ?? null;
+    return at !== null && this.#errands.give(w.c, w.r, w.key, { ...at, ...CHUNK }, help, urgent, first);
+  }
+
+  /**
+   * Puts on the sheet what the land's workers painted, until `until` on the clock (the frame's share):
+   * each only if it is still wanted (in the window, for what it must show now, and not painted since);
+   * what is not is let go. The rest waits for the next frame.
+   */
+  #putCame(hands: Hands, until: number, needs: Span | null): void {
+    const span = this.#last.span;
+    // What is no longer wanted is let go first, however long the frame has run: what waits stays bounded.
+    this.#errands.letGo((c, r, key) => {
+      const now = this.#src.key(this.#boxOf(c, r), hands.cleared);
+      return span !== null && holds(span, c, r) && now === key && !this.#has(c, r, now);
+    });
+    // In bursts: once due, all that came, in the frame's share and the frames after; one a frame at least.
+    const needed = (c: number, r: number): boolean => needs !== null && holds(needs, c, r);
+    this.#errands.putUntil(until, needed, (got) => this.#keep(got.c, got.r, got.pixels, got.key));
   }
 
   /**
    * What is left to paint ahead of the window `todo` names, nearest the camera's way last: put in
    * order again each time the camera, or where it is going, comes into another chunk.
    */
-  #left(todo: string, way: { from: Pt; to: Pt }, span: Span, hands: Hands): Wanted[] {
+  #left(todo: string, way: { from: Pt; to: Pt }, span: Span, hands: Hands): AheadList<Wanted> {
     const along = `${cellOf(way.from)} ${cellOf(way.to)}`;
     const was = this.#todo;
     if (was?.for === todo && was.way === along) return was.left;
-    const left = was?.for === todo ? was.left : this.#stale(span, hands);
-    this.#todo = { for: todo, way: along, left: inOrder(left, way.from, way.to).toReversed() };
+    // Not the chunk being painted ahead on the page: never given to a worker too.
+    const b = this.#busy;
+    const left = (was?.for === todo ? was.left.all() : this.#stale(span, hands)).filter(
+      (w) => !(b?.c === w.c && b.r === w.r),
+    );
+    const ordered = inOrder(left, way.from, way.to).toReversed();
+    this.#todo = {
+      for: todo,
+      way: along,
+      left: new AheadList(ordered, this.#theirs, was?.for === todo ? was.left : null),
+    };
     return this.#todo.left;
   }
+
+  /** Whether a chunk left to paint ahead is the workers': the country's ground alone, and not one they could not paint. */
+  readonly #theirs = (w: Wanted): boolean => this.#plain(w) && this.#errands.theirs(w.c, w.r);
 
   /** Stops painting ahead a chunk the window no longer holds, or one whose key has changed. */
   #letGo(span: Span, hands: Hands): void {
@@ -608,11 +713,19 @@ export class Floor {
     this.#busy = null;
   }
 
-  /** Begins painting ahead the next chunk left that is not painted already; none when nothing is left. */
-  #start(left: Wanted[], hands: Hands): Busy | null {
-    let w = left.pop();
-    while (w && this.#has(w.c, w.r, w.key)) w = left.pop();
-    this.#busy = w ? { ...w, steps: this.#src.painting(this.#ahead.g, this.#boxOf(w.c, w.r), hands.cleared) } : null;
+  /** Whether a chunk is the country's ground alone (`GroundSource.plain`). */
+  #plain(w: Wanted): boolean {
+    return (this.#src.plain?.(this.#boxOf(w.c, w.r)) ?? null) !== null;
+  }
+
+  /**
+   * Begins painting ahead the next chunk left, nearest the camera's way first: those painted already or
+   * in the workers' hands are taken off the list; the country's ground alone, while the workers have it
+   * (`helped`), is left on it for them; none when nothing is left for the page.
+   */
+  #start(left: AheadList<Wanted>, hands: Hands, helped = false): Busy | null {
+    const w = left.next(helped, (x) => this.#has(x.c, x.r, x.key) || this.#errands.has(x.c, x.r, x.key));
+    this.#busy = w && { ...w, steps: this.#src.painting(this.#ahead.g, this.#boxOf(w.c, w.r), hands.cleared) };
     return this.#busy;
   }
 }
@@ -630,7 +743,10 @@ export function floorFor(src: GroundSource, p: Painter): Floor {
 }
 
 /** Whether the page's floor, painted by `p`, has the larger window: the WebGL painter on a large screen. */
-const largeFor = (p: Pick<Painter, "webgl">): boolean => p.webgl && largeScreen(window.innerWidth);
+// One answer a painter, as the screen was when first asked: the floor made with it and the steps read from it agree.
+const larges = new WeakMap<object, boolean>();
+const largeFor = (p: Pick<Painter, "webgl">): boolean =>
+  larges.get(p) ?? larges.set(p, p.webgl && largeScreen(window.innerWidth)).get(p) === true;
 
 /**
  * The window the page's floor has, painted by `p`, for ground that goes on every way (the country's),
@@ -642,10 +758,17 @@ export const openWindow = (p: Pick<Painter, "webgl" | "most">): { w: number; h: 
 /** The ground the page's floor is painted from, once it has one: for a review page timing a chunk's painting. */
 export const floorSource = (): GroundSource | null => page.floored?.src ?? null;
 
+/** Where the page's floor's chunks were painted (`Errands.counts`), for a review page; null with no floor. */
+export const floorCounts = (): Floor["counts"] | null => page.floored?.floor.counts ?? null;
+
+/** How many chunks of a view the page's floor has not painted (`Floor.lacking`); null with no floor, or nothing laid or painted ahead yet. */
+export const floorLacking = (view: Box): Lacking | null => page.floored?.floor.lacking(view) ?? null;
+
 /** The page's floor's window, in art pixels, once it has one. */
 export const floorWindow = (): { w: number; h: number } | null => page.floored?.floor.window ?? null;
 
-/** How many chunks of the floor's window are still to be painted, for a review page waiting for the ground to be whole. */
 /** Whether the floor's last frame showed the view all painted (`Floor.shown`): false before there is a floor. */
 export const floorShown = (): boolean => page.floored?.floor.shown ?? false;
+
+/** How many chunks of the floor's window are still to be painted, for a review page waiting for the ground to be whole. */
 export const floorWaiting = (): number | null => page.floored?.floor.waiting ?? null;

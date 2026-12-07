@@ -162,6 +162,7 @@ async function eachYard(step: (k: number) => Promise<void>, k = 0): Promise<void
  */
 const BY_DESIGN: Readonly<Record<string, string>> = {
   v: "the version it is kept at: the rules keep each yard at the first version that holds all it has, and a yard on a land of its own is kept at 20 or later (`codec.ts`)",
+  seen: "where its owner last saw it: taking or moving a home is its owner there, so the yard is seen as it is placed (`placeOn`), and the minutes spent choosing are never a time away",
 };
 
 const found: Difference[] = [];

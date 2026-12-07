@@ -30,12 +30,15 @@ import { tipOff } from "@sequoia-leaf/kit/tip.ts";
 import { makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../src/art/belts.ts";
+import { paintAll } from "../src/art/country/paint.ts";
 import { fitAgain, following, holdView, look, rungNow, zoom } from "../src/camera.ts";
+import { countryside } from "../src/countryside.ts";
 import { forget } from "../src/events.ts";
 import { BLOCK as FEET_BLOCK } from "../src/figure/feet.ts";
 import { reachPlots } from "../src/figure/reach.ts";
 import { backToDoor, you } from "../src/figure/you.ts";
-import { CHUNK, floorSource, floorWaiting } from "../src/floor.ts";
+import { backInWaits, floorHelp } from "../src/floor-help.ts";
+import { CHUNK, floorCounts, floorSource, floorWaiting } from "../src/floor.ts";
 import { paint } from "../src/ground-source.ts";
 import { fingerTap } from "../src/input.ts";
 import { layout } from "../src/layout.ts";
@@ -95,6 +98,9 @@ function yours(): Record<string, unknown> | null {
 
 /** A goal's id, as a script reads it; null for none. */
 const goalId = (g: number): string | null => GOALS[g]?.id ?? null;
+
+/** An answer that never comes: a stalled worker's (`stallFloorWorkers`). */
+const never = (): Promise<never> => new Promise(() => undefined);
 /** A tool as a script names it, as the page holds it; undefined for a name that is none. */
 function toolNamed(name: Named): Tool | undefined {
   if (name === null || name === "remove" || name === "select" || name === "paint") return name;
@@ -204,6 +210,16 @@ declare global {
       record: (ms: number) => Promise<Recording>;
       /** The pixel cap set (`resolution.ts`), the picture fitted again; gives its pixels to an art pixel. For measuring what the cap buys. */
       pixelCap: (n: number) => number;
+      /**
+       * The floor's chunks round the view with a yard's land over them (up to `n`): milliseconds a chunk
+       * for the country's ground under it alone (what a worker could paint), its pixels with the yards'
+       * own over them, and the whole painting with what stands of the yard laid over (as the page does).
+       */
+      yardChunkMs: (n: number) => { chunks: number; country: number; pixels: number; whole: number } | null;
+      /** The floor's workers stall from now: what they are given never comes back (to see the way back in wait its longest). */
+      stallFloorWorkers: () => boolean;
+      /** Where the floor's chunks were painted (by the land's workers, on the page's thread, of those a yard's land lies over), and what came from the workers no longer wanted. */
+      floorCounts: () => unknown;
       /** Paints `n` of the floor's chunks round the view, all cleared, off the screen: milliseconds a chunk. */
       chunkMs: (n: number) => number | null;
       /** No lowering from here on, whatever the frames: for measuring a resolution held. */
@@ -440,6 +456,45 @@ export function installHandles(p: Page): void {
       return picture.canvas.toDataURL("image/png");
     },
     record: (ms) => recordFrames(ms, drawnNow),
+    floorCounts: () => ({ floor: floorCounts(), waits: { ...backInWaits }, workers: countryFar.now?.workers ?? null }),
+    yardChunkMs(n: number) {
+      const land = countryside();
+      if (land === null) return null;
+      const [src, region] = [land.ground, land.region.region];
+      const { g } = makeCanvas(CHUNK.w, CHUNK.h);
+      const o = toCountry(0, 0);
+      const sum = { chunks: 0, country: 0, pixels: 0, whole: 0 };
+      for (let k = 0; k < 400 && sum.chunks < n; k++) {
+        const box = {
+          x: Math.floor(S.cam.x / CHUNK.w + (k % 20) - 5) * CHUNK.w,
+          y: Math.floor(S.cam.y / CHUNK.h + Math.floor(k / 20) - 5) * CHUNK.h,
+          ...CHUNK,
+        };
+        if (src.plain?.(box) !== null) continue;
+        const px = new Uint32Array(CHUNK.w * CHUNK.h);
+        const t0 = performance.now();
+        paintAll(region, box.x + o.x, box.y + o.y, CHUNK.w, CHUNK.h, px);
+        const t1 = performance.now();
+        const steps = src.pixels(px, box, () => true);
+        while (!steps.next().done);
+        const t2 = performance.now();
+        paint(src, g, box, () => true);
+        const t3 = performance.now();
+        Object.assign(sum, {
+          chunks: sum.chunks + 1,
+          country: sum.country + t1 - t0,
+          pixels: sum.pixels + t2 - t1,
+          whole: sum.whole + t3 - t2,
+        });
+      }
+      const k = Math.max(1, sum.chunks);
+      return { chunks: sum.chunks, country: sum.country / k, pixels: sum.pixels / k, whole: sum.whole / k };
+    },
+    stallFloorWorkers() {
+      // Workers that take what they are given and never answer: the floor's chunks and what stands alike.
+      floorHelp.now = () => ({ room: 8, workers: 4, takes: true, ground: never, stands: never });
+      return true;
+    },
     chunkMs(n: number) {
       const src = floorSource();
       if (src === null) return null;

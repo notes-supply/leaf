@@ -48,6 +48,14 @@ describe("a page measured", () => {
     expect(notAsPlayers({ ...PLAYERS, guard: false, workers: { live: 0, answered: false } }, ASKED)).toHaveLength(2);
   });
 
+  test("a scene asking for a page with no land workers has it, and is refused one that has some", () => {
+    const none = { ...PLAYERS, workers: { live: 0, answered: false } };
+    expect(notAsPlayers(none, { ...ASKED, workers: false })).toEqual([]);
+    expect(notAsPlayers(PLAYERS, { ...ASKED, workers: false })).toEqual([
+      "it has 4 land workers, where none were asked for",
+    ]);
+  });
+
   test("a scene asking for a resting page or a lowered picture has it", () => {
     const resting = {
       ...PLAYERS,

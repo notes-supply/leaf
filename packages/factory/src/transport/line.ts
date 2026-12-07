@@ -5,6 +5,8 @@
 import { toward } from "../land.ts";
 import { ACROSS, CARRY, NONE } from "../tables.ts";
 import type { TileList, Wire, Yard } from "../yard.ts";
+import { comeFirst, intoMerging, takeReady } from "./arrival.ts";
+import { packsIn } from "./pull.ts";
 import {
   arrivalPos,
   capHeadroom,
@@ -12,9 +14,11 @@ import {
   LEN_MASK,
   LOOP_BIT,
   MAX_DEPTH,
+  merges,
   pullFor,
   segViaAt,
   targetAt,
+  TOOK_TAIL,
 } from "./shared.ts";
 
 // ---------- closed belt loops ----------
@@ -133,6 +137,7 @@ export function tryPassThrough(
   if (pos < end || depth >= MAX_DEPTH) return false;
   const out = toward(y.land, head, outDir);
   const outSide = (outDir + 2) & 3;
+  if (wire.waysIn.length !== 0) comeFirst(y, out, outSide, pos - end, v, false, wire, del, depth + 1);
   if (!del.accepts(y, out, n, outSide, wire)) return false;
   del.hand(y, out, n, outSide, pos - end, v, false, wire, depth + 1);
   const nextLim = pos - ACROSS;
@@ -167,6 +172,7 @@ function finishSegment(
   if (blockedK === 0 && !moved && headRefused && !del.takesTurns(y, out)) waiting[head] = 1;
 }
 
+/** Hands on a segment's first thing, `over` past the end: how far past it went (`arrivesAt`), or -1 where refused. */
 function tryExitSeg(
   y: Yard,
   t: number,
@@ -178,18 +184,36 @@ function tryExitSeg(
   v: number,
   wire: Wire,
   del: Delivery,
-): boolean {
-  if (!del.accepts(y, out, n, side, wire)) return false;
+): number {
+  const at =
+    wire.waysIn.length === 0
+      ? del.accepts(y, out, n, side, wire)
+        ? over
+        : -1
+      : intoMerging(y, out, n, side, over, v, p === ACROSS, wire, del, 0);
+  if (at < 0) return -1;
   y.item[t] = NONE;
   y.prog[t] = 0;
   y.via[t] = 0;
   del.hand(y, out, n, side, over, v, p === ACROSS, wire, 0);
-  return true;
+  return at;
 }
 
 const uAt = (a: { readonly [i: number]: number | undefined }, i: number): number => a[i] ?? 0;
 
-function stepOpenSegment(y: Yard, s: number, len: number, wire: Wire, waiting: Uint8Array, del: Delivery): void {
+/**
+ * Advances an open segment. `took` is how far past its end its first tile's thing went where a fast
+ * carrier took it in before it stepped (`TOOK_TAIL`), or -1: it steps as if that thing had gone on now.
+ */
+function stepOpenSegment(
+  y: Yard,
+  s: number,
+  len: number,
+  wire: Wire,
+  waiting: Uint8Array,
+  del: Delivery,
+  took: number,
+): void {
   const start = uAt(wire.segStart, s);
   const tiles = wire.segTiles;
   const t0 = uAt(tiles, start);
@@ -200,12 +224,12 @@ function stepOpenSegment(y: Yard, s: number, len: number, wire: Wire, waiting: U
   const end = len * ACROSS;
   const items = y.item;
   const progs = y.prog;
-  const hadTail = items[t0] !== NONE;
+  const hadTail = items[t0] !== NONE || took >= 0;
 
-  let limit = end + v;
+  let limit = took >= 0 ? end + took - ACROSS : end + v;
   let blockedK = len;
-  let hadAny = false;
-  let moved = false;
+  let hadAny = took >= 0;
+  let moved = took >= 0;
   let headRefused = false;
 
   for (let k = len - 1; k >= 0; k--) {
@@ -216,8 +240,9 @@ function stepOpenSegment(y: Yard, s: number, len: number, wire: Wire, waiting: U
     const p = progs[t] ?? 0;
     let want = itemWant(k, p, v, limit);
     if (want >= end) {
-      if (tryExitSeg(y, t, n, p, out, side, want - end, v, wire, del)) {
-        limit = want - ACROSS;
+      const at = tryExitSeg(y, t, n, p, out, side, want - end, v, wire, del);
+      if (at >= 0) {
+        limit = end + at - ACROSS;
         moved = true;
         continue;
       }
@@ -244,6 +269,7 @@ function stepOpenSegment(y: Yard, s: number, len: number, wire: Wire, waiting: U
   }
 
   finishSegment(y, s, t0, head, out, end, v, hadTail, hadAny, blockedK, limit, moved, headRefused, wire, waiting, del);
+  if (merges(wire, s)) mergeStepped(y, t0, s, headRefused, wire, del);
 }
 
 function stepSelfLoopSegment(y: Yard, s: number, len: number, wire: Wire, waiting: Uint8Array, del: Delivery): void {
@@ -272,8 +298,15 @@ function stepSelfLoopSegment(y: Yard, s: number, len: number, wire: Wire, waitin
   if (hadTail && (wire.nodeHeadroom[s] ?? -1) >= 0) del.roomBeside(y, t0, waiting);
 }
 
+/** A fast belt more than one thing hands into has stepped: it marks whether what it hands to refused its head (`Wire.nodeHeld`), and takes in what is ready (`takeReady`). */
+function mergeStepped(y: Yard, t0: number, s: number, headRefused: boolean, wire: Wire, del: Delivery): void {
+  if (headRefused) wire.nodeHeld[s] = wire.phase;
+  takeReady(y, t0, s, wire, del);
+}
+
 /** Advances an open 1D belt segment `s` (or closed loop), updating its headroom/pull/blocked state. */
 export function stepSegment(y: Yard, s: number, wire: Wire, waiting: Uint8Array, del: Delivery): void {
+  const took = wire.segBlocked[s] ?? 0;
   wire.nodeStepped[s] = wire.phase;
   wire.nodeHeadroom[s] = -1;
   wire.nodePull[s] = 0;
@@ -289,7 +322,7 @@ export function stepSegment(y: Yard, s: number, wire: Wire, waiting: Uint8Array,
     stepSelfLoopSegment(y, s, len, wire, waiting, del);
     return;
   }
-  stepOpenSegment(y, s, len, wire, waiting, del);
+  stepOpenSegment(y, s, len, wire, waiting, del, (took & TOOK_TAIL) === 0 ? -1 : took & ~TOOK_TAIL);
 }
 
 function placeInSegment(
@@ -344,7 +377,8 @@ export function handIntoSegment(
   const v = uAt(CARRY, uAt(y.grade, head));
   const end = len * ACROSS;
   const pull = uAt(wire.nodePull, s);
-  const rawPos = arrivalPos(over, vFrom, v, fromWait, pull, uAt(wire.nodeHeadroom, s));
+  const packs = wire.waysIn.length === 0 ? fromWait : packsIn(y, t0, s, side, fromWait, wire, del);
+  const rawPos = arrivalPos(over, vFrom, v, packs, pull, uAt(wire.nodeHeadroom, s));
   if (
     targetAt(wire.segOut, s, y.kind.length) !== t0 &&
     tryPassThrough(y, head, s, n, rawPos, end, v, pull, wire, del, depth)
