@@ -70,7 +70,7 @@ describe("taking an outpost", () => {
       ["town_not_open", "That town takes no outposts"],
       ["no_home", "Take a home before an outpost"],
       ["not_yet", "Outpost 2 may be taken once tier 6's commission is done"],
-      ["not_enough_coins", "Not enough Coins: 12000 short"],
+      ["not_enough_coins", "Not enough Coins: 12,000 short"],
       ["too_many", "You have 3 outposts: no more may be taken"],
     ] as const)
       expect(readOutpostTaking({ status: 409, body: { code, message } })).toEqual({ is: "refused", code, message });

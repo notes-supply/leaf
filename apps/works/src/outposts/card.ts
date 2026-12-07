@@ -1,0 +1,127 @@
+/**
+ * An outpost site's card (`offering.ts` keeps what it shows): the home offer's card (`offerCard`,
+ * `home/here.ts`) with whether the site is free, what its land is rich in (its town's two things,
+ * `OUTPOST_SHARE` times a home's share of each, counted on the land Leaf made for it where the page
+ * holds it), what the next outpost costs, and where one may not be taken now, why: Leaf's own words, or
+ * another site being taken (one is taken at a time). Its gold button says the price it takes it for.
+ */
+import { type DepositName, OUTPOST_SHARE, OUTPOST_THINGS } from "@sequoia-leaf/country";
+import { item, ITEM_INFO, type Land } from "@sequoia-leaf/factory";
+import { el } from "@sequoia-leaf/kit/dom.ts";
+import { coinsText, whole } from "@sequoia-leaf/kit/say.ts";
+import type { Plan } from "@sequoia-leaf/land";
+
+import { offerCard } from "../home/here.ts";
+import type { OutpostChoices } from "./leaf.ts";
+
+/** What is said where Leaf could not be asked. */
+export const UNASKED = "Leaf could not be asked. Try again in a moment.";
+
+/** The two things an outpost in a town is rich in; none for a town that takes no outposts (the capital). */
+export const thingsOf = (layout: Plan, town: number): readonly [DepositName, DepositName] | null => {
+  const t = layout.towns[town];
+  return t === undefined ? null : OUTPOST_THINGS[t.kind];
+};
+
+/** A thing that lies in the ground, small, as a sentence names it: "ore", "star crystal". */
+const thingName = (d: DepositName): string => (ITEM_INFO[item(d)]?.name ?? d).toLowerCase();
+
+/** How many tiles of a land hold a thing. */
+export const tilesOf = (land: Land, d: DepositName): number => {
+  const k = item(d);
+  return land.deposit.reduce((n, v) => n + (v === k ? 1 : 0), 0);
+};
+
+/** What an outpost site's card is drawn from. */
+export interface OutpostShown {
+  readonly town: string;
+  /** Its town's two things, and how many tiles of each its land holds where the page holds it. */
+  readonly things: readonly [DepositName, DepositName] | null;
+  readonly tiles: readonly [number, number] | null;
+  /** Leaf's word on the town's sites as outposts, for this site: none until it has answered. */
+  readonly choices: OutpostChoices | null;
+  readonly site: number;
+  /** The take waiting on Leaf, if any: this site's or another's (one is taken at a time). */
+  readonly taking: Taking | null;
+  /** What a take came to that was not a take: Leaf's refusal in its words, or that Leaf could not be asked. */
+  readonly said: string | null;
+}
+
+/** A take waiting on Leaf: its site, and its town's name. */
+export interface Taking {
+  readonly site: number;
+  readonly town: string;
+}
+
+/** What an outpost site's card's presses do. */
+export interface OutpostActs {
+  take(): void;
+  close(): void;
+}
+
+/** Whether the site is free, yours or somebody's, as Leaf's list says; or that Leaf is being asked. */
+function markOf(s: OutpostShown): string {
+  const c = s.choices;
+  if (c === null) return "Asking Leaf about this site.";
+  if (c.is === "coming") return "Leaf is working this town's sites out. It is asked again in a moment.";
+  if (c.is !== "chosen") return UNASKED;
+  const mine = c.sites.find((x) => x.site === s.site);
+  return mine === undefined || mine.free ? "Free" : mine.yours ? "Your outpost" : "Somebody's outpost or home";
+}
+
+/** What its land is rich in, against a home, with the tiles of each its land holds where the page holds it. */
+function landLine(s: OutpostShown): HTMLElement | null {
+  if (s.things === null) return null;
+  const [a, b] = s.things.map(thingName);
+  const rich = `Rich in ${a} and ${b}: ${OUTPOST_SHARE} times a home's share of each.`;
+  const counted =
+    s.tiles === null ? "" : ` Its land has ${whole(s.tiles[0])} tiles of ${a} and ${whole(s.tiles[1])} of ${b}.`;
+  return el("p", "", {}, el("span", "k-dim", { text: "Land: " }), rich + counted);
+}
+
+/** The card's buttons: the gold one that takes the site and says its price, offered only where Leaf says it may be taken now, and Back. */
+function buttons(may: boolean, taking: boolean, price: number | null, acts: OutpostActs): HTMLElement {
+  const words = price === null ? "Take it as an outpost" : `Take it for ${whole(price)} Coins`;
+  const take = el("button", "k-btn gold wide choose-take", {
+    type: "button",
+    disabled: !may,
+    onClick: () => acts.take(),
+    text: taking ? "Taking it..." : words,
+  });
+  const back = el("button", "k-btn wood", { type: "button", onClick: () => acts.close(), text: "Back" });
+  return el("div", "choose-acts", {}, take, back);
+}
+
+/** Why the site may not be taken now: what a take of it came to, another site being taken, or Leaf's words. */
+function whyNot(s: OutpostShown, refused: { readonly message: string } | null): string | null {
+  if (s.said !== null) return s.said;
+  if (s.taking !== null && s.taking.site !== s.site)
+    return `A site in ${s.taking.town} is being taken. One is taken at a time.`;
+  return refused === null ? null : `${refused.message}.`;
+}
+
+/** What Leaf's word on the town says of the site: whether it is free, the price, why not, and whether it may be taken now. */
+function leafSays(s: OutpostShown): { free: boolean; price: number | null; why: string | null; may: boolean } {
+  const c = s.choices?.is === "chosen" ? s.choices : null;
+  if (c === null) return { free: false, price: null, why: whyNot(s, null), may: false };
+  const free = c.sites.find((x) => x.site === s.site)?.free ?? false;
+  return { free, price: c.price, why: whyNot(s, c.refused), may: free && c.refused === null && s.taking === null };
+}
+
+/** The card's words: whether it is free, what its land is rich in and its price; under them Leaf's word why not, and the buttons. */
+export function outpostBody(s: OutpostShown, acts: OutpostActs): { body: HTMLElement[]; foot: HTMLElement[] } {
+  const { free, price, why, may } = leafSays(s);
+  const body: HTMLElement[] = [el("p", free ? "k-leafy" : "k-dim", { text: markOf(s) })];
+  const land = landLine(s);
+  if (land !== null) body.push(land);
+  if (price !== null) body.push(el("p", "", {}, el("span", "k-dim", { text: "Price: " }), coinsText(price)));
+  const foot: HTMLElement[] = why === null ? [] : [el("p", "k-coral choose-said", { text: why })];
+  foot.push(buttons(may, s.taking?.site === s.site, price, acts));
+  return { body, foot };
+}
+
+/** An outpost site's card, on the page as the home offer's is. */
+export function outpostCard(s: OutpostShown & { readonly acts: OutpostActs }): HTMLElement {
+  const { body, foot } = outpostBody(s, s.acts);
+  return offerCard(`A site in ${s.town}`, body, foot);
+}

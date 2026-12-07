@@ -9,7 +9,7 @@ import { build, create, kind, NONE, type Yard } from "@sequoia-leaf/factory";
 
 import { TILE } from "./art/belts.ts";
 import { layout } from "./layout.ts";
-import { askedAt, signAt } from "./press.ts";
+import { askedAt, pressedSign, signAt } from "./press.ts";
 
 /** A yard at tier 4, with land for sale beside it: a sign stands on each such plot's border. */
 const yard = (): Yard => create({ seed: 4, tier: 4 });
@@ -73,5 +73,13 @@ describe("a press with nothing in hand", () => {
     expect(askedAt(y, Math.floor(onSign.x / TILE), Math.floor(onSign.y / TILE), onSign, "riding")).toBeNull();
     const { tx, ty, p } = forSale(y);
     expect(askedAt(y, tx, ty, p, "riding")).toBeNull();
+  });
+
+  test("up in the trap, a press on an outpost site's sign is where to go, never its offer; on foot it opens it", () => {
+    const sign = { site: 91, foot: { x: 400, y: 300 }, board: { x: 380, y: 278, w: 60, h: 24 } };
+    const on = { x: 400, y: 290 };
+    expect(pressedSign(on, "riding", [sign])).toBe(false);
+    expect(pressedSign(on, "foot", [sign])).toBe(true);
+    expect(pressedSign({ x: 400, y: 330 }, "foot", [sign])).toBe(false);
   });
 });

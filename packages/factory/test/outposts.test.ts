@@ -364,6 +364,8 @@ describe("taking an outpost", () => {
       code: "not_enough_coins",
       why: "Not enough Coins: 1 short",
     });
+    // A shortfall as every price is written: whole Coins, thousands set apart.
+    expect(F.outpostRefusal(later, 0)?.why).toBe("Not enough Coins: 50,000 short");
   });
 
   it("may be given up while nothing but its house stands on it, for no Coins back", () => {

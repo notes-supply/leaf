@@ -420,13 +420,17 @@ plan (`openCountry`). Any other yard opens alone. Open:
   says on its card, in the rules' own words, that it takes and sells nothing.
 - **Taking and giving up an outpost** (`outposts/`, the owner's call 3: the offer is built once). A free
   home site of a town that takes outposts has a sign at its gate, "Outpost site" (`outpostSigns`, drawn
-  with the claimed sites' signs). A press on it opens its offer in the home offer's own card
-  (`offerCard`): whether it is free, what its land is rich in (its town's two things, four times a home's
+  with the claimed sites' signs). A press on it on foot opens its offer in the home offer's own card
+  (`offerCard`, `outposts/card.ts`); riding, it is a press on the ground there. The card says whether it is free, what its land is rich in (its town's two things, four times a home's
   share of each, with the tiles of each counted on the land Leaf made for it), the next outpost's price,
-  and where one may not be taken now Leaf's own words why, the button not offered. One press takes it
+  and where one may not be taken now Leaf's own words why, the button not offered. One press on a
+  button that says the price ("Take it for 50,000 Coins") takes it
   (`POST /v1/game/country/outposts`, asked again while Leaf makes the land); taken, Leaf's yard is read
-  again and the outpost is yours where it stands. The map's builder opens the same offer from the Town
-  rung (`offerOutpost`). Its house's card says first what giving it up loses (not the Coins it cost, nor
+  again and the outpost is yours where it stands. One take at a time (`outposts/offering.ts`, its phases
+  one table, `MOVES`): while one waits, any other card says so and offers nothing. A card put away during
+  it says so in the feed, and the answer is said where it can be seen, under its card's button or in the
+  feed. Every ask and retry belongs to the card that made it, by number, and goes with it. The map's
+  builder opens the same offer from the Town rung (`offerOutpost`). Its house's card says first what giving it up loses (not the Coins it cost, nor
   its plots, and Undo forgets), then "Give up this outpost", pressed twice: the rules' own refusal while
   anything but the house stands on it, else Leaf's call, its refusal in its words (`giveUpHere`).
 - **The interface out of the gate** (`ui/abroad.ts`). As you go out, what is for building and running

@@ -21,7 +21,7 @@
  * while nothing stands on it but its house, for no Coins back. Leaf takes and gives up outposts in the
  * yard's one transaction with the claim and the land record (`apps/api/src/country/outposts.ts`).
  */
-import type { CoinChange } from "@sequoia-leaf/core";
+import { type CoinChange, whole } from "@sequoia-leaf/core";
 
 import { priced } from "./did.ts";
 import type { Land } from "./land.ts";
@@ -101,7 +101,7 @@ export function outpostRefusal(home: Yard, coins: number): OutpostRefusal | null
   if (home.open.tier <= tier)
     return { code: "not_yet", why: `Outpost ${n + 1} may be taken once tier ${tier}'s commission is done` };
   const price = outpostPrice(n);
-  return coins < price ? { code: "not_enough_coins", why: `Not enough Coins: ${price - coins} short` } : null;
+  return coins < price ? { code: "not_enough_coins", why: `Not enough Coins: ${whole(price - coins)} short` } : null;
 }
 
 /**

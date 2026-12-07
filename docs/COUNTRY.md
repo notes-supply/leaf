@@ -806,7 +806,8 @@ numbers and get their own balance pass and brief.
   once you hold an outpost; an outpost's house says on its card, in the rules' words, that it takes
   and sells nothing. Taking an outpost (as built, E2 B2a): at a free outpost site's sign, the home
   offer's card with what its land is rich in, its price and Leaf's own words where one may not be taken,
-  one press; giving one up on its house's card, what is lost said first, pressed twice. Routes are B2b.
+  one press on a button that says the price ("Take it for 50,000 Coins"), one take at a time, on foot
+  (riding, a press on a sign is ground); giving one up on its house's card, what is lost said first, pressed twice. Routes are B2b.
 - **Walking.** The figure walks the whole country. Water without a ford, rock faces, standing
   trees, buildings, boulders, a town's notice board, pieces and fences are solid; undergrowth, reeds
   and fallen trunks are walked through. What is solid is what the page draws standing (a town's
