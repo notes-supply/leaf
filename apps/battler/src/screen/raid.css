@@ -764,6 +764,12 @@ button.offer:active {
     calc(var(--u) * 2) stretch;
   white-space: nowrap;
 }
+/* A kit frame, a PNG in Firefox, kept sharp as the kit keeps its own (`kit.css`). */
+@supports (-moz-orient: inline) {
+  #acorns {
+    image-rendering: pixelated;
+  }
+}
 #acorns .k-cur.big {
   font: var(--f-name);
 }

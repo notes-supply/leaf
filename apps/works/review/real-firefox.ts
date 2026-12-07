@@ -42,6 +42,12 @@
  *   - `cross`: you stand just outside your outpost's gate (a player who holds one: `AS=<name>`, signed
  *     in as them; staged first), and walk in: the recording holds the walk, coming to rest on its land,
  *     and the page crossing to build in it (`yours.ts`), with what follows.
+ *   - `out`: you stand inside your home's gate and walk out through it, onto none of your land: the
+ *     yard's interface steps back as you leave the fence.
+ *   - `far`: you stand inside your home; the Site rung is pressed, and the Yard rung a second later: the
+ *     interface steps back from the Site rung out and comes back.
+ *   - `steps`: you stand inside your home, and the interface steps back and comes back four times, 0.7 s
+ *     apart, with nothing else changing (the body's `abroad` toggled): what its stepping costs alone.
  *   The home site is the one nearest the capital's square (`worksOut.sitesNear`). `AS=<name>` signs in
  *   as that player (Tester unless given). `BEFORE=<expression>`
  *   is evaluated in the page before it is judged, and what it gives printed: `works.pixelCap(1e9)` to
@@ -69,7 +75,7 @@ import { type Asked, framesNotAsPlayers, notAsPlayers, type PlayerFacts, stateOf
 import type { Recording } from "./record.ts";
 
 const [base = "", scene = "drive-home", size = "2560x1440", secondsText = "2", outDir = ""] = process.argv.slice(2);
-const SCENES = ["stand", "drive-home", "walk", "road", "drive-far", "cross"] as const;
+const SCENES = ["stand", "drive-home", "walk", "road", "drive-far", "cross", "out", "far", "steps"] as const;
 type Scene = (typeof SCENES)[number];
 const isScene = (s: string): s is Scene => SCENES.some((n) => n === s);
 if (base === "" || !isScene(scene))
@@ -387,6 +393,9 @@ async function play(): Promise<void> {
     throw new Error("No road that far out");
   // Just outside your outpost's gate, and where inside it the walk goes (`crossInto`, for the act).
   if (scene === "cross" && !(await ev<boolean>(OUTSIDE_YOURS))) throw new Error("No outpost of yours to cross into");
+  // Inside your home, and where off your land beside it a walk out goes (`outTo`, for the act).
+  if ((scene === "out" || scene === "far" || scene === "steps") && !(await ev<boolean>(INSIDE_HOME)))
+    throw new Error("No home of yours");
   // Its land drawn beside you before the walk, and you still building at home: the walk in is the crossing.
   if (
     scene === "cross" &&
@@ -417,6 +426,33 @@ const OUTSIDE_YOURS = `(() => {
     }
   return false;
 })()`;
+
+/** The page's expression that puts you just inside your home's gate and keeps the nearest ground off your land beside it (`outTo`); gives whether you have one. */
+const INSIDE_HOME = `(() => {
+  const p = window.worksOut.yours().places.find((q) => q.site === null);
+  if (!p) return false;
+  window.worksOut.put(p.door.x - 40, p.door.y - 30);
+  for (let far = 48; far < 1600; far += 48)
+    for (let k = 0; k < 8; k++) {
+      const [x, y] = [p.door.x + far * Math.cos((k * Math.PI) / 4), p.door.y + far * Math.sin((k * Math.PI) / 4)];
+      if (window.worksOut.yourAt(x, y) !== undefined) continue;
+      window.outTo = { x, y };
+      return true;
+    }
+  return false;
+})()`;
+
+/** The page's expression that notes each moment the yard's interface steps back or comes back (the body's `abroad` and `far`), on the page's clock. */
+const STEPS = `window.steps = [];
+    new MutationObserver(() => {
+      const now = [document.body.classList.contains("abroad"), document.body.classList.contains("far")];
+      const last = window.steps.at(-1);
+      if (!last || last[1] !== now[0] || last[2] !== now[1]) window.steps.push([performance.now(), ...now]);
+    }).observe(document.body, { attributes: true, attributeFilter: ["class"] });`;
+
+/** The page's expression that presses a rung's plate by its words. */
+const rung = (words: string): string =>
+  `[...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "${words}")?.click();`;
 
 /** The page's expression that puts you on the road nearest a place `far` tiles from `gate`, trying eight ways round from east; gives whether it found one. */
 function farRoad(gate: { x: number; y: number }, far: number): string {
@@ -473,7 +509,11 @@ const ACT: Readonly<Record<Scene, string>> = {
   "drive-home": HOME,
   "drive-far": HOME,
   // The walk in; and the moment the page crosses to build in the outpost, noted on the page's clock.
-  cross: `window.worksOut.go(window.crossInto.x, window.crossInto.y);
+  out: `${STEPS} window.worksOut.go(window.outTo.x, window.outTo.y);`,
+  far: `${STEPS} ${rung("Site")} setTimeout(() => { ${rung("Yard")} }, 1000);`,
+  steps: `${STEPS} const flip = (n) => { document.body.classList.toggle("abroad"); if (n > 1) setTimeout(() => flip(n - 1), 700); };
+    setTimeout(() => flip(8), 500);`,
+  cross: `${STEPS} window.worksOut.go(window.crossInto.x, window.crossInto.y);
     const crossed = () => (window.worksOut.yours().site === null ? requestAnimationFrame(crossed) : (window.crossedAt = performance.now()));
     requestAnimationFrame(crossed);`,
 };
@@ -486,6 +526,9 @@ const ASKS: Readonly<Record<Scene, Omit<Asked, "screen">>> = {
   road: {},
   "drive-far": {},
   cross: {},
+  out: {},
+  far: {},
+  steps: {},
 };
 
 try {
@@ -534,6 +577,14 @@ try {
         .join(", ");
       console.log(
         `  +${(r.t - start).toFixed(0)} ms: ${r.dt.toFixed(1)} ms, z ${r.z}, picture ${r.picture.join("x")} at ${r.scale} to an art pixel, card ${r.behind === null ? "-" : r.behind ? "behind" : "done"}, floor waiting ${r.waiting ?? "-"}: ${parts}`,
+      );
+    }
+    // Each step back or coming back, and the frames in the half second after it.
+    for (const [at, abroad, far] of await ev<[number, boolean, boolean][]>("window.steps ?? []")) {
+      const after = rows.filter((r) => r.t >= at && r.t < at + 500).map((r) => r.dt);
+      const what = abroad || far ? `steps back (${abroad ? "out of the gate" : "the Site rung"})` : "comes back";
+      console.log(
+        `the interface ${what} at +${(at - start).toFixed(0)} ms; frames in the half second after: ${after.join(", ")} ms`,
       );
     }
     // A crossing's moment, and the frames in the half second after it.
