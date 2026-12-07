@@ -132,7 +132,17 @@ export class HomeRefused extends Schema.Error<HomeRefused>("HomeRefused")(
 
 /** An outpost not taken or not given up (`docs/COUNTRY.md` 10), changing nothing. */
 export class OutpostRefused extends Schema.Error<OutpostRefused>("OutpostRefused")(
-  answer("site_taken", "town_not_open", "no_home", "too_many", "not_yet", "not_enough_coins", "not_yours", "not_bare"),
+  answer(
+    "site_taken",
+    "town_not_open",
+    "no_home",
+    "too_many",
+    "not_yet",
+    "price_moved",
+    "not_enough_coins",
+    "not_yours",
+    "not_bare",
+  ),
   { httpApiStatus: 409 },
 ) {}
 

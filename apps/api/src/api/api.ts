@@ -19,6 +19,7 @@ import {
   CountryClaimsApi,
   HomeChoices,
   HomeTaken,
+  OutpostBody,
   OutpostChoices,
   OutpostGiven,
   RouteBody,
@@ -558,7 +559,7 @@ export class GameCountryApi extends HttpApiGroup.make("gameCountry")
       error: [CountryMissing, OutpostRefused, StateUnreadable],
     }),
     HttpApiEndpoint.post("takeOutpost", "/outposts", {
-      payload: TakeBody,
+      payload: OutpostBody,
       success: [HomeTaken, Coming],
       error: [Invalid, CountryMissing, OutpostRefused, StateUnreadable],
     }).middleware(HomeBodyErrors),

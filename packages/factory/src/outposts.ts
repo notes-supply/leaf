@@ -21,7 +21,7 @@
  * while nothing stands on it but its house, for no Coins back. Leaf takes and gives up outposts in the
  * yard's one transaction with the claim and the land record (`apps/api/src/country/outposts.ts`).
  */
-import type { CoinChange } from "@sequoia-leaf/core";
+import { type CoinChange, whole } from "@sequoia-leaf/core";
 
 import { priced } from "./did.ts";
 import type { Land } from "./land.ts";
@@ -87,26 +87,33 @@ export function standHouse(outpost: Yard): Yard {
   return outpost;
 }
 
-/** Why a home may not take another outpost: as many as may be taken, its tier's commission not done, or Coins short; with what the page says. */
+/** Why a home may not take another outpost: as many as may be taken, its tier's commission not done, the price moved since it was shown, or Coins short; with what the page says. */
 export interface OutpostRefusal {
-  readonly code: "too_many" | "not_yet" | "not_enough_coins";
+  readonly code: "too_many" | "not_yet" | "price_moved" | "not_enough_coins";
   readonly why: string;
 }
 
-/** Why a home may not take another outpost now, with `coins` to spend (the purse's and the till's whole Coins); null if it may. */
-export function outpostRefusal(home: Yard, coins: number): OutpostRefusal | null {
+/**
+ * Why a home may not take another outpost now, with `coins` to spend (the purse's and the till's whole
+ * Coins), and where `asked`, at the price it was shown (a price shown is a price asked: one that has
+ * moved since is refused, saying what it is now); null if it may.
+ */
+export function outpostRefusal(home: Yard, coins: number, asked?: number): OutpostRefusal | null {
   const n = home.outposts.length;
   const tier = OUTPOST_TIERS[n];
   if (tier === undefined) return { code: "too_many", why: `You have ${n} outposts: no more may be taken` };
   if (home.open.tier <= tier)
     return { code: "not_yet", why: `Outpost ${n + 1} may be taken once tier ${tier}'s commission is done` };
   const price = outpostPrice(n);
-  return coins < price ? { code: "not_enough_coins", why: `Not enough Coins: ${price - coins} short` } : null;
+  if (asked !== undefined && asked !== price)
+    return { code: "price_moved", why: `The price is now ${whole(price)} Coins` };
+  return coins < price ? { code: "not_enough_coins", why: `Not enough Coins: ${whole(price - coins)} short` } : null;
 }
 
 /**
- * Takes an outpost on `land`, its site `site`, for a home with `coins` in the purse: refused, saying
- * why (`outpostRefusal`, the till's whole Coins counted with the purse's), or done: the new outpost,
+ * Takes an outpost on `land`, its site `site`, for a home with `coins` in the purse, at the price the
+ * player was shown (`asked`): refused, saying why (`outpostRefusal`, the till's whole Coins counted
+ * with the purse's), or done: the new outpost,
  * and the Coins it moved (what was in the till paid in, and its price), keyed by the home's count of
  * changes as every command's are. What Undo would undo is let go, as on any change of land.
  */
@@ -115,12 +122,13 @@ export function takeOutpost(
   land: Land,
   site: number,
   coins: number,
+  asked: number,
 ):
   | { readonly ok: true; readonly outpost: Yard; readonly coins: CoinChange[] }
   | ({ readonly ok: false } & OutpostRefusal) {
   if (home.home !== null || yardAt(home, site) !== null)
     return { ok: false, code: "too_many", why: "You have that outpost already" };
-  const no = outpostRefusal(home, coins + Math.floor(home.till / MILLI));
+  const no = outpostRefusal(home, coins + Math.floor(home.till / MILLI), asked);
   if (no !== null) return { ok: false, ...no };
   const paid = priced(home, outpostPrice(home.outposts.length), REASON.outpost);
   home.history = [];

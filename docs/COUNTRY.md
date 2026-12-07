@@ -523,8 +523,9 @@ country's own frames, while the owner is in the country and in hearing.
 
 **Outposts** (built, `apps/api/src/country/outpost-keeping.ts`). A town's home sites as outposts,
 with what the next costs and why one may not be taken yet (`GET /v1/game/country/towns/<town>/outposts`);
-taking one (`POST /v1/game/country/outposts`), the Works' rules' take (its tier, its price, its
-house) in the yard's one transaction with the land record (made on the sites' thread under the
+taking one (`POST /v1/game/country/outposts` with the site and the price the page showed: a price
+shown is a price asked, and one that has moved since is refused, `price_moved`, "The price is now
+150,000 Coins"), the Works' rules' take (its tier, its price, its house) in the yard's one transaction with the land record (made on the sites' thread under the
 outpost rule of its town's kind), the claim (kind `outpost`, its mark saying so) and the Coins,
 weighed against the balance the transaction reads and keyed as a command's are, so a take asked
 again for the player's own outpost is answered as taken and moves nothing; and giving one up
@@ -804,7 +805,10 @@ numbers and get their own balance pass and brief.
   same count as a still's. Undo stays the player's and says what and where before it is pressed
   whenever its entry is in another of your yards ("Undo: a belt at home"). The docks are in the dock
   once you hold an outpost; an outpost's house says on its card, in the rules' words, that it takes
-  and sells nothing. Taking an outpost, giving one up and routes are B2.
+  and sells nothing. Taking an outpost (as built, E2 B2a): at a free outpost site's sign, the home
+  offer's card with what its land is rich in, its price and Leaf's own words where one may not be taken,
+  one press on a button that says the price ("Take it for 50,000 Coins"), one take at a time, on foot
+  (riding, a press on a sign is ground); giving one up on its house's card, what is lost said first, pressed twice. Routes are B2b.
 - **Walking.** The figure walks the whole country. Water without a ford, rock faces, standing
   trees, buildings, boulders, a town's notice board, pieces and fences are solid; undergrowth, reeds
   and fallen trunks are walked through. What is solid is what the page draws standing (a town's

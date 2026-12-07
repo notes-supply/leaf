@@ -65,7 +65,9 @@ async function fedFromHome(l: Leaf) {
   y.till = 80_000 * F.MILLI;
   await keep(l.leaf, alice, y);
   const home = await jsonOf(await l.settled("alice", "POST", "/v1/game/country/homes", { site: A.n }));
-  const outpost = await jsonOf(await l.settled("alice", "POST", "/v1/game/country/outposts", { site: OUTPOST().n }));
+  const outpost = await jsonOf(
+    await l.settled("alice", "POST", "/v1/game/country/outposts", { site: OUTPOST().n, price: F.OUTPOST_FIRST }),
+  );
   const [h, o] = [await landOf(l, String(home["land"])), await landOf(l, String(outpost["land"]))];
   const yard = F.plotNamed(h, "yard");
   const bare = (i: number): boolean =>
@@ -99,7 +101,9 @@ async function docked(l: Leaf) {
   y.till = 80_000 * F.MILLI;
   await keep(l.leaf, alice, y);
   const home = await jsonOf(await l.settled("alice", "POST", "/v1/game/country/homes", { site: A.n }));
-  const outpost = await jsonOf(await l.settled("alice", "POST", "/v1/game/country/outposts", { site: OUTPOST().n }));
+  const outpost = await jsonOf(
+    await l.settled("alice", "POST", "/v1/game/country/outposts", { site: OUTPOST().n, price: F.OUTPOST_FIRST }),
+  );
   const [h, o] = [await landOf(l, String(home["land"])), await landOf(l, String(outpost["land"]))];
   const [load, drop] = [freeBy(o), freeBy(h)];
   const built = await l.call("alice", "POST", "/v1/game/play/works", {

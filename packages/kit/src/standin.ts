@@ -422,6 +422,11 @@ export class Part extends EventTarget {
     for (const kid of kids)
       if (kid instanceof Part && this.holder) this.holder.#put(kid, this.holder.kids.indexOf(this));
   }
+  /** Puts what is given in its place, in what holds it. */
+  replaceWith(...kids: unknown[]): void {
+    this.before(...kids);
+    this.remove();
+  }
   /** Holds `kid` at `at`, written down if that puts it on the page (`aPage`'s `put`), as it is then. */
   #put(kid: Part, at: number): void {
     kid.remove();

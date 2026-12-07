@@ -59,6 +59,7 @@ export type OutpostRefusal = {
     | "no_home"
     | "too_many"
     | "not_yet"
+    | "price_moved"
     | "not_enough_coins"
     | "not_yours"
     | "not_bare";
@@ -116,15 +117,22 @@ export interface Keeping {
  * meanwhile is, the site read again (the player's own outpost, a take of theirs at once with this one,
  * or somebody's).
  */
-const keepOutpost = (cx: Keeping, playing: Playing, now: Now & { readonly yard: Yard }, box: SiteBox, text: string) =>
+const keepOutpost = (
+  cx: Keeping,
+  playing: Playing,
+  now: Now & { readonly yard: Yard },
+  made: { readonly box: SiteBox; readonly text: string },
+  asked: number,
+) =>
   Effect.gen(function* (): Effect.fn.Return<Changed<OutpostTaking>, Lost> {
     const player = playing.playerId;
     const { at } = now;
+    const { box, text } = made;
     const id = landId(text);
     const land = landFromRecord(text, id);
     if (land === null) return yield* Effect.die(new Error(`The land of site ${box.site} does not read back`));
     const purse = yield* purseOf(cx.deps, player);
-    const took = takeOutpost(now.yard, land, box.site, purse.balance);
+    const took = takeOutpost(now.yard, land, box.site, purse.balance, asked);
     if (!took.ok) return { answer: no(took.code, took.why) };
     const claim = claimOf(box, player, id, at, null, "outpost");
     const also = Effect.gen(function* () {
@@ -154,11 +162,11 @@ const takeable = (cx: Keeping, player: PlayerId, site: number) => (kept: Read) =
   });
 
 /** A take tried once through `throughNow`: refused, coming, the player's own outpost already (taken, nothing moved), or kept. */
-const takeOnce = (cx: Keeping, playing: Playing, site: number) =>
-  throughNow(cx.deps, playing, "outpost", takeable(cx, playing.playerId, site), takeNow(cx, playing, site));
+const takeOnce = (cx: Keeping, playing: Playing, site: number, asked: number) =>
+  throughNow(cx.deps, playing, "outpost", takeable(cx, playing.playerId, site), takeNow(cx, playing, site, asked));
 
 /** A take on the yard brought to now: checked again, its land made, kept with its claim and the Coins. */
-const takeNow = (cx: Keeping, playing: Playing, site: number) => (now: Now) =>
+const takeNow = (cx: Keeping, playing: Playing, site: number, asked: number) => (now: Now) =>
   Effect.gen(function* (): Effect.fn.Return<Changed<OutpostTaking>, Lost> {
     const player = playing.playerId;
     const home = yield* cx.deps.claims.homeOf(player);
@@ -170,11 +178,11 @@ const takeNow = (cx: Keeping, playing: Playing, site: number) => (now: Now) =>
       return { answer: no("site_taken", "Somebody has taken that site") };
     }
     const { balance } = yield* purseOf(cx.deps, player);
-    const before = outpostRefusal(now.yard, spendable(now.yard, balance));
+    const before = outpostRefusal(now.yard, spendable(now.yard, balance), asked);
     if (before !== null) return { answer: no(before.code, before.why) };
     const made = yield* cx.sites.outpostLand(site);
     if ("coming" in made) return { answer: { is: "coming", seconds: made.coming } };
-    if ("box" in made) return yield* keepOutpost(cx, playing, { ...now, yard: now.yard }, made.box, made.text);
+    if ("box" in made) return yield* keepOutpost(cx, playing, { ...now, yard: now.yard }, made, asked);
     return {
       answer:
         "refused" in made && made.refused === "town_not_open"
@@ -243,9 +251,9 @@ const choicesOf = (cx: Keeping, playing: Playing, town: number) =>
 export function outpostsOn(sites: Sites, deps: Deps, markSoon: Effect.Effect<void>) {
   const cx: Keeping = { sites, deps, markSoon };
   return {
-    take: (playing: Playing, site: number) =>
+    take: (playing: Playing, site: number, asked: number) =>
       retried(
-        takeOnce(cx, playing, site),
+        takeOnce(cx, playing, site, asked),
         no("site_taken", "Your yard changed as the outpost was taken. Try again"),
       ).pipe(Effect.tap((taking) => (taking.is === "taken" ? markSoon : Effect.void))),
     giveUp: (playing: Playing, site: number) =>

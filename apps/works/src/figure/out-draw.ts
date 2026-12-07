@@ -1,6 +1,6 @@
 /**
  * What is drawn of the country round you out of your gate (`out.ts`), among what stands and over it:
- * the sign at each claimed gate, the country's people (`crowd.ts`), the carts on the roads
+ * the sign at each claimed gate and at each free outpost site's (`outposts/offer.ts`), the country's people (`crowd.ts`), the carts on the roads
  * (`carts/`), the lanterns of whoever drives, and the people's name plates.
  */
 import type { Place } from "@sequoia-leaf/factory";
@@ -8,6 +8,7 @@ import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 
 import { gateSign } from "../art/gate-sign.ts";
 import type { Light } from "../lamplight.ts";
+import { outpostSigns, SIGN_WORDS } from "../outposts/offer.ts";
 import type { View } from "./crowd.ts";
 import { out } from "./out.ts";
 import { writePlate } from "./plate.ts";
@@ -16,14 +17,19 @@ import type { Put } from "./you.ts";
 /** How far beside a claimed site's gate its sign stands, in pixels. */
 const SIGN_BESIDE = 14;
 
-/** Lists the sign at each claimed gate in view among what stands (`put`, the frame's corner at the view's): whose yard it is. */
+/** Lists the sign at each claimed gate in view among what stands (`put`, the frame's corner at the view's): whose yard it is; and each free outpost site's. */
 export function drawSigns(put: Put, view: View): void {
-  for (const c of out()?.claims() ?? []) {
-    if (c.name === null) continue;
-    const [x, y] = [Math.round(c.gate.x) + SIGN_BESIDE - view.x, Math.round(c.gate.y) + 4 - view.y];
+  const signs = [
+    ...(out()?.claims() ?? []).flatMap((c) =>
+      c.name === null ? [] : [{ x: c.gate.x + SIGN_BESIDE, y: c.gate.y + 4, words: c.name }],
+    ),
+    ...outpostSigns().map((g) => ({ x: g.foot.x, y: g.foot.y, words: SIGN_WORDS })),
+  ];
+  for (const g of signs) {
+    const [x, y] = [Math.round(g.x) - view.x, Math.round(g.y) - view.y];
     if (x < -120 || x > view.w + 120 || y < -8 || y > view.h + 30) continue;
-    const s = gateSign(c.name);
-    put(s.c, x - s.ax, y - s.ay, c.gate.y + 4);
+    const s = gateSign(g.words);
+    put(s.c, x - s.ax, y - s.ay, g.y);
   }
 }
 

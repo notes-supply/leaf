@@ -84,16 +84,17 @@ export interface Claimed {
 /** How the page asks Leaf: the kit's `ask`, or a test's stand-in. */
 export type Asking = (path: string, init?: RequestInit) => Promise<Answer>;
 
-const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+/** A finite number, or null. */
+export const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 /** The seconds a "coming" answer says to wait, at least one. */
-const comingOf = (body: Record<string, unknown>): { readonly is: "coming"; readonly seconds: number } => ({
+export const comingOf = (body: Record<string, unknown>): { readonly is: "coming"; readonly seconds: number } => ({
   is: "coming",
   seconds: Math.max(1, Math.round(num(body.seconds) ?? 5)),
 });
 
 /** Whether an answer is the country shut. */
-const shut = (a: Answer): boolean => a.status === 404 && isRecord(a.body) && a.body.code === "country_shut";
+export const shut = (a: Answer): boolean => a.status === 404 && isRecord(a.body) && a.body.code === "country_shut";
 
 function readChoice(v: unknown): Choice | null {
   if (!isRecord(v)) return null;

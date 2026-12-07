@@ -23,12 +23,14 @@ import {
 } from "@sequoia-leaf/factory";
 import { sitedLand } from "@sequoia-leaf/factory/review/sited.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
-import { standin } from "@sequoia-leaf/kit/standin.ts";
+import { type Reply, standin } from "@sequoia-leaf/kit/standin.ts";
 
 import { act, clear, ctx, fakeLeaf, isRecord, kindOn, net, until, useFakeLeaf } from "../test/fake-leaf.ts";
 import { DOCK_FILLS, fillOf } from "./art/docks.ts";
+import { GIVING_UP } from "./kinds/house.ts";
 import { pageOf } from "./kinds/index.ts";
 import { origin, runAt } from "./origin.ts";
+import { giveUpHere } from "./outposts/offer.ts";
 import type { YourPlace } from "./places.ts";
 import { S } from "./state.ts";
 import { artOf } from "./stills/land-art.ts";
@@ -49,7 +51,7 @@ const outpostLand = (seed: number) => sitedLand({ w: 120, h: 100, ring: 1, at: [
  * The page opens a home past tier 4 with an outpost on site `SITE`, standing for Leaf's clock now,
  * from a stand-in Leaf that answers the outpost's land record too, with Coins in the purse.
  */
-async function opened(seed: number) {
+async function opened(seed: number, more: Record<string, Reply | (() => Promise<Reply | Response>)> = {}) {
   const home = create({ seed: 5, tier: 5 });
   home.at = ctx().now;
   const { land, text } = outpostLand(seed);
@@ -59,6 +61,7 @@ async function opened(seed: number) {
   net.world = standin({
     ...fake.routes,
     [`GET ${landPath(land.id ?? "")}`]: () => Promise.resolve(new Response(text)),
+    ...more,
   });
   expectNow(await openYard("p", () => undefined)).toBeNull();
   if (!("window" in globalThis))
@@ -126,10 +129,22 @@ describe("the yard you build in", () => {
     expect([0, 1, 50, 100, 150, CART_HOLDS].map((n) => fillOf(n, CART_HOLDS))).toEqual([0, 1, 1, 2, 3, DOCK_FILLS - 1]);
   });
 
-  test("the outpost's house says what it does in the rules' own words", () => {
-    const blocks = pageOf(HOUSE)?.standing?.blocks?.(Object.create(null));
-    expect(blocks?.map((b) => b.body)).toEqual([KIND_INFO[HOUSE]?.what]);
+  test("the outpost's house says what it does in the rules' own words, and what giving it up loses before its button, pressed twice, does", () => {
+    const standing = pageOf(HOUSE)?.standing;
+    const blocks = standing?.blocks?.(Object.create(null));
+    expect(blocks?.map((b) => b.body)).toEqual([KIND_INFO[HOUSE]?.what, GIVING_UP]);
     expect(KIND_INFO[HOUSE]?.what).toContain("takes and sells nothing");
+    const given: string[] = [];
+    const hands = { giveUp: () => given.push("given up") };
+    const [button] =
+      standing?.more?.(Object.create(null), Object.create(null), Object.assign(Object.create(null), hands)) ?? [];
+    expect([button?.label, button?.ask?.again, button?.about]).toEqual([
+      "Give up this outpost",
+      "Give it up? Press again",
+      GIVING_UP,
+    ]);
+    button?.on(Object.create(null));
+    expect(given).toEqual(["given up"]);
   });
 });
 
@@ -248,5 +263,35 @@ describe("a press on your outpost's land as you walk over it, not yet come to re
     } finally {
       runAt({ x: 0, y: 0 });
     }
+  });
+});
+
+describe("giving up the outpost you stand in, from its house's card", () => {
+  test("with anything but its house on it: the rules' own words why, and Leaf is not asked", async () => {
+    const asked: string[] = [];
+    await opened(309, {
+      [`DELETE /v1/game/country/outposts/${SITE}`]: () => (
+        asked.push("delete"),
+        Promise.resolve({ status: 200, body: { rev: 9 } })
+      ),
+    });
+    S.site = SITE;
+    const [a] = clear(1);
+    if (!a) throw new Error("no room in the outpost");
+    expect("refused" in doNow(act({ do: "build", kind: "belt", dir: 0, ...a }))).toBe(false);
+    const said: string[] = [];
+    await giveUpHere((w) => said.push(w));
+    expect([said, asked]).toEqual([["Take up everything on the outpost first."], []]);
+  });
+
+  test("bare: Leaf asked, and its refusal said in its own words", async () => {
+    const message = "Your yard changed as the outpost was given up. Try again";
+    await opened(310, {
+      [`DELETE /v1/game/country/outposts/${SITE}`]: { status: 409, body: { code: "not_bare", message } },
+    });
+    S.site = SITE;
+    const said: string[] = [];
+    await giveUpHere((w) => said.push(w));
+    expect(said).toEqual([`${message}.`]);
   });
 });

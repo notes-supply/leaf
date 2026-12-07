@@ -165,8 +165,8 @@ export class Homes extends Context.Service<
     readonly mark: Effect.Effect<{ readonly put: number; readonly dropped: number }>;
     /** A town's home sites as outposts, and what the next outpost costs or why one may not be taken (`outpost-keeping.ts`). */
     readonly outposts: (playing: Playing, town: number) => Effect.Effect<OutpostChoices>;
-    /** Takes an outpost on a site, or answers as taken one the player has there already. */
-    readonly takeOutpost: (playing: Playing, site: number) => Effect.Effect<OutpostTaking>;
+    /** Takes an outpost on a site at the price the player was shown (`asked`), or answers as taken one the player has there already. */
+    readonly takeOutpost: (playing: Playing, site: number, asked: number) => Effect.Effect<OutpostTaking>;
     /** Gives up the player's outpost on a site, while nothing stands on it but its house. */
     readonly giveUpOutpost: (playing: Playing, site: number) => Effect.Effect<GivingUp>;
     /** Joins a loading dock to a cart dock in another of the player's yards by a route (`route-keeping.ts`). */
@@ -237,7 +237,8 @@ export class Homes extends Context.Service<
         routes: Effect.sync(() => (sites === null ? SHUT : listed.now)),
         mark,
         outposts: (playing, town) => (outposts === null ? Effect.succeed(SHUT) : outposts.choices(playing, town)),
-        takeOutpost: (playing, site) => (outposts === null ? Effect.succeed(SHUT) : outposts.take(playing, site)),
+        takeOutpost: (playing, site, asked) =>
+          outposts === null ? Effect.succeed(SHUT) : outposts.take(playing, site, asked),
         giveUpOutpost: (playing, site) => (outposts === null ? Effect.succeed(SHUT) : outposts.giveUp(playing, site)),
         joinRoute: (playing, ends) => (routes === null ? Effect.succeed(SHUT) : routes.join(playing, ends)),
         buyCart: (playing, route) => (routes === null ? Effect.succeed(SHUT) : routes.buyCart(playing, route)),

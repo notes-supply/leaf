@@ -37,7 +37,7 @@ import { WORKS_KEYS, type WorksAction } from "./keymap.ts";
 import { zoomToRung } from "./ladder.ts";
 import { pinched, wheeled } from "./pinch.ts";
 import { isWhole } from "./plans.ts";
-import { askedAt, onYard, pressingNow } from "./press.ts";
+import { askedAt, onYard, pressedSign, pressingNow } from "./press.ts";
 import { S, tileAt, toYard } from "./state.ts";
 import {
   aimAt,
@@ -252,7 +252,7 @@ function ask(tx: number, ty: number, pageX: number, pageY: number): void {
   const p = toYard(pageX, pageY);
   const who = callerAt(p.x, p.y);
   if (who && !S.visiting) return inputHooks.caller(who.order);
-  if (pressedCart(p)) return;
+  if (pressedCart(p) || pressedSign(p)) return;
   // What is there is asked about (`press.ts`); ground is walked to, on a yard on its site anywhere you can stand.
   // Beyond the yard's rungs the page is a map: no piece's card (with its Remove), only the walk.
   const asked = beyondYard() ? null : askedAt(S.world, tx, ty, p, pressingNow());

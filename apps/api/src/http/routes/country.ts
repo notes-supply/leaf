@@ -114,7 +114,7 @@ export const GameCountryHandlers = HttpApiBuilder.group(LeafApi, "gameCountry", 
         }),
       )
       .handle("outposts", ({ params }) => outpostsOf(homes, params.town))
-      .handle("takeOutpost", ({ payload }) => outpostTaken(homes, payload.site))
+      .handle("takeOutpost", ({ payload }) => outpostTaken(homes, payload.site, payload.price))
       .handle("giveUpOutpost", ({ params }) => outpostGiven(homes, params.site))
       .handle("joinRoute", ({ payload }) => routeJoined(homes, payload))
       .handle("buyCart", ({ params }) => cartBought(homes, params.route));
@@ -182,10 +182,10 @@ const outpostsOf = (homes: Homes["Service"], townText: string) =>
     }
   });
 
-/** An outpost taken, or as taken already. */
-const outpostTaken = (homes: Homes["Service"], site: number) =>
+/** An outpost taken at the price the page was shown, or as taken already. */
+const outpostTaken = (homes: Homes["Service"], site: number, asked: number) =>
   Effect.gen(function* () {
-    const taken = yield* homes.takeOutpost(playingOf(yield* CurrentIdentity), site);
+    const taken = yield* homes.takeOutpost(playingOf(yield* CurrentIdentity), site, asked);
     switch (taken.is) {
       case "shut":
         return yield* shut;
