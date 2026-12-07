@@ -4,9 +4,10 @@
  * site. The page holds them as one state (`S.home`), which runs, is sent and is held to Leaf's check
  * as a whole, and builds in one of them: the yard you build in (`S.world`, named by its site, `S.site`).
  *
- * Step onto the land of another of your yards and it becomes the one you build in (`stepYours`): the
- * page's places become its pixels (`Countryside.run`, `origin.ts`), the camera, you, the people and the
- * floor's chunks going with them, so nothing on the screen moves and no ground is painted again; its
+ * Come to stand on the land of another of your yards (on foot and at rest: a walk or a drive across it
+ * goes on as it was) and it becomes the one you build in (`stepYours`): the page's places become its
+ * pixels (`Countryside.run`, `origin.ts`), the camera, you, the people and the floor's chunks going
+ * with them, so nothing on the screen moves and no ground is painted again; its
  * land's art, made while it was drawn beside, comes in; and what the page held of the yard it left
  * (what is in hand, a pinned card, a plot being cleared) is let go (`yoursHooks.crossed`). From then
  * each command names its site (`doNow`). Nothing loads: through its gate, the yard is read from Leaf
@@ -123,7 +124,7 @@ function placeAt(places: readonly YourPlace[], at: Pt): YourPlace | null {
 }
 
 /**
- * A frame, before anything runs or is drawn, your feet at `feet` (the page's pixels; none for none):
+ * After a frame, your feet at `feet` (the page's pixels) while you stand at rest on foot, else none:
  * the yard you build in becomes the yard of yours whose land they are on, if that is another; and where
  * the one you build in has gone from the state (an outpost given up, Leaf's yard read without it), the
  * home. The page crosses once that land's art is made: a frame or a few after you first see it.

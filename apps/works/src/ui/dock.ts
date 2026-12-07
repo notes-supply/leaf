@@ -476,7 +476,10 @@ function endButtons(p: HandPrint): HTMLElement[] {
     const back = iconButton("wood sm undo", yardIcon("undo"), says ?? "Undo", () => {
       undo();
     });
-    if (says !== null) back.append(el("span", "undo-where", { text: says }));
+    if (says !== null) {
+      back.classList.add("says");
+      back.append(el("span", "undo-where", { text: says }));
+    }
     tip(back, () => WORKS_KEYS.titled(says ?? "Undo", "undo"));
     out.push(back);
   }

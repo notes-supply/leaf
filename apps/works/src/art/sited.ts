@@ -127,9 +127,9 @@ const onLand = (b: Box, at: Pt): Box => {
 };
 
 /**
- * The ground of a yard on `land`, its corner where `origin.ts` says in the country of `region`. The
- * origin is read as each box is painted: a source is a value for the page's space as it is, and the
- * floor forgets everything when that moves.
+ * The ground of a yard on `first`, its corner where `origin.ts` says in the country of `region`; and of
+ * whichever of your yards runs after it (`run`). The origin is read as each box is painted: a box is
+ * asked in the page's space as it is.
  */
 export function sitedGround(region: Region, first: Land): SitedGround {
   const country = countryGround(region);

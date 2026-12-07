@@ -134,11 +134,21 @@
       #power .short {
         color: var(--k-coral);
       }
-      /* Which of your yards the power is of, while you hold more than one (`yours.ts`). */
+      /* Which of your yards the power is of, while you hold more than one (`yours.ts`): a line of its own over the numbers. */
+      #power.named {
+        flex-wrap: wrap;
+        row-gap: 0;
+      }
       #power .yard-name {
+        flex-basis: 100%;
+        text-align: left;
         white-space: nowrap;
       }
       /* Undo, where its entry is in another of your yards: what and where, beside its icon (`undo-where.ts`). */
+      .k-btn.icon.undo.says {
+        width: auto;
+        padding-inline: calc(var(--u) * 3);
+      }
       .undo .undo-where {
         margin-left: calc(var(--u) * 2);
         white-space: nowrap;
@@ -1652,9 +1662,13 @@
         }
       }
       @media (max-width: 659px) {
-        /* On a phone Undo says where in its tip alone: its button has no room. */
+        /* On a phone Undo says where in its tip alone: its button has no room, and stays square. */
         .undo .undo-where {
           display: none;
+        }
+        .k-btn.icon.undo.says {
+          width: calc(var(--u) * 18);
+          padding-inline: 0;
         }
         /* Two even rows once the tools no longer fit in one. */
         #dock {

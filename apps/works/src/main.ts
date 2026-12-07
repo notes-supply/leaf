@@ -517,7 +517,7 @@ async function boot(): Promise<Page | null> {
   /**
    * A frame, as often as the kit paces them (`pace.ts`): each the screen shows while the member is at
    * the page, a few a second while not. Behind the chooser, which covers it all (`home/chooser.ts`),
-   * nothing is drawn. After it, the yard you build in is the one of yours you stand on (`yours.ts`).
+   * nothing is drawn. After it, the yard you build in is the one of yours you stand at rest on (`yours.ts`).
    */
   function frame(now: number, dt: number): void {
     count(now);
@@ -525,14 +525,17 @@ async function boot(): Promise<Page | null> {
     if (!S.held) advance(dt, now);
     lap("page");
     if (!document.body.classList.contains("choosing")) draw(now);
-    stepYours(art, out()?.place ?? null);
+    const you = out();
+    stepYours(art, you?.atRest === true ? you.place : null);
     if (told) return;
     told = true;
     tell({ town: "ready" });
   }
 
   keepAsYouGo();
-  // Come to build in another yard of yours: what the page held of the one left is let go.
+  // Come to build in another yard of yours: what the page held of the one left is let go. The bar and
+  // the dock show the one come to at the next refresh, a quarter of a second at most: a refresh here,
+  // with the interface coming in at the gate, held a frame some 50 ms.
   yoursHooks.crossed = () => {
     cancel();
     unask();
@@ -541,7 +544,6 @@ async function boot(): Promise<Page | null> {
     S.felling.clear();
     S.brought = null;
     S.hover = null;
-    refreshAll();
   };
 
   // The ground the first frame shows is painted first, a step at a time.

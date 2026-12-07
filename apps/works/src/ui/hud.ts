@@ -67,7 +67,8 @@ export function plaquePrint(): {
 
 function powerPlaque(): () => void {
   const host = $("power");
-  const yard = el("b", "k-name yard-name");
+  // While you hold more than one yard, its name on a small line over the numbers, as the box beside it says what it holds.
+  const yard = el("span", "k-label yard-name");
   const nums = el("span");
   const fill = el("i");
   const bar = el("div", "k-bar", {}, fill);
@@ -86,6 +87,7 @@ function powerPlaque(): () => void {
     const short = p.speed < 100;
     yard.textContent = p.yard ?? "";
     yard.hidden = p.yard === null;
+    host.classList.toggle("named", p.yard !== null);
     nums.textContent = short ? `${p.demand} / ${p.supply} · ${p.speed}%` : `${p.demand} / ${p.supply}`;
     host.setAttribute("aria-label", `${p.yard === null ? "" : `${p.yard}: `}Power ${nums.textContent}`);
     nums.classList.toggle("short", short);

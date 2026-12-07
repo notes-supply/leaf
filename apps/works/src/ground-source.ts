@@ -14,8 +14,9 @@
  * - A box's `key` changes exactly when its pixels would: the floor paints a chunk again exactly when
  *   its key changes. Everything a key reads is named in `Hands.whose` (`floor.ts`), so the floor looks
  *   for changed chunks out of view only when that changes or the window moves.
- * - A source is a value for the page's space as it is: when the yard that runs changes
- *   (`origin.ts`), the floor forgets everything it painted.
+ * - A source is asked in the page's space as it is: when the yard that runs changes (`origin.ts`),
+ *   the floor's chunks go with the page's places, each where it lies in the country, and the floor
+ *   looks at their keys again (`floor.ts`).
  */
 
 import type { Land } from "@sequoia-leaf/factory";

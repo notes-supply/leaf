@@ -195,6 +195,14 @@ export class Out {
   }
 
   /**
+   * Whether you stand at rest on foot, the trap nowhere: where you come to stand in a yard, and where the
+   * page's places may move under you (`yours.ts`, `moved`) with nothing of a walk or a drive to keep.
+   */
+  get atRest(): boolean {
+    return this.abroad.phase === "foot" && this.abroad.trap === null && !this.abroad.figure.going;
+  }
+
+  /**
    * Whether you are on your site's land, inside the fence or out: on one of its plots. A site's box is
    * more than its land (`NONE` round its outline), and a neighbour's box may lie over it there.
    */

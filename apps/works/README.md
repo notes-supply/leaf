@@ -160,8 +160,11 @@ negative places or far past the land.
   for changed chunks out of view.
 - A chunk is 128 by 96 pixels (`CHUNK`), painted ahead in what is left of a frame's first 6 ms.
   The country's grounds are held to 200 ns a pixel (`docs/COUNTRY.md`, section 11): 2.5 ms a chunk.
-- When the yard that runs changes (`origin.ts`, `runAt`), the floor forgets every chunk: a source
-  turns places of the page into the country's with `toCountry`.
+- When the yard that runs changes (`origin.ts`, `runAt`), the floor's chunks go with the page's
+  places: each stays where it lies in the country, showing what it showed, and only one whose key now
+  says another thing is painted again (a source turns places of the page into the country's with
+  `toCountry`). A land of yours keys the same running or laid beside the one that runs
+  (`yoursTag`, `art/sited.ts`), so coming to build in another of your yards paints nothing again.
 
 The country's nearest views fit half the window each way (`furthestNear`, `zoom.ts`), so painting
 ahead has room; a yard alone keeps every zoom step it has.
@@ -393,6 +396,28 @@ plan (`openCountry`). Any other yard opens alone. Open:
   you walked into is followed from Leaf's clock (`Fetched.lead`): taken Leaf's lead short of it, it
   makes the lead up a tick each 100 ms down to its hold, so its owner's next command, or a still fetched
   afresh, moves it no more than that.
+- **Your yards** (`yours.ts`, `docs/COUNTRY.md` 10). With an outpost, your state is a home and its
+  outposts (`S.home`), which runs, is sent and is held to Leaf's check as one; the yard you build in
+  (`S.world`) is the one of yours you stand in, by its site (`S.site`). Come to rest on foot on the
+  land of another of your yards (a walk or a drive across it goes on as it was) and it becomes the one
+  you build in: the page's places become its pixels (`Countryside.run`), the camera, you, the people
+  and the floor's chunks going with them, so nothing on the screen moves and no ground is painted
+  again; its land's art, made while it was drawn beside, comes in; and what was in hand, a pinned card
+  and a plot being cleared are let go. Every command then names its site (`doNow`), and what is the
+  player's (Coins, goals, research, the board, Undo) reads the same in any of them, as the rules make
+  an outpost read those from its home. The power plaque says which yard on a line of its own ("Outpost
+  in Broadfield", as your places list calls it), and so does the yard's sheet; in an outpost the power
+  book's first row is its house. Every other yard of yours within 96 tiles of the view is drawn beside
+  it, live: the state's own yard, running with it, never a still and never fetched; one further out
+  runs with your state just the same and nothing of it is drawn. The records of your yards' lands are
+  held by the same count as a still's (`ownLands`, `lands.ts`), for as long as Leaf's yard names them.
+  The gnomes come to your home's gate wherever you stand (`homeAt`). Undo stays the player's and says
+  where before it is pressed (`undo-where.ts`): whenever its newest entry is in another yard than the
+  one you stand in, its tip and, where there is room, its button say what and where ("Undo: a belt at
+  home"), what as the rules would do it, played on a copy of the state once for each entry. The
+  loading dock and the cart dock are in the dock once you hold an outpost (the rules open them then),
+  each drawn in the cart's hand (`art/docks.ts`) filling by quarters of a cartload; an outpost's house
+  says on its card, in the rules' own words, that it takes and sells nothing.
 - **The interface out of the gate** (`ui/abroad.ts`). As you go out, what is for building and running
   the yard steps back (`body.abroad`: the tools, the line over them, the power, the books, the
   research, the nudges), a little slid and faded; what was in hand, the card and an open panel are put
