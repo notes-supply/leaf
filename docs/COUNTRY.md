@@ -663,9 +663,14 @@ numbers and get their own balance pass and brief.
 - **Taking them.** An offer tells the player the truth about the land in their own numbers, worked
   out by the rules from their state (`outpostWords`): for each of its two things, what their yards dig
   of it a minute (their owned tiles of it at their grade of gatherer), what their tier's goals want a
-  minute, and what the land would add, by the house and on every plot ("Star crystal: your home digs
-  26 a minute; tier 7 wants 184. This land: 3 by the house, up to 512 more."; "Coal: your home digs 0;
-  nothing wants it before tier 9."). Where the page knows nothing of the player, when each thing is
+  minute, and what the land holds as they would dig it: the tiles by the house and what they give, and
+  the tiles on its other plots, to clear, with what one gives where the home is short ("Star crystal:
+  your home digs 26 a minute; tier 7 wants 184. This land: 4 tiles by the house (3.2 a minute) and 739
+  more to clear; a tile gives 0.8 a minute with a grade III gatherer."). Where the home already digs
+  more than the tier wants, that comes first ("Stone: your home digs 640 a minute; tier 7 wants 89.
+  Your home already digs more stone than tier 7 wants. This land: 4 tiles by the house (320 a minute)
+  and 3,584 more to clear."); a thing nothing wants yet says only that ("Coal: your home digs 0;
+  nothing wants it before tier 9."). Never the whole land dug at once, which no player does. Where the page knows nothing of the player, when each thing is
   first wanted (`FIRST_WANTED`). The first outpost may be taken when tier 6's commission is done, when
   star crystal first runs short (a home digs about 26 a minute of the 184 tier 7 wants, and every other
   ground thing a home has cheaply on its own land); a second at tier 7's, a third at tier 8's; an
