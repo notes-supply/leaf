@@ -1,7 +1,8 @@
 /**
- * The far map's sheets (`map/ahead.ts`): one made ahead for a rung the view is likely to step to
- * (`prepare`, a short strip a frame) is shown whole when the view comes, and nothing is drawn whole at
- * once then, nor again when something else of the map changes after it was made with its land.
+ * The far map on the card (`map/ahead.ts`): tiles drawn once and kept, so a still picture sends nothing
+ * to the card, a drive sends only the land that comes into view, a change only the tiles it meets; the
+ * first picture at a rung made ahead (`prepare`), so its first frame draws nothing at once; and the rung
+ * under the near view in a move (`under`) laid from the tiles, drawing no land in the move's frames.
  */
 import { afterAll, beforeAll, expect, test } from "bun:test";
 
@@ -11,37 +12,305 @@ import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { Ahead, type Painting } from "./ahead.ts";
+import { type Scale, tilesOf } from "./draw.ts";
+import { LandTiles, Needed } from "./tiles.ts";
 
+const card = new FakeCard();
 const away = { take: (): void => undefined };
 beforeAll(() => {
-  away.take = standInCanvases(new FakeCard());
+  away.take = standInCanvases(card);
 });
 afterAll(() => away.take());
 
-/** A map whose land is all made, drawn as nothing: the sheets' own work alone. */
-const painting: Painting = { draw: () => {}, plates: () => [], made: () => true, px: 1 };
-const view = { s: 6, c: { x: 192_000, y: 194_000 }, w: 2560, h: 1440 };
+/** A map whose land is all made, drawn as nothing but counted: the sheets' own work alone. */
+function painting(): Painting & { drawn: number } {
+  const p = { drawn: 0, px: 1, plates: () => [], made: () => true, got: () => 0, draw: () => void p.drawn++ };
+  return p;
+}
+const W = 2560;
+const H = 1440;
+const view = (x: number, y = 194_000): Scale => ({ s: 6, c: { x, y }, w: W, h: H });
 
-test("a sheet made ahead for the driving rung is shown when the view comes, and nothing is drawn whole", () => {
-  const g = Painter.open(makeCanvas(2560, 1440).c, scope());
+function painter(): Painter {
+  const g = Painter.open(makeCanvas(W, H).c, scope());
   if (g === null) throw new Error("no painter");
+  return g;
+}
+
+/** The boxes the last frame laid on the screen: each within it, none over another, together the whole of it. */
+function coversScreen(): boolean {
+  const boxes = card.batches.flatMap((b) => b.boxes);
+  const inside = boxes.every((b) => b.x >= 0 && b.y >= 0 && b.x + b.w <= W && b.y + b.h <= H);
+  const apart = new Set(boxes.map((b) => `${b.x},${b.y}`)).size === boxes.length;
+  return inside && apart && boxes.reduce((n, b) => n + b.w * b.h, 0) === W * H;
+}
+
+/** A frame at the rung: what it sent to the card. */
+function frame(g: Painter, ahead: Ahead, sc: Scale, p: Painting, t: number, version = 1): number {
+  g.begin(null);
+  ahead.frame(g, sc, p, version, t);
+  g.end();
+  return g.sent.uploaded;
+}
+
+test("a still far picture sends nothing to the card, nor when only its names change", () => {
+  const g = painter();
+  const p = painting();
   const ahead = new Ahead();
-  // The near view's frames, the trap called: a short strip each.
-  let frames = 0;
-  for (let t = 0; ahead.counts.ahead === 0 && frames < 200; t += 16, frames++) ahead.prepare(g, view, painting, 1, t);
-  expect(ahead.counts).toEqual({ whole: 0, ahead: 1 });
-  // The view comes, the map since changed (a town's part came: version 2), its land all made: shown as made, nothing drawn whole.
-  ahead.frame(g, view, painting, 2, 4000, true);
+  for (let t = 0; t < 2000; t += 16) frame(g, ahead, view(192_000), p, t);
+  let sent = 0;
+  // The names done, claims asked again: the plates placed again, nothing drawn on the card.
+  for (let t = 2000, v = 1; t < 6000; t += 16)
+    sent += frame(g, ahead, view(192_000), p, t, (v += t % 400 === 0 ? 1 : 0));
+  expect(sent).toBe(0);
+  // And still draws: the last frame laid the picture over the whole screen.
+  card.clear();
+  frame(g, ahead, view(192_000), p, 6000);
+  expect(coversScreen()).toBe(true);
+});
+
+test("a drive at a road's pace sends only the land that comes into the margin, never the whole picture again", () => {
+  const g = painter();
+  const p = painting();
+  const ahead = new Ahead();
+  for (let t = 0; t < 2000; t += 16) frame(g, ahead, view(192_000), p, t);
+  // Ten seconds east at a road's pace at the driving rung (832 art pixels a second, 6 of 16 to the screen): 5 pixels a frame.
+  let sent = 0;
+  let most = 0;
+  for (let k = 0, t = 2000; k < 600; k++, t += 16) {
+    const up = frame(g, ahead, view(192_000 + 5 * k), p, t);
+    sent += up;
+    most = Math.max(most, up);
+  }
+  // What came into the margin: the drive's length, a tile either side, the margin's height and a tile either side.
+  const swept = (5 * 600 + 2 * 256) * (H + 2 * 384 + 2 * 256);
+  expect(sent).toBeLessThanOrEqual(swept);
+  // A column of the margin's tiles in a frame at most (the margin moved on ahead as the drive began): never the whole picture in one.
+  expect(most).toBeLessThanOrEqual((Math.ceil((H + 2 * 384) / 256) + 1) * 256 * 256);
+});
+
+test("a change of the map in a box sends only the tiles the box meets", () => {
+  const g = painter();
+  const p = painting();
+  const ahead = new Ahead();
+  for (let t = 0; t < 2000; t += 16) frame(g, ahead, view(192_000), p, t);
+  // A town's lanes came in a box of 20 tiles a side in the view's middle (120 pixels at 6 a tile): one tile, or a few where it meets their edges.
+  const [mx, my] = [(192_000 + W / 2) / 6, (194_000 + H / 2) / 6];
+  ahead.changed({ x0: mx, y0: my, x1: mx + 20, y1: my + 20 });
+  let sent = 0;
+  for (let t = 2000; t < 3000; t += 16) sent += frame(g, ahead, view(192_000), p, t);
+  expect(sent).toBeGreaterThan(0);
+  expect(sent).toBeLessThanOrEqual(4 * 256 * 256);
+});
+
+test("land made elsewhere draws no tile again: a tile drawn before its land is drawn again when more of its own came", () => {
+  const g = painter();
+  const land = { got: 0 };
+  const p = { ...painting(), made: () => false, got: () => land.got };
+  const ahead = new Ahead();
+  for (let t = 0; t < 2000; t += 16) frame(g, ahead, view(192_000), p, t);
+  // Land made every frame for two seconds, none of it these tiles': nothing sent.
+  let sent = 0;
+  for (let t = 2000; t < 4000; t += 16) {
+    ahead.landCame();
+    sent += frame(g, ahead, view(192_000), p, t);
+  }
+  expect(sent).toBe(0);
+  // Then some of theirs: they are drawn again.
+  land.got++;
+  ahead.landCame();
+  for (let t = 4000; t < 5000; t += 16) sent += frame(g, ahead, view(192_000), p, t);
+  expect(sent).toBeGreaterThan(0);
+});
+
+test("the first picture at a rung made ahead is shown when the view comes, and nothing is drawn at once", () => {
+  const g = painter();
+  const p = painting();
+  const ahead = new Ahead();
+  // The near view's frames, the trap called: a little each.
+  for (let t = 0; t < 3000; t += 16) {
+    g.begin(null);
+    ahead.prepare(g, view(192_000), p, 1, t, performance.now() + 2);
+    g.end();
+  }
+  const drawn = p.drawn;
+  expect(frame(g, ahead, view(192_000), p, 3000, 2)).toBe(0);
+  expect([ahead.counts.whole, p.drawn - drawn]).toEqual([0, 0]);
+});
+
+test("with nothing made ahead, the first frame at the rung draws what it shows at once, as before", () => {
+  const g = painter();
+  const ahead = new Ahead();
+  frame(g, ahead, view(192_000), painting(), 0);
+  expect(ahead.counts.whole).toBe(1);
+});
+
+test("the rung under the near view in a move is laid from the tiles made ahead: its frames draw no land", () => {
+  const g = painter();
+  const p = painting();
+  const ahead = new Ahead();
+  for (let t = 0; t < 3000; t += 16) {
+    g.begin(null);
+    ahead.prepare(g, view(192_000), p, 1, t, performance.now() + 2);
+    g.end();
+  }
+  const drawn = p.drawn;
+  const under = makeCanvas(1, 1);
+  card.clear();
+  // A move (`GLIDE_MS`, 150 ms), the point it goes about driven east at a road's pace: the under picture laid where it is, no land drawn.
+  for (let k = 0, t = 3000; k < 10; k++, t += 16) {
+    const sc = view(192_000 + 5 * k);
+    const at = ahead.under(g, under, sc, p, t);
+    expect(at.x).toBeLessThanOrEqual(sc.c.x);
+    expect(at.x + under.c.width).toBeGreaterThanOrEqual(sc.c.x + W);
+    // And still lays it: the tiles' copies laid on the canvas so far cover the screen where it lies on it (every 32 pixels looked at).
+    const laid = card.drawn2d
+      .filter((d) => d.on === under.c && d.call === "drawImage")
+      .map((d) => ({ x: Number(d.args[5]), y: Number(d.args[6]) }));
+    const covered = (x: number, y: number): boolean =>
+      laid.some((r) => x >= r.x && y >= r.y && x < r.x + 256 && y < r.y + 256);
+    for (let y = sc.c.y - at.y; y < sc.c.y - at.y + H; y += 32)
+      for (let x = sc.c.x - at.x; x < sc.c.x - at.x + W; x += 32) expect([x, y, covered(x, y)]).toEqual([x, y, true]);
+  }
+  expect(p.drawn - drawn).toBe(0);
+});
+
+test("a tile the view shows drawn before its own land is drawn again once it is all made, though as many blocks are made as when it was drawn", () => {
+  const g = painter();
+  // Drawn over the next rung out's land, five blocks; then its own came and the next rung out's were let go: five still.
+  const land = { made: false, got: 5 };
+  const drawn = new Set<string>();
+  const p: Painting = {
+    px: 1,
+    plates: () => [],
+    made: () => land.made,
+    got: () => land.got,
+    draw: (_g, t) => void drawn.add(`${t.c.x},${t.c.y}`),
+  };
+  const ahead = new Ahead();
+  for (let t = 0; t < 2000; t += 16) frame(g, ahead, view(192_000), p, t);
+  drawn.clear();
+  land.made = true;
+  ahead.landCame();
+  for (let t = 2000; t < 4000; t += 16) frame(g, ahead, view(192_000), p, t);
+  const sc = view(192_000);
+  for (let tx = Math.floor(sc.c.x / 256); tx * 256 < sc.c.x + W; tx++)
+    for (let ty = Math.floor(sc.c.y / 256); ty * 256 < sc.c.y + H; ty++)
+      expect([tx, ty, drawn.has(`${tx * 256},${ty * 256}`)]).toEqual([tx, ty, true]);
+});
+
+test("the card takes back what it held: the tiles the view shows are drawn again at the next frame, and a still picture sends nothing after", () => {
+  const g = painter();
+  const p = painting();
+  const ahead = new Ahead();
+  for (let t = 0; t < 2000; t += 16) frame(g, ahead, view(192_000), p, t);
+  card.lose();
+  card.restore();
+  const shown = Math.ceil(W / 256 + 1) * Math.ceil(H / 256 + 1) * 256 * 256;
+  expect(frame(g, ahead, view(192_000), p, 2000)).toBeGreaterThanOrEqual(
+    Math.floor(W / 256) * Math.floor(H / 256) * 256 * 256,
+  );
+  expect(frame(g, ahead, view(192_000), p, 2016)).toBeLessThanOrEqual(shown);
+  for (let t = 2032; t < 4000; t += 16) frame(g, ahead, view(192_000), p, t);
+  expect(frame(g, ahead, view(192_000), p, 4000)).toBe(0);
+});
+
+/** A map whose every tile takes `ms` of a clock the test steps, its land all made. */
+function slow(clock: { t: number }, ms: number): Painting & { drawn: number } {
+  const p = {
+    drawn: 0,
+    px: 1,
+    plates: () => [],
+    made: () => true,
+    got: () => 0,
+    draw: () => void ((clock.t += ms), p.drawn++),
+  };
+  return p;
+}
+
+test("a tile made ahead is begun only where it fits in what is left of the frame's share", () => {
+  const g = painter();
+  const clock = { t: 0 };
+  const p = slow(clock, 1);
+  const ahead = new Ahead(() => clock.t);
+  // A share of 2.5 ms a frame, a tile 1 ms: two a frame, never a third begun past the share.
+  for (let k = 0; k < 40; k++) {
+    const [began, drawn] = [clock.t, p.drawn];
+    ahead.prepare(g, view(192_000), p, 1, k * 16, clock.t + 2.5);
+    expect(p.drawn - drawn).toBeLessThanOrEqual(2);
+    expect(clock.t - began).toBeLessThanOrEqual(2.5);
+  }
+  expect(p.drawn).toBeGreaterThan(40);
+});
+
+test("a tile slower than any frame's share is still made ahead, one in a later frame, not left for the first frame at the rung", () => {
+  const g = painter();
+  const clock = { t: 0 };
+  const p = slow(clock, 5);
+  const ahead = new Ahead(() => clock.t);
+  for (let k = 0; k < 2000; k++) ahead.prepare(g, view(192_000), p, 1, k * 16, clock.t + 1.5);
+  g.begin(null);
+  ahead.frame(g, view(192_000), p, 1, 40_000);
+  g.end();
   expect(ahead.counts.whole).toBe(0);
-  // Drawn again for the change a strip at a time over the next frames.
-  for (let t = 4300; t < 8000; t += 16) ahead.frame(g, view, painting, 2, t);
-  expect(ahead.counts).toEqual({ whole: 0, ahead: 2 });
 });
 
-test("with no sheet made ahead, the first frame at the rung draws one whole, as before", () => {
-  const g = Painter.open(makeCanvas(2560, 1440).c, scope());
-  if (g === null) throw new Error("no painter");
-  const ahead = new Ahead();
-  ahead.frame(g, view, painting, 1, 0, true);
-  expect(ahead.counts).toEqual({ whole: 1, ahead: 0 });
+test("a steady drive places the plates once a margin's travel, not every frame", () => {
+  const g = painter();
+  const clock = { t: 0 };
+  const placed = { n: 0 };
+  const p = {
+    ...painting(),
+    plates: () => {
+      placed.n++;
+      return [];
+    },
+  };
+  const ahead = new Ahead(() => clock.t);
+  // A hundred frames at five pixels a frame: 500 pixels of travel.
+  for (let k = 0; k < 100; k++, clock.t += 16) frame(g, ahead, view(192_000 + 5 * k), p, clock.t);
+  expect(placed.n).toBeLessThanOrEqual(Math.ceil(500 / 384) + 1);
 });
+
+test("a change one cell inside a tile's edge draws again the tile across it where the land's blocks it shows were made again", () => {
+  const g = painter();
+  const land = { chunk: () => new Uint8Array(0), more: () => new Uint8Array(0), at: () => 1 };
+  const tiles = new LandTiles(land, []);
+  // What a tile shows: the land's blocks it is drawn from (their pictures, by which a block made again is another).
+  const shows = new Map<string, readonly unknown[]>();
+  const blocksOf = (t: Scale): readonly unknown[] => tiles.blocks(t.s, tilesOf(t)).map((b) => b.canvas);
+  const p: Painting = {
+    px: 1,
+    plates: () => [],
+    made: (t) => !tiles.making(t.s, tilesOf(t)),
+    got: (t) => tiles.got(t.s, tilesOf(t)),
+    draw: (_g, t) => void shows.set(`${t.c.x},${t.c.y}`, blocksOf(t)),
+  };
+  const ahead = new Ahead();
+  const sc = view(192_000);
+  const region = ahead.wants(sc);
+  const step = (t: number): void => {
+    if (tiles.work(new Needed(tilesOf(region), [{ s: sc.s, box: tilesOf(region) }]), 50, () => performance.now()))
+      ahead.landCame();
+    frame(g, ahead, sc, p, t);
+  };
+  for (let t = 0; t < 4000 && (tiles.making(sc.s, tilesOf(region)) || !ahead.shows(sc)); t += 16) step(t);
+  // A site's land changed one cell inside the left edge of a tile in the view's middle.
+  const edge = (Math.floor((sc.c.x + sc.w / 2) / 256) * 256) / sc.s;
+  const y = (sc.c.y + sc.h / 2) / sc.s;
+  const box = { x0: Math.ceil(edge) + 1, y0: y, x1: Math.ceil(edge) + 2, y1: y + 1 };
+  ahead.changed(tiles.changed(box) ?? box);
+  for (let t = 4000; t < 12_000; t += 16) step(t);
+  // Every tile the view shows, as a whole redraw has it: drawn from the blocks there now.
+  for (let tx = Math.floor(sc.c.x / 256); tx * 256 < sc.c.x + sc.w; tx++)
+    for (let ty = Math.floor(sc.c.y / 256); ty * 256 < sc.c.y + sc.h; ty++) {
+      const t = { s: sc.s, c: { x: tx * 256, y: ty * 256 }, w: 256, h: 256 };
+      const [drawn, now] = [shows.get(`${t.c.x},${t.c.y}`) ?? [], blocksOf(t)];
+      const same = drawn.length === now.length && drawn.every((b, k) => b === now[k]);
+      expect([tx - Math.floor((edge * sc.s) / 256), ty, same]).toEqual([
+        tx - Math.floor((edge * sc.s) / 256),
+        ty,
+        true,
+      ]);
+    }
+}, 60_000);

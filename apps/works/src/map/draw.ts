@@ -22,7 +22,7 @@ import type { MapLand, Stands } from "./blockpaint.ts";
 import { Fences, holderTint, type Look } from "./fences.ts";
 import { type Line, LineIndex } from "./lines.ts";
 import { cssOf, dusk } from "./looks.ts";
-import { drawSprite, glow, pixelLine, type Sprite, spriteHeight, spriteWidth } from "./pixels.ts";
+import { drawSprite, glow, lit, pixelLine, type Sprite, spriteHeight, spriteWidth } from "./pixels.ts";
 import type { FarSites } from "./sites.ts";
 import { LandTiles, type Makers, Needed } from "./tiles.ts";
 import { type TownMap, TownPicture } from "./townmap.ts";
@@ -159,19 +159,30 @@ export class MapDrawing {
     return s >= (this.plan.sitesFrom ?? SITES_FROM);
   }
 
+  /** The far maps' pictures made a strip at a time until `until` (`townmap.ts`); says whether both are whole. */
+  picturesAhead(until: number, clock: () => number = () => performance.now()): boolean {
+    return [this.#region, this.#town].every((pic) => pic === null || pic.step(until, clock));
+  }
+
   /** The country's far map at the town's grain came (`map-country`): the furthest rungs are drawn from it. */
   countryCame(map: TownMap): void {
     this.#tiles.far = map;
   }
 
-  /** The land changed in a box of tiles (a town's lanes came): what was made of it is made again. */
-  changed(box: Bounds): void {
-    this.#tiles.changed(box);
+  /** The land changed in a box of tiles (a town's lanes came): what was made of it is made again. Gives all a picture drawn of it shows anew: the box and the land's blocks made again (`LandTiles.changed`). */
+  changed(box: Bounds): Bounds {
+    return this.#tiles.changed(box);
   }
 
   /** Whether a scale's pictures are all made: the land's where it has its own, else the far maps', which are whole once they came. */
   made(sc: Scale): boolean {
     return !this.#tiles.making(sc.s, tilesOf(sc));
+  }
+
+  /** How many of the land's pictures a scale draws with are made where it shows (`layersOf`): more since, and it is drawn again. */
+  got(sc: Scale): number {
+    const box = tilesOf(sc);
+    return layersOf(sc.s).reduce((n, [s]) => n + this.#tiles.got(s, box), 0);
   }
 
   /** Whether the view's land is made at a scale's own pixels or at the next rung out's, shown at twice: for a review page. */
@@ -195,7 +206,9 @@ export class MapDrawing {
     const own = { s: sc.s, box: tilesOf(sc) };
     // Not where Leaf keeps the land a pixel a tile: the rung's own come as soon as the next rung out's would.
     const sooner = sc.s <= 1 && times > 1 && !(sc.s === 1 && this.#tiles.keeps(view)) && this.#tiles.making(sc.s, view);
-    return this.#tiles.work(new Needed(view, sooner ? [{ s: out, box: view }, own] : [own]), ms, now);
+    // Every layer a frame draws the view with is kept while it is wanted, made or not: the next rung out's under the scale's own until they come.
+    const keeps = layersOf(sc.s).map(([s]) => ({ s, box: view }));
+    return this.#tiles.work(new Needed(view, sooner ? [{ s: out, box: view }, own] : [own], keeps), ms, now);
   }
 
   /** Draws the map at a scale on a canvas the picture's size. */
@@ -288,7 +301,7 @@ export class MapDrawing {
       for (const l of lightsOf(p)) {
         const at = pixelAt(sc, p.x + l.x / 16, p.y + l.y / 16);
         const r = (l.reach / 16) * sc.s;
-        if (at.x > -r && at.y > -r && at.x < sc.w + r && at.y < sc.h + r) glow(g, at, r);
+        if (lit(at, r, sc.w, sc.h)) glow(g, at, r);
       }
   }
 

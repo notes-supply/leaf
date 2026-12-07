@@ -1,154 +1,327 @@
 /**
- * The country's map on the card at a far rung (`country.ts`): one sheet a margin larger than the view,
- * the next made ahead of where the view is going while the one shown is laid, so a trap driven at a
- * road's pace (832 art pixels a second) crosses the map without a hitch or a blank edge.
+ * The country's map at a far rung (`country.ts`), as tiles of `T` pixels a side at the rung's scale,
+ * each drawn once and kept: on the card, and a copy on the page for the rung drawn under the near view
+ * in a move (`under`). A picture is laid from the tiles it shows, so a still picture sends nothing to
+ * the card, a drive sends only the land that comes into the margin round the view, and a change of the
+ * map (a town's part came, a site's map) only the tiles it meets (`changed`).
  *
- * The next sheet is begun when the view comes near the shown one's edge, or what is drawn on it has
- * changed (no more than four times a second); it lies further the way the view moves. Its land is made
- * first (the caller's, `wants`), then it is drawn and sent to the card a strip at a time, a few
- * milliseconds a frame, and shown once whole. Its plates are placed as it is begun but not drawn on
- * it: they are drawn over the markers each frame (`plates`), so a name is never under a cart. Only if the view leaves the shown sheet first, or steps to
- * another rung, is a sheet drawn whole at once.
+ * The margin's tiles, further the way the view moves, are drawn a few milliseconds a frame, the nearest
+ * the view first, once their land is made (or a quarter second after they were wanted); a tile that
+ * changed is drawn again so, shown as it was until then. Only a tile the view shows that was never
+ * drawn (the view left the margin first, or stepped to a rung not made ahead) is drawn at once. The
+ * plates are placed for the margin, again when the view nears its edge or the map changed (no more than
+ * four times a second), and drawn over the markers each frame (`plates`), so a name is never under a cart.
  */
+import { screenFrameMs } from "@sequoia-leaf/kit/pace.ts";
 import type { Painter, Sheet } from "@sequoia-leaf/kit/painter.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
-import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
+import { type Ctx, makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import type { Plate, Scale } from "./draw.ts";
 import { drawPlaced, type Placed, placePlates } from "./plates.ts";
+import type { Bounds } from "./zoom.ts";
 
-/** Pixels of map drawn round the view each way, and how far further the way it moves. */
+/** Pixels a tile a side, at the rung's scale. */
+const T = 256;
+/** The most pixels a side of a page of tiles on the card. */
+const PAGE_PX = 2048;
+/** Pixels of map kept round the view each way, and how far further the way it moves. */
 const MARGIN = 384;
 const LEAD = 0.6;
-/** Pixels of a strip drawn and sent in one go. */
-const STRIP = 128;
-/** Milliseconds a frame spends drawing the next sheet. */
-const DRAW_MS = 5;
-/** Milliseconds of a near frame, and rows of a strip, a sheet made ahead for a rung not shown yet takes (`prepare`): a little of a 144 Hz frame. */
-const AHEAD_MS = 2;
-const AHEAD_ROWS = 64;
-/** The fewest milliseconds between two sheets drawn again for a change, while the view stays within. */
+/** Pixels round the screen the picture under the near view is laid, so a move's frames only shift it. */
+const UNDER = 256;
+/** The most milliseconds a frame at the rung draws tiles of the margin in, and the share of the screen's frame time (`screenFrameMs`) it takes below that; a near frame's tiles made ahead (`prepare`) take what is left of the frame's share (`main.ts`). */
+const DRAW_MS = 3;
+const DRAW_SHARE = 1 / 4;
+const drawMs = (): number => Math.min(DRAW_MS, screenFrameMs() * DRAW_SHARE);
+/** The fewest milliseconds between two placings of the plates for a change, while the view stays within. */
 const AGAIN_MS = 250;
-/** Milliseconds the next sheet waits for its land before it is drawn with what there is. */
+/** Milliseconds a tile the view shows that changed waits for its land before it is drawn again with what there is. */
 const LAND_MS = 250;
 
-/** What draws the map: on a canvas at a scale, its plates (written over it), and its words' pixels. */
+/** What draws the map: on a canvas at a scale, its plates (written over it), whether its land is all made and how much of it is, and its words' pixels. */
 export interface Painting {
   draw(g: Ctx, sc: Scale): void;
   plates(sc: Scale): Plate[];
   made(sc: Scale): boolean;
+  got(sc: Scale): number;
   readonly px: number;
 }
 
-/** A sheet on the card: what it shows, the version of what was drawn on it, and the plates placed on it (drawn over the markers, `plates`). */
-interface Made {
-  readonly sc: Scale;
-  readonly version: number;
-  readonly sheet: Sheet;
-  readonly placed: readonly Placed[];
-  /** Whether all the land it shows was made when it was drawn: a sheet that showed it is drawn again a strip at a time, never whole, when something else of the map changes. */
+/**
+ * A tile drawn: where it is kept; whether its land was all made, and how much of it (`got`); since when
+ * it waits to be drawn again for a change (null: as drawn); whether more of its land may have come
+ * (`more`); and when it was last wanted.
+ */
+interface Tile {
+  readonly key: string;
+  readonly s: number;
+  readonly tx: number;
+  readonly ty: number;
+  readonly slot: number;
   landMade: boolean;
+  got: number;
+  stale: number | null;
+  more: boolean;
+  used: number;
+  /** Times drawn: the picture under the near view lays it again when this moved on. */
+  drawn: number;
 }
 
-/** The next sheet, being made: the rows sent so far, and when it was begun. */
-interface Making extends Made {
-  readonly at: number;
-  row: number;
+/** A tile wanted: drawn yet or not. */
+interface Want {
+  readonly key: string;
+  readonly tx: number;
+  readonly ty: number;
+  readonly far: number;
+  readonly must: boolean;
 }
 
-/** Whether a sheet holds the whole of a picture at a scale. */
+/** Tiles across a picture `n` pixels wide with the margin round it, wherever it lies, and one more for the way it moves. */
+const across = (n: number): number => Math.ceil((n + 2 * MARGIN) / T) + 2;
+const keyOf = (s: number, tx: number, ty: number): string => `${s}|${tx}|${ty}`;
+const tileScale = (s: number, tx: number, ty: number): Scale => ({ s, c: { x: tx * T, y: ty * T }, w: T, h: T });
+
+/** Whether a picture holds the whole of another at the same scale. */
 const holds = (d: Scale, sc: Scale): boolean =>
   d.s === sc.s && sc.c.x >= d.c.x && sc.c.y >= d.c.y && sc.c.x + sc.w <= d.c.x + d.w && sc.c.y + sc.h <= d.c.y + d.h;
 
-/** Whether the view has used up more than a third of the margin to a sheet's edge: the next is begun, a second or so ahead at a road's pace. */
-const nearEdge = (d: Scale, sc: Scale): boolean =>
-  Math.min(sc.c.x - d.c.x, sc.c.y - d.c.y, d.c.x + d.w - sc.c.x - sc.w, d.c.y + d.h - sc.c.y - sc.h) < MARGIN * 0.7;
+/** Pixels from the view to a picture's nearest edge. */
+const room = (d: Scale, sc: Scale): number =>
+  Math.min(sc.c.x - d.c.x, sc.c.y - d.c.y, d.c.x + d.w - sc.c.x - sc.w, d.c.y + d.h - sc.c.y - sc.h);
+
+/** The picture the plates are placed for: the view with twice the margin round it, centred on it; placed again once the view has used half of that on a side (a margin's travel). */
+const platesFor = (sc: Scale): Scale => ({
+  s: sc.s,
+  c: { x: sc.c.x - 2 * MARGIN, y: sc.c.y - 2 * MARGIN },
+  w: sc.w + 4 * MARGIN,
+  h: sc.h + 4 * MARGIN,
+});
+
+/** Pages of tiles on the card, each with its copy on the page; a tile's slot is its place on them. */
+/** A page of tiles: its first slot, its slots a row, on the card and its copy. */
+interface Page {
+  readonly first: number;
+  readonly cols: number;
+  readonly sheet: Sheet;
+  readonly copy: { readonly c: HTMLCanvasElement; readonly g: Ctx };
+}
+
+class Store {
+  readonly #pages: Page[] = [];
+  readonly #free: number[] = [];
+  #size = 0;
+
+  get size(): number {
+    return this.#size;
+  }
+
+  /** At least `slots` slots, in pages no larger than the card takes: `pages` of them at most this time (a page is a large picture to make on the card and the page). */
+  grow(g: Painter, slots: number, emptied: () => void, pages = Infinity): void {
+    const side = Math.max(1, Math.floor(Math.min(PAGE_PX, g.most) / T));
+    for (let made = 0; this.#size < slots && made < pages; made++) {
+      const n = Math.min(side * side, slots - this.#size);
+      const cols = Math.min(side, n);
+      const rows = Math.ceil(n / cols);
+      this.#pages.push({
+        first: this.#size,
+        cols,
+        sheet: g.sheet(cols * T, rows * T, emptied),
+        copy: makeCanvas(cols * T, rows * T, true),
+      });
+      for (let k = n - 1; k >= 0; k--) this.#free.push(this.#size + k);
+      this.#size += n;
+    }
+  }
+
+  take(): number | undefined {
+    return this.#free.pop();
+  }
+
+  give(slot: number): void {
+    this.#free.push(slot);
+  }
+
+  #at(slot: number): { page: Page; x: number; y: number } {
+    const page = this.#pages.findLast((p) => p.first <= slot) ?? this.#pages[0];
+    if (page === undefined) throw new Error("No page of tiles");
+    const k = slot - page.first;
+    return { page, x: (k % page.cols) * T, y: Math.floor(k / page.cols) * T };
+  }
+
+  /** A tile's picture kept in its slot: on the card, and its copy. */
+  put(slot: number, c: HTMLCanvasElement): void {
+    const { page, x, y } = this.#at(slot);
+    page.copy.g.clearRect(x, y, T, T);
+    page.copy.g.drawImage(c, x, y);
+    page.sheet.put(c, x, y);
+  }
+
+  /** Part of a tile (`sx`, `sy`, `w`, `h`) laid on the picture at (`x`, `y`). */
+  from(g: Painter, slot: number, sx: number, sy: number, w: number, h: number, x: number, y: number): void {
+    const at = this.#at(slot);
+    g.from(at.page.sheet, at.x + sx, at.y + sy, w, h, x, y);
+  }
+
+  /** A tile laid on a canvas of the page's at (`x`, `y`), from its copy. */
+  lay(g: Ctx, slot: number, x: number, y: number): void {
+    const at = this.#at(slot);
+    g.drawImage(at.page.copy.c, at.x, at.y, T, T, x, y, T, T);
+  }
+
+  forget(g: Painter): void {
+    for (const p of this.#pages) g.drop(p.sheet);
+    this.#pages.length = 0;
+    this.#free.length = 0;
+    this.#size = 0;
+  }
+}
 
 export class Ahead {
-  #front: Made | null = null;
-  #back: Making | null = null;
-  #spare: Sheet | null = null;
-  /** The card took back what a sheet held: everything is drawn again at the next frame. */
+  /** The page's clock (a test's own). */
+  readonly #clock: () => number;
+  /** How long drawing a tile took lately, in milliseconds: one is begun only where it fits. */
+  #took = 1;
+  readonly #store = new Store();
+  readonly #tiles = new Map<string, Tile>();
+  /** The card took back what its pages held: every tile is drawn again. */
   #emptied = false;
-  readonly #strips = new Map<string, { c: HTMLCanvasElement; g: Ctx }>();
+  readonly #scratch = makeCanvas(T, T);
+  #stamp = 0;
   #last: Scale | null = null;
   /** How far the view moved a frame, in pixels, lately. */
   #motion = { x: 0, y: 0 };
-  #at = -Infinity;
-  /** Sheets drawn whole at once (the view outran the one made ahead, or stepped), and made ahead in strips. */
-  readonly counts = { whole: 0, ahead: 0 };
+  #plates: { region: Scale; version: number; at: number; placed: Placed[] } | null = null;
+  #under: { region: Scale; laid: Map<string, number> } | null = null;
+  /** Frames that drew a tile the view shows at once (nothing made it ahead), tiles drawn a little a frame, and the plates' placings and the milliseconds they took. */
+  readonly counts = { whole: 0, ahead: 0, placed: 0, placing: 0 };
 
-  /** The version of what is drawn on the sheet shown; -1 for none. */
-  get shownVersion(): number {
-    return this.#front?.version ?? -1;
+  constructor(clock: () => number = () => performance.now()) {
+    this.#clock = clock;
   }
 
-  /**
-   * The plates placed on the sheet shown, drawn where the sheet lies under the view `sc` (as `frame`
-   * laid it), over whatever is drawn after the sheet: the carts and the people (`map/markers.ts`).
-   */
-  plates(g: Pen, sc: Scale, px: number): void {
-    const f = this.#front;
-    if (f !== null) drawPlaced(g, f.placed, px, f.sc.c.x - sc.c.x, f.sc.c.y - sc.c.y);
-  }
-
-  /**
-   * The sheet for a view not shown yet (`sc`: a rung the view is likely to step to, where it is likely
-   * to be), made ahead a strip a frame as the next sheet is (`#make`), its land first: by the time the
-   * view comes, `frame` finds it whole and shows it, and nothing is drawn whole at once. One that the
-   * view will not use (left first, or another rung) is let go as any next sheet is.
-   */
-  prepare(g: Painter, sc: Scale, p: Painting, version: number, now: number): void {
-    if (this.#emptied) this.#forget(g);
-    const f = this.#front;
-    // One made with its land, holding the view: shown as it is when the view comes (anything newer is drawn there a strip at a time).
-    if (f !== null && f.sc.s === sc.s && holds(f.sc, sc) && (f.landMade || f.version === version)) return;
-    const b = this.#back;
-    if (b === null || b.sc.s !== sc.s || !holds(b.sc, sc)) {
-      this.#drop(g, b);
-      this.#back = this.#begin(g, this.#ahead(sc), p, version, now);
-    }
-    // The near view's frames carry this: a short strip, a little of the frame (`AHEAD_MS`).
-    this.#make(g, p, now, AHEAD_MS, AHEAD_ROWS);
-  }
-
-  /** The picture whose land is wanted now: the sheet being made, else the one shown, else the view's. */
+  /** The picture whose land is wanted now: the view with the margin round it. */
   wants(sc: Scale): Scale {
-    return this.#back?.sc ?? (this.#front !== null && holds(this.#front.sc, sc) ? this.#front.sc : this.#ahead(sc));
+    return this.#region(sc);
+  }
+
+  /** The map changed in a box of tiles (null: everywhere): the tiles it meets are drawn again, a little a frame. */
+  changed(box: Bounds | null, now = performance.now()): void {
+    for (const t of this.#tiles.values()) {
+      if (t.stale !== null) continue;
+      const [x0, y0] = [(t.tx * T) / t.s, (t.ty * T) / t.s];
+      const [x1, y1] = [x0 + T / t.s, y0 + T / t.s];
+      if (box === null || !(box.x1 < x0 || box.x0 > x1 || box.y1 < y0 || box.y0 > y1)) t.stale = now;
+    }
+  }
+
+  /** Land was made: each tile drawn without all of its own is drawn again if more of it came, a little a frame. */
+  landCame(): void {
+    for (const t of this.#tiles.values()) if (!t.landMade) t.more = true;
+  }
+
+  /** Whether the view's tiles are all drawn, with their land and as the map is now: for a review page. */
+  shows(sc: Scale): boolean {
+    return this.#cover(sc, sc, sc).every((w) => {
+      const t = this.#tiles.get(w.key);
+      return t !== undefined && t.landMade && t.stale === null;
+    });
   }
 
   /**
-   * A frame at a far rung: the sheets made and shown as the view `sc` needs, `version` being what is to be
-   * drawn. `now` the view's own land is all made the first time (`filled`), the sheet is drawn whole at
-   * once, to show it this frame, not a strip a frame.
+   * The picture for a view not shown yet (`sc`: a rung the view is likely to step to, where it is likely
+   * to be), made ahead a little a frame: by the time the view comes, its tiles and its plates are made,
+   * and nothing is drawn at once.
    */
-  frame(g: Painter, sc: Scale, p: Painting, version: number, now: number, filled = false): void {
-    if (this.#emptied) this.#forget(g);
-    this.#moved(sc);
-    const f = this.#front;
-    // Drawn whole at once only where no sheet holds the view, or the view's land has just all come and the sheet shown was drawn without it.
-    if (f === null || !holds(f.sc, sc) || (filled && f.version !== version && !f.landMade)) {
-      // Left the sheet shown, or another rung: one drawn whole now.
-      this.#drop(g, this.#back);
-      this.#back = null;
-      this.#front = this.#whole(g, this.#ahead(sc), p, version, now);
-    } else if (this.#back === null && (nearEdge(f.sc, sc) || (f.version !== version && now - this.#at >= AGAIN_MS)))
-      this.#back = this.#begin(g, this.#ahead(sc), p, version, now);
-    if (this.#back !== null) this.#make(g, p, now);
-    const shown = this.#front;
-    if (shown !== null) g.from(shown.sheet, sc.c.x - shown.sc.c.x, sc.c.y - shown.sc.c.y, sc.w, sc.h, 0, 0);
+  prepare(g: Painter, sc: Scale, p: Painting, version: number, now: number, until: number): void {
+    // Nothing of a picture not shown yet is begun once the frame's share is spent: a page of tiles, the tiles, the plates wait for a later frame.
+    if (this.#clock() >= until) return;
+    this.#ready(g, sc, true);
+    this.#work(g, this.#region(sc), null, p, now, until);
+    if (this.#clock() < until) this.#place(sc, p, version, now);
   }
 
-  /** The card took back what its sheets held (`emptied`): they are let go, and all is drawn again at the next frame. */
-  #forget(g: Painter): void {
-    this.#emptied = false;
-    for (const sheet of [this.#front?.sheet, this.#back?.sheet, this.#spare]) if (sheet) g.drop(sheet);
-    this.#front = this.#back = null;
-    this.#spare = null;
+  /** A frame at a far rung: the tiles the view `sc` needs drawn, laid on the card; `version` what the plates are placed for. */
+  frame(g: Painter, sc: Scale, p: Painting, version: number, now: number): void {
+    this.#ready(g, sc);
+    this.#moved(sc);
+    this.#work(g, this.#region(sc), sc, p, now, this.#clock() + drawMs());
+    this.#place(sc, p, version, now);
+    for (const w of this.#cover(sc, sc, sc)) {
+      const t = this.#tiles.get(w.key);
+      if (t === undefined) continue;
+      const [x0, y0] = [Math.max(sc.c.x, w.tx * T), Math.max(sc.c.y, w.ty * T)];
+      const [x1, y1] = [Math.min(sc.c.x + sc.w, (w.tx + 1) * T), Math.min(sc.c.y + sc.h, (w.ty + 1) * T)];
+      this.#store.from(g, t.slot, x0 - w.tx * T, y0 - w.ty * T, x1 - x0, y1 - y0, x0 - sc.c.x, y0 - sc.c.y);
+    }
+  }
+
+  /** The plates placed for the view `sc` (as `frame` laid it), drawn over whatever is drawn after the map: the carts and the people (`map/markers.ts`). */
+  plates(g: Pen, sc: Scale, px: number): void {
+    const placed = this.#plates;
+    if (placed !== null && placed.region.s === sc.s)
+      drawPlaced(g, placed.placed, px, placed.region.c.x - sc.c.x, placed.region.c.y - sc.c.y);
+  }
+
+  /**
+   * The rung under the near view in a move (`under.ts`): laid on `into` from the tiles' copies, round
+   * the screen (`view`), so the move's frames only shift it; a tile drawn again since is laid again.
+   * Gives where the canvas's corner lies on the country's grid at the scale.
+   */
+  under(g: Painter, into: { c: HTMLCanvasElement; g: Ctx }, view: Scale, p: Painting, now: number): Pt {
+    this.#ready(g, view);
+    let u = this.#under;
+    if (u === null || !holds(u.region, view)) {
+      const region = {
+        s: view.s,
+        c: { x: view.c.x - UNDER, y: view.c.y - UNDER },
+        w: view.w + 2 * UNDER,
+        h: view.h + 2 * UNDER,
+      };
+      this.#under = u = { region, laid: new Map() };
+    }
+    const { region, laid } = u;
+    if (into.c.width !== region.w || into.c.height !== region.h) {
+      [into.c.width, into.c.height] = [region.w, region.h];
+      into.g.imageSmoothingEnabled = false;
+      laid.clear();
+    }
+    this.#work(g, region, view, p, now, this.#clock() + drawMs());
+    for (const w of this.#cover(region, region, view)) {
+      const t = this.#tiles.get(w.key);
+      if (t === undefined || laid.get(w.key) === t.drawn) continue;
+      this.#store.lay(into.g, t.slot, w.tx * T - region.c.x, w.ty * T - region.c.y);
+      laid.set(w.key, t.drawn);
+    }
+    return region.c;
+  }
+
+  /**
+   * The store large enough for a picture this size (a page a frame for a picture made ahead, `ahead`;
+   * all at once for one shown), made again after the card emptied it.
+   */
+  #ready(g: Painter, sc: Scale, ahead = false): void {
+    if (this.#emptied) {
+      this.#emptied = false;
+      this.#store.forget(g);
+      this.#tiles.clear();
+      this.#under = null;
+    }
+    this.#stamp++;
+    const slots = across(sc.w) * across(sc.h);
+    if (this.#store.size < slots)
+      this.#store.grow(
+        g,
+        slots,
+        () => {
+          this.#emptied = true;
+        },
+        ahead ? 1 : Infinity,
+      );
   }
 
   /** The view with the margin round it, moved further the way it is going. */
-  #ahead(sc: Scale): Scale {
+  #region(sc: Scale): Scale {
     const lead = (v: number): number => (Math.abs(v) < 0.5 ? 0 : Math.sign(v) * MARGIN * LEAD);
     return {
       s: sc.s,
@@ -164,7 +337,7 @@ export class Ahead {
   #moved(sc: Scale): void {
     const last = this.#last;
     this.#last = sc;
-    if (last === null || last.s !== sc.s) {
+    if (last?.s !== sc.s) {
       this.#motion = { x: 0, y: 0 };
       return;
     }
@@ -174,80 +347,144 @@ export class Ahead {
     };
   }
 
-  /** A sheet the size of a picture: the spare one if it fits, else a new one. */
-  #sheet(g: Painter, sc: Scale): Sheet {
-    const spare = this.#spare;
-    this.#spare = null;
-    if (spare !== null && spare.w === sc.w && spare.h === sc.h) return spare;
-    if (spare !== null) g.drop(spare);
-    return g.sheet(sc.w, sc.h, () => {
-      this.#emptied = true;
-    });
+  /** The tiles a picture covers, each marked wanted now, nearest the middle of `mid` first; those `must` shows. */
+  #cover(region: Scale, mid: Scale, must: Scale | null): Want[] {
+    const out: Want[] = [];
+    const [mx, my] = [mid.c.x + mid.w / 2, mid.c.y + mid.h / 2];
+    const meets = (tx: number, ty: number): boolean =>
+      must !== null &&
+      (tx + 1) * T > must.c.x &&
+      tx * T < must.c.x + must.w &&
+      (ty + 1) * T > must.c.y &&
+      ty * T < must.c.y + must.h;
+    for (let ty = Math.floor(region.c.y / T); ty * T < region.c.y + region.h; ty++)
+      for (let tx = Math.floor(region.c.x / T); tx * T < region.c.x + region.w; tx++) {
+        const far = Math.hypot((tx + 0.5) * T - mx, (ty + 0.5) * T - my);
+        out.push({ key: keyOf(region.s, tx, ty), tx, ty, far, must: meets(tx, ty) });
+      }
+    return out.toSorted((a, b) => a.far - b.far);
   }
 
-  #drop(g: Painter, m: Made | null): void {
-    if (m === null) return;
-    if (this.#spare === null) this.#spare = m.sheet;
-    else g.drop(m.sheet);
-  }
-
-  #begin(g: Painter, sc: Scale, p: Painting, version: number, now: number): Making {
-    const strip = this.#stripFor(sc.w, STRIP);
-    return {
-      sc,
-      version,
-      sheet: this.#sheet(g, sc),
-      placed: placePlates(strip.g, p.plates(sc), p.px, sc.w, sc.h),
-      landMade: false,
-      at: now,
-      row: 0,
-    };
-  }
-
-  /** A strip as wide as a sheet, to draw on: a full one, or the last, shorter. */
-  #stripFor(w: number, h: number): { c: HTMLCanvasElement; g: Ctx } {
-    const key = `${w}x${h}`;
-    let strip = this.#strips.get(key);
-    if (strip === undefined) {
-      if (this.#strips.size >= 4) this.#strips.clear();
-      strip = makeCanvas(w, h);
-      this.#strips.set(key, strip);
+  /**
+   * The tiles of `region` drawn as needed: those the view `must` show and never drawn, at once; the
+   * rest, and those changed, nearest first until `until` (the page's clock), each begun only where a
+   * tile's drawing (`#took`, lately) fits in what is left, and once its land is made or it waited.
+   */
+  #work(g: Painter, region: Scale, must: Scale | null, p: Painting, now: number, until: number): void {
+    const done = { whole: false, ahead: 0, late: false };
+    for (const w of this.#cover(region, must ?? region, must)) {
+      const t = this.#tiles.get(w.key);
+      if (t !== undefined) t.used = this.#stamp;
+      if (t === undefined && w.must) {
+        this.#draw(g, region.s, w, p);
+        done.whole = true;
+      } else if (t === undefined || t.stale !== null || t.more) {
+        // Begun only where it fits in what is left of the time.
+        if (this.#clock() + this.#took > until) done.late = true;
+        else if (this.#due(t, w, region.s, p, now)) {
+          this.#draw(g, region.s, w, p);
+          done.ahead++;
+        }
+      }
     }
-    return strip;
+    if (done.whole) this.counts.whole++;
+    this.counts.ahead += done.ahead;
+    // A tile that never fits the time a frame leaves is begun in a later one: the time it is thought to take eases while none is drawn.
+    if (done.late && done.ahead === 0) this.#took *= 0.8;
   }
 
-  /** Draws and sends a few strips of the next sheet; shows it once whole. */
-  #make(g: Painter, p: Painting, now: number, ms = DRAW_MS, rows = STRIP): void {
-    const b = this.#back;
-    if (b === null || (!p.made(b.sc) && now - b.at < LAND_MS)) return;
-    const until = performance.now() + ms;
-    while (b.row < b.sc.h && performance.now() < until) this.#row(b, p, rows);
-    if (b.row < b.sc.h) return;
-    this.#drop(g, this.#front);
-    b.landMade = p.made(b.sc);
-    this.#front = b;
-    this.#back = null;
-    this.#at = now;
-    this.counts.ahead++;
+  /**
+   * Whether a tile is drawn now. One the view does not show: once all its land is made, so it is drawn
+   * once. One it shows: changed, once its land is made again or it waited long enough; or more of its
+   * land came, to show it as it comes.
+   */
+  #due(t: Tile | undefined, w: Want, s: number, p: Painting, now: number): boolean {
+    const sc = tileScale(s, w.tx, w.ty);
+    if (!w.must || t === undefined) return p.made(sc);
+    if (t.stale !== null) return now - t.stale >= LAND_MS || p.made(sc);
+    // Its own land now all made (whatever it was drawn over meanwhile), or more of it than when drawn.
+    t.more = p.made(sc) || p.got(sc) !== t.got;
+    return t.more;
   }
 
-  /** Draws and sends the next strip of a sheet. */
-  #row(b: Making, p: Painting, rows = STRIP): void {
-    const h = Math.min(rows, b.sc.h - b.row);
-    const strip = this.#stripFor(b.sc.w, h);
-    p.draw(strip.g, { s: b.sc.s, c: { x: b.sc.c.x, y: b.sc.c.y + b.row }, w: b.sc.w, h });
-    b.sheet.put(strip.c, 0, b.row);
-    b.row += h;
+  /** Draws a tile and keeps it, in its own slot, or one let go by the tile wanted least lately; how long it took kept (`#took`). */
+  #draw(g: Painter, s: number, w: Want, p: Painting): void {
+    const began = this.#clock();
+    this.#drawn(g, s, w, p);
+    this.#took = this.#took * 0.8 + (this.#clock() - began) * 0.2;
   }
 
-  /** A sheet drawn whole at once. */
-  #whole(g: Painter, sc: Scale, p: Painting, version: number, now: number): Made {
-    this.#drop(g, this.#front);
-    const b = this.#begin(g, sc, p, version, now);
-    while (b.row < sc.h) this.#row(b, p);
-    b.landMade = p.made(sc);
-    this.#at = now;
-    this.counts.whole++;
-    return b;
+  #drawn(g: Painter, s: number, w: Want, p: Painting): void {
+    const sc = tileScale(s, w.tx, w.ty);
+    const { c, g: ctx } = this.#scratch;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, T, T);
+    p.draw(ctx, sc);
+    const had = this.#tiles.get(w.key);
+    const slot = had?.slot ?? this.#slot(g, s);
+    this.#store.put(slot, c);
+    const tile = had ?? {
+      key: w.key,
+      s,
+      tx: w.tx,
+      ty: w.ty,
+      slot,
+      landMade: false,
+      got: 0,
+      stale: null,
+      more: false,
+      used: this.#stamp,
+      drawn: 0,
+    };
+    // Drawn without all its land: drawn again once more of it is made (`landCame`).
+    tile.landMade = p.made(sc);
+    tile.got = p.got(sc);
+    tile.stale = null;
+    tile.more = false;
+    tile.drawn++;
+    this.#tiles.set(w.key, tile);
+  }
+
+  /** A free slot: one never used, or the slot of the tile wanted least lately (of another scale first), let go. */
+  #slot(g: Painter, s: number): number {
+    const free = this.#store.take();
+    if (free !== undefined) return free;
+    // Another scale's first, then the one wanted least lately; never one wanted now.
+    const age = (t: Tile): number => (t.s === s ? t.used : -Infinity);
+    let least: Tile | null = null;
+    for (const t of this.#tiles.values())
+      if (t.used < this.#stamp && (least === null || age(t) < age(least))) least = t;
+    if (least === null) {
+      // Every slot is wanted now: the store is made larger.
+      this.#store.grow(g, this.#store.size + 64, () => {
+        this.#emptied = true;
+      });
+      return this.#store.take() ?? 0;
+    }
+    this.#tiles.delete(least.key);
+    this.#under?.laid.delete(least.key);
+    return least.slot;
+  }
+
+  /** The plates placed round the view (`platesFor`): again once it has come a margin's way, or the map changed (no more than four times a second); each placing counted. */
+  #place(sc: Scale, p: Painting, version: number, now: number): void {
+    const had = this.#plates;
+    if (
+      had !== null &&
+      holds(had.region, sc) &&
+      room(had.region, sc) >= MARGIN &&
+      (had.version === version || now - had.at < AGAIN_MS)
+    )
+      return;
+    const began = this.#clock();
+    const region = platesFor(sc);
+    this.#plates = {
+      region,
+      version,
+      at: now,
+      placed: placePlates(this.#scratch.g, p.plates(region), p.px, region.w, region.h),
+    };
+    this.counts.placed++;
+    this.counts.placing += this.#clock() - began;
   }
 }

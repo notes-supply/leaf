@@ -40,10 +40,17 @@ export const SKETCHED_TO = 1 / 8;
 export class Needed {
   readonly view: Bounds;
   readonly wants: readonly { readonly s: number; readonly box: Bounds }[];
+  /** What a frame draws and is kept, not made: never thrown out while it is wanted (`#forget`). */
+  readonly keeps: readonly { readonly s: number; readonly box: Bounds }[];
 
-  constructor(view: Bounds, wants: readonly { readonly s: number; readonly box: Bounds }[]) {
+  constructor(
+    view: Bounds,
+    wants: readonly { readonly s: number; readonly box: Bounds }[],
+    keeps: readonly { readonly s: number; readonly box: Bounds }[] = [],
+  ) {
     this.view = view;
     this.wants = wants;
+    this.keeps = keeps;
   }
 }
 
@@ -229,6 +236,11 @@ export class LandTiles {
     return this.#wanted(s, box).some(({ key }) => (this.#blocks.get(key)?.canvas ?? null) === null);
   }
 
+  /** How many blocks a box wants at `s` pixels a tile are drawn. */
+  got(s: number, box: Bounds): number {
+    return this.#wanted(s, box).filter(({ key }) => (this.#blocks.get(key)?.canvas ?? null) !== null).length;
+  }
+
   /** The blocks a box wants, those meeting `first` (the view, within a sheet a margin larger) first, each nearest its middle first. */
   #wanted(s: number, box: Bounds, first: Bounds = box): { key: string; x0: number; y0: number }[] {
     const tiles = this.#kind(s)?.tiles;
@@ -337,8 +349,13 @@ export class LandTiles {
     return false;
   }
 
-  /** The land changed in a box of tiles (a town's lanes came): the blocks it touches, and those whose rim reads it, are made again. */
-  changed(box: Bounds): void {
+  /**
+   * The land changed in a box of tiles (a town's lanes came): the blocks it touches, and those whose rim
+   * reads it, are made again. Gives the box and those blocks together: all a picture drawn from them
+   * shows anew (`ahead.ts`'s tiles).
+   */
+  changed(box: Bounds): Bounds {
+    const all = { ...box };
     for (const [key, b] of this.#blocks) {
       if (
         box.x1 < b.x0 - b.tiles / 32 - 1 ||
@@ -348,7 +365,10 @@ export class LandTiles {
       )
         continue;
       this.#drop(key, b);
+      [all.x0, all.y0] = [Math.min(all.x0, b.x0), Math.min(all.y0, b.y0)];
+      [all.x1, all.y1] = [Math.max(all.x1, b.x0 + b.tiles), Math.max(all.y1, b.y0 + b.tiles)];
     }
+    return all;
   }
 
   #drop(key: string, b: Block): void {
@@ -363,7 +383,9 @@ export class LandTiles {
    */
   #forget(needed: Needed): void {
     if (this.#pixels <= KEPT_PIXELS || this.#pixels === this.#trimmed) return;
-    const keep = new Set(needed.wants.flatMap(({ s, box }) => this.#wanted(s, box).map((w) => w.key)));
+    const keep = new Set(
+      [...needed.wants, ...needed.keeps].flatMap(({ s, box }) => this.#wanted(s, box).map((w) => w.key)),
+    );
     const { view } = needed;
     const [mx, my] = [(view.x0 + view.x1) / 2, (view.y0 + view.y1) / 2];
     const far = (b: Block): number => Math.hypot(b.x0 - mx, b.y0 - my);

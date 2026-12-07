@@ -57,6 +57,8 @@ export class FakeCard {
   most = 4096;
   readonly batches: SentBatch[] = [];
   readonly copied: Copied[] = [];
+  /** What the stand-in document's 2D canvases were asked to draw (`drawImage`, `putImageData`): on which canvas, and with what. */
+  readonly drawn2d: { readonly on: unknown; readonly call: string; readonly args: readonly unknown[] }[] = [];
   /** The textures alive, by their numbers, each with its size. */
   readonly textures = new Map<number, Texture>();
   /** How many programs have been linked: one, and one more each time the card came back. */
@@ -86,6 +88,7 @@ export class FakeCard {
   clear(): void {
     this.batches.length = 0;
     this.copied.length = 0;
+    this.drawn2d.length = 0;
   }
 
   /** Takes everything back, as a browser does to a page put away: every canvas with a context is told. */
@@ -236,6 +239,8 @@ export function standInCanvases(card: FakeCard): () => void {
         canvas: this,
         getImageData: (_x: number, _y: number, w: number, h: number) => clear(w, h),
         createImageData: clear,
+        drawImage: (...args: unknown[]) => void card.drawn2d.push({ on: this, call: "drawImage", args }),
+        putImageData: (...args: unknown[]) => void card.drawn2d.push({ on: this, call: "putImageData", args }),
         measureText: () => ({ width: 0 }),
         createLinearGradient: () => ({ addColorStop: () => undefined }),
         createRadialGradient: () => ({ addColorStop: () => undefined }),
