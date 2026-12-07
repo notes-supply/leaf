@@ -38,6 +38,14 @@ export interface MarkLegs {
 
 /** A cart route as a mark says it: with its legs once the sites' thread has worked them out. */
 export interface MarkRoute extends Partial<MarkLegs> {
+  /**
+   * Its loading dock: the yard it stands in (an outpost's site; none for the owner's home, which may
+   * move and takes its docks with it) and its tile. With its owner, the route's identity: one dock, one
+   * route, so two routes between the same two sites are two.
+   */
+  readonly dock: { readonly site: number | null; readonly tile: number };
+  /** Its number among its owner's routes now (`POST /routes/:route/carts`): it moves when an earlier route ends, so it is never the route's identity. */
+  readonly route: number;
   readonly to: number;
   readonly length: number;
   readonly carts: number;

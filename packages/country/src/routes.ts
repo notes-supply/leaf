@@ -9,7 +9,7 @@
  * of the base's roads to the other town, and the way out to the second site. In tiles, rounded up;
  * none where a site, its town's ways or a road between the towns is not known.
  */
-import { gateWay, networkWay, type Parcel, type Plan } from "@sequoia-leaf/land";
+import { gateWay, networkWay, type Parcel, type Plan, SECOND_REACH, WIDE } from "@sequoia-leaf/land";
 
 /** A point, in tiles. */
 type At = { readonly x: number; readonly y: number };
@@ -86,6 +86,18 @@ export function townOfSite(plan: Plan, n: number): number {
       best = t.id;
   return best;
 }
+
+/**
+ * How far from the square of the town it meets (`townOfSite`) a site's way into the lanes and roads
+ * (`meeting`) may lie, in tiles, for every site a home or an outpost may stand on: no point of a
+ * route's end leg lies further. A home site lies within its town's `home` reach (2,500 tiles at most);
+ * every tile of a second-kind site within `SECOND_REACH` of a town (its kind's zone, `zoneAt`), the
+ * nearest of which is the one it meets, and its middle, its door, within a cell of its kind's grid
+ * (`WIDE.second.step`) of that. On the baked country (41 towns; every home site, and every
+ * second-kind site of the capital's) the furthest point of any such way is 5,098 tiles from its
+ * town's square; a test holds each kind of site to it (`apps/works` `carts/kept.test.ts`).
+ */
+export const SITE_REACH = SECOND_REACH + WIDE.second.step;
 
 /** Where a site meets the lanes and roads (`townOfSite`'s town), as the way from that town's square to its door; none where it is not known. */
 export function meeting(plan: Plan, n: number): { readonly town: number; readonly way: readonly At[] } | null {

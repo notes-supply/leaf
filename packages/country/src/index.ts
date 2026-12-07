@@ -44,6 +44,7 @@ export {
   routeLegs,
   routeLength,
   routeWay,
+  SITE_REACH,
   townOfSite,
 } from "./routes.ts";
 export { type NamesMap, SITE_NAMES_VERSION, siteNames, siteNamesSteps } from "./sitenames.ts";

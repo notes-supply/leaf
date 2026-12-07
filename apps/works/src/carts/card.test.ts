@@ -6,12 +6,15 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { legsOf, townNames } from "@sequoia-leaf/country";
+import { emptyYard, LAND, routeOf } from "@sequoia-leaf/factory";
 
 import { routeCountry } from "../../test/route-country.ts";
+import { S } from "../state.ts";
 import { cartRef, cartWords } from "./card.ts";
 import { Carts } from "./carts.ts";
-import type { KnownRoute } from "./heard.ts";
+import { type KnownRoute, knownRoutes } from "./heard.ts";
 import { forgetWays } from "./kept.ts";
+import { ownNow } from "./step.ts";
 
 afterEach(forgetWays);
 
@@ -28,6 +31,9 @@ describe("a cart's card", () => {
     if (FAR === null) throw new Error("no legs");
     const route: KnownRoute = {
       owner: "Quillon",
+      player: "q",
+      dock: { site: null, tile: 1 },
+      route: 0,
       from: RC.home,
       to: RC.far,
       length: FAR.legs[0] + FAR.legs[1] + FAR.legs[2],
@@ -48,6 +54,55 @@ describe("a cart's card", () => {
   });
 
   test("says nothing of a cart no longer placed", () => {
-    expect(cartWords("1.2.3.0", [], RC.region)).toBeNull();
+    expect(cartWords("9999", [], RC.region)).toBeNull();
+  });
+
+  test("opens for a route whose start is not a whole millisecond (a clock half a millisecond off), and finds its cart by the route and its number", () => {
+    if (FAR === null) throw new Error("no legs");
+    const route: KnownRoute = {
+      owner: "Quillon",
+      player: "q",
+      dock: { site: null, tile: 4 },
+      route: 3,
+      from: RC.home,
+      to: RC.far,
+      length: FAR.legs[0] + FAR.legs[1] + FAR.legs[2],
+      carts: 60,
+      since: 940_000.5,
+      legs: FAR.legs,
+      towns: FAR.towns,
+    };
+    const carts = new Carts(RC.region);
+    carts.step(1 / 60, [route], { x: 0, y: 0, w: 65_536 * 16, h: 65_536 * 16 }, { x: 0, y: 0 }, 1_700_000);
+    const k = carts.shown.find((s) => s.c === 5) ?? carts.shown[0];
+    if (k === undefined) throw new Error("no cart placed");
+    const words = cartWords(cartRef(k).slice("cart:".length), carts.shown, RC.region);
+    expect(words?.glance).toBe(`Cart ${k.c + 1} of 60, ${k.loaded ? "going out loaded" : "coming back empty"}.`);
+    // The list read again (another object for the same route): the same cart, found by the route's identity.
+    const again = { ...route };
+    carts.step(1 / 60, [again], { x: 0, y: 0, w: 65_536 * 16, h: 65_536 * 16 }, { x: 0, y: 0 }, 1_700_000);
+    expect(cartWords(cartRef(k).slice("cart:".length), carts.shown, RC.region)?.name).toBe("Quillon's cart");
+  });
+
+  test("pressing your own cart names you: your routes from your state carry your name", () => {
+    const said = legsOf(RC.region.layout, RC.home, RC.away);
+    if (said === null) throw new Error("no legs");
+    // Your home on the capital's site, its clock at tick 1,000 on Leaf's 1,000,000, a route of 30 carts to the other town's site.
+    const home = Object.assign(emptyYard(LAND), { tick: 1_000, at: 1_000_000 });
+    const length = said.legs[0] + said.legs[1] + said.legs[2];
+    home.routes.push({ ...routeOf({ from: null, load: 1, to: RC.away, drop: 0, length, since: 400 }), carts: 30 });
+    const was = S.home;
+    S.home = home;
+    try {
+      const routes = knownRoutes([], ownNow({ player: "q", name: "Quillon" }, RC.home));
+      const carts = new Carts(RC.region);
+      for (let f = 0; f < 2; f++)
+        carts.step(1 / 60, routes, { x: 0, y: 0, w: 65_536 * 16, h: 65_536 * 16 }, { x: 0, y: 0 }, 1_700_000);
+      const k = carts.shown[0];
+      if (k === undefined) throw new Error("no cart placed");
+      expect(cartWords(cartRef(k).slice("cart:".length), carts.shown, RC.region)?.name).toBe("Quillon's cart");
+    } finally {
+      S.home = was;
+    }
   });
 });

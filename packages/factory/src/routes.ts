@@ -92,6 +92,15 @@ export const routeOf = (ends: Pick<Route, "from" | "load" | "to" | "drop" | "len
   sizes: new Uint8Array(RINGS),
 });
 
+/**
+ * When a route's carts began on Leaf's clock (milliseconds): its start tick (`since`) as far from the
+ * yard's own clock (`at`, Leaf's moment at its tick `tick`) as the ticks between them. The one rule
+ * Leaf's list of routes and the page's own routes both use, so a cart is where Leaf says it is, though
+ * the page's clock runs on ahead of a yard catching up.
+ */
+export const routeSince = (y: { readonly at: number; readonly tick: number }, since: number): number =>
+  y.at + (since - y.tick) * TICK_MS;
+
 /** Ticks a cart takes one way along a route. */
 export const oneWay = (length: number): number => Math.max(1, Math.ceil((length * TICKS) / CART_PACE));
 

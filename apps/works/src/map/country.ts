@@ -138,6 +138,14 @@ export class CountryFar {
     this.#ahead.landCame();
   }
 
+  /** Your home's site's number (the plan's site at its box), once the plan holds it; none with no home. */
+  get homeSite(): number | null {
+    const b = this.#site?.box;
+    if (b === undefined) return null;
+    const at = this.#country.region.layout.sitesIn(b.x, b.y, b.x + b.w, b.y + b.h);
+    return at.find((p) => p.x === b.x && p.y === b.y && p.w === b.w && p.h === b.h)?.n ?? null;
+  }
+
   /** The drawing, once the far maps came (asked for from the page's first frames, `ahead`). */
   #ready(): MapDrawing | null {
     if (!this.#asked) void this.#load();

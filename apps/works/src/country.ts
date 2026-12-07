@@ -196,6 +196,11 @@ export class CountryRegion {
     return all;
   }
 
+  /** One town's part, asked for once: a cart route's leg toward it is in view (`carts/carts.ts`). */
+  wantTown(id: number): void {
+    if (this.region.layout.townPartKnown(id) === undefined) this.#ask(townPart(id));
+  }
+
   /**
    * The stretches named (`[i, j]`), each asked for once, for a page that knows which it needs (the
    * capital's larger sites: `secondStretches`). Says whether every one is in the region's plan.

@@ -90,19 +90,23 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { CLIENT_HZ, Flag, leaf as leafOf, type PlayerId, playerId, utcDay } from "@sequoia-leaf/core";
-import { Effect, Layer, Schema } from "effect";
+import { Effect, Layer, Option, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { SqlClient } from "effect/sql";
 
 import { runAchievementSync } from "../src/achievements/run.ts";
+import type { Claims } from "../src/country/claims.ts";
+import type { Homes } from "../src/country/homes.ts";
 import { threadPlanner } from "../src/country/plan.ts";
 import { runCreditSync } from "../src/earning/run.ts";
 import { Events } from "../src/events/store.ts";
 import type { CountryRoom } from "../src/live/country.ts";
 import type { Coins } from "../src/play/coins.ts";
+import { GAMES } from "../src/play/games.ts";
 import type { LandRecords } from "../src/play/lands.ts";
+import type { PlayStore } from "../src/play/store.ts";
 import type { Quests } from "../src/quests/store.ts";
-import { countryRoutes, stageCountry } from "./country-routes.ts";
+import { countryRoutes, stageCountry, STAGED_STATES, watchHold } from "./country-routes.ts";
 import { LiveClient } from "./live-client.ts";
 import { stagePulls } from "./stage-pulls.ts";
 import { heldSlot, stageRaid, stageWoods } from "./stage-raid.ts";
@@ -400,6 +404,19 @@ for (const [index, member] of [...members, pebblefoot, ...crowd, ...away, ...atM
   mojang.textures.set(`https://textures.minecraft.net/texture/${texture}`, skinPng(member.look));
 }
 
+/** The play store, with the state of a player whose routes were staged read as those routes (`country-routes.ts`). */
+const withStagedRoutes = (real: PlayStore["Service"]): PlayStore["Service"] => ({
+  ...real,
+  read: (player, game) => {
+    const staged = game === GAMES.works.id ? STAGED_STATES.get(player) : undefined;
+    return staged === undefined
+      ? real.read(player, game)
+      : Effect.succeed(
+          Option.some({ rev: 1, state: staged, updatedAt: 0, guest: false, born: 0, dueAt: null, postcard: null }),
+        );
+  },
+});
+
 const leaf = testLeaf(
   clock,
   fetcher,
@@ -414,7 +431,7 @@ const leaf = testLeaf(
     mojang: mojang.service,
     log: printLog,
     ...(steady === undefined ? {} : { dice: steadyDice(steady) }),
-    ...(plans === undefined ? {} : { planner: threadPlanner }),
+    ...(plans === undefined ? {} : { planner: threadPlanner, play: withStagedRoutes }),
   },
 );
 const app = leaf.app();
@@ -778,7 +795,11 @@ const stagingRoute = (
   stage: (
     ops: readonly unknown[],
     who: { readonly id: PlayerId; readonly name: string },
-  ) => Effect.Effect<unknown, unknown, SqlClient.SqlClient | Quests | LandRecords | Coins | CountryRoom>,
+  ) => Effect.Effect<
+    unknown,
+    unknown,
+    SqlClient.SqlClient | Quests | LandRecords | Coins | CountryRoom | Claims | Homes
+  >,
 ) =>
   HttpRouter.add(
     "POST",
@@ -904,7 +925,9 @@ const served = await leaf.serve(
       ),
     ),
     countryRoutes(asking),
-    stagingRoute("country", (ops) => stageCountry(ops, plans ?? "", clock.now, mates)),
+    // Routes are staged as players' own, owned by the crowd where there is one (players with no yard of their own).
+    stagingRoute("country", (ops) => stageCountry(ops, plans ?? "", clock.now, crowd.length > 0 ? crowd : mates)),
+    stagingRoute("hold", (ops) => watchHold(ops)),
     stagingRoute("pulls", (ops) => stageThePulls(ops)),
     stagingRoute("tally", () => stageTally(tester.id, others, clock.now)),
     stagingRoute("sittings", stageTheSittings),
