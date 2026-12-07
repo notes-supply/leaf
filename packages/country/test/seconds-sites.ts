@@ -1,6 +1,7 @@
 /**
  * Every second-kind site of the capital (`secondSites`) a share at a time, as `seconds.pins.ts` runs
- * them, a process for each share: `bun test/seconds-sites.ts <share> <shares>`. Each site's land is made
+ * them, a process for each share: `bun test/seconds-sites.ts <share> <shares>` (the site at place `k` in
+ * their list is share `k % shares`'s). Each site's land is made
  * under the home rule of a new yard (a land that throws is said apart, by site) and held to every check
  * a home's land is (`checks.ts`); a site offered (`SOUND_SECONDS`), and with `SOUND_ALL` every site, is
  * held to them too for a yard reaching each ring of the guild land, second to fourth, that it holds.
@@ -9,7 +10,7 @@
  * took and its plots, and the sites that passed at every ring tried.
  */
 import { LAND, type Land, landOf } from "@sequoia-leaf/factory";
-import { Held, readStretch, STARTER } from "@sequoia-leaf/land";
+import { Held, type Parcel, readStretch, type Region, STARTER } from "@sequoia-leaf/land";
 import { inRepo, keptRegion, keptStretch } from "@sequoia-leaf/land/cache";
 
 import {
@@ -36,6 +37,8 @@ import {
 
 /** What one share found, by site. */
 export interface SecondsFound {
+  /** Every site of the share, made or not. */
+  readonly seen: number[];
   readonly threw: string[];
   readonly faults: string[];
   /** Faults of an offered site, at any ring: there must be none. */
@@ -60,8 +63,8 @@ const faultsOf = (land: Land, g: SiteGround, ring: number): string[] => [
   ...siteFaults(land, g),
 ];
 
-/** The faults and figures of every second-kind site of the capital whose place in their list falls to `share` of `shares`. */
-export function secondsSites(share: number, shares: number, all = false): SecondsFound {
+/** The country's region with the stretches round the capital laid (baked into the repository's `.cache/plans` where they are not yet), and the capital's second-kind sites in their order. */
+export function capitalSeconds(): { region: Region; sites: Parcel[] } {
   const keeping = inRepo();
   const region = keptRegion(STARTER, COUNTRY_SEED, keeping, false);
   const capital = region.layout.towns[0];
@@ -70,9 +73,16 @@ export function secondsSites(share: number, shares: number, all = false): Second
   for (const [i, j] of secondStretches(capital))
     if (region.layout.stretchPartKnown(i, j) === undefined)
       region.layout.addStretch(readStretch(keptStretch(STARTER, region, { i, j }, held, keeping)));
-  const found: SecondsFound = { threw: [], faults: [], offered: [], times: [], plots: [], sound: [] };
-  for (const [k, site] of secondSites(region.layout, capital).entries()) {
+  return { region, sites: secondSites(region.layout, capital) };
+}
+
+/** The faults and figures of every second-kind site of the capital whose place in their list falls to `share` of `shares`. */
+export function secondsSites(share: number, shares: number, all = false): SecondsFound {
+  const { region, sites } = capitalSeconds();
+  const found: SecondsFound = { seen: [], threw: [], faults: [], offered: [], times: [], plots: [], sound: [] };
+  for (const [k, site] of sites.entries()) {
     if (k % shares !== share) continue;
+    found.seen.push(site.n);
     const g = siteGround(region, site);
     if (stampOn(g, []) === null) {
       found.threw.push(`site ${site.n}: does not hold the homestead`);

@@ -33,14 +33,17 @@ the country's plan, and a site's land (`siteLand`, section 6).
 
 ```sh
 bun test                                       # the names, and site lands on sites drawn by hand: in `bun run verify`
-bun run pins                                   # the seed's base, every home site of three towns, the stamp (about 4 minutes)
+bun run pins                                   # every pin: the seed's base, every site of every kind, the routes, the stamp
+bun run pin ./test/site.pins.ts                # one pin file, as a CI job runs it
+PINS_PART=0/2 bun run pin ./test/seconds.pins.ts   # the first of two parts of the second-kind sites
 bun run sites -- --into <folder outside the repository>   # the sheet: twenty sites of the capital and their texts
 bun run sites -- --outposts --into <folder>               # six outposts across the kinds of town (`tools/outposts.ts`)
 ```
 
 The pins keep the seed's base and the towns' parts in the repository's `.cache/plans` (worked out where
-they are not yet: the base about a minute, a town some seconds). CI runs them in the land's workflow
-(`.github/workflows/land.yml`) when this package changes.
+they are not yet: the base about a minute, a town some seconds). CI runs them in the land's jobs
+(`land` in `.github/workflows/ci.yml`) when this package changes, side by side: a pin file or a few to
+a job, the second-kind sites in two parts, each job keeping its own bake.
 
 ## The plan
 

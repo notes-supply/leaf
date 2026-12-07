@@ -48,9 +48,10 @@ on 8 processes here, and the tests 16 more; with the parts kept, the tests alone
 the plan's base or a town is a `*.pins.ts`; one that needs neither is a `*.test.ts` and runs in
 `bun run verify`.
 
-CI runs `bun run pins` in a job of its own (`land` in `.github/workflows/ci.yml`) on a pull request
-that changes this package or `packages/core/src/plane.ts`, keeping `.cache/plans` between runs under
-the code's mark.
+CI runs `bun run pins` in a job of its own (one of the `land` jobs in `.github/workflows/ci.yml`,
+beside the country's pins) on a pull request that changes this package or
+`packages/core/src/plane.ts`, keeping `.cache/plans` between runs under the code's mark, saved even
+when a pin fails.
 
 `bun run engines` works out the numbers of `test/engines.ts` (seed 7's land alone, the hash
 `test/alone.test.ts` pins, and a seed's waters and the 16 by 16 chunks round its capital) in Bun,

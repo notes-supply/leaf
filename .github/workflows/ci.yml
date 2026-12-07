@@ -207,21 +207,48 @@ jobs:
         working-directory: packages/town
         run: bun run pins
 
-  # The land's pins (packages/land, `bun run pins`): the test region's plan baked, then every test
-  # that reads it; then the country's (packages/country: its seed's base) and the Works page's region
-  # opened from fetched parts (apps/works/test/country.pins.ts). Run when that code changes or Leaf's
-  # hashes and noise the land is made of (packages/core/src/plane.ts) do. The parts it bakes are kept
-  # between runs under the code's mark (`codeMark`, packages/land/src/cache.ts), which is what a kept
-  # part's name is made of, and the files that say what is baked: while those are unchanged, a run
-  # bakes nothing. Where only those files changed, the parts kept under the same mark are restored and
-  # only the missing ones baked; a part's name says what made it, so no part of other code is read.
-  # Cold, the bake is most of it (five minutes on four processors); warm, the tests.
+  # The land's pins, side by side, one job each, so the pins of a pull request are done in about
+  # six minutes: the land's (packages/land, `bun run pins`: the test region's plan baked, then every
+  # test that reads it); the country's (packages/country, its seed's base), a pin file or a few to a
+  # job and the second-kind sites in two parts (`PINS_PART`, `test/seconds.pins.ts`), none over about
+  # six minutes on four processors (times on 7 December: outposts 310 s, routes 204 s, second-kind
+  # sites 546 s whole); and the Works page's region opened from fetched parts
+  # (apps/works/test/country.pins.ts). Run when that code changes or Leaf's hashes and noise the land
+  # is made of (packages/core/src/plane.ts) do; one job failing lets the others finish.
+  #
+  # The parts the pins bake are kept between runs under the code's mark (`codeMark`,
+  # packages/land/src/cache.ts), which is what a kept part's name is made of, so a part kept is always
+  # a true one, whatever else changed. Each job restores its own parts (or, the first time, any kept
+  # under the same mark) and bakes only what is missing; then keeps what it has, whatever happened in
+  # between, a pin failing or stopped at its limit too, under its folder's own hash, so a bake is never
+  # thrown away and the same parts are not kept twice. Cold, a job's bake is most of it.
   land:
-    name: the land's pins
+    name: the land's pins (${{ matrix.pins.name }})
     needs: changes
     if: ${{ needs.changes.outputs.land == 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        pins:
+          - { name: the land, key: land, dir: packages/land, run: bun run pins }
+          - { name: outposts, key: outposts, dir: packages/country, run: bun run pin ./test/outpost.pins.ts }
+          # Every other pin file of the country's (today routes, the plan, stamps and town names), so a new one is run too.
+          - name: the country's routes and the rest
+            key: routes
+            dir: packages/country
+            run: bun run pin $(ls ./test/*.pins.ts | grep -vE '/(outpost|site|seconds)\.pins\.ts$')
+          - { name: home sites, key: homes, dir: packages/country, run: bun run pin ./test/site.pins.ts }
+          - name: second-kind sites, 1 of 2
+            key: seconds-1
+            dir: packages/country
+            run: PINS_PART=0/2 bun run pin ./test/seconds.pins.ts
+          - name: second-kind sites, 2 of 2
+            key: seconds-2
+            dir: packages/country
+            run: PINS_PART=1/2 bun run pin ./test/seconds.pins.ts
+          - { name: the Works page's region, key: works, dir: apps/works, run: bun run pins }
     steps:
       - *checkout
       - *mise
@@ -230,23 +257,26 @@ jobs:
         id: mark
         working-directory: packages/land
         run: echo "code=$(bun -e 'import { codeMark } from "./src/cache.ts"; console.log(codeMark())')" | tee -a "$GITHUB_OUTPUT"
-      - name: Keep the baked parts
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore the baked parts
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/plans
-          key: land-plans-${{ steps.mark.outputs.code }}-${{ hashFiles('packages/land/tools/bake.ts', 'packages/land/package.json', 'packages/country/src/**', 'packages/country/test/*.pins.ts', 'apps/works/test/country.pins.ts') }}
-          restore-keys: land-plans-${{ steps.mark.outputs.code }}-
-      - name: The land's pins
-        working-directory: packages/land
-        run: bun run pins
-      - name: The country's pins
-        if: ${{ !cancelled() }}
-        working-directory: packages/country
-        run: bun run pins
-      - name: The Works page's region
-        if: ${{ !cancelled() }}
-        working-directory: apps/works
-        run: bun run pins
+          key: land-plans-${{ steps.mark.outputs.code }}-${{ matrix.pins.key }}-
+          restore-keys: |
+            land-plans-${{ steps.mark.outputs.code }}-${{ matrix.pins.key }}-
+            land-plans-${{ steps.mark.outputs.code }}-
+      - name: The pins
+        timeout-minutes: 9
+        working-directory: ${{ matrix.pins.dir }}
+        run: ${{ matrix.pins.run }}
+      - name: Keep the baked parts
+        if: ${{ always() && hashFiles('.cache/plans/**') != '' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .cache/plans
+            !.cache/plans/*.making
+          key: land-plans-${{ steps.mark.outputs.code }}-${{ matrix.pins.key }}-${{ hashFiles('.cache/plans/**') }}
 
   # Clients test against a copy of contracts/leaf-api-v1.json. A copy that drifts from ours tests
   # nothing true, as when the mod read GET /v1/me/events backwards. The mod is public, so this
