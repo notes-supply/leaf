@@ -44,7 +44,7 @@ import { fromCountry, toCountry } from "../origin.ts";
 import { thingsOf } from "../outposts/card.ts";
 import { heardDrives, outpostsOn } from "../outposts/leaf.ts";
 import { offerOutpost } from "../outposts/offer.ts";
-import { type Drive, outpostName, roadWayTo, tilesOf, type Way, wayFrom, wayWords } from "../places.ts";
+import { type Drive, drivingOn, outpostName, roadWayTo, tilesOf, type Way, wayFrom, wayWords } from "../places.ts";
 import { S } from "../state.ts";
 import { wander } from "../wander.ts";
 import { offering as hereOffer, tilesLeftSaid } from "./abroad.ts";
@@ -186,7 +186,13 @@ function goThere(o: Going | null, place: MapPlace): Action | null {
     look: "wood sm wraps",
     on: () => {
       const go = out();
-      if (go === null || go.home(yours(place) ? undefined : sentTo(go, place, door), tiles) === null) return;
+      if (
+        go === null ||
+        go.home(yours(place) ? undefined : sentTo(go, place, door), tiles, nameOf(o.region.layout, place)) === null
+      )
+        return;
+      // The bar says how much is left in the card's words (`leftWords`).
+      drivingOn(go.trip.leg, far);
       // The drive setting off closes the card; its place stays marked while the bar says how far is left of it.
       held.drive = { place, leg: go.trip.leg };
       close();
@@ -194,6 +200,13 @@ function goThere(o: Going | null, place: MapPlace): Action | null {
       placeHooks.setOff();
     },
   };
+}
+
+/** What the bar calls a place a drive goes to (`Trip.to`): a town by its name; your home, Home; your outpost as Your places names it; a site by its name, else by its town's. */
+function nameOf(plan: Plan, place: MapPlace): string {
+  if (place.is === "town") return townName(plan, place.town);
+  if (yours(place)) return "Home";
+  return outpostNamed(plan, place.site) ?? place.name ?? townName(plan, place.site.town);
 }
 
 /** Whether a place is your home's site. */

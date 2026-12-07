@@ -16,12 +16,13 @@ import { HOME_WALK, type Out, out } from "../figure/out.ts";
 import { fromCountry, toCountry } from "../origin.ts";
 import {
   askPlaceDrives,
+  drivingOn,
   placeDoor,
   placeDrive,
   type PlaceDrives,
   placeName,
-  roadTilesTo,
   roadWay,
+  roadWayTo,
   tilesOf,
   type Way,
   wayFrom,
@@ -56,15 +57,13 @@ function goTo(p: YourPlace): void {
   close();
   const o = out();
   if (o === null) return;
-  const tiles = tilesOf(wayTo(o, p).parts);
-  // Its name, as the list says it: the bar says where the trap is going.
+  const way = wayTo(o, p);
+  const tiles = tilesOf(way.parts);
+  // Its name, as the list says it: the bar says where the trap is going, and how much is left in the list's words.
   const name = placeName(p, held.places, held.towns ?? new Map());
-  if (p.kind === "home") {
-    o.home(undefined, tiles, name);
-    return;
-  }
   const door = placeDoor(p);
-  o.home(fromCountry(door.x, door.y), tiles, name);
+  const went = p.kind === "home" ? o.home(undefined, tiles, name) : o.home(fromCountry(door.x, door.y), tiles, name);
+  if (went !== null) drivingOn(o.trip.leg, way);
 }
 
 /** What the list says: each place, its name and how far by road, a button that takes you there. */
@@ -108,7 +107,8 @@ export function pressHome(button: HTMLElement): void {
 /** Home, as Home goes: how far it is by road (`roadTilesTo`, its town the nearest its gate) is how far is left as you go. */
 function homeByRoad(o: NonNullable<ReturnType<typeof out>>): void {
   const [at, to] = [toCountry(o.abroad.place.x, o.abroad.place.y), o.homeAt()];
-  o.home(to, roadTilesTo(o.region, at, toCountry(to.x, to.y)), o.yardless ? CAPITAL_NAME : "Home");
+  const parts = roadWayTo(o.region, at, toCountry(to.x, to.y));
+  if (o.home(to, tilesOf(parts), o.yardless ? CAPITAL_NAME : "Home") !== null) drivingOn(o.trip.leg, { parts });
 }
 
 /** The list beside Home, once Leaf has said where each of your yards stands; home where it places fewer than two. */

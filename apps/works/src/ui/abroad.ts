@@ -17,7 +17,6 @@ import { CAPITAL_NAME } from "@sequoia-leaf/country";
 import { close as closeCards, shown as cardUp } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { CORAL } from "@sequoia-leaf/kit/palette.ts";
-import { tilesText } from "@sequoia-leaf/kit/say.ts";
 import { faceFor, facesCame } from "@sequoia-leaf/kit/skin.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
@@ -27,7 +26,7 @@ import { atTownGate, townGate } from "../figure/square.ts";
 import { float } from "../fx.ts";
 import type { Here, Offered } from "../home/here.ts";
 import { toCountry } from "../origin.ts";
-import { roadWayTo, wayWords } from "../places.ts";
+import { leftWords, roadWayTo, wayWords } from "../places.ts";
 import { yardSfx } from "../sound.ts";
 import { S } from "../state.ts";
 import { type YardNow, yardNow } from "../stills/awaited.ts";
@@ -199,7 +198,8 @@ function ridingWords(o: Out): string {
   const [t, to, left] = [o.abroad.trap, o.trip.to, tilesLeftSaid(o)];
   // Tiles left alone, as ever: no time while the trap's way is being changed under it. Standing for its way on, it says so.
   if (left !== null) {
-    const words = `${t?.waiting === true ? "finding the way on, " : ""}${tilesText(Math.max(1, left))} left`;
+    // How much is left, in the words it set off with (`leftWords`): about how long, or under a minute its tiles.
+    const words = `${t?.waiting === true ? "finding the way on, " : ""}${leftWords(o.trip.leg, Math.max(1, left))} left`;
     return to === null ? words.charAt(0).toUpperCase() + words.slice(1) : `To ${to}: ${words}`;
   }
   // Its way being looked for (`figure/asking.ts`): a moment, said as setting off.

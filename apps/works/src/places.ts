@@ -214,6 +214,32 @@ export function wayWords(way: Way): string {
   return tiles < 1 ? "Here" : tilesText(tiles);
 }
 
+/** The way the last drive set off on, as the page said it at the press, by the trip it is (`Trip.leg`): how much is left of it is told from it (`leftWords`). */
+const setOff: { leg: number; way: Way | null } = { leg: -1, way: null };
+
+/** A drive set off, the trip `leg`, on the way the page said it (a place's card, Your places, Home). */
+export function drivingOn(leg: number, way: Way): void {
+  Object.assign(setOff, { leg, way: { ...way, walk: false } });
+}
+
+/**
+ * How much is left of a drive, `left` tiles of it (`Trip.left`, at least 1), in the same words as where
+ * it set off (`wayWords`): the way it set off on (Leaf's drive or the page's own two parts) cut to what
+ * is left, so a drive of a minute or more says about how long, and under a minute its tiles. A drive
+ * the page noted nothing of (`drivingOn`) is all road.
+ */
+export function leftWords(leg: number, left: number): string {
+  const way = setOff.leg === leg ? setOff.way : null;
+  if (way === null) return wayWords({ parts: { lanes: 0, roads: left } });
+  const all = tilesOf(way.parts);
+  const k = all > 0 ? Math.min(1, left / all) : 0;
+  const cut = (d: Drive): Drive => ({ lanes: d.lanes * k, roads: d.roads * k });
+  return wayWords({
+    parts: cut(way.parts),
+    drive: way.drive === null || way.drive === undefined ? null : cut(way.drive),
+  });
+}
+
 /** A drive from your home as Leaf measured it, in a line (an outpost's offer): "About 10 minutes' drive from your home." */
 export function fromHomeWords(drive: Drive): string {
   const m = minutesOf(driveSeconds(drive));

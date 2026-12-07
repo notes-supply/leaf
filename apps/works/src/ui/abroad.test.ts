@@ -14,6 +14,7 @@ import { gateOf } from "../figure/gate.ts";
 import { HOME_WALK, lettingGo, Out } from "../figure/out.ts";
 import { CountrySolid } from "../figure/solid.ts";
 import { townGate } from "../figure/square.ts";
+import { drivingOn } from "../places.ts";
 import { S } from "../state.ts";
 import { noYard } from "../wander.ts";
 import {
@@ -142,6 +143,20 @@ describe("the country's interface", () => {
     expect(trapWords(me).state).toBe("Setting off");
     run(me, () => me.abroad.trap?.settingOff === false && (me.abroad.trap?.speed ?? 0) > 0, 2);
     expect(trapWords(me).state).toBe("Driving");
+  });
+
+  test("driven to a place you chose a long way off, the trap says where to and about how long is left, in the words the press said", () => {
+    const y = yard();
+    const me = new Out(testCountry(), OPEN, () => y, doorOf(y));
+    me.put(me.solids.outside());
+    me.call();
+    run(me, () => me.abroad.phase === "riding");
+    // A drive the press said was 1,204 tiles of lanes and 35,802 of roads (Leaf's), about 9 minutes at 28 and 72 a second.
+    const parts = { lanes: 1_204, roads: 35_802 };
+    expect(me.home({ x: me.place.x + 3_200, y: me.place.y }, 37_006, "Broadfield")).toBe("drive");
+    drivingOn(me.trip.leg, { parts, drive: parts });
+    run(me, () => (me.abroad.trap?.speed ?? 0) > 0, 2);
+    expect(trapWords(me).state).toBe("To Broadfield: about 9 minutes left");
   });
 
   test("the trap's button and its tip say what it does wherever you stand: inside a fence, on a road or a lane, on your land, on a neighbour's, in the open", () => {
