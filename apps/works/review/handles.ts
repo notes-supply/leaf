@@ -27,7 +27,7 @@ import { onFrameShortfall } from "@sequoia-leaf/kit/frame-report.ts";
 import { balance } from "@sequoia-leaf/kit/purse.ts";
 import { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { tipOff } from "@sequoia-leaf/kit/tip.ts";
-import type { Pt } from "@sequoia-leaf/kit/util.ts";
+import { makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../src/art/belts.ts";
 import { fitAgain, following, holdView, look, rungNow, zoom } from "../src/camera.ts";
@@ -35,7 +35,8 @@ import { forget } from "../src/events.ts";
 import { BLOCK as FEET_BLOCK } from "../src/figure/feet.ts";
 import { reachPlots } from "../src/figure/reach.ts";
 import { backToDoor, you } from "../src/figure/you.ts";
-import { floorWaiting } from "../src/floor.ts";
+import { CHUNK, floorSource, floorWaiting } from "../src/floor.ts";
+import { paint } from "../src/ground-source.ts";
 import { fingerTap } from "../src/input.ts";
 import { layout } from "../src/layout.ts";
 import type { Page } from "../src/main.ts";
@@ -202,6 +203,8 @@ declare global {
       record: (ms: number) => Promise<Recording>;
       /** The pixel cap set (`resolution.ts`), the picture fitted again; gives its pixels to an art pixel. For measuring what the cap buys. */
       pixelCap: (n: number) => number;
+      /** Paints `n` of the floor's chunks round the view, all cleared, off the screen: milliseconds a chunk. */
+      chunkMs: (n: number) => number | null;
       /** No lowering from here on, whatever the frames: for measuring a resolution held. */
       noLowering: () => boolean;
       /** Roads driven at this step from here on (`zoom.ts`, `drivenRoad`): `DRIVING_STEP` (0) for the driving rung before `ROAD_STEP` is turned on. */
@@ -436,6 +439,20 @@ export function installHandles(p: Page): void {
       return picture.canvas.toDataURL("image/png");
     },
     record: (ms) => recordFrames(ms, drawnNow),
+    chunkMs(n: number) {
+      const src = floorSource();
+      if (src === null) return null;
+      const { g } = makeCanvas(CHUNK.w, CHUNK.h);
+      const began = performance.now();
+      for (let k = 0; k < n; k++)
+        paint(
+          src,
+          g,
+          { x: S.cam.x + (k % 10) * CHUNK.w, y: S.cam.y + Math.floor(k / 10) * CHUNK.h, w: CHUNK.w, h: CHUNK.h },
+          () => true,
+        );
+      return (performance.now() - began) / n;
+    },
     roadStep(step: number | null) {
       drivenRoad.step = step;
       return drivenRoad.step;

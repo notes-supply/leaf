@@ -1,0 +1,8 @@
+{
+  "id": "works-paint-ahead-share",
+  "at": "2026-12-07T04:55Z",
+  "title": "Smoother driving on fast screens",
+  "lines": [
+    "The Works now paints the ground ahead in a share of each frame, not a fixed 6 ms. On a screen at 144 frames a second, Home and the road out now run at about 150 frames a second. They ran at about 115."
+  ]
+}

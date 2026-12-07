@@ -22,6 +22,43 @@ const STEP_MOST = 0.05;
 /** How much sooner than a rest's length the next frame is asked for, so that it is the screen's next after one. */
 const EARLY_MS = 8;
 
+/** The frame gaps the screen's frame time is read from, the last so many; and how often it is read from them again. */
+const GAPS = 64;
+const REREAD = 16;
+
+/**
+ * The screen's frame time, in milliseconds, read from the gaps between a loop's frames at full rate:
+ * the fast tenth of the last `GAPS` (a frame run long, or a rest, does not slow it). What a frame's
+ * work may take a share of: 16.7 at 60 frames a second, 6.9 at 144.
+ */
+export class ScreenPace {
+  readonly #gaps = new Float64Array(GAPS);
+  #told = 0;
+  #last = -1;
+  #frame = 1000 / 60;
+
+  /** A frame began at `t`: at full rate, its gap from the last counts; a resting one's does not, and the next counts from it. */
+  frame(t: number, fullRate: boolean): void {
+    const gap = t - this.#last;
+    this.#last = t;
+    if (!fullRate || gap <= 0 || gap > 1000) return;
+    this.#gaps[this.#told % GAPS] = gap;
+    this.#told++;
+    if (this.#told % REREAD !== 0 && this.#told >= REREAD) return;
+    const told = this.#gaps.slice(0, Math.min(GAPS, this.#told)).toSorted();
+    this.#frame = told[Math.floor(told.length / 10)] ?? this.#frame;
+  }
+
+  get frameMs(): number {
+    return this.#frame;
+  }
+}
+
+/** The page's screen, as its paced loop's frames read it (`paced`). */
+const screen = new ScreenPace();
+/** The screen's frame time, in milliseconds, as the page's frames read it. */
+export const screenFrameMs = (): number => screen.frameMs;
+
 /** What says whether the member is at the page. */
 export interface Attention {
   /** When the member last touched the page: a press, a key, the wheel or the pointer moving over it. */
@@ -84,6 +121,7 @@ export function paced(
     const dt = Math.min(resting ? 1.5 / REST_FPS : STEP_MOST, Math.max(0, (t - last) / 1000));
     last = t;
     ask();
+    screen.frame(t, fullRate);
     watchFrame(t, fullRate && !resting);
     frame(t, dt, resting);
   }
