@@ -63,6 +63,8 @@ export interface Delivery {
   readonly nextOf: (y: Yard, i: number) => number;
   readonly wayOut: (y: Yard, i: number, way: number) => number;
   readonly portTo: (y: Yard, i: number, port: number) => number;
+  /** Steps the carriers of one tile behind the fast carrier `j` more than one thing hands into, right after it (`junction.ts`'s `drain`): a tunnel whose far mouth merges asks it between its far mouth and its tunnel. */
+  readonly drain: (y: Yard, j: number, wire: Wire, del: Delivery) => void;
 }
 
 /**
@@ -153,6 +155,15 @@ export function arrivesAt(y: Yard, to: number, over: number, vFrom: number, from
   return arrivalPos(over, vFrom, vFrom, fromWait, wire.nodePull[node] ?? 0, wire.nodeHeadroom[node] ?? 0);
 }
 
+/** Where in a carrier of speed `v` a thing comes to by the tick's end, `over` past its edge at `vFrom`, before what is ahead stops it. */
+export function reach(over: number, vFrom: number, v: number, waited: boolean, pull: number): number {
+  const scaled = scaleOver(over, vFrom, v);
+  return (waited || vFrom > v) && pull > scaled ? pull : scaled;
+}
+
+/** How far a thing at `p` along its tile moves in a tick at `v`: one held at its edge, as far as one that waited does (`itemWant`). */
+export const moves = (p: number, v: number): number => (p >= ACROSS ? (v > ACROSS ? v - ACROSS : 0) : v);
+
 export function tunnelItem(y: Yard, wayInTile: number, far: number, at: number, span: number, k: number): number {
   if (k === 0) return y.item[wayInTile] ?? NONE;
   if (k === span + 1) return y.item[far] ?? NONE;
@@ -203,4 +214,18 @@ export function setTunnelSlot(
     y.tunnels.under[at + k - 1] = n;
     y.tunnels.along[at + k - 1] = p;
   }
+}
+
+/** The ways in of a fast merging node (its node) owed a place this tick, a bit each (`Wire.nodeOwed`, `arrival.ts`'s `turnAfter`). */
+export const owedOf = (wire: Wire, node: number): number => {
+  const v = wire.nodeOwed[node] ?? 0;
+  return v >> 4 === wire.phase ? v & 15 : 0;
+};
+
+/** Whether the way in `slot` of the joiner, splitter or far mouth `to` is owed a place this tick (`turnAfter`): it takes it, whoever's turn it is. */
+export function owes(y: Yard, to: number, slot: number): boolean {
+  const wire = y.wire;
+  if (!wire || wire.waysIn.length === 0) return false;
+  const node = wire.nodeOf[to] ?? -1;
+  return node >= 0 && ((owedOf(wire, node) >> slot) & 1) === 1;
 }

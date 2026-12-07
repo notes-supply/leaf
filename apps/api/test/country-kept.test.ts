@@ -25,7 +25,7 @@ import {
   workKeptPiece,
 } from "@sequoia-leaf/land";
 import { codeMark, keptName } from "@sequoia-leaf/land/cache";
-import { Effect, Layer } from "effect";
+import { Effect, Exit, Layer } from "effect";
 import { HttpRouter, HttpServer } from "effect/http";
 
 import { HEAD } from "../src/country/line.ts";
@@ -127,4 +127,37 @@ describe("a kept piece of the land asked for first", () => {
     );
     await dispose();
   }, 300_000);
+});
+
+describe("a plan that must be baked (COUNTRY_PLAN_BAKED)", () => {
+  it("not whole in the folder: Leaf does not start, says how many parts are kept and what to do, and lets nothing go", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "leaf-kept-"));
+    dirs.push(dir);
+    // This build's base alone, and a part another build kept: a folder copied from an older release.
+    writeFileSync(join(dir, keptName(STARTER, SEED, "base", codeMark())), baseBytes(testRegion().layout));
+    const other = join(dir, keptName(STARTER, SEED, "town-0", "00000000"));
+    writeFileSync(other, new Uint8Array([1]));
+    const built = await Effect.runPromiseExit(
+      Effect.scoped(Layer.build(planPartsIn({ dir, seed: SEED, planner, baked: true }))).pipe(
+        Effect.provide(BunServices.layer),
+      ),
+    );
+    expect(Exit.isFailure(built)).toBe(true);
+    expect(String(Exit.isFailure(built) ? built.cause : "")).toContain(
+      `keeps 1 of the ${PARTS.length} parts of this build's plan (code ${codeMark()}); files another build kept there: 1`,
+    );
+    expect(existsSync(other)).toBe(true);
+  });
+
+  it("whole in the folder: Leaf starts", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "leaf-kept-"));
+    dirs.push(dir);
+    for (const part of PARTS) writeFileSync(join(dir, keptName(STARTER, SEED, part, codeMark())), new Uint8Array([1]));
+    const built = await Effect.runPromiseExit(
+      Effect.scoped(Layer.build(planPartsIn({ dir, seed: SEED, planner, baked: true }))).pipe(
+        Effect.provide(BunServices.layer),
+      ),
+    );
+    expect(Exit.isSuccess(built)).toBe(true);
+  });
 });

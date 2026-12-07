@@ -1,0 +1,30 @@
+{
+  "id": "works-fast-far-mouth",
+  "at": "2026-12-07T18:00Z",
+  "title": "The Works: a tunnel fed from the side keeps full speed",
+  "lines": [
+    "A tunnel's exit that another line feeds from the side no longer loses places on belts of grades 7 to 9.",
+    "On grade 6 it loses far fewer."
+  ],
+  "more": [
+    {
+      "head": "What was wrong",
+      "points": [
+        "A tunnel's exit fed from the side lost places whenever the side line was not full.",
+        "With one item from the side every 3 ticks, a grade 8 belt delivered 1,400 items a minute, not 1,800.",
+        "A grade 9 belt delivered 1,800 instead of 2,400."
+      ]
+    },
+    {
+      "head": "Now",
+      "points": [
+        "The tunnel fills every place the side line does not take, as on slower belts.",
+        "The tunnel and the side line still take turns.",
+        "A side line that brings less than its share gets all it brings, and two full lines share evenly.",
+        "On a grade 6 belt this holds while the side line brings at least a third of what the belt carries.",
+        "With less, the exit can still lose up to one place in nine, as a joiner does on grade 6.",
+        "Lines of grades 1 to 5 work exactly as before."
+      ]
+    }
+  ]
+}

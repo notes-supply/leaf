@@ -333,8 +333,10 @@ function orderOf(p: Plumbing, j: number): number {
 function waysOf(p: Plumbing, j: number): number {
   const isSplitter = p.y.kind[j] === SPLITTER;
   const ways = isSplitter ? 4 : 3;
-  let bits = 0;
-  for (let s = !isSplitter && (p.y.span[j] ?? 0) < 0 ? 1 : 0; s < ways; s++) {
+  // A far mouth's own tunnel is its way in 0, a line (`farline.ts`).
+  const far = !isSplitter && (p.y.span[j] ?? 0) < 0;
+  let bits = far ? 1 : 0;
+  for (let s = far ? 1 : 0; s < ways; s++) {
     const src = feederAt(p, j, s, isSplitter);
     if (src >= 0) bits |= singleAt(p, src) ? 0x10 << s : 1 << s;
   }
@@ -364,8 +366,8 @@ function waysInOf(p: Plumbing, nodeCount: number, tails: readonly number[], inCo
   for (let i = 0; i < p.y.kind.length; i++) {
     const node = p.nodeOf[i] ?? -1;
     if (node < p.segCount || !isFastSingle(p.y, i, p.nodeOf, p.segCount, inCount)) continue;
-    // A far mouth fed from a side takes turns with its own tunnel as at every grade (`farOnTurn`), its tunnel no way in here.
-    const merging = (inCount[i] ?? 0) >= 2 && SPANS[p.y.kind[i] ?? NONE] !== 1;
+    // A far mouth fed from a side merges its own tunnel's things with the side's (`farline.ts`).
+    const merging = (inCount[i] ?? 0) >= 2 || SPANS[p.y.kind[i] ?? NONE] === 1;
     out[node] = waysOf(p, i) | (merging ? MERGING | cappedAhead(p, i) : 0);
     any ||= merging;
   }

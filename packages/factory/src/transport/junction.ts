@@ -356,7 +356,7 @@ function handIntoSingle(
 ): void {
   wire.waiting[to] = 0;
   // A far mouth fed from a side takes turns with its tunnel, as a joiner's ways in do: the turn goes to the next.
-  if (isFarMouth(y, to)) y.turn[to] = farTurnAfter(y, to, side);
+  if (isFarMouth(y, to)) y.turn[to] = farTurnAfter(y, to, side, wire, del);
   if (node < 0 || wire.nodeStepped[node] !== wire.phase) {
     y.item[to] = n;
     y.prog[to] = 0;

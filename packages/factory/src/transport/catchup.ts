@@ -7,10 +7,10 @@
 import { ACROSS, CARRY, NONE, SPAN_MOST, SPLITTER } from "../tables.ts";
 import { otherMouth } from "../tiles.ts";
 import { tunnelOf, type Wire, type Yard } from "../yard.ts";
+import { farOnTurn } from "./farline.ts";
 import { blockedOver, carrierRoom, nodeAt, routeJunction, setNode } from "./junction.ts";
 import { feedsTarget, firstWay, isSingle, mergeSide, mergeSource, pullFromFeeder, wayRanked } from "./pull.ts";
 import { arrivesAt, clearTunnelSlot, type Delivery, tunnelItem, tunnelProg } from "./shared.ts";
-import { farOnTurn } from "./tunnel.ts";
 
 /**
  * Takes what a carrier of one tile holds at its edge into `dst`, as if it had sent it when it stepped:

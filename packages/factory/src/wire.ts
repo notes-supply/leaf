@@ -100,6 +100,7 @@ import {
   carrierRoom,
   compileTransport,
   type Delivery,
+  drain,
   farOnTurn,
   handIntoCarrier,
   owes,
@@ -492,6 +493,7 @@ export const DELIVERY: Delivery = {
   nextOf,
   wayOut,
   portTo,
+  drain,
 };
 
 /** The tile a piece of more than one tile's way out `port` sends to, or -1. */

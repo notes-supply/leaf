@@ -272,7 +272,10 @@ for their range.
   this tick counts one hop back: a thing a carrier of one tile pushes through an empty carrier of one
   tile or an empty belt into the merge (a splitter's, where it would send it: its first way out, else in
   turn, past ways with no room). A far mouth fed from a side takes turns with its own tunnel as at every
-  grade (`farOnTurn`), and is no merge here. Where ways take turns, a thing that
+  grade (`farOnTurn`), its tunnel its way in 0, a line (`transport/farline.ts`): the far mouth steps
+  first, then the carriers of one tile beside it (`drain`), then its tunnel, so the thing that crosses
+  into it from its tunnel this tick comes in its turn as a belt's does into a joiner, and its tunnel
+  steps as if that thing had gone on. Where ways take turns, a thing that
   joins from a belt, tunnel or holder comes up behind what went before it, and a line's thing refused
   earlier in the tick is taken in its turn; where they do not, any thing once something has come in
   this tick (`Wire.nodeIn`), so no place goes empty and the first way keeps every place it fills. A
@@ -288,8 +291,9 @@ for their range.
   In a yard where nothing merges fast the hand-offs take the short way (`give`, `tryExitSeg`,
   `handOn`). Grades 1 to 5 play as they always have; `test/fastshares.test.ts` holds grades 6 to 9 to
   the split grade 5 gives, `test/fastlines.test.ts` lines through tunnels, collector rows, corners
-  and three ways in, `test/fastsplit.test.ts` splitters whose ways out run into merges, and
-  `test/fasttake.test.ts` an early take against a normal exit.
+  and three ways in, `test/fastsplit.test.ts` splitters whose ways out run into merges,
+  `test/fastfar.test.ts` far mouths fed from a side, and `test/fasttake.test.ts` an early take
+  against a normal exit.
 - **Power** is counted in halves: a piece draws its kind's power once for each half its grade draws
   (2, 3, 4: `drawnAt`), and the depot, waterwheels and boilers give 2 halves for each power. Every
   screen reads power from `power` (with `speed`, the whole per cent machines work at, rounded down),

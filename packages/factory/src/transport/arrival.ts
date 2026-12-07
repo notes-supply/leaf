@@ -10,6 +10,7 @@
 import { ACROSS, CARRIES, CARRY, HOLDS, NONE, SPAN_MOST, SPANS, SPLITTER } from "../tables.ts";
 import { ahead, farOut, otherMouth } from "../tiles.ts";
 import { tunnelOf, type Wire, type Yard } from "../yard.ts";
+import { farReach, farWaited, takeFarLine } from "./farline.ts";
 import { feedsTarget, firstWay, isSingle, joins, mergeSide, mergeSource, pullFromFeeder, wayRanked } from "./pull.ts";
 import {
   arrivesAt,
@@ -20,19 +21,15 @@ import {
   LEN_MASK,
   merges,
   MERGING,
-  scaleOver,
+  moves,
+  owedOf,
+  reach,
   SINGLES,
   TOOK_IN,
   TOOK_TAIL,
   tunnelItem,
   tunnelProg,
 } from "./shared.ts";
-
-/** Where in a carrier of speed `v` a thing comes to by the tick's end, `over` past its edge at `vFrom`, before what is ahead stops it. */
-function reach(over: number, vFrom: number, v: number, waited: boolean, pull: number): number {
-  const scaled = scaleOver(over, vFrom, v);
-  return (waited || vFrom > v) && pull > scaled ? pull : scaled;
-}
 
 /** Whether the carrier `j` (a single tile, or a belt's tail) still has room this tick. */
 function roomIn(y: Yard, j: number, node: number, wire: Wire): boolean {
@@ -84,9 +81,6 @@ function placed(wire: Wire, node: number, r: number): number {
   const room = wire.nodeHeadroom[node] ?? -1;
   return r < room ? r : room;
 }
-
-/** How far a thing at `p` along its tile moves in a tick at `v`: one held at its edge, as far as one that waited does (`itemWant`). */
-const moves = (p: number, v: number): number => (p >= ACROSS ? (v > ACROSS ? v - ACROSS : 0) : v);
 
 /** The way-in mouth of the tunnel playing as one line whose far mouth is `far`, or -1. */
 function lineOf(y: Yard, far: number, wire: Wire): number {
@@ -245,6 +239,7 @@ function reachFrom(y: Yard, to: number, node: number, src: number, wire: Wire, d
 
 /** Takes into `to` the thing its way in `s` (from `src`) brings this tick, as `reachFrom` found it. Says whether it did. */
 function takeFrom(y: Yard, to: number, s: number, src: number, wire: Wire, del: Delivery, depth: number): boolean {
+  if (ownTunnel(y, to, s)) return takeFarLine(y, to, wire, del, depth);
   const side = mergeSide(y, to, s, y.kind[to] === SPLITTER);
   if (isHolder(y, src)) return pullFromFeeder(y, src, to, side, wire, del);
   const d = crossingBack(y, src, wire);
@@ -394,22 +389,13 @@ export const lineBringsThrough = (y: Yard, to: number, src: number, wire: Wire, 
 export const bringsThrough = (y: Yard, to: number, src: number, wire: Wire, del: Delivery): boolean =>
   throughReach(y, to, wire.nodeOf[to] ?? -1, src, wire.nodeOf[src] ?? -1, wire, del) >= 0;
 
-/** Whether a far mouth's own tunnel holds a thing at its edge that it could not hand on. */
-function ownTunnelWaits(y: Yard, far: number): boolean {
-  const wayInTile = otherMouth(y, far);
-  const span = wayInTile >= 0 ? (y.span[wayInTile] ?? 0) : 0;
-  const tRow = wayInTile >= 0 ? tunnelOf(y, wayInTile) : -1;
-  if (span <= 0 || tRow < 0) return false;
-  const at = tRow * SPAN_MOST;
-  return (
-    tunnelItem(y, wayInTile, far, at, span, span) !== NONE && tunnelProg(y, wayInTile, far, at, span, span) >= ACROSS
-  );
-}
+/** Whether the way in `s` of `j` is a far mouth's own tunnel (`farline.ts`). */
+const ownTunnel = (y: Yard, j: number, s: number): boolean => s === 0 && y.kind[j] !== SPLITTER && (y.span[j] ?? 0) < 0;
 
 /** Where in `j` the next thing its way in `s` brings this tick comes to, whatever brings it: -1 for none. */
 function nextReach(y: Yard, j: number, node: number, s: number, wire: Wire, del: Delivery): number {
   const isSplitter = y.kind[j] === SPLITTER;
-  if (!isSplitter && s === 0 && (y.span[j] ?? 0) < 0) return ownTunnelWaits(y, j) ? (wire.nodePull[node] ?? 0) : -1;
+  if (ownTunnel(y, j, s)) return farReach(y, j, node, wire);
   const src = mergeSource(y, j, s, isSplitter);
   if (src < 0) return -1;
   if (isSingle(y, src, wire)) return singleReach(y, j, node, src, wire, del);
@@ -423,19 +409,13 @@ function nextReach(y: Yard, j: number, node: number, s: number, wire: Wire, del:
  */
 function takesNow(y: Yard, j: number, s: number, wire: Wire, del: Delivery): boolean {
   const isSplitter = y.kind[j] === SPLITTER;
-  if (!isSplitter && s === 0 && (y.span[j] ?? 0) < 0) return false;
+  if (ownTunnel(y, j, s)) return farWaited(y, j, wire);
   const src = mergeSource(y, j, s, isSplitter);
   if (src < 0 || isSingle(y, src, wire)) return false;
   if (isHolder(y, src)) return true;
   const d = crossingBack(y, src, wire);
   return d >= 0 ? lineThing(y, src, wire.nodeOf[src] ?? -1, d, wire, true) >= ACROSS : heldAtEnd(y, j, src, wire, del);
 }
-
-/** The ways in of a fast merging node (its node) owed a place this tick, a bit each (`Wire.nodeOwed`). */
-const owedOf = (wire: Wire, node: number): number => {
-  const v = wire.nodeOwed[node] ?? 0;
-  return v >> 4 === wire.phase ? v & 15 : 0;
-};
 
 /**
  * For the way in `s` of `j`, after ways whose first thing this tick comes to `held` (-1 for none):
@@ -491,14 +471,6 @@ const SPLITTER_SLOT = [1, 3, 0, 2] as const;
 /** A joiner's (`0` behind, `1` left, `2` right). */
 const JOINER_SLOT = [0, 2, 0, 1] as const;
 
-/** Whether the way in `slot` of the joiner or splitter `to` is owed a place this tick (`turnAfter`): it takes it, whoever's turn it is. */
-export function owes(y: Yard, to: number, slot: number): boolean {
-  const wire = y.wire;
-  if (!wire || wire.waysIn.length === 0) return false;
-  const node = wire.nodeOf[to] ?? -1;
-  return node >= 0 && ((owedOf(wire, node) >> slot) & 1) === 1;
-}
-
 /**
  * The turn of a joiner, or a splitter with ways turned in, `to`, once a thing came in by its side
  * `side`: the way after that one. At a fast one more than one thing hands into, a thing may come in
@@ -521,7 +493,7 @@ export function turnAfter(y: Yard, to: number, side: number, wire: Wire, del: De
  * turn came before and whose thing still comes this tick are owed a place; one that was owed takes its
  * place leaving the turn where it is. The turn after.
  */
-function owedTurn(y: Yard, to: number, node: number, slot: number, wire: Wire, del: Delivery): number {
+export function owedTurn(y: Yard, to: number, node: number, slot: number, wire: Wire, del: Delivery): number {
   const isSplitter = y.kind[to] === SPLITTER;
   const ways = isSplitter ? 4 : 3;
   const turn = firstWay(y, to, isSplitter, del) % ways;
@@ -646,7 +618,9 @@ function firstAmong(
     const s = wayRanked(wire, node, r, turns, turn, ways);
     if (s === inWay) first = first && mode === 0;
     else if (s >= 0 && ((feeds >> s) & 1) === 1) {
-      const a = reachFrom(y, to, node, mergeSource(y, to, s, isSplitter), wire, del);
+      const a = ownTunnel(y, to, s)
+        ? farReach(y, to, node, wire)
+        : reachFrom(y, to, node, mergeSource(y, to, s, isSplitter), wire, del);
       if (a >= 0 && goesFirst(placed(wire, node, a), p, first, aheadGoesOn(y, to, node, wire, del))) return s;
     }
   }
