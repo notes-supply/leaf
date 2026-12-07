@@ -1,20 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import {
-  Clock,
-  Deferred,
-  Duration,
-  Effect,
-  Exit,
-  Fiber,
-  Layer,
-  Logger,
-  Queue,
-  Random,
-  Redacted,
-  References,
-  Scope,
-} from "effect";
+import { Deferred, Duration, Effect, Exit, Layer, Logger, Queue, Random, Redacted, Scope } from "effect";
 import { Socket } from "effect/socket";
 import { TestClock } from "effect/testing";
 
@@ -22,6 +8,7 @@ import { AppConfig, type Settings } from "../src/config.ts";
 import { Interactions } from "../src/discord/interactions.ts";
 import { BotPresence, GATEWAY } from "../src/discord/presence.ts";
 import { testConfig } from "./support.ts";
+import { asleepIn, noSleeps, tellingClock, WITHIN } from "./waits.ts";
 
 const TOKEN = "the-bots-token";
 /** The heartbeat interval the stand-in's Hello gives, in milliseconds. */
@@ -84,26 +71,6 @@ function standIn(interval: number) {
 type Logged = { readonly message: unknown; readonly annotations: Readonly<Record<string, unknown>> };
 
 /**
- * The test clock, telling each sleep set on it: the moment it ends, once it is set. The sleep is set by
- * a fiber of its own that runs at once until it waits on the clock (`startImmediately`, and never
- * handing the thread on before: `PreventSchedulerYield`), so its moment is told only when stepping
- * the clock to it wakes it, however late on a busy machine the sleeper got there.
- */
-const telling = (clock: TestClock.TestClock, set: Queue.Queue<number>): TestClock.TestClock => ({
-  ...clock,
-  sleep: (duration) =>
-    Effect.gen(function* () {
-      const ends = clock.currentTimeMillisUnsafe() + Duration.toMillis(duration);
-      const sleeping = yield* Effect.forkChild(
-        clock.sleep(duration).pipe(Effect.provideService(References.PreventSchedulerYield, true)),
-        { startImmediately: true },
-      );
-      Queue.offerUnsafe(set, ends);
-      return yield* Fiber.join(sleeping);
-    }),
-});
-
-/**
  * Leaf's bot presence against the stand-in, on a test clock, with every address of Discord's gateway
  * dialled to the stand-in. `run` builds the presence, runs `test`, and stops it; `asleep` waits until
  * Leaf has set the sleep a step of the clock is to wake.
@@ -113,8 +80,7 @@ function harness(settings: Partial<Settings> = { activity: ACTIVITY }, interval 
   const dialed: string[] = [];
   const lines: Logged[] = [];
   const taken: unknown[] = [];
-  const set = Effect.runSync(Queue.unbounded<number>());
-  const clock = Layer.effect(Clock.Clock)(TestClock.testClockWith((test) => Effect.succeed(telling(test, set))));
+  const sleeps = noSleeps();
   const environment = Layer.mergeAll(
     Layer.succeed(AppConfig)(testConfig(settings)),
     Layer.succeed(Interactions)(Interactions.of({ take: (data) => Effect.sync(() => void taken.push(data)) })),
@@ -126,7 +92,7 @@ function harness(settings: Partial<Settings> = { activity: ACTIVITY }, interval 
       Logger.map(Logger.formatStructured, ({ message, annotations }) => void lines.push({ message, annotations })),
     ]),
     Layer.succeed(Random.Random)(HALF),
-    clock.pipe(Layer.provideMerge(TestClock.layer())),
+    tellingClock(sleeps, TestClock.layer()),
   );
   const run = <A, E>(test: (stop: Effect.Effect<void>) => Effect.Effect<A, E, Layer.Success<typeof environment>>) =>
     Effect.runPromise(
@@ -139,28 +105,17 @@ function harness(settings: Partial<Settings> = { activity: ACTIVITY }, interval 
     );
   /** What Leaf logged of its gateway session. */
   const logged = () => lines.filter((line) => String(line.message).startsWith("discord_gateway"));
-  /**
-   * Waits until Leaf has set a sleep that ends `ms` from now on the test clock, in real time for at
-   * most 10 s: from then, stepping the clock `ms` wakes it. How long Leaf takes to get there is the
-   * machine's to say, so it is waited for, never given a moment.
-   */
-  const asleep = (ms: number) =>
-    Effect.flatMap(Clock.currentTimeMillis, (now) =>
-      TestClock.withLive(
-        Effect.gen(function* () {
-          let ends = yield* Queue.take(set);
-          while (ends !== now + ms) ends = yield* Queue.take(set);
-        }).pipe(Effect.timeout("10 seconds")),
-      ),
-    );
+  /** Waits until Leaf has set the sleep a step of the clock `ms` on is to wake (`asleepIn`). */
+  const asleep = asleepIn(sleeps);
   return { run, gateway, dialed, logged, taken, asleep };
 }
 
 /** What comes next, waited for in real time. */
-const next = <A>(queue: Queue.Queue<A>) => TestClock.withLive(Effect.timeout(Queue.take(queue), "2 seconds"));
+const next = <A>(queue: Queue.Queue<A>) =>
+  TestClock.withLive(Effect.timeout(Queue.take(queue), Duration.millis(WITHIN)));
 /** How a connection closed, waited for in real time. */
 const closed = (connection: Connection) =>
-  TestClock.withLive(Effect.timeout(Deferred.await(connection.closed), "2 seconds"));
+  TestClock.withLive(Effect.timeout(Deferred.await(connection.closed), Duration.millis(WITHIN)));
 /** A moment of real time, for Leaf to take in what the stand-in sent before the clock moves. */
 const settle = TestClock.withLive(Effect.sleep("30 millis"));
 /**

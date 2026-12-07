@@ -11,6 +11,7 @@ import { Logins } from "../src/players/logins.ts";
 import { CallMembers } from "../src/sittings/members.ts";
 import { DiscordId } from "../src/wire.ts";
 import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
+import { until } from "./waits.ts";
 
 /** Sunday 29 November 2026, 12:00 UTC. */
 const T0 = Date.UTC(2026, 10, 29, 12);
@@ -203,11 +204,14 @@ const instanceCalls = () => discordApi.asked.filter((a) => a.path.includes("/act
 
 /** The card's edits Discord was asked for. */
 const edits = () => discordApi.asked.filter((a) => a.method === "PATCH");
-/** Moves Leaf's clock on, and waits for the edits that were due to reach Discord. */
-const after = (seconds: number) =>
+/** Waits, in real time, until what Discord was asked shows `ok` (`until`). */
+const seen = (ok: () => boolean, what: string) => Effect.promise(() => until(ok, what));
+/** Moves Leaf's clock on, and waits until the `due` edits of the card that fell due by then have reached Discord. */
+const after = (seconds: number, due = 1) =>
   Effect.gen(function* () {
+    const before = edits().length;
     yield* TestClock.adjust(`${seconds} seconds`);
-    yield* Effect.promise(() => Bun.sleep(20));
+    yield* seen(() => edits().length >= before + due, `${due} more edits of the card after ${seconds} s`);
   });
 /** An answer to a press, of what the tests read: its words. */
 const Said = Schema.Struct({ data: Schema.Struct({ content: Schema.String }) });
@@ -310,7 +314,7 @@ describe("the Leaf role", () => {
     // The catch-up has Anna due a role; she says no while its change waits its turn.
     discordApi.hold = Promise.withResolvers<void>();
     const running = catchUp();
-    await Bun.sleep(20);
+    await until(() => changes().length === 1, "the catch-up's change, held at Discord");
     const choice = leafs.run(LeafRole.use((role) => role.choose(ANNA, false)));
     discordApi.hold.resolve();
     await Promise.all([running, choice]);
@@ -365,14 +369,37 @@ describe("the Leaf role's buttons and /leaf", () => {
   });
 
   it("answers a press in time when Discord is slow, saying the change comes within a minute", async () => {
+    await leafs.dispose();
+    leafs = leafWith({ activity: ACTIVITY, leafRole: ROLE_AT }, { testClock: true });
     await players(ANNA);
-    discordApi.hold = Promise.withResolvers<void>();
-    const began = Date.now();
-    await press(BUTTONS.off, ANNA);
-    discordApi.hold.resolve();
-
-    expect(Date.now() - began).toBeLessThan(2500);
+    const hold = Promise.withResolvers<void>();
+    discordApi.hold = hold;
+    // The press waits 1.8 s for Discord (`PRESS_WITHIN`), and answers once that has passed, Discord still holding the change.
+    await leafs.run(
+      Interactions.use((interactions) =>
+        Effect.gen(function* () {
+          const made = leafs.sleepsMade();
+          const pressing = yield* Effect.forkChild(
+            interactions.take({
+              id: "900",
+              token: "press-token",
+              type: 3,
+              guild_id: GUILD,
+              data: { custom_id: BUTTONS.off },
+              member: { user: { id: ANNA } },
+            }),
+          );
+          yield* seen(() => changes().length === 1, "the change, held at Discord");
+          yield* leafs.asleep(1800, made);
+          yield* TestClock.adjust(1799);
+          expect(answers()).toEqual([]);
+          yield* TestClock.adjust(1);
+          yield* Fiber.join(pressing);
+        }),
+      ).pipe(Effect.provide(Interactions.layer)),
+    );
     expect(answers()[0]?.body).toMatchObject({ data: { content: REPLIES.later } });
+    hold.resolve();
     expect(await leafs.run(LeafRole.use((role) => role.switchOf(ANNA)))).toBe("off");
   });
 
@@ -521,8 +548,10 @@ describe("the Leaf role's buttons and /leaf", () => {
           yield* interactions.take(joinCard("9", "j", CARA));
           yield* interactions.take(joinCard("10", "k", BEN));
           yield* after(2);
-          expect(edits().length - before).toBe(1);
-          expect(edits().at(-1)?.body).toEqual(playingCard([ANNA, BEN, CARA], ICON, {}, T0 + 2000));
+          // The 30 s recount's edit comes after every edit before it (one at a time): two in all, not three.
+          yield* after(28);
+          expect(edits().length - before).toBe(2);
+          expect(edits().at(-2)?.body).toEqual(playingCard([ANNA, BEN, CARA], ICON, {}, T0 + 2000));
         }),
       ).pipe(Effect.provide(Interactions.layer)),
     );
@@ -558,14 +587,18 @@ describe("the Leaf role's buttons and /leaf", () => {
           // Hold the 30 s recount lookup for the old instance while Ben starts a fresh instance via Play.
           const heldLookup = Promise.withResolvers<Response>();
           discordApi.instances.set("i-old", () => heldLookup.promise);
-          yield* after(30);
+          const looked = instanceCalls().length;
+          yield* TestClock.adjust("30 seconds");
+          yield* seen(() => instanceCalls().length > looked, "the 30 s recount's lookup, held at Discord");
           const editsBeforeSwitch = edits().length;
 
           discordApi.launchInstance = "i-new";
           yield* interactions.take(joinCard("11", "l", BEN));
           // Release the old instance's lookup: it must not overwrite i-new's starter or set sawLive.
+          const made = leafs.sleepsMade();
           heldLookup.resolve(Response.json({ instance_id: "i-old", users: [ANNA] }));
-          yield* Effect.promise(() => Bun.sleep(20));
+          // Its recount over, the card's counting sleeps till the next at 60 s.
+          yield* leafs.asleep(30_000, made);
           expect(edits()).toHaveLength(editsBeforeSwitch);
 
           // i-new's first 404 is within its fresh startup grace, so Ben remains named.
@@ -573,7 +606,7 @@ describe("the Leaf role's buttons and /leaf", () => {
           expect(edits().at(-1)?.body).toEqual(playingCard([BEN], ICON, {}, T0 + 32_000));
 
           // Now overlap a held Play PATCH at t = 58 s with the 60 s recount on the same instance.
-          yield* after(24);
+          yield* after(24, 0);
           discordApi.instances.set("i-new", [BEN, CARA]);
           const heldPatch = Promise.withResolvers<Response>();
           let patchedFirst = false;
@@ -589,11 +622,14 @@ describe("the Leaf role's buttons and /leaf", () => {
           yield* after(2);
           // At t = 58 s, the Play refresh PATCH is held in flight with [BEN, CARA].
           discordApi.instances.set("i-new", [BEN]);
-          yield* after(2);
+          yield* after(2, 0);
           // At t = 60 s, the recount is waiting behind the semaphore until the held Play PATCH finishes.
           expect(edits().length - editsBeforeOverlap).toBe(1);
           heldPatch.resolve(Response.json({ id: "1" }));
-          yield* Effect.promise(() => Bun.sleep(20));
+          yield* seen(
+            () => edits().length - editsBeforeOverlap >= 2,
+            "the 60 s recount's edit, once the held one is let go",
+          );
           expect(edits().length - editsBeforeOverlap).toBe(2);
           expect(edits().at(-2)?.body).toEqual(playingCard([BEN, CARA], ICON, {}, T0 + 58_000));
           expect(edits().at(-1)?.body).toEqual(playingCard([BEN], ICON, {}, T0 + 60_000));
@@ -627,8 +663,10 @@ describe("the Leaf role's buttons and /leaf", () => {
 
           // 3. Stalled callback JSON body times out within 1 s and still posts the card.
           discordApi.callback = () => stalledJson();
+          const beforeCb = leafs.sleepsMade();
           const stalledCb = yield* Effect.forkChild(interactions.take({ ...LEAF_FROM_ANNA, id: "22", token: "t22" }));
-          yield* after(1);
+          yield* leafs.asleep(1000, beforeCb);
+          yield* TestClock.adjust("1 second");
           yield* Fiber.join(stalledCb);
           expect(discordApi.asked.some((a) => a.method === "POST" && a.path === "/webhooks/77777/t22")).toBe(true);
 
@@ -636,8 +674,10 @@ describe("the Leaf role's buttons and /leaf", () => {
           discordApi.callback = null;
           discordApi.launchInstance = "i-stalled";
           discordApi.instances.set("i-stalled", () => stalledJson());
+          const beforeInst = leafs.sleepsMade();
           const stalledInst = yield* Effect.forkChild(interactions.take({ ...LEAF_FROM_ANNA, id: "23", token: "t23" }));
-          yield* after(2);
+          yield* leafs.asleep(2000, beforeInst);
+          yield* TestClock.adjust("2 seconds");
           yield* Fiber.join(stalledInst);
           expect(discordApi.asked.some((a) => a.method === "POST" && a.path === "/webhooks/77777/t23")).toBe(true);
 
@@ -690,7 +730,7 @@ describe("the Leaf role's buttons and /leaf", () => {
           };
           discordApi.instances.set("i-live", [BEN, CARA]);
           const olderJoin = yield* Effect.forkChild(interactions.take(joinCard("31", "t31", ANNA)));
-          yield* Effect.promise(() => Bun.sleep(10));
+          yield* seen(() => answers().some((a) => a.path.startsWith("/interactions/31/")), "the older Play's callback");
           yield* interactions.take(joinCard("32", "t32", BEN));
           oldBody.resolve();
           yield* Fiber.join(olderJoin);
@@ -718,11 +758,14 @@ describe("the Leaf role's buttons and /leaf", () => {
               { status: 400 },
             );
           };
+          const beforeRefused = leafs.sleepsMade();
           const refused = yield* Effect.forkChild(interactions.take({ ...LEAF_FROM_ANNA, id: "34", token: "t34" }));
-          yield* Effect.promise(() => Bun.sleep(20));
+          yield* seen(() => sentType4At !== null, "the type 4 answer");
           expect(sentType4At).not.toBeNull();
           expect(answers().length - beforeStall).toBe(3); // with_response 400 -> plain 400 -> type 4 immediately
-          yield* after(1);
+          // Then the refusal's stalled body is read for at most a second (`BODY_WITHIN`).
+          yield* leafs.asleep(1000, beforeRefused);
+          yield* TestClock.adjust("1 second");
           yield* Fiber.join(refused);
 
           // 5. Two cards tracking the same instance coalesce their /activity-instances lookup.
@@ -755,7 +798,8 @@ describe("the Leaf role's buttons and /leaf", () => {
               body: playingCard(ANNA, ICON, { table: 1 }, T0 + 30_000),
             },
           ]);
-          for (let k = 0; k < 40; k++) yield* after(30);
+          // The 28th count is at 14 minutes; after it, the clock passes the 15 with none.
+          for (let k = 0; k < 40; k++) yield* after(30, k < 27 ? 1 : 0);
           expect(edits()).toHaveLength(28);
         }),
       ).pipe(Effect.provide(Interactions.layer)),

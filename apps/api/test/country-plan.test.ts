@@ -10,6 +10,7 @@ import { Effect } from "effect";
 import { HEAD } from "../src/country/line.ts";
 import { CountryPlan, type Planner } from "../src/country/plan.ts";
 import { fakeBackend, type LogLine, testLeaf } from "./support.ts";
+import { until } from "./waits.ts";
 
 const clock = { now: Date.UTC(2026, 11, 5, 12) };
 const code = codeMark();
@@ -47,10 +48,9 @@ function standIn(held: ReadonlySet<string> = new Set()) {
           }),
       };
     });
-  /** Lets a held part be kept, once it is being worked out. */
+  /** Lets a held part be kept, once it is being worked out (`until`). */
   const letGo = async (part: string) => {
-    // oxlint-disable-next-line no-await-in-loop -- looks again until the part is being worked out.
-    for (let k = 0; k < 200 && !waiting.has(part); k++) await Bun.sleep(5);
+    await until(() => waiting.has(part), `${part} being worked out`);
     waiting.get(part)?.();
   };
   return { planner, made, ordered, counts, letGo };

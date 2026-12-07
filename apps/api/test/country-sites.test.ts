@@ -39,14 +39,16 @@ describe("the country's sites", () => {
         const sites = yield* CountrySites;
         if (sites === null) throw new Error("no sites");
         for (let k = 0; k < waiting; k++) yield* sites.holding(0, [`plot-${k}`]);
-        yield* Effect.sleep("5 millis");
+        // Each question goes to the thread on a fiber of its own: until it has been asked them all.
+        while (asked.size < waiting) yield* Effect.yieldNow;
         const answer = yield* sites.holding(0, ["plot-0"]);
-        // Whatever the thread was asked meanwhile, it has been asked by now.
-        yield* Effect.sleep("5 millis");
+        // A question asked after it, once at the thread, shows that whatever went before has too.
+        yield* sites.holding(0, ["plot-after"]);
+        while (!asked.has("plot-after")) yield* Effect.yieldNow;
         return answer;
       }).pipe(Effect.provide(sitesOn(Effect.succeed(worker))), Effect.scoped),
     );
     expect(again).toEqual({ is: "coming", seconds: 2 });
-    expect([asked.size, asked.get("plot-0")]).toEqual([waiting, 1]);
+    expect([asked.size, asked.get("plot-0")]).toEqual([waiting + 1, 1]);
   });
 });

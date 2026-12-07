@@ -16,8 +16,9 @@ import { CountryRoom } from "../src/live/country.ts";
 import { Coins } from "../src/play/coins.ts";
 import type { Play } from "../src/play/service.ts";
 import { PlayStore } from "../src/play/store.ts";
-import { alice, countryLeaves, jsonOf, keep, listener, marksIn, until } from "./country-leaf.ts";
+import { alice, countryLeaves, jsonOf, keep, listener, marksIn } from "./country-leaf.ts";
 import { A, B, C, OUTPOST, SECOND, testRegion } from "./country-sites.ts";
+import { until, WITHIN } from "./waits.ts";
 
 const { leafWith } = countryLeaves();
 type Leaf = ReturnType<typeof leafWith>;
@@ -351,7 +352,7 @@ describe("a cart route", () => {
       const mine = put.findLast((p: unknown) => JSON.stringify(p).includes(`"key":"site:${OUTPOST().n}"`));
       return JSON.parse(JSON.stringify(mine ?? null))?.body?.routes ?? null;
     };
-    await until(() => JSON.stringify(heard()).includes(`"carts":${F.CARTS_FIRST + 1}`));
+    await until(() => JSON.stringify(heard()).includes(`"carts":${F.CARTS_FIRST + 1}`), "the bought cart in the marks");
     const legged = legsOf(testRegion().layout, OUTPOST().n, A.n);
     expect(heard()).toEqual([
       {
@@ -499,12 +500,19 @@ async function listed(
   return { status: 200, tag: String(body["tag"]), routes };
 }
 
-/** The country's list of routes once `ok` holds of it, asked a millisecond at a time: it is made again on a fiber of its own. */
-async function listedOnce(l: Leaf, ok: (list: Awaited<ReturnType<typeof listed>>) => boolean, tries = 2000) {
+/**
+ * The country's list of routes once `ok` holds of it, asked a millisecond at a time: it is made again on
+ * a fiber of its own. Past `WITHIN`, the list as it is, for the test to say what is wrong with it.
+ */
+async function listedOnce(
+  l: Leaf,
+  ok: (list: Awaited<ReturnType<typeof listed>>) => boolean,
+  by = performance.now() + WITHIN,
+) {
   const list = await listed(l);
-  if (ok(list) || tries === 0) return list;
+  if (ok(list) || performance.now() > by) return list;
   await Bun.sleep(1);
-  return listedOnce(l, ok, tries - 1);
+  return listedOnce(l, ok, by);
 }
 
 describe("the country's list of routes", () => {

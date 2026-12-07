@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { CELL_UNITS, minecraftId, TILE_UNITS } from "@sequoia-leaf/core";
 import { FACTORY, landsNamed } from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
-import { Effect, Option } from "effect";
+import { Effect, Fiber, Option } from "effect";
 
 import { Homes } from "../src/country/homes.ts";
 import { CountryRoom } from "../src/live/country.ts";
@@ -23,6 +23,7 @@ import {
   carol,
   countryLeaves,
   counts,
+  heardPut,
   jsonOf,
   keep,
   lastWord,
@@ -31,10 +32,10 @@ import {
   reachingRing2,
   stateOf,
   T0,
-  until,
 } from "./country-leaf.ts";
 import { A, B, SMALL } from "./country-sites.ts";
 import { MINUTE } from "./support.ts";
+import { until } from "./waits.ts";
 
 const { leafWith, folder, stopAll } = countryLeaves();
 
@@ -153,7 +154,7 @@ describe("a claim's mark", () => {
     near.length = 0;
     far.length = 0;
     expect((await first.settled("alice", "POST", "/v1/game/country/homes", { site: A.n })).status).toBe(200);
-    await until(() => marksIn(near).length > 0);
+    await until(() => marksIn(near).length > 0, "the marks near A");
     const body = { site: A.n, kind: "home", owner: alice, name: "Alice", land: expect.any(String) };
     expect(marksIn(near)).toEqual([
       { t: "marks", put: [expect.objectContaining({ key: `site:${A.n}`, body })], gone: [] },
@@ -164,7 +165,7 @@ describe("a claim's mark", () => {
     const second = leafWith(true, path);
     const again = await second.leaf.run(CountryRoom.use((r) => Effect.succeed(r)));
     const later = listener(again, A.gate ?? A.cut, 3);
-    await until(() => marksIn(later).length > 0);
+    await until(() => marksIn(later).length > 0, "the marks for one who came later");
     expect(marksIn(later)).toEqual([
       { t: "marks", put: [expect.objectContaining({ key: `site:${A.n}`, body })], gone: [] },
     ]);
@@ -242,12 +243,19 @@ describe("a claim's mark", () => {
       (sql) =>
         sql`INSERT OR REPLACE INTO player_names (player_id, username, updated_at, asked_at) VALUES (${carol}, 'Carol', ${T0}, ${T0})`,
     );
-    const latest = leaf.run(Homes.use((h) => h.mark));
-    await Bun.sleep(20);
-    gate.resolve();
-    await latest;
-    // The refreshes held on Mojang finish once it answers.
-    await Bun.sleep(500);
+    // The latest refresh waits behind the one held on Mojang (one at a time), and only then is Mojang let
+    // answer: the held one puts its older claims first, and the latest, once joined, has put its own after.
+    await leaf.run(
+      Homes.use((h) =>
+        Effect.gen(function* () {
+          const latest = yield* Effect.forkChild(h.mark, { startImmediately: true });
+          gate.resolve();
+          return yield* Fiber.join(latest);
+        }),
+      ),
+    );
+    // The held refresh has put its claims too (carol's B, before the merge), whichever finished first.
+    await until(() => heardPut(nearB, `site:${B.n}`), "the held refresh's claims in the room");
     // Each site's last word in the room: A is carol's, and B is gone.
     expect([lastWord(nearA, `site:${A.n}`), lastWord(nearB, `site:${B.n}`)]).toEqual([carol, "gone"]);
   });

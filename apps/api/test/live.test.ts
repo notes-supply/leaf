@@ -23,6 +23,7 @@ import { Socket } from "effect/socket";
 import { Live, type LiveTuning, TICK } from "../src/live/live.ts";
 import { LiveClient, type Opening } from "./live-client.ts";
 import { type Backend, fakeBackend, sessionOf, testLeaf } from "./support.ts";
+import { until } from "./waits.ts";
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
 const bob = playerId("10000000-0000-0000-0000-000000000002");
@@ -122,17 +123,6 @@ async function closedThrough(connected = 0, turns = 10_000): Promise<void> {
   await new Promise((resolve) => setImmediate(resolve));
   return closedThrough(connected, turns - 1);
 }
-
-/** Waits until `done()` says so, looked at again every 20 ms of the machine's time, for at most `ms` of it. */
-async function within(ms: number, done: () => Promise<boolean>, by = performance.now() + ms): Promise<void> {
-  if (await done()) return;
-  if (performance.now() >= by) throw new Error(`not within ${ms} ms`);
-  await Bun.sleep(20);
-  return within(ms, done, by);
-}
-
-/** Every fiber of Leaf's that can go on has, as far as many turns of the event loop show. */
-const settledLive = () => new Promise((resolve) => setTimeout(resolve, 30));
 
 /** Waits until `done()` says so, looked at again each turn of the event loop. */
 async function turnsUntil(done: () => boolean, turns = 10_000): Promise<void> {
@@ -583,7 +573,7 @@ describe("a player, whatever their connection", () => {
     // ends on its own time all the same.
     try {
       clock.now = T0 - 60_000;
-      await within(1000, async () => (await census())?.rooms["town/1"] === undefined);
+      await until(async () => (await census())?.rooms["town/1"] === undefined, "her grace to end");
       const counted2 = await census();
       expect([clock.now, counted2?.connected, counted2?.rooms]).toEqual([T0 - 60_000, 0, {}]);
     } finally {
@@ -1152,7 +1142,9 @@ describe("one step that nothing comes between", () => {
         return false;
       });
       const oldSocket = Effect.succeed(drivenSocket(oldIn, oldOut));
-      void services?.run(Effect.scoped(live.open(alicesIdentity, "town", oldSocket, ended))).catch(() => undefined);
+      const oldClosed = services
+        ?.run(Effect.scoped(live.open(alicesIdentity, "town", oldSocket, ended)))
+        .catch(() => undefined);
       await turnsUntil(() => oldOut.length > 0);
       const newIn = await Effect.runPromise(Queue.unbounded<string | Uint8Array>());
       const newOut: (string | Uint8Array)[] = [];
@@ -1160,7 +1152,8 @@ describe("one step that nothing comes between", () => {
       void services?.run(Effect.scoped(live.open(alicesIdentity, "town", newSocket, signedIn))).catch(() => undefined);
       await pass(100);
       await turnsUntil(() => newOut.length > 0);
-      await settledLive();
+      // Her old connection has closed, as it does once Leaf finds its session ended.
+      await oldClosed;
 
       const now = await census();
       expect([k, now?.rooms, now?.connected]).toEqual([k, { "town/1": 1 }, 1]);
