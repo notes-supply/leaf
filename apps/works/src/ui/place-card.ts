@@ -42,8 +42,9 @@ import type { MapPlace } from "../map/country.ts";
 import { markPlaces } from "../map/pressed.ts";
 import { fromCountry, toCountry } from "../origin.ts";
 import { thingsOf } from "../outposts/card.ts";
+import { heardDrives, outpostsOn } from "../outposts/leaf.ts";
 import { offerOutpost } from "../outposts/offer.ts";
-import { roadTilesTo, wayWords } from "../places.ts";
+import { type Drive, outpostName, roadWayTo, tilesOf, type Way, wayFrom, wayWords } from "../places.ts";
 import { S } from "../state.ts";
 import { wander } from "../wander.ts";
 import { offering as hereOffer, tilesLeftSaid } from "./abroad.ts";
@@ -51,7 +52,9 @@ import { coverBoxes } from "./covers.ts";
 import { rungHooks } from "./rungs.ts";
 
 /** What the card reads of you out in the country (`Out`): the region, where you are, where Home is, and what going somewhere would do (`wayTo`). */
-export type Going = Pick<Out, "region" | "wayTo" | "homeAt"> & { readonly abroad: Pick<Out["abroad"], "place"> };
+export type Going = Pick<Out, "region" | "wayTo" | "homeAt" | "homeTiles"> & {
+  readonly abroad: Pick<Out["abroad"], "place">;
+};
 
 /** What the page does as a card's drive sets off: the view takes hold of you (`map-press.ts`, the camera's). */
 export const placeHooks: { setOff: () => void } = { setOff: () => undefined };
@@ -104,12 +107,12 @@ const held: {
 /** A thing's name as the rules say it. */
 const named = (d: DepositName): string => ITEM_INFO[item(d)]?.name ?? d;
 
-/** What an outpost in a town brings, in a line; for the capital, that homes are taken there. */
-export function bringsWords(plan: Plan, town: number): string {
+/** What an outpost in a town brings, in a line (`lead`: what brings it, "An outpost here"); for the capital, that homes are taken there. */
+export function bringsWords(plan: Plan, town: number, lead = "An outpost here"): string {
   const things = thingsOf(plan, town);
   return things === null
     ? "Homes are taken round it."
-    : `An outpost here brings ${named(things[0]).toLowerCase()} and ${named(things[1]).toLowerCase()}.`;
+    : `${lead} brings ${named(things[0]).toLowerCase()} and ${named(things[1]).toLowerCase()}.`;
 }
 
 /** A town's name, from the plan's towns. */
@@ -137,6 +140,20 @@ const OFF: Readonly<Record<Exclude<HomeWay, "walk" | "drive">, string>> = {
   fenced: "The trap cannot come into this yard: walk out of it first.",
 };
 
+/** Whether you are at home: within Home's walk of your home's gate, where Leaf measures its drives from (#516). */
+const atHome = (o: Pick<Out, "homeTiles">): boolean => o.homeTiles() <= HOME_WALK;
+
+/** How far a place is, as the card says it (`wayFrom`): the page's own way from where you stand (`parts`), walked or driven, and at home Leaf's drive to its site where Leaf gave one (`heardDrives`). */
+const wayOf = (o: Going, place: MapPlace, parts: Drive, walk: boolean): Way =>
+  wayFrom(atHome(o), place.is === "site" ? heardDrives.get(place.site.n) : undefined, parts, walk);
+
+/** At home, Leaf is asked for its drives to an outpost town's sites, as the site's offer asks (`outposts/leaf.ts`): the card says it once it comes. */
+function askDrive(plan: Plan, place: MapPlace): void {
+  const o = out();
+  if (place.is !== "site" || o === null || !atHome(o) || heardDrives.has(place.site.n)) return;
+  if (thingsOf(plan, place.site.town) !== null) void outpostsOn().choices(place.site.town);
+}
+
 /** Where going to a place sends you, in the page's pixels: your home's gate as Home has it, else the place's door. */
 const sentTo = (o: Pick<Out, "homeAt">, place: MapPlace, door: { x: number; y: number }) =>
   yours(place) ? o.homeAt() : fromCountry(door.x, door.y);
@@ -150,20 +167,23 @@ function goThere(o: Going | null, place: MapPlace): Action | null {
   if (o === null || door === null) return null;
   const at = toCountry(o.abroad.place.x, o.abroad.place.y);
   const town = place.is === "town" ? place.town : place.site.town;
-  const tiles = roadTilesTo(o.region, at, door, town);
+  const parts = roadWayTo(o.region, at, door, town);
+  const tiles = tilesOf(parts);
   const way = o.wayTo(sentTo(o, place, door));
   // Off, it says what it would be once it can: driven while the trap comes for you, else as near or far.
   const near = Math.hypot(door.x - at.x, door.y - at.y) / 16 <= HOME_WALK;
   const walks = way === "walk" || (near && way !== "drive" && way !== "coming" && way !== "up");
   const how = walks ? "Walk there" : "Drive there";
+  const far = wayOf(o, place, parts, walks);
   if (way !== "walk" && way !== "drive") {
-    const label = way === "inside" ? `${how} from your gate` : `${how}: ${wayWords(tiles)}`;
-    return { label, look: "wood sm", off: true, about: OFF[way], on: () => undefined };
+    const label = way === "inside" ? `${how} from your gate` : `${how}: ${wayWords(far)}`;
+    return { label, look: "wood sm wraps", off: true, about: OFF[way], on: () => undefined };
   }
   return {
     // The one number the card exists to give, in the button's own words.
-    label: `${how}: ${wayWords(tiles)}`,
-    look: "wood sm",
+    label: `${how}: ${wayWords(far)}`,
+    // Its words can be long on a phone: onto a second line where they do not fit (`index.html`).
+    look: "wood sm wraps",
     on: () => {
       const go = out();
       if (go === null || go.home(yours(place) ? undefined : sentTo(go, place, door), tiles) === null) return;
@@ -182,6 +202,15 @@ const yours = (place: MapPlace): boolean => place.is === "site" && place.look ==
 /** Whether a site is one of your outposts. */
 const yourOutpost = (p: Parcel): boolean => yardsOf(S.home).some((y) => y.site === p.n);
 
+/** An outpost of yours as Your places names it (`outpostName`: by its town, in the order taken); none for a site not yours. */
+function outpostNamed(plan: Plan, p: Parcel): string | null {
+  if (!yourOutpost(p)) return null;
+  const inTown = yardsOf(S.home).flatMap((y) =>
+    y.site !== null && plan.siteKnown(y.site)?.town === p.town ? [y.site] : [],
+  );
+  return outpostName(Math.max(0, inTown.indexOf(p.n)), townName(plan, p.town));
+}
+
 /** Whether a free site is for you to take: a home site of the capital's (a move or a first home), or an outpost site while you may take another. */
 function forYou(plan: Plan, p: Parcel): boolean {
   if (thingsOf(plan, p.town) === null) return true;
@@ -198,10 +227,15 @@ function siteTag(plan: Plan, place: Extract<MapPlace, { is: "site" }>): string {
   return forYou(plan, p) ? "Free" : "Free, but not for you yet";
 }
 
-/** What a site is, in a line: a home site of its town, or an outpost site and what an outpost there brings. */
+/**
+ * What a site is, in a line: a home site of its town; an outpost of yours and what it brings; or an
+ * outpost site, what an outpost there brings, and, where you may take none now, why (a free site's
+ * word alone).
+ */
 function siteGlance(plan: Plan, p: Parcel): string {
   const town = townName(plan, p.town);
   if (thingsOf(plan, p.town) === null) return `A home site of ${town}.`;
+  if (yourOutpost(p)) return bringsWords(plan, p.town, "It");
   const no = outpostRefusal(S.home, Number.POSITIVE_INFINITY);
   const yet = forYou(plan, p) || no === null ? "" : ` ${no.why}.`;
   return `An outpost site in ${town}. ${bringsWords(plan, p.town)}${yet}`;
@@ -247,7 +281,7 @@ export function placeCard(plan: Plan, place: MapPlace, o: Going | null): Descrip
   const offer = offerOf(plan, place);
   const name = place.name ?? (yours(place) ? "Your home" : `A site in ${townName(plan, place.site.town)}`);
   return {
-    name: yours(place) && place.name !== null ? `Your home: ${place.name}` : name,
+    name: yours(place) && place.name !== null ? `Your home: ${place.name}` : (outpostNamed(plan, place.site) ?? name),
     tag: siteTag(plan, place),
     glance: siteGlance(plan, place.site),
     actions: [...(go === null ? [] : [go]), ...(offer === null ? [] : [offer])],
@@ -319,6 +353,7 @@ export function showPlace(
     state: stateOf(place, out()),
   });
   remark(out());
+  askDrive(region.layout, place);
   // Beside the place on the side with most room, clear of the interface; on a phone a sheet at the foot (`Keep`).
   return pick(refOf(place), box.x, box.y, box.w, box.h, keep);
 }

@@ -13,6 +13,7 @@ import { coinsText, whole } from "@sequoia-leaf/kit/say.ts";
 import type { Plan } from "@sequoia-leaf/land";
 
 import { offerCard } from "../home/here.ts";
+import { fromHomeWords } from "../places.ts";
 import type { OutpostChoices } from "./leaf.ts";
 
 /** What is said where Leaf could not be asked. */
@@ -97,10 +98,21 @@ function leafSays(s: OutpostShown): { free: boolean; price: number | null; why: 
   return { free, price: c.price, why: whyNot(s, c.refused), may: free && c.refused === null && s.taking === null };
 }
 
-/** The card's words: whether it is free, what its land is rich in and its price; under them Leaf's word why not, and the buttons. */
+/** How long the drive to the site is from your home, as Leaf measured it (`fromHomeWords`): "About 10 minutes' drive from your home."; none where Leaf gave none. */
+export function driveLine(s: Pick<OutpostShown, "choices" | "site">): string | null {
+  const c = s.choices?.is === "chosen" ? s.choices : null;
+  const drive = c?.sites.find((x) => x.site === s.site)?.drive ?? null;
+  return drive === null ? null : fromHomeWords(drive);
+}
+
+/** The card's words: under the town's name how long the drive from your home is; whether it is free, what its land is rich in and its price; under them Leaf's word why not, and the buttons. */
 export function outpostBody(s: OutpostShown, acts: OutpostActs): { body: HTMLElement[]; foot: HTMLElement[] } {
   const { free, price, why, may } = leafSays(s);
-  const body: HTMLElement[] = [el("p", free ? "k-leafy" : "k-dim", { text: markOf(s) })];
+  const drive = driveLine(s);
+  const body: HTMLElement[] = [
+    ...(drive === null ? [] : [el("p", "k-dim", { text: drive })]),
+    el("p", free ? "k-leafy" : "k-dim", { text: markOf(s) }),
+  ];
   for (const line of s.lines) body.push(el("p", "", { text: line }));
   if (price !== null) body.push(el("p", "", {}, el("span", "k-dim", { text: "Price: " }), coinsText(price)));
   const foot: HTMLElement[] = why === null ? [] : [el("p", "k-coral choose-said", { text: why })];

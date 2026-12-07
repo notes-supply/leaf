@@ -133,9 +133,15 @@ function measure(): void {
   // alone, whichever stands fixed down the side. What stands beside it keeps clear of it.
   const column = [$("side"), $("books")].find((e) => getComputedStyle(e).position === "fixed") ?? $("books");
   root.setProperty("--sidew", `${Math.round(window.innerWidth - column.getBoundingClientRect().left)}px`);
-  // Where the way out and the gear end: a sheet at the foot that runs under them, the books stepped back, stops there.
-  const corner = [...$("corner").children].map((e) => e.getBoundingClientRect().bottom);
-  root.setProperty("--cornerb", `${Math.round(Math.max(0, ...corner))}px`);
+  // Where what stands down the sides ends (the way out and the gear; the rung bar): a sheet at the foot,
+  // the books stepped back, runs under them and stops there.
+  const sides = [...$("corner").children, ...document.querySelectorAll("nav.rungs:not([hidden])")];
+  root.setProperty("--sideb", `${Math.round(Math.max(0, ...sides.map((e) => e.getBoundingClientRect().bottom)))}px`);
+  // The key to the outlines over the country's bar at the Town rung: a sheet at the foot stands over it (`index.html`).
+  root.setProperty(
+    "--keyh",
+    `${Math.round(document.querySelector(".outline-key")?.getBoundingClientRect().height ?? 0)}px`,
+  );
   const dock = $("dock").getBoundingClientRect();
   root.setProperty("--dockh", `${Math.round(dock.height)}px`);
   // The line over the dock is as wide as it: unrounded, so that their edges meet.

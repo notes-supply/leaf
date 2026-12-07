@@ -28,12 +28,15 @@ const outModule = await import("./figure/out.ts");
 const page = { out: null as InstanceType<typeof outModule.Out> | null };
 void mock.module("./figure/out.ts", () => ({ ...outModule, out: () => page.out }));
 const { Out } = outModule;
-// The road estimate as the card reads it (`places.ts`), the test's to make overshoot: by `over` tiles.
+// The road estimate as the card reads it (`places.ts`, `roadWayTo`), the test's to make overshoot: by `over` tiles of road.
 const placesModule = await import("./places.ts");
-const estimate = { over: 0, real: placesModule.roadTilesTo };
+const estimate = { over: 0, real: placesModule.roadWayTo };
 void mock.module("./places.ts", () => ({
   ...placesModule,
-  roadTilesTo: (...a: Parameters<typeof estimate.real>) => estimate.real(...a) + estimate.over,
+  roadWayTo: (...a: Parameters<typeof estimate.real>) => {
+    const way = estimate.real(...a);
+    return { lanes: way.lanes, roads: way.roads + estimate.over };
+  },
 }));
 const { trapWords } = await import("./ui/abroad.ts");
 const { followPlace, keepClearOf, placeCard, placeShown, placeTick, placeWork, showPlace, stepPlace } =
@@ -282,8 +285,9 @@ describe("a place's card on the map", () => {
       },
     );
     const [built, drawn] = [placeWork.built - was.built, placeWork.drawn - was.drawn];
-    // Built on the four ticks alone, nothing it says changed between; drawn again where the distance had.
-    expect([built, drawn > 0 && drawn <= built]).toEqual([4, true]);
+    // Built on the four ticks alone, nothing it says changed between; drawn again only where its words changed:
+    // the drive told in minutes (`wayWords`), none in this second.
+    expect([built, drawn]).toEqual([4, 0]);
   });
 
   test("follows its place as the map moves, placed again only where it moved", () => {

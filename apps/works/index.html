@@ -399,6 +399,19 @@
       .rungs > [hidden] {
         display: none;
       }
+      /*
+       * A card's button whose words are long (how far a way is and how long it takes: `places.ts`,
+       * Your places and a place's card): onto a second line where they do not fit, never cut.
+       */
+      .k-btn.wraps {
+        flex-wrap: wrap;
+        row-gap: 0;
+        white-space: normal;
+        text-align: center;
+        /* Two lines a letter's height apart (one line keeps the button's own, `kit.css`). */
+        line-height: var(--t-m);
+        padding-block: var(--u);
+      }
       /* The key to the outlines at the Town rung (`ui/outline-key.ts`): the bottom right corner, which the rung bar does not use. */
       .outline-key {
         position: fixed;
@@ -2016,7 +2029,7 @@
         /*
          * Out of the gate and beyond the yard's rungs the books step back: the column is the way out and
          * the gear under the top bar, and a sheet at the foot runs edge to edge, its words inside the
-         * safe area, never up over them (`--cornerb`, where they end: `main.ts`).
+         * safe area, never up over them nor over the rung bar (`--sideb`, where they end: `main.ts`).
          */
         :is(body.abroad, body.far) > .k-tip.k-info.sheet:not(.top) {
           width: 100%;
@@ -2024,7 +2037,21 @@
             max(calc(var(--u) * 5), env(safe-area-inset-right, 0px));
           max-height: min(
             72vh,
-            calc(100dvh - var(--floor) - max(var(--sheet-top, 0px), var(--cornerb, 0px)) - var(--u) * 2)
+            calc(100dvh - var(--floor) - max(var(--sheet-top, 0px), var(--sideb, 0px)) - var(--u) * 2)
+          );
+        }
+        /*
+         * At the Town rung the key stands over the country's bar, bottom right, three units up
+         * (`ui/outline-key.ts`; its height, `--keyh`, `main.ts`): a sheet at the foot stands over it.
+         */
+        body.town-rung:is(.abroad, .far) > .k-tip.k-info.sheet:not(.top) {
+          --over-key: calc(var(--bottom) + var(--abroadh, 0px) + var(--u) * 5 + var(--keyh, 0px));
+          bottom: max(var(--floor), var(--over-key));
+          max-height: min(
+            72vh,
+            calc(
+              100dvh - max(var(--floor), var(--over-key)) - max(var(--sheet-top, 0px), var(--sideb, 0px)) - var(--u) * 2
+            )
           );
         }
         #hand:has(> .say:empty) {
