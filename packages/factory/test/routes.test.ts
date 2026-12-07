@@ -10,54 +10,12 @@ import { describe, expect, it } from "bun:test";
 import { CASE_LAND } from "../review/cases.ts";
 import { sitedLand } from "../review/sited.ts";
 import * as F from "../src/index.ts";
+import { LAND, player, route, run, SITE } from "./routed.ts";
 import { give, must } from "./yards.ts";
 
-const SITE = 52_001;
-
-/** An outpost's land: one plot of 48 by 36, the depot's place in the middle, resin to its west. */
-function land(): F.Land {
-  const [w, h] = [48, 36];
-  const deposit = new Uint8Array(w * h).fill(F.NONE);
-  for (let y = 16; y < 21; y++) for (let x = 18; x < 20; x++) deposit[y * w + x] = F.item("resin");
-  const plots = [{ id: "yard", name: "The Yard", why: "", price: 0, ring: 0, step: 0 }];
-  const parts = {
-    w,
-    h,
-    deposit,
-    water: new Uint8Array(w * h),
-    trunk: new Uint8Array(w * h),
-    plot: new Uint8Array(w * h),
-    plots,
-    depot: [24, 18] as const,
-  };
-  const text = F.landText(parts);
-  const made = F.landFromRecord(text, new Bun.CryptoHasher("sha256").update(text).digest("hex"));
-  if (!made) throw new Error("no land");
-  return made;
-}
-const LAND = land();
 /** A review land of 200 by 120 with the homestead's stamp at column `x`. */
 const stampedAt = (x: number): F.Land => sitedLand({ w: 200, h: 120, ring: 1, at: [x, 30], seed: 9 }).land;
 
-/**
- * A player past tier 4's commission with an outpost: a resin gatherer handing into a loading dock
- * there, and at home a cart dock handing onto a belt into a crate, the two joined by a route of
- * `length` road tiles. Says the player and the docks' tiles.
- */
-function player(length = 160, intoDepot = false) {
-  const y = F.create({ seed: 3, tier: 5 });
-  const o = F.addOutpost(y, LAND, SITE);
-  must(y, { do: "build", kind: "gatherer", x: 19, y: 18, dir: 0, site: SITE });
-  must(y, { do: "build", kind: "loading", x: 20, y: 18, dir: 0, site: SITE });
-  const [dx, dz] = y.land.depot;
-  // The cart dock hands into a crate, or straight into the depot's west side, which takes all.
-  const [hx, hz] = intoDepot ? [dx - 2, dz] : [dx - 4, dz + 4];
-  must(y, { do: "build", kind: "cartdock", x: hx, y: hz, dir: 0 });
-  if (!intoDepot) must(y, { do: "build", kind: "crate", x: hx + 1, y: hz, dir: 0 });
-  const ends = { from: SITE, load: F.at(o, 20, 18), to: null, drop: F.at(y, hx, hz) };
-  expect(F.joinDocks(y, ends, length)).toBeNull();
-  return { y, o, crate: F.at(y, hx + 1, hz), ends };
-}
 /** Tiles of a yard's owned plots with nothing on or under them, four apart. */
 const free = (y: F.Yard): number[] =>
   Array.from(y.kind.keys()).filter(
@@ -69,14 +27,6 @@ const free = (y: F.Yard): number[] =>
       y.land.water[i] === 0 &&
       y.plots.some((p) => p === y.land.plot[i]),
   );
-const route = (y: F.Yard): F.Route => {
-  const r = y.routes[0];
-  if (!r) throw new Error("no route");
-  return r;
-};
-const run = (y: F.Yard, ticks: number): void => {
-  for (let k = 0; k < ticks; k++) F.step(y);
-};
 
 /** Whether each dock is open to a player: 1 or 0 (-1 for no state). */
 const docks = (z: F.Yard | null | undefined): number[] => [F.LOADING, F.CARTDOCK].map((k) => z?.open.kinds[k] ?? -1);
@@ -167,9 +117,10 @@ describe("a route", () => {
     const { y } = player(240);
     const r = route(y);
     const way = F.oneWay(r.length);
-    expect(F.cartAt(r, 0, r.since)).toEqual({ along: 0, back: false });
-    expect(F.cartAt(r, 0, r.since + way)).toEqual({ along: 1, back: true });
-    expect(F.cartAt(r, 1, r.since)).toEqual({ along: 1, back: true });
+    // Leaving; standing at the cart dock as its load comes off (`cart-stands.test.ts`); the second cart half a round behind, just setting off back.
+    expect(F.cartAt(r, 0, r.since)).toEqual({ along: 0, back: false, stand: null, behind: 0 });
+    expect(F.cartAt(r, 0, r.since + way)).toEqual({ along: 1, back: false, stand: 0, behind: 0 });
+    expect(F.cartAt(r, 1, r.since)).toEqual({ along: 1, back: true, stand: null, behind: 0 });
     const lands = new Map([[LAND.id ?? "", LAND]]);
     const sliced = F.decode(F.encode(y), lands);
     if (!sliced) throw new Error("does not read");
@@ -301,8 +252,9 @@ describe("a route", () => {
     if (!bought.ok) throw new Error(bought.why);
     expect([route(y).carts, bought.coins.at(-1)?.amount]).toEqual([3, -(F.cartPrice(2) ?? 0)]);
     expect((F.cartPrice(3) ?? 0) > (F.cartPrice(2) ?? 0)).toBe(true);
-    route(y).carts = F.CARTS_MOST;
-    expect(F.cartRefusal(y, name, 1e9)).toBe(`A route has at most ${F.CARTS_MOST} carts`);
+    // 160 tiles: six carts leave a stand apart, and a seventh would only wait in line.
+    route(y).carts = F.cartsMost(160);
+    expect(F.cartRefusal(y, name, 1e9)).toBe("A route of 160 tiles has at most 6 carts: one more would wait in line");
   });
 
   it("buys a cart only at the price the player was shown: one that has moved since is refused, saying what it is now", () => {
@@ -480,11 +432,5 @@ describe("where a loading dock may send", () => {
       site: SITE,
     });
     expect(F.sendsFrom(y, SITE, another).why).toBe("You may have 4 routes for each outpost you hold");
-  });
-
-  it("says a cart's time there and back on a road: its ticks each way at the carts' pace, in seconds", () => {
-    // 160 tiles at 16 a second: 10 seconds each way.
-    expect(F.roundTrip(160)).toBe(20);
-    expect(F.roundTrip(1)).toBe(0.2);
   });
 });

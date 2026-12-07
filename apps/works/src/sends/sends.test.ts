@@ -144,13 +144,13 @@ describe("a dock's card in the rules' numbers", () => {
       .join(" | ");
     expect(words).toContain("Sends to home: 160 tiles of road.");
     expect(words).toContain(
-      "2 carts. A cart carries 200 things and takes 20 s there and back, so one leaves every 10 s.",
+      "2 carts. A cart carries 200 things and takes 30 s there and back, standing 5 s at each end, so one leaves every 15 s.",
     );
     expect(words).toContain("On the road: 0 things. At the cart dock there, waiting to go on: 0.");
     const [another] = routeActions(load.x, load.y, true, hands);
     expect([another?.label, another?.about]).toEqual([
       "Buy a cart",
-      "With another cart, one leaves every 6.7 s instead of every 10 s.",
+      "With another cart, one leaves every 10 s instead of every 15 s.",
     ]);
     // Short of Coins: said why, and nothing bought.
     another?.on(document.createElement("button"));
@@ -186,8 +186,29 @@ describe("a dock's card in the rules' numbers", () => {
       .map((b) => (typeof b.body === "string" ? b.body : ""))
       .join(" | ");
     expect(words).toContain(
-      "3 carts. A cart carries 200 things and takes 20 s there and back, so one leaves every 6.7 s.",
+      "3 carts. A cart carries 200 things and takes 30 s there and back, standing 5 s at each end, so one leaves every 10 s.",
     );
+  });
+
+  test("at the most carts a route of its length may have: one leaves every 5 s, no Buy a cart, and the rules' words why", () => {
+    const { y, load } = joined();
+    y.till = 1e6 * F.MILLI;
+    const r = y.routes[0];
+    if (r === undefined) throw new Error("no route");
+    // 160 tiles: with five carts a sixth still helps; with six, one leaves a stand apart.
+    r.carts = 5;
+    expect(routeActions(load.x, load.y, true, handsOn())[0]?.about).toBe(
+      "With another cart, one leaves every 5 s instead of every 6 s.",
+    );
+    r.carts = F.cartsMost(r.length);
+    const words = routeBlocks(load.x, load.y, true, handsOn())
+      .map((b) => (typeof b.body === "string" ? b.body : ""))
+      .join(" | ");
+    expect(words).toContain(
+      "6 carts. A cart carries 200 things and takes 30 s there and back, standing 5 s at each end, so one leaves every 5 s.",
+    );
+    expect(words).toContain("A route of 160 tiles has at most 6 carts: one more would wait in line.");
+    expect(routeActions(load.x, load.y, true, handsOn())).toEqual([]);
   });
 
   test("what a dock's card shows of its route changes when a cart is bought, and not with every Coin the till gains", () => {

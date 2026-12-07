@@ -472,10 +472,11 @@ function fullV23(): F.Yard {
   if (joined !== null) throw new Error(`the version 22 case's route is not joined: ${joined}`);
   const route = y.routes[0];
   // Its carts begin three minutes after the join (`CARTS_WAIT`): the first leaves with nothing, and the
-  // things put in after go with the next, on the road 80 ticks on.
+  // things put in after go with the next, half a round behind it (`routeRound`), on the road 5 ticks on.
   for (let k = 0; k <= F.CARTS_WAIT; k++) F.step(y);
   for (const n of [F.item("plank"), F.item("ore"), F.item("plank")]) if (route) F.push(route, F.WAITING, n);
-  for (let k = 0; k < 80; k++) F.step(y);
+  const behind = route ? Math.floor(F.routeRound(route.length, route.carts) / 2) : 0;
+  for (let k = 0; k < behind + 4; k++) F.step(y);
   return y;
 }
 
