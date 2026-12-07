@@ -201,11 +201,14 @@ export interface CartPlace {
   readonly behind: number;
 }
 
-/** Where cart `c` of a route is at a tick (`CartPlace`). */
+/**
+ * Where cart `c` of a route is at a tick (`CartPlace`). Before its carts begin (`since`, `CARTS_WAIT`
+ * after the join) none moves (`moveCarts`): each is where it is as they begin.
+ */
 export function cartAt(r: Pick<Route, "length" | "since" | "carts">, c: number, tick: number): CartPlace {
   const way = oneWay(r.length);
   const round = routeRound(r.length, r.carts);
-  const phase = phaseOf(r, c, tick);
+  const phase = phaseOf(r, c, Math.max(tick, r.since));
   if (phase < way) return { along: phase / way, back: false, stand: null, behind: 0 };
   if (phase < way + CART_STANDS) return { along: 1, back: false, stand: (phase - way) / CART_STANDS, behind: 0 };
   if (phase < 2 * way + CART_STANDS)

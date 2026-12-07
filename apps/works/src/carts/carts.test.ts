@@ -9,7 +9,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { legsOf, pointAlong, routeLegs, routeWay } from "@sequoia-leaf/country";
-import { CART_PACE, cartAtTime } from "@sequoia-leaf/factory";
+import { CART_PACE, cartAtTime, oneWay, TICK_MS } from "@sequoia-leaf/factory";
 import { readParcelId } from "@sequoia-leaf/land";
 
 import { detourCountry, routeCountry } from "../../test/route-country.ts";
@@ -112,7 +112,7 @@ describe("carts on the roads", () => {
     expect(new Set(carts.shown.map((k) => k.loaded))).toEqual(new Set([true, false]));
   });
 
-  test("before its carts begin (a route joined a moment ago), each stands where it will be as they begin, its wheels still; from then they go", () => {
+  test("before its carts begin (a route joined a moment ago) each stands where the rules put it as they begin, and at an end while it stands, its wheels still; from then they go", () => {
     const since = 1_000_000;
     const r = route(2, since);
     const at = (t: number): readonly Cart[] => {
@@ -128,6 +128,10 @@ describe("carts on the roads", () => {
     // From the start they go.
     const later = at(since + 30_000);
     expect(sum(later[0])).not.toEqual(sum(start[0]));
+    // Standing at the far end (the rules' stand, 5 s), it stays put, its wheels still.
+    const way = oneWay(r.length) * TICK_MS;
+    const stood = [0, 1_000, 4_000].map((ms) => JSON.stringify(sum(at(since + way + ms)[0])));
+    expect(new Set(stood).size).toBe(1);
   });
 
   test("at a rung that draws no cart (the Country rung) none is placed, and they are placed again where one is", () => {

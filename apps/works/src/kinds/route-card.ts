@@ -15,7 +15,7 @@
  * What a card reads of the yard comes through its hands (`RouteHands`; `sends/docks.ts` reads it for
  * the page), as everything a card does, so a kind's module reaches no yard.
  */
-import { CART_HOLDS, CART_STANDS, CARTS_WAIT, cartEvery, cartsMostWords, TICK_MS } from "@sequoia-leaf/factory";
+import { CART_HOLDS, CART_STANDS, cartEvery, CARTS_WAIT, cartsMostWords, TICK_MS } from "@sequoia-leaf/factory";
 import { amount } from "@sequoia-leaf/kit/dom.ts";
 import type { Action, Block } from "@sequoia-leaf/kit/face.ts";
 import { timeText, whole } from "@sequoia-leaf/kit/say.ts";
