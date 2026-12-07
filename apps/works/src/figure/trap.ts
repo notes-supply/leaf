@@ -14,20 +14,23 @@
  *   is solid.
  * - **It faces eight ways** (`Face`), the way it heads, kept through a little wandering.
  *
- * Going somewhere by itself (`driveAlong`), it follows a way planned for a trap (`trap-way.ts`); one
+ * Going somewhere by itself (`drive`), it follows a way planned for a trap (`trap-way.ts`); one
  * that gets it no nearer its end for two seconds is planned again from where it is, with what stopped
- * it counted solid, three times at most; then it stops and says so.
+ * it counted solid, three times at most; then it stops and says so. Every way is looked for off the
+ * frame (`asking.ts`), over `land` whose solid has come: meanwhile it draws up (`finding`), and the
+ * way being looked for from near the end of one that led part of the way is driven on to the end.
  */
 import { blocked, type Place, type Solid, SQUARE, unsound } from "@sequoia-leaf/factory";
 
 import { ROLL, TURNS_A_SECOND } from "../art/trap.ts";
+import { ALL_LAND, drain, type LandAsk, type Search, Wanted } from "./asking.ts";
 import type { Course } from "./course.ts";
 import { DRIVE } from "./feel.ts";
 import type { Lines } from "./lines.ts";
 import { type Asking, type Ground, Reins } from "./reins.ts";
 import { Steering, STEP, Ticks } from "./ticks.ts";
 import { type Face, faceOf } from "./trap-face.ts";
-import { type Planned, planTrapWay, Stuck } from "./trap-way.ts";
+import { type Planned, Stuck, trapWayTo } from "./trap-way.ts";
 
 export { type Face, faceOf } from "./trap-face.ts";
 
@@ -67,6 +70,12 @@ interface Route {
   again: number;
 }
 
+/** A way found for it to drive by itself: the way planned, and the stops it was planned along. */
+export interface Found {
+  readonly plan: Planned;
+  readonly stops: readonly Place[];
+}
+
 /** What is asked of it in a step: the way to head, and how far it has left to go (none for the keys). */
 interface Asked {
   readonly angle: number;
@@ -101,6 +110,10 @@ export class Trap {
   holdsRoad: () => boolean = () => false;
   readonly #reins: Reins;
   #route: Route | null = null;
+  /** The way waited on (`asking.ts`): a drive's, or one planned on or again; its answer is what is done with it. */
+  readonly #wanted = new Wanted<() => void>();
+  /** The land its ways are looked for over: the country's, whose solid it waits for. */
+  land: LandAsk = ALL_LAND;
   /** Its pace as its ground and its driver set it, and how fast that is changing; what it goes may be less, against something. */
   #pace = 0;
   #gather = 0;
@@ -144,7 +157,17 @@ export class Trap {
     return this.#route?.whole ?? false;
   }
   get bound(): Place | null {
-    return this.#route?.course.end ?? null;
+    return this.#route?.course.end ?? this.#wanted.to;
+  }
+
+  /** Where it was last sent (the end of the stops it is driven along, or being looked for), whatever part of the way is found so far; null for nowhere. */
+  get goingTo(): Place | null {
+    return this.#route?.to ?? this.#wanted.to;
+  }
+
+  /** Whether it is setting off: a way being looked for (`drive`), none driven yet. */
+  get settingOff(): boolean {
+    return this.#wanted.pending && this.#route === null;
   }
 
   /**
@@ -154,7 +177,10 @@ export class Trap {
    */
   steer(dx: number, dy: number, ago = 0, presses = this.#presses): void {
     this.#asked.push({ dx, dy, ago, presses });
-    if (dx !== 0 || dy !== 0) this.#route = null;
+    if (dx !== 0 || dy !== 0) {
+      this.#route = null;
+      this.#wanted.drop();
+    }
   }
 
   get steered(): boolean {
@@ -167,31 +193,61 @@ export class Trap {
     this.#keys.clear();
     this.#asked = [];
     this.#route = null;
+    this.#wanted.drop();
   }
 
   /**
-   * It is driven by itself along stops, by a way planned for a trap (`trap-way.ts`), at most `most`
-   * squares a search. Gives back the way planned, null for none.
+   * It is driven by itself along stops, by a way planned for a trap (`trap-way.ts`) at once, at most
+   * `most` squares a search, over land all there as it is read (a test's). Gives back the way planned,
+   * null for none.
    */
   driveAlong(solid: Solid, stops: readonly Place[], most: number): Planned | null {
-    const plan = planTrapWay(solid, this, stops, most);
-    this.#route =
-      plan === null
-        ? null
-        : {
-            course: plan.course,
-            solid,
-            stopped: [],
-            most,
-            last: false,
-            stops,
-            to: stops.at(-1) ?? this,
-            whole: plan.whole === "whole",
-            nearest: Infinity,
-            lost: 0,
-            again: 0,
-          };
+    const plan = drain(trapWayTo(solid, this.land, this, stops, most));
+    this.#route = plan === null ? null : this.#routeOf(solid, stops, plan, most);
     return plan;
+  }
+
+  /**
+   * It is driven by itself along a way being looked for off the frame (`find`, `asking.ts`: the way and
+   * the stops it was planned along, or null for none), at most `most` squares a search: it draws up
+   * meanwhile, its ring at `to`. `none` hears that none was found.
+   */
+  drive(solid: Solid, find: Search<Found | null>, most: number, to: Place, none: () => void = () => {}): void {
+    this.#route = null;
+    this.#lookFor(
+      find,
+      (f) => {
+        if (f === null) none();
+        else this.#route = this.#routeOf(solid, f.stops, f.plan, most);
+      },
+      to,
+    );
+  }
+
+  /** A way to drive by itself, as planned along stops. */
+  #routeOf(solid: Solid, stops: readonly Place[], plan: Planned, most: number): Route {
+    return {
+      course: plan.course,
+      solid,
+      stopped: [],
+      most,
+      last: false,
+      stops,
+      to: stops.at(-1) ?? this,
+      whole: plan.whole === "whole",
+      nearest: Infinity,
+      lost: 0,
+      again: 0,
+    };
+  }
+
+  /** A way looked for over frames (any before it superseded), and what is done with what it finds, while it is the one wanted. */
+  #lookFor<T>(search: Search<T>, then: (found: T) => void, to: Place | null): void {
+    const answered = (function* (): Search<() => void> {
+      const found = yield* search;
+      return () => then(found);
+    })();
+    this.#wanted.ask(answered, (apply) => apply(), to);
   }
 
   /** It is put somewhere, standing, heading as it was. */
@@ -201,6 +257,7 @@ export class Trap {
     this.#told = { x, y };
     [this.speed, this.#pace, this.#gather] = [0, 0, 0];
     this.#route = null;
+    this.#wanted.drop();
     this.#turning = false;
     this.#reins.drop();
   }
@@ -213,6 +270,7 @@ export class Trap {
       this.#presses = a.presses;
     }
     this.#asked = [];
+    this.#wanted.step();
     const drawn = { x: this.drawX, y: this.drawY };
     const k = this.#ticks.run(dt, (from) => {
       this.#was = { x: this.x, y: this.y };
@@ -249,7 +307,8 @@ export class Trap {
     if (r === null) return null;
     const left = r.course.left(this);
     if (left < 0.05) {
-      if (this.#pace < CREEP) this.#atEnd();
+      // A course whose way on is being found is not at its end: it stands there, saying nothing, and goes on.
+      if (this.#pace < CREEP && !this.#wanted.pending) this.#atEnd();
       return null;
     }
     const ahead = Math.max(24, this.#pace * 0.3);
@@ -314,7 +373,8 @@ export class Trap {
     const go = Math.min(d, Math.max(this.#pace, CREEP) * STEP);
     if (d > 1e-6 && !this.#to(solid, this.x + ((end.x - this.x) / d) * go, this.y + ((end.y - this.y) / d) * go))
       return false;
-    if (Math.hypot(end.x - this.x, end.y - this.y) < 1e-6) this.#atEnd();
+    // On its end: there, unless its way on is being found (it waits there for it).
+    if (Math.hypot(end.x - this.x, end.y - this.y) < 1e-6 && !this.#wanted.pending) this.#atEnd();
     return true;
   }
 
@@ -384,19 +444,24 @@ export class Trap {
 
   /** Near the end of a way that led only part of the way: planned on from here; where that goes no nearer, this way's end is as near as it gets. */
   #planOn(r: Route): void {
-    const plan = planTrapWay(r.solid, this, this.#ahead(r), r.most);
     const toEnd = (p: Place): number => Math.hypot(p.x - r.to.x, p.y - r.to.y);
-    if (plan === null || toEnd(plan.course.end) > toEnd(r.course.end) - SQUARE) {
-      r.last = true;
-      return;
-    }
-    this.#route = { ...r, course: plan.course, whole: plan.whole === "whole", nearest: Infinity, lost: 0 };
+    // Looked for off the frame while it drives on to this way's end.
+    this.#lookFor(
+      trapWayTo(r.solid, this.land, { x: this.x, y: this.y }, this.#ahead(r), r.most),
+      (plan) => {
+        if (this.#route !== r) return;
+        if (plan === null || toEnd(plan.course.end) > toEnd(r.course.end) - SQUARE) r.last = true;
+        else this.#route = { ...r, course: plan.course, whole: plan.whole === "whole", nearest: Infinity, lost: 0 };
+      },
+      null,
+    );
   }
 
   /** Along its way: getting no nearer its end for two seconds, it plans again from here with what stopped it counted solid; after three times, it stops and says so. */
   #progress(solid: Solid): void {
     const r = this.#route;
-    if (r === null) return;
+    // A way being looked for (planned on, or again) comes before anything more is judged.
+    if (r === null || this.#wanted.pending) return;
     const left = r.course.left(this);
     // A way that leads only part of the way is planned on from near its end, never stopped at in silence.
     if (!r.whole && !r.last && left < PLAN_ON) {
@@ -414,21 +479,27 @@ export class Trap {
     // Planned again on what it is driven over, and every place it has been stopped on this way.
     const stopped = [...r.stopped, { x: this.x + Math.cos(this.head) * 10, y: this.y + Math.sin(this.head) * 10 }];
     const blocking = stopped.reduce<Solid>((under, at) => new Stuck(under, at), solid);
-    const plan = planTrapWay(blocking, this, this.#ahead(r), STUCK_SEARCH);
-    this.#route =
-      plan === null
-        ? null
-        : {
-            ...r,
-            course: plan.course,
-            solid: blocking,
-            stopped,
-            whole: plan.whole === "whole",
-            nearest: Infinity,
-            lost: 0,
-            again: r.again + 1,
-          };
-    if (plan === null) this.#said(STUCK);
+    this.#lookFor(
+      trapWayTo(blocking, this.land, { x: this.x, y: this.y }, this.#ahead(r), STUCK_SEARCH),
+      (plan) => {
+        if (this.#route !== r) return;
+        this.#route =
+          plan === null
+            ? null
+            : {
+                ...r,
+                course: plan.course,
+                solid: blocking,
+                stopped,
+                whole: plan.whole === "whole",
+                nearest: Infinity,
+                lost: 0,
+                again: r.again + 1,
+              };
+        if (plan === null) this.#said(STUCK);
+      },
+      null,
+    );
   }
 }
 

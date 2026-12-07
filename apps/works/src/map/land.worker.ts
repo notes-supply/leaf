@@ -7,15 +7,18 @@
  * browser makes no picture in a worker.
  *
  * Asked: `["open", waters, base]`, `["part", name, bytes]`, `["cells", id, x0, y0, k, codes]`,
- * `["sketch", id, x0, y0, g, codes]`, `codes` the sites' codes the block reads (`sites.ts`) or null.
+ * `["sketch", id, x0, y0, g, codes]`, `codes` the sites' codes the block reads (`sites.ts`) or null;
+ * and `["feet", id, bx, by]`, a block of the walking solid's feet (`figure/feet.ts`).
  * Answers: `["made", id, picture | null, px, pixels | null, ms]`, `ms` the
- * time the picture took to make, for a review page.
+ * time the picture took to make, for a review page; `["feet", id, is, boxes, on, ms]`, the block packed
+ * (each null where it could not be made).
  */
 import { COUNTRY_SEED, STARTER } from "@sequoia-leaf/country";
 import { workerSide } from "@sequoia-leaf/kit/worker.ts";
 import { keptOf, openRegion, readBase, readWaters, type Region } from "@sequoia-leaf/land";
 
 import { partIn } from "../country.ts";
+import { blockOf, packFeet } from "../figure/feet.ts";
 import { type BlockLand, blockPixels, blockTiles } from "./blockpaint.ts";
 import { KeptLand } from "./kept.ts";
 import { LineIndex, linesOf, onSquare, squareBox } from "./lines.ts";
@@ -37,7 +40,26 @@ const answer = workerSide((said) => {
   else if (what === "part" && typeof a === "string" && b instanceof Uint8Array) takeIn(a, b);
   else if ((what === "cells" || what === "sketch") && [a, b, c, d].every((n) => typeof n === "number"))
     void make(what, Number(a), Number(b), Number(c), Number(d), boxSites(e));
+  else if (what === "feet" && [a, b, c].every((n) => typeof n === "number")) feet(Number(a), Number(b), Number(c));
 });
+
+/** A block of the walking solid's feet, made from the region as the page would, and sent packed. */
+function feet(id: number, bx: number, by: number): void {
+  const { region } = opened;
+  if (region === null) {
+    answer(["feet", id, null]);
+    return;
+  }
+  try {
+    const began = performance.now();
+    const p = packFeet(blockOf(region, bx, by));
+    answer(["feet", id, p.is, p.boxes, p.on, performance.now() - began], [p.is.buffer, p.boxes.buffer, p.on.buffer]);
+  } catch (error) {
+    // Answered with nothing, so the page makes it itself; said, so it is seen.
+    console.error("The land worker could not make a block of feet", error);
+    answer(["feet", id, null]);
+  }
+}
 
 function open(waters: Uint8Array, base: Uint8Array): void {
   const sent = readWaters(waters, COUNTRY_SEED);

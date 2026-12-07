@@ -414,6 +414,8 @@ describe("a yard on its site, walked", () => {
     const y = yard();
     const me = new Out(testCountry(), OPEN, () => y, doorOf(y));
     expect(me.call()).toBe("gate");
+    // Where it waits is found off the frame (`asking.ts`): it comes within a few frames.
+    for (let k = 0; k < 60 && me.abroad.trap === null; k++) me.step(1 / 60);
     const porch = me.solids.outside();
     const t = me.abroad.trap;
     expect(t !== null && Math.hypot(t.x - porch.x, t.y - porch.y)).toBeLessThan(16);
@@ -447,6 +449,8 @@ describe("a yard on its site, walked", () => {
     me.put({ x: theirPorch.x, y: theirPorch.y - 64 });
     expect(me.solids.trap.at(me.place.x, me.place.y)).toBe(INSIDE);
     expect(me.call()).toBe("gate");
+    // Where it waits is found off the frame (`asking.ts`): it comes within a few frames.
+    for (let k = 0; k < 60 && me.abroad.trap === null; k++) me.step(1 / 60);
     const t = me.abroad.trap;
     expect(t !== null && Math.hypot(t.x - theirPorch.x, t.y - theirPorch.y)).toBeLessThan(16);
     const went: Place[] = [];
@@ -467,6 +471,8 @@ describe("a yard on its site, walked", () => {
     const y = yard();
     const me = new Out(testCountry(), OPEN, () => y, doorOf(y));
     expect(me.call()).toBe("gate");
+    // Where it waits is found off the frame (`asking.ts`): it comes within a few frames.
+    for (let k = 0; k < 60 && me.abroad.trap === null; k++) me.step(1 / 60);
     for (let k = 0; k < 60 && me.abroad.phase !== "waiting"; k++) me.step(1 / 60);
     me.halt();
     expect(me.call()).toBe(true);
@@ -476,6 +482,8 @@ describe("a yard on its site, walked", () => {
     const door = doorOf(y);
     me.put(door);
     expect(me.call()).toBe("gate");
+    // Where it waits is found off the frame (`asking.ts`): it comes within a few frames.
+    for (let k = 0; k < 60 && me.abroad.trap === null; k++) me.step(1 / 60);
     me.halt();
     const t = me.abroad.trap;
     if (t === null) throw new Error("no trap");
@@ -510,6 +518,8 @@ describe("a yard on its site, walked", () => {
     Object.assign(y, { land: { ...y.land, water } });
     const me = new Out(testCountry(), OPEN, () => y, doorOf(y));
     expect(me.call()).toBe("gate");
+    // Where it waits is found off the frame (`asking.ts`): it comes within a few frames.
+    for (let k = 0; k < 60 && me.abroad.trap === null; k++) me.step(1 / 60);
     const t = me.abroad.trap;
     expect(t !== null && me.solids.you.at(t.x, t.y)).toBeNull();
     for (let k = 0; k < 60 * 30 && me.abroad.phase !== "riding"; k++) me.step(1 / 60);
@@ -537,6 +547,8 @@ describe("a yard on its site, walked", () => {
     const theirPorch = { x: at.x + g.x, y: at.y + g.y + 16 };
     me.put({ x: theirPorch.x, y: theirPorch.y - 64 });
     expect(me.home()).toBe("drive");
+    // Where it waits is found off the frame (`asking.ts`): it comes within a few frames.
+    for (let k = 0; k < 60 && me.abroad.trap === null; k++) me.step(1 / 60);
     const t = me.abroad.trap;
     expect(t !== null && Math.hypot(t.x - theirPorch.x, t.y - theirPorch.y)).toBeLessThan(16);
     for (let k = 0; k < 60 * 30 && me.abroad.phase !== "riding"; k++) me.step(1 / 60);
@@ -569,6 +581,8 @@ describe("a yard on its site, walked", () => {
     const chosen = { x: theirPorch.x + 1200, y: theirPorch.y + 400 };
     me.put(inside);
     expect(me.home(chosen, 90)).toBe("drive");
+    // Where it waits is found off the frame (`asking.ts`): it comes within a few frames.
+    for (let k = 0; k < 60 && me.abroad.trap === null; k++) me.step(1 / 60);
     expect(me.trapWaitsAt).toBe("the gate");
     for (let k = 0; k < 60 * 30 && me.abroad.phase !== "riding"; k++) me.step(1 / 60);
     for (let k = 0; k < 60; k++) me.step(1 / 60);
@@ -577,6 +591,8 @@ describe("a yard on its site, walked", () => {
     // Again, and this time sent away while it waits: a trap called after it goes where you drive it, not to that place.
     me.put(inside);
     expect(me.home(chosen, 90)).toBe("drive");
+    // Where it waits is found off the frame (`asking.ts`): it comes within a few frames.
+    for (let k = 0; k < 60 && me.abroad.trap === null; k++) me.step(1 / 60);
     for (let k = 0; k < 60 && me.abroad.phase !== "waiting"; k++) me.step(1 / 60);
     me.halt();
     expect(me.call()).toBe(true);

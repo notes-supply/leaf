@@ -16,8 +16,23 @@
  * square's name is its place from there, so places west of or above the page's corner (the country
  * round a yard) and places across the whole country (65,536 tiles, 131,072 squares) name each
  * square once.
+ *
+ * In the country a search is made off the frame (`asking.ts`, `wayTo`): a slice of a frame at a time,
+ * and only over land whose solid has come, waiting for the rest. `findWay` makes one at once, over a
+ * solid all there as it is read (a yard's, a test's).
  */
 import { blocked, FOOT, freed, type Place, type Solid, SQUARE, standOn, TILE_PX, unsound } from "@sequoia-leaf/factory";
+
+import {
+  ALL_LAND,
+  clearAlong,
+  drain,
+  type LandAsk,
+  landAt,
+  type Search as Searching,
+  settled,
+  spent,
+} from "./asking.ts";
 
 /** The most squares one search looks at, unless told: about a millisecond on a desktop. A walker on a land asks for every square of it (`squaresOf`). */
 export const WAY_MOST = 3000;
@@ -166,11 +181,16 @@ function spread(q: Search, cur: number, tx: number, ty: number): void {
   }
 }
 
-/** A way of points pulled taut: from each point on to the furthest of the next few it walks to in a straight line. */
-function taut(solid: Solid, points: readonly Place[], room: number): Place[] {
+/**
+ * A way of points pulled taut: from each point on to the furthest of the next few it walks to in a
+ * straight line. A line over land whose solid has not come is not straight (it says `NOT_YET`): the
+ * way keeps to the squares the search looked at, whose land had come.
+ */
+function* taut(solid: Solid, points: readonly Place[], room: number): Searching<Place[]> {
   const out: Place[] = [];
   let at = 0;
   while (at < points.length - 1) {
+    if (spent()) yield "slice";
     const a = points[at];
     let next = at + 1;
     for (let j = Math.min(points.length - 1, at + TAUT_MOST); j > at + 1; j--) {
@@ -194,42 +214,80 @@ export interface Way {
 }
 
 /**
- * The way from one place to another round whatever is solid. The way ends at the place itself, or at
- * the clear ground nearest it where the place is solid; where that cannot be reached within `most`
- * squares, as near to it as the search came (`whole` false). No points: there is nowhere to go. `foot`
- * is the room the mover's feet ask for: a figure's own, or a trap's more.
+ * The way from one place to another round whatever is solid, found at once over a solid all there as
+ * it is read (`wayTo`, `drain`).
  */
 export function findWay(solid: Solid, from: Place, to: Place, most = WAY_MOST, foot = FOOT): Way {
-  const goal = freed(solid, to.x, to.y);
-  const room = foot === FOOT ? ROOM : foot + 0.5;
-  // The straight way, where it is clear, needs no search.
-  if (blocked(solid, from.x, from.y, goal.x, goal.y, room) === null) return { points: [goal], whole: true };
-  const start = freed(solid, from.x, from.y);
-  const [sx, sy] = [Math.floor(start.x / SQUARE), Math.floor(start.y / SQUARE)];
-  const [tx, ty] = [Math.floor(goal.x / SQUARE), Math.floor(goal.y / SQUARE)];
-  const q = new Search(solid, sx, sy, foot);
-  const [first, target] = [q.key(sx, sy), q.key(tx, ty)];
+  return drain(wayTo(solid, ALL_LAND, from, to, most, foot));
+}
+
+/** How many squares a search looks at between looks at the clock. */
+const CLOCK_EVERY = 32;
+
+/**
+ * The squares searched from `first` toward the square `tx`, `ty` (A*), at most `most` looked at, a
+ * square looked from only once the land round it has come: the square it ends on (the target, else the
+ * nearest to it the search came to), and whether that is the target.
+ */
+function* squaresTo(
+  q: Search,
+  land: LandAsk,
+  first: number,
+  tx: number,
+  ty: number,
+  most: number,
+): Searching<{ end: number; found: boolean }> {
+  const target = q.key(tx, ty);
   q.cost.set(first, 0);
-  q.push(apart(sx, sy, tx, ty), first);
-  let nearest = first;
-  let nearestFar = apart(sx, sy, tx, ty);
-  let found = false;
+  q.push(apart(q.xOf(first), q.yOf(first), tx, ty), first);
+  let [nearest, nearestFar] = [first, apart(q.xOf(first), q.yOf(first), tx, ty)];
   // Only squares looked at for the first time count against `most`: one waits again each time a cheaper way to it is found.
   for (let looked = 0; looked < most;) {
+    if (looked % CLOCK_EVERY === 0 && spent()) yield "slice";
     const cur = q.pop();
     if (cur < 0) break;
     if (q.done.has(cur)) continue;
+    // Nothing is judged solid for not being there yet.
+    yield* landAt(land, q.xOf(cur) * SQUARE + SQUARE / 2, q.yOf(cur) * SQUARE + SQUARE / 2);
     looked++;
     q.done.add(cur);
-    if (cur === target) {
-      found = true;
-      break;
-    }
+    if (cur === target) return { end: target, found: true };
     const far = apart(q.xOf(cur), q.yOf(cur), tx, ty);
     if (far < nearestFar) [nearest, nearestFar] = [cur, far];
     spread(q, cur, tx, ty);
   }
-  const end = found ? target : nearest;
+  return { end: nearest, found: false };
+}
+
+/**
+ * The way from one place to another round whatever is solid, as a search made over frames (`asking.ts`)
+ * over `land`, whose solid it waits for. The way ends at the place itself, or at the clear ground nearest
+ * it where the place is solid; where that cannot be reached within `most` squares, as near to it as the
+ * search came (`whole` false). No points: there is nowhere to go. `foot` is the room the mover's feet ask
+ * for: a figure's own, or a trap's more.
+ */
+export function* wayTo(
+  solid: Solid,
+  land: LandAsk,
+  from: Place,
+  to: Place,
+  most = WAY_MOST,
+  foot = FOOT,
+): Searching<Way> {
+  yield* landAt(land, to.x, to.y);
+  const goal = yield* settled(land, () => freed(solid, to.x, to.y));
+  const room = foot === FOOT ? ROOM : foot + 0.5;
+  // The straight way, where it is clear, needs no search: judged a stretch of land at a time, and as
+  // far ahead as `REACH`; clear that far, it leads there, to be looked on from as the mover comes.
+  const straight = yield* clearAlong(solid, land, from, goal, room);
+  if (straight.why === null) return { points: [straight.to], whole: straight.to === goal };
+  yield* landAt(land, from.x, from.y);
+  const start = yield* settled(land, () => freed(solid, from.x, from.y));
+  const [sx, sy] = [Math.floor(start.x / SQUARE), Math.floor(start.y / SQUARE)];
+  const [tx, ty] = [Math.floor(goal.x / SQUARE), Math.floor(goal.y / SQUARE)];
+  const q = new Search(solid, sx, sy, foot);
+  const first = q.key(sx, sy);
+  const { end, found } = yield* squaresTo(q, land, first, tx, ty, most);
   if (end === first && !found) return { points: [], whole: false };
   const squares: Place[] = [];
   for (let key: number | undefined = end; key !== undefined; key = q.from.get(key))
@@ -237,5 +295,5 @@ export function findWay(solid: Solid, from: Place, to: Place, most = WAY_MOST, f
   squares.reverse();
   squares[0] = { x: from.x, y: from.y };
   if (found) squares.push(goal);
-  return { points: taut(solid, squares, room), whole: found };
+  return { points: yield* taut(solid, squares, room), whole: found };
 }

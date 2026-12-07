@@ -44,6 +44,7 @@ import { walkedIn } from "../stills/watched.ts";
 import { giveWay, hearDid } from "../yard.ts";
 import { drivenRoad } from "../zoom.ts";
 import { Abroad } from "./abroad.ts";
+import { ALL_LAND, type LandAsk, type Search } from "./asking.ts";
 import { type Claim, claimsIn, whoseAt } from "./claims.ts";
 import { Crowd } from "./crowd.ts";
 import { floorOf } from "./dust.ts";
@@ -54,6 +55,7 @@ import type { Ground } from "./reins.ts";
 import { COUNTRY_MOST } from "./route.ts";
 import { inDoorway, type TownGate, townGate } from "./square.ts";
 import { Trip } from "./trip.ts";
+import { known } from "./walker.ts";
 import { doorOf, goesOut, type Put } from "./you.ts";
 
 /** How far apart two places are, in pixels. */
@@ -171,13 +173,14 @@ export class Out {
     ground: YardGround | null = null,
     crossed: (outside: boolean) => void = () => {},
     beside: () => readonly Beside[] = () => [],
+    land: LandAsk = ALL_LAND,
   ) {
     this.region = region;
     this.carts = new Carts(region);
     this.#yard = yard;
     this.solids = siteSolids(yard, country, beside);
     const floor = ground === null ? null : floorOf(ground);
-    this.abroad = new Abroad(region, this.solids.you, at, floor, this.solids.trap);
+    this.abroad = new Abroad(region, this.solids.you, at, floor, this.solids.trap, land);
     this.abroad.roadHold = () => drivenRoad.atRung;
     // A drive that cannot go on says so in the trap's own words (`trap.ts`), where a walk says it (`#stopped`).
     this.abroad.said = (text) => outHooks.short(this.abroad.drawn, text);
@@ -247,7 +250,8 @@ export class Out {
    */
   #onward(): void {
     if (this.#homeward === null) return;
-    if (this.abroad.trap === null) this.#forget();
+    // Gone, the trap forgets where it was to drive you; still being placed at a gate, it has not come yet.
+    if (this.abroad.trap === null && !this.abroad.calling) this.#forget();
     else if (this.abroad.phase === "riding") {
       this.abroad.tap(this.#homeward);
       this.#homeward = null;
@@ -326,7 +330,7 @@ export class Out {
     const end = riding && this.solids.inside(to) ? this.solids.outside() : to;
     const by = walking(p) ? this.#byGate(to) : null;
     const goes =
-      riding || by === null ? this.abroad.tap(end) : this.abroad.figure.goAlong(this.solids.you, by, COUNTRY_MOST);
+      riding || by === null ? this.abroad.tap(end) : this.abroad.walk(this.solids.you, by, COUNTRY_MOST, end);
     // A place there is no going nearer to says so, once you stop (`step`).
     this.#sent = { x: end.x, y: end.y };
     if (!goes) this.#stopped();
@@ -348,9 +352,9 @@ export class Out {
    * The stops of a walk across the fence by the gate, where that is not far out of the way
    * (`BY_GATE`); null for a walk that does not cross it, or one that goes straight over it with a hop.
    * The stretch outside the fence (after the gate going out, before it coming in) is found as every
-   * walk out here is (`Abroad.footWay`): over a river, by the lanes and the bridge.
+   * walk out here is (`Abroad.footStops`), off the frame: over a river, by the lanes and the bridge.
    */
-  #byGate(to: Place): Place[] | null {
+  #byGate(to: Place): Search<readonly Place[]> | null {
     const from = this.abroad.place;
     const fromIn = this.solids.inside(from);
     if (fromIn === this.solids.inside(to)) return null;
@@ -359,7 +363,12 @@ export class Out {
     const [a, b] = fromIn ? [sill, porch] : [porch, sill];
     const via = far(from, a) + far(a, b) + far(b, to);
     if (via > far(from, to) * BY_GATE.most + BY_GATE.spare) return null;
-    return fromIn ? [sill, porch, ...this.abroad.footWay(porch, to)] : [...this.abroad.footWay(from, porch), sill, to];
+    const abroad = this.abroad;
+    return (function* (): Search<readonly Place[]> {
+      return fromIn
+        ? [sill, porch, ...(yield* abroad.footStops(porch, to))]
+        : [...(yield* abroad.footStops(from, porch)), sill, to];
+    })();
   }
 
   /**
@@ -396,13 +405,13 @@ export class Out {
     if ((p === "foot" || p === "going") && this.solids.trap.at(at.x, at.y) === INSIDE) {
       const gate = this.solids.gateFor(at);
       if (gate === null) return false;
-      if (!this.abroad.callTo(gate.porch)) {
-        this.abroad.said(NO_ROOM);
-        return false;
-      }
-      this.#waitsAt = this.gateName(gate);
-      this.#toTrap();
-      return "gate";
+      // Where it waits is looked for off the frame: once found, it is said and you walk out to it.
+      const found = (): void => {
+        this.#waitsAt = this.gateName(gate);
+        this.#toTrap();
+        toolHooks.said(trapWaits(this.#waitsAt ?? "the gate"));
+      };
+      return this.abroad.callTo(gate.porch, found, () => this.abroad.said(NO_ROOM)) ? "gate" : false;
     }
     return this.abroad.call();
   }
@@ -442,9 +451,9 @@ export class Out {
       far(gate.porch, to) <= GATE_NEAR &&
       you.at(sill.x, sill.y) === null &&
       you.at(gate.porch.x, gate.porch.y) === null;
-    const stops = byGate ? [sill, gate.porch, to] : this.abroad.footWay(from, to);
+    const stops = byGate ? known([sill, gate.porch, to]) : this.abroad.footStops(from, to);
     this.#sent = { x: to.x, y: to.y };
-    return this.abroad.figure.goAlong(this.solids.you, stops, COUNTRY_MOST);
+    return this.abroad.walk(this.solids.you, stops, COUNTRY_MOST, to);
   }
 
   /** A frame of `dt` seconds: you, the trap and the people round you; and where you are, told to the country's room. */
@@ -556,7 +565,7 @@ export function goOut(
   if (S.visiting || S.alone || c === null) return false;
   const gate = by.square ? townGate(c.region.region) : null;
   const at = by.yardless && gate !== null ? gate.stand : doorOf(S.world.land);
-  const you = new Out(c.region.region, c.solid, () => S.world, at, ground, onCrossed, stillsBeside);
+  const you = new Out(c.region.region, c.solid, () => S.world, at, ground, onCrossed, stillsBeside, c.solid);
   you.who = who.id;
   you.yardless = by.yardless;
   // Out of the town's gate, in front of it; else, left out in the country, just outside your own gate (`LEFT_OUT`).
@@ -641,6 +650,6 @@ function onCrossed(away: boolean): void {
  * to it where it waits.
  */
 export function callTrap(): void {
-  const o = here.out;
-  if (o?.call() === "gate") toolHooks.said(trapWaits(o.trapWaitsAt ?? "the gate"));
+  // Called to a gate, where it waits is said once it is found (`call`).
+  here.out?.call();
 }

@@ -214,7 +214,8 @@ export class Reins {
     // A road it was kept on a breath ago is taken again as if it had never left it (at a near step).
     const best = asking === "near" ? this.#choose(on, angle, now < this.#onRoad) : this.#hold(on, angle, asking);
     if (best === null) {
-      if (asking !== "near" || now >= this.#onRoad) this.#held = null;
+      // Leaving a road forgets everything planned along it: the road it was to go on into too.
+      if (asking !== "near" || now >= this.#onRoad) [this.#held, this.#next] = [null, null];
       return { angle, most: Infinity };
     }
     this.#held = { line: best.n.line, sign: best.sign };

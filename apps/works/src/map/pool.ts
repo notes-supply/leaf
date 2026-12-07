@@ -6,12 +6,15 @@
  * are made once, by the worker that makes its neighbours (a block alone costs five times one beside
  * blocks made); a job goes to its patch's worker unless its hands are full, then to the one with the
  * fewest. A worker that fails is let go, and with none left the page makes its pictures itself.
+ * They make the blocks of the walking solid's feet too (`feet`, `figure/solid.ts`), so no search a
+ * press starts makes land on the page's thread.
  */
 import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { type PageWorker, startWorker } from "@sequoia-leaf/kit/worker.ts";
 
 import type { CountryRegion } from "../country.ts";
+import { BLOCK as FEET_BLOCK, type Packed } from "../figure/feet.ts";
 import { blockTiles } from "./blockpaint.ts";
 import { CROSS_REACH } from "./crossings.ts";
 import type { FarSites } from "./sites.ts";
@@ -41,6 +44,15 @@ function workersFor(): number {
   return Math.max(1, Math.min(small ? 2 : cores >= 12 ? 8 : 4, cores - 1, landWorkersMost.now));
 }
 
+/** A worker's answer to a block of feet: the block packed, or none. */
+function packedOf(said: readonly unknown[]): Packed | null {
+  const [, , is, boxes, on] = said;
+  // Read into arrays of the page's own (a few kilobytes): a block is kept long after the message.
+  return is instanceof Uint8Array && boxes instanceof Int32Array && on instanceof Uint32Array
+    ? { is: new Uint8Array(is), boxes: new Int32Array(boxes), on: new Uint32Array(on) }
+    : null;
+}
+
 /** A worker's answer: a picture made (an image, or its pixels where the worker cannot make one), or none. */
 function pictureOf(said: readonly unknown[]): CanvasImageSource | null {
   const [, , image, px, pixels] = said;
@@ -55,7 +67,8 @@ function pictureOf(said: readonly unknown[]): CanvasImageSource | null {
 
 export class LandPool implements Makers {
   readonly #held: Held[] = [];
-  readonly #waiting = new Map<number, (made: CanvasImageSource | null) => void>();
+  /** Each job's answer awaited, by its id: what the worker said, or null for nothing (it failed). */
+  readonly #waiting = new Map<number, (said: readonly unknown[] | null) => void>();
   #next = 0;
   /** Jobs given and answered, for a review page. */
   readonly counts = { given: 0, came: 0, ms: 0 };
@@ -117,7 +130,21 @@ export class LandPool implements Makers {
     this.counts.given++;
     const codes = this.#codesOf(kind, x0, y0, grain);
     h.worker.send([kind, id, x0, y0, grain, codes], codes === null ? [] : [codes[5].buffer]);
-    return new Promise((done) => this.#waiting.set(id, done));
+    return new Promise((done) => this.#waiting.set(id, (said) => done(said === null ? null : pictureOf(said))));
+  }
+
+  /**
+   * A block of the walking solid's feet (`figure/feet.ts`, `FEET_BLOCK` tiles a side, `bx`, `by`), made by
+   * the worker of its patch, as the far rungs' blocks there are: packed, or null where none could make it.
+   */
+  feet(bx: number, by: number): Promise<Packed | null> {
+    const h = this.#workerFor(FEET_BLOCK, bx * FEET_BLOCK, by * FEET_BLOCK);
+    if (h === undefined) return Promise.resolve(null);
+    const id = this.#next++;
+    h.jobs.add(id);
+    this.counts.given++;
+    h.worker.send(["feet", id, bx, by]);
+    return new Promise((done) => this.#waiting.set(id, (said) => done(said === null ? null : packedOf(said))));
   }
 
   /** The sites' codes a block reads (`BoxSites`): its tiles with its rim and its crossings' reach, or its texels' middles; null where no site lies there. */
@@ -148,12 +175,12 @@ export class LandPool implements Makers {
   }
 
   #heard(h: Held, said: unknown): void {
-    if (!Array.isArray(said) || said[0] !== "made" || typeof said[1] !== "number") return;
+    if (!Array.isArray(said) || (said[0] !== "made" && said[0] !== "feet") || typeof said[1] !== "number") return;
     const id = said[1];
     h.jobs.delete(id);
     this.counts.came++;
     this.counts.ms += typeof said[5] === "number" ? said[5] : 0;
-    this.#waiting.get(id)?.(pictureOf(said));
+    this.#waiting.get(id)?.(said);
     this.#waiting.delete(id);
   }
 

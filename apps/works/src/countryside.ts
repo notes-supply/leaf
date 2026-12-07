@@ -112,8 +112,11 @@ export async function openCountryside(land: Land, net: PartsNet, yardless = fals
   const region = await openCountry(net);
   if (region === null) return null;
   runAt(cornerOf(site));
-  countryFar.now = new CountryFar(region, site, net, homesOn());
+  const far = new CountryFar(region, site, net, homesOn());
+  countryFar.now = far;
   const solid = new CountrySolid(region.region);
+  // The walking solid's feet are made by the land's workers: no search a press starts makes land on the page's thread.
+  solid.makeWith({ feet: (bx, by) => far.feet(bx, by) });
   const kept: {
     land: Land;
     ground: SitedGround;
