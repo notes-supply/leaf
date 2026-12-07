@@ -12,7 +12,8 @@ import { GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 
 import { Crowd } from "../figure/crowd.ts";
-import { cartGroups, goodsCart, markCrowd, type Rect, stackBoxes, type Way } from "./markers.ts";
+import { cartGroups, cartSizeAt, cartsShown, goodsCart, type Rect, stackBoxes, type Way } from "./cartmarks.ts";
+import { markCrowd } from "./markers.ts";
 
 /** Screen pixels a marker pixel (2 word pixels, 3 screen pixels a word pixel), and a person's marker. */
 const P = 6;
@@ -193,5 +194,46 @@ describe("a goods cart far out", () => {
         .join("")
         .includes("c"),
     ]).toEqual([true, false]);
+  });
+});
+
+/** A picture's width, in its pixels. */
+const width = (rows: readonly string[]): number => Math.max(...rows.map((r) => r.length));
+/** A town's square on the page, from (100, 100) to (150, 130). */
+const onSquare = (x: number, y: number): boolean => x >= 100 && x < 150 && y >= 100 && y < 130;
+
+describe("carts at each rung", () => {
+  test("are the big marker at the Site rung, a small one half as long at the Town rung, and none at the Country rung", () => {
+    // Pixels a tile: the driving rung (6, 5, 4), the Site rung's last (2), the Town rung (1, 1/2), the Country rung (1/8).
+    expect([6, 5, 4, 2, 1, 0.5, 0.125].map(cartSizeAt)).toEqual(["big", "big", "big", "big", "small", "small", null]);
+    const [big, small] = [goodsCart(true, 0, "big"), goodsCart(true, 0, "small")];
+    expect(width(small) * 2).toBeLessThanOrEqual(width(big) + 1);
+    expect(small.length * 2).toBeLessThanOrEqual(big.length + 1);
+    // Still a pony ahead of a cart, loaded or not, each of the four ways.
+    for (const head of [0, Math.PI, Math.PI / 2, -Math.PI / 2]) {
+      const [loaded, empty] = [goodsCart(true, head, "small"), goodsCart(false, head, "small")];
+      expect([loaded.join("").includes("h"), loaded.join("").includes("b"), loaded.join("").includes("c")]).toEqual([
+        true,
+        true,
+        true,
+      ]);
+      expect(empty.join("").includes("c")).toBe(false);
+    }
+    expect(ponyAt(goodsCart(true, 0, "small"))).toBeGreaterThan(0);
+    expect(ponyAt(goodsCart(true, Math.PI, "small"))).toBeLessThan(0);
+  });
+
+  test("at the Town rung, none on a town's square, so where they crowd the square stays clear; all at the Site rung, none at the Country rung", () => {
+    // A square from (100, 100) to (150, 130) on the page (`onSquare`); carts in it and round it.
+    const [west, inside, corner, east] = [
+      { x: 90, y: 110 },
+      { x: 110, y: 110 },
+      { x: 149, y: 129 },
+      { x: 160, y: 120 },
+    ];
+    const carts = [west, inside, corner, east];
+    expect(cartsShown(carts, "small", onSquare)).toEqual([west, east]);
+    expect(cartsShown(carts, "big", onSquare)).toEqual(carts);
+    expect(cartsShown(carts, null, onSquare)).toEqual([]);
   });
 });
