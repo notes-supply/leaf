@@ -5,7 +5,17 @@
  * (`routeWay`): out of the first site, along the road, and into the second. A third town's site is
  * known only once its part is added (`addFar`), as a page holds a far town's part only once it comes.
  */
-import { type Cut, openRegion, placeTowns, type Region, STARTER, type Town } from "@sequoia-leaf/land";
+import {
+  type Cut,
+  openRegion,
+  parcelId,
+  placeTowns,
+  type Region,
+  SECOND_REACH,
+  STARTER,
+  STRETCH,
+  type Town,
+} from "@sequoia-leaf/land";
 
 import { site } from "./country.ts";
 
@@ -23,12 +33,41 @@ function homeBy(t: Town): Cut {
   return { ...cut, parcel: { ...cut.parcel, town: t.id } };
 }
 
+/** A second-kind site with its door (its middle) at a place: a home site's outline (`site`) with no gate and no town, as the capital offers a yard too large for its home sites. */
+function secondAt(x: number, y: number): Cut {
+  const cut = site(Math.round(x) - 80, Math.round(y) - 60, 160, 120);
+  const n = parcelId("second", cut.parcel.cut.x, cut.parcel.cut.y);
+  return { ...cut, parcel: { ...cut.parcel, kind: "second", town: -1, n, gate: null } };
+}
+
+/** Lays second-kind sites in their stretches, as Leaf lays the capital's: each stretch once, with every site of these in it. */
+function laySeconds(region: Region, cuts: readonly Cut[]): void {
+  const by = Map.groupBy(
+    cuts,
+    (c) => `${Math.floor(c.parcel.cut.x / STRETCH)},${Math.floor(c.parcel.cut.y / STRETCH)}`,
+  );
+  for (const [key, here] of by) {
+    const [i = 0, j = 0] = key.split(",").map(Number);
+    region.layout.addStretch({ i, j, cuts: here });
+  }
+}
+
+/** The town nearest a place: the one a second-kind site there meets the lanes and roads of (`townOfSite`). */
+const nearestTown = (towns: readonly Town[], x: number, y: number): Town | undefined =>
+  towns.toSorted((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
+
 /** The country, its two joined towns' sites, and a third town's site not yet known. */
 export interface RouteCountry {
   readonly region: Region;
   readonly home: number;
   readonly away: number;
   readonly far: number;
+  /**
+   * The capital's second-kind sites a home may stand on, one meeting each town (the town nearest it):
+   * the capital, the other town and the third, each as far from its town's square as one may lie,
+   * beyond its town's home sites' reach.
+   */
+  readonly seconds: { readonly capital: number; readonly away: number; readonly far: number };
   /** The third town's part comes. */
   addFar(): void;
 }
@@ -62,13 +101,37 @@ export function routeCountry(): RouteCountry {
   const [home, away, far] = [homeBy(capital), homeBy(other), homeBy(third)];
   region.layout.addTown({ town: capital.id, lanes: [], cuts: [home] });
   region.layout.addTown({ town: other.id, lanes: [], cuts: [away] });
+  const seconds = [secondMeeting(region, capital), secondMeeting(region, other), secondMeeting(region, third)] as const;
+  laySeconds(region, seconds);
   return {
     region,
     home: home.parcel.n,
     away: away.parcel.n,
     far: far.parcel.n,
+    seconds: { capital: seconds[0].parcel.n, away: seconds[1].parcel.n, far: seconds[2].parcel.n },
     addFar: () => region.layout.addTown({ town: third.id, lanes: [], cuts: [far] }),
   };
+}
+
+/**
+ * The capital's second-kind site that meets a town (`town`, the town nearest its door) as far out from
+ * it as one may (of 72 ways out, the furthest along either axis: the hardest for a box round the town),
+ * its door within `SECOND_REACH` of the capital's square, less a margin, as Leaf offers them.
+ */
+function secondMeeting(region: Region, town: Town): Cut {
+  const [towns, capital] = [region.layout.towns, region.layout.towns[0] ?? town];
+  let best = { x: town.x, y: town.y, far: -1 };
+  for (let k = 0; k < 72; k++) {
+    const [cos, sin] = [Math.cos((k * Math.PI) / 36), Math.sin((k * Math.PI) / 36)];
+    for (let d = town.home; d <= SECOND_REACH; d += 50) {
+      const [x, y] = [town.x + d * cos, town.y + d * sin];
+      if (nearestTown(towns, x, y)?.id !== town.id) break;
+      const far = Math.max(Math.abs(x - town.x), Math.abs(y - town.y));
+      if (Math.hypot(x - capital.x, y - capital.y) <= SECOND_REACH - 200 && far > best.far) best = { x, y, far };
+    }
+  }
+  if (best.far < 0) throw new Error(`No second-kind site of the capital's meets town ${town.id}`);
+  return secondAt(best.x, best.y);
 }
 
 /** How far apart two towns' squares are, in tiles. */

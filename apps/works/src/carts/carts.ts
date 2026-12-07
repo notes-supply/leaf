@@ -5,15 +5,17 @@
  * Nothing steers them and nothing stops against them.
  *
  * - **Which routes.** Every route the page knows (`heard.ts`: Leaf's list joined with your own), each
- *   looked at only where a box holding its whole way meets the view (`#reach`: its towns' reach and the
- *   roads between them), so 2,400 routes cost a frame the
- *   few that pass there. Yours made this frame have no legs from Leaf yet: they are worked out from
- *   the plan the page holds (`legsOf`), as Leaf works them out.
+ *   looked at only where its way meets the view: the box of every point of the way itself once the
+ *   page has it whole (`kept.ts`), so nothing of it can be left out; before then, where the way may lie
+ *   (`wayMayLie`: only ever more than it), to work it out and ask for a town it needs. So 2,400 routes
+ *   cost a frame the few that pass there. Yours made this frame have no legs from Leaf yet: they are
+ *   worked out from the plan the page holds (`legsOf`), as Leaf works them out.
  * - **Its place.** How far along its route a cart is, in tiles, falls in one of the route's three legs
  *   by the lengths Leaf says (out, the roads, in: `KnownRoute.legs`), and the cart is that share of
  *   the way along that leg (`pointOn`, the legs kept by `kept.ts`). A leg toward a town the page does
- *   not hold yet has no carts drawn on it until that town's part comes: where its town's reach is in
- *   view, the part is asked for (`wantTown`), and the legs it has are drawn meanwhile.
+ *   not hold yet has no carts drawn on it until that town's part comes: where that leg may lie is in
+ *   view (its town's square grown by the furthest a site's way lies from its town, `SITE_REACH`), the
+ *   part is asked for (`wantTown`), and the legs it has are drawn meanwhile.
  *
  * - **Its side.** A cart keeps `KEEP_RIGHT` pixels to the right of the road's line, going its own way:
  *   two passing end on are a cart's width apart and do not overlap, and a trap, driven on the line,
@@ -25,7 +27,7 @@
  *   routes whose way's box meets the view are looked at, and at most `LOOKED_MOST` carts a frame; at most `CARTS_DRAWN` are drawn as pictures and `CARTS_MARKED` as
  *   markers further out, the nearest you first, the furthest dropped.
  */
-import { legsOf, pointOn, roadsWay } from "@sequoia-leaf/country";
+import { legsOf, pointOn, SITE_REACH } from "@sequoia-leaf/country";
 import { CART_PACE, cartAtTime, type Place } from "@sequoia-leaf/factory";
 import type { Region } from "@sequoia-leaf/land";
 
@@ -36,7 +38,7 @@ import { type Face, faceOf } from "../figure/trap-face.ts";
 import type { Put } from "../figure/you.ts";
 import { fromCountry, toCountry } from "../origin.ts";
 import { type KnownRoute, routeId } from "./heard.ts";
-import { type Box, type CartWay, giveWay, routeKey, takeWay, wayOf } from "./kept.ts";
+import { type Box, type CartWay, giveWay, heldWay, routeKey, takeWay, wayMayLie, wayOf, wholeWay } from "./kept.ts";
 
 /** A route whose carts can be drawn: Leaf has sent its legs and towns. */
 type Drawable = KnownRoute & {
@@ -54,8 +56,6 @@ export const CARTS_MARKED = 120;
 export const LOOKED_MOST = 4_000;
 /** The most routes' ways worked out a frame (`kept.ts`): a few frames for many routes heard at once, not one long one. */
 export const WAYS_A_FRAME = 2;
-/** How far past a town's home sites a route's end leg may reach, in tiles: its lanes out to the roads. */
-const TOWN_REACH = 200;
 /** How far past the view a cart may be and still be placed, in pixels: a cart's length. */
 const MARGIN = 48;
 /** How far round a cart's spot a press is on it, in pixels: its picture (42 by 28) and a little more, for a thing that moves. */
@@ -118,8 +118,8 @@ export class Carts {
   readonly #holding = new Map<string, { from: number; to: number; n: number }>();
   /** A town's part is asked for where a route's leg toward it is in view (`out.ts` gives the country's): none here by itself. */
   wantTown: (town: number) => void = () => undefined;
-  /** Each route's reach (its towns' boxes), by `routeKey`; and the legs of yours worked out from the plan, by key and as of how many parts. */
-  readonly #reaches = new Map<string, Box>();
+  /** Where each route's way may lie before the page has it whole (`wayMayLie`), by `routeKey`; and the legs of yours worked out from the plan, by key and as of how many parts. */
+  readonly #mayLie = new Map<string, Box>();
   readonly #worked = new Map<string, { parts: number; got: Pick<Drawable, "legs" | "towns"> | null }>();
   /** Each cart's face last frame, by its route's carts (`cartsKey`) and its number, for keeping it through a little wandering. */
   #faces = new Map<string, Face[]>();
@@ -194,41 +194,17 @@ export class Carts {
     return got;
   }
 
-  /**
-   * Where a route between two towns may lie, in tiles: a box holding its whole way, both towns' reach
-   * (their home sites and lanes out) and every point of the roads between them as the way goes, however
-   * far the chain goes round; once a pair of sites.
-   */
-  #reach(r: Drawable): Box {
+  /** Where a route's way may lie before the page has it whole (`wayMayLie`), in tiles: once a pair of sites. */
+  #mayLieOf(r: Drawable): Box {
     const key = routeKey(r.from, r.to);
-    const had = this.#reaches.get(key);
+    const had = this.#mayLie.get(key);
     if (had !== undefined) return had;
-    const plan = this.#region.layout;
-    const [a, b] = [plan.towns[r.towns[0]], plan.towns[r.towns[1]]];
-    // The roads between the two towns as the way goes (`roadsWay`: the shortest chain, by other towns, round water), from the plan's base alone.
-    const roads = roadsWay(plan, r.towns[0], r.towns[1]);
-    const box =
-      a === undefined || b === undefined || roads === null
-        ? { x0: -Infinity, y0: -Infinity, x1: Infinity, y1: Infinity }
-        : roads.reduce(
-            (m, p) => ({
-              x0: Math.min(m.x0, p.x),
-              y0: Math.min(m.y0, p.y),
-              x1: Math.max(m.x1, p.x),
-              y1: Math.max(m.y1, p.y),
-            }),
-            {
-              x0: Math.min(a.x - a.home, b.x - b.home) - TOWN_REACH,
-              y0: Math.min(a.y - a.home, b.y - b.home) - TOWN_REACH,
-              x1: Math.max(a.x + a.home, b.x + b.home) + TOWN_REACH,
-              y1: Math.max(a.y + a.home, b.y + b.home) + TOWN_REACH,
-            },
-          );
-    this.#reaches.set(key, box);
+    const box = wayMayLie(this.#region.layout, r.from, r.to, r.towns);
+    this.#mayLie.set(key, box);
     return box;
   }
 
-  /** Where a route's way has no leg toward one of its towns yet and that town's reach is in view (`tiles`), its part is asked for. */
+  /** Where a route's way has no leg toward one of its towns yet and where that leg may lie is in view (`tiles`: the town's square grown by `SITE_REACH`), its part is asked for. */
   #askTowns(r: Drawable, way: CartWay | null, tiles: Box): void {
     const towns = this.#region.layout.towns;
     for (const [leg, town] of [
@@ -238,8 +214,8 @@ export class Carts {
       if (way?.legs[leg] !== null && way !== null) continue;
       const t = towns[town];
       if (t === undefined) continue;
-      const reach = t.home + TOWN_REACH;
-      if (meets({ x0: t.x - reach, y0: t.y - reach, x1: t.x + reach, y1: t.y + reach }, tiles)) this.wantTown(town);
+      const box = { x0: t.x - SITE_REACH, y0: t.y - SITE_REACH, x1: t.x + SITE_REACH, y1: t.y + SITE_REACH };
+      if (meets(box, tiles)) this.wantTown(town);
     }
   }
 
@@ -263,8 +239,9 @@ export class Carts {
     this.looked = 0;
     const budget = { left: WAYS_A_FRAME };
     for (const r of this.#routes) {
-      // Only a route whose towns' reach meets the view is looked at: its way is worked out, and a town it needs asked for.
-      if (!meets(this.#reach(r), tiles)) continue;
+      // Only a route whose way meets the view is looked at: by the way's own box once the page has it whole; before, where it may lie, to work it out and ask for a town it needs.
+      const held = heldWay(r.from, r.to);
+      if (!meets(wholeWay(held) ? held.box : this.#mayLieOf(r), tiles)) continue;
       const way = wayOf(this.#region, r.from, r.to, r.towns, this.#parts, budget);
       this.#askTowns(r, way, tiles);
       if (way === null || !meets(way.box, tiles)) continue;

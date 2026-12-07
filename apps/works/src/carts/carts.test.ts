@@ -10,6 +10,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { legsOf, pointAlong, routeLegs, routeWay } from "@sequoia-leaf/country";
 import { CART_PACE, cartAtTime } from "@sequoia-leaf/factory";
+import { readParcelId } from "@sequoia-leaf/land";
 
 import { detourCountry, routeCountry } from "../../test/route-country.ts";
 import { type Cart, Carts, CARTS_DRAWN, KEEP_RIGHT, SLIP_MS, WAYS_A_FRAME } from "./carts.ts";
@@ -48,6 +49,22 @@ function route(carts: number, since = 1_000_000, to = RC.away): KnownRoute {
     towns: said.towns,
   };
 }
+/** A route between any two sites (`from`, `to`) of `carts` carts begun at Leaf's 0, its legs and towns worked out on `plan` (the whole country's where a part is not held here), as Leaf's list says it. */
+function between(from: number, to: number, carts: number, plan = PLAN): KnownRoute {
+  const said = legsOf(plan, from, to);
+  if (said === null) throw new Error("no legs");
+  const n = made.routes++;
+  const length = said.legs[0] + said.legs[1] + said.legs[2];
+  return { ...route(1), dock: { site: null, tile: n }, route: n, from, to, length, carts, since: 0, ...said };
+}
+/** A view of `tiles` tiles each way round a place of the country (in tiles), in the page's pixels. */
+const round = (at: { readonly x: number; readonly y: number }, tiles: number) => ({
+  x: (at.x - tiles) * 16,
+  y: (at.y - tiles) * 16,
+  w: 2 * tiles * 16,
+  h: 2 * tiles * 16,
+});
+
 /** A view of the page over the whole country. */
 const ALL = { x: 0, y: 0, w: 65_536 * 16, h: 65_536 * 16 };
 const ME = { x: 0, y: 0 };
@@ -266,6 +283,34 @@ describe("carts on the roads", () => {
     carts.step(1 / 60, [r], ALL, ME, 1_200_000);
     carts.step(1 / 60, [r], ALL, ME, 1_200_000);
     expect(asked.length).toBe(before);
+  });
+
+  test("a home on a second-kind site beyond its town's home sites' reach, a view at its door: its carts are placed there", () => {
+    // The capital's second-kind sites meeting the capital and the other town, each further from its town's square than its home sites reach.
+    for (const second of [RC.seconds.capital, RC.seconds.away]) {
+      const door = readParcelId(second);
+      const town = PLAN.towns[legsOf(PLAN, second, RC.home)?.towns[0] ?? -1];
+      if (town === undefined) throw new Error("no town");
+      expect(Math.max(Math.abs(door.x - town.x), Math.abs(door.y - town.y))).toBeGreaterThan(town.home + 1_000);
+      const r = between(second, RC.home, 600);
+      const carts = new Carts(RC.region);
+      for (let f = 0; f < 3; f++)
+        carts.step(1 / 60, [r], round(door, 100), { x: door.x * 16, y: door.y * 16 }, 3_600_000);
+      expect(carts.shown.length).toBeGreaterThan(0);
+    }
+  });
+
+  test("a leg toward a town the page does not hold, into a second-kind site beyond that town's home sites' reach, in view: that town's part is asked for", () => {
+    const asked: number[] = [];
+    // The second-kind site meeting the third town, whose part this page does not hold: its legs as Leaf sends them, from the whole country.
+    const whole = routeCountry();
+    whole.addFar();
+    const r = between(RC.seconds.far, RC.home, 600, whole.region.layout);
+    const carts = new Carts(routeCountry().region);
+    carts.wantTown = (t) => void asked.push(t);
+    const door = readParcelId(RC.seconds.far);
+    carts.step(1 / 60, [r], round(door, 100), ME, 3_600_000);
+    expect(asked).toContain(r.towns?.[0] ?? -1);
   });
 
   test("a press on a cart finds it", () => {
