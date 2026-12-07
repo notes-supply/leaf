@@ -3,13 +3,21 @@
  * 12-07): by mouse or by finger it never moves you, and a drag looks about the map and opens nothing. At
  * the Site rung, and nearer, a press walks you as it did. Up in the trap, one finger drawn over the map
  * steers only at the rungs the trap is driven at (the Site rung and nearer); at the Town and Country
- * rungs it looks about the map.
+ * rungs it looks about the map. With the far map there, a tap or a click on a town opens its card, and
+ * Escape puts it away, through the page's own input.
  */
 import { afterAll, afterEach, describe, expect, mock, test } from "bun:test";
 
 import { create, LAND } from "@sequoia-leaf/factory";
-import { deck } from "@sequoia-leaf/kit/card.ts";
+import { deck, shown as cardUp } from "@sequoia-leaf/kit/card.ts";
+import { noKeysHeld } from "@sequoia-leaf/kit/keys.ts";
+import { Painter } from "@sequoia-leaf/kit/painter.ts";
+import { scope } from "@sequoia-leaf/kit/scope.ts";
+import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
+import { aPage } from "@sequoia-leaf/kit/standin.ts";
+import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
+import { testCountry } from "../test/country.ts";
 import { opened, useFakeLeaf } from "../test/fake-leaf.ts";
 
 // Up in the trap or not, as the input reads it: the test's own.
@@ -31,8 +39,11 @@ const { zoomToRung } = await import("./ladder.ts");
 const { GLIDE_MS } = await import("./glide.ts");
 const { WALKS } = await import("./figure/feel.ts");
 const { leave, placeYou } = await import("./figure/you.ts");
-const { S, toPage } = await import("./state.ts");
+const { S, toPage, toYard } = await import("./state.ts");
 const { countryFar } = await import("./zoom.ts");
+const { CountryRegion } = await import("./country.ts");
+const { CountryFar, countryFar: farMap } = await import("./map/country.ts");
+const { fromCountry, runAt, toCountry } = await import("./origin.ts");
 
 useFakeLeaf();
 afterEach(() => {
@@ -42,8 +53,10 @@ afterEach(() => {
 });
 afterAll(() => {
   setZoom(0);
-  Reflect.deleteProperty(globalThis, "window");
-  Reflect.deleteProperty(globalThis, "HTMLElement");
+  farMap.now = null;
+  // The window stays: the page's own timers may still fire after the last test (each file has a page of its own).
+  for (const k of ["document", "HTMLElement", "Element", "HTMLButtonElement", "getComputedStyle", "ResizeObserver"])
+    Reflect.deleteProperty(globalThis, k);
 });
 
 /** A page of a desktop's size for the input to listen on: a window, a document and the yard's canvas. */
@@ -57,6 +70,7 @@ function canvasPage(): EventTarget {
     innerWidth: 1280,
     innerHeight: 800,
     devicePixelRatio: 1,
+    matchMedia: () => ({ matches: false }),
   });
   Object.defineProperty(globalThis, "window", { value: win, configurable: true });
   Object.defineProperty(globalThis, "document", { value: new EventTarget(), configurable: true });
@@ -148,5 +162,98 @@ describe("one finger drawn over the map, up in the trap", () => {
       leave();
     }
     expect(moved).toEqual({ country: true, town: true, site: false });
+  });
+});
+
+/**
+ * The kit's stand-in page for the cards, as the page's own document (the input hears it), its canvases
+ * the graphics card's stand-ins; and the far map of the test country framed as the camera shows it.
+ */
+async function cardsAndMap(): Promise<InstanceType<typeof CountryFar>> {
+  const away = standInCanvases(new FakeCard());
+  const canvasOf = document.createElement.bind(document);
+  away();
+  aPage();
+  const doc = new EventTarget();
+  Object.defineProperties(doc, Object.getOwnPropertyDescriptors(document));
+  const part = document.createElement.bind(document);
+  Object.assign(doc, {
+    createElement: (tag: string) => (tag === "canvas" ? canvasOf(tag) : part(tag)),
+    querySelectorAll: () => [],
+  });
+  Object.defineProperty(globalThis, "document", { value: doc, configurable: true });
+  Object.defineProperty(globalThis, "getComputedStyle", {
+    value: () => ({ getPropertyValue: () => "", visibility: "visible" }),
+    configurable: true,
+  });
+  // A card beside its thing watches its own size; nothing here changes size.
+  const watching = class {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  };
+  Object.defineProperty(globalThis, "ResizeObserver", { value: watching, configurable: true });
+  const net = { get: async () => new Response(null, { status: 404 }), after: (_ms: number, fn: () => void) => fn() };
+  const homes = {
+    choices: async () => ({ is: "shut" }) as const,
+    take: async () => ({ is: "failed" }) as const,
+    claims: async () => [],
+  };
+  const far = new CountryFar(new CountryRegion(net, testCountry()), null, net, homes);
+  farMap.now = far;
+  const p = Painter.open(makeCanvas(1280, 800).c, scope());
+  if (p === null) throw new Error("no painter");
+  // The picture as the camera has it: a tile `s` of its pixels, its corner the screen's.
+  const s = S.view.z * 16;
+  const corner = toCountry(toYard(0, 0).x, toYard(0, 0).y);
+  // Drawn twice, its drawing made between (`map/press.test.ts`).
+  for (let k = 0; k < 2; k++) {
+    p.begin(null);
+    far.frame(
+      p,
+      { s, c: { x: Math.round((corner.x / 16) * s), y: Math.round((corner.y / 16) * s) }, w: 1280, h: 800 },
+      1 + k,
+    );
+    p.end();
+    // oxlint-disable-next-line no-await-in-loop -- the far map's answers between two frames
+    await Bun.sleep(5);
+  }
+  return far;
+}
+
+/** Escape pressed and let go, as a person does (the kit's keys let go of it: `noKeysHeld`, as no page here does). */
+function escape(): void {
+  const keyOf = { code: "Escape", key: "Escape", shiftKey: false, ctrlKey: false, metaKey: false, altKey: false };
+  window.dispatchEvent(Object.assign(new Event("keydown"), { ...keyOf, repeat: false }));
+  noKeysHeld();
+}
+
+describe("with the far map there", () => {
+  test("a tap or a click on a town opens its card, you not moving; Escape puts it away; a drag opens nothing", async () => {
+    // The yard a little west of the capital's square, as on the review page.
+    const capital = testCountry().layout.towns[0];
+    if (capital === undefined) throw new Error("no capital");
+    runAt({ x: capital.x * 16 - 1500, y: capital.y * 16 - 900 });
+    const { canvas, c } = await atRung("town");
+    await cardsAndMap();
+    const square = fromCountry(capital.x * 16 + 8, capital.y * 16 + 8);
+    const seen: string[] = [];
+    for (const how of ["mouse", "touch"] as const) {
+      press(canvas, how, square.x, square.y);
+      seen.push(`${how}: ${cardUp()?.ref ?? "none"}, going ${String(c.going)}`);
+      escape();
+      seen.push(`Escape: ${cardUp()?.ref ?? "none"}`);
+      press(canvas, how, square.x, square.y, 200, 80);
+      seen.push(`${how} drag: ${cardUp()?.ref ?? "none"}`);
+    }
+    expect(seen).toEqual([
+      "mouse: place:town-0, going false",
+      "Escape: none",
+      "mouse drag: none",
+      "touch: place:town-0, going false",
+      "Escape: none",
+      "touch drag: none",
+    ]);
+    runAt({ x: 0, y: 0 });
   });
 });

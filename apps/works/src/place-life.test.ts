@@ -15,6 +15,7 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { aPage, Part } from "@sequoia-leaf/kit/standin.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
+import type { Region } from "@sequoia-leaf/land";
 
 import { testCountry } from "../test/country.ts";
 
@@ -27,8 +28,9 @@ const outModule = await import("./figure/out.ts");
 const page = { out: null as InstanceType<typeof outModule.Out> | null };
 void mock.module("./figure/out.ts", () => ({ ...outModule, out: () => page.out }));
 const { Out } = outModule;
-const { tilesLeftSaid } = await import("./ui/abroad.ts");
-const { followPlace, keepClearOf, placeCard, placeShown, showPlace, stepPlace } = await import("./ui/place-card.ts");
+const { trapWords } = await import("./ui/abroad.ts");
+const { followPlace, keepClearOf, placeCard, placeShown, placeTick, placeWork, showPlace, stepPlace } =
+  await import("./ui/place-card.ts");
 const { markedPlaces } = await import("./map/pressed.ts");
 const { tellRung } = await import("./ui/rungs.ts");
 const { CountryRegion } = await import("./country.ts");
@@ -95,6 +97,37 @@ const cardWords = (): string =>
     .join(" ");
 
 const BOX = { x: 600, y: 300, w: 40, h: 30 };
+/** The page's frames counted, for its slow tick. */
+const tick = { n: 0 };
+
+/**
+ * The far map of `region` as the page has it (`countryFar.now`), Leaf answering who holds what with
+ * `claims`, and a frame of it at the Town rung with the capital at (`x`, `y`) on the screen, at `now`.
+ */
+function farMap(region: Region, claims: () => Promise<{ site: number; name: string | null }[]>) {
+  const net = { get: async () => new Response(null, { status: 404 }), after: (_ms: number, fn: () => void) => fn() };
+  const homes = {
+    choices: async () => ({ is: "shut" }) as const,
+    take: async () => ({ is: "failed" }) as const,
+    claims,
+  };
+  const far = new CountryFar(new CountryRegion(net, region), null, net, homes);
+  countryFar.now = far;
+  const town = region.layout.towns[0];
+  const p = Painter.open(makeCanvas(1280, 800).c, scope());
+  if (p === null || town === undefined) throw new Error("no painter, or no capital");
+  const frame = async (x: number, y: number, now = 1): Promise<void> => {
+    p.begin(null);
+    far.frame(
+      p,
+      { s: 1 / 2, c: { x: Math.round(town.x / 2) - x, y: Math.round(town.y / 2) - y }, w: 1280, h: 800 },
+      now,
+    );
+    p.end();
+    await Bun.sleep(1);
+  };
+  return { far, frame };
+}
 const capital = { is: "town", town: 0 } as const;
 
 describe("a place's card on the map", () => {
@@ -126,17 +159,21 @@ describe("a place's card on the map", () => {
     expect(go.label?.startsWith("Drive there: ")).toBe(true);
     go.on(document.createElement("button"));
     expect([cardUp(), placeShown()]).toEqual([null, null]);
-    const seen = { said: 0, apart: 0 };
+    // The bar's own words, each frame, against the mark: "N tiles left" exactly while it shows, never blinking.
+    const seen = { said: 0, apart: 0, blinks: 0, was: false };
     const marks = (): boolean => markedPlaces().some((p) => p.is === "town" && p.town === 0);
+    const frame = (alsoMarked: () => boolean) => (): void => {
+      const said = trapWords(me).state?.endsWith(" left") === true;
+      if (said) seen.said++;
+      if (said !== marks() || !alsoMarked()) seen.apart++;
+      if (seen.was && !marks()) seen.blinks++;
+      seen.was = marks();
+    };
     run(
       me,
       () => false,
       4,
-      () => {
-        const said = tilesLeftSaid(me) !== null;
-        if (said) seen.said++;
-        if (said !== marks()) seen.apart++;
-      },
+      frame(() => true),
     );
     // Another place's card while you drive: both marked, the drive's for as long as before.
     const town = { is: "town", town: 1 } as const;
@@ -145,46 +182,66 @@ describe("a place's card on the map", () => {
       me,
       () => false,
       2,
-      () => {
-        const said = tilesLeftSaid(me) !== null;
-        if (said) seen.said++;
-        if (said !== marks() || !markedPlaces().includes(town)) seen.apart++;
-      },
+      frame(() => markedPlaces().includes(town)),
     );
-    expect(seen.said).toBeGreaterThan(0);
-    expect(seen.apart).toBe(0);
+    expect([seen.said > 300, seen.apart, seen.blinks]).toEqual([true, 0, 0]);
     // Got down: the drive over, its mark with it.
     close();
     me.call();
     run(me, () => me.abroad.phase === "foot");
-    expect([tilesLeftSaid(me), markedPlaces()]).toEqual([null, []]);
+    expect([trapWords(me).state, markedPlaces()]).toEqual([null, []]);
   });
 
-  test("goes as the rung changes, on Escape, and on a press on bare land", () => {
+  test("goes as the rung changes, and on a press on bare land (Escape: `map-press.test.ts`)", () => {
     const me = outThere();
     showPlace(me.region, capital, BOX, () => []);
     tellRung("town");
     expect([cardUp(), placeShown(), markedPlaces()]).toEqual([null, null, []]);
     showPlace(me.region, capital, BOX, () => []);
-    // Escape puts the card away (`input.ts`), as any close does.
-    close();
-    expect([placeShown(), markedPlaces()]).toEqual([null, []]);
-    showPlace(me.region, capital, BOX, () => []);
     expect(showPlace(me.region, null, BOX, () => [])).toBe(false);
     expect([cardUp(), placeShown(), markedPlaces()]).toEqual([null, null, []]);
   });
 
-  test("says what is true now: somebody takes the site, and it says so, its offer gone", () => {
+  test("says what is true now: somebody takes the site, the map hears it, and the card says so", async () => {
     const me = outThere();
-    // The test country's site beside the capital (`test/country.ts`).
+    // The test country's site beside the capital (`test/country.ts`), and who holds what as Leaf answers.
     const site = me.region.layout.siteAt(32_580, 32_876);
     if (site === undefined) throw new Error("no site");
-    const free = { is: "site", site, look: "free", holder: null, name: "Ash Lea" } as const;
+    const claims: { site: number; name: string | null }[] = [];
+    const { far, frame } = farMap(me.region, async () => [...claims]);
+    await frame(640, 400, 1_000);
+    const free = far.placeNow({ is: "site", site, look: "free", holder: null, name: null });
     showPlace(me.region, free, BOX, () => []);
     expect(cardWords()).toContain("Free");
-    stepPlace({ ...free, look: "taken", holder: "Quillon" });
+    // Quillon takes it; the map asks again half a minute on.
+    claims.push({ site: site.n, name: "Quillon" });
+    await frame(640, 400, 32_000);
+    stepMapCard();
     expect(cardWords()).toContain("Quillon's");
     expect(cardWords()).not.toContain("Free");
+  });
+
+  test("looks at its words only when they can have changed: 60 frames of a drive, its distance four times a second", () => {
+    const me = outThere();
+    me.call();
+    run(me, () => me.abroad.phase === "riding");
+    showPlace(me.region, capital, BOX, () => []);
+    me.abroad.tap({ x: me.abroad.place.x + 960, y: me.abroad.place.y });
+    run(me, () => (me.abroad.trap?.speed ?? 0) > 0, 3);
+    const was = { ...placeWork };
+    // A second of driving at 60 frames, the page's slow tick every fifteenth (`main.ts`).
+    run(
+      me,
+      () => false,
+      1,
+      () => {
+        tick.n++;
+        if (tick.n % 15 === 0) placeTick();
+      },
+    );
+    const [built, drawn] = [placeWork.built - was.built, placeWork.drawn - was.drawn];
+    // Built on the four ticks alone, nothing it says changed between; drawn again where the distance had.
+    expect([built, drawn > 0 && drawn <= built]).toEqual([4, true]);
   });
 
   test("follows its place as the map moves, placed again only where it moved", () => {
@@ -216,6 +273,7 @@ describe("a place's card on the map", () => {
     for (let k = 0; k < 60; k++) keepClearOf({ ...you.box, x: 1100 - k * 4 });
     expect(reads).toHaveBeenCalledTimes(0);
     reads.mockRestore();
+    expect(at()).toEqual(first);
     // You come under it: placed again, clear of you.
     you.box = { x: first.x - 12, y: first.y - 12, w: 24, h: 24 };
     keepClearOf(you.box);
@@ -224,34 +282,16 @@ describe("a place's card on the map", () => {
     const inside = (p: { x: number; y: number }): boolean =>
       p.x >= you.box.x && p.x <= you.box.x + you.box.w && p.y >= you.box.y && p.y <= you.box.y + you.box.h;
     expect([inside(first), inside(again)]).toEqual([true, false]);
+    // Clear of you, it stays where it is placed, frame after frame.
+    for (let k = 0; k < 30; k++) keepClearOf(you.box);
+    expect(at()).toEqual(again);
     expect(cardUp()?.ref).toBe("place:town-0");
   });
 
   test("goes once its place has left the screen", async () => {
     const me = outThere();
     const region = me.region;
-    const far = new CountryFar(
-      new CountryRegion({ get: async () => new Response(null, { status: 404 }), after: (_ms, fn) => fn() }, region),
-      null,
-      { get: async () => new Response(null, { status: 404 }), after: (_ms, fn) => fn() },
-      { choices: async () => ({ is: "shut" }), take: async () => ({ is: "failed" }), claims: async () => [] },
-    );
-    countryFar.now = far;
-    const town = region.layout.towns[0];
-    if (town === undefined) throw new Error("no capital");
-    const p = Painter.open(makeCanvas(1280, 800).c, scope());
-    if (p === null) throw new Error("no painter");
-    /** A frame of the Town rung with the capital at (`x`, `y`) on the screen. */
-    const frame = async (x: number, y: number): Promise<void> => {
-      p.begin(null);
-      far.frame(
-        p,
-        { s: 1 / 2, c: { x: Math.round(town.x / 2) - x, y: Math.round(town.y / 2) - y }, w: 1280, h: 800 },
-        1,
-      );
-      p.end();
-      await Bun.sleep(1);
-    };
+    const { frame } = farMap(region, async () => []);
     await frame(640, 400);
     showPlace(region, capital, BOX, () => []);
     stepMapCard();

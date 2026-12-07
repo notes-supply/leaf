@@ -71,10 +71,12 @@ export const yardOnly = <T>(it: T | null): T | null => (beyondYard() ? null : it
 /** The view stands at a rung (null for a yard alone): the bar shows it lit, and the page steps the yard's building back from the Site rung, the hand put down. */
 export function tellRung(r: Rung | null): void {
   const was = beyondYard();
-  if (r !== shown.rung) rungHooks.stepped();
+  // A rung changed changes what stands over the map (the bar, the key, the yard's building stepping back).
+  if (r !== shown.rung) {
+    rungHooks.stepped();
+    coversMoved();
+  }
   shown.rung = r;
-  // What stands over the map changes with the rung (the bar, the key, the yard's building stepping back).
-  coversMoved();
   // Stepping back, the building puts down what was in hand, as going out of the gate does (`abroad.ts`); coming back in picks nothing up.
   if (beyondYard() && !was) setTool(null);
   if (bar.nav === null || bar.back === null) return;

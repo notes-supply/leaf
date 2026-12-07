@@ -71,8 +71,8 @@ const TOWN_KINDS: Readonly<Record<string, string>> = {
 
 /**
  * The place the card shows, as the map has it now, and the region it is read from; where it stood on the
- * screen when the card was last placed beside it, where the card itself stands (`Keep.placed`) and
- * whether you were under it at the last frame, how the card is placed (`Keep`), and what it says (`print`). The drive its button set off (its place, and the trip's `leg`), marked while the bar says how
+ * screen when the card was last placed beside it, where the card itself stands (`Keep.placed`), how the
+ * card is placed (`Keep`), and what it says (`print`). The drive its button set off (its place, and the trip's `leg`), marked while the bar says how
  * far is left of it; the places marked now. The towns' names, and whether the cards know the kind.
  */
 const held: {
@@ -80,9 +80,9 @@ const held: {
   region: Region | null;
   at: Box | null;
   card: { readonly at: Box; readonly sheet: boolean } | null;
-  over: boolean;
   keep: Keep;
   print: string;
+  state: string;
   drive: { readonly place: MapPlace; readonly leg: number } | null;
   marked: string;
   names: ReadonlyMap<number, string> | null;
@@ -92,9 +92,9 @@ const held: {
   region: null,
   at: null,
   card: null,
-  over: false,
   keep: {},
   print: "",
+  state: "",
   drive: null,
   marked: "",
   names: null,
@@ -260,7 +260,7 @@ const refOf = (place: MapPlace): string =>
 
 /** The card's place forgotten: its mark goes, but for a drive its button set off (`remark`). */
 function forget(): void {
-  Object.assign(held, { place: null, at: null, card: null, over: false, print: "" });
+  Object.assign(held, { place: null, at: null, card: null, print: "" });
   remark(out());
 }
 
@@ -310,34 +310,70 @@ export function showPlace(
   }
   tell();
   const keep: Keep = { clear, foot: true, placed: (at, sheet) => void (held.card = { at, sheet }) };
-  Object.assign(held, { place, region, at: box, keep, print: printOf(region.layout, place) });
+  Object.assign(held, {
+    place,
+    region,
+    at: box,
+    keep,
+    print: printOf(region.layout, place),
+    state: stateOf(place, out()),
+  });
   remark(out());
   // Beside the place on the side with most room, clear of the interface; on a phone a sheet at the foot (`Keep`).
   return pick(refOf(place), box.x, box.y, box.w, box.h, keep);
 }
 
-/** What the card says, in a line: made again when this changes. */
-const printOf = (plan: Plan, place: MapPlace): string => JSON.stringify(placeCard(plan, place, out()));
+/** What a place's card has done, counted (a test's): descriptions built to compare, and cards drawn again. */
+export const placeWork = { built: 0, drawn: 0 };
+
+/** What the card says, in a line: drawn again when this changes. */
+function printOf(plan: Plan, place: MapPlace): string {
+  placeWork.built++;
+  return JSON.stringify(placeCard(plan, place, out()));
+}
+
+/**
+ * What can change what the card says from one frame to the next, in a line: who holds the site as the
+ * map hears it, and how you go (what its button would do: the trap's phase, inside your fence or out).
+ * How far it is is looked at on the page's slow tick (`placeTick`).
+ */
+function stateOf(place: MapPlace, o: Out | null): string {
+  const site = place.is === "site" ? `${place.look}|${place.holder ?? ""}|${place.name ?? ""}` : "";
+  return o === null ? site : `${site}|${o.abroad.phase}|${String(o.abroad.drawingUp)}|${String(o.outside)}`;
+}
+
+/** The card's words looked at again: built to compare, drawn again only where they changed. */
+function reprint(): void {
+  const [place, region] = [held.place, held.region];
+  if (place === null || region === null) return;
+  const print = printOf(region.layout, place);
+  if (print === held.print) return;
+  held.print = print;
+  placeWork.drawn++;
+  refresh();
+}
+
+/** The page's slow tick (four times a second, as the bar's words): the card's words looked at again, how far it is among them. */
+export const placeTick = (): void => reprint();
 
 /** The place whose card is up, if any. */
 export const placeShown = (): MapPlace | null => held.place;
 
 /**
- * A frame, with the card's place as the map has it now (`now`; none with no card up): what the card says
- * made again where it changed, and the mark: the card's place, else the place a drive its button set off
- * goes to, while the bar says how far is left of that drive.
+ * A frame, with the card's place as the map has it now (`now`; none with no card up): the card's words
+ * looked at again only where something they say can have changed this frame (`stateOf`), and the marks:
+ * the card's place, and the place a drive its button set off goes to while the bar says how far is left.
  */
 export function stepPlace(now: MapPlace | null): void {
   const o = out();
   const d = held.drive;
   if (d !== null && (o === null || o.trip.leg !== d.leg || o.trip.left === null)) held.drive = null;
-  const region = held.region;
-  if (held.place !== null && now !== null && region !== null) {
+  if (held.place !== null && now !== null) {
     held.place = now;
-    const print = printOf(region.layout, now);
-    if (print !== held.print) {
-      held.print = print;
-      refresh();
+    const state = stateOf(now, o);
+    if (state !== held.state) {
+      held.state = state;
+      reprint();
     }
   }
   remark(o);
@@ -353,30 +389,26 @@ function remark(o: Out | null): void {
   ]);
 }
 
-/** The card's place stands at `box` on the screen now (CSS pixels): the card is placed beside it again, only where it has moved. */
+/** The card's place stands at `box` on the screen now (CSS pixels): the card is carried with it, only where it has moved, on the side it took (`Keep`). */
 export function followPlace(box: Box): void {
   const a = held.at;
-  if (held.place === null || (a !== null && a.x === box.x && a.y === box.y && a.w === box.w && a.h === box.h)) return;
+  // A sheet along the foot does not move with its place.
+  if (held.place === null || held.card?.sheet === true) return;
+  if (a !== null && a.x === box.x && a.y === box.y && a.w === box.w && a.h === box.h) return;
   held.at = box;
   moveCard(canvasCard, { ...box, keep: held.keep });
 }
 
-/** How near a card's edge you count as under it, in CSS pixels. */
-const NEAR = 8;
-
 /**
- * A frame, you at `you` on the screen (CSS pixels, where you are drawn): you are never under the card
- * you did not put there (the owner's call). Coming under it, `NEAR` round, it is placed again clear of
- * you, as at the press; a sheet along the foot stays, and the view takes hold of you, so you show above
- * it. Worked out from where the card was last placed (`Keep.placed`): nothing asked of the page.
+ * A frame, you at `you` on the screen (CSS pixels, where you are drawn, with room round you): you are
+ * never under the card you did not put there (the owner's call). Under it, it is placed again clear of
+ * you, as at the press (`you` is among what it keeps clear of); a sheet along the foot stays, and the
+ * view takes hold of you, so you show above it. Worked out from where the card was last placed
+ * (`Keep.placed`): nothing asked of the page.
  */
 export function keepClearOf(you: Box | null): void {
   const [c, at] = [held.card, held.at];
-  const near = you === null ? null : { x: you.x - NEAR, y: you.y - NEAR, w: you.w + 2 * NEAR, h: you.h + 2 * NEAR };
-  const over = c !== null && near !== null && held.place !== null && overlaps(c.at, near);
-  if (over && !held.over && c !== null && at !== null) {
-    if (c.sheet) placeHooks.setOff();
-    else moveCard(canvasCard, { ...at, keep: held.keep });
-  }
-  held.over = over;
+  if (c === null || at === null || you === null || held.place === null || !overlaps(c.at, you)) return;
+  if (c.sheet) placeHooks.setOff();
+  else moveCard(canvasCard, { ...at, keep: held.keep });
 }

@@ -10,9 +10,9 @@
 import type { Place } from "@sequoia-leaf/factory";
 import { close } from "@sequoia-leaf/kit/card.ts";
 import type { Box } from "@sequoia-leaf/kit/place.ts";
+import type { Region } from "@sequoia-leaf/land";
 
 import { holdView, inset, look } from "./camera.ts";
-import { countryside } from "./countryside.ts";
 import { youAt } from "./figure/you.ts";
 import { atMap, clearMiddle } from "./ladder.ts";
 import { countryFar, type MapPlace } from "./map/country.ts";
@@ -26,35 +26,42 @@ import { followPlace, keepClearOf, placeHooks, placeShown, showPlace, stepPlace 
 // As a card's drive sets off, the view takes hold of you again, wherever the card had moved it.
 placeHooks.setOff = () => holdView(false);
 
-/** You on the screen (CSS pixels), your marker's size round you far out (`px` screen pixels to a pixel of its letters): what a place's card keeps clear of too. */
+/** Room kept round you by a place's card, in CSS pixels. */
+const ROOM = 8;
+
+/**
+ * You on the screen (CSS pixels), your marker's size round you far out (`px` screen pixels to a pixel
+ * of its letters) and `ROOM` more: what a place's card keeps clear of as it is placed, and is placed
+ * again for once you come inside it (`keepClearOf`), one box for both.
+ */
 function youBox(px = wordPixels(window.devicePixelRatio || 1)): Box[] {
   const c = youAt();
   if (c === null) return [];
   const at = toPage(c.x, c.y);
-  const r = markerReach(px) / (window.devicePixelRatio || 1);
+  const r = markerReach(px) / (window.devicePixelRatio || 1) + ROOM;
   return [{ x: at.x - r, y: at.y - r, w: 2 * r, h: 2 * r }];
 }
 
 /** Where a place pressed is gone to on the page (its pixels): a town's square, a site's middle. */
-function middleOf(place: MapPlace): Place | null {
+function middleOf(region: Region, place: MapPlace): Place | null {
   if (place.is === "site") return fromCountry(place.site.cut.x * 16 + 8, place.site.cut.y * 16 + 8);
-  const t = countryside()?.region.region.layout.towns[place.town];
+  const t = region.layout.towns[place.town];
   return t === undefined ? null : fromCountry(t.x * 16 + 8, t.y * 16 + 8);
 }
 
 /** A press at a place of the page (`p`; on the screen at `pageX`, `pageY`): at the Town or Country rung, what is there on its card, or none for bare land; says whether it was the map's. */
 export function pressedMap(p: Place, pageX: number, pageY: number): boolean {
   if (!atMap()) return false;
-  const [far, c] = [countryFar.now, countryside()];
-  if (far === null || c === null) return true;
+  const far = countryFar.now;
+  if (far === null) return true;
   const at = toCountry(p.x, p.y);
   const place = far.placeAt(at.x / 16, at.y / 16);
   // The place and its name on the screen (CSS pixels), for the card to keep clear of; the press itself where there is none.
   const box = (place === null ? null : screenBox(far, place)) ?? { x: pageX, y: pageY, w: 1, h: 1 };
-  if (!showPlace(c.region.region, place, box, () => [...coverBoxes(), ...youBox()]) || place === null) return true;
+  if (!showPlace(far.region, place, box, () => [...coverBoxes(), ...youBox()]) || place === null) return true;
   // On a phone the card is a sheet along the foot: the place brought into what is left above it (read once, as it is placed).
   const sheet = document.querySelector(".k-info.sheet:not(.top)");
-  const mid = middleOf(place);
+  const mid = middleOf(far.region, place);
   if (sheet !== null && mid !== null)
     showAt(mid, window.innerWidth / 2, (inset.top + sheet.getBoundingClientRect().top) / 2);
   return true;

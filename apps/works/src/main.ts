@@ -73,6 +73,7 @@ import { letters } from "./ui/letter.ts";
 import { feed, initNotes, tickNotes } from "./ui/notes.ts";
 import { initPanels, panelHooks, refreshPanel } from "./ui/panels.ts";
 import { $ } from "./ui/parts.ts";
+import { placeTick } from "./ui/place-card.ts";
 import { rungHooks } from "./ui/rungs.ts";
 import { startSettings } from "./ui/settings.ts";
 import { viewHooks } from "./ui/views.ts";
@@ -96,6 +97,8 @@ function refreshAll(): void {
   refreshDock();
   refreshPanel();
   refreshCard();
+  // A place's card on the map says how far it is again (`ui/place-card.ts`).
+  placeTick();
 }
 
 /** The parts whose size `measure` reads: it reads them again whenever one of them changes size. */

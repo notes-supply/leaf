@@ -25,7 +25,7 @@ import { savesData } from "@sequoia-leaf/kit/net.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import type { Ctx, Pt } from "@sequoia-leaf/kit/util.ts";
-import { mapShape, type Parcel, readMap } from "@sequoia-leaf/land";
+import { mapShape, type Parcel, readMap, type Region } from "@sequoia-leaf/land";
 
 import { type CountryRegion, fetchBytes, fetchPart, type PartsNet } from "../country.ts";
 import type { Packed } from "../figure/feet.ts";
@@ -394,6 +394,11 @@ export class CountryFar {
       x1: Math.max(box.x1, plate.x1),
       y1: Math.max(box.y1, plate.y1),
     };
+  }
+
+  /** The country's region the map draws. */
+  get region(): Region {
+    return this.#country.region;
   }
 
   /** A place pressed on the map as the map has it now: a site's mark, holder and name read again, as the claims it hears change them. */

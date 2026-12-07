@@ -169,6 +169,20 @@ describe("a card drawn again", () => {
     // Beside the thing, clear of it; along the foot, across the page from its left.
     expect([told[0]?.x !== 600 || told[0]?.y !== 300, told[1]?.x]).toEqual([true, 0]);
   });
+  test("kept by its game (`Keep`), moves with its thing by as much, on the side it took, across the middle; it chooses again only where it no longer fits", () => {
+    if (!shown.page) throw new Error("no page");
+    register("gauge", () => ({ name: "Gauge" }));
+    const at: { x: number; y: number }[] = [];
+    const keep = { placed: (b: { x: number; y: number }) => void at.push({ x: b.x, y: b.y }) };
+    pick("gauge:1", 200, 300, 32, 32, keep);
+    // The thing carried across the middle of an 1280 wide page, 12 a frame: 60 frames.
+    for (let k = 1; k <= 60; k++) moveCard(canvasCard, { x: 200 + k * 12, y: 300, w: 32, h: 32, keep });
+    const offsets = new Set(at.map((p, k) => `${p.x - (200 + k * 12)},${p.y - 300}`));
+    expect([at.length, offsets.size]).toEqual([61, 1]);
+    // Carried past the page's edge, it does not leave it: it chooses again.
+    moveCard(canvasCard, { x: 1270, y: 300, w: 32, h: 32, keep });
+    expect(at.at(-1)?.x).toBeLessThanOrEqual(1280 - 4);
+  });
   test("for a thing that has left the page, with no place kept, is put away, not shown at the page's corner", () => {
     const page = shown.page;
     if (!page) throw new Error("no page");

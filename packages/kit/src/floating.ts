@@ -1,5 +1,16 @@
 /** A floating card follows a moving anchor from its last measured size. */
-import { beside, type Box, clear, EDGE, type Placed, type Room, roomiest, sheet, type Side } from "./place.ts";
+import {
+  beside,
+  type Box,
+  clear,
+  EDGE,
+  overlaps,
+  type Placed,
+  type Room,
+  roomiest,
+  sheet,
+  type Side,
+} from "./place.ts";
 import { scope } from "./scope.ts";
 
 /** Puts a box at a corner, no taller than `most` (it scrolls, or shows what fits): its place is written only where it moves. */
@@ -50,6 +61,31 @@ function anchored(
   writePlace(card, `translate(${x}, ${y})`, p.most, size.h);
 }
 
+/** The thing a kept card (`Keep`) was last placed beside, where it was then. */
+const keptBeside: { spot: Box | null } = { spot: null };
+
+/**
+ * Where a card for a thing that asks for it (`Keep`) stands: as its thing moves (`moved`), where it
+ * stood, carried as far as its thing went, on the side it took, while that is in the window and clear
+ * of the thing and of what it keeps clear of; else, and when first placed, on the side with the most
+ * room (`roomiest`).
+ */
+function keptPlace(
+  page: { corner: { x: number; y: number } | null; side: Side | null },
+  moved: boolean,
+  spot: Box,
+  size: { w: number; h: number },
+  r0: { w: number; h: number },
+): Placed {
+  const [c, side, was, off] = [page.corner, page.side, keptBeside.spot, spot.keep?.clear?.() ?? []];
+  keptBeside.spot = spot;
+  if (!moved || c === null || side === null || was === null) return roomiest(size, spot, r0, off);
+  const at = { x: c.x + spot.x - was.x, y: c.y + spot.y - was.y, w: size.w, h: size.h };
+  const inside = at.x >= EDGE && at.y >= EDGE && at.x + at.w <= r0.w - EDGE && at.y + at.h <= r0.h - EDGE;
+  const fits = inside && !overlaps(at, spot) && !off.some((b) => overlaps(b, at));
+  return fits ? { x: at.x, y: at.y, side, most: size.h } : roomiest(size, spot, r0, off);
+}
+
 /** Tells a thing's game where its card stands, where it asked (`Keep.placed`). */
 const told = (spot: Box | null, at: Box, asSheet: boolean): void => spot?.keep?.placed?.(at, asSheet);
 
@@ -74,11 +110,10 @@ export function placeFloating(
   }
   if (!spot) return false;
   // A thing that asks for the most room, clear of what stands over its canvas (`Keep`), gets it; else the rule.
-  const keep = spot.keep;
   const p =
-    keep === undefined
+    spot.keep === undefined
       ? beside(size, spot, r0, how === "new" || !page.side ? { side: o.side } : { side: o.side, was: page.side })
-      : roomiest(size, spot, r0, keep.clear?.() ?? []);
+      : keptPlace(page, how === "follow", spot, size, r0);
   page.corner = { x: p.x, y: p.y };
   page.side = p.side;
   if (moving) anchored(card, p, size, r0, o.side);

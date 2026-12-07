@@ -7,6 +7,11 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 
 import { coverReads, coversMoved, mapCovers } from "./covers.ts";
 
+// The rung bar's module draws onto canvases made as the page's modules load: a document whose canvases keep nothing.
+const inert: () => unknown = new Proxy(() => inert, { get: () => inert, set: () => true });
+Object.defineProperty(globalThis, "document", { value: { createElement: () => inert }, configurable: true });
+const { tellRung } = await import("./rungs.ts");
+
 /** A part of the interface over the map: shown, 40 by 20 at (10, 10). */
 class Part {
   readonly hidden = false;
@@ -44,5 +49,17 @@ describe("what covers the map", () => {
     coversMoved();
     mapCovers();
     expect([coverReads() - was, asked.mock.calls.length]).toEqual([2, 2]);
+  });
+
+  test("told the same rung four times a second (the bar's refresher), is read once; a new rung, once more", () => {
+    const was = coverReads();
+    for (let k = 0; k < 60; k++) {
+      tellRung("town");
+      mapCovers();
+    }
+    expect(coverReads() - was).toBe(1);
+    tellRung("country");
+    mapCovers();
+    expect(coverReads() - was).toBe(2);
   });
 });

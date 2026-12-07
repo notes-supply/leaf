@@ -31,6 +31,7 @@ import { S } from "../state.ts";
 import { awayBySite, awayWords } from "../stills/catching.ts";
 import { walkedIn, type Watched } from "../stills/watched.ts";
 import { setTool } from "../tools.ts";
+import { coversMoved } from "./covers.ts";
 import { $, button, pic, shows } from "./parts.ts";
 import { listsPlaces, pressHome } from "./places-card.ts";
 
@@ -164,19 +165,18 @@ export function trapWords(o: Out): { button: string; busy: boolean; state: strin
  * map for as long (`ui/place-card.ts`): the one condition, read by both.
  */
 export function tilesLeftSaid(o: Pick<Out, "abroad" | "trip">): number | null {
-  const t = o.abroad.trap;
-  if (o.abroad.phase !== "riding" || t === null || t.settingOff || t.speed <= 0) return null;
-  return o.trip.left;
+  // The drive is on, not the trap moved this frame: a turn on the spot, or a wait for land at a corner, blinks neither.
+  return o.abroad.phase === "riding" && !o.abroad.drawingUp ? o.trip.left : null;
 }
 
-/** How the trap is while you are up in it: standing, driven, or driven to a place you chose, with how far is left (none where it cannot be known). */
+/** How the trap is while you are up in it: on a drive to a place you chose, with how far is left; else setting off, standing, or driven. */
 function ridingWords(o: Out): string {
+  const left = tilesLeftSaid(o);
+  if (left !== null) return `${wayWords(Math.max(1, left))} left`;
   const t = o.abroad.trap;
   // Its way being looked for (`figure/asking.ts`): a moment, said as setting off.
   if (t?.settingOff === true) return "Setting off";
-  if (t === null || t.speed <= 0) return "In the trap";
-  const left = tilesLeftSaid(o);
-  return left === null ? "Driving" : `${wayWords(Math.max(1, left))} left`;
+  return t === null || t.speed <= 0 ? "In the trap" : "Driving";
 }
 
 /** What Home is called: with no yard here, the town its gate takes you to. */
@@ -301,6 +301,8 @@ export function abroadBar(asks: AbroadAsks): () => void {
   );
   host.append(where, offer, el("div", "acts", {}, trap, home, land), people);
   const refresh = shows(abroadPrint, (p) => {
+    // The bar coming or going changes what stands over the map (`ui/covers.ts`); grown, it is measured again (`main.ts`).
+    if (host.hidden !== (p === null)) coversMoved();
     host.hidden = p === null;
     if (p === null) return;
     land.hidden = !p.land;
