@@ -33,7 +33,7 @@
  * Every queue is a ring of `CART_HOLDS` things made with the route, so a tick moves things and makes
  * nothing; the order things came in is kept all the way.
  */
-import { type CoinChange, whole } from "@sequoia-leaf/core";
+import { type CoinChange, PACES, whole } from "@sequoia-leaf/core";
 
 import { fromBase64, toBase64 } from "./bytes.ts";
 import { TICK_MS } from "./clock.ts";
@@ -72,8 +72,8 @@ export {
   WAITING,
 } from "./kinds/rings.ts";
 
-/** How fast a cart goes, in tiles a second. */
-export const CART_PACE = 16;
+/** How fast a cart goes, in tiles a second (core's `PACES`, beside a figure's and the trap's). */
+export const CART_PACE = PACES.cart;
 /** What a cart costs past the first two, in Coins, and how much dearer each next is, in thousandths. */
 export const CART_FIRST = 2_000;
 export const CART_RISE = 1_050;

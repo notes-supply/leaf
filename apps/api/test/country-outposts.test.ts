@@ -8,6 +8,7 @@
 import { describe, expect, it } from "bun:test";
 
 import type { PlayerId } from "@sequoia-leaf/core";
+import { legsOf } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
 import { Effect } from "effect";
 
@@ -15,7 +16,7 @@ import { Coins, WELCOME_COINS } from "../src/play/coins.ts";
 import { LandRecords } from "../src/play/lands.ts";
 import type { Play } from "../src/play/service.ts";
 import { alice, bob, carol, countryLeaves, jsonOf, keep } from "./country-leaf.ts";
-import { A, B, C, OUTPOST, OUTPOST2, testSites } from "./country-sites.ts";
+import { A, B, C, OUTPOST, OUTPOST2, testRegion, testSites } from "./country-sites.ts";
 
 const { leafWith } = countryLeaves();
 type Leaf = ReturnType<typeof leafWith>;
@@ -40,11 +41,16 @@ async function homed(
   expect((await l.settled(who, "POST", "/v1/game/country/homes", { site })).status).toBe(200);
 }
 
-/** The test town's two outpost sites as the list gives them (by site), the first as said and the second free. */
-const twoSites = (first: { free: boolean; yours: boolean }) =>
+/** The drive from a home's site to a site as the plan's legs give it: its lanes and its roads (`country-drives.test.ts`). */
+const wayOf = (from: number, site: number): { lanes: number; roads: number } | null => {
+  const legs = legsOf(testRegion().layout, from, site)?.legs;
+  return legs === undefined ? null : { lanes: legs[0] + legs[2], roads: legs[1] };
+};
+/** The test town's two outpost sites as the list gives them (by site), the first as said and the second free, each with the drive from a home on `from` (`country-drives.test.ts`). */
+const twoSites = (first: { free: boolean; yours: boolean }, from = A.n) =>
   [
-    { site: OUTPOST().n, ...first },
-    { site: OUTPOST2().n, free: true, yours: false },
+    { site: OUTPOST().n, ...first, drive: wayOf(from, OUTPOST().n) },
+    { site: OUTPOST2().n, free: true, yours: false, drive: wayOf(from, OUTPOST2().n) },
   ].toSorted((a, b) => a.site - b.site);
 const balance = (l: Leaf, player: PlayerId): Promise<number> => l.leaf.run(Coins.use((c) => c.balance(player)));
 /** A take, at the price the page was shown: the first outpost's unless said. */

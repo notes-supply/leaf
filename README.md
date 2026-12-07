@@ -1739,6 +1739,7 @@ route below is `404` with `country_shut`, and nothing is written.
 | `GET /v1/game/country/towns/{town}/outposts` | A town's home sites as outposts, the next one's price and why not yet.                                        |
 | `POST /v1/game/country/outposts`             | Takes `{ "site": <id> }` as an outpost; answers its land and rev.                                             |
 | `DELETE /v1/game/country/outposts/{site}`    | Gives up the player's outpost there, while only its house stands.                                             |
+| `GET /v1/game/country/places`                | The player's home and outposts, with the drive to each from the home's gate.                                  |
 | `POST /v1/game/country/routes`               | Joins a loading dock and a cart dock in two of the player's yards by road; answers the route's name and dock. |
 | `POST /v1/game/country/routes/carts`         | Takes `{ "route", "price" }`: buys the route of that name another cart; answers its carts and rev.            |
 | `GET /v1/game/country/stills?sites=`         | Up to 16 sites' stills at once, each with the tag the page holds.                                             |
@@ -1810,9 +1811,22 @@ route below is `404` with `country_shut`, and nothing is written.
   `no_such_site` in the path, `400` `invalid_sites` in the list.
 - **Outposts** (`docs/COUNTRY.md` 8 and 10, `outpost-keeping.ts`): every town but the
   capital takes them, on its home sites (`outpostTown`). The list is
-  `{ "town", "sites": [{ "site", "free", "yours" }], "price", "refused" }`: the
-  next outpost's price (null past the third), and why one may not be taken now
-  (null: it may). Taking one makes the site's land on the sites' thread under
+  `{ "town", "sites": [{ "site", "free", "yours", "drive" }], "price", "refused" }`:
+  the next outpost's price (null past the third), and why one may not be taken
+  now (null: it may). `drive` is the drive to the site from the player's home's
+  gate, `{ "lanes", "roads" }`: its tiles through the towns' lanes at either end
+  (each site's gate to its town's square) and along the roads between the
+  squares, as a cart route between them goes (`legsOf`). They add up to the
+  route's length (`routeLength`), which a route card says, so a drive has one
+  length wherever it is said, and its time is each part at its own pace (core's
+  `PACES`, `driveSeconds`). Null for a player with no home, or where no way joins
+  them. A town's drives from a home are worked out together on the sites' thread
+  (about 0.1 s a town) and kept for the 256 towns and homes asked for last, `202`
+  meanwhile. `GET /v1/game/country/places` answers the player's places the same
+  way, `{ "places": [{ "site", "kind", "town", "drive" }] }`: the home first
+  (`"kind": "home"`, `"drive": { "lanes": 0, "roads": 0 }`), then each outpost in
+  the yard's order with its drive from the home's gate; none for a player with
+  no home. Taking one makes the site's land on the sites' thread under
   its town's kind's rule, then in the yard's one transaction keeps the record,
   the claim (kind `outpost`) and the yard with its new outpost and house, and
   posts its Coins, keyed as a command's are; asked again for the player's own

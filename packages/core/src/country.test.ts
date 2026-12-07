@@ -11,6 +11,7 @@ import {
   type CountryEntry,
   decodeCountryFrame,
   decodeCountryMove,
+  driveSeconds,
   encodeCountryFrame,
   encodeCountryMove,
   type Going,
@@ -18,6 +19,7 @@ import {
   hears,
   MOST_GOING,
   PACE,
+  PACES,
   readCountry,
   TILE_UNITS,
 } from "./country.ts";
@@ -46,6 +48,15 @@ describe("the country's size", () => {
   it("goes 128 art pixels a second on foot and 832 in a trap, which 16 bits carry", () => {
     expect(PACE).toEqual({ foot: 2048, trap: 13_312 });
     expect(PACE.trap).toBeLessThan(MOST_GOING);
+  });
+
+  it("allows the paces of the one table (`PACES`): on foot a run, in a trap its road pace", () => {
+    expect(PACE).toEqual({ foot: PACES.run * TILE_UNITS, trap: PACES.trap.road * TILE_UNITS });
+  });
+
+  it("times a drive as its lanes at the lane pace and its roads at the road pace", () => {
+    expect(driveSeconds({ lanes: PACES.trap.lane, roads: PACES.trap.road })).toBe(2);
+    expect(driveSeconds({ lanes: 0, roads: 0 })).toBe(0);
   });
 });
 

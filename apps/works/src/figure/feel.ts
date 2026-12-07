@@ -1,9 +1,13 @@
 /**
  * The numbers that tune how being somebody in the yard feels, together, each with what it is and its
- * unit. Paces themselves are the rules' (`WALK` and `RUN` in the factory's `footing.ts`); everything
- * here is the page's own. They were carried over from Outworks (`apps/page/src/feel.ts`), which took
- * most of them from the town.
+ * unit. Paces themselves are core's table (`PACES`: a walk, a run, the trap's road and lane), read by
+ * the rules and Leaf too; everything else here is the page's own. They were carried over from
+ * Outworks (`apps/page/src/feel.ts`), which took most of them from the town.
  */
+import { PACES, PIXEL_UNITS, TILE_UNITS } from "@sequoia-leaf/core";
+
+/** Art pixels a tile. */
+const TILE_PX = TILE_UNITS / PIXEL_UNITS;
 
 /** How a figure walks and runs. */
 export const GAIT = {
@@ -54,11 +58,11 @@ export const STRIDE = {
  */
 export const WALKS = { yards: false };
 
-/** How the pony trap is driven (`trap.ts`, `reins.ts`). Leaf allows a trap 832 pixels a second. */
+/** How the pony trap is driven (`trap.ts`, `reins.ts`). Leaf allows a trap its road pace (core's `PACE`). */
 export const DRIVE = {
-  /** Its paces, in pixels a second: on a road between towns, in a lane or a town's square, and off both. */
-  road: 832,
-  lane: 448,
+  /** Its paces, in pixels a second: on a road between towns and in a lane or a town's square (core's `PACES`, which Leaf's allowance reads), and off both. */
+  road: PACES.trap.road * TILE_PX,
+  lane: PACES.trap.lane * TILE_PX,
   off: 288,
   /** Seconds its pace takes to settle on a new one (a change of ground, setting off): about a second, eased in and out. */
   settle: 1,
