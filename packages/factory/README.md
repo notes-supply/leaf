@@ -265,13 +265,22 @@ for their range.
   one thing a tick, and never fewer than its grade carries. Who gets a place at one more than one thing
   hands into (`Wire.waysIn`, `MERGING`) is the rule of every grade (`transport/arrival.ts`): where its
   ways take turns, the way whose turn it is; where they do not (a belt fed from a side), the way the
-  tick steps first (`ORDER`). A thing from a way later in that order comes in first only where it is a
-  tile or more ahead and can go on out, so it never holds the earlier way's thing back; a thing that
-  joins from a belt, tunnel or holder comes up behind what went before it, so no place goes empty. The
-  carriers of one tile behind it step right after it, in that order (`drain`), so which way a row
-  faces changes nothing. At the end of the tick each fast carrier of one tile, downstream first, sends
-  again what it was refused and takes in what waits (`transport/catchup.ts`). Grades 1 to 5 play as
-  they always have; `test/fastshares.test.ts` holds grades 6 to 9 to the split grade 5 gives.
+  tick steps first (`ORDER`, from the ways that really hand into it). A thing from a way later in that
+  order comes in first only where it is a tile or more ahead and can go on out, so it never holds the
+  earlier way's thing back; that way is then owed a place this tick and keeps its turn (`turnAfter`,
+  `Wire.nodeOwed`). Where ways take turns, a thing that joins from a belt, tunnel or holder comes up
+  behind what went before it; where they do not, any thing once something has come in this tick
+  (`Wire.nodeIn`), so no place goes empty and the first way keeps every place it fills. A belt or
+  tunnel's things that cross this tick are taken in their turn as far back as its first tile, the line
+  then stepping as if they had gone on (`TOOK_TAIL`, `TOOK_IN`). The carriers of one tile behind it
+  step right after it, in that order (`drain`), so which way a row faces changes nothing; where its
+  ways do not take turns, not past a belt or tunnel the tick steps before them, so all that comes along
+  that line, through a tunnel too, comes first. At the end of the tick each fast carrier of one tile,
+  downstream first, sends again what it was refused and takes in what waits (`transport/catchup.ts`).
+  In a yard where nothing merges fast the hand-offs take the short way (`give`, `tryExitSeg`,
+  `handOn`). Grades 1 to 5 play as they always have; `test/fastshares.test.ts` holds grades 6 to 9 to
+  the split grade 5 gives, and `test/fastlines.test.ts` lines through tunnels, collector rows, corners
+  and three ways in.
 - **Power** is counted in halves: a piece draws its kind's power once for each half its grade draws
   (2, 3, 4: `drawnAt`), and the depot, waterwheels and boilers give 2 halves for each power. Every
   screen reads power from `power` (with `speed`, the whole per cent machines work at, rounded down),
