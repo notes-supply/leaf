@@ -3,7 +3,7 @@
   "at": "2026-12-07T12:00Z",
   "title": "The Works: rows of mergers keep full speed",
   "lines": [
-    "Rows of joiners, splitters and belts fed from the side now carry their belt's full speed on lines of grades 6 to 9.",
+    "Rows of joiners, splitters and belts fed from the side now keep their belt's full speed on lines of grades 6 to 9.",
     "You no longer need crates as mergers to get the full rate."
   ],
   "more": [
@@ -19,8 +19,9 @@
     {
       "head": "Now",
       "points": [
-        "A row carries everything its inputs bring, up to what its belt carries.",
-        "Joiners still take turns, so each input gets its share when all are full.",
+        "A row of joiners or splitters carries everything its inputs bring, up to what its belt carries.",
+        "Joiners and splitters still take turns, so an input that brings less than its share gets all it brings.",
+        "Where a belt is fed from the side, the line the game moves first still goes first, as on slower belts.",
         "Lines of grades 1 to 5 work exactly as before."
       ]
     }

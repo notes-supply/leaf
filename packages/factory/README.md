@@ -262,13 +262,16 @@ for their range.
   tunnels, splitters, joiners and sorters, each at its own grade. No grade carries past a tile a tick.
 - **Fast carriers of one tile.** Grades 6 to 9 carry more than a tile a tick (`CARRY` over `ACROSS`),
   so a joiner, splitter, sorter, belt fed from a side or far mouth fed from a side passes more than
-  one thing a tick, and never fewer than its grade carries. One more than one thing hands into
-  (`Wire.merging`) takes things as they reach it (`transport/arrival.ts`): its next place goes to what
-  reaches its edge in time for it, in turn where its ways take turns, and a thing that waited there is
-  always in time. The carriers of one tile behind it step right after it (`drain`), so which way a row
+  one thing a tick, and never fewer than its grade carries. Who gets a place at one more than one thing
+  hands into (`Wire.waysIn`, `MERGING`) is the rule of every grade (`transport/arrival.ts`): where its
+  ways take turns, the way whose turn it is; where they do not (a belt fed from a side), the way the
+  tick steps first (`ORDER`). A thing from a way later in that order comes in first only where it is a
+  tile or more ahead and can go on out, so it never holds the earlier way's thing back; a thing that
+  joins from a belt, tunnel or holder comes up behind what went before it, so no place goes empty. The
+  carriers of one tile behind it step right after it, in that order (`drain`), so which way a row
   faces changes nothing. At the end of the tick each fast carrier of one tile, downstream first, sends
   again what it was refused and takes in what waits (`transport/catchup.ts`). Grades 1 to 5 play as
-  they always have.
+  they always have; `test/fastshares.test.ts` holds grades 6 to 9 to the split grade 5 gives.
 - **Power** is counted in halves: a piece draws its kind's power once for each half its grade draws
   (2, 3, 4: `drawnAt`), and the depot, waterwheels and boilers give 2 halves for each power. Every
   screen reads power from `power` (with `speed`, the whole per cent machines work at, rounded down),
