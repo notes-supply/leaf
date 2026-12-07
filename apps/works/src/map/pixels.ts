@@ -81,16 +81,29 @@ function edged(at: (i: number, j: number) => number, i: number, j: number, rim: 
 /** How much of lamplight's warm colour shows in each of its bands, from the lamp out: the outermost a checker. */
 export const GLOW = [0.24, 0.14, 0.08] as const;
 
-/**
- * Lamplight about a point as runs of whole pixels: a round of radius `r` pixels in three bands, each
- * `emit`ted as a run (`x` from the middle, `y`, its width, its band), the outer band a checker.
- */
 /** Half a round's run at a row `y` from its middle, `radius` pixels: -1 off it. */
 const runWidth = (radius: number, y: number): number =>
   Math.abs(y) > radius ? -1 : Math.floor(Math.sqrt(radius * radius - y * y));
 
+/** How far lamplight of radius `r` reaches, in whole pixels: its round's radius as drawn. */
+const glowReach = (r: number): number => Math.max(2, Math.round(r));
+
+/**
+ * Whether lamplight about `at` of radius `r` may light a pixel of a picture `w` by `h`, by the reach
+ * it is drawn to (`glowReach`): drawn wherever it might, so a map drawn in pieces (`ahead.ts`'s tiles)
+ * has every light the map drawn whole has.
+ */
+export function lit(at: Px, r: number, w: number, h: number): boolean {
+  const [x, y, R] = [Math.round(at.x), Math.round(at.y), glowReach(r)];
+  return x + R >= 0 && y + R >= 0 && x - R < w && y - R < h;
+}
+
+/**
+ * Lamplight about a point as runs of whole pixels: a round of radius `r` pixels in three bands, each
+ * `emit`ted as a run (`x` from the middle, `y`, its width, its band), the outer band a checker.
+ */
 export function glowRuns(r: number, emit: (x: number, y: number, w: number, band: number) => void): void {
-  const R = Math.max(2, Math.round(r));
+  const R = glowReach(r);
   for (let y = -R; y <= R; y++) {
     const [a, b, c] = [runWidth(R / 3, y), runWidth((2 * R) / 3, y), runWidth(R, y)];
     if (a >= 0) emit(-a, y, 2 * a + 1, 0);

@@ -22,7 +22,7 @@ import type { MapLand, Stands } from "./blockpaint.ts";
 import { Fences, holderTint, type Look } from "./fences.ts";
 import { type Line, LineIndex } from "./lines.ts";
 import { cssOf, dusk } from "./looks.ts";
-import { drawSprite, glow, pixelLine, type Sprite, spriteHeight, spriteWidth } from "./pixels.ts";
+import { drawSprite, glow, lit, pixelLine, type Sprite, spriteHeight, spriteWidth } from "./pixels.ts";
 import type { FarSites } from "./sites.ts";
 import { LandTiles, type Makers, Needed } from "./tiles.ts";
 import { type TownMap, TownPicture } from "./townmap.ts";
@@ -294,7 +294,7 @@ export class MapDrawing {
       for (const l of lightsOf(p)) {
         const at = pixelAt(sc, p.x + l.x / 16, p.y + l.y / 16);
         const r = (l.reach / 16) * sc.s;
-        if (at.x > -r && at.y > -r && at.x < sc.w + r && at.y < sc.h + r) glow(g, at, r);
+        if (lit(at, r, sc.w, sc.h)) glow(g, at, r);
       }
   }
 
