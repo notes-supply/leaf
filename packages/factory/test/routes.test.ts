@@ -136,7 +136,8 @@ describe("a route", () => {
     // A route of no gatherer's things now: the gatherer taken up.
     must(fresh.y, { do: "remove", x: 19, y: 18, site: SITE });
     const seen: number[] = [];
-    for (let k = 0; k < 400 && seen.length < 3; k++) {
+    // Its carts begin three minutes after the join (`CARTS_WAIT`).
+    for (let k = 0; k < F.CARTS_WAIT + 400 && seen.length < 3; k++) {
       F.step(fresh.y);
       const out = fresh.y.holders.stock;
       const got = order.filter(
@@ -189,7 +190,7 @@ describe("a route", () => {
     const { y } = player();
     const [dx, dz] = y.land.depot;
     must(y, { do: "remove", x: dx - 3, y: dz + 4 });
-    run(y, 600);
+    run(y, F.CARTS_WAIT + 600);
     const dock = F.holderOf(y, F.at(y, dx - 4, dz + 4));
     expect(y.holders.out[dock]).toBe(F.item("resin"));
     const lands = new Map([[LAND.id ?? "", LAND]]);

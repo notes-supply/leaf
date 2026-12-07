@@ -171,6 +171,25 @@ describe("a route's carts", () => {
     for (let k = 0; k < F.oneWay(length); k++) F.step(y);
     expect(F.ringSize(r, F.ARRIVED)).toBe(150);
   });
+
+  it("on a short route too: nothing leaves before its carts begin, however many round trips the wait holds", () => {
+    const y = F.create({ seed: 4, tier: 5 });
+    const o = F.addOutpost(y, PIT_LAND, SITE);
+    must(y, { do: "build", kind: "loading", x: 4, y: 4, dir: 0, site: SITE });
+    const [dx, dz] = y.land.depot;
+    must(y, { do: "build", kind: "cartdock", x: dx - 4, y: dz + 4, dir: 0 });
+    // 160 tiles: a round trip of 200 ticks, nine of them in the wait.
+    expect(
+      F.joinDocks(y, { from: SITE, load: F.at(o, 4, 4), to: null, drop: F.at(y, dx - 4, dz + 4) }, 160),
+    ).toBeNull();
+    const r = y.routes[0];
+    if (!r) throw new Error("no route");
+    for (let k = 0; k < 150; k++) F.push(r, F.WAITING, F.item("stone"));
+    for (let k = 1; k < F.CARTS_WAIT; k++) F.step(y);
+    expect([F.ringSize(r, F.WAITING), F.ringSize(r, F.ARRIVED)]).toEqual([150, 0]);
+    F.step(y);
+    expect(F.ringSize(r, F.WAITING)).toBe(0);
+  });
 });
 
 describe("when each thing is first wanted", () => {

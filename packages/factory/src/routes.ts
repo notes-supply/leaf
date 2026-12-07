@@ -108,7 +108,8 @@ export function moveCarts(home: Yard): void {
   const { routes, tick } = home;
   for (let k = 0; k < routes.length; k++) {
     const r = routes[k];
-    if (!r) continue;
+    // Before its carts begin (`CARTS_WAIT` after the join) none leaves or arrives, however short the route.
+    if (!r || tick < r.since) continue;
     const way = oneWay(r.length);
     const round = 2 * way;
     for (let c = 0; c < r.carts; c++) {
