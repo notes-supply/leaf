@@ -556,7 +556,8 @@ is not for another to read), and Leaf tells a visitor's page each command it kee
 writes it: as the owner's page wrote it, with no name for a blueprint (`unnamed`), with the tick it
 was done at, the yard's after it. A copy that does each one off the wire (`readCommand`, `play`) at its tick, and runs on to
 the tick of Leaf's answer, has Leaf's check there (`test/play.test.ts`, over random play and time
-away). The postcard the town is left (`postcard`) and what a standing says on a
+away). The postcard the town is left (`postcard`: what is waiting, the till, the sky's lights, and
+`home` for a yard in a home of its own in the country) and what a standing says on a
 card (`WORKS_STATS`, in `src/stats.ts`, which reads nothing of the rules) are here as well.
 
 ## What is unlocked, for a screen

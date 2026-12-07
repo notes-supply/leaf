@@ -34,7 +34,7 @@ import {
 } from "./actors.ts";
 import { stood, stoodAt } from "./apart.ts";
 import type { CampArt } from "./campart.ts";
-import { cameByGate } from "./countrygate.ts";
+import { cameByGate, hasGate } from "./countrygate.ts";
 import { makeApart } from "./crowd.ts";
 import { doorwayOf, inGateway } from "./doorways.ts";
 import { makeSceneBuffers } from "./draw-helpers.ts";
@@ -44,7 +44,7 @@ import { whenOutsideDoor } from "./faces.ts";
 import { initFolkArt } from "./folkart.ts";
 import { updateFx } from "./fx.ts";
 import { type Actor, after, changed, G, hooks, SEATS, show } from "./game.ts";
-import { type GameId, isGame, worksWaiting } from "./games.ts";
+import { type GameId, isGame, type Toward, worksWaiting } from "./games.ts";
 import { gpuCanvas } from "./gpu.ts";
 import { GROUND, NEAR, paintBackdrop, paintGroundSliced, paintNear, SKYLINE } from "./ground.ts";
 import { closeGuide, flushWhenPlaying, initGuide, maybeStartGuide } from "./guide.ts";
@@ -165,8 +165,8 @@ export interface Town extends Scene {
   arrive(): void;
   /** The town's painted sky and near ferns, which a camp at the same dusk shares. */
   readonly backdrop: { sky: HTMLCanvasElement; near: HTMLCanvasElement };
-  /** Walks the member to a game's door and on through it (for the Works, to `of`'s yard, if given). */
-  goIn(id: GameId, of?: string): void;
+  /** Walks the member to a game's door and on through it (`toward` where it asks for something: `doorFor`). */
+  goIn(id: GameId, toward?: Toward): void;
   /** The town's own handles for looking at it from outside (`review.ts`). */
   readonly handles: TownHandles;
 }
@@ -209,7 +209,7 @@ export async function makeTown(
   await pause();
   const sky = paintBackdrop();
   await pause();
-  const near = paintNear();
+  const near = paintNear(hasGate() ? piece("country-gate") : null);
   gpuCanvas(ground);
   gpuCanvas(sky);
   gpuCanvas(near);
@@ -306,8 +306,8 @@ export async function makeTown(
   hooks.visit = visit;
 
   /** Through the door: the Works' doors part and the member steps in; at the stump the lantern burns up. */
-  function through(id: GameId, of?: string): void {
-    if (!stage.goInside(id, doorwayOf(id), of)) {
+  function through(id: GameId, toward?: Toward): void {
+    if (!stage.goInside(id, doorwayOf(id), toward)) {
       doorTo(null);
       return;
     }
@@ -333,8 +333,8 @@ export async function makeTown(
     if (snap) stage.snap();
   }
 
-  /** Walks the member to a game's door and on through it (for the Works, to `of`'s yard, if given). */
-  function goIn(id: GameId, of?: string): void {
+  /** Walks the member to a game's door and on through it (`toward` where it asks for something: `doorFor`). */
+  function goIn(id: GameId, toward?: Toward): void {
     if (!G.home || door?.phase === "in") return;
     closeGuide(true);
     if (id === "table") {
@@ -365,7 +365,7 @@ export async function makeTown(
     // Already in the country's gate, walked on into it: on out through it, not back up to its stand first.
     walkTo(player, id === "country" && inGateway(player) ? { x: player.x, y: player.y } : pl.stand, () => {
       player.dir = pl.face;
-      through(id, of);
+      through(id, toward);
     });
   }
 

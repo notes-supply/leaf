@@ -1,7 +1,8 @@
 /**
  * The yard's postcard for the town (`Game.postcard`), which Leaf keeps with the yard: what is
  * waiting in the yard, in a line for the card on its door, the whole Coins in its till, and from its
- * first launch the light it has put in the town's sky (`sky`). Leaf
+ * first launch the light it has put in the town's sky (`sky`), and whether it stands in a home of its own in
+ * the country (`home`: it names its land's record). Leaf
  * runs the yard on while its owner is away, so the till is what it has earned since they last
  * collected, as of Leaf's last run of it.
  */
@@ -30,7 +31,12 @@ export function postcard(y: Yard): Postcard {
           ? `${y.board.length} order${y.board.length === 1 ? " is" : "s are"} on the board.`
           : "The yard is quiet. Somebody should start it up.";
   const sky = skyWon(y);
-  return { waiting, till: Math.max(0, Math.floor(y.till / MILLI)), ...(sky.length > 0 ? { sky } : {}) };
+  return {
+    waiting,
+    till: Math.max(0, Math.floor(y.till / MILLI)),
+    ...(sky.length > 0 ? { sky } : {}),
+    ...(y.land.id !== undefined ? { home: true } : {}),
+  };
 }
 
 /** What a finished node leaves in the town's sky, which the town draws for the yard's own member: the first launch's light. */

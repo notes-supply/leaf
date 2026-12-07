@@ -9,7 +9,7 @@ import { piece, PIECES, PLACES } from "@sequoia-leaf/town/map/map.ts";
 
 import { hasGate, openGate } from "./countrygate.ts";
 import { doorwayOf, gateOut, inGateway } from "./doorways.ts";
-import { GAMES, isGame } from "./games.ts";
+import { doorFor, GAMES, isGame } from "./games.ts";
 
 describe("Guild Town's gate out to the country", () => {
   test("with the country shut: no gate, no place for it, and the town's pieces and places as they were", () => {
@@ -38,5 +38,23 @@ describe("Guild Town's gate out to the country", () => {
     expect(gateOut()).toEqual({ x: g.x, y: g.y + 1 });
     expect(inGateway({ x: g.x, y: g.y - 10 })).toBe(true);
     expect(inGateway({ x: g.x, y: g.y - 56 })).toBe(false);
+  });
+
+  test("its card offers a member with no home to choose one, the Works' page opening with the chooser up; with a home, the way to it", () => {
+    const none = { works: { waiting: "Quiet.", till: 0 } };
+    const homed = { works: { waiting: "Quiet.", till: 0, home: true as const } };
+    for (const doors of [{}, none]) {
+      expect(GAMES.country.waiting(doors)).toBe(
+        "Walk out onto the square. Your yard can stand on a free site out there.",
+      );
+      expect(GAMES.country.also?.(doors)).toEqual({ go: "Choose your home", toward: { home: "choose" } });
+    }
+    expect(GAMES.country.waiting(homed)).toBe("Walk out onto the square, and on to your yard.");
+    expect(GAMES.country.also?.(homed)).toBeNull();
+    expect(doorFor(GAMES.country, { home: "choose" }).url).toBe("../works/index.html?home=choose");
+    // As before: to somebody's yard, and straight in.
+    expect(doorFor(GAMES.works, { of: "a b" }).url).toBe("../works/index.html?of=a%20b");
+    expect(doorFor(GAMES.country)).toBe(GAMES.country);
+    expect(GAMES.works.also).toBeUndefined();
   });
 });

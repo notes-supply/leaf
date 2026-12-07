@@ -109,7 +109,11 @@ says so.
   (`../works/index.html?at=square`). Walking into Guild Town's hall on the square comes back in by
   the gate (`leave` with `by: "gate"`), whichever door the member went out by: up from the town's
   bottom edge to the gate's stand. Opened on its own (`?by=gate`), the page puts the member there
-  too. With the country shut there is no gate, no place for it and nothing on the dock.
+  too. Its card's second button, "Choose your home", for a member whose yard's postcard says no home
+  (`also`, `doorFor`), opens the same page with the chooser up (`?home=choose`). Below the gate its
+  path goes on through the near ferns and out of the picture (`ground.ts`'s `wayOut`), and the guide's
+  stop at the gate puts its card at the top (`high`), so the view stays on the town.
+  With the country shut there is no gate, no place for it and nothing on the dock.
 
 - **The town's own** (`folk.ts`, in `packages/town`). Everybody who lives in the town and is not a member is drawn as
   one of the town's own sprites, never with a skin: Cinfy the keeper, a gnome in a gold hat behind

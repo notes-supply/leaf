@@ -125,6 +125,14 @@ describe("placing a yard on a land of its own", () => {
     ]);
   });
 
+  test("its postcard tells the town it stands in a home of its own; a yard on the guild land's says nothing of one", () => {
+    const y = staged("gate");
+    const placed = F.placeOn(y, CASE_LAND.land);
+    if ("refused" in placed) throw new Error(placed.refused);
+    expect(F.postcard(placed.yard).home).toBe(true);
+    expect("home" in F.postcard(y)).toBe(false);
+  });
+
   test("a placed yard that holds only the guild land's plots moves to another land as it would have been placed there", () => {
     const y = staged("gate");
     const first = F.placeOn(F.decode(F.encode(y)) ?? y, CASE_LAND.land);

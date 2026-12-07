@@ -35,8 +35,9 @@ import { material } from "./state.ts";
 
 /**
  * For each shape, the versions the Works' writers write now. The standing, the postcard and the logs
- * keep none of their own: their 1 stands for one, and the postcard's 2 for one with lights in the
- * town's sky (`sky`, from tier 8).
+ * keep none of their own: their 1 stands for one, the postcard's 2 for one with lights in the town's
+ * sky (`sky`, from tier 8), and its 3 for a yard in a home of its own in the country (`home`), with its
+ * lights if it has any.
  */
 export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
   yard: [
@@ -56,7 +57,7 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
   ],
   cells: [F.VERSION],
   standing: [1],
-  postcard: [1, 2],
+  postcard: [1, 2, 3],
   [LOGGED.worksPlot]: [1],
   [LOGGED.worksOrder]: [1],
   [LOGGED.worksStory]: [1],
@@ -135,7 +136,7 @@ export function watch(seen: Seen, y: F.Yard, kept?: string, read: unknown = mate
   const standing = F.FACTORY.standing?.(y);
   seen.saw("standing", 1, standing, also({ text: JSON.stringify(standing), read: standing }));
   const postcard = F.FACTORY.postcard?.(y);
-  const card = postcard?.sky ? 2 : 1;
+  const card = postcard?.home ? 3 : postcard?.sky ? 2 : 1;
   seen.saw("postcard", card, postcard, also({ text: JSON.stringify(postcard), read: postcard }));
 }
 // ---------- every field of a yard of each version ----------
