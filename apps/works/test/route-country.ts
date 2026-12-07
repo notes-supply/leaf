@@ -21,11 +21,14 @@ import { site } from "./country.ts";
 
 const SEED = 15;
 
-/** A road's points: straight from one town's square to another's. */
-const line = (a: Town, b: Town) => [
-  { x: a.x, y: a.y },
-  { x: b.x, y: b.y },
-];
+/** A road's points: straight from one town's square to another's; a point every `every` tiles between, where asked, as the plan's roads have. */
+function line(a: Town, b: Town, every = Number.POSITIVE_INFINITY): { x: number; y: number }[] {
+  const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / every));
+  return Array.from({ length: n + 1 }, (_, k) => ({
+    x: Math.round(a.x + ((b.x - a.x) * k) / n),
+    y: Math.round(a.y + ((b.y - a.y) * k) / n),
+  }));
+}
 
 /** A home site of a town, beside its square (south of it), named as that town's. */
 function homeBy(t: Town): Cut {
@@ -72,7 +75,8 @@ export interface RouteCountry {
   addFar(): void;
 }
 
-export function routeCountry(): RouteCountry {
+/** The country; with `every`, its roads laid as points every so many tiles (`line`), as the plan's are. */
+export function routeCountry(every = Number.POSITIVE_INFINITY): RouteCountry {
   const towns = { now: [] as readonly Town[] };
   const region = openRegion(STARTER, SEED, {
     base: (land) => {
@@ -87,8 +91,8 @@ export function routeCountry(): RouteCountry {
       return {
         towns: towns.now,
         roads: [
-          { id: 0, from: capital.id, to: other.id, points: line(capital, other), crossings: [] },
-          { id: 1, from: capital.id, to: third.id, points: line(capital, third), crossings: [] },
+          { id: 0, from: capital.id, to: other.id, points: line(capital, other, every), crossings: [] },
+          { id: 1, from: capital.id, to: third.id, points: line(capital, third, every), crossings: [] },
         ],
       };
     },

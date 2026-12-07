@@ -15,7 +15,7 @@
  * lane's, also on road ground that is no way's (a town's square); leaving every way, that pace is kept
  * for a breath, and then it is the open ground's.
  */
-import { DRIVE } from "./feel.ts";
+import { arcPace, DRIVE } from "./feel.ts";
 import { along, type Line, type Lines, type Near } from "./lines.ts";
 
 /** The ground the trap is on, by its pace. */
@@ -135,7 +135,7 @@ function bendsAhead(n: Near, sign: 1 | -1, head: number, speed: number): number 
     if (turn < 0.2) continue;
     const bend = Math.min(turn, 2.6);
     const r = room / (1 / Math.cos(bend / 2) - 1);
-    const v = DRIVE.turn * r;
+    const v = arcPace(r);
     // The arc that takes the bend begins before it, by its radius times the tangent of half the bend: there it is at the arc's pace.
     most = Math.min(most, Math.sqrt(v * v + 2 * DRIVE.bend * Math.max(0, d - r * Math.tan(bend / 2))));
   }
@@ -220,7 +220,14 @@ export class Reins {
     }
     this.#held = { line: best.n.line, sign: best.sign };
     this.#onRoad = now + DRIVE.breath;
-    const ahead = inside(best.n, best.sign, x, y, Math.max(DRIVE.ahead.least, speed * DRIVE.ahead.seconds));
+    // So many seconds of its pace ahead, but no further than its tightest circle: a road's line held as at any pace.
+    const ahead = inside(
+      best.n,
+      best.sign,
+      x,
+      y,
+      Math.max(DRIVE.ahead.least, Math.min(speed * DRIVE.ahead.seconds, DRIVE.circle)),
+    );
     let aim = along(best.n, ahead, best.sign);
     let most = bendsAhead(best.n, best.sign, head, speed);
     // Held at the driving rung, a road that ends where another goes on is driven round into it: aimed on
@@ -269,7 +276,7 @@ export class Reins {
     );
     if (turn < 0.2) return { ...on, toEnd, most: Infinity };
     const r = roomOf(n) / (1 / Math.cos(turn / 2) - 1);
-    const v = DRIVE.turn * r;
+    const v = arcPace(r);
     return { ...on, toEnd, most: Math.sqrt(v * v + 2 * DRIVE.bend * Math.max(0, toEnd - r * Math.tan(turn / 2))) };
   }
 

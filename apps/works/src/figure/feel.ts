@@ -72,8 +72,12 @@ export const DRIVE = {
   breath: 0.5,
   /** How far beside a road's or a lane's breadth still counts as on it, in pixels: the trap's own breadth. */
   beside: 20,
-  /** How fast it turns, in radians a second, whatever its pace: a right angle in about 0.4 seconds. */
+  /**
+   * How fast it turns, in radians a second: a right angle in about 0.4 seconds; and at speed as fast as its
+   * tightest circle asks (`circle`, pixels of radius: a road's bends taken on the same line at any pace).
+   */
   turn: 4,
+  circle: 208,
   /** Asked to head this far or more from where it heads (radians), it turns back: it slows to standing, turns where it stands, and sets off. */
   back: 2.4,
   /** How fast it turns where it stands, in radians a second: round in about a third of a second. */
@@ -172,3 +176,9 @@ export const VIEW = {
 
 /** The shade on the ground under a figure: its colour, the town's. */
 export const SHADE = "rgba(20,10,28,0.34)";
+
+/** How fast the trap may turn at a pace, in radians a second: `DRIVE.turn`, and at speed as its tightest circle asks. */
+export const turnAt = (pace: number): number => Math.max(DRIVE.turn, pace / DRIVE.circle);
+
+/** The fastest the trap takes an arc of radius `r` (pixels): any pace where it is no tighter than its circle; else as `DRIVE.turn` allows. */
+export const arcPace = (r: number): number => (r >= DRIVE.circle ? Number.POSITIVE_INFINITY : DRIVE.turn * r);

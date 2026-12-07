@@ -14,12 +14,18 @@ import { create, type Place, type Solid, type Yard } from "@sequoia-leaf/factory
 import { testCountry } from "../../test/country.ts";
 import { runAt } from "../origin.ts";
 import { Abroad } from "./abroad.ts";
-import { PENDING, runSlice, type Search, SEARCH_MS, sliceBegins, sliceResumes, spent } from "./asking.ts";
+import { PENDING, runSlice, type Search, SEARCH_MS, sliceBegins, sliceResumes, spent, Wanted } from "./asking.ts";
 import { blockOf, packFeet } from "./feet.ts";
 import { Out } from "./out.ts";
 import { CountrySolid } from "./solid.ts";
 
 const realNow = performance.now.bind(performance);
+
+/** A search of `steps` steps, yielding its slice wherever the share is spent; it gives back how many it took. */
+function* stepped(steps: number): Search<number> {
+  for (let k = 1; k < steps; k++) if (spent()) yield "slice";
+  return steps;
+}
 afterEach(() => {
   Object.defineProperty(globalThis.performance, "now", { value: realNow, configurable: true });
   runAt({ x: 0, y: 0 });
@@ -149,6 +155,23 @@ describe("a search a press starts", () => {
     expect(sliceResumes()).toBe(false);
     sliceBegins(SEARCH_MS);
     expect(sliceResumes()).toBe(true);
+  });
+
+  test("starved of its share, a search waited on takes a step in each frame and comes to its answer", () => {
+    // A clock that jumps 10 ms at every read: each frame's 3 ms share is spent before any search's turn.
+    const clock = { now: 0 };
+    Object.defineProperty(globalThis.performance, "now", { value: () => (clock.now += 10), configurable: true });
+    const wanted = new Wanted<number>();
+    const got: number[] = [];
+    wanted.ask(stepped(4), (n) => void got.push(n));
+    let frames = 0;
+    for (; frames < 10 && got.length === 0; frames++) {
+      sliceBegins(SEARCH_MS);
+      // A second turn in the same frame (land that came) takes nothing more: the share is spent.
+      wanted.step();
+      wanted.step();
+    }
+    expect([got, frames]).toEqual([[4], 4]);
   });
 
   test("with no worker to make the land, the page makes it, a block a frame, and a long walk goes all the way", async () => {

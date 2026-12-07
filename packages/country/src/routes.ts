@@ -9,7 +9,7 @@
  * of the base's roads to the other town, and the way out to the second site. In tiles, rounded up;
  * none where a site, its town's ways or a road between the towns is not known.
  */
-import { gateWay, networkWay, type Parcel, type Plan, SECOND_REACH, WIDE } from "@sequoia-leaf/land";
+import { gateWay, networkWay, type Parcel, type Plan, ROAD_REACH, SECOND_REACH, WIDE } from "@sequoia-leaf/land";
 
 import { OUTPOST_SHARE, shareAt } from "./rule.ts";
 
@@ -260,6 +260,149 @@ export function roadsWay(plan: Plan, fromTown: number, toTown: number): readonly
   if (fromTown === toTown) return [{ x: town.x, y: town.y }];
   const roads = byRoads(plan, fromTown, toTown);
   return roads === null ? null : joined(roads.roads);
+}
+
+/**
+ * Where a place (tiles) meets the lanes and roads: the town whose lanes, or roads from it, come nearest
+ * it within `reach` tiles (its square, where that is nearer: `networkWay`), and the way from that town's
+ * square to that point. None where no town whose part is known has any within reach.
+ */
+export function placeMeeting(
+  plan: Plan,
+  at: At,
+  reach: number = ROAD_REACH,
+): { town: number; way: readonly At[] } | null {
+  let best: { town: number; way: readonly At[]; far: number; square: number } | null = null;
+  for (const t of plan.towns) {
+    // A point as near from two towns (a road's end, which is the other's square): the town nearer it is the one met.
+    const way = networkWay(plan, t, at, (best?.far ?? reach) + 1e-6);
+    const end = way?.at(-1);
+    if (way === null || end === undefined) continue;
+    const [far, square] = [Math.hypot(end.x - at.x, end.y - at.y), Math.hypot(t.x - at.x, t.y - at.y)];
+    if (best === null || far < best.far || (far === best.far && square < best.square))
+      best = { town: t.id, way: joined([way]), far, square };
+  }
+  return best === null ? null : { town: best.town, way: best.way };
+}
+
+/** Where a place one is going to (tiles) meets its own town's lanes and roads, however far (the town whose square is nearest it, `squareNearest`): none where that town's part has not come. */
+function meetingAt(plan: Plan, at: At): { town: number; way: readonly At[] } | null {
+  const town = plan.towns[squareNearest(plan, at)];
+  const way = town === undefined ? null : networkWay(plan, town, at, Number.POSITIVE_INFINITY);
+  return town === undefined || way === null ? null : { town: town.id, way: joined([way]) };
+}
+
+/** The town whose square is nearest a place (tiles): the one it will meet once its part comes; -1 for none. */
+function squareNearest(plan: Plan, at: At): number {
+  let best = -1;
+  for (const t of plan.towns) {
+    const was = plan.towns[best];
+    if (was === undefined || Math.hypot(t.x - at.x, t.y - at.y) < Math.hypot(was.x - at.x, was.y - at.y)) best = t.id;
+  }
+  return best;
+}
+
+/**
+ * The way by lanes and roads between two places, in three legs as a route's are (`routeLegs`), each
+ * beginning where the one before it ends: from the point of the lanes and roads nearest the first
+ * (`placeMeeting`) to where it joins the roads between the towns, those roads (the shortest chain,
+ * `routeLength`'s), and from where they leave them to the point nearest the second. A site at the
+ * end (`to` its number) is met as a cart meets it (`meeting`): its door, by its town's lanes. Where a
+ * leg would go to a town's square and back along the same road, it goes on along it instead; within
+ * one town, the two ways go back only as far as they part, as a route's do. The last leg is none
+ * where the far town's part has not come: the way ends at its square, to be looked on from there.
+ * None where the first place meets no lanes or roads within `reach` tiles, or no chain of roads
+ * joins the towns. Driven by the pony trap (`figure/route.ts`), and counted on the cards that offer a drive.
+ */
+export function placeWay(plan: Plan, from: At, to: At | number, reach: number = ROAD_REACH): PlaceWay | null {
+  const site = typeof to === "number";
+  const b = site ? once(meeting(plan, to)) : meetingAt(plan, to);
+  const town = b?.town ?? (site ? townOfSite(plan, to) : squareNearest(plan, to));
+  // Of the towns whose lanes or roads come about as near the first place as the nearest do (`MEET_SLACK`):
+  // the shortest way in all, the way to where it meets them counted too (a site at a town's edge may lie
+  // nearest the next town's road, and going by that town's square would be the long way round). Never a
+  // town met further off: the way there is not by lanes, and may be over water.
+  let [best, long] = [null as PlaceWay | null, Number.POSITIVE_INFINITY];
+  // At a site's gate, met as Leaf measures a drive from the site (`meeting`): its own way in, not the lane nearest.
+  const gate = gateSiteAt(plan, from);
+  const own = gate === null ? null : once(meeting(plan, gate));
+  const met = [...(own === null ? [] : [{ ...own, far: 0 }]), ...placeMeetings(plan, from, reach)];
+  const least = Math.min(...met.map((m) => m.far));
+  for (const a of met.filter((m) => m.far <= least + MEET_SLACK)) {
+    const way = wayFrom(plan, a, b, town);
+    const all =
+      way === null ? Number.POSITIVE_INFINITY : a.far + along(way.out) + along(way.roads) + along(way.in ?? []);
+    if (all < long) [best, long] = [way, all];
+  }
+  return best;
+}
+
+/**
+ * A site's meeting way with no point twice running (a square the way starts at, and the network's way
+ * from it, both): as the road chain has them (`joined`), so where the two part is where they really
+ * part (`parting`), and the way does not go on to the square and back to the junction before it.
+ */
+function once<T extends { readonly way: readonly At[] }>(m: T | null): T | null {
+  return m === null ? null : { ...m, way: joined([m.way]) };
+}
+
+/** How much further than the nearest a town's lanes or roads may be met for `placeWay` to weigh them, in tiles. */
+const MEET_SLACK = 32;
+/** How near a site's gate a place is at it, in tiles (`gateSiteAt`): the trap standing at the gate. */
+const AT_GATE = 3;
+
+/** The site whose gate a place (tiles) is at, within `AT_GATE`; none where it is at none. */
+function gateSiteAt(plan: Plan, at: At): number | null {
+  for (const s of plan.sitesIn(at.x - AT_GATE, at.y - AT_GATE, at.x + AT_GATE + 1, at.y + AT_GATE + 1))
+    if (s.gate !== null && Math.hypot(s.gate.x - at.x, s.gate.y - at.y) <= AT_GATE) return s.n;
+  return null;
+}
+
+/** Where a place (tiles) meets each town's lanes and roads within `reach` tiles (`networkWay`): the town, the way from its square to that point, and how far the place is from it. */
+function placeMeetings(plan: Plan, at: At, reach: number): { town: number; way: readonly At[]; far: number }[] {
+  const out: { town: number; way: readonly At[]; far: number }[] = [];
+  for (const t of plan.towns) {
+    const way = networkWay(plan, t, at, reach);
+    const end = way?.at(-1);
+    if (way !== null && end !== undefined)
+      out.push({ town: t.id, way: joined([way]), far: Math.hypot(end.x - at.x, end.y - at.y) });
+  }
+  return out;
+}
+
+/** The way from where a place meets one town's lanes and roads (`a`) to where the second meets its own (`b`, of `town`): `placeWay`'s legs. */
+function wayFrom(
+  plan: Plan,
+  a: { town: number; way: readonly At[] },
+  b: { town: number; way: readonly At[] } | null,
+  town: number,
+): PlaceWay | null {
+  if (b !== null && a.town === b.town) {
+    const at = parting(a.way, b.way);
+    const meet = a.way[at] ?? { x: 0, y: 0 };
+    return { out: a.way.slice(at).toReversed(), roads: [meet], in: b.way.slice(at), towns: [a.town, b.town] };
+  }
+  const roads = town < 0 ? null : byRoads(plan, a.town, town);
+  if (roads === null) return null;
+  const chain = joined(roads.roads);
+  const out = parting(a.way, chain);
+  const into = b === null ? 0 : parting(b.way, chain.toReversed());
+  // Both on one road, the second behind the first: back along it from one to the other.
+  const [on, off] = [out, chain.length - 1 - into];
+  return {
+    out: a.way.slice(out).toReversed(),
+    roads: on <= off ? chain.slice(on, off + 1) : chain.slice(off, on + 1).toReversed(),
+    in: b === null ? null : b.way.slice(into),
+    towns: [a.town, town],
+  };
+}
+
+/** A way by lanes and roads between two places (`placeWay`): its legs, and the towns at either end; the last leg none until the far town's part comes. */
+export interface PlaceWay {
+  readonly out: readonly At[];
+  readonly roads: readonly At[];
+  readonly in: readonly At[] | null;
+  readonly towns: readonly [number, number];
 }
 
 /**

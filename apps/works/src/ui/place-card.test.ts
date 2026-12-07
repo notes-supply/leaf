@@ -147,7 +147,8 @@ describe("the card's first button", () => {
     const atHome = { ...you("drive"), homeTiles: () => 3 };
     expect(
       [placeCard(plan, measured, atHome), placeCard(plan, measured, you("drive"))].map((c) => c.actions?.[0]?.label),
-    ).toEqual(["Drive there: about 12 minutes", expect.stringMatching(/^Drive there: about \d+ minutes$/)]);
+      // 35,802 tiles of road at 72 a second and 1,204 of lane at 28 (`PACES`): 540 s.
+    ).toEqual(["Drive there: about 9 minutes", expect.stringMatching(/^Drive there: about \d+ minutes$/)]);
     heardDrives.clear();
     expect([inside?.label, inside?.off]).toEqual(["Drive there from your gate", true]);
   });

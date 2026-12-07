@@ -45,10 +45,10 @@ import type { Ground } from "./reins.ts";
 import { COUNTRY_MOST, roadStopsTo } from "./route.ts";
 import { STEP, Ticks } from "./ticks.ts";
 import { sideOf } from "./trap-face.ts";
-import { trapWayTo } from "./trap-way.ts";
-import { type Found, Trap } from "./trap.ts";
+import { type Found, TRAP_ROOM, trapWayTo } from "./trap-way.ts";
+import { Trap } from "./trap.ts";
 import { Walker } from "./walker.ts";
-import { wayTo } from "./way.ts";
+import { wayTo, wayToAny } from "./way.ts";
 import { type Put, ringOf } from "./you.ts";
 
 /**
@@ -59,6 +59,12 @@ export type Phase = "foot" | "coming" | "waiting" | "up" | "riding" | "down" | "
 
 /** What a player reads when the trap cannot reach the lanes from where it stands. */
 export const CANNOT = "The trap cannot get through to the lane from here. Walk to the lane and call it there.";
+/** What a player reads when there is no way at all to where the trap was sent: in the bar, with Home beside it. */
+export const NO_WAY = "The trap finds no way there from here. Press Home to drive back by the roads.";
+/** How many squares the trap's way from where it stands to the lanes may look at: a start deep in a site goes round its fences. */
+const TO_LANES_MOST = 4 * COUNTRY_MOST;
+/** How many the search for the nearest lane it can reach may look at, where the nearest as the crow flies cannot be reached: round a river to its bridge. */
+const ANY_LANE_MOST = 16 * COUNTRY_MOST;
 
 /**
  * The trap comes in so many seconds, rolling the last so many pixels to stand beside you; it goes in
@@ -215,8 +221,7 @@ export class Abroad {
 
   /** The way you stand on (or drive on): a road or a lane; else open ground. */
   groundUnder(): Ground {
-    const p = this.place;
-    return this.#lines.near(p.x, p.y, 96).find((n) => n.far <= n.line.half)?.line.kind ?? "off";
+    return groundOf(this.#lines, this.place);
   }
 
   /** Where you are: the trap's spot while you drive, else your feet. */
@@ -264,8 +269,10 @@ export class Abroad {
     const t = this.#trap;
     if (this.#phase === "riding" && t !== null && !this.#leaving) {
       const cannot = { said: false };
-      const none = (): void => (cannot.said ? this.said(CANNOT) : undefined);
-      t.drive(this.#trapSolid, this.#driving({ x: t.x, y: t.y }, to, cannot), COUNTRY_MOST, to, none);
+      // No way at all is said, in the bar, as plainly as one it cannot take.
+      const none = (): void => t.stopped(cannot.said ? CANNOT : NO_WAY);
+      const onward = (from: Place): Search<Found | null> => this.#driving(from, to, cannot);
+      t.drive(this.#trapSolid, onward({ x: t.x, y: t.y }), COUNTRY_MOST, to, none, onward);
       return true;
     }
     if (this.#phase !== "foot" && this.#phase !== "going" && this.#phase !== "waiting") return false;
@@ -283,7 +290,7 @@ export class Abroad {
   *footStops(from: Place, to: Place): Search<Place[]> {
     const at = { x: from.x, y: from.y };
     if ((yield* wayTo(this.#solid, this.#land, at, to, COUNTRY_MOST)).whole) return [to];
-    return (yield* roadStopsTo(this.#region, this.#solid, this.#land, at, to)) ?? [to];
+    return (yield* roadStopsTo(this.#region, this.#solid, this.#land, at, to))?.stops ?? [to];
   }
 
   /** The stops of a walk on foot, found at once over land all there as it is read (a test's: `footStops`). */
@@ -292,20 +299,42 @@ export class Abroad {
   }
 
   /**
-   * The way the trap is sent to a place by (`asking.ts`): straight or round what is near, else by the
-   * lanes and roads; none where it cannot reach them (`cannot` told, for it to say so).
+   * The way the trap is sent to a place by (`asking.ts`): straight or round what is near; else by the
+   * lanes and roads (`roadStopsTo`: your town's lanes, the roads between the towns, the other town's
+   * lanes), from where you stand first to the nearest of them it can reach (`TO_LANES_MOST`), its stops
+   * planned on as it goes, ending short where the far town's part has not come (the way on is looked for
+   * from there); none where it cannot reach them (`cannot` told, for it to say so).
    */
   *#driving(from: Place, to: Place, cannot: { said: boolean }): Search<Found | null> {
     const [solid, land] = [this.#trapSolid, this.#land];
     const near = yield* trapWayTo(solid, land, from, [to], COUNTRY_MOST);
     if (near?.whole === "whole") return { plan: near, stops: [to] };
     const road = yield* roadStopsTo(this.#region, solid, land, from, to);
+    // None by the lanes and roads: the start is further than they reach (`ROAD_REACH`, 400 tiles), past where any
+    // search for a lane could come (`ANY_LANE_MOST`), so as near as the way straight there comes.
     if (road === null) return near === null ? null : { plan: near, stops: [to] };
-    const plan = yield* trapWayTo(solid, land, from, road, COUNTRY_MOST);
-    if (plan !== null && plan.reached > 0) return { plan, stops: road };
-    cannot.said = true;
-    return null;
+    const plan = yield* trapWayTo(solid, land, from, road.stops, TO_LANES_MOST);
+    if (plan !== null && (plan.reached > 0 || plan.cut)) return { plan, stops: road.stops, short: road.short };
+    // Not through to where the lanes come nearest (a fence, a wood): the nearest of them it can reach, and on from there.
+    const round = yield* this.#byNearestLane(from, to, road.stops[0] ?? to);
+    cannot.said = round === null;
+    return round;
   }
+
+  /** The way by the nearest lane the trap can reach from where it stands (`wayToAny`, toward `toward`), and the lanes and roads on from there; none where it reaches none. */
+  *#byNearestLane(from: Place, to: Place, toward: Place): Search<Found | null> {
+    const [solid, land] = [this.#trapSolid, this.#land];
+    const toLanes = yield* wayToAny(solid, land, from, toward, this.#onLanes, ANY_LANE_MOST, TRAP_ROOM);
+    const at = toLanes.points.at(-1);
+    const on = at === undefined ? null : yield* roadStopsTo(this.#region, solid, land, at, to);
+    if (on === null) return null;
+    const stops = [...toLanes.points, ...on.stops];
+    const plan = yield* trapWayTo(solid, land, from, stops, TO_LANES_MOST);
+    return plan !== null && (plan.reached > 0 || plan.cut) ? { plan, stops, short: on.short } : null;
+  }
+
+  /** Whether a place is on a lane or a road (`groundUnder`'s rule). */
+  readonly #onLanes = (p: Place): boolean => groundOf(this.#lines, p) !== "off";
 
   /**
    * Calls the trap, or gets down from it: on foot it comes and you get up; driving, it draws up and
@@ -665,4 +694,9 @@ export class Abroad {
       put(dot(b.colour, size), Math.round(b.x + inset) - cx, Math.round(b.y + inset) - cy, b.row - 0.5);
     }
   }
+}
+
+/** The ground a place is on, as the trap's reins see it: within a road's or a lane's breadth of its line, that; else the open. */
+export function groundOf(lines: Lines, p: Place): Ground {
+  return lines.near(p.x, p.y, 96).find((n) => n.far <= n.line.half)?.line.kind ?? "off";
 }

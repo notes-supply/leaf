@@ -160,6 +160,19 @@ describe("a place's card on the map", () => {
     expect([cardUp()?.ref, markedPlaces()]).toEqual(["place:town-0", [capital]]);
   });
 
+  test("a drive to a place with a name says where in the bar; the next, to one with none, never keeps that name", () => {
+    const me = outThere();
+    me.call();
+    run(me, () => me.abroad.phase === "riding");
+    const at = { ...me.abroad.place };
+    me.home({ x: at.x + 480, y: at.y }, 30, "Broadfield");
+    run(me, () => trapWords(me).state?.startsWith("To Broadfield: ") === true, 3);
+    expect(trapWords(me).state).toMatch(/^To Broadfield: .* left$/);
+    me.home({ x: at.x + 480, y: at.y + 320 }, 30);
+    run(me, () => trapWords(me).state?.endsWith(" left") === true, 3);
+    expect(trapWords(me).state).toMatch(/^(Finding the way on, )?[0-9,]+ tiles? left$/);
+  });
+
   test("goes as its own way there is taken; the place stays marked exactly while the bar says how far is left of that drive", () => {
     const me = outThere();
     me.call();

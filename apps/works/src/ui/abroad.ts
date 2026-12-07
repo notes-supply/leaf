@@ -13,6 +13,7 @@
  * site that holds your yard, the offer to take it there (`home/here.ts`); and the people nearest you,
  * each a press to look at them, as a visit shows the yard's owner.
  */
+import { CAPITAL_NAME } from "@sequoia-leaf/country";
 import { close as closeCards, shown as cardUp } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { CORAL } from "@sequoia-leaf/kit/palette.ts";
@@ -40,7 +41,7 @@ import { listsPlaces, pressHome } from "./places-card.ts";
 /** How many of the people nearest you the bar shows. */
 export const NEAR = 4;
 /** The capital's name: the plan names no other town yet. */
-const CAPITAL = "Guild Town";
+const CAPITAL = CAPITAL_NAME;
 /** Where you are, at the capital's hall on its square: the way back into the town. */
 export const TOWN_GATE = "Guild Town's gate";
 
@@ -189,14 +190,22 @@ export function tilesLeftSaid(o: Pick<Out, "abroad" | "trip">): number | null {
   return o.abroad.phase === "riding" && going !== null ? o.trip.left : null;
 }
 
-/** How the trap is while you are up in it: on a drive to a place you chose, with how far is left; else setting off, standing, or driven. */
+/**
+ * How the trap is while you are up in it, at every rung: on a drive to a place you chose (`tilesLeftSaid`,
+ * the one condition, from the press), where to (`Trip.to`) and how far is left; else setting off; stopped
+ * short, and why, in words (`Trap.why`: no way, stuck, as near as it gets); standing; or driven.
+ */
 function ridingWords(o: Out): string {
-  const left = tilesLeftSaid(o);
-  // Tiles left alone, as ever: no time while the trap's way is being changed under it.
-  if (left !== null) return `${tilesText(Math.max(1, left))} left`;
-  const t = o.abroad.trap;
+  const [t, to, left] = [o.abroad.trap, o.trip.to, tilesLeftSaid(o)];
+  // Tiles left alone, as ever: no time while the trap's way is being changed under it. Standing for its way on, it says so.
+  if (left !== null) {
+    const words = `${t?.waiting === true ? "finding the way on, " : ""}${tilesText(Math.max(1, left))} left`;
+    return to === null ? words.charAt(0).toUpperCase() + words.slice(1) : `To ${to}: ${words}`;
+  }
   // Its way being looked for (`figure/asking.ts`): a moment, said as setting off.
   if (t?.settingOff === true) return "Setting off";
+  if (t?.why != null) return t.why;
+  if (t?.waiting === true) return "Finding the way on";
   return t === null || t.speed <= 0 ? "In the trap" : "Driving";
 }
 

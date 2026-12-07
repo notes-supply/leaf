@@ -6,7 +6,10 @@
  * which yields when that is spent ("slice") and when it meets land whose solid has not come ("land":
  * the land's workers are asked for it, `solid.ts`), and goes on from there: as that land comes, in
  * what is left of the frame's share (`landCame`, `sliceResumes`), else in a later frame. A mover waits
- * for its land, not for a frame for each block of it as well.
+ * for its land, not for a frame for each block of it as well. A search's first turn in a frame takes a
+ * step whatever is left of the share (`Wanted.step`): on a page starved of time, where the share is
+ * spent before its turn comes (a slow phone, a clock that jumps), it comes to the same way later, never
+ * not at all.
  *
  * A walk or a drive never starts across land whose solid has not come: the mover stands (drawing up
  * if it was going) until its way is found, and its ring shows where it is going meanwhile; nothing is
@@ -31,6 +34,12 @@ export const moverWaits: { now: () => boolean } = { now: () => false };
  */
 export const landCame: { now: () => void } = { now: () => undefined };
 
+/**
+ * How many frames an answer is held once it is found, before it is given: a review's (`test/drives.ts`),
+ * for answers landing as late as a slow machine's do, a set delay. None on a page.
+ */
+export const answering = { after: 0 };
+
 /** What a search yields: its share of the frame is spent, or it met land whose solid has not come. */
 export type Ask = "slice" | "land";
 
@@ -40,12 +49,12 @@ export type Search<T> = Generator<Ask, T, void>;
 /** The milliseconds of a frame the searches being made take together, at most, on the page's thread. */
 export const SEARCH_MS = 3;
 
-/** When the searches must stop now, on the page's clock; and this frame's share, and how much of it they have taken. */
-const slice = { until: Number.POSITIVE_INFINITY, share: SEARCH_MS, taken: 0 };
+/** When the searches must stop now, on the page's clock; this frame's share, and how much of it they have taken; and which frame it is. */
+const slice = { until: Number.POSITIVE_INFINITY, share: SEARCH_MS, taken: 0, frame: 0 };
 
 /** The searches' share of this frame begins (as the movers are stepped), and the land read for them (`land`) is needed afresh. */
 export function sliceBegins(ms = SEARCH_MS, land?: LandAsk): void {
-  Object.assign(slice, { until: performance.now() + ms, share: ms, taken: 0 });
+  Object.assign(slice, { until: performance.now() + ms, share: ms, taken: 0, frame: slice.frame + 1 });
   land?.frame?.();
 }
 
@@ -156,6 +165,10 @@ export function* clearAlong(
  */
 export class Wanted<T> {
   #n = 0;
+  /** The frame it last took a slice in (`slice.frame`). */
+  #frame = -1;
+  /** What the search waited on found, held until a frame (`answering.after`). */
+  #found: { readonly value: T; readonly at: number } | null = null;
   #now: {
     readonly n: number;
     readonly search: Search<T>;
@@ -167,12 +180,14 @@ export class Wanted<T> {
   ask(search: Search<T>, answer: (found: T) => void, to: Place | null = null): void {
     this.#n++;
     this.#now = { n: this.#n, search, answer, to };
+    this.#found = null;
   }
 
   /** What it was for is superseded: no answer before now is given. */
   drop(): void {
     this.#n++;
     this.#now = null;
+    this.#found = null;
   }
 
   /** Whether a search is waited on; and where it is for. */
@@ -183,14 +198,21 @@ export class Wanted<T> {
     return this.#now?.to ?? null;
   }
 
-  /** A slice of the search waited on: its answer given once it ends, if it is the one wanted still. */
+  /** A slice of the search waited on (a step at least, at its first turn in a frame): its answer given once it ends, if it is the one wanted still. */
   step(): void {
     const w = this.#now;
     if (w === null) return;
-    const found = runSlice(w.search);
-    if (found === PENDING || w.n !== this.#n) return;
-    this.#now = null;
-    w.answer(found);
+    if (this.#found === null) {
+      const first = this.#frame !== slice.frame;
+      this.#frame = slice.frame;
+      const found = runSlice(w.search, first);
+      if (found === PENDING || w.n !== this.#n) return;
+      this.#found = { value: found, at: slice.frame + answering.after };
+    }
+    if (slice.frame < this.#found.at) return;
+    const { value } = this.#found;
+    [this.#now, this.#found] = [null, null];
+    w.answer(value);
   }
 }
 
@@ -213,14 +235,14 @@ export function drain<T>(search: Search<T>): T {
 }
 
 /**
- * Runs a search for what is left of this frame's share: what it found once it ends, else `PENDING`
- * (its share spent, or waiting for land) to go on next frame.
+ * Runs a search for what is left of this frame's share (a step of it whatever is left, where `first`):
+ * what it found once it ends, else `PENDING` (its share spent, or waiting for land) to go on next frame.
  */
 export const PENDING: unique symbol = Symbol("pending");
-export function runSlice<T>(search: Search<T>): T | typeof PENDING {
+export function runSlice<T>(search: Search<T>, first = false): T | typeof PENDING {
   const began = performance.now();
   try {
-    while (!spent()) {
+    for (let once = first; once || !spent(); once = false) {
       const r = search.next();
       if (r.done === true) return r.value;
       if (r.value === "land") return PENDING;

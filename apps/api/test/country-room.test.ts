@@ -310,16 +310,16 @@ describe("moving about", () => {
 
 describe("pace", () => {
   it("shows a move faster than its mode's pace as a jump", () => {
-    // A second on foot is 8 tiles; in a trap, 52. The first move is a jump of its own.
+    // A second on foot is 8 tiles; in a trap, 72. The first move is a jump of its own.
     expect(jumpsAfter("foot", "foot", 8, 1000)).toBe(1);
     expect(jumpsAfter("foot", "foot", 20, 1000)).toBe(2);
-    expect(jumpsAfter("trap", "trap", 52, 1000)).toBe(1);
-    expect(jumpsAfter("trap", "trap", 100, 1000)).toBe(2);
-    expect(PACE.trap / PACE.foot).toBe(6.5);
+    expect(jumpsAfter("trap", "trap", 72, 1000)).toBe(1);
+    expect(jumpsAfter("trap", "trap", 140, 1000)).toBe(2);
+    expect(PACE.trap / PACE.foot).toBe(9);
   });
 
   it("takes the faster mode of the two at a change, so getting down from a trap is no jump", () => {
-    expect(jumpsAfter("trap", "foot", 52, 1000)).toBe(1);
+    expect(jumpsAfter("trap", "foot", 72, 1000)).toBe(1);
   });
 });
 

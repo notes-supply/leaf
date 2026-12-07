@@ -248,10 +248,10 @@ export class Out {
    * far it is by road (`roadTiles`), is how far is left as you go (`trip`). Gives back how, or null
    * where it does nothing (inside your own fence, or while the trap comes or you get up or down).
    */
-  home(to: Place = this.homeAt(), tiles: number | null = null): "walk" | "drive" | null {
+  home(to: Place = this.homeAt(), tiles: number | null = null, name: string | null = null): "walk" | "drive" | null {
     const how = this.#goHome(to);
     if (how === null || tiles === null) this.trip.end();
-    else this.trip.start(tiles, this.abroad.place);
+    else this.trip.start(tiles, this.abroad.place, name);
     return how;
   }
 

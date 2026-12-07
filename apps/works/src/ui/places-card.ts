@@ -7,7 +7,7 @@
  * and driven there by the roads when far, and the trap's button says how far is left. With one yard,
  * or none here, Home goes straight home.
  */
-import { townNames } from "@sequoia-leaf/country";
+import { CAPITAL_NAME, townNames } from "@sequoia-leaf/country";
 import { yardsOf } from "@sequoia-leaf/factory";
 import { close, type Description, pick, refresh, register, shown } from "@sequoia-leaf/kit/card.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
@@ -57,12 +57,14 @@ function goTo(p: YourPlace): void {
   const o = out();
   if (o === null) return;
   const tiles = tilesOf(wayTo(o, p).parts);
+  // Its name, as the list says it: the bar says where the trap is going.
+  const name = placeName(p, held.places, held.towns ?? new Map());
   if (p.kind === "home") {
-    o.home(undefined, tiles);
+    o.home(undefined, tiles, name);
     return;
   }
   const door = placeDoor(p);
-  o.home(fromCountry(door.x, door.y), tiles);
+  o.home(fromCountry(door.x, door.y), tiles, name);
 }
 
 /** What the list says: each place, its name and how far by road, a button that takes you there. */
@@ -106,7 +108,7 @@ export function pressHome(button: HTMLElement): void {
 /** Home, as Home goes: how far it is by road (`roadTilesTo`, its town the nearest its gate) is how far is left as you go. */
 function homeByRoad(o: NonNullable<ReturnType<typeof out>>): void {
   const [at, to] = [toCountry(o.abroad.place.x, o.abroad.place.y), o.homeAt()];
-  o.home(to, roadTilesTo(o.region, at, toCountry(to.x, to.y)));
+  o.home(to, roadTilesTo(o.region, at, toCountry(to.x, to.y)), o.yardless ? CAPITAL_NAME : "Home");
 }
 
 /** The list beside Home, once Leaf has said where each of your yards stands; home where it places fewer than two. */

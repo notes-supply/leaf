@@ -11,23 +11,29 @@ import type { Place } from "@sequoia-leaf/factory";
 const PX = 16;
 
 export class Trip {
-  /** The road distance when you set off, in tiles; none while no trip is under way. */
+  /** The road distance when you set off, in tiles; none while no trip is under way. And where to, in words (`Home`, a place's name). */
   #total: number | null = null;
+  #to: string | null = null;
   /** How far you have gone since, in tiles, and where you were at the last frame (the page's pixels). */
   #covered = 0;
   #last: Place | null = null;
   /** Which trip this is: one more at each setting off, so what one trip started knows it from the next. */
   #leg = 0;
 
-  /** Sets off for a place `tiles` tiles away by road, from `at`. */
-  start(tiles: number, at: Place): void {
-    [this.#total, this.#covered, this.#last] = [tiles, 0, { x: at.x, y: at.y }];
+  /** Sets off for a place `tiles` tiles away by road, from `at`; `to` what the place is called. */
+  start(tiles: number, at: Place, to: string | null = null): void {
+    [this.#total, this.#covered, this.#last, this.#to] = [tiles, 0, { x: at.x, y: at.y }, to];
     this.#leg++;
   }
 
   /** Which trip is under way, or was last: a number of its own each. */
   get leg(): number {
     return this.#leg;
+  }
+
+  /** Where the trip is to, in words; none while no trip is under way, or to a place with no name. */
+  get to(): string | null {
+    return this.#to;
   }
 
   /** A frame: what was covered since the last, to `at`. */
@@ -40,7 +46,7 @@ export class Trip {
 
   /** The trip is over: there, or sent elsewhere. */
   end(): void {
-    [this.#total, this.#covered, this.#last] = [null, 0, null];
+    [this.#total, this.#covered, this.#last, this.#to] = [null, 0, null, null];
   }
 
   /** How far is left, in tiles; none where no trip is under way. */

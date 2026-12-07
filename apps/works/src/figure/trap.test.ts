@@ -111,8 +111,8 @@ describe("the trap's pace and the road's help", () => {
     const slow: number[] = [];
     drive(t, OPEN, [[0, 1, 1]], frames(60, 6), (tr, at) => {
       worst = Math.max(worst, fromLine(line, tr));
-      // At its pace, through the corner of 68, up to where it slows for the right angle.
-      if (at > 1.5 && tr.x < b.x - 300) slow.push(tr.speed);
+      // At its pace, through the corner of 68, up to where it slows for the right angle (its braking distance at a road's pace, and some).
+      if (at > 1.5 && tr.x < b.x - (DRIVE.road * DRIVE.road) / (2 * DRIVE.bend) - 100) slow.push(tr.speed);
     });
     expect(worst).toBeLessThan(line.half + DRIVE.beside / 2);
     // Through the 68-degree corner at a road's pace; only the right angle costs it pace.
@@ -206,9 +206,9 @@ describe("the trap's pace and the road's help", () => {
     const at = (s: number): number => after.find(([a]) => a >= left + s)?.[1] ?? 0;
     expect(at(DRIVE.breath * 0.8)).toBeGreaterThan(DRIVE.road * 0.97);
     expect(at(DRIVE.breath + 1.2)).toBeLessThan(DRIVE.off * 1.1);
-    // Never a jolt: it sheds pace by no more than a road's pace in a second, frame to frame.
+    // Never a jolt: it sheds pace no faster than the whole change over half a second, frame to frame.
     const drops = after.slice(1).map(([, v], k) => (after[k]?.[1] ?? v) - v);
-    expect(Math.max(...drops)).toBeLessThan((DRIVE.road / 60) * 1.2);
+    expect(Math.max(...drops)).toBeLessThan(((DRIVE.road - DRIVE.off) * 2) / 60);
   });
 });
 
@@ -325,6 +325,120 @@ describe("the trap driven by itself", () => {
     drive(t, wall(true), [], frames(60, 8), (tr) => expect(blocked(wall(true), tr.x, tr.y, tr.x, tr.y)).toBeNull());
     expect(Math.hypot(t.x - 400, t.y - 100)).toBeLessThan(1);
     expect(t.bound).toBeNull();
+  });
+
+  test("at a road's pace, it slows in time for a right angle up a passage three tiles wide, and takes it without a bump", () => {
+    // A road 3 tiles wide eastward for 3,000 pixels, then up a passage as wide to the north; all else solid.
+    const passage: Solid = {
+      version: () => 0,
+      at: (x, y) =>
+        (y >= 76 && y < 124 && x >= 0 && x < 3048) || (x >= 3000 && x < 3048 && y >= -1600 && y < 124)
+          ? null
+          : IN_THE_WAY,
+    };
+    const bumps = { n: 0 };
+    const [corner, end] = [
+      { x: 3024, y: 100 },
+      { x: 3024, y: -1400 },
+    ];
+    const t = new Trap(40, 100, 0, linesOf([road([{ x: 0, y: 100 }, corner, end])]), () => void bumps.n++);
+    expect(t.driveAlong(passage, [corner, end], 20_000)?.whole).toBe("whole");
+    let top = 0;
+    drive(
+      t,
+      passage,
+      [],
+      frames(60, 12),
+      (tr) => void (top = Math.max(top, tr.speed)),
+      () => true,
+    );
+    expect(top).toBeGreaterThan(DRIVE.road * 0.97);
+    expect([bumps.n, Math.round(t.x), Math.round(t.y)]).toEqual([0, 3024, -1400]);
+  });
+
+  test("at a road's pace on open ground, it brakes for a right angle in time: no faster into the turn than the bend allows", () => {
+    // Stops 384 pixels apart east to a junction, then north; the road runs on 200 pixels past it. Nothing is solid: no wall brakes it.
+    const junction = { x: 3072, y: 100 };
+    const stops = [
+      ...Array.from({ length: 8 }, (_, k) => ({ x: 384 * (k + 1), y: 100 })),
+      ...Array.from({ length: 4 }, (_, k) => ({ x: junction.x, y: 100 - 384 * (k + 1) })),
+    ];
+    const lines = linesOf([
+      road([{ x: 0, y: 100 }, junction, { x: junction.x, y: 100 - 384 * 4 - 200 }]),
+      road([junction, { x: junction.x + 200, y: 100 }]),
+    ]);
+    const t = new Trap(40, 100, 0, lines);
+    t.driveAlong(OPEN, stops, 20_000);
+    const seen = { top: 0, entering: -1, east: 0 };
+    drive(t, OPEN, [], frames(60, 14), (tr) => {
+      seen.top = Math.max(seen.top, tr.speed);
+      // Its pace as it comes into the turn: the first frame within a bend's length (96 pixels) of the junction.
+      if (seen.entering < 0 && Math.hypot(tr.x - junction.x, tr.y - junction.y) < 96) seen.entering = tr.speed;
+      seen.east = Math.max(seen.east, tr.x - junction.x);
+    });
+    // A right angle judged over two of `bendPace`'s lengths of 96 pixels: a radius of 61, taken at 4 radians a second.
+    const allowed = DRIVE.turn * (96 / (Math.PI / 2));
+    expect(seen.top).toBeGreaterThan(DRIVE.road * 0.97);
+    expect(seen.entering).toBeLessThan(allowed * 1.1);
+    // It turns at the junction, never runs on past it.
+    expect(seen.east).toBeLessThan(24);
+    expect([Math.round(t.x), Math.round(t.y)]).toEqual([junction.x, 100 - 384 * 4]);
+  });
+
+  test("planned on along a long road a piece at a time, it never turns round, never goes back and never stands until its end", () => {
+    // 17,000 pixels of straight road, stops 384 pixels apart: planned in pieces (`trap-way.ts`, `REACH`), each on from the last one's end.
+    const stops = Array.from({ length: 44 }, (_, k) => ({ x: 40 + 384 * (k + 1), y: 100 }));
+    const end = stops.at(-1) ?? { x: 0, y: 0 };
+    const t = new Trap(
+      40,
+      100,
+      0,
+      linesOf([
+        road([
+          { x: 0, y: 100 },
+          { x: end.x + 400, y: 100 },
+        ]),
+      ]),
+    );
+    expect(t.driveAlong(OPEN, stops, 20_000)?.cut).toBe(true);
+    const seen = { back: 0, stood: 0, west: 0 };
+    let was = t.x;
+    drive(t, OPEN, [], frames(60, 22), (tr) => {
+      seen.back = Math.max(seen.back, was - tr.x);
+      was = Math.max(was, tr.x);
+      if (tr.speed === 0 && Math.hypot(tr.x - end.x, tr.y - end.y) > 1) seen.stood++;
+      if (Math.cos(tr.head) < 0) seen.west++;
+    });
+    expect([seen.back, seen.west]).toEqual([0, 0]);
+    expect(Math.hypot(t.x - end.x, t.y - end.y)).toBeLessThan(1);
+    // Standing only once it is there (the frames before it set off, none).
+    expect(seen.stood).toBe(0);
+  });
+
+  test("stopped on a way that doubles back, it plans again on from the stops still ahead, never back through one it passed", () => {
+    // East to A, south to B, west to C, north to D, then east to E: on the last leg it passes near A again, and a post
+    // it did not know of stops it there. The stop nearest it then is A, passed long before.
+    const [a, b, c, d, e] = [
+      { x: 400, y: 0 },
+      { x: 400, y: 200 },
+      { x: 0, y: 200 },
+      { x: 0, y: 20 },
+      { x: 800, y: 20 },
+    ];
+    const post: Solid = {
+      version: () => 0,
+      at: (x, y) => (x >= 330 && x < 340 && y >= 8 && y < 32 ? IN_THE_WAY : null),
+    };
+    const t = new Trap(0, 0, 0, NO_LINES);
+    expect(t.driveAlong(OPEN, [a, b, c, d, e], 20_000)?.whole).toBe("whole");
+    const seen = { atC: false, passedD: false, backSouth: 0 };
+    drive(t, post, [], frames(60, 30), (tr) => {
+      seen.atC ||= tr.x < 40 && tr.y > 150;
+      seen.passedD ||= seen.atC && tr.y < 60;
+      if (seen.passedD && tr.y > 100) seen.backSouth++;
+    });
+    expect(seen).toEqual({ atC: true, passedD: true, backSouth: 0 });
+    expect(Math.hypot(t.x - e.x, t.y - e.y)).toBeLessThan(2);
   });
 
   test("stopped on its way by what it did not know of, it plans again from where it is with that counted solid", () => {

@@ -161,22 +161,22 @@ describe("how far a way is, in words", () => {
   });
 
   test("a drive under a minute, its tiles; a minute or more, about its time, never a bare count of tiles", () => {
-    // 300 tiles of road, 5.8 s; 1,490 of lanes and 6,171 of roads (Broadfield from home), 172 s.
+    // 300 tiles of road, 4.2 s; 1,490 of lanes and 6,171 of roads (Broadfield from home), 139 s.
     expect([wayWords({ parts: own(0, 300) }), wayWords({ parts: own(1_490, 6_171) })]).toEqual([
       "300 tiles",
-      "about 3 minutes",
+      "about 2 minutes",
     ]);
-    // The page's ends go at the lane pace (28), its roads at the road pace: 3,000 tiles of lanes are 107 s, not the 58 s of road.
+    // The page's ends go at the lane pace (28), its roads at the road pace: 3,000 tiles of lanes are 107 s, not the 42 s of road.
     expect([wayWords({ parts: own(3_000) }), wayWords({ parts: own(0, 3_000) })]).toEqual([
       "about 2 minutes",
       "3,000 tiles",
     ]);
-    // Leaf's drive where it has measured one: 1,204 tiles of lanes at 28 a second and 35,802 of roads at 52, 731.5 s.
-    expect(wayWords({ parts: own(500, 33_500), drive: { lanes: 1_204, roads: 35_802 } })).toBe("about 12 minutes");
+    // Leaf's drive where it has measured one: 1,204 tiles of lanes at 28 a second and 35,802 of roads at 72, 540 s.
+    expect(wayWords({ parts: own(500, 33_500), drive: { lanes: 1_204, roads: 35_802 } })).toBe("about 9 minutes");
     // Leaf's drive under a minute: the page's own short way, in tiles.
     expect(wayWords({ parts: own(900), drive: { lanes: 96, roads: 2 } })).toBe("900 tiles");
     // A minute, and an hour.
-    expect([wayWords({ parts: own(28 * 60) }), wayWords({ parts: own(0, 52 * 3_600) })]).toEqual([
+    expect([wayWords({ parts: own(28 * 60) }), wayWords({ parts: own(0, 72 * 3_600) })]).toEqual([
       "about 1 minute",
       "about 60 minutes",
     ]);
@@ -191,7 +191,8 @@ describe("how far a way is, in words", () => {
   });
 
   test("from your home, as an outpost's offer says it", () => {
-    expect(fromHomeWords({ lanes: 1_204, roads: 35_802 })).toBe("About 12 minutes' drive from your home.");
+    // 1,204 tiles of lanes at 28 a second and 35,802 of roads at 72: 540 s.
+    expect(fromHomeWords({ lanes: 1_204, roads: 35_802 })).toBe("About 9 minutes' drive from your home.");
     expect(fromHomeWords({ lanes: 28 * 60, roads: 0 })).toBe("About 1 minute's drive from your home.");
     expect(fromHomeWords({ lanes: 96, roads: 2 })).toBe("Under a minute's drive from your home.");
   });
