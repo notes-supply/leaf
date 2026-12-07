@@ -9,21 +9,26 @@ import { describe, expect, test } from "bun:test";
 import * as F from "@sequoia-leaf/factory";
 import { LAND, landOf, NONE } from "@sequoia-leaf/factory";
 
+import { SEED } from "../src/ground.ts";
 import {
   type DepositName,
   DEPOSITS,
   HOME_VERSION,
   homeRule,
   landParts,
+  OUTPOST_CLEARING,
+  OUTPOST_HOUSE_BED,
   OUTPOST_THINGS,
   outpostRule,
   stampOn,
 } from "../src/index.ts";
-import { asksFor, clearingFor, FIRSTS, ringTable, roundly } from "../src/rings.ts";
+import { asksFor, clearingFor, FIRSTS, pricesOf, ringTable, roundly } from "../src/rings.ts";
 import {
   clearingFaults,
   depositFaults,
   firstFaults,
+  houseBedFaults,
+  houseFaults,
   owedOf,
   ringsOf,
   shapeFaults,
@@ -138,11 +143,14 @@ describe("a home's land", () => {
       ["stone", "coal"],
       ["clay", "tar"],
       ["stone", "coal"],
-      2,
+      3,
     ]);
     const land = landOf(landParts(SITE, rule));
     const coal = F.itemNamed("coal");
-    const nearest = land.plots.filter((p) => land.deposit.some((v, i) => land.plot[i] === p.plot && v === coal));
+    // Past the bed by the house (`an outpost's land`, below), on the plots it clears.
+    const nearest = land.plots.filter(
+      (p) => p.ring >= 2 && land.deposit.some((v, i) => land.plot[i] === p.plot && v === coal),
+    );
     const ring = Math.min(...nearest.map((p) => p.ring));
     const inRing = land.deposit.filter((v, i) => v === coal && land.plots[land.plot[i] ?? -1]?.ring === ring).length;
     expect([ring, inRing >= 4 * FIRSTS.coal.tiles]).toEqual([2, true]);
@@ -209,5 +217,54 @@ describe("the stamp", () => {
     expect(stampOn(small, ringIds(4))).toBeNull();
     expect(() => landParts(small, homeRule(ringIds(4)))).toThrow();
     expect(() => stampOn(small, ["moon"])).toThrow();
+  });
+});
+
+describe("an outpost's land", () => {
+  const KINDS = ["open", "hills", "harbour", "wood-edge", "crossing"] as const;
+  const landIn = (kind: (typeof KINDS)[number], site = SITE): F.Land => {
+    const rule = outpostRule(kind);
+    if (rule === null) throw new Error(`${kind} takes no outposts`);
+    return landOf(landParts(site, rule));
+  };
+
+  test("holds by its house a bed two tiles by two of each of its town's two things, wholly within the house's power, and nothing on the house or the ring round it: in a town of every kind", () => {
+    const faults = KINDS.flatMap((kind) => {
+      const land = landIn(kind);
+      const found = [...houseFaults(land), ...houseBedFaults(land, OUTPOST_THINGS[kind] ?? [], OUTPOST_HOUSE_BED)];
+      return found.map((f) => `${kind}: ${f}`);
+    });
+    expect(faults).toEqual([]);
+  });
+
+  test("lays the ground's own clay, stone and sand on the house's plot, as on any plot, round its beds", () => {
+    // Stone in the ground all round the gate, where the house stands: a harbour's beds are sand and salvage.
+    const [gx, gy] = SITE.gate;
+    const stony = {
+      ...SITE,
+      ground: SITE.ground.map((v, i) =>
+        Math.hypot((i % SITE.w) - gx, Math.floor(i / SITE.w) - gy) < 30 && SITE.inside[i] === 1 ? SEED.stone : v,
+      ),
+    };
+    const land = landIn("harbour", stony);
+    const stone = F.itemNamed("stone");
+    const onHouse = land.deposit.filter((v, i) => v === stone && land.plot[i] === 0).length;
+    expect(onHouse).toBeGreaterThan(100);
+    expect(houseBedFaults(land, OUTPOST_THINGS.harbour ?? [], OUTPOST_HOUSE_BED)).toEqual([]);
+  });
+
+  test("asks of each natural plot half a home's clearing of the same size, at a home's price", () => {
+    const plots = [400, 260, 590, 180].map((tiles, k) => ({
+      ring: 2 + (k % 2),
+      tiles,
+      far: k * 100,
+      holds: new Set<DepositName>(),
+    }));
+    const [home, outpost] = [pricesOf(plots), pricesOf(plots, OUTPOST_CLEARING)];
+    expect(outpost.map((p) => [p.price, p.step])).toEqual(home.map((p) => [p.price, p.step]));
+    const halved = home.map((p) =>
+      Object.fromEntries(Object.entries(p.clearing).map(([good, n]) => [good, roundly((n ?? 0) * OUTPOST_CLEARING)])),
+    );
+    expect(outpost.map((p) => p.clearing)).toEqual(halved);
   });
 });

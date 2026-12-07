@@ -77,14 +77,18 @@ export function roundly(v: number): number {
   return Math.round(v / step) * step;
 }
 
+/** A count of a home's clearing `times` over, as a player would call it: a home's (1) as it is. */
+const timesOf = (count: number, times: number): number => (times === 1 ? count : roundly(count * times));
+
 /** A guild plot's number for 192 tiles, for a plot of `tiles`: as many times as its tiles are 192, round, never under the guild plot's own. */
 const byArea = (v: number, tiles: number): number => Math.max(v, roundly((v * tiles) / RISE.tiles));
 
 /**
  * Each natural plot's base price, step and clearing (`ToPrice`, in the plots' order): by its ring and
- * its place in it, the nearest the depot first, and by its tiles.
+ * its place in it, the nearest the depot first, and by its tiles; each good its clearing asks for
+ * `clearing` times a home's (`SiteRule.clearing`), rounded as a player would call it.
  */
-export function pricesOf(plots: readonly ToPrice[]): Priced[] {
+export function pricesOf(plots: readonly ToPrice[], clearing = 1): Priced[] {
   const out: Priced[] = [];
   const rings = new Set(plots.map((p) => p.ring));
   for (const ring of rings) {
@@ -95,9 +99,9 @@ export function pricesOf(plots: readonly ToPrice[]): Priced[] {
       const at = ring > LAST_RING ? table.length - 1 : Math.min(place, table.length - 1);
       const [own, plot] = [table[at], plots[n]];
       if (own === undefined || plot === undefined) throw new Error(`The guild land has no plot of ring ${ring}.`);
-      const clearing = clearingFor(table, at, plot.holds);
+      const asks = clearingFor(table, at, plot.holds);
       const scaled = Object.fromEntries(
-        Object.entries(clearing).map(([good, count]) => [good, byArea(count ?? 0, plot.tiles)]),
+        Object.entries(asks).map(([good, count]) => [good, timesOf(byArea(count ?? 0, plot.tiles), clearing)]),
       );
       out[n] = { price: byArea(own.price, plot.tiles), step: own.step, clearing: scaled };
     });

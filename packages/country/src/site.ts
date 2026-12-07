@@ -17,7 +17,7 @@ import { hashU } from "@sequoia-leaf/core/plane.ts";
 import { type LandParts, NONE, type PlotParts, YARD_PLOT } from "@sequoia-leaf/factory";
 import type { Parcel, Region } from "@sequoia-leaf/land";
 
-import { type Laid, layDeposits } from "./deposits.ts";
+import { type Laid, layDeposits, layHouse } from "./deposits.ts";
 import { outlineOf, SEED, type SiteGround, siteGround, treesAround } from "./ground.ts";
 import { besideOf, growPlots } from "./grow.ts";
 import { type Facts, Namer } from "./names.ts";
@@ -95,6 +95,7 @@ function naturalOn(
   const facts = factsOf(g, grown.of, laid, on.water, first.depot, rule.plots.about);
   const priced = pricesOf(
     facts.map((f, p) => ({ ring: rings[p] ?? 0, tiles: f.tiles, far: f.dx ** 2 + f.dy ** 2, holds: holding(f.laid) })),
+    rule.clearing,
   );
   const order = facts
     .map((_, p) => p)
@@ -128,8 +129,9 @@ const HOUSE_PLOT: PlotParts = {
 /**
  * An outpost's land (`outpostRule`): no stamp; natural plots grown over the whole outline, and of
  * them the one nearest the gate the house's (its first plot, which comes with the claim), the house on
- * the nine of its tiles nearest the gate; the rest priced and cleared from the guild land's second
- * ring, and given the rule's deposits.
+ * the nine of its tiles nearest the gate, laid first (`layHouse`: its ground's own things, and a bed
+ * of each of its town's two things within the house's power); the rest priced and cleared from the
+ * guild land's second ring, and given the rule's deposits.
  */
 function outpostParts(g: SiteGround, rule: SiteRule): LandParts {
   const on = layingOf(g);
@@ -140,6 +142,14 @@ function outpostParts(g: SiteGround, rule: SiteRule): LandParts {
   // The house's plot comes first; the others keep their order after it.
   const of = Int32Array.from(grown.of, (p) => (p === house.plot ? -1 : p > house.plot ? p - 1 : p));
   grown.of.forEach((p, i) => p === house.plot && (on.plot[i] = 0));
+  layHouse(
+    g,
+    Int32Array.from(grown.of, (p) => (p === house.plot ? 0 : -1)),
+    on,
+    rule,
+    salt,
+    house.at,
+  );
   const first = { plots: [HOUSE_PLOT], depot: house.at };
   return naturalOn(g, on, { of, count: grown.count - 1, last: OUTPOST_LAST }, first, rule, salt);
 }

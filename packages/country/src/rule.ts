@@ -54,6 +54,14 @@ export interface SiteRule {
    * An outpost lays every thing by its ring, so one rich in them has them near its house.
    */
   readonly farOff: boolean;
+  /**
+   * What lies by an outpost's house on the plot it stands on, which comes with the claim: a bed `side`
+   * tiles by `side` of each of its town's two things, every tile within the house's power, so the first
+   * gatherer goes down at once (`deposits.ts`, `layHouse`). None for a home, whose stamp is its first plots.
+   */
+  readonly house: { readonly side: number } | null;
+  /** How many times a home's clearing of the same size a natural plot's asks for: a home's 1, an outpost's less (`OUTPOST_CLEARING`). */
+  readonly clearing: number;
 }
 
 /** None of each. */
@@ -95,12 +103,30 @@ export const homeRule = (reached: readonly string[] = []): SiteRule => ({
   deposits: EVEN,
   firsts: DEPOSITS,
   farOff: true,
+  house: null,
+  clearing: 1,
 });
 
-/** The outpost rule's version: 2 lays coal, and gives open country stone and coal. */
-export const OUTPOST_VERSION = 2;
+/**
+ * The outpost rule's version: 2 lays coal, and gives open country stone and coal; 3 lays the house's
+ * plot (its ground's own things, and a bed of each of its town's two things by the house) and halves
+ * its natural plots' clearings.
+ */
+export const OUTPOST_VERSION = 3;
 /** How many times a home's share an outpost holds of each of its town's two things. */
 export const OUTPOST_SHARE = 4;
+/**
+ * The side of the bed of each of its town's two things by an outpost's house: two tiles by two, four
+ * gatherers' worth, so its first go down at once and fill a route's first two carts at any distance
+ * (320 things a minute at grade III), while the first beds of four times a home's lie on the plots it
+ * clears (`docs/COUNTRY.md` 10).
+ */
+export const OUTPOST_HOUSE_BED = 2;
+/**
+ * How much of a home's clearing of the same size an outpost's plot asks for: half, as its goods come
+ * by cart from home, so the first plot by the house is a few hours of a route, not days.
+ */
+export const OUTPOST_CLEARING = 0.5;
 /**
  * The two things an outpost of each kind of town is rich in (`docs/COUNTRY.md` 10): hills ore and star
  * crystal (stone lies everywhere in hill ground already), a harbour sand and salvage, a wood's edge
@@ -118,8 +144,9 @@ export const OUTPOST_THINGS: Readonly<Record<TownKind, readonly [DepositName, De
 
 /**
  * An outpost's rule in a town of a kind, or none for the capital: no stamp, natural plots as a home's,
- * priced and cleared from the guild land's second ring (`site.ts`), its town's two things
- * `OUTPOST_SHARE` times a home's share, and nothing else laid but what the seed's ground holds.
+ * priced and cleared from the guild land's second ring at `OUTPOST_CLEARING` of a home's clearing
+ * (`site.ts`), its town's two things `OUTPOST_SHARE` times a home's share with a bed of each by the
+ * house (`OUTPOST_HOUSE_BED`), and nothing else laid but what the seed's ground holds.
  */
 export function outpostRule(kind: TownKind): SiteRule | null {
   const things = OUTPOST_THINGS[kind];
@@ -133,5 +160,7 @@ export function outpostRule(kind: TownKind): SiteRule | null {
     deposits,
     firsts: things,
     farOff: false,
+    house: { side: OUTPOST_HOUSE_BED },
+    clearing: OUTPOST_CLEARING,
   };
 }
