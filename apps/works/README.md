@@ -435,6 +435,18 @@ plan (`openCountry`). Any other yard opens alone. Open:
   builder opens the same offer from the Town rung (`offerOutpost`). Its house's card says first what giving it up loses (not the Coins it cost, nor
   its plots, and Undo forgets), then "Give up this outpost", pressed twice: the rules' own refusal while
   anything but the house stands on it, else Leaf's call, its refusal in its words (`giveUpHere`).
+- **Send to… and a dock's route** (`sends/`, `kinds/route-card.ts`). A loading dock's card offers
+  "Send to…": Leaf's answer (`GET /v1/game/country/routes/sends`, asked once the page's own commands
+  are with Leaf, so a cart dock built a moment ago is in it) lists each of your other yards with the
+  road's length and a cart's time there and back, and "Send here"; or Leaf's words why not ("Build a
+  cart dock there first"). "Send here" joins the route (`POST /v1/game/country/routes`). A dock's card
+  then says its route in the rules' numbers: where it goes or comes from, the road, how many carts, what
+  a cart carries and its time there and back, so how often one leaves, what is on the road and what
+  waits at the far end; and "Another cart" at its price, with how often one would leave with it, bought
+  at the price shown (Leaf refuses one that has moved). A cart dock with no route says "Nothing is sent
+  here yet" and which of your other yards have a loading dock free to send there. The "Send to…" card
+  and an outpost site's offer are one machine (`offers/machine.ts`: one table, numbered asks, one act
+  at a time), each a kind of it.
 - **The interface out of the gate** (`ui/abroad.ts`). As you go out, what is for building and running
   the yard steps back (`body.abroad`: the tools, the line over them, the power, the books, the
   research, the nudges), a little slid and faded; what was in hand, the card and an open panel are put

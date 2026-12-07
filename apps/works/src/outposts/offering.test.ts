@@ -106,10 +106,10 @@ describe("one take at a time", () => {
     const o = new OutpostOffer(l.leaf);
     await opened(o, l, A);
     pressTake();
-    expect(o.phase).toBe("taking");
+    expect(o.phase).toBe("busy");
     // The sign pressed again: its card again, saying it is being taken; pressed, nothing more is sent.
     await opened(o, l, A);
-    expect(o.phase).toBe("taking");
+    expect(o.phase).toBe("busy");
     expect(o.shown?.taking?.site).toBe(91);
     pressTake();
     void o.take();
@@ -117,7 +117,7 @@ describe("one take at a time", () => {
     await opened(o, l, B);
     pressTake();
     void o.take();
-    expect(o.phase).toBe("taking, another card");
+    expect(o.phase).toBe("busy, another card");
     expect(l.calls.filter((c) => c.startsWith("take"))).toEqual(["take 91 at 50000"]);
     // Back on its own card, Leaf refuses: the words under its button.
     open(o, A);
@@ -185,7 +185,7 @@ describe("one take at a time", () => {
     await opened(o, l, A);
     pressTake();
     o.close();
-    expect(o.phase).toBe("taking, no card");
+    expect(o.phase).toBe("busy, no card");
     expect(lastFed()).toBe("A site in Broadfield is being taken. Leaf's answer will be said here.");
     l.takes.shift()?.give(REFUSED);
     await settle();
@@ -255,7 +255,7 @@ describe("every ask belongs to its card", () => {
 
 describe("the table", () => {
   test("a take starts only from a card with nothing being taken", () => {
-    for (const [phase, moves] of Object.entries(MOVES)) expect(moves.press[1] === "take").toBe(phase === "card");
+    for (const [phase, moves] of Object.entries(MOVES)) expect(moves.press[1] === "act").toBe(phase === "card");
   });
 });
 
@@ -445,9 +445,9 @@ function answerTake(m: Model, r: () => number): void {
  */
 function held(o: OutpostOffer, m: Model): void {
   const p = o.phase;
-  expect(p.startsWith("taking")).toBe(m.inFlight !== null);
-  expect(p === "none" || p === "taking, no card").toBe(o.site === null);
-  if (p === "taking") expect(o.site).toBe(m.inFlight);
+  expect(p.startsWith("busy")).toBe(m.inFlight !== null);
+  expect(p === "none" || p === "busy, no card").toBe(o.site === null);
+  if (p === "busy") expect(o.site).toBe(m.inFlight);
   const newest = m.asked.at(-1);
   const shown = o.shown?.choices ?? null;
   // While a retry waits, the card still says Leaf is working the town out (that ask's word, nothing to buy).

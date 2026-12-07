@@ -7,7 +7,7 @@
  *
  * Pointing at a thing on the yard says what it is; clicking or tapping pins its card.
  */
-import { at, carries, isItem, NONE, pieceOf, piecesAt, redwoodAt, tilesOf } from "@sequoia-leaf/factory";
+import { at, carries, isItem, LOADING, NONE, pieceOf, piecesAt, redwoodAt, tilesOf } from "@sequoia-leaf/factory";
 import {
   canvasCard,
   close,
@@ -30,6 +30,8 @@ import { clearLineAt } from "../belt-line.ts";
 import { pieceBox } from "../big.ts";
 import { giveUpHere } from "../outposts/offer.ts";
 import { buyLand, clearLand, takeInHand } from "../plots.ts";
+import { buyCartHere, dockSays, dockView } from "../sends/docks.ts";
+import { sendFrom } from "../sends/offering.ts";
 import { yardSfx } from "../sound.ts";
 import { S, toolHooks, toPage } from "../state.ts";
 import { flipAt, hold, pickFrom, raiseAt, setTool, takeAway, turnAt, turnTo, usable, wayAt } from "../tools.ts";
@@ -82,6 +84,12 @@ export function moveFrom(x: number, y: number): void {
   hold("move", tilesOf(S.world, pieces));
 }
 
+/** Leaf's or the rules' words why not, said on the line over the dock with the sound of no. */
+const said = (why: string): void => {
+  yardSfx.no();
+  toolHooks.said(why);
+};
+
 /** What a card's buttons do: the page's own tools. */
 const HANDS: Hands = {
   act: (a) => !("refused" in doNow(a)),
@@ -103,11 +111,14 @@ const HANDS: Hands = {
     toolHooks.said(`${why}.`);
   },
   take: (g) => void takeInHand(g),
-  giveUp: () =>
-    void giveUpHere((why) => {
-      yardSfx.no();
-      toolHooks.said(why);
-    }),
+  giveUp: () => void giveUpHere(said),
+  dockAt: dockView,
+  // "Send to…" stands where the dock's card was: that card is put away first.
+  send: (x, y) => {
+    close();
+    sendFrom(x, y);
+  },
+  cart: (route, price) => void buyCartHere(route, price, said),
   // The rules say why a piece of research cannot go in the line, on the line over the dock.
   study: (g, into) => {
     const did = doNow({ do: into ? "study" : "unstudy", research: g });
@@ -146,8 +157,17 @@ export function initCard(art: Art): void {
   }
 }
 
-/** What the card a reference names prints now, as one string: the key it is kept by. */
-export const cardKey = (ref: string | null): string => (ref ? `${ref}|${JSON.stringify(printOf(ref))}` : "");
+/** What a tile's dock shows of its route (`dockSays`), read through the card's hands and not its print; nothing for any other card. */
+function routeSays(ref: string): string {
+  if (!ref.startsWith("tile:")) return "";
+  const i = Number(ref.slice("tile:".length));
+  const w = S.world;
+  return dockSays(i % w.land.w, Math.floor(i / w.land.w), w.kind[i] === LOADING);
+}
+
+/** What the card a reference names prints now, and a dock's route, as one string: the key it is kept by. */
+export const cardKey = (ref: string | null): string =>
+  ref ? `${ref}|${JSON.stringify(printOf(ref))}|${routeSays(ref)}` : "";
 
 /** Where a tile is on the page, for a card to sit beside. */
 export function tileBox(x: number, y: number, ref?: string): { x: number; y: number; w: number; h: number } {

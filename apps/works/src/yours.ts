@@ -99,19 +99,28 @@ export function standingIn(): string | null {
   return placeName(p, places, towns.names);
 }
 
+/** What a yard of yours is called before Leaf has said where it stands. */
+const ANOTHER = "Another of your yards";
+
 /**
- * Where a yard of yours is, as a sentence ends: "at home", or "at the outpost in Stonehill" (`placeName`,
- * "the second outpost in Stonehill"); before Leaf has said where it stands, "at another of your yards".
+ * What a yard of yours is called: "Home", or by its town ("Outpost in Stonehill", "Second outpost in
+ * Stonehill", `placeName`); before Leaf has said where it stands, "Another of your yards".
  */
-export function whereWords(site: number | null): string {
-  if (site === null) return "at home";
+export function nameWords(site: number | null): string {
+  if (site === null) return "Home";
   const c = countryside();
   const places = placesNow();
   const p = places.find((q) => q.site === site);
-  if (c === null || p === undefined) return "at another of your yards";
+  if (c === null || p === undefined) return ANOTHER;
   towns.names ??= townNames(c.region.region.layout.towns);
-  const name = placeName(p, places, towns.names);
-  return `at the ${name.charAt(0).toLowerCase()}${name.slice(1)}`;
+  return placeName(p, places, towns.names);
+}
+
+/** Where a yard of yours is, as a sentence ends: "at home", or "at the outpost in Stonehill" (`nameWords`); before Leaf has said where it stands, "at another of your yards". */
+export function whereWords(site: number | null): string {
+  if (site === null) return "at home";
+  const name = nameWords(site);
+  return name === ANOTHER ? "at another of your yards" : `at the ${name.charAt(0).toLowerCase()}${name.slice(1)}`;
 }
 
 /** What the rest of the page does as you come to build in another yard of yours: lets go of what it held of the one left, and shows the one come to. */

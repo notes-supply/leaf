@@ -274,6 +274,9 @@ const NO_HANDS: LandHands = {
   fell: () => false,
   refuse: () => undefined,
   giveUp: () => undefined,
+  dockAt: () => ({ joined: null, loading: [] }),
+  send: () => undefined,
+  cart: () => undefined,
 };
 
 test("slowed machine, dirty machine, plot, and redwood cards explain smog clearly and link to the plot", async () => {

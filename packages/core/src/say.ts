@@ -59,3 +59,12 @@ export function duration(seconds: number): string {
   if (hours >= 100 || minutes % 60 === 0) return `${whole(hours)} h`;
   return `${hours} h ${minutes % 60} min`;
 }
+
+/** A short time to the second, as a cart's way there and back is said: "0.2 s", "52 s", "1 min 20 s", "1 h 2 min". */
+export function timeText(seconds: number): string {
+  if (Math.round(seconds) < 60) return `${num(seconds)} s`;
+  const all = Math.round(seconds);
+  const [h, m, s] = [Math.floor(all / 3600), Math.floor(all / 60) % 60, all % 60];
+  if (h > 0) return m === 0 ? `${h} h` : `${h} h ${m} min`;
+  return s === 0 ? `${m} min` : `${m} min ${s} s`;
+}

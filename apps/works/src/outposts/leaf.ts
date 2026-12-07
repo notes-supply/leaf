@@ -42,7 +42,7 @@ export type GivingUp =
   { readonly is: "given"; readonly rev: number } | Refused | { readonly is: "shut" } | { readonly is: "failed" };
 
 /** A refusal's code and words, where an answer is one; null where it is not. */
-function refusedOf(a: Answer): Refused | null {
+export function refusedOf(a: Answer): Refused | null {
   const body = isRecord(a.body) ? a.body : null;
   if (body === null || (a.status !== 409 && a.status !== 404 && a.status !== 400)) return null;
   if (typeof body.code !== "string" || body.code === "country_shut") return null;
@@ -57,7 +57,7 @@ function siteOf(v: unknown): { site: number; free: boolean; yours: boolean } | n
 }
 
 /** Leaf's word why an outpost may not be taken now: none (null), its code and words, or undefined for one that does not read. */
-function whyNot(v: unknown): { readonly code: string; readonly message: string } | null | undefined {
+export function whyNot(v: unknown): { readonly code: string; readonly message: string } | null | undefined {
   if (v === null) return null;
   return isRecord(v) && typeof v.code === "string" && typeof v.message === "string"
     ? { code: v.code, message: v.message }
