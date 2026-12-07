@@ -45,8 +45,8 @@ describe("the country's size", () => {
     expect(CELLS).toBe(512);
   });
 
-  it("goes 128 art pixels a second on foot and 832 in a trap, which 16 bits carry", () => {
-    expect(PACE).toEqual({ foot: 2048, trap: 13_312 });
+  it("goes 128 art pixels a second on foot and 1,152 in a trap, which 16 bits carry", () => {
+    expect(PACE).toEqual({ foot: 2048, trap: 18_432 });
     expect(PACE.trap).toBeLessThan(MOST_GOING);
   });
 

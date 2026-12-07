@@ -16,7 +16,7 @@ import { EDGE, IN_THE_WAY, roadsOf, THINGS, WATER } from "@sequoia-leaf/land";
 import { GROUNDS, testCountry } from "../../test/country.ts";
 import { standingIn } from "../art/country/standing.ts";
 import { fromCountry, runAt, toCountry } from "../origin.ts";
-import { Abroad } from "./abroad.ts";
+import { Abroad, CANNOT } from "./abroad.ts";
 import { DRIVE } from "./feel.ts";
 import { regionLines } from "./lines.ts";
 import { COUNTRY_MOST } from "./route.ts";
@@ -303,5 +303,53 @@ describe("you, in the country's room", () => {
     expect(me.trap).toBeNull();
     expect(me.mode).toBe("foot");
     expect(unsound(solid, me.figure.x, me.figure.y)).toBeNull();
+  });
+});
+
+describe("a drive with no way", () => {
+  test("from ground walled in, away from the lanes, says so at the press, and the trap never moves", () => {
+    // Walled in a tile thick, 6 tiles out each way, with no lane inside: the far bank is no way from here.
+    const start = tile(32_730, 33_120);
+    const inside = (x: number, y: number): boolean => Math.max(Math.abs(x - start.x), Math.abs(y - start.y)) < 96;
+    const near = new CountrySolid(region);
+    const walled: Solid = {
+      version: () => near.version(),
+      at: (x, y) =>
+        !inside(x, y) && Math.max(Math.abs(x - start.x), Math.abs(y - start.y)) < 112 ? IN_THE_WAY : near.at(x, y),
+    };
+    expect(
+      regionLines(region)
+        .near(start.x, start.y, 160)
+        .some((n) => n.far <= n.line.half + 96),
+    ).toBe(false);
+    const me = new Abroad(region, walled, start);
+    me.figure.way = 2;
+    expect(me.call()).toBe(true);
+    run(
+      (dt) => me.step(dt),
+      () => me.phase === "riding",
+      3,
+    );
+    const trap = me.trap;
+    if (trap === null) throw new Error("never up in the trap");
+    const stood = { x: trap.x, y: trap.y };
+    expect(me.tap(EAST_BANK)).toBe(true);
+    // The press's search, a moment: said then, before a wheel turns.
+    const took = run(
+      (dt) => {
+        me.step(dt);
+        expect(Math.hypot(trap.x - stood.x, trap.y - stood.y)).toBeLessThan(1);
+      },
+      () => trap.why !== null,
+      2,
+    );
+    expect(trap.why).toBe(CANNOT);
+    expect(took).toBeLessThan(1);
+    run(
+      (dt) => me.step(dt),
+      () => false,
+      1,
+    );
+    expect([trap.x, trap.y, trap.why]).toEqual([stood.x, stood.y, CANNOT]);
   });
 });

@@ -161,6 +161,36 @@ function apart(ax: number, ay: number, bx: number, by: number): number {
   return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy);
 }
 
+/**
+ * The nearest place feet asking `foot` room stand clear of what is solid, from `x`, `y` (`freed`'s rings, for
+ * any feet): a trap's search starts and ends where its own room fits, never on a square it cannot step from.
+ */
+function freedFor(solid: Solid, x: number, y: number, foot: number): Place {
+  if (foot === FOOT || unsound(solid, x, y, foot) === null) return freed(solid, x, y);
+  const [cx, cy] = [Math.floor(x / SQUARE), Math.floor(y / SQUARE)];
+  for (let r = 1; r <= FREE_RINGS; r++) {
+    let [best, near]: [Place | null, number] = [null, Number.POSITIVE_INFINITY];
+    for (let dy = -r; dy <= r; dy++)
+      for (let dx = -r; dx <= r; dx += Math.abs(dy) === r ? 1 : 2 * r) {
+        const p = standOn(cx + dx, cy + dy);
+        const far = Math.hypot(p.x - x, p.y - y);
+        if (far < near && unsound(solid, p.x, p.y, foot) === null) [best, near] = [p, far];
+      }
+    if (best !== null) return best;
+  }
+  return freed(solid, x, y);
+}
+/** How many rings of squares round a place `freedFor` looks in: four tiles. */
+const FREE_RINGS = 8;
+
+/**
+ * How much more what is left to go counts than what is gone, in a square's place in the queue: a
+ * thousandth. Over open ground every square between two places costs the same way through, and with
+ * nothing to choose the search would look at all of them (a 200-tile way, tens of thousands of squares);
+ * with this it goes on from the one nearer the end, and the way found is within a thousandth of the shortest.
+ */
+const TIE = 1 + 1 / 1024;
+
 /** Looks at the squares round one: each it is cheaper to reach by way of it waits to be looked at. */
 function spread(q: Search, cur: number, tx: number, ty: number): void {
   const [cx, cy] = [q.xOf(cur), q.yOf(cur)];
@@ -177,7 +207,7 @@ function spread(q: Search, cur: number, tx: number, ty: number): void {
     if (!q.between(cx, cy, nx, ny)) continue;
     q.cost.set(key, cost);
     q.from.set(key, cur);
-    q.push(cost + apart(nx, ny, tx, ty), key);
+    q.push(cost + apart(nx, ny, tx, ty) * TIE, key);
   }
 }
 
@@ -236,10 +266,11 @@ function* squaresTo(
   tx: number,
   ty: number,
   most: number,
+  goal: ((x: number, y: number) => boolean) | null = null,
 ): Searching<{ end: number; found: boolean }> {
   const target = q.key(tx, ty);
   q.cost.set(first, 0);
-  q.push(apart(q.xOf(first), q.yOf(first), tx, ty), first);
+  q.push(apart(q.xOf(first), q.yOf(first), tx, ty) * TIE, first);
   let [nearest, nearestFar] = [first, apart(q.xOf(first), q.yOf(first), tx, ty)];
   // Only squares looked at for the first time count against `most`: one waits again each time a cheaper way to it is found.
   for (let looked = 0; looked < most;) {
@@ -251,12 +282,45 @@ function* squaresTo(
     yield* landAt(land, q.xOf(cur) * SQUARE + SQUARE / 2, q.yOf(cur) * SQUARE + SQUARE / 2);
     looked++;
     q.done.add(cur);
-    if (cur === target) return { end: target, found: true };
+    if (cur === target || goal?.(q.xOf(cur), q.yOf(cur)) === true) return { end: cur, found: true };
     const far = apart(q.xOf(cur), q.yOf(cur), tx, ty);
     if (far < nearestFar) [nearest, nearestFar] = [cur, far];
     spread(q, cur, tx, ty);
   }
   return { end: nearest, found: false };
+}
+
+/**
+ * The way from a place to the nearest place `wanted` says is wanted (a lane or a road, `abroad.ts`), round
+ * whatever is solid, as a search made over frames as `wayTo`'s is: led toward `toward` (where they come
+ * nearest as the crow flies), it ends at the first wanted square it reaches, wherever that is. None
+ * (`whole` false, no points) where it reaches none within `most` squares.
+ */
+export function* wayToAny(
+  solid: Solid,
+  land: LandAsk,
+  from: Place,
+  toward: Place,
+  wanted: (p: Place) => boolean,
+  most = WAY_MOST,
+  foot = FOOT,
+): Searching<Way> {
+  yield* landAt(land, from.x, from.y);
+  const start = yield* settled(land, () => freedFor(solid, from.x, from.y, foot));
+  const [sx, sy] = [Math.floor(start.x / SQUARE), Math.floor(start.y / SQUARE)];
+  const q = new Search(solid, sx, sy, foot);
+  const first = q.key(sx, sy);
+  const [tx, ty] = [Math.floor(toward.x / SQUARE), Math.floor(toward.y / SQUARE)];
+  const { end, found } = yield* squaresTo(q, land, first, tx, ty, most, (x, y) => wanted(standOn(x, y)));
+  if (!found) return { points: [], whole: false };
+  // On a wanted square already: there.
+  if (end === first) return { points: [{ x: from.x, y: from.y }], whole: true };
+  const squares: Place[] = [];
+  for (let key: number | undefined = end; key !== undefined; key = q.from.get(key))
+    squares.push(standOn(q.xOf(key), q.yOf(key)));
+  squares.reverse();
+  squares[0] = { x: from.x, y: from.y };
+  return { points: yield* taut(solid, squares, foot === FOOT ? ROOM : foot + 0.5), whole: true };
 }
 
 /**
@@ -275,14 +339,14 @@ export function* wayTo(
   foot = FOOT,
 ): Searching<Way> {
   yield* landAt(land, to.x, to.y);
-  const goal = yield* settled(land, () => freed(solid, to.x, to.y));
+  const goal = yield* settled(land, () => freedFor(solid, to.x, to.y, foot));
   const room = foot === FOOT ? ROOM : foot + 0.5;
   // The straight way, where it is clear, needs no search: judged a stretch of land at a time, and as
   // far ahead as `REACH`; clear that far, it leads there, to be looked on from as the mover comes.
   const straight = yield* clearAlong(solid, land, from, goal, room);
   if (straight.why === null) return { points: [straight.to], whole: straight.to === goal };
   yield* landAt(land, from.x, from.y);
-  const start = yield* settled(land, () => freed(solid, from.x, from.y));
+  const start = yield* settled(land, () => freedFor(solid, from.x, from.y, foot));
   const [sx, sy] = [Math.floor(start.x / SQUARE), Math.floor(start.y / SQUARE)];
   const [tx, ty] = [Math.floor(goal.x / SQUARE), Math.floor(goal.y / SQUARE)];
   const q = new Search(solid, sx, sy, foot);

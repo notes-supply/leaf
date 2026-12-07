@@ -111,8 +111,8 @@ describe("the trap's pace and the road's help", () => {
     const slow: number[] = [];
     drive(t, OPEN, [[0, 1, 1]], frames(60, 6), (tr, at) => {
       worst = Math.max(worst, fromLine(line, tr));
-      // At its pace, through the corner of 68, up to where it slows for the right angle.
-      if (at > 1.5 && tr.x < b.x - 300) slow.push(tr.speed);
+      // At its pace, through the corner of 68, up to where it slows for the right angle (its braking distance at a road's pace, and some).
+      if (at > 1.5 && tr.x < b.x - (DRIVE.road * DRIVE.road) / (2 * DRIVE.bend) - 100) slow.push(tr.speed);
     });
     expect(worst).toBeLessThan(line.half + DRIVE.beside / 2);
     // Through the 68-degree corner at a road's pace; only the right angle costs it pace.
@@ -206,9 +206,9 @@ describe("the trap's pace and the road's help", () => {
     const at = (s: number): number => after.find(([a]) => a >= left + s)?.[1] ?? 0;
     expect(at(DRIVE.breath * 0.8)).toBeGreaterThan(DRIVE.road * 0.97);
     expect(at(DRIVE.breath + 1.2)).toBeLessThan(DRIVE.off * 1.1);
-    // Never a jolt: it sheds pace by no more than a road's pace in a second, frame to frame.
+    // Never a jolt: it sheds pace no faster than the whole change over half a second, frame to frame.
     const drops = after.slice(1).map(([, v], k) => (after[k]?.[1] ?? v) - v);
-    expect(Math.max(...drops)).toBeLessThan((DRIVE.road / 60) * 1.2);
+    expect(Math.max(...drops)).toBeLessThan(((DRIVE.road - DRIVE.off) * 2) / 60);
   });
 });
 

@@ -27,7 +27,7 @@ export const FAR = [8, 4] as const;
  * The rung a trap is driven on, the country's first far rung (a yard on its site, and you out of its
  * gate): a tile `D` screen pixels, the land one tile a texel enlarged `D` times, `D` the screen's
  * shorter side over 220, whole, from 4 to 6: 4 on 1440 by 900, 5 on a phone 1081 pixels wide, 6 on
- * 2560 by 1440. At a road's pace (832 art pixels a second) the screen is crossed in five to eight seconds.
+ * 2560 by 1440. At a road's pace (1,152 art pixels a second) the screen is crossed in four to six seconds.
  */
 export const drivingPx = (cw: number, ch: number): number => clamp(Math.round(Math.min(cw, ch) / 220), 4, 6);
 

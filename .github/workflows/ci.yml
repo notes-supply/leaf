@@ -61,7 +61,7 @@ jobs:
           contract=$(has -E '^(contracts/leaf-api-v1\.json|\.github/workflows/ci\.yml)$')
           rules=$(has -E '^(packages/(factory|core)/.*\.ts|bun\.lock|\.github/workflows/ci\.yml)$')
           times=$(has -E '^(packages/(factory|town|core)/.*\.ts|packages/(factory|town)/package\.json|bun\.lock|\.github/workflows/ci\.yml)$')
-          land=$(has -E '^(packages/(land|country)/|packages/core/src/plane\.ts$|apps/works/src/country\.ts$|apps/works/test/country\.pins\.ts$|\.github/workflows/ci\.yml$)')
+          land=$(has -E '^(packages/(land|country)/|packages/core/src/plane\.ts$|apps/works/src/country\.ts$|apps/works/test/(country|pace)\.pins\.ts$|packages/core/src/country\.ts$|\.github/workflows/ci\.yml$)')
           ask=$ask
           EOF
       # Which workspaces' tests the change reaches (`reach.ts`, which says why on its way), as the

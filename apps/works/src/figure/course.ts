@@ -16,6 +16,10 @@ import type { Place } from "@sequoia-leaf/factory";
 const REACH = 24;
 
 const far = (a: Place, b: Place): number => Math.hypot(b.x - a.x, b.y - a.y);
+/** The nearest point along the way ahead the aim comes down to (`aim`), in pixels, where none further can be seen. */
+const AIM_LEAST = 8;
+/** Pixels of the way a bend is judged over (`bendPace`): its radius is this over how far it turns. */
+const BEND = 96;
 
 /** A way as a line to follow: its points from where it set off. */
 export class Course {
@@ -90,15 +94,40 @@ export class Course {
   }
 
   /**
-   * The point to head for from a place: `ahead` pixels along the way past how far it has come, if the
-   * straight line to it is `clear`; else the first point of the way at least that far off that can be
-   * seen from the place, so that it never heads for a point nearer than it turns round; else the next
-   * point of the way.
+   * The fastest a mover at `p` may go to make every bend of the way within `reach` pixels ahead, braking at
+   * `brake` pixels a second squared: each bend's own pace (`arc` of its radius, judged over `BEND` pixels of
+   * the way), and as much faster as braking to it from here allows. A junction's hairpin is slowed for
+   * before it comes, not overshot.
+   */
+  bendPace(p: Place, reach: number, arc: (radius: number) => number, brake: number): number {
+    this.#pass(p);
+    let most = Number.POSITIVE_INFINITY;
+    const along = (s: number): number => {
+      const [a, b] = [this.#pointAt(this.#gone + s), this.#pointAt(this.#gone + s + BEND)];
+      return Math.atan2(b.y - a.y, b.x - a.x);
+    };
+    for (let s = 0; s + 2 * BEND <= Math.min(reach, this.#long - this.#gone); s += BEND / 4) {
+      const bend = Math.abs(Math.atan2(Math.sin(along(s + BEND) - along(s)), Math.cos(along(s + BEND) - along(s))));
+      if (bend < 0.05) continue;
+      const pace = arc(BEND / bend);
+      most = Math.min(most, Math.sqrt(pace * pace + 2 * brake * s));
+    }
+    return most;
+  }
+
+  /**
+   * The point to head for from a place: `ahead` pixels along the way past how far it has come, or as near
+   * as half that again and again, the first whose straight line is `clear` (a corner by water: never a
+   * point behind it, which would turn it back and forth); else the first point of the way at least `ahead`
+   * off that can be seen from the place; else the next point of the way.
    */
   aim(p: Place, ahead: number, clear: (from: Place, to: Place) => boolean): Place {
     this.#pass(p);
-    const there = this.#pointAt(Math.min(this.#long, this.#gone + ahead));
-    if (clear(p, there)) return there;
+    // As far ahead along the way as can be seen from here, halving to a near point of it: never one behind.
+    for (let d = ahead; d >= AIM_LEAST; d /= 2) {
+      const there = this.#pointAt(Math.min(this.#long, this.#gone + d));
+      if (clear(p, there)) return there;
+    }
     const next = this.#stretchOf(this.#gone) + 1;
     for (let k = next; k < this.#points.length; k++) {
       const q = this.#points[k];

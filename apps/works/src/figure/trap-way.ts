@@ -7,7 +7,7 @@
 import type { Place, Solid } from "@sequoia-leaf/factory";
 import { IN_THE_WAY } from "@sequoia-leaf/land";
 
-import { ALL_LAND, clearAlong, drain, type LandAsk, type Search, spent } from "./asking.ts";
+import { ALL_LAND, clearAlong, drain, type LandAsk, REACH, type Search, spent } from "./asking.ts";
 import { Course } from "./course.ts";
 import { wayTo } from "./way.ts";
 
@@ -16,12 +16,20 @@ export const TRAP_ROOM = 5;
 /** How far round where something stopped the trap is counted solid, in pixels. */
 const STOPPED = 10;
 
-/** A way planned: its line, whether it leads to the last stop ("whole") or as near as a search came ("near"), and how many stops it reaches. */
+/**
+ * A way planned: its line, whether it leads to the last stop ("whole") or as near as a search came
+ * ("near"), how many stops it reaches, and whether it was cut for its length (`cut`: clear on, or stops
+ * going on past `PLAN_MOST`), to be planned on well before its end as the land ahead comes.
+ */
 export interface Planned {
   readonly course: Course;
   readonly whole: "whole" | "near";
   readonly reached: number;
+  readonly cut: boolean;
 }
+
+/** The most of a way planned at once along its stops, in pixels: a long road's stops are planned on as the trap comes. */
+const PLAN_MOST = 2 * REACH;
 
 /** The way from `from` along the stops, found at once over a solid all there as it is read (`trapWayTo`). */
 export function planTrapWay(solid: Solid, from: Place, stops: readonly Place[], most: number): Planned | null {
@@ -40,32 +48,31 @@ export function* trapWayTo(
   most: number,
 ): Search<Planned | null> {
   const points: Place[] = [];
-  let [at, reached] = [from, 0];
+  let [at, reached, long] = [from, 0, 0];
+  const near = (cut: boolean): Planned => ({ course: new Course(from, points), whole: "near", reached, cut });
   for (const stop of stops) {
     if (spent()) yield "slice";
+    // Far enough planned at once, its stops going on: planned on as it comes.
+    if (long >= PLAN_MOST && reached > 0) return near(true);
     const straight = yield* clearAlong(solid, land, at, stop, TRAP_ROOM);
-    // Clear only as far ahead as is judged at once (`REACH`): it leads there, and is planned on from near its end.
+    // Clear only as far ahead as is judged at once (`REACH`): it leads there, and is planned on well before its end.
     if (straight.why === null && straight.to !== stop) {
       points.push(straight.to);
-      return { course: new Course(from, points), whole: "near", reached };
+      return near(true);
     }
-    if (straight.why === null) {
-      points.push(stop);
-      [at, reached] = [stop, reached + 1];
-      continue;
-    }
-    const way = yield* wayTo(solid, land, at, stop, most, TRAP_ROOM);
+    const way =
+      straight.why === null ? { points: [stop], whole: true } : yield* wayTo(solid, land, at, stop, most, TRAP_ROOM);
     const end = way.points.at(-1);
     if (end === undefined) continue;
+    for (const p of way.points) [long, at] = [long + Math.hypot(p.x - at.x, p.y - at.y), p];
     points.push(...way.points);
-    at = end;
-    if (!way.whole) return { course: new Course(from, points), whole: "near", reached };
+    if (!way.whole) return near(false);
     reached++;
   }
   const end = points.at(-1);
   // A way ends on a whole pixel, as anything at rest stands.
   if (end !== undefined) points[points.length - 1] = { x: Math.round(end.x), y: Math.round(end.y) };
-  return end === undefined ? null : { course: new Course(from, points), whole: "whole", reached };
+  return end === undefined ? null : { course: new Course(from, points), whole: "whole", reached, cut: false };
 }
 
 /** What is solid, and round a place where something stopped the trap. */

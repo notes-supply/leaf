@@ -56,7 +56,7 @@ export type Mode = (typeof MODES)[number];
  * goes the roads between towns at `trap.road`, and lanes and towns' squares at `trap.lane`; a drive's
  * time is its lanes' and roads' tiles each at its pace (`driveSeconds`).
  */
-export const PACES = { walk: 4, run: 8, trap: { road: 52, lane: 28 }, cart: 16 } as const;
+export const PACES = { walk: 4, run: 8, trap: { road: 72, lane: 28 }, cart: 16 } as const;
 
 /** The fastest each mode goes, in units a second (Leaf's allowance): on foot a run, in a trap its road pace (`PACES`). */
 export const PACE: Readonly<Record<Mode, number>> = {
