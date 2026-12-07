@@ -92,6 +92,14 @@ export interface Settings {
    * Live takes nobody, and nothing else of it is there. Read as Leaf starts.
    */
   readonly countryOpen: boolean;
+  /**
+   * Whether the country's plan must be whole in `plansDirectory` for this build as Leaf starts
+   * (`COUNTRY_PLAN_BAKED`, true by default): with the country open and a part of it missing (none
+   * copied in, or another build's), Leaf does not start, and says why, rather than work it out itself
+   * for an hour while every member is told "coming". False lets Leaf work missing parts out (a play
+   * server, a test).
+   */
+  readonly countryPlanBaked: boolean;
 }
 
 /** Where the Leaf role is: the guild's Discord server, and the role in it. */
@@ -206,6 +214,7 @@ export const settings: Config.Config<Settings> = Config.all({
   ),
   gameLeafSpending: Config.Boolean("GAME_LEAF_SPENDING").pipe(Config.withDefault(false)),
   countryOpen: Config.Boolean("COUNTRY_OPEN").pipe(Config.withDefault(false)),
+  countryPlanBaked: Config.Boolean("COUNTRY_PLAN_BAKED").pipe(Config.withDefault(true)),
   gzipPages: Config.Boolean("GZIP_PAGES").pipe(Config.withDefault(false)),
   liveMostPlayers: Config.schema(Schema.Int.check(Schema.isGreaterThan(0)), "LIVE_MOST_PLAYERS").pipe(
     Config.withDefault(LIVE_MOST_PLAYERS),
@@ -251,6 +260,7 @@ export const settings: Config.Config<Settings> = Config.all({
       gameSignInUrl: read.gameSignInUrl,
       gameLeafSpending: read.gameLeafSpending,
       countryOpen: read.countryOpen,
+      countryPlanBaked: read.countryPlanBaked,
       liveMostPlayers: read.liveMostPlayers,
       playWorkers: read.playWorkers,
       activity:

@@ -47,6 +47,7 @@ describe("settings", () => {
       activity: undefined,
       leafRole: undefined,
       countryOpen: false,
+      countryPlanBaked: true,
     });
   });
 
