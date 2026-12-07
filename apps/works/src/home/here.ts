@@ -253,6 +253,8 @@ export class Here {
       now: outside.now(),
       owned: 0,
       stays: null,
+      // Only a site's card is shown here, never the list that says where else homes are taken.
+      others: [],
     };
   }
 

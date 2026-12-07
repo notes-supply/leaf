@@ -8,7 +8,8 @@
  * holds anything of: `reachedPlots`); a yard within the first ring is held by every one, and nothing
  * is worked out for it. Where fewer than `SECONDS_UNDER` free home sites of the open towns hold it,
  * the capital's second-kind sites that hold it are offered too, its land made under the home rule on
- * the larger outline. What takes seconds is worked out on the sites' thread and answered "coming"
+ * the larger outline: only those whose land passes every check a home's land is held to
+ * (`SOUND_SECONDS`). What takes seconds is worked out on the sites' thread and answered "coming"
  * meanwhile (`sites.ts`).
  *
  * A player with a home moves it by taking another site, while every plot their yard holds is the
@@ -403,10 +404,8 @@ function homesOn(sites: Sites, deps: Deps, markSoon: Effect.Effect<void>) {
   return { choices, take, claims: townClaims, onLand };
 }
 
-const notOffered = refused(
-  "not_offered",
-  `A larger site is offered only to a yard fewer than ${SECONDS_UNDER} homes hold`,
-);
+// Offered only to a yard fewer than `SECONDS_UNDER` home sites hold, and only one whose land is sound (`SOUND_SECONDS`).
+const notOffered = refused("not_offered", "That larger site is not offered to your yard");
 
 const plotName = (id: string): string => LAND.plots.find((p) => p.id === id)?.name ?? "A plot of your yard";
 
