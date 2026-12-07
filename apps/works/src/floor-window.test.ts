@@ -11,6 +11,7 @@ import { standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
 
 import { card, frame, laidRight, readCopies, settle, type Watched, watched } from "../test/floor-watch.ts";
+import { DRIVE } from "./figure/feel.ts";
 import { CHUNK, type Hands, windowSize } from "./floor.ts";
 import type { Box, GroundSource } from "./ground-source.ts";
 import { natural } from "./zoom.ts";
@@ -25,7 +26,7 @@ afterAll(() => away.take());
 const PAINT_MS = 2.5;
 const WORK_MS = 3;
 const HZ = 60;
-const SPEED = 832;
+const SPEED = DRIVE.road;
 
 /** Ground that goes on every way: a chunk's key is "" unless `keys` says otherwise for its corner, and painting it takes `PAINT_MS` in eight steps. */
 function endless(clock: { at: number }): GroundSource & { readonly keys: Map<string, string> } {

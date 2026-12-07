@@ -9,6 +9,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 
 import type { Place } from "@sequoia-leaf/factory";
 
+import { DRIVE } from "./figure/feel.ts";
 import type { Ground } from "./figure/reins.ts";
 
 // The camera eases between rungs by the page's clock (`glide.ts`): here, a clock the frames move.
@@ -158,7 +159,7 @@ describe("the view at the rung a road is driven on", () => {
     expect(drivenRoad.atRung).toBe(false);
     const rung = tilePx(DRIVING_STEP, countryFar(1440, 900)) / 16;
     me.ground = "road";
-    me.pace = 832;
+    me.pace = DRIVE.road;
     /** Where the trap is drawn on the screen at each frame (CSS pixels, a screen pixel each), and how far the view's corner is off the screen's grid. */
     const seen: { z: number; x: number; y: number; off: number }[] = [];
     for (let k = 0; k < 240; k++) {
@@ -209,7 +210,7 @@ describe("the view at the rung a road is driven on", () => {
     for (let k = 0; k < 60; k++) tick();
     /** The trap's way each frame: east along the road, then off it onto open ground going south and slowing, then standing. */
     const legs: { frames: number; ground: Ground | null; vx: number; vy: number }[] = [
-      { frames: 180, ground: "road", vx: 832, vy: 0 },
+      { frames: 180, ground: "road", vx: DRIVE.road, vy: 0 },
       { frames: 90, ground: null, vx: 0, vy: 288 },
       { frames: 60, ground: null, vx: 0, vy: 0 },
     ];
@@ -223,7 +224,7 @@ describe("the view at the rung a road is driven on", () => {
         shown.push(shownAt(toPage(me.at.x, me.at.y), canvas.style.transform));
       }
     const jumps = shown.slice(1).map((p, k) => Math.hypot(p.x - (shown[k]?.x ?? 0), p.y - (shown[k]?.y ?? 0)));
-    // The trap's way starts and turns at once here (east at 832, then south at 288): no frame moves it further.
+    // The trap's way starts and turns at once here (east at a road's pace, then south at the open ground's): no frame moves it further.
     expect(Math.max(...jumps)).toBeLessThan(12);
   });
 
@@ -240,7 +241,7 @@ describe("the view at the rung a road is driven on", () => {
     /** The largest a move scales the picture by, of every frame, and how many frames the rung was drawn under the picture. */
     let [largest, under] = [0, 0];
     for (const leg of [
-      { frames: 180, ground: "road" as const, vx: 832 },
+      { frames: 180, ground: "road" as const, vx: DRIVE.road },
       { frames: 150, ground: null, vx: 0 },
     ])
       for (let k = 0; k < leg.frames; k++) {

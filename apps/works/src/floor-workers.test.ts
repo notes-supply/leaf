@@ -12,6 +12,7 @@ import { screenFrameMs } from "@sequoia-leaf/kit/pace.ts";
 import { standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 
 import { bitsOf, card, frame, laidRight, readCopies, type Watched, watched } from "../test/floor-watch.ts";
+import { DRIVE } from "./figure/feel.ts";
 import { backIn, Errands, farAheadUntil, type FloorHelp, floorHelp, LATE_MS, RESTS_MS } from "./floor-help.ts";
 import { CHUNK, type Hands, openWindow } from "./floor.ts";
 import type { Box, GroundSource } from "./ground-source.ts";
@@ -156,7 +157,7 @@ describe("the floor's country ground painted by the land's workers", () => {
     for (let k = 0; k < 4 * 60; k++) {
       // oxlint-disable-next-line no-await-in-loop -- the workers answer between frames, one frame after another.
       await help.answer();
-      at.x += 832 / 60;
+      at.x += DRIVE.road / 60;
       const f = tick(w, viewAt(at.x, at.y), 60);
       if (k > 30 && (f.painted > 0 || f.drawn.some((b) => b.sw === 1 && b.sh === 1))) unpainted++;
       if (k === 90) from = w.done.length;
@@ -268,7 +269,7 @@ describe("the floor's country ground painted by the land's workers", () => {
       // Driven on 400 pixels (under a third of 1,280) a frame at a time: nothing is asked but the rest of that first view.
       const inFar = (b: Box): boolean =>
         b.x + b.w > far.x && b.x < far.x + far.w && b.y + b.h > far.y && b.y < far.y + far.h;
-      for (let x = 0; x <= 400; x += 832 / 60) {
+      for (let x = 0; x <= 400; x += DRIVE.road / 60) {
         backIn.view = viewAt(x, 0);
         w.floor.paintAhead(STILL, viewAt(x, 0), clock.at, 1000 / 60);
         clock.at += 1000 / 60;
@@ -356,7 +357,7 @@ describe("the floor's country ground painted by the land's workers", () => {
       for (let k = 0, x = 0; k < 240; k++) {
         // oxlint-disable-next-line no-await-in-loop -- the workers answer between frames, one frame after another.
         await help.answer();
-        x += 832 / 60;
+        x += DRIVE.road / 60;
         const f = tick(w, viewAt(x, 0), 60);
         if (k > 30 && (f.painted > 0 || f.drawn.some((b) => b.sw === 1 && b.sh === 1))) unpainted++;
       }
