@@ -5,9 +5,10 @@
  */
 import { RULES } from "../kinds/list.ts";
 import { outsOf, OWN, pieceOf } from "../sizes.ts";
-import { ACROSS, BELT, CARRIES, CARRY, NONE, SPANS, WAYS } from "../tables.ts";
+import { ACROSS, BELT, CARRIES, CARRY, NONE, SPANS, SPLITTER, WAYS } from "../tables.ts";
 import { ahead, farMouth, farOut, otherMouth } from "../tiles.ts";
 import { type TileList, tunnelOf, type Yard } from "../yard.ts";
+import { mergeSource } from "./pull.ts";
 import {
   type CompiledTransport,
   type Delivery,
@@ -15,6 +16,7 @@ import {
   EMPTY_U8,
   EMPTY_U16,
   LOOP_BIT,
+  MERGING,
   targetList,
   tileList,
 } from "./shared.ts";
@@ -163,7 +165,7 @@ function emptyTransport(y: Yard, del: Delivery): CompiledTransport {
     nodePull: EMPTY_U8,
     nodeStepped: EMPTY_U8,
     fast: EMPTY_U16,
-    merging: EMPTY_U8,
+    waysIn: EMPTY_U16,
   };
 }
 
@@ -248,31 +250,65 @@ function isFastSingle(y: Yard, i: number, nodeOf: Int16Array, segCount: number, 
   return SPANS[k] !== 1 || fedFarMouth(y, i, k, inCount);
 }
 
+/** Whether the tile `src` is a carrier of one tile that hands on by stepping as one (not a tunnel's mouth). */
+const singleAt = (y: Yard, src: number, nodeOf: Int16Array, segCount: number): boolean =>
+  CARRIES[y.kind[src] ?? NONE] === 1 && SPANS[y.kind[src] ?? NONE] !== 1 && (nodeOf[src] ?? -1) >= segCount;
+
+/** The ways in of the fast carrier `j` (a single tile, or a belt's tail), a bit each (`FEEDS`, `SINGLES`). */
+function waysOf(y: Yard, j: number, nodeOf: Int16Array, segCount: number): number {
+  const isSplitter = y.kind[j] === SPLITTER;
+  const ways = isSplitter ? 4 : 3;
+  let bits = 0;
+  for (let s = !isSplitter && (y.span[j] ?? 0) < 0 ? 1 : 0; s < ways; s++) {
+    const src = mergeSource(y, j, s, isSplitter);
+    if (src < 0 || (y.kind[src] ?? NONE) === NONE) continue;
+    bits |= singleAt(y, src, nodeOf, segCount) ? 0x10 << s : 1 << s;
+  }
+  return bits;
+}
+
+/** Marks each belt faster than a tile a tick whose tail more than one thing hands into, with its ways in: says whether any is. */
+function tailsIn(
+  y: Yard,
+  out: Uint16Array,
+  segCount: number,
+  tails: readonly number[],
+  nodeOf: Int16Array,
+  inCount: Uint8Array,
+): boolean {
+  let any = false;
+  for (let s = 0; s < segCount; s++) {
+    const t0 = tails[s] ?? 0;
+    if ((CARRY[y.grade[t0] ?? 0] ?? 0) <= ACROSS || (inCount[t0] ?? 0) < 2) continue;
+    out[s] = waysOf(y, t0, nodeOf, segCount) | MERGING;
+    any = true;
+  }
+  return any;
+}
+
 /**
- * 1 for each node faster than a tile a tick that more than one thing hands into: a carrier of one
- * tile, a far mouth that takes turns, or a belt whose tail is fed from more than one side
- * (`takeReady`).
+ * For each node faster than a tile a tick, its ways in (`waysOf`), and `MERGING` for one more than one
+ * thing hands into: a carrier of one tile, a far mouth that takes turns, or a belt whose tail is fed
+ * from more than one side (`takeReady`). Empty where no node merges.
  */
-function mergingOf(
+function waysInOf(
   y: Yard,
   nodeOf: Int16Array,
   nodeCount: number,
   segCount: number,
   tails: readonly number[],
   inCount: Uint8Array,
-): Uint8Array {
-  const merging = new Uint8Array(nodeCount);
-  const fast = (i: number): boolean => (CARRY[y.grade[i] ?? 0] ?? 0) > ACROSS;
-  for (let s = 0; s < segCount; s++) {
-    const t0 = tails[s] ?? 0;
-    if (fast(t0) && (inCount[t0] ?? 0) >= 2) merging[s] = 1;
-  }
+): Uint16Array {
+  const out = new Uint16Array(nodeCount);
+  let any = tailsIn(y, out, segCount, tails, nodeOf, inCount);
   for (let i = 0; i < y.kind.length; i++) {
     const node = nodeOf[i] ?? -1;
     if (node < segCount || !isFastSingle(y, i, nodeOf, segCount, inCount)) continue;
-    if ((inCount[i] ?? 0) >= 2 || SPANS[y.kind[i] ?? NONE] === 1) merging[node] = 1;
+    const merging = (inCount[i] ?? 0) >= 2 || SPANS[y.kind[i] ?? NONE] === 1;
+    out[node] = waysOf(y, i, nodeOf, segCount) | (merging ? MERGING : 0);
+    any ||= merging;
   }
-  return merging;
+  return any ? out : EMPTY_U16;
 }
 
 /** The fast carriers of one tile, in the order things are handed on in: downstream first. */
@@ -319,7 +355,7 @@ export function compileTransport(y: Yard, taken: Uint8Array, del: Delivery): Com
     nodePull: new Uint8Array(nodeCount),
     nodeStepped: new Uint8Array(nodeCount),
     fast: fastOf(y, order, nodeOf, segCount, inCount),
-    merging: mergingOf(
+    waysIn: waysInOf(
       y,
       nodeOf,
       nodeCount,

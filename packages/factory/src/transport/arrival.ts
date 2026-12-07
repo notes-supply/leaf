@@ -10,7 +10,16 @@ import { ACROSS, CARRIES, CARRY, HOLDS, NONE, SPAN_MOST, SPANS, SPLITTER } from 
 import { ahead, farOut, otherMouth } from "../tiles.ts";
 import { tunnelOf, type Wire, type Yard } from "../yard.ts";
 import { feedsTarget, firstWay, isSingle, mergeSide, mergeSource, pullFromFeeder } from "./pull.ts";
-import { clearTunnelSlot, type Delivery, LEN_MASK, scaleOver, tunnelItem, tunnelProg } from "./shared.ts";
+import {
+  clearTunnelSlot,
+  type Delivery,
+  FEEDS,
+  LEN_MASK,
+  MERGING,
+  scaleOver,
+  tunnelItem,
+  tunnelProg,
+} from "./shared.ts";
 
 /** Where in a carrier of speed `v` a thing comes to by the tick's end, `over` past its edge at `vFrom`, before what is ahead stops it. */
 function reach(over: number, vFrom: number, v: number, waited: boolean, pull: number): number {
@@ -218,6 +227,12 @@ function wayBy(y: Yard, to: number, side: number, isSplitter: boolean): number {
   return -1;
 }
 
+/** The ways in of a fast merging carrier (its node) that has stepped, if any is fed by a belt, tunnel or holder (`FEEDS`): 0 else. */
+function takesFeeds(wire: Wire, node: number): number {
+  const ways = node < 0 ? 0 : (wire.waysIn[node] ?? 0);
+  return (ways & MERGING) === 0 || (ways & FEEDS) === 0 || wire.nodeStepped[node] !== wire.phase ? 0 : ways;
+}
+
 /**
  * Before a thing comes into the fast merging carrier `to` by its side `side` (`over` past the edge at
  * `vFrom`, having waited or not), what its other ways in bring that goes first comes in first
@@ -236,7 +251,8 @@ export function comeFirst(
   depth: number,
 ): void {
   const node = wire.nodeOf[to] ?? -1;
-  if (node < 0 || wire.merging[node] !== 1 || wire.nodeStepped[node] !== wire.phase) return;
+  const feeds = takesFeeds(wire, node);
+  if (feeds === 0) return;
   const isSplitter = y.kind[to] === SPLITTER;
   const inWay = wayBy(y, to, side, isSplitter);
   if (inWay < 0) return;
@@ -247,7 +263,7 @@ export function comeFirst(
   for (let w = 0; w < ways && roomIn(y, to, node, wire); w++) {
     const s = (turn + w) % ways;
     if (s === inWay) before = false;
-    else {
+    else if (((feeds >> s) & 1) === 1) {
       const ties = turns ? before : sideFirst(s, inWay);
       const p = reach(over, vFrom, CARRY[y.grade[to] ?? 0] ?? 0, fromWait, wire.nodePull[node] ?? 0);
       firstAt(y, to, node, s, p, ties, wire, del, depth);
@@ -268,7 +284,6 @@ function firstAt(
   depth: number,
 ): void {
   const src = mergeSource(y, to, s, y.kind[to] === SPLITTER);
-  if (src < 0 || isSingle(y, src, wire)) return;
   const a = reachFrom(y, to, node, src, wire, del);
   if (a >= 0 && goesFirst(a, p, slotOf(wire, node), ties)) takeFrom(y, to, s, src, wire, del, depth);
 }

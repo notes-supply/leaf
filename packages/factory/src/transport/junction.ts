@@ -10,7 +10,7 @@ import { ahead, farDir, otherMouth, WAY_TURN } from "../tiles.ts";
 import { tunnelOf, type Wire, type Yard } from "../yard.ts";
 import { comeFirst, takeReady } from "./arrival.ts";
 import { handIntoSegment } from "./line.ts";
-import { feedsTarget, isSingle, mergeSource } from "./pull.ts";
+import { feedsTarget, mergeSource } from "./pull.ts";
 import {
   arrivalPos,
   arrivesAt,
@@ -18,6 +18,8 @@ import {
   LEN_MASK,
   LOOP_BIT,
   MAX_DEPTH,
+  merges,
+  SINGLES,
   tunnelItem,
   tunnelProg,
 } from "./shared.ts";
@@ -73,7 +75,7 @@ function give(
   del: Delivery,
   depth: number,
 ): number {
-  if (wire.merging.length !== 0) comeFirst(y, to, side, over, v, fromWait, wire, del, depth);
+  if (wire.waysIn.length !== 0) comeFirst(y, to, side, over, v, fromWait, wire, del, depth);
   if (!del.accepts(y, to, n, side, wire)) return -1;
   const at = arrivesAt(y, to, over, v, fromWait, wire);
   del.hand(y, to, n, side, over, v, fromWait, wire, depth);
@@ -163,7 +165,7 @@ function markJunctionWait(y: Yard, i: number, n: number, wire: Wire, del: Delive
  */
 function opened(y: Yard, i: number, node: number, room: number, pull: number, wire: Wire, del: Delivery): void {
   setNode(wire, node, room, pull);
-  if (wire.merging[node] === 1) takeReady(y, i, node, wire, del);
+  if (merges(wire, node)) takeReady(y, i, node, wire, del);
 }
 
 /** Advances a single-tile carrier (`SPLITTER`, `JOINER`, `SORTER`, or 1-tile `BELT`) in `handOn`. */
@@ -222,10 +224,10 @@ function outsStepped(y: Yard, s: number, wire: Wire, del: Delivery): boolean {
  */
 export function drain(y: Yard, j: number, wire: Wire, del: Delivery): void {
   const isSplitter = y.kind[j] === SPLITTER;
-  const ways = isSplitter ? 4 : 3;
-  for (let s = 0; s < ways; s++) {
+  const singles = ((wire.waysIn[nodeAt(wire, j)] ?? 0) & SINGLES) >> 4;
+  for (let s = 0; s < 4; s++) {
+    if (((singles >> s) & 1) === 0) continue;
     const src = mergeSource(y, j, s, isSplitter);
-    if (src < 0 || !isSingle(y, src, wire) || SPANS[y.kind[src] ?? NONE] === 1) continue;
     const node = nodeAt(wire, src);
     if (wire.nodeStepped[node] === wire.phase || !feedsTarget(y, src, y.kind[src] ?? NONE, j, del)) continue;
     if (!outsStepped(y, src, wire, del)) continue;

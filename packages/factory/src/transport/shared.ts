@@ -53,6 +53,19 @@ export interface Delivery {
   readonly portTo: (y: Yard, i: number, port: number) => number;
 }
 
+/**
+ * A fast carrier's ways in (`Wire.waysIn`), a bit each as `mergeSource` numbers them: what hands in
+ * by a way that is not a carrier of one tile (a belt, a tunnel playing as one line, a holder) in the
+ * low four bits (`FEEDS`), a carrier of one tile in the next four (`SINGLES`), and `MERGING` where
+ * more than one thing hands into it.
+ */
+export const FEEDS = 0x0f;
+export const SINGLES = 0xf0;
+export const MERGING = 0x100;
+/** Whether the node `node` is a fast carrier more than one thing hands into (`Wire.waysIn`). */
+export const merges = (wire: { readonly waysIn: Uint16Array }, node: number): boolean =>
+  ((wire.waysIn[node] ?? 0) & MERGING) !== 0;
+
 /** Compiled transport-line arrays embedded into `Wire`. */
 export interface CompiledTransport {
   readonly order: TileList;
@@ -69,7 +82,7 @@ export interface CompiledTransport {
   readonly nodePull: Uint8Array;
   readonly nodeStepped: Uint8Array;
   readonly fast: TileList;
-  readonly merging: Uint8Array;
+  readonly waysIn: Uint16Array;
 }
 
 /** Scales excess progress `over` from speed `vFrom` into speed `vTo`. */

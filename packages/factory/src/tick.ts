@@ -50,7 +50,7 @@ import { work as make } from "./kinds/maker.ts";
 import { moveCarts } from "./routes.ts";
 import { countSmog, FULL, smogged } from "./smog.ts";
 import { ITEM_COUNT, NONE, PACE, RECIPE, SPANS, SPLITTER, TIMES_MOST, timesOf } from "./tables.ts";
-import { catchUp, drain, stepJunction, stepSegment, stepTunnel } from "./transport.ts";
+import { catchUp, drain, MERGING, stepJunction, stepSegment, stepTunnel } from "./transport.ts";
 import { DELIVERY, KIT, rewire, roomAt, sendOut } from "./wire.ts";
 import { holderOf, take, type Wire, type Yard } from "./yard.ts";
 
@@ -265,14 +265,14 @@ function handOn(y: Yard, wire: Wire, waiting: Uint8Array): void {
   const nodeOf = wire.nodeOf;
   const segCount = wire.segCount;
   const hasNodes = nodeOf.length > 0;
-  const merging = wire.merging;
+  const waysIn = wire.waysIn;
   for (let o = 0; o < order.length; o++) {
     const i = order[o] ?? 0;
     if (waiting[i] === 1) continue;
     const node = hasNodes ? (nodeOf[i] ?? -1) : -1;
     if (node >= 0 && node < segCount) stepSegment(y, node, wire, waiting, DELIVERY);
     else stepOrderTile(y, wire, waiting, i);
-    if (merging.length !== 0 && node >= 0 && merging[node] === 1) drainAt(y, wire, node, i);
+    if (waysIn.length !== 0 && node >= 0 && ((waysIn[node] ?? 0) & MERGING) !== 0) drainAt(y, wire, node, i);
   }
   if (wire.fast.length > 0) catchUp(y, wire, DELIVERY);
 }

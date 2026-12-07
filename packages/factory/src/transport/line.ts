@@ -14,6 +14,7 @@ import {
   LEN_MASK,
   LOOP_BIT,
   MAX_DEPTH,
+  merges,
   pullFor,
   segViaAt,
   targetAt,
@@ -135,7 +136,7 @@ export function tryPassThrough(
   if (pos < end || depth >= MAX_DEPTH) return false;
   const out = toward(y.land, head, outDir);
   const outSide = (outDir + 2) & 3;
-  if (wire.merging.length !== 0) comeFirst(y, out, outSide, pos - end, v, false, wire, del, depth + 1);
+  if (wire.waysIn.length !== 0) comeFirst(y, out, outSide, pos - end, v, false, wire, del, depth + 1);
   if (!del.accepts(y, out, n, outSide, wire)) return false;
   del.hand(y, out, n, outSide, pos - end, v, false, wire, depth + 1);
   const nextLim = pos - ACROSS;
@@ -183,7 +184,7 @@ function tryExitSeg(
   wire: Wire,
   del: Delivery,
 ): number {
-  if (wire.merging.length !== 0) comeFirst(y, out, side, over, v, p === ACROSS, wire, del, 0);
+  if (wire.waysIn.length !== 0) comeFirst(y, out, side, over, v, p === ACROSS, wire, del, 0);
   if (!del.accepts(y, out, n, side, wire)) return -1;
   const at = arrivesAt(y, out, over, v, p === ACROSS, wire);
   y.item[t] = NONE;
@@ -251,7 +252,7 @@ function stepOpenSegment(y: Yard, s: number, len: number, wire: Wire, waiting: U
   }
 
   finishSegment(y, s, t0, head, out, end, v, hadTail, hadAny, blockedK, limit, moved, headRefused, wire, waiting, del);
-  if (wire.merging[s] === 1) takeReady(y, t0, s, wire, del);
+  if (merges(wire, s)) takeReady(y, t0, s, wire, del);
 }
 
 function stepSelfLoopSegment(y: Yard, s: number, len: number, wire: Wire, waiting: Uint8Array, del: Delivery): void {

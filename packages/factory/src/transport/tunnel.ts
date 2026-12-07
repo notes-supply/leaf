@@ -17,6 +17,7 @@ import {
   clearTunnelSlot,
   type Delivery,
   MAX_DEPTH,
+  merges,
   setTunnelSlot,
   tunnelItem,
   tunnelProg,
@@ -142,7 +143,7 @@ function stepFarMouth(y: Yard, far: number, wire: Wire, del: Delivery): boolean 
 function farOpened(y: Yard, far: number, node: number, room: number, pull: number, wire: Wire, del: Delivery): void {
   wire.nodeHeadroom[node] = room;
   wire.nodePull[node] = pull;
-  if (wire.merging[node] === 1) takeReady(y, far, node, wire, del);
+  if (merges(wire, node)) takeReady(y, far, node, wire, del);
 }
 
 function updateFarHeadroom(
@@ -187,7 +188,7 @@ function tryExitTunnel(
   turns: boolean,
 ): boolean {
   // With turns, the line hands into its far mouth (`out`) from behind, on the tunnel's turn.
-  if (!turns && wire.merging.length !== 0) comeFirst(y, out, side, over, v, p === ACROSS, wire, del, 0);
+  if (!turns && wire.waysIn.length !== 0) comeFirst(y, out, side, over, v, p === ACROSS, wire, del, 0);
   if (turns ? !farRoom(y, out, wire) || !farOnTurn(y, out, 0, wire, del) : !del.accepts(y, out, n, side, wire))
     return false;
   clearTunnelSlot(y, wayInTile, far, at, span, k);

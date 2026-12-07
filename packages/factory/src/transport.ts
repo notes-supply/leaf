@@ -13,6 +13,7 @@ export {
   type Delivery,
   LEN_MASK,
   LOOP_BIT,
+  MERGING,
   targetAt,
   targetList,
   tileList,

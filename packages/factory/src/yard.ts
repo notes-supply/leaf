@@ -193,8 +193,11 @@ export interface Wire {
    * mouths that take turns), downstream first, for the end of handing on (`transport/catchup.ts`).
    */
   readonly fast: TileList;
-  /** 1 for each node faster than a tile a tick that more than one thing hands into (`transport/arrival.ts`'s `takeReady`). */
-  readonly merging: Uint8Array;
+  /**
+   * For each node faster than a tile a tick, its ways in, a bit each, and whether more than one thing
+   * hands into it (`transport/shared.ts`'s `FEEDS`, `SINGLES`, `MERGING`); empty where none does.
+   */
+  readonly waysIn: Uint16Array;
   /** Rolling 1..255 tick stamp for `nodeStepped`, so ticks never touch map-sized arrays. */
   phase: number;
 }
