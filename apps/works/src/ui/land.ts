@@ -14,7 +14,7 @@ import {
   type Stat,
 } from "@sequoia-leaf/kit/card.ts";
 import { amount, el, icon } from "@sequoia-leaf/kit/dom.ts";
-import { coinsText, num, perMinute, whole } from "@sequoia-leaf/kit/say.ts";
+import { coinsText, num, perMinute, tilesText, whole } from "@sequoia-leaf/kit/say.ts";
 
 import type { RouteHands } from "../kinds/route-card.ts";
 import { itemRef, machineRef, plotRef } from "./refs.ts";
@@ -322,7 +322,7 @@ export function plotCard(p: PlotPrint, hands: Pick<LandHands, "buy" | "clear" | 
   const buys = open && (c === null || c.state === "cleared");
   const ground: Row = {
     label: "In the ground",
-    things: p.ground.map(([raw, tiles]) => ({ ref: itemRef(raw), note: `${tiles} tiles` })),
+    things: p.ground.map(([raw, tiles]) => ({ ref: itemRef(raw), note: tilesText(tiles) })),
   };
   const clears = open && c?.state === "to clear" ? [clearButton(p.plot, c.other, hands)] : [];
   return {

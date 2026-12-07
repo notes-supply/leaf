@@ -1,13 +1,15 @@
 /**
  * A few sites for a player who does not want to study a map: the free sites nearest the square (and,
- * where Leaf offers them, the larger sites further out), one by water, one in the woods and the one
- * with the most room, no site twice; and "near a friend":
- * the free sites next door to one taken by somebody whose name the player types.
+ * where Leaf offers them, the larger sites nearest it), one by water, one wooded and the one with the
+ * most room, no site twice; and "near a friend": the free sites next door to one taken by somebody
+ * whose name the player types. Each heading is true of every site it can stand over, whatever is
+ * free: "Nearest the square" says nothing of how near (they may be 900 tiles out), and "Most room"
+ * is the free site with the most room of all, said only where no heading came first.
  */
 import type { Mark, SiteFacts } from "./sites.ts";
 
 /** Why a site is suggested, as the list says it. */
-export type Why = "Near the square" | "A larger site, further out" | "By the water" | "In the woods" | "Most room";
+export type Why = "Nearest the square" | "A larger site" | "By the water" | "Wooded" | "Most room";
 
 export interface Suggestion {
   readonly why: Why;
@@ -16,7 +18,7 @@ export interface Suggestion {
 
 /** How many of the free sites nearest the square are suggested. */
 export const NEAREST = 3;
-/** Least water texels by a site, and share of wood in it, for it to be "by the water" or "in the woods". */
+/** Least water texels by a site (within 48 tiles of it), and share of wood in it, for it to be "by the water" or "wooded". */
 const WATER_LEAST = 4;
 const WOOD_LEAST = 0.3;
 
@@ -34,20 +36,21 @@ export function suggest(facts: readonly SiteFacts[], marks: ReadonlyMap<number, 
     ...free
       .filter((f) => !f.larger)
       .slice(0, NEAREST)
-      .map((site) => ({ why: "Near the square" as const, site })),
+      .map((site) => ({ why: "Nearest the square" as const, site })),
     // The larger sites Leaf offers a yard few home sites hold: the nearest the square.
     ...free
       .filter((f) => f.larger)
       .slice(0, NEAREST)
-      .map((site) => ({ why: "A larger site, further out" as const, site })),
+      .map((site) => ({ why: "A larger site" as const, site })),
   ];
   const left = (): SiteFacts[] => free.filter((f) => !out.some((s) => s.site.site === f.site));
   const water = best(left(), (f) => f.water, WATER_LEAST - 1);
   if (water) out.push({ why: "By the water", site: water });
   const wood = best(left(), (f) => f.wood, WOOD_LEAST);
-  if (wood) out.push({ why: "In the woods", site: wood });
-  const room = best(left(), (f) => f.area, 0);
-  if (room) out.push({ why: "Most room", site: room });
+  if (wood) out.push({ why: "Wooded", site: wood });
+  // The most room of every free site: of those left, it would be the most of what is left, which no heading says.
+  const room = best(free, (f) => f.area, 0);
+  if (room && left().includes(room)) out.push({ why: "Most room", site: room });
   return out;
 }
 

@@ -9,6 +9,7 @@
  *   for one thing ("0.12"), a rule's rate ("0.5"), a chance in percent ("5.952").
  * - `perMinute`: a rate, always "<num> /min": "50 /min", "20 deadfall /min", "6–12 /min".
  * - `coinsText`: "1 Coin", "250 Coins".
+ * - `tilesText`: a count of tiles, a distance or an area: "1 tile", "839 tiles".
  * - `duration`: a time played: "42 min", "3 h 20 min".
  *
  * Each rounds half away from zero and never says "-0".
@@ -52,6 +53,9 @@ export function perMinute(v: number | readonly [number, number], of = ""): strin
 
 /** So many Coins: "1 Coin", "250 Coins". */
 export const coinsText = (v: number): string => (rounded(v, 0) === 1 ? "1 Coin" : `${whole(v)} Coins`);
+
+/** So many tiles, a distance or an area, whole: "1 tile", "839 tiles", "22,322 tiles". */
+export const tilesText = (v: number): string => (rounded(v, 0) === 1 ? "1 tile" : `${whole(v)} tiles`);
 
 /** A time played: "under 1 min", "42 min", "3 h 20 min" ("3 h" on the hour), and from 100 hours "132 h". */
 export function duration(seconds: number): string {

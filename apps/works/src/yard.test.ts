@@ -717,7 +717,9 @@ describe("the yard, on Leaf", () => {
 
   test("a tab that comes back shows its letter once: an answer from before the collect does not bring it back", async () => {
     const fake = await opened();
-    // While the tab was away, Leaf ran the yard ten minutes: it has a letter for its owner.
+    // While the tab was away, Leaf ran the yard ten minutes, a belt in it: it has a letter for its owner
+    // (a yard with nothing built has none to say nothing in, `awayOf`).
+    build(fake.leaf.yard, BELT, ...xy(-4, -2), 0, Infinity);
     stepTo(fake.leaf.yard, 6000);
     fake.leaf.yard.at = ctx().now;
     // Leaf takes its time to answer a question for the yard, with the yard as it was asked.

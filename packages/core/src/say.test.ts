@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { coinsText, duration, exact, num, PER_MINUTE, perMinute, timeText, whole } from "./say.ts";
+import { coinsText, duration, exact, num, PER_MINUTE, perMinute, tilesText, timeText, whole } from "./say.ts";
 
 test("a count is said whole, with its thousands, rounded half away from zero and never as -0", () => {
   expect([0, 1, 9.95, 10, 22_506, 1_000_000].map(whole)).toEqual(["0", "1", "10", "10", "22,506", "1,000,000"]);
@@ -65,6 +65,18 @@ test("Coins are one Coin, or so many Coins", () => {
     "2 Coins",
     "1,500 Coins",
     "1,000,000 Coins",
+  ]);
+});
+
+test('tiles are one tile, or so many tiles, whole: never "1 tiles"', () => {
+  expect([0, 1, 1.2, 0.6, 2, 839, 22_322].map(tilesText)).toEqual([
+    "0 tiles",
+    "1 tile",
+    "1 tile",
+    "1 tile",
+    "2 tiles",
+    "839 tiles",
+    "22,322 tiles",
   ]);
 });
 

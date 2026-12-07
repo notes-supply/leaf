@@ -18,7 +18,7 @@
 import { CART_HOLDS, CART_STANDS, cartEvery, CARTS_WAIT, cartsMostWords, TICK_MS } from "@sequoia-leaf/factory";
 import { amount } from "@sequoia-leaf/kit/dom.ts";
 import type { Action, Block } from "@sequoia-leaf/kit/face.ts";
-import { timeText, whole } from "@sequoia-leaf/kit/say.ts";
+import { tilesText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 
 /** A yard of yours as a sentence goes from it (`nameWords`): "home", "the outpost in Stonehill". */
 export const fromWords = (name: string): string =>
@@ -70,7 +70,7 @@ function joinedBlocks(r: RouteView, load: boolean): Block[] {
     ? `At the cart dock there, waiting to go on: ${whole(r.arrived)}.`
     : `At the loading dock there, waiting for a cart: ${whole(r.waiting)} of ${whole(CART_HOLDS)}.`;
   return [
-    { body: `${way}: ${whole(r.length)} tiles of road.` },
+    { body: `${way}: ${tilesText(r.length)} of road.` },
     {
       body: `${whole(r.carts)} carts. A cart carries ${whole(CART_HOLDS)} things and takes ${timeText(r.round)} there and back, standing ${STAND} at each end, so one leaves every ${every(r, r.carts)}.`,
     },
