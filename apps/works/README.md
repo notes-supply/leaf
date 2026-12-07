@@ -34,6 +34,7 @@ test` over several files stops at once and says so; one file alone runs as it is
 | Upgrade and Upgrade belts, on Select's line | `ui/dock.ts`, `ui/belt-upgrade.ts`, `tools.ts` (`upgradeMark`)                     |
 | Clear this line, on a belt's card           | `ui/clear-line.ts` (the button), `belt-line.ts` (the line, lit by `pinned.ts`)     |
 | the line over the dock, the dock            | `ui/dock.ts` (a print of the hand)                                                 |
+| a finger's line and its cross               | `ui/finger.ts` (`fingerLine`, `awayButton`), `hand.ts`'s `done`                    |
 | a kind of piece: picture, card, lamps, map  | `kinds/<kind>.ts` (one module a kind, listed in `kinds/index.ts`), `kinds/kind.ts` |
 | a piece of more than one tile on the page   | `big.ts` (its box, drawn once from its own tile; its ways out; its marks)          |
 | drawing a frame                             | `scene.ts` (`drawYard`, a layer at a time), `lamps.ts`, `layout.ts`, `art/*.ts`    |
@@ -88,7 +89,14 @@ test` over several files stops at once and says so; one file alone runs as it is
   so of the owner's pages only the last opened is in the room.
 - **What is in hand is one value** (`hand.ts`), moved only by `step`. A drag belongs to the hand
   variant that began it, so it ends whenever the hand moves on: a put-away, a lost press, a blur.
-  Escape steps back one stage of whatever is in hand.
+  Escape steps back one stage of whatever is in hand, and never opens a card: the mouse resting where
+  it was points at nothing until it moves or the yard moves under it (`ui/card.ts`'s `stillPointer`).
+  A finger's Build or Remove done (a run of belt and a tunnel too), the tool stays in hand aimed at
+  nothing (`done`), and the line says what was built, for every kind by one path (`ui/finger.ts`'s
+  `builtLine`, before the kind's own line). Where the cross would leave nothing in hand (what `cancel`
+  does to the hand: `step`'s `back`), it says "Put away"; else "Cancel", as before. With a belt in hand, a
+  piece a belt is not laid over is where a line starts or ends: nothing is refused there, and a click
+  there lays nothing (`tools.ts`'s `beltAim`).
 - **Undo undoes only what Leaf did** (`undos.ts`, one value), and only while what it touched stands
   as it was just after. Pressed before Leaf has answered, it waits for Leaf, then undoes or says why not.
 - **The mouse points at what is under it now** (`input.ts`): each frame uses the current camera to place the
@@ -123,14 +131,23 @@ test` over several files stops at once and says so; one file alone runs as it is
 - **A yard on the guild land opens alone, as it always has.** Only a yard on a land record whose
   site Leaf knows (`site.ts`) opens the country round it (`countryside.ts`): nothing else asks for
   the plan or a land, and the floor, the camera and the scene do exactly what they did before.
-- **A lesson is taken only when it is learnt** (`stepLessons`), never because something hid it.
+- **A lesson is taken only when it is learnt** (`stepLessons`), never because something hid it. While a
+  home is asked of a new member (its card due or up, or the chooser shown: `home/offer.ts`'s
+  `homeAsked`), the lesson waits: one thing at a time.
+- **The yard's zoom and the country's are kept apart** (`yard.ts`'s `zoomKept`, `keepZoom`): a page
+  opened by Guild Town's gate keeps the country's, any other the yard's, so a zoom kept far out on the
+  square is never taken up by the Works' door, and the yard opens as the member left it. With the
+  country shut no page opens by the gate, and the yard's zoom is kept as it always was.
+- **On a phone, near in, the zoom's ladder is folded** to one button that names the rung stood at
+  (`ui/rungs.ts`); a press opens it, a rung chosen or Escape folds it again (`foldLadder`, first of
+  what Escape puts away), each change telling what covers the map (`coversMoved`), and the pinch zooms as ever.
 - **A kind of piece is one module here and one in the rules** (`kinds/new-kind.test.ts` adds a
   throwaway one and fails if anything else must change). How a kind looks, lights and reads is asked
   of its module (`pageOf`).
 - **Nothing in `src/` reaches `review/` or `test/`** (`shipped.test.ts`): the page ships without them.
 
 The screen keeps only its own settings in the browser: `works.screen.v1` (the lessons taken, the
-zoom, the grade chosen for each kind, whether plot borders show, whether filled orders are handed
+yard's zoom and the country's by Guild Town's gate, the grade chosen for each kind, whether plot borders show, whether filled orders are handed
 over by the page itself (kept as turned, and doing nothing until the yard has studied the order
 clerk, tier 8 research, while `ui/autohand.ts` shows the switch in Orders locked), and whether belt
 arrows move, once the player has chosen: `arrows.ts`), `works.view.v1` (the yard's sheet's last view),

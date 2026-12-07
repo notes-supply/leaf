@@ -1,0 +1,33 @@
+{
+  "id": "works-hands-quieter",
+  "at": "2026-12-07T17:55Z",
+  "title": "The Works: the hand says what it did, and Escape opens nothing",
+  "lines": [
+    "On a phone, after Build the line says what was built, and the cross that puts the tool away says so.",
+    "Escape no longer opens the card of what the mouse rests on, and a belt over the depot says nothing."
+  ],
+  "more": [
+    {
+      "head": "On a phone",
+      "points": [
+        "After Build, the line says \"Gatherer built. Tap where the next goes.\" The gatherer stays in hand for the next one.",
+        "After Remove, the line says \"Removed. Tap the next piece to remove.\"",
+        "With nothing aimed, the cross beside the line says \"Put away\", and one press puts the tool away."
+      ]
+    },
+    {
+      "head": "Escape",
+      "points": [
+        "Escape closes a card, a panel, or what is in hand, one at a time.",
+        "The mouse resting where it was points at nothing until you move it, so no card comes up by itself."
+      ]
+    },
+    {
+      "head": "Belts",
+      "points": [
+        "A line of belt may start or end at the depot or a machine, so pointing at one with a belt in hand says nothing.",
+        "A click there lays nothing and says nothing."
+      ]
+    }
+  ]
+}

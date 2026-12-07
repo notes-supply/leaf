@@ -8,7 +8,7 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { worksPage } from "../square-press.ts";
 import { moveMap } from "./gestures.ts";
-import { AGAIN_MS, cardDue, chooseAsked, offered } from "./offer.ts";
+import { AGAIN_MS, cardDue, chooseAsked, homeAsked, offered, offering } from "./offer.ts";
 
 /** A canvas at (10, 20) on the screen that hears pointers and holds them. */
 class Canvas extends EventTarget {
@@ -107,5 +107,12 @@ describe("when a home is offered", () => {
       "?home=move",
     ])
       expect(chooseAsked(href)).toBe(false);
+  });
+
+  test("while a home is asked of the player (its card due or up), the lessons wait; answered or put off, they go on", () => {
+    offering.card = true;
+    expect(homeAsked()).toBe(true);
+    offering.card = false;
+    expect(homeAsked()).toBe(false);
   });
 });

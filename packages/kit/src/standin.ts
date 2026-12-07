@@ -8,6 +8,7 @@ import { CLOSE, type CountryToClient, decodeMove, encodeSnapshot, type Entry, ty
 
 import { heard } from "./dom.ts";
 import { isRecord, type LiveSocket, pretend, type Store } from "./net.ts";
+import { SizeWatcher } from "./standin-size.ts";
 
 export { CLOSE };
 
@@ -507,13 +508,17 @@ export class Part extends EventTarget {
 /** The stand-in page's one keyboard, the element that has it; and every element put on the page, with its place then. */
 const page: { focused: Part | null; put: { part: Part; transform: string }[] } = { focused: null, put: [] };
 
-/** The globals a page has that the stand-in page stands in for, by name. */
-const PAGE_GLOBALS = ["document", "Element", "HTMLElement", "HTMLButtonElement"] as const;
+/** The globals a page has that the stand-in page stands in for, by name: its document, its elements and its size watcher. */
+const PAGE_GLOBALS = ["document", "Element", "HTMLElement", "HTMLButtonElement", "ResizeObserver"] as const;
+
+/** The page's classes the stand-in page stands in for: its elements, and its size watcher. */
+const PAGE_CLASSES = { Element: Part, HTMLElement: Part, HTMLButtonElement: Part, ResizeObserver: SizeWatcher };
 
 /**
  * Stands in for a page the kit draws on and a player presses on: `el` makes `Part`s, and `body`
- * is the page (what is under it is on it). `put` lists every element put on the page, in turn, with
- * its place (`transform`) as it went on. `done` puts the real world back.
+ * is the page (what is under it is on it), with a size watcher that never calls back (`standin-size.ts`).
+ * `put` lists every element put on the page, in turn, with its place (`transform`) as it went on. `done`
+ * puts the real world back.
  */
 export function aPage(): { body: Part; put: { part: Part; transform: string }[]; done: () => void } {
   const body = new Part("body", true);
@@ -528,12 +533,7 @@ export function aPage(): { body: Part; put: { part: Part; transform: string }[];
     },
     querySelector: (): null => null,
   };
-  const values: Record<(typeof PAGE_GLOBALS)[number], unknown> = {
-    document: doc,
-    Element: Part,
-    HTMLElement: Part,
-    HTMLButtonElement: Part,
-  };
+  const values: Record<(typeof PAGE_GLOBALS)[number], unknown> = { document: doc, ...PAGE_CLASSES };
   for (const name of PAGE_GLOBALS) Object.defineProperty(globalThis, name, { value: values[name], configurable: true });
   return {
     body,

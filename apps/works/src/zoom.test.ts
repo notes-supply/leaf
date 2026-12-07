@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { largeScreen, windowSize } from "./floor.ts";
-import { parseScreen, type Screen } from "./yard.ts";
+import { keepZoom, parseScreen, type Screen, zoomKept } from "./yard.ts";
 import {
   countryStep,
   DRIVING_STEP,
@@ -208,5 +208,28 @@ describe("the step the trap is driven at", () => {
     const endless = { w: 1 << 14, h: 1 << 14 };
     expect(drivingStep("lane", SCREENS.desktop, endless)).toBe(1);
     expect(drivingStep("lane", SCREENS.phone, endless)).toBe(2);
+  });
+});
+
+describe("the zoom a page opens at", () => {
+  test("a yard's kept zoom opens as kept, whatever it is, with the country shut; the country's, kept by the gate, is apart", () => {
+    // With the country shut no page opens by the gate (`arrival`): every page is the yard's.
+    // A yard alone on the plan's steps at 2560 by 1440 (its own step 8): 8 and 4 pixels a tile, kept as -8 and -9;
+    // on a phone of 1082 by 2402 (its own step 6), -6 and -7. And a yard zoomed in, and as the screen has it.
+    for (const kept of [-9, -8, -7, -6, -1, 0, 3]) {
+      const s = parseScreen(JSON.stringify({ zoom: kept }));
+      expect(zoomKept(s, false)).toBe(kept);
+    }
+    // Zoomed out on the square, kept as the country's: the yard's is left as it was, and the other way round.
+    const s = parseScreen(JSON.stringify({ zoom: -8 }));
+    keepZoom(s, true, -11);
+    expect([zoomKept(s, false), zoomKept(s, true)]).toEqual([-8, -11]);
+    keepZoom(s, false, 2);
+    expect([zoomKept(s, false), zoomKept(s, true)]).toEqual([2, -11]);
+    // Both are kept on this device, read back as kept.
+    const again = parseScreen(JSON.stringify(s));
+    expect([zoomKept(again, false), zoomKept(again, true)]).toEqual([2, -11]);
+    // By the gate before anything was kept there: the screen's own.
+    expect(zoomKept(parseScreen(JSON.stringify({ zoom: -8 })), true)).toBe(0);
   });
 });
