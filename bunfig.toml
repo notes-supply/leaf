@@ -7,3 +7,8 @@ linker = "isolated"
 [fmt]
 printWidth = 120
 sortImports = true
+
+[test]
+# The Works' tests each need a fresh page: a run from here over its test files by their paths is refused
+# unless isolated (`bun test --isolate`), as it is in apps/works (apps/works/test/fresh.ts).
+preload = ["./apps/works/test/fresh.ts"]
