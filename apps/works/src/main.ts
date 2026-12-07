@@ -36,21 +36,10 @@ import { TILE } from "./art/belts.ts";
 import { type Art, openArt } from "./art/index.ts";
 import { isBare } from "./bare.ts";
 import { cameToBuild } from "./came.ts";
-import {
-  ease,
-  inset,
-  inView,
-  look,
-  lowerResolution,
-  pan,
-  resize,
-  restPicture,
-  setCamera,
-  setZoom,
-  zoomSteps,
-} from "./camera.ts";
-import { leafNet } from "./country.ts";
-import { countryside, openCountryside } from "./countryside.ts";
+import { ease, inset, inView, look, lowerResolution, pan, resize, restPicture, setZoom, zoomSteps } from "./camera.ts";
+import { cameraOver, openPlace } from "./come-out.ts";
+import { stepComing, waiting } from "./coming.ts";
+import { countryside } from "./countryside.ts";
 import { atTheGate, callers, capstones, handOver, onNews } from "./events.ts";
 import { farAhead } from "./far.ts";
 import { goOut, outHooks, outside, restingAt } from "./figure/out.ts";
@@ -299,6 +288,8 @@ function paceDrawing(frame: (now: number, dt: number) => void, art: Art): void {
     // Round a yard on its site, near: the land in view asked for, and the neighbours held still (far, the map asks, `map/country.ts`).
     if (S.view.z >= 1) stepRound(now);
     // What a frame does after it is drawn is its own work too, counted by part (`spent.ts`): your yards and the yard's round, then the far map's made ahead.
+    // A yard on its site waiting for its country: the gate's word, and you out into the country once its land outside is in.
+    stepComing();
     lap("round");
     // What the far map makes once (its pictures, the capital's names), and with the trap called the first far picture, made ahead in one share of the frame's time: never in the frame that first shows them.
     const until = performance.now() + Math.min(AHEAD_MS, screenFrameMs() / 4);
@@ -322,15 +313,16 @@ function fallback(reason: string, renderer: string): void {
  * The 2D interface and art also need a canvas when the yard itself uses WebGL. The art is painted a
  * few milliseconds at a time, and the picture opened in a task of its own (`steps.ts`).
  */
-async function openDrawing(params: URLSearchParams, held: Scope) {
+async function openDrawing(params: URLSearchParams, held: Scope, me: { readonly id: string; readonly name: string }) {
   const canvas = must(document.querySelector<HTMLCanvasElement>("#words"), "canvas");
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   const art = await openArt(S.world.land, held);
-  // A yard on its site has the country round it (`countryside.ts`); any other yard stands alone.
-  const country = await openCountryside(S.world.land, leafNet(held), wander.yardless);
-  if (country) art.ground = country.ground;
-  // Your own yard on its site: the page is in the country's room wherever you are (`figure/out.ts`).
+  // The yard on its site drawn first, or the country waited for (`come-out.ts`, `openPlace`).
+  const { alone, sited, country } = await openPlace(art, me, held);
+  const ground = country?.ground ?? sited?.ground ?? null;
+  if (ground) art.ground = ground;
+  // With no yard here the page is in the country's room from the first (`figure/out.ts`); a yard on its site goes into it as you come out.
   if (country && !S.visiting && !S.alone) leaveRoom();
   await aTurn(held);
 
@@ -338,8 +330,8 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   rememberView(params.get("view"));
   const options = { force2d: params.get("painter") === "2d", fallback };
   // A yard alone's ground; in the country the camera works out the country's bounds itself, as the page's places move.
-  const camera = (c: HTMLCanvasElement): void =>
-    setCamera(c, art.ground.bounds ?? { x: 0, y: 0, w: 0, h: 0 }, country !== null);
+  // Asked again whenever the picture is opened again: in the country once it is the page's (as you come out of a yard drawn first, or at once).
+  const camera = (c: HTMLCanvasElement): void => cameraOver(c, art.ground.bounds, countryside() !== null, alone);
   if (!openPicture(scope(), options, camera, cannotDraw, wipe)) return null;
   document.body.prepend(picture.canvas);
   return { art, canvas, ctx };
@@ -370,7 +362,7 @@ async function boot(): Promise<Page | null> {
   const me = S.alone ? { id: "", name: "" } : await opened(params);
   if (!me) return null;
   const held = scope();
-  const drawing = await openDrawing(params, held);
+  const drawing = await openDrawing(params, held, me);
   if (!drawing) return cannotDraw();
   const { art, canvas, ctx } = drawing;
   canvas.addEventListener("contextrestored", wipe);
@@ -408,7 +400,7 @@ async function boot(): Promise<Page | null> {
   fit();
   // The dock's height is only known once it has been laid out with its tools in it.
   measure();
-  if (!goOut(me, art.ground, wander) && !arrive(me, art.ground)) look(home().x, home().y, true);
+  if (!(!waiting() && goOut(me, art.ground, wander)) && !arrive(me, art.ground)) look(home().x, home().y, true);
   held.on(window, "resize", fit);
   // The dock grows a row when the story opens more tools than fit: everything over it moves up. All
   // that one layout resized is measured once.

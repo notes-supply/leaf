@@ -71,6 +71,12 @@ export interface Countryside {
    * the ground, the same source, runs it (`SitedGround.run`), so nothing of it is painted again.
    */
   run(land: Land, corner: { readonly x: number; readonly y: number }): void;
+  /**
+   * The country is the page's (`countryside()`, the far map): at once for a page that opened in it; for
+   * a yard drawn before it (`sited`), as you come out into it (`come-out.ts`), so that everything of the
+   * map turns on in that one moment.
+   */
+  arrive(): void;
 }
 
 /** Whether a place of a land (its own pixels) is on one of its plots. */
@@ -123,28 +129,68 @@ function stepNear(region: CountryRegion, view: Box): boolean {
   return all && !region.taking;
 }
 
-/** The country round a yard on `land`, opened from Leaf; null for a yard that stands alone. With `yardless`, round a member with no yard there. */
-export async function openCountryside(land: Land, net: PartsNet, yardless = false): Promise<Countryside | null> {
-  const site = yardless ? null : await siteOf(land);
+/** A yard on its site before the country round it is open: the site, and the yard's ground, the country plain round it till the country comes. */
+export interface Sited {
+  readonly site: Site;
+  readonly ground: SitedGround;
+}
+
+/**
+ * Where a yard on `land` stands in the country, known before the country is open (one question to
+ * Leaf, where the country waits on its waters): its site, the page's places put on it (`origin.ts`),
+ * and its ground, the country plain round it till `openCountryside` lays the country in. Null for a
+ * yard that stands alone.
+ */
+export async function siteYard(land: Land): Promise<Sited | null> {
+  const site = await siteOf(land);
+  if (site === null) return null;
+  runAt(cornerOf(site));
+  return { site, ground: sitedGround(null, land) };
+}
+
+/** What a countryside keeps: the land that runs, its ground, the box what stands was found for and what stands there, the lands laid, and whether the view's land is in. */
+interface Kept {
+  land: Land;
+  ground: SitedGround;
+  box: Box | null;
+  round: Round;
+  laid: Parameters<Countryside["lay"]>[0];
+  nearIn: boolean;
+}
+
+/** What a countryside opens on: the site (asked for unless `sited` says it), the region from Leaf, and the ground, which takes the country in. */
+async function openedOn(land: Land, net: PartsNet, yardless: boolean, sited: Sited | null) {
+  const site = sited?.site ?? (yardless ? null : await siteOf(land));
   if (site === null && !yardless) return null;
   const region = await openCountry(net);
   if (region === null) return null;
-  runAt(cornerOf(site));
+  if (sited === null) runAt(cornerOf(site));
+  const ground = sited?.ground ?? sitedGround(null, land);
+  ground.countryCame(region.region);
+  return { site, region, ground };
+}
+
+/**
+ * The country round a yard on `land`, opened from Leaf; null for a yard that stands alone. With
+ * `yardless`, round a member with no yard there. With `sited` (`siteYard`), round a yard already
+ * drawn on its site: its ground takes the country in as it comes, and nothing is asked again.
+ */
+export async function openCountryside(
+  land: Land,
+  net: PartsNet,
+  yardless = false,
+  sited: Sited | null = null,
+): Promise<Countryside | null> {
+  const on = await openedOn(land, net, yardless, sited);
+  if (on === null) return null;
+  const { site, region, ground } = on;
   const far = new CountryFar(region, site, net, homesOn());
-  countryFar.now = far;
   const solid = new CountrySolid(region.region);
   // The walking solid's feet are made by the land's workers: no search a press starts makes land on the page's thread.
   solid.makeWith({ feet: (bx, by) => far.feet(bx, by) });
-  const kept: {
-    land: Land;
-    ground: SitedGround;
-    box: Box | null;
-    round: Round;
-    laid: Parameters<Countryside["lay"]>[0];
-    nearIn: boolean;
-  } = {
+  const kept: Kept = {
     land,
-    ground: sitedGround(region.region, land),
+    ground,
     box: null,
     round: { things: [], lights: [] },
     laid: [],
@@ -175,6 +221,10 @@ export async function openCountryside(land: Land, net: PartsNet, yardless = fals
       // The neighbours' lands already laid, over the new ground too.
       kept.ground.lay(kept.laid);
       countryFar.now?.home(s);
+    },
+    arrive() {
+      countryFar.now = far;
+      opened.now = now;
     },
     run(l, corner) {
       runAt(corner);
@@ -211,6 +261,6 @@ export async function openCountryside(land: Land, net: PartsNet, yardless = fals
     solid.changed(box);
     kept.box = null;
   });
-  opened.now = now;
+  if (sited === null) now.arrive();
   return now;
 }

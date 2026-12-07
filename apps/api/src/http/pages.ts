@@ -1,3 +1,6 @@
+import { promisify } from "node:util";
+import { gzip } from "node:zlib";
+
 import { BunHttpServer } from "@effect/platform-bun";
 import { Effect, Layer } from "effect";
 import { HttpRouter, HttpServerError, HttpServerRequest, HttpServerResponse, HttpStaticServer } from "effect/http";
@@ -167,8 +170,42 @@ const entry = Effect.gen(function* () {
   });
 });
 
+/** A page's file a browser may be sent gzipped: its script, styles, page and maps, not a font or picture already packed. */
+const PACKS = /(\.(js|css|html|json|svg|map|txt)|\/)$/;
+/** Smaller than this, a file goes as it is, as production's proxy sends it (Traefik's `compress`, 1,024 bytes). */
+const PACK_FROM = 1_024;
+const zip = promisify(gzip);
+/** Each page's file gzipped once (by its path and its tag): what a play server sends it as every time after. */
+const PACKED = new Map<string, Uint8Array>();
+
+/**
+ * A page's file as production's proxy sends it (`gzipPages`, the play server's alone): gzipped to a
+ * browser that takes gzip, where it is a file that packs and is at least `PACK_FROM` bytes; as it is
+ * otherwise. Gzipped once a file and tag, off the serving thread (`zlib`'s pool).
+ */
+const packed = (request: HttpServerRequest.HttpServerRequest, response: HttpServerResponse.HttpServerResponse) =>
+  Effect.gen(function* () {
+    const path = new URL(request.url, "http://leaf.invalid").pathname;
+    const sent = HttpServerResponse.toWeb(response);
+    const size = Number(sent.headers.get("content-length") ?? Number.NaN);
+    const takes = (request.headers["accept-encoding"] ?? "").includes("gzip");
+    if (request.method !== "GET" || response.status !== 200 || !takes || !PACKS.test(path) || !(size >= PACK_FROM))
+      return response;
+    const key = `${path}|${sent.headers.get("etag") ?? sent.headers.get("last-modified") ?? size}`;
+    const had = PACKED.get(key);
+    const bytes = had ?? (yield* Effect.promise(async () => new Uint8Array(await zip(await sent.bytes()))));
+    PACKED.set(key, bytes);
+    const headers = Object.fromEntries(
+      [...sent.headers].filter(([k]) => k !== "content-length" && k !== "content-type"),
+    );
+    return HttpServerResponse.uint8Array(bytes, {
+      contentType: sent.headers.get("content-type") ?? undefined,
+      headers: { ...headers, "content-encoding": "gzip", vary: "accept-encoding" },
+    });
+  });
+
 /** The game's pages under `/play`, from the directory `root`, with `GET /` sent to the town (`entry`). */
-const pagesFrom = (root: string) =>
+const pagesFrom = (root: string, gzipPages: boolean) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const router = yield* HttpRouter.HttpRouter;
@@ -184,7 +221,7 @@ const pagesFrom = (root: string) =>
           ),
         );
         yield* logPage(request.originalUrl, response.status);
-        return HttpServerResponse.setHeaders(response, {
+        return HttpServerResponse.setHeaders(gzipPages ? yield* packed(request, response) : response, {
           "content-security-policy": policyOf(request.originalUrl),
           "cache-control": cacheControl(request.url, response.status),
         });
@@ -198,7 +235,7 @@ const pagesFrom = (root: string) =>
 /** The game's pages, when `PUBLIC_DIR` names where they are; otherwise neither `/play` nor `/` exists. */
 export const Pages = Layer.unwrap(
   Effect.gen(function* () {
-    const { publicDir } = yield* AppConfig;
-    return publicDir === undefined ? Layer.empty : pagesFrom(publicDir);
+    const { publicDir, gzipPages } = yield* AppConfig;
+    return publicDir === undefined ? Layer.empty : pagesFrom(publicDir, gzipPages);
   }),
 );

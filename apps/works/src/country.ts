@@ -55,9 +55,36 @@ export interface PartsNet {
   after(ms: number, fn: () => void): void;
 }
 
-/** Leaf, through the kit's `outside` (each request within its deadline), and the page's scope for waiting. */
+/**
+ * Leaf, through the kit's `outside`, and the page's scope for waiting. Leaf is let go if it has not
+ * begun to answer by the kit's deadline (10 s); once it has, a part's bytes take as long as the line
+ * takes (the waters, a megabyte, take seven seconds on a phone's slow line, and more on a slower one),
+ * but no silence longer than that same deadline: on a slow line bytes come every few milliseconds, so
+ * ten seconds of none is a line that has stopped (a stalled stream, a phone that slept), not a slow
+ * one, and the part is let go and asked again as any that did not come.
+ */
 export const leafNet = (scope: Scope): PartsNet => ({
-  get: (path) => outside.fetch(path, { signal: AbortSignal.timeout(outside.deadline) }),
+  get: async (path) => {
+    const stop = new AbortController();
+    const quiet = { release: scope.after(outside.deadline, () => stop.abort()) };
+    const again = (): void => {
+      quiet.release();
+      quiet.release = scope.after(outside.deadline, () => stop.abort());
+    };
+    const answer = await outside.fetch(path, { signal: stop.signal }).finally(() => quiet.release());
+    if (answer.body === null) return answer;
+    again();
+    const body = answer.body.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        transform: (bytes, to) => {
+          again();
+          to.enqueue(bytes);
+        },
+        flush: () => quiet.release(),
+      }),
+    );
+    return new Response(body, { status: answer.status, statusText: answer.statusText, headers: answer.headers });
+  },
   after: (ms, fn) => void scope.after(ms, fn),
 });
 
@@ -70,9 +97,13 @@ const waited = (net: PartsNet, ms: number): Promise<void> => new Promise((go) =>
  */
 export const fetchPart = (net: PartsNet, part: string): Promise<Uint8Array | null> => fetchBytes(net, partPath(part));
 
-/** Bytes from Leaf at a path, asked again as Leaf says while they are coming, and after `AGAIN_MS` while nothing answers; null where Leaf has none. */
+/**
+ * Bytes from Leaf at a path, asked again as Leaf says while they are coming; where nothing answered
+ * (or the bytes broke off), asked again at once the first time, then after `AGAIN_MS`; null where
+ * Leaf has none.
+ */
 export async function fetchBytes(net: PartsNet, path: string): Promise<Uint8Array | null> {
-  for (;;) {
+  for (let broke = 0; ;) {
     // oxlint-disable-next-line no-await-in-loop -- one question at a time: the next is asked only when Leaf said when.
     const answer = await net.get(path).catch(() => null);
     // A body that breaks off part way is no answer: asked again like one that never came.
@@ -80,14 +111,40 @@ export async function fetchBytes(net: PartsNet, path: string): Promise<Uint8Arra
     const body = answer?.status === 200 ? await answer.arrayBuffer().catch(() => null) : null;
     if (body !== null) return new Uint8Array(body);
     if (answer?.status === 404) return null;
+    // No answer, or bytes broken off: asked again at once the first time (a page's opening on a slow line sees such a one).
+    if ((answer === null || answer.status === 200) && broke++ === 0) continue;
     const seconds = Number(answer?.status === 202 ? answer.headers.get("retry-after") : Number.NaN);
     // oxlint-disable-next-line no-await-in-loop -- as above.
     await waited(net, Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : AGAIN_MS);
   }
 }
 
+/**
+ * The page's region, opening or open: one asking of the waters and the base however many want the
+ * country (the yard's countryside, the home chooser opened while it comes); asked again only after one
+ * that did not open.
+ */
+const REGION_NOW: { opening: Promise<CountryRegion | null> | null } = { opening: null };
+
+/** The page's region of the country (`REGION_NOW`): one opening of it, shared; null where Leaf has neither waters nor base, or they do not read. */
+export function openCountry(net: PartsNet): Promise<CountryRegion | null> {
+  if (REGION_NOW.opening !== null) return REGION_NOW.opening;
+  const opening = openingCountry(net).then(
+    (r) => {
+      if (r === null) REGION_NOW.opening = null;
+      return r;
+    },
+    (error: unknown) => {
+      REGION_NOW.opening = null;
+      throw error;
+    },
+  );
+  REGION_NOW.opening = opening;
+  return opening;
+}
+
 /** The region of the country, opened on the waters and the base fetched from Leaf; null where Leaf has neither, or they do not read. */
-export async function openCountry(net: PartsNet): Promise<CountryRegion | null> {
+async function openingCountry(net: PartsNet): Promise<CountryRegion | null> {
   const [waters, base] = await Promise.all([fetchPart(net, WATERS), fetchPart(net, "base")]);
   const sent = waters === null ? null : readWaters(waters, COUNTRY_SEED);
   if (waters === null || sent === null || base === null) {

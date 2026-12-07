@@ -36,9 +36,9 @@ afterAll(() => {
   rmSync(publicDir, { recursive: true, force: true });
 });
 
-function leafServing(dir: string | undefined) {
+function leafServing(dir: string | undefined, gzipPages = false) {
   const { fetcher } = fakeBackend({ "alice-token": () => Response.json(sessionOf(alice, "Alice")) });
-  return testLeaf({ now: 0 }, fetcher, { publicDir: dir }).app();
+  return testLeaf({ now: 0 }, fetcher, { publicDir: dir, gzipPages }).app();
 }
 
 describe("the game's pages, with PUBLIC_DIR set", () => {
@@ -313,5 +313,53 @@ describe("without PUBLIC_DIR", () => {
       [404, { code: "not_found", message: "No such route" }],
     ]);
     await app.dispose();
+  });
+});
+
+describe("the game's pages on a play server (gzipPages)", () => {
+  /** A page's script large enough to pack, as a page's is. */
+  const big = `console.log(${JSON.stringify("works ".repeat(400))});`;
+
+  it("sends a page's script gzipped to a browser that takes gzip, as production's proxy does; as it is to one that does not, and with Leaf's own setting off", async () => {
+    writeFileSync(join(publicDir, "works", "index-bigpage1.js"), big);
+    const path = "/play/works/index-bigpage1.js";
+    const zipped = await leafServing(publicDir, true).request(path, { headers: { "Accept-Encoding": "gzip, br" } });
+    expect([zipped.status, zipped.headers.get("content-encoding"), zipped.headers.get("vary")]).toEqual([
+      200,
+      "gzip",
+      "accept-encoding",
+    ]);
+    const bytes = new Uint8Array(await zipped.arrayBuffer());
+    expect(bytes.length).toBeLessThan(big.length / 10);
+    expect(new TextDecoder().decode(Bun.gunzipSync(bytes))).toBe(big);
+    // Still the page's own headers: its type, its year's keeping, its policy.
+    expect(zipped.headers.get("content-type")).toContain("javascript");
+    expect(zipped.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+    expect(zipped.headers.get("content-security-policy")).toBe(PAGE_POLICY);
+    // A browser that takes no gzip, and Leaf as production runs it (its proxy packs): the file as it is.
+    const plain = await Promise.all(
+      (
+        [
+          [true, "identity"],
+          [false, "gzip"],
+        ] as const
+      ).map(async ([gz, take]) => {
+        const sent = await leafServing(publicDir, gz).request(path, { headers: { "Accept-Encoding": take } });
+        return [sent.headers.get("content-encoding"), await sent.text()];
+      }),
+    );
+    expect(plain).toEqual([
+      [null, big],
+      [null, big],
+    ]);
+  });
+
+  it("sends a small file, and a font already packed, as it is", async () => {
+    const app = leafServing(publicDir, true);
+    for (const path of ["/play/works/index-meamkakx.js", "/play/works/inter-variable-fxjyg8gv.woff2"]) {
+      // oxlint-disable-next-line no-await-in-loop -- one after another
+      const sent = await app.request(path, { headers: { "Accept-Encoding": "gzip" } });
+      expect([path, sent.status, sent.headers.get("content-encoding")]).toEqual([path, 200, null]);
+    }
   });
 });

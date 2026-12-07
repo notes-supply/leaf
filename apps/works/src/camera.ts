@@ -85,7 +85,12 @@ const raster = { marks: 1, lower: false };
  * out it goes on to the plan's steps, which show the yard's own land. And the step last taken, to say
  * which way a step into the steps it skips was going.
  */
-const country: { on: boolean; last: number; near: number | null } = { on: false, last: 0, near: null };
+const country: { on: boolean; last: number; near: number | null; waiting: boolean } = {
+  on: false,
+  last: 0,
+  near: null,
+  waiting: false,
+};
 
 /** The ladder the camera stands on: the country's far rungs on a yard on its site, else the plan's steps a yard alone has. */
 const rungs = (): readonly number[] => (country.on ? countryFar(...screenPx()) : FAR);
@@ -122,7 +127,7 @@ export function stepTo(step: number | "near", about: Pt | null, ms = GLIDE_MS): 
 }
 
 /** The camera over a picture, which may travel over `g`: a yard alone's ground; or (`sited`) the whole country round its site, worked out as it is asked (`box`), `g` not kept. */
-export function setCamera(c: Picture, g: Box, sited = false): void {
+export function setCamera(c: Picture, g: Box, sited = false, waiting = false): void {
   transform.scale = NaN;
   // A picture of its own: no move between rungs goes on into it.
   glide.stop();
@@ -130,6 +135,7 @@ export function setCamera(c: Picture, g: Box, sited = false): void {
   canvas = c;
   ground = g;
   country.on = sited;
+  country.waiting = waiting;
   moving.stop ??= onMove(moved);
   if (resolution.zoom) refit(false);
 }
@@ -154,9 +160,10 @@ function moved(dx: number, dy: number): void {
   // placed now, a glide that goes with you would aim at where you were on the page.
 }
 
-/** A step of zoom as the camera may stand at it: in the country, within what the floor's window holds (`countryStep`). */
+/** A step of zoom as the camera may stand at it: in the country (and a yard waiting for it), within what the floor's window holds (`countryStep`). */
 function stepFor(step: number, far: number, cw: number, ch: number, last = country.last): number {
-  if (!country.on) return step;
+  // A yard waiting for its country has the country's near steps (no far ones yet), so coming out keeps its step.
+  if (!country.on && !country.waiting) return step;
   return countryStep(step, last, far, furthestNear(cw, ch, windowNow()));
 }
 
@@ -259,7 +266,8 @@ export function resize(): void {
   const yard = owned();
   const clear = ch - (inset.top + inset.bottom) * dpr;
   // In the country the ladder goes on past the plan to the town and the country, for any yard.
-  const far = country.on ? countryFar(cw, ch).length : farSteps(yard.w, yard.h, cw, clear);
+  // While a yard on its site waits for its country (`waiting`), the near steps alone: the two ladders share them, so coming out changes no scale.
+  const far = country.on ? countryFar(cw, ch).length : country.waiting ? 0 : farSteps(yard.w, yard.h, cw, clear);
   const step = stepFor(zoomFor(base, steps, far, rungs()), far, cw, ch);
   steps = step - base;
   // The near step left for the far rungs, which the view comes back to (`holdView`).
@@ -497,6 +505,25 @@ export function track(dt: number): void {
   S.cam.y = origin.y;
   goal = null;
   bound();
+}
+
+/**
+ * The camera of a yard drawn on its site goes over to the country's ladder as you come out into it
+ * (`come-out.ts`): the view at a near step (all a waiting yard has), the same scale and the same place
+ * on the new ladder, and the rung bar told where it stands.
+ */
+export function intoCountry(c: Picture): void {
+  setCamera(c, ground ?? { x: 0, y: 0, w: 0, h: 0 }, true);
+  resize();
+}
+
+/**
+ * Your figure is another where you stand (out of the yard's own into the country's, as the country
+ * comes, `come-out.ts`): the view keeps hold of you as it had it, nothing moving on the screen,
+ * rather than taking the new figure afresh.
+ */
+export function sameHold(): void {
+  edges.figure = you();
 }
 
 /** Milliseconds the view eases over out to the driving rung and back in from it, as the pace eases from one ground's to another's. */
