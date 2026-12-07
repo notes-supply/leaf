@@ -1675,13 +1675,19 @@ switch is turned, not by the players' first start:
    says how many of the 558 parts it keeps for this build and how many files
    are another's, and fails unless it keeps them all. A release that changed
    `packages/land/src` since the bake fails here.
-3. Copy the folder's files into production's `PLANS_DIR` (`/data/plans`: the
-   `plans` folder of the app's `/data` volume on the server), owned by the
-   user the image runs as (`bun`, uid 1000), so Leaf can let another build's
-   parts go. Then turn `COUNTRY_OPEN` on and deploy: it is set by hand in the
-   app's environment in Coolify, not in `infra/leaf.tofu`. Another build's
-   parts already there may stay: with this build's all there, Leaf lets them go
-   at start.
+3. Copy the plan in and turn the country on, each a line to tick:
+   - [ ] The folder's files are in production's `PLANS_DIR` (`/data/plans`:
+         the `plans` folder of the app's `/data` volume, `leaf-data`, on the
+         Sequoia server). Another build's parts already there may stay: with
+         this build's all there, Leaf lets them go at start.
+   - [ ] They belong to the user the image runs as (`bun`, uid 1000), so Leaf
+         can let another build's parts go: on the Sequoia server,
+         `sudo find /var/lib/docker/volumes/*-leaf-data/_data/plans ! -uid 1000 | head`
+         prints nothing.
+   - [ ] `COUNTRY_OPEN` is `true` in the app's environment in Coolify, set by
+         hand: it is not in `infra/leaf.tofu`.
+   - [ ] Deployed, and the app's logs in Coolify say `plan_parts` with
+         `missing: 0` (step 4).
 4. Leaf's log at start (the app's logs in Coolify) says `plan_parts` with
    `missing: 0`. If any part of this
    build's plan is missing (the folder was not baked at this commit, or not
