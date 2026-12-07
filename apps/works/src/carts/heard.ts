@@ -18,7 +18,7 @@
  *   plan where it can). The same list is given back while nothing changed, so whoever holds ways by it
  *   (`carts.ts`, `#hold`) does nothing again.
  */
-import { type Dock, routeSince } from "@sequoia-leaf/factory";
+import { type Dock, ringSize, type Route, routeSince, WAITING } from "@sequoia-leaf/factory";
 
 import { routeKey } from "./kept.ts";
 
@@ -44,7 +44,18 @@ export interface KnownRoute {
   readonly since: number;
   readonly legs: readonly [number, number, number] | null;
   readonly towns: readonly [number, number] | null;
+  /** What it carries, where the page holds it: your own routes' (`ownRoutes`); never another's, which Leaf does not say. */
+  readonly loads?: RouteLoads;
 }
+
+/** What one of your routes carries now, as your state holds it: each cart's load, and what waits at its loading dock for the next. */
+export interface RouteLoads {
+  readonly cart: (c: number) => number;
+  readonly waiting: () => number;
+}
+
+/** Whether one of your routes as your state holds it is the rules' whole route, its loads with it (a state's always is). */
+const whole = (r: StateRoute): r is StateRoute & Route => "rings" in r && "sizes" in r && "heads" in r;
 
 /** Where Leaf lists every route, and how long after an asking it is asked again. */
 export const ROUTES_PATH = "/v1/game/country/routes";
@@ -224,6 +235,9 @@ export function ownRoutes(
             since: routeSince(y, r.since),
             legs: null,
             towns: null,
+            ...(whole(r)
+              ? { loads: { cart: (c: number) => ringSize(r, 1 + c), waiting: () => ringSize(r, WAITING) } }
+              : {}),
           },
         ],
   );

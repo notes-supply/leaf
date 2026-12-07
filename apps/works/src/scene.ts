@@ -47,6 +47,7 @@ import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { ALONG, beltTile, gradedTop, hoodOf, marchAt, PAINTS, ride, TILE, woodOf } from "./art/belts.ts";
 import { BEYOND, glintsIn } from "./art/ground.ts";
+import { drawHops, hop, SILL } from "./art/hops.ts";
 import type { Art } from "./art/index.ts";
 import { DEPOT as DEPOT_ART, lookOf } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
@@ -184,9 +185,6 @@ function light(x: number, y: number, r: number, power: number, reach = false): v
   lit++;
 }
 
-/** Things flown a little way: what the depot takes in hops over its sill. */
-const hops: { pic: HTMLCanvasElement; x: number; y: number; dx: number; dy: number; t: number }[] = [];
-
 const WORKING = STATES.indexOf("working");
 const UNPOWERED = STATES.indexOf("unpowered");
 
@@ -290,6 +288,7 @@ const onTile: Drawn = {
   real: true,
   ghost: 0,
   still: false,
+  own: true,
   powered: true,
   working: false,
   r: -1,
@@ -346,6 +345,7 @@ function piece(
   onTile.ghost = ghost;
   // A neighbour's yard that stands lets nothing go; one that runs puffs at its own place, as yours does.
   onTile.still = stillNow.of?.d.runs === false;
+  onTile.own = stillNow.of === null;
   onTile.powered = !real || litAt(y, i);
   onTile.working = c >= 0 && c % TROUBLE === WORKING;
   heldIn(onTile, y, real ? holderOf(y, i) : -1);
@@ -815,7 +815,7 @@ function standingLayer(f: Frame, others: readonly Still[]): void {
       const stop = L.intoStop[n] ?? -1;
       // The way it sends what it had: ahead, unless its kind says (a sorter, the thing it is set to to its side).
       const way = pageOf(w.kind[i] ?? NONE)?.sends?.(w, i, had) ?? dirAt(w, i);
-      hops.push({ pic: art.item(had), x: x + DX[way] * 8, y: y + DY[way] * 8, dx: DX[way], dy: DY[way], t: S.t });
+      hop({ pic: art.item(had), x: x + DX[way] * 8, y: y + DY[way] * 8, dx: DX[way], dy: DY[way], ...SILL, t: S.t });
       if (stop >= 0) {
         memOf(w, stop);
         mem.puffAt[stop] = S.t;
@@ -824,21 +824,7 @@ function standingLayer(f: Frame, others: readonly Still[]): void {
     mem.held[i] = has;
     mem.ready[i] = ready ? 1 : 0;
   }
-  for (let k = hops.length - 1; k >= 0; k--) {
-    const h = hops[k];
-    if (!h) continue;
-    const u = (S.t - h.t) / 0.22;
-    if (u >= 1 || u < 0) {
-      hops.splice(k, 1);
-      continue;
-    }
-    g.pic(
-      h.pic,
-      Math.round(h.x + h.dx * u * 7) - (h.pic.width >> 1) - cx,
-      Math.round(h.y + h.dy * u * 7 - Math.sin(u * Math.PI) * 4) - (h.pic.height >> 1) - 1 - cy,
-      1 - u * u,
-    );
-  }
+  drawHops(g, S.t, cx, cy);
 
   wiring.draw(g, f.view, L, corner);
   for (const o of others) asStill(o, (sf) => wiresOf(sf.w).draw(g, sf.view, sf.L, corner));

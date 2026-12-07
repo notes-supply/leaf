@@ -20,6 +20,8 @@ import { forgetWays, waysHeld } from "./kept.ts";
 afterEach(forgetWays);
 
 const RC = routeCountry();
+/** More carts than a route of 160 tiles leaves a stand apart (6): some wait in line. */
+const F_CARTS = 12;
 const PLAN = RC.region.layout;
 /** The far town's site's route: its legs worked out on a plan holding every town's part, as Leaf does (the same country again, its far part added). */
 const FAR = (() => {
@@ -128,10 +130,81 @@ describe("carts on the roads", () => {
     // From the start they go.
     const later = at(since + 30_000);
     expect(sum(later[0])).not.toEqual(sum(start[0]));
-    // Standing at the far end (the rules' stand, 5 s), it stays put, its wheels still.
+    // Standing at the far end (the rules' stand, 5 s), it stays put, its wheels still; drawn loaded until the last of its load is off (`landing.ts`).
     const way = oneWay(r.length) * TICK_MS;
-    const stood = [0, 1_000, 4_000].map((ms) => JSON.stringify(sum(at(since + way + ms)[0])));
-    expect(new Set(stood).size).toBe(1);
+    const stood = [0, 1_000, 4_000].map((ms) => at(since + way + ms)[0]);
+    expect(new Set(stood.map((k) => JSON.stringify([k?.x, k?.y, k?.moment]))).size).toBe(1);
+    expect(stood.map((k) => [k?.stand !== null, k?.end, k?.loaded])).toEqual([
+      [true, 1, true],
+      [true, 1, true],
+      [true, 1, false],
+    ]);
+  });
+
+  test("carts waiting in line behind the one standing at the near gate each stand a place back along the road, none on another's spot", () => {
+    // A short route (its timetable a 160-tile route's, drawn over the test country's way) with more carts than leave a stand apart: some wait in line.
+    const r = { ...route(F_CARTS, 0), length: 160 };
+    const lined = (t: number) =>
+      Array.from({ length: r.carts }, (_, c) => cartAtTime(r, c, t)).filter((p) => p.behind > 0).length;
+    const t = Array.from({ length: 4_000 }, (_, k) => k * 50).find((ms) => lined(ms) >= 2);
+    if (t === undefined) throw new Error("no moment with a line");
+    const carts = new Carts(RC.region);
+    carts.step(1 / 60, [r], ALL, ME, t);
+    const atGate = carts.shown.filter(
+      (k) => cartAtTime(r, k.c, t).along === 0 && cartAtTime(r, k.c, t).behind === 0 && k.stand !== null,
+    );
+    const inLine = carts.shown.filter((k) => cartAtTime(r, k.c, t).behind > 0);
+    expect(inLine.length).toBeGreaterThanOrEqual(2);
+    const spots = [...atGate, ...inLine].map((k) => `${Math.round(k.x)},${Math.round(k.y)}`);
+    expect(new Set(spots).size).toBe(spots.length);
+    // Facing the gate, as a cart coming back does, and empty.
+    for (const k of inLine) expect(k.loaded).toBe(false);
+  });
+
+  test("your own carts are drawn with what they carry: an empty one empty, and at a gate a load goes off only one that came loaded, and on only where one waits", () => {
+    // Two carts: the first loaded, the second empty; nothing waits at the loading dock.
+    const r = { ...route(2, 0), loads: { cart: (c: number) => (c === 0 ? 50 : 0), waiting: () => 0 } };
+    const carts = new Carts(RC.region);
+    const way = oneWay(r.length) * TICK_MS;
+    const at = (t: number, c: number): Cart | undefined => {
+      carts.step(1 / 60, [r], ALL, ME, t);
+      return carts.shown.find((k) => k.c === c);
+    };
+    // On their way out: the first loaded, the second not.
+    expect([at(way / 2, 0)?.loaded, at(way / 2, 1)?.loaded]).toEqual([true, false]);
+    // The first comes to the far gate (its load given on as it arrives): its load goes off, as it came.
+    at(way - 200, 0);
+    const standing = at(way + 1_000, 0);
+    expect([standing?.end, standing?.moves, standing?.loaded]).toEqual([1, true, true]);
+    // Another's cart (Leaf does not say what it carries) is drawn as the road draws every cart: out loaded.
+    const theirs = route(2, 0);
+    carts.step(1 / 60, [theirs], ALL, ME, way / 2);
+    expect(carts.shown.filter((k) => k.c === 0).map((k) => k.loaded)).toEqual([true]);
+  });
+
+  test("at the near gate nothing goes on where nothing waits; something does where it waits", () => {
+    const empty = { ...route(1, 0), loads: { cart: () => 0, waiting: () => 0 } };
+    const full = { ...empty, loads: { cart: () => 0, waiting: () => 120 } };
+    // One cart: its stand at the near gate ends its round.
+    const lap = (2 * oneWay(empty.length) + 2 * 50) * TICK_MS;
+    const near = (r: typeof empty): Cart | undefined => {
+      const carts = new Carts(RC.region);
+      carts.step(1 / 60, [r], ALL, ME, lap - 2_500);
+      return carts.shown.find((k) => k.c === 0);
+    };
+    expect([near(empty)?.end, near(empty)?.moves]).toEqual([0, false]);
+    expect([near(full)?.end, near(full)?.moves]).toEqual([0, true]);
+  });
+
+  test("a landing by each gate a route in view ends at, beside where its carts stand", () => {
+    const r = route(2);
+    const carts = new Carts(RC.region);
+    carts.step(1 / 60, [r], ALL, ME, 1_000_000 + 5_000);
+    expect(carts.landings.length).toBeGreaterThanOrEqual(2);
+    // One within a cart's reach of the route's start and one of its end, on the page.
+    const ends = [onLine(r, 0, 1_000_000), onLine(r, 0, 1_000_000 + oneWay(r.length) * TICK_MS)];
+    for (const e of ends)
+      expect(Math.min(...carts.landings.map((l) => Math.hypot(l.x - e.x, l.y - e.y)))).toBeLessThan(48);
   });
 
   test("at a rung that draws no cart (the Country rung) none is placed, and they are placed again where one is", () => {

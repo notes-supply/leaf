@@ -20,6 +20,9 @@
  * - **Its side.** A cart keeps `KEEP_RIGHT` pixels to the right of the road's line, going its own way:
  *   two passing end on are a cart's width apart and do not overlap, and a trap, driven on the line,
  *   reads apart from both.
+ * - **At a gate** (`landing.ts`). Where a route ends there is a landing by the gate; a cart standing
+ *   there (the rules' 5 s) has its crates hop between its tail and the landing, off at the far gate
+ *   and on at the near; on a short route the carts waiting behind it stand in a line along the road.
  * - **The clock.** The carts keep a clock of their own, Leaf's, run on by each frame's own length, so a
  *   cart steps as evenly as the frames do; it is set to Leaf's again where it has slipped from it by
  *   more than `SLIP_MS` (a page come back from sleep).
@@ -31,7 +34,8 @@ import { legsOf, pointOn, SITE_REACH } from "@sequoia-leaf/country";
 import { CART_PACE, cartAtTime, type Place } from "@sequoia-leaf/factory";
 import type { Region } from "@sequoia-leaf/land";
 
-import { cartLook } from "../art/cart.ts";
+import { cartLook, landingSprite } from "../art/cart.ts";
+import { crateSprite } from "../art/docks.ts";
 import { ROLL, TURNS_A_SECOND } from "../art/trap.ts";
 import { trapShade } from "../figure/drawn.ts";
 import { type Face, faceOf } from "../figure/trap-face.ts";
@@ -39,6 +43,7 @@ import type { Put } from "../figure/you.ts";
 import { fromCountry, toCountry } from "../origin.ts";
 import { type KnownRoute, routeId } from "./heard.ts";
 import { type Box, type CartWay, giveWay, heldWay, routeKey, takeWay, wayMayLie, wayOf, wholeWay } from "./kept.ts";
+import { cratesAt, landingBeside, lineAlong, loadedAt, type Spot } from "./landing.ts";
 
 /** A route whose carts can be drawn: Leaf has sent its legs and towns. */
 type Drawable = KnownRoute & {
@@ -75,11 +80,17 @@ export interface View {
   readonly h: number;
 }
 
-/** A cart placed: where it is (the page's pixels), the way it heads (radians from east), faces and trots, whether loaded, how far from you, and which cart of which route it is. */
+/** A cart placed: where it is (the page's pixels), the way it heads (radians from east, and as a step), faces and trots, whether loaded, how far from you, which cart of which route it is, and how far through a stand at a gate (the far one, `end` 1, or the near) it is. */
 export interface Cart {
   readonly x: number;
   readonly y: number;
   readonly head: number;
+  readonly hx: number;
+  readonly hy: number;
+  readonly stand: number | null;
+  readonly end: 0 | 1 | null;
+  /** Standing, whether a load goes off it or on to it (it carries one, or one waits for it). */
+  readonly moves: boolean;
   readonly face: Face;
   readonly moment: number;
   readonly loaded: boolean;
@@ -123,8 +134,11 @@ export class Carts {
   readonly #worked = new Map<string, { parts: number; got: Pick<Drawable, "legs" | "towns"> | null }>();
   /** Each cart's face last frame, by its route's carts (`cartsKey`) and its number, for keeping it through a little wandering. */
   #faces = new Map<string, Face[]>();
-  /** The carts placed this frame, the nearest you first. */
+  /** Whether each of your carts carried a load the last frame it was on its way out, by its route's carts (`cartsKey`) and its number: what it brings to the far gate. */
+  readonly #carried = new Map<string, boolean>();
+  /** The carts placed this frame, the nearest you first; and the landings by the gates where routes in view end (the page's pixels). */
   #shown: Cart[] = [];
+  #landings: { readonly x: number; readonly y: number }[] = [];
   /** How many carts were looked at in the last frame. */
   looked = 0;
 
@@ -236,6 +250,7 @@ export class Carts {
     };
     const shown: Cart[] = [];
     const faces = new Map<string, Face[]>();
+    const landings = new Map<string, { x: number; y: number }>();
     this.looked = 0;
     const budget = { left: WAYS_A_FRAME };
     for (const r of this.#routes) {
@@ -255,8 +270,19 @@ export class Carts {
         now[c] = cart.face;
       }
       if (now.length > 0) faces.set(key, now);
+      // A landing by each gate it ends at: beside where its carts stand, at the near end coming back to it and at the far end come to it.
+      for (const [along, back] of [
+        [0, true],
+        [1, false],
+      ] as const) {
+        const spot = this.#spotAt(way, r, along, back, off);
+        if (spot !== null) landings.set(`${Math.round(spot.x)},${Math.round(spot.y)}`, landingBeside(spot));
+      }
     }
     this.#faces = faces;
+    this.#landings = [...landings.values()].filter(
+      (l) => l.x >= box.x0 && l.x <= box.x1 && l.y >= box.y0 && l.y <= box.y1,
+    );
     this.#shown = shown.toSorted((p, q) => p.far - q.far);
   }
 
@@ -274,7 +300,55 @@ export class Carts {
     t: number,
     at: { readonly off: Place; readonly box: Box; readonly me: Place; readonly was: Face | null },
   ): Cart | null {
-    const { along, back } = cartAtTime(r, c, t);
+    const placed = cartAtTime(r, c, t);
+    const { back, stand } = placed;
+    // In line behind the cart standing at the near gate: set back along the road, facing the gate.
+    const along = placed.behind > 0 ? lineAlong(placed.behind, r.length) : placed.along;
+    const spot = this.#spotAt(way, r, along, back, at.off);
+    if (spot === null) return null;
+    const { x, y, hx, hy } = spot;
+    if (x < at.box.x0 || x > at.box.x1 || y < at.box.y0 || y > at.box.y1) return null;
+    const head = Math.atan2(hy, hx);
+    // How far it has gone of its round, in tiles, its wheels' turns by it.
+    const rolled = (back ? 2 - along : along) * r.length;
+    const turned = (rolled / CART_PACE) * TURNS + c * 0.5;
+    const end = stand === null ? null : placed.along === 1 ? 1 : 0;
+    const carries = this.#carries(r, c, back, stand, end);
+    return {
+      x,
+      y,
+      head,
+      hx,
+      hy,
+      stand,
+      end,
+      face: faceOf(head, at.was),
+      moment: 1 + (Math.floor(turned) % 2),
+      loaded: stand === null ? carries : carries && loadedAt(stand, end === 1),
+      moves: stand !== null && carries,
+      far: Math.hypot(x - at.me.x, y - at.me.y),
+      route: r,
+      c,
+    };
+  }
+
+  /**
+   * Whether cart `c` of a route carries a load now (or, standing, has one going off or on): your own as
+   * your state holds it (on its way out its load; at the far gate what it came with, given on as it
+   * arrived; at the near gate whether anything waits for it); another's out loaded and back empty, as
+   * the road shows every cart.
+   */
+  #carries(r: Drawable, c: number, back: boolean, stand: number | null, end: 0 | 1 | null): boolean {
+    const own = r.loads;
+    if (own === undefined) return stand === null ? !back : true;
+    const key = `${cartsKey(r)}#${c}`;
+    if (stand === null && !back) this.#carried.set(key, own.cart(c) > 0);
+    if (stand === null) return !back && own.cart(c) > 0;
+    return end === 1 ? (this.#carried.get(key) ?? own.cart(c) > 0) : own.waiting() > 0;
+  }
+
+  /** Where on its way a cart `along` its route (0 to 1, going `back` or out) stands, to the right of the road's line going its way, and the way it heads: the page's pixels; none on a leg the page does not have. */
+  #spotAt(way: CartWay, r: Drawable, along: number, back: boolean, off: Place): Spot | null {
     const { leg, share } = legAt(r.legs, along * r.length);
     const measured = way.legs[leg];
     if (measured === null || measured === undefined) return null;
@@ -286,24 +360,7 @@ export class Carts {
     const hx = ((to.x - from.x) / step) * sign;
     const hy = ((to.y - from.y) / step) * sign;
     // Right of the way it goes is (-hy, hx) on the page, where y grows down.
-    const x = p.x * PX + PX / 2 - hy * KEEP_RIGHT + at.off.x;
-    const y = p.y * PX + PX / 2 + hx * KEEP_RIGHT + at.off.y;
-    if (x < at.box.x0 || x > at.box.x1 || y < at.box.y0 || y > at.box.y1) return null;
-    const head = Math.atan2(hy, hx);
-    // How far it has gone of its round, in tiles, its wheels' turns by it.
-    const rolled = (back ? 2 - along : along) * r.length;
-    const turned = (rolled / CART_PACE) * TURNS + c * 0.5;
-    return {
-      x,
-      y,
-      head,
-      face: faceOf(head, at.was),
-      moment: 1 + (Math.floor(turned) % 2),
-      loaded: !back,
-      far: Math.hypot(x - at.me.x, y - at.me.y),
-      route: r,
-      c,
-    };
+    return { x: p.x * PX + PX / 2 - hy * KEEP_RIGHT + off.x, y: p.y * PX + PX / 2 + hx * KEEP_RIGHT + off.y, hx, hy };
   }
 
   /** The carts placed this frame, the nearest you first. */
@@ -321,9 +378,13 @@ export class Carts {
     return this.#shown.slice(0, CARTS_DRAWN);
   }
 
-  /** Draws the carts drawn now (`drawnNow`) among what stands (`put`, the frame's corner at the view's; `seen` puts a place on the screen's grid). */
+  /** Draws the landings by the gates, and the carts drawn now (`drawnNow`) among what stands, with what of a standing cart's load is between it and its landing (`put`, the frame's corner at the view's; `seen` puts a place on the screen's grid). */
   draw(put: Put, view: View, seen: (v: number) => number): void {
     const look = cartLook();
+    const landing = landingSprite();
+    for (const l of this.#landings)
+      put(landing.c, seen(l.x) - view.x - landing.ax, seen(l.y) - view.y - landing.ay, l.y - 1);
+    const crate = crateSprite();
     for (const k of this.drawnNow()) {
       const s = look.frames[k.face]?.[k.moment]?.[k.loaded ? 1 : 0];
       if (s === undefined) continue;
@@ -331,7 +392,15 @@ export class Carts {
       const shade = trapShade(k.face !== 0 && k.face !== 3);
       put(shade, x - (shade.width >> 1), foot - 3, k.y - 3);
       put(s.c, x - s.ax, foot - s.ay, k.y);
+      if (k.stand === null || !k.moves) continue;
+      for (const b of cratesAt(k, k.stand, k.end === 1))
+        put(crate, seen(b.x) - view.x - (crate.width >> 1), seen(b.y) - view.y - crate.height, b.z);
     }
+  }
+
+  /** The landings by the gates where routes in view end (the page's pixels). */
+  get landings(): readonly { readonly x: number; readonly y: number }[] {
+    return this.#landings;
   }
 
   /** The cart drawn at a place of the page (its pixels), the nearest its middle first; none where none is. A moving thing forgives a finger: a little round its picture counts. */
@@ -351,5 +420,6 @@ export class Carts {
   letGo(): void {
     this.#hold([]);
     this.#shown = [];
+    this.#landings = [];
   }
 }

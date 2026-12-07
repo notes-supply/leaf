@@ -29,7 +29,7 @@ import { walkedIn } from "../src/stills/watched.ts";
 import { trapWords } from "../src/ui/abroad.ts";
 import { undoSays } from "../src/undo-where.ts";
 import { placesNow, standingIn } from "../src/yours.ts";
-import { dockWithCart } from "./dock-picture.ts";
+import { docksBesideBelts } from "./dock-picture.ts";
 
 /** How many pieces of each kind stand in a yard, by name. */
 function kindsOf(y: Yard): Record<string, number> {
@@ -232,7 +232,8 @@ export const outHandles = {
   },
   /** The carts on the roads round you (`src/carts/`): those placed near the view (where, how they face, loaded), how many are drawn and were looked at, the ways held, and the carts' clock. */
   carts: () => {
-    const c = out()?.carts;
+    const o = out();
+    const c = o?.carts;
     if (!c) return null;
     return {
       shown: c.shown.map((k) => ({
@@ -240,15 +241,29 @@ export const outHandles = {
         y: k.y,
         face: k.face,
         loaded: k.loaded,
+        stand: k.stand,
+        end: k.end,
         far: k.far,
         from: k.route.from,
         to: k.route.to,
         c: k.c,
       })),
       drawn: c.drawnNow().length,
+      landings: c.landings,
       marked: c.marked().length,
       looked: c.looked,
       routes: routeList().listed.length,
+      // Your own routes as the frame places them (Leaf's list joined with your own): for a clip to wait for a stand by the rules' `cartAtTime`.
+      yours: (o?.who ? (ownNow({ player: o.who, name: o.whoName })?.routes ?? []) : []).map((r) => ({
+        route: r.route,
+        from: r.from,
+        to: r.to,
+        length: r.length,
+        carts: r.carts,
+        since: r.since,
+        held: Array.from({ length: r.carts }, (_, k) => r.loads?.cart(k) ?? null),
+        waiting: r.loads?.waiting() ?? null,
+      })),
       asked: { ...routeList().counts },
       ways: waysHeld(),
       clock: c.clock,
@@ -297,7 +312,7 @@ export const outHandles = {
   /** The free outpost sites' signs in view (`outposts/offer.ts`): each site and its post's foot, in the page's pixels. */
   outpostSigns: () => outpostSigns(),
   /** The cart docks with a cart drawn up at them, as one picture's data URL (`dock-picture.ts`). */
-  dockWithCart: (n?: number): string => dockWithCart(n),
+  docksBesideBelts: (n?: number): string => docksBesideBelts(n),
   /** The site of the yard of yours whose land a place of the page is on: null for the home, undefined for none. */
   yourAt: (x: number, y: number): number | null | undefined => {
     const c = toCountry(x, y);
