@@ -11,6 +11,7 @@ import type { Place } from "@sequoia-leaf/factory";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 
 import type { Ground } from "./figure/reins.ts";
+import type { GroundSource } from "./ground-source.ts";
 
 const clock = { ms: 0 };
 const realNow = performance.now.bind(performance);
@@ -40,11 +41,11 @@ afterAll(() => {
 const AT: Place = { x: 4000, y: 3000 };
 const FEET = { step: () => {}, pullUp: () => {}, bump: () => {}, aside: () => {} };
 
-/** You out of your gate, up in the trap on `ground` or not, driven east at `pace`. */
-function you(): { ground: Ground | null; at: Place; pace: number } {
-  const me = { ground: null as Ground | null, at: { ...AT }, pace: 0 };
+/** You out of your gate (at `start`), up in the trap on `ground` or not, driven east at `pace`. */
+function you(start: Place = AT): { ground: Ground | null; at: Place; pace: number } {
+  const me = { ground: null as Ground | null, at: { ...start }, pace: 0 };
   goesOut({
-    figure: new Walker(AT.x, AT.y, FEET),
+    figure: new Walker(start.x, start.y, FEET),
     get place() {
       return me.at;
     },
@@ -68,6 +69,16 @@ function you(): { ground: Ground | null; at: Place; pace: number } {
   return me;
 }
 
+/** Ground painted at once, in one step: what the floor paints ahead is all there by the next frame. */
+const AT_ONCE = {
+  bounds: null,
+  key: (b: { x: number; y: number }) => `${b.x},${b.y}`,
+  *painting() {
+    // Nothing to wait for.
+  },
+  rough: () => "#000000",
+};
+
 /** Ground that is never painted: every step of a chunk's painting (a millisecond of the clock) is followed by another. */
 const NEVER = {
   bounds: null,
@@ -88,10 +99,14 @@ const SCREENS = [
 ];
 
 type Box = { x: number; y: number; w: number; h: number };
-const box = (b: Box | null): number[] | null => (b === null ? null : [b.x, b.y, b.w, b.h]);
 
 /** On the screen `screen`, you out of your gate on a floor never painted: you, and a frame (the floor painting ahead as the scene has it). */
-function onScreen(screen: (typeof SCREENS)[number]): { me: ReturnType<typeof you>; frame: () => void } {
+function onScreen(
+  screen: (typeof SCREENS)[number],
+  ground: GroundSource = NEVER,
+  fps = 60,
+  start: Place = AT,
+): { me: ReturnType<typeof you>; frame: (after?: () => void) => void; floor: ReturnType<typeof floorFor> } {
   Object.defineProperty(globalThis, "window", {
     value: { innerWidth: screen.w / screen.dpr, innerHeight: screen.h / screen.dpr, devicePixelRatio: screen.dpr },
     configurable: true,
@@ -100,9 +115,9 @@ function onScreen(screen: (typeof SCREENS)[number]): { me: ReturnType<typeof you
   [canvas.width, canvas.height] = [screen.w, screen.h];
   const painter = Painter.open(canvas, scope());
   if (painter === null) throw new Error("no painter on the stand-in card");
-  const floor = floorFor(NEVER, painter);
+  const floor = floorFor(ground, painter);
   drivenRoad.step = DRIVING_STEP;
-  const me = you();
+  const me = you(start);
   S.visiting = null;
   setZoom(0);
   setCamera(
@@ -112,20 +127,21 @@ function onScreen(screen: (typeof SCREENS)[number]): { me: ReturnType<typeof you
   );
   resize();
   holdView(true);
-  const frame = (): void => {
-    clock.ms += 1000 / 60;
-    ease(1 / 60);
-    me.at = { x: me.at.x + me.pace / 60, y: me.at.y };
-    track(1 / 60);
-    // The floor paints ahead as the scene has it, and never gets anywhere.
+  // A frame: the view eased, you moved, the view after you (`after` sees it then), and the floor painting ahead as the scene has it.
+  const frame = (after?: () => void): void => {
+    clock.ms += 1000 / fps;
+    ease(1 / fps);
+    me.at = { x: me.at.x + me.pace / fps, y: me.at.y };
+    track(1 / fps);
+    after?.();
     floor.paintAhead(
       { cleared: () => false, clearing: [], whose: "" },
       { x: S.cam.x, y: S.cam.y, w: S.view.w, h: S.view.h },
       clock.ms,
-      1000 / 60,
+      1000 / fps,
     );
   };
-  return { me, frame };
+  return { me, frame, floor };
 }
 
 /**
@@ -152,8 +168,6 @@ function backInOn(
     frame();
     const now = backInAsked();
     if (now === null || !backIn.coming) continue;
-    // What the floor paints ahead while it waits is what it waits on.
-    expect(box(backIn.view)).toEqual(box(now));
     [asked, waited] = [now, waited + 1];
   }
   const shown = { x: S.cam.x, y: S.cam.y, w: S.view.w, h: S.view.h };
@@ -207,5 +221,35 @@ describe("the view coming back in from the driving rung", () => {
     me.ground = null;
     me.pace = 0;
     for (let k = 0; k < 200; k++) frame();
+  });
+
+  test("moving on a lane as it comes in, at 60 and at 30 frames a second, the view shown is the view painted ahead: no row or column of it unpainted", () => {
+    const missed: string[] = [];
+    for (const fps of [60, 30])
+      for (let off = 0; off < 128; off += 8) {
+        const { me, frame, floor } = onScreen(SCREENS[0] ?? { w: 3840, h: 2160, dpr: 1 }, AT_ONCE, fps, {
+          x: AT.x + off,
+          y: AT.y + off / 2,
+        });
+        for (let k = 0; k < fps; k++) frame();
+        me.ground = "road";
+        me.pace = DRIVE.road;
+        for (let k = 0; k < 4 * fps; k++) frame();
+        // Onto a lane at its pace: the view comes back in as you go on.
+        me.ground = "lane";
+        me.pace = DRIVE.lane;
+        // The first near frame: what of the view shown the floor has not painted.
+        const seen = { lacks: null as number | null };
+        const shown = (): void => {
+          if (seen.lacks === null && S.view.z >= 1)
+            seen.lacks = floor.lacking({ x: S.cam.x, y: S.cam.y, w: S.view.w, h: S.view.h })?.all ?? -1;
+        };
+        for (let k = 0; k < 4 * fps && seen.lacks === null; k++) frame(shown);
+        if (seen.lacks !== 0) missed.push(`${fps} a second, +${off}: ${seen.lacks}`);
+        me.ground = null;
+        me.pace = 0;
+        for (let k = 0; k < 3 * fps; k++) frame();
+      }
+    expect(missed.join("; ")).toBe("");
   });
 });
