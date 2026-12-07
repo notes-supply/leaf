@@ -44,5 +44,5 @@ export {
   routeWay,
   townOfSite,
 } from "./routes.ts";
-export { type NamesMap, SITE_NAMES_VERSION, siteNames } from "./sitenames.ts";
+export { type NamesMap, SITE_NAMES_VERSION, siteNames, siteNamesSteps } from "./sitenames.ts";
 export { CAPITAL_NAME, TOWN_NAMES_VERSION, townNames } from "./townnames.ts";

@@ -52,11 +52,13 @@ import {
 import { leafNet } from "./country.ts";
 import { openCountryside } from "./countryside.ts";
 import { atTheGate, callers, capstones, handOver, onNews } from "./events.ts";
+import { farAhead } from "./far.ts";
 import { goOut, outHooks, outside, restingAt } from "./figure/out.ts";
 import { arrive } from "./figure/you.ts";
 import { updateFx } from "./fx.ts";
 import { offerHome } from "./home/offer.ts";
 import { initInput, inputHooks, pointInFrame, stepInput } from "./input.ts";
+import { countryFar } from "./map/country.ts";
 import { firstGround } from "./opening.ts";
 import { openPicture, picture, stage } from "./picture.ts";
 import { stepClearing } from "./plots.ts";
@@ -276,6 +278,9 @@ function cannotDraw(): null {
   return null;
 }
 
+/** The most of a frame's time the capital's names are made ahead in (`namesAhead`), in milliseconds: an eighth of the frame, and no more than this. */
+const NAMES_MS = 2;
+
 function paceDrawing(frame: (now: number, dt: number) => void, art: Art): void {
   const sc = scope();
   // Lowered only when the card is what frames waited on (`frame-report.ts`).
@@ -290,6 +295,10 @@ function paceDrawing(frame: (now: number, dt: number) => void, art: Art): void {
     stepYours(art, restingAt());
     // Round a yard on its site, near: the land in view asked for, and the neighbours held still (far, the map asks, `map/country.ts`).
     if (S.view.z >= 1) stepRound(now);
+    // The capital's sites' names made ahead, a share of the frame's own time, at whatever rung: never in the frame that first shows them.
+    countryFar.now?.namesAhead(Math.min(NAMES_MS, (dt * 1000) / 8));
+    // The trap called with a road step to go to: the first far picture made ahead, a little a frame (`far.ts`).
+    if (stage.on) farAhead(stage.on.p);
   }).wake();
 }
 
