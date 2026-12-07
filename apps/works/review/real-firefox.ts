@@ -45,7 +45,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { type Asked, framesNotAsPlayers, notAsPlayers, type PlayerFacts } from "./as-players.ts";
+import { type Asked, framesNotAsPlayers, notAsPlayers, type PlayerFacts, stateOf } from "./as-players.ts";
 import type { Recording } from "./record.ts";
 
 const [base = "", scene = "drive-home", size = "2560x1440", secondsText = "2", outDir = ""] = process.argv.slice(2);
@@ -374,9 +374,12 @@ try {
   await play();
   // Measured only as a player's page is: refused, with what is not, else (`as-players.ts`).
   const asked: Asked = { screen: { w, h, dpr: 1 }, ...ASKS[scene] };
-  const wrong = notAsPlayers(await ev<PlayerFacts>("window.works.player()"), asked);
+  const facts = await ev<PlayerFacts>("window.works.player()");
+  const wrong = notAsPlayers(facts, asked);
   if (wrong.length > 0)
     throw new Error(`The page is not as a player's: ${wrong.join("; ")}. Nothing recorded would be a player's.`);
+  // Every table says the state of the page it is of.
+  console.log(`The page: ${stateOf(facts)}.`);
   // Armed and acted on in one evaluation: the first row is the frame the press was made in, the drive's first draw among them.
   const { clock, rows } = await ev<Recording>(
     `(() => { const recording = window.works.record(${seconds * 1000}); ${ACT[scene]} return recording; })()`,

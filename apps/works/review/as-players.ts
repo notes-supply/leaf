@@ -80,3 +80,26 @@ export function framesNotAsPlayers(rows: readonly Framed[], asked: Asked): strin
     wrong.push(`${lowered} of its ${rows.length} frames were drawn at a lowered resolution`);
   return wrong;
 }
+
+/** The state of a page in words, as a table of its frames says it: what it was measured as. */
+export function stateOf(f: PlayerFacts): string {
+  const painter =
+    f.painter === null
+      ? "no painter"
+      : f.painter.webgl
+        ? `WebGL on ${f.painter.renderer || "a card"}`
+        : "the 2D painter";
+  const workers =
+    f.workers === null
+      ? "no land workers"
+      : `${f.workers.live} land workers${f.workers.answered ? ", answering" : ", not answering"}`;
+  return [
+    f.focus ? "focused" : "without the focus",
+    f.resting ? "resting" : "awake",
+    painter,
+    f.resolution.lowered ? "the picture lowered" : "the picture at the screen's resolution",
+    `${f.screen.w}x${f.screen.h}@${f.screen.dpr}`,
+    f.guard ? "built by the image's build" : "not built by the image's build",
+    workers,
+  ].join(", ");
+}

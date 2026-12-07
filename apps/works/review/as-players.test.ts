@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { type Asked, framesNotAsPlayers, notAsPlayers, type PlayerFacts } from "./as-players.ts";
+import { type Asked, framesNotAsPlayers, notAsPlayers, type PlayerFacts, stateOf } from "./as-players.ts";
 
 const SCREEN = { w: 2560, h: 1440, dpr: 1 } as const;
 const ASKED: Asked = { screen: SCREEN };
@@ -62,5 +62,11 @@ describe("a page measured", () => {
       "1 of its 4 frames were drawn at a lowered resolution",
     ]);
     expect(framesNotAsPlayers(rows, { ...ASKED, resting: true, lowered: true })).toEqual([]);
+  });
+
+  test("its state is said in words, as every table of its frames says it", () => {
+    expect(stateOf(PLAYERS)).toBe(
+      "focused, awake, WebGL on NVIDIA GeForce RTX 5090, the picture at the screen's resolution, 2560x1440@1, built by the image's build, 4 land workers, answering",
+    );
   });
 });
