@@ -35,6 +35,7 @@ import { noteArrivals } from "./arrivals.ts";
 import { TILE } from "./art/belts.ts";
 import { type Art, openArt } from "./art/index.ts";
 import { isBare } from "./bare.ts";
+import { cameToBuild } from "./came.ts";
 import {
   ease,
   inset,
@@ -51,7 +52,7 @@ import {
 import { leafNet } from "./country.ts";
 import { openCountryside } from "./countryside.ts";
 import { atTheGate, callers, capstones, handOver, onNews } from "./events.ts";
-import { goOut, outHooks, outside } from "./figure/out.ts";
+import { goOut, outHooks, outside, restingAt } from "./figure/out.ts";
 import { arrive } from "./figure/you.ts";
 import { updateFx } from "./fx.ts";
 import { offerHome } from "./home/offer.ts";
@@ -82,6 +83,7 @@ import { rememberView } from "./view-choice.ts";
 import { openWandering, wander } from "./wander.ts";
 import { drawWords } from "./words.ts";
 import { gate, keepScreen, leadAt, leaveRoom, onRefused, openYard, runYard, screen } from "./yard.ts";
+import { stepYours, yoursHooks } from "./yours.ts";
 
 /** What the page says where no Leaf answers: the yard is the guild's server's. */
 const NEEDS_LEAF = "The Works needs the guild's server.";
@@ -274,7 +276,7 @@ function cannotDraw(): null {
   return null;
 }
 
-function paceDrawing(frame: (now: number, dt: number) => void): void {
+function paceDrawing(frame: (now: number, dt: number) => void, art: Art): void {
   const sc = scope();
   // Lowered only when the card is what frames waited on (`frame-report.ts`).
   onFrameShortfall(sc, lowerResolution, () => stage.on?.p.behind ?? null);
@@ -284,10 +286,15 @@ function paceDrawing(frame: (now: number, dt: number) => void): void {
     if (stage.on && stage.on.p.scale > 1) stage.on.p.recover();
     restPicture(resting);
     frame(now, dt);
+    // The yard you build in is the one of yours you come to rest on (`yours.ts`).
+    stepYours(art, restingAt());
     // Round a yard on its site, near: the land in view asked for, and the neighbours held still (far, the map asks, `map/country.ts`).
     if (S.view.z >= 1) stepRound(now);
   }).wake();
 }
+
+// Coming to build in another yard of yours lets go of what was held of the one left (`came.ts`).
+yoursHooks.crossed = cameToBuild;
 
 function fallback(reason: string, renderer: string): void {
   report("error", `painter 2d: ${reason}${renderer ? " · " + renderer : ""}`);
@@ -531,7 +538,7 @@ async function boot(): Promise<Page | null> {
   await inSteps(firstGround(art), held);
   callers();
   refreshAll();
-  paceDrawing(frame);
+  paceDrawing(frame, art);
   /** A yard was put in place of the one the page had: the depot's sounds and the lessons begin again from it (with these taken). */
   function restaged(lessonsTaken: string[] | null): void {
     heard = Float64Array.from(S.world.depot);

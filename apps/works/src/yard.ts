@@ -1,8 +1,9 @@
 /**
  * The yard on the page. The yard is Leaf's: its clock, its till and its Coins. The page opens it
- * from the guild's server (`openYard`), holds a copy (`S.world`) that it runs with the same rules
- * ahead of Leaf, and sends everything the member does as a command (`doNow`), done to the copy at
- * once and carrying the tick the copy stood at.
+ * from the guild's server (`openYard`), holds a copy (`S.home`: the home, its outposts in it) that it
+ * runs with the same rules ahead of Leaf, and sends everything the member does as a command (`doNow`),
+ * done to the copy at once and carrying the tick the copy stood at, and the site of the outpost of
+ * theirs they stand in (`S.world`), if they stand in one.
  *
  * The copy is kept in step with Leaf's yard by a check. The page's link to Leaf is one value
  * (`sync.ts`): closed, in step, giving way to Leaf's yard, or ended.
@@ -81,6 +82,8 @@ import {
   type Wired,
   writeCommand,
   type Yard,
+  yardAt,
+  yardsOf,
 } from "@sequoia-leaf/factory";
 import { unask } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
@@ -95,7 +98,7 @@ import { commanded, keepCounts } from "./counters.ts";
 import { attachLive, detachLive, onLiveJoined, onLiveLeft, onLiveStatus, onLiveWelcome } from "./figure/others.ts";
 import { beyondReach } from "./figure/reach.ts";
 import { type Follow, followTo, tell, unfollowed, VISIT_HOLD, VISIT_SLACK } from "./following.ts";
-import { fetchLands, holdsLands, lands } from "./lands.ts";
+import { fetchLands, holdsLands, lands, ownLands } from "./lands.ts";
 import { S } from "./state.ts";
 import { askDue, leafOf, type Link, type LinkEvent, type Room, type RoomEvent, roomStep, step } from "./sync.ts";
 import { ZOOM } from "./zoom.ts";
@@ -232,7 +235,7 @@ const forHome = { held: false };
 export const onRefused = (fn: (why: string) => void): void => void refusalHearers.push(fn);
 
 /** The Coins the member has to spend in the Works, as Leaf will count them: the purse's, and the till's whole Coins (not in a visit). */
-export const coins = (): number => balance().coins + (S.visiting ? 0 : Math.floor(S.world.till / MILLI));
+export const coins = (): number => balance().coins + (S.visiting ? 0 : Math.floor(S.home.till / MILLI));
 
 /** Leaf's tick now, as the page reckons it. */
 const tickAt = (now: number): number => Math.max(shown, base.clock + Math.floor((now - base.at) / TICK_MS));
@@ -269,6 +272,8 @@ export async function openYard(
   const landed = await fetchLands(opened.state.yard);
   go({ do: "open", leaf: opened });
   shown = 0;
+  // A page opening on its yard stands in the home until you step onto another of yours (`yours.ts`).
+  S.site = null;
   follow = S.visiting ? unfollowed() : null;
   // Play that has ended has no Leaf: the yard is run and taken no more, and input is let through
   // to the screen that says why.
@@ -284,7 +289,7 @@ export async function openYard(
   // A land that did not come leaves the yard to be taken as Leaf's yard is asked for again (`read`).
   if (!landed) giveWay();
   else if (!take()) return "closed";
-  drawn.land = S.world.land;
+  drawn.land = S.home.land;
   // Into the yard's room, but for a page in the country's already (a home taken where you stand, `settle.ts`):
   // Leaf holds one presence connection a player, and the country's room watches the yard's.
   if (opts.room) listen(S.visiting?.id ?? player);
@@ -405,9 +410,15 @@ function take(): boolean {
   drain(yard);
   shown = Math.max(shown, yard.tick);
   target.tick = shown;
-  keepLast(S.world, yard);
-  keepCounts(S.world, yard);
-  S.world = yard;
+  for (const was of yardsOf(S.home)) {
+    const now = yardAt(yard, was.site);
+    if (now !== null) keepLast(was, now);
+  }
+  keepCounts(S.home, yard);
+  // The yard you stand in stays the one you build in (`S.site`), where Leaf's yard still has it.
+  S.home = yard;
+  // The records it names are held, and one it names no more (an outpost given up) given back.
+  ownLands(view.yard);
   // A press waiting for a second was for the yard it was shown on (`pressKey`).
   unask();
   reads++;
@@ -461,7 +472,7 @@ export const catchingUp = (now = performance.now()): boolean => link.is === "giv
  * of after it began to count has been missed, and Leaf's yard is taken.
  */
 function hang(hung: readonly Standing[]): void {
-  if (!hear(S.world, hung)) giveWay();
+  if (!hear(S.home, hung)) giveWay();
 }
 
 /**
@@ -471,7 +482,7 @@ function hang(hung: readonly Standing[]): void {
  */
 function namesHeard(done: Answered<Sending, News, Heard>["done"]): void {
   const l = link;
-  hearNames(S.world, done, l.is === "inStep" || l.is === "givingWay" ? l.sent.map((s) => s.command) : []);
+  hearNames(S.home, done, l.is === "inStep" || l.is === "givingWay" ? l.sent.map((s) => s.command) : []);
 }
 
 /**
@@ -536,18 +547,21 @@ export function doNow(act: Act): Did {
   const no = notNow() ?? beyondReach(act);
   if (no) return no;
   // Done at the tick the copy was last run toward: a run still cut over frames is finished first.
-  runOn(S.world, target.tick, Infinity);
-  target.told.push(...drain(S.world));
+  const home = S.home;
+  runOn(home, target.tick, Infinity);
+  target.told.push(...drain(home));
   const id = link.is === "inStep" ? link.leaf.id() : crypto.randomUUID();
-  const command: Command = { ...act, tick: S.world.tick, id };
-  const done = play(S.world, command, balance().coins);
+  // Done in the yard you stand in: an outpost of yours is named by its site (the home by none).
+  const { site } = S.world;
+  const command: Command = { ...act, tick: home.tick, id, ...(site === null ? {} : { site }) };
+  const done = play(home, command, balance().coins);
   if ("refused" in done) return done;
-  commanded(S.world);
+  commanded(home);
   // A review page's own yard (`S.alone`) sends nothing: what is done is all there is.
   if (link.is !== "inStep") return done;
   const sending = writeCommand(command);
   if (act.do === "collect") collectedAt = performance.now();
-  go({ do: "send", sent: { command: sending, tick: S.world.tick, check: check(S.world) } });
+  go({ do: "send", sent: { command: sending, tick: home.tick, check: check(home) } });
   // What it pays or takes shows in the purse until Leaf answers, whose answer brings Leaf's word.
   void link.leaf.send(
     sending,
@@ -581,7 +595,7 @@ function forward(w: Yard, tick: number, until: number): boolean | null {
 export function runYard(now: number): News[] {
   const leaf = leafOf(link);
   if (!leaf) return [];
-  const w = S.world;
+  const w = S.home;
   const tick = tickAt(now);
   // A tab put away and back is given Leaf's yard as Leaf has run it, not a long run on the page. It
   // is asked for, not collected, so that what Leaf says of the time away is still there to show.
@@ -625,7 +639,7 @@ const told = (w: Yard): News[] => [...target.told.splice(0), ...drain(w)];
 
 /** How far into the next tick the copy is at `now`, from 0 to 1: for drawing things part-way across a tile. */
 export const leadAt = (now: number): number =>
-  Math.min(1, Math.max(0, base.clock + (now - base.at) / TICK_MS - S.world.tick));
+  Math.min(1, Math.max(0, base.clock + (now - base.at) / TICK_MS - S.home.tick));
 
 /** Whether anything sent to Leaf has not been answered yet. */
 export const waitingForLeaf = (): boolean => leafOf(link)?.waiting() ?? false;
@@ -698,6 +712,7 @@ export function letGo(): void {
   forHome.held = false;
   putAway = (): void => undefined;
   drawn.land = null;
+  S.site = null;
   leaveRoom();
   follow = null;
 }

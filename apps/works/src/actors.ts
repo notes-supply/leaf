@@ -2,11 +2,15 @@
  * Whoever walks about the yard: a gnome come to the gate for a crate (Pipwick for his own orders,
  * in his blue hat; one of the town's gnomes for anybody else's), and the yard's own gnome who
  * carries a story order out. They are the yard's gnomes (`art/machines.ts`), never a member's
- * figure.
+ * figure. They walk to and from your home's gate wherever you stand: when the page's places move
+ * (another yard of yours runs, `origin.ts`), each stays where it is in the country, and so does
+ * where it is going.
  */
 
 import type { Dir as Facing } from "@sequoia-leaf/kit/skin.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
+
+import { onMove } from "./origin.ts";
 
 export interface Walker {
   name: string;
@@ -124,6 +128,19 @@ export interface Flight {
   after: (() => void) | null;
 }
 export const flights: Flight[] = [];
+
+onMove((dx, dy) => {
+  const shift = (p: Pt): Pt => ({ x: p.x + dx, y: p.y + dy });
+  for (const w of walkers) {
+    w.x += dx;
+    w.y += dy;
+    w.path = w.path.map(shift);
+  }
+  for (const f of flights) {
+    f.from = shift(f.from);
+    f.to = shift(f.to);
+  }
+});
 
 export function toss(from: Pt, to: Pt, after: (() => void) | null = null): void {
   flights.push({ from, to, life: 0, ttl: 0.2 + Math.hypot(to.x - from.x, to.y - from.y) / 220, after });

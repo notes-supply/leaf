@@ -42,6 +42,7 @@ import { S, toolHooks } from "../state.ts";
 import { stillsBeside } from "../stills/drawn.ts";
 import { walkedIn } from "../stills/watched.ts";
 import { giveWay, hearDid } from "../yard.ts";
+import { homeAt } from "../yours.ts";
 import { drivenRoad } from "../zoom.ts";
 import { Abroad } from "./abroad.ts";
 import { ALL_LAND, type LandAsk, type Search } from "./asking.ts";
@@ -50,7 +51,7 @@ import { Crowd } from "./crowd.ts";
 import { floorOf } from "./dust.ts";
 import { HOP } from "./feel.ts";
 import { drawThrough, headMark, markOver } from "./found.ts";
-import { type Beside, INSIDE, type SiteSolids, siteSolids } from "./gate.ts";
+import { type Beside, INSIDE, outsideGate, type SiteSolids, siteSolids } from "./gate.ts";
 import type { Ground } from "./reins.ts";
 import { COUNTRY_MOST } from "./route.ts";
 import { inDoorway, type TownGate, townGate } from "./square.ts";
@@ -194,6 +195,16 @@ export class Out {
   }
 
   /**
+   * Whether you stand at rest on foot, the trap nowhere and not being called, standing (no walk going
+   * or being found, no keys steering, stopped): where you come to stand in a yard, and where the
+   * page's places may move under you (`yours.ts`, `moved`) with nothing of a walk or a drive to keep.
+   */
+  get atRest(): boolean {
+    const a = this.abroad;
+    return a.phase === "foot" && a.trap === null && !a.calling && a.figure.standing;
+  }
+
+  /**
    * Whether you are on your site's land, inside the fence or out: on one of its plots. A site's box is
    * more than its land (`NONE` round its outline), and a neighbour's box may lie over it there.
    */
@@ -203,10 +214,14 @@ export class Out {
     return tx >= 0 && ty >= 0 && tx < land.w && ty < land.h && (land.plot[ty * land.w + tx] ?? NONE) !== NONE;
   }
 
-  /** Where Home takes you: just outside your own gate; with no yard here, in front of Guild Town's gate. */
+  /** Where Home takes you: just outside your home's gate, wherever you stand (`homeAt`); with no yard here, in front of Guild Town's gate. */
   homeAt(): Place {
     const g = this.yardless ? townGate(this.region) : null;
-    return g?.stand ?? this.solids.outside();
+    if (g !== null) return g.stand;
+    // The yard that runs, or, in one of your outposts, its home where it lies on the page.
+    const y = this.#yard();
+    const [at, door] = [y.home === null ? { x: 0, y: 0 } : homeAt(), outsideGate(y.home ?? y)];
+    return { x: at.x + door.x, y: at.y + door.y };
   }
 
   /** How far where Home takes you is, in tiles. */
@@ -545,6 +560,8 @@ const here: { out: Out | null } = { out: null };
 
 /** You out of your gate, or nothing: a yard alone, a visit, a review page's own yard, or before the yard has opened. */
 export const out = (): Out | null => here.out;
+/** Where you stand at rest on foot, the trap nowhere (`Out.atRest`), in the page's pixels; null while you go, or are not out. */
+export const restingAt = (): Place | null => (here.out?.atRest === true ? here.out.place : null);
 
 /** Whether you are outside your yard's fence just now: the yard's own interface steps back (`ui/abroad.ts`). */
 export const outside = (): boolean => here.out?.outside ?? false;

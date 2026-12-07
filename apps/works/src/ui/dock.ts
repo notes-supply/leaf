@@ -72,12 +72,12 @@ import {
   rotate,
   setGrade,
   setTool,
-  undo,
   upgradeCost,
   upgradeMark,
   usable,
 } from "../tools.ts";
 import { aimedSpan } from "../tunnel.ts";
+import { undoSays } from "../undo-where.ts";
 import { CATCHING_UP, catchingUp, coins } from "../yard.ts";
 import { type Belted, belted, beltsButton } from "./belt-upgrade.ts";
 import { cardLearnt, machineRef } from "./card.ts";
@@ -85,6 +85,7 @@ import { copyButton, pasteButton } from "./code.ts";
 import { heldName, keepTyping, lineHead } from "./naming.ts";
 import { $, button, fitted, iconButton, shows, when, type YardIcon, yardIcon } from "./parts.ts";
 import { binButton, keepAskingInView, type Place, placeButton, placesOf, yardButtons } from "./places.ts";
+import { undoButton } from "./undo-button.ts";
 
 /** Every kind this page draws, as a tool. */
 export const TOOLS: readonly Kind[] = DRAWN;
@@ -309,6 +310,8 @@ interface HandPrint {
   /** Flip, for a sorter in hand. */
   readonly flip: boolean;
   readonly undo: boolean;
+  /** What Undo says it will undo and where, before it is pressed, when that is in another yard of yours than the one you stand in (`undo-where.ts`). */
+  readonly undoSays: string | null;
   /** A blueprint held, and whether its bin asks to be pressed again. */
   readonly bin: { readonly slot: number; readonly asking: boolean } | null;
   /** Copy code, for a blueprint held but a plan of the whole yard; Paste code, with nothing marked. */
@@ -402,6 +405,7 @@ export function handPrint(): HandPrint {
     turn: builds(tool) || turnsInHand(g),
     flip: flipsInHand(tool),
     undo: undoes(stage),
+    undoSays: undoSays(),
     bin: typeof g?.as === "number" ? { slot: g.as, asking: asking(deleteKey(g.as)) } : null,
     copy: copyable(g),
     paste: pasteOffered(stage),
@@ -466,13 +470,7 @@ const startOf = (row: Element | null): number => row?.scrollLeft ?? 0;
 /** The buttons at the line's end, which never scroll away: Undo, Cancel, and for a finger the gold button. */
 function endButtons(p: HandPrint): HTMLElement[] {
   const out: HTMLElement[] = [];
-  if (p.undo) {
-    const back = iconButton("wood sm undo", yardIcon("undo"), "Undo", () => {
-      undo();
-    });
-    tip(back, () => WORKS_KEYS.titled("Undo", "undo"));
-    out.push(back);
-  }
+  if (p.undo) out.push(undoButton(p.undoSays));
   if (p.cancel) {
     const away = iconButton("wood sm", icon("close"), "Cancel", cancel);
     tip(away, () => WORKS_KEYS.titled("Cancel", "back"));

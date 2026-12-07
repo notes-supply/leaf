@@ -474,7 +474,7 @@ function powerBook(_art: Art, body: HTMLElement): () => void {
   const draw = (p: ReturnType<typeof powerPrint>): void => {
     const short = p.speed < 100;
     const gives = [
-      ...row("The depot", "always", p.depot, true),
+      ...row(S.world.site === null ? "The depot" : "The outpost house", "always", p.depot, true),
       ...p.gives.flatMap((g) => row(plural(KIND_INFO[g.kind]?.name ?? ""), g.about, g.n, true)),
     ];
     const draws = p.draws.flatMap((d) => row(plural(KIND_INFO[d.kind]?.name ?? ""), d.about, d.drawn));

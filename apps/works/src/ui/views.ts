@@ -43,6 +43,7 @@ import { innerPoints } from "../shapes.ts";
 import { eyeX, eyeY, S } from "../state.ts";
 import { smoggy, troubled, troubleGroups } from "../trouble.ts";
 import { NOT_WALKING, type Walk, walkAt, type WalkEvent, walkStep } from "../walk.ts";
+import { standingIn } from "../yours.ts";
 import { closeCard, itemRef, openCard, plotRef, tileRef } from "./card.ts";
 import { landView } from "./land-list.ts";
 import { mapPress } from "./mappress.ts";
@@ -76,7 +77,8 @@ export const hasViews = (): boolean => S.world.plots.length > 1 || out() !== nul
 export const wrongCount = (): number => (hasViews() ? troubled(S.world).count + smoggy(S.world).length : 0);
 
 /** The sheet's name and picture: the yard's, or in a yard of one plot the depot's. */
-export const sheetTitle = (): string => (hasViews() ? "The yard" : "The depot");
+/** The sheet's title: the yard's (by what it is called while you hold more than one, `standingIn`), or the depot's. */
+export const sheetTitle = (): string => standingIn() ?? (hasViews() ? "The yard" : "The depot");
 export const sheetIcon = (): Node => yardIcon(hasViews() ? "map" : "depot");
 
 /** What the sheet asks of the rest of the screen: to bring a point of the yard, in its pixels, to the middle of the view at once. */

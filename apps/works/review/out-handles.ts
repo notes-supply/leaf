@@ -1,4 +1,4 @@
-import { NONE } from "@sequoia-leaf/factory";
+import { isKind, kindName, NONE, OWN, type Yard } from "@sequoia-leaf/factory";
 /**
  * Handles for a script driving you out of your gate on the tour page (`window.worksOut`), on a yard
  * on its site (`src/figure/out.ts`): where you are and how you go, the people the country's room says
@@ -17,6 +17,7 @@ import { townGate } from "../src/figure/square.ts";
 import { walkTo } from "../src/figure/you.ts";
 import { layout } from "../src/layout.ts";
 import { fromCountry, toCountry } from "../src/origin.ts";
+import { placeDoor, yourPlaceAt } from "../src/places.ts";
 import { S, toPage } from "../src/state.ts";
 import { freesShown, stillsShown } from "../src/stills/drawn.ts";
 import { freeSites } from "../src/stills/free.ts";
@@ -24,6 +25,18 @@ import { bringAsIfAway, bringingCounts } from "../src/stills/neighbours.ts";
 import { running } from "../src/stills/run.ts";
 import { walkedIn } from "../src/stills/watched.ts";
 import { trapWords } from "../src/ui/abroad.ts";
+import { undoSays } from "../src/undo-where.ts";
+import { placesNow, standingIn } from "../src/yours.ts";
+
+/** How many pieces of each kind stand in a yard, by name. */
+function kindsOf(y: Yard): Record<string, number> {
+  const counted: Record<string, number> = {};
+  y.kind.forEach((k, i) => {
+    const own = (y.part[i] ?? 0) === 0 || y.part[i] === OWN;
+    if (isKind(k) && own) counted[kindName(k)] = (counted[kindName(k)] ?? 0) + 1;
+  });
+  return counted;
+}
 
 /** The view's scale, where you are and how you go; null on a yard alone. */
 function where(): Record<string, unknown> | null {
@@ -265,6 +278,40 @@ export const outHandles = {
     const g = o && townGate(o.region);
     return g && { door: g.door, stand: g.stand };
   },
+  /** The site of the yard of yours whose land a place of the page is on: null for the home, undefined for none. */
+  yourAt: (x: number, y: number): number | null | undefined => {
+    const c = toCountry(x, y);
+    const places = placesNow();
+    return yourPlaceAt(places, Math.floor(c.x / 16), Math.floor(c.y / 16))?.site;
+  },
+  /** Which of your yards you build in (its site, none for the home), what the bar calls it and what Undo says; and your yards drawn beside it, live (`yours.ts`). */
+  yours: () => ({
+    site: S.world.site,
+    standing: standingIn(),
+    undo: undoSays(),
+    beside: stillsShown()
+      .filter((d) => d.tag.startsWith("yours:"))
+      .map((d) => ({
+        site: d.yard.site,
+        at: fromCountry(d.at.x, d.at.y),
+        tick: d.yard.tick,
+        runs: d.runs,
+        kinds: kindsOf(d.yard),
+        // Its depot's place (an outpost's house), the middle of its tile, in the page's pixels.
+        depot: fromCountry(d.at.x + d.yard.land.depot[0] * 16 + 8, d.at.y + d.yard.land.depot[1] * 16 + 8),
+      })),
+    places: placesNow().map((p) => {
+      const door = placeDoor(p);
+      const { box } = p.where;
+      return {
+        site: p.site,
+        corner: fromCountry(box.x * 16, box.y * 16),
+        w: box.w * 16,
+        h: box.h * 16,
+        door: fromCountry(door.x, door.y),
+      };
+    }),
+  }),
   stills: () =>
     stillsShown().map((d) => {
       const at = fromCountry(d.at.x, d.at.y);

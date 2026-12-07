@@ -794,6 +794,17 @@ numbers and get their own balance pass and brief.
   yard, held at most twelve, the nearest first, its record taken and given back as a still's are,
   its town's list asked once a minute at most. So what shows of any site on the near view is its own
   land, never the country's plan under it.
+- **Your yards** (as built, E2 B1). Whichever of your yards you stand in is the one you build in: come
+  to rest on foot on the land of one of your outposts (or your home) and the page runs it, as the
+  yard that runs above, its site named by every command and the bar saying which (`yours.ts`). A walk
+  or a drive across it goes on as it was; the floor's chunks lie where they lie in the country, and
+  a land of yours keys the same running or laid, so nothing is painted again. Your other yards are
+  not stills: each within 96 tiles of the view is drawn live from your one state, running with it;
+  one further out runs with your state and nothing of it is drawn; their land records are held by the
+  same count as a still's. Undo stays the player's and says what and where before it is pressed
+  whenever its entry is in another of your yards ("Undo: a belt at home"). The docks are in the dock
+  once you hold an outpost; an outpost's house says on its card, in the rules' words, that it takes
+  and sells nothing. Taking an outpost, giving one up and routes are B2.
 - **Walking.** The figure walks the whole country. Water without a ford, rock faces, standing
   trees, buildings, boulders, a town's notice board, pieces and fences are solid; undergrowth, reeds
   and fallen trunks are walked through. What is solid is what the page draws standing (a town's

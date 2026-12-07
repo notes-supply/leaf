@@ -24,7 +24,6 @@ import { ask } from "@sequoia-leaf/kit/net.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { TILE } from "../art/belts.ts";
-import { landArt } from "../art/index.ts";
 import { countryside } from "../countryside.ts";
 import type { Claim } from "../figure/claims.ts";
 import { out } from "../figure/out.ts";
@@ -33,13 +32,13 @@ import { giveLands, lands, takeLand, takeLands } from "../lands.ts";
 import { layout } from "../layout.ts";
 import { fromCountry, toCountry } from "../origin.ts";
 import { S } from "../state.ts";
-import { waitingForLeaf } from "../yard.ts";
+import { leadAt, waitingForLeaf } from "../yard.ts";
+import { yoursBeside, yoursLaid, yoursWhose } from "../yours.ts";
 import { clearedOf } from "./bare.ts";
 import { awayBySite, Catching } from "./catching.ts";
 import {
   type FreeDrawn,
   freesShown,
-  type LandArt,
   letShownGo,
   showStills,
   type StillDrawn,
@@ -48,6 +47,7 @@ import {
 } from "./drawn.ts";
 import { FreeLands, type FreeNet, freeSites, fromLeaf } from "./free.ts";
 import { homesOf, STILL_REACH, Stills, type StillsNet, wantedSites } from "./held.ts";
+import { artOf } from "./land-art.ts";
 import { BRING_MS, Bringing, pageNow } from "./now.ts";
 import { byTheRules, farFrom, keepsRunning, runNeighbours, type RunSource, stopRunning } from "./run.ts";
 import { type Fetched, moveWatch, walkedIn, type WatchNet } from "./watched.ts";
@@ -55,12 +55,6 @@ import { type Fetched, moveWatch, walkedIn, type WatchNet } from "./watched.ts";
 /** The most milliseconds a frame spends making the stills' land art. */
 const ART_MS = 2;
 
-/** A land's own art on its way, kept by the land: a new still of a yard on it is drawn at once. */
-interface Making {
-  readonly steps: Generator<void, LandArt>;
-  art: LandArt | null;
-}
-const making = new WeakMap<Land, Making>();
 /** Each still as drawn, by its yard; each free site's land, by its land; and each held yard's site. */
 const drawnOf = new WeakMap<Yard, StillDrawn>();
 const siteOf = new WeakMap<Yard, number>();
@@ -131,13 +125,21 @@ function stepWatch(
 }
 
 /** What a watch of a site asks of the page: its still fetched fresh, put in the store as the site's yard, or let go. */
-export const watchNet = (stills: Stills, site: number): WatchNet => ({
-  // The watch's number checked before anything of its answer is handed on: a still for a watch no
-  // longer in hand is not brought on (as first, it would drop the newer watch's), only handed back.
-  fetch: (mine) => fetchFresh(site)().then((got) => (mine() ? bringFetched(got, stills) : got)),
-  put: (still) => stills.put(site, still, performance.now()),
-  drop: (still) => stillsNet.drop(still),
-});
+export function watchNet(stills: Stills, site: number): WatchNet {
+  /** The still of this watch's being brought on to now, if any: dropped as the watch is let go. */
+  const working: { yard: Yard | null } = { yard: null };
+  return {
+    // The watch's number checked before anything of its answer is handed on: a still for a watch no
+    // longer in hand is not brought on (as first, it would drop the newer watch's), only handed back.
+    fetch: (mine) => fetchFresh(site)().then((got) => (mine() ? bringFetched(got, stills, working) : got)),
+    put: (still) => stills.put(site, still, performance.now()),
+    drop: (still) => stillsNet.drop(still),
+    letGo: () => {
+      if (working.yard !== null) held.bringing?.forget(working.yard);
+      working.yard = null;
+    },
+  };
+}
 
 /**
  * A site's still fetched fresh (`Cache-Control: no-cache`: the yard as Leaf keeps it now, never one
@@ -210,9 +212,15 @@ export async function bringAsIfAway(site: number, hours: number): Promise<{ tick
  * The yard you walked into, fetched fresh: brought on to now before the watch takes it (first of all
  * that wait), so its copy follows from now, never from the still's past; null where it is let go first.
  */
-async function bringFetched(got: Fetched | null, stills: Stills): Promise<Fetched | null> {
+async function bringFetched(
+  got: Fetched | null,
+  stills: Stills,
+  working: { yard: Yard | null },
+): Promise<Fetched | null> {
   if (got === null) return null;
+  working.yard = got.still.yard;
   const to = await bringingOf().bring(got.still.yard, true, () => Number.NEGATIVE_INFINITY);
+  if (working.yard === got.still.yard) working.yard = null;
   if (to === null) {
     stillsNet.drop(got.still);
     return null;
@@ -267,17 +275,6 @@ export function stepRound(now: number): void {
 
 /** Whether two lists hold the same things in the same order. */
 const same = <T>(a: readonly T[], b: readonly T[]): boolean => a.length === b.length && a.every((d, k) => d === b[k]);
-
-/** A land's own art, made a step a tree while the frame has time (`until`): a step taken is never lost; null till it is whole. */
-function artOf(land: Land, until: number): LandArt | null {
-  const m = making.get(land) ?? { steps: landArt(land), art: null };
-  making.set(land, m);
-  while (m.art === null && performance.now() < until) {
-    const r = m.steps.next();
-    if (r.done) m.art = r.value;
-  }
-  return m.art;
-}
 
 /** The neighbours held still, each drawn once its land's art has come. */
 function stillsDrawn(stills: Stills, until: number): StillDrawn[] {
@@ -335,16 +332,18 @@ function stepNeighbours(view: Box, now: number): void {
   const until = performance.now() + ART_MS;
   const shown = stillsDrawn(stills, until);
   const free = freesDrawn(frees, until);
+  // Your other yards near the view, drawn beside as the state runs them: never stills (`yours.ts`).
+  const yours = yoursBeside(tiles, STILL_REACH, until, leadAt(now));
   // Those in or near the view run on (`run.ts`), every frame, the one you walked into by Leaf's word;
   // a free site's land has nothing to run.
   stepWatch(o, stills, claims, now);
   bringShown(shown, stills, view, now);
   runNeighbours(shown, view, now, sourceOf, (d) => watching(d.yard));
-  const [was, wasFree] = [stillsShown(), freesShown()];
-  const key = [...shown.map(groundTagOf), ...free.map((d) => d.tag)].join(",");
-  if (same(shown, was) && same(free, wasFree) && key === laid.key) return;
+  const [was, wasFree, all] = [stillsShown(), freesShown(), [...shown, ...yours]];
+  const key = [...shown.map(groundTagOf), ...yours.map(yoursWhose), ...free.map((d) => d.tag)].join(",");
+  if (same(all, was) && same(free, wasFree) && key === laid.key) return;
   laid.key = key;
-  showStills(shown, free);
+  showStills(all, free);
   // Laid over the ground, and kept to be laid again over a new ground (a home taken where you stand).
   c.lay([
     ...shown.map((d) => ({
@@ -353,6 +352,7 @@ function stepNeighbours(view: Box, now: number): void {
       cleared: (n: number) => layout(d.yard).owned[n] === true,
       tag: groundTagOf(d),
     })),
+    ...yours.map(yoursLaid),
     ...free.map((d) => ({ land: d.land, at: d.at, cleared: clearedOf(d.land), tag: d.tag })),
   ]);
 }

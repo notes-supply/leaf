@@ -8,12 +8,18 @@
  * the yard's land (`layout.ts`), or from the yard's Land list. Up in the trap, a press on anything you
  * could stand beside (ground, a piece of your yard seen over the fence, a sign) is where to drive:
  * cards are for a person on foot. A gnome at the gate keeps its own (`input.ts`, before this).
+ *
+ * On foot on the land of another yard of yours, walking (the page not yet crossed to it), a press there
+ * that builds, takes away or asks about something crosses first, as coming to rest does, and then acts
+ * on that yard (`onYard`, `yours.ts`): one press, never on the yard left, never nothing.
  */
 import { at, NONE, type Place, redwoodAt, type Yard } from "@sequoia-leaf/factory";
 
 import { TILE } from "./art/belts.ts";
 import { out } from "./figure/out.ts";
 import { layout } from "./layout.ts";
+import { tileAt, toYard } from "./state.ts";
+import { crossFirst } from "./yours.ts";
 
 /** How far round a sign's post a press is on the sign, in the yard's pixels: its board is about forty wide, over the post. */
 const SIGN = { half: 22, up: 24, down: 3 } as const;
@@ -52,4 +58,16 @@ export function askedAt(w: Yard, tx: number, ty: number, p: Place, how: Pressing
   if ((w.kind[i] ?? NONE) !== NONE || redwoodAt(w, i)) return { x: tx, y: ty };
   const plot = w.land.plots[w.land.plot[i] ?? NONE];
   return !sited && plot !== undefined && !w.plots.includes(plot.plot) ? { x: tx, y: ty } : null;
+}
+
+/**
+ * The tile a press (`e`, on the screen) acts on, worked out as `t` before: on the land of another yard
+ * of yours your feet are on too, on foot, the page crosses to it first (`crossFirst`), and the press is
+ * on that yard's tile under it now.
+ */
+export function onYard(e: { readonly clientX: number; readonly clientY: number }, t: Tile): readonly [number, number] {
+  const o = out();
+  const feet = o !== null && pressingNow() === "foot" ? o.place : null;
+  const now = crossFirst(feet, toYard(e.clientX, e.clientY)) ? tileAt(e.clientX, e.clientY) : t;
+  return [now.x, now.y];
 }

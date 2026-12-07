@@ -4,18 +4,20 @@
  * (`decode`); one on the guild land names none. Each is fetched from Leaf (`GET /land/<id>`) before
  * the yard naming it is read.
  *
- * The page's own yard's records are held for the page's life (`fetchLands`), as a record never
- * changes. A neighbour's yard held still (`stills/`) takes the records it names while it is held
+ * A neighbour's yard held still (`stills/`) takes the records it names while it is held
  * (`takeLands`) and gives them back when it is let go, however it is let go (`giveLands`): counted, so
  * a record two stills read, or one your own yard reads too, stays until its last holder goes. Over a
- * long drive past many yards, what is held is what the stills held now read, and no more.
+ * long drive past many yards, what is held is what the stills held now read, and no more. The page's
+ * own yard holds the records it names the same way, by the same count (`ownLands`): the home's and
+ * each outpost's, however far out of view, for as long as Leaf's yard names them; one it names no more
+ * (an outpost given up) is given back as a still's is.
  */
 import { landPath } from "@sequoia-leaf/core";
 import { type Land, landFromRecord, type Lands, landsNamed } from "@sequoia-leaf/factory";
 import { askText } from "@sequoia-leaf/kit/net.ts";
 
 const HELD = new Map<string, Land>();
-/** The records the page's own yard has named: held for good. */
+/** The records the page's own yard names now, each counted once among the holders (`TAKEN`). */
 const OWN = new Set<string>();
 /** How many stills hold each record they read. */
 const TAKEN = new Map<string, number>();
@@ -46,9 +48,25 @@ async function fetchNamed(text: string): Promise<boolean> {
   return holdsLands(text);
 }
 
-/** Fetches the records the page's own yard names, held for good; says whether it holds them all now. */
+/**
+ * The page's own yard, kept as `text`, names these records now: each it names first is taken, as a
+ * still takes its own; each it named and names no more (an outpost given up) is given back.
+ */
+export function ownLands(text: string): void {
+  const now = new Set(landsNamed(text));
+  for (const id of now) {
+    if (OWN.has(id)) continue;
+    OWN.add(id);
+    TAKEN.set(id, (TAKEN.get(id) ?? 0) + 1);
+  }
+  const gone = [...OWN].filter((id) => !now.has(id));
+  for (const id of gone) OWN.delete(id);
+  giveLands(gone);
+}
+
+/** Fetches the records the page's own yard names, held while it names them (`ownLands`); says whether it holds them all now. */
 export async function fetchLands(text: string): Promise<boolean> {
-  for (const id of landsNamed(text)) OWN.add(id);
+  ownLands(text);
   return fetchNamed(text);
 }
 
@@ -69,7 +87,7 @@ export async function takeLand(id: string): Promise<Land | null> {
   return HELD.get(id) ?? null;
 }
 
-/** Gives back records a still took: each let go once no still holds it, unless the page's own yard names it. */
+/** Gives back records a still (or the page's own yard) took: each let go once nothing holds it. */
 export function giveLands(ids: readonly string[]): void {
   for (const id of ids) {
     const n = (TAKEN.get(id) ?? 0) - 1;
@@ -78,6 +96,6 @@ export function giveLands(ids: readonly string[]): void {
       continue;
     }
     TAKEN.delete(id);
-    if (!OWN.has(id)) HELD.delete(id);
+    HELD.delete(id);
   }
 }

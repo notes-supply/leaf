@@ -4,37 +4,49 @@
  * while some count wants it (`counting`); each is begun before a tick, noted after it, read again
  * after a command, and carried over to Leaf's yard read afresh, in the same order. Each is kept by its
  * yard, as are the launches they show (`fx.ts`): a neighbour's yard ticked beside yours touches none.
+ * A state of several yards (the home and its outposts, `docs/COUNTRY.md` 10) is counted in every yard
+ * of it, each its own, as the rules tick each.
  */
-import type { Yard } from "@sequoia-leaf/factory";
+import { type Yard, yardAt, yardsOf } from "@sequoia-leaf/factory";
 
 import { keepLaunches } from "./fx.ts";
 import * as grown from "./grown.ts";
 import * as pads from "./pads.ts";
 
-/** Whether the page counts a tick at a time for a yard: while it has a grower or a pad. */
-export const counting = (y: Yard): boolean => grown.counting(y) || pads.counting(y);
+/** Whether the page counts a tick at a time for a state: while any yard of it has a grower or a pad. */
+export const counting = (y: Yard): boolean => yardsOf(y).some((o) => grown.counting(o) || pads.counting(o));
 
-/** Begins each count that has none, as the yard stands now, before the next tick. */
+/** Begins each count that has none, in every yard of the state as it stands now, before the next tick. */
 export function beginCounts(y: Yard): void {
-  grown.beginCounts(y);
-  pads.beginCounts(y);
+  for (const o of yardsOf(y)) {
+    grown.beginCounts(o);
+    pads.beginCounts(o);
+  }
 }
 
-/** Notes what the tick the yard has just run did. */
+/** Notes what the tick the state has just run did, in every yard of it. */
 export function noteTick(y: Yard): void {
-  if (grown.counting(y)) grown.noteGrowers(y);
-  if (pads.counting(y)) pads.notePads(y);
+  for (const o of yardsOf(y)) {
+    if (grown.counting(o)) grown.noteGrowers(o);
+    if (pads.counting(o)) pads.notePads(o);
+  }
 }
 
-/** A command was played on the copy: each count reads what it counts again as it now stands. */
+/** A command was played on the copy: each count, in every yard of it, reads what it counts again as it now stands. */
 export function commanded(y: Yard): void {
-  grown.commanded(y);
-  pads.commanded(y);
+  for (const o of yardsOf(y)) {
+    grown.commanded(o);
+    pads.commanded(o);
+  }
 }
 
-/** Leaf's yard read afresh (`into`) in place of the page's copy (`from`): each count keeps what stands in both. */
+/** Leaf's yard read afresh (`into`) in place of the page's copy (`from`): each count keeps what stands in both, yard by yard (by its site). */
 export function keepCounts(from: Yard, into: Yard): void {
-  grown.keepCounts(from, into);
-  pads.keepCounts(from, into);
-  keepLaunches(from, into);
+  for (const was of yardsOf(from)) {
+    const now = yardAt(into, was.site);
+    if (now === null) continue;
+    grown.keepCounts(was, now);
+    pads.keepCounts(was, now);
+    keepLaunches(was, now);
+  }
 }

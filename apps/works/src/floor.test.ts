@@ -16,8 +16,8 @@ import { TILE } from "./art/belts.ts";
 import { makeGround } from "./art/ground.ts";
 import { floorOf } from "./figure/dust.ts";
 import { CHUNK, type Hands, handsNow, handsOf } from "./floor.ts";
-import type { Box, Cleared } from "./ground-source.ts";
-import { runAt } from "./origin.ts";
+import type { Box, Cleared, GroundSource } from "./ground-source.ts";
+import { runAt, toCountry } from "./origin.ts";
 import { labelLeft } from "./ui/mapprice.ts";
 
 const away = { take: (): void => undefined };
@@ -44,6 +44,21 @@ const GROUND = (() => {
 })();
 /** A phone's view at the size that suits it, its middle on a tile. */
 const viewAt = (tx: number, ty: number): Box => ({ x: tx * TILE - 90, y: ty * TILE - 200, w: 181, h: 401 });
+
+/** Ground that goes on every way, keyed and painted by where a box lies in the country, as the country's is (`art/sited.ts`). */
+const COUNTRY: GroundSource = {
+  bounds: null,
+  key: (b) => {
+    const at = toCountry(b.x, b.y);
+    return `${at.x},${at.y}`;
+  },
+  rough: () => "#3b4a3a",
+  *painting(g, b) {
+    g.fillStyle = "#4a5a48";
+    g.fillRect(0, 0, b.w, b.h);
+    yield;
+  },
+};
 
 describe("the floor on the screen", () => {
   test("the first frame paints all of its view before it is laid, and lays exactly the view", () => {
@@ -221,13 +236,28 @@ describe("the floor on the screen", () => {
     laidRight(w, view, across.parts, hands(ALL));
   });
 
-  test("when another yard runs, the page's places move: everything painted is forgotten, and the next frame paints its view", () => {
-    const w = watched(makeGround(LAND));
+  test("when another yard runs, the page's places move and the chunks with them: a view of the same place in the country paints nothing again, and shows what it showed; a view of another place paints its own", () => {
+    const w = watched(COUNTRY);
     const view = viewAt(56, 42);
-    settle(w, hands(ALL));
-    runAt({ x: 4096, y: 0 });
+    frame(w, view, hands(ALL));
+    settle(w, hands(ALL), view);
+    // Another yard runs, its corner 4,096 pixels east and 96 south of this one's (a whole number of tiles, as a site's is).
+    const d = { x: 4096, y: 96 };
+    runAt(d);
     try {
-      expect(frame(w, view, hands(ALL)).painted).toBe(12);
+      const same = { ...view, x: view.x - d.x, y: view.y - d.y };
+      const f = frame(w, same, hands(ALL));
+      expect(f.painted).toBe(0);
+      // Each part laid shows the chunk painted for that place of the country, its key what the source says of it now.
+      for (const part of f.parts) {
+        const shown = must(
+          w.places.get(`${part.sx - (part.sx % CHUNK.w)},${part.sy - (part.sy % CHUNK.h)}`),
+          "a picture",
+        );
+        const now = { ...shown.box, x: shown.box.x - d.x, y: shown.box.y - d.y };
+        expect(shown.key).toBe(w.src.key(now, ALL));
+      }
+      expect(frame(w, view, hands(ALL)).painted).toBeGreaterThan(0);
     } finally {
       runAt({ x: 0, y: 0 });
     }

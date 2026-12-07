@@ -37,7 +37,7 @@ import { WORKS_KEYS, type WorksAction } from "./keymap.ts";
 import { zoomToRung } from "./ladder.ts";
 import { pinched, wheeled } from "./pinch.ts";
 import { isWhole } from "./plans.ts";
-import { askedAt, pressingNow } from "./press.ts";
+import { askedAt, onYard, pressingNow } from "./press.ts";
 import { S, tileAt, toYard } from "./state.ts";
 import {
   aimAt,
@@ -322,14 +322,14 @@ function lift(e: PointerEvent): void {
   const t = tileAt(e.clientX, e.clientY);
   if (d.finger) {
     if (d.moved || !lifted) return;
-    if (S.hand.is === "idle") ask(t.x, t.y, e.clientX, e.clientY);
+    if (S.hand.is === "idle") ask(...onYard(e, t), e.clientX, e.clientY);
     else fingerTap(t.x, t.y);
     return;
   }
   if (d.doing === "hand") {
     if (lifted) dragEnd(d.id);
     else dragLost();
-  } else if (d.doing === "pan" && !d.moved && lifted && e.button === 0) ask(t.x, t.y, e.clientX, e.clientY);
+  } else if (d.doing === "pan" && !d.moved && lifted && e.button === 0) ask(...onYard(e, t), e.clientX, e.clientY);
 }
 
 /** What input uses of the yard's canvas: its events, holding a press, and marking it for the cards. */
@@ -403,7 +403,7 @@ function fingerDown(d: Down, t: { x: number; y: number }, when: number): void {
   d.hold.after(LONG_PRESS, () => {
     if (d.moved || downs.get(d.id) !== d || isBare() || beyondYard()) return;
     d.moved = true;
-    openCard(t.x, t.y, true);
+    openCard(...onYard({ clientX: d.x, clientY: d.y }, t), true);
   });
 }
 
@@ -415,7 +415,7 @@ function mouseDown(e: PointerEvent, d: Down, t: { x: number; y: number }): void 
     if (S.group || S.hand.is === "tunnel") cancel();
     else {
       d.doing = "take";
-      takeAway(t.x, t.y, true);
+      takeAway(...onYard(e, t), true);
     }
     return;
   }

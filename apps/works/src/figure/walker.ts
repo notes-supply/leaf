@@ -131,6 +131,11 @@ export class Walker extends Figure {
   get going(): boolean {
     return this.#going !== null || this.#wanted.pending;
   }
+
+  /** Whether it stands: going nowhere, no keys steering it, and stopped where they let it go. */
+  get standing(): boolean {
+    return !this.going && !this.steered && !this.moving;
+  }
   get whole(): boolean {
     return this.#going?.whole ?? false;
   }
