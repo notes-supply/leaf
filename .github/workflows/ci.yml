@@ -38,6 +38,7 @@ jobs:
       rules: ${{ steps.changed.outputs.rules }}
       times: ${{ steps.changed.outputs.times }}
       land: ${{ steps.changed.outputs.land }}
+      drives: ${{ steps.changed.outputs.drives }}
       tests: ${{ steps.reach.outputs.tests }}
     steps:
       - &checkout
@@ -50,7 +51,7 @@ jobs:
       - name: Decide what to check
         id: changed
         run: |
-          if [ -n "$ACT" ] || [ "$GITHUB_EVENT_NAME" = push ]; then printf '%s=true\n' code infra contract rules times land ask | tee -a "$GITHUB_OUTPUT"; exit; fi
+          if [ -n "$ACT" ] || [ "$GITHUB_EVENT_NAME" = push ]; then printf '%s=true\n' code infra contract rules times land drives ask | tee -a "$GITHUB_OUTPUT"; exit; fi
           files=$(git diff --name-only HEAD^1 HEAD)
           has() { grep -q "$@" <<< "$files" && echo true || echo false; }
           code=$(has -vE '\.md$|^infra/|^\.github/workflows/infra\.yml$')
@@ -61,7 +62,8 @@ jobs:
           contract=$(has -E '^(contracts/leaf-api-v1\.json|\.github/workflows/ci\.yml)$')
           rules=$(has -E '^(packages/(factory|core)/.*\.ts|bun\.lock|\.github/workflows/ci\.yml)$')
           times=$(has -E '^(packages/(factory|town|core)/.*\.ts|packages/(factory|town)/package\.json|bun\.lock|\.github/workflows/ci\.yml)$')
-          land=$(has -E '^(packages/(land|country)/|packages/core/src/plane\.ts$|apps/works/src/country\.ts$|apps/works/test/(country|pace)\.pins\.ts$|packages/core/src/country\.ts$|\.github/workflows/ci\.yml$)')
+          land=$(has -E '^(packages/(land|country)/|packages/core/src/plane\.ts$|apps/works/src/country\.ts$|apps/works/test/country\.pins\.ts$|\.github/workflows/ci\.yml$)')
+          drives=$(has -E '^(packages/(land|country)/|packages/core/src/(plane|country)\.ts$|apps/works/src/(country\.ts$|figure/)|apps/works/test/(drives\.ts|pace\.pins\.ts|drives\.pins\.ts)$|\.github/workflows/ci\.yml$)')
           ask=$ask
           EOF
       # Which workspaces' tests the change reaches (`reach.ts`, which says why on its way), as the
@@ -255,7 +257,10 @@ jobs:
             key: seconds-2
             dir: packages/country
             run: PINS_PART=1/2 bun run pin ./test/seconds.pins.ts
-          - { name: the Works page's region, key: works, dir: apps/works, run: bun run pins }
+          - name: the Works page's region
+            key: works
+            dir: apps/works
+            run: bun run pin $(ls ./test/*.pins.ts | grep -vE '/(pace|drives)\.pins\.ts$')
     steps:
       - *checkout
       - *mise
@@ -284,6 +289,47 @@ jobs:
             .cache/plans
             !.cache/plans/*.making
           key: land-plans-${{ steps.mark.outputs.code }}-${{ matrix.pins.key }}-${{ hashFiles('.cache/plans/**') }}
+
+  # The pony trap's drives on the real plan, every town laid: the furthest town under a quarter of an
+  # hour at the trap's paces (apps/works/test/pace.pins.ts), and a batch of the random drives, each of
+  # which must arrive, on a clock that starves the searches so it comes out the same on any machine
+  # (apps/works/test/drives.pins.ts). Run when the land, the plan, the paces or the trap change. Its
+  # parts are its own, or the country's routes' (every town laid), or any under the same mark.
+  drives:
+    name: the pony trap's drives
+    needs: changes
+    if: ${{ needs.changes.outputs.drives == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - *checkout
+      - *mise
+      - *install
+      - name: Read the code's mark
+        id: mark
+        working-directory: packages/land
+        run: echo "code=$(bun -e 'import { codeMark } from "./src/cache.ts"; console.log(codeMark())')" | tee -a "$GITHUB_OUTPUT"
+      - name: Restore the baked parts
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/plans
+          key: land-plans-${{ steps.mark.outputs.code }}-drives-
+          restore-keys: |
+            land-plans-${{ steps.mark.outputs.code }}-drives-
+            land-plans-${{ steps.mark.outputs.code }}-routes-
+            land-plans-${{ steps.mark.outputs.code }}-
+      - name: The drives
+        timeout-minutes: 9
+        working-directory: apps/works
+        run: bun run pin ./test/pace.pins.ts ./test/drives.pins.ts
+      - name: Keep the baked parts
+        if: ${{ always() && hashFiles('.cache/plans/**') != '' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .cache/plans
+            !.cache/plans/*.making
+          key: land-plans-${{ steps.mark.outputs.code }}-drives-${{ hashFiles('.cache/plans/**') }}
 
   # Clients test against a copy of contracts/leaf-api-v1.json. A copy that drifts from ours tests
   # nothing true, as when the mod read GET /v1/me/events backwards. The mod is public, so this
@@ -357,7 +403,7 @@ jobs:
 
   # The one check that says all of it passed: every job above passed or was not needed.
   ci:
-    needs: [changes, checks, test, rules, times, land, contract, infra, image]
+    needs: [changes, checks, test, rules, times, land, drives, contract, infra, image]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

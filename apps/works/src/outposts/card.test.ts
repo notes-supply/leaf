@@ -116,11 +116,8 @@ describe("an outpost site's card", () => {
   });
 
   test("under the town's name, how long the drive is from your home, as Leaf measured it; nothing where Leaf gave none", () => {
-    // 1,204 tiles of lanes at 28 a second and 35,802 of roads at 52: 731.5 s.
-    expect(at({ lanes: 1_204, roads: 35_802 }).slice(0, 2)).toEqual([
-      "About 12 minutes' drive from your home.",
-      "Free",
-    ]);
+    // 1,204 tiles of lanes at 28 a second and 35,802 of roads at 72: 540 s.
+    expect(at({ lanes: 1_204, roads: 35_802 }).slice(0, 2)).toEqual(["About 9 minutes' drive from your home.", "Free"]);
     expect(at({ lanes: 96, roads: 2 })[0]).toBe("Under a minute's drive from your home.");
     expect(at(null)[0]).toBe("Free");
   });
