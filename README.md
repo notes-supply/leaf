@@ -1680,8 +1680,12 @@ switch is turned, not by the players' first start:
    build's plan is missing (the folder was not baked at this commit, or not
    copied), Leaf does not start: it logs `plan_not_baked` with how many of the
    558 it keeps and how many files are another build's, says what to do, and
-   exits, so the deploy fails its health check (with Coolify's rolling update,
-   the release before keeps serving); nothing in the folder is let go. Bake and copy again, or set
+   exits; nothing in the folder is let go. The new container never becomes
+   healthy (the image's `HEALTHCHECK`), so Coolify's rolling update rolls back:
+   it fails the deployment, stops the new container, and the release before
+   keeps serving (Coolify 4.7.10, read from its deploy job on 7 December). That
+   holds while the app maps no host port and sets no fixed or custom container
+   name, any of which makes Coolify stop the old container first. Bake and copy again, or set
    `COUNTRY_PLAN_BAKED=false` for Leaf to work the missing parts out itself
    (one at a time, while players are told "coming").
 5. Nothing to do for the natural lands: Leaf makes the country ahead from its
