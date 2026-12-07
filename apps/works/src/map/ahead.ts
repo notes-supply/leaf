@@ -24,6 +24,9 @@ const LEAD = 0.6;
 const STRIP = 128;
 /** Milliseconds a frame spends drawing the next sheet. */
 const DRAW_MS = 5;
+/** Milliseconds of a near frame, and rows of a strip, a sheet made ahead for a rung not shown yet takes (`prepare`): a little of a 144 Hz frame. */
+const AHEAD_MS = 2;
+const AHEAD_ROWS = 64;
 /** The fewest milliseconds between two sheets drawn again for a change, while the view stays within. */
 const AGAIN_MS = 250;
 /** Milliseconds the next sheet waits for its land before it is drawn with what there is. */
@@ -43,6 +46,8 @@ interface Made {
   readonly version: number;
   readonly sheet: Sheet;
   readonly placed: readonly Placed[];
+  /** Whether all the land it shows was made when it was drawn: a sheet that showed it is drawn again a strip at a time, never whole, when something else of the map changes. */
+  landMade: boolean;
 }
 
 /** The next sheet, being made: the rows sent so far, and when it was begun. */
@@ -87,6 +92,26 @@ export class Ahead {
     if (f !== null) drawPlaced(g, f.placed, px, f.sc.c.x - sc.c.x, f.sc.c.y - sc.c.y);
   }
 
+  /**
+   * The sheet for a view not shown yet (`sc`: a rung the view is likely to step to, where it is likely
+   * to be), made ahead a strip a frame as the next sheet is (`#make`), its land first: by the time the
+   * view comes, `frame` finds it whole and shows it, and nothing is drawn whole at once. One that the
+   * view will not use (left first, or another rung) is let go as any next sheet is.
+   */
+  prepare(g: Painter, sc: Scale, p: Painting, version: number, now: number): void {
+    if (this.#emptied) this.#forget(g);
+    const f = this.#front;
+    // One made with its land, holding the view: shown as it is when the view comes (anything newer is drawn there a strip at a time).
+    if (f !== null && f.sc.s === sc.s && holds(f.sc, sc) && (f.landMade || f.version === version)) return;
+    const b = this.#back;
+    if (b === null || b.sc.s !== sc.s || !holds(b.sc, sc)) {
+      this.#drop(g, b);
+      this.#back = this.#begin(g, this.#ahead(sc), p, version, now);
+    }
+    // The near view's frames carry this: a short strip, a little of the frame (`AHEAD_MS`).
+    this.#make(g, p, now, AHEAD_MS, AHEAD_ROWS);
+  }
+
   /** The picture whose land is wanted now: the sheet being made, else the one shown, else the view's. */
   wants(sc: Scale): Scale {
     return this.#back?.sc ?? (this.#front !== null && holds(this.#front.sc, sc) ? this.#front.sc : this.#ahead(sc));
@@ -101,7 +126,8 @@ export class Ahead {
     if (this.#emptied) this.#forget(g);
     this.#moved(sc);
     const f = this.#front;
-    if (f === null || !holds(f.sc, sc) || (filled && f.version !== version)) {
+    // Drawn whole at once only where no sheet holds the view, or the view's land has just all come and the sheet shown was drawn without it.
+    if (f === null || !holds(f.sc, sc) || (filled && f.version !== version && !f.landMade)) {
       // Left the sheet shown, or another rung: one drawn whole now.
       this.#drop(g, this.#back);
       this.#back = null;
@@ -172,6 +198,7 @@ export class Ahead {
       version,
       sheet: this.#sheet(g, sc),
       placed: placePlates(strip.g, p.plates(sc), p.px, sc.w, sc.h),
+      landMade: false,
       at: now,
       row: 0,
     };
@@ -190,13 +217,14 @@ export class Ahead {
   }
 
   /** Draws and sends a few strips of the next sheet; shows it once whole. */
-  #make(g: Painter, p: Painting, now: number): void {
+  #make(g: Painter, p: Painting, now: number, ms = DRAW_MS, rows = STRIP): void {
     const b = this.#back;
     if (b === null || (!p.made(b.sc) && now - b.at < LAND_MS)) return;
-    const until = performance.now() + DRAW_MS;
-    while (b.row < b.sc.h && performance.now() < until) this.#row(b, p);
+    const until = performance.now() + ms;
+    while (b.row < b.sc.h && performance.now() < until) this.#row(b, p, rows);
     if (b.row < b.sc.h) return;
     this.#drop(g, this.#front);
+    b.landMade = p.made(b.sc);
     this.#front = b;
     this.#back = null;
     this.#at = now;
@@ -204,8 +232,8 @@ export class Ahead {
   }
 
   /** Draws and sends the next strip of a sheet. */
-  #row(b: Making, p: Painting): void {
-    const h = Math.min(STRIP, b.sc.h - b.row);
+  #row(b: Making, p: Painting, rows = STRIP): void {
+    const h = Math.min(rows, b.sc.h - b.row);
     const strip = this.#stripFor(b.sc.w, h);
     p.draw(strip.g, { s: b.sc.s, c: { x: b.sc.c.x, y: b.sc.c.y + b.row }, w: b.sc.w, h });
     b.sheet.put(strip.c, 0, b.row);
@@ -217,6 +245,7 @@ export class Ahead {
     this.#drop(g, this.#front);
     const b = this.#begin(g, sc, p, version, now);
     while (b.row < sc.h) this.#row(b, p);
+    b.landMade = p.made(sc);
     this.#at = now;
     this.counts.whole++;
     return b;

@@ -126,20 +126,45 @@ describe("what can be pressed is drawn", () => {
   });
 });
 
+/** A maker of `n` names, a site a step, once the capital's part is here: as `siteNamesSteps` makes them. */
+function maker(part: { here: boolean }, n: number) {
+  return (into: Map<number, string>) =>
+    part.here
+      ? (function* () {
+          for (let k = 0; k < n; k++) {
+            into.set(k, `Site ${k}`);
+            yield;
+          }
+          return into;
+        })()
+      : null;
+}
+
 describe("the capital's sites' names", () => {
   test("are made once the capital's part is there, whenever it comes: not only when the map was opened", () => {
     const part = { here: false };
-    let made = 0;
-    const names = new CapitalNames(() => {
-      if (!part.here) return null;
-      made++;
-      return new Map([[7, "Fox Close"]]);
-    });
-    expect(names.now.get(7)).toBeUndefined();
+    const names = new CapitalNames(maker(part, 3));
+    expect([names.step(Infinity), names.now.size]).toEqual([false, 0]);
     part.here = true;
-    expect(names.now.get(7)).toBe("Fox Close");
-    expect(names.now.get(7)).toBe("Fox Close");
-    expect(made).toBe(1);
+    expect([names.step(Infinity), names.now.get(2), names.whole]).toEqual([true, "Site 2", true]);
+  });
+
+  test("no name is made where they are read: a frame that draws them makes none, and a frame's making stops at its budget", () => {
+    const names = new CapitalNames(maker({ here: true }, 425));
+    // Read as a frame drawing plates reads them, as often as it likes: nothing is made.
+    for (let k = 0; k < 50; k++) expect(names.now.size).toBe(0);
+    // Made ahead, a frame's share at a time: a clock that moves a millisecond a name, a budget of two.
+    const clock = { t: 0 };
+    const tick = () => clock.t++;
+    let frames = 0;
+    while (!names.step(clock.t + 2, tick)) {
+      frames++;
+      expect(names.made).toBeLessThanOrEqual(3);
+      // The frame's plates show those made so far, the nearest the square first, and make none.
+      const seen = names.now.size;
+      expect(names.now.size).toBe(seen);
+    }
+    expect([names.now.size, frames]).toEqual([425, Math.ceil(425 / 3) - 1]);
   });
 });
 

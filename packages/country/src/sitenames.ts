@@ -179,14 +179,32 @@ export function siteNames(
   square: { readonly x: number; readonly y: number },
   map: NamesMap,
 ): Map<number, string> {
+  const steps = siteNamesSteps(sites, square, map);
+  for (;;) {
+    const step = steps.next();
+    if (step.done === true) return step.value;
+  }
+}
+
+/**
+ * The same names as `siteNames`, one site a step, the nearest the square first, each written into
+ * `into` as it is made: for a page that makes them a few a frame (`map/country.ts`), and draws those
+ * made so far. Gives back `into`, whole, at the end.
+ */
+export function* siteNamesSteps(
+  sites: readonly Parcel[],
+  square: { readonly x: number; readonly y: number },
+  map: NamesMap,
+  into: Map<number, string> = new Map(),
+): Generator<void, Map<number, string>> {
   const far = (p: Parcel): number => Math.hypot(p.cut.x - square.x, p.cut.y - square.y);
   const taken = new Set(GUILD_NAMES);
-  const names = new Map<number, string>();
   for (const p of sites.toSorted((a, b) => far(a) - far(b) || a.n - b.n)) {
     const name = namesFor(characterOf(map, p), wayOf(p, square), p.n).find((n) => !taken.has(n.toLowerCase()));
     if (name === undefined) throw new Error(`No name is left for site ${p.n}.`);
     taken.add(name.toLowerCase());
-    names.set(p.n, name);
+    into.set(p.n, name);
+    yield;
   }
-  return names;
+  return into;
 }

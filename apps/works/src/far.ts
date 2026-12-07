@@ -31,6 +31,7 @@ import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import { PAINTS, TILE } from "./art/belts.ts";
 import { aimBox, markCovers, pieceBox } from "./big.ts";
 import { visibleOthers } from "./figure/others.ts";
+import { out as abroadNow } from "./figure/out.ts";
 import { you } from "./figure/you.ts";
 import { heldBox, takenUp } from "./held.ts";
 import { type Layout, layout } from "./layout.ts";
@@ -44,6 +45,7 @@ import { alarm, blockColour, makePlan, overPlan, paintPlan, type Plan } from "./
 import { builds, eyeX, eyeY, type Group, S, standsOn, tileNudge, type Tool } from "./state.ts";
 import { stillsShown } from "./stills/drawn.ts";
 import { troubled } from "./trouble.ts";
+import { countryFar as farRungs, drivenRoad, tilePx } from "./zoom.ts";
 
 /** A plan for each size a step is drawn at, made when first gone out to; and its picture on the card, with which painting of the plan it shows (-1 once the card took it back). */
 const plans = new Map<number, Plan>();
@@ -108,6 +110,26 @@ function handMarks(g: Pen, y: Yard, grp: Group, dx: number, dy: number, P: numbe
 
 /** Whether a tool is one that the reach of power matters to. */
 const wantsPower = (kind: Kind): boolean => (DRAW[kind] ?? 0) > 0 || (GIVES[kind] ?? 0) > 0 || REACHES[kind] === 1;
+
+/**
+ * From the trap called until you are up in it, with a road step to go to, near in still (`drivenRoad`), the first far
+ * picture you will see is made ahead (`CountryFar.prepare`): the step a road is driven at, centred
+ * where the view is, on the screen (the view's size at its zoom, as the far picture is laid). Its land
+ * and its sheet a little a frame, so the first frame at that rung draws nothing whole at once.
+ */
+export function farAhead(g: Painter): void {
+  const country = countryFar.now;
+  const step = drivenRoad.step;
+  const phase = abroadNow()?.abroad.phase;
+  if (country === null || step === null || S.view.z < 1 || phase === undefined || phase === "foot") return;
+  // The screen in its own pixels, as the far rungs lay their picture.
+  const view = [Math.round(S.view.w * S.view.z), Math.round(S.view.h * S.view.z)] as const;
+  const z = tilePx(step, farRungs(view[0], view[1])) / TILE;
+  const o = origin();
+  const [mx, my] = [S.cam.x + S.view.w / 2 + o.x, S.cam.y + S.view.h / 2 + o.y];
+  const c = { x: Math.round(mx * z - view[0] / 2), y: Math.round(my * z - view[1] / 2) };
+  country.prepare(g, { s: TILE * z, c, w: view[0], h: view[1] }, performance.now());
+}
 
 /**
  * The plan, laid on the picture where the camera is. `cornerX`, `cornerY` is where the picture's

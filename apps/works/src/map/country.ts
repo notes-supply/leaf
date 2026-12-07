@@ -10,7 +10,7 @@
  * On the card as one sheet a margin larger than the view, the next made ahead of where the view is
  * going (`ahead.ts`), so a trap driven at a road's pace crosses it without a hitch.
  */
-import { COUNTRY_SEED, OPEN_TOWNS, siteCodes, siteNames, townNames, townSiteMap } from "@sequoia-leaf/country";
+import { COUNTRY_SEED, OPEN_TOWNS, siteCodes, siteNamesSteps, townNames, townSiteMap } from "@sequoia-leaf/country";
 import type { Land as YardLand, Yard } from "@sequoia-leaf/factory";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
@@ -37,6 +37,8 @@ import type { Bounds } from "./zoom.ts";
 
 /** Milliseconds a frame spends making the land's pictures, and taking in parts of the plan. */
 const WORK_MS = 8;
+/** Milliseconds of a near frame the land of a far rung not shown yet is made in (`prepare`). */
+const AHEAD_WORK_MS = 2;
 const PARTS_MS = 1;
 /** Milliseconds between two askings of who holds which site, while the view is far out. */
 const CLAIMS_EVERY = 30_000;
@@ -178,10 +180,23 @@ export class CountryFar {
       return texels;
     });
     // Made once the capital's part is there: now, or whenever it comes.
-    this.#names = new CapitalNames(() =>
-      townMap !== null && layout.townPartKnown(0) !== undefined ? siteNames(layout.homes(0), capital, townMap) : null,
+    this.#names = new CapitalNames((into) =>
+      townMap !== null && layout.townPartKnown(0) !== undefined
+        ? siteNamesSteps(layout.homes(0), capital, townMap, into)
+        : null,
     );
     this.#version++;
+  }
+
+  /**
+   * The capital's sites' names made ahead, for up to `ms` milliseconds of this frame, whatever rung the
+   * view stands at (`main.ts` asks it every frame): never in the frame that first shows them. Once all
+   * are made the map is drawn again with them.
+   */
+  namesAhead(ms: number): void {
+    const names = this.#names;
+    if (names === null || names.whole) return;
+    if (names.step(performance.now() + ms)) this.#version++;
   }
 
   /** Asks who holds which site in the open towns, now and every half minute while the view is far out. */
@@ -236,6 +251,24 @@ export class CountryFar {
   /** The names on the map this frame (`ahead.ts`, `plates`), drawn over what was drawn since the map: the carts and the people (`map/markers.ts`). */
   plates(g: Pen): void {
     if (this.#lastSc !== null) this.#ahead.plates(g, this.#lastSc, this.px);
+  }
+
+  /**
+   * The picture of a far rung the view is likely to step to (`sc`), made ahead in frames before it
+   * does (`ahead.ts`, `prepare`): its land asked for and made, its sheet drawn a strip a frame. Asked
+   * by `far.ts` while you are up in the trap with a road step to go to, so the first frame at the rung
+   * draws nothing whole at once.
+   */
+  prepare(g: Painter, sc: Scale, now: number): void {
+    const drawing = this.#ready();
+    if (drawing === null) return;
+    if (sc.s >= SITES_FROM) this.#country.wantTowns(tilesOf(sc));
+    const wants = this.#ahead.wants(sc);
+    if (sc.s >= 1 / 4) this.#wantSiteMaps(tilesOf(wants), now);
+    this.#country.work(PARTS_MS);
+    // The land made a little a frame: the near view's frames carry this.
+    if (drawing.prepare(wants, AHEAD_WORK_MS, () => performance.now(), sc)) this.#version++;
+    this.#ahead.prepare(g, sc, this.#painting(drawing), this.#version, now);
   }
 
   /**
@@ -403,22 +436,49 @@ export class CountryFar {
   }
 }
 
-/** The capital's sites' names (`siteNames`), made the first time they are asked for once what they need is there (`make` gives null until then). */
+/** The capital's sites' names (`siteNames`, the same names a step at a time: `siteNamesSteps`), made ahead a few milliseconds a frame (`step`) once what they need is there (`make` gives null until then), never where they are read. */
 export class CapitalNames {
-  readonly #make: () => ReadonlyMap<number, string> | null;
-  #names: ReadonlyMap<number, string> | null = null;
+  readonly #make: (into: Map<number, string>) => Generator<void, unknown> | null;
+  #steps: Generator<void, unknown> | null = null;
+  readonly #names = new Map<number, string>();
+  #whole = false;
+  /** How many names the last `step` made: for a test. */
+  made = 0;
 
-  constructor(make: () => ReadonlyMap<number, string> | null) {
+  constructor(make: (into: Map<number, string>) => Generator<void, unknown> | null) {
     this.#make = make;
   }
 
-  /** The names as they are: none until they can be made. */
+  /**
+   * Makes names until `until` (the page's clock, `clock`), one site at a time, the nearest the square
+   * first: begun once what they need is there. Says whether every one is made. Nothing else makes them.
+   */
+  step(until: number, clock: () => number = () => performance.now()): boolean {
+    this.made = 0;
+    if (this.#whole) return true;
+    this.#steps ??= this.#make(this.#names);
+    if (this.#steps === null) return false;
+    do {
+      const step = this.#steps.next();
+      if (step.done === true) {
+        this.#whole = true;
+        return true;
+      }
+      this.made++;
+    } while (clock() < until);
+    return false;
+  }
+
+  /** The names made so far: a site not named yet has no plate this frame. Reading them makes none. */
   get now(): ReadonlyMap<number, string> {
-    this.#names ??= this.#make();
-    return this.#names ?? NO_NAMES;
+    return this.#names;
+  }
+
+  /** Whether every name is made. */
+  get whole(): boolean {
+    return this.#whole;
   }
 }
-const NO_NAMES: ReadonlyMap<number, string> = new Map();
 
 /** How a site is marked far out: yours (its box is your site's; none with no home), somebody's (held, `heldBy`), or free. */
 export function siteLook(
