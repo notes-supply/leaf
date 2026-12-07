@@ -35,14 +35,46 @@ export const HomeChoices = Schema.Struct({
 });
 
 /**
- * A town's home sites as outposts: each, whether it is free, whether it is the player's; what the next
- * outpost costs (null past the last), and why one may not be taken now (null: it may).
+ * A drive's tiles as a cart route between two sites goes: through the towns' lanes at either end, from
+ * each site's gate to its town's square (`lanes`), and along the roads between the squares (`roads`);
+ * together the length a route card says, each gone at its own pace.
+ */
+const Way = Schema.Struct({ lanes: Schema.Int, roads: Schema.Int });
+
+/**
+ * A town's home sites as outposts: each, whether it is free, whether it is the player's, and the drive
+ * to it from the player's home's gate (`drive`, `Way`; null for a player with no home, or where no way
+ * joins them); what the next outpost costs (null past the last), and why one may not be taken now
+ * (null: it may).
  */
 export const OutpostChoices = Schema.Struct({
   town: Schema.Int,
-  sites: Schema.Array(Schema.Struct({ site: Schema.Number, free: Schema.Boolean, yours: Schema.Boolean })),
+  sites: Schema.Array(
+    Schema.Struct({
+      site: Schema.Number,
+      free: Schema.Boolean,
+      yours: Schema.Boolean,
+      drive: Schema.NullOr(Way),
+    }),
+  ),
   price: Schema.NullOr(Schema.Int),
   refused: Schema.NullOr(Schema.Struct({ code: Schema.String, message: Schema.String })),
+});
+
+/**
+ * Your places (`GET /v1/game/country/places`): your home first, then each outpost in your yard's order,
+ * each with its town and the drive to it from your home's gate (`Way`, the home's none of either; null
+ * where no way joins them). None for a player with no home.
+ */
+export const YourPlaces = Schema.Struct({
+  places: Schema.Array(
+    Schema.Struct({
+      site: Schema.Number,
+      kind: Schema.Literals(["home", "outpost"]),
+      town: Schema.Int,
+      drive: Schema.NullOr(Way),
+    }),
+  ),
 });
 
 /** A tile of a yard, as a route's docks are named. */

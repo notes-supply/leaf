@@ -725,6 +725,16 @@ numbers and get their own balance pass and brief.
     their own fence, the only owned ground a cart may cross. A dock may then stand anywhere, and no
     purchase can close a cart's way without the player seeing "Lay track to your fence". Not built
     now.
+- **One length for a drive.** The length of a drive between two places a member can stand (their
+  home, an outpost, a site offered) is this one: the lanes-and-roads length Leaf measures between
+  where the two sites meet the lanes and roads (`routeLength`, below), which a cart route between them
+  takes too, said as its two parts, its lanes' tiles (each end, gate to square) and its roads' (square
+  to square, `legsOf`), as the trap goes each at its own pace. Leaf says it for each of a town's sites
+  as outposts (`drive`, from the member's home's gate) and for the member's places
+  (`GET /v1/game/country/places`); the page says Leaf's number wherever Leaf has it, and "about"
+  before one it works out itself. Every pace is in one table, core's `PACES` (tiles a second: a walk,
+  a run, the trap's road and lane, a cart), which the rules, the page and Leaf's allowance (`PACE`)
+  read; a drive's time is `driveSeconds`.
 - (Routes built, E1c: `packages/factory/src/routes.ts`. A loading dock and a cart dock, open to a
   player while they hold an outpost and never before (so to nobody while the country is shut), are
   joined by Leaf, which works the length out once from the plan, between where the two sites meet

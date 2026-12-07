@@ -49,8 +49,24 @@ export const NEAREST = 64;
 export const MODES = ["foot", "trap"] as const;
 export type Mode = (typeof MODES)[number];
 
-/** The fastest each mode goes, in units a second: on foot 128 art pixels, in a trap 832. */
-export const PACE: Readonly<Record<Mode, number>> = { foot: 128 * PIXEL_UNITS, trap: 832 * PIXEL_UNITS };
+/**
+ * How fast things go in the country, in tiles a second: the one table the rules (a figure's walk and
+ * run, `footing.ts`; a cart, `CART_PACE`), the page (the pony trap, `apps/works/src/figure/feel.ts`
+ * `DRIVE`) and Leaf (the fastest a member may move, `PACE`) all read, so they cannot disagree. A trap
+ * goes the roads between towns at `trap.road`, and lanes and towns' squares at `trap.lane`; a drive's
+ * time is its lanes' and roads' tiles each at its pace (`driveSeconds`).
+ */
+export const PACES = { walk: 4, run: 8, trap: { road: 52, lane: 28 }, cart: 16 } as const;
+
+/** The fastest each mode goes, in units a second (Leaf's allowance): on foot a run, in a trap its road pace (`PACES`). */
+export const PACE: Readonly<Record<Mode, number>> = {
+  foot: PACES.run * TILE_UNITS,
+  trap: PACES.trap.road * TILE_UNITS,
+};
+
+/** How long the trap takes over a drive, in seconds: its lanes at the lane pace and its roads at the road pace (`PACES`), setting off and drawing up aside. */
+export const driveSeconds = (way: { readonly lanes: number; readonly roads: number }): number =>
+  way.lanes / PACES.trap.lane + way.roads / PACES.trap.road;
 
 /** Somebody's motion in the country: where (whole units), how fast (whole units a second), and how they go. */
 export interface Going extends Motion {

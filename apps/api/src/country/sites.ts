@@ -18,7 +18,7 @@ import { RpcClient, RpcWorker } from "effect/rpc";
 import { AppConfig } from "../config.ts";
 import { type Recent, recent } from "../play/recent.ts";
 import { pool } from "../workers/platform.ts";
-import { type Made, orMissing, type Routed, type SiteBox, type SiteWork } from "./site-work.ts";
+import { type Drive, type Made, orMissing, type Routed, type SiteBox, type SiteWork, type Way } from "./site-work.ts";
 import { SitesStart, Siting } from "./siting.ts";
 
 /** What a question of the sites' thread came to: its answer, or the part of the plan it needs that Leaf has not kept yet. */
@@ -38,6 +38,8 @@ export interface SiteWorker {
   readonly outposts: (town: number) => Effect.Effect<Worked<{ readonly sites: readonly SiteBox[] }>, unknown>;
   readonly outpostLand: (site: number) => Effect.Effect<Worked<Made>, unknown>;
   readonly routeLength: (from: number, to: number) => Effect.Effect<Worked<Routed>, unknown>;
+  /** The drive from a home's site to each home site of a town open for outposts (`SiteWork.drives`). */
+  readonly drives: (from: number, town: number) => Effect.Effect<Worked<{ readonly sites: readonly Drive[] }>, unknown>;
   /** A town's sites far out, made from their land records (`composeSiteMap`). */
   readonly siteMap: (sites: readonly SiteRecord[]) => Effect.Effect<Uint8Array, unknown>;
 }
@@ -90,6 +92,12 @@ export interface Sites {
   /** A cart route between two home sites' gates: its length in tiles, its legs' and the towns at its ends (nulls where none is known); coming while a part it needs is not kept. */
   readonly routeLength: (from: number, to: number) => Effect.Effect<Routed | { readonly coming: number }>;
   /**
+   * The drive from a home's site (`from`) to each home site of a town open for outposts, by lane and
+   * road (`SiteWork.drives`), its lanes' and roads' tiles by site, null where none joins them: kept, for the
+   * `HOLDINGS_KEPT` town and home asked for last; coming while worked out on the sites' thread.
+   */
+  readonly drives: (from: number, town: number) => Effect.Effect<Asked<ReadonlyMap<number, Way | null>>>;
+  /**
    * A town's sites far out for its lands list as it stands (`key`): its own map once made; meanwhile
    * the last one made for the town, else when to ask again. Made on the sites' thread from the records
    * `asked.records` reads (read only by the one making), only for a whole list and at most once in
@@ -119,6 +127,7 @@ export const threadSites = (dir: string, seed: number): Effect.Effect<SiteWorker
       outposts: (town) => client.OutpostSites({ town }),
       outpostLand: (site) => client.OutpostLand({ site }),
       routeLength: (from, to) => client.RouteLength({ from, to }),
+      drives: (from, town) => client.Drives({ from, town }),
       siteMap: (sites) => Effect.map(client.SiteMap({ sites }), (got) => got.bytes),
     };
   });
@@ -132,6 +141,7 @@ export const workHere = (work: SiteWork): SiteWorker => ({
   outposts: (town) => Effect.sync(() => orMissing(() => ({ sites: work.outposts(town) }))),
   outpostLand: (site) => Effect.sync(() => orMissing(() => work.outpostLand(site))),
   routeLength: (from, to) => Effect.sync(() => orMissing(() => work.routeLength(from, to))),
+  drives: (from, town) => Effect.sync(() => orMissing(() => ({ sites: work.drives(from, town) }))),
   siteMap: (sites) => Effect.sync(() => composeSiteMap(sites)),
 });
 
@@ -201,6 +211,37 @@ function landsMade(started: Effect.Effect<SiteWorker, unknown>) {
   return { made, offerable, unmade: (site: number) => unmade.has(site) };
 }
 
+/**
+ * A question kept in `slots`: its answer if worked out; else coming, and worked out on the thread
+ * (`started`, in `scope`) meanwhile, once (asked again while it is, it is coming still: `working`).
+ * A part not kept yet, or a thread that failed (logged), leaves nothing kept, so the next ask works it
+ * out again.
+ */
+function askOn(started: Effect.Effect<SiteWorker, unknown>, scope: Scope.Scope, working: Set<string>) {
+  return <W, A>(
+    slots: Slots<A>,
+    key: string,
+    work: (w: SiteWorker) => Effect.Effect<Worked<W>, unknown>,
+    read: (w: W) => A,
+  ): Effect.Effect<Asked<A>> =>
+    Effect.suspend((): Effect.Effect<Asked<A>> => {
+      const had = slots.kept.get(key);
+      if (had !== undefined) return Effect.succeed({ is: "kept", value: had });
+      const coming: Asked<A> = { is: "coming", seconds: ASK_AGAIN };
+      const asked = `${slots.kind}:${key}`;
+      if (working.has(asked)) return Effect.succeed(coming);
+      working.add(asked);
+      const kept = Effect.flatMap(started, work).pipe(
+        Effect.matchCauseEffect({
+          onSuccess: (got) => Effect.sync(() => (isMissing(got) ? undefined : slots.kept.set(key, read(got)))),
+          onFailure: (cause) => Effect.logError("country_sites_failed", cause),
+        }),
+        Effect.ensuring(Effect.sync(() => working.delete(asked))),
+      );
+      return Effect.as(Effect.forkIn(kept, scope), coming);
+    });
+}
+
 /** The sites, worked out by `worker` (started at the first question, and kept for as long as the layer lasts). */
 export const sitesOn = (worker: Effect.Effect<SiteWorker, unknown, Scope.Scope>) =>
   Layer.effect(CountrySites)(
@@ -212,39 +253,14 @@ export const sitesOn = (worker: Effect.Effect<SiteWorker, unknown, Scope.Scope>)
           ? Effect.tap(Scope.provide(worker, scope), (made) => Effect.sync(() => void (held.worker = made)))
           : Effect.succeed(held.worker),
       );
-      /**
-       * A question kept in `slots`: its answer if worked out; else coming, and worked out on the
-       * thread meanwhile (once: asked again while it is, it is coming still). A part not kept yet, or
-       * a thread that failed (logged), leaves nothing kept, so the next ask works it out again.
-       */
       /** The questions being worked out, by kind and key: held apart from what is kept, and let go as each is answered. */
       const working = new Set<string>();
-      const ask = <W, A>(
-        slots: Slots<A>,
-        key: string,
-        work: (w: SiteWorker) => Effect.Effect<Worked<W>, unknown>,
-        read: (w: W) => A,
-      ): Effect.Effect<Asked<A>> =>
-        Effect.suspend((): Effect.Effect<Asked<A>> => {
-          const had = slots.kept.get(key);
-          if (had !== undefined) return Effect.succeed({ is: "kept", value: had });
-          const coming: Asked<A> = { is: "coming", seconds: ASK_AGAIN };
-          const asked = `${slots.kind}:${key}`;
-          if (working.has(asked)) return Effect.succeed(coming);
-          working.add(asked);
-          const kept = Effect.flatMap(started, work).pipe(
-            Effect.matchCauseEffect({
-              onSuccess: (got) => Effect.sync(() => (isMissing(got) ? undefined : slots.kept.set(key, read(got)))),
-              onFailure: (cause) => Effect.logError("country_sites_failed", cause),
-            }),
-            Effect.ensuring(Effect.sync(() => working.delete(asked))),
-          );
-          return Effect.as(Effect.forkIn(kept, scope), coming);
-        });
+      const ask = askOn(started, scope, working);
       const homes: Slots<readonly SiteBox[]> = { kind: "homes", kept: recent(HOLDINGS_KEPT) };
       const holdings: Slots<ReadonlySet<number>> = { kind: "holding", kept: recent(HOLDINGS_KEPT) };
       const seconds: Slots<readonly SiteBox[]> = { kind: "seconds", kept: recent(HOLDINGS_KEPT) };
       const outposts: Slots<readonly SiteBox[]> = { kind: "outposts", kept: recent(HOLDINGS_KEPT) };
+      const drives: Slots<ReadonlyMap<number, Way | null>> = { kind: "drives", kept: recent(HOLDINGS_KEPT) };
       const siteMap = siteMapsOn(started, scope, working);
       const lands = landsMade(started);
       const made = lands.made;
@@ -287,6 +303,13 @@ export const sitesOn = (worker: Effect.Effect<SiteWorker, unknown, Scope.Scope>)
           ),
         outpostLand: (site) => made(site, (w) => w.outpostLand(site)),
         unmade: lands.unmade,
+        drives: (from, town) =>
+          ask(
+            drives,
+            `${town}:${from}`,
+            (w) => w.drives(from, town),
+            (got) => new Map(got.sites.map((d) => [d.site, d.way])),
+          ),
         routeLength: (from, to) =>
           Effect.flatMap(started, (w) => w.routeLength(from, to)).pipe(
             Effect.map((got) => (isMissing(got) ? { coming: ASK_AGAIN } : got)),

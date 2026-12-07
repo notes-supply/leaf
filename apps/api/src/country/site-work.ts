@@ -85,6 +85,24 @@ export interface Routed {
 }
 const NO_ROUTE: Routed = { length: null, legs: null, towns: null };
 
+/**
+ * A drive's tiles as a cart route between two sites goes (`legsOf`): through the towns' lanes at
+ * either end, from each site's gate to its town's square (`lanes`), and along the roads between the
+ * squares (`roads`); together the route's length (`routeLength`), each gone at its own pace.
+ */
+export interface Way {
+  readonly lanes: number;
+  readonly roads: number;
+}
+/** A route's three legs (out, the roads, in) as a drive's lanes and roads; none where none joins them. */
+const wayOf = (legs: readonly [number, number, number] | null): Way | null =>
+  legs === null ? null : { lanes: legs[0] + legs[2], roads: legs[1] };
+/** The drive to a site from a home (`SiteWork.drives`): its lanes' and roads' tiles; null where none joins them. */
+export interface Drive {
+  readonly site: number;
+  readonly way: Way | null;
+}
+
 export class SiteWork {
   readonly #source: RegionSource;
   readonly #sound: (site: number) => boolean;
@@ -195,6 +213,17 @@ export class SiteWork {
     }
     const legged = legsOf(region.layout, from, to);
     return { length: routeLength(region.layout, from, to), legs: legged?.legs ?? null, towns: legged?.towns ?? null };
+  }
+
+  /**
+   * The drive from a site a home stands on (`from`) to each home site of a town open for outposts, as
+   * a cart route between them goes (`routeLength`, `legsOf`): in the town's order, each its lanes'
+   * tiles and its roads' (`Way`), null where no lane or road joins them; none for a town not open for
+   * outposts.
+   */
+  drives(from: number, town: number): Drive[] {
+    if (!outpostTown(town)) return [];
+    return this.#homes(town).map((p) => ({ site: p.n, way: wayOf(this.routeLength(from, p.n).legs) }));
   }
 
   /** A site by its id, the part it is in laid where it is not yet; null for none of the plan's homes or seconds. */
