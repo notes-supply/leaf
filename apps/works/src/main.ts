@@ -276,7 +276,8 @@ function cannotDraw(): null {
 
 function paceDrawing(frame: (now: number, dt: number) => void): void {
   const sc = scope();
-  onFrameShortfall(sc, lowerResolution);
+  // Lowered only when the card is what frames waited on (`frame-report.ts`).
+  onFrameShortfall(sc, lowerResolution, () => stage.on?.p.behind ?? null);
   paced(sc, (now, dt, resting) => {
     // While the page becomes a yard on its site (`settle.ts`), the last frame holds.
     if (settling.on) return;

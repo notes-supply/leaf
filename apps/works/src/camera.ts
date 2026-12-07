@@ -295,6 +295,9 @@ function fitPicture(carry = false): void {
   sizeBuffers(w, h, raster.marks, resolution.scale);
 }
 
+/** Fits the picture again: for a review that lifted the pixel cap (`works.pixelCap`). */
+export const fitAgain = (): void => refit(false);
+
 /** The paced callback changes resolution and draws the new buffer together. */
 export function lowerResolution(): void {
   raster.lower = true;

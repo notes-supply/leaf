@@ -36,7 +36,7 @@ export class CanvasPainter {
   originY = 0;
   readonly most = 4096;
   readonly atlas = { size: 0, pictures: 0, turns: 0 };
-  readonly sent = { batches: 0, boxes: 0 };
+  readonly sent = { batches: 0, boxes: 0, uploaded: 0 };
   readonly #screen: Ctx;
   readonly #sheets = new Map<Sheet, HTMLCanvasElement>();
   readonly #layers = new Map<Layer, HTMLCanvasElement>();

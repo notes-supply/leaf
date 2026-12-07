@@ -11,7 +11,7 @@
  *
  * - **The browser.** A sway of its own with wlroots' headless backend draws on the machine's graphics
  *   card (`RENDER`, a render node: `/dev/dri/renderD128` unless given), nothing on the desktop's screens,
- *   at `WxH` (2560x1440 unless given). In it a Firefox with a profile of its own (`MOZ_HEADLESS` unset,
+ *   at `WxH` (2560x1440 unless given) and `REFRESH` frames a second (its own 60 unless given). In it a Firefox with a profile of its own (`MOZ_HEADLESS` unset,
  *   in kiosk mode, a CSS pixel to a screen pixel), driven over WebDriver BiDi in a tab of its own,
  *   which has the window's focus. Both go when it ends, however it ends (a command unanswered in its
  *   time, a Firefox that dies, or an interrupt), and only they: the rig keeps the pids of the sway and
@@ -31,7 +31,12 @@
  *     here. The recording is armed and the trap called in one evaluation, once the page is judged,
  *     and Home is pressed in the frame you are up: the recording holds the trap coming, getting up, the
  *     view easing out to the step the trap is driven at, and the drive.
- *   The home site is the one nearest the capital's square (`worksOut.sitesNear`).
+ *   - `walk`: you stand there and walk east (D held, a real key from the browser's own input) for the
+ *     whole recording, close in.
+ *   The home site is the one nearest the capital's square (`worksOut.sitesNear`). `BEFORE=<expression>`
+ *   is evaluated in the page before it is judged, and what it gives printed: `works.pixelCap(1e9)` to
+ *   measure the picture at the screen's resolution where the pixel cap holds it below, and
+ *   `works.noLowering()` to hold a resolution whatever the frames (a player's page lowers).
  * - **What it gives.** The page's own frames for `seconds` (2 unless given), each its length (to the
  *   next frame: the wait its work caused) beside its work by part (`works.record`), the picture's size,
  *   the view's scale and the floor's chunks still to paint. A frame's parts are the page's frame's own
@@ -39,8 +44,11 @@
  *   without being in its parts. `PROFILE=<file>` has Firefox's own profiler write a profile there
  *   as Firefox is closed at the end (load it in profiler.firefox.com), for what a long frame was, and
  *   the rig prints when the page's clock began, to line the two up. In `<out-dir>/frames.json`, with
- *   the clock the frames were timed on (`record.ts`). A screenshot at the end, `<out-dir>/end.png`. A
- *   table of the long frames (over 20 ms) and the frame times' spread, printed.
+ *   the clock the frames were timed on (`record.ts`); each row says too whether the card was behind as
+ *   the frame began (`behind`: the frame before last not drawn). A screenshot at the end,
+ *   `<out-dir>/end.png`. A table of the long frames (over 20 ms) and the frame times' spread, printed.
+ *   A recording refused for its frames (resting, or lowered, unasked) is kept with `KEEP=1`, as
+ *   `<out-dir>/refused-frames.json`: what a page not as a player's did, never a player's table.
  */
 /* oxlint-disable no-await-in-loop -- the browser starts, and its readiness is waited on, one step at a time */
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -51,7 +59,7 @@ import { type Asked, framesNotAsPlayers, notAsPlayers, type PlayerFacts, stateOf
 import type { Recording } from "./record.ts";
 
 const [base = "", scene = "drive-home", size = "2560x1440", secondsText = "2", outDir = ""] = process.argv.slice(2);
-const SCENES = ["stand", "drive-home"] as const;
+const SCENES = ["stand", "drive-home", "walk"] as const;
 type Scene = (typeof SCENES)[number];
 const isScene = (s: string): s is Scene => SCENES.some((n) => n === s);
 if (base === "" || !isScene(scene))
@@ -246,7 +254,10 @@ async function startBrowser(): Promise<{
   );
   writeFileSync(
     join(dir, "sway.cfg"),
-    [`output HEADLESS-1 mode ${w}x${h} position 0 0 scale 1`, "default_border none"].join("\n"),
+    [
+      `output HEADLESS-1 mode ${w}x${h}${process.env.REFRESH ? `@${process.env.REFRESH}Hz` : ""} position 0 0 scale 1`,
+      "default_border none",
+    ].join("\n"),
   );
   const port = 9400 + Math.floor(Math.random() * 400);
   const sway = Bun.spawn(["sway", "--unsupported-gpu", "-c", join(dir, "sway.cfg")], {
@@ -316,6 +327,9 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
 
 const browser = await startBrowser();
 const { bidi, context } = browser;
+/** D pressed or let go: a real key from the browser's own input (a walk east). */
+const keyD = (type: "keyDown" | "keyUp") =>
+  bidi.send("input.performActions", { context, actions: [{ type: "key", id: "kb", actions: [{ type, value: "d" }] }] });
 /** A page expression's value, as JSON, waited on at most `ms` milliseconds. */
 async function ev<T>(expr: string, ms = COMMAND_MS): Promise<T> {
   const r = await bidi.send(
@@ -357,12 +371,39 @@ async function play(): Promise<void> {
 }
 
 /**
+ * `CLIP=<frames>`: a walk east, `frames` frames of the screen's (`REFRESH`) stepped with the world held
+ * (`works.hold`, `works.frame`), a screenshot of the screen after each, in `<out-dir>/clip-<scale>/`.
+ * The picture keeps the resolution it has (`BEFORE=works.pixelCap(1e9)` for the screen's own): run once
+ * each way for the same walk side by side. Never switched within a clip: a switch carries the view's
+ * place across (`state.ts`, `eyeX`), so the same moment drawn again after one is not the same picture.
+ */
+async function clips(frames: number): Promise<void> {
+  const hz = Number(process.env.REFRESH ?? 60);
+  await ev("window.works.noLowering()");
+  await ev("window.works.hold(true)");
+  const scale = await ev<number>("window.works.player().then((f) => f.resolution.scale)");
+  const dir = join(out, `clip-${scale}`);
+  mkdirSync(dir, { recursive: true });
+  await keyD("keyDown");
+  for (let k = 0; k < frames; k++) {
+    await ev(`window.works.frame(${1 / hz})`);
+    const shot = await bidi.send("browsingContext.captureScreenshot", { context });
+    const data = Reflect.get(Reflect.get(shot, "result") ?? {}, "data");
+    if (typeof data === "string")
+      writeFileSync(join(dir, `${String(k).padStart(4, "0")}.png`), Buffer.from(data, "base64"));
+  }
+  await keyD("keyUp");
+  console.log(`clip at ${scale} to an art pixel: ${frames} frames in ${dir}`);
+}
+
+/**
  * What the scene does as the recording starts, in the page, in the same evaluation: for a drive, the
  * trap called, and Home pressed in the frame you are up in it, so the recording holds the whole of it
  * (the trap coming, getting up, the view easing out to the step it is driven at, and the drive).
  */
 const ACT: Readonly<Record<Scene, string>> = {
   stand: "",
+  walk: "",
   "drive-home": `window.worksOut.call();
     const home = () => [...document.querySelectorAll("#abroad button")].find((b) => /Home|Guild Town/.test(b.textContent ?? ""));
     const press = () => (window.worksOut.where().phase === "riding" ? home()?.click() : requestAnimationFrame(press));
@@ -370,10 +411,12 @@ const ACT: Readonly<Record<Scene, string>> = {
 };
 
 /** What each scene asks of the page beyond a player's (`as-players.ts`): a resting page, or a lowered picture. */
-const ASKS: Readonly<Record<Scene, Omit<Asked, "screen">>> = { stand: {}, "drive-home": {} };
+const ASKS: Readonly<Record<Scene, Omit<Asked, "screen">>> = { stand: {}, "drive-home": {}, walk: {} };
 
 try {
   await play();
+  // What the review sets on the page first: the pixel cap lifted, or no lowering.
+  if (process.env.BEFORE) console.log(`before: ${JSON.stringify(await ev<unknown>(process.env.BEFORE))}`);
   // Measured only as a player's page is: refused, with what is not, else (`as-players.ts`).
   const asked: Asked = { screen: { w, h, dpr: 1 }, ...ASKS[scene] };
   const facts = await ev<PlayerFacts>("window.works.player()");
@@ -382,12 +425,23 @@ try {
     throw new Error(`The page is not as a player's: ${wrong.join("; ")}. Nothing recorded would be a player's.`);
   // Every table says the state of the page it is of.
   console.log(`The page: ${stateOf(facts)}.`);
+  if (process.env.CLIP) {
+    await clips(Number(process.env.CLIP));
+    process.exit(0);
+  }
   // Armed and acted on in one evaluation: the first row is the frame the press was made in, the drive's first draw among them.
-  const { clock, rows } = await ev<Recording>(
+  const recording = ev<Recording>(
     `(() => { const recording = window.works.record(${seconds * 1000}); ${ACT[scene]} return recording; })()`,
     seconds * 1000 + COMMAND_MS,
   );
+  // A walk is D held, a real key from the browser's own input, for the whole recording.
+  if (scene === "walk") await keyD("keyDown");
+  const { clock, rows } = await recording;
+  if (scene === "walk") await keyD("keyUp");
   const late = framesNotAsPlayers(rows, asked);
+  // A refused recording kept for what it shows of a page not as a player's, under a name that says so.
+  if (late.length > 0 && process.env.KEEP)
+    writeFileSync(join(out, "refused-frames.json"), JSON.stringify({ clock, rows }, null, 1));
   if (late.length > 0) throw new Error(`The recording is not of a player's page: ${late.join("; ")}.`);
   writeFileSync(join(out, "frames.json"), JSON.stringify({ clock, rows }, null, 1));
   const shot = await bidi.send("browsingContext.captureScreenshot", { context });
@@ -405,7 +459,7 @@ try {
       .map(([k, v]) => `${k} ${v.toFixed(1)}`)
       .join(", ");
     console.log(
-      `  +${(r.t - start).toFixed(0)} ms: ${r.dt.toFixed(1)} ms, z ${r.z}, picture ${r.picture.join("x")} at ${r.scale} to an art pixel, floor waiting ${r.waiting ?? "-"}: ${parts}`,
+      `  +${(r.t - start).toFixed(0)} ms: ${r.dt.toFixed(1)} ms, z ${r.z}, picture ${r.picture.join("x")} at ${r.scale} to an art pixel, card ${r.behind === null ? "-" : r.behind ? "behind" : "done"}, floor waiting ${r.waiting ?? "-"}: ${parts}`,
     );
   }
   console.log(`frames and the end's picture in ${out}`);

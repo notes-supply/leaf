@@ -239,4 +239,51 @@ describe("the painter", () => {
     const tex = must(card.textures.get(card.batches[1]?.from ?? -1), "sheet");
     expect([tex.w, tex.h]).toEqual([64, 64]);
   });
+
+  test("says whether the card was behind as a frame began: the frame before last not drawn; told only once asked, after frames that copied nothing up, and never after the card is lost", () => {
+    const p = open();
+    const frame = (copy?: HTMLCanvasElement): boolean | null => {
+      p.begin(null);
+      if (copy) p.pic(copy, 0, 0);
+      p.end();
+      return p.behind;
+    };
+    // Unasked, it sets no fences: a page that never asks (the town) pays nothing for it.
+    for (let k = 0; k < 5; k++) {
+      p.begin(null);
+      p.end();
+    }
+    expect(card.fences.size).toBe(0);
+    // Asked, it is told from the fourth frame begun: the card caught up each time, so not behind.
+    expect(p.behind).toBeNull();
+    const told: (boolean | null)[] = [];
+    for (let k = 0; k < 5; k++) {
+      card.catchUp();
+      told.push(frame());
+    }
+    expect(told).toEqual([null, null, null, false, false]);
+    // A frame long for the page's own work or a collection: the card drew everything meanwhile.
+    card.catchUp();
+    expect(frame()).toBe(false);
+    // The card not done with the frames before: behind, and it keeps no more than three fences however far behind.
+    expect(frame()).toBe(true);
+    for (let k = 0; k < 20; k++) expect(frame()).toBe(true);
+    expect(card.fences.size).toBeLessThanOrEqual(3);
+    // A picture copied up (new to the atlas, as the floor's chunks painted ahead are put on their sheets):
+    // not told until four frames have copied nothing, however far behind the card is.
+    expect(frame(pic(32, 32))).toBe(true);
+    expect([frame(), frame(), frame(), frame(), frame()]).toEqual([null, null, null, null, true]);
+    card.catchUp();
+    expect(frame()).toBe(false);
+    // Lost and back: the fences went with the card; told again from the fourth frame.
+    card.lose();
+    expect(p.behind).toBeNull();
+    card.restore();
+    for (let k = 0; k < 3; k++) {
+      card.catchUp();
+      expect(frame()).toBeNull();
+    }
+    card.catchUp();
+    expect(frame()).toBe(false);
+  });
 });

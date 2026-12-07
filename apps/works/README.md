@@ -688,7 +688,7 @@ bun apps/works/review/build-tour.ts <site>         # then /play/works-tour/tour.
   country's page lays out the trap's eight ways.
 - A scene in a real Firefox on the graphics card, as a player has it (headless browsers are not:
   headless Chromium never ran a drive short where a real Firefox did, one second in):
-  `bun review/real-firefox.ts <base> <stand|drive-home> [WxH] [seconds] [out-dir]` starts a sway of its
+  `bun review/real-firefox.ts <base> <stand|drive-home|walk> [WxH] [seconds] [out-dir]` starts a sway of its
   own on the machine's card (wlroots' headless backend; nothing on the desktop's screens) with a Firefox
   on a profile of its own in it, plays the scene on the play server at `<base>` (the country open, the
   tour page built by `review/build-tour.ts`), and gives back each of the page's own frames, its length
@@ -697,7 +697,25 @@ bun apps/works/review/build-tour.ts <site>         # then /play/works-tour/tour.
   player's is (`review/as-players.ts`), and says what is not: the window's focus, resting, WebGL on a
   hardware card, the picture not lowered for frames that ran short, the window asked, the image's build,
   and the land's workers answering. The state it prints says the picture's real resolution: at 4K close
-  in a fresh profile draws 6 of 12 pixels to an art pixel under the 5,000,000-pixel cap. The camera's and the floor's faults that only a real painter shows are proved here.
+  in a fresh profile draws 6 of 12 pixels to an art pixel under the 5,000,000-pixel cap. Each frame's
+  row says too whether the card was behind as it began and the pixels it copied up to the card (the
+  resolution rule's own readings, below). `REFRESH=144` sets the screen's rate, `RENDER` its card (a
+  render node: `/dev/dri/renderD129` is this machine's integrated one), `BEFORE=<expression>` is run in
+  the page before it is judged (`works.pixelCap(1e9)` lifts the cap, `works.noLowering()` holds the
+  resolution, `works.roadStep(0)` drives roads at the driving rung), `CLIP=<frames>` screenshots a
+  held walk frame by frame instead of recording, and `KEEP=1` keeps a recording refused for its frames
+  as `refused-frames.json`. The camera's and the floor's faults that only a real painter shows are
+  proved here.
+- The picture's resolution is lowered only when the card is what frames waited on
+  (`packages/kit/src/frame-report.ts`, `FrameTally.shortfall`). The painter sets a fence as each frame
+  begins; the card is behind as a frame begins when it has not passed last frame's, that is not drawn
+  the frame before last (`GlPainter.behind`), told only after four frames that copied nothing up to it
+  (the floor's chunks painted ahead are copied up, and that is the page's own work). Two windows of two
+  seconds running, each with fewer frames than nine tenths of the screen's, its card state told for a
+  quarter of them or more and the card behind for half of those, lower it once; a stretch's first
+  window (the page opening, or back from hidden or resting) never counts, nor resting frames. A frame
+  long for the page's own work, a collection, or the browser's leaves the card done, so none of those
+  lowers it.
 - `?meter` on any page: frames a second, the longest frame, and milliseconds a frame by part (the
   layers are the page's own work on them; the card's is in `until free`).
 

@@ -1,10 +1,13 @@
 /** A backing pixel covers z / scale whole screen pixels, including each step of movement. */
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 
-const KEY = "works.pixel-budget.v1";
+/**
+ * The budget kept once lowered (`lower`). Version 1 was kept by a rule that lowered for frames that
+ * were not the card's (the page opening, collections, the page's own work); its budgets are forgotten.
+ */
+const KEY = "works.pixel-budget.v2";
 /** The most backing pixels a picture is drawn with on a fresh profile: at 4K this, not the screen, sets the picture's resolution. */
 export const PIXEL_CAP = 5_000_000;
-const DEFAULT = PIXEL_CAP;
 // Enable another family here once its drawing has been checked on the affected device.
 const artOnly = [
   { field: "platform", match: /Mac|iPhone|iPad|iPod/i, reason: "Apple platform" },
@@ -39,23 +42,25 @@ export type Below = "resting" | "art" | "lowered" | "cap";
 
 export class Resolution {
   fine = false;
+  /** The most backing pixels: `PIXEL_CAP`, unless a review lifts it to measure what the cap buys (`works.pixelCap`). */
+  cap = PIXEL_CAP;
   scale = 1;
   zoom = 0;
   resting = false;
   #pixels = 1;
-  #budget = Number(keptText(KEY)) || DEFAULT;
+  #budget = Number(keptText(KEY)) || Infinity;
   readonly origin = { x: 0, y: 0 };
   readonly from = { x: 0, y: 0 };
 
   fit(z: number, pixels: number): void {
     this.zoom = z;
     this.#pixels = pixels;
-    this.scale = drawScale(z, pixels, Math.max(1, Math.min(DEFAULT, this.#budget)), this.resting || !this.fine);
+    this.scale = drawScale(z, pixels, Math.max(1, Math.min(this.cap, this.#budget)), this.resting || !this.fine);
   }
 
-  /** Whether the pixel budget has been lowered (for frames that ran short), now or kept from before: a picture below the screen's own resolution. */
+  /** Whether the pixel budget has been lowered (the card behind as frames ran short), now or kept from before: a picture below the screen's own resolution. */
   get lowered(): boolean {
-    return this.#budget < DEFAULT;
+    return this.#budget < PIXEL_CAP;
   }
 
   /** Why the picture is drawn below the screen's resolution (fewer than `zoom` of its pixels to an art pixel); null: it is not. */
@@ -63,7 +68,7 @@ export class Resolution {
     if (this.zoom <= 1 || this.scale >= this.zoom) return null;
     if (this.resting) return "resting";
     if (!this.fine) return "art";
-    const capped = drawScale(this.zoom, this.#pixels, DEFAULT, false);
+    const capped = drawScale(this.zoom, this.#pixels, this.cap, false);
     return this.scale < capped ? "lowered" : "cap";
   }
 

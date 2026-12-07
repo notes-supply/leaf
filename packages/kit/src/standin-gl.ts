@@ -63,6 +63,10 @@ export class FakeCard {
   programs = 0;
   /** How many canvases the stand-in document has made. */
   canvases = 0;
+  /** The fences set and not let go of, by their numbers; and how many the card has passed, in the order set. */
+  readonly fences = new Set<number>();
+  #fenced = 0;
+  #passed = 0;
   #lost = false;
   #made = 0;
   #bound: Texture | null = null;
@@ -72,6 +76,11 @@ export class FakeCard {
   readonly #canvases = new Set<EventTarget>();
   /** The canvases whose page asked for the card back when it was lost (`preventDefault`): only they are given it. */
   readonly #asked = new Set<EventTarget>();
+
+  /** The card has drawn everything sent so far: every fence set is passed. */
+  catchUp(): void {
+    this.#passed = this.#fenced;
+  }
 
   /** Forgets what was drawn and copied so far, for a test that looks at what comes next. */
   clear(): void {
@@ -147,6 +156,14 @@ export class FakeCard {
       bufferData: (_target: unknown, data: Float32Array, _usage: unknown, _from: number, floats: number) => {
         this.#sent = new Uint8Array(data.buffer, data.byteOffset, floats * 4).slice().buffer;
       },
+      fenceSync: () => {
+        if (this.#lost) return null;
+        this.fences.add(++this.#fenced);
+        return { n: this.#fenced };
+      },
+      getSyncParameter: (f: { n: number }, name: string) =>
+        name === "SYNC_STATUS" && f.n <= this.#passed ? "SIGNALED" : "UNSIGNALED",
+      deleteSync: (f: { n: number } | null) => void (f && this.fences.delete(f.n)),
       drawArraysInstanced: (_mode: unknown, _first: number, _corners: number, boxes: number) => {
         if (this.#lost) return;
         this.batches.push({
