@@ -101,6 +101,8 @@ export async function giveUpHere(say: (words: string) => void): Promise<void> {
   const answer = await page.leaf.giveUp(site);
   if (answer.is === "given") {
     feed("Your outpost is given up. Its land is free again.", "gold");
+    // The next outpost's price moved down: an offer up asks again before offering it.
+    page.offer?.anew();
     await again();
     return;
   }

@@ -425,8 +425,10 @@ plan (`openCountry`). Any other yard opens alone. Open:
   share of each, with the tiles of each counted on the land Leaf made for it), the next outpost's price,
   and where one may not be taken now Leaf's own words why, the button not offered. One press on a
   button that says the price ("Take it for 50,000 Coins") takes it
-  (`POST /v1/game/country/outposts`, asked again while Leaf makes the land); taken, Leaf's yard is read
-  again and the outpost is yours where it stands. One take at a time (`outposts/offering.ts`, its phases
+  (`POST /v1/game/country/outposts` with the price shown, which Leaf refuses once it has moved; asked
+  again while Leaf makes the land); taken, Leaf's yard is read again and the outpost is yours where it
+  stands. Any take's answer, and an outpost given up, leave a card up holding no choices, its button not
+  offered, until its town is asked again. One take at a time (`outposts/offering.ts`, its phases
   one table, `MOVES`): while one waits, any other card says so and offers nothing. A card put away during
   it says so in the feed, and the answer is said where it can be seen, under its card's button or in the
   feed. Every ask and retry belongs to the card that made it, by number, and goes with it. The map's

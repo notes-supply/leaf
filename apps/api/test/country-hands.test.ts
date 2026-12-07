@@ -73,7 +73,9 @@ const docks: { load: { x: number; y: number } | null; drop: { x: number; y: numb
 
 /** A call answered 200. */
 const ok = async (res: Promise<{ readonly status: number }>): Promise<void> => expect((await res).status).toBe(200);
-const take = (l: Leaf, site: number) => ok(l.settled("alice", "POST", "/v1/game/country/outposts", { site }));
+/** An outpost taken at the price shown for it. */
+const take = (l: Leaf, site: number, price: number) =>
+  ok(l.settled("alice", "POST", "/v1/game/country/outposts", { site, price }));
 
 /** Every change the one way in carries, in an order each can be made in: a home, an outpost, a route and a cart, a home moved, an outpost given up. */
 const STEPS: readonly Step[] = [
@@ -82,7 +84,7 @@ const STEPS: readonly Step[] = [
     touches: [null],
     make: (l) => ok(l.settled("alice", "POST", "/v1/game/country/homes", { site: A.n })),
   },
-  { change: "outpost", touches: [OUTPOST().n], make: (l) => take(l, OUTPOST().n) },
+  { change: "outpost", touches: [OUTPOST().n], make: (l) => take(l, OUTPOST().n, F.OUTPOST_FIRST) },
   {
     change: "route",
     touches: [OUTPOST().n, null],
@@ -114,7 +116,7 @@ const STEPS: readonly Step[] = [
       return ok(l.settled("alice", "POST", "/v1/game/country/homes", { site: B.n }));
     },
   },
-  { change: "outpost", touches: [OUTPOST2().n], make: (l) => take(l, OUTPOST2().n) },
+  { change: "outpost", touches: [OUTPOST2().n], make: (l) => take(l, OUTPOST2().n, F.outpostPrice(1)) },
   {
     change: "giving up",
     touches: [OUTPOST2().n],

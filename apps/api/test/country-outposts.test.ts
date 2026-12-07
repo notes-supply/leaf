@@ -46,8 +46,9 @@ const twoSites = (first: { free: boolean; yours: boolean }) =>
     { site: OUTPOST2().n, free: true, yours: false },
   ].toSorted((a, b) => a.site - b.site);
 const balance = (l: Leaf, player: PlayerId): Promise<number> => l.leaf.run(Coins.use((c) => c.balance(player)));
-const take = (l: Leaf, who: string, site = OUTPOST().n) =>
-  l.settled(who, "POST", "/v1/game/country/outposts", { site });
+/** A take, at the price the page was shown: the first outpost's unless said. */
+const take = (l: Leaf, who: string, site = OUTPOST().n, price: number = F.OUTPOST_FIRST) =>
+  l.settled(who, "POST", "/v1/game/country/outposts", { site, price });
 /** A field of something read off JSON, if it is a record. */
 const field = (v: unknown, k: string): unknown => (typeof v === "object" && v !== null ? Reflect.get(v, k) : undefined);
 /** An answer's status and its code. */
@@ -178,6 +179,31 @@ describe("taking an outpost", () => {
     expect(await code(await take(none, "alice"))).toEqual([409, "no_home"]);
   });
 
+  it("is refused at a price other than the one it costs now, in the rules' words, nothing taken or paid", async () => {
+    const l = leafWith();
+    await homed(l, "alice", alice, A.n, 7, 1_000_000);
+    expect((await take(l, "alice")).status).toBe(200);
+    // The first outpost's price, shown before it was taken (another tab, a slow answer): the second costs three times it.
+    const stale = await take(l, "alice", OUTPOST2().n, F.OUTPOST_FIRST);
+    const refused = await jsonOf(stale);
+    expect([stale.status, refused["code"], refused["message"]]).toEqual([
+      409,
+      "price_moved",
+      "The price is now 150,000 Coins",
+    ]);
+    expect(await balance(l, alice)).toBe(WELCOME_COINS + 1_000_000 - F.OUTPOST_FIRST);
+    expect((await stateOf(l, alice)).outposts?.length).toBe(1);
+    expect((await take(l, "alice", OUTPOST2().n, 3 * F.OUTPOST_FIRST)).status).toBe(200);
+  });
+
+  it("asks the price the page was shown: a take without one is not read", async () => {
+    const l = leafWith();
+    await homed(l, "alice", alice, A.n);
+    const bare = await l.settled("alice", "POST", "/v1/game/country/outposts", { site: OUTPOST().n });
+    expect(bare.status).toBe(400);
+    expect((await stateOf(l, alice)).outposts).toBeUndefined();
+  });
+
   it("lists a town's sites as outposts, with the price and why one may not be taken", async () => {
     const l = leafWith();
     await homed(l, "alice", alice, A.n);
@@ -244,7 +270,7 @@ describe("with the country shut", () => {
     const l = leafWith(false);
     const answers = await Promise.all([
       l.call("alice", "GET", "/v1/game/country/towns/1/outposts"),
-      l.call("alice", "POST", "/v1/game/country/outposts", { site: OUTPOST().n }),
+      l.call("alice", "POST", "/v1/game/country/outposts", { site: OUTPOST().n, price: F.OUTPOST_FIRST }),
       l.call("alice", "DELETE", `/v1/game/country/outposts/${OUTPOST().n}`),
     ]);
     expect(await Promise.all(answers.map(async (r) => [r.status, (await jsonOf(r))["code"]]))).toEqual([

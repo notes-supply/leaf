@@ -523,8 +523,9 @@ country's own frames, while the owner is in the country and in hearing.
 
 **Outposts** (built, `apps/api/src/country/outpost-keeping.ts`). A town's home sites as outposts,
 with what the next costs and why one may not be taken yet (`GET /v1/game/country/towns/<town>/outposts`);
-taking one (`POST /v1/game/country/outposts`), the Works' rules' take (its tier, its price, its
-house) in the yard's one transaction with the land record (made on the sites' thread under the
+taking one (`POST /v1/game/country/outposts` with the site and the price the page showed: a price
+shown is a price asked, and one that has moved since is refused, `price_moved`, "The price is now
+150,000 Coins"), the Works' rules' take (its tier, its price, its house) in the yard's one transaction with the land record (made on the sites' thread under the
 outpost rule of its town's kind), the claim (kind `outpost`, its mark saying so) and the Coins,
 weighed against the balance the transaction reads and keyed as a command's are, so a take asked
 again for the player's own outpost is answered as taken and moves nothing; and giving one up

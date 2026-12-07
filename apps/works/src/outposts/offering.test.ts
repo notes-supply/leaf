@@ -22,12 +22,12 @@ const B: Site = { site: 92, town: "Broadfield", townNumber: 1, things: ["ore", "
 const C: Site = { site: 93, town: "Kettle Ford", townNumber: 2, things: ["ore", "crystal"], tiles: null };
 const SITES: readonly Site[] = [A, B, C];
 
-/** Leaf's word on a town: every site free, at 50,000. */
-const chosen = (town: number): OutpostChoices => ({
+/** Leaf's word on a town: every site free, at 50,000 unless said. */
+const chosen = (town: number, price = 50_000): OutpostChoices => ({
   is: "chosen",
   town,
   sites: SITES.map((s) => ({ site: s.site, free: true, yours: false })),
-  price: 50_000,
+  price,
   refused: null,
 });
 const REFUSED: OutpostTaking = { is: "refused", code: "site_taken", message: "Somebody has taken that site" };
@@ -48,8 +48,8 @@ function heldLeaf(): {
       calls.push(`choices ${town}`);
       return new Promise((give) => choices.push({ town, give }));
     },
-    take: (site) => {
-      calls.push(`take ${site}`);
+    take: (site, price) => {
+      calls.push(`take ${site} at ${price}`);
       return new Promise((give) => takes.push({ site, give }));
     },
     giveUp: async () => ({ is: "failed" }),
@@ -118,7 +118,7 @@ describe("one take at a time", () => {
     pressTake();
     void o.take();
     expect(o.phase).toBe("taking, another card");
-    expect(l.calls.filter((c) => c.startsWith("take"))).toEqual(["take 91"]);
+    expect(l.calls.filter((c) => c.startsWith("take"))).toEqual(["take 91 at 50000"]);
     // Back on its own card, Leaf refuses: the words under its button.
     open(o, A);
     l.takes.shift()?.give(REFUSED);
@@ -139,6 +139,44 @@ describe("one take at a time", () => {
     expect(o.phase).toBe("card");
     expect(lastFed()).toBe("An outpost in Broadfield is yours.");
     expect(l.calls.at(-1)).toBe("choices 2");
+    // Its price was asked before the take: nothing of it is held, and its button is not offered, until Leaf answers again.
+    expect(o.shown?.choices).toBeNull();
+    pressTake();
+    expect(l.calls.filter((c) => c.startsWith("take"))).toEqual(["take 91 at 50000"]);
+    l.choices.shift()?.give(chosen(2, 150_000));
+    await settle();
+    pressTake();
+    expect(l.calls.at(-1)).toBe("take 93 at 150000");
+  });
+
+  test("a take refused leaves no choices held on its card: asked again before the button is offered", async () => {
+    const l = heldLeaf();
+    const o = new OutpostOffer(l.leaf);
+    await opened(o, l, A);
+    pressTake();
+    l.takes.shift()?.give({ is: "refused", code: "price_moved", message: "The price is now 150,000 Coins" });
+    await settle();
+    expect(o.shown?.said).toBe("The price is now 150,000 Coins.");
+    expect(o.shown?.choices).toBeNull();
+    expect(l.calls.at(-1)).toBe("choices 1");
+  });
+
+  test("an outpost given up: every held choice is nothing until asked again (the price moved down)", async () => {
+    const l = heldLeaf();
+    const o = new OutpostOffer(l.leaf);
+    await opened(o, l, C);
+    o.anew();
+    expect(o.shown?.choices).toBeNull();
+    expect(l.calls.at(-1)).toBe("choices 2");
+  });
+
+  test("no price held, no take: a press before Leaf has said the price sends nothing", async () => {
+    const l = heldLeaf();
+    const o = new OutpostOffer(l.leaf);
+    open(o, A);
+    void o.take();
+    expect(o.phase).toBe("card");
+    expect(l.calls.filter((c) => c.startsWith("take"))).toEqual([]);
   });
 
   test("a take answered with no card up is said in the feed; so is a card put away during it", async () => {
@@ -162,7 +200,7 @@ describe("one take at a time", () => {
     pressTake();
     l.takes.shift()?.give({ is: "coming", seconds: 0 });
     await Bun.sleep(5);
-    expect(l.calls.filter((c) => c.startsWith("take"))).toEqual(["take 91", "take 91"]);
+    expect(l.calls.filter((c) => c.startsWith("take"))).toEqual(["take 91 at 50000", "take 91 at 50000"]);
     l.takes.shift()?.give(taken(91));
     await settle();
     expect(lastFed()).toBe("An outpost in Broadfield is yours.");
@@ -242,11 +280,11 @@ async function anOrder(seed: number): Promise<void> {
       expect(offer.shown?.townNumber).toBe(town);
       return l.leaf.choices(town);
     },
-    take: (site) => {
+    take: (site, price) => {
       expect(inFlight.site === null || inFlight.site === site).toBe(true);
       expect(l.takes.length).toBe(0);
       inFlight.site = site;
-      return l.leaf.take(site);
+      return l.leaf.take(site, price);
     },
     giveUp: (site) => l.leaf.giveUp(site),
   };
@@ -316,6 +354,8 @@ function held(o: OutpostOffer, inFlight: { site: number | null }): void {
   if (shown?.choices?.is === "chosen") expect(shown.choices.town).toBe(shown.townNumber);
   const word = pendingWord.shift();
   if (word === undefined) return;
+  // A take answered: no card keeps a live button over a price asked before it.
+  if (o.site !== null) expect(o.shown?.choices).toBeNull();
   const town = SITES.find((s) => s.site === word.site)?.town;
   if (word.answer.is === "taken") expect(lastFed()).toBe(`An outpost in ${town} is yours.`);
   else if (o.site === word.site) expect(o.shown?.said).toBe("Somebody has taken that site.");

@@ -102,21 +102,21 @@ export function readGivingUp(a: Answer): GivingUp {
   return refusedOf(a) ?? { is: "failed" };
 }
 
-/** The routes, asked through `asking`. */
+/** The routes, asked through `asking`. A take sends the price the page showed: Leaf refuses one that has moved since. */
 export interface Outposts {
   choices(town: number): Promise<OutpostChoices>;
-  take(site: number): Promise<OutpostTaking>;
+  take(site: number, price: number): Promise<OutpostTaking>;
   giveUp(site: number): Promise<GivingUp>;
 }
 
 export const outpostsOn = (asking: Asking = ask): Outposts => ({
   choices: async (town) => readOutpostChoices(await asking(`/v1/game/country/towns/${town}/outposts`)),
-  take: async (site) =>
+  take: async (site, price) =>
     readOutpostTaking(
       await asking("/v1/game/country/outposts", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ site }),
+        body: JSON.stringify({ site, price }),
       }),
     ),
   giveUp: async (site) => readGivingUp(await asking(`/v1/game/country/outposts/${site}`, { method: "DELETE" })),

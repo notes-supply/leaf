@@ -129,6 +129,9 @@ export const Coming = HttpApiSchema.WithHeaders(
 /** What a page sends to take a home: the site. */
 export const TakeBody = Schema.Struct({ site: Schema.Number });
 
+/** An outpost to take: its site, and the price the page showed for it (a price shown is a price asked). */
+export const OutpostBody = Schema.Struct({ site: Schema.Number, price: Schema.Number });
+
 /** A home taken: the site, its town, the land record the yard now stands on (`GET /land/<id>`) and the yard's `rev`. */
 export const HomeTaken = Schema.Struct({ site: Schema.Number, town: Schema.Int, land: Schema.String, rev: Schema.Int });
 

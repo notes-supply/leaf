@@ -14,9 +14,12 @@ import { layer } from "@sequoia-leaf/kit/dialog.ts";
  * - taking, no card: a take waits and no card is up. Putting a card away during a take says in the
  *   feed that it is being taken and that Leaf's answer will be said there.
  *
- * A take's answer is said when it comes, whatever is open by then. On its own site's card, a refusal
- * stays under the button. Otherwise the feed says it. A card that stays up asks about its town again,
- * because a take moves the price.
+ * A take carries the price its card showed, and Leaf refuses one that has moved since, saying what it
+ * is now: a price shown is a price asked. A card with no price from Leaf takes nothing (`press
+ * unpriced`). A take's answer is said when it comes, whatever is open by then. On its own site's card,
+ * a refusal stays under the button. Otherwise the feed says it. Any answer makes the choices the card
+ * up holds nothing, its button not offered, until its town is asked again, because a take moves the
+ * price; so does an outpost given up (`anew`).
  *
  * Each card has a number, and every ask and every retry belongs to the card that made it. An answer is
  * taken only by the card still up with that number. A card put away or replaced lets its retries go
@@ -35,9 +38,9 @@ import type { OutpostChoices, Outposts, OutpostTaking } from "./leaf.ts";
 export type Phase = "none" | "card" | "taking" | "taking, another card" | "taking, no card";
 /**
  * What happens to it: a site's offer opened (`open its`, the site being taken), the card put away,
- * its gold button pressed, and the take's answer.
+ * its gold button pressed (`press unpriced`, with no price from Leaf on the card), and the take's answer.
  */
-export type OfferEvent = "open" | "open its" | "close" | "press" | "taken" | "not taken";
+export type OfferEvent = "open" | "open its" | "close" | "press" | "press unpriced" | "taken" | "not taken";
 /**
  * What an event does besides moving the phase:
  * - show: the new card up, its town asked; the card before let go.
@@ -47,7 +50,7 @@ export type OfferEvent = "open" | "open its" | "close" | "press" | "taken" | "no
  * - yours here: the take's card put away; the feed says the outpost is yours; Leaf's yard read again.
  * - yours: the feed says the outpost is yours; Leaf's yard read again; a card up asks its town again.
  * - said here: Leaf's words under the take's card's button, and its town asked again.
- * - said: the feed says Leaf's words; a card up is drawn again, its button offered once more.
+ * - said: the feed says Leaf's words; a card up asks its town again.
  */
 export type OfferAct =
   "show" | "let go" | "let go, tell" | "take" | "yours here" | "yours" | "said here" | "said" | "none";
@@ -61,6 +64,7 @@ export const MOVES: Readonly<Record<Phase, Moves>> = {
     "open its": ["card", "show"],
     close: ["none", "none"],
     press: ["none", "none"],
+    "press unpriced": ["none", "none"],
     taken: ["none", "none"],
     "not taken": ["none", "none"],
   },
@@ -69,6 +73,8 @@ export const MOVES: Readonly<Record<Phase, Moves>> = {
     "open its": ["card", "show"],
     close: ["none", "let go"],
     press: ["taking", "take"],
+    // No price from Leaf on the card, nothing to take it at: its button is not offered.
+    "press unpriced": ["card", "none"],
     taken: ["card", "none"],
     "not taken": ["card", "none"],
   },
@@ -77,6 +83,7 @@ export const MOVES: Readonly<Record<Phase, Moves>> = {
     "open its": ["taking", "show"],
     close: ["taking, no card", "let go, tell"],
     press: ["taking", "none"],
+    "press unpriced": ["taking", "none"],
     taken: ["none", "yours here"],
     "not taken": ["card", "said here"],
   },
@@ -85,6 +92,7 @@ export const MOVES: Readonly<Record<Phase, Moves>> = {
     "open its": ["taking", "show"],
     close: ["taking, no card", "let go, tell"],
     press: ["taking, another card", "none"],
+    "press unpriced": ["taking, another card", "none"],
     taken: ["card", "yours"],
     "not taken": ["card", "said"],
   },
@@ -93,6 +101,7 @@ export const MOVES: Readonly<Record<Phase, Moves>> = {
     "open its": ["taking", "show"],
     close: ["taking, no card", "none"],
     press: ["taking, no card", "none"],
+    "press unpriced": ["taking, no card", "none"],
     taken: ["none", "yours"],
     "not taken": ["none", "said"],
   },
@@ -154,7 +163,10 @@ export class OutpostOffer {
       if (t.take !== null) feed(`A site in ${t.take.town} is being taken. Leaf's answer will be said here.`, "leaf");
       return null;
     },
-    take: () => (this.#card === null ? null : this.#taking(this.#card.opened.facts)),
+    take: () => {
+      const price = this.#price();
+      return this.#card === null || price === null ? null : this.#taking(this.#card.opened.facts, price);
+    },
     "yours here": (t) => this.#yours(t.take, true),
     yours: (t) => this.#yours(t.take, false),
     "said here": (t) => this.#said(t, true),
@@ -193,9 +205,29 @@ export class OutpostOffer {
     void this.#go("close");
   }
 
-  /** The card's gold button: takes its site, one press, unless a take is under way. Gives the take's end, for tests. */
+  /** The card's gold button: takes its site at the price it shows, one press, unless a take is under way. Gives the take's end, for tests. */
   take(): Promise<void> {
-    return this.#go("press") ?? Promise.resolve();
+    return this.#go(this.#price() === null ? "press unpriced" : "press") ?? Promise.resolve();
+  }
+
+  /** An outpost given up: the price moved, so the choices held are nothing until its town is asked again. */
+  anew(): void {
+    this.#forget();
+  }
+
+  /** The price the card up shows, as Leaf last said it; none while it has said none. */
+  #price(): number | null {
+    const c = this.#card?.choices;
+    return c?.is === "chosen" ? c.price : null;
+  }
+
+  /** The card up holds no choices until its town is asked again: its button not offered meanwhile. */
+  #forget(): void {
+    const card = this.#card;
+    if (card === null) return;
+    card.choices = null;
+    this.#redraw();
+    void this.#ask(card.id);
   }
 
   /** An event: the phase it moves to, and what it does (`MOVES`). */
@@ -236,22 +268,22 @@ export class OutpostOffer {
     if (choices.is === "coming") card.life.after(choices.seconds * 1000, () => void this.#ask(id));
   }
 
-  /** The one take: Leaf asked to take the site, again while it makes the land; its answer an event. */
-  async #taking(facts: SiteFacts): Promise<void> {
+  /** The one take, at the price its card showed: Leaf asked to take the site, again while it makes the land; its answer an event. */
+  async #taking(facts: SiteFacts, price: number): Promise<void> {
     this.#take = { site: facts.site, town: facts.town };
     if (this.#card !== null) this.#card.said = null;
     this.#redraw();
-    const answer = await this.#answer(facts.site);
+    const answer = await this.#answer(facts.site, price);
     const taken = answer.is === "taken";
     await (this.#go(taken ? "taken" : "not taken", null, taken ? "" : notTaken(answer)) ?? Promise.resolve());
   }
 
-  /** Leaf's answer to a take, asked again after the seconds it says while it makes the land. */
-  async #answer(site: number): Promise<OutpostTaking> {
-    const answer = await this.#leaf.take(site);
+  /** Leaf's answer to a take, asked again (at the same price) after the seconds it says while it makes the land. */
+  async #answer(site: number, price: number): Promise<OutpostTaking> {
+    const answer = await this.#leaf.take(site, price);
     if (answer.is !== "coming") return answer;
     await new Promise<void>((go) => this.#life.after(answer.seconds * 1000, go));
-    return this.#answer(site);
+    return this.#answer(site, price);
   }
 
   /** Taken: its card put away where it is up, said in the feed; a card still up asks its town again (the price moved); Leaf's yard read again. */
@@ -263,18 +295,17 @@ export class OutpostOffer {
     }
     if (take !== null) feed(`An outpost in ${take.town} is yours.`, "gold");
     this.#redraw();
-    if (this.#card !== null) void this.#ask(this.#card.id);
+    this.#forget();
     await again();
   }
 
-  /** Not taken: Leaf's words under its card's button where it is up (its town asked again), else in the feed. */
+  /** Not taken: Leaf's words under its card's button where it is up, else in the feed; the card up's town asked again. */
   #said(t: Told, here: boolean): null {
     this.#take = null;
-    if (here && this.#card !== null) {
-      this.#card.said = t.words;
-      void this.#ask(this.#card.id);
-    } else if (t.take !== null) feed(`A site in ${t.take.town} was not taken. ${t.words}`, "coral");
+    if (here && this.#card !== null) this.#card.said = t.words;
+    else if (t.take !== null) feed(`A site in ${t.take.town} was not taken. ${t.words}`, "coral");
     this.#redraw();
+    this.#forget();
     return null;
   }
 

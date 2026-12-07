@@ -31,9 +31,10 @@ async function threeYards(l: Leaf): Promise<{ home: number; one: number; two: nu
   y.till = 400_000 * F.MILLI;
   await keep(l.leaf, alice, y);
   expect((await l.settled("alice", "POST", "/v1/game/country/homes", { site: A.n })).status).toBe(200);
-  for (const site of [OUTPOST().n, OUTPOST2().n]) {
+  for (const [n, site] of [OUTPOST().n, OUTPOST2().n].entries()) {
+    const price = F.outpostPrice(n);
     // oxlint-disable-next-line no-await-in-loop -- one take after another
-    expect((await l.settled("alice", "POST", "/v1/game/country/outposts", { site })).status).toBe(200);
+    expect((await l.settled("alice", "POST", "/v1/game/country/outposts", { site, price })).status).toBe(200);
   }
   return { home: A.n, one: OUTPOST().n, two: OUTPOST2().n };
 }

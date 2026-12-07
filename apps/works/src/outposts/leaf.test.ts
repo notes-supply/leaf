@@ -98,7 +98,7 @@ describe("giving an outpost up", () => {
 });
 
 describe("what the page sends", () => {
-  test("the town's list asked by its number, a take with the site, a giving up by the site in the path", async () => {
+  test("the town's list asked by its number, a take with the site and the price shown, a giving up by the site in the path", async () => {
     const sent: { path: string; method: string; body: unknown }[] = [];
     const leaf = outpostsOn(async (path, init) => {
       sent.push({
@@ -109,11 +109,11 @@ describe("what the page sends", () => {
       return { status: 500, body: null };
     });
     await leaf.choices(4);
-    await leaf.take(91);
+    await leaf.take(91, 50_000);
     await leaf.giveUp(91);
     expect(sent).toEqual([
       { path: "/v1/game/country/towns/4/outposts", method: "GET", body: null },
-      { path: "/v1/game/country/outposts", method: "POST", body: { site: 91 } },
+      { path: "/v1/game/country/outposts", method: "POST", body: { site: 91, price: 50_000 } },
       { path: "/v1/game/country/outposts/91", method: "DELETE", body: null },
     ]);
   });
