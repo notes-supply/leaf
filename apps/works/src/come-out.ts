@@ -14,17 +14,18 @@ import { el } from "@sequoia-leaf/kit/dom.ts";
 import { countryOpen } from "@sequoia-leaf/kit/live.ts";
 import { report } from "@sequoia-leaf/kit/report.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
+import { warmWorker } from "@sequoia-leaf/kit/worker.ts";
 import { REGION } from "@sequoia-leaf/land";
 
 import { TILE } from "./art/belts.ts";
 import type { Art } from "./art/index.ts";
 import { countryKeeps, intoCountry, resize, sameHold, setCamera, toKept } from "./camera.ts";
-import { awaitCountry, COMING, type CountryIn, drawsYardFirst, waiting, type Ways } from "./coming.ts";
+import { awaitCountry, COMING, type CountryIn, drawsYardFirst, waiting, type Ways, ZOOM_IN } from "./coming.ts";
 import { leafNet } from "./country.ts";
 import { type Countryside, openCountryside, type Sited, siteYard } from "./countryside.ts";
 import { goOut, leftOut, out } from "./figure/out.ts";
 import { youAt } from "./figure/you.ts";
-import type { Box } from "./ground-source.ts";
+import type { Box, YardGround } from "./ground-source.ts";
 import { fromCountry } from "./origin.ts";
 import { picture } from "./picture.ts";
 import { S } from "./state.ts";
@@ -63,7 +64,7 @@ export function waysOut(
   me: { readonly id: string; readonly name: string },
   art: Art,
   held: Scope,
-  alone: Box | null,
+  alone: YardGround,
 ): Ways {
   return {
     open: () => openCountryside(S.world.land, leafNet(held), false, sited),
@@ -71,11 +72,14 @@ export function waysOut(
     fell: () => {
       feed(NO_COUNTRY, "coral");
       report("error", "Works country could not be opened round a yard on its site");
-      setCamera(picture.canvas, alone ?? NO_BOX, false);
+      // The yard alone exactly, as with the country shut: its own ground (its forest round it) under the floor, its camera.
+      art.ground = alone;
+      setCamera(picture.canvas, alone.bounds ?? NO_BOX, false);
       resize();
     },
     after: (ms, fn) => void held.after(ms, fn),
     keeps: countryKeeps,
+    held: () => feed(ZOOM_IN),
   };
 }
 
@@ -90,10 +94,15 @@ export async function openPlace(
   me: { readonly id: string; readonly name: string },
   held: Scope,
 ): Promise<{ alone: Box | null; sited: Sited | null; country: Countryside | null }> {
-  const alone = art.ground.bounds;
+  // The yard alone's ground, as the art was made: the page's if its country cannot be had.
+  const aloneGround = art.ground;
+  const alone = aloneGround.bounds;
   const atHome = drawsYardFirst({ visiting: S.visiting !== null, ...wander, leftOut: leftOut() });
-  const sited = atHome ? await siteYard(S.world.land) : null;
-  if (sited) awaitCountry(sited, waysOut(sited, me, art, held, alone));
+  const sited = atHome ? await siteYard(S.world.land, leafNet(held)) : null;
+  // A yard on its site has everything its first frame needs from the line: the land workers' script asked for now,
+  // beside it (a page opened in the country waits on the waters for its first frame: nothing is asked ahead of them).
+  if (sited) warmWorker("land");
+  if (sited) awaitCountry(sited, waysOut(sited, me, art, held, aloneGround));
   const plaque =
     atHome || !countryOpen() ? null : document.body.appendChild(el("p", "k-plaque", { id: "coming", text: COMING }));
   const country = atHome ? null : await openCountryside(S.world.land, leafNet(held), wander.yardless);
@@ -104,6 +113,8 @@ export async function openPlace(
 /** The land outside is in: the country the page's, the page into its room, the camera onto its ladder, and you out where you stood. */
 function comeOut(c: CountryIn, me: { readonly id: string; readonly name: string }, art: Art): void {
   const was = youAt(false);
+  // The yard on its site's own ground, the country in it (again, where it fell back to the yard alone's meanwhile).
+  art.ground = c.ground;
   c.arrive();
   if (!S.visiting && !S.alone) leaveRoom();
   intoCountry(picture.canvas);

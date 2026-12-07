@@ -114,7 +114,8 @@ export class CountryMissing extends Schema.Error<CountryMissing>("CountryMissing
  * theirs already), it is not in a town open for homes, it does not hold the player's yard (the
  * message names the plot), they have a home already, it is a larger site offered only to a yard few
  * home sites hold; or, to move, their yard holds land of its site's own (naming a plot), or they
- * moved less than a day ago (saying from when they may).
+ * moved less than a day ago (saying from when they may); or the site's land could not be made (Leaf
+ * says so in its log, and offers the site no more).
  */
 export class HomeRefused extends Schema.Error<HomeRefused>("HomeRefused")(
   answer(
@@ -126,11 +127,12 @@ export class HomeRefused extends Schema.Error<HomeRefused>("HomeRefused")(
     "bought_land",
     "moved_lately",
     "no_road",
+    "land_not_made",
   ),
   { httpApiStatus: 409 },
 ) {}
 
-/** An outpost not taken or not given up (`docs/COUNTRY.md` 10), changing nothing. */
+/** An outpost not taken or not given up (`docs/COUNTRY.md` 10), changing nothing; one whose land could not be made too. */
 export class OutpostRefused extends Schema.Error<OutpostRefused>("OutpostRefused")(
   answer(
     "site_taken",
@@ -142,6 +144,7 @@ export class OutpostRefused extends Schema.Error<OutpostRefused>("OutpostRefused
     "not_enough_coins",
     "not_yours",
     "not_bare",
+    "land_not_made",
   ),
   { httpApiStatus: 409 },
 ) {}

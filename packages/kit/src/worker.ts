@@ -34,6 +34,17 @@ export function startWorker(
   }
 }
 
+/**
+ * Asks for the worker `name`'s script now, quietly (low priority), so it is in the browser's cache
+ * when the worker starts: for a page that asks for it beside what it draws first, never before it.
+ */
+export function warmWorker(name: string): void {
+  if (typeof document === "undefined") return;
+  void fetch(new URL(`${name}.worker.js`, document.baseURI), { priority: "low" })
+    .then((r) => r.arrayBuffer())
+    .catch(() => null);
+}
+
 /** The worker's side: what the page sends, heard as long as the worker lives; gives how to answer it. */
 export function workerSide(heard: (message: unknown) => void): (message: unknown, moved?: Transferable[]) => void {
   new Scope().on(globalThis, "message", (e) => heard(e instanceof MessageEvent ? e.data : undefined));

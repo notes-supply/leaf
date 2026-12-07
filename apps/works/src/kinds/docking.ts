@@ -4,9 +4,10 @@
  *
  * - **Its bell** swings while a cart of its route stands at the gate for it: at the far end, the
  *   cart dock's, as the load comes off; at the near end, the loading dock's, as the next goes on.
- * - **A burst.** When a load comes in, the cart dock's hatch is open and what it gives on comes up
- *   through it and hops onto the belt, each as the rules hand it on; when a cart takes its load, the
- *   loading dock's cartload hops up off its deck and is gone.
+ * - **A burst**, only ever a cart's load (`bursting`): what a cart's stand at the gate brings the cart
+ *   dock comes up through its hatch and hops onto the belt, each as the rules hand it on; as a cart that
+ *   stood at the gate leaves with its load, the loading dock's cartload hops up off its deck. A dock
+ *   that empties with no cart (its route given up or ended) shows nothing.
  *
  * Only in the yard you build in (`Drawn.own`): a neighbour's yard drawn round you shows its docks at
  * rest.
@@ -59,28 +60,47 @@ export function bell(y: Yard, at: Drawn, load: boolean): void {
   if (s) at.stand(s, at.cx + BELL_AT.x, at.foot + BELL_AT.y, at.z + 0.2, at.a);
 }
 
-/** What each dock of the yard you build in held last frame, by its yard and tile: what has gone since is what hops. */
-const held = new Map<string, number>();
+/** What each dock of the yard you build in held last frame, and (a cart dock's) whether what it holds a cart's stand brought it, by its yard and tile. */
+const kept = new Map<string, { readonly held: number; readonly brought: boolean }>();
 
-/** How many things have gone from a dock (by its key) since it was last looked at, holding `now`: none the first time, or where it has filled. */
-export function goneSince(key: string, now: number): number {
-  const was = held.get(key);
-  held.set(key, now);
-  return was === undefined || was <= now ? 0 : was - now;
+/** Ticks back from now in which a cart that stood at the loading gate has just left with its load (it leaves as its stand ends). */
+const JUST_LEFT = [1, 5, 10] as const;
+
+/**
+ * How many things a dock's burst sends hopping now, holding `now` at the yard's `tick` on its route
+ * `r`: only ever a cart's load. The cart dock's: what it has handed on since it was last looked at, of
+ * what a cart's stand at its gate brought it (its count rose while a cart stood there). The loading
+ * dock's: what went from it as a cart that stood at its gate left with it. None with no route (given up
+ * or ended: the dock empties with no cart), the first time it is looked at, or as it fills.
+ */
+export function bursting(key: string, r: Route | null, tick: number, now: number, load: boolean): number {
+  const was = kept.get(key);
+  if (r === null) {
+    kept.delete(key);
+    return 0;
+  }
+  const fell = was === undefined ? 0 : Math.max(0, was.held - now);
+  if (load) {
+    kept.set(key, { held: now, brought: false });
+    return JUST_LEFT.some((g) => standing(r, tick - g, true) !== null) ? fell : 0;
+  }
+  const rose = was !== undefined && now > was.held && standing(r, tick, false) !== null;
+  kept.set(key, { held: now, brought: now > 0 && ((was?.brought ?? false) || rose) });
+  return was?.brought === true || rose ? fell : 0;
 }
 
 /** The most things sent hopping a frame from one dock, and how far apart they leave, in seconds. */
 const BURST = { most: 8, apart: 0.05 } as const;
 
 /**
- * A dock's burst: how much it has given on, or had taken, since the last frame. The cart dock's things
- * come up through its hatch and hop onto the belt ahead, as each is handed on; a cart taking its load
- * from the loading dock sends its crates hopping up off the deck.
+ * A dock's burst (`bursting`): the cart dock's things come up through its hatch and hop onto the belt
+ * ahead, as each is handed on; a cart leaving with its load from the loading dock sends its crates
+ * hopping up off the deck.
  */
 export function burst(art: Art, y: Yard, at: Drawn, load: boolean): void {
   if (!at.real || !at.own) return;
-  // A loading dock fills a thing at a time and is emptied a cartload at once; a cart dock the other way.
-  const gone = Math.min(BURST.most, goneSince(`${y.site ?? "home"}:${at.i}`, heldAt(y, at.i, load)));
+  const key = `${y.site ?? "home"}:${at.i}`;
+  const gone = Math.min(BURST.most, bursting(key, routeOf(y, at.i, load), y.tick, heldAt(y, at.i, load), load));
   if (gone === 0) return;
   const [x, top] = [(at.i % y.land.w) * 16 + 8, Math.floor(at.i / y.land.w) * 16 + 8];
   for (let k = 0; k < gone; k++) {

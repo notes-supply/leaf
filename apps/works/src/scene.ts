@@ -846,7 +846,7 @@ function lamps(f: Frame): void {
   const give = (l: Light): void => light(l.x - cx, l.y - cy, l.r, l.power, l.reach);
   eachLamp(w, L, f.view, now.pace, working, kiln, give);
   // The page's own lights (the country's, the trap's, people's), once: the running yard's frame gives them out.
-  if (stillNow.of === null) pageLights(f.view, give);
+  if (stillNow.of === null) pageLights(f.view, f.art.ground, give);
 }
 
 /** Dusk over everything, on a layer of its own with every lamp and fire cut out of it; their warm glow; then the bits that glow. */

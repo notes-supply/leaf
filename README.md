@@ -1766,7 +1766,9 @@ route below is `404` with `country_shut`, and nothing is written.
   It answers `{ "site", "town", "land", "rev" }`, `land` the record's id
   (`GET /land/<id>`). Refused with `409`, keeping nothing: `site_taken`,
   `town_not_open`, `does_not_hold` (the message names the plot), `has_home`,
-  `not_offered` (a second-kind site to a yard 20 home sites hold); `404`
+  `not_offered` (a second-kind site to a yard 20 home sites hold),
+  `land_not_made` ("This site's land could not be made. Choose another site.":
+  Leaf logs `country_land_not_made` and offers the site no more); `404`
   `no_such_site`; `400` `invalid_site` for a body that names no site; `202`
   while a part of the plan it needs is not kept yet.
 - **Moving one**: the same call, for a player with a home, while every plot
@@ -1813,8 +1815,8 @@ route below is `404` with `country_shut`, and nothing is written.
   posts its Coins, keyed as a command's are; asked again for the player's own
   outpost, it answers as taken and moves nothing. It answers as a home's take
   does; refused with `409` `site_taken`, `town_not_open`, `no_home`, `too_many`,
-  `not_yet` (its tier's commission not done) or `not_enough_coins`, `404`
-  `no_such_site`, `202` while a part is not kept. Giving one up answers `{ "rev" }`,
+  `not_yet` (its tier's commission not done), `not_enough_coins` or
+  `land_not_made` (as a home's), `404` `no_such_site`, `202` while a part is not kept. Giving one up answers `{ "rev" }`,
   or `409` `not_yours` or `not_bare` (something stands on it but its house).
 - **The claims of a town** (`{ "town", "claims": [{ "site", "kind", "name" }]
 }`, `name` null while Leaf knows none), kept by a browser for 5 seconds.

@@ -14,6 +14,7 @@
  * houses and lamps, boulders) is drawn among the yard's pieces, and its lights with the yard's
  * (`standing`), but on the yard's own plots, which are the yard's to draw.
  */
+import { townPart } from "@sequoia-leaf/country";
 import { type Land, NONE } from "@sequoia-leaf/factory";
 import { REGION, type Region } from "@sequoia-leaf/land";
 
@@ -22,10 +23,10 @@ import { countryPictures, pictureOf } from "./art/country/sprites.ts";
 import { type Stand, type Standing, standingIn } from "./art/country/standing.ts";
 import type { Sprite } from "./art/pal.ts";
 import { type Laid, type SitedGround, sitedGround } from "./art/sited.ts";
-import { type CountryRegion, openCountry, PARTS_MS, type PartsNet } from "./country.ts";
+import { askAhead, type CountryRegion, openCountry, PARTS_MS, type PartsNet } from "./country.ts";
 import { CountrySolid } from "./figure/solid.ts";
 import { type FloorHelp, floorHelp, LATE_MS, RESTS_MS } from "./floor-help.ts";
-import type { Box } from "./ground-source.ts";
+import type { Box, GroundSource } from "./ground-source.ts";
 import { homesOn } from "./home/routes.ts";
 import type { Light } from "./lamplight.ts";
 import { CountryFar, countryFar } from "./map/country.ts";
@@ -110,9 +111,21 @@ function onPlots(l: Land, x: number, y: number): boolean {
 /** The pictures of what stands in the country, drawn the first time a yard on its site asks. */
 const drawn: { pics: ReturnType<typeof countryPictures> | null } = { pics: null };
 
-/** Lists what stands in the country round a view of the page (`stand`, its foot from the view's corner), among the yard's own. */
-export function standsRound(view: Box, stand: (s: Sprite, x: number, y: number, z: number) => void): void {
-  const round = opened.now?.round(view);
+/**
+ * The country whose stands and lights are drawn over `ground`, the ground the page draws: the page's;
+ * else one opened round a yard drawn on its site, before you come out into it, where `ground` is its
+ * own: what stands comes in with its ground, never over a yard alone's (the country not had meanwhile).
+ */
+const roundOf = (ground: GroundSource): Countryside | null =>
+  opened.now ?? (before.now !== null && before.now.ground === ground ? before.now : null);
+
+/** Lists what stands in the country round a view of the page (`stand`, its foot from the view's corner), among the yard's own, over the ground the page draws. */
+export function standsRound(
+  view: Box,
+  ground: GroundSource,
+  stand: (s: Sprite, x: number, y: number, z: number) => void,
+): void {
+  const round = roundOf(ground)?.round(view);
   if (round === undefined) return;
   drawn.pics ??= countryPictures();
   for (const s of round.things) {
@@ -122,9 +135,9 @@ export function standsRound(view: Box, stand: (s: Sprite, x: number, y: number, 
   }
 }
 
-/** The lights of a town's lamps and windows round a view of the page, in the page's pixels: with the yard's own (`eachLamp`). */
-export function lightsRound(view: Box, emit: (l: Light) => void): void {
-  for (const l of opened.now?.round(view).lights ?? []) emit(l);
+/** The lights of a town's lamps and windows round a view of the page, in the page's pixels, over the ground the page draws: with the yard's own (`eachLamp`). */
+export function lightsRound(view: Box, ground: GroundSource, emit: (l: Light) => void): void {
+  for (const l of roundOf(ground)?.round(view).lights ?? []) emit(l);
 }
 
 /** The whole country, in the page's pixels: the camera's bounds round a yard on its site, where the yard's box bounds nothing. */
@@ -135,6 +148,8 @@ export function countryFrame(): Box {
 
 /** The country round the running yard, once it has opened; null for a yard alone. */
 const opened: { now: Countryside | null } = { now: null };
+/** The country opened round a yard drawn on its site, before it is the page's (`arrive`). */
+const before: { now: Countryside | null } = { now: null };
 export const countryside = (): Countryside | null => opened.now;
 
 /** The running yard's corner in the country: its site's box's, or the country's own for a yard with no land (`wander.ts`). */
@@ -163,10 +178,12 @@ export interface Sited {
  * and its ground, the country plain round it till `openCountryside` lays the country in. Null for a
  * yard that stands alone.
  */
-export async function siteYard(land: Land): Promise<Sited | null> {
+export async function siteYard(land: Land, net: PartsNet): Promise<Sited | null> {
   const site = await siteOf(land);
   if (site === null) return null;
   runAt(cornerOf(site));
+  // The near view at a home or an outpost needs its town's part: asked now, beside the waters.
+  if (site.kind !== "estate") askAhead(net, townPart(site.town));
   return { site, ground: sitedGround(null, land) };
 }
 
@@ -364,6 +381,7 @@ export async function openCountryside(
     arrive() {
       countryFar.now = far;
       opened.now = now;
+      before.now = null;
     },
     run(l, corner) {
       runAt(corner);
@@ -384,5 +402,6 @@ export async function openCountryside(
     rounds.forget();
   });
   if (sited === null) now.arrive();
+  else before.now = now;
   return now;
 }

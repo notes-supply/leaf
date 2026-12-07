@@ -18,6 +18,7 @@ import {
   WAIT_MOST,
   waiting,
   type Ways,
+  ZOOM_IN,
 } from "./coming.ts";
 import { gateOf } from "./figure/gate.ts";
 import { leave, placeYou } from "./figure/you.ts";
@@ -69,7 +70,7 @@ const SITE = {
   owner: "Me",
 } as const;
 
-/** The ways a test stands in: Leaf's answers in turn (a country, none, or a throw), what came out, what fell, the waits asked for, how often it was opened, and whether the view stands where the country's ladder does. */
+/** The ways a test stands in: Leaf's answers in turn (a country, none, or a throw), what came out, what fell, the waits asked for, how often it was opened, whether the view stands where the country's ladder does, and how often the feed said only the step holds you back. */
 function ways(answers: (() => Promise<CountryIn | null>)[]): {
   ways: Ways;
   out: CountryIn[];
@@ -77,13 +78,15 @@ function ways(answers: (() => Promise<CountryIn | null>)[]): {
   waits: { ms: number; fn: () => void }[];
   opened: () => number;
   keeps: { now: boolean };
+  held: () => number;
 } {
   const seen = { out: [] as CountryIn[], fell: [] as number[], waits: [] as { ms: number; fn: () => void }[] };
-  const count = { opened: 0 };
+  const count = { opened: 0, held: 0 };
   const keeps = { now: true };
   return {
     ...seen,
     opened: () => count.opened,
+    held: () => count.held,
     keeps,
     ways: {
       open: () => {
@@ -94,6 +97,7 @@ function ways(answers: (() => Promise<CountryIn | null>)[]): {
       fell: () => void seen.fell.push(seen.waits.length),
       after: (ms, fn) => void seen.waits.push({ ms, fn }),
       keeps: () => keeps.now,
+      held: () => void count.held++,
     },
   };
 }
@@ -132,6 +136,7 @@ describe("a yard on its site drawn before its country", () => {
         fell: () => undefined,
         after: () => undefined,
         keeps: () => true,
+        held: () => undefined,
       },
     );
     const { inside, far } = places();
@@ -262,6 +267,59 @@ describe("a yard on its site drawn before its country", () => {
     leaf.set(true);
     stepComing();
     expect([w.out.length, w.opened()]).toEqual([1, 1]);
+  });
+
+  test("one wait at a time: an opening under way at the minute that ends before the first retry is due goes on as the one chain", async () => {
+    const leaf = country();
+    const w = ways([() => leaf.opened]);
+    awaitCountry({ site: SITE, ground: sitedGround(null, LAND) }, w.ways);
+    const ms = () => w.waits.map((t) => t.ms);
+    // The minute, the opening still under way: the yard alone, a wait of 10 seconds set.
+    w.waits[0]?.fn();
+    expect(ms()).toEqual([WAIT_MOST, RETRY_MS.first]);
+    // It opens before the 10 seconds are up: no second wait beside the one set.
+    await leaf.give();
+    expect(ms()).toEqual([WAIT_MOST, RETRY_MS.first]);
+    // Each wait ends in one asking again and one wait after it.
+    w.waits[1]?.fn();
+    expect([leaf.again(), ms()]).toEqual([1, [WAIT_MOST, RETRY_MS.first, 2 * RETRY_MS.first]]);
+    w.waits[2]?.fn();
+    expect([leaf.again(), ms()]).toEqual([2, [WAIT_MOST, RETRY_MS.first, 2 * RETRY_MS.first, 4 * RETRY_MS.first]]);
+  });
+
+  test("the yard alone meanwhile, the country come and only the step holding you back: the feed says so once, the gate as you come to it, each time; zoomed in, out as ever", async () => {
+    const leaf = country();
+    const w = ways([() => leaf.opened]);
+    awaitCountry({ site: SITE, ground: sitedGround(null, LAND) }, w.ways);
+    w.waits[0]?.fn();
+    await leaf.give();
+    // Zoomed further out than the country's near steps; the land outside not in yet: nothing said, at the gate or in the feed.
+    w.keeps.now = false;
+    const { inside, far } = places();
+    placeYou(inside);
+    stepComing();
+    expect([said, w.held()]).toEqual([[], 0]);
+    placeYou(far);
+    stepComing();
+    // The land in: the feed says so, once.
+    leaf.set(true);
+    stepComing();
+    stepComing();
+    expect([w.held(), w.out.length, said]).toEqual([1, 0, []]);
+    // At the gate: the same words, once each time you come to it.
+    placeYou(inside);
+    stepComing();
+    stepComing();
+    placeYou(far);
+    stepComing();
+    placeYou(inside);
+    stepComing();
+    expect([said, w.held()]).toEqual([[ZOOM_IN, ZOOM_IN], 1]);
+    // Zoomed in to a step the country stands at: out, once; nothing more said.
+    w.keeps.now = true;
+    stepComing();
+    stepComing();
+    expect([w.out.length, said.length, w.held()]).toEqual([1, 2, 1]);
   });
 
   test("only a page opened at home (or in a visit) draws its yard first: every other way it opens is the country's first, waited for", () => {

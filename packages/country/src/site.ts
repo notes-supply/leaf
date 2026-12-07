@@ -19,7 +19,7 @@ import type { Parcel, Region } from "@sequoia-leaf/land";
 
 import { type Laid, layDeposits, layHouse } from "./deposits.ts";
 import { outlineOf, SEED, type SiteGround, siteGround, treesAround } from "./ground.ts";
-import { besideOf, growPlots } from "./grow.ts";
+import { besideOf, type Grown, growPlots } from "./grow.ts";
 import { type Facts, Namer } from "./names.ts";
 import { pricesOf } from "./rings.ts";
 import { type DepositName, DEPOSITS, type SiteRule } from "./rule.ts";
@@ -30,6 +30,34 @@ import { streamOn } from "./stream.ts";
 const KIND = { open: 0, wood: 1, water: 2 } as const;
 /** Tiles of wood among the 5 by 5 round a tile for it to count as wood where plots meet: so a lone tree is no edge. */
 const WOODED = 13;
+
+/**
+ * The most plots a land whose natural plots are grown larger holds (`grownWithin`): well inside both
+ * the rules' 250 (`SiteRule.plots.most`) and the 254 a land record can number. Growth lands within a
+ * few plots of what its size asks, so a land regrown to this never comes near either.
+ */
+export const REGROWN_MOST = 200;
+/** How many times plots are grown larger, at most, before a land is given up; each time at least a twentieth larger. */
+const REGROWINGS = 12;
+
+/**
+ * Natural plots grown on a field for a land of `first` plots before them: of the rule's size, as every
+ * land has always been made; and only where those would be more than the rule allows (a large
+ * outline), grown larger, their size following the field's tiles, until the land holds at most
+ * `REGROWN_MOST`. So a land that could be made before is made the same, byte for byte.
+ */
+function grownWithin(field: Parameters<typeof growPlots>[0], rule: SiteRule, salt: number, first: number): Grown {
+  const grown = growPlots(field, rule.plots.about, rule.plots.least, salt);
+  if (first + grown.count <= rule.plots.most) return grown;
+  let [about, regrown] = [rule.plots.about, grown];
+  for (let k = 0; k < REGROWINGS && first + regrown.count > REGROWN_MOST; k++) {
+    // As many times larger as there are too many, rounded up, and at least a twentieth: plots' count
+    // follows their size, though not a plot at a time.
+    about = Math.max(Math.ceil(about * 1.05), Math.ceil((about * regrown.count) / Math.max(1, REGROWN_MOST - first)));
+    regrown = growPlots(field, about, rule.plots.least, salt);
+  }
+  return regrown;
+}
 
 /** The parts of a site's land under a rule. The site's town's part must be in the region's plan. */
 export const siteLand = (region: Region, site: Parcel, rule: SiteRule): LandParts =>
@@ -49,7 +77,7 @@ export function landParts(g: SiteGround, rule: SiteRule): LandParts {
   const salt = hashU(g.salt, rule.version, 0x5174e);
   streamOn(on, g, salt);
   const free = Uint8Array.from(g.inside, (v, i) => (v === 1 && on.plot[i] === NONE ? 1 : 0));
-  const grown = growPlots(fieldOf(g, on, free), rule.plots.about, rule.plots.least, salt);
+  const grown = grownWithin(fieldOf(g, on, free), rule, salt, guild.plots.length);
   return naturalOn(g, on, { ...grown, last: stamp.ring }, guild, rule, salt);
 }
 
@@ -136,7 +164,8 @@ const HOUSE_PLOT: PlotParts = {
 function outpostParts(g: SiteGround, rule: SiteRule): LandParts {
   const on = layingOf(g);
   const salt = hashU(g.salt, rule.version, 0x5174e);
-  const grown = growPlots(fieldOf(g, on, Uint8Array.from(g.inside)), rule.plots.about, rule.plots.least, salt);
+  // The house's plot is among those grown: the land's first.
+  const grown = grownWithin(fieldOf(g, on, Uint8Array.from(g.inside)), rule, salt, 0);
   const house = houseOn(g, grown.of);
   if (house === null) throw new Error("No plot of the site holds the outpost's house.");
   // The house's plot comes first; the others keep their order after it.
