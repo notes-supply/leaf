@@ -28,6 +28,9 @@ export interface Taken {
   readonly key: string;
 }
 
+/** What spends come to, in Leaf. */
+export const sum = (spends: readonly Taken[]): number => spends.reduce((all, spend) => all + spend.amount, 0);
+
 /**
  * What a batch's commands did, to keep with the state: each command's answer as kept (those done or
  * refused now, not those answered from before), how many were refused, the balances they were

@@ -363,6 +363,18 @@ plan (`openCountry`). Any other yard opens alone. Open:
   yard is (`siteSolids`, `figure/gate.ts`): its pieces and water to you, its fence and all its inside to
   the trap. Whose site you are on is told by the site's outline (`siteAt`), as boxes lie over each
   other. Walking into one is a still for now: the yard you stand in running is to come.
+- **A held site whose yard is not drawn** (`stills/awaited.ts`). Within the same reach, a site
+  another holds whose yard is not drawn shows what the page knows of it: fenced along its outline in
+  its holder's colour (`holderTint`, the map's own), rails on the ground and a stake every second
+  tile, none across its gate. At its gate a sign (`figure/out-draw.ts`) says "Thistledown's yard is
+  coming" while a home's yard is on its way (not asked yet, its still coming, or its land's art being
+  made), and the bar "Thistledown's yard, coming"; where Leaf says the site holds no yard, or for an
+  outpost, the sign is its holder's name alone, and for a home with none the bar calls it
+  "Thistledown's site", not a yard, and an outpost "Thistledown's outpost" (`ui/abroad.ts`). Further out, the map says "Yard coming" under its
+  holder's plate, as the page last knew near in (`map/draw.ts`: the first of a held site's plates to
+  give way where they crowd). Once its yard is drawn, none of this shows. Every gate's sign stands over
+  all that moves (a name is never under a cart or a person), and is enlarged by a whole number where
+  its words would be smaller than the page's own (`signSize`, `art/gate-sign.ts`).
 - **Walking into a neighbour's yard** (`stills/watched.ts`, `following.ts`). Inside a neighbour's
   fence (on a plot their yard owns), Leaf's watch moves from your own yard's room to their visit's
   room (`moveWatch`; one watch at a time), once your own yard has nothing sent and unanswered. A watch
@@ -558,9 +570,11 @@ README's "The country's homes"). All of it is `home/`:
   it first, as the yard changed); the land shown is checked against Leaf's record by its id as the
   answer comes (a difference is reported), and the page that opens says which site is the home
   (kept for it in the tab, `works.home.took`).
-- **Suggestions** (`suggest.ts`): the three free sites nearest the square, one by water, one in the
-  woods, the one with most room; and "near a friend", the free sites next door to the home of
-  somebody whose name is typed. A site is called by its name ("Heron Bank", `siteNames` in
+- **Suggestions** (`suggest.ts`), drawn for each member by their id (`drawnOf` in `packages/country`):
+  three of the twelve free sites nearest the square, one of the few best by water, one of the few
+  most wooded, one of the few roomiest; and "near a friend", the free sites next door to the home
+  of somebody whose name is typed. A site taken while its card is open gives way to the next
+  suggestion of its heading, the card saying "Heron Bank was just taken by Thistledown." (`nextAfter`). A site is called by its name ("Heron Bank", `siteNames` in
   `packages/country`), the same for everybody; its number (its place by the way to the square) only
   orders the lists.
 - **Larger sites** (`town.ts`, `withLarger`): where Leaf offers the capital's second-kind sites too (a

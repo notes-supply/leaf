@@ -267,45 +267,45 @@ describe("what a page plays on, as Leaf answers it", () => {
   });
 });
 
-describe("a batch sent again while its first is in line", () => {
-  /** Two batches of the same ids from two pages, one naming what the yard stood on before the take and one what it stands on now, the second sent while the first waits in line. */
-  async function sameIds(first: "stale" | "fresh") {
-    const look = heldLook();
-    const sends: unknown[] = [];
-    const l = leafWith(true, ":memory:", undefined, {
-      play: look.wrap,
-      playing: (real) => ({
-        ...real,
-        send: (...args) =>
-          Effect.andThen(
-            Effect.sync(() => void sends.push(args)),
-            real.send(...args),
-          ),
-      }),
-    });
-    const y = staged("small");
-    y.at = l.clock.now;
-    await keep(l.leaf, alice, y);
-    const before = await pageRead(l);
-    await takes(l, A.n);
-    const now = await pageRead(l);
-    const send = (on: unknown) =>
-      batch(l, on, [{ id: "same-1", do: "collect", tick: now.clock }]).then(async (res) => ({
-        status: res.status,
-        code: (await jsonOf(res))["code"],
-      }));
-    const [a, b] = first === "stale" ? [before.on, now.on] : [now.on, before.on];
-    look.arm();
-    const one = send(a);
-    await until(() => look.state.held, "the first batch held in its job");
-    const two = send(b);
-    await until(() => sends.length === 2, "the second batch at the play service");
-    await Bun.sleep(20);
-    look.go();
-    const answers = await Promise.all([one, two]);
-    return first === "stale" ? { stale: answers[0], fresh: answers[1] } : { fresh: answers[0], stale: answers[1] };
-  }
+/** Two batches of the same ids from two pages, one naming what the yard stood on before the take and one what it stands on now, the second sent while the first waits in line. */
+async function sameIds(first: "stale" | "fresh") {
+  const look = heldLook();
+  const sends: unknown[] = [];
+  const l = leafWith(true, ":memory:", undefined, {
+    play: look.wrap,
+    playing: (real) => ({
+      ...real,
+      send: (...args) =>
+        Effect.andThen(
+          Effect.sync(() => void sends.push(args)),
+          real.send(...args),
+        ),
+    }),
+  });
+  const y = staged("small");
+  y.at = l.clock.now;
+  await keep(l.leaf, alice, y);
+  const before = await pageRead(l);
+  await takes(l, A.n);
+  const now = await pageRead(l);
+  const send = (on: unknown) =>
+    batch(l, on, [{ id: "same-1", do: "collect", tick: now.clock }]).then(async (res) => ({
+      status: res.status,
+      code: (await jsonOf(res))["code"],
+    }));
+  const [a, b] = first === "stale" ? [before.on, now.on] : [now.on, before.on];
+  look.arm();
+  const one = send(a);
+  await until(() => look.state.held, "the first batch held in its job");
+  const two = send(b);
+  await until(() => sends.length === 2, "the second batch at the play service");
+  await Bun.sleep(20);
+  look.go();
+  const answers = await Promise.all([one, two]);
+  return first === "stale" ? { stale: answers[0], fresh: answers[1] } : { fresh: answers[0], stale: answers[1] };
+}
 
+describe("a batch sent again while its first is in line", () => {
   it("is its own batch when it names other ground: the stale one first, the good one is still done", async () => {
     const { stale, fresh } = await sameIds("stale");
     expect([stale.status, stale.code, fresh.status]).toEqual([409, "moved", 200]);

@@ -1677,7 +1677,11 @@ works the plan out while players wait.
 #### Opening the country
 
 The first page of every player meets the plan, so it is baked before the
-switch is turned, not by the players' first start:
+switch is turned, not by the players' first start. And the release whose pages
+name what they play on (`on`, below) is live before it, the country still shut:
+a page from before it, open on a yard already on a site, names nothing and has
+every press answered "That could not be done after all" until it loads again;
+deployed first, there is no such page, as no yard stands on a site yet.
 
 1. At the commit that will run (the image's), bake the whole plan into a
    folder: `cd packages/land && bun tools/bake.ts --seed 14 --into <folder>`.
@@ -1687,13 +1691,19 @@ switch is turned, not by the players' first start:
    says how many of the 558 parts it keeps for this build and how many files
    are another's, and fails unless it keeps them all. A release that changed
    `packages/land/src` since the bake fails here.
-3. Copy the folder's files into production's `PLANS_DIR` (`/data/plans`: the
-   `plans` folder of the app's `/data` volume on the server), owned by the
-   user the image runs as (`bun`, uid 1000), so Leaf can let another build's
-   parts go. Then turn `COUNTRY_OPEN` on and deploy: it is set by hand in the
-   app's environment in Coolify, not in `infra/leaf.tofu`. Another build's
-   parts already there may stay: with this build's all there, Leaf lets them go
-   at start.
+3. Copy the plan in and turn the country on, each a line to tick:
+   - [ ] The folder's files are in production's `PLANS_DIR` (`/data/plans`:
+         the `plans` folder of the app's `/data` volume, `leaf-data`, on the
+         Sequoia server). Another build's parts already there may stay: with
+         this build's all there, Leaf lets them go at start.
+   - [ ] They belong to the user the image runs as (`bun`, uid 1000), so Leaf
+         can let another build's parts go: on the Sequoia server,
+         `sudo find /var/lib/docker/volumes/*-leaf-data/_data/plans ! -uid 1000 | head`
+         prints nothing.
+   - [ ] `COUNTRY_OPEN` is `true` in the app's environment in Coolify, set by
+         hand: it is not in `infra/leaf.tofu`.
+   - [ ] Deployed, and the app's logs in Coolify say `plan_parts` with
+         `missing: 0` (step 4).
 4. Leaf's log at start (the app's logs in Coolify) says `plan_parts` with
    `missing: 0`. If any part of this
    build's plan is missing (the folder was not baked at this commit, or not
@@ -1727,6 +1737,12 @@ switch is turned, not by the players' first start:
 6. To rehearse the day on a copy of production's yards (outside the
    repository; counts only): `bun apps/api/test/rehearse.ts <yards folder>
 --plans <folder> --db <file>` (`docs/COUNTRY.md` 9).
+
+A rollback while the country is open loses one case: a home moved away and back
+under the release before notes no new placing (`play_state.placed`), so a page
+from before that move names what the yard stands on again and plays on, on the
+ground it drew. Accept it: turning the country off and on again for it shuts
+every member out of the country for a case smaller than that.
 
 `GET /plan/<mark>/<seed>/<part>` (no sign-in) answers a kept part's bytes,
 `application/octet-stream`, `Cache-Control: public, max-age=31536000,

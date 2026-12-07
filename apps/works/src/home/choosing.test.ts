@@ -107,6 +107,13 @@ describe("taking a site", () => {
     expect(step(c, { do: "asked" }).ask).toBe(false);
   });
 
+  test("somebody else took the site whose card is open: the next is pressed in its place, the one taken kept to say", () => {
+    const c = run(heard, { do: "pick", site: 1 }, { do: "instead", site: 2 });
+    expect([c.picked, c.lost, c.said, takeable(c)]).toEqual([2, 1, null, true]);
+    expect(step(c, { do: "pick", site: 4 }).lost).toBeNull();
+    expect(step(c, { do: "take" }).lost).toBeNull();
+  });
+
   test("the yard changed on Leaf as it was taken: the site stays free, to be pressed again", () => {
     const c = run(...taking(1), {
       do: "taking",

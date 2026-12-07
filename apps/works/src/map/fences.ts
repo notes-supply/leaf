@@ -49,7 +49,7 @@ const HOLDERS = [SKY[3], CORAL, WATER[2], GREEN[4], CLAY[2] ?? CORAL, SKY[5]] as
 /** The key to the outlines at the Town rung (`ui/outline-key.ts`): what each look says, and the fence colours it is drawn in (somebody's in a few of the holders' tints). */
 export const OUTLINE_KEY: readonly (readonly [string, readonly string[]])[] = [
   ["Free", [PAINTS.free.fence]],
-  ["Taken, a colour each", [HOLDERS[0], HOLDERS[1], HOLDERS[2]]],
+  ["Taken, in the holder's colour", [HOLDERS[0], HOLDERS[1], HOLDERS[2]]],
   ["Yours", [PAINTS.yours.fence]],
   ["Not for you", [PAINTS.cannot.fence]],
 ];
@@ -91,7 +91,7 @@ const postOf = (paint: Paint): string => {
 };
 
 /** The edges of a site's tiles: each tile beside land that is not the site's, and which side (0 north, 1 east, 2 south, 3 west). */
-function edgesOf(outline: Outline): Int32Array {
+export function edgesOf(outline: Outline): Int32Array {
   const out: number[] = [];
   outline.walk((ly, x0, x1) => {
     for (let lx = x0; lx < x1; lx++) {

@@ -45,7 +45,7 @@ import { moved, type Named, playsOn, sharedKey } from "./on.ts";
 import { PlayPace } from "./pace.ts";
 import { PlayStore, type StoredAt } from "./store.ts";
 import { left, rests, type TendAsked } from "./tending.ts";
-import { type Lost, NOTHING_DONE, type Taken, writer } from "./write.ts";
+import { type Lost, NOTHING_DONE, sum, type Taken, writer } from "./write.ts";
 
 /** How many players' differences logged are kept before those filled up again are let go. */
 const ALLOWANCES_KEPT = 1000;
@@ -141,9 +141,6 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
  * whose keys stay as they were.
  */
 const ofState = (born: number, key: string): string => (born === 0 ? key : `${born}:${key}`);
-
-/** What spends come to, in Leaf. */
-const sum = (spends: readonly Taken[]) => spends.reduce((all, spend) => all + spend.amount, 0);
 
 export { type JobTimes, type Kind, PlayMeter } from "./lanes.ts";
 

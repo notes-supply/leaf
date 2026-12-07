@@ -803,9 +803,8 @@ describe("a state set on other ground from another page", () => {
         if (sent.keepalive || posts > 1) return never();
         const reply = placed.routes["POST /v1/game/play/raid"](sent);
         placed.ground.on = "land-b@9";
-        return typeof reply === "object" && "body" in reply && isRecord(reply.body)
-          ? { ...reply, body: { ...reply.body, on: "land-b@9" } }
-          : reply;
+        if (typeof reply !== "object" || reply instanceof Response || !isRecord(reply.body)) return reply;
+        return { status: reply.status, body: { ...reply.body, on: "land-b@9" } };
       },
     });
     const a = play.send({ do: "add", by: 1 });
@@ -837,9 +836,11 @@ describe("a state set on other ground from another page", () => {
     // The stand-in hears a request a moment after it is made.
     await Bun.sleep(2);
     const away = (world?.sent ?? []).filter((s) => s.keepalive);
-    expect(away.map((s) => (isRecord(s.body) ? [s.body.on, (s.body.commands as unknown[]).length] : null))).toEqual([
-      [null, 3],
-    ]);
+    expect(
+      away.map((s) =>
+        isRecord(s.body) ? [s.body.on, Array.isArray(s.body.commands) ? s.body.commands.length : 0] : null,
+      ),
+    ).toEqual([[null, 3]]);
   });
 
   test("a batch holds commands played on one ground only", () => {

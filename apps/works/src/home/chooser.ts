@@ -1,3 +1,4 @@
+import { seedOf } from "@sequoia-leaf/country";
 import { reachedPlots, type Yard } from "@sequoia-leaf/factory";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { outside } from "@sequoia-leaf/kit/net.ts";
@@ -38,7 +39,7 @@ import { ownedTiles, Previews, staysWhy } from "./land.ts";
 import { type Acts, friendBody, legend, listBody, otherHomeTowns, type Shown, siteBody, siteName } from "./panel.ts";
 import { CAPITAL, type Choice, type Homes, homesOn } from "./routes.ts";
 import { marksOf, reachBox } from "./sites.ts";
-import { nearFriend, suggest } from "./suggest.ts";
+import { nearFriend, nextAfter, suggest } from "./suggest.ts";
 import { type Saving, takeSite } from "./take.ts";
 import { openTown, type Town, withLarger } from "./town.ts";
 
@@ -70,6 +71,8 @@ export interface Took {
  */
 export interface ChooserHooks {
   yard(): Yard | null;
+  /** The member's id: the suggestions are drawn by it (`seedOf`), the same ones each time. */
+  member(): string;
   save(most: number): Promise<Saving>;
   housed(took: Took | null): void;
 }
@@ -387,12 +390,30 @@ export class Chooser {
     const was = this.#c;
     this.#c = step(this.#c, e);
     if (this.#c === was) return;
+    this.#instead(was);
     if (this.#c.ask && !was.ask) {
       this.#c = step(this.#c, { do: "asked" });
       void this.#ask();
     }
     if (this.#c.stage.is === "home" && was.stage.is !== "home") this.#reopen(null);
     this.#redraw();
+  }
+
+  /**
+   * The site whose card is open taken by somebody else meanwhile (marked theirs by the claims, or a
+   * take of it refused so): no refusal to read and back out of, but the next suggestion pressed in its
+   * place, one press from a take, its card saying who took the other (`Choosing.lost`, `nextAfter`);
+   * none leaves the list, saying so.
+   */
+  #instead(was: Choosing): void {
+    const town = this.#town;
+    const { picked } = this.#c;
+    if (town === null || picked === null || picked !== was.picked || this.#c.stage.is !== "looking") return;
+    if (!takeable(was, picked) && was.stage.is !== "taking") return;
+    const before = this.#lastShown?.c === was ? this.#lastShown.shown.suggestions : [];
+    const now = this.#shown(town);
+    if (now.marks.get(picked)?.is !== "taken") return;
+    this.#c = step(this.#c, { do: "instead", site: nextAfter(before, now.suggestions, picked) });
   }
 
   /** A tap on the map presses the site under it (or near it, for a finger), or lets go of the one pressed. */
@@ -522,7 +543,7 @@ export class Chooser {
       c: this.#c,
       facts: town.byId,
       marks,
-      suggestions: suggest(town.facts, marks),
+      suggestions: suggest(town.facts, marks, seedOf(this.#hooks.member())),
       friend: { typed: this.#friend, found: nearFriend(town.facts, marks, this.#friend) },
       preview: pv === undefined ? (open ? "making" : null) : (pv ?? "failed"),
       picture: pv ? this.#previews.picture(pv) : null,

@@ -251,6 +251,11 @@ export const MOVING_HOME = "Your yard is being saved for its new home";
 /** Whether the yard is held for a home being taken: it takes no command until it is let go. */
 const forHome = { held: false };
 
+/** The member the page opened the yard for (`openYard`): none before, or in a review page's own yard. */
+const opener = { player: "" };
+/** The member the page opened the yard for, by id: "" before it opened. */
+export const member = (): string => opener.player;
+
 /** Hears what the yard says when Leaf turned down something the page had already shown done: a sentence to show. */
 export const onRefused = (fn: (said: string) => void): void => void refusalHearers.push(fn);
 
@@ -289,6 +294,7 @@ export async function openYard(
   opts: { readonly room: boolean } = { room: true },
 ): Promise<Trouble | null> {
   readScreen();
+  opener.player = player;
   const opened = await openPlay<View, Sending, News, Heard>(
     "works",
     { view: readView, notes: readNotes, short: readAnswer },
