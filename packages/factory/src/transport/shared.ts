@@ -229,3 +229,9 @@ export function owes(y: Yard, to: number, slot: number): boolean {
   const node = wire.nodeOf[to] ?? -1;
   return node >= 0 && ((owedOf(wire, node) >> slot) & 1) === 1;
 }
+
+/** Whether the merge (its node) runs into a slower line (`CAPPED`). */
+export const capped = (wire: Wire, node: number): boolean => ((wire.waysIn[node] ?? 0) & CAPPED) !== 0;
+
+/** Whether the ways that come before a thing at a merge into a slower line are full (`arrival.ts`'s `aheadGoesOn`): one waited, or more than one brings a thing this tick (`bringing`). */
+export const fullBefore = (waited: boolean, bringing: number): boolean => waited || bringing > 1;

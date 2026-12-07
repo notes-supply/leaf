@@ -106,6 +106,9 @@ export interface Plate {
   readonly alts?: readonly { readonly x: number; readonly y: number }[];
 }
 
+/** The line under a held site's holder on the map while the page is bringing its yard (`stills/awaited.ts`), as its gate's sign says. */
+export const YARD_COMING = "Yard coming";
+
 /** The colour of a road or lane far out: the road's earth at dusk. */
 const ROAD = cssOf(dusk(EARTH[1]));
 /** The land not drawn yet: the country's dark grass at dusk; past the country, the sea round it (its far map's corner). */
@@ -316,8 +319,9 @@ export class MapDrawing {
 
   /**
    * The names a scale shows, where they go and how much each matters: each town's (0); a site's, with
-   * `room` pixels on it for its plate, and its holder's (1 where somebody holds it or it is pressed, 2
-   * where it is free).
+   * `room` pixels on it for its plate, and its holder's (1 where somebody holds it or it is pressed, 3
+   * where it is free); and under a holder's, where its yard is coming (`coming`), `YARD_COMING` (2: of
+   * a held site's, the first to give way where plates crowd, never its name or its holder's).
    */
   plates(
     sc: Scale,
@@ -325,6 +329,7 @@ export class MapDrawing {
     name: (p: Parcel) => string | undefined,
     whose: (p: Parcel) => string | null,
     picked: number | null,
+    coming: (p: Parcel) => boolean = () => false,
   ): Plate[] {
     const out: Plate[] = [];
     for (const q of this.plan.squares()) out.push(this.#townPlate(sc, room, q));
@@ -334,10 +339,12 @@ export class MapDrawing {
       if (text === undefined || Math.min(p.w, p.h) * sc.s < room) continue;
       const mid = pixelAt(sc, p.cut.x, p.cut.y);
       const holder = whose(p);
-      const rank = holder !== null || p.n === picked ? 1 : 2;
+      const rank = holder !== null || p.n === picked ? 1 : 3;
       out.push({ x: mid.x, y: mid.y, text, gold: false, rank, of: { site: p.n } });
-      if (holder !== null)
-        out.push({ x: mid.x, y: mid.y + room / 4, text: holder, gold: true, rank, of: { site: p.n } });
+      if (holder === null) continue;
+      out.push({ x: mid.x, y: mid.y + room / 4, text: holder, gold: true, rank, of: { site: p.n } });
+      if (coming(p))
+        out.push({ x: mid.x, y: mid.y + room / 2, text: YARD_COMING, gold: false, rank: 2, of: { site: p.n } });
     }
     return out;
   }

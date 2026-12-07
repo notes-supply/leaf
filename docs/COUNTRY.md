@@ -626,8 +626,8 @@ written at version 19, and there is no plan folder, no plan thread and no `/plan
 
 ## 9. Proof that progress is exact
 
-Two checks, both run on a copy of production's yards kept outside the repository and deleted after
-each run. Neither prints a name; yards are named by the first 8 characters of an id.
+Two checks and a rehearsal, all run on a copy of production's yards kept outside the repository
+and deleted after each run. None prints a name; yards are named by the first 8 characters of an id.
 
 - **Unchanged.** For every rules change of section 7: each yard is read by the old code and by the
   new, run for an hour of ticks by both, and written. The check number, the till, the goals and
@@ -638,9 +638,15 @@ each run. Neither prints a name; yards are named by the first 8 characters of an
   goals, orders, smog on every legacy plot and research are equal. It is `bun review/exact.ts
 placed <folder | --ours>` (`review/placed.ts`); until site lands exist, the land is the guild land's
   stamp out to the yard's furthest ring in a land of 330 by 290 with irregular plots round it.
+- **Rehearsed.** The day itself, with a Leaf as production runs it: `bun apps/api/test/rehearse.ts
+<folder> --plans <baked folder> --db <file>`. The yards are kept with the country shut, each beside
+  a twin that never takes a home; the country is opened on the baked plan; each member opens the
+  Works, puts the letter away and takes a suggested home (every seventh takes none), with a restart
+  halfway; an hour later each yard is held against its twin; then the country is shut and opened
+  again, and a page from before the take presses build. It prints counts and its findings.
 
-Launch waits until both pass for every yard. The repository's own staged yards run through the
-same two checks in CI.
+Launch waits until both checks pass for every yard. The repository's own staged yards run through
+the same two checks in CI.
 
 ## 10. Outposts, estates and carts
 

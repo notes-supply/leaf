@@ -22,6 +22,7 @@ import {
 } from "@sequoia-leaf/factory";
 import { ask } from "@sequoia-leaf/kit/net.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
+import type { Region } from "@sequoia-leaf/land";
 
 import { TILE } from "../art/belts.ts";
 import { countryside } from "../countryside.ts";
@@ -34,6 +35,7 @@ import { fromCountry, toCountry } from "../origin.ts";
 import { S } from "../state.ts";
 import { leadAt, waitingForLeaf } from "../yard.ts";
 import { yoursBeside, yoursLaid, yoursWhose } from "../yours.ts";
+import { awaitedOf, showAwaited } from "./awaited.ts";
 import { clearedOf } from "./bare.ts";
 import { awayBySite, Catching } from "./catching.ts";
 import {
@@ -313,6 +315,48 @@ function freesDrawn(frees: FreeLands, until: number): FreeDrawn[] {
 }
 
 /**
+ * The held sites within reach whose yards are not drawn (`awaited.ts`): fenced and signed for what the
+ * page knows of them, the yard coming or none, on the plan's parcel and the claim's gate.
+ */
+function awaitRound(
+  plan: Region["layout"],
+  claims: readonly Claim[],
+  me: string,
+  shown: readonly StillDrawn[],
+  stills: Stills,
+  tiles: Box,
+): void {
+  const drawn = new Set(shown.flatMap((d) => siteOf.get(d.yard) ?? []));
+  const reach = {
+    x: tiles.x - STILL_REACH,
+    y: tiles.y - STILL_REACH,
+    w: tiles.w + 2 * STILL_REACH,
+    h: tiles.h + 2 * STILL_REACH,
+  };
+  const near = (n: number): boolean => {
+    const p = plan.siteKnown(n);
+    return (
+      p !== undefined &&
+      p.x < reach.x + reach.w &&
+      p.y < reach.y + reach.h &&
+      p.x + p.w > reach.x &&
+      p.y + p.h > reach.y
+    );
+  };
+  const list = awaitedOf(claims, { me, drawn, noYard: (n) => stills.noYard(n), near });
+  const parcel = (n: number) => {
+    const p = plan.siteKnown(n);
+    return p === undefined ? undefined : { p, outline: plan.outline(p) };
+  };
+  const gate = (n: number): Place | null => {
+    const g = claims.find((k) => k.site === n)?.gate;
+    const at = g === undefined ? null : toCountry(g.x, g.y);
+    return at === null ? null : { x: Math.floor(at.x / TILE), y: Math.floor(at.y / TILE) };
+  };
+  showAwaited(list, parcel, gate);
+}
+
+/**
  * The neighbours held still round the view (the page's pixels), and the land of every free site round
  * it (`free.ts`): what shows of a site is its own land, taken or not, never the country's plan under it.
  */
@@ -335,6 +379,7 @@ function stepNeighbours(view: Box, now: number): void {
   const until = performance.now() + ART_MS;
   const shown = stillsDrawn(stills, until);
   const free = freesDrawn(frees, until);
+  awaitRound(c.region.region.layout, claims, o.who, shown, stills, tiles);
   // Your other yards near the view, drawn beside as the state runs them: never stills (`yours.ts`).
   const yours = yoursBeside(tiles, STILL_REACH, until, leadAt(now));
   // Those in or near the view run on (`run.ts`), every frame, the one you walked into by Leaf's word;
