@@ -4,10 +4,10 @@
  * room (`way.ts`); the stops are those a tap gives (`route.ts`: lanes and roads first, leaving them as
  * late as it can). And what is solid once something has stopped the trap on its way (`Stuck`).
  */
-import { blocked, type Place, type Solid } from "@sequoia-leaf/factory";
+import type { Place, Solid } from "@sequoia-leaf/factory";
 import { IN_THE_WAY } from "@sequoia-leaf/land";
 
-import { ALL_LAND, drain, landAlong, type LandAsk, type Search, spent } from "./asking.ts";
+import { ALL_LAND, clearAlong, drain, type LandAsk, type Search, spent } from "./asking.ts";
 import { Course } from "./course.ts";
 import { wayTo } from "./way.ts";
 
@@ -43,8 +43,13 @@ export function* trapWayTo(
   let [at, reached] = [from, 0];
   for (const stop of stops) {
     if (spent()) yield "slice";
-    yield* landAlong(land, at.x, at.y, stop.x, stop.y, TRAP_ROOM + 2);
-    if (blocked(solid, at.x, at.y, stop.x, stop.y, TRAP_ROOM) === null) {
+    const straight = yield* clearAlong(solid, land, at, stop, TRAP_ROOM);
+    // Clear only as far ahead as is judged at once (`REACH`): it leads there, and is planned on from near its end.
+    if (straight.why === null && straight.to !== stop) {
+      points.push(straight.to);
+      return { course: new Course(from, points), whole: "near", reached };
+    }
+    if (straight.why === null) {
       points.push(stop);
       [at, reached] = [stop, reached + 1];
       continue;

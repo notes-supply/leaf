@@ -23,7 +23,7 @@ import { type Region, roadsOf } from "@sequoia-leaf/land";
 
 import type { Light } from "../lamplight.ts";
 import { toCountry } from "../origin.ts";
-import { ALL_LAND, drain, type LandAsk, landAt, PENDING, runSlice, type Search, sliceBegins } from "./asking.ts";
+import { ALL_LAND, drain, type LandAsk, landAt, type Search, SEARCH_MS, sliceBegins, Wanted } from "./asking.ts";
 import { type At, drawBody, drawTrap, trapLights } from "./drawn.ts";
 import { dot, Dust, type Floor } from "./dust.ts";
 import { HOP, VIEW } from "./feel.ts";
@@ -115,7 +115,7 @@ export class Abroad {
   /** The land the searches made here wait for (`asking.ts`): the country's solid, asked of the land's workers. */
   readonly #land: LandAsk;
   /** A trap called to wait at a gate: the spot it waits at being looked for, and who hears it found, or none. */
-  #calling: { search: Search<Place | null>; found: () => void; none: () => void } | null = null;
+  readonly #calling = new Wanted<Place | null>();
   readonly #dust: Dust | null;
   /** How far the view looks ahead of the trap, and how fast that is changing, worked out in fixed steps. */
   readonly #look = { x: 0, y: 0, vx: 0, vy: 0 };
@@ -221,6 +221,7 @@ export class Abroad {
   steer(dx: number, dy: number, ago = 0, presses?: number): void {
     const p = this.#phase;
     const walks = p === "foot" || p === "going" || p === "waiting";
+    if (dx !== 0 || dy !== 0) this.#supersede();
     this.figure.steer(walks ? dx : 0, walks ? dy : 0, ago);
     // Drawing up for you to get down, it takes no steering, as it takes no tap.
     if (p === "riding" && !this.#leaving) this.#trap?.steer(dx, dy, ago, presses);
@@ -228,6 +229,7 @@ export class Abroad {
 
   /** Everything stops where it is going: the window lost the focus. */
   halt(): void {
+    this.#supersede();
     this.figure.halt();
     this.#trap?.halt();
   }
@@ -238,6 +240,7 @@ export class Abroad {
    * cannot reach the lanes it does not try, and says so. Gives back whether there is anywhere to go.
    */
   tap(to: Place): boolean {
+    this.#supersede();
     const t = this.#trap;
     if (this.#phase === "riding" && t !== null && !this.#leaving) {
       const cannot = { said: false };
@@ -289,6 +292,7 @@ export class Abroad {
    * you get down beside it. Gives back whether anything happens.
    */
   call(): boolean {
+    this.#supersede();
     if (this.#phase === "riding") {
       this.#leaving = true;
       this.#trap?.halt();
@@ -315,27 +319,38 @@ export class Abroad {
    */
   callTo(at: Place, found: () => void = () => {}, none: () => void = () => {}): boolean {
     if (this.#phase !== "foot" && this.#phase !== "going") return false;
-    this.#calling = { search: this.#waitSpot(at), found, none };
+    this.#calling.ask(this.#waitSpot(at), (spot) => this.#called(spot, found, none));
     return true;
   }
 
-  /** The spot a trap called to a gate waits at, looked for off the frame: once found, it comes there; with none, `none` hears. */
-  #callOn(): void {
-    const c = this.#calling;
-    if (c === null) return;
-    const spot = runSlice(c.search);
-    if (spot === PENDING) return;
-    this.#calling = null;
-    // On foot still: called otherwise meanwhile, or up, it is not called here.
-    if (this.#phase !== "foot" && this.#phase !== "going") return;
+  /**
+   * The spot a trap called to a gate waits at, found off the frame, while that call is still the one
+   * wanted (any order since, a tap, a halt, a call, makes it nothing: `#supersede`): it comes there,
+   * and `found` hears; with none, `none`.
+   */
+  #called(spot: Place | null, found: () => void, none: () => void): void {
     if (spot === null) {
-      c.none();
+      none();
       return;
     }
     this.#bring(spot, 0);
     this.#waits = true;
     this.#nearest = Math.hypot(this.figure.x - spot.x, this.figure.y - spot.y);
-    c.found();
+    found();
+  }
+
+  /** An order since a trap was called to a gate supersedes that call: its spot, when found, is nothing. */
+  #supersede(): void {
+    this.#calling.drop();
+  }
+
+  /**
+   * You set off along stops being looked for (`Walker.goFind`), on foot: an order of your own, so a
+   * trap called to a gate and still being placed is called no more.
+   */
+  walk(solid: Solid, stops: Search<readonly Place[]>, most: number, to: Place | null): boolean {
+    this.#supersede();
+    return this.figure.goFind(solid, stops, most, to);
   }
 
   /** The trap that waits for you is sent away: it goes. Gives back whether one waited. */
@@ -397,6 +412,7 @@ export class Abroad {
 
   /** You are put somewhere, on foot, the trap gone: a jump, said as one. */
   put(at: Place): void {
+    this.#supersede();
     const p = this.#freed(this.#solid, at);
     this.figure.put(p.x, p.y);
     this.#trap = null;
@@ -408,9 +424,9 @@ export class Abroad {
   /** A frame of `dt` seconds. */
   step(dt: number): void {
     // The searches being made take their share of this frame from here (`asking.ts`), over land asked for round you.
-    sliceBegins();
+    sliceBegins(SEARCH_MS, this.#land);
     this.#landAhead();
-    this.#callOn();
+    this.#calling.step();
     this.#t += dt;
     const t = this.#trap;
     if (this.#phase === "riding" && t !== null) {

@@ -63,6 +63,9 @@ export class CountrySolid implements Solid, LandAsk {
   readonly #yours = new Map<number, { bx: number; by: number }>();
   #changes = 0;
   #missed = 0;
+  /** The blocks read for this frame's searches and the land round you, and the frame before's: never thrown out to keep `KEPT` (the far rungs' `Needed`, for the solid). */
+  #needed = new Set<number>();
+  #neededBefore = new Set<number>();
   /** The running yard's corner in the country, as `origin.ts` last said it. */
   readonly #at: { x: number; y: number };
   #version = 0;
@@ -102,8 +105,17 @@ export class CountrySolid implements Solid, LandAsk {
     const [bx1, by1] = [Math.min(last, blockAt(x1, this.#at.x)), Math.min(last, blockAt(y1, this.#at.y))];
     let all = true;
     for (let by = by0; by <= by1; by++)
-      for (let bx = bx0; bx <= bx1; bx++) if (this.#blockOf(bx, by) === null) all = false;
+      for (let bx = bx0; bx <= bx1; bx++) {
+        this.#needed.add(by * BLOCKS + bx);
+        if (this.#blockOf(bx, by) === null) all = false;
+      }
     return all;
+  }
+
+  /** A frame begins: what the frame before needed is kept one frame more, then may go. */
+  frame(): void {
+    [this.#neededBefore, this.#needed] = [this.#needed, this.#neededBefore];
+    this.#needed.clear();
   }
 
   /** A block none could make off the page's thread, made on it: one a frame at most, the oldest not made since. */
@@ -129,8 +141,18 @@ export class CountrySolid implements Solid, LandAsk {
   /** A block kept; one that came after it was asked about (`late`) moves the version: what was solid for not being there yet may not be now. */
   #keep(key: number, block: Block, late: boolean): void {
     this.#blocks.set(key, block);
-    if (this.#blocks.size > KEPT) this.#blocks.delete(this.#blocks.keys().next().value ?? key);
+    if (this.#blocks.size > KEPT) this.#forgetOldest();
     if (late) this.#version++;
+  }
+
+  /** The oldest block kept that no search or the land round you needs (this frame or the last), let go. */
+  #forgetOldest(): void {
+    for (const key of this.#blocks.keys())
+      if (!this.#needed.has(key) && !this.#neededBefore.has(key)) {
+        this.#blocks.delete(key);
+        if (key === this.#lastKey) this.#last = null;
+        return;
+      }
   }
 
   /** A block asked of the workers, once: kept as it comes, unless the land changed meanwhile (then asked again when next read). */

@@ -21,7 +21,7 @@
  */
 import { blocked, freed, type Place, type Solid, TILE_PX, unsound } from "@sequoia-leaf/factory";
 
-import { ALL_LAND, type LandAsk, NOT_YET, PENDING, runSlice, type Search } from "./asking.ts";
+import { ALL_LAND, type LandAsk, NOT_YET, type Search, Wanted } from "./asking.ts";
 import { Course } from "./course.ts";
 import { STRIDE } from "./feel.ts";
 import { FACING, Figure, type Footing } from "./figure.ts";
@@ -60,16 +60,6 @@ interface Found {
   readonly beyond: readonly Place[];
 }
 
-/**
- * A way being looked for: the search; whether what it finds is the way from here (`set`) or the next
- * stop's, added to the way being walked (`add`); and where the walk is going meanwhile, for its ring.
- */
-interface Looking {
-  readonly search: Search<Found | null>;
-  readonly as: "set" | "add";
-  readonly to: Place | null;
-}
-
 /** Gives back what it is given: stops already known, as a search that finds them at once. */
 // oxlint-disable-next-line require-yield -- a search that has nothing to look for
 export function* known<T>(v: T): Search<T> {
@@ -98,7 +88,8 @@ export class Walker extends Figure {
   #told: Place;
   #since = 0;
   #going: Going | null = null;
-  #looking: Looking | null = null;
+  /** The way waited on (`asking.ts`): the way from here, or the next stop's, added to the way being walked. */
+  readonly #wanted = new Wanted<Found | null>();
   /** The land its ways are looked for over: the country's, whose solid it waits for; all there in a yard. */
   land: LandAsk = ALL_LAND;
   #most = WAY_MOST;
@@ -124,7 +115,10 @@ export class Walker extends Figure {
   /** The keys held say which way to go (0, 0 for none), from `ago` seconds before the end of the next frame. Steering lets go of any way being walked. */
   steer(dx: number, dy: number, ago = 0): void {
     this.#asked.push({ dx, dy, ago });
-    if (dx !== 0 || dy !== 0) [this.#going, this.#looking] = [null, null];
+    if (dx !== 0 || dy !== 0) {
+      this.#going = null;
+      this.#wanted.drop();
+    }
   }
 
   /** Whether the keys are steering it. */
@@ -135,7 +129,7 @@ export class Walker extends Figure {
 
   /** Whether it is going somewhere: along a way, or one being looked for. */
   get going(): boolean {
-    return this.#going !== null || this.#looking !== null;
+    return this.#going !== null || this.#wanted.pending;
   }
   get whole(): boolean {
     return this.#going?.whole ?? false;
@@ -143,11 +137,17 @@ export class Walker extends Figure {
   /** The place its way ends at (the last of its stops). */
   get bound(): Place | null {
     const g = this.#going;
-    return g === null ? (this.#looking?.to ?? null) : (g.beyond.at(-1) ?? g.course.end);
+    return g === null ? this.#wanted.to : (g.beyond.at(-1) ?? g.course.end);
   }
   /** Where it will be in so many seconds, going on as it goes now. */
   ahead(seconds: number): Place {
     return { x: this.x + this.#vx * seconds, y: this.y + this.#vy * seconds };
+  }
+
+  /** Where it was last sent (the last of its stops, or of those being looked for), whatever part of the way is found so far; null for nowhere. */
+  get goingTo(): Place | null {
+    const g = this.#going;
+    return g === null ? this.#wanted.to : (g.beyond.at(-1) ?? g.to);
   }
 
   get tile(): { readonly x: number; readonly y: number } {
@@ -176,7 +176,7 @@ export class Walker extends Figure {
       const found = yield* stops;
       return yield* w.#wayTo(solid, { x: w.x, y: w.y }, found);
     })(this);
-    this.#looking = { search, as: "set", to };
+    this.#wanted.ask(search, (found) => this.#set(found), to);
     return true;
   }
 
@@ -195,28 +195,28 @@ export class Walker extends Figure {
     return null;
   }
 
-  /** The way being looked for, for what is left of this frame's share: once found, walked (or added to the way being walked). */
-  #look(): void {
-    const l = this.#looking;
-    if (l === null) return;
-    const found = runSlice(l.search);
-    if (found === PENDING) return;
-    this.#looking = null;
-    const g = this.#going;
-    if (l.as === "set") {
-      this.#going = found === null ? null : { ...found, course: new Course(found.from, found.points) };
-      this.#nearest = Number.POSITIVE_INFINITY;
-    } else if (g !== null) {
-      if (found !== null) g.course.add(found.points);
-      this.#going = found === null ? { ...g, beyond: [] } : { ...found, course: g.course };
-    }
+  /**
+   * The way from here found: walked, whole, in place of whatever it did while it waited (stopping on a
+   * pixel ahead, or standing at the end of a way that led only part of the way).
+   */
+  #set(found: Found | null): void {
+    this.#going = found === null ? null : { ...found, course: new Course(found.from, found.points) };
+    [this.#stop, this.#near, this.#lost, this.#nearest] = [null, false, 0, Number.POSITIVE_INFINITY];
+  }
+
+  /** The next stop's way found: added to the way being walked (that one still), or the stops after it given up. */
+  #add(g: Going, found: Found | null): void {
+    if (this.#going !== g) return;
+    if (found !== null) g.course.add(found.points);
+    this.#going = found === null ? { ...g, beyond: [] } : { ...found, course: g.course };
   }
 
   /** It stops where it is going, by the keys or along a way. */
   halt(): void {
     this.#keys.clear();
     this.#asked = [];
-    [this.#going, this.#looking] = [null, null];
+    this.#going = null;
+    this.#wanted.drop();
   }
 
   /** It is put somewhere: it stands there. */
@@ -224,7 +224,8 @@ export class Walker extends Figure {
     [this.x, this.y, this.drawX, this.drawY] = [x, y, x, y];
     this.#was = { x, y };
     this.#told = { x, y };
-    [this.#going, this.#looking] = [null, null];
+    this.#going = null;
+    this.#wanted.drop();
     this.#stop = null;
     [this.#vx, this.#vy, this.speed] = [0, 0, 0];
   }
@@ -243,7 +244,7 @@ export class Walker extends Figure {
     const end = this.#ticks.endOf(dt);
     for (const a of this.#asked) this.#keys.set(a.dx, a.dy, end - a.ago);
     this.#asked = [];
-    this.#look();
+    this.#wanted.step();
     this.#freeIfShut(solid);
     const drawn = { x: this.drawX, y: this.drawY };
     const k = this.#ticks.run(dt, (from) => {
@@ -376,11 +377,11 @@ export class Walker extends Figure {
     const left = g.course.left(this);
     if (g.whole && left < STRIDE.ahead * 2 && g.beyond.length > 0) {
       // The next stop's way looked for as this one ends: walked on to once found.
-      this.#looking ??= { search: this.#wayTo(solid, g.course.end, g.beyond), as: "add", to: null };
+      if (!this.#wanted.pending) this.#wanted.ask(this.#wayTo(solid, g.course.end, g.beyond), (f) => this.#add(g, f));
       return;
     }
     // A way being looked for again: it comes before anything more is judged.
-    if (this.#looking !== null) return;
+    if (this.#wanted.pending) return;
     if (!g.whole && left < 0.5) {
       this.#again(solid, g);
       return;
@@ -401,7 +402,7 @@ export class Walker extends Figure {
       const nearer = end !== undefined && Math.hypot(end.x - from.x, end.y - from.y) > 4;
       return nearer && next !== null ? { ...next, beyond: g.beyond } : yield* w.#wayTo(solid, from, g.beyond);
     })(this);
-    this.#looking = { search, as: "set", to: g.beyond.at(-1) ?? g.to };
+    this.#wanted.ask(search, (found) => this.#set(found), g.beyond.at(-1) ?? g.to);
   }
 
   /** Tells where it is (it hears itself only: the rule's stretches start here). */

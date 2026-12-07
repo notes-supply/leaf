@@ -25,8 +25,8 @@ import { blocked, FOOT, freed, type Place, type Solid, SQUARE, standOn, TILE_PX,
 
 import {
   ALL_LAND,
+  clearAlong,
   drain,
-  landAlong,
   type LandAsk,
   landAt,
   type Search as Searching,
@@ -277,9 +277,10 @@ export function* wayTo(
   yield* landAt(land, to.x, to.y);
   const goal = yield* settled(land, () => freed(solid, to.x, to.y));
   const room = foot === FOOT ? ROOM : foot + 0.5;
-  // The straight way, where it is clear, needs no search: the land along it is asked for whole.
-  yield* landAlong(land, from.x, from.y, goal.x, goal.y, room + 2);
-  if (blocked(solid, from.x, from.y, goal.x, goal.y, room) === null) return { points: [goal], whole: true };
+  // The straight way, where it is clear, needs no search: judged a stretch of land at a time, and as
+  // far ahead as `REACH`; clear that far, it leads there, to be looked on from as the mover comes.
+  const straight = yield* clearAlong(solid, land, from, goal, room);
+  if (straight.why === null) return { points: [straight.to], whole: straight.to === goal };
   yield* landAt(land, from.x, from.y);
   const start = yield* settled(land, () => freed(solid, from.x, from.y));
   const [sx, sy] = [Math.floor(start.x / SQUARE), Math.floor(start.y / SQUARE)];

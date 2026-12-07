@@ -23,7 +23,7 @@
 import { blocked, type Place, type Solid, SQUARE, unsound } from "@sequoia-leaf/factory";
 
 import { ROLL, TURNS_A_SECOND } from "../art/trap.ts";
-import { ALL_LAND, drain, type LandAsk, PENDING, runSlice, type Search } from "./asking.ts";
+import { ALL_LAND, drain, type LandAsk, type Search, Wanted } from "./asking.ts";
 import type { Course } from "./course.ts";
 import { DRIVE } from "./feel.ts";
 import type { Lines } from "./lines.ts";
@@ -76,15 +76,6 @@ export interface Found {
   readonly stops: readonly Place[];
 }
 
-/**
- * A way being looked for (`asking.ts`): a slice of its search, giving back what is to be done with what
- * it found once it ends (else null), and where the trap is going meanwhile.
- */
-interface Looking {
-  readonly slice: () => (() => void) | null;
-  readonly to: Place | null;
-}
-
 /** What is asked of it in a step: the way to head, and how far it has left to go (none for the keys). */
 interface Asked {
   readonly angle: number;
@@ -119,7 +110,8 @@ export class Trap {
   holdsRoad: () => boolean = () => false;
   readonly #reins: Reins;
   #route: Route | null = null;
-  #looking: Looking | null = null;
+  /** The way waited on (`asking.ts`): a drive's, or one planned on or again; its answer is what is done with it. */
+  readonly #wanted = new Wanted<() => void>();
   /** The land its ways are looked for over: the country's, whose solid it waits for. */
   land: LandAsk = ALL_LAND;
   /** Its pace as its ground and its driver set it, and how fast that is changing; what it goes may be less, against something. */
@@ -165,12 +157,17 @@ export class Trap {
     return this.#route?.whole ?? false;
   }
   get bound(): Place | null {
-    return this.#route?.course.end ?? this.#looking?.to ?? null;
+    return this.#route?.course.end ?? this.#wanted.to;
+  }
+
+  /** Where it was last sent (the end of the stops it is driven along, or being looked for), whatever part of the way is found so far; null for nowhere. */
+  get goingTo(): Place | null {
+    return this.#route?.to ?? this.#wanted.to;
   }
 
   /** Whether it is setting off: a way being looked for (`drive`), none driven yet. */
   get settingOff(): boolean {
-    return this.#looking !== null && this.#route === null;
+    return this.#wanted.pending && this.#route === null;
   }
 
   /**
@@ -180,7 +177,10 @@ export class Trap {
    */
   steer(dx: number, dy: number, ago = 0, presses = this.#presses): void {
     this.#asked.push({ dx, dy, ago, presses });
-    if (dx !== 0 || dy !== 0) [this.#route, this.#looking] = [null, null];
+    if (dx !== 0 || dy !== 0) {
+      this.#route = null;
+      this.#wanted.drop();
+    }
   }
 
   get steered(): boolean {
@@ -192,7 +192,8 @@ export class Trap {
   halt(): void {
     this.#keys.clear();
     this.#asked = [];
-    [this.#route, this.#looking] = [null, null];
+    this.#route = null;
+    this.#wanted.drop();
   }
 
   /**
@@ -240,25 +241,13 @@ export class Trap {
     };
   }
 
-  /** A way looked for over frames, and what is done with what it finds once it ends. */
+  /** A way looked for over frames (any before it superseded), and what is done with what it finds, while it is the one wanted. */
   #lookFor<T>(search: Search<T>, then: (found: T) => void, to: Place | null): void {
-    this.#looking = {
-      to,
-      slice: () => {
-        const found = runSlice(search);
-        return found === PENDING ? null : () => then(found);
-      },
-    };
-  }
-
-  /** The way being looked for, for what is left of this frame's share. */
-  #look(): void {
-    const l = this.#looking;
-    if (l === null) return;
-    const done = l.slice();
-    if (done === null) return;
-    this.#looking = null;
-    done();
+    const answered = (function* (): Search<() => void> {
+      const found = yield* search;
+      return () => then(found);
+    })();
+    this.#wanted.ask(answered, (apply) => apply(), to);
   }
 
   /** It is put somewhere, standing, heading as it was. */
@@ -267,7 +256,8 @@ export class Trap {
     this.#was = { x, y };
     this.#told = { x, y };
     [this.speed, this.#pace, this.#gather] = [0, 0, 0];
-    [this.#route, this.#looking] = [null, null];
+    this.#route = null;
+    this.#wanted.drop();
     this.#turning = false;
     this.#reins.drop();
   }
@@ -280,7 +270,7 @@ export class Trap {
       this.#presses = a.presses;
     }
     this.#asked = [];
-    this.#look();
+    this.#wanted.step();
     const drawn = { x: this.drawX, y: this.drawY };
     const k = this.#ticks.run(dt, (from) => {
       this.#was = { x: this.x, y: this.y };
@@ -317,7 +307,8 @@ export class Trap {
     if (r === null) return null;
     const left = r.course.left(this);
     if (left < 0.05) {
-      if (this.#pace < CREEP) this.#atEnd();
+      // A course whose way on is being found is not at its end: it stands there, saying nothing, and goes on.
+      if (this.#pace < CREEP && !this.#wanted.pending) this.#atEnd();
       return null;
     }
     const ahead = Math.max(24, this.#pace * 0.3);
@@ -382,7 +373,8 @@ export class Trap {
     const go = Math.min(d, Math.max(this.#pace, CREEP) * STEP);
     if (d > 1e-6 && !this.#to(solid, this.x + ((end.x - this.x) / d) * go, this.y + ((end.y - this.y) / d) * go))
       return false;
-    if (Math.hypot(end.x - this.x, end.y - this.y) < 1e-6) this.#atEnd();
+    // On its end: there, unless its way on is being found (it waits there for it).
+    if (Math.hypot(end.x - this.x, end.y - this.y) < 1e-6 && !this.#wanted.pending) this.#atEnd();
     return true;
   }
 
@@ -469,7 +461,7 @@ export class Trap {
   #progress(solid: Solid): void {
     const r = this.#route;
     // A way being looked for (planned on, or again) comes before anything more is judged.
-    if (r === null || this.#looking !== null) return;
+    if (r === null || this.#wanted.pending) return;
     const left = r.course.left(this);
     // A way that leads only part of the way is planned on from near its end, never stopped at in silence.
     if (!r.whole && !r.last && left < PLAN_ON) {

@@ -329,7 +329,7 @@ export class Out {
     const end = riding && this.solids.inside(to) ? this.solids.outside() : to;
     const by = walking(p) ? this.#byGate(to) : null;
     const goes =
-      riding || by === null ? this.abroad.tap(end) : this.abroad.figure.goFind(this.solids.you, by, COUNTRY_MOST, end);
+      riding || by === null ? this.abroad.tap(end) : this.abroad.walk(this.solids.you, by, COUNTRY_MOST, end);
     // A place there is no going nearer to says so, once you stop (`step`).
     this.#sent = { x: end.x, y: end.y };
     if (!goes) this.#stopped();
@@ -452,7 +452,7 @@ export class Out {
       you.at(gate.porch.x, gate.porch.y) === null;
     const stops = byGate ? known([sill, gate.porch, to]) : this.abroad.footStops(from, to);
     this.#sent = { x: to.x, y: to.y };
-    return this.abroad.figure.goFind(this.solids.you, stops, COUNTRY_MOST, to);
+    return this.abroad.walk(this.solids.you, stops, COUNTRY_MOST, to);
   }
 
   /** A frame of `dt` seconds: you, the trap and the people round you; and where you are, told to the country's room. */
