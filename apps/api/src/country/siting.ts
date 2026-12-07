@@ -67,6 +67,20 @@ export class Siting extends RpcGroup.make(
       Missing,
     ]),
   }),
+  Rpc.make("Ends", {
+    payload: {},
+    success: Schema.Union([
+      Schema.Struct({
+        ends: Schema.Array(Schema.Struct({ site: Schema.Number, town: Schema.Int, length: Schema.Number })),
+        roads: Schema.Array(Schema.Struct({ from: Schema.Int, to: Schema.Int, length: Schema.NullOr(Schema.Number) })),
+      }),
+      Missing,
+    ]),
+  }),
+  Rpc.make("OutpostTowns", {
+    payload: {},
+    success: Schema.Union([Schema.Struct({ towns: Schema.Array(Schema.Int) }), Missing]),
+  }),
   Rpc.make("Drives", {
     payload: { from: Schema.Number, town: Schema.Int },
     success: Schema.Union([

@@ -11,14 +11,23 @@
  * for the largest second-kind site) is waited for, when a home is taken. A part of the plan Leaf has
  * not kept yet is "coming" too, until the plan's thread has kept it.
  */
-import { composeSiteMap, COUNTRY_SEED, type SiteRecord } from "@sequoia-leaf/country";
+import { composeSiteMap, COUNTRY_SEED, driveOf, type End, type SiteRecord } from "@sequoia-leaf/country";
 import { Cause, Context, Effect, Layer, Scope } from "effect";
 import { RpcClient, RpcWorker } from "effect/rpc";
 
 import { AppConfig } from "../config.ts";
 import { type Recent, recent } from "../play/recent.ts";
 import { pool } from "../workers/platform.ts";
-import { type Drive, type Made, orMissing, type Routed, type SiteBox, type SiteWork, type Way } from "./site-work.ts";
+import {
+  type Drive,
+  type Ends,
+  type Made,
+  orMissing,
+  type Routed,
+  type SiteBox,
+  type SiteWork,
+  type Way,
+} from "./site-work.ts";
 import { SitesStart, Siting } from "./siting.ts";
 
 /** What a question of the sites' thread came to: its answer, or the part of the plan it needs that Leaf has not kept yet. */
@@ -38,6 +47,10 @@ export interface SiteWorker {
   readonly outposts: (town: number) => Effect.Effect<Worked<{ readonly sites: readonly SiteBox[] }>, unknown>;
   readonly outpostLand: (site: number) => Effect.Effect<Worked<Made>, unknown>;
   readonly routeLength: (from: number, to: number) => Effect.Effect<Worked<Routed>, unknown>;
+  /** The towns open for outposts, the nearest the capital first (`SiteWork.outpostTowns`). */
+  readonly outpostTowns: () => Effect.Effect<Worked<{ readonly towns: readonly number[] }>, unknown>;
+  /** Every drive's ends (`SiteWork.ends`). */
+  readonly ends: () => Effect.Effect<Worked<Ends>, unknown>;
   /** The drive from a home's site to each home site of a town open for outposts (`SiteWork.drives`). */
   readonly drives: (from: number, town: number) => Effect.Effect<Worked<{ readonly sites: readonly Drive[] }>, unknown>;
   /** A town's sites far out, made from their land records (`composeSiteMap`). */
@@ -97,6 +110,10 @@ export interface Sites {
    * `HOLDINGS_KEPT` town and home asked for last; coming while worked out on the sites' thread.
    */
   readonly drives: (from: number, town: number) => Effect.Effect<Asked<ReadonlyMap<number, Way | null>>>;
+  /** The towns open for outposts, the nearest the capital first: kept for good once known. */
+  readonly outpostTowns: Effect.Effect<Asked<readonly number[]>>;
+  /** Every drive's ends, worked out once on the sites' thread and kept for good: once kept, `drives` says each drive between towns at once from them. */
+  readonly ends: Effect.Effect<Asked<DriveEnds>>;
   /**
    * A town's sites far out for its lands list as it stands (`key`): its own map once made; meanwhile
    * the last one made for the town, else when to ask again. Made on the sites' thread from the records
@@ -128,6 +145,8 @@ export const threadSites = (dir: string, seed: number): Effect.Effect<SiteWorker
       outpostLand: (site) => client.OutpostLand({ site }),
       routeLength: (from, to) => client.RouteLength({ from, to }),
       drives: (from, town) => client.Drives({ from, town }),
+      outpostTowns: () => client.OutpostTowns({}),
+      ends: () => client.Ends({}),
       siteMap: (sites) => Effect.map(client.SiteMap({ sites }), (got) => got.bytes),
     };
   });
@@ -142,8 +161,41 @@ export const workHere = (work: SiteWork): SiteWorker => ({
   outpostLand: (site) => Effect.sync(() => orMissing(() => work.outpostLand(site))),
   routeLength: (from, to) => Effect.sync(() => orMissing(() => work.routeLength(from, to))),
   drives: (from, town) => Effect.sync(() => orMissing(() => ({ sites: work.drives(from, town) }))),
+  outpostTowns: () => Effect.sync(() => orMissing(() => ({ towns: work.outpostTowns() }))),
+  ends: () => Effect.sync(() => orMissing(() => work.ends())),
   siteMap: (sites) => Effect.sync(() => composeSiteMap(sites)),
 });
+
+/** Every drive's ends as the serving thread holds them: each site's end, a town's sites in its order, and the roads between towns by `from>to`. */
+export interface DriveEnds {
+  readonly ends: ReadonlyMap<number, End>;
+  readonly byTown: ReadonlyMap<number, readonly number[]>;
+  readonly roads: ReadonlyMap<string, number | null>;
+}
+
+/** The sites' thread's ends as held (`DriveEnds`). */
+const endsOf = (got: Ends): DriveEnds => {
+  const byTown = new Map<number, number[]>();
+  for (const e of got.ends) byTown.set(e.town, [...(byTown.get(e.town) ?? []), e.site]);
+  return {
+    ends: new Map(got.ends.map((e) => [e.site, { town: e.town, length: e.length }])),
+    byTown,
+    roads: new Map(got.roads.map((r) => [`${r.from}>${r.to}`, r.length])),
+  };
+};
+
+/** Each drive from a home's site to a town's sites, from every drive's ends (`driveOf`); none where they do not say it (a home in that town, or a pair of towns not kept), and it is worked out instead. */
+function drivesFrom(table: DriveEnds, from: number, town: number): ReadonlyMap<number, Way | null> | null {
+  const start = table.ends.get(from);
+  const roads = start === undefined ? undefined : table.roads.get(`${start.town}>${town}`);
+  if (start === undefined || start.town === town || roads === undefined) return null;
+  const said = new Map<number, Way | null>();
+  for (const site of table.byTown.get(town) ?? []) {
+    const end = table.ends.get(site);
+    said.set(site, end === undefined || roads === null ? null : driveOf(start, end, roads));
+  }
+  return said;
+}
 
 /** The key a yard's reach is kept under: its plots, in order. */
 const reachKey = (reached: readonly string[]): string => reached.toSorted().join(",");
@@ -261,6 +313,8 @@ export const sitesOn = (worker: Effect.Effect<SiteWorker, unknown, Scope.Scope>)
       const seconds: Slots<readonly SiteBox[]> = { kind: "seconds", kept: recent(HOLDINGS_KEPT) };
       const outposts: Slots<readonly SiteBox[]> = { kind: "outposts", kept: recent(HOLDINGS_KEPT) };
       const drives: Slots<ReadonlyMap<number, Way | null>> = { kind: "drives", kept: recent(HOLDINGS_KEPT) };
+      const towns: Slots<readonly number[]> = { kind: "towns", kept: recent(1) };
+      const ends: Slots<DriveEnds> = { kind: "ends", kept: recent(1) };
       const siteMap = siteMapsOn(started, scope, working);
       const lands = landsMade(started);
       const made = lands.made;
@@ -303,13 +357,26 @@ export const sitesOn = (worker: Effect.Effect<SiteWorker, unknown, Scope.Scope>)
           ),
         outpostLand: (site) => made(site, (w) => w.outpostLand(site)),
         unmade: lands.unmade,
-        drives: (from, town) =>
-          ask(
-            drives,
-            `${town}:${from}`,
-            (w) => w.drives(from, town),
-            (got) => new Map(got.sites.map((d) => [d.site, d.way])),
-          ),
+        outpostTowns: ask(
+          towns,
+          "",
+          (w) => w.outpostTowns(),
+          (got) => got.towns,
+        ),
+        ends: ask(ends, "", (w) => w.ends(), endsOf),
+        drives: (from, town) => {
+          // Said at once from every drive's ends where they are kept; else worked out for the town and the home.
+          const table = ends.kept.get("");
+          const said = table === undefined ? null : drivesFrom(table, from, town);
+          return said !== null
+            ? Effect.succeed({ is: "kept" as const, value: said })
+            : ask(
+                drives,
+                `${town}:${from}`,
+                (w) => w.drives(from, town),
+                (got) => new Map(got.sites.map((d) => [d.site, d.way])),
+              );
+        },
         routeLength: (from, to) =>
           Effect.flatMap(started, (w) => w.routeLength(from, to)).pipe(
             Effect.map((got) => (isMissing(got) ? { coming: ASK_AGAIN } : got)),

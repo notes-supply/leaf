@@ -47,6 +47,7 @@ import {
   type Unreadable,
   yardOf,
 } from "./home-keeping.ts";
+import { naturalTaking } from "./natural.ts";
 import type { SiteBox, Way } from "./site-work.ts";
 import { LAND_NOT_MADE, type Sites } from "./sites.ts";
 
@@ -199,7 +200,9 @@ const takeNow = (cx: Keeping, playing: Playing, site: number, asked: number) => 
     const { balance } = yield* purseOf(cx.deps, player);
     const before = outpostRefusal(now.yard, spendable(now.yard, balance), asked);
     if (before !== null) return { answer: no(before.code, before.why) };
-    const made = yield* cx.sites.outpostLand(site);
+    // The site's natural land where it is made: the land every outpost there is given.
+    const made =
+      (yield* naturalTaking(cx.deps.natural, cx.deps.lands, cx.sites, site)) ?? (yield* cx.sites.outpostLand(site));
     if ("coming" in made) return { answer: { is: "coming", seconds: made.coming } };
     if ("box" in made) return yield* keepOutpost(cx, playing, { ...now, yard: now.yard }, made, asked);
     if ("refused" in made && made.refused === "not_made") return { answer: no("land_not_made", LAND_NOT_MADE) };

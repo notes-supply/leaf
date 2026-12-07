@@ -50,6 +50,10 @@ export {
   routeWay,
   SITE_REACH,
   townOfSite,
+  driveOf,
+  type End,
+  endOf,
+  roadsBetween,
 } from "./routes.ts";
 export { type NamesMap, SITE_NAMES_VERSION, siteNames, siteNamesSteps } from "./sitenames.ts";
 export { CAPITAL_NAME, TOWN_NAMES_VERSION, townNames } from "./townnames.ts";

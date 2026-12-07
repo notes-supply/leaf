@@ -27,6 +27,7 @@ import { NaturalLands } from "../src/country/natural.ts";
 import { countryPlanOf, type Keeping } from "../src/country/plan.ts";
 import { countrySitesOf, threadSites } from "../src/country/sites.ts";
 import { Stills } from "../src/country/stills.ts";
+import { WarmCountry } from "../src/country/warm.ts";
 import { databaseAt } from "../src/db.ts";
 import { Credits } from "../src/earning/run.ts";
 import type { CreditSource } from "../src/earning/sync.ts";
@@ -135,6 +136,8 @@ export interface Fakes {
    * nothing is ever worked out: a test of the country's room has no thread baking the plan.
    */
   readonly planner?: Keeping["planner"];
+  /** Whether the country is made ahead from Leaf's start, as production does (`warm.ts`); not by default. */
+  readonly warm?: boolean;
   /**
    * What works the country's sites out while the country is open (`countrySitesOf`): the sites'
    * thread on the plan's folder unless given, as a test of homes gives the work on a region of its own.
@@ -315,7 +318,7 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
       playing,
       credits,
       Sittings.layer.pipe(Layer.provideMerge(CallMembers.layer)),
-      Homes.layer.pipe(Layer.provide(CountryRoom.layer), Layer.provide(playing)),
+      Homes.layer.pipe(Layer.provide(CountryRoom.layer), Layer.provide(playing), Layer.provide(NaturalLands.layer)),
       Stills.layer,
       NaturalLands.layer,
     ).pipe(Layer.provideMerge(between.pipe(Layer.provideMerge(stores)))),
@@ -326,6 +329,8 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
     Layer.provideMerge(countryPlanOf(fakes.planner ?? idlePlanner).pipe(Layer.provide(outside))),
     Layer.provideMerge(countrySitesOf(fakes.sites ?? threadSites).pipe(Layer.provide(outside))),
     Layer.provideMerge(Layer.succeed(References.MaxOpsBeforeYield)(fakes.stepsBeforeYield ?? 2048)),
+    // The country is made ahead from the start only where a test asks for it (`warm.ts`).
+    Layer.provideMerge(Layer.succeed(WarmCountry)(fakes.warm ?? false)),
   );
   // Layers built through the same memo map are built once, so `run` and `app` see the same database.
   const memoMap = Layer.makeMemoMapUnsafe();

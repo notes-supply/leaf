@@ -9,6 +9,7 @@
  * of, the stretches round the capital; the land's chunks are read as the sites asked of need them.
  */
 import {
+  endOf,
   holds,
   homeRule,
   legsOf,
@@ -16,6 +17,7 @@ import {
   outpostRule,
   outpostShare,
   outpostTown,
+  roadsBetween,
   routeLength,
   secondSites,
   secondStretches,
@@ -97,6 +99,12 @@ export interface Way {
 /** A route's three legs (out, the roads, in) as a drive's lanes and roads; none where none joins them. */
 const wayOf = (legs: readonly [number, number, number] | null): Way | null =>
   legs === null ? null : { lanes: legs[0] + legs[2], roads: legs[1] };
+/** Every drive's ends (`SiteWork.ends`): each site's, and the roads between the towns they meet. */
+export interface Ends {
+  readonly ends: readonly { readonly site: number; readonly town: number; readonly length: number }[];
+  readonly roads: readonly { readonly from: number; readonly to: number; readonly length: number | null }[];
+}
+
 /** The drive to a site from a home (`SiteWork.drives`): its lanes' and roads' tiles; null where none joins them. */
 export interface Drive {
   readonly site: number;
@@ -178,6 +186,49 @@ export class SiteWork {
     const region = this.#opened;
     if (!holds(region, p, reached)) return { holdsNot: notHeld(region, p, reached) };
     return { box: boxOf(p), text: landText(siteLand(region, p, homeRule(reached))) };
+  }
+
+  /**
+   * Every drive's ends, once (`Ends`): each site a member may drive from or to (the capital's home and
+   * second-kind sites, and every town's sites as outposts, each town's part laid; a town whose part is
+   * not kept yet left out), and the roads
+   * between each town those of the capital meet and each town open for outposts. From them any drive
+   * between towns is said at once (`driveOf`), as `drives` would work it out.
+   */
+  ends(): Ends {
+    const { layout } = this.#opened;
+    // A town whose part is not kept yet is left out: its drives are worked out as asked (`drives`).
+    const laid = (t: number): Parcel[] | null => {
+      try {
+        return this.#homes(t);
+      } catch (e) {
+        if (e instanceof Missing) return null;
+        throw e;
+      }
+    };
+    const towns = this.outpostTowns().filter((t) => laid(t) !== null);
+    const from = [...OPEN_TOWNS.flatMap((t) => this.#homes(t)), ...this.#capitalSeconds()];
+    const to = towns.flatMap((t) => laid(t) ?? []);
+    const ends = [...from, ...to].flatMap((p) => {
+      const end = endOf(layout, p.n);
+      return end === null ? [] : [{ site: p.n, ...end }];
+    });
+    const starts = new Set(from.flatMap((p) => ends.find((e) => e.site === p.n)?.town ?? []));
+    const roads = [...starts].flatMap((a) =>
+      towns.filter((b) => b !== a).map((b) => ({ from: a, to: b, length: roadsBetween(layout, a, b) })),
+    );
+    return { ends, roads };
+  }
+
+  /** The towns open for outposts, the nearest the capital's square first (as the country is made ahead, `warm.ts`). */
+  outpostTowns(): number[] {
+    const { towns } = this.#opened.layout;
+    const capital = towns[0] ?? { x: 0, y: 0 };
+    const far = (t: { readonly x: number; readonly y: number }): number => Math.hypot(t.x - capital.x, t.y - capital.y);
+    return towns
+      .filter((t) => outpostTown(t.id))
+      .toSorted((a, b) => far(a) - far(b))
+      .map((t) => t.id);
   }
 
   /** The home sites of a town open for outposts (every town but the capital), as claims keep them; none for another. */

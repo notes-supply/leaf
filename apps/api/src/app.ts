@@ -17,6 +17,7 @@ import { PlanRoute } from "./country/route.ts";
 import { SiteMapRoute } from "./country/sitemap-route.ts";
 import { countrySitesOf } from "./country/sites.ts";
 import { Stills } from "./country/stills.ts";
+import { CountryWarm } from "./country/warm.ts";
 import { Database } from "./db.ts";
 import { Interactions } from "./discord/interactions.ts";
 import { LeafRole } from "./discord/roles.ts";
@@ -62,6 +63,8 @@ export const Routes = Layer.mergeAll(
   Layer.mergeAll(ApiRoutes, Pages, PlanRoute, SiteMapRoute, LandRoute, NotFound, SignInRoutes, ActivityRoutes).pipe(
     Layer.provide(Observed.layer),
   ),
+  // What a member's first minutes ask of the country, made ahead from the start while it is open.
+  CountryWarm,
   LiveRoute,
   SafetyHeaders,
 ).pipe(Layer.provide(Identities.layer));
@@ -172,7 +175,7 @@ export const Services = Layer.mergeAll(
   // What the bot is asked on Discord: `/leaf`, and the Leaf role's buttons.
   Interactions.layer,
   // Homes in the country, while it is open: the choices, the takes, the claims and their marks.
-  Homes.layer.pipe(Layer.provide(Playing)),
+  Homes.layer.pipe(Layer.provide(Playing), Layer.provide(NaturalLands.layer)),
   // The stills of yards in the country, for pages to draw neighbours' yards frozen.
   Stills.layer,
   // Every home site's natural land, made in the background while the country is open.

@@ -11,9 +11,12 @@ import { describe, expect, it } from "bun:test";
 import type { PlayerId } from "@sequoia-leaf/core";
 import { legsOf, routeLength } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
+import { Effect } from "effect";
 
+import { CountrySites, type Sites } from "../src/country/sites.ts";
 import { alice, bob, countryLeaves, jsonOf, keep } from "./country-leaf.ts";
 import { A, B, OUTPOST, OUTPOST2, testRegion } from "./country-sites.ts";
+import { until } from "./waits.ts";
 
 const { leafWith } = countryLeaves();
 type Leaf = ReturnType<typeof leafWith>;
@@ -70,6 +73,21 @@ describe("the drive from a member's home", () => {
     expect([first.status, (await jsonOf(first))["code"]]).toEqual([202, "coming"]);
     expect(await drives(await outposts(l, "bob"))).toEqual(bySite(B.n));
     expect(bySite(B.n)).not.toEqual(bySite(A.n));
+  });
+
+  it("made ahead (every drive's ends, `warm.ts`), is said at the first ask, as the plan says it", async () => {
+    const l = leafWith(true, ":memory:", undefined, { warm: true });
+    expect((await l.call("alice", "GET", "/v1/game/hello")).status).toBe(200);
+    const kept = (ask: (s: Sites) => Effect.Effect<{ readonly is: string }>) =>
+      l.leaf.run(
+        CountrySites.use((s) => (s === null ? Effect.succeed(false) : Effect.map(ask(s), (a) => a.is === "kept"))),
+      );
+    await until(() => kept((s) => s.ends), "every drive's ends");
+    await until(() => kept((s) => s.outposts(TOWN())), "the town's sites as outposts");
+    await homed(l, "alice", alice, A.n);
+    const first = await l.call("alice", "GET", `/v1/game/country/towns/${TOWN()}/outposts`);
+    expect(first.status).toBe(200);
+    expect(await drives(first)).toEqual(bySite(A.n));
   });
 
   it("is none for a member with no home", async () => {

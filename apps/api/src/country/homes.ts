@@ -53,6 +53,7 @@ import {
   yardOf,
 } from "./home-keeping.ts";
 import { markClaims, type MarkLegs } from "./marks.ts";
+import { NaturalLands, naturalTaking } from "./natural.ts";
 import { type GivingUp, type OutpostChoices, outpostsOn, type OutpostTaking, type Places } from "./outpost-keeping.ts";
 import { type Buying, type Ends, type Joining, lengthsFor, routesOn, type Sending } from "./route-keeping.ts";
 import { listOf, NO_ROUTES, type RoutesList, routesOf } from "./route-marks.ts";
@@ -202,6 +203,7 @@ export class Homes extends Context.Service<
         watchers: yield* Watchers,
         random: yield* SecureRandom.SecureRandom,
         play: yield* Play,
+        natural: yield* NaturalLands,
       };
       const marked = new Map<number, string>();
       // Every route in the country as one list, made as the marks are: after each change of the country's and each minute.
@@ -376,7 +378,9 @@ function homesOn(sites: Sites, deps: Deps, markSoon: Effect.Effect<void>) {
       const second = offer.value.seconds.some((c) => c.site === site);
       // A second-kind site the yard is not offered is refused before its land is made.
       if (readParcelId(site).kind === "second" && !second) return { answer: notOffered };
-      const made = yield* sites.land(site, reached);
+      // A yard within the first ring is given the site's natural land where it is made: the land its making would give.
+      const natural = homestead(reached) ? yield* naturalTaking(deps.natural, deps.lands, sites, site) : null;
+      const made = natural ?? (yield* sites.land(site, reached));
       if ("coming" in made) return { answer: { is: "coming", seconds: made.coming } };
       if ("refused" in made) return { answer: refusedSite(made.refused, second) };
       if ("holdsNot" in made)
