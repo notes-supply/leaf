@@ -143,6 +143,8 @@ function keepClear(nav: HTMLElement): void {
   if (nav.dataset["place"] === place) return;
   nav.dataset["place"] = place;
   nav.style.cssText = place;
+  // Moved, it covers another part of the screen: what keeps clear of it is measured again (`main.ts`).
+  rungHooks.changed();
 }
 
 /** The bar, put on the page hidden; shown and lit as the rung changes, and kept clear of the yard's project as it is shown, and again when the window changes. Gives how to bring it up to date. */
@@ -153,7 +155,10 @@ export function rungBar(): () => void {
   bar.back = button("wood back-to-you", [el("span", "", { text: "Back to you" })], () => rungHooks.back());
   bar.nav = el("nav", "rungs k-s", { "aria-label": "Zoom" }, ...bar.plates, bar.back);
   bar.nav.hidden = true;
-  document.body.append(bar.nav, outlineKey());
+  const key = outlineKey();
+  document.body.append(bar.nav, key);
+  // The key coming at the Town rung, or folding, changes what a sheet at the foot stands over (`main.ts`, `--keyh`).
+  scope().observe(key, "size", () => rungHooks.changed());
   // A window made larger or smaller moves the card and the shelf: the bar is placed again then too.
   scope().on(window, "resize", () => {
     if (bar.nav !== null) keepClear(bar.nav);

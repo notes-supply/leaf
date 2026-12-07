@@ -145,6 +145,16 @@ describe("a card drawn again", () => {
     expect(place()).toEqual([x - 300, y - 150]);
     expect(cards(page.body).map(words).join(" ")).toContain("Gauge 2");
   });
+  test("asked for by a game's thing that wants the foot (`Keep.foot`), on a sheet screen it is a sheet whatever pressed it; else a mouse's card floats", () => {
+    if (!shown.page) throw new Error("no page");
+    Object.defineProperty(globalThis, "window", { value: { ...WINDOW, matchMedia: () => ({ matches: true }) } });
+    register("gauge", () => ({ name: "Gauge" }));
+    deck.pin("gauge:1", { x: 600, y: 300, w: 32, h: 32, keep: { foot: true } }, "mouse", canvasCard);
+    const kept = cards(shown.page.body)[0]?.className.split(" ").includes("sheet");
+    close();
+    deck.pin("gauge:2", { x: 600, y: 300, w: 32, h: 32 }, "mouse", canvasCard);
+    expect([kept, cards(shown.page.body)[0]?.className.split(" ").includes("sheet")]).toEqual([true, false]);
+  });
   test("as a sheet along an edge, is not one a game keeps beside its thing", () => {
     const page = shown.page;
     if (!page) throw new Error("no page");

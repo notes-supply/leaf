@@ -10,9 +10,9 @@ import { bareLand } from "@sequoia-leaf/factory/test/land.ts";
 import { aPage, Part } from "@sequoia-leaf/kit/standin.ts";
 
 import { offerLines, outpostBody, type OutpostShown } from "./card.ts";
-import type { OutpostChoices } from "./leaf.ts";
+import type { OutpostChoices, OutpostSite } from "./leaf.ts";
 
-const FREE = { site: 91, free: true, yours: false };
+const FREE: OutpostSite = { site: 91, free: true, yours: false, drive: null };
 const chosen = (refused: { code: string; message: string } | null, sites = [FREE]): OutpostChoices => ({
   is: "chosen",
   town: 2,
@@ -49,6 +49,12 @@ afterEach(() => page.done());
 function onPage(): void {
   page.done = aPage().done;
 }
+
+/** The lines of a free site's card whose drive from your home is `drive`. */
+const at = (drive: { lanes: number; roads: number } | null): string[] =>
+  outpostBody({ ...SHOWN, choices: chosen(null, [{ ...FREE, drive }]) }, NONE).body.map((p) =>
+    p instanceof Part ? p.textContent : "",
+  );
 
 describe("an outpost site's card", () => {
   beforeEach(onPage);
@@ -107,6 +113,16 @@ describe("an outpost site's card", () => {
     const { foot } = outpostBody({ ...SHOWN, taking: { site: 91, town: "Broadfield" } }, NONE);
     expect(takeButton(foot)?.textContent).toBe("Taking it...");
     expect(takeButton(foot)?.hasAttribute("disabled")).toBe(true);
+  });
+
+  test("under the town's name, how long the drive is from your home, as Leaf measured it; nothing where Leaf gave none", () => {
+    // 1,204 tiles of lanes at 28 a second and 35,802 of roads at 52: 731.5 s.
+    expect(at({ lanes: 1_204, roads: 35_802 }).slice(0, 2)).toEqual([
+      "About 12 minutes' drive from your home.",
+      "Free",
+    ]);
+    expect(at({ lanes: 96, roads: 2 })[0]).toBe("Under a minute's drive from your home.");
+    expect(at(null)[0]).toBe("Free");
   });
 
   test("another site being taken: said, and the button not offered (one take at a time)", () => {

@@ -8,6 +8,7 @@
 import { type Answer, ask, isRecord } from "@sequoia-leaf/kit/net.ts";
 
 import { type Asking, comingOf, num, shut } from "../home/routes.ts";
+import { type Drive, driveOf } from "../places.ts";
 
 /** Why Leaf would not take or give up an outpost: its code and its words. */
 export interface Refused {
@@ -16,12 +17,20 @@ export interface Refused {
   readonly message: string;
 }
 
-/** A town's sites as outposts: each, whether it is free and whether it is yours; the next one's price (none past the last), and why one may not be taken now. */
+/** A site of a town's outposts as Leaf lists it: its number, whether it is free and whether it is yours, and the drive to it from your home's gate (none with no home, or no way). */
+export interface OutpostSite {
+  readonly site: number;
+  readonly free: boolean;
+  readonly yours: boolean;
+  readonly drive: Drive | null;
+}
+
+/** A town's sites as outposts: each (`OutpostSite`); the next one's price (none past the last), and why one may not be taken now. */
 export type OutpostChoices =
   | {
       readonly is: "chosen";
       readonly town: number;
-      readonly sites: readonly { readonly site: number; readonly free: boolean; readonly yours: boolean }[];
+      readonly sites: readonly OutpostSite[];
       readonly price: number | null;
       readonly refused: { readonly code: string; readonly message: string } | null;
     }
@@ -49,12 +58,16 @@ export function refusedOf(a: Answer): Refused | null {
   return { is: "refused", code: body.code, message: typeof body.message === "string" ? body.message : "" };
 }
 
-/** A site of the list, or null. */
-function siteOf(v: unknown): { site: number; free: boolean; yours: boolean } | null {
+/** A site of the list, or null: its drive null, or Leaf's two whole numbers (`driveOf`). */
+function siteOf(v: unknown): OutpostSite | null {
   const site = isRecord(v) ? num(v.site) : null;
-  if (!isRecord(v) || site === null || typeof v.free !== "boolean") return null;
-  return { site, free: v.free, yours: v.yours === true };
+  const drive = isRecord(v) ? driveOf(v.drive) : undefined;
+  if (!isRecord(v) || site === null || typeof v.free !== "boolean" || drive === undefined) return null;
+  return { site, free: v.free, yours: v.yours === true, drive };
 }
+
+/** The drives Leaf has given to sites of towns' outposts, from your home's gate, by site: what a place's card on the map says at home (`ui/place-card.ts`). */
+export const heardDrives = new Map<number, Drive>();
 
 /** Leaf's word why an outpost may not be taken now: none (null), its code and words, or undefined for one that does not read. */
 export function whyNot(v: unknown): { readonly code: string; readonly message: string } | null | undefined {
@@ -110,7 +123,11 @@ export interface Outposts {
 }
 
 export const outpostsOn = (asking: Asking = ask): Outposts => ({
-  choices: async (town) => readOutpostChoices(await asking(`/v1/game/country/towns/${town}/outposts`)),
+  choices: async (town) => {
+    const c = readOutpostChoices(await asking(`/v1/game/country/towns/${town}/outposts`));
+    if (c.is === "chosen") for (const s of c.sites) if (s.drive !== null) heardDrives.set(s.site, s.drive);
+    return c;
+  },
   take: async (site, price) =>
     readOutpostTaking(
       await asking("/v1/game/country/outposts", {

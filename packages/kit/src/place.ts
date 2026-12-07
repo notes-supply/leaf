@@ -22,8 +22,9 @@ export interface Box {
 /**
  * How a card for a thing on a game's canvas asks to be placed beyond the rule (a place pressed on a
  * map): beside the thing on the side with the most room, clear of what `clear` gives (the interface
- * over the canvas, CSS pixels: `roomiest`); and under a finger as a sheet along the bottom whatever
- * it covers (`foot`: the game moves what is under it out from under the sheet). `placed` is told where
+ * over the canvas, CSS pixels: `roomiest`); and on a screen where cards are sheets, a sheet along the
+ * bottom whatever pressed it and whatever it covers (`foot`: the game moves what is under it out from
+ * under the sheet; a mouse there gets the sheet a finger does, never a card over the interface). `placed` is told where
  * the card stands each time it is placed, and whether it is a sheet: the game keeps what moves clear
  * of it by arithmetic, never asking the page.
  */
@@ -135,6 +136,10 @@ export function beside(
     most: Math.floor(room.h - 2 * EDGE),
   };
 }
+
+/** Whether what a card stands beside asks for a sheet at the foot wherever cards are sheets, whatever pressed it (`Keep.foot`). */
+export const footed = (at: object): boolean =>
+  "keep" in at && typeof at.keep === "object" && at.keep !== null && "foot" in at.keep && at.keep.foot === true;
 
 /** Whether two boxes overlap. */
 /** Whether two boxes overlap. */
