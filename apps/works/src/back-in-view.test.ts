@@ -24,7 +24,7 @@ const { goesOut, leave } = await import("./figure/you.ts");
 const { Walker } = await import("./figure/walker.ts");
 const { S } = await import("./state.ts");
 const { DRIVING_STEP } = await import("./zoom.ts");
-const { DRIVE } = await import("./figure/feel.ts");
+const { DRIVE, VIEW } = await import("./figure/feel.ts");
 const { Painter } = await import("@sequoia-leaf/kit/painter.ts");
 const { scope } = await import("@sequoia-leaf/kit/scope.ts");
 
@@ -63,7 +63,8 @@ function you(start: Place = AT): { ground: Ground | null; at: Place; pace: numbe
     tap: () => false,
     halt: () => {},
     put: () => {},
-    view: () => me.at,
+    // The view looks ahead of the trap the way it heads (east), as the real one does (`VIEW.ahead`).
+    view: () => ({ x: me.at.x + me.pace * VIEW.ahead.seconds, y: me.at.y }),
     draw: () => {},
   });
   return me;
@@ -223,33 +224,47 @@ describe("the view coming back in from the driving rung", () => {
     for (let k = 0; k < 200; k++) frame();
   });
 
-  test("moving on a lane as it comes in, at 60 and at 30 frames a second, the view shown is the view painted ahead: no row or column of it unpainted", () => {
+  test("moving on a lane as it comes in, the view looking ahead, held or let go, at 60 and 30 frames a second and pixel ratios 1 and 2: the first near frame shows the box waited on, painted, and each waiting frame paints that box", () => {
     const missed: string[] = [];
     for (const fps of [60, 30])
-      for (let off = 0; off < 128; off += 8) {
-        const { me, frame, floor } = onScreen(SCREENS[0] ?? { w: 3840, h: 2160, dpr: 1 }, AT_ONCE, fps, {
-          x: AT.x + off,
-          y: AT.y + off / 2,
-        });
-        for (let k = 0; k < fps; k++) frame();
-        me.ground = "road";
-        me.pace = DRIVE.road;
-        for (let k = 0; k < 4 * fps; k++) frame();
-        // Onto a lane at its pace: the view comes back in as you go on.
-        me.ground = "lane";
-        me.pace = DRIVE.lane;
-        // The first near frame: what of the view shown the floor has not painted.
-        const seen = { lacks: null as number | null };
-        const shown = (): void => {
-          if (seen.lacks === null && S.view.z >= 1)
-            seen.lacks = floor.lacking({ x: S.cam.x, y: S.cam.y, w: S.view.w, h: S.view.h })?.all ?? -1;
-        };
-        for (let k = 0; k < 4 * fps && seen.lacks === null; k++) frame(shown);
-        if (seen.lacks !== 0) missed.push(`${fps} a second, +${off}: ${seen.lacks}`);
-        me.ground = null;
-        me.pace = 0;
-        for (let k = 0; k < 3 * fps; k++) frame();
-      }
-    expect(missed.join("; ")).toBe("");
+      for (const dpr of [1, 2])
+        for (const letGo of [false, true])
+          for (let off = 0; off < 128; off += 8) {
+            const { me, frame, floor } = onScreen({ w: 3840, h: 2160, dpr }, AT_ONCE, fps, {
+              x: AT.x + off,
+              y: AT.y + off / 2,
+            });
+            const run = `${fps} a second, ratio ${dpr}, ${letGo ? "let go" : "held"}, +${off}`;
+            for (let k = 0; k < fps; k++) frame();
+            me.ground = "road";
+            me.pace = DRIVE.road;
+            for (let k = 0; k < 4 * fps; k++) frame();
+            if (letGo) pan(-300, -200);
+            // Onto a lane at its pace: the view comes back in as you go on.
+            me.ground = "lane";
+            me.pace = DRIVE.lane;
+            const seen = { off: null as number | null, lacks: 0, waited: null as ReturnType<typeof backInAsked> };
+            const watch = (): void => {
+              // Waiting this frame: the box waited on, as the frame's wait asked for it (before the floor paints).
+              seen.waited = S.view.z < 1 && backIn.coming && backInAsked() !== null ? backIn.view : null;
+              if (seen.off !== null || S.view.z < 1) return;
+              const [w, shown] = [backIn.view, { x: S.cam.x, y: S.cam.y, w: S.view.w, h: S.view.h }];
+              seen.off =
+                w === null ? Number.POSITIVE_INFINITY : Math.max(Math.abs(shown.x - w.x), Math.abs(shown.y - w.y));
+              seen.lacks = floor.lacking(shown)?.all ?? -1;
+            };
+            for (let k = 0; k < 4 * fps && seen.off === null; k++) {
+              frame(watch);
+              // Waiting, what the floor painted in the frame is the box waited on.
+              if (seen.waited !== null && (floor.lacking(seen.waited)?.all ?? -1) !== 0)
+                missed.push(`${run}: waiting, the box waited on not painted`);
+            }
+            if (seen.off === null || seen.off >= 1 || seen.lacks !== 0)
+              missed.push(`${run}: shown ${seen.off} px off the box waited on, ${seen.lacks} chunks unpainted`);
+            me.ground = null;
+            me.pace = 0;
+            for (let k = 0; k < 3 * fps; k++) frame();
+          }
+    expect(missed.slice(0, 6).join("; ")).toBe("");
   });
 });

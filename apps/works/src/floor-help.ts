@@ -5,6 +5,8 @@
  * moved) is let go when it comes, as a search's late answer is. A chunk the workers could not paint, or
  * held too long, is the page's to paint.
  */
+import { aheadUntil, screenFrameMs } from "@sequoia-leaf/kit/pace.ts";
+
 import type { Standing } from "./art/country/standing.ts";
 import type { Box } from "./ground-source.ts";
 
@@ -50,6 +52,18 @@ export const floorHelp: { now: () => FloorHelp | null } = { now: () => null };
  * there before the view comes back in. Null near in.
  */
 export const backIn: { view: Box | null; coming: boolean } = { view: null, coming: false };
+
+/**
+ * When what the far map makes ahead after a frame that began at `now` stops (`main.ts`: `CountryFar.ahead`,
+ * `farAhead`): what is left of the frame's one share (`aheadUntil`), and never less than its own least, a
+ * quarter of the screen's frame time and at most 4 ms (with less, less of the rung is drawn ahead before the
+ * trap reaches a road, and the move out draws the rest in the page's own step). None while the way back in
+ * waits (`backIn.coming`): the far picture is held still and the floor takes the frame's whole time.
+ */
+export function farAheadUntil(now: number, clock: number = performance.now()): number | null {
+  if (backIn.coming) return null;
+  return Math.max(aheadUntil(now), clock + Math.min(4, screenFrameMs() / 4));
+}
 
 /** What of a view the floor has not painted: how many chunks in all, of them under a yard, and in the land's workers' hands, of how many the view has (`Floor.lacking`). */
 export interface Lacking {
@@ -418,13 +432,18 @@ export class Errands {
     return this.#clock() - this.#lateAt >= RESTS_MS;
   }
 
-  /** Whether the chunk at column `c`, row `r` was in the workers' hands `LATE_MS` or more: taken back from them, for the page to paint. */
+  /**
+   * Whether the chunk at column `c`, row `r` was in the workers' hands `LATE_MS` or more: taken back from
+   * them, for the page to paint, and the floor told to look for it again (as for one none could paint): out
+   * of view before it is painted, it is painted ahead, never left off both lists.
+   */
   late(c: number, r: number): boolean {
     const given = this.#flying.get(`${c},${r}`)?.given;
     if (given === undefined || this.#clock() - given < LATE_MS) return false;
     this.#flying.delete(`${c},${r}`);
     this.counts.late++;
     this.#lateAt = this.#clock();
+    this.#failed();
     return true;
   }
 
