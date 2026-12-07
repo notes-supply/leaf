@@ -12,17 +12,26 @@ import { outpostSigns, SIGN_WORDS } from "../outposts/offer.ts";
 import type { View } from "./crowd.ts";
 import { out } from "./out.ts";
 import { writePlate } from "./plate.ts";
+import { clearOfHouses, housesDrawn } from "./sign-clear.ts";
 import type { Put } from "./you.ts";
 
 /** How far beside a claimed site's gate its sign stands, in pixels. */
 const SIGN_BESIDE = 14;
 
-/** Lists the sign at each claimed gate in view among what stands (`put`, the frame's corner at the view's): whose yard it is; and each free outpost site's. */
+/** Lists the sign at each claimed gate in view among what stands (`put`, the frame's corner at the view's): whose yard it is, clear of an outpost's house (`sign-clear.ts`); and each free outpost site's. */
 export function drawSigns(put: Put, view: View): void {
+  const houses = housesDrawn();
   const signs = [
-    ...(out()?.claims() ?? []).flatMap((c) =>
-      c.name === null ? [] : [{ x: c.gate.x + SIGN_BESIDE, y: c.gate.y + 4, words: c.name }],
-    ),
+    ...(out()?.claims() ?? []).flatMap((c) => {
+      if (c.name === null) return [];
+      const s = gateSign(c.name);
+      const at = clearOfHouses(
+        { x: c.gate.x + SIGN_BESIDE, y: c.gate.y + 4 },
+        { w: s.c.width, h: s.c.height, ax: s.ax },
+        houses,
+      );
+      return [{ ...at, words: c.name }];
+    }),
     ...outpostSigns().map((g) => ({ x: g.foot.x, y: g.foot.y, words: SIGN_WORDS })),
   ];
   for (const g of signs) {

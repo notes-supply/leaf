@@ -50,7 +50,7 @@ import { BEYOND, glintsIn } from "./art/ground.ts";
 import type { Art } from "./art/index.ts";
 import { DEPOT as DEPOT_ART, lookOf } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
-import { depotOf, depotWears } from "./art/spark.ts";
+import { depotOf, depotWears, notesOn } from "./art/spark.ts";
 import { aimBox, boxIn, drawnFrom, heldIn, markCovers, pointersOn } from "./big.ts";
 import { overYard } from "./borders.ts";
 import { drawPlan, drawPlanMarks, farStillGone } from "./far.ts";
@@ -754,7 +754,7 @@ function listYard(f: Frame, trunks: () => void): void {
   if (dl < W && dl + ds.c.width > 0 && dt < H && dfoot > -8) {
     stand(ds, dx, dfoot, dz);
     const [paper, done] = art.notes;
-    for (let n = 0; n < w.board.length; n++) {
+    for (let n = 0; n < notesOn(era, w); n++) {
       const o = w.board[n];
       if (o)
         put(

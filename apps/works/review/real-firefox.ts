@@ -39,7 +39,11 @@
  *     road the view eases out to the step a road is driven at (`BEFORE=works.roadStep(0)` for the
  *     driving rung), and stays there; the recording holds the trap coming, getting up, the ease-out and
  *     the first of the rung.
- *   The home site is the one nearest the capital's square (`worksOut.sitesNear`). `BEFORE=<expression>`
+ *   - `cross`: you stand just outside your outpost's gate (a player who holds one: `AS=<name>`, signed
+ *     in as them; staged first), and walk in: the recording holds the walk, coming to rest on its land,
+ *     and the page crossing to build in it (`yours.ts`), with what follows.
+ *   The home site is the one nearest the capital's square (`worksOut.sitesNear`). `AS=<name>` signs in
+ *   as that player (Tester unless given). `BEFORE=<expression>`
  *   is evaluated in the page before it is judged, and what it gives printed: `works.pixelCap(1e9)` to
  *   measure the picture at the screen's resolution where the pixel cap holds it below, and
  *   `works.noLowering()` to hold a resolution whatever the frames (a player's page lowers).
@@ -65,7 +69,7 @@ import { type Asked, framesNotAsPlayers, notAsPlayers, type PlayerFacts, stateOf
 import type { Recording } from "./record.ts";
 
 const [base = "", scene = "drive-home", size = "2560x1440", secondsText = "2", outDir = ""] = process.argv.slice(2);
-const SCENES = ["stand", "drive-home", "walk", "road", "drive-far"] as const;
+const SCENES = ["stand", "drive-home", "walk", "road", "drive-far", "cross"] as const;
 type Scene = (typeof SCENES)[number];
 const isScene = (s: string): s is Scene => SCENES.some((n) => n === s);
 if (base === "" || !isScene(scene))
@@ -361,7 +365,7 @@ async function until(expr: string, most: number): Promise<boolean> {
 async function play(): Promise<void> {
   await bidi.send("browsingContext.navigate", {
     context,
-    url: `${base}/sign-in?return_to=${encodeURIComponent(`${base}/play/works-tour/tour.html?at=square`)}`,
+    url: `${base}/sign-in?${process.env.AS ? `as=${process.env.AS}&` : ""}return_to=${encodeURIComponent(`${base}/play/works-tour/tour.html?at=square`)}`,
     wait: "complete",
   });
   if (!(await until("window.worksOut?.where()?.roomState?.at === 'in'", 60)))
@@ -381,8 +385,38 @@ async function play(): Promise<void> {
   // On a road `FAR` tiles out (800 unless given), the first way round from east that has one.
   if (scene === "drive-far" && !(await ev<boolean>(farRoad(gate, Number(process.env.FAR ?? 800)))))
     throw new Error("No road that far out");
+  // Just outside your outpost's gate, and where inside it the walk goes (`crossInto`, for the act).
+  if (scene === "cross" && !(await ev<boolean>(OUTSIDE_YOURS))) throw new Error("No outpost of yours to cross into");
+  // Its land drawn beside you before the walk, and you still building at home: the walk in is the crossing.
+  if (
+    scene === "cross" &&
+    !(await until(
+      "window.worksOut.yours().beside.some((d) => d.site !== null) && window.worksOut.yours().site === null",
+      120,
+    ))
+  )
+    throw new Error("Your outpost was never drawn beside you");
   await Bun.sleep(3000);
 }
+
+/**
+ * The page's expression that puts you on the country by your first outpost, on none of your land
+ * (`yourAt`: standing on it is crossing already), the nearest such ground to its gate one of eight ways
+ * round, and keeps where inside it a walk in goes; gives whether you hold one and there is such ground.
+ */
+const OUTSIDE_YOURS = `(() => {
+  const p = window.worksOut.yours().places.find((q) => q.site !== null);
+  if (!p) return false;
+  for (let far = 48; far < 1600; far += 48)
+    for (let k = 0; k < 8; k++) {
+      const [x, y] = [p.door.x + far * Math.cos((k * Math.PI) / 4), p.door.y + far * Math.sin((k * Math.PI) / 4)];
+      if (window.worksOut.yourAt(x, y) !== undefined) continue;
+      window.worksOut.put(x, y);
+      window.crossInto = { x: p.door.x - 40, y: p.door.y - 30 };
+      return true;
+    }
+  return false;
+})()`;
 
 /** The page's expression that puts you on the road nearest a place `far` tiles from `gate`, trying eight ways round from east; gives whether it found one. */
 function farRoad(gate: { x: number; y: number }, far: number): string {
@@ -438,6 +472,10 @@ const ACT: Readonly<Record<Scene, string>> = {
   road: "window.worksOut.call();",
   "drive-home": HOME,
   "drive-far": HOME,
+  // The walk in; and the moment the page crosses to build in the outpost, noted on the page's clock.
+  cross: `window.worksOut.go(window.crossInto.x, window.crossInto.y);
+    const crossed = () => (window.worksOut.yours().site === null ? requestAnimationFrame(crossed) : (window.crossedAt = performance.now()));
+    requestAnimationFrame(crossed);`,
 };
 
 /** What each scene asks of the page beyond a player's (`as-players.ts`): a resting page, or a lowered picture. */
@@ -447,6 +485,7 @@ const ASKS: Readonly<Record<Scene, Omit<Asked, "screen">>> = {
   walk: {},
   road: {},
   "drive-far": {},
+  cross: {},
 };
 
 try {
@@ -495,6 +534,16 @@ try {
         .join(", ");
       console.log(
         `  +${(r.t - start).toFixed(0)} ms: ${r.dt.toFixed(1)} ms, z ${r.z}, picture ${r.picture.join("x")} at ${r.scale} to an art pixel, card ${r.behind === null ? "-" : r.behind ? "behind" : "done"}, floor waiting ${r.waiting ?? "-"}: ${parts}`,
+      );
+    }
+    // A crossing's moment, and the frames in the half second after it.
+    if (scene === "cross") {
+      const at = await ev<number | null>("window.crossedAt ?? null");
+      const after = at === null ? [] : rows.filter((r) => r.t >= at && r.t < at + 500).map((r) => r.dt);
+      console.log(
+        at === null
+          ? "never crossed"
+          : `crossed at +${(at - start).toFixed(0)} ms; frames in the half second after: ${after.join(", ")} ms`,
       );
     }
     console.log(`frames and the end's picture in ${out}`);
