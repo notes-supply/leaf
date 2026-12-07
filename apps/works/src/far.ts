@@ -38,7 +38,7 @@ import { countryFar } from "./map/country.ts";
 import { countryMarkers, yardLamplight } from "./map/markers.ts";
 import { FarYards } from "./map/yards.ts";
 import { dashes } from "./marks.ts";
-import { fromCountry, origin } from "./origin.ts";
+import { fromCountry, origin, toCountry } from "./origin.ts";
 import { markedTiles, pinPulse } from "./pinned.ts";
 import { alarm, blockColour, makePlan, overPlan, paintPlan, type Plan } from "./plan.ts";
 import { builds, eyeX, eyeY, type Group, S, standsOn, tileNudge, type Tool } from "./state.ts";
@@ -269,7 +269,14 @@ export function drawPlanMarks(g: Pen, y: Yard, dx: number, dy: number): void {
   if (P >= 2) yardMarks(g, y, dx, dy, P);
   // In the country, markers as large as the words, facing the way they go (`map/markers.ts`).
   const far = countryFar.now;
-  if (far !== null) countryMarkers(g, dx, dy, z, far.px, () => far.plates(g));
+  if (far !== null)
+    countryMarkers(g, dx, dy, z, far.px, {
+      names: () => far.plates(g),
+      onSquare: (px, py) => {
+        const at = toCountry(px, py);
+        return far.onSquare(Math.floor(at.x / TILE), Math.floor(at.y / TILE));
+      },
+    });
   else {
     planYou(g, dx, dy, z);
     planOthers(g, dx, dy, z);

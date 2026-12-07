@@ -25,7 +25,7 @@ import type { Site } from "../site.ts";
 import { Ahead, type Painting } from "./ahead.ts";
 import { BEYOND, MapDrawing, pixelAt, type Plate, type Scale, SITES_FROM, tilesOf } from "./draw.ts";
 import type { Look } from "./fences.ts";
-import { linesOf } from "./lines.ts";
+import { linesOf, onSquare, squareBox } from "./lines.ts";
 import { drawSprite } from "./pixels.ts";
 import { LABEL_ROOM, wordPixels } from "./plates.ts";
 import { cutPlan, plotMask } from "./plots.ts";
@@ -81,6 +81,8 @@ export class CountryFar {
   /** The neighbours' yards held still, as maps of their sites (`stillLands`), let go with each still (`stillGone`). */
   readonly #stills = new StillMaps(this.#sites);
   #version = 0;
+  /** Whether a tile is on a town's square, made once the towns are known (`onSquare`). */
+  #squares: ((x: number, y: number) => boolean) | null = null;
   /** The view the map was last drawn for (`frame`): where its plates are drawn. */
   #lastSc: Scale | null = null;
   /** The yard's plans cut to its plots, by their pixels a tile, and the mask they are cut with. */
@@ -216,6 +218,12 @@ export class CountryFar {
     this.#ahead.frame(g, sc, this.#painting(drawing), this.#version, now, filled);
     this.#lastSc = sc;
     this.shown = this.#viewMade !== null && this.#ahead.shownVersion >= this.#viewMade;
+  }
+
+  /** Whether a tile is on one of the open towns' squares (`lines.ts`, `squareBox`): kept clear of carts at the Town rung (`map/cartmarks.ts`). */
+  onSquare(tx: number, ty: number): boolean {
+    const squares = (this.#squares ??= onSquare(this.#country.region.layout.towns.map(squareBox)));
+    return squares(tx, ty);
   }
 
   /** The names on the map this frame (`ahead.ts`, `plates`), drawn over what was drawn since the map: the carts and the people (`map/markers.ts`). */
