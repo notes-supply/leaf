@@ -68,7 +68,7 @@ import { builds, S } from "./state.ts";
 import { aTurn, inSteps } from "./steps.ts";
 import { stepRound } from "./stills/neighbours.ts";
 import { NO_LESSONS, type Nudge, stepLessons } from "./teach.ts";
-import { cancel, keepAim } from "./tools.ts";
+import { cancel, keepAim, setTool } from "./tools.ts";
 import { initBoard } from "./ui/board.ts";
 import { followCards, initCard, keepCardBeside, refreshCard } from "./ui/card.ts";
 import { initDock, refreshDock } from "./ui/dock.ts";
@@ -294,12 +294,13 @@ function paceDrawing(frame: (now: number, dt: number) => void, art: Art): void {
 }
 
 /**
- * Come to build in another yard of yours (`yours.ts`): what the page held of the one left is let go.
+ * Come to build in another yard of yours (`yours.ts`): what the page held of the one left is let go,
+ * what is in hand all of it (a marked area's tiles are that yard's), as going out of the gate does.
  * The bar and the dock show the one come to at the next refresh, a quarter of a second at most: a
  * refresh here, with the interface coming in at the gate, held a frame some 50 ms.
  */
 yoursHooks.crossed = (): void => {
-  cancel();
+  setTool(null);
   unask();
   if (S.picked >= 0) closeCard();
   S.clearing.clear();
