@@ -463,6 +463,16 @@ export function stepToYou(step: number): void {
   if (going.in === 0) centreYou();
 }
 
+/**
+ * Eases the view so a point of the page (`p`) shows at a point of the screen (CSS pixels): a place
+ * pressed on the map brought out from under its card's sheet (`map-press.ts`). The view lets go of you.
+ */
+export function showAt(p: Pt, sx: number, sy: number): void {
+  const k = S.view.dpr / S.view.z;
+  follow.letGo();
+  goal = { x: p.x - sx * k, y: p.y - sy * k };
+}
+
 /** You brought to the middle of the view, eased. */
 function centreYou(): void {
   going.centre = false;

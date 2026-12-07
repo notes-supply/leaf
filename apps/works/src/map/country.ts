@@ -363,6 +363,39 @@ export class CountryFar {
     return town === undefined ? null : { is: "town", town: town.id };
   }
 
+  /**
+   * Where a place pressed on the map is on the last frame's picture, with its name's plate: a town's
+   * square (its mark far out, `TOWN_REACH` round), or a site's box; none before a frame was drawn.
+   */
+  boxOf(place: MapPlace): Bounds | null {
+    const sc = this.#lastSc;
+    if (sc === null) return null;
+    const t = place.is === "town" ? this.#country.region.layout.towns[place.town] : undefined;
+    const tiles =
+      place.is === "site"
+        ? { x0: place.site.x, y0: place.site.y, x1: place.site.x + place.site.w, y1: place.site.y + place.site.h }
+        : t === undefined
+          ? null
+          : { x0: t.x - t.square[0], y0: t.y - t.square[1], x1: t.x + t.square[0] + 1, y1: t.y + t.square[1] + 1 };
+    if (tiles === null) return null;
+    const reach = place.is === "town" ? TOWN_REACH : 0;
+    const box = {
+      x0: tiles.x0 * sc.s - sc.c.x - reach,
+      y0: tiles.y0 * sc.s - sc.c.y - reach,
+      x1: tiles.x1 * sc.s - sc.c.x + reach,
+      y1: tiles.y1 * sc.s - sc.c.y + reach,
+    };
+    const of = place.is === "town" ? { town: place.town } : { site: place.site.n };
+    const plate = this.#ahead.plateBox(sc, this.px, of);
+    if (plate === null) return box;
+    return {
+      x0: Math.min(box.x0, plate.x0),
+      y0: Math.min(box.y0, plate.y0),
+      x1: Math.max(box.x1, plate.x1),
+      y1: Math.max(box.y1, plate.y1),
+    };
+  }
+
   /** A site as a press on the map finds it: how it is marked, who holds it, and its name where it has one. */
   #sitePlace(p: Parcel): MapPlace {
     return {

@@ -4,6 +4,8 @@
  * shows on the screen, in the picture's pixels (the screen's own). The map's names keep clear of them
  * (`map/plates.ts`, `clearOf`): a name is never under the interface.
  */
+import type { Box } from "@sequoia-leaf/kit/place.ts";
+
 import type { Bounds } from "../map/zoom.ts";
 import { shows } from "./rungs.ts";
 
@@ -14,13 +16,17 @@ import { shows } from "./rungs.ts";
  */
 const OVER_MAP = "nav.rungs, #purse, #side button, #abroad, .outline-key";
 
-/** Where the parts of the interface over the map show now, in the screen's own pixels; none that is not shown. */
-export function mapCovers(): Bounds[] {
-  const dpr = window.devicePixelRatio || 1;
-  return [...document.querySelectorAll(OVER_MAP)].flatMap((e): Bounds[] => {
+/** Where the parts of the interface over the map show now, in CSS pixels; none that is not shown: what a place's card keeps clear of (`ui/place-card.ts`). */
+export function coverBoxes(): Box[] {
+  return [...document.querySelectorAll(OVER_MAP)].flatMap((e): Box[] => {
     if (!(e instanceof HTMLElement) || !shows(e, (s) => getComputedStyle(s).visibility)) return [];
     const r = e.getBoundingClientRect();
-    if (r.width === 0 || r.height === 0) return [];
-    return [{ x0: r.left * dpr, y0: r.top * dpr, x1: r.right * dpr, y1: r.bottom * dpr }];
+    return r.width === 0 || r.height === 0 ? [] : [{ x: r.left, y: r.top, w: r.width, h: r.height }];
   });
+}
+
+/** Where the parts of the interface over the map show now, in the screen's own pixels: what the map's names keep clear of. */
+export function mapCovers(): Bounds[] {
+  const dpr = window.devicePixelRatio || 1;
+  return coverBoxes().map((r) => ({ x0: r.x * dpr, y0: r.y * dpr, x1: (r.x + r.w) * dpr, y1: (r.y + r.h) * dpr }));
 }

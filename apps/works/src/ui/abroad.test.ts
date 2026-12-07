@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { create, NONE, type Place, type Solid, type Yard } from "@sequoia-leaf/factory";
+import { addOutpost, create, NONE, type Place, type Solid, type Yard } from "@sequoia-leaf/factory";
 
 import { testCountry } from "../../test/country.ts";
 import type { Claim } from "../figure/claims.ts";
@@ -14,6 +14,7 @@ import { gateOf } from "../figure/gate.ts";
 import { HOME_WALK, lettingGo, Out } from "../figure/out.ts";
 import { CountrySolid } from "../figure/solid.ts";
 import { townGate } from "../figure/square.ts";
+import { S } from "../state.ts";
 import { noYard } from "../wander.ts";
 import {
   callWords,
@@ -197,6 +198,22 @@ describe("the country's interface", () => {
     expect(trapWords(me).tip).toBe(
       "It waits at the gate: walk to it and you get up, and it drives you where you chose. Press this, or walk 12 tiles away from it, and it goes.",
     );
+  });
+
+  test("Home with an outpost: its tip says it shows your places, which is what its press does", () => {
+    const y = yard();
+    addOutpost(y, { ...create({ seed: 5 }).land, id: "an-outpost-land" }, 701);
+    const was = S.world;
+    S.world = y;
+    try {
+      const me = new Out(testCountry(), OPEN, () => y, doorOf(y));
+      me.put({ x: me.solids.outside().x, y: me.solids.outside().y + 2_000 });
+      expect(homeWords(me)).toBe(
+        "Shows your places: home, then each outpost, with how far each is. Choose one to go there.",
+      );
+    } finally {
+      S.world = was;
+    }
   });
 
   test("Home: near your gate it walks you there; far, it calls the trap and drives you; in the trap, it drives; inside the fence, nothing", () => {

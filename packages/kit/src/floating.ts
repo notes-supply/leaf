@@ -1,5 +1,5 @@
 /** A floating card follows a moving anchor from its last measured size. */
-import { beside, type Box, clear, EDGE, type Placed, type Room, sheet, type Side } from "./place.ts";
+import { beside, type Box, clear, EDGE, type Placed, type Room, roomiest, sheet, type Side } from "./place.ts";
 import { scope } from "./scope.ts";
 
 /** Puts a box at a corner, no taller than `most` (it scrolls, or shows what fits): its place is written only where it moves. */
@@ -22,6 +22,18 @@ export const spotOf = (at: Box | object): Box | null => {
   }
   return isBox(at) ? at : null;
 };
+
+/** Where a card stands on the page, and whether it is a sheet. */
+export interface Shown {
+  readonly box: Box;
+  readonly sheet: boolean;
+}
+
+/** Where a card's element stands, and whether it is a sheet; none for none. */
+export function shownOf(node: HTMLElement | null): Shown | null {
+  const box = node === null ? null : spotOf(node);
+  return node === null || box === null ? null : { box, sheet: node.classList.contains("sheet") };
+}
 
 export function putAt(box: HTMLElement, x: number, y: number, most: number, tall: number): void {
   writePlace(box, `translate(${x}px, ${y}px)`, most, tall);
@@ -69,7 +81,12 @@ export function placeFloating(
     return true;
   }
   if (!spot) return false;
-  const p = beside(size, spot, r0, how === "new" || !page.side ? { side: o.side } : { side: o.side, was: page.side });
+  // A thing that asks for the most room, clear of what stands over its canvas (`Keep`), gets it; else the rule.
+  const keep = spot.keep;
+  const p =
+    keep === undefined
+      ? beside(size, spot, r0, how === "new" || !page.side ? { side: o.side } : { side: o.side, was: page.side })
+      : roomiest(size, spot, r0, keep.clear?.() ?? []);
   page.corner = { x: p.x, y: p.y };
   page.side = p.side;
   if (moving) anchored(card, p, size, r0, o.side);

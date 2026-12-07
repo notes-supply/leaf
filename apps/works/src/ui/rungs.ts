@@ -24,12 +24,23 @@ const RUNGS: readonly (readonly [Rung, string])[] = [
   ["country", "Country"],
 ];
 
-/** What the bar's presses do, and the rung the view stands at: the camera's (`camera.ts`); and what is told the rung changed (the page measures what the interface covers again: `main.ts`). */
-export const rungHooks: { to: (r: Rung) => void; back: () => void; now: () => Rung | null; changed: () => void } = {
+/**
+ * What the bar's presses do, and the rung the view stands at: the camera's (`camera.ts`); what is told
+ * the building stepped back or forward (the page measures what the interface covers again: `main.ts`);
+ * and what is told the rung changed at all (a place's card goes: `place-card.ts`).
+ */
+export const rungHooks: {
+  to: (r: Rung) => void;
+  back: () => void;
+  now: () => Rung | null;
+  changed: () => void;
+  stepped: () => void;
+} = {
   to: () => undefined,
   back: () => undefined,
   now: () => null,
   changed: () => undefined,
+  stepped: () => undefined,
 };
 
 /** The bar's plates and Back to you, once it is up. */
@@ -59,6 +70,7 @@ export const yardOnly = <T>(it: T | null): T | null => (beyondYard() ? null : it
 /** The view stands at a rung (null for a yard alone): the bar shows it lit, and the page steps the yard's building back from the Site rung, the hand put down. */
 export function tellRung(r: Rung | null): void {
   const was = beyondYard();
+  if (r !== shown.rung) rungHooks.stepped();
   shown.rung = r;
   // Stepping back, the building puts down what was in hand, as going out of the gate does (`abroad.ts`); coming back in picks nothing up.
   if (beyondYard() && !was) setTool(null);

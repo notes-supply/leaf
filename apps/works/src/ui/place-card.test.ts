@@ -89,3 +89,19 @@ describe("a place pressed on the map", () => {
     ]);
   });
 });
+
+describe("the card's first button", () => {
+  test("says how far in its own words: out of your fence, Drive there and the tiles; inside it, from your gate, and it is off", () => {
+    const region = testCountry();
+    const plan = region.layout;
+    const capital = plan.towns[0];
+    if (capital === undefined) throw new Error("no capital");
+    // You 300 tiles west of the capital's square.
+    const at = { x: (capital.x - 300) * 16 + 8, y: capital.y * 16 + 8 };
+    const town = { is: "town", town: 0 } as const;
+    const out = placeCard(plan, town, { region, outside: true, abroad: { place: at } }).actions?.[0];
+    const inside = placeCard(plan, town, { region, outside: false, abroad: { place: at } }).actions?.[0];
+    expect([out?.label, out?.off ?? false]).toEqual(["Drive there: 300 tiles", false]);
+    expect([inside?.label, inside?.off]).toEqual(["Drive there from your gate", true]);
+  });
+});

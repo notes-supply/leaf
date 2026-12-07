@@ -17,6 +17,7 @@ import { CountryRegion, type PartsNet } from "../country.ts";
 import type { Homes } from "../home/routes.ts";
 import { CountryFar, siteLook } from "./country.ts";
 import { OUTLINE_KEY, paintOf } from "./fences.ts";
+import { drawMarked, markPlace } from "./pressed.ts";
 
 const away = { take: (): void => undefined };
 beforeAll(() => {
@@ -96,12 +97,50 @@ describe("a site's mark far out", () => {
   });
 
   test("the key says each outline in the fences' own colours", () => {
-    expect(OUTLINE_KEY.map(([words]) => words)).toEqual(["Free", "Taken", "Yours", "Not for you"]);
+    expect(OUTLINE_KEY.map(([words]) => words)).toEqual(["Free", "Taken, a colour each", "Yours", "Not for you"]);
     expect([OUTLINE_KEY[0]?.[1], OUTLINE_KEY[2]?.[1], OUTLINE_KEY[3]?.[1]]).toEqual([
       [paintOf("free", -1).fence],
       [paintOf("yours", -1).fence],
       [paintOf("cannot", -1).fence],
     ]);
     expect(OUTLINE_KEY[1]?.[1]).toEqual([0, 1, 2].map((h) => paintOf("taken", h).fence));
+  });
+});
+
+/** The rectangles a pen is asked to fill. */
+const pen = () => {
+  const rects: { x: number; y: number; w: number; h: number }[] = [];
+  return {
+    rects,
+    g: { rect: (x: number, y: number, w: number, h: number) => void rects.push({ x, y, w, h }), pic: () => {} },
+  };
+};
+
+describe("the place pressed, marked on the map while its card is up", () => {
+  test("a site's outline traced, every stroke on its edge; a town's square ringed; nothing once the card goes", () => {
+    const region = testCountry();
+    const site = region.layout.siteAt(32_580, 32_876);
+    if (site === undefined) throw new Error("no site");
+    // A tile 16 of the picture's pixels: the page's pixels as they are, `z` 1.
+    markPlace(region, { is: "site", site, look: "free", holder: null, name: null });
+    const traced = pen();
+    drawMarked(traced.g, 0, 0, 1, 2);
+    const inside = traced.rects.every(
+      (r) =>
+        r.x >= site.x * 16 - 4 &&
+        r.y >= site.y * 16 - 4 &&
+        r.x + r.w <= (site.x + site.w) * 16 + 4 &&
+        r.y + r.h <= (site.y + site.h) * 16 + 4,
+    );
+    expect([traced.rects.length > 8, inside]).toEqual([true, true]);
+    markPlace(region, { is: "town", town: 0 });
+    const ringed = pen();
+    drawMarked(ringed.g, 0, 0, 1, 2);
+    // Ink then cream, each four sides.
+    expect(ringed.rects.length).toBe(8);
+    markPlace(null, null);
+    const gone = pen();
+    drawMarked(gone.g, 0, 0, 1, 2);
+    expect(gone.rects).toEqual([]);
   });
 });

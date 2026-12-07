@@ -493,7 +493,12 @@ export class Out {
     // a frame that made no progress on a way still walked is not one.
     if (this.abroad.phase === "riding" || !this.abroad.figure.going) this.#stopped();
     const card = shown();
-    if (lettingGo(this.#card, card?.pinned ? card.ref : null, this.abroad.place, t !== null && t.speed > 0))
+    const pinned = card?.pinned ? card.ref : null;
+    // A card lets go as you move, but one that rides along with you (a place's card through its drive).
+    if (
+      lettingGo(this.#card, pinned, this.abroad.place, t !== null && t.speed > 0) &&
+      !(pinned !== null && outHooks.rides(pinned))
+    )
       closeCard();
     outHooks.stepped();
     this.crowd.step(dt, this.abroad.place);
@@ -651,11 +656,14 @@ export const outHooks: {
   short: (at: Place, words: string) => void;
   /** You walked on into Guild Town's doorway: back to the town, by its gate. */
   toTown: () => void;
+  /** Whether a card pinned (by what it is about) rides along with you: a place's card through the drive it started (`ui/place-card.ts`). */
+  rides: (ref: string) => boolean;
 } = {
   crossed: () => {},
   stepped: () => {},
   short: () => {},
   toTown: () => {},
+  rides: () => false,
 };
 
 /**

@@ -70,6 +70,7 @@ import { letters } from "./ui/letter.ts";
 import { feed, initNotes, tickNotes } from "./ui/notes.ts";
 import { initPanels, panelHooks, refreshPanel } from "./ui/panels.ts";
 import { $ } from "./ui/parts.ts";
+import { stepPlace } from "./ui/place-card.ts";
 import { rungHooks, shows } from "./ui/rungs.ts";
 import { startSettings } from "./ui/settings.ts";
 import { viewHooks } from "./ui/views.ts";
@@ -305,6 +306,8 @@ function paceDrawing(frame: (now: number, dt: number) => void, art: Art): void {
     // What a frame does after it is drawn is its own work too, counted by part (`spent.ts`): your yards and the yard's round, then the far map's made ahead.
     // A yard on its site waiting for its country: the gate's word, and you out into the country once its land outside is in.
     stepComing();
+    // A drive a place's card started: the card goes once you are there (`ui/place-card.ts`).
+    stepPlace();
     lap("round");
     // What the far map makes once (its pictures, the capital's names), and with the trap called the first far picture, made ahead in one share of the frame's time: never in the frame that first shows them.
     const until = performance.now() + Math.min(AHEAD_MS, screenFrameMs() / 4);

@@ -37,6 +37,7 @@ import { heldBox, takenUp } from "./held.ts";
 import { type Layout, layout } from "./layout.ts";
 import { countryFar } from "./map/country.ts";
 import { countryMarkers, yardLamplight } from "./map/markers.ts";
+import { drawMarked } from "./map/pressed.ts";
 import { FarYards } from "./map/yards.ts";
 import { dashes } from "./marks.ts";
 import { fromCountry, origin, toCountry } from "./origin.ts";
@@ -293,7 +294,9 @@ export function drawPlanMarks(g: Pen, y: Yard, dx: number, dy: number): void {
   if (P >= 2) yardMarks(g, y, dx, dy, P);
   // In the country, markers as large as the words, facing the way they go (`map/markers.ts`).
   const far = countryFar.now;
-  if (far !== null)
+  if (far !== null) {
+    // The place pressed on the map, marked while its card is up (`map/pressed.ts`), under the markers.
+    drawMarked(g, dx, dy, z, far.px);
     countryMarkers(g, dx, dy, z, far.px, {
       // The names clear of you, your trap and the interface over the map.
       names: (mine) => far.plates(g, [...mine, ...mapCovers()]),
@@ -302,7 +305,7 @@ export function drawPlanMarks(g: Pen, y: Yard, dx: number, dy: number): void {
         return far.onSquare(Math.floor(at.x / TILE), Math.floor(at.y / TILE));
       },
     });
-  else {
+  } else {
     planYou(g, dx, dy, z);
     planOthers(g, dx, dy, z);
   }

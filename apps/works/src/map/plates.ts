@@ -91,6 +91,15 @@ export function placePlates(
   return out;
 }
 
+/** The box of the plate placed for what `of` names, on its picture; none where it has none. */
+export function plateOf(g: Ctx, placed: readonly Placed[], px: number, of: Named): Bounds | null {
+  const same = (o: Named | undefined): boolean =>
+    o !== undefined &&
+    ("town" in o && "town" in of ? o.town === of.town : "site" in o && "site" in of && o.site === of.site);
+  const p = placed.find((q) => same(q.of));
+  return p === undefined ? null : boxAt(p, p.w ?? widthOf(g, p.text, px) + 6 * px, px);
+}
+
 /** The plate a point of the picture is on (the last drawn over the others where they meet); none for none. */
 export function plateAt(g: Ctx, placed: readonly Placed[], px: number, x: number, y: number): Placed | null {
   const spot = { x0: x, y0: y, x1: x, y1: y };
@@ -99,8 +108,9 @@ export function plateAt(g: Ctx, placed: readonly Placed[], px: number, x: number
 
 /**
  * Where a placed plate is drawn, its foot moved by (`dx`, `dy`), clear of `avoid` (the picture's own
- * pixels): where it was placed, else at the first of its other places that is clear, else moved aside
- * out of what it meets, the shorter way.
+ * pixels) and of the plates `drawn` before it: where it was placed, else at the first of its other
+ * places that is clear, else moved aside out of what it meets, the shorter way; none where nowhere is
+ * clear (a name that matters less waits for room, as in `placePlates`).
  */
 export function clearOf(
   p: Placed,
@@ -110,18 +120,18 @@ export function clearOf(
   dy: number,
   avoid: readonly Bounds[],
   drawn: readonly Bounds[] = [],
-): Foot {
+): Foot | null {
   const free = (f: Foot): boolean => ![...avoid, ...drawn].some((a) => meet(a, boxAt(f, w, px)));
   const feet = [{ x: p.x, y: p.y }, ...(p.alts ?? [])].map((f) => ({ x: f.x + dx, y: f.y + dy }));
   const first = feet[0] ?? { x: p.x + dx, y: p.y + dy };
-  const hit = avoid.find((a) => meet(a, boxAt(first, w, px)));
-  if (hit === undefined) return first;
   const clear = feet.find(free);
   if (clear !== undefined) return clear;
-  // Aside out of what it meets, the shorter way, where that is clear of the plates drawn before it; else where it was.
+  // Aside out of what it meets, the shorter way, where that is clear of the plates drawn before it.
+  const hit = [...avoid, ...drawn].find((a) => meet(a, boxAt(first, w, px)));
+  if (hit === undefined) return first;
   const [left, right] = [hit.x0 - (first.x + w / 2 + 2 * px), hit.x1 - (first.x - w / 2 - 2 * px)];
   const aside = { x: first.x + (Math.abs(left) < Math.abs(right) ? left : right), y: first.y };
-  return free(aside) ? aside : first;
+  return free(aside) ? aside : null;
 }
 
 /** A plate's picture, by what it says, gold or cream, and its letters' pixels: made once and kept while few are. */
@@ -160,6 +170,7 @@ export function drawPlaced(
   for (const p of placed) {
     const pic = platePicture(p.text, p.gold, px);
     const at = avoid.length === 0 ? { x: dx + p.x, y: dy + p.y } : clearOf(p, pic.width, px, dx, dy, avoid, drawn);
+    if (at === null) continue;
     drawn.push(boxAt(at, pic.width, px));
     g.pic(pic, Math.round(at.x - pic.width / 2), Math.round(at.y - pic.height));
   }

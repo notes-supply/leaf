@@ -49,7 +49,7 @@ const HOLDERS = [SKY[3], CORAL, WATER[2], GREEN[4], CLAY[2] ?? CORAL, SKY[5]] as
 /** The key to the outlines at the Town rung (`ui/outline-key.ts`): what each look says, and the fence colours it is drawn in (somebody's in a few of the holders' tints). */
 export const OUTLINE_KEY: readonly (readonly [string, readonly string[]])[] = [
   ["Free", [PAINTS.free.fence]],
-  ["Taken", [HOLDERS[0], HOLDERS[1], HOLDERS[2]]],
+  ["Taken, a colour each", [HOLDERS[0], HOLDERS[1], HOLDERS[2]]],
   ["Yours", [PAINTS.yours.fence]],
   ["Not for you", [PAINTS.cannot.fence]],
 ];

@@ -32,7 +32,7 @@ import { awayBySite, awayWords } from "../stills/catching.ts";
 import { walkedIn, type Watched } from "../stills/watched.ts";
 import { setTool } from "../tools.ts";
 import { $, button, pic, shows } from "./parts.ts";
-import { pressHome } from "./places-card.ts";
+import { listsPlaces, pressHome } from "./places-card.ts";
 
 /** How many of the people nearest you the bar shows. */
 export const NEAR = 4;
@@ -172,6 +172,9 @@ export const homeName = (o: Out): string => (o.yardless ? CAPITAL : "Home");
 
 /** What Home does from where you are, in words. */
 export function homeWords(o: Out): string {
+  // With an outpost, Home lists your places (`places-card.ts`): its tip says so.
+  if (listsPlaces(o))
+    return "Shows your places: home, then each outpost, with how far each is. Choose one to go there.";
   const far = wayWords(o.homeTiles());
   const gate = o.yardless ? TOWN_GATE : "your gate";
   const [waits, by] = [o.trapWaitsAt, o.gateName()];

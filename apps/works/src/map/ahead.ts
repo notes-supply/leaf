@@ -17,8 +17,8 @@ import type { Painter, Sheet } from "@sequoia-leaf/kit/painter.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
 
-import type { Plate, Scale } from "./draw.ts";
-import { drawPlaced, type Placed, placePlates, plateAt } from "./plates.ts";
+import type { Named, Plate, Scale } from "./draw.ts";
+import { drawPlaced, type Placed, placePlates, plateAt, plateOf } from "./plates.ts";
 import type { Bounds } from "./zoom.ts";
 
 /** Pixels a tile a side, at the rung's scale. */
@@ -264,6 +264,15 @@ export class Ahead {
     const placed = this.#plates;
     if (placed !== null && placed.region.s === sc.s)
       drawPlaced(g, placed.placed, px, placed.region.c.x - sc.c.x, placed.region.c.y - sc.c.y, avoid);
+  }
+
+  /** The box of the plate placed for what `of` names, on the view `sc`'s picture; none where it has none. */
+  plateBox(sc: Scale, px: number, of: Named): Bounds | null {
+    const placed = this.#plates;
+    if (placed === null || placed.region.s !== sc.s) return null;
+    const b = plateOf(this.#scratch.g, placed.placed, px, of);
+    const [ox, oy] = [placed.region.c.x - sc.c.x, placed.region.c.y - sc.c.y];
+    return b === null ? null : { x0: b.x0 + ox, y0: b.y0 + oy, x1: b.x1 + ox, y1: b.y1 + oy };
   }
 
   /** The plate placed for the view `sc` at a point of its picture (`x`, `y`), as it was placed; none for none. */

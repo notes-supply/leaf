@@ -10,12 +10,24 @@
  * Only a thing covering the window so that no room is left beside it is ever overlapped.
  */
 
-/** A box on the page, in CSS pixels. */
+/** A box on the page, in CSS pixels; for a thing a card is about, how its card asks to be placed (`Keep`), where it asks. */
 export interface Box {
   readonly x: number;
   readonly y: number;
   readonly w: number;
   readonly h: number;
+  readonly keep?: Keep;
+}
+
+/**
+ * How a card for a thing on a game's canvas asks to be placed beyond the rule (a place pressed on a
+ * map): beside the thing on the side with the most room, clear of what `clear` gives (the interface
+ * over the canvas, CSS pixels: `roomiest`); and under a finger as a sheet along the bottom whatever
+ * it covers (`foot`: the game moves what is under it out from under the sheet).
+ */
+export interface Keep {
+  readonly clear?: () => readonly Box[];
+  readonly foot?: boolean;
 }
 
 /** The window, in CSS pixels; for a sheet, the height of the game's bar along its bottom, and where what hangs from its top ends. */
@@ -121,6 +133,53 @@ export function beside(
   };
 }
 
+/** Whether two boxes overlap. */
+const overlaps = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/**
+ * A box placed on side `s`, slid along that side (across, above or below the thing; up and down, beside
+ * it) to the nearest place clear of `off`, inside the window; none where there is none.
+ */
+function slide(p: Placed, s: Side, size: { w: number; h: number }, room: Room, off: readonly Box[]): Placed | null {
+  const across = s === "above" || s === "below";
+  const [lo, hi] = [EDGE, across ? room.w - EDGE - size.w : room.h - EDGE - size.h];
+  const at = across ? p.x : p.y;
+  const free = (v: number): boolean => {
+    const box = across
+      ? { x: v, y: p.y, w: size.w, h: Math.min(size.h, p.most) }
+      : { x: p.x, y: v, w: size.w, h: size.h };
+    return !off.some((c) => overlaps(c, box));
+  };
+  for (let d = 0; d <= hi - lo; d += GAP) {
+    const v = [at - d, at + d].find((u) => u >= lo && u <= hi && free(u));
+    if (v !== undefined) return across ? { ...p, x: Math.round(v) } : { ...p, y: Math.round(v) };
+  }
+  return null;
+}
+
+/**
+ * Where a box of `size` goes beside `thing` (`Keep`): on the side with the most room that it fits on
+ * whole, slid along that side clear of `off`; where no side holds it clear, as `beside` puts it.
+ */
+export function roomiest(
+  size: { readonly w: number; readonly h: number },
+  thing: Box,
+  room: Room,
+  off: readonly Box[],
+): Placed {
+  const t = within(thing, room);
+  const space = rooms(t, room);
+  const area = (s: Side): number => space[s].w * space[s].h;
+  const sides = (["above", "below", "right", "left"] as const)
+    .filter((s) => space[s].w >= size.w && space[s].h >= size.h)
+    .toSorted((a, b) => area(b) - area(a));
+  for (const s of sides) {
+    const p = slide(put(s, size, t, room, false), s, size, room, off);
+    if (p !== null) return p;
+  }
+  return beside(size, thing, room);
+}
+
 /** Whether a box placed at `corner`, `size` big, is inside the window and clear of the thing. */
 export function clear(
   corner: { x: number; y: number },
@@ -147,7 +206,8 @@ export function sheet(h: number, thing: Box | null, room: Room): Sheeted {
   const floor = room.floor ?? 0;
   const ceiling = room.ceiling ?? 0;
   const full = room.h - floor - EDGE;
-  if (!thing) return { edge: "bottom", most: Math.floor(full) };
+  // A thing whose game moves it out from under the sheet (`Keep.foot`): along the bottom.
+  if (!thing || thing.keep?.foot === true) return { edge: "bottom", most: Math.floor(full) };
   const t = within(thing, room);
   const under = room.h - floor - (t.y1 + GAP);
   const over = t.y0 - GAP - ceiling;

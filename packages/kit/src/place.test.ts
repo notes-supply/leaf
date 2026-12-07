@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { beside, type Box, clear, EDGE, GAP, type Room, sheet } from "./place.ts";
+import { beside, type Box, clear, EDGE, GAP, type Room, roomiest, sheet } from "./place.ts";
 
 /** The two windows every page is checked at: a laptop's and a phone's. */
 const ROOMS: readonly Room[] = [
@@ -106,5 +106,35 @@ describe("a sheet under a finger", () => {
     expect(sheet(300, { x: 100, y: 80, w: 40, h: 40 }, room).edge).toBe("bottom");
     expect(sheet(300, { x: 100, y: 640, w: 40, h: 40 }, room).edge).toBe("top");
     expect(sheet(300, null, room).edge).toBe("bottom");
+  });
+});
+
+describe("a card asking for the most room, clear of what stands over the canvas (a place on a map)", () => {
+  const room: Room = { w: 1000, h: 600 };
+  const size = { w: 200, h: 150 };
+
+  test("goes to the side with the most room, never over the thing", () => {
+    // A thing at the top in the middle: most room below it; one near the left edge: most to its right.
+    const top: Box = { x: 450, y: 50, w: 60, h: 40 };
+    const left: Box = { x: 60, y: 280, w: 60, h: 40 };
+    const [p, q] = [roomiest(size, top, room, []), roomiest(size, left, room, [])];
+    expect([p.side, q.side]).toEqual(["below", "right"]);
+    expect([clear(p, size, top, room), clear(q, size, left, room)]).toEqual([true, true]);
+  });
+
+  test("slides along that side clear of what stands over the canvas, and stays clear of the thing", () => {
+    const thing: Box = { x: 400, y: 100, w: 60, h: 40 };
+    // A bar where the box would first stand, below the thing.
+    const bar: Box = { x: 300, y: 140, w: 300, h: 200 };
+    const p = roomiest(size, thing, room, [bar]);
+    const box = { x: p.x, y: p.y, w: size.w, h: size.h };
+    const meets = box.x < bar.x + bar.w && bar.x < box.x + box.w && box.y < bar.y + bar.h && bar.y < box.y + box.h;
+    expect([meets, clear(p, size, thing, room)]).toEqual([false, true]);
+  });
+
+  test("under a finger, a sheet along the bottom whatever it covers: the game moves what is under it", () => {
+    const low: Box = { x: 100, y: 500, w: 40, h: 40, keep: { foot: true } };
+    expect(sheet(200, low, room).edge).toBe("bottom");
+    expect(sheet(200, { ...low, keep: {} }, room).edge).toBe("top");
   });
 });

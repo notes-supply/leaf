@@ -82,6 +82,9 @@ describe("placing the map's names", () => {
     // Its next is taken by a name drawn before it: moved aside out of you instead.
     const drawn = [{ x0: 400, y0: 170, x1: 600, y1: 210 }];
     const aside = clearOf(mid, 100, 2, 0, 0, you, drawn);
-    expect([aside.y, aside.x < 480 - 50 || aside.x > 520 + 50]).toEqual([300, true]);
+    expect([aside?.y, aside !== null && (aside.x < 480 - 50 || aside.x > 520 + 50)]).toEqual([300, true]);
+    // Nowhere clear (you, and names drawn before it all round): not drawn, waiting for room.
+    const all = [{ x0: 0, y0: 0, x1: 1000, y1: 600 }];
+    expect(clearOf(mid, 100, 2, 0, 0, you, all)).toBeNull();
   });
 });

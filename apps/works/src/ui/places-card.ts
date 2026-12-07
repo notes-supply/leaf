@@ -66,12 +66,15 @@ export function placesCard(): Description | null {
   };
 }
 
+/** Whether Home lists your places (more than one yard of yours here) rather than going home: what its press does, and so what its tip says (`homeWords`). */
+export const listsPlaces = (o: { readonly yardless: boolean }): boolean => !o.yardless && yardsOf(S.world).length >= 2;
+
 /** Home pressed in the country's bar (`button`): with more than one yard of yours, the list beside it; else home. */
 export function pressHome(button: HTMLElement): void {
   const o = out();
   if (o === null) return;
-  if (o.yardless || yardsOf(S.world).length < 2) homeByRoad(o);
-  else void showPlaces(button);
+  if (listsPlaces(o)) void showPlaces(button);
+  else homeByRoad(o);
 }
 
 /** Home, as Home goes: how far it is by road (`roadTilesTo`, its town the nearest its gate) is how far is left as you go. */
