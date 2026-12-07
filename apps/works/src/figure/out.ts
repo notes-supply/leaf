@@ -519,7 +519,8 @@ export class Out {
     if (lettingGo(this.#card, pinned, this.abroad.place, t !== null && t.speed > 0)) closeCard();
     outHooks.stepped();
     this.crowd.step(dt, this.abroad.place);
-    this.trip.step(this.abroad.place);
+    const driving = this.abroad.phase === "riding" ? this.abroad.trap : null;
+    this.trip.step(this.abroad.place, driving?.wayLeft ?? null);
     // Your routes from your home (the state's, never the yard you stand in) and its site's number.
     stepCarts(this.carts, dt, this.abroad.place, ownNow({ player: this.who, name: this.whoName }));
     if (this.crowd.room) this.abroad.tell(this.crowd.room, dt);

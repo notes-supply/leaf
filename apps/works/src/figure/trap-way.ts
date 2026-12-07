@@ -162,3 +162,11 @@ export interface OnWay {
   /** The fastest the bends of its way ahead allow it now (`bendPace`), in pixels a second. */
   readonly allowed: number;
 }
+
+/** How far a trap at `at` has to go along a way it drives (`Trap.wayLeft`): its course left, then its stops still to plan on through, straight between them, and on to the place where they end short of it. */
+export function wayLeftOf(r: Route, at: Place): number {
+  let [left, from] = [r.course.left(at), r.course.end];
+  for (const p of [...r.stops.slice(r.next), ...(r.short ? [r.goal] : [])])
+    [left, from] = [left + Math.hypot(p.x - from.x, p.y - from.y), p];
+  return left;
+}

@@ -216,7 +216,7 @@ describe("a place's card on the map", () => {
     expect([trapWords(me).state, markedPlaces()]).toEqual([null, []]);
   });
 
-  test("its drive ends where the trap draws up, however far the estimate said was left: the bar says In the trap, and nothing is marked", () => {
+  test("its drive ends where the trap draws up, however far the estimate said was left: counted down by its own way, the bar says In the trap, and nothing is marked", () => {
     const me = outThere();
     me.call();
     run(me, () => me.abroad.phase === "riding");
@@ -247,7 +247,8 @@ describe("a place's card on the map", () => {
     run(me, () => false, 1);
     expect(Math.hypot(me.abroad.place.x - (tx * 16 + 8), me.abroad.place.y - (ty * 16 + 8)) / 16).toBeLessThan(3);
     estimate.over = 0;
-    expect([(me.trip.left ?? 0) > 900, trapWords(me).state, markedPlaces()]).toEqual([true, "In the trap", []]);
+    // Once the trap drove its way, its own way's length left was counted (`Trap.wayLeft`), not the estimate.
+    expect([(me.trip.left ?? 0) <= 2, trapWords(me).state, markedPlaces()]).toEqual([true, "In the trap", []]);
   });
 
   test("goes as the rung changes, and on a press on bare land (Escape: `map-press.test.ts`)", () => {

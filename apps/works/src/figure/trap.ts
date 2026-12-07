@@ -39,6 +39,7 @@ import {
   Stuck,
   TRAP_ROOM,
   trapWayTo,
+  wayLeftOf,
 } from "./trap-way.ts";
 
 export { type Face, faceOf } from "./trap-face.ts";
@@ -103,8 +104,7 @@ export class Trap {
   /** The fastest the bends of its way ahead allowed it at its last step; and the courses it has been driven along, the last seen. */
   #allowed = Number.POSITIVE_INFINITY;
   /** How many times it has met something solid, and whether it is against something now. */
-  #knocks = 0;
-  #touching = false;
+  readonly #knocked = { times: 0, now: false };
   readonly #courses: { seen: Course | null; n: number } = { seen: null, n: 0 };
   /** The way waited on (`asking.ts`): a drive's, or one planned on or again; its answer is what is done with it. */
   readonly #wanted = new Wanted<() => void>();
@@ -184,12 +184,17 @@ export class Trap {
 
   /** How many times it has come up against something solid (slid along it, gone round it, or stopped at it). */
   get knocks(): number {
-    return this.#knocks;
+    return this.#knocked.times;
   }
 
   /** Whether it is pulling up to turn round where it stands, or turning there (asked back the way it came, or its way turning back). */
   get turningRound(): boolean {
     return this.#turning;
+  }
+
+  /** How far it has to go along its way, in pixels (`wayLeftOf`); null while not driven by itself. What the bar counts down (`Trip`). */
+  get wayLeft(): number | null {
+    return this.#route === null ? null : wayLeftOf(this.#route, this);
   }
 
   /** Whether it stands on a drive by itself, its way on being looked for (`asking.ts`): the bar says so. */
@@ -496,12 +501,12 @@ export class Trap {
   /** Goes by so much, sliding along whatever is solid, rounding a small thing met head on; fully stopped, it stops, with a bump. */
   #go(solid: Solid, sx: number, sy: number): void {
     if (this.#to(solid, this.x + sx, this.y + sy)) {
-      [this.#bumped, this.#touching] = [false, false];
+      [this.#bumped, this.#knocked.now] = [false, false];
       return;
     }
     // Met something: a knock, once for each time it comes up against it.
-    if (!this.#touching) this.#knocks++;
-    this.#touching = true;
+    if (!this.#knocked.now) this.#knocked.times++;
+    this.#knocked.now = true;
     const across = Math.abs(sx) > 1e-6 && this.#to(solid, this.x + sx, this.y);
     const down = Math.abs(sy) > 1e-6 && this.#to(solid, this.x, this.y + sy);
     if (across || down || this.#round(solid, sx, sy)) return;
