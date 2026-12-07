@@ -11,8 +11,10 @@ import { GameLeafRoleHandlers } from "./routes/leaf-role.ts";
 import { MeHandlers } from "./routes/me.ts";
 import {
   BodyLimitLive,
+  CartBodyErrorsLive,
   GrantBodyErrorsLive,
   HomeBodyErrorsLive,
+  OutpostBodyErrorsLive,
   PageErrorBodyErrorsLive,
   PlayBodyErrorsLive,
   PlayerLive,
@@ -72,6 +74,8 @@ export const ApiRoutes = HttpApiBuilder.layer(LeafApi, { openapiPath: "/openapi.
     RequestBodyErrorsLive,
     GrantBodyErrorsLive,
     HomeBodyErrorsLive,
+    OutpostBodyErrorsLive,
+    CartBodyErrorsLive,
     BackendLive,
     PurchaseBodyErrorsLive,
     UnexpectedLive,

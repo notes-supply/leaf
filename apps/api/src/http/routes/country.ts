@@ -117,7 +117,8 @@ export const GameCountryHandlers = HttpApiBuilder.group(LeafApi, "gameCountry", 
       .handle("takeOutpost", ({ payload }) => outpostTaken(homes, payload.site, payload.price))
       .handle("giveUpOutpost", ({ params }) => outpostGiven(homes, params.site))
       .handle("joinRoute", ({ payload }) => routeJoined(homes, payload))
-      .handle("buyCart", ({ params }) => cartBought(homes, params.route));
+      .handle("routeSends", ({ query }) => routeSends(homes, query))
+      .handle("buyCart", ({ params, payload }) => cartBought(homes, params.route, payload.price));
   }),
 );
 
@@ -139,12 +140,12 @@ const routeJoined = (homes: Homes["Service"], ends: Ends) =>
     }
   });
 
-/** A route bought another cart. */
-const cartBought = (homes: Homes["Service"], routeText: string) =>
+/** A route bought another cart, at the price the page showed. */
+const cartBought = (homes: Homes["Service"], routeText: string, asked: number) =>
   Effect.gen(function* () {
     if (!/^(0|[1-9]\d{0,3})$/.test(routeText))
       return yield* new RouteRefused({ code: "no_such_route", message: "There is no such route" });
-    const bought = yield* homes.buyCart(playingOf(yield* CurrentIdentity), Number(routeText));
+    const bought = yield* homes.buyCart(playingOf(yield* CurrentIdentity), Number(routeText), asked);
     switch (bought.is) {
       case "shut":
         return yield* shut;
@@ -154,6 +155,37 @@ const cartBought = (homes: Homes["Service"], routeText: string) =>
         return yield* new RouteRefused({ code: bought.code, message: bought.message });
       case "bought":
         return { carts: bought.carts, rev: bought.rev };
+    }
+  });
+
+/** A whole number of a query, 0 up to `most`, or none. */
+const wholeOf = (text: string, most: number): number | null =>
+  /^(0|[1-9]\d{0,9})$/.test(text) && Number(text) <= most ? Number(text) : null;
+
+/** Where a loading dock may send (`route-keeping.ts`), the dock named by its yard (`home`, or a site) and its tile. */
+const routeSends = (
+  homes: Homes["Service"],
+  query: { readonly from: string; readonly x: string; readonly y: string },
+) =>
+  Effect.gen(function* () {
+    const site = query.from === "home" ? null : wholeOf(query.from, 0xffffffff);
+    if (site === null && query.from !== "home")
+      return yield* new Invalid({ code: "invalid_site", message: 'Name the yard as "home" or its site' });
+    const [x, y] = [wholeOf(query.x, 0xffff), wholeOf(query.y, 0xffff)];
+    if (x === null || y === null)
+      return yield* new Invalid({ code: "invalid_place", message: "Name the loading dock's tile by its x and y" });
+    const sends = yield* homes.routeSends(playingOf(yield* CurrentIdentity), site, { x, y });
+    switch (sends.is) {
+      case "shut":
+        return yield* shut;
+      case "unreadable":
+        return yield* unreadable;
+      case "coming":
+        return coming(sends);
+      case "refused":
+        return yield* new RouteRefused({ code: sends.code, message: sends.message });
+      case "sends":
+        return { carries: sends.carries, refused: sends.refused, yards: sends.yards };
     }
   });
 

@@ -4,11 +4,13 @@ import { HttpApiBuilder, HttpApiError, HttpApiSecurity } from "effect/http-api";
 
 import {
   BodyLimit,
+  CartBodyErrors,
   CurrentIdentity,
   GrantBodyErrors,
   HomeBodyErrors,
   type Identity,
   isGuest,
+  OutpostBodyErrors,
   PageErrorBodyErrors,
   PlayBodyErrors,
   Player,
@@ -378,6 +380,23 @@ export const PageErrorBodyErrorsLive = Layer.succeed(PageErrorBodyErrors)(
 /** A home to take whose body is not `{ "site": <id> }` gets `invalid_site`. */
 export const HomeBodyErrorsLive = Layer.succeed(HomeBodyErrors)(
   payloadError(new Invalid({ code: "invalid_site", message: 'Send the site to take as { "site": <its id> }' })),
+);
+
+/** An outpost to take whose body is not `{ "site", "price" }` gets `invalid_site`. */
+export const OutpostBodyErrorsLive = Layer.succeed(OutpostBodyErrors)(
+  payloadError(
+    new Invalid({
+      code: "invalid_site",
+      message: 'Send the site to take and the price you were shown as { "site": <its id>, "price": <Coins> }',
+    }),
+  ),
+);
+
+/** A cart to buy whose body is not `{ "price" }` gets `invalid_request`. */
+export const CartBodyErrorsLive = Layer.succeed(CartBodyErrors)(
+  payloadError(
+    new Invalid({ code: "invalid_request", message: 'Send the price you were shown as { "price": <Coins> }' }),
+  ),
 );
 
 /** A batch whose body is not `{ "commands": [...] }` gets `invalid_command`. */

@@ -149,21 +149,23 @@ describe("the try-again", () => {
 });
 
 describe("two changes of the country's at once", () => {
-  it("are two transactions: two carts bought at once, both kept, the Coins moved once for each", async () => {
+  it("are two transactions: two carts bought at once at the price both were shown, one kept, the other refused at the price the first left, the Coins moved once", async () => {
     const l = counted(leafWith, asked0());
     await keepBig(l, bigPlayer(0));
     expect((await open(l)).status).toBe(200);
     const [a, b] = await Promise.all([buy(l), buy(l)]);
-    const carts = [Number((await jsonOf(a))["carts"]), Number((await jsonOf(b))["carts"])].toSorted((x, z) => x - z);
-    expect([a.status, b.status, carts]).toEqual([200, 200, [F.CARTS_FIRST + 1, F.CARTS_FIRST + 2]]);
+    const answers = [await jsonOf(a), await jsonOf(b)];
+    const said = answers.map((j) => j["carts"] ?? j["message"]).toSorted((x, z) => String(x).localeCompare(String(z)));
+    expect([[a.status, b.status].toSorted((x, z) => x - z), said]).toEqual([
+      [200, 409],
+      [F.CARTS_FIRST + 1, "The price is now 2,100 Coins"],
+    ]);
     const y = await keptYard(l);
-    expect(y?.routes[0]?.carts).toBe(F.CARTS_FIRST + 2);
-    // The till paid both: each cart's price once, as the ledger's entries say.
+    expect(y?.routes[0]?.carts).toBe(F.CARTS_FIRST + 1);
+    // The till paid once: the first cart's price, as the ledger's entries say.
     const entries = await l.leaf.query<{ amount: number }>(
       (sql) => sql`SELECT amount FROM coin_entries WHERE player_id = ${alice} AND reason = ${"A cart for the Works"}`,
     );
-    expect(entries.map((e) => e.amount).toSorted((x, z) => x - z)).toEqual(
-      [-(F.cartPrice(F.CARTS_FIRST + 1) ?? 0), -(F.cartPrice(F.CARTS_FIRST) ?? 0)].toSorted((x, z) => x - z),
-    );
+    expect(entries.map((e) => e.amount)).toEqual([-(F.cartPrice(F.CARTS_FIRST) ?? 0)]);
   }, 120_000);
 });

@@ -211,8 +211,9 @@ export function counted(
   return leafWith(true, ":memory:", undefined, { playing, catchup, play }, workers);
 }
 
-export const buy = (l: Leaf, route = 0): Promise<Response> =>
-  l.call("alice", "POST", `/v1/game/country/routes/${route}/carts`);
+/** A cart bought at the price shown for it: a route's first unless said. */
+export const buy = (l: Leaf, route = 0, price = F.cartPrice(F.CARTS_FIRST)): Promise<Response> =>
+  l.call("alice", "POST", `/v1/game/country/routes/${route}/carts`, { price });
 export const open = (l: Leaf): Promise<Response> => l.call("alice", "GET", "/v1/game/play/works");
 export const balance = (l: Leaf, player: PlayerId): Promise<number> => l.leaf.run(Coins.use((c) => c.balance(player)));
 

@@ -235,7 +235,7 @@ describe("a route", () => {
     const { y } = player();
     const r = route(y);
     while (F.ringSize(r, F.WAITING) < 50) F.push(r, F.WAITING, F.item("plank"));
-    F.buyCart(y, 0, 1e9);
+    F.buyCart(y, 0, 1e9, F.cartPrice(2) ?? 0);
     // A move is refused without the routes' new lengths, which Leaf works out from the plan.
     expect(F.placeOn(y, CASE_LAND.land)).toEqual({ refused: "Your cart routes' new lengths are not known" });
     const placed = F.placeOn(y, CASE_LAND.land, [999]);
@@ -291,13 +291,21 @@ describe("a route", () => {
 
   it("buys more carts, each dearer, to the most a route has", () => {
     const { y } = player();
-    expect(F.cartRefusal(y, 0, 0)).toBe(`Not enough Coins: ${F.cartPrice(2)} short`);
-    const bought = F.buyCart(y, 0, 1e9);
+    expect(F.cartRefusal(y, 0, 0)).toBe("Not enough Coins: 2,000 short");
+    const bought = F.buyCart(y, 0, 1e9, F.cartPrice(2) ?? 0);
     if (!bought.ok) throw new Error(bought.why);
     expect([route(y).carts, bought.coins.at(-1)?.amount]).toEqual([3, -(F.cartPrice(2) ?? 0)]);
     expect((F.cartPrice(3) ?? 0) > (F.cartPrice(2) ?? 0)).toBe(true);
     route(y).carts = F.CARTS_MOST;
     expect(F.cartRefusal(y, 0, 1e9)).toBe(`A route has at most ${F.CARTS_MOST} carts`);
+  });
+
+  it("buys a cart only at the price the player was shown: one that has moved since is refused, saying what it is now", () => {
+    const { y } = player();
+    const till = y.till;
+    expect(F.buyCart(y, 0, 1e9, F.cartPrice(3) ?? 0)).toEqual({ ok: false, why: "The price is now 2,000 Coins" });
+    expect([route(y).carts, y.till]).toEqual([F.CARTS_FIRST, till]);
+    expect(F.cartRefusal(y, 0, 1e9, F.cartPrice(2) ?? 0)).toBeNull();
   });
 
   it("is one of at most four for each outpost", () => {
@@ -317,5 +325,73 @@ describe("a route", () => {
     const { y } = player();
     const did = give(y, { do: "build", kind: "stop", x: 22, y: 22, dir: 0, site: SITE });
     expect("refused" in did && did.why).toBe("An outpost has no depot for a cart stop to send to");
+  });
+});
+
+/** A player with an outpost, a loading dock there not yet joined, and at home cart docks on the first `n` free tiles. */
+function sending(n: number) {
+  const y = F.create({ seed: 3, tier: 5 });
+  const o = F.addOutpost(y, LAND, SITE);
+  must(y, { do: "build", kind: "loading", x: 20, y: 18, dir: 0, site: SITE });
+  const drops = free(y).slice(1, 1 + n);
+  for (const i of drops)
+    must(y, { do: "build", kind: "cartdock", x: i % y.land.w, y: Math.floor(i / y.land.w), dir: 0 });
+  return { y, o, load: F.at(o, 20, 18), drops };
+}
+
+describe("where a loading dock may send", () => {
+  it("is every other yard of the player's, each at its first cart dock free of a route, or why it cannot be", () => {
+    const { y, load } = sending(0);
+    expect(F.sendsFrom(y, SITE, load)).toEqual({
+      why: null,
+      yards: [{ site: null, drop: null, why: "Build a cart dock there first" }],
+    });
+    // Two cart docks at home: the first reading the yard row by row, then the other once the first has a route.
+    const two = sending(2);
+    const [first = 0, second = 0] = two.drops;
+    expect(F.sendsFrom(two.y, SITE, two.load).yards).toEqual([{ site: null, drop: first, why: null }]);
+    const [a = 0, b = 0] = free(two.o).slice(1);
+    for (const [dock, drop] of [
+      [a, first],
+      [b, second],
+    ] as const) {
+      must(two.y, {
+        do: "build",
+        kind: "loading",
+        x: dock % two.o.land.w,
+        y: Math.floor(dock / two.o.land.w),
+        dir: 0,
+        site: SITE,
+      });
+      expect(F.joinDocks(two.y, { from: SITE, load: dock, to: null, drop }, 100)).toBeNull();
+      if (drop === first)
+        expect(F.sendsFrom(two.y, SITE, two.load).yards).toEqual([{ site: null, drop: second, why: null }]);
+    }
+    expect(F.sendsFrom(two.y, SITE, two.load).yards).toEqual([
+      { site: null, drop: null, why: "Every cart dock there has a route already" },
+    ]);
+  });
+
+  it("is nowhere, saying why, from a tile with no loading dock, from one with a route already, and past the most routes", () => {
+    const { y, o, ends } = player();
+    expect(F.sendsFrom(y, SITE, F.at(o, 2, 2)).why).toBe("There is no loading dock there");
+    expect(F.sendsFrom(y, SITE, ends.load).why).toBe("That dock has a route already");
+    y.routes = Array.from({ length: F.ROUTES_EACH }, () => route(y));
+    const another = free(o)[1] ?? 0;
+    must(y, {
+      do: "build",
+      kind: "loading",
+      x: another % o.land.w,
+      y: Math.floor(another / o.land.w),
+      dir: 0,
+      site: SITE,
+    });
+    expect(F.sendsFrom(y, SITE, another).why).toBe("You may have 4 routes for each outpost you hold");
+  });
+
+  it("says a cart's time there and back on a road: its ticks each way at the carts' pace, in seconds", () => {
+    // 160 tiles at 16 a second: 10 seconds each way.
+    expect(F.roundTrip(160)).toBe(20);
+    expect(F.roundTrip(1)).toBe(0.2);
   });
 });

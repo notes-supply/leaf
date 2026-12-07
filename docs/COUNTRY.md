@@ -698,8 +698,17 @@ numbers and get their own balance pass and brief.
   keeping. Written meanwhile by another Leaf or a tool, it is all done again, three times in all, and
   then the caller is told the yard changed. Nothing but the play service brings a yard forward, and a
   cart bought after a night away carries nothing in the night. More carts cost
-  Coins (2,000, each next 5% dearer, up to 60). A player may have four routes for each outpost they
-  hold. A cart stop may not stand in an outpost: it would send to the home's depot what carts are
+  Coins (2,000, each next 5% dearer, up to 60), bought at the price the page showed (`{ "price" }`):
+  one that has moved since is refused in the rules' words ("The price is now 2,100 Coins"). Where a
+  loading dock may send is Leaf's answer, one call as its card's "Send to…" opens
+  (`GET /v1/game/country/routes/sends?from=home|<site>&x=&y=`): what a cart carries, why the dock may
+  send nowhere if so, and each of the player's other yards at its first cart dock free of a route,
+  reading the yard row by row (`sendsFrom`), with the road's length (`routeLength`) and a cart's time
+  there and back in seconds (`roundTrip`), or why it cannot be ("Build a cart dock there first"). It
+  reads the yard as kept and changes nothing. It is asked per player and on demand, so launch day does
+  nothing to it: nobody holds an outpost then, and after that each answer is one stored yard read and
+  at most three lengths on the sites' thread, coming while a part they need is laid, as a join's are.
+  A player may have four routes for each outpost they hold. A cart stop may not stand in an outpost: it would send to the home's depot what carts are
   for. A state with routes is kept as version 22.)
 - **Balance (E1c).** The first numbers stand, with one added: four routes for each outpost. What the
   pass found, from the planner's trees, the real lands of the capital's homes and six outposts, and

@@ -28,7 +28,7 @@
  * Every queue is a ring of `CART_HOLDS` things made with the route, so a tick moves things and makes
  * nothing; the order things came in is kept all the way.
  */
-import type { CoinChange } from "@sequoia-leaf/core";
+import { type CoinChange, whole } from "@sequoia-leaf/core";
 
 import { fromBase64, toBase64 } from "./bytes.ts";
 import { TICK_MS } from "./clock.ts";
@@ -47,7 +47,7 @@ import {
   shift,
   WAITING,
 } from "./kinds/rings.ts";
-import { yardAt } from "./outposts.ts";
+import { yardAt, yardsOf } from "./outposts.ts";
 import { REASON } from "./reasons.ts";
 import { CARTDOCK, ITEM_COUNT, LOADING, MILLI } from "./tables.ts";
 import { roomAt } from "./wire.ts";
@@ -88,6 +88,9 @@ export const routeOf = (ends: Pick<Route, "from" | "load" | "to" | "drop" | "len
 
 /** Ticks a cart takes one way along a route. */
 export const oneWay = (length: number): number => Math.max(1, Math.ceil((length * TICKS) / CART_PACE));
+
+/** Seconds a cart takes there and back along a route of `length` road tiles. */
+export const roundTrip = (length: number): number => (2 * oneWay(length)) / TICKS;
 
 /** Moves things from the front of one ring to the end of another, in order, as many as the other has room for. */
 function pour(r: Route, from: number, to: number): void {
@@ -193,28 +196,76 @@ export function joinDocks(
   return null;
 }
 
-/** Why a route may not have another cart, with `coins` to spend: none of that number, or it has as many as a route may; null if it may. */
-export function cartRefusal(home: Yard, route: number, coins: number): string | null {
+/**
+ * Why a route may not have another cart, with `coins` to spend, and where `asked`, at the price the
+ * player was shown (a price shown is a price asked): none of that number, as many as a route may
+ * have, the price moved since, or Coins short; null if it may.
+ */
+export function cartRefusal(home: Yard, route: number, coins: number, asked?: number): string | null {
   const r = home.routes[route];
   if (r === undefined) return "There is no such route";
   const price = cartPrice(r.carts);
   if (price === null) return `A route has at most ${CARTS_MOST} carts`;
-  return coins < price ? `Not enough Coins: ${price - coins} short` : null;
+  if (asked !== undefined && asked !== price) return `The price is now ${whole(price)} Coins`;
+  return coins < price ? `Not enough Coins: ${whole(price - coins)} short` : null;
 }
 
-/** Gives a route another cart: refused, saying why (`cartRefusal`, the till's whole Coins with the purse's), or the Coins it moved. */
+/** Gives a route another cart at the price the player was shown (`asked`): refused, saying why (`cartRefusal`, the till's whole Coins with the purse's), or the Coins it moved. */
 export function buyCart(
   home: Yard,
   route: number,
   coins: number,
+  asked: number,
 ): { readonly ok: true; readonly coins: CoinChange[] } | { readonly ok: false; readonly why: string } {
-  const why = cartRefusal(home, route, coins + Math.floor(home.till / MILLI));
+  const why = cartRefusal(home, route, coins + Math.floor(home.till / MILLI), asked);
   const r = home.routes[route];
   if (why !== null || r === undefined) return { ok: false, why: why ?? "There is no such route" };
   const paid = priced(home, cartPrice(r.carts) ?? 0, REASON.cart);
   r.carts++;
   home.rev++;
   return { ok: true, coins: paid };
+}
+
+/** Why a loading dock (in the yard of `from`, on tile `load`) may send nowhere now: as many routes as the player may have, no loading dock standing there, or one with a route already; null if it may. */
+export function loadRefusal(home: Yard, from: number | null, load: number): string | null {
+  if (home.routes.length >= ROUTES_EACH * home.outposts.length)
+    return `You may have ${ROUTES_EACH} routes for each outpost you hold`;
+  if (!docked(home, from, load, LOADING)) return "There is no loading dock there";
+  return home.routes.some((r) => r.from === from && r.load === load) ? "That dock has a route already" : null;
+}
+
+/** The cart dock a route into the yard of `site` joins: its first standing free of a route, reading the yard row by row; or why there is none. */
+function dropIn(home: Yard, y: Yard): { readonly drop: number | null; readonly why: string | null } {
+  const docks = Array.from(y.kind.keys()).filter((i) => docked(home, y.site, i, CARTDOCK));
+  if (docks.length === 0) return { drop: null, why: "Build a cart dock there first" };
+  const drop = docks.find((i) => !home.routes.some((r) => r.to === y.site && r.drop === i));
+  return drop === undefined ? { drop: null, why: "Every cart dock there has a route already" } : { drop, why: null };
+}
+
+/** A yard a loading dock may send to: its site (null: the home), the cart dock a route would join there, or why none. */
+export interface Send {
+  readonly site: number | null;
+  readonly drop: number | null;
+  readonly why: string | null;
+}
+
+/**
+ * Where the loading dock in the yard of `from`, on tile `load`, may send: why it may send nowhere, if
+ * so (`loadRefusal`), and every other yard of the player's, home first, each at the cart dock a route
+ * would join (`dropIn`) or why it cannot be. A route's length is the plan's, which Leaf works out.
+ */
+export function sendsFrom(
+  home: Yard,
+  from: number | null,
+  load: number,
+): { readonly why: string | null; readonly yards: Send[] } {
+  const yards = yardsOf(home)
+    .filter((y) => y.site !== from)
+    .map((y): Send => {
+      const { drop, why } = dropIn(home, y);
+      return { site: y.site, drop, why };
+    });
+  return { why: loadRefusal(home, from, load), yards };
 }
 
 /** Lets go of every route a dock of which no longer stands (taken up): what it carried is lost. After a command, never in a tick. */
@@ -245,21 +296,21 @@ export function keptRoutes(y: Yard): { routes?: Record<string, unknown>[] } {
 }
 
 /** A whole number from 0 to `most`, or null. */
-const whole = (v: unknown, most: number): number | null =>
+const upTo = (v: unknown, most: number): number | null =>
   typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= most ? v : null;
 /** A yard's site as kept: null for the home, a whole number for an outpost; undefined for anything else. */
-const keptSite = (v: unknown): number | null | undefined => (v === null ? null : (whole(v, 0xffffffff) ?? undefined));
+const keptSite = (v: unknown): number | null | undefined => (v === null ? null : (upTo(v, 0xffffffff) ?? undefined));
 /** A field of something read off JSON. */
 const field = (v: unknown, k: string): unknown => (typeof v === "object" && v !== null ? Reflect.get(v, k) : undefined);
 
 /** A route as kept, read back holding nothing yet: null for one that is not a route. */
 function routeRead(k: unknown): Route | null {
   const [from, to] = [keptSite(field(k, "from")), keptSite(field(k, "to"))];
-  const [load, drop, length, since] = ["load", "drop", "length", "since"].map((f) => whole(field(k, f), 1e12));
+  const [load, drop, length, since] = ["load", "drop", "length", "since"].map((f) => upTo(field(k, f), 1e12));
   if (from === undefined || to === undefined || load == null || drop == null || length == null || since == null)
     return null;
   const r = routeOf({ from, load, to, drop, length, since });
-  r.carts = Math.min(CARTS_MOST, Math.max(CARTS_FIRST, whole(field(k, "carts"), CARTS_MOST) ?? CARTS_FIRST));
+  r.carts = Math.min(CARTS_MOST, Math.max(CARTS_FIRST, upTo(field(k, "carts"), CARTS_MOST) ?? CARTS_FIRST));
   return r;
 }
 
