@@ -65,7 +65,8 @@ function tick(tunnel: boolean, short: boolean, early: boolean) {
   if (tunnel) stepTunnel(y, end, w, w.waiting, DELIVERY);
   else stepSegment(y, line, w, w.waiting, DELIVERY);
   let landed = -1;
-  for (let x = 10; x <= 34; x++) if (y.item[F.at(y, x, 8)] === SIDE) landed = (x - 10) * F.ACROSS + (y.prog[F.at(y, x, 8)] ?? 0);
+  for (let x = 10; x <= 34; x++)
+    if (y.item[F.at(y, x, 8)] === SIDE) landed = (x - 10) * F.ACROSS + (y.prog[F.at(y, x, 8)] ?? 0);
   return { taken, room: w.nodeHeadroom[line], pull: w.nodePull[line], landed };
 }
 

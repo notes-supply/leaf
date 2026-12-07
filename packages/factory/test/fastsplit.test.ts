@@ -31,7 +31,7 @@ interface Out {
 interface Layout {
   readonly g: number;
   readonly tail: number;
-  readonly first?: Way;
+  readonly first?: Way | undefined;
   readonly outs: readonly Out[];
 }
 
@@ -45,7 +45,12 @@ function run(l: Layout): { ways: number[]; others: number[] } {
   const y = F.create({ land: bareLand(S, S, [], [4, 4]), tier: 9, seed: 1 });
   y.open = { ...y.open, crate: 100_000 };
   const put = (kind: string, u: number, v: number, dir: number, grade?: number): void =>
-    must(y, grade === undefined ? { do: "build", kind, x: C + u, y: C + v, dir } : { do: "build", kind, x: C + u, y: C + v, dir, grade });
+    must(
+      y,
+      grade === undefined
+        ? { do: "build", kind, x: C + u, y: C + v, dir }
+        : { do: "build", kind, x: C + u, y: C + v, dir, grade },
+    );
   const feeders: [number, F.Item][] = [];
   const holder = (u: number, v: number): number => F.holderOf(y, F.at(y, C + u, C + v));
   put("crate", -5, 0, 0);
@@ -109,7 +114,9 @@ function run(l: Layout): { ways: number[]; others: number[] } {
   step(2 * F.MINUTE);
   return {
     ways: sinks.map((r, k) => (count(PLANK, r) - (ways0[k] ?? 0)) / 2),
-    others: l.outs.flatMap((o, k) => (o.merge ? [(sinks.reduce((a, r) => a + count(OTHERS[k] ?? PLANK, r), 0) - (others0[k] ?? 0)) / 2] : [])),
+    others: l.outs.flatMap((o, k) =>
+      o.merge ? [(sinks.reduce((a, r) => a + count(OTHERS[k] ?? PLANK, r), 0) - (others0[k] ?? 0)) / 2] : [],
+    ),
   };
 }
 
@@ -167,17 +174,60 @@ describe("a fast splitter passes its belt's full rate while a way out has room",
   test("into merges whose line a slower tail caps: no less in all than origin/main passes", () => {
     // Each layout's total as origin/main passes it: what bc6adf24 lost to a merge's other line.
     const cases: [Layout, number][] = [
-      [{ g: 7, tail: 6, outs: [{ way: "A", merge: "joiner", lead: 1 }, { way: "R", merge: "belt", lead: 0 }] }, 1200],
-      [{ g: 9, tail: 8, outs: [{ way: "A", merge: "far", lead: 2 }, { way: "R", merge: "joiner", lead: 1 }] }, 1800],
-      [{ g: 8, tail: 8, first: "A", outs: [{ way: "A", merge: "far", lead: 2 }, { way: "L", merge: "splitter", lead: 2 }] }, 1800],
-      [{ g: 6, tail: 5, outs: [{ way: "A", merge: "belt", lead: 1 }, { way: "L", merge: "joiner", lead: 1 }] }, 900],
+      [
+        {
+          g: 7,
+          tail: 6,
+          outs: [
+            { way: "A", merge: "joiner", lead: 1 },
+            { way: "R", merge: "belt", lead: 0 },
+          ],
+        },
+        1200,
+      ],
+      [
+        {
+          g: 9,
+          tail: 8,
+          outs: [
+            { way: "A", merge: "far", lead: 2 },
+            { way: "R", merge: "joiner", lead: 1 },
+          ],
+        },
+        1800,
+      ],
+      [
+        {
+          g: 8,
+          tail: 8,
+          first: "A",
+          outs: [
+            { way: "A", merge: "far", lead: 2 },
+            { way: "L", merge: "splitter", lead: 2 },
+          ],
+        },
+        1800,
+      ],
+      [
+        {
+          g: 6,
+          tail: 5,
+          outs: [
+            { way: "A", merge: "belt", lead: 1 },
+            { way: "L", merge: "joiner", lead: 1 },
+          ],
+        },
+        900,
+      ],
       [{ g: 8, tail: 7, first: "R", outs: [{ way: "R", merge: "joiner", lead: 3 }, { way: "L" }] }, 1800],
     ];
     const passed = (l: Layout, total: number): string => {
       const all = run(l).ways.reduce((a, b) => a + b, 0);
       return `${name(l)}: ${all >= total ? `no less than ${total}` : all}`;
     };
-    expect(cases.map(([l, total]) => passed(l, total))).toEqual(cases.map(([l, total]) => `${name(l)}: no less than ${total}`));
+    expect(cases.map(([l, total]) => passed(l, total))).toEqual(
+      cases.map(([l, total]) => `${name(l)}: no less than ${total}`),
+    );
   });
 
   test("the catch-up sends a thing it was refused again by the first way out where it is set, else by the way whose turn it is", () => {
@@ -197,7 +247,9 @@ describe("a fast splitter passes its belt's full rate while a way out has room",
         const l: Layout = { g, tail: g, first, outs: [{ way: "L" }, { way: "R" }] };
         const all = F.carried(g);
         got.push(`${name(l)}: ${run(l).ways.join(" + ")}`);
-        want.push(`${name(l)}: ${first === "L" ? `${all} + 0` : first === "R" ? `0 + ${all}` : `${all / 2} + ${all / 2}`}`);
+        want.push(
+          `${name(l)}: ${first === "L" ? `${all} + 0` : first === "R" ? `0 + ${all}` : `${all / 2} + ${all / 2}`}`,
+        );
       }
     expect(got).toEqual(want);
   });

@@ -177,7 +177,7 @@ describe("what each line into a fast merge gets, where lines are more than a bel
 
   test("tunnel equals belts under two and three tiles", () => {
     const cases: [string, number[], number[]][] = [];
-    for (const g of [8, 9])
+    for (const g of [6, 7, 8, 9])
       for (const span of [2, 3])
         for (const side of [1, 4])
           cases.push([
