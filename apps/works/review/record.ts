@@ -24,12 +24,18 @@ export function stepClock(dt: number): void {
   stepped.real = realNow();
 }
 
-/** What a frame was drawn with: the picture's size, the view's scale and rung, and the floor's chunks still to paint. */
+/** What a frame was drawn with: the picture's size and its pixels to an art pixel, the view's scale and rung, and the floor's chunks still to paint. */
 export interface Drawn {
   readonly picture: readonly [number, number];
   readonly z: number;
+  /** The picture's pixels to an art pixel (`resolution.ts`): `z` at the screen's resolution, fewer under the pixel cap (4K close in), resting, or lowered. */
+  readonly scale: number;
   readonly rung: string | null;
   readonly waiting: number | null;
+  /** Whether the page was resting (`pace.ts`): no focus, or nobody at it for two minutes; 20 frames a second. */
+  readonly resting: boolean;
+  /** Whether the picture's resolution was lowered (`resolution.ts`). */
+  readonly lowered: boolean;
 }
 
 /**
@@ -96,8 +102,11 @@ export function recordFrames(ms: number, drawnNow: () => Drawn): Promise<Recordi
           parts,
           picture: d?.picture ?? [0, 0],
           z: d?.z ?? 0,
+          scale: d?.scale ?? 0,
           rung: d?.rung ?? null,
           waiting: d?.waiting ?? null,
+          resting: d?.resting ?? false,
+          lowered: d?.lowered ?? false,
         };
       });
       done({ clock: began === "page" && stepped.on ? "page, then stepped" : began, rows });

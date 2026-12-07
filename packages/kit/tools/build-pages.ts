@@ -11,6 +11,9 @@
  *
  * A page's workers (`kit/src/worker.ts`) are each built beside it whole: every `src/**\/<name>.worker.ts`
  * of an app as `<out>/<app>/<name>.worker.js`, as Bun's page build leaves a worker's script unbuilt.
+ *
+ * A review page is built by the same steps (`buildPage`, `buildGuard`): a page measured is as a
+ * player's is (`apps/works/review/build-tour.ts`).
  */
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -50,6 +53,31 @@ export async function buildWorkers(app: string, out: string): Promise<void> {
   if (!built.success) throw new AggregateError(built.logs, `The workers of ${app} did not build`);
 }
 
+/**
+ * Builds one page of an app as the image does: `html` (its `index.html`, or a review page beside it)
+ * by Bun's page build, minified and in parts, into `out`, with the pages' guard's tag first in its
+ * head (`page` and its rules' version on it), and the app's workers beside it.
+ */
+export async function buildPage(app: string, html: string, out: string, page: Page): Promise<void> {
+  run([process.execPath, "build", html, "--outdir", out, "--minify", "--splitting"], app);
+  const built = join(out, html.replace(/^.*\//, ""));
+  writeFileSync(built, withGuard(readFileSync(built, "utf8"), guardTag(page, rulesVersions()[GAME_OF[page]])));
+  await buildWorkers(app, out);
+}
+
+/** Builds the pages' guard (`src/guard-page.ts`) into `<out>/guard.js`, as the image does. */
+export async function buildGuard(out: string): Promise<void> {
+  const guard = await Bun.build({
+    entrypoints: [join(import.meta.dir, "..", "src", "guard-page.ts")],
+    target: "browser",
+    format: "iife",
+    minify: true,
+  });
+  const [code] = guard.outputs;
+  if (!guard.success || code === undefined) throw new AggregateError(guard.logs, "The guard did not build");
+  writeFileSync(join(out, "guard.js"), await code.text());
+}
+
 function run(command: string[], cwd: string): void {
   const done = Bun.spawnSync(command, { cwd, stdout: "pipe", stderr: "pipe" });
   if (done.exitCode === 0) return;
@@ -62,7 +90,6 @@ if (import.meta.main) {
   const [to] = process.argv.slice(2);
   if (to === undefined) throw new Error("Usage: bun packages/kit/tools/build-pages.ts <out>");
   const out = resolve(to);
-  const versions = rulesVersions();
   const apps = readdirSync(join(root, "apps")).filter((app) => {
     try {
       return statSync(join(root, "apps", app, "index.html")).isFile();
@@ -73,23 +100,9 @@ if (import.meta.main) {
   for (const app of apps) {
     const page = PAGES.find((p) => p === app);
     if (page === undefined) throw new Error(`apps/${app} has a page Leaf does not know: add it to PAGES`);
-    run(
-      [process.execPath, "build", "index.html", "--outdir", join(out, app), "--minify", "--splitting"],
-      join(root, "apps", app),
-    );
-    const html = join(out, app, "index.html");
-    writeFileSync(html, withGuard(readFileSync(html, "utf8"), guardTag(page, versions[GAME_OF[page]])));
     // oxlint-disable-next-line no-await-in-loop -- one app at a time, as its page is: the page's build and its workers' share the folder.
-    await buildWorkers(join(root, "apps", app), join(out, app));
+    await buildPage(join(root, "apps", app), "index.html", join(out, app), page);
   }
-  const guard = await Bun.build({
-    entrypoints: [join(import.meta.dir, "..", "src", "guard-page.ts")],
-    target: "browser",
-    format: "iife",
-    minify: true,
-  });
-  const [code] = guard.outputs;
-  if (!guard.success || code === undefined) throw new AggregateError(guard.logs, "The guard did not build");
-  writeFileSync(join(out, "guard.js"), await code.text());
+  await buildGuard(out);
   console.log(`Built the pages ${apps.join(", ")} and their guard into ${out}.`);
 }

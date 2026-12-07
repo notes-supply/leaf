@@ -24,12 +24,14 @@ import {
   STUDY,
 } from "@sequoia-leaf/factory";
 import { balance } from "@sequoia-leaf/kit/purse.ts";
+import { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { tipOff } from "@sequoia-leaf/kit/tip.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../src/art/belts.ts";
 import { following, holdView, look, rungNow, zoom } from "../src/camera.ts";
 import { forget } from "../src/events.ts";
+import { BLOCK as FEET_BLOCK } from "../src/figure/feet.ts";
 import { reachPlots } from "../src/figure/reach.ts";
 import { backToDoor, you } from "../src/figure/you.ts";
 import { floorWaiting } from "../src/floor.ts";
@@ -38,8 +40,10 @@ import { layout } from "../src/layout.ts";
 import type { Page } from "../src/main.ts";
 import { countryFar } from "../src/map/country.ts";
 import { landWorkersMost } from "../src/map/pool.ts";
-import { cardHolds, picture, settle } from "../src/picture.ts";
+import { toCountry } from "../src/origin.ts";
+import { cardHolds, picture, settle, stage } from "../src/picture.ts";
 import { buyLand } from "../src/plots.ts";
+import { resolution } from "../src/resolution.ts";
 import { lap, spent } from "../src/spent.ts";
 import { builds, eyeX, eyeY, gradeInHand, S, type Tool, toPage } from "../src/state.ts";
 import {
@@ -61,6 +65,7 @@ import { closeBanner } from "../src/ui/notes.ts";
 import { closePanel, openPanel, type PanelId } from "../src/ui/panels.ts";
 import { $ } from "../src/ui/parts.ts";
 import { again, differences, doNow, screen, visitFollowing, yardReads } from "../src/yard.ts";
+import type { PlayerFacts } from "./as-players.ts";
 import { type Drawn, recordFrames, type Recording, stepClock } from "./record.ts";
 
 /** Where you stand in your own yard, and how: your feet, the tile, whether you walk somewhere and the view goes with you, the plots in reach (their ids, or null for no limit), and where your feet are on the page. */
@@ -193,6 +198,8 @@ declare global {
        * picture's size, the view's scale and rung, and the floor's chunks still to paint.
        */
       record: (ms: number) => Promise<Recording>;
+      /** What says whether this page is as a player's, for the rig to judge (`as-players.ts`). */
+      player: () => Promise<PlayerFacts>;
       /** What the graphics card holds for the picture: bytes by what they are for, the atlas's size and pictures, and what the last frame sent. */
       holds: () => Record<string, unknown> | null;
     };
@@ -421,6 +428,7 @@ export function installHandles(p: Page): void {
       return picture.canvas.toDataURL("image/png");
     },
     record: (ms) => recordFrames(ms, drawnNow),
+    player,
     holds() {
       const card = cardHolds();
       return card && { memory: card.memory, atlas: card.atlas, sent: { ...card.sent } };
@@ -492,5 +500,44 @@ export function installHandles(p: Page): void {
 /** What the page's frame was drawn with, for a recording's rows. */
 function drawnNow(): Drawn {
   const c = picture.canvas;
-  return { picture: [c.width, c.height], z: S.view.z, rung: rungNow(), waiting: floorWaiting() };
+  return {
+    picture: [c.width, c.height],
+    z: S.view.z,
+    rung: rungNow(),
+    waiting: floorWaiting(),
+    scale: resolution.scale,
+    resting: resolution.resting,
+    lowered: resolution.lowered,
+  };
 }
+
+/** The longest the land's workers are waited on to answer, in milliseconds. */
+const WORKERS_MS = 15_000;
+
+/**
+ * What says whether this page is as a player's (`as-players.ts`): the focus, resting, the painter, the
+ * picture's resolution, the window, the pages' guard (a page the image's build made), and the land's
+ * workers, asked for a block of the walking solid's feet under the view and waited on to answer.
+ */
+async function player(): Promise<PlayerFacts> {
+  const painter = stage.on?.p ?? null;
+  const far = countryFar.now;
+  const c = toCountry(eyeX(), eyeY());
+  const [bx, by] = [Math.floor(c.x / 16 / FEET_BLOCK), Math.floor(c.y / 16 / FEET_BLOCK)];
+  const answered =
+    far === null
+      ? null
+      : await Promise.race([far.feet(bx, by).then((p) => p !== null), waited(WORKERS_MS).then(() => false)]);
+  return {
+    focus: document.hasFocus(),
+    resting: resolution.resting,
+    painter: painter === null ? null : { webgl: painter.webgl, renderer: painter.renderer, fine: resolution.fine },
+    resolution: { lowered: resolution.lowered, scale: resolution.scale, z: resolution.zoom, below: resolution.below },
+    screen: { w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio || 1 },
+    guard: document.querySelector("script[data-guard]") !== null,
+    workers: far === null || answered === null ? null : { live: far.workers?.workers ?? 0, answered },
+  };
+}
+
+/** Waits `ms` milliseconds, on a scope of its own. */
+const waited = (ms: number): Promise<void> => new Promise((done) => void new Scope().after(ms, done));

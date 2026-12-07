@@ -2,7 +2,9 @@
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 
 const KEY = "works.pixel-budget.v1";
-const DEFAULT = 5_000_000;
+/** The most backing pixels a picture is drawn with on a fresh profile: at 4K this, not the screen, sets the picture's resolution. */
+export const PIXEL_CAP = 5_000_000;
+const DEFAULT = PIXEL_CAP;
 // Enable another family here once its drawing has been checked on the affected device.
 const artOnly = [
   { field: "platform", match: /Mac|iPhone|iPad|iPod/i, reason: "Apple platform" },
@@ -28,7 +30,14 @@ export function drawScale(z: number, artPixels: number, budget: number, resting:
   return Math.max(1, s);
 }
 
-class Resolution {
+/**
+ * Why a picture is drawn below the screen's resolution: the page resting; a device that draws art
+ * pixels only (`viewChoice`); a budget lowered for frames that ran short; or the standing cap, which a
+ * fresh profile has too (at 4K close in).
+ */
+export type Below = "resting" | "art" | "lowered" | "cap";
+
+export class Resolution {
   fine = false;
   scale = 1;
   zoom = 0;
@@ -42,6 +51,20 @@ class Resolution {
     this.zoom = z;
     this.#pixels = pixels;
     this.scale = drawScale(z, pixels, Math.max(1, Math.min(DEFAULT, this.#budget)), this.resting || !this.fine);
+  }
+
+  /** Whether the pixel budget has been lowered (for frames that ran short), now or kept from before: a picture below the screen's own resolution. */
+  get lowered(): boolean {
+    return this.#budget < DEFAULT;
+  }
+
+  /** Why the picture is drawn below the screen's resolution (fewer than `zoom` of its pixels to an art pixel); null: it is not. */
+  get below(): Below | null {
+    if (this.zoom <= 1 || this.scale >= this.zoom) return null;
+    if (this.resting) return "resting";
+    if (!this.fine) return "art";
+    const capped = drawScale(this.zoom, this.#pixels, DEFAULT, false);
+    return this.scale < capped ? "lowered" : "cap";
   }
 
   /** Skip limits that would leave the same framebuffer. Only a smaller buffer is worth remembering. */
