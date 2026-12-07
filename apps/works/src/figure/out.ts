@@ -178,7 +178,7 @@ export class Out {
     this.solids = siteSolids(yard, country, beside);
     const floor = ground === null ? null : floorOf(ground);
     this.abroad = new Abroad(region, this.solids.you, at, floor, this.solids.trap);
-    this.abroad.roadHold = () => drivenRoad.step !== null;
+    this.abroad.roadHold = () => drivenRoad.atRung;
     // A drive that cannot go on says so in the trap's own words (`trap.ts`), where a walk says it (`#stopped`).
     this.abroad.said = (text) => outHooks.short(this.abroad.drawn, text);
     this.#crossed = crossed;
@@ -284,12 +284,12 @@ export class Out {
     return this.abroad.figure.moving || this.abroad.trap !== null;
   }
 
-  /** The keys walk you or drive the trap: a walk asked for is called off by them. */
-  steer(dx: number, dy: number): void {
+  /** The keys walk you or drive the trap: a walk asked for is called off by them. `presses`: how many times a walking key has gone down. */
+  steer(dx: number, dy: number, presses?: number): void {
     if (dx !== 0 || dy !== 0) [this.#sent, this.#toDoor] = [null, false];
     if (dx !== 0 || dy !== 0) this.trip.end();
     this.#pushing = dy < 0;
-    this.abroad.steer(dx, dy);
+    this.abroad.steer(dx, dy, 0, presses);
   }
 
   /** You stop where you are (the menu came up, the window lost the focus): a walk called off, not one that failed. */

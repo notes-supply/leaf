@@ -510,13 +510,15 @@ export { drivenRoad };
 const drive = new DriveZoom();
 function driveZoom(dt: number): void {
   const on = drivingGround();
-  if (on === null && !drive.on) return;
   const [w, h] = screenPx();
-  const screen = { w, h, dpr: window.devicePixelRatio || 1 };
   const base = natural(w, h);
-  const win = windowNow();
   // The step the view is going to: in the country a zoom in is taken once its move ends (`glideBy`).
   const at = base + steps + going.in;
+  // At the driving rung (or going out to it) a road is held more strongly; near in, steering is as it was.
+  drivenRoad.atRung = drivenRoad.step !== null && at === drivenRoad.step;
+  if (on === null && !drive.on) return;
+  const screen = { w, h, dpr: window.devicePixelRatio || 1 };
+  const win = windowNow();
   const to = drive.next(dt, on, at, {
     least: 1 - rungs().length,
     most: base + ZOOM.in,

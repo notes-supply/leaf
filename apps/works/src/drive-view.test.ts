@@ -154,6 +154,8 @@ describe("the view at the rung a road is driven on", () => {
     holdView(true);
     for (let k = 0; k < 60; k++) tick();
     const near = S.view.z;
+    // At a near step: the trap holds a road as the near steps have it (`figure/reins.ts`).
+    expect(drivenRoad.atRung).toBe(false);
     const rung = tilePx(DRIVING_STEP, countryFar(1440, 900)) / 16;
     me.ground = "road";
     me.pace = 832;
@@ -175,6 +177,8 @@ describe("the view at the rung a road is driven on", () => {
     // Out from the screen's own step to the rung in one move of about a second, not a step at a time and then the move.
     expect(seen.findIndex((f) => f.z === rung)).toBeLessThan(75);
     expect(far.every((f) => f.z === rung)).toBe(true);
+    // At the driving rung: a held key keeps the road whatever it does.
+    expect(drivenRoad.atRung).toBe(true);
     expect(following()).toBe(true);
     // The trap stays in the middle half of the screen, on whole pixels of it, as the view goes with it.
     for (const f of far) {
@@ -187,6 +191,7 @@ describe("the view at the rung a road is driven on", () => {
     me.pace = 0;
     for (let k = 0; k < 180; k++) tick();
     expect(S.view.z).toBe(near);
+    expect(drivenRoad.atRung).toBe(false);
     expect(following()).toBe(true);
     const back = toPage(me.at.x, me.at.y);
     expect(Math.abs(back.x - 720)).toBeLessThan(360);

@@ -91,9 +91,17 @@ export const inputHooks: {
 /** The places of the keys held down that walk the member, or move the view (`WORKS_KEYS.isDown`). */
 const held = new Set<string>();
 
+/**
+ * How many times a walking key has gone down (not its repeats), or a finger begun to steer: a fresh
+ * press is told from a key held by it (the trap's road, `figure/reins.ts`), however quickly it was let go
+ * and pressed again.
+ */
+const presses = { n: 0 };
+
 /** A key that walks the member (or in a visit moves the view), held until it comes up. */
 function moveView(e: KeyboardEvent): void {
   held.add(placeOf(e));
+  if (!e.repeat) presses.n++;
   e.preventDefault();
 }
 
@@ -387,7 +395,10 @@ function fingerDown(d: Down, t: { x: number; y: number }, when: number): void {
     for (const o of downs.values()) [o.moved, o.steer] = [true, null];
     return;
   }
-  if (steering()) d.steer = new Finger(d.x, d.y, when);
+  if (steering()) {
+    d.steer = new Finger(d.x, d.y, when);
+    presses.n++;
+  }
   // A finger kept on a thing asks what it is (what rides a belt first): its card, pinned, even with a tool in hand.
   d.hold.after(LONG_PRESS, () => {
     if (d.moved || downs.get(d.id) !== d || isBare() || beyondYard()) return;
@@ -570,7 +581,7 @@ function dropPresses(): void {
 export function stepInput(dt: number): void {
   const { dx, dy } = wayHeld();
   if (you()) {
-    steerYou(dx, dy);
+    steerYou(dx, dy, presses.n);
     if (dx !== 0 || dy !== 0) holdView(false);
     if (stepYou(dt)) keepAim(true);
     track(dt);

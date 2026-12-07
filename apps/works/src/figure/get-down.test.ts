@@ -55,4 +55,26 @@ describe("getting down from the trap", () => {
     // Beside the trap still: a step or two from it.
     expect(Math.hypot(you.x - (trap?.x ?? 0), you.y - (trap?.y ?? 0))).toBeLessThan(40);
   });
+
+  test("the whole of the room is clear, not samples a boulder's foot falls between, and the square you are in comes before the ring round it", () => {
+    // A boulder's foot three pixels across, inside the room of the trap's near side but on none of its corners.
+    const BOULDER: Solid = {
+      version: () => 0,
+      at: (x, y) => (x >= 1117 && x < 1120 && y >= 994 && y < 997 ? "in-the-way" : null),
+    };
+    const abroad = new Abroad(testCountry(), BOULDER, { x: 1100, y: 986 });
+    // Facing south: the trap is called just south of you, end on, its near side east (1114, 1000).
+    abroad.figure.way = 0;
+    expect(abroad.call()).toBe(true);
+    until(abroad, () => abroad.phase === "riding");
+    expect([abroad.trap?.x, abroad.trap?.y]).toEqual([1100, 1000]);
+    expect(abroad.call()).toBe(true);
+    until(abroad, () => abroad.phase === "foot");
+    const you = abroad.figure;
+    // Every pixel of the room clear.
+    for (let y = you.y - ROOM; y <= you.y; y++)
+      for (let x = you.x - ROOM; x <= you.x + ROOM; x++) expect(BOULDER.at(x, y)).toBeNull();
+    // On the square the near side is in (a little below its middle), before any of the ring round it.
+    expect([you.x, you.y]).toEqual([1116, 1005]);
+  });
 });

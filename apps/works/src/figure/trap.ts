@@ -87,9 +87,13 @@ export class Trap {
   turned = 0;
   readonly #ticks = new Ticks();
   readonly #keys = new Steering();
-  #asked: { dx: number; dy: number; ago: number }[] = [];
-  /** The keys at the last step: a key held without change is told from a fresh press. */
-  #keysWere = { dx: 0, dy: 0 };
+  #asked: { dx: number; dy: number; ago: number; presses: number }[] = [];
+  /**
+   * The keys and how many times a walking key had gone down, at the last step, and that count now: a key
+   * held without change is told from a fresh press, a quick let-go and press between two frames included.
+   */
+  #keysWere = { dx: 0, dy: 0, presses: 0 };
+  #presses = 0;
   /**
    * Whether it is driven at the driving rung, where a road is held more strongly (`reins.ts`): a key
    * held without change keeps the road whatever it does, and a fresh press is judged as a join.
@@ -143,9 +147,13 @@ export class Trap {
     return this.#route?.course.end ?? null;
   }
 
-  /** The keys held say which way to go (0, 0 for none), from `ago` seconds before the end of the next frame. Steering lets go of any way being driven. */
-  steer(dx: number, dy: number, ago = 0): void {
-    this.#asked.push({ dx, dy, ago });
+  /**
+   * The keys held say which way to go (0, 0 for none), from `ago` seconds before the end of the next
+   * frame; `presses`, how many times a walking key has gone down (the input's count). Steering lets go of
+   * any way being driven.
+   */
+  steer(dx: number, dy: number, ago = 0, presses = this.#presses): void {
+    this.#asked.push({ dx, dy, ago, presses });
     if (dx !== 0 || dy !== 0) this.#route = null;
   }
 
@@ -200,7 +208,10 @@ export class Trap {
   /** A frame of `dt` seconds, where `solid` says what is solid and `paved` where there is road ground. */
   step(dt: number, solid: Solid, paved: (x: number, y: number) => boolean): void {
     const end = this.#ticks.endOf(dt);
-    for (const a of this.#asked) this.#keys.set(a.dx, a.dy, end - a.ago);
+    for (const a of this.#asked) {
+      this.#keys.set(a.dx, a.dy, end - a.ago);
+      this.#presses = a.presses;
+    }
     this.#asked = [];
     const drawn = { x: this.drawX, y: this.drawY };
     const k = this.#ticks.run(dt, (from) => {
@@ -216,8 +227,9 @@ export class Trap {
   /** One step. */
   #tick(solid: Solid, paved: (x: number, y: number) => boolean, keys: { dx: number; dy: number }, now: number): void {
     const asked = this.#ask(keys);
-    const held = keys.dx === this.#keysWere.dx && keys.dy === this.#keysWere.dy;
-    this.#keysWere = { dx: keys.dx, dy: keys.dy };
+    const was = this.#keysWere;
+    const held = keys.dx === was.dx && keys.dy === was.dy && this.#presses === was.presses;
+    this.#keysWere = { dx: keys.dx, dy: keys.dy, presses: this.#presses };
     const asking: Asking = this.holdsRoad() ? (held ? "held" : "fresh") : "near";
     const pace = this.#reins.pace(this.x, this.y, paved(this.x, this.y), now);
     const want = asked === null ? 0 : this.#heading(asked, pace, now, asking);

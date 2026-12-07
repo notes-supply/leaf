@@ -42,19 +42,42 @@ function atEnd(n: Near, sign: 1 | -1): boolean {
   return end !== undefined && Math.hypot(end.x - n.x, end.y - n.y) < 1;
 }
 
-/** The way along a line nearest `angle`, of those `on` but `not`, within `most` of it; null for none. */
-function nearestWay(
-  on: readonly Near[],
-  angle: number,
-  most: number,
-  not: Line | null = null,
-): { n: Near; sign: 1 | -1 } | null {
+/** The way along a line nearest `angle`, of those `on`, within `most` of it; null for none. */
+function nearestWay(on: readonly Near[], angle: number, most: number): { n: Near; sign: 1 | -1 } | null {
   let best: { n: Near; sign: 1 | -1; off: number } | null = null;
   for (const n of on) {
     const w = wayAlong(n, angle);
-    if (n.line !== not && (best === null || w.off < best.off)) best = { n, ...w };
+    if (best === null || w.off < best.off) best = { n, ...w };
   }
   return best !== null && best.off <= most ? { n: best.n, sign: best.sign } : null;
+}
+
+/** How far ahead along a road the way on from a road's end is judged, in pixels. */
+const ON_AHEAD = 32;
+
+/**
+ * The road a held road runs into at its end (`kept`, going `sign` along it), and which way along it:
+ * a way that goes on, away from that end (never back along it, nor off an end of its own), nearest the
+ * way the held road went; between two as near (a road met square on, going on both ways), the one
+ * nearer the way asked. None within a quarter turn: null.
+ */
+function wayOn(on: readonly Near[], kept: Near, sign: 1 | -1, asked: number): { n: Near; sign: 1 | -1 } | null {
+  const end = sign > 0 ? kept.line.points.at(-1) : kept.line.points[0];
+  if (end === undefined) return null;
+  const going = Math.atan2(kept.uy * sign, kept.ux * sign);
+  const from = (p: { x: number; y: number }): number => Math.hypot(p.x - end.x, p.y - end.y);
+  let best: { n: Near; sign: 1 | -1; turn: number; score: number } | null = null;
+  for (const n of on) {
+    if (n.line.id === kept.line.id) continue;
+    for (const s of [1, -1] as const) {
+      if (atEnd(n, s) || from(along(n, ON_AHEAD, s)) <= from(n)) continue;
+      const way = Math.atan2(n.uy * s, n.ux * s);
+      const turn = off(way, going);
+      const score = turn + off(way, asked) * 1e-3;
+      if (turn <= Math.PI / 2 + 1e-6 && (best === null || score < best.score)) best = { n, sign: s, turn, score };
+    }
+  }
+  return best === null ? null : { n: best.n, sign: best.sign };
 }
 
 /** How many times its own breadth beside a line a trap kept on it may be and stay kept: once more than it may join one at. */
@@ -122,6 +145,8 @@ function bendsAhead(n: Near, sign: 1 | -1, head: number, speed: number): number 
 export class Reins {
   /** The line it is kept on, and which way along it; and until when (seconds on its clock) it counts as on a road after it last was. */
   #held: { line: Line; sign: 1 | -1 } | null = null;
+  /** Held at the driving rung, the road the held one runs into at its end, and which way along it, once that end is in reach: taken as the corner is cut. */
+  #next: { id: string; sign: 1 | -1 } | null = null;
   #onRoad = Number.NEGATIVE_INFINITY;
   /** The ground whose pace it goes at, and until when (seconds on the trap's clock) it keeps it once it has left every way. */
   #ground: { ground: Ground; until: number } = { ground: "off", until: 0 };
@@ -136,7 +161,7 @@ export class Reins {
     const held = this.#held?.line;
     return this.#lines
       .near(x, y, 96)
-      .filter((n) => n.far <= n.line.half + DRIVE.beside * (n.line === held ? KEPT_BESIDE : 1));
+      .filter((n) => n.far <= n.line.half + DRIVE.beside * (n.line.id === held?.id ? KEPT_BESIDE : 1));
   }
 
   /**
@@ -147,7 +172,7 @@ export class Reins {
   pace(x: number, y: number, paved: boolean, now: number): number {
     const on = this.#on(x, y);
     const held = this.#held;
-    const way = on.find((n) => n.line === held?.line) ?? on[0];
+    const way = on.find((n) => n.line.id === held?.line.id) ?? on[0];
     const ground: Ground = way !== undefined ? way.line.kind : paved ? "lane" : "off";
     if (ground !== "off") this.#ground = { ground, until: now + DRIVE.breath };
     else if (now >= this.#ground.until) this.#ground = { ground, until: now };
@@ -167,6 +192,7 @@ export class Reins {
   /** It lets go of the road it was kept on (it was put somewhere, or turned back). */
   drop(): void {
     this.#held = null;
+    this.#next = null;
     this.#onRoad = Number.NEGATIVE_INFINITY;
   }
 
@@ -194,8 +220,56 @@ export class Reins {
     this.#held = { line: best.n.line, sign: best.sign };
     this.#onRoad = now + DRIVE.breath;
     const ahead = inside(best.n, best.sign, x, y, Math.max(DRIVE.ahead.least, speed * DRIVE.ahead.seconds));
-    const aim = along(best.n, ahead, best.sign);
-    return { angle: Math.atan2(aim.y - y, aim.x - x), most: bendsAhead(best.n, best.sign, head, speed) };
+    let aim = along(best.n, ahead, best.sign);
+    let most = bendsAhead(best.n, best.sign, head, speed);
+    // Held at the driving rung, a road that ends where another goes on is driven round into it: aimed on
+    // along the next past the end, and slowed for the turn there as for any bend.
+    const corner = asking === "held" ? this.#corner(best, angle, speed) : null;
+    this.#next = corner === null ? null : { id: corner.n.line.id, sign: corner.sign };
+    if (corner !== null) {
+      if (corner.toEnd < ahead) aim = along(corner.n, ahead - corner.toEnd, corner.sign);
+      most = Math.min(most, corner.most);
+    }
+    return { angle: Math.atan2(aim.y - y, aim.x - x), most };
+  }
+
+  /**
+   * Where the road held runs into another within the reach of its pace (`bendsAhead`'s): the way on
+   * (`wayOn`) at that end, how far along the held road the end is, and the most the trap may go now to
+   * make the turn there inside the road's breadth. Null for none.
+   */
+  #corner(
+    best: { n: Near; sign: 1 | -1 },
+    asked: number,
+    speed: number,
+  ): { n: Near; sign: 1 | -1; toEnd: number; most: number } | null {
+    const { n, sign } = best;
+    const pts = n.line.points;
+    const end = sign > 0 ? pts.at(-1) : pts[0];
+    if (end === undefined) return null;
+    // How far along the road its end is, from the trap's foot on it.
+    let toEnd = 0;
+    let at = { x: n.x, y: n.y };
+    for (let k = sign > 0 ? n.k + 1 : n.k; k >= 0 && k < pts.length; k += sign) {
+      const q = pts[k];
+      if (q === undefined) break;
+      toEnd += Math.hypot(q.x - at.x, q.y - at.y);
+      at = q;
+    }
+    const reach = (speed * speed) / (2 * DRIVE.bend) + Math.max(DRIVE.ahead.least, speed * DRIVE.ahead.seconds);
+    if (toEnd > reach) return null;
+    const there = this.#lines.near(end.x, end.y, 96).filter((m) => m.far <= m.line.half + DRIVE.beside);
+    const keptThere = there.find((m) => m.line.id === n.line.id);
+    const on = keptThere === undefined ? null : wayOn(there, keptThere, sign, asked);
+    if (on === null || keptThere === undefined) return null;
+    const turn = Math.min(
+      off(Math.atan2(on.n.uy * on.sign, on.n.ux * on.sign), Math.atan2(n.uy * sign, n.ux * sign)),
+      2.6,
+    );
+    if (turn < 0.2) return { ...on, toEnd, most: Infinity };
+    const r = roomOf(n) / (1 / Math.cos(turn / 2) - 1);
+    const v = DRIVE.turn * r;
+    return { ...on, toEnd, most: Math.sqrt(v * v + 2 * DRIVE.bend * Math.max(0, toEnd - r * Math.tan(turn / 2))) };
   }
 
   /**
@@ -205,12 +279,16 @@ export class Reins {
    */
   #hold(on: readonly Near[], angle: number, asking: "held" | "fresh"): { n: Near; sign: 1 | -1 } | null {
     const h = this.#held;
-    const kept = h === null ? undefined : on.find((n) => n.line === h.line);
+    const kept = h === null ? undefined : on.find((n) => n.line.id === h.line.id);
     if (asking === "held" && h !== null && kept !== undefined) {
       if (!atEnd(kept, h.sign)) return { n: kept, sign: h.sign };
-      const onward = nearestWay(on, Math.atan2(kept.uy * h.sign, kept.ux * h.sign), Math.PI / 2, kept.line);
+      const onward = wayOn(on, kept, h.sign, angle);
       if (onward !== null) return onward;
     }
+    // Round the corner into the road it runs into, the held one left behind as the corner was cut.
+    const next = this.#next;
+    const into = asking === "held" && next !== null ? on.find((n) => n.line.id === next.id) : undefined;
+    if (into !== undefined && next !== null) return { n: into, sign: next.sign };
     return nearestWay(on, angle, DRIVE.join);
   }
 
@@ -223,11 +301,11 @@ export class Reins {
     }
     if (best === null) return null;
     const held = this.#held;
-    const kept = held === null ? undefined : on.find((n) => n.line === held.line);
+    const kept = held === null ? undefined : on.find((n) => n.line.id === held.line.id);
     if (kept !== undefined && !atEnd(kept, wayAlong(kept, angle).sign)) {
       const w = wayAlong(kept, angle);
       // Kept on its road while asked roughly along it, unless a branch is clearly nearer the way asked.
-      if (w.off <= DRIVE.keep && !(best.n.line !== kept.line && best.off + DRIVE.branch < w.off))
+      if (w.off <= DRIVE.keep && !(best.n.line.id !== kept.line.id && best.off + DRIVE.branch < w.off))
         return { n: kept, sign: w.sign };
     }
     return best.off <= (lately ? DRIVE.keep : DRIVE.join) ? best : null;

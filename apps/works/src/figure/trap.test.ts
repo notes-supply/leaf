@@ -20,7 +20,14 @@ const NO_LINES = linesOf([]);
 /** A trunk's foot, 4 by 3 pixels, at x = 398 to 402, y = 97 to 100. */
 const POST: Solid = { version: () => 0, at: (x, y) => (x >= 398 && x < 402 && y >= 97 && y < 100 ? IN_THE_WAY : null) };
 
-const road = (points: Place[], kind: Line["kind"] = "road"): Line => ({ kind, points, half: HALVES[kind] });
+/** Lines made in a test, each a road of its own. */
+const made = { n: 0 };
+const road = (points: Place[], kind: Line["kind"] = "road"): Line => ({
+  id: `${kind}:${made.n++}`,
+  kind,
+  points,
+  half: HALVES[kind],
+});
 
 /** A road from the west eastward that wanders 30 degrees either side of east, a bend every 20 tiles, for `long` pixels. */
 function winding(long: number): Line {
