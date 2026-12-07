@@ -784,9 +784,11 @@ numbers and get their own balance pass and brief.
   and replaces it if its owner did anything since: a piece built or set, or a return to a yard that
   stood still (`stills/run.ts`). Before a still runs, the page brings it on to Leaf's now by the
   rules' own calls, as Leaf's play service does (bounded by the away rule as Leaf is), in a worker
-  beside the page, one yard at a time, the yard you walked into first and then the nearest: until then
-  it stands as its still, then it runs from now, so an owner coming back changes nothing to be seen but
-  what they do (`stills/now.ts`; the owner's call, 12-07). Walking in, the watch's live state takes the
+  beside the page, one yard at a time, of those in view three seconds, the yard you walked into first
+  and then the nearest: meanwhile it runs from its still, and the copy takes its place once out of
+  view (or after three seconds), so an owner coming back changes nothing to be seen but what they do; a
+  yard past its away limit stands, and the bar says its owner has been away (`stills/now.ts`,
+  `stills/catching.ts`; the owner's calls, 12-07). Walking in, the watch's live state takes the
   same yard over as the source of its ticks. Every free home or outpost site within reach is laid and drawn the same way
   from its natural land (section 6; `stills/free.ts`, `stills/bare.ts`): the land alone, never a
   yard, held at most twelve, the nearest first, its record taken and given back as a still's are,

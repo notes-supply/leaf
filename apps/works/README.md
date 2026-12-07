@@ -377,11 +377,19 @@ plan (`openCountry`). Any other yard opens alone. Open:
   where it stands still for its owner's time away), so what it reaches is what Leaf reaches when its
   owner comes back, and their first command changes nothing to be seen. It is done off the frame, in a
   worker built beside the page (`now.worker.js`), one yard at a time: the yard you walked into first,
-  then the nearest the view; where the browser starts no worker, on the page in slices of 2 ms a frame.
-  Until it comes the yard stands as its still; then it takes the still's place (`Stills.swap`) and runs
-  from now. A still let go or replaced part way has its job dropped by its number. A tick of a large
-  real yard is 40 to 135 µs in a worker, so a yard at its away limit (24 to 48 hours) takes a minute or
-  two on a desktop, an owner away an hour a few seconds; the worker holds one yard, 6 to 8 MB. The yard
+  then the nearest the view, of those in view for 3 s (`catching.ts`); a job whose yard has been out
+  of view 10 s is dropped; where the browser starts no worker, on the page in slices of 2 ms a frame.
+  A yard never stands waiting: it runs from its still at once while its copy is brought on, and the
+  copy, kept brought on on the page, takes the running one's place (`Stills.swap`) once the yard is out
+  of view, or after 3 s in view: one jump, soon after you come. A yard past its away limit stands
+  there, drawn standing, and the bar says under its owner's name "Away more than 24 h" (the page cannot
+  know when they were last there, only that it was longer ago than their yard runs on by itself). A
+  still let go or replaced part way has its job dropped by its number, and only the answer of the
+  watch in hand is ever handed on. A tick of a large real yard is 40 to 135 µs in a worker, so a yard at
+  its away limit (24 to 48 hours) takes a minute or two on a desktop, an owner away an hour a few
+  seconds; the worker holds one yard, 6 to 8 MB. On a device of four cores or fewer it rests after
+  each slice as long as the slice ran (half a core): on two processors of this machine a 24-hour
+  catch-up of a 1,431-piece yard took 70 s so (37 s unrested), the page at 60 frames a second either way. The yard
   you walked into is followed from Leaf's clock (`Fetched.lead`): taken Leaf's lead short of it, it
   makes the lead up a tick each 100 ms down to its hold, so its owner's next command, or a still fetched
   afresh, moves it no more than that.

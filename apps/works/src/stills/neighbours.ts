@@ -9,7 +9,17 @@
  * (`free.ts`, drawn by `bare.ts`), so what shows of any site is its own land, never the country's plan
  * under it. A yard alone, a visit, and a page out of the country hold none.
  */
-import { clockOf, decode, type Land, NONE, type Place, readView, stillAt, type Yard } from "@sequoia-leaf/factory";
+import {
+  clockOf,
+  decode,
+  encode,
+  type Land,
+  NONE,
+  type Place,
+  readView,
+  stillAt,
+  type Yard,
+} from "@sequoia-leaf/factory";
 import { ask } from "@sequoia-leaf/kit/net.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 
@@ -174,6 +184,24 @@ const catchingOf = (stills: Stills): Catching =>
 
 /** What the page has brought on to now so far, for a review page; null before any still. */
 export const bringingCounts = (): Bringing["counts"] | null => held.bringing?.counts ?? null;
+
+/**
+ * For a review page: a copy of the still held for a site, as if its owner had left it `hours` ago,
+ * brought on to now by the page's own queue (what a phone does while it runs): the ticks it ran and
+ * the milliseconds it took; null where no still is held there.
+ */
+export async function bringAsIfAway(site: number, hours: number): Promise<{ ticks: number; ms: number } | null> {
+  const s = held.stills?.all().find((h) => h.site.n === site);
+  const bringing = held.bringing;
+  if (!s || !bringing) return null;
+  const copy = decode(encode(s.yard), lands);
+  if (!copy) return null;
+  copy.seen = { ...copy.seen, tick: copy.tick };
+  copy.at = bringing.leafNow() - hours * 3_600_000;
+  const began = performance.now();
+  const to = await bringing.bring(copy, false, () => 0);
+  return to && { ticks: to.tick - copy.tick, ms: performance.now() - began };
+}
 
 /**
  * The yard you walked into, fetched fresh: brought on to now before the watch takes it (first of all

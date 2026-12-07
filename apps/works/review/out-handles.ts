@@ -20,7 +20,7 @@ import { fromCountry, toCountry } from "../src/origin.ts";
 import { S, toPage } from "../src/state.ts";
 import { freesShown, stillsShown } from "../src/stills/drawn.ts";
 import { freeSites } from "../src/stills/free.ts";
-import { bringingCounts } from "../src/stills/neighbours.ts";
+import { bringAsIfAway, bringingCounts } from "../src/stills/neighbours.ts";
 import { running } from "../src/stills/run.ts";
 import { walkedIn } from "../src/stills/watched.ts";
 import { trapWords } from "../src/ui/abroad.ts";
@@ -234,6 +234,8 @@ export const outHandles = {
   /** Leaf's clock as the page last heard it (milliseconds), and what the page brought on to it (`stills/now.ts`). */
   leafNow: (): number => cartsClock.now(),
   brought: () => bringingCounts(),
+  /** A copy of a site's held still as if its owner left `hours` ago, brought on by the page's queue: ticks and ms (`bringAsIfAway`). */
+  bringAway: (site: number, hours: number) => bringAsIfAway(site, hours),
   /** Just outside the gate of the yard whose inside a place of the page is in (its pixels), and whether it is yours; null outside every fence. */
   gateFor: (x: number, y: number) => out()?.solids.gateFor({ x, y }) ?? null,
   /**
