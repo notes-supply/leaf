@@ -210,9 +210,9 @@ jobs:
   # The land's pins, side by side, one job each, so the pins of a pull request are done in about
   # six minutes: the land's (packages/land, `bun run pins`: the test region's plan baked, then every
   # test that reads it); the country's (packages/country, its seed's base), a pin file or a few to a
-  # job and the second-kind sites in two parts (`PINS_PART`, `test/seconds.pins.ts`), none over about
-  # six minutes on four processors (times on 7 December: outposts 310 s, routes 204 s, second-kind
-  # sites 546 s whole); and the Works page's region opened from fetched parts
+  # job and the outposts and second-kind sites each in two parts (`PINS_PART`, `test/parts.ts`), none
+  # over about six minutes on four processors (7 December, whole: outposts 310 to 377 s, routes 204 s,
+  # second-kind sites 546 s); and the Works page's region opened from fetched parts
   # (apps/works/test/country.pins.ts). Run when that code changes or Leaf's hashes and noise the land
   # is made of (packages/core/src/plane.ts) do; one job failing lets the others finish.
   #
@@ -233,7 +233,14 @@ jobs:
       matrix:
         pins:
           - { name: the land, key: land, dir: packages/land, run: bun run pins }
-          - { name: outposts, key: outposts, dir: packages/country, run: bun run pin ./test/outpost.pins.ts }
+          - name: outposts, 1 of 2
+            key: outposts-1
+            dir: packages/country
+            run: PINS_PART=0/2 bun run pin ./test/outpost.pins.ts
+          - name: outposts, 2 of 2
+            key: outposts-2
+            dir: packages/country
+            run: PINS_PART=1/2 bun run pin ./test/outpost.pins.ts
           # Every other pin file of the country's (today routes, the plan, stamps and town names), so a new one is run too.
           - name: the country's routes and the rest
             key: routes
