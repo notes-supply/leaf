@@ -35,6 +35,9 @@ export function num(v: number): string {
 /** A value that must not be rounded to a tenth, to the thousandth and with its thousands: "0.12", "0.5", "1,200". */
 export const exact = (v: number): string => THOUSANDTHS.format(rounded(v, 3));
 
+/** A rate in a sentence's words: "80 a minute", "0.8 a minute", "1,040 a minute". A table writes `perMinute`. */
+export const aMinute = (v: number): string => `${num(v)} a minute`;
+
 /** What a rate is counted in: so many a minute. A table writes it once, under its columns. */
 export const PER_MINUTE = "/min";
 

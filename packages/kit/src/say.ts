@@ -6,7 +6,7 @@ import { num, PER_MINUTE } from "@sequoia-leaf/core";
 
 import { el } from "./dom.ts";
 
-export { coinsText, duration, exact, num, PER_MINUTE, perMinute, timeText, whole } from "@sequoia-leaf/core";
+export { aMinute, coinsText, duration, exact, num, PER_MINUTE, perMinute, timeText, whole } from "@sequoia-leaf/core";
 
 /** A rate drawn: the number as `num` says it, then "/min" small, in a span of `classes`. */
 export const perMinuteNode = (v: number, classes = ""): HTMLElement =>
