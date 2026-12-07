@@ -79,7 +79,7 @@ describe("which yards are brought on to now, and when", () => {
     const view = { x: 0, y: 0, w: 800, h: 600 };
     for (let ms = 0; ms <= 10_000; ms += 100) {
       catching.frame([{ yard: d.yard, inView: true, far: 0 }], ms, 0);
-      runNeighbours([d], view, ms);
+      runNeighbours([d], view, ms, () => ms);
     }
     expect([d.runs, d.yard.tick - from]).toEqual([true, 100]);
   });
@@ -157,7 +157,7 @@ describe("which yards are brought on to now, and when", () => {
     FACTORY.advance(still, ctxAt(ctx().now + 60 * 60_000));
     expect(still.tick).toBe(stillAt(still));
     const d = drawnAt(still);
-    for (let ms = 0; ms <= 2000; ms += 100) runNeighbours([d], { x: 0, y: 0, w: 800, h: 600 }, ms);
+    for (let ms = 0; ms <= 2000; ms += 100) runNeighbours([d], { x: 0, y: 0, w: 800, h: 600 }, ms, () => ms);
     expect([d.runs, d.lead, still.tick]).toEqual([false, 0, stillAt(still)]);
     expect(awayWords(still.open.away)).toBe(`Away more than ${still.open.away / 36_000} h`);
     expect(awayWords(24 * 36_000)).toBe("Away more than 24 h");

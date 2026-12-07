@@ -92,6 +92,9 @@ const watching = (y: Yard): boolean => walkedIn.now?.heard === true && siteOf.ge
 /** Each running yard's source of ticks: Leaf's word for the yard you walked into, the rules' for the rest. */
 const sourceOf = (d: StillDrawn): RunSource => (watching(d.yard) ? (walkedIn.now?.source ?? byTheRules) : byTheRules);
 
+/** The page's clock, which a frame's time for running yards is read on (`runNeighbours`). */
+const pageClock = (): number => performance.now();
+
 /** The site of the neighbour's yard you stand inside (on a plot it owns), if any: page pixels `at`. */
 function insideOf(at: Place, stills: Stills): number | null {
   for (const s of stills.all()) {
@@ -338,7 +341,7 @@ function stepNeighbours(view: Box, now: number): void {
   // a free site's land has nothing to run.
   stepWatch(o, stills, claims, now);
   bringShown(shown, stills, view, now);
-  runNeighbours(shown, view, now, sourceOf, (d) => watching(d.yard));
+  runNeighbours(shown, view, now, pageClock, sourceOf, (d) => watching(d.yard));
   const [was, wasFree, all] = [stillsShown(), freesShown(), [...shown, ...yours]];
   const key = [...shown.map(groundTagOf), ...yours.map(yoursWhose), ...free.map((d) => d.tag)].join(",");
   if (same(all, was) && same(free, wasFree) && key === laid.key) return;

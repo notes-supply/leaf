@@ -37,14 +37,21 @@ const RESUME_MS = 2000;
 const frames = { n: 0 };
 
 /**
- * What moves a running yard on to a tick, within a frame's time (`until`, a `performance.now`
- * moment): the rules' own tick here; the watch's live state once you walk in (part two).
+ * What moves a running yard on to a tick, within a frame's time (`until`, a moment of `clock`, the
+ * page's `performance.now` or a test's): the rules' own tick here; the watch's live state once you
+ * walk in (part two).
  */
-export type RunSource = (y: Yard, tick: number, until: number, now: number) => { readonly lead: number } | undefined;
+export type RunSource = (
+  y: Yard,
+  tick: number,
+  until: number,
+  now: number,
+  clock: () => number,
+) => { readonly lead: number } | undefined;
 
 /** The rules' own tick, from where the still stands, as far as the frame's time allows. */
-export const byTheRules: RunSource = (y, tick, until) => {
-  while (y.tick < Math.min(tick, stillAt(y)) && performance.now() < until) stepTo(y, y.tick + 1);
+export const byTheRules: RunSource = (y, tick, until, _now, clock) => {
+  while (y.tick < Math.min(tick, stillAt(y)) && clock() < until) stepTo(y, y.tick + 1);
   return undefined;
 };
 
@@ -77,12 +84,14 @@ export function farFrom(d: StillDrawn, view: Box): number {
  * A frame at `now` (the page's clock, milliseconds) with the view `view` (the page's pixels): the
  * stills shown that lie in it or within a screen of it, the nearest `RUN_MOST`, run on, each by its
  * source (`sourceOf`: the rules' ticks, or Leaf's word for the yard you walked into); the rest stand.
- * The yard you walked into (`walkedIn`) runs first, wherever it lies.
+ * The yard you walked into (`walkedIn`) runs first, wherever it lies. The frame's `RUN_MS` are read
+ * on `clock`: the page's `performance.now`, a test's own that it steps.
  */
 export function runNeighbours(
   shown: readonly StillDrawn[],
   view: Box,
   now: number,
+  clock: () => number,
   sourceOf: (d: StillDrawn) => RunSource = () => byTheRules,
   walkedIn: (d: StillDrawn) => boolean = () => false,
 ): void {
@@ -95,12 +104,12 @@ export function runNeighbours(
     .map((n) => n.d);
   for (const d of shown) if (!near.includes(d)) Object.assign(d, { runs: false, lead: 0 });
   frames.n++;
-  const until = performance.now() + RUN_MS;
-  for (const d of near) runOne(d, now, until, sourceOf(d));
+  const until = clock() + RUN_MS;
+  for (const d of near) runOne(d, now, until, clock, sourceOf(d));
 }
 
-/** Runs one still on to `now`, one tick a tick, no further than `until` lets it. */
-function runOne(d: StillDrawn, now: number, until: number, source: RunSource): void {
+/** Runs one still on to `now`, one tick a tick, no further than the frame's time (`until`, on `clock`) lets it. */
+function runOne(d: StillDrawn, now: number, until: number, clock: () => number, source: RunSource): void {
   const y = d.yard;
   const had = runs.get(y);
   const goesOn = had !== undefined && had.frame === frames.n - 1 && now - had.last <= RESUME_MS;
@@ -111,7 +120,7 @@ function runOne(d: StillDrawn, now: number, until: number, source: RunSource): v
   const dt = (now - r.last) / 1000;
   Object.assign(r, { last: now, frame: frames.n });
   const want = r.tick + Math.floor((now - r.at) / TICK_MS);
-  const own = r.source(y, want, until, now);
+  const own = r.source(y, want, until, now, clock);
   // What its ticks made known is the owner's news, never the page's: let go of.
   if (y.news.length > 0) drain(y);
   // Behind (a frame's time spent) or standing still (its owner long away): it goes on from where it

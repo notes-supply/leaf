@@ -299,7 +299,13 @@ class World {
     this.move();
     walkedIn.now?.step(this.ms);
     const w = walkedIn.now;
-    runNeighbours([this.drawn], VIEW, this.ms, () => (w?.heard ? w.source : byTheRules));
+    runNeighbours(
+      [this.drawn],
+      VIEW,
+      this.ms,
+      () => this.ms,
+      () => (w?.heard ? w.source : byTheRules),
+    );
     // A page put away (more than two seconds): any running yard goes on from where it stood.
     if (dt > 2000) Object.assign(this.shown, { tick: before, at: this.ms });
   }
