@@ -108,3 +108,16 @@ test("a neighbour owning part of its land is drawn from the box of its owned plo
     win.h * P,
   ]);
 });
+
+test("a tunnel under bare ground keeps the tiles it passes under on the far plan, between its two mouths", () => {
+  const yard = create({ land: bareLand(18, 9, [[2, 4, "deadfall"]], [12, 4]), tier: 4, seed: 1 });
+  must(yard, { do: "stand", pieces: [{ kind: "tunnel", x: 2, y: 6, dir: 0, span: 2, grade: 1 }] });
+  const L = layout(yard);
+  const shown = builtTiles(yard, L.owned);
+  const at = (x: number, y: number): number => shown[y * yard.land.w + x] ?? 0;
+  // Its two mouths, and the two tiles of bare ground it passes under: the plan's dots there.
+  expect([at(2, 6), at(3, 6), at(4, 6), at(5, 6)]).toEqual([1, 1, 1, 1]);
+  expect([yard.kind[6 * yard.land.w + 3], yard.kind[6 * yard.land.w + 4]]).toEqual([NONE, NONE]);
+  // Bare ground beside it is not shown.
+  expect([at(3, 5), at(3, 7), at(6, 6)]).toEqual([0, 0, 0]);
+});
