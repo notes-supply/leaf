@@ -11,7 +11,20 @@ import * as F from "../src/index.ts";
 import { bareLand } from "./land.ts";
 import { must } from "./yards.ts";
 
-const NAMES = ["plank", "stone", "ore", "clay", "sand", "resin", "brick", "ingot", "pot", "glass", "oil", "tool"] as const;
+const NAMES = [
+  "plank",
+  "stone",
+  "ore",
+  "clay",
+  "sand",
+  "resin",
+  "brick",
+  "ingot",
+  "pot",
+  "glass",
+  "oil",
+  "tool",
+] as const;
 const ITEMS = NAMES.map((n) => F.item(n));
 /** The land's side, its middle, where the line starts, the merge on it, and the line's last tile before the depot. */
 const S = 40;
@@ -23,7 +36,13 @@ const END = 34;
 /** A yard with a line from the merge at (`M`, 0) to the depot, running `d`; `u` along it, `v` across it (`v` > 0 on its right). */
 function lineYard(d: number, g: number, tail: number, merge: "belt" | "joiner" | "splitter") {
   const xz = (u: number, v: number): [number, number] =>
-    d === 0 ? [OFF + u, C + v] : d === 1 ? [C - v, OFF + u] : d === 2 ? [S - 1 - OFF - u, C - v] : [C + v, S - 1 - OFF - u];
+    d === 0
+      ? [OFF + u, C + v]
+      : d === 1
+        ? [C - v, OFF + u]
+        : d === 2
+          ? [S - 1 - OFF - u, C - v]
+          : [C + v, S - 1 - OFF - u];
   const y = F.create({ land: bareLand(S, S, [], xz(END + 2, 0)), tier: 9, seed: 1 });
   y.open = { ...y.open, crate: 100_000 };
   const crates: number[] = [];
@@ -87,7 +106,12 @@ type Way = "B" | "L" | "R";
 type Input = "belt1" | "belt4" | "slow4" | "tun2" | "corner" | "col3";
 
 /** A merge fed by `ins`, each coming in straight from behind (B), its left (L) or its right (R). */
-function merged(kind: "belt" | "joiner" | "splitter", d: number, g: number, ins: readonly (readonly [Way, Input])[]): number[] {
+function merged(
+  kind: "belt" | "joiner" | "splitter",
+  d: number,
+  g: number,
+  ins: readonly (readonly [Way, Input])[],
+): number[] {
   const { y, crates, dirs, build, tunnel, xz } = lineYard(d, g, g, kind);
   if (kind === "splitter") {
     const [mx, mz] = xz(M, 0);
@@ -99,7 +123,8 @@ function merged(kind: "belt" | "joiner" | "splitter", d: number, g: number, ins:
   }
   for (const [w, t] of ins) {
     // The tile `k` back from the merge along the input, `s` to its own right; its flow, and its own right.
-    const p = (k: number, s: number): [number, number] => (w === "B" ? [M - k, s] : w === "L" ? [M - s, -k] : [M + s, k]);
+    const p = (k: number, s: number): [number, number] =>
+      w === "B" ? [M - k, s] : w === "L" ? [M - s, -k] : [M + s, k];
     const flow = w === "B" ? dirs.pu : w === "L" ? dirs.pv : dirs.mv;
     const right = w === "B" ? dirs.pv : w === "L" ? dirs.mu : dirs.pu;
     const at = (kind2: string, k: number, s: number, dir: number, grade?: number): void => {
@@ -142,7 +167,11 @@ describe("what each line into a fast merge gets, where lines are more than a bel
       for (const tail of [g, g - 1])
         for (const d of [0, 1, 2, 3])
           for (const side of [1, 2, 3, 4])
-            cases.push([`d${d} tail g${tail} side ${side}`, tunnelLine(d, g, tail, true, side), tunnelLine(d, g, tail, false, side)]);
+            cases.push([
+              `d${d} tail g${tail} side ${side}`,
+              tunnelLine(d, g, tail, true, side),
+              tunnelLine(d, g, tail, false, side),
+            ]);
       holds(cases);
     });
 
@@ -151,7 +180,11 @@ describe("what each line into a fast merge gets, where lines are more than a bel
     for (const g of [8, 9])
       for (const span of [2, 3])
         for (const side of [1, 4])
-          cases.push([`g${g} span ${span} side ${side}`, tunnelLine(1, g, g, true, side, span), tunnelLine(1, g, g, false, side, span)]);
+          cases.push([
+            `g${g} span ${span} side ${side}`,
+            tunnelLine(1, g, g, true, side, span),
+            tunnelLine(1, g, g, false, side, span),
+          ]);
     holds(cases);
   });
 
@@ -159,7 +192,10 @@ describe("what each line into a fast merge gets, where lines are more than a bel
     const cases: [string, number[], number[]][] = [];
     for (const g of [6, 7, 8, 9])
       for (const d of [0, 1, 2, 3]) {
-        const got = merged("belt", d, g, [["B", "tun2"], ["L", "tun2"]]);
+        const got = merged("belt", d, g, [
+          ["B", "tun2"],
+          ["L", "tun2"],
+        ]);
         cases.push([`g${g} d${d}`, [Math.min(...got), Math.max(...got)], [0, F.carried(g)]]);
       }
     holds(cases);
@@ -169,7 +205,16 @@ describe("what each line into a fast merge gets, where lines are more than a bel
     const cases: [string, number[], number[]][] = [];
     for (const kind of ["joiner", "splitter"] as const)
       for (const d of [0, 1, 2, 3])
-        for (const ins of [[["B", "belt1"], ["L", "belt1"]], [["L", "belt1"], ["R", "belt1"]]] as const)
+        for (const ins of [
+          [
+            ["B", "belt1"],
+            ["L", "belt1"],
+          ],
+          [
+            ["L", "belt1"],
+            ["R", "belt1"],
+          ],
+        ] as const)
           cases.push([`${kind} d${d} ${ins.map(([w]) => w).join("")}`, merged(kind, d, 6, ins), [450, 450]]);
     holds(cases);
   });
@@ -178,9 +223,16 @@ describe("what each line into a fast merge gets, where lines are more than a bel
     const cases: [string, number[], number[]][] = [];
     for (const kind of ["joiner", "splitter"] as const)
       for (const g of [8, 9]) {
-        const got = merged(kind, 0, g, [["B", "corner"], ["L", "col3"]]);
+        const got = merged(kind, 0, g, [
+          ["B", "corner"],
+          ["L", "col3"],
+        ]);
         const half = F.carried(g) / 2;
-        cases.push([`${kind} g${g}: behind, the collector row`, [got[0] ?? 0, (got[1] ?? 0) + (got[2] ?? 0) + (got[3] ?? 0)], [half, half]]);
+        cases.push([
+          `${kind} g${g}: behind, the collector row`,
+          [got[0] ?? 0, (got[1] ?? 0) + (got[2] ?? 0) + (got[3] ?? 0)],
+          [half, half],
+        ]);
       }
     holds(cases);
   });
@@ -194,7 +246,11 @@ describe("what each line into a fast merge gets, where lines are more than a bel
             const rest = (F.carried(g) - F.carried(3)) / 2;
             cases.push([
               `${kind} g${g} d${d} ${fast}`,
-              merged(kind, d, g, [["B", fast], ["L", fast], ["R", "slow4"]]),
+              merged(kind, d, g, [
+                ["B", fast],
+                ["L", fast],
+                ["R", "slow4"],
+              ]),
               [rest, rest, F.carried(3)],
             ]);
           }

@@ -156,12 +156,7 @@ describe("rows of mergers at grades 6 to 9 carry their belt's full rate", () => 
   });
 
   test("a merger fills its output belt at full speed when its inputs have items: 9 belts fed from a side, grades 6 to 9", () => {
-    // But one: grade 9 fed at 225 a minute, below (`belts in order`).
-    check(
-      [6, 7, 8, 9]
-        .flatMap((g) => [1, 2, 3, 9].map((gs) => ({ kind: "belt" as const, n: 9, g, gs })))
-        .filter((r) => r.g !== 9 || r.gs !== 2),
-    );
+    check([6, 7, 8, 9].flatMap((g) => [1, 2, 3, 9].map((gs) => ({ kind: "belt" as const, n: 9, g, gs }))));
   });
 
   test("the same row faces any of the four ways and is fed from either side at the same rate", () => {
@@ -188,16 +183,16 @@ describe("rows of mergers at grades 6 to 9 carry their belt's full rate", () => 
     );
   });
 
-  test("what is fed below the belt's rate arrives whole: 9 × 225 into a grade 9 belt is 2,025, through joiners and splitters", () => {
-    const rows = (["joiner", "splitter"] as const).map((kind) => ({ kind, n: 9, g: 9, gs: 2 }));
-    expect(rows.map(rate)).toEqual([2025, 2025]);
+  test("what is fed below the belt's rate arrives whole: 9 × 225 into a grade 9 belt is 2,025, through joiners, splitters and belts fed from a side", () => {
+    const rows = (["joiner", "splitter", "belt"] as const).map((kind) => ({ kind, n: 9, g: 9, gs: 2 }));
+    expect(rows.map(rate)).toEqual([2025, 2025, 2025]);
   });
 
-  test("belts in order: 9 belts fed from a side at 225 a minute into grade 9, the row's own first, as the tick steps them", () => {
+  test("belts in order: 9 belts fed from a side at 225 a minute into grade 9, each feeder all it brings", () => {
     // A belt fed from a side does not take turns: the row the tick steps first goes first, as at every
-    // grade, and a side feeder that reaches it with the row's things waits. The last three, where the row
-    // is fullest, lose a third of what they bring; origin/main gave 225 225 150 150 225 150 150 150 150.
-    expect(shares({ kind: "belt", n: 9, g: 9, gs: 2 })).toEqual([225, 225, 225, 225, 225, 225, 150, 150, 150]);
+    // grade. A row that brings less than its belt carries leaves room for every side feeder;
+    // origin/main gave 225 225 150 150 225 150 150 150 150.
+    expect(shares({ kind: "belt", n: 9, g: 9, gs: 2 })).toEqual([225, 225, 225, 225, 225, 225, 225, 225, 225]);
   });
 
   test("joiners fed by crates beside them hold the full rate", () => {
