@@ -21,7 +21,11 @@
  * yard on its site). A field that differs by design (`BY_DESIGN`) is said with why, apart; exits 1 on
  * any other difference or a refusal.
  *
- *     bun apps/api/test/home-keeps.ts <yards folder> [--plans <folder the plan's parts are kept in>]
+ *     bun apps/api/test/home-keeps.ts <yards folder> [--plans <folder the plan's parts are kept in>] [--natural] [--homes]
+ *
+ * `--natural` makes the capital's natural lands before any take, as Leaf makes them ahead from its
+ * start, so a take within the first ring is given its site's natural land; `--homes` stops after the
+ * homes taken and moved.
  */
 import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -271,7 +275,31 @@ async function second(k: number): Promise<void> {
   await leaf.query((sql) => sql`DELETE FROM world_claims WHERE player_id = ${player}`);
 }
 
+// With `--natural`, the capital's natural lands are made first, as Leaf makes them ahead from its start
+// (`warm.ts`): a take within the first ring is then given its site's natural land (`naturalTaking`).
+if (flags.includes("--natural")) {
+  const allMade = async (): Promise<boolean> => {
+    const lands = await json(await settled(0, "GET", "/v1/game/country/towns/0/lands"));
+    const sites = Array.isArray(lands["sites"]) ? lands["sites"] : [];
+    return sites.length > 0 && sites.every((s: unknown) => Reflect.get(Object(s), "land") !== null);
+  };
+  // oxlint-disable-next-line no-await-in-loop -- until every one is made, a second apart
+  while (!(await allMade())) await Bun.sleep(1000);
+  console.log("the capital's natural lands made first: takes within the first ring are given them");
+}
 await eachYard(tookAndMoved);
+// `--homes`: the homes taken and moved alone, no second-kind sites.
+if (flags.includes("--homes")) {
+  for (const d of found) console.log(inWords(d));
+  for (const [field, count] of designed) console.log(`by design, ${field} (${count} times): ${BY_DESIGN[field] ?? ""}`);
+  console.log(
+    found.length === 0
+      ? `${yards.length} yards took a home and moved, and lost nothing but by design`
+      : `${found.length} differences`,
+  );
+  await leaf.dispose();
+  process.exit(found.length === 0 ? 0 : 1);
+}
 // The country nearly full: every capital home site claimed, so that Leaf offers its second-kind sites.
 const homes = await json(await settled(0, "GET", "/v1/game/country/towns/0/homes"));
 const [record] = await leaf.query<{ id: string }>((sql) => sql`SELECT id FROM works_lands LIMIT 1`);

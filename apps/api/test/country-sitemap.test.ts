@@ -137,7 +137,7 @@ describe("a town's sites far out", () => {
     expect(first.find((r) => r.status === 202)?.headers.get("retry-after")).toBe("2");
   }, 120_000);
 
-  it("is held for the four towns asked for last and no others: ten towns asked, the first made again when asked again, the last not", async () => {
+  it("is held for good for the capital, and for the four other towns asked for last and no others: ten towns asked, the capital's held, the first other made again when asked again, the last not", async () => {
     const made = { maps: 0 };
     const counted = () =>
       Effect.map(testSites(), (w) => ({
@@ -163,9 +163,12 @@ describe("a town's sites far out", () => {
       expect((await app.request(`/v1/game/country/towns/${town}/sitemap`)).status).toBe(200);
     }
     expect(made.maps).toBe(10);
-    // The first was let go: asked again, it is coming, and made again.
-    expect((await app.request("/v1/game/country/towns/0/sitemap")).status).toBe(202);
-    expect((await mapCame(app, 0)).status).toBe(200);
+    // The capital's is held for good, though asked first: asked again, nothing is made.
+    expect((await app.request("/v1/game/country/towns/0/sitemap")).status).toBe(200);
+    expect(made.maps).toBe(10);
+    // The first other town's was let go: asked again, it is coming, and made again.
+    expect((await app.request("/v1/game/country/towns/1/sitemap")).status).toBe(202);
+    expect((await mapCame(app, 1)).status).toBe(200);
     expect(made.maps).toBe(11);
   }, 120_000);
 

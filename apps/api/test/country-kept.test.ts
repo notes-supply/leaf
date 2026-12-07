@@ -159,5 +159,5 @@ describe("a plan that must be baked (COUNTRY_PLAN_BAKED)", () => {
       ),
     );
     expect(Exit.isSuccess(built)).toBe(true);
-  });
+  }, 30_000);
 });

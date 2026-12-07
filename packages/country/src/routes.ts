@@ -220,6 +220,34 @@ export function legsOf(
   return { legs: [out, lengthOf(walk) - out - into, into], towns: walk.towns };
 }
 
+/** A drive's end at a site (`endOf`): the town whose lanes and roads it meets, and its way's length to that town's square, in tiles. */
+export interface End {
+  readonly town: number;
+  readonly length: number;
+}
+
+/** Where a site meets its town's lanes and roads (`meeting`), as a drive's end (`End`); none where it is not known. */
+export function endOf(plan: Plan, n: number): End | null {
+  const m = meeting(plan, n);
+  return m === null ? null : { town: m.town, length: along(m.way) };
+}
+
+/** The roads' length between two towns' squares, the shortest chain (`byRoads`, as a route goes); none where no chain joins them. */
+export const roadsBetween = (plan: Plan, from: number, to: number): number | null =>
+  byRoads(plan, from, to)?.length ?? null;
+
+/**
+ * A drive between two sites of different towns, from their ends (`endOf`) and the roads between their
+ * towns (`roadsBetween`): its lanes (the end legs, each rounded down) and its roads (the rest of the
+ * route's length, rounded up as `routeLength` rounds it), exactly as `legsOf` says it, worked out from
+ * a site and a pair of towns alone, so it can be kept for every site once and said at once.
+ */
+export function driveOf(from: End, to: End, roads: number): { readonly lanes: number; readonly roads: number } {
+  const total = Math.ceil(from.length + roads + to.length);
+  const [out, into] = [Math.floor(from.length), Math.floor(to.length)];
+  return { lanes: out + into, roads: total - out - into };
+}
+
 /** The way out of a site to its town's square, from its door, by its town's lanes (`meeting`): a route's end leg between towns, from that town's part alone; read backwards, the way in. None where it is not known. */
 export function endWay(plan: Plan, site: number): readonly At[] | null {
   return meeting(plan, site)?.way.toReversed() ?? null;

@@ -27,7 +27,7 @@ import { Claims } from "./claims.ts";
 import { NaturalLands, townSites } from "./natural.ts";
 import { takesGzip } from "./route.ts";
 import type { SiteBox } from "./site-work.ts";
-import { CountrySites } from "./sites.ts";
+import { CountrySites, type SiteMapAnswer, type Sites } from "./sites.ts";
 
 const zip = promisify(gzip);
 
@@ -50,29 +50,7 @@ export const SiteMapRoute = Layer.unwrap(
       return made;
     };
 
-    /** The listed sites' records, as the sites' thread makes a map from them: read only by the one making it, `READ_AT_ONCE` at a time with the thread given back between. */
-    const recordsOf = (listed: Listed) =>
-      Effect.gen(function* () {
-        const ids = listed.flatMap((l) => (l.land === null ? [] : [l.land]));
-        const texts = new Map<string, string>();
-        for (let k = 0; k < ids.length; k += READ_AT_ONCE) {
-          const named = yield* records.named(ids.slice(k, k + READ_AT_ONCE));
-          if ("records" in named) for (const [id, text] of named.records) texts.set(id, text);
-          yield* Effect.yieldNow;
-        }
-        return listed.flatMap(({ box, land: id }) => {
-          const text = id === null ? undefined : texts.get(id);
-          return id === null || text === undefined ? [] : [{ x: box.x, y: box.y, id, text }];
-        });
-      });
-
-    /** A town's list as it stands: each of its sites with its land's record, a taken site's its claim's. */
-    const listedOf = (town: number, boxes: readonly SiteBox[]) =>
-      Effect.gen(function* () {
-        const ready = yield* natural.of(town);
-        const taken = new Map((yield* claims.ofTown(town)).map((c) => [c.site, c.landId]));
-        return boxes.map((box) => ({ box, land: taken.get(box.site) ?? ready.get(box.site) ?? null }));
-      });
+    const maps = townMaps(sites, claims, natural, records);
 
     /** A map's bytes as a browser takes them: gzipped where it takes gzip, kept a minute if it is its list's own, ten seconds if not. */
     const served = (bytes: Uint8Array, current: boolean) =>
@@ -90,14 +68,7 @@ export const SiteMapRoute = Layer.unwrap(
       const { town: raw = "" } = yield* HttpRouter.params;
       const town = /^\d{1,4}$/.test(raw) ? Number(raw) : TOWNS;
       if (town >= TOWNS) return none();
-      const asked = yield* townSites(sites, town);
-      if (asked.is === "coming") return coming(asked.seconds);
-      const listed = yield* listedOf(town, asked.value);
-      const map = yield* sites.siteMap(town, keyOf(listed), {
-        whole: listed.every((l) => l.land !== null),
-        now: yield* Clock.currentTimeMillis,
-        records: recordsOf(listed),
-      });
+      const map = yield* maps.of(town);
       return map.is === "map" ? yield* served(map.bytes, map.current) : coming(map.seconds);
     });
     return Layer.effectDiscard(
@@ -107,6 +78,57 @@ export const SiteMapRoute = Layer.unwrap(
     );
   }),
 );
+
+/**
+ * A town's map far out as its list stands (`Sites.siteMap`): its sites and their lands' records (a
+ * taken site's its claim's, a free one's its natural land), made on the sites' thread once the list is
+ * whole. What the route serves (`SiteMapRoute`), and what Leaf makes ahead from its start (`warm.ts`).
+ */
+export function townMaps(
+  sites: Sites,
+  claims: Claims["Service"],
+  natural: NaturalLands["Service"],
+  records: LandRecords["Service"],
+) {
+  /** The listed sites' records, as the sites' thread makes a map from them: read only by the one making it, `READ_AT_ONCE` at a time with the thread given back between. */
+  const recordsOf = (listed: Listed) =>
+    Effect.gen(function* () {
+      const ids = listed.flatMap((l) => (l.land === null ? [] : [l.land]));
+      const texts = new Map<string, string>();
+      for (let k = 0; k < ids.length; k += READ_AT_ONCE) {
+        const named = yield* records.named(ids.slice(k, k + READ_AT_ONCE));
+        if ("records" in named) for (const [id, text] of named.records) texts.set(id, text);
+        yield* Effect.yieldNow;
+      }
+      return listed.flatMap(({ box, land: id }) => {
+        const text = id === null ? undefined : texts.get(id);
+        return id === null || text === undefined ? [] : [{ x: box.x, y: box.y, id, text }];
+      });
+    });
+
+  /** A town's list as it stands: each of its sites with its land's record, a taken site's its claim's. */
+  const listedOf = (town: number, boxes: readonly SiteBox[]) =>
+    Effect.gen(function* () {
+      const ready = yield* natural.of(town);
+      const taken = new Map((yield* claims.ofTown(town)).map((c) => [c.site, c.landId]));
+      return boxes.map((box) => ({ box, land: taken.get(box.site) ?? ready.get(box.site) ?? null }));
+    });
+
+  return {
+    /** The town's map, or when to ask again: coming while its sites are worked out, or before a map is made. */
+    of: (town: number) =>
+      Effect.gen(function* (): Effect.fn.Return<SiteMapAnswer> {
+        const asked = yield* townSites(sites, town);
+        if (asked.is === "coming") return asked;
+        const listed = yield* listedOf(town, asked.value);
+        return yield* sites.siteMap(town, keyOf(listed), {
+          whole: listed.every((l) => l.land !== null),
+          now: yield* Clock.currentTimeMillis,
+          records: recordsOf(listed),
+        });
+      }),
+  };
+}
 
 /** A town's list as one key: each site and its land's record. */
 const keyOf = (listed: Listed): string => listed.map((l) => `${l.box.site}:${l.land ?? ""}`).join(",");
