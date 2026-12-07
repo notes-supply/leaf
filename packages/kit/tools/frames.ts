@@ -2,7 +2,16 @@
  * Draws the kit's frames and small icons as pixel art and writes them into `src/frames.css` as
  * pictures the stylesheet can use (`bun run frames`). Each is a tiny SVG of whole-pixel squares, so
  * it stays sharp at any size and needs no script on the page.
+ *
+ * In Firefox a frame (`--k-f-*`, what a border's picture is cut from) is a tiny PNG instead, shown
+ * pixelated (`kit.css`). Firefox draws a border's picture on the graphics card only when it is a
+ * raster one; an SVG one it paints itself, on the page's thread, each time anything near it changes
+ * (its profiler's "border is not WebRender-representable"): 20 to 50 ms each time a game's interface
+ * steps back or comes back. Only in Firefox: Chromium, at a phone's pixel ratio (2.625), shows a faint
+ * seam in a PNG frame where its corner meets its edge, and draws the SVG ones without that cost.
  */
+import { deflateSync } from "node:zlib";
+
 import { EMOTE_ART } from "../src/emotes.ts";
 import { ACORN } from "../src/mark.ts";
 import { BARK, CORAL, CREAM, GOLD, GREEN, LEAF, PAPER, SKY, STONE } from "../src/palette.ts";
@@ -113,6 +122,55 @@ function svg(g: Grid): string {
 
 const url = (g: Grid): string =>
   `url("data:image/svg+xml,${svg(g).replaceAll("#", "%23").replaceAll("<", "%3C").replaceAll(">", "%3E")}")`;
+
+/** A PNG's chunk: its length, its type, what it holds, and the CRC of its type and what it holds. */
+function chunk(type: string, data: Uint8Array): Uint8Array {
+  const typed = new Uint8Array([...new TextEncoder().encode(type), ...data]);
+  const out = new Uint8Array(typed.length + 8);
+  const view = new DataView(out.buffer);
+  view.setUint32(0, data.length);
+  out.set(typed, 4);
+  view.setUint32(typed.length + 4, Bun.hash.crc32(typed));
+  return out;
+}
+
+/** A colour of the drawings, `#rrggbb` or, see-through by its last two, `#rrggbbaa`, as red, green, blue and alpha. */
+function rgba(c: string): readonly [number, number, number, number] {
+  if (!/^#[\da-f]{6}([\da-f]{2})?$/i.test(c))
+    throw new Error(`A frame's colour must be #rrggbb or #rrggbbaa, not ${c}`);
+  const at = (i: number): number => Number.parseInt(c.slice(i, i + 2), 16);
+  return [at(1), at(3), at(5), c.length === 9 ? at(7) : 255];
+}
+
+/** The picture as a PNG: eight bits a channel with see-through, each row unfiltered. */
+function png(g: Grid): Uint8Array {
+  const h = g.length;
+  const w = g[0]?.length ?? 0;
+  const row = 1 + w * 4;
+  const raw = new Uint8Array(h * row);
+  g.forEach((cells, y) =>
+    cells.forEach((c, x) => {
+      if (c) raw.set(rgba(c), y * row + 1 + x * 4);
+    }),
+  );
+  const head = new Uint8Array(13);
+  const view = new DataView(head.buffer);
+  view.setUint32(0, w);
+  view.setUint32(4, h);
+  head.set([8, 6, 0, 0, 0], 8);
+  const parts = [
+    new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", head),
+    chunk("IDAT", deflateSync(raw, { level: 9 })),
+    chunk("IEND", new Uint8Array(0)),
+  ];
+  return Buffer.concat(parts);
+}
+
+/** A frame's picture in Firefox: a PNG (see the top of this file for why). */
+const frameUrl = (g: Grid): string => `url("data:image/png;base64,${Buffer.from(png(g)).toString("base64")}")`;
+/** Firefox, and no other browser: the one with `-moz-orient` (`kit.css` asks the same). */
+const FIREFOX = "@supports (-moz-orient: inline)";
 
 // ---------- frames ----------
 
@@ -866,12 +924,14 @@ const frames: Readonly<Record<string, Grid>> = {
   "switch-on": toggle(true),
   cap: cap(),
 };
-for (const [name, g] of Object.entries(frames)) lines.push(`  --k-f-${name}: ${url(g)};`);
+/** Every frame by its name: the drawings above, and each button's, up and down. */
+const framed: [string, Grid][] = Object.entries(frames);
 for (const [name, t] of Object.entries(TONES)) {
-  lines.push(`  --k-f-btn-${name}: ${url(button(t, false))};`);
+  framed.push([`btn-${name}`, button(t, false)]);
   // A button that is off is never pressed.
-  if (name !== "off") lines.push(`  --k-f-btn-${name}-down: ${url(button(t, true))};`);
+  if (name !== "off") framed.push([`btn-${name}-down`, button(t, true)]);
 }
+for (const [name, g] of framed) lines.push(`  --k-f-${name}: ${url(g)};`);
 const sizes: string[] = [];
 for (const [name, art] of Object.entries(ICONS)) {
   const g = outlined(rows(art, ICON_PAL), INK);
@@ -880,7 +940,14 @@ for (const [name, art] of Object.entries(ICONS)) {
     `.k-i-${name} {\n  --w: ${g[0]?.length ?? 0};\n  --h: ${g.length};\n  background-image: var(--k-i-${name});\n}`,
   );
 }
-lines.push("}", ...sizes);
+lines.push(
+  "}",
+  ...sizes,
+  "/* In Firefox (the one browser with `-moz-orient`), each frame again as a PNG: `tools/frames.ts` says why. */",
+  `${FIREFOX} {\n  :root {`,
+  ...framed.map(([name, g]) => `    --k-f-${name}: ${frameUrl(g)};`),
+  "  }\n}",
+);
 
 type Sides = readonly [top: number, right: number, bottom: number, left: number];
 const units = (n: number): string => (n === 0 ? "0" : `calc(var(--u) * ${n})`);

@@ -1,0 +1,8 @@
+{
+  "id": "firefox-edges-on-the-card",
+  "at": "2026-12-07T10:39Z",
+  "title": "Smoother steps in Firefox",
+  "lines": [
+    "In Firefox, the edges of buttons, cards and signs are now drawn by your graphics card, in every game. In the Works, the yard's buttons step back at your gate and at Site. The frame after they step back or come back now takes 16 to 20 ms. It took up to 35."
+  ]
+}

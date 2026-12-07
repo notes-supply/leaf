@@ -117,7 +117,10 @@ tag.
 
 The frames and icons are drawn in `tools/frames.ts` as rows of letters and written into
 `src/frames.css` as small pictures (`bun run frames`); add a frame or an icon there. Nothing is a
-picture file.
+picture file. In Firefox a frame is a PNG, not an SVG (an SVG border picture is painted on the page's
+thread each time anything near it changes; `tools/frames.ts` says more), shown pixelated: a thing of
+a page's own that wears a kit frame and is not one of the kit's framed things says
+`image-rendering: pixelated` in Firefox too, as the raid's purse does.
 
 ## The modules (`src/`)
 

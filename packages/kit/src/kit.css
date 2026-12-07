@@ -163,6 +163,16 @@ img.k-px {
   display: block;
   flex: none;
 }
+/*
+ * In Firefox (the one browser with `-moz-orient`) a frame is a small PNG (`tools/frames.ts`, which
+ * says why), drawn a whole number of times its size: the framed things not pixelated with the others
+ * below (`.k-plaque` and the rest) keep its pixels square and sharp too.
+ */
+@supports (-moz-orient: inline) {
+  :is(.k-slider, .k-select, .k-cap) {
+    image-rendering: pixelated;
+  }
+}
 
 /* ---------- words ---------- */
 
