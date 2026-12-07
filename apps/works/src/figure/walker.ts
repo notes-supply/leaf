@@ -243,6 +243,11 @@ export class Walker extends Figure {
     this.#feet.aside();
   }
 
+  /** The way being looked for goes on, between frames, as the land it waits for comes (`Abroad`): as it would at the next frame's start. */
+  seek(): void {
+    this.#wanted.step();
+  }
+
   /** A frame's moving, `dt` seconds of it, on ground where `solid` says what is solid. */
   step(dt: number, solid: Solid): void {
     this.passing(dt);

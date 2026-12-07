@@ -143,22 +143,25 @@ export function openCountry(net: PartsNet): Promise<CountryRegion | null> {
   return opening;
 }
 
+/**
+ * The region of the country opened on its waters and base as Leaf sent them: the page's, and each land
+ * worker's (`map/land.worker.ts`), the same way, so the ground either paints is the same to the pixel
+ * (`map/floor-job.ts`). Null where the waters do not read.
+ */
+export function regionOn(waters: Uint8Array, base: Uint8Array): Region | null {
+  const sent = readWaters(waters, COUNTRY_SEED);
+  return sent === null ? null : openRegion(STARTER, COUNTRY_SEED, { base: readBase(base), waters: sent, works: false });
+}
+
 /** The region of the country, opened on the waters and the base fetched from Leaf; null where Leaf has neither, or they do not read. */
 async function openingCountry(net: PartsNet): Promise<CountryRegion | null> {
   const [waters, base] = await Promise.all([fetchPart(net, WATERS), fetchPart(net, "base")]);
-  const sent = waters === null ? null : readWaters(waters, COUNTRY_SEED);
-  if (waters === null || sent === null || base === null) {
+  const region = waters === null || base === null ? null : regionOn(waters, base);
+  if (waters === null || base === null || region === null) {
     console.error("The country's waters or base did not come from Leaf whole; the country stays shut.");
     return null;
   }
-  return new CountryRegion(
-    net,
-    openRegion(STARTER, COUNTRY_SEED, { base: readBase(base), waters: sent, works: false }),
-    {
-      waters,
-      base,
-    },
-  );
+  return new CountryRegion(net, region, { waters, base });
 }
 
 /** A part that came and is being taken in: its steps, begun at the first `work` after it came. */

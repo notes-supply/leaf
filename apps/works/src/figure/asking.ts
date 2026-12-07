@@ -4,7 +4,9 @@
  * (`abroad.ts`). No search is made inside a press's handler or holds a frame: each is a generator, run
  * by the mover it is for a slice of each frame (`sliceBegins`, `SEARCH_MS` for all of them together),
  * which yields when that is spent ("slice") and when it meets land whose solid has not come ("land":
- * the land's workers are asked for it, `solid.ts`), and goes on in a later frame from there.
+ * the land's workers are asked for it, `solid.ts`), and goes on from there: as that land comes, in
+ * what is left of the frame's share (`landCame`, `sliceResumes`), else in a later frame. A mover waits
+ * for its land, not for a frame for each block of it as well.
  *
  * A walk or a drive never starts across land whose solid has not come: the mover stands (drawing up
  * if it was going) until its way is found, and its ring shows where it is going meanwhile; nothing is
@@ -16,6 +18,19 @@
 
 import { blocked, type Place, type Solid } from "@sequoia-leaf/factory";
 
+/**
+ * Whether a mover waits on a search now: the trap setting off, its way not found yet (`Trap.settingOff`,
+ * "Setting off"). While one does, the land's workers give that search's blocks of feet every turn: the
+ * floor's chunks painted ahead and what stands wait (`map/pool.ts`).
+ */
+export const moverWaits: { now: () => boolean } = { now: () => false };
+
+/**
+ * Land a search waits for came between frames (a block of feet from the land's workers, `solid.ts`):
+ * the searches being made go on now, in what is left of this frame's share (`Abroad`, `sliceResumes`).
+ */
+export const landCame: { now: () => void } = { now: () => undefined };
+
 /** What a search yields: its share of the frame is spent, or it met land whose solid has not come. */
 export type Ask = "slice" | "land";
 
@@ -25,13 +40,23 @@ export type Search<T> = Generator<Ask, T, void>;
 /** The milliseconds of a frame the searches being made take together, at most, on the page's thread. */
 export const SEARCH_MS = 3;
 
-/** When this frame's searches must stop, on the page's clock. */
-const slice = { until: Number.POSITIVE_INFINITY };
+/** When the searches must stop now, on the page's clock; and this frame's share, and how much of it they have taken. */
+const slice = { until: Number.POSITIVE_INFINITY, share: SEARCH_MS, taken: 0 };
 
 /** The searches' share of this frame begins (as the movers are stepped), and the land read for them (`land`) is needed afresh. */
 export function sliceBegins(ms = SEARCH_MS, land?: LandAsk): void {
-  slice.until = performance.now() + ms;
+  Object.assign(slice, { until: performance.now() + ms, share: ms, taken: 0 });
   land?.frame?.();
+}
+
+/**
+ * Land came between frames: the searches may go on until what is left of this frame's share is taken;
+ * whether any is left. The share is the frame's, wherever in it the searches run: never more in all.
+ */
+export function sliceResumes(): boolean {
+  const left = slice.share - slice.taken;
+  slice.until = performance.now() + left;
+  return left > 0;
 }
 
 /** Whether this frame's share is spent. */
@@ -193,10 +218,15 @@ export function drain<T>(search: Search<T>): T {
  */
 export const PENDING: unique symbol = Symbol("pending");
 export function runSlice<T>(search: Search<T>): T | typeof PENDING {
-  while (!spent()) {
-    const r = search.next();
-    if (r.done === true) return r.value;
-    if (r.value === "land") return PENDING;
+  const began = performance.now();
+  try {
+    while (!spent()) {
+      const r = search.next();
+      if (r.done === true) return r.value;
+      if (r.value === "land") return PENDING;
+    }
+    return PENDING;
+  } finally {
+    slice.taken += performance.now() - began;
   }
-  return PENDING;
 }

@@ -20,7 +20,7 @@ import { el, unit } from "@sequoia-leaf/kit/dom.ts";
 import { onFrameShortfall } from "@sequoia-leaf/kit/frame-report.ts";
 import { keepLeaf, pageCard, serverCard, shutCard, troubleCard } from "@sequoia-leaf/kit/live.ts";
 import { outside as onLeaf } from "@sequoia-leaf/kit/net.ts";
-import { paced, screenFrameMs } from "@sequoia-leaf/kit/pace.ts";
+import { aheadUntil, paced } from "@sequoia-leaf/kit/pace.ts";
 import { askPerson } from "@sequoia-leaf/kit/person.ts";
 import type { Trouble } from "@sequoia-leaf/kit/play.ts";
 import { here } from "@sequoia-leaf/kit/presence.ts";
@@ -269,8 +269,8 @@ function cannotDraw(): null {
   return null;
 }
 
-/** The most of a frame's time the far map's work made ahead takes (`CountryFar.ahead`, `farAhead`), in milliseconds: a quarter of the screen's frame time (`screenFrameMs`), and no more than this. */
-const AHEAD_MS = 4;
+/** The least the far map's work made ahead is given in a frame, in milliseconds, where the frame's share (`aheadUntil`) is spent already: it never starves. */
+const AHEAD_LEAST = 1;
 
 function paceDrawing(frame: (now: number, dt: number) => void, art: Art): void {
   const sc = scope();
@@ -292,7 +292,8 @@ function paceDrawing(frame: (now: number, dt: number) => void, art: Art): void {
     stepComing();
     lap("round");
     // What the far map makes once (its pictures, the capital's names), and with the trap called the first far picture, made ahead in one share of the frame's time: never in the frame that first shows them.
-    const until = performance.now() + Math.min(AHEAD_MS, screenFrameMs() / 4);
+    // One budget with the floor's painting ahead (`aheadUntil`): what is left of it, and never nothing.
+    const until = Math.max(aheadUntil(now), performance.now() + AHEAD_LEAST);
     // The far maps are asked for once what a player needs first has come: the near view's land and its ground.
     const nearIn = countryside()?.nearIn === true && floorWaiting() === 0;
     if (nearIn) opening.nearIn ??= performance.now();

@@ -46,6 +46,8 @@ export interface Asked {
   readonly screen: { readonly w: number; readonly h: number; readonly dpr: number };
   readonly resting?: boolean;
   readonly lowered?: boolean;
+  /** False: a page given no land workers (`?workers=0`, a browser that starts none), measured as such. */
+  readonly workers?: boolean;
 }
 
 /** Each thing about a page that is not as a player's, in words; none: it is. */
@@ -69,7 +71,9 @@ export function notAsPlayers(f: PlayerFacts, asked: Asked): string[] {
       "it was not built by the image's build (no guard in its head): build it with `bun apps/works/review/build-tour.ts <site>`",
     );
   if (f.workers === null) wrong.push("it has no country, so no land workers to judge");
-  else if (!f.workers.answered)
+  else if (asked.workers === false) {
+    if (f.workers.live > 0) wrong.push(`it has ${f.workers.live} land workers, where none were asked for`);
+  } else if (!f.workers.answered)
     wrong.push(
       f.workers.live === 0
         ? "its land workers did not start (is `land.worker.js` beside it?), so it draws the far rungs itself"

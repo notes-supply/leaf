@@ -128,6 +128,9 @@ const onLand = (b: Box, at: Pt): Box => {
   return { x: b.x + o.x - at.x, y: b.y + o.y - at.y, w: b.w, h: b.h };
 };
 
+/** A box's corner in the country's pixels, the page's places where `origin.ts` says. */
+const inCountry = (b: Box): Pt => ({ x: b.x + origin().x, y: b.y + origin().y });
+
 /**
  * The ground of a yard on `first`, its corner where `origin.ts` says in the country of `region`; and of
  * whichever of your yards runs after it (`run`). The origin is read as each box is painted: a box is
@@ -211,6 +214,7 @@ export function sitedGround(region: Region | null, first: Land): SitedGround {
       for (const l of under(b)) yield* landOver(g, l.laid.land, l.box, l.laid.cleared);
       if (meets(own.land, b)) yield* landOver(g, own.land, b, cleared);
     },
+    plain: (b) => (beyond.region === null || meets(own.land, b) || under(b).length > 0 ? null : inCountry(b)),
     yards: (x, y) => own.over.mine(x, y, origin()),
     rough(tx, ty, cleared) {
       const { land } = own;

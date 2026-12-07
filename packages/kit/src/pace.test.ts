@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 
-import { HOVER_MS, IDLE_MS, paced, REST_FPS, ScreenPace } from "./pace.ts";
+import { aheadUntil, HOVER_MS, IDLE_MS, paced, REST_FPS, ScreenPace } from "./pace.ts";
 import { scope } from "./scope.ts";
 
 /** The screen's frames, by hand: `draw(t)` draws the one asked for, at `t`. */
@@ -154,5 +154,13 @@ describe("the screen's frame time", () => {
       for (let k = 0; k < 20; k++) pace.frame((t += 1000 / hz), true);
       expect(pace.frameMs).toBeCloseTo(1000 / hz, 1);
     }
+  });
+});
+
+describe("the page's one budget for what is made ahead", () => {
+  test("is half the screen's frame from the frame's beginning, and never more than 8 ms", () => {
+    expect(aheadUntil(100, 1000 / 144)).toBeCloseTo(100 + 1000 / 144 / 2, 5);
+    expect(aheadUntil(100, 1000 / 60)).toBe(108);
+    expect(aheadUntil(100, 1000 / 30)).toBe(108);
   });
 });

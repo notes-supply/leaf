@@ -23,7 +23,19 @@ import { type Region, roadsOf } from "@sequoia-leaf/land";
 
 import type { Light } from "../lamplight.ts";
 import { toCountry } from "../origin.ts";
-import { ALL_LAND, drain, type LandAsk, landAt, type Search, SEARCH_MS, sliceBegins, Wanted } from "./asking.ts";
+import {
+  ALL_LAND,
+  drain,
+  type LandAsk,
+  landAt,
+  landCame,
+  moverWaits,
+  type Search,
+  SEARCH_MS,
+  sliceBegins,
+  sliceResumes,
+  Wanted,
+} from "./asking.ts";
 import { type At, drawBody, drawTrap, trapLights } from "./drawn.ts";
 import { dot, Dust, type Floor } from "./dust.ts";
 import { HOP, VIEW } from "./feel.ts";
@@ -143,6 +155,9 @@ export class Abroad {
     this.#land = land;
     this.#solid = solid;
     this.#trapSolid = trapSolid;
+    // The trap setting off waits on its search's blocks: the land's workers give them every turn.
+    moverWaits.now = () => this.#trap?.settingOff === true;
+    landCame.now = () => this.#landCame();
     const road = roadsOf(region);
     this.#road = (x, y) => {
       const c = toCountry(x, y);
@@ -445,6 +460,18 @@ export class Abroad {
       this.#lookWas = { x: this.#look.x, y: this.#look.y };
       this.#lookAhead();
     });
+  }
+
+  /**
+   * Land the searches wait for came between frames: they go on now, in what is left of this frame's
+   * share (`sliceResumes`), as they would at the next frame's start: a mover setting off waits for its
+   * land, not for a frame for each block of it as well.
+   */
+  #landCame(): void {
+    if (!sliceResumes()) return;
+    this.#calling.step();
+    if (this.#phase === "riding") this.#trap?.seek();
+    this.figure.seek();
   }
 
   /** The phase's own time spent, or you come to the trap waiting for you: the next phase. */

@@ -62,4 +62,22 @@ describe("the zoom the view is driven at", () => {
     // Onto a road: its step and the player's offset, 3.
     expect(run(z, () => "road", 3, kept.at).at).toBe(3);
   });
+
+  test("a step not taken yet (the view waiting for the near floor) is asked again each frame, and is not read as the player's own zoom", () => {
+    const z = new DriveZoom();
+    // Driven on a road at its step, 2, from a step of 6 stood at before getting up.
+    let at = run(z, () => "road", 3, 6).at;
+    expect(at).toBe(2);
+    // Got down: the view goes back towards 6. Its first step is held five frames, then taken.
+    const asked: number[] = [];
+    for (let k = 0; k < 5; k++) {
+      const to = z.next(FRAME, null, at, STEPS);
+      asked.push(to);
+      if (to !== at) z.notYet(at);
+    }
+    // Asked each frame, the same step; the hold no offset of the player's.
+    expect(asked).toEqual([3, 3, 3, 3, 3]);
+    at = run(z, () => null, 3, at).at;
+    expect(at).toBe(6);
+  });
 });

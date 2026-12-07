@@ -53,6 +53,8 @@
  *   is evaluated in the page before it is judged, and what it gives printed: `works.pixelCap(1e9)` to
  *   measure the picture at the screen's resolution where the pixel cap holds it below, and
  *   `works.noLowering()` to hold a resolution whatever the frames (a player's page lowers).
+ *   `AFTER=<expression>` is evaluated once the recording ends, and what it gives printed;
+ *   `TOUR_QUERY=&workers=1` is added to the tour page's address (`review/tour.ts`).
  * - **What it gives.** The page's own frames for `seconds` (2 unless given), each its length (to the
  *   next frame: the wait its work caused) beside its work by part (`works.record`), the picture's size,
  *   the view's scale and the floor's chunks still to paint. A frame's parts are the page's frame's own
@@ -371,7 +373,7 @@ async function until(expr: string, most: number): Promise<boolean> {
 async function play(): Promise<void> {
   await bidi.send("browsingContext.navigate", {
     context,
-    url: `${base}/sign-in?${process.env.AS ? `as=${process.env.AS}&` : ""}return_to=${encodeURIComponent(`${base}/play/works-tour/tour.html?at=square`)}`,
+    url: `${base}/sign-in?${process.env.AS ? `as=${process.env.AS}&` : ""}return_to=${encodeURIComponent(`${base}/play/works-tour/tour.html?at=square${process.env.TOUR_QUERY ?? ""}`)}`,
     wait: "complete",
   });
   if (!(await until("window.worksOut?.where()?.roomState?.at === 'in'", 60)))
@@ -500,7 +502,9 @@ async function clips(frames: number): Promise<void> {
  */
 const HOME = `window.worksOut.call();
     const home = () => [...document.querySelectorAll("#abroad button")].find((b) => /Home|Guild Town/.test(b.textContent ?? ""));
-    const press = () => (window.worksOut.where().phase === "riding" ? home()?.click() : requestAnimationFrame(press));
+    const setOff = (window.setOff = { pressed: 0, moving: 0 });
+    const moving = () => ((window.worksOut.where().trap?.speed ?? 0) > 0 ? (setOff.moving = performance.now()) : requestAnimationFrame(moving));
+    const press = () => (window.worksOut.where().phase === "riding" ? (home()?.click(), (setOff.pressed = performance.now()), requestAnimationFrame(moving)) : requestAnimationFrame(press));
     requestAnimationFrame(press);`;
 const ACT: Readonly<Record<Scene, string>> = {
   stand: "",
@@ -536,7 +540,12 @@ try {
   // What the review sets on the page first: the pixel cap lifted, or no lowering.
   if (process.env.BEFORE) console.log(`before: ${JSON.stringify(await ev<unknown>(process.env.BEFORE))}`);
   // Measured only as a player's page is: refused, with what is not, else (`as-players.ts`).
-  const asked: Asked = { screen: { w, h, dpr: 1 }, ...ASKS[scene] };
+  // `NO_WORKERS=1` with `TOUR_QUERY=&workers=0`: a page given no land workers, measured as such.
+  const asked: Asked = {
+    screen: { w, h, dpr: 1 },
+    ...ASKS[scene],
+    ...(process.env.NO_WORKERS ? { workers: false } : {}),
+  };
   const facts = await ev<PlayerFacts>("window.works.player()");
   const wrong = notAsPlayers(facts, asked);
   if (wrong.length > 0)
@@ -555,6 +564,18 @@ try {
     if (scene === "walk") await keyD("keyDown");
     const { clock, rows } = await recording;
     if (scene === "walk") await keyD("keyUp");
+    // What the review reads of the page once it has recorded (`AFTER=<expression>`): the floor's counts, say.
+    if (process.env.AFTER) {
+      const read = await ev<unknown>(process.env.AFTER).catch((e: unknown) => `not read (${String(e).slice(0, 80)})`);
+      console.log(`after: ${JSON.stringify(read)}`);
+    }
+    // Setting off: from Home's press to the trap moving (its way found over the walking solid's land).
+    if (scene === "drive-home" || scene === "drive-far") {
+      const off = await ev<{ pressed: number; moving: number }>("window.setOff");
+      console.log(
+        `Set off ${off.moving > 0 ? `${(off.moving - off.pressed).toFixed(0)} ms after Home's press` : "not yet when the recording ended"}.`,
+      );
+    }
     const late = framesNotAsPlayers(rows, asked);
     // A refused recording kept for what it shows of a page not as a player's, under a name that says so.
     if (late.length > 0 && process.env.KEEP)

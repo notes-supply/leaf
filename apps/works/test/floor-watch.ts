@@ -56,6 +56,8 @@ export function watched(of: GroundSource, takes = 0, clock = { at: 0 }): Watched
     bounds: of.bounds,
     key: (b, cleared) => of.key(b, cleared),
     rough: (tx, ty, cleared) => of.rough(tx, ty, cleared),
+    // The country's ground alone, where the source says so, for the land's workers (`floor-workers.test.ts`).
+    ...(of.plain ? { plain: (b: Box) => of.plain?.(b) ?? null } : {}),
     *painting(g, b, cleared) {
       painted.push(b);
       yield* of.painting(g, b, cleared);
@@ -94,8 +96,11 @@ export function readCopies(w: Watched): void {
   for (let i = w.read.copies; i < card.copied.length; i++) {
     const copy = must(card.copied[i], "a copy");
     if (copy.onto !== w.sheet) continue;
+    // A chunk the land's workers painted is put as its pixels (`ImageData`): it is matched by them.
+    const pic: unknown = copy.pic;
+    const pixels = typeof pic === "object" && pic !== null && "data" in pic ? pic.data : null;
     const from = must(
-      w.done.findLast((d) => d.on === copy.pic && (d.clears < log.clears || d.copies <= i)),
+      w.done.findLast((d) => (d.on === copy.pic || d.on === pixels) && (d.clears < log.clears || d.copies <= i)),
       "the painting copied",
     );
     w.places.set(`${copy.x},${copy.y}`, from);

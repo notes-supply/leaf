@@ -201,15 +201,15 @@ describe("the floor as a window over ground that goes on every way", () => {
     expect(w.painted).toEqual([{ x: 5 * CHUNK.w, y: 5 * CHUNK.h, w: CHUNK.w, h: CHUNK.h }]);
   });
 
-  test("painting ahead takes a share of the screen's frame, not a fixed 6 ms: at 144 frames a second it ends by 2.8 ms into the frame, at 60 by 6", () => {
+  test("painting ahead takes the page's one budget for what is made ahead: half the screen's frame from its beginning, at most 8 ms (3.5 at 144 frames a second, 8 at 60)", () => {
     for (const [hz, most] of [
-      [144, (0.4 * 1000) / 144],
-      [60, 6],
+      [144, 1000 / 144 / 2],
+      [60, 8],
     ] as const) {
       const w = onEndless();
       const view: Box = { x: -DESKTOP.w / 2, y: -DESKTOP.h / 2, ...DESKTOP };
       frame(w, view, STILL);
-      // A frame whose own work took 1 ms: painting ahead takes the rest of its share, a step at a time, and stops there.
+      // A frame whose own work took 1 ms: painting ahead takes the rest of the budget, a step at a time, and stops there.
       const began = w.clock.at;
       w.clock.at += 1;
       w.floor.paintAhead(STILL, view, began, 1000 / hz);

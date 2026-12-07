@@ -158,8 +158,32 @@ negative places or far past the land.
 - A box's key changes exactly when its pixels would: the floor paints a chunk again exactly then.
   Everything a key reads goes into `Hands.whose` (`floor.ts`), which the floor watches to look
   for changed chunks out of view.
-- A chunk is 128 by 96 pixels (`CHUNK`), painted ahead in what is left of a frame's first 6 ms.
-  The country's grounds are held to 200 ns a pixel (`docs/COUNTRY.md`, section 11): 2.5 ms a chunk.
+- A chunk is 128 by 96 pixels (`CHUNK`), painted ahead in what is left of the page's one budget for
+  what is made ahead (`aheadUntil`, `@sequoia-leaf/kit/pace.ts`: from a frame's beginning half the
+  screen's frame time, at most 8 ms; 8 at 60 frames a second, 3.5 at 144), which the far map's work
+  made ahead after the frame shares (`main.ts`). The country's
+  grounds are held to 200 ns a pixel (`docs/COUNTRY.md`, section 11): 2.5 ms a chunk, 4.0 measured in
+  Firefox (`works.chunkMs`).
+- **In the country the land's workers paint the floor** (`floor-help.ts`, `map/pool.ts`): a chunk of
+  the country's ground alone (`GroundSource.plain`: no yard's land over it) is given to them, with
+  the page's own function on the same region (`art/country/paint.ts`, `paintAll`: the same to the
+  pixel, `map/floor-job.test.ts`), in the order painting ahead would paint it, two at a time a worker,
+  64 at most out (in hand, or come and not yet put); what comes back is put on the sheet in the same
+  share of the frame, one a frame at least, and only if it is still wanted (what is not is let go
+  however long the frame ran). What they have no room for stays on the list for them while they keep
+  up; once a view is laid with a chunk still in their hands, the page paints it too for a second. A
+  chunk a yard's land lies over is still painted on the page's thread, and so is one they could not
+  paint or held a second (taken back). A view that outruns them is laid rough where they have its
+  chunks in hand, never painted in its frame. At a
+  far rung the floor paints the near view the view comes back in to (`backIn`), once, and again only
+  once that view has moved a third of itself; the view waits for it, the far picture shown, before it
+  comes back in (`camera.ts`), the page painting beside the workers meanwhile what they have not taken
+  (four a worker in hand): Leaf is told past 500 ms (`HELD_MS`), and only past 2 s (`HELD_MOST`,
+  a stopped worker) does the view come in all the same, what lacks in its tiles' flat colours. What
+  the workers paint is put on the card in bursts, with frames between that send it nothing. What
+  stands round the view (`countryside.ts`, `Rounds`) is asked of them ahead too; an answer not come in
+  a second is given up, and the page finds it itself for five seconds. A wait a frame does not ask
+  for (the trap gone back out) is given up (`BackInWait`).
 - When the yard that runs changes (`origin.ts`, `runAt`), the floor's chunks go with the page's
   places: each stays where it lies in the country, showing what it showed, and only one whose key now
   says another thing is painted again (a source turns places of the page into the country's with
@@ -586,11 +610,21 @@ step. Nothing is smoothed, stretched by a fraction, or stroked.
   moment: until a rung's blocks come, the next rung out's are drawn under them at the whole ratio
   (twice; the driving rung, the 2 px rung's or the 1 px rung's), and the next rung in's at half;
   a far map only at a pixel a texel or less, or twice. What nothing covers yet is plain ground.
-- **The land workers** (`pool.ts`, `land.worker.ts`): up to four (two on a small machine), each with
-  the country's region opened on the parts the page fetched and told every part as it comes; each
-  keeps patches of the land, so the chunks a block's rim reads are made once. Built beside the page
-  as `land.worker.js` (`packages/kit/tools/build-pages.ts`). With none, the page makes the blocks
-  itself a step a frame.
+- **The land workers** (`pool.ts`, `land.worker.ts`): up to four (eight on a machine of twelve
+  cores, one on a phone of two), each with the country's region opened on the parts the page fetched
+  (`regionOn`, as the page opens its own) and told every part as it comes; each keeps patches of the
+  land, so the chunks a block's rim reads are made once. Built beside the page as `land.worker.js`
+  (`packages/kit/tools/build-pages.ts`). A block of the walking solid's feet is made as it is asked
+  (a press waits on it); everything else waits its turn, one a turn (`turns.ts`): the floor's chunks
+  a view waits on to come back in, then the far rungs' pictures, then the floor's other chunks and
+  what stands, one of those after four pictures in a row. So a block waits for the one job being made
+  at most; and while a mover waits on its blocks (the trap setting off), the worker makes nothing else
+  (`HOLD_MS` after each). The floor's chunks are never
+  given to a worker with feet in hand, nor at all while the trap sets off (`moverWaits`). With none,
+  the page makes the blocks itself a step a frame, and paints its floor as before.
+- **A search goes on as its land comes** (`figure/asking.ts`): a block of feet that comes between
+  frames lets the searches waiting on it go on at once (`landCame`), in what is left of the frame's
+  share (`sliceResumes`): a trap setting off waits for its land, not a frame for each block as well.
 - **Open ground** (`looks.ts`): meadow patches lit along their north-west rim, flowers on the tiles
   the near view has them (in drifts of one kind in the meadows, `flowersAt`), a stone here and there
   and tufts, a pixel to three each.
