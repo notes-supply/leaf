@@ -2,7 +2,7 @@
  * A loading dock on the page (`routes.ts`, `docs/COUNTRY.md` 10): a deck with a hoist (`art/docks.ts`),
  * its waiting cartload stacked on it in crates as it fills. It takes things in from every side, as a
  * cart stop does, for the carts of its route; its card says in the rules' words what it holds for the
- * next cart, or that it is not joined to a cart dock yet; under it, its route in numbers and "Another
+ * next cart, or that it is not joined to a cart dock yet; under it, its route in numbers and "Buy a
  * cart", or "Send to…" (`route-card.ts`). The dock has it once you hold an outpost.
  */
 import { CART_HOLDS, ringSize, WAITING, type Yard } from "@sequoia-leaf/factory";

@@ -4,7 +4,7 @@
  *
  * - Joined: where it goes or comes from and the road's length; how many carts, what a cart carries and
  *   its time there and back, so how often one leaves; what is on the road now, and what waits at the
- *   far end. "Another cart" with its price, and how often one would leave with it; at the most a route
+ *   far end. "Buy a cart" with its price, and how often one would leave with it; at the most a route
  *   has, the rules' words.
  * - A loading dock not joined: "Send to…" (`offering.ts`).
  * - A cart dock not joined: "Nothing is sent here yet", and which of your other yards have a loading
@@ -85,7 +85,7 @@ export function routeBlocks(x: number, y: number, load: boolean, hands: RouteHan
   return [{ body: "Nothing is sent here yet." }, { body: from }];
 }
 
-/** "Another cart" at its price, with how often a cart would leave with it; or "Send to…" for a loading dock not joined. */
+/** "Buy a cart" at its price, with how often a cart would leave with it; or "Send to…" for a loading dock not joined. */
 export function routeActions(x: number, y: number, load: boolean, hands: RouteHands): Action[] {
   const d = hands.dockAt(x, y, load);
   if (d.joined === null)
@@ -97,10 +97,10 @@ export function routeActions(x: number, y: number, load: boolean, hands: RouteHa
   const enough = r.short === 0;
   return [
     {
-      label: "Another cart",
+      label: "Buy a cart",
       look: enough ? "sm wide" : "sm wide off",
       after: amount("coin", price),
-      hint: "Another cart",
+      hint: "Buy a cart",
       about,
       ...(enough
         ? { ask: { again: "Buy it? Press again", price }, on: () => hands.cart(r.route, price) }

@@ -3,7 +3,7 @@
  * wheel of the cart's (`art/docks.ts`), heaped as what came by cart fills it. It gives what came onto
  * the belt ahead, the way its brass pointer shows, and its card turns it; its card says in the rules'
  * words how much has come, or that it is not joined to a loading dock yet; under it, its route in
- * numbers and "Another cart", or which of your yards could send here (`route-card.ts`). The dock
+ * numbers and "Buy a cart", or which of your yards could send here (`route-card.ts`). The dock
  * has it once you hold an outpost.
  */
 import { ARRIVED, CART_HOLDS, ringSize, type Yard } from "@sequoia-leaf/factory";

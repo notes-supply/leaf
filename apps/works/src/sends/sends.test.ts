@@ -3,7 +3,7 @@
  * - the card's words: each of your other yards with the road and a cart's time there and back and
  *   "Send here", or Leaf's words why not; one join at a time;
  * - a dock's card in the rules' numbers, from a real yard (`dockView`): where it sends, the carts and
- *   how often one leaves, what is on the road; "Another cart" at its price with how often one would
+ *   how often one leaves, what is on the road; "Buy a cart" at its price with how often one would
  *   leave with it; a cart dock not joined, and which yards could send to it;
  * - a join through a stand-in Leaf, pressed on the card's own button: Leaf asked, the route joined and
  *   the card put away, or Leaf's words under it; a second press during a join starts nothing.
@@ -129,7 +129,7 @@ function handsOn(): RouteHands & { readonly pressed: string[] } {
 }
 
 describe("a dock's card in the rules' numbers", () => {
-  test("a loading dock joined: where it sends, the road, the carts and how often one leaves, what is on the road; Another cart at its price", () => {
+  test("a loading dock joined: where it sends, the road, the carts and how often one leaves, what is on the road; Buy a cart at its price", () => {
     const { y, load } = joined();
     const r = y.routes[0];
     if (r === undefined) throw new Error("no route");
@@ -145,7 +145,7 @@ describe("a dock's card in the rules' numbers", () => {
     expect(words).toContain("On the road: 0 things. At the cart dock there, waiting to go on: 0.");
     const [another] = routeActions(load.x, load.y, true, hands);
     expect([another?.label, another?.about]).toEqual([
-      "Another cart",
+      "Buy a cart",
       "With another cart, one leaves every 6.7 s instead of every 10 s.",
     ]);
     // Short of Coins: said why, and nothing bought.

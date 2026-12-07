@@ -442,7 +442,7 @@ plan (`openCountry`). Any other yard opens alone. Open:
   cart dock there first"). "Send here" joins the route (`POST /v1/game/country/routes`). A dock's card
   then says its route in the rules' numbers: where it goes or comes from, the road, how many carts, what
   a cart carries and its time there and back, so how often one leaves, what is on the road and what
-  waits at the far end; and "Another cart" at its price, with how often one would leave with it, bought
+  waits at the far end; and "Buy a cart" at its price, with how often one would leave with it, bought
   at the price shown (Leaf refuses one that has moved). A cart dock with no route says "Nothing is sent
   here yet" and which of your other yards have a loading dock free to send there. The "Send to…" card
   and an outpost site's offer are one machine (`offers/machine.ts`: one table, numbered asks, one act
