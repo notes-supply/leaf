@@ -28,6 +28,7 @@ import { walkedIn } from "../src/stills/watched.ts";
 import { trapWords } from "../src/ui/abroad.ts";
 import { undoSays } from "../src/undo-where.ts";
 import { placesNow, standingIn } from "../src/yours.ts";
+import { dockWithCart } from "./dock-picture.ts";
 
 /** How many pieces of each kind stand in a yard, by name. */
 function kindsOf(y: Yard): Record<string, number> {
@@ -281,6 +282,8 @@ export const outHandles = {
   },
   /** The free outpost sites' signs in view (`outposts/offer.ts`): each site and its post's foot, in the page's pixels. */
   outpostSigns: () => outpostSigns(),
+  /** The cart docks with a cart drawn up at them, as one picture's data URL (`dock-picture.ts`). */
+  dockWithCart: (n?: number): string => dockWithCart(n),
   /** The site of the yard of yours whose land a place of the page is on: null for the home, undefined for none. */
   yourAt: (x: number, y: number): number | null | undefined => {
     const c = toCountry(x, y);

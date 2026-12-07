@@ -10,6 +10,7 @@ import { ell, outlined, R } from "@sequoia-leaf/kit/pix.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { isSpark, isStar } from "../era.ts";
+import { houseSprite } from "./house.ts";
 import { DEPOT, type Machines } from "./machines.ts";
 import { CLAY, DARK, IRON, type Sprite } from "./pal.ts";
 import { MAST, mastLight, RING, starDepot, starRing } from "./star.ts";
@@ -93,6 +94,8 @@ function copied(s: Sprite): Sprite {
  */
 export interface EraDepot {
   readonly depot: Sprite;
+  /** An outpost's house (`house.ts`) in the depot's place: no order board, nothing worn. */
+  readonly house?: true;
   readonly fly: readonly HTMLCanvasElement[];
   readonly flyAt?: { readonly x: number; readonly y: number };
   readonly beat?: { readonly c: HTMLCanvasElement; readonly x: number; readonly y: number };
@@ -121,8 +124,12 @@ export function depotWears(d: EraDepot, y: Yard, t: number): (readonly [HTMLCanv
   return out;
 }
 
+/** How many order notes the depot's board shows: one for each order on the board; none on an outpost's house, which has no board. */
+export const notesOn = (d: EraDepot, y: Yard): number => (d.house ? 0 : y.board.length);
+
 /** The depot as a yard's era draws it (SPEC-2 section 7), and the wheel it wears: from tier 5, Spark's brick and copper; from tier 7, Star's dome. */
 export function depotOf(m: Machines, y: Yard): EraDepot {
+  if (y.site !== null) return { depot: houseSprite(), fly: [], house: true };
   if (!isSpark(y)) return { depot: m.depot, fly: m.fly };
   const had =
     made.get(m) ??
