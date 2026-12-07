@@ -89,7 +89,7 @@ const bare = (y: F.Yard): number[] =>
   );
 
 /** A player with an outpost: a loading dock there and a cart dock at home, joined by a route of 160 tiles; the outpost the yard you build in. */
-function joined(): { y: F.Yard; load: { x: number; y: number } } {
+function joined(): { y: F.Yard; load: { x: number; y: number }; drop: { x: number; y: number } } {
   const y = F.create({ seed: 3, tier: 5 });
   const land = F.create({ seed: 4, tier: 5 }).land;
   const o = F.addOutpost(y, land, SITE);
@@ -113,7 +113,11 @@ function joined(): { y: F.Yard; load: { x: number; y: number } } {
   expect(F.joinDocks(y, { from: SITE, load, to: null, drop }, 160)).toBeNull();
   S.world = y;
   S.site = SITE;
-  return { y, load: { x: load % o.land.w, y: Math.floor(load / o.land.w) } };
+  return {
+    y,
+    load: { x: load % o.land.w, y: Math.floor(load / o.land.w) },
+    drop: { x: drop % y.land.w, y: Math.floor(drop / y.land.w) },
+  };
 }
 
 /** Hands that read the yard as the page does and keep what is pressed. */
@@ -151,6 +155,39 @@ describe("a dock's card in the rules' numbers", () => {
     // Short of Coins: said why, and nothing bought.
     another?.on(document.createElement("button"));
     expect(hands.pressed).toEqual(["Not enough Coins: 2,000 short"]);
+  });
+
+  test("Buy a cart with Coins enough: its own button names the route by its own name at the price shown, and once it is bought the card's numbers move", () => {
+    const { y, load } = joined();
+    y.till = 10_000 * F.MILLI;
+    const r = y.routes[0];
+    if (r === undefined) throw new Error("no route");
+    const hands = handsOn();
+    const [another] = routeActions(load.x, load.y, true, hands);
+    expect(another?.label).toBe("Buy a cart");
+    another?.on(document.createElement("button"));
+    const price = F.cartPrice(F.CARTS_FIRST) ?? 0;
+    expect(hands.pressed).toEqual([`cart ${r.id} at ${price}`]);
+    // From the cart dock's card at home: the same route by the same name.
+    const { drop } = joined();
+    const route = S.home.routes[0];
+    if (route === undefined) throw new Error("no route");
+    S.world = S.home;
+    S.site = null;
+    S.home.till = 10_000 * F.MILLI;
+    const atHome = handsOn();
+    routeActions(drop.x, drop.y, false, atHome)[0]?.on(document.createElement("button"));
+    expect(atHome.pressed).toEqual([`cart ${route.id} at ${price}`]);
+    S.world = y;
+    S.site = SITE;
+    // Leaf's yes, as the rules make it: the card says the third cart.
+    expect(F.buyCart(y, r.id, 0, price).ok).toBe(true);
+    const words = routeBlocks(load.x, load.y, true, handsOn())
+      .map((b) => (typeof b.body === "string" ? b.body : ""))
+      .join(" | ");
+    expect(words).toContain(
+      "3 carts. A cart carries 200 things and takes 20 s there and back, so one leaves every 6.7 s.",
+    );
   });
 
   test("what a dock's card shows of its route changes when a cart is bought, and not with every Coin the till gains", () => {
@@ -212,7 +249,7 @@ const pressSend = (): void => {
 
 describe("joining a route at Send to…", () => {
   test("Send here: Leaf asked to join the dock to that yard's cart dock, the card put away, and the feed says so", async () => {
-    const leaf = leafOf([{ is: "joined", route: 0, length: 412, rev: 3 }]);
+    const leaf = leafOf([{ is: "joined", route: 0, dock: { site: null, tile: 412 }, length: 412, rev: 3 }]);
     const offer = new SendOffer(leaf, nameOf);
     offer.open(DOCK);
     await Bun.sleep(1);

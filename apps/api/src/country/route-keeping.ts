@@ -17,8 +17,11 @@ import {
   CART_HOLDS,
   cartPrice,
   CARTS_MOST,
+  type Dock,
+  dockOf,
   joinDocks,
   roundTrip,
+  routeNamed,
   sendsFrom,
   type Yard,
   yardAt,
@@ -55,7 +58,13 @@ export type Joining =
   | Coming
   | Unreadable
   | RouteRefusal
-  | { readonly is: "joined"; readonly route: number; readonly length: number; readonly rev: number };
+  | {
+      readonly is: "joined";
+      readonly route: number;
+      readonly dock: Dock;
+      readonly length: number;
+      readonly rev: number;
+    };
 export type Buying =
   Shut | Unreadable | RouteRefusal | { readonly is: "bought"; readonly carts: number; readonly rev: number };
 
@@ -133,20 +142,23 @@ const joinNow = (cx: Keeping, playing: Playing, ends: Ends) => (now: Now) =>
     if (length.length === null) return { answer: no("no_way", "No lane or road joins those two yards") };
     const why = joinDocks(now.yard, joined, length.length);
     if (why !== null) return { answer: no("not_joined", why) };
-    const route = now.yard.routes.length - 1;
-    const joining = (rev: number): Joining => ({ is: "joined", route, length: length.length ?? 0, rev });
+    // The route by its own name, never given again, and where it loads.
+    const made = now.yard.routes.at(-1);
+    if (made === undefined) return { answer: no("not_joined", "The route was not joined") };
+    const [route, dock] = [made.id, dockOf(made)];
+    const joining = (rev: number): Joining => ({ is: "joined", route, dock, length: length.length ?? 0, rev });
     return yield* toKeep<Joining>(cx.deps, now.yard, null, [], Effect.void, joining);
   });
 
-/** A cart's checks that need no catching up: the route there, and short of the most carts (the Coins are weighed once the yard is now, its till grown). */
+/** A cart's checks that need no catching up: the route of that name there, and short of the most carts (the Coins are weighed once the yard is now, its till grown). */
 const buyable = (route: number) => (kept: Read) =>
   Effect.sync((): RouteRefusal | null => {
-    const r = kept.yard?.routes[route];
-    if (r === undefined) return no("no_such_route", "There is no such route");
+    const r = kept.yard === null ? undefined : routeNamed(kept.yard, route);
+    if (r === undefined) return no("no_such_route", "That route has ended");
     return cartPrice(r.carts) === null ? no("not_bought", `A route has at most ${CARTS_MOST} carts`) : null;
   });
 
-/** Buys a route another cart at the price the page showed (`asked`), tried once through `throughNow`. */
+/** Buys the route of a name (`Route.id`) another cart at the price the page showed (`asked`), tried once through `throughNow`. */
 const buyOnce = (cx: Keeping, playing: Playing, route: number, asked: number) =>
   throughNow(cx.deps, playing, "cart", buyable(route), buyNow(cx, playing, route, asked));
 
@@ -154,8 +166,8 @@ const buyOnce = (cx: Keeping, playing: Playing, route: number, asked: number) =>
 const buyNow = (cx: Keeping, playing: Playing, route: number, asked: number) => (now: Now) =>
   Effect.gen(function* (): Effect.fn.Return<Changed<Buying>, Lost> {
     const player = playing.playerId;
-    const r = now.yard?.routes[route];
-    if (now.yard === null || r === undefined) return { answer: no("no_such_route", "There is no such route") };
+    const r = now.yard === null ? undefined : routeNamed(now.yard, route);
+    if (now.yard === null || r === undefined) return { answer: no("no_such_route", "That route has ended") };
     const purse = yield* purseOf(cx.deps, player);
     const bought = buyCart(now.yard, route, purse.balance, asked);
     if (!bought.ok) return { answer: no("not_bought", bought.why) };

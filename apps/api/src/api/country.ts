@@ -54,12 +54,16 @@ export const RouteBody = Schema.Struct({
   to: Schema.NullOr(Schema.Number),
   drop: Tile,
 });
-/** A route joined: its place among the player's routes, its length in road tiles, and the yard's `rev`. */
-export const RouteJoined = Schema.Struct({ route: Schema.Int, length: Schema.Int, rev: Schema.Int });
+/** Where a route loads: its loading dock's yard (an outpost's site; null for the home, which may move) and its tile there. A place, not the route's name. */
+export const RouteDock = Schema.Struct({ site: Schema.NullOr(Schema.Int), tile: Schema.Int });
+/** A route's own name (`Route.id`), given when it is joined and never again: what every call names it by. */
+const RouteName = Schema.Int;
+/** A route joined: its name, where it loads, its length in road tiles, and the yard's `rev`. */
+export const RouteJoined = Schema.Struct({ route: RouteName, dock: RouteDock, length: Schema.Int, rev: Schema.Int });
 /** A cart bought: the route's carts now, and the yard's `rev`. */
 export const CartBought = Schema.Struct({ carts: Schema.Int, rev: Schema.Int });
 /** A cart to buy: the price the page showed for it (a price shown is a price asked). */
-export const CartBody = Schema.Struct({ price: Schema.Number });
+export const CartBody = Schema.Struct({ route: RouteName, price: Schema.Number });
 
 /** Why something may not be, as a page shows it: its code and Leaf's words. */
 const Said = Schema.NullOr(Schema.Struct({ code: Schema.String, message: Schema.String }));
@@ -198,10 +202,10 @@ export const TownClaims = HttpApiSchema.WithHeaders(
 
 /** A cart route as the country's list of them sends it (`GET /v1/game/country/routes`): its sites, length, legs, towns, carts and start, and whose it is. */
 const ListedRoute = Schema.Struct({
-  /** Its loading dock, with its owner the route's identity: its yard (an outpost's site; null for the owner's home, which may move) and its tile. */
-  dock: Schema.Struct({ site: Schema.NullOr(Schema.Int), tile: Schema.Int }),
-  /** Its number among its owner's routes now, the one a cart is bought on: it moves when an earlier route ends. */
-  route: Schema.Int,
+  /** Its own name (`Route.id`): with its owner, the route's identity, never given twice. */
+  route: RouteName,
+  /** Where it loads (`RouteDock`). */
+  dock: RouteDock,
   from: Schema.Number,
   to: Schema.Number,
   length: Schema.Int,

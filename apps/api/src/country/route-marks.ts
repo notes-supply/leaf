@@ -1,8 +1,8 @@
 /**
  * The cart routes the country's marks say (`marks.ts`): read, as the marks are refreshed, from the
  * stored states of the players who hold an outpost (only they have routes), each by the site its
- * loading dock stands on, with its dock (its yard and tile: with its owner, the route's identity), its
- * number now (the one a cart is bought on), the site it goes to, its length, its carts, and the moment
+ * loading dock stands on, with its own name (with its owner, the route's identity, the name a cart is
+ * bought by) and its dock (where it loads), the site it goes to, its length, its carts, and the moment
  * of Leaf's clock its carts began (its `since` tick, by the state's own clock); and its legs, as Leaf
  * has them.
  */
@@ -44,13 +44,13 @@ export const routesOf = (
       }
       const [tick, at] = [num(field(raw, "tick")), num(field(raw, "at"))];
       const routes: unknown = field(raw, "routes");
-      for (const [n, r] of (Array.isArray(routes) ? routes : []).entries()) {
+      for (const [place, r] of (Array.isArray(routes) ? routes : []).entries()) {
         const [from, to] = [field(r, "from"), field(r, "to")];
         const route = {
           // Its loading dock, with its owner the route's identity: the yard (an outpost's site, none for the home, which may move) and its tile.
           dock: { site: typeof from === "number" ? from : null, tile: num(field(r, "load")) },
-          // Its number among its owner's routes now: the one a cart is bought on, which moves when an earlier route ends.
-          route: n,
+          // Its own name, as the rules read it: version 22 kept none, and named each by its place.
+          route: typeof field(r, "id") === "number" ? num(field(r, "id")) : place,
           to: typeof to === "number" ? to : home,
           length: num(field(r, "length")),
           carts: num(field(r, "carts")),
@@ -75,7 +75,7 @@ export interface RoutesList {
  * The routes the marks say (`routesOf`), as one list for anybody: each with the site it leaves from,
  * whose it is (its site's claim's player) and their name as a mark shows it, by the site it leaves
  * from and then in the player's own order. Its tag is 16 hex of the hash of its routes as sent, so it
- * moves exactly when a route's dock, number, ends, length, carts, start, legs or owner's name do.
+ * moves exactly when a route's name, dock, ends, length, carts, start, legs or owner's name do.
  */
 export function listOf(
   routes: ReadonlyMap<number, readonly MarkRoute[]>,

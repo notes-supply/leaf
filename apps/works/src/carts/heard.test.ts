@@ -59,18 +59,18 @@ describe("Leaf's list of routes", () => {
       tag: "abc",
       routes: [
         listed(7, 9),
-        listed(7, 11, { legs: [10, 80, 11], dock: { site: null, tile: 4 } }),
+        listed(7, 11, { route: 4, legs: [10, 80, 11], dock: { site: null, tile: 4 } }),
         listed(7, 12, { carts: 0 }),
         listed(7, 13, { from: "x" }),
-        listed(7, 14, { dock: { site: "x", tile: 4 } }),
+        listed(7, 14, { route: "x" }),
       ],
     });
     expect(list?.tag).toBe("abc");
     expect(list?.routes.map((r) => [r.from, r.to, r.owner, r.carts, r.legs, r.towns, routeId(r)])).toEqual([
-      [7, 9, "Quillon", 2, [10, 80, 10], [0, 2], "p@7:1"],
-      // A dock in the owner's home: named by the home, not its site, which moves with it.
-      [7, 11, "Quillon", 2, null, [0, 2], "p@home:4"],
-      // A dock that does not read: no identity, though the route is drawn.
+      [7, 9, "Quillon", 2, [10, 80, 10], [0, 2], "p#0"],
+      // Its own name, wherever it loads: a dock in the owner's home names nothing.
+      [7, 11, "Quillon", 2, null, [0, 2], "p#4"],
+      // A name that does not read: no identity, though the route is drawn.
       [7, 14, "Quillon", 2, [10, 80, 10], [0, 2], null],
     ]);
     expect(readList({ routes: [] })).toBeNull();
@@ -127,6 +127,7 @@ const firstListed = (more: Record<string, unknown> = {}) =>
 /** A real home yard (the rules' own), its clock at tick 1,000 on Leaf's 1,000,000, and its routes, each from its own loading dock (`load`); and a real outpost of it on site 70. */
 function realHome(
   routes: readonly {
+    id: number;
     from: number | null;
     load: number;
     to: number | null;
@@ -144,8 +145,8 @@ function realHome(
 }
 
 describe("your own routes", () => {
-  const first = { from: null, load: 1, to: 60, length: 100, carts: 2, since: 400 };
-  const second = { from: 70, load: 2, to: null, length: 90, carts: 1, since: 0 };
+  const first = { id: 0, from: null, load: 1, to: 60, length: 100, carts: 2, since: 400 };
+  const second = { id: 1, from: 70, load: 2, to: null, length: 90, carts: 1, since: 0 };
   const me = { player: "me", name: "You" };
   const ofHome = (routes: (typeof first | typeof second)[], homeSite = 50) =>
     homeRoutes({ home: realHome(routes).home }, homeSite);
@@ -186,9 +187,9 @@ describe("your own routes", () => {
       const world = yardAt(state.home, state.site) ?? state.home;
       expect(world.site).toBe(state.site === null ? null : outpost.site);
       const routes = ownRoutes(homeRoutes(state, 50), me)?.routes ?? [];
-      expect(routes.map((r) => [routeId(r), r.route, r.from, r.to])).toEqual([
-        ["me@home:1", 0, 50, 60],
-        ["me@70:2", 1, 70, 50],
+      expect(routes.map((r) => [routeId(r), r.from, r.to])).toEqual([
+        ["me#0", 50, 60],
+        ["me#1", 70, 50],
       ]);
     }
   });
@@ -199,13 +200,13 @@ describe("your own routes", () => {
     expect(routeSince({ at: 1_000_000, tick: 1_000 }, 400)).toBe(940_000);
   });
 
-  test("joined with the list by the route's loading dock: yours in its place, with its legs and towns, after it where it has none; the same list while nothing changed", () => {
+  test("joined with the list by the route's name: yours in its place, with its legs and towns, after it where it has none; the same list while nothing changed", () => {
     const theirs = list(listed(1, 2), firstListed());
     const known = knownRoutes(theirs, own([first, second]));
-    expect(known.map((r: KnownRoute) => [r.from, r.to, r.carts, r.legs, r.player, r.route])).toEqual([
-      [1, 2, 2, [10, 80, 10], "p", 0],
-      [50, 60, 2, [10, 80, 10], "me", 0],
-      [70, 50, 1, null, "me", 1],
+    expect(known.map((r: KnownRoute) => [r.from, r.to, r.carts, r.legs, r.player])).toEqual([
+      [1, 2, 2, [10, 80, 10], "p"],
+      [50, 60, 2, [10, 80, 10], "me"],
+      [70, 50, 1, null, "me"],
     ]);
     // A frame later, nothing changed: the same list.
     expect(knownRoutes(theirs, own([first, second]))).toBe(known);
@@ -215,29 +216,29 @@ describe("your own routes", () => {
 
   test("two routes between the same two sites are two routes, each joined with its own listed row, none lost", () => {
     // Two docks of your home sending to the same outpost: two routes, as Leaf lists them.
-    const twice = [first, { ...first, load: 3, carts: 5, since: 600 }];
-    const theirs = list(firstListed(), firstListed({ route: 1, dock: { site: null, tile: 3 }, carts: 4 }));
+    const twice = [first, { ...first, id: 2, load: 3, carts: 5, since: 600 }];
+    const theirs = list(firstListed(), firstListed({ route: 2, dock: { site: null, tile: 3 }, carts: 4 }));
     const known = knownRoutes(theirs, own(twice));
-    expect(known.map((r) => [r.route, r.from, r.to, r.carts])).toEqual([
-      [0, 50, 60, 2],
-      [1, 50, 60, 5],
+    expect(known.map((r) => [routeId(r), r.from, r.to, r.carts])).toEqual([
+      ["me#0", 50, 60, 2],
+      ["me#2", 50, 60, 5],
     ]);
     // Before the list has them: both yours, both drawn.
-    expect(knownRoutes([], own(twice)).map((r) => r.route)).toEqual([0, 1]);
+    expect(knownRoutes([], own(twice)).map((r) => routeId(r))).toEqual(["me#0", "me#2"]);
   });
 
   test("your home moved before the list is read again: the same route, its legs and towns not the old ends' but worked out again", () => {
     // Leaf listed it from your home on site 50, with its legs and towns from there; your home has since moved to site 51.
     const known = knownRoutes(list(firstListed()), own([first], 51));
     expect(known.map((r) => [routeId(r), r.from, r.to, r.length, r.legs, r.towns])).toEqual([
-      ["me@home:1", 51, 60, 100, null, null],
+      ["me#0", 51, 60, 100, null, null],
     ]);
     // The same ends but another length (a road changed): not the list's legs either.
     expect(knownRoutes(list(firstListed({ length: 120, legs: [10, 100, 10] })), own([first]))[0]?.legs).toBeNull();
   });
 
   test("an earlier route ended before the list is read again: the later keeps its own carts, count and timetable, and the ended one is not drawn", () => {
-    // Leaf listed both, numbered 0 and 1. Your state since: the first ended (its dock taken down), the second now numbered 0.
+    // Leaf listed both, named 0 and 1. Your state since: the first ended (its dock taken down); the second keeps its name, 1.
     const theirs = list(
       firstListed(),
       listed(70, 50, {
@@ -252,8 +253,8 @@ describe("your own routes", () => {
       }),
     );
     const known = knownRoutes(theirs, own([{ ...second, carts: 4 }]));
-    expect(known.map((r) => [routeId(r), r.route, r.from, r.to, r.carts, r.since, r.legs, r.towns])).toEqual([
-      ["me@70:2", 0, 70, 50, 4, 900_000, [5, 80, 5], [2, 0]],
+    expect(known.map((r) => [routeId(r), r.from, r.to, r.carts, r.since, r.legs, r.towns])).toEqual([
+      ["me#1", 70, 50, 4, 900_000, [5, 80, 5], [2, 0]],
     ]);
   });
 

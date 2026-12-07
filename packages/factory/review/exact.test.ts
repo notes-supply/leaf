@@ -62,7 +62,7 @@ describe("the unchanged check", () => {
   });
 
   test("a yard kept by a version past these rules has a line saying so, and is no difference against one that reads it", () => {
-    const newer = JSON.stringify({ ...JSON.parse(text), v: F.ROUTES + 1 });
+    const newer = JSON.stringify({ ...JSON.parse(text), v: F.NAMED_ROUTES + 1 });
     expect(UNCHANGED.line("later", newer)).toEqual({ yard: "later", newer: true });
     const one = recording(UNCHANGED, [{ yard: "later", newer: true }]);
     const other = recording(UNCHANGED, [{ ...line, yard: "later" }]);

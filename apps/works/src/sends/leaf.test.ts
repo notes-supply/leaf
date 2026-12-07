@@ -49,10 +49,13 @@ describe("where a loading dock may send", () => {
 });
 
 describe("a route joined, and a cart bought", () => {
-  test("joined: its place among your routes, its length and the yard's revision; refused in Leaf's words", () => {
-    expect(readJoining({ status: 200, body: { route: 0, length: 412, rev: 9 } })).toEqual({
+  test("joined: its name (what a cart is bought by after), where it loads, its length and the yard's revision; refused in Leaf's words", () => {
+    expect(
+      readJoining({ status: 200, body: { route: 3, dock: { site: null, tile: 412 }, length: 412, rev: 9 } }),
+    ).toEqual({
       is: "joined",
-      route: 0,
+      route: 3,
+      dock: { site: null, tile: 412 },
       length: 412,
       rev: 9,
     });
@@ -60,7 +63,10 @@ describe("a route joined, and a cart bought", () => {
     expect(
       readJoining({ status: 409, body: { code: "no_way", message: "No lane or road joins those two yards" } }),
     ).toEqual({ is: "refused", code: "no_way", message: "No lane or road joins those two yards" });
-    expect(readJoining({ status: 200, body: { route: 0 } })).toEqual({ is: "failed" });
+    expect(readJoining({ status: 200, body: { route: 0, length: 412, rev: 9 } })).toEqual({ is: "failed" });
+    expect(readJoining({ status: 200, body: { dock: { site: null, tile: 412 }, length: 412, rev: 9 } })).toEqual({
+      is: "failed",
+    });
   });
 
   test("bought: the route's carts now; a moved price refused in Leaf's words; shut", () => {
@@ -89,7 +95,7 @@ describe("what the page sends", () => {
     await calls.sends(null, { x: 4, y: 7 });
     await calls.sends(91, { x: 4, y: 7 });
     await calls.join({ from: 91, load: { x: 4, y: 7 }, to: null, drop: { x: 12, y: 30 } });
-    await calls.buyCart(0, 2_000);
+    await calls.buyCart(3, 2_000);
     expect(sent).toEqual([
       { path: "/v1/game/country/routes/sends?from=home&x=4&y=7", method: "GET", body: null },
       { path: "/v1/game/country/routes/sends?from=91&x=4&y=7", method: "GET", body: null },
@@ -98,7 +104,7 @@ describe("what the page sends", () => {
         method: "POST",
         body: { from: 91, load: { x: 4, y: 7 }, to: null, drop: { x: 12, y: 30 } },
       },
-      { path: "/v1/game/country/routes/0/carts", method: "POST", body: { price: 2_000 } },
+      { path: "/v1/game/country/routes/carts", method: "POST", body: { route: 3, price: 2_000 } },
     ]);
   });
 });

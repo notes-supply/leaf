@@ -585,8 +585,7 @@ export class GameCountryApi extends HttpApiGroup.make("gameCountry")
       success: [RouteSends, Coming],
       error: [Invalid, CountryMissing, RouteRefused, StateUnreadable],
     }),
-    HttpApiEndpoint.post("buyCart", "/routes/:route/carts", {
-      params: { route: Schema.String },
+    HttpApiEndpoint.post("buyCart", "/routes/carts", {
       payload: CartBody,
       success: CartBought,
       error: [Invalid, CountryMissing, RouteRefused, StateUnreadable],

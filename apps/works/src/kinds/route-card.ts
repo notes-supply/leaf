@@ -22,7 +22,7 @@ import { timeText, whole } from "@sequoia-leaf/kit/say.ts";
 export const fromWords = (name: string): string =>
   name === "Home" ? "home" : `the ${name.charAt(0).toLowerCase()}${name.slice(1)}`;
 
-/** A route as a dock's card says it: its place among your routes, the far yard's name, the road, carts, what is where, and the next cart's price. */
+/** A route as a dock's card says it: its own name (`Route.id`, what Leaf knows it by), the far yard's name, the road, carts, what is where, and the next cart's price. */
 export interface RouteView {
   readonly route: number;
   readonly far: string;
@@ -46,7 +46,7 @@ export interface RouteHands {
   dockAt(x: number, y: number, load: boolean): DockView;
   /** Opens "Send to…" for the loading dock there. */
   send(x: number, y: number): void;
-  /** Buys a route another cart at the price its card shows. */
+  /** Buys the route of a name another cart at the price its card shows. */
   cart(route: number, price: number): void;
   refuse(why: string): void;
 }

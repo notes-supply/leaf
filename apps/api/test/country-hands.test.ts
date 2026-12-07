@@ -65,10 +65,11 @@ interface Step {
   readonly make: (l: Leaf) => Promise<void>;
 }
 
-/** The docks the route joins, built by Alice's page before it. */
-const docks: { load: { x: number; y: number } | null; drop: { x: number; y: number } | null } = {
+/** The docks the route joins, built by Alice's page before it, and the route as Leaf names it after (its own name). */
+const docks: { load: { x: number; y: number } | null; drop: { x: number; y: number } | null; route: unknown } = {
   load: null,
   drop: null,
+  route: null,
 };
 
 /** A call answered 200. */
@@ -92,20 +93,27 @@ const STEPS: readonly Step[] = [
       docks.load = await dock(l, "loading", OUTPOST().n);
       docks.drop = await dock(l, "cartdock", null);
     },
-    make: (l) =>
-      ok(
-        l.settled("alice", "POST", "/v1/game/country/routes", {
-          from: OUTPOST().n,
-          load: docks.load,
-          to: null,
-          drop: docks.drop,
-        }),
-      ),
+    make: async (l) => {
+      const res = await l.settled("alice", "POST", "/v1/game/country/routes", {
+        from: OUTPOST().n,
+        load: docks.load,
+        to: null,
+        drop: docks.drop,
+      });
+      expect(res.status).toBe(200);
+      docks.route = (await jsonOf(res))["route"];
+    },
   },
   {
     change: "cart",
     touches: [OUTPOST().n, null],
-    make: (l) => ok(l.call("alice", "POST", "/v1/game/country/routes/0/carts", { price: F.cartPrice(F.CARTS_FIRST) })),
+    make: (l) =>
+      ok(
+        l.call("alice", "POST", "/v1/game/country/routes/carts", {
+          route: docks.route,
+          price: F.cartPrice(F.CARTS_FIRST),
+        }),
+      ),
   },
   {
     change: "home",

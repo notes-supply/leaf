@@ -172,6 +172,7 @@ export class Homes extends Context.Service<
     /** Joins a loading dock to a cart dock in another of the player's yards by a route (`route-keeping.ts`). */
     readonly joinRoute: (playing: Playing, ends: Ends) => Effect.Effect<Joining>;
     /** Buys one of the player's routes another cart, at the price the page showed (`asked`). */
+    /** Buys the route of a name (`Route.id`, given when it was joined and never again) another cart. */
     readonly buyCart: (playing: Playing, route: number, asked: number) => Effect.Effect<Buying>;
     /** Where a loading dock of the player's may send: each other yard of theirs, with the road's length and a cart's time there and back (`route-keeping.ts`). */
     readonly routeSends: (

@@ -9,31 +9,24 @@
  *   last asked (`ASK_EVERY_MS`), with the tag it holds (`If-None-Match`): Leaf answers `304` while no
  *   route changed, and `404` while the country is shut (no routes). One asking at a time; one that
  *   fails is asked again a minute later.
- * - **Joining.** Each route is keyed by its identity (`routeId`: its owner's player and its loading
- *   dock, which stays the route's while its number moves). Yours from your state win over the list's
+ * - **Joining.** Each route is keyed by its identity (`routeId`: its owner's player and its own name,
+ *   `Route.id`, given when it was joined and never again: neither an earlier route ending nor its home
+ *   moving changes it). Yours from your state win over the list's
  *   (they are newer: carts bought this frame, a route ended), keeping the legs and towns the list gives
  *   them while their ends and length are still the list's, and the owner's name where yours has none;
  *   one the list has not yet has none, and its carts wait for them (`carts.ts` works them out from the
  *   plan where it can). The same list is given back while nothing changed, so whoever holds ways by it
  *   (`carts.ts`, `#hold`) does nothing again.
  */
-import { routeSince } from "@sequoia-leaf/factory";
+import { type Dock, routeSince } from "@sequoia-leaf/factory";
 
 import { routeKey } from "./kept.ts";
 
-/**
- * A route's loading dock: the yard it stands in (an outpost's site; none for its owner's home, which
- * may move and takes its docks with it) and its tile there. One dock, one route.
- */
-export interface Dock {
-  readonly site: number | null;
-  readonly tile: number;
-}
+export type { Dock };
 
 /**
  * A cart route as the page knows it: whose (their name, none while Leaf knows none), which it is (its
- * owner's player and its loading dock: `routeId`), its number among its owner's routes now (the one a
- * cart is bought on, which moves when an earlier route ends: never its identity), between which two
+ * owner's player and its own name: `routeId`; where it loads, `dock`), between which two
  * sites, how long in road tiles and how many carts, and when its carts began (Leaf's clock,
  * milliseconds); and its three legs' lengths in whole tiles (out, the roads, in) and the towns at its
  * ends, none while they are not known, when its carts are not drawn.
@@ -42,6 +35,7 @@ export interface KnownRoute {
   readonly owner: string | null;
   readonly player: string | null;
   readonly dock: Dock | null;
+  /** Its own name (`Route.id`), as Leaf lists it; none where Leaf did not say it. */
   readonly route: number | null;
   readonly from: number;
   readonly to: number;
@@ -81,12 +75,12 @@ function dockOf(v: unknown): Dock | null {
 }
 
 /**
- * A route's identity: its owner's player and its loading dock, which stays the route's while it lasts
- * (its home moved, an earlier route ended). Two routes between the same two sites are two routes;
- * none for a route Leaf did not say the dock of.
+ * A route's identity: its owner's player and its own name (`Route.id`), which stays the route's while it
+ * lasts (its home moved, an earlier route ended) and is never given again. Two routes between the same
+ * two sites are two routes; none for a route Leaf did not say the name of.
  */
-export const routeId = (r: Pick<KnownRoute, "player" | "dock">): string | null =>
-  r.player === null || r.dock === null ? null : `${r.player}@${r.dock.site ?? "home"}:${r.dock.tile}`;
+export const routeId = (r: Pick<KnownRoute, "player" | "route">): string | null =>
+  r.player === null || r.route === null ? null : `${r.player}#${r.route}`;
 
 /** A route as Leaf's list says it; null for one that does not read. */
 export function listedRoute(v: unknown): KnownRoute | null {
@@ -95,12 +89,12 @@ export function listedRoute(v: unknown): KnownRoute | null {
   );
   if (!isNumber(from) || !isNumber(to) || !isNumber(length) || !isNumber(carts) || !isNumber(since)) return null;
   if (length <= 0 || carts < 1) return null;
-  const [player, route] = [field(v, "owner"), field(v, "route")];
+  const player = field(v, "owner");
   return {
     owner: typeof name === "string" ? name : null,
     player: typeof player === "string" ? player : null,
     dock: dockOf(field(v, "dock")),
-    route: isNumber(route) ? route : null,
+    route: isNumber(field(v, "route")) ? Number(field(v, "route")) : null,
     from,
     to,
     length,
@@ -163,8 +157,9 @@ export class RouteList {
   }
 }
 
-/** One of your own routes as your state holds it: its two docks' sites (none for your home's), its loading dock's tile, its length, carts and start (in your yard's ticks). */
+/** One of your own routes as your state holds it: its name, its two docks' sites (none for your home's), its loading dock's tile, its length, carts and start (in your yard's ticks). */
 export interface StateRoute {
+  readonly id: number;
   readonly from: number | null;
   readonly load: number;
   readonly to: number | null;
@@ -203,9 +198,8 @@ export interface OwnRoutes {
 
 /**
  * Your own routes from your home (`HomeRoutes`), you `me` (your player, and your name where known):
- * each by its loading dock, between its two sites, numbered as Leaf numbers it now (its place among
- * your routes), its start on Leaf's clock as Leaf lists it, from the home's own clock (`routeSince`, as
- * `route-marks.ts`): never from the page's clock, which runs on ahead of a yard catching up. Not known
+ * each by its loading dock, between its two sites, its start on Leaf's clock as Leaf lists it, from
+ * the home's own clock (`routeSince`, as `route-marks.ts`): never from the page's clock, which runs on ahead of a yard catching up. Not known
  * (null) with no home site.
  */
 export function ownRoutes(
@@ -214,7 +208,7 @@ export function ownRoutes(
 ): OwnRoutes | null {
   const home = y.homeSite;
   if (home === null) return null;
-  const routes = y.routes.flatMap((r, n) =>
+  const routes = y.routes.flatMap((r) =>
     r.length <= 0 || r.carts < 1
       ? []
       : [
@@ -222,7 +216,7 @@ export function ownRoutes(
             owner: me.name,
             player: me.player,
             dock: { site: r.from, tile: r.load },
-            route: n,
+            route: r.id,
             from: r.from ?? home,
             to: r.to ?? home,
             length: r.length,
@@ -236,9 +230,9 @@ export function ownRoutes(
   return { player: me.player, routes };
 }
 
-/** One of your routes as one key: which it is, its number now, its sites, length, carts, start and owner's name. */
+/** One of your routes as one key: which it is, its sites, length, carts, start and owner's name. */
 const ownKey = (r: KnownRoute): string =>
-  `${routeId(r)}#${r.route}:${routeKey(r.from, r.to)}:${r.length}:${r.carts}:${r.since}:${r.owner}`;
+  `${routeId(r)}:${routeKey(r.from, r.to)}:${r.length}:${r.carts}:${r.since}:${r.owner}`;
 
 /** The last joining: the list and your own routes it was made of, and what it gave. */
 const joined: { listed: readonly KnownRoute[] | null; own: string; routes: readonly KnownRoute[] } = {
@@ -264,7 +258,7 @@ function withListed(yours: KnownRoute, r: KnownRoute): KnownRoute {
 
 /**
  * The routes the page knows: Leaf's list (`listed`) joined with your own (`own`, `ownRoutes`) by each
- * route's identity (`routeId`, its loading dock), yours in the list's place where it has them (with
+ * route's identity (`routeId`, its owner and name), yours in the list's place where it has them (with
  * its legs and towns while they still fit, `withListed`), after it where it has not yet; a listed
  * route of yours your state no longer has (ended since) not at all: your state is newer, and whole.
  * With your routes not known (`null`), the list as it is. The same list given back while neither

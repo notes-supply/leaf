@@ -5,6 +5,7 @@
  * came: a refusal is its code and Leaf's own words; anything that is not one of the route's answers is
  * `failed`, never a guess; shut, `shut`, as the outposts' are (`outposts/leaf.ts`).
  */
+import type { Dock } from "@sequoia-leaf/factory";
 import { type Answer, ask, isRecord } from "@sequoia-leaf/kit/net.ts";
 
 import { type Asking, comingOf, num, shut } from "../home/routes.ts";
@@ -39,7 +40,13 @@ export type Sends =
 
 /** What joining two docks came to. */
 export type Joining =
-  | { readonly is: "joined"; readonly route: number; readonly length: number; readonly rev: number }
+  | {
+      readonly is: "joined";
+      readonly route: number;
+      readonly dock: Dock;
+      readonly length: number;
+      readonly rev: number;
+    }
   | { readonly is: "coming"; readonly seconds: number }
   | Refused
   | { readonly is: "shut" }
@@ -93,11 +100,20 @@ export function readJoining(a: Answer): Joining {
   if (!isRecord(a.body)) return { is: "failed" };
   if (a.status === 202 && a.body.code === "coming") return comingOf(a.body);
   if (a.status !== 200) return refusedOf(a) ?? { is: "failed" };
-  const [route, length, rev] = [num(a.body.route), num(a.body.length), num(a.body.rev)];
-  return route === null || length === null || rev === null ? { is: "failed" } : { is: "joined", route, length, rev };
+  const [route, dock, length, rev] = [num(a.body.route), dockOf(a.body.dock), num(a.body.length), num(a.body.rev)];
+  return route === null || dock === null || length === null || rev === null
+    ? { is: "failed" }
+    : { is: "joined", route, dock, length, rev };
 }
 
-/** `POST /v1/game/country/routes/{route}/carts`, read. */
+/** Where a route loads, as Leaf says it (its yard's site, null for the home; its tile), or none. */
+function dockOf(v: unknown): Dock | null {
+  if (!isRecord(v)) return null;
+  const [site, tile] = [numOrNull(v.site), num(v.tile)];
+  return site === undefined || tile === null ? null : { site, tile };
+}
+
+/** `POST /v1/game/country/routes/carts`, read. */
 export function readBuying(a: Answer): Buying {
   if (shut(a)) return { is: "shut" };
   if (!isRecord(a.body)) return { is: "failed" };
@@ -118,6 +134,7 @@ export interface Ends {
 export interface RouteCalls {
   sends(from: number | null, load: Tile): Promise<Sends>;
   join(ends: Ends): Promise<Joining>;
+  /** Another cart for the route of a name (`route`: the route's own, given when it was joined and never again). */
   buyCart(route: number, price: number): Promise<Buying>;
 }
 
@@ -131,6 +148,5 @@ export const routesOn = (asking: Asking = ask): RouteCalls => ({
   sends: async (from, load) =>
     readSends(await asking(`/v1/game/country/routes/sends?from=${from ?? "home"}&x=${load.x}&y=${load.y}`)),
   join: async (ends) => readJoining(await asking("/v1/game/country/routes", posted(ends))),
-  buyCart: async (route, price) =>
-    readBuying(await asking(`/v1/game/country/routes/${route}/carts`, posted({ price }))),
+  buyCart: async (route, price) => readBuying(await asking("/v1/game/country/routes/carts", posted({ route, price }))),
 });

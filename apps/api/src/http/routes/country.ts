@@ -123,7 +123,7 @@ export const GameCountryHandlers = HttpApiBuilder.group(LeafApi, "gameCountry", 
       .handle("giveUpOutpost", ({ params }) => outpostGiven(homes, params.site))
       .handle("joinRoute", ({ payload }) => routeJoined(homes, payload))
       .handle("routeSends", ({ query }) => routeSends(homes, query))
-      .handle("buyCart", ({ params, payload }) => cartBought(homes, params.route, payload.price));
+      .handle("buyCart", ({ payload }) => cartBought(homes, payload.route, payload.price));
   }),
 );
 
@@ -141,16 +141,14 @@ const routeJoined = (homes: Homes["Service"], ends: Ends) =>
       case "refused":
         return yield* new RouteRefused({ code: joined.code, message: joined.message });
       case "joined":
-        return { route: joined.route, length: joined.length, rev: joined.rev };
+        return { route: joined.route, dock: joined.dock, length: joined.length, rev: joined.rev };
     }
   });
 
-/** A route bought another cart, at the price the page showed. */
-const cartBought = (homes: Homes["Service"], routeText: string, asked: number) =>
+/** The route of a name (`Route.id`) bought another cart, at the price the page showed. */
+const cartBought = (homes: Homes["Service"], route: number, asked: number) =>
   Effect.gen(function* () {
-    if (!/^(0|[1-9]\d{0,3})$/.test(routeText))
-      return yield* new RouteRefused({ code: "no_such_route", message: "There is no such route" });
-    const bought = yield* homes.buyCart(playingOf(yield* CurrentIdentity), Number(routeText), asked);
+    const bought = yield* homes.buyCart(playingOf(yield* CurrentIdentity), route, asked);
     switch (bought.is) {
       case "shut":
         return yield* shut;
