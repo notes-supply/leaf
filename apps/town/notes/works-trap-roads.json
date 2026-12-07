@@ -1,9 +1,0 @@
-{
-  "id": "works-trap-roads",
-  "at": "2026-12-07T20:00Z",
-  "title": "The pony trap takes the roads between towns",
-  "lines": [
-    "Sent far, the pony trap drives the lanes and the roads between towns all the way there. From a field, it first finds the nearest lane it can reach.",
-    "On the roads it goes 72 tiles a second, where it went 52, on the same line round bends. If it stops short, the bar says why."
-  ]
-}

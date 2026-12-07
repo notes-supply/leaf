@@ -51,6 +51,17 @@ export class Course {
     }
   }
 
+  /**
+   * The way on, joined after its end (`next`, a way that sets off from its end): one line, how far the
+   * mover has come along it kept. What it has gone past is let go.
+   */
+  join(next: Course): void {
+    const k = this.#stretchOf(this.#gone);
+    this.#points.splice(0, k);
+    this.#at.splice(0, k);
+    this.add(next.#points.slice(1));
+  }
+
   /** The point `s` pixels along the way. */
   #pointAt(s: number): Place {
     const k = this.#stretchOf(s);
@@ -94,22 +105,26 @@ export class Course {
   }
 
   /**
-   * The fastest a mover at `p` may go to make every bend of the way within `reach` pixels ahead, braking at
-   * `brake` pixels a second squared: each bend's own pace (`arc` of its radius, judged over `BEND` pixels of
-   * the way), and as much faster as braking to it from here allows. A junction's hairpin is slowed for
-   * before it comes, not overshot.
+   * The fastest a mover at `p` may go to make every bend of the way that begins within `reach` pixels
+   * ahead of it, braking at `brake` pixels a second squared: each bend's own pace (`arc` of its radius,
+   * judged over `BEND` pixels of the way either side of where it begins, or what is left of the way), and
+   * as much faster as braking to it from here allows. Judged from where the mover is to its braking
+   * distance, at any pace and up to the way's end: a junction's hairpin is slowed for before it comes,
+   * not overshot.
    */
   bendPace(p: Place, reach: number, arc: (radius: number) => number, brake: number): number {
     this.#pass(p);
     let most = Number.POSITIVE_INFINITY;
-    const along = (s: number): number => {
-      const [a, b] = [this.#pointAt(this.#gone + s), this.#pointAt(this.#gone + s + BEND)];
-      return Math.atan2(b.y - a.y, b.x - a.x);
-    };
-    for (let s = 0; s + 2 * BEND <= Math.min(reach, this.#long - this.#gone); s += BEND / 4) {
-      const bend = Math.abs(Math.atan2(Math.sin(along(s + BEND) - along(s)), Math.cos(along(s + BEND) - along(s))));
+    const left = this.#long - this.#gone;
+    const at = (s: number): Place => this.#pointAt(this.#gone + Math.min(s, left));
+    for (let s = 0; s < Math.min(reach, left); s += BEND / 4) {
+      const [a, b, c] = [at(s), at(s + BEND), at(s + 2 * BEND)];
+      // Too little of the way left past it to judge a bend by.
+      if (far(a, b) < 8 || far(b, c) < 8) continue;
+      const turn = Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(b.y - a.y, b.x - a.x);
+      const bend = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)));
       if (bend < 0.05) continue;
-      const pace = arc(BEND / bend);
+      const pace = arc((far(a, b) + far(b, c)) / 2 / bend);
       most = Math.min(most, Math.sqrt(pace * pace + 2 * brake * s));
     }
     return most;

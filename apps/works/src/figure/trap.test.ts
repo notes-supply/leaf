@@ -356,6 +356,65 @@ describe("the trap driven by itself", () => {
     expect([bumps.n, Math.round(t.x), Math.round(t.y)]).toEqual([0, 3024, -1400]);
   });
 
+  test("at a road's pace on open ground, it brakes for a right angle in time: no faster into the turn than the bend allows", () => {
+    // Stops 384 pixels apart east to a junction, then north; the road runs on 200 pixels past it. Nothing is solid: no wall brakes it.
+    const junction = { x: 3072, y: 100 };
+    const stops = [
+      ...Array.from({ length: 8 }, (_, k) => ({ x: 384 * (k + 1), y: 100 })),
+      ...Array.from({ length: 4 }, (_, k) => ({ x: junction.x, y: 100 - 384 * (k + 1) })),
+    ];
+    const lines = linesOf([
+      road([{ x: 0, y: 100 }, junction, { x: junction.x, y: 100 - 384 * 4 - 200 }]),
+      road([junction, { x: junction.x + 200, y: 100 }]),
+    ]);
+    const t = new Trap(40, 100, 0, lines);
+    t.driveAlong(OPEN, stops, 20_000);
+    const seen = { top: 0, entering: -1, east: 0 };
+    drive(t, OPEN, [], frames(60, 14), (tr) => {
+      seen.top = Math.max(seen.top, tr.speed);
+      // Its pace as it comes into the turn: the first frame within a bend's length (96 pixels) of the junction.
+      if (seen.entering < 0 && Math.hypot(tr.x - junction.x, tr.y - junction.y) < 96) seen.entering = tr.speed;
+      seen.east = Math.max(seen.east, tr.x - junction.x);
+    });
+    // A right angle judged over two of `bendPace`'s lengths of 96 pixels: a radius of 61, taken at 4 radians a second.
+    const allowed = DRIVE.turn * (96 / (Math.PI / 2));
+    expect(seen.top).toBeGreaterThan(DRIVE.road * 0.97);
+    expect(seen.entering).toBeLessThan(allowed * 1.1);
+    // It turns at the junction, never runs on past it.
+    expect(seen.east).toBeLessThan(24);
+    expect([Math.round(t.x), Math.round(t.y)]).toEqual([junction.x, 100 - 384 * 4]);
+  });
+
+  test("planned on along a long road a piece at a time, it never turns round, never goes back and never stands until its end", () => {
+    // 17,000 pixels of straight road, stops 384 pixels apart: planned in pieces (`trap-way.ts`, `REACH`), each on from the last one's end.
+    const stops = Array.from({ length: 44 }, (_, k) => ({ x: 40 + 384 * (k + 1), y: 100 }));
+    const end = stops.at(-1) ?? { x: 0, y: 0 };
+    const t = new Trap(
+      40,
+      100,
+      0,
+      linesOf([
+        road([
+          { x: 0, y: 100 },
+          { x: end.x + 400, y: 100 },
+        ]),
+      ]),
+    );
+    expect(t.driveAlong(OPEN, stops, 20_000)?.cut).toBe(true);
+    const seen = { back: 0, stood: 0, west: 0 };
+    let was = t.x;
+    drive(t, OPEN, [], frames(60, 22), (tr) => {
+      seen.back = Math.max(seen.back, was - tr.x);
+      was = Math.max(was, tr.x);
+      if (tr.speed === 0 && Math.hypot(tr.x - end.x, tr.y - end.y) > 1) seen.stood++;
+      if (Math.cos(tr.head) < 0) seen.west++;
+    });
+    expect([seen.back, seen.west]).toEqual([0, 0]);
+    expect(Math.hypot(t.x - end.x, t.y - end.y)).toBeLessThan(1);
+    // Standing only once it is there (the frames before it set off, none).
+    expect(seen.stood).toBe(0);
+  });
+
   test("stopped on its way by what it did not know of, it plans again from where it is with that counted solid", () => {
     const t = new Trap(40, 100, 0, NO_LINES);
     t.driveAlong(OPEN, [{ x: 400, y: 100 }], 20_000);

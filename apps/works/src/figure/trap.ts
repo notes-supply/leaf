@@ -65,8 +65,6 @@ interface Route {
   readonly course: Course;
   /** What it plans by, the places it has been stopped on this way, and the most squares a search looks at. */
   readonly solid: Solid;
-  /** The ground it is driven over, with no place it was stopped counted: what it plans on by (`#planOn`). */
-  readonly ground: Solid;
   readonly stopped: readonly Place[];
   readonly most: number;
   /** Whether a way that leads only part of the way has been found to go no nearer: its end is as near as the trap gets. */
@@ -274,7 +272,6 @@ export class Trap {
     return {
       course: f.plan.course,
       solid,
-      ground: solid,
       stopped: [],
       most,
       last: false,
@@ -405,8 +402,16 @@ export class Trap {
         [this.#pace, this.#gather] = [Math.max(most, this.#pace - DRIVE.bend * STEP), Math.min(0, this.#gather)];
       return Math.min(pace, most);
     }
-    // Driven by itself: slow enough to make the turn ahead, and every bend of its way it could not brake for
-    // nearer (a junction's hairpin), and to stand at the end of its way.
+    return this.#drivenPace(asked, pace, off);
+  }
+
+  /**
+   * Driven by itself, the pace it wants: slow enough to make the turn ahead (`off`, how far its aim is
+   * from its heading), and every bend of its way it could not brake for nearer (a junction's hairpin), and
+   * to stand at the end of its way. Faster than the way ahead allows, it brakes now, at its brake's rate,
+   * as the road's help does for the keys: what `bendPace` counts on is braking, not easing toward a slower pace.
+   */
+  #drivenPace(asked: Asked, pace: number, off: number): number {
     const bend =
       Math.abs(off) > 0.3
         ? arcPace(
@@ -417,6 +422,9 @@ export class Trap {
     const r = this.#route;
     const reach = (this.#pace * this.#pace) / (2 * DRIVE.brake) + 64;
     const ahead = r === null ? Infinity : r.course.bendPace(this, reach, arcPace, DRIVE.brake);
+    const most = Math.max(CREEP * 1.5, Math.min(bend, ahead));
+    if (this.#pace > most)
+      [this.#pace, this.#gather] = [Math.max(most, this.#pace - DRIVE.brake * STEP), Math.min(0, this.#gather)];
     return Math.max(CREEP * 1.5, Math.min(pace, bend, ahead, Math.sqrt(2 * DRIVE.brake * asked.left)));
   }
 
@@ -520,44 +528,65 @@ export class Trap {
   }
 
   /**
-   * A way that leads only part of the way, planned on from here along the stops still ahead; where that
-   * gets on no further, this way's end is as near as it gets. A way whose stops all lie behind it but end
-   * short of where it was sent: the way on from here (`onward`), the far town's part come by now.
+   * A way that leads only part of the way, planned on from its end along the stops still ahead, and
+   * joined after it; where that gets on no further, this way's end is as near as it gets. A way whose
+   * stops all lie behind it but end short of where it was sent: the way on from its end (`onward`), the
+   * far town's part come by now. Each is planned from the end of the way it has, never from where it
+   * is: when the answer comes changes only whether it waits at that end, never the line it drives.
    */
   #planOn(r: Route): void {
-    const here = { x: this.x, y: this.y };
+    const end = r.course.end;
     if (r.whole) {
       const onward = r.onward;
       if (onward === null) r.last = true;
       else
         this.#lookFor(
-          onward(here),
+          onward(end),
           (f) => {
             if (this.#route !== r) return;
             if (f === null || f.plan.reached === 0) r.last = true;
-            else this.#route = this.#routeOf(r.ground, f, r.most, r.goal, f.short === true ? onward : null);
+            else
+              // What it has learned on this drive (where it was stopped, how often) goes on with it.
+              this.#route = this.#joined(r, {
+                ...this.#routeOf(r.solid, f, r.most, r.goal, f.short === true ? onward : null),
+                stopped: r.stopped,
+                again: r.again,
+              });
           },
           null,
         );
       return;
     }
-    const [from, next] = [this.#from(r), r.stops[r.next]];
+    const next = r.stops[r.next];
     const toNext = (p: Place): number => (next === undefined ? 0 : Math.hypot(p.x - next.x, p.y - next.y));
-    // Looked for off the frame while it drives on along this way.
+    // Looked for off the frame while it drives on along this way, over what it has learned on this drive (where it was stopped).
     this.#lookFor(
-      // Over the ground as it is: where it was stopped before is behind it, and is no reason to stop planning on.
-      trapWayTo(r.ground, this.land, here, r.stops.slice(from), Math.max(r.most, STUCK_SEARCH)),
+      trapWayTo(r.solid, this.land, end, r.stops.slice(r.next), Math.max(r.most, STUCK_SEARCH)),
       (plan) => {
         if (this.#route !== r) return;
         // Getting on: past more of its stops, or nearer the next of them than this way's end is.
-        const on =
-          plan !== null && (from + plan.reached > r.next || toNext(plan.course.end) < toNext(r.course.end) - SQUARE);
+        const on = plan !== null && (plan.reached > 0 || toNext(plan.course.end) < toNext(end) - SQUARE);
         if (plan === null || !on) r.last = true;
-        // Getting on, what stopped it before is behind it: planned again over the ground as it is.
-        else this.#route = { ...this.#along(r, plan, from), solid: r.ground, stopped: [], nearest: Infinity, lost: 0 };
+        // Getting on: how near it has come is judged afresh along the longer way.
+        else
+          this.#route = this.#joined(r, {
+            ...r,
+            course: plan.course,
+            whole: plan.whole === "whole",
+            cut: plan.cut,
+            next: r.next + plan.reached,
+            nearest: Infinity,
+            lost: 0,
+          });
       },
       null,
     );
+  }
+
+  /** The way on (`on`, its course setting off from where this way's ends), joined after this way's course: one line, driven on along. */
+  #joined(r: Route, on: Route): Route {
+    r.course.join(on.course);
+    return { ...on, course: r.course };
   }
 
   /** A way planned again along its stops from `from`: its course and how far along them it reaches. */
@@ -622,9 +651,9 @@ export class Trap {
 }
 
 /**
- * How far from the end of a way that leads only part of the way it plans on from where it is, in
- * pixels; and from the end of one cut for its length (`trap-way.ts`, `REACH`): 64 tiles, some 3 s at a
- * road's pace, for the next stretch's land to come and its way to be found while it drives on.
+ * How far from the end of a way that leads only part of the way it plans on from that end, in pixels;
+ * and from the end of one cut for its length (`trap-way.ts`, `REACH`): three seconds at a road's pace
+ * (216 tiles at 72), for the next stretch's land to come and its way to be found while it drives on.
  */
 const PLAN_ON = 48;
 const PLAN_AHEAD = 64 * 16;
