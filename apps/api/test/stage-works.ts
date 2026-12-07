@@ -21,6 +21,7 @@ import {
   type Yard,
 } from "@sequoia-leaf/factory";
 import { placedLand } from "@sequoia-leaf/factory/review/placed.ts";
+import { outpostsYard } from "@sequoia-leaf/factory/test/outposts-stage.ts";
 import { fillHand, isStage, staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { Clock, Effect, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
@@ -45,7 +46,8 @@ const tester = (now: number, seed: number) => ({
 /**
  * Does one staging step to a yard: `{ yard: "mid" }` puts a yard built by commands in its place
  * (`staged` in the rules' test yards: `"small"`, `"short"`, `"mid"`, `"hall"`, `"study"`, `"gate"`, `"large"`; or `"new"`, a new
- * one), and `{ text: "..." }` any yard as its kept text, counting its Coins on from the one it
+ * one; or `"outposts"`, a yard of tier 7 for trying outposts: Coins for them, a little star crystal
+ * and an outpost clearing's goods in crates, `outposts-stage.ts`), and `{ text: "..." }` any yard as its kept text, counting its Coins on from the one it
  * replaces; `{ away: minutes }` has its owner leave it that long ago, and runs it every tick since as
  * Leaf would have; `{ fill: n }` sends the depot what the nth standing order still wants, and what
  * the node in hand wants of the same things first; `{ feed: true }` sends the depot what the node in
@@ -61,7 +63,13 @@ const given = (next: Yard, was: Yard | null, now: number): Yard =>
 
 function step(y: Yard | null, op: Record<string, unknown>, now: number): Yard | null {
   const next =
-    op.yard === "new" ? FACTORY.create(tester(now, 20_261_122)) : isStage(op.yard) ? staged(op.yard) : undefined;
+    op.yard === "new"
+      ? FACTORY.create(tester(now, 20_261_122))
+      : op.yard === "outposts"
+        ? outpostsYard()
+        : isStage(op.yard)
+          ? staged(op.yard)
+          : undefined;
   if (next !== undefined) return given(next, y, now);
   if (!y) return y;
   const away = whole(op.away, 7 * 24 * 60);

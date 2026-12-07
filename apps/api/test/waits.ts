@@ -80,6 +80,20 @@ export const asleepIn =
     });
 
 /**
+ * Waits, a turn of the fibers at a time (`Effect.yieldNow`), until `ok()` holds: for what other fibers
+ * do with no clock between, as forks run in the order they were made. Past `WITHIN` of real time,
+ * fails, saying `what` never came.
+ */
+export const turnsUntil = (ok: () => boolean, what: string) =>
+  Effect.gen(function* () {
+    const by = performance.now() + WITHIN;
+    while (!ok()) {
+      if (performance.now() > by) return yield* Effect.die(new Error(`Not within ${WITHIN / 1000} s: ${what}`));
+      yield* Effect.yieldNow;
+    }
+  });
+
+/**
  * Waits until `ok()` holds, looked at again every millisecond of real time: how long Leaf takes to get
  * there is the machine's to say. Past `WITHIN`, fails, saying `what` never came.
  */
