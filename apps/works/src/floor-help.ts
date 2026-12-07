@@ -21,8 +21,11 @@ export interface FloorHelp {
   readonly workers: number;
   /** Whether a chunk a view lacks now may be given now: a worker with no block of feet in hand, and no mover waiting on a search. */
   readonly takes: boolean;
-  /** What stands in a box of the country, its corner at (`x`, `y`) in the country's pixels; null where none would find it now. */
-  stands(x: number, y: number, w: number, h: number): Promise<Standing | null>;
+  /**
+   * What stands in a box of the country, its corner at (`x`, `y`) in the country's pixels, as it comes (null
+   * where none could find it); null at once where none will take it now (a trap setting off has their turns).
+   */
+  stands(x: number, y: number, w: number, h: number): Promise<Standing | null> | null;
   /**
    * A box of the country's ground, its corner at (`x`, `y`) in the country's pixels: its pixels packed,
    * or null where none could paint it. One a view lacks now is `urgent`: taken whatever the room; one
@@ -237,6 +240,60 @@ export interface Came {
 const BURST = 16;
 const BURST_MS = 250;
 
+/** A chunk of the floor wanted: its column and row, and what it must show. */
+export interface Chunk {
+  readonly c: number;
+  readonly r: number;
+  readonly key: string;
+}
+
+/**
+ * What is left to paint ahead (`Floor.#left`), nearest the camera's way last, cut once as it is made into
+ * the workers' (`theirs`: the country's ground alone, theirs to paint) and the page's (a yard's land over
+ * it), each in the same order; whose a chunk is is kept as the list is put in order again. Nothing is
+ * walked each frame to find whose a chunk is: each list is taken from its end.
+ */
+export class AheadList<W extends Chunk> {
+  readonly theirs: W[] = [];
+  readonly page: W[] = [];
+  /** Each chunk's place in the whole list (nearer, higher), and whose it is. */
+  readonly #rank = new Map<W, number>();
+  readonly #whose = new Map<W, boolean>();
+
+  /** `left` nearest last; `isTheirs` asked once a chunk, not again for one `was` had. */
+  constructor(left: readonly W[], isTheirs: (w: W) => boolean, was: AheadList<W> | null = null) {
+    const had = was === null ? null : was.#whose;
+    for (const [i, w] of left.entries()) {
+      const theirs = had?.get(w) ?? isTheirs(w);
+      this.#rank.set(w, i);
+      this.#whose.set(w, theirs);
+      (theirs ? this.theirs : this.page).push(w);
+    }
+  }
+
+  get length(): number {
+    return this.theirs.length + this.page.length;
+  }
+
+  /** Both lists, for putting in order again. */
+  all(): W[] {
+    return [...this.theirs, ...this.page];
+  }
+
+  /**
+   * The next for the page to paint, taken off: the page's own while the workers have theirs (`helped`), else
+   * the nearer of the two lists' ends; those painted or in hand already (`done`) taken off as met. Null with none.
+   */
+  next(helped: boolean, done: (w: W) => boolean): W | null {
+    for (;;) {
+      const [p, t] = [this.page.at(-1), helped ? undefined : this.theirs.at(-1)];
+      const fromTheirs = t !== undefined && (p === undefined || (this.#rank.get(t) ?? 0) > (this.#rank.get(p) ?? 0));
+      const w = fromTheirs ? this.theirs.pop() : this.page.pop();
+      if (w === undefined || !done(w)) return w ?? null;
+    }
+  }
+}
+
 export class Errands {
   /** The chunks in hand, by `c,r`, each when it was given and what for; what came, first first, not put on the sheet yet; and those chunks, by `c,r`, with what for. */
   readonly #flying = new Map<string, { readonly given: number; readonly key: string }>();
@@ -329,7 +386,9 @@ export class Errands {
    * back in (`waiting`). Else the page paints what they have no room for too.
    */
   leaves(help: FloorHelp | null, waiting: boolean): boolean {
-    return help !== null && !waiting && this.#clock() - this.#behindAt >= BEHIND_MS;
+    if (help === null || waiting || this.#clock() - this.#behindAt < BEHIND_MS) return false;
+    // Only while they can take it: room now, or chunks of theirs in hand still being answered. Else it is the page's, as with none.
+    return this.room(help) > 0 || this.#flying.size > 0;
   }
 
   /**
@@ -401,23 +460,16 @@ export class Errands {
   }
 
   /**
-   * Gives the workers what of `left` they may paint, as many as `room`, nearest the camera's way first (`left`'s
-   * end): taken off it as given (`give` says whether it was), or as painted already (`painted`) or in hand.
+   * Gives the workers what of their list (`AheadList.theirs`) they may paint, as many as `room`, nearest the
+   * camera's way first (its end): taken off as given, or as painted already (`painted`) or in hand. The first
+   * one refused ends it (none more may be given now): the list is never walked past what is given.
    */
-  ask<W extends { readonly c: number; readonly r: number; readonly key: string }>(
-    left: W[],
-    room: number,
-    painted: (w: W) => boolean,
-    give: (w: W) => boolean,
-  ): void {
-    for (let i = left.length - 1; i >= 0 && room > 0; i--) {
-      const w = left[i];
-      if (w === undefined) continue;
-      if (painted(w) || this.has(w.c, w.r, w.key)) left.splice(i, 1);
-      else if (give(w)) {
-        left.splice(i, 1);
-        room--;
-      }
+  ask<W extends Chunk>(left: W[], room: number, painted: (w: W) => boolean, give: (w: W) => boolean): void {
+    for (let w = left.at(-1); w !== undefined && room > 0; w = left.at(-1)) {
+      const done = painted(w) || this.has(w.c, w.r, w.key);
+      if (!done && !give(w)) return;
+      if (!done) room--;
+      left.pop();
     }
   }
 
@@ -425,7 +477,7 @@ export class Errands {
   putUntil(until: number, needed: (c: number, r: number) => boolean, put: (got: Came) => void): void {
     if (!this.due(needed)) return;
     for (let first = true; this.waiting && (first || this.#clock() < until); first = false) {
-      const got = this.next();
+      const got = this.next(needed);
       if (got === undefined) return;
       const t = this.#clock();
       put(got);
@@ -434,8 +486,15 @@ export class Errands {
   }
 
   /** The next chunk that came, first first; none when none waits. */
-  next(): Came | undefined {
-    const got = this.#came.shift();
+  next(needed: (c: number, r: number) => boolean = () => false): Came | undefined {
+    // One the view needs now first, wherever it is in the burst; else first come.
+    const [got] = this.#came.splice(
+      Math.max(
+        0,
+        this.#came.findIndex((x) => needed(x.c, x.r)),
+      ),
+      1,
+    );
     if (got !== undefined && this.#cameAt.get(`${got.c},${got.r}`) === got.key)
       this.#cameAt.delete(`${got.c},${got.r}`);
     if (this.#came.length === 0) this.#burst = false;

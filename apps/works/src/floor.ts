@@ -38,7 +38,7 @@ import type { Painter, Sheet } from "@sequoia-leaf/kit/painter.ts";
 import { clamp, makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./art/belts.ts";
-import { backIn, Errands, FarView, type FloorHelp, floorHelp, type Lacking } from "./floor-help.ts";
+import { AheadList, backIn, Errands, FarView, type FloorHelp, floorHelp, type Lacking } from "./floor-help.ts";
 import { type Box, type Cleared, type GroundSource, paint } from "./ground-source.ts";
 import type { Sign } from "./layout.ts";
 import { onMove } from "./origin.ts";
@@ -217,7 +217,7 @@ export class Floor {
    * What is left to paint ahead, nearest the camera's way last; what for (whose the land is and the
    * window); and the chunks the camera and its aim were in when it was put in order.
    */
-  #todo: { readonly for: string; readonly way: string; readonly left: Wanted[] } | null = null;
+  #todo: { readonly for: string; readonly way: string; readonly left: AheadList<Wanted> } | null = null;
   /** Where the view's middle was at the last frame and when, and how fast it has gone lately, in pixels a millisecond. */
   #was: (Pt & { readonly at: number }) | null = null;
   readonly #speed = { x: 0, y: 0 };
@@ -295,12 +295,12 @@ export class Floor {
     this.#p.drop(this.#sheet);
   }
 
-  /** How many chunks of the window are still to be painted, for a review page waiting for the ground to be whole. */
   /** The window's size in art pixels: what a view may need of it with room to paint ahead (`furthestNear`). */
   get window(): { w: number; h: number } {
     return { w: this.#across * CHUNK.w, h: this.#down * CHUNK.h };
   }
 
+  /** How many chunks of the window are still to be painted, for a review page waiting for the ground to be whole. */
   get waiting(): number {
     const { span, given } = this.#last;
     return span && given ? this.#stale(span, this.#whose(given)).length : this.#key.length;
@@ -623,7 +623,7 @@ export class Floor {
   }
 
   /** Paints ahead on the page's thread, a step at a time until `until` (one step at least where the frame was `late`): what the land's workers do not take (`helped`). */
-  #paintHere(left: Wanted[], hands: Hands, until: number, late: boolean, helped: boolean): void {
+  #paintHere(left: AheadList<Wanted>, hands: Hands, until: number, late: boolean, helped: boolean): void {
     for (let first = late; first || this.#clock() < until; first = false) {
       const b = this.#busy ?? this.#start(left, hands, helped);
       if (!b) return;
@@ -645,9 +645,9 @@ export class Floor {
   }
 
   /** Gives the land's workers what of `left` they may paint (the country's ground alone), nearest the camera's way first, as many as they have room for. */
-  #ask(left: Wanted[], help: FloorHelp, first = false): void {
+  #ask(left: AheadList<Wanted>, help: FloorHelp, first = false): void {
     const room = first ? this.#errands.waitRoom(help) : this.#errands.room(help);
-    this.#errands.ask(left, room, this.#painted, (w) => this.#give(w, help, first, first));
+    this.#errands.ask(left.theirs, room, this.#painted, (w) => this.#give(w, help, first, first));
   }
 
   /** Whether a chunk's place holds it painted for what it must show (`#has`). */
@@ -680,14 +680,26 @@ export class Floor {
    * What is left to paint ahead of the window `todo` names, nearest the camera's way last: put in
    * order again each time the camera, or where it is going, comes into another chunk.
    */
-  #left(todo: string, way: { from: Pt; to: Pt }, span: Span, hands: Hands): Wanted[] {
+  #left(todo: string, way: { from: Pt; to: Pt }, span: Span, hands: Hands): AheadList<Wanted> {
     const along = `${cellOf(way.from)} ${cellOf(way.to)}`;
     const was = this.#todo;
     if (was?.for === todo && was.way === along) return was.left;
-    const left = was?.for === todo ? was.left : this.#stale(span, hands);
-    this.#todo = { for: todo, way: along, left: inOrder(left, way.from, way.to).toReversed() };
+    // Not the chunk being painted ahead on the page: never given to a worker too.
+    const b = this.#busy;
+    const left = (was?.for === todo ? was.left.all() : this.#stale(span, hands)).filter(
+      (w) => !(b?.c === w.c && b.r === w.r),
+    );
+    const ordered = inOrder(left, way.from, way.to).toReversed();
+    this.#todo = {
+      for: todo,
+      way: along,
+      left: new AheadList(ordered, this.#theirs, was?.for === todo ? was.left : null),
+    };
     return this.#todo.left;
   }
+
+  /** Whether a chunk left to paint ahead is the workers': the country's ground alone, and not one they could not paint. */
+  readonly #theirs = (w: Wanted): boolean => this.#plain(w) && this.#errands.theirs(w.c, w.r);
 
   /** Stops painting ahead a chunk the window no longer holds, or one whose key has changed. */
   #letGo(span: Span, hands: Hands): void {
@@ -711,18 +723,9 @@ export class Floor {
    * in the workers' hands are taken off the list; the country's ground alone, while the workers have it
    * (`helped`), is left on it for them; none when nothing is left for the page.
    */
-  #start(left: Wanted[], hands: Hands, helped = false): Busy | null {
-    this.#busy = null;
-    for (let i = left.length - 1; i >= 0; i--) {
-      const w = left[i];
-      if (w === undefined) continue;
-      if (this.#has(w.c, w.r, w.key) || this.#errands.has(w.c, w.r, w.key)) left.splice(i, 1);
-      else if (!helped || !this.#plain(w) || !this.#errands.theirs(w.c, w.r)) {
-        left.splice(i, 1);
-        this.#busy = { ...w, steps: this.#src.painting(this.#ahead.g, this.#boxOf(w.c, w.r), hands.cleared) };
-        break;
-      }
-    }
+  #start(left: AheadList<Wanted>, hands: Hands, helped = false): Busy | null {
+    const w = left.next(helped, (x) => this.#has(x.c, x.r, x.key) || this.#errands.has(x.c, x.r, x.key));
+    this.#busy = w && { ...w, steps: this.#src.painting(this.#ahead.g, this.#boxOf(w.c, w.r), hands.cleared) };
     return this.#busy;
   }
 }
@@ -740,7 +743,10 @@ export function floorFor(src: GroundSource, p: Painter): Floor {
 }
 
 /** Whether the page's floor, painted by `p`, has the larger window: the WebGL painter on a large screen. */
-const largeFor = (p: Pick<Painter, "webgl">): boolean => p.webgl && largeScreen(window.innerWidth);
+// One answer a painter, as the screen was when first asked: the floor made with it and the steps read from it agree.
+const larges = new WeakMap<object, boolean>();
+const largeFor = (p: Pick<Painter, "webgl">): boolean =>
+  larges.get(p) ?? larges.set(p, p.webgl && largeScreen(window.innerWidth)).get(p) === true;
 
 /**
  * The window the page's floor has, painted by `p`, for ground that goes on every way (the country's),
@@ -761,7 +767,8 @@ export const floorLacking = (view: Box): Lacking | null => page.floored?.floor.l
 /** The page's floor's window, in art pixels, once it has one. */
 export const floorWindow = (): { w: number; h: number } | null => page.floored?.floor.window ?? null;
 
-/** How many chunks of the floor's window are still to be painted, for a review page waiting for the ground to be whole. */
 /** Whether the floor's last frame showed the view all painted (`Floor.shown`): false before there is a floor. */
 export const floorShown = (): boolean => page.floored?.floor.shown ?? false;
+
+/** How many chunks of the floor's window are still to be painted, for a review page waiting for the ground to be whole. */
 export const floorWaiting = (): number | null => page.floored?.floor.waiting ?? null;

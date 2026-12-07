@@ -11,9 +11,10 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 
 import { bitsOf, card, frame, laidRight, readCopies, type Watched, watched } from "../test/floor-watch.ts";
-import { backIn, type FloorHelp, floorHelp, LATE_MS, RESTS_MS } from "./floor-help.ts";
-import { CHUNK, type Hands } from "./floor.ts";
+import { backIn, Errands, type FloorHelp, floorHelp, LATE_MS, RESTS_MS } from "./floor-help.ts";
+import { CHUNK, type Hands, openWindow } from "./floor.ts";
 import type { Box, GroundSource } from "./ground-source.ts";
+import { floorRoom, floorWorkerOf } from "./map/pool.ts";
 
 /** What a put costs on the test's clock: making the chunk's pixels a picture the card takes. */
 const PUT_MS = 0.5;
@@ -445,6 +446,160 @@ describe("the floor's country ground painted by the land's workers", () => {
     const last = frame(w, view, STILL);
     expect(last.drawn.some((b) => b.sw === 1 && b.sh === 1)).toBe(false);
   });
+});
+
+/**
+ * `count` stand-in workers as the land's pool keeps them (`floorRoom`, `floorWorkerOf`, its own rules): each
+ * takes a chunk while it has room and answers; one in `silent` takes what it is given and never answers, and
+ * so, once it has answered nothing for a second, is given nothing more. The others answer when the test says.
+ */
+function pool(w: Watched, count: number, silent: ReadonlySet<number>) {
+  const held = Array.from({ length: count }, () => ({
+    failed: false,
+    feet: 0,
+    floors: 0,
+    jobs: new Set<number>(),
+    silentSince: null as number | null,
+  }));
+  const open: { box: Box; by: number; id: number; answer: (px: Uint8ClampedArray<ArrayBuffer> | null) => void }[] = [];
+  let next = 0;
+  const help: FloorHelp = {
+    get room() {
+      return floorRoom(held, false, clock.at);
+    },
+    workers: count,
+    get takes() {
+      return floorWorkerOf(held, undefined, true, false, clock.at) !== undefined;
+    },
+    stands: () => null,
+    ground: (x, y, bw, bh, urgent = false) => {
+      const h = floorWorkerOf(held, held[0], urgent, false, clock.at);
+      if (h === undefined) return Promise.resolve(null);
+      const id = next++;
+      if (h.jobs.size === 0) h.silentSince = clock.at;
+      h.jobs.add(id);
+      h.floors++;
+      return new Promise((answer) => open.push({ box: { x, y, w: bw, h: bh }, by: held.indexOf(h), id, answer }));
+    },
+  };
+  /** The answering workers answer all they hold, painted. */
+  const answer = async (): Promise<void> => {
+    const answered = open.filter((o) => !silent.has(o.by));
+    open.splice(0, open.length, ...open.filter((o) => silent.has(o.by)));
+    for (const a of answered) {
+      const h = held[a.by];
+      if (h === undefined) continue;
+      h.jobs.delete(a.id);
+      h.floors--;
+      h.silentSince = h.jobs.size > 0 ? clock.at : null;
+      const px = new Uint8ClampedArray(a.box.w * a.box.h * 4);
+      w.done.push({
+        box: a.box,
+        bits: bitsOf(STILL.cleared),
+        key: w.src.key(a.box, STILL.cleared),
+        on: px,
+        copies: card.copied.length,
+        clears: 0,
+      });
+      a.answer(px);
+    }
+    await Promise.resolve();
+    await Promise.resolve();
+  };
+  floorHelp.now = () => help;
+  return { answer };
+}
+
+describe("what is left to paint ahead", () => {
+  test("is cut into the workers' and the page's once, as its list is made: frames after ask of a chunk out of view only as the page paints it", () => {
+    const base = country(1000);
+    const asked: Box[] = [];
+    clock.at = 0;
+    const w = watched({ ...base, plain: (b) => (asked.push(b), base.plain?.(b) ?? null) }, 0, clock);
+    const view = viewAt(0, 0);
+    // The view painted (by the page, no workers yet), so the workers never fall behind it.
+    floorHelp.now = () => null;
+    for (let k = 0; k < 30; k++) frame(w, view, STILL);
+    // Workers that take four and answer none: the rest of the window stays theirs while those are in hand.
+    workers(w, 4);
+    tick(w, view, 60);
+    tick(w, view, 60);
+    asked.length = 0;
+    w.painted.length = 0;
+    const outOf = (b: Box): boolean =>
+      b.x + b.w <= view.x || b.x >= view.x + view.w || b.y + b.h <= view.y || b.y >= view.y + view.h;
+    let painted = 0;
+    for (let k = 0; k < 30; k++) {
+      tick(w, view, 60);
+      painted += w.painted.filter(outOf).length;
+    }
+    // Once for each chunk the page painted ahead (whose it was, counted), never the whole list again each frame.
+    expect(asked.filter(outOf).length).toBeLessThanOrEqual(painted);
+  });
+
+  test("what came is put with a chunk the view needs first, wherever it is in the burst: the frame's share spent, it is the one put", async () => {
+    const answers: ((px: Uint8ClampedArray<ArrayBuffer> | null) => void)[] = [];
+    const help: FloorHelp = {
+      room: 64,
+      workers: 8,
+      takes: true,
+      stands: () => null,
+      ground: () => new Promise((answer) => answers.push(answer)),
+    };
+    const errands = new Errands(
+      () => undefined,
+      () => clock.at,
+    );
+    for (let c = 0; c < 20; c++) errands.give(c, 0, `${c}`, { x: c * CHUNK.w, y: 0, ...CHUNK }, help, false);
+    for (const answer of answers) answer(new Uint8ClampedArray(CHUNK.w * CHUNK.h * 4));
+    await Promise.resolve();
+    const put: number[] = [];
+    errands.putUntil(
+      clock.at - 1,
+      (c) => c === 19,
+      (got) => put.push(got.c),
+    );
+    expect(put).toEqual([19]);
+  });
+});
+
+describe("the floor's window", () => {
+  test("is one answer for a painter: the window the steps read stays the floor's when the screen grows past the line", () => {
+    const p = { webgl: true, most: 8192 };
+    Object.defineProperty(globalThis, "window", { value: { innerWidth: 1700 }, configurable: true });
+    const was = openWindow(p);
+    Object.defineProperty(globalThis, "window", { value: { innerWidth: 2560 }, configurable: true });
+    expect(openWindow(p)).toEqual(was);
+    // Another painter (a page opened on the larger screen) has the larger window.
+    expect(openWindow({ webgl: true, most: 8192 })).not.toEqual(was);
+    Reflect.deleteProperty(globalThis, "window");
+  });
+});
+
+describe("workers that go silent", () => {
+  for (const [count, silent] of [
+    [1, [0]],
+    [4, [0, 1, 2, 3]],
+    [4, [0]],
+  ] as const)
+    test(`${count} worker${count > 1 ? "s" : ""}, ${silent.length} silent: the window round the view is painted all the same, by the others or the page, after the rest as before it`, async () => {
+      const w = onCountry();
+      const them = pool(w, count, new Set(silent));
+      const view = viewAt(0, 0);
+      /** Up to `n` frames, each with what the answering workers hold answered, until `done`. */
+      const frames = async (n: number, done: () => boolean = () => false): Promise<void> => {
+        if (n === 0 || done()) return;
+        tick(w, view, 60);
+        await them.answer();
+        return frames(n - 1, done);
+      };
+      // Standing still: the silent ones take chunks and never answer; a second on they are late, and the workers rest five.
+      await frames(90);
+      clock.at += LATE_MS + RESTS_MS;
+      // After the rest: the window round the view fills, whoever paints it.
+      await frames(600, () => w.floor.waiting === 0);
+      expect(w.floor.waiting).toBe(0);
+    });
 });
 
 /** Country ground whose land changes as parts come (`revision`): each chunk shows another land at each revision. */
