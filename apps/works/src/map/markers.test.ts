@@ -12,7 +12,7 @@ import { GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 
 import { Crowd } from "../figure/crowd.ts";
-import { cartGroups, markCrowd } from "./markers.ts";
+import { cartGroups, goodsCart, markCrowd } from "./markers.ts";
 
 /** A cart's marker and a person's, in screen pixels (2 of a marker's pixels each, 3 screen pixels a word pixel). */
 const CART = { w: 7 * 6, h: 6 * 6 };
@@ -103,5 +103,26 @@ describe("people at the far rungs", () => {
     // Each nose is a square of ink (two marker pixels, 4 screen pixels) just past the figure (7 by 9 marker pixels), the way they face: right of the first, above the second.
     const nose = (x: number, y: number) => rects.some((r) => r.colour === INK && r.w === 4 && r.x === x && r.y === y);
     expect([nose(108, 198), nose(398, 286)]).toEqual([true, true]);
+  });
+});
+
+/** Where the pony stands in a cart's picture: the middle of its letters across, from the picture's middle. */
+const ponyAt = (rows: readonly string[]): number => {
+  const across = rows.flatMap((r) => r.split("").flatMap((l, i) => (l === "h" ? [i] : [])));
+  return across.reduce((a, b) => a + b, 0) / across.length - ((rows[0]?.length ?? 0) - 1) / 2;
+};
+
+describe("a goods cart far out", () => {
+  test("is a pony ahead of a cart on its wheel, facing the way it goes, a crate on it going out and none coming back", () => {
+    const [east, west] = [goodsCart(true, 0), goodsCart(true, Math.PI)];
+    // The pony ahead: east of the middle going east, west of it going west; the wheel (`B`) under the bed behind.
+    expect(ponyAt(east)).toBeGreaterThan(2);
+    expect(ponyAt(west)).toBeLessThan(-2);
+    expect(west).toEqual(east.map((r) => r.split("").toReversed().join("")));
+    // Loaded, a crate (`c`) on the bed; empty, none.
+    expect(east.join("").includes("c")).toBe(true);
+    expect(goodsCart(false, 0).join("").includes("c")).toBe(false);
+    // North and south a cart shows a side as near: east, unless it leans west.
+    expect([goodsCart(true, -Math.PI / 2), goodsCart(true, (3 * Math.PI) / 4)]).toEqual([east, west]);
   });
 });

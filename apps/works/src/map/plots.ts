@@ -1,7 +1,8 @@
 /**
- * A yard's plots far out (`docs/COUNTRY.md` 11): which tiles of its land it owns (`plotMask`), the box
- * round them (`ownedBox`), and its plan's picture cut to them under the yard's dusk (`cutPlan`), for
- * your own yard (`map/country.ts`) and the neighbours' (`map/yards.ts`) alike.
+ * A yard's plots far out (`docs/COUNTRY.md` 11): which tiles of its owned plots have something built on
+ * them (`plotMask`), the box round its owned plots (`ownedBox`), and its plan's picture cut to them
+ * under the yard's dusk (`cutPlan`), for your own yard (`map/country.ts`) and the neighbours'
+ * (`map/yards.ts`) alike.
  */
 import { type Land, NONE } from "@sequoia-leaf/factory";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
@@ -19,14 +20,26 @@ export interface Window {
 /** The yard's dusk (`lamplight.ts`, `DUSK`) as a canvas fills with it. */
 const DUSK_CSS = `rgba(${Math.round(((DUSK[0] ?? 0) * 255) / (DUSK[3] ?? 1))}, ${Math.round(((DUSK[1] ?? 0) * 255) / (DUSK[3] ?? 1))}, ${Math.round(((DUSK[2] ?? 0) * 255) / (DUSK[3] ?? 1))}, ${DUSK[3] ?? 0})`;
 
-/** A tile a pixel over a window of a land, opaque where the tile is on one of the plots the yard owns: the rest is drawn from its land as every site's (`sites.ts`). */
-export function plotMask(land: Land, owned: readonly boolean[], win?: Window): HTMLCanvasElement {
+/**
+ * A tile a pixel over a window of a yard's land, opaque where something of the yard stands (a piece, a
+ * line, the depot) on a plot it owns. The rest, its bare ground and the plots it does not own, is drawn
+ * from its site's land as every site's is (`sites.ts`): far out a yard is what it has built over its
+ * clearing, never a box of the plan's ground round whoever stands in it.
+ */
+export function plotMask(
+  y: { readonly land: Land; readonly kind: ArrayLike<number> },
+  owned: readonly boolean[],
+  win?: Window,
+): HTMLCanvasElement {
+  const { land } = y;
   const w = win ?? { x0: 0, y0: 0, w: land.w, h: land.h };
   const { c, g } = makeCanvas(w.w, w.h);
   const img = g.createImageData(w.w, w.h);
   for (let j = 0; j < w.h; j++)
-    for (let i = 0; i < w.w; i++)
-      if (owned[land.plot[(w.y0 + j) * land.w + w.x0 + i] ?? NONE] === true) img.data[(j * w.w + i) * 4 + 3] = 255;
+    for (let i = 0; i < w.w; i++) {
+      const at = (w.y0 + j) * land.w + w.x0 + i;
+      if (owned[land.plot[at] ?? NONE] === true && (y.kind[at] ?? NONE) !== NONE) img.data[(j * w.w + i) * 4 + 3] = 255;
+    }
   g.putImageData(img, 0, 0);
   return c;
 }

@@ -1,11 +1,13 @@
-import { hashU } from "@sequoia-leaf/core/plane.ts";
+import { hash, vnoise } from "@sequoia-leaf/core/plane.ts";
 import { readTownSiteMap, SITE, type SiteCodes, siteCodes, townSiteMap } from "@sequoia-leaf/country";
 /**
  * Sites far out, each from its own land (`docs/COUNTRY.md` 11): Leaf's map of each town's sites
  * (`GET /v1/game/country/towns/<town>/sitemap`, `packages/country` `sitemap.ts`) and your own site
  * from your running yard's land, its owned plots cleared; read a tile at a time by the far rungs' land
  * (`SitedLand`) and what stands (`sitedStands`), so a site's plots, redwoods and stream are drawn as its
- * land has them, never the country's under it. Your own comes first, then the towns', each as it came.
+ * land has them, never the country's under it: its wild plots as thick with undergrowth as the near view
+ * lays them, so a site reads as its land does near in, not as a slab. Your own comes first, then the
+ * towns', each as it came.
  */
 import { SEED } from "@sequoia-leaf/country/ground";
 import type { Land } from "@sequoia-leaf/factory";
@@ -36,8 +38,17 @@ const GROUND: readonly number[] = [-1, SEED.grass, SEED.trees, SEED.trees, SEED.
 /** A site code's ground far out; -1 for the country's. */
 export const siteGround = (code: number): number => GROUND[code] ?? -1;
 
-/** What stands on a tile of a wild plot: undergrowth on one tile in three, as the near view scatters it. */
-const wildStand = (x: number, y: number): number => (hashU(x, y, 131) % 3 === 0 ? STAND.under : STAND.none);
+/**
+ * What stands on a tile of a wild plot, as the near view lays it over the plots a yard does not own
+ * (`art/index.ts`, `undergrowth`): a bush a tile across on most tiles, thicker and thinner in patches a
+ * few tiles across, the wood's floor between. Near, a bush is wider than its tile and overlaps the next
+ * (six in ten tiles have one, and the floor shows on about a third); far, a bush is its tile, so seven
+ * in ten have one.
+ */
+function wildStand(x: number, y: number): number {
+  const thick = vnoise(x / 2.6, y / 2.6, 130);
+  return hash(x, y, 120) > 0.72 + (thick - 0.5) * 0.7 ? STAND.none : STAND.growth;
+}
 
 /** What a tile of a site is far out (`SITE`), and whether any site lies in a box: the towns' maps on the page (`FarSites`), or one block's codes in a land worker (`BoxSites`). */
 export interface SiteCodesAt {

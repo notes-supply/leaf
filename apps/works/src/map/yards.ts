@@ -104,9 +104,9 @@ export class FarYards {
   /** A yard's plan over the box of its owned plots, cut to them: made again only when it was painted again or its plots changed. */
   #cutOf(hand: InHand, y: FarYard, win: Window): HTMLCanvasElement {
     const plan = paintPlan(hand.plan, y.yard, y.layout, win);
-    const key = `${win.x0},${win.y0},${win.w},${win.h}|${y.layout.owned.map((o) => (o ? 1 : 0)).join("")}`;
+    const key = `${win.x0},${win.y0},${win.w},${win.h}|${y.layout.owned.map((o) => (o ? 1 : 0)).join("")}|${y.yard.rev}`;
     if (hand.cut?.painted === hand.plan.painted && hand.cut.key === key) return hand.cut.c;
-    const made = cutPlan(plan, plotMask(y.yard.land, y.layout.owned, win), hand.cut);
+    const made = cutPlan(plan, plotMask(y.yard, y.layout.owned, win), hand.cut);
     hand.cut = { ...made, painted: hand.plan.painted, key };
     hand.made++;
     return made.c;

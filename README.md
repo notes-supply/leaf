@@ -1674,6 +1674,17 @@ switch is turned, not by the players' first start:
    another build; a warning that the plans kept are for another build means
    the folder did not match, and the players' first starts wait while the
    plan is made.
+5. Make the capital's 425 natural lands (every free home site's land) before
+   anybody looks at a free site: ask the capital's map of its sites once and
+   again until it answers `200` (`202` meanwhile), e.g.
+   `until [ "$(curl -s -o /dev/null -w '%{http_code}' https://<leaf>/v1/game/country/towns/0/sitemap)" = 200 ]; do sleep 5; done`.
+   It takes about 50 s (49 s on a desktop with the plan baked, 56 s
+   measured on the sites' thread), and the log says it is done:
+   `country_natural_lands` with `town: 0`, `made: 425`, `kept: 0` and the
+   milliseconds it took. The lands are kept in the database
+   (`country_natural_lands`), so a later start makes none again (`made: 0`)
+   until a release changes the land's code or the home rule, when this step
+   is done again. Another town's are made the same way on its own first asking.
 
 `GET /plan/<mark>/<seed>/<part>` (no sign-in) answers a kept part's bytes,
 `application/octet-stream`, `Cache-Control: public, max-age=31536000,

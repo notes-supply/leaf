@@ -9,7 +9,8 @@
  * of with the country open, a town at a time as it is first asked of: its sites asked of the sites'
  * thread, each site's land made there (about 0.13 s; 56 s for the capital's 425) and kept, and which
  * record is whose kept in `country_natural_lands`, so a start of Leaf makes only what it has not made.
- * Nothing is made while the country is shut.
+ * When a town's are all made, the log says so (`country_natural_lands`: the town, how many were made,
+ * how many were kept already, and how long it took). Nothing is made while the country is shut.
  */
 import { COUNTRY_SEED, HOME_VERSION, OPEN_TOWNS, OUTPOST_VERSION, outpostTown, STARTER } from "@sequoia-leaf/country";
 import { LAND_VERSION, LAYOUT_VERSION } from "@sequoia-leaf/land";
@@ -122,10 +123,16 @@ function makeTown(
 ) {
   return Effect.gen(function* () {
     const home = OPEN_TOWNS.includes(town);
-    for (const box of yield* whenKept(townSites(sites, town))) {
-      if (made?.has(box.site) === true) continue;
+    const began = yield* Clock.currentTimeMillis;
+    const boxes = yield* whenKept(townSites(sites, town));
+    const making = boxes.filter((box) => made?.has(box.site) !== true);
+    for (const box of making) {
       const land = yield* whenMade(home ? sites.land(box.site, []) : sites.outpostLand(box.site));
       if ("text" in land) yield* keep(town, box.site, land.text);
     }
+    const ms = (yield* Clock.currentTimeMillis) - began;
+    yield* Effect.logInfo("country_natural_lands").pipe(
+      Effect.annotateLogs({ town, made: making.length, kept: boxes.length - making.length, ms }),
+    );
   });
 }

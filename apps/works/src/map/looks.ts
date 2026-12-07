@@ -235,7 +235,7 @@ function woods(t: TileAt, tx: number, ty: number, u: number, v: number, k: numbe
   const at = crownsOf(t, tx, ty, k);
   for (let n = 0; n < 5; n++) if ((t.trunks & (1 << n)) !== 0) weigh(at[n * 2] ?? 0, at[n * 2 + 1] ?? 0, px, py);
   const r = k * 0.95;
-  if (nearest.d > r) return C.under;
+  if (nearest.d > r) return t.stand === STAND.growth ? growth(tx, ty, u, v, k) : C.under;
   // Below 4 pixels a tile a crown's lit side and its shade have fewer than two pixels each: the crowns lighter and darker in patches.
   if (k < 4) return vnoise(tx / 5, ty / 5, 79) > 0.5 ? C.crown : C.canopy;
   const lean = (px - nearest.x + (py - nearest.y)) / r;
@@ -243,6 +243,19 @@ function woods(t: TileAt, tx: number, ty: number, u: number, v: number, k: numbe
   if (lean < -0.2) return C.crownLit;
   if (lean > 0.55 || nearest.d > r * 0.85) return C.canopy;
   return C.crown;
+}
+
+/**
+ * A site's wild plot's undergrowth, a bush a tile across as the near view lays it (`STAND.growth`):
+ * the whole tile, its top lit toward the north-west and in shade below, its corners cut where a tile has room
+ * (from 5 pixels); below 4 pixels, lighter and darker in patches a few tiles across.
+ */
+function growth(tx: number, ty: number, u: number, v: number, k: number): number {
+  if (k < 4) return vnoise(tx / 3, ty / 3, 83) > 0.5 ? C.crown : C.canopy;
+  const last = k - 1;
+  if (k >= 5 && (u === 0 || u === last) && (v === 0 || v === last)) return C.under;
+  if (u + v <= 1) return C.crownLit;
+  return u + v < k >> 1 ? C.crown : C.canopy;
 }
 
 /** A wood's crowns at a pixel a tile, where neither their lit sides and shade nor the floor between them can be drawn: lighter and darker in patches a few tiles across, the floor in the darkest, so a wood stays darker than the grass. */
