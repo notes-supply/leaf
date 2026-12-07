@@ -502,9 +502,9 @@ async function clips(frames: number): Promise<void> {
  */
 const HOME = `window.worksOut.call();
     const home = () => [...document.querySelectorAll("#abroad button")].find((b) => /Home|Guild Town/.test(b.textContent ?? ""));
-    const setOff = (window.setOff = { pressed: 0, moving: 0 });
+    const setOff = (window.setOff = { pressed: 0, clicked: 0, moving: 0 });
     const moving = () => ((window.worksOut.where().trap?.speed ?? 0) > 0 ? (setOff.moving = performance.now()) : requestAnimationFrame(moving));
-    const press = () => (window.worksOut.where().phase === "riding" ? (home()?.click(), (setOff.pressed = performance.now()), requestAnimationFrame(moving)) : requestAnimationFrame(press));
+    const press = () => (window.worksOut.where().phase === "riding" ? ((setOff.pressed = performance.now()), home()?.click(), (setOff.clicked = performance.now()), requestAnimationFrame(moving)) : requestAnimationFrame(press));
     requestAnimationFrame(press);`;
 const ACT: Readonly<Record<Scene, string>> = {
   stand: "",
@@ -569,11 +569,12 @@ try {
       const read = await ev<unknown>(process.env.AFTER).catch((e: unknown) => `not read (${String(e).slice(0, 80)})`);
       console.log(`after: ${JSON.stringify(read)}`);
     }
-    // Setting off: from Home's press to the trap moving (its way found over the walking solid's land).
+    // Setting off: from Home's press, before its click's handler runs, to the trap moving (its way found over the walking solid's land); and the handler's own time.
     if (scene === "drive-home" || scene === "drive-far") {
-      const off = await ev<{ pressed: number; moving: number }>("window.setOff");
+      const off = await ev<{ pressed: number; clicked: number; moving: number }>("window.setOff");
+      const click = `the click itself ${(off.clicked - off.pressed).toFixed(1)} ms`;
       console.log(
-        `Set off ${off.moving > 0 ? `${(off.moving - off.pressed).toFixed(0)} ms after Home's press` : "not yet when the recording ended"}.`,
+        `Set off ${off.moving > 0 ? `${(off.moving - off.pressed).toFixed(0)} ms after Home's press (${click})` : `not yet when the recording ended (${click})`}.`,
       );
     }
     const late = framesNotAsPlayers(rows, asked);
