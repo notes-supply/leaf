@@ -5,11 +5,10 @@
 import { toward } from "../land.ts";
 import { ACROSS, CARRY, NONE } from "../tables.ts";
 import type { TileList, Wire, Yard } from "../yard.ts";
-import { comeFirst, takeReady } from "./arrival.ts";
-import { joins } from "./pull.ts";
+import { comeFirst, intoMerging, takeReady } from "./arrival.ts";
+import { packsIn } from "./pull.ts";
 import {
   arrivalPos,
-  arrivesAt,
   capHeadroom,
   type Delivery,
   LEN_MASK,
@@ -186,9 +185,13 @@ function tryExitSeg(
   wire: Wire,
   del: Delivery,
 ): number {
-  if (wire.waysIn.length !== 0) comeFirst(y, out, side, over, v, p === ACROSS, wire, del, 0);
-  if (!del.accepts(y, out, n, side, wire)) return -1;
-  const at = arrivesAt(y, out, over, v, p === ACROSS || merges(wire, wire.nodeOf[out] ?? -1), wire);
+  const at =
+    wire.waysIn.length === 0
+      ? del.accepts(y, out, n, side, wire)
+        ? over
+        : -1
+      : intoMerging(y, out, n, side, over, v, p === ACROSS, wire, del, 0);
+  if (at < 0) return -1;
   y.item[t] = NONE;
   y.prog[t] = 0;
   y.via[t] = 0;
@@ -368,7 +371,7 @@ export function handIntoSegment(
   const v = uAt(CARRY, uAt(y.grade, head));
   const end = len * ACROSS;
   const pull = uAt(wire.nodePull, s);
-  const packs = fromWait || joins(y, t0, s, side, wire, del);
+  const packs = wire.waysIn.length === 0 ? fromWait : packsIn(y, t0, s, side, fromWait, wire, del);
   const rawPos = arrivalPos(over, vFrom, v, packs, pull, uAt(wire.nodeHeadroom, s));
   if (
     targetAt(wire.segOut, s, y.kind.length) !== t0 &&

@@ -102,10 +102,12 @@ import {
   type Delivery,
   farOnTurn,
   handIntoCarrier,
+  owes,
   readyCarrier,
   stepJunction,
   stepTunnel,
   tileList,
+  turnAfter,
 } from "./transport.ts";
 import {
   changed,
@@ -236,6 +238,7 @@ export function onTurn(
   from: (k: Kit, y: Yard, to: number, s: number) => number,
 ): boolean {
   if (slot < 0) return false;
+  if (owes(y, to, slot)) return true;
   for (let s = turn % ways; s !== slot; s = (s + 1) % ways) if (ready(y, from(k, y, to, s), to)) return false;
   return true;
 }
@@ -262,13 +265,6 @@ export function accepts(y: Yard, to: number, n: number, side: number, wire: Wire
   );
 }
 
-/** Input slot for a joiner (`0` behind, `1` left, `2` right) or splitter with ways in (`SLOT_ON`). */
-const SPLITTER_SLOT = [1, 3, 0, 2] as const;
-const joinerSlot = (y: Yard, i: number, side: number): number => {
-  const d = y.dir[i] ?? 0;
-  return side === ((d + 2) & 3) ? 0 : side === ((d + 3) & 3) ? 1 : side === ((d + 1) & 3) ? 2 : 0;
-};
-
 /** Hands the thing `n` to the tile at `to` from its side `side`, `over` twenty-fourths past the edge at speed `vFrom`. */
 function handTo(
   y: Yard,
@@ -283,9 +279,8 @@ function handTo(
 ): void {
   const k = y.kind[to] ?? NONE;
   if (CARRIES[k] === 1) {
-    if (k === JOINER) y.turn[to] = (joinerSlot(y, to, side) + 1) % 3;
-    else if (k === SPLITTER && (y.ins[to] ?? 0) !== 0)
-      y.turn[to] = ((((SPLITTER_SLOT[(side - (y.dir[to] ?? 0)) & 3] ?? 0) + 1) % 4) << 2) | ((y.turn[to] ?? 0) & 3);
+    // A joiner's, or a splitter's with ways in, next way in (`turnAfter`).
+    if (k === JOINER || (k === SPLITTER && (y.ins[to] ?? 0) !== 0)) y.turn[to] = turnAfter(y, to, side, wire, DELIVERY);
     handIntoCarrier(y, to, n, side, over, vFrom, fromWait, wire, DELIVERY, depth);
     return;
   }

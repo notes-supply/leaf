@@ -10,14 +10,17 @@
 import { ACROSS, CARRIES, CARRY, HOLDS, NONE, SPAN_MOST, SPANS, SPLITTER } from "../tables.ts";
 import { ahead, farOut, otherMouth } from "../tiles.ts";
 import { tunnelOf, type Wire, type Yard } from "../yard.ts";
-import { feedsTarget, firstWay, isSingle, mergeSide, mergeSource, pullFromFeeder, wayRanked } from "./pull.ts";
+import { feedsTarget, firstWay, isSingle, joins, mergeSide, mergeSource, pullFromFeeder, wayRanked } from "./pull.ts";
 import {
+  arrivesAt,
   clearTunnelSlot,
   type Delivery,
   FEEDS,
   LEN_MASK,
+  merges,
   MERGING,
   scaleOver,
+  TOOK_IN,
   TOOK_TAIL,
   tunnelItem,
   tunnelProg,
@@ -98,18 +101,18 @@ function lineThing(y: Yard, src: number, node: number, d: number, wire: Wire, pr
   return prog ? tunnelProg(y, wayIn, src, at, span, span + 1 - d) : tunnelItem(y, wayIn, src, at, span, span + 1 - d);
 }
 
-/** How many places back from its end a thing may be taken from a belt (all its tiles) or a tunnel playing as one line (but its way-in mouth): 0 for neither. */
+/** How many places back from its end a thing may be taken from a belt or a tunnel playing as one line (all its tiles, both mouths and between): 0 for neither. */
 function placesOf(y: Yard, src: number, node: number, wire: Wire): number {
   if (node < wire.segCount) return (wire.segLen[node] ?? 0) & LEN_MASK;
   const wayIn = lineOf(y, src, wire);
-  return wayIn < 0 ? 0 : (y.span[wayIn] ?? 0) + 1;
+  return wayIn < 0 ? 0 : (y.span[wayIn] ?? 0) + 2;
 }
 
 /**
  * How many places back from its end the first thing on the belt or tunnel playing as one line that
  * ends at `src` is, if it crosses that end this tick and the line has not stepped: -1 for none. It looks
- * as many places back as a thing goes in a tick: on a belt as far as its first tile (taken from there,
- * the belt steps as if it had gone on then: `TOOK_TAIL`), in a tunnel never its way-in mouth.
+ * as many places back as a thing goes in a tick, as far as the line's first tile; taken from there, the
+ * line steps as if it had gone on then (a belt's `TOOK_TAIL`, a tunnel's `TOOK_IN`).
  */
 function crossingBack(y: Yard, src: number, wire: Wire): number {
   const node = wire.nodeOf[src] ?? -1;
@@ -160,7 +163,10 @@ function takeCrossing(
   } else {
     const wayIn = lineOf(y, src, wire);
     const span = wayIn >= 0 ? (y.span[wayIn] ?? 0) : 0;
-    if (wayIn >= 0) clearTunnelSlot(y, wayIn, src, tunnelOf(y, wayIn) * SPAN_MOST, span, span + 1 - d);
+    const row = wayIn >= 0 ? tunnelOf(y, wayIn) : -1;
+    if (row >= 0) clearTunnelSlot(y, wayIn, src, row * SPAN_MOST, span, span + 1 - d);
+    // Its way-in mouth: the tunnel steps as if this had gone on as it stepped.
+    if (row >= 0 && d === span + 1) wire.tunnelBlocked[row] = TOOK_IN | over;
   }
   wire.waiting[src] = 0;
   del.hand(y, to, n, side, over, CARRY[y.grade[src] ?? 0] ?? 0, waited, wire, depth);
@@ -249,23 +255,44 @@ function takesNow(y: Yard, j: number, s: number, wire: Wire): boolean {
   return d >= 0 && lineThing(y, src, wire.nodeOf[src] ?? -1, d, wire, true) >= ACROSS;
 }
 
+/** The ways in of a fast merging node (its node) owed a place this tick, a bit each (`Wire.nodeOwed`). */
+const owedOf = (wire: Wire, node: number): number => {
+  const v = wire.nodeOwed[node] ?? 0;
+  return v >> 4 === wire.phase ? v & 15 : 0;
+};
+
 /**
- * The way in `j` takes from next as it steps, or -1: the first, in its order, with something this tick,
- * if it can take that now; else one later in the order that can, a tile or more ahead of that first.
+ * For the way in `s` of `j`, after ways whose first thing this tick comes to `held` (-1 for none):
+ * -2 where `j` takes from it now, else where the first thing so far comes to.
+ */
+function considered(y: Yard, j: number, node: number, s: number, held: number, wire: Wire, del: Delivery): number {
+  const reached = s < 0 ? -1 : nextReach(y, j, node, s, wire, del);
+  const a = reached < 0 ? -1 : placed(wire, node, reached);
+  if (a < 0 || (held >= 0 && (a < held + ACROSS || !goesOn(y, j, node, wire, del)))) return held;
+  if (takesNow(y, j, s, wire)) return -2;
+  return held < 0 ? a : held;
+}
+
+/**
+ * The way in `j` takes from next as it steps, or -1: the first, in its order (ways owed a place this
+ * tick before the rest: `turnAfter`), with something this tick, if it can take that now; else one later
+ * in the order that can, a tile or more ahead of that first.
  */
 function nextToTake(y: Yard, j: number, node: number, turns: boolean, wire: Wire, del: Delivery): number {
   const isSplitter = y.kind[j] === SPLITTER;
   const ways = isSplitter ? 4 : 3;
   const turn = firstWay(y, j, isSplitter, del);
+  const owed = turns ? owedOf(wire, node) : 0;
   let held = -1;
-  for (let r = 0; r < ways; r++) {
-    const s = wayRanked(wire, node, r, turns, turn, ways);
-    const reached = s < 0 ? -1 : nextReach(y, j, node, s, wire, del);
-    const a = reached < 0 ? -1 : placed(wire, node, reached);
-    if (a < 0 || (held >= 0 && (a < held + ACROSS || !goesOn(y, j, node, wire, del)))) continue;
-    if (takesNow(y, j, s, wire)) return s;
-    if (held < 0) held = a;
-  }
+  for (let pass = owed === 0 ? 1 : 0; pass < 2; pass++)
+    for (let r = 0; r < ways; r++) {
+      const s = wayRanked(wire, node, r, turns, turn, ways);
+      // The first pass the ways owed a place, the second the rest.
+      if (s >= 0 && ((owed >> s) & 1) === pass) continue;
+      const h = considered(y, j, node, s, held, wire, del);
+      if (h === -2) return s;
+      held = h;
+    }
   return -1;
 }
 
@@ -283,6 +310,54 @@ export function takeReady(y: Yard, j: number, node: number, wire: Wire, del: Del
   }
 }
 
+/** A splitter's way in (`0` behind, `1` to `3` its ways turned in) by the side a thing comes in by, turned to its own. */
+const SPLITTER_SLOT = [1, 3, 0, 2] as const;
+/** A joiner's (`0` behind, `1` left, `2` right). */
+const JOINER_SLOT = [0, 2, 0, 1] as const;
+
+/** Whether the way in `slot` of the joiner or splitter `to` is owed a place this tick (`turnAfter`): it takes it, whoever's turn it is. */
+export function owes(y: Yard, to: number, slot: number): boolean {
+  const wire = y.wire;
+  if (!wire || wire.waysIn.length === 0) return false;
+  const node = wire.nodeOf[to] ?? -1;
+  return node >= 0 && ((owedOf(wire, node) >> slot) & 1) === 1;
+}
+
+/**
+ * The turn of a joiner, or a splitter with ways turned in, `to`, once a thing came in by its side
+ * `side`: the way after that one. At a fast one more than one thing hands into, a thing may come in
+ * ahead of the way whose turn it is, where that way's thing comes later this tick (`goesFirst`): that
+ * way is then owed a place this tick, and takes it when its thing comes, the turn staying where it is.
+ */
+export function turnAfter(y: Yard, to: number, side: number, wire: Wire, del: Delivery): number {
+  const isSplitter = y.kind[to] === SPLITTER;
+  const rel = (side - (y.dir[to] ?? 0)) & 3;
+  const slot = (isSplitter ? SPLITTER_SLOT[rel] : JOINER_SLOT[rel]) ?? 0;
+  const node = wire.nodeOf[to] ?? -1;
+  const next =
+    merges(wire, node) && wire.nodeStepped[node] === wire.phase ? owedTurn(y, to, node, slot, wire, del) : -1;
+  const after = next >= 0 ? next : (slot + 1) % (isSplitter ? 4 : 3);
+  return isSplitter ? (after << 2) | ((y.turn[to] ?? 0) & 3) : after;
+}
+
+/**
+ * `turnAfter` at a fast merging node (`node`) that took a thing in by its way `slot`: the ways whose
+ * turn came before and whose thing still comes this tick are owed a place; one that was owed takes its
+ * place leaving the turn where it is. The turn after.
+ */
+function owedTurn(y: Yard, to: number, node: number, slot: number, wire: Wire, del: Delivery): number {
+  const isSplitter = y.kind[to] === SPLITTER;
+  const ways = isSplitter ? 4 : 3;
+  const turn = firstWay(y, to, isSplitter, del) % ways;
+  const owed = owedOf(wire, node);
+  const next = (slot + 1) % ways;
+  let add = 0;
+  if (((owed >> slot) & 1) === 0)
+    for (let s = turn; s !== slot; s = (s + 1) % ways) if (nextReach(y, to, node, s, wire, del) >= 0) add |= 1 << s;
+  wire.nodeOwed[node] = (wire.phase << 4) | ((owed | add) & ~(1 << slot));
+  return ((owed >> slot) & 1) === 0 || turn === slot ? next : turn;
+}
+
 /** The way in of `to` (a splitter or not) that comes in by its side `side`: -1 for none. */
 function wayBy(y: Yard, to: number, side: number, isSplitter: boolean): number {
   const ways = isSplitter ? 4 : 3;
@@ -294,6 +369,29 @@ function wayBy(y: Yard, to: number, side: number, isSplitter: boolean): number {
 function takesFeeds(wire: Wire, node: number): number {
   const ways = node < 0 ? 0 : (wire.waysIn[node] ?? 0);
   return (ways & MERGING) === 0 || (ways & FEEDS) === 0 || wire.nodeStepped[node] !== wire.phase ? 0 : ways;
+}
+
+/**
+ * Whether `to` takes the thing `n` by its side `side` (`over` past its edge at `vFrom`, having waited
+ * or not), in a yard where something merges fast: first, what comes before it comes in (`comeFirst`).
+ * How far past its edge it goes (`arrivesAt`), or -1 where it is refused.
+ */
+export function intoMerging(
+  y: Yard,
+  to: number,
+  n: number,
+  side: number,
+  over: number,
+  vFrom: number,
+  fromWait: boolean,
+  wire: Wire,
+  del: Delivery,
+  depth: number,
+): number {
+  comeFirst(y, to, side, over, vFrom, fromWait, wire, del, depth);
+  if (!del.accepts(y, to, n, side, wire)) return -1;
+  if (vFrom <= ACROSS) return over;
+  return arrivesAt(y, to, over, vFrom, fromWait || joins(y, to, wire.nodeOf[to] ?? -1, side, wire, del), wire);
 }
 
 /**
@@ -327,7 +425,10 @@ export function comeFirst(
   }
 }
 
-/** The way in of `to` whose thing this tick comes before one coming in by its way `inWay` reaching `p`: -1 for none. */
+/**
+ * The way in of `to` whose thing this tick comes before one coming in by its way `inWay` reaching `p`:
+ * -1 for none. Ways owed a place this tick come first (`turnAfter`), then the rest in their order.
+ */
 function firstBefore(
   y: Yard,
   to: number,
@@ -338,14 +439,36 @@ function firstBefore(
   wire: Wire,
   del: Delivery,
 ): number {
+  const all = del.takesTurns(y, to) ? owedOf(wire, node) : 0;
+  const owed = all & ~(1 << inWay);
+  const s = owed === 0 ? -1 : firstAmong(y, to, node, inWay, feeds & owed, p, 0, wire, del);
+  return s >= 0 ? s : firstAmong(y, to, node, inWay, feeds & ~owed, p, ((all >> inWay) & 1) === 1 ? 2 : 1, wire, del);
+}
+
+/**
+ * Among the ways in `feeds` of `to`, the first whose thing this tick comes before one coming in by its
+ * way `inWay` reaching `p` (`goesFirst`), or -1: as ways that come before it (`mode` 0), as they come
+ * in their order (1), or as ways that come after it (2).
+ */
+function firstAmong(
+  y: Yard,
+  to: number,
+  node: number,
+  inWay: number,
+  feeds: number,
+  p: number,
+  mode: number,
+  wire: Wire,
+  del: Delivery,
+): number {
   const isSplitter = y.kind[to] === SPLITTER;
   const ways = isSplitter ? 4 : 3;
   const turns = del.takesTurns(y, to);
   const turn = firstWay(y, to, isSplitter, del);
-  let first = true;
+  let first = mode !== 2;
   for (let r = 0; r < ways; r++) {
     const s = wayRanked(wire, node, r, turns, turn, ways);
-    if (s === inWay) first = false;
+    if (s === inWay) first = first && mode === 0;
     else if (s >= 0 && ((feeds >> s) & 1) === 1) {
       const a = reachFrom(y, to, node, mergeSource(y, to, s, isSplitter), wire, del);
       if (a >= 0 && goesFirst(placed(wire, node, a), p, first, goesOn(y, to, node, wire, del))) return s;

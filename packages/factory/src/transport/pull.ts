@@ -20,7 +20,7 @@ import {
 } from "../tables.ts";
 import { ahead, farInDir, farInTile, farOut, otherMouth, WAY_TURN, wayIn } from "../tiles.ts";
 import { holderOf, take, tunnelOf, type Wire, type Yard } from "../yard.ts";
-import { clearTunnelSlot, type Delivery, LEN_MASK, MERGING, ORDER, tunnelItem, tunnelProg } from "./shared.ts";
+import { clearTunnelSlot, type Delivery, LEN_MASK, merges, ORDER, tunnelItem, tunnelProg } from "./shared.ts";
 
 function takeSegTile(
   y: Yard,
@@ -210,20 +210,33 @@ export function wayRanked(wire: Wire, node: number, r: number, turns: boolean, t
 /**
  * Whether a thing handed into the fast merging carrier `to` (its node) by its side `side` comes up
  * behind what went before it, as a thing that waited does, so the place it takes leaves no gap ahead
- * of it: one that joins the line there from a belt, a tunnel or a holder; and at a carrier whose ways
- * do not take turns, any thing once something has gone on through it this tick (`fresh`), since the way
- * that comes first keeps every place and none may be left empty.
+ * of it. Where its ways take turns, one that joins the line there from a belt, a tunnel or a holder.
+ * Where they do not, any thing once a thing has come in this tick: the first comes where it reaches, as
+ * at every grade, so the way the tick steps first keeps every place it fills.
  */
 export function joins(y: Yard, to: number, node: number, side: number, wire: Wire, del: Delivery): boolean {
-  if (((wire.waysIn[node] ?? 0) & MERGING) === 0) return false;
+  if (!merges(wire, node)) return false;
+  if (!del.takesTurns(y, to)) return wire.nodeIn[node] === wire.phase;
   const from = toward(y.land, to, side);
-  if (from < 0) return false;
-  return !isSingle(y, from, wire) || (!del.takesTurns(y, to) && !fresh(y, to, node, wire));
+  return from >= 0 && !isSingle(y, from, wire);
 }
 
-/** Whether nothing has gone on through the carrier `to` (its node) yet this tick: its room is all it has. */
-function fresh(y: Yard, to: number, node: number, wire: Wire): boolean {
-  const v = CARRY[y.grade[to] ?? 0] ?? 0;
-  const len = node < wire.segCount ? (wire.segLen[node] ?? 0) & LEN_MASK : 1;
-  return (wire.nodeHeadroom[node] ?? -1) >= len * ACROSS + v;
+/**
+ * Whether a thing handed into the carrier `to` (its node) by its side `side` now, having waited or
+ * not (`fromWait`), comes up behind what went before it (`arrivalPos`): one that waited, or one that
+ * `joins`. At a fast carrier more than one thing hands into, it marks that a thing came in this tick.
+ */
+export function packsIn(
+  y: Yard,
+  to: number,
+  node: number,
+  side: number,
+  fromWait: boolean,
+  wire: Wire,
+  del: Delivery,
+): boolean {
+  if (!merges(wire, node)) return fromWait;
+  const packs = fromWait || joins(y, to, node, side, wire, del);
+  wire.nodeIn[node] = wire.phase;
+  return packs;
 }

@@ -8,7 +8,7 @@ import { outsOf, OWN, pieceOf } from "../sizes.ts";
 import { ACROSS, BELT, CARRIES, CARRY, NONE, SPANS, SPLITTER, WAYS } from "../tables.ts";
 import { ahead, farMouth, farOut, otherMouth } from "../tiles.ts";
 import { type TileList, tunnelOf, type Yard } from "../yard.ts";
-import { mergeSource } from "./pull.ts";
+import { mergeSide, mergeSource } from "./pull.ts";
 import {
   type CompiledTransport,
   type Delivery,
@@ -36,42 +36,49 @@ function sideFrom(y: Yard, from: number, to: number): number {
   return -1;
 }
 
-function bumpInput(y: Yard, taken: Uint8Array, inCount: Uint8Array, from: number, to: number): void {
-  if (to < 0) return;
-  const side = sideFrom(y, from, to);
-  if (side >= 0 && (((taken[to] ?? 0) >> side) & 1) === 1 && (inCount[to] ?? 0) < 255)
-    inCount[to] = (inCount[to] ?? 0) + 1;
+/** How many handing pieces feed each tile on a side it takes from (`count`), and those sides, a bit each (`sides`). */
+interface Inputs {
+  readonly count: Uint8Array;
+  readonly sides: Uint8Array;
 }
 
-function countPieceInputs(y: Yard, i: number, k: number, taken: Uint8Array, inCount: Uint8Array, del: Delivery): void {
+function bumpInput(y: Yard, taken: Uint8Array, ins: Inputs, from: number, to: number): void {
+  if (to < 0) return;
+  const side = sideFrom(y, from, to);
+  if (side < 0 || (((taken[to] ?? 0) >> side) & 1) !== 1) return;
+  if ((ins.count[to] ?? 0) < 255) ins.count[to] = (ins.count[to] ?? 0) + 1;
+  ins.sides[to] = (ins.sides[to] ?? 0) | (1 << side);
+}
+
+function countPieceInputs(y: Yard, i: number, k: number, taken: Uint8Array, ins: Inputs, del: Delivery): void {
   const outs = y.part[i] === 0 ? 0 : outsOf(y, i).length;
   if (outs > 0) {
     const w = y.land.w;
     const list = outsOf(y, i);
     for (let p = 0; p < outs; p++) {
       const o = list[p];
-      if (o) bumpInput(y, taken, inCount, i + o.dx + o.dy * w, del.portTo(y, i, p));
+      if (o) bumpInput(y, taken, ins, i + o.dx + o.dy * w, del.portTo(y, i, p));
     }
     return;
   }
   const ways = WAYS[k] ?? 0;
   if (ways > 0) {
-    for (let w = 0; w < ways; w++) bumpInput(y, taken, inCount, i, del.wayOut(y, i, w));
+    for (let w = 0; w < ways; w++) bumpInput(y, taken, ins, i, del.wayOut(y, i, w));
     return;
   }
   if (SPANS[k] === 1 && (y.span[i] ?? 0) > 0) return;
-  bumpInput(y, taken, inCount, i, del.nextOf(y, i));
+  bumpInput(y, taken, ins, i, del.nextOf(y, i));
 }
 
-/** Counts how many handing pieces feed each tile `to` on a side `to` takes from. */
-function countInputs(y: Yard, taken: Uint8Array, del: Delivery): Uint8Array {
+/** Counts how many handing pieces feed each tile `to` on a side `to` takes from, and on which sides. */
+function countInputs(y: Yard, taken: Uint8Array, del: Delivery): Inputs {
   const n = y.kind.length;
-  const inCount = new Uint8Array(n);
+  const ins = { count: new Uint8Array(n), sides: new Uint8Array(n) };
   for (let i = 0; i < n; i++) {
     const k = y.kind[i] ?? NONE;
-    if (k !== NONE && isOwn(y, i) && handsKind(k)) countPieceInputs(y, i, k, taken, inCount, del);
+    if (k !== NONE && isOwn(y, i) && handsKind(k)) countPieceInputs(y, i, k, taken, ins, del);
   }
-  return inCount;
+  return ins;
 }
 
 /** Representative tile for `t` in `handingOrder`: segment head, tunnel far mouth, multi-tile own tile, or `t`. */
@@ -167,6 +174,8 @@ function emptyTransport(y: Yard, del: Delivery): CompiledTransport {
     nodeStepped: EMPTY_U8,
     fast: EMPTY_U16,
     waysIn: EMPTY_U16,
+    nodeIn: EMPTY_U8,
+    nodeOwed: EMPTY_U16,
   };
 }
 
@@ -259,6 +268,15 @@ interface Plumbing {
   readonly heads: readonly number[];
   /** Each tile's place in `order`, or -1. */
   readonly stepsAt: Int32Array;
+  /** The sides each tile is fed on, a bit each (`countInputs`). */
+  readonly inSides: Uint8Array;
+}
+
+/** The tile that hands into `j` by its way in `s`, or -1 where nothing does. */
+function feederAt(p: Plumbing, j: number, s: number, isSplitter: boolean): number {
+  const src = mergeSource(p.y, j, s, isSplitter);
+  if (src < 0 || (p.y.kind[src] ?? NONE) === NONE) return -1;
+  return ((p.inSides[j] ?? 0) >> mergeSide(p.y, j, s, isSplitter)) % 2 === 1 ? src : -1;
 }
 
 /** Whether the tile `src` is a carrier of one tile that hands on by stepping as one (not a tunnel's mouth). */
@@ -278,8 +296,8 @@ function stepOf(p: Plumbing, src: number): number {
 function orderOf(p: Plumbing, j: number): number {
   const ways = [0, 1, 2];
   const at = ways.map((s) => {
-    const src = mergeSource(p.y, j, s, false);
-    return src < 0 || (p.y.kind[src] ?? NONE) === NONE ? 0x7fffffff : stepOf(p, src);
+    const src = feederAt(p, j, s, false);
+    return src < 0 ? 0x7fffffff : stepOf(p, src);
   });
   ways.sort((a, b) => (at[a] ?? 0) - (at[b] ?? 0) || a - b);
   return ways.reduce((bits, s, r) => bits | (s << (ORDER + 2 * r)), 0);
@@ -291,9 +309,8 @@ function waysOf(p: Plumbing, j: number): number {
   const ways = isSplitter ? 4 : 3;
   let bits = 0;
   for (let s = !isSplitter && (p.y.span[j] ?? 0) < 0 ? 1 : 0; s < ways; s++) {
-    const src = mergeSource(p.y, j, s, isSplitter);
-    if (src < 0 || (p.y.kind[src] ?? NONE) === NONE) continue;
-    bits |= singleAt(p, src) ? 0x10 << s : 1 << s;
+    const src = feederAt(p, j, s, isSplitter);
+    if (src >= 0) bits |= singleAt(p, src) ? 0x10 << s : 1 << s;
   }
   return isSplitter ? bits : bits | orderOf(p, j);
 }
@@ -356,7 +373,8 @@ export function compileTransport(y: Yard, taken: Uint8Array, del: Delivery): Com
     }
   if (!hasCarrier) return emptyTransport(y, del);
 
-  const inCount = countInputs(y, taken, del);
+  const ins = countInputs(y, taken, del);
+  const inCount = ins.count;
   const { next, prev } = linkBelts(y, taken, inCount);
   const { nodeOf, tiles, starts, lens, heads, outs } = traceSegments(y, next, prev);
 
@@ -364,6 +382,12 @@ export function compileTransport(y: Yard, taken: Uint8Array, del: Delivery): Com
   let nodeCount = segCount;
   for (let i = 0; i < n; i++) if (CARRIES[y.kind[i] ?? NONE] === 1 && nodeOf[i] === -1) nodeOf[i] = nodeCount++;
   const order = buildOrder(y, nodeOf, segCount, heads, lens, del);
+  const waysIn = waysInOf(
+    { y, nodeOf, segCount, heads, stepsAt: stepsOf(order, n), inSides: ins.sides },
+    nodeCount,
+    tiles.length > 0 ? starts.map((st) => tiles[st] ?? 0) : [],
+    inCount,
+  );
 
   return {
     order,
@@ -379,11 +403,8 @@ export function compileTransport(y: Yard, taken: Uint8Array, del: Delivery): Com
     nodePull: new Uint8Array(nodeCount),
     nodeStepped: new Uint8Array(nodeCount),
     fast: fastOf(y, order, nodeOf, segCount, inCount),
-    waysIn: waysInOf(
-      { y, nodeOf, segCount, heads, stepsAt: stepsOf(order, n) },
-      nodeCount,
-      tiles.length > 0 ? starts.map((st) => tiles[st] ?? 0) : [],
-      inCount,
-    ),
+    waysIn,
+    nodeIn: waysIn.length === 0 ? EMPTY_U8 : new Uint8Array(nodeCount),
+    nodeOwed: waysIn.length === 0 ? EMPTY_U16 : new Uint16Array(nodeCount),
   };
 }

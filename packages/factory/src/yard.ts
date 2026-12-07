@@ -198,6 +198,10 @@ export interface Wire {
    * hands into it (`transport/shared.ts`'s `FEEDS`, `SINGLES`, `MERGING`); empty where none does.
    */
   readonly waysIn: Uint16Array;
+  /** For each fast node more than one thing hands into, the tick (`phase`) a thing last came into it (`transport/pull.ts`'s `packsIn`); empty where none does. */
+  readonly nodeIn: Uint8Array;
+  /** For each fast node more than one thing hands into, the ways in owed a place this tick, stamped with the tick (`transport/arrival.ts`'s `turnAfter`); empty where none does. */
+  readonly nodeOwed: Uint16Array;
   /** Rolling 1..255 tick stamp for `nodeStepped`, so ticks never touch map-sized arrays. */
   phase: number;
 }

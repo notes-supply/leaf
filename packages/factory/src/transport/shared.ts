@@ -12,6 +12,12 @@ export const MAX_DEPTH = 16;
  * thing had gone on then (`stepSegment`).
  */
 export const TOOK_TAIL = 0x8000;
+/**
+ * Set in `Wire.tunnelBlocked` where a fast carrier took the thing in a tunnel's way-in mouth, the last
+ * in it, before the tunnel stepped (`arrival.ts`), with how far past its end it went below it: the
+ * tunnel steps as if that thing had gone on then (`stepTunnel`).
+ */
+export const TOOK_IN = 0x80;
 /** Bit 15 in `Wire.segLen` marks a pure closed belt loop. */
 export const LOOP_BIT = 0x8000;
 export const LEN_MASK = 0x7fff;
@@ -72,7 +78,7 @@ export const MERGING = 0x100;
 export const ORDER = 9;
 /** Whether the node `node` is a fast carrier more than one thing hands into (`Wire.waysIn`). */
 export const merges = (wire: { readonly waysIn: Uint16Array }, node: number): boolean =>
-  ((wire.waysIn[node] ?? 0) & MERGING) !== 0;
+  node >= 0 && node < wire.waysIn.length && ((wire.waysIn[node] ?? 0) & MERGING) !== 0;
 
 /** Compiled transport-line arrays embedded into `Wire`. */
 export interface CompiledTransport {
@@ -91,6 +97,8 @@ export interface CompiledTransport {
   readonly nodeStepped: Uint8Array;
   readonly fast: TileList;
   readonly waysIn: Uint16Array;
+  readonly nodeIn: Uint8Array;
+  readonly nodeOwed: Uint16Array;
 }
 
 /** Scales excess progress `over` from speed `vFrom` into speed `vTo`. */
