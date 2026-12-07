@@ -6,14 +6,16 @@
  * The next sheet is begun when the view comes near the shown one's edge, or what is drawn on it has
  * changed (no more than four times a second); it lies further the way the view moves. Its land is made
  * first (the caller's, `wants`), then it is drawn and sent to the card a strip at a time, a few
- * milliseconds a frame, and shown once whole. Only if the view leaves the shown sheet first, or steps to
+ * milliseconds a frame, and shown once whole. Its plates are placed as it is begun but not drawn on
+ * it: they are drawn over the markers each frame (`plates`), so a name is never under a cart. Only if the view leaves the shown sheet first, or steps to
  * another rung, is a sheet drawn whole at once.
  */
 import type { Painter, Sheet } from "@sequoia-leaf/kit/painter.ts";
+import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import type { Plate, Scale } from "./draw.ts";
-import { type Placed, placePlates, writePlaced } from "./plates.ts";
+import { drawPlaced, type Placed, placePlates } from "./plates.ts";
 
 /** Pixels of map drawn round the view each way, and how far further the way it moves. */
 const MARGIN = 384;
@@ -35,16 +37,16 @@ export interface Painting {
   readonly px: number;
 }
 
-/** A sheet on the card: what it shows, and the version of what was drawn on it. */
+/** A sheet on the card: what it shows, the version of what was drawn on it, and the plates placed on it (drawn over the markers, `plates`). */
 interface Made {
   readonly sc: Scale;
   readonly version: number;
   readonly sheet: Sheet;
+  readonly placed: readonly Placed[];
 }
 
-/** The next sheet, being made: its plates placed, the rows sent so far, and when it was begun. */
+/** The next sheet, being made: the rows sent so far, and when it was begun. */
 interface Making extends Made {
-  readonly placed: readonly Placed[];
   readonly at: number;
   row: number;
 }
@@ -74,6 +76,15 @@ export class Ahead {
   /** The version of what is drawn on the sheet shown; -1 for none. */
   get shownVersion(): number {
     return this.#front?.version ?? -1;
+  }
+
+  /**
+   * The plates placed on the sheet shown, drawn where the sheet lies under the view `sc` (as `frame`
+   * laid it), over whatever is drawn after the sheet: the carts and the people (`map/markers.ts`).
+   */
+  plates(g: Pen, sc: Scale, px: number): void {
+    const f = this.#front;
+    if (f !== null) drawPlaced(g, f.placed, px, f.sc.c.x - sc.c.x, f.sc.c.y - sc.c.y);
   }
 
   /** The picture whose land is wanted now: the sheet being made, else the one shown, else the view's. */
@@ -197,7 +208,6 @@ export class Ahead {
     const h = Math.min(STRIP, b.sc.h - b.row);
     const strip = this.#stripFor(b.sc.w, h);
     p.draw(strip.g, { s: b.sc.s, c: { x: b.sc.c.x, y: b.sc.c.y + b.row }, w: b.sc.w, h });
-    writePlaced(strip.g, b.placed, p.px, b.row);
     b.sheet.put(strip.c, 0, b.row);
     b.row += h;
   }

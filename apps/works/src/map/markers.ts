@@ -46,45 +46,101 @@ const FIGURE = [
   ".kk.kk.",
 ] as const;
 
-/** A picture facing east, and the same facing west. */
-interface Facing {
-  readonly east: readonly string[];
-  readonly west: readonly string[];
-}
-const facing = (east: readonly string[]): Facing => ({
-  east,
-  west: east.map((r) => r.split("").toReversed().join("")),
-});
+/** The way a cart shows itself far out, as the near cart does (`art/cart.ts`): its side going east or west, its front coming south, its back going north. */
+export type Way = "east" | "west" | "south" | "north";
 
-/** The pony and the cart behind it, from its side facing east, as the near cart's (`art/cart.ts`): rows 2 to 4 its bed, its wheel below; what rides on it above. */
-const pony = (load: readonly [string, string]): Facing =>
-  facing([
-    `${load[0]}.........`,
-    `${load[1]}......kk.`,
+/** The way a cart going a way (radians from east, down the screen south) shows: its front or back within an eighth of straight south or north, else its side. */
+export function wayOf(head: number): Way {
+  const [dx, dy] = eighth(head);
+  if (dx === 0) return dy > 0 ? "south" : "north";
+  return dx < 0 ? "west" : "east";
+}
+
+/** A cart's pictures, each way it shows, with what rides on it (`load`: on its side, its front and its back). */
+interface Cart {
+  readonly pictures: Readonly<Record<Way, readonly string[]>>;
+}
+
+const mirrored = (rows: readonly string[]): readonly string[] => rows.map((r) => r.split("").toReversed().join(""));
+
+/**
+ * The pony and the cart behind it, as the near cart's (`art/cart.ts`), what rides on it in `load`:
+ * from its side facing east (its bed rows 2 to 4, its wheel below, the pony ahead with its head up);
+ * coming south (the cart above, a wheel each side, the pony's head before it); going north (the pony's
+ * back and ears beyond, the cart's back board and wheels nearest).
+ */
+function pony(load: {
+  readonly side: readonly [string, string];
+  readonly front: readonly [string, string];
+  readonly back: string;
+}): Cart {
+  const east = [
+    `${load.side[0]}.........`,
+    `${load.side[1]}......kk.`,
     "kkkkkkk.kkkkhhk",
     "kbbbbbkkkhhhhk.",
     "kkkkkkk.khhhk..",
     "..kBk....k.k...",
     "...k.....k.k...",
-  ]);
+  ];
+  const south = [
+    load.front[0],
+    load.front[1],
+    ".kkkkkkkkk.",
+    "kBkbbbbbkBk",
+    "kBkkhkhkkBk",
+    ".k.khhhk.k.",
+    "...khhhk...",
+    "....khk....",
+    "....kkk....",
+  ];
+  const north = [
+    "....k.k....",
+    "....khk....",
+    "...khhhk...",
+    "..khhhhhk..",
+    "..khhmhhk..",
+    ".kkkkkkkkk.",
+    load.back,
+    "kBkbbbbbkBk",
+    ".k.kkkkk.k.",
+  ];
+  return { pictures: { east, west: mirrored(east), south, north } };
+}
 /** Your trap with you up on it, and standing empty. */
-const TRAP = pony([".kkk..", "kwwwk."]);
-const TRAP_EMPTY = pony(["......", "......"]);
+const TRAP = pony({ side: [".kkk..", "kwwwk."], front: ["....kkk....", "...kwwwk..."], back: "kBkkwwwkkBk" });
+const TRAP_EMPTY = pony({ side: ["......", "......"], front: ["...........", "..........."], back: "kBkbbbbbkBk" });
 /** A goods cart going out with a crate on it, and coming back empty. */
-const GOODS = pony([".kkkk.", ".kcck."]);
+const GOODS = pony({ side: [".kkkk.", ".kcck."], front: ["..kkkkkkk..", "..kccccck.."], back: "kBkccccckBk" });
 const GOODS_EMPTY = TRAP_EMPTY;
-/** Where a cart's bed lies in its picture, in the marker's pixels from the picture's middle: its own middle, across. */
-const BED_MIDDLE = -4;
+
 /** The end of another cart's bed, behind a cart where carts crowd (`cartGroups`). */
 const BED_END = ["kkkkkkk", "kBBBBBk", "kkkkkkk"] as const;
-/** A cart's picture's size, in the marker's pixels. */
-const CART_SIZE = { w: 15, h: 7 } as const;
+/**
+ * Each way a cart shows: its picture's size, where its bed's middle lies from the picture's middle,
+ * and the step back to each bed-end behind it (in the marker's pixels): back and up going east or
+ * west, up and aside coming south, down and aside going north.
+ */
+const LIES: Readonly<
+  Record<
+    Way,
+    {
+      readonly w: number;
+      readonly h: number;
+      readonly bed: readonly [number, number];
+      readonly step: readonly [number, number];
+    }
+  >
+> = {
+  east: { w: 15, h: 7, bed: [-4, 0], step: [-2, -1] },
+  west: { w: 15, h: 7, bed: [4, 0], step: [2, -1] },
+  south: { w: 11, h: 9, bed: [0, -2], step: [1, -2] },
+  north: { w: 11, h: 9, bed: [0, 2], step: [1, 2] },
+};
 
-/** The side a cart shows going a way (radians from east): its west side going west, else its east. */
-const sideOf = (f: Facing, head: number): readonly string[] => (Math.cos(head) < -0.01 ? f.west : f.east);
 /** A goods cart's picture, loaded or not, going a way (radians from east). */
 export const goodsCart = (loaded: boolean, head: number): readonly string[] =>
-  sideOf(loaded ? GOODS : GOODS_EMPTY, head);
+  (loaded ? GOODS : GOODS_EMPTY).pictures[wayOf(head)];
 
 /** Pixels of the page's words (`plates.ts`) to a pixel of a marker: so it stands about two lines of the interface's text tall, as large on a phone as on a large screen. */
 const MARKER_PX = 2;
@@ -118,19 +174,21 @@ function marker(
   g.rect(Math.round(nx - p), Math.round(ny - p), 2 * p, 2 * p, INK, alpha);
 }
 
-/** The markers over the map, the yard's corner at (`dx`, `dy`) on the picture, `k` of its pixels to one of the page's, `u` screen pixels to a pixel of the page's words. */
-export function countryMarkers(g: Pen, dx: number, dy: number, k: number, u: number): void {
+/** The markers over the map, the yard's corner at (`dx`, `dy`) on the picture, `k` of its pixels to one of the page's, `u` screen pixels to a pixel of the page's words: the carts and the people, then the map's names (`names`), then your trap and you. */
+export function countryMarkers(g: Pen, dx: number, dy: number, k: number, u: number, names: () => void): void {
   const on = (x: number, y: number): { x: number; y: number } => ({
     x: Math.round(dx + x * k),
     y: Math.round(dy + y * k),
   });
   markCrowd(g, on, u, out()?.crowd.seen() ?? []);
+  // Names win: the map's plates over the carts and the people, your trap and you over the plates.
+  names();
   const abroad = out()?.abroad;
   const trap = abroad?.trap ?? null;
   const driving = abroad?.phase === "riding" && trap !== null;
   // Where each is drawn this frame (between its last two steps), through the one rounding the view's corner is on.
   if (trap !== null)
-    marker(g, on(trap.drawX, trap.drawY), u, sideOf(driving ? TRAP : TRAP_EMPTY, trap.head), GOLD[2], null);
+    marker(g, on(trap.drawX, trap.drawY), u, (driving ? TRAP : TRAP_EMPTY).pictures[wayOf(trap.head)], GOLD[2], null);
   const c = you();
   if (c === null || driving) return;
   marker(g, on(c.drawX, c.drawY), u, FIGURE, CORAL, WAYS[c.way] ?? null);
@@ -170,14 +228,14 @@ function cartMarkers(
   const carts = out()?.carts.marked() ?? [];
   const at = carts.map((c) => on(c.x, c.y));
   const p = u * MARKER_PX;
-  const west = (k: number): boolean => Math.cos(carts[k]?.head ?? 0) < -0.01;
-  const room = (k: number): Rect[] => stackBoxes(at[k] ?? { x: 0, y: 0 }, west(k), p);
+  const way = (k: number): Way => wayOf(carts[k]?.head ?? 0);
+  const room = (k: number): Rect[] => stackBoxes(at[k] ?? { x: 0, y: 0 }, way(k), p);
   for (const { lead, count } of cartGroups(at, people, room, { w: 7 * p, h: 9 * p })) {
     const c = carts[lead];
     const here = at[lead];
     if (c === undefined || here === undefined) continue;
     // A crowd of carts: the ends of one or two more carts' beds behind this one's, a step back and up each.
-    const [, ...ends] = stackBoxes(here, west(lead), p, Math.min(2, count - 1));
+    const [, ...ends] = stackBoxes(here, way(lead), p, Math.min(2, count - 1));
     for (const end of ends.toReversed()) marker(g, end, u, BED_END, INK, null);
     marker(g, here, u, goodsCart(c.loaded, c.head), PAPER[0], null);
   }
@@ -197,17 +255,17 @@ const overlap = (a: Rect, b: Rect): boolean =>
 const overlapAny = (a: readonly Rect[], b: readonly Rect[]): boolean => a.some((r) => b.some((q) => overlap(r, q)));
 
 /**
- * What a cart drawn at `at` (its middle on the screen), going west or not, stands in at `p` screen
- * pixels a marker pixel: its own picture, then the ends of the beds of the one or two carts a crowd
- * draws behind it (`extra` of them), each a step further back and up.
+ * What a cart drawn at `at` (its middle on the screen), showing itself a way (`wayOf`), stands in at
+ * `p` screen pixels a marker pixel: its own picture, then the ends of the beds of the one or two carts
+ * a crowd draws behind it (`extra` of them), each a step further back (`LIES`).
  */
-export function stackBoxes(at: { x: number; y: number }, west: boolean, p: number, extra = 2): Rect[] {
-  const back = west ? -1 : 1;
-  const boxes: Rect[] = [{ x: at.x, y: at.y, w: CART_SIZE.w * p, h: CART_SIZE.h * p }];
+export function stackBoxes(at: { x: number; y: number }, way: Way, p: number, extra = 2): Rect[] {
+  const lie = LIES[way];
+  const boxes: Rect[] = [{ x: at.x, y: at.y, w: lie.w * p, h: lie.h * p }];
   for (let k = 1; k <= extra; k++)
     boxes.push({
-      x: at.x + back * (BED_MIDDLE - 2 * k) * p,
-      y: at.y - k * p,
+      x: at.x + (lie.bed[0] + lie.step[0] * k) * p,
+      y: at.y + (lie.bed[1] + lie.step[1] * k) * p,
       w: BED_END[0].length * p,
       h: BED_END.length * p,
     });

@@ -13,6 +13,7 @@
 import { COUNTRY_SEED, OPEN_TOWNS, siteCodes, siteNames, townNames, townSiteMap } from "@sequoia-leaf/country";
 import type { Land as YardLand, Yard } from "@sequoia-leaf/factory";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
+import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 import { mapShape, type Parcel, readMap } from "@sequoia-leaf/land";
 
@@ -80,6 +81,8 @@ export class CountryFar {
   /** The neighbours' yards held still, as maps of their sites (`stillLands`), let go with each still (`stillGone`). */
   readonly #stills = new StillMaps(this.#sites);
   #version = 0;
+  /** The view the map was last drawn for (`frame`): where its plates are drawn. */
+  #lastSc: Scale | null = null;
   /** The yard's plans cut to its plots, by their pixels a tile, and the mask they are cut with. */
   readonly #cuts = new Map<number, { c: HTMLCanvasElement; g: Ctx; painted: number; land: YardLand }>();
   #mask: { land: YardLand; key: string; c: HTMLCanvasElement } | null = null;
@@ -211,7 +214,13 @@ export class CountryFar {
     const filled = drawing.made(sc) && this.#viewMade === null;
     this.#viewMade = drawing.made(sc) ? (this.#viewMade ?? this.#version) : null;
     this.#ahead.frame(g, sc, this.#painting(drawing), this.#version, now, filled);
+    this.#lastSc = sc;
     this.shown = this.#viewMade !== null && this.#ahead.shownVersion >= this.#viewMade;
+  }
+
+  /** The names on the map this frame (`ahead.ts`, `plates`), drawn over what was drawn since the map: the carts and the people (`map/markers.ts`). */
+  plates(g: Pen): void {
+    if (this.#lastSc !== null) this.#ahead.plates(g, this.#lastSc, this.px);
   }
 
   /**
