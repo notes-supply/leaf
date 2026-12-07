@@ -8,6 +8,7 @@ import { describe, expect, it } from "bun:test";
 import { Effect } from "effect";
 
 import { CountrySites, HOLDINGS_KEPT, sitesOn, type SiteWorker } from "../src/country/sites.ts";
+import { turnsUntil } from "./waits.ts";
 
 /** A sites' thread that never answers, counting what it is asked, by the yard's first plot. */
 function stalled() {
@@ -40,11 +41,11 @@ describe("the country's sites", () => {
         if (sites === null) throw new Error("no sites");
         for (let k = 0; k < waiting; k++) yield* sites.holding(0, [`plot-${k}`]);
         // Each question goes to the thread on a fiber of its own: until it has been asked them all.
-        while (asked.size < waiting) yield* Effect.yieldNow;
+        yield* turnsUntil(() => asked.size >= waiting, "every question at the thread");
         const answer = yield* sites.holding(0, ["plot-0"]);
         // A question asked after it, once at the thread, shows that whatever went before has too.
         yield* sites.holding(0, ["plot-after"]);
-        while (!asked.has("plot-after")) yield* Effect.yieldNow;
+        yield* turnsUntil(() => asked.has("plot-after"), "the question asked after it, at the thread");
         return answer;
       }).pipe(Effect.provide(sitesOn(Effect.succeed(worker))), Effect.scoped),
     );
