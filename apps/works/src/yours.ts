@@ -23,7 +23,7 @@
  * when the yards of the state change (an outpost taken or given up).
  */
 import { townNames } from "@sequoia-leaf/country";
-import { stillAt, type Yard, yardAt, yardsOf } from "@sequoia-leaf/factory";
+import { type Land, stillAt, type Yard, yardAt, yardsOf } from "@sequoia-leaf/factory";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./art/belts.ts";
@@ -132,6 +132,7 @@ function placeAt(places: readonly YourPlace[], at: Pt): YourPlace | null {
  */
 export function stepYours(art: Art, feet: Pt | null): void {
   const c = countryside();
+  held.art = art;
   if (c === null || S.visiting !== null || S.alone) return;
   const places = placesNow();
   const under = feet === null ? null : placeAt(places, feet);
@@ -142,16 +143,45 @@ export function stepYours(art: Art, feet: Pt | null): void {
   cross(c, art, want, yard);
 }
 
-/** The page comes to build in `yard`, of place `p`, once its land's art is made (`artOf`). */
-function cross(c: Countryside, art: Art, p: YourPlace, yard: Yard): void {
+/** What a crossing changes of the page: the country round it (the land that runs, `Countryside.run`), and the art of the yard drawn at the origin. */
+type Crossing = Pick<Countryside, "run"> & { readonly ground: { readonly land: Land } };
+type RunningArt = Pick<Art, "trunks" | "under">;
+
+/** The art of the yard that runs, as the page's frames last gave it (`stepYours`). */
+const held: { art: RunningArt | null } = { art: null };
+
+/** The page comes to build in `yard`, of place `p`, once its land's art is made (`artOf`); gives whether it did. */
+function cross(c: Crossing, art: RunningArt, p: YourPlace, yard: Yard): boolean {
   const made = artOf(yard.land, performance.now() + ART_MS);
-  if (made === null) return;
+  if (made === null) return false;
   // The art of the yard left is kept for it, drawn beside from now on.
   keepLandArt(c.ground.land, { trunks: art.trunks, under: art.under });
   S.site = yard.site;
   c.run(yard.land, cornerOf(p));
   Object.assign(art, made);
   yoursHooks.crossed();
+  return true;
+}
+
+/**
+ * A press (`press`, the page's pixels) that builds, takes away or opens a card on the land of another
+ * yard of yours whose land your feet are on too (`feet`, on foot; none up in the trap), the page not yet
+ * crossed to it (you have not come to rest): the page crosses first, as coming to rest does, so the
+ * press acts on that yard, at the tile it is on now. Gives whether it crossed: not for a press on the
+ * yard you build in, off your lands or on another than your feet's.
+ */
+export function crossFirst(
+  feet: Pt | null,
+  press: Pt,
+  c: Crossing | null = countryside(),
+  art: RunningArt | null = held.art,
+  places: readonly YourPlace[] = placesNow(),
+): boolean {
+  if (feet === null || c === null || art === null || S.visiting !== null || S.alone) return false;
+  const [mine, there] = [placeAt(places, feet), placeAt(places, press)];
+  const yard = there === null ? null : liveYard(there);
+  if (mine === null || there?.site !== mine.site || yard === null || yard.land === c.ground.land) return false;
+  return cross(c, art, there, yard);
 }
 
 /** Each yard of yours drawn beside, by the yard. */

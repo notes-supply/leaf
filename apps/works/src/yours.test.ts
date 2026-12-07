@@ -22,15 +22,20 @@ import {
   yardAt,
 } from "@sequoia-leaf/factory";
 import { sitedLand } from "@sequoia-leaf/factory/review/sited.ts";
+import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { standin } from "@sequoia-leaf/kit/standin.ts";
 
 import { act, clear, ctx, fakeLeaf, isRecord, kindOn, net, until, useFakeLeaf } from "../test/fake-leaf.ts";
 import { DOCK_FILLS, fillOf } from "./art/docks.ts";
 import { pageOf } from "./kinds/index.ts";
+import { origin, runAt } from "./origin.ts";
+import type { YourPlace } from "./places.ts";
 import { S } from "./state.ts";
+import { artOf } from "./stills/land-art.ts";
 import { undo, usable } from "./tools.ts";
 import { piecesWords, undoneBy, undoSays } from "./undo-where.ts";
 import { differences, doNow, openYard, runYard } from "./yard.ts";
+import { crossFirst } from "./yours.ts";
 
 useFakeLeaf();
 
@@ -177,5 +182,71 @@ describe("Undo says what and where before it is pressed", () => {
     const built = { ...act({ do: "build", kind: "assembler", x, y, dir: 0 }), tick: home.tick, id: "built" };
     expect("refused" in play(home, built)).toBe(false);
     expect(undoneBy(home, "built", null)).toBe("an assembler");
+  });
+});
+
+/** Your two places, the outpost's site 4,000 tiles east of the home's, as Leaf would say where each stands. */
+function twoPlaces(): YourPlace[] {
+  const outpost = yardAt(S.home, SITE);
+  if (outpost === null) throw new Error("no outpost");
+  const where = (x: number, yard: typeof outpost, kind: "home" | "outpost") => ({
+    kind,
+    town: 0,
+    box: { x, y: 0, w: yard.land.w, h: yard.land.h },
+    gate: { x: 0, y: 0 },
+    owner: "p",
+  });
+  return [
+    { yard: S.home, site: null, kind: "home", where: where(0, S.home, "home") },
+    { yard: outpost, site: SITE, kind: "outpost", where: where(4000, outpost, "outpost") },
+  ];
+}
+
+describe("a press on your outpost's land as you walk over it, not yet come to rest", () => {
+  test("crosses first, then acts on the outpost: built there, its command names its site; with your feet at home it does not cross", async () => {
+    const fake = await opened(308);
+    const places = twoPlaces();
+    const outpost = places[1]?.yard;
+    if (outpost === undefined) throw new Error("no outpost");
+    // Its land's art made, as being drawn beside makes it.
+    const putBack = standInCanvases(new FakeCard());
+    try {
+      artOf(outpost.land, Number.POSITIVE_INFINITY);
+    } finally {
+      putBack();
+    }
+    runAt({ x: 0, y: 0 });
+    const ground = { land: S.home.land };
+    const country = {
+      ground,
+      run: (land: typeof ground.land, corner: { x: number; y: number }) => {
+        ground.land = land;
+        runAt(corner);
+      },
+    };
+    const art = { trunks: [], under: [] };
+    // A free tile of the outpost's; the page's pixels of a tile of it, and of your home's depot, while the home runs.
+    S.site = SITE;
+    const [a] = clear(1);
+    S.site = null;
+    if (!a) throw new Error("no room in the outpost");
+    const pressed = { x: (4000 + a.x) * 16 + 8, y: a.y * 16 + 8 };
+    const atHome = { x: S.home.land.depot[0] * 16 + 8, y: S.home.land.depot[1] * 16 + 8 };
+    try {
+      expect(crossFirst(atHome, pressed, country, art, places)).toBe(false);
+      expect(S.world).toBe(S.home);
+      expect(crossFirst(pressed, pressed, country, art, places)).toBe(true);
+      expect(S.world.site).toBe(SITE);
+      expect(origin()).toEqual({ x: 4000 * 16, y: 0 });
+      // The press acts on the tile it is on now: the outpost's.
+      expect("refused" in doNow(act({ do: "build", kind: "belt", dir: 0, ...a }))).toBe(false);
+      await until(() => fake.leaf.posts >= 1);
+      const sent = fake.leaf.commands[0];
+      expect(isRecord(sent) && sent.site).toBe(SITE);
+      const leafs = yardAt(fake.leaf.yard, SITE);
+      expect([leafs && kindOn(leafs, a), kindOn(fake.leaf.yard, a)]).toEqual(["belt", undefined]);
+    } finally {
+      runAt({ x: 0, y: 0 });
+    }
   });
 });

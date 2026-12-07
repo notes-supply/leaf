@@ -65,7 +65,17 @@ export function plaquePrint(): {
   return { demand: p.demand, supply: p.supply, speed: p.speed, yard: standingIn() };
 }
 
-function powerPlaque(): () => void {
+/** The power plaque's redraw, once it is up (`powerPlaque`). */
+const plaque = { redraw: (): void => {} };
+
+/**
+ * Draws the power plaque again now: as you come to build in another yard of yours (`came.ts`), so its
+ * name and its numbers change in the frame the yard does, not at the next refresh.
+ */
+export const refreshPlaque = (): void => plaque.redraw();
+
+/** The power plaque on `#power`: its yard's name while you hold more than one, its power used and made, and a bar. Gives back its redraw. */
+export function powerPlaque(): () => void {
   const host = $("power");
   // While you hold more than one yard, its name on a small line over the numbers, as the box beside it says what it holds.
   const yard = el("span", "k-label yard-name");
@@ -83,7 +93,7 @@ function powerPlaque(): () => void {
       ? `${which} uses ${p.demand} power and makes ${p.supply}. Every machine works at ${p.speed}% speed.`
       : `${which} uses ${p.demand} of the ${p.supply} power it makes.`;
   });
-  return shows(plaquePrint, (p) => {
+  plaque.redraw = shows(plaquePrint, (p) => {
     const short = p.speed < 100;
     yard.textContent = p.yard ?? "";
     yard.hidden = p.yard === null;
@@ -95,6 +105,7 @@ function powerPlaque(): () => void {
     bar.classList.toggle("coral", short);
     fill.style.setProperty("--v", `${Math.min(100, (p.demand / Math.max(1, p.supply)) * 100)}%`);
   });
+  return plaque.redraw;
 }
 
 /**

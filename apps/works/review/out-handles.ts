@@ -297,6 +297,8 @@ export const outHandles = {
         tick: d.yard.tick,
         runs: d.runs,
         kinds: kindsOf(d.yard),
+        // Its depot's place (an outpost's house), the middle of its tile, in the page's pixels.
+        depot: fromCountry(d.at.x + d.yard.land.depot[0] * 16 + 8, d.at.y + d.yard.land.depot[1] * 16 + 8),
       })),
     places: placesNow().map((p) => {
       const door = placeDoor(p);
