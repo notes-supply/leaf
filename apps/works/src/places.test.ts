@@ -14,11 +14,13 @@ import { outsideGate } from "./figure/gate.ts";
 import {
   forgetPlaces,
   fromHomeWords,
+  outpostName,
   placeDoor,
   placeDrive,
   placeName,
   readPlaceDrives,
   roadTiles,
+  roadWay,
   wayFrom,
   wayWords,
   type YourPlace,
@@ -139,12 +141,18 @@ describe("your places", () => {
     const roads = along(roadsWay(rc.region.layout, capital.id, there.id) ?? []);
     const end = Math.hypot(door.x / 16 - there.x, door.y / 16 - there.y);
     expect(roadTiles(rc.region, square, away)).toBeCloseTo(roads + end, 6);
+    // As a drive's two parts: the roads between the squares, and the ends (here, from its town's square to its gate) as lanes.
+    const parts = roadWay(rc.region, square, away);
+    expect([parts.roads, parts.lanes]).toEqual([roads, expect.closeTo(end, 6)]);
   });
 });
 
+/** The page's own way, all of it lanes (within one town) or with roads between. */
+const own = (lanes: number, roads = 0) => ({ lanes, roads });
+
 describe("how far a way is, in words", () => {
   test("on foot, tiles by the page's own way: under a tile, here; a tile; tiles, whole, with their thousands", () => {
-    expect([0.4, 1.2, 2, 40].map((tiles) => wayWords({ tiles, walk: true }))).toEqual([
+    expect([0.4, 1.2, 2, 40].map((tiles) => wayWords({ parts: own(tiles), walk: true }))).toEqual([
       "Here",
       "1 tile",
       "2 tiles",
@@ -152,17 +160,33 @@ describe("how far a way is, in words", () => {
     ]);
   });
 
-  test("a drive under a minute, its tiles; a minute or more, about its time and never a bare count of tiles", () => {
-    // The page's own length at the road pace (52 tiles a second): 300 tiles, 5.8 s; 34,331 tiles, 11 minutes.
-    expect([300, 34_330.6].map((tiles) => wayWords({ tiles }))).toEqual(["300 tiles", "about 11 minutes"]);
+  test("a drive under a minute, its tiles; a minute or more, about its time, never a bare count of tiles", () => {
+    // 300 tiles of road, 5.8 s; 1,490 of lanes and 6,171 of roads (Broadfield from home), 172 s.
+    expect([wayWords({ parts: own(0, 300) }), wayWords({ parts: own(1_490, 6_171) })]).toEqual([
+      "300 tiles",
+      "about 3 minutes",
+    ]);
+    // The page's ends go at the lane pace (28), its roads at the road pace: 3,000 tiles of lanes are 107 s, not the 58 s of road.
+    expect([wayWords({ parts: own(3_000) }), wayWords({ parts: own(0, 3_000) })]).toEqual([
+      "about 2 minutes",
+      "3,000 tiles",
+    ]);
     // Leaf's drive where it has measured one: 1,204 tiles of lanes at 28 a second and 35,802 of roads at 52, 731.5 s.
-    expect(wayWords({ tiles: 34_000, drive: { lanes: 1_204, roads: 35_802 } })).toBe("about 12 minutes");
+    expect(wayWords({ parts: own(500, 33_500), drive: { lanes: 1_204, roads: 35_802 } })).toBe("about 12 minutes");
     // Leaf's drive under a minute: the page's own short way, in tiles.
-    expect(wayWords({ tiles: 900, drive: { lanes: 96, roads: 2 } })).toBe("900 tiles");
+    expect(wayWords({ parts: own(900), drive: { lanes: 96, roads: 2 } })).toBe("900 tiles");
     // A minute, and an hour.
-    expect([wayWords({ tiles: 52 * 60 }), wayWords({ tiles: 52 * 3_600 })]).toEqual([
+    expect([wayWords({ parts: own(28 * 60) }), wayWords({ parts: own(0, 52 * 3_600) })]).toEqual([
       "about 1 minute",
       "about 60 minutes",
+    ]);
+  });
+
+  test("an outpost of yours, by its town and the order taken, as Your places names it", () => {
+    expect([outpostName(0, "Broadfield"), outpostName(1, "Broadfield"), outpostName(4, "Broadfield")]).toEqual([
+      "Outpost in Broadfield",
+      "Second outpost in Broadfield",
+      "Outpost 5 in Broadfield",
     ]);
   });
 
@@ -173,11 +197,14 @@ describe("how far a way is, in words", () => {
   });
 
   test("said from where you stand: at home, with Leaf's drive where it gave one; away, the page's own way alone", () => {
-    const drive = { lanes: 1_204, roads: 35_802 };
-    expect([wayFrom(true, drive, 36_000), wayFrom(false, drive, 36_000), wayFrom(true, null, 36_000, true)]).toEqual([
-      { tiles: 36_000, walk: false, drive },
-      { tiles: 36_000, walk: false, drive: null },
-      { tiles: 36_000, walk: true, drive: null },
+    const [drive, parts] = [
+      { lanes: 1_204, roads: 35_802 },
+      { lanes: 500, roads: 35_500 },
+    ];
+    expect([wayFrom(true, drive, parts), wayFrom(false, drive, parts), wayFrom(true, null, parts, true)]).toEqual([
+      { parts, walk: false, drive },
+      { parts, walk: false, drive: null },
+      { parts, walk: true, drive: null },
     ]);
   });
 });

@@ -1,16 +1,15 @@
 /**
  * Your places (`docs/COUNTRY.md` 10): with an outpost, Home in the country's bar (`abroad.ts`) is a
  * short list, as a card pinned beside it: Home first, then each outpost by its town (`placeName`),
- * each with how far it is: at home, Leaf's drive from your home's gate with its time (`placeDrive`,
- * asked as the list opens); elsewhere the page's own length by road from where you stand
- * (`roadTiles`), "about". Choosing one takes you there as Home does: walked when near, the trap called
+ * each with how far it is in its button's words (`wayWords`): on foot, tiles; a drive, about how long,
+ * by Leaf's drive from your home's gate at home (`placeDrive`, asked as the list opens), else by the
+ * page's own way from where you stand (`roadWay`). Choosing one takes you there as Home does: walked when near, the trap called
  * and driven there by the roads when far, and the trap's button says how far is left. With one yard,
  * or none here, Home goes straight home.
  */
 import { townNames } from "@sequoia-leaf/country";
 import { yardsOf } from "@sequoia-leaf/factory";
 import { close, type Description, pick, refresh, register, shown } from "@sequoia-leaf/kit/card.ts";
-import { el } from "@sequoia-leaf/kit/dom.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { HOME_WALK, type Out, out } from "../figure/out.ts";
@@ -21,8 +20,9 @@ import {
   placeDrive,
   type PlaceDrives,
   placeName,
-  roadTiles,
   roadTilesTo,
+  roadWay,
+  tilesOf,
   type Way,
   wayFrom,
   wayWords,
@@ -44,16 +44,19 @@ const held: {
 
 /** How far a place of yours is: the page's own length from where you stand, walked when near; at home (within Home's walk of its gate) with Leaf's drive from there where it gave one. */
 function wayTo(o: Out, p: YourPlace): Way {
-  const tiles = roadTiles(o.region, toCountry(o.abroad.place.x, o.abroad.place.y), p);
-  return wayFrom(o.homeTiles() <= HOME_WALK, placeDrive(held.drives, p), tiles, tiles <= HOME_WALK);
+  const parts = roadWay(o.region, toCountry(o.abroad.place.x, o.abroad.place.y), p);
+  return wayFrom(o.homeTiles() <= HOME_WALK, placeDrive(held.drives, p), parts, tilesOf(parts) <= HOME_WALK);
 }
+
+/** Words kept on one line (spaces that do not break): a row that wraps breaks before its way, never inside it. */
+const together = (words: string): string => words.replaceAll(" ", "\u00a0");
 
 /** Takes you to a place of yours: Home's own way for the home, else just outside its gate; how far it is is how far is left as you go. */
 function goTo(p: YourPlace): void {
   close();
   const o = out();
   if (o === null) return;
-  const tiles = wayTo(o, p).tiles;
+  const tiles = tilesOf(wayTo(o, p).parts);
   if (p.kind === "home") {
     o.home(undefined, tiles);
     return;
@@ -80,10 +83,10 @@ export function placesCard(): Description | null {
           ? "Home and your outposts"
           : `The trap waits at ${by}, and you walk out to it.`,
     actions: places.map((p) => ({
-      label: placeName(p, places, towns),
-      // Its way after its name, on a line of its own where they do not fit (`index.html`).
+      // How far it is in the button's own words: "Outpost in Broadfield: about 3 minutes", "Home: 2 tiles".
+      label: `${placeName(p, places, towns)}: ${together(wayWords(wayTo(o, p)))}`,
+      // Onto a second line where it does not fit (`index.html`).
       look: "wood sm wraps",
-      after: el("span", "k-label", { text: wayWords(wayTo(o, p)) }),
       on: () => goTo(p),
     })),
   };

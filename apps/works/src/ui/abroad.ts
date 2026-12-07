@@ -26,7 +26,7 @@ import { atTownGate, townGate } from "../figure/square.ts";
 import { float } from "../fx.ts";
 import type { Here, Offered } from "../home/here.ts";
 import { toCountry } from "../origin.ts";
-import { wayWords } from "../places.ts";
+import { roadWayTo, wayWords } from "../places.ts";
 import { yardSfx } from "../sound.ts";
 import { S } from "../state.ts";
 import { awayBySite, awayWords } from "../stills/catching.ts";
@@ -193,8 +193,10 @@ export function homeWords(o: Out): string {
   // With an outpost, Home lists your places (`places-card.ts`): its tip says so.
   if (listsPlaces(o))
     return "Shows your places: home, then each outpost, with how far each is. Choose one to go there.";
-  // The page's own length straight to your gate: in tiles when walked, else about how long the drive is.
-  const far = wayWords({ tiles: o.homeTiles(), walk: o.homeTiles() <= HOME_WALK });
+  // The page's own way to your gate: in tiles when walked, else about how long the drive is.
+  const to = o.homeAt();
+  const parts = roadWayTo(o.region, toCountry(o.abroad.place.x, o.abroad.place.y), toCountry(to.x, to.y));
+  const far = wayWords({ parts, walk: o.homeTiles() <= HOME_WALK });
   const gate = o.yardless ? TOWN_GATE : "your gate";
   const [waits, by] = [o.trapWaitsAt, o.gateName()];
   const away = o.homeTiles() < 1 ? "You are there." : `It is ${far} away.`;

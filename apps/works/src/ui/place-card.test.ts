@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { create, LAND, type Solid } from "@sequoia-leaf/factory";
+import { addOutpost, create, LAND, type Solid } from "@sequoia-leaf/factory";
 import type { Parcel } from "@sequoia-leaf/land";
 
 import { testCountry } from "../../test/country.ts";
@@ -77,6 +77,25 @@ describe("a place pressed on the map", () => {
     S.home = create({ seed: 6, tier: 8, land: LAND });
     const open = placeCard(plan, free, null);
     expect([open.tag, open.actions?.map((a) => a.label)]).toEqual(["Free", ["Outpost offer"]]);
+  });
+
+  test("an outpost of yours: named as Your places names it, what it brings, and nothing of taking another", () => {
+    const plan = testCountry().layout;
+    const hills = plan.towns.find((t) => t.kind === "hills");
+    if (hills === undefined) throw new Error("no hills town");
+    // Tier 7 with one outpost: the next may not be taken yet, which a free site's card says and this one never does.
+    S.home = addOutpost(create({ seed: 6, tier: 7, land: LAND }), create({ seed: 7 }).land, 7);
+    const mine = placeCard(
+      plan,
+      { is: "site", site: site(7, hills.id), look: "taken", holder: "Me", name: null },
+      null,
+    );
+    const town = placeCard(plan, { is: "town", town: hills.id }, null).name;
+    expect([mine.name, mine.tag, mine.glance]).toEqual([
+      `Outpost in ${town}`,
+      "Your outpost",
+      "It brings ore and star crystal.",
+    ]);
   });
 
   test("your home, and somebody's site, by its name", () => {
