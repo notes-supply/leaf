@@ -12,11 +12,36 @@ import { GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 
 import { Crowd } from "../figure/crowd.ts";
-import { cartGroups, goodsCart, markCrowd } from "./markers.ts";
+import { cartGroups, goodsCart, markCrowd, type Rect, stackBoxes } from "./markers.ts";
 
-/** A cart's marker and a person's, in screen pixels (2 of a marker's pixels each, 3 screen pixels a word pixel). */
-const CART = { w: 7 * 6, h: 6 * 6 };
-const PERSON = { w: 7 * 6, h: 9 * 6 };
+/** Screen pixels a marker pixel (2 word pixels, 3 screen pixels a word pixel), and a person's marker. */
+const P = 6;
+const PERSON = { w: 7 * P, h: 9 * P };
+
+/** What carts are drawn (their groups' leads and the bed-ends behind each), as boxes, by group: carts going east, or west where said. */
+function drawnBoxes(
+  carts: readonly { x: number; y: number; west?: boolean }[],
+  people: readonly { x: number; y: number }[],
+) {
+  const room = (k: number) => stackBoxes(carts[k] ?? { x: 0, y: 0 }, carts[k]?.west === true, P);
+  const groups = cartGroups(carts, people, room, PERSON);
+  const boxes = groups.map((gr) =>
+    stackBoxes(carts[gr.lead] ?? { x: 0, y: 0 }, carts[gr.lead]?.west === true, P, Math.min(2, gr.count - 1)),
+  );
+  return { groups, boxes };
+}
+const overlaps = (a: Rect, b: Rect): boolean =>
+  Math.abs(a.x - b.x) * 2 < a.w + b.w && Math.abs(a.y - b.y) * 2 < a.h + b.h;
+
+/** No group's drawn boxes over another group's, nor over a person. */
+function apart(boxes: readonly (readonly Rect[])[], people: readonly { x: number; y: number }[]): boolean {
+  const them = people.map((f) => ({ ...f, ...PERSON }));
+  return boxes.every(
+    (mine, i) =>
+      boxes.every((theirs, j) => i === j || !mine.some((a) => theirs.some((b) => overlaps(a, b)))) &&
+      !mine.some((a) => them.some((f) => overlaps(a, f))),
+  );
+}
 
 describe("carts where they crowd", () => {
   test("forty coming into a town's mouth, three people there: no marker over another, nobody hidden, every cart drawn or counted", () => {
@@ -27,28 +52,20 @@ describe("carts where they crowd", () => {
       [0, 1],
       [0.7, -0.7],
     ];
-    const carts = roads.flatMap(([dx, dy]) => {
-      return Array.from({ length: 10 }, (_, k) => {
+    const carts = roads.flatMap(([dx, dy]) =>
+      Array.from({ length: 10 }, (_, k) => {
         const d = 8 + k * k * 4;
-        return { x: 1000 + dx * d, y: 600 + dy * d };
-      });
-    });
+        return { x: 1000 + dx * d, y: 600 + dy * d, west: dx > 0 };
+      }),
+    );
     const people = [
       { x: 990, y: 610 },
       { x: 1100, y: 560 },
       { x: 1300, y: 600 },
     ];
-    const groups = cartGroups(carts, people, CART, PERSON);
-    const leads = groups.map((gr) => carts[gr.lead] ?? { x: 0, y: 0 });
-    // No cart drawn over another, nor over a person.
-    for (const [i, a] of leads.entries())
-      for (const b of leads.slice(i + 1))
-        expect(Math.abs(a.x - b.x) >= CART.w || Math.abs(a.y - b.y) >= CART.h).toBe(true);
-    for (const a of leads)
-      for (const f of people)
-        expect(Math.abs(a.x - f.x) >= (CART.w + PERSON.w) / 2 || Math.abs(a.y - f.y) >= (CART.h + PERSON.h) / 2).toBe(
-          true,
-        );
+    const { groups, boxes } = drawnBoxes(carts, people);
+    // No cart drawn over another, not a bed-end behind one either, nor over a person, but one under a person with no stack to join.
+    expect(apart(boxes, people)).toBe(true);
     // Every cart drawn or counted in a stack: those under a person too.
     expect(groups.reduce((n, gr) => n + gr.count, 0)).toBe(40);
     // A crowd is one marker, stacked: far fewer than forty drawn.
@@ -56,9 +73,34 @@ describe("carts where they crowd", () => {
     expect(groups.some((gr) => gr.count >= 4)).toBe(true);
   });
 
+  test("a stack's bed-ends never lie on another cart: carts just behind a stack join it", () => {
+    // Two at one spot and one just behind them (east-going, so behind is west); then one ahead, two at the spot ahead of it.
+    for (const carts of [
+      [
+        { x: 100, y: 100 },
+        { x: 101, y: 100 },
+        { x: 84, y: 100 },
+      ],
+      [
+        { x: 100, y: 100 },
+        { x: 114, y: 100 },
+        { x: 115, y: 100 },
+      ],
+      [
+        { x: 300, y: 300, west: true },
+        { x: 301, y: 300, west: true },
+        { x: 316, y: 300, west: true },
+      ],
+    ]) {
+      const { groups, boxes } = drawnBoxes(carts, []);
+      expect(apart(boxes, [])).toBe(true);
+      expect(groups.reduce((n, gr) => n + gr.count, 0)).toBe(3);
+    }
+  });
+
   test("carts apart on an open road are each drawn alone", () => {
-    const carts = Array.from({ length: 10 }, (_, k) => ({ x: k * 100, y: 300 }));
-    expect(cartGroups(carts, [], CART, PERSON).map((gr) => gr.count)).toEqual(Array.from({ length: 10 }, () => 1));
+    const carts = Array.from({ length: 10 }, (_, k) => ({ x: k * 200, y: 300 }));
+    expect(drawnBoxes(carts, []).groups.map((gr) => gr.count)).toEqual(Array.from({ length: 10 }, () => 1));
   });
 });
 

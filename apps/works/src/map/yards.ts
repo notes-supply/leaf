@@ -40,16 +40,16 @@ const PLANS_HELD = 12;
 export class FarYards {
   /** The plans in hand, by their pixels a tile. */
   readonly #hands = new Map<number, InHand[]>();
-  /** Sheets of plans let go, taken off the card at the next frame (where the painter is to hand). */
-  readonly #dropping: Sheet[] = [];
+  /** The painter the plans' sheets are on: every sheet in hand is its. */
+  #painter: Painter | null = null;
   #frame = 0;
 
-  /** A neighbour's still let go (its yard): its plans in hand are free again, holding nothing of it, and their sheets go. */
+  /** A neighbour's still let go (its yard): its plans in hand are free again, holding nothing of it, and their sheets go off the card at once. */
   forget(yard: Yard): void {
     for (const hands of this.#hands.values())
       for (const hand of hands) {
         if (hand.yard !== yard) continue;
-        if (hand.sheet !== null) this.#dropping.push(hand.sheet);
+        if (hand.sheet !== null) this.#painter?.drop(hand.sheet);
         Object.assign(hand, { yard: null, cut: null, sheet: null, put: -1, used: 0 });
         // Its plan holds nothing of the land it painted: painted again whole for whoever takes it next.
         Object.assign(hand.plan, { land: null, window: null, drawn: new Uint32Array(0), turn: -1 });
@@ -59,7 +59,7 @@ export class FarYards {
   /** Draws each yard's plan at `P` pixels a tile, cut to the plots it owns, its corner where the yard says. */
   draw(g: Painter, yards: readonly FarYard[], P: number): void {
     this.#frame++;
-    for (const sheet of this.#dropping.splice(0)) g.drop(sheet);
+    this.#painter = g;
     for (const y of yards) {
       const owned = y.layout.owned;
       const win = ownedBox(y.yard.land, owned);

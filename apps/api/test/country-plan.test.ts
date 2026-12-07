@@ -140,6 +140,31 @@ describe("the country's plan", () => {
     expect(readdirSync(dir).filter((f) => f.endsWith(".bin") && f !== other).length).toBe(PARTS.length);
   });
 
+  it("lets another build's parts go at start when this build's plan is whole, and says so with no warning", async () => {
+    const dir = plansDir();
+    mkdirSync(dir, { recursive: true });
+    // A whole folder of this build's copied over an old one: every part of this build's, and two of another's.
+    for (const part of PARTS)
+      writeFileSync(join(dir, keptName(STARTER, COUNTRY_SEED, part, codeMark())), new Uint8Array(8));
+    const others = ["base", "town-0"].map((part) => keptName(STARTER, COUNTRY_SEED, part, "0000beef"));
+    for (const other of others) writeFileSync(join(dir, other), new Uint8Array(8));
+    const logged: LogLine[] = [];
+    const leaf = testLeaf(
+      clock,
+      fakeBackend({}).fetcher,
+      { countryOpen: true, plansDirectory: dir },
+      { planner: standIn().planner, logged, logLevel: "Info" },
+    );
+    leafs.push(leaf);
+    await whole(leaf);
+    const said = logged.filter((l) => l.annotations["event"] === "plan_parts_other_build");
+    expect(said.map((l) => [l.level, l.message])).toEqual([
+      ["INFO", "Another build's plans let go (2 files); this build's are all kept."],
+    ]);
+    expect(readdirSync(dir).filter((f) => others.includes(f))).toEqual([]);
+    expect(readdirSync(dir).filter((f) => f.endsWith(".bin")).length).toBe(PARTS.length);
+  });
+
   it("serves a kept part's bytes, kept by a browser for good", async () => {
     const dir = plansDir();
     const leaf = leafWith(dir, true, standIn().planner);

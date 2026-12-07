@@ -1,6 +1,6 @@
 /**
  * A yard's plots far out (`docs/COUNTRY.md` 11): which tiles of its owned plots have something built on
- * them (`plotMask`), the box round its owned plots (`ownedBox`), and its plan's picture cut to them
+ * them (`builtTiles`, `plotMask`), the box round its owned plots (`ownedBox`), and its plan's picture cut to them
  * under the yard's dusk (`cutPlan`), for your own yard (`map/country.ts`) and the neighbours'
  * (`map/yards.ts`) alike.
  */
@@ -21,25 +21,39 @@ export interface Window {
 const DUSK_CSS = `rgba(${Math.round(((DUSK[0] ?? 0) * 255) / (DUSK[3] ?? 1))}, ${Math.round(((DUSK[1] ?? 0) * 255) / (DUSK[3] ?? 1))}, ${Math.round(((DUSK[2] ?? 0) * 255) / (DUSK[3] ?? 1))}, ${DUSK[3] ?? 0})`;
 
 /**
- * A tile a pixel over a window of a yard's land, opaque where something of the yard stands (a piece, a
- * line, the depot) on a plot it owns. The rest, its bare ground and the plots it does not own, is drawn
- * from its site's land as every site's is (`sites.ts`): far out a yard is what it has built over its
- * clearing, never a box of the plan's ground round whoever stands in it.
+ * Which tiles of a window of a yard's land show its plan far out, a byte a tile row by row (1 shown):
+ * those of its owned plots with something of the yard on them (a piece, a line, the depot). The rest,
+ * its bare ground and the plots it does not own, is drawn from its site's land as every site's is
+ * (`sites.ts`): far out a yard is what it has built over its clearing, never a box of the plan's ground
+ * round whoever stands in it.
  */
+export function builtTiles(
+  y: { readonly land: Land; readonly kind: ArrayLike<number> },
+  owned: readonly boolean[],
+  win?: Window,
+): Uint8Array {
+  const { land } = y;
+  const w = win ?? { x0: 0, y0: 0, w: land.w, h: land.h };
+  const out = new Uint8Array(w.w * w.h);
+  for (let j = 0; j < w.h; j++)
+    for (let i = 0; i < w.w; i++) {
+      const at = (w.y0 + j) * land.w + w.x0 + i;
+      if (owned[land.plot[at] ?? NONE] === true && (y.kind[at] ?? NONE) !== NONE) out[j * w.w + i] = 1;
+    }
+  return out;
+}
+
+/** The tiles shown (`builtTiles`) as a mask a tile a pixel: opaque where shown. */
 export function plotMask(
   y: { readonly land: Land; readonly kind: ArrayLike<number> },
   owned: readonly boolean[],
   win?: Window,
 ): HTMLCanvasElement {
-  const { land } = y;
-  const w = win ?? { x0: 0, y0: 0, w: land.w, h: land.h };
+  const w = win ?? { x0: 0, y0: 0, w: y.land.w, h: y.land.h };
+  const shown = builtTiles(y, owned, w);
   const { c, g } = makeCanvas(w.w, w.h);
   const img = g.createImageData(w.w, w.h);
-  for (let j = 0; j < w.h; j++)
-    for (let i = 0; i < w.w; i++) {
-      const at = (w.y0 + j) * land.w + w.x0 + i;
-      if (owned[land.plot[at] ?? NONE] === true && (y.kind[at] ?? NONE) !== NONE) img.data[(j * w.w + i) * 4 + 3] = 255;
-    }
+  for (let n = 0; n < shown.length; n++) if (shown[n] === 1) img.data[n * 4 + 3] = 255;
   g.putImageData(img, 0, 0);
   return c;
 }

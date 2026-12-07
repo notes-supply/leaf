@@ -170,23 +170,49 @@ function cartMarkers(
   const carts = out()?.carts.marked() ?? [];
   const at = carts.map((c) => on(c.x, c.y));
   const p = u * MARKER_PX;
-  const size = { w: CART_SIZE.w * p, h: CART_SIZE.h * p };
-  for (const { lead, count } of cartGroups(at, people, size, { w: 7 * p, h: 9 * p })) {
+  const west = (k: number): boolean => Math.cos(carts[k]?.head ?? 0) < -0.01;
+  const room = (k: number): Rect[] => stackBoxes(at[k] ?? { x: 0, y: 0 }, west(k), p);
+  for (const { lead, count } of cartGroups(at, people, room, { w: 7 * p, h: 9 * p })) {
     const c = carts[lead];
     const here = at[lead];
     if (c === undefined || here === undefined) continue;
-    const west = Math.cos(c.head) < -0.01;
-    const back = west ? -1 : 1;
     // A crowd of carts: the ends of one or two more carts' beds behind this one's, a step back and up each.
-    for (let k = Math.min(2, count - 1); k > 0; k--)
-      marker(g, { x: here.x + back * (BED_MIDDLE - 2 * k) * p, y: here.y - k * p }, u, BED_END, INK, null);
+    const [, ...ends] = stackBoxes(here, west(lead), p, Math.min(2, count - 1));
+    for (const end of ends.toReversed()) marker(g, end, u, BED_END, INK, null);
     marker(g, here, u, goodsCart(c.loaded, c.head), PAPER[0], null);
   }
 }
 
-/** Whether two markers' middles lie nearer than `w` across and `h` down: they meet. */
-const meets = (a: { x: number; y: number }, b: { x: number; y: number }, w: number, h: number): boolean =>
-  Math.abs(a.x - b.x) < w && Math.abs(a.y - b.y) < h;
+/** A box on the screen: its middle and its size. */
+export interface Rect {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+/** Whether two boxes overlap. */
+const overlap = (a: Rect, b: Rect): boolean =>
+  Math.abs(a.x - b.x) * 2 < a.w + b.w && Math.abs(a.y - b.y) * 2 < a.h + b.h;
+const overlapAny = (a: readonly Rect[], b: readonly Rect[]): boolean => a.some((r) => b.some((q) => overlap(r, q)));
+
+/**
+ * What a cart drawn at `at` (its middle on the screen), going west or not, stands in at `p` screen
+ * pixels a marker pixel: its own picture, then the ends of the beds of the one or two carts a crowd
+ * draws behind it (`extra` of them), each a step further back and up.
+ */
+export function stackBoxes(at: { x: number; y: number }, west: boolean, p: number, extra = 2): Rect[] {
+  const back = west ? -1 : 1;
+  const boxes: Rect[] = [{ x: at.x, y: at.y, w: CART_SIZE.w * p, h: CART_SIZE.h * p }];
+  for (let k = 1; k <= extra; k++)
+    boxes.push({
+      x: at.x + back * (BED_MIDDLE - 2 * k) * p,
+      y: at.y - k * p,
+      w: BED_END[0].length * p,
+      h: BED_END.length * p,
+    });
+  return boxes;
+}
 
 /** A cart group drawn as one: its nearest cart (by its place in the list) and how many it stands for. */
 export interface CartGroup {
@@ -195,35 +221,43 @@ export interface CartGroup {
 }
 
 /**
- * Where carts are drawn at the far rungs, by their markers' middles on the screen (the nearest you
- * first) and the people's: a cart is drawn alone where its marker (`cart`, its size in screen pixels)
- * meets no person's (`person`) and no cart drawn already; one that meets a cart drawn already joins
- * it, so a crowd is one marker, stacked. One that meets only a person (people are drawn over carts,
- * and none is hidden) joins the nearest stack instead, or, with none, is drawn under the person.
+ * Where carts are drawn at the far rungs (the nearest you first), by what each would stand in drawn
+ * as a crowd's lead (`room`: its picture and the bed-ends of two more behind it, `stackBoxes`) and by
+ * the people's middles (`person`, their size): a cart is drawn alone where that room meets no person's
+ * and no room of a cart drawn already; one whose room meets a drawn cart's joins it, so a crowd is
+ * one marker, stacked, and no bed-end behind a lead is ever drawn over another cart. One that meets
+ * only a person (people are drawn over carts, and none is hidden) joins the nearest stack instead, or,
+ * with none, is drawn under the person.
  */
 export function cartGroups(
   carts: readonly { x: number; y: number }[],
   people: readonly { x: number; y: number }[],
-  cart: { w: number; h: number },
+  room: (k: number) => readonly Rect[],
   person: { w: number; h: number },
 ): CartGroup[] {
-  const groups: { lead: number; count: number }[] = [];
+  const groups: { lead: number; count: number; room: readonly Rect[] }[] = [];
   const under: number[] = [];
-  carts.forEach((c, k) => {
-    const near = groups.find((gr) => meets(c, carts[gr.lead] ?? c, cart.w, cart.h));
+  const them = people.map((f) => [{ ...f, ...person }]);
+  carts.forEach((_c, k) => {
+    const mine = room(k);
+    const near = groups.find((gr) => overlapAny(mine, gr.room));
     if (near !== undefined) near.count++;
-    else if (people.some((f) => meets(c, f, (cart.w + person.w) / 2, (cart.h + person.h) / 2))) under.push(k);
-    else groups.push({ lead: k, count: 1 });
+    else if (them.some((f) => overlapAny(mine, f))) under.push(k);
+    else groups.push({ lead: k, count: 1, room: mine });
   });
   for (const k of under) {
     const c = carts[k] ?? { x: 0, y: 0 };
-    const far = (gr: { lead: number }): number =>
-      Math.hypot((carts[gr.lead]?.x ?? 0) - c.x, (carts[gr.lead]?.y ?? 0) - c.y);
-    const nearest = groups.toSorted((a, b) => far(a) - far(b))[0];
-    if (nearest === undefined) groups.push({ lead: k, count: 1 });
+    // The nearest stack, by its lead: the first of any as near.
+    let nearest: { count: number } | undefined;
+    let best = Infinity;
+    for (const gr of groups) {
+      const d = Math.hypot((carts[gr.lead]?.x ?? 0) - c.x, (carts[gr.lead]?.y ?? 0) - c.y);
+      if (d < best) [nearest, best] = [gr, d];
+    }
+    if (nearest === undefined) groups.push({ lead: k, count: 1, room: room(k) });
     else nearest.count++;
   }
-  return groups;
+  return groups.map(({ lead, count }) => ({ lead, count }));
 }
 
 /** The yard's own lamps' light over its plan, its corner at (`dx`, `dy`), `k` of the picture's pixels to one of the yard's: power's reach is not light. */

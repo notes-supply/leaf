@@ -13,9 +13,9 @@
  * country is shut there is none of this: no thread, no folder, no route.
  *
  * Parts another build kept in the folder (another code's mark, plan or version: a release that
- * changed the land) are never read: Leaf says so at start ("The plans kept here are for another
- * build: N parts will be made"), and the plan's thread lets them go as it keeps its first part
- * (`letGo` in `packages/land`'s cache).
+ * changed the land) are never read: Leaf lets them go at start, and says so: a warning where this
+ * build's parts will be made ("The plans kept here are for another build: N parts will be made"),
+ * else that they were let go and this build's plan is whole (`letOthersGo`).
  */
 import { COUNTRY_SEED, isPart, PARTS, STARTER } from "@sequoia-leaf/country";
 import { codeMark, keptName, letGoOwn } from "@sequoia-leaf/land/cache";
@@ -103,10 +103,7 @@ export const planPartsIn = (keeping: Keeping) =>
       const others = (yield* fs.readDirectory(dir).pipe(Effect.orElseSucceed((): string[] => []))).filter(
         (name) => PART_FILE.test(name) && !mine.has(name),
       );
-      if (others.length > 0)
-        yield* Effect.logWarning(`The plans kept here are for another build: ${line.missing} parts will be made.`).pipe(
-          Effect.annotateLogs({ event: "plan_parts_other_build", other: others.length, missing: line.missing }),
-        );
+      yield* letOthersGo(fs, dir, others, line.missing);
       const whole = yield* Deferred.make<void>();
       const woken = { wake: yield* Deferred.make<void>() };
       yield* Effect.forkScoped(keep(line, keeping, whole, woken));
@@ -130,6 +127,27 @@ export const planPartsIn = (keeping: Keeping) =>
 
 /** What a kept part's file is named like, of whatever build (`keptName`). */
 const PART_FILE = /^plan-.+\.bin$/;
+
+/**
+ * Another build's parts kept in the folder, let go at start whether or not this build makes a part
+ * (a whole folder of this build's copied over an old one leaves the old files, and nothing is made to
+ * let them go then), and said in the log: a warning where this build's parts will be made (`missing`
+ * more than 0: players wait for them), else that the folder was cleared and the plan is whole.
+ */
+const letOthersGo = (fs: FileSystem.FileSystem, dir: string, others: readonly string[], missing: number) =>
+  Effect.gen(function* () {
+    if (others.length === 0) return;
+    yield* Effect.forEach(others, (name) => fs.remove(`${dir}/${name}`).pipe(Effect.ignore), { concurrency: 16 });
+    const said = { event: "plan_parts_other_build", other: others.length, missing };
+    if (missing > 0)
+      yield* Effect.logWarning(`The plans kept here are for another build: ${missing} parts will be made.`).pipe(
+        Effect.annotateLogs(said),
+      );
+    else
+      yield* Effect.logInfo(`Another build's plans let go (${others.length} files); this build's are all kept.`).pipe(
+        Effect.annotateLogs(said),
+      );
+  });
 
 /**
  * The parts not kept, worked out one at a time, for as long as the layer lasts: the front of the
