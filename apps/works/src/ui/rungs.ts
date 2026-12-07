@@ -13,6 +13,7 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { setTool } from "../tools.ts";
 import type { Rung } from "../zoom.ts";
+import { outlineKey } from "./outline-key.ts";
 import { button } from "./parts.ts";
 
 /** The rungs, near to far, as the bar names them. */
@@ -23,11 +24,12 @@ const RUNGS: readonly (readonly [Rung, string])[] = [
   ["country", "Country"],
 ];
 
-/** What the bar's presses do, and the rung the view stands at: the camera's (`camera.ts`). */
-export const rungHooks: { to: (r: Rung) => void; back: () => void; now: () => Rung | null } = {
+/** What the bar's presses do, and the rung the view stands at: the camera's (`camera.ts`); and what is told the rung changed (the page measures what the interface covers again: `main.ts`). */
+export const rungHooks: { to: (r: Rung) => void; back: () => void; now: () => Rung | null; changed: () => void } = {
   to: () => undefined,
   back: () => undefined,
   now: () => null,
+  changed: () => undefined,
 };
 
 /** The bar's plates and Back to you, once it is up. */
@@ -63,6 +65,8 @@ export function tellRung(r: Rung | null): void {
   if (bar.nav === null || bar.back === null) return;
   document.body.classList.toggle("far", beyondYard());
   document.body.classList.toggle("map", asMap());
+  // The key to the outlines shows at the Town rung alone (`outline-key.ts`).
+  document.body.classList.toggle("town-rung", r === "town");
   bar.nav.hidden = r === null;
   bar.plates.forEach((p, i) => {
     const lit = RUNGS[i]?.[0] === r;
@@ -76,6 +80,8 @@ export function tellRung(r: Rung | null): void {
   const near = document.body.classList.contains("yardless") ? "Near" : "Yard";
   const first = bar.plates[0]?.firstElementChild;
   if (first && first.textContent !== near) first.textContent = near;
+  // What covers the screen changed with the building stepping back or forward: the middle the view keeps you in with it.
+  if (beyondYard() !== was) rungHooks.changed();
 }
 
 /** Room kept between the bar and what it keeps clear of, in the page's pixels. */
@@ -140,7 +146,7 @@ export function rungBar(): () => void {
   bar.back = button("wood back-to-you", [el("span", "", { text: "Back to you" })], () => rungHooks.back());
   bar.nav = el("nav", "rungs k-s", { "aria-label": "Zoom" }, ...bar.plates, bar.back);
   bar.nav.hidden = true;
-  document.body.append(bar.nav);
+  document.body.append(bar.nav, outlineKey());
   // A window made larger or smaller moves the card and the shelf: the bar is placed again then too.
   scope().on(window, "resize", () => {
     if (bar.nav !== null) keepClear(bar.nav);

@@ -18,7 +18,7 @@ import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import type { Plate, Scale } from "./draw.ts";
-import { drawPlaced, type Placed, placePlates } from "./plates.ts";
+import { drawPlaced, type Placed, placePlates, plateAt } from "./plates.ts";
 import type { Bounds } from "./zoom.ts";
 
 /** Pixels a tile a side, at the rung's scale. */
@@ -242,11 +242,11 @@ export class Ahead {
   }
 
   /** A frame at a far rung: the tiles the view `sc` needs drawn, laid on the card; `version` what the plates are placed for. */
-  frame(g: Painter, sc: Scale, p: Painting, version: number, now: number): void {
+  frame(g: Painter, sc: Scale, p: Painting, version: number, now: number, kept: readonly Bounds[] = []): void {
     this.#ready(g, sc);
     this.#moved(sc);
     this.#work(g, this.#region(sc), sc, p, now, this.#clock() + drawMs());
-    this.#place(sc, p, version, now);
+    this.#place(sc, p, version, now, kept);
     for (const w of this.#cover(sc, sc, sc)) {
       const t = this.#tiles.get(w.key);
       if (t === undefined) continue;
@@ -256,11 +256,21 @@ export class Ahead {
     }
   }
 
-  /** The plates placed for the view `sc` (as `frame` laid it), drawn over whatever is drawn after the map: the carts and the people (`map/markers.ts`). */
-  plates(g: Pen, sc: Scale, px: number): void {
+  /**
+   * The plates placed for the view `sc` (as `frame` laid it), drawn over whatever is drawn after the map:
+   * the carts and the people (`map/markers.ts`); clear of `avoid` (the picture's pixels).
+   */
+  plates(g: Pen, sc: Scale, px: number, avoid: readonly Bounds[] = []): void {
     const placed = this.#plates;
     if (placed !== null && placed.region.s === sc.s)
-      drawPlaced(g, placed.placed, px, placed.region.c.x - sc.c.x, placed.region.c.y - sc.c.y);
+      drawPlaced(g, placed.placed, px, placed.region.c.x - sc.c.x, placed.region.c.y - sc.c.y, avoid);
+  }
+
+  /** The plate placed for the view `sc` at a point of its picture (`x`, `y`), as it was placed; none for none. */
+  plateAt(sc: Scale, px: number, x: number, y: number): Placed | null {
+    const placed = this.#plates;
+    if (placed === null || placed.region.s !== sc.s) return null;
+    return plateAt(this.#scratch.g, placed.placed, px, x + sc.c.x - placed.region.c.x, y + sc.c.y - placed.region.c.y);
   }
 
   /**
@@ -467,7 +477,7 @@ export class Ahead {
   }
 
   /** The plates placed round the view (`platesFor`): again once it has come a margin's way, or the map changed (no more than four times a second); each placing counted. */
-  #place(sc: Scale, p: Painting, version: number, now: number): void {
+  #place(sc: Scale, p: Painting, version: number, now: number, kept: readonly Bounds[] = []): void {
     const had = this.#plates;
     if (
       had !== null &&
@@ -482,7 +492,18 @@ export class Ahead {
       region,
       version,
       at: now,
-      placed: placePlates(this.#scratch.g, p.plates(region), p.px, region.w, region.h),
+      // What the interface keeps clear on the screen now, on the picture placed for.
+      placed: placePlates(
+        this.#scratch.g,
+        p.plates(region),
+        p.px,
+        region.w,
+        region.h,
+        kept.map((k) => {
+          const [ox, oy] = [sc.c.x - region.c.x, sc.c.y - region.c.y];
+          return { x0: k.x0 + ox, y0: k.y0 + oy, x1: k.x1 + ox, y1: k.y1 + oy };
+        }),
+      ),
     };
     this.counts.placed++;
     this.counts.placing += this.#clock() - began;

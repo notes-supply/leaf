@@ -70,6 +70,7 @@ import { letters } from "./ui/letter.ts";
 import { feed, initNotes, tickNotes } from "./ui/notes.ts";
 import { initPanels, panelHooks, refreshPanel } from "./ui/panels.ts";
 import { $ } from "./ui/parts.ts";
+import { rungHooks, shows } from "./ui/rungs.ts";
 import { startSettings } from "./ui/settings.ts";
 import { viewHooks } from "./ui/views.ts";
 import { rememberView } from "./view-choice.ts";
@@ -135,13 +136,27 @@ function measure(): void {
   // the research, a walk's bar (`index.html`).
   const floor = sheetFloor(hand, dock);
   root.setProperty("--sheet-floor", `${Math.round(window.innerHeight - floor)}px`);
+  // The country's bar, which the key to the outlines stands over on a phone (`ui/outline-key.ts`).
+  root.setProperty("--abroadh", `${Math.round($("abroad").getBoundingClientRect().height)}px`);
   const walk = $("walk").getBoundingClientRect();
   root.setProperty("--sheet-top", `${Math.round(Math.max(top.bottom, track.bottom, study.bottom, walk.bottom))}px`);
-  // On a narrow screen the order in hand runs the width of it, and the yard is clear only below.
-  inset.top = track.width > window.innerWidth * 0.6 ? Math.max(top.bottom, track.bottom, study.bottom) : top.bottom;
+  // On a narrow screen the order in hand runs the width of it, and the yard is clear only below. What
+  // is not shown covers nothing: beyond the yard's rungs, and with no yard here, the building steps
+  // back (`body.far`, `body.yardless`), along the bottom the country's bar alone, so Back to you puts
+  // you in the middle of what you see.
+  const narrow = shown($(S.visiting ? "visit" : "track")) && track.width > window.innerWidth * 0.6;
+  inset.top = narrow ? Math.max(top.bottom, track.bottom, study.bottom) : top.bottom;
+  const abroad = $("abroad");
+  const bottom = shown(handEl) ? hand.top : shown(abroad) ? abroad.getBoundingClientRect().top : window.innerHeight;
   // A visit has nothing along the bottom.
-  inset.bottom = S.visiting ? 0 : Math.max(0, window.innerHeight - hand.top);
+  inset.bottom = S.visiting ? 0 : Math.max(0, window.innerHeight - bottom);
 }
+
+/** Whether a part of the interface shows: not hidden, laid out, and not made invisible by its style or its parents'. */
+const shown = (e: HTMLElement): boolean => shows(e, (x) => getComputedStyle(x).visibility);
+
+// The building stepping back beyond the yard's rungs, or forward again, changes what covers the screen.
+rungHooks.changed = measure;
 
 /**
  * Says a nudge beside the part of the interface it is about (a book's button, the grades over the

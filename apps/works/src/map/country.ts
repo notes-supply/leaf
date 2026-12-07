@@ -11,7 +11,15 @@
  * going (`ahead.ts`), so a trap driven at a road's pace crosses it without a hitch, and only what
  * changed is drawn and sent to the card again.
  */
-import { COUNTRY_SEED, OPEN_TOWNS, siteCodes, siteNamesSteps, townNames, townSiteMap } from "@sequoia-leaf/country";
+import {
+  COUNTRY_SEED,
+  OPEN_TOWNS,
+  OUTPOST_THINGS,
+  siteCodes,
+  siteNamesSteps,
+  townNames,
+  townSiteMap,
+} from "@sequoia-leaf/country";
 import type { Land as YardLand, Yard } from "@sequoia-leaf/factory";
 import { savesData } from "@sequoia-leaf/kit/net.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
@@ -30,6 +38,7 @@ import { Ahead, type Painting } from "./ahead.ts";
 import { BEYOND, MapDrawing, pixelAt, type Plate, type Scale, SITES_FROM, tilesOf } from "./draw.ts";
 import type { Look } from "./fences.ts";
 import { linesOf, onSquare, squareBox } from "./lines.ts";
+import { markerReach } from "./marker-reach.ts";
 import { drawSprite } from "./pixels.ts";
 import { LABEL_ROOM, wordPixels } from "./plates.ts";
 import { cutPlan, plotMask } from "./plots.ts";
@@ -94,6 +103,13 @@ export class CountryFar {
   #names: CapitalNames | null = null;
   /** Who holds which site in the open towns (`heldBy`): a claim with no name known is still held. */
   #held: ReadonlyMap<number, string | null> = new Map();
+  /**
+   * Whether you may take no outpost now (as many as may be taken, or your tier's commission not done):
+   * then an outpost town's free site is not for you (`cannot`). The page's word (`countryside.ts`), read
+   * again with who holds which site.
+   */
+  outpostsShut: () => boolean = () => false;
+  #shut = false;
   #askedAt = -Infinity;
   /** The tiles on the card, those round the view made ahead (`ahead.ts`), and the version of what is to be drawn. */
   readonly #ahead = new Ahead();
@@ -189,6 +205,7 @@ export class CountryFar {
         ),
       squares: () =>
         layout.towns.map((t) => ({
+          id: t.id,
           x: t.x,
           y: t.y,
           w: t.square[0],
@@ -265,6 +282,9 @@ export class CountryFar {
   #ask(now: number): void {
     if (now - this.#askedAt < CLAIMS_EVERY) return;
     this.#askedAt = now;
+    const shut = this.outpostsShut();
+    if (shut !== this.#shut) this.#changed(null);
+    this.#shut = shut;
     void Promise.all(OPEN_TOWNS.map((t) => this.#homes.claims(t))).then((all) => {
       const held = heldBy(all.flatMap((claims) => claims ?? []));
       const changed = [...held].join() !== [...this.#held].join();
@@ -274,16 +294,18 @@ export class CountryFar {
     });
   }
 
-  /** How a site is marked: yours, somebody's, or free. */
+  /** How a site is marked: yours, somebody's, free, or (an outpost town's free site while you may take none) not for you. */
   #look(p: Parcel): Look {
-    return siteLook(p, this.#site?.box ?? null, this.#held);
+    const kind = this.#country.region.layout.towns[p.town]?.kind;
+    const shut = this.#shut && kind !== undefined && OUTPOST_THINGS[kind] !== null;
+    return siteLook(p, this.#site?.box ?? null, this.#held, shut);
   }
 
   /**
    * A frame at a far rung: the picture's scale and its corner on the country's grid (`sc`). Makes a
    * little more of what it shows, draws its tiles where needed, and lays them on the card.
    */
-  frame(g: Painter, sc: Scale, now: number): void {
+  frame(g: Painter, sc: Scale, now: number, kept: readonly Bounds[] = []): void {
     const drawing = this.#ready();
     this.#wantCountry();
     if (drawing === null) return;
@@ -300,7 +322,7 @@ export class CountryFar {
     this.made = drawing.made(wants);
     this.covered = drawing.covered(sc);
     this.#viewMade = drawing.made(sc) ? (this.#viewMade ?? this.#version) : null;
-    this.#ahead.frame(g, sc, this.#painting(drawing), this.#version, now);
+    this.#ahead.frame(g, sc, this.#painting(drawing), this.#version, now, kept);
     this.#lastSc = sc;
     this.shown = this.#ahead.shows(sc);
   }
@@ -311,9 +333,50 @@ export class CountryFar {
     return squares(tx, ty);
   }
 
-  /** The names on the map this frame (`ahead.ts`, `plates`), drawn over what was drawn since the map: the carts and the people (`map/markers.ts`). */
-  plates(g: Pen): void {
-    if (this.#lastSc !== null) this.#ahead.plates(g, this.#lastSc, this.px);
+  /** The names on the map this frame (`ahead.ts`, `plates`), drawn over what was drawn since the map (the carts and the people, `map/markers.ts`), clear of `avoid` (the picture's pixels). */
+  plates(g: Pen, avoid: readonly Bounds[] = []): void {
+    if (this.#lastSc !== null) this.#ahead.plates(g, this.#lastSc, this.px, avoid);
+  }
+
+  /**
+   * What a press on the map at a tile of the country (`tx`, `ty`, in fractions of tiles) is on, as the
+   * last frame drew it: a name's plate first (what it names), then at a town's rungs a site under it, then
+   * a town whose square, or whose mark far out, is within a finger's reach; none for bare land.
+   */
+  placeAt(tx: number, ty: number): MapPlace | null {
+    const sc = this.#lastSc;
+    if (sc === null) return null;
+    const { layout } = this.#country.region;
+    const [x, y] = [tx * sc.s - sc.c.x, ty * sc.s - sc.c.y];
+    const named = this.#ahead.plateAt(sc, this.px, x, y)?.of;
+    const site = named === undefined || "town" in named ? undefined : layout.siteKnown(named.site);
+    if (named !== undefined && "town" in named) return { is: "town", town: named.town };
+    if (site !== undefined) return this.#sitePlace(site);
+    const under = sc.s >= SITES_FROM ? layout.siteAt(Math.floor(tx), Math.floor(ty)) : undefined;
+    if (under?.kind === "home") return this.#sitePlace(under);
+    const reach = (t: { readonly x: number; readonly y: number; readonly square: readonly [number, number] }) =>
+      Math.max(
+        Math.abs(t.x - tx) / Math.max(t.square[0], TOWN_REACH / sc.s),
+        Math.abs(t.y - ty) / Math.max(t.square[1], TOWN_REACH / sc.s),
+      );
+    const town = layout.towns.filter((t) => reach(t) <= 1).toSorted((a, b) => reach(a) - reach(b))[0];
+    return town === undefined ? null : { is: "town", town: town.id };
+  }
+
+  /** A site as a press on the map finds it: how it is marked, who holds it, and its name where it has one. */
+  #sitePlace(p: Parcel): MapPlace {
+    return {
+      is: "site",
+      site: p,
+      look: this.#look(p),
+      holder: this.#held.get(p.n) ?? null,
+      name: this.#names?.now.get(p.n) ?? null,
+    };
+  }
+
+  /** A town's name (`townNames`); none for no town. */
+  townName(town: number): string | undefined {
+    return this.#towns.get(town);
   }
 
   /**
@@ -446,26 +509,32 @@ export class CountryFar {
     if (sc.s < 2 && at !== null) drawSprite(g, "home", px, at);
   }
 
-  /** Your home's plate, at every rung, first of all, with your site's name once it is known ("Your home: Fox Meadow"); none with no home. */
+  /**
+   * Your home's plate, at every rung, before all others, with your site's name once it is known ("Your
+   * home: Fox Meadow"); none with no home. On the side of its mark toward the middle of the picture,
+   * where the view is, never off the screen's edge; on the other side where that is taken, or where you
+   * or your trap stand on it as it is drawn (`plates.ts`, `clearOf`).
+   */
   #homePlate(sc: Scale, px: number): Plate[] {
     const at = this.#homeAt(sc);
     const h = this.#site?.box.h ?? 0;
     if (at === null) return [];
-    // On the side of its mark toward the middle of the picture, where the view is: never off the screen's edge.
-    const off = Math.max(6 * px, Math.round((h / 2) * sc.s));
-    const y = at.y > sc.h / 2 ? at.y - off - 2 * px : at.y + off + 12 * px;
-    const named = this.#homeName();
-    return [{ x: at.x, y, text: named === undefined ? "Your home" : `Your home: ${named}`, gold: true, rank: 0 }];
+    // Clear of your marker standing on your home's mark as well as of the mark (`markerReach`).
+    const off = Math.max(markerReach(px) + 2 * px, Math.round((h / 2) * sc.s));
+    const [over, under] = [at.y - off - 2 * px, at.y + off + 12 * px];
+    const [y, alt] = at.y > sc.h / 2 ? [over, under] : [under, over];
+    const mine = this.#homeSite();
+    const named = mine === undefined ? undefined : this.#names?.now.get(mine.n);
+    const text = named === undefined ? "Your home" : `Your home: ${named}`;
+    const of = mine === undefined ? {} : { of: { site: mine.n } };
+    return [{ x: at.x, y, text, gold: true, rank: -1, alts: [{ x: at.x, y: alt }], ...of }];
   }
 
-  /** Your home site's name, as the names say it (`siteNames`); none before they are known. */
-  #homeName(): string | undefined {
+  /** Your home's site, as the plan has it; none with no home. */
+  #homeSite(): Parcel | undefined {
     const b = this.#site?.box;
     if (b === undefined) return undefined;
-    const mine = this.#country.region.layout
-      .sitesIn(b.x, b.y, b.x + b.w, b.y + b.h)
-      .find((p) => this.#look(p) === "yours");
-    return mine === undefined ? undefined : this.#names?.now.get(mine.n);
+    return this.#country.region.layout.sitesIn(b.x, b.y, b.x + b.w, b.y + b.h).find((p) => this.#look(p) === "yours");
   }
 
   /**
@@ -547,15 +616,33 @@ export class CapitalNames {
   }
 }
 
-/** How a site is marked far out: yours (its box is your site's; none with no home), somebody's (held, `heldBy`), or free. */
+/**
+ * How a site is marked far out: yours (its box is your site's; none with no home), somebody's (held,
+ * `heldBy`), free, or free but not for you (`shut`: an outpost town's while you may take no outpost).
+ */
 export function siteLook(
   p: Parcel,
   mine: { readonly x: number; readonly y: number; readonly w: number; readonly h: number } | null,
   held: ReadonlyMap<number, string | null>,
+  shut = false,
 ): Look {
   if (mine !== null && p.x === mine.x && p.y === mine.y && p.w === mine.w && p.h === mine.h) return "yours";
-  return held.has(p.n) ? "taken" : "free";
+  return held.has(p.n) ? "taken" : shut ? "cannot" : "free";
 }
+
+/** Pixels of the picture round a town's mark far out that a press on it takes. */
+const TOWN_REACH = 12;
+
+/** What a press on the far map is on (`CountryFar.placeAt`): a town, or a site of a town's, with how it is marked, who holds it, and its name. */
+export type MapPlace =
+  | { readonly is: "town"; readonly town: number }
+  | {
+      readonly is: "site";
+      readonly site: Parcel;
+      readonly look: Look;
+      readonly holder: string | null;
+      readonly name: string | null;
+    };
 
 /** The country at the far rungs, once a yard on its site has opened it (`countryside.ts`); null for a yard alone. */
 export const countryFar: { now: CountryFar | null } = { now: null };

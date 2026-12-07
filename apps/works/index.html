@@ -399,6 +399,61 @@
       .rungs > [hidden] {
         display: none;
       }
+      /* The key to the outlines at the Town rung (`ui/outline-key.ts`): the bottom right corner, which the rung bar does not use. */
+      .outline-key {
+        position: fixed;
+        z-index: 6;
+        right: var(--edge);
+        bottom: calc(var(--bottom) + var(--u) * 4);
+        display: none;
+        padding: calc(var(--u) * 2) calc(var(--u) * 3);
+        font: var(--f-small);
+      }
+      body.town-rung .outline-key {
+        display: block;
+      }
+      .outline-key .outline-key-fold {
+        display: none;
+      }
+      .outline-key-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: grid;
+        gap: var(--u);
+      }
+      .outline-key-list li {
+        display: flex;
+        align-items: center;
+        gap: calc(var(--u) * 2);
+      }
+      .outline-key .swatches {
+        display: inline-flex;
+        gap: var(--u);
+      }
+      .outline-key .swatch {
+        width: calc(var(--u) * 4);
+        height: calc(var(--u) * 3);
+        border: var(--u) solid var(--fence);
+        background: #1b2a24;
+      }
+      @media (max-width: 659px) {
+        /* On a phone the key folds to a button over the country's bar, and opens over it. */
+        .outline-key {
+          padding: 0;
+          bottom: calc(var(--bottom) + var(--abroadh, 0px) + var(--u) * 3);
+        }
+        .outline-key .outline-key-fold {
+          display: inline-flex;
+        }
+        .outline-key-list {
+          display: none;
+        }
+        .outline-key.open .outline-key-list {
+          display: grid;
+          padding: calc(var(--u) * 2) calc(var(--u) * 3);
+        }
+      }
       .rungs .back-to-you {
         margin-top: calc(var(--u) * 3);
       }

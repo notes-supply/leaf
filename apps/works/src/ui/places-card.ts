@@ -9,11 +9,10 @@ import { townNames } from "@sequoia-leaf/country";
 import { yardsOf } from "@sequoia-leaf/factory";
 import { close, type Description, pick, register } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
-import { whole } from "@sequoia-leaf/kit/say.ts";
 
 import { out } from "../figure/out.ts";
 import { fromCountry, toCountry } from "../origin.ts";
-import { placeDoor, placeName, roadTiles, roadTilesTo, type YourPlace, yourPlaces } from "../places.ts";
+import { placeDoor, placeName, roadTiles, roadTilesTo, wayWords, type YourPlace, yourPlaces } from "../places.ts";
 import { S } from "../state.ts";
 
 /** The list's card's reference. */
@@ -61,7 +60,7 @@ export function placesCard(): Description | null {
     actions: places.map((p) => ({
       label: placeName(p, places, towns),
       look: "wood sm",
-      after: el("span", "k-label", { text: `${whole(Math.round(roadTiles(o.region, at, p)))} tiles` }),
+      after: el("span", "k-label", { text: wayWords(roadTiles(o.region, at, p)) }),
       on: () => goTo(p),
     })),
   };

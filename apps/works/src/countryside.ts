@@ -15,7 +15,7 @@
  * (`standing`), but on the yard's own plots, which are the yard's to draw.
  */
 import { townPart } from "@sequoia-leaf/country";
-import { type Land, NONE } from "@sequoia-leaf/factory";
+import { type Land, NONE, outpostRefusal } from "@sequoia-leaf/factory";
 import { REGION } from "@sequoia-leaf/land";
 
 import { TILE } from "./art/belts.ts";
@@ -31,6 +31,7 @@ import type { Light } from "./lamplight.ts";
 import { CountryFar, countryFar } from "./map/country.ts";
 import { fromCountry, runAt, toCountry } from "./origin.ts";
 import { type Site, siteOf } from "./site.ts";
+import { S } from "./state.ts";
 
 /** Tiles round the view whose land is asked for: a town's part comes before the view reaches its lanes. */
 const WANTED = 160;
@@ -144,6 +145,12 @@ function stepNear(region: CountryRegion, view: Box): boolean {
   return all && !region.taking;
 }
 
+/** Whether you may take no outpost now (as many as may be taken, or your tier's commission not done; the rules' own refusal): an outpost town's free sites are not for you then. */
+function outpostsShut(): boolean {
+  const no = outpostRefusal(S.home, Number.POSITIVE_INFINITY);
+  return no?.code === "too_many" || no?.code === "not_yet";
+}
+
 /** A yard on its site before the country round it is open: the site, and the yard's ground, the country plain round it till the country comes. */
 export interface Sited {
   readonly site: Site;
@@ -202,6 +209,7 @@ export async function openCountryside(
   if (on === null) return null;
   const { site, region, ground } = on;
   const far = new CountryFar(region, site, net, homesOn());
+  far.outpostsShut = outpostsShut;
   const solid = new CountrySolid(region.region);
   // The walking solid's feet are made by the land's workers: no search a press starts makes land on the page's thread.
   solid.makeWith({ feet: (bx, by) => far.feet(bx, by) });

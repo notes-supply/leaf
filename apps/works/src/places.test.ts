@@ -11,7 +11,7 @@ import { addOutpost, create, type Land, NONE, type Yard } from "@sequoia-leaf/fa
 
 import { routeCountry } from "../test/route-country.ts";
 import { outsideGate } from "./figure/gate.ts";
-import { forgetPlaces, placeDoor, placeName, roadTiles, yourPlaceAt, yourPlaces } from "./places.ts";
+import { forgetPlaces, placeDoor, placeName, roadTiles, wayWords, yourPlaceAt, yourPlaces } from "./places.ts";
 import type { Site } from "./site.ts";
 
 afterEach(forgetPlaces);
@@ -126,5 +126,16 @@ describe("your places", () => {
     const roads = along(roadsWay(rc.region.layout, capital.id, there.id) ?? []);
     const end = Math.hypot(door.x / 16 - there.x, door.y / 16 - there.y);
     expect(roadTiles(rc.region, square, away)).toBeCloseTo(roads + end, 6);
+  });
+});
+
+describe("how far a way is, in words", () => {
+  test("one function says it everywhere: under a tile, here; a tile; tiles, whole, with their thousands", () => {
+    expect([wayWords(0.4), wayWords(1.2), wayWords(2), wayWords(34_330.6)]).toEqual([
+      "Here",
+      "1 tile",
+      "2 tiles",
+      "34,331 tiles",
+    ]);
   });
 });

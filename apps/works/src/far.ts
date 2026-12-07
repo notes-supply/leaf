@@ -45,6 +45,7 @@ import { alarm, blockColour, makePlan, overPlan, paintPlan, type Plan } from "./
 import { builds, eyeX, eyeY, type Group, S, standsOn, tileNudge, type Tool } from "./state.ts";
 import { stillsShown } from "./stills/drawn.ts";
 import { troubled } from "./trouble.ts";
+import { mapCovers } from "./ui/covers.ts";
 import { countryFar as farRungs, drivenRoad, tilePx } from "./zoom.ts";
 
 /** A plan for each size a step is drawn at, made when first gone out to; and its picture on the card, with which painting of the plan it shows (-1 once the card took it back). */
@@ -157,7 +158,8 @@ export function drawPlan(
     country.ownLand(y.land, L.owned);
     const near = neighboursFar(dx, dy, z);
     country.stillLands(near);
-    country.frame(g, { s: TILE * z, c, w: view[0], h: view[1] }, performance.now());
+    // The names placed clear of the interface over the map where it is now (`ui/covers.ts`).
+    country.frame(g, { s: TILE * z, c, w: view[0], h: view[1] }, performance.now(), mapCovers());
     if (P < 2) return [dx, dy];
     // The neighbours' yards the page holds still, as your own is drawn, under it.
     farYards.draw(g, near, P);
@@ -293,7 +295,8 @@ export function drawPlanMarks(g: Pen, y: Yard, dx: number, dy: number): void {
   const far = countryFar.now;
   if (far !== null)
     countryMarkers(g, dx, dy, z, far.px, {
-      names: () => far.plates(g),
+      // The names clear of you, your trap and the interface over the map.
+      names: (mine) => far.plates(g, [...mine, ...mapCovers()]),
       onSquare: (px, py) => {
         const at = toCountry(px, py);
         return far.onSquare(Math.floor(at.x / TILE), Math.floor(at.y / TILE));

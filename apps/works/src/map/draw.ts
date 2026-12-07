@@ -50,8 +50,9 @@ export const tilesOf = (sc: Scale): Bounds => ({
   y1: (sc.c.y + sc.h) / sc.s,
 });
 
-/** A town's square on the map: its middle, half its width and height, in tiles, and the town's name. */
+/** A town's square on the map: its town (none on the chooser's own), its middle, half its width and height, in tiles, and the town's name. */
 export interface Square {
+  readonly id?: number;
   readonly x: number;
   readonly y: number;
   readonly w: number;
@@ -88,13 +89,21 @@ export interface Marking {
   readonly picked: number | null;
 }
 
-/** A name to write on the map: where (the picture's pixels), what, in gold or cream, and how much it matters (0 the most). */
+/** What a name on the map names: a town, or a site. */
+export type Named = { readonly town: number } | { readonly site: number };
+
+/**
+ * A name to write on the map: where (the picture's pixels), what, in gold or cream, how much it matters
+ * (0 the most; under 0 before all), what it names, and where else it may stand where that is taken.
+ */
 export interface Plate {
   readonly x: number;
   readonly y: number;
   readonly text: string;
   readonly gold: boolean;
   readonly rank: number;
+  readonly of?: Named;
+  readonly alts?: readonly { readonly x: number; readonly y: number }[];
 }
 
 /** The colour of a road or lane far out: the road's earth at dusk. */
@@ -318,11 +327,7 @@ export class MapDrawing {
     picked: number | null,
   ): Plate[] {
     const out: Plate[] = [];
-    for (const q of this.plan.squares()) {
-      const at = pixelAt(sc, q.x, q.y);
-      const below = MapDrawing.near(sc.s) ? Math.round(q.h * sc.s) + 6 * sc.s : 4 * this.lineWidth;
-      out.push({ x: at.x, y: at.y + below + room / 2, text: q.name, gold: true, rank: 0 });
-    }
+    for (const q of this.plan.squares()) out.push(this.#townPlate(sc, room, q));
     if (!this.showsSites(sc.s)) return out;
     for (const p of this.plan.sitesIn(tilesOf(sc))) {
       const text = name(p);
@@ -330,10 +335,34 @@ export class MapDrawing {
       const mid = pixelAt(sc, p.cut.x, p.cut.y);
       const holder = whose(p);
       const rank = holder !== null || p.n === picked ? 1 : 2;
-      out.push({ x: mid.x, y: mid.y, text, gold: false, rank });
-      if (holder !== null) out.push({ x: mid.x, y: mid.y + room / 4, text: holder, gold: true, rank });
+      out.push({ x: mid.x, y: mid.y, text, gold: false, rank, of: { site: p.n } });
+      if (holder !== null)
+        out.push({ x: mid.x, y: mid.y + room / 4, text: holder, gold: true, rank, of: { site: p.n } });
     }
     return out;
+  }
+
+  /** A town's name under its square; where that is taken, over it, then beside it either way (`placePlates`). */
+  #townPlate(sc: Scale, room: number, q: Square): Plate {
+    const at = pixelAt(sc, q.x, q.y);
+    const near = MapDrawing.near(sc.s);
+    const [below, over] = near
+      ? [Math.round(q.h * sc.s) + 6 * sc.s, Math.round(q.h * sc.s) + 2 * sc.s]
+      : [4 * this.lineWidth, 3 * this.lineWidth];
+    const side = Math.round(q.w * (near ? sc.s : 0)) + room;
+    return {
+      x: at.x,
+      y: at.y + below + room / 2,
+      text: q.name,
+      gold: true,
+      rank: 0,
+      ...(q.id === undefined ? {} : { of: { town: q.id } }),
+      alts: [
+        { x: at.x, y: at.y - over },
+        { x: at.x + side, y: at.y + room / 8 },
+        { x: at.x - side, y: at.y + room / 8 },
+      ],
+    };
   }
 }
 

@@ -16,7 +16,6 @@
 import { close as closeCards } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { CORAL } from "@sequoia-leaf/kit/palette.ts";
-import { whole } from "@sequoia-leaf/kit/say.ts";
 import { faceFor, facesCame } from "@sequoia-leaf/kit/skin.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
@@ -26,6 +25,7 @@ import { atTownGate, townGate } from "../figure/square.ts";
 import { float } from "../fx.ts";
 import type { Offered } from "../home/here.ts";
 import { toCountry } from "../origin.ts";
+import { wayWords } from "../places.ts";
 import { yardSfx } from "../sound.ts";
 import { S } from "../state.ts";
 import { awayBySite, awayWords } from "../stills/catching.ts";
@@ -164,7 +164,7 @@ function ridingWords(t: Out["abroad"]["trap"], left: number | null): string {
   // Its way being looked for (`figure/asking.ts`): a moment, said as setting off.
   if (t?.settingOff === true) return "Setting off";
   if (t === null || t.speed <= 0) return "In the trap";
-  return left === null ? "Driving" : `${whole(Math.max(1, Math.round(left)))} tiles left`;
+  return left === null ? "Driving" : `${wayWords(Math.max(1, left))} left`;
 }
 
 /** What Home is called: with no yard here, the town its gate takes you to. */
@@ -172,16 +172,16 @@ export const homeName = (o: Out): string => (o.yardless ? CAPITAL : "Home");
 
 /** What Home does from where you are, in words. */
 export function homeWords(o: Out): string {
-  const far = whole(Math.round(o.homeTiles()));
+  const far = wayWords(o.homeTiles());
   const gate = o.yardless ? TOWN_GATE : "your gate";
   const [waits, by] = [o.trapWaitsAt, o.gateName()];
-  if (o.abroad.phase === "riding") return `Drives you to ${gate} by the roads. It is ${far} tiles away.`;
-  if (waits !== null)
-    return `Walks you to the trap at ${waits}, and it drives you to ${gate} by the roads. It is ${far} tiles away.`;
-  if (o.homeTiles() <= HOME_WALK) return `Walks you to ${gate}. It is ${far} tiles away.`;
+  const away = o.homeTiles() < 1 ? "You are there." : `It is ${far} away.`;
+  if (o.abroad.phase === "riding") return `Drives you to ${gate} by the roads. ${away}`;
+  if (waits !== null) return `Walks you to the trap at ${waits}, and it drives you to ${gate} by the roads. ${away}`;
+  if (o.homeTiles() <= HOME_WALK) return `Walks you to ${gate}. ${away}`;
   if (by !== null)
-    return `Calls the trap to ${by}, walks you out to it, and drives you to ${gate} by the roads. It is ${far} tiles away.`;
-  return `Calls the trap and drives you to ${gate} by the roads. It is ${far} tiles away.`;
+    return `Calls the trap to ${by}, walks you out to it, and drives you to ${gate} by the roads. ${away}`;
+  return `Calls the trap and drives you to ${gate} by the roads. ${away}`;
 }
 
 /** What is offered where you stand (`home/here.ts`): with no yard here, on foot, on a free home site that holds your yard. */
