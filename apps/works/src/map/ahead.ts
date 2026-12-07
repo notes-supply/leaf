@@ -234,9 +234,11 @@ export class Ahead {
    * and nothing is drawn at once.
    */
   prepare(g: Painter, sc: Scale, p: Painting, version: number, now: number, until: number): void {
+    // Nothing of a picture not shown yet is begun once the frame's share is spent: a page of tiles, the tiles, the plates wait for a later frame.
+    if (this.#clock() >= until) return;
     this.#ready(g, sc, true);
     this.#work(g, this.#region(sc), null, p, now, until);
-    this.#place(sc, p, version, now);
+    if (this.#clock() < until) this.#place(sc, p, version, now);
   }
 
   /** A frame at a far rung: the tiles the view `sc` needs drawn, laid on the card; `version` what the plates are placed for. */
@@ -400,7 +402,8 @@ export class Ahead {
     const sc = tileScale(s, w.tx, w.ty);
     if (!w.must || t === undefined) return p.made(sc);
     if (t.stale !== null) return now - t.stale >= LAND_MS || p.made(sc);
-    t.more = p.got(sc) !== t.got;
+    // Its own land now all made (whatever it was drawn over meanwhile), or more of it than when drawn.
+    t.more = p.made(sc) || p.got(sc) !== t.got;
     return t.more;
   }
 

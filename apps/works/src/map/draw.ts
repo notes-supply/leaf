@@ -206,7 +206,9 @@ export class MapDrawing {
     const own = { s: sc.s, box: tilesOf(sc) };
     // Not where Leaf keeps the land a pixel a tile: the rung's own come as soon as the next rung out's would.
     const sooner = sc.s <= 1 && times > 1 && !(sc.s === 1 && this.#tiles.keeps(view)) && this.#tiles.making(sc.s, view);
-    return this.#tiles.work(new Needed(view, sooner ? [{ s: out, box: view }, own] : [own]), ms, now);
+    // Every layer a frame draws the view with is kept while it is wanted, made or not: the next rung out's under the scale's own until they come.
+    const keeps = layersOf(sc.s).map(([s]) => ({ s, box: view }));
+    return this.#tiles.work(new Needed(view, sooner ? [{ s: out, box: view }, own] : [own], keeps), ms, now);
   }
 
   /** Draws the map at a scale on a canvas the picture's size. */

@@ -40,10 +40,17 @@ export const SKETCHED_TO = 1 / 8;
 export class Needed {
   readonly view: Bounds;
   readonly wants: readonly { readonly s: number; readonly box: Bounds }[];
+  /** What a frame draws and is kept, not made: never thrown out while it is wanted (`#forget`). */
+  readonly keeps: readonly { readonly s: number; readonly box: Bounds }[];
 
-  constructor(view: Bounds, wants: readonly { readonly s: number; readonly box: Bounds }[]) {
+  constructor(
+    view: Bounds,
+    wants: readonly { readonly s: number; readonly box: Bounds }[],
+    keeps: readonly { readonly s: number; readonly box: Bounds }[] = [],
+  ) {
     this.view = view;
     this.wants = wants;
+    this.keeps = keeps;
   }
 }
 
@@ -376,7 +383,9 @@ export class LandTiles {
    */
   #forget(needed: Needed): void {
     if (this.#pixels <= KEPT_PIXELS || this.#pixels === this.#trimmed) return;
-    const keep = new Set(needed.wants.flatMap(({ s, box }) => this.#wanted(s, box).map((w) => w.key)));
+    const keep = new Set(
+      [...needed.wants, ...needed.keeps].flatMap(({ s, box }) => this.#wanted(s, box).map((w) => w.key)),
+    );
     const { view } = needed;
     const [mx, my] = [(view.x0 + view.x1) / 2, (view.y0 + view.y1) / 2];
     const far = (b: Block): number => Math.hypot(b.x0 - mx, b.y0 - my);
