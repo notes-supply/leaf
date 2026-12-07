@@ -5,7 +5,8 @@
  */
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
-import { holdView, rungNow, stepTo, stepToYou } from "./camera.ts";
+import { holdView, inset, look, rungNow, stepTo } from "./camera.ts";
+import { youAt } from "./figure/you.ts";
 import { rungHooks } from "./ui/rungs.ts";
 import { countryFar, DRIVING_STEP, type Rung } from "./zoom.ts";
 
@@ -15,15 +16,24 @@ const screen = (): [number, number] => {
   return [Math.round(window.innerWidth * dpr), Math.round(window.innerHeight * dpr)];
 };
 
+/** The middle of what the interface leaves clear on the screen, CSS pixels: where `look` puts what it looks at. */
+export const clearMiddle = (): Pt => ({
+  x: (inset.left + window.innerWidth - inset.right) / 2,
+  y: (inset.top + window.innerHeight - inset.bottom) / 2,
+});
+
 /**
  * Goes to a rung, about you: the yard at the near step left for the far rungs; the site at the driving
  * rung, the town at half a pixel a tile, the country at the furthest the screen goes to, each with you
- * brought to its middle (`stepToYou`).
+ * in its middle: you are brought to the middle of what is clear, and the step is taken about it, so you
+ * are in view at the far rungs whatever the view held before (never an empty corner of the sea).
  */
 export function zoomToRung(r: Rung): void {
   const far = countryFar(...screen());
-  if (r === "yard") stepTo("near", null);
-  else stepToYou(r === "site" ? DRIVING_STEP : r === "town" ? -far.indexOf(1 / 2) : 1 - far.length);
+  if (r === "yard") return stepTo("near", null);
+  const c = youAt();
+  if (c !== null) look(c.x, c.y, true);
+  stepTo(r === "site" ? DRIVING_STEP : r === "town" ? -far.indexOf(1 / 2) : 1 - far.length, clearMiddle());
 }
 
 /**

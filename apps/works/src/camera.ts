@@ -393,12 +393,7 @@ function zoomAbout(by: number, about: Pt, withYou: boolean): boolean {
 
 /** The move between rungs in the country (`glide.ts`), and the rungs still to take once it ends (a zoom in's, or a move out to the driving rung's), about where. */
 const glide = new Glide();
-const going: { in: number; about: Pt; withYou: boolean; centre: boolean } = {
-  in: 0,
-  about: { x: 0, y: 0 },
-  withYou: false,
-  centre: false,
-};
+const going: { in: number; about: Pt; withYou: boolean } = { in: 0, about: { x: 0, y: 0 }, withYou: false };
 
 /** Steps `by` rungs in the country, moving there over `ms` (`glide.ts`; a zoom in, or a move out from the near steps to the rungs, is taken as its move ends, `glideFrame`). Says whether it changed. */
 function glideBy(by: number, about: Pt, withYou: boolean, ms = GLIDE_MS): boolean {
@@ -448,38 +443,8 @@ function glideFrame(): void {
     // About where you were drawn at the last frame, where the view still has you (as `driveZoom`).
     const c = going.withYou ? (edges.drawn ?? youAt()) : null;
     zoomAbout(by, c ? toPage(c.x, c.y) : going.about, c !== null);
-    if (going.centre) centreYou();
   }
   placePicture();
-}
-
-/**
- * In the country, goes to a step of the ladder about you and, once there, brings you to the middle of
- * the view (the rung bar's far rungs, `ladder.ts`): you are in view at the Town and Country rungs
- * whatever the view held before, never an empty corner of the sea.
- */
-export function stepToYou(step: number): void {
-  stepTo(step, null);
-  going.centre = true;
-  // Taken at once (or nothing to take): brought to you now; else as the move ends (`glideFrame`).
-  if (going.in === 0) centreYou();
-}
-
-/**
- * Eases the view so a point of the page (`p`) shows at a point of the screen (CSS pixels): a place
- * pressed on the map brought out from under its card's sheet (`map-press.ts`). The view lets go of you.
- */
-export function showAt(p: Pt, sx: number, sy: number): void {
-  const k = S.view.dpr / S.view.z;
-  follow.letGo();
-  goal = { x: p.x - sx * k, y: p.y - sy * k };
-}
-
-/** You brought to the middle of the view, eased. */
-function centreYou(): void {
-  going.centre = false;
-  const c = youAt();
-  if (c !== null) look(c.x, c.y);
 }
 
 /** How far the middle of what the interface leaves clear is from the view's corner, in the yard's pixels. */

@@ -10,14 +10,15 @@ import type { Place } from "@sequoia-leaf/factory";
 import { shown as cardUp } from "@sequoia-leaf/kit/card.ts";
 import type { Box } from "@sequoia-leaf/kit/place.ts";
 
-import { holdView, inset, rungNow, showAt } from "./camera.ts";
+import { holdView, inset, look, rungNow } from "./camera.ts";
 import { countryside } from "./countryside.ts";
 import { youAt } from "./figure/you.ts";
+import { clearMiddle } from "./ladder.ts";
 import { countryFar, type MapPlace } from "./map/country.ts";
 import { markerReach } from "./map/marker-reach.ts";
 import { wordPixels } from "./map/plates.ts";
 import { fromCountry, toCountry } from "./origin.ts";
-import { toPage } from "./state.ts";
+import { S, toPage } from "./state.ts";
 import { coverBoxes } from "./ui/covers.ts";
 import { placeHooks, showPlace } from "./ui/place-card.ts";
 
@@ -61,4 +62,11 @@ export function pressedMap(p: Place, pageX: number, pageY: number): boolean {
   const mid = middleOf(place);
   if (shown?.sheet === true && mid !== null) showAt(mid, window.innerWidth / 2, (inset.top + shown.box.y) / 2);
   return true;
+}
+
+/** Eases the view so a point of the page (`p`) shows at a point of the screen (`sx`, `sy`, CSS pixels): what `look` puts at the clear middle is `p` moved by the difference. */
+function showAt(p: Place, sx: number, sy: number): void {
+  const k = S.view.dpr / S.view.z;
+  const mid = clearMiddle();
+  look(p.x + (mid.x - sx) * k, p.y + (mid.y - sy) * k);
 }
