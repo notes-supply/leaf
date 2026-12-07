@@ -56,7 +56,7 @@ import { type GivingUp, type OutpostChoices, outpostsOn, type OutpostTaking } fr
 import { type Buying, type Ends, type Joining, lengthsFor, routesOn, type Sending } from "./route-keeping.ts";
 import { listOf, NO_ROUTES, type RoutesList, routesOf } from "./route-marks.ts";
 import type { SiteBox } from "./site-work.ts";
-import { type Asked, CountrySites, type Sites } from "./sites.ts";
+import { type Asked, CountrySites, LAND_NOT_MADE, type Sites } from "./sites.ts";
 
 export type { Coming, Refusal, Shut, Taking } from "./home-keeping.ts";
 
@@ -271,7 +271,7 @@ function offersOn(sites: Sites, claims: Claims["Service"]) {
         site: b.site,
         kind: b.kind,
         free: !taken.has(b.site),
-        holds: held && (holding?.value.has(b.site) ?? true),
+        holds: held && !sites.unmade(b.site) && (holding?.value.has(b.site) ?? true),
         yours: b.site === home,
       }));
       return { is: "kept", value };
@@ -410,7 +410,9 @@ const notOffered = refused(
 
 const plotName = (id: string): string => LAND.plots.find((p) => p.id === id)?.name ?? "A plot of your yard";
 
-const refusedSite = (why: "no_such_site" | "town_not_open", second: boolean): Refusal =>
-  why === "no_such_site" && !second
+const refusedSite = (why: "no_such_site" | "town_not_open" | "not_made", second: boolean): Refusal => {
+  if (why === "not_made") return refused("land_not_made", LAND_NOT_MADE);
+  return why === "no_such_site" && !second
     ? refused("no_such_site", "There is no such site")
     : refused("town_not_open", "That site is not in a town open for homes");
+};

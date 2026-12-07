@@ -12,7 +12,7 @@
  * not kept yet is "coming" too, until the plan's thread has kept it.
  */
 import { composeSiteMap, COUNTRY_SEED, type SiteRecord } from "@sequoia-leaf/country";
-import { Context, Effect, Layer, Scope } from "effect";
+import { Cause, Context, Effect, Layer, Scope } from "effect";
 import { RpcClient, RpcWorker } from "effect/rpc";
 
 import { AppConfig } from "../config.ts";
@@ -57,6 +57,12 @@ export type SiteMapAnswer =
 /** What is worked out off the thread: kept, or coming, and in how many seconds to ask again. */
 export type Asked<A> = { readonly is: "kept"; readonly value: A } | { readonly is: "coming"; readonly seconds: number };
 
+/** A site's land as the sites give it (`Sites.land`): as the thread made it (`Made`), or none, Leaf could not make it. */
+export type Taking = Made | { readonly refused: "not_made" };
+/** A site's land Leaf could not make (`Sites.land`): the take refused in words, never a fault. */
+const NOT_MADE: Taking = { refused: "not_made" };
+/** What a take is told where Leaf could not make the site's land: a site to pass by. */
+export const LAND_NOT_MADE = "This site's land could not be made. Choose another site.";
 /** In how many seconds a page asks again for what is being worked out. */
 export const ASK_AGAIN = 2;
 /** How many towns' maps of their sites far out Leaf holds: one each, for those asked for last (the capital's is 13.7 MB). */
@@ -74,11 +80,13 @@ export interface Sites {
   /** The capital's second-kind sites that hold a yard that has reached these plots. */
   readonly seconds: (reached: readonly string[]) => Effect.Effect<Asked<readonly SiteBox[]>>;
   /** A site's land as a record, for a yard that has reached these plots; coming while a part it needs is not kept. */
-  readonly land: (site: number, reached: readonly string[]) => Effect.Effect<Made | { readonly coming: number }>;
+  readonly land: (site: number, reached: readonly string[]) => Effect.Effect<Taking | { readonly coming: number }>;
   /** The home sites of a town open for outposts (none for another), kept for good once known. */
   readonly outposts: (town: number) => Effect.Effect<Asked<readonly SiteBox[]>>;
   /** A home site's land as an outpost, as a record; coming while a part it needs is not kept. */
-  readonly outpostLand: (site: number) => Effect.Effect<Made | { readonly coming: number }>;
+  readonly outpostLand: (site: number) => Effect.Effect<Taking | { readonly coming: number }>;
+  /** Whether Leaf could not make a site's land since it began: such a site is offered no more (`land`). */
+  readonly unmade: (site: number) => boolean;
   /** A cart route between two home sites' gates: its length in tiles, its legs' and the towns at its ends (nulls where none is known); coming while a part it needs is not kept. */
   readonly routeLength: (from: number, to: number) => Effect.Effect<Routed | { readonly coming: number }>;
   /**
@@ -167,6 +175,32 @@ function siteMapsOn(started: Effect.Effect<SiteWorker, unknown>, scope: Scope.Sc
     });
 }
 
+/**
+ * Lands as the sites give them (`Sites.land`, `outpostLand`): what the thread made of a site's land,
+ * or coming for a part it needs that is not kept; or, where it could not be made (a fault in making it,
+ * or in the thread), refused, said in the log, and the site kept among those `unmade` since Leaf
+ * began, which are offered no more (`offerable`: the second-kind sites and a town's outposts; a town's
+ * homes by `Sites.unmade`) until a Leaf that makes them begins. Making a land never fails the call.
+ */
+function landsMade(started: Effect.Effect<SiteWorker, unknown>) {
+  const unmade = new Set<number>();
+  const made = (site: number, work: (w: SiteWorker) => Effect.Effect<Worked<Made>, unknown>) =>
+    Effect.flatMap(started, work).pipe(
+      Effect.map((got): Taking | { readonly coming: number } => (isMissing(got) ? { coming: ASK_AGAIN } : got)),
+      Effect.catchCause((cause) =>
+        Cause.hasInterruptsOnly(cause)
+          ? Effect.interrupt
+          : Effect.logError("country_land_not_made", cause).pipe(
+              Effect.annotateLogs({ site }),
+              Effect.andThen(Effect.sync(() => void unmade.add(site))),
+              Effect.as(NOT_MADE),
+            ),
+      ),
+    );
+  const offerable = (boxes: readonly SiteBox[]): readonly SiteBox[] => boxes.filter((b) => !unmade.has(b.site));
+  return { made, offerable, unmade: (site: number) => unmade.has(site) };
+}
+
 /** The sites, worked out by `worker` (started at the first question, and kept for as long as the layer lasts). */
 export const sitesOn = (worker: Effect.Effect<SiteWorker, unknown, Scope.Scope>) =>
   Layer.effect(CountrySites)(
@@ -212,12 +246,9 @@ export const sitesOn = (worker: Effect.Effect<SiteWorker, unknown, Scope.Scope>)
       const seconds: Slots<readonly SiteBox[]> = { kind: "seconds", kept: recent(HOLDINGS_KEPT) };
       const outposts: Slots<readonly SiteBox[]> = { kind: "outposts", kept: recent(HOLDINGS_KEPT) };
       const siteMap = siteMapsOn(started, scope, working);
-      /** What the thread made of a site's land, or coming for a part it needs that is not kept. */
-      const made = (work: (w: SiteWorker) => Effect.Effect<Worked<Made>, unknown>) =>
-        Effect.flatMap(started, work).pipe(
-          Effect.map((got) => (isMissing(got) ? { coming: ASK_AGAIN } : got)),
-          Effect.orDie,
-        );
+      const lands = landsMade(started);
+      const made = lands.made;
+      const offerable = lands.offerable;
       return {
         homes: (town) =>
           ask(
@@ -234,21 +265,28 @@ export const sitesOn = (worker: Effect.Effect<SiteWorker, unknown, Scope.Scope>)
             (got) => new Set(got.sites),
           ),
         seconds: (reached) =>
-          ask(
-            seconds,
-            reachKey(reached),
-            (w) => w.seconds(reached),
-            (got) => got.sites,
+          Effect.map(
+            ask(
+              seconds,
+              reachKey(reached),
+              (w) => w.seconds(reached),
+              (got) => got.sites,
+            ),
+            (got) => (got.is === "kept" ? { is: "kept", value: offerable(got.value) } : got),
           ),
-        land: (site, reached) => made((w) => w.land(site, reached)),
+        land: (site, reached) => made(site, (w) => w.land(site, reached)),
         outposts: (town) =>
-          ask(
-            outposts,
-            String(town),
-            (w) => w.outposts(town),
-            (got) => got.sites,
+          Effect.map(
+            ask(
+              outposts,
+              String(town),
+              (w) => w.outposts(town),
+              (got) => got.sites,
+            ),
+            (got) => (got.is === "kept" ? { is: "kept", value: offerable(got.value) } : got),
           ),
-        outpostLand: (site) => made((w) => w.outpostLand(site)),
+        outpostLand: (site) => made(site, (w) => w.outpostLand(site)),
+        unmade: lands.unmade,
         routeLength: (from, to) =>
           Effect.flatMap(started, (w) => w.routeLength(from, to)).pipe(
             Effect.map((got) => (isMissing(got) ? { coming: ASK_AGAIN } : got)),

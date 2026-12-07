@@ -47,7 +47,7 @@ import {
   yardOf,
 } from "./home-keeping.ts";
 import type { SiteBox } from "./site-work.ts";
-import type { Sites } from "./sites.ts";
+import { LAND_NOT_MADE, type Sites } from "./sites.ts";
 
 /** Why an outpost is not taken or given up, as a page shows it. */
 export type OutpostRefusal = {
@@ -62,7 +62,8 @@ export type OutpostRefusal = {
     | "price_moved"
     | "not_enough_coins"
     | "not_yours"
-    | "not_bare";
+    | "not_bare"
+    | "land_not_made";
   readonly message: string;
 };
 export type OutpostTaking =
@@ -183,6 +184,7 @@ const takeNow = (cx: Keeping, playing: Playing, site: number, asked: number) => 
     const made = yield* cx.sites.outpostLand(site);
     if ("coming" in made) return { answer: { is: "coming", seconds: made.coming } };
     if ("box" in made) return yield* keepOutpost(cx, playing, { ...now, yard: now.yard }, made, asked);
+    if ("refused" in made && made.refused === "not_made") return { answer: no("land_not_made", LAND_NOT_MADE) };
     return {
       answer:
         "refused" in made && made.refused === "town_not_open"

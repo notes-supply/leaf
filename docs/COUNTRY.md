@@ -218,7 +218,14 @@ How a home's land is made:
    leaves the stamp, it runs on two tiles wide with fords, and ends in a pool short of the outline,
    so it rises and ends inside the site.
 3. **Natural plots.** The outline's remaining tiles are divided into plots of about 400 tiles,
-   none under 120, at most 250 plots on a land. Each grows outward from its own start tile over
+   none under 120, at most 250 plots on a land. Where plots of that size would be more than 250 (58
+   of the capital's 439 second-kind sites, the largest outlines), they are grown larger, their size
+   following the outline's tiles, until the land holds at most 200 (`REGROWN_MOST`, well inside the
+   rule's 250 and the 254 a land record can number); every other land is made as before, byte for
+   byte (`grownWithin`, pinned over every site: `seconds.pins.ts` with `site.pins.ts` and
+   `outpost.pins.ts`). A land Leaf cannot make all the same is never a fault: the take is refused in
+   words (`land_not_made`, "This site's land could not be made. Choose another site."), Leaf logs
+   `country_land_not_made`, and the site is offered no more until a Leaf that makes it begins. Each grows outward from its own start tile over
    neighbouring tiles; crossing a change of ground (wood, water, a band of the land's height) costs
    more, so borders run along wood edges, the stream and brows. The starts lie on a grid about a
    plot's side apart, shaken by the site's own chance, and a step to any of the eight tiles round

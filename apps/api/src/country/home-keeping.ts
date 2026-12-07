@@ -46,7 +46,8 @@ export type Refusal = {
     | "not_offered"
     | "bought_land"
     | "moved_lately"
-    | "no_road";
+    | "no_road"
+    | "land_not_made";
   readonly message: string;
 };
 
