@@ -34,6 +34,12 @@ export const moverWaits: { now: () => boolean } = { now: () => false };
  */
 export const landCame: { now: () => void } = { now: () => undefined };
 
+/**
+ * How many frames an answer is held once it is found, before it is given: a review's (`test/drives.ts`),
+ * for answers landing as late as a slow machine's do, a set delay. None on a page.
+ */
+export const answering = { after: 0 };
+
 /** What a search yields: its share of the frame is spent, or it met land whose solid has not come. */
 export type Ask = "slice" | "land";
 
@@ -161,6 +167,8 @@ export class Wanted<T> {
   #n = 0;
   /** The frame it last took a slice in (`slice.frame`). */
   #frame = -1;
+  /** What the search waited on found, held until a frame (`answering.after`). */
+  #found: { readonly value: T; readonly at: number } | null = null;
   #now: {
     readonly n: number;
     readonly search: Search<T>;
@@ -172,12 +180,14 @@ export class Wanted<T> {
   ask(search: Search<T>, answer: (found: T) => void, to: Place | null = null): void {
     this.#n++;
     this.#now = { n: this.#n, search, answer, to };
+    this.#found = null;
   }
 
   /** What it was for is superseded: no answer before now is given. */
   drop(): void {
     this.#n++;
     this.#now = null;
+    this.#found = null;
   }
 
   /** Whether a search is waited on; and where it is for. */
@@ -192,12 +202,17 @@ export class Wanted<T> {
   step(): void {
     const w = this.#now;
     if (w === null) return;
-    const first = this.#frame !== slice.frame;
-    this.#frame = slice.frame;
-    const found = runSlice(w.search, first);
-    if (found === PENDING || w.n !== this.#n) return;
-    this.#now = null;
-    w.answer(found);
+    if (this.#found === null) {
+      const first = this.#frame !== slice.frame;
+      this.#frame = slice.frame;
+      const found = runSlice(w.search, first);
+      if (found === PENDING || w.n !== this.#n) return;
+      this.#found = { value: found, at: slice.frame + answering.after };
+    }
+    if (slice.frame < this.#found.at) return;
+    const { value } = this.#found;
+    [this.#now, this.#found] = [null, null];
+    w.answer(value);
   }
 }
 

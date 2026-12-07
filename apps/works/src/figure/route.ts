@@ -16,6 +16,7 @@ import type { Region } from "@sequoia-leaf/land";
 
 import { fromCountry, toCountry } from "../origin.ts";
 import { ALL_LAND, drain, type LandAsk, landAt, type Search, settled } from "./asking.ts";
+import { unspiked } from "./lines.ts";
 
 /**
  * The most squares one search in the country looks at: a way round anything within about ten tiles
@@ -65,7 +66,9 @@ export function* roadStopsTo(
   if (way === null) return null;
   const stops: Place[] = [];
   let last = from;
-  for (const t of [...way.out, ...way.roads, ...(way.in ?? [])]) {
+  // Over the plan's spikes, as its road lines are followed (`unspiked`): a line that doubles back on itself is
+  // not driven out to its tip and back.
+  for (const t of unspiked([...way.out, ...way.roads, ...(way.in ?? [])])) {
     const p = fromCountry(t.x * PX + PX / 2, t.y * PX + PX / 2);
     if (Math.hypot(p.x - last.x, p.y - last.y) < STRIDE) continue;
     stops.push(p);

@@ -197,11 +197,15 @@ export function tilesLeftSaid(o: Pick<Out, "abroad" | "trip">): number | null {
  */
 function ridingWords(o: Out): string {
   const [t, to, left] = [o.abroad.trap, o.trip.to, tilesLeftSaid(o)];
-  // Tiles left alone, as ever: no time while the trap's way is being changed under it.
-  if (left !== null) return `${to === null ? "" : `To ${to}: `}${tilesText(Math.max(1, left))} left`;
+  // Tiles left alone, as ever: no time while the trap's way is being changed under it. Standing for its way on, it says so.
+  if (left !== null) {
+    const words = `${t?.waiting === true ? "finding the way on, " : ""}${tilesText(Math.max(1, left))} left`;
+    return to === null ? words.charAt(0).toUpperCase() + words.slice(1) : `To ${to}: ${words}`;
+  }
   // Its way being looked for (`figure/asking.ts`): a moment, said as setting off.
   if (t?.settingOff === true) return "Setting off";
   if (t?.why != null) return t.why;
+  if (t?.waiting === true) return "Finding the way on";
   return t === null || t.speed <= 0 ? "In the trap" : "Driving";
 }
 

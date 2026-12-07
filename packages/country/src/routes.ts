@@ -316,7 +316,7 @@ function squareNearest(plan: Plan, at: At): number {
  */
 export function placeWay(plan: Plan, from: At, to: At | number, reach: number = ROAD_REACH): PlaceWay | null {
   const site = typeof to === "number";
-  const b = site ? meeting(plan, to) : meetingAt(plan, to);
+  const b = site ? once(meeting(plan, to)) : meetingAt(plan, to);
   const town = b?.town ?? (site ? townOfSite(plan, to) : squareNearest(plan, to));
   // Of the towns whose lanes or roads come about as near the first place as the nearest do (`MEET_SLACK`):
   // the shortest way in all, the way to where it meets them counted too (a site at a town's edge may lie
@@ -325,7 +325,7 @@ export function placeWay(plan: Plan, from: At, to: At | number, reach: number = 
   let [best, long] = [null as PlaceWay | null, Number.POSITIVE_INFINITY];
   // At a site's gate, met as Leaf measures a drive from the site (`meeting`): its own way in, not the lane nearest.
   const gate = gateSiteAt(plan, from);
-  const own = gate === null ? null : meeting(plan, gate);
+  const own = gate === null ? null : once(meeting(plan, gate));
   const met = [...(own === null ? [] : [{ ...own, far: 0 }]), ...placeMeetings(plan, from, reach)];
   const least = Math.min(...met.map((m) => m.far));
   for (const a of met.filter((m) => m.far <= least + MEET_SLACK)) {
@@ -335,6 +335,15 @@ export function placeWay(plan: Plan, from: At, to: At | number, reach: number = 
     if (all < long) [best, long] = [way, all];
   }
   return best;
+}
+
+/**
+ * A site's meeting way with no point twice running (a square the way starts at, and the network's way
+ * from it, both): as the road chain has them (`joined`), so where the two part is where they really
+ * part (`parting`), and the way does not go on to the square and back to the junction before it.
+ */
+function once<T extends { readonly way: readonly At[] }>(m: T | null): T | null {
+  return m === null ? null : { ...m, way: joined([m.way]) };
 }
 
 /** How much further than the nearest a town's lanes or roads may be met for `placeWay` to weigh them, in tiles. */

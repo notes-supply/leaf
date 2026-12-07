@@ -163,9 +163,10 @@ function apart(ax: number, ay: number, bx: number, by: number): number {
 
 /**
  * The nearest place feet asking `foot` room stand clear of what is solid, from `x`, `y` (`freed`'s rings, for
- * any feet): a trap's search starts and ends where its own room fits, never on a square it cannot step from.
+ * any feet), and reached from there in a straight line: a trap's search starts and ends where its own room
+ * fits, never on a square it cannot step from, nor one across a fence from where it is.
  */
-function freedFor(solid: Solid, x: number, y: number, foot: number): Place {
+export function freedFor(solid: Solid, x: number, y: number, foot: number): Place {
   if (foot === FOOT || unsound(solid, x, y, foot) === null) return freed(solid, x, y);
   const [cx, cy] = [Math.floor(x / SQUARE), Math.floor(y / SQUARE)];
   for (let r = 1; r <= FREE_RINGS; r++) {
@@ -174,7 +175,8 @@ function freedFor(solid: Solid, x: number, y: number, foot: number): Place {
       for (let dx = -r; dx <= r; dx += Math.abs(dy) === r ? 1 : 2 * r) {
         const p = standOn(cx + dx, cy + dy);
         const far = Math.hypot(p.x - x, p.y - y);
-        if (far < near && unsound(solid, p.x, p.y, foot) === null) [best, near] = [p, far];
+        if (far < near && unsound(solid, p.x, p.y, foot) === null && blocked(solid, x, y, p.x, p.y, 0.5) === null)
+          [best, near] = [p, far];
       }
     if (best !== null) return best;
   }
@@ -282,7 +284,8 @@ function* squaresTo(
     yield* landAt(land, q.xOf(cur) * SQUARE + SQUARE / 2, q.yOf(cur) * SQUARE + SQUARE / 2);
     looked++;
     q.done.add(cur);
-    if (cur === target || goal?.(q.xOf(cur), q.yOf(cur)) === true) return { end: cur, found: true };
+    // Given what is wanted, only that ends it (the target only leads it on); else the target.
+    if (goal === null ? cur === target : goal(q.xOf(cur), q.yOf(cur))) return { end: cur, found: true };
     const far = apart(q.xOf(cur), q.yOf(cur), tx, ty);
     if (far < nearestFar) [nearest, nearestFar] = [cur, far];
     spread(q, cur, tx, ty);
@@ -313,8 +316,11 @@ export function* wayToAny(
   const [tx, ty] = [Math.floor(toward.x / SQUARE), Math.floor(toward.y / SQUARE)];
   const { end, found } = yield* squaresTo(q, land, first, tx, ty, most, (x, y) => wanted(standOn(x, y)));
   if (!found) return { points: [], whole: false };
-  // On a wanted square already: there.
-  if (end === first) return { points: [{ x: from.x, y: from.y }], whole: true };
+  // On a wanted square already: there, or onto the wanted place of the square it stands on.
+  if (end === first) {
+    const at = standOn(q.xOf(first), q.yOf(first));
+    return { points: wanted(from) ? [{ x: from.x, y: from.y }] : [{ x: from.x, y: from.y }, at], whole: true };
+  }
   const squares: Place[] = [];
   for (let key: number | undefined = end; key !== undefined; key = q.from.get(key))
     squares.push(standOn(q.xOf(key), q.yOf(key)));

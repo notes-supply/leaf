@@ -45,8 +45,8 @@ import type { Ground } from "./reins.ts";
 import { COUNTRY_MOST, roadStopsTo } from "./route.ts";
 import { STEP, Ticks } from "./ticks.ts";
 import { sideOf } from "./trap-face.ts";
-import { TRAP_ROOM, trapWayTo } from "./trap-way.ts";
-import { type Found, Trap } from "./trap.ts";
+import { type Found, TRAP_ROOM, trapWayTo } from "./trap-way.ts";
+import { Trap } from "./trap.ts";
 import { Walker } from "./walker.ts";
 import { wayTo, wayToAny } from "./way.ts";
 import { type Put, ringOf } from "./you.ts";
@@ -221,8 +221,7 @@ export class Abroad {
 
   /** The way you stand on (or drive on): a road or a lane; else open ground. */
   groundUnder(): Ground {
-    const p = this.place;
-    return this.#lines.near(p.x, p.y, 96).find((n) => n.far <= n.line.half)?.line.kind ?? "off";
+    return groundOf(this.#lines, this.place);
   }
 
   /** Where you are: the trap's spot while you drive, else your feet. */
@@ -311,6 +310,8 @@ export class Abroad {
     const near = yield* trapWayTo(solid, land, from, [to], COUNTRY_MOST);
     if (near?.whole === "whole") return { plan: near, stops: [to] };
     const road = yield* roadStopsTo(this.#region, solid, land, from, to);
+    // None by the lanes and roads: the start is further than they reach (`ROAD_REACH`, 400 tiles), past where any
+    // search for a lane could come (`ANY_LANE_MOST`), so as near as the way straight there comes.
     if (road === null) return near === null ? null : { plan: near, stops: [to] };
     const plan = yield* trapWayTo(solid, land, from, road.stops, TO_LANES_MOST);
     if (plan !== null && (plan.reached > 0 || plan.cut)) return { plan, stops: road.stops, short: road.short };
@@ -333,7 +334,7 @@ export class Abroad {
   }
 
   /** Whether a place is on a lane or a road (`groundUnder`'s rule). */
-  readonly #onLanes = (p: Place): boolean => this.#lines.near(p.x, p.y, 96).some((n) => n.far <= n.line.half);
+  readonly #onLanes = (p: Place): boolean => groundOf(this.#lines, p) !== "off";
 
   /**
    * Calls the trap, or gets down from it: on foot it comes and you get up; driving, it draws up and
@@ -693,4 +694,9 @@ export class Abroad {
       put(dot(b.colour, size), Math.round(b.x + inset) - cx, Math.round(b.y + inset) - cy, b.row - 0.5);
     }
   }
+}
+
+/** The ground a place is on, as the trap's reins see it: within a road's or a lane's breadth of its line, that; else the open. */
+export function groundOf(lines: Lines, p: Place): Ground {
+  return lines.near(p.x, p.y, 96).find((n) => n.far <= n.line.half)?.line.kind ?? "off";
 }

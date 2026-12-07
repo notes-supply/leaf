@@ -12,7 +12,7 @@
  */
 import type { Place } from "@sequoia-leaf/factory";
 
-/** How far ahead of where it has come the mover's nearest point of the way is looked for, in pixels. */
+/** How far ahead of where it has come the mover's nearest point of the way is looked for, in pixels: a walker's (`Course.reach`). */
 const REACH = 24;
 
 const far = (a: Place, b: Place): number => Math.hypot(b.x - a.x, b.y - a.y);
@@ -28,8 +28,14 @@ export class Course {
   readonly #at: number[];
   /** How far along the way the mover has come. */
   #gone = 0;
+  /**
+   * How far ahead of where it has come its nearest point of the way is looked for, in pixels: a walker
+   * keeps to the way's line, 24; a trap rounds a corner on its arc, and its nearest point jumps on further.
+   */
+  readonly #reach: number;
 
-  constructor(from: Place, points: readonly Place[]) {
+  constructor(from: Place, points: readonly Place[], reach = REACH) {
+    this.#reach = reach;
     this.#points = [{ x: from.x, y: from.y }];
     this.#at = [0];
     this.add(points);
@@ -38,6 +44,9 @@ export class Course {
   /** The way's last point, and its length. */
   get end(): Place {
     return this.#points.at(-1) ?? { x: 0, y: 0 };
+  }
+  get length(): number {
+    return this.#long;
   }
   get #long(): number {
     return this.#at.at(-1) ?? 0;
@@ -75,14 +84,19 @@ export class Course {
 
   /** The stretch `s` pixels along the way lies on. */
   #stretchOf(s: number): number {
-    let k = 0;
-    while (k + 2 < this.#points.length && (this.#at[k + 1] ?? 0) <= s) k++;
-    return k;
+    // The last stretch beginning at or before `s` (the first, where none does), by halving: the distances only grow.
+    let [lo, hi] = [0, Math.max(0, this.#points.length - 2)];
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if ((this.#at[mid] ?? 0) <= s) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
   }
 
-  /** How far along the way a place has come: the nearest point to it within `REACH` ahead of where it had come. */
+  /** How far along the way a place has come: the nearest point to it within its reach ahead of where it had come. */
   #pass(p: Place): void {
-    const [from, to] = [this.#gone, Math.min(this.#long, this.#gone + REACH)];
+    const [from, to] = [this.#gone, Math.min(this.#long, this.#gone + this.#reach)];
     let [best, near] = [from, far(p, this.#pointAt(from))];
     for (let k = this.#stretchOf(from); k + 1 < this.#points.length && (this.#at[k] ?? 0) <= to; k++) {
       const [a, b] = [this.#points[k], this.#points[k + 1]];
@@ -96,6 +110,15 @@ export class Course {
       if (d < near) [best, near] = [s, d];
     }
     this.#gone = best;
+  }
+
+  /** Where a mover at `p` is along the way, as it is followed: how far along it has come, how far it stands off the way there, and which way the way runs there (radians). */
+  where(p: Place): { readonly along: number; readonly off: number; readonly runs: number } {
+    this.#pass(p);
+    const at = this.#pointAt(this.#gone);
+    const [a, b] =
+      this.#gone + 8 <= this.#long ? [at, this.#pointAt(this.#gone + 8)] : [this.#pointAt(this.#gone - 8), at];
+    return { along: this.#gone, off: far(p, at), runs: Math.atan2(b.y - a.y, b.x - a.x) };
   }
 
   /** How far it is from a place to the way's end, along the way. */
@@ -115,9 +138,10 @@ export class Course {
   bendPace(p: Place, reach: number, arc: (radius: number) => number, brake: number): number {
     this.#pass(p);
     let most = Number.POSITIVE_INFINITY;
-    const left = this.#long - this.#gone;
-    const at = (s: number): Place => this.#pointAt(this.#gone + Math.min(s, left));
-    for (let s = 0; s < Math.min(reach, left); s += BEND / 4) {
+    const at = (s: number): Place => this.#pointAt(Math.min(s, this.#long));
+    // Judged over lengths set along the way itself, not from where the mover is: a bend is judged alike at every step.
+    const step = BEND / 4;
+    for (let s = Math.floor(this.#gone / step) * step; s < Math.min(this.#gone + reach, this.#long); s += step) {
       const [a, b, c] = [at(s), at(s + BEND), at(s + 2 * BEND)];
       // Too little of the way left past it to judge a bend by.
       if (far(a, b) < 8 || far(b, c) < 8) continue;
@@ -125,7 +149,7 @@ export class Course {
       const bend = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)));
       if (bend < 0.05) continue;
       const pace = arc((far(a, b) + far(b, c)) / 2 / bend);
-      most = Math.min(most, Math.sqrt(pace * pace + 2 * brake * s));
+      most = Math.min(most, Math.sqrt(pace * pace + 2 * brake * Math.max(0, s - this.#gone)));
     }
     return most;
   }

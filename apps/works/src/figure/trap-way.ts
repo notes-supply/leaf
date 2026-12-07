@@ -25,8 +25,13 @@ export interface Planned {
   readonly course: Course;
   readonly whole: "whole" | "near";
   readonly reached: number;
+  /** How far along its course each stop it reaches is, in pixels. */
+  readonly stopsAt: readonly number[];
   readonly cut: boolean;
 }
+
+/** How far ahead along its course the trap's nearest point is looked for (`Course`): about its arc round a corner at a bend's pace. */
+const PASS = 64;
 
 /** The most of a way planned at once along its stops, in pixels: a long road's stops are planned on as the trap comes. */
 const PLAN_MOST = 2 * REACH;
@@ -48,8 +53,15 @@ export function* trapWayTo(
   most: number,
 ): Search<Planned | null> {
   const points: Place[] = [];
+  const stopsAt: number[] = [];
   let [at, reached, long] = [from, 0, 0];
-  const near = (cut: boolean): Planned => ({ course: new Course(from, points), whole: "near", reached, cut });
+  const near = (cut: boolean): Planned => ({
+    course: new Course(from, points, PASS),
+    whole: "near",
+    reached,
+    stopsAt,
+    cut,
+  });
   for (const stop of stops) {
     if (spent()) yield "slice";
     // Far enough planned at once, its stops going on: planned on as it comes.
@@ -68,11 +80,14 @@ export function* trapWayTo(
     points.push(...way.points);
     if (!way.whole) return near(false);
     reached++;
+    stopsAt.push(long);
   }
   const end = points.at(-1);
   // A way ends on a whole pixel, as anything at rest stands.
   if (end !== undefined) points[points.length - 1] = { x: Math.round(end.x), y: Math.round(end.y) };
-  return end === undefined ? null : { course: new Course(from, points), whole: "whole", reached, cut: false };
+  return end === undefined
+    ? null
+    : { course: new Course(from, points, PASS), whole: "whole", reached, stopsAt, cut: false };
 }
 
 /** What is solid, and round a place where something stopped the trap. */
@@ -92,4 +107,58 @@ export class Stuck implements Solid {
   version(): number {
     return this.#inner.version();
   }
+}
+
+/**
+ * A way it is driven by itself: the line, where it ends, the stops it was sent along, and how it is
+ * getting on. Its course was planned along the stops from `base` and reaches those before `next`; the
+ * rest are planned on as it comes. Where the stops end short of where it was sent (`goal`: the far
+ * town's part had not come), the way on from their end is looked for there (`onward`).
+ */
+export interface Route {
+  readonly course: Course;
+  /** What it plans by, the places it has been stopped on this way, and the most squares a search looks at. */
+  readonly solid: Solid;
+  readonly stopped: readonly Place[];
+  readonly most: number;
+  /** Whether a way that leads only part of the way has been found to go no nearer: its end is as near as the trap gets. */
+  last: boolean;
+  readonly stops: readonly Place[];
+  readonly base: number;
+  readonly next: number;
+  /** How far along its course each stop from `base` to `next` lies, in pixels: what it has passed is by how far it has come, never by which stop is nearest. */
+  readonly stopsAt: readonly number[];
+  readonly goal: Place;
+  readonly short: boolean;
+  readonly onward: Onward | null;
+  readonly whole: boolean;
+  /** Whether its course was cut for its length, its stops going on (`trap-way.ts`): planned on well before its end. */
+  readonly cut: boolean;
+  nearest: number;
+  lost: number;
+  again: number;
+  /** The stop it was planned again from last: once it is `AGAIN_PAST` stops past it, it was getting on, and may be stopped as often again. */
+  againAt: number;
+}
+
+/** A way found for it to drive by itself: the way planned, the stops it was planned along, and whether they end short of where it was sent. */
+export interface Found {
+  readonly plan: Planned;
+  readonly stops: readonly Place[];
+  readonly short?: boolean;
+}
+
+/** The way on from where a way's stops ended short (`Route.onward`): looked for from the trap's place. */
+export type Onward = (from: Place) => Search<Found | null>;
+
+/** How its drive by itself is going, as a rider sees it (`Trap.onWay`): for a proof that holds it (`test/drives.ts`). */
+export interface OnWay {
+  /** Which course it is on this drive (a new one only where it plans again from where it was stopped), and how far along it it has come, in pixels: on one course, only growing. */
+  readonly course: number;
+  readonly along: number;
+  /** How far it stands off its course there, in pixels, and which way the course runs there (radians). */
+  readonly off: number;
+  readonly runs: number;
+  /** The fastest the bends of its way ahead allow it now (`bendPace`), in pixels a second. */
+  readonly allowed: number;
 }

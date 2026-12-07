@@ -415,6 +415,32 @@ describe("the trap driven by itself", () => {
     expect(seen.stood).toBe(0);
   });
 
+  test("stopped on a way that doubles back, it plans again on from the stops still ahead, never back through one it passed", () => {
+    // East to A, south to B, west to C, north to D, then east to E: on the last leg it passes near A again, and a post
+    // it did not know of stops it there. The stop nearest it then is A, passed long before.
+    const [a, b, c, d, e] = [
+      { x: 400, y: 0 },
+      { x: 400, y: 200 },
+      { x: 0, y: 200 },
+      { x: 0, y: 20 },
+      { x: 800, y: 20 },
+    ];
+    const post: Solid = {
+      version: () => 0,
+      at: (x, y) => (x >= 330 && x < 340 && y >= 8 && y < 32 ? IN_THE_WAY : null),
+    };
+    const t = new Trap(0, 0, 0, NO_LINES);
+    expect(t.driveAlong(OPEN, [a, b, c, d, e], 20_000)?.whole).toBe("whole");
+    const seen = { atC: false, passedD: false, backSouth: 0 };
+    drive(t, post, [], frames(60, 30), (tr) => {
+      seen.atC ||= tr.x < 40 && tr.y > 150;
+      seen.passedD ||= seen.atC && tr.y < 60;
+      if (seen.passedD && tr.y > 100) seen.backSouth++;
+    });
+    expect(seen).toEqual({ atC: true, passedD: true, backSouth: 0 });
+    expect(Math.hypot(t.x - e.x, t.y - e.y)).toBeLessThan(2);
+  });
+
   test("stopped on its way by what it did not know of, it plans again from where it is with that counted solid", () => {
     const t = new Trap(40, 100, 0, NO_LINES);
     t.driveAlong(OPEN, [{ x: 400, y: 100 }], 20_000);
