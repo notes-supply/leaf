@@ -129,7 +129,8 @@ interface Seen {
   under: Uint8Array;
   spots: number[];
 }
-let seen: Seen | null = null;
+/** What each land's plans are painted from (`look`): a yard's own, never the page's, so your yard's plan and a neighbour's painted in one frame each keep theirs; let go with the land. */
+const SEEN = new WeakMap<Land, Seen>();
 
 /** Whose each tile's ground is, where the plots' edges run, where tunnels pass under, and where the stops and Studies stand. */
 function lie(s: Seen, y: Yard): void {
@@ -232,21 +233,20 @@ function propagateWire(s: Seen, y: Yard, wire: NonNullable<Yard["wire"]>): void 
  */
 function look(y: Yard): Seen {
   const n = y.kind.length;
-  if (seen?.land !== y.land)
-    seen = {
-      land: y.land,
-      yard: null,
-      rev: -1,
-      second: -1,
-      turn: 0,
-      carried: new Uint8Array(n).fill(NONE),
-      age: new Uint8Array(n),
-      ground: new Uint8Array(n),
-      edge: new Uint8Array(n),
-      under: new Uint8Array(n),
-      spots: [],
-    };
-  const s = seen;
+  const s = SEEN.get(y.land) ?? {
+    land: y.land,
+    yard: null,
+    rev: -1,
+    second: -1,
+    turn: 0,
+    carried: new Uint8Array(n).fill(NONE),
+    age: new Uint8Array(n),
+    ground: new Uint8Array(n),
+    edge: new Uint8Array(n),
+    under: new Uint8Array(n),
+    spots: [],
+  };
+  SEEN.set(y.land, s);
   const wire = y.wire;
   if (wire) recordWireItems(s, y, wire);
   const second = Math.floor(y.tick / 10);
@@ -556,7 +556,7 @@ export function overPlan(
   g.rect(dx + (cx - 1) * p.px - 1, dy + (cy + 2) * p.px, size, 1, CREAM);
   g.rect(dx + (cx - 1) * p.px - 1, dy + (cy - 1) * p.px - 1, 1, size, CREAM);
   g.rect(dx + (cx + 2) * p.px, dy + (cy - 1) * p.px - 1, 1, size, CREAM);
-  const s = seen;
+  const s = SEEN.get(y.land);
   if (!s || s.spots.length === 0) return;
   for (const i of s.spots) {
     const pic = pageOf(y.kind[i] ?? NONE)?.spot === "study" ? p.study : p.stop;

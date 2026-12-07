@@ -28,7 +28,7 @@ import { drawSprite } from "./pixels.ts";
 import { LABEL_ROOM, wordPixels } from "./plates.ts";
 import { cutPlan, plotMask } from "./plots.ts";
 import { type LandPool, landWorkers } from "./pool.ts";
-import { FarSites, OWN, SitedLand, sitedStands, siteMapPath, stillMapName, townMapName } from "./sites.ts";
+import { FarSites, OWN, SitedLand, sitedStands, siteMapPath, StillMaps, type StillSite, townMapName } from "./sites.ts";
 import { standsIn } from "./stands.ts";
 import type { Bounds } from "./zoom.ts";
 
@@ -76,8 +76,8 @@ export class CountryFar {
   readonly #mapsAsked = new Map<number, number>();
   /** Your yard's land and which plots it owns, as last told (`ownLand`). */
   #own: { land: YardLand; key: string } | null = null;
-  /** Each neighbour's yard's land and which plots it owns, as last told (`stillLands`), by its map's name. */
-  readonly #stills = new Map<string, { land: YardLand; key: string }>();
+  /** The neighbours' yards held still, as maps of their sites (`stillLands`), let go with each still (`stillGone`). */
+  readonly #stills = new StillMaps(this.#sites);
   #version = 0;
   /** The yard's plans cut to its plots, by their pixels a tile, and the mask they are cut with. */
   readonly #cuts = new Map<number, { c: HTMLCanvasElement; g: Ctx; painted: number; land: YardLand }>();
@@ -228,22 +228,20 @@ export class CountryFar {
    * one's plots as it has cleared them, not the clearing a new yard would own (its land's corner in
    * tiles, `tiles`). Told each frame by whoever draws the far view; each made again only when it changed.
    */
-  stillLands(
-    stills: readonly {
-      readonly yard: Yard;
-      readonly owned: readonly boolean[];
-      readonly tiles: { readonly x: number; readonly y: number };
-    }[],
-  ): void {
-    for (const s of stills) {
-      const { x, y } = s.tiles;
-      const name = stillMapName(x, y);
-      const key = s.owned.map((o) => (o ? 1 : 0)).join("");
-      if (this.#stills.get(name)?.land === s.yard.land && this.#stills.get(name)?.key === key) continue;
-      this.#stills.set(name, { land: s.yard.land, key });
-      const cleared = new Set(s.owned.flatMap((o, n) => (o ? [n] : [])));
-      const { land } = s.yard;
-      this.#siteMap(name, townSiteMap([{ x, y, w: land.w, h: land.h, codes: siteCodes(land, cleared) }]));
+  stillLands(stills: readonly StillSite[]): void {
+    this.#redraw(this.#stills.told(stills));
+  }
+
+  /** A neighbour's yard let go by the stills' store: what the map kept of it goes with it. */
+  stillGone(yard: Yard): void {
+    this.#redraw(this.#stills.gone(yard));
+  }
+
+  /** What the maps of sites changed in is drawn again. */
+  #redraw(boxes: readonly Bounds[]): void {
+    for (const box of boxes) {
+      this.#drawing?.changed(box);
+      this.#version++;
     }
   }
 
@@ -370,11 +368,6 @@ export class CountryFar {
   /** How many sheets were drawn whole at once, and made ahead in strips (`ahead.ts`): for a review page. */
   get sheets(): { readonly whole: number; readonly ahead: number } {
     return this.#ahead.counts;
-  }
-
-  /** The card took everything back: the sheet is put again at the next frame. */
-  wipe(): void {
-    this.#ahead.wipe();
   }
 }
 

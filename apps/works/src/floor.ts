@@ -214,8 +214,6 @@ export class Floor {
     this.#src = src;
     this.#p = p;
     this.#clock = clock;
-    // The card took everything back and has returned: nothing painted is on it.
-    p.restored(() => this.wipe());
     // Another yard runs: every place of the page has moved, and so has every chunk.
     this.#unmoved = onMove(() => this.wipe());
     const b = src.bounds ? spanOf(src.bounds) : null;
@@ -224,7 +222,8 @@ export class Floor {
     const most = b ? { w: p.most, h: p.most } : windowSize(p.most, large);
     this.#across = Math.max(1, Math.min(Math.floor(most.w / CHUNK.w), b ? b.c1 - b.c0 + 1 : Infinity));
     this.#down = Math.max(1, Math.min(Math.floor(most.h / CHUNK.h), b ? b.r1 - b.r0 + 1 : Infinity));
-    this.#sheet = p.sheet(this.#across * CHUNK.w, this.#down * CHUNK.h);
+    // The card took everything back and has returned: nothing painted is on it.
+    this.#sheet = p.sheet(this.#across * CHUNK.w, this.#down * CHUNK.h, () => this.wipe());
     const places = this.#across * this.#down;
     this.#heldCol = new Int32Array(places);
     this.#heldRow = new Int32Array(places);

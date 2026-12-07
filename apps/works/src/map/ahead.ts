@@ -61,6 +61,8 @@ export class Ahead {
   #front: Made | null = null;
   #back: Making | null = null;
   #spare: Sheet | null = null;
+  /** The card took back what a sheet held: everything is drawn again at the next frame. */
+  #emptied = false;
   readonly #strips = new Map<string, { c: HTMLCanvasElement; g: Ctx }>();
   #last: Scale | null = null;
   /** How far the view moved a frame, in pixels, lately. */
@@ -85,6 +87,7 @@ export class Ahead {
    * once, to show it this frame, not a strip a frame.
    */
   frame(g: Painter, sc: Scale, p: Painting, version: number, now: number, filled = false): void {
+    if (this.#emptied) this.#forget(g);
     this.#moved(sc);
     const f = this.#front;
     if (f === null || !holds(f.sc, sc) || (filled && f.version !== version)) {
@@ -99,8 +102,10 @@ export class Ahead {
     if (shown !== null) g.from(shown.sheet, sc.c.x - shown.sc.c.x, sc.c.y - shown.sc.c.y, sc.w, sc.h, 0, 0);
   }
 
-  /** The card took everything back: all is drawn again at the next frame. */
-  wipe(): void {
+  /** The card took back what its sheets held (`emptied`): they are let go, and all is drawn again at the next frame. */
+  #forget(g: Painter): void {
+    this.#emptied = false;
+    for (const sheet of [this.#front?.sheet, this.#back?.sheet, this.#spare]) if (sheet) g.drop(sheet);
     this.#front = this.#back = null;
     this.#spare = null;
   }
@@ -138,7 +143,9 @@ export class Ahead {
     this.#spare = null;
     if (spare !== null && spare.w === sc.w && spare.h === sc.h) return spare;
     if (spare !== null) g.drop(spare);
-    return g.sheet(sc.w, sc.h);
+    return g.sheet(sc.w, sc.h, () => {
+      this.#emptied = true;
+    });
   }
 
   #drop(g: Painter, m: Made | null): void {

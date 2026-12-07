@@ -45,13 +45,20 @@ import { builds, eyeX, eyeY, type Group, S, standsOn, tileNudge, type Tool } fro
 import { stillsShown } from "./stills/drawn.ts";
 import { troubled } from "./trouble.ts";
 
-/** A plan for each size a step is drawn at, made when first gone out to; and its picture on the card, with which painting of the plan it shows. */
+/** A plan for each size a step is drawn at, made when first gone out to; and its picture on the card, with which painting of the plan it shows (-1 once the card took it back). */
 const plans = new Map<number, Plan>();
-const shown = new Map<Plan, { sheet: Sheet; painted: number }>();
-/** Every plan's picture on the card is to be copied there again: the card took everything back. */
-export function wipePlans(): void {
-  for (const kept of shown.values()) kept.painted = -1;
-  countryFar.now?.wipe();
+const shown = new Map<Plan, Shown>();
+
+/** A plan's picture on the card: its sheet, and which painting of the plan it shows, -1 once the card took it back. */
+class Shown {
+  painted = -1;
+  readonly sheet: Sheet;
+
+  constructor(g: Painter, w: number, h: number) {
+    this.sheet = g.sheet(w, h, () => {
+      this.painted = -1;
+    });
+  }
 }
 
 /** A line a pixel wide just outside a box of the picture: it is being pointed at. `breathe` draws it a pixel further out half the time. */
@@ -140,7 +147,7 @@ export function drawPlan(
   let kept = shown.get(plan);
   if (kept?.sheet.w !== pic.width || kept.sheet.h !== pic.height) {
     if (kept) g.drop(kept.sheet);
-    shown.set(plan, (kept = { sheet: g.sheet(pic.width, pic.height), painted: -1 }));
+    shown.set(plan, (kept = new Shown(g, pic.width, pic.height)));
   }
   if (kept.painted !== plan.painted) {
     kept.painted = plan.painted;
@@ -155,6 +162,12 @@ export function drawPlan(
 
 /** The neighbours' yards far out (`map/yards.ts`), one plan a still and used again. */
 const farYards = new FarYards();
+
+/** A neighbour's still let go by the stills' store (`scene.ts`'s `letStillGo`): its plan in hand far out, and its site's map, go with it. */
+export function farStillGone(y: Yard): void {
+  farYards.forget(y);
+  countryFar.now?.stillGone(y);
+}
 
 /**
  * The neighbours' yards the page holds still (`stills/`), as the far rungs draw them: each yard, its

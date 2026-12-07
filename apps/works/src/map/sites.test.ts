@@ -6,12 +6,13 @@
 import { describe, expect, test } from "bun:test";
 
 import { SITE, townSiteMap } from "@sequoia-leaf/country";
+import { bareLand } from "@sequoia-leaf/factory/test/land.ts";
 
 import { testCountry } from "../../test/country.ts";
 import { type BlockLand, blockPixels, blockTiles } from "./blockpaint.ts";
 import { LineIndex, linesOf, onSquare, squareBox } from "./lines.ts";
 import { COLOURS as C } from "./looks.ts";
-import { FarSites, OWN, SitedLand, sitedStands, stillMapName, townMapName } from "./sites.ts";
+import { FarSites, OWN, SitedLand, sitedStands, stillMapName, StillMaps, townMapName } from "./sites.ts";
 import { SKETCH_BLOCK, sketchPixels } from "./sketch.ts";
 import { standsIn } from "./stands.ts";
 
@@ -87,5 +88,44 @@ describe("a site far out", () => {
     // Your own over both.
     sites.set(OWN, townSiteMap([{ ...SITE_AT, codes: Uint8Array.from({ length: 32 * 32 }, () => SITE.water) }]));
     expect(sites.codeAt(SITE_AT.x + 4, SITE_AT.y + 2)).toBe(SITE.water);
+  });
+});
+
+/** A neighbour's yard on its own land, its land's corner at (`x`, `y`), the first of its plots owned. */
+const still = (x: number, y: number) => {
+  const own = bareLand(24, 16, [], [12, 8]);
+  return { yard: { land: own }, owned: own.plots.map((_p, n) => n === 0), tiles: { x, y } };
+};
+
+describe("a neighbour's yard held still, far out", () => {
+  test("is kept while it is held, and goes with it: after twenty neighbourhoods passed, only the stills held now are kept", () => {
+    const sites = new FarSites();
+    const stills = new StillMaps(sites);
+    // Twenty neighbourhoods of three yards each, passed one after another: each one's stills let go as the next is shown.
+    let shown: ReturnType<typeof still>[] = [];
+    for (let n = 0; n < 20; n++) {
+      for (const s of shown) stills.gone(s.yard);
+      shown = [0, 1, 2].map((k) => still(SITE_AT.x + n * 200 + k * 30, SITE_AT.y));
+      stills.told(shown);
+      expect([stills.size, sites.size]).toEqual([3, 3]);
+    }
+    // A yard let go draws from its town's map again: nothing of it is said there.
+    const [first] = shown;
+    if (first === undefined) throw new Error("none shown");
+    stills.gone(first.yard);
+    expect([stills.size, sites.size]).toEqual([2, 2]);
+    expect(sites.codeAt(first.tiles.x + 1, first.tiles.y + 1)).toBe(SITE.country);
+  });
+
+  test("let go while another yard is shown there since keeps the one shown", () => {
+    const sites = new FarSites();
+    const stills = new StillMaps(sites);
+    const old = still(SITE_AT.x, SITE_AT.y);
+    stills.told([old]);
+    // The same site's still fetched fresh: a new yard on the same land, shown before the old is let go.
+    const fresh = { ...old, yard: { land: old.yard.land } };
+    stills.told([fresh]);
+    stills.gone(old.yard);
+    expect([stills.size, sites.size]).toEqual([1, 1]);
   });
 });

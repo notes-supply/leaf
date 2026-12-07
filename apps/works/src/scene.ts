@@ -53,7 +53,7 @@ import type { Sprite } from "./art/pal.ts";
 import { depotOf, depotWears } from "./art/spark.ts";
 import { aimBox, boxIn, drawnFrom, heldIn, markCovers, pointersOn } from "./big.ts";
 import { overYard } from "./borders.ts";
-import { drawPlan, drawPlanMarks, wipePlans } from "./far.ts";
+import { drawPlan, drawPlanMarks, farStillGone } from "./far.ts";
 import { CLEARS, type Floor, floorFor, type Hands, handsNow } from "./floor.ts";
 import { bits, rings } from "./fx.ts";
 import type { Box } from "./ground-source.ts";
@@ -101,7 +101,6 @@ export const wipes = (): number => lost;
 /** The graphics card took back what it kept (the ground, a plan's picture, the pieces in hand), or the browser emptied the words. */
 export const wipe = (): void => {
   lost++;
-  wipePlans();
 };
 
 /** The picture's size, and how many times a trouble mark is enlarged. */
@@ -1007,6 +1006,7 @@ const stillWires = new WeakMap<Yard, Wires>();
 export function letStillGo(y: Yard): void {
   stillWires.get(y)?.drop();
   stillWires.delete(y);
+  farStillGone(y);
 }
 stillHooks.gone = letStillGo;
 const wiresOf = (y: Yard): Wires => {
