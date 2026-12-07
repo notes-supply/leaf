@@ -14,8 +14,11 @@ import {
   FACTORY as WORKS,
   HOUSE,
   KIND_INFO,
+  kindNamed,
   LAND,
   LOADING,
+  play,
+  refusal,
   yardAt,
 } from "@sequoia-leaf/factory";
 import { sitedLand } from "@sequoia-leaf/factory/review/sited.ts";
@@ -26,7 +29,7 @@ import { DOCK_FILLS, fillOf } from "./art/docks.ts";
 import { pageOf } from "./kinds/index.ts";
 import { S } from "./state.ts";
 import { undo, usable } from "./tools.ts";
-import { piecesWords, undoSays } from "./undo-where.ts";
+import { piecesWords, undoneBy, undoSays } from "./undo-where.ts";
 import { differences, doNow, openYard, runYard } from "./yard.ts";
 
 useFakeLeaf();
@@ -161,5 +164,18 @@ describe("Undo says what and where before it is pressed", () => {
       "3 belts",
       "a mill and 2 belts",
     ]);
+  });
+
+  test('a piece of more than one tile is in Undo\'s words: an assembler built is said, not "a change"', () => {
+    const home = create({ seed: 5, tier: 6 });
+    const k = kindNamed("assembler");
+    if (k === null) throw new Error("no assembler");
+    const spot = home.kind.findIndex(
+      (_, i) => refusal(home, k, i % home.land.w, Math.floor(i / home.land.w), Infinity) === null,
+    );
+    const [x, y] = [spot % home.land.w, Math.floor(spot / home.land.w)];
+    const built = { ...act({ do: "build", kind: "assembler", x, y, dir: 0 }), tick: home.tick, id: "built" };
+    expect("refused" in play(home, built)).toBe(false);
+    expect(undoneBy(home, "built", null)).toBe("an assembler");
   });
 });

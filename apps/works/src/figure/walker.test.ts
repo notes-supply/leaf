@@ -57,6 +57,24 @@ function hold(
 }
 
 describe("walking by the new model", () => {
+  test("steered by the keys it is not standing, though it walks no way, nor while it slows to its stop after them; stopped, it stands", () => {
+    const w = new Walker(0, 0, NONE);
+    const seen: { going: boolean; standing: boolean }[] = [];
+    const dts = frames(60, 3);
+    dts.forEach((dt, n) => {
+      if (n === 0) w.steer(1, 0);
+      if (n === 60) w.steer(0, 0);
+      w.step(dt, OPEN);
+      if (n === 30 || n === 61) seen.push({ going: w.going, standing: w.standing });
+    });
+    // Walking by the keys, and just let go: no way walked, but not standing.
+    expect(seen).toEqual([
+      { going: false, standing: false },
+      { going: false, standing: false },
+    ]);
+    expect([w.moving, w.standing]).toEqual([false, true]);
+  });
+
   test("one pace, the moment a key goes down, and held as long as the key: no run comes by a timer", () => {
     const w = new Walker(0, 0, NONE);
     const speeds = hold(w, OPEN, [1, 0], 0, 3, frames(60, 3));

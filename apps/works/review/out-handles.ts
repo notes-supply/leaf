@@ -1,4 +1,4 @@
-import { isKind, kindName, NONE, type Yard } from "@sequoia-leaf/factory";
+import { isKind, kindName, NONE, OWN, type Yard } from "@sequoia-leaf/factory";
 /**
  * Handles for a script driving you out of your gate on the tour page (`window.worksOut`), on a yard
  * on its site (`src/figure/out.ts`): where you are and how you go, the people the country's room says
@@ -32,7 +32,8 @@ import { placesNow, standingIn } from "../src/yours.ts";
 function kindsOf(y: Yard): Record<string, number> {
   const counted: Record<string, number> = {};
   y.kind.forEach((k, i) => {
-    if (isKind(k) && (y.part[i] ?? 0) === 0) counted[kindName(k)] = (counted[kindName(k)] ?? 0) + 1;
+    const own = (y.part[i] ?? 0) === 0 || y.part[i] === OWN;
+    if (isKind(k) && own) counted[kindName(k)] = (counted[kindName(k)] ?? 0) + 1;
   });
   return counted;
 }

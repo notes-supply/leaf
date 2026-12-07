@@ -195,13 +195,13 @@ export class Out {
   }
 
   /**
-   * Whether you stand at rest on foot, the trap nowhere and not being called, no walk going or being
-   * found: where you come to stand in a yard, and where the page's places may move under you
-   * (`yours.ts`, `moved`) with nothing of a walk or a drive to keep.
+   * Whether you stand at rest on foot, the trap nowhere and not being called, standing (no walk going
+   * or being found, no keys steering, stopped): where you come to stand in a yard, and where the
+   * page's places may move under you (`yours.ts`, `moved`) with nothing of a walk or a drive to keep.
    */
   get atRest(): boolean {
     const a = this.abroad;
-    return a.phase === "foot" && a.trap === null && !a.calling && !a.figure.going;
+    return a.phase === "foot" && a.trap === null && !a.calling && a.figure.standing;
   }
 
   /**

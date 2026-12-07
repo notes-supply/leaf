@@ -9,7 +9,7 @@
  * state and reads which pieces it would take away, or stand again, in that yard (`undoneBy`), once for
  * each entry, and only for an entry made in another yard than the one you stand in.
  */
-import { decode, encode, KIND_INFO, NONE, play, type Yard, yardAt } from "@sequoia-leaf/factory";
+import { decode, encode, KIND_INFO, NONE, OWN, play, type Yard, yardAt } from "@sequoia-leaf/factory";
 
 import { lands } from "./lands.ts";
 import { S } from "./state.ts";
@@ -35,13 +35,16 @@ export function piecesWords(kinds: readonly number[]): string {
   return words.length > 0 ? `${words.join(", ")} and ${last}` : last;
 }
 
+/** Whether a tile is a piece's own: one of one tile (its part 0), or the anchor of a larger one (`OWN`, the rules' `sizes.ts`). */
+const ownTile = (y: Yard, i: number): boolean => (y.part[i] ?? 0) === 0 || y.part[i] === OWN;
+
 /** The kind on each piece's own tile of a yard where another yard differs, as `pick` says which of the two to read. */
 function changed(was: Yard, now: Yard, pick: "was" | "now"): number[] {
   const y = pick === "was" ? was : now;
   const out: number[] = [];
   for (let i = 0; i < y.kind.length; i++) {
     const k = y.kind[i] ?? NONE;
-    if (k !== NONE && k !== (pick === "was" ? now : was).kind[i] && (y.part[i] ?? 0) === 0) out.push(k);
+    if (k !== NONE && k !== (pick === "was" ? now : was).kind[i] && ownTile(y, i)) out.push(k);
   }
   return out;
 }

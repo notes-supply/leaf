@@ -21,6 +21,7 @@ import { type CountryRegion, fetchBytes, fetchPart, type PartsNet } from "../cou
 import type { Packed } from "../figure/feet.ts";
 import type { Homes } from "../home/routes.ts";
 import { heldBy } from "../home/sites.ts";
+import { origin } from "../origin.ts";
 import type { Site } from "../site.ts";
 import { Ahead, type Painting } from "./ahead.ts";
 import { BEYOND, MapDrawing, pixelAt, type Plate, type Scale, SITES_FROM, tilesOf } from "./draw.ts";
@@ -45,6 +46,12 @@ const SITE_MAPS_EVERY = 60_000;
 const SITE_MARGIN = 200;
 
 const meets = (a: Bounds, b: Bounds): boolean => !(a.x1 < b.x0 || a.x0 > b.x1 || a.y1 < b.y0 || a.y0 > b.y1);
+
+/** Where the yard that runs lies far out: its land's corner in the country's tiles, where `origin.ts` says. */
+export function runningCorner(): { readonly x: number; readonly y: number } {
+  const o = origin();
+  return { x: Math.round(o.x / 16), y: Math.round(o.y / 16) };
+}
 
 export class CountryFar {
   /** Whether the land the view's sheet needs was all made at the last frame, and whether the view's own land is made and on the screen: for a review page. */
@@ -232,13 +239,14 @@ export class CountryFar {
   }
 
   /**
-   * Your own site's land as the far rungs draw it: your running yard's, the plots it owns cleared and
-   * the rest wild, as the near view lays it. Told each frame by whoever draws the far view; made again
-   * only when it changed (a plot bought, your home moved).
+   * Your running yard's land as the far rungs draw it, where that yard lies (`runningCorner`: your
+   * home's site, or the outpost of yours you build in): the plots it owns cleared and the rest wild, as
+   * the near view lays it. Told each frame by whoever draws the far view; made again only when it
+   * changed (a plot bought, your home moved, another of your yards come to run).
    */
   ownLand(land: YardLand, owned: readonly boolean[]): void {
-    const box = this.#site?.box;
-    if (box === undefined) return;
+    if (this.#site === null) return;
+    const box = runningCorner();
     const key = `${box.x},${box.y}|${owned.map((o) => (o ? 1 : 0)).join("")}`;
     if (this.#own?.land === land && this.#own.key === key) return;
     this.#own = { land, key };
