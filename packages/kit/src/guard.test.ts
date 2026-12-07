@@ -169,8 +169,9 @@ describe("a page the guard takes over", () => {
     ["to load it again", new Map<string, string>()],
   ] as const) {
     test(`${what}, stops everything the page opened first: nothing of it runs against the page after`, async () => {
-      const browser = aBrowser();
+      // The page first, then this test's own browser: its size watchers, which count, over the page's.
       const shown = aPage();
+      const browser = aBrowser();
       try {
         const p = page(tab);
         const life = pageScopes(p.events)();
