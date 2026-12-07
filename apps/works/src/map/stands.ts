@@ -8,8 +8,8 @@ import type { Land, Plan } from "@sequoia-leaf/land";
 import { growthAt, trunkOn } from "../art/country/dressing.ts";
 import { Patch } from "../art/country/patch.ts";
 
-/** What stands on a tile, as its byte: nothing, a redwood's trunk, undergrowth, reeds, boulders. */
-export const STAND = { none: 0, trunk: 1, under: 2, reeds: 3, boulders: 4 } as const;
+/** What stands on a tile, as its byte: nothing, a redwood's trunk, undergrowth, reeds, boulders; and a site's wild plot's undergrowth, a bush a tile across as the near view lays it (`sites.ts`). */
+export const STAND = { none: 0, trunk: 1, under: 2, reeds: 3, boulders: 4, growth: 5 } as const;
 
 const OF: Readonly<Record<string, number>> = { under: STAND.under, reeds: STAND.reeds, boulders: STAND.boulders };
 

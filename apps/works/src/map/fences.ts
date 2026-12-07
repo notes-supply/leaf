@@ -1,6 +1,6 @@
 /**
  * A site on a map, as fenced land: its fence along every edge between its tiles and the land round it,
- * its land tinted by who holds it (none where it is free). Far out (under a pixel a tile) it is a
+ * fenced in the colour of who holds it, its land its own. Far out (under a pixel a tile) it is a
  * picture of its own tiles at that scale with its fence a pixel wide (`sitePicture`), kept; near in
  * (a few pixels a tile) the land's own tiles show through, the fence drawn over them as rails along the
  * edge with a post every third tile, as wide as the tiles allow, and the tint over its rows: a picture
@@ -35,9 +35,9 @@ const PAINTS: Readonly<Record<Look, Paint>> = {
   // A free site far out, where its fence is a pixel: its land a little lighter, so the town's sites read as one.
   afar: { fence: PAPER[1], tint: [GREEN[4], 0.22] },
   lit: { fence: GOLD[2], tint: null },
-  // Somebody's: a light wash, so its land shows (and, later, a still of their yard), fenced in their tint (`paintOf`).
-  taken: { fence: SKY[5], tint: [SKY[3], 0.14] },
-  yours: { fence: GOLD[1], tint: [GOLD[1], 0.16] },
+  // Somebody's, and yours: fenced in their colour, the land its own, as a free site's is (`paintOf`): who holds a site is told by its fence and its sign, never by painting its ground.
+  taken: { fence: SKY[5], tint: null },
+  yours: { fence: GOLD[1], tint: null },
   cannot: { fence: STONE[1], tint: [DEEP[0] ?? STONE[0], 0.5] },
   coming: { fence: STONE[2], tint: [STONE[3], 0.18] },
   picked: { fence: CREAM, tint: [GOLD[2], 0.3] },
@@ -53,10 +53,11 @@ export function holderTint(name: string): number {
   return h % HOLDERS.length;
 }
 
-/** A look's paint; somebody's site in its holder's tint (`holderTint`), where it is known. */
-function paintOf(look: Look, holder: number): Paint {
-  const tint = HOLDERS[holder];
-  return look === "taken" && tint !== undefined ? { fence: tint, tint: [tint, 0.14] } : PAINTS[look];
+/** A look's paint; somebody's site fenced in its holder's tint (`holderTint`), where it is known. Far out (`far`, under a pixel or two a tile) a held site's land is a free one's there (`afar`), its fence alone its holder's. */
+export function paintOf(look: Look, holder: number, far = false): Paint {
+  const fence = HOLDERS[holder];
+  const paint = look === "taken" && fence !== undefined ? { fence, tint: null } : PAINTS[look];
+  return far && (look === "taken" || look === "yours") ? { ...paint, tint: PAINTS.afar.tint } : paint;
 }
 
 /** A packed colour with so much of it showing. */
@@ -64,7 +65,7 @@ const see = (packed: number, alpha: number): number => ((Math.round(alpha * 255)
 
 /** A look's colours for a picture's pixels. */
 export function fencedOf(look: Look, holder = -1): Fenced {
-  const p = paintOf(look, holder);
+  const p = paintOf(look, holder, true);
   return { fence: dusk(p.fence), tint: p.tint === null ? 0 : see(pack(p.tint[0]), p.tint[1]) };
 }
 

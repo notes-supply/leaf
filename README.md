@@ -1655,7 +1655,7 @@ that serves. A part is named by the land's code too (its mark: a hash of
 in a checkout of the same commit), so a release that changes either works it
 all out again. Leaf says so at start when the folder holds another build's
 parts ("The plans kept here are for another build: N parts will be made"),
-never reads them, and lets them go as it keeps its first part.
+never reads them, and lets them go at start.
 
 #### Opening the country
 
@@ -1669,11 +1669,26 @@ switch is turned, not by the players' first start:
    are another's, and fails unless it keeps them all. A release that changed
    `packages/land/src` since the bake fails here.
 3. Copy the folder into production's `PLANS_DIR` (`/data/plans`), then turn
-   `COUNTRY_OPEN` on and deploy.
-4. Leaf's log at start says `plan_parts` with `missing: 0` and nothing of
-   another build; a warning that the plans kept are for another build means
-   the folder did not match, and the players' first starts wait while the
-   plan is made.
+   `COUNTRY_OPEN` on and deploy. Another build's parts already there may stay:
+   Leaf lets them go at start.
+4. Leaf's log at start says `plan_parts` with `missing`: `0` is right (every
+   part this build needs is kept; nothing is made). Anything more means that
+   many parts will be made, one at a time, and players wait for them (about
+   ten minutes for the whole plan): the folder was not baked at this commit.
+   Another build's parts found are let go at start and said in the log under
+   `plan_parts_other_build`: with `missing: 0` a line that they were let go;
+   with parts to make, a warning that the plans kept are for another build.
+5. Make the capital's 425 natural lands (every free home site's land) before
+   anybody looks at a free site: ask the capital's map of its sites once and
+   again until it answers `200` (`202` meanwhile), e.g.
+   `until [ "$(curl -s -o /dev/null -w '%{http_code}' https://<leaf>/v1/game/country/towns/0/sitemap)" = 200 ]; do sleep 5; done`.
+   It takes about 50 s (49 s on a desktop with the plan baked, 56 s
+   measured on the sites' thread), and the log says it is done:
+   `country_natural_lands` with `town: 0`, `made: 425`, `kept: 0` and the
+   milliseconds it took. The lands are kept in the database
+   (`country_natural_lands`), so a later start makes none again (`made: 0`)
+   until a release changes the land's code or the home rule, when this step
+   is done again. Another town's are made the same way on its own first asking.
 
 `GET /plan/<mark>/<seed>/<part>` (no sign-in) answers a kept part's bytes,
 `application/octet-stream`, `Cache-Control: public, max-age=31536000,

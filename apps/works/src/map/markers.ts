@@ -3,14 +3,14 @@ import type { Yard } from "@sequoia-leaf/factory";
  * You, your trap and the people about at the country's far rungs (`far.ts`): small pictures in the
  * Works' hand at a fixed size in the page's own scale (twice the words' pixels, `plates.ts`), about two
  * lines of the interface's text tall on a phone as on a large screen, that do not shrink with the
- * ground, each with a nose of ink the way it goes. You on foot are a figure in coral, nosed the way you
- * face; the trap is a cart, with you up on it while you drive, nosed the way it heads (one of eight);
- * the people the country's room says you hear (`crowd.ts`) are figures in gold, on foot or driving,
- * nosed the way they face; a goods cart on its route (`carts/`) is smaller than a person, a
- * flat cart with a pale crate on it going out and none coming back. A yard alone keeps its own dots
- * (`far.ts`).
+ * ground. You on foot are a figure in coral and the people the country's room says you hear
+ * (`crowd.ts`) figures in gold, on foot or driving, each with a nose of ink the way they face. A cart is
+ * the near cart's own side brought down (`art/cart.ts`): the pony ahead, its head up, the flat cart
+ * behind it on its wheel, facing the way it goes (east or west, the side it shows near): your trap
+ * with you up on it while you drive, a goods cart on its route (`carts/`) with a pale crate on it
+ * going out and none coming back. A yard alone keeps its own dots (`far.ts`).
  */
-import { BARK, CORAL, CREAM, EARTH, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, CORAL, CREAM, GOLD, INK, PAPER } from "@sequoia-leaf/kit/palette.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 
 import { out } from "../figure/out.ts";
@@ -33,7 +33,7 @@ function eighth(head: number): readonly [number, number] {
   return [Math.round(Math.cos(a)), Math.round(Math.sin(a))];
 }
 
-/** The markers' small pictures, a letter a pixel: `k` ink, `w` cream (a face), `c` its coat, `b` wood, `B` dark wood, `.` nothing. */
+/** The markers' small pictures, a letter a pixel: `k` ink, `w` cream (a face), `c` its coat (a crate's on a cart), `h` the pony, `b` wood, `B` dark wood, `.` nothing. */
 const FIGURE = [
   "..kkk..",
   ".kwwwk.",
@@ -45,31 +45,46 @@ const FIGURE = [
   ".kk.kk.",
   ".kk.kk.",
 ] as const;
-const CART = [
-  ".....kkk...",
-  "....kwwwk..",
-  "....kwwwk..",
-  ".kkkkkkkkk.",
-  "kbbbbbbbbbk",
-  "kbBBBBBBBbk",
-  "kbbbbbbbbbk",
-  ".kkkkkkkkk.",
-  ".kk.....kk.",
-  ".kk.....kk.",
-] as const;
-const EMPTY_CART = [
-  ".kkkkkkkkk.",
-  "kbbbbbbbbbk",
-  "kbBBBBBBBbk",
-  "kbbbbbbbbbk",
-  ".kkkkkkkkk.",
-  ".kk.....kk.",
-  ".kk.....kk.",
-] as const;
 
-/** A goods cart going out with its load, and coming back empty: smaller than a person's figure. */
-const GOODS = [".kkkk..", ".kcck..", "kkkkkkk", "kbBBBbk", "kkkkkkk", ".k...k."] as const;
-const GOODS_EMPTY = ["kkkkkkk", "kbBBBbk", "kkkkkkk", ".k...k."] as const;
+/** A picture facing east, and the same facing west. */
+interface Facing {
+  readonly east: readonly string[];
+  readonly west: readonly string[];
+}
+const facing = (east: readonly string[]): Facing => ({
+  east,
+  west: east.map((r) => r.split("").toReversed().join("")),
+});
+
+/** The pony and the cart behind it, from its side facing east, as the near cart's (`art/cart.ts`): rows 2 to 4 its bed, its wheel below; what rides on it above. */
+const pony = (load: readonly [string, string]): Facing =>
+  facing([
+    `${load[0]}.........`,
+    `${load[1]}......kk.`,
+    "kkkkkkk.kkkkhhk",
+    "kbbbbbkkkhhhhk.",
+    "kkkkkkk.khhhk..",
+    "..kBk....k.k...",
+    "...k.....k.k...",
+  ]);
+/** Your trap with you up on it, and standing empty. */
+const TRAP = pony([".kkk..", "kwwwk."]);
+const TRAP_EMPTY = pony(["......", "......"]);
+/** A goods cart going out with a crate on it, and coming back empty. */
+const GOODS = pony([".kkkk.", ".kcck."]);
+const GOODS_EMPTY = TRAP_EMPTY;
+/** Where a cart's bed lies in its picture, in the marker's pixels from the picture's middle: its own middle, across. */
+const BED_MIDDLE = -4;
+/** The end of another cart's bed, behind a cart where carts crowd (`cartGroups`). */
+const BED_END = ["kkkkkkk", "kBBBBBk", "kkkkkkk"] as const;
+/** A cart's picture's size, in the marker's pixels. */
+const CART_SIZE = { w: 15, h: 7 } as const;
+
+/** The side a cart shows going a way (radians from east): its west side going west, else its east. */
+const sideOf = (f: Facing, head: number): readonly string[] => (Math.cos(head) < -0.01 ? f.west : f.east);
+/** A goods cart's picture, loaded or not, going a way (radians from east). */
+export const goodsCart = (loaded: boolean, head: number): readonly string[] =>
+  sideOf(loaded ? GOODS : GOODS_EMPTY, head);
 
 /** Pixels of the page's words (`plates.ts`) to a pixel of a marker: so it stands about two lines of the interface's text tall, as large on a phone as on a large screen. */
 const MARKER_PX = 2;
@@ -90,7 +105,7 @@ function marker(
   const p = u * MARKER_PX;
   const [w, h] = [Math.max(...rows.map((r) => r.length)), rows.length];
   const [x0, y0] = [Math.round(at.x - (w * p) / 2), Math.round(at.y - (h * p) / 2)];
-  const paints: Readonly<Record<string, string>> = { k: INK, w: CREAM, c: coat, b: BARK[3], B: BARK[1] };
+  const paints: Readonly<Record<string, string>> = { k: INK, w: CREAM, c: coat, h: PAPER[1], b: BARK[3], B: BARK[1] };
   rows.forEach((letters, j) => {
     for (let i = 0; i < letters.length; i++) {
       const col = paints[letters[i] ?? "."];
@@ -114,7 +129,8 @@ export function countryMarkers(g: Pen, dx: number, dy: number, k: number, u: num
   const trap = abroad?.trap ?? null;
   const driving = abroad?.phase === "riding" && trap !== null;
   // Where each is drawn this frame (between its last two steps), through the one rounding the view's corner is on.
-  if (trap !== null) marker(g, on(trap.drawX, trap.drawY), u, driving ? CART : EMPTY_CART, GOLD[2], eighth(trap.head));
+  if (trap !== null)
+    marker(g, on(trap.drawX, trap.drawY), u, sideOf(driving ? TRAP : TRAP_EMPTY, trap.head), GOLD[2], null);
   const c = you();
   if (c === null || driving) return;
   marker(g, on(c.drawX, c.drawY), u, FIGURE, CORAL, WAYS[c.way] ?? null);
@@ -154,21 +170,49 @@ function cartMarkers(
   const carts = out()?.carts.marked() ?? [];
   const at = carts.map((c) => on(c.x, c.y));
   const p = u * MARKER_PX;
-  for (const { lead, count } of cartGroups(at, people, { w: 7 * p, h: 6 * p }, { w: 7 * p, h: 9 * p })) {
+  const west = (k: number): boolean => Math.cos(carts[k]?.head ?? 0) < -0.01;
+  const room = (k: number): Rect[] => stackBoxes(at[k] ?? { x: 0, y: 0 }, west(k), p);
+  for (const { lead, count } of cartGroups(at, people, room, { w: 7 * p, h: 9 * p })) {
     const c = carts[lead];
     const here = at[lead];
     if (c === undefined || here === undefined) continue;
-    const rows = c.loaded ? GOODS : GOODS_EMPTY;
-    // A crowd of carts: one or two more behind, up and to the left, a shade darker.
-    for (let k = Math.min(2, count - 1); k > 0; k--)
-      marker(g, { x: here.x - k * 2 * p, y: here.y - k * 2 * p }, u, rows, EARTH[1], null);
-    marker(g, here, u, rows, EARTH[2], eighth(c.head));
+    // A crowd of carts: the ends of one or two more carts' beds behind this one's, a step back and up each.
+    const [, ...ends] = stackBoxes(here, west(lead), p, Math.min(2, count - 1));
+    for (const end of ends.toReversed()) marker(g, end, u, BED_END, INK, null);
+    marker(g, here, u, goodsCart(c.loaded, c.head), PAPER[0], null);
   }
 }
 
-/** Whether two markers' middles lie nearer than `w` across and `h` down: they meet. */
-const meets = (a: { x: number; y: number }, b: { x: number; y: number }, w: number, h: number): boolean =>
-  Math.abs(a.x - b.x) < w && Math.abs(a.y - b.y) < h;
+/** A box on the screen: its middle and its size. */
+export interface Rect {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+/** Whether two boxes overlap. */
+const overlap = (a: Rect, b: Rect): boolean =>
+  Math.abs(a.x - b.x) * 2 < a.w + b.w && Math.abs(a.y - b.y) * 2 < a.h + b.h;
+const overlapAny = (a: readonly Rect[], b: readonly Rect[]): boolean => a.some((r) => b.some((q) => overlap(r, q)));
+
+/**
+ * What a cart drawn at `at` (its middle on the screen), going west or not, stands in at `p` screen
+ * pixels a marker pixel: its own picture, then the ends of the beds of the one or two carts a crowd
+ * draws behind it (`extra` of them), each a step further back and up.
+ */
+export function stackBoxes(at: { x: number; y: number }, west: boolean, p: number, extra = 2): Rect[] {
+  const back = west ? -1 : 1;
+  const boxes: Rect[] = [{ x: at.x, y: at.y, w: CART_SIZE.w * p, h: CART_SIZE.h * p }];
+  for (let k = 1; k <= extra; k++)
+    boxes.push({
+      x: at.x + back * (BED_MIDDLE - 2 * k) * p,
+      y: at.y - k * p,
+      w: BED_END[0].length * p,
+      h: BED_END.length * p,
+    });
+  return boxes;
+}
 
 /** A cart group drawn as one: its nearest cart (by its place in the list) and how many it stands for. */
 export interface CartGroup {
@@ -177,35 +221,43 @@ export interface CartGroup {
 }
 
 /**
- * Where carts are drawn at the far rungs, by their markers' middles on the screen (the nearest you
- * first) and the people's: a cart is drawn alone where its marker (`cart`, its size in screen pixels)
- * meets no person's (`person`) and no cart drawn already; one that meets a cart drawn already joins
- * it, so a crowd is one marker, stacked. One that meets only a person (people are drawn over carts,
- * and none is hidden) joins the nearest stack instead, or, with none, is drawn under the person.
+ * Where carts are drawn at the far rungs (the nearest you first), by what each would stand in drawn
+ * as a crowd's lead (`room`: its picture and the bed-ends of two more behind it, `stackBoxes`) and by
+ * the people's middles (`person`, their size): a cart is drawn alone where that room meets no person's
+ * and no room of a cart drawn already; one whose room meets a drawn cart's joins it, so a crowd is
+ * one marker, stacked, and no bed-end behind a lead is ever drawn over another cart. One that meets
+ * only a person (people are drawn over carts, and none is hidden) joins the nearest stack instead, or,
+ * with none, is drawn under the person.
  */
 export function cartGroups(
   carts: readonly { x: number; y: number }[],
   people: readonly { x: number; y: number }[],
-  cart: { w: number; h: number },
+  room: (k: number) => readonly Rect[],
   person: { w: number; h: number },
 ): CartGroup[] {
-  const groups: { lead: number; count: number }[] = [];
+  const groups: { lead: number; count: number; room: readonly Rect[] }[] = [];
   const under: number[] = [];
-  carts.forEach((c, k) => {
-    const near = groups.find((gr) => meets(c, carts[gr.lead] ?? c, cart.w, cart.h));
+  const them = people.map((f) => [{ ...f, ...person }]);
+  carts.forEach((_c, k) => {
+    const mine = room(k);
+    const near = groups.find((gr) => overlapAny(mine, gr.room));
     if (near !== undefined) near.count++;
-    else if (people.some((f) => meets(c, f, (cart.w + person.w) / 2, (cart.h + person.h) / 2))) under.push(k);
-    else groups.push({ lead: k, count: 1 });
+    else if (them.some((f) => overlapAny(mine, f))) under.push(k);
+    else groups.push({ lead: k, count: 1, room: mine });
   });
   for (const k of under) {
     const c = carts[k] ?? { x: 0, y: 0 };
-    const far = (gr: { lead: number }): number =>
-      Math.hypot((carts[gr.lead]?.x ?? 0) - c.x, (carts[gr.lead]?.y ?? 0) - c.y);
-    const nearest = groups.toSorted((a, b) => far(a) - far(b))[0];
-    if (nearest === undefined) groups.push({ lead: k, count: 1 });
+    // The nearest stack, by its lead: the first of any as near.
+    let nearest: { count: number } | undefined;
+    let best = Infinity;
+    for (const gr of groups) {
+      const d = Math.hypot((carts[gr.lead]?.x ?? 0) - c.x, (carts[gr.lead]?.y ?? 0) - c.y);
+      if (d < best) [nearest, best] = [gr, d];
+    }
+    if (nearest === undefined) groups.push({ lead: k, count: 1, room: room(k) });
     else nearest.count++;
   }
-  return groups;
+  return groups.map(({ lead, count }) => ({ lead, count }));
 }
 
 /** The yard's own lamps' light over its plan, its corner at (`dx`, `dy`), `k` of the picture's pixels to one of the yard's: power's reach is not light. */

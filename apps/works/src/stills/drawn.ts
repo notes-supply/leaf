@@ -98,3 +98,8 @@ export function showStills(now: readonly StillDrawn[], frees: readonly FreeDrawn
   shown.now = now;
   shown.frees = frees;
 }
+
+/** A still let go (`stills/neighbours.ts`): out of the list shown at once, at whatever rung the view stands, never drawn again from it. */
+export function letShownGo(yard: Yard): void {
+  if (shown.now.some((d) => d.yard === yard)) shown.now = shown.now.filter((d) => d.yard !== yard);
+}

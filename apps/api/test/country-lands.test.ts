@@ -15,6 +15,7 @@ import { Effect } from "effect";
 import { landId } from "../src/play/lands.ts";
 import { alice, countryLeaves, jsonOf, keep } from "./country-leaf.ts";
 import { A, OUTPOST, OUTPOST2, SITES, testRegion, testSites } from "./country-sites.ts";
+import type { LogLine } from "./support.ts";
 
 const { leafWith, folder } = countryLeaves();
 
@@ -48,6 +49,26 @@ async function allNamed(app: { request: (path: string) => Promise<Response> }, t
 }
 
 describe("a town's lands", () => {
+  it("says in the log when a town's natural lands are all made: how many made, how many kept already, and how long", async () => {
+    const db = join(folder(), "leaf.db");
+    const logged: LogLine[] = [];
+    const { app } = leafWith(true, db, undefined, { logged, logLevel: "Info" });
+    await allNamed(app);
+    const said = async (lines: LogLine[], tries = 500): Promise<LogLine | undefined> => {
+      const line = lines.find((l) => l.message === "country_natural_lands");
+      if (line !== undefined || tries === 0) return line;
+      await Bun.sleep(10);
+      return said(lines, tries - 1);
+    };
+    const first = await said(logged);
+    expect(first?.annotations).toMatchObject({ town: 0, made: SITES.length, kept: 0 });
+    expect(typeof first?.annotations["ms"]).toBe("number");
+    // Started again on the same database: nothing to make, and the log says so.
+    const again: LogLine[] = [];
+    await allNamed(leafWith(true, db, undefined, { logged: again, logLevel: "Info" }).app);
+    expect((await said(again))?.annotations).toMatchObject({ town: 0, made: 0, kept: SITES.length });
+  }, 120_000);
+
   it("names each home site's land: a free one's natural land, made from the first asking, and a taken one's, its claim's", async () => {
     const db = join(folder(), "leaf.db");
     const { leaf, app, call, settled } = leafWith(true, db);

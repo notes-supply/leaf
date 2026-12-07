@@ -349,11 +349,12 @@ export class CountryFar {
    * the country's): a copy, cut again only when the plan was painted again.
    */
   cut(plan: HTMLCanvasElement, y: Yard, owned: readonly boolean[], P: number, painted: number): HTMLCanvasElement {
-    const key = owned.map((o) => (o ? 1 : 0)).join("");
+    // What is built is in the mask too: made again when the yard changes (`rev`).
+    const key = `${owned.map((o) => (o ? 1 : 0)).join("")}|${y.rev}`;
     const kept = this.#cuts.get(P);
     if (kept?.painted === painted && kept.land === y.land && this.#mask?.key === key) return kept.c;
     if (this.#mask?.land !== y.land || this.#mask.key !== key)
-      this.#mask = { land: y.land, key, c: plotMask(y.land, owned) };
+      this.#mask = { land: y.land, key, c: plotMask(y, owned) };
     const { c, g } = cutPlan(plan, this.#mask.c, kept ?? null);
     this.#cuts.set(P, { c, g, painted, land: y.land });
     return c;

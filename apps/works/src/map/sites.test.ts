@@ -25,6 +25,37 @@ const SITE_AT = { x: 33_024, y: 32_512, w: 32, h: 32 };
 const codes = Uint8Array.from({ length: 32 * 32 }, (_, k) => (k % 32 < 16 ? SITE.water : SITE.redwood));
 
 describe("a site far out", () => {
+  test("is its wild plots thick with undergrowth as the near view lays them, not the wood's bare floor", () => {
+    const sites = new FarSites();
+    const wild = Uint8Array.from({ length: 32 * 32 }, () => SITE.wild);
+    sites.set(townMapName(0), townSiteMap([{ ...SITE_AT, codes: wild }]));
+    const sited: BlockLand = {
+      land: new SitedLand(land, sites),
+      square: onSquare(layout.towns.map(squareBox)),
+      stands: sitedStands(stands, sites),
+      ways: (box) => lines.near(box),
+    };
+    const green = new Set([C.crown, C.canopy, C.crownLit]);
+    for (const k of [6, 4, 2]) {
+      const side = blockTiles(k);
+      const [bx, by] = [Math.floor(SITE_AT.x / side) * side, Math.floor(SITE_AT.y / side) * side];
+      const px = blockPixels(sited, bx, by, k);
+      const seen = { green: 0, floor: 0, all: 0 };
+      for (let ty = SITE_AT.y; ty < SITE_AT.y + 32; ty++)
+        for (let tx = SITE_AT.x; tx < SITE_AT.x + 32; tx++)
+          for (let v = 0; v < k; v++)
+            for (let u = 0; u < k; u++) {
+              const c = px[((ty - by) * k + v) * side * k + (tx - bx) * k + u] ?? 0;
+              seen.all++;
+              if (green.has(c)) seen.green++;
+              if (c === C.under) seen.floor++;
+            }
+      // Most of it the undergrowth's green, as near; the floor shows between the bushes, on about a third as near.
+      expect(seen.green / seen.all).toBeGreaterThan(0.55);
+      expect(seen.floor / seen.all).toBeLessThan(0.42);
+    }
+  }, 60_000);
+
   test("is drawn from its own land at the land's own pixels and in the sketch, not the country's under it", () => {
     const sites = new FarSites();
     expect(sites.set(townMapName(0), townSiteMap([{ ...SITE_AT, codes }]))).toEqual({

@@ -9,6 +9,7 @@
  * (`rungHooks`), so the bar, and the interface that holds it, load without the page's picture.
  */
 import { el } from "@sequoia-leaf/kit/dom.ts";
+import { scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { setTool } from "../tools.ts";
 import type { Rung } from "../zoom.ts";
@@ -80,23 +81,47 @@ export function tellRung(r: Rung | null): void {
 /** Room kept between the bar and what it keeps clear of, in the page's pixels. */
 const CLEAR = 12;
 
+/** A box on the screen, in the page's pixels. */
+export interface Box {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
 /**
- * Where the bar stands, kept clear of the yard's own interface down the left (its project, `#track`):
- * under it where there is room above the tool shelf (`#dock`), else beside it; down the middle of the
- * left, as it stands by itself (`index.html`), where nothing is in its way. As a style, "" for that.
+ * Where the bar stands (its height `h`, in a window `tall` high), kept clear of the yard's project
+ * card down the left (`card`, none where none is shown): under it where there is room above the tool
+ * shelf (its top at `floor`), else beside it; down the middle of the left, as it stands by itself
+ * (`index.html`), where nothing shown is in its way. As a style, "" for that.
  */
-function clearPlace(nav: HTMLElement): string {
-  const track = document.getElementById("track");
-  const card = track === null || track.hidden || nav.hidden ? null : track.getBoundingClientRect();
-  if (card === null || card.height === 0) return "";
-  const h = nav.offsetHeight;
-  if ((window.innerHeight - h) / 2 >= card.bottom + CLEAR) return "";
-  const dock = document.getElementById("dock");
-  const floor = dock === null || dock.hidden ? window.innerHeight : dock.getBoundingClientRect().top;
+export function placeClear(card: Box | null, h: number, tall: number, floor: number): string {
+  if (card === null || (tall - h) / 2 >= card.bottom + CLEAR) return "";
   const top = Math.round(card.bottom + CLEAR);
   return top + h <= floor - CLEAR
     ? `top: ${top}px; transform: none`
     : `left: ${Math.round(card.right + CLEAR)}px; top: ${Math.round(card.top)}px; transform: none`;
+}
+
+/** What of an element tells whether it shows. */
+interface Panel {
+  readonly hidden: boolean | string;
+  getClientRects(): { readonly length: number };
+}
+
+/** Whether an element shows: not hidden, laid out, and not made invisible by its own style or its parents' (`visibility`: the far rungs, a page with no yard). */
+export const shows = <E extends Panel>(e: E | null, visibility: (e: E) => string): e is E =>
+  e !== null && e.hidden === false && e.getClientRects().length > 0 && visibility(e) !== "hidden";
+
+/** An element's visibility as its style and its parents' make it. */
+const styled = (e: Element): string => getComputedStyle(e).visibility;
+
+/** Where the bar stands now (`placeClear`), from the project card and the tool shelf as they are shown. */
+function clearPlace(nav: HTMLElement): string {
+  const track = document.getElementById("track");
+  const card = nav.hidden || !shows(track, styled) ? null : track.getBoundingClientRect();
+  const dock = document.getElementById("dock");
+  const floor = shows(dock, styled) ? dock.getBoundingClientRect().top : window.innerHeight;
+  return placeClear(card === null || card.height === 0 ? null : card, nav.offsetHeight, window.innerHeight, floor);
 }
 
 /** The bar put where it keeps clear (`clearPlace`), its style changed only when its place does. */
@@ -107,7 +132,7 @@ function keepClear(nav: HTMLElement): void {
   nav.style.cssText = place;
 }
 
-/** The bar, put on the page hidden; shown and lit as the rung changes, and kept clear of the yard's project. Gives how to bring it up to date. */
+/** The bar, put on the page hidden; shown and lit as the rung changes, and kept clear of the yard's project as it is shown, and again when the window changes. Gives how to bring it up to date. */
 export function rungBar(): () => void {
   bar.plates = RUNGS.map(([rung, words]) =>
     button("wood rung", [el("span", "", { text: words })], () => rungHooks.to(rung)),
@@ -116,6 +141,10 @@ export function rungBar(): () => void {
   bar.nav = el("nav", "rungs k-s", { "aria-label": "Zoom" }, ...bar.plates, bar.back);
   bar.nav.hidden = true;
   document.body.append(bar.nav);
+  // A window made larger or smaller moves the card and the shelf: the bar is placed again then too.
+  scope().on(window, "resize", () => {
+    if (bar.nav !== null) keepClear(bar.nav);
+  });
   return () => {
     tellRung(rungHooks.now());
     if (bar.nav !== null) keepClear(bar.nav);

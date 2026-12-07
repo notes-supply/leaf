@@ -42,7 +42,7 @@ export function countryLeaves() {
     countryOpen = true,
     databasePath = ":memory:",
     mojang?: Mojang["Service"],
-    more: Pick<Fakes, "playing" | "sites" | "catchup" | "play"> = {},
+    more: Pick<Fakes, "playing" | "sites" | "catchup" | "play" | "logged" | "logLevel"> = {},
     workers = 0,
   ) {
     const clock = { now: T0 };

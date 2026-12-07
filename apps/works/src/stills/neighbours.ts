@@ -40,6 +40,7 @@ import {
   type FreeDrawn,
   freesShown,
   type LandArt,
+  letShownGo,
   showStills,
   type StillDrawn,
   stillHooks,
@@ -80,6 +81,8 @@ export const stillsNet: StillsNet = {
   drop: (still) => {
     giveLands(still.lands);
     stopRunning(still.yard);
+    // Out of the list shown now, near or far (the list is published again only near): nothing draws it again.
+    letShownGo(still.yard);
     stillHooks.gone(still.yard);
     // Let go part way to now: its job is dropped, and what would have come of it is let go.
     held.catching?.forget(still.yard);
