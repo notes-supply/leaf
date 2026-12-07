@@ -27,8 +27,9 @@ export const BOARD_MOST = 20;
  * A player's state in a game, as stored: how many batches have changed it, the game's own text,
  * when it was last written, whether the player was a guest when it was, when it was made (its
  * generation; 0 for one made before Leaf kept that), when Leaf is next to have it in hand (null:
- * never, as for a state standing still or of a game that does not go on by itself), and the
- * postcard kept with it at its `rev`, as JSON (null: none, or one of another `rev`).
+ * never, as for a state standing still or of a game that does not go on by itself), the `rev` at
+ * which it was set on a land (`placed`: 0 for never), and the postcard kept with it at its `rev`, as
+ * JSON (null: none, or one of another `rev`).
  */
 const Stored = Schema.Struct({
   rev: Schema.Int,
@@ -37,18 +38,15 @@ const Stored = Schema.Struct({
   guest: Schema.BooleanFromBit,
   born: Schema.Int,
   dueAt: Schema.NullOr(Schema.Int),
+  placed: Schema.Int,
   postcard: Schema.NullOr(Schema.String),
 });
 export type Stored = typeof Stored.Type;
 
-/**
- * Where a player's state in a game is, as stored: its `rev`, when it is due a tend, the `rev` at which
- * it was last set on a land (`placed`: 0 for never), and the postcard kept with it at that `rev` (null: none).
- */
+/** Where a player's state in a game is, as stored: its `rev`, when it is due a tend, and the postcard kept with it at that `rev` (null: none). */
 const StoredAt = Schema.Struct({
   rev: Stored.fields.rev,
   dueAt: Stored.fields.dueAt,
-  placed: Schema.Int,
   postcard: Stored.fields.postcard,
 });
 export type StoredAt = typeof StoredAt.Type;
@@ -421,12 +419,12 @@ export class PlayStore extends Context.Service<
         Request: Schema.Struct({ playerId: Schema.String, game: Schema.String }),
         Result: Stored,
         execute: (of) =>
-          sql`SELECT s.rev, s.state, s.updated_at AS updatedAt, s.guest, s.born, s.due_at AS dueAt, ${kept(of)}`,
+          sql`SELECT s.rev, s.state, s.updated_at AS updatedAt, s.guest, s.born, s.due_at AS dueAt, s.placed, ${kept(of)}`,
       });
       const storedAt = SqlSchema.findOneOption({
         Request: Schema.Struct({ playerId: Schema.String, game: Schema.String }),
         Result: StoredAt,
-        execute: (of) => sql`SELECT s.rev, s.due_at AS dueAt, s.placed, ${kept(of)}`,
+        execute: (of) => sql`SELECT s.rev, s.due_at AS dueAt, ${kept(of)}`,
       });
       const due = SqlSchema.findAll({
         Request: Schema.Struct({ game: Schema.String, now: Schema.Int }),

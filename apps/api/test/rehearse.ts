@@ -329,10 +329,17 @@ const strays: number[] = [];
 for (const k of took.keys()) {
   // oxlint-disable-next-line no-await-in-loop -- one yard at a time
   const [mine, twin] = [await opened(k), await opened(N + k)];
-  if (mine === null || twin === null) continue;
+  // A yard the check could not look at is a finding: "0 findings" says every moved yard was looked at.
+  if (mine === null || twin === null) {
+    findings.push(`old pages ${yards[k]?.yard}: not checked, the yard did not open`);
+    continue;
+  }
   strays.push(strayTiles(mine.yard, twin.yard));
   const presses = oldPresses(mine.yard, mine.clock);
-  if (presses.length === 0) continue;
+  if (presses.length === 0) {
+    findings.push(`old pages ${yards[k]?.yard}: not checked, nothing to press`);
+    continue;
+  }
   pressed.yards++;
   // oxlint-disable-next-line no-await-in-loop -- one yard at a time
   const got = await pressOld(k, presses);

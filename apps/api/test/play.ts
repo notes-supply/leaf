@@ -413,7 +413,16 @@ const withStagedRoutes = (real: PlayStore["Service"]): PlayStore["Service"] => (
     return staged === undefined
       ? real.read(player, game)
       : Effect.succeed(
-          Option.some({ rev: 1, state: staged, updatedAt: 0, guest: false, born: 0, dueAt: null, postcard: null }),
+          Option.some({
+            rev: 1,
+            state: staged,
+            updatedAt: 0,
+            guest: false,
+            born: 0,
+            dueAt: null,
+            placed: 0,
+            postcard: null,
+          }),
         );
   },
 });

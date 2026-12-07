@@ -37,10 +37,11 @@ import {
   measured,
   onWorkers,
   PlayMeter,
+  storedCopy,
   weighed,
   whose,
 } from "./lanes.ts";
-import { moved, type Named, placedOf, playsOn } from "./on.ts";
+import { moved, type Named, playsOn, sharedKey } from "./on.ts";
 import { PlayPace } from "./pace.ts";
 import { PlayStore, type StoredAt } from "./store.ts";
 import { left, rests, type TendAsked } from "./tending.ts";
@@ -292,7 +293,6 @@ export class Play extends Context.Service<
           const { lane, at } = job;
           const { player, played } = lane;
           const storedAt = yield* inSqlite(job, store.storedAt(player, played.id));
-          lane.placed = placedOf(storedAt);
           // A state a player's job finds due a tend is brought on on a worker first, as its copy (`away`).
           yield* away(job, storedAt);
           // While the stored `rev` is the copy's own, the copy is the state; its postcard is taken as stored (`Held.stored`).
@@ -313,7 +313,7 @@ export class Play extends Context.Service<
             return held && (lane.copy = { rev: null, text, guest: maker.guest, born: null, at, held, unsaved: true });
           }
           lane.copy = undefined;
-          const { rev, state: text, guest, born, dueAt, postcard } = found.value;
+          const { rev, state: text, guest, dueAt, postcard } = found.value;
           const named = yield* inSqlite(job, lands.named(played.needs(text)));
           const held = coded(job, () => played.read(text, postcard, named));
           const rest =
@@ -322,7 +322,7 @@ export class Play extends Context.Service<
               : dueAt !== null && rests(held, player, guest);
           // A state stored due that rests (`rests`), or does not read but for a newer Leaf's (`unread`), is due none until it is written again.
           if (dueAt !== null && rest) yield* inSqlite(job, store.rest(player, played.id, rev, held !== null));
-          return held && (lane.copy = { rev, text, guest, born, at, held, unsaved: false, stood: held.standing() });
+          return held && (lane.copy = storedCopy(found.value, held, at));
         });
 
       /** Runs the job's copy on to its moment, or to where `command` is done, a slice at a time while there is further to go. */
@@ -360,7 +360,7 @@ export class Play extends Context.Service<
           if (theirs && (job.kind === "tend" || !due)) return false;
           const found = yield* inSqlite(job, store.read(player, played.id));
           if (Option.isNone(found)) return false;
-          const { rev, state: text, guest, born, dueAt, postcard } = found.value;
+          const { rev, state: text, guest, born, dueAt, placed, postcard } = found.value;
           const named = yield* inSqlite(job, lands.named(played.needs(text)));
           if ("missing" in named) return false;
           const { awards } = yield* store.given(player, false, job.at);
@@ -396,7 +396,7 @@ export class Play extends Context.Service<
           }
           const held = coded(job, () => played.read(value.text, postcard, named));
           if (held !== null)
-            lane.copy = { rev, text, guest, born, at: job.at, held, unsaved: true, stood: value.stood };
+            lane.copy = { rev, text, guest, born, placed, at: job.at, held, unsaved: true, stood: value.stood };
           return held !== null;
         });
 
@@ -532,7 +532,7 @@ export class Play extends Context.Service<
           let answered: unknown;
           const view = () => (answered ??= game.answer(ctx(0, room)));
           told?.tell(rev, view);
-          return { now: at, rev, results, view, purse, on: playsOn(job.lane) };
+          return { now: at, rev, results, view, purse, on: playsOn(copy) };
         });
 
       /**
@@ -668,7 +668,7 @@ export class Play extends Context.Service<
               return (): Opening => {
                 const view = got.copy.held.open(ctx(seed)).view(ctx(0));
                 // A new state not yet stored, a batch behind it in the line, is one nothing has been done to.
-                return { status: "open", rev: got.copy.rev ?? 0, now: job.at, view, purse, on: playsOn(job.lane) };
+                return { status: "open", rev: got.copy.rev ?? 0, now: job.at, view, purse, on: playsOn(got.copy) };
               };
             }),
           ).pipe(
@@ -701,7 +701,7 @@ export class Play extends Context.Service<
               return { status: "slow" } satisfies Batch;
             }
             // The same commands sent again while their batch is still in its line (its page's wait ran out) wait for its answer.
-            const same = `${keyOf(playing.playerId, played)} ${sent.map((one) => one.id).join(" ")}`;
+            const same = sharedKey(keyOf(playing.playerId, played), named, sent);
             const inLine = sent.length > 0 ? sending.get(same) : undefined;
             if (inLine !== undefined) return yield* Deferred.await(inLine);
             // Its commands taken and refused are counted as its transaction keeps them; those of a batch
@@ -717,13 +717,14 @@ export class Play extends Context.Service<
                   if (!got) return (): Batch => ({ status: "unreadable" });
                   // A page that plays on what the state stood on before a placing names tiles of
                   // other ground: none of its batch is done, not the first command.
-                  if (moved(named, job.lane)) return (): Batch => ({ status: "moved", named: named !== "unnamed" });
+                  if (moved(named, got.copy)) return (): Batch => ({ status: "moved", named: named !== "unnamed" });
                   const done = yield* batch(job, got.copy, playing, sent, yield* dice);
                   return (): Batch => ({ status: "done", ...done, view: done.view() });
                 }),
               sent.length > 0 ? { answers: sending, key: same } : undefined,
             ).pipe(Effect.onError((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.void : failing)));
             if (answered.status === "unreadable") yield* failing;
+            if (answered.status === "moved") yield* playOutcome(played.id, "moved", sent.length);
             return answered;
           }),
         visit: (player, played, caller) =>

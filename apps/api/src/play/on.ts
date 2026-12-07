@@ -4,31 +4,25 @@
  * it and the page names it with each batch. A page that read the state before a home was taken or
  * moved, back to the same site too, plays on it no more, and Leaf does none of its batch.
  */
-import { Option } from "effect";
-
 import type { Held } from "./games.ts";
 
 /** What a page's batch says it plays on: what it named (`on`), or nothing (`unnamed`: a page from before pages named it). */
 export type Named = { readonly on: string | null } | "unnamed";
 
-/** A lane as this module reads it (`Lane`): its copy, and where its state was last set on a land, as its job read it (none for never). */
+/** A copy of a state as its lane holds it (`Copy`): what it stands on, and where it was set on a land, read with it (none: never). */
 interface Placed {
-  readonly copy?: { readonly held: Held } | undefined;
+  readonly held: Held;
   readonly placed?: number;
 }
 
-/** Where a state stored was last set on a land, as a job reads where it is (`StoredAt.placed`): none stored, never. */
-export const placedOf = (at: Option.Option<{ readonly placed: number }>): number =>
-  Option.match(at, { onNone: () => 0, onSome: (stored) => stored.placed });
-
 /**
- * What a page plays on of a state as its lane holds it (`lane`: its copy, and where the state was set
- * on a land). Null for a state on no land in particular and never placed: every state of a game whose
- * states stand on none, and a yard on the guild land, as every yard is while the country is shut.
+ * What a page plays on of a state as its lane holds it (`copy`: none, a state not made yet). Null for
+ * a state on no land in particular and never placed: every state of a game whose states stand on
+ * none, and a yard on the guild land, as every yard is while the country is shut.
  */
-export function playsOn(lane: Placed): string | null {
-  const land = lane.copy?.held.stands() ?? null;
-  const placed = lane.placed ?? 0;
+export function playsOn(copy: Placed | undefined): string | null {
+  const land = copy?.held.stands() ?? null;
+  const placed = copy?.placed ?? 0;
   return land === null && placed === 0 ? null : `${land ?? "guild"}@${placed}`;
 }
 
@@ -37,7 +31,17 @@ export function playsOn(lane: Placed): string | null {
  * stands on no more: it named another, or named nothing while the state stands on a land. Leaf's own
  * batches name nothing at all (undefined), and are done to the state as it stands.
  */
-export function moved(named: Named | undefined, lane: Placed): boolean {
+export function moved(named: Named | undefined, copy: Placed | undefined): boolean {
   if (named === undefined) return false;
-  return (named === "unnamed" ? null : named.on) !== playsOn(lane);
+  return (named === "unnamed" ? null : named.on) !== playsOn(copy);
+}
+
+/**
+ * What a batch waiting in its line is shared by with the same sent again meanwhile (`Play.send`): its
+ * lane, what it names (one naming other ground is another batch, though its ids are the same), and
+ * its commands' ids, so an exact retry still shares its answer.
+ */
+export function sharedKey(lane: string, named: Named | undefined, sent: readonly { readonly id: string }[]): string {
+  const on = named === undefined ? "leaf" : named === "unnamed" ? "unnamed" : `on:${named.on ?? "none"}`;
+  return `${lane} ${on} ${sent.map((one) => one.id).join(" ")}`;
 }

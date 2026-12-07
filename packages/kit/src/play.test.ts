@@ -792,6 +792,56 @@ describe("a state set on other ground from another page", () => {
     expect([placed.named, placed.leaf.n]).toEqual([["land-a@3", "land-b@9"], 4]);
   });
 
+  test("a page going away with commands made on two grounds sends each ground's in a request of its own, naming it", async () => {
+    const placed = placedLeaf();
+    let posts = 0;
+    const play = await opened({
+      ...placed.routes,
+      // The first batch is answered with the yard set on other ground since (a home taken); nothing after is.
+      "POST /v1/game/play/raid": (sent: Sent): Reply | Promise<Reply> => {
+        posts++;
+        if (sent.keepalive || posts > 1) return never();
+        const reply = placed.routes["POST /v1/game/play/raid"](sent);
+        placed.ground.on = "land-b@9";
+        return typeof reply === "object" && "body" in reply && isRecord(reply.body)
+          ? { ...reply, body: { ...reply.body, on: "land-b@9" } }
+          : reply;
+      },
+    });
+    const a = play.send({ do: "add", by: 1 });
+    void play.send({ do: "add", by: 2 });
+    expect(await a).toEqual({ notes: ["added 1"] });
+    // The second was made on the ground read before, and is on its way; the third on the ground read since.
+    void play.send({ do: "add", by: 3 });
+    play.close();
+    // The stand-in hears a request a moment after it is made.
+    await Bun.sleep(2);
+    const away = (world?.sent ?? []).filter((s) => s.keepalive);
+    expect(away.map((s) => (isRecord(s.body) ? [s.body.on, s.body.commands] : null))).toEqual([
+      ["land-a@3", [expect.objectContaining({ by: 2 })]],
+      ["land-b@9", [expect.objectContaining({ by: 3 })]],
+    ]);
+  });
+
+  test("the town's shape of state, on no ground at all: a close sends everything in one request, as before", async () => {
+    const { routes } = counterLeaf(0);
+    const play = await opened({
+      "GET /v1/game/play/raid": () => {
+        const read = routes["GET /v1/game/play/raid"]();
+        return { ...read, body: { ...read.body, on: null } };
+      },
+      "POST /v1/game/play/raid": () => never(),
+    });
+    for (const by of [1, 2, 3]) void play.send({ do: "add", by });
+    play.close();
+    // The stand-in hears a request a moment after it is made.
+    await Bun.sleep(2);
+    const away = (world?.sent ?? []).filter((s) => s.keepalive);
+    expect(away.map((s) => (isRecord(s.body) ? [s.body.on, (s.body.commands as unknown[]).length] : null))).toEqual([
+      [null, 3],
+    ]);
+  });
+
   test("a batch holds commands played on one ground only", () => {
     expect(fitting([playedOn("a", "x@1"), playedOn("b", "x@1"), playedOn("c", "y@2"), playedOn("d", "y@2")])).toBe(2);
     expect(fitting([playedOn("a", null), playedOn("b", undefined)])).toBe(1);

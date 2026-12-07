@@ -38,8 +38,9 @@
  * - Every request the page waits on is let go at the kit's deadline (`net.ts`), as if Leaf had not
  *   answered: a batch goes again with the same ids, as after any failure (`RETRY`).
  * - As the page is hidden or put away, or the town closes the game (`outside.leaving`), everything
- *   Leaf has not answered is sent at once, in order, in one request that outlives the page
- *   (`flush`), so nothing done before leaving is lost. `close()` puts a play away: what is waiting
+ *   Leaf has not answered is sent at once, in order, in requests that outlive the page (`flush`):
+ *   one for each run played on one ground (`on`), as many as Leaf takes in one, so nothing done
+ *   before leaving is lost. `close()` puts a play away: what is waiting
  *   is sent so and answered `put_away`, and the play hears the page no more.
  * - Where the play's line to Leaf is (idle, reading, sending, waiting to send again, stopped) is one
  *   value (`Line`), moved only by `stepLine`. Every way of stopping is the one stop: everything
@@ -237,6 +238,17 @@ function bodyFor(
     ...(played === undefined ? {} : { on: played }),
     commands: batch.map((p) => ({ ...p.command, id: p.id })),
   });
+}
+
+/** A line of commands cut where what they were played on changes (`on`): each run goes to Leaf in requests of its own. */
+export function runsOf<P extends { readonly on?: string | null | undefined }>(line: readonly P[]): P[][] {
+  const runs: P[][] = [];
+  for (const p of line) {
+    const last = runs.at(-1);
+    if (last !== undefined && last[0]?.on === p.on) last.push(p);
+    else runs.push([p]);
+  }
+  return runs;
 }
 
 /** Each command's answer in a batch's (`results`), read by the game's reader; null for notes these rules could not have made. */
@@ -496,6 +508,7 @@ export async function openPlay<View, Command extends object, Note, Short = never
     // What the page was showing, as it stands now: whatever the page did to it shows as a difference.
     const shown = json(copy);
     base = view;
+    // Only a read says it: no command moves a state onto other ground (none changes a Works `Yard.land`).
     playing = onOf(body, playing);
     copy = rebuild(behind);
     return () => {
@@ -610,25 +623,27 @@ export async function openPlay<View, Command extends object, Note, Short = never
   }
 
   /**
-   * Everything Leaf has not answered, in order and with the ids it has, in one request that outlives
-   * the page (as many as Leaf takes in one: `MOST_FLUSHED`, `FLUSH_BYTES`). Leaf does each command
+   * Everything Leaf has not answered, in order and with the ids it has, in a request that outlives the
+   * page for each run played on one ground (`runsOf`: a batch names one), as many of each as Leaf
+   * takes in one (`MOST_FLUSHED`, `FLUSH_BYTES`). Leaf does each command
    * once; if the page stays after all, they go again in turn and are answered as before. So a flush
    * that does not reach Leaf (a phone off the network as it is put away) loses nothing the line still
    * has, and is not the page failing.
    */
   function flush(): void {
-    const left = unanswered(line);
-    const n = fitting(left, MOST_FLUSHED, FLUSH_BYTES);
-    if (n === 0) return;
-    outside
-      .fetch(path, {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: bodyFor(options.player, RULES[game], left.slice(0, n)),
-        keepalive: true,
-      })
-      .catch(() => undefined);
+    // Each run of commands played on one ground is a request of its own, as a batch is (`fitting`).
+    for (const run of runsOf(unanswered(line))) {
+      const n = fitting(run, MOST_FLUSHED, FLUSH_BYTES);
+      outside
+        .fetch(path, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: bodyFor(options.player, RULES[game], run.slice(0, n)),
+          keepalive: true,
+        })
+        .catch(() => undefined);
+    }
   }
 
   // What the play hears of the page, let go of as it stops.

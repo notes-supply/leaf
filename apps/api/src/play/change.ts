@@ -115,6 +115,8 @@ function writingOf<A>(
 /** The lane's copy once what a change made is kept at `rev`. */
 function copyAfter<A>(job: Job, copy: Copy | undefined, made: Kept<A>, writing: Writing, rev: number): Copy {
   const stood = writing.left.standing ?? copy?.stood;
+  // A change that sets the state on a land notes it at the `rev` it kept: the placing goes with the copy.
+  const placed = writing.places === true ? rev : copy?.placed;
   return {
     rev,
     text: made.text,
@@ -124,6 +126,7 @@ function copyAfter<A>(job: Job, copy: Copy | undefined, made: Kept<A>, writing: 
     held: made.held,
     unsaved: false,
     ...(stood === undefined || stood === null ? {} : { stood }),
+    ...(placed === undefined ? {} : { placed }),
   };
 }
 
