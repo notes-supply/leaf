@@ -417,12 +417,17 @@ plan (`openCountry`). Any other yard opens alone. Open:
   home"), what as the rules would do it, played on a copy of the state once for each entry. The
   loading dock and the cart dock are in the dock once you hold an outpost (the rules open them then),
   each drawn in the cart's hand (`art/docks.ts`) filling by quarters of a cartload; an outpost's house
-  says on its card, in the rules' own words, that it takes and sells nothing.
+  says on its card, in the rules' own words, that it sells nothing and takes only what its clearing
+  asks for (how much is still asked, that it takes nothing until a clearing is under way, or that it
+  has all it asks for). At an outpost a plot's card offers Clear it and says how its goods come: by
+  cart from home, a loading dock at home sending to a cart dock there and a belt into the house.
 - **Taking and giving up an outpost** (`outposts/`, the owner's call 3: the offer is built once). A free
   home site of a town that takes outposts has a sign at its gate, "Outpost site" (`outpostSigns`, drawn
   with the claimed sites' signs). A press on it on foot opens its offer in the home offer's own card
-  (`offerCard`, `outposts/card.ts`); riding, it is a press on the ground there. The card says whether it is free, what its land is rich in (its town's two things, four times a home's
-  share of each, with the tiles of each counted on the land Leaf made for it), the next outpost's price,
+  (`offerCard`, `outposts/card.ts`); riding, it is a press on the ground there. The card says whether it is free, what its land would bring you in the rules' own lines, one for
+  each of its town's two things (`outpostWords`, in your own numbers on the land Leaf made for it:
+  "Coal: your home digs 0; nothing wants it before tier 9."; `firstWantedWords` where the page does
+  not hold its land), the next outpost's price,
   and where one may not be taken now Leaf's own words why, the button not offered. One press on a
   button that says the price ("Take it for 50,000 Coins") takes it
   (`POST /v1/game/country/outposts` with the price shown, which Leaf refuses once it has moved; asked
@@ -441,8 +446,9 @@ plan (`openCountry`). Any other yard opens alone. Open:
   road's length and a cart's time there and back, and "Send here"; or Leaf's words why not ("Build a
   cart dock there first"). "Send here" joins the route (`POST /v1/game/country/routes`). A dock's card
   then says its route in the rules' numbers: where it goes or comes from, the road, how many carts, what
-  a cart carries and its time there and back, so how often one leaves, what is on the road and what
-  waits at the far end; and "Buy a cart" at its price, with how often one would leave with it, bought
+  a cart carries and its time there and back, so how often one leaves, until its carts begin (three
+  minutes after the join, the rules' `CARTS_WAIT`) how long until the first leaves, what is on the road
+  and what waits at the far end; and "Buy a cart" at its price, with how often one would leave with it, bought
   at the price shown (Leaf refuses one that has moved). A cart dock with no route says "Nothing is sent
   here yet" and which of your other yards have a loading dock free to send there. The "Send to…" card
   and an outpost site's offer are one machine (`offers/machine.ts`: one table, numbered asks, one act

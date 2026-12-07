@@ -1,12 +1,15 @@
 /**
- * An outpost site's card (`card.ts`): free or not, what its land is rich in against a home, the price on
- * the button that takes it, and why it may not be taken now: Leaf's own words, or another site being taken.
+ * An outpost site's card (`card.ts`): free or not, what its land would bring you in the rules' own lines
+ * (in your own numbers where the page holds its land, else when each thing is first wanted), the price
+ * on the button that takes it, and why it may not be taken now: Leaf's own words, or another site being taken.
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import { create, firstWantedWords, item, outpostWords } from "@sequoia-leaf/factory";
+import { bareLand } from "@sequoia-leaf/factory/test/land.ts";
 import { aPage, Part } from "@sequoia-leaf/kit/standin.ts";
 
-import { outpostBody, type OutpostShown } from "./card.ts";
+import { offerLines, outpostBody, type OutpostShown } from "./card.ts";
 import type { OutpostChoices } from "./leaf.ts";
 
 const FREE = { site: 91, free: true, yours: false };
@@ -20,8 +23,10 @@ const chosen = (refused: { code: string; message: string } | null, sites = [FREE
 const SHOWN: OutpostShown = {
   site: 91,
   town: "Broadfield",
-  things: ["ore", "crystal"],
-  tiles: [312, 180],
+  lines: [
+    "Star crystal: your home digs 26 a minute; tier 7 wants 184. This land: 3 by the house, up to 512 more.",
+    "Ore: your home digs 120 a minute; tier 7 wants 90. This land: 40 by the house, up to 900 more.",
+  ],
   choices: chosen(null),
   taking: null,
   said: null,
@@ -48,15 +53,33 @@ function onPage(): void {
 describe("an outpost site's card", () => {
   beforeEach(onPage);
 
-  test("a free site: free, rich in its town's two things with its tiles of each against a home, its price, and a gold button that takes it for that price", () => {
+  test("a free site: free, what its land would bring you in the rules' lines as they are given, its price, and a gold button that takes it for that price", () => {
     const { body, foot } = outpostBody(SHOWN, NONE);
-    const words = body.map(textOf).join(" | ");
-    expect(words).toContain("Free");
-    expect(words).toContain("Rich in ore and star crystal: 4 times a home's share of each.");
-    expect(words).toContain("Its land has 312 tiles of ore and 180 of star crystal.");
-    expect(words).toContain("50,000");
+    const lines = body.map((p) => (p instanceof Part ? p.textContent : ""));
+    expect(lines[0]).toBe("Free");
+    for (const line of SHOWN.lines) expect(lines).toContain(line);
+    expect(body.map(textOf).join(" | ")).toContain("50,000");
     expect(takeButton(foot)?.hasAttribute("disabled")).toBe(false);
     expect(takeButton(foot)?.textContent).toBe("Take it for 50,000 Coins");
+  });
+
+  test("the lines are the rules': in your own numbers on the land where the page holds it, else when each thing is first wanted", () => {
+    const home = create({ seed: 7, tier: 7 });
+    const land = bareLand(
+      6,
+      4,
+      [
+        [0, 0, "ore"],
+        [1, 0, "crystal"],
+        [4, 3, "crystal"],
+      ],
+      [3, 2],
+    );
+    expect(offerLines(home, land, ["crystal", "ore"])).toEqual(outpostWords(home, land, ["crystal", "ore"]));
+    expect(offerLines(home, undefined, ["crystal", "ore"])).toEqual([
+      firstWantedWords(item("crystal")),
+      firstWantedWords(item("ore")),
+    ]);
   });
 
   test("Coins short: the button still says its price, not offered, with Leaf's words why", () => {

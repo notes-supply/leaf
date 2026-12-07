@@ -9,7 +9,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { legsOf, pointAlong, routeLegs, routeWay } from "@sequoia-leaf/country";
-import { CART_PACE, cartAtTime } from "@sequoia-leaf/factory";
+import { CART_PACE, cartAtTime, oneWay, TICK_MS } from "@sequoia-leaf/factory";
 import { readParcelId } from "@sequoia-leaf/land";
 
 import { detourCountry, routeCountry } from "../../test/route-country.ts";
@@ -83,6 +83,9 @@ function onLine(r: KnownRoute, c: number, t: number): { x: number; y: number } {
   return { x: p.x * 16 + 8, y: p.y * 16 + 8 };
 }
 
+/** Where a cart stands and how: its place, whether it is loaded, and its wheels' moment. */
+const sum = (k: Cart | undefined) => [k?.x, k?.y, k?.loaded, k?.moment];
+
 const placed = (carts: Carts, r: KnownRoute, c: number): Cart => {
   const found = carts.shown.find((k) => k.route === r && k.c === c);
   if (found === undefined) throw new Error(`cart ${c} not placed`);
@@ -107,6 +110,28 @@ describe("carts on the roads", () => {
       expect(k.loaded).toBe(!cartAtTime(r, c, t).back);
     }
     expect(new Set(carts.shown.map((k) => k.loaded))).toEqual(new Set([true, false]));
+  });
+
+  test("before its carts begin (a route joined a moment ago) each stands where the rules put it as they begin, and at an end while it stands, its wheels still; from then they go", () => {
+    const since = 1_000_000;
+    const r = route(2, since);
+    const at = (t: number): readonly Cart[] => {
+      const carts = new Carts(RC.region);
+      carts.step(1 / 60, [r], ALL, ME, t);
+      return [placed(carts, r, 0), placed(carts, r, 1)];
+    };
+    const start = at(since);
+    for (const t of [since - 170_000, since - 60_000, since - 1_000])
+      for (const c of [0, 1]) expect(sum(at(t)[c])).toEqual(sum(start[c]));
+    // The first at the loading dock, about to leave loaded; the second at the far end, about to come back.
+    expect([start[0]?.loaded, start[1]?.loaded]).toEqual([true, false]);
+    // From the start they go.
+    const later = at(since + 30_000);
+    expect(sum(later[0])).not.toEqual(sum(start[0]));
+    // Standing at the far end (the rules' stand, 5 s), it stays put, its wheels still.
+    const way = oneWay(r.length) * TICK_MS;
+    const stood = [0, 1_000, 4_000].map((ms) => JSON.stringify(sum(at(since + way + ms)[0])));
+    expect(new Set(stood).size).toBe(1);
   });
 
   test("at a rung that draws no cart (the Country rung) none is placed, and they are placed again where one is", () => {

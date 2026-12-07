@@ -264,7 +264,8 @@ export class Carts {
    * Cart `c` of a route at Leaf's moment `t`: on its leg, to the right of its line going its way; none
    * on a leg the page does not have, or outside the box it is placed in (`at.box`, the page's pixels;
    * `at.off`, the country's pixels to the page's). What is worked out of a cart out of it is no more
-   * than where it is.
+   * than where it is: where the rules put it (`cartAtTime`), before its route's carts begin and while
+   * it stands too. Its wheels go round as far as it has gone, so they are still wherever it is.
    */
   #cartAt(
     way: CartWay,
@@ -289,7 +290,9 @@ export class Carts {
     const y = p.y * PX + PX / 2 + hx * KEEP_RIGHT + at.off.y;
     if (x < at.box.x0 || x > at.box.x1 || y < at.box.y0 || y > at.box.y1) return null;
     const head = Math.atan2(hy, hx);
-    const turned = ((t - r.since) / 1000) * TURNS + c * 0.5;
+    // How far it has gone of its round, in tiles, its wheels' turns by it.
+    const rolled = (back ? 2 - along : along) * r.length;
+    const turned = (rolled / CART_PACE) * TURNS + c * 0.5;
     return {
       x,
       y,

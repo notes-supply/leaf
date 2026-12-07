@@ -15,7 +15,7 @@ import { clearLand } from "../plots.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
 import { clearingCard } from "./clearing.ts";
-import { plotCard, type PlotPrint } from "./land.ts";
+import { BY_CART, plotCard, type PlotPrint } from "./land.ts";
 import { printOf } from "./prints.ts";
 import { plotRef } from "./refs.ts";
 
@@ -81,13 +81,30 @@ test("a plot to clear: its card says what it wants and its price, and offers Cle
   const page = aPage();
   await opened(nine(), 1_000_000);
   const p = card("workings");
-  expect(p.clearing).toMatchObject({ state: "to clear", words: "600 lanterns and 900 pipes", other: null });
+  expect(p.clearing).toMatchObject({
+    state: "to clear",
+    words: "600 lanterns and 900 pipes",
+    other: null,
+    cart: false,
+  });
   expect(bodies(p)).toEqual([
     "Clear it: 600 lanterns and 900 pipes, delivered to the depot. Then it can be bought.",
     "Clears 420 smog /min: the ground 300, 1 redwood 120.",
     "It costs 35,000 Coins.",
     expect.stringContaining("8%"),
   ]);
+  expect(plotCard(p, hands).actions?.map((a) => a.label)).toEqual(["Clear it"]);
+  page.done();
+});
+
+test("a plot to clear at an outpost: its goods go to the house, and its card says how they come by cart from home", async () => {
+  const page = aPage();
+  await opened(nine(), 1_000_000);
+  const home = card("workings");
+  const p = { ...home, clearing: home.clearing && { ...home.clearing, cart: true } };
+  expect(bodies(p)[0]).toBe(
+    `Clear it: 600 lanterns and 900 pipes, delivered to the house. ${BY_CART} Then it can be bought.`,
+  );
   expect(plotCard(p, hands).actions?.map((a) => a.label)).toEqual(["Clear it"]);
   page.done();
 });

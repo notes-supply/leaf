@@ -6,6 +6,7 @@
  * card or in the feed; any answer leaves the card holding nothing until it is asked again.
  */
 import { offerOnPage } from "../home/here.ts";
+import { CARTS_WAIT_WORDS } from "../kinds/route-card.ts";
 import { Offer, type OfferKind, type Phase, type Shown } from "../offers/machine.ts";
 import { S } from "../state.ts";
 import { again, drained } from "../yard.ts";
@@ -32,7 +33,7 @@ const sendKind = (calls: RouteCalls): OfferKind<Dock, Sends, SendYard, Joining> 
   actAgain: (r) => (r.is === "coming" ? r.seconds : null),
   failed: (r) => (r.is === "joined" ? null : notJoined(r)),
   underWay: () => "A route is being joined. Leaf's answer will be said here.",
-  done: () => "The route is joined. Its carts are on the road.",
+  done: () => `The route is joined. The first cart leaves in ${CARTS_WAIT_WORDS}.`,
   notDone: (_d, words) => `No route was joined. ${words}`,
   after: again,
 });

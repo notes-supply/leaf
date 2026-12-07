@@ -441,13 +441,13 @@ function clearingPrint(id: Plot): ClearingPrint | null {
   const state = clearingState(w, id);
   if (!want || state === "none") return null;
   const filled = state === "clearing" ? w.clearing?.filled : undefined;
-  const other =
-    w.clearing && w.clearing.plot !== id ? w.land.plots.find((q) => q.plot === w.clearing?.plot) : undefined;
+  const other = w.clearing?.plot === id ? undefined : w.land.plots.find((q) => q.plot === w.clearing?.plot);
   return {
     state,
     words: goodsText(want),
     given: ALL_ITEMS.flatMap((k) => ((want[k] ?? 0) > 0 ? [[k, filled?.[k] ?? 0, want[k] ?? 0] as const] : [])),
     other: other?.name ?? null,
+    cart: w.site !== null,
   };
 }
 

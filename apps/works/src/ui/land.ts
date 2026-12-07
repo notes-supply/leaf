@@ -100,6 +100,8 @@ export interface ClearingPrint {
   readonly given: readonly (readonly [Item, number, number])[];
   /** The plot being cleared instead, by name, or null. */
   readonly other: string | null;
+  /** Whether its goods come by cart from home, into an outpost's house; else they are delivered to the depot. */
+  readonly cart: boolean;
 }
 
 /** What a button that buys says once it has been pressed: the second press buys. */
@@ -162,8 +164,14 @@ const clearButton = (plot: Plot, other: string | null, hands: Pick<LandHands, "c
   on: () => (other === null ? void hands.clear(plot) : hands.refuse(`You are clearing ${other} already`)),
 });
 
-/** What a plot's clearing says on its card: what it wants before it is taken on, or that it is being cleared. */
+/** How an outpost's clearing gets its goods, said on a plot's card there. */
+export const BY_CART =
+  "They come by cart from home: a loading dock at home sends them to a cart dock here, and a belt takes them into the house.";
+
+/** What a plot's clearing says on its card: what it wants before it is taken on (at an outpost, how its goods come), or that it is being cleared. */
 function clearingBlocks(c: ClearingPrint | null): Block[] {
+  if (c?.state === "to clear" && c.cart)
+    return [{ body: `Clear it: ${c.words}, delivered to the house. ${BY_CART} Then it can be bought.` }];
   if (c?.state === "to clear")
     return [{ body: `Clear it: ${c.words}, delivered to the depot. Then it can be bought.` }];
   if (c?.state === "clearing") return [{ body: "Being cleared. Hand it over in Orders once everything is delivered." }];

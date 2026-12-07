@@ -1,12 +1,13 @@
 /**
  * An outpost site's card (`offering.ts` keeps what it shows): the home offer's card (`offerCard`,
- * `home/here.ts`) with whether the site is free, what its land is rich in (its town's two things,
- * `OUTPOST_SHARE` times a home's share of each, counted on the land Leaf made for it where the page
- * holds it), what the next outpost costs, and where one may not be taken now, why: Leaf's own words, or
+ * `home/here.ts`) with whether the site is free, what its land would bring you, in the rules' own
+ * lines, one for each of its town's two things (`offerLines`: `outpostWords`, in your own numbers, on
+ * the land Leaf made for it where the page holds it; else `firstWantedWords`, when each is first
+ * wanted), what the next outpost costs, and where one may not be taken now, why: Leaf's own words, or
  * another site being taken (one is taken at a time). Its gold button says the price it takes it for.
  */
-import { type DepositName, OUTPOST_SHARE, OUTPOST_THINGS } from "@sequoia-leaf/country";
-import { item, ITEM_INFO, type Land } from "@sequoia-leaf/factory";
+import { type DepositName, OUTPOST_THINGS } from "@sequoia-leaf/country";
+import { firstWantedWords, item, type Land, outpostWords, type Yard } from "@sequoia-leaf/factory";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { coinsText, whole } from "@sequoia-leaf/kit/say.ts";
 import type { Plan } from "@sequoia-leaf/land";
@@ -23,21 +24,19 @@ export const thingsOf = (layout: Plan, town: number): readonly [DepositName, Dep
   return t === undefined ? null : OUTPOST_THINGS[t.kind];
 };
 
-/** A thing that lies in the ground, small, as a sentence names it: "ore", "star crystal". */
-const thingName = (d: DepositName): string => (ITEM_INFO[item(d)]?.name ?? d).toLowerCase();
-
-/** How many tiles of a land hold a thing. */
-export const tilesOf = (land: Land, d: DepositName): number => {
-  const k = item(d);
-  return land.deposit.reduce((n, v) => n + (v === k ? 1 : 0), 0);
-};
+/**
+ * What an outpost site's land would bring `home`, one line for each of its town's two things, in the
+ * rules' own words: in your own numbers on its land where the page holds it (`outpostWords`), else
+ * when each is first wanted (`firstWantedWords`).
+ */
+export const offerLines = (home: Yard, land: Land | undefined, things: readonly DepositName[]): readonly string[] =>
+  land === undefined ? things.map((d) => firstWantedWords(item(d))) : outpostWords(home, land, things);
 
 /** What an outpost site's card is drawn from. */
 export interface OutpostShown {
   readonly town: string;
-  /** Its town's two things, and how many tiles of each its land holds where the page holds it. */
-  readonly things: readonly [DepositName, DepositName] | null;
-  readonly tiles: readonly [number, number] | null;
+  /** What its land would bring you, in the rules' own lines (`offerLines`): none for a town that takes no outposts. */
+  readonly lines: readonly string[];
   /** Leaf's word on the town's sites as outposts, for this site: none until it has answered. */
   readonly choices: OutpostChoices | null;
   readonly site: number;
@@ -67,16 +66,6 @@ function markOf(s: OutpostShown): string {
   if (c.is !== "chosen") return UNASKED;
   const mine = c.sites.find((x) => x.site === s.site);
   return mine === undefined || mine.free ? "Free" : mine.yours ? "Your outpost" : "Somebody's outpost or home";
-}
-
-/** What its land is rich in, against a home, with the tiles of each its land holds where the page holds it. */
-function landLine(s: OutpostShown): HTMLElement | null {
-  if (s.things === null) return null;
-  const [a, b] = s.things.map(thingName);
-  const rich = `Rich in ${a} and ${b}: ${OUTPOST_SHARE} times a home's share of each.`;
-  const counted =
-    s.tiles === null ? "" : ` Its land has ${whole(s.tiles[0])} tiles of ${a} and ${whole(s.tiles[1])} of ${b}.`;
-  return el("p", "", {}, el("span", "k-dim", { text: "Land: " }), rich + counted);
 }
 
 /** The card's buttons: the gold one that takes the site and says its price, offered only where Leaf says it may be taken now, and Back. */
@@ -112,8 +101,7 @@ function leafSays(s: OutpostShown): { free: boolean; price: number | null; why: 
 export function outpostBody(s: OutpostShown, acts: OutpostActs): { body: HTMLElement[]; foot: HTMLElement[] } {
   const { free, price, why, may } = leafSays(s);
   const body: HTMLElement[] = [el("p", free ? "k-leafy" : "k-dim", { text: markOf(s) })];
-  const land = landLine(s);
-  if (land !== null) body.push(land);
+  for (const line of s.lines) body.push(el("p", "", { text: line }));
   if (price !== null) body.push(el("p", "", {}, el("span", "k-dim", { text: "Price: " }), coinsText(price)));
   const foot: HTMLElement[] = why === null ? [] : [el("p", "k-coral choose-said", { text: why })];
   foot.push(buttons(may, s.taking?.site === s.site, price, acts));

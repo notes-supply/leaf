@@ -25,6 +25,17 @@ function ends(r: { readonly length: number; readonly carts: number }, round: num
 }
 
 describe("a cart", () => {
+  it("before its route's carts begin (`CARTS_WAIT` after the join) is where it is as they begin, by the tick and by Leaf's clock: none moves before", () => {
+    const { y } = player(160);
+    const r = { ...route(y), carts: 3 };
+    for (let c = 0; c < r.carts; c++) {
+      const start = F.cartAt(r, c, r.since);
+      for (const t of [-F.CARTS_WAIT, -600, -1, -0.5]) expect(F.cartAt(r, c, r.since + t)).toEqual(start);
+      const marked = { length: r.length, carts: r.carts, since: 1_000_000 };
+      for (const ms of [-180_000, -60_000, -50]) expect(F.cartAtTime(marked, c, marked.since + ms)).toEqual(start);
+    }
+  });
+
   it("stands 5 seconds at each end of its way: its place holds at the cart dock as its load comes off, and at the loading dock as its load goes on", () => {
     const { y } = player(160);
     const r = route(y);

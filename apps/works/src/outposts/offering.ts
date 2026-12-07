@@ -15,7 +15,7 @@ import type { OutpostChoices, Outposts, OutpostTaking } from "./leaf.ts";
 export { OFFER_MOVES as MOVES, type Phase };
 
 /** What is known of a site when its offer opens. */
-export type SiteFacts = Pick<OutpostShown, "site" | "town" | "things" | "tiles">;
+export type SiteFacts = Pick<OutpostShown, "site" | "town" | "lines">;
 
 /** A site's offer opened: what is known of it, and its town's number. */
 interface Opened {

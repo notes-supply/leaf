@@ -17,9 +17,9 @@ import { MOVES, OutpostOffer, type SiteFacts } from "./offering.ts";
 /** A site offered, with its town's number. */
 type Site = SiteFacts & { readonly townNumber: number };
 /** Three sites: two in town 1, one in town 2. */
-const A: Site = { site: 91, town: "Broadfield", townNumber: 1, things: ["ore", "crystal"], tiles: null };
-const B: Site = { site: 92, town: "Broadfield", townNumber: 1, things: ["ore", "crystal"], tiles: null };
-const C: Site = { site: 93, town: "Kettle Ford", townNumber: 2, things: ["ore", "crystal"], tiles: null };
+const A: Site = { site: 91, town: "Broadfield", townNumber: 1, lines: [] };
+const B: Site = { site: 92, town: "Broadfield", townNumber: 1, lines: [] };
+const C: Site = { site: 93, town: "Kettle Ford", townNumber: 2, lines: [] };
 const SITES: readonly Site[] = [A, B, C];
 
 /** Leaf's word on a town: every site free, at 50,000 unless said. */

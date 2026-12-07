@@ -36,7 +36,8 @@ const THANKS = [
 
 /**
  * The depot's doorstep and the two sides of the gate, in the page's pixels: your home's, wherever you
- * stand (an outpost's house takes and sells nothing), its land's corner where it lies on the page (`homeAt`).
+ * stand (an outpost's house sells nothing, and takes only what its clearing asks for), its land's corner
+ * where it lies on the page (`homeAt`).
  */
 function spots(): { door: Pt; inside: Pt; outside: Pt; away: Pt } {
   const w = S.home;
