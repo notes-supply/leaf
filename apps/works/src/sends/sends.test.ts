@@ -89,7 +89,7 @@ const bare = (y: F.Yard): number[] =>
   );
 
 /** A player with an outpost: a loading dock there and a cart dock at home, joined by a route of 160 tiles; the outpost the yard you build in. */
-function joined(): { y: F.Yard; load: { x: number; y: number } } {
+function joined(): { y: F.Yard; load: { x: number; y: number }; drop: { x: number; y: number } } {
   const y = F.create({ seed: 3, tier: 5 });
   const land = F.create({ seed: 4, tier: 5 }).land;
   const o = F.addOutpost(y, land, SITE);
@@ -113,7 +113,11 @@ function joined(): { y: F.Yard; load: { x: number; y: number } } {
   expect(F.joinDocks(y, { from: SITE, load, to: null, drop }, 160)).toBeNull();
   S.world = y;
   S.site = SITE;
-  return { y, load: { x: load % o.land.w, y: Math.floor(load / o.land.w) } };
+  return {
+    y,
+    load: { x: load % o.land.w, y: Math.floor(load / o.land.w) },
+    drop: { x: drop % y.land.w, y: Math.floor(drop / y.land.w) },
+  };
 }
 
 /** Hands that read the yard as the page does and keep what is pressed. */
@@ -164,6 +168,18 @@ describe("a dock's card in the rules' numbers", () => {
     another?.on(document.createElement("button"));
     const price = F.cartPrice(F.CARTS_FIRST) ?? 0;
     expect(hands.pressed).toEqual([`cart ${SITE}:${r.load} at ${price}`]);
+    // From the cart dock's card at home: the route still named by its loading dock, never the dock in view.
+    const { drop } = joined();
+    const route = S.home.routes[0];
+    if (route === undefined) throw new Error("no route");
+    S.world = S.home;
+    S.site = null;
+    S.home.till = 10_000 * F.MILLI;
+    const atHome = handsOn();
+    routeActions(drop.x, drop.y, false, atHome)[0]?.on(document.createElement("button"));
+    expect(atHome.pressed).toEqual([`cart ${SITE}:${route.load} at ${price}`]);
+    S.world = y;
+    S.site = SITE;
     // Leaf's yes, as the rules make it: the card says the third cart.
     expect(F.buyCart(y, F.dockOf(r), 0, price).ok).toBe(true);
     const words = routeBlocks(load.x, load.y, true, handsOn())
