@@ -280,15 +280,14 @@ export function dirtyCovered(): void {
 }
 
 /**
- * What the open panel, or else the tray, covers of the page, so the camera can keep the member
- * clear of it: everything below `top` when it lies along the bottom (`under`), else everything
- * right of `left`.
+ * What the open panel, or else the tray or the guide's card, covers of the page, so the camera can keep
+ * the member clear of it: everything below `top` when it lies along the bottom (`under`), else everything
+ * right of `left`; nothing for the guide's card at the top (`guide.ts`'s `high`).
  */
 export function covered(): { top: number; left: number; under: boolean } | null {
   const tray = $("tray");
   const guide = document.getElementById("guide");
-  const guiding = guide !== null && !guide.hidden;
-  if (!G.panel && tray.hidden && !guiding) {
+  if (!G.panel && tray.hidden && (guide === null || guide.hidden)) {
     coverCache.box = null;
     coverCache.dirty = false;
     return null;
@@ -298,7 +297,8 @@ export function covered(): { top: number; left: number; under: boolean } | null 
   const node = G.panel ? $("panel") : !tray.hidden ? tray : guide;
   if (!node) return null;
   const box = node.getBoundingClientRect();
-  coverCache.box = { top: box.top, left: box.left, under: !G.panel || box.width > window.innerWidth * 0.7 };
+  const high = node === guide && box.bottom < window.innerHeight / 2;
+  coverCache.box = high ? null : { top: box.top, left: box.left, under: !G.panel || box.width > innerWidth * 0.7 };
   return coverCache.box;
 }
 

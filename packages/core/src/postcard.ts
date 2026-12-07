@@ -14,6 +14,8 @@ export interface Postcard {
   readonly till: number;
   /** What it has put in the town's sky, by id, for the town to draw: the Works' first launch's light (`sky-beacon`). None said, none. */
   readonly sky?: readonly string[];
+  /** Said only of a yard that stands in a home of its own in the country: Guild Town's gate offers choosing one to a member with none (`apps/town`'s `games.ts`). */
+  readonly home?: true;
 }
 
 /** The postcard of each of a player's games that writes one, by game: none for a game they have no state in. */
@@ -43,7 +45,7 @@ export function readPostcard(v: unknown): Postcard | null {
   if (typeof waiting !== "string" || waiting.length > LONGEST) return null;
   if (typeof till !== "number" || !Number.isSafeInteger(till) || till < 0) return null;
   const sky = skyOf(v.sky);
-  return sky.length > 0 ? { waiting, till, sky } : { waiting, till };
+  return { waiting, till, ...(sky.length > 0 ? { sky } : {}), ...(v.home === true ? { home: true } : {}) };
 }
 
 /** Postcards off the wire: each that reads, of a game Leaf plays; anything else is left out. */

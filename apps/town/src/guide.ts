@@ -36,6 +36,12 @@ export interface GuideStep {
   readonly ring: Pt;
   /** Fallback highlight box in town pixels if no prop hit box is found. */
   readonly fallback: Rect;
+  /**
+   * Its card at the top of the screen, not over the dock, where the screen is wider than the card: a stop
+   * at the town's bottom edge, where a card at the bottom would take the view past the edge, onto what the
+   * town does not paint either side of it (`hud.ts`'s `covered`). A phone's card covers the whole width.
+   */
+  readonly high?: true;
 }
 
 const WORKS = piece("works");
@@ -105,6 +111,7 @@ function gateStep(): GuideStep {
     at: { x: gate.x, y: gate.y - 40 },
     ring: place("country").stand,
     fallback: { x: gate.x - 24, y: gate.y - 52, w: 48, h: 54 },
+    high: true,
   };
 }
 
@@ -250,6 +257,7 @@ function renderGuide(focusRole: "next" | "back" = "next"): void {
     el("div", "k-row guide-foot", {}, skipBtn, el("span", "k-grow"), backBtn, nextBtn),
   );
   root.dataset.step = step.id;
+  root.classList.toggle("high", step.high === true);
   root.hidden = false;
   replay(root, "k-rise");
   dirtyCovered();

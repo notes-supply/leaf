@@ -48,6 +48,7 @@ test` over several files stops at once and says so; one file alone runs as it is
 | a yard on its site, the country round it    | `countryside.ts` (below), `site.ts`, `art/sited.ts`                                |
 | choosing a home: the offer, the chooser     | `home/` (below): `offer.ts`, then `chooser.ts`, `choosing.ts`, `routes.ts`         |
 | by Guild Town's gate, with no yard here     | `wander.ts`, `figure/square.ts`, `home/here.ts`, `settle.ts` (below)               |
+| the square's Works and signpost             | `square-press.ts`, `home/signpost.ts`, `home/offer.ts`'s `chooseAsked` (below)     |
 | a map of a town: its steps, ground, sites   | `map/` (below): `draw.ts`, `zoom.ts`, `townmap.ts`, `tiles.ts`, `looks.ts`         |
 | the interface hidden (H), the belt arrows   | `bare.ts`, `arrows.ts`, `ui/view-tab.ts` (the settings menu's View tab)            |
 | cards                                       | `ui/card.ts`, `ui/refs.ts`, `ui/prints.ts` (what a card prints), `ui/cards.ts`     |
@@ -574,8 +575,18 @@ decided once, from Leaf's word on the member's home (`wander.ts`, `arrival`):
   yours is there), Site is the driving rung, and Space and Back to you bring the view back to you.
   Home is "Guild Town" and takes you to its gate. The far map marks no home of yours.
 - **Back to the town**: walking on into the hall's doorway, on foot, by the keys pushing north or a
-  tap on the hall, leaves the page for the town, in by its gate (the kit's `leaveByGate`). Anybody may,
-  with a home or none. Standing in the doorway, or passing along it, does not.
+  tap on the ground in front of the door, leaves the page for the town, in by its gate (the kit's
+  `leaveByGate`). Anybody may, with a home or none. Standing in the doorway, or passing along it, does not.
+- **The square's Works and signpost** (`square-press.ts`; the owner's call, 12-07). The hall is drawn as
+  the Works' building, and a press on its picture, on foot at the yard's rungs, is the Works, as its door
+  in Guild Town is: with no home, the page opens again with the chooser up (`?home=choose`, `home/offer.ts`'s
+  `chooseAsked`, the chooser at once with no card first); with one, on your yard. The signpost beside it
+  (`home/signpost.ts`) says where the homes are: "425 of 425 sites are free. The nearest is Fox Meadow,
+  755 tiles." from the chooser's own numbers and names (`Here.homes`), with "Choose your home"; with a
+  home, how far it is, with Home. Every other thing of the square (the well, the crates, the lamps, the
+  notice board) is scenery: a press there is on the ground. Guild Town's gate's card offers "Choose your
+  home" too, opening the same page (`apps/town`'s `games.ts`), to a member whose yard's postcard does not
+  say it stands in a home of its own (`packages/factory`'s `postcard`, `home`).
 - **Taking a home where you stand** (`home/here.ts`): with no home, standing on a free home site of
   the capital's that holds your yard, the bar names the site and offers it: "Make Fox Meadow your
   home", or with no yard at all "Start your yard here". The offer opens the site's card, which is the

@@ -1,6 +1,7 @@
 /**
  * A game's card in town: what it is, what is waiting there, and the way in (`GAMES`): the Works', the
- * stump's, and while the country is open its gate's.
+ * stump's, and while the country is open its gate's, with a second way where it has one (`also`: choosing
+ * a home, for a member with none).
  */
 import { el, shown } from "@sequoia-leaf/kit/dom.ts";
 
@@ -18,10 +19,14 @@ export function doorCard(id: GameId): (body: HTMLElement) => null {
       hooks.go({ to: "game", game: id });
     });
     go.dataset.first = "";
+    const also = game.also?.(town().doors) ?? null;
     body.append(
       el("div", "k-row", {}, slot(shown(icon(id), 2), 34), el("div", "k-grow k-read", { text: game.about })),
       el("div", "k-paper", {}, el("div", "k-read", { text: game.waiting(town().doors) })),
       go,
+      ...(also === null
+        ? []
+        : [button("wide", [also.go], () => hooks.go({ to: "game", game: id, toward: also.toward }))]),
     );
     return null;
   };

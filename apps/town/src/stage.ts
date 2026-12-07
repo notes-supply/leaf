@@ -11,7 +11,7 @@
 import type { Ctx, Pt, Rect } from "@sequoia-leaf/kit/util.ts";
 
 import type { Visit } from "./doors.ts";
-import type { GameId } from "./games.ts";
+import type { GameId, Toward } from "./games.ts";
 import type { TownAction } from "./keymap.ts";
 import type { Looked } from "./leaf.ts";
 import type { Place, Screen } from "./screen.ts";
@@ -102,7 +102,7 @@ export interface Stage {
    * opens out of it; for the Works, on `of`'s yard, if given. Says whether they went: only while
    * they may act.
    */
-  goInside(game: GameId, at: Pt, of?: string): boolean;
+  goInside(game: GameId, at: Pt, toward?: Toward): boolean;
   /** Point the camera now, without easing. */
   snap(): void;
 }

@@ -58,6 +58,7 @@ export function offerWhereYouStand(s: Settling): void {
   });
   offering.at = (tx, ty) => here.offerAt(tx, ty);
   offering.show = (site) => here.show(site);
+  offering.homes = () => here.homes();
   void here.open(leafNet(s.held));
 }
 
@@ -68,6 +69,7 @@ export function offerWhereYouStand(s: Settling): void {
 async function settle(s: Settling, took: Took, fresh: boolean): Promise<void> {
   settling.on = true;
   offering.at = null;
+  offering.homes = null;
   // The yard read with no room of its own: the page stays in the country's, which watches the yard's.
   const trouble = await openYard(s.me, s.trouble, { room: false });
   const site = trouble === null ? await siteOf(S.home.land) : null;

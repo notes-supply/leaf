@@ -25,7 +25,7 @@ const AT: Partial<Record<PlaceId, (m: Actor) => boolean>> = {
   table: (m) => m.seat?.at === "table",
 };
 
-export function makeTownDoors(goIn: (id: GameId, of?: string) => void): readonly Door[] {
+export function makeTownDoors(goIn: (id: GameId) => void): readonly Door[] {
   return PLACES.map((pl) => {
     const game = isGame(pl.id) ? pl.id : null;
     return Object.assign({}, pl, {

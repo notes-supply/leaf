@@ -10,7 +10,7 @@ import { RESTS } from "@sequoia-leaf/town/map/map.ts";
 import type { PlaceId } from "@sequoia-leaf/town/map/rows.ts";
 
 import type { FolkArt } from "./folkart.ts";
-import type { GameId } from "./games.ts";
+import type { GameId, Toward } from "./games.ts";
 import type { Deeds, Moment, Tone } from "./guild.ts";
 import type { Place } from "./screen.ts";
 
@@ -219,12 +219,12 @@ export const show: {
 /**
  * Somewhere the member asks to go: the town or the Grove; somebody's camp by their id (`name`, if
  * known, is theirs), or the member's own without one or with their own id; or through a game's
- * door, walking up to it first (for the Works, to `of`'s yard, if given).
+ * door, walking up to it first (`toward`: for the Works, somebody's yard; for the gate, choosing a home).
  */
 export type Going =
   | { readonly to: "town" | "grove" }
   | { readonly to: "camp"; readonly of?: string; readonly name?: string }
-  | { readonly to: "game"; readonly game: GameId; readonly of?: string };
+  | { readonly to: "game"; readonly game: GameId; readonly toward?: Toward };
 
 /** Things one part of the town asks of another without knowing who answers. Each is set once, as the page starts. */
 export const hooks: {

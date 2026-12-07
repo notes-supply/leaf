@@ -22,7 +22,7 @@ import type { Took } from "./chooser.ts";
 import { type Choosing, type Event, STARTING, step, takeable } from "./choosing.ts";
 import { type Acts, type Shown, siteBody, siteName } from "./panel.ts";
 import { CAPITAL, type Homes } from "./routes.ts";
-import { marksOf, type SiteFacts, type TownMap } from "./sites.ts";
+import { type Mark, marksOf, type SiteFacts, type TownMap } from "./sites.ts";
 import { takeSite } from "./take.ts";
 import { factsOf, shownSites, townMapOf } from "./town.ts";
 
@@ -238,14 +238,25 @@ export class Here {
     });
   }
 
+  /** The marks of the sites: no yard of yours is on this page, so a site that does not hold it is not offered here, and what is said of one is never read. */
+  #marks(facts: ReadonlyMap<number, SiteFacts>): Map<number, Mark> {
+    return marksOf([...facts.values()], this.#c.choices, this.#c.claims, { w: 0, h: 0 });
+  }
+
+  /** The capital's sites and their marks for the signpost on the square (`signpost.ts`): none known yet, or no marks while Leaf works them out. */
+  homes(): { readonly facts: readonly SiteFacts[]; readonly marks: ReadonlyMap<number, Mark> | null } {
+    const facts = this.#factsNow();
+    if (facts === null) return { facts: [], marks: null };
+    return { facts: [...facts.values()], marks: this.#c.choices === null ? null : this.#marks(facts) };
+  }
+
   /** What the chooser's card is shown from: its state, the sites and their marks; no land drawn, as no yard of yours is on this page. */
   #shown(facts: ReadonlyMap<number, SiteFacts>): Shown {
     const c = this.#c;
     return {
       c,
       facts,
-      // A site that does not hold your yard is not offered here: what is said of one is never read.
-      marks: marksOf([...facts.values()], c.choices, c.claims, { w: 0, h: 0 }),
+      marks: this.#marks(facts),
       suggestions: [],
       friend: { typed: "", found: null },
       preview: null,
