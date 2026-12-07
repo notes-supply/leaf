@@ -55,21 +55,14 @@ const tester = (now: number, seed: number) => ({
  * through the rules' own function for a thing reaching the depot (`deliver`): a stage is a yard the
  * rules could have made.
  */
+/** A yard put in another's place: it counts its Coins on from the one it replaces, so that no Coins key is made twice; otherwise as given, its owner's last visit with it. */
+const given = (next: Yard, was: Yard | null, now: number): Yard =>
+  Object.assign(next, { at: now, bank: was?.bank ?? 0 });
+
 function step(y: Yard | null, op: Record<string, unknown>, now: number): Yard | null {
   const next =
-    op.yard === "new"
-      ? FACTORY.create(tester(now, 20_261_122))
-      : isStage(op.yard)
-        ? staged(op.yard)
-        : typeof op.text === "string"
-          ? FACTORY.decode(op.text)
-          : undefined;
-  if (next !== undefined) {
-    // It counts its Coins on from the yard it replaces, so that no Coins key is made twice. A yard
-    // given as text is otherwise as given, its owner's last visit with it.
-    if (next) Object.assign(next, { at: now, bank: y?.bank ?? 0 });
-    return next;
-  }
+    op.yard === "new" ? FACTORY.create(tester(now, 20_261_122)) : isStage(op.yard) ? staged(op.yard) : undefined;
+  if (next !== undefined) return given(next, y, now);
   if (!y) return y;
   const away = whole(op.away, 7 * 24 * 60);
   if (away !== null) {
@@ -177,6 +170,13 @@ export const stageWorks = (
         const did = yield* placeOnSite(yard, plans, which, now, name);
         if (did) [yard, sited] = [did.yard, did.sited];
         if (did) lastPlaced.set(playerId, did.sited);
+        continue;
+      }
+      // A yard given as text is read on Leaf's land records, so that one with outposts reads as kept; a
+      // new one on the rules' own land reads without them.
+      if (typeof op.text === "string") {
+        const next = (yield* readKept(op.text)) ?? FACTORY.decode(op.text);
+        yard = next === null ? yard : given(next, yard, now);
         continue;
       }
       if (!Array.isArray(op.others)) {
