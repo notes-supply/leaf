@@ -5,12 +5,13 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { NEAREST_FROM, seedOf } from "@sequoia-leaf/country";
 import { LAND } from "@sequoia-leaf/factory";
 import { Outline, type Parcel } from "@sequoia-leaf/land";
 
 import { landWords } from "./panel.ts";
-import { marksOf, reachBox, type SiteFacts, townFacts, type TownMap, whyNot } from "./sites.ts";
-import { nearFriend, suggest } from "./suggest.ts";
+import { type Mark, marksOf, reachBox, type SiteFacts, townFacts, type TownMap, whyNot } from "./sites.ts";
+import { nearFriend, nextAfter, suggest } from "./suggest.ts";
 import { shownSites } from "./town.ts";
 
 /** A site filling its box, `road` tiles from the square by lane. */
@@ -152,7 +153,7 @@ describe("the larger sites Leaf offers a yard that few home sites hold", () => {
     expect(facts.find((f) => f.site === 101)?.larger).toBe(false);
     const marks = marksOf(facts, choices, [], reachBox([]));
     expect(marks.get(LARGER.n)).toEqual({ is: "free" });
-    expect(suggest(facts, marks).map((g) => [g.why, g.site.site])).toContainEqual(["A larger site", LARGER.n]);
+    expect(suggest(facts, marks, 0).map((g) => [g.why, g.site.site])).toContainEqual(["A larger site", LARGER.n]);
   });
 });
 
@@ -169,38 +170,89 @@ describe("what a site is called and how its land is said", () => {
   });
 });
 
+/** Twenty free sites out from the square, nearest first, as a town has many: each like site 101, by its place. */
+const MANY: SiteFacts[] = Array.from({ length: 20 }, (_, i) => ({
+  ...bySite(101),
+  site: 3000 + i,
+  number: i + 1,
+  road: 100 + 10 * i,
+  water: 0,
+  wood: 0,
+  next: [],
+}));
+/** Every site free. */
+const allFree = (facts: readonly SiteFacts[]): Map<number, Mark> =>
+  new Map(facts.map((f): [number, Mark] => [f.site, { is: "free" }]));
+/** The numbers of the sites a member is shown under "Among the nearest to the square", in the order shown. */
+const nearestShown = (facts: readonly SiteFacts[], seed: number): number[] =>
+  suggest(facts, allFree(facts), seed)
+    .filter((g) => g.why === "Among the nearest to the square")
+    .map((g) => g.site.number);
+/** Forty members, by id. */
+const MEMBERS = Array.from(
+  { length: 40 },
+  (_, k) => `00000000-0000-4000-8000-${(k + 1).toString(16).padStart(12, "0")}`,
+);
+
 describe("suggestions", () => {
-  test("the free sites nearest the square, then one by water, one wooded and the one with most room, none twice", () => {
+  test("three of the twelve free sites nearest the square, drawn for each member: the same three each time", () => {
+    for (const id of MEMBERS) {
+      const three = nearestShown(MANY, seedOf(id));
+      expect([three.length, new Set(three).size, three.every((n) => n <= NEAREST_FROM)]).toEqual([3, 3, true]);
+      expect(nearestShown(MANY, seedOf(id))).toEqual(three);
+    }
+  });
+
+  test("members arriving together are rarely shown the same site first: forty spread over the twelve", () => {
+    const firsts = MEMBERS.map((id) => nearestShown(MANY, seedOf(id))[0]);
+    const most = Math.max(...firsts.map((n) => firsts.filter((f) => f === n).length));
+    // Before they were drawn, all forty were shown the nearest first.
+    expect(new Set(firsts).size).toBeGreaterThanOrEqual(10);
+    expect(most).toBeLessThanOrEqual(8);
+  });
+
+  test("one by the water, one wooded and one among the roomiest, each of the few best of its kind, no site twice", () => {
     const marks = marksOf(FACTS, null, [], reachBox([]));
     for (const f of FACTS) marks.set(f.site, { is: "free" });
     marks.set(105, { is: "taken", name: "Birchwood" });
-    expect(suggest(FACTS, marks).map((s) => [s.why, s.site.site])).toEqual([
-      ["Nearest the square", 101],
-      ["Nearest the square", 102],
-      ["Nearest the square", 106],
-      ["By the water", 108],
-      ["Wooded", 103],
-      ["Most room", 104],
-    ]);
-  });
-
-  test('each heading true of every site it stands over: no "Most room" over a site when a larger free one is suggested already', () => {
-    // Site 101, the nearest, made the largest: 107, left after the nearest three, has less room than it.
-    const facts = FACTS.map((f) => (f.site === 101 ? { ...f, area: 20_000 } : f));
-    const marks = marksOf(facts, null, [], reachBox([]));
-    for (const f of facts)
-      marks.set(f.site, [101, 102, 106, 107].includes(f.site) ? { is: "free" } : { is: "taken", name: null });
-    expect(suggest(facts, marks).map((s) => [s.why, s.site.site])).toEqual([
-      ["Nearest the square", 101],
-      ["Nearest the square", 102],
-      ["Nearest the square", 106],
-    ]);
+    const roomiest = new Set(
+      FACTS.filter((f) => f.site !== 105)
+        .toSorted((a, b) => b.area - a.area)
+        .slice(0, 4)
+        .map((f) => f.site),
+    );
+    for (const id of MEMBERS) {
+      const shown = suggest(FACTS, marks, seedOf(id));
+      const of = (why: string) => shown.filter((g) => g.why === why).map((g) => g.site.site);
+      expect(new Set(shown.map((g) => g.site.site)).size).toBe(shown.length);
+      expect(of("By the water").every((s) => s === 108)).toBe(true);
+      expect(of("Wooded").every((s) => s === 103)).toBe(true);
+      expect(of("Among the roomiest").every((s) => roomiest.has(s))).toBe(true);
+      expect(shown.some((g) => g.site.site === 105)).toBe(false);
+    }
   });
 
   test("none of a kind where no free site has it", () => {
     const marks = marksOf(FACTS, null, [], reachBox([]));
     for (const f of FACTS) marks.set(f.site, f.site === 101 ? { is: "free" } : { is: "taken", name: null });
-    expect(suggest(FACTS, marks).map((s) => s.why)).toEqual(["Nearest the square"]);
+    expect(suggest(FACTS, marks, seedOf(MEMBERS[0] ?? "")).map((s) => s.why)).toEqual([
+      "Among the nearest to the square",
+    ]);
+  });
+
+  test("a site taken while its card is open gives way to the one that came in for it, of the same heading", () => {
+    const marks = allFree(MANY);
+    const seed = seedOf(MEMBERS[0] ?? "");
+    const before = suggest(MANY, marks, seed);
+    const [first] = before;
+    if (first === undefined) throw new Error("nothing suggested");
+    marks.set(first.site.site, { is: "taken", name: "Thistledown" });
+    const now = suggest(MANY, marks, seed);
+    const next = nextAfter(before, now, first.site.site);
+    expect(next).not.toBe(first.site.site);
+    expect(now.find((g) => g.site.site === next)?.why).toBe(first.why);
+    // Pressed on the map, not from the list: the first suggestion.
+    expect(nextAfter(before, now, 999_999)).toBe(now[0]?.site.site ?? null);
   });
 
   test("near a friend: the free sites next door to theirs, by a name typed in any case or begun", () => {

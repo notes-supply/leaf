@@ -35,6 +35,8 @@ export interface Choosing {
   readonly stage: Stage;
   /** What the player is told about the site pressed or the last thing that went wrong; null for nothing. */
   readonly said: string | null;
+  /** The site whose card was open when somebody else took it: its card gave way to the next suggestion's, which says so. */
+  readonly lost: number | null;
   /** Whether a refusal is to be followed by asking for the claims and the sites again. */
   readonly ask: boolean;
 }
@@ -49,6 +51,7 @@ export const STARTING: Choosing = {
   picked: null,
   stage: { is: "looking" },
   said: null,
+  lost: null,
   ask: false,
 };
 
@@ -58,6 +61,8 @@ export type Event =
   | { readonly do: "choices"; readonly answer: Choices; readonly now: number }
   | { readonly do: "claims"; readonly claims: readonly Claimed[] | null }
   | { readonly do: "pick"; readonly site: number | null }
+  /** The site pressed was taken by somebody else meanwhile: `site` (the next suggestion, or none) is pressed in its place. */
+  | { readonly do: "instead"; readonly site: number | null }
   | { readonly do: "take" }
   /** The yard saved for the take (every command it sent answered), or not within the time allowed. */
   | { readonly do: "saved"; readonly ok: boolean }
@@ -165,10 +170,12 @@ export function step(c: Choosing, e: Event): Choosing {
     case "claims":
       return e.claims === null || sameClaims(c.claims, e.claims) ? c : { ...c, claims: e.claims };
     case "pick":
-      return c.stage.is === "looking" ? { ...c, picked: e.site, said: null } : c;
+      return c.stage.is === "looking" ? { ...c, picked: e.site, said: null, lost: null } : c;
+    case "instead":
+      return c.stage.is === "looking" ? { ...c, lost: c.picked, picked: e.site, said: null } : c;
     case "take":
       return takeable(c) && c.picked !== null
-        ? { ...c, stage: { is: "taking", site: c.picked, saved: false }, said: null }
+        ? { ...c, stage: { is: "taking", site: c.picked, saved: false }, said: null, lost: null }
         : c;
     case "saved":
       return saved(c, e.ok);

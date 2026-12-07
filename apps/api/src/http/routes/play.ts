@@ -4,7 +4,7 @@ import { HttpApiBuilder } from "effect/http-api";
 
 import { Visits } from "../../activity/visits.ts";
 import { CurrentIdentity, LeafApi } from "../../api/api.ts";
-import { Invalid, Missing, SlowDown } from "../../api/errors.ts";
+import { Invalid, Missing, Moved, SlowDown } from "../../api/errors.ts";
 import { PlayerNames } from "../../game/names.ts";
 import type { Played } from "../../play/games.ts";
 import { type Opening, Play, type Shown } from "../../play/service.ts";
@@ -20,6 +20,17 @@ const answerOf = <R>(shown: Shown, played: Played, results: readonly R[]) => ({
   state: shown.view,
   purse: shown.purse,
   rules: played.rules,
+  on: shown.on,
+});
+
+/** Leaf's answer to a read of a state, the player's own or a visit: as a batch's, with no results. */
+const shownOf = (shown: Shown, played: Played) => ({
+  rev: shown.rev,
+  now: iso(shown.now),
+  state: shown.view,
+  purse: shown.purse,
+  rules: played.rules,
+  on: shown.on,
 });
 
 /**
@@ -28,6 +39,18 @@ const answerOf = <R>(shown: Shown, played: Played, results: readonly R[]) => ({
  */
 const asRead = (shown: Opening, played: Played) =>
   shown.status === "unreadable" ? Effect.fail(unreadable) : Effect.succeed(answerOf(shown, played, []));
+
+/**
+ * A batch from a page that plays on what the state stood on before a home was taken or moved: none of
+ * it was done. One from before pages named it is answered as a read (`read`), as a page by other rules
+ * is, on which it takes the state and, on another land, loads again; another is refused `moved`.
+ */
+const movedAnswer = (named: boolean, read: Effect.Effect<Opening>, played: Played) =>
+  named
+    ? Effect.fail(
+        new Moved({ code: "moved", message: "Your yard has moved since this page read it: nothing of this was done" }),
+      )
+    : Effect.flatMap(read, (shown) => asRead(shown, played));
 
 export const GamePlayHandlers = HttpApiBuilder.group(LeafApi, "gamePlay", (handlers) =>
   Effect.gen(function* () {
@@ -49,13 +72,7 @@ export const GamePlayHandlers = HttpApiBuilder.group(LeafApi, "gamePlay", (handl
             if (shown.status === "unreadable") {
               return yield* unreadable;
             }
-            return {
-              rev: shown.rev,
-              now: iso(shown.now),
-              state: shown.view,
-              purse: shown.purse,
-              rules: played.rules,
-            };
+            return shownOf(shown, played);
           }),
         )
         // Commands, done in order in one transaction. A command whose id was seen before answers as
@@ -74,7 +91,8 @@ export const GamePlayHandlers = HttpApiBuilder.group(LeafApi, "gamePlay", (handl
             if (payload.rules !== undefined && payload.rules !== played.rules) {
               return yield* asRead(yield* play.open(playingOf(identity), played, undefined), played);
             }
-            const batch = yield* play.send(playingOf(identity), played, payload.commands);
+            const named = payload.on === undefined ? "unnamed" : { on: payload.on };
+            const batch = yield* play.send(playingOf(identity), played, payload.commands, named);
             if (batch.status === "invalid") {
               return yield* new Invalid({ code: "invalid_command", message: batch.why });
             }
@@ -87,6 +105,8 @@ export const GamePlayHandlers = HttpApiBuilder.group(LeafApi, "gamePlay", (handl
                 message: "Commands are coming faster than Leaf takes them. Send them again in a moment",
               });
             }
+            if (batch.status === "moved")
+              return yield* movedAnswer(batch.named, play.open(playingOf(identity), played, undefined), played);
             // In a batch Leaf took, anything but what the page sends by itself is the player at the keys, done or refused.
             if (payload.commands.some((command) => !played.chore(command))) {
               yield* visits.acted(identity.playerId, yield* Clock.currentTimeMillis);
@@ -142,13 +162,7 @@ export const GamePlayHandlers = HttpApiBuilder.group(LeafApi, "gamePlay", (handl
                 message: "Visits are coming faster than Leaf takes them. Ask again in a moment",
               });
             }
-            return {
-              rev: shown.rev,
-              now: iso(shown.now),
-              state: shown.view,
-              purse: shown.purse,
-              rules: played.rules,
-            };
+            return shownOf(shown, played);
           }),
         )
     );

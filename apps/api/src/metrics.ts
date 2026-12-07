@@ -87,12 +87,18 @@ export const jobRun = (name: string, run: JobRun | "failed") =>
 /** Sets when a job last succeeded from what it left behind, as Leaf starts: a snapshot taken before it did. */
 export const jobSucceededAt = (name: string, at: number) => Metric.update(jobLastSuccess({ name }), at / 1000);
 
-/** What became of a play command: done, refused by the rules (or for Coins or Leaf), failed, or its batch turned away. */
-export type CommandOutcome = "taken" | "refused" | "failed" | "slow" | "invalid";
+/**
+ * What became of a play command: done, refused by the rules (or for Coins or Leaf), failed, its batch
+ * turned away, or none of its batch done for it played on ground the state stands on no more (`moved`).
+ */
+export type CommandOutcome = "taken" | "refused" | "failed" | "slow" | "invalid" | "moved";
 /** Play commands by game and what became of them. */
 export const playCommands = seriesOf(
   Metric.counter("leaf_play_commands_total", { description: "Play commands, by game and outcome", incremental: true }),
 );
+/** Counts `n` play commands of a game by what became of them. */
+export const playOutcome = (game: string, what: CommandOutcome, n: number) =>
+  n === 0 ? Effect.void : Metric.update(playCommands({ game, outcome: what }), n);
 
 /** Where a play job's time went: waiting its turn, running the state on, reading and writing its text, in SQLite, and the rest. */
 export type JobPhase = "queue" | "simulation" | "codec" | "sqlite" | "other";

@@ -15,7 +15,7 @@ import { Effect } from "effect";
 import { Coins, WELCOME_COINS } from "../src/play/coins.ts";
 import { LandRecords } from "../src/play/lands.ts";
 import type { Play } from "../src/play/service.ts";
-import { alice, bob, carol, countryLeaves, jsonOf, keep } from "./country-leaf.ts";
+import { alice, bob, carol, countryLeaves, jsonOf, keep, onNow } from "./country-leaf.ts";
 import { A, B, C, OUTPOST, OUTPOST2, testRegion, testSites } from "./country-sites.ts";
 
 const { leafWith } = countryLeaves();
@@ -119,6 +119,7 @@ describe("taking an outpost", () => {
     const at = { x: tile % land.w, y: Math.floor(tile / land.w) };
     const res = await l.call("alice", "POST", "/v1/game/play/works", {
       player: alice,
+      on: await onNow(l.leaf, alice),
       commands: [{ id: "g-1", do: "build", kind: "gatherer", ...at, dir: 0, tick: 0, site: OUTPOST().n }],
     });
     expect([res.status, JSON.stringify((await jsonOf(res))["results"])]).toEqual([200, '[{"id":"g-1","notes":[]}]']);
@@ -276,6 +277,7 @@ describe("giving up an outpost", () => {
     expect(state.status).toBe(200);
     const sent = await l.call("alice", "POST", "/v1/game/play/works", {
       player: alice,
+      on: await onNow(l.leaf, alice),
       commands: [{ id: "b-1", do: "build", kind: "belt", x: x + 2, y: y + 2, dir: 0, tick: 0, site }],
     });
     expect(sent.status).toBe(200);
@@ -286,6 +288,7 @@ describe("giving up an outpost", () => {
     if (stood)
       await l.call("alice", "POST", "/v1/game/play/works", {
         player: alice,
+        on: await onNow(l.leaf, alice),
         commands: [{ id: "r-1", do: "remove", x: x + 2, y: y + 2, tick: 0, site }],
       });
     const before = await balance(l, alice);

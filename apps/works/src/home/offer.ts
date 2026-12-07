@@ -23,7 +23,7 @@ import { tip } from "@sequoia-leaf/kit/tip.ts";
 import { S } from "../state.ts";
 import { $, button, yardIcon } from "../ui/parts.ts";
 import { wander } from "../wander.ts";
-import { saveForHome } from "../yard.ts";
+import { member, saveForHome } from "../yard.ts";
 import { Chooser, type Took } from "./chooser.ts";
 import { staysWhy } from "./land.ts";
 
@@ -189,6 +189,7 @@ export function offerHome(): void {
   };
   const chooser = new Chooser({
     yard: () => S.home,
+    member,
     save: saveForHome,
     housed: (took) => {
       homeButton.remove();

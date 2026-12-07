@@ -7,18 +7,25 @@
  * 2. the country opened on the plan in `--plans` (`COUNTRY_PLAN_BAKED` as production has it, the
  *    country made ahead from the start);
  * 3. the first minutes: each member opens the Works (their letter, if they were away), puts it away
- *    (as the page does, `collect`; the twin too), is offered a home and takes the first free site
- *    that holds the yard, as the page's first suggestion is; every `--none`th takes none. Half come,
+ *    (as the page does, `collect`; the twin too), is offered a home and takes the first of the
+ *    suggestions drawn for them (`--suggest`); every `--none`th takes none. Half come,
  *    Leaf restarts, the rest come;
  * 4. an hour on by Leaf's clock: each yard against its twin, as Leaf runs both (`memberLine`), and
  *    their Coins; any difference but by design is a finding;
- * 5. the country shut again (what the members with homes see and keep), and opened again; and a page
- *    from before a member's take pressing build on the guild land's tiles: one press, and of every
- *    moved yard the tiles where a belt the old page could build is built on the moved yard too.
+ * 5. the country shut again (what the members with homes see and keep), and opened again; and each
+ *    member's page from before their take pressing build and remove on the tiles it drew, naming what
+ *    it read (`on`), and again naming nothing, as a page from before pages named it: none of it may
+ *    be done, and each yard is held against its twin again. Of every moved yard, the tiles where a
+ *    belt the old page could build would have been built on other ground, had Leaf done it.
  *
  *     bun apps/api/test/rehearse.ts <yards folder> --plans <folder> --db <file> [--none 7]
+ *       [--suggest drawn|today] [--until arrival]
+ *
+ * A member takes the first of the suggestions drawn for them (`--suggest drawn`, the page's), or, as
+ * before suggestions were drawn, the first free site (`today`); `--until arrival` stops after step 3.
  */
-import { playerId } from "@sequoia-leaf/core";
+import { mix, playerId } from "@sequoia-leaf/core";
+import { drawnOf, NEAREST, NEAREST_FROM, seedOf } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
 import {
   type Difference,
@@ -40,10 +47,15 @@ const flag = (name: string, fallback: string): string => {
 };
 const [plans, db] = [flag("plans", ""), flag("db", "")];
 if (folder === "" || plans === "" || db === "") {
-  console.error("bun apps/api/test/rehearse.ts <yards folder> --plans <folder> --db <file> [--none 7]");
+  console.error(
+    "bun apps/api/test/rehearse.ts <yards folder> --plans <folder> --db <file> [--none 7] [--suggest drawn|today] [--until arrival]",
+  );
   process.exit(2);
 }
 const NONE_EVERY = Number(flag("none", "7"));
+// Which home a member presses: the first of the suggestions drawn for them (`drawn`, the page's), or the
+// first free site, as every member was shown before suggestions were drawn (`today`).
+const SUGGEST = flag("suggest", "drawn");
 const began = performance.now();
 const s = (): string => `${((performance.now() - began) / 1000).toFixed(1)} s`;
 const say = (line: string): void => console.log(`${s()}  ${line}`);
@@ -121,10 +133,11 @@ async function opened(k: number) {
   const away: unknown = Reflect.get(Object(JSON.parse(view.yard)), "away");
   return yard === null
     ? null
-    : { yard, clock: view.clock, away: away !== undefined && away !== null, rev: Number(body["rev"]) };
+    : { yard, clock: view.clock, away: away !== undefined && away !== null, rev: Number(body["rev"]), on: body["on"] };
 }
-const batch = (k: number, commands: unknown[]) =>
-  call(k, "POST", "/v1/game/play/works", { player: players[k], commands });
+/** A batch from member `k`'s page, naming what it plays on (`on`), or nothing, as a page from before pages named it. */
+const batch = (k: number, commands: unknown[], on?: unknown) =>
+  call(k, "POST", "/v1/game/play/works", { player: players[k], commands, ...(on === undefined ? {} : { on }) });
 const balance = async (k: number): Promise<number> => {
   const player = players[k];
   if (player === undefined) throw new Error(`no player ${k}`);
@@ -169,10 +182,17 @@ say("2. the capital made ahead (its natural lands and its map)");
 const took = new Map<number, number>();
 const letters = { first: 0, again: 0 };
 const refusals = new Map<string, number>();
+// Members who meant to take a home and were refused it at every one of their presses (`PRESSES`).
+const outOfPresses = { n: 0 };
+/** How many times a member presses before giving up for now. */
+const PRESSES = 8;
 const before = new Map<number, number>();
+// What each member's page played on as it opened, before any take (`on`): their page from before it.
+const readBefore = new Map<number, unknown>();
 async function firstMinutes(k: number): Promise<void> {
   const [mine, twin] = [await opened(k), await opened(N + k)];
   if (mine === null || twin === null) return void findings.push(`${yards[k]?.yard}: the yard did not open`);
+  readBefore.set(k, mine.on);
   if (mine.away) letters.first++;
   before.set(k, await balance(k));
   // The letter put away, as the page does (collect): the twin too, at the same tick.
@@ -183,15 +203,18 @@ async function firstMinutes(k: number): Promise<void> {
     // oxlint-disable-next-line no-await-in-loop -- one then the other
     await batch(p, [{ id: `c-${p}`, do: "collect", tick: v.clock }]);
   if (k % NONE_EVERY === NONE_EVERY - 1) return;
-  for (let tries = 0; tries < 8; tries++) {
+  for (let tries = 0; tries < PRESSES; tries++) {
     // oxlint-disable-next-line no-await-in-loop -- one choice after another, as somebody takes one first
     const choices = await json(await settled(k, "GET", "/v1/game/country/towns/0/homes"));
     const sites = (Array.isArray(choices["sites"]) ? choices["sites"] : []).map((c: unknown): Record<string, unknown> =>
       Object(c),
     );
     const second = sites.find((c) => c["kind"] === "second" && c["free"] === true);
-    const pick =
-      second ?? sites.filter((c) => c["kind"] === "home" && c["free"] === true && c["holds"] === true)[(k * 3) % 5];
+    // The free sites in the plan's order: the page orders them by road to the square, which Leaf does not answer.
+    const homes = sites.filter((c) => c["kind"] === "home" && c["free"] === true && c["holds"] === true);
+    const nearest = homes.slice(0, NEAREST_FROM);
+    const drawn = drawnOf(nearest, NEAREST, mix(seedOf(players[k] ?? ""), 0));
+    const pick = second ?? (SUGGEST === "today" ? nearest[0] : drawn[0]);
     if (pick === undefined) return void findings.push(`${yards[k]?.yard}: no site offered`);
     // oxlint-disable-next-line no-await-in-loop -- the take, as the page makes it
     const res = await settled(k, "POST", "/v1/game/country/homes", { site: pick["site"] });
@@ -202,6 +225,7 @@ async function firstMinutes(k: number): Promise<void> {
     refusals.set(code, (refusals.get(code) ?? 0) + 1);
     if (code !== "site_taken") return void findings.push(`${yards[k]?.yard}: take refused ${res.status} ${code}`);
   }
+  outOfPresses.n++;
 }
 const half = Math.ceil(N / 2);
 await Promise.all(yards.slice(0, half).map((_, k) => firstMinutes(k)));
@@ -220,9 +244,14 @@ for (const k of took.keys()) {
 }
 const claims = await current.leaf.query<{ n: number }>((sql) => sql`SELECT count(*) AS n FROM world_claims`);
 say(
-  `3. ${took.size} homes taken, ${N - took.size} took none; claims kept ${claims[0]?.n}; letters: ${letters.first} at the first opening, ${letters.again} again after a take; refusals ${JSON.stringify(Object.fromEntries(refusals))}`,
+  `3. ${took.size} homes taken, ${N - took.size} took none; claims kept ${claims[0]?.n}; letters: ${letters.first} at the first opening, ${letters.again} again after a take; refusals ${JSON.stringify(Object.fromEntries(refusals))}; ${outOfPresses.n} with none after ${PRESSES} presses`,
 );
 if (Number(claims[0]?.n) !== took.size) findings.push(`claims ${claims[0]?.n} against ${took.size} homes taken`);
+// `--until arrival`: the first minutes only, for how members' takes meet (`--suggest`).
+if (flag("until", "") === "arrival") {
+  await current.leaf.dispose();
+  process.exit(0);
+}
 
 // ---- 4. an hour on: each yard against its twin ----
 async function againstTwins(step: string): Promise<number> {
@@ -272,9 +301,7 @@ say(
   `5. opened again: claims ${reopened[0]?.n}; a member's home said ${home0["home"] === took.get(k0 ?? -1) ? "as taken" : "WRONG"}`,
 );
 
-// ---- 5. a page from before the take, pressing build on the guild land's tiles ----
-const result = (b: Record<string, unknown>) =>
-  JSON.stringify((Array.isArray(b["results"]) ? b["results"] : [])[0] ?? b["code"]);
+// ---- 5. pages from before the take, pressing build and remove on the tiles they drew ----
 /** Of a moved yard, the tiles where a belt a page drawn on the guild land (its twin's) could build is built on the moved yard too. */
 function strayTiles(mine: F.Yard, twin: F.Yard): number {
   let n = 0;
@@ -285,33 +312,74 @@ function strayTiles(mine: F.Yard, twin: F.Yard): number {
     }
   return n;
 }
-if (k0 !== undefined) {
-  const [x, y] = [F.LAND.depot[0] + 3, F.LAND.depot[1] + 4];
-  const mine = await opened(k0);
-  const twinView = await opened(N + k0);
-  const press = { do: "build", kind: "belt", x, y, dir: 0 };
-  const [old, twinPress] = [
-    await json(await batch(k0, [{ id: "old-1", ...press, tick: mine?.clock ?? 0 }])),
-    await json(await batch(N + k0, [{ id: "old-1", ...press, tick: twinView?.clock ?? 0 }])),
-  ];
-  say(
-    `5. an old page builds a belt at the guild land's (${x}, ${y}): on the moved yard ${result(old)}; on its twin ${result(twinPress)}`,
-  );
+/** The first tile of `y`'s that `ok` says of, by its index. */
+function firstTile(y: F.Yard, ok: (i: number, x: number, z: number) => boolean): { x: number; y: number } | null {
+  for (let i = 0; i < y.kind.length; i++) {
+    const [x, z] = [i % y.land.w, Math.floor(i / y.land.w)];
+    if (ok(i, x, z)) return { x, y: z };
+  }
+  return null;
 }
+/** What an old page presses on a moved yard: a belt where Leaf would build one, and a piece taken up where one stands. */
+function oldPresses(mine: F.Yard, tick: number): Record<string, unknown>[] {
+  const build = firstTile(mine, (_, x, z) => F.refusal(mine, F.BELT, x, z, 1e12) === null);
+  const piece = firstTile(mine, (i) => (mine.kind[i] ?? F.NONE) !== F.NONE && F.FIXED[mine.kind[i] ?? F.NONE] !== 1);
+  return [
+    ...(build === null ? [] : [{ do: "build", kind: "belt", ...build, dir: 0, tick }]),
+    ...(piece === null ? [] : [{ do: "remove", ...piece, tick }]),
+  ];
+}
+/** Commands as a page sends them, each with an id of its own: `prefix` and its place. */
+const withIds = (presses: readonly Record<string, unknown>[], prefix: string): Record<string, unknown>[] =>
+  presses.map((p, j) => Object.assign({}, p, { id: `${prefix}-${j}` }));
+/**
+ * Member `k`'s page from before their take presses: naming what it read then (`on`), and as a page
+ * from before pages named it, naming nothing. Whether Leaf refused the first as moved, and answered
+ * the second as a read: none of either done.
+ */
+async function pressOld(k: number, presses: readonly Record<string, unknown>[]) {
+  const named = await batch(k, withIds(presses, `old-${k}`), readBefore.get(k));
+  const namedBody = await json(named);
+  const unnamed = await json(await batch(k, withIds(presses, `older-${k}`)));
+  const results = unnamed["results"];
+  return {
+    moved: named.status === 409 && namedBody["code"] === "moved",
+    asRead: Array.isArray(results) && results.length === 0,
+  };
+}
+const pressed = { yards: 0, moved: 0, asRead: 0, done: 0 };
 const strays: number[] = [];
 for (const k of took.keys()) {
   // oxlint-disable-next-line no-await-in-loop -- one yard at a time
   const [mine, twin] = [await opened(k), await opened(N + k)];
-  if (mine !== null && twin !== null && mine.yard.land.id !== twin.yard.land.id)
-    strays.push(strayTiles(mine.yard, twin.yard));
+  // A yard the check could not look at is a finding: "0 findings" says every moved yard was looked at.
+  if (mine === null || twin === null) {
+    findings.push(`old pages ${yards[k]?.yard}: not checked, the yard did not open`);
+    continue;
+  }
+  strays.push(strayTiles(mine.yard, twin.yard));
+  const presses = oldPresses(mine.yard, mine.clock);
+  if (presses.length === 0) {
+    findings.push(`old pages ${yards[k]?.yard}: not checked, nothing to press`);
+    continue;
+  }
+  pressed.yards++;
+  // oxlint-disable-next-line no-await-in-loop -- one yard at a time
+  const got = await pressOld(k, presses);
+  if (got.moved) pressed.moved++;
+  else pressed.done++;
+  if (got.asRead) pressed.asRead++;
+  else pressed.done++;
 }
-const astray = strays.filter((n) => n > 0);
-const strayCount = astray.reduce((a, b) => a + b, 0);
 say(
-  `5. of ${strays.length} moved yards, ${astray.length} where an old page's belt is built on the moved land: ${strayCount} tiles, at most ${Math.max(0, ...astray)} in one`,
+  `5. old pages press build and remove on ${pressed.yards} moved yards: ${pressed.moved} refused as moved, ${pressed.asRead} from before pages named it answered as a read, ${pressed.done} done`,
 );
-if (astray.length > 0)
-  findings.push(`an old page builds on ${astray.length} moved yards' land, where the member did not aim`);
+if (pressed.done > 0) findings.push(`${pressed.done} old pages' batches were done on a moved yard`);
+say(`5. after them, each against its twin: ${await againstTwins("old pages")} apart`);
+const astray = strays.filter((n) => n > 0);
+say(
+  `5. of ${strays.length} moved yards, ${astray.length} where an old page's belt would have been built on other ground had Leaf done it: ${astray.reduce((a, b) => a + b, 0)} tiles, at most ${Math.max(0, ...astray)} in one`,
+);
 
 console.log(`\n${findings.length} findings`);
 for (const f of findings) console.log(`  ${f}`);

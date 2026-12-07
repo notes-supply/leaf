@@ -48,6 +48,8 @@ export type Changed<A> =
       readonly entries: readonly CoinEntry[];
       readonly also: Effect.Effect<void, Lost | { readonly refused: A }>;
       readonly answer: (rev: number) => A;
+      /** Whether it sets the state on a land (a home taken or moved): a page that read it before plays on it no more. */
+      readonly places?: boolean;
     };
 
 /** A change: from the state as the lane holds it to what to keep. `Lost` where what it read moved on. */
@@ -106,12 +108,15 @@ function writingOf<A>(
     at: job.at,
     left: leftAs,
     done: { ...NOTHING_DONE, entries: made.entries },
+    places: made.places === true,
   };
 }
 
 /** The lane's copy once what a change made is kept at `rev`. */
 function copyAfter<A>(job: Job, copy: Copy | undefined, made: Kept<A>, writing: Writing, rev: number): Copy {
   const stood = writing.left.standing ?? copy?.stood;
+  // A change that sets the state on a land notes it at the `rev` it kept: the placing goes with the copy.
+  const placed = writing.places === true ? rev : copy?.placed;
   return {
     rev,
     text: made.text,
@@ -121,6 +126,7 @@ function copyAfter<A>(job: Job, copy: Copy | undefined, made: Kept<A>, writing: 
     held: made.held,
     unsaved: false,
     ...(stood === undefined || stood === null ? {} : { stood }),
+    ...(placed === undefined ? {} : { placed }),
   };
 }
 

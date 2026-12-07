@@ -16,7 +16,7 @@ import { CountryRoom } from "../src/live/country.ts";
 import { Coins } from "../src/play/coins.ts";
 import type { Play } from "../src/play/service.ts";
 import { PlayStore } from "../src/play/store.ts";
-import { alice, countryLeaves, jsonOf, keep, listener, marksIn } from "./country-leaf.ts";
+import { alice, countryLeaves, jsonOf, keep, listener, marksIn, onNow } from "./country-leaf.ts";
 import { A, B, C, OUTPOST, SECOND, testRegion } from "./country-sites.ts";
 import { until, WITHIN } from "./waits.ts";
 
@@ -110,6 +110,7 @@ async function fedFromHome(l: Leaf) {
   const drop = freeBy(o);
   const built = await l.call("alice", "POST", "/v1/game/play/works", {
     player: alice,
+    on: await onNow(l.leaf, alice),
     commands: [
       { id: "g-1", do: "build", kind: "gatherer", x: gx, y: gz, dir: 0, tick: 0 },
       { id: "l-1", do: "build", kind: "loading", x: gx + 1, y: gz, dir: 0, tick: 0 },
@@ -134,6 +135,7 @@ async function docked(l: Leaf) {
   const [load, drop] = [freeBy(o), freeBy(h)];
   const built = await l.call("alice", "POST", "/v1/game/play/works", {
     player: alice,
+    on: await onNow(l.leaf, alice),
     commands: [
       { id: "l-1", do: "build", kind: "loading", ...load, dir: 0, tick: 0, site: OUTPOST().n },
       { id: "c-1", do: "build", kind: "cartdock", ...drop, dir: 0, tick: 0 },
@@ -187,9 +189,12 @@ const boughtWithBatchBehind = async (queued: boolean): Promise<string> => {
   const name = await join(l, await fedFromHome(l));
   expect((await l.call("alice", "GET", "/v1/game/play/works")).status).toBe(200);
   l.clock.now += 3_600_000;
+  // The page read the yard before the cart is bought: a cart sets nothing on another land.
+  const on = await onNow(l.leaf, alice);
   const collect = () =>
     l.call("alice", "POST", "/v1/game/play/works", {
       player: alice,
+      on,
       commands: [{ id: "t-1", do: "collect", tick: 0 }],
     });
   if (queued) {
@@ -437,6 +442,7 @@ describe("a cart route", () => {
     const [load2, drop2] = [freeBy(lands.outpost, [load]), freeBy(lands.home, [drop])];
     const built = await l.call("alice", "POST", "/v1/game/play/works", {
       player: alice,
+      on: await onNow(l.leaf, alice),
       commands: [
         { id: "l-2", do: "build", kind: "loading", ...load2, dir: 0, tick: 0, site: OUTPOST().n },
         { id: "c-2", do: "build", kind: "cartdock", ...drop2, dir: 0, tick: 0 },
@@ -448,6 +454,7 @@ describe("a cart route", () => {
     // The first route's card is open; its loading dock is taken up meanwhile, in another tab.
     const removed = await l.call("alice", "POST", "/v1/game/play/works", {
       player: alice,
+      on: await onNow(l.leaf, alice),
       commands: [{ id: "r-1", do: "remove", ...load, tick: 0, site: OUTPOST().n }],
     });
     expect(removed.status).toBe(200);
@@ -647,6 +654,7 @@ describe("where a loading dock may send", () => {
     // The cart dock taken up again: the home has none.
     const removed = await l.call("alice", "POST", "/v1/game/play/works", {
       player: alice,
+      on: await onNow(l.leaf, alice),
       commands: [{ id: "r-1", do: "remove", ...ends.drop, tick: 0 }],
     });
     expect(removed.status).toBe(200);
@@ -662,6 +670,7 @@ describe("where a loading dock may send", () => {
     ]);
     const again = await l.call("alice", "POST", "/v1/game/play/works", {
       player: alice,
+      on: await onNow(l.leaf, alice),
       commands: [{ id: "c-2", do: "build", kind: "cartdock", ...ends.drop, dir: 0, tick: 0 }],
     });
     expect(again.status).toBe(200);

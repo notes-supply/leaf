@@ -251,8 +251,20 @@ export const MOVING_HOME = "Your yard is being saved for its new home";
 /** Whether the yard is held for a home being taken: it takes no command until it is let go. */
 const forHome = { held: false };
 
-/** Hears why Leaf turned down something the page had already shown done. */
-export const onRefused = (fn: (why: string) => void): void => void refusalHearers.push(fn);
+/** The member the page opened the yard for (`openYard`): none before, or in a review page's own yard. */
+const opener = { player: "" };
+/** The member the page opened the yard for, by id: "" before it opened. */
+export const member = (): string => opener.player;
+
+/** Hears what the yard says when Leaf turned down something the page had already shown done: a sentence to show. */
+export const onRefused = (fn: (said: string) => void): void => void refusalHearers.push(fn);
+
+/**
+ * What the yard says when Leaf did none of what the page sent, the yard standing on other ground than
+ * the page drew (a home taken or moved from another page: `moved`): Leaf's yard is read where it
+ * stands, which on another land loads the page again, and what was in hand is put away.
+ */
+export const MOVED = "Your yard has moved. Loading it where it stands now.";
 
 /** The Coins the member has to spend in the Works, as Leaf will count them: the purse's, and the till's whole Coins (not in a visit). */
 export const coins = (): number => balance().coins + (S.visiting ? 0 : Math.floor(S.home.till / MILLI));
@@ -282,6 +294,7 @@ export async function openYard(
   opts: { readonly room: boolean } = { room: true },
 ): Promise<Trouble | null> {
   readScreen();
+  opener.player = player;
   const opened = await openPlay<View, Sending, News, Heard>(
     "works",
     { view: readView, notes: readNotes, short: readAnswer },
@@ -506,6 +519,20 @@ function namesHeard(done: Answered<Sending, News, Heard>["done"]): void {
 }
 
 /**
+ * What the yard says of what Leaf turned down in a batch the page had shown done: each refusal's why;
+ * or, done on ground the yard stands on no more (`moved`), that once for all of it, as the yard is
+ * read again where it stands.
+ */
+function refusalsSaid(done: Answered<Sending, News, Heard>["done"]): string[] {
+  const codes = done.flatMap(({ answer }) => ("refused" in answer ? [answer.refused] : []));
+  if (codes.includes("moved")) return [MOVED];
+  return codes.map(
+    (code) =>
+      `${code === "not_enough_coins" ? "Not enough Coins" : "That could not be done after all"}. The yard is shown as the server has it.`,
+  );
+}
+
+/**
  * Hears Leaf's answer to a batch: each command in it is answered, and the copy is still Leaf's yard,
  * with the orders Leaf hung put on its board and the names it kept on its blueprints, or Leaf's is asked for. Leaf may have turned a command
  * down that the page had shown done. A check that differs is a fault in the rules, counted and told
@@ -521,11 +548,7 @@ function heard({ done, short }: Answered<Sending, News, Heard>): void {
   if (short) base = { clock: short.clock, at: performance.now() };
   namesHeard(done);
   const refused = done.some(({ answer }) => "refused" in answer);
-  for (const { answer } of done) {
-    if (!("refused" in answer)) continue;
-    const why = answer.refused === "not_enough_coins" ? "Not enough Coins" : "That could not be done after all";
-    for (const fn of refusalHearers) fn(why);
-  }
+  for (const said of refusalsSaid(done)) for (const fn of refusalHearers) fn(said);
   const alone = l.leaf.rev <= seen + 1;
   seen = Math.max(seen, l.leaf.rev);
   const last = mine.at(-1);

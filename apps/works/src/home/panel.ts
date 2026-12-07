@@ -98,6 +98,21 @@ export function markWords(m: Mark | undefined): string {
   }
 }
 
+/**
+ * What the card says of the site it showed that somebody else took meanwhile (`Choosing.lost`), over
+ * the next suggestion's: by their name once the claims say it.
+ */
+export function justTaken(f: Pick<SiteFacts, "name"> | undefined, m: Mark | undefined): string {
+  const name = f === undefined ? "That site" : siteName(f);
+  return m?.is === "taken" && m.name !== null ? `${name} was just taken by ${m.name}.` : `${name} was just taken.`;
+}
+
+/** The line over the card or the list for a site taken from under its card; none for none. */
+const lostLine = (s: Shown): HTMLElement[] =>
+  s.c.lost === null
+    ? []
+    : [el("p", "k-coral choose-lost", { text: justTaken(s.facts.get(s.c.lost), s.marks.get(s.c.lost)) })];
+
 /** A row that names a site and why, pressed to show it. */
 function siteRow(f: SiteFacts, why: string, acts: Acts): HTMLElement {
   return el(
@@ -115,6 +130,7 @@ export function listBody(s: Shown, acts: Acts): HTMLElement[] {
   const free = [...s.marks.values()].filter((m) => m.is === "free").length;
   const home = s.c.home === null ? undefined : s.facts.get(s.c.home);
   const out: HTMLElement[] = [
+    ...lostLine(s),
     el("p", "k-read", {
       text: s.c.moving
         ? `Your yard stands on ${home === undefined ? "its site" : siteName(home)}. Press another site to see your yard there: it moves with everything in it.`
@@ -255,7 +271,10 @@ export function siteBody(f: SiteFacts, s: Shown, acts: Acts): { body: HTMLElemen
   const m = s.marks.get(f.site);
   const open = m?.is === "free" || s.c.stage.is === "taking";
   const said = f.larger ? `${markWords(m)}. A larger site.` : markWords(m);
-  const body: HTMLElement[] = [el("p", open ? "k-leafy" : m?.is === "taken" ? "" : "k-dim", { text: said })];
+  const body: HTMLElement[] = [
+    ...lostLine(s),
+    el("p", open ? "k-leafy" : m?.is === "taken" ? "" : "k-dim", { text: said }),
+  ];
   const foot: HTMLElement[] = [];
   if (s.c.said !== null) foot.push(el("p", "k-coral choose-said", { text: s.c.said }));
   if (open) openParts(f, s, acts, body, foot);

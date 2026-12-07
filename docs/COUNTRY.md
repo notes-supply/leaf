@@ -459,6 +459,15 @@ refused with, and `bought_land` (naming a plot of the site's own) or `moved_late
 when). The placed check proves it: a yard placed and then moved equals the same yard placed straight
 on the second site, every field and tile, after an hour (`movedDifferences`).
 
+**A page from before a take** (built). A page names tiles of the land it drew, so one left open
+from before a home was taken or moved (on a member's other device, say) would name other ground. Every
+batch names what its page plays on (`on`: the land and the `rev` the take or move kept the yard at,
+`play_state.placed`), and Leaf does none of a batch that names another, refusing it whole (`moved`)
+before any command; the page says the yard has moved, sends none of what it held again, and reads
+the yard where it stands, loading again on the other land. A page from before batches named it is
+answered as a read once the yard stands on a site. `apps/api/test/country-stale-page.test.ts`, and
+the rehearsal's last step on production's yards (section 9).
+
 **Where a yard stands.** A page holding a yard on a land record asks whose site that land is on,
 with no session (`GET /v1/game/country/lands/<id>`): the site, its kind, town, box and gate in the
 country's tiles, and its owner's name, as the site's mark tells anybody near; `404` for a land on
@@ -643,7 +652,9 @@ placed <folder | --ours>` (`review/placed.ts`); until site lands exist, the land
   a twin that never takes a home; the country is opened on the baked plan; each member opens the
   Works, puts the letter away and takes a suggested home (every seventh takes none), with a restart
   halfway; an hour later each yard is held against its twin; then the country is shut and opened
-  again, and a page from before the take presses build. It prints counts and its findings.
+  again, and each member's page from before their take presses build and remove (naming what it
+  read, and naming nothing), none of which may be done, and each yard is held against its twin
+  again. It prints counts and its findings.
 
 Launch waits until both checks pass for every yard. The repository's own staged yards run through
 the same two checks in CI.
@@ -973,10 +984,13 @@ numbers and get their own balance pass and brief.
   and the land's own tiles near in, with every home site fenced, free, somebody's (with their name), unable to
   hold the yard (and why) or still being worked out, each site by its name (`siteNames`, made from
   what it is and where it lies, the same for good: "Heron Bank"), and where Leaf offers them the larger
-  second-kind sites further out too; suggested, the three free sites nearest the square by road
-  ("Nearest the square"), the larger sites nearest it, one by water, one wooded, the free site with
-  the most room of all where none of those is it, and those next door to a friend's: each heading
-  true of every site it can stand over, whatever is free. With none free, it says so and names the
+  second-kind sites further out too; suggested, drawn for each member by their id (`drawnOf` in
+  `packages/country`: the same each time, and members arriving together rarely the same), three of
+  the twelve free sites nearest the square by road ("Among the nearest to the square"), the larger
+  sites nearest it, one of the few best by water, one of the few most wooded, one of the few roomiest
+  where none of those is it, and those next door to a friend's: each heading true of every site it
+  can stand over, whatever is free. A site somebody else takes while its card is open gives way to
+  the suggestion that came in for it, one press from a take, the card saying who took the other. With none free, it says so and names the
   other towns that take homes, or says none does yet. Taking or moving a home is never a time away
   (`placeOn` sees the yard). A site pressed shows its land as Leaf will make it for the yard (the same `siteLand`,
   the same record id) before one press takes it. It says a home can be moved once a day until the
