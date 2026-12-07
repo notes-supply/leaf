@@ -44,7 +44,7 @@ import { atTheGate, callers, capstones, handOver, onNews } from "./events.ts";
 import { farAhead } from "./far.ts";
 import { goOut, outHooks, outside, restingAt } from "./figure/out.ts";
 import { arrive } from "./figure/you.ts";
-import { floorWaiting } from "./floor.ts";
+import { floorShown } from "./floor.ts";
 import { updateFx } from "./fx.ts";
 import { offerHome } from "./home/offer.ts";
 import { initInput, inputHooks, pointInFrame, stepInput } from "./input.ts";
@@ -294,7 +294,8 @@ function paceDrawing(frame: (now: number, dt: number) => void, art: Art): void {
     // What the far map makes once (its pictures, the capital's names), and with the trap called the first far picture, made ahead in one share of the frame's time: never in the frame that first shows them.
     const until = performance.now() + Math.min(AHEAD_MS, screenFrameMs() / 4);
     // The far maps are asked for once what a player needs first has come: the near view's land and its ground.
-    const nearIn = countryside()?.nearIn === true && floorWaiting() === 0;
+    // Nothing of what you see outstanding: the view's land in, and none of it left unpainted (the window round it may still be painting ahead).
+    const nearIn = countryside()?.nearIn === true && floorShown();
     if (nearIn) opening.nearIn ??= performance.now();
     countryFar.now?.ahead(until, nearIn);
     if (stage.on) farAhead(stage.on.p, until);

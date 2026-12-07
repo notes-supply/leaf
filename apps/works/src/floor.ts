@@ -218,6 +218,8 @@ export class Floor {
   readonly #speed = { x: 0, y: 0 };
   /** The window painted ahead at the last frame, and whose the land was then, for `waiting`. */
   #last: { span: Span | null; hands: Hands | null } = { span: null, hands: null };
+  /** How many of the view's own chunks the last frame laid in flat colours, not painted yet: none once the view is painted (`shown`). */
+  #rough = -1;
 
   readonly #unmoved: () => void;
   /**
@@ -296,6 +298,11 @@ export class Floor {
   get waiting(): number {
     const { span, hands } = this.#last;
     return span && hands ? this.#stale(span, hands).length : this.#key.length;
+  }
+
+  /** Whether the last frame's view was laid all painted, none of it in flat colours: what you see is whole, whatever of the window round it is still to come. */
+  get shown(): boolean {
+    return this.#rough === 0;
   }
 
   /** A chunk's box, in the page's pixels: what the source is asked for. */
@@ -437,6 +444,7 @@ export class Floor {
       return false;
     });
     this.#layHeld(view, held);
+    this.#rough = rough.length;
     for (const w of rough) this.#layRough(w.c, w.r, view, cleared);
     // A view wider than the window (a land alone larger than it, seen from far out): the rest is flat.
     const all = this.#clip(spanOf(view));
@@ -616,10 +624,20 @@ const page: { floored: { readonly src: GroundSource; readonly floor: Floor } | n
 export function floorFor(src: GroundSource, p: Painter): Floor {
   if (page.floored?.src !== src) {
     page.floored?.floor.drop();
-    page.floored = { src, floor: new Floor(src, p, undefined, p.webgl && largeScreen(window.innerWidth)) };
+    page.floored = { src, floor: new Floor(src, p, undefined, largeFor(p)) };
   }
   return page.floored.floor;
 }
+
+/** Whether the page's floor, painted by `p`, has the larger window: the WebGL painter on a large screen. */
+const largeFor = (p: Pick<Painter, "webgl">): boolean => p.webgl && largeScreen(window.innerWidth);
+
+/**
+ * The window the page's floor has, painted by `p`, for ground that goes on every way (the country's),
+ * whatever ground it paints now: a yard alone's is its whole ground, which may be larger.
+ */
+export const openWindow = (p: Pick<Painter, "webgl" | "most">): { w: number; h: number } =>
+  windowSize(p.most, largeFor(p));
 
 /** The ground the page's floor is painted from, once it has one: for a review page timing a chunk's painting. */
 export const floorSource = (): GroundSource | null => page.floored?.src ?? null;
@@ -628,4 +646,6 @@ export const floorSource = (): GroundSource | null => page.floored?.src ?? null;
 export const floorWindow = (): { w: number; h: number } | null => page.floored?.floor.window ?? null;
 
 /** How many chunks of the floor's window are still to be painted, for a review page waiting for the ground to be whole. */
+/** Whether the floor's last frame showed the view all painted (`Floor.shown`): false before there is a floor. */
+export const floorShown = (): boolean => page.floored?.floor.shown ?? false;
 export const floorWaiting = (): number | null => page.floored?.floor.waiting ?? null;

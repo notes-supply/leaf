@@ -143,6 +143,18 @@ export function openCountry(net: PartsNet): Promise<CountryRegion | null> {
   return opening;
 }
 
+/** Parts asked for ahead of the region that takes them in (`askAhead`), by name: each taken by the region's own asking, once. */
+const AHEAD = new Map<string, Promise<Uint8Array | null>>();
+
+/**
+ * A part asked for now, before the region is open (the waters are a megabyte): the town a yard's site
+ * stands in, as soon as the site is known, so it shares the line with the waters rather than coming
+ * after them. The region's own asking for it, once open, is this one.
+ */
+export function askAhead(net: PartsNet, part: string): void {
+  if (!AHEAD.has(part)) AHEAD.set(part, fetchPart(net, part));
+}
+
 /** The region of the country, opened on the waters and the base fetched from Leaf; null where Leaf has neither, or they do not read. */
 async function openingCountry(net: PartsNet): Promise<CountryRegion | null> {
   const [waters, base] = await Promise.all([fetchPart(net, WATERS), fetchPart(net, "base")]);
@@ -169,6 +181,25 @@ interface Taking {
 
 /** No land: what a part that changes none gives. */
 const NO_BOX: TileBox = { x0: 0, y0: 0, x1: -1, y1: -1 };
+
+/**
+ * Whether a box of tiles lies wholly within one town's home reach (its `home`, from its square): there
+ * no site of a stretch can lie, as a second-kind site lies only beyond every town's home reach and a
+ * frontier one beyond `SECOND_REACH` (the land's zones, `zoneAt`), so no stretch's part changes a tile
+ * of it.
+ */
+function amongHomes(
+  towns: readonly { readonly x: number; readonly y: number; readonly home: number }[],
+  b: TileBox,
+): boolean {
+  const corners = [
+    [b.x0, b.y0],
+    [b.x1, b.y0],
+    [b.x0, b.y1],
+    [b.x1, b.y1],
+  ] as const;
+  return towns.some((t) => corners.every(([x, y]) => Math.hypot(x - t.x, y - t.y) < t.home));
+}
 
 /** The stretch along one side a tile lies in. */
 const stretchOf = (v: number): number => Math.min(STRETCHES - 1, Math.max(0, Math.floor(v / STRETCH)));
@@ -232,6 +263,8 @@ export class CountryRegion {
     const plan = this.region.layout;
     let all = this.wantTowns(box);
     if (box.x1 - box.x0 > STRETCH * STRETCHES_MOST || box.y1 - box.y0 > STRETCH * STRETCHES_MOST) return all;
+    // Among one town's home sites no stretch's site can lie: a near view at home needs the town's part alone.
+    if (amongHomes(plan.towns, box)) return all;
     for (let j = stretchOf(box.y0 - SITE_REACH); j <= stretchOf(box.y1 - 1 + SITE_REACH); j++)
       for (let i = stretchOf(box.x0 - SITE_REACH); i <= stretchOf(box.x1 - 1 + SITE_REACH); i++) {
         if (plan.stretchPartKnown(i, j) !== undefined) continue;
@@ -303,7 +336,10 @@ export class CountryRegion {
   #ask(part: string, none: () => void = () => undefined): void {
     if (this.#asked.has(part)) return;
     this.#asked.add(part);
-    void fetchPart(this.#net, part).then(
+    // Asked for already, ahead of the region (`askAhead`): that asking is this one.
+    const asking = AHEAD.get(part) ?? fetchPart(this.#net, part);
+    AHEAD.delete(part);
+    void asking.then(
       (bytes) => {
         if (bytes !== null) return this.#taking.push({ part, steps: this.#takeIn(part, bytes) });
         this.#none.add(part);
