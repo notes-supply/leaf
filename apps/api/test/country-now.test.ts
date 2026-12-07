@@ -14,7 +14,7 @@ import * as F from "@sequoia-leaf/factory";
 import { Effect } from "effect";
 
 import { Watchers } from "../src/live/watchers.ts";
-import { alice, countryLeaves, jsonOf } from "./country-leaf.ts";
+import { alice, countryLeaves, jsonOf, onNow } from "./country-leaf.ts";
 import {
   asked0,
   balance,
@@ -82,9 +82,10 @@ async function heardBy(l: Leaf): Promise<string[]> {
 }
 
 /** A belt built by alice's page on the `k`th of `tiles`. */
-const belt = (l: Leaf, tiles: number[], w: number, k: number): Promise<Response> =>
+const belt = async (l: Leaf, tiles: number[], w: number, k: number): Promise<Response> =>
   l.call("alice", "POST", "/v1/game/play/works", {
     player: alice,
+    on: await onNow(l.leaf, alice),
     commands: [
       {
         id: `b-${k}`,

@@ -132,7 +132,8 @@ const yardOnLand = (deps: Deps, yard: Yard | null, land: Land, now: number, leng
 
 /**
  * A yard changed, to keep (`Play.change`): its text, read back with the land records it names (one
- * not kept yet: `record`), the Coins it moves, what else the transaction writes, and its answer.
+ * not kept yet: `record`), the Coins it moves, what else the transaction writes, its answer, and
+ * whether it sets the yard on a land (`places`: a home taken or moved).
  */
 export const toKeep = <A>(
   deps: Deps,
@@ -141,13 +142,14 @@ export const toKeep = <A>(
   entries: readonly CoinEntry[],
   also: Effect.Effect<void, Lost | { readonly refused: A }>,
   answer: (rev: number) => A,
+  places = false,
 ) =>
   Effect.gen(function* (): Effect.fn.Return<Changed<A>> {
     const text = FACTORY.encode(yard);
     // A changed state's postcard is made anew as it is kept (`Held.post`), whatever was stored.
     const held = yield* heldOf(deps, text, null, record?.id ?? null, record?.text ?? null);
     if (held === null) return yield* Effect.die(new Error("A yard changed by the country does not read back"));
-    return { text, held, entries, also, answer };
+    return { text, held, entries, also, answer, places };
   });
 
 const claimRefusal = (why: "site_taken" | "has_home"): Refusal =>
@@ -188,7 +190,8 @@ export function keepHome(
       if (now.yard === null) yield* deps.coins.open(player, at);
     });
     const answer = (rev: number): Taking => ({ is: "taken", claim, rev });
-    return yield* toKeep<Taking>(deps, placed.value, { id, text }, [], also, answer);
+    // Set on the site's land: a page that read the yard before plays on it no more (`playsOn`).
+    return yield* toKeep<Taking>(deps, placed.value, { id, text }, [], also, answer, true);
   });
 }
 

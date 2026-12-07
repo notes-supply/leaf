@@ -10,7 +10,7 @@ import * as F from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 
 import { STILL_FRESH_MS, TAG } from "../src/country/stills.ts";
-import { alice, bob, countryLeaves, jsonOf, keep } from "./country-leaf.ts";
+import { alice, bob, countryLeaves, jsonOf, keep, onNow } from "./country-leaf.ts";
 import { A, B, C, SMALL } from "./country-sites.ts";
 
 const { leafWith } = countryLeaves();
@@ -111,6 +111,7 @@ describe("a site's still", () => {
     // nothing but the belt writes it.
     const sent = await l.call("alice", "POST", "/v1/game/play/works", {
       player: alice,
+      on: await onNow(l.leaf, alice),
       commands: [{ id: "c-1", do: "build", kind: "belt", ...(await freeTile(l)), dir: 0, tick: 0 }],
     });
     expect(sent.status).toBe(200);

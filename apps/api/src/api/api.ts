@@ -40,6 +40,7 @@ import {
   Invalid,
   MembersOnly,
   Missing,
+  Moved,
   NotAMember,
   NotYou,
   OutpostRefused,
@@ -370,7 +371,7 @@ export class GamePlayApi extends HttpApiGroup.make("gamePlay")
       params: GameParams,
       payload: PlayBody,
       success: Played,
-      error: [Invalid, Missing, NotYou, StateUnreadable, SlowDown],
+      error: [Invalid, Missing, NotYou, Moved, StateUnreadable, SlowDown],
     }).middleware(PlayBodyErrors),
     HttpApiEndpoint.get("standings", "/play/:game/standings", {
       params: GameParams,

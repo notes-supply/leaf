@@ -11,7 +11,7 @@ import * as F from "@sequoia-leaf/factory";
 
 import { COUNTRY_CHANGES, type CountryChange } from "../src/country/home-keeping.ts";
 import { LandRecords } from "../src/play/lands.ts";
-import { alice, countryLeaves, jsonOf, keep, stateOf } from "./country-leaf.ts";
+import { alice, countryLeaves, jsonOf, keep, onNow, stateOf } from "./country-leaf.ts";
 import { freeTiles } from "./country-now.ts";
 import { A, B, OUTPOST, OUTPOST2 } from "./country-sites.ts";
 
@@ -40,6 +40,7 @@ async function dock(l: Leaf, kind: "loading" | "cartdock", site: number | null):
   const at = { x: tile % yard.land.w, y: Math.floor(tile / yard.land.w) };
   const res = await l.call("alice", "POST", "/v1/game/play/works", {
     player: alice,
+    on: await onNow(l.leaf, alice),
     commands: [
       {
         id: `${kind}-${site ?? "home"}`,

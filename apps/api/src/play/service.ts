@@ -17,13 +17,13 @@ import { Allowances } from "../allowance.ts";
 import { AppConfig } from "../config.ts";
 import { Ledger } from "../ledger/store.ts";
 import { Watchers } from "../live/watchers.ts";
-import { type CommandOutcome, playCommands } from "../metrics.ts";
+import { playOutcome } from "../metrics.ts";
 import { budget } from "./budget.ts";
 import { catchupDropped, CatchupWorkers } from "./catchup.ts";
 import { type Change, type ChangeAnswer, changing, fromLine } from "./change.ts";
 import { type CoinEntry, coinKey, Coins, payable } from "./coins.ts";
 import { Copies } from "./copies.ts";
-import { type Attempt, ctxOf, type Given, type Played, toRoom, unread } from "./games.ts";
+import { type Attempt, changedIn, ctxOf, type Given, type Played, toRoom, unread } from "./games.ts";
 import { type Keeping, keptPieces } from "./kept.ts";
 import { LandRecords } from "./lands.ts";
 import {
@@ -37,13 +37,15 @@ import {
   measured,
   onWorkers,
   PlayMeter,
+  storedCopy,
   weighed,
   whose,
 } from "./lanes.ts";
+import { moved, type Named, playsOn, sharedKey } from "./on.ts";
 import { PlayPace } from "./pace.ts";
 import { PlayStore, type StoredAt } from "./store.ts";
 import { left, rests, type TendAsked } from "./tending.ts";
-import { type Lost, NOTHING_DONE, type Taken, writer } from "./write.ts";
+import { type Lost, NOTHING_DONE, sum, type Taken, writer } from "./write.ts";
 
 /** How many players' differences logged are kept before those filled up again are let go. */
 const ALLOWANCES_KEPT = 1000;
@@ -91,14 +93,15 @@ const keptOf = (result: Result): string =>
 
 /**
  * A player's state in a game as their page is given it: how many batches changed it, Leaf's clock,
- * the view, and the caller's balances as they stood when it was answered (for a batch, as its
- * transaction left them).
+ * the view, the caller's balances as they stood when it was answered (for a batch, as its
+ * transaction left them), and what the page plays on (`playsOn`; null in a visit).
  */
 export interface Shown {
   readonly rev: number;
   readonly now: number;
   readonly view: unknown;
   readonly purse: Balances;
+  readonly on: string | null;
 }
 
 /** A player's state opened for their page, or none: the one stored does not read. */
@@ -117,7 +120,12 @@ export type Batch =
   /** A command that is not one of the game's, or a batch that is not a list of them. Nothing was done. */
   | { readonly status: "invalid"; readonly why: string }
   /** The player sent batches, or commands, faster than they may. Nothing was done. */
-  | { readonly status: "slow" };
+  | { readonly status: "slow" }
+  /**
+   * The page plays on what the state stands on no more (`playsOn`): it named another, or, from before
+   * pages named it (`named` false), none while the state stands on a land. Nothing was done.
+   */
+  | { readonly status: "moved"; readonly named: boolean };
 
 /** A command as it came, with its id. */
 interface Sent {
@@ -134,18 +142,11 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
  */
 const ofState = (born: number, key: string): string => (born === 0 ? key : `${born}:${key}`);
 
-/** What spends come to, in Leaf. */
-const sum = (spends: readonly Taken[]) => spends.reduce((all, spend) => all + spend.amount, 0);
-
 export { type JobTimes, type Kind, PlayMeter } from "./lanes.ts";
 
 /** A tend that failed, logged (whose, and of which game) as the sweep's tends are waited for: the others go on. */
 const failed = (player: PlayerId, game: string, defect: unknown) =>
   Effect.annotateLogs(Effect.logError(`Tending the ${game} state of ${player} failed`, defect), { player, game });
-
-/** Counts `n` play commands of a game by what became of them. */
-const outcome = (game: string, what: CommandOutcome, n: number) =>
-  n === 0 ? Effect.void : Metric.update(playCommands({ game, outcome: what }), n);
 
 /** The commands of a batch with their ids, or why the batch is not one. */
 function sentOf(played: Played, commands: readonly unknown[]): readonly Sent[] | string {
@@ -230,8 +231,12 @@ export class Play extends Context.Service<
      * once a minute for a player and a game.
      */
     readonly open: (playing: Playing, played: Played, differs?: number) => Effect.Effect<Opening>;
-    /** Does a batch of commands, as they came off the wire. */
-    readonly send: (playing: Playing, played: Played, commands: readonly unknown[]) => Effect.Effect<Batch>;
+    /**
+     * Does a batch of commands, as they came off the wire, from a page that says what it plays on
+     * (`named`): none of it where that is not what the state stands on now (`playsOn`). Leaf's own
+     * batches (the staff's) say nothing, and are done to the state as it stands.
+     */
+    readonly send: (playing: Playing, played: Played, commands: readonly unknown[], on?: Named) => Effect.Effect<Batch>;
     /** Another player's state in a game, as a visitor (`caller`) is given it. Takes one of the caller's batches. */
     readonly visit: (player: PlayerId, played: Played, caller: Playing) => Effect.Effect<Visiting>;
     /** Puts a tend in the line of each of these games' states due one, and is done; what it gives back waits for them. */
@@ -305,7 +310,7 @@ export class Play extends Context.Service<
             return held && (lane.copy = { rev: null, text, guest: maker.guest, born: null, at, held, unsaved: true });
           }
           lane.copy = undefined;
-          const { rev, state: text, guest, born, dueAt, postcard } = found.value;
+          const { rev, state: text, guest, dueAt, postcard } = found.value;
           const named = yield* inSqlite(job, lands.named(played.needs(text)));
           const held = coded(job, () => played.read(text, postcard, named));
           const rest =
@@ -314,7 +319,7 @@ export class Play extends Context.Service<
               : dueAt !== null && rests(held, player, guest);
           // A state stored due that rests (`rests`), or does not read but for a newer Leaf's (`unread`), is due none until it is written again.
           if (dueAt !== null && rest) yield* inSqlite(job, store.rest(player, played.id, rev, held !== null));
-          return held && (lane.copy = { rev, text, guest, born, at, held, unsaved: false, stood: held.standing() });
+          return held && (lane.copy = storedCopy(found.value, held, at));
         });
 
       /** Runs the job's copy on to its moment, or to where `command` is done, a slice at a time while there is further to go. */
@@ -352,7 +357,7 @@ export class Play extends Context.Service<
           if (theirs && (job.kind === "tend" || !due)) return false;
           const found = yield* inSqlite(job, store.read(player, played.id));
           if (Option.isNone(found)) return false;
-          const { rev, state: text, guest, born, dueAt, postcard } = found.value;
+          const { rev, state: text, guest, born, dueAt, placed, postcard } = found.value;
           const named = yield* inSqlite(job, lands.named(played.needs(text)));
           if ("missing" in named) return false;
           const { awards } = yield* store.given(player, false, job.at);
@@ -388,7 +393,7 @@ export class Play extends Context.Service<
           }
           const held = coded(job, () => played.read(value.text, postcard, named));
           if (held !== null)
-            lane.copy = { rev, text, guest, born, at: job.at, held, unsaved: true, stood: value.stood };
+            lane.copy = { rev, text, guest, born, placed, at: job.at, held, unsaved: true, stood: value.stood };
           return held !== null;
         });
 
@@ -519,12 +524,12 @@ export class Play extends Context.Service<
           );
           // A write with no standing leaves the one stored before it, so the copy keeps that.
           Object.assign(copy, { rev, text, guest: playing.guest, born, unsaved: false, stood: standing ?? stood });
-          yield* outcome(played.id, "taken", answers.length - refused);
-          yield* outcome(played.id, "refused", refused);
+          yield* playOutcome(played.id, "taken", answers.length - refused);
+          yield* playOutcome(played.id, "refused", refused);
           let answered: unknown;
           const view = () => (answered ??= game.answer(ctx(0, room)));
           told?.tell(rev, view);
-          return { now: at, rev, results, view, purse };
+          return { now: at, rev, results, view, purse, on: playsOn(copy) };
         });
 
       /**
@@ -639,10 +644,7 @@ export class Play extends Context.Service<
         ).pipe(Effect.as(() => {}));
 
       // What a change's job (`change.ts`) works with: a visitor told what they are shown changed.
-      const told = (of: Played, player: PlayerId, rev: number) => {
-        const room = of.room(player);
-        if (room !== null && watchers.heard(room)) watchers.tell(room, JSON.stringify({ t: "changed", rev, room }));
-      };
+      const told = changedIn(watchers);
       const means = {
         brought,
         given: (p: PlayerId, at: number) => store.given(p, false, at),
@@ -663,7 +665,7 @@ export class Play extends Context.Service<
               return (): Opening => {
                 const view = got.copy.held.open(ctx(seed)).view(ctx(0));
                 // A new state not yet stored, a batch behind it in the line, is one nothing has been done to.
-                return { status: "open", rev: got.copy.rev ?? 0, now: job.at, view, purse };
+                return { status: "open", rev: got.copy.rev ?? 0, now: job.at, view, purse, on: playsOn(got.copy) };
               };
             }),
           ).pipe(
@@ -678,11 +680,11 @@ export class Play extends Context.Service<
               ),
             ),
           ),
-        send: (playing, played, commands) =>
+        send: (playing, played, commands, named) =>
           Effect.gen(function* () {
             const sent = sentOf(played, commands);
             if (typeof sent === "string") {
-              yield* outcome(played.id, "invalid", commands.length);
+              yield* playOutcome(played.id, "invalid", commands.length);
               return { status: "invalid", why: sent } satisfies Batch;
             }
             // A batch that would take the player past either allowance is refused whole. A command
@@ -692,16 +694,16 @@ export class Play extends Context.Service<
             for (const { id } of sent)
               if (Option.isNone(yield* store.answered(playing.playerId, played.id, id))) fresh++;
             if (!pace.take(playing.playerId, yield* Clock.currentTimeMillis, [1, fresh])) {
-              yield* outcome(played.id, "slow", sent.length);
+              yield* playOutcome(played.id, "slow", sent.length);
               return { status: "slow" } satisfies Batch;
             }
             // The same commands sent again while their batch is still in its line (its page's wait ran out) wait for its answer.
-            const same = `${keyOf(playing.playerId, played)} ${sent.map((one) => one.id).join(" ")}`;
+            const same = sharedKey(keyOf(playing.playerId, played), named, sent);
             const inLine = sent.length > 0 ? sending.get(same) : undefined;
             if (inLine !== undefined) return yield* Deferred.await(inLine);
             // Its commands taken and refused are counted as its transaction keeps them; those of a batch
             // that could not be done, as failed.
-            const failing = outcome(played.id, "failed", sent.length);
+            const failing = playOutcome(played.id, "failed", sent.length);
             const answered = yield* ask(
               "batch",
               playing.playerId,
@@ -710,12 +712,16 @@ export class Play extends Context.Service<
                 Effect.gen(function* () {
                   const got = yield* brought(job, playing);
                   if (!got) return (): Batch => ({ status: "unreadable" });
+                  // A page that plays on what the state stood on before a placing names tiles of
+                  // other ground: none of its batch is done, not the first command.
+                  if (moved(named, got.copy)) return (): Batch => ({ status: "moved", named: named !== "unnamed" });
                   const done = yield* batch(job, got.copy, playing, sent, yield* dice);
                   return (): Batch => ({ status: "done", ...done, view: done.view() });
                 }),
               sent.length > 0 ? { answers: sending, key: same } : undefined,
             ).pipe(Effect.onError((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.void : failing)));
             if (answered.status === "unreadable") yield* failing;
+            if (answered.status === "moved") yield* playOutcome(played.id, "moved", sent.length);
             return answered;
           }),
         visit: (player, played, caller) =>
@@ -734,7 +740,7 @@ export class Play extends Context.Service<
                 return (): Visiting => {
                   const { visit } = got.copy.held.open(ctx(seed));
                   if (visit === null) return { status: "nothing" };
-                  return { status: "open", rev: got.copy.rev ?? 0, now: job.at, view: visit(ctx(0)), purse };
+                  return { status: "open", rev: got.copy.rev ?? 0, now: job.at, view: visit(ctx(0)), purse, on: null };
                 };
               }),
             );

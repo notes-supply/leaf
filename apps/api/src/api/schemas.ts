@@ -352,17 +352,25 @@ export const PlayShown = Schema.Struct({
   purse: Purse,
   /** The version of the game's rules Leaf played it by: a page built with others loads again. */
   rules: Schema.String,
+  /**
+   * What the page plays on (`playsOn`: the land the state stands on and the `rev` it was set on it
+   * at), which it names with each batch; null for nothing in particular (the guild land), and in a visit.
+   */
+  on: Schema.NullOr(Schema.String),
 });
 
 /**
  * Commands for a game, done in order, from the player the page believes it is (`player`), by the
- * rules the page plays by (`rules`, the version Leaf's answers carry). Each has an `id` the page
- * made, unique among its commands. A page from before pages said their rules says none, and its
- * batch is done as before.
+ * rules the page plays by (`rules`, the version Leaf's answers carry), on what the page plays on
+ * (`on`, as Leaf's last answer read to it said). Each has an `id` the page made, unique among its
+ * commands. A page from before pages said their rules says none, and its batch is done as before; one
+ * from before they said what they play on says none, and its batch is done as before while the state
+ * stands on nothing in particular.
  */
 export const PlayBody = Schema.Struct({
   player: Schema.String,
   rules: Schema.optional(Schema.String),
+  on: Schema.optional(Schema.NullOr(Schema.String)),
   commands: Schema.Array(Schema.Unknown),
 });
 

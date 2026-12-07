@@ -27,8 +27,9 @@ export const BOARD_MOST = 20;
  * A player's state in a game, as stored: how many batches have changed it, the game's own text,
  * when it was last written, whether the player was a guest when it was, when it was made (its
  * generation; 0 for one made before Leaf kept that), when Leaf is next to have it in hand (null:
- * never, as for a state standing still or of a game that does not go on by itself), and the
- * postcard kept with it at its `rev`, as JSON (null: none, or one of another `rev`).
+ * never, as for a state standing still or of a game that does not go on by itself), the `rev` at
+ * which it was set on a land (`placed`: 0 for never), and the postcard kept with it at its `rev`, as
+ * JSON (null: none, or one of another `rev`).
  */
 const Stored = Schema.Struct({
   rev: Schema.Int,
@@ -37,6 +38,7 @@ const Stored = Schema.Struct({
   guest: Schema.BooleanFromBit,
   born: Schema.Int,
   dueAt: Schema.NullOr(Schema.Int),
+  placed: Schema.Int,
   postcard: Schema.NullOr(Schema.String),
 });
 export type Stored = typeof Stored.Type;
@@ -306,9 +308,10 @@ export class PlayStore extends Context.Service<
     readonly isAt: (playerId: PlayerId, game: string, rev: number) => Effect.Effect<boolean>;
     /**
      * Stores a state over the one there, its `rev` up by one, due a tend at `dueAt` (null: never), and
-     * where it stands as of that `rev` (`stood`): the batch writes its standing with it. Whatever else
-     * writes a state must raise its `rev` too: Leaf holds a copy while the `rev` is its own; and its
-     * standing is then worked out again (`restand`).
+     * where it stands as of that `rev` (`stood`): the batch writes its standing with it; and, for a
+     * state it sets on a land (`places`: a home taken or moved), that `rev` as where it was placed
+     * (`placed`). Whatever else writes a state must raise its `rev` too: Leaf holds a copy while the
+     * `rev` is its own; and its standing is then worked out again (`restand`).
      */
     readonly write: (
       playerId: PlayerId,
@@ -317,6 +320,7 @@ export class PlayStore extends Context.Service<
       guest: boolean,
       now: number,
       dueAt: number | null,
+      places?: boolean,
     ) => Effect.Effect<void>;
     /** What a command answered (its notes or its refusal, as JSON), if it was done before. */
     readonly answered: (playerId: PlayerId, game: string, commandId: string) => Effect.Effect<Option.Option<string>>;
@@ -415,7 +419,7 @@ export class PlayStore extends Context.Service<
         Request: Schema.Struct({ playerId: Schema.String, game: Schema.String }),
         Result: Stored,
         execute: (of) =>
-          sql`SELECT s.rev, s.state, s.updated_at AS updatedAt, s.guest, s.born, s.due_at AS dueAt, ${kept(of)}`,
+          sql`SELECT s.rev, s.state, s.updated_at AS updatedAt, s.guest, s.born, s.due_at AS dueAt, s.placed, ${kept(of)}`,
       });
       const storedAt = SqlSchema.findOneOption({
         Request: Schema.Struct({ playerId: Schema.String, game: Schema.String }),
@@ -519,10 +523,10 @@ export class PlayStore extends Context.Service<
             Effect.map((rows) => rows.length > 0),
             Effect.orDie,
           ),
-        write: (playerId, game, state, guest, now, dueAt) =>
+        write: (playerId, game, state, guest, now, dueAt, places = false) =>
           sql`
             UPDATE play_state SET rev = rev + 1, state = ${state}, guest = ${guest ? 1 : 0}, updated_at = ${now}, due_at = ${dueAt},
-            stood = rev + 1 WHERE player_id = ${playerId} AND game = ${game}
+            stood = rev + 1, placed = CASE WHEN ${places ? 1 : 0} = 1 THEN rev + 1 ELSE placed END WHERE player_id = ${playerId} AND game = ${game}
           `.pipe(Effect.asVoid, Effect.orDie),
         answered: (playerId, game, commandId) =>
           answered({ playerId, game, commandId }).pipe(Effect.map(Option.map((row) => row.result)), Effect.orDie),

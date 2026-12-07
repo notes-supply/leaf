@@ -17,7 +17,7 @@ import * as F from "@sequoia-leaf/factory";
 
 import { STILL_FRESH_MS } from "../src/country/stills.ts";
 import { LandRecords } from "../src/play/lands.ts";
-import { alice, countryLeaves, jsonOf, keep, stateOf } from "./country-leaf.ts";
+import { alice, countryLeaves, jsonOf, keep, onNow, stateOf } from "./country-leaf.ts";
 import { freeTiles } from "./country-now.ts";
 import { A, OUTPOST, OUTPOST2 } from "./country-sites.ts";
 import { LiveClient } from "./live-client.ts";
@@ -85,6 +85,7 @@ async function beltIn(l: Leaf, site: number | null): Promise<{ tile: number; id:
   const id = `belt-${built.n}`;
   const res = await l.call("alice", "POST", "/v1/game/play/works", {
     player: alice,
+    on: await onNow(l.leaf, alice),
     commands: [
       {
         id,
@@ -257,6 +258,7 @@ describe("a watch of one of a player's yards", () => {
     await atOutpost.next("did");
     const undone = await l.call("alice", "POST", "/v1/game/play/works", {
       player: alice,
+      on: await onNow(l.leaf, alice),
       commands: [{ id: "undo-1", do: "undo", entry: belt.id, tick: 0 }],
     });
     expect(JSON.stringify((await jsonOf(undone))["results"])).not.toContain("refused");
@@ -288,6 +290,7 @@ describe("a still's tag", () => {
     l.clock.now += STILL_FRESH_MS + 1;
     const collected = await l.call("alice", "POST", "/v1/game/play/works", {
       player: alice,
+      on: await onNow(l.leaf, alice),
       commands: [{ id: "collect-1", do: "collect", tick: 0 }],
     });
     expect(JSON.stringify((await jsonOf(collected))["results"])).not.toContain("refused");

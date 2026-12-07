@@ -10,6 +10,7 @@ import { type JobPhase, playJobSeconds } from "../metrics.ts";
 import { catchupFailed } from "./catchup.ts";
 import { GAMES, type Held, type Played } from "./games.ts";
 import type { Asked } from "./slices.ts";
+import type { Stored } from "./store.ts";
 
 /** A player's state in a game as its lane holds it in memory. */
 export interface Copy {
@@ -25,12 +26,31 @@ export interface Copy {
   stood?: ReturnType<Held["standing"]>;
   guest: boolean;
   born: number | null;
+  /**
+   * The `rev` at which it was set on a land (`placed`), read in the one read with its text, or set by
+   * the change that set it there; none for never. With the land and `rev`, one fact: never assembled
+   * from two reads.
+   */
+  placed?: number;
   /** The moment it has been brought to. */
   at: number;
   readonly held: Held;
   /** Whether it has been run on past what is stored. */
   unsaved: boolean;
 }
+
+/** The copy of a state as stored (`Stored`), read (`held`) and not run on yet: everything of it from the one read. */
+export const storedCopy = (stored: Stored, held: Held, at: number): Copy => ({
+  rev: stored.rev,
+  text: stored.state,
+  guest: stored.guest,
+  born: stored.born,
+  placed: stored.placed,
+  at,
+  held,
+  unsaved: false,
+  stood: held.standing(),
+});
 
 /** One thing asked of a lane: an open, a visit, a batch of commands, Leaf's own tend, or a change from outside the commands (`change.ts`). */
 export interface Job {

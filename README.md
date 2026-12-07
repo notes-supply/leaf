@@ -732,7 +732,7 @@ the game stirs into the stream its state keeps; the stream is never shown.
 The games on it now: `raid`, The Little Raid (`packages/raid`), `works`, the Works (`packages/factory`), and
 `pulls` (`packages/pulls`).
 
-- `GET /v1/game/play/{game}` answers `{ "rev", "now", "state", "purse", "rules" }`:
+- `GET /v1/game/play/{game}` answers `{ "rev", "now", "state", "purse", "rules", "on" }`:
   how many batches have changed the state, Leaf's clock, the game's view of it,
   the caller's `{ "coins", "leaf", "version" }` as `/v1/game/me` has them (a
   batch's, as its transaction left them), so a page never asks for them again
@@ -742,17 +742,29 @@ The games on it now: `raid`, The Little Raid (`packages/raid`), `works`, the Wor
   by a macro, `packages/core/build/rules.ts`, as Leaf starts and as a page is
   built; a change to a module no game runs, such as the live wire, changes no
   version). A page built with other rules loads again rather than show what
-  Leaf does not do.
-  Every answer below has the same five, a batch's `results` beside them. A
+  Leaf does not do. `on` is what the page plays on: the land the state stands
+  on and the `rev` it was set on it at (a Works yard on a site: its land
+  record's id and the `rev` of the home's take or move, `play_state.placed`),
+  or null for nothing in particular (every state of the other games, a yard
+  on the guild land, and in a visit).
+  Every answer below has the same six, a batch's `results` beside them. A
   player with no state yet gets a new one (and, if they have no Coins account
   yet, the welcome). Nothing is ever read from the old saves. `?differs=<tick>`
   is from a page that found its own copy not to be Leaf's state at that tick;
   Leaf logs it, with whose and which game.
-- `POST /v1/game/play/{game}` takes `{ "player", "commands": [{ "id", ... }] }`:
+- `POST /v1/game/play/{game}` takes `{ "player", "on", "commands": [{ "id", ... }] }`:
   `player` is the id the page believes it is (409 `not_you`, nothing done, when
   it is not the session's player, as for a page left open after someone else
   signed in; the kit's play client then sends nothing more and loads the page
-  again), and the commands are at most 128 (a page puts at most 32 in a batch;
+  again); `on` is what the page played on as it sent them, as Leaf's last
+  answer read to it said (409 `moved`, none of the batch done, when it is not
+  what the state stands on now: a page from before a home was taken or moved
+  from another, whose tiles are other ground; the kit answers everything it
+  holds `moved`, sends none of it again, and the page reads the state again).
+  A page from before pages named it sends no `on`: its batch is done as before
+  while the state stands on nothing in particular, and once it stands on a
+  site none of it is done, answered as a read, on which the page takes the
+  state and, on another land, loads again. The commands are at most 128 (a page puts at most 32 in a batch;
   going away, it sends everything Leaf has not answered in one request, since
   two could arrive in either order), each with an id the page made (up to 64
   letters, digits and `_ . : -`),
@@ -1665,7 +1677,11 @@ works the plan out while players wait.
 #### Opening the country
 
 The first page of every player meets the plan, so it is baked before the
-switch is turned, not by the players' first start:
+switch is turned, not by the players' first start. And the release whose pages
+name what they play on (`on`, below) is live before it, the country still shut:
+a page from before it, open on a yard already on a site, names nothing and has
+every press answered "That could not be done after all" until it loads again;
+deployed first, there is no such page, as no yard stands on a site yet.
 
 1. At the commit that will run (the image's), bake the whole plan into a
    folder: `cd packages/land && bun tools/bake.ts --seed 14 --into <folder>`.
@@ -1721,6 +1737,12 @@ switch is turned, not by the players' first start:
 6. To rehearse the day on a copy of production's yards (outside the
    repository; counts only): `bun apps/api/test/rehearse.ts <yards folder>
 --plans <folder> --db <file>` (`docs/COUNTRY.md` 9).
+
+A rollback while the country is open loses one case: a home moved away and back
+under the release before notes no new placing (`play_state.placed`), so a page
+from before that move names what the yard stands on again and plays on, on the
+ground it drew. Accept it: turning the country off and on again for it shuts
+every member out of the country for a case smaller than that.
 
 `GET /plan/<mark>/<seed>/<part>` (no sign-in) answers a kept part's bytes,
 `application/octet-stream`, `Cache-Control: public, max-age=31536000,
