@@ -570,9 +570,11 @@ README's "The country's homes"). All of it is `home/`:
   it first, as the yard changed); the land shown is checked against Leaf's record by its id as the
   answer comes (a difference is reported), and the page that opens says which site is the home
   (kept for it in the tab, `works.home.took`).
-- **Suggestions** (`suggest.ts`): the three free sites nearest the square, one by water, one in the
-  woods, the one with most room; and "near a friend", the free sites next door to the home of
-  somebody whose name is typed. A site is called by its name ("Heron Bank", `siteNames` in
+- **Suggestions** (`suggest.ts`), drawn for each member by their id (`drawnOf` in `packages/country`):
+  three of the twelve free sites nearest the square, one of the few best by water, one of the few
+  most wooded, one of the few roomiest; and "near a friend", the free sites next door to the home
+  of somebody whose name is typed. A site taken while its card is open gives way to the next
+  suggestion of its heading, the card saying "Heron Bank was just taken by Thistledown." (`nextAfter`). A site is called by its name ("Heron Bank", `siteNames` in
   `packages/country`), the same for everybody; its number (its place by the way to the square) only
   orders the lists.
 - **Larger sites** (`town.ts`, `withLarger`): where Leaf offers the capital's second-kind sites too (a

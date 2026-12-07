@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { aPage, Part } from "@sequoia-leaf/kit/standin.ts";
 
 import { STARTING } from "./choosing.ts";
-import { listBody, otherHomeTowns, type Shown } from "./panel.ts";
+import { justTaken, listBody, otherHomeTowns, type Shown } from "./panel.ts";
 import type { Mark } from "./sites.ts";
 
 const page: { done: () => void } = { done: () => {} };
@@ -35,6 +35,15 @@ const shown = (marks: readonly Mark[], others: readonly string[] = []): Shown =>
 
 /** The words of the list's lines. */
 const lines = (s: Shown): string[] => listBody(s, NONE).map((p) => (p instanceof Part ? p.textContent : ""));
+
+describe("a site taken from under its card", () => {
+  test("is said over the next, by whom once the claims say it", () => {
+    expect(justTaken({ name: "Heron Bank" }, { is: "taken", name: "Thistledown" })).toBe(
+      "Heron Bank was just taken by Thistledown.",
+    );
+    expect(justTaken({ name: "Heron Bank" }, { is: "taken", name: null })).toBe("Heron Bank was just taken.");
+  });
+});
 
 describe("the chooser's list", () => {
   test("says how many sites are free for the yard while some are", () => {
