@@ -42,6 +42,7 @@ import { S, toolHooks } from "../state.ts";
 import { stillsBeside } from "../stills/drawn.ts";
 import { walkedIn } from "../stills/watched.ts";
 import { giveWay, hearDid } from "../yard.ts";
+import { homeAt } from "../yours.ts";
 import { drivenRoad } from "../zoom.ts";
 import { Abroad } from "./abroad.ts";
 import { ALL_LAND, type LandAsk, type Search } from "./asking.ts";
@@ -50,7 +51,7 @@ import { Crowd } from "./crowd.ts";
 import { floorOf } from "./dust.ts";
 import { HOP } from "./feel.ts";
 import { drawThrough, headMark, markOver } from "./found.ts";
-import { type Beside, INSIDE, type SiteSolids, siteSolids } from "./gate.ts";
+import { type Beside, INSIDE, outsideGate, type SiteSolids, siteSolids } from "./gate.ts";
 import type { Ground } from "./reins.ts";
 import { COUNTRY_MOST } from "./route.ts";
 import { inDoorway, type TownGate, townGate } from "./square.ts";
@@ -203,10 +204,14 @@ export class Out {
     return tx >= 0 && ty >= 0 && tx < land.w && ty < land.h && (land.plot[ty * land.w + tx] ?? NONE) !== NONE;
   }
 
-  /** Where Home takes you: just outside your own gate; with no yard here, in front of Guild Town's gate. */
+  /** Where Home takes you: just outside your home's gate, wherever you stand (`homeAt`); with no yard here, in front of Guild Town's gate. */
   homeAt(): Place {
     const g = this.yardless ? townGate(this.region) : null;
-    return g?.stand ?? this.solids.outside();
+    if (g !== null) return g.stand;
+    // The yard that runs, or, in one of your outposts, its home where it lies on the page.
+    const y = this.#yard();
+    const [at, door] = [y.home === null ? { x: 0, y: 0 } : homeAt(), outsideGate(y.home ?? y)];
+    return { x: at.x + door.x, y: at.y + door.y };
   }
 
   /** How far where Home takes you is, in tiles. */

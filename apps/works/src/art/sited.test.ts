@@ -13,7 +13,7 @@ import { testCountry } from "../../test/country.ts";
 import type { Box, Cleared } from "../ground-source.ts";
 import { runAt } from "../origin.ts";
 import { pack } from "./ground.ts";
-import { type SitedGround, sitedGround } from "./sited.ts";
+import { type SitedGround, sitedGround, yoursTag } from "./sited.ts";
 
 const region = testCountry();
 /** The guild land's corner, in tiles of the test country: eight tiles of meadow lie west of it for 40 rows. */
@@ -103,5 +103,27 @@ describe("the ground of a yard on its site", () => {
     expect(pixels(g, moved, NONE)).toEqual(before);
     expect(g.key(moved, NONE)).toBe(keyed);
     expect(g.key(box, NONE)).not.toBe(keyed);
+  });
+
+  test("another yard of yours comes to run (its land stepped onto): over either land, the same place paints the same, by the same key, whether it runs or is laid beside", () => {
+    const [home, outpost] = [{ ...LAND, id: "home-land" }, { ...LAND, id: "outpost-land" }];
+    // The outpost's land lies 500 tiles east of the home's.
+    const at = { x: CORNER.x + 8000, y: CORNER.y };
+    const laid = (land: typeof home, corner: { x: number; y: number }) => ({ land, at: corner, cleared: ALL, tag: yoursTag(land) });
+    runAt(CORNER);
+    const g = sitedGround(region, home);
+    g.lay([laid(outpost, at)]);
+    const boxes: Box[] = [
+      { x: 64, y: 64, w: 96, h: 48 },
+      { x: 8000 + 64, y: 64, w: 96, h: 48 },
+      { x: 8000 - 40, y: 200, w: 96, h: 48 },
+    ];
+    const before = boxes.map((b) => [pixels(g, b, ALL), g.key(b, ALL)]);
+    runAt(at);
+    g.run(outpost);
+    g.lay([laid(home, CORNER)]);
+    expect(g.land).toBe(outpost);
+    const after = boxes.map((b) => ({ ...b, x: b.x - 8000 })).map((b) => [pixels(g, b, ALL), g.key(b, ALL)]);
+    expect(after).toEqual(before);
   });
 });

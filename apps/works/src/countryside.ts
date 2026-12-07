@@ -63,6 +63,12 @@ export interface Countryside {
    * become its pixels (`runAt`), its ground is laid in the country, and the far map marks your home.
    */
   settle(land: Land, site: Site): void;
+  /**
+   * Another of your yards, on `land` whose corner lies at `corner` in the country (art pixels), runs
+   * from now (you stepped onto its land, `yours.ts`): the page's places become its pixels (`runAt`), and
+   * the ground, the same source, runs it (`SitedGround.run`), so nothing of it is painted again.
+   */
+  run(land: Land, corner: { readonly x: number; readonly y: number }): void;
 }
 
 /** Whether a place of a land (its own pixels) is on one of its plots. */
@@ -152,6 +158,12 @@ export async function openCountryside(land: Land, net: PartsNet, yardless = fals
       // The neighbours' lands already laid, over the new ground too.
       kept.ground.lay(kept.laid);
       countryFar.now?.home(s);
+    },
+    run(l, corner) {
+      runAt(corner);
+      kept.land = l;
+      kept.box = null;
+      kept.ground.run(l);
     },
     step(view) {
       const at = toCountry(view.x, view.y);

@@ -14,7 +14,7 @@ import { spr, type Sprite } from "./pal.ts";
 import { cartWheel, mirror, ponyBack, ponyFront, ponySide, slanted, wheelEnd } from "./trap.ts";
 
 /** A crate on the cart, of paler wood than the cart's so the load reads apart from it: plank faces in a dark frame, lit along its top, a batten across its middle. */
-function crate(g: Ctx, x: number, y: number, w: number, h: number): void {
+export function crate(g: Ctx, x: number, y: number, w: number, h: number): void {
   R(g, x, y, w, h, BARK[0]);
   R(g, x + 1, y + 1, w - 2, h - 2, EARTH[2]);
   R(g, x + 1, y + 1, w - 2, 1, PAPER[0]);
@@ -22,7 +22,7 @@ function crate(g: Ctx, x: number, y: number, w: number, h: number): void {
 }
 
 /** A sack on the cart, tied at its neck: cloth, shaded on its far side. */
-function sack(g: Ctx, x: number, y: number): void {
+export function sack(g: Ctx, x: number, y: number): void {
   R(g, x + 1, y, 3, 1, BARK[0]);
   R(g, x, y + 1, 5, 5, BARK[0]);
   R(g, x + 1, y + 1, 3, 4, PAPER[1]);

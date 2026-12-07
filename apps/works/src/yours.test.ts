@@ -1,0 +1,159 @@
+/**
+ * Whichever of your yards you stand in is the one you build in (`yours.ts`, `yard.ts`, `docs/COUNTRY.md`
+ * 10 and 11): a command done in the outpost you stand in names its site, and lands on that outpost, on
+ * the page's copy and on Leaf's alike, the home untouched; what is the player's reads the same in it.
+ */
+import { expect as expectNow, describe, expect, test } from "bun:test";
+
+import { landPath } from "@sequoia-leaf/core";
+import {
+  addOutpost,
+  CART_HOLDS,
+  CARTDOCK,
+  create,
+  FACTORY as WORKS,
+  HOUSE,
+  KIND_INFO,
+  LAND,
+  LOADING,
+  yardAt,
+} from "@sequoia-leaf/factory";
+import { sitedLand } from "@sequoia-leaf/factory/review/sited.ts";
+import { standin } from "@sequoia-leaf/kit/standin.ts";
+
+import { act, clear, ctx, fakeLeaf, isRecord, kindOn, net, until, useFakeLeaf } from "../test/fake-leaf.ts";
+import { DOCK_FILLS, fillOf } from "./art/docks.ts";
+import { pageOf } from "./kinds/index.ts";
+import { S } from "./state.ts";
+import { undo, usable } from "./tools.ts";
+import { piecesWords, undoSays } from "./undo-where.ts";
+import { differences, doNow, openYard, runYard } from "./yard.ts";
+
+useFakeLeaf();
+
+/** The outpost's site. */
+const SITE = 53_001;
+
+/** An outpost's land as Leaf keeps it, a record of its own: a new one for each test (the page holds what it fetched for its life). */
+const outpostLand = (seed: number) => sitedLand({ w: 120, h: 100, ring: 1, at: [60, 50], cell: 26, seed });
+
+/**
+ * The page opens a home past tier 4 with an outpost on site `SITE`, standing for Leaf's clock now,
+ * from a stand-in Leaf that answers the outpost's land record too, with Coins in the purse.
+ */
+async function opened(seed: number) {
+  const home = create({ seed: 5, tier: 5 });
+  home.at = ctx().now;
+  const { land, text } = outpostLand(seed);
+  addOutpost(home, land, SITE);
+  const fake = fakeLeaf(home);
+  fake.leaf.coins = 10_000;
+  net.world = standin({ ...fake.routes, [`GET ${landPath(land.id ?? "")}`]: () => Promise.resolve(new Response(text)) });
+  expectNow(await openYard("p", () => undefined)).toBeNull();
+  if (!("window" in globalThis))
+    Object.defineProperty(globalThis, "window", { value: { setTimeout: () => 0 }, configurable: true });
+  return fake;
+}
+
+describe("the yard you build in", () => {
+  test("a command done in the outpost you stand in names its site and lands on that outpost, on the page and on Leaf alike; the home is untouched", async () => {
+    const fake = await opened(301);
+    S.site = SITE;
+    expect(S.world.site).toBe(SITE);
+    expect(S.world === yardAt(S.home, SITE)).toBe(true);
+    const [a] = clear(1);
+    if (!a) throw new Error("no room in the outpost");
+    expect("refused" in doNow(act({ do: "build", kind: "belt", dir: 0, ...a }))).toBe(false);
+    await until(() => fake.leaf.posts >= 1);
+    await Bun.sleep(5);
+    runYard(1000);
+    const sent = fake.leaf.commands[0];
+    expect(isRecord(sent) && sent.site).toBe(SITE);
+    const leafs = yardAt(fake.leaf.yard, SITE);
+    if (leafs === null) throw new Error("Leaf has no outpost");
+    // Built in the outpost, on the page and on Leaf; nothing on the same tile at home; no difference found.
+    expect([kindOn(S.world, a), kindOn(leafs, a)]).toEqual(["belt", "belt"]);
+    expect([kindOn(S.home, a), kindOn(fake.leaf.yard, a)]).toEqual([undefined, undefined]);
+    expect(differences()).toBe(0);
+  });
+
+  test("what is the player's reads the same in the outpost: Coins in the till, the tier, the board and Undo's history", async () => {
+    await opened(302);
+    const home = S.home;
+    S.site = SITE;
+    const w = S.world;
+    expect(w).not.toBe(home);
+    expect([w.till, w.open.tier, w.board, w.history, w.tick]).toEqual([
+      home.till,
+      home.open.tier,
+      home.board,
+      home.history,
+      home.tick,
+    ]);
+    // Leaf's yard read afresh keeps you in the outpost you stand in.
+    expect(WORKS.encode(S.home)).toContain(String(SITE));
+  });
+
+  test("where the yard you build in has gone from your state, the home is the one", async () => {
+    await opened(303);
+    S.site = SITE + 1;
+    expect(S.world).toBe(S.home);
+    S.world = create({ seed: 9 });
+    expect(S.site).toBeNull();
+    expect(S.world.land).toBe(LAND);
+  });
+
+  test("the loading dock and the cart dock are in the dock once you hold an outpost, in the home and the outpost alike, and not before", async () => {
+    const lone = create({ seed: 5, tier: 5 });
+    S.world = lone;
+    expect([usable(LOADING), usable(CARTDOCK)]).toEqual([false, false]);
+    await opened(304);
+    expect([usable(LOADING), usable(CARTDOCK)]).toEqual([true, true]);
+    S.site = SITE;
+    expect([usable(LOADING), usable(CARTDOCK)]).toEqual([true, true]);
+    // Each drawn filling by quarters of a cartload.
+    expect([0, 1, 50, 100, 150, CART_HOLDS].map((n) => fillOf(n, CART_HOLDS))).toEqual([0, 1, 1, 2, 3, DOCK_FILLS - 1]);
+  });
+
+  test("the outpost's house says what it does in the rules' own words", () => {
+    const blocks = pageOf(HOUSE)?.standing?.blocks?.(Object.create(null));
+    expect(blocks?.map((b) => b.body)).toEqual([KIND_INFO[HOUSE]?.what]);
+    expect(KIND_INFO[HOUSE]?.what).toContain("takes and sells nothing");
+  });
+});
+
+describe("Undo says what and where before it is pressed", () => {
+  test("built at home and standing in the outpost: Undo says it undoes a belt at home, and pressed, it does", async () => {
+    const fake = await opened(305);
+    const [a] = clear(1);
+    if (!a) throw new Error("no room at home");
+    doNow(act({ do: "build", kind: "belt", dir: 0, ...a }));
+    // Standing at home, where it was built: Undo says nothing more.
+    expect(undoSays()).toBeNull();
+    S.site = SITE;
+    expect(undoSays()).toBe("Undo: a belt at home");
+    expect(undo()).toBe(true);
+    await until(() => fake.leaf.posts >= 2);
+    expect([kindOn(S.home, a), kindOn(fake.leaf.yard, a)]).toEqual([undefined, undefined]);
+    expect(undoSays()).toBeNull();
+  });
+
+  test("built in the outpost and standing at home: Undo says where, before Leaf has said where the outpost stands too", async () => {
+    await opened(306);
+    S.site = SITE;
+    const [a] = clear(1);
+    if (!a) throw new Error("no room in the outpost");
+    doNow(act({ do: "build", kind: "belt", dir: 0, ...a }));
+    S.site = null;
+    expect(undoSays()).toBe("Undo: a belt at another of your yards");
+  });
+
+  test("pieces in words: one, many, and of more than one kind", () => {
+    const [belt, mill] = [KIND_INFO.findIndex((k) => k?.name === "Belt"), KIND_INFO.findIndex((k) => k?.name === "Mill")];
+    expect([piecesWords([belt]), piecesWords([belt, belt, belt]), piecesWords([mill, belt, belt])]).toEqual([
+      "a belt",
+      "3 belts",
+      "a mill and 2 belts",
+    ]);
+  });
+});

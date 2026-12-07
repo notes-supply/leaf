@@ -16,7 +16,8 @@
 
 import { ALL_ITEMS, ITEM_INFO, power } from "@sequoia-leaf/factory";
 import { callLine, openLeaf } from "@sequoia-leaf/kit/call.ts";
-import { el, unit } from "@sequoia-leaf/kit/dom.ts";
+import { close as closeCard } from "@sequoia-leaf/kit/card.ts";
+import { el, unask, unit } from "@sequoia-leaf/kit/dom.ts";
 import { onFrameShortfall } from "@sequoia-leaf/kit/frame-report.ts";
 import { keepLeaf, pageCard, serverCard, shutCard, troubleCard } from "@sequoia-leaf/kit/live.ts";
 import { outside as onLeaf } from "@sequoia-leaf/kit/net.ts";
@@ -51,7 +52,7 @@ import {
 import { leafNet } from "./country.ts";
 import { openCountryside } from "./countryside.ts";
 import { atTheGate, callers, capstones, handOver, onNews } from "./events.ts";
-import { goOut, outHooks, outside } from "./figure/out.ts";
+import { goOut, out, outHooks, outside } from "./figure/out.ts";
 import { arrive } from "./figure/you.ts";
 import { updateFx } from "./fx.ts";
 import { offerHome } from "./home/offer.ts";
@@ -82,6 +83,7 @@ import { rememberView } from "./view-choice.ts";
 import { openWandering, wander } from "./wander.ts";
 import { drawWords } from "./words.ts";
 import { gate, keepScreen, leadAt, leaveRoom, onRefused, openYard, runYard, screen } from "./yard.ts";
+import { stepYours, yoursHooks } from "./yours.ts";
 
 /** What the page says where no Leaf answers: the yard is the guild's server's. */
 const NEEDS_LEAF = "The Works needs the guild's server.";
@@ -512,19 +514,35 @@ async function boot(): Promise<Page | null> {
   }
 
   let told = false;
-  /** A frame, as often as the kit paces them (`pace.ts`): each the screen shows while the member is at the page, a few a second while not. Behind the chooser, which covers it all (`home/chooser.ts`), nothing is drawn. */
+  /**
+   * A frame, as often as the kit paces them (`pace.ts`): each the screen shows while the member is at
+   * the page, a few a second while not. Behind the chooser, which covers it all (`home/chooser.ts`),
+   * nothing is drawn. After it, the yard you build in is the one of yours you stand on (`yours.ts`).
+   */
   function frame(now: number, dt: number): void {
     count(now);
     lap();
     if (!S.held) advance(dt, now);
     lap("page");
     if (!document.body.classList.contains("choosing")) draw(now);
+    stepYours(art, out()?.place ?? null);
     if (told) return;
     told = true;
     tell({ town: "ready" });
   }
 
   keepAsYouGo();
+  // Come to build in another yard of yours: what the page held of the one left is let go.
+  yoursHooks.crossed = () => {
+    cancel();
+    unask();
+    if (S.picked >= 0) closeCard();
+    S.clearing.clear();
+    S.felling.clear();
+    S.brought = null;
+    S.hover = null;
+    refreshAll();
+  };
 
   // The ground the first frame shows is painted first, a step at a time.
   await aTurn(held);

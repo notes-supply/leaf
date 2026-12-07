@@ -19,6 +19,7 @@ import {
   type Plot,
   unlockedBy,
   type Yard,
+  yardAt,
 } from "@sequoia-leaf/factory";
 import { shown } from "@sequoia-leaf/kit/card.ts";
 import type { Spend } from "@sequoia-leaf/kit/dom.ts";
@@ -198,7 +199,21 @@ function pinnedTile(): number {
 }
 
 export const S: {
-  /** The page's copy of Leaf's yard (`yard.ts`), as the rules hold it: flat arrays, read where it is drawn and decided. */
+  /**
+   * The page's copy of Leaf's yard (`yard.ts`), as the rules hold it: the home, and in it the outposts
+   * (`Yard.outposts`, `docs/COUNTRY.md` 10). This is what runs, what a command is done to and sent
+   * for, and what is held to Leaf's check.
+   */
+  home: Yard;
+  /** The site of the outpost of yours you stand in (`yours.ts`), or null for the home: the yard you build in. */
+  site: number | null;
+  /**
+   * The yard you build in: the home, or the outpost of yours you stand in (`site`). Everything on the
+   * screen that is a yard's (what stands, its power, smog, plots and land, the dock, the tools and
+   * the cards) is this one's; what is the player's (Coins, goals, research, the board, Undo) an
+   * outpost reads from its home (the rules' `outposts.ts`), so it reads the same in any of them. Set,
+   * it is a yard put in place of the page's: the home, stood in.
+   */
   world: Yard;
   /**
    * Whose yard it is when it is not the member's own: a visit, where they look about and change
@@ -266,7 +281,15 @@ export const S: {
   /** Whether owned plot borders and per-plot smog plates are shown over the yard (`borders.ts`). */
   borders: boolean;
 } = {
-  world: emptyYard(LAND),
+  home: emptyYard(LAND),
+  site: null,
+  get world() {
+    return (S.site === null ? null : yardAt(S.home, S.site)) ?? S.home;
+  },
+  set world(y: Yard) {
+    S.home = y;
+    S.site = null;
+  },
   visiting: null,
   alone: false,
   t: 0,

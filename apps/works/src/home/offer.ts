@@ -96,7 +96,7 @@ function sayTook(): void {
   if (kept === null) return;
   keepText(TOOK, null, "tab");
   const took = readTook(kept);
-  if (took === null || S.world.land.id !== took.leaf) return;
+  if (took === null || S.home.land.id !== took.leaf) return;
   offering.took = took;
   const shown: HTMLElement = tookCard(took, () => {
     sfx.close();
@@ -159,13 +159,13 @@ export function offerHome(): void {
     open: countryOpen(),
     visiting: S.visiting !== null,
     alone: S.alone,
-    landId: S.world.land.id,
+    landId: S.home.land.id,
   });
   if (offer === null) return;
   const life = scope();
   const parts: { card: HTMLElement | null } = { card: null };
   const chooser = new Chooser({
-    yard: () => S.world,
+    yard: () => S.home,
     save: saveForHome,
     housed: (took) => {
       homeButton.remove();
@@ -191,7 +191,7 @@ export function offerHome(): void {
   homeButton.setAttribute("aria-label", words);
   tip(homeButton, words, () =>
     offer === "move"
-      ? (staysWhy(S.world) ?? "Move your yard to another site, with everything in it. You can move once a day.")
+      ? (staysWhy(S.home) ?? "Move your yard to another site, with everything in it. You can move once a day.")
       : "Choose the site in the country your yard will stand on.",
   );
   $("corner").prepend(homeButton);

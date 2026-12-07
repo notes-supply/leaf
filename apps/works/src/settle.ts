@@ -70,14 +70,14 @@ async function settle(s: Settling, took: Took, fresh: boolean): Promise<void> {
   offering.at = null;
   // The yard read with no room of its own: the page stays in the country's, which watches the yard's.
   const trouble = await openYard(s.me, s.trouble, { room: false });
-  const site = trouble === null ? await siteOf(S.world.land) : null;
+  const site = trouble === null ? await siteOf(S.home.land) : null;
   const c = countryside();
   if (trouble !== null || site === null || c === null) {
     outside.reload();
     return;
   }
-  c.settle(S.world.land, site);
-  Object.assign(s.art, await openArt(S.world.land, s.held), { ground: c.ground });
+  c.settle(S.home.land, site);
+  Object.assign(s.art, await openArt(S.home.land, s.held), { ground: c.ground });
   wander.yardless = false;
   const you = out();
   if (you !== null) you.yardless = false;

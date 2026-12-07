@@ -21,6 +21,11 @@
  * What a chunk shows is its key (`GroundSource.key`). While a plot's undergrowth comes down, its
  * chunks as they will be are painted beside the ground, at once and whole, and shown where the
  * clearing has reached; they become the ground once it is done.
+ *
+ * The chunks lie where they lie in the country, not in the page's space: when another yard comes to
+ * run and the page's places move (`origin.ts`), every chunk keeps its place on the sheet and what it
+ * shows, and only what its key now says another thing is painted again (your own yards key the same
+ * running or laid, `art/sited.ts`). So crossing onto your outpost's land paints nothing again.
  */
 
 import type { Land, Plot } from "@sequoia-leaf/factory";
@@ -208,14 +213,20 @@ export class Floor {
   /** The window painted ahead at the last frame, and whose the land was then, for `waiting`. */
   #last: { span: Span | null; hands: Hands | null } = { span: null, hands: null };
   readonly #unmoved: () => void;
+  /**
+   * Where the chunks' grid lies in the page's space: chunk (`c`, `r`) is the page's box at `c` chunks
+   * across and `r` down from here. It moves with the page's places, so each chunk stays where it is in
+   * the country. Everything the floor keeps is in the grid's space; the source is asked in the page's.
+   */
+  readonly #o = { x: 0, y: 0 };
 
   /** `clock` is the time in milliseconds: the page's own, unless a test gives one; on a `large` screen the window is larger (`windowSize`). */
   constructor(src: GroundSource, p: Painter, clock: () => number = () => performance.now(), large = false) {
     this.#src = src;
     this.#p = p;
     this.#clock = clock;
-    // Another yard runs: every place of the page has moved, and so has every chunk.
-    this.#unmoved = onMove(() => this.wipe());
+    // Another yard runs: every place of the page has moved, and the chunks move with them (`moved`).
+    this.#unmoved = onMove((dx, dy) => this.moved(dx, dy));
     const b = src.bounds ? spanOf(src.bounds) : null;
     this.#bounds = b;
     // Ground with bounds is kept whole where the card allows; ground that goes on every way has the window.
@@ -242,6 +253,27 @@ export class Floor {
     this.#todo = null;
   }
 
+  /**
+   * The page's places moved by (`dx`, `dy`) (another yard runs): the grid goes with them, so every
+   * chunk painted shows what it showed, where it was in the country. Its key is looked at again, and
+   * a chunk being painted part way, begun for the page's space as it was, is begun again.
+   */
+  moved(dx: number, dy: number): void {
+    this.#o.x += dx;
+    this.#o.y += dy;
+    this.#busy?.steps.return();
+    this.#busy = null;
+    this.#sure.fill(null);
+    this.#next.clear();
+    this.#nextFor = null;
+    this.#todo = null;
+  }
+
+  /** A box of the page's space in the grid's (`#o`). */
+  #grid(b: Box): Box {
+    return { x: b.x - this.#o.x, y: b.y - this.#o.y, w: b.w, h: b.h };
+  }
+
   /** Gives the window's memory on the card back: this floor is not laid again. */
   drop(): void {
     this.#unmoved();
@@ -259,9 +291,9 @@ export class Floor {
     return span && hands ? this.#stale(span, hands).length : this.#key.length;
   }
 
-  /** A chunk's box, in the page's pixels. */
+  /** A chunk's box, in the page's pixels: what the source is asked for. */
   #boxOf(c: number, r: number): Box {
-    return { x: c * CHUNK.w, y: r * CHUNK.h, w: CHUNK.w, h: CHUNK.h };
+    return { x: c * CHUNK.w + this.#o.x, y: r * CHUNK.h + this.#o.y, w: CHUNK.w, h: CHUNK.h };
   }
 
   /** The place a chunk lives in. */
@@ -350,8 +382,9 @@ export class Floor {
    * for the page as it opens, so that its first frame has all of its ground, as it had when this was
    * done in that frame.
    */
-  *ready(view: Box, given: Hands): Generator<void, void> {
+  *ready(page: Box, given: Hands): Generator<void, void> {
     const hands = this.#whose(given);
+    const view = this.#grid(page);
     const held = this.#held(view);
     if (!held) return;
     const mid = middle(view);
@@ -377,8 +410,9 @@ export class Floor {
    * show is painted first, for as long as a frame may wait (`SHOWN_MS`), and the rest is laid in the
    * source's flat colours; the chunks of a plot being cleared, as they will be, are painted first of all.
    */
-  lay(view: Box, given: Hands): void {
+  lay(page: Box, given: Hands): void {
     const hands = this.#whose(given);
+    const view = this.#grid(page);
     const { cleared, clearing } = hands;
     const began = this.#clock();
     this.#last.hands = hands;
@@ -421,9 +455,10 @@ export class Floor {
     }
   }
 
-  /** A chunk not painted yet, in the source's flat colours: a colour a tile, within the ground. */
-  #layRough(c: number, r: number, view: Box, cleared: Cleared): void {
+  /** A chunk not painted yet, in the source's flat colours: a colour a tile, within the ground (the view in the grid's space, the tiles the page's). */
+  #layRough(c: number, r: number, grid: Box, cleared: Cleared): void {
     const at = this.#boxOf(c, r);
+    const view = { ...grid, x: grid.x + this.#o.x, y: grid.y + this.#o.y };
     const e = this.#src.bounds ?? at;
     const x0 = Math.max(at.x, e.x);
     const y0 = Math.max(at.y, e.y);
@@ -473,6 +508,7 @@ export class Floor {
     for (const plot of shapes(land)[n]?.rects ?? []) {
       const box: Box = { x: plot.x * TILE, y: plot.y * TILE, w: plot.w * TILE, h: plot.h * TILE };
       for (const next of this.#next.values()) {
+        // Both in the page's space.
         const at = this.#boxOf(next.c, next.r);
         const x0 = Math.max(box.x, at.x);
         const y0 = Math.max(box.y, at.y);
@@ -508,8 +544,9 @@ export class Floor {
    * chunks nearest that way first, a step at a time (`GroundSource.painting`); nothing once the frame
    * has run long, but a step after `STARVED` such frames.
    */
-  paintAhead(given: Hands, view: Box, began: number): void {
+  paintAhead(given: Hands, page: Box, began: number): void {
     const hands = this.#whose(given);
+    const view = this.#grid(page);
     const way = this.#way(view);
     const span = this.#wanted(view, way.to);
     this.#last = { span, hands };

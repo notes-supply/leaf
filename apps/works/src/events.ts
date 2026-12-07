@@ -20,6 +20,7 @@ import { yardSfx } from "./sound.ts";
 import { S, toPage } from "./state.ts";
 import { banner, coinsFrom, feed } from "./ui/notes.ts";
 import { doNow } from "./yard.ts";
+import { homeAt } from "./yours.ts";
 
 /** The gnome who comes for an order himself, when it is his. */
 const PIPWICK = "Pipwick";
@@ -33,17 +34,21 @@ const THANKS = [
   "Much obliged!",
 ];
 
-/** The depot's doorstep and the two sides of the gate, in the yard's pixels. */
+/**
+ * The depot's doorstep and the two sides of the gate, in the page's pixels: your home's, wherever you
+ * stand (an outpost's house takes and sells nothing), its land's corner where it lies on the page (`homeAt`).
+ */
 function spots(): { door: Pt; inside: Pt; outside: Pt; away: Pt } {
-  const w = S.world;
+  const w = S.home;
   const L = layout(w);
-  const door = { x: w.land.depot[0] * TILE + 8, y: (w.land.depot[1] + 2) * TILE + 3 };
+  const o = homeAt();
+  const door = { x: o.x + w.land.depot[0] * TILE + 8, y: o.y + (w.land.depot[1] + 2) * TILE + 3 };
   return {
     door,
-    inside: { x: L.gate.x, y: L.gate.y - 5 },
-    outside: { x: L.gate.x, y: L.gate.y + 9 },
+    inside: { x: o.x + L.gate.x, y: o.y + L.gate.y - 5 },
+    outside: { x: o.x + L.gate.x, y: o.y + L.gate.y + 9 },
     // Not past the edge of the picture, when the gate stands at the map's southern edge.
-    away: { x: L.gate.x, y: L.gate.y + MARGIN.b - 8 },
+    away: { x: o.x + L.gate.x, y: o.y + L.gate.y + MARGIN.b - 8 },
   };
 }
 

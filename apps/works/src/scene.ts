@@ -229,11 +229,18 @@ let drawn: Yard | null = null;
 /**
  * Leaf's yard, taken each time Leaf answers, is a new yard. What the screen knew of a piece (how
  * long it has been in trouble, a mill's face) stays with the piece of the same kind on its tile.
- * Another yard altogether (a visit, a yard staged) keeps nothing.
+ * Another yard altogether (a visit, a yard staged) keeps nothing. Another yard of yours come to be
+ * built in (`yours.ts`) brings what the screen knew of it while it was drawn beside, and the one left
+ * keeps its own for when it is drawn beside.
  */
 function carry(to: Yard): void {
   const from = drawn;
   drawn = to;
+  if (from !== null && from.land !== to.land && (from.home ?? from) === (to.home ?? to)) {
+    stillMem.set(from, mem);
+    mem = stillMem.get(to) ?? memory(to.kind.length);
+    return;
+  }
   if (mem.for.length !== to.kind.length) mem = memory(to.kind.length);
   else if (!from || Math.abs(to.tick - from.tick) > 600) mem.for.fill(NONE);
 }

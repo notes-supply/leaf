@@ -27,6 +27,7 @@ import { callTrap, out } from "../figure/out.ts";
 import { WORKS_KEYS, type WorksAction } from "../keymap.ts";
 import { S } from "../state.ts";
 import { collect, keepScreen } from "../yard.ts";
+import { standingIn } from "../yours.ts";
 import { abroadBar } from "./abroad.ts";
 import { foldedCard } from "./folds.ts";
 import { goalPicture, nodeKind, wantsShort } from "./goal.ts";
@@ -49,31 +50,44 @@ function set(b: HTMLElement, n: string | null): void {
   b.classList.toggle("long", n !== null && n.length > 2);
 }
 
-/** What the power over the yard prints: the power used and made, and the speed machines work at (the rules' `speed`). */
-export function plaquePrint(): { readonly demand: number; readonly supply: number; readonly speed: number } {
+/**
+ * What the power over the yard prints: the power used and made, and the speed machines work at (the
+ * rules' `speed`), of the yard you build in; and, while you hold more than one, what it is called
+ * (`standingIn`): power is each yard's own.
+ */
+export function plaquePrint(): {
+  readonly demand: number;
+  readonly supply: number;
+  readonly speed: number;
+  readonly yard: string | null;
+} {
   const p = power(S.world);
-  return { demand: p.demand, supply: p.supply, speed: p.speed };
+  return { demand: p.demand, supply: p.supply, speed: p.speed, yard: standingIn() };
 }
 
 function powerPlaque(): () => void {
   const host = $("power");
+  const yard = el("b", "k-name yard-name");
   const nums = el("span");
   const fill = el("i");
   const bar = el("div", "k-bar", {}, fill);
-  host.append(yardIcon("bolt"), nums, bar);
+  host.append(yard, yardIcon("bolt"), nums, bar);
   host.addEventListener("click", () => {
     togglePanel("power");
   });
   tip(host, "Power", () => {
     const p = plaquePrint();
+    const which = p.yard ?? "The yard";
     return p.speed < 100
-      ? `The yard uses ${p.demand} power and makes ${p.supply}. Every machine works at ${p.speed}% speed.`
-      : `The yard uses ${p.demand} of the ${p.supply} power it makes.`;
+      ? `${which} uses ${p.demand} power and makes ${p.supply}. Every machine works at ${p.speed}% speed.`
+      : `${which} uses ${p.demand} of the ${p.supply} power it makes.`;
   });
   return shows(plaquePrint, (p) => {
     const short = p.speed < 100;
+    yard.textContent = p.yard ?? "";
+    yard.hidden = p.yard === null;
     nums.textContent = short ? `${p.demand} / ${p.supply} · ${p.speed}%` : `${p.demand} / ${p.supply}`;
-    host.setAttribute("aria-label", `Power ${nums.textContent}`);
+    host.setAttribute("aria-label", `${p.yard === null ? "" : `${p.yard}: `}Power ${nums.textContent}`);
     nums.classList.toggle("short", short);
     host.classList.toggle("short", short);
     bar.classList.toggle("coral", short);

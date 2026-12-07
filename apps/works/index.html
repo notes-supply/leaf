@@ -134,6 +134,15 @@
       #power .short {
         color: var(--k-coral);
       }
+      /* Which of your yards the power is of, while you hold more than one (`yours.ts`). */
+      #power .yard-name {
+        white-space: nowrap;
+      }
+      /* Undo, where its entry is in another of your yards: what and where, beside its icon (`undo-where.ts`). */
+      .undo .undo-where {
+        margin-left: calc(var(--u) * 2);
+        white-space: nowrap;
+      }
       /* The books and the way out, together: at the right end of the first row here, a column on a phone (below). */
       #side,
       #books,
@@ -1643,6 +1652,10 @@
         }
       }
       @media (max-width: 659px) {
+        /* On a phone Undo says where in its tip alone: its button has no room. */
+        .undo .undo-where {
+          display: none;
+        }
         /* Two even rows once the tools no longer fit in one. */
         #dock {
           max-width: calc(var(--per) * (var(--slot) + var(--u)) + var(--u) * 11);

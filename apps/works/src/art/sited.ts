@@ -18,6 +18,12 @@
  * each laid land's under it (which of its plots are cleared), and `revision` counts the country's
  * changes and the stills laid: the floor reads both (`Hands.whose`), so a plot bought repaints only
  * its own chunks, and land arriving, or a still laid or let go, only the boxes that read it.
+ *
+ * Another of your yards may come to run in place of this one (`run`: you stepped onto your outpost's
+ * land, `yours.ts`). The ground stays the same source: a land of yours reads the same in a key whether
+ * it runs or is laid beside the one that does (`yoursTag`, its corner in the country, the plots it has
+ * cleared), so with the floor's chunks kept where they lie in the country (`floor.ts`), nothing is
+ * painted again for it.
  */
 import { type Land, NONE } from "@sequoia-leaf/factory";
 import { type Pt, vnoise } from "@sequoia-leaf/kit/util.ts";
@@ -30,13 +36,22 @@ import { painted } from "./country/paint.ts";
 import { countryGround } from "./country/source.ts";
 import { floorOf, keyOf, landOver, pack, ROUGH } from "./ground.ts";
 
-/** A neighbour's land laid over the country: the land, its corner in the country (art pixels), which plots it has cleared, and its still's tag. */
+/**
+ * A land laid over the country: the land, its corner in the country (art pixels), which plots it has
+ * cleared, and its tag (a still's, a free site's, or one of your yards', `yoursTag`), which its boxes'
+ * keys read. `whose`, where it says, is laid again when it changes without changing a key: which plots
+ * one of your yards has cleared, which its keys read anyway.
+ */
 export interface Laid {
   readonly land: Land;
   readonly at: Pt;
   readonly cleared: Cleared;
   readonly tag: string;
+  readonly whose?: string;
 }
+
+/** The tag of a land of yours (the home's or an outpost's) in a key: the same whether it runs or is laid. */
+export const yoursTag = (land: Land): string => `yours:${land.id ?? ""}`;
 
 /** The ground of a yard on its site, and what it is told when the country's land changes. */
 export interface SitedGround extends YardGround {
@@ -48,8 +63,10 @@ export interface SitedGround extends YardGround {
   pixels(px: Uint32Array, b: Box, cleared: Cleared): Generator<void, void, undefined>;
   /** Whether a pixel of the page is the running yard's own ground (its wandered tile is on one of the land's plots). */
   yards(x: number, y: number): boolean;
-  /** The neighbours' lands laid over the country now (`stills/`): the boxes they meet paint again. */
+  /** The lands laid over the country now (`stills/`): the boxes they meet paint again. */
   lay(laid: readonly Laid[]): void;
+  /** Another of your yards' lands runs, its corner where `origin.ts` now says: the ground is the same, keyed the same. */
+  run(land: Land): void;
 }
 
 /** How far a pixel's edge wanders across (`seed` 21) or down (22), as the yard's floor has it (`floorOf`). */
@@ -114,9 +131,19 @@ const onLand = (b: Box, at: Pt): Box => {
  * origin is read as each box is painted: a source is a value for the page's space as it is, and the
  * floor forgets everything when that moves.
  */
-export function sitedGround(region: Region, land: Land): SitedGround {
+export function sitedGround(region: Region, first: Land): SitedGround {
   const country = countryGround(region);
-  const own = overOf(land);
+  /** Each land's painting, kept by the land: the same whether it runs or is laid. */
+  const overs = new WeakMap<Land, Over>();
+  const overFor = (l: Land): Over => {
+    const had = overs.get(l);
+    if (had) return had;
+    const made = overOf(l);
+    overs.set(l, made);
+    return made;
+  };
+  /** The land that runs, and its painting. */
+  const own = { land: first, over: overFor(first) };
   /** The neighbours' lands laid, each with its painting, and how many times they have changed. */
   const laid: { now: { readonly laid: Laid; readonly over: Over }[]; key: string; rev: number } = {
     now: [],
@@ -131,49 +158,57 @@ export function sitedGround(region: Region, land: Land): SitedGround {
     });
 
   return {
-    land,
+    get land() {
+      return own.land;
+    },
     bounds: null,
     get revision() {
       return country.revision + laid.rev;
     },
     changed: (box) => country.changed(box),
     lay(now) {
-      const key = now.map((l) => `${l.land.id ?? ""}@${l.at.x},${l.at.y}:${l.tag}`).join("|");
+      const key = now.map((l) => `${l.land.id ?? ""}@${l.at.x},${l.at.y}:${l.tag}:${l.whose ?? ""}`).join("|");
       if (key === laid.key) return;
-      const was = new Map(laid.now.map((l) => [l.laid.land, l.over]));
-      laid.now = now.map((l) => ({ laid: l, over: was.get(l.land) ?? overOf(l.land) }));
+      laid.now = now.map((l) => ({ laid: l, over: overFor(l.land) }));
       laid.key = key;
       laid.rev++;
     },
+    run(l) {
+      Object.assign(own, { land: l, over: overFor(l) });
+      laid.rev++;
+    },
     key(b, cleared) {
-      let key = country.key(b, cleared);
-      if (meets(land, b)) key += `|${keyOf(land, b, cleared)}`;
-      for (const l of under(b))
-        key += `|${l.laid.tag}@${l.laid.at.x},${l.laid.at.y}:${keyOf(l.laid.land, l.box, l.laid.cleared)}`;
-      return key;
+      // Each land's part in one order whichever runs: a land of yours keys the same running or laid.
+      const parts = under(b).map((l) => `${l.laid.tag}@${l.laid.at.x},${l.laid.at.y}:${keyOf(l.laid.land, l.box, l.laid.cleared)}`);
+      if (meets(own.land, b)) {
+        const o = origin();
+        parts.push(`${yoursTag(own.land)}@${o.x},${o.y}:${keyOf(own.land, b, cleared)}`);
+      }
+      return [country.key(b, cleared), ...parts.toSorted()].join("|");
     },
     *pixels(px, b, cleared) {
       const o = origin();
       yield* painted(region, b.x + o.x, b.y + o.y, b.w, b.h, px);
       for (const l of under(b)) yield* overPixels(l.over, l.laid.at, px, l.box, l.laid.cleared);
-      if (meets(land, b)) yield* overPixels(own, o, px, b, cleared);
+      if (meets(own.land, b)) yield* overPixels(own.over, o, px, b, cleared);
     },
     *painting(g, b, cleared) {
       const img = g.createImageData(b.w, b.h);
       yield* this.pixels(new Uint32Array(img.data.buffer), b, cleared);
       g.putImageData(img, 0, 0);
       for (const l of under(b)) yield* landOver(g, l.laid.land, l.box, l.laid.cleared);
-      if (meets(land, b)) yield* landOver(g, land, b, cleared);
+      if (meets(own.land, b)) yield* landOver(g, own.land, b, cleared);
     },
-    yards: (x, y) => own.mine(x, y, origin()),
+    yards: (x, y) => own.over.mine(x, y, origin()),
     rough(tx, ty, cleared) {
-      if (!own.ours(tx, ty)) return country.rough(tx, ty, cleared);
+      const { land } = own;
+      if (!own.over.ours(tx, ty)) return country.rough(tx, ty, cleared);
       const i = ty * land.w + tx;
       return land.water[i] === 1 ? ROUGH.water : cleared(land.plot[i] ?? NONE) ? ROUGH.cleared : ROUGH.wild;
     },
     colour(x, y) {
       const o = origin();
-      if (own.mine(x, y, o)) return own.floor(o)(x + o.x, y + o.y, false);
+      if (own.over.mine(x, y, o)) return own.over.floor(o)(x + o.x, y + o.y, false);
       for (const l of laid.now) {
         const [lx, ly] = [x + o.x - l.laid.at.x, y + o.y - l.laid.at.y];
         if (l.over.mine(lx, ly, l.laid.at)) return l.over.floor(l.laid.at)(x + o.x, y + o.y, false);

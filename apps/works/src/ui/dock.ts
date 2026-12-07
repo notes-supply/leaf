@@ -78,6 +78,7 @@ import {
   usable,
 } from "../tools.ts";
 import { aimedSpan } from "../tunnel.ts";
+import { undoSays } from "../undo-where.ts";
 import { CATCHING_UP, catchingUp, coins } from "../yard.ts";
 import { type Belted, belted, beltsButton } from "./belt-upgrade.ts";
 import { cardLearnt, machineRef } from "./card.ts";
@@ -309,6 +310,8 @@ interface HandPrint {
   /** Flip, for a sorter in hand. */
   readonly flip: boolean;
   readonly undo: boolean;
+  /** What Undo says it will undo and where, before it is pressed, when that is in another yard of yours than the one you stand in (`undo-where.ts`). */
+  readonly undoSays: string | null;
   /** A blueprint held, and whether its bin asks to be pressed again. */
   readonly bin: { readonly slot: number; readonly asking: boolean } | null;
   /** Copy code, for a blueprint held but a plan of the whole yard; Paste code, with nothing marked. */
@@ -402,6 +405,7 @@ export function handPrint(): HandPrint {
     turn: builds(tool) || turnsInHand(g),
     flip: flipsInHand(tool),
     undo: undoes(stage),
+    undoSays: undoes(stage) ? undoSays() : null,
     bin: typeof g?.as === "number" ? { slot: g.as, asking: asking(deleteKey(g.as)) } : null,
     copy: copyable(g),
     paste: pasteOffered(stage),
@@ -467,10 +471,13 @@ const startOf = (row: Element | null): number => row?.scrollLeft ?? 0;
 function endButtons(p: HandPrint): HTMLElement[] {
   const out: HTMLElement[] = [];
   if (p.undo) {
-    const back = iconButton("wood sm undo", yardIcon("undo"), "Undo", () => {
+    // Where its entry is in another of your yards, it says what and where: on the button where there is room, in its tip always.
+    const says = p.undoSays;
+    const back = iconButton("wood sm undo", yardIcon("undo"), says ?? "Undo", () => {
       undo();
     });
-    tip(back, () => WORKS_KEYS.titled("Undo", "undo"));
+    if (says !== null) back.append(el("span", "undo-where", { text: says }));
+    tip(back, () => WORKS_KEYS.titled(says ?? "Undo", "undo"));
     out.push(back);
   }
   if (p.cancel) {
