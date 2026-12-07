@@ -4,8 +4,8 @@
  * apart, by Leaf, by the record's id (`GET /v1/game/country/lands/{land}`, `apps/api`'s `landHome`):
  * the site's kind, its town, its box and gate in tiles of the country, and its owner's name; 404 for a
  * land on no claim. `siteOf` is the one place the page asks. A review page may say instead
- * (`standsOn`, `review/site-said.ts`), for the yards a play server stages with no claim; a yard on no
- * claim, or on the guild land, stands alone, nothing of the country asked for.
+ * (`standsOn`, `review/site-said.ts`: the site a play server's stage last took, claimed as Leaf
+ * claims one); a yard on no claim, or on the guild land, stands alone, nothing of the country asked for.
  */
 import type { Land } from "@sequoia-leaf/factory";
 import { ask } from "@sequoia-leaf/kit/net.ts";
