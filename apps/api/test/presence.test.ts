@@ -1,6 +1,20 @@
 import { describe, expect, it } from "bun:test";
 
-import { Deferred, Effect, Exit, Layer, Logger, Queue, Random, Redacted, Scope } from "effect";
+import {
+  Clock,
+  Deferred,
+  Duration,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Logger,
+  Queue,
+  Random,
+  Redacted,
+  References,
+  Scope,
+} from "effect";
 import { Socket } from "effect/socket";
 import { TestClock } from "effect/testing";
 
@@ -70,14 +84,37 @@ function standIn(interval: number) {
 type Logged = { readonly message: unknown; readonly annotations: Readonly<Record<string, unknown>> };
 
 /**
+ * The test clock, telling each sleep set on it: the moment it ends, once it is set. The sleep is set by
+ * a fiber of its own that runs at once until it waits on the clock (`startImmediately`, and never
+ * handing the thread on before: `PreventSchedulerYield`), so its moment is told only when stepping
+ * the clock to it wakes it, however late on a busy machine the sleeper got there.
+ */
+const telling = (clock: TestClock.TestClock, set: Queue.Queue<number>): TestClock.TestClock => ({
+  ...clock,
+  sleep: (duration) =>
+    Effect.gen(function* () {
+      const ends = clock.currentTimeMillisUnsafe() + Duration.toMillis(duration);
+      const sleeping = yield* Effect.forkChild(
+        clock.sleep(duration).pipe(Effect.provideService(References.PreventSchedulerYield, true)),
+        { startImmediately: true },
+      );
+      Queue.offerUnsafe(set, ends);
+      return yield* Fiber.join(sleeping);
+    }),
+});
+
+/**
  * Leaf's bot presence against the stand-in, on a test clock, with every address of Discord's gateway
- * dialled to the stand-in. `run` builds the presence, runs `test`, and stops it.
+ * dialled to the stand-in. `run` builds the presence, runs `test`, and stops it; `asleep` waits until
+ * Leaf has set the sleep a step of the clock is to wake.
  */
 function harness(settings: Partial<Settings> = { activity: ACTIVITY }, interval = INTERVAL) {
   const gateway = standIn(interval);
   const dialed: string[] = [];
   const lines: Logged[] = [];
   const taken: unknown[] = [];
+  const set = Effect.runSync(Queue.unbounded<number>());
+  const clock = Layer.effect(Clock.Clock)(TestClock.testClockWith((test) => Effect.succeed(telling(test, set))));
   const environment = Layer.mergeAll(
     Layer.succeed(AppConfig)(testConfig(settings)),
     Layer.succeed(Interactions)(Interactions.of({ take: (data) => Effect.sync(() => void taken.push(data)) })),
@@ -89,7 +126,7 @@ function harness(settings: Partial<Settings> = { activity: ACTIVITY }, interval 
       Logger.map(Logger.formatStructured, ({ message, annotations }) => void lines.push({ message, annotations })),
     ]),
     Layer.succeed(Random.Random)(HALF),
-    TestClock.layer(),
+    clock.pipe(Layer.provideMerge(TestClock.layer())),
   );
   const run = <A, E>(test: (stop: Effect.Effect<void>) => Effect.Effect<A, E, Layer.Success<typeof environment>>) =>
     Effect.runPromise(
@@ -102,7 +139,21 @@ function harness(settings: Partial<Settings> = { activity: ACTIVITY }, interval 
     );
   /** What Leaf logged of its gateway session. */
   const logged = () => lines.filter((line) => String(line.message).startsWith("discord_gateway"));
-  return { run, gateway, dialed, logged, taken };
+  /**
+   * Waits until Leaf has set a sleep that ends `ms` from now on the test clock, in real time for at
+   * most 10 s: from then, stepping the clock `ms` wakes it. How long Leaf takes to get there is the
+   * machine's to say, so it is waited for, never given a moment.
+   */
+  const asleep = (ms: number) =>
+    Effect.flatMap(Clock.currentTimeMillis, (now) =>
+      TestClock.withLive(
+        Effect.gen(function* () {
+          let ends = yield* Queue.take(set);
+          while (ends !== now + ms) ends = yield* Queue.take(set);
+        }).pipe(Effect.timeout("10 seconds")),
+      ),
+    );
+  return { run, gateway, dialed, logged, taken, asleep };
 }
 
 /** What comes next, waited for in real time. */
@@ -163,11 +214,12 @@ describe("the bot's presence on Discord's gateway", () => {
   });
 
   it("beats at Hello's interval, the first at a random point in the first, with the last sequence number", async () => {
-    const { run, gateway } = harness();
+    const { run, gateway, asleep } = harness();
     const beats = await run(() =>
       Effect.gen(function* () {
         const { connection } = yield* connected(gateway);
         const seen: unknown[] = [];
+        yield* asleep(INTERVAL / 2);
         yield* TestClock.adjust(INTERVAL / 2 - 1);
         seen.push(yield* waiting(connection.said));
         yield* TestClock.adjust(1);
@@ -175,6 +227,7 @@ describe("the bot's presence on Discord's gateway", () => {
         connection.send(ack);
         connection.send(ready(gateway, 5));
         yield* fence(connection);
+        yield* asleep(INTERVAL);
         yield* TestClock.adjust(INTERVAL - 1);
         seen.push(yield* waiting(connection.said));
         yield* TestClock.adjust(1);
@@ -214,17 +267,19 @@ describe("the bot's presence on Discord's gateway", () => {
   });
 
   it("closes a connection whose beat went unacked, keeping the session, and resumes it", async () => {
-    const { run, gateway, logged } = harness();
+    const { run, gateway, logged, asleep } = harness();
     const resumed = await run(() =>
       Effect.gen(function* () {
         const { connection } = yield* connected(gateway);
         connection.send(ready(gateway, 3));
         yield* fence(connection);
+        yield* asleep(INTERVAL / 2);
         yield* TestClock.adjust(INTERVAL / 2);
         yield* next(connection.said);
+        yield* asleep(INTERVAL);
         yield* TestClock.adjust(INTERVAL);
         const code = yield* closed(connection);
-        yield* loggedAs(logged, "discord_gateway_reconnect");
+        yield* asleep(1000);
         yield* TestClock.adjust(1000);
         const again = yield* connected(gateway);
         return { code, path: again.connection.path, first: again.first };
@@ -242,7 +297,7 @@ describe("the bot's presence on Discord's gateway", () => {
   });
 
   it("resumes with the session's id and last sequence number when Discord asks it to reconnect (op 7)", async () => {
-    const { run, gateway, logged } = harness();
+    const { run, gateway, asleep } = harness();
     const resumed = await run(() =>
       Effect.gen(function* () {
         const { connection } = yield* connected(gateway);
@@ -250,7 +305,7 @@ describe("the bot's presence on Discord's gateway", () => {
         connection.send({ op: 0, t: "GUILD_SOUNDBOARD_SOUNDS_UPDATE", s: 2, d: {} });
         connection.send({ op: 7, d: null });
         const code = yield* closed(connection);
-        yield* loggedAs(logged, "discord_gateway_reconnect");
+        yield* asleep(1000);
         yield* TestClock.adjust(1000);
         const again = yield* connected(gateway);
         return { code, path: again.connection.path, first: again.first };
@@ -264,16 +319,18 @@ describe("the bot's presence on Discord's gateway", () => {
   });
 
   it("identifies a new session at the gateway after an invalid session (op 9, false), 1 to 5 s later", async () => {
-    const { run, gateway, logged } = harness();
+    const { run, gateway, asleep } = harness();
     const fresh = await run(() =>
       Effect.gen(function* () {
         const { connection } = yield* connected(gateway);
         connection.send(ready(gateway, 4));
         connection.send({ op: 9, d: false });
         yield* closed(connection);
-        yield* loggedAs(logged, "discord_gateway_reconnect");
         // The dice at a half: 3 s for the new session, then the first loss's 1 s.
-        yield* TestClock.adjust(3999);
+        yield* asleep(3000);
+        yield* TestClock.adjust(3000);
+        yield* asleep(1000);
+        yield* TestClock.adjust(999);
         const early = yield* waiting(gateway.arrivals);
         yield* TestClock.adjust(1);
         const again = yield* connected(gateway);
@@ -325,16 +382,16 @@ describe("the bot's presence on Discord's gateway", () => {
 
   it("waits 1 s, then 2 s, to connect again; after a session that ran two minutes, goes at once and from 1 s again", async () => {
     // A long interval, so the two minutes take one beat.
-    const { run, gateway, logged } = harness({ activity: ACTIVITY }, 100_000);
+    const { run, gateway, asleep } = harness({ activity: ACTIVITY }, 100_000);
     const early = await run(() =>
       Effect.gen(function* () {
         const quiet: number[] = [];
-        /** Drops the connection, and counts what arrived just before `wait`, before taking the next. */
+        /** Drops the connection, waits until Leaf sleeps `wait`, and counts what arrived just before it, before taking the next. */
         const dropAndWait = (connection: Connection, wait: number) =>
           Effect.gen(function* () {
             connection.close(4000, "drop");
             yield* closed(connection);
-            yield* loggedAs(logged, "discord_gateway_reconnect", quiet.length + 1);
+            yield* asleep(wait);
             yield* TestClock.adjust(wait - 1);
             quiet.push(yield* waiting(gateway.arrivals));
             yield* TestClock.adjust(1);
@@ -345,6 +402,7 @@ describe("the bot's presence on Discord's gateway", () => {
         const third = yield* dropAndWait(second, 2000);
         third.send(ready(gateway, 1));
         yield* fence(third);
+        yield* asleep(50_000);
         yield* TestClock.adjust(50_000);
         yield* next(third.said);
         third.send(ack);
