@@ -264,7 +264,8 @@ export class Carts {
    * Cart `c` of a route at Leaf's moment `t`: on its leg, to the right of its line going its way; none
    * on a leg the page does not have, or outside the box it is placed in (`at.box`, the page's pixels;
    * `at.off`, the country's pixels to the page's). What is worked out of a cart out of it is no more
-   * than where it is.
+   * than where it is. Before its route's carts begin (`since`, three minutes after the join: the rules
+   * move none before, `moveCarts`), it stands where it will be as they begin, its wheels still.
    */
   #cartAt(
     way: CartWay,
@@ -273,7 +274,8 @@ export class Carts {
     t: number,
     at: { readonly off: Place; readonly box: Box; readonly me: Place; readonly was: Face | null },
   ): Cart | null {
-    const { along, back } = cartAtTime(r, c, t);
+    const now = Math.max(t, r.since);
+    const { along, back } = cartAtTime(r, c, now);
     const { leg, share } = legAt(r.legs, along * r.length);
     const measured = way.legs[leg];
     if (measured === null || measured === undefined) return null;
@@ -289,7 +291,7 @@ export class Carts {
     const y = p.y * PX + PX / 2 + hx * KEEP_RIGHT + at.off.y;
     if (x < at.box.x0 || x > at.box.x1 || y < at.box.y0 || y > at.box.y1) return null;
     const head = Math.atan2(hy, hx);
-    const turned = ((t - r.since) / 1000) * TURNS + c * 0.5;
+    const turned = ((now - r.since) / 1000) * TURNS + c * 0.5;
     return {
       x,
       y,

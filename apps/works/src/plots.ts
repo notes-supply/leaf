@@ -65,7 +65,7 @@ export function buyLand(id: Plot, price: number): boolean {
   return true;
 }
 
-/** Takes on a plot's clearing: its goods go to it as the depot takes them in, after the project in hand. */
+/** Takes on a plot's clearing: its goods go to it as the depot (an outpost's house, by cart from home) takes them in, after the project in hand. */
 export function clearLand(id: Plot): boolean {
   const plot = S.world.land.plots.find((p) => p.plot === id);
   const no = plot ? does({ do: "clearPlot", plot: plot.id }) : "There is no such plot";
@@ -75,7 +75,8 @@ export function clearLand(id: Plot): boolean {
     return false;
   }
   yardSfx.plan();
-  toolHooks.said(`Clearing ${plot.name}: its goods go to it as the depot takes them in.`);
+  const by = S.world.site === null ? "the depot takes them in" : "the house takes them in, by cart from home";
+  toolHooks.said(`Clearing ${plot.name}: its goods go to it as ${by}.`);
   return true;
 }
 

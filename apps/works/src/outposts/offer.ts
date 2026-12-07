@@ -3,9 +3,10 @@
  * site of a town open for outposts has a sign at its gate, "Outpost site" (`outpostSigns`, drawn with
  * the claimed sites' signs, `figure/out-draw.ts`); a press on it opens the site's offer, and the map's
  * builder opens the same offer from the Town rung (`offerOutpost`). The offer is the home offer's card
- * (`offerCard`, `home/here.ts`): whether the site is free, what its land is rich in (its town's two
- * things, `OUTPOST_SHARE` times a home's share of each, counted on the land Leaf made for it where the
- * page holds it), what the next outpost costs, and where one may not be taken now, Leaf's own words why.
+ * (`offerCard`, `home/here.ts`): whether the site is free, what its land would bring you in the rules'
+ * own lines (`offerLines`: in your own numbers on the land Leaf made for it where the page holds it,
+ * else when each of its town's two things is first wanted), what the next outpost costs, and where one
+ * may not be taken now, Leaf's own words why.
  * Its gold button says the price and takes it: one Leaf call, asked again while Leaf makes the land;
  * taken, Leaf's yard is read again (`again`), and the outpost is yours where it stands. One take at a
  * time, and every answer belongs to the card that asked (`offering.ts`, its phases one table).
@@ -23,7 +24,7 @@ import { S } from "../state.ts";
 import { freesShown } from "../stills/drawn.ts";
 import { feed } from "../ui/notes.ts";
 import { again } from "../yard.ts";
-import { thingsOf, tilesOf, UNASKED } from "./card.ts";
+import { offerLines, thingsOf, UNASKED } from "./card.ts";
 import { type Outposts, outpostsOn } from "./leaf.ts";
 import { OutpostOffer } from "./offering.ts";
 
@@ -37,8 +38,8 @@ const page: { offer: OutpostOffer | null; leaf: Outposts } = { offer: null, leaf
 
 /**
  * Opens the offer of an outpost site: from its sign, and from the map's Town rung (the map's builder's).
- * What is known of it now: its town, its town's two things, and how many tiles of each its land holds,
- * where the page holds its land (`freesShown`).
+ * What is known of it now: its town, and what its land would bring you in the rules' own lines, on
+ * its land where the page holds it (`freesShown`).
  */
 export function offerOutpost(site: number): void {
   const layout = countryside()?.region.region.layout;
@@ -46,11 +47,10 @@ export function offerOutpost(site: number): void {
   if (layout === undefined || p === undefined) return;
   const things = thingsOf(layout, p.town);
   const land = freesShown().find((d) => d.tag === `free-${site}`)?.land;
-  const tiles =
-    things !== null && land !== undefined ? ([tilesOf(land, things[0]), tilesOf(land, things[1])] as const) : null;
+  const lines = things === null ? [] : offerLines(S.home, land, things);
   const town = townNames(layout.towns).get(p.town) ?? "the country";
   page.offer ??= new OutpostOffer(page.leaf);
-  page.offer.open({ site, town, things, tiles }, p.town);
+  page.offer.open({ site, town, lines }, p.town);
 }
 
 /** A free outpost site's sign: its site, the foot of its post, and its board, in the page's pixels. */

@@ -147,6 +147,8 @@ describe("a dock's card in the rules' numbers", () => {
       "2 carts. A cart carries 200 things and takes 30 s there and back, standing 5 s at each end, so one leaves every 15 s.",
     );
     expect(words).toContain("On the road: 0 things. At the cart dock there, waiting to go on: 0.");
+    // Its carts begin 3 minutes after the join (`CARTS_WAIT`): until then, how long until the first leaves.
+    expect(words).toContain("The first cart leaves in 3 min.");
     const [another] = routeActions(load.x, load.y, true, hands);
     expect([another?.label, another?.about]).toEqual([
       "Buy a cart",
@@ -211,6 +213,20 @@ describe("a dock's card in the rules' numbers", () => {
     expect(routeActions(load.x, load.y, true, handsOn())).toEqual([]);
   });
 
+  test("the first cart's wait counts down on the card, and is gone once the carts have begun", () => {
+    const { y, load } = joined();
+    const said = (): string =>
+      routeBlocks(load.x, load.y, true, handsOn())
+        .map((b) => (typeof b.body === "string" ? b.body : ""))
+        .join(" | ");
+    y.tick += 600;
+    expect(said()).toContain("The first cart leaves in 2 min.");
+    y.tick += 1195;
+    expect(said()).toContain("The first cart leaves in 1 s.");
+    y.tick += 5;
+    expect(said()).not.toContain("The first cart leaves");
+  });
+
   test("what a dock's card shows of its route changes when a cart is bought, and not with every Coin the till gains", () => {
     const { y, load } = joined();
     const said = dockSays(load.x, load.y, true);
@@ -231,6 +247,7 @@ describe("a dock's card in the rules' numbers", () => {
     const i = Array.from(o?.kind.keys() ?? []).find((k) => o?.kind[k] === F.LOADING) ?? 0;
     const [x, z] = [i % (o?.land.w ?? 1), Math.floor(i / (o?.land.w ?? 1))];
     expect(routeBlocks(x, z, true, hands)[0]?.body).toContain("Not sending anywhere yet.");
+    expect(routeBlocks(x, z, true, hands)[1]?.body).toBe("The first cart leaves 3 minutes after you join the docks.");
     routeActions(x, z, true, hands)[0]?.on(document.createElement("button"));
     expect(hands.pressed).toEqual([`send ${x},${z}`]);
     // At home, its cart dock: the outpost has a loading dock free to send here.
@@ -279,7 +296,9 @@ describe("joining a route at Send to…", () => {
     await Bun.sleep(1);
     expect(leaf.calls).toEqual([`sends ${SITE}`, `join ${SITE} to null at 12,30`]);
     expect(offer.shown).toBeNull();
-    expect(page.feed.kids.map((k) => k.textContent)).toContain("The route is joined. Its carts are on the road.");
+    expect(page.feed.kids.map((k) => k.textContent)).toContain(
+      "The route is joined. The first cart leaves in 3 minutes.",
+    );
   });
 
   test("refused: Leaf's words under the card, and where it may send asked again", async () => {
