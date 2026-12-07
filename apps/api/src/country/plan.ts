@@ -14,7 +14,8 @@
  *
  * Parts another build kept in the folder (another code's mark, plan or version: a release that
  * changed the land) are never read: Leaf says so at start ("The plans kept here are for another
- * build: N parts will be made") and lets them go once its own plan is whole.
+ * build: N parts will be made"), and the plan's thread lets them go as it keeps its first part
+ * (`letGo` in `packages/land`'s cache).
  */
 import { COUNTRY_SEED, isPart, PARTS, STARTER } from "@sequoia-leaf/country";
 import { codeMark, keptName, letGoOwn } from "@sequoia-leaf/land/cache";
@@ -109,9 +110,6 @@ export const planPartsIn = (keeping: Keeping) =>
       const whole = yield* Deferred.make<void>();
       const woken = { wake: yield* Deferred.make<void>() };
       yield* Effect.forkScoped(keep(line, keeping, whole, woken));
-      // Once this build's plan is whole, another build's parts are let go: until then a step back to that build finds them.
-      if (others.length > 0)
-        yield* Effect.forkScoped(Effect.andThen(Deferred.await(whole), letGoOthers(fs, dir, others)));
       const mark = String(STARTER.planMark);
       const ask = (m: string, s: string, part: string): Effect.Effect<Asked> =>
         Effect.gen(function* () {
@@ -132,13 +130,6 @@ export const planPartsIn = (keeping: Keeping) =>
 
 /** What a kept part's file is named like, of whatever build (`keptName`). */
 const PART_FILE = /^plan-.+\.bin$/;
-
-/** Another build's parts let go, once this build's plan is whole; said in the log. */
-const letGoOthers = (fs: FileSystem.FileSystem, dir: string, names: readonly string[]) =>
-  Effect.gen(function* () {
-    for (const name of names) yield* fs.remove(`${dir}/${name}`).pipe(Effect.ignore);
-    yield* Effect.logInfo("plan_parts_other_build_let_go").pipe(Effect.annotateLogs({ parts: names.length }));
-  });
 
 /**
  * The parts not kept, worked out one at a time, for as long as the layer lasts: the front of the

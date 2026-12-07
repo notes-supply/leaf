@@ -5,14 +5,14 @@ import type { Yard } from "@sequoia-leaf/factory";
  * lines of the interface's text tall on a phone as on a large screen, that do not shrink with the
  * ground, each with a nose of ink the way it goes. You on foot are a figure in coral, nosed the way you
  * face; the trap is a cart, with you up on it while you drive, nosed the way it heads (one of eight);
- * other people are figures in gold; a goods cart on its route (`carts/`) is smaller than a person, a
+ * the people the country's room says you hear (`crowd.ts`) are figures in gold, on foot or driving,
+ * nosed the way they face; a goods cart on its route (`carts/`) is smaller than a person, a
  * flat cart with a pale crate on it going out and none coming back. A yard alone keeps its own dots
  * (`far.ts`).
  */
 import { BARK, CORAL, CREAM, EARTH, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 
-import { visibleOthers } from "../figure/others.ts";
 import { out } from "../figure/out.ts";
 import { you } from "../figure/you.ts";
 import { eachLamp } from "../lamps.ts";
@@ -109,14 +109,7 @@ export function countryMarkers(g: Pen, dx: number, dy: number, k: number, u: num
     x: Math.round(dx + x * k),
     y: Math.round(dy + y * k),
   });
-  const people = visibleOthers();
-  cartMarkers(
-    g,
-    on,
-    u,
-    people.map((f) => on(f.x, f.y)),
-  );
-  for (const f of people) marker(g, on(f.x, f.y), u, FIGURE, GOLD[2], eighth(f.head), f.alpha);
+  markCrowd(g, on, u, out()?.crowd.seen() ?? []);
   const abroad = out()?.abroad;
   const trap = abroad?.trap ?? null;
   const driving = abroad?.phase === "riding" && trap !== null;
@@ -125,6 +118,26 @@ export function countryMarkers(g: Pen, dx: number, dy: number, k: number, u: num
   const c = you();
   if (c === null || driving) return;
   marker(g, on(c.drawX, c.drawY), u, FIGURE, CORAL, WAYS[c.way] ?? null);
+}
+
+/** Someone heard in the country, as the far rungs mark them: where (the page's pixels), the way they face (radians from east) and how much of them shows. */
+export interface Heard {
+  readonly x: number;
+  readonly y: number;
+  readonly head: number;
+  readonly alpha: number;
+}
+
+/** The goods carts, then over them the people heard in the country (`heard`, `crowd.ts`), each a figure in gold nosed the way they face (`on` puts a place of the page on the screen). */
+export function markCrowd(
+  g: Pen,
+  on: (x: number, y: number) => { x: number; y: number },
+  u: number,
+  heard: readonly Heard[],
+): void {
+  const at = heard.map((f) => on(f.x, f.y));
+  cartMarkers(g, on, u, at);
+  heard.forEach((f, k) => marker(g, at[k] ?? on(f.x, f.y), u, FIGURE, GOLD[2], eighth(f.head), f.alpha));
 }
 
 /**

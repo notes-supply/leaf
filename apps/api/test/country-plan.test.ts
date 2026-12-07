@@ -77,13 +77,6 @@ function leafWith(dir: string, countryOpen: boolean, planner: ReturnType<typeof 
   return leaf;
 }
 
-/** Waits until a file is gone, looking every 20 ms for up to two seconds. */
-async function goneAfter(path: string, tries = 100): Promise<void> {
-  if (!existsSync(path) || tries === 0) return;
-  await Bun.sleep(20);
-  return goneAfter(path, tries - 1);
-}
-
 /** Waits until every part is kept. */
 const whole = (leaf: ReturnType<typeof testLeaf>) =>
   leaf.run(
@@ -124,7 +117,7 @@ describe("the country's plan", () => {
     expect(second.made).toEqual([]);
   });
 
-  it("says at start when the plans kept are another build's, and how many parts it will make; lets them go once its own are whole", async () => {
+  it("says at start when the plans kept are another build's, and how many parts it will make", async () => {
     const dir = plansDir();
     mkdirSync(dir, { recursive: true });
     // A part kept by another build of the land's code, and one by this build.
@@ -143,10 +136,8 @@ describe("the country's plan", () => {
     const said = logged.find((l) => l.annotations["event"] === "plan_parts_other_build");
     expect(said?.message).toEqual(`The plans kept here are for another build: ${PARTS.length - 1} parts will be made.`);
     expect(said?.level).toBe("WARN");
-    // Let go once this build's plan is whole; this build's own kept.
-    await goneAfter(join(dir, other));
-    expect(existsSync(join(dir, other))).toBe(false);
-    expect(readdirSync(dir).filter((f) => f.endsWith(".bin")).length).toBe(PARTS.length);
+    // This build's own read as kept: only the rest made.
+    expect(readdirSync(dir).filter((f) => f.endsWith(".bin") && f !== other).length).toBe(PARTS.length);
   });
 
   it("serves a kept part's bytes, kept by a browser for good", async () => {

@@ -1,11 +1,18 @@
 /**
- * Carts at the far rungs where they crowd (`map/markers.ts`, `cartGroups`): forty carts coming into a
- * town's mouth and a few people there are drawn with no marker over another, the people never hidden,
- * and every cart drawn or counted in a stack, those under a person too.
+ * Carts and people at the far rungs (`map/markers.ts`): forty carts coming into a town's mouth and a
+ * few people there are drawn with no marker over another, the people never hidden, and every cart
+ * drawn or counted in a stack, those under a person too (`cartGroups`); and the people marked are
+ * those the country's room says you hear (`crowd.ts`), on foot or driving (`markCrowd`).
  */
 import { describe, expect, test } from "bun:test";
 
-import { cartGroups } from "./markers.ts";
+import { PIXEL_UNITS } from "@sequoia-leaf/core";
+import type { CountryLive } from "@sequoia-leaf/kit/country.ts";
+import { GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
+import type { Pen } from "@sequoia-leaf/kit/pix.ts";
+
+import { Crowd } from "../figure/crowd.ts";
+import { cartGroups, markCrowd } from "./markers.ts";
 
 /** A cart's marker and a person's, in screen pixels (2 of a marker's pixels each, 3 screen pixels a word pixel). */
 const CART = { w: 7 * 6, h: 6 * 6 };
@@ -52,5 +59,46 @@ describe("carts where they crowd", () => {
   test("carts apart on an open road are each drawn alone", () => {
     const carts = Array.from({ length: 10 }, (_, k) => ({ x: k * 100, y: 300 }));
     expect(cartGroups(carts, [], CART, PERSON).map((gr) => gr.count)).toEqual(Array.from({ length: 10 }, () => 1));
+  });
+});
+
+describe("people at the far rungs", () => {
+  test("are those the country's room says you hear, each a figure in gold, nosed the way they face", () => {
+    // Two heard besides you: one on foot facing right at (100, 200), one driving up at (400, 300).
+    const going = {
+      2: { x: 100, y: 200, facing: 2, mode: "foot" },
+      3: { x: 400, y: 300, facing: 3, mode: "trap" },
+    } as const;
+    const room: CountryLive = {
+      people: () => new Map(),
+      marks: () => new Map(),
+      you: () => 1,
+      move: () => {},
+      act: () => {},
+      watch: () => {},
+      sample: (id) => {
+        const m = id === 2 || id === 3 ? going[id] : undefined;
+        if (m === undefined) return null;
+        return { ...m, x: m.x * PIXEL_UNITS, y: m.y * PIXEL_UNITS, vx: 0, vy: 0, pose: 0, flags: 0, jump: 0 };
+      },
+      state: () => ({ at: "in" }),
+      close: () => {},
+    };
+    const crowd = new Crowd();
+    crowd.room = room;
+    const member = (id: number, name: string) => ({ id, player: `p-${id}`, name, rank: "Recruit", guest: false });
+    crowd.ears.welcome(1, [member(1, "You"), member(2, "Birchwood"), member(3, "Mossling")]);
+    crowd.step(1, { x: 0, y: 0 });
+    const rects: { x: number; y: number; w: number; colour: string }[] = [];
+    const pen: Pen = { rect: (x, y, w, _h, colour) => void rects.push({ x, y, w, colour }), pic: () => {} };
+    // The page's pixels as the screen's, one to one; one screen pixel a word pixel, so two a marker pixel.
+    markCrowd(pen, (x, y) => ({ x, y }), 1, crowd.seen());
+    const gold = (cx: number, cy: number) =>
+      rects.filter((r) => r.colour === GOLD[2] && Math.abs(r.x - cx) < 10 && Math.abs(r.y - cy) < 12);
+    expect(gold(100, 200).length).toBeGreaterThan(0);
+    expect(gold(400, 300).length).toBeGreaterThan(0);
+    // Each nose is a square of ink (two marker pixels, 4 screen pixels) just past the figure (7 by 9 marker pixels), the way they face: right of the first, above the second.
+    const nose = (x: number, y: number) => rects.some((r) => r.colour === INK && r.w === 4 && r.x === x && r.y === y);
+    expect([nose(108, 198), nose(398, 286)]).toEqual([true, true]);
   });
 });

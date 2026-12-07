@@ -1655,7 +1655,7 @@ that serves. A part is named by the land's code too (its mark: a hash of
 in a checkout of the same commit), so a release that changes either works it
 all out again. Leaf says so at start when the folder holds another build's
 parts ("The plans kept here are for another build: N parts will be made"),
-never reads them, and lets them go once its own plan is whole.
+never reads them, and lets them go as it keeps its first part.
 
 #### Opening the country
 
