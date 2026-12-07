@@ -5,6 +5,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { Resolution } from "../src/resolution.ts";
 import { type Asked, framesNotAsPlayers, notAsPlayers, type PlayerFacts, stateOf } from "./as-players.ts";
 
 const SCREEN = { w: 2560, h: 1440, dpr: 1 } as const;
@@ -14,7 +15,7 @@ const PLAYERS: PlayerFacts = {
   focus: true,
   resting: false,
   painter: { webgl: true, renderer: "NVIDIA GeForce RTX 5090", fine: true },
-  resolution: { lowered: false, scale: 2, z: 8 },
+  resolution: { lowered: false, scale: 8, z: 8, below: null },
   screen: SCREEN,
   guard: true,
   workers: { live: 4, answered: true },
@@ -31,7 +32,7 @@ describe("a page measured", () => {
       [{ resting: true }, "resting"],
       [{ painter: { webgl: false, renderer: "", fine: false } }, "2D painter"],
       [{ painter: { webgl: true, renderer: "llvmpipe", fine: false } }, "software renderer (llvmpipe)"],
-      [{ resolution: { lowered: true, scale: 1, z: 8 } }, "resolution is lowered"],
+      [{ resolution: { lowered: true, scale: 4, z: 8, below: "lowered" } }, "resolution is lowered"],
       [{ screen: { w: 1920, h: 1080, dpr: 1 } }, "1920x1080@1, not the 2560x1440@1"],
       [{ guard: false }, "not built by the image's build"],
       [{ workers: { live: 0, answered: false } }, "land.worker.js"],
@@ -48,7 +49,11 @@ describe("a page measured", () => {
   });
 
   test("a scene asking for a resting page or a lowered picture has it", () => {
-    const resting = { ...PLAYERS, resting: true, resolution: { lowered: true, scale: 1, z: 8 } };
+    const resting = {
+      ...PLAYERS,
+      resting: true,
+      resolution: { lowered: true, scale: 1, z: 8, below: "resting" } as const,
+    };
     expect(notAsPlayers(resting, { ...ASKED, resting: true, lowered: true })).toEqual([]);
     expect(notAsPlayers(resting, ASKED)).toHaveLength(2);
   });
@@ -68,5 +73,40 @@ describe("a page measured", () => {
     expect(stateOf(PLAYERS)).toBe(
       "focused, awake, WebGL on NVIDIA GeForce RTX 5090, the picture at the screen's resolution, 2560x1440@1, built by the image's build, 4 land workers, answering",
     );
+  });
+
+  test("at 4K close in, a fresh profile's picture under the standing pixel cap is a player's, and its state says the picture's real resolution; lowered for frames that ran short, it is refused", () => {
+    const FOUR_K = { w: 3840, h: 2160, dpr: 1 } as const;
+    // A fresh profile at 3840x2160 and 12 screen pixels to an art pixel: 321 by 181 art pixels (a spare one each way).
+    const picture = new Resolution();
+    picture.fine = true;
+    picture.fit(12, 321 * 181);
+    const facts = (): PlayerFacts => ({
+      ...PLAYERS,
+      screen: FOUR_K,
+      resolution: { lowered: picture.lowered, scale: picture.scale, z: picture.zoom, below: picture.below },
+    });
+    expect(notAsPlayers(facts(), { screen: FOUR_K })).toEqual([]);
+    expect(stateOf(facts())).toContain("the picture at 6 of 12 pixels to an art pixel (the 5,000,000-pixel cap)");
+    // Frames ran short: the budget is lowered below the cap, which no fresh profile has.
+    picture.lower();
+    picture.fit(12, 321 * 181);
+    expect(picture.scale).toBe(4);
+    expect(notAsPlayers(facts(), { screen: FOUR_K })).toEqual([
+      "its picture's resolution is lowered (for frames that ran short, now or kept in its profile from before)",
+    ]);
+    expect(stateOf(facts())).toContain(
+      "the picture at 4 of 12 pixels to an art pixel (lowered for frames that ran short)",
+    );
+  });
+
+  test("at the screen's resolution, its state says so", () => {
+    const picture = new Resolution();
+    picture.fine = true;
+    picture.fit(8, 321 * 181);
+    expect(picture.below).toBeNull();
+    expect(
+      stateOf({ ...PLAYERS, resolution: { lowered: false, scale: picture.scale, z: 8, below: picture.below } }),
+    ).toContain("the picture at the screen's resolution");
   });
 });

@@ -10,7 +10,15 @@ import { lap } from "../src/spent.ts";
 import { recordFrames, stepClock } from "./record.ts";
 
 const realNow = performance.now.bind(performance);
-const drawn = () => ({ picture: [8, 8] as const, z: 4, rung: null, waiting: 0, resting: false, lowered: false });
+const drawn = () => ({
+  picture: [8, 8] as const,
+  z: 4,
+  scale: 4,
+  rung: null,
+  waiting: 0,
+  resting: false,
+  lowered: false,
+});
 /** The screen's frames, every 4 ms of real time, as a browser gives them: each stamped on the screen's own clock, and the page's frame begun in it. */
 const screen = { on: true };
 Object.defineProperty(globalThis, "requestAnimationFrame", {

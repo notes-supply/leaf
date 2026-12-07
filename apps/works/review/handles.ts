@@ -505,6 +505,7 @@ function drawnNow(): Drawn {
     z: S.view.z,
     rung: rungNow(),
     waiting: floorWaiting(),
+    scale: resolution.scale,
     resting: resolution.resting,
     lowered: resolution.lowered,
   };
@@ -531,7 +532,7 @@ async function player(): Promise<PlayerFacts> {
     focus: document.hasFocus(),
     resting: resolution.resting,
     painter: painter === null ? null : { webgl: painter.webgl, renderer: painter.renderer, fine: resolution.fine },
-    resolution: { lowered: resolution.lowered, scale: resolution.scale, z: S.view.z },
+    resolution: { lowered: resolution.lowered, scale: resolution.scale, z: resolution.zoom, below: resolution.below },
     screen: { w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio || 1 },
     guard: document.querySelector("script[data-guard]") !== null,
     workers: far === null || answered === null ? null : { live: far.workers?.workers ?? 0, answered },

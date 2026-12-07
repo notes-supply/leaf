@@ -692,11 +692,12 @@ bun apps/works/review/build-tour.ts <site>         # then /play/works-tour/tour.
   own on the machine's card (wlroots' headless backend; nothing on the desktop's screens) with a Firefox
   on a profile of its own in it, plays the scene on the play server at `<base>` (the country open, the
   tour page built by `review/build-tour.ts`), and gives back each of the page's own frames, its length
-  beside its work by part (`works.record(ms)`), the picture's size, the view's scale and the floor's
-  chunks still to paint, and a screenshot. It records only a page as a player's is
-  (`review/as-players.ts`), and says what is not: the window's focus, resting, WebGL on a hardware card,
-  the picture at the screen's own resolution, the window asked, the image's build, and the land's
-  workers answering. The camera's and the floor's faults that only a real painter shows are proved here.
+  beside its work by part (`works.record(ms)`), the picture's size and its pixels to an art pixel, the
+  view's scale and the floor's chunks still to paint, and a screenshot. It records only a page as a
+  player's is (`review/as-players.ts`), and says what is not: the window's focus, resting, WebGL on a
+  hardware card, the picture not lowered for frames that ran short, the window asked, the image's build,
+  and the land's workers answering. The state it prints says the picture's real resolution: at 4K close
+  in a fresh profile draws 6 of 12 pixels to an art pixel under the 5,000,000-pixel cap. The camera's and the floor's faults that only a real painter shows are proved here.
 - `?meter` on any page: frames a second, the longest frame, and milliseconds a frame by part (the
   layers are the page's own work on them; the card's is in `until free`).
 

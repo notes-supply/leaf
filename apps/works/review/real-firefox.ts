@@ -19,10 +19,12 @@
  *   end one another's.
  * - **As a player's.** Before it records, the page is judged as a player's is (`as-players.ts`, one
  *   judge for every scene), and refused with words for each thing that is not: the window's focus;
- *   resting; WebGL on a hardware card, not the 2D painter or a software renderer; the picture at the
- *   screen's own resolution, not one lowered now or kept from before; the window asked; built by the
- *   image's build (its guard in its head); the land's workers there and answering. A recording with
- *   frames resting, or drawn lowered, that its scene did not ask for is refused too.
+ *   resting; WebGL on a hardware card, not the 2D painter or a software renderer; the picture not
+ *   lowered for frames that ran short, now or kept from before (under the standing pixel cap, as a
+ *   fresh profile is at 4K close in, it passes, and the state printed says so); the window asked; built
+ *   by the image's build (its guard in its head); the land's workers there and answering. A recording
+ *   with frames resting, or drawn lowered, that its scene did not ask for is refused too. Every frame
+ *   row says the picture's pixels to an art pixel (`scale`) beside the screen's (`z`).
  * - **The scenes.**
  *   - `stand`: you stand among the capital's home sites.
  *   - `drive-home`: you stand there, call the trap, get up and press Home: Guild Town's gate with no yard
@@ -403,7 +405,7 @@ try {
       .map(([k, v]) => `${k} ${v.toFixed(1)}`)
       .join(", ");
     console.log(
-      `  +${(r.t - start).toFixed(0)} ms: ${r.dt.toFixed(1)} ms, z ${r.z}, picture ${r.picture.join("x")}, floor waiting ${r.waiting ?? "-"}: ${parts}`,
+      `  +${(r.t - start).toFixed(0)} ms: ${r.dt.toFixed(1)} ms, z ${r.z}, picture ${r.picture.join("x")} at ${r.scale} to an art pixel, floor waiting ${r.waiting ?? "-"}: ${parts}`,
     );
   }
   console.log(`frames and the end's picture in ${out}`);

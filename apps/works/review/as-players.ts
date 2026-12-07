@@ -11,7 +11,12 @@
  * to the screen pixels asked; was built by the image's own build (`build-pages.ts`: its guard's tag in
  * its head); and has its land's workers, answering. A scene that means to measure a resting page, or a
  * lowered picture, asks for it by name.
+ *
+ * A fresh profile's picture is drawn with at most `PIXEL_CAP` backing pixels, so at 4K close in it is
+ * below the screen's resolution (6 of 12 pixels to an art pixel). That is a player's page, and passes;
+ * the state says the picture's real resolution and why, so a table at 4K says what it measured.
  */
+import { type Below, PIXEL_CAP } from "../src/resolution.ts";
 
 /** What the page says of itself (`handles.ts`, `works.player()`). */
 export interface PlayerFacts {
@@ -19,7 +24,16 @@ export interface PlayerFacts {
   readonly resting: boolean;
   /** Its painter: on a graphics card (WebGL) or the 2D painter, the card's renderer, and whether the card draws fine (hardware, not software); null before it opened. */
   readonly painter: { readonly webgl: boolean; readonly renderer: string; readonly fine: boolean } | null;
-  readonly resolution: { readonly lowered: boolean; readonly scale: number; readonly z: number };
+  /**
+   * The picture: whether its budget was lowered for frames that ran short (now or kept from before);
+   * its pixels to an art pixel (`scale`) of the screen's (`z`); and why fewer, if fewer (`resolution.ts`).
+   */
+  readonly resolution: {
+    readonly lowered: boolean;
+    readonly scale: number;
+    readonly z: number;
+    readonly below: Below | null;
+  };
   readonly screen: { readonly w: number; readonly h: number; readonly dpr: number };
   /** Whether the pages' guard's tag is in its head: a page the image's build made. */
   readonly guard: boolean;
@@ -81,6 +95,19 @@ export function framesNotAsPlayers(rows: readonly Framed[], asked: Asked): strin
   return wrong;
 }
 
+const BELOW: Record<Below, string> = {
+  cap: `the ${PIXEL_CAP.toLocaleString("en")}-pixel cap`,
+  lowered: "lowered for frames that ran short",
+  resting: "resting",
+  art: "art pixels only on this device",
+};
+
+/** The picture's resolution in words: the screen's, or so many of the screen's pixels to an art pixel and why. */
+function pictureOf(r: PlayerFacts["resolution"]): string {
+  if (r.below === null) return "the picture at the screen's resolution";
+  return `the picture at ${r.scale} of ${r.z} pixels to an art pixel (${BELOW[r.below]})`;
+}
+
 /** The state of a page in words, as a table of its frames says it: what it was measured as. */
 export function stateOf(f: PlayerFacts): string {
   const painter =
@@ -97,7 +124,7 @@ export function stateOf(f: PlayerFacts): string {
     f.focus ? "focused" : "without the focus",
     f.resting ? "resting" : "awake",
     painter,
-    f.resolution.lowered ? "the picture lowered" : "the picture at the screen's resolution",
+    pictureOf(f.resolution),
     `${f.screen.w}x${f.screen.h}@${f.screen.dpr}`,
     f.guard ? "built by the image's build" : "not built by the image's build",
     workers,
