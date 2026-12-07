@@ -174,6 +174,12 @@ export class MapDrawing {
     return !this.#tiles.making(sc.s, tilesOf(sc));
   }
 
+  /** How many of the land's pictures a scale draws with are made where it shows (`layersOf`): more since, and it is drawn again. */
+  got(sc: Scale): number {
+    const box = tilesOf(sc);
+    return layersOf(sc.s).reduce((n, [s]) => n + this.#tiles.got(s, box), 0);
+  }
+
   /** Whether the view's land is made at a scale's own pixels or at the next rung out's, shown at twice: for a review page. */
   covered(sc: Scale): boolean {
     const view = tilesOf(sc);

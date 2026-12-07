@@ -33,6 +33,8 @@
  *     view easing out to the step the trap is driven at, and the drive.
  *   - `walk`: you stand there and walk east (D held, a real key from the browser's own input) for the
  *     whole recording, close in.
+ *   - `drive-far`: as `drive-home`, from a road `FAR` tiles out (800 unless given): a drive of tens of
+ *     seconds at the driving rung (`BEFORE=works.roadStep(0)`).
  *   - `road`: you stand on the road nearest there (out of the square), call the trap and get up: on a
  *     road the view eases out to the step a road is driven at (`BEFORE=works.roadStep(0)` for the
  *     driving rung), and stays there; the recording holds the trap coming, getting up, the ease-out and
@@ -63,7 +65,7 @@ import { type Asked, framesNotAsPlayers, notAsPlayers, type PlayerFacts, stateOf
 import type { Recording } from "./record.ts";
 
 const [base = "", scene = "drive-home", size = "2560x1440", secondsText = "2", outDir = ""] = process.argv.slice(2);
-const SCENES = ["stand", "drive-home", "walk", "road"] as const;
+const SCENES = ["stand", "drive-home", "walk", "road", "drive-far"] as const;
 type Scene = (typeof SCENES)[number];
 const isScene = (s: string): s is Scene => SCENES.some((n) => n === s);
 if (base === "" || !isScene(scene))
@@ -376,7 +378,23 @@ async function play(): Promise<void> {
     await ev(
       `(() => { const r = window.worksOut.line("road"); if (r) window.worksOut.put(r.x, r.y); return r !== null; })()`,
     );
+  // On a road `FAR` tiles out (800 unless given), the first way round from east that has one.
+  if (scene === "drive-far" && !(await ev<boolean>(farRoad(gate, Number(process.env.FAR ?? 800)))))
+    throw new Error("No road that far out");
   await Bun.sleep(3000);
+}
+
+/** The page's expression that puts you on the road nearest a place `far` tiles from `gate`, trying eight ways round from east; gives whether it found one. */
+function farRoad(gate: { x: number; y: number }, far: number): string {
+  return `(() => {
+    for (let k = 0; k < 8; k++) {
+      const [x, y] = [${gate.x} + ${far} * Math.cos((k * Math.PI) / 4), ${gate.y} + ${far} * Math.sin((k * Math.PI) / 4)];
+      const at = window.worksOut.page(x * 16, y * 16);
+      const r = window.worksOut.line("road", at.x, at.y);
+      if (r) { window.worksOut.put(r.x, r.y); return true; }
+    }
+    return false;
+  })()`;
 }
 
 /**
@@ -410,18 +428,26 @@ async function clips(frames: number): Promise<void> {
  * trap called, and Home pressed in the frame you are up in it, so the recording holds the whole of it
  * (the trap coming, getting up, the view easing out to the step it is driven at, and the drive).
  */
+const HOME = `window.worksOut.call();
+    const home = () => [...document.querySelectorAll("#abroad button")].find((b) => /Home|Guild Town/.test(b.textContent ?? ""));
+    const press = () => (window.worksOut.where().phase === "riding" ? home()?.click() : requestAnimationFrame(press));
+    requestAnimationFrame(press);`;
 const ACT: Readonly<Record<Scene, string>> = {
   stand: "",
   walk: "",
   road: "window.worksOut.call();",
-  "drive-home": `window.worksOut.call();
-    const home = () => [...document.querySelectorAll("#abroad button")].find((b) => /Home|Guild Town/.test(b.textContent ?? ""));
-    const press = () => (window.worksOut.where().phase === "riding" ? home()?.click() : requestAnimationFrame(press));
-    requestAnimationFrame(press);`,
+  "drive-home": HOME,
+  "drive-far": HOME,
 };
 
 /** What each scene asks of the page beyond a player's (`as-players.ts`): a resting page, or a lowered picture. */
-const ASKS: Readonly<Record<Scene, Omit<Asked, "screen">>> = { stand: {}, "drive-home": {}, walk: {}, road: {} };
+const ASKS: Readonly<Record<Scene, Omit<Asked, "screen">>> = {
+  stand: {},
+  "drive-home": {},
+  walk: {},
+  road: {},
+  "drive-far": {},
+};
 
 try {
   await play();

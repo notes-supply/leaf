@@ -229,6 +229,11 @@ export class LandTiles {
     return this.#wanted(s, box).some(({ key }) => (this.#blocks.get(key)?.canvas ?? null) === null);
   }
 
+  /** How many blocks a box wants at `s` pixels a tile are drawn. */
+  got(s: number, box: Bounds): number {
+    return this.#wanted(s, box).filter(({ key }) => (this.#blocks.get(key)?.canvas ?? null) !== null).length;
+  }
+
   /** The blocks a box wants, those meeting `first` (the view, within a sheet a margin larger) first, each nearest its middle first. */
   #wanted(s: number, box: Bounds, first: Bounds = box): { key: string; x0: number; y0: number }[] {
     const tiles = this.#kind(s)?.tiles;
