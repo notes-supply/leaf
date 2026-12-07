@@ -8,7 +8,8 @@ import { toward } from "../land.ts";
 import { ACROSS, CARRY, NONE, SORTER, SPAN_MOST, SPANS, SPLITTER } from "../tables.ts";
 import { ahead, farDir, otherMouth, WAY_TURN } from "../tiles.ts";
 import { tunnelOf, type Wire, type Yard } from "../yard.ts";
-import { bringsThrough, goesBeforeLine, intoMerging, lineBringsThrough, takeReady } from "./arrival.ts";
+import { bringsThrough, intoMerging, lineBringsThrough, takeReady } from "./arrival.ts";
+import { goesBeforeLine, goesBeforeWay, isWayIn, wakeSingles } from "./beforeline.ts";
 import { handIntoSegment } from "./line.ts";
 import { passOn, routeOut } from "./plain.ts";
 import { feedsTarget, firstWay, isSingle, mergeSource, packsIn, wayRanked } from "./pull.ts";
@@ -312,35 +313,68 @@ function lineWaits(y: Yard, j: number, s: number, isSplitter: boolean, at: numbe
  * to have stepped: what comes along the row behind it reaches it before what its other ways in bring,
  * whichever of them the tick would have stepped first (`comeFirst` then puts them in order). Where
  * its ways do not take turns, not past a belt or tunnel the tick steps before them that has not stepped
- * (`lineWaits`), and at a tunnel's way-in mouth, nor past a carrier of one tile such a line hands to
+ * (`lineWaits`), unless their thing comes a tile or more ahead of that line's first one (`goesBeforeWay`), and at a tunnel's way-in mouth, nor past a carrier of one tile such a line hands to
  * (`lineBehind`): all that comes along that line, and through it from behind, comes first, as at every
  * grade, and those after it step in their own place.
  */
 export function drain(y: Yard, j: number, wire: Wire, del: Delivery): void {
-  const isSplitter = y.kind[j] === SPLITTER;
   const at = nodeAt(wire, j);
   const singles = ((wire.waysIn[at] ?? 0) & SINGLES) >> 4;
   if (singles === 0) return;
+  if (del.takesTurns(y, j)) drainTurns(y, j, at, singles, wire, del);
+  else drainInOrder(y, j, at, singles, wire, del);
+}
+
+/** `drain` where the ways take turns: in turn, each that hands to `j` now. */
+function drainTurns(y: Yard, j: number, at: number, singles: number, wire: Wire, del: Delivery): void {
+  const isSplitter = y.kind[j] === SPLITTER;
   const ways = isSplitter ? 4 : 3;
-  const turns = del.takesTurns(y, j);
   const turn = firstWay(y, j, isSplitter, del);
-  // At a way-in mouth, a carrier of one tile stepped here whose line behind has not stepped yet (`lineBehind`), or -1.
-  const wayIn = !turns && isWayIn(y, j);
-  let behind = -1;
   for (let r = 0; r < ways; r++) {
-    const s = wayRanked(wire, at, r, turns, turn, ways);
+    const s = wayRanked(wire, at, r, true, turn, ways);
+    if (s < 0 || ((singles >> s) & 1) === 0) continue;
+    const src = mergeSource(y, j, s, isSplitter);
+    const node = nodeAt(wire, src);
+    if (wire.nodeStepped[node] === wire.phase || !feedsTarget(y, src, y.kind[src] ?? NONE, j, del)) continue;
+    if (!outsStepped(y, src, wire, del)) continue;
+    stepJunction(y, src, wire, del);
+    takesWaiting(y, src, node, wire, del);
+    drain(y, src, wire, del);
+  }
+}
+
+/**
+ * `drain` where the ways do not take turns: in the tick's order, not past a belt or tunnel that has not
+ * stepped (`lineWaits`) but for a thing a tile or more ahead of its first (`goesBeforeWay`), nor past one
+ * that does not step here; at a way-in mouth, not past what a line behind a carrier stepped here brings
+ * through it either (`lineBehind`, `goesBeforeLine`).
+ */
+function drainInOrder(y: Yard, j: number, at: number, singles: number, wire: Wire, del: Delivery): void {
+  const isSplitter = y.kind[j] === SPLITTER;
+  const ways = isSplitter ? 4 : 3;
+  const turn = firstWay(y, j, isSplitter, del);
+  const wayIn = isWayIn(y, j);
+  let line = -1;
+  let behind = -1;
+  let skipped = false;
+  for (let r = 0; r < ways; r++) {
+    const s = wayRanked(wire, at, r, false, turn, ways);
     if (s < 0) continue;
     if (((singles >> s) & 1) === 0) {
-      if (!turns && lineWaits(y, j, s, isSplitter, at, wire)) return;
+      if (!lineWaits(y, j, s, isSplitter, at, wire)) continue;
+      if (line >= 0) return;
+      line = s;
       continue;
     }
     const src = mergeSource(y, j, s, isSplitter);
-    if (!due(y, j, src, wire, del)) continue;
+    if (!due(y, j, src, wire, del)) {
+      skipped = true;
+      continue;
+    }
+    if (line >= 0 && (skipped || !goesBeforeWay(y, j, at, line, src, wire, del))) return;
     if (behind >= 0 && !goesBeforeLine(y, j, at, behind, src, wire, del))
       return wakeSingles(y, j, singles, isSplitter, wire);
     stepBehind(y, src, wire, del);
-    // What a line behind that carrier brings through it comes first too, but for a thing of a later way a
-    // tile or more ahead of it (`goesBeforeLine`).
     if (behind < 0 && wayIn) behind = lineBehind(y, src, wire);
   }
 }
@@ -357,17 +391,6 @@ function stepBehind(y: Yard, src: number, wire: Wire, del: Delivery): void {
   takesWaiting(y, src, nodeAt(wire, src), wire, del);
   drain(y, src, wire, del);
 }
-
-/** Wakes the carriers of one tile that hand to `j` (its ways `singles`), so each steps in its own place this tick. */
-function wakeSingles(y: Yard, j: number, singles: number, isSplitter: boolean, wire: Wire): void {
-  for (let s = 0; s < (isSplitter ? 4 : 3); s++) {
-    const src = ((singles >> s) & 1) === 0 ? -1 : mergeSource(y, j, s, isSplitter);
-    if (src >= 0) wire.waiting[src] = 0;
-  }
-}
-
-/** Whether `j` is a tunnel's way-in mouth. */
-const isWayIn = (y: Yard, j: number): boolean => SPANS[y.kind[j] ?? NONE] === 1 && (y.span[j] ?? 0) > 0;
 
 /** The carrier of one tile `i` where a belt or tunnel playing as one line that hands to it has not stepped yet this tick, else -1. */
 function lineBehind(y: Yard, i: number, wire: Wire): number {
