@@ -7,7 +7,6 @@
 import { promisify } from "node:util";
 import { gzip } from "node:zlib";
 
-import type { Dock } from "@sequoia-leaf/factory";
 import { Effect, Option } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api";
@@ -124,7 +123,7 @@ export const GameCountryHandlers = HttpApiBuilder.group(LeafApi, "gameCountry", 
       .handle("giveUpOutpost", ({ params }) => outpostGiven(homes, params.site))
       .handle("joinRoute", ({ payload }) => routeJoined(homes, payload))
       .handle("routeSends", ({ query }) => routeSends(homes, query))
-      .handle("buyCart", ({ payload }) => cartBought(homes, payload.dock, payload.price));
+      .handle("buyCart", ({ payload }) => cartBought(homes, payload.route, payload.price));
   }),
 );
 
@@ -142,14 +141,14 @@ const routeJoined = (homes: Homes["Service"], ends: Ends) =>
       case "refused":
         return yield* new RouteRefused({ code: joined.code, message: joined.message });
       case "joined":
-        return { dock: joined.dock, length: joined.length, rev: joined.rev };
+        return { route: joined.route, dock: joined.dock, length: joined.length, rev: joined.rev };
     }
   });
 
-/** The route of a loading dock (`dock`, the route's name) bought another cart, at the price the page showed. */
-const cartBought = (homes: Homes["Service"], dock: Dock, asked: number) =>
+/** The route of a name (`Route.id`) bought another cart, at the price the page showed. */
+const cartBought = (homes: Homes["Service"], route: number, asked: number) =>
   Effect.gen(function* () {
-    const bought = yield* homes.buyCart(playingOf(yield* CurrentIdentity), dock, asked);
+    const bought = yield* homes.buyCart(playingOf(yield* CurrentIdentity), route, asked);
     switch (bought.is) {
       case "shut":
         return yield* shut;

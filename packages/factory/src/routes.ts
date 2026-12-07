@@ -83,8 +83,8 @@ export const ROUTES_EACH = 4;
 /** Ticks a second. */
 const TICKS = 10;
 
-/** A route between two docks, of a length, its carts beginning at `since`, holding nothing. */
-export const routeOf = (ends: Pick<Route, "from" | "load" | "to" | "drop" | "length" | "since">): Route => ({
+/** A route named `id` between two docks, of a length, its carts beginning at `since`, holding nothing. */
+export const routeOf = (ends: Pick<Route, "id" | "from" | "load" | "to" | "drop" | "length" | "since">): Route => ({
   ...ends,
   carts: CARTS_FIRST,
   rings: new Uint8Array(RINGS * CART_HOLDS),
@@ -204,37 +204,38 @@ export function joinDocks(
   if (!docked(home, to, drop, CARTDOCK)) return "There is no cart dock there";
   if (home.routes.some((r) => (r.from === from && r.load === load) || (r.to === to && r.drop === drop)))
     return "That dock has a route already";
+  // Its own name, never given again (`Route.id`).
+  const id = home.routesMade;
+  home.routesMade = id + 1;
   home.routes = [
     ...home.routes,
-    routeOf({ from, load, to, drop, length: Math.max(1, Math.round(length)), since: home.tick + CARTS_WAIT }),
+    routeOf({ id, from, load, to, drop, length: Math.max(1, Math.round(length)), since: home.tick + CARTS_WAIT }),
   ];
   home.rev++;
   return null;
 }
 
 /**
- * A route as anything outside the rules names it: its loading dock, by the yard it stands in (an
- * outpost's site; null for the home, which may move and takes its docks with it) and its tile there.
- * One dock, one route. A route's place among the home's routes moves when an earlier one ends
- * (`endedRoutes`), so nothing that holds a route across a change names it by that.
+ * Where a route loads: its loading dock's yard (an outpost's site; null for the home) and its tile
+ * there. A place, not a name: a home that moves takes its docks with it to other tiles, so anything
+ * that holds a route across a change names it by its own name (`Route.id`, `routeNamed`).
  */
 export interface Dock {
   readonly site: number | null;
   readonly tile: number;
 }
-/** A route's loading dock, as anything outside the rules names the route. */
+/** Where a route loads (`Dock`). */
 export const dockOf = (r: Pick<Route, "from" | "load">): Dock => ({ site: r.from, tile: r.load });
-/** The route a loading dock sends by: none where it has ended, or never was. */
-export const routeOfDock = (home: Yard, dock: Dock): Route | undefined =>
-  home.routes.find((r) => r.from === dock.site && r.load === dock.tile);
+/** The route of a name (`Route.id`): none where it has ended, or never was. */
+export const routeNamed = (home: Yard, id: number): Route | undefined => home.routes.find((r) => r.id === id);
 
 /**
- * Why the route of a loading dock (`dock`) may not have another cart, with `coins` to spend, and where
+ * Why the route named `route` (`Route.id`) may not have another cart, with `coins` to spend, and where
  * `asked`, at the price the player was shown (a price shown is a price asked): the route ended, as
  * many as a route may have, the price moved since, or Coins short; null if it may.
  */
-export function cartRefusal(home: Yard, dock: Dock, coins: number, asked?: number): string | null {
-  const r = routeOfDock(home, dock);
+export function cartRefusal(home: Yard, route: number, coins: number, asked?: number): string | null {
+  const r = routeNamed(home, route);
   if (r === undefined) return "That route has ended";
   const price = cartPrice(r.carts);
   if (price === null) return `A route has at most ${CARTS_MOST} carts`;
@@ -242,15 +243,15 @@ export function cartRefusal(home: Yard, dock: Dock, coins: number, asked?: numbe
   return coins < price ? `Not enough Coins: ${whole(price - coins)} short` : null;
 }
 
-/** Gives the route of a loading dock (`dock`) another cart at the price the player was shown (`asked`): refused, saying why (`cartRefusal`, the till's whole Coins with the purse's), or the Coins it moved. */
+/** Gives the route named `route` (`Route.id`) another cart at the price the player was shown (`asked`): refused, saying why (`cartRefusal`, the till's whole Coins with the purse's), or the Coins it moved. */
 export function buyCart(
   home: Yard,
-  dock: Dock,
+  route: number,
   coins: number,
   asked: number,
 ): { readonly ok: true; readonly coins: CoinChange[] } | { readonly ok: false; readonly why: string } {
-  const why = cartRefusal(home, dock, coins + Math.floor(home.till / MILLI), asked);
-  const r = routeOfDock(home, dock);
+  const why = cartRefusal(home, route, coins + Math.floor(home.till / MILLI), asked);
+  const r = routeNamed(home, route);
   if (why !== null || r === undefined) return { ok: false, why: why ?? "That route has ended" };
   const paid = priced(home, cartPrice(r.carts) ?? 0, REASON.cart);
   r.carts++;
@@ -308,10 +309,15 @@ export function endedRoutes(home: Yard): void {
   );
 }
 
-/** A record of the player's routes as kept, each with what waits, rides and has arrived, by ring, in order: nothing for none. */
-export function keptRoutes(y: Yard): { routes?: Record<string, unknown>[] } {
-  if (y.routes.length === 0) return {};
+/**
+ * A record of the player's routes as kept, each with its name and what waits, rides and has arrived,
+ * by ring, in order, and how many they have ever joined (`routesMade`, so a name is never given twice,
+ * kept though every route has ended): nothing for a player who never joined one.
+ */
+export function keptRoutes(y: Yard): { routes?: Record<string, unknown>[]; routesMade?: number } {
+  if (y.routes.length === 0 && y.routesMade === 0) return {};
   return {
+    routesMade: y.routesMade,
     routes: y.routes.map((r) => {
       const queues: Record<string, string> = {};
       for (let q = 0; q < RINGS; q++) {
@@ -321,8 +327,8 @@ export function keptRoutes(y: Yard): { routes?: Record<string, unknown>[] } {
         );
         if (items.length > 0) queues[String(q)] = toBase64(Uint8Array.from(items));
       }
-      const { from, load, to, drop, length, since, carts } = r;
-      return { from, load, to, drop, length, since, carts, queues };
+      const { id, from, load, to, drop, length, since, carts } = r;
+      return { id, from, load, to, drop, length, since, carts, queues };
     }),
   };
 }
@@ -335,13 +341,13 @@ const keptSite = (v: unknown): number | null | undefined => (v === null ? null :
 /** A field of something read off JSON. */
 const field = (v: unknown, k: string): unknown => (typeof v === "object" && v !== null ? Reflect.get(v, k) : undefined);
 
-/** A route as kept, read back holding nothing yet: null for one that is not a route. */
-function routeRead(k: unknown): Route | null {
+/** A route as kept, read back holding nothing yet, named `id` where it keeps no name (version 22's, by its place): null for one that is not a route. */
+function routeRead(k: unknown, place: number): Route | null {
   const [from, to] = [keptSite(field(k, "from")), keptSite(field(k, "to"))];
   const [load, drop, length, since] = ["load", "drop", "length", "since"].map((f) => upTo(field(k, f), 1e12));
   if (from === undefined || to === undefined || load == null || drop == null || length == null || since == null)
     return null;
-  const r = routeOf({ from, load, to, drop, length, since });
+  const r = routeOf({ id: upTo(field(k, "id"), 1e9) ?? place, from, load, to, drop, length, since });
   r.carts = Math.min(CARTS_MOST, Math.max(CARTS_FIRST, upTo(field(k, "carts"), CARTS_MOST) ?? CARTS_FIRST));
   return r;
 }
@@ -372,23 +378,30 @@ function orderOnto(r: Route, kept: unknown): void {
   for (let c = 0; c < r.carts; c++) put(c);
 }
 
-/** Puts back the routes as kept on a home whose yards stand: each of real yards, carts and things; any other let go, and any whose docks no longer stand. */
-export function routesOnto(home: Yard, kept: unknown): void {
-  home.routes = (Array.isArray(kept) ? kept : []).flatMap((k: unknown): Route[] => {
-    const r = routeRead(k);
+/**
+ * Puts back the routes as kept on a home whose yards stand: each of real yards, carts and things; any
+ * other let go, and any whose docks no longer stand. How many the player has ever joined (`made`) is
+ * kept, and never less than any name read can be (version 22 kept no names: each its place).
+ */
+export function routesOnto(home: Yard, kept: unknown, made: unknown): void {
+  home.routes = (Array.isArray(kept) ? kept : []).flatMap((k: unknown, place): Route[] => {
+    const r = routeRead(k, place);
     if (r === null) return [];
     queuesOnto(r, field(k, "queues"));
     return [r];
   });
+  home.routesMade = Math.max(upTo(made, 1e9) ?? 0, ...home.routes.map((r) => r.id + 1), home.routes.length);
   endedRoutes(home);
 }
 
 /** Mixes the player's routes into a check: nothing for none. */
 export function mixRoutes(y: Yard, mix: (v: number) => void): void {
+  if (y.routesMade > 0) mix(-7 - y.routesMade);
   for (let k = 0; k < y.routes.length; k++) {
     const r = y.routes[k];
     if (!r) continue;
     mix(-6);
+    mix(r.id);
     mix(r.from ?? -1);
     mix(r.load);
     mix(r.to ?? -1);

@@ -374,6 +374,8 @@ export interface Yard {
   rev: number;
   /** The player's routes between their yards, each with its carts and what they carry (`routes.ts`). */
   routes: Route[];
+  /** How many routes the player has ever joined: the next one's name (`Route.id`), so no name is given twice. */
+  routesMade: number;
   /** The outpost this yard is, by its site's number; null for the home (`outposts.ts`). */
   readonly site: number | null;
   /** An outpost's home, whose clock, Coins, goals, board, blueprints and history are its own too; null for the home. */

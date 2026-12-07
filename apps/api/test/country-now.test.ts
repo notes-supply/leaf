@@ -27,7 +27,6 @@ import {
   keepBig,
   keptYard,
   type Leaf,
-  ONE,
   open,
   sameAsCaughtUpFirst,
 } from "./country-now.ts";
@@ -47,8 +46,8 @@ describe("a change of the country's to a yard an hour behind", () => {
     const asked = asked0();
     const l = counted(leafWith, asked);
     await keepBig(l, bigPlayer(12 * HOUR));
-    // A loading dock that has no route: a tile of the first outpost with none standing.
-    const refused = await buy(l, { site: ONE, tile: 0 });
+    // A name no route has.
+    const refused = await buy(l, 5);
     expect([refused.status, (await jsonOf(refused))["code"], asked]).toEqual([
       409,
       "no_such_route",

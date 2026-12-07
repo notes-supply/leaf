@@ -127,7 +127,7 @@ function handsOn(): RouteHands & { readonly pressed: string[] } {
     pressed,
     dockAt: dockView,
     send: (x, y) => void pressed.push(`send ${x},${y}`),
-    cart: (dock, price) => void pressed.push(`cart ${dock.site ?? "home"}:${dock.tile} at ${price}`),
+    cart: (route, price) => void pressed.push(`cart ${route} at ${price}`),
     refuse: (why) => void pressed.push(why),
   };
 }
@@ -157,7 +157,7 @@ describe("a dock's card in the rules' numbers", () => {
     expect(hands.pressed).toEqual(["Not enough Coins: 2,000 short"]);
   });
 
-  test("Buy a cart with Coins enough: its own button names the route by its loading dock at the price shown, and once it is bought the card's numbers move", () => {
+  test("Buy a cart with Coins enough: its own button names the route by its own name at the price shown, and once it is bought the card's numbers move", () => {
     const { y, load } = joined();
     y.till = 10_000 * F.MILLI;
     const r = y.routes[0];
@@ -167,8 +167,8 @@ describe("a dock's card in the rules' numbers", () => {
     expect(another?.label).toBe("Buy a cart");
     another?.on(document.createElement("button"));
     const price = F.cartPrice(F.CARTS_FIRST) ?? 0;
-    expect(hands.pressed).toEqual([`cart ${SITE}:${r.load} at ${price}`]);
-    // From the cart dock's card at home: the route still named by its loading dock, never the dock in view.
+    expect(hands.pressed).toEqual([`cart ${r.id} at ${price}`]);
+    // From the cart dock's card at home: the same route by the same name.
     const { drop } = joined();
     const route = S.home.routes[0];
     if (route === undefined) throw new Error("no route");
@@ -177,11 +177,11 @@ describe("a dock's card in the rules' numbers", () => {
     S.home.till = 10_000 * F.MILLI;
     const atHome = handsOn();
     routeActions(drop.x, drop.y, false, atHome)[0]?.on(document.createElement("button"));
-    expect(atHome.pressed).toEqual([`cart ${SITE}:${route.load} at ${price}`]);
+    expect(atHome.pressed).toEqual([`cart ${route.id} at ${price}`]);
     S.world = y;
     S.site = SITE;
     // Leaf's yes, as the rules make it: the card says the third cart.
-    expect(F.buyCart(y, F.dockOf(r), 0, price).ok).toBe(true);
+    expect(F.buyCart(y, r.id, 0, price).ok).toBe(true);
     const words = routeBlocks(load.x, load.y, true, handsOn())
       .map((b) => (typeof b.body === "string" ? b.body : ""))
       .join(" | ");
@@ -249,7 +249,7 @@ const pressSend = (): void => {
 
 describe("joining a route at Send to…", () => {
   test("Send here: Leaf asked to join the dock to that yard's cart dock, the card put away, and the feed says so", async () => {
-    const leaf = leafOf([{ is: "joined", dock: { site: null, tile: 412 }, length: 412, rev: 3 }]);
+    const leaf = leafOf([{ is: "joined", route: 0, dock: { site: null, tile: 412 }, length: 412, rev: 3 }]);
     const offer = new SendOffer(leaf, nameOf);
     offer.open(DOCK);
     await Bun.sleep(1);

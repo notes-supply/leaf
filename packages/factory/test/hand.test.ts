@@ -130,7 +130,7 @@ describe("one of a player's yards in its owner's hand", () => {
     expect(joined.map((h, k) => h === docked[k])).toEqual([false, false, false]);
     const route = y.routes[0];
     if (!route) throw new Error("no route");
-    expect(F.buyCart(y, F.dockOf(route), 1e9, F.cartPrice(route.carts) ?? 0).ok).toBe(true);
+    expect(F.buyCart(y, route.id, 1e9, F.cartPrice(route.carts) ?? 0).ok).toBe(true);
     expect(hands().map((h, k) => h === joined[k])).toEqual([false, false, false]);
   });
 });

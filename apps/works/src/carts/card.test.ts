@@ -33,6 +33,7 @@ describe("a cart's card", () => {
       owner: "Quillon",
       player: "q",
       dock: { site: null, tile: 1 },
+      route: 1,
       from: RC.home,
       to: RC.far,
       length: FAR.legs[0] + FAR.legs[1] + FAR.legs[2],
@@ -62,6 +63,7 @@ describe("a cart's card", () => {
       owner: "Quillon",
       player: "q",
       dock: { site: null, tile: 4 },
+      route: 4,
       from: RC.home,
       to: RC.far,
       length: FAR.legs[0] + FAR.legs[1] + FAR.legs[2],
@@ -88,7 +90,10 @@ describe("a cart's card", () => {
     // Your home on the capital's site, its clock at tick 1,000 on Leaf's 1,000,000, a route of 30 carts to the other town's site.
     const home = Object.assign(emptyYard(LAND), { tick: 1_000, at: 1_000_000 });
     const length = said.legs[0] + said.legs[1] + said.legs[2];
-    home.routes.push({ ...routeOf({ from: null, load: 1, to: RC.away, drop: 0, length, since: 400 }), carts: 30 });
+    home.routes.push({
+      ...routeOf({ id: 0, from: null, load: 1, to: RC.away, drop: 0, length, since: 400 }),
+      carts: 30,
+    });
     const was = S.home;
     S.home = home;
     try {

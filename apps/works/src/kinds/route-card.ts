@@ -13,7 +13,7 @@
  * What a card reads of the yard comes through its hands (`RouteHands`; `sends/docks.ts` reads it for
  * the page), as everything a card does, so a kind's module reaches no yard.
  */
-import { CART_HOLDS, CARTS_MOST, type Dock } from "@sequoia-leaf/factory";
+import { CART_HOLDS, CARTS_MOST } from "@sequoia-leaf/factory";
 import { amount } from "@sequoia-leaf/kit/dom.ts";
 import type { Action, Block } from "@sequoia-leaf/kit/face.ts";
 import { timeText, whole } from "@sequoia-leaf/kit/say.ts";
@@ -22,9 +22,9 @@ import { timeText, whole } from "@sequoia-leaf/kit/say.ts";
 export const fromWords = (name: string): string =>
   name === "Home" ? "home" : `the ${name.charAt(0).toLowerCase()}${name.slice(1)}`;
 
-/** A route as a dock's card says it: its loading dock (the route's name to Leaf), the far yard's name, the road, carts, what is where, and the next cart's price. */
+/** A route as a dock's card says it: its own name (`Route.id`, what Leaf knows it by), the far yard's name, the road, carts, what is where, and the next cart's price. */
 export interface RouteView {
-  readonly dock: Dock;
+  readonly route: number;
   readonly far: string;
   readonly length: number;
   readonly carts: number;
@@ -46,8 +46,8 @@ export interface RouteHands {
   dockAt(x: number, y: number, load: boolean): DockView;
   /** Opens "Send to…" for the loading dock there. */
   send(x: number, y: number): void;
-  /** Buys the route of a loading dock another cart at the price its card shows. */
-  cart(dock: Dock, price: number): void;
+  /** Buys the route of a name another cart at the price its card shows. */
+  cart(route: number, price: number): void;
   refuse(why: string): void;
 }
 
@@ -103,7 +103,7 @@ export function routeActions(x: number, y: number, load: boolean, hands: RouteHa
       hint: "Buy a cart",
       about,
       ...(enough
-        ? { ask: { again: "Buy it? Press again", price }, on: () => hands.cart(r.dock, price) }
+        ? { ask: { again: "Buy it? Press again", price }, on: () => hands.cart(r.route, price) }
         : { on: () => hands.refuse(`Not enough Coins: ${whole(r.short)} short`) }),
     },
   ];

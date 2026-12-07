@@ -45,6 +45,8 @@ export interface MarkRoute extends Partial<MarkLegs> {
    * route, so two routes between the same two sites are two.
    */
   readonly dock: Dock;
+  /** Its own name (`Route.id`): with its owner, the route's identity, never given twice; as version 22 kept none, its place. */
+  readonly route: number;
   readonly to: number;
   readonly length: number;
   readonly carts: number;

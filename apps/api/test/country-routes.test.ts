@@ -23,26 +23,21 @@ const { leafWith } = countryLeaves();
 type Leaf = ReturnType<typeof leafWith>;
 /** A route's first cart bought, at the price shown for it. */
 const FIRST_CART = { price: F.cartPrice(F.CARTS_FIRST) };
-/** A route as every call after its join names it: its loading dock, by its yard (null: the home) and its tile. */
-type RouteDock = { readonly site: number | null; readonly tile: number };
-/** A route's dock as Leaf's answer to its join says it. */
-function dockIn(answer: Record<string, unknown>): RouteDock {
-  const dock: unknown = answer["dock"];
-  const [site, tile]: unknown[] =
-    typeof dock === "object" && dock !== null ? [Reflect.get(dock, "site"), Reflect.get(dock, "tile")] : [];
-  if ((site !== null && typeof site !== "number") || typeof tile !== "number")
-    throw new Error("the join named no dock");
-  return { site, tile };
+/** A route's own name as Leaf's answer to its join says it: what every call after names it by. */
+function nameIn(answer: Record<string, unknown>): number {
+  const route = answer["route"];
+  if (typeof route !== "number") throw new Error("the join named no route");
+  return route;
 }
-/** Joins two docks through Leaf, answered 200: the route's dock, as every call after names it. */
-async function join(l: Leaf, ends: unknown): Promise<RouteDock> {
+/** Joins two docks through Leaf, answered 200: the route's name, as every call after names it. */
+async function join(l: Leaf, ends: unknown): Promise<number> {
   const res = await l.settled("alice", "POST", "/v1/game/country/routes", ends);
   expect(res.status).toBe(200);
-  return dockIn(await jsonOf(res));
+  return nameIn(await jsonOf(res));
 }
-/** Buys the route of a loading dock (`dock`) a cart, at the price shown (`body`). */
-const cart = (l: Leaf, dock: RouteDock, body: object = FIRST_CART) =>
-  l.call("alice", "POST", "/v1/game/country/routes/carts", { dock, ...body });
+/** Buys the route named `route` a cart, at the price shown (`body`). */
+const cart = (l: Leaf, route: number, body: object = FIRST_CART) =>
+  l.call("alice", "POST", "/v1/game/country/routes/carts", { route, ...body });
 /** Where a loading dock may send, asked of Leaf: its yard (`home` or a site) and tile. */
 const sends = (l: Leaf, from: number | null, load: { x: number; y: number }) =>
   l.settled("alice", "GET", `/v1/game/country/routes/sends?from=${from ?? "home"}&x=${load.x}&y=${load.y}`);
@@ -157,12 +152,12 @@ async function docked(l: Leaf) {
 /** Alice's state kept after a route fed from home, an hour away, a cart bought and the yard opened; `openFirst`: opened before the cart too. */
 const boughtAfterAnHour = async (openFirst: boolean): Promise<string> => {
   const l = leafWith();
-  const dock = await join(l, await fedFromHome(l));
+  const name = await join(l, await fedFromHome(l));
   expect((await l.call("alice", "GET", "/v1/game/play/works")).status).toBe(200);
   // An hour away, nothing run meanwhile.
   l.clock.now += 3_600_000;
   if (openFirst) expect((await l.call("alice", "GET", "/v1/game/play/works")).status).toBe(200);
-  expect((await cart(l, dock)).status).toBe(200);
+  expect((await cart(l, name)).status).toBe(200);
   expect((await l.call("alice", "GET", "/v1/game/play/works")).status).toBe(200);
   return kept(l);
 };
@@ -188,7 +183,7 @@ const boughtWithBatchBehind = async (queued: boolean): Promise<string> => {
       ),
   });
   const l = leafWith(true, ":memory:", undefined, { playing }, 1);
-  const dock = await join(l, await fedFromHome(l));
+  const name = await join(l, await fedFromHome(l));
   expect((await l.call("alice", "GET", "/v1/game/play/works")).status).toBe(200);
   l.clock.now += 3_600_000;
   const collect = () =>
@@ -197,13 +192,13 @@ const boughtWithBatchBehind = async (queued: boolean): Promise<string> => {
       commands: [{ id: "t-1", do: "collect", tick: 0 }],
     });
   if (queued) {
-    const buying = cart(l, dock);
+    const buying = cart(l, name);
     await askedFor.promise;
     const batch = collect();
     expect([(await buying).status, (await batch).status]).toEqual([200, 200]);
   } else {
     expect((await l.call("alice", "GET", "/v1/game/play/works")).status).toBe(200);
-    expect((await cart(l, dock)).status).toBe(200);
+    expect((await cart(l, name)).status).toBe(200);
     expect((await collect()).status).toBe(200);
   }
   expect((await l.call("alice", "GET", "/v1/game/play/works")).status).toBe(200);
@@ -335,8 +330,10 @@ describe("a cart route", () => {
     const { ends } = await docked(l);
     const joined = await l.settled("alice", "POST", "/v1/game/country/routes", ends);
     const route = await jsonOf(joined);
-    expect([joined.status, route["dock"], typeof route["length"]]).toEqual([
+    // Its own name, the first the player was given, and where it loads.
+    expect([joined.status, route["route"], route["dock"], typeof route["length"]]).toEqual([
       200,
+      0,
       { site: OUTPOST().n, tile: expect.any(Number) },
       "number",
     ]);
@@ -344,7 +341,7 @@ describe("a cart route", () => {
     // The same docks again: on a route already.
     expect(await code(await l.settled("alice", "POST", "/v1/game/country/routes", ends))).toEqual([409, "not_joined"]);
     const before = await balance(l, alice);
-    const bought = await cart(l, dockIn(route));
+    const bought = await cart(l, nameIn(route));
     expect([bought.status, (await jsonOf(bought))["carts"]]).toEqual([200, F.CARTS_FIRST + 1]);
     expect(await balance(l, alice)).toBe(before - (F.cartPrice(F.CARTS_FIRST) ?? 0));
     // The outpost's mark says the route, for every page to draw its carts by: with its legs and the
@@ -359,6 +356,7 @@ describe("a cart route", () => {
     expect(heard()).toEqual([
       {
         dock: { site: OUTPOST().n, tile: expect.any(Number) },
+        route: 0,
         to: A.n,
         length: Number(route["length"]),
         carts: F.CARTS_FIRST + 1,
@@ -386,7 +384,7 @@ describe("a cart route", () => {
     const { ends } = await docked(l);
     const answer = await jsonOf(await l.settled("alice", "POST", "/v1/game/country/routes", ends));
     const length = Number(answer["length"]);
-    expect((await cart(l, dockIn(answer))).status).toBe(200);
+    expect((await cart(l, nameIn(answer))).status).toBe(200);
     const moved = await l.settled("alice", "POST", "/v1/game/country/homes", { site: B.n });
     expect([moved.status, (await jsonOf(moved))["site"]]).toEqual([200, B.n]);
     const said = await l.leaf.run(
@@ -411,27 +409,27 @@ describe("a cart route", () => {
     expect(await code(await post({ from: null, load, to: null, drop }))).toEqual([409, "same_yard"]);
     expect(await code(await post({ from: 5, load, to: null, drop }))).toEqual([409, "no_such_yard"]);
     expect(await code(await post({ from: OUTPOST().n, load: drop, to: null, drop }))).toEqual([409, "not_joined"]);
-    expect(await code(await cart(l, { site: OUTPOST().n, tile: 3 }))).toEqual([409, "no_such_route"]);
+    expect(await code(await cart(l, 3))).toEqual([409, "no_such_route"]);
   });
 
   it("buys a cart only at the price shown for it: refused at another, nothing paid; a buy with no price is not read", async () => {
     const l = leafWith();
     const { ends } = await docked(l);
-    const dock = await join(l, ends);
+    const name = await join(l, ends);
     const before = await balance(l, alice);
-    const stale = await cart(l, dock, { price: F.cartPrice(3) });
+    const stale = await cart(l, name, { price: F.cartPrice(3) });
     const refused = await jsonOf(stale);
     expect([stale.status, refused["code"], refused["message"]]).toEqual([
       409,
       "not_bought",
       "The price is now 2,000 Coins",
     ]);
-    expect((await cart(l, dock, {})).status).toBe(400);
+    expect((await cart(l, name, {})).status).toBe(400);
     expect((await l.call("alice", "POST", "/v1/game/country/routes/carts", FIRST_CART)).status).toBe(400);
     expect(await balance(l, alice)).toBe(before);
   });
 
-  it("names a route by its loading dock: one ended between the card opening and the press is refused in words, nothing paid, and the route after it keeps its carts", async () => {
+  it("names a route by the name it was joined with: one ended between the card opening and the press is refused in words, nothing paid, and the route after it keeps its carts", async () => {
     const l = leafWith();
     const { load, drop, ends, lands } = await docked(l);
     // A second route, after the first: a loading dock and a cart dock of its own, the same price.
@@ -472,7 +470,7 @@ describe("a cart route", () => {
         to: 1,
         drop: { x: 0, y: 0 },
       }),
-      await cart(l, { site: null, tile: 0 }),
+      await cart(l, 0),
     ];
     expect(await Promise.all(answers.map(code))).toEqual([
       [404, "country_shut"],
@@ -523,6 +521,7 @@ describe("the country's list of routes", () => {
       {
         // Its loading dock (the outpost's, on its tile): with its owner, the route's identity.
         dock: { site: OUTPOST().n, tile: loadTile },
+        route: 0,
         from: OUTPOST().n,
         to: A.n,
         length: Number(joined["length"]),
@@ -538,7 +537,7 @@ describe("the country's list of routes", () => {
     // Asked again with its tag: the same.
     expect((await listed(l, first.tag)).status).toBe(304);
     // A cart bought: the list moves, and the tag held is a miss.
-    expect((await cart(l, dockIn(joined))).status).toBe(200);
+    expect((await cart(l, nameIn(joined))).status).toBe(200);
     await listedOnce(l, (list) => list.tag !== first.tag);
     const bought = await listed(l, first.tag);
     expect([bought.status, bought.routes[0]?.["carts"]]).toEqual([200, F.CARTS_FIRST + 1]);

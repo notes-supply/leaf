@@ -10,8 +10,6 @@ import {
   at,
   CARTDOCK,
   cartPrice,
-  type Dock,
-  dockOf,
   LOADING,
   ringSize,
   roundTrip,
@@ -54,7 +52,7 @@ export function dockView(x: number, y: number, load: boolean): DockView {
   const price = cartPrice(r.carts);
   return {
     joined: {
-      dock: dockOf(r),
+      route: r.id,
       far: nameWords(load ? r.to : r.from),
       length: r.length,
       carts: r.carts,
@@ -85,12 +83,12 @@ export function dockSays(x: number, y: number, load: boolean): string {
 /** Leaf's route calls, and whether a cart is being bought. */
 const buying: { calls: RouteCalls; on: boolean } = { calls: routesOn(), on: false };
 
-/** Buys the route of a loading dock (`dock`) another cart at `price`, the price its card showed: bought, said and Leaf's yard read again (the dock's card stays up, its numbers new); else Leaf's words (`say`). One at a time. */
-export async function buyCartHere(dock: Dock, price: number, say: (words: string) => void): Promise<void> {
+/** Buys the route named `route` (its own name, `Route.id`) another cart at `price`, the price its card showed: bought, said and Leaf's yard read again (the dock's card stays up, its numbers new); else Leaf's words (`say`). One at a time. */
+export async function buyCartHere(route: number, price: number, say: (words: string) => void): Promise<void> {
   if (buying.on) return;
   buying.on = true;
   try {
-    const answer = await buying.calls.buyCart(dock, price);
+    const answer = await buying.calls.buyCart(route, price);
     if (answer.is === "bought") {
       feed(`Another cart is on the road: ${answer.carts} on this route.`, "gold");
       await again();

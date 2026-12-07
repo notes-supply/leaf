@@ -18,7 +18,7 @@
  * gone, the new one's put). A yard written meanwhile (`Lost`) has the whole take tried again.
  */
 import { OPEN_TOWNS } from "@sequoia-leaf/country";
-import { type Dock, LAND, reachedPlots, type Yard } from "@sequoia-leaf/factory";
+import { LAND, reachedPlots, type Yard } from "@sequoia-leaf/factory";
 import { readParcelId } from "@sequoia-leaf/land";
 import { Clock, Context, Effect, Layer, Option, Semaphore } from "effect";
 import { SecureRandom } from "effect/crypto";
@@ -172,8 +172,8 @@ export class Homes extends Context.Service<
     /** Joins a loading dock to a cart dock in another of the player's yards by a route (`route-keeping.ts`). */
     readonly joinRoute: (playing: Playing, ends: Ends) => Effect.Effect<Joining>;
     /** Buys one of the player's routes another cart, at the price the page showed (`asked`). */
-    /** Buys the route of a loading dock (`dock`, the route's identity: its place among the routes moves) another cart. */
-    readonly buyCart: (playing: Playing, dock: Dock, asked: number) => Effect.Effect<Buying>;
+    /** Buys the route of a name (`Route.id`, given when it was joined and never again) another cart. */
+    readonly buyCart: (playing: Playing, route: number, asked: number) => Effect.Effect<Buying>;
     /** Where a loading dock of the player's may send: each other yard of theirs, with the road's length and a cart's time there and back (`route-keeping.ts`). */
     readonly routeSends: (
       playing: Playing,
@@ -248,8 +248,8 @@ export class Homes extends Context.Service<
           outposts === null ? Effect.succeed(SHUT) : outposts.take(playing, site, asked),
         giveUpOutpost: (playing, site) => (outposts === null ? Effect.succeed(SHUT) : outposts.giveUp(playing, site)),
         joinRoute: (playing, ends) => (routes === null ? Effect.succeed(SHUT) : routes.join(playing, ends)),
-        buyCart: (playing, dock, asked) =>
-          routes === null ? Effect.succeed(SHUT) : routes.buyCart(playing, dock, asked),
+        buyCart: (playing, route, asked) =>
+          routes === null ? Effect.succeed(SHUT) : routes.buyCart(playing, route, asked),
         routeSends: (playing, from, load) =>
           routes === null ? Effect.succeed(SHUT) : routes.sends(playing, from, load),
       });

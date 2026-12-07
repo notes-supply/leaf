@@ -65,7 +65,7 @@ interface Step {
   readonly make: (l: Leaf) => Promise<void>;
 }
 
-/** The docks the route joins, built by Alice's page before it, and the route as Leaf names it after (its loading dock). */
+/** The docks the route joins, built by Alice's page before it, and the route as Leaf names it after (its own name). */
 const docks: { load: { x: number; y: number } | null; drop: { x: number; y: number } | null; route: unknown } = {
   load: null,
   drop: null,
@@ -101,7 +101,7 @@ const STEPS: readonly Step[] = [
         drop: docks.drop,
       });
       expect(res.status).toBe(200);
-      docks.route = (await jsonOf(res))["dock"];
+      docks.route = (await jsonOf(res))["route"];
     },
   },
   {
@@ -110,7 +110,7 @@ const STEPS: readonly Step[] = [
     make: (l) =>
       ok(
         l.call("alice", "POST", "/v1/game/country/routes/carts", {
-          dock: docks.route,
+          route: docks.route,
           price: F.cartPrice(F.CARTS_FIRST),
         }),
       ),

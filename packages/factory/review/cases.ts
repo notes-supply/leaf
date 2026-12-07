@@ -52,7 +52,7 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
     F.BLUEPRINT_NAMES,
     F.SITED,
     F.OUTPOSTS,
-    F.ROUTES,
+    F.NAMED_ROUTES,
   ],
   cells: [F.VERSION],
   standing: [1],
@@ -455,8 +455,12 @@ function fullV21(): F.Yard {
   return y;
 }
 
-/** A player kept as version 22: version 21's with a route from a loading dock in its first outpost to a cart dock at home, things on the road. */
-function fullV22(): F.Yard {
+/**
+ * A player kept as version 23: version 21's with a route from a loading dock in its first outpost to a
+ * cart dock at home, things on the road, the route named as it was joined (`Route.id`). Version 22,
+ * which kept no names, is no longer written: its stored row is read.
+ */
+function fullV23(): F.Yard {
   const y = fullV21();
   const [site] = CASE_SITES;
   const o = F.yardAt(y, site) ?? y;
@@ -624,7 +628,7 @@ export function cases(seen: Seen): void {
   watch(seen, fullV19(), "full");
   watch(seen, fullV20(), "full");
   watch(seen, fullV21(), "full");
-  watch(seen, fullV22(), "full");
+  watch(seen, fullV23(), "full");
   for (const part of PART_CASES) {
     const { y, read } = partYard(part);
     watch(seen, y, `part-${part.name}`, read);

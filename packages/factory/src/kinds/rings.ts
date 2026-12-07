@@ -22,6 +22,12 @@ export const RINGS = CARTS_MOST + 3;
 
 /** A route: its two docks by yard (a site, or null for the home) and tile, its length in road tiles, when its carts began, how many, and its rings. */
 export interface Route {
+  /**
+   * Its own name, given when it is joined (the player's `routesMade`) and never given again: what
+   * anything outside the rules names it by. Its place among the routes moves when an earlier one ends,
+   * and its docks' tiles when its home moves; its name does neither.
+   */
+  readonly id: number;
   readonly from: number | null;
   readonly load: number;
   readonly to: number | null;

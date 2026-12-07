@@ -53,6 +53,7 @@ export function labRoute(region: Region): LabRoute {
     owner: "Quillon",
     player: "lab",
     dock: { site: from.n, tile: 0 },
+    route: 0,
     from: from.n,
     to: to.n,
     length,
