@@ -19,6 +19,7 @@ import { TILE } from "./art/belts.ts";
 import { out } from "./figure/out.ts";
 import { layout } from "./layout.ts";
 import { type OutpostSign, pressedOffer } from "./outposts/offer.ts";
+import { pressedSquare } from "./square-press.ts";
 import { tileAt, toYard } from "./state.ts";
 import { crossFirst } from "./yours.ts";
 
@@ -75,8 +76,9 @@ export function onYard(e: { readonly clientX: number; readonly clientY: number }
 
 /**
  * A press on a free outpost site's sign (`at`, the page's pixels; `signs` those near) opens its offer
- * (`outposts/offer.ts`): gives whether it did. Cards are for a person on foot: riding, a press on a
- * sign is a press on the ground there, and the trap drives to it (`askedAt`).
+ * (`outposts/offer.ts`), and one on the capital square's Works or signpost acts on it (`square-press.ts`):
+ * gives whether it did. Cards are for a person on foot: riding, a press on a sign is a press on the
+ * ground there, and the trap drives to it (`askedAt`).
  */
 export const pressedSign = (p: Place, how: Pressing = pressingNow(), signs?: readonly OutpostSign[]): boolean =>
-  how !== "riding" && pressedOffer(p, signs);
+  how !== "riding" && (pressedOffer(p, signs) || pressedSquare(p));

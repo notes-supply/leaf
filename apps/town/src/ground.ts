@@ -1,11 +1,12 @@
 /**
  * The big painted pieces, each worked out a pixel at a time and kept: the clearing's floor, the
- * sunset behind the far trees, the enormous trunks, and the ferns along the near edge.
+ * sunset behind the far trees, the enormous trunks, and the ferns along the near edge, parted by the way
+ * out under Guild Town's gate while the town has it.
  */
 
 import { BARK, CREAM, EARTH, GOLD, GREEN, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { R, rgb } from "@sequoia-leaf/kit/pix.ts";
-import { clamp, type Ctx, hash, makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
+import { clamp, type Ctx, hash, makeCanvas, type Pt, vnoise } from "@sequoia-leaf/kit/util.ts";
 import { BOUNDS, gateway, hedgeY, pathD, piece, pondD } from "@sequoia-leaf/town/map/map.ts";
 
 import { putRgb, rgbList } from "./gpu.ts";
@@ -390,21 +391,76 @@ export function drawFern(g: Ctx, bx: number, by: number, size: number, cols: rea
 /** The dark ferns along the near edge, drawn over everything that walks. */
 export const NEAR = { x: LEFT - 72, y: FOOT - 34, w: BOUNDS.w + 144, h: 106 };
 
-export function paintNear(): HTMLCanvasElement {
+/** A row of the way out (`wayOut`): its row of the near strip, its middle, and how far it reaches each way. */
+export interface WayRow {
+  readonly y: number;
+  readonly x: number;
+  readonly half: number;
+}
+
+/**
+ * The way out under Guild Town's gate (`countrygate.ts`), while the town has it: the gate's path going on
+ * south through the near ferns and out of the picture, wider as it comes nearer, each row of the strip
+ * from the gate's foot down (in the strip's pixels). With the country shut there is no gate, and none.
+ */
+export function wayOut(gate: Pt | null): WayRow[] {
+  if (gate === null) return [];
+  const top = Math.round(gate.y) - NEAR.y;
+  const rows = Math.max(0, NEAR.h - top);
+  return Array.from({ length: rows }, (_, k) => ({
+    y: top + k,
+    x: Math.round(gate.x) - NEAR.x,
+    half: 7 + Math.round((k * 6) / rows),
+  }));
+}
+
+/** A fern of the near edge: its foot in the strip's pixels, its size, its two shades and its seed. */
+export interface NearFern {
+  readonly x: number;
+  readonly y: number;
+  readonly size: number;
+  readonly cols: readonly string[];
+  readonly seed: number;
+}
+
+/** The near edge's ferns, a row behind and a row in front, but none whose fronds would close the way out (`way`). */
+export function nearFerns(way: readonly WayRow[]): NearFern[] {
+  const ferns: NearFern[] = [];
+  for (let i = 0; i < Math.ceil(NEAR.w / 22); i++) {
+    const x = 6 + i * 22 + Math.round((hash(i, 2, 84) - 0.5) * 10);
+    const size = 20 + hash(i, 3, 85) * 12;
+    ferns.push({ x, y: 56 + Math.round(hash(i, 4, 86) * 8), size, cols: [DEEP[1], DEEP[2]], seed: 100 + i });
+  }
+  for (let i = 0; i < Math.ceil(NEAR.w / 34); i++) {
+    const x = i * 34 + Math.round(hash(i, 5, 87) * 16);
+    const size = 26 + hash(i, 7, 89) * 10;
+    ferns.push({ x, y: 78 + Math.round(hash(i, 6, 88) * 6), size, cols: [DEEP[0], DEEP[1]], seed: 200 + i });
+  }
+  return ferns.filter((f) => !way.some((r) => r.y === f.y && Math.abs(f.x - r.x) <= r.half + f.size / 2));
+}
+
+/** The way out drawn: the path's earth, its edges darker, going dark into the forest floor as it comes nearer. */
+function paintWay(g: Ctx, way: readonly WayRow[]): void {
+  for (const [k, r] of way.entries())
+    for (let dx = -r.half; dx <= r.half; dx++) {
+      const x = r.x + dx;
+      const dark = hash(x, r.y, 48) < (k / way.length) ** 2 * 0.6;
+      const edge = Math.abs(dx) >= r.half - 1;
+      const earth = edge ? EARTH[0] : hash(x >> 1, r.y, 47) > 0.86 ? EARTH[2] : EARTH[1];
+      R(g, x, r.y, 1, 1, dark ? (edge ? DEEP[1] : DEEP[2]) : earth);
+    }
+}
+
+/** The near edge: its floor going dark, the way out where the town has the country's gate (`gate`, its foot), and its ferns. */
+export function paintNear(gate: Pt | null = null): HTMLCanvasElement {
   const { c, g } = makeCanvas(NEAR.w, NEAR.h);
   const floor = g.createLinearGradient(0, 30, 0, 70);
   floor.addColorStop(0, "rgba(20,31,28,0)");
   floor.addColorStop(1, "rgba(20,31,28,1)");
   g.fillStyle = floor;
   g.fillRect(0, 30, NEAR.w, NEAR.h - 30);
-  for (let i = 0; i < Math.ceil(NEAR.w / 22); i++) {
-    const x = 6 + i * 22 + Math.round((hash(i, 2, 84) - 0.5) * 10);
-    const tall = 20 + hash(i, 3, 85) * 12;
-    drawFern(g, x, 56 + Math.round(hash(i, 4, 86) * 8), tall, [DEEP[1], DEEP[2]], 100 + i);
-  }
-  for (let i = 0; i < Math.ceil(NEAR.w / 34); i++) {
-    const x = i * 34 + Math.round(hash(i, 5, 87) * 16);
-    drawFern(g, x, 78 + Math.round(hash(i, 6, 88) * 6), 26 + hash(i, 7, 89) * 10, [DEEP[0], DEEP[1]], 200 + i);
-  }
+  const way = wayOut(gate);
+  paintWay(g, way);
+  for (const f of nearFerns(way)) drawFern(g, f.x, f.y, f.size, f.cols, f.seed);
   return c;
 }

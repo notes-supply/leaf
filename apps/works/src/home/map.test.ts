@@ -6,8 +6,9 @@ import { describe, expect, test } from "bun:test";
 
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 
+import { worksPage } from "../square-press.ts";
 import { moveMap } from "./gestures.ts";
-import { AGAIN_MS, cardDue, offered } from "./offer.ts";
+import { AGAIN_MS, cardDue, chooseAsked, offered } from "./offer.ts";
 
 /** A canvas at (10, 20) on the screen that hears pointers and holds them. */
 class Canvas extends EventTarget {
@@ -90,5 +91,21 @@ describe("when a home is offered", () => {
     expect(cardDue(String(now - 1000), now)).toBe(false);
     expect(cardDue(String(now - AGAIN_MS), now)).toBe(true);
     expect(cardDue("not a time", now)).toBe(true);
+  });
+
+  test("the page opened to choose a home (the gate's card, the square's Works) opens the chooser at once; any other does not", () => {
+    // The square's Works sends a member with no home to the chooser, one with a home to their yard.
+    expect(worksPage("http://leaf/play/works/index.html?at=square", true)).toBe("/play/works/index.html?home=choose");
+    expect(worksPage("http://leaf/play/works/index.html?at=square", false)).toBe("/play/works/index.html");
+    expect(chooseAsked("http://leaf/play/works/index.html?home=choose")).toBe(true);
+    // The town's gate card asks for it by the same address (`apps/town`'s `doorFor`).
+    expect(chooseAsked("../works/index.html?home=choose")).toBe(true);
+    for (const href of [
+      "http://leaf/play/works/index.html",
+      "http://leaf/play/works/index.html?at=square",
+      "",
+      "?home=move",
+    ])
+      expect(chooseAsked(href)).toBe(false);
   });
 });

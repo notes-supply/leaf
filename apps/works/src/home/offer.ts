@@ -122,6 +122,14 @@ export type Offer = "choose" | "move" | null;
 export const offered = (o: Offering): Offer =>
   !o.open || o.visiting || o.alone ? null : o.landId === undefined ? "choose" : "move";
 
+/**
+ * Whether the page was opened to choose a home (`?home=choose`): by Guild Town's gate's card, or by the
+ * Works' building on the capital's square (`square-press.ts`), for a member with no home. The chooser
+ * opens at once, with no card first.
+ */
+export const chooseAsked = (href: string): boolean =>
+  new URL(href, "http://page/").searchParams.get("home") === "choose";
+
 /** Whether the card is shown as the page opens: never put off, or put off a day ago or more. */
 export function cardDue(kept: string | null, now: number): boolean {
   const at = kept === null ? Number.NaN : Number(kept);
@@ -195,10 +203,15 @@ export function offerHome(): void {
       : "Choose the site in the country your yard will stand on.",
   );
   $("corner").prepend(homeButton);
-  if (offer === "move" || !cardDue(keptText(KEPT), outside.now())) return;
+  const asked = offer === "choose" && chooseAsked(outside.href());
+  if (offer === "move" || !(asked || cardDue(keptText(KEPT), outside.now()))) return;
   const show = (): void => {
     if (reading()) {
       life.after(500, show);
+      return;
+    }
+    if (asked) {
+      chooser.show();
       return;
     }
     parts.card = card(choose, () => {

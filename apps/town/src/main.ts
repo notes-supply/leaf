@@ -38,7 +38,7 @@ import { drawIris, resetDrawBuffers } from "./draw.ts";
 import { folkArt, initFolkArt } from "./folkart.ts";
 import { clearFx } from "./fx.ts";
 import { G, type Going, hooks, show, toPage } from "./game.ts";
-import { GAMES } from "./games.ts";
+import { doorFor, GAMES } from "./games.ts";
 import { worldPress } from "./gesture.ts";
 import { dropGpuCache, setGpuLost, yieldTask } from "./gpu.ts";
 import { makeGrove } from "./grovescene.ts";
@@ -219,10 +219,9 @@ async function boot(): Promise<void> {
   const stage: Stage = {
     mayAct: () => G.home && mayAct(screen),
     now: () => screen,
-    goInside(game, at, of) {
+    goInside(game, at, toward) {
       if (!stage.mayAct()) return false;
-      const door = GAMES[game];
-      const visit = goIn(of === undefined ? door : { ...door, url: `${door.url}?of=${encodeURIComponent(of)}` }, {
+      const visit = goIn(doorFor(GAMES[game], toward), {
         news(text, tone) {
           hooks.feed(text, tone);
         },
@@ -331,7 +330,7 @@ async function boot(): Promise<void> {
     if (!G.home) return;
     switch (g.to) {
       case "game":
-        if (stage.mayAct() && placeOf(screen) === "town") town.goIn(g.game, g.of);
+        if (stage.mayAct() && placeOf(screen) === "town") town.goIn(g.game, g.toward);
         return;
       case "town":
         walkOff({ place: "town" });

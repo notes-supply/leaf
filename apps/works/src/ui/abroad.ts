@@ -24,7 +24,7 @@ import { type Whose, whoseAt } from "../figure/claims.ts";
 import { callTrap, HOME_WALK, type Out, out, outHooks } from "../figure/out.ts";
 import { atTownGate, townGate } from "../figure/square.ts";
 import { float } from "../fx.ts";
-import type { Offered } from "../home/here.ts";
+import type { Here, Offered } from "../home/here.ts";
 import { toCountry } from "../origin.ts";
 import { yardSfx } from "../sound.ts";
 import { S } from "../state.ts";
@@ -184,11 +184,15 @@ export function homeWords(o: Out): string {
   return `Calls the trap and drives you to ${gate} by the roads. It is ${far} tiles away.`;
 }
 
-/** What is offered where you stand (`home/here.ts`): with no yard here, on foot, on a free home site that holds your yard. */
-export const offering: { at: ((tx: number, ty: number) => Offered | null) | null; show: (site: number) => void } = {
-  at: null,
-  show: () => {},
-};
+/**
+ * What is offered where you stand (`home/here.ts`): with no yard here, on foot, on a free home site that
+ * holds your yard; and the capital's homes as Leaf has said them so far, for the square's signpost.
+ */
+export const offering: {
+  at: ((tx: number, ty: number) => Offered | null) | null;
+  show: (site: number) => void;
+  homes: (() => ReturnType<Here["homes"]>) | null;
+} = { at: null, show: () => {}, homes: null };
 
 /** The offer where you stand, on foot with no yard here: its site, its name and its words; null for none. */
 function offerHere(o: Out): { site: number; name: string; words: string; taking: boolean } | null {

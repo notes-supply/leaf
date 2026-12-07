@@ -968,7 +968,11 @@ numbers and get their own balance pass and brief.
   and on a free home site that holds your yard the bar offers it ("Make Fox Meadow your home"; with
   no yard at all, "Start your yard here"), by the chooser's card and the chooser's take. Once it is
   taken, the page becomes the yard on its site without loading again. Walking on into the hall's
-  doorway takes anybody back into the town, inside its gate.
+  doorway takes anybody back into the town, inside its gate. The hall is drawn as the Works' building,
+  and a press on it is the Works (the owner's call, 12-07): with no home the chooser, with one the
+  yard; the signpost beside it says how many sites are free and the nearest, with "Choose your home"
+  (`square-press.ts`). Guild Town's gate's card offers "Choose your home" too, to a member whose yard
+  stands in no home (the yard's postcard says `home` once it does).
 - **Phones.** Everything here works by touch: tap to walk, a button for the trap, the map by
   pinch.
 

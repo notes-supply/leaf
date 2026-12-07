@@ -505,6 +505,12 @@
         width: min(calc(var(--u) * 195), calc(100vw - var(--edge) * 2));
         box-sizing: border-box;
       }
+      /* A stop at the town's bottom edge (Guild Town's gate): the card at the top, so the view stays on the town
+         and is not pushed past its edge beside the card. */
+      #guide.high {
+        bottom: auto;
+        top: calc(var(--edge) + var(--u) * 24);
+      }
       #guide .guide-head {
         align-items: center;
         gap: calc(var(--u) * 3);

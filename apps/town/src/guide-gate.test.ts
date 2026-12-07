@@ -1,13 +1,15 @@
 /**
  * The town's guide and Guild Town's gate out to the country (`guide.ts`, `countrygate.ts`): with the
  * country shut the tour is the town's own five stops, as ever; while the town has the gate, the gate is
- * its last stop, the view brought to it and its ring where you stand to go out by it.
+ * its last stop, the view brought to it and its ring where you stand to go out by it; and below it the way
+ * out goes on through the near ferns, where before the view showed a flat dark band.
  */
 import { describe, expect, test } from "bun:test";
 
 import { piece, place } from "@sequoia-leaf/town/map/map.ts";
 
 import { openGate } from "./countrygate.ts";
+import { NEAR, nearFerns, wayOut } from "./ground.ts";
 import { GUIDE_STEPS, guideSteps } from "./guide.ts";
 
 /** Each sentence of a text: ended by a full stop, a question mark or an exclamation mark. */
@@ -34,7 +36,30 @@ describe("the guide and the country's gate", () => {
     expect(last?.ring).toEqual(place("country").stand);
     expect(Math.abs((last?.at.x ?? 0) - gate.x)).toBeLessThan(8);
     expect(last?.at.y).toBeLessThan(gate.y);
+    // Its card at the top: at the town's bottom edge a card over the dock would take the view past it.
+    expect(steps.map((s) => s.high === true)).toEqual([false, false, false, false, false, true]);
     // Plain words: short sentences.
     for (const s of sentences(last?.text ?? "")) expect(s.split(/\s+/).length).toBeLessThanOrEqual(25);
+  });
+});
+
+describe("the way out under the gate", () => {
+  test("while the town has the gate, its path goes on south through the near ferns and out of the picture; no fern closes it", () => {
+    openGate(true);
+    const gate = piece("country-gate");
+    const way = wayOut(gate);
+    // Every row of the near strip from the gate's foot to its bottom edge.
+    expect(way[0]?.y).toBe(Math.round(gate.y) - NEAR.y);
+    expect(way.at(-1)?.y).toBe(NEAR.h - 1);
+    for (const r of way) expect(r.x).toBe(Math.round(gate.x) - NEAR.x);
+    for (const f of nearFerns(way))
+      for (const r of way.filter((row) => row.y === f.y)) expect(Math.abs(f.x - r.x)).toBeGreaterThan(r.half);
+    // The ferns it parts are those rooted on it, no others.
+    expect(nearFerns([]).length - nearFerns(way).length).toBeGreaterThan(0);
+  });
+
+  test("with the country shut there is no way out, and the near ferns are as they were", () => {
+    expect(wayOut(null)).toEqual([]);
+    expect(nearFerns(wayOut(null))).toEqual(nearFerns([]));
   });
 });

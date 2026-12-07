@@ -25,3 +25,15 @@ describe("a postcard's lights in the town's sky", () => {
       expect(readPostcard({ waiting: "Quiet.", till: 1, sky })).toEqual({ waiting: "Quiet.", till: 1 });
   });
 });
+
+describe("a postcard's home", () => {
+  test("is read where a yard stands in a home of its own, and anything else is no home", () => {
+    expect(readPostcard({ waiting: "Quiet.", till: 0, home: true })).toEqual({
+      waiting: "Quiet.",
+      till: 0,
+      home: true,
+    });
+    for (const home of [false, "yes", 1, null, undefined])
+      expect(readPostcard({ waiting: "Quiet.", till: 0, home })).toEqual({ waiting: "Quiet.", till: 0 });
+  });
+});
