@@ -123,9 +123,10 @@ describe("the country's interface", () => {
     const later = left();
     expect(later).toBeLessThan(first);
     expect(first - later).toBeLessThanOrEqual(53);
-    // Sent to a tap instead, how far is left cannot be known: it says it is driving.
+    // Sent to a tap instead, how far is left cannot be known: setting off while its way is looked for, then driving.
     me.tap({ x: me.place.x - 800, y: me.place.y });
-    run(me, () => (me.abroad.trap?.speed ?? 0) > 0, 2);
+    expect(trapWords(me).state).toBe("Setting off");
+    run(me, () => me.abroad.trap?.settingOff === false && (me.abroad.trap?.speed ?? 0) > 0, 2);
     expect(trapWords(me).state).toBe("Driving");
   });
 
@@ -155,6 +156,8 @@ describe("the country's interface", () => {
     expect(trapPlace(me)).toEqual({ is: "fence", gate: "your gate" });
     expect(trapWords(me).button).toBe("Trap to the gate");
     expect(me.call()).toBe("gate");
+    // Where it waits is found off the frame (`figure/asking.ts`): said once it comes.
+    run(me, () => me.abroad.trap !== null, 1);
     expect(me.trapWaitsAt).toBe("your gate");
     run(me, () => me.abroad.phase === "waiting");
     expect(trapWords(me)).toEqual({

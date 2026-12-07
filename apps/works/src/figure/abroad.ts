@@ -23,18 +23,20 @@ import { type Region, roadsOf } from "@sequoia-leaf/land";
 
 import type { Light } from "../lamplight.ts";
 import { toCountry } from "../origin.ts";
+import { ALL_LAND, drain, type LandAsk, landAt, PENDING, runSlice, type Search, sliceBegins } from "./asking.ts";
 import { type At, drawBody, drawTrap, trapLights } from "./drawn.ts";
 import { dot, Dust, type Floor } from "./dust.ts";
 import { HOP, VIEW } from "./feel.ts";
 import { within } from "./follow.ts";
 import { type Lines, regionLines } from "./lines.ts";
 import type { Ground } from "./reins.ts";
-import { COUNTRY_MOST, roadStops } from "./route.ts";
+import { COUNTRY_MOST, roadStopsTo } from "./route.ts";
 import { STEP, Ticks } from "./ticks.ts";
 import { sideOf } from "./trap-face.ts";
-import { Trap } from "./trap.ts";
+import { trapWayTo } from "./trap-way.ts";
+import { type Found, Trap } from "./trap.ts";
 import { Walker } from "./walker.ts";
-import { findWay } from "./way.ts";
+import { wayTo } from "./way.ts";
 import { type Put, ringOf } from "./you.ts";
 
 /**
@@ -70,6 +72,11 @@ function roomAt(solid: Solid, x: number, y: number): boolean {
     for (let dx = -ROOM; dx <= ROOM; dx += 2) if (solid.at(x + dx, y + dy) !== null) return false;
   return true;
 }
+/** How far round a place the land must have come before it is freed (put on the clear ground nearest), in pixels. */
+const FREED_ROUND = 32;
+/** How far round you the land is asked for, in pixels (a block and a half), and how many seconds ahead of the trap. */
+const LAND_ROUND = 768;
+const AHEAD_S = 1.5;
 /** How far round a place, in squares of the walk, a trap called there looks for a spot to wait at; and how many it tries the walk to. */
 const WAIT_LOOK = { rings: 6, walks: 8 } as const;
 /** The bit of a motion's flags that says somebody is off the ground in a hop (as a yard's room has it). */
@@ -105,6 +112,10 @@ export class Abroad {
   readonly #region: Region;
   readonly #road: (x: number, y: number) => boolean;
   readonly #lines: Lines;
+  /** The land the searches made here wait for (`asking.ts`): the country's solid, asked of the land's workers. */
+  readonly #land: LandAsk;
+  /** A trap called to wait at a gate: the spot it waits at being looked for, and who hears it found, or none. */
+  #calling: { search: Search<Place | null>; found: () => void; none: () => void } | null = null;
   readonly #dust: Dust | null;
   /** How far the view looks ahead of the trap, and how fast that is changing, worked out in fixed steps. */
   readonly #look = { x: 0, y: 0, vx: 0, vy: 0 };
@@ -117,10 +128,19 @@ export class Abroad {
 
   /**
    * You stand at `at` (the page's pixels) on the country (`region`), where `solid` is what is solid
-   * for you and `trapSolid` for the trap; `floor` says the colour underfoot.
+   * for you and `trapSolid` for the trap; `floor` says the colour underfoot. `land` is the land the
+   * searches wait for: the country's solid, with the land's workers; all there as it is read, else.
    */
-  constructor(region: Region, solid: Solid, at: Place, floor: Floor | null = null, trapSolid: Solid = solid) {
+  constructor(
+    region: Region,
+    solid: Solid,
+    at: Place,
+    floor: Floor | null = null,
+    trapSolid: Solid = solid,
+    land: LandAsk = ALL_LAND,
+  ) {
     this.#region = region;
+    this.#land = land;
     this.#solid = solid;
     this.#trapSolid = trapSolid;
     const road = roadsOf(region);
@@ -131,13 +151,14 @@ export class Abroad {
     this.#lines = regionLines(region);
     const dust = floor === null ? null : new Dust(floor);
     this.#dust = dust;
-    const start = freed(solid, at.x, at.y);
+    const start = this.#freed(solid, at);
     const figure: Walker = new Walker(start.x, start.y, {
       step: (run) => dust?.footfall(figure, run),
       pullUp: () => dust?.pullUp(figure),
       bump: () => dust?.bump(figure),
       aside: () => dust?.aside(figure),
     });
+    figure.land = land;
     this.figure = figure;
   }
 
@@ -218,37 +239,49 @@ export class Abroad {
    */
   tap(to: Place): boolean {
     const t = this.#trap;
-    if (this.#phase === "riding" && t !== null && !this.#leaving) return this.#drive(t, to);
+    if (this.#phase === "riding" && t !== null && !this.#leaving) {
+      const cannot = { said: false };
+      const none = (): void => (cannot.said ? this.said(CANNOT) : undefined);
+      t.drive(this.#trapSolid, this.#driving({ x: t.x, y: t.y }, to, cannot), COUNTRY_MOST, to, none);
+      return true;
+    }
     if (this.#phase !== "foot" && this.#phase !== "going" && this.#phase !== "waiting") return false;
-    const [c, stops] = [this.figure, this.footWay(this.figure, to)];
-    // A place the search reaches, or none nearer, is gone to as ever (`goTo`: as near as the search comes); a way by road, along its stops.
-    return stops.length === 1 && stops[0] === to
-      ? c.goTo(this.#solid, to.x, to.y, COUNTRY_MOST)
-      : c.goAlong(this.#solid, stops, COUNTRY_MOST);
+    // A place the search reaches, or none nearer, is gone to as ever (as near as the search comes); a way by road, along its stops.
+    return this.figure.goFind(this.#solid, this.footStops(this.figure, to), COUNTRY_MOST, to);
   }
 
   /**
    * The stops of a walk on foot from one place to another, found as every walk out here is
-   * (`route.ts`): the place itself, where the bounded search reaches it; else the way by lanes and
-   * roads; else the place, gone toward as near as the search comes and looked for again from there.
-   * The one way a walk is found: a walk across a fence by the gate only adds the gate's stops to it (`out.ts`).
+   * (`route.ts`), off the frame (`asking.ts`): the place itself, where the bounded search reaches it;
+   * else the way by lanes and roads; else the place, gone toward as near as the search comes and looked
+   * for again from there. The one way a walk is found: a walk across a fence by the gate only adds the
+   * gate's stops to it (`out.ts`).
    */
-  footWay(from: Place, to: Place): Place[] {
-    if (findWay(this.#solid, from, to, COUNTRY_MOST).whole) return [to];
-    return roadStops(this.#region, this.#solid, from, to) ?? [to];
+  *footStops(from: Place, to: Place): Search<Place[]> {
+    const at = { x: from.x, y: from.y };
+    if ((yield* wayTo(this.#solid, this.#land, at, to, COUNTRY_MOST)).whole) return [to];
+    return (yield* roadStopsTo(this.#region, this.#solid, this.#land, at, to)) ?? [to];
   }
 
-  /** The trap is sent to a place: straight or round what is near, else by the lanes and roads; refused where it cannot reach them. */
-  #drive(t: Trap, to: Place): boolean {
-    const near = t.driveAlong(this.#trapSolid, [to], COUNTRY_MOST);
-    if (near?.whole === "whole") return true;
-    const road = roadStops(this.#region, this.#trapSolid, t, to);
-    if (road === null) return near !== null;
-    const plan = t.driveAlong(this.#trapSolid, road, COUNTRY_MOST);
-    if (plan !== null && plan.reached > 0) return true;
-    t.halt();
-    this.said(CANNOT);
-    return false;
+  /** The stops of a walk on foot, found at once over land all there as it is read (a test's: `footStops`). */
+  footWay(from: Place, to: Place): Place[] {
+    return drain(this.footStops(from, to));
+  }
+
+  /**
+   * The way the trap is sent to a place by (`asking.ts`): straight or round what is near, else by the
+   * lanes and roads; none where it cannot reach them (`cannot` told, for it to say so).
+   */
+  *#driving(from: Place, to: Place, cannot: { said: boolean }): Search<Found | null> {
+    const [solid, land] = [this.#trapSolid, this.#land];
+    const near = yield* trapWayTo(solid, land, from, [to], COUNTRY_MOST);
+    if (near?.whole === "whole") return { plan: near, stops: [to] };
+    const road = yield* roadStopsTo(this.#region, solid, land, from, to);
+    if (road === null) return near === null ? null : { plan: near, stops: [to] };
+    const plan = yield* trapWayTo(solid, land, from, road, COUNTRY_MOST);
+    if (plan !== null && plan.reached > 0) return { plan, stops: road };
+    cannot.said = true;
+    return null;
   }
 
   /**
@@ -266,11 +299,10 @@ export class Abroad {
     c.halt();
     const angle = ANGLE[c.way] ?? 0;
     this.#bring(
-      freed(
-        this.#trapSolid,
-        Math.round(c.x + Math.cos(angle) * CALL.ahead),
-        Math.round(c.y + Math.sin(angle) * CALL.ahead),
-      ),
+      this.#freed(this.#trapSolid, {
+        x: Math.round(c.x + Math.cos(angle) * CALL.ahead),
+        y: Math.round(c.y + Math.sin(angle) * CALL.ahead),
+      }),
       angle,
     );
     return true;
@@ -281,14 +313,29 @@ export class Abroad {
    * trap may not come, `out.ts`): it draws up there, facing east along the fence, and waits for you to
    * walk to it. Gives back whether it comes: only on foot.
    */
-  callTo(at: Place): boolean {
+  callTo(at: Place, found: () => void = () => {}, none: () => void = () => {}): boolean {
     if (this.#phase !== "foot" && this.#phase !== "going") return false;
-    const spot = this.#waitSpot(at);
-    if (spot === null) return false;
+    this.#calling = { search: this.#waitSpot(at), found, none };
+    return true;
+  }
+
+  /** The spot a trap called to a gate waits at, looked for off the frame: once found, it comes there; with none, `none` hears. */
+  #callOn(): void {
+    const c = this.#calling;
+    if (c === null) return;
+    const spot = runSlice(c.search);
+    if (spot === PENDING) return;
+    this.#calling = null;
+    // On foot still: called otherwise meanwhile, or up, it is not called here.
+    if (this.#phase !== "foot" && this.#phase !== "going") return;
+    if (spot === null) {
+      c.none();
+      return;
+    }
     this.#bring(spot, 0);
     this.#waits = true;
     this.#nearest = Math.hypot(this.figure.x - spot.x, this.figure.y - spot.y);
-    return true;
+    c.found();
   }
 
   /** The trap that waits for you is sent away: it goes. Gives back whether one waited. */
@@ -304,7 +351,8 @@ export class Abroad {
    * where the trap may stand and your feet fit and that you can walk to from where you are; null where
    * none is near. A place nobody can walk to is not where a trap waits.
    */
-  #waitSpot(at: Place): Place | null {
+  *#waitSpot(at: Place): Search<Place | null> {
+    yield* landAt(this.#land, at.x, at.y, (WAIT_LOOK.rings + 1) * SQUARE);
     const [cx, cy] = [Math.floor(at.x / SQUARE), Math.floor(at.y / SQUARE)];
     const near: Place[] = [];
     for (let dy = -WAIT_LOOK.rings; dy <= WAIT_LOOK.rings; dy++)
@@ -313,8 +361,19 @@ export class Abroad {
         if (unsound(this.#trapSolid, p.x, p.y) === null && unsound(this.#solid, p.x, p.y) === null) near.push(p);
       }
     const sorted = near.toSorted((a, b) => Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y));
-    const c = this.figure;
-    return sorted.slice(0, WAIT_LOOK.walks).find((p) => findWay(this.#solid, c, p, COUNTRY_MOST).whole) ?? null;
+    const c = { x: this.figure.x, y: this.figure.y };
+    for (const p of sorted.slice(0, WAIT_LOOK.walks))
+      if ((yield* wayTo(this.#solid, this.#land, c, p, COUNTRY_MOST)).whole) return p;
+    return null;
+  }
+
+  /**
+   * The clear ground nearest a place, once the land round it has come; before, the place itself: land
+   * not there yet is not solid ground to be put off (the nearest land that has come may be far).
+   */
+  #freed(solid: Solid, at: Place): Place {
+    const r = FREED_ROUND;
+    return this.#land.ready(at.x - r, at.y - r, at.x + r, at.y + r) ? freed(solid, at.x, at.y) : at;
   }
 
   /** The trap rolls in to a spot, heading `angle`. */
@@ -328,6 +387,7 @@ export class Abroad {
       (text) => this.said(text),
     );
     this.#trap.holdsRoad = () => this.roadHold();
+    this.#trap.land = this.#land;
     this.#from = { x: spot.x - Math.cos(angle) * CALL.from, y: spot.y - Math.sin(angle) * CALL.from };
     this.#phase = "coming";
     this.#t = 0;
@@ -337,7 +397,7 @@ export class Abroad {
 
   /** You are put somewhere, on foot, the trap gone: a jump, said as one. */
   put(at: Place): void {
-    const p = freed(this.#solid, at.x, at.y);
+    const p = this.#freed(this.#solid, at);
     this.figure.put(p.x, p.y);
     this.#trap = null;
     this.#phase = "foot";
@@ -347,6 +407,10 @@ export class Abroad {
 
   /** A frame of `dt` seconds. */
   step(dt: number): void {
+    // The searches being made take their share of this frame from here (`asking.ts`), over land asked for round you.
+    sliceBegins();
+    this.#landAhead();
+    this.#callOn();
     this.#t += dt;
     const t = this.#trap;
     if (this.#phase === "riding" && t !== null) {
@@ -431,6 +495,20 @@ export class Abroad {
       if (best !== undefined) return best;
     }
     return freed(solid, near.x, near.y);
+  }
+
+  /**
+   * The land round you is asked for as you go, ahead of where the trap is going: so a walk or a drive
+   * rarely meets land whose solid has not come, and a search a press starts rarely waits for it.
+   */
+  #landAhead(): void {
+    const p = this.place;
+    const t = this.#phase === "riding" ? this.#trap : null;
+    const [ax, ay] = t === null ? [0, 0] : [Math.cos(t.head) * t.speed * AHEAD_S, Math.sin(t.head) * t.speed * AHEAD_S];
+    const [x0, x1] = [Math.min(p.x, p.x + ax) - LAND_ROUND, Math.max(p.x, p.x + ax) + LAND_ROUND];
+    const [y0, y1] = [Math.min(p.y, p.y + ay) - LAND_ROUND, Math.max(p.y, p.y + ay) + LAND_ROUND];
+    this.#land.ready(x0, y0, x1, y1);
+    this.#land.tend?.();
   }
 
   /** A step of the view's look ahead: toward the way the trap heads by its pace, at most a share of half the view, settling without overshoot. */

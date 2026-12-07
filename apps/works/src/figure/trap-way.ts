@@ -7,8 +7,9 @@
 import { blocked, type Place, type Solid } from "@sequoia-leaf/factory";
 import { IN_THE_WAY } from "@sequoia-leaf/land";
 
+import { ALL_LAND, drain, landAlong, type LandAsk, type Search, spent } from "./asking.ts";
 import { Course } from "./course.ts";
-import { findWay } from "./way.ts";
+import { wayTo } from "./way.ts";
 
 /** The room a trap's way keeps from what is solid, in pixels: more than a walker's feet, so it never brushes a trunk. */
 export const TRAP_ROOM = 5;
@@ -22,17 +23,33 @@ export interface Planned {
   readonly reached: number;
 }
 
-/** The way from `from` along the stops; null where there is no way at all to the first of them it can reach. */
+/** The way from `from` along the stops, found at once over a solid all there as it is read (`trapWayTo`). */
 export function planTrapWay(solid: Solid, from: Place, stops: readonly Place[], most: number): Planned | null {
+  return drain(trapWayTo(solid, ALL_LAND, from, stops, most));
+}
+
+/**
+ * The way from `from` along the stops, as a search made over frames over `land`, whose solid it waits
+ * for (`asking.ts`); null where there is no way at all to the first of them it can reach.
+ */
+export function* trapWayTo(
+  solid: Solid,
+  land: LandAsk,
+  from: Place,
+  stops: readonly Place[],
+  most: number,
+): Search<Planned | null> {
   const points: Place[] = [];
   let [at, reached] = [from, 0];
   for (const stop of stops) {
+    if (spent()) yield "slice";
+    yield* landAlong(land, at.x, at.y, stop.x, stop.y, TRAP_ROOM + 2);
     if (blocked(solid, at.x, at.y, stop.x, stop.y, TRAP_ROOM) === null) {
       points.push(stop);
       [at, reached] = [stop, reached + 1];
       continue;
     }
-    const way = findWay(solid, at, stop, most, TRAP_ROOM);
+    const way = yield* wayTo(solid, land, at, stop, most, TRAP_ROOM);
     const end = way.points.at(-1);
     if (end === undefined) continue;
     points.push(...way.points);

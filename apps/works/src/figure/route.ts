@@ -14,6 +14,7 @@ import { freed, type Place, type Solid } from "@sequoia-leaf/factory";
 import { networkWay, type Region, type Town } from "@sequoia-leaf/land";
 
 import { fromCountry, toCountry } from "../origin.ts";
+import { ALL_LAND, drain, type LandAsk, landAt, type Search, settled } from "./asking.ts";
 
 /**
  * The most squares one search in the country looks at: a way round anything within about ten tiles
@@ -44,12 +45,23 @@ const tileOf = (p: Place): { x: number; y: number } => {
   return { x: Math.floor(c.x / PX), y: Math.floor(c.y / PX) };
 };
 
+/** The stops of the way by lanes and roads, found at once over a solid all there as it is read (`roadStopsTo`). */
+export function roadStops(region: Region, solid: Solid, from: Place, to: Place): Place[] | null {
+  return drain(roadStopsTo(region, solid, ALL_LAND, from, to));
+}
+
 /**
  * The stops of the way by lanes and roads from one place of the page to another, the place itself
  * last (or the clear ground nearest it), each at least a few tiles from the one before; null where
- * there is none (above).
+ * there is none (above). Made off the frame (`asking.ts`): the clear ground at the end waits for its land.
  */
-export function roadStops(region: Region, solid: Solid, from: Place, to: Place): Place[] | null {
+export function* roadStopsTo(
+  region: Region,
+  solid: Solid,
+  land: LandAsk,
+  from: Place,
+  to: Place,
+): Search<Place[] | null> {
   const [a, b] = [tileOf(from), tileOf(to)];
   const town = nearestTown(region, b);
   if (town === undefined) return null;
@@ -69,6 +81,7 @@ export function roadStops(region: Region, solid: Solid, from: Place, to: Place):
     stops.push(p);
     last = p;
   }
-  stops.push(freed(solid, to.x, to.y));
+  yield* landAt(land, to.x, to.y);
+  stops.push(yield* settled(land, () => freed(solid, to.x, to.y)));
   return stops;
 }

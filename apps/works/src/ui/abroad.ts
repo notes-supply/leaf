@@ -161,6 +161,8 @@ export function trapWords(o: Out): { button: string; busy: boolean; state: strin
 
 /** How the trap is while you are up in it: standing, driven, or driven to a place you chose, with how far is left (`left`, tiles; none where it cannot be known). */
 function ridingWords(t: Out["abroad"]["trap"], left: number | null): string {
+  // Its way being looked for (`figure/asking.ts`): a moment, said as setting off.
+  if (t?.settingOff === true) return "Setting off";
   if (t === null || t.speed <= 0) return "In the trap";
   return left === null ? "Driving" : `${whole(Math.max(1, Math.round(left)))} tiles left`;
 }

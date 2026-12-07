@@ -17,6 +17,7 @@ import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { mapShape, type Parcel, readMap } from "@sequoia-leaf/land";
 
 import { type CountryRegion, fetchBytes, fetchPart, type PartsNet } from "../country.ts";
+import type { Packed } from "../figure/feet.ts";
 import type { Homes } from "../home/routes.ts";
 import { heldBy } from "../home/sites.ts";
 import { DUSK } from "../lamplight.ts";
@@ -93,6 +94,11 @@ export class CountryFar {
       this.#drawing?.changed(box);
       this.#version++;
     });
+  }
+
+  /** A block of the walking solid's feet, made by the land's workers (`figure/solid.ts`); null where none will start. */
+  feet(bx: number, by: number): Promise<Packed | null> {
+    return this.#pool()?.feet(bx, by) ?? Promise.resolve(null);
   }
 
   /** Your home is `site` from now (taken where you stood): marked yours, with its mark and plate. */
