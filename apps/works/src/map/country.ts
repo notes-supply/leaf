@@ -26,10 +26,10 @@ import type { Look } from "./fences.ts";
 import { linesOf } from "./lines.ts";
 import { drawSprite } from "./pixels.ts";
 import { LABEL_ROOM, wordPixels } from "./plates.ts";
+import { cutPlan, plotMask } from "./plots.ts";
 import { type LandPool, landWorkers } from "./pool.ts";
 import { FarSites, OWN, SitedLand, sitedStands, siteMapPath, stillMapName, townMapName } from "./sites.ts";
 import { standsIn } from "./stands.ts";
-import { cutPlan, plotMask } from "./yards.ts";
 import type { Bounds } from "./zoom.ts";
 
 /** Milliseconds a frame spends making the land's pictures, and taking in parts of the plan. */

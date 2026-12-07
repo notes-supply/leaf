@@ -62,6 +62,9 @@ describe("carts where they crowd", () => {
   });
 });
 
+/** Somebody in the country's room, by their number there. */
+const member = (id: number, name: string) => ({ id, player: `p-${id}`, name, rank: "Recruit", guest: false });
+
 describe("people at the far rungs", () => {
   test("are those the country's room says you hear, each a figure in gold, nosed the way they face", () => {
     // Two heard besides you: one on foot facing right at (100, 200), one driving up at (400, 300).
@@ -86,9 +89,9 @@ describe("people at the far rungs", () => {
     };
     const crowd = new Crowd();
     crowd.room = room;
-    const member = (id: number, name: string) => ({ id, player: `p-${id}`, name, rank: "Recruit", guest: false });
-    crowd.ears.welcome(1, [member(1, "You"), member(2, "Birchwood"), member(3, "Mossling")]);
+    crowd.ears.welcome?.(1, [member(1, "You"), member(2, "Birchwood"), member(3, "Mossling")]);
     crowd.step(1, { x: 0, y: 0 });
+    expect(crowd.seen().map((f) => f.name)).toEqual(["Birchwood", "Mossling"]);
     const rects: { x: number; y: number; w: number; colour: string }[] = [];
     const pen: Pen = { rect: (x, y, w, _h, colour) => void rects.push({ x, y, w, colour }), pic: () => {} };
     // The page's pixels as the screen's, one to one; one screen pixel a word pixel, so two a marker pixel.

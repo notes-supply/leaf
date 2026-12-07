@@ -48,6 +48,7 @@ import { drawPlanBorders } from "./borders.ts";
 import { hazeOnPlan } from "./haze.ts";
 import { pageOf } from "./kinds/index.ts";
 import { armsAt, type Layout } from "./layout.ts";
+import type { Window } from "./map/plots.ts";
 
 // ---------- colours ----------
 
@@ -294,14 +295,6 @@ export interface Plan {
   /** The marks for a cart stop and a Study, drawn over the picture. */
   readonly stop: HTMLCanvasElement;
   readonly study: HTMLCanvasElement;
-}
-
-/** A box of a land's tiles: its corner and its size. */
-export interface Window {
-  readonly x0: number;
-  readonly y0: number;
-  readonly w: number;
-  readonly h: number;
 }
 
 const sameWindow = (a: Window | null, b: Window): boolean =>
