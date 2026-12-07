@@ -6,14 +6,14 @@
  * it. It says again what is true as the claims change, follows its place as the map moves, and goes once
  * the place has left the screen.
  */
-import { afterEach, beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 
 import { create, type Solid } from "@sequoia-leaf/factory";
 import { close, shown as cardUp } from "@sequoia-leaf/kit/card.ts";
 import { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
-import { aPage, type Part } from "@sequoia-leaf/kit/standin.ts";
+import { aPage, Part } from "@sequoia-leaf/kit/standin.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { testCountry } from "../test/country.ts";
@@ -28,7 +28,7 @@ const page = { out: null as InstanceType<typeof outModule.Out> | null };
 void mock.module("./figure/out.ts", () => ({ ...outModule, out: () => page.out }));
 const { Out } = outModule;
 const { tilesLeftSaid } = await import("./ui/abroad.ts");
-const { followPlace, placeCard, placeShown, showPlace, stepPlace } = await import("./ui/place-card.ts");
+const { followPlace, keepClearOf, placeCard, placeShown, showPlace, stepPlace } = await import("./ui/place-card.ts");
 const { markedPlaces } = await import("./map/pressed.ts");
 const { tellRung } = await import("./ui/rungs.ts");
 const { CountryRegion } = await import("./country.ts");
@@ -196,6 +196,34 @@ describe("a place's card on the map", () => {
     expect(card?.style.transform).toBe(was);
     followPlace({ ...BOX, x: BOX.x - 200 });
     expect(card?.style.transform).not.toBe(was);
+    expect(cardUp()?.ref).toBe("place:town-0");
+  });
+
+  test("is never over you: you come under it and it is placed again clear of you; nothing asked of the page meanwhile", () => {
+    const me = outThere();
+    const you = { box: { x: 1100, y: 600, w: 24, h: 24 } };
+    showPlace(me.region, capital, BOX, () => [you.box]);
+    const card = shown.page?.body.kids.find((p) => p.className.split(" ").includes("k-info"));
+    /** Where the card stands (the stand-in page's boxes are as big as nothing). */
+    const at = (): { x: number; y: number } => {
+      const r = card?.getBoundingClientRect();
+      return { x: r?.left ?? NaN, y: r?.top ?? NaN };
+    };
+    const first = at();
+    const reads = spyOn(Part.prototype, "getBoundingClientRect");
+    reads.mockClear();
+    // You drive about, never under it: 60 frames, nothing asked of the page, the card where it was.
+    for (let k = 0; k < 60; k++) keepClearOf({ ...you.box, x: 1100 - k * 4 });
+    expect(reads).toHaveBeenCalledTimes(0);
+    reads.mockRestore();
+    // You come under it: placed again, clear of you.
+    you.box = { x: first.x - 12, y: first.y - 12, w: 24, h: 24 };
+    keepClearOf(you.box);
+    const again = at();
+    expect(again).not.toEqual(first);
+    const inside = (p: { x: number; y: number }): boolean =>
+      p.x >= you.box.x && p.x <= you.box.x + you.box.w && p.y >= you.box.y && p.y <= you.box.y + you.box.h;
+    expect([inside(first), inside(again)]).toEqual([true, false]);
     expect(cardUp()?.ref).toBe("place:town-0");
   });
 

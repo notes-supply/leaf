@@ -23,11 +23,14 @@ export interface Box {
  * How a card for a thing on a game's canvas asks to be placed beyond the rule (a place pressed on a
  * map): beside the thing on the side with the most room, clear of what `clear` gives (the interface
  * over the canvas, CSS pixels: `roomiest`); and under a finger as a sheet along the bottom whatever
- * it covers (`foot`: the game moves what is under it out from under the sheet).
+ * it covers (`foot`: the game moves what is under it out from under the sheet). `placed` is told where
+ * the card stands each time it is placed, and whether it is a sheet: the game keeps what moves clear
+ * of it by arithmetic, never asking the page.
  */
 export interface Keep {
   readonly clear?: () => readonly Box[];
   readonly foot?: boolean;
+  readonly placed?: (at: Box, sheet: boolean) => void;
 }
 
 /** The window, in CSS pixels; for a sheet, the height of the game's bar along its bottom, and where what hangs from its top ends. */
@@ -134,7 +137,9 @@ export function beside(
 }
 
 /** Whether two boxes overlap. */
-const overlaps = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+/** Whether two boxes overlap. */
+export const overlaps = (a: Box, b: Box): boolean =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /**
  * A box placed on side `s`, slid along that side (across, above or below the thing; up and down, beside

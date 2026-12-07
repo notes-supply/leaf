@@ -154,6 +154,21 @@ describe("a card drawn again", () => {
     expect(cards(page.body)[0]?.className.split(" ")).toContain("sheet");
     expect(pinnedBeside("gauge:1")).toBe(false);
   });
+  test("placed as a game's thing asks (`Keep`), tells the game where it stands, beside the thing or as a sheet", () => {
+    if (!shown.page) throw new Error("no page");
+    register("gauge", () => ({ name: "Gauge" }));
+    const told: { sheet: boolean; x: number; y: number }[] = [];
+    const keep = {
+      placed: (at: { x: number; y: number }, sheet: boolean) => void told.push({ sheet, x: at.x, y: at.y }),
+    };
+    pick("gauge:1", 600, 300, 32, 32, keep);
+    close();
+    Object.defineProperty(globalThis, "window", { value: { ...WINDOW, matchMedia: () => ({ matches: true }) } });
+    deck.pin("gauge:2", { x: 600, y: 300, w: 32, h: 32, keep: { ...keep, foot: true } }, "touch", canvasCard);
+    expect(told.map((t) => t.sheet)).toEqual([false, true]);
+    // Beside the thing, clear of it; along the foot, across the page from its left.
+    expect([told[0]?.x !== 600 || told[0]?.y !== 300, told[1]?.x]).toEqual([true, 0]);
+  });
   test("for a thing that has left the page, with no place kept, is put away, not shown at the page's corner", () => {
     const page = shown.page;
     if (!page) throw new Error("no page");

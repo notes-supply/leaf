@@ -21,17 +21,17 @@ import { wordPixels } from "./map/plates.ts";
 import { fromCountry, toCountry } from "./origin.ts";
 import { S, toPage } from "./state.ts";
 import { coverBoxes } from "./ui/covers.ts";
-import { followPlace, placeHooks, placeShown, showPlace, stepPlace } from "./ui/place-card.ts";
+import { followPlace, keepClearOf, placeHooks, placeShown, showPlace, stepPlace } from "./ui/place-card.ts";
 
 // As a card's drive sets off, the view takes hold of you again, wherever the card had moved it.
 placeHooks.setOff = () => holdView(false);
 
-/** You on the screen (CSS pixels), your marker's size round you far out: what a place's card keeps clear of too. */
-function youBox(): Box[] {
+/** You on the screen (CSS pixels), your marker's size round you far out (`px` screen pixels to a pixel of its letters): what a place's card keeps clear of too. */
+function youBox(px = wordPixels(window.devicePixelRatio || 1)): Box[] {
   const c = youAt();
   if (c === null) return [];
   const at = toPage(c.x, c.y);
-  const r = markerReach(wordPixels(window.devicePixelRatio || 1)) / (window.devicePixelRatio || 1);
+  const r = markerReach(px) / (window.devicePixelRatio || 1);
   return [{ x: at.x - r, y: at.y - r, w: 2 * r, h: 2 * r }];
 }
 
@@ -69,16 +69,19 @@ function screenBox(far: NonNullable<typeof countryFar.now>, place: MapPlace): Bo
 
 /**
  * A frame: the place's card (`ui/place-card.ts`) says what is true of its place now, as the map has it,
- * and stands beside it where the map has moved it; once the place has left the screen, the card goes.
+ * and stands beside it where the map has moved it, never over you; once the place has left the screen,
+ * the card goes.
  */
 export function stepMapCard(): void {
   const [far, was] = [countryFar.now, placeShown()];
   stepPlace(was === null || far === null ? null : far.placeNow(was));
   const box = was === null || far === null ? null : screenBox(far, was);
-  if (box === null) return;
+  if (box === null || far === null) return;
   const off = box.x + box.w < 0 || box.y + box.h < 0 || box.x > window.innerWidth || box.y > window.innerHeight;
   if (off) close();
   else followPlace(box);
+  // Never under the card: where you are drawn, against where it stands.
+  keepClearOf(youBox(far.px)[0] ?? null);
 }
 
 /** Eases the view so a point of the page (`p`) shows at a point of the screen (`sx`, `sy`, CSS pixels): what `look` puts at the clear middle is `p` moved by the difference. */

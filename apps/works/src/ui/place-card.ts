@@ -33,7 +33,7 @@ import {
   register,
   watch,
 } from "@sequoia-leaf/kit/card.ts";
-import type { Box, Keep } from "@sequoia-leaf/kit/place.ts";
+import { type Box, type Keep, overlaps } from "@sequoia-leaf/kit/place.ts";
 import type { Parcel, Plan, Region } from "@sequoia-leaf/land";
 
 import { HOME_WALK, type HomeWay, type Out, out, outHooks } from "../figure/out.ts";
@@ -71,21 +71,35 @@ const TOWN_KINDS: Readonly<Record<string, string>> = {
 
 /**
  * The place the card shows, as the map has it now, and the region it is read from; where it stood on the
- * screen when the card was last placed beside it, how the card is placed (`Keep`), and what the card says
- * (`print`). The drive its button set off (its place, and the trip's `leg`), marked while the bar says how
+ * screen when the card was last placed beside it, where the card itself stands (`Keep.placed`) and
+ * whether you were under it at the last frame, how the card is placed (`Keep`), and what it says (`print`). The drive its button set off (its place, and the trip's `leg`), marked while the bar says how
  * far is left of it; the places marked now. The towns' names, and whether the cards know the kind.
  */
 const held: {
   place: MapPlace | null;
   region: Region | null;
   at: Box | null;
+  card: { readonly at: Box; readonly sheet: boolean } | null;
+  over: boolean;
   keep: Keep;
   print: string;
   drive: { readonly place: MapPlace; readonly leg: number } | null;
   marked: string;
   names: ReadonlyMap<number, string> | null;
   told: boolean;
-} = { place: null, region: null, at: null, keep: {}, print: "", drive: null, marked: "", names: null, told: false };
+} = {
+  place: null,
+  region: null,
+  at: null,
+  card: null,
+  over: false,
+  keep: {},
+  print: "",
+  drive: null,
+  marked: "",
+  names: null,
+  told: false,
+};
 
 /** A thing's name as the rules say it. */
 const named = (d: DepositName): string => ITEM_INFO[item(d)]?.name ?? d;
@@ -246,7 +260,7 @@ const refOf = (place: MapPlace): string =>
 
 /** The card's place forgotten: its mark goes, but for a drive its button set off (`remark`). */
 function forget(): void {
-  Object.assign(held, { place: null, at: null, print: "" });
+  Object.assign(held, { place: null, at: null, card: null, over: false, print: "" });
   remark(out());
 }
 
@@ -295,7 +309,7 @@ export function showPlace(
     return false;
   }
   tell();
-  const keep = { clear, foot: true };
+  const keep: Keep = { clear, foot: true, placed: (at, sheet) => void (held.card = { at, sheet }) };
   Object.assign(held, { place, region, at: box, keep, print: printOf(region.layout, place) });
   remark(out());
   // Beside the place on the side with most room, clear of the interface; on a phone a sheet at the foot (`Keep`).
@@ -345,4 +359,24 @@ export function followPlace(box: Box): void {
   if (held.place === null || (a !== null && a.x === box.x && a.y === box.y && a.w === box.w && a.h === box.h)) return;
   held.at = box;
   moveCard(canvasCard, { ...box, keep: held.keep });
+}
+
+/** How near a card's edge you count as under it, in CSS pixels. */
+const NEAR = 8;
+
+/**
+ * A frame, you at `you` on the screen (CSS pixels, where you are drawn): you are never under the card
+ * you did not put there (the owner's call). Coming under it, `NEAR` round, it is placed again clear of
+ * you, as at the press; a sheet along the foot stays, and the view takes hold of you, so you show above
+ * it. Worked out from where the card was last placed (`Keep.placed`): nothing asked of the page.
+ */
+export function keepClearOf(you: Box | null): void {
+  const [c, at] = [held.card, held.at];
+  const near = you === null ? null : { x: you.x - NEAR, y: you.y - NEAR, w: you.w + 2 * NEAR, h: you.h + 2 * NEAR };
+  const over = c !== null && near !== null && held.place !== null && overlaps(c.at, near);
+  if (over && !held.over && c !== null && at !== null) {
+    if (c.sheet) placeHooks.setOff();
+    else moveCard(canvasCard, { ...at, keep: held.keep });
+  }
+  held.over = over;
 }

@@ -50,6 +50,9 @@ function anchored(
   writePlace(card, `translate(${x}, ${y})`, p.most, size.h);
 }
 
+/** Tells a thing's game where its card stands, where it asked (`Keep.placed`). */
+const told = (spot: Box | null, at: Box, asSheet: boolean): void => spot?.keep?.placed?.(at, asSheet);
+
 export function placeFloating(
   page: { corner: { x: number; y: number } | null; side: Side | null },
   card: HTMLElement,
@@ -66,6 +69,7 @@ export function placeFloating(
     const y = Math.round(Math.max(4, Math.min(c.y, r0.h - size.h - 4)));
     page.corner = { x, y };
     putAt(card, x, y, r0.h - 4 - y, size.h);
+    told(spot, { x, y, w: size.w, h: Math.min(size.h, r0.h - 4 - y) }, false);
     return true;
   }
   if (!spot) return false;
@@ -79,6 +83,7 @@ export function placeFloating(
   page.side = p.side;
   if (moving) anchored(card, p, size, r0, o.side);
   else putAt(card, p.x, p.y, p.most, size.h);
+  told(spot, { x: p.x, y: p.y, w: size.w, h: Math.min(size.h, p.most) }, false);
   return true;
 }
 
@@ -108,4 +113,7 @@ export function placeSheet(card: HTMLElement, height: number, spot: Box | null, 
   // As tall as that edge's own rule lets it be, measured there, and no taller than its room: the stricter wins.
   const there = card.getBoundingClientRect().height;
   card.style.maxHeight = s.most < there ? `${s.most}px` : "";
+  const h = Math.min(there, s.most);
+  const y = s.edge === "top" ? (area.ceiling ?? 0) : area.h - (area.floor ?? 0) - h;
+  told(spot, { x: 0, y, w: area.w, h }, true);
 }
