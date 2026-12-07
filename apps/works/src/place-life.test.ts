@@ -28,6 +28,13 @@ const outModule = await import("./figure/out.ts");
 const page = { out: null as InstanceType<typeof outModule.Out> | null };
 void mock.module("./figure/out.ts", () => ({ ...outModule, out: () => page.out }));
 const { Out } = outModule;
+// The road estimate as the card reads it (`places.ts`), the test's to make overshoot: by `over` tiles.
+const placesModule = await import("./places.ts");
+const estimate = { over: 0, real: placesModule.roadTilesTo };
+void mock.module("./places.ts", () => ({
+  ...placesModule,
+  roadTilesTo: (...a: Parameters<typeof estimate.real>) => estimate.real(...a) + estimate.over,
+}));
 const { trapWords } = await import("./ui/abroad.ts");
 const { followPlace, keepClearOf, placeCard, placeShown, placeTick, placeWork, showPlace, stepPlace } =
   await import("./ui/place-card.ts");
@@ -36,6 +43,7 @@ const { tellRung } = await import("./ui/rungs.ts");
 const { CountryRegion } = await import("./country.ts");
 const { CountryFar, countryFar } = await import("./map/country.ts");
 const { stepMapCard } = await import("./map-press.ts");
+const { toCountry } = await import("./origin.ts");
 
 const OPEN: Solid = { version: () => 0, at: () => null };
 const WINDOW = { innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1, matchMedia: () => ({ matches: false }) };
@@ -190,6 +198,40 @@ describe("a place's card on the map", () => {
     me.call();
     run(me, () => me.abroad.phase === "foot");
     expect([trapWords(me).state, markedPlaces()]).toEqual([null, []]);
+  });
+
+  test("its drive ends where the trap draws up, however far the estimate said was left: the bar says In the trap, and nothing is marked", () => {
+    const me = outThere();
+    me.call();
+    run(me, () => me.abroad.phase === "riding");
+    // A site 20 tiles east of you, its road estimate a thousand tiles over (as from a town's square behind you).
+    const here = toCountry(me.abroad.place.x, me.abroad.place.y);
+    const [tx, ty] = [Math.floor(here.x / 16) + 20, Math.floor(here.y / 16)];
+    const site = {
+      n: 5,
+      kind: "home",
+      town: 0,
+      x: tx - 2,
+      y: ty - 2,
+      w: 5,
+      h: 5,
+      cut: { x: tx, y: ty },
+      gate: { x: tx, y: ty },
+      way: [],
+      area: 25,
+      hash: 0,
+    } as const;
+    estimate.over = 1_000;
+    const place = { is: "site", site, look: "taken", holder: "Quillon", name: "Ash Lea" } as const;
+    showPlace(me.region, place, BOX, () => []);
+    placeCard(me.region.layout, place, me).actions?.[0]?.on(document.createElement("button"));
+    expect(me.trip.left ?? 0).toBeGreaterThan(1_000);
+    // Driven to its end: the trap there, drawn up, a second on.
+    run(me, () => me.abroad.trap?.goingTo === null && me.abroad.trap.speed === 0, 20);
+    run(me, () => false, 1);
+    expect(Math.hypot(me.abroad.place.x - (tx * 16 + 8), me.abroad.place.y - (ty * 16 + 8)) / 16).toBeLessThan(3);
+    estimate.over = 0;
+    expect([(me.trip.left ?? 0) > 900, trapWords(me).state, markedPlaces()]).toEqual([true, "In the trap", []]);
   });
 
   test("goes as the rung changes, and on a press on bare land (Escape: `map-press.test.ts`)", () => {

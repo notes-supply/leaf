@@ -161,12 +161,16 @@ export function trapWords(o: Out): { button: string; busy: boolean; state: strin
 
 /**
  * How far is left of a drive to a place you chose, in tiles, while the bar says it ("973 tiles left"):
- * up in the trap as it goes, on a trip (`Out.trip`); none at any other time. A place's mark stays on the
- * map for as long (`ui/place-card.ts`): the one condition, read by both.
+ * up in the trap while it drives itself there, on a trip (`Out.trip`); none at any other time, nor once
+ * it has drawn up, whatever the estimate still says. A place's mark stays on the map for as long
+ * (`ui/place-card.ts`): the one condition, read by both.
  */
 export function tilesLeftSaid(o: Pick<Out, "abroad" | "trip">): number | null {
-  // The drive is on, not the trap moved this frame: a turn on the spot, or a wait for land at a corner, blinks neither.
-  return o.abroad.phase === "riding" && !o.abroad.drawingUp ? o.trip.left : null;
+  // The drive is on while the trap drives itself along a way to where it was sent (`Trap.goingTo`): through a turn on
+  // the spot and a wait for land at a corner; over as it draws up there, gets stuck, takes the keys, or you get down.
+  // Not its speed, and not the estimate of how far is left.
+  const going = o.abroad.trap?.goingTo ?? null;
+  return o.abroad.phase === "riding" && going !== null ? o.trip.left : null;
 }
 
 /** How the trap is while you are up in it: on a drive to a place you chose, with how far is left; else setting off, standing, or driven. */
