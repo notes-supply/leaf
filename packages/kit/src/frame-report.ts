@@ -28,6 +28,12 @@ type Tally = Pick<
   "watchedSeconds" | "frames" | "slow" | "worstGapMs" | "longEntries" | "refreshHz" | "focused"
 >;
 const emptySlow = () => ({ 50: 0, 100: 0, 250: 0, 500: 0, 1000: 0 });
+/** A window of frames judged for the card, in milliseconds. */
+const WINDOW_MS = 2000;
+/** The share of a window's frames the card's state must be told for (`GlPainter.behind`) for the window to be judged by it. */
+const TOLD_SHARE = 0.25;
+/** The share of those the card must have been behind as they began, for the card to be what they waited on. */
+const BEHIND_SHARE = 0.5;
 
 /** All timestamps are on the same clock as requestAnimationFrame. Only a flush builds a report. */
 export class FrameTally {
@@ -48,6 +54,11 @@ export class FrameTally {
   #rateAt = -1;
   #rateFrames = 0;
   #short = false;
+  /** Whether the window going is a stretch's first: the page opening, or back from hidden, resting or another window. */
+  #opening = true;
+  /** In the window going: the frames the card's state was told for, and those it was behind as they began. */
+  #told = 0;
+  #behind = 0;
 
   show(shown: boolean): void {
     this.#shown = shown;
@@ -57,6 +68,7 @@ export class FrameTally {
   pause(): void {
     this.#rateAt = -1;
     this.#short = false;
+    this.#opening = true;
     this.#last = -1;
     this.#since = -1;
     this.#focusSpent = 0;
@@ -69,11 +81,15 @@ export class FrameTally {
     if (!focused) {
       this.#rateAt = -1;
       this.#short = false;
+      this.#opening = true;
     }
   }
 
-  /** Returns whether a regular report is due. The first frame of any active stretch seeds the clock. */
-  frame(at: number, fullRate: boolean): boolean {
+  /**
+   * Returns whether a regular report is due. The first frame of any active stretch seeds the clock.
+   * `behind`: whether the card was behind as the frame began (`GlPainter.behind`), null where it cannot be told.
+   */
+  frame(at: number, fullRate: boolean, behind: boolean | null = null): boolean {
     if (!this.#shown) return false;
     if (!fullRate) {
       this.pause();
@@ -84,6 +100,7 @@ export class FrameTally {
     if (this.#last < 0 || gap > FRAME_GAP_LIMIT_MS) {
       this.#rateAt = -1;
       this.#short = false;
+      this.#opening = true;
       this.#since = at;
       this.#last = at;
       this.#focusSince = at;
@@ -94,6 +111,10 @@ export class FrameTally {
     if (gap <= 0) return false;
     this.#last = at;
     this.#count(gap, at);
+    if (behind !== null) {
+      this.#told++;
+      if (behind) this.#behind++;
+    }
     return at - this.#sentAt >= (this.#slow[100] > 0 ? MINUTE : QUIET);
   }
 
@@ -123,23 +144,44 @@ export class FrameTally {
     return null;
   }
 
-  /** Compare two consecutive focused windows against the fast tenth of this tally's frame gaps. */
+  /**
+   * Whether to lower the picture's resolution: only when the card is what frames waited on. Frames are
+   * judged two seconds at a time, focused and at full rate (a resting frame is never counted). A
+   * window is short when it had fewer frames than nine tenths of the screen's (the fast tenth of this
+   * tally's frame gaps), the card's state was told for a quarter of them or more, and the card was
+   * behind as at least half of those began: it had not drawn the frame before last (`GlPainter.behind`,
+   * told only after frames that copied nothing up to it, as the floor painted ahead does). A frame long
+   * for the page's own work, a collection, or the browser's leaves the card done, so those never count,
+   * however many; nor a window where the card's state is seldom or never told (painting ahead, the 2D
+   * painter). A stretch's first window (the page opening, or back from hidden, resting or another
+   * window: loading, and painting ahead) is never short. Two short windows running lower it once.
+   */
   shortfall(at: number): boolean {
     if (!this.#focused || this.#last < 0) return false;
     if (this.#rateAt < 0) {
-      this.#rateAt = at;
-      this.#rateFrames = this.#frames;
+      this.#window(at);
       return false;
     }
     const ms = at - this.#rateAt;
-    if (ms < 2000) return false;
+    if (ms < WINDOW_MS) return false;
     const refreshHz = this.#refresh(0.1) ?? 0;
-    const slow = (this.#frames - this.#rateFrames) * 1000 < 0.9 * refreshHz * ms;
-    const lower = this.#short && slow;
-    this.#short = slow && !lower;
+    const frames = this.#frames - this.#rateFrames;
+    const slow = frames * 1000 < 0.9 * refreshHz * ms;
+    const card = this.#told > 0 && this.#told >= TOLD_SHARE * frames && this.#behind >= BEHIND_SHARE * this.#told;
+    const short = slow && card && !this.#opening;
+    const lower = this.#short && short;
+    this.#short = short && !lower;
+    this.#opening = false;
+    this.#window(at);
+    return lower;
+  }
+
+  /** A window begins: its frames and the card's state as they began counted from here. */
+  #window(at: number): void {
     this.#rateAt = at;
     this.#rateFrames = this.#frames;
-    return lower;
+    this.#told = 0;
+    this.#behind = 0;
   }
 
   /**
@@ -268,13 +310,23 @@ function device(): Pick<
 type FrameSample = Omit<FrameReport, "page" | "version" | "browser" | "kind">;
 
 type FrameWatch = { readonly frame: (at: number, fullRate: boolean) => void; readonly pause: () => void };
-const watched: { current: FrameWatch | null; shortfall?: () => void } = { current: null };
+const watched: { current: FrameWatch | null; shortfall?: () => void; behind?: () => boolean | null } = {
+  current: null,
+};
 
-/** The game may trade resolution for frames while its full-rate loop is focused. */
-export function onFrameShortfall(sc: Scope, fn: () => void): void {
+/**
+ * The game may trade resolution for frames while its full-rate loop is focused, only when its card is
+ * what they waited on: `behind` says whether the card was behind as the last frame began (its
+ * painter's, `Painter.behind`), and `fn` is called when two windows running were short for it
+ * (`FrameTally.shortfall`).
+ */
+export function onFrameShortfall(sc: Scope, fn: () => void, behind: () => boolean | null): void {
   watched.shortfall = fn;
+  watched.behind = behind;
   sc.hold(() => {
-    if (watched.shortfall === fn) delete watched.shortfall;
+    if (watched.shortfall !== fn) return;
+    delete watched.shortfall;
+    delete watched.behind;
   });
 }
 
@@ -325,7 +377,7 @@ export function watchFrames(
         pause(at);
         return;
       }
-      due = tally.frame(at, true);
+      due = tally.frame(at, true, watched.behind?.() ?? null);
       if (watched.shortfall && tally.shortfall(at)) watched.shortfall();
       if (!observing && entries) {
         entries.start();

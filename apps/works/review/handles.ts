@@ -23,13 +23,14 @@ import {
   stops,
   STUDY,
 } from "@sequoia-leaf/factory";
+import { onFrameShortfall } from "@sequoia-leaf/kit/frame-report.ts";
 import { balance } from "@sequoia-leaf/kit/purse.ts";
 import { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { tipOff } from "@sequoia-leaf/kit/tip.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../src/art/belts.ts";
-import { following, holdView, look, rungNow, zoom } from "../src/camera.ts";
+import { fitAgain, following, holdView, look, rungNow, zoom } from "../src/camera.ts";
 import { forget } from "../src/events.ts";
 import { BLOCK as FEET_BLOCK } from "../src/figure/feet.ts";
 import { reachPlots } from "../src/figure/reach.ts";
@@ -65,6 +66,7 @@ import { closeBanner } from "../src/ui/notes.ts";
 import { closePanel, openPanel, type PanelId } from "../src/ui/panels.ts";
 import { $ } from "../src/ui/parts.ts";
 import { again, differences, doNow, screen, visitFollowing, yardReads } from "../src/yard.ts";
+import { drivenRoad } from "../src/zoom.ts";
 import type { PlayerFacts } from "./as-players.ts";
 import { type Drawn, recordFrames, type Recording, stepClock } from "./record.ts";
 
@@ -198,6 +200,12 @@ declare global {
        * picture's size, the view's scale and rung, and the floor's chunks still to paint.
        */
       record: (ms: number) => Promise<Recording>;
+      /** The pixel cap set (`resolution.ts`), the picture fitted again; gives its pixels to an art pixel. For measuring what the cap buys. */
+      pixelCap: (n: number) => number;
+      /** No lowering from here on, whatever the frames: for measuring a resolution held. */
+      noLowering: () => boolean;
+      /** Roads driven at this step from here on (`zoom.ts`, `drivenRoad`): `DRIVING_STEP` (0) for the driving rung before `ROAD_STEP` is turned on. */
+      roadStep: (step: number | null) => number | null;
       /** What says whether this page is as a player's, for the rig to judge (`as-players.ts`). */
       player: () => Promise<PlayerFacts>;
       /** What the graphics card holds for the picture: bytes by what they are for, the atlas's size and pictures, and what the last frame sent. */
@@ -428,6 +436,23 @@ export function installHandles(p: Page): void {
       return picture.canvas.toDataURL("image/png");
     },
     record: (ms) => recordFrames(ms, drawnNow),
+    roadStep(step: number | null) {
+      drivenRoad.step = step;
+      return drivenRoad.step;
+    },
+    noLowering() {
+      onFrameShortfall(
+        new Scope(),
+        () => {},
+        () => null,
+      );
+      return true;
+    },
+    pixelCap(n: number) {
+      resolution.cap = n;
+      fitAgain();
+      return resolution.scale;
+    },
     player,
     holds() {
       const card = cardHolds();
@@ -508,6 +533,8 @@ function drawnNow(): Drawn {
     scale: resolution.scale,
     resting: resolution.resting,
     lowered: resolution.lowered,
+    behind: stage.on?.p.behind ?? null,
+    uploaded: stage.on?.p.sent.uploaded ?? 0,
   };
 }
 

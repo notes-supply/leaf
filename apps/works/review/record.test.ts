@@ -18,6 +18,8 @@ const drawn = () => ({
   waiting: 0,
   resting: false,
   lowered: false,
+  behind: false,
+  uploaded: 0,
 });
 /** The screen's frames, every 4 ms of real time, as a browser gives them: each stamped on the screen's own clock, and the page's frame begun in it. */
 const screen = { on: true };

@@ -166,6 +166,10 @@ export class Painter {
   get sent() {
     return this.#brush.sent;
   }
+  /** Whether the card was behind as this frame began (`GlPainter.behind`); null where it cannot be told: the 2D painter. */
+  get behind(): boolean | null {
+    return this.#brush instanceof GlPainter ? this.#brush.behind : null;
+  }
   begin(clear: string | null): boolean {
     return this.#brush.begin(clear);
   }

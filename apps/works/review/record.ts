@@ -36,6 +36,10 @@ export interface Drawn {
   readonly resting: boolean;
   /** Whether the picture's resolution was lowered (`resolution.ts`). */
   readonly lowered: boolean;
+  /** Whether the card was behind as the frame began: it had not drawn the frame before last (`GlPainter.behind`); null where it cannot be told. */
+  readonly behind: boolean | null;
+  /** The pixels the frame copied up to the card (pictures new to its atlas, the floor's chunks painted ahead). */
+  readonly uploaded: number;
 }
 
 /**
@@ -107,6 +111,8 @@ export function recordFrames(ms: number, drawnNow: () => Drawn): Promise<Recordi
           waiting: d?.waiting ?? null,
           resting: d?.resting ?? false,
           lowered: d?.lowered ?? false,
+          behind: d?.behind ?? null,
+          uploaded: d?.uploaded ?? 0,
         };
       });
       done({ clock: began === "page" && stepped.on ? "page, then stepped" : began, rows });

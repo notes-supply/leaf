@@ -31,6 +31,14 @@ import type { Scope } from "./scope.ts";
 /** Boxes sent to the card in one go, at most; and the bytes of each: its box (4 floats), its box of the texture and its tint (4 shorts each). */
 const BATCH = 8192;
 const BYTES = 32;
+/** The most fences kept unpassed: enough to say the card is behind, however far. */
+const FENCES = 3;
+/**
+ * Frames running that copied nothing up to the card before its state is told: a copy (the floor's
+ * chunks painted ahead, a picture new to the atlas) can hold the card or the browser's side of it up,
+ * and that is the page's own work, which a lower resolution does not make less.
+ */
+const QUIET = 4;
 /** The atlas's size at first, and the largest it grows to, each way. */
 const ATLAS = { first: 1024, most: 4096 } as const;
 
@@ -185,8 +193,18 @@ export class GlPainter {
   #blend: Blend = "over";
   #disc: readonly [number, number, number] = [0, 0, -1];
   #onto: Target | null = null;
-  /** How many batches and boxes the frame has sent, for whoever measures it. */
-  readonly sent = { batches: 0, boxes: 0 };
+  /** How many batches and boxes the frame has sent, and pixels copied up to the card, for whoever measures it. */
+  readonly sent = { batches: 0, boxes: 0, uploaded: 0 };
+  /**
+   * A fence set as each frame begins, after all the frames before it, oldest first, until the card has
+   * passed it: kept only once someone asks whether the card is behind (`behind`).
+   */
+  readonly #fences: WebGLSync[] = [];
+  #fenced = false;
+  #counted = false;
+  #behind: boolean | null = null;
+  /** Frames running, to this one's beginning, that copied nothing up to the card. */
+  #quiet = 0;
 
   /**
    * A painter on a canvas, or null where the browser has no WebGL2 or its card refuses the painter's
@@ -211,6 +229,11 @@ export class GlPainter {
       e.preventDefault();
       this.#lost = true;
       this.#count = 0;
+      // The card's fences went with it.
+      this.#fences.length = 0;
+      this.#counted = false;
+      this.#behind = null;
+      this.#quiet = 0;
     });
     sc.on(c, "webglcontextrestored", () => this.#remake());
   }
@@ -278,8 +301,10 @@ export class GlPainter {
   begin(clear: string | null): boolean {
     if (this.#lost) return false;
     const gl = this.#gl;
+    if (this.#fenced) this.#fence();
     this.sent.batches = 0;
     this.sent.boxes = 0;
+    this.sent.uploaded = 0;
     this.#aim(null);
     const [r, g, b, a] = clear === null ? [0, 0, 0, 0] : rgba(clear);
     gl.clearColor(r * a, g * a, b * a, a);
@@ -294,6 +319,38 @@ export class GlPainter {
   /** Ends the frame: everything gathered is sent. */
   end(): void {
     this.#flush();
+  }
+
+  /**
+   * Whether the card was behind as this frame began: it had not yet drawn the frame before last (nor
+   * shown it, where the browser's showing is the card's work too). A frame long for the page's own
+   * work, a collection, or the browser's, leaves the card time to draw everything before it: never
+   * behind. Null where it is not told: until two frames have begun since it was first asked, after the
+   * card was lost, and unless the frames (`QUIET`) before this one copied nothing up to the card.
+   */
+  get behind(): boolean | null {
+    this.#fenced = true;
+    return this.#behind;
+  }
+
+  /** At a frame's beginning: the fences the card has passed let go of, whether it has passed last frame's, and this frame's set. */
+  #fence(): void {
+    const gl = this.#gl;
+    const fences = this.#fences;
+    while (fences.length > 0) {
+      const f = fences[0];
+      if (f === undefined || gl.getSyncParameter(f, gl.SYNC_STATUS) !== gl.SIGNALED) break;
+      gl.deleteSync(f);
+      fences.shift();
+    }
+    // Last frame's fence, set after the frame before last: not passed, the card has not drawn that.
+    this.#quiet = this.sent.uploaded > 0 ? 0 : this.#quiet + 1;
+    this.#behind = this.#counted && this.#quiet >= QUIET ? fences.length > 0 : null;
+    this.#counted = true;
+    // However far behind, three are enough to say so: the oldest let go of.
+    while (fences.length >= FENCES) gl.deleteSync(fences.shift() ?? null);
+    const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (f) fences.push(f);
   }
 
   /** Waits for the card to have drawn everything sent, for whoever times a frame. */
@@ -420,6 +477,7 @@ export class GlPainter {
     const gl = this.#gl;
     gl.bindTexture(gl.TEXTURE_2D, this.#made.atlas.t);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, place.x, place.y, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    this.sent.uploaded += w * h;
     const slot = { x: place.x, y: place.y, w, h };
     this.#slots.set(c, slot);
     return slot;
@@ -495,6 +553,7 @@ export class GlPainter {
         if (this.#tex === tex) this.#flush();
         gl.bindTexture(gl.TEXTURE_2D, tex.t);
         gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, gl.RGBA, gl.UNSIGNED_BYTE, c);
+        this.sent.uploaded += "displayWidth" in c ? c.displayWidth * c.displayHeight : c.width * c.height;
       },
     };
     this.#sheets.set(sheet, tex);
