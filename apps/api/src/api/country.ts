@@ -58,7 +58,7 @@ export const RouteBody = Schema.Struct({
  * A route as calls name it: its loading dock, by its yard (an outpost's site; null for the home, which
  * may move) and its tile there. One dock, one route; its place among the routes moves when one ends.
  */
-const RouteDock = Schema.Struct({ site: Schema.NullOr(Schema.Int), tile: Schema.Int });
+export const RouteDock = Schema.Struct({ site: Schema.NullOr(Schema.Int), tile: Schema.Int });
 /** A route joined: its loading dock (the route's name in every call after), its length in road tiles, and the yard's `rev`. */
 export const RouteJoined = Schema.Struct({ dock: RouteDock, length: Schema.Int, rev: Schema.Int });
 /** A cart bought: the route's carts now, and the yard's `rev`. */
@@ -203,10 +203,8 @@ export const TownClaims = HttpApiSchema.WithHeaders(
 
 /** A cart route as the country's list of them sends it (`GET /v1/game/country/routes`): its sites, length, legs, towns, carts and start, and whose it is. */
 const ListedRoute = Schema.Struct({
-  /** Its loading dock, with its owner the route's identity: its yard (an outpost's site; null for the owner's home, which may move) and its tile. */
-  dock: Schema.Struct({ site: Schema.NullOr(Schema.Int), tile: Schema.Int }),
-  /** Its number among its owner's routes now, the one a cart is bought on: it moves when an earlier route ends. */
-  route: Schema.Int,
+  /** Its loading dock (`RouteDock`), with its owner the route's identity, the name a cart is bought by. */
+  dock: RouteDock,
   from: Schema.Number,
   to: Schema.Number,
   length: Schema.Int,

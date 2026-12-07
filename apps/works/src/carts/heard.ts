@@ -17,23 +17,15 @@
  *   plan where it can). The same list is given back while nothing changed, so whoever holds ways by it
  *   (`carts.ts`, `#hold`) does nothing again.
  */
-import { routeSince } from "@sequoia-leaf/factory";
+import { type Dock, routeSince } from "@sequoia-leaf/factory";
 
 import { routeKey } from "./kept.ts";
 
-/**
- * A route's loading dock: the yard it stands in (an outpost's site; none for its owner's home, which
- * may move and takes its docks with it) and its tile there. One dock, one route.
- */
-export interface Dock {
-  readonly site: number | null;
-  readonly tile: number;
-}
+export type { Dock };
 
 /**
  * A cart route as the page knows it: whose (their name, none while Leaf knows none), which it is (its
- * owner's player and its loading dock: `routeId`), its number among its owner's routes now (the one a
- * cart is bought on, which moves when an earlier route ends: never its identity), between which two
+ * owner's player and its loading dock: `routeId`, the rules' `Dock`, the name a cart is bought by), between which two
  * sites, how long in road tiles and how many carts, and when its carts began (Leaf's clock,
  * milliseconds); and its three legs' lengths in whole tiles (out, the roads, in) and the towns at its
  * ends, none while they are not known, when its carts are not drawn.
@@ -42,7 +34,6 @@ export interface KnownRoute {
   readonly owner: string | null;
   readonly player: string | null;
   readonly dock: Dock | null;
-  readonly route: number | null;
   readonly from: number;
   readonly to: number;
   readonly length: number;
@@ -95,12 +86,11 @@ export function listedRoute(v: unknown): KnownRoute | null {
   );
   if (!isNumber(from) || !isNumber(to) || !isNumber(length) || !isNumber(carts) || !isNumber(since)) return null;
   if (length <= 0 || carts < 1) return null;
-  const [player, route] = [field(v, "owner"), field(v, "route")];
+  const player = field(v, "owner");
   return {
     owner: typeof name === "string" ? name : null,
     player: typeof player === "string" ? player : null,
     dock: dockOf(field(v, "dock")),
-    route: isNumber(route) ? route : null,
     from,
     to,
     length,
@@ -203,9 +193,8 @@ export interface OwnRoutes {
 
 /**
  * Your own routes from your home (`HomeRoutes`), you `me` (your player, and your name where known):
- * each by its loading dock, between its two sites, numbered as Leaf numbers it now (its place among
- * your routes), its start on Leaf's clock as Leaf lists it, from the home's own clock (`routeSince`, as
- * `route-marks.ts`): never from the page's clock, which runs on ahead of a yard catching up. Not known
+ * each by its loading dock, between its two sites, its start on Leaf's clock as Leaf lists it, from
+ * the home's own clock (`routeSince`, as `route-marks.ts`): never from the page's clock, which runs on ahead of a yard catching up. Not known
  * (null) with no home site.
  */
 export function ownRoutes(
@@ -214,7 +203,7 @@ export function ownRoutes(
 ): OwnRoutes | null {
   const home = y.homeSite;
   if (home === null) return null;
-  const routes = y.routes.flatMap((r, n) =>
+  const routes = y.routes.flatMap((r) =>
     r.length <= 0 || r.carts < 1
       ? []
       : [
@@ -222,7 +211,6 @@ export function ownRoutes(
             owner: me.name,
             player: me.player,
             dock: { site: r.from, tile: r.load },
-            route: n,
             from: r.from ?? home,
             to: r.to ?? home,
             length: r.length,
@@ -236,9 +224,9 @@ export function ownRoutes(
   return { player: me.player, routes };
 }
 
-/** One of your routes as one key: which it is, its number now, its sites, length, carts, start and owner's name. */
+/** One of your routes as one key: which it is, its sites, length, carts, start and owner's name. */
 const ownKey = (r: KnownRoute): string =>
-  `${routeId(r)}#${r.route}:${routeKey(r.from, r.to)}:${r.length}:${r.carts}:${r.since}:${r.owner}`;
+  `${routeId(r)}:${routeKey(r.from, r.to)}:${r.length}:${r.carts}:${r.since}:${r.owner}`;
 
 /** The last joining: the list and your own routes it was made of, and what it gave. */
 const joined: { listed: readonly KnownRoute[] | null; own: string; routes: readonly KnownRoute[] } = {

@@ -359,7 +359,6 @@ describe("a cart route", () => {
     expect(heard()).toEqual([
       {
         dock: { site: OUTPOST().n, tile: expect.any(Number) },
-        route: 0,
         to: A.n,
         length: Number(route["length"]),
         carts: F.CARTS_FIRST + 1,
@@ -524,8 +523,6 @@ describe("the country's list of routes", () => {
       {
         // Its loading dock (the outpost's, on its tile): with its owner, the route's identity.
         dock: { site: OUTPOST().n, tile: loadTile },
-        // Its number among its owner's routes now: the one a cart is bought on.
-        route: 0,
         from: OUTPOST().n,
         to: A.n,
         length: Number(joined["length"]),

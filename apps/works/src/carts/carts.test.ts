@@ -39,7 +39,6 @@ function route(carts: number, since = 1_000_000, to = RC.away): KnownRoute {
     owner: "Quillon",
     player: "q",
     dock: { site: RC.home, tile: n },
-    route: n,
     from: RC.home,
     to,
     length,
@@ -55,7 +54,7 @@ function between(from: number, to: number, carts: number, plan = PLAN): KnownRou
   if (said === null) throw new Error("no legs");
   const n = made.routes++;
   const length = said.legs[0] + said.legs[1] + said.legs[2];
-  return { ...route(1), dock: { site: null, tile: n }, route: n, from, to, length, carts, since: 0, ...said };
+  return { ...route(1), dock: { site: null, tile: n }, from, to, length, carts, since: 0, ...said };
 }
 /** A view of `tiles` tiles each way round a place of the country (in tiles), in the page's pixels. */
 const round = (at: { readonly x: number; readonly y: number }, tiles: number) => ({
@@ -131,7 +130,6 @@ describe("carts on the roads", () => {
       owner: "Quillon",
       player: "q",
       dock: { site: D.from, tile: 0 },
-      route: 0,
       from: D.from,
       to: D.to,
       length,

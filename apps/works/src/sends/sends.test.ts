@@ -153,6 +153,27 @@ describe("a dock's card in the rules' numbers", () => {
     expect(hands.pressed).toEqual(["Not enough Coins: 2,000 short"]);
   });
 
+  test("Buy a cart with Coins enough: its own button names the route by its loading dock at the price shown, and once it is bought the card's numbers move", () => {
+    const { y, load } = joined();
+    y.till = 10_000 * F.MILLI;
+    const r = y.routes[0];
+    if (r === undefined) throw new Error("no route");
+    const hands = handsOn();
+    const [another] = routeActions(load.x, load.y, true, hands);
+    expect(another?.label).toBe("Buy a cart");
+    another?.on(document.createElement("button"));
+    const price = F.cartPrice(F.CARTS_FIRST) ?? 0;
+    expect(hands.pressed).toEqual([`cart ${SITE}:${r.load} at ${price}`]);
+    // Leaf's yes, as the rules make it: the card says the third cart.
+    expect(F.buyCart(y, F.dockOf(r), 0, price).ok).toBe(true);
+    const words = routeBlocks(load.x, load.y, true, handsOn())
+      .map((b) => (typeof b.body === "string" ? b.body : ""))
+      .join(" | ");
+    expect(words).toContain(
+      "3 carts. A cart carries 200 things and takes 20 s there and back, so one leaves every 6.7 s.",
+    );
+  });
+
   test("what a dock's card shows of its route changes when a cart is bought, and not with every Coin the till gains", () => {
     const { y, load } = joined();
     const said = dockSays(load.x, load.y, true);
