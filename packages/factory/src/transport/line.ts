@@ -5,8 +5,10 @@
 import { toward } from "../land.ts";
 import { ACROSS, CARRY, NONE } from "../tables.ts";
 import type { TileList, Wire, Yard } from "../yard.ts";
+import { comeFirst, takeReady } from "./arrival.ts";
 import {
   arrivalPos,
+  arrivesAt,
   capHeadroom,
   type Delivery,
   LEN_MASK,
@@ -133,6 +135,7 @@ export function tryPassThrough(
   if (pos < end || depth >= MAX_DEPTH) return false;
   const out = toward(y.land, head, outDir);
   const outSide = (outDir + 2) & 3;
+  if (wire.merging.length !== 0) comeFirst(y, out, outSide, pos - end, v, false, wire, del, depth + 1);
   if (!del.accepts(y, out, n, outSide, wire)) return false;
   del.hand(y, out, n, outSide, pos - end, v, false, wire, depth + 1);
   const nextLim = pos - ACROSS;
@@ -167,6 +170,7 @@ function finishSegment(
   if (blockedK === 0 && !moved && headRefused && !del.takesTurns(y, out)) waiting[head] = 1;
 }
 
+/** Hands on a segment's first thing, `over` past the end: how far past it went (`arrivesAt`), or -1 where refused. */
 function tryExitSeg(
   y: Yard,
   t: number,
@@ -178,13 +182,15 @@ function tryExitSeg(
   v: number,
   wire: Wire,
   del: Delivery,
-): boolean {
-  if (!del.accepts(y, out, n, side, wire)) return false;
+): number {
+  if (wire.merging.length !== 0) comeFirst(y, out, side, over, v, p === ACROSS, wire, del, 0);
+  if (!del.accepts(y, out, n, side, wire)) return -1;
+  const at = arrivesAt(y, out, over, v, p === ACROSS, wire);
   y.item[t] = NONE;
   y.prog[t] = 0;
   y.via[t] = 0;
   del.hand(y, out, n, side, over, v, p === ACROSS, wire, 0);
-  return true;
+  return at;
 }
 
 const uAt = (a: { readonly [i: number]: number | undefined }, i: number): number => a[i] ?? 0;
@@ -216,8 +222,9 @@ function stepOpenSegment(y: Yard, s: number, len: number, wire: Wire, waiting: U
     const p = progs[t] ?? 0;
     let want = itemWant(k, p, v, limit);
     if (want >= end) {
-      if (tryExitSeg(y, t, n, p, out, side, want - end, v, wire, del)) {
-        limit = want - ACROSS;
+      const at = tryExitSeg(y, t, n, p, out, side, want - end, v, wire, del);
+      if (at >= 0) {
+        limit = end + at - ACROSS;
         moved = true;
         continue;
       }
@@ -244,6 +251,7 @@ function stepOpenSegment(y: Yard, s: number, len: number, wire: Wire, waiting: U
   }
 
   finishSegment(y, s, t0, head, out, end, v, hadTail, hadAny, blockedK, limit, moved, headRefused, wire, waiting, del);
+  if (wire.merging[s] === 1) takeReady(y, t0, s, wire, del);
 }
 
 function stepSelfLoopSegment(y: Yard, s: number, len: number, wire: Wire, waiting: Uint8Array, del: Delivery): void {

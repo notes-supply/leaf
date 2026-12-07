@@ -1,7 +1,7 @@
 /**
  * Shared constants, interfaces, and zero-allocation helpers for the 1D transport-line belt engine.
  */
-import { ACROSS, NONE } from "../tables.ts";
+import { ACROSS, CARRY, NONE } from "../tables.ts";
 import type { TileList, Wire, Yard } from "../yard.ts";
 
 /** Maximum pass-through hops in one tick: guards pure-junction cycles without limiting real lines. */
@@ -68,7 +68,8 @@ export interface CompiledTransport {
   readonly nodeHeadroom: Int16Array;
   readonly nodePull: Uint8Array;
   readonly nodeStepped: Uint8Array;
-  readonly merges: TileList;
+  readonly fast: TileList;
+  readonly merging: Uint8Array;
 }
 
 /** Scales excess progress `over` from speed `vFrom` into speed `vTo`. */
@@ -102,6 +103,19 @@ export function arrivalPos(
   const want = (fromWait || vFrom > v) && pull > scaled ? pull : scaled;
   const pos = want < headroom ? want : headroom;
   return pos < 0 ? 0 : pos;
+}
+
+/**
+ * Where in the carrier `to` a thing handed to it `over` past its edge at `vFrom` comes to by the tick's
+ * end, where it came from a carrier faster than a tile a tick and as fast as `to`: as `to` places it
+ * (`arrivalPos`), further where it waited and `to` pulls it up behind what went before, and less where
+ * `to` holds it back. What handed it keeps room behind it from there; `over` for anything else.
+ */
+export function arrivesAt(y: Yard, to: number, over: number, vFrom: number, fromWait: boolean, wire: Wire): number {
+  if (vFrom <= ACROSS) return over;
+  const node = wire.nodeOf.length > 0 ? (wire.nodeOf[to] ?? -1) : -1;
+  if (node < 0 || wire.nodeStepped[node] !== wire.phase || (CARRY[y.grade[to] ?? 0] ?? 0) !== vFrom) return over;
+  return arrivalPos(over, vFrom, vFrom, fromWait, wire.nodePull[node] ?? 0, wire.nodeHeadroom[node] ?? 0);
 }
 
 export function tunnelItem(y: Yard, wayInTile: number, far: number, at: number, span: number, k: number): number {

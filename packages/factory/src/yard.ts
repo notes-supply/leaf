@@ -188,8 +188,13 @@ export interface Wire {
   readonly nodeHeadroom: Int16Array;
   readonly nodePull: Uint8Array;
   readonly nodeStepped: Uint8Array;
-  /** Fast (`v > ACROSS`) joiners, splitters with ways in and far mouths that take turns, for end-of-tick fair merge pulls. */
-  readonly merges: TileList;
+  /**
+   * Carriers of one tile faster than a tile a tick (joiners, splitters, sorters, belts of one tile, far
+   * mouths that take turns), downstream first, for the end of handing on (`transport/catchup.ts`).
+   */
+  readonly fast: TileList;
+  /** 1 for each node faster than a tile a tick that more than one thing hands into (`transport/arrival.ts`'s `takeReady`). */
+  readonly merging: Uint8Array;
   /** Rolling 1..255 tick stamp for `nodeStepped`, so ticks never touch map-sized arrays. */
   phase: number;
 }

@@ -260,6 +260,15 @@ for their range.
   gatherer 30; a Study 100 for each folio.
 - **Belts** move `CARRY[grade]` eighths of a tile a tick: a tile in 4, 3, 2 or 1 ticks; so do
   tunnels, splitters, joiners and sorters, each at its own grade. No grade carries past a tile a tick.
+- **Fast carriers of one tile.** Grades 6 to 9 carry more than a tile a tick (`CARRY` over `ACROSS`),
+  so a joiner, splitter, sorter, belt fed from a side or far mouth fed from a side passes more than
+  one thing a tick, and never fewer than its grade carries. One more than one thing hands into
+  (`Wire.merging`) takes things as they reach it (`transport/arrival.ts`): its next place goes to what
+  reaches its edge in time for it, in turn where its ways take turns, and a thing that waited there is
+  always in time. The carriers of one tile behind it step right after it (`drain`), so which way a row
+  faces changes nothing. At the end of the tick each fast carrier of one tile, downstream first, sends
+  again what it was refused and takes in what waits (`transport/catchup.ts`). Grades 1 to 5 play as
+  they always have.
 - **Power** is counted in halves: a piece draws its kind's power once for each half its grade draws
   (2, 3, 4: `drawnAt`), and the depot, waterwheels and boilers give 2 halves for each power. Every
   screen reads power from `power` (with `speed`, the whole per cent machines work at, rounded down),

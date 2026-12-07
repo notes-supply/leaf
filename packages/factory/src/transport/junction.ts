@@ -1,28 +1,19 @@
 /**
  * Single-tile carriers, junctions (`SPLITTER`, `JOINER`, `SORTER`, 1-tile `BELT`), carrier room
- * queries, readiness checks, and fair high-speed merge pulling (`pullMerges`). Zero-allocation.
+ * queries and readiness checks, and the carriers of one tile behind a fast merging one stepping right
+ * after it (`drain`). Zero-allocation.
  */
 import { sortedWay } from "../kinds/sorter.ts";
 import { toward } from "../land.ts";
-import {
-  ACROSS,
-  CARRIES,
-  CARRY,
-  CRATE,
-  HOLDS,
-  ITEM_COUNT,
-  NONE,
-  SORTER,
-  SPAN_MOST,
-  SPANS,
-  SPLITTER,
-} from "../tables.ts";
-import { ahead, farDir, farInDir, farInTile, farOut, otherMouth, WAY_TURN, wayIn } from "../tiles.ts";
-import { holderOf, take, tunnelOf, type Wire, type Yard } from "../yard.ts";
+import { ACROSS, CARRY, NONE, SORTER, SPAN_MOST, SPANS, SPLITTER } from "../tables.ts";
+import { ahead, farDir, otherMouth, WAY_TURN } from "../tiles.ts";
+import { tunnelOf, type Wire, type Yard } from "../yard.ts";
+import { comeFirst, takeReady } from "./arrival.ts";
 import { handIntoSegment } from "./line.ts";
+import { feedsTarget, isSingle, mergeSource } from "./pull.ts";
 import {
   arrivalPos,
-  clearTunnelSlot,
+  arrivesAt,
   type Delivery,
   LEN_MASK,
   LOOP_BIT,
@@ -30,17 +21,64 @@ import {
   tunnelItem,
   tunnelProg,
 } from "./shared.ts";
-import { farOnTurn, farTurnAfter, handIntoTunnelIn, syncTunnelFromFar } from "./tunnel.ts";
+import { farTurnAfter, handIntoTunnelIn, syncTunnelFromFar } from "./tunnel.ts";
 
-const nodeAt = (wire: Wire, i: number): number => (wire.nodeOf.length > 0 ? (wire.nodeOf[i] ?? -1) : -1);
+export const nodeAt = (wire: Wire, i: number): number => (wire.nodeOf.length > 0 ? (wire.nodeOf[i] ?? -1) : -1);
 
-function setNode(wire: Wire, node: number, headroom: number, pull: number): void {
+export function setNode(wire: Wire, node: number, headroom: number, pull: number): void {
   if (node < 0) return;
   wire.nodeHeadroom[node] = headroom;
   wire.nodePull[node] = pull;
 }
 
+/**
+ * A carrier of one tile holding a thing at its edge that it could not send on is shut for the rest of
+ * the tick, as one holding a thing anywhere is (-1); the headroom says, below that, how far past its
+ * edge the thing could have gone (`blocked`), for the end of the tick to send it on (`catchup.ts`).
+ */
+const blocked = (over: number): number => -2 - over;
+
+/**
+ * How far past its edge the thing a carrier of one tile holds there may go, if it goes now: as far as
+ * it could have gone when the carrier stepped. One passed over in the tick (it waited) steps here.
+ */
+export function blockedOver(node: number, v: number, wire: Wire): number {
+  if (node < 0) return 0;
+  if (wire.nodeStepped[node] !== wire.phase) {
+    const over = v > ACROSS ? v - ACROSS : 0;
+    wire.nodeStepped[node] = wire.phase;
+    setNode(wire, node, blocked(over), 0);
+    return over;
+  }
+  const h = wire.nodeHeadroom[node] ?? -1;
+  return h <= -2 ? -2 - h : 0;
+}
+
 // ---------- single-tile carriers & junctions ----------
+
+/**
+ * Hands the thing `n` to the tile `to` by its side `side`, `over` past the edge at `v`, if it takes it:
+ * first, into a fast carrier more than one thing hands into, what reaches it before this (`comeFirst`).
+ * Says how far past the edge it went (`arrivesAt`), or -1 where it was refused.
+ */
+function give(
+  y: Yard,
+  to: number,
+  n: number,
+  side: number,
+  over: number,
+  v: number,
+  fromWait: boolean,
+  wire: Wire,
+  del: Delivery,
+  depth: number,
+): number {
+  if (wire.merging.length !== 0) comeFirst(y, to, side, over, v, fromWait, wire, del, depth);
+  if (!del.accepts(y, to, n, side, wire)) return -1;
+  const at = arrivesAt(y, to, over, v, fromWait, wire);
+  del.hand(y, to, n, side, over, v, fromWait, wire, depth);
+  return at;
+}
 
 function routeSplitter(
   y: Yard,
@@ -53,7 +91,7 @@ function routeSplitter(
   wire: Wire,
   del: Delivery,
   depth: number,
-): boolean {
+): number {
   const closed = (y.shut[i] ?? 0) | (y.ins[i] ?? 0);
   const land = y.land;
   const first = (y.first[i] ?? 0) - 1;
@@ -61,10 +99,8 @@ function routeSplitter(
     const outDir = (d + (WAY_TURN[first] ?? 0)) & 3;
     const to = toward(land, i, outDir);
     const side = (outDir + 2) & 3;
-    if (del.accepts(y, to, n, side, wire)) {
-      del.hand(y, to, n, side, over, v, fromWait, wire, depth);
-      return true;
-    }
+    const at = give(y, to, n, side, over, v, fromWait, wire, del, depth);
+    if (at >= 0) return at;
   }
   const turn = (y.turn[i] ?? 0) & 3;
   for (let w = 0; w < 3; w++) {
@@ -73,16 +109,19 @@ function routeSplitter(
     const outDir = (d + (WAY_TURN[way] ?? 0)) & 3;
     const to = toward(land, i, outDir);
     const side = (outDir + 2) & 3;
-    if (!del.accepts(y, to, n, side, wire)) continue;
+    const at = give(y, to, n, side, over, v, fromWait, wire, del, depth);
+    if (at < 0) continue;
     y.turn[i] = ((y.turn[i] ?? 0) & ~3) | ((way + 1) % 3);
-    del.hand(y, to, n, side, over, v, fromWait, wire, depth);
-    return true;
+    return at;
   }
-  return false;
+  return -1;
 }
 
-/** Routes item `n` out of a single-tile carrier (`SPLITTER`, `SORTER`, `JOINER`, 1-tile `BELT`, or sideloaded `farMouth`). */
-function routeJunction(
+/**
+ * Routes item `n` out of a single-tile carrier (`SPLITTER`, `SORTER`, `JOINER`, 1-tile `BELT`, or
+ * sideloaded `farMouth`): how far past its edge it went (`give`), or -1 where it could not go.
+ */
+export function routeJunction(
   y: Yard,
   i: number,
   n: number,
@@ -92,25 +131,17 @@ function routeJunction(
   wire: Wire,
   del: Delivery,
   depth: number,
-): boolean {
+): number {
   const k = y.kind[i] ?? NONE;
   const d = y.dir[i] ?? 0;
   if (k === SPLITTER) return routeSplitter(y, i, d, n, over, v, fromWait, wire, del, depth);
   if (k === SORTER) {
     const way = sortedWay(y, i, n);
     const outDir = (d + (WAY_TURN[way] ?? 0)) & 3;
-    const to = toward(y.land, i, outDir);
-    const side = (outDir + 2) & 3;
-    if (!del.accepts(y, to, n, side, wire)) return false;
-    del.hand(y, to, n, side, over, v, fromWait, wire, depth);
-    return true;
+    return give(y, toward(y.land, i, outDir), n, (outDir + 2) & 3, over, v, fromWait, wire, del, depth);
   }
   const outDir = SPANS[k] === 1 && (y.span[i] ?? 0) < 0 ? farDir(y, i) : d;
-  const to = toward(y.land, i, outDir);
-  const side = (outDir + 2) & 3;
-  if (!del.accepts(y, to, n, side, wire)) return false;
-  del.hand(y, to, n, side, over, v, fromWait, wire, depth);
-  return true;
+  return give(y, toward(y.land, i, outDir), n, (outDir + 2) & 3, over, v, fromWait, wire, del, depth);
 }
 
 function markJunctionWait(y: Yard, i: number, n: number, wire: Wire, del: Delivery): void {
@@ -126,15 +157,26 @@ function markJunctionWait(y: Yard, i: number, n: number, wire: Wire, del: Delive
   }
 }
 
+/**
+ * A carrier of one tile has room this tick (`room`, and `pull` for a thing that waited): one more
+ * than one thing hands into, faster than a tile a tick, takes what is ready at its ways in (`takeReady`).
+ */
+function opened(y: Yard, i: number, node: number, room: number, pull: number, wire: Wire, del: Delivery): void {
+  setNode(wire, node, room, pull);
+  if (wire.merging[node] === 1) takeReady(y, i, node, wire, del);
+}
+
 /** Advances a single-tile carrier (`SPLITTER`, `JOINER`, `SORTER`, or 1-tile `BELT`) in `handOn`. */
 export function stepJunction(y: Yard, i: number, wire: Wire, del: Delivery): void {
   const node = nodeAt(wire, i);
+  // One that stepped already this tick, behind a fast carrier more than one thing hands into (`drain`).
+  if (node >= 0 && wire.nodeStepped[node] === wire.phase) return;
   const v = CARRY[y.grade[i] ?? 0] ?? 0;
   if (node >= 0) wire.nodeStepped[node] = wire.phase;
   setNode(wire, node, -1, 0);
   const n = y.item[i] ?? NONE;
   if (n === NONE) {
-    setNode(wire, node, ACROSS + v, v > ACROSS ? v - ACROSS : 0);
+    opened(y, i, node, ACROSS + v, v > ACROSS ? v - ACROSS : 0, wire, del);
     return;
   }
   const p = y.prog[i] ?? 0;
@@ -146,17 +188,50 @@ export function stepJunction(y: Yard, i: number, wire: Wire, del: Delivery): voi
     return;
   }
   const over = next - ACROSS;
-  if (routeJunction(y, i, n, over, v, wasWait, wire, del, 0)) {
+  const at = routeJunction(y, i, n, over, v, wasWait, wire, del, 0);
+  if (at >= 0) {
     y.item[i] = NONE;
     y.prog[i] = 0;
     y.via[i] = 0;
     del.roomBeside(y, i, wire.waiting);
-    setNode(wire, node, over, over < v ? over : v - 1);
+    opened(y, i, node, at, at < v ? at : v - 1, wire, del);
     return;
   }
   y.prog[i] = ACROSS;
-  setNode(wire, node, -1, 0);
+  setNode(wire, node, blocked(over), 0);
   markJunctionWait(y, i, n, wire, del);
+}
+
+/** Whether every carrier the carrier of one tile `s` hands to has stepped this tick. */
+function outsStepped(y: Yard, s: number, wire: Wire, del: Delivery): boolean {
+  const k = y.kind[s] ?? NONE;
+  const ways = k === SPLITTER || k === SORTER ? 3 : 1;
+  for (let way = 0; way < ways; way++) {
+    const to = ways === 1 ? ahead(y, s) : del.wayOut(y, s, way);
+    const node = to >= 0 ? nodeAt(wire, to) : -1;
+    if (node >= 0 && wire.nodeStepped[node] !== wire.phase) return false;
+  }
+  return true;
+}
+
+/**
+ * Once a fast carrier more than one thing hands into has stepped (`Wire.merging`, its tile `j`), the
+ * carriers of one tile that hand to it step at once, and those that hand to them, while all they hand
+ * to have stepped: what comes along the row behind it reaches it before what its other ways in bring,
+ * whichever of them the tick would have stepped first (`comeFirst` then puts them in order).
+ */
+export function drain(y: Yard, j: number, wire: Wire, del: Delivery): void {
+  const isSplitter = y.kind[j] === SPLITTER;
+  const ways = isSplitter ? 4 : 3;
+  for (let s = 0; s < ways; s++) {
+    const src = mergeSource(y, j, s, isSplitter);
+    if (src < 0 || !isSingle(y, src, wire) || SPANS[y.kind[src] ?? NONE] === 1) continue;
+    const node = nodeAt(wire, src);
+    if (wire.nodeStepped[node] === wire.phase || !feedsTarget(y, src, y.kind[src] ?? NONE, j, del)) continue;
+    if (!outsStepped(y, src, wire, del)) continue;
+    stepJunction(y, src, wire, del);
+    drain(y, src, wire, del);
+  }
 }
 
 // ---------- receiving into any carrier ----------
@@ -193,7 +268,7 @@ function passThroughSingle(
   del: Delivery,
   depth: number,
 ): boolean {
-  if (!routeJunction(y, to, n, over2, v, false, wire, del, depth + 1)) return false;
+  if (routeJunction(y, to, n, over2, v, false, wire, del, depth + 1) < 0) return false;
   wire.nodeHeadroom[node] = over2;
   if (over2 < pull) wire.nodePull[node] = over2 > 0 ? over2 : 0;
   if (isFar) syncTunnelFromFar(y, to, false, over2, wire);
@@ -225,17 +300,19 @@ function handIntoSingle(
   }
   const v = CARRY[y.grade[to] ?? 0] ?? 0;
   const pull = wire.nodePull[node] ?? 0;
-  let pos = arrivalPos(over, vFrom, v, fromWait, pull, wire.nodeHeadroom[node] ?? 0);
+  const pos = arrivalPos(over, vFrom, v, fromWait, pull, wire.nodeHeadroom[node] ?? 0);
   const isFar = isFarMouth(y, to);
-  if (pos >= ACROSS && depth < MAX_DEPTH) {
-    if (passThroughSingle(y, to, node, n, pos - ACROSS, v, pull, isFar, wire, del, depth)) return;
-    pos = ACROSS;
-  }
+  if (
+    pos >= ACROSS &&
+    depth < MAX_DEPTH &&
+    passThroughSingle(y, to, node, n, pos - ACROSS, v, pull, isFar, wire, del, depth)
+  )
+    return;
   const landed = pos > ACROSS ? ACROSS : pos;
   y.item[to] = n;
   y.prog[to] = landed;
   y.via[to] = 1 + side;
-  setNode(wire, node, -1, 0);
+  setNode(wire, node, landed === ACROSS ? blocked(pos - ACROSS) : -1, 0);
   if (isFar) syncTunnelFromFar(y, to, true, landed, wire);
 }
 
@@ -266,17 +343,6 @@ export function handIntoCarrier(
 
 // ---------- readiness for turn-taking junctions ----------
 
-function feedsTarget(y: Yard, i: number, k: number, to: number, del: Delivery): boolean {
-  if (k === SPLITTER) return del.wayOut(y, i, 0) === to || del.wayOut(y, i, 1) === to || del.wayOut(y, i, 2) === to;
-  if (k === SORTER) {
-    const n = y.item[i] ?? NONE;
-    if (n === NONE) return false;
-    return del.wayOut(y, i, sortedWay(y, i, n)) === to;
-  }
-  if (SPANS[k] === 1) return (y.span[i] ?? 0) < 0 && farOut(y, i) === to;
-  return ahead(y, i) === to;
-}
-
 function segHasReady(y: Yard, node: number, v: number, wire: Wire): boolean {
   const start = wire.segStart[node] ?? 0;
   const len = (wire.segLen[node] ?? 0) & LEN_MASK;
@@ -305,248 +371,23 @@ function tunnelHasReady(y: Yard, far: number, v: number): boolean {
   return false;
 }
 
-/** Whether a carrying tile `i` has an item ready for `to` during this tick (whether or not `i` has stepped yet). */
+/**
+ * Whether a carrying tile `i` has an item ready for `to` during this tick (whether or not `i` has
+ * stepped yet). For a `to` faster than a tile a tick, which has room for more than one thing a tick,
+ * only a thing that has waited at the edge: held there since `i` stepped, or since the tick before.
+ */
 export function readyCarrier(y: Yard, i: number, to: number, wire: Wire, del: Delivery): boolean {
-  const k = y.kind[i] ?? NONE;
-  if (!feedsTarget(y, i, k, to, del)) return false;
+  if (!feedsTarget(y, i, y.kind[i] ?? NONE, to, del)) return false;
   const node = nodeAt(wire, i);
-  if (node < 0 || wire.nodeStepped[node] === wire.phase) return y.item[i] !== NONE && (y.prog[i] ?? 0) >= ACROSS;
+  if (node < 0 || wire.nodeStepped[node] === wire.phase || (CARRY[y.grade[to] ?? 0] ?? 0) > ACROSS)
+    return y.item[i] !== NONE && (y.prog[i] ?? 0) >= ACROSS;
+  return readyInTick(y, i, node, wire);
+}
+
+/** Whether a carrying tile `i` (its node), not stepped yet, brings an item to its edge this tick. */
+function readyInTick(y: Yard, i: number, node: number, wire: Wire): boolean {
   const v = CARRY[y.grade[i] ?? 0] ?? 0;
   if (node < wire.segCount) return segHasReady(y, node, v, wire);
-  if (SPANS[k] === 1 && (y.span[i] ?? 0) < 0) return tunnelHasReady(y, i, v);
+  if (SPANS[y.kind[i] ?? NONE] === 1 && (y.span[i] ?? 0) < 0) return tunnelHasReady(y, i, v);
   return y.item[i] !== NONE && (y.prog[i] ?? 0) + v >= ACROSS;
-}
-
-// ---------- fast multi-input merge pull ----------
-
-function takeSegTile(
-  y: Yard,
-  head: number,
-  t: number,
-  idx: number,
-  dst: number,
-  side: number,
-  n: number,
-  v: number,
-  wire: Wire,
-  del: Delivery,
-): boolean {
-  if ((y.prog[t] ?? 0) < ACROSS || !del.accepts(y, dst, n, side, wire)) return false;
-  y.item[t] = NONE;
-  y.prog[t] = 0;
-  y.via[t] = 0;
-  del.hand(y, dst, n, side, 0, v, true, wire, 0);
-  wire.waiting[head] = 0;
-  if (idx === 0) del.roomBeside(y, t, wire.waiting);
-  return true;
-}
-
-function pullFromSegment(
-  y: Yard,
-  src: number,
-  node: number,
-  dst: number,
-  side: number,
-  wire: Wire,
-  del: Delivery,
-): boolean {
-  const start = wire.segStart[node] ?? 0;
-  const len = (wire.segLen[node] ?? 0) & LEN_MASK;
-  const tiles = wire.segTiles;
-  const head = tiles[start + len - 1] ?? 0;
-  if (head !== src || ahead(y, head) !== dst) return false;
-  const v = CARRY[y.grade[head] ?? 0] ?? 0;
-  const lim = Math.min(len, Math.max(1, Math.floor(v / ACROSS)));
-  for (let d = 0; d < lim; d++) {
-    const idx = len - 1 - d;
-    const t = tiles[start + idx] ?? 0;
-    const n = y.item[t] ?? NONE;
-    if (n !== NONE) return takeSegTile(y, head, t, idx, dst, side, n, v, wire, del);
-  }
-  return false;
-}
-
-function takeTunnelSlot(
-  y: Yard,
-  wayInTile: number,
-  src: number,
-  at: number,
-  span: number,
-  idx: number,
-  dst: number,
-  side: number,
-  n: number,
-  v: number,
-  turns: boolean,
-  wire: Wire,
-  del: Delivery,
-): boolean {
-  if (tunnelProg(y, wayInTile, src, at, span, idx) < ACROSS || !del.accepts(y, dst, n, side, wire)) return false;
-  clearTunnelSlot(y, wayInTile, src, at, span, idx);
-  del.hand(y, dst, n, side, 0, v, true, wire, 0);
-  wire.waiting[src] = 0;
-  if (turns) del.roomBeside(y, src, wire.waiting);
-  if (idx === 0) del.roomBeside(y, wayInTile, wire.waiting);
-  return true;
-}
-
-function pullFromTunnel(y: Yard, src: number, dst: number, side: number, wire: Wire, del: Delivery): boolean {
-  if ((y.span[src] ?? 0) >= 0 || farOut(y, src) !== dst) return false;
-  const wayInTile = otherMouth(y, src);
-  const span = wayInTile >= 0 ? (y.span[wayInTile] ?? 0) : 0;
-  const tRow = wayInTile >= 0 ? tunnelOf(y, wayInTile) : -1;
-  if (span <= 0 || tRow < 0) return false;
-  const turns = wire.tunnelTurns[tRow] === 1;
-  const v = CARRY[y.grade[src] ?? 0] ?? 0;
-  const at = tRow * SPAN_MOST;
-  const total = span + 2;
-  // When a far mouth takes turns with its sides, it is a single-tile merge: never reach past it underground.
-  const lim = turns ? 1 : Math.min(total, Math.max(1, Math.floor(v / ACROSS)));
-  for (let d = 0; d < lim; d++) {
-    const idx = total - 1 - d;
-    const n = tunnelItem(y, wayInTile, src, at, span, idx);
-    if (n !== NONE) return takeTunnelSlot(y, wayInTile, src, at, span, idx, dst, side, n, v, turns, wire, del);
-  }
-  return false;
-}
-
-function pullFromSingle(
-  y: Yard,
-  src: number,
-  k: number,
-  dst: number,
-  side: number,
-  wire: Wire,
-  del: Delivery,
-): boolean {
-  const n = y.item[src] ?? NONE;
-  if (n === NONE || (y.prog[src] ?? 0) < ACROSS || !feedsTarget(y, src, k, dst, del)) return false;
-  if (!del.accepts(y, dst, n, side, wire)) return false;
-  y.item[src] = NONE;
-  y.prog[src] = 0;
-  y.via[src] = 0;
-  del.hand(y, dst, n, side, 0, CARRY[y.grade[src] ?? 0] ?? 0, true, wire, 0);
-  del.roomBeside(y, src, wire.waiting);
-  return true;
-}
-
-function mostHeldIn(y: Yard, r: number): number {
-  const stock = y.holders.stock;
-  let best: number = NONE;
-  let bestCount = 0;
-  for (let item = 0; item < ITEM_COUNT; item++) {
-    const has = stock[r * ITEM_COUNT + item] ?? 0;
-    if (has > bestCount) {
-      best = item;
-      bestCount = has;
-    }
-  }
-  return best;
-}
-
-function pullFromHolder(
-  y: Yard,
-  src: number,
-  k: number,
-  dst: number,
-  side: number,
-  wire: Wire,
-  del: Delivery,
-): boolean {
-  if (ahead(y, src) !== dst) return false;
-  const h = y.holders;
-  const r = holderOf(y, src);
-  if (h.open[r] === 0) return false;
-  const out = h.out[r] ?? NONE;
-  const fromStock = out === NONE && k === CRATE && (h.count[r] ?? 0) > 0;
-  const n = fromStock ? mostHeldIn(y, r) : out;
-  if (n === NONE || !del.accepts(y, dst, n, side, wire)) return false;
-  if (fromStock) take(h, r, n);
-  else if ((h.more[r] ?? 0) > 0) h.more[r] = (h.more[r] ?? 1) - 1;
-  else h.out[r] = NONE;
-  del.hand(y, dst, n, side, 0, ACROSS, true, wire, 0);
-  del.roomBeside(y, src, wire.waiting);
-  return true;
-}
-
-/** Pulls one waiting item (`prog === ACROSS` or holder output) from feeder `src` into fast turn-taking junction `dst`. */
-function pullOneWaiting(y: Yard, src: number, dst: number, side: number, wire: Wire, del: Delivery): boolean {
-  if (src < 0) return false;
-  const k = y.kind[src] ?? NONE;
-  if (k === NONE) return false;
-  const node = nodeAt(wire, src);
-  if (node >= 0 && node < wire.segCount) return pullFromSegment(y, src, node, dst, side, wire, del);
-  if (SPANS[k] === 1) return pullFromTunnel(y, src, dst, side, wire, del);
-  if (CARRIES[k] === 1) return pullFromSingle(y, src, k, dst, side, wire, del);
-  return HOLDS[k] === 1 ? pullFromHolder(y, src, k, dst, side, wire, del) : false;
-}
-
-function mergeSource(y: Yard, j: number, s: number, isSplitter: boolean): number {
-  if (!isSplitter) return (y.span[j] ?? 0) < 0 ? farInTile(y, j, s) : wayIn(y, j, s);
-  if (s === 0) return wayIn(y, j, 0);
-  const way = s - 1;
-  return (((y.ins[j] ?? 0) >> way) & 1) === 1 ? toward(y.land, j, (y.dir[j] ?? 0) + (WAY_TURN[way] ?? 0)) : -1;
-}
-
-function mergeSide(y: Yard, j: number, s: number, isSplitter: boolean): number {
-  const d = y.dir[j] ?? 0;
-  if (!isSplitter)
-    return (y.span[j] ?? 0) < 0 ? farInDir(y, j, s) : s === 0 ? (d + 2) & 3 : s === 1 ? (d + 3) & 3 : (d + 1) & 3;
-  return s === 0 ? (d + 2) & 3 : (d + (WAY_TURN[s - 1] ?? 0)) & 3;
-}
-
-/**
- * Pulls the first thing waiting in a tunnel behind its far mouth `far` (as many tiles back as the far
- * mouth carries in a tick, as a joiner pulls from a belt) into the far mouth, on the tunnel's turn (its
- * way in 0): the far mouth takes it as handed from behind.
- */
-function pullFromOwnTunnel(y: Yard, far: number, wire: Wire, del: Delivery): boolean {
-  const wayInTile = otherMouth(y, far);
-  const span = wayInTile >= 0 ? (y.span[wayInTile] ?? 0) : 0;
-  const tRow = wayInTile >= 0 ? tunnelOf(y, wayInTile) : -1;
-  if (span <= 0 || tRow < 0) return false;
-  const at = tRow * SPAN_MOST;
-  const v = CARRY[y.grade[far] ?? 0] ?? 0;
-  const lim = Math.min(span + 1, Math.max(1, Math.floor(v / ACROSS)));
-  for (let d = 0; d < lim; d++) {
-    const idx = span - d;
-    const n = tunnelItem(y, wayInTile, far, at, span, idx);
-    if (n === NONE) continue;
-    if (tunnelProg(y, wayInTile, far, at, span, idx) < ACROSS) return false;
-    if (!carrierRoom(y, far, wire) || !farOnTurn(y, far, 0, wire, del)) return false;
-    clearTunnelSlot(y, wayInTile, far, at, span, idx);
-    del.hand(y, far, n, ((y.dir[far] ?? 0) + 2) & 3, 0, v, true, wire, 0);
-    if (idx === 0) del.roomBeside(y, wayInTile, wire.waiting);
-    return true;
-  }
-  return false;
-}
-
-function pullMergeOnce(y: Yard, j: number, isSplitter: boolean, ways: number, wire: Wire, del: Delivery): boolean {
-  const turn = isSplitter ? (y.turn[j] ?? 0) >> 2 : (y.turn[j] ?? 0);
-  const far = !isSplitter && (y.span[j] ?? 0) < 0;
-  for (let w = 0; w < ways; w++) {
-    const s = (turn + w) % ways;
-    if (far && s === 0) {
-      if (pullFromOwnTunnel(y, j, wire, del)) return true;
-      continue;
-    }
-    const src = mergeSource(y, j, s, isSplitter);
-    if (src >= 0 && pullOneWaiting(y, src, j, mergeSide(y, j, s, isSplitter), wire, del)) return true;
-  }
-  return false;
-}
-
-/** Fairly pulls remaining ready items into fast (`v > ACROSS`) joiners, splitters with ways in and far mouths with wide mouths. */
-export function pullMerges(y: Yard, wire: Wire, del: Delivery): void {
-  const merges = wire.merges;
-  for (let m = 0; m < merges.length; m++) {
-    const j = merges[m] ?? 0;
-    const node = wire.nodeOf[j] ?? -1;
-    if (node < 0) continue;
-    const isSplitter = y.kind[j] === SPLITTER;
-    const ways = isSplitter ? 4 : 3;
-    for (let pulled = 0; pulled < 8 && y.item[j] === NONE && (wire.nodeHeadroom[node] ?? -1) >= 0; pulled++)
-      if (!pullMergeOnce(y, j, isSplitter, ways, wire, del)) break;
-  }
 }

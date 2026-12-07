@@ -5,7 +5,7 @@
  */
 import { RULES } from "../kinds/list.ts";
 import { outsOf, OWN, pieceOf } from "../sizes.ts";
-import { ACROSS, BELT, CARRIES, CARRY, JOINER, NONE, SPANS, SPLITTER, WAYS } from "../tables.ts";
+import { ACROSS, BELT, CARRIES, CARRY, NONE, SPANS, WAYS } from "../tables.ts";
 import { ahead, farMouth, farOut, otherMouth } from "../tiles.ts";
 import { type TileList, tunnelOf, type Yard } from "../yard.ts";
 import {
@@ -162,7 +162,8 @@ function emptyTransport(y: Yard, del: Delivery): CompiledTransport {
     nodeHeadroom: EMPTY_I16,
     nodePull: EMPTY_U8,
     nodeStepped: EMPTY_U8,
-    merges: EMPTY_U16,
+    fast: EMPTY_U16,
+    merging: EMPTY_U8,
   };
 }
 
@@ -240,11 +241,48 @@ function compileTunnels(y: Yard, inCount: Uint8Array) {
   return { tunnelBlocked: new Uint8Array(rows), tunnelTurns };
 }
 
-/** A joiner, a splitter with ways in, or a far mouth that takes turns, faster than a tile a tick. */
-function isFastMerge(y: Yard, i: number, k: number, inCount: Uint8Array): boolean {
-  if ((CARRY[y.grade[i] ?? 0] ?? 0) <= ACROSS) return false;
-  if (SPANS[k] === 1) return fedFarMouth(y, i, k, inCount);
-  return k === JOINER || (k === SPLITTER && (y.ins[i] ?? 0) !== 0);
+/** A carrier of one tile faster than a tile a tick: a joiner, splitter, sorter or belt of its own, or a far mouth that takes turns. */
+function isFastSingle(y: Yard, i: number, nodeOf: Int16Array, segCount: number, inCount: Uint8Array): boolean {
+  const k = y.kind[i] ?? NONE;
+  if (CARRIES[k] !== 1 || (nodeOf[i] ?? -1) < segCount || (CARRY[y.grade[i] ?? 0] ?? 0) <= ACROSS) return false;
+  return SPANS[k] !== 1 || fedFarMouth(y, i, k, inCount);
+}
+
+/**
+ * 1 for each node faster than a tile a tick that more than one thing hands into: a carrier of one
+ * tile, a far mouth that takes turns, or a belt whose tail is fed from more than one side
+ * (`takeReady`).
+ */
+function mergingOf(
+  y: Yard,
+  nodeOf: Int16Array,
+  nodeCount: number,
+  segCount: number,
+  tails: readonly number[],
+  inCount: Uint8Array,
+): Uint8Array {
+  const merging = new Uint8Array(nodeCount);
+  const fast = (i: number): boolean => (CARRY[y.grade[i] ?? 0] ?? 0) > ACROSS;
+  for (let s = 0; s < segCount; s++) {
+    const t0 = tails[s] ?? 0;
+    if (fast(t0) && (inCount[t0] ?? 0) >= 2) merging[s] = 1;
+  }
+  for (let i = 0; i < y.kind.length; i++) {
+    const node = nodeOf[i] ?? -1;
+    if (node < segCount || !isFastSingle(y, i, nodeOf, segCount, inCount)) continue;
+    if ((inCount[i] ?? 0) >= 2 || SPANS[y.kind[i] ?? NONE] === 1) merging[node] = 1;
+  }
+  return merging;
+}
+
+/** The fast carriers of one tile, in the order things are handed on in: downstream first. */
+function fastOf(y: Yard, order: TileList, nodeOf: Int16Array, segCount: number, inCount: Uint8Array): TileList {
+  const fast: number[] = [];
+  for (let o = 0; o < order.length; o++) {
+    const i = order[o] ?? 0;
+    if (isFastSingle(y, i, nodeOf, segCount, inCount)) fast.push(i);
+  }
+  return tileList(fast, y.kind.length);
 }
 
 /** Compiles multi-tile same-grade belt segments (`len >= 2`), carrier nodes, fast merge list, and `order`. */
@@ -264,16 +302,11 @@ export function compileTransport(y: Yard, taken: Uint8Array, del: Delivery): Com
 
   const segCount = starts.length;
   let nodeCount = segCount;
-  const merges: number[] = [];
-  for (let i = 0; i < n; i++) {
-    const k = y.kind[i] ?? NONE;
-    if (CARRIES[k] !== 1 || nodeOf[i] !== -1) continue;
-    nodeOf[i] = nodeCount++;
-    if (isFastMerge(y, i, k, inCount)) merges.push(i);
-  }
+  for (let i = 0; i < n; i++) if (CARRIES[y.kind[i] ?? NONE] === 1 && nodeOf[i] === -1) nodeOf[i] = nodeCount++;
+  const order = buildOrder(y, nodeOf, segCount, heads, lens, del);
 
   return {
-    order: buildOrder(y, nodeOf, segCount, heads, lens, del),
+    order,
     nodeOf,
     segCount,
     segTiles: tileList(tiles, n),
@@ -285,6 +318,14 @@ export function compileTransport(y: Yard, taken: Uint8Array, del: Delivery): Com
     nodeHeadroom: new Int16Array(nodeCount),
     nodePull: new Uint8Array(nodeCount),
     nodeStepped: new Uint8Array(nodeCount),
-    merges: tileList(merges, n),
+    fast: fastOf(y, order, nodeOf, segCount, inCount),
+    merging: mergingOf(
+      y,
+      nodeOf,
+      nodeCount,
+      segCount,
+      tiles.length > 0 ? starts.map((st) => tiles[st] ?? 0) : [],
+      inCount,
+    ),
   };
 }
