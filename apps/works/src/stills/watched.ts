@@ -145,16 +145,24 @@ export const MOVES: Readonly<Record<WatchState, Moves>> = {
 export const TRIES = 5;
 /** How far Leaf's yard may have moved on past the copy (ticks: a minute) before the still is fetched afresh rather than caught up with. */
 export const FAR = 600;
+/** How often a copy held back further than its hold, taken from a still Leaf's lead short of its clock, makes up a tick of it (ms): at a frame of 100 ms, twice the pace. */
+const EASE_MS = 100;
 
 /** Their still fetched fresh: what the store keeps of it, and the revision it is at. */
 export interface Fetched {
   readonly still: Omit<Still, "site">;
   readonly rev: number;
+  /** How far Leaf's clock is ahead of the still's tick as it comes, in ticks: a still brought on to now stands Leaf's lead short of it (`now.ts`). */
+  readonly lead?: number;
 }
 
 /** What a watch asks of the page: their still fetched fresh (null where none came), put in the store as their yard (false: not wanted, let go), or let go. */
 export interface WatchNet {
-  fetch(): Promise<Fetched | null>;
+  /**
+   * Their still fetched fresh; `mine` says, as it comes, whether the watch that asked is still the one
+   * in hand: an answer for one that is not is handed on to nothing (no bringing on to now), only back.
+   */
+  fetch(mine: () => boolean): Promise<Fetched | null>;
   put(still: Omit<Still, "site">): boolean;
   drop(still: Omit<Still, "site">): void;
 }
@@ -179,6 +187,8 @@ export class Watched {
   #last = 0;
   /** The revision a still must reach to be taken: the newest Leaf said their yard changed to, or the copy's own. */
   #need = 0;
+  /** Ticks the copy is held back beyond its hold, taken from a still short of Leaf's clock, made up a tick each `EASE_MS`; and when it last made one up. */
+  readonly #behind = { ticks: 0, at: 0 };
   /** A fetch on its way and whether another is wanted once it comes; fetches in vain; when the next is due. */
   readonly #fetching = { now: false, again: false, tries: 0, due: Number.POSITIVE_INFINITY };
 
@@ -263,7 +273,7 @@ export class Watched {
 
   async #fetchNow(now: number): Promise<void> {
     this.#fetching.now = true;
-    const got = await this.#net.fetch().catch(() => null);
+    const got = await this.#net.fetch(() => this.#state !== "let go").catch(() => null);
     this.#fetching.now = false;
     const at = Math.max(now, performance.now());
     // A still taken is put in the store as their yard first; one the store does not want (a site no longer held) failed.
@@ -284,13 +294,26 @@ export class Watched {
   #take(got: Fetched, now: number): void {
     const { yard } = got.still;
     const f = this.#follow;
+    // Its clock is Leaf's (the still's tick and Leaf's lead over it). Held back that lead at first, so
+    // nothing jumps as it is taken, it makes the lead up a tick at a time down to its hold; so Leaf's
+    // word of its owner's next command, or a still fetched afresh, moves it no more than its hold.
+    const lead = Math.min(VISIT_HOLD.most, Math.max(0, got.lead ?? 0));
     this.#follow = { ...unfollowed(), hold: f.hold, upTo: got.rev, told: f.told.filter((b) => b.rev > got.rev) };
+    Object.assign(this.#behind, { ticks: Math.max(0, lead - f.hold), at: now });
     this.#copy = yard;
     this.#need = Math.max(this.#need, got.rev);
-    this.#clock = { tick: yard.tick, at: now };
+    this.#clock = { tick: yard.tick + lead, at: now };
     this.#fetching.tries = 0;
     this.#last = Math.max(got.rev, this.#follow.told.at(-1)?.rev ?? got.rev);
     if (!this.#follow.told.every((b, k) => b.rev === got.rev + 1 + k)) this.unlike(now);
+  }
+
+  /** The ticks the copy is still held back beyond its hold at `now`, a tick made up each `EASE_MS`. */
+  #easeTo(now: number): number {
+    const b = this.#behind;
+    const made = Math.min(b.ticks, Math.floor((now - b.at) / EASE_MS));
+    if (made > 0) Object.assign(b, { ticks: b.ticks - made, at: b.at + made * EASE_MS });
+    return b.ticks;
   }
 
   /** The copy's clock at `now`, as it was taken or a batch corrected it. */
@@ -333,7 +356,7 @@ export class Watched {
     // Fallen further behind its clock than Leaf may be ahead (a page put away a minute or more), it goes
     // on from where it stands, as any running copy does; Leaf's next batch, if far on, fetches it afresh.
     if (this.#clockAt(now) - f.hold - y.tick > FAR) this.#clock = { tick: y.tick + f.hold, at: now };
-    const to = this.#clockAt(now) - f.hold;
+    const to = this.#clockAt(now) - f.hold - this.#easeTo(now);
     const followed = followTo(f, y, to, until, () => {}, stepOn);
     if (followed === false) {
       this.unlike(now);
@@ -341,7 +364,7 @@ export class Watched {
     }
     if (followed === true) stepOn(y, to, until);
     const at = this.#clock?.at ?? now;
-    const into = (now - at) / TICK_MS - (y.tick + f.hold - (this.#clock?.tick ?? y.tick));
+    const into = (now - at) / TICK_MS - (y.tick + f.hold + this.#behind.ticks - (this.#clock?.tick ?? y.tick));
     return { lead: y.tick >= to ? Math.min(1, Math.max(0, into)) : 0 };
   };
 }

@@ -13,12 +13,14 @@ import { waysHeld } from "../src/carts/kept.ts";
 import { cartsClock } from "../src/carts/step.ts";
 import { regionLines } from "../src/figure/lines.ts";
 import { callTrap, out, outHooks } from "../src/figure/out.ts";
+import { townGate } from "../src/figure/square.ts";
 import { walkTo } from "../src/figure/you.ts";
 import { layout } from "../src/layout.ts";
 import { fromCountry, toCountry } from "../src/origin.ts";
 import { S, toPage } from "../src/state.ts";
 import { freesShown, stillsShown } from "../src/stills/drawn.ts";
 import { freeSites } from "../src/stills/free.ts";
+import { bringAsIfAway, bringingCounts } from "../src/stills/neighbours.ts";
 import { running } from "../src/stills/run.ts";
 import { walkedIn } from "../src/stills/watched.ts";
 import { trapWords } from "../src/ui/abroad.ts";
@@ -188,7 +190,14 @@ export const outHandles = {
       under: d.art.under.reduce((n, u) => n + u.x.length, 0),
     })),
   /** The neighbour's yard you walked into (`stills/watched.ts`): its site, and whether Leaf watches its room; null for none. */
-  walkedIn: () => walkedIn.now && { site: walkedIn.now.site, heard: walkedIn.now.heard },
+  walkedIn: () =>
+    walkedIn.now && {
+      site: walkedIn.now.site,
+      heard: walkedIn.now.heard,
+      state: walkedIn.now.state,
+      rev: walkedIn.now.copy?.rev ?? null,
+      tick: walkedIn.now.copy?.yard.tick ?? null,
+    },
   /** Clips: the carts' clock (Leaf's) goes on with the page's own (`performance.now`), which a held frame steps, from now. */
   cartsOnFrames: (): void => {
     const [leaf, page] = [cartsClock.now(), performance.now()];
@@ -222,6 +231,40 @@ export const outHandles = {
     return running.most;
   },
   /** The neighbours' yards drawn as stills (`stills/`): each one's corner and depot door on the page, its size in tiles, and whether its land's art has come. */
+  /** Leaf's clock as the page last heard it (milliseconds), and what the page brought on to it (`stills/now.ts`). */
+  leafNow: (): number => cartsClock.now(),
+  brought: () => bringingCounts(),
+  /** A copy of a site's held still as if its owner left `hours` ago, brought on by the page's queue: ticks and ms (`bringAsIfAway`). */
+  bringAway: (site: number, hours: number) => bringAsIfAway(site, hours),
+  /** Just outside the gate of the yard whose inside a place of the page is in (its pixels), and whether it is yours; null outside every fence. */
+  gateFor: (x: number, y: number) => out()?.solids.gateFor({ x, y }) ?? null,
+  /**
+   * For a review page alone: the porch of the yard whose inside a place is in (the page's pixels), and
+   * a tile either side of it, made water on this page, its ground laid again (its drawn tag marked);
+   * Leaf's yard is as it was. Gives the tiles made water.
+   */
+  wetPorch: (x: number, y: number): number => {
+    const g = out()?.solids.gateFor({ x, y });
+    if (!g) return 0;
+    for (const d of stillsShown()) {
+      const at = fromCountry(d.at.x, d.at.y);
+      const { land } = d.yard;
+      const [tx, ty] = [Math.floor((g.porch.x - at.x) / 16), Math.floor((g.porch.y - at.y) / 16)];
+      if (tx < 1 || ty < 0 || tx + 1 >= land.w || ty >= land.h) continue;
+      for (const dx of [-1, 0, 1]) land.water[ty * land.w + tx + dx] = 1;
+      Object.assign(d, { tag: `${d.tag}~wet` });
+      return 3;
+    }
+    return 0;
+  },
+  /** For a review page: the trap called to wait at a place of the page (its pixels), as it waits at a gate; whether it came. */
+  trapWaitAt: (x: number, y: number): boolean => out()?.abroad.callTo({ x, y }) ?? false,
+  /** Guild Town's door and where you stand in front of it, the page's pixels; null where the page has no town gate. */
+  townDoor: () => {
+    const o = out();
+    const g = o && townGate(o.region);
+    return g && { door: g.door, stand: g.stand };
+  },
   stills: () =>
     stillsShown().map((d) => {
       const at = fromCountry(d.at.x, d.at.y);
@@ -234,9 +277,10 @@ export const outHandles = {
         trunks: d.art?.trunks.length ?? null,
         under: d.art?.under.reduce((n, u) => n + u.x.length, 0) ?? null,
         pieces: d.yard.kind.filter((k) => k !== NONE).length,
-        // Whether it runs on the page (`stills/run.ts`), and at which tick of its own.
+        // Whether it runs on the page (`stills/run.ts`), and at which tick of its own; and the moment of Leaf's clock it stood at that tick (`now.ts`).
         runs: d.runs,
         tick: d.yard.tick,
+        moment: d.yard.at,
       };
     }),
 };

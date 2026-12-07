@@ -5,8 +5,10 @@
  * watched as it was made, its word that their yard changed (by a command or with nothing to replay);
  * a still read by Leaf as it is asked, or again at a later moment before it is answered, and answered
  * or failed, in any order; a stream opened again (what was on its way lost, Leaf's word again); stepping
- * out and in again (a newer watch); the owner building, and time going by, a few seconds or a minute
- * and more.
+ * out and in again (a newer watch), so a watch's still may come after a newer watch began ("A then B
+ * before A answers"); each answer of the watch in hand brought on to now by the page's own queue
+ * (`now.ts`, first of all), its worker answering at a moment of its own; the owner building, and time
+ * going by, a few seconds or a minute and more.
  *
  * Beside it your own yard runs as the page's does (a grower and a launch pad, counted by the page),
  * and after every event:
@@ -16,7 +18,9 @@
  *    not following has its still asked: one on its way, or one due within the page's backoff.
  * 2. An idle owner's yard moves on with time: whatever yard of theirs is shown runs a tick a tick of
  *    the page's time, but for the half second to three it holds back for Leaf's word.
- * 3. Nothing of a let-go watch is ever shown: only the newest watch puts a still in the store.
+ * 3. Nothing of a let-go watch is ever shown: only the newest watch puts a still in the store; nothing
+ *    of its answer is handed on to be brought on to now; and the watch in hand's still is never
+ *    dropped for another's.
  * 4. Your own yard is as if no neighbour existed: its state, its counts, its news (what the page
  *    sounds) and its launches and the page's sparks (its effects) are, after each event, what they are
  *    after the same events with no neighbour at all.
@@ -24,11 +28,12 @@
 import { afterEach, expect, test } from "bun:test";
 
 import { playerId, visitRoom } from "@sequoia-leaf/core";
-import { check, drain, item, stillAt, TICK_MS, type Yard } from "@sequoia-leaf/factory";
+import { check, clockOf, drain, encode, FACTORY, item, stillAt, TICK_MS, type Yard } from "@sequoia-leaf/factory";
 import { bareYard, fill, ONE, put, pylons, rocketPad, THREE, TWO } from "@sequoia-leaf/factory/test/launch.ts";
 import { must } from "@sequoia-leaf/factory/test/yards.ts";
 import { STREAM_BACKOFF } from "@sequoia-leaf/kit/net.ts";
 
+import { ctx } from "../../test/fake-leaf.ts";
 import { aNeighbour, type Batch, freeTiles, readBack, runTo } from "../../test/owner.ts";
 import { runOn } from "../catch-up.ts";
 import { watchEars } from "../figure/out.ts";
@@ -36,7 +41,9 @@ import { VISIT_HOLD, VISIT_SLACK } from "../following.ts";
 import { bits, floaters, rings, risenFor } from "../fx.ts";
 import { countedAt } from "../grown.ts";
 import { padCounted } from "../pads.ts";
+import { ctxAt } from "./bring-on.ts";
 import type { StillDrawn } from "./drawn.ts";
+import { Bringing } from "./now.ts";
 import { byTheRules, runNeighbours } from "./run.ts";
 import { type Fetched, moveWatch, walkedIn, type Watched, type WatchNet } from "./watched.ts";
 
@@ -69,11 +76,12 @@ afterEach(() => {
 const EVENTS_BY = (kind: number): readonly (readonly [Event, number])[] =>
   kind === 2
     ? [
-        ["frame", 27],
+        ["frame", 24],
         ["away", 2],
         ["build", 4],
         ["untold", 9],
-        ["deliver", 26],
+        ["deliver", 23],
+        ["brought", 6],
         ["read", 3],
         ["still", 6],
         ["failure", 2],
@@ -82,11 +90,12 @@ const EVENTS_BY = (kind: number): readonly (readonly [Event, number])[] =>
         ["in", 16],
       ]
     : [
-        ["frame", 27],
+        ["frame", 24],
         ["away", 2],
         ["build", 12],
         ["untold", 3],
-        ["deliver", 24],
+        ["deliver", 21],
+        ["brought", 6],
         ["read", 7],
         ["still", kind === 1 ? 3 : 9],
         ["failure", kind === 1 ? 11 : 5],
@@ -95,7 +104,18 @@ const EVENTS_BY = (kind: number): readonly (readonly [Event, number])[] =>
         ["in", 6],
       ];
 type Event =
-  "frame" | "away" | "build" | "untold" | "deliver" | "read" | "still" | "failure" | "reconnect" | "out" | "in";
+  | "frame"
+  | "away"
+  | "build"
+  | "untold"
+  | "deliver"
+  | "brought"
+  | "read"
+  | "still"
+  | "failure"
+  | "reconnect"
+  | "out"
+  | "in";
 
 /** A seeded run of random numbers from 0 to 1 (mulberry32). */
 function numbers(seed: number): () => number {
@@ -170,6 +190,8 @@ interface Asked {
   readonly by: { w: Watched | null };
   readonly done: (got: Fetched | null) => void;
   read: { yard: Yard; rev: number };
+  /** Whether the watch that asked is still the one in hand, as it says when its answer comes (`WatchNet.fetch`). */
+  readonly mine: () => boolean;
 }
 
 /** The page, Leaf and the owner in one: what each event does, and the checks after it. */
@@ -191,6 +213,23 @@ class World {
   readonly told = new Map<Watched, number>();
   /** Leaf's state at the copy's revision, run on as the copy runs (`copyIsLeafs`). */
   leafs: { rev: number; yard: Yard } | null = null;
+  /**
+   * The page's bringing on to now (`now.ts`), as `neighbours.ts` hands it a watch's still (first of
+   * all), its worker stood in: what it is sent, how it answers, and the watches whose still it holds.
+   */
+  readonly sent: unknown[][] = [];
+  readonly answered = new Set<number>();
+  readonly worker = { heard: (_said: unknown): void => {} };
+  readonly bringing = new Bringing({
+    leafNow: () => ctx().now + this.ms,
+    lands: () => new Map(),
+    rest: () => 0,
+    worker: (heard) => {
+      this.worker.heard = heard;
+      return { send: (m) => void (Array.isArray(m) && this.sent.push(m)) };
+    },
+  });
+  readonly inBring = new Set<Watched>();
   readonly ears = watchEars(OWN, () => {});
   readonly room = {
     watch: (r: string | null): void => {
@@ -213,10 +252,10 @@ class World {
     const by: { w: Watched | null } = { w: null };
     this.nets.push(by);
     return {
-      fetch: () =>
+      fetch: (mine) =>
         new Promise((done) => {
           // Leaf reads it as it is asked: what changes after is not in it, unless Leaf reads it again (`read`).
-          this.asked.push({ by, done, read: this.n.still() });
+          this.asked.push({ by, done, read: this.n.still(), mine });
           if (by.w) this.lastAsked.set(by.w, this.ms);
         }),
       put: (still) => {
@@ -302,9 +341,52 @@ class World {
     const [a] = this.asked.splice(k % Math.max(1, this.asked.length), 1);
     if (!a) return;
     const got = a.read;
-    a.done(ok ? { still: { tag: `t${got.rev}`, yard: got.yard, lands: [] }, rev: got.rev } : null);
+    const fetched = { still: { tag: `t${got.rev}`, yard: got.yard, lands: [] }, rev: got.rev };
     if (a.by.w) this.lastAsked.set(a.by.w, this.ms);
+    // As `neighbours.ts` hands it on: only the answer of the watch in hand is brought on to now, first of all.
+    if (!ok || !a.mine()) a.done(ok ? fetched : null);
+    else this.bringOn(a, fetched);
     await new Promise((done) => setTimeout(done, 0));
+  }
+
+  /** A watch's still handed on to be brought on to now; the watch in hand's never dropped for another's. */
+  bringOn(a: Asked, fetched: Fetched): void {
+    const w = a.by.w;
+    if (w === null || w !== walkedIn.now)
+      this.broken.push(`a still handed on for a watch not in hand, at ${this.ms} ms`);
+    if (w !== null) this.inBring.add(w);
+    void this.bringing
+      .bring(fetched.still.yard, true, () => Number.NEGATIVE_INFINITY)
+      .then((to) => {
+        if (w !== null) this.inBring.delete(w);
+        if (to === null && w !== null && w === walkedIn.now && w.state !== "let go")
+          this.broken.push(`the watch in hand's still was dropped for another's, at ${this.ms} ms`);
+        a.done(
+          to === null
+            ? null
+            : {
+                still: { ...fetched.still, yard: to },
+                rev: fetched.rev,
+                lead: clockOf(to, ctx().now + this.ms) - to.tick,
+              },
+        );
+        return to;
+      });
+    this.bringing.step(0);
+  }
+
+  /** The worker answers the job in hand: its still brought on to Leaf's clock now, by the rules' own calls. */
+  async brought(): Promise<void> {
+    this.bringing.step(0);
+    const job = this.sent.findLast((m) => m[0] === "bring" && !this.answered.has(Number(m[1])));
+    if (!job || this.sent.some((m) => m[0] === "drop" && m[1] === job[1])) return;
+    const id = Number(job[1]);
+    this.answered.add(id);
+    const y = readBack(String(job[2]), this.n.lands);
+    FACTORY.advance(y, ctxAt(ctx().now + this.ms));
+    this.worker.heard(["brought", id, encode(y), 0, 0]);
+    await new Promise((done) => setTimeout(done, 0));
+    this.bringing.step(0);
   }
 
   /** The stream is opened again: what was on its way is lost, and Leaf says again which room it watches. */
@@ -318,6 +400,7 @@ class World {
     else if (e === "untold") this.untold(k);
     else if (e === "deliver") this.deliver();
     else if (e === "read") this.read(k);
+    else if (e === "brought") await this.brought();
     else if (e === "still" || e === "failure") await this.answer(k, e === "still");
     else if (e === "reconnect") this.reconnect();
     else {
@@ -350,7 +433,7 @@ function copyIsLeafs(s: World): void {
       s.leafs = { rev: c.rev, yard: readBack(kept, s.n.lands) };
     expect([c.rev, check(c.yard)]).toEqual([c.rev, check(runTo(s.leafs.yard, c.yard.tick))]);
   }
-  if (w?.heard && w.state !== "following" && !s.asked.some((a) => a.by.w === w))
+  if (w?.heard && w.state !== "following" && !s.asked.some((a) => a.by.w === w) && !s.inBring.has(w))
     expect(s.ms - (s.lastAsked.get(w) ?? 0)).toBeLessThanOrEqual(ASKED_WITHIN);
 }
 

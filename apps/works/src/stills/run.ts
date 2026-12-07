@@ -65,7 +65,7 @@ export const isRunning = (y: Yard): boolean => runs.has(y);
 export const stopRunning = (y: Yard): boolean => runs.delete(y);
 
 /** How far a still's land lies from the view, in page pixels: 0 where it meets it. */
-function farFrom(d: StillDrawn, view: Box): number {
+export function farFrom(d: StillDrawn, view: Box): number {
   const at = fromCountry(d.at.x, d.at.y);
   const [w, h] = [d.yard.land.w * 16, d.yard.land.h * 16];
   const dx = Math.max(0, view.x - (at.x + w), at.x - (view.x + view.w));

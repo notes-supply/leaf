@@ -9,8 +9,19 @@
  * (`free.ts`, drawn by `bare.ts`), so what shows of any site is its own land, never the country's plan
  * under it. A yard alone, a visit, and a page out of the country hold none.
  */
-import { decode, type Land, NONE, type Place, readView, type Yard } from "@sequoia-leaf/factory";
+import {
+  clockOf,
+  decode,
+  encode,
+  type Land,
+  NONE,
+  type Place,
+  readView,
+  stillAt,
+  type Yard,
+} from "@sequoia-leaf/factory";
 import { ask } from "@sequoia-leaf/kit/net.ts";
+import { scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { TILE } from "../art/belts.ts";
 import { landArt } from "../art/index.ts";
@@ -24,6 +35,7 @@ import { fromCountry, toCountry } from "../origin.ts";
 import { S } from "../state.ts";
 import { waitingForLeaf } from "../yard.ts";
 import { clearedOf } from "./bare.ts";
+import { awayBySite, Catching } from "./catching.ts";
 import {
   type FreeDrawn,
   freesShown,
@@ -35,7 +47,8 @@ import {
 } from "./drawn.ts";
 import { FreeLands, type FreeNet, freeSites, fromLeaf } from "./free.ts";
 import { homesOf, STILL_REACH, Stills, type StillsNet, wantedSites } from "./held.ts";
-import { byTheRules, keepsRunning, runNeighbours, type RunSource, stopRunning } from "./run.ts";
+import { BRING_MS, Bringing, pageNow } from "./now.ts";
+import { byTheRules, farFrom, keepsRunning, runNeighbours, type RunSource, stopRunning } from "./run.ts";
 import { type Fetched, moveWatch, walkedIn, type WatchNet } from "./watched.ts";
 
 /** The most milliseconds a frame spends making the stills' land art. */
@@ -68,6 +81,9 @@ export const stillsNet: StillsNet = {
     giveLands(still.lands);
     stopRunning(still.yard);
     stillHooks.gone(still.yard);
+    // Let go part way to now: its job is dropped, and what would have come of it is let go.
+    held.catching?.forget(still.yard);
+    held.bringing?.forget(still.yard);
   },
   // The yard you walked into is followed live: the watch is its truth, and only its still fetched fresh replaces it.
   keeps: (held, next) => watching(held) || keepsRunning(held, next),
@@ -113,7 +129,9 @@ function stepWatch(
 
 /** What a watch of a site asks of the page: its still fetched fresh, put in the store as the site's yard, or let go. */
 export const watchNet = (stills: Stills, site: number): WatchNet => ({
-  fetch: fetchFresh(site),
+  // The watch's number checked before anything of its answer is handed on: a still for a watch no
+  // longer in hand is not brought on (as first, it would drop the newer watch's), only handed back.
+  fetch: (mine) => fetchFresh(site)().then((got) => (mine() ? bringFetched(got, stills) : got)),
   put: (still) => stills.put(site, still, performance.now()),
   drop: (still) => stillsNet.drop(still),
 });
@@ -147,7 +165,88 @@ const laid = { key: "" };
 
 /** Leaf, for the free sites' lands: its lists, and a record taken and read as a still's, and given back. */
 export const freeNet: FreeNet = { ask, take: takeLand, give: giveLands };
-const held: { stills: Stills | null; frees: FreeLands | null } = { stills: null, frees: null };
+const held: {
+  stills: Stills | null;
+  frees: FreeLands | null;
+  bringing: Bringing | null;
+  catching: Catching | null;
+} = {
+  stills: null,
+  frees: null,
+  bringing: null,
+  catching: null,
+};
+
+const bringingOf = (): Bringing => (held.bringing ??= new Bringing(pageNow(scope(), lands)));
+/** Which yards are brought on to now and when they swap in (`catching.ts`), over the stills held. */
+const catchingOf = (stills: Stills): Catching =>
+  (held.catching ??= new Catching(bringingOf(), (from, to) => swapIn(stills, from, to)));
+
+/** What the page has brought on to now so far, for a review page; null before any still. */
+export const bringingCounts = (): Bringing["counts"] | null => held.bringing?.counts ?? null;
+
+/**
+ * For a review page: a copy of the still held for a site, as if its owner had left it `hours` ago,
+ * brought on to now by the page's own queue (what a phone does while it runs): the ticks it ran and
+ * the milliseconds it took; null where no still is held there.
+ */
+export async function bringAsIfAway(site: number, hours: number): Promise<{ ticks: number; ms: number } | null> {
+  const s = held.stills?.all().find((h) => h.site.n === site);
+  const bringing = held.bringing;
+  if (!s || !bringing) return null;
+  const copy = decode(encode(s.yard), lands);
+  if (!copy) return null;
+  copy.seen = { ...copy.seen, tick: copy.tick };
+  copy.at = bringing.leafNow() - hours * 3_600_000;
+  const began = performance.now();
+  const to = await bringing.bring(copy, false, () => 0);
+  return to && { ticks: to.tick - copy.tick, ms: performance.now() - began };
+}
+
+/**
+ * The yard you walked into, fetched fresh: brought on to now before the watch takes it (first of all
+ * that wait), so its copy follows from now, never from the still's past; null where it is let go first.
+ */
+async function bringFetched(got: Fetched | null, stills: Stills): Promise<Fetched | null> {
+  if (got === null) return null;
+  const to = await bringingOf().bring(got.still.yard, true, () => Number.NEGATIVE_INFINITY);
+  if (to === null) {
+    stillsNet.drop(got.still);
+    return null;
+  }
+  catchingOf(stills).brought(to);
+  // Leaf's clock as it is now for this yard, ahead of the tick it was brought to by Leaf's lead.
+  return { still: { ...got.still, yard: to }, rev: got.rev, lead: clockOf(to, bringingOf().leafNow()) - to.tick };
+}
+
+/** A yard brought on to now takes the running one's place, if its site holds that still yet; gives whether it did. */
+function swapIn(stills: Stills, from: Yard, to: Yard): boolean {
+  const site = siteOf.get(from);
+  if (site === undefined || !stills.swap(site, from, to)) return false;
+  siteOf.set(to, site);
+  stopRunning(from);
+  stillHooks.gone(from);
+  return true;
+}
+
+/**
+ * The stills shown, as `catching.ts` sees them (in the view or not, how far): asked for, dropped and
+ * swapped in; and each site whose yard, brought on to now, stands at its away limit (`awayBySite`).
+ */
+function bringShown(shown: readonly StillDrawn[], stills: Stills, view: Box, now: number): void {
+  const catching = catchingOf(stills);
+  catching.frame(
+    shown.map((d) => ({ yard: d.yard, inView: farFrom(d, view) === 0, far: farFrom(d, view) })),
+    now,
+    performance.now() + BRING_MS,
+  );
+  for (const d of shown) {
+    const site = siteOf.get(d.yard);
+    if (site === undefined) continue;
+    if (catching.isBrought(d.yard) && d.yard.tick >= stillAt(d.yard)) awayBySite.set(site, d.yard.open.away);
+    else awayBySite.delete(site);
+  }
+}
 
 /** A box of the page as tiles of the country, whole tiles round it. */
 function tilesOf(view: Box): Box {
@@ -236,6 +335,7 @@ function stepNeighbours(view: Box, now: number): void {
   // Those in or near the view run on (`run.ts`), every frame, the one you walked into by Leaf's word;
   // a free site's land has nothing to run.
   stepWatch(o, stills, claims, now);
+  bringShown(shown, stills, view, now);
   runNeighbours(shown, view, now, sourceOf, (d) => watching(d.yard));
   const [was, wasFree] = [stillsShown(), freesShown()];
   const key = [...shown.map(groundTagOf), ...free.map((d) => d.tag)].join(",");
