@@ -45,6 +45,7 @@ import { type JobTimes, Play, PlayMeter } from "../src/play/service.ts";
 import { PlayStore } from "../src/play/store.ts";
 import { CallMembers } from "../src/sittings/members.ts";
 import { Sittings } from "../src/sittings/service.ts";
+import { asleepIn, noSleeps, tellingClock } from "./waits.ts";
 
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
@@ -227,8 +228,13 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
     ),
   );
   // Leaf's loops always have a wait due, so the test clock's warning that nobody moves it would be noise.
-  const testClock = EffectTestClock.layer({ warningDelay: "1 minute" }).pipe(
-    Layer.tap((built) => EffectTestClock.setTime(clock.now).pipe(Effect.provideContext(built))),
+  // It tells each sleep set on it (`waits.ts`), so a test can wait until Leaf sleeps before stepping it.
+  const sleeps = noSleeps();
+  const testClock = tellingClock(
+    sleeps,
+    EffectTestClock.layer({ warningDelay: "1 minute" }).pipe(
+      Layer.tap((built) => EffectTestClock.setTime(clock.now).pipe(Effect.provideContext(built))),
+    ),
   );
   const outside = Layer.mergeAll(
     Layer.succeed(AppConfig)(configured),
@@ -329,6 +335,10 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
     run: <A, E>(effect: Effect.Effect<A, E, Layer.Success<typeof layer>>): Promise<A> => runtime.runPromise(effect),
     /** Moves Leaf's test clock (`Fakes.testClock`) on, and waits for whatever was due by then to have run up to its next wait. */
     adjust: (duration: Duration.Input) => runtime.runPromise(EffectTestClock.adjust(duration)),
+    /** On Leaf's test clock, the sleeps set so far: taken before what sets a sleep a test waits on (`asleep`). */
+    sleepsMade: () => sleeps.made,
+    /** On Leaf's test clock, waits until Leaf has set a sleep that ends `ms` from now, after the first `after` (`waits.ts`): run inside `run`. */
+    asleep: asleepIn(sleeps),
     /** A player's account, as the ledger has it now. */
     account: (playerId: PlayerId) => runtime.runPromise(Ledger.use((ledger) => ledger.account(playerId))),
     /** Posts one entry to the ledger, as setup for a test. */

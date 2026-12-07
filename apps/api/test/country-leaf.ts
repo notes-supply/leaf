@@ -17,6 +17,7 @@ import type { Mojang } from "../src/game/mojang.ts";
 import type { CountryRoom } from "../src/live/country.ts";
 import { testSites } from "./country-sites.ts";
 import { fakeBackend, type Fakes, sessionOf, testLeaf } from "./support.ts";
+import { WITHIN } from "./waits.ts";
 
 /** Wednesday 25 November 2026, noon UTC. */
 export const T0 = Date.UTC(2026, 10, 25, 12);
@@ -65,16 +66,20 @@ export function countryLeaves() {
         headers: { Authorization: `Bearer ${who}-token`, "Content-Type": "application/json" },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
-    /** A call answered once what it waits for is worked out: asked again while it is `202`. */
-    const settled = async (who: string, method: string, path: string, body?: unknown): Promise<Response> => {
-      for (let k = 0; k < 200; k++) {
-        // oxlint-disable-next-line no-await-in-loop -- asked again only once answered
-        const res = await call(who, method, path, body);
-        if (res.status !== 202) return res;
-        // oxlint-disable-next-line no-await-in-loop -- the thread works meanwhile
-        await Bun.sleep(5);
-      }
-      throw new Error(`${method} ${path} was never more than coming`);
+    /** A call answered once what it waits for is worked out: asked again while it is `202`, for at most `WITHIN`. */
+    const settled = async (
+      who: string,
+      method: string,
+      path: string,
+      body?: unknown,
+      by = performance.now() + WITHIN,
+    ): Promise<Response> => {
+      const res = await call(who, method, path, body);
+      if (res.status !== 202) return res;
+      if (performance.now() > by) throw new Error(`${method} ${path} was never more than coming`);
+      // The thread works meanwhile.
+      await Bun.sleep(5);
+      return settled(who, method, path, body, by);
     };
     return { clock, leaf, app, call, settled };
   }
@@ -143,14 +148,12 @@ export function listener(room: CountryRoom["Service"], at: { x: number; y: numbe
   return said;
 }
 export const marksIn = (said: Record<string, unknown>[]) => said.filter((m) => m["t"] === "marks");
-/** Waits until a condition holds, a millisecond at a time: the room's marks are put on a fiber of their own. */
-export async function until(ok: () => boolean, tries = 2000): Promise<void> {
-  if (ok() || tries === 0) return;
-  await Bun.sleep(1);
-  await until(ok, tries - 1);
-}
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Whether somebody has heard a mark of this key put. */
+export const heardPut = (said: Record<string, unknown>[], key: string): boolean =>
+  marksIn(said).some((m) => Array.isArray(m["put"]) && m["put"].some((put) => isRecord(put) && put["key"] === key));
 
 /** A mark's last word in what somebody heard: its owner as last put, or `gone`; undefined for none heard. */
 export function lastWord(said: Record<string, unknown>[], key: string): unknown {

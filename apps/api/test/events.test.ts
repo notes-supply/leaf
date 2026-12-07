@@ -7,6 +7,7 @@ import { syncCredits } from "../src/earning/sync.ts";
 import { Events } from "../src/events/store.ts";
 import { OpenStreams, StreamTuning } from "../src/http/streams.ts";
 import { MINUTE, raid, testLeaf } from "./support.ts";
+import { until, WITHIN } from "./waits.ts";
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
 const bob = playerId("10000000-0000-0000-0000-000000000002");
@@ -411,14 +412,15 @@ describe("event streams together", () => {
 const levelOf = (own: ReturnType<typeof testLeaf>, n: number) =>
   own.run(Events.use((events) => events.insert(alice, { type: "level_up", data: { level: n, leaf: n } }, clock.now)));
 
-/** All a stream sends until it ends; fails if it sends nothing for half a second meanwhile. */
+/** All a stream sends until it ends; fails if it has not ended within `WITHIN`, which no loaded runner takes. */
 async function untilEnded(reader: { read(): Promise<{ done: boolean; value?: Uint8Array }> }): Promise<string> {
   const decoder = new TextDecoder();
   let text = "";
+  const late = Bun.sleep(WITHIN).then(() => "late" as const);
   /* oxlint-disable no-await-in-loop -- chunks arrive one after another */
   for (;;) {
-    const read = await Promise.race([reader.read(), Bun.sleep(500).then(() => "quiet" as const)]);
-    if (read === "quiet") throw new Error(`The stream went quiet without ending. It sent: ${text}`);
+    const read = await Promise.race([reader.read(), late]);
+    if (read === "late") throw new Error(`The stream did not end within ${WITHIN / 1000} s. It sent: ${text}`);
     if (read.done) return text;
     text += decoder.decode(read.value, { stream: true });
   }
@@ -453,7 +455,8 @@ describe("a stream when something goes wrong", () => {
       const reader = response.body?.getReader();
       if (reader === undefined) throw new Error("The response has no body");
       await reader.read();
-      await Bun.sleep(30);
+      // Her event comes after the look that failed.
+      await until(() => !failing.once, "the stream's look that fails");
       await levelOf(own, 7);
       const decoder = new TextDecoder();
       let text = "";
@@ -538,7 +541,18 @@ describe("a stream when something goes wrong", () => {
   });
 
   it("tells a member their own events while the guild's names cannot be had", async () => {
-    const own = testLeaf(clock, backend, {}, { mojang: { profile: () => Effect.never, texture: () => Effect.never } });
+    const mojang = { asked: 0 };
+    const own = testLeaf(
+      clock,
+      backend,
+      {},
+      {
+        mojang: {
+          profile: () => Effect.suspend(() => ((mojang.asked += 1), Effect.never)),
+          texture: () => Effect.never,
+        },
+      },
+    );
     const theirs = own.app(Layer.succeed(StreamTuning)({ pollMs: 5, heartbeatMs: 20, maxMs: 2000 }));
     try {
       const headers = { Authorization: "Bearer alice-token" };
@@ -547,7 +561,6 @@ describe("a stream when something goes wrong", () => {
       if (mine === undefined) throw new Error("The response has no body");
       // Her stream has caught up, and hears only the look from here on.
       await mine.read();
-      await Bun.sleep(30);
       // Bob's raid is the guild's to see, and nobody can name him, whom Leaf knows; Alice's level comes after it is looked at.
       await own.post(
         { kind: "earn", playerId: bob, amount: leaf(5), source: "raid", idempotencyKey: "bob" },
@@ -565,7 +578,8 @@ describe("a stream when something goes wrong", () => {
           ),
         ),
       );
-      await Bun.sleep(30);
+      // The guild's stream, looking, asks Mojang for Bob's name, which never comes.
+      await until(() => mojang.asked > 0, "the guild's stream asking Mojang for Bob's name");
       await levelOf(own, 3);
 
       const decoder = new TextDecoder();

@@ -9,6 +9,7 @@ import { LivePlayers } from "../src/live/players.ts";
 import { Sittings } from "../src/sittings/service.ts";
 import { LiveClient } from "./live-client.ts";
 import { fakeBackend, sessionOf, steadyDice, testLeaf } from "./support.ts";
+import { until } from "./waits.ts";
 
 /**
  * An open table whose starter is away, and the countdown of one with two or more at it: who is there
@@ -84,16 +85,12 @@ async function atTable(leaf: NonNullable<typeof services>, who: PlayerId): Promi
   await heardAs(leaf, who, (away) => away === null);
   return client;
 }
-/** Waits for Leaf to have a player's listener as `ok` says: open (null), or closed since a moment. */
-async function heardAs(leaf: NonNullable<typeof services>, who: PlayerId, ok: (away: number | null) => boolean) {
-  for (let n = 0; n < 200; n++) {
-    // oxlint-disable-next-line no-await-in-loop -- asked again until Leaf has it
-    if (ok(await leaf.run(LivePlayers.useSync((players) => players.awaySince(who))))) return;
-    // oxlint-disable-next-line no-await-in-loop -- a moment between asks
-    await Bun.sleep(5);
-  }
-  throw new Error("Leaf never heard the page as it should");
-}
+/** Waits for Leaf to have a player's listener as `ok` says: open (null), or closed since a moment (`until`). */
+const heardAs = (leaf: NonNullable<typeof services>, who: PlayerId, ok: (away: number | null) => boolean) =>
+  until(
+    async () => ok(await leaf.run(LivePlayers.useSync((players) => players.awaySince(who)))),
+    "Leaf hearing the page as it should",
+  );
 /** Closes a page at the clock's moment, and waits for Leaf to have heard it go. */
 async function goes(leaf: NonNullable<typeof services>, who: PlayerId, client: LiveClient): Promise<void> {
   const at = clock.now;

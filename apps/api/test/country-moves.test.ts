@@ -26,9 +26,9 @@ import {
   reachingRing2,
   stateOf,
   T0,
-  until,
 } from "./country-leaf.ts";
 import { A, B, C, SMALL } from "./country-sites.ts";
+import { until } from "./waits.ts";
 
 const { leafWith } = countryLeaves();
 const HOMES = "/v1/game/country/homes";
@@ -161,7 +161,7 @@ describe("moving a home", () => {
     nearA.length = 0;
     nearB.length = 0;
     expect((await take(l, "alice", B.n))[0]).toBe(200);
-    await until(() => marksIn(nearA).length > 0 && marksIn(nearB).length > 0);
+    await until(() => marksIn(nearA).length > 0 && marksIn(nearB).length > 0, "the marks near A and B");
     expect(marksIn(nearA)).toEqual([{ t: "marks", put: [], gone: [`site:${A.n}`] }]);
     expect(marksIn(nearB)).toEqual([
       {

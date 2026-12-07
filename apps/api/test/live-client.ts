@@ -19,6 +19,8 @@ import {
   type ToServer,
 } from "@sequoia-leaf/core";
 
+import { WITHIN } from "./waits.ts";
+
 export interface Opening {
   readonly cookie?: string;
   readonly bearer?: string;
@@ -155,7 +157,7 @@ export class LiveClient {
   }
 
   /** The first text of this kind (that passes `which`) not yet taken, waiting for it if need be. */
-  next<T extends ToClient["t"]>(t: T, which: (m: Of<T>) => boolean = () => true, ms = 2000): Promise<Of<T>> {
+  next<T extends ToClient["t"]>(t: T, which: (m: Of<T>) => boolean = () => true, ms = WITHIN): Promise<Of<T>> {
     const of = isOf(t);
     return this.until(() => {
       const i = this.texts.findIndex((m) => of(m) && which(m));
@@ -169,7 +171,7 @@ export class LiveClient {
   heard<T extends CountryToClient["t"]>(
     t: T,
     which: (m: Extract<CountryToClient, { t: T }>) => boolean = () => true,
-    ms = 2000,
+    ms = WITHIN,
   ): Promise<Extract<CountryToClient, { t: T }>> {
     const of = (m: CountryToClient): m is Extract<CountryToClient, { t: T }> => m.t === t;
     return this.until(() => {
@@ -180,7 +182,7 @@ export class LiveClient {
   }
 
   /** The first of the country's frames that passes `which` not yet taken, waiting for it if need be. */
-  frame(which: (f: CountryFrame) => boolean = () => true, ms = 2000): Promise<CountryFrame> {
+  frame(which: (f: CountryFrame) => boolean = () => true, ms = WITHIN): Promise<CountryFrame> {
     return this.until(() => {
       const i = this.frames.findIndex(which);
       return i < 0 ? undefined : this.frames.splice(i, 1)[0];
@@ -188,7 +190,7 @@ export class LiveClient {
   }
 
   /** The first snapshot that passes `which` not yet taken, waiting for it if need be. */
-  snapshot(which: (s: Snapshot) => boolean = () => true, ms = 2000): Promise<Snapshot> {
+  snapshot(which: (s: Snapshot) => boolean = () => true, ms = WITHIN): Promise<Snapshot> {
     return this.until(() => {
       const i = this.snapshots.findIndex((s) => which(s.snapshot));
       if (i < 0) return undefined;
@@ -197,7 +199,7 @@ export class LiveClient {
   }
 
   /** How the connection closes, waiting for it if need be. */
-  ended(ms = 2000): Promise<{ code: number; reason: string }> {
+  ended(ms = WITHIN): Promise<{ code: number; reason: string }> {
     return this.until(() => this.closed ?? undefined, ms);
   }
 
