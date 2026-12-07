@@ -91,7 +91,7 @@ const postOf = (paint: Paint): string => {
 };
 
 /** The edges of a site's tiles: each tile beside land that is not the site's, and which side (0 north, 1 east, 2 south, 3 west). */
-function edgesOf(outline: Outline): Int32Array {
+export function edgesOf(outline: Outline): Int32Array {
   const out: number[] = [];
   outline.walk((ly, x0, x1) => {
     for (let lx = x0; lx < x1; lx++) {

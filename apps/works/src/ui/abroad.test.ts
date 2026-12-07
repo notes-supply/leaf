@@ -67,6 +67,11 @@ describe("the country's interface", () => {
     expect(siteWords({ claim: mine, on: true }, "p-me")).toBe("Your yard");
     expect(siteWords({ claim: mine, on: false }, "p-me")).toBe("Beside your yard");
     expect(siteWords({ claim: nameless, on: true }, "p-me")).toBe("A home");
+    // A neighbour's site Leaf says holds no yard names no yard; your own is your yard whatever comes.
+    expect(siteWords({ claim: quillon, on: true }, "p-me", false, true)).toBe("Quillon's site");
+    expect(siteWords({ claim: quillon, on: false }, "p-me", false, true)).toBe("Beside Quillon's site");
+    expect(siteWords({ claim: nameless, on: false }, "p-me", false, true)).toBe("Beside a held site");
+    expect(siteWords({ claim: mine, on: true }, "p-me", false, true)).toBe("Your yard");
     expect(siteWords(null, "p-me")).toBeNull();
     // Inside a yard whose watch gave up, the town's line says it is not live; nowhere else.
     expect(notLive({ site: 7, state: "failed" }, 7)).toBe("Not live");

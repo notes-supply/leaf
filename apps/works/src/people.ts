@@ -12,6 +12,7 @@ import { drawOthers, otherNameplates as visitorsPlates } from "./figure/others.t
 import { crowdNameplates, drawCrowd, drawSigns } from "./figure/out-draw.ts";
 import { drawYou, type Put } from "./figure/you.ts";
 import { S, seenFrom } from "./state.ts";
+import { drawAwaited } from "./stills/awaited.ts";
 
 /** Queues the name plates over the visitors in view and the country's people near you, giving back what they show, for the words' key. */
 export function otherNameplates(
@@ -49,6 +50,7 @@ export function eachPerson(art: Art, cx: number, cy: number, put: Put): void {
   drawOthers(put, cx, cy);
   const view = { x: cx, y: cy, w: S.view.w, h: S.view.h };
   drawCrowd(put, view, seenFrom);
-  // The sign at each claimed site's gate in view: whose yard it is.
+  // The sign at each claimed site's gate in view: whose yard it is; and a held site's fence, its yard not drawn.
   drawSigns(put, view);
+  drawAwaited(put, view);
 }

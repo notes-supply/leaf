@@ -1,6 +1,6 @@
 /**
  * What is drawn of the country round you out of your gate (`out.ts`), among what stands and over it:
- * the sign at each claimed gate and at each free outpost site's (`outposts/offer.ts`), the country's people (`crowd.ts`), the carts on the roads
+ * the sign at each claimed gate (a held site whose yard is not drawn says it is coming, `stills/awaited.ts`) and at each free outpost site's (`outposts/offer.ts`), the country's people (`crowd.ts`), the carts on the roads
  * (`carts/`), the lanterns of whoever drives, and the people's name plates.
  */
 import type { Place } from "@sequoia-leaf/factory";
@@ -9,6 +9,7 @@ import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 import { gateSign } from "../art/gate-sign.ts";
 import type { Light } from "../lamplight.ts";
 import { outpostSigns, SIGN_WORDS } from "../outposts/offer.ts";
+import { awaitedAt, heldWords } from "../stills/awaited.ts";
 import type { View } from "./crowd.ts";
 import { out } from "./out.ts";
 import { writePlate } from "./plate.ts";
@@ -23,14 +24,17 @@ export function drawSigns(put: Put, view: View): void {
   const houses = housesDrawn();
   const signs = [
     ...(out()?.claims() ?? []).flatMap((c) => {
-      if (c.name === null) return [];
-      const s = gateSign(c.name);
+      // A held site whose yard is not drawn says so (`stills/awaited.ts`): coming, or its holder's name alone.
+      const held = awaitedAt(c.site);
+      const words = held === undefined ? c.name : heldWords(c.name, held.coming);
+      if (words === null) return [];
+      const s = gateSign(words);
       const at = clearOfHouses(
         { x: c.gate.x + SIGN_BESIDE, y: c.gate.y + 4 },
         { w: s.c.width, h: s.c.height, ax: s.ax },
         houses,
       );
-      return [{ ...at, words: c.name }];
+      return [{ ...at, words }];
     }),
     ...outpostSigns().map((g) => ({ x: g.foot.x, y: g.foot.y, words: SIGN_WORDS })),
   ];

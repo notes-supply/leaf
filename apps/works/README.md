@@ -363,6 +363,15 @@ plan (`openCountry`). Any other yard opens alone. Open:
   yard is (`siteSolids`, `figure/gate.ts`): its pieces and water to you, its fence and all its inside to
   the trap. Whose site you are on is told by the site's outline (`siteAt`), as boxes lie over each
   other. Walking into one is a still for now: the yard you stand in running is to come.
+- **A held site whose yard is not drawn** (`stills/awaited.ts`). Within the same reach, a site
+  another holds whose yard is not drawn shows what the page knows of it: fenced along its outline in
+  its holder's colour (`holderTint`, the map's own), rails on the ground and a stake every second
+  tile, none across its gate. At its gate a sign (`figure/out-draw.ts`) says "Thistledown's yard is
+  coming" while a home's yard is on its way (not asked yet, its still coming, or its land's art being
+  made); where Leaf says the site holds no yard, or for an outpost, its holder's name alone, and the
+  bar calls it "Thistledown's site", not a yard (`ui/abroad.ts`). Further out, the map says "Yard
+  coming" under its holder's plate, as the page last knew near in (`map/draw.ts`: the first of a held
+  site's plates to give way where they crowd). Once its yard is drawn, none of this shows.
 - **Walking into a neighbour's yard** (`stills/watched.ts`, `following.ts`). Inside a neighbour's
   fence (on a plot their yard owns), Leaf's watch moves from your own yard's room to their visit's
   room (`moveWatch`; one watch at a time), once your own yard has nothing sent and unanswered. A watch
