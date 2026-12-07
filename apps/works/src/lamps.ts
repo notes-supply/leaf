@@ -13,6 +13,7 @@ import { TILE } from "./art/belts.ts";
 import { drawnFrom, pieceBox } from "./big.ts";
 import { lightsRound } from "./countryside.ts";
 import { outLights } from "./figure/out-draw.ts";
+import type { GroundSource } from "./ground-source.ts";
 import { pageOf } from "./kinds/index.ts";
 import type { LampsAt } from "./kinds/kind.ts";
 import type { Layout } from "./layout.ts";
@@ -145,9 +146,10 @@ export function eachLamp(
 /** The page's own lights, given out once a frame beside the running yard's lamps: round a yard on its site, a town's lamps and windows; the trap's lantern, and those of the people driving. */
 export function pageLights(
   view: { readonly x: number; readonly y: number; readonly w: number; readonly h: number },
+  ground: GroundSource,
   emit: (l: Lamp) => void,
 ): void {
-  lightsRound(view, emit);
+  lightsRound(view, ground, emit);
   outLights(view, emit);
 }
 

@@ -15,7 +15,7 @@ import { REGION } from "@sequoia-leaf/land";
 import { DriveZoom } from "./figure/drive-zoom.ts";
 import { Follow, onGrid } from "./figure/follow.ts";
 import { byNewWalk, drivingGround, seenOf, you, youAt } from "./figure/you.ts";
-import { floorWindow, windowSize } from "./floor.ts";
+import { openWindow, windowSize } from "./floor.ts";
 import { Glide, GLIDE_MS } from "./glide.ts";
 import type { Box } from "./ground-source.ts";
 import { fromCountry, onMove } from "./origin.ts";
@@ -173,8 +173,12 @@ function stepFor(step: number, far: number, cw: number, ch: number, last = count
   return countryStep(step, last, far, furthestNear(cw, ch, windowNow()));
 }
 
-/** The floor's window: the page's floor's own, else the one a card of its painter's size has. */
-const windowNow = (): { w: number; h: number } => floorWindow() ?? windowSize(stage.on?.p.most ?? 2048);
+/**
+ * The floor's window in the country (`openWindow`): its painter's for ground that goes on every way,
+ * whatever ground the floor paints now (a yard alone's, after its country could not be had, is its
+ * whole ground, which may be larger), so a yard comes out only at a step the country stands at.
+ */
+const windowNow = (): { w: number; h: number } => (stage.on ? openWindow(stage.on.p) : windowSize(2048));
 
 // Keep the unrounded centre for successive zoom steps, including steps against the limit.
 const remainder = { x: 0, y: 0 };

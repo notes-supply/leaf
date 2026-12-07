@@ -65,7 +65,7 @@ export function eachTrunk(
     if (shows > 0 && x >= -40 && x <= wide + 40 && y >= -4 && y <= high + 80) stand(tr.s, x, y, tr.y, shows);
   }
   // Round a yard on its site, what stands in the country: trees, a town's houses and lamps, boulders.
-  standsRound({ x: cx, y: cy, w: wide, h: high }, (s, x, y, z) => stand(s, x, y, z, 1));
+  standsRound({ x: cx, y: cy, w: wide, h: high }, art.ground, (s, x, y, z) => stand(s, x, y, z, 1));
 }
 
 /** Lays the shade at the foot of each redwood as much as it shows (`shows`, by its place in the land's trees), on the floor of a picture of `wide` by `high` at (`cx`, `cy`). */

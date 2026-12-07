@@ -102,6 +102,8 @@ describe("the floor on the screen", () => {
     const view: Box = { x: 512, y: 384, w: 512, h: 384 };
     const first = frame(w, view, hands(ALL));
     expect(first.painted).toBe(3);
+    // What you see is not whole yet: the floor says so (the far maps wait for it, `main.ts`).
+    expect(w.floor.shown).toBe(false);
     // The view is 4 chunks by 4: the sheet laid whole, and over the 13 not painted a box a tile, 48 each.
     const flat = first.drawn.filter((b) => b.sw === 1 && b.sh === 1);
     expect(flat.length).toBe(13 * 48);
@@ -113,6 +115,8 @@ describe("the floor on the screen", () => {
     for (let k = 0; k < 5; k++) frame(w, view, hands(ALL));
     const whole = frame(w, view, hands(ALL));
     expect([whole.painted, whole.drawn.length]).toEqual([0, 1]);
+    // The view whole, though the window round it is still to be painted ahead: shown.
+    expect([w.floor.shown, w.floor.waiting > 0]).toEqual([true, true]);
   });
 
   test("a yard alone's whole ground is its window: it is painted ahead and kept, and once it is, a view anywhere paints nothing", () => {

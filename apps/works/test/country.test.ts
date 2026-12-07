@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { partPath, STARTER } from "@sequoia-leaf/country";
 import { openRegion, type PlanBase, stretchBytes, type TileBox, townBytes } from "@sequoia-leaf/land";
 
-import { AGAIN_MS, CountryRegion, fetchPart, openCountry, type PartsNet } from "../src/country.ts";
+import { AGAIN_MS, askAhead, CountryRegion, fetchPart, openCountry, type PartsNet } from "../src/country.ts";
 
 /**
  * Leaf as the page sees it: an answer for each path, taken in turn (the last again once the others
@@ -102,14 +102,15 @@ describe("the country's region on the page", () => {
       [partPath("town-0")]: [bytes(...townBytes({ town: 0, lanes: [], cuts: [] }))],
       [partPath("stretch-8-8")]: [coming(2), bytes(...stretchBytes({ i: 8, j: 8, cuts: [] }))],
       [partPath("stretch-7-8")]: [bytes(...stretchBytes({ i: 7, j: 8, cuts: [] }))],
-      // The box lies 32 tiles south of these two: a site of theirs may reach into it.
+      // The box lies south of these two: a site of theirs may reach into it.
       [partPath("stretch-7-7")]: [bytes(...stretchBytes({ i: 7, j: 7, cuts: [] }))],
       [partPath("stretch-8-7")]: [bytes(...stretchBytes({ i: 8, j: 7, cuts: [] }))],
     });
     const country = new CountryRegion(leaf.net, openRegion(STARTER, 14, { base: BASE, works: false }));
     const changed: TileBox[] = [];
     country.came((box) => changed.push(box));
-    const box = { x0: 32000, y0: 32800, x1: 33000, y1: 33000 };
+    // Past the town's home reach at its north-west corner (2,528 tiles from its square): a stretch's site may lie there.
+    const box = { x0: 30980, y0: 30980, x1: 31200, y1: 31200 };
     expect(country.want(box)).toBe(false);
     expect(country.want(box)).toBe(false);
     for (let k = 0; k < 20 && (changed.length < 5 || country.taking); k++) {
@@ -153,6 +154,38 @@ describe("the country's region on the page", () => {
       country.work(50);
     }
     expect([asked(), country.wantTowns(box)]).toEqual([2, true]);
+  });
+
+  test("asks for no stretch over a box among one town's home sites: no stretch's site lies within a town's home reach", async () => {
+    const leaf = standIn({ [partPath("town-0")]: [bytes(...townBytes({ town: 0, lanes: [], cuts: [] }))] });
+    const country = new CountryRegion(leaf.net, openRegion(STARTER, 14, { base: BASE, works: false }));
+    // A phone's near view and the land round it, 600 tiles from the capital's square: well inside its 2,500.
+    const box = { x0: 32000, y0: 33200, x1: 32300, y1: 33500 };
+    expect(country.want(box)).toBe(false);
+    for (let k = 0; k < 20 && !country.want(box); k++) {
+      // oxlint-disable-next-line no-await-in-loop -- a frame at a time, as the page takes parts in.
+      await Bun.sleep(1);
+      country.work(50);
+    }
+    // Only the town's part, and then the land is in: the view is drawn whole without a stretch.
+    expect([leaf.asked, country.want(box)]).toEqual([[partPath("town-0")], true]);
+  });
+
+  test("a town's part asked for ahead, before the region is open, is the region's own asking: asked once, taken in when the region wants it", async () => {
+    const leaf = standIn({ [partPath("town-0")]: [bytes(...townBytes({ town: 0, lanes: [], cuts: [] }))] });
+    // As a yard's site is known, while the waters are still coming: the town's part asked for at once.
+    askAhead(leaf.net, "town-0");
+    await Bun.sleep(1);
+    expect(leaf.asked).toEqual([partPath("town-0")]);
+    // The region opens and wants the land round the yard: no second asking, and the part is in.
+    const country = new CountryRegion(leaf.net, openRegion(STARTER, 14, { base: BASE, works: false }));
+    const box = { x0: 32000, y0: 33200, x1: 32300, y1: 33500 };
+    for (let k = 0; k < 20 && !country.want(box); k++) {
+      // oxlint-disable-next-line no-await-in-loop -- a frame at a time, as the page takes parts in.
+      await Bun.sleep(1);
+      country.work(50);
+    }
+    expect([leaf.asked, country.want(box)]).toEqual([[partPath("town-0")], true]);
   });
 
   test("asks for no stretch over a box wider than two stretches: that is the far map's", () => {

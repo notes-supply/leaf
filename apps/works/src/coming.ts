@@ -11,8 +11,10 @@
  * come out in a minute (`WAIT_MOST`: Leaf not reached, or the land outside not had), the page is a
  * yard alone, as with the country shut, and says so once (`Ways.fell`); the country is asked for again,
  * further apart each time (`RETRY_MS`): opened again, or, opened, the land Leaf had none of asked for
- * again. One asking at a time. You come out as above if it comes, at a step the country's ladder
- * stands at as it is (`Ways.keeps`), so the view keeps its scale.
+ * again. One asking at a time, and one wait for the next. You come out as above if it comes, at a step
+ * the country's ladder stands at as it is (`Ways.keeps`), so the view keeps its scale; where the land
+ * is in and only the step holds you back (zoomed out further than the country's near steps go), the
+ * feed says so once (`Ways.held`) and the gate says so as you come to it (`ZOOM_IN`).
  */
 import type { Place } from "@sequoia-leaf/factory";
 
@@ -23,6 +25,8 @@ import { S, toolHooks } from "./state.ts";
 
 /** What the gate says while the country is coming. */
 export const COMING = "The country is coming.";
+/** What the feed (once) and the gate say where the country has come and only the view's step holds you back. */
+export const ZOOM_IN = "The country has come. Zoom in to go out.";
 /** How near the gate your feet are at it, in pixels: across, and above its line (the fence's row). */
 const AT_GATE = { across: 16, above: 24 } as const;
 /** Milliseconds before a country that could not be had is asked for again: the first time, and the most it grows to, doubling. */
@@ -50,13 +54,15 @@ export interface Ways {
   readonly fell: () => void;
   readonly after: (ms: number, fn: () => void) => void;
   readonly keeps: () => boolean;
+  readonly held: () => void;
 }
 
 /**
  * The yard waiting for its country: the yard on its site, the ways, the country once it has opened,
  * whether it is still coming (`waiting`) or could not be had and is being asked again (`failed`), how
- * many times it was asked again, whether an opening is under way (never two), and whether you are at
- * the gate (it speaks once each time you come).
+ * many times it was asked again, whether an opening is under way (never two), whether a wait for the
+ * next asking is set (never two), whether the feed has said only the step holds you back, and whether
+ * you are at the gate (it speaks once each time you come).
  */
 const coming: {
   sited: Sited | null;
@@ -65,8 +71,20 @@ const coming: {
   phase: "waiting" | "failed";
   again: number;
   asking: boolean;
+  waits: boolean;
+  held: boolean;
   atGate: boolean;
-} = { sited: null, ways: null, country: null, phase: "waiting", again: 0, asking: false, atGate: false };
+} = {
+  sited: null,
+  ways: null,
+  country: null,
+  phase: "waiting",
+  again: 0,
+  asking: false,
+  waits: false,
+  held: false,
+  atGate: false,
+};
 
 /**
  * Whether a page draws its yard before the country: opened at home (or in a visit). Opened anywhere
@@ -88,7 +106,17 @@ export const waiting = (): boolean => coming.sited !== null && coming.phase === 
  * (`ways.out`) once its land outside is in (`stepComing`); not out in a minute, the yard alone meanwhile.
  */
 export function awaitCountry(sited: Sited, ways: Ways): void {
-  Object.assign(coming, { sited, ways, country: null, phase: "waiting", again: 0, asking: false, atGate: false });
+  Object.assign(coming, {
+    sited,
+    ways,
+    country: null,
+    phase: "waiting",
+    again: 0,
+    asking: false,
+    waits: false,
+    held: false,
+    atGate: false,
+  });
   ask(sited, ways);
   ways.after(WAIT_MOST, () => {
     if (coming.sited === sited && coming.phase === "waiting") fell(sited, ways);
@@ -124,12 +152,19 @@ function fell(sited: Sited, ways: Ways): void {
   later(sited, ways);
 }
 
-/** After the next wait (`RETRY_MS`, doubling): the country opened again; or, opened and its land outside not in, what Leaf had none of asked for again. */
+/**
+ * After the next wait (`RETRY_MS`, doubling), unless one is set already (its end does as this one's
+ * would): the country opened again; or, opened and its land outside not in, what Leaf had none of asked
+ * for again.
+ */
 function later(sited: Sited, ways: Ways): void {
+  if (coming.waits) return;
+  coming.waits = true;
   const ms = Math.min(RETRY_MS.most, RETRY_MS.first * 2 ** coming.again);
   coming.again++;
   ways.after(ms, () => {
     if (coming.sited !== sited) return;
+    coming.waits = false;
     if (coming.country === null) return ask(sited, ways);
     coming.country.region.askAgain();
     later(sited, ways);
@@ -146,22 +181,32 @@ function atGate(you: Place): boolean {
   return Math.abs(you.x - gate.x) <= AT_GATE.across && you.y <= gate.y && gate.y - you.y <= AT_GATE.above;
 }
 
+/** The gate's words as you come to it: the country coming, or come with only the step holding you back; once each time you come. */
+function atTheGate(held: boolean): void {
+  const words = coming.phase === "waiting" ? COMING : held ? ZOOM_IN : null;
+  const you = youAt(false);
+  const at = words !== null && you !== null && atGate(you);
+  if (at && !coming.atGate) toolHooks.said(words);
+  coming.atGate = at;
+}
+
 /**
  * A frame while the country is coming: the land round the view asked for (the country is the page's
  * only once you come out, so nothing else asks it), the gate's word when you come to it, and, once the
  * land outside is in and the view stands at a step the country's ladder stands at as it is
- * (`Ways.keeps`), you out into it. Nothing once you are out, or for a page that opened in the country.
+ * (`Ways.keeps`), you out into it; the land in and only the step holding you back, the feed says so,
+ * once. Nothing once you are out, or for a page that opened in the country.
  */
 export function stepComing(): void {
-  if (coming.sited === null) return;
-  const c = coming.country;
+  const { sited, ways, country: c } = coming;
+  if (sited === null || ways === null) return;
   if (c !== null) c.step({ x: S.cam.x, y: S.cam.y, w: S.view.w, h: S.view.h });
-  const you = youAt(false);
-  const at = coming.phase === "waiting" && you !== null && atGate(you);
-  if (at && !coming.atGate) toolHooks.said(COMING);
-  coming.atGate = at;
-  const ways = coming.ways;
-  if (c === null || ways === null || !c.nearIn || !ways.keeps()) return;
+  const keeps = ways.keeps();
+  const held = c !== null && c.nearIn && !keeps;
+  if (held && !coming.held) ways.held();
+  coming.held ||= held;
+  atTheGate(held);
+  if (c === null || !c.nearIn || !keeps) return;
   Object.assign(coming, { sited: null, ways: null, country: null });
   ways.out(c);
 }
