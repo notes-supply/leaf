@@ -16,8 +16,8 @@ import { callTrap, out, outHooks } from "../src/figure/out.ts";
 import { townGate } from "../src/figure/square.ts";
 import { walkTo } from "../src/figure/you.ts";
 import { layout } from "../src/layout.ts";
-import { placeDoor, yourPlaceAt } from "../src/places.ts";
 import { fromCountry, toCountry } from "../src/origin.ts";
+import { placeDoor, yourPlaceAt } from "../src/places.ts";
 import { S, toPage } from "../src/state.ts";
 import { freesShown, stillsShown } from "../src/stills/drawn.ts";
 import { freeSites } from "../src/stills/free.ts";
@@ -30,11 +30,11 @@ import { placesNow, standingIn } from "../src/yours.ts";
 
 /** How many pieces of each kind stand in a yard, by name. */
 function kindsOf(y: Yard): Record<string, number> {
-  const out: Record<string, number> = {};
+  const counted: Record<string, number> = {};
   y.kind.forEach((k, i) => {
-    if (isKind(k) && (y.part[i] ?? 0) === 0) out[kindName(k)] = (out[kindName(k)] ?? 0) + 1;
+    if (isKind(k) && (y.part[i] ?? 0) === 0) counted[kindName(k)] = (counted[kindName(k)] ?? 0) + 1;
   });
-  return out;
+  return counted;
 }
 
 /** The view's scale, where you are and how you go; null on a yard alone. */
@@ -300,7 +300,13 @@ export const outHandles = {
     places: placesNow().map((p) => {
       const door = placeDoor(p);
       const { box } = p.where;
-      return { site: p.site, corner: fromCountry(box.x * 16, box.y * 16), w: box.w * 16, h: box.h * 16, door: fromCountry(door.x, door.y) };
+      return {
+        site: p.site,
+        corner: fromCountry(box.x * 16, box.y * 16),
+        w: box.w * 16,
+        h: box.h * 16,
+        door: fromCountry(door.x, door.y),
+      };
     }),
   }),
   stills: () =>

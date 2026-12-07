@@ -106,10 +106,18 @@ describe("the ground of a yard on its site", () => {
   });
 
   test("another yard of yours comes to run (its land stepped onto): over either land, the same place paints the same, by the same key, whether it runs or is laid beside", () => {
-    const [home, outpost] = [{ ...LAND, id: "home-land" }, { ...LAND, id: "outpost-land" }];
+    const [home, outpost] = [
+      { ...LAND, id: "home-land" },
+      { ...LAND, id: "outpost-land" },
+    ];
     // The outpost's land lies 500 tiles east of the home's.
     const at = { x: CORNER.x + 8000, y: CORNER.y };
-    const laid = (land: typeof home, corner: { x: number; y: number }) => ({ land, at: corner, cleared: ALL, tag: yoursTag(land) });
+    const laid = (land: typeof home, corner: { x: number; y: number }) => ({
+      land,
+      at: corner,
+      cleared: ALL,
+      tag: yoursTag(land),
+    });
     runAt(CORNER);
     const g = sitedGround(region, home);
     g.lay([laid(outpost, at)]);
@@ -123,7 +131,9 @@ describe("the ground of a yard on its site", () => {
     g.run(outpost);
     g.lay([laid(home, CORNER)]);
     expect(g.land).toBe(outpost);
-    const after = boxes.map((b) => ({ ...b, x: b.x - 8000 })).map((b) => [pixels(g, b, ALL), g.key(b, ALL)]);
+    const after = boxes
+      .map((b) => ({ x: b.x - 8000, y: b.y, w: b.w, h: b.h }))
+      .map((b) => [pixels(g, b, ALL), g.key(b, ALL)]);
     expect(after).toEqual(before);
   });
 });

@@ -8,7 +8,6 @@ import { BARK, CREAM, GOLD, GREEN, INK, PAPER, SKY, STONE, WATER } from "@sequoi
 import { bitmap, ell, flipped, outlined, paint, R, rgb, shingles } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, hash, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-import { cartDock, DOCK_FILLS, loadingDock } from "./docks.ts";
 import { lineHoods, starClad } from "./grade4.ts";
 import { type Hat, HATS } from "./hats.ts";
 import { bm, CLAY, DARK, IRON, PAL, spr, type Sprite } from "./pal.ts";
@@ -1015,8 +1014,6 @@ export function* makeMachines(): Generator<void, Machines> {
     workshop: shops,
     study: studies,
     stop: [0, 1, 2, 3, 4].map(stop),
-    loading: Array.from({ length: DOCK_FILLS }, (_, f) => loadingDock(f)),
-    cartdock: Array.from({ length: DOCK_FILLS }, (_, f) => cartDock(f)),
     pylon: [false, true].map((tall) => [0, 1, 2].map((l) => pylon(tall, l))),
     wheel: [0, 1, 2, 3].map(wheel),
     boiler: [0, 1, 2].map(boiler),

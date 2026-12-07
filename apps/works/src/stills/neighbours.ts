@@ -46,8 +46,8 @@ import {
   stillsShown,
 } from "./drawn.ts";
 import { FreeLands, type FreeNet, freeSites, fromLeaf } from "./free.ts";
-import { artOf } from "./land-art.ts";
 import { homesOf, STILL_REACH, Stills, type StillsNet, wantedSites } from "./held.ts";
+import { artOf } from "./land-art.ts";
 import { BRING_MS, Bringing, pageNow } from "./now.ts";
 import { byTheRules, farFrom, keepsRunning, runNeighbours, type RunSource, stopRunning } from "./run.ts";
 import { type Fetched, moveWatch, walkedIn, type WatchNet } from "./watched.ts";

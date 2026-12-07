@@ -3,7 +3,7 @@
  * 10 and 11): a command done in the outpost you stand in names its site, and lands on that outpost, on
  * the page's copy and on Leaf's alike, the home untouched; what is the player's reads the same in it.
  */
-import { expect as expectNow, describe, expect, test } from "bun:test";
+import { describe, expect, expect as expectNow, test } from "bun:test";
 
 import { landPath } from "@sequoia-leaf/core";
 import {
@@ -48,7 +48,10 @@ async function opened(seed: number) {
   addOutpost(home, land, SITE);
   const fake = fakeLeaf(home);
   fake.leaf.coins = 10_000;
-  net.world = standin({ ...fake.routes, [`GET ${landPath(land.id ?? "")}`]: () => Promise.resolve(new Response(text)) });
+  net.world = standin({
+    ...fake.routes,
+    [`GET ${landPath(land.id ?? "")}`]: () => Promise.resolve(new Response(text)),
+  });
   expectNow(await openYard("p", () => undefined)).toBeNull();
   if (!("window" in globalThis))
     Object.defineProperty(globalThis, "window", { value: { setTimeout: () => 0 }, configurable: true });
@@ -149,7 +152,10 @@ describe("Undo says what and where before it is pressed", () => {
   });
 
   test("pieces in words: one, many, and of more than one kind", () => {
-    const [belt, mill] = [KIND_INFO.findIndex((k) => k?.name === "Belt"), KIND_INFO.findIndex((k) => k?.name === "Mill")];
+    const [belt, mill] = [
+      KIND_INFO.findIndex((k) => k?.name === "Belt"),
+      KIND_INFO.findIndex((k) => k?.name === "Mill"),
+    ];
     expect([piecesWords([belt]), piecesWords([belt, belt, belt]), piecesWords([mill, belt, belt])]).toEqual([
       "a belt",
       "3 belts",

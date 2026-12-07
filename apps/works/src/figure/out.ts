@@ -558,6 +558,8 @@ const here: { out: Out | null } = { out: null };
 
 /** You out of your gate, or nothing: a yard alone, a visit, a review page's own yard, or before the yard has opened. */
 export const out = (): Out | null => here.out;
+/** Where you stand at rest on foot, the trap nowhere (`Out.atRest`), in the page's pixels; null while you go, or are not out. */
+export const restingAt = (): Place | null => (here.out?.atRest === true ? here.out.place : null);
 
 /** Whether you are outside your yard's fence just now: the yard's own interface steps back (`ui/abroad.ts`). */
 export const outside = (): boolean => here.out?.outside ?? false;

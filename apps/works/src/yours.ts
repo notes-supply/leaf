@@ -47,7 +47,10 @@ const ASK_AGAIN_MS = 10_000;
 const known: { places: readonly YourPlace[]; asked: string; at: number } = { places: [], asked: "", at: 0 };
 
 /** The yards of a state, as one line: each one's site and land record. */
-const yardsKey = (home: Yard): string => yardsOf(home).map((y) => `${y.site ?? "home"}:${y.land.id ?? ""}`).join(",");
+const yardsKey = (home: Yard): string =>
+  yardsOf(home)
+    .map((y) => `${y.site ?? "home"}:${y.land.id ?? ""}`)
+    .join(",");
 
 /**
  * Your places: asked of Leaf the first time, again whenever the yards of the state change, and again
@@ -59,9 +62,7 @@ export function placesNow(home: Yard = S.home, ask?: AskSite, now = performance.
   const short = known.places.length < yardsOf(home).length && now - known.at >= ASK_AGAIN_MS;
   if (key !== known.asked || short) {
     Object.assign(known, { asked: key, at: now });
-    void yourPlaces(home, ask).then((places) => {
-      if (known.asked === key) known.places = places;
-    });
+    void yourPlaces(home, ask).then((places) => (known.places = known.asked === key ? places : known.places));
   }
   return known.places;
 }
@@ -158,7 +159,10 @@ const drawnOf = new WeakMap<Yard, StillDrawn>();
 
 /** Whether a site's box (the country's tiles) lies within `reach` tiles of a box of them. */
 const near = (b: Box, tiles: Box, reach: number): boolean =>
-  b.x < tiles.x + tiles.w + reach && b.y < tiles.y + tiles.h + reach && b.x + b.w > tiles.x - reach && b.y + b.h > tiles.y - reach;
+  b.x < tiles.x + tiles.w + reach &&
+  b.y < tiles.y + tiles.h + reach &&
+  b.x + b.w > tiles.x - reach &&
+  b.y + b.h > tiles.y - reach;
 
 /**
  * Every yard of yours but the one you build in whose site lies within `reach` tiles of `tiles` (the

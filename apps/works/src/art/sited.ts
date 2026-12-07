@@ -179,7 +179,9 @@ export function sitedGround(region: Region, first: Land): SitedGround {
     },
     key(b, cleared) {
       // Each land's part in one order whichever runs: a land of yours keys the same running or laid.
-      const parts = under(b).map((l) => `${l.laid.tag}@${l.laid.at.x},${l.laid.at.y}:${keyOf(l.laid.land, l.box, l.laid.cleared)}`);
+      const parts = under(b).map(
+        (l) => `${l.laid.tag}@${l.laid.at.x},${l.laid.at.y}:${keyOf(l.laid.land, l.box, l.laid.cleared)}`,
+      );
       if (meets(own.land, b)) {
         const o = origin();
         parts.push(`${yoursTag(own.land)}@${o.x},${o.y}:${keyOf(own.land, b, cleared)}`);

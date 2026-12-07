@@ -72,7 +72,6 @@ import {
   rotate,
   setGrade,
   setTool,
-  undo,
   upgradeCost,
   upgradeMark,
   usable,
@@ -86,6 +85,7 @@ import { copyButton, pasteButton } from "./code.ts";
 import { heldName, keepTyping, lineHead } from "./naming.ts";
 import { $, button, fitted, iconButton, shows, when, type YardIcon, yardIcon } from "./parts.ts";
 import { binButton, keepAskingInView, type Place, placeButton, placesOf, yardButtons } from "./places.ts";
+import { undoButton } from "./undo-button.ts";
 
 /** Every kind this page draws, as a tool. */
 export const TOOLS: readonly Kind[] = DRAWN;
@@ -405,7 +405,7 @@ export function handPrint(): HandPrint {
     turn: builds(tool) || turnsInHand(g),
     flip: flipsInHand(tool),
     undo: undoes(stage),
-    undoSays: undoes(stage) ? undoSays() : null,
+    undoSays: undoSays(),
     bin: typeof g?.as === "number" ? { slot: g.as, asking: asking(deleteKey(g.as)) } : null,
     copy: copyable(g),
     paste: pasteOffered(stage),
@@ -470,19 +470,7 @@ const startOf = (row: Element | null): number => row?.scrollLeft ?? 0;
 /** The buttons at the line's end, which never scroll away: Undo, Cancel, and for a finger the gold button. */
 function endButtons(p: HandPrint): HTMLElement[] {
   const out: HTMLElement[] = [];
-  if (p.undo) {
-    // Where its entry is in another of your yards, it says what and where: on the button where there is room, in its tip always.
-    const says = p.undoSays;
-    const back = iconButton("wood sm undo", yardIcon("undo"), says ?? "Undo", () => {
-      undo();
-    });
-    if (says !== null) {
-      back.classList.add("says");
-      back.append(el("span", "undo-where", { text: says }));
-    }
-    tip(back, () => WORKS_KEYS.titled(says ?? "Undo", "undo"));
-    out.push(back);
-  }
+  if (p.undo) out.push(undoButton(p.undoSays));
   if (p.cancel) {
     const away = iconButton("wood sm", icon("close"), "Cancel", cancel);
     tip(away, () => WORKS_KEYS.titled("Cancel", "back"));

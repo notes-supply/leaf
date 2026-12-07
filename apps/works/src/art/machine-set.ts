@@ -31,9 +31,6 @@ export interface Machines {
   study: Sprite[][];
   /** stop[cart]: its cart waiting empty, waiting with a load, rolling under, gone, and coming back. */
   stop: Sprite[];
-  /** loading[fill] and cartdock[fill]: the two docks a cart route joins, empty and filling by quarters of a cartload (`docks.ts`). */
-  loading: Sprite[];
-  cartdock: Sprite[];
   /** pylon[tall ? 1 : 0][light: 0 out, 1 dim, 2 bright]. */
   pylon: Sprite[][];
   wheel: Sprite[];

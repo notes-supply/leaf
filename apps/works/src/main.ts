@@ -52,7 +52,7 @@ import {
 import { leafNet } from "./country.ts";
 import { openCountryside } from "./countryside.ts";
 import { atTheGate, callers, capstones, handOver, onNews } from "./events.ts";
-import { goOut, out, outHooks, outside } from "./figure/out.ts";
+import { goOut, outHooks, outside, restingAt } from "./figure/out.ts";
 import { arrive } from "./figure/you.ts";
 import { updateFx } from "./fx.ts";
 import { offerHome } from "./home/offer.ts";
@@ -276,7 +276,7 @@ function cannotDraw(): null {
   return null;
 }
 
-function paceDrawing(frame: (now: number, dt: number) => void): void {
+function paceDrawing(frame: (now: number, dt: number) => void, art: Art): void {
   const sc = scope();
   // Lowered only when the card is what frames waited on (`frame-report.ts`).
   onFrameShortfall(sc, lowerResolution, () => stage.on?.p.behind ?? null);
@@ -286,10 +286,27 @@ function paceDrawing(frame: (now: number, dt: number) => void): void {
     if (stage.on && stage.on.p.scale > 1) stage.on.p.recover();
     restPicture(resting);
     frame(now, dt);
+    // The yard you build in is the one of yours you come to rest on (`yours.ts`).
+    stepYours(art, restingAt());
     // Round a yard on its site, near: the land in view asked for, and the neighbours held still (far, the map asks, `map/country.ts`).
     if (S.view.z >= 1) stepRound(now);
   }).wake();
 }
+
+/**
+ * Come to build in another yard of yours (`yours.ts`): what the page held of the one left is let go.
+ * The bar and the dock show the one come to at the next refresh, a quarter of a second at most: a
+ * refresh here, with the interface coming in at the gate, held a frame some 50 ms.
+ */
+yoursHooks.crossed = (): void => {
+  cancel();
+  unask();
+  if (S.picked >= 0) closeCard();
+  S.clearing.clear();
+  S.felling.clear();
+  S.brought = null;
+  S.hover = null;
+};
 
 function fallback(reason: string, renderer: string): void {
   report("error", `painter 2d: ${reason}${renderer ? " · " + renderer : ""}`);
@@ -514,44 +531,26 @@ async function boot(): Promise<Page | null> {
   }
 
   let told = false;
-  /**
-   * A frame, as often as the kit paces them (`pace.ts`): each the screen shows while the member is at
-   * the page, a few a second while not. Behind the chooser, which covers it all (`home/chooser.ts`),
-   * nothing is drawn. After it, the yard you build in is the one of yours you stand at rest on (`yours.ts`).
-   */
+  /** A frame, as often as the kit paces them (`pace.ts`): each the screen shows while the member is at the page, a few a second while not. Behind the chooser, which covers it all (`home/chooser.ts`), nothing is drawn. */
   function frame(now: number, dt: number): void {
     count(now);
     lap();
     if (!S.held) advance(dt, now);
     lap("page");
     if (!document.body.classList.contains("choosing")) draw(now);
-    const you = out();
-    stepYours(art, you?.atRest === true ? you.place : null);
     if (told) return;
     told = true;
     tell({ town: "ready" });
   }
 
   keepAsYouGo();
-  // Come to build in another yard of yours: what the page held of the one left is let go. The bar and
-  // the dock show the one come to at the next refresh, a quarter of a second at most: a refresh here,
-  // with the interface coming in at the gate, held a frame some 50 ms.
-  yoursHooks.crossed = () => {
-    cancel();
-    unask();
-    if (S.picked >= 0) closeCard();
-    S.clearing.clear();
-    S.felling.clear();
-    S.brought = null;
-    S.hover = null;
-  };
 
   // The ground the first frame shows is painted first, a step at a time.
   await aTurn(held);
   await inSteps(firstGround(art), held);
   callers();
   refreshAll();
-  paceDrawing(frame);
+  paceDrawing(frame, art);
   /** A yard was put in place of the one the page had: the depot's sounds and the lessons begin again from it (with these taken). */
   function restaged(lessonsTaken: string[] | null): void {
     heard = Float64Array.from(S.world.depot);

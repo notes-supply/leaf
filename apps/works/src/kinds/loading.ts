@@ -8,7 +8,7 @@ import { CART_HOLDS, ringSize, WAITING, type Yard } from "@sequoia-leaf/factory"
 import { BARK } from "@sequoia-leaf/kit/palette.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
 
-import { fillOf } from "../art/docks.ts";
+import { dockSprites, fillOf } from "../art/docks.ts";
 import type { KindPage } from "./kind.ts";
 
 /** What waits on the loading dock on tile `i` for the next cart of its route: none while it is joined to none. */
@@ -19,9 +19,9 @@ const waiting = (y: Yard, i: number): number => {
 
 export const loading: KindPage = {
   dock: 26,
-  picture: ({ m }) => must(m.loading[0], "loading dock").c,
-  draw(art, y, at) {
-    const s = art.m.loading[at.real ? fillOf(waiting(y, at.i), CART_HOLDS) : 0];
+  picture: () => must(dockSprites().loading[0], "loading dock").c,
+  draw(_art, y, at) {
+    const s = dockSprites().loading[at.real ? fillOf(waiting(y, at.i), CART_HOLDS) : 0];
     if (s) at.stand(s, at.cx, at.foot, at.z, at.a);
     return at.foot - 20;
   },

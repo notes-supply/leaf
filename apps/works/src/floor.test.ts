@@ -250,7 +250,10 @@ describe("the floor on the screen", () => {
       expect(f.painted).toBe(0);
       // Each part laid shows the chunk painted for that place of the country, its key what the source says of it now.
       for (const part of f.parts) {
-        const shown = must(w.places.get(`${part.sx - (part.sx % CHUNK.w)},${part.sy - (part.sy % CHUNK.h)}`), "a picture");
+        const shown = must(
+          w.places.get(`${part.sx - (part.sx % CHUNK.w)},${part.sy - (part.sy % CHUNK.h)}`),
+          "a picture",
+        );
         const now = { ...shown.box, x: shown.box.x - d.x, y: shown.box.y - d.y };
         expect(shown.key).toBe(w.src.key(now, ALL));
       }

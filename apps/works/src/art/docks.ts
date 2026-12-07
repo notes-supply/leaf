@@ -68,6 +68,18 @@ export function loadingDock(fill: number): Sprite {
   return spr(c, 8, TALL);
 }
 
+/** The two docks' pictures at each fill, made the first time they are asked for. */
+const made: { sprites: { readonly loading: readonly Sprite[]; readonly cartdock: readonly Sprite[] } | null } = {
+  sprites: null,
+};
+export function dockSprites(): { readonly loading: readonly Sprite[]; readonly cartdock: readonly Sprite[] } {
+  made.sprites ??= {
+    loading: Array.from({ length: DOCK_FILLS }, (_, f) => loadingDock(f)),
+    cartdock: Array.from({ length: DOCK_FILLS }, (_, f) => cartDock(f)),
+  };
+  return made.sprites;
+}
+
 /** The cart dock at a fill: its hopper, heaped as it fills, and the spare wheel against its side. */
 export function cartDock(fill: number): Sprite {
   const { c, g } = makeCanvas(16, TALL);
