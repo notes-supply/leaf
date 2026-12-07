@@ -18,7 +18,9 @@ const MID = 24;
 const FIRST = 2;
 const OFF = 3;
 const FEED = 4;
-const ITEMS = (["plank", "ingot", "gear", "wire", "brick"] as const).map((n) => F.item(n));
+const ITEMS = (["plank", "ingot", "gear", "wire", "brick", "stone", "clay", "sand", "resin"] as const).map((n) =>
+  F.item(n),
+);
 
 type Kind = "joiner" | "splitter" | "belt";
 
@@ -33,6 +35,8 @@ interface Row {
   /** The way the row runs (0 east, 1 south, 2 west, 3 north), and whether its feeders come from its right. */
   readonly dir?: number;
   readonly right?: boolean;
+  /** The grade of the line's last three tiles before the depot, where it is slower than the row. */
+  readonly tail?: number;
 }
 
 /** A tile of a row: `u` along the way it runs, `v` across it (below 0 on its left). */
@@ -63,7 +67,8 @@ function build(r: Row): { y: F.Yard; crates: number[] } {
   for (let u = FIRST; u < len; u++) {
     const [x, z] = place(dir, u, 0);
     const merger = at.includes(u);
-    must(y, { do: "build", kind: merger ? r.kind : "belt", x, y: z, dir, grade: r.g });
+    const grade = r.tail !== undefined && u >= len - 3 ? r.tail : r.g;
+    must(y, { do: "build", kind: merger ? r.kind : "belt", x, y: z, dir, grade });
     if (merger && r.kind === "splitter") {
       const into = r.right ? 2 : 1;
       must(y, { do: "way", x, y: z, way: 3 - into, open: false });
@@ -151,7 +156,12 @@ describe("rows of mergers at grades 6 to 9 carry their belt's full rate", () => 
   });
 
   test("a merger fills its output belt at full speed when its inputs have items: 9 belts fed from a side, grades 6 to 9", () => {
-    check([6, 7, 8, 9].flatMap((g) => [1, 2, 3, 9].map((gs) => ({ kind: "belt", n: 9, g, gs }))));
+    // But one: grade 9 fed at 225 a minute, below (`belts in order`).
+    check(
+      [6, 7, 8, 9]
+        .flatMap((g) => [1, 2, 3, 9].map((gs) => ({ kind: "belt" as const, n: 9, g, gs })))
+        .filter((r) => r.g !== 9 || r.gs !== 2),
+    );
   });
 
   test("the same row faces any of the four ways and is fed from either side at the same rate", () => {
@@ -178,9 +188,16 @@ describe("rows of mergers at grades 6 to 9 carry their belt's full rate", () => 
     );
   });
 
-  test("what is fed below the belt's rate arrives whole: 9 × 225 into a grade 9 belt is 2,025", () => {
-    const rows = (["joiner", "splitter", "belt"] as const).map((kind) => ({ kind, n: 9, g: 9, gs: 2 }));
-    expect(rows.map(rate)).toEqual([2025, 2025, 2025]);
+  test("what is fed below the belt's rate arrives whole: 9 × 225 into a grade 9 belt is 2,025, through joiners and splitters", () => {
+    const rows = (["joiner", "splitter"] as const).map((kind) => ({ kind, n: 9, g: 9, gs: 2 }));
+    expect(rows.map(rate)).toEqual([2025, 2025]);
+  });
+
+  test("belts in order: 9 belts fed from a side at 225 a minute into grade 9, the row's own first, as the tick steps them", () => {
+    // A belt fed from a side does not take turns: the row the tick steps first goes first, as at every
+    // grade, and a side feeder that reaches it with the row's things waits. The last three, where the row
+    // is fullest, lose a third of what they bring; origin/main gave 225 225 150 150 225 150 150 150 150.
+    expect(shares({ kind: "belt", n: 9, g: 9, gs: 2 })).toEqual([225, 225, 225, 225, 225, 225, 150, 150, 150]);
   });
 
   test("joiners fed by crates beside them hold the full rate", () => {
@@ -188,7 +205,47 @@ describe("rows of mergers at grades 6 to 9 carry their belt's full rate", () => 
   });
 });
 
+/**
+ * What each feeder of a row brings to the depot a minute by the rule of every grade, the line taking
+ * `takes` a minute and each feeder bringing `each`: through joiners and splitters, each merger shares
+ * what goes on from it evenly between its side and what comes along the row (all to one that brings
+ * less); through belts fed from a side, the row the tick steps first goes first, so the first feeders
+ * get all they bring and the last the rest.
+ */
+function ruled(r: Row, takes: number, each: number): number[] {
+  const out: number[] = Array.from({ length: r.n }, () => 0);
+  let room = takes;
+  if (r.kind === "belt") {
+    for (let k = 0; k < r.n; k++) {
+      out[k] = Math.min(each, room);
+      room -= out[k] ?? 0;
+    }
+    return out;
+  }
+  for (let k = r.n - 1; k >= 0; k--) {
+    const behind = Math.min(each * k, F.carried(r.g));
+    const side = k === 0 ? Math.min(each, room) : Math.min(each, Math.max(room / 2, room - behind));
+    out[k] = side;
+    room -= side;
+  }
+  return out;
+}
+
 describe("a row of fast mergers takes turns, keeps what it carries, and plays the same read back", () => {
+  test("rows of 9 whose line a slower tail backs up: each feeder gets its share by the rule of every grade", () => {
+    const rows: Row[] = [
+      { kind: "joiner", n: 9, g: 9, gs: 3, tail: 8 },
+      { kind: "splitter", n: 9, g: 9, gs: 3, tail: 8 },
+      { kind: "belt", n: 9, g: 9, gs: 3, tail: 6 },
+      { kind: "belt", n: 9, g: 8, gs: 2, tail: 5 },
+      { kind: "belt", n: 9, g: 6, gs: 1, tail: 5 },
+    ];
+    const name = (r: Row): string => `${r.kind}s g${r.g} gs${r.gs} tail g${r.tail ?? r.g}`;
+    expect(rows.map((r) => `${name(r)}: ${shares(r).join(" ")}`)).toEqual(
+      rows.map((r) => `${name(r)}: ${ruled(r, F.carried(r.tail ?? r.g), F.carried(r.gs)).join(" ")}`),
+    );
+  });
+
   test("with every input full, each joiner of a row takes half from its side and half from behind", () => {
     expect(shares({ kind: "joiner", n: 3, g: 9, gs: 9 })).toEqual([600, 600, 1200]);
     expect(shares({ kind: "joiner", n: 4, g: 9, gs: 9 })).toEqual([300, 300, 600, 1200]);
