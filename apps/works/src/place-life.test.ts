@@ -282,8 +282,9 @@ describe("a place's card on the map", () => {
       },
     );
     const [built, drawn] = [placeWork.built - was.built, placeWork.drawn - was.drawn];
-    // Built on the four ticks alone, nothing it says changed between; drawn again where the distance had.
-    expect([built, drawn > 0 && drawn <= built]).toEqual([4, true]);
+    // Built on the four ticks alone, nothing it says changed between; drawn again only where its words changed:
+    // the drive told in minutes (`wayWords`), none in this second.
+    expect([built, drawn]).toEqual([4, 0]);
   });
 
   test("follows its place as the map moves, placed again only where it moved", () => {
