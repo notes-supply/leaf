@@ -467,8 +467,9 @@ export class Floor {
     const mid = middle(view);
     const lacking = inOrder(this.#stale(held, hands), mid, mid);
     const rough = lacking.filter((w, k) => {
-      // The country's ground is the workers': in their hands for it, or given now, laid rough till it comes; else the page's.
-      const ours = help !== null && this.#plain(w) && this.#errands.takes(w.c, w.r, w.key, help);
+      // The country's ground is the workers': in their hands for it, or given now, laid rough till it comes; else the page's,
+      // as one the page is painting ahead already (`#busy`) is.
+      const ours = help !== null && this.#plain(w) && !this.#isBusy(w) && this.#errands.takes(w.c, w.r, w.key, help);
       if (ours && (this.#errands.has(w.c, w.r, w.key) || this.#give(w, help, true))) {
         this.#errands.fellBehind();
         return true;
@@ -685,10 +686,7 @@ export class Floor {
     const was = this.#todo;
     if (was?.for === todo && was.way === along) return was.left;
     // Not the chunk being painted ahead on the page: never given to a worker too.
-    const b = this.#busy;
-    const left = (was?.for === todo ? was.left.all() : this.#stale(span, hands)).filter(
-      (w) => !(b?.c === w.c && b.r === w.r),
-    );
+    const left = (was?.for === todo ? was.left.all() : this.#stale(span, hands)).filter((w) => !this.#isBusy(w));
     const ordered = inOrder(left, way.from, way.to).toReversed();
     this.#todo = {
       for: todo,
@@ -712,6 +710,9 @@ export class Floor {
     busy.steps.return();
     this.#busy = null;
   }
+
+  /** Whether a chunk is the one being painted ahead on the page, a step at a time. */
+  readonly #isBusy = (w: Wanted): boolean => this.#busy?.c === w.c && this.#busy.r === w.r;
 
   /** Whether a chunk is the country's ground alone (`GroundSource.plain`). */
   #plain(w: Wanted): boolean {

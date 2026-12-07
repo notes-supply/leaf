@@ -56,6 +56,8 @@ const edges: { at: Pt | null; w: number; h: number; z: number; figure: object | 
   figure: null,
   drawn: null,
 };
+/** Whether this frame the trap's move came back in from a far rung: shown as waited on, the view goes after you from the next (`track`). */
+const cameIn = { now: false };
 
 /** How much of the screen the interface covers at each edge, in CSS pixels. */
 export const inset = { top: 0, bottom: 0, left: 0, right: 0 };
@@ -511,6 +513,8 @@ export function track(dt: number): void {
   const c = seenOf({ w: clear.w / 2, h: clear.h / 2 });
   if (!c) return;
   edges.drawn = c.drawn;
+  // The frame the trap's move came back in: the view is the one waited on, nothing closed in it.
+  if (cameIn.now) return void (cameIn.now = false);
   // A trap driven is kept within the middle third of the clear part, whatever a step of zoom leaves.
   const mid = follow.track(c.x, c.y, dt, c.moving, clear, drivingGround() === null ? undefined : c.drawn);
   if (!goesWith()) follow.letGo();
@@ -585,19 +589,18 @@ function backInView(step: number | null, driven: boolean): Box | null {
 /**
  * The view a near step `step` would show: about you where you are drawn on the screen now (the middle of
  * the view with no figure of yours), kept there; for the trap's move (`driven`, `driveAbout`), about the
- * point it goes about, kept where it is, and the view then gone after you in the same frame, as at any
- * frame. Null for a far step.
+ * point it goes about, kept where it is: back in from a far rung, the view the first near frame shows,
+ * the view going after you only from the next (`cameIn`). Null for a far step.
  */
 function stepView(step: number, driven: boolean): Box | null {
   const [cw, ch] = screenPx();
   const z = tilePx(step, rungs()) / 16;
   if (z < 1) return null;
-  const d = driven ? driveAbout() : { at: youAt(), after: null };
-  const c = d.at ?? { x: S.cam.x + S.view.w / 2, y: S.cam.y + S.view.h / 2 };
+  const c = (driven ? driveAbout().at : youAt()) ?? { x: S.cam.x + S.view.w / 2, y: S.cam.y + S.view.h / 2 };
   // Where it is on the screen now, in its pixels: the near view keeps it there.
   const [sx, sy] = [(c.x - S.cam.x) * S.view.z, (c.y - S.cam.y) * S.view.z];
   const [w, h] = [Math.ceil(cw / z), Math.ceil(ch / z)];
-  return { x: Math.round((d.after ?? c).x - sx / z), y: Math.round((d.after ?? c).y - sy / z), w, h };
+  return { x: Math.round(c.x - sx / z), y: Math.round(c.y - sy / z), w, h };
 }
 
 /** The near view the way back in asks to come to now (`BackInWait.step`): what the floor paints ahead at a far rung; null while none is asked. For a review page, and a test. */
@@ -609,19 +612,17 @@ export const backInAsked = (): Box | null => backInView(held.step, true);
  */
 function waitsForFloor(at: number, step: number): boolean {
   if (step <= at) return false;
-  const view = backInView(step, true);
-  backIn.view = view;
-  return held.waits(view, view === null ? null : floorLacking(view), countryside(), step);
+  backIn.view = backInView(step, true);
+  return held.waits(backIn.view, backIn.view === null ? null : floorLacking(backIn.view), countryside(), step);
 }
 
 /**
  * The point the trap's zoom goes about (`driveTo`): while the view holds you, whatever is in hand, where you were
  * drawn at the last frame (the view goes after you as at any frame); else the middle of the screen.
  */
-function driveAbout(): { at: Pt; withYou: boolean; after: Pt | null } {
+function driveAbout(): { at: Pt; withYou: boolean } {
   const c = following() ? (edges.drawn ?? youAt()) : null;
-  // Held, the view then goes after you to where you are now, keeping you where you were drawn.
-  return { at: c ?? toYard(window.innerWidth / 2, window.innerHeight / 2), withYou: c !== null, after: c && youAt() };
+  return { at: c ?? toYard(window.innerWidth / 2, window.innerHeight / 2), withYou: c !== null };
 }
 
 /** The step a road between towns is driven at now (`zoom.ts`). */
@@ -667,7 +668,9 @@ function driveTo(at: number, to: number, w: number, h: number): void {
     return;
   }
   if (!country.on) zoomAbout(Math.sign(to - at), about, withYou);
-  else glideBy(far ? toward - at : Math.sign(to - at), about, withYou, far ? DRIVE_MS : GLIDE_MS);
+  else if (glideBy(far ? toward - at : Math.sign(to - at), about, withYou, far ? DRIVE_MS : GLIDE_MS))
+    // Back in from a far rung, shown as waited on: the view goes after you from the next frame.
+    cameIn.now = far && step > at && withYou;
   drive.stood(natural(w, h) + steps + going.in);
 }
 
