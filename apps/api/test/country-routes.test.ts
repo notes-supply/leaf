@@ -86,7 +86,7 @@ async function kept(l: Leaf): Promise<string> {
  * route's ends.
  */
 async function fedFromHome(l: Leaf) {
-  const y = F.create({ seed: 7, tier: 5 });
+  const y = F.create({ seed: 7, tier: 7 });
   y.till = 80_000 * F.MILLI;
   await keep(l.leaf, alice, y);
   const home = await jsonOf(await l.settled("alice", "POST", "/v1/game/country/homes", { site: A.n }));
@@ -122,7 +122,7 @@ async function fedFromHome(l: Leaf) {
 
 /** Alice with a home on A, an outpost, a loading dock in the outpost and a cart dock at home, each near its depot's place (`freeBy`). */
 async function docked(l: Leaf) {
-  const y = F.create({ seed: 7, tier: 5 });
+  const y = F.create({ seed: 7, tier: 7 });
   y.till = 80_000 * F.MILLI;
   await keep(l.leaf, alice, y);
   const home = await jsonOf(await l.settled("alice", "POST", "/v1/game/country/homes", { site: A.n }));

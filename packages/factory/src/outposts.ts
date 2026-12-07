@@ -34,7 +34,7 @@ import { openFor, place, type Yard } from "./yard.ts";
 export const OUTPOST_FIRST = 50_000;
 export const OUTPOST_RISE = 3;
 /** The tier whose commission must be done for each outpost, the first first: as many outposts as there are. */
-export const OUTPOST_TIERS: readonly number[] = [4, 6, 8];
+export const OUTPOST_TIERS: readonly number[] = [6, 7, 8];
 /** What the `n`th outpost costs (0 the first). */
 export const outpostPrice = (n: number): number => OUTPOST_FIRST * OUTPOST_RISE ** n;
 

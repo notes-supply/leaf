@@ -110,11 +110,24 @@ export const homeRule = (reached: readonly string[] = []): SiteRule => ({
 /**
  * The outpost rule's version: 2 lays coal, and gives open country stone and coal; 3 lays the house's
  * plot (its ground's own things, and a bed of each of its town's two things by the house) and halves
- * its natural plots' clearings.
+ * its natural plots' clearings; 4 gives a far town's outposts more of its two things (`OUTPOST_SHARES`).
  */
-export const OUTPOST_VERSION = 3;
-/** How many times a home's share an outpost holds of each of its town's two things. */
+export const OUTPOST_VERSION = 4;
+/** How many times a home's share an outpost holds of each of its town's two things, in a town near the capital (`OUTPOST_SHARES`' first band). */
 export const OUTPOST_SHARE = 4;
+/**
+ * An outpost's share by how far its town's square lies from the capital's by road (`outpostShare`):
+ * four times a home's within 15,000 tiles, six to 30,000, eight beyond, so a far town is worth its trip
+ * in more of its two things, where tiles are what binds (star crystal, 0.8 a minute a tile at grade III).
+ */
+export const OUTPOST_SHARES: readonly { readonly within: number; readonly share: number }[] = [
+  { within: 15_000, share: OUTPOST_SHARE },
+  { within: 30_000, share: 6 },
+  { within: Number.POSITIVE_INFINITY, share: 8 },
+];
+/** The share of an outpost in a town whose square lies `tiles` from the capital's by road. */
+export const shareAt = (tiles: number): number =>
+  OUTPOST_SHARES.find((band) => tiles <= band.within)?.share ?? OUTPOST_SHARE;
 /**
  * The side of the bed of each of its town's two things by an outpost's house: two tiles by two, four
  * gatherers' worth, so its first go down at once and fill a route's first two carts at any distance
@@ -143,16 +156,17 @@ export const OUTPOST_THINGS: Readonly<Record<TownKind, readonly [DepositName, De
 };
 
 /**
- * An outpost's rule in a town of a kind, or none for the capital: no stamp, natural plots as a home's,
+ * An outpost's rule in a town of a kind, its two things `share` times a home's share (the town's band,
+ * `outpostShare`), or none for the capital: no stamp, natural plots as a home's,
  * priced and cleared from the guild land's second ring at `OUTPOST_CLEARING` of a home's clearing
  * (`site.ts`), its town's two things `OUTPOST_SHARE` times a home's share with a bed of each by the
  * house (`OUTPOST_HOUSE_BED`), and nothing else laid but what the seed's ground holds.
  */
-export function outpostRule(kind: TownKind): SiteRule | null {
+export function outpostRule(kind: TownKind, share = OUTPOST_SHARE): SiteRule | null {
   const things = OUTPOST_THINGS[kind];
   if (things === null) return null;
   const deposits = noDeposits();
-  for (const d of things) deposits[d] = OUTPOST_SHARE;
+  for (const d of things) deposits[d] = share;
   return {
     version: OUTPOST_VERSION,
     stamp: null,

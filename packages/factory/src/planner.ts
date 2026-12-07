@@ -5,6 +5,7 @@
  * held up; nothing that moves the yard reads it.
  */
 import { ACROSS, TICKS } from "./content/machines.ts";
+import { TIER_TARGETS } from "./content/tiers.ts";
 import { CHARGED, ROCKET_OF } from "./launch.ts";
 import {
   ALL_ITEMS,
@@ -182,18 +183,43 @@ export function lineHours(n: Item, count: number): number {
 }
 
 /**
+ * All a tier's goals want of each thing, by tier and then thing: what they want, and everything down
+ * the trees that make it (`tree`, each thing counted wherever it is wanted, grown or dug).
+ */
+const TIER_WANTS: readonly Float64Array[] = (() => {
+  const tiers = Math.max(...GOALS.map((g) => g.tier)) + 1;
+  const wants = Array.from({ length: tiers }, () => new Float64Array(ALL_ITEMS.length));
+  const add = (b: Branch, into: Float64Array): void => {
+    into[b.item] = (into[b.item] ?? 0) + b.perMinute;
+    for (const f of b.from) add(f, into);
+  };
+  for (const g of GOALS)
+    for (const n of ALL_ITEMS) {
+      const want = g.want[n] ?? 0;
+      const into = wants[g.tier];
+      if (want > 0 && into !== undefined) add(tree(n, want), into);
+    }
+  return wants;
+})();
+
+/**
  * The tier whose goals first want each thing, by its number: anything a goal of that tier wants, or
  * anything down the tree that makes it (`tree`: what makes what it wants, all the way to the ground).
  * An outpost's offer says when its town's things are first wanted (`docs/COUNTRY.md` 10); null for a
  * thing no goal wants.
  */
-export const FIRST_WANTED: readonly (number | null)[] = (() => {
-  const first: (number | null)[] = ALL_ITEMS.map(() => null);
-  const mark = (b: Branch, tier: number): void => {
-    const was = first[b.item] ?? null;
-    if (was === null || tier < was) first[b.item] = tier;
-    for (const f of b.from) mark(f, tier);
-  };
-  for (const g of GOALS) for (const n of ALL_ITEMS) if ((g.want[n] ?? 0) > 0) mark(tree(n, 1), g.tier);
-  return first;
-})();
+export const FIRST_WANTED: readonly (number | null)[] = ALL_ITEMS.map((n) => {
+  const tier = TIER_WANTS.findIndex((wants) => (wants?.[n] ?? 0) > 0);
+  return tier < 0 ? null : tier;
+});
+
+/**
+ * How many of a thing a tier's goals want a minute: all they want of it, anywhere down the trees that
+ * make what they want (`TIER_WANTS`), over the tier's length as it is pitched (the middle of
+ * `TIER_TARGETS`'); null for a tier with no length (before tier 5).
+ */
+export function wantedPerMinute(tier: number, n: Item): number | null {
+  const target = TIER_TARGETS[tier];
+  if (target === undefined) return null;
+  return (TIER_WANTS[tier]?.[n] ?? 0) / ((target.minutes[0] + target.minutes[1]) / 2);
+}

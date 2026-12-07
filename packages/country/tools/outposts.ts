@@ -11,7 +11,7 @@ import { landOf } from "@sequoia-leaf/factory";
 import type { Region, TownKind } from "@sequoia-leaf/land";
 import { keptTown } from "@sequoia-leaf/land/cache";
 
-import { OUTPOST_THINGS, outpostRule, siteGround, siteLand, STARTER } from "../src/index.ts";
+import { OUTPOST_THINGS, outpostRule, outpostShare, siteGround, siteLand, STARTER } from "../src/index.ts";
 import { sitePng } from "./draw.ts";
 
 /** The kinds of town that take outposts, in the sheet's order, and the one drawn twice. */
@@ -35,7 +35,7 @@ export function drawOutposts(
   mkdirSync(into, { recursive: true });
   return outpostTowns(region).map(({ town, kind }, k) => {
     const site = keptTown(STARTER, region, town).cuts[0]?.parcel;
-    const rule = outpostRule(kind);
+    const rule = outpostRule(kind, outpostShare(region.layout, town));
     if (site === undefined || rule === null) throw new Error(`No outpost in town ${town}`);
     const began = performance.now();
     const land = landOf(siteLand(region, site, rule));

@@ -139,7 +139,8 @@ describe("every change of the country's to a yard", () => {
 
   it("moves the hand of each yard it touches, as every command does", async () => {
     const l = leafWith();
-    const y = F.create({ seed: 7, tier: 7 });
+    // Tier 8: the second outpost may be taken (tier 7's commission done).
+    const y = F.create({ seed: 7, tier: 8 });
     y.till = 400_000 * F.MILLI;
     await keep(l.leaf, alice, y);
     const moved: string[] = [];
