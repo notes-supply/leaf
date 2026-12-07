@@ -37,11 +37,13 @@ function painter(): Painter {
   return g;
 }
 
-/** The boxes the last frame laid on the screen: each within it, none over another, together the whole of it. */
+/** The boxes the last frame laid on the screen: each within it, none meeting another anywhere, together the whole of it. */
 function coversScreen(): boolean {
   const boxes = card.batches.flatMap((b) => b.boxes);
   const inside = boxes.every((b) => b.x >= 0 && b.y >= 0 && b.x + b.w <= W && b.y + b.h <= H);
-  const apart = new Set(boxes.map((b) => `${b.x},${b.y}`)).size === boxes.length;
+  const over = (a: (typeof boxes)[number], b: (typeof boxes)[number]): boolean =>
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const apart = boxes.every((a, i) => boxes.every((b, j) => i === j || !over(a, b)));
   return inside && apart && boxes.reduce((n, b) => n + b.w * b.h, 0) === W * H;
 }
 
@@ -134,8 +136,11 @@ test("the first picture at a rung made ahead is shown when the view comes, and n
     g.end();
   }
   const drawn = p.drawn;
+  card.clear();
   expect(frame(g, ahead, view(192_000), p, 3000, 2)).toBe(0);
   expect([ahead.counts.whole, p.drawn - drawn]).toEqual([0, 0]);
+  // And the frame shows it: the tiles made ahead laid over the whole screen.
+  expect(coversScreen()).toBe(true);
 });
 
 test("with nothing made ahead, the first frame at the rung draws what it shows at once, as before", () => {

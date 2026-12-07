@@ -47,9 +47,10 @@ test("each strip puts its own rows on the picture, in the colours of its texels"
   pic.step(2, () => clock.t++);
   const puts = card.drawn2d.filter((d) => d.call === "putImageData");
   // Two strips: rows 0 to 15 and 16 to 31, each put where it lies.
-  expect(puts.map((d) => d.args.slice(3))).toEqual([
-    [0, 0, pic.shape.side, 16],
-    [0, 16, pic.shape.side, 16],
+  // Where each goes (`dx`, `dy`: the picture's own corner) and which of its rows it puts.
+  expect(puts.map((d) => d.args.slice(1))).toEqual([
+    [0, 0, 0, 0, pic.shape.side, 16],
+    [0, 0, 0, 16, pic.shape.side, 16],
   ]);
   const img = puts[0]?.args[0];
   const data = img instanceof Object && "data" in img && img.data instanceof Uint8ClampedArray ? img.data : null;
