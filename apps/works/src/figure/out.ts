@@ -250,7 +250,8 @@ export class Out {
    */
   #onward(): void {
     if (this.#homeward === null) return;
-    if (this.abroad.trap === null) this.#forget();
+    // Gone, the trap forgets where it was to drive you; still being placed at a gate, it has not come yet.
+    if (this.abroad.trap === null && !this.abroad.calling) this.#forget();
     else if (this.abroad.phase === "riding") {
       this.abroad.tap(this.#homeward);
       this.#homeward = null;

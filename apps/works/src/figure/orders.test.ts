@@ -20,6 +20,7 @@ import { rng } from "@sequoia-leaf/factory/test/random.ts";
 import { testCountry } from "../../test/country.ts";
 import { runAt } from "../origin.ts";
 import type { Packed } from "./feet.ts";
+import { FENCE, gateOf, INSIDE } from "./gate.ts";
 import { Out } from "./out.ts";
 import { CountrySolid } from "./solid.ts";
 
@@ -78,7 +79,8 @@ type Expect =
   | { readonly kind: "halted"; at: Place | null; settle: number }
   | { readonly kind: "walk"; readonly to: Place }
   | { readonly kind: "drive"; readonly to: Place }
-  | { readonly kind: "far"; readonly frames: number; readonly start: Place };
+  | { readonly kind: "far"; readonly frames: number; readonly start: Place }
+  | { readonly kind: "home"; readonly to: Place };
 
 describe("you and the trap, driven by random orders while the land comes in its own time", () => {
   test("go where they were last asked, stand where they were halted, end every journey at its place, and start a far one", async () => {
@@ -94,6 +96,14 @@ describe("you and the trap, driven by random orders while the land comes in its 
     solid.makeWith(workers);
     const y = create({ seed: 4, tier: 4 });
     // The yard's land at the country's corner, and you out of its gate on open land and walls.
+    // A neighbour's yard, well south of where the orders are given: Home is pressed from inside its fence.
+    const them = create({ seed: 5, tier: 4 });
+    const theirs = { x: y.land.w * PX + 2400, y: 9000 };
+    const g = gateOf(
+      them.land,
+      them.land.plots.map((p) => them.plots.includes(p.plot)),
+    );
+    const theirPorch = { x: theirs.x + g.x, y: theirs.y + g.y + 16 };
     const me = new Out(
       region,
       solid,
@@ -101,15 +111,16 @@ describe("you and the trap, driven by random orders while the land comes in its 
       doorOf(y),
       null,
       () => {},
-      () => [],
+      () => [{ yard: them, at: theirs }],
       solid,
     );
-    const base = { x: y.land.w * PX + 600, y: 900 };
-    me.put(base);
+    me.put({ x: y.land.w * PX + 600, y: 900 });
     const clear = (p: Place): boolean => {
       const [tx, ty] = [Math.floor(p.x / PX), Math.floor(p.y / PX)];
       for (let dy = -2; dy <= 1; dy++) for (let dx = -2; dx <= 2; dx++) if (wall(tx + dx, ty + dy)) return false;
-      return !me.solids.inside(p) && p.x > y.land.w * PX + 40;
+      // Out of every fence (yours, and the neighbour's): what the land is there is the walls'.
+      const fenced = me.solids.trap.at(p.x, p.y);
+      return !me.solids.inside(p) && fenced !== INSIDE && fenced !== FENCE && p.x > y.land.w * PX + 40;
     };
     /** A clear place out in the country: near you on foot (a wall or two away), further up in the trap; from inside the yard, just out of it. */
     const near = (): Place => {
@@ -134,6 +145,8 @@ describe("you and the trap, driven by random orders while the land comes in its 
     let want: Expect = { kind: "free" };
     /** How many of each order were given, and journeys seen to their end. */
     const seen = {
+      home: 0,
+      homeEnded: 0,
       long: 0,
       far: 0,
       tap: 0,
@@ -168,6 +181,8 @@ describe("you and the trap, driven by random orders while the land comes in its 
         fault(`walking to ${JSON.stringify(f.goingTo)}, not where last asked`, order);
       else if (want.kind === "drive" && riding && t !== null && t.goingTo !== null && far(t.goingTo, want.to) > 1)
         fault(`driving to ${JSON.stringify(t.goingTo)}, not where last asked`, order);
+      else if (want.kind === "home" && riding && t !== null && t.goingTo !== null && far(t.goingTo, want.to) > 1)
+        fault(`driving to ${JSON.stringify(t.goingTo)}, not the place chosen`, order);
     };
     /** Frames until the journey asked for ends, or `most`: and whether it ended at its place. */
     const until = async (order: number, most: number): Promise<void> => {
@@ -180,13 +195,29 @@ describe("you and the trap, driven by random orders while the land comes in its 
           seen.walkEnded++;
           return;
         }
+        // Home: up in the trap once it is called and walked to, and then driven to the place chosen.
+        if (want.kind === "home" && k > 120 && me.abroad.phase === "foot" && t === null && !f.going && f.speed === 0)
+          fault("Home with a place chosen ended on foot, the place forgotten", order);
+        if (
+          want.kind === "home" &&
+          k > 120 &&
+          me.abroad.phase === "riding" &&
+          t !== null &&
+          t.goingTo === null &&
+          t.speed === 0
+        ) {
+          if (far(me.place, want.to) > 8) fault("Home's drive ended short of the place chosen", order);
+          seen.homeEnded++;
+          return;
+        }
         if (want.kind === "drive" && t !== null && t.goingTo === null && t.speed === 0) {
           if (far(me.place, want.to) > 8) fault("the drive ended short of its place", order);
           seen.driveEnded++;
           return;
         }
       }
-      if (want.kind === "walk" || want.kind === "drive") fault(`the journey had not ended after ${most} frames`, order);
+      if (want.kind === "walk" || want.kind === "drive" || want.kind === "home")
+        fault(`the journey had not ended after ${most} frames`, order);
     };
 
     for (let order = 0; order < 2000; order++) {
@@ -235,9 +266,21 @@ describe("you and the trap, driven by random orders while the land comes in its 
         if (!onFoot) continue;
         // Into the yard, and the trap called there: to its gate, where it waits, and you walk out to it.
         me.put({ x: doorOf(y).x, y: doorOf(y).y - 40 });
-        me.call();
-        seen.gate++;
-        want = { kind: "free" };
+        if (rand() < 0.5) {
+          me.call();
+          seen.gate++;
+          want = { kind: "free" };
+        } else {
+          // Or Home to a place chosen from your places, far off: the trap waits at the gate, you walk out
+          // to it and get up, and it drives you there. Seen to its end.
+          me.put({ x: theirPorch.x, y: theirPorch.y - 64 });
+          const to = farOff();
+          if (me.home(to, Math.round(far(me.place, to) / PX)) !== "drive")
+            fault("Home far off did not call the trap", order);
+          want = { kind: "home", to };
+          seen.home++;
+          await until(order, 60 * 200);
+        }
       } else if (roll < 0.92) {
         // Called (you get up), up it draws up and you get down, and waiting it is sent away.
         if (!can.tap) continue;
@@ -252,7 +295,8 @@ describe("you and the trap, driven by random orders while the land comes in its 
     expect(seen.far).toBeGreaterThan(20);
     expect(seen.walkEnded).toBeGreaterThan(30);
     expect(seen.driveEnded).toBeGreaterThan(60);
-    expect(seen.gate).toBeGreaterThan(30);
+    expect(seen.gate).toBeGreaterThan(15);
+    expect(seen.homeEnded).toBeGreaterThan(15);
     expect(seen.halt).toBeGreaterThan(80);
     expect(seen.call).toBeGreaterThan(150);
     solid.forget();

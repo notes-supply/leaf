@@ -339,6 +339,11 @@ export class Abroad {
     found();
   }
 
+  /** Whether a trap called to a gate is being placed (where it will wait is being found): it comes once that is found. */
+  get calling(): boolean {
+    return this.#calling.pending;
+  }
+
   /** An order since a trap was called to a gate supersedes that call: its spot, when found, is nothing. */
   #supersede(): void {
     this.#calling.drop();
