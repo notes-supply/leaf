@@ -11,7 +11,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { legsOf, pointAlong, routeLegs, routeWay } from "@sequoia-leaf/country";
 import { CART_PACE, cartAtTime } from "@sequoia-leaf/factory";
 
-import { routeCountry } from "../../test/route-country.ts";
+import { detourCountry, routeCountry } from "../../test/route-country.ts";
 import { type Cart, Carts, CARTS_DRAWN, KEEP_RIGHT, SLIP_MS, WAYS_A_FRAME } from "./carts.ts";
 import type { KnownRoute } from "./heard.ts";
 import { forgetWays, waysHeld } from "./kept.ts";
@@ -26,12 +26,26 @@ const FAR = (() => {
   whole.addFar();
   return { legs: legsOf(whole.region.layout, RC.home, RC.far), ways: routeLegs(whole.region.layout, RC.home, RC.far) };
 })();
-/** A route from the capital's site to the other town's (or `to`), of `carts` carts begun at Leaf's moment `since`, as its mark says it. */
+/** Each route made here its own number, as Leaf numbers a player's routes. */
+const made = { routes: 0 };
+/** A route from the capital's site to the other town's (or `to`), of `carts` carts begun at Leaf's moment `since`, as Leaf's list says it. */
 function route(carts: number, since = 1_000_000, to = RC.away): KnownRoute {
   const said = to === RC.far ? FAR.legs : legsOf(PLAN, RC.home, to);
   if (said === null) throw new Error("no legs");
   const length = said.legs[0] + said.legs[1] + said.legs[2];
-  return { owner: "Quillon", from: RC.home, to, length, carts, since, legs: said.legs, towns: said.towns };
+  const n = made.routes++;
+  return {
+    owner: "Quillon",
+    player: "q",
+    route: n,
+    from: RC.home,
+    to,
+    length,
+    carts,
+    since,
+    legs: said.legs,
+    towns: said.towns,
+  };
 }
 /** A view of the page over the whole country. */
 const ALL = { x: 0, y: 0, w: 65_536 * 16, h: 65_536 * 16 };
@@ -85,6 +99,33 @@ describe("carts on the roads", () => {
     expect([carts.shown.length, carts.looked]).toEqual([0, 0]);
     carts.step(1 / 60, [r], ALL, ME, t);
     expect(carts.shown).toHaveLength(5);
+  });
+
+  test("a route whose roads go out of its towns' reach (by a third town far off) has its carts placed where its roads are in view", () => {
+    const D = detourCountry();
+    const said = legsOf(D.region.layout, D.from, D.to);
+    if (said === null) throw new Error("no legs");
+    const length = said.legs[0] + said.legs[1] + said.legs[2];
+    const r: KnownRoute = {
+      owner: "Quillon",
+      player: "q",
+      route: 0,
+      from: D.from,
+      to: D.to,
+      length,
+      carts: 400,
+      since: 0,
+      legs: said.legs,
+      towns: said.towns,
+    };
+    // A view round the far town's square, well out of both ends' reach (a road leg of 75,000 tiles: 400 carts, a few in 4,000 tiles).
+    const [ends, at] = [D.region.layout.towns[said.towns[0]], D.via];
+    if (ends === undefined) throw new Error("no town");
+    expect(Math.hypot(at.x - ends.x, at.y - ends.y)).toBeGreaterThan(ends.home + 2 * 200);
+    const view = { x: (at.x - 2000) * 16, y: (at.y - 2000) * 16, w: 4000 * 16, h: 4000 * 16 };
+    const carts = new Carts(D.region);
+    for (let k = 0; k < 4; k++) carts.step(1 / 60, [r], view, { x: at.x * 16, y: at.y * 16 }, 3_600_000);
+    expect(carts.shown.length).toBeGreaterThan(0);
   });
 
   test("two passing on a road are a cart's width apart, one loaded and one empty", () => {

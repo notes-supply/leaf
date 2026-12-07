@@ -51,6 +51,8 @@ export function labRoute(region: Region): LabRoute {
   const length = said.legs[0] + said.legs[1] + said.legs[2];
   const r0: KnownRoute = {
     owner: "Quillon",
+    player: "lab",
+    route: 0,
     from: from.n,
     to: to.n,
     length,

@@ -198,6 +198,8 @@ export const TownClaims = HttpApiSchema.WithHeaders(
 
 /** A cart route as the country's list of them sends it (`GET /v1/game/country/routes`): its sites, length, legs, towns, carts and start, and whose it is. */
 const ListedRoute = Schema.Struct({
+  /** Its number among its owner's routes, the one a cart is bought on: with its owner, the route's identity. */
+  route: Schema.Int,
   from: Schema.Number,
   to: Schema.Number,
   length: Schema.Int,

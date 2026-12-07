@@ -70,3 +70,45 @@ export function routeCountry(): RouteCountry {
     addFar: () => region.layout.addTown({ town: third.id, lanes: [], cuts: [far] }),
   };
 }
+
+/** How far apart two towns' squares are, in tiles. */
+const far = (p: Town, q: Town): number => Math.hypot(p.x - q.x, p.y - q.y);
+
+/**
+ * A country where two towns near each other are joined only through a third far off (roads from each
+ * to it, none between them): a route between the two goes out of their towns' reach and back.
+ */
+export function detourCountry(): {
+  readonly region: Region;
+  readonly from: number;
+  readonly to: number;
+  readonly via: Town;
+} {
+  const picked = { a: null as Town | null, b: null as Town | null, via: null as Town | null };
+  const region = openRegion(STARTER, SEED, {
+    base: (land) => {
+      const towns = placeTowns(land);
+      // The nearest two towns, and the town furthest from both as the way between them.
+      const pairs = towns.flatMap((p, i) => towns.slice(i + 1).map((q) => [p, q] as const));
+      const [a, b] = pairs.toSorted(([p, q], [r, t]) => far(p, q) - far(r, t))[0] ?? [];
+      if (a === undefined || b === undefined) throw new Error("No two towns");
+      const via = towns.toSorted((p, q) => Math.min(far(q, a), far(q, b)) - Math.min(far(p, a), far(p, b)))[0];
+      if (via === undefined) throw new Error("No third town");
+      Object.assign(picked, { a, b, via });
+      return {
+        towns,
+        roads: [
+          { id: 0, from: a.id, to: via.id, points: line(a, via), crossings: [] },
+          { id: 1, from: via.id, to: b.id, points: line(via, b), crossings: [] },
+        ],
+      };
+    },
+    works: false,
+  });
+  const { a, b, via } = picked;
+  if (a === null || b === null || via === null) throw new Error("No towns picked");
+  const [from, to] = [homeBy(a), homeBy(b)];
+  region.layout.addTown({ town: a.id, lanes: [], cuts: [from] });
+  region.layout.addTown({ town: b.id, lanes: [], cuts: [to] });
+  return { region, from: from.parcel.n, to: to.parcel.n, via };
+}

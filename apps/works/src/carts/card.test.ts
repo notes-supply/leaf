@@ -28,6 +28,8 @@ describe("a cart's card", () => {
     if (FAR === null) throw new Error("no legs");
     const route: KnownRoute = {
       owner: "Quillon",
+      player: "q",
+      route: 0,
       from: RC.home,
       to: RC.far,
       length: FAR.legs[0] + FAR.legs[1] + FAR.legs[2],
@@ -48,6 +50,32 @@ describe("a cart's card", () => {
   });
 
   test("says nothing of a cart no longer placed", () => {
-    expect(cartWords("1.2.3.0", [], RC.region)).toBeNull();
+    expect(cartWords("9999", [], RC.region)).toBeNull();
+  });
+
+  test("opens for a route whose start is not a whole millisecond (a clock half a millisecond off), and finds its cart by the route and its number", () => {
+    if (FAR === null) throw new Error("no legs");
+    const route: KnownRoute = {
+      owner: "Quillon",
+      player: "q",
+      route: 3,
+      from: RC.home,
+      to: RC.far,
+      length: FAR.legs[0] + FAR.legs[1] + FAR.legs[2],
+      carts: 60,
+      since: 940_000.5,
+      legs: FAR.legs,
+      towns: FAR.towns,
+    };
+    const carts = new Carts(RC.region);
+    carts.step(1 / 60, [route], { x: 0, y: 0, w: 65_536 * 16, h: 65_536 * 16 }, { x: 0, y: 0 }, 1_700_000);
+    const k = carts.shown.find((s) => s.c === 5) ?? carts.shown[0];
+    if (k === undefined) throw new Error("no cart placed");
+    const words = cartWords(cartRef(k).slice("cart:".length), carts.shown, RC.region);
+    expect(words?.glance).toBe(`Cart ${k.c + 1} of 60, ${k.loaded ? "going out loaded" : "coming back empty"}.`);
+    // The list read again (another object for the same route): the same cart, found by the route's identity.
+    const again = { ...route };
+    carts.step(1 / 60, [again], { x: 0, y: 0, w: 65_536 * 16, h: 65_536 * 16 }, { x: 0, y: 0 }, 1_700_000);
+    expect(cartWords(cartRef(k).slice("cart:".length), carts.shown, RC.region)?.name).toBe("Quillon's cart");
   });
 });

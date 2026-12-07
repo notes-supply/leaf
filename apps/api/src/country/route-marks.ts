@@ -41,9 +41,11 @@ export const routesOf = (
       }
       const [tick, at] = [num(field(raw, "tick")), num(field(raw, "at"))];
       const routes: unknown = field(raw, "routes");
-      for (const r of Array.isArray(routes) ? routes : []) {
+      for (const [n, r] of (Array.isArray(routes) ? routes : []).entries()) {
         const [from, to] = [field(r, "from"), field(r, "to")];
         const route = {
+          // Its number among its owner's routes: the one a cart is bought on, the route's own identity.
+          route: n,
           to: typeof to === "number" ? to : home,
           length: num(field(r, "length")),
           carts: num(field(r, "carts")),

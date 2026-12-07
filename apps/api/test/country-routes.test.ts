@@ -324,6 +324,7 @@ describe("a cart route", () => {
     const legged = legsOf(testRegion().layout, OUTPOST().n, A.n);
     expect(heard()).toEqual([
       {
+        route: 0,
         to: A.n,
         length: Number(route["length"]),
         carts: F.CARTS_FIRST + 1,
@@ -451,6 +452,8 @@ describe("the country's list of routes", () => {
     const first = await listedOnce(l, (list) => list.routes.length === 1);
     expect(first.routes).toEqual([
       {
+        // Its number among its owner's routes: the one a cart is bought on, with its owner its identity.
+        route: 0,
         from: OUTPOST().n,
         to: A.n,
         length: Number(joined["length"]),

@@ -33,11 +33,12 @@ import { bake, lookFor, paintSkin, skinFigure } from "@sequoia-leaf/kit/skin.ts"
 import type { Region } from "@sequoia-leaf/land";
 
 import { Carts } from "../carts/carts.ts";
-import { ownRoutes } from "../carts/heard.ts";
+import { homeRoutes, ownRoutes } from "../carts/heard.ts";
 import { cartsClock, stepCarts } from "../carts/step.ts";
 import { countryside } from "../countryside.ts";
 import type { YardGround } from "../ground-source.ts";
 import type { Light } from "../lamplight.ts";
+import { countryFar } from "../map/country.ts";
 import { onMove } from "../origin.ts";
 import { S, toolHooks } from "../state.ts";
 import { stillsBeside } from "../stills/drawn.ts";
@@ -495,7 +496,9 @@ export class Out {
     outHooks.stepped();
     this.crowd.step(dt, this.abroad.place);
     this.trip.step(this.abroad.place);
-    stepCarts(this.carts, dt, this.abroad.place, ownRoutes(this.#yard(), cartsClock.now(), null));
+    // Your routes from your home (the state's, never the yard you stand in) and its site's number.
+    const mine = homeRoutes(S, countryFar.now?.homeSite ?? null);
+    stepCarts(this.carts, dt, this.abroad.place, ownRoutes(mine, cartsClock.now(), { player: this.who, name: null }));
     if (this.crowd.room) this.abroad.tell(this.crowd.room, dt);
   }
 

@@ -38,6 +38,8 @@ export interface MarkLegs {
 
 /** A cart route as a mark says it: with its legs once the sites' thread has worked them out. */
 export interface MarkRoute extends Partial<MarkLegs> {
+  /** Its number among its owner's routes (`POST /routes/:route/carts`): two routes between the same two sites are two. */
+  readonly route: number;
   readonly to: number;
   readonly length: number;
   readonly carts: number;

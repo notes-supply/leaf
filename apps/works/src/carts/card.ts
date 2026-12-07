@@ -15,10 +15,20 @@ import { out } from "../figure/out.ts";
 import { pressingNow } from "../press.ts";
 import { S, toPage } from "../state.ts";
 import type { Cart } from "./carts.ts";
+import { type KnownRoute, routeId } from "./heard.ts";
 
-/** A cart's card's reference: its route's two sites and start, and which of its carts (`cart:<from>.<to>.<since>.<c>`). */
-export const cartRef = (k: Pick<Cart, "route" | "c">): string =>
-  `cart:${k.route.from}.${k.route.to}.${k.route.since}.${k.c}`;
+/** The carts whose cards were pinned lately, by their reference (`cartRef`): the route itself and which of its carts, held as they are; the last few kept. */
+const PINNED = new Map<string, { readonly route: KnownRoute; readonly c: number }>();
+const PINNED_MOST = 8;
+const pinned = { n: 0 };
+
+/** A cart's card's reference (`cart:<n>`): a number the cart is held by (its route and which of its carts), never its fields joined as text. */
+export function cartRef(k: Pick<Cart, "route" | "c">): string {
+  const id = String(++pinned.n);
+  PINNED.set(id, { route: k.route, c: k.c });
+  for (const old of PINNED.keys()) if (PINNED.size > PINNED_MOST) PINNED.delete(old);
+  return `cart:${id}`;
+}
 
 /** The towns' names, by number, worked out once. */
 const named: { towns: ReadonlyMap<number, string> | null } = { towns: null };
@@ -29,8 +39,12 @@ export function cartWords(
   shown: readonly Cart[],
   region: Region,
 ): { readonly name: string; readonly tag: string; readonly glance: string } | null {
-  const [from, to, since, c] = id.split(".").map(Number);
-  const k = shown.find((s) => s.route.from === from && s.route.to === to && s.route.since === since && s.c === c);
+  // The route by its identity (`routeId`): the same route when the list is read again; and which of its carts.
+  const held = PINNED.get(id);
+  const want = held === undefined ? null : routeId(held.route);
+  const k = shown.find(
+    (s) => s.c === held?.c && (s.route === held.route || (want !== null && routeId(s.route) === want)),
+  );
   if (k === undefined) return null;
   // The route's own towns, as its mark sends them: named from the plan's base, which every page holds.
   named.towns ??= townNames(region.layout.towns);

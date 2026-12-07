@@ -5,7 +5,8 @@
  * Nothing steers them and nothing stops against them.
  *
  * - **Which routes.** Every route the page knows (`heard.ts`: Leaf's list joined with your own), each
- *   looked at only where its towns' reach meets the view (`#reach`), so 2,400 routes cost a frame the
+ *   looked at only where a box holding its whole way meets the view (`#reach`: its towns' reach and the
+ *   roads between them), so 2,400 routes cost a frame the
  *   few that pass there. Yours made this frame have no legs from Leaf yet: they are worked out from
  *   the plan the page holds (`legsOf`), as Leaf works them out.
  * - **Its place.** How far along its route a cart is, in tiles, falls in one of the route's three legs
@@ -24,7 +25,7 @@
  *   routes whose way's box meets the view are looked at, and at most `LOOKED_MOST` carts a frame; at most `CARTS_DRAWN` are drawn as pictures and `CARTS_MARKED` as
  *   markers further out, the nearest you first, the furthest dropped.
  */
-import { legsOf, pointOn } from "@sequoia-leaf/country";
+import { legsOf, pointOn, roadsWay } from "@sequoia-leaf/country";
 import { CART_PACE, cartAtTime, type Place } from "@sequoia-leaf/factory";
 import type { Region } from "@sequoia-leaf/land";
 
@@ -34,7 +35,7 @@ import { trapShade } from "../figure/drawn.ts";
 import { type Face, faceOf } from "../figure/trap-face.ts";
 import type { Put } from "../figure/you.ts";
 import { fromCountry, toCountry } from "../origin.ts";
-import type { KnownRoute } from "./heard.ts";
+import { type KnownRoute, routeId } from "./heard.ts";
 import { type Box, type CartWay, giveWay, routeKey, takeWay, wayOf } from "./kept.ts";
 
 /** A route whose carts can be drawn: Leaf has sent its legs and towns. */
@@ -88,8 +89,8 @@ export interface Cart {
 }
 
 /** A cart's own key: its route's sites and start, and which of its carts. */
-/** A route's carts as one key, each cart its number in it: for keeping their faces from one frame to the next. */
-const cartsKey = (r: KnownRoute): string => `${r.from}>${r.to}@${r.since}`;
+/** A route's carts as one key, each cart its number in it, for keeping their faces from one frame to the next: the route's identity (`routeId`); for one Leaf did not number, its sites and start. */
+const cartsKey = (r: KnownRoute): string => routeId(r) ?? `${r.from}>${r.to}@${r.since}`;
 
 /** Which leg a cart is on, `d` tiles along its route of legs `legs` (out, the roads, in), and how far along that leg, 0 to 1. */
 function legAt(
@@ -193,22 +194,36 @@ export class Carts {
     return got;
   }
 
-  /** Where a route between two towns may lie, in tiles: the box of both towns' reach (their home sites and lanes out). */
+  /**
+   * Where a route between two towns may lie, in tiles: a box holding its whole way, both towns' reach
+   * (their home sites and lanes out) and every point of the roads between them as the way goes, however
+   * far the chain goes round; once a pair of sites.
+   */
   #reach(r: Drawable): Box {
     const key = routeKey(r.from, r.to);
     const had = this.#reaches.get(key);
     if (had !== undefined) return had;
-    const towns = this.#region.layout.towns;
-    const [a, b] = [towns[r.towns[0]], towns[r.towns[1]]];
+    const plan = this.#region.layout;
+    const [a, b] = [plan.towns[r.towns[0]], plan.towns[r.towns[1]]];
+    // The roads between the two towns as the way goes (`roadsWay`: the shortest chain, by other towns, round water), from the plan's base alone.
+    const roads = roadsWay(plan, r.towns[0], r.towns[1]);
     const box =
-      a === undefined || b === undefined
+      a === undefined || b === undefined || roads === null
         ? { x0: -Infinity, y0: -Infinity, x1: Infinity, y1: Infinity }
-        : {
-            x0: Math.min(a.x - a.home, b.x - b.home) - TOWN_REACH,
-            y0: Math.min(a.y - a.home, b.y - b.home) - TOWN_REACH,
-            x1: Math.max(a.x + a.home, b.x + b.home) + TOWN_REACH,
-            y1: Math.max(a.y + a.home, b.y + b.home) + TOWN_REACH,
-          };
+        : roads.reduce(
+            (m, p) => ({
+              x0: Math.min(m.x0, p.x),
+              y0: Math.min(m.y0, p.y),
+              x1: Math.max(m.x1, p.x),
+              y1: Math.max(m.y1, p.y),
+            }),
+            {
+              x0: Math.min(a.x - a.home, b.x - b.home) - TOWN_REACH,
+              y0: Math.min(a.y - a.home, b.y - b.home) - TOWN_REACH,
+              x1: Math.max(a.x + a.home, b.x + b.home) + TOWN_REACH,
+              y1: Math.max(a.y + a.home, b.y + b.home) + TOWN_REACH,
+            },
+          );
     this.#reaches.set(key, box);
     return box;
   }
