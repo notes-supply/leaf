@@ -4,11 +4,15 @@
  * the way it goes (of eight, as the trap, keeping its face through a little wandering), and trotting.
  * Nothing steers them and nothing stops against them.
  *
+ * - **Which routes.** Every route the page knows (`heard.ts`: Leaf's list joined with your own), each
+ *   looked at only where its towns' reach meets the view (`#reach`), so 2,400 routes cost a frame the
+ *   few that pass there. Yours made this frame have no legs from Leaf yet: they are worked out from
+ *   the plan the page holds (`legsOf`), as Leaf works them out.
  * - **Its place.** How far along its route a cart is, in tiles, falls in one of the route's three legs
- *   by the lengths its mark says (out, the roads, in: `KnownRoute.legs`), and the cart is that share
- *   of the way along that leg (`pointOn`, the legs kept by `kept.ts`). A leg the page cannot have yet
- *   (an end town's part it does not hold) has no carts drawn on it; a route whose legs Leaf has not
- *   sent yet has none drawn at all.
+ *   by the lengths Leaf says (out, the roads, in: `KnownRoute.legs`), and the cart is that share of
+ *   the way along that leg (`pointOn`, the legs kept by `kept.ts`). A leg toward a town the page does
+ *   not hold yet has no carts drawn on it until that town's part comes: where its town's reach is in
+ *   view, the part is asked for (`wantTown`), and the legs it has are drawn meanwhile.
  *
  * - **Its side.** A cart keeps `KEEP_RIGHT` pixels to the right of the road's line, going its own way:
  *   two passing end on are a cart's width apart and do not overlap, and a trap, driven on the line,
@@ -20,7 +24,7 @@
  *   routes whose way's box meets the view are looked at, and at most `LOOKED_MOST` carts a frame; at most `CARTS_DRAWN` are drawn as pictures and `CARTS_MARKED` as
  *   markers further out, the nearest you first, the furthest dropped.
  */
-import { pointOn } from "@sequoia-leaf/country";
+import { legsOf, pointOn } from "@sequoia-leaf/country";
 import { CART_PACE, cartAtTime, type Place } from "@sequoia-leaf/factory";
 import type { Region } from "@sequoia-leaf/land";
 
@@ -49,6 +53,8 @@ export const CARTS_MARKED = 120;
 export const LOOKED_MOST = 4_000;
 /** The most routes' ways worked out a frame (`kept.ts`): a few frames for many routes heard at once, not one long one. */
 export const WAYS_A_FRAME = 2;
+/** How far past a town's home sites a route's end leg may reach, in tiles: its lanes out to the roads. */
+const TOWN_REACH = 200;
 /** How far past the view a cart may be and still be placed, in pixels: a cart's length. */
 const MARGIN = 48;
 /** How far round a cart's spot a press is on it, in pixels: its picture (42 by 28) and a little more, for a thing that moves. */
@@ -82,7 +88,8 @@ export interface Cart {
 }
 
 /** A cart's own key: its route's sites and start, and which of its carts. */
-const cartKey = (r: KnownRoute, c: number): string => `${r.from}>${r.to}@${r.since}#${c}`;
+/** A route's carts as one key, each cart its number in it: for keeping their faces from one frame to the next. */
+const cartsKey = (r: KnownRoute): string => `${r.from}>${r.to}@${r.since}`;
 
 /** Which leg a cart is on, `d` tiles along its route of legs `legs` (out, the roads, in), and how far along that leg, 0 to 1. */
 function legAt(
@@ -108,8 +115,13 @@ export class Carts {
   #known: readonly KnownRoute[] | null = null;
   #routes: readonly Drawable[] = [];
   readonly #holding = new Map<string, { from: number; to: number; n: number }>();
-  /** Each cart's face last frame, for keeping it through a little wandering. */
-  #faces = new Map<string, Face>();
+  /** A town's part is asked for where a route's leg toward it is in view (`out.ts` gives the country's): none here by itself. */
+  wantTown: (town: number) => void = () => undefined;
+  /** Each route's reach (its towns' boxes), by `routeKey`; and the legs of yours worked out from the plan, by key and as of how many parts. */
+  readonly #reaches = new Map<string, Box>();
+  readonly #worked = new Map<string, { parts: number; got: Pick<Drawable, "legs" | "towns"> | null }>();
+  /** Each cart's face last frame, by its route's carts (`cartsKey`) and its number, for keeping it through a little wandering. */
+  #faces = new Map<string, Face[]>();
   /** The carts placed this frame, the nearest you first. */
   #shown: Cart[] = [];
   /** How many carts were looked at in the last frame. */
@@ -134,18 +146,26 @@ export class Carts {
    * routes known now held, and each of their carts near the view (the page's pixels) placed, how far
    * from you (`me`) worked out.
    */
-  step(dt: number, routes: readonly KnownRoute[], view: View, me: Place, leafNow: number): void {
+  step(dt: number, routes: readonly KnownRoute[], view: View, me: Place, leafNow: number, drawn = true): void {
     const run = this.#clock === null ? leafNow : this.#clock + dt * 1000;
     this.#clock = Math.abs(run - leafNow) > SLIP_MS ? leafNow : run;
     this.#hold(routes);
-    this.#place(view, me, this.#clock);
+    // Where no cart is drawn (the Country rung), none is placed.
+    if (drawn) this.#place(view, me, this.#clock);
+    else [this.#shown, this.looked] = [[], 0];
   }
 
   /** Holds the ways of the routes known now, and gives back those no longer known. */
   #hold(routes: readonly KnownRoute[]): void {
-    if (routes === this.#known) return;
+    const unworked = this.#routes.length < routes.length && this.#workedAt !== this.#parts;
+    if (routes === this.#known && !unworked) return;
     this.#known = routes;
-    this.#routes = routes.filter(drawable);
+    this.#workedAt = this.#parts;
+    this.#routes = routes.flatMap((r) => {
+      if (drawable(r)) return [r];
+      const got = this.#legsOf(r);
+      return got === null ? [] : [{ ...r, ...got }];
+    });
     const now = new Map<string, { from: number; to: number; n: number }>();
     for (const r of this.#routes) {
       const key = routeKey(r.from, r.to);
@@ -157,6 +177,55 @@ export class Carts {
     for (const [key, h] of this.#holding) for (let n = now.get(key)?.n ?? 0; n < h.n; n++) giveWay(h.from, h.to);
     this.#holding.clear();
     for (const [key, h] of now) this.#holding.set(key, h);
+  }
+
+  /** As of how many parts the routes with no legs were last worked out. */
+  #workedAt = -1;
+
+  /** A route's legs and towns worked out from the plan the page holds, as Leaf works them out (`legsOf`): once a key and parts; none where the plan cannot give them, or they do not add up to its length. */
+  #legsOf(r: KnownRoute): Pick<Drawable, "legs" | "towns"> | null {
+    const key = routeKey(r.from, r.to);
+    const had = this.#worked.get(key);
+    if (had !== undefined && had.parts === this.#parts) return had.got;
+    const found = legsOf(this.#region.layout, r.from, r.to);
+    const got = found !== null && found.legs[0] + found.legs[1] + found.legs[2] === r.length ? found : null;
+    this.#worked.set(key, { parts: this.#parts, got });
+    return got;
+  }
+
+  /** Where a route between two towns may lie, in tiles: the box of both towns' reach (their home sites and lanes out). */
+  #reach(r: Drawable): Box {
+    const key = routeKey(r.from, r.to);
+    const had = this.#reaches.get(key);
+    if (had !== undefined) return had;
+    const towns = this.#region.layout.towns;
+    const [a, b] = [towns[r.towns[0]], towns[r.towns[1]]];
+    const box =
+      a === undefined || b === undefined
+        ? { x0: -Infinity, y0: -Infinity, x1: Infinity, y1: Infinity }
+        : {
+            x0: Math.min(a.x - a.home, b.x - b.home) - TOWN_REACH,
+            y0: Math.min(a.y - a.home, b.y - b.home) - TOWN_REACH,
+            x1: Math.max(a.x + a.home, b.x + b.home) + TOWN_REACH,
+            y1: Math.max(a.y + a.home, b.y + b.home) + TOWN_REACH,
+          };
+    this.#reaches.set(key, box);
+    return box;
+  }
+
+  /** Where a route's way has no leg toward one of its towns yet and that town's reach is in view (`tiles`), its part is asked for. */
+  #askTowns(r: Drawable, way: CartWay | null, tiles: Box): void {
+    const towns = this.#region.layout.towns;
+    for (const [leg, town] of [
+      [0, r.towns[0]],
+      [2, r.towns[1]],
+    ] as const) {
+      if (way?.legs[leg] !== null && way !== null) continue;
+      const t = towns[town];
+      if (t === undefined) continue;
+      const reach = t.home + TOWN_REACH;
+      if (meets({ x0: t.x - reach, y0: t.y - reach, x1: t.x + reach, y1: t.y + reach }, tiles)) this.wantTown(town);
+    }
   }
 
   /** Places the carts of the routes whose ways meet the view, at Leaf's moment `t`. */
@@ -175,18 +244,25 @@ export class Carts {
       y1: view.y + view.h + MARGIN * 2,
     };
     const shown: Cart[] = [];
-    const faces = new Map<string, Face>();
+    const faces = new Map<string, Face[]>();
     this.looked = 0;
     const budget = { left: WAYS_A_FRAME };
     for (const r of this.#routes) {
+      // Only a route whose towns' reach meets the view is looked at: its way is worked out, and a town it needs asked for.
+      if (!meets(this.#reach(r), tiles)) continue;
       const way = wayOf(this.#region, r.from, r.to, r.towns, this.#parts, budget);
+      this.#askTowns(r, way, tiles);
       if (way === null || !meets(way.box, tiles)) continue;
+      const key = cartsKey(r);
+      const was = this.#faces.get(key);
+      const now: Face[] = [];
       for (let c = 0; c < r.carts && this.looked < LOOKED_MOST; c++, this.looked++) {
-        const cart = this.#cartAt(way, r, c, t, { off, box, me });
+        const cart = this.#cartAt(way, r, c, t, { off, box, me, was: was?.[c] ?? null });
         if (cart === null) continue;
         shown.push(cart);
-        faces.set(cartKey(r, c), cart.face);
+        now[c] = cart.face;
       }
+      if (now.length > 0) faces.set(key, now);
     }
     this.#faces = faces;
     this.#shown = shown.toSorted((p, q) => p.far - q.far);
@@ -203,7 +279,7 @@ export class Carts {
     r: Drawable,
     c: number,
     t: number,
-    at: { readonly off: Place; readonly box: Box; readonly me: Place },
+    at: { readonly off: Place; readonly box: Box; readonly me: Place; readonly was: Face | null },
   ): Cart | null {
     const { along, back } = cartAtTime(r, c, t);
     const { leg, share } = legAt(r.legs, along * r.length);
@@ -226,7 +302,7 @@ export class Carts {
       x,
       y,
       head,
-      face: faceOf(head, this.#faces.get(cartKey(r, c)) ?? null),
+      face: faceOf(head, at.was),
       moment: 1 + (Math.floor(turned) % 2),
       loaded: !back,
       far: Math.hypot(x - at.me.x, y - at.me.y),

@@ -33,7 +33,8 @@ import { bake, lookFor, paintSkin, skinFigure } from "@sequoia-leaf/kit/skin.ts"
 import type { Region } from "@sequoia-leaf/land";
 
 import { Carts } from "../carts/carts.ts";
-import { stepCarts } from "../carts/step.ts";
+import { ownRoutes } from "../carts/heard.ts";
+import { cartsClock, stepCarts } from "../carts/step.ts";
 import { countryside } from "../countryside.ts";
 import type { YardGround } from "../ground-source.ts";
 import type { Light } from "../lamplight.ts";
@@ -494,7 +495,7 @@ export class Out {
     outHooks.stepped();
     this.crowd.step(dt, this.abroad.place);
     this.trip.step(this.abroad.place);
-    stepCarts(this.carts, dt, this.crowd.room?.marks(), this.abroad.place);
+    stepCarts(this.carts, dt, this.abroad.place, ownRoutes(this.#yard(), cartsClock.now(), null));
     if (this.crowd.room) this.abroad.tell(this.crowd.room, dt);
   }
 
@@ -592,6 +593,8 @@ export function goOut(
   if (by.yardless) outHooks.crossed(true);
   onMove((dx, dy) => you.moved(dx, dy));
   c.region.came(() => you.carts.came());
+  // A route's leg in view toward a town the page does not hold yet: that town's part asked for, its carts drawn once it comes.
+  you.carts.wantTown = (town) => c.region.wantTown(town);
   you.abroad.body = bake(paintSkin(lookFor(who.name)));
   skinFigure(who.id, (body) => {
     you.abroad.body = body;

@@ -481,6 +481,36 @@ describe("the country's list of routes", () => {
     ]);
   }, 120_000);
 
+  it("is sent gzipped to a browser that takes gzip, the same list, and as it is to one that does not", async () => {
+    const l = leafWith();
+    const { ends } = await docked(l);
+    expect((await l.settled("alice", "POST", "/v1/game/country/routes", ends)).status).toBe(200);
+    const plain = await listedOnce(l, (list) => list.routes.length === 1);
+    const ask = (encoding: string) =>
+      l.app.request("/v1/game/country/routes", { headers: { "Accept-Encoding": encoding } });
+    // Everybody at once, as on launch day: each answer the same zipped list.
+    const zipped = await Promise.all(Array.from({ length: 20 }, () => ask("gzip, deflate, br")));
+    const bodies = await Promise.all(
+      zipped.map(
+        async (res) =>
+          [
+            res.headers.get("content-encoding"),
+            res.headers.get("vary"),
+            new Uint8Array(await res.arrayBuffer()),
+          ] as const,
+      ),
+    );
+    for (const [encoding, vary, body] of bodies) {
+      expect([encoding, vary]).toEqual(["gzip", "accept-encoding"]);
+      expect(JSON.parse(new TextDecoder().decode(Bun.gunzipSync(body)))).toEqual({
+        tag: plain.tag,
+        routes: plain.routes,
+      });
+    }
+    const none = await ask("identity");
+    expect([none.headers.get("content-encoding"), (await jsonOf(none))["tag"]]).toEqual([null, plain.tag]);
+  }, 120_000);
+
   it("is nothing while the country is shut, as its lands are not", async () => {
     const { app } = leafWith(false);
     const shut = await app.request("/v1/game/country/routes");

@@ -75,6 +75,17 @@ export function capitalIn(dir: string): Region {
   return region;
 }
 
+/** The capital's region with every town's part added, for routes between towns (`country-routes.ts`): once. */
+export function everyTownIn(dir: string): Region {
+  const region = capitalIn(dir);
+  for (const t of region.layout.towns) {
+    if (region.layout.townPartKnown(t.id) !== undefined) continue;
+    const name = keptName(STARTER, COUNTRY_SEED, `town-${t.id}`, codeMark());
+    region.layout.addTown(readTown(new Uint8Array(readFileSync(join(dir, name)))));
+  }
+  return region;
+}
+
 /** Every plot a yard holds anything of, by id: what a home's stamp must reach. */
 const reachedBy = (y: Yard): string[] =>
   y.land.plots.flatMap((p) =>

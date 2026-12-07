@@ -4,6 +4,9 @@
  * answers `404` (`country_shut`) and nothing is written. What is being worked out off the thread
  * that serves answers `202` with `Retry-After`, for the page to ask again then.
  */
+import { promisify } from "node:util";
+import { gzip } from "node:zlib";
+
 import { Effect, Option } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api";
@@ -15,6 +18,8 @@ import { type Coming, Homes, type Moving } from "../../country/homes.ts";
 import { NaturalLands, townSites } from "../../country/natural.ts";
 import type { OutpostRefusal } from "../../country/outpost-keeping.ts";
 import type { Ends } from "../../country/route-keeping.ts";
+import type { RoutesList } from "../../country/route-marks.ts";
+import { takesGzip } from "../../country/route.ts";
 import { CountrySites, type Sites } from "../../country/sites.ts";
 import { standingOf } from "../../country/standing.ts";
 import { type Still, Stills, STILLS_AT_ONCE, TAG } from "../../country/stills.ts";
@@ -329,17 +334,42 @@ const manyStills =
 /** How long a browser keeps the list of routes: a page asks again each minute, with the tag it holds. */
 const ROUTES_KEPT_FOR = "public, max-age=10";
 
-/** Every cart route in the country as the marks were last made (`Homes.routes`); `304` to a page asking with the tag it holds. */
-const routesList = (homes: Homes["Service"]) =>
+const zip = promisify(gzip);
+
+/**
+ * The list of routes as it is sent, for its tag: its bytes, and those gzipped, each made once a tag
+ * whoever asks (everybody at once on launch day), the zipping off the serving thread (`zlib`'s own).
+ */
+function listAnswers(): (list: RoutesList) => { readonly bytes: Uint8Array; readonly zipped: Promise<Uint8Array> } {
+  const kept: { now: { tag: string; bytes: Uint8Array; zipped: Promise<Uint8Array> } | null } = { now: null };
+  return (list) => {
+    if (kept.now?.tag !== list.tag) {
+      const bytes = new TextEncoder().encode(list.json);
+      kept.now = { tag: list.tag, bytes, zipped: zip(bytes).then((b) => new Uint8Array(b)) };
+    }
+    return kept.now;
+  };
+}
+
+/**
+ * Every cart route in the country as the marks were last made (`Homes.routes`): `304` to a page asking
+ * with the tag it holds; gzipped to a browser that takes gzip (2,400 routes, 439 KB, go as 48 KB).
+ */
+const routesList = (homes: Homes["Service"], answers: ReturnType<typeof listAnswers>) =>
   Effect.gen(function* () {
     const list = yield* homes.routes;
     if ("is" in list) return yield* shut;
     const request = yield* HttpServerRequest.HttpServerRequest;
     const held = (request.headers["if-none-match"] ?? "").replace(/^"(.*)"$/, "$1");
-    const headers = { etag: etagOf(list.tag), "cache-control": ROUTES_KEPT_FOR };
-    return held === list.tag
-      ? HttpServerResponse.empty({ status: 304, headers })
-      : HttpServerResponse.text(list.json, { contentType: "application/json", headers });
+    const headers = { etag: etagOf(list.tag), "cache-control": ROUTES_KEPT_FOR, vary: "accept-encoding" };
+    if (held === list.tag) return HttpServerResponse.empty({ status: 304, headers });
+    const sent = answers(list);
+    return takesGzip(request.headers["accept-encoding"] ?? "")
+      ? HttpServerResponse.uint8Array(yield* Effect.promise(() => sent.zipped), {
+          contentType: "application/json",
+          headers: { ...headers, "content-encoding": "gzip" },
+        })
+      : HttpServerResponse.uint8Array(sent.bytes, { contentType: "application/json", headers });
   });
 
 export const CountryClaimsHandlers = HttpApiBuilder.group(LeafApi, "countryClaims", (handlers) =>
@@ -347,12 +377,13 @@ export const CountryClaimsHandlers = HttpApiBuilder.group(LeafApi, "countryClaim
     const homes = yield* Homes;
     const stills = yield* Stills;
     const lands = townLands(yield* CountrySites, yield* Claims, yield* NaturalLands);
+    const answers = listAnswers();
     const { rules } = GAMES.works;
     return handlers
       .handle("lands", ({ params }) => Effect.flatMap(townOf(params.town), lands))
       .handle("still", ({ params }) => oneStill(stills, rules)(params))
       .handle("stills", ({ query }) => manyStills(stills, rules)(query))
-      .handle("routes", () => routesList(homes))
+      .handle("routes", () => routesList(homes, answers))
       .handle("landHome", ({ params }) =>
         Effect.gen(function* () {
           const found = yield* homes.onLand(params.land);

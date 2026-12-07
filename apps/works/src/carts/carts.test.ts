@@ -77,6 +77,16 @@ describe("carts on the roads", () => {
     expect(new Set(carts.shown.map((k) => k.loaded))).toEqual(new Set([true, false]));
   });
 
+  test("at a rung that draws no cart (the Country rung) none is placed, and they are placed again where one is", () => {
+    const carts = new Carts(RC.region);
+    const r = route(5);
+    const t = 1_000_000 + 377_000;
+    carts.step(1 / 60, [r], ALL, ME, t, false);
+    expect([carts.shown.length, carts.looked]).toEqual([0, 0]);
+    carts.step(1 / 60, [r], ALL, ME, t);
+    expect(carts.shown).toHaveLength(5);
+  });
+
   test("two passing on a road are a cart's width apart, one loaded and one empty", () => {
     const carts = new Carts(RC.region);
     const r = route(2);
@@ -174,19 +184,42 @@ describe("carts on the roads", () => {
     expect(waysHeld()).toEqual({ held: 3, ways: 3 });
   });
 
-  test("a route whose legs Leaf has not sent yet has none drawn", () => {
+  test("a route Leaf has sent no legs for yet (yours, made this frame) is worked out from the plan, as Leaf does; one the plan cannot give has none drawn", () => {
     const carts = new Carts(RC.region);
-    carts.step(
-      1 / 60,
-      [
-        { ...route(5), legs: null },
-        { ...route(5), towns: null },
-      ],
-      ALL,
-      ME,
-      1_200_000,
-    );
-    expect(carts.shown).toHaveLength(0);
+    const sent = route(5);
+    const yours = { ...sent, legs: null, towns: null };
+    carts.step(1 / 60, [yours], ALL, ME, 1_200_000);
+    carts.step(1 / 60, [yours], ALL, ME, 1_200_000);
+    expect(carts.shown.length).toBeGreaterThan(0);
+    const worked = carts.shown[0]?.route;
+    expect([worked?.legs, worked?.towns]).toEqual([sent.legs, sent.towns]);
+    // To the far town, whose part the page does not hold: the plan cannot give its legs yet.
+    const far = new Carts(RC.region);
+    far.step(1 / 60, [{ ...route(5, 1_000_000, RC.far), legs: null, towns: null }], ALL, ME, 1_200_000);
+    expect(far.shown).toHaveLength(0);
+  });
+
+  test("a leg toward a town the page does not hold, its town's reach in view, has that town's part asked for; out of view, not", () => {
+    const asked: number[] = [];
+    // A country of its own: its far town's part comes in this test.
+    const rc = routeCountry();
+    const carts = new Carts(rc.region);
+    carts.wantTown = (t) => void asked.push(t);
+    const r = route(5, 1_000_000, RC.far);
+    const farTown = r.towns?.[1] ?? -1;
+    // A view far from both towns: nothing worked out, nothing asked.
+    carts.step(1 / 60, [r], { x: 0, y: 0, w: 1600, h: 900 }, ME, 1_200_000);
+    expect([asked, waysHeld().ways]).toEqual([[], 0]);
+    // The whole country in view: its in leg's town asked for, once a frame it is missing.
+    carts.step(1 / 60, [r], ALL, ME, 1_200_000);
+    expect(asked).toContain(farTown);
+    // Once it has come, nothing more is asked.
+    rc.addFar();
+    carts.came();
+    const before = asked.length;
+    carts.step(1 / 60, [r], ALL, ME, 1_200_000);
+    carts.step(1 / 60, [r], ALL, ME, 1_200_000);
+    expect(asked.length).toBe(before);
   });
 
   test("a press on a cart finds it", () => {
