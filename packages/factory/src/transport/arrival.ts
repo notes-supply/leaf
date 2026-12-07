@@ -63,6 +63,8 @@ function hasRoom(y: Yard, to: number, wire: Wire): boolean {
  */
 function goesOn(y: Yard, j: number, node: number, wire: Wire, del: Delivery): boolean {
   if (node < wire.segCount) return (wire.segBlocked[node] ?? 0) >= 2 && wire.nodeHeld[node] !== wire.phase;
+  // A tunnel's way-in mouth, as a belt's first tile: its tunnel's rearmost thing two places in or more (`tunnelBlocked`).
+  if ((y.span[j] ?? 0) > 0) return (wire.tunnelBlocked[tunnelOf(y, j)] ?? 0) >= 2;
   if (y.kind[j] !== SPLITTER) return hasRoom(y, (y.span[j] ?? 0) < 0 ? farOut(y, j) : ahead(y, j), wire);
   for (let way = 0; way < 3; way++) if (hasRoom(y, del.wayOut(y, j, way), wire)) return true;
   return false;
@@ -385,6 +387,52 @@ function emptyLine(y: Yard, sn: number, wire: Wire): boolean {
 export const lineBringsThrough = (y: Yard, to: number, src: number, wire: Wire, del: Delivery): boolean =>
   lineThrough(y, to, wire.nodeOf[to] ?? -1, src, wire, del) >= 0;
 
+/**
+ * Whether the carrier of one tile `later`, a way in of the fast merging `j` (its node) that does not take
+ * turns, steps now, ahead of what a line brings through the carrier of one tile `earlier` of an earlier
+ * way, which has stepped while that line has not (`drain`): as at a belt's way, only where its thing comes
+ * a tile or more ahead of that line's first one this tick and can go on (`goesFirst`), or that line brings
+ * nothing this tick.
+ */
+export function goesBeforeLine(
+  y: Yard,
+  j: number,
+  node: number,
+  earlier: number,
+  later: number,
+  wire: Wire,
+  del: Delivery,
+): boolean {
+  const p = singleReach(y, j, node, later, wire, del);
+  if (p < 0) return false;
+  const a = throughLine(y, j, node, earlier, wire, del);
+  return a < 0 || !goesFirst(placed(wire, node, a), placed(wire, node, p), true, aheadGoesOn(y, j, node, wire, del));
+}
+
+/** Where in `j` (its node) the first thing a line brings through the carrier of one tile `src`, which has stepped, comes to this tick: -1 for none. */
+function throughLine(y: Yard, j: number, node: number, src: number, wire: Wire, del: Delivery): number {
+  const sn = wire.nodeOf[src] ?? -1;
+  const room = sn < 0 || y.item[src] !== NONE ? -1 : roomOf(y, src, sn, wire);
+  if (room < ACROSS || !feedsTarget(y, src, y.kind[src] ?? NONE, j, del)) return -1;
+  const first = firstThrough(y, src, sn, room, wire, del);
+  const vs = CARRY[y.grade[src] ?? 0] ?? 0;
+  return first < 0 ? -1 : reach(first - ACROSS, vs, CARRY[y.grade[j] ?? 0] ?? 0, false, wire.nodePull[node] ?? 0);
+}
+
+/** How far into the empty carrier of one tile `src` (its node `sn`, `room` free) the first thing a line hands it this tick comes, where it gets through it: -1 for none. */
+function firstThrough(y: Yard, src: number, sn: number, room: number, wire: Wire, del: Delivery): number {
+  const feeds = (wire.waysIn[sn] ?? 0) & FEEDS;
+  const isSplitter = y.kind[src] === SPLITTER;
+  let first = -1;
+  for (let s = 0; s < (isSplitter ? 4 : 3); s++) {
+    if (((feeds >> s) & 1) === 0) continue;
+    const r = reachFrom(y, src, sn, mergeSource(y, src, s, isSplitter), wire, del);
+    const at = r < room ? r : room;
+    if (at >= ACROSS && at > first) first = at;
+  }
+  return first;
+}
+
 /** Whether the empty carrier of one tile `src` passes a thing on into `to` this tick (`throughReach`). */
 export const bringsThrough = (y: Yard, to: number, src: number, wire: Wire, del: Delivery): boolean =>
   throughReach(y, to, wire.nodeOf[to] ?? -1, src, wire.nodeOf[src] ?? -1, wire, del) >= 0;
@@ -476,8 +524,25 @@ const JOINER_SLOT = [0, 2, 0, 1] as const;
  * `side`: the way after that one. At a fast one more than one thing hands into, a thing may come in
  * ahead of the way whose turn it is, where that way's thing comes later this tick (`goesFirst`): that
  * way is then owed a place this tick, and takes it when its thing comes, the turn staying where it is.
+ * Small enough to be folded into every hand-off, as are the turns of a yard where nothing merges fast.
  */
-export function turnAfter(y: Yard, to: number, side: number, wire: Wire, del: Delivery): number {
+export const turnAfter = (y: Yard, to: number, side: number, wire: Wire, del: Delivery): number =>
+  wire.waysIn.length !== 0
+    ? turnMerging(y, to, side, wire, del)
+    : y.kind[to] === SPLITTER
+      ? splitterTurn(y, to, side)
+      : joinerTurn(y, to, side);
+
+/** A joiner's next way in, once a thing came in by its side `side`, where nothing merges fast. */
+const joinerTurn = (y: Yard, to: number, side: number): number =>
+  ((JOINER_SLOT[(side - (y.dir[to] ?? 0)) & 3] ?? 0) + 1) % 3;
+
+/** A splitter's, kept in its turn's upper bits beside its ways out's. */
+const splitterTurn = (y: Yard, to: number, side: number): number =>
+  ((((SPLITTER_SLOT[(side - (y.dir[to] ?? 0)) & 3] ?? 0) + 1) % 4) << 2) | ((y.turn[to] ?? 0) & 3);
+
+/** `turnAfter` in a yard where something merges fast. */
+function turnMerging(y: Yard, to: number, side: number, wire: Wire, del: Delivery): number {
   const isSplitter = y.kind[to] === SPLITTER;
   const rel = (side - (y.dir[to] ?? 0)) & 3;
   const slot = (isSplitter ? SPLITTER_SLOT[rel] : JOINER_SLOT[rel]) ?? 0;

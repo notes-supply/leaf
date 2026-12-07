@@ -8,8 +8,9 @@ import { toward } from "../land.ts";
 import { ACROSS, CARRY, NONE, SORTER, SPAN_MOST, SPANS, SPLITTER } from "../tables.ts";
 import { ahead, farDir, otherMouth, WAY_TURN } from "../tiles.ts";
 import { tunnelOf, type Wire, type Yard } from "../yard.ts";
-import { bringsThrough, intoMerging, lineBringsThrough, takeReady } from "./arrival.ts";
+import { bringsThrough, goesBeforeLine, intoMerging, lineBringsThrough, takeReady } from "./arrival.ts";
 import { handIntoSegment } from "./line.ts";
+import { passOn, routeOut } from "./plain.ts";
 import { feedsTarget, firstWay, isSingle, mergeSource, packsIn, wayRanked } from "./pull.ts";
 import {
   arrivalPos,
@@ -205,8 +206,48 @@ function opened(y: Yard, i: number, node: number, room: number, pull: number, wi
 const drained = (wire: Wire, node: number): boolean =>
   node >= 0 && wire.waysIn.length !== 0 && wire.nodeStepped[node] === wire.phase;
 
-/** Advances a single-tile carrier (`SPLITTER`, `JOINER`, `SORTER`, or 1-tile `BELT`) in `handOn`. */
+/**
+ * Advances a single-tile carrier (`SPLITTER`, `JOINER`, `SORTER`, or 1-tile `BELT`) in `handOn`, in a
+ * yard where nothing merges fast without a check only a merge needs (`stepJunctionMerging` else).
+ */
 export function stepJunction(y: Yard, i: number, wire: Wire, del: Delivery): void {
+  if (wire.waysIn.length !== 0) {
+    stepJunctionMerging(y, i, wire, del);
+    return;
+  }
+  const node = nodeAt(wire, i);
+  const v = CARRY[y.grade[i] ?? 0] ?? 0;
+  if (node >= 0) wire.nodeStepped[node] = wire.phase;
+  setNode(wire, node, -1, 0);
+  const n = y.item[i] ?? NONE;
+  if (n === NONE) {
+    setNode(wire, node, ACROSS + v, v > ACROSS ? v - ACROSS : 0);
+    return;
+  }
+  const p = y.prog[i] ?? 0;
+  const wasWait = p === ACROSS;
+  const next = p + (wasWait ? (v > ACROSS ? v - ACROSS : 0) : v);
+  if (next < ACROSS) {
+    y.prog[i] = next;
+    setNode(wire, node, -1, 0);
+    return;
+  }
+  const over = next - ACROSS;
+  if (routeOut(y, i, n, over, v, wasWait, wire, del, 0)) {
+    y.item[i] = NONE;
+    y.prog[i] = 0;
+    y.via[i] = 0;
+    del.roomBeside(y, i, wire.waiting);
+    setNode(wire, node, over, over < v ? over : v - 1);
+    return;
+  }
+  y.prog[i] = ACROSS;
+  setNode(wire, node, blocked(over), 0);
+  markJunctionWait(y, i, n, wire, del);
+}
+
+/** `stepJunction` in a yard where something merges fast. */
+function stepJunctionMerging(y: Yard, i: number, wire: Wire, del: Delivery): void {
   const node = nodeAt(wire, i);
   if (drained(wire, node)) return;
   const v = CARRY[y.grade[i] ?? 0] ?? 0;
@@ -271,7 +312,8 @@ function lineWaits(y: Yard, j: number, s: number, isSplitter: boolean, at: numbe
  * to have stepped: what comes along the row behind it reaches it before what its other ways in bring,
  * whichever of them the tick would have stepped first (`comeFirst` then puts them in order). Where
  * its ways do not take turns, not past a belt or tunnel the tick steps before them that has not stepped
- * (`lineWaits`): all that comes along that line, and through it from behind, comes first, as at every
+ * (`lineWaits`), and at a tunnel's way-in mouth, nor past a carrier of one tile such a line hands to
+ * (`lineBehind`): all that comes along that line, and through it from behind, comes first, as at every
  * grade, and those after it step in their own place.
  */
 export function drain(y: Yard, j: number, wire: Wire, del: Delivery): void {
@@ -282,6 +324,9 @@ export function drain(y: Yard, j: number, wire: Wire, del: Delivery): void {
   const ways = isSplitter ? 4 : 3;
   const turns = del.takesTurns(y, j);
   const turn = firstWay(y, j, isSplitter, del);
+  // At a way-in mouth, a carrier of one tile stepped here whose line behind has not stepped yet (`lineBehind`), or -1.
+  const wayIn = !turns && isWayIn(y, j);
+  let behind = -1;
   for (let r = 0; r < ways; r++) {
     const s = wayRanked(wire, at, r, turns, turn, ways);
     if (s < 0) continue;
@@ -290,13 +335,46 @@ export function drain(y: Yard, j: number, wire: Wire, del: Delivery): void {
       continue;
     }
     const src = mergeSource(y, j, s, isSplitter);
-    const node = nodeAt(wire, src);
-    if (wire.nodeStepped[node] === wire.phase || !feedsTarget(y, src, y.kind[src] ?? NONE, j, del)) continue;
-    if (!outsStepped(y, src, wire, del)) continue;
-    stepJunction(y, src, wire, del);
-    takesWaiting(y, src, node, wire, del);
-    drain(y, src, wire, del);
+    if (!due(y, j, src, wire, del)) continue;
+    if (behind >= 0 && !goesBeforeLine(y, j, at, behind, src, wire, del))
+      return wakeSingles(y, j, singles, isSplitter, wire);
+    stepBehind(y, src, wire, del);
+    // What a line behind that carrier brings through it comes first too, but for a thing of a later way a
+    // tile or more ahead of it (`goesBeforeLine`).
+    if (behind < 0 && wayIn) behind = lineBehind(y, src, wire);
   }
+}
+
+/** Whether the carrier of one tile `src` that hands to `j` steps behind it now: not stepped yet, handing to `j`, and all it hands to stepped. */
+function due(y: Yard, j: number, src: number, wire: Wire, del: Delivery): boolean {
+  if (wire.nodeStepped[nodeAt(wire, src)] === wire.phase) return false;
+  return feedsTarget(y, src, y.kind[src] ?? NONE, j, del) && outsStepped(y, src, wire, del);
+}
+
+/** Steps the carrier of one tile `src` behind a merge, takes in what waits for it, and steps those behind it (`drain`). */
+function stepBehind(y: Yard, src: number, wire: Wire, del: Delivery): void {
+  stepJunction(y, src, wire, del);
+  takesWaiting(y, src, nodeAt(wire, src), wire, del);
+  drain(y, src, wire, del);
+}
+
+/** Wakes the carriers of one tile that hand to `j` (its ways `singles`), so each steps in its own place this tick. */
+function wakeSingles(y: Yard, j: number, singles: number, isSplitter: boolean, wire: Wire): void {
+  for (let s = 0; s < (isSplitter ? 4 : 3); s++) {
+    const src = ((singles >> s) & 1) === 0 ? -1 : mergeSource(y, j, s, isSplitter);
+    if (src >= 0) wire.waiting[src] = 0;
+  }
+}
+
+/** Whether `j` is a tunnel's way-in mouth. */
+const isWayIn = (y: Yard, j: number): boolean => SPANS[y.kind[j] ?? NONE] === 1 && (y.span[j] ?? 0) > 0;
+
+/** The carrier of one tile `i` where a belt or tunnel playing as one line that hands to it has not stepped yet this tick, else -1. */
+function lineBehind(y: Yard, i: number, wire: Wire): number {
+  const isSplitter = y.kind[i] === SPLITTER;
+  const node = nodeAt(wire, i);
+  for (let s = 0; s < (isSplitter ? 4 : 3); s++) if (lineWaits(y, i, s, isSplitter, node, wire)) return i;
+  return -1;
 }
 
 // ---------- receiving into any carrier ----------
@@ -340,8 +418,53 @@ function passThroughSingle(
   return true;
 }
 
-/** Hands item `n` into a single-tile carrier (`SPLITTER`, `JOINER`, `SORTER`, 1-tile `BELT`, or sideloaded `farMouth`). */
+/**
+ * Hands item `n` into a single-tile carrier (`SPLITTER`, `JOINER`, `SORTER`, 1-tile `BELT`, or
+ * sideloaded `farMouth`), in a yard where nothing merges fast without a check only a merge needs
+ * (`handIntoSingleMerging` else).
+ */
 function handIntoSingle(
+  y: Yard,
+  to: number,
+  node: number,
+  n: number,
+  side: number,
+  over: number,
+  vFrom: number,
+  fromWait: boolean,
+  wire: Wire,
+  del: Delivery,
+  depth: number,
+): void {
+  if (wire.waysIn.length !== 0) {
+    handIntoSingleMerging(y, to, node, n, side, over, vFrom, fromWait, wire, del, depth);
+    return;
+  }
+  wire.waiting[to] = 0;
+  // A far mouth fed from a side takes turns with its tunnel, as a joiner's ways in do: the turn goes to the next.
+  if (isFarMouth(y, to)) y.turn[to] = farTurnAfter(y, to, side, wire, del);
+  if (node < 0 || wire.nodeStepped[node] !== wire.phase) {
+    y.item[to] = n;
+    y.prog[to] = 0;
+    y.via[to] = 1 + side;
+    return;
+  }
+  const v = CARRY[y.grade[to] ?? 0] ?? 0;
+  const pull = wire.nodePull[node] ?? 0;
+  const pos = arrivalPos(over, vFrom, v, fromWait, pull, wire.nodeHeadroom[node] ?? 0);
+  const isFar = isFarMouth(y, to);
+  if (pos >= ACROSS && depth < MAX_DEPTH && passOn(y, to, node, n, pos - ACROSS, v, pull, isFar, wire, del, depth))
+    return;
+  const landed = pos > ACROSS ? ACROSS : pos;
+  y.item[to] = n;
+  y.prog[to] = landed;
+  y.via[to] = 1 + side;
+  setNode(wire, node, landed === ACROSS ? blocked(pos - ACROSS) : -1, 0);
+  if (isFar) syncTunnelFromFar(y, to, true, landed, wire);
+}
+
+/** `handIntoSingle` in a yard where something merges fast. */
+function handIntoSingleMerging(
   y: Yard,
   to: number,
   node: number,
@@ -439,12 +562,25 @@ function tunnelHasReady(y: Yard, far: number, v: number): boolean {
 
 /**
  * Whether a carrying tile `i` has an item ready for `to` during this tick (whether or not `i` has
- * stepped yet). For a `to` faster than a tile a tick, which has room for more than one thing a tick,
- * a belt or tunnel has one only where it has waited at the edge: held there since `i` stepped, or
- * since the tick before (what comes later in the tick, `comeFirst` brings in in order). A carrier of
- * one tile hands its own as it steps, in turn (`drain`), as at every grade.
+ * stepped yet), in a yard where nothing merges fast without a check only a merge needs
+ * (`readyMerging` else).
  */
 export function readyCarrier(y: Yard, i: number, to: number, wire: Wire, del: Delivery): boolean {
+  if (wire.waysIn.length !== 0) return readyMerging(y, i, to, wire, del);
+  if (!feedsTarget(y, i, y.kind[i] ?? NONE, to, del)) return false;
+  const node = nodeAt(wire, i);
+  if (node < 0 || wire.nodeStepped[node] === wire.phase) return y.item[i] !== NONE && (y.prog[i] ?? 0) >= ACROSS;
+  return readyInTick(y, i, node, wire);
+}
+
+/**
+ * `readyCarrier` in a yard where something merges fast. For a `to` faster than a tile a tick, which
+ * has room for more than one thing a tick, a belt or tunnel has one only where it has waited at the
+ * edge: held there since `i` stepped, or since the tick before (what comes later in the tick,
+ * `comeFirst` brings in in order). A carrier of one tile hands its own as it steps, in turn (`drain`),
+ * as at every grade.
+ */
+function readyMerging(y: Yard, i: number, to: number, wire: Wire, del: Delivery): boolean {
   if (!feedsTarget(y, i, y.kind[i] ?? NONE, to, del)) return false;
   const node = nodeAt(wire, i);
   if (node >= 0 && y.item[i] === NONE && fastSingleTo(y, i, to, wire)) return bringsThrough(y, to, i, wire, del);

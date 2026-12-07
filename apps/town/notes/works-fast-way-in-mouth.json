@@ -1,0 +1,28 @@
+{
+  "id": "works-fast-way-in-mouth",
+  "at": "2026-12-07T21:00Z",
+  "title": "The Works: a tunnel's entrance fed from the side keeps full speed",
+  "lines": [
+    "On grades 6 to 9, a tunnel's entrance fed from behind and from the side now passes up to its belt's full speed.",
+    "A side line that brings little is no longer shut out."
+  ],
+  "more": [
+    {
+      "head": "What was wrong",
+      "points": [
+        "On grades 6 to 9 a tunnel's entrance fed from the side let the side in only in ticks when the line behind brought nothing.",
+        "A grade 8 line bringing 2 items a tick left no room for a side line bringing one item every 5 ticks.",
+        "In one yard a mill feeding a tunnel's entrance from the side stopped for good."
+      ]
+    },
+    {
+      "head": "Now",
+      "points": [
+        "A tunnel's entrance shares out its places as a belt fed from the side does, at every grade.",
+        "The line the game moves first takes all it brings, and the next line gets the places left.",
+        "Where a belt fed from the side still falls short on grades 6 to 9, a tunnel's entrance does the same for now.",
+        "Lines of grades 1 to 5 work exactly as before."
+      ]
+    }
+  ]
+}

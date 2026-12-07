@@ -261,7 +261,7 @@ for their range.
 - **Belts** move `CARRY[grade]` eighths of a tile a tick: a tile in 4, 3, 2 or 1 ticks; so do
   tunnels, splitters, joiners and sorters, each at its own grade. No grade carries past a tile a tick.
 - **Fast carriers of one tile.** Grades 6 to 9 carry more than a tile a tick (`CARRY` over `ACROSS`),
-  so a joiner, splitter, sorter, belt fed from a side or far mouth fed from a side passes more than
+  so a joiner, splitter, sorter, or a belt or tunnel mouth fed from a side passes more than
   one thing a tick, and never fewer than its grade carries. Who gets a place at one more than one thing
   hands into (`Wire.waysIn`, `MERGING`) is the rule of every grade (`transport/arrival.ts`): where its
   ways take turns, the way whose turn it is; where they do not (a belt fed from a side), the way the
@@ -275,7 +275,11 @@ for their range.
   grade (`farOnTurn`), its tunnel its way in 0, a line (`transport/farline.ts`): the far mouth steps
   first, then the carriers of one tile beside it (`drain`), then its tunnel, so the thing that crosses
   into it from its tunnel this tick comes in its turn as a belt's does into a joiner, and its tunnel
-  steps as if that thing had gone on. Where ways take turns, a thing that
+  steps as if that thing had gone on. A way-in mouth fed from a side does not take turns: it merges
+  as a belt's first tile does, its tunnel the line, taking in what is ready once its tunnel steps
+  (`stepTunnel`), so it gets what a belt fed from a side in its place gets; its carriers of one tile
+  step right after it, but not before what a line behind an earlier one brings through that one, unless
+  their thing is a tile or more ahead of it (`goesBeforeLine`). Where ways take turns, a thing that
   joins from a belt, tunnel or holder comes up behind what went before it, and a line's thing refused
   earlier in the tick is taken in its turn; where they do not, any thing once something has come in
   this tick (`Wire.nodeIn`), so no place goes empty and the first way keeps every place it fills. A
@@ -288,11 +292,16 @@ for their range.
   not where the way it chose placed it, so a thing that way cannot take goes on to the next way, as at
   every grade. At the end of the tick each fast carrier of one tile, downstream first, sends again
   what it was refused, by its first way out and turn, and takes in what waits (`transport/catchup.ts`).
-  In a yard where nothing merges fast the hand-offs take the short way (`give`, `tryExitSeg`,
-  `handOn`). Grades 1 to 5 play as they always have; `test/fastshares.test.ts` holds grades 6 to 9 to
+  A yard where nothing merges fast steps and hands on by twins that make none of the checks only a
+  merge needs, even once a merge elsewhere in the process has made those hot (`handOn` picks
+  `stepSegmentPlain` and `transport/plain.ts`'s tunnel step once a tick; `stepJunction`,
+  `handIntoSingle` and `readyCarrier` keep their merging bodies apart; `turnAfter` folds into the
+  hand-off): a change to how such a yard steps is made in both.
+  Grades 1 to 5 play as they always have; `test/fastshares.test.ts` holds grades 6 to 9 to
   the split grade 5 gives, `test/fastlines.test.ts` lines through tunnels, collector rows, corners
   and three ways in, `test/fastsplit.test.ts` splitters whose ways out run into merges,
-  `test/fastfar.test.ts` far mouths fed from a side, and `test/fasttake.test.ts` an early take
+  `test/fastfar.test.ts` far mouths fed from a side, `test/fastwayin.test.ts` way-in mouths fed from
+  a side, and `test/fasttake.test.ts` an early take
   against a normal exit.
 - **Power** is counted in halves: a piece draws its kind's power once for each half its grade draws
   (2, 3, 4: `drawnAt`), and the depot, waterwheels and boilers give 2 halves for each power. Every
