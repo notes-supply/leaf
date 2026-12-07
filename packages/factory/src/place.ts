@@ -17,6 +17,7 @@
  */
 import { fromBase64 } from "./bytes.ts";
 import { unpackCells } from "./cells.ts";
+import { here } from "./clock.ts";
 import { encode, vouch } from "./codec.ts";
 import { type KeptLand, keptLandOf, type Lands, piecesOn, tileOn } from "./keptland.ts";
 import { LAND, type Land } from "./land.ts";
@@ -113,7 +114,9 @@ export function placeOnRefusal(y: Yard, land: Land): string | null {
  * (`placeOnRefusal` says why one cannot be). A move takes nothing from a player: their outposts come
  * across untouched, and each cart route's end at home moves with its dock, its length the one given
  * in `lengths`, by the routes' order, which Leaf works out from the plan for the new site (the rules
- * never read the plan); its carts, what they carry and their timetable stay.
+ * never read the plan); its carts, what they carry and their timetable stay. A home is taken or moved
+ * by its owner, there and watching: the yard is seen as it is placed (`seen`), so the minutes spent
+ * choosing the site are never a time away (`awayOf`).
  */
 export function placeOn(y: Yard, land: Land, lengths: readonly number[] = []): Placing {
   const why =
@@ -133,5 +136,7 @@ export function placeOn(y: Yard, land: Land, lengths: readonly number[] = []): P
   // The outposts come across untouched, each read back on its own land.
   const lands: Lands = new Map(y.outposts.map((o) => [o.land.id ?? "", o.land]));
   const placed = vouch(rec, piecesOn(on, land, pieces), prints, land, on, lands);
-  return placed ? { yard: placed } : { refused: "That yard cannot be kept" };
+  if (placed === null) return { refused: "That yard cannot be kept" };
+  placed.seen = here(placed);
+  return { yard: placed };
 }

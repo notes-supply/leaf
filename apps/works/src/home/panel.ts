@@ -12,7 +12,7 @@
  */
 import { OPEN_TOWNS, townNames } from "@sequoia-leaf/country";
 import { el } from "@sequoia-leaf/kit/dom.ts";
-import { duration, whole } from "@sequoia-leaf/kit/say.ts";
+import { duration, tilesText, whole } from "@sequoia-leaf/kit/say.ts";
 
 import { type Choosing, takeable } from "./choosing.ts";
 import type { Preview } from "./land.ts";
@@ -106,7 +106,7 @@ function siteRow(f: SiteFacts, why: string, acts: Acts): HTMLElement {
     { type: "button", onClick: () => acts.pick(f.site) },
     el("b", "k-name", { text: siteName(f) }),
     el("span", "", { text: why }),
-    el("span", "k-s k-dim", { text: `${whole(f.road)} tiles from the square` }),
+    el("span", "k-s k-dim", { text: `${tilesText(f.road)} from the square` }),
   );
 }
 
@@ -178,8 +178,8 @@ function nextDoor(f: SiteFacts, s: Shown): string {
 
 /** A site's land in tiles, as land to buy plot by plot (none of it given), beside what the yard owns now. */
 export function landWords(area: number, owned: number): string {
-  const buy = `${whole(area)} tiles to buy, plot by plot.`;
-  return owned > 0 ? `${buy} Your yard owns ${whole(owned)} tiles now.` : buy;
+  const buy = `${tilesText(area)} to buy, plot by plot.`;
+  return owned > 0 ? `${buy} Your yard owns ${tilesText(owned)} now.` : buy;
 }
 
 /** The site's facts, a line each. */
@@ -187,7 +187,7 @@ function factLines(f: SiteFacts, s: Shown): HTMLElement {
   const pv = typeof s.preview === "string" ? null : s.preview;
   const lines: [string, string][] = [
     ["Land", landWords(f.area, s.owned)],
-    ["From the square", `${whole(f.road)} tiles by road`],
+    ["From the square", `${tilesText(f.road)} by road`],
     ["Next door", nextDoor(f, s)],
   ];
   if (pv !== null) lines.splice(1, 0, ["Plots", `${whole(pv.plots)}, ${whole(pv.yours)} of them yours already`]);
@@ -254,7 +254,7 @@ function takePart(f: SiteFacts, s: Shown, acts: Acts): HTMLElement {
 export function siteBody(f: SiteFacts, s: Shown, acts: Acts): { body: HTMLElement[]; foot: HTMLElement[] } {
   const m = s.marks.get(f.site);
   const open = m?.is === "free" || s.c.stage.is === "taking";
-  const said = f.larger ? `${markWords(m)}. A larger site, further out.` : markWords(m);
+  const said = f.larger ? `${markWords(m)}. A larger site.` : markWords(m);
   const body: HTMLElement[] = [el("p", open ? "k-leafy" : m?.is === "taken" ? "" : "k-dim", { text: said })];
   const foot: HTMLElement[] = [];
   if (s.c.said !== null) foot.push(el("p", "k-coral choose-said", { text: s.c.said }));

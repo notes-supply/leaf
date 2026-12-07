@@ -23,7 +23,7 @@ import {
   wayNames,
 } from "@sequoia-leaf/factory";
 import type { Entry, Row } from "@sequoia-leaf/kit/card.ts";
-import { perMinute, whole } from "@sequoia-leaf/kit/say.ts";
+import { perMinute, tilesText, whole } from "@sequoia-leaf/kit/say.ts";
 
 import type { ItemPrint } from "./cards.ts";
 import { itemRef, machineRef, plotRef } from "./refs.ts";
@@ -139,7 +139,7 @@ function gatheredRows(p: ItemPrint): Row[] {
       label: "Lies in",
       things: p.found.map(([plot, tiles, yours]) => ({
         ref: plotRef(plot),
-        note: `${tiles} tiles`,
+        note: tilesText(tiles),
         ...(yours ? { lit: true, tag: "yours" } : {}),
       })),
     },

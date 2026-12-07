@@ -9,7 +9,7 @@ import { townNames } from "@sequoia-leaf/country";
 import { yardsOf } from "@sequoia-leaf/factory";
 import { close, type Description, pick, register } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
-import { whole } from "@sequoia-leaf/kit/say.ts";
+import { tilesText } from "@sequoia-leaf/kit/say.ts";
 
 import { out } from "../figure/out.ts";
 import { fromCountry, toCountry } from "../origin.ts";
@@ -61,7 +61,7 @@ export function placesCard(): Description | null {
     actions: places.map((p) => ({
       label: placeName(p, places, towns),
       look: "wood sm",
-      after: el("span", "k-label", { text: `${whole(Math.round(roadTiles(o.region, at, p)))} tiles` }),
+      after: el("span", "k-label", { text: tilesText(roadTiles(o.region, at, p)) }),
       on: () => goTo(p),
     })),
   };

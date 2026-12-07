@@ -1081,9 +1081,10 @@ Leaf runs every yard tick for tick, looked at or not (tending, above), for
 eight hours after its owner's last command; then it stands still until their
 next. Opening or sending brings a yard to three seconds short of Leaf's clock,
 and each command is done at the tick the page's copy stood at when it was
-made. What the yard did since its owner's last command is counted from what it
-remembers of that moment, and shown to the page for its letter once that was
-five minutes ago or more. Its Coins are
+made. What the yard did since its owner's last command (or since they took or
+moved their home, which is them there) is counted from what it remembers of
+that moment, and shown to the page for its letter once that was five minutes
+ago or more, unless it would say nothing of a yard with nothing built. Its Coins are
 keyed `works:<player>:<born>:bank:<n>` by the yard's own count, and every one it pays
 in is `free`: the till paid in before any price is taken and when the page
 collects it, and what a piece cost given back when it is taken away. A plot

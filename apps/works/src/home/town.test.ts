@@ -152,10 +152,7 @@ describe("the larger sites Leaf offers a yard that few home sites hold", () => {
     expect(facts.find((f) => f.site === 101)?.larger).toBe(false);
     const marks = marksOf(facts, choices, [], reachBox([]));
     expect(marks.get(LARGER.n)).toEqual({ is: "free" });
-    expect(suggest(facts, marks).map((g) => [g.why, g.site.site])).toContainEqual([
-      "A larger site, further out",
-      LARGER.n,
-    ]);
+    expect(suggest(facts, marks).map((g) => [g.why, g.site.site])).toContainEqual(["A larger site", LARGER.n]);
   });
 });
 
@@ -173,24 +170,37 @@ describe("what a site is called and how its land is said", () => {
 });
 
 describe("suggestions", () => {
-  test("the free sites nearest the square, then one by water, one in the woods and the one with most room, none twice", () => {
+  test("the free sites nearest the square, then one by water, one wooded and the one with most room, none twice", () => {
     const marks = marksOf(FACTS, null, [], reachBox([]));
     for (const f of FACTS) marks.set(f.site, { is: "free" });
     marks.set(105, { is: "taken", name: "Birchwood" });
     expect(suggest(FACTS, marks).map((s) => [s.why, s.site.site])).toEqual([
-      ["Near the square", 101],
-      ["Near the square", 102],
-      ["Near the square", 106],
+      ["Nearest the square", 101],
+      ["Nearest the square", 102],
+      ["Nearest the square", 106],
       ["By the water", 108],
-      ["In the woods", 103],
+      ["Wooded", 103],
       ["Most room", 104],
+    ]);
+  });
+
+  test('each heading true of every site it stands over: no "Most room" over a site when a larger free one is suggested already', () => {
+    // Site 101, the nearest, made the largest: 107, left after the nearest three, has less room than it.
+    const facts = FACTS.map((f) => (f.site === 101 ? { ...f, area: 20_000 } : f));
+    const marks = marksOf(facts, null, [], reachBox([]));
+    for (const f of facts)
+      marks.set(f.site, [101, 102, 106, 107].includes(f.site) ? { is: "free" } : { is: "taken", name: null });
+    expect(suggest(facts, marks).map((s) => [s.why, s.site.site])).toEqual([
+      ["Nearest the square", 101],
+      ["Nearest the square", 102],
+      ["Nearest the square", 106],
     ]);
   });
 
   test("none of a kind where no free site has it", () => {
     const marks = marksOf(FACTS, null, [], reachBox([]));
     for (const f of FACTS) marks.set(f.site, f.site === 101 ? { is: "free" } : { is: "taken", name: null });
-    expect(suggest(FACTS, marks).map((s) => s.why)).toEqual(["Near the square"]);
+    expect(suggest(FACTS, marks).map((s) => s.why)).toEqual(["Nearest the square"]);
   });
 
   test("near a friend: the free sites next door to theirs, by a name typed in any case or begun", () => {
