@@ -67,6 +67,19 @@ describe("the country's interface", () => {
     expect(siteWords({ claim: mine, on: true }, "p-me")).toBe("Your yard");
     expect(siteWords({ claim: mine, on: false }, "p-me")).toBe("Beside your yard");
     expect(siteWords({ claim: nameless, on: true }, "p-me")).toBe("A home");
+    // A neighbour's yard not drawn yet says so; a site Leaf says holds no yard names no yard; your own is your yard whatever comes.
+    expect(siteWords({ claim: quillon, on: true }, "p-me", false, "coming")).toBe("Quillon's yard, coming");
+    expect(siteWords({ claim: quillon, on: false }, "p-me", false, "coming")).toBe("Beside Quillon's yard, coming");
+    expect(siteWords({ claim: nameless, on: true }, "p-me", false, "coming")).toBe("A home, its yard coming");
+    expect(siteWords({ claim: quillon, on: true }, "p-me", false, "none")).toBe("Quillon's site");
+    expect(siteWords({ claim: quillon, on: false }, "p-me", false, "none")).toBe("Beside Quillon's site");
+    expect(siteWords({ claim: nameless, on: false }, "p-me", false, "none")).toBe("Beside a held site");
+    expect(siteWords({ claim: mine, on: true }, "p-me", false, "coming")).toBe("Your yard");
+    // A neighbour's outpost is called what it is.
+    const outpost: Claim = { ...quillon, kind: "outpost" };
+    expect(siteWords({ claim: outpost, on: true }, "p-me")).toBe("Quillon's outpost");
+    expect(siteWords({ claim: { ...outpost, name: null }, on: false }, "p-me")).toBe("Beside an outpost");
+    expect(siteWords({ claim: { ...outpost, owner: "p-me" }, on: true }, "p-me")).toBe("Your yard");
     expect(siteWords(null, "p-me")).toBeNull();
     // Inside a yard whose watch gave up, the town's line says it is not live; nowhere else.
     expect(notLive({ site: 7, state: "failed" }, 7)).toBe("Not live");

@@ -61,6 +61,25 @@ const box = (n: number, x = n * 200): SiteBox => ({ n, x, y: 0, w: 100, h: 80 })
 /** Lets every promise the store is waiting on come. */
 const settled = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
 
+describe("a held site's yard, before it is drawn", () => {
+  test("is coming until Leaf says the site holds no yard; a still, or none asked yet, is not none", async () => {
+    const leaf = aLeaf();
+    leaf.revs.set(1, 5);
+    const stills = new Stills(leaf.net);
+    // Wanted, not yet asked: coming.
+    expect([stills.noYard(1), stills.noYard(2)]).toEqual([false, false]);
+    stills.want([box(1), box(2)], 0);
+    await settled();
+    // Leaf: site 1 holds a yard (its still has come), site 2 none.
+    expect([stills.noYard(1), stills.noYard(2)]).toEqual([false, true]);
+    // A yard comes to site 2 by the next asking: no longer none.
+    leaf.revs.set(2, 1);
+    stills.want([box(1), box(2)], STILL_EVERY);
+    await settled();
+    expect(stills.noYard(2)).toBe(false);
+  });
+});
+
 describe("neighbours' yards held still", () => {
   test("the sites wanted are asked for in one call; each still is held and found by its box", async () => {
     const leaf = aLeaf();

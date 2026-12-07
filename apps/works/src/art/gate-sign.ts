@@ -12,6 +12,14 @@ import { CLAY, spr, type Sprite } from "./pal.ts";
 
 const made = new Map<string, Sprite>();
 
+/**
+ * How many times a sign is enlarged, a whole number: enough that its letters, a pixel of the yard's each,
+ * are at least as big on the screen as the page's own words (`px`, screen pixels to a letter's pixel),
+ * the view being `z` screen pixels to a yard's pixel. Once near in; twice at the Yard rung on a large
+ * screen, where it would be smaller than every other word.
+ */
+export const signSize = (px: number, z: number): number => Math.max(1, Math.ceil(px / z));
+
 /** The sign with `name` on it, its foot at the foot of its post. */
 export function gateSign(name: string): Sprite {
   const had = made.get(name);

@@ -60,10 +60,11 @@ export interface StillsNet {
   keeps(held: Yard, next: Yard): boolean;
 }
 
-/** A site the store holds: its still (or none), when it was last asked for, when it was last wanted. */
+/** A site the store holds: its still (or none), whether Leaf said it holds no yard (`none`), when it was last asked for, when it was last wanted. */
 interface Held {
   site: SiteBox;
   still: Still | null;
+  none: boolean;
   tag: string;
   askedAt: number;
   usedAt: number;
@@ -112,7 +113,8 @@ export class Stills {
     const sites = all.slice(0, STILLS_HELD);
     for (const site of sites) {
       const had = this.#held.get(site.n);
-      if (had === undefined) this.#held.set(site.n, { site, still: null, tag: "", askedAt: -Infinity, usedAt: now });
+      if (had === undefined)
+        this.#held.set(site.n, { site, still: null, none: false, tag: "", askedAt: -Infinity, usedAt: now });
       else had.usedAt = now;
     }
     this.#bound();
@@ -136,7 +138,7 @@ export class Stills {
       return false;
     }
     const was = h.still;
-    Object.assign(h, { still: { site: h.site, ...still }, tag: still.tag, askedAt: now });
+    Object.assign(h, { still: { site: h.site, ...still }, none: false, tag: still.tag, askedAt: now });
     if (was && was !== h.still) this.#net.drop(was);
     return true;
   }
@@ -162,6 +164,14 @@ export class Stills {
         out.push(still);
     }
     return out;
+  }
+
+  /**
+   * Whether Leaf's last word on a site is that it holds no yard (or one the page cannot read): a site
+   * not asked yet, or whose still has come, holds one, coming or drawn (`awaited.ts`).
+   */
+  noYard(site: number): boolean {
+    return this.#held.get(site)?.none === true;
   }
 
   /** Every still held. */
@@ -223,7 +233,7 @@ export class Stills {
     const h = this.#held.get(t.site);
     if (h === undefined || "same" in t) return;
     const was = h.still;
-    if ("none" in t) Object.assign(h, { still: null, tag: "" });
+    if ("none" in t) Object.assign(h, { still: null, none: true, tag: "" });
     else {
       const read = await this.#net.read(t.state);
       // Let go while it was read: nothing is kept.
@@ -237,7 +247,12 @@ export class Stills {
         this.#net.drop(read);
         return;
       }
-      Object.assign(h, read ? { still: { site: h.site, tag: t.tag, ...read }, tag: t.tag } : { still: null, tag: "" });
+      Object.assign(
+        h,
+        read
+          ? { still: { site: h.site, tag: t.tag, ...read }, none: false, tag: t.tag }
+          : { still: null, none: true, tag: "" },
+      );
     }
     if (was && was !== h.still) this.#net.drop(was);
   }

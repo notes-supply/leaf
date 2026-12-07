@@ -97,7 +97,12 @@ describe("a site's mark far out", () => {
   });
 
   test("the key says each outline in the fences' own colours", () => {
-    expect(OUTLINE_KEY.map(([words]) => words)).toEqual(["Free", "Taken, a colour each", "Yours", "Not for you"]);
+    expect(OUTLINE_KEY.map(([words]) => words)).toEqual([
+      "Free",
+      "Taken, in the holder's colour",
+      "Yours",
+      "Not for you",
+    ]);
     expect([OUTLINE_KEY[0]?.[1], OUTLINE_KEY[2]?.[1], OUTLINE_KEY[3]?.[1]]).toEqual([
       [paintOf("free", -1).fence],
       [paintOf("yours", -1).fence],

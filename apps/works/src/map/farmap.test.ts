@@ -36,7 +36,7 @@ const { heldBy } = await import("../home/sites.ts");
 const { CapitalNames, siteLook } = await import("./country.ts");
 const { LandTiles, Needed } = await import("./tiles.ts");
 const { TownDrawing } = await import("../home/drawing.ts");
-const { MapDrawing } = await import("./draw.ts");
+const { MapDrawing, YARD_COMING } = await import("./draw.ts");
 const { drivingPx } = await import("../zoom.ts");
 
 const site = (n: number, x: number): Parcel => ({
@@ -68,6 +68,38 @@ describe("who holds a site, far out", () => {
     ]).toEqual(["taken", "taken", "free"]);
     expect(siteLook(site(10, 900), mine, held)).toBe("yours");
     expect([held.get(7), held.get(8)]).toEqual([null, "Quillon"]);
+  });
+});
+
+/** Who holds a site in the plates' test: every site but 9, which is free. */
+const whose = (p: Parcel): string | null => (p.n === 9 ? null : `Holder ${p.n}`);
+
+describe("a held site's plates", () => {
+  test("its name and its holder's; while its yard is coming, a line under them, the first of a held site's to give way where plates crowd", () => {
+    const grass = { chunk: () => new Uint8Array(0), more: () => new Uint8Array(0), at: () => 1 };
+    const map = new MapDrawing({
+      land: grass,
+      outline: () => outlineOf(new Uint8Array(900).fill(1), 30, 0, 0, 30, 30),
+      sitesIn: () => [site(7, 0), site(8, 40), site(9, 80)],
+      lines: () => [],
+      squares: () => [],
+      props: () => [],
+      townMap: null,
+      regionMap: null,
+    });
+    const sc = { s: 4, c: { x: 0, y: 0 }, w: 480, h: 120 };
+    const said = (coming?: (p: Parcel) => boolean) =>
+      map.plates(sc, 64, (p) => `Site ${p.n}`, whose, null, coming).map((q) => `${q.rank} ${q.text}`);
+    expect(said()).toEqual(["1 Site 7", "1 Holder 7", "1 Site 8", "1 Holder 8", "3 Site 9"]);
+    // Coming at 7, and asked of a free site too (9): only a held site says it.
+    expect(said((p) => p.n !== 8)).toEqual([
+      "1 Site 7",
+      "1 Holder 7",
+      `2 ${YARD_COMING}`,
+      "1 Site 8",
+      "1 Holder 8",
+      "3 Site 9",
+    ]);
   });
 });
 

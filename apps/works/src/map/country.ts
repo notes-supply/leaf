@@ -34,6 +34,7 @@ import { heldBy } from "../home/sites.ts";
 import { opening } from "../opened.ts";
 import { origin } from "../origin.ts";
 import type { Site } from "../site.ts";
+import { yardComing } from "../stills/awaited.ts";
 import { Ahead, type Painting } from "./ahead.ts";
 import { BEYOND, MapDrawing, pixelAt, type Plate, type Scale, SITES_FROM, tilesOf } from "./draw.ts";
 import type { Look } from "./fences.ts";
@@ -534,7 +535,10 @@ export class CountryFar {
         drawing.draw(g, sc, marking);
         this.#homeMark(g, sc, px);
       },
-      plates: (sc) => [...this.#homePlate(sc, px), ...drawing.plates(sc, LABEL_ROOM * px, name, whose, null)],
+      plates: (sc) => [
+        ...this.#homePlate(sc, px),
+        ...drawing.plates(sc, LABEL_ROOM * px, name, whose, null, yardComing),
+      ],
       made: (sc) => drawing.made(sc),
       got: (sc) => drawing.got(sc),
     };
