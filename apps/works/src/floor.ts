@@ -18,11 +18,9 @@
  * have left, at the plan's zoom too: nearest the way the camera is going first, and the window laid
  * out ahead of it.
  *
- * Where the land's workers are there (`floorHelp`, `map/pool.ts`), a chunk of the country's ground
- * alone (`GroundSource.plain`) is painted by them instead, with the page's own function from the same
- * region, in the order painting ahead would paint it, and put on the sheet as it comes, in the same
- * share of a frame; only if it is still wanted then. A chunk a yard's land lies over is still the
- * page's to paint. A view that has outrun them is laid rough where they have its chunks in hand.
+ * The land's workers (`floorHelp`, `map/pool.ts`) paint the country's ground alone (`GroundSource.plain`)
+ * with the page's own function, in painting ahead's order; what comes is put in the frame's share if still
+ * wanted. A yard's chunks are the page's. A view that outruns them is laid rough where they have its chunks.
  *
  * What a chunk shows is its key (`GroundSource.key`). While a plot's undergrowth comes down, its
  * chunks as they will be are painted beside the ground, at once and whole, and shown where the
@@ -225,11 +223,7 @@ export class Floor {
   readonly #speed = { x: 0, y: 0 };
   /** The window painted ahead at the last frame, and the hands then (whose the yard's plots are; the source's land is read as it is now, `#whose`), for `waiting` and `lacking`. */
   #last: { span: Span | null; given: Hands | null } = { span: null, given: null };
-  /**
-   * How many of the view's own chunks the last frame laid in flat colours, not painted yet: none once the
-   * view is painted (`shown`). With the land's workers, those in their hands or given in the frame, and
-   * those the page had no time for; one none took is painted by the page, never laid flat for want of a worker.
-   */
+  /** How many of the view's own chunks the last frame laid in flat colours (in the workers' hands, or past `SHOWN_MS`): none once the view is painted (`shown`). */
   #rough = -1;
 
   readonly #unmoved: () => void;
@@ -317,14 +311,12 @@ export class Floor {
    * last laid or painted ahead for: what laying it would lack. Null before anything was.
    */
   lacking(page: Box): Lacking | null {
-    // Whose the land is now: the source's land may have changed since (`revision`, as its parts come).
-    const given = this.#last.given;
-    if (given === null) return null;
-    const hands = this.#whose(given);
+    // Whose the land is now (`revision`): its parts may have come since. In hand only for what a chunk must show now.
+    const hands = this.#last.given && this.#whose(this.#last.given);
+    if (hands === null) return null;
     const held = this.#held(this.#grid(page));
     const stale = held ? this.#stale(held, hands) : [];
     const chunks = held ? (held.c1 - held.c0 + 1) * (held.r1 - held.r0 + 1) : 0;
-    // In hand for what it must show now: one asked for what it showed before is lacking as any other.
     const inHand = stale.filter((w) => this.#errands.has(w.c, w.r, w.key)).length;
     return { all: stale.length, yards: stale.filter((w) => !this.#plain(w)).length, inHand, chunks };
   }
@@ -396,9 +388,11 @@ export class Floor {
   }
 
   /** Copies a chunk's picture to its place, painted for `key`: whatever was there, and whatever was being painted ahead for it, gives way. */
-  #keep(c: number, r: number, pic: HTMLCanvasElement | ImageData, key: string): void {
+  #keep(c: number, r: number, pic: HTMLCanvasElement | Uint8ClampedArray<ArrayBuffer>, key: string): void {
     const k = this.#placeOf(c, r);
-    this.#sheet.put(pic, wrap(c, this.#across) * CHUNK.w, wrap(r, this.#down) * CHUNK.h);
+    // A chunk the land's workers painted comes as its pixels.
+    const put = pic instanceof Uint8ClampedArray ? new ImageData(pic, CHUNK.w, CHUNK.h) : pic;
+    this.#sheet.put(put, wrap(c, this.#across) * CHUNK.w, wrap(r, this.#down) * CHUNK.h);
     this.#heldCol[k] = c;
     this.#heldRow[k] = r;
     this.#key[k] = key;
@@ -453,8 +447,7 @@ export class Floor {
    * plot `hands.cleared` says, the forest's elsewhere. Whatever of it is not painted for what it must
    * show is painted first, for as long as a frame may wait (`SHOWN_MS`), and the rest is laid in the
    * source's flat colours; the chunks of a plot being cleared, as they will be, are painted first of all.
-   * What the land's workers painted is put first, in the share of the frame that began at `frame` (the
-   * clock's time: the frame's own beginning, one start with everything else made ahead in it, `aheadUntil`).
+   * What the workers painted is put first, in the share of the frame begun at `frame` (`aheadUntil`: one start).
    */
   lay(page: Box, given: Hands, frame = this.#clock()): void {
     const hands = this.#whose(given);
@@ -474,14 +467,9 @@ export class Floor {
     const mid = middle(view);
     const lacking = inOrder(this.#stale(held, hands), mid, mid);
     const rough = lacking.filter((w, k) => {
-      // The country's ground is the land's workers': in their hands for it, or given now, laid rough till it comes.
-      // One none takes (their bound reached, or none would) is the page's, as any other.
-      const theirs =
-        help !== null &&
-        this.#plain(w) &&
-        this.#errands.takes(w.c, w.r, w.key, help) &&
-        (this.#errands.has(w.c, w.r, w.key) || this.#give(w, help, true));
-      if (theirs) {
+      // The country's ground is the workers': in their hands for it, or given now, laid rough till it comes; else the page's.
+      const ours = help !== null && this.#plain(w) && this.#errands.takes(w.c, w.r, w.key, help);
+      if (ours && (this.#errands.has(w.c, w.r, w.key) || this.#give(w, help, true))) {
         this.#errands.fellBehind();
         return true;
       }
@@ -614,9 +602,8 @@ export class Floor {
     const way = this.#way(view);
     const span = (back !== null && this.#held(view)) || this.#wanted(view, way.to);
     this.#last = { span, given };
-    // While the view waits to come back in, the far picture held still, what it waits on is asked at once,
-    // whatever the room, and the page paints beside the workers what they have not taken, in the frame's
-    // whole time. Else what is made ahead shares one budget of the frame's time with the far map's (`aheadUntil`).
+    // While the view waits to come back in (the far picture held still), what it waits on is asked at once and the page
+    // paints beside the workers in the frame's whole time. Else one budget with the far map's (`aheadUntil`).
     const waiting = back !== null && backIn.coming;
     const until = waiting ? began + frame : aheadUntil(began, frame);
     this.#errands.sweep();
@@ -658,18 +645,13 @@ export class Floor {
   }
 
   /** Gives the land's workers what of `left` they may paint (the country's ground alone), nearest the camera's way first, as many as they have room for. */
-  #ask(left: Wanted[], help: FloorHelp, waited = false): void {
-    let room = waited ? this.#errands.waitRoom(help) : this.#errands.room(help);
-    for (let i = left.length - 1; i >= 0 && room > 0; i--) {
-      const w = left[i];
-      if (w === undefined) continue;
-      if (this.#has(w.c, w.r, w.key) || this.#errands.has(w.c, w.r, w.key)) left.splice(i, 1);
-      else if (this.#give(w, help, waited, waited)) {
-        left.splice(i, 1);
-        room--;
-      }
-    }
+  #ask(left: Wanted[], help: FloorHelp, first = false): void {
+    const room = first ? this.#errands.waitRoom(help) : this.#errands.room(help);
+    this.#errands.ask(left, room, this.#painted, (w) => this.#give(w, help, first, first));
   }
+
+  /** Whether a chunk's place holds it painted for what it must show (`#has`). */
+  readonly #painted = (w: Wanted): boolean => this.#has(w.c, w.r, w.key);
 
   /** A chunk given to the land's workers, where it is the country's ground alone (`urgent`: a view lacks it now); says whether it was. */
   #give(w: Wanted, help: FloorHelp, urgent: boolean, first = false): boolean {
@@ -690,14 +672,8 @@ export class Floor {
       return span !== null && holds(span, c, r) && now === key && !this.#has(c, r, now);
     });
     // In bursts: once due, all that came, in the frame's share and the frames after; one a frame at least.
-    if (!this.#errands.due((c, r) => needs !== null && holds(needs, c, r))) return;
-    for (let first = true; this.#errands.waiting && (first || this.#clock() < until); first = false) {
-      const got = this.#errands.next();
-      if (got === undefined) return;
-      const t = this.#clock();
-      this.#keep(got.c, got.r, new ImageData(got.pixels, CHUNK.w, CHUNK.h), got.key);
-      this.#errands.put(this.#clock() - t);
-    }
+    const needed = (c: number, r: number): boolean => needs !== null && holds(needs, c, r);
+    this.#errands.putUntil(until, needed, (got) => this.#keep(got.c, got.r, got.pixels, got.key));
   }
 
   /**

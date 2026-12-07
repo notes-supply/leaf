@@ -572,10 +572,7 @@ export function sameHold(): void {
 /** Milliseconds the view eases over out to the driving rung and back in from it, as the pace eases from one ground's to another's. */
 const DRIVE_MS = 1000;
 /** The view's wait at a far rung for the near floor it comes back in to (`BackInWait`, `floor-help.ts`). */
-const held = new BackInWait(
-  () => performance.now(),
-  (text) => report("error", text),
-);
+const held = new BackInWait((text) => report("error", text));
 
 /**
  * The view the near step `step` would show, you where you are drawn on the screen now (the middle of
@@ -607,9 +604,8 @@ function stepView(step: number, about: Pt | null): Box | null {
 export const backInAsked = (): Box | null => (held.step === null ? null : backInView(held.step, driveAbout().at));
 
 /**
- * Whether the view, about to go from the step `at` to the step `step`, back in from a far rung, waits a
- * frame for the near floor still lacking there. One box: the view waited on is the view the floor paints
- * ahead and the view the move then shows, the step's about the point the move goes about (`driveAbout`).
+ * Whether the view, going from the step `at` back in to `step` from a far rung, waits a frame for the near floor
+ * lacking there. One box: waited on, painted ahead and shown, about the point the move goes about (`driveAbout`).
  */
 function waitsForFloor(at: number, step: number): boolean {
   if (step <= at) return false;
@@ -619,9 +615,8 @@ function waitsForFloor(at: number, step: number): boolean {
 }
 
 /**
- * The point of the yard the trap's zoom goes about (`driveTo`): while the view holds you, whatever is in
- * hand, where you were drawn at the last frame (you have moved since, and the view goes after you as at
- * any frame); else the middle of the screen.
+ * The point the trap's zoom goes about (`driveTo`): while the view holds you, whatever is in hand, where you were
+ * drawn at the last frame (the view goes after you as at any frame); else the middle of the screen.
  */
 function driveAbout(): { at: Pt; withYou: boolean } {
   const c = following() ? (edges.drawn ?? youAt()) : null;

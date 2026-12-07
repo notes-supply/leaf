@@ -495,8 +495,6 @@ const wantsPower = (kind: Kind): boolean => (DRAW[kind] ?? 0) > 0 || (GIVES[kind
 interface Frame {
   readonly art: Art;
   readonly now: Moment;
-  /** When the frame began, on the page's clock: what is made ahead in it counts its one share from here (`aheadUntil`). */
-  readonly began: number;
   readonly g: Painter;
   /** The layers the dusk and the pieces in hand are drawn on. */
   readonly dusk: Layer;
@@ -556,7 +554,6 @@ export function drawYard(art: Art, now: Moment, began = performance.now()): void
     const f: Frame = {
       art,
       now,
-      began,
       g,
       dusk: on.dusk,
       held: on.held,
@@ -576,7 +573,7 @@ export function drawYard(art: Art, now: Moment, began = performance.now()): void
       steps: marchAt(w.tick + now.lead),
     };
     const others = stillFrames(f);
-    floorLayer(f, hands, others);
+    floorLayer(f, hands, others, began);
     lap("floor");
     flatLayer(f);
     for (const o of others) asStill(o, flatLayer);
@@ -612,10 +609,11 @@ export function drawYard(art: Art, now: Moment, began = performance.now()): void
 }
 
 /** The floor: the forest's everywhere, the yard's own over it where the land is the yard's, the stream's glints and the rings things land with. */
-function floorLayer(f: Frame, hands: Hands, others: readonly Still[]): void {
+function floorLayer(f: Frame, hands: Hands, others: readonly Still[], began: number): void {
   const { g, W, H, cx, cy, tx0, ty0, tx1, ty1, view } = f;
   const { land } = f.w;
-  f.floor.lay(view, hands, f.began);
+  // From the frame's beginning: one start for all that is made ahead in it (`aheadUntil`).
+  f.floor.lay(view, hands, began);
   // Bought a moment ago: the cleared ground opens out from the signpost, over the forest's floor.
   for (const n of hands.clearing) {
     const plot = land.plots[n];

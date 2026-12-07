@@ -104,13 +104,15 @@ describe("what stands round the view", () => {
     rounds.ahead(back);
     expect(rounds.has(back)).toBe(false);
     await Promise.resolve();
-    // Refused: to hand, as the page will find it, frame after frame while it is asked again and refused.
-    for (let k = 0; k < 3; k++) {
-      expect(rounds.has(back)).toBe(true);
-      rounds.ahead(back);
-      expect(rounds.has(back)).toBe(true);
-      await Promise.resolve();
-    }
+    // Refused: to hand, as the page will find it; and still while it is asked again (the next frame) and refused again.
+    expect(rounds.has(back)).toBe(true);
+    rounds.ahead(back);
+    expect(rounds.has(back)).toBe(true);
+    await Promise.resolve();
+    expect(rounds.has(back)).toBe(true);
+    rounds.ahead(back);
+    expect(rounds.has(back)).toBe(true);
+    await Promise.resolve();
     // Taken by the workers once the trap has set off: theirs.
     refuse = false;
     rounds.ahead(back);

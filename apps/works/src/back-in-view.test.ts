@@ -98,12 +98,18 @@ function onScreen(screen: (typeof SCREENS)[number]): { me: ReturnType<typeof you
   });
   const canvas = document.createElement("canvas");
   [canvas.width, canvas.height] = [screen.w, screen.h];
-  const floor = floorFor(NEVER, Painter.open(canvas, scope()) ?? (null as never));
+  const painter = Painter.open(canvas, scope());
+  if (painter === null) throw new Error("no painter on the stand-in card");
+  const floor = floorFor(NEVER, painter);
   drivenRoad.step = DRIVING_STEP;
   const me = you();
   S.visiting = null;
   setZoom(0);
-  setCamera({ width: 0, height: 0, style: { transform: "" } }, { x: -100_000, y: -100_000, w: 200_000, h: 200_000 }, true);
+  setCamera(
+    { width: 0, height: 0, style: { transform: "" } },
+    { x: -100_000, y: -100_000, w: 200_000, h: 200_000 },
+    true,
+  );
   resize();
   holdView(true);
   const frame = (): void => {
@@ -112,7 +118,12 @@ function onScreen(screen: (typeof SCREENS)[number]): { me: ReturnType<typeof you
     me.at = { x: me.at.x + me.pace / 60, y: me.at.y };
     track(1 / 60);
     // The floor paints ahead as the scene has it, and never gets anywhere.
-    floor.paintAhead({ cleared: () => false, clearing: [], whose: "" }, { x: S.cam.x, y: S.cam.y, w: S.view.w, h: S.view.h }, clock.ms, 1000 / 60);
+    floor.paintAhead(
+      { cleared: () => false, clearing: [], whose: "" },
+      { x: S.cam.x, y: S.cam.y, w: S.view.w, h: S.view.h },
+      clock.ms,
+      1000 / 60,
+    );
   };
   return { me, frame };
 }
@@ -122,7 +133,10 @@ function onScreen(screen: (typeof SCREENS)[number]): { me: ReturnType<typeof you
  * holding you or let go of you (`letGo`, a drag) while you drive. What was waited on, what was painted
  * ahead meanwhile, and what was shown once the move in was over.
  */
-function backInOn(screen: (typeof SCREENS)[number], letGo: boolean): { left: Box | null; waited: number; asked: Box | null; shown: Box } {
+function backInOn(
+  screen: (typeof SCREENS)[number],
+  letGo: boolean,
+): { left: Box | null; waited: number; asked: Box | null; shown: Box } {
   const { me, frame } = onScreen(screen);
   for (let k = 0; k < 60; k++) frame();
   me.ground = "road";
@@ -163,7 +177,8 @@ describe("the view coming back in from the driving rung", () => {
         const { waited, asked, shown } = backInOn(screen, letGo);
         expect(waited).toBeGreaterThan(10);
         // The move ends on the box waited on, to within a pixel of the yard.
-        const off = asked === null ? [Infinity] : [shown.x - asked.x, shown.y - asked.y, shown.w - asked.w, shown.h - asked.h];
+        const off =
+          asked === null ? [Infinity] : [shown.x - asked.x, shown.y - asked.y, shown.w - asked.w, shown.h - asked.h];
         expect([screen.w, letGo, off.every((d) => Math.abs(d) <= 1)]).toEqual([screen.w, letGo, true]);
       }
   });

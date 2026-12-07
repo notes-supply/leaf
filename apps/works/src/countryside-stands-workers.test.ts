@@ -99,7 +99,10 @@ describe("what stands in the country round a yard on its site, found by the land
       stands: (x: number, y: number, w: number, h: number): Promise<Standing | null> => {
         asked.push(x);
         const found = standingIn(c.region.region, { x, y, w, h });
-        return Promise.resolve({ things: [...found.things, { list: "board", n: 7, x: x + 8, y: y + 8 }], lights: found.lights });
+        return Promise.resolve({
+          things: [...found.things, { list: "board", n: 7, x: x + 8, y: y + 8 }],
+          lights: found.lights,
+        });
       },
     });
     // Asked ahead of the view, as the camera does: not to hand until it comes; then to hand.

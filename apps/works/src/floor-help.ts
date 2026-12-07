@@ -94,8 +94,8 @@ export class BackInWait {
   readonly #clock: () => number;
   readonly #tell: (text: string) => void;
 
-  /** `clock` the page's, in milliseconds; `tell` says to Leaf what went wrong. */
-  constructor(clock: () => number, tell: (text: string) => void) {
+  /** `tell` says to Leaf what went wrong; `clock` the page's, in milliseconds. */
+  constructor(tell: (text: string) => void, clock: () => number = () => performance.now()) {
     this.#clock = clock;
     this.#tell = tell;
   }
@@ -119,7 +119,12 @@ export class BackInWait {
    * its floor (`lacking`) or what stands round it, asked of the land's workers for it now (`round`: found
    * on the page as it is shown, that is a frame of 10 to 25 ms).
    */
-  waits(view: Box | null, lacking: Lacking | null, round: Pick<Round, "ahead" | "has"> | null, step: number | null = null): boolean {
+  waits(
+    view: Box | null,
+    lacking: Lacking | null,
+    round: Pick<Round, "ahead" | "has"> | null,
+    step: number | null = null,
+  ): boolean {
     this.#asked = true;
     this.#step = step;
     const lacks = backInLacks(view, lacking, round);
@@ -395,10 +400,44 @@ export class Errands {
     return true;
   }
 
+  /**
+   * Gives the workers what of `left` they may paint, as many as `room`, nearest the camera's way first (`left`'s
+   * end): taken off it as given (`give` says whether it was), or as painted already (`painted`) or in hand.
+   */
+  ask<W extends { readonly c: number; readonly r: number; readonly key: string }>(
+    left: W[],
+    room: number,
+    painted: (w: W) => boolean,
+    give: (w: W) => boolean,
+  ): void {
+    for (let i = left.length - 1; i >= 0 && room > 0; i--) {
+      const w = left[i];
+      if (w === undefined) continue;
+      if (painted(w) || this.has(w.c, w.r, w.key)) left.splice(i, 1);
+      else if (give(w)) {
+        left.splice(i, 1);
+        room--;
+      }
+    }
+  }
+
+  /** Puts what came once it is due (`needed`: a view needs one of it now), with `put`, until `until` on the clock, one at least; the rest waits. */
+  putUntil(until: number, needed: (c: number, r: number) => boolean, put: (got: Came) => void): void {
+    if (!this.due(needed)) return;
+    for (let first = true; this.waiting && (first || this.#clock() < until); first = false) {
+      const got = this.next();
+      if (got === undefined) return;
+      const t = this.#clock();
+      put(got);
+      this.put(this.#clock() - t);
+    }
+  }
+
   /** The next chunk that came, first first; none when none waits. */
   next(): Came | undefined {
     const got = this.#came.shift();
-    if (got !== undefined && this.#cameAt.get(`${got.c},${got.r}`) === got.key) this.#cameAt.delete(`${got.c},${got.r}`);
+    if (got !== undefined && this.#cameAt.get(`${got.c},${got.r}`) === got.key)
+      this.#cameAt.delete(`${got.c},${got.r}`);
     if (this.#came.length === 0) this.#burst = false;
     return got;
   }

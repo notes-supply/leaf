@@ -18,8 +18,8 @@ describe("the wait to come back in from a far rung", () => {
     const clock = { now: 0 };
     const told: string[] = [];
     const wait = new BackInWait(
-      () => clock.now,
       (text) => told.push(text),
+      () => clock.now,
     );
     /** A frame of the drive's zoom: asking to come back in to a view still lacking its floor, or not asking. */
     const frame = (asks: boolean): boolean => {
