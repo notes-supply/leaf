@@ -973,10 +973,13 @@ numbers and get their own balance pass and brief.
   and the land's own tiles near in, with every home site fenced, free, somebody's (with their name), unable to
   hold the yard (and why) or still being worked out, each site by its name (`siteNames`, made from
   what it is and where it lies, the same for good: "Heron Bank"), and where Leaf offers them the larger
-  second-kind sites further out too; suggested, the three free sites nearest the square by road
-  ("Nearest the square"), the larger sites nearest it, one by water, one wooded, the free site with
-  the most room of all where none of those is it, and those next door to a friend's: each heading
-  true of every site it can stand over, whatever is free. With none free, it says so and names the
+  second-kind sites further out too; suggested, drawn for each member by their id (`drawnOf` in
+  `packages/country`: the same each time, and members arriving together rarely the same), three of
+  the twelve free sites nearest the square by road ("Among the nearest to the square"), the larger
+  sites nearest it, one of the few best by water, one of the few most wooded, one of the few roomiest
+  where none of those is it, and those next door to a friend's: each heading true of every site it
+  can stand over, whatever is free. A site somebody else takes while its card is open gives way to
+  the suggestion that came in for it, one press from a take, the card saying who took the other. With none free, it says so and names the
   other towns that take homes, or says none does yet. Taking or moving a home is never a time away
   (`placeOn` sees the yard). A site pressed shows its land as Leaf will make it for the yard (the same `siteLand`,
   the same record id) before one press takes it. It says a home can be moved once a day until the

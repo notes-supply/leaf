@@ -1,3 +1,4 @@
+import { mix, playerId } from "@sequoia-leaf/core";
 /**
  * A dress rehearsal of the country's opening day on a folder of real yards (read, never copied; each
  * named by its file's name, 8 characters of its owner's id; only counts are said):
@@ -7,8 +8,8 @@
  * 2. the country opened on the plan in `--plans` (`COUNTRY_PLAN_BAKED` as production has it, the
  *    country made ahead from the start);
  * 3. the first minutes: each member opens the Works (their letter, if they were away), puts it away
- *    (as the page does, `collect`; the twin too), is offered a home and takes the first free site
- *    that holds the yard, as the page's first suggestion is; every `--none`th takes none. Half come,
+ *    (as the page does, `collect`; the twin too), is offered a home and takes the first of the
+ *    suggestions drawn for them (`--suggest`); every `--none`th takes none. Half come,
  *    Leaf restarts, the rest come;
  * 4. an hour on by Leaf's clock: each yard against its twin, as Leaf runs both (`memberLine`), and
  *    their Coins; any difference but by design is a finding;
@@ -17,8 +18,12 @@
  *    moved yard the tiles where a belt the old page could build is built on the moved yard too.
  *
  *     bun apps/api/test/rehearse.ts <yards folder> --plans <folder> --db <file> [--none 7]
+ *       [--suggest drawn|today] [--until arrival]
+ *
+ * A member takes the first of the suggestions drawn for them (`--suggest drawn`, the page's), or, as
+ * before suggestions were drawn, the first free site (`today`); `--until arrival` stops after step 3.
  */
-import { playerId } from "@sequoia-leaf/core";
+import { drawnOf, NEAREST, NEAREST_FROM, seedOf } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
 import {
   type Difference,
@@ -40,10 +45,15 @@ const flag = (name: string, fallback: string): string => {
 };
 const [plans, db] = [flag("plans", ""), flag("db", "")];
 if (folder === "" || plans === "" || db === "") {
-  console.error("bun apps/api/test/rehearse.ts <yards folder> --plans <folder> --db <file> [--none 7]");
+  console.error(
+    "bun apps/api/test/rehearse.ts <yards folder> --plans <folder> --db <file> [--none 7] [--suggest drawn|today] [--until arrival]",
+  );
   process.exit(2);
 }
 const NONE_EVERY = Number(flag("none", "7"));
+// Which home a member presses: the first of the suggestions drawn for them (`drawn`, the page's), or the
+// first free site, as every member was shown before suggestions were drawn (`today`).
+const SUGGEST = flag("suggest", "drawn");
 const began = performance.now();
 const s = (): string => `${((performance.now() - began) / 1000).toFixed(1)} s`;
 const say = (line: string): void => console.log(`${s()}  ${line}`);
@@ -169,6 +179,10 @@ say("2. the capital made ahead (its natural lands and its map)");
 const took = new Map<number, number>();
 const letters = { first: 0, again: 0 };
 const refusals = new Map<string, number>();
+// Members who meant to take a home and were refused it at every one of their presses (`PRESSES`).
+const outOfPresses = { n: 0 };
+/** How many times a member presses before giving up for now. */
+const PRESSES = 8;
 const before = new Map<number, number>();
 async function firstMinutes(k: number): Promise<void> {
   const [mine, twin] = [await opened(k), await opened(N + k)];
@@ -183,15 +197,18 @@ async function firstMinutes(k: number): Promise<void> {
     // oxlint-disable-next-line no-await-in-loop -- one then the other
     await batch(p, [{ id: `c-${p}`, do: "collect", tick: v.clock }]);
   if (k % NONE_EVERY === NONE_EVERY - 1) return;
-  for (let tries = 0; tries < 8; tries++) {
+  for (let tries = 0; tries < PRESSES; tries++) {
     // oxlint-disable-next-line no-await-in-loop -- one choice after another, as somebody takes one first
     const choices = await json(await settled(k, "GET", "/v1/game/country/towns/0/homes"));
     const sites = (Array.isArray(choices["sites"]) ? choices["sites"] : []).map((c: unknown): Record<string, unknown> =>
       Object(c),
     );
     const second = sites.find((c) => c["kind"] === "second" && c["free"] === true);
-    const pick =
-      second ?? sites.filter((c) => c["kind"] === "home" && c["free"] === true && c["holds"] === true)[(k * 3) % 5];
+    // The free sites in the plan's order: the page orders them by road to the square, which Leaf does not answer.
+    const homes = sites.filter((c) => c["kind"] === "home" && c["free"] === true && c["holds"] === true);
+    const nearest = homes.slice(0, NEAREST_FROM);
+    const drawn = drawnOf(nearest, NEAREST, mix(seedOf(players[k] ?? ""), 0));
+    const pick = second ?? (SUGGEST === "today" ? nearest[0] : drawn[0]);
     if (pick === undefined) return void findings.push(`${yards[k]?.yard}: no site offered`);
     // oxlint-disable-next-line no-await-in-loop -- the take, as the page makes it
     const res = await settled(k, "POST", "/v1/game/country/homes", { site: pick["site"] });
@@ -202,6 +219,7 @@ async function firstMinutes(k: number): Promise<void> {
     refusals.set(code, (refusals.get(code) ?? 0) + 1);
     if (code !== "site_taken") return void findings.push(`${yards[k]?.yard}: take refused ${res.status} ${code}`);
   }
+  outOfPresses.n++;
 }
 const half = Math.ceil(N / 2);
 await Promise.all(yards.slice(0, half).map((_, k) => firstMinutes(k)));
@@ -220,9 +238,14 @@ for (const k of took.keys()) {
 }
 const claims = await current.leaf.query<{ n: number }>((sql) => sql`SELECT count(*) AS n FROM world_claims`);
 say(
-  `3. ${took.size} homes taken, ${N - took.size} took none; claims kept ${claims[0]?.n}; letters: ${letters.first} at the first opening, ${letters.again} again after a take; refusals ${JSON.stringify(Object.fromEntries(refusals))}`,
+  `3. ${took.size} homes taken, ${N - took.size} took none; claims kept ${claims[0]?.n}; letters: ${letters.first} at the first opening, ${letters.again} again after a take; refusals ${JSON.stringify(Object.fromEntries(refusals))}; ${outOfPresses.n} with none after ${PRESSES} presses`,
 );
 if (Number(claims[0]?.n) !== took.size) findings.push(`claims ${claims[0]?.n} against ${took.size} homes taken`);
+// `--until arrival`: the first minutes only, for how members' takes meet (`--suggest`).
+if (flag("until", "") === "arrival") {
+  await current.leaf.dispose();
+  process.exit(0);
+}
 
 // ---- 4. an hour on: each yard against its twin ----
 async function againstTwins(step: string): Promise<number> {
