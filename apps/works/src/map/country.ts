@@ -13,6 +13,7 @@
  */
 import { COUNTRY_SEED, OPEN_TOWNS, siteCodes, siteNamesSteps, townNames, townSiteMap } from "@sequoia-leaf/country";
 import type { Land as YardLand, Yard } from "@sequoia-leaf/factory";
+import { savesData } from "@sequoia-leaf/kit/net.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import type { Ctx, Pt } from "@sequoia-leaf/kit/util.ts";
@@ -22,6 +23,7 @@ import { type CountryRegion, fetchBytes, fetchPart, type PartsNet } from "../cou
 import type { Packed } from "../figure/feet.ts";
 import type { Homes } from "../home/routes.ts";
 import { heldBy } from "../home/sites.ts";
+import { opening } from "../opened.ts";
 import { origin } from "../origin.ts";
 import type { Site } from "../site.ts";
 import { Ahead, type Painting } from "./ahead.ts";
@@ -35,6 +37,11 @@ import { type LandPool, landWorkers } from "./pool.ts";
 import { FarSites, OWN, SitedLand, sitedStands, siteMapPath, StillMaps, type StillSite, townMapName } from "./sites.ts";
 import { standsIn } from "./stands.ts";
 import type { Bounds } from "./zoom.ts";
+
+/** Milliseconds the page is quiet (nothing of the near view outstanding) before the country's own far map is asked for. */
+const QUIET_MS = 3_000;
+/** Whether the browser says to save data (`savesData`), as the far map reads it: a test's own. */
+export const dataSaving = { now: savesData };
 
 /** Milliseconds a frame spends making the land's pictures, and taking in parts of the plan. */
 const WORK_MS = 8;
@@ -76,7 +83,12 @@ export class CountryFar {
   readonly #homes: Homes;
   readonly #towns: ReadonlyMap<number, string>;
   #drawing: MapDrawing | null = null;
+  /** The region's and the town's far maps and the drawing made of them, once asked for: what the country's own waits on to be laid. */
+  #loaded: Promise<void> | null = null;
   #asked = false;
+  #countryAsked = false;
+  /** Since when nothing of the near view has been outstanding (`ahead`); none while something is. */
+  #quietSince: number | null = null;
   /** The land workers, started the first time the view goes far out; none where none will start. */
   readonly #pool: () => LandPool | null;
   #names: CapitalNames | null = null;
@@ -148,7 +160,10 @@ export class CountryFar {
 
   /** The drawing, once the far maps came (asked for from the page's first frames, `ahead`). */
   #ready(): MapDrawing | null {
-    if (!this.#asked) void this.#load();
+    if (!this.#asked) {
+      opening.farMaps = performance.now();
+      this.#loaded = this.#load();
+    }
     this.#asked = true;
     return this.#drawing;
   }
@@ -193,15 +208,7 @@ export class CountryFar {
       townMap,
       regionMap: regionTexels === null ? null : { texels: regionTexels, shape: mapShape("region", capital) },
     });
-    // The country at the town's grain, which Leaf may still be drawing up: the furthest rungs use it once it comes.
-    const drawing = this.#drawing;
-    void fetchPart(this.#net, "map-country").then((bytes) => {
-      const texels = bytes === null ? null : readMap(bytes, COUNTRY_SEED, "country", capital);
-      if (texels === null) return null;
-      drawing.countryCame({ texels, shape: mapShape("country", capital) });
-      this.#changed(null);
-      return texels;
-    });
+
     // Made once the capital's part is there: now, or whenever it comes.
     this.#names = new CapitalNames((into) =>
       townMap !== null && layout.townPartKnown(0) !== undefined
@@ -218,13 +225,40 @@ export class CountryFar {
    * at a time; never in the frame that first shows them. Once all names are made the plates are placed
    * again with them.
    */
-  ahead(until: number): void {
-    // Opened from the page's first frames on, not only once the view goes far out: what it makes once is made before then.
+  ahead(until: number, open: boolean, now = performance.now()): void {
+    // How long nothing of the near view has been outstanding (`open`: its land and ground in).
+    this.#quietSince = open ? (this.#quietSince ?? now) : null;
+    // Opened once what a player needs first has come, or the view went far out first: what it makes once is made before then.
+    if (!open && !this.#asked) return;
     const drawing = this.#ready();
-    if (drawing === null || !drawing.picturesAhead(until)) return;
+    // The country's own map once the page has gone quiet after that, unless the browser says to save data: then at the first far view.
+    if (this.#quietSince !== null && now - this.#quietSince >= QUIET_MS && !dataSaving.now()) this.#wantCountry();
+    if (drawing === null) return;
+    if (!drawing.picturesAhead(until)) return;
     const names = this.#names;
     if (names === null || names.whole) return;
     if (names.step(until)) this.#version++;
+  }
+
+  /**
+   * The country at the town's grain (`map-country`, 16.8 MB as it is, 878 KB as Leaf sends it): asked
+   * for once the page has gone quiet after the near view's land and ground came (`ahead`, `QUIET_MS`),
+   * or the first time the view goes far out, whichever comes first (beside the other two, not after
+   * them); only the second where the browser says to save data. Which Leaf may still be drawing up; the
+   * furthest rungs use it once it comes and the drawing is made, and the region's far map meanwhile.
+   */
+  #wantCountry(): void {
+    if (this.#countryAsked) return;
+    this.#countryAsked = true;
+    opening.countryMap = performance.now();
+    const capital = this.#country.region.layout.towns[0] ?? { x: 0, y: 0 };
+    void Promise.all([fetchPart(this.#net, "map-country"), this.#loaded]).then(([bytes]) => {
+      const texels = bytes === null ? null : readMap(bytes, COUNTRY_SEED, "country", capital);
+      if (texels === null || this.#drawing === null) return null;
+      this.#drawing.countryCame({ texels, shape: mapShape("country", capital) });
+      this.#changed(null);
+      return texels;
+    });
   }
 
   /** Asks who holds which site in the open towns, now and every half minute while the view is far out. */
@@ -251,6 +285,7 @@ export class CountryFar {
    */
   frame(g: Painter, sc: Scale, now: number): void {
     const drawing = this.#ready();
+    this.#wantCountry();
     if (drawing === null) return;
     this.#ask(now);
     // The towns' sites and lanes are drawn at a town's rungs: further out, roads and towns alone.
@@ -363,6 +398,7 @@ export class CountryFar {
    */
   under(g: Painter, into: { c: HTMLCanvasElement; g: Ctx }, sc: Scale, now: number): Pt {
     const drawing = this.#ready();
+    this.#wantCountry();
     if (drawing === null) {
       // Not loaded yet, the first time out: plain ground, never a blank.
       [into.c.width, into.c.height] = [sc.w, sc.h];
