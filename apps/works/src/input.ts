@@ -67,12 +67,12 @@ import {
   undo,
 } from "./tools.ts";
 import { setWayIn } from "./tunnel.ts";
-import { closeCard, openCard, refAt, riderAt, tileBox } from "./ui/card.ts";
+import { closeCard, openCard, pointTile, stillPointer } from "./ui/card.ts";
 import { openTools, refreshDock } from "./ui/dock.ts";
 import { toggleBorders } from "./ui/hud.ts";
 import { closeBanner } from "./ui/notes.ts";
 import { closePanel, togglePanel } from "./ui/panels.ts";
-import { beyondYard } from "./ui/rungs.ts";
+import { beyondYard, foldLadder } from "./ui/rungs.ts";
 import { hasViews, toggleView } from "./ui/views.ts";
 
 /** What input asks of the rest of the screen. */
@@ -554,6 +554,9 @@ function escape(e: KeyboardEvent, enter: boolean): void {
     return;
   }
   if (enter) return;
+  // What it puts away, it puts away: the mouse resting where it is opens no card of what is under it.
+  stillPointer(mouse);
+  if (foldLadder()) return;
   if (shown()) closeCard();
   else if (S.panel) closePanel();
   else if (S.hand.is !== "idle") cancel();
@@ -612,8 +615,5 @@ export function pointInFrame(): void {
   pointed.on = true;
   const t = tileAt(mouse.x, mouse.y);
   hoverOn(t);
-  const ref = S.tool === null ? (riderAt(t.x, t.y) ?? refAt(t.x, t.y)) : null;
-  if (!ref || ref.startsWith("plot:")) return point(null, 0, 0);
-  const b = tileBox(t.x, t.y, ref);
-  point(ref, b.x, b.y, b.w, b.h);
+  pointTile(mouse, t, S.tool === null);
 }

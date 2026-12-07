@@ -5,8 +5,10 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { shows } from "./covers.ts";
-import { placeClear } from "./rungs.ts";
+import { aPage } from "@sequoia-leaf/kit/standin.ts";
+
+import { coverReads, mapCovers, shows } from "./covers.ts";
+import { foldLadder, placeClear, rungBar, rungName } from "./rungs.ts";
 
 /** The card, 300 wide, its bottom at `bottom`. */
 const card = (bottom: number) => ({ top: 80, right: 310, bottom });
@@ -32,5 +34,57 @@ describe("the rung bar", () => {
     expect(shows({ hidden: true, getClientRects: () => [{}] }, () => "visible")).toBe(false);
     expect(shows({ hidden: false, getClientRects: () => [] }, () => "visible")).toBe(false);
     expect(shows(null, () => "visible")).toBe(false);
+  });
+});
+
+describe("the rung's name on a phone's folded bar", () => {
+  test("names the rung stood at; with no yard here the nearest is Near", () => {
+    expect((["yard", "site", "town", "country"] as const).map((r) => rungName(r, false))).toEqual([
+      "Yard",
+      "Site",
+      "Town",
+      "Country",
+    ]);
+    expect([rungName("yard", true), rungName("site", true)]).toEqual(["Near", "Site"]);
+  });
+});
+
+/** How many times what covers the map has been read, once asked for: read again only where it was told it moved. */
+function reads(): number {
+  mapCovers();
+  return coverReads();
+}
+
+describe("the phone's folded ladder", () => {
+  test("its button opens it and a rung folds it; Escape folds it first; each change has what covers the map read again", () => {
+    const pg = aPage();
+    Object.assign(document, { addEventListener: () => {}, querySelectorAll: () => [] });
+    Object.defineProperty(globalThis, "window", {
+      value: Object.assign(new EventTarget(), { devicePixelRatio: 1 }),
+      configurable: true,
+    });
+    try {
+      rungBar();
+      const nav = pg.body.kids.find((k) => k.localName === "nav");
+      const [now, , site] = nav?.kids ?? [];
+      if (nav === undefined || now === undefined || site === undefined) throw new Error("no ladder");
+      let was = reads();
+      now.dispatchEvent(new Event("click"));
+      expect(nav.classList.contains("open")).toBe(true);
+      expect(reads()).toBe(was + 1);
+      // A rung chosen, the one you are on too: folded, and the covers read again.
+      was = reads();
+      site.dispatchEvent(new Event("click"));
+      expect([nav.classList.contains("open"), reads()]).toEqual([false, was + 1]);
+      // Escape with it open folds it, and says it did, before anything else is put away.
+      now.dispatchEvent(new Event("click"));
+      was = reads();
+      expect([foldLadder(), nav.classList.contains("open"), reads()]).toEqual([true, false, was + 1]);
+      // Folded already, Escape goes on to what else is open.
+      expect(foldLadder()).toBe(false);
+    } finally {
+      pg.done();
+      Reflect.deleteProperty(globalThis, "window");
+    }
   });
 });

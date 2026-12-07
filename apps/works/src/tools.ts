@@ -179,7 +179,7 @@ export function aimAt(x: number, y: number): void {
       return;
     case "beltDrag":
     case "beltTaps":
-      go({ do: "run", run: null, aim: buildAim(BELT, x, y) });
+      go({ do: "run", run: null, aim: beltAim(x, y) });
       return;
     case "tunnel":
       go({ do: "aim", aim: tunnelAim(h.from, h.faced, x, y), faced: at(w, x, y) });
@@ -205,7 +205,20 @@ function faceOver(k: Kind, i: number): void {
 
 /** What a press with a kind in hand does on a tile, aimed: with the tunnel and no way in set, sets it there where it can (`wayInAim`); else builds. */
 const pressAim = (kind: Kind, x: number, y: number): Aim =>
-  (kind === TUNNEL ? wayInAim(x, y) : null) ?? buildAim(kind, x, y);
+  (kind === TUNNEL ? wayInAim(x, y) : null) ?? (kind === BELT ? beltAim(x, y) : buildAim(kind, x, y));
+
+/**
+ * A belt aimed at a tile. On a piece a belt is not laid over, a line starts or ends (a run steps over
+ * it, `reckon`; a finger's run starts from it, `startAt`, on a belt too, `from`): nothing is refused
+ * there and nothing paid. Anywhere else, what building one there would come to.
+ */
+function beltAim(x: number, y: number, from = false): Aim {
+  const there = kindAt(S.world, x, y);
+  return (from ? there !== NONE : endsLine(there)) ? aimed(x, y, null, 0) : buildAim(BELT, x, y);
+}
+
+/** Whether a belt is not laid over a piece of this kind, so that a line starts or ends at it. */
+const endsLine = (there: number): boolean => there !== NONE && there !== BELT && !replaces(BELT, there);
 
 /** What would come of building a kind on a tile, facing the way the hand faces: why not, the price, the grade, what it raises, a tunnel's far mouth. */
 function buildAim(kind: Kind, x: number, y: number): Aim {
@@ -405,14 +418,15 @@ export function wayAt(tx: number, ty: number, way: number): boolean {
   return true;
 }
 
+/** With nothing in hand, the piece R or X acts on: the one whose card is up, else the one pointed at. */
+const pointedOn = (): Tile | null => (S.hand.is !== "idle" ? null : S.picked >= 0 ? xy(S.picked) : S.hover);
+
 /** R: turns the thing in hand, or with nothing in hand the thing pointed at. */
 export function rotate(): void {
   const h = S.hand;
-  if (h.is === "idle") {
-    const on = S.picked >= 0 ? xy(S.picked) : S.hover;
-    if (on) turnAt(on.x, on.y);
-    return;
-  }
+  const on = pointedOn();
+  if (on) return void turnAt(on.x, on.y);
+  if (h.is === "idle") return;
   if (h.is === "select") {
     if (h.stage.is !== "holding") return;
     const g = h.stage.group;
@@ -434,11 +448,8 @@ function sideOver(tool: Kind, i: number): void {
 /** X: flips the sorter in hand to send to its other side, or with nothing in hand the sorter pointed at. */
 export function flip(): void {
   const h = S.hand;
-  if (h.is === "idle") {
-    const on = S.picked >= 0 ? xy(S.picked) : S.hover;
-    if (on) flipAt(on.x, on.y);
-    return;
-  }
+  const on = pointedOn();
+  if (on) return void flipAt(on.x, on.y);
   if (h.is !== "build" || !flips(h.kind)) return;
   S.right = !S.right;
   yardSfx.turn();
@@ -524,7 +535,7 @@ function reckon(path: readonly Tile[]): void {
   if (path.length > 1 && last) {
     const run = runFrom(legs, turns, bad);
     go({ do: "run", run, aim: aimed(last.x, last.y, run.why, run.cost) });
-  } else if (last) go({ do: "run", run: null, aim: buildAim(BELT, last.x, last.y) });
+  } else if (last) go({ do: "run", run: null, aim: beltAim(last.x, last.y) });
   toolHooks.changed();
 }
 
@@ -575,12 +586,10 @@ export function runEnd(pointer = 0): void {
   const h = S.hand;
   if (h.is !== "beltDrag" || h.pointer !== pointer) return;
   const only = h.path.length === 1 ? h.path[0] : undefined;
-  if (only) {
-    go({ do: "laid" });
-    place(only.x, only.y);
-    return;
-  }
-  commitRun();
+  if (!only) return void commitRun();
+  go({ do: "laid" });
+  // A click where a line only starts or ends lays nothing, and nothing is refused.
+  if (!endsLine(kindAt(S.world, only.x, only.y))) place(only.x, only.y);
 }
 
 /** Lays the run that is showing, worked out again first if the yard or the purse has changed under it. */
@@ -646,10 +655,7 @@ export function tapBelt(x: number, y: number): void {
 }
 
 /** Where a finger's run starts, aimed: a clear tile as a belt would be, or a piece to start from, which stands as it is. */
-function startAt(x: number, y: number): void {
-  const aim = kindAt(S.world, x, y) !== NONE ? aimed(x, y, null, 0) : buildAim(BELT, x, y);
-  go({ do: "run", run: null, aim });
-}
+const startAt = (x: number, y: number): void => go({ do: "run", run: null, aim: beltAim(x, y, true) });
 
 /** The run from where a finger's run starts (on a piece, the tile ahead of it) to a tile: the shortest clear way. */
 function runTo(x: number, y: number): void {
@@ -673,12 +679,18 @@ function runTo(x: number, y: number): void {
 /** The gold button: builds what is aimed, or lays the run that is showing. */
 export function confirm(): boolean {
   const h = S.hand;
-  if (runOf(h)) return commitRun();
+  if (runOf(h)) return doneIf(commitRun());
   const a = aimOf(h);
   if (!a || h.is === "idle") return false;
   // A finger's run with nowhere to go yet: one belt where it starts.
   if (h.is === "beltTaps") go({ do: "from", from: null });
-  return place(a.x, a.y);
+  return doneIf(place(a.x, a.y));
+}
+
+/** Built, laid or taken away by the gold button: the tool stays in hand for the next, aimed at nothing, and the line says it was done. */
+function doneIf(did: boolean): boolean {
+  if (did) go({ do: "done" });
+  return did;
 }
 
 /** The mouse has left the yard: what it aimed at is let go; but a plan of the whole yard, which is aimed wherever the pointer is. */

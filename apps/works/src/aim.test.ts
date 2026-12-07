@@ -36,6 +36,8 @@ import {
   markOver,
   markStart,
   place,
+  runEnd,
+  runStart,
   setGrade,
   setTool,
   takeAway,
@@ -157,6 +159,30 @@ describe("an aim", () => {
     tapBelt(mx, my - 2);
     expect(S.run?.why).toBeNull();
     expect(S.run?.legs.at(-1)).toMatchObject({ x: mx, y: my - 2, dir: 1 });
+  });
+
+  test("a belt in hand over the depot, where a line may start or end, says nothing refused, and a click there lays nothing and refuses nothing", async () => {
+    const y = yardAt(1);
+    await opened(y, 1000);
+    const [mx, my] = S.world.land.depot;
+    setTool(BELT);
+    aimAt(mx, my);
+    expect(S.aim?.why).toBeNull();
+    const before = encode(S.world);
+    // A click there: pressed, held as a line's start, and let go. Nothing is refused, and nothing laid.
+    runStart(mx, my, 1);
+    expect(S.aim?.why).toBeNull();
+    runEnd(1);
+    expect([S.aim?.why, encode(S.world)]).toEqual([null, before]);
+    // A finger's line starts there as ever.
+    S.finger = true;
+    tapBelt(mx, my);
+    expect(S.aim?.why).toBeNull();
+    // Over ground a belt may not be laid on, the rules' refusal is said, as ever.
+    setTool(BELT);
+    S.finger = false;
+    aimAt(...xy(-40, 3));
+    expect(S.aim?.why).not.toBeNull();
   });
 
   test("a finger's run, a tile on its way then built on, is found again round it", async () => {

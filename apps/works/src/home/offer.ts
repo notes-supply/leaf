@@ -32,8 +32,18 @@ export const KEPT = "works.home.v1";
 /** How long a card put off stays away: a day. */
 export const AGAIN_MS = 24 * 60 * 60 * 1000;
 
-/** The chooser the page made, if a home is offered, and the home just taken: a review page reads them (`review/home-handles.ts`). */
-export const offering: { chooser: Chooser | null; took: Took | null } = { chooser: null, took: null };
+/**
+ * The chooser the page made, if a home is offered, and the home just taken: a review page reads them
+ * (`review/home-handles.ts`); and whether the card offering a home is due or up (`card`).
+ */
+export const offering: { chooser: Chooser | null; took: Took | null; card: boolean } = {
+  chooser: null,
+  took: null,
+  card: false,
+};
+
+/** Whether a home is being asked of the player: its card due or up, or the chooser shown. One thing at a time: the lessons wait meanwhile (`main.ts`). */
+export const homeAsked = (): boolean => offering.card || offering.chooser?.open === true;
 
 /** Where a home just taken is kept for the page that opens next, in this tab only. */
 const TOOK = "works.home.took";
@@ -172,20 +182,21 @@ export function offerHome(): void {
   if (offer === null) return;
   const life = scope();
   const parts: { card: HTMLElement | null } = { card: null };
+  const putAway = (): void => {
+    parts.card?.remove();
+    parts.card = null;
+    offering.card = false;
+  };
   const chooser = new Chooser({
     yard: () => S.home,
     save: saveForHome,
     housed: (took) => {
       homeButton.remove();
-      parts.card?.remove();
+      putAway();
       if (took !== null) keepText(TOOK, JSON.stringify(took), "tab");
     },
   });
   offering.chooser = chooser;
-  const putAway = (): void => {
-    parts.card?.remove();
-    parts.card = null;
-  };
   const choose = (): void => {
     putAway();
     chooser.show();
@@ -205,6 +216,7 @@ export function offerHome(): void {
   $("corner").prepend(homeButton);
   const asked = offer === "choose" && chooseAsked(outside.href());
   if (offer === "move" || !(asked || cardDue(keptText(KEPT), outside.now()))) return;
+  offering.card = true;
   const show = (): void => {
     if (reading()) {
       life.after(500, show);
@@ -212,6 +224,7 @@ export function offerHome(): void {
     }
     if (asked) {
       chooser.show();
+      offering.card = false;
       return;
     }
     parts.card = card(choose, () => {

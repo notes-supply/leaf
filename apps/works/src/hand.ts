@@ -38,8 +38,17 @@ export type Stage =
 
 export type Hand =
   | { readonly is: "idle" }
-  /** A kind of piece, aimed at a tile or not; `faced` is the tile it last took its facing from. */
-  | { readonly is: "build"; readonly kind: Kind; readonly aim: Aim | null; readonly faced: number }
+  /**
+   * A kind of piece, aimed at a tile or not; `faced` is the tile it last took its facing from; `done`, a
+   * finger's Build has just set one down, and the hand stays, aimed at nothing, for the next.
+   */
+  | {
+      readonly is: "build";
+      readonly kind: Kind;
+      readonly aim: Aim | null;
+      readonly faced: number;
+      readonly done?: true;
+    }
   /** A run of belt dragged out with the mouse (`pointer`), over the tiles it has passed. */
   | {
       readonly is: "beltDrag";
@@ -55,7 +64,8 @@ export type Hand =
    * come up; `faced` is the tile it last took its facing from.
    */
   | { readonly is: "tunnel"; readonly from: Tile; readonly aim: Aim | null; readonly faced: number }
-  | { readonly is: "remove"; readonly aim: Aim | null }
+  /** Remove, aimed at a tile or not; `done`, a finger's Remove has just taken a piece away. */
+  | { readonly is: "remove"; readonly aim: Aim | null; readonly done?: true }
   /**
    * The brush; while a drag colours lines, the press (`pointer`) and the entry of the yard's history
    * it adds to (`id`, none until it has coloured a line), which Undo undoes as one.
@@ -83,6 +93,8 @@ export type HandEvent =
   | { readonly do: "from"; readonly from: Tile | null }
   /** A run or a belt was laid, or failed to be: the belt stays in hand, aimed at nothing. */
   | { readonly do: "laid" }
+  /** A finger's Build or Remove has done it: the tool stays in hand, aimed at nothing, and says so. */
+  | { readonly do: "done" }
   /** A stroke of the brush begun by a press (`pointer`), or gone on, with the entry it adds to; or ended. */
   | { readonly do: "stroke"; readonly pointer: number; readonly id: string | null }
   | { readonly do: "stroked" }
@@ -168,6 +180,18 @@ function back(h: Hand, finger: boolean): Hand {
   }
 }
 
+/** The hand aimed at a tile (or at nothing): a finger's Build or Remove just done is said no more. */
+function aimedAt(h: Hand, aim: Aim | null, faced: number | undefined): Hand {
+  if (h.is === "build") return { is: "build", kind: h.kind, aim, faced: faced ?? h.faced };
+  if (h.is === "tunnel") return { ...h, aim, faced: faced ?? h.faced };
+  if (h.is === "remove") return { is: "remove", aim };
+  if (h.is === "paint" || h.is === "beltTaps") return { ...h, aim };
+  return h.is === "select" && h.stage.is === "holding" ? at({ ...h.stage, aim }) : h;
+}
+
+/** A finger's Build or Remove done: the tool stays in hand, aimed at nothing, and says so (`ui/finger.ts`). */
+const doneWith = (h: Hand): Hand => (h.is === "build" || h.is === "remove" ? { ...h, aim: null, done: true } : h);
+
 /**
  * The hand after an event. A run of belt, dragged or tapped out, comes back to the belt in hand
  * once it is done with. An event that means nothing to what is in hand leaves it as it is.
@@ -185,10 +209,7 @@ export function step(h: Hand, e: HandEvent): Hand {
         return at(h.stage.mark ? { is: "marked", mark: h.stage.mark } : { is: "empty" });
       return h;
     case "aim":
-      if (h.is === "build" || h.is === "tunnel") return { ...h, aim: e.aim, faced: e.faced ?? h.faced };
-      if (h.is === "remove" || h.is === "paint" || h.is === "beltTaps") return { ...h, aim: e.aim };
-      if (h.is === "select" && h.stage.is === "holding") return at({ ...h.stage, aim: e.aim });
-      return h;
+      return aimedAt(h, e.aim, e.faced);
     case "drag":
       if (h.is === "build" && h.kind === BELT)
         return { is: "beltDrag", pointer: e.pointer, path: e.path, run: null, aim: h.aim };
@@ -201,6 +222,8 @@ export function step(h: Hand, e: HandEvent): Hand {
       return startsAt(h, e.from);
     case "laid":
       return h.is === "beltDrag" || h.is === "beltTaps" ? belt(h) : h;
+    case "done":
+      return doneWith(h);
     case "stroke":
       return h.is === "paint" ? { ...h, stroke: { pointer: e.pointer, id: e.id } } : h;
     case "stroked":

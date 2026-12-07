@@ -639,6 +639,71 @@ describe("a tunnel", () => {
     expect([differences(), check(S.world)]).toEqual([0, check(leaf.yard)]);
   });
 
+  test("on a phone: built, the line says so and where the next goes, the crate still in hand; the cross then says it puts it away, and does", async () => {
+    const { canvas } = await crates();
+    setTool(CRATE);
+    click(canvas, ...xy(-6, -3), "finger");
+    expect(handPrint().line.text).toBe("Tap again, or Build.");
+    click(canvas, ...xy(-6, -3), "finger");
+    expect([kindOf(...xy(-6, -3)), S.tool, S.aim]).toEqual([CRATE, CRATE, null]);
+    expect([handPrint().line.text, handPrint().go]).toEqual(["Crate built. Tap where the next goes.", null]);
+    // The next tap aims anew.
+    click(canvas, ...xy(-7, -3), "finger");
+    expect(handPrint().line.text).toBe("Tap again, or Build.");
+    // Removed the same way: said so, Remove still in hand.
+    setTool("remove");
+    click(canvas, ...xy(-6, -3), "finger");
+    expect(confirm()).toBe(true);
+    expect([kindOf(...xy(-6, -3)), S.tool, handPrint().line.text]).toEqual([
+      NONE,
+      "remove",
+      "Removed. Tap the next piece to remove.",
+    ]);
+  });
+
+  test("on a phone: a belt, one tile or a run, and a tunnel say they were built too, each where the next starts", async () => {
+    const { canvas } = await crates();
+    setTool(BELT);
+    // One belt: the same tile twice, then Build.
+    click(canvas, ...xy(-7, -1), "finger");
+    expect(confirm()).toBe(true);
+    expect(handPrint().line.text).toBe("Belt built. Tap where the next line starts.");
+    // A run: where it starts, where it ends, then Build.
+    click(canvas, ...xy(-7, 1), "finger");
+    click(canvas, ...xy(-3, 1), "finger");
+    expect(confirm()).toBe(true);
+    expect([kindOf(...xy(-5, 1)), handPrint().line.text]).toEqual([
+      BELT,
+      "Belt built. Tap where the next line starts.",
+    ]);
+    // A tunnel: where it goes in, where it comes up, then Build.
+    setTool(TUNNEL);
+    S.dir = 0;
+    click(canvas, ...xy(-6, -5), "finger");
+    click(canvas, ...xy(-2, -5), "finger");
+    expect(confirm()).toBe(true);
+    expect(handPrint().line.text).toBe("Tunnel built. Tap where the next goes in.");
+  });
+
+  test("on a phone the cross says Put away only where it leaves nothing in hand; else Cancel, as before", async () => {
+    // A yard where Select and Paint are open.
+    const { canvas } = await crates(6);
+    S.finger = true;
+    setTool(CRATE);
+    expect(handPrint().away).toBe(true);
+    click(canvas, ...xy(-6, -3), "finger");
+    // Aimed: the cross takes the aim back, and the crate stays in hand.
+    expect(handPrint().away).toBe(false);
+    // Select with an area marked: the cross clears the mark, and Select stays in hand.
+    setTool("select");
+    click(canvas, ...xy(-6, -6), "finger");
+    click(canvas, ...xy(-2, -4), "finger");
+    expect([S.hand.is, handPrint().away]).toEqual(["select", false]);
+    // Paint, aimed at nothing: the cross puts it away.
+    setTool("paint");
+    expect(handPrint().away).toBe(true);
+  });
+
   test("on a tunnel already standing, one click raises it as before", async () => {
     // Where tunnels may be built at grade II.
     const { canvas } = await crates(3, (y) => expect(build(y, TUNNEL, ...xy(-6, -3), 0, Infinity).ok).toBe(true));

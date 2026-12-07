@@ -18,12 +18,13 @@ import { WORKS_KEYS } from "./keymap.ts";
 import { markedTiles } from "./pinned.ts";
 import { S, toPage } from "./state.ts";
 import { setTool } from "./tools.ts";
+import { refAt } from "./ui/card.ts";
 
 // The camera's module draws onto canvases that are made as it loads (`scene.ts`): a document is there
 // first whose canvases take any drawing and keep none of it.
 const inert: () => unknown = new Proxy(() => inert, { get: () => inert, set: () => true });
 Object.defineProperty(globalThis, "document", { value: { createElement: () => inert }, configurable: true });
-const { zoomSteps } = await import("./camera.ts");
+const { pan, zoomSteps } = await import("./camera.ts");
 const { initInput, pointInFrame } = await import("./input.ts");
 
 useFakeLeaf();
@@ -211,5 +212,34 @@ describe("hiding the interface", () => {
         repeat: false,
       })?.id,
     ).toBe("bare");
+  });
+});
+
+describe("Escape", () => {
+  test("puts the tool away and opens no card: what the mouse rests on is pointed at only once it moves", async () => {
+    await yardWithBelt();
+    const { canvas } = page();
+    setTool(BELT);
+    on(canvas, "pointermove", ...xy(-6, -5), "left");
+    pointInFrame();
+    expect(deck.pointed).toBeNull();
+    key("Escape", "Escape");
+    expect(S.tool).toBeNull();
+    // The mouse rests on the belt it was over: nothing glances, and no card comes.
+    pointInFrame();
+    expect([deck.pointed, deck.open]).toEqual([null, null]);
+    // The yard moved under it by a pixel, within the same tile: it points again.
+    const [bx, by] = xy(-6, -5);
+    pan(1, 0);
+    pointInFrame();
+    expect(deck.pointed).toBe(refAt(bx, by));
+    // So does a mouse moved, even onto the same tile, after another Escape.
+    setTool(BELT);
+    key("Escape", "Escape");
+    pointInFrame();
+    expect(deck.pointed).toBeNull();
+    on(canvas, "pointermove", bx + 0.25, by, "left");
+    pointInFrame();
+    expect(deck.pointed).toBe(refAt(bx, by));
   });
 });

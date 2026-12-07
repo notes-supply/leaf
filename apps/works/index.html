@@ -457,12 +457,21 @@
       .rungs .back-to-you {
         margin-top: calc(var(--u) * 3);
       }
-      /* On a phone the bar shows only once the page is a map (the town, the country): small plates down
-         the left, where the yard's own buttons have stepped back; near in and at the rung a trap is driven
-         on, the yard's buttons stand alone and a pinch zooms. */
+      /* The button that names the rung, on a phone near in, opening the ladder: none elsewhere. */
+      .rungs > .rung-now {
+        display: none;
+      }
+      /* On a phone the whole bar shows once the page is a map (the town, the country): small plates down
+         the left, where the yard's own buttons have stepped back. Near in and at the rung a trap is driven
+         on, it is folded to one small button that names the rung stood at; a press opens it (`open`) in
+         its place, any rung chosen folds it again, and a pinch zooms as ever. */
       @media (max-width: 659px) {
-        body:not(.map) .rungs {
+        body:not(.map) .rungs:not(.open) > :not(.rung-now),
+        body:not(.map) .rungs.open > .rung-now {
           display: none;
+        }
+        body:not(.map) .rungs > .rung-now {
+          display: flex;
         }
         .rungs {
           gap: var(--u);

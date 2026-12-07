@@ -14,6 +14,7 @@ import {
   moveCard,
   pick,
   pinnedBeside,
+  point,
   refresh,
   register,
   shown,
@@ -175,6 +176,35 @@ export function tileBox(x: number, y: number, ref?: string): { x: number; y: num
   const a = toPage((piece?.x ?? x) * TILE, (piece?.y ?? y) * TILE);
   const scale = (TILE * S.view.z) / S.view.dpr;
   return { x: a.x, y: a.y, w: (piece?.w ?? 1) * scale, h: (piece?.h ?? 1) * scale };
+}
+
+/**
+ * Where the mouse rested over the yard when Escape last put something away (`stillPointer`): its place on
+ * the page and the view's own (the camera's, unrounded, and its zoom). From there nothing is pointed at, so
+ * no card comes of what it rests on, until the mouse moves or the yard moves under it, by any amount.
+ * Escape puts things away; it never opens a card.
+ */
+const stilled: { at: string | null } = { at: null };
+/** A point on the page, or a tile of the yard. */
+type At = { readonly x: number; readonly y: number };
+const restingAt = (mouse: At): string => `${mouse.x},${mouse.y},${S.cam.x},${S.cam.y},${S.view.z}`;
+
+/** Escape has put something away with the mouse at `mouse` (none: no mouse over the yard). */
+export function stillPointer(mouse: At | null): void {
+  stilled.at = mouse === null ? null : restingAt(mouse);
+}
+
+/**
+ * The mouse at `mouse`, over the tile `t`, with nothing in hand (`empty`): it points at what is there (what
+ * rides a belt first, then the piece; a plot's land is no card's), its glance and then its card, as ever;
+ * at nothing with something in hand, or while it rests where Escape left it.
+ */
+export function pointTile(mouse: At, t: At, empty: boolean): void {
+  if (stilled.at !== null && stilled.at !== restingAt(mouse)) stilled.at = null;
+  const ref = empty && stilled.at === null ? (riderAt(t.x, t.y) ?? refAt(t.x, t.y)) : null;
+  if (!ref || ref.startsWith("plot:")) return point(null, 0, 0);
+  const b = tileBox(t.x, t.y, ref);
+  point(ref, b.x, b.y, b.w, b.h);
 }
 
 /** The tile a card was last asked for on, what it was asked about, and where the tile stood on the page when the card was last placed beside it. */
