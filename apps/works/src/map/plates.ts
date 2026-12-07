@@ -5,8 +5,9 @@
  * plate is put up only where its place is on the canvas, and never over another.
  */
 import { unit } from "@sequoia-leaf/kit/dom.ts";
+import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import { widthOf } from "@sequoia-leaf/kit/text.ts";
-import type { Ctx } from "@sequoia-leaf/kit/util.ts";
+import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { writePlate } from "../figure/plate.ts";
 import type { Plate } from "./draw.ts";
@@ -40,11 +41,34 @@ export function placePlates(g: Ctx, plates: readonly Plate[], px: number, w: num
   return out;
 }
 
-/** Writes placed plates on a strip of the picture whose top is `top` (each plate across it written on it, in part). */
-export function writePlaced(g: Ctx, placed: readonly Placed[], px: number, top: number): void {
-  const h = g.canvas.height;
-  for (const p of placed)
-    if (p.y + px >= top && p.y - 13 * px < top + h) writePlate(g, p.text, p.x, p.y - top, 1, px, p.gold, false);
+/** A plate's picture, by what it says, gold or cream, and its letters' pixels: made once and kept while few are. */
+const PICTURES = new Map<string, HTMLCanvasElement>();
+const PICTURES_KEPT = 512;
+
+/** A plate as a picture of its own, its foot's middle at the bottom middle (`writePlate`). */
+export function platePicture(text: string, gold: boolean, px: number): HTMLCanvasElement {
+  const key = `${px}|${gold ? 1 : 0}|${text}`;
+  const had = PICTURES.get(key);
+  if (had !== undefined) return had;
+  const sizing = makeCanvas(1, 1);
+  const [w, h] = [widthOf(sizing.g, text, px) + 6 * px, 12 * px];
+  const { c, g } = makeCanvas(w, h);
+  writePlate(g, text, Math.round(w / 2), h, 1, px, gold, false);
+  if (PICTURES.size >= PICTURES_KEPT) PICTURES.clear();
+  PICTURES.set(key, c);
+  return c;
+}
+
+/**
+ * The plates placed on a picture (`placePlates`), drawn over what is drawn there so far, the picture's
+ * corner at (`dx`, `dy`) on the screen: over the carts and the people far out, so a name is always read
+ * (`map/markers.ts`).
+ */
+export function drawPlaced(g: Pen, placed: readonly Placed[], px: number, dx: number, dy: number): void {
+  for (const p of placed) {
+    const pic = platePicture(p.text, p.gold, px);
+    g.pic(pic, Math.round(dx + p.x - pic.width / 2), Math.round(dy + p.y - pic.height));
+  }
 }
 
 /** Writes the plates that fit on a canvas, the ones that matter most first; `px` screen pixels to a pixel of the letters. */

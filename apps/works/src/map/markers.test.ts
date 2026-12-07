@@ -12,21 +12,21 @@ import { GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 
 import { Crowd } from "../figure/crowd.ts";
-import { cartGroups, goodsCart, markCrowd, type Rect, stackBoxes } from "./markers.ts";
+import { cartGroups, goodsCart, markCrowd, type Rect, stackBoxes, type Way } from "./markers.ts";
 
 /** Screen pixels a marker pixel (2 word pixels, 3 screen pixels a word pixel), and a person's marker. */
 const P = 6;
 const PERSON = { w: 7 * P, h: 9 * P };
 
-/** What carts are drawn (their groups' leads and the bed-ends behind each), as boxes, by group: carts going east, or west where said. */
+/** What carts are drawn (their groups' leads and the bed-ends behind each), as boxes, by group: carts showing their east side, or the way said. */
 function drawnBoxes(
-  carts: readonly { x: number; y: number; west?: boolean }[],
+  carts: readonly { x: number; y: number; way?: Way }[],
   people: readonly { x: number; y: number }[],
 ) {
-  const room = (k: number) => stackBoxes(carts[k] ?? { x: 0, y: 0 }, carts[k]?.west === true, P);
+  const room = (k: number) => stackBoxes(carts[k] ?? { x: 0, y: 0 }, carts[k]?.way ?? "east", P);
   const groups = cartGroups(carts, people, room, PERSON);
   const boxes = groups.map((gr) =>
-    stackBoxes(carts[gr.lead] ?? { x: 0, y: 0 }, carts[gr.lead]?.west === true, P, Math.min(2, gr.count - 1)),
+    stackBoxes(carts[gr.lead] ?? { x: 0, y: 0 }, carts[gr.lead]?.way ?? "east", P, Math.min(2, gr.count - 1)),
   );
   return { groups, boxes };
 }
@@ -55,7 +55,9 @@ describe("carts where they crowd", () => {
     const carts = roads.flatMap(([dx, dy]) =>
       Array.from({ length: 10 }, (_, k) => {
         const d = 8 + k * k * 4;
-        return { x: 1000 + dx * d, y: 600 + dy * d, west: dx > 0 };
+        // Each going into the mouth: the way it shows, as `wayOf` gives it.
+        const way: Way = dx > 0.5 ? "west" : dx < -0.5 ? "east" : dy > 0 ? "north" : "south";
+        return { x: 1000 + dx * d, y: 600 + dy * d, way };
       }),
     );
     const people = [
@@ -75,7 +77,7 @@ describe("carts where they crowd", () => {
 
   test("a stack's bed-ends never lie on another cart: carts just behind a stack join it", () => {
     // Two at one spot and one just behind them (east-going, so behind is west); then one ahead, two at the spot ahead of it.
-    for (const carts of [
+    const cases: readonly (readonly { x: number; y: number; way?: Way }[])[] = [
       [
         { x: 100, y: 100 },
         { x: 101, y: 100 },
@@ -87,11 +89,22 @@ describe("carts where they crowd", () => {
         { x: 115, y: 100 },
       ],
       [
-        { x: 300, y: 300, west: true },
-        { x: 301, y: 300, west: true },
-        { x: 316, y: 300, west: true },
+        { x: 300, y: 300, way: "west" },
+        { x: 301, y: 300, way: "west" },
+        { x: 316, y: 300, way: "west" },
       ],
-    ]) {
+      [
+        { x: 500, y: 500, way: "south" },
+        { x: 500, y: 501, way: "south" },
+        { x: 506, y: 488, way: "south" },
+      ],
+      [
+        { x: 700, y: 500, way: "north" },
+        { x: 700, y: 499, way: "north" },
+        { x: 706, y: 512, way: "north" },
+      ],
+    ];
+    for (const carts of cases) {
       const { groups, boxes } = drawnBoxes(carts, []);
       expect(apart(boxes, [])).toBe(true);
       expect(groups.reduce((n, gr) => n + gr.count, 0)).toBe(3);
@@ -154,6 +167,10 @@ const ponyAt = (rows: readonly string[]): number => {
   return across.reduce((a, b) => a + b, 0) / across.length - ((rows[0]?.length ?? 0) - 1) / 2;
 };
 
+/** The rows of a cart's picture the pony is on, and its wheels. */
+const ponyRows = (rows: readonly string[]): number[] => rows.flatMap((r, j) => (r.includes("h") ? [j] : []));
+const wheelRows = (rows: readonly string[]): number[] => rows.flatMap((r, j) => (r.includes("B") ? [j] : []));
+
 describe("a goods cart far out", () => {
   test("is a pony ahead of a cart on its wheel, facing the way it goes, a crate on it going out and none coming back", () => {
     const [east, west] = [goodsCart(true, 0), goodsCart(true, Math.PI)];
@@ -164,7 +181,17 @@ describe("a goods cart far out", () => {
     // Loaded, a crate (`c`) on the bed; empty, none.
     expect(east.join("").includes("c")).toBe(true);
     expect(goodsCart(false, 0).join("").includes("c")).toBe(false);
-    // North and south a cart shows a side as near: east, unless it leans west.
-    expect([goodsCart(true, -Math.PI / 2), goodsCart(true, (3 * Math.PI) / 4)]).toEqual([east, west]);
+    // Leaning east or west, its side; straight north or south (within an eighth), its back or its front, as near.
+    expect([goodsCart(true, Math.PI / 4), goodsCart(true, (3 * Math.PI) / 4)]).toEqual([east, west]);
+    const [south, north] = [goodsCart(true, Math.PI / 2), goodsCart(true, -Math.PI / 2)];
+    // Coming south the pony is before the cart, below it; going north, beyond it, above.
+    expect(Math.min(...ponyRows(south))).toBeGreaterThanOrEqual(Math.min(...wheelRows(south)));
+    expect(Math.max(...ponyRows(north))).toBeLessThan(Math.min(...wheelRows(north)));
+    expect([
+      south.join("").includes("c"),
+      goodsCart(false, Math.PI / 2)
+        .join("")
+        .includes("c"),
+    ]).toEqual([true, false]);
   });
 });

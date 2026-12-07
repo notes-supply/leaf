@@ -269,7 +269,7 @@ export function drawPlanMarks(g: Pen, y: Yard, dx: number, dy: number): void {
   if (P >= 2) yardMarks(g, y, dx, dy, P);
   // In the country, markers as large as the words, facing the way they go (`map/markers.ts`).
   const far = countryFar.now;
-  if (far !== null) countryMarkers(g, dx, dy, z, far.px);
+  if (far !== null) countryMarkers(g, dx, dy, z, far.px, () => far.plates(g));
   else {
     planYou(g, dx, dy, z);
     planOthers(g, dx, dy, z);
