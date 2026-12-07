@@ -399,6 +399,17 @@
       .rungs > [hidden] {
         display: none;
       }
+      /*
+       * A card's button whose words are long (how far a way is and how long it takes: `places.ts`,
+       * Your places and a place's card): onto a second line where they do not fit, never cut.
+       */
+      .k-btn.wraps {
+        flex-wrap: wrap;
+        row-gap: 0;
+        white-space: normal;
+        text-align: center;
+        padding-block: var(--u);
+      }
       /* The key to the outlines at the Town rung (`ui/outline-key.ts`): the bottom right corner, which the rung bar does not use. */
       .outline-key {
         position: fixed;

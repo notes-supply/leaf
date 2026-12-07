@@ -11,7 +11,20 @@ import { addOutpost, create, type Land, NONE, type Yard } from "@sequoia-leaf/fa
 
 import { routeCountry } from "../test/route-country.ts";
 import { outsideGate } from "./figure/gate.ts";
-import { forgetPlaces, placeDoor, placeName, roadTiles, wayWords, yourPlaceAt, yourPlaces } from "./places.ts";
+import {
+  forgetPlaces,
+  fromHomeWords,
+  placeDoor,
+  placeDrive,
+  placeName,
+  readPlaceDrives,
+  roadTiles,
+  wayFrom,
+  wayWords,
+  type YourPlace,
+  yourPlaceAt,
+  yourPlaces,
+} from "./places.ts";
 import type { Site } from "./site.ts";
 
 afterEach(forgetPlaces);
@@ -130,12 +143,89 @@ describe("your places", () => {
 });
 
 describe("how far a way is, in words", () => {
-  test("one function says it everywhere: under a tile, here; a tile; tiles, whole, with their thousands", () => {
-    expect([wayWords(0.4), wayWords(1.2), wayWords(2), wayWords(34_330.6)]).toEqual([
+  test("on foot, tiles by the page's own way: under a tile, here; a tile; tiles, whole, with their thousands", () => {
+    expect([0.4, 1.2, 2, 40].map((tiles) => wayWords({ tiles, walk: true }))).toEqual([
       "Here",
       "1 tile",
       "2 tiles",
-      "34,331 tiles",
+      "40 tiles",
     ]);
+  });
+
+  test("a drive under a minute, its tiles; a minute or more, about its time and never a bare count of tiles", () => {
+    // The page's own length at the road pace (52 tiles a second): 300 tiles, 5.8 s; 34,331 tiles, 11 minutes.
+    expect([300, 34_330.6].map((tiles) => wayWords({ tiles }))).toEqual(["300 tiles", "about 11 minutes"]);
+    // Leaf's drive where it has measured one: 1,204 tiles of lanes at 28 a second and 35,802 of roads at 52, 731.5 s.
+    expect(wayWords({ tiles: 34_000, drive: { lanes: 1_204, roads: 35_802 } })).toBe("about 12 minutes");
+    // Leaf's drive under a minute: the page's own short way, in tiles.
+    expect(wayWords({ tiles: 900, drive: { lanes: 96, roads: 2 } })).toBe("900 tiles");
+    // A minute, and an hour.
+    expect([wayWords({ tiles: 52 * 60 }), wayWords({ tiles: 52 * 3_600 })]).toEqual([
+      "about 1 minute",
+      "about 60 minutes",
+    ]);
+  });
+
+  test("from your home, as an outpost's offer says it", () => {
+    expect(fromHomeWords({ lanes: 1_204, roads: 35_802 })).toBe("About 12 minutes' drive from your home.");
+    expect(fromHomeWords({ lanes: 28 * 60, roads: 0 })).toBe("About 1 minute's drive from your home.");
+    expect(fromHomeWords({ lanes: 96, roads: 2 })).toBe("Under a minute's drive from your home.");
+  });
+
+  test("said from where you stand: at home, with Leaf's drive where it gave one; away, the page's own way alone", () => {
+    const drive = { lanes: 1_204, roads: 35_802 };
+    expect([wayFrom(true, drive, 36_000), wayFrom(false, drive, 36_000), wayFrom(true, null, 36_000, true)]).toEqual([
+      { tiles: 36_000, walk: false, drive },
+      { tiles: 36_000, walk: false, drive: null },
+      { tiles: 36_000, walk: true, drive: null },
+    ]);
+  });
+});
+
+/** One of your places, by its site (none: the home). */
+const yard = (n: number | null): YourPlace => ({
+  yard: create({ seed: 1 }),
+  site: n,
+  kind: n === null ? "home" : "outpost",
+  where: site(0, 0, 0, n === null ? "home" : "outpost"),
+});
+
+describe("Leaf's drives to your places", () => {
+  test("read: the home's and each outpost's by its site; a drive of none where no way joins them", () => {
+    const d = readPlaceDrives({
+      status: 200,
+      body: {
+        places: [
+          { site: 7, kind: "home", town: 0, drive: { lanes: 0, roads: 0 } },
+          { site: 91, kind: "outpost", town: 2, drive: { lanes: 1_204, roads: 35_802 } },
+          { site: 92, kind: "outpost", town: 3, drive: null },
+        ],
+      },
+    });
+    expect([placeDrive(d, yard(null)), placeDrive(d, yard(91)), placeDrive(d, yard(92))]).toEqual([
+      { lanes: 0, roads: 0 },
+      { lanes: 1_204, roads: 35_802 },
+      null,
+    ]);
+  });
+
+  test("coming, shut, no home, and anything else", () => {
+    expect(readPlaceDrives({ status: 202, body: { code: "coming", seconds: 3 } })).toEqual({
+      is: "coming",
+      seconds: 3,
+    });
+    expect(readPlaceDrives({ status: 404, body: { code: "country_shut" } })).toEqual({ is: "shut" });
+    expect(readPlaceDrives({ status: 200, body: { places: [] } })).toEqual({
+      is: "drives",
+      home: null,
+      outposts: new Map(),
+    });
+    for (const places of [
+      [{ site: 7, kind: "home", drive: { lanes: 0.5, roads: 0 } }],
+      [{ site: 7, kind: "shed", drive: null }],
+      [{ site: "7", kind: "home", drive: null }],
+      [{ site: 7, kind: "home" }],
+    ])
+      expect(readPlaceDrives({ status: 200, body: { places } })).toEqual({ is: "failed" });
   });
 });

@@ -42,8 +42,9 @@ import type { MapPlace } from "../map/country.ts";
 import { markPlaces } from "../map/pressed.ts";
 import { fromCountry, toCountry } from "../origin.ts";
 import { thingsOf } from "../outposts/card.ts";
+import { heardDrives, outpostsOn } from "../outposts/leaf.ts";
 import { offerOutpost } from "../outposts/offer.ts";
-import { roadTilesTo, wayWords } from "../places.ts";
+import { roadTilesTo, type Way, wayFrom, wayWords } from "../places.ts";
 import { S } from "../state.ts";
 import { wander } from "../wander.ts";
 import { offering as hereOffer, tilesLeftSaid } from "./abroad.ts";
@@ -51,7 +52,9 @@ import { coverBoxes } from "./covers.ts";
 import { rungHooks } from "./rungs.ts";
 
 /** What the card reads of you out in the country (`Out`): the region, where you are, where Home is, and what going somewhere would do (`wayTo`). */
-export type Going = Pick<Out, "region" | "wayTo" | "homeAt"> & { readonly abroad: Pick<Out["abroad"], "place"> };
+export type Going = Pick<Out, "region" | "wayTo" | "homeAt" | "homeTiles"> & {
+  readonly abroad: Pick<Out["abroad"], "place">;
+};
 
 /** What the page does as a card's drive sets off: the view takes hold of you (`map-press.ts`, the camera's). */
 export const placeHooks: { setOff: () => void } = { setOff: () => undefined };
@@ -137,6 +140,20 @@ const OFF: Readonly<Record<Exclude<HomeWay, "walk" | "drive">, string>> = {
   fenced: "The trap cannot come into this yard: walk out of it first.",
 };
 
+/** Whether you are at home: within Home's walk of your home's gate, where Leaf measures its drives from (#516). */
+const atHome = (o: Pick<Out, "homeTiles">): boolean => o.homeTiles() <= HOME_WALK;
+
+/** How far a place is, as the card says it (`wayFrom`): the page's own length from where you stand (`tiles`), walked or driven, and at home Leaf's drive to its site where Leaf gave one (`heardDrives`). */
+const wayOf = (o: Going, place: MapPlace, tiles: number, walk: boolean): Way =>
+  wayFrom(atHome(o), place.is === "site" ? heardDrives.get(place.site.n) : undefined, tiles, walk);
+
+/** At home, Leaf is asked for its drives to an outpost town's sites, as the site's offer asks (`outposts/leaf.ts`): the card says it once it comes. */
+function askDrive(plan: Plan, place: MapPlace): void {
+  const o = out();
+  if (place.is !== "site" || o === null || !atHome(o) || heardDrives.has(place.site.n)) return;
+  if (thingsOf(plan, place.site.town) !== null) void outpostsOn().choices(place.site.town);
+}
+
 /** Where going to a place sends you, in the page's pixels: your home's gate as Home has it, else the place's door. */
 const sentTo = (o: Pick<Out, "homeAt">, place: MapPlace, door: { x: number; y: number }) =>
   yours(place) ? o.homeAt() : fromCountry(door.x, door.y);
@@ -156,14 +173,16 @@ function goThere(o: Going | null, place: MapPlace): Action | null {
   const near = Math.hypot(door.x - at.x, door.y - at.y) / 16 <= HOME_WALK;
   const walks = way === "walk" || (near && way !== "drive" && way !== "coming" && way !== "up");
   const how = walks ? "Walk there" : "Drive there";
+  const far = wayOf(o, place, tiles, walks);
   if (way !== "walk" && way !== "drive") {
-    const label = way === "inside" ? `${how} from your gate` : `${how}: ${wayWords(tiles)}`;
-    return { label, look: "wood sm", off: true, about: OFF[way], on: () => undefined };
+    const label = way === "inside" ? `${how} from your gate` : `${how}: ${wayWords(far)}`;
+    return { label, look: "wood sm wraps", off: true, about: OFF[way], on: () => undefined };
   }
   return {
     // The one number the card exists to give, in the button's own words.
-    label: `${how}: ${wayWords(tiles)}`,
-    look: "wood sm",
+    label: `${how}: ${wayWords(far)}`,
+    // Its words can be long on a phone: onto a second line where they do not fit (`index.html`).
+    look: "wood sm wraps",
     on: () => {
       const go = out();
       if (go === null || go.home(yours(place) ? undefined : sentTo(go, place, door), tiles) === null) return;
@@ -319,6 +338,7 @@ export function showPlace(
     state: stateOf(place, out()),
   });
   remark(out());
+  askDrive(region.layout, place);
   // Beside the place on the side with most room, clear of the interface; on a phone a sheet at the foot (`Keep`).
   return pick(refOf(place), box.x, box.y, box.w, box.h, keep);
 }

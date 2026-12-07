@@ -12,6 +12,7 @@ import { testCountry } from "../../test/country.ts";
 import { type HomeWay, Out } from "../figure/out.ts";
 import type { MapPlace } from "../map/country.ts";
 import { fromCountry, toCountry } from "../origin.ts";
+import { heardDrives } from "../outposts/leaf.ts";
 import { S } from "../state.ts";
 import { type Going, placeCard } from "./place-card.ts";
 
@@ -109,10 +110,26 @@ describe("the card's first button", () => {
     // You 300 tiles west of the capital's square.
     const at = { x: (capital.x - 300) * 16 + 8, y: capital.y * 16 + 8 };
     const town = { is: "town", town: 0 } as const;
-    const you = (way: HomeWay): Going => ({ region, wayTo: () => way, homeAt: () => at, abroad: { place: at } });
+    const you = (way: HomeWay): Going => ({
+      region,
+      wayTo: () => way,
+      homeAt: () => at,
+      homeTiles: () => 5_000,
+      abroad: { place: at },
+    });
     const out = placeCard(plan, town, you("drive")).actions?.[0];
     const inside = placeCard(plan, town, you("inside")).actions?.[0];
     expect([out?.label, out?.off ?? false]).toEqual(["Drive there: 300 tiles", false]);
+    // At home, a site Leaf has measured from your home's gate: about its time by Leaf's lanes and roads; away, by the page's own way.
+    const hills = plan.towns.find((t) => t.kind === "hills");
+    if (hills === undefined) throw new Error("no hills town");
+    heardDrives.set(7, { lanes: 1_204, roads: 35_802 });
+    const measured = { is: "site", site: site(7, hills.id), look: "free", holder: null, name: null } as const;
+    const atHome = { ...you("drive"), homeTiles: () => 3 };
+    expect(
+      [placeCard(plan, measured, atHome), placeCard(plan, measured, you("drive"))].map((c) => c.actions?.[0]?.label),
+    ).toEqual(["Drive there: about 12 minutes", expect.stringMatching(/^Drive there: about \d+ minutes$/)]);
+    heardDrives.clear();
     expect([inside?.label, inside?.off]).toEqual(["Drive there from your gate", true]);
   });
 

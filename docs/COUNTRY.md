@@ -731,10 +731,17 @@ numbers and get their own balance pass and brief.
   takes too, said as its two parts, its lanes' tiles (each end, gate to square) and its roads' (square
   to square, `legsOf`), as the trap goes each at its own pace. Leaf says it for each of a town's sites
   as outposts (`drive`, from the member's home's gate) and for the member's places
-  (`GET /v1/game/country/places`); the page says Leaf's number wherever Leaf has it, and "about"
-  before one it works out itself. Every pace is in one table, core's `PACES` (tiles a second: a walk,
+  (`GET /v1/game/country/places`). Every pace is in one table, core's `PACES` (tiles a second: a walk,
   a run, the trap's road and lane, a cart), which the rules, the page and Leaf's allowance (`PACE`)
   read; a drive's time is `driveSeconds`.
+- **Leaf's drive measure is the cart's way, and overstates a trap's drive.** It goes through both
+  towns' squares; the trap goes through none it need not. Over 386 pairs of sites in different towns
+  (12-07) the trap's own way was never longer: the median 1.1% shorter, one pair in ten at least 5.3%,
+  the worst 19.6%. So the page tells a drive in time, with "about" (`driveSeconds` on Leaf's lanes and
+  roads where Leaf measured it, else the page's own length at the road pace: it errs long, the right
+  way to be wrong), and tiles only where they are the way's own: on foot, and a drive under a minute,
+  by the page's own short way (`wayWords`). A cart route's card keeps its exact tiles: that is the
+  cart's way. Measuring drives by the trap's own way is for after opening.
 - (Routes built, E1c: `packages/factory/src/routes.ts`. A loading dock and a cart dock, open to a
   player while they hold an outpost and never before (so to nobody while the country is shut), are
   joined by Leaf, which works the length out once from the plan, between where the two sites meet

@@ -16,6 +16,7 @@
 import { close as closeCards, shown as cardUp } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { CORAL } from "@sequoia-leaf/kit/palette.ts";
+import { tilesText } from "@sequoia-leaf/kit/say.ts";
 import { faceFor, facesCame } from "@sequoia-leaf/kit/skin.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
@@ -176,7 +177,8 @@ export function tilesLeftSaid(o: Pick<Out, "abroad" | "trip">): number | null {
 /** How the trap is while you are up in it: on a drive to a place you chose, with how far is left; else setting off, standing, or driven. */
 function ridingWords(o: Out): string {
   const left = tilesLeftSaid(o);
-  if (left !== null) return `${wayWords(Math.max(1, left))} left`;
+  // Tiles left alone, as ever: no time while the trap's way is being changed under it.
+  if (left !== null) return `${tilesText(Math.max(1, left))} left`;
   const t = o.abroad.trap;
   // Its way being looked for (`figure/asking.ts`): a moment, said as setting off.
   if (t?.settingOff === true) return "Setting off";
@@ -191,7 +193,8 @@ export function homeWords(o: Out): string {
   // With an outpost, Home lists your places (`places-card.ts`): its tip says so.
   if (listsPlaces(o))
     return "Shows your places: home, then each outpost, with how far each is. Choose one to go there.";
-  const far = wayWords(o.homeTiles());
+  // The page's own length straight to your gate: in tiles when walked, else about how long the drive is.
+  const far = wayWords({ tiles: o.homeTiles(), walk: o.homeTiles() <= HOME_WALK });
   const gate = o.yardless ? TOWN_GATE : "your gate";
   const [waits, by] = [o.trapWaitsAt, o.gateName()];
   const away = o.homeTiles() < 1 ? "You are there." : `It is ${far} away.`;

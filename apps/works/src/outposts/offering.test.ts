@@ -26,7 +26,7 @@ const SITES: readonly Site[] = [A, B, C];
 const chosen = (town: number, price = 50_000): OutpostChoices => ({
   is: "chosen",
   town,
-  sites: SITES.map((s) => ({ site: s.site, free: true, yours: false })),
+  sites: SITES.map((s) => ({ site: s.site, free: true, yours: false, drive: null })),
   price,
   refused: null,
 });
