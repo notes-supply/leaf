@@ -128,4 +128,13 @@ describe("a road held at the driving rung", () => {
     expect(trap.x).toBeLessThan(BEND.x - 80);
     expect(trap.y).toBeGreaterThan(RIVER.bottom);
   });
+
+  test("a fresh press leaving the road near where it meets another forgets the road it was to go on into", () => {
+    const trap = trapOnRoad(true, MEETING);
+    // Held west into the meeting, the way on north into the other road planned and the corner begun.
+    drive(trap, 6, -1, 0, () => trap.x < BEND.x + 50);
+    // Pressed north-east afresh, within a quarter turn of neither road: free steering, never up the other road.
+    drive(trap, 1.2, 1, -1, () => false, 2);
+    expect(trap.x).toBeGreaterThan(BEND.x + 150);
+  });
 });
