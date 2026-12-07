@@ -105,7 +105,7 @@ const STEPS: readonly Step[] = [
   {
     change: "cart",
     touches: [OUTPOST().n, null],
-    make: (l) => ok(l.call("alice", "POST", "/v1/game/country/routes/0/carts")),
+    make: (l) => ok(l.call("alice", "POST", "/v1/game/country/routes/0/carts", { price: F.cartPrice(F.CARTS_FIRST) })),
   },
   {
     change: "home",

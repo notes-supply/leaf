@@ -14,6 +14,7 @@ import {
 import type { Asker } from "../backend/requests.ts";
 import type { DiscordId } from "../wire.ts";
 import {
+  CartBody,
   CartBought,
   Coming,
   CountryClaimsApi,
@@ -24,6 +25,7 @@ import {
   OutpostGiven,
   RouteBody,
   RouteJoined,
+  RouteSends,
   TakeBody,
 } from "./country.ts";
 import {
@@ -214,6 +216,16 @@ export class RequestBodyErrors extends HttpApiMiddleware.Service<RequestBodyErro
 
 /** Answers a home to take whose body is not `{ "site" }` with `invalid_site`. */
 export class HomeBodyErrors extends HttpApiMiddleware.Service<HomeBodyErrors>()("leaf/api/HomeBodyErrors", {
+  error: Invalid,
+}) {}
+
+/** Answers an outpost to take whose body is not `{ "site", "price" }` with `invalid_site`. */
+export class OutpostBodyErrors extends HttpApiMiddleware.Service<OutpostBodyErrors>()("leaf/api/OutpostBodyErrors", {
+  error: Invalid,
+}) {}
+
+/** Answers a cart to buy whose body is not `{ "price" }` with `invalid_request`. */
+export class CartBodyErrors extends HttpApiMiddleware.Service<CartBodyErrors>()("leaf/api/CartBodyErrors", {
   error: Invalid,
 }) {}
 
@@ -562,17 +574,23 @@ export class GameCountryApi extends HttpApiGroup.make("gameCountry")
       payload: OutpostBody,
       success: [HomeTaken, Coming],
       error: [Invalid, CountryMissing, OutpostRefused, StateUnreadable],
-    }).middleware(HomeBodyErrors),
+    }).middleware(OutpostBodyErrors),
     HttpApiEndpoint.post("joinRoute", "/routes", {
       payload: RouteBody,
       success: [RouteJoined, Coming],
       error: [Invalid, CountryMissing, RouteRefused, StateUnreadable],
     }).middleware(HomeBodyErrors),
+    HttpApiEndpoint.get("routeSends", "/routes/sends", {
+      query: { from: Schema.String, x: Schema.String, y: Schema.String },
+      success: [RouteSends, Coming],
+      error: [Invalid, CountryMissing, RouteRefused, StateUnreadable],
+    }),
     HttpApiEndpoint.post("buyCart", "/routes/:route/carts", {
       params: { route: Schema.String },
+      payload: CartBody,
       success: CartBought,
-      error: [CountryMissing, RouteRefused, StateUnreadable],
-    }),
+      error: [Invalid, CountryMissing, RouteRefused, StateUnreadable],
+    }).middleware(CartBodyErrors),
     HttpApiEndpoint.delete("giveUpOutpost", "/outposts/:site", {
       params: { site: Schema.String },
       success: OutpostGiven,

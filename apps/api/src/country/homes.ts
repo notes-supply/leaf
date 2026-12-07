@@ -53,7 +53,7 @@ import {
 } from "./home-keeping.ts";
 import { markClaims, type MarkLegs } from "./marks.ts";
 import { type GivingUp, type OutpostChoices, outpostsOn, type OutpostTaking } from "./outpost-keeping.ts";
-import { type Buying, type Ends, type Joining, lengthsFor, routesOn } from "./route-keeping.ts";
+import { type Buying, type Ends, type Joining, lengthsFor, routesOn, type Sending } from "./route-keeping.ts";
 import { listOf, NO_ROUTES, type RoutesList, routesOf } from "./route-marks.ts";
 import type { SiteBox } from "./site-work.ts";
 import { type Asked, CountrySites, type Sites } from "./sites.ts";
@@ -171,8 +171,14 @@ export class Homes extends Context.Service<
     readonly giveUpOutpost: (playing: Playing, site: number) => Effect.Effect<GivingUp>;
     /** Joins a loading dock to a cart dock in another of the player's yards by a route (`route-keeping.ts`). */
     readonly joinRoute: (playing: Playing, ends: Ends) => Effect.Effect<Joining>;
-    /** Buys one of the player's routes another cart. */
-    readonly buyCart: (playing: Playing, route: number) => Effect.Effect<Buying>;
+    /** Buys one of the player's routes another cart, at the price the page showed (`asked`). */
+    readonly buyCart: (playing: Playing, route: number, asked: number) => Effect.Effect<Buying>;
+    /** Where a loading dock of the player's may send: each other yard of theirs, with the road's length and a cart's time there and back (`route-keeping.ts`). */
+    readonly routeSends: (
+      playing: Playing,
+      from: number | null,
+      load: { readonly x: number; readonly y: number },
+    ) => Effect.Effect<Sending>;
   }
 >()("leaf/Homes") {
   static readonly layer = Layer.effect(
@@ -241,7 +247,10 @@ export class Homes extends Context.Service<
           outposts === null ? Effect.succeed(SHUT) : outposts.take(playing, site, asked),
         giveUpOutpost: (playing, site) => (outposts === null ? Effect.succeed(SHUT) : outposts.giveUp(playing, site)),
         joinRoute: (playing, ends) => (routes === null ? Effect.succeed(SHUT) : routes.join(playing, ends)),
-        buyCart: (playing, route) => (routes === null ? Effect.succeed(SHUT) : routes.buyCart(playing, route)),
+        buyCart: (playing, route, asked) =>
+          routes === null ? Effect.succeed(SHUT) : routes.buyCart(playing, route, asked),
+        routeSends: (playing, from, load) =>
+          routes === null ? Effect.succeed(SHUT) : routes.sends(playing, from, load),
       });
     }),
   );

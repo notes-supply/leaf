@@ -58,6 +58,31 @@ export const RouteBody = Schema.Struct({
 export const RouteJoined = Schema.Struct({ route: Schema.Int, length: Schema.Int, rev: Schema.Int });
 /** A cart bought: the route's carts now, and the yard's `rev`. */
 export const CartBought = Schema.Struct({ carts: Schema.Int, rev: Schema.Int });
+/** A cart to buy: the price the page showed for it (a price shown is a price asked). */
+export const CartBody = Schema.Struct({ price: Schema.Number });
+
+/** Why something may not be, as a page shows it: its code and Leaf's words. */
+const Said = Schema.NullOr(Schema.Struct({ code: Schema.String, message: Schema.String }));
+/**
+ * Where a loading dock may send (`GET /v1/game/country/routes/sends`): what a cart carries, why the
+ * dock may send nowhere if so, and each of the player's other yards (`site`, null for the home; its
+ * town) at the cart dock a route would join there, with the road's length in tiles and a cart's time
+ * there and back in seconds, or why it cannot be. Joining costs nothing: a route comes with its carts.
+ */
+export const RouteSends = Schema.Struct({
+  carries: Schema.Int,
+  refused: Said,
+  yards: Schema.Array(
+    Schema.Struct({
+      site: Schema.NullOr(Schema.Number),
+      town: Schema.Int,
+      drop: Schema.NullOr(Tile),
+      length: Schema.NullOr(Schema.Int),
+      round: Schema.NullOr(Schema.Number),
+      refused: Said,
+    }),
+  ),
+});
 
 /** An outpost given up: the yard's `rev` after it. */
 export const OutpostGiven = Schema.Struct({ rev: Schema.Int });
