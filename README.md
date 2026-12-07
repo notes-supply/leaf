@@ -115,6 +115,7 @@ The server is configured with environment variables:
 | `LIVE_MOST_PLAYERS`           | `2000`                     | The most players Live holds at once (read at start).     |
 | `COUNTRY_OPEN`                | `false`                    | Whether the country is open: its room, its plan (start). |
 | `PLANS_DIR`                   | `plans` beside the file    | Where the country's plan is kept while it is open.       |
+| `COUNTRY_PLAN_BAKED`          | `true`                     | Open, Leaf starts only with the whole plan baked in.     |
 
 Without `BACKEND_INTERNAL_TOKEN` the server answers requests but does not read
 the credit feed, which is what local development wants. Without `SIERRA_URL` it
@@ -1656,7 +1657,10 @@ that serves. A part is named by the land's code too (its mark: a hash of
 in a checkout of the same commit), so a release that changes either works it
 all out again. Leaf says so at start when the folder holds another build's
 parts ("The plans kept here are for another build: N parts will be made"),
-never reads them, and lets them go at start.
+never reads them, and lets them go at start. That is only where
+`COUNTRY_PLAN_BAKED` is `false` (a play server, a test): by default, a part of
+this build's plan missing at start stops Leaf from starting (below), so it never
+works the plan out while players wait.
 
 #### Opening the country
 
@@ -1671,14 +1675,15 @@ switch is turned, not by the players' first start:
    `packages/land/src` since the bake fails here.
 3. Copy the folder into production's `PLANS_DIR` (`/data/plans`), then turn
    `COUNTRY_OPEN` on and deploy. Another build's parts already there may stay:
-   Leaf lets them go at start.
-4. Leaf's log at start says `plan_parts` with `missing`: `0` is right (every
-   part this build needs is kept; nothing is made). Anything more means that
-   many parts will be made, one at a time, and players wait for them (about
-   ten minutes for the whole plan): the folder was not baked at this commit.
-   Another build's parts found are let go at start and said in the log under
-   `plan_parts_other_build`: with `missing: 0` a line that they were let go;
-   with parts to make, a warning that the plans kept are for another build.
+   with this build's all there, Leaf lets them go at start.
+4. Leaf's log at start says `plan_parts` with `missing: 0`. If any part of this
+   build's plan is missing (the folder was not baked at this commit, or not
+   copied), Leaf does not start: it logs `plan_not_baked` with how many of the
+   558 it keeps and how many files are another build's, says what to do, and
+   exits, so the deploy fails its health check (with Coolify's rolling update,
+   the release before keeps serving); nothing in the folder is let go. Bake and copy again, or set
+   `COUNTRY_PLAN_BAKED=false` for Leaf to work the missing parts out itself
+   (one at a time, while players are told "coming").
 5. Make the capital's 425 natural lands (every free home site's land) before
    anybody looks at a free site: ask the capital's map of its sites once and
    again until it answers `200` (`202` meanwhile), e.g.

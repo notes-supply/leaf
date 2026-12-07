@@ -15,7 +15,9 @@
  * Parts another build kept in the folder (another code's mark, plan or version: a release that
  * changed the land) are never read: Leaf lets them go at start, and says so: a warning where this
  * build's parts will be made ("The plans kept here are for another build: N parts will be made"),
- * else that they were let go and this build's plan is whole (`letOthersGo`).
+ * else that they were let go and this build's plan is whole (`letOthersGo`). Where the plan must be
+ * baked (`COUNTRY_PLAN_BAKED`, production's default), a part of this build's missing stops Leaf's
+ * start with an error that says how many are kept and what to do, before anything is let go.
  */
 import { COUNTRY_SEED, isPart, PARTS, STARTER } from "@sequoia-leaf/country";
 import { codeMark, keptName, letGoOwn } from "@sequoia-leaf/land/cache";
@@ -79,6 +81,8 @@ export const threadPlanner = (dir: string, seed: number): Effect.Effect<Planner,
 export interface Keeping {
   readonly dir: string;
   readonly seed: number;
+  /** Whether the plan must be whole in `dir` as Leaf starts (`countryPlanBaked`): else Leaf does not start. */
+  readonly baked?: boolean;
   readonly planner: (dir: string, seed: number) => Effect.Effect<Planner, unknown, Scope.Scope>;
 }
 
@@ -103,6 +107,18 @@ export const planPartsIn = (keeping: Keeping) =>
       const others = (yield* fs.readDirectory(dir).pipe(Effect.orElseSucceed((): string[] => []))).filter(
         (name) => PART_FILE.test(name) && !mine.has(name),
       );
+      // A plan that must be baked and is not: Leaf does not start, and nothing in the folder is let go.
+      if (keeping.baked === true && line.missing > 0) {
+        const message =
+          `The country is open, but ${dir} keeps ${PARTS.length - line.missing} of the ${PARTS.length} parts of this ` +
+          `build's plan (code ${code}); files another build kept there: ${others.length}. Bake this build's plan and copy it ` +
+          `in (\`bun packages/land/tools/bake.ts check --seed ${seed} <folder>\` passes), or set COUNTRY_PLAN_BAKED=false ` +
+          `for Leaf to work the missing parts out itself.`;
+        yield* Effect.logError(message).pipe(
+          Effect.annotateLogs({ event: "plan_not_baked", missing: line.missing, other: others.length, code }),
+        );
+        return yield* Effect.die(new Error(message));
+      }
       yield* letOthersGo(fs, dir, others, line.missing);
       const whole = yield* Deferred.make<void>();
       const woken = { wake: yield* Deferred.make<void>() };
@@ -217,7 +233,9 @@ const keep = (
  */
 export const countryPlanOf = (planner: Keeping["planner"] = threadPlanner) =>
   Layer.unwrap(
-    AppConfig.useSync(({ countryOpen, plansDirectory }) =>
-      countryOpen ? planPartsIn({ dir: plansDirectory, seed: COUNTRY_SEED, planner }) : Layer.empty,
+    AppConfig.useSync(({ countryOpen, plansDirectory, countryPlanBaked }) =>
+      countryOpen
+        ? planPartsIn({ dir: plansDirectory, seed: COUNTRY_SEED, planner, baked: countryPlanBaked })
+        : Layer.empty,
     ),
   );
