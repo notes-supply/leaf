@@ -3,7 +3,20 @@
  * drawn by hand (`drawn.ts`) and the pins on every home site of the seed's capital and two other towns:
  * each check gives the faults it finds, as sentences, and none for a land that is sound.
  */
-import { ALL_ITEMS, type Item, item, LAND, type Land, MIXES_N, NONE, PLOT_ID, RECIPE } from "@sequoia-leaf/factory";
+import {
+  ALL_ITEMS,
+  type Item,
+  item,
+  itemNamed,
+  LAND,
+  type Land,
+  MIXES_N,
+  NONE,
+  PLOT_ID,
+  REACH,
+  RECIPE,
+  squared,
+} from "@sequoia-leaf/factory";
 
 import { DEPOSITS, GUILD_RINGS, LAST_RING, type SiteGround } from "../src/index.ts";
 
@@ -297,6 +310,32 @@ export function houseFaults(land: Land): string[] {
   return nine.some((i) => land.plot[i] !== first.plot || land.water[i] === 1 || land.deposit[i] !== NONE)
     ? ["the house does not stand on nine clear tiles of its plot"]
     : [];
+}
+
+/**
+ * An outpost's house's plot holds by the house a bed of at least `side` by `side` tiles of each of its
+ * town's two things, every tile of it within the house's power (`REACH.depot`, as the factory's power
+ * reads it), and nothing on its own tiles of the ring round the house, where belts reach it (a plot
+ * beside it lays its own as any natural plot does).
+ */
+export function houseBedFaults(land: Land, things: readonly string[], side: number): string[] {
+  const [hx, hy] = land.depot;
+  const reach = squared(REACH.depot);
+  const near = new Map<number, number>();
+  const faults: string[] = [];
+  land.plot.forEach((p, i) => {
+    const [dx, dy] = [(i % land.w) - hx, Math.floor(i / land.w) - hy];
+    const lies = land.deposit[i] !== NONE || land.tree[i] !== -1;
+    if (p === 0 && Math.max(Math.abs(dx), Math.abs(dy)) <= 2 && lies)
+      faults.push(`something lies beside the house at (${dx}, ${dy})`);
+    if (p === 0 && dx * dx + dy * dy <= reach)
+      near.set(land.deposit[i] ?? NONE, (near.get(land.deposit[i] ?? NONE) ?? 0) + 1);
+  });
+  for (const d of things) {
+    const n = near.get(itemNamed(d) ?? NONE) ?? 0;
+    if (n < side * side) faults.push(`the house has ${n} ${d} within its power, not ${side * side}`);
+  }
+  return faults;
 }
 
 /**

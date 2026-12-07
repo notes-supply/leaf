@@ -15,7 +15,7 @@
  * holds what it is owed where it can, and the home holds what it is owed of each thing.
  */
 import { hash, vnoise } from "@sequoia-leaf/core/plane.ts";
-import { item, NONE } from "@sequoia-leaf/factory";
+import { item, NONE, REACH, squared } from "@sequoia-leaf/factory";
 
 import { firstPlaces, makeFirst, type PlotFacts, type Role, rolesOf, seededRoles, type Zone } from "./districts.ts";
 import { SEED, type SiteGround, treesAround } from "./ground.ts";
@@ -176,7 +176,7 @@ class Laying {
     return lies || on.trunk[j] === 1 || on.water[j] === 1;
   }
 
-  /** The seed's clay, stone and sand where they lie; then each plot's redwoods; then a wood's drifts. */
+  /** The seed's clay, stone and sand where they lie and nothing lies yet (an outpost's house's beds, `layHouse`); then each plot's redwoods; then a wood's drifts. */
   ground(salt: number): void {
     const [g, on] = [this.#g, this.#on];
     const stays: Readonly<Record<number, DepositName>> = {
@@ -189,7 +189,7 @@ class Laying {
     for (const own of dry)
       for (const i of own) {
         const d = stays[g.ground[i] ?? 0];
-        if (d !== undefined) this.put(i, d);
+        if (d !== undefined && on.deposit[i] === NONE) this.put(i, d);
       }
     this.tiles.forEach((own, p) => this.#redwoods(own, p, salt));
     for (const own of dry)
@@ -407,6 +407,83 @@ export function layDeposits(
     if (own) [own.main, own.lesser] = [role.main, role.lesser];
   });
   return laying.laid;
+}
+
+/** The square of the house's power reach in whole tiles, as the factory's power reads a depot's (`REACH.depot`). */
+const HOUSE_REACH = squared(REACH.depot);
+/** Tiles from the house's middle kept clear of everything, each way: its nine tiles and the ring round them, where belts reach it. */
+const HOUSE_CLEAR = 2;
+
+/**
+ * Lays an outpost's house's plot (`docs/COUNTRY.md` 10), never on the house or the ring round it
+ * (`HOUSE_CLEAR`, from its middle `at`): first each of the rule's things (`firsts`, its town's two) a
+ * bed `house.side` tiles by `house.side`, wholly within the house's power (`HOUSE_REACH`), where its
+ * tiles suit the thing best (`bedBy`); then the seed's clay, stone and sand round them, redwoods and
+ * drifts, as any plot takes them. Its tiles are `of`'s 0, -1 elsewhere. Gives the tiles of each thing
+ * laid by the house.
+ */
+export function layHouse(
+  g: SiteGround,
+  of: Int32Array,
+  on: Ground,
+  rule: Pick<SiteRule, "firsts" | "house">,
+  salt: number,
+  at: readonly [number, number],
+): Record<DepositName, number> {
+  const off = (i: number): [number, number] => [(i % g.w) - at[0], Math.floor(i / g.w) - at[1]];
+  const plot = Int32Array.from(of, (p, i) => {
+    const [dx, dy] = off(i);
+    return p === 0 && Math.max(Math.abs(dx), Math.abs(dy)) > HOUSE_CLEAR ? 0 : -1;
+  });
+  const laying = new Laying(g, plot, on, 1);
+  const suit = suiting(g, on.water, salt);
+  const laid = noDeposits();
+  // On the house's plot, within its power, dry and with nothing on it; apart, with nothing beside it either, so its two beds do not touch.
+  const room = (i: number): boolean => {
+    const [dx, dy] = off(i);
+    return plot[i] === 0 && dx * dx + dy * dy <= HOUSE_REACH && on.water[i] === 0 && on.deposit[i] === NONE;
+  };
+  const apart = (i: number): boolean =>
+    [i - g.w - 1, i - g.w, i - g.w + 1, i - 1, i + 1, i + g.w - 1, i + g.w, i + g.w + 1].every(
+      (j) => on.deposit[j] === undefined || on.deposit[j] === NONE,
+    );
+  const side = rule.house?.side ?? 0;
+  for (const d of rule.firsts) {
+    const k = DEPOSITS.indexOf(d);
+    const bed = bedBy(g.w, plot, side, { room, apart }, (j) => suit(k, j));
+    for (const i of bed) laying.put(i, d);
+    laid[d] = bed.length;
+  }
+  laying.ground(salt);
+  return laid;
+}
+
+/**
+ * The tiles of a bed by the house: the square `side` by `side` whose tiles all have room and lie apart
+ * from every other thing, and suit its thing best together (of two alike, the first in the land's
+ * order); where none has, the best-suited tiles with room one by one, those apart first.
+ */
+function bedBy(
+  w: number,
+  plot: Int32Array,
+  side: number,
+  free: { readonly room: (i: number) => boolean; readonly apart: (i: number) => boolean },
+  suit: (i: number) => number,
+): number[] {
+  const square = (i: number): number[] =>
+    Array.from({ length: side * side }, (_, k) => i + Math.floor(k / side) * w + (k % side));
+  let best: { tiles: number[]; score: number } | null = null;
+  for (let i = 0; i < plot.length; i++) {
+    if (plot[i] !== 0 || (i % w) + side > w) continue;
+    const tiles = square(i);
+    if (!tiles.every((j) => free.room(j) && free.apart(j))) continue;
+    const score = tiles.reduce((sum, j) => sum + suit(j), 0);
+    if (best === null || score > best.score) best = { tiles, score };
+  }
+  if (best !== null) return best.tiles;
+  const one = Array.from(plot.keys()).filter((i) => free.room(i));
+  const order = (i: number): number => (free.apart(i) ? 1 : 0);
+  return one.toSorted((a, b) => order(b) - order(a) || suit(b) - suit(a) || a - b).slice(0, side * side);
 }
 
 /** Lays the tiles each role still has to lay, and clears them: how many tiles of their things were added. */

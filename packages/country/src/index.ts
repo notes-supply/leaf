@@ -9,6 +9,8 @@ export {
   type DepositName,
   HOME_VERSION,
   homeRule,
+  OUTPOST_CLEARING,
+  OUTPOST_HOUSE_BED,
   OUTPOST_SHARE,
   OUTPOST_THINGS,
   OUTPOST_VERSION,

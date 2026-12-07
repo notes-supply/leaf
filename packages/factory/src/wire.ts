@@ -20,7 +20,7 @@ import { RULES, TAKES_TURNS } from "./kinds/list.ts";
 import { allowedRecipes, room as makerRoom, wants as makerWants } from "./kinds/maker.ts";
 import { besideWater, toward } from "./land.ts";
 import { CHARGED, FIRST_ROCKET, PAD_HOLDS, rocketSet } from "./launch.ts";
-import { deliver, giveGoal } from "./orders.ts";
+import { deliver, giveClearing, giveGoal } from "./orders.ts";
 import {
   carried,
   GATHER_WORK,
@@ -655,9 +655,9 @@ export const KIT: Kit = {
   wireOf,
   // What reaches the depot and the research; power.
   deliver,
+  giveClearing,
   giveGoal,
   litOf,
   litAt,
   pace: (y: Yard): number => power(y).pace,
 };
-export type { Kit };

@@ -288,9 +288,13 @@ Outposts and estates use the same function with other rules (section 10). A rule
 differs: its stamp, a plot's size, and how many times the guild land's rings' deposits each thing is
 given. Built: the home rule and the outpost rule (`outpostRule`, section 10): no stamp, natural plots
 over the whole outline, the one nearest the gate the house's (the land's first plot, which comes
-with the claim; the house on its nine tiles nearest the gate), the rest priced, cleared and owed
-from the guild land's second ring, its town's two things four times a home's share and nothing else
-laid, each thing by its ring (`farOff` false: an outpost rich in star crystal has it near its house),
+with the claim; the house on its nine tiles nearest the gate), laid first as any plot is (its ground's
+own clay, stone and sand, redwoods and drifts, never on the house or the ring of its own tiles round
+it) with a bed two tiles by two of each of its town's two things wholly within the house's power
+(`SiteRule.house`, rule version 3: before it the house's plot held nothing, and every plot round it
+had to be cleared first), the rest priced, cleared at half a home's clearing for the same size
+(`SiteRule.clearing`) and owed from the guild land's second ring, its town's two things four times a
+home's share and nothing else laid, each thing by its ring (`farOff` false: an outpost rich in star crystal has it near its house),
 and each of its two things given a first place as a home's are, of four times the guild land's first
 bed, on the plot that will cost least (so an open-country outpost has 96 tiles of coal in its second
 ring, which the guild land holds only from its fourth).
@@ -623,7 +627,11 @@ numbers and get their own balance pass and brief.
   own power and smog; the depot's stock is the home's. A command names its site; with no name it is
   the home's. (Built: 7.8.)
 - **An outpost** has no homestead. It has an outpost house, three tiles square, which powers and
-  lights as a depot does and sells nothing. Its land is rich in its town's two deposits, four times
+  lights as a depot does and sells nothing; it takes, on every side, what its own clearing asks for and
+  nothing else, paying nothing, so an outpost's land is cleared with goods carted from home (a route
+  the other way: a loading dock at home, a cart dock at the outpost, a belt into the house). Beside
+  it lies a bed two tiles by two of each of its town's two things, within its power, so the first
+  gatherer goes down at once. Its land is rich in its town's two deposits, four times
   a home's share of them. The plot round the house comes with the claim. Towns' deposits follow
   their kind: hills give ore and star crystal (stone lies everywhere in hill ground); a harbour sand
   and salvage; a wood's edge deadfall and resin; a crossing clay and tar; open country stone and coal,
@@ -642,7 +650,9 @@ numbers and get their own balance pass and brief.
   given one large build area. If what players find weak is a second outpost, the fix goes into
   outposts (what each town's kind brings) instead. The claim kind `estate` and the plan's
   second-kind sites stay as they are.
-- **Taking them.** The first outpost may be taken when tier 4's commission is done, a second at
+- **Taking them.** An offer says when a home first wants each of its town's two things, the tier
+  worked out by the rules from the goals (`FIRST_WANTED`: coal at tier 9, star crystal at 7, tar at 6,
+  salvage at 5), so nobody buys an outpost for a thing they cannot use yet. The first outpost may be taken when tier 4's commission is done, a second at
   tier 6, a third at tier 8; an estate at tier 6. The first outpost costs 50,000 Coins and each
   next one three times the last; an estate 2,000,000. (Built for outposts: a home is needed first,
   and an outpost may be given up while nothing stands on it but its house, for no Coins back:
@@ -650,7 +660,8 @@ numbers and get their own balance pass and brief.
 - **Routes and carts.** A route runs from one of your sites to another along the lanes and roads;
   its length is the plan's. A loading dock at the first site takes goods for the route. A cart
   dock at the other gives them out onto a belt in the order they came. A cart holds 200 things and
-  goes 16 tiles a second. A route starts with two carts; more cost Coins, up to 60. Goods on the
+  goes 16 tiles a second. A route starts with two carts, which begin three minutes after it is joined
+  (`CARTS_WAIT`), so the first leaves with a load; more cost Coins, up to 60. Goods on the
   road are part of the state and run while you are away, like everything else.
 - **Seen by all.** A route's carts are drawn on the roads for everyone, worked out from the route,
   the number of carts and the clock. They are never sent one by one.

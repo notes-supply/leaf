@@ -90,6 +90,7 @@ export {
   cartPrice,
   CARTS_FIRST,
   CARTS_MOST,
+  CARTS_WAIT,
   cartRefusal,
   joinDocks,
   loadRefusal,
@@ -145,12 +146,12 @@ export * from "./unlocks.ts";
 export { anyCarrying, placeYard, saveYard, type YardPlan, yardPlan, yardRefusal } from "./whole.ts";
 export { type KindGives, type KindPower, type PowerSummary, powerSummary } from "./supply.ts";
 export * from "./tiles.ts";
+export type { Kit } from "./kinds/kit.ts";
 export {
   ahead,
   ALL_BUT,
   carries,
   closedWays,
-  type Kit,
   KIT,
   nextOf,
   portTo,

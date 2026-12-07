@@ -133,7 +133,7 @@ describe("the yard you build in", () => {
     const standing = pageOf(HOUSE)?.standing;
     const blocks = standing?.blocks?.(Object.create(null));
     expect(blocks?.map((b) => b.body)).toEqual([KIND_INFO[HOUSE]?.what, GIVING_UP]);
-    expect(KIND_INFO[HOUSE]?.what).toContain("takes and sells nothing");
+    expect(KIND_INFO[HOUSE]?.what).toContain("Takes what this outpost's clearing asks for");
     const given: string[] = [];
     const hands = { giveUp: () => given.push("given up") };
     const [button] =

@@ -467,6 +467,9 @@ function fullV22(): F.Yard {
   const joined = F.joinDocks(y, { from: site, load: F.at(o, lx, lz), to: null, drop: F.at(y, dx, dz) }, 120);
   if (joined !== null) throw new Error(`the version 22 case's route is not joined: ${joined}`);
   const route = y.routes[0];
+  // Its carts begin three minutes after the join (`CARTS_WAIT`): the first leaves with nothing, and the
+  // things put in after go with the next, on the road 80 ticks on.
+  for (let k = 0; k <= F.CARTS_WAIT; k++) F.step(y);
   for (const n of [F.item("plank"), F.item("ore"), F.item("plank")]) if (route) F.push(route, F.WAITING, n);
   for (let k = 0; k < 80; k++) F.step(y);
   return y;

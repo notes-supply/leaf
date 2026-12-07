@@ -12,6 +12,7 @@ import * as F from "@sequoia-leaf/factory";
 import { Effect } from "effect";
 
 import { Coins, WELCOME_COINS } from "../src/play/coins.ts";
+import { LandRecords } from "../src/play/lands.ts";
 import type { Play } from "../src/play/service.ts";
 import { alice, bob, carol, countryLeaves, jsonOf, keep } from "./country-leaf.ts";
 import { A, B, C, OUTPOST, OUTPOST2, testSites } from "./country-sites.ts";
@@ -91,6 +92,30 @@ describe("taking an outpost", () => {
     expect([where["site"], where["kind"]]).toEqual([OUTPOST().n, "outpost"]);
     const still = await l.app.request(`/v1/game/country/stills/${OUTPOST().n}`);
     expect([still.status, (await jsonOf(still))["land"]]).toEqual([200, land]);
+  });
+
+  it("gives a land with a bed of each of its town's two things in the house's power: a gatherer there is the first command", async () => {
+    const l = leafWith();
+    await homed(l, "alice", alice, A.n);
+    const id = String((await jsonOf(await take(l, "alice")))["land"]);
+    const named = await l.leaf.run(LandRecords.use((lands) => lands.named([id])));
+    const body = "records" in named ? named.records.get(id) : undefined;
+    const land = body === undefined ? null : F.landFromRecord(body, id);
+    if (land === null) throw new Error("the outpost's land does not read");
+    // A tile of the house's plot within its power that holds something to gather.
+    const [hx, hy] = land.depot;
+    const reach = F.squared(F.REACH.depot);
+    const tile = Array.from(land.plot.keys()).find((i) => {
+      const [dx, dy] = [(i % land.w) - hx, Math.floor(i / land.w) - hy];
+      return land.plot[i] === 0 && land.deposit[i] !== F.NONE && dx * dx + dy * dy <= reach;
+    });
+    if (tile === undefined) throw new Error("nothing to gather by the house");
+    const at = { x: tile % land.w, y: Math.floor(tile / land.w) };
+    const res = await l.call("alice", "POST", "/v1/game/play/works", {
+      player: alice,
+      commands: [{ id: "g-1", do: "build", kind: "gatherer", ...at, dir: 0, tick: 0, site: OUTPOST().n }],
+    });
+    expect([res.status, JSON.stringify((await jsonOf(res))["results"])]).toEqual([200, '[{"id":"g-1","notes":[]}]']);
   });
 
   it("leaves the player free to move their home, the outposts coming across untouched", async () => {

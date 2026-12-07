@@ -145,8 +145,12 @@ export function giveGoal(y: Yard, g: Goal, thing: number, n: number): number {
   return took;
 }
 
-/** Gives the plot being cleared up to `n` of a thing it still wants, and tells a screen once it has all it wants; says how many it took. */
-function giveClearing(y: Yard, thing: number, n: number): number {
+/**
+ * Gives the plot being cleared up to `n` of a thing it still wants, and tells a screen once it has all
+ * it wants; says how many it took. The depot gives its yard's after the node in hand; an outpost's
+ * house gives its own, and nothing else (`kinds/house.ts`).
+ */
+export function giveClearing(y: Yard, thing: number, n: number): number {
   const c = y.clearing;
   const need = c ? (c.want[thing] ?? 0) - (c.filled[thing] ?? 0) : 0;
   if (!c || need <= 0) return 0;
