@@ -28,13 +28,13 @@ import { drawUnder, hideUnder } from "./under.ts";
 import {
   countryFar,
   countryStep,
+  drivenRoad,
   drivingStep,
   FAR,
   farSteps,
   furthestNear,
   markSize,
   natural,
-  ROAD_STEP,
   type Rung,
   rungOf,
   tilePx,
@@ -499,8 +499,8 @@ export function track(dt: number): void {
 /** Milliseconds the view eases over out to the driving rung and back in from it, as the pace eases from one ground's to another's. */
 const DRIVE_MS = 1000;
 
-/** The step a road between towns is driven at (`ROAD_STEP`): a test stands at the driving rung here before its art lands. */
-export const drivenRoad: { step: number | null } = { step: ROAD_STEP };
+/** The step a road between towns is driven at now (`zoom.ts`). */
+export { drivenRoad };
 
 /**
  * While you drive, the step for the trap's ground (`DriveZoom`), and back to the step you stood at once

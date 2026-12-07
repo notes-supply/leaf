@@ -42,6 +42,7 @@ import { S, toolHooks } from "../state.ts";
 import { stillsBeside } from "../stills/drawn.ts";
 import { walkedIn } from "../stills/watched.ts";
 import { giveWay, hearDid } from "../yard.ts";
+import { drivenRoad } from "../zoom.ts";
 import { Abroad } from "./abroad.ts";
 import { type Claim, claimsIn, whoseAt } from "./claims.ts";
 import { Crowd } from "./crowd.ts";
@@ -177,6 +178,7 @@ export class Out {
     this.solids = siteSolids(yard, country, beside);
     const floor = ground === null ? null : floorOf(ground);
     this.abroad = new Abroad(region, this.solids.you, at, floor, this.solids.trap);
+    this.abroad.roadHold = () => drivenRoad.step !== null;
     // A drive that cannot go on says so in the trap's own words (`trap.ts`), where a walk says it (`#stopped`).
     this.abroad.said = (text) => outHooks.short(this.abroad.drawn, text);
     this.#crossed = crossed;

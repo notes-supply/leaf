@@ -6,6 +6,11 @@
  * a key held down a winding road follows the road. At a fork the way asked picks the branch nearer it.
  * Asked clearly across the road, it leaves it.
  *
+ * At the driving rung the help is stronger (`Asking`): a key held without change keeps the road it is
+ * on whatever the road does, round its bends, over its bridges and on into the road it runs into; a
+ * fresh press keeps or joins a road only within `DRIVE.join` of the way asked, and a wider one leaves
+ * it. So following a road is holding a key, and leaving it is pressing again the way you want to go.
+ *
  * Its pace is the way's it is on or beside (the one it is kept on, else the nearest): a road's, or a
  * lane's, also on road ground that is no way's (a town's square); leaving every way, that pace is kept
  * for a breath, and then it is the open ground's.
@@ -15,6 +20,12 @@ import { along, type Line, type Lines, type Near } from "./lines.ts";
 
 /** The ground the trap is on, by its pace. */
 export type Ground = "road" | "lane" | "off";
+
+/**
+ * How the keys asking a way are judged: as at a near step; or at the driving rung, a key held
+ * without change since the last step, or a fresh press (`Reins`).
+ */
+export type Asking = "near" | "held" | "fresh";
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -29,6 +40,21 @@ function wayAlong(n: Near, angle: number): { sign: 1 | -1; off: number } {
 function atEnd(n: Near, sign: 1 | -1): boolean {
   const end = sign > 0 ? n.line.points.at(-1) : n.line.points[0];
   return end !== undefined && Math.hypot(end.x - n.x, end.y - n.y) < 1;
+}
+
+/** The way along a line nearest `angle`, of those `on` but `not`, within `most` of it; null for none. */
+function nearestWay(
+  on: readonly Near[],
+  angle: number,
+  most: number,
+  not: Line | null = null,
+): { n: Near; sign: 1 | -1 } | null {
+  let best: { n: Near; sign: 1 | -1; off: number } | null = null;
+  for (const n of on) {
+    const w = wayAlong(n, angle);
+    if (n.line !== not && (best === null || w.off < best.off)) best = { n, ...w };
+  }
+  return best !== null && best.off <= most ? { n: best.n, sign: best.sign } : null;
 }
 
 /** How many times its own breadth beside a line a trap kept on it may be and stay kept: once more than it may join one at. */
@@ -149,12 +175,20 @@ export class Reins {
    * along it, a point ahead along the road's line, and the most it may go to make the bend to it (an arc
    * to the point, at `DRIVE.turn`); else the way asked, at any speed.
    */
-  head(angle: number, x: number, y: number, head: number, speed: number, now: number): { angle: number; most: number } {
+  head(
+    angle: number,
+    x: number,
+    y: number,
+    head: number,
+    speed: number,
+    now: number,
+    asking: Asking = "near",
+  ): { angle: number; most: number } {
     const on = this.#on(x, y);
-    // A road it was kept on a breath ago is taken again as if it had never left it.
-    const best = this.#choose(on, angle, now < this.#onRoad);
+    // A road it was kept on a breath ago is taken again as if it had never left it (at a near step).
+    const best = asking === "near" ? this.#choose(on, angle, now < this.#onRoad) : this.#hold(on, angle, asking);
     if (best === null) {
-      if (now >= this.#onRoad) this.#held = null;
+      if (asking !== "near" || now >= this.#onRoad) this.#held = null;
       return { angle, most: Infinity };
     }
     this.#held = { line: best.n.line, sign: best.sign };
@@ -162,6 +196,22 @@ export class Reins {
     const ahead = inside(best.n, best.sign, x, y, Math.max(DRIVE.ahead.least, speed * DRIVE.ahead.seconds));
     const aim = along(best.n, ahead, best.sign);
     return { angle: Math.atan2(aim.y - y, aim.x - x), most: bendsAhead(best.n, best.sign, head, speed) };
+  }
+
+  /**
+   * At the driving rung, of the lines it is on, the one to be kept on, or none: with a key held without
+   * change, the road it is kept on whatever it does, and at its end the road it runs into (the one going
+   * on nearest the way it went); with a fresh press, or none kept, the one within `DRIVE.join` of the way asked.
+   */
+  #hold(on: readonly Near[], angle: number, asking: "held" | "fresh"): { n: Near; sign: 1 | -1 } | null {
+    const h = this.#held;
+    const kept = h === null ? undefined : on.find((n) => n.line === h.line);
+    if (asking === "held" && h !== null && kept !== undefined) {
+      if (!atEnd(kept, h.sign)) return { n: kept, sign: h.sign };
+      const onward = nearestWay(on, Math.atan2(kept.uy * h.sign, kept.ux * h.sign), Math.PI / 2, kept.line);
+      if (onward !== null) return onward;
+    }
+    return nearestWay(on, angle, DRIVE.join);
   }
 
   /** Of the lines it is on, the one to be kept on for the way asked, or none. */

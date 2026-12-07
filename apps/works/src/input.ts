@@ -80,7 +80,7 @@ export const inputHooks: {
   caller: (order: number) => void;
   /** Escape or Enter while the letter is up. */
   letter: () => boolean;
-  /** Whether a letter that must be read is up: it holds the keys that move you, or the view. */
+  /** Whether a letter that must be read is up: it holds every key that acts in the world, and those that move you or the view (`READING`). */
   reading: () => boolean;
   /** Escape with nothing else to put away: the settings menu. */
   settings: () => void;
@@ -176,8 +176,26 @@ const BARE: ReadonlySet<WorksAction> = new Set([...LOOKING, "home", "trap"]);
 
 /** Whether the yard's own building is to hand: not with the interface put away, out of the gate, or from the Site rung out. */
 const building = (): boolean => !isBare() && !outOfGate() && !beyondYard();
-/** Whether a key's action is done: a visitor only looks about, and so does anyone with the building stepped back. */
-const takes = (id: WorksAction): boolean => (!S.visiting || LOOKS.has(id)) && (building() || BARE.has(id));
+/**
+ * What may be done while a letter that must be read is up: look about (zoom, the town's rung, the
+ * borders), and put it away. No key acts in the world under it: not the trap's, Space, building,
+ * Undo or a panel. The walking keys are only noted as held: the way held is nothing while it is up
+ * (`wayHeld`), and they move you once it is put away.
+ */
+const READING: ReadonlySet<WorksAction> = new Set([
+  "up",
+  "left",
+  "down",
+  "right",
+  "zoomIn",
+  "zoomOut",
+  "map",
+  "borders",
+  "back",
+]);
+/** Whether a key's action is done: under a letter only looking about; a visitor only looks about, and so does anyone with the building stepped back. */
+const takes = (id: WorksAction): boolean =>
+  (!inputHooks.reading() || READING.has(id)) && (!S.visiting || LOOKS.has(id)) && (building() || BARE.has(id));
 
 interface Down {
   id: number;
