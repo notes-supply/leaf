@@ -425,47 +425,47 @@ try {
     throw new Error(`The page is not as a player's: ${wrong.join("; ")}. Nothing recorded would be a player's.`);
   // Every table says the state of the page it is of.
   console.log(`The page: ${stateOf(facts)}.`);
-  if (process.env.CLIP) {
-    await clips(Number(process.env.CLIP));
-    process.exit(0);
-  }
-  // Armed and acted on in one evaluation: the first row is the frame the press was made in, the drive's first draw among them.
-  const recording = ev<Recording>(
-    `(() => { const recording = window.works.record(${seconds * 1000}); ${ACT[scene]} return recording; })()`,
-    seconds * 1000 + COMMAND_MS,
-  );
-  // A walk is D held, a real key from the browser's own input, for the whole recording.
-  if (scene === "walk") await keyD("keyDown");
-  const { clock, rows } = await recording;
-  if (scene === "walk") await keyD("keyUp");
-  const late = framesNotAsPlayers(rows, asked);
-  // A refused recording kept for what it shows of a page not as a player's, under a name that says so.
-  if (late.length > 0 && process.env.KEEP)
-    writeFileSync(join(out, "refused-frames.json"), JSON.stringify({ clock, rows }, null, 1));
-  if (late.length > 0) throw new Error(`The recording is not of a player's page: ${late.join("; ")}.`);
-  writeFileSync(join(out, "frames.json"), JSON.stringify({ clock, rows }, null, 1));
-  const shot = await bidi.send("browsingContext.captureScreenshot", { context });
-  const data = Reflect.get(Reflect.get(shot, "result") ?? {}, "data");
-  if (typeof data === "string") writeFileSync(join(out, "end.png"), Buffer.from(data, "base64"));
-  const dts = rows.map((r) => r.dt).toSorted((a, b) => a - b);
-  const q = (p: number): number => dts[Math.min(dts.length - 1, Math.floor(p * dts.length))] ?? 0;
-  const start = rows[0]?.t ?? 0;
-  console.log(
-    `${scene} at ${w}x${h}: ${rows.length} frames in ${seconds} s of the ${clock} clock; dt p50 ${q(0.5).toFixed(1)} p95 ${q(0.95).toFixed(1)} max ${q(1).toFixed(1)} ms`,
-  );
-  for (const r of rows.filter((x) => x.dt > 20)) {
-    const parts = Object.entries(r.parts)
-      .toSorted((a, b) => b[1] - a[1])
-      .map(([k, v]) => `${k} ${v.toFixed(1)}`)
-      .join(", ");
-    console.log(
-      `  +${(r.t - start).toFixed(0)} ms: ${r.dt.toFixed(1)} ms, z ${r.z}, picture ${r.picture.join("x")} at ${r.scale} to an art pixel, card ${r.behind === null ? "-" : r.behind ? "behind" : "done"}, floor waiting ${r.waiting ?? "-"}: ${parts}`,
+  // A clip instead of a recording; either way the browser is ended below, as every run's is.
+  if (process.env.CLIP) await clips(Number(process.env.CLIP));
+  else {
+    // Armed and acted on in one evaluation: the first row is the frame the press was made in, the drive's first draw among them.
+    const recording = ev<Recording>(
+      `(() => { const recording = window.works.record(${seconds * 1000}); ${ACT[scene]} return recording; })()`,
+      seconds * 1000 + COMMAND_MS,
     );
+    // A walk is D held, a real key from the browser's own input, for the whole recording.
+    if (scene === "walk") await keyD("keyDown");
+    const { clock, rows } = await recording;
+    if (scene === "walk") await keyD("keyUp");
+    const late = framesNotAsPlayers(rows, asked);
+    // A refused recording kept for what it shows of a page not as a player's, under a name that says so.
+    if (late.length > 0 && process.env.KEEP)
+      writeFileSync(join(out, "refused-frames.json"), JSON.stringify({ clock, rows }, null, 1));
+    if (late.length > 0) throw new Error(`The recording is not of a player's page: ${late.join("; ")}.`);
+    writeFileSync(join(out, "frames.json"), JSON.stringify({ clock, rows }, null, 1));
+    const shot = await bidi.send("browsingContext.captureScreenshot", { context });
+    const data = Reflect.get(Reflect.get(shot, "result") ?? {}, "data");
+    if (typeof data === "string") writeFileSync(join(out, "end.png"), Buffer.from(data, "base64"));
+    const dts = rows.map((r) => r.dt).toSorted((a, b) => a - b);
+    const q = (p: number): number => dts[Math.min(dts.length - 1, Math.floor(p * dts.length))] ?? 0;
+    const start = rows[0]?.t ?? 0;
+    console.log(
+      `${scene} at ${w}x${h}: ${rows.length} frames in ${seconds} s of the ${clock} clock; dt p50 ${q(0.5).toFixed(1)} p95 ${q(0.95).toFixed(1)} max ${q(1).toFixed(1)} ms`,
+    );
+    for (const r of rows.filter((x) => x.dt > 20)) {
+      const parts = Object.entries(r.parts)
+        .toSorted((a, b) => b[1] - a[1])
+        .map(([k, v]) => `${k} ${v.toFixed(1)}`)
+        .join(", ");
+      console.log(
+        `  +${(r.t - start).toFixed(0)} ms: ${r.dt.toFixed(1)} ms, z ${r.z}, picture ${r.picture.join("x")} at ${r.scale} to an art pixel, card ${r.behind === null ? "-" : r.behind ? "behind" : "done"}, floor waiting ${r.waiting ?? "-"}: ${parts}`,
+      );
+    }
+    console.log(`frames and the end's picture in ${out}`);
+    // A row's `t` is on the page's clock; a profile's times are from the epoch.
+    if (process.env.PROFILE !== undefined)
+      console.log(`the page's clock began at ${await ev<number>("performance.timeOrigin")} ms from the epoch`);
   }
-  console.log(`frames and the end's picture in ${out}`);
-  // A row's `t` is on the page's clock; a profile's times are from the epoch.
-  if (process.env.PROFILE !== undefined)
-    console.log(`the page's clock began at ${await ev<number>("performance.timeOrigin")} ms from the epoch`);
 } finally {
   // Closed by itself, Firefox writes its profiler's profile as it goes (`PROFILE`): the rig's own Firefox is waited for.
   if (process.env.PROFILE !== undefined) {
