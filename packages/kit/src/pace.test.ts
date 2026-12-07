@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 
-import { HOVER_MS, IDLE_MS, paced, REST_FPS } from "./pace.ts";
+import { HOVER_MS, IDLE_MS, paced, REST_FPS, ScreenPace } from "./pace.ts";
 import { scope } from "./scope.ts";
 
 /** The screen's frames, by hand: `draw(t)` draws the one asked for, at `t`. */
@@ -137,5 +137,22 @@ describe("a game's frames", () => {
     expect(frames.size).toBe(0);
     r.loop.wake();
     expect(frames.size).toBe(0);
+  });
+});
+
+describe("the screen's frame time", () => {
+  test("is read from the frames at full rate: 6.9 ms at 144 a second, 16.7 at 60, whatever ran long or rested between", () => {
+    for (const hz of [144, 60]) {
+      const pace = new ScreenPace();
+      let t = 0;
+      for (let k = 0; k < 200; k++) {
+        // A frame in seven runs long (two screen frames), and a stretch of resting frames at 20 a second.
+        t += (k % 7 === 6 ? 2 : 1) * (1000 / hz);
+        pace.frame(t, true);
+      }
+      for (let k = 0; k < 40; k++) pace.frame((t += 1000 / REST_FPS), false);
+      for (let k = 0; k < 20; k++) pace.frame((t += 1000 / hz), true);
+      expect(pace.frameMs).toBeCloseTo(1000 / hz, 1);
+    }
   });
 });

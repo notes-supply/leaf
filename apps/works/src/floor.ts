@@ -29,6 +29,7 @@
  */
 
 import type { Land, Plot } from "@sequoia-leaf/factory";
+import { screenFrameMs } from "@sequoia-leaf/kit/pace.ts";
 import type { Painter, Sheet } from "@sequoia-leaf/kit/painter.ts";
 import { clamp, makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
 
@@ -43,7 +44,12 @@ export const CLEARS = { speed: 260, reach: 420 } as const;
 
 /** A chunk of the ground: a whole number of tiles each way, and a plot (sixteen tiles by twelve) is two chunks by two. */
 export const CHUNK = { w: 128, h: 96 } as const;
-/** Painting ahead takes what is left of a frame until this many milliseconds after the frame began. */
+/**
+ * Painting ahead takes what is left of a frame until this share of the screen's frame time after it
+ * began (`SHARE`), and never past `BUDGET` milliseconds: at 60 frames a second the 6 it always had, at
+ * 144 under 3, so the frames keep the screen's pace; resting at 20 a second, no more than it did.
+ */
+const SHARE = 0.4;
 const BUDGET = 6;
 /** The longest a frame waits for the ground its view lacks, in milliseconds: past it, the chunk being painted is the last. */
 const SHOWN_MS = 50;
@@ -212,6 +218,7 @@ export class Floor {
   readonly #speed = { x: 0, y: 0 };
   /** The window painted ahead at the last frame, and whose the land was then, for `waiting`. */
   #last: { span: Span | null; hands: Hands | null } = { span: null, hands: null };
+
   readonly #unmoved: () => void;
   /**
    * Where the chunks' grid lies in the page's space: chunk (`c`, `r`) is the page's box at `c` chunks
@@ -539,12 +546,13 @@ export class Floor {
   }
 
   /**
-   * Paints ahead of need in what is left of a frame that began at `began` (the clock's time), for the
+   * Paints ahead of need in what is left of a frame that began at `began` (the clock's time), on a
+   * screen whose frames come every `frame` milliseconds (the page's, `screenFrameMs`), for the
    * camera's view (in the page's pixels): the window laid out round where the camera is going, its
    * chunks nearest that way first, a step at a time (`GroundSource.painting`); nothing once the frame
    * has run long, but a step after `STARVED` such frames.
    */
-  paintAhead(given: Hands, page: Box, began: number): void {
+  paintAhead(given: Hands, page: Box, began: number, frame = screenFrameMs()): void {
     const hands = this.#whose(given);
     const view = this.#grid(page);
     const way = this.#way(view);
@@ -552,7 +560,7 @@ export class Floor {
     this.#last = { span, hands };
     const todo = `${hands.whose} ${span.c0},${span.r0},${span.c1},${span.r1}`;
     if (this.#todo?.for === todo && this.#todo.left.length === 0 && !this.#busy) return;
-    const until = began + BUDGET;
+    const until = began + Math.min(BUDGET, SHARE * frame);
     const late = this.#clock() >= until;
     if (late && ++this.#starved < STARVED) return;
     this.#starved = 0;
@@ -612,6 +620,9 @@ export function floorFor(src: GroundSource, p: Painter): Floor {
   }
   return page.floored.floor;
 }
+
+/** The ground the page's floor is painted from, once it has one: for a review page timing a chunk's painting. */
+export const floorSource = (): GroundSource | null => page.floored?.src ?? null;
 
 /** The page's floor's window, in art pixels, once it has one. */
 export const floorWindow = (): { w: number; h: number } | null => page.floored?.floor.window ?? null;
