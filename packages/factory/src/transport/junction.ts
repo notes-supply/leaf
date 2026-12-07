@@ -10,7 +10,7 @@ import { ahead, farDir, otherMouth, WAY_TURN } from "../tiles.ts";
 import { tunnelOf, type Wire, type Yard } from "../yard.ts";
 import { comeFirst, takeReady } from "./arrival.ts";
 import { handIntoSegment } from "./line.ts";
-import { feedsTarget, mergeSource } from "./pull.ts";
+import { feedsTarget, firstWay, joins, mergeSource, wayRanked } from "./pull.ts";
 import {
   arrivalPos,
   arrivesAt,
@@ -216,6 +216,12 @@ function outsStepped(y: Yard, s: number, wire: Wire, del: Delivery): boolean {
   return true;
 }
 
+/** A fast carrier of one tile stepped behind a merge takes what waits to come into it now too, as one more than one thing hands into does (`opened`). */
+function takesWaiting(y: Yard, i: number, node: number, wire: Wire, del: Delivery): void {
+  if (merges(wire, node) || (CARRY[y.grade[i] ?? 0] ?? 0) <= ACROSS || (wire.nodeHeadroom[node] ?? -1) < 0) return;
+  takeReady(y, i, node, wire, del);
+}
+
 /**
  * Once a fast carrier more than one thing hands into has stepped (`Wire.merging`, its tile `j`), the
  * carriers of one tile that hand to it step at once, and those that hand to them, while all they hand
@@ -224,14 +230,21 @@ function outsStepped(y: Yard, s: number, wire: Wire, del: Delivery): boolean {
  */
 export function drain(y: Yard, j: number, wire: Wire, del: Delivery): void {
   const isSplitter = y.kind[j] === SPLITTER;
-  const singles = ((wire.waysIn[nodeAt(wire, j)] ?? 0) & SINGLES) >> 4;
-  for (let s = 0; s < 4; s++) {
-    if (((singles >> s) & 1) === 0) continue;
+  const at = nodeAt(wire, j);
+  const singles = ((wire.waysIn[at] ?? 0) & SINGLES) >> 4;
+  if (singles === 0) return;
+  const ways = isSplitter ? 4 : 3;
+  const turns = del.takesTurns(y, j);
+  const turn = firstWay(y, j, isSplitter, del);
+  for (let r = 0; r < ways; r++) {
+    const s = wayRanked(wire, at, r, turns, turn, ways);
+    if (s < 0 || ((singles >> s) & 1) === 0) continue;
     const src = mergeSource(y, j, s, isSplitter);
     const node = nodeAt(wire, src);
     if (wire.nodeStepped[node] === wire.phase || !feedsTarget(y, src, y.kind[src] ?? NONE, j, del)) continue;
     if (!outsStepped(y, src, wire, del)) continue;
     stepJunction(y, src, wire, del);
+    takesWaiting(y, src, node, wire, del);
     drain(y, src, wire, del);
   }
 }
@@ -302,7 +315,8 @@ function handIntoSingle(
   }
   const v = CARRY[y.grade[to] ?? 0] ?? 0;
   const pull = wire.nodePull[node] ?? 0;
-  const pos = arrivalPos(over, vFrom, v, fromWait, pull, wire.nodeHeadroom[node] ?? 0);
+  const packs = fromWait || joins(y, to, node, side, wire, del);
+  const pos = arrivalPos(over, vFrom, v, packs, pull, wire.nodeHeadroom[node] ?? 0);
   const isFar = isFarMouth(y, to);
   if (
     pos >= ACROSS &&

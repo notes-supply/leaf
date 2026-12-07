@@ -20,7 +20,7 @@ import {
 } from "../tables.ts";
 import { ahead, farInDir, farInTile, farOut, otherMouth, WAY_TURN, wayIn } from "../tiles.ts";
 import { holderOf, take, tunnelOf, type Wire, type Yard } from "../yard.ts";
-import { clearTunnelSlot, type Delivery, LEN_MASK, tunnelItem, tunnelProg } from "./shared.ts";
+import { clearTunnelSlot, type Delivery, LEN_MASK, MERGING, ORDER, tunnelItem, tunnelProg } from "./shared.ts";
 
 function takeSegTile(
   y: Yard,
@@ -199,4 +199,31 @@ export function mergeSide(y: Yard, j: number, s: number, isSplitter: boolean): n
 export function firstWay(y: Yard, j: number, isSplitter: boolean, del: Delivery): number {
   if (!del.takesTurns(y, j)) return 0;
   return isSplitter ? (y.turn[j] ?? 0) >> 2 : (y.turn[j] ?? 0);
+}
+
+/** The way in of `j` that comes `r`th in the order it takes them: by its turn where they take turns, else as the tick steps them (`ORDER`). */
+export function wayRanked(wire: Wire, node: number, r: number, turns: boolean, turn: number, ways: number): number {
+  if (turns) return (turn + r) % ways;
+  return r < 3 ? ((wire.waysIn[node] ?? 0) >> (ORDER + 2 * r)) & 3 : -1;
+}
+
+/**
+ * Whether a thing handed into the fast merging carrier `to` (its node) by its side `side` comes up
+ * behind what went before it, as a thing that waited does, so the place it takes leaves no gap ahead
+ * of it: one that joins the line there from a belt, a tunnel or a holder; and at a carrier whose ways
+ * do not take turns, any thing once something has gone on through it this tick (`fresh`), since the way
+ * that comes first keeps every place and none may be left empty.
+ */
+export function joins(y: Yard, to: number, node: number, side: number, wire: Wire, del: Delivery): boolean {
+  if (((wire.waysIn[node] ?? 0) & MERGING) === 0) return false;
+  const from = toward(y.land, to, side);
+  if (from < 0) return false;
+  return !isSingle(y, from, wire) || (!del.takesTurns(y, to) && !fresh(y, to, node, wire));
+}
+
+/** Whether nothing has gone on through the carrier `to` (its node) yet this tick: its room is all it has. */
+function fresh(y: Yard, to: number, node: number, wire: Wire): boolean {
+  const v = CARRY[y.grade[to] ?? 0] ?? 0;
+  const len = node < wire.segCount ? (wire.segLen[node] ?? 0) & LEN_MASK : 1;
+  return (wire.nodeHeadroom[node] ?? -1) >= len * ACROSS + v;
 }

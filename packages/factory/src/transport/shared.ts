@@ -6,6 +6,12 @@ import type { TileList, Wire, Yard } from "../yard.ts";
 
 /** Maximum pass-through hops in one tick: guards pure-junction cycles without limiting real lines. */
 export const MAX_DEPTH = 16;
+/**
+ * Set in `Wire.segBlocked` where a fast carrier took the thing on a belt's first tile in before the belt
+ * stepped (`arrival.ts`), with how far past the belt's end it went below it: the belt steps as if that
+ * thing had gone on then (`stepSegment`).
+ */
+export const TOOK_TAIL = 0x8000;
 /** Bit 15 in `Wire.segLen` marks a pure closed belt loop. */
 export const LOOP_BIT = 0x8000;
 export const LEN_MASK = 0x7fff;
@@ -62,6 +68,8 @@ export interface Delivery {
 export const FEEDS = 0x0f;
 export const SINGLES = 0xf0;
 export const MERGING = 0x100;
+/** Where `Wire.waysIn` keeps, for a carrier whose ways in do not take turns, the way the tick steps first, then second and third, two bits each. */
+export const ORDER = 9;
 /** Whether the node `node` is a fast carrier more than one thing hands into (`Wire.waysIn`). */
 export const merges = (wire: { readonly waysIn: Uint16Array }, node: number): boolean =>
   ((wire.waysIn[node] ?? 0) & MERGING) !== 0;

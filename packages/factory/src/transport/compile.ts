@@ -17,6 +17,7 @@ import {
   EMPTY_U16,
   LOOP_BIT,
   MERGING,
+  ORDER,
   targetList,
   tileList,
 } from "./shared.ts";
@@ -250,37 +251,60 @@ function isFastSingle(y: Yard, i: number, nodeOf: Int16Array, segCount: number, 
   return SPANS[k] !== 1 || fedFarMouth(y, i, k, inCount);
 }
 
-/** Whether the tile `src` is a carrier of one tile that hands on by stepping as one (not a tunnel's mouth). */
-const singleAt = (y: Yard, src: number, nodeOf: Int16Array, segCount: number): boolean =>
-  CARRIES[y.kind[src] ?? NONE] === 1 && SPANS[y.kind[src] ?? NONE] !== 1 && (nodeOf[src] ?? -1) >= segCount;
+/** What the ways in of fast carriers are worked out from: the plumbing so far, and where each tile steps in `order`. */
+interface Plumbing {
+  readonly y: Yard;
+  readonly nodeOf: Int16Array;
+  readonly segCount: number;
+  readonly heads: readonly number[];
+  /** Each tile's place in `order`, or -1. */
+  readonly stepsAt: Int32Array;
+}
 
-/** The ways in of the fast carrier `j` (a single tile, or a belt's tail), a bit each (`FEEDS`, `SINGLES`). */
-function waysOf(y: Yard, j: number, nodeOf: Int16Array, segCount: number): number {
-  const isSplitter = y.kind[j] === SPLITTER;
+/** Whether the tile `src` is a carrier of one tile that hands on by stepping as one (not a tunnel's mouth). */
+const singleAt = (p: Plumbing, src: number): boolean =>
+  CARRIES[p.y.kind[src] ?? NONE] === 1 && SPANS[p.y.kind[src] ?? NONE] !== 1 && (p.nodeOf[src] ?? -1) >= p.segCount;
+
+/** Where in `order` the tile `src` hands on: its belt's, tunnel's or piece's place; past every other where it has none. */
+function stepOf(p: Plumbing, src: number): number {
+  const at = p.stepsAt[repOf(p.y, src, p.nodeOf, p.segCount, p.heads)] ?? -1;
+  return at < 0 ? 0x7fffffff : at;
+}
+
+/**
+ * The order the tick steps the ways in of `j` (0 behind, 1 left, 2 right), as `ORDER` keeps it: the way
+ * that steps first hands first, as at every grade, so where they do not take turns it comes first.
+ */
+function orderOf(p: Plumbing, j: number): number {
+  const ways = [0, 1, 2];
+  const at = ways.map((s) => {
+    const src = mergeSource(p.y, j, s, false);
+    return src < 0 || (p.y.kind[src] ?? NONE) === NONE ? 0x7fffffff : stepOf(p, src);
+  });
+  ways.sort((a, b) => (at[a] ?? 0) - (at[b] ?? 0) || a - b);
+  return ways.reduce((bits, s, r) => bits | (s << (ORDER + 2 * r)), 0);
+}
+
+/** The ways in of the fast carrier `j` (a single tile, or a belt's tail), a bit each (`FEEDS`, `SINGLES`), and their order (`ORDER`). */
+function waysOf(p: Plumbing, j: number): number {
+  const isSplitter = p.y.kind[j] === SPLITTER;
   const ways = isSplitter ? 4 : 3;
   let bits = 0;
-  for (let s = !isSplitter && (y.span[j] ?? 0) < 0 ? 1 : 0; s < ways; s++) {
-    const src = mergeSource(y, j, s, isSplitter);
-    if (src < 0 || (y.kind[src] ?? NONE) === NONE) continue;
-    bits |= singleAt(y, src, nodeOf, segCount) ? 0x10 << s : 1 << s;
+  for (let s = !isSplitter && (p.y.span[j] ?? 0) < 0 ? 1 : 0; s < ways; s++) {
+    const src = mergeSource(p.y, j, s, isSplitter);
+    if (src < 0 || (p.y.kind[src] ?? NONE) === NONE) continue;
+    bits |= singleAt(p, src) ? 0x10 << s : 1 << s;
   }
-  return bits;
+  return isSplitter ? bits : bits | orderOf(p, j);
 }
 
 /** Marks each belt faster than a tile a tick whose tail more than one thing hands into, with its ways in: says whether any is. */
-function tailsIn(
-  y: Yard,
-  out: Uint16Array,
-  segCount: number,
-  tails: readonly number[],
-  nodeOf: Int16Array,
-  inCount: Uint8Array,
-): boolean {
+function tailsIn(p: Plumbing, out: Uint16Array, tails: readonly number[], inCount: Uint8Array): boolean {
   let any = false;
-  for (let s = 0; s < segCount; s++) {
+  for (let s = 0; s < p.segCount; s++) {
     const t0 = tails[s] ?? 0;
-    if ((CARRY[y.grade[t0] ?? 0] ?? 0) <= ACROSS || (inCount[t0] ?? 0) < 2) continue;
-    out[s] = waysOf(y, t0, nodeOf, segCount) | MERGING;
+    if ((CARRY[p.y.grade[t0] ?? 0] ?? 0) <= ACROSS || (inCount[t0] ?? 0) < 2) continue;
+    out[s] = waysOf(p, t0) | MERGING;
     any = true;
   }
   return any;
@@ -291,24 +315,24 @@ function tailsIn(
  * thing hands into: a carrier of one tile, a far mouth that takes turns, or a belt whose tail is fed
  * from more than one side (`takeReady`). Empty where no node merges.
  */
-function waysInOf(
-  y: Yard,
-  nodeOf: Int16Array,
-  nodeCount: number,
-  segCount: number,
-  tails: readonly number[],
-  inCount: Uint8Array,
-): Uint16Array {
+function waysInOf(p: Plumbing, nodeCount: number, tails: readonly number[], inCount: Uint8Array): Uint16Array {
   const out = new Uint16Array(nodeCount);
-  let any = tailsIn(y, out, segCount, tails, nodeOf, inCount);
-  for (let i = 0; i < y.kind.length; i++) {
-    const node = nodeOf[i] ?? -1;
-    if (node < segCount || !isFastSingle(y, i, nodeOf, segCount, inCount)) continue;
-    const merging = (inCount[i] ?? 0) >= 2 || SPANS[y.kind[i] ?? NONE] === 1;
-    out[node] = waysOf(y, i, nodeOf, segCount) | (merging ? MERGING : 0);
+  let any = tailsIn(p, out, tails, inCount);
+  for (let i = 0; i < p.y.kind.length; i++) {
+    const node = p.nodeOf[i] ?? -1;
+    if (node < p.segCount || !isFastSingle(p.y, i, p.nodeOf, p.segCount, inCount)) continue;
+    const merging = (inCount[i] ?? 0) >= 2 || SPANS[p.y.kind[i] ?? NONE] === 1;
+    out[node] = waysOf(p, i) | (merging ? MERGING : 0);
     any ||= merging;
   }
   return any ? out : EMPTY_U16;
+}
+
+/** Each tile's place in `order`, -1 for one not in it. */
+function stepsOf(order: TileList, n: number): Int32Array {
+  const at = new Int32Array(n).fill(-1);
+  for (let o = 0; o < order.length; o++) at[order[o] ?? 0] = o;
+  return at;
 }
 
 /** The fast carriers of one tile, in the order things are handed on in: downstream first. */
@@ -356,10 +380,8 @@ export function compileTransport(y: Yard, taken: Uint8Array, del: Delivery): Com
     nodeStepped: new Uint8Array(nodeCount),
     fast: fastOf(y, order, nodeOf, segCount, inCount),
     waysIn: waysInOf(
-      y,
-      nodeOf,
+      { y, nodeOf, segCount, heads, stepsAt: stepsOf(order, n) },
       nodeCount,
-      segCount,
       tiles.length > 0 ? starts.map((st) => tiles[st] ?? 0) : [],
       inCount,
     ),

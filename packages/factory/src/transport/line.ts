@@ -6,6 +6,7 @@ import { toward } from "../land.ts";
 import { ACROSS, CARRY, NONE } from "../tables.ts";
 import type { TileList, Wire, Yard } from "../yard.ts";
 import { comeFirst, takeReady } from "./arrival.ts";
+import { joins } from "./pull.ts";
 import {
   arrivalPos,
   arrivesAt,
@@ -18,6 +19,7 @@ import {
   pullFor,
   segViaAt,
   targetAt,
+  TOOK_TAIL,
 } from "./shared.ts";
 
 // ---------- closed belt loops ----------
@@ -186,7 +188,7 @@ function tryExitSeg(
 ): number {
   if (wire.waysIn.length !== 0) comeFirst(y, out, side, over, v, p === ACROSS, wire, del, 0);
   if (!del.accepts(y, out, n, side, wire)) return -1;
-  const at = arrivesAt(y, out, over, v, p === ACROSS, wire);
+  const at = arrivesAt(y, out, over, v, p === ACROSS || merges(wire, wire.nodeOf[out] ?? -1), wire);
   y.item[t] = NONE;
   y.prog[t] = 0;
   y.via[t] = 0;
@@ -196,7 +198,19 @@ function tryExitSeg(
 
 const uAt = (a: { readonly [i: number]: number | undefined }, i: number): number => a[i] ?? 0;
 
-function stepOpenSegment(y: Yard, s: number, len: number, wire: Wire, waiting: Uint8Array, del: Delivery): void {
+/**
+ * Advances an open segment. `took` is how far past its end its first tile's thing went where a fast
+ * carrier took it in before it stepped (`TOOK_TAIL`), or -1: it steps as if that thing had gone on now.
+ */
+function stepOpenSegment(
+  y: Yard,
+  s: number,
+  len: number,
+  wire: Wire,
+  waiting: Uint8Array,
+  del: Delivery,
+  took: number,
+): void {
   const start = uAt(wire.segStart, s);
   const tiles = wire.segTiles;
   const t0 = uAt(tiles, start);
@@ -207,12 +221,12 @@ function stepOpenSegment(y: Yard, s: number, len: number, wire: Wire, waiting: U
   const end = len * ACROSS;
   const items = y.item;
   const progs = y.prog;
-  const hadTail = items[t0] !== NONE;
+  const hadTail = items[t0] !== NONE || took >= 0;
 
-  let limit = end + v;
+  let limit = took >= 0 ? end + took - ACROSS : end + v;
   let blockedK = len;
-  let hadAny = false;
-  let moved = false;
+  let hadAny = took >= 0;
+  let moved = took >= 0;
   let headRefused = false;
 
   for (let k = len - 1; k >= 0; k--) {
@@ -283,6 +297,7 @@ function stepSelfLoopSegment(y: Yard, s: number, len: number, wire: Wire, waitin
 
 /** Advances an open 1D belt segment `s` (or closed loop), updating its headroom/pull/blocked state. */
 export function stepSegment(y: Yard, s: number, wire: Wire, waiting: Uint8Array, del: Delivery): void {
+  const took = wire.segBlocked[s] ?? 0;
   wire.nodeStepped[s] = wire.phase;
   wire.nodeHeadroom[s] = -1;
   wire.nodePull[s] = 0;
@@ -298,7 +313,7 @@ export function stepSegment(y: Yard, s: number, wire: Wire, waiting: Uint8Array,
     stepSelfLoopSegment(y, s, len, wire, waiting, del);
     return;
   }
-  stepOpenSegment(y, s, len, wire, waiting, del);
+  stepOpenSegment(y, s, len, wire, waiting, del, (took & TOOK_TAIL) === 0 ? -1 : took & ~TOOK_TAIL);
 }
 
 function placeInSegment(
@@ -353,7 +368,8 @@ export function handIntoSegment(
   const v = uAt(CARRY, uAt(y.grade, head));
   const end = len * ACROSS;
   const pull = uAt(wire.nodePull, s);
-  const rawPos = arrivalPos(over, vFrom, v, fromWait, pull, uAt(wire.nodeHeadroom, s));
+  const packs = fromWait || joins(y, t0, s, side, wire, del);
+  const rawPos = arrivalPos(over, vFrom, v, packs, pull, uAt(wire.nodeHeadroom, s));
   if (
     targetAt(wire.segOut, s, y.kind.length) !== t0 &&
     tryPassThrough(y, head, s, n, rawPos, end, v, pull, wire, del, depth)

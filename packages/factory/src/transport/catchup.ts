@@ -8,7 +8,7 @@ import { ACROSS, CARRY, NONE, SPAN_MOST, SPLITTER } from "../tables.ts";
 import { otherMouth } from "../tiles.ts";
 import { tunnelOf, type Wire, type Yard } from "../yard.ts";
 import { blockedOver, carrierRoom, nodeAt, routeJunction, setNode } from "./junction.ts";
-import { feedsTarget, firstWay, isSingle, mergeSide, mergeSource, pullFromFeeder } from "./pull.ts";
+import { feedsTarget, firstWay, isSingle, mergeSide, mergeSource, pullFromFeeder, wayRanked } from "./pull.ts";
 import { arrivesAt, clearTunnelSlot, type Delivery, tunnelItem, tunnelProg } from "./shared.ts";
 import { farOnTurn } from "./tunnel.ts";
 
@@ -19,7 +19,9 @@ import { farOnTurn } from "./tunnel.ts";
  */
 function pullFromSingle(y: Yard, src: number, dst: number, side: number, wire: Wire, del: Delivery): boolean {
   const n = y.item[src] ?? NONE;
-  if (n === NONE || (y.prog[src] ?? 0) < ACROSS || !feedsTarget(y, src, y.kind[src] ?? NONE, dst, del)) return false;
+  // A splitter picks its own way out, first and in turn, as it sends again (`sendAgain`).
+  if (n === NONE || y.kind[src] === SPLITTER || (y.prog[src] ?? 0) < ACROSS) return false;
+  if (!feedsTarget(y, src, y.kind[src] ?? NONE, dst, del)) return false;
   if (!del.accepts(y, dst, n, side, wire)) return false;
   const v = CARRY[y.grade[src] ?? 0] ?? 0;
   const node = nodeAt(wire, src);
@@ -70,12 +72,14 @@ function pullFromOwnTunnel(y: Yard, far: number, wire: Wire, del: Delivery): boo
 }
 
 /** Takes one waiting thing into the fast carrier `j` from its ways in, from the one whose turn it is. Says whether it did. */
-function pullOnce(y: Yard, j: number, isSplitter: boolean, wire: Wire, del: Delivery): boolean {
+function pullOnce(y: Yard, j: number, node: number, isSplitter: boolean, wire: Wire, del: Delivery): boolean {
   const ways = isSplitter ? 4 : 3;
+  const turns = del.takesTurns(y, j);
   const turn = firstWay(y, j, isSplitter, del);
   const far = !isSplitter && (y.span[j] ?? 0) < 0;
   for (let w = 0; w < ways; w++) {
-    const s = (turn + w) % ways;
+    const s = wayRanked(wire, node, w, turns, turn, ways);
+    if (s < 0) continue;
     if (far && s === 0) {
       if (pullFromOwnTunnel(y, j, wire, del)) return true;
       continue;
@@ -121,6 +125,6 @@ export function catchUp(y: Yard, wire: Wire, del: Delivery): void {
     if (node < 0 || !sendAgain(y, j, node, wire, del)) continue;
     const isSplitter = y.kind[j] === SPLITTER;
     for (let pulled = 0; pulled < 8 && y.item[j] === NONE && (wire.nodeHeadroom[node] ?? -1) >= 0; pulled++)
-      if (!pullOnce(y, j, isSplitter, wire, del)) break;
+      if (!pullOnce(y, j, node, isSplitter, wire, del)) break;
   }
 }
