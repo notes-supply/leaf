@@ -57,23 +57,25 @@ function nearCapital(o: Out): boolean {
  * yard"; inside a neighbour's fence (`inside`), where you are their visitor, "Visiting Quillon's
  * yard". A neighbour's home as the page knows it now (`yard`, `stills/awaited.ts`): its yard not
  * drawn yet, "Quillon's yard, coming"; Leaf's word that the site holds none, "Quillon's site", for
- * there is no yard there to name. Null for none.
+ * there is no yard there to name. A neighbour's outpost is what it is: "Quillon's outpost". Null for
+ * none.
  */
 export function siteWords(whose: Whose | null, me: string, inside = false, yard: YardNow = "drawn"): string | null {
   if (whose === null) return null;
   const { claim, on } = whose;
-  const words = claim.owner === me ? "your yard" : neighbours(claim.name, yard);
+  const words = claim.owner === me ? "your yard" : neighbours(claim.name, claim.kind === "outpost" ? "outpost" : yard);
   if (inside && on && claim.owner !== me) return `Visiting ${words}`;
   return on ? words.charAt(0).toUpperCase() + words.slice(1) : `Beside ${words}`;
 }
 
-/** A neighbour's home in words, by their name (null while Leaf knows none), as its yard is now: drawn, coming, or none. */
-const NEIGHBOURS: Readonly<Record<YardNow, (name: string | null) => string>> = {
+/** A neighbour's place in words, by their name (null while Leaf knows none): a home as its yard is now (drawn, coming, or none), or an outpost. */
+const NEIGHBOURS: Readonly<Record<YardNow | "outpost", (name: string | null) => string>> = {
   drawn: (name) => (name === null ? "a home" : `${name}'s yard`),
   coming: (name) => (name === null ? "a home, its yard coming" : `${name}'s yard, coming`),
   none: (name) => (name === null ? "a held site" : `${name}'s site`),
+  outpost: (name) => (name === null ? "an outpost" : `${name}'s outpost`),
 };
-const neighbours = (name: string | null, yard: YardNow): string => NEIGHBOURS[yard](name);
+const neighbours = (name: string | null, place: YardNow | "outpost"): string => NEIGHBOURS[place](name);
 
 /**
  * Where you are, in words: the town's country, and whose site you are on or beside, or Guild Town's

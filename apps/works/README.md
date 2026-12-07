@@ -370,7 +370,7 @@ plan (`openCountry`). Any other yard opens alone. Open:
   coming" while a home's yard is on its way (not asked yet, its still coming, or its land's art being
   made), and the bar "Thistledown's yard, coming"; where Leaf says the site holds no yard, or for an
   outpost, the sign is its holder's name alone, and for a home with none the bar calls it
-  "Thistledown's site", not a yard (`ui/abroad.ts`). Further out, the map says "Yard coming" under its
+  "Thistledown's site", not a yard, and an outpost "Thistledown's outpost" (`ui/abroad.ts`). Further out, the map says "Yard coming" under its
   holder's plate, as the page last knew near in (`map/draw.ts`: the first of a held site's plates to
   give way where they crowd). Once its yard is drawn, none of this shows. Every gate's sign stands over
   all that moves (a name is never under a cart or a person), and is enlarged by a whole number where
