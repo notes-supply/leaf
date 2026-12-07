@@ -37,6 +37,7 @@ import { heldBox, takenUp } from "./held.ts";
 import { type Layout, layout } from "./layout.ts";
 import { countryFar } from "./map/country.ts";
 import { countryMarkers, yardLamplight } from "./map/markers.ts";
+import { drawMarked } from "./map/pressed.ts";
 import { FarYards } from "./map/yards.ts";
 import { dashes } from "./marks.ts";
 import { fromCountry, origin, toCountry } from "./origin.ts";
@@ -45,6 +46,7 @@ import { alarm, blockColour, makePlan, overPlan, paintPlan, type Plan } from "./
 import { builds, eyeX, eyeY, type Group, S, standsOn, tileNudge, type Tool } from "./state.ts";
 import { stillsShown } from "./stills/drawn.ts";
 import { troubled } from "./trouble.ts";
+import { mapCovers } from "./ui/covers.ts";
 import { countryFar as farRungs, drivenRoad, tilePx } from "./zoom.ts";
 
 /** A plan for each size a step is drawn at, made when first gone out to; and its picture on the card, with which painting of the plan it shows (-1 once the card took it back). */
@@ -157,7 +159,8 @@ export function drawPlan(
     country.ownLand(y.land, L.owned);
     const near = neighboursFar(dx, dy, z);
     country.stillLands(near);
-    country.frame(g, { s: TILE * z, c, w: view[0], h: view[1] }, performance.now());
+    // The names placed clear of the interface over the map where it is now (`ui/covers.ts`).
+    country.frame(g, { s: TILE * z, c, w: view[0], h: view[1] }, performance.now(), mapCovers());
     if (P < 2) return [dx, dy];
     // The neighbours' yards the page holds still, as your own is drawn, under it.
     farYards.draw(g, near, P);
@@ -291,15 +294,18 @@ export function drawPlanMarks(g: Pen, y: Yard, dx: number, dy: number): void {
   if (P >= 2) yardMarks(g, y, dx, dy, P);
   // In the country, markers as large as the words, facing the way they go (`map/markers.ts`).
   const far = countryFar.now;
-  if (far !== null)
+  if (far !== null) {
+    // The place pressed on the map, marked while its card is up (`map/pressed.ts`), under the markers.
+    drawMarked(g, dx, dy, z, far.px);
     countryMarkers(g, dx, dy, z, far.px, {
-      names: () => far.plates(g),
+      // The names clear of you, your trap and the interface over the map.
+      names: (mine) => far.plates(g, [...mine, ...mapCovers()]),
       onSquare: (px, py) => {
         const at = toCountry(px, py);
         return far.onSquare(Math.floor(at.x / TILE), Math.floor(at.y / TILE));
       },
     });
-  else {
+  } else {
     planYou(g, dx, dy, z);
     planOthers(g, dx, dy, z);
   }

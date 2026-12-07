@@ -13,10 +13,9 @@
  * site that holds your yard, the offer to take it there (`home/here.ts`); and the people nearest you,
  * each a press to look at them, as a visit shows the yard's owner.
  */
-import { close as closeCards } from "@sequoia-leaf/kit/card.ts";
+import { close as closeCards, shown as cardUp } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { CORAL } from "@sequoia-leaf/kit/palette.ts";
-import { whole } from "@sequoia-leaf/kit/say.ts";
 import { faceFor, facesCame } from "@sequoia-leaf/kit/skin.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
@@ -26,13 +25,15 @@ import { atTownGate, townGate } from "../figure/square.ts";
 import { float } from "../fx.ts";
 import type { Here, Offered } from "../home/here.ts";
 import { toCountry } from "../origin.ts";
+import { wayWords } from "../places.ts";
 import { yardSfx } from "../sound.ts";
 import { S } from "../state.ts";
 import { awayBySite, awayWords } from "../stills/catching.ts";
 import { walkedIn, type Watched } from "../stills/watched.ts";
 import { setTool } from "../tools.ts";
+import { coversMoved } from "./covers.ts";
 import { $, button, pic, shows } from "./parts.ts";
-import { pressHome } from "./places-card.ts";
+import { listsPlaces, pressHome } from "./places-card.ts";
 
 /** How many of the people nearest you the bar shows. */
 export const NEAR = 4;
@@ -128,7 +129,6 @@ export function trapPlace(o: Out): TrapPlace {
 
 /** How the trap is, in words: what its button does and says where you stand (`tip`), and how it is going (null where nothing is to say). */
 export function trapWords(o: Out): { button: string; busy: boolean; state: string | null; tip: string } {
-  const t = o.abroad.trap;
   const waits = o.trapWaitsAt;
   // Where it waits for you, under the button's words while it comes and waits: "At Quillon's gate".
   const at = waits === null ? null : `At ${waits}`;
@@ -148,7 +148,7 @@ export function trapWords(o: Out): { button: string; busy: boolean; state: strin
       return {
         button: "Get down",
         busy: false,
-        state: ridingWords(t, o.trip.left),
+        state: ridingWords(o),
         tip: "It draws up, and you get down beside it.",
       };
     case "down":
@@ -159,12 +159,28 @@ export function trapWords(o: Out): { button: string; busy: boolean; state: strin
   }
 }
 
-/** How the trap is while you are up in it: standing, driven, or driven to a place you chose, with how far is left (`left`, tiles; none where it cannot be known). */
-function ridingWords(t: Out["abroad"]["trap"], left: number | null): string {
+/**
+ * How far is left of a drive to a place you chose, in tiles, while the bar says it ("973 tiles left"):
+ * up in the trap while it drives itself there, on a trip (`Out.trip`); none at any other time, nor once
+ * it has drawn up, whatever the estimate still says. A place's mark stays on the map for as long
+ * (`ui/place-card.ts`): the one condition, read by both.
+ */
+export function tilesLeftSaid(o: Pick<Out, "abroad" | "trip">): number | null {
+  // The drive is on while the trap drives itself along a way to where it was sent (`Trap.goingTo`): through a turn on
+  // the spot and a wait for land at a corner; over as it draws up there, gets stuck, takes the keys, or you get down.
+  // Not its speed, and not the estimate of how far is left.
+  const going = o.abroad.trap?.goingTo ?? null;
+  return o.abroad.phase === "riding" && going !== null ? o.trip.left : null;
+}
+
+/** How the trap is while you are up in it: on a drive to a place you chose, with how far is left; else setting off, standing, or driven. */
+function ridingWords(o: Out): string {
+  const left = tilesLeftSaid(o);
+  if (left !== null) return `${wayWords(Math.max(1, left))} left`;
+  const t = o.abroad.trap;
   // Its way being looked for (`figure/asking.ts`): a moment, said as setting off.
   if (t?.settingOff === true) return "Setting off";
-  if (t === null || t.speed <= 0) return "In the trap";
-  return left === null ? "Driving" : `${whole(Math.max(1, Math.round(left)))} tiles left`;
+  return t === null || t.speed <= 0 ? "In the trap" : "Driving";
 }
 
 /** What Home is called: with no yard here, the town its gate takes you to. */
@@ -172,16 +188,19 @@ export const homeName = (o: Out): string => (o.yardless ? CAPITAL : "Home");
 
 /** What Home does from where you are, in words. */
 export function homeWords(o: Out): string {
-  const far = whole(Math.round(o.homeTiles()));
+  // With an outpost, Home lists your places (`places-card.ts`): its tip says so.
+  if (listsPlaces(o))
+    return "Shows your places: home, then each outpost, with how far each is. Choose one to go there.";
+  const far = wayWords(o.homeTiles());
   const gate = o.yardless ? TOWN_GATE : "your gate";
   const [waits, by] = [o.trapWaitsAt, o.gateName()];
-  if (o.abroad.phase === "riding") return `Drives you to ${gate} by the roads. It is ${far} tiles away.`;
-  if (waits !== null)
-    return `Walks you to the trap at ${waits}, and it drives you to ${gate} by the roads. It is ${far} tiles away.`;
-  if (o.homeTiles() <= HOME_WALK) return `Walks you to ${gate}. It is ${far} tiles away.`;
+  const away = o.homeTiles() < 1 ? "You are there." : `It is ${far} away.`;
+  if (o.abroad.phase === "riding") return `Drives you to ${gate} by the roads. ${away}`;
+  if (waits !== null) return `Walks you to the trap at ${waits}, and it drives you to ${gate} by the roads. ${away}`;
+  if (o.homeTiles() <= HOME_WALK) return `Walks you to ${gate}. ${away}`;
   if (by !== null)
-    return `Calls the trap to ${by}, walks you out to it, and drives you to ${gate} by the roads. It is ${far} tiles away.`;
-  return `Calls the trap and drives you to ${gate} by the roads. It is ${far} tiles away.`;
+    return `Calls the trap to ${by}, walks you out to it, and drives you to ${gate} by the roads. ${away}`;
+  return `Calls the trap and drives you to ${gate} by the roads. ${away}`;
 }
 
 /**
@@ -253,7 +272,9 @@ export function abroadBar(asks: AbroadAsks): () => void {
     document.body.classList.toggle("abroad", away);
     if (!away) return;
     setTool(null);
-    closeCards();
+    // The yard's cards go; the map's (a place's) is not the walk's, and stays.
+    const up = cardUp();
+    if (up === null || !outHooks.mapCard(up.ref)) closeCards();
     asks.closePanel();
     S.nudge = null;
     S.brought = null;
@@ -288,6 +309,8 @@ export function abroadBar(asks: AbroadAsks): () => void {
   );
   host.append(where, offer, el("div", "acts", {}, trap, home, land), people);
   const refresh = shows(abroadPrint, (p) => {
+    // The bar coming or going changes what stands over the map (`ui/covers.ts`); grown, it is measured again (`main.ts`).
+    if (host.hidden !== (p === null)) coversMoved();
     host.hidden = p === null;
     if (p === null) return;
     land.hidden = !p.land;

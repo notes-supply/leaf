@@ -49,6 +49,7 @@ import { floorShown } from "./floor.ts";
 import { updateFx } from "./fx.ts";
 import { offerHome } from "./home/offer.ts";
 import { initInput, inputHooks, pointInFrame, stepInput } from "./input.ts";
+import { stepMapCard } from "./map-press.ts";
 import { countryFar } from "./map/country.ts";
 import { opening } from "./opened.ts";
 import { firstGround } from "./opening.ts";
@@ -65,12 +66,15 @@ import { NO_LESSONS, type Nudge, stepLessons } from "./teach.ts";
 import { cancel, keepAim } from "./tools.ts";
 import { initBoard } from "./ui/board.ts";
 import { followCards, initCard, keepCardBeside, refreshCard } from "./ui/card.ts";
+import { coversMoved, shows } from "./ui/covers.ts";
 import { initDock, refreshDock } from "./ui/dock.ts";
 import { initHud, myYard, refreshHud, sheetFloor } from "./ui/hud.ts";
 import { letters } from "./ui/letter.ts";
 import { feed, initNotes, tickNotes } from "./ui/notes.ts";
 import { initPanels, panelHooks, refreshPanel } from "./ui/panels.ts";
 import { $ } from "./ui/parts.ts";
+import { placeTick } from "./ui/place-card.ts";
+import { rungHooks } from "./ui/rungs.ts";
 import { startSettings } from "./ui/settings.ts";
 import { viewHooks } from "./ui/views.ts";
 import { rememberView } from "./view-choice.ts";
@@ -93,6 +97,8 @@ function refreshAll(): void {
   refreshDock();
   refreshPanel();
   refreshCard();
+  // A place's card on the map says how far it is again (`ui/place-card.ts`).
+  placeTick();
 }
 
 /** The parts whose size `measure` reads: it reads them again whenever one of them changes size. */
@@ -106,6 +112,8 @@ const MEASURED = ["top", "side", "books", "dock", "hand", "track", "visit", "stu
  * it again.
  */
 function measure(): void {
+  // What stands over the map is read again when next asked (`ui/covers.ts`).
+  coversMoved();
   const root = document.documentElement.style;
   const top = $("top").getBoundingClientRect();
   root.setProperty("--toph", `${Math.round(top.bottom)}px`);
@@ -114,6 +122,9 @@ function measure(): void {
   // alone, whichever stands fixed down the side. What stands beside it keeps clear of it.
   const column = [$("side"), $("books")].find((e) => getComputedStyle(e).position === "fixed") ?? $("books");
   root.setProperty("--sidew", `${Math.round(window.innerWidth - column.getBoundingClientRect().left)}px`);
+  // Where the way out and the gear end: a sheet at the foot that runs under them, the books stepped back, stops there.
+  const corner = [...$("corner").children].map((e) => e.getBoundingClientRect().bottom);
+  root.setProperty("--cornerb", `${Math.round(Math.max(0, ...corner))}px`);
   const dock = $("dock").getBoundingClientRect();
   root.setProperty("--dockh", `${Math.round(dock.height)}px`);
   // The line over the dock is as wide as it: unrounded, so that their edges meet.
@@ -136,13 +147,27 @@ function measure(): void {
   // the research, a walk's bar (`index.html`).
   const floor = sheetFloor(hand, dock);
   root.setProperty("--sheet-floor", `${Math.round(window.innerHeight - floor)}px`);
+  // The country's bar, which the key to the outlines stands over on a phone (`ui/outline-key.ts`).
+  root.setProperty("--abroadh", `${Math.round($("abroad").getBoundingClientRect().height)}px`);
   const walk = $("walk").getBoundingClientRect();
   root.setProperty("--sheet-top", `${Math.round(Math.max(top.bottom, track.bottom, study.bottom, walk.bottom))}px`);
-  // On a narrow screen the order in hand runs the width of it, and the yard is clear only below.
-  inset.top = track.width > window.innerWidth * 0.6 ? Math.max(top.bottom, track.bottom, study.bottom) : top.bottom;
+  // On a narrow screen the order in hand runs the width of it, and the yard is clear only below. What
+  // is not shown covers nothing: beyond the yard's rungs, and with no yard here, the building steps
+  // back (`body.far`, `body.yardless`), along the bottom the country's bar alone, so Back to you puts
+  // you in the middle of what you see.
+  const narrow = shown($(S.visiting ? "visit" : "track")) && track.width > window.innerWidth * 0.6;
+  inset.top = narrow ? Math.max(top.bottom, track.bottom, study.bottom) : top.bottom;
+  const abroad = $("abroad");
+  const bottom = shown(handEl) ? hand.top : shown(abroad) ? abroad.getBoundingClientRect().top : window.innerHeight;
   // A visit has nothing along the bottom.
-  inset.bottom = S.visiting ? 0 : Math.max(0, window.innerHeight - hand.top);
+  inset.bottom = S.visiting ? 0 : Math.max(0, window.innerHeight - bottom);
 }
+
+/** Whether a part of the interface shows: not hidden, laid out, and not made invisible by its style or its parents'. */
+const shown = (e: HTMLElement): boolean => shows(e, (x) => getComputedStyle(x).visibility);
+
+// The building stepping back beyond the yard's rungs, or forward again, changes what covers the screen.
+rungHooks.changed = measure;
 
 /**
  * Says a nudge beside the part of the interface it is about (a book's button, the grades over the
@@ -288,6 +313,8 @@ function paceDrawing(frame: (now: number, dt: number) => void, art: Art): void {
     // What a frame does after it is drawn is its own work too, counted by part (`spent.ts`): your yards and the yard's round, then the far map's made ahead.
     // A yard on its site waiting for its country: the gate's word, and you out into the country once its land outside is in.
     stepComing();
+    // A place's card on the map: what it says now, beside its place as the map moves (`map-press.ts`).
+    stepMapCard();
     lap("round");
     // What the far map makes once (its pictures, the capital's names), and with the trap called the first far picture, made ahead in one share of the frame's time: never in the frame that first shows them.
     // One budget with the floor's painting ahead, never less than its own least; none while the way back in waits (`farAheadUntil`).

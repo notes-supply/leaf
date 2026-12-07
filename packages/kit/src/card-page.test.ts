@@ -4,9 +4,21 @@
  */
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
-import { canvasCard, close, deck, moveCard, pick, pinnedBeside, point, refresh, register, surface } from "./card.ts";
+import {
+  canvasCard,
+  close,
+  deck,
+  moveCard,
+  pick,
+  pinnedBeside,
+  point,
+  refresh,
+  register,
+  shown as cardUp,
+  surface,
+} from "./card.ts";
 import { el } from "./dom.ts";
-import { aPage, type Part } from "./standin.ts";
+import { aPage, Part } from "./standin.ts";
 
 /** The window the card is placed in: 1280 by 800, where a finger's card is no sheet. */
 const WINDOW = { innerWidth: 1280, innerHeight: 800, matchMedia: () => ({ matches: false }) };
@@ -142,6 +154,35 @@ describe("a card drawn again", () => {
     expect(cards(page.body)[0]?.className.split(" ")).toContain("sheet");
     expect(pinnedBeside("gauge:1")).toBe(false);
   });
+  test("placed as a game's thing asks (`Keep`), tells the game where it stands, beside the thing or as a sheet", () => {
+    if (!shown.page) throw new Error("no page");
+    register("gauge", () => ({ name: "Gauge" }));
+    const told: { sheet: boolean; x: number; y: number }[] = [];
+    const keep = {
+      placed: (at: { x: number; y: number }, sheet: boolean) => void told.push({ sheet, x: at.x, y: at.y }),
+    };
+    pick("gauge:1", 600, 300, 32, 32, keep);
+    close();
+    Object.defineProperty(globalThis, "window", { value: { ...WINDOW, matchMedia: () => ({ matches: true }) } });
+    deck.pin("gauge:2", { x: 600, y: 300, w: 32, h: 32, keep: { ...keep, foot: true } }, "touch", canvasCard);
+    expect(told.map((t) => t.sheet)).toEqual([false, true]);
+    // Beside the thing, clear of it; along the foot, across the page from its left.
+    expect([told[0]?.x !== 600 || told[0]?.y !== 300, told[1]?.x]).toEqual([true, 0]);
+  });
+  test("kept by its game (`Keep`), moves with its thing by as much, on the side it took, across the middle; it chooses again only where it no longer fits", () => {
+    if (!shown.page) throw new Error("no page");
+    register("gauge", () => ({ name: "Gauge" }));
+    const at: { x: number; y: number }[] = [];
+    const keep = { placed: (b: { x: number; y: number }) => void at.push({ x: b.x, y: b.y }) };
+    pick("gauge:1", 200, 300, 32, 32, keep);
+    // The thing carried across the middle of an 1280 wide page, 12 a frame: 60 frames.
+    for (let k = 1; k <= 60; k++) moveCard(canvasCard, { x: 200 + k * 12, y: 300, w: 32, h: 32, keep });
+    const offsets = new Set(at.map((p, k) => `${p.x - (200 + k * 12)},${p.y - 300}`));
+    expect([at.length, offsets.size]).toEqual([61, 1]);
+    // Carried past the page's edge, it does not leave it: it chooses again.
+    moveCard(canvasCard, { x: 1270, y: 300, w: 32, h: 32, keep });
+    expect(at.at(-1)?.x).toBeLessThanOrEqual(1280 - 4);
+  });
   test("for a thing that has left the page, with no place kept, is put away, not shown at the page's corner", () => {
     const page = shown.page;
     if (!page) throw new Error("no page");
@@ -199,5 +240,19 @@ describe("a card drawn again", () => {
     refresh();
     expect(document.activeElement?.getAttribute("data-focus")).toBe("in-3");
     expect(card.contains(document.activeElement)).toBe(false);
+  });
+});
+
+describe("the card that is up", () => {
+  test("asked for each frame, reads nothing of the page's layout", () => {
+    const page = shown.page;
+    if (!page) throw new Error("no page");
+    register("gauge", () => ({ name: "Gauge" }));
+    pick("gauge:1", 600, 300, 32, 32);
+    const reads = spyOn(Part.prototype, "getBoundingClientRect");
+    reads.mockClear();
+    for (let i = 0; i < 60; i++) expect(cardUp()).toEqual({ ref: "gauge:1", pinned: true });
+    expect(reads).toHaveBeenCalledTimes(0);
+    reads.mockRestore();
   });
 });

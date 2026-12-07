@@ -9,11 +9,10 @@ import { townNames } from "@sequoia-leaf/country";
 import { yardsOf } from "@sequoia-leaf/factory";
 import { close, type Description, pick, register } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
-import { tilesText } from "@sequoia-leaf/kit/say.ts";
 
 import { out } from "../figure/out.ts";
 import { fromCountry, toCountry } from "../origin.ts";
-import { placeDoor, placeName, roadTiles, roadTilesTo, type YourPlace, yourPlaces } from "../places.ts";
+import { placeDoor, placeName, roadTiles, roadTilesTo, wayWords, type YourPlace, yourPlaces } from "../places.ts";
 import { S } from "../state.ts";
 
 /** The list's card's reference. */
@@ -61,18 +60,21 @@ export function placesCard(): Description | null {
     actions: places.map((p) => ({
       label: placeName(p, places, towns),
       look: "wood sm",
-      after: el("span", "k-label", { text: tilesText(roadTiles(o.region, at, p)) }),
+      after: el("span", "k-label", { text: wayWords(roadTiles(o.region, at, p)) }),
       on: () => goTo(p),
     })),
   };
 }
 
+/** Whether Home lists your places (more than one yard of yours here) rather than going home: what its press does, and so what its tip says (`homeWords`). */
+export const listsPlaces = (o: { readonly yardless: boolean }): boolean => !o.yardless && yardsOf(S.world).length >= 2;
+
 /** Home pressed in the country's bar (`button`): with more than one yard of yours, the list beside it; else home. */
 export function pressHome(button: HTMLElement): void {
   const o = out();
   if (o === null) return;
-  if (o.yardless || yardsOf(S.world).length < 2) homeByRoad(o);
-  else void showPlaces(button);
+  if (listsPlaces(o)) void showPlaces(button);
+  else homeByRoad(o);
 }
 
 /** Home, as Home goes: how far it is by road (`roadTilesTo`, its town the nearest its gate) is how far is left as you go. */

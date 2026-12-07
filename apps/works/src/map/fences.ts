@@ -46,6 +46,14 @@ const PAINTS: Readonly<Record<Look, Paint>> = {
 /** The tints a holder's fence is drawn in, one for each holder by their name (`holderTint`): none gold, which is yours, or cream, which is pressed. */
 const HOLDERS = [SKY[3], CORAL, WATER[2], GREEN[4], CLAY[2] ?? CORAL, SKY[5]] as const;
 
+/** The key to the outlines at the Town rung (`ui/outline-key.ts`): what each look says, and the fence colours it is drawn in (somebody's in a few of the holders' tints). */
+export const OUTLINE_KEY: readonly (readonly [string, readonly string[]])[] = [
+  ["Free", [PAINTS.free.fence]],
+  ["Taken, a colour each", [HOLDERS[0], HOLDERS[1], HOLDERS[2]]],
+  ["Yours", [PAINTS.yours.fence]],
+  ["Not for you", [PAINTS.cannot.fence]],
+];
+
 /** Which of the holders' tints a holder's name has: the same for the same name everywhere. */
 export function holderTint(name: string): number {
   let h = 7;

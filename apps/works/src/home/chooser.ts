@@ -282,6 +282,12 @@ export class Chooser {
     this.#redraw();
   }
 
+  /** Opens the chooser at a site (pressed on the far map, `ui/place-card.ts`): picked once its town is in. */
+  showAt(site: number): void {
+    this.show();
+    void this.#loading?.then(() => this.#pick(site));
+  }
+
   /** Takes the chooser down; what it fetched is kept for the next time. */
   close(): void {
     if (this.#life === null || this.#c.stage.is === "taking") return;

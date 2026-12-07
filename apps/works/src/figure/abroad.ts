@@ -191,6 +191,11 @@ export class Abroad {
     return this.#phase === "up" || this.#phase === "riding";
   }
 
+  /** Whether the trap draws up for you to get down: still up in it, it takes no tap. */
+  get drawingUp(): boolean {
+    return this.#phase === "riding" && this.#leaving;
+  }
+
   /** The ground the trap goes at while you are up in it (what the view is driven at goes by); null on foot. */
   get ground(): Ground | null {
     return this.driving ? (this.#trap?.band ?? "off") : null;

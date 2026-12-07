@@ -18,6 +18,7 @@
  */
 import { along, roadsWay } from "@sequoia-leaf/country";
 import { type Land, NONE, type Place, type Yard, yardsOf } from "@sequoia-leaf/factory";
+import { tilesText } from "@sequoia-leaf/kit/say.ts";
 import type { Region } from "@sequoia-leaf/land";
 
 import { outsideGate } from "./figure/gate.ts";
@@ -129,6 +130,13 @@ export function roadTilesTo(region: Region, at: Place, door: Place, town: number
     Math.hypot(door.x / 16 - there.x, door.y / 16 - there.y)
   );
 }
+
+/**
+ * How far a way is, in words, wherever the page says it: a place's card on the map, Your places, Home's
+ * tip, the bar while you drive. The one place it is said, so the time by trap joins the tiles here
+ * alone once the road's pace is settled. Under a tile, "Here".
+ */
+export const wayWords = (tiles: number): string => (tiles < 1 ? "Here" : tilesText(tiles));
 
 /** Forgets Leaf's words on lands (a test's own page). */
 export const forgetPlaces = (): void => asked.clear();

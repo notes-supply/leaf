@@ -13,6 +13,8 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { setTool } from "../tools.ts";
 import type { Rung } from "../zoom.ts";
+import { coversMoved, shows } from "./covers.ts";
+import { outlineKey } from "./outline-key.ts";
 import { button } from "./parts.ts";
 
 /** The rungs, near to far, as the bar names them. */
@@ -23,11 +25,23 @@ const RUNGS: readonly (readonly [Rung, string])[] = [
   ["country", "Country"],
 ];
 
-/** What the bar's presses do, and the rung the view stands at: the camera's (`camera.ts`). */
-export const rungHooks: { to: (r: Rung) => void; back: () => void; now: () => Rung | null } = {
+/**
+ * What the bar's presses do, and the rung the view stands at: the camera's (`camera.ts`); what is told
+ * the building stepped back or forward (the page measures what the interface covers again: `main.ts`);
+ * and what is told the rung changed at all (a place's card goes: `place-card.ts`).
+ */
+export const rungHooks: {
+  to: (r: Rung) => void;
+  back: () => void;
+  now: () => Rung | null;
+  changed: () => void;
+  stepped: () => void;
+} = {
   to: () => undefined,
   back: () => undefined,
   now: () => null,
+  changed: () => undefined,
+  stepped: () => undefined,
 };
 
 /** The bar's plates and Back to you, once it is up. */
@@ -57,12 +71,19 @@ export const yardOnly = <T>(it: T | null): T | null => (beyondYard() ? null : it
 /** The view stands at a rung (null for a yard alone): the bar shows it lit, and the page steps the yard's building back from the Site rung, the hand put down. */
 export function tellRung(r: Rung | null): void {
   const was = beyondYard();
+  // A rung changed changes what stands over the map (the bar, the key, the yard's building stepping back).
+  if (r !== shown.rung) {
+    rungHooks.stepped();
+    coversMoved();
+  }
   shown.rung = r;
   // Stepping back, the building puts down what was in hand, as going out of the gate does (`abroad.ts`); coming back in picks nothing up.
   if (beyondYard() && !was) setTool(null);
   if (bar.nav === null || bar.back === null) return;
   document.body.classList.toggle("far", beyondYard());
   document.body.classList.toggle("map", asMap());
+  // The key to the outlines shows at the Town rung alone (`outline-key.ts`).
+  document.body.classList.toggle("town-rung", r === "town");
   bar.nav.hidden = r === null;
   bar.plates.forEach((p, i) => {
     const lit = RUNGS[i]?.[0] === r;
@@ -76,6 +97,8 @@ export function tellRung(r: Rung | null): void {
   const near = document.body.classList.contains("yardless") ? "Near" : "Yard";
   const first = bar.plates[0]?.firstElementChild;
   if (first && first.textContent !== near) first.textContent = near;
+  // What covers the screen changed with the building stepping back or forward: the middle the view keeps you in with it.
+  if (beyondYard() !== was) rungHooks.changed();
 }
 
 /** Room kept between the bar and what it keeps clear of, in the page's pixels. */
@@ -101,16 +124,6 @@ export function placeClear(card: Box | null, h: number, tall: number, floor: num
     ? `top: ${top}px; transform: none`
     : `left: ${Math.round(card.right + CLEAR)}px; top: ${Math.round(card.top)}px; transform: none`;
 }
-
-/** What of an element tells whether it shows. */
-interface Panel {
-  readonly hidden: boolean | string;
-  getClientRects(): { readonly length: number };
-}
-
-/** Whether an element shows: not hidden, laid out, and not made invisible by its own style or its parents' (`visibility`: the far rungs, a page with no yard). */
-export const shows = <E extends Panel>(e: E | null, visibility: (e: E) => string): e is E =>
-  e !== null && e.hidden === false && e.getClientRects().length > 0 && visibility(e) !== "hidden";
 
 /** An element's visibility as its style and its parents' make it. */
 const styled = (e: Element): string => getComputedStyle(e).visibility;
@@ -140,11 +153,13 @@ export function rungBar(): () => void {
   bar.back = button("wood back-to-you", [el("span", "", { text: "Back to you" })], () => rungHooks.back());
   bar.nav = el("nav", "rungs k-s", { "aria-label": "Zoom" }, ...bar.plates, bar.back);
   bar.nav.hidden = true;
-  document.body.append(bar.nav);
+  document.body.append(bar.nav, outlineKey());
   // A window made larger or smaller moves the card and the shelf: the bar is placed again then too.
   scope().on(window, "resize", () => {
     if (bar.nav !== null) keepClear(bar.nav);
   });
+  // The yard's building fades out and back as the rung changes (`index.html`): once a fade ends, what covers the map is read again.
+  for (const kind of ["transitionend", "transitioncancel"]) scope().on(document, kind, coversMoved);
   return () => {
     tellRung(rungHooks.now());
     if (bar.nav !== null) keepClear(bar.nav);

@@ -33,7 +33,9 @@ import {
   type Way,
   wayOf,
 } from "./cartmarks.ts";
+import { MARKER_PX, markerReach, REACH } from "./marker-reach.ts";
 import { GLOW, glowRuns, LAMPLIGHT } from "./pixels.ts";
+import type { Bounds } from "./zoom.ts";
 
 /** A figure's way (down, left, right, up) as a step across and down. */
 const WAYS: readonly (readonly [number, number])[] = [
@@ -55,9 +57,6 @@ const FIGURE = [
   ".kk.kk.",
   ".kk.kk.",
 ] as const;
-
-/** Pixels of the page's words (`plates.ts`) to a pixel of a marker: so it stands about two lines of the interface's text tall, as large on a phone as on a large screen. */
-const MARKER_PX = 2;
 
 /**
  * A marker, its middle at `at`, `u` screen pixels to a pixel of the page's words: its picture's rows
@@ -88,10 +87,21 @@ function marker(
   g.rect(Math.round(nx - p), Math.round(ny - p), 2 * p, 2 * p, INK, alpha);
 }
 
-/** What the map gives the markers drawn over it: its names, drawn over the carts and the people (`plates.ts`), and whether a place of the page is on a town's square. */
+/** What the map gives the markers drawn over it: its names, drawn over the carts and the people and clear of you and your trap (`plates.ts`, `avoid` in the picture's pixels), and whether a place of the page is on a town's square. */
 export interface MapMarks {
-  readonly names: () => void;
+  readonly names: (avoid: readonly Bounds[]) => void;
   readonly onSquare: (x: number, y: number) => boolean;
+}
+
+/** Your trap's and your markers' boxes on the picture (`markYou` draws them there), each a marker's pixels round, for the names to keep clear of. */
+function youBoxes(on: (x: number, y: number) => { x: number; y: number }, u: number): Bounds[] {
+  const abroad = out()?.abroad;
+  const trap = abroad?.trap ?? null;
+  const c = you();
+  const at = [trap === null ? null : on(trap.drawX, trap.drawY), c === null ? null : on(c.drawX, c.drawY)];
+  // Half a marker's width and height, and its nose, in screen pixels.
+  const [hw, hh] = [REACH.across * u * MARKER_PX, markerReach(u)];
+  return at.flatMap((a) => (a === null ? [] : [{ x0: a.x - hw, y0: a.y - hh, x1: a.x + hw, y1: a.y + hh }]));
 }
 
 /** The markers over the map, the yard's corner at (`dx`, `dy`) on the picture, `k` of its pixels to one of the page's, `u` screen pixels to a pixel of the page's words: the carts and the people, then the map's names (`names`), then your trap and you. */
@@ -104,8 +114,8 @@ export function countryMarkers(g: Pen, dx: number, dy: number, k: number, u: num
   const carts = out()?.carts.marked() ?? [];
   const size = cartSizeAt(16 * k);
   markCrowd(g, on, u, out()?.crowd.seen() ?? [], cartsShown(carts, size, map.onSquare), size ?? "big");
-  // Names win: the map's plates over the carts and the people, your trap and you over the plates.
-  map.names();
+  // Names win: the map's plates over the carts and the people, your trap and you over the plates, and the plates clear of you.
+  map.names(youBoxes(on, u));
   markYou(g, on, u);
 }
 

@@ -16,10 +16,18 @@ export class Trip {
   /** How far you have gone since, in tiles, and where you were at the last frame (the page's pixels). */
   #covered = 0;
   #last: Place | null = null;
+  /** Which trip this is: one more at each setting off, so what one trip started knows it from the next. */
+  #leg = 0;
 
   /** Sets off for a place `tiles` tiles away by road, from `at`. */
   start(tiles: number, at: Place): void {
     [this.#total, this.#covered, this.#last] = [tiles, 0, { x: at.x, y: at.y }];
+    this.#leg++;
+  }
+
+  /** Which trip is under way, or was last: a number of its own each. */
+  get leg(): number {
+    return this.#leg;
   }
 
   /** A frame: what was covered since the last, to `at`. */
