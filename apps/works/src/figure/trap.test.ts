@@ -327,6 +327,35 @@ describe("the trap driven by itself", () => {
     expect(t.bound).toBeNull();
   });
 
+  test("at a road's pace, it slows in time for a right angle up a passage three tiles wide, and takes it without a bump", () => {
+    // A road 3 tiles wide eastward for 3,000 pixels, then up a passage as wide to the north; all else solid.
+    const passage: Solid = {
+      version: () => 0,
+      at: (x, y) =>
+        (y >= 76 && y < 124 && x >= 0 && x < 3048) || (x >= 3000 && x < 3048 && y >= -1600 && y < 124)
+          ? null
+          : IN_THE_WAY,
+    };
+    const bumps = { n: 0 };
+    const [corner, end] = [
+      { x: 3024, y: 100 },
+      { x: 3024, y: -1400 },
+    ];
+    const t = new Trap(40, 100, 0, linesOf([road([{ x: 0, y: 100 }, corner, end])]), () => void bumps.n++);
+    expect(t.driveAlong(passage, [corner, end], 20_000)?.whole).toBe("whole");
+    let top = 0;
+    drive(
+      t,
+      passage,
+      [],
+      frames(60, 12),
+      (tr) => void (top = Math.max(top, tr.speed)),
+      () => true,
+    );
+    expect(top).toBeGreaterThan(DRIVE.road * 0.97);
+    expect([bumps.n, Math.round(t.x), Math.round(t.y)]).toEqual([0, 3024, -1400]);
+  });
+
   test("stopped on its way by what it did not know of, it plans again from where it is with that counted solid", () => {
     const t = new Trap(40, 100, 0, NO_LINES);
     t.driveAlong(OPEN, [{ x: 400, y: 100 }], 20_000);

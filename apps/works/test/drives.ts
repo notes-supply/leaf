@@ -21,6 +21,11 @@
  * the same way; a drive waits for it (setting off, or standing at the end of the way it has), and still
  * arrives. The time a drive is given counts only its frames not spent waiting so (four times as many at
  * most). Starved, a batch comes out the same on every machine, whatever else it is doing.
+ *
+ * `jumps`: a seed for a clock that jumps as a busy machine's does: every read goes on `starve` (a
+ * thousandth of a millisecond where none is given), and one read in `JUMP_EVERY`, picked by the seed,
+ * 30 ms more; the same on every machine too. A slice then ends early now and then, and a search's
+ * answer comes a frame or more later than it would.
  */
 import { placeWay } from "@sequoia-leaf/country";
 import { freed, type Place } from "@sequoia-leaf/factory";
@@ -52,12 +57,27 @@ export interface Drove {
   readonly at: string;
 }
 
-/** What a batch is: how many drives, picked by which seed, from which on (`skip`), on a clock starved by how much. */
+/** What a batch is: how many drives, picked by which seed, from which on (`skip`), on a clock starved by how much, and jumping by which seed. */
 export interface Batch {
   readonly drives: number;
   readonly seed: number;
   readonly starve?: number;
+  readonly jumps?: number;
   readonly skip?: number;
+}
+
+/** How often a jumping clock jumps, in reads, and by how much. */
+const [JUMP_EVERY, JUMP_MS] = [500, 30];
+
+/** The page's clock for a batch: each read goes on `starve` ms, and now and then (`jumps`, a seed) 30 ms more. */
+function batchClock(starve: number, jumps: number): () => number {
+  const at = { ms: 0, state: jumps >>> 0 || 1 };
+  const step = starve > 0 ? starve : 0.001;
+  return () => {
+    at.state = (Math.imul(at.state, 1_103_515_245) + 12_345) >>> 0;
+    at.ms += step + ((at.state >>> 16) % JUMP_EVERY === 0 ? JUMP_MS : 0);
+    return at.ms;
+  };
 }
 
 const px = (t: { x: number; y: number }): Place => ({ x: t.x * 16 + 8, y: t.y * 16 + 8 });
@@ -75,15 +95,13 @@ const long = (points: readonly { readonly x: number; readonly y: number }[]): nu
 /** A batch of drives over a region, every part of it there as it is read; each told to `say` as it ends. */
 export function randomDrives(region: Region, batch: Batch, say: (d: Drove) => void = () => {}): Drove[] {
   const real = Object.getOwnPropertyDescriptor(performance, "now");
-  const starve = batch.starve ?? 0;
-  if (starve > 0) {
-    const clock = { ms: 0 };
-    Object.defineProperty(performance, "now", { value: () => (clock.ms += starve), configurable: true });
-  }
+  const [starve, jumps] = [batch.starve ?? 0, batch.jumps ?? 0];
+  const own = starve > 0 || jumps > 0;
+  if (own) Object.defineProperty(performance, "now", { value: batchClock(starve, jumps), configurable: true });
   try {
     return new Batcher(region, batch.seed).run(batch, say);
   } finally {
-    if (starve > 0) Object.defineProperty(performance, "now", real ?? { value: () => Date.now() });
+    if (own) Object.defineProperty(performance, "now", real ?? { value: () => Date.now() });
   }
 }
 
