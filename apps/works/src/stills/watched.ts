@@ -165,6 +165,8 @@ export interface WatchNet {
   fetch(mine: () => boolean): Promise<Fetched | null>;
   put(still: Omit<Still, "site">): boolean;
   drop(still: Omit<Still, "site">): void;
+  /** The watch is let go: whatever of its fetches is still being worked on (brought on to now) is dropped, the worker freed at once. */
+  letGo(): void;
 }
 
 /** The numbers of the watches begun so far. */
@@ -229,6 +231,8 @@ export class Watched {
   /** You stepped out (`newer`: a newer watch began): nothing that comes for this one is taken. */
   out(now: number, newer = false): void {
     this.#go(newer ? "newer" : "out", now);
+    // Letting a watch go ends its work: a still of its being brought on to now is dropped.
+    this.#net.letGo();
   }
 
   /** Leaf says their yard changed, to revision `rev`: a still under it is never taken. */

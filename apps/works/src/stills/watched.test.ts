@@ -27,7 +27,7 @@ import { aNeighbour, freeTile, freeTiles, keptAt, OUTPOST } from "../../test/own
 import { watchEars } from "../figure/out.ts";
 import { VISIT_HOLD } from "../following.ts";
 import { Stills } from "./held.ts";
-import { fetchFresh, groundTagOf, watchNet } from "./neighbours.ts";
+import { bringingCounts, fetchFresh, groundTagOf, watchNet } from "./neighbours.ts";
 import { type Fetched, moveWatch, TRIES, walkedIn, Watched, type WatchNet } from "./watched.ts";
 
 const NEIGHBOUR = "20000000-0000-0000-0000-0000000000a1";
@@ -42,7 +42,7 @@ afterEach(() => {
 });
 
 /** What a watch asks of a page whose fetches never come. */
-const none = (): WatchNet => ({ fetch: () => Promise.resolve(null), put: () => true, drop: () => {} });
+const none = (): WatchNet => ({ fetch: () => Promise.resolve(null), put: () => true, drop: () => {}, letGo: () => {} });
 
 /** A still as Leaf answers a fetch of it, with its revision. */
 const answered = (got: { yard: Yard; rev: number }): Fetched => ({
@@ -86,6 +86,7 @@ function watching(taken: () => { yard: Yard; rev: number } | null) {
     },
     put: (still) => fetched.put.push(still.yard) > 0,
     drop: (still) => void fetched.dropped.push(still.yard),
+    letGo: () => {},
   };
   return { w: new Watched(1, THEIRS, net), fetched };
 }
@@ -160,6 +161,7 @@ describe("a neighbour's yard you walk into", () => {
       },
       put: (still) => fetched.put.push(still.yard) > 0,
       drop: () => {},
+      letGo: () => {},
     };
     const w = new Watched(1, THEIRS, net);
     w.word(at(0));
@@ -229,6 +231,7 @@ describe("a neighbour's yard you walk into", () => {
       fetch: () => new Promise((done) => void waits.push(done)),
       put: (still) => put.push(still.yard.tick) > 0,
       drop: (still) => void dropped.push(still.yard.tick),
+      letGo: () => {},
     });
     const room = { watch: () => {} };
     const to = { site: 1, owner: NEIGHBOUR };
@@ -259,6 +262,7 @@ describe("a neighbour's yard you walk into", () => {
       fetch: () => new Promise((done) => void waits.push(done)),
       put: () => true,
       drop: () => {},
+      letGo: () => {},
     };
     const w = new Watched(1, THEIRS, net);
     walkedIn.now = w;
@@ -398,5 +402,35 @@ describe("a neighbour's yard you walk into", () => {
     const bNow = await Promise.race([b.then(() => "came"), settled().then(() => "being brought on")]);
     expect(bNow).toBe("being brought on");
     expect((await a)?.lead).toBeUndefined();
+  });
+
+  test("a watch let go while its still is being brought on to now ends that work: the one worker is free at once", async () => {
+    const n = aNeighbour({ stage: "small" });
+    const still = n.still();
+    const body = JSON.stringify({
+      rev: still.rev,
+      tag: "t",
+      state: { yard: encode(still.yard), clock: still.yard.tick },
+    });
+    undo.now = pretend({
+      fetch: () =>
+        Promise.resolve(new Response(body, { status: 200, headers: { "content-type": "application/json" } })),
+    });
+    const stills = new Stills({
+      ask: () => Promise.resolve({ status: 0, body: null }),
+      read: () => Promise.resolve(null),
+      drop: () => {},
+      keeps: () => false,
+    });
+    const w = new Watched(1, THEIRS, watchNet(stills, 1));
+    // Leaf's word: their still is fetched, comes, and is handed on to be brought on to now, first of all.
+    w.word(at(0));
+    await settled();
+    await settled();
+    const dropped = bringingCounts()?.dropped ?? 0;
+    // You step out before it is done: its job is dropped, waiting or in hand.
+    w.out(at(100));
+    await settled();
+    expect([w.state, (bringingCounts()?.dropped ?? 0) - dropped]).toEqual(["let go", 1]);
   });
 });

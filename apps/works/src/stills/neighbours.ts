@@ -131,13 +131,21 @@ function stepWatch(
 }
 
 /** What a watch of a site asks of the page: its still fetched fresh, put in the store as the site's yard, or let go. */
-export const watchNet = (stills: Stills, site: number): WatchNet => ({
-  // The watch's number checked before anything of its answer is handed on: a still for a watch no
-  // longer in hand is not brought on (as first, it would drop the newer watch's), only handed back.
-  fetch: (mine) => fetchFresh(site)().then((got) => (mine() ? bringFetched(got, stills) : got)),
-  put: (still) => stills.put(site, still, performance.now()),
-  drop: (still) => stillsNet.drop(still),
-});
+export function watchNet(stills: Stills, site: number): WatchNet {
+  /** The still of this watch's being brought on to now, if any: dropped as the watch is let go. */
+  const working: { yard: Yard | null } = { yard: null };
+  return {
+    // The watch's number checked before anything of its answer is handed on: a still for a watch no
+    // longer in hand is not brought on (as first, it would drop the newer watch's), only handed back.
+    fetch: (mine) => fetchFresh(site)().then((got) => (mine() ? bringFetched(got, stills, working) : got)),
+    put: (still) => stills.put(site, still, performance.now()),
+    drop: (still) => stillsNet.drop(still),
+    letGo: () => {
+      if (working.yard !== null) held.bringing?.forget(working.yard);
+      working.yard = null;
+    },
+  };
+}
 
 /**
  * A site's still fetched fresh (`Cache-Control: no-cache`: the yard as Leaf keeps it now, never one
@@ -210,9 +218,15 @@ export async function bringAsIfAway(site: number, hours: number): Promise<{ tick
  * The yard you walked into, fetched fresh: brought on to now before the watch takes it (first of all
  * that wait), so its copy follows from now, never from the still's past; null where it is let go first.
  */
-async function bringFetched(got: Fetched | null, stills: Stills): Promise<Fetched | null> {
+async function bringFetched(
+  got: Fetched | null,
+  stills: Stills,
+  working: { yard: Yard | null },
+): Promise<Fetched | null> {
   if (got === null) return null;
+  working.yard = got.still.yard;
   const to = await bringingOf().bring(got.still.yard, true, () => Number.NEGATIVE_INFINITY);
+  if (working.yard === got.still.yard) working.yard = null;
   if (to === null) {
     stillsNet.drop(got.still);
     return null;

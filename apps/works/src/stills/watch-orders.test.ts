@@ -19,8 +19,8 @@
  * 2. An idle owner's yard moves on with time: whatever yard of theirs is shown runs a tick a tick of
  *    the page's time, but for the half second to three it holds back for Leaf's word.
  * 3. Nothing of a let-go watch is ever shown: only the newest watch puts a still in the store; nothing
- *    of its answer is handed on to be brought on to now; and the watch in hand's still is never
- *    dropped for another's.
+ *    of its answer is handed on to be brought on to now; the watch in hand's still is never dropped
+ *    for another's; and a watch let go while its still is brought on frees the one worker at once.
  * 4. Your own yard is as if no neighbour existed: its state, its counts, its news (what the page
  *    sounds) and its launches and the page's sparks (its effects) are, after each event, what they are
  *    after the same events with no neighbour at all.
@@ -187,7 +187,7 @@ type Frame =
 
 /** A fetch on its way: whose (the watch that asked), how it comes, and the still Leaf read for it. */
 interface Asked {
-  readonly by: { w: Watched | null };
+  readonly by: { w: Watched | null; working: Yard | null };
   readonly done: (got: Fetched | null) => void;
   read: { yard: Yard; rev: number };
   /** Whether the watch that asked is still the one in hand, as it says when its answer comes (`WatchNet.fetch`). */
@@ -207,7 +207,9 @@ class World {
   readonly asked: Asked[] = [];
   /** When each watch last had a fetch on its way or come. */
   readonly lastAsked = new Map<Watched, number>();
-  readonly nets: { w: Watched | null }[] = [];
+  readonly nets: { w: Watched | null; working: Yard | null }[] = [];
+  /** Whose each job the page's queue was given is, by its number less one. */
+  readonly jobs: (Watched | null)[] = [];
   readonly broken: string[] = [];
   /** The newest revision Leaf said each watch's yard changed to, while it watched. */
   readonly told = new Map<Watched, number>();
@@ -249,7 +251,7 @@ class World {
 
   /** What a watch asks of the page: a fetch on its way, a still put in the store as their yard. */
   readonly net = (): WatchNet => {
-    const by: { w: Watched | null } = { w: null };
+    const by: { w: Watched | null; working: Yard | null } = { w: null, working: null };
     this.nets.push(by);
     return {
       fetch: (mine) =>
@@ -264,6 +266,11 @@ class World {
         return true;
       },
       drop: () => {},
+      // As the page's: letting the watch go drops its still's job, waiting or in hand.
+      letGo: () => {
+        if (by.working !== null) this.bringing.forget(by.working);
+        by.working = null;
+      },
     };
   };
 
@@ -355,6 +362,8 @@ class World {
     if (w === null || w !== walkedIn.now)
       this.broken.push(`a still handed on for a watch not in hand, at ${this.ms} ms`);
     if (w !== null) this.inBring.add(w);
+    a.by.working = fetched.still.yard;
+    this.jobs.push(w);
     void this.bringing
       .bring(fetched.still.yard, true, () => Number.NEGATIVE_INFINITY)
       .then((to) => {
@@ -437,6 +446,14 @@ function copyIsLeafs(s: World): void {
     expect(s.ms - (s.lastAsked.get(w) ?? 0)).toBeLessThanOrEqual(ASKED_WITHIN);
 }
 
+/** 3: the one worker is never held for a watch let go: the job in hand is a watch's in hand, or none. */
+function workerFree(s: World): void {
+  const inHand = s.sent.findLast((m) => m[0] === "bring" && !s.answered.has(Number(m[1])));
+  if (!inHand || s.sent.some((m) => m[0] === "drop" && m[1] === inHand[1])) return;
+  const w = s.jobs[Number(inHand[1]) - 1];
+  if (w?.state === "let go") s.broken.push(`the worker held for a watch let go, at ${s.ms} ms`);
+}
+
 /** 2: their yard shown moves on with the page's time, short of where it stands still. */
 function movesOn(s: World): void {
   const { yard, tick, at } = s.shown;
@@ -465,6 +482,7 @@ async function drive(seed: number): Promise<void> {
     if (e === "frame" || e === "away") ownFrame(own, s.ms);
     copyIsLeafs(s);
     movesOn(s);
+    workerFree(s);
     expect(s.broken).toEqual([]);
     expect(ownSeen(own, s.ms)).toBe(alone[i] ?? "");
   }, Promise.resolve());
