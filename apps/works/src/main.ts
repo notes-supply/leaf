@@ -50,15 +50,17 @@ import {
   zoomSteps,
 } from "./camera.ts";
 import { leafNet } from "./country.ts";
-import { openCountryside } from "./countryside.ts";
+import { countryside, openCountryside } from "./countryside.ts";
 import { atTheGate, callers, capstones, handOver, onNews } from "./events.ts";
 import { farAhead } from "./far.ts";
 import { goOut, outHooks, outside, restingAt } from "./figure/out.ts";
 import { arrive } from "./figure/you.ts";
+import { floorWaiting } from "./floor.ts";
 import { updateFx } from "./fx.ts";
 import { offerHome } from "./home/offer.ts";
 import { initInput, inputHooks, pointInFrame, stepInput } from "./input.ts";
 import { countryFar } from "./map/country.ts";
+import { opening } from "./opened.ts";
 import { firstGround } from "./opening.ts";
 import { openPicture, picture, stage } from "./picture.ts";
 import { stepClearing } from "./plots.ts";
@@ -291,6 +293,7 @@ function paceDrawing(frame: (now: number, dt: number) => void, art: Art): void {
     if (stage.on && stage.on.p.scale > 1) stage.on.p.recover();
     restPicture(resting);
     frame(now, dt);
+    opening.firstFrame ??= performance.now();
     // The yard you build in is the one of yours you come to rest on (`yours.ts`).
     stepYours(art, restingAt());
     // Round a yard on its site, near: the land in view asked for, and the neighbours held still (far, the map asks, `map/country.ts`).
@@ -299,7 +302,10 @@ function paceDrawing(frame: (now: number, dt: number) => void, art: Art): void {
     lap("round");
     // What the far map makes once (its pictures, the capital's names), and with the trap called the first far picture, made ahead in one share of the frame's time: never in the frame that first shows them.
     const until = performance.now() + Math.min(AHEAD_MS, screenFrameMs() / 4);
-    countryFar.now?.ahead(until);
+    // The far maps are asked for once what a player needs first has come: the near view's land and its ground.
+    const nearIn = countryside()?.nearIn === true && floorWaiting() === 0;
+    if (nearIn) opening.nearIn ??= performance.now();
+    countryFar.now?.ahead(until, nearIn);
     if (stage.on) farAhead(stage.on.p, until);
     lap("ahead");
   }).wake();

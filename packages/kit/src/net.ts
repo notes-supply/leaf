@@ -233,6 +233,10 @@ export const put = (path: string, body: unknown, keepalive = false): Promise<Ans
     keepalive,
   });
 
+/** Whether the browser says to save data (`navigator.connection.saveData`: a phone on a metered line): what a page fetches ahead of need waits until it is needed. False where it says nothing. */
+export const savesData = (): boolean =>
+  typeof navigator !== "undefined" && Reflect.get(Reflect.get(navigator, "connection") ?? {}, "saveData") === true;
+
 export const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 

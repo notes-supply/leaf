@@ -42,6 +42,7 @@ import { layout } from "../src/layout.ts";
 import type { Page } from "../src/main.ts";
 import { countryFar } from "../src/map/country.ts";
 import { landWorkersMost } from "../src/map/pool.ts";
+import { opening } from "../src/opened.ts";
 import { toCountry } from "../src/origin.ts";
 import { cardHolds, picture, settle, stage } from "../src/picture.ts";
 import { buyLand } from "../src/plots.ts";
@@ -490,6 +491,7 @@ export function installHandles(p: Page): void {
       shown: countryFar.now?.shown ?? null,
       covered: countryFar.now?.covered ?? null,
       workers: countryFar.now?.workers ?? null,
+      opening: { ...opening },
     }),
     state() {
       const w = S.world;

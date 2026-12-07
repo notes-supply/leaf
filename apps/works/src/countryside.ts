@@ -50,6 +50,8 @@ export interface Countryside {
   readonly solid: CountrySolid;
   /** A frame: asks for the land a view of the page shows, and takes in a little of what came. */
   step(view: Box): void;
+  /** Whether the land the view last stepped showed is all in the plan and taken in: what a player needs first has come (`main.ts`, the far maps wait for it). */
+  readonly nearIn: boolean;
   /** What stands in the country round a view of the page, not on the plots of the yard or the neighbours' laid, far to near. */
   round(view: Box): Round;
   /**
@@ -111,6 +113,16 @@ export const countryside = (): Countryside | null => opened.now;
 const cornerOf = (site: Site | null): { x: number; y: number } =>
   site === null ? { x: 0, y: 0 } : { x: site.box.x * TILE, y: site.box.y * TILE };
 
+/** Asks for the land a view of the page shows and takes in a little of what came; says whether all of it is in the plan and taken in. */
+function stepNear(region: CountryRegion, view: Box): boolean {
+  const at = toCountry(view.x, view.y);
+  const [tx, ty] = [Math.floor(at.x / TILE), Math.floor(at.y / TILE)];
+  const [x1, y1] = [tx + Math.ceil(view.w / TILE) + WANTED, ty + Math.ceil(view.h / TILE) + WANTED];
+  const all = region.want({ x0: tx - WANTED, y0: ty - WANTED, x1, y1 });
+  region.work(PARTS_MS);
+  return all && !region.taking;
+}
+
 /** The country round a yard on `land`, opened from Leaf; null for a yard that stands alone. With `yardless`, round a member with no yard there. */
 export async function openCountryside(land: Land, net: PartsNet, yardless = false): Promise<Countryside | null> {
   const site = yardless ? null : await siteOf(land);
@@ -129,12 +141,14 @@ export async function openCountryside(land: Land, net: PartsNet, yardless = fals
     box: Box | null;
     round: Round;
     laid: Parameters<Countryside["lay"]>[0];
+    nearIn: boolean;
   } = {
     land,
     ground: sitedGround(region.region, land),
     box: null,
     round: { things: [], lights: [] },
     laid: [],
+    nearIn: false,
   };
   /** Whether a foot (the country's pixels) is on one of the plots of the yard, or of a neighbour's laid. */
   const onYard = (x: number, y: number): boolean => {
@@ -145,6 +159,9 @@ export async function openCountryside(land: Land, net: PartsNet, yardless = fals
     region,
     get ground() {
       return kept.ground;
+    },
+    get nearIn() {
+      return kept.nearIn;
     },
     solid,
     lay(lands) {
@@ -166,11 +183,7 @@ export async function openCountryside(land: Land, net: PartsNet, yardless = fals
       kept.ground.run(l);
     },
     step(view) {
-      const at = toCountry(view.x, view.y);
-      const [tx, ty] = [Math.floor(at.x / TILE), Math.floor(at.y / TILE)];
-      const [x1, y1] = [tx + Math.ceil(view.w / TILE) + WANTED, ty + Math.ceil(view.h / TILE) + WANTED];
-      region.want({ x0: tx - WANTED, y0: ty - WANTED, x1, y1 });
-      region.work(PARTS_MS);
+      kept.nearIn = stepNear(region, view);
     },
     round(view) {
       const b = kept.box;
