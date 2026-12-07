@@ -117,7 +117,7 @@ const wantsPower = (kind: Kind): boolean => (DRAW[kind] ?? 0) > 0 || (GIVES[kind
  * where the view is, on the screen (the view's size at its zoom, as the far picture is laid). Its land
  * and its sheet a little a frame, so the first frame at that rung draws nothing whole at once.
  */
-export function farAhead(g: Painter): void {
+export function farAhead(g: Painter, until: number): void {
   const country = countryFar.now;
   const step = drivenRoad.step;
   const phase = abroadNow()?.abroad.phase;
@@ -128,7 +128,7 @@ export function farAhead(g: Painter): void {
   const o = origin();
   const [mx, my] = [S.cam.x + S.view.w / 2 + o.x, S.cam.y + S.view.h / 2 + o.y];
   const c = { x: Math.round(mx * z - view[0] / 2), y: Math.round(my * z - view[1] / 2) };
-  country.prepare(g, { s: TILE * z, c, w: view[0], h: view[1] }, performance.now());
+  country.prepare(g, { s: TILE * z, c, w: view[0], h: view[1] }, performance.now(), until);
 }
 
 /**

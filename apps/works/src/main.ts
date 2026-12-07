@@ -20,7 +20,7 @@ import { el, unit } from "@sequoia-leaf/kit/dom.ts";
 import { onFrameShortfall } from "@sequoia-leaf/kit/frame-report.ts";
 import { keepLeaf, pageCard, serverCard, shutCard, troubleCard } from "@sequoia-leaf/kit/live.ts";
 import { outside as onLeaf } from "@sequoia-leaf/kit/net.ts";
-import { paced } from "@sequoia-leaf/kit/pace.ts";
+import { paced, screenFrameMs } from "@sequoia-leaf/kit/pace.ts";
 import { askPerson } from "@sequoia-leaf/kit/person.ts";
 import type { Trouble } from "@sequoia-leaf/kit/play.ts";
 import { here } from "@sequoia-leaf/kit/presence.ts";
@@ -278,8 +278,8 @@ function cannotDraw(): null {
   return null;
 }
 
-/** The most of a frame's time the capital's names are made ahead in (`namesAhead`), in milliseconds: an eighth of the frame, and no more than this. */
-const NAMES_MS = 2;
+/** The most of a frame's time the far map's work made ahead takes (`CountryFar.ahead`, `farAhead`), in milliseconds: a quarter of the screen's frame time (`screenFrameMs`), and no more than this. */
+const AHEAD_MS = 4;
 
 function paceDrawing(frame: (now: number, dt: number) => void, art: Art): void {
   const sc = scope();
@@ -295,10 +295,13 @@ function paceDrawing(frame: (now: number, dt: number) => void, art: Art): void {
     stepYours(art, restingAt());
     // Round a yard on its site, near: the land in view asked for, and the neighbours held still (far, the map asks, `map/country.ts`).
     if (S.view.z >= 1) stepRound(now);
-    // The capital's sites' names made ahead, a share of the frame's own time, at whatever rung: never in the frame that first shows them.
-    countryFar.now?.namesAhead(Math.min(NAMES_MS, (dt * 1000) / 8));
-    // The trap called with a road step to go to: the first far picture made ahead, a little a frame (`far.ts`).
-    if (stage.on) farAhead(stage.on.p);
+    // What a frame does after it is drawn is its own work too, counted by part (`spent.ts`): your yards and the yard's round, then the far map's made ahead.
+    lap("round");
+    // What the far map makes once (its pictures, the capital's names), and with the trap called the first far picture, made ahead in one share of the frame's time: never in the frame that first shows them.
+    const until = performance.now() + Math.min(AHEAD_MS, screenFrameMs() / 4);
+    countryFar.now?.ahead(until);
+    if (stage.on) farAhead(stage.on.p, until);
+    lap("ahead");
   }).wake();
 }
 

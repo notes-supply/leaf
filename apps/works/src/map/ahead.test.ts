@@ -117,7 +117,7 @@ test("the first picture at a rung made ahead is shown when the view comes, and n
   // The near view's frames, the trap called: a little each.
   for (let t = 0; t < 3000; t += 16) {
     g.begin(null);
-    ahead.prepare(g, view(192_000), p, 1, t);
+    ahead.prepare(g, view(192_000), p, 1, t, performance.now() + 2);
     g.end();
   }
   const drawn = p.drawn;
@@ -138,7 +138,7 @@ test("the rung under the near view in a move is laid from the tiles made ahead: 
   const ahead = new Ahead();
   for (let t = 0; t < 3000; t += 16) {
     g.begin(null);
-    ahead.prepare(g, view(192_000), p, 1, t);
+    ahead.prepare(g, view(192_000), p, 1, t, performance.now() + 2);
     g.end();
   }
   const drawn = p.drawn;
@@ -166,4 +166,44 @@ test("the card takes back what it held: the tiles the view shows are drawn again
   expect(frame(g, ahead, view(192_000), p, 2016)).toBeLessThanOrEqual(shown);
   for (let t = 2032; t < 4000; t += 16) frame(g, ahead, view(192_000), p, t);
   expect(frame(g, ahead, view(192_000), p, 4000)).toBe(0);
+});
+
+/** A map whose every tile takes `ms` of a clock the test steps, its land all made. */
+function slow(clock: { t: number }, ms: number): Painting & { drawn: number } {
+  const p = {
+    drawn: 0,
+    px: 1,
+    plates: () => [],
+    made: () => true,
+    got: () => 0,
+    draw: () => void ((clock.t += ms), p.drawn++),
+  };
+  return p;
+}
+
+test("a tile made ahead is begun only where it fits in what is left of the frame's share", () => {
+  const g = painter();
+  const clock = { t: 0 };
+  const p = slow(clock, 1);
+  const ahead = new Ahead(() => clock.t);
+  // A share of 2.5 ms a frame, a tile 1 ms: two a frame, never a third begun past the share.
+  for (let k = 0; k < 40; k++) {
+    const [began, drawn] = [clock.t, p.drawn];
+    ahead.prepare(g, view(192_000), p, 1, k * 16, clock.t + 2.5);
+    expect(p.drawn - drawn).toBeLessThanOrEqual(2);
+    expect(clock.t - began).toBeLessThanOrEqual(2.5);
+  }
+  expect(p.drawn).toBeGreaterThan(40);
+});
+
+test("a tile slower than any frame's share is still made ahead, one in a later frame, not left for the first frame at the rung", () => {
+  const g = painter();
+  const clock = { t: 0 };
+  const p = slow(clock, 5);
+  const ahead = new Ahead(() => clock.t);
+  for (let k = 0; k < 2000; k++) ahead.prepare(g, view(192_000), p, 1, k * 16, clock.t + 1.5);
+  g.begin(null);
+  ahead.frame(g, view(192_000), p, 1, 40_000);
+  g.end();
+  expect(ahead.counts.whole).toBe(0);
 });

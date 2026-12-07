@@ -159,6 +159,11 @@ export class MapDrawing {
     return s >= (this.plan.sitesFrom ?? SITES_FROM);
   }
 
+  /** The far maps' pictures made a strip at a time until `until` (`townmap.ts`); says whether both are whole. */
+  picturesAhead(until: number, clock: () => number = () => performance.now()): boolean {
+    return [this.#region, this.#town].every((pic) => pic === null || pic.step(until, clock));
+  }
+
   /** The country's far map at the town's grain came (`map-country`): the furthest rungs are drawn from it. */
   countryCame(map: TownMap): void {
     this.#tiles.far = map;

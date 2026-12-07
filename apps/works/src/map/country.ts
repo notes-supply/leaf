@@ -3,8 +3,8 @@
  * `countryFar`, `far.ts`): the same drawing as the chooser's map (`draw.ts`), of the whole country,
  * so zooming out goes on from the yard's plan to the land round it, the town and the country without
  * an edge. Made from what the yard on its site opened (`countryside.ts`: the region, its towns, roads
- * and the parts Leaf keeps, taken in as land is wanted), the two far maps from Leaf (fetched the first
- * time the view goes far out), the towns' names (`townNames`), the capital's sites' names (`siteNames`),
+ * and the parts Leaf keeps, taken in as land is wanted), the two far maps from Leaf (asked for from the
+ * page's first frames, and made into pictures a little a frame), the towns' names (`townNames`), the capital's sites' names (`siteNames`),
  * and who holds which site in the open towns (their claims, asked while the view is far out).
  *
  * On the card as tiles drawn once and kept, those of a margin round the view made ahead of where it is
@@ -47,6 +47,9 @@ const CLAIMS_EVERY = 30_000;
 const SITE_MAPS_EVERY = 60_000;
 /** Tiles round a town's home reach where its sites' boxes may lie. */
 const SITE_MARGIN = 200;
+
+/** Milliseconds left of a frame's share until `until` (the page's clock): none past it. */
+const left = (until: number): number => Math.max(0, until - performance.now());
 
 const meets = (a: Bounds, b: Bounds): boolean => !(a.x1 < b.x0 || a.x0 > b.x1 || a.y1 < b.y0 || a.y0 > b.y1);
 
@@ -136,7 +139,7 @@ export class CountryFar {
     this.#ahead.landCame();
   }
 
-  /** The drawing, once the far maps came (asked for the first time the view goes far out). */
+  /** The drawing, once the far maps came (asked for from the page's first frames, `ahead`). */
   #ready(): MapDrawing | null {
     if (!this.#asked) void this.#load();
     this.#asked = true;
@@ -202,14 +205,19 @@ export class CountryFar {
   }
 
   /**
-   * The capital's sites' names made ahead, for up to `ms` milliseconds of this frame, whatever rung the
-   * view stands at (`main.ts` asks it every frame): never in the frame that first shows them. Once all
-   * are made the map is drawn again with them.
+   * What the map makes once, made ahead until `until` (the page's clock), whatever rung the view stands
+   * at (`main.ts` asks it after every frame, a share of the frame's time, from the page's first frames):
+   * the far maps (asked for), their pictures, a strip at a time, then the capital's sites' names, a site
+   * at a time; never in the frame that first shows them. Once all names are made the plates are placed
+   * again with them.
    */
-  namesAhead(ms: number): void {
+  ahead(until: number): void {
+    // Opened from the page's first frames on, not only once the view goes far out: what it makes once is made before then.
+    const drawing = this.#ready();
+    if (drawing === null || !drawing.picturesAhead(until)) return;
     const names = this.#names;
     if (names === null || names.whole) return;
-    if (names.step(performance.now() + ms)) this.#version++;
+    if (names.step(until)) this.#version++;
   }
 
   /** Asks who holds which site in the open towns, now and every half minute while the view is far out. */
@@ -270,18 +278,19 @@ export class CountryFar {
    * The picture of a far rung the view is likely to step to (`sc`), made ahead in frames before it
    * does (`ahead.ts`, `prepare`): its land asked for and made, its tiles drawn a little a frame. Asked
    * by `far.ts` while you are up in the trap with a road step to go to, so the first frame at the rung
-   * draws nothing whole at once.
+   * draws nothing whole at once; in what is left of the frame's share until `until`.
    */
-  prepare(g: Painter, sc: Scale, now: number): void {
+  prepare(g: Painter, sc: Scale, now: number, until: number): void {
     const drawing = this.#ready();
     if (drawing === null) return;
     if (sc.s >= SITES_FROM) this.#country.wantTowns(tilesOf(sc));
     const wants = this.#ahead.wants(sc);
     if (sc.s >= 1 / 4) this.#wantSiteMaps(tilesOf(wants), now);
-    this.#country.work(PARTS_MS);
+    this.#country.work(Math.min(PARTS_MS, left(until)));
     // The land made a little a frame: the near view's frames carry this.
-    if (drawing.prepare(wants, AHEAD_WORK_MS, () => performance.now(), sc)) this.#landCame();
-    this.#ahead.prepare(g, sc, this.#painting(drawing), this.#version, now);
+    const land = Math.min(AHEAD_WORK_MS, left(until));
+    if (land > 0 && drawing.prepare(wants, land, () => performance.now(), sc)) this.#landCame();
+    this.#ahead.prepare(g, sc, this.#painting(drawing), this.#version, now, until);
   }
 
   /**
@@ -470,21 +479,21 @@ export class CapitalNames {
 
   /**
    * Makes names until `until` (the page's clock, `clock`), one site at a time, the nearest the square
-   * first: begun once what they need is there. Says whether every one is made. Nothing else makes them.
+   * first, none once it has passed: begun once what they need is there. Says whether every one is made.
+   * Nothing else makes them.
    */
   step(until: number, clock: () => number = () => performance.now()): boolean {
     this.made = 0;
     if (this.#whole) return true;
     this.#steps ??= this.#make(this.#names);
     if (this.#steps === null) return false;
-    do {
-      const step = this.#steps.next();
-      if (step.done === true) {
+    while (clock() < until) {
+      if (this.#steps.next().done === true) {
         this.#whole = true;
         return true;
       }
       this.made++;
-    } while (clock() < until);
+    }
     return false;
   }
 

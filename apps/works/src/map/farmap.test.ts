@@ -153,18 +153,18 @@ describe("the capital's sites' names", () => {
     const names = new CapitalNames(maker({ here: true }, 425));
     // Read as a frame drawing plates reads them, as often as it likes: nothing is made.
     for (let k = 0; k < 50; k++) expect(names.now.size).toBe(0);
-    // Made ahead, a frame's share at a time: a clock that moves a millisecond a name, a budget of two.
+    // Made ahead, a frame's share at a time: a clock that moves a millisecond a name, a budget of two: two a frame, none begun past it.
     const clock = { t: 0 };
     const tick = () => clock.t++;
     let frames = 0;
     while (!names.step(clock.t + 2, tick)) {
       frames++;
-      expect(names.made).toBeLessThanOrEqual(3);
+      expect(names.made).toBeLessThanOrEqual(2);
       // The frame's plates show those made so far, the nearest the square first, and make none.
       const seen = names.now.size;
       expect(names.now.size).toBe(seen);
     }
-    expect([names.now.size, frames]).toEqual([425, Math.ceil(425 / 3) - 1]);
+    expect([names.now.size, frames]).toEqual([425, Math.ceil(425 / 2) - 1]);
   });
 });
 

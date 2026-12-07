@@ -12,6 +12,7 @@
  * plates are placed for the margin, again when the view nears its edge or the map changed (no more than
  * four times a second), and drawn over the markers each frame (`plates`), so a name is never under a cart.
  */
+import { screenFrameMs } from "@sequoia-leaf/kit/pace.ts";
 import type { Painter, Sheet } from "@sequoia-leaf/kit/painter.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
@@ -23,15 +24,16 @@ import type { Bounds } from "./zoom.ts";
 /** Pixels a tile a side, at the rung's scale. */
 const T = 256;
 /** The most pixels a side of a page of tiles on the card. */
-const PAGE_PX = 4096;
+const PAGE_PX = 2048;
 /** Pixels of map kept round the view each way, and how far further the way it moves. */
 const MARGIN = 384;
 const LEAD = 0.6;
 /** Pixels round the screen the picture under the near view is laid, so a move's frames only shift it. */
 const UNDER = 256;
-/** Milliseconds a frame at the rung draws tiles of the margin in, and a near frame tiles made ahead (`prepare`). */
+/** The most milliseconds a frame at the rung draws tiles of the margin in, and the share of the screen's frame time (`screenFrameMs`) it takes below that; a near frame's tiles made ahead (`prepare`) take what is left of the frame's share (`main.ts`). */
 const DRAW_MS = 3;
-const AHEAD_MS = 2;
+const DRAW_SHARE = 1 / 4;
+const drawMs = (): number => Math.min(DRAW_MS, screenFrameMs() * DRAW_SHARE);
 /** The fewest milliseconds between two placings of the plates for a change, while the view stays within. */
 const AGAIN_MS = 250;
 /** Milliseconds a tile the view shows that changed waits for its land before it is drawn again with what there is. */
@@ -106,10 +108,10 @@ class Store {
     return this.#size;
   }
 
-  /** At least `slots` slots, in pages no larger than the card takes. */
-  grow(g: Painter, slots: number, emptied: () => void): void {
+  /** At least `slots` slots, in pages no larger than the card takes: `pages` of them at most this time (a page is a large picture to make on the card and the page). */
+  grow(g: Painter, slots: number, emptied: () => void, pages = Infinity): void {
     const side = Math.max(1, Math.floor(Math.min(PAGE_PX, g.most) / T));
-    while (this.#size < slots) {
+    for (let made = 0; this.#size < slots && made < pages; made++) {
       const n = Math.min(side * side, slots - this.#size);
       const cols = Math.min(side, n);
       const rows = Math.ceil(n / cols);
@@ -168,6 +170,10 @@ class Store {
 }
 
 export class Ahead {
+  /** The page's clock (a test's own). */
+  readonly #clock: () => number;
+  /** How long drawing a tile took lately, in milliseconds: one is begun only where it fits. */
+  #took = 1;
   readonly #store = new Store();
   readonly #tiles = new Map<string, Tile>();
   /** The card took back what its pages held: every tile is drawn again. */
@@ -181,6 +187,10 @@ export class Ahead {
   #under: { region: Scale; laid: Map<string, number> } | null = null;
   /** Frames that drew a tile the view shows at once (nothing made it ahead), and tiles drawn a little a frame. */
   readonly counts = { whole: 0, ahead: 0 };
+
+  constructor(clock: () => number = () => performance.now()) {
+    this.#clock = clock;
+  }
 
   /** The picture whose land is wanted now: the view with the margin round it. */
   wants(sc: Scale): Scale {
@@ -215,9 +225,9 @@ export class Ahead {
    * to be), made ahead a little a frame: by the time the view comes, its tiles and its plates are made,
    * and nothing is drawn at once.
    */
-  prepare(g: Painter, sc: Scale, p: Painting, version: number, now: number): void {
-    this.#ready(g, sc);
-    this.#work(g, this.#region(sc), null, p, now, AHEAD_MS);
+  prepare(g: Painter, sc: Scale, p: Painting, version: number, now: number, until: number): void {
+    this.#ready(g, sc, true);
+    this.#work(g, this.#region(sc), null, p, now, until);
     this.#place(sc, p, version, now);
   }
 
@@ -225,7 +235,7 @@ export class Ahead {
   frame(g: Painter, sc: Scale, p: Painting, version: number, now: number): void {
     this.#ready(g, sc);
     this.#moved(sc);
-    this.#work(g, this.#region(sc), sc, p, now, DRAW_MS);
+    this.#work(g, this.#region(sc), sc, p, now, this.#clock() + drawMs());
     this.#place(sc, p, version, now);
     for (const w of this.#cover(sc, sc, sc)) {
       const t = this.#tiles.get(w.key);
@@ -266,7 +276,7 @@ export class Ahead {
       into.g.imageSmoothingEnabled = false;
       laid.clear();
     }
-    this.#work(g, region, view, p, now, DRAW_MS);
+    this.#work(g, region, view, p, now, this.#clock() + drawMs());
     for (const w of this.#cover(region, region, view)) {
       const t = this.#tiles.get(w.key);
       if (t === undefined || laid.get(w.key) === t.drawn) continue;
@@ -276,8 +286,11 @@ export class Ahead {
     return region.c;
   }
 
-  /** The store large enough for a picture this size, made again after the card emptied it, and the tiles of another scale let go once it is full. */
-  #ready(g: Painter, sc: Scale): void {
+  /**
+   * The store large enough for a picture this size (a page a frame for a picture made ahead, `ahead`;
+   * all at once for one shown), made again after the card emptied it.
+   */
+  #ready(g: Painter, sc: Scale, ahead = false): void {
     if (this.#emptied) {
       this.#emptied = false;
       this.#store.forget(g);
@@ -287,9 +300,14 @@ export class Ahead {
     this.#stamp++;
     const slots = across(sc.w) * across(sc.h);
     if (this.#store.size < slots)
-      this.#store.grow(g, slots, () => {
-        this.#emptied = true;
-      });
+      this.#store.grow(
+        g,
+        slots,
+        () => {
+          this.#emptied = true;
+        },
+        ahead ? 1 : Infinity,
+      );
   }
 
   /** The view with the margin round it, moved further the way it is going. */
@@ -339,26 +357,30 @@ export class Ahead {
 
   /**
    * The tiles of `region` drawn as needed: those the view `must` show and never drawn, at once; the
-   * rest, and those changed, nearest first for `ms` milliseconds, each once its land is made or it has
-   * waited long enough.
+   * rest, and those changed, nearest first until `until` (the page's clock), each begun only where a
+   * tile's drawing (`#took`, lately) fits in what is left, and once its land is made or it waited.
    */
-  #work(g: Painter, region: Scale, must: Scale | null, p: Painting, now: number, ms: number): void {
-    const until = performance.now() + ms;
-    let whole = false;
+  #work(g: Painter, region: Scale, must: Scale | null, p: Painting, now: number, until: number): void {
+    const done = { whole: false, ahead: 0, late: false };
     for (const w of this.#cover(region, must ?? region, must)) {
       const t = this.#tiles.get(w.key);
       if (t !== undefined) t.used = this.#stamp;
       if (t === undefined && w.must) {
         this.#draw(g, region.s, w, p);
-        whole = true;
-        continue;
+        done.whole = true;
+      } else if (t === undefined || t.stale !== null || t.more) {
+        // Begun only where it fits in what is left of the time.
+        if (this.#clock() + this.#took > until) done.late = true;
+        else if (this.#due(t, w, region.s, p, now)) {
+          this.#draw(g, region.s, w, p);
+          done.ahead++;
+        }
       }
-      if ((t !== undefined && t.stale === null && !t.more) || performance.now() >= until) continue;
-      if (!this.#due(t, w, region.s, p, now)) continue;
-      this.#draw(g, region.s, w, p);
-      this.counts.ahead++;
     }
-    if (whole) this.counts.whole++;
+    if (done.whole) this.counts.whole++;
+    this.counts.ahead += done.ahead;
+    // A tile that never fits the time a frame leaves is begun in a later one: the time it is thought to take eases while none is drawn.
+    if (done.late && done.ahead === 0) this.#took *= 0.8;
   }
 
   /**
@@ -374,8 +396,14 @@ export class Ahead {
     return t.more;
   }
 
-  /** Draws a tile and keeps it, in its own slot, or one let go by the tile wanted least lately. */
+  /** Draws a tile and keeps it, in its own slot, or one let go by the tile wanted least lately; how long it took kept (`#took`). */
   #draw(g: Painter, s: number, w: Want, p: Painting): void {
+    const began = this.#clock();
+    this.#drawn(g, s, w, p);
+    this.#took = this.#took * 0.8 + (this.#clock() - began) * 0.2;
+  }
+
+  #drawn(g: Painter, s: number, w: Want, p: Painting): void {
     const sc = tileScale(s, w.tx, w.ty);
     const { c, g: ctx } = this.#scratch;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
