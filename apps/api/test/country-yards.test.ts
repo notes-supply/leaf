@@ -25,9 +25,9 @@ import { LiveClient } from "./live-client.ts";
 const { leafWith } = countryLeaves();
 type Leaf = ReturnType<typeof leafWith>;
 
-/** Alice with a home on A and outposts on the test country's two outpost sites (tier 7: two may be taken). */
+/** Alice with a home on A and outposts on the test country's two outpost sites (tier 8: two may be taken). */
 async function threeYards(l: Leaf): Promise<{ home: number; one: number; two: number }> {
-  const y = F.create({ seed: 7, tier: 7 });
+  const y = F.create({ seed: 7, tier: 8 });
   y.till = 400_000 * F.MILLI;
   await keep(l.leaf, alice, y);
   expect((await l.settled("alice", "POST", "/v1/game/country/homes", { site: A.n })).status).toBe(200);
@@ -269,7 +269,7 @@ describe("a watch of one of a player's yards", () => {
 describe("a still's tag", () => {
   it("moves when its owner comes back to a yard stood at its away limit, and not for ticks alone", async () => {
     const l = leafWith();
-    const y = F.create({ seed: 7, tier: 5 });
+    const y = F.create({ seed: 7, tier: 7 });
     await keep(l.leaf, alice, y);
     expect((await l.settled("alice", "POST", "/v1/game/country/homes", { site: A.n })).status).toBe(200);
     const open = async () => expect((await l.call("alice", "GET", "/v1/game/play/works")).status).toBe(200);
@@ -298,7 +298,7 @@ describe("a still's tag", () => {
 
   it("held from before this Leaf, or not one of its tags at all, is a miss for its site and never refuses the call", async () => {
     const l = leafWith();
-    await keep(l.leaf, alice, F.create({ seed: 7, tier: 5 }));
+    await keep(l.leaf, alice, F.create({ seed: 7, tier: 7 }));
     expect((await l.settled("alice", "POST", "/v1/game/country/homes", { site: A.n })).status).toBe(200);
     const res = await l.app.request(`/v1/game/country/stills?sites=${A.n},${A.n}&held=6.9cae14bc2708,nonsense`);
     expect(res.status).toBe(200);

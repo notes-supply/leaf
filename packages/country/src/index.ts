@@ -12,9 +12,11 @@ export {
   OUTPOST_CLEARING,
   OUTPOST_HOUSE_BED,
   OUTPOST_SHARE,
+  OUTPOST_SHARES,
   OUTPOST_THINGS,
   OUTPOST_VERSION,
   outpostRule,
+  shareAt,
   type SiteRule,
 } from "./rule.ts";
 export { holds, landParts, siteLand } from "./site.ts";
@@ -40,6 +42,7 @@ export {
   meeting,
   pointAlong,
   pointOn,
+  outpostShare,
   roadsWay,
   routeLegs,
   routeLength,

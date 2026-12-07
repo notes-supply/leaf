@@ -36,21 +36,23 @@ async function share(k: number): Promise<Found> {
 const isFound = (v: unknown): v is Found =>
   typeof v === "object" &&
   v !== null &&
-  ["faults", "times", "rich", "plots"].every((key) => Array.isArray(Reflect.get(v, key)));
+  ["faults", "times", "rich", "plots", "fill"].every((key) => Array.isArray(Reflect.get(v, key)));
 
 describe("every outpost site of the plan", () => {
   test("is sound, its house stands with a bed of each of its town's two things by it, and it holds four times a home's share of them", async () => {
     const shares = await Promise.all(Array.from({ length: SHARES }, (_, k) => share(k)));
     const faults = shares.flatMap((s) => s.faults);
-    const [times, rich, plots] = [
+    const [times, rich, plots, fill] = [
       shares.flatMap((s) => s.times),
       shares.flatMap((s) => s.rich),
       shares.flatMap((s) => s.plots),
+      shares.flatMap((s) => s.fill),
     ];
     console.log(
       `${times.length} outposts in ${SHARES} processes: a land in ${median(times).toFixed(0)} ms (median), ${Math.max(...times).toFixed(0)} ms at most; ` +
         `${Math.min(...plots)} to ${Math.max(...plots)} plots; each of the two things ${Math.min(...rich).toFixed(1)} to ` +
-        `${Math.max(...rich).toFixed(1)} times what a home is owed (median ${median(rich).toFixed(1)})`,
+        `${Math.max(...rich).toFixed(1)} times what a home is owed (median ${median(rich).toFixed(1)}); ` +
+        `held over its town's share ${Math.min(...fill).toFixed(3)} at least, short at ${fill.filter((f) => f < 1).length} things of ${fill.length}`,
     );
     expect(times.length).toBeGreaterThan(5000);
     expect(faults.slice(0, 20)).toEqual([]);

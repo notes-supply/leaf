@@ -11,22 +11,8 @@
 import * as F from "../src/index.ts";
 import { type SmogFigure, smogFigure } from "./smog.ts";
 
-/**
- * What SPEC-2 section 8 means tiers 5 to 8 to take, in minutes from the opening to the commission
- * done, and the part of that spent building; and tiers 9 and 10, which SPEC-2 does not have, each at
- * 1.5 times the one before, as each is pitched (`content/tier9.ts`, `content/tier10.ts`). Tier 10 has
- * no commission: its time runs to its last node, the long road.
- */
-export const TARGETS_FROM: Readonly<
-  Record<number, { minutes: readonly [number, number]; building: readonly [number, number] }>
-> = {
-  5: { minutes: [2880, 4320], building: [300, 420] },
-  6: { minutes: [2880, 4320], building: [360, 480] },
-  7: { minutes: [4320, 5760], building: [480, 660] },
-  8: { minutes: [5760, 7200], building: [600, 780] },
-  9: { minutes: [8640, 10800], building: [900, 1170] },
-  10: { minutes: [12960, 16200], building: [1350, 1755] },
-};
+/** What SPEC-2 means each tier from 5 to take, and the part of that spent building: the rules' (`TIER_TARGETS`). */
+export const TARGETS_FROM = F.TIER_TARGETS;
 /** The minutes of waiting a goal's lines are built for, tiers 5 to 10. */
 export const MINUTES_FROM: Readonly<Record<number, number>> = { 5: 20, 6: 20, 7: 30, 8: 30, 9: 30, 10: 30 };
 /** Folios a minute the Studies are built for, of each kind, in the Spark and Star eras. */

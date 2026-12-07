@@ -33,7 +33,7 @@ async function homed(
   who: "alice" | "bob" | "carol",
   player: PlayerId,
   site: number,
-  tier = 5,
+  tier = 7,
   coins = 60_000,
 ) {
   await keep(l.leaf, player, yardAt(tier, coins));
@@ -185,9 +185,9 @@ describe("taking an outpost", () => {
 
   it("is refused before its tier, without the Coins, in the capital, on a site somebody has, and with no home", async () => {
     const l = leafWith();
-    await homed(l, "alice", alice, A.n, 4);
+    await homed(l, "alice", alice, A.n, 6);
     expect(await code(await take(l, "alice"))).toEqual([409, "not_yet"]);
-    await homed(l, "bob", bob, B.n, 5, 100);
+    await homed(l, "bob", bob, B.n, 7, 100);
     expect(await code(await take(l, "bob"))).toEqual([409, "not_enough_coins"]);
     await homed(l, "carol", carol, C.n);
     expect(await code(await take(l, "carol", A.n))).toEqual([409, "site_taken"]);
@@ -200,13 +200,14 @@ describe("taking an outpost", () => {
     // Bob finds the site taken before his Coins are weighed; a player with no home is told to take one.
     expect(await code(await take(l, "bob"))).toEqual([409, "site_taken"]);
     const none = leafWith();
-    await keep(none.leaf, alice, yardAt(5, 60_000));
+    await keep(none.leaf, alice, yardAt(7, 60_000));
     expect(await code(await take(none, "alice"))).toEqual([409, "no_home"]);
   });
 
   it("is refused at a price other than the one it costs now, in the rules' words, nothing taken or paid", async () => {
     const l = leafWith();
-    await homed(l, "alice", alice, A.n, 7, 1_000_000);
+    // Tier 8: a second outpost may be taken, at its price.
+    await homed(l, "alice", alice, A.n, 8, 1_000_000);
     expect((await take(l, "alice")).status).toBe(200);
     // The first outpost's price, shown before it was taken (another tab, a slow answer): the second costs three times it.
     const stale = await take(l, "alice", OUTPOST2().n, F.OUTPOST_FIRST);
@@ -250,7 +251,7 @@ describe("taking an outpost", () => {
 
   it("says no_home for a player with a yard and no home, as the take does", async () => {
     const l = leafWith();
-    await keep(l.leaf, bob, yardAt(5, 60_000));
+    await keep(l.leaf, bob, yardAt(7, 60_000));
     const listed = await jsonOf(await l.settled("bob", "GET", `/v1/game/country/towns/${OUTPOST().town}/outposts`));
     expect(field(listed, "refused")).toMatchObject({ code: "no_home" });
     expect(await code(await take(l, "bob"))).toEqual([409, "no_home"]);

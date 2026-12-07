@@ -344,7 +344,12 @@ export function houseBedFaults(land: Land, things: readonly string[], side: numb
  * it (from the guild land's second ring; past its last, the last's for each of as many tiles); and how
  * many times a home's owed share each thing came to.
  */
-export function richOf(land: Land, things: readonly string[], share: number): { faults: string[]; times: number[] } {
+export function richOf(
+  land: Land,
+  things: readonly string[],
+  share: number,
+  least = 1,
+): { faults: string[]; times: number[] } {
   const { holds, tiles } = ringsOf(land);
   const last = GUILD_RINGS[LAST_RING];
   const times: number[] = [];
@@ -356,7 +361,7 @@ export function richOf(land: Land, things: readonly string[], share: number): { 
     const has = holds.reduce((total, row, ring) => total + (ring > 1 ? (row?.[k] ?? 0) : 0), 0);
     const wants = tiles.reduce((total, n, ring) => total + (ring > 1 ? Math.ceil(share * owed(n, ring)) : 0), 0);
     times.push((has * share) / Math.max(1, wants));
-    return has < wants ? [`the natural plots hold ${has} ${d} of ${wants}`] : [];
+    return has < least * wants ? [`the natural plots hold ${has} ${d} of ${wants}`] : [];
   });
   return { faults, times };
 }

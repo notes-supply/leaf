@@ -14,6 +14,7 @@ import {
   legsOf,
   OPEN_TOWNS,
   outpostRule,
+  outpostShare,
   outpostTown,
   routeLength,
   secondSites,
@@ -168,7 +169,8 @@ export class SiteWork {
     const region = this.#opened;
     const town = kind === "home" ? region.layout.townAt(x, y) : undefined;
     if (town === undefined) return { refused: "no_such_site" };
-    const rule = outpostTown(town.id) ? outpostRule(town.kind) : null;
+    // Its two things its town's share of a home's, by how far the town lies from the capital (`outpostShare`).
+    const rule = outpostTown(town.id) ? outpostRule(town.kind, outpostShare(region.layout, town.id)) : null;
     if (rule === null) return { refused: "town_not_open" };
     const p = this.#homes(town.id).find((q) => q.n === site);
     return p === undefined ? { refused: "no_such_site" } : { box: boxOf(p), text: landText(siteLand(region, p, rule)) };

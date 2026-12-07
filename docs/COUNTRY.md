@@ -631,14 +631,19 @@ numbers and get their own balance pass and brief.
   nothing else, paying nothing, so an outpost's land is cleared with goods carted from home (a route
   the other way: a loading dock at home, a cart dock at the outpost, a belt into the house). Beside
   it lies a bed two tiles by two of each of its town's two things, within its power, so the first
-  gatherer goes down at once. Its land is rich in its town's two deposits, four times
-  a home's share of them. The plot round the house comes with the claim. Towns' deposits follow
+  gatherer goes down at once. Its land is rich in its town's two deposits: four times a home's share
+  of them in a town whose square lies within 15,000 tiles of the capital's by road, six to 30,000,
+  eight beyond (`OUTPOST_SHARES`, `outpostShare`: 10, 14 and 16 of the 40 towns), so a far town is
+  worth its trip in more of its two things where tiles are what binds (star crystal, 0.8 a minute a
+  tile at grade III). The plot round the house comes with the claim. Towns' deposits follow
   their kind: hills give ore and star crystal (stone lies everywhere in hill ground); a harbour sand
   and salvage; a wood's edge deadfall and resin; a crossing clay and tar; open country stone and coal,
   for tier 9's furnace. (Built:
-  every town but the capital takes outposts, on its home sites, `outpostTown`; on 831 home sites of
-  six towns every land is sound, its house stands and each of its two things lies at 4.0 to 4.4
-  times a home's share, `packages/country/test/outpost.pins.ts`.)
+  every town but the capital takes outposts, on its home sites, `outpostTown`; on every one of its
+  5,249 outpost sites every land is sound, its house stands with a bed of each of its two things by
+  it, and each of its two things lies at its town's share of a home's or more (4.0 to 9.7 times; where
+  a far town's land has no room for all of it, 13 of 10,498, at least 94%),
+  `packages/country/test/outpost.pins.ts`.)
 - **An estate** is a second-kind site with plots of about 1,600 tiles and few deposits: room.
   **Held back** (decided 12-06, until real play says otherwise): as written it sells room for
   2,000,000 Coins, forty times the first outpost's 50,000, when the first outpost in any town already
@@ -650,10 +655,21 @@ numbers and get their own balance pass and brief.
   given one large build area. If what players find weak is a second outpost, the fix goes into
   outposts (what each town's kind brings) instead. The claim kind `estate` and the plan's
   second-kind sites stay as they are.
-- **Taking them.** An offer says when a home first wants each of its town's two things, the tier
-  worked out by the rules from the goals (`FIRST_WANTED`: coal at tier 9, star crystal at 7, tar at 6,
-  salvage at 5), so nobody buys an outpost for a thing they cannot use yet. The first outpost may be taken when tier 4's commission is done, a second at
-  tier 6, a third at tier 8; an estate at tier 6. The first outpost costs 50,000 Coins and each
+- **The other four kinds (open for after real play).** Today only the hills bring a thing a home is
+  short of (star crystal, tiers 7 and 8); open country, a wood's edge, a crossing and a harbour bring
+  things a home digs cheaply on its own land, and give room and a second smog budget. Whether they
+  should come to matter is a question for real play, answered by what later tiers want of them (a new
+  good of their own things, not anything taken from homes).
+- **Taking them.** An offer tells the player the truth about the land in their own numbers, worked
+  out by the rules from their state (`outpostWords`): for each of its two things, what their yards dig
+  of it a minute (their owned tiles of it at their grade of gatherer), what their tier's goals want a
+  minute, and what the land would add, by the house and on every plot ("Star crystal: your home digs
+  26 a minute; tier 7 wants 184. This land: 3 by the house, up to 512 more."; "Coal: your home digs 0;
+  nothing wants it before tier 9."). Where the page knows nothing of the player, when each thing is
+  first wanted (`FIRST_WANTED`). The first outpost may be taken when tier 6's commission is done, when
+  star crystal first runs short (a home digs about 26 a minute of the 184 tier 7 wants, and every other
+  ground thing a home has cheaply on its own land); a second at tier 7's, a third at tier 8's; an
+  estate at tier 6. The first outpost costs 50,000 Coins and each
   next one three times the last; an estate 2,000,000. (Built for outposts: a home is needed first,
   and an outpost may be given up while nothing stands on it but its house, for no Coins back:
   section 8.)

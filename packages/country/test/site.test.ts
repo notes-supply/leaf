@@ -20,6 +20,7 @@ import {
   OUTPOST_HOUSE_BED,
   OUTPOST_THINGS,
   outpostRule,
+  shareAt,
   stampOn,
 } from "../src/index.ts";
 import { asksFor, clearingFor, FIRSTS, pricesOf, ringTable, roundly } from "../src/rings.ts";
@@ -30,6 +31,7 @@ import {
   houseBedFaults,
   houseFaults,
   owedOf,
+  richOf,
   ringsOf,
   shapeFaults,
   siteFaults,
@@ -143,7 +145,7 @@ describe("a home's land", () => {
       ["stone", "coal"],
       ["clay", "tar"],
       ["stone", "coal"],
-      3,
+      4,
     ]);
     const land = landOf(landParts(SITE, rule));
     const coal = F.itemNamed("coal");
@@ -251,6 +253,14 @@ describe("an outpost's land", () => {
     const onHouse = land.deposit.filter((v, i) => v === stone && land.plot[i] === 0).length;
     expect(onHouse).toBeGreaterThan(100);
     expect(houseBedFaults(land, OUTPOST_THINGS.harbour ?? [], OUTPOST_HOUSE_BED)).toEqual([]);
+  });
+
+  test("holds more of its town's two things the further its town lies from the capital by road: four times a home's within 15,000 tiles, six to 30,000, eight beyond", () => {
+    expect([0, 15_000, 15_001, 30_000, 30_001, 60_000].map(shareAt)).toEqual([4, 4, 6, 6, 8, 8]);
+    const rule = outpostRule("hills", 8);
+    if (rule === null) throw new Error("hills take outposts");
+    expect([rule.deposits.ore, rule.deposits.crystal, rule.deposits.stone]).toEqual([8, 8, 0]);
+    expect(richOf(landOf(landParts(SITE, rule)), OUTPOST_THINGS.hills ?? [], 8).faults).toEqual([]);
   });
 
   test("asks of each natural plot half a home's clearing of the same size, at a home's price", () => {

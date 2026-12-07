@@ -11,6 +11,8 @@
  */
 import { gateWay, networkWay, type Parcel, type Plan, SECOND_REACH, WIDE } from "@sequoia-leaf/land";
 
+import { OUTPOST_SHARE, shareAt } from "./rule.ts";
+
 /** A point, in tiles. */
 type At = { readonly x: number; readonly y: number };
 
@@ -284,4 +286,14 @@ export function pointOn(m: Measured, t: number): At & { readonly k: number } {
 export function pointAlong(way: readonly At[], t: number): At {
   const { x, y } = pointOn(measure(way), t);
   return { x, y };
+}
+
+/**
+ * The share of an outpost in a town (`OUTPOST_SHARES`), by the length of the roads between the
+ * capital's square and the town's (`roadsWay`, the plan's base alone): the nearest band's where no road
+ * joins them.
+ */
+export function outpostShare(plan: Plan, town: number): number {
+  const way = roadsWay(plan, 0, town);
+  return way === null ? OUTPOST_SHARE : shareAt(along(way));
 }
