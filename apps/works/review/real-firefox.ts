@@ -579,22 +579,25 @@ try {
         `  +${(r.t - start).toFixed(0)} ms: ${r.dt.toFixed(1)} ms, z ${r.z}, picture ${r.picture.join("x")} at ${r.scale} to an art pixel, card ${r.behind === null ? "-" : r.behind ? "behind" : "done"}, floor waiting ${r.waiting ?? "-"}: ${parts}`,
       );
     }
-    // Each step back or coming back, and the frames in the half second after it.
+    // Each step back or coming back, and the frames in the half second after it: from the frame it
+    // happened in (a row's `dt` runs from its frame's start to the next's, so a step made by the frame's
+    // own work, as a crossing's is, is in the row that began before it), then each after.
+    const from = (at: number): number[] => rows.filter((r) => r.t + r.dt > at && r.t < at + 500).map((r) => r.dt);
     for (const [at, abroad, far] of await ev<[number, boolean, boolean][]>("window.steps ?? []")) {
-      const after = rows.filter((r) => r.t >= at && r.t < at + 500).map((r) => r.dt);
+      const after = from(at);
       const what = abroad || far ? `steps back (${abroad ? "out of the gate" : "the Site rung"})` : "comes back";
       console.log(
-        `the interface ${what} at +${(at - start).toFixed(0)} ms; frames in the half second after: ${after.join(", ")} ms`,
+        `the interface ${what} at +${(at - start).toFixed(0)} ms; frames from it, the half second after: ${after.join(", ")} ms`,
       );
     }
-    // A crossing's moment, and the frames in the half second after it.
+    // A crossing's moment, and the frames from the one it happened in, the half second after.
     if (scene === "cross") {
       const at = await ev<number | null>("window.crossedAt ?? null");
-      const after = at === null ? [] : rows.filter((r) => r.t >= at && r.t < at + 500).map((r) => r.dt);
+      const after = at === null ? [] : from(at);
       console.log(
         at === null
           ? "never crossed"
-          : `crossed at +${(at - start).toFixed(0)} ms; frames in the half second after: ${after.join(", ")} ms`,
+          : `crossed at +${(at - start).toFixed(0)} ms; frames from it, the half second after: ${after.join(", ")} ms`,
       );
     }
     console.log(`frames and the end's picture in ${out}`);
