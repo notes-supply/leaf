@@ -26,8 +26,9 @@ export class Course {
   readonly #points: Place[];
   /** How far along the way each point is, in pixels. */
   readonly #at: number[];
-  /** How far along the way the mover has come. */
+  /** How far along the way the mover has come; and where it had come as its step began (`tick`), for a stepped mover. */
   #gone = 0;
+  #from: number | null = null;
   /**
    * How far ahead of where it has come its nearest point of the way is looked for, in pixels: a walker
    * keeps to the way's line, 24; a trap rounds a corner on its arc, and its nearest point jumps on further.
@@ -96,7 +97,21 @@ export class Course {
 
   /** How far along the way a place has come: the nearest point to it within its reach ahead of where it had come. */
   #pass(p: Place): void {
-    const [from, to] = [this.#gone, Math.min(this.#long, this.#gone + this.#reach)];
+    this.#gone = this.#nearestAlong(p);
+  }
+
+  /**
+   * The step a mover is driven in begins (a trap's tick): how far ahead its nearest point is looked for
+   * counts from where it had come at this, however often it is looked at in the step. A course never
+   * stepped (a walker's) counts from wherever it had come.
+   */
+  tick(): void {
+    this.#from = this.#gone;
+  }
+
+  /** How far along the way a place has come, looked at only: the nearest point to it within its reach ahead of where it had come (`tick`). */
+  #nearestAlong(p: Place): number {
+    const [from, to] = [this.#gone, Math.min(this.#long, (this.#from ?? this.#gone) + this.#reach)];
     let [best, near] = [from, far(p, this.#pointAt(from))];
     for (let k = this.#stretchOf(from); k + 1 < this.#points.length && (this.#at[k] ?? 0) <= to; k++) {
       const [a, b] = [this.#points[k], this.#points[k + 1]];
@@ -109,16 +124,16 @@ export class Course {
       const d = far(p, this.#pointAt(s));
       if (d < near) [best, near] = [s, d];
     }
-    this.#gone = best;
+    return best;
   }
 
   /** Where a mover at `p` is along the way, as it is followed: how far along it has come, how far it stands off the way there, and which way the way runs there (radians). */
   where(p: Place): { readonly along: number; readonly off: number; readonly runs: number } {
-    this.#pass(p);
-    const at = this.#pointAt(this.#gone);
-    const [a, b] =
-      this.#gone + 8 <= this.#long ? [at, this.#pointAt(this.#gone + 8)] : [this.#pointAt(this.#gone - 8), at];
-    return { along: this.#gone, off: far(p, at), runs: Math.atan2(b.y - a.y, b.x - a.x) };
+    // Looked at only: where it has come is not moved by looking.
+    const along = this.#nearestAlong(p);
+    const at = this.#pointAt(along);
+    const [a, b] = along + 8 <= this.#long ? [at, this.#pointAt(along + 8)] : [this.#pointAt(along - 8), at];
+    return { along, off: far(p, at), runs: Math.atan2(b.y - a.y, b.x - a.x) };
   }
 
   /** How far it is from a place to the way's end, along the way. */

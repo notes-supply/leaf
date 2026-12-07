@@ -30,17 +30,8 @@ import type { Lines } from "./lines.ts";
 import { type Asking, type Ground, Reins } from "./reins.ts";
 import { Steering, STEP, Ticks } from "./ticks.ts";
 import { type Face, faceOf } from "./trap-face.ts";
-import {
-  type Found,
-  type Onward,
-  type OnWay,
-  type Planned,
-  type Route,
-  Stuck,
-  TRAP_ROOM,
-  trapWayTo,
-  wayLeftOf,
-} from "./trap-way.ts";
+import type { Found, Onward, OnWay, Planned, Route } from "./trap-way.ts";
+import { Stuck, TRAP_ROOM, trapWayTo, wayLeftOf } from "./trap-way.ts";
 
 export { type Face, faceOf } from "./trap-face.ts";
 
@@ -345,6 +336,7 @@ export class Trap {
 
   /** One step. */
   #tick(solid: Solid, paved: (x: number, y: number) => boolean, keys: { dx: number; dy: number }, now: number): void {
+    this.#route?.course.tick();
     const asked = this.#ask(keys);
     const was = this.#keysWere;
     const held = keys.dx === was.dx && keys.dy === was.dy && this.#presses === was.presses;
