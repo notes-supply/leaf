@@ -77,7 +77,37 @@ export function tellRung(r: Rung | null): void {
   if (first && first.textContent !== near) first.textContent = near;
 }
 
-/** The bar, put on the page hidden; shown and lit as the rung changes. Gives how to bring it up to date. */
+/** Room kept between the bar and what it keeps clear of, in the page's pixels. */
+const CLEAR = 12;
+
+/**
+ * Where the bar stands, kept clear of the yard's own interface down the left (its project, `#track`):
+ * under it where there is room above the tool shelf (`#dock`), else beside it; down the middle of the
+ * left, as it stands by itself (`index.html`), where nothing is in its way. As a style, "" for that.
+ */
+function clearPlace(nav: HTMLElement): string {
+  const track = document.getElementById("track");
+  const card = track === null || track.hidden || nav.hidden ? null : track.getBoundingClientRect();
+  if (card === null || card.height === 0) return "";
+  const h = nav.offsetHeight;
+  if ((window.innerHeight - h) / 2 >= card.bottom + CLEAR) return "";
+  const dock = document.getElementById("dock");
+  const floor = dock === null || dock.hidden ? window.innerHeight : dock.getBoundingClientRect().top;
+  const top = Math.round(card.bottom + CLEAR);
+  return top + h <= floor - CLEAR
+    ? `top: ${top}px; transform: none`
+    : `left: ${Math.round(card.right + CLEAR)}px; top: ${Math.round(card.top)}px; transform: none`;
+}
+
+/** The bar put where it keeps clear (`clearPlace`), its style changed only when its place does. */
+function keepClear(nav: HTMLElement): void {
+  const place = clearPlace(nav);
+  if (nav.dataset["place"] === place) return;
+  nav.dataset["place"] = place;
+  nav.style.cssText = place;
+}
+
+/** The bar, put on the page hidden; shown and lit as the rung changes, and kept clear of the yard's project. Gives how to bring it up to date. */
 export function rungBar(): () => void {
   bar.plates = RUNGS.map(([rung, words]) =>
     button("wood rung", [el("span", "", { text: words })], () => rungHooks.to(rung)),
@@ -86,5 +116,8 @@ export function rungBar(): () => void {
   bar.nav = el("nav", "rungs k-s", { "aria-label": "Zoom" }, ...bar.plates, bar.back);
   bar.nav.hidden = true;
   document.body.append(bar.nav);
-  return () => tellRung(rungHooks.now());
+  return () => {
+    tellRung(rungHooks.now());
+    if (bar.nav !== null) keepClear(bar.nav);
+  };
 }

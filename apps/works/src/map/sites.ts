@@ -1,5 +1,5 @@
 import { hashU } from "@sequoia-leaf/core/plane.ts";
-import { readTownSiteMap, SITE, type SiteCodes } from "@sequoia-leaf/country";
+import { readTownSiteMap, SITE, type SiteCodes, siteCodes, townSiteMap } from "@sequoia-leaf/country";
 /**
  * Sites far out, each from its own land (`docs/COUNTRY.md` 11): Leaf's map of each town's sites
  * (`GET /v1/game/country/towns/<town>/sitemap`, `packages/country` `sitemap.ts`) and your own site
@@ -8,6 +8,12 @@ import { readTownSiteMap, SITE, type SiteCodes } from "@sequoia-leaf/country";
  * land has them, never the country's under it. Your own comes first, then the towns', each as it came.
  */
 import { SEED } from "@sequoia-leaf/country/ground";
+import type { Land } from "@sequoia-leaf/factory";
+
+/** A still's yard as its site's map is made from it: its land. */
+interface Still {
+  readonly land: Land;
+}
 
 import type { MapLand, Stands } from "./blockpaint.ts";
 import { STAND } from "./stands.ts";
@@ -19,6 +25,11 @@ export const siteMapPath = (town: number): string => `/v1/game/country/towns/${t
 export const OWN = "sitemap-own";
 /** A town's map's name among the maps. */
 export const townMapName = (town: number): string => `sitemap-${town}`;
+/** A neighbour's yard held still: its site's map, by where its land's corner lies (`yards.ts`). */
+export const stillMapName = (x: number, y: number): string => `sitemap-still-${x}-${y}`;
+
+/** Which maps say first where they meet: your own site's, then a neighbour's yard held still (its plots as it has cleared them), then its town's. */
+const rankOf = (name: string): number => (name === OWN ? 0 : name.startsWith("sitemap-still-") ? 1 : 2);
 
 /** Each site code's ground far out: a cleared plot is open ground, a wild one the forest's floor, a redwood a wood, the stream and its fords water. */
 const GROUND: readonly number[] = [-1, SEED.grass, SEED.trees, SEED.trees, SEED.water, SEED.shallows];
@@ -78,8 +89,29 @@ export class FarSites implements SiteCodesAt {
     const had = this.#maps.get(name) ?? [];
     if (same(had, sites)) return null;
     this.#maps.set(name, sites);
+    this.#index();
+    return boxOf([...had, ...sites]);
+  }
+
+  /** A map let go (a neighbour's still gone): its sites drawn from their towns' maps from now. Gives the box it covered, to draw again; none where it was not kept. */
+  drop(name: string): Bounds | null {
+    const had = this.#maps.get(name);
+    if (had === undefined) return null;
+    this.#maps.delete(name);
+    this.#index();
+    return boxOf(had);
+  }
+
+  /** How many maps are kept: the towns', your own and the neighbours' held still. */
+  get size(): number {
+    return this.#maps.size;
+  }
+
+  /** Each cell's sites from the maps kept, the first to say in the order the maps rank. */
+  #index(): void {
     this.#cells = new Map();
-    for (const list of [this.#maps.get(OWN) ?? [], ...[...this.#maps].filter(([n]) => n !== OWN).map(([, m]) => m)])
+    const ranked = [...this.#maps].toSorted(([a], [b]) => rankOf(a) - rankOf(b)).map(([, m]) => m);
+    for (const list of ranked)
       for (const site of list)
         for (let j = Math.floor(site.y / CELL); j <= Math.floor((site.y + site.h - 1) / CELL); j++)
           for (let i = Math.floor(site.x / CELL); i <= Math.floor((site.x + site.w - 1) / CELL); i++) {
@@ -87,7 +119,6 @@ export class FarSites implements SiteCodesAt {
             if (at === undefined) this.#cells.set(cellKey(i, j), [site]);
             else at.push(site);
           }
-    return boxOf([...had, ...sites]);
   }
 
   /** The codes of `w` by `h` tiles, a tile every `step` from (`x0`, `y0`), each the middle of its step; null where no site lies there. */
@@ -119,6 +150,66 @@ export class FarSites implements SiteCodesAt {
       if (c !== SITE.country) return c;
     }
     return SITE.country;
+  }
+}
+
+/** A neighbour's yard held still, as the far rungs are told it: its yard (and its land), the plots it owns, and its land's corner in the country's tiles. */
+export interface StillSite {
+  readonly yard: Still;
+  readonly owned: readonly boolean[];
+  readonly tiles: { readonly x: number; readonly y: number };
+}
+
+/**
+ * The neighbours' yards held still, as maps of their sites (`FarSites`): each one's plots as it has
+ * cleared them, made again only when they changed, and let go with the still (`gone`), so what is
+ * kept is bounded by the stills held (`STILLS_HELD`), not by every neighbourhood passed.
+ */
+export class StillMaps {
+  readonly #sites: FarSites;
+  /** Each still's map's name, with the yard shown there last, and the land and plots its map was made from. */
+  readonly #kept = new Map<string, { yard: Still; land: Land; key: string }>();
+
+  constructor(sites: FarSites) {
+    this.#sites = sites;
+  }
+
+  /** The stills shown this frame: a map made for each that is new or changed. Gives the boxes changed, to draw again. */
+  told(stills: readonly StillSite[]): Bounds[] {
+    const changed: Bounds[] = [];
+    for (const s of stills) {
+      const { x, y } = s.tiles;
+      const name = stillMapName(x, y);
+      const key = s.owned.map((o) => (o ? 1 : 0)).join("");
+      const had = this.#kept.get(name);
+      if (had?.land === s.yard.land && had.key === key) {
+        had.yard = s.yard;
+        continue;
+      }
+      this.#kept.set(name, { yard: s.yard, land: s.yard.land, key });
+      const cleared = new Set(s.owned.flatMap((o, n) => (o ? [n] : [])));
+      const { land } = s.yard;
+      const box = this.#sites.set(name, townSiteMap([{ x, y, w: land.w, h: land.h, codes: siteCodes(land, cleared) }]));
+      if (box !== null) changed.push(box);
+    }
+    return changed;
+  }
+
+  /** A still let go (its yard): its map goes with it, unless another yard is shown there since. Gives the boxes changed, to draw again. */
+  gone(yard: Still): Bounds[] {
+    const changed: Bounds[] = [];
+    for (const [name, kept] of this.#kept) {
+      if (kept.yard !== yard) continue;
+      this.#kept.delete(name);
+      const box = this.#sites.drop(name);
+      if (box !== null) changed.push(box);
+    }
+    return changed;
+  }
+
+  /** How many stills' maps are kept. */
+  get size(): number {
+    return this.#kept.size;
   }
 }
 

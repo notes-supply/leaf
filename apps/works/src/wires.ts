@@ -142,8 +142,6 @@ export class Wires {
   #lines: Line[] = [];
   #baked: Baked | null = null;
   #dirty = true;
-  /** What stops each painter telling these lines the card came back (`drop`). */
-  readonly #hearing = new Map<Painter, () => void>();
 
   /** The lines of a layout: strung again only when its ends are not those of the layout before. */
   #strung(L: Layout): readonly Line[] {
@@ -162,8 +160,6 @@ export class Wires {
   /** Lets go of everything these lines keep on the card or ask of a painter: a neighbour's still let go (`scene.ts`, `letStillGo`). */
   drop(): void {
     this.#dropBaked();
-    for (const stop of this.#hearing.values()) stop();
-    this.#hearing.clear();
   }
 
   #dropBaked(): void {
@@ -174,13 +170,6 @@ export class Wires {
 
   /** Bakes all static dark wire pixels once into a tight-bounds `Sheet` on WebGL. */
   #bake(g: Painter, lines: readonly Line[]): Baked | null {
-    if (!this.#hearing.has(g))
-      this.#hearing.set(
-        g,
-        g.restored(() => {
-          this.#dirty = true;
-        }),
-      );
     if (this.#baked && this.#baked.painter !== g) {
       this.#dropBaked();
       this.#dirty = true;
@@ -195,7 +184,11 @@ export class Wires {
     const sheet =
       this.#baked && this.#baked.w === b.w && this.#baked.h === b.h
         ? this.#baked.sheet
-        : (this.#dropBaked(), g.sheet(b.w, b.h));
+        : (this.#dropBaked(),
+          g.sheet(b.w, b.h, () => {
+            // The card took the lines back: baked again at the next frame.
+            this.#dirty = true;
+          }));
     sheet.put(paintWires(lines, b), 0, 0);
     return (this.#baked = { painter: g, sheet, ...b });
   }

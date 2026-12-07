@@ -33,23 +33,32 @@ import { aimBox, markCovers, pieceBox } from "./big.ts";
 import { visibleOthers } from "./figure/others.ts";
 import { you } from "./figure/you.ts";
 import { heldBox, takenUp } from "./held.ts";
-import type { Layout } from "./layout.ts";
+import { type Layout, layout } from "./layout.ts";
 import { countryFar } from "./map/country.ts";
 import { countryMarkers, yardLamplight } from "./map/markers.ts";
+import { FarYards } from "./map/yards.ts";
 import { dashes } from "./marks.ts";
-import { origin } from "./origin.ts";
+import { fromCountry, origin } from "./origin.ts";
 import { markedTiles, pinPulse } from "./pinned.ts";
 import { alarm, blockColour, makePlan, overPlan, paintPlan, type Plan } from "./plan.ts";
 import { builds, eyeX, eyeY, type Group, S, standsOn, tileNudge, type Tool } from "./state.ts";
+import { stillsShown } from "./stills/drawn.ts";
 import { troubled } from "./trouble.ts";
 
-/** A plan for each size a step is drawn at, made when first gone out to; and its picture on the card, with which painting of the plan it shows. */
+/** A plan for each size a step is drawn at, made when first gone out to; and its picture on the card, with which painting of the plan it shows (-1 once the card took it back). */
 const plans = new Map<number, Plan>();
-const shown = new Map<Plan, { sheet: Sheet; painted: number }>();
-/** Every plan's picture on the card is to be copied there again: the card took everything back. */
-export function wipePlans(): void {
-  for (const kept of shown.values()) kept.painted = -1;
-  countryFar.now?.wipe();
+const shown = new Map<Plan, Shown>();
+
+/** A plan's picture on the card: its sheet, and which painting of the plan it shows, -1 once the card took it back. */
+class Shown {
+  painted = -1;
+  readonly sheet: Sheet;
+
+  constructor(g: Painter, w: number, h: number) {
+    this.sheet = g.sheet(w, h, () => {
+      this.painted = -1;
+    });
+  }
 }
 
 /** A line a pixel wide just outside a box of the picture: it is being pointed at. `breathe` draws it a pixel further out half the time. */
@@ -124,8 +133,12 @@ export function drawPlan(
     const o = origin();
     const c = { x: Math.round((eyeX() + cornerX + o.x) * z), y: Math.round((eyeY() + cornerY + o.y) * z) };
     country.ownLand(y.land, L.owned);
+    const near = neighboursFar(dx, dy, z);
+    country.stillLands(near);
     country.frame(g, { s: TILE * z, c, w: view[0], h: view[1] }, performance.now());
     if (P < 2) return [dx, dy];
+    // The neighbours' yards the page holds still, as your own is drawn, under it.
+    farYards.draw(g, near, P);
   }
   let plan = plans.get(P);
   if (!plan) plans.set(P, (plan = makePlan(P)));
@@ -134,7 +147,7 @@ export function drawPlan(
   let kept = shown.get(plan);
   if (kept?.sheet.w !== pic.width || kept.sheet.h !== pic.height) {
     if (kept) g.drop(kept.sheet);
-    shown.set(plan, (kept = { sheet: g.sheet(pic.width, pic.height), painted: -1 }));
+    shown.set(plan, (kept = new Shown(g, pic.width, pic.height)));
   }
   if (kept.painted !== plan.painted) {
     kept.painted = plan.painted;
@@ -145,6 +158,35 @@ export function drawPlan(
   // In the country, the yard's own lamplight over its plan, as the land round it has its towns' (`map/markers.ts`).
   if (country !== null) yardLamplight(g, y, L, dx, dy, z);
   return [dx, dy];
+}
+
+/** The neighbours' yards far out (`map/yards.ts`), one plan a still and used again. */
+const farYards = new FarYards();
+
+/** A neighbour's still let go by the stills' store (`scene.ts`'s `letStillGo`): its plan in hand far out, and its site's map, go with it. */
+export function farStillGone(y: Yard): void {
+  farYards.forget(y);
+  countryFar.now?.stillGone(y);
+}
+
+/**
+ * The neighbours' yards the page holds still (`stills/`), as the far rungs draw them: each yard, its
+ * layout and which plots it owns, its land's corner in the country's tiles, and on the picture (the
+ * running yard's corner at `dx`, `dy`, `z` of the picture's pixels to the yard's).
+ */
+function neighboursFar(dx: number, dy: number, z: number) {
+  return stillsShown().map((d) => {
+    const L = layout(d.yard);
+    const at = fromCountry(d.at.x, d.at.y);
+    return {
+      yard: d.yard,
+      layout: L,
+      owned: L.owned,
+      x: Math.round(dx + at.x * z),
+      y: Math.round(dy + at.y * z),
+      tiles: { x: d.at.x / TILE, y: d.at.y / TILE },
+    };
+  });
 }
 
 /** The yard's plan at `P` pixels a tile as the far rungs lay it (`drawPlan`: cut to its plots in the country), for the rung drawn under the near view as the view moves to it or from it (`under.ts`). */

@@ -1,5 +1,6 @@
-/** An ordered pixel painter. A change of drawing surface keeps its sheets and layers addressable:
- * their owners repaint them through the same restoration notification as a recovered WebGL context. */
+/** An ordered pixel painter. A change of drawing surface keeps its sheets and layers addressable: each
+ * sheet's owner is told it came back empty (the `emptied` it was made with), as after a recovered WebGL
+ * context, and puts on it again what it keeps there. */
 import type { Blend, Layer, Sheet } from "./paint-types.ts";
 import { CanvasPainter } from "./painter-2d.ts";
 import { GlPainter } from "./painter-gl.ts";
@@ -39,6 +40,8 @@ export class Painter {
   readonly renderer: string;
   #canvas: HTMLCanvasElement;
   readonly #sheets = new Map<Sheet, Sheet>();
+  /** What each sheet's owner does when the card empties it: put on it again what it keeps there. */
+  readonly #emptied = new Map<Sheet, () => void>();
   readonly #layers = new Map<Layer, Layer>();
   readonly #restored: (() => void)[] = [];
   readonly #broken: (() => void)[] = [];
@@ -103,6 +106,8 @@ export class Painter {
   }
 
   #repaint(): void {
+    // Every sheet came back empty: its owner is told first, each one, whoever made it.
+    for (const emptied of this.#emptied.values()) emptied();
     for (const tell of this.#restored) tell();
   }
   /** Hears the card come back (to paint again what was kept on it); gives back what stops the hearing. */
@@ -189,9 +194,15 @@ export class Painter {
     this.#brush.rect(x, y, w, h, colour, a);
   }
 
-  sheet(w: number, h: number): Sheet {
+  /**
+   * A sheet on the card, `w` by `h`. The card may take back what is on it (the context lost and given
+   * back, or the page moved to the plain canvas): then `emptied` is called, and whoever made the sheet
+   * puts on it again what it keeps there. No sheet is made without saying what to do then.
+   */
+  sheet(w: number, h: number, emptied: () => void): Sheet {
     const sheet: Sheet = { w, h, put: (c, x, y) => this.#sheets.get(sheet)?.put(c, x, y) };
     this.#sheets.set(sheet, this.#brush.sheet(w, h));
+    this.#emptied.set(sheet, emptied);
     return sheet;
   }
 
@@ -199,6 +210,7 @@ export class Painter {
     const src = this.#sheets.get(sheet);
     if (src) this.#brush.drop(src);
     this.#sheets.delete(sheet);
+    this.#emptied.delete(sheet);
   }
 
   layer(): Layer {

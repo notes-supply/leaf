@@ -10,6 +10,10 @@
  *   folder is the repository's `.cache/plans` unless one is given.
  * - `bun tools/bake.ts tested` bakes into `.cache/plans` what `bun run pins` reads, before it runs.
  * - `bun tools/bake.ts mark` prints the plan's mark.
+ * - `bun tools/bake.ts check [--seed 14] <folder>` says how many of the plan's parts the folder keeps
+ *   for this build (the code's mark as it is here, `codeMark`) and how many files are another build's,
+ *   and fails unless it keeps them all: run from the commit that will run, before a folder is copied in
+ *   and the country is opened.
  *
  * The base comes first, alone: every other part is made on it, and it says how many towns there are.
  * Then each part is baked in a process of its own, as many at once as `--at-once` says (the
@@ -17,7 +21,7 @@
  * process to a band, so that a band reads the land between its stretches once (`held.ts`). The kept
  * land goes last, in bands too, each on a region with the towns it touches laid from their baked parts.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -105,6 +109,23 @@ function wholeOf(seed: number, dir: string): string[] {
   const stretches: string[] = [];
   for (let j = 0; j < STRETCHES; j++) for (let i = 0; i < STRETCHES; i++) stretches.push(partKey({ i, j }));
   return ["base", WATERS, ...MAPS, ...towns.map((town) => partKey({ town: town.id })), ...KEPT_KEYS, ...stretches];
+}
+
+/** How many of a seed's plan's parts a folder keeps for this build, how many it lacks, and how many of its files are another build's. */
+function checked(seed: number, dir: string): { kept: number; missing: number | null; other: number } {
+  const code = codeMark();
+  const files = existsSync(dir) ? readdirSync(dir).filter((f) => /^plan-.+\.bin$/.test(f)) : [];
+  // The whole plan's names, from its base as this build keeps it: with none, nothing is opened or made here.
+  const based = files.includes(keptName(STARTER, seed, "base", code));
+  const parts = based ? wholeOf(seed, dir) : [];
+  const mine = new Set(parts.map((part) => keptName(STARTER, seed, part, code)));
+  const kept = files.filter((f) => mine.has(f)).length;
+  const prefix = keptName(STARTER, seed, "", code).replace(/\.bin$/, "");
+  return {
+    kept,
+    missing: based ? parts.length - kept : null,
+    other: files.filter((f) => !f.startsWith(prefix)).length,
+  };
 }
 
 /** The parts not yet baked in a folder. */
@@ -199,7 +220,16 @@ if (import.meta.main) {
   const dir = values.into ?? PLANS;
   const atOnce = Number(values["at-once"] ?? Math.max(2, Math.min(8, availableParallelism())));
   if (verb === "mark") console.log(STARTER.planMark);
-  else if (verb === "make") make(Number(rest[0]), rest[1] ?? PLANS, (rest[2] ?? "").split(","));
+  else if (verb === "check") {
+    const where = rest[0] ?? dir;
+    const { kept, missing, other } = checked(seed, where);
+    const of = missing === null ? "the plan's (no base for this build)" : String(kept + missing);
+    console.log(
+      `${where}: ${kept} of ${of} parts kept for this build (code ${codeMark()}); ${other} files of another build.`,
+    );
+    if (missing !== 0) console.log("Not ready: the first start would make what is missing. Bake it at this commit.");
+    process.exit(missing === 0 ? 0 : 1);
+  } else if (verb === "make") make(Number(rest[0]), rest[1] ?? PLANS, (rest[2] ?? "").split(","));
   else if (verb === "tested") process.exit((await bake(SEED, PLANS, TESTED, atOnce)) ? 0 : 1);
   else process.exit((await bake(seed, dir, positionals, atOnce)) ? 0 : 1);
 }

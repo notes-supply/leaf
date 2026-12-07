@@ -19,7 +19,7 @@ import type { Light } from "../lamplight.ts";
 import { fromCountry } from "../origin.ts";
 import { drawBody, drawTrap, trapLights } from "./drawn.ts";
 import { SKINS } from "./skins.ts";
-import { type Face, faceFrom } from "./trap-face.ts";
+import { angleOf, type Face, faceFrom } from "./trap-face.ts";
 import type { Put } from "./you.ts";
 
 /** How many of the nearest wear a plate, and how near the pointer must be to somebody's feet for theirs, in pixels. */
@@ -123,18 +123,27 @@ export class Crowd {
     }
   }
 
-  /** Everybody seen now: their name, how they go, where (the page's pixels) and how much of them shows. */
+  /** Everybody seen now: their name, how they go, where (the page's pixels), the way they face (radians from east) and how much of them shows. */
   seen(): {
     readonly player: string;
     readonly name: string;
     readonly mode: Mode;
     readonly x: number;
     readonly y: number;
+    readonly head: number;
     readonly alpha: number;
   }[] {
     return [...this.#people.values()]
       .filter((p) => p.seen && p.alpha > 0)
-      .map((p) => ({ player: p.member.player, name: p.member.name, mode: p.mode, x: p.x, y: p.y, alpha: p.alpha }));
+      .map((p) => ({
+        player: p.member.player,
+        name: p.member.name,
+        mode: p.mode,
+        x: p.x,
+        y: p.y,
+        head: angleOf(p.way),
+        alpha: p.alpha,
+      }));
   }
 
   /** How many are heard, fading in or out among them. */

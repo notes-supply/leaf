@@ -48,6 +48,7 @@ import { drawPlanBorders } from "./borders.ts";
 import { hazeOnPlan } from "./haze.ts";
 import { pageOf } from "./kinds/index.ts";
 import { armsAt, type Layout } from "./layout.ts";
+import type { Window } from "./map/plots.ts";
 
 // ---------- colours ----------
 
@@ -128,7 +129,8 @@ interface Seen {
   under: Uint8Array;
   spots: number[];
 }
-let seen: Seen | null = null;
+/** What each land's plans are painted from (`look`): a yard's own, never the page's, so your yard's plan and a neighbour's painted in one frame each keep theirs; let go with the land. */
+const SEEN = new WeakMap<Land, Seen>();
 
 /** Whose each tile's ground is, where the plots' edges run, where tunnels pass under, and where the stops and Studies stand. */
 function lie(s: Seen, y: Yard): void {
@@ -231,21 +233,20 @@ function propagateWire(s: Seen, y: Yard, wire: NonNullable<Yard["wire"]>): void 
  */
 function look(y: Yard): Seen {
   const n = y.kind.length;
-  if (seen?.land !== y.land)
-    seen = {
-      land: y.land,
-      yard: null,
-      rev: -1,
-      second: -1,
-      turn: 0,
-      carried: new Uint8Array(n).fill(NONE),
-      age: new Uint8Array(n),
-      ground: new Uint8Array(n),
-      edge: new Uint8Array(n),
-      under: new Uint8Array(n),
-      spots: [],
-    };
-  const s = seen;
+  const s = SEEN.get(y.land) ?? {
+    land: y.land,
+    yard: null,
+    rev: -1,
+    second: -1,
+    turn: 0,
+    carried: new Uint8Array(n).fill(NONE),
+    age: new Uint8Array(n),
+    ground: new Uint8Array(n),
+    edge: new Uint8Array(n),
+    under: new Uint8Array(n),
+    spots: [],
+  };
+  SEEN.set(y.land, s);
   const wire = y.wire;
   if (wire) recordWireItems(s, y, wire);
   const second = Math.floor(y.tick / 10);
@@ -287,12 +288,17 @@ export interface Plan {
   drawn: Uint32Array;
   turn: number;
   land: Land | null;
+  /** The window of the land's tiles the picture holds: the whole land, or a neighbour's owned plots far out (`map/yards.ts`). */
+  window: Window | null;
   /** Counts each time any tile was painted, for whoever keeps a copy of the picture. */
   painted: number;
   /** The marks for a cart stop and a Study, drawn over the picture. */
   readonly stop: HTMLCanvasElement;
   readonly study: HTMLCanvasElement;
 }
+
+const sameWindow = (a: Window | null, b: Window): boolean =>
+  a !== null && a.x0 === b.x0 && a.y0 === b.y0 && a.w === b.w && a.h === b.h;
 
 /** A mark large enough to find: a square for a cart stop, a diamond for a Study, each with a dark edge. */
 function mark(px: number, diamond: boolean, lit: string, shade: string): HTMLCanvasElement {
@@ -325,6 +331,7 @@ export function makePlan(px: number): Plan {
     drawn: new Uint32Array(0),
     turn: -1,
     land: null,
+    window: null,
     painted: 0,
     stop: mark(px, false, GOLD[2], GOLD[0]),
     study: mark(px, true, CREAM, SKY[4]),
@@ -490,17 +497,20 @@ function block(g: Ctx, P: number, x: number, y: number, kind: number, lit: boole
 /**
  * Brings a plan up to date with the yard and gives its picture. `L` is the yard's layout (its
  * belts' arms) and `rev` its count of changes, as the layout is kept. Whatever the yard's size it
- * compares a number for each tile at most once a second, and paints only the tiles that differ.
+ * compares a number for each tile at most once a second, and paints only the tiles that differ. With a
+ * window (`at`), the picture is that box of the land's tiles alone.
  */
-export function paintPlan(p: Plan, y: Yard, L: Layout): HTMLCanvasElement {
+export function paintPlan(p: Plan, y: Yard, L: Layout, at?: Window): HTMLCanvasElement {
   const s = look(y);
   const { land } = y;
   const n = y.kind.length;
+  const win = at ?? { x0: 0, y0: 0, w: land.w, h: land.h };
   // A new picture's tiles all differ from what there is (`UNPAINTED`).
-  if (p.land !== land || p.c.width !== land.w * p.px || p.c.height !== land.h * p.px) {
+  if (p.land !== land || !sameWindow(p.window, win)) {
     p.land = land;
-    p.c.width = land.w * p.px;
-    p.c.height = land.h * p.px;
+    p.window = win;
+    p.c.width = win.w * p.px;
+    p.c.height = win.h * p.px;
     p.drawn = new Uint32Array(n).fill(UNPAINTED);
     p.turn = -1;
   }
@@ -508,13 +518,15 @@ export function paintPlan(p: Plan, y: Yard, L: Layout): HTMLCanvasElement {
   const depot = land.depot[1] * land.w + land.depot[0];
   const P = p.px;
   let painted = false;
-  for (let i = 0; i < n; i++) {
-    const now = numberOf(s, y, L, i, depot);
-    if (now === p.drawn[i]) continue;
-    p.drawn[i] = now;
-    tile(p.g, P, (i % land.w) * P, Math.floor(i / land.w) * P, now);
-    painted = true;
-  }
+  for (let ty = win.y0; ty < win.y0 + win.h; ty++)
+    for (let tx = win.x0; tx < win.x0 + win.w; tx++) {
+      const i = ty * land.w + tx;
+      const now = numberOf(s, y, L, i, depot);
+      if (now === p.drawn[i]) continue;
+      p.drawn[i] = now;
+      tile(p.g, P, (tx - win.x0) * P, (ty - win.y0) * P, now);
+      painted = true;
+    }
   if (painted) p.painted++;
   p.turn = s.turn;
   return p.c;
@@ -544,7 +556,7 @@ export function overPlan(
   g.rect(dx + (cx - 1) * p.px - 1, dy + (cy + 2) * p.px, size, 1, CREAM);
   g.rect(dx + (cx - 1) * p.px - 1, dy + (cy - 1) * p.px - 1, 1, size, CREAM);
   g.rect(dx + (cx + 2) * p.px, dy + (cy - 1) * p.px - 1, 1, size, CREAM);
-  const s = seen;
+  const s = SEEN.get(y.land);
   if (!s || s.spots.length === 0) return;
   for (const i of s.spots) {
     const pic = pageOf(y.kind[i] ?? NONE)?.spot === "study" ? p.study : p.stop;

@@ -1642,17 +1642,38 @@ each into `/app/public/<app>`, in a stage of its own, and the image sets
 
 ### The country's plan
 
-While `COUNTRY_OPEN` is `true`, Leaf keeps the 302 parts of the country's plan
-(`packages/country`: the waters, the base, three far maps, 41 towns and 256
-stretches of seed 14) as files in `PLANS_DIR`, `/data/plans` in the image
-(`apps/api/src/country`). At start it looks which are there and works the rest
-out one at a time on a worker thread of its own, started only when a part is
-missing and let go once none is: the waters, the base, the maps and the capital
-first, then outward from the capital. Nothing of the plan is worked out on the
-thread that serves. A first start works the whole plan out in about 15 minutes
-of one processor; a part is named by the land's code too, so a release that
-changes `packages/land/src` or `packages/core/src/plane.ts` works it all out
-again.
+While `COUNTRY_OPEN` is `true`, Leaf keeps the 558 parts of the country's plan
+(`packages/country`: the waters, the base, three far maps, 41 towns, 256
+pieces of the land kept round the capital and 256 stretches of seed 14) as
+files in `PLANS_DIR`, `/data/plans` in the image (`apps/api/src/country`). At
+start it looks which are there and works the rest out one at a time on a worker
+thread of its own, started only when a part is missing and let go once none is:
+the waters, the base, the maps and the capital first, then outward from the
+capital, the kept land last. Nothing of the plan is worked out on the thread
+that serves. A part is named by the land's code too (its mark: a hash of
+`packages/land/src` and `packages/core/src/plane.ts`, the same in the image as
+in a checkout of the same commit), so a release that changes either works it
+all out again. Leaf says so at start when the folder holds another build's
+parts ("The plans kept here are for another build: N parts will be made"),
+never reads them, and lets them go as it keeps its first part.
+
+#### Opening the country
+
+The first page of every player meets the plan, so it is baked before the
+switch is turned, not by the players' first start:
+
+1. At the commit that will run (the image's), bake the whole plan into a
+   folder: `cd packages/land && bun tools/bake.ts --seed 14 --into <folder>`.
+2. Check it from the same commit: `bun tools/bake.ts check --seed 14 <folder>`
+   says how many of the 558 parts it keeps for this build and how many files
+   are another's, and fails unless it keeps them all. A release that changed
+   `packages/land/src` since the bake fails here.
+3. Copy the folder into production's `PLANS_DIR` (`/data/plans`), then turn
+   `COUNTRY_OPEN` on and deploy.
+4. Leaf's log at start says `plan_parts` with `missing: 0` and nothing of
+   another build; a warning that the plans kept are for another build means
+   the folder did not match, and the players' first starts wait while the
+   plan is made.
 
 `GET /plan/<mark>/<seed>/<part>` (no sign-in) answers a kept part's bytes,
 `application/octet-stream`, `Cache-Control: public, max-age=31536000,

@@ -131,7 +131,7 @@ describe("the painter", () => {
   test("ends a batch where the texture, the blending, the round mask or the picture drawn on changes, and nowhere else", () => {
     const p = open();
     const a = pic(16, 16);
-    const sheet = p.sheet(64, 64);
+    const sheet = p.sheet(64, 64, () => {});
     const layer = p.layer();
     p.begin(null);
     p.pic(a, 0, 0);
@@ -210,9 +210,9 @@ describe("the painter", () => {
   test("draws nothing while the card is lost, and when it returns makes everything again and tells who keeps sheets", () => {
     const p = open();
     const a = pic(16, 16);
-    const sheet = p.sheet(64, 64);
+    const told = { times: 0, emptied: 0 };
+    const sheet = p.sheet(64, 64, () => void told.emptied++);
     sheet.put(pic(64, 64), 0, 0);
-    const told = { times: 0 };
     p.restored(() => void told.times++);
     p.begin(null);
     p.pic(a, 0, 0);
@@ -227,7 +227,7 @@ describe("the painter", () => {
     expect([card.batches.length, card.copied.length]).toEqual([0, 0]);
     card.restore();
     // Every painter on the card makes its program again: this one too.
-    expect([p.lost, told.times, card.programs > programs]).toEqual([false, 1, true]);
+    expect([p.lost, told.times, told.emptied, card.programs > programs]).toEqual([false, 1, 1, true]);
     expect(p.begin(null)).toBe(true);
     p.pic(a, 0, 0);
     p.from(sheet, 0, 0, 64, 64, 0, 0);

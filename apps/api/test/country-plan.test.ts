@@ -9,7 +9,7 @@ import { Effect } from "effect";
 
 import { HEAD } from "../src/country/line.ts";
 import { CountryPlan, type Planner } from "../src/country/plan.ts";
-import { fakeBackend, testLeaf } from "./support.ts";
+import { fakeBackend, type LogLine, testLeaf } from "./support.ts";
 
 const clock = { now: Date.UTC(2026, 11, 5, 12) };
 const code = codeMark();
@@ -115,6 +115,29 @@ describe("the country's plan", () => {
     await whole(leafWith(dir, true, second.planner));
     expect(second.counts.started).toBe(0);
     expect(second.made).toEqual([]);
+  });
+
+  it("says at start when the plans kept are another build's, and how many parts it will make", async () => {
+    const dir = plansDir();
+    mkdirSync(dir, { recursive: true });
+    // A part kept by another build of the land's code, and one by this build.
+    const other = keptName(STARTER, COUNTRY_SEED, "base", "0000beef");
+    writeFileSync(join(dir, other), new Uint8Array(8));
+    writeFileSync(join(dir, keptName(STARTER, COUNTRY_SEED, "waters", codeMark())), new Uint8Array(8));
+    const logged: LogLine[] = [];
+    const leaf = testLeaf(
+      clock,
+      fakeBackend({}).fetcher,
+      { countryOpen: true, plansDirectory: dir },
+      { planner: standIn().planner, logged },
+    );
+    leafs.push(leaf);
+    await whole(leaf);
+    const said = logged.find((l) => l.annotations["event"] === "plan_parts_other_build");
+    expect(said?.message).toEqual(`The plans kept here are for another build: ${PARTS.length - 1} parts will be made.`);
+    expect(said?.level).toBe("WARN");
+    // This build's own read as kept: only the rest made.
+    expect(readdirSync(dir).filter((f) => f.endsWith(".bin") && f !== other).length).toBe(PARTS.length);
   });
 
   it("serves a kept part's bytes, kept by a browser for good", async () => {
