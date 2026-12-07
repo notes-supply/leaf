@@ -10,6 +10,7 @@ import { homeRule, legsOf, routeLength, siteLand } from "@sequoia-leaf/country";
 import { landText } from "@sequoia-leaf/factory";
 import { Duration, Effect } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import { SqlClient } from "effect/sql";
 
 import { Claims, type Kept } from "../src/country/claims.ts";
 import { Homes } from "../src/country/homes.ts";
@@ -55,7 +56,7 @@ const STAGED = new Set<number>();
  */
 export const STAGED_STATES = new Map<string, string>();
 /** The claims kept for the staged players' routes, for `clear`: site and player. */
-const STAGED_CLAIMS: { site: number; player: PlayerId }[] = [];
+const STAGED_CLAIMS: { site: number; player: PlayerId; kind: "home" | "outpost" }[] = [];
 
 /** A route staged: its two sites, its carts, and how long before now its carts began (milliseconds). */
 interface Staged {
@@ -107,7 +108,7 @@ const keepClaim = (
       movedAt: null,
     });
     // Only a claim staging made is let go again (`clear`): one the player held before is theirs still.
-    if (kept === "kept") STAGED_CLAIMS.push({ site, player: playerId });
+    if (kept === "kept") STAGED_CLAIMS.push({ site, player: playerId, kind });
     return kept;
   });
 const field = (v: unknown, k: string): unknown => (typeof v === "object" && v !== null ? Reflect.get(v, k) : undefined);
@@ -162,7 +163,12 @@ export const stageCountry = (
       if (field(op, "clear") === true) {
         for (const site of STAGED) room.unmark(markKey(site));
         STAGED.clear();
-        for (const c of STAGED_CLAIMS.splice(0)) yield* claims.release(c.site, c.player);
+        // An outpost let go as Leaf lets one go; a home, which Leaf never lets go, taken out of the claims here: only those staging made.
+        const sql = yield* SqlClient.SqlClient;
+        for (const c of STAGED_CLAIMS.splice(0))
+          if (c.kind === "outpost") yield* claims.release(c.site, c.player);
+          else
+            yield* sql`DELETE FROM world_claims WHERE site = ${c.site} AND player_id = ${c.player} AND kind = 'home'`;
         STAGED_STATES.clear();
       }
       const busy = field(op, "busy");
