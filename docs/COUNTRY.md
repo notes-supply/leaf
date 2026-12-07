@@ -709,7 +709,11 @@ numbers and get their own balance pass and brief.
   keeping. Written meanwhile by another Leaf or a tool, it is all done again, three times in all, and
   then the caller is told the yard changed. Nothing but the play service brings a yard forward, and a
   cart bought after a night away carries nothing in the night. More carts cost
-  Coins (2,000, each next 5% dearer, up to 60), bought at the price the page showed (`{ "price" }`):
+  Coins (2,000, each next 5% dearer, up to 60), bought for the route of a loading dock at the price
+  the page showed (`POST /v1/game/country/routes/carts`, `{ "dock": { "site", "tile" }, "price" }`):
+  a route is named by its loading dock in every call (the dock's yard, null for the home, which may
+  move; and its tile), never by its place among the routes, which moves when an earlier one ends, and
+  one whose dock has none is refused ("That route has ended"); its join answers its dock the same way.
   one that has moved since is refused in the rules' words ("The price is now 2,100 Coins"). Where a
   loading dock may send is Leaf's answer, one call as its card's "Send to…" opens
   (`GET /v1/game/country/routes/sends?from=home|<site>&x=&y=`): what a cart carries, why the dock may

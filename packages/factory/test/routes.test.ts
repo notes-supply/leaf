@@ -236,7 +236,7 @@ describe("a route", () => {
     const { y } = player();
     const r = route(y);
     while (F.ringSize(r, F.WAITING) < 50) F.push(r, F.WAITING, F.item("plank"));
-    F.buyCart(y, 0, 1e9, F.cartPrice(2) ?? 0);
+    F.buyCart(y, F.dockOf(r), 1e9, F.cartPrice(2) ?? 0);
     // A move is refused without the routes' new lengths, which Leaf works out from the plan.
     expect(F.placeOn(y, CASE_LAND.land)).toEqual({ refused: "Your cart routes' new lengths are not known" });
     const placed = F.placeOn(y, CASE_LAND.land, [999]);
@@ -292,21 +292,49 @@ describe("a route", () => {
 
   it("buys more carts, each dearer, to the most a route has", () => {
     const { y } = player();
-    expect(F.cartRefusal(y, 0, 0)).toBe("Not enough Coins: 2,000 short");
-    const bought = F.buyCart(y, 0, 1e9, F.cartPrice(2) ?? 0);
+    const dock = F.dockOf(route(y));
+    expect(F.cartRefusal(y, dock, 0)).toBe("Not enough Coins: 2,000 short");
+    const bought = F.buyCart(y, dock, 1e9, F.cartPrice(2) ?? 0);
     if (!bought.ok) throw new Error(bought.why);
     expect([route(y).carts, bought.coins.at(-1)?.amount]).toEqual([3, -(F.cartPrice(2) ?? 0)]);
     expect((F.cartPrice(3) ?? 0) > (F.cartPrice(2) ?? 0)).toBe(true);
     route(y).carts = F.CARTS_MOST;
-    expect(F.cartRefusal(y, 0, 1e9)).toBe(`A route has at most ${F.CARTS_MOST} carts`);
+    expect(F.cartRefusal(y, dock, 1e9)).toBe(`A route has at most ${F.CARTS_MOST} carts`);
   });
 
   it("buys a cart only at the price the player was shown: one that has moved since is refused, saying what it is now", () => {
     const { y } = player();
     const till = y.till;
-    expect(F.buyCart(y, 0, 1e9, F.cartPrice(3) ?? 0)).toEqual({ ok: false, why: "The price is now 2,000 Coins" });
+    const dock = F.dockOf(route(y));
+    expect(F.buyCart(y, dock, 1e9, F.cartPrice(3) ?? 0)).toEqual({ ok: false, why: "The price is now 2,000 Coins" });
     expect([route(y).carts, y.till]).toEqual([F.CARTS_FIRST, till]);
-    expect(F.cartRefusal(y, 0, 1e9, F.cartPrice(2) ?? 0)).toBeNull();
+    expect(F.cartRefusal(y, dock, 1e9, F.cartPrice(2) ?? 0)).toBeNull();
+  });
+
+  it("buys a cart for the route of the loading dock named: one ended between the card opening and the press is refused in words, nothing paid, and the route after it keeps its carts", () => {
+    const { y, o, ends } = player();
+    // A second route after the first, at the same price: a loading dock and a cart dock of its own.
+    const [dx, dz] = y.land.depot;
+    must(y, { do: "build", kind: "loading", x: 30, y: 12, dir: 0, site: SITE });
+    must(y, { do: "build", kind: "cartdock", x: dx - 2, y: dz + 4, dir: 0 });
+    expect(
+      F.joinDocks(y, { from: SITE, load: F.at(o, 30, 12), to: null, drop: F.at(y, dx - 2, dz + 4) }, 160),
+    ).toBeNull();
+    const [first, later] = y.routes;
+    if (!first || !later) throw new Error("two routes");
+    // The first route's card holds its dock; its loading dock is taken up meanwhile.
+    const card = F.dockOf(first);
+    must(y, { do: "remove", x: 20, y: 18, site: SITE });
+    expect([y.routes.length, F.routeOfDock(y, card), ends.load]).toEqual([1, undefined, card.tile]);
+    const till = y.till;
+    expect(F.buyCart(y, card, 1e9, F.cartPrice(F.CARTS_FIRST) ?? 0)).toEqual({
+      ok: false,
+      why: "That route has ended",
+    });
+    expect([later.carts, y.till]).toEqual([F.CARTS_FIRST, till]);
+    // Named by its own dock, the later route is bought for.
+    expect(F.buyCart(y, F.dockOf(later), 1e9, F.cartPrice(F.CARTS_FIRST) ?? 0).ok).toBe(true);
+    expect(later.carts).toBe(F.CARTS_FIRST + 1);
   });
 
   it("is one of at most four for each outpost", () => {

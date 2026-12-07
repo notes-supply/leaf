@@ -25,7 +25,7 @@ export type LeafWith = ReturnType<typeof countryLeaves>["leafWith"];
 export type Leaf = ReturnType<LeafWith>;
 
 export const HOUR = 3_600_000;
-const [ONE, TWO, THREE] = [91_001, 91_002, 91_003];
+export const [ONE, TWO, THREE] = [91_001, 91_002, 91_003];
 
 /** Free tiles of a yard's owned plots, nothing on or under them and no tree, three apart. */
 export const freeTiles = (y: F.Yard): number[] =>
@@ -211,9 +211,15 @@ export function counted(
   return leafWith(true, ":memory:", undefined, { playing, catchup, play }, workers);
 }
 
-/** A cart bought at the price shown for it: a route's first unless said. */
-export const buy = (l: Leaf, route = 0, price = F.cartPrice(F.CARTS_FIRST)): Promise<Response> =>
-  l.call("alice", "POST", `/v1/game/country/routes/${route}/carts`, { price });
+/** The big player's route (`bigPlayer`) as Leaf names it: its loading dock, the first outpost's. */
+export const BIG_ROUTE = (y: F.Yard): F.Dock => {
+  const r = y.routes[0];
+  if (r === undefined) throw new Error("the big player has no route");
+  return F.dockOf(r);
+};
+/** A cart bought for the route of a loading dock (`dock`), at the price shown for it: a route's first unless said. */
+export const buy = (l: Leaf, dock: F.Dock, price = F.cartPrice(F.CARTS_FIRST)): Promise<Response> =>
+  l.call("alice", "POST", "/v1/game/country/routes/carts", { dock, price });
 export const open = (l: Leaf): Promise<Response> => l.call("alice", "GET", "/v1/game/play/works");
 export const balance = (l: Leaf, player: PlayerId): Promise<number> => l.leaf.run(Coins.use((c) => c.balance(player)));
 
@@ -226,12 +232,13 @@ export const balance = (l: Leaf, player: PlayerId): Promise<number> => l.leaf.ru
 export async function boughtBehind(leafWith: LeafWith, behind: number, openFirst: boolean, workers: number) {
   const asked = asked0();
   const l = counted(leafWith, asked, null, workers);
-  await keepBig(l, bigPlayer(behind));
+  const y = bigPlayer(behind);
+  await keepBig(l, y);
   if (openFirst) expect((await open(l)).status).toBe(200);
   const tendsBefore = asked.tends;
   // Other calls, answered while the cart is bought.
   const flag = { done: false, answered: 0 };
-  const buying = buy(l).then((res) => {
+  const buying = buy(l, BIG_ROUTE(y)).then((res) => {
     flag.done = true;
     return res;
   });

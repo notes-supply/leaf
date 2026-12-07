@@ -213,29 +213,45 @@ export function joinDocks(
 }
 
 /**
- * Why a route may not have another cart, with `coins` to spend, and where `asked`, at the price the
- * player was shown (a price shown is a price asked): none of that number, as many as a route may
- * have, the price moved since, or Coins short; null if it may.
+ * A route as anything outside the rules names it: its loading dock, by the yard it stands in (an
+ * outpost's site; null for the home, which may move and takes its docks with it) and its tile there.
+ * One dock, one route. A route's place among the home's routes moves when an earlier one ends
+ * (`endedRoutes`), so nothing that holds a route across a change names it by that.
  */
-export function cartRefusal(home: Yard, route: number, coins: number, asked?: number): string | null {
-  const r = home.routes[route];
-  if (r === undefined) return "There is no such route";
+export interface Dock {
+  readonly site: number | null;
+  readonly tile: number;
+}
+/** A route's loading dock, as anything outside the rules names the route. */
+export const dockOf = (r: Pick<Route, "from" | "load">): Dock => ({ site: r.from, tile: r.load });
+/** The route a loading dock sends by: none where it has ended, or never was. */
+export const routeOfDock = (home: Yard, dock: Dock): Route | undefined =>
+  home.routes.find((r) => r.from === dock.site && r.load === dock.tile);
+
+/**
+ * Why the route of a loading dock (`dock`) may not have another cart, with `coins` to spend, and where
+ * `asked`, at the price the player was shown (a price shown is a price asked): the route ended, as
+ * many as a route may have, the price moved since, or Coins short; null if it may.
+ */
+export function cartRefusal(home: Yard, dock: Dock, coins: number, asked?: number): string | null {
+  const r = routeOfDock(home, dock);
+  if (r === undefined) return "That route has ended";
   const price = cartPrice(r.carts);
   if (price === null) return `A route has at most ${CARTS_MOST} carts`;
   if (asked !== undefined && asked !== price) return `The price is now ${whole(price)} Coins`;
   return coins < price ? `Not enough Coins: ${whole(price - coins)} short` : null;
 }
 
-/** Gives a route another cart at the price the player was shown (`asked`): refused, saying why (`cartRefusal`, the till's whole Coins with the purse's), or the Coins it moved. */
+/** Gives the route of a loading dock (`dock`) another cart at the price the player was shown (`asked`): refused, saying why (`cartRefusal`, the till's whole Coins with the purse's), or the Coins it moved. */
 export function buyCart(
   home: Yard,
-  route: number,
+  dock: Dock,
   coins: number,
   asked: number,
 ): { readonly ok: true; readonly coins: CoinChange[] } | { readonly ok: false; readonly why: string } {
-  const why = cartRefusal(home, route, coins + Math.floor(home.till / MILLI), asked);
-  const r = home.routes[route];
-  if (why !== null || r === undefined) return { ok: false, why: why ?? "There is no such route" };
+  const why = cartRefusal(home, dock, coins + Math.floor(home.till / MILLI), asked);
+  const r = routeOfDock(home, dock);
+  if (why !== null || r === undefined) return { ok: false, why: why ?? "That route has ended" };
   const paid = priced(home, cartPrice(r.carts) ?? 0, REASON.cart);
   r.carts++;
   home.rev++;

@@ -54,12 +54,17 @@ export const RouteBody = Schema.Struct({
   to: Schema.NullOr(Schema.Number),
   drop: Tile,
 });
-/** A route joined: its place among the player's routes, its length in road tiles, and the yard's `rev`. */
-export const RouteJoined = Schema.Struct({ route: Schema.Int, length: Schema.Int, rev: Schema.Int });
+/**
+ * A route as calls name it: its loading dock, by its yard (an outpost's site; null for the home, which
+ * may move) and its tile there. One dock, one route; its place among the routes moves when one ends.
+ */
+const RouteDock = Schema.Struct({ site: Schema.NullOr(Schema.Int), tile: Schema.Int });
+/** A route joined: its loading dock (the route's name in every call after), its length in road tiles, and the yard's `rev`. */
+export const RouteJoined = Schema.Struct({ dock: RouteDock, length: Schema.Int, rev: Schema.Int });
 /** A cart bought: the route's carts now, and the yard's `rev`. */
 export const CartBought = Schema.Struct({ carts: Schema.Int, rev: Schema.Int });
 /** A cart to buy: the price the page showed for it (a price shown is a price asked). */
-export const CartBody = Schema.Struct({ price: Schema.Number });
+export const CartBody = Schema.Struct({ dock: RouteDock, price: Schema.Number });
 
 /** Why something may not be, as a page shows it: its code and Leaf's words. */
 const Said = Schema.NullOr(Schema.Struct({ code: Schema.String, message: Schema.String }));

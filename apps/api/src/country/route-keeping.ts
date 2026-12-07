@@ -17,8 +17,11 @@ import {
   CART_HOLDS,
   cartPrice,
   CARTS_MOST,
+  type Dock,
+  dockOf,
   joinDocks,
   roundTrip,
+  routeOfDock,
   sendsFrom,
   type Yard,
   yardAt,
@@ -55,7 +58,7 @@ export type Joining =
   | Coming
   | Unreadable
   | RouteRefusal
-  | { readonly is: "joined"; readonly route: number; readonly length: number; readonly rev: number };
+  | { readonly is: "joined"; readonly dock: Dock; readonly length: number; readonly rev: number };
 export type Buying =
   Shut | Unreadable | RouteRefusal | { readonly is: "bought"; readonly carts: number; readonly rev: number };
 
@@ -133,31 +136,32 @@ const joinNow = (cx: Keeping, playing: Playing, ends: Ends) => (now: Now) =>
     if (length.length === null) return { answer: no("no_way", "No lane or road joins those two yards") };
     const why = joinDocks(now.yard, joined, length.length);
     if (why !== null) return { answer: no("not_joined", why) };
-    const route = now.yard.routes.length - 1;
-    const joining = (rev: number): Joining => ({ is: "joined", route, length: length.length ?? 0, rev });
+    // The route is named by its loading dock: its place among the routes moves when an earlier one ends.
+    const dock = dockOf({ from: joined.from, load: joined.load });
+    const joining = (rev: number): Joining => ({ is: "joined", dock, length: length.length ?? 0, rev });
     return yield* toKeep<Joining>(cx.deps, now.yard, null, [], Effect.void, joining);
   });
 
-/** A cart's checks that need no catching up: the route there, and short of the most carts (the Coins are weighed once the yard is now, its till grown). */
-const buyable = (route: number) => (kept: Read) =>
+/** A cart's checks that need no catching up: the route of its loading dock there, and short of the most carts (the Coins are weighed once the yard is now, its till grown). */
+const buyable = (dock: Dock) => (kept: Read) =>
   Effect.sync((): RouteRefusal | null => {
-    const r = kept.yard?.routes[route];
-    if (r === undefined) return no("no_such_route", "There is no such route");
+    const r = kept.yard === null ? undefined : routeOfDock(kept.yard, dock);
+    if (r === undefined) return no("no_such_route", "That route has ended");
     return cartPrice(r.carts) === null ? no("not_bought", `A route has at most ${CARTS_MOST} carts`) : null;
   });
 
-/** Buys a route another cart at the price the page showed (`asked`), tried once through `throughNow`. */
-const buyOnce = (cx: Keeping, playing: Playing, route: number, asked: number) =>
-  throughNow(cx.deps, playing, "cart", buyable(route), buyNow(cx, playing, route, asked));
+/** Buys the route of a loading dock another cart at the price the page showed (`asked`), tried once through `throughNow`. */
+const buyOnce = (cx: Keeping, playing: Playing, dock: Dock, asked: number) =>
+  throughNow(cx.deps, playing, "cart", buyable(dock), buyNow(cx, playing, dock, asked));
 
 /** A cart bought on the yard brought to now, at the price the page showed: weighed against the balance and the till as they are now, kept with the Coins. */
-const buyNow = (cx: Keeping, playing: Playing, route: number, asked: number) => (now: Now) =>
+const buyNow = (cx: Keeping, playing: Playing, dock: Dock, asked: number) => (now: Now) =>
   Effect.gen(function* (): Effect.fn.Return<Changed<Buying>, Lost> {
     const player = playing.playerId;
-    const r = now.yard?.routes[route];
-    if (now.yard === null || r === undefined) return { answer: no("no_such_route", "There is no such route") };
+    const r = now.yard === null ? undefined : routeOfDock(now.yard, dock);
+    if (now.yard === null || r === undefined) return { answer: no("no_such_route", "That route has ended") };
     const purse = yield* purseOf(cx.deps, player);
-    const bought = buyCart(now.yard, route, purse.balance, asked);
+    const bought = buyCart(now.yard, dock, purse.balance, asked);
     if (!bought.ok) return { answer: no("not_bought", bought.why) };
     // The price weighed against the balance as the transaction reads it.
     const also = Effect.gen(function* () {
@@ -253,9 +257,9 @@ export const routesOn = (cx: Keeping) => ({
     retried(joinOnce(cx, playing, ends), no("not_joined", "Your yard changed as the route was joined. Try again")).pipe(
       Effect.tap(marked(cx)),
     ),
-  buyCart: (playing: Playing, route: number, asked: number) =>
+  buyCart: (playing: Playing, dock: Dock, asked: number) =>
     retried(
-      buyOnce(cx, playing, route, asked),
+      buyOnce(cx, playing, dock, asked),
       no("not_bought", "Your yard changed as the cart was bought. Try again"),
     ).pipe(Effect.tap(marked(cx))),
   sends: (playing: Playing, from: number | null, load: { readonly x: number; readonly y: number }) =>

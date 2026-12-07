@@ -118,7 +118,7 @@ const HANDS: Hands = {
     close();
     sendFrom(x, y);
   },
-  cart: (route, price) => void buyCartHere(route, price, said),
+  cart: (dock, price) => void buyCartHere(dock, price, said),
   // The rules say why a piece of research cannot go in the line, on the line over the dock.
   study: (g, into) => {
     const did = doNow({ do: into ? "study" : "unstudy", research: g });

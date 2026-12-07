@@ -123,7 +123,7 @@ function handsOn(): RouteHands & { readonly pressed: string[] } {
     pressed,
     dockAt: dockView,
     send: (x, y) => void pressed.push(`send ${x},${y}`),
-    cart: (route, price) => void pressed.push(`cart ${route} at ${price}`),
+    cart: (dock, price) => void pressed.push(`cart ${dock.site ?? "home"}:${dock.tile} at ${price}`),
     refuse: (why) => void pressed.push(why),
   };
 }
@@ -212,7 +212,7 @@ const pressSend = (): void => {
 
 describe("joining a route at Send to…", () => {
   test("Send here: Leaf asked to join the dock to that yard's cart dock, the card put away, and the feed says so", async () => {
-    const leaf = leafOf([{ is: "joined", route: 0, length: 412, rev: 3 }]);
+    const leaf = leafOf([{ is: "joined", dock: { site: null, tile: 412 }, length: 412, rev: 3 }]);
     const offer = new SendOffer(leaf, nameOf);
     offer.open(DOCK);
     await Bun.sleep(1);

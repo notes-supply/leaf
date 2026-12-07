@@ -18,6 +18,7 @@ import { alice, countryLeaves, jsonOf } from "./country-leaf.ts";
 import {
   asked0,
   balance,
+  BIG_ROUTE,
   bigPlayer,
   buy,
   counted,
@@ -26,6 +27,7 @@ import {
   keepBig,
   keptYard,
   type Leaf,
+  ONE,
   open,
   sameAsCaughtUpFirst,
 } from "./country-now.ts";
@@ -45,7 +47,8 @@ describe("a change of the country's to a yard an hour behind", () => {
     const asked = asked0();
     const l = counted(leafWith, asked);
     await keepBig(l, bigPlayer(12 * HOUR));
-    const refused = await buy(l, 5);
+    // A loading dock that has no route: a tile of the first outpost with none standing.
+    const refused = await buy(l, { site: ONE, tile: 0 });
     expect([refused.status, (await jsonOf(refused))["code"], asked]).toEqual([
       409,
       "no_such_route",
@@ -109,8 +112,8 @@ describe("a change of the country's beside a page", () => {
       const home = bigPlayer(0);
       const tiles = freeTiles(home).slice(1, 3);
       const steps = cartFirst
-        ? [() => buy(l), () => belt(l, tiles, home.land.w, 0), () => belt(l, tiles, home.land.w, 1)]
-        : [() => belt(l, tiles, home.land.w, 0), () => buy(l), () => belt(l, tiles, home.land.w, 1)];
+        ? [() => buy(l, BIG_ROUTE(home)), () => belt(l, tiles, home.land.w, 0), () => belt(l, tiles, home.land.w, 1)]
+        : [() => belt(l, tiles, home.land.w, 0), () => buy(l, BIG_ROUTE(home)), () => belt(l, tiles, home.land.w, 1)];
       for (const step of steps) {
         // oxlint-disable-next-line no-await-in-loop -- in the order said
         expect((await step()).status).toBe(200);
@@ -130,11 +133,12 @@ describe("the try-again", () => {
     const asked = asked0();
     const moving = { on: false };
     const l = counted(leafWith, asked, moving);
-    await keepBig(l, bigPlayer(0));
+    const big = bigPlayer(0);
+    await keepBig(l, big);
     const before = await balance(l, alice);
     // Written under it at every keep: each try (`throughNow` from its first step) a job of its own.
     moving.on = true;
-    const bought = await buy(l);
+    const bought = await buy(l, BIG_ROUTE(big));
     const said = await jsonOf(bought);
     expect([bought.status, said["code"], said["message"], asked.changes]).toEqual([
       409,
@@ -151,9 +155,10 @@ describe("the try-again", () => {
 describe("two changes of the country's at once", () => {
   it("are two transactions: two carts bought at once at the price both were shown, one kept, the other refused at the price the first left, the Coins moved once", async () => {
     const l = counted(leafWith, asked0());
-    await keepBig(l, bigPlayer(0));
+    const big = bigPlayer(0);
+    await keepBig(l, big);
     expect((await open(l)).status).toBe(200);
-    const [a, b] = await Promise.all([buy(l), buy(l)]);
+    const [a, b] = await Promise.all([buy(l, BIG_ROUTE(big)), buy(l, BIG_ROUTE(big))]);
     const answers = [await jsonOf(a), await jsonOf(b)];
     const said = answers.map((j) => j["carts"] ?? j["message"]).toSorted((x, z) => String(x).localeCompare(String(z)));
     expect([[a.status, b.status].toSorted((x, z) => x - z), said]).toEqual([
