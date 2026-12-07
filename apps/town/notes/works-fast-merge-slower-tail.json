@@ -1,0 +1,27 @@
+{
+  "id": "works-fast-merge-slower-tail",
+  "at": "2026-12-07T23:00Z",
+  "title": "The Works: a fast merge fills a slower belt",
+  "lines": [
+    "Where a fast belt fed from the side runs into a slower belt, the slower belt now runs full whenever both lines bring enough.",
+    "This also holds where the slower line starts with a tunnel, a splitter or a joiner."
+  ],
+  "more": [
+    {
+      "head": "What was wrong",
+      "points": [
+        "Belts of grades 6 to 9 fed from the side lost places when they handed into a slower belt.",
+        "A grade 8 belt into a grade 7 belt passed 600 items a minute instead of 1,200 in some layouts.",
+        "Depending on which way the merge faced, the main line or the side line could get nothing."
+      ]
+    },
+    {
+      "head": "Now",
+      "points": [
+        "The line the game moves first takes all it brings, and the other line gets the places left, as on slower belts.",
+        "A tunnel's entrance fed from the side works the same way.",
+        "Lines of grades 1 to 5 work exactly as before."
+      ]
+    }
+  ]
+}
