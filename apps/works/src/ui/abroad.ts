@@ -17,6 +17,7 @@ import { CAPITAL_NAME } from "@sequoia-leaf/country";
 import { close as closeCards, shown as cardUp } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { CORAL } from "@sequoia-leaf/kit/palette.ts";
+import { tilesText } from "@sequoia-leaf/kit/say.ts";
 import { faceFor, facesCame } from "@sequoia-leaf/kit/skin.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
@@ -26,7 +27,7 @@ import { atTownGate, townGate } from "../figure/square.ts";
 import { float } from "../fx.ts";
 import type { Here, Offered } from "../home/here.ts";
 import { toCountry } from "../origin.ts";
-import { wayWords } from "../places.ts";
+import { roadWayTo, wayWords } from "../places.ts";
 import { yardSfx } from "../sound.ts";
 import { S } from "../state.ts";
 import { awayBySite, awayWords } from "../stills/catching.ts";
@@ -181,7 +182,8 @@ export function tilesLeftSaid(o: Pick<Out, "abroad" | "trip">): number | null {
  */
 function ridingWords(o: Out): string {
   const [t, to, left] = [o.abroad.trap, o.trip.to, tilesLeftSaid(o)];
-  if (left !== null) return `${to === null ? "" : `To ${to}: `}${wayWords(Math.max(1, left))} left`;
+  // Tiles left alone, as ever: no time while the trap's way is being changed under it.
+  if (left !== null) return `${to === null ? "" : `To ${to}: `}${tilesText(Math.max(1, left))} left`;
   // Its way being looked for (`figure/asking.ts`): a moment, said as setting off.
   if (t?.settingOff === true) return "Setting off";
   if (t?.why != null) return t.why;
@@ -196,7 +198,10 @@ export function homeWords(o: Out): string {
   // With an outpost, Home lists your places (`places-card.ts`): its tip says so.
   if (listsPlaces(o))
     return "Shows your places: home, then each outpost, with how far each is. Choose one to go there.";
-  const far = wayWords(o.homeTiles());
+  // The page's own way to your gate: in tiles when walked, else about how long the drive is.
+  const to = o.homeAt();
+  const parts = roadWayTo(o.region, toCountry(o.abroad.place.x, o.abroad.place.y), toCountry(to.x, to.y));
+  const far = wayWords({ parts, walk: o.homeTiles() <= HOME_WALK });
   const gate = o.yardless ? TOWN_GATE : "your gate";
   const [waits, by] = [o.trapWaitsAt, o.gateName()];
   const away = o.homeTiles() < 1 ? "You are there." : `It is ${far} away.`;

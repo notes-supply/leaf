@@ -47,7 +47,7 @@ import { arrive } from "./figure/you.ts";
 import { farAheadUntil } from "./floor-help.ts";
 import { floorShown } from "./floor.ts";
 import { updateFx } from "./fx.ts";
-import { offerHome } from "./home/offer.ts";
+import { homeAsked, offerHome } from "./home/offer.ts";
 import { initInput, inputHooks, pointInFrame, stepInput } from "./input.ts";
 import { stepMapCard } from "./map-press.ts";
 import { countryFar } from "./map/country.ts";
@@ -80,7 +80,18 @@ import { viewHooks } from "./ui/views.ts";
 import { rememberView } from "./view-choice.ts";
 import { openWandering, wander } from "./wander.ts";
 import { drawWords } from "./words.ts";
-import { gate, keepScreen, leadAt, leaveRoom, onRefused, openYard, runYard, screen } from "./yard.ts";
+import {
+  gate,
+  keepScreen,
+  keepZoom,
+  leadAt,
+  leaveRoom,
+  onRefused,
+  openYard,
+  runYard,
+  screen,
+  zoomKept,
+} from "./yard.ts";
 import { stepYours, yoursHooks } from "./yours.ts";
 
 /** What the page says where no Leaf answers: the yard is the guild's server's. */
@@ -122,9 +133,15 @@ function measure(): void {
   // alone, whichever stands fixed down the side. What stands beside it keeps clear of it.
   const column = [$("side"), $("books")].find((e) => getComputedStyle(e).position === "fixed") ?? $("books");
   root.setProperty("--sidew", `${Math.round(window.innerWidth - column.getBoundingClientRect().left)}px`);
-  // Where the way out and the gear end: a sheet at the foot that runs under them, the books stepped back, stops there.
-  const corner = [...$("corner").children].map((e) => e.getBoundingClientRect().bottom);
-  root.setProperty("--cornerb", `${Math.round(Math.max(0, ...corner))}px`);
+  // Where what stands down the sides ends (the way out and the gear; the rung bar): a sheet at the foot,
+  // the books stepped back, runs under them and stops there.
+  const sides = [...$("corner").children, ...document.querySelectorAll("nav.rungs:not([hidden])")];
+  root.setProperty("--sideb", `${Math.round(Math.max(0, ...sides.map((e) => e.getBoundingClientRect().bottom)))}px`);
+  // The key to the outlines over the country's bar at the Town rung: a sheet at the foot stands over it (`index.html`).
+  root.setProperty(
+    "--keyh",
+    `${Math.round(document.querySelector(".outline-key")?.getBoundingClientRect().height ?? 0)}px`,
+  );
   const dock = $("dock").getBoundingClientRect();
   root.setProperty("--dockh", `${Math.round(dock.height)}px`);
   // The line over the dock is as wide as it: unrounded, so that their edges meet.
@@ -210,7 +227,7 @@ const home = (): Pt => ({ x: S.world.land.depot[0] * TILE + 8, y: S.world.land.d
 
 /** Keeps how the member had the screen. */
 const keepSettings = (): void => {
-  screen.zoom = zoomSteps();
+  keepZoom(screen, wander.square, zoomSteps());
   keepScreen();
 };
 
@@ -423,7 +440,8 @@ async function boot(): Promise<Page | null> {
     wordPx = Math.max(1, Math.round(unit() * dpr * (dpr >= 2 ? 0.75 : 1)));
   }
 
-  setZoom(screen.zoom);
+  // By Guild Town's gate the country's zoom, else the yard's: each as kept, and neither the other's.
+  setZoom(zoomKept(screen, wander.square));
   fit();
   // The dock's height is only known once it has been laid out with its tools in it.
   measure();
@@ -460,7 +478,8 @@ async function boot(): Promise<Page | null> {
     nudgeAt = S.t + 0.4;
     const step = stepLessons(lessons, S.world, new Set(screen.taught), {
       t: S.t,
-      hidden: letter.reading() || S.visiting !== null || isBare() || outside(),
+      // One thing at a time: while a home is asked of a new member, the lesson waits.
+      hidden: letter.reading() || S.visiting !== null || isBare() || outside() || homeAsked(),
       finger: S.finger,
       looking: { picked: S.picked, hand: builds(S.tool) ? S.tool : null },
     });

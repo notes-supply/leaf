@@ -14,13 +14,13 @@ import { outpostsOn, readGivingUp, readOutpostChoices, readOutpostTaking } from 
 const SHUT: Answer = { status: 404, body: { code: "country_shut", message: "The country is not open yet" } };
 const COMING: Answer = { status: 202, body: { code: "coming", message: "Ask again in 3 seconds.", seconds: 3 } };
 const SITES = [
-  { site: 91, free: true, yours: false },
-  { site: 92, free: false, yours: true },
-  { site: 93, free: false, yours: false },
+  { site: 91, free: true, yours: false, drive: { lanes: 1_204, roads: 35_802 } },
+  { site: 92, free: false, yours: true, drive: { lanes: 96, roads: 0 } },
+  { site: 93, free: false, yours: false, drive: null },
 ];
 
 describe("a town's sites as outposts", () => {
-  test("each site free or not and yours or not, the next outpost's price, and nothing refused", () => {
+  test("each site free or not, yours or not, and its drive from your home's gate; the next outpost's price, and nothing refused", () => {
     expect(readOutpostChoices({ status: 200, body: { town: 2, sites: SITES, price: 150_000, refused: null } })).toEqual(
       { is: "chosen", town: 2, sites: SITES, price: 150_000, refused: null },
     );
@@ -41,7 +41,12 @@ describe("a town's sites as outposts", () => {
     expect(readOutpostChoices(COMING)).toEqual({ is: "coming", seconds: 3 });
     expect(readOutpostChoices(SHUT)).toEqual({ is: "shut" });
     for (const body of [
-      { town: 2, sites: [{ site: "91", free: true }], price: 1, refused: null },
+      { town: 2, sites: [{ site: "91", free: true, drive: null }], price: 1, refused: null },
+      // A drive that is not two whole numbers, none below 0, or none at all.
+      { town: 2, sites: [{ site: 91, free: true, drive: { lanes: 1.5, roads: 0 } }], price: 1, refused: null },
+      { town: 2, sites: [{ site: 91, free: true, drive: { lanes: -1, roads: 0 } }], price: 1, refused: null },
+      { town: 2, sites: [{ site: 91, free: true, drive: { lanes: 1 } }], price: 1, refused: null },
+      { town: 2, sites: [{ site: 91, free: true }], price: 1, refused: null },
       { town: 2, sites: SITES, price: "1", refused: null },
       { town: 2, sites: SITES, price: 1, refused: "no" },
       { sites: SITES, price: 1, refused: null },

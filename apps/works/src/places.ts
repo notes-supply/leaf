@@ -14,14 +14,24 @@
  * from its far map, and an outpost stands in another town. Where it is gone to (`placeDoor`): just
  * outside its gate. And how far it is by road from where you stand (`roadTiles`): straight within
  * one town, else to your town's square, along the roads between the towns (`roadsWay`), and from its
- * town's square to its gate.
+ * town's square to its gate: the page's own length, said with "about".
+ *
+ * Leaf measures each drive from your home's gate (`Drive`: its lanes and its roads, #516): to each of
+ * your places (`askPlaceDrives`), and to each site of a town's outposts. That is a cart's way, through
+ * both towns' squares, and the trap's own is never longer (the movement builder, 12-07: over 386 pairs
+ * of sites the median 1.1% shorter, the worst 19.6%). So a drive is told in time, with "about" (it
+ * errs long, the right way to be wrong); tiles are told only where they are the way's own: on foot, and
+ * a drive under a minute, by the page's own short way (`wayWords`).
  */
+import { driveSeconds } from "@sequoia-leaf/core";
 import { along, roadsWay } from "@sequoia-leaf/country";
 import { type Land, NONE, type Place, type Yard, yardsOf } from "@sequoia-leaf/factory";
-import { tilesText } from "@sequoia-leaf/kit/say.ts";
+import { type Answer, ask as askLeaf, isRecord } from "@sequoia-leaf/kit/net.ts";
+import { tilesText, whole } from "@sequoia-leaf/kit/say.ts";
 import type { Region } from "@sequoia-leaf/land";
 
 import { outsideGate } from "./figure/gate.ts";
+import { type Asking, comingOf, num, shut } from "./home/routes.ts";
 import { type Site, siteOf } from "./site.ts";
 
 /** One of your places: its yard, its site's number (null: the home), what it is, and where its site stands. */
@@ -77,12 +87,19 @@ export function yourPlaceAt(places: readonly YourPlace[], tx: number, ty: number
 /** A town's second and third outposts, as their names begin. */
 const ORDINALS = ["", "Second ", "Third ", "Fourth "];
 
+/** What an outpost of yours is called, the `before`th of yours in its town (0: the first) by the order taken: "Outpost in Stonehill", "Second outpost in Stonehill". */
+export function outpostName(before: number, town: string): string {
+  const first = ORDINALS[before];
+  return first === undefined
+    ? `Outpost ${before + 1} in ${town}`
+    : `${first}${before > 0 ? "outpost" : "Outpost"} in ${town}`;
+}
+
 /** What a place is called in the list of your places, its town named by `towns` (`townNames`). */
 export function placeName(p: YourPlace, places: readonly YourPlace[], towns: ReadonlyMap<number, string>): string {
   if (p.kind === "home") return "Home";
   const before = places.filter((q) => q.kind === "outpost" && q.where.town === p.where.town).indexOf(p);
-  const first = ORDINALS[before] ?? `Outpost ${before + 1} `;
-  return `${first}${before > 0 ? "outpost" : "Outpost"} in ${towns.get(p.where.town) ?? "the country"}`;
+  return outpostName(before, towns.get(p.where.town) ?? "the country");
 }
 
 /** Just outside a place's gate, in the country's pixels: where it is gone to. */
@@ -94,9 +111,12 @@ export function placeDoor(p: YourPlace): Place {
 /** The roads between two towns, worked out once for each pair. */
 const ROADS = new Map<string, number | null>();
 
+/** How far a place is by road from a place of the country (`at`, its pixels), in tiles, as its two parts (`roadWayTo`). */
+export const roadWay = (region: Region, at: Place, p: YourPlace): Drive =>
+  roadWayTo(region, at, placeDoor(p), p.where.town);
+
 /** How far a place is by road from a place of the country (`at`, its pixels), in tiles. */
-export const roadTiles = (region: Region, at: Place, p: YourPlace): number =>
-  roadTilesTo(region, at, placeDoor(p), p.where.town);
+export const roadTiles = (region: Region, at: Place, p: YourPlace): number => tilesOf(roadWay(region, at, p));
 
 /** The town whose square is nearest a place of the country (its pixels). */
 function nearestTown(region: Region, at: Place): Region["layout"]["towns"][number] | undefined {
@@ -111,11 +131,17 @@ function nearestTown(region: Region, at: Place): Region["layout"]["towns"][numbe
   );
 }
 
-/** How far a door is by road (both the country's pixels) from `at`, the door in town `town` (none: the town nearest it), in tiles. */
-export function roadTilesTo(region: Region, at: Place, door: Place, town: number | null = null): number {
+/**
+ * How far a door is by the page's own way (both the country's pixels) from `at`, the door in town
+ * `town` (none: the town nearest it), in tiles, as a drive's two parts, each gone at its own pace: the
+ * ends (from where you stand to your town's square, and from its square to the door: lanes) and the
+ * roads between the two squares. Within one town, or where no roads join them, all of it straight, as
+ * the ends.
+ */
+export function roadWayTo(region: Region, at: Place, door: Place, town: number | null = null): Drive {
   const here = nearestTown(region, at);
   const there = town === null ? nearestTown(region, door) : region.layout.towns[town];
-  const straight = Math.hypot(door.x - at.x, door.y - at.y) / 16;
+  const straight = { lanes: Math.hypot(door.x - at.x, door.y - at.y) / 16, roads: 0 };
   if (here === undefined || there === undefined || here.id === there.id) return straight;
   const key = `${here.id}>${there.id}`;
   if (!ROADS.has(key)) {
@@ -124,19 +150,121 @@ export function roadTilesTo(region: Region, at: Place, door: Place, town: number
   }
   const roads = ROADS.get(key) ?? null;
   if (roads === null) return straight;
-  return (
-    Math.hypot(here.x - at.x / 16, here.y - at.y / 16) +
-    roads +
-    Math.hypot(door.x / 16 - there.x, door.y / 16 - there.y)
-  );
+  const ends =
+    Math.hypot(here.x - at.x / 16, here.y - at.y / 16) + Math.hypot(door.x / 16 - there.x, door.y / 16 - there.y);
+  return { lanes: ends, roads };
+}
+
+/** How far a door is by road (`roadWayTo`), in tiles. */
+export const roadTilesTo = (region: Region, at: Place, door: Place, town: number | null = null): number =>
+  tilesOf(roadWayTo(region, at, door, town));
+
+/** A drive's tiles, its lanes and its roads. */
+export const tilesOf = (d: Drive): number => d.lanes + d.roads;
+
+/** A drive as Leaf measures it, from your home's gate (#516), in tiles: through towns' lanes at each end, and along the roads between towns. */
+export interface Drive {
+  readonly lanes: number;
+  readonly roads: number;
+}
+
+/** Whether a value is a number of tiles: whole, none below 0. */
+const isTiles = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 0;
+
+/** A drive in Leaf's answer: null for none, else two whole numbers, none below 0; undefined for anything else. */
+export function driveOf(v: unknown): Drive | null | undefined {
+  if (v === null) return null;
+  if (!isRecord(v)) return undefined;
+  return isTiles(v.lanes) && isTiles(v.roads) ? { lanes: v.lanes, roads: v.roads } : undefined;
 }
 
 /**
- * How far a way is, in words, wherever the page says it: a place's card on the map, Your places, Home's
- * tip, the bar while you drive. The one place it is said, so the time by trap joins the tiles here
- * alone once the road's pace is settled. Under a tile, "Here".
+ * A way to a place as the page says it: its length by the page's own way from where you stand, in its
+ * two parts (`parts`: `roadWayTo`), whether it is walked, and the drive Leaf measured to it from your
+ * home's gate where that is where you set off (`drive`).
  */
-export const wayWords = (tiles: number): string => (tiles < 1 ? "Here" : tilesText(tiles));
+export interface Way {
+  readonly parts: Drive;
+  readonly walk?: boolean;
+  readonly drive?: Drive | null;
+}
+
+/**
+ * How long a drive takes, in seconds (`driveSeconds`, each part at its own pace): Leaf's lanes and
+ * roads where it measured them; else the page's own, its ends at the lane pace and its roads at the
+ * road pace, so it errs the way Leaf's does.
+ */
+export const waySeconds = (way: Way): number => driveSeconds(way.drive ?? way.parts);
+
+/** A drive's whole minutes, the nearest, a minute or more; none under a minute. */
+const minutesOf = (seconds: number): number | null => (seconds < 60 ? null : Math.round(seconds / 60));
+
+/** So many minutes, in words: "1 minute", "10 minutes". */
+const minutesText = (m: number): string => (m === 1 ? "1 minute" : `${whole(m)} minutes`);
+
+/**
+ * How far a way is, in words, wherever the page says it: a place's card on the map, Your places, Home's
+ * tip. On foot, and a drive under a minute, its tiles by the page's own way ("40 tiles", "Here" under
+ * one); a longer drive, its time with "about" ("about 10 minutes"), never a bare count of tiles.
+ */
+export function wayWords(way: Way): string {
+  const m = way.walk === true ? null : minutesOf(waySeconds(way));
+  if (m !== null) return `about ${minutesText(m)}`;
+  const tiles = tilesOf(way.parts);
+  return tiles < 1 ? "Here" : tilesText(tiles);
+}
+
+/** A drive from your home as Leaf measured it, in a line (an outpost's offer): "About 10 minutes' drive from your home." */
+export function fromHomeWords(drive: Drive): string {
+  const m = minutesOf(driveSeconds(drive));
+  if (m === null) return "Under a minute's drive from your home.";
+  return `About ${m === 1 ? "1 minute's" : `${whole(m)} minutes'`} drive from your home.`;
+}
+
+/**
+ * How far a place is, as the page says it where you stand (`parts`, the page's own way; `walk`, walked
+ * there): Leaf measures from your home's gate, so at home (`atHome`: within Home's walk of that gate)
+ * with Leaf's drive where it gave one.
+ */
+export const wayFrom = (atHome: boolean, drive: Drive | null | undefined, parts: Drive, walk = false): Way => ({
+  parts,
+  walk,
+  drive: atHome ? (drive ?? null) : null,
+});
+
+/** Leaf's drives to your places from your home's gate (`GET /v1/game/country/places`): the home's, and each outpost's by its site; or coming, shut, failed. */
+export type PlaceDrives =
+  | { readonly is: "drives"; readonly home: Drive | null; readonly outposts: ReadonlyMap<number, Drive> }
+  | { readonly is: "coming"; readonly seconds: number }
+  | { readonly is: "shut" }
+  | { readonly is: "failed" };
+
+/** `GET /v1/game/country/places`, read: each place a site, a kind and a drive (null where no way joins them); anything else, `failed`. */
+export function readPlaceDrives(a: Answer): PlaceDrives {
+  if (shut(a)) return { is: "shut" };
+  if (!isRecord(a.body)) return { is: "failed" };
+  if (a.status === 202 && a.body.code === "coming") return comingOf(a.body);
+  if (a.status !== 200 || !Array.isArray(a.body.places)) return { is: "failed" };
+  const read = a.body.places.map((p: unknown) => {
+    const [site, drive] = isRecord(p) ? [num(p.site), driveOf(p.drive)] : [null, undefined];
+    const kind = isRecord(p) && (p.kind === "home" || p.kind === "outpost") ? p.kind : null;
+    return site === null || drive === undefined || kind === null ? null : { site, kind, drive };
+  });
+  if (read.some((p) => p === null)) return { is: "failed" };
+  const places = read.filter((p) => p !== null);
+  const outposts = new Map(
+    places.flatMap((p) => (p.kind === "outpost" && p.drive !== null ? [[p.site, p.drive]] : [])),
+  );
+  return { is: "drives", home: places.find((p) => p.kind === "home")?.drive ?? null, outposts };
+}
+
+/** Asks Leaf for the drives to your places. */
+export const askPlaceDrives = async (asking: Asking = askLeaf): Promise<PlaceDrives> =>
+  readPlaceDrives(await asking("/v1/game/country/places"));
+
+/** Leaf's drive to one of your places, from your home's gate; none where Leaf gave none. */
+export const placeDrive = (drives: PlaceDrives, p: YourPlace): Drive | null =>
+  drives.is !== "drives" ? null : p.kind === "home" ? drives.home : (drives.outposts.get(p.site ?? -1) ?? null);
 
 /** Forgets Leaf's words on lands (a test's own page). */
 export const forgetPlaces = (): void => asked.clear();

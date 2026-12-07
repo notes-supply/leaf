@@ -5,10 +5,13 @@
  * does too). Only on a yard on its site: a yard alone has no ladder past its plan, and no bar. With no
  * yard here (`body.yardless`, `wander.ts`) the rungs are the same, about you, and the nearest is "Near".
  *
+ * On a phone, near in, the bar is folded to one button that names the rung you stand at; a press
+ * opens the rest under it, and the pinch zooms as ever.
+ *
  * The camera owns the zoom: it tells the bar the rung (`tellRung`) and gives it what its presses do
  * (`rungHooks`), so the bar, and the interface that holds it, load without the page's picture.
  */
-import { el } from "@sequoia-leaf/kit/dom.ts";
+import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { setTool } from "../tools.ts";
@@ -44,12 +47,17 @@ export const rungHooks: {
   stepped: () => undefined,
 };
 
-/** The bar's plates and Back to you, once it is up. */
-const bar: { plates: HTMLButtonElement[]; back: HTMLButtonElement | null; nav: HTMLElement | null } = {
-  plates: [],
-  back: null,
-  nav: null,
-};
+/** The bar's plates, Back to you, and on a phone the one button that names the rung and opens the rest (`now`), once it is up. */
+const bar: {
+  plates: HTMLButtonElement[];
+  back: HTMLButtonElement | null;
+  now: HTMLButtonElement | null;
+  nav: HTMLElement | null;
+} = { plates: [], back: null, now: null, nav: null };
+
+/** A rung's name on the bar: with no yard here (`yardless`) the nearest is the near steps about you, "Near". */
+export const rungName = (r: Rung, yardless: boolean): string =>
+  r === "yard" && yardless ? "Near" : (RUNGS.find(([x]) => x === r)?.[1] ?? "");
 
 /** The rung the view stands at, as last told: what the page shows of the yard by it (`beyondYard`). */
 const shown: { rung: Rung | null } = { rung: null };
@@ -94,9 +102,11 @@ export function tellRung(r: Rung | null): void {
   });
   bar.back.hidden = r === null || r === "yard";
   // With no yard here the nearest rung is the near steps about you: no yard of yours is there.
-  const near = document.body.classList.contains("yardless") ? "Near" : "Yard";
+  const yardless = document.body.classList.contains("yardless");
   const first = bar.plates[0]?.firstElementChild;
-  if (first && first.textContent !== near) first.textContent = near;
+  if (first && first.textContent !== rungName("yard", yardless)) first.textContent = rungName("yard", yardless);
+  const named = bar.now?.firstElementChild;
+  if (named && r !== null && named.textContent !== rungName(r, yardless)) named.textContent = rungName(r, yardless);
   // What covers the screen changed with the building stepping back or forward: the middle the view keeps you in with it.
   if (beyondYard() !== was) rungHooks.changed();
 }
@@ -143,17 +153,45 @@ function keepClear(nav: HTMLElement): void {
   if (nav.dataset["place"] === place) return;
   nav.dataset["place"] = place;
   nav.style.cssText = place;
+  // Moved, it covers another part of the screen: what keeps clear of it is measured again (`main.ts`).
+  rungHooks.changed();
+}
+
+/**
+ * On a phone, near in, the ladder folded to the rung's name (`index.html`) or opened: what covers the map
+ * changes with it, told every time, a fold after the rung you are on was chosen too.
+ */
+function setOpen(open: boolean): void {
+  bar.nav?.classList.toggle("open", open);
+  coversMoved();
+}
+
+/** Escape folds the ladder first where it is open (`input.ts`): gives whether it was. */
+export function foldLadder(): boolean {
+  const open = bar.nav?.classList.contains("open") === true;
+  if (open) setOpen(false);
+  return open;
 }
 
 /** The bar, put on the page hidden; shown and lit as the rung changes, and kept clear of the yard's project as it is shown, and again when the window changes. Gives how to bring it up to date. */
 export function rungBar(): () => void {
+  // A press on the rung's name opens the ladder, and a rung chosen folds it again.
   bar.plates = RUNGS.map(([rung, words]) =>
-    button("wood rung", [el("span", "", { text: words })], () => rungHooks.to(rung)),
+    button("wood rung", [el("span", "", { text: words })], () => {
+      setOpen(false);
+      rungHooks.to(rung);
+    }),
   );
   bar.back = button("wood back-to-you", [el("span", "", { text: "Back to you" })], () => rungHooks.back());
-  bar.nav = el("nav", "rungs k-s", { "aria-label": "Zoom" }, ...bar.plates, bar.back);
+  bar.now = button("rung-now", [el("span", "", { text: "Yard" }), icon("up")], () =>
+    setOpen(bar.nav?.classList.contains("open") !== true),
+  );
+  bar.nav = el("nav", "rungs k-s", { "aria-label": "Zoom" }, bar.now, ...bar.plates, bar.back);
   bar.nav.hidden = true;
-  document.body.append(bar.nav, outlineKey());
+  const key = outlineKey();
+  document.body.append(bar.nav, key);
+  // The key coming at the Town rung, or folding, changes what a sheet at the foot stands over (`main.ts`, `--keyh`).
+  scope().observe(key, "size", () => rungHooks.changed());
   // A window made larger or smaller moves the card and the shelf: the bar is placed again then too.
   scope().on(window, "resize", () => {
     if (bar.nav !== null) keepClear(bar.nav);

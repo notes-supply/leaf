@@ -50,6 +50,14 @@ describe("Escape", () => {
     for (const [what, from, to] of table) expect([what, step(from, back(false))]).toEqual([what, to]);
   });
 
+  test("a finger's Build or Remove done: the tool stays in hand, aimed at nothing, saying so until the next aim", () => {
+    expect(after(build, { do: "done" })).toEqual({ ...build, aim: null, done: true });
+    expect(after(build, { do: "done" }, { do: "aim", aim })).toEqual(build);
+    expect(after({ is: "remove", aim }, { do: "done" })).toEqual({ is: "remove", aim: null, done: true });
+    // Done, the next press of the cross puts the tool away.
+    expect(after(build, { do: "done" }, back(true))).toEqual(IDLE);
+  });
+
   test("with a finger, an aim is put away before the tool is", () => {
     expect(after(build, back(true))).toEqual({ ...build, aim: null });
     expect(after(build, back(true), back(true))).toEqual(IDLE);

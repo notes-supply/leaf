@@ -64,7 +64,6 @@ import {
   undoes,
 } from "../state.ts";
 import {
-  cancel,
   clearMark,
   confirm,
   flip,
@@ -82,6 +81,7 @@ import { CATCHING_UP, catchingUp, coins } from "../yard.ts";
 import { type Belted, belted, beltsButton } from "./belt-upgrade.ts";
 import { cardLearnt, machineRef } from "./card.ts";
 import { copyButton, pasteButton } from "./code.ts";
+import { awayButton, builtLine, fingerLine, putsAway } from "./finger.ts";
 import { heldName, keepTyping, lineHead } from "./naming.ts";
 import { $, button, fitted, iconButton, shows, when, type YardIcon, yardIcon } from "./parts.ts";
 import { binButton, keepAskingInView, type Place, placeButton, placesOf, yardButtons } from "./places.ts";
@@ -240,10 +240,7 @@ function handLine(): { text: string; bad: boolean } {
   if (tool === null) return idleLine(f);
   if (tool === "remove") {
     if (S.aim?.why && (f || S.aim.why !== "Nothing to remove here")) return { text: S.aim.why, bad: true };
-    return {
-      text: f ? (S.aim ? "Tap again, or Remove." : "Tap a piece to remove it.") : "Click a piece to remove it.",
-      bad: false,
-    };
+    return { text: f ? fingerLine(true, "") : "Click a piece to remove it.", bad: false };
   }
   if (tool === "paint") return { text: `${f ? "Tap" : "Click"} a belt to colour its whole line.`, bad: false };
   const name = KIND_INFO[tool]?.name ?? "";
@@ -265,8 +262,11 @@ function handLine(): { text: string; bad: boolean } {
 function kindLine(tool: Kind, name: string, f: boolean): string {
   const page = pageOf(tool);
   const flipped = flips(tool);
+  // Just built by a finger, any kind says so first, whatever it says otherwise.
+  const built = f ? builtLine(tool, name) : null;
+  if (built !== null) return built;
   if (page?.says) return page.says(holding(f, flipped));
-  if (f) return S.aim ? "Tap again, or Build." : `${name}: tap where it goes.`;
+  if (f) return fingerLine(false, name);
   return `${name}: click to place it.${turns(flipped)}`;
 }
 
@@ -318,6 +318,8 @@ interface HandPrint {
   readonly copy: CopyPrint | null;
   readonly paste: boolean;
   readonly cancel: boolean;
+  /** Whether the cross puts the tool away (what `cancel` does to the hand leaves nothing in hand), for a finger, which says so in words. */
+  readonly away: boolean;
   /** For a finger: the gold button, what it says, and whether what is aimed cannot go. */
   readonly go: { readonly label: string; readonly bad: boolean } | null;
 }
@@ -410,6 +412,7 @@ export function handPrint(): HandPrint {
     copy: copyable(g),
     paste: pasteOffered(stage),
     cancel: tool !== null,
+    away: putsAway(),
     go: aiming
       ? {
           label: tool === "remove" ? "Remove" : !S.run && S.aim?.raises !== undefined ? "Raise" : "Build",
@@ -471,11 +474,8 @@ const startOf = (row: Element | null): number => row?.scrollLeft ?? 0;
 function endButtons(p: HandPrint): HTMLElement[] {
   const out: HTMLElement[] = [];
   if (p.undo) out.push(undoButton(p.undoSays));
-  if (p.cancel) {
-    const away = iconButton("wood sm", icon("close"), "Cancel", cancel);
-    tip(away, () => WORKS_KEYS.titled("Cancel", "back"));
-    out.push(away);
-  }
+  // A finger has no Escape: where the cross puts the tool away, it says so in words.
+  if (p.cancel) out.push(awayButton(p.away));
   if (p.go)
     out.push(
       button(p.go.bad ? "sm off" : "sm", [icon("check"), p.go.label], () => {

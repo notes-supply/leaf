@@ -1,36 +1,62 @@
 /**
  * Your places (`docs/COUNTRY.md` 10): with an outpost, Home in the country's bar (`abroad.ts`) is a
  * short list, as a card pinned beside it: Home first, then each outpost by its town (`placeName`),
- * each with how far it is by road from where you stand (`roadTiles`). Choosing one takes you there
- * as Home does: walked when near, the trap called and driven there by the roads when far, and the
- * trap's button says how far is left. With one yard, or none here, Home goes straight home.
+ * each with how far it is in its button's words (`wayWords`): on foot, tiles; a drive, about how long,
+ * by Leaf's drive from your home's gate at home (`placeDrive`, asked as the list opens), else by the
+ * page's own way from where you stand (`roadWay`). Choosing one takes you there as Home does: walked when near, the trap called
+ * and driven there by the roads when far, and the trap's button says how far is left. With one yard,
+ * or none here, Home goes straight home.
  */
 import { CAPITAL_NAME, townNames } from "@sequoia-leaf/country";
 import { yardsOf } from "@sequoia-leaf/factory";
-import { close, type Description, pick, register } from "@sequoia-leaf/kit/card.ts";
-import { el } from "@sequoia-leaf/kit/dom.ts";
+import { close, type Description, pick, refresh, register, shown } from "@sequoia-leaf/kit/card.ts";
+import { scope } from "@sequoia-leaf/kit/scope.ts";
 
-import { out } from "../figure/out.ts";
+import { HOME_WALK, type Out, out } from "../figure/out.ts";
 import { fromCountry, toCountry } from "../origin.ts";
-import { placeDoor, placeName, roadTiles, roadTilesTo, wayWords, type YourPlace, yourPlaces } from "../places.ts";
+import {
+  askPlaceDrives,
+  placeDoor,
+  placeDrive,
+  type PlaceDrives,
+  placeName,
+  roadTilesTo,
+  roadWay,
+  tilesOf,
+  type Way,
+  wayFrom,
+  wayWords,
+  type YourPlace,
+  yourPlaces,
+} from "../places.ts";
 import { S } from "../state.ts";
 
 /** The list's card's reference. */
 export const PLACES_REF = "places:yours";
 
-/** Your places as last found, the towns' names once worked out, and whether the cards know the list. */
-const held: { places: readonly YourPlace[]; towns: ReadonlyMap<number, string> | null; told: boolean } = {
-  places: [],
-  towns: null,
-  told: false,
-};
+/** Your places as last found, Leaf's drives to them, the towns' names once worked out, and whether the cards know the list. */
+const held: {
+  places: readonly YourPlace[];
+  drives: PlaceDrives;
+  towns: ReadonlyMap<number, string> | null;
+  told: boolean;
+} = { places: [], drives: { is: "failed" }, towns: null, told: false };
 
-/** Takes you to a place of yours: Home's own way for the home, else just outside its gate; how far it is by road is how far is left as you go. */
+/** How far a place of yours is: the page's own length from where you stand, walked when near; at home (within Home's walk of its gate) with Leaf's drive from there where it gave one. */
+function wayTo(o: Out, p: YourPlace): Way {
+  const parts = roadWay(o.region, toCountry(o.abroad.place.x, o.abroad.place.y), p);
+  return wayFrom(o.homeTiles() <= HOME_WALK, placeDrive(held.drives, p), parts, tilesOf(parts) <= HOME_WALK);
+}
+
+/** Words kept on one line (spaces that do not break): a row that wraps breaks before its way, never inside it. */
+const together = (words: string): string => words.replaceAll(" ", "\u00a0");
+
+/** Takes you to a place of yours: Home's own way for the home, else just outside its gate; how far it is is how far is left as you go. */
 function goTo(p: YourPlace): void {
   close();
   const o = out();
   if (o === null) return;
-  const tiles = roadTiles(o.region, toCountry(o.abroad.place.x, o.abroad.place.y), p);
+  const tiles = tilesOf(wayTo(o, p).parts);
   // Its name, as the list says it: the bar says where the trap is going.
   const name = placeName(p, held.places, held.towns ?? new Map());
   if (p.kind === "home") {
@@ -48,7 +74,6 @@ export function placesCard(): Description | null {
   if (o === null || places.length < 2) return null;
   held.towns ??= townNames(o.region.layout.towns);
   const towns = held.towns;
-  const at = toCountry(o.abroad.place.x, o.abroad.place.y);
   // Inside a fence, where a trap may not come, the trap that takes you waits at that yard's gate.
   const [waits, by] = [o.trapWaitsAt, o.gateName()];
   return {
@@ -60,9 +85,10 @@ export function placesCard(): Description | null {
           ? "Home and your outposts"
           : `The trap waits at ${by}, and you walk out to it.`,
     actions: places.map((p) => ({
-      label: placeName(p, places, towns),
-      look: "wood sm",
-      after: el("span", "k-label", { text: wayWords(roadTiles(o.region, at, p)) }),
+      // How far it is in the button's own words: "Outpost in Broadfield: about 3 minutes", "Home: 2 tiles".
+      label: `${placeName(p, places, towns)}: ${together(wayWords(wayTo(o, p)))}`,
+      // Onto a second line where it does not fit (`index.html`).
+      look: "wood sm wraps",
       on: () => goTo(p),
     })),
   };
@@ -87,7 +113,9 @@ function homeByRoad(o: NonNullable<ReturnType<typeof out>>): void {
 
 /** The list beside Home, once Leaf has said where each of your yards stands; home where it places fewer than two. */
 async function showPlaces(button: HTMLElement): Promise<void> {
-  const places = await yourPlaces(S.world);
+  // Leaf's drives asked as the list opens; while it is working them out, the page's own lengths.
+  const [places, drives] = await Promise.all([yourPlaces(S.world), askPlaceDrives()]);
+  held.drives = drives;
   const o = out();
   if (o === null) return;
   if (places.length < 2) {
@@ -99,4 +127,18 @@ async function showPlaces(button: HTMLElement): Promise<void> {
   held.told = true;
   const r = button.getBoundingClientRect();
   pick(PLACES_REF, r.x, r.y, r.width, r.height);
+  if (drives.is === "coming") askAgain(drives.seconds);
+}
+
+/** Leaf still working the drives out: asked again when it says, the list says them if it is still up. */
+function askAgain(seconds: number): void {
+  scope().after(seconds * 1000, () => {
+    if (shown()?.ref !== PLACES_REF) return;
+    void askPlaceDrives().then((drives) => {
+      held.drives = drives;
+      refresh();
+      if (drives.is === "coming") askAgain(drives.seconds);
+      return drives;
+    });
+  });
 }

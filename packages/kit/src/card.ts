@@ -41,7 +41,7 @@ import {
 import { followSize, placeFloating, placeSheet, putAt, sameBox, spotOf } from "./floating.ts";
 import { drawInto } from "./into.ts";
 import { fitHead, length, sheetScreen } from "./measure.ts";
-import { beside, type Box, type Keep, type Side } from "./place.ts";
+import { beside, type Box, footed, type Keep, type Side } from "./place.ts";
 import { longPress } from "./press.ts";
 import { type Release, scope } from "./scope.ts";
 
@@ -471,7 +471,7 @@ function peekAt(target: HTMLElement, ref: Ref): void {
 /** How an open card is drawn. */
 const faceOf = (o: Open): Face => ({
   pinned: o.pinned,
-  sheet: o.pinned && o.via === "touch" && sheetScreen(),
+  sheet: o.pinned && (o.via === "touch" || footed(o.at)) && sheetScreen(),
   glance: o.glance ?? false,
   back: o.stack.length > 1,
   card: o.stack.at(-1) ?? "",
