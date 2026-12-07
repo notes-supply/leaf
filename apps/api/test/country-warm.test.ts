@@ -13,7 +13,8 @@ import { Effect, Option } from "effect";
 import { Claims } from "../src/country/claims.ts";
 import { NaturalLands } from "../src/country/natural.ts";
 import { alice, countryLeaves, keep } from "./country-leaf.ts";
-import { A, OUTPOST, SITES, testSites } from "./country-sites.ts";
+import { A, B, OUTPOST, SITES, testSites } from "./country-sites.ts";
+import type { LogLine } from "./support.ts";
 import { until } from "./waits.ts";
 
 const { leafWith } = countryLeaves();
@@ -23,33 +24,49 @@ const naturalOf = (l: Leaf, site: number) => l.leaf.run(NaturalLands.use((n) => 
 const claimOf = (l: Leaf, site: number) =>
   l.leaf.run(Claims.use((c) => c.ofSite(site))).then((c) => (Option.isSome(c) ? c.value.landId : null));
 
-/** The test country's sites, counting each land the sites' thread is asked to make. */
-function counting() {
+/** The test country's sites, counting the lands the sites' thread is asked to make for one site (`site`). */
+function counting(site: number) {
   const made = { lands: 0 };
+  const count = (n: number): void => void (n === site && (made.lands += 1));
   const sites = () =>
     Effect.map(testSites(), (w) => ({
       ...w,
-      land: (n: number, reached: readonly string[]) => Effect.suspend(() => ((made.lands += 1), w.land(n, reached))),
-      outpostLand: (n: number) => Effect.suspend(() => ((made.lands += 1), w.outpostLand(n))),
+      land: (n: number, reached: readonly string[]) => Effect.suspend(() => (count(n), w.land(n, reached))),
+      outpostLand: (n: number) => Effect.suspend(() => (count(n), w.outpostLand(n))),
     }));
   return { made, sites };
 }
 
+/** The test country's sites, but that the land of site B cannot be made. */
+const unmadeAtB = () =>
+  Effect.map(testSites(), (w) => ({
+    ...w,
+    land: (n: number, reached: readonly string[]) =>
+      n === B.n ? Effect.die(new Error("A land of 270 plots.")) : w.land(n, reached),
+  }));
+
 describe("the country made ahead", () => {
-  it("makes the capital's natural lands with nobody asking, so its map far out is there at the first ask", async () => {
-    const l = leafWith(true, ":memory:", undefined, { warm: true });
-    // The routes, and with them the making ahead, begin with the first call.
+  it("makes the capital's natural lands and map with nobody asking: once it says so, the first ask of the map is answered", async () => {
+    const logged: LogLine[] = [];
+    const l = leafWith(true, ":memory:", undefined, { warm: true, logged, logLevel: "Info" });
+    // The routes, and with them the making ahead, begin with the first call; nobody asks of the country.
     expect((await l.call("alice", "GET", "/v1/game/hello")).status).toBe(200);
-    await until(
-      async () => (await Promise.all(SITES.map((s) => naturalOf(l, s.n)))).every((n) => n !== undefined),
-      "every site's natural land",
-    );
-    await until(
-      async () => (await l.call("alice", "GET", "/v1/game/country/towns/0/sitemap")).status === 200,
-      "the map",
-    );
+    const said = () =>
+      logged.some((line) => line.message === "country_warm" && Reflect.get(Object(line.annotations), "town") === 0);
+    await until(said, "the making ahead says the capital is made");
+    expect((await Promise.all(SITES.map((s) => naturalOf(l, s.n)))).every((n) => n !== undefined)).toBe(true);
     expect((await l.call("bob", "GET", "/v1/game/country/towns/0/sitemap")).status).toBe(200);
   });
+
+  it("passes over a town whose lands cannot all be made, saying which, and goes on to what comes after", async () => {
+    const logged: LogLine[] = [];
+    const l = leafWith(true, ":memory:", undefined, { sites: unmadeAtB, warm: true, logged, logLevel: "Info" });
+    expect((await l.call("alice", "GET", "/v1/game/hello")).status).toBe(200);
+    const line = (message: string) => logged.find((l2) => l2.message === message);
+    await until(() => line("country_warm_drives") !== undefined, "the making ahead goes on to every drive's ends");
+    expect(Object(line("country_warm_unmade")?.annotations)).toMatchObject({ town: 0, missing: [B.n] });
+    // The making ahead looks again each second, and every drive's ends are a "coming" first: some seconds.
+  }, 30_000);
 
   it("is never begun in a test that does not ask for it", async () => {
     const l = leafWith(true);
@@ -61,7 +78,7 @@ describe("the country made ahead", () => {
 
 describe("a take on a site whose natural land is made", () => {
   it("as a home, for a yard within the first ring: the natural land's own record, and no land made", async () => {
-    const { made, sites } = counting();
+    const { made, sites } = counting(A.n);
     const l = leafWith(true, ":memory:", undefined, { sites, warm: true });
     expect((await l.call("alice", "GET", "/v1/game/hello")).status).toBe(200);
     await until(async () => (await naturalOf(l, A.n)) !== undefined, "A's natural land");
@@ -74,7 +91,7 @@ describe("a take on a site whose natural land is made", () => {
   });
 
   it("as an outpost: the natural land's own record, and no land made", async () => {
-    const { made, sites } = counting();
+    const { made, sites } = counting(OUTPOST().n);
     const l = leafWith(true, ":memory:", undefined, { sites });
     // The town's lands asked for, as its map far out asks: its natural lands are made.
     expect((await l.settled("alice", "GET", `/v1/game/country/towns/${OUTPOST().town}/lands`)).status).toBe(200);

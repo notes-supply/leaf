@@ -67,12 +67,21 @@ export class Siting extends RpcGroup.make(
       Missing,
     ]),
   }),
+  Rpc.make("Takeable", {
+    payload: { site: Schema.Number, as: Schema.Literals(["home", "outpost"]) },
+    success: Schema.Union([
+      Schema.Struct({ box: SiteBoxed }),
+      Schema.Struct({ refused: Schema.Literals(["no_such_site", "town_not_open"]) }),
+      Missing,
+    ]),
+  }),
   Rpc.make("Ends", {
     payload: {},
     success: Schema.Union([
       Schema.Struct({
         ends: Schema.Array(Schema.Struct({ site: Schema.Number, town: Schema.Int, length: Schema.Number })),
         roads: Schema.Array(Schema.Struct({ from: Schema.Int, to: Schema.Int, length: Schema.NullOr(Schema.Number) })),
+        leftOut: Schema.Array(Schema.Int),
       }),
       Missing,
     ]),

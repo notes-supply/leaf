@@ -63,15 +63,23 @@ describe("the drive from a member's home", () => {
     }
   });
 
-  it("is each member's own, from their own home, worked out off the request: a new home's first ask is coming", async () => {
+  it("is each member's own, from their own home, worked out off the request: the first ask is coming, then every drive's ends answer another at once", async () => {
     const l = leafWith();
     await homed(l, "alice", alice, A.n);
-    expect(await drives(await outposts(l, "alice"))).toEqual(bySite(A.n));
-    // The town's list is kept now; Bob's home is another, its drives not worked out yet.
-    await homed(l, "bob", bob, B.n);
-    const first = await l.call("bob", "GET", `/v1/game/country/towns/${TOWN()}/outposts`);
+    // Nothing worked out yet: the first ask is coming, and every drive's ends are set going meanwhile.
+    const first = await l.call("alice", "GET", `/v1/game/country/towns/${TOWN()}/outposts`);
     expect([first.status, (await jsonOf(first))["code"]]).toEqual([202, "coming"]);
-    expect(await drives(await outposts(l, "bob"))).toEqual(bySite(B.n));
+    expect(await drives(await outposts(l, "alice"))).toEqual(bySite(A.n));
+    const kept = () =>
+      l.leaf.run(
+        CountrySites.use((s) => (s === null ? Effect.succeed(false) : Effect.map(s.ends, (a) => a.is === "kept"))),
+      );
+    await until(kept, "every drive's ends");
+    // Bob's home is another: his drives, said at once from the ends, his own.
+    await homed(l, "bob", bob, B.n);
+    const his = await l.call("bob", "GET", `/v1/game/country/towns/${TOWN()}/outposts`);
+    expect(his.status).toBe(200);
+    expect(await drives(his)).toEqual(bySite(B.n));
     expect(bySite(B.n)).not.toEqual(bySite(A.n));
   });
 

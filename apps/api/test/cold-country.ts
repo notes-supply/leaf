@@ -47,11 +47,15 @@ const OUTPOST_TOWN = (() => {
   return towns.filter((t) => t.id > 0).toSorted((a, b) => far(a) - far(b))[0]?.id ?? 1;
 })();
 
-// Members, and one bystander who never goes near the country.
+// Members, and one bystander who never goes near the country: each run's its own (a restart's members
+// are new ones, taking their first homes, never those an earlier run on the same database left there).
+const run0 = (Date.now() & 0xffffffff).toString(16).padStart(8, "0");
 const members = Array.from({ length: MEMBERS }, (_, k) =>
-  playerId(`00000000-0000-4000-8000-${(k + 1).toString(16).padStart(12, "0")}`),
+  playerId(`${run0}-0000-4000-8000-${(k + 1).toString(16).padStart(12, "0")}`),
 );
-const bystander = playerId("00000000-0000-4000-8000-ffffffffffff");
+const bystander = playerId(`${run0}-0000-4000-8000-ffffffffffff`);
+/** What is left of the run's time (`--most`), in milliseconds: every wait is bounded by it. */
+const left = (): number => Math.max(0, MOST_MS - since());
 const sessions = Object.fromEntries(
   [...members, bystander].map((p, k) => [
     `m${k}-token`,
@@ -70,10 +74,11 @@ const leaf = testLeaf(
 const app = leaf.app();
 const started = since();
 
+// Asked as a browser asks: gzip taken (a town's map far out is megabytes, served gzipped).
 const call = (k: number, method: string, path: string, body?: unknown) =>
   app.request(path, {
     method,
-    headers: { Authorization: `Bearer m${k}-token`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer m${k}-token`, "Content-Type": "application/json", "Accept-Encoding": "gzip" },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 
@@ -94,8 +99,10 @@ async function asked(k: number, what: string, method: string, path: string, body
   for (;;) {
     // oxlint-disable-next-line no-await-in-loop -- a page asks again only once told to
     const res = await call(k, method, path, body);
-    // oxlint-disable-next-line no-await-in-loop -- its body, read before it asks again
-    const text = await res.text();
+    // oxlint-disable-next-line no-await-in-loop -- its body, read before it asks again: as bytes, never a map decoded as text
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    const json = (res.headers.get("content-type") ?? "").includes("json");
+    const text = json ? new TextDecoder().decode(bytes) : "";
     if (res.status !== 202 || since() > MOST_MS) {
       let parsed: unknown = null;
       try {
@@ -118,8 +125,8 @@ async function asked(k: number, what: string, method: string, path: string, body
     }
     coming++;
     const wait = Number(res.headers.get("retry-after") ?? "2");
-    // oxlint-disable-next-line no-await-in-loop -- the page waits as it is told
-    await Bun.sleep(Math.max(0.1, wait) * 1000);
+    // oxlint-disable-next-line no-await-in-loop -- the page waits as it is told, within the run's time
+    await Bun.sleep(Math.min(Math.max(0.1, wait) * 1000, left()));
   }
 }
 
@@ -163,11 +170,11 @@ async function everydayLoop(done: () => boolean): Promise<void> {
     for (const [what, path] of paths) {
       const from = performance.now();
       // oxlint-disable-next-line no-await-in-loop -- one at a time, as one page would
-      await (await call(BYSTANDER, "GET", path)).text();
+      await (await call(BYSTANDER, "GET", path)).arrayBuffer();
       everyday.push({ what, at: since(), ms: Math.round(performance.now() - from) });
     }
-    // oxlint-disable-next-line no-await-in-loop -- every half second
-    await Bun.sleep(500);
+    // oxlint-disable-next-line no-await-in-loop -- every half second, within the run's time
+    await Bun.sleep(Math.min(500, left()));
   }
 }
 
@@ -185,6 +192,17 @@ for (const [k, p] of [...members, bystander].entries()) {
 
 const run = { going: true };
 const loop = everydayLoop(() => !run.going);
+// How late the serving thread wakes from a 5 ms sleep, where it is 50 ms or more: when, and by how much.
+const lags: { at: number; ms: number }[] = [];
+const lagging = (async () => {
+  while (run.going) {
+    const from = performance.now();
+    // oxlint-disable-next-line no-await-in-loop -- one look every 5 ms
+    await Bun.sleep(5);
+    const late = performance.now() - from - 5;
+    if (late >= 50) lags.push({ at: since(), ms: Math.round(late) });
+  }
+})();
 // Leaf's clock goes with the machine's, as production's does.
 const ticking = (async () => {
   while (run.going) {
@@ -194,11 +212,12 @@ const ticking = (async () => {
   }
 })();
 // The members arrive so many seconds after Leaf's start (`--after`), as on a day Leaf deployed before.
-await Bun.sleep(Number(flag("after", "0")) * 1000);
+await Bun.sleep(Math.min(Number(flag("after", "0")) * 1000, left()));
 const ready = since();
 await Promise.all(members.map((_, k) => firstMinutes(k)));
 run.going = false;
-await Promise.all([loop, ticking]);
+const done = since();
+await Promise.all([loop, ticking, lagging]);
 
 // ---- the table ----
 /** Milliseconds as seconds to a tenth. */
@@ -227,10 +246,26 @@ const lines = [
     return `| ${what} | ${median(ms)} ms | ${ms[Math.floor(ms.length * 0.95)] ?? 0} ms | ${most(ms)} ms | ${ms.length} |`;
   }),
 ];
-// What Leaf says it made ahead, and its natural lands, each with its town and times.
+// The longest everyday answer while the members asked, and the serving thread's longest waits then.
+const burst = everyday.filter((e) => e.at >= ready && e.at <= done);
+const longest = burst.toSorted((a, b) => b.ms - a.ms)[0];
+lines.push(
+  "",
+  `Longest everyday answer during the members' asking (${s(ready)} to ${s(done)}): ${longest === undefined ? "none" : `${longest.what}, ${longest.ms} ms at ${s(longest.at)}`}.`,
+  `The serving thread late by 50 ms or more: ${lags.length} times; the longest ${lags
+    .toSorted((a, b) => b.ms - a.ms)
+    .slice(0, 6)
+    .map((l) => `${l.ms} ms at ${s(l.at)}`)
+    .join(", ")}.`,
+);
+// What Leaf says it made ahead, its natural lands and its maps, each with its town and times.
+const startedAt = Date.now() - since();
 const made = logged
-  .filter((l) => l.message === "country_warm" || l.message === "country_natural_lands")
-  .map((l) => `${String(l.message)} ${JSON.stringify(l.annotations)}`);
+  .filter((l) => ["country_warm", "country_natural_lands", "country_site_map"].includes(String(l.message)))
+  .map(
+    (l) =>
+      `${s(Date.parse(String(Reflect.get(Object(l), "timestamp") ?? "")) - startedAt)} ${String(l.message)} ${JSON.stringify(l.annotations)}`,
+  );
 lines.push("", ...made);
 console.log(lines.join("\n"));
 const out = flag("out", "");

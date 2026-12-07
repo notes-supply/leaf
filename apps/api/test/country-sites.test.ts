@@ -29,6 +29,7 @@ function stalled() {
     drives: () => Effect.never,
     outpostTowns: () => Effect.never,
     ends: () => Effect.never,
+    takeable: () => Effect.never,
     siteMap: () => Effect.never,
   };
   return { asked, worker };
