@@ -2,8 +2,9 @@
  * A cart dock on the page (`routes.ts`, `docs/COUNTRY.md` 10): a deck with an open hopper and a spare
  * wheel of the cart's (`art/docks.ts`), heaped as what came by cart fills it. It gives what came onto
  * the belt ahead, the way its brass pointer shows, and its card turns it; its card says in the rules'
- * words how much has come, or that it is not joined to a loading dock yet. The dock has it once you
- * hold an outpost.
+ * words how much has come, or that it is not joined to a loading dock yet; under it, its route in
+ * numbers and "Buy a cart", or which of your yards could send here (`route-card.ts`). The dock
+ * has it once you hold an outpost.
  */
 import { ARRIVED, CART_HOLDS, ringSize, type Yard } from "@sequoia-leaf/factory";
 import { EARTH } from "@sequoia-leaf/kit/palette.ts";
@@ -11,6 +12,7 @@ import { must } from "@sequoia-leaf/kit/util.ts";
 
 import { dockSprites, fillOf } from "../art/docks.ts";
 import type { KindPage } from "./kind.ts";
+import { routeActions, routeBlocks } from "./route-card.ts";
 
 /** What has come by cart to the cart dock on tile `i`, waiting to be given on: none while it is joined to none. */
 const arrived = (y: Yard, i: number): number => {
@@ -30,4 +32,8 @@ export const cartdock: KindPage = {
   faces: true,
   map: [EARTH[2], EARTH[0]],
   dot: EARTH[2],
+  standing: {
+    blocks: (p, hands) => (hands === undefined ? [] : routeBlocks(p.x, p.y, false, hands)),
+    more: (_art, p, hands) => routeActions(p.x, p.y, false, hands),
+  },
 };

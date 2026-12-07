@@ -645,7 +645,7 @@ export const leadAt = (now: number): number =>
 export const waitingForLeaf = (): boolean => leafOf(link)?.waiting() ?? false;
 
 /** Resolves once nothing the page handed the kit is on its way. */
-async function drained(): Promise<void> {
+export async function drained(): Promise<void> {
   if (!leafOf(link)?.waiting()) return;
   await new Promise((resolve) => setTimeout(resolve, 10));
   await drained();

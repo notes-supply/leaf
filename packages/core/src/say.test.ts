@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { coinsText, duration, exact, num, PER_MINUTE, perMinute, whole } from "./say.ts";
+import { coinsText, duration, exact, num, PER_MINUTE, perMinute, timeText, whole } from "./say.ts";
 
 test("a count is said whole, with its thousands, rounded half away from zero and never as -0", () => {
   expect([0, 1, 9.95, 10, 22_506, 1_000_000].map(whole)).toEqual(["0", "1", "10", "10", "22,506", "1,000,000"]);
@@ -99,5 +99,19 @@ test("a time played is written in minutes under an hour, hours and minutes under
     "100 h",
     "132 h",
     "1,320 h",
+  ]);
+});
+
+test("a short time is said to the second: a cart's way there and back", () => {
+  expect([0.2, 9.5, 20, 59, 60, 80, 600, 3_600, 3_725].map(timeText)).toEqual([
+    "0.2 s",
+    "9.5 s",
+    "20 s",
+    "59 s",
+    "1 min",
+    "1 min 20 s",
+    "10 min",
+    "1 h",
+    "1 h 2 min",
   ]);
 });

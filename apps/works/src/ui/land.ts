@@ -16,6 +16,7 @@ import {
 import { amount, el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { coinsText, num, perMinute, whole } from "@sequoia-leaf/kit/say.ts";
 
+import type { RouteHands } from "../kinds/route-card.ts";
 import { itemRef, machineRef, plotRef } from "./refs.ts";
 
 /** A tile with nothing on it that has a card: the stream, or a redwood. */
@@ -105,7 +106,7 @@ export interface ClearingPrint {
 export const AGAIN = "Press again to buy";
 
 /** What the land's cards do: buy a plot, fell a redwood, and say why a button will not do what it says, with its sound. */
-export interface LandHands {
+export interface LandHands extends RouteHands {
   /** Buys a plot at the price its card shows. */
   buy(plot: Plot, price: number): boolean;
   /** Takes on a plot's clearing. */

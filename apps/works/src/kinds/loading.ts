@@ -2,7 +2,8 @@
  * A loading dock on the page (`routes.ts`, `docs/COUNTRY.md` 10): a deck with a hoist (`art/docks.ts`),
  * its waiting cartload stacked on it in crates as it fills. It takes things in from every side, as a
  * cart stop does, for the carts of its route; its card says in the rules' words what it holds for the
- * next cart, or that it is not joined to a cart dock yet. The dock has it once you hold an outpost.
+ * next cart, or that it is not joined to a cart dock yet; under it, its route in numbers and "Buy a
+ * cart", or "Send to…" (`route-card.ts`). The dock has it once you hold an outpost.
  */
 import { CART_HOLDS, ringSize, WAITING, type Yard } from "@sequoia-leaf/factory";
 import { BARK } from "@sequoia-leaf/kit/palette.ts";
@@ -10,6 +11,7 @@ import { must } from "@sequoia-leaf/kit/util.ts";
 
 import { dockSprites, fillOf } from "../art/docks.ts";
 import type { KindPage } from "./kind.ts";
+import { routeActions, routeBlocks } from "./route-card.ts";
 
 /** What waits on the loading dock on tile `i` for the next cart of its route: none while it is joined to none. */
 const waiting = (y: Yard, i: number): number => {
@@ -28,4 +30,8 @@ export const loading: KindPage = {
   map: [BARK[3], BARK[1]],
   dot: BARK[3],
   cart: true,
+  standing: {
+    blocks: (p, hands) => (hands === undefined ? [] : routeBlocks(p.x, p.y, true, hands)),
+    more: (_art, p, hands) => routeActions(p.x, p.y, true, hands),
+  },
 };
