@@ -35,32 +35,53 @@ const drawnAt = (yard: Yard, x = 0): StillDrawn => ({
 /** A view of 800 by 600 pixels with its corner at `x`. */
 const view = (x = 0) => ({ x, y: 0, w: 800, h: 600 });
 
+/** The page's clock standing at `ms` all through a frame: no frame runs out of its time, on any machine however busy. */
+const standing = (ms: number) => (): number => ms;
+
+/** A frame at `now` in the view `v`, by the clock standing at `now`. */
+const frameAt = (shown: readonly StillDrawn[], now: number, v = view()): void =>
+  runNeighbours(shown, v, now, standing(now));
+
 describe("a neighbour's yard in view", () => {
   test("runs one tick a tick from where its still stands, part-way into the next between; and never catches up", () => {
     const d = drawnAt(aYard());
     const from = d.yard.tick;
-    runNeighbours([d], view(), 0);
+    frameAt([d], 0);
     expect([d.runs, d.yard.tick - from]).toEqual([true, 0]);
-    runNeighbours([d], view(), 100);
-    runNeighbours([d], view(), 200);
-    runNeighbours([d], view(), 1000);
-    runNeighbours([d], view(), 1000 + TICK_MS / 2);
+    frameAt([d], 100);
+    frameAt([d], 200);
+    frameAt([d], 1000);
+    frameAt([d], 1000 + TICK_MS / 2);
     expect([d.yard.tick - from, d.lead]).toEqual([10, 0.5]);
     // Its own moment moves with the page's clock while it runs.
     expect(d.t).toBeCloseTo(10 + 1.05, 6);
     // Out of range for ten seconds it stands; back in view it goes on from where it stood.
-    runNeighbours([d], view(100_000), 1100);
+    frameAt([d], 1100, view(100_000));
     expect([d.runs, d.lead]).toEqual([false, 0]);
-    runNeighbours([d], view(), 11_100);
+    frameAt([d], 11_100);
     expect(d.yard.tick - from).toBe(10);
-    runNeighbours([d], view(), 11_200);
+    frameAt([d], 11_200);
     expect(d.yard.tick - from).toBe(11);
+  });
+
+  test("a frame's time spent (`RUN_MS` by the clock it is given), it stops where it got to and goes on from there: behind, never racing", () => {
+    const d = drawnAt(aYard());
+    const from = d.yard.tick;
+    // A clock that moves on a quarter of a millisecond at each look: a frame's time is four looks, its start the first.
+    const looks = { ms: 0 };
+    const clock = (): number => (looks.ms += 0.25);
+    runNeighbours([d], view(), 0, clock);
+    // Ten ticks wanted a second on: three fit in the frame, and the other seven are never run.
+    runNeighbours([d], view(), 1000, clock);
+    expect(d.yard.tick - from).toBe(3);
+    runNeighbours([d], view(), 1000 + TICK_MS, clock);
+    expect([d.yard.tick - from, d.runs]).toEqual([4, true]);
   });
 
   test("only those in or within a screen of the view run, the nearest first, at most RUN_MOST", () => {
     // Six yards, each further east: those within a screen of the view are the first five.
     const ds = [0, 1, 2, 3, 4, 9].map((k) => drawnAt(aYard(), k * 400));
-    runNeighbours(ds.toReversed(), view(), 0);
+    frameAt(ds.toReversed(), 0);
     expect(ds.map((d) => d.runs)).toEqual([...Array.from({ length: RUN_MOST }, () => true), false, false]);
   });
 
@@ -76,15 +97,15 @@ describe("a neighbour's yard in view", () => {
             return undefined;
           }
         : () => undefined;
-    runNeighbours(ds, view(), 0, sourceOf, (d) => d === watched);
+    runNeighbours(ds, view(), 0, standing(0), sourceOf, (d) => d === watched);
     expect([watched?.runs, heard.length, ds.filter((d) => d.runs).length]).toEqual([true, 1, RUN_MOST]);
   });
 
   test("standing still where its owner was long away, it takes Leaf's next still once its owner is back, though they built nothing", () => {
     const d = drawnAt(aYard());
     d.yard.seen = { ...d.yard.seen, tick: d.yard.tick - d.yard.open.away };
-    runNeighbours([d], view(), 0);
-    runNeighbours([d], view(), 5000);
+    frameAt([d], 0);
+    frameAt([d], 5000);
     // Back, its owner collects as the page does: the yard runs again from there, on Leaf and so here.
     const back = decode(encode(d.yard), d.yard.land);
     if (!back) throw new Error("the yard does not read back");
@@ -97,13 +118,13 @@ describe("a neighbour's yard in view", () => {
     // Twenty ticks before the yard stands still.
     d.yard.seen = { ...d.yard.seen, tick: d.yard.tick - d.yard.open.away + 20 };
     const from = d.yard.tick;
-    for (let now = 0; now <= 5000; now += 100) runNeighbours([d], view(), now);
+    for (let now = 0; now <= 5000; now += 100) frameAt([d], now);
     expect([d.yard.tick - from, d.runs, d.lead]).toEqual([20, false, 0]);
     // Its clock stopped within a frame of its ticks (two seconds on), and stays stopped: nothing flickers or puffs.
     expect(d.t).toBeCloseTo(10 + 1.9, 6);
     const stopped = d.t;
-    runNeighbours([d], view(), 5100);
-    runNeighbours([d], view(), 5200);
+    frameAt([d], 5100);
+    frameAt([d], 5200);
     expect([d.t, d.runs]).toEqual([stopped, false]);
   });
 
@@ -112,12 +133,12 @@ describe("a neighbour's yard in view", () => {
     d.yard.seen = { ...d.yard.seen, tick: d.yard.tick - d.yard.open.away };
     const at = d.yard.tick;
     expect(stillAt(d.yard)).toBe(at);
-    runNeighbours([d], view(), 0);
-    runNeighbours([d], view(), 5000);
+    frameAt([d], 0);
+    frameAt([d], 5000);
     expect([d.yard.tick, d.lead]).toEqual([at, 0]);
     const runs = drawnAt(aYard());
-    runNeighbours([runs], view(), 0);
-    runNeighbours([runs], view(), 60_000);
+    frameAt([runs], 0);
+    frameAt([runs], 60_000);
     expect(runs.yard.news).toEqual([]);
   });
 
@@ -130,8 +151,8 @@ describe("a neighbour's yard in view", () => {
     };
     // Standing, any new still is taken.
     expect(keepsRunning(d.yard, next())).toBe(false);
-    runNeighbours([d], view(), 0);
-    runNeighbours([d], view(), 3000);
+    frameAt([d], 0);
+    frameAt([d], 3000);
     expect(keepsRunning(d.yard, next())).toBe(true);
     // A piece built: the new still is taken.
     const built = next();

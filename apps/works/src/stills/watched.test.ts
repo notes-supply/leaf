@@ -61,7 +61,7 @@ const at = (ms: number): number => {
 
 /** Frames of the page from `from` to `to` ms, every 100: the copy moved on by the watched source. */
 function frames(w: Watched, copy: Yard, from: number, to: number): void {
-  for (let ms = from; ms <= to; ms += 100) w.source(copy, 0, Number.POSITIVE_INFINITY, at(ms));
+  for (let ms = from; ms <= to; ms += 100) w.source(copy, 0, Number.POSITIVE_INFINITY, at(ms), () => ms);
 }
 
 /** The copy is Leaf's state: the same check as Leaf's at the copy's revision, run on to the copy's tick. */
@@ -171,7 +171,7 @@ describe("a neighbour's yard you walk into", () => {
     const steps: number[] = [];
     const frame = (ms: number): void => {
       const before = copy.tick;
-      w.source(copy, 0, Number.POSITIVE_INFINITY, at(ms));
+      w.source(copy, 0, Number.POSITIVE_INFINITY, at(ms), () => ms);
       steps.push(copy.tick - before);
     };
     for (let ms = 0; ms <= 2000; ms += 100) frame(ms);

@@ -2407,6 +2407,24 @@ function counted(fails: (owner: string) => boolean = () => false) {
   });
   return { game, run };
 }
+/** How far the clock that only goes forward goes at every look while a test's slices are fixed (`fixedSlices`): a microsecond. */
+const LOOK = 1000n;
+/**
+ * Runs `body` with the clock that only goes forward (`TestClock.monotonic`) going `LOOK` at every
+ * look, so that a slice (`SLICE_NS`) is the same work on any machine, however busy. On the machine's
+ * own clock a busy one runs less of a yard a slice, and a slice whose thread is taken from it before its
+ * first tick runs none: which moves how many slices there are, whose comes next, and what is told as
+ * each begins.
+ */
+async function fixedSlices<A>(body: () => Promise<A>): Promise<A> {
+  const looked = { at: 0n };
+  clock.monotonic = () => (looked.at += LOOK);
+  try {
+    return await body();
+  } finally {
+    delete clock.monotonic;
+  }
+}
 /** Counts the turns of the thread into `run.turns` (a beat at every one, `setImmediate`) until stopped. */
 function beating(run: { turns: number }): { stop: () => void } {
   const beat = { on: true };
@@ -2669,49 +2687,57 @@ const tendingTheWorks = () => {
     expect(answerOf(body.state).tick).toBe(at);
   });
 
-  it("brings a yard up once however many ask for it at once, in slices with a turn of the thread between", async () => {
-    const { game, run } = counted();
-    await keepMid();
-    clock.now += 8 * HOUR;
-    const visits = await services.run(
-      Play.use((play) =>
-        Effect.all(
-          [bob, carol, dave, bob].map((caller) => play.visit(alice, game, { playerId: caller, guest: false })),
-          { concurrency: "unbounded" },
+  it("brings a yard up once however many ask for it at once, in slices with a turn of the thread between", () =>
+    fixedSlices(async () => {
+      const { game, run } = counted();
+      await keepMid();
+      clock.now += 8 * HOUR;
+      const visits = await services.run(
+        Play.use((play) =>
+          Effect.all(
+            [bob, carol, dave, bob].map((caller) => play.visit(alice, game, { playerId: caller, guest: false })),
+            { concurrency: "unbounded" },
+          ),
         ),
-      ),
-    );
-    expect(run.ticks).toBe(8 * 36_000 - LEAD);
-    // Each is shown the one copy; the last leaves the line empty, and is answered once the copy is kept.
-    expect(visits.map((v) => ("rev" in v ? v.rev : null))).toEqual([1, 1, 1, 2]);
-    expect((await storedYard()).rev).toBe(2);
-    expect(run.slices.length).toBeGreaterThan(1);
-  });
+      );
+      expect(run.ticks).toBe(8 * 36_000 - LEAD);
+      // Each is shown the one copy; the last leaves the line empty, and is answered once the copy is kept.
+      expect(visits.map((v) => ("rev" in v ? v.rev : null))).toEqual([1, 1, 1, 2]);
+      expect((await storedYard()).rev).toBe(2);
+      expect(run.slices.length).toBeGreaterThan(1);
+    }));
 
-  it("rests between slices only for what waits for the thread: a timer due during one runs before the next, and with nothing waiting the next comes at once", async () => {
-    const { game, run } = counted();
-    await keepMid();
-    clock.now += 8 * HOUR;
-    // Set as the third slice begins, which runs on for a slice's time (`SLICE_NS`): due as it ends.
-    const fired: number[] = [];
-    run.starting = (before) => {
-      if (before === 2) setTimeout(() => fired.push(run.slices.length), 0);
-    };
-    const beat = beating(run);
-    try {
-      await services.run(Play.use((play) => play.visit(alice, game, { playerId: bob, guest: false })));
-    } finally {
-      beat.stop();
-    }
-    // It ran once the third slice ended, before the fourth began; and the slices went on after it.
-    expect(fired).toEqual([3]);
-    expect(run.slices.length).toBeGreaterThan(13);
-    // Each slice comes in the turn of the thread after the one before, or the one after that when
-    // something else of Leaf's woke meanwhile and took one: counted in turns, not in time, which a
-    // busy machine stretches. A rest of a millisecond between slices is hundreds of turns.
-    const gaps = run.slices.slice(1).map((slice, n) => slice.turn - (run.slices[n]?.turn ?? 0));
-    expect(Math.max(...gaps)).toBeLessThanOrEqual(2);
-  });
+  it("rests between slices only for what waits for the thread: a timer due during one runs before the next, and with nothing waiting the next comes at once", () =>
+    fixedSlices(async () => {
+      const { game, run } = counted();
+      await keepMid();
+      clock.now += 8 * HOUR;
+      // Set as the third slice begins, once, and due before it ends: the thread is held in it until the
+      // machine's own clock has passed the timer's moment, which takes nothing of the slice (a fixed
+      // number of looks of Leaf's clock), however long the machine takes.
+      const fired: number[] = [];
+      const armed = { done: false };
+      run.starting = (before) => {
+        if (before !== 2 || armed.done) return;
+        armed.done = true;
+        setTimeout(() => fired.push(run.slices.length), 0);
+        const set = performance.now();
+        while (performance.now() - set < 5);
+      };
+      const beat = beating(run);
+      try {
+        await services.run(Play.use((play) => play.visit(alice, game, { playerId: bob, guest: false })));
+      } finally {
+        beat.stop();
+      }
+      // It ran once the third slice ended, before the fourth began; and the slices went on after it.
+      expect(fired).toEqual([3]);
+      expect(run.slices.length).toBeGreaterThan(13);
+      // Each slice comes in the turn of the thread after the one before, or the one after that when
+      // something else of Leaf's woke meanwhile and took one: counted in turns, not in time.
+      const gaps = run.slices.slice(1).map((slice, n) => slice.turn - (run.slices[n]?.turn ?? 0));
+      expect(Math.max(...gaps)).toBeLessThanOrEqual(2);
+    }));
 
   it("brings a yard written lately up once for its whole line: fifty visitors, and its owner's command behind them", async () => {
     const { game, run } = counted();
@@ -2772,14 +2798,10 @@ const tendingTheWorks = () => {
     expect(await services.query((sql) => sql`SELECT command_id AS id FROM play_commands`)).toEqual([{ id: "w-1" }]);
   });
 
-  it("shares one budget: a batch waits behind at most one slice of Leaf tending others at a time, and the tending goes on", async () => {
-    // The clock that only goes forward goes a microsecond at every look, so that a slice is the same
-    // work on any machine: on the machine's own clock a busy machine ran less of each yard a slice,
-    // and where each job's steps between its slices fell, and so whose slice came next, moved with it.
-    const LOOK = 1000n;
-    let looked = 0n;
-    clock.monotonic = () => (looked += LOOK);
-    try {
+  it("shares one budget: a batch waits behind at most one slice of Leaf tending others at a time, and the tending goes on", () =>
+    // A slice the same work on any machine: where each job's steps between its slices fell, and so
+    // whose slice came next, moved with a busy machine's clock.
+    fixedSlices(async () => {
       const { game, run } = counted();
       // Bob's and Carol's yards left eight hours ago, for Leaf to tend; Alice's six hours ago, for her page to bring up.
       clock.now -= 8 * HOUR;
@@ -2807,55 +2829,54 @@ const tendingTheWorks = () => {
       expect(between.filter((s) => s === "t").length).toBeGreaterThan(1);
       // Leaf went on tending the others after.
       expect(run.slices.length).toBeGreaterThan(before + meanwhile.length);
-    } finally {
-      delete clock.monotonic;
-    }
-  });
+    }));
 
-  it("goes round the yards catching up, so a command to a yard kept up waits for a slice of each, not all of theirs", async () => {
-    const { game, run } = counted();
-    // Bob's, Carol's and Dave's yards left six hours ago, as after a deploy; Alice's a minute ago.
-    clock.now -= 6 * HOUR;
-    for (const owner of [bob, carol, dave]) {
-      // oxlint-disable-next-line no-await-in-loop -- one after another
-      await keepMid(services, undefined, owner);
-    }
-    clock.now += 6 * HOUR - MINUTE;
-    await keepMid();
-    clock.now += MINUTE;
-    // Their owners open them at once, and Alice's page sends a command once they are catching up.
-    let caughtUp = 0;
-    const opens = [bob, carol, dave].map((owner) =>
-      services.run(Play.use((play) => play.open({ playerId: owner, guest: false }, game))).then(() => void caughtUp++),
-    );
-    await run.sliced(3);
-    const before = run.slices.length;
-    const sent = await services.run(
-      Play.use((play) => play.send({ playerId: alice, guest: false }, game, [{ id: "w-1", do: "collect", tick: 0 }])),
-    );
-    const answered = run.slices.length;
-    const caughtUpBy = caughtUp;
-    await Promise.all(opens);
+  it("goes round the yards catching up, so a command to a yard kept up waits for a slice of each, not all of theirs", () =>
+    fixedSlices(async () => {
+      const { game, run } = counted();
+      // Bob's, Carol's and Dave's yards left six hours ago, as after a deploy; Alice's a minute ago.
+      clock.now -= 6 * HOUR;
+      for (const owner of [bob, carol, dave]) {
+        // oxlint-disable-next-line no-await-in-loop -- one after another
+        await keepMid(services, undefined, owner);
+      }
+      clock.now += 6 * HOUR - MINUTE;
+      await keepMid();
+      clock.now += MINUTE;
+      // Their owners open them at once, and Alice's page sends a command once they are catching up.
+      let caughtUp = 0;
+      const opens = [bob, carol, dave].map((owner) =>
+        services
+          .run(Play.use((play) => play.open({ playerId: owner, guest: false }, game)))
+          .then(() => void caughtUp++),
+      );
+      await run.sliced(3);
+      const before = run.slices.length;
+      const sent = await services.run(
+        Play.use((play) => play.send({ playerId: alice, guest: false }, game, [{ id: "w-1", do: "collect", tick: 0 }])),
+      );
+      const answered = run.slices.length;
+      const caughtUpBy = caughtUp;
+      await Promise.all(opens);
 
-    expect(sent.status).toBe("done");
-    // Answered while all three were still catching up, the yards taking turns until then: none of
-    // theirs has two slices running, and none has had more turns than hers and one. How many slices
-    // that is depends on the machine (a slice is a length of time), so the turns are held, not a count.
-    expect(caughtUpBy).toBe(0);
-    const turns = run.slices.slice(before, answered).map((s) => s.owner);
-    expect(turns.filter((owner, n) => owner !== alice && owner === turns[n - 1])).toEqual([]);
-    // Before her first slice, a slice of each of theirs at most.
-    const first = turns.indexOf(alice);
-    const ahead = first < 0 ? turns : turns.slice(0, first);
-    expect(new Set(ahead).size).toBe(ahead.length);
-    const hers = turns.filter((owner) => owner === alice).length;
-    expect([bob, carol, dave].map((owner) => turns.filter((o) => o === owner).length <= hers + 1)).toEqual([
-      true,
-      true,
-      true,
-    ]);
-    expect(run.slices.length - answered).toBeGreaterThan(30);
-  });
+      expect(sent.status).toBe("done");
+      // Answered while all three were still catching up, the yards taking turns until then: none of
+      // theirs has two slices running, and none has had more turns than hers and one.
+      expect(caughtUpBy).toBe(0);
+      const turns = run.slices.slice(before, answered).map((s) => s.owner);
+      expect(turns.filter((owner, n) => owner !== alice && owner === turns[n - 1])).toEqual([]);
+      // Before her first slice, a slice of each of theirs at most.
+      const first = turns.indexOf(alice);
+      const ahead = first < 0 ? turns : turns.slice(0, first);
+      expect(new Set(ahead).size).toBe(ahead.length);
+      const hers = turns.filter((owner) => owner === alice).length;
+      expect([bob, carol, dave].map((owner) => turns.filter((o) => o === owner).length <= hers + 1)).toEqual([
+        true,
+        true,
+        true,
+      ]);
+      expect(run.slices.length - answered).toBeGreaterThan(30);
+    }));
 
   it("logs a yard it cannot tend, whose and of which game, and tends the others all the same", async () => {
     const { game } = counted((owner) => owner === bob);
@@ -2882,71 +2903,68 @@ const tendingTheWorks = () => {
     expect(JSON.stringify(failed)).not.toContain('"cells"');
   });
 
-  it("never runs more than a slice of a yard's catching up in a turn of the thread, however far behind: opened, sent to, visited, tended, or written meanwhile", async () => {
-    // The clock that only goes forward goes a microsecond at every look, so that a slice (`SLICE_NS`)
-    // is the same work on any machine, however busy: a tick for each look at most.
-    const LOOK = 1000n;
-    let looked = 0n;
-    clock.monotonic = () => (looked += LOOK);
-    try {
-      let written: (() => Promise<void>) | null = null;
-      await afterEachRead(() => {
-        const write = written;
-        written = null;
-        return write?.() ?? Promise.resolve();
-      });
-      const { game, run } = counted();
-      const ran = () => run.ticks + run.advanced + run.applied;
-      const owner = { playerId: alice, guest: false };
-      const open = () => services.run(Play.use((play) => play.open(owner, game)));
-      /** Alice's yard put back eight hours behind, as if she left then. */
-      const behind = async () => {
-        await services.query((sql) => sql`DELETE FROM play_state WHERE player_id = ${alice}`);
-        const now = clock.now;
-        clock.now -= 8 * HOUR;
-        await keepMid();
-        clock.now = now;
-      };
-      const paths: Record<string, () => Promise<unknown>> = {
-        opened: open,
-        sent: () =>
-          services.run(Play.use((play) => play.send(owner, game, [{ id: `c-${++made}`, do: "collect", tick: 0 }]))),
-        visited: () => services.run(Play.use((play) => play.visit(alice, game, { playerId: bob, guest: false }))),
-        tended: () => services.run(Play.use((play) => Effect.flatten(play.tend([game])))),
-        // Read, and then written over from elsewhere with a yard eight hours further behind: the open
-        // cannot keep what it ran on, and is done again from what was written.
-        written: async () => {
-          const moved = yardIn((await storedYard()).state);
-          moved.at -= 8 * HOUR;
-          written = () =>
-            services
-              .query(
-                (sql) =>
-                  sql`UPDATE play_state SET rev = rev + 1, state = ${FACTORY.encode(moved)}, updated_at = ${clock.now - 9 * HOUR} WHERE player_id = ${alice}`,
-              )
-              .then(() => undefined);
-          return open();
-        },
-      };
-      const most: Record<string, number> = {};
-      const all: Record<string, number> = {};
-      for (const [name, path] of Object.entries(paths)) {
-        // oxlint-disable-next-line no-await-in-loop -- one after another, each counted alone
-        await behind();
-        const before = ran();
-        // oxlint-disable-next-line no-await-in-loop -- one after another, each counted alone
-        most[name] = await mostInATurn(ran, path);
-        all[name] = ran() - before;
-      }
-      expect((await storedYard()).rev).toBe(3);
-      // Each ran the yard on its eight hours (the last sixteen) here: a game counted so is none a
-      // catch-up worker takes (`onWorkers`).
-      expect(Object.entries(all).filter(([, n]) => n < 8 * 36_000 - LEAD)).toEqual([]);
-      expect(Object.entries(most).filter(([, n]) => n > Number(SLICE_NS / LOOK))).toEqual([]);
-    } finally {
-      delete clock.monotonic;
-    }
-  }, 20_000);
+  it(
+    "never runs more than a slice of a yard's catching up in a turn of the thread, however far behind: opened, sent to, visited, tended, or written meanwhile",
+    () =>
+      // A slice the same work on any machine: a tick for each look at most.
+      fixedSlices(async () => {
+        let written: (() => Promise<void>) | null = null;
+        await afterEachRead(() => {
+          const write = written;
+          written = null;
+          return write?.() ?? Promise.resolve();
+        });
+        const { game, run } = counted();
+        const ran = () => run.ticks + run.advanced + run.applied;
+        const owner = { playerId: alice, guest: false };
+        const open = () => services.run(Play.use((play) => play.open(owner, game)));
+        /** Alice's yard put back eight hours behind, as if she left then. */
+        const behind = async () => {
+          await services.query((sql) => sql`DELETE FROM play_state WHERE player_id = ${alice}`);
+          const now = clock.now;
+          clock.now -= 8 * HOUR;
+          await keepMid();
+          clock.now = now;
+        };
+        const paths: Record<string, () => Promise<unknown>> = {
+          opened: open,
+          sent: () =>
+            services.run(Play.use((play) => play.send(owner, game, [{ id: `c-${++made}`, do: "collect", tick: 0 }]))),
+          visited: () => services.run(Play.use((play) => play.visit(alice, game, { playerId: bob, guest: false }))),
+          tended: () => services.run(Play.use((play) => Effect.flatten(play.tend([game])))),
+          // Read, and then written over from elsewhere with a yard eight hours further behind: the open
+          // cannot keep what it ran on, and is done again from what was written.
+          written: async () => {
+            const moved = yardIn((await storedYard()).state);
+            moved.at -= 8 * HOUR;
+            written = () =>
+              services
+                .query(
+                  (sql) =>
+                    sql`UPDATE play_state SET rev = rev + 1, state = ${FACTORY.encode(moved)}, updated_at = ${clock.now - 9 * HOUR} WHERE player_id = ${alice}`,
+                )
+                .then(() => undefined);
+            return open();
+          },
+        };
+        const most: Record<string, number> = {};
+        const all: Record<string, number> = {};
+        for (const [name, path] of Object.entries(paths)) {
+          // oxlint-disable-next-line no-await-in-loop -- one after another, each counted alone
+          await behind();
+          const before = ran();
+          // oxlint-disable-next-line no-await-in-loop -- one after another, each counted alone
+          most[name] = await mostInATurn(ran, path);
+          all[name] = ran() - before;
+        }
+        expect((await storedYard()).rev).toBe(3);
+        // Each ran the yard on its eight hours (the last sixteen) here: a game counted so is none a
+        // catch-up worker takes (`onWorkers`).
+        expect(Object.entries(all).filter(([, n]) => n < 8 * 36_000 - LEAD)).toEqual([]);
+        expect(Object.entries(most).filter(([, n]) => n > Number(SLICE_NS / LOOK))).toEqual([]);
+      }),
+    20_000,
+  );
 
   it("runs nothing in a transaction: a yard far behind is run on in slices first, whoever asks, and opening it finds nothing left", async () => {
     const { game, run } = counted();
@@ -3021,36 +3039,37 @@ const tendingTheWorks = () => {
     expect(run.ticks).toBe((TEND_AFTER + MINUTE) / TICK_MS);
   });
 
-  it("ends a sweep though one yard has a steady line of visits, and tends the one nobody watches meanwhile", async () => {
-    const { game } = counted();
-    // Bob's yard left forty minutes ago, and Alice's thirty: the sweep comes to Bob's first.
-    clock.now -= 40 * MINUTE;
-    const bobs = await keepMid(services, undefined, bob);
-    clock.now += 10 * MINUTE;
-    const alices = await keepMid();
-    clock.now += 30 * MINUTE;
-    // Three visitors at a time keep Alice's yard asked for until the sweep has ended.
-    const ended = { sweep: false };
-    let visits = 0;
-    const fourth = Promise.withResolvers<void>();
-    const visitor = async (): Promise<void> => {
-      while (!ended.sweep) {
-        const caller = { playerId: stranger(10 + (visits++ % 200)), guest: false };
-        if (visits === 4) fourth.resolve();
-        // oxlint-disable-next-line no-await-in-loop -- one visit after another, as a page makes them
-        await services.run(Play.use((play) => play.visit(alice, game, caller)));
-      }
-    };
-    const visitors = [visitor(), visitor(), visitor()];
-    await fourth.promise;
-    await services.run(sweep([game]));
-    ended.sweep = true;
-    await Promise.all(visitors);
-    expect(visits).toBeGreaterThan(6);
-    expect(await storedPlay(bob)).toEqual([{ rev: 2, state: ranOn(bobs) }]);
-    // Once its line is empty, what Alice's visitors ran is kept too.
-    expect(await storedYard()).toEqual({ rev: 2, state: ranOn(alices) });
-  });
+  it("ends a sweep though one yard has a steady line of visits, and tends the one nobody watches meanwhile", () =>
+    fixedSlices(async () => {
+      const { game } = counted();
+      // Bob's yard left forty minutes ago, and Alice's thirty: the sweep comes to Bob's first.
+      clock.now -= 40 * MINUTE;
+      const bobs = await keepMid(services, undefined, bob);
+      clock.now += 10 * MINUTE;
+      const alices = await keepMid();
+      clock.now += 30 * MINUTE;
+      // Three visitors at a time keep Alice's yard asked for until the sweep has ended.
+      const ended = { sweep: false };
+      let visits = 0;
+      const fourth = Promise.withResolvers<void>();
+      const visitor = async (): Promise<void> => {
+        while (!ended.sweep) {
+          const caller = { playerId: stranger(10 + (visits++ % 200)), guest: false };
+          if (visits === 4) fourth.resolve();
+          // oxlint-disable-next-line no-await-in-loop -- one visit after another, as a page makes them
+          await services.run(Play.use((play) => play.visit(alice, game, caller)));
+        }
+      };
+      const visitors = [visitor(), visitor(), visitor()];
+      await fourth.promise;
+      await services.run(sweep([game]));
+      ended.sweep = true;
+      await Promise.all(visitors);
+      expect(visits).toBeGreaterThan(6);
+      expect(await storedPlay(bob)).toEqual([{ rev: 2, state: ranOn(bobs) }]);
+      // Once its line is empty, what Alice's visitors ran is kept too.
+      expect(await storedYard()).toEqual({ rev: 2, state: ranOn(alices) });
+    }));
 
   it("drops its copy when a batch fails: nothing of the batch is in what the next job is shown, or Leaf keeps", async () => {
     await app.dispose();

@@ -354,8 +354,8 @@ export class Watched {
    * Moves their copy on (`RunSource`): by its own clock, `hold` behind it, doing each batch kept at its
    * tick; any other yard, and the copy while it waits for its still, by the rules as any neighbour's.
    */
-  readonly source: RunSource = (y, tick, until, now) => {
-    if (this.#state !== "following" || y !== this.#copy) return byTheRules(y, tick, until, now);
+  readonly source: RunSource = (y, tick, until, now, clock) => {
+    if (this.#state !== "following" || y !== this.#copy) return byTheRules(y, tick, until, now, clock);
     const f = this.#follow;
     // Fallen further behind its clock than Leaf may be ahead (a page put away a minute or more), it goes
     // on from where it stands, as any running copy does; Leaf's next batch, if far on, fetches it afresh.
