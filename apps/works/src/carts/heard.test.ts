@@ -6,6 +6,8 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { emptyYard, LAND, routeOf, routeSince, yardAt } from "@sequoia-leaf/factory";
+
 import {
   ASK_EVERY_MS,
   homeRoutes,
@@ -107,14 +109,26 @@ describe("Leaf's list of routes", () => {
   });
 });
 
+/** A real home yard (the rules' own), its clock at tick 1,000 on Leaf's 1,000,000, and its routes; and a real outpost of it on site 70. */
+function realHome(
+  routes: readonly { from: number | null; to: number | null; length: number; carts: number; since: number }[],
+) {
+  const home = emptyYard(LAND);
+  Object.assign(home, { tick: 1_000, at: 1_000_000 });
+  for (const r of routes) home.routes.push({ ...routeOf({ ...r, load: 0, drop: 0 }), carts: r.carts });
+  const outpost = { ...emptyYard(LAND), site: 70 };
+  home.outposts.push(outpost);
+  return { home, outpost };
+}
+
 describe("your own routes", () => {
   const first = { from: null, to: 60, length: 100, carts: 2, since: 400 };
   const second = { from: 70, to: null, length: 90, carts: 1, since: 0 };
-  const home = { homeSite: 50, tick: 1_000, routes: [first] };
   const me = { player: "me", name: "You" };
+  const ofHome = (routes: (typeof first | typeof second)[]) => homeRoutes({ home: realHome(routes).home }, 50);
 
   test("are between their docks' sites (your home's for none), numbered as Leaf numbers them, their start on Leaf's clock", () => {
-    expect(ownRoutes(home, 1_000_000, me)).toEqual([
+    expect(ownRoutes(ofHome([first]), me)).toEqual([
       {
         owner: "You",
         player: "me",
@@ -128,45 +142,57 @@ describe("your own routes", () => {
         towns: null,
       },
     ]);
-    expect(ownRoutes({ ...home, homeSite: null }, 0, me)).toEqual([]);
+    expect(ownRoutes({ ...ofHome([first]), homeSite: null }, me)).toEqual([]);
   });
 
-  test("are read from your home, never from the yard you stand in: in an outpost, a route's end with no site is still your home's", () => {
-    // Standing in the outpost on site 70: the state's home holds the routes (an outpost's are its home's), the far map says the home's site.
-    const state = { home: { tick: 1_000, routes: [first, second] }, world: { site: 70, tick: 1_000, routes: [] } };
-    const routes = ownRoutes(homeRoutes(state, 50), 1_000_000, me);
-    expect(routes.map((r) => [r.route, r.from, r.to])).toEqual([
-      [0, 50, 60],
-      [1, 70, 50],
-    ]);
+  test("are read from your home, never from the yard you stand in: at home and in an outpost, a route's end with no site is your home's", () => {
+    const { home, outpost } = realHome([first, second]);
+    // Standing at home (the yard's own site is none) and in the outpost on site 70 (that yard's site is 70): the same routes.
+    for (const state of [
+      { home, site: null },
+      { home, site: 70 },
+    ]) {
+      const world = yardAt(state.home, state.site) ?? state.home;
+      expect(world.site).toBe(state.site === null ? null : outpost.site);
+      const routes = ownRoutes(homeRoutes(state, 50), me);
+      expect(routes.map((r) => [r.route, r.from, r.to])).toEqual([
+        [0, 50, 60],
+        [1, 70, 50],
+      ]);
+    }
+  });
+
+  test("start where Leaf says, from the home's own clock, though the page's clock runs ahead of a yard catching up", () => {
+    // Tick 1,000 at Leaf's 1,000,000, a route begun at tick 400: Leaf lists 940,000, whatever the page's clock says now.
+    expect(ownRoutes(ofHome([first]), me)[0]?.since).toBe(routeSince({ at: 1_000_000, tick: 1_000 }, 400));
+    expect(routeSince({ at: 1_000_000, tick: 1_000 }, 400)).toBe(940_000);
   });
 
   test("joined with the list by the route's identity: yours in its place, with its legs and towns, after it where it has none; the same list while nothing changed", () => {
     const list = readList({ tag: "t", routes: [listed(1, 2), listed(50, 60, 2, 0, "me")] })?.routes ?? [];
-    const both = { ...home, routes: [first, second] };
-    const known = knownRoutes(list, ownRoutes(both, 1e6, me));
+    const known = knownRoutes(list, ownRoutes(ofHome([first, second]), me));
     expect(known.map((r: KnownRoute) => [r.from, r.to, r.carts, r.legs, r.player, r.route])).toEqual([
       [1, 2, 2, [10, 80, 10], "p", 0],
       [50, 60, 2, [10, 80, 10], "me", 0],
       [70, 50, 1, null, "me", 1],
     ]);
-    // A frame later, your starts worked out again a little on: the same list.
-    expect(knownRoutes(list, ownRoutes(both, 1e6 + 40, me))).toBe(known);
+    // A frame later, nothing changed: the same list.
+    expect(knownRoutes(list, ownRoutes(ofHome([first, second]), me))).toBe(known);
     // A cart bought: yours from your state at once.
-    const more = ownRoutes({ ...home, routes: [{ ...first, carts: 3 }, second] }, 1e6, me);
+    const more = ownRoutes(ofHome([{ ...first, carts: 3 }, second]), me);
     expect(knownRoutes(list, more).find((r) => r.from === 50)?.carts).toBe(3);
   });
 
   test("two routes between the same two sites are two routes, each joined with its own listed row, none lost", () => {
     // Two docks of your home sending to the same outpost: two routes, as Leaf lists them.
-    const twice = { ...home, routes: [first, { ...first, carts: 5, since: 600 }] };
+    const twice = [first, { ...first, carts: 5, since: 600 }];
     const list = readList({ tag: "t", routes: [listed(50, 60, 2, 0, "me"), listed(50, 60, 4, 1, "me")] })?.routes ?? [];
-    const known = knownRoutes(list, ownRoutes(twice, 1e6, me));
+    const known = knownRoutes(list, ownRoutes(ofHome(twice), me));
     expect(known.map((r) => [r.route, r.from, r.to, r.carts])).toEqual([
       [0, 50, 60, 2],
       [1, 50, 60, 5],
     ]);
     // Before the list has them: both yours, both drawn.
-    expect(knownRoutes([], ownRoutes(twice, 1e6, me)).map((r) => r.route)).toEqual([0, 1]);
+    expect(knownRoutes([], ownRoutes(ofHome(twice), me)).map((r) => r.route)).toEqual([0, 1]);
   });
 });

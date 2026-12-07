@@ -11,13 +11,13 @@ import { landText } from "@sequoia-leaf/factory";
 import { Duration, Effect } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
-import { Claims } from "../src/country/claims.ts";
+import { Claims, type Kept } from "../src/country/claims.ts";
 import { Homes } from "../src/country/homes.ts";
 import { markKey } from "../src/country/marks.ts";
 import { CountrySites, type Sites } from "../src/country/sites.ts";
 import { CountryRoom } from "../src/live/country.ts";
 import { LandRecords } from "../src/play/lands.ts";
-import { capitalIn, everyTownIn, lastPlaced } from "./stage-site.ts";
+import { capitalIn, lastPlaced, townsFor } from "./stage-site.ts";
 
 /** The country's routes: `asking` says who a request is from. */
 export const countryRoutes = (asking: (request: HttpServerRequest.HttpServerRequest) => { readonly id: string }) =>
@@ -86,12 +86,12 @@ const keepClaim = (
   kind: "home" | "outpost",
   now: number,
 ) =>
-  Effect.gen(function* () {
+  Effect.gen(function* (): Effect.fn.Return<Kept | "no_site", never, LandRecords> {
     const [p, playerId] = [region.layout.site(site), parsePlayerId(player)];
-    if (p === undefined || p.gate === null || playerId === undefined) return;
+    if (p === undefined || p.gate === null || playerId === undefined) return "no_site";
     // Its land, the site's natural land, kept as a record as Leaf keeps a claim's.
     const landId = yield* (yield* LandRecords).keep(landText(siteLand(region, p, homeRule())), now);
-    yield* claims.keep({
+    const kept = yield* claims.keep({
       site,
       playerId,
       kind,
@@ -106,7 +106,9 @@ const keepClaim = (
       takenAt: now,
       movedAt: null,
     });
-    STAGED_CLAIMS.push({ site, player: playerId });
+    // Only a claim staging made is let go again (`clear`): one the player held before is theirs still.
+    if (kept === "kept") STAGED_CLAIMS.push({ site, player: playerId });
+    return kept;
   });
 const field = (v: unknown, k: string): unknown => (typeof v === "object" && v !== null ? Reflect.get(v, k) : undefined);
 
@@ -120,19 +122,22 @@ const field = (v: unknown, k: string): unknown => (typeof v === "object" && v !=
  * - `{ "busy": { "routes": n, "carts": c, "near": { x, y }, "sites": s } }`: n routes between the
  *   capital's home sites, of the 4(n + s) nearest its square: from the s sites nearest `near` in turn
  *   (tiles; the square where not given; 4 sites where not given), so a page standing there hears
- *   their marks, to the others, each the next time round 41 further on, so their ways cross the
+ *   their marks, to the others, each the next time round one further on, so their ways cross the
  *   town and every pair is another (up to s times the others); each of c carts begun a moment of its
  *   own ago. With `state`, each owner's state is made that many bytes larger, as a yard's is.
  * - `{ "route": { "from": site, "to": site, "carts": c, "ago": ms } }`: one route, between any two
- *   sites of any towns (every town's part is read for its legs).
- * - `{ "clear": true }`: the marks staged so far are taken out of the room.
+ *   sites of any towns (the parts of the towns its sites lie in are read for its legs, none more).
+ * - `{ "clear": true }`: the marks staged so far are taken out of the room, and the claims staging
+ *   made let go; a claim a player held before is theirs still.
  *
- * Each owner is given a home claim at the site their routes leave from and an outpost claim at the
- * first's far end, and a state holding the routes (`STAGED_STATES`), and Leaf marks and lists them
- * (`Homes.mark`): its list of every route then has them, as a page anywhere reads it. The owners are
- * players with no yard of their own (the play server's `--crowd`).
+ * Each owner is given a home claim at the first site their routes leave from, an outpost claim at each
+ * later one and at the first's far end, and a state holding the routes (`STAGED_STATES`), and Leaf
+ * marks and lists them (`Homes.mark`): its list of every route then has them, as a page anywhere reads
+ * it. The owners are players with no yard of their own (the play server's `--crowd`). Their Works
+ * states as Leaf reads them are stand-ins holding their routes alone (`play.ts`'s store): stage with
+ * `--crowd` where the owners' own yards matter, for without it the routes go to members who have yards.
  *
- * Says the routes marked: their sites, lengths and carts.
+ * Says the routes marked: their sites, lengths and carts; and each claim not kept (`refused`), with why.
  */
 export const stageCountry = (
   ops: readonly unknown[],
@@ -143,8 +148,12 @@ export const stageCountry = (
   Effect.gen(function* () {
     const room = yield* CountryRoom;
     const [claims, homes, sites] = [yield* Claims, yield* Homes, yield* CountrySites];
-    // Every town's part where a route goes to another town (`route`), so its legs are known; the capital's alone for `busy`.
-    const region = ops.some((op) => field(op, "route") !== undefined) ? everyTownIn(dir) : capitalIn(dir);
+    // The parts of the towns a `route`'s sites lie in, so its legs are known (none more); the capital's alone for `busy`.
+    const asked = ops.flatMap((op) => {
+      const one = field(op, "route");
+      return one === undefined ? [] : [num(field(one, "from"), -1), num(field(one, "to"), -1)];
+    });
+    const region = asked.length > 0 ? townsFor(dir, asked) : capitalIn(dir);
     const plan = region.layout;
     const staged: Staged[] = [];
     // How large each owner's state is made beyond its routes, in bytes (`busy`'s `state`): as a yard's is, for Leaf's reading of them.
@@ -167,12 +176,12 @@ export const stageCountry = (
           Math.hypot((p.gate ?? p.cut).x - at.x, (p.gate ?? p.cut).y - at.y);
         const nearest = Math.max(1, num(field(busy, "sites"), 4));
         const sorted = plan.homes(0, 4 * (n + nearest)).toSorted((a, b) => far(a) - far(b));
-        // Each of the near sites in turn to the far ones, the j-th time round 41 further on: every pair a new one while n is no more than near times far.
+        // Each of the near sites in turn to the far ones, the j-th time round one further on: every pair a new one while n is no more than near times far.
         const rest = sorted.length - nearest;
         const most = rest > 0 ? Math.min(n, nearest * rest) : 0;
         for (let k = 0; k < most; k++) {
           const [i, j] = [k % nearest, Math.floor(k / nearest)];
-          const [a, b] = [sorted[i], sorted[nearest + ((i + 41 * j) % rest)]];
+          const [a, b] = [sorted[i], sorted[nearest + ((i + j) % rest)]];
           if (a !== undefined && b !== undefined)
             staged.push({ from: a.n, to: b.n, carts, ago: (k * 7_919) % 600_000 });
         }
@@ -202,6 +211,13 @@ export const stageCountry = (
     const marked: Record<string, unknown>[] = [];
     const theirs = new Map<string, Record<string, unknown>[]>();
     const taken = new Set<number>();
+    // Each owner's first origin is their home, any later one an outpost (a player holds one home); a claim not kept is said.
+    const homed = new Set<string>();
+    const refused: { site: number; kind: string; owner: string; kept: string }[] = [];
+    const claim = (owner: string, site: number, kind: "home" | "outpost") =>
+      Effect.map(keepClaim(claims, region, owner, site, kind, now), (kept) => {
+        if (kept !== "kept") refused.push({ site, kind, owner, kept });
+      });
     for (const [k, [site, routes]] of [...bySite.entries()].entries()) {
       const gate = plan.site(site)?.gate;
       const owner = owners[k % Math.max(1, owners.length)];
@@ -219,10 +235,11 @@ export const stageCountry = (
       // Leaf's own list: the owner's claims and a state of these routes, as a player who joined them would have.
       // An outpost of their own at a far end nobody's staged outpost holds yet: Leaf reads the routes of a player with one.
       const far = routes.map((r) => r["to"]).find((t): t is number => typeof t === "number" && !taken.has(t));
-      yield* keepClaim(claims, region, owner.id, site, "home", now);
+      yield* claim(owner.id, site, homed.has(owner.id) ? "outpost" : "home");
+      homed.add(owner.id);
       if (far !== undefined && !theirs.has(owner.id)) {
         taken.add(far);
-        yield* keepClaim(claims, region, owner.id, far, "outpost", now);
+        yield* claim(owner.id, far, "outpost");
       }
       const states = routes.map((r) => Object.assign({}, r, { from: site, since: (num(r["since"], now) - now) / 100 }));
       theirs.set(owner.id, [...(theirs.get(owner.id) ?? []), ...states]);
@@ -238,5 +255,5 @@ export const stageCountry = (
     yield* homes.mark;
     const took = performance.now() - began;
     held.disable();
-    return { routes: marked, mark: { ms: Math.round(took), longestHoldMs: Math.round(held.max / 1e6) } };
+    return { routes: marked, refused, mark: { ms: Math.round(took), longestHoldMs: Math.round(held.max / 1e6) } };
   });

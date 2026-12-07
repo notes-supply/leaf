@@ -95,6 +95,9 @@ describe("carts on the roads", () => {
     const carts = new Carts(RC.region);
     const r = route(5);
     const t = 1_000_000 + 377_000;
+    // Placed at a rung that draws them; then at one that draws none, none placed or looked at, those of before let go.
+    carts.step(1 / 60, [r], ALL, ME, t);
+    expect([carts.shown.length, carts.looked]).toEqual([5, 5]);
     carts.step(1 / 60, [r], ALL, ME, t, false);
     expect([carts.shown.length, carts.looked]).toEqual([0, 0]);
     carts.step(1 / 60, [r], ALL, ME, t);

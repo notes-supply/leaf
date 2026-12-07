@@ -11,7 +11,7 @@ import { member } from "@sequoia-leaf/kit/live.ts";
 import { inset, shownAt } from "../src/camera.ts";
 import { knownRoutes } from "../src/carts/heard.ts";
 import { waysHeld } from "../src/carts/kept.ts";
-import { cartsClock, cartsDrawn, routeList } from "../src/carts/step.ts";
+import { cartsClock, cartsDrawn, ownNow, routeList } from "../src/carts/step.ts";
 import { regionLines } from "../src/figure/lines.ts";
 import { callTrap, out, outHooks } from "../src/figure/out.ts";
 import { townGate } from "../src/figure/square.ts";
@@ -218,7 +218,8 @@ export const outHandles = {
   cartsStepMs: (n = 200): number | null => {
     const o = out();
     if (o === null) return null;
-    const routes = knownRoutes(routeList().listed, []);
+    // The same routes the frame places: Leaf's list joined with your own.
+    const routes = knownRoutes(routeList().listed, ownNow(o.who));
     const view = { x: S.cam.x, y: S.cam.y, w: S.view.w, h: S.view.h };
     const t0 = performance.now();
     for (let k = 0; k < n; k++) o.carts.step(0, routes, view, o.abroad.place, cartsClock.now(), cartsDrawn());

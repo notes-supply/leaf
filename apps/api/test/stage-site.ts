@@ -75,7 +75,28 @@ export function capitalIn(dir: string): Region {
   return region;
 }
 
-/** The capital's region with every town's part added, for routes between towns (`country-routes.ts`): once. */
+/**
+ * The capital's region with the parts of the towns `sites` lie in added (`country-routes.ts`): the
+ * towns nearest the capital first, each read only while a site is still not in the plan, so a route
+ * between the capital's own sites reads no other town's part.
+ */
+export function townsFor(dir: string, sites: readonly number[]): Region {
+  const region = capitalIn(dir);
+  const plan = region.layout;
+  const capital = plan.towns[0] ?? { x: 0, y: 0 };
+  const near = plan.towns.toSorted(
+    (a, b) => Math.hypot(a.x - capital.x, a.y - capital.y) - Math.hypot(b.x - capital.x, b.y - capital.y),
+  );
+  for (const t of near) {
+    if (sites.every((n) => plan.site(n) !== undefined)) break;
+    if (plan.townPartKnown(t.id) !== undefined) continue;
+    const name = keptName(STARTER, COUNTRY_SEED, `town-${t.id}`, codeMark());
+    plan.addTown(readTown(new Uint8Array(readFileSync(join(dir, name)))));
+  }
+  return region;
+}
+
+/** The capital's region with every town's part added, for a review that needs them all: once. */
 export function everyTownIn(dir: string): Region {
   const region = capitalIn(dir);
   for (const t of region.layout.towns) {

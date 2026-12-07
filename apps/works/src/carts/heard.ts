@@ -15,7 +15,7 @@
  *   works them out from the plan where it can). The same list is given back while nothing changed, so
  *   whoever holds ways by it (`carts.ts`, `#hold`) does nothing again.
  */
-import { TICK_MS } from "@sequoia-leaf/factory";
+import { routeSince } from "@sequoia-leaf/factory";
 
 import { routeKey } from "./kept.ts";
 
@@ -158,6 +158,7 @@ export interface StateRoute {
  */
 export interface HomeRoutes {
   readonly homeSite: number | null;
+  readonly at: number;
   readonly tick: number;
   readonly routes: readonly StateRoute[];
 }
@@ -168,21 +169,17 @@ export interface HomeRoutes {
  * the far map's: `CountryFar.homeSite`).
  */
 export const homeRoutes = (
-  state: { readonly home: { readonly tick: number; readonly routes: readonly StateRoute[] } },
+  state: { readonly home: { readonly at: number; readonly tick: number; readonly routes: readonly StateRoute[] } },
   homeSite: number | null,
-): HomeRoutes => ({ homeSite, tick: state.home.tick, routes: state.home.routes });
+): HomeRoutes => ({ homeSite, at: state.home.at, tick: state.home.tick, routes: state.home.routes });
 
 /**
- * Your own routes from your home (`HomeRoutes`), Leaf's clock now `leafNow`, you `me` (your player, and
- * your name where known): each between its two sites, numbered as Leaf numbers it (its place among
- * your routes), its start on Leaf's clock as Leaf lists it (the tick it began, as far back from now as
- * the ticks since; `route-marks.ts`). None with no home site.
+ * Your own routes from your home (`HomeRoutes`), you `me` (your player, and your name where known):
+ * each between its two sites, numbered as Leaf numbers it (its place among your routes), its start on
+ * Leaf's clock as Leaf lists it, from the home's own clock (`routeSince`, as `route-marks.ts`): never
+ * from the page's clock, which runs on ahead of a yard catching up. None with no home site.
  */
-export function ownRoutes(
-  y: HomeRoutes,
-  leafNow: number,
-  me: { readonly player: string; readonly name: string | null },
-): KnownRoute[] {
+export function ownRoutes(y: HomeRoutes, me: { readonly player: string; readonly name: string | null }): KnownRoute[] {
   const home = y.homeSite;
   if (home === null) return [];
   return y.routes.flatMap((r, n) =>
@@ -197,7 +194,7 @@ export function ownRoutes(
             to: r.to ?? home,
             length: r.length,
             carts: r.carts,
-            since: leafNow - (y.tick - r.since) * TICK_MS,
+            since: routeSince(y, r.since),
             legs: null,
             towns: null,
           },
@@ -205,8 +202,8 @@ export function ownRoutes(
   );
 }
 
-/** One of your routes as one key: which it is, its sites, length and carts. Its start, worked out from your yard's tick each frame, moves by less than a tick between frames and is not part of it: the start a route was first joined with is kept. */
-const ownKey = (r: KnownRoute): string => `${routeId(r)}:${routeKey(r.from, r.to)}:${r.length}:${r.carts}`;
+/** One of your routes as one key: which it is, its sites, length, carts and start. */
+const ownKey = (r: KnownRoute): string => `${routeId(r)}:${routeKey(r.from, r.to)}:${r.length}:${r.carts}:${r.since}`;
 
 /** The last joining: the list and your own routes it was made of, and what it gave. */
 const joined: { listed: readonly KnownRoute[] | null; own: string; routes: readonly KnownRoute[] } = {

@@ -360,8 +360,9 @@ const routesList = (homes: Homes["Service"], answers: ReturnType<typeof listAnsw
     const list = yield* homes.routes;
     if ("is" in list) return yield* shut;
     const request = yield* HttpServerRequest.HttpServerRequest;
-    const held = (request.headers["if-none-match"] ?? "").replace(/^"(.*)"$/, "$1");
-    const headers = { etag: etagOf(list.tag), "cache-control": ROUTES_KEPT_FOR, vary: "accept-encoding" };
+    // A weak tag on both the gzip and the plain answer (the same list either way); taken back weak or strong, as a proxy in front of Leaf may hand it on.
+    const held = (request.headers["if-none-match"] ?? "").replace(/^W\//, "").replace(/^"(.*)"$/, "$1");
+    const headers = { etag: `W/${etagOf(list.tag)}`, "cache-control": ROUTES_KEPT_FOR, vary: "accept-encoding" };
     if (held === list.tag) return HttpServerResponse.empty({ status: 304, headers });
     const sent = answers(list);
     return takesGzip(request.headers["accept-encoding"] ?? "")

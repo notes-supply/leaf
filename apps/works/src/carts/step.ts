@@ -8,9 +8,10 @@ import { outside } from "@sequoia-leaf/kit/net.ts";
 import { leafClock } from "@sequoia-leaf/kit/realtime.ts";
 
 import { cartSizeAt } from "../map/cartmarks.ts";
+import { countryFar } from "../map/country.ts";
 import { S } from "../state.ts";
 import type { Carts } from "./carts.ts";
-import { type KnownRoute, knownRoutes, type ListNet, RouteList } from "./heard.ts";
+import { homeRoutes, type KnownRoute, knownRoutes, type ListNet, ownRoutes, RouteList } from "./heard.ts";
 
 /** Leaf's clock as the carts read it, in milliseconds: as the page last heard it. A review page's clips, which step the page's own clock, may set it to theirs. */
 export const cartsClock = { now: (): number => leafClock(outside.now()) };
@@ -28,6 +29,10 @@ const leafList: ListNet = {
       signal: AbortSignal.timeout(outside.deadline),
     }),
 };
+
+/** Your own routes now (`who`, your player), from your home (`homeRoutes`: the state's, and its site's number from the far map): what each frame of the carts joins with Leaf's list. */
+export const ownNow = (who: string): readonly KnownRoute[] =>
+  ownRoutes(homeRoutes(S, countryFar.now?.homeSite ?? null), { player: who, name: null });
 
 /** Whether carts are placed at the view's rung now: where the markers draw any (`cartSizeAt`), none at the Country rung. */
 export const cartsDrawn = (): boolean => cartSizeAt(16 * S.view.z) !== null;

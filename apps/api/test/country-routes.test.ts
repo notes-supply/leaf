@@ -426,7 +426,11 @@ async function listed(
     held === undefined ? {} : { headers: { "If-None-Match": `"${held}"` } },
   );
   if (res.status !== 200)
-    return { status: res.status, tag: (res.headers.get("etag") ?? "").replaceAll('"', ""), routes: [] };
+    return {
+      status: res.status,
+      tag: (res.headers.get("etag") ?? "").replace(/^W\//, "").replaceAll('"', ""),
+      routes: [],
+    };
   const body = await jsonOf(res);
   const routes = Array.isArray(body["routes"]) ? body["routes"] : [];
   return { status: 200, tag: String(body["tag"]), routes };
@@ -482,6 +486,19 @@ describe("the country's list of routes", () => {
       routeLength(plan, OUTPOST().n, B.n),
       legsOf(plan, OUTPOST().n, B.n)?.legs,
     ]);
+  }, 120_000);
+
+  it("carries a weak tag, gzip or not, and answers 304 to it sent back weak or strong", async () => {
+    const l = leafWith();
+    const { ends } = await docked(l);
+    expect((await l.settled("alice", "POST", "/v1/game/country/routes", ends)).status).toBe(200);
+    const { tag } = await listedOnce(l, (list) => list.routes.length === 1);
+    const ask = (headers: Record<string, string>) => l.app.request("/v1/game/country/routes", { headers });
+    const tags = await Promise.all(["gzip", "identity"].map((e) => ask({ "Accept-Encoding": e })));
+    expect(tags.map((res) => res.headers.get("etag"))).toEqual([`W/"${tag}"`, `W/"${tag}"`]);
+    // As a proxy in front of Leaf may hand it on, weak; or as the page itself sends it.
+    const again = await Promise.all([`W/"${tag}"`, `"${tag}"`].map((held) => ask({ "If-None-Match": held })));
+    expect(again.map((res) => res.status)).toEqual([304, 304]);
   }, 120_000);
 
   it("is sent gzipped to a browser that takes gzip, the same list, and as it is to one that does not", async () => {

@@ -6,6 +6,7 @@
  */
 import { createHash } from "node:crypto";
 
+import { routeSince } from "@sequoia-leaf/factory";
 import { Effect, Option } from "effect";
 
 import { GAMES } from "../play/games.ts";
@@ -49,7 +50,7 @@ export const routesOf = (
           to: typeof to === "number" ? to : home,
           length: num(field(r, "length")),
           carts: num(field(r, "carts")),
-          since: at + (num(field(r, "since")) - tick) * 100,
+          since: routeSince({ at, tick }, num(field(r, "since"))),
         };
         const site = typeof from === "number" ? from : home;
         const legs = yield* legsOf(site, route.to);
