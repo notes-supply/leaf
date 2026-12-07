@@ -676,19 +676,46 @@ numbers and get their own balance pass and brief.
 - **Routes and carts.** A route runs from one of your sites to another along the lanes and roads;
   its length is the plan's. A loading dock at the first site takes goods for the route. A cart
   dock at the other gives them out onto a belt in the order they came. A cart holds 200 things and
-  goes 16 tiles a second. A route starts with two carts, which begin three minutes after it is joined
-  (`CARTS_WAIT`), so the first leaves with a load; more cost Coins, up to 60. Goods on the
-  road are part of the state and run while you are away, like everything else.
+  goes 16 tiles a second. It stands 5 seconds at each end of its way (`CART_STANDS`): at the loading
+  end as its load goes on, at the other as it comes off. Carts that would come closer together than
+  that wait in a line at the loading end behind the one standing, so a route has at most as many
+  carts as leave 5 seconds apart (`cartsMost`: 6 on 160 tiles, all 60 from 2,281 tiles; routes from a
+  capital home are 9,300 tiles and more, where the stands cost a cart under 1% of its round). A route
+  starts with two carts, which begin three minutes after it is joined (`CARTS_WAIT`), so the first
+  leaves with a load; more cost Coins, up to 60. Goods on the road are part of the state and run while
+  you are away, like everything else.
 - **Seen by all.** A route's carts are drawn on the roads for everyone, worked out from the route,
   the number of carts and the clock. They are never sent one by one.
+- **Where a cart stops.** A cart's way ends at its site's gate, and a dock stands wherever a piece
+  may. The cart's 5 seconds standing at the gate are what a page shows of it arriving. Three shapes
+  that would bring the cart to the dock itself were measured on the real land and refused, so none is
+  tried again:
+  - _Docks facing out_ (a dock in your fence facing out, its bay kept clear, the cart driving from the
+    gate across your unbought land): buying land swallows the bays that face it. With every plot
+    owned, a cart reaches a median 26% of a home's fence from the gate.
+  - _Roadside only_ (a dock only where your fence runs along a lane or road): no home's first plot
+    touches a road at any of the capital's 425 sites (its yard plot lies 17 to 97 tiles from the gate,
+    25 the median), so a home would first buy a roadside plot, at 35,000 to 1.4 million Coins (72,000
+    the median), from land step 5 (tier 4's commission).
+  - _Drive and forecourt_ (ground nobody may buy, from the gate to the homestead and along its gate
+    side): along the homestead it lies on guild plots of the second and third rings, and 9 of the 45
+    saved yards own some of it (a median 19% of the strip, up to all of it). Outside the whole stamp,
+    where no saved yard holds a tile, a new home's yard plot never reaches it (0 tiles of fence at all
+    425 sites), and 28 of 171 placings of the saved yards at tier 5 and above have under 12.
+  - For after real play, the candidate is the **cart track**: a piece the player lays from a dock to
+    their own fence, the only owned ground a cart may cross. A dock may then stand anywhere, and no
+    purchase can close a cart's way without the player seeing "Lay track to your fence". Not built
+    now.
 - (Routes built, E1c: `packages/factory/src/routes.ts`. A loading dock and a cart dock, open to a
   player while they hold an outpost and never before (so to nobody while the country is shut), are
   joined by Leaf, which works the length out once from the plan, between where the two sites meet
   the lanes and roads (`meeting`: a home site at its gate, by its town's lanes; a second-kind site at
   its middle, where its claim stands, by the nearest town's lanes and roads), along the shortest
   chain of roads between their towns (`routeLength`). Carts keep a timetable, evenly spaced,
-  `CART_PACE` tiles a second each way, so where each is is a pure function of the route and the clock
-  (`cartAt`); a site's mark says its routes (the site each goes to, its length, carts and the moment
+  `CART_PACE` tiles a second each way and `CART_STANDS` at each end, the round a stand a cart where
+  they would come closer (`routeRound`), so where each is is a pure function of the route and the clock
+  (`cartAt`: how far along, which way, how far through a stand, and how many wait ahead of it in the
+  line); a site's mark says its routes (the site each goes to, its length, carts and the moment
   its carts began), from which every page draws them: where cart `c` is at a moment, `cartAtTime`
   (the rules', from the mark as sent), and the road it is on, `routeWay` (the walk the length is
   measured along, worked out on the page from the plan parts it holds) and `pointAlong`. The walk
@@ -725,7 +752,7 @@ numbers and get their own balance pass and brief.
   keeping. Written meanwhile by another Leaf or a tool, it is all done again, three times in all, and
   then the caller is told the yard changed. Nothing but the play service brings a yard forward, and a
   cart bought after a night away carries nothing in the night. More carts cost
-  Coins (2,000, each next 5% dearer, up to 60), bought for a route by its own name at the price the
+  Coins (2,000, each next 5% dearer, up to 60, or fewer on a short route, `cartsMost`), bought for a route by its own name at the price the
   page showed (`POST /v1/game/country/routes/carts`, `{ "route", "price" }`). A route is named when it
   is joined, from a count in the player's state that only goes up (`Route.id`, `routesMade`, kept from
   version 23), and keeps the name until it ends; no name is given twice. Nothing outside the rules names
@@ -738,7 +765,7 @@ numbers and get their own balance pass and brief.
   (`GET /v1/game/country/routes/sends?from=home|<site>&x=&y=`): what a cart carries, why the dock may
   send nowhere if so, and each of the player's other yards at its first cart dock free of a route,
   reading the yard row by row (`sendsFrom`), with the road's length (`routeLength`) and a cart's time
-  there and back in seconds (`roundTrip`), or why it cannot be ("Build a cart dock there first"). It
+  there and back in seconds, its stands with it (`roundTrip`), or why it cannot be ("Build a cart dock there first"). It
   reads the yard as kept and changes nothing. It is asked per player and on demand, so launch day does
   nothing to it: nobody holds an outpost then, and after that each answer is one stored yard read and
   at most three lengths on the sites' thread, coming while a part they need is laid, as a join's are.

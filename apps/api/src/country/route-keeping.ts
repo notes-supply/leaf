@@ -15,11 +15,11 @@ import {
   at,
   buyCart,
   CART_HOLDS,
-  cartPrice,
-  CARTS_MOST,
+  cartsMostWords,
   type Dock,
   dockOf,
   joinDocks,
+  nextCart,
   roundTrip,
   routeNamed,
   sendsFrom,
@@ -155,7 +155,7 @@ const buyable = (route: number) => (kept: Read) =>
   Effect.sync((): RouteRefusal | null => {
     const r = kept.yard === null ? undefined : routeNamed(kept.yard, route);
     if (r === undefined) return no("no_such_route", "That route has ended");
-    return cartPrice(r.carts) === null ? no("not_bought", `A route has at most ${CARTS_MOST} carts`) : null;
+    return nextCart(r) === null ? no("not_bought", cartsMostWords(r.length)) : null;
   });
 
 /** Buys the route of a name (`Route.id`) another cart at the price the page showed (`asked`), tried once through `throughNow`. */

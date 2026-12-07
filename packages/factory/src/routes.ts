@@ -9,9 +9,13 @@
  * The carts keep a timetable, so where each is is a pure function of the route and the clock
  * (`cartAt`): a page works it out for any route whose two ends it knows, and Leaf tells pages no cart
  * one by one. A route's carts go round evenly spaced: each takes `oneWay` ticks each way at
- * `CART_PACE` tiles a second, so cart `c` of `n` leaves the loading dock every round trip at the tick
- * `since + c × round / n`. A route's carts begin `CARTS_WAIT` after it is joined (`since`), the first
- * coming back to the dock meanwhile, so the first leaves with what the dock took in that time. Leaving empty, it takes what waits at the loading dock, up to `CART_HOLDS`
+ * `CART_PACE` tiles a second and stands `CART_STANDS` at each end (at the cart dock as its load comes
+ * off, at the loading dock as its next goes on), so cart `c` of `n` leaves the loading dock every round
+ * (`routeRound`) at the tick `since + c × round / n`. Carts that would come closer together than a
+ * stand wait in a line at the loading dock behind the one standing: the round is then a stand for each
+ * cart, and more carts than make it so (`cartsMost`) would only wait. A route's carts begin
+ * `CARTS_WAIT` after it is joined (`since`), the first coming back to the dock meanwhile, so the first
+ * leaves with what the dock took in that time. Leaving empty, it takes what waits at the loading dock, up to `CART_HOLDS`
  * things, and wakes what waited to hand into the dock; arriving, the cart whose load was taken first
  * of those aboard (`ORDER`) gives the cart dock all it has room for (the dock holds `CART_HOLDS`) and
  * keeps the rest, which it carries round and gives at its next arrival. A cart still carrying a load
@@ -78,6 +82,12 @@ export const CART_RISE = 1_050;
  * leaves with a load (a grade III gatherer's 240) and arrives one way after that, at any distance.
  */
 export const CARTS_WAIT = 1_800;
+/**
+ * Ticks a cart stands at each end of its way, five seconds: at the cart dock its load comes off, at
+ * the loading dock its next load goes on. It takes its load as it leaves and gives as it arrives; the
+ * stand is the time between, which a page shows.
+ */
+export const CART_STANDS = 50;
 /** The routes a player may have for each outpost they hold: four, twelve with three (the balance pass, `docs/COUNTRY.md` 10). */
 export const ROUTES_EACH = 4;
 /** Ticks a second. */
@@ -104,8 +114,37 @@ export const routeSince = (y: { readonly at: number; readonly tick: number }, si
 /** Ticks a cart takes one way along a route. */
 export const oneWay = (length: number): number => Math.max(1, Math.ceil((length * TICKS) / CART_PACE));
 
-/** Seconds a cart takes there and back along a route of `length` road tiles. */
-export const roundTrip = (length: number): number => (2 * oneWay(length)) / TICKS;
+/** Ticks a cart takes there and back along a route of `length` road tiles, standing at each end. */
+const there = (length: number): number => 2 * oneWay(length) + 2 * CART_STANDS;
+
+/** Seconds a cart takes there and back along a route of `length` road tiles, its two stands with it. */
+export const roundTrip = (length: number): number => there(length) / TICKS;
+
+/**
+ * Ticks a route's timetable takes to come round with `carts` carts: a cart's time there and back, or,
+ * where its carts would come closer together than a stand, a stand for each, the rest of the round
+ * waited in a line at the loading dock.
+ */
+export const routeRound = (length: number, carts: number): number => Math.max(there(length), carts * CART_STANDS);
+
+/** Seconds between a route's carts leaving the loading dock, with `carts` of them: never less than a stand. */
+export const cartEvery = (length: number, carts: number): number =>
+  routeRound(length, carts) / Math.max(1, carts) / TICKS;
+
+/** The most carts a route of a length may have: `CARTS_MOST`, or as many as leave a stand apart, where one more would only wait in line. */
+export const cartsMost = (length: number): number => Math.min(CARTS_MOST, Math.ceil(there(length) / CART_STANDS));
+
+/** Why a route of a length may have no more carts than `cartsMost`, in words. */
+export const cartsMostWords = (length: number): string =>
+  cartsMost(length) >= CARTS_MOST
+    ? `A route has at most ${CARTS_MOST} carts`
+    : `A route of ${whole(length)} tiles has at most ${cartsMost(length)} carts: one more would wait in line`;
+
+/** Where cart `c` of a route is in its round at a tick: 0 as it leaves the loading dock, `oneWay` as it reaches the cart dock. */
+function phaseOf(r: Pick<Route, "length" | "since" | "carts">, c: number, tick: number): number {
+  const round = routeRound(r.length, r.carts);
+  return (((tick - r.since - Math.floor((c * round) / r.carts)) % round) + round) % round;
+}
 
 /** Moves things from the front of one ring to the end of another, in order, as many as the other has room for. */
 function pour(r: Route, from: number, to: number): void {
@@ -120,9 +159,8 @@ export function moveCarts(home: Yard): void {
     // Before its carts begin (`CARTS_WAIT` after the join) none leaves or arrives, however short the route.
     if (!r || tick < r.since) continue;
     const way = oneWay(r.length);
-    const round = 2 * way;
     for (let c = 0; c < r.carts; c++) {
-      const phase = (((tick - r.since - Math.floor((c * round) / r.carts)) % round) + round) % round;
+      const phase = phaseOf(r, c, tick);
       if (phase === 0) depart(home, r, c);
       else if (phase === way) arrive(r, c);
     }
@@ -149,16 +187,34 @@ function arrive(r: Route, c: number): void {
   if (ringSize(r, 1 + c) === 0) shift(r, ORDER);
 }
 
-/** Where cart `c` of a route is at a tick: how far along the road from the loading dock, 0 to 1, and whether it is on its way back. */
-export function cartAt(
-  r: Pick<Route, "length" | "since" | "carts">,
-  c: number,
-  tick: number,
-): { along: number; back: boolean } {
+/**
+ * Where a cart is (`cartAt`): how far along the road from the loading dock, 0 to 1; whether it is on its
+ * way back (empty) or out (loaded); how far through a stand at either end it is, 0 to 1 (at the cart
+ * dock, `along` 1, its load coming off; at the loading dock, `along` 0, its next going on), or null on
+ * the road or in the line; and how many carts stand or wait ahead of it in the line at the loading
+ * dock (0 for the one standing, and on the road).
+ */
+export interface CartPlace {
+  readonly along: number;
+  readonly back: boolean;
+  readonly stand: number | null;
+  readonly behind: number;
+}
+
+/** Where cart `c` of a route is at a tick (`CartPlace`). */
+export function cartAt(r: Pick<Route, "length" | "since" | "carts">, c: number, tick: number): CartPlace {
   const way = oneWay(r.length);
-  const round = 2 * way;
-  const phase = (((tick - r.since - Math.floor((c * round) / r.carts)) % round) + round) % round;
-  return phase < way ? { along: phase / way, back: false } : { along: (round - phase) / way, back: true };
+  const round = routeRound(r.length, r.carts);
+  const phase = phaseOf(r, c, tick);
+  if (phase < way) return { along: phase / way, back: false, stand: null, behind: 0 };
+  if (phase < way + CART_STANDS) return { along: 1, back: false, stand: (phase - way) / CART_STANDS, behind: 0 };
+  if (phase < 2 * way + CART_STANDS)
+    return { along: 1 - (phase - way - CART_STANDS) / way, back: true, stand: null, behind: 0 };
+  // At the loading dock: in the line, a stand for each cart ahead, until its own stand.
+  const standing = round - CART_STANDS;
+  if (phase < standing)
+    return { along: 0, back: true, stand: null, behind: Math.ceil((standing - phase) / CART_STANDS) };
+  return { along: 0, back: true, stand: (phase - standing) / CART_STANDS, behind: 0 };
 }
 
 /**
@@ -170,14 +226,17 @@ export const cartAtTime = (
   r: { readonly length: number; readonly carts: number; readonly since: number },
   c: number,
   nowMs: number,
-): { along: number; back: boolean } =>
-  cartAt({ length: r.length, carts: r.carts, since: 0 }, c, (nowMs - r.since) / TICK_MS);
+): CartPlace => cartAt({ length: r.length, carts: r.carts, since: 0 }, c, (nowMs - r.since) / TICK_MS);
 
 /** What the next cart of a route costs, in Coins (the third the first, `CART_FIRST`); none past `CARTS_MOST`. */
 export const cartPrice = (carts: number): number | null =>
   carts >= CARTS_MOST
     ? null
     : Math.round((CART_FIRST * (CART_RISE / 1000) ** Math.max(0, carts - CARTS_FIRST)) / 10) * 10;
+
+/** What a route's next cart costs, in Coins: none at the most a route of its length may have (`cartsMost`). */
+export const nextCart = (r: Pick<Route, "length" | "carts">): number | null =>
+  r.carts >= cartsMost(r.length) ? null : cartPrice(r.carts);
 
 /** Whether a dock of a kind stands, as its own tile, on tile `i` of the player's yard of `site`. */
 function docked(home: Yard, site: number | null, i: number, k: number): boolean {
@@ -237,8 +296,8 @@ export const routeNamed = (home: Yard, id: number): Route | undefined => home.ro
 export function cartRefusal(home: Yard, route: number, coins: number, asked?: number): string | null {
   const r = routeNamed(home, route);
   if (r === undefined) return "That route has ended";
-  const price = cartPrice(r.carts);
-  if (price === null) return `A route has at most ${CARTS_MOST} carts`;
+  const price = nextCart(r);
+  if (price === null) return cartsMostWords(r.length);
   if (asked !== undefined && asked !== price) return `The price is now ${whole(price)} Coins`;
   return coins < price ? `Not enough Coins: ${whole(price - coins)} short` : null;
 }
@@ -253,7 +312,7 @@ export function buyCart(
   const why = cartRefusal(home, route, coins + Math.floor(home.till / MILLI), asked);
   const r = routeNamed(home, route);
   if (why !== null || r === undefined) return { ok: false, why: why ?? "That route has ended" };
-  const paid = priced(home, cartPrice(r.carts) ?? 0, REASON.cart);
+  const paid = priced(home, nextCart(r) ?? 0, REASON.cart);
   r.carts++;
   home.rev++;
   return { ok: true, coins: paid };

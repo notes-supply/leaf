@@ -3,9 +3,9 @@
  * cart at its price is a choice a player can weigh:
  *
  * - Joined: where it goes or comes from and the road's length; how many carts, what a cart carries and
- *   its time there and back, so how often one leaves; what is on the road now, and what waits at the
- *   far end. "Buy a cart" with its price, and how often one would leave with it; at the most a route
- *   has, the rules' words.
+ *   its time there and back with its stands, so how often one leaves (`cartEvery`); what is on the
+ *   road now, and what waits at the far end. "Buy a cart" with its price, and how often one would
+ *   leave with it; at the most a route of its length has (`cartsMost`), the rules' words.
  * - A loading dock not joined: "Send to…" (`offering.ts`).
  * - A cart dock not joined: "Nothing is sent here yet", and which of your other yards have a loading
  *   dock free to send here.
@@ -13,7 +13,7 @@
  * What a card reads of the yard comes through its hands (`RouteHands`; `sends/docks.ts` reads it for
  * the page), as everything a card does, so a kind's module reaches no yard.
  */
-import { CART_HOLDS, CARTS_MOST } from "@sequoia-leaf/factory";
+import { CART_HOLDS, CART_STANDS, cartEvery, cartsMostWords, TICK_MS } from "@sequoia-leaf/factory";
 import { amount } from "@sequoia-leaf/kit/dom.ts";
 import type { Action, Block } from "@sequoia-leaf/kit/face.ts";
 import { timeText, whole } from "@sequoia-leaf/kit/say.ts";
@@ -28,7 +28,7 @@ export interface RouteView {
   readonly far: string;
   readonly length: number;
   readonly carts: number;
-  /** A cart's time there and back, in seconds. */
+  /** A cart's time there and back, its stands with it, in seconds. */
   readonly round: number;
   readonly waiting: number;
   readonly onRoad: number;
@@ -51,8 +51,10 @@ export interface RouteHands {
   refuse(why: string): void;
 }
 
-/** "every 17 s": how often a cart leaves, `carts` of them going round in `round` seconds. */
-const every = (round: number, carts: number): string => timeText(round / Math.max(1, carts));
+/** "every 17 s": how often one of a route's carts leaves with `carts` of them, as the rules say (`cartEvery`). */
+const every = (r: RouteView, carts: number): string => timeText(cartEvery(r.length, carts));
+/** "5 s": a cart's stand at each end. */
+const STAND = timeText((CART_STANDS * TICK_MS) / 1000);
 
 /** The route's numbers: the road, the carts and how often one leaves, what is on the road and at the far end. */
 function joinedBlocks(r: RouteView, load: boolean): Block[] {
@@ -63,10 +65,10 @@ function joinedBlocks(r: RouteView, load: boolean): Block[] {
   return [
     { body: `${way}: ${whole(r.length)} tiles of road.` },
     {
-      body: `${whole(r.carts)} carts. A cart carries ${whole(CART_HOLDS)} things and takes ${timeText(r.round)} there and back, so one leaves every ${every(r.round, r.carts)}.`,
+      body: `${whole(r.carts)} carts. A cart carries ${whole(CART_HOLDS)} things and takes ${timeText(r.round)} there and back, standing ${STAND} at each end, so one leaves every ${every(r, r.carts)}.`,
     },
     { body: `On the road: ${whole(r.onRoad)} things. ${far}` },
-    ...(r.price === null ? [{ body: `A route has at most ${CARTS_MOST} carts.` }] : []),
+    ...(r.price === null ? [{ body: `${cartsMostWords(r.length)}.` }] : []),
   ];
 }
 
@@ -93,7 +95,7 @@ export function routeActions(x: number, y: number, load: boolean, hands: RouteHa
   const r = d.joined;
   const price = r.price;
   if (price === null) return [];
-  const about = `With another cart, one leaves every ${every(r.round, r.carts + 1)} instead of every ${every(r.round, r.carts)}.`;
+  const about = `With another cart, one leaves every ${every(r, r.carts + 1)} instead of every ${every(r, r.carts)}.`;
   const enough = r.short === 0;
   return [
     {

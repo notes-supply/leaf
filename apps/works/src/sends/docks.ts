@@ -9,8 +9,8 @@ import {
   ARRIVED,
   at,
   CARTDOCK,
-  cartPrice,
   LOADING,
+  nextCart,
   ringSize,
   roundTrip,
   type Route,
@@ -49,7 +49,7 @@ export function dockView(x: number, y: number, load: boolean): DockView {
     const loading = load ? [] : yardsOf(S.home).filter((o) => o.site !== w.site && freeLoading(o));
     return { joined: null, loading: loading.map((o) => nameWords(o.site)) };
   }
-  const price = cartPrice(r.carts);
+  const price = nextCart(r);
   return {
     joined: {
       route: r.id,
