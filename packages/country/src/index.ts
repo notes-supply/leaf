@@ -19,7 +19,7 @@ export {
   shareAt,
   type SiteRule,
 } from "./rule.ts";
-export { holds, landParts, siteLand } from "./site.ts";
+export { holds, landParts, REGROWN_MOST, siteLand } from "./site.ts";
 export {
   type CodesKept,
   composeSiteMap,
