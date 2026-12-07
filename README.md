@@ -1669,14 +1669,21 @@ switch is turned, not by the players' first start:
 
 1. At the commit that will run (the image's), bake the whole plan into a
    folder: `cd packages/land && bun tools/bake.ts --seed 14 --into <folder>`.
+   It takes about four minutes and up to eight processes (251 s on a busy
+   32-core machine on 7 December) and makes about 170 MB.
 2. Check it from the same commit: `bun tools/bake.ts check --seed 14 <folder>`
    says how many of the 558 parts it keeps for this build and how many files
    are another's, and fails unless it keeps them all. A release that changed
    `packages/land/src` since the bake fails here.
-3. Copy the folder into production's `PLANS_DIR` (`/data/plans`), then turn
-   `COUNTRY_OPEN` on and deploy. Another build's parts already there may stay:
-   with this build's all there, Leaf lets them go at start.
-4. Leaf's log at start says `plan_parts` with `missing: 0`. If any part of this
+3. Copy the folder's files into production's `PLANS_DIR` (`/data/plans`: the
+   `plans` folder of the app's `/data` volume on the server), owned by the
+   user the image runs as (`bun`, uid 1000), so Leaf can let another build's
+   parts go. Then turn `COUNTRY_OPEN` on and deploy: it is set by hand in the
+   app's environment in Coolify, not in `infra/leaf.tofu`. Another build's
+   parts already there may stay: with this build's all there, Leaf lets them go
+   at start.
+4. Leaf's log at start (the app's logs in Coolify) says `plan_parts` with
+   `missing: 0`. If any part of this
    build's plan is missing (the folder was not baked at this commit, or not
    copied), Leaf does not start: it logs `plan_not_baked` with how many of the
    558 it keeps and how many files are another build's, says what to do, and
@@ -1699,6 +1706,15 @@ switch is turned, not by the players' first start:
    restart costs a member asking in its first seconds one "coming". To measure a
    start as production has it, before the day:
    `bun apps/api/test/cold-country.ts --plans <folder> --members 40 --after 120`.
+   On a quiet machine (load 5 to 8 of 32 cores, 7 December) its table said:
+   the capital made in 51 s and each outpost town in 18 to 19 s; the 40 members
+   asking at once two minutes in were never told "coming", a home was taken in
+   0.7 s at most and an outpost in 0.6 s; the longest everyday answer meanwhile
+   (hello, the town, a Works yard) was 11 ms, and the serving thread was late by
+   50 ms or more twice, by 85 ms at most.
+6. To rehearse the day on a copy of production's yards (outside the
+   repository; counts only): `bun apps/api/test/rehearse.ts <yards folder>
+--plans <folder> --db <file>` (`docs/COUNTRY.md` 9).
 
 `GET /plan/<mark>/<seed>/<part>` (no sign-in) answers a kept part's bytes,
 `application/octet-stream`, `Cache-Control: public, max-age=31536000,
