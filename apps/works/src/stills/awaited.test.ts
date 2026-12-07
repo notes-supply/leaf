@@ -9,7 +9,7 @@ import { describe, expect, test } from "bun:test";
 
 import { Outline } from "@sequoia-leaf/land";
 
-import { awaitedAt, awaitedOf, fenceEdges, heldWords, showAwaited, yardComing } from "./awaited.ts";
+import { awaitedAt, awaitedOf, fenceEdges, heldWords, showAwaited, yardComing, yardNow } from "./awaited.ts";
 
 /** A claim as the room's mark says it, of site `n` held by `name`. */
 const claim = (site: number, name: string | null, kind: "home" | "outpost" = "home", owner = `p${site}`) => ({
@@ -81,6 +81,13 @@ describe("a neighbour's site whose yard is not drawn", () => {
     expect(awaitedAt(2)?.edges.length).toBe(30);
     // The map says so too, under its holder's plate: only where it is coming.
     expect([yardComing({ n: 1 }), yardComing({ n: 2 }), yardComing({ n: 3 })]).toEqual([true, false, false]);
+    // The bar's words: coming, none, or drawn (not shown here); an outpost's never told apart.
+    expect([yardNow(1, "home"), yardNow(2, "home"), yardNow(3, "home"), yardNow(2, "outpost")]).toEqual([
+      "coming",
+      "none",
+      "drawn",
+      "drawn",
+    ]);
     showAwaited(
       [],
       () => site,

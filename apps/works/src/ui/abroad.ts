@@ -29,7 +29,7 @@ import { toCountry } from "../origin.ts";
 import { roadWayTo, wayWords } from "../places.ts";
 import { yardSfx } from "../sound.ts";
 import { S } from "../state.ts";
-import { awaitedAt } from "../stills/awaited.ts";
+import { type YardNow, yardNow } from "../stills/awaited.ts";
 import { awayBySite, awayWords } from "../stills/catching.ts";
 import { walkedIn, type Watched } from "../stills/watched.ts";
 import { setTool } from "../tools.ts";
@@ -55,20 +55,25 @@ function nearCapital(o: Out): boolean {
 /**
  * Whose site you are on or beside, in words (`me`, your player id): "Your yard", "Beside Quillon's
  * yard"; inside a neighbour's fence (`inside`), where you are their visitor, "Visiting Quillon's
- * yard"; a neighbour's home site that Leaf says holds no yard (`yardless`, `stills/awaited.ts`),
- * "Quillon's site", for there is no yard there to name; null for none.
+ * yard". A neighbour's home as the page knows it now (`yard`, `stills/awaited.ts`): its yard not
+ * drawn yet, "Quillon's yard, coming"; Leaf's word that the site holds none, "Quillon's site", for
+ * there is no yard there to name. Null for none.
  */
-export function siteWords(whose: Whose | null, me: string, inside = false, yardless = false): string | null {
+export function siteWords(whose: Whose | null, me: string, inside = false, yard: YardNow = "drawn"): string | null {
   if (whose === null) return null;
   const { claim, on } = whose;
-  const yard = claim.owner === me ? "your yard" : neighbours(claim.name, yardless);
-  if (inside && on && claim.owner !== me) return `Visiting ${yard}`;
-  return on ? yard.charAt(0).toUpperCase() + yard.slice(1) : `Beside ${yard}`;
+  const words = claim.owner === me ? "your yard" : neighbours(claim.name, yard);
+  if (inside && on && claim.owner !== me) return `Visiting ${words}`;
+  return on ? words.charAt(0).toUpperCase() + words.slice(1) : `Beside ${words}`;
 }
 
-/** A neighbour's home in words, by their name (null while Leaf knows none): their yard, or their site where it holds none. */
-const neighbours = (name: string | null, yardless: boolean): string =>
-  name === null ? (yardless ? "a held site" : "a home") : `${name}'s ${yardless ? "site" : "yard"}`;
+/** A neighbour's home in words, by their name (null while Leaf knows none), as its yard is now: drawn, coming, or none. */
+const NEIGHBOURS: Readonly<Record<YardNow, (name: string | null) => string>> = {
+  drawn: (name) => (name === null ? "a home" : `${name}'s yard`),
+  coming: (name) => (name === null ? "a home, its yard coming" : `${name}'s yard, coming`),
+  none: (name) => (name === null ? "a held site" : `${name}'s site`),
+};
+const neighbours = (name: string | null, yard: YardNow): string => NEIGHBOURS[yard](name);
 
 /**
  * Where you are, in words: the town's country, and whose site you are on or beside, or Guild Town's
@@ -88,9 +93,9 @@ export function whereWords(o: Out): { town: string; site: string | null } {
     notLive(w, whose?.claim.site) ??
     (away === undefined ? null : awayWords(away)) ??
     (nearCapital(o) ? CAPITAL : "The country");
-  // A neighbour's home whose site Leaf says holds no yard: no yard is named there (`stills/awaited.ts`).
-  const yardless = whose !== null && whose.claim.kind === "home" && awaitedAt(whose.claim.site)?.coming === false;
-  return { town, site: siteWords(whose, o.who, w !== null && w.site === whose?.claim.site, yardless) };
+  // A neighbour's home as the page knows its yard now: drawn, coming, or none (`stills/awaited.ts`).
+  const yard = whose === null ? "drawn" : yardNow(whose.claim.site, whose.claim.kind);
+  return { town, site: siteWords(whose, o.who, w !== null && w.site === whose?.claim.site, yard) };
 }
 
 /** "Not live" on the site of a watch that gave up (`watch`, the yard you walked into; `site`, the one you are on); null for any other. */

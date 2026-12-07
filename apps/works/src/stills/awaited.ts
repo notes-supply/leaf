@@ -99,6 +99,15 @@ export function showAwaited(
 /** A held site shown now, by its site; none where its yard is drawn, or it is nobody's. */
 export const awaitedAt = (site: number): AwaitedDrawn | undefined => shown.list.find((a) => a.site === site);
 
+/** A neighbour's home's yard as the page knows it now, for the bar's words (`ui/abroad.ts`): drawn (or never asked of it here), coming, or none at all, by Leaf's word. */
+export type YardNow = "drawn" | "coming" | "none";
+
+/** What the page knows now of the yard on a held site (`site`, of `kind`): an outpost's is never told apart, as no still is fetched for one. */
+export function yardNow(site: number, kind: Claim["kind"]): YardNow {
+  const held = kind === "home" ? awaitedAt(site) : undefined;
+  return held === undefined ? "drawn" : held.coming ? "coming" : "none";
+}
+
 /**
  * Whether the page is bringing a held site's yard (`p.n`, its site): shown now and coming. The map says so
  * under its holder's plate (`map/draw.ts`'s `YARD_COMING`), as its gate's sign does near in.
