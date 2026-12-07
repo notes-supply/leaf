@@ -30,6 +30,31 @@ export interface CountryGround extends GroundSource {
   readonly revision: number;
 }
 
+/**
+ * The country plain, while it is coming (a yard on its site drawn before its region is open,
+ * `sitedGround`): the grass's flat colour everywhere, keyed by where a box lies alone, so that once
+ * the country comes every box of it has another key and is painted again.
+ */
+export function plainCountry(): CountryGround {
+  const plain = ROUGH[G.grass] ?? "#000000";
+  return {
+    bounds: null,
+    revision: 0,
+    changed: () => undefined,
+    key(b) {
+      const at = toCountry(b.x, b.y);
+      return `plain:${at.x},${at.y},${b.w},${b.h}`;
+    },
+    *painting(g, b) {
+      g.fillStyle = plain;
+      g.fillRect(0, 0, b.w, b.h);
+      // One step: a box painted plain is done at once.
+      yield;
+    },
+    rough: () => plain,
+  };
+}
+
 export function countryGround(region: Region): CountryGround {
   const { land } = region;
   /** The boxes of land told changed, in tiles of the country, first first. */

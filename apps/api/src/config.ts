@@ -63,6 +63,12 @@ export interface Settings {
   readonly publicOrigin: string;
   /** The directory of built game pages served under `/play`. Without it there is no `/play`. */
   readonly publicDir: string | undefined;
+  /**
+   * Whether Leaf gzips the pages' files itself, as production's proxy does in front of it: the play
+   * server's alone (`apps/api/test/play.ts`), so a page measured there is sent as members get it.
+   * Production leaves it to the proxy.
+   */
+  readonly gzipPages: boolean;
   /** Where the game sends a member to sign in: an address that ends in `return_to=`, to which it appends its own. */
   readonly gameSignInUrl: string;
   /** Whether the game may offer to spend Leaf. Only `/v1/game/hello` reads it, to tell the game. */
@@ -200,6 +206,7 @@ export const settings: Config.Config<Settings> = Config.all({
   ),
   gameLeafSpending: Config.Boolean("GAME_LEAF_SPENDING").pipe(Config.withDefault(false)),
   countryOpen: Config.Boolean("COUNTRY_OPEN").pipe(Config.withDefault(false)),
+  gzipPages: Config.Boolean("GZIP_PAGES").pipe(Config.withDefault(false)),
   liveMostPlayers: Config.schema(Schema.Int.check(Schema.isGreaterThan(0)), "LIVE_MOST_PLAYERS").pipe(
     Config.withDefault(LIVE_MOST_PLAYERS),
   ),
@@ -240,6 +247,7 @@ export const settings: Config.Config<Settings> = Config.all({
       offsitePartlySet: offsite === undefined ? set : [],
       publicOrigin: read.publicOrigin,
       publicDir: read.publicDir,
+      gzipPages: read.gzipPages,
       gameSignInUrl: read.gameSignInUrl,
       gameLeafSpending: read.gameLeafSpending,
       countryOpen: read.countryOpen,

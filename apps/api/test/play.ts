@@ -422,6 +422,8 @@ const leaf = testLeaf(
   fetcher,
   {
     publicDir,
+    // The pages' files gzipped, as production's proxy sends them: a page measured here is sent as members get it.
+    gzipPages: true,
     publicOrigin: origin,
     gameSignInUrl: `${origin}/sign-in?return_to=`,
     gameLeafSpending: spending,

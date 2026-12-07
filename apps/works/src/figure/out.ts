@@ -115,6 +115,9 @@ export const HOME_WALK = 48;
 /** Where the page keeps that you were last out of your gate, on this device. */
 const LEFT_OUT = "works.abroad.v1";
 
+/** Whether you were left out in the country when the page was last open (`LEFT_OUT`): a page opened so opens out there, the country's first view. */
+export const leftOut = (): boolean => keptText(LEFT_OUT) === "out";
+
 /** What a player reads when the trap is called inside a fence (`gate`: whose, "your gate", "Quillon's gate"): it waits there. */
 export const trapWaits = (gate: string): string => `The trap waits at ${gate}.`;
 /** The hall round its door, from the door's middle at its foot, in pixels: a tap on it is a walk into its doorway. */

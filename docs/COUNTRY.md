@@ -815,7 +815,11 @@ numbers and get their own balance pass and brief.
   site's box and 40 tiles of the country round it.
 - **Where a yard stands.** A land record is the site's box and no more: Leaf says, by the record's
   id, which site it is on (kind, town, box and gate in the country's tiles, and the owner's name), and
-  the page opens the country round a yard only then.
+  the page opens the country round a yard only then. The yard does not wait for it (12-07): it is
+  drawn on its site at once, as a yard alone is, the ground beyond its own land plain until the
+  country's waters and base come and its land outside is in. Building goes on meanwhile; the gate
+  stays shut and says "The country is coming." Then you come out into the country where you stand,
+  nothing moving on the screen (`coming.ts`, `come-out.ts`).
 - **Far out,** every rung is drawn at its own pixels, with towns, roads, sites and who holds them:
   the land's own tiles from a pixel a tile in, made by the page's land workers; the country
   sketched as the far maps are between a half and an eighth; further out the country's far map at

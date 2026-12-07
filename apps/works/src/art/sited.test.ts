@@ -77,6 +77,44 @@ describe("the ground of a yard on its site", () => {
     expect(g.key(other, only)).toBe(g.key(other, NONE));
   });
 
+  test("before its country comes, the yard is drawn as itself and the ground beyond its fence plain; once it comes, every box beyond is the country's and is painted again", () => {
+    runAt(CORNER);
+    const waiting = sitedGround(null, LAND);
+    const open = sitedGround(region, LAND);
+    const yard = LAND.plots.findIndex((p) => p.id === "yard");
+    const plot = LAND.plots[yard];
+    if (plot === undefined) throw new Error("no yard plot");
+    const inYard: Box = { x: plot.x * 16 + 16, y: plot.y * 16 + 16, w: 64, h: 48 };
+    const beyond: Box = { x: -400, y: -400, w: 128, h: 96 };
+    // The yard's own ground, as it is with the country in: the yard does not wait for the country.
+    expect(pixels(waiting, inYard, ALL)).toEqual(pixels(open, inYard, ALL));
+    // Beyond the fence, one plain colour, never nothing: the grass's.
+    const plain = new Set(pixels(waiting, beyond, ALL));
+    expect([...plain]).toEqual([pack(waiting.rough(-30, -30, ALL))]);
+    expect(waiting.rough(-30, -30, ALL)).toBe(GREEN[2]);
+    // The country comes: the box beyond has another key (painted again), and is painted as the country is.
+    const [key, revision] = [waiting.key(beyond, ALL), waiting.revision];
+    waiting.countryCame(region);
+    expect(waiting.key(beyond, ALL)).not.toBe(key);
+    expect(waiting.revision).toBeGreaterThan(revision);
+    expect(pixels(waiting, beyond, ALL)).toEqual(pixels(open, beyond, ALL));
+    expect(waiting.key(beyond, ALL)).toBe(open.key(beyond, ALL));
+  });
+
+  test("the same country arriving again changes nothing: land changed since it came keeps its new key, never one from before", () => {
+    runAt(CORNER);
+    const g = sitedGround(null, LAND);
+    g.countryCame(region);
+    const near: Box = { x: -128, y: 0, w: 128, h: 96 };
+    const first = g.key(near, NONE);
+    const [tx, ty] = [CORNER.x / 16, CORNER.y / 16];
+    g.changed({ x0: tx - 10, y0: ty, x1: tx - 2, y1: ty + 6 });
+    const [changed, revision] = [g.key(near, NONE), g.revision];
+    expect(changed).not.toBe(first);
+    g.countryCame(region);
+    expect([g.key(near, NONE), g.revision]).toEqual([changed, revision]);
+  });
+
   test("land arriving repaints the boxes that read it, and only those", () => {
     runAt(CORNER);
     const g = sitedGround(region, LAND);

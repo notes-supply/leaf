@@ -33,7 +33,7 @@ import type { Box, Cleared, YardGround } from "../ground-source.ts";
 import { origin } from "../origin.ts";
 import { TILE } from "./belts.ts";
 import { painted } from "./country/paint.ts";
-import { countryGround } from "./country/source.ts";
+import { countryGround, plainCountry } from "./country/source.ts";
 import { floorOf, keyOf, landOver, pack, ROUGH } from "./ground.ts";
 
 /**
@@ -67,6 +67,8 @@ export interface SitedGround extends YardGround {
   lay(laid: readonly Laid[]): void;
   /** Another of your yards' lands runs, its corner where `origin.ts` now says: the ground is the same, keyed the same. */
   run(land: Land): void;
+  /** The country came (its region open): the ground round the yards, plain till now, is the country's, and every box of it is painted again. The same region again changes nothing. */
+  countryCame(region: Region): void;
 }
 
 /** How far a pixel's edge wanders across (`seed` 21) or down (22), as the yard's floor has it (`floorOf`). */
@@ -129,10 +131,12 @@ const onLand = (b: Box, at: Pt): Box => {
 /**
  * The ground of a yard on `first`, its corner where `origin.ts` says in the country of `region`; and of
  * whichever of your yards runs after it (`run`). The origin is read as each box is painted: a box is
- * asked in the page's space as it is.
+ * asked in the page's space as it is. With no region yet (the yard drawn before the country is open),
+ * the country round the yards is plain (`plainCountry`) until it comes (`countryCame`).
  */
-export function sitedGround(region: Region, first: Land): SitedGround {
-  const country = countryGround(region);
+export function sitedGround(region: Region | null, first: Land): SitedGround {
+  /** The country under the yards: plain till its region comes, then its own; and how many times it came (for `revision`). */
+  const beyond = { region, country: region === null ? plainCountry() : countryGround(region), came: 0 };
   /** Each land's painting, kept by the land: the same whether it runs or is laid. */
   const overs = new WeakMap<Land, Over>();
   const overFor = (l: Land): Over => {
@@ -163,9 +167,14 @@ export function sitedGround(region: Region, first: Land): SitedGround {
     },
     bounds: null,
     get revision() {
-      return country.revision + laid.rev;
+      return beyond.country.revision + laid.rev + beyond.came;
     },
-    changed: (box) => country.changed(box),
+    changed: (box) => beyond.country.changed(box),
+    countryCame(r) {
+      // The same country again changes nothing: its ground keeps what changed in it since it came.
+      if (beyond.region === r) return;
+      Object.assign(beyond, { region: r, country: countryGround(r), came: beyond.came + 1 });
+    },
     lay(now) {
       const key = now.map((l) => `${l.land.id ?? ""}@${l.at.x},${l.at.y}:${l.tag}:${l.whose ?? ""}`).join("|");
       if (key === laid.key) return;
@@ -186,11 +195,12 @@ export function sitedGround(region: Region, first: Land): SitedGround {
         const o = origin();
         parts.push(`${yoursTag(own.land)}@${o.x},${o.y}:${keyOf(own.land, b, cleared)}`);
       }
-      return [country.key(b, cleared), ...parts.toSorted()].join("|");
+      return [beyond.country.key(b, cleared), ...parts.toSorted()].join("|");
     },
     *pixels(px, b, cleared) {
       const o = origin();
-      yield* painted(region, b.x + o.x, b.y + o.y, b.w, b.h, px);
+      if (beyond.region === null) px.fill(pack(beyond.country.rough(0, 0, cleared)));
+      else yield* painted(beyond.region, b.x + o.x, b.y + o.y, b.w, b.h, px);
       for (const l of under(b)) yield* overPixels(l.over, l.laid.at, px, l.box, l.laid.cleared);
       if (meets(own.land, b)) yield* overPixels(own.over, o, px, b, cleared);
     },
@@ -204,7 +214,7 @@ export function sitedGround(region: Region, first: Land): SitedGround {
     yards: (x, y) => own.over.mine(x, y, origin()),
     rough(tx, ty, cleared) {
       const { land } = own;
-      if (!own.over.ours(tx, ty)) return country.rough(tx, ty, cleared);
+      if (!own.over.ours(tx, ty)) return beyond.country.rough(tx, ty, cleared);
       const i = ty * land.w + tx;
       return land.water[i] === 1 ? ROUGH.water : cleared(land.plot[i] ?? NONE) ? ROUGH.cleared : ROUGH.wild;
     },
@@ -215,7 +225,7 @@ export function sitedGround(region: Region, first: Land): SitedGround {
         const [lx, ly] = [x + o.x - l.laid.at.x, y + o.y - l.laid.at.y];
         if (l.over.mine(lx, ly, l.laid.at)) return l.over.floor(l.laid.at)(x + o.x, y + o.y, false);
       }
-      return country.rough(Math.floor(x / TILE), Math.floor(y / TILE), () => false);
+      return beyond.country.rough(Math.floor(x / TILE), Math.floor(y / TILE), () => false);
     },
   };
 }

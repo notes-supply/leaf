@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { partPath, STARTER } from "@sequoia-leaf/country";
 import { openRegion, type PlanBase, stretchBytes, type TileBox, townBytes } from "@sequoia-leaf/land";
 
-import { AGAIN_MS, CountryRegion, fetchPart, type PartsNet } from "../src/country.ts";
+import { AGAIN_MS, CountryRegion, fetchPart, openCountry, type PartsNet } from "../src/country.ts";
 
 /**
  * Leaf as the page sees it: an answer for each path, taken in turn (the last again once the others
@@ -65,16 +65,26 @@ describe("a part of the country's plan, fetched from Leaf", () => {
     expect(leaf.waits).toEqual([12_000, 3_000]);
   });
 
-  test("with no answer, is asked again after a while; one Leaf has none of, never", async () => {
-    const leaf = standIn({ [partPath("waters")]: [down, bytes(7)], [partPath("stretch-1-2")]: [none] });
+  test("with no answer, is asked again at once, then after a while; one Leaf has none of, never", async () => {
+    const leaf = standIn({ [partPath("waters")]: [down, down, bytes(7)], [partPath("stretch-1-2")]: [none] });
     expect(await fetchPart(leaf.net, "waters")).toEqual(new Uint8Array([7]));
     expect(leaf.waits).toEqual([AGAIN_MS]);
     expect(await fetchPart(leaf.net, "stretch-1-2")).toBeNull();
     expect(leaf.asked.filter((p) => p === partPath("stretch-1-2"))).toEqual([partPath("stretch-1-2")]);
   });
 
-  test("whose body breaks off, is asked again after a while as one that never came", async () => {
-    const leaf = standIn({ [partPath("town-1")]: [cutOff, bytes(4, 5)] });
+  test("the page's country is opened once, whoever wants it (the yard's countryside, the home chooser while it comes); one that did not open is asked again", async () => {
+    // Leaf has neither the waters nor the base: the country does not open.
+    const leaf = standIn({ [partPath("waters")]: [none, none], [partPath("base")]: [none, none] });
+    const [a, b] = await Promise.all([openCountry(leaf.net), openCountry(leaf.net)]);
+    expect([a, b, leaf.asked.filter((p) => p === partPath("waters")).length]).toEqual([null, null, 1]);
+    // Wanted again later: asked again, as one that did not open.
+    expect(await openCountry(leaf.net)).toBeNull();
+    expect(leaf.asked.filter((p) => p === partPath("waters")).length).toBe(2);
+  });
+
+  test("whose body breaks off, is asked again as one that never came: at once, then after a while", async () => {
+    const leaf = standIn({ [partPath("town-1")]: [cutOff, cutOff, bytes(4, 5)] });
     expect(await fetchPart(leaf.net, "town-1")).toEqual(new Uint8Array([4, 5]));
     expect(leaf.waits).toEqual([AGAIN_MS]);
   });
@@ -123,6 +133,26 @@ describe("the country's region on the page", () => {
     expect(changed).toContainEqual({ x0: 32768 - 2700, y0: 32768 - 2700, x1: 32768 + 2700, y1: 32768 + 2700 });
     expect(country.want(box)).toBe(true);
     expect(leaf.asked.length).toBe(6);
+  });
+
+  test("a part Leaf had none of is not asked for again as it is wanted, till the region is told to ask again (a yard whose land outside has not come in)", async () => {
+    const leaf = standIn({ [partPath("town-0")]: [none, bytes(...townBytes({ town: 0, lanes: [], cuts: [] }))] });
+    const country = new CountryRegion(leaf.net, openRegion(STARTER, 14, { base: BASE, works: false }));
+    const box = { x0: 32000, y0: 32800, x1: 33000, y1: 33000 };
+    const asked = () => leaf.asked.filter((p) => p === partPath("town-0")).length;
+    country.wantTowns(box);
+    await Bun.sleep(1);
+    country.wantTowns(box);
+    await Bun.sleep(1);
+    expect(asked()).toBe(1);
+    country.askAgain();
+    expect(country.wantTowns(box)).toBe(false);
+    for (let k = 0; k < 20 && !country.wantTowns(box); k++) {
+      // oxlint-disable-next-line no-await-in-loop -- a frame at a time, as the page takes parts in.
+      await Bun.sleep(1);
+      country.work(50);
+    }
+    expect([asked(), country.wantTowns(box)]).toEqual([2, true]);
   });
 
   test("asks for no stretch over a box wider than two stretches: that is the far map's", () => {

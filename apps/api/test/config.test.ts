@@ -38,6 +38,8 @@ describe("settings", () => {
       offsitePartlySet: [],
       publicOrigin: "https://leaf.seqwawa.com",
       publicDir: undefined,
+      // Production leaves the pages' gzip to its proxy.
+      gzipPages: false,
       gameSignInUrl: "https://api.seqwawa.com/auth/web/start?return_to=",
       gameLeafSpending: false,
       liveMostPlayers: LIVE_MOST_PLAYERS,

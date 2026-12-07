@@ -36,9 +36,9 @@ afterAll(() => {
   rmSync(publicDir, { recursive: true, force: true });
 });
 
-function leafServing(dir: string | undefined) {
+function leafServing(dir: string | undefined, gzipPages = false) {
   const { fetcher } = fakeBackend({ "alice-token": () => Response.json(sessionOf(alice, "Alice")) });
-  return testLeaf({ now: 0 }, fetcher, { publicDir: dir }).app();
+  return testLeaf({ now: 0 }, fetcher, { publicDir: dir, gzipPages }).app();
 }
 
 describe("the game's pages, with PUBLIC_DIR set", () => {
@@ -313,5 +313,77 @@ describe("without PUBLIC_DIR", () => {
       [404, { code: "not_found", message: "No such route" }],
     ]);
     await app.dispose();
+  });
+});
+
+describe("the game's pages on a play server (gzipPages)", () => {
+  /** A page's script large enough to pack, as a page's is. */
+  const big = `console.log(${JSON.stringify("works ".repeat(400))});`;
+  const path = "/play/works/index-bigpage1.js";
+  beforeAll(() => writeFileSync(join(publicDir, "works", "index-bigpage1.js"), big));
+
+  /** What Leaf sends the big script, asked with `accept` (`gzipPages` as `gz`): its encoding and its text, read whole. */
+  async function sent(gz: boolean, accept: string): Promise<[string | null, string]> {
+    const app = leafServing(publicDir, gz);
+    try {
+      const got = await app.request(path, { headers: { "Accept-Encoding": accept } });
+      const bytes = new Uint8Array(await got.arrayBuffer());
+      const encoding = got.headers.get("content-encoding");
+      return [encoding, new TextDecoder().decode(encoding === "gzip" ? Bun.gunzipSync(bytes) : bytes)];
+    } finally {
+      await app.dispose();
+    }
+  }
+
+  it("sends a page's script gzipped to a browser that takes gzip, as production's proxy does; as it is to one that does not, and with Leaf's own setting off", async () => {
+    const app = leafServing(publicDir, true);
+    try {
+      const zipped = await app.request(path, { headers: { "Accept-Encoding": "gzip, br" } });
+      expect([zipped.status, zipped.headers.get("content-encoding"), zipped.headers.get("vary")]).toEqual([
+        200,
+        "gzip",
+        "accept-encoding",
+      ]);
+      const bytes = new Uint8Array(await zipped.arrayBuffer());
+      expect(bytes.length).toBeLessThan(big.length / 10);
+      expect(new TextDecoder().decode(Bun.gunzipSync(bytes))).toBe(big);
+      // Still the page's own headers: its type, its year's keeping, its policy.
+      expect(zipped.headers.get("content-type")).toContain("javascript");
+      expect(zipped.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+      expect(zipped.headers.get("content-security-policy")).toBe(PAGE_POLICY);
+    } finally {
+      await app.dispose();
+    }
+    // A browser that takes no gzip, and Leaf as production runs it (its proxy packs): the file as it is.
+    expect(await Promise.all([sent(true, "identity"), sent(false, "gzip")])).toEqual([
+      [null, big],
+      [null, big],
+    ]);
+  });
+
+  it("reads what a browser takes by its tokens and their q: gzip at q=0, or refused by name beside `*`, is plain; gzip at any q above 0, or `*`, is gzipped", async () => {
+    const accepts = ["gzip;q=0", "br, gzip; q=0.0", "*, gzip;q=0", "gzip;q=0.5", "*", "deflate, GZIP;q=1"];
+    const encodings = await Promise.all(accepts.map(async (a) => ({ a, sent: await sent(true, a) })));
+    expect(encodings).toEqual([
+      { a: "gzip;q=0", sent: [null, big] },
+      { a: "br, gzip; q=0.0", sent: [null, big] },
+      { a: "*, gzip;q=0", sent: [null, big] },
+      { a: "gzip;q=0.5", sent: ["gzip", big] },
+      { a: "*", sent: ["gzip", big] },
+      { a: "deflate, GZIP;q=1", sent: ["gzip", big] },
+    ]);
+  });
+
+  it("sends a small file, and a font already packed, as it is", async () => {
+    const app = leafServing(publicDir, true);
+    try {
+      for (const file of ["/play/works/index-meamkakx.js", "/play/works/inter-variable-fxjyg8gv.woff2"]) {
+        // oxlint-disable-next-line no-await-in-loop -- one after another
+        const got = await app.request(file, { headers: { "Accept-Encoding": "gzip" } });
+        expect([file, got.status, got.headers.get("content-encoding")]).toEqual([file, 200, null]);
+      }
+    } finally {
+      await app.dispose();
+    }
   });
 });
