@@ -1,31 +1,31 @@
 /**
- * A cart dock on the page (`routes.ts`, `docs/COUNTRY.md` 10): a deck with an open hopper and a spare
- * wheel of the cart's (`art/docks.ts`), heaped as what came by cart fills it. It gives what came onto
- * the belt ahead, the way its brass pointer shows, and its card turns it; its card says in the rules'
- * words how much has come, or that it is not joined to a loading dock yet; under it, its route in
- * numbers and "Buy a cart", or which of your yards could send here (`route-card.ts`). The dock
- * has it once you hold an outpost.
+ * A cart dock on the page (`routes.ts`, `docs/COUNTRY.md` 10): a landing with a hatch (`art/docks.ts`),
+ * shut until a load comes; then open, what came rising in it as it fills, and coming up through it
+ * and hopping onto the belt ahead as it is handed on, the way its brass pointer shows (its card turns
+ * it). Its bell swings while a cart of its route stands at the gate (`docking.ts`). Its card says in
+ * the rules' words how much has come, or that it is not joined to a loading dock yet; under it, its
+ * route in numbers and "Buy a cart", or which of your yards could send here (`route-card.ts`). The
+ * dock has it once you hold an outpost.
  */
-import { ARRIVED, CART_HOLDS, ringSize, type Yard } from "@sequoia-leaf/factory";
+import { CART_HOLDS, NONE } from "@sequoia-leaf/factory";
 import { EARTH } from "@sequoia-leaf/kit/palette.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
 
 import { dockSprites, fillOf } from "../art/docks.ts";
+import { bell, burst, heldAt } from "./docking.ts";
 import type { KindPage } from "./kind.ts";
 import { routeActions, routeBlocks } from "./route-card.ts";
-
-/** What has come by cart to the cart dock on tile `i`, waiting to be given on: none while it is joined to none. */
-const arrived = (y: Yard, i: number): number => {
-  const r = y.routes.find((q) => q.to === y.site && q.drop === i);
-  return r === undefined ? 0 : ringSize(r, ARRIVED);
-};
 
 export const cartdock: KindPage = {
   dock: 27,
   picture: () => must(dockSprites().cartdock[0], "cart dock").c,
-  draw(_art, y, at) {
-    const s = dockSprites().cartdock[at.real ? fillOf(arrived(y, at.i), CART_HOLDS) : 0];
+  draw(art, y, at) {
+    // Open while what came waits in it, or one thing is ready to hand on.
+    const fill = at.real ? Math.max(fillOf(heldAt(y, at.i, false), CART_HOLDS), at.out === NONE ? 0 : 1) : 0;
+    const s = dockSprites().cartdock[fill];
     if (s) at.stand(s, at.cx, at.foot, at.z, at.a);
+    bell(y, at, false);
+    burst(art, y, at, false);
     return at.foot - 20;
   },
   pointer: "holding",

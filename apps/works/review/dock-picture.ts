@@ -1,43 +1,46 @@
 /**
- * The cart docks with a cart drawn up at them, as one picture: for judging a dock's art with a cart at
- * it, which the yard never draws (a cart goes no further than its yard's gate). Each fill of the cart
- * dock with a loaded cart backed up to its hopper (the cart facing away from it), and the loading dock
- * with an empty one, on a strip of yard ground, scaled `n` times with no smoothing.
+ * The two docks beside their belts, as one picture, for judging their art at any scale: each fill of the
+ * cart dock (its hatch shut, then open with more coming up in it), a belt running on east of it as the
+ * dock gives onto it; each fill of the loading dock with a belt running into it from the west; each with
+ * its bell, at rest on the first two and swung each way on the last two. On a strip of yard ground,
+ * scaled `n` times with no smoothing.
  */
 import { GREEN } from "@sequoia-leaf/kit/palette.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-import { cartLook } from "../src/art/cart.ts";
-import { DOCK_FILLS, dockSprites } from "../src/art/docks.ts";
+import { arms, beltTile } from "../src/art/belts.ts";
+import { BELL_AT, bellSprites, DOCK_FILLS, dockSprites } from "../src/art/docks.ts";
 import type { Sprite } from "../src/art/pal.ts";
 
-/** The cart's facing in `cartLook` toward the west: its left side. */
-const WEST = 1;
+/** A belt tile running east: in from the west, out to the east. */
+const EAST = (): HTMLCanvasElement => beltTile(arms(1, 0, 2, 0), 0, 0, 1);
 
-/** Each fill of the cart dock with a loaded cart at it, and the loading dock with an empty one, `n` times over: a PNG's data URL. */
-export function dockWithCart(n = 8): string {
+/** Each fill of both docks beside a belt, with their bells, `n` times over: a PNG's data URL. */
+export function docksBesideBelts(n = 8): string {
   const docks = dockSprites();
-  const frames = cartLook().frames;
-  const panel = { w: 64, h: 40 };
-  const { c, g } = makeCanvas(panel.w * (DOCK_FILLS + 1), panel.h);
+  const bells = bellSprites();
+  const panel = { w: 56, h: 34 };
+  const { c, g } = makeCanvas(panel.w * DOCK_FILLS, panel.h * 2);
   g.fillStyle = GREEN[1];
   g.fillRect(0, 0, c.width, c.height);
   const stand = (s: Sprite | undefined, x: number, foot: number): void => {
     if (s) g.drawImage(s.c, x - s.ax, foot - s.ay);
   };
-  /** A cart stood with its tail a pixel short of a dock's left edge (the dock standing on `x`). */
-  const upTo = (cart: Sprite | undefined, dock: Sprite | undefined, x: number): void => {
-    if (cart && dock) stand(cart, x - dock.ax + cart.ax - cart.c.width - 1, 34);
-  };
   for (let f = 0; f < DOCK_FILLS; f++) {
-    const x = f * panel.w + 48;
-    stand(docks.cartdock[f], x, 34);
-    // Backed up to the hopper from the west, facing away from it.
-    upTo(frames[WEST]?.[0]?.[1], docks.cartdock[f], x);
+    const bell = bells[f < 2 ? 0 : f - 1];
+    // The cart dock on its tile, the belt running on east of it.
+    const [x, foot] = [f * panel.w + 18, 28];
+    g.drawImage(EAST(), x + 8, foot - 16);
+    g.drawImage(EAST(), x + 24, foot - 16);
+    stand(docks.cartdock[f], x, foot);
+    stand(bell, x + BELL_AT.x, foot + BELL_AT.y);
+    // The loading dock on its tile, the belt running into it from the west.
+    const [lx, lfoot] = [f * panel.w + 38, panel.h + 28];
+    g.drawImage(EAST(), lx - 24, lfoot - 16);
+    g.drawImage(EAST(), lx - 40, lfoot - 16);
+    stand(docks.loading[f], lx, lfoot);
+    stand(bell, lx + BELL_AT.x, lfoot + BELL_AT.y);
   }
-  const x = DOCK_FILLS * panel.w + 48;
-  stand(docks.loading[0], x, 34);
-  upTo(frames[WEST]?.[0]?.[0], docks.loading[0], x);
   const big = makeCanvas(c.width * n, c.height * n);
   big.g.imageSmoothingEnabled = false;
   big.g.drawImage(c, 0, 0, big.c.width, big.c.height);

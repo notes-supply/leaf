@@ -100,7 +100,7 @@ const moments = (draw: (moment: number, loaded: boolean) => Sprite): (readonly [
   [0, 1, 2].map((m) => [draw(m, false), draw(m, true)] as const);
 
 /** Drawn once, the first time it is asked for. */
-const kept: { look: CartLook | null } = { look: null };
+const kept: { look: CartLook | null; landing: Sprite | null } = { look: null, landing: null };
 
 /** The cart's pictures (above): its left side the right turned over, the four between its side slanted as the trap's. */
 export function cartLook(): CartLook {
@@ -117,4 +117,22 @@ export function cartLook(): CartLook {
     ],
   };
   return kept.look;
+}
+
+/**
+ * The landing by a gate where a cart's load is set down and taken up (`carts/landing.ts`): a low stage
+ * of planks on two legs, lit along its front edge. Its spot is the middle of its foot.
+ */
+export function landingSprite(): Sprite {
+  kept.landing ??= (() => {
+    const { c, g } = makeCanvas(14, 7);
+    R(g, 0, 0, 14, 4, BARK[3]);
+    R(g, 0, 0, 14, 1, BARK[4]);
+    for (const x of [4, 9]) R(g, x, 1, 1, 3, BARK[2]);
+    R(g, 0, 3, 14, 1, BARK[1]);
+    R(g, 0, 4, 14, 1, BARK[0]);
+    for (const x of [1, 12]) R(g, x, 4, 1, 3, BARK[0]);
+    return spr(c, 7, 7);
+  })();
+  return kept.landing;
 }

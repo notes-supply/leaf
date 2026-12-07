@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { emptyYard, LAND, routeOf, routeSince, yardAt } from "@sequoia-leaf/factory";
+import { emptyYard, item, LAND, push, routeOf, routeSince, WAITING, yardAt } from "@sequoia-leaf/factory";
 
 import {
   ASK_EVERY_MS,
@@ -168,9 +168,18 @@ describe("your own routes", () => {
           since: 1_000_000 - 600 * 100,
           legs: null,
           towns: null,
+          loads: { cart: expect.any(Function), waiting: expect.any(Function) },
         },
       ],
     });
+    // What it carries, as the home's route holds it: each cart's load and what waits for the next.
+    const { home } = realHome([first]);
+    const [r] = home.routes;
+    if (r === undefined) throw new Error("no route");
+    for (let k = 0; k < 7; k++) push(r, 1, item("plank"));
+    for (let k = 0; k < 3; k++) push(r, WAITING, item("plank"));
+    const loads = ownRoutes(homeRoutes({ home }, 50), me)?.routes[0]?.loads;
+    expect([loads?.cart(0), loads?.cart(1), loads?.waiting()]).toEqual([7, 0, 3]);
     // No home site known: your routes not known, and Leaf's list drawn as it is, yours in it.
     expect(ownRoutes({ ...ofHome([first]), homeSite: null }, me)).toBeNull();
     const theirs = list(firstListed());

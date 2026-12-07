@@ -416,7 +416,8 @@ plan (`openCountry`). Any other yard opens alone. Open:
   one you stand in, its tip and, where there is room, its button say what and where ("Undo: a belt at
   home"), what as the rules would do it, played on a copy of the state once for each entry. The
   loading dock and the cart dock are in the dock once you hold an outpost (the rules open them then),
-  each drawn in the cart's hand (`art/docks.ts`) filling by quarters of a cartload; an outpost's house
+  each drawn in the cart's hand (`art/docks.ts`) filling by quarters of a cartload (the cart dock a
+  landing with a hatch, shut until a load comes, then open with what came rising in it); an outpost's house
   says on its card, in the rules' own words, that it sells nothing and takes only what its clearing
   asks for (how much is still asked, that it takes nothing until a clearing is under way, or that it
   has all it asks for). At an outpost a plot's card offers Clear it and says how its goods come: by
@@ -453,6 +454,18 @@ plan (`openCountry`). Any other yard opens alone. Open:
   here yet" and which of your other yards have a loading dock free to send there. The "Send to…" card
   and an outpost site's offer are one machine (`offers/machine.ts`: one table, numbered asks, one act
   at a time), each a kind of it.
+- **A cart's arrival and departure** (`carts/landing.ts`, `kinds/docking.ts`). A route's way ends at
+  each yard's gate, and a cart stands there 5 seconds at each end (the rules' `cartAt`: its `stand`),
+  drawn still, its wheels turned only by how far it has gone. By each gate a route ends at is a
+  landing, part of the gate; while a cart stands, its crates hop between its tail and the landing, off
+  at the far gate (the cart drawn loaded until the last is off) and on at the near one. On a short
+  route the carts waiting behind the one standing (`behind`) stand in a line along the road, a place
+  apart. The gate is 17 to 97 tiles from a home's fence and the view at a dock holds about 20 by 11
+  tiles (11 by 25 on a phone), so a dock says itself that a cart stands at the gate for it: its bell
+  swings. When a load comes in, the cart dock's hatch opens and what it gives on comes up through it
+  and hops onto the belt, each as the rules hand it on; when a cart takes its load, the loading dock's
+  crates hop up off its deck. The hops are one list with the depot's sill hop (`art/hops.ts`), and only
+  in the yard you build in.
 - **The interface out of the gate** (`ui/abroad.ts`). As you go out, what is for building and running
   the yard steps back (`body.abroad`: the tools, the line over them, the power, the books, the
   research, the nudges), a little slid and faded; what was in hand, the card and an open panel are put

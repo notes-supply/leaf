@@ -64,6 +64,8 @@ export interface Drawn {
   ghost: number;
   /** Drawn as a neighbour's yard held still (`stills/`): nothing of it moves, and it lets nothing go (no puff). */
   still: boolean;
+  /** Of the yard you build in, not a neighbour's: what flies off it is in its own pixels (`art/hops.ts`). */
+  own: boolean;
   powered: boolean;
   working: boolean;
   r: number;
