@@ -342,8 +342,13 @@ export class LandTiles {
     return false;
   }
 
-  /** The land changed in a box of tiles (a town's lanes came): the blocks it touches, and those whose rim reads it, are made again. */
-  changed(box: Bounds): void {
+  /**
+   * The land changed in a box of tiles (a town's lanes came): the blocks it touches, and those whose rim
+   * reads it, are made again. Gives the box and those blocks together: all a picture drawn from them
+   * shows anew (`ahead.ts`'s tiles).
+   */
+  changed(box: Bounds): Bounds {
+    const all = { ...box };
     for (const [key, b] of this.#blocks) {
       if (
         box.x1 < b.x0 - b.tiles / 32 - 1 ||
@@ -353,7 +358,10 @@ export class LandTiles {
       )
         continue;
       this.#drop(key, b);
+      [all.x0, all.y0] = [Math.min(all.x0, b.x0), Math.min(all.y0, b.y0)];
+      [all.x1, all.y1] = [Math.max(all.x1, b.x0 + b.tiles), Math.max(all.y1, b.y0 + b.tiles)];
     }
+    return all;
   }
 
   #drop(key: string, b: Block): void {

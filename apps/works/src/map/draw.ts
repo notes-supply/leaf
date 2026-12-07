@@ -169,9 +169,9 @@ export class MapDrawing {
     this.#tiles.far = map;
   }
 
-  /** The land changed in a box of tiles (a town's lanes came): what was made of it is made again. */
-  changed(box: Bounds): void {
-    this.#tiles.changed(box);
+  /** The land changed in a box of tiles (a town's lanes came): what was made of it is made again. Gives all a picture drawn of it shows anew: the box and the land's blocks made again (`LandTiles.changed`). */
+  changed(box: Bounds): Bounds {
+    return this.#tiles.changed(box);
   }
 
   /** Whether a scale's pictures are all made: the land's where it has its own, else the far maps', which are whole once they came. */

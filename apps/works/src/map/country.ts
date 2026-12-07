@@ -110,9 +110,8 @@ export class CountryFar {
     this.#towns = townNames(country.region.layout.towns);
     this.#pool = landWorkers(country);
     country.came((box) => {
-      // A town's part came: the land it laid lanes on is made again, and drawn again.
-      this.#drawing?.changed(box);
-      this.#changed(box);
+      // A town's part came: the land it laid lanes on is made again, and drawn again where it shows.
+      this.#changed(this.#drawing?.changed(box) ?? box);
     });
   }
 
@@ -325,10 +324,7 @@ export class CountryFar {
 
   /** What the maps of sites changed in is drawn again. */
   #redraw(boxes: readonly Bounds[]): void {
-    for (const box of boxes) {
-      this.#drawing?.changed(box);
-      this.#changed(box);
-    }
+    for (const box of boxes) this.#changed(this.#drawing?.changed(box) ?? box);
   }
 
   /** The towns whose sites may lie in a box: each one's map of its sites asked for, and again a minute after it was. */
@@ -349,8 +345,7 @@ export class CountryFar {
   #siteMap(name: string, bytes: Uint8Array): void {
     const box = this.#sites.set(name, bytes);
     if (box === null) return;
-    this.#drawing?.changed(box);
-    this.#changed(box);
+    this.#changed(this.#drawing?.changed(box) ?? box);
   }
 
   /**

@@ -12,7 +12,8 @@ import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { Ahead, type Painting } from "./ahead.ts";
-import type { Scale } from "./draw.ts";
+import { type Scale, tilesOf } from "./draw.ts";
+import { LandTiles, Needed } from "./tiles.ts";
 
 const card = new FakeCard();
 const away = { take: (): void => undefined };
@@ -207,3 +208,63 @@ test("a tile slower than any frame's share is still made ahead, one in a later f
   g.end();
   expect(ahead.counts.whole).toBe(0);
 });
+
+test("a steady drive places the plates once a margin's travel, not every frame", () => {
+  const g = painter();
+  const clock = { t: 0 };
+  const placed = { n: 0 };
+  const p = {
+    ...painting(),
+    plates: () => {
+      placed.n++;
+      return [];
+    },
+  };
+  const ahead = new Ahead(() => clock.t);
+  // A hundred frames at five pixels a frame: 500 pixels of travel.
+  for (let k = 0; k < 100; k++, clock.t += 16) frame(g, ahead, view(192_000 + 5 * k), p, clock.t);
+  expect(placed.n).toBeLessThanOrEqual(Math.ceil(500 / 384) + 1);
+});
+
+test("a change one cell inside a tile's edge draws again the tile across it where the land's blocks it shows were made again", () => {
+  const g = painter();
+  const land = { chunk: () => new Uint8Array(0), more: () => new Uint8Array(0), at: () => 1 };
+  const tiles = new LandTiles(land, []);
+  // What a tile shows: the land's blocks it is drawn from (their pictures, by which a block made again is another).
+  const shows = new Map<string, readonly unknown[]>();
+  const blocksOf = (t: Scale): readonly unknown[] => tiles.blocks(t.s, tilesOf(t)).map((b) => b.canvas);
+  const p: Painting = {
+    px: 1,
+    plates: () => [],
+    made: (t) => !tiles.making(t.s, tilesOf(t)),
+    got: (t) => tiles.got(t.s, tilesOf(t)),
+    draw: (_g, t) => void shows.set(`${t.c.x},${t.c.y}`, blocksOf(t)),
+  };
+  const ahead = new Ahead();
+  const sc = view(192_000);
+  const region = ahead.wants(sc);
+  const step = (t: number): void => {
+    if (tiles.work(new Needed(tilesOf(region), [{ s: sc.s, box: tilesOf(region) }]), 50, () => performance.now()))
+      ahead.landCame();
+    frame(g, ahead, sc, p, t);
+  };
+  for (let t = 0; t < 4000 && (tiles.making(sc.s, tilesOf(region)) || !ahead.shows(sc)); t += 16) step(t);
+  // A site's land changed one cell inside the left edge of a tile in the view's middle.
+  const edge = (Math.floor((sc.c.x + sc.w / 2) / 256) * 256) / sc.s;
+  const y = (sc.c.y + sc.h / 2) / sc.s;
+  const box = { x0: Math.ceil(edge) + 1, y0: y, x1: Math.ceil(edge) + 2, y1: y + 1 };
+  ahead.changed(tiles.changed(box) ?? box);
+  for (let t = 4000; t < 12_000; t += 16) step(t);
+  // Every tile the view shows, as a whole redraw has it: drawn from the blocks there now.
+  for (let tx = Math.floor(sc.c.x / 256); tx * 256 < sc.c.x + sc.w; tx++)
+    for (let ty = Math.floor(sc.c.y / 256); ty * 256 < sc.c.y + sc.h; ty++) {
+      const t = { s: sc.s, c: { x: tx * 256, y: ty * 256 }, w: 256, h: 256 };
+      const [drawn, now] = [shows.get(`${t.c.x},${t.c.y}`) ?? [], blocksOf(t)];
+      const same = drawn.length === now.length && drawn.every((b, k) => b === now[k]);
+      expect([tx - Math.floor((edge * sc.s) / 256), ty, same]).toEqual([
+        tx - Math.floor((edge * sc.s) / 256),
+        ty,
+        true,
+      ]);
+    }
+}, 60_000);

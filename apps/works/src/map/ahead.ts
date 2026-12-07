@@ -86,9 +86,17 @@ const tileScale = (s: number, tx: number, ty: number): Scale => ({ s, c: { x: tx
 const holds = (d: Scale, sc: Scale): boolean =>
   d.s === sc.s && sc.c.x >= d.c.x && sc.c.y >= d.c.y && sc.c.x + sc.w <= d.c.x + d.w && sc.c.y + sc.h <= d.c.y + d.h;
 
-/** Whether the view has used up more than a third of the margin to a picture's edge. */
-const nearEdge = (d: Scale, sc: Scale): boolean =>
-  Math.min(sc.c.x - d.c.x, sc.c.y - d.c.y, d.c.x + d.w - sc.c.x - sc.w, d.c.y + d.h - sc.c.y - sc.h) < MARGIN * 0.7;
+/** Pixels from the view to a picture's nearest edge. */
+const room = (d: Scale, sc: Scale): number =>
+  Math.min(sc.c.x - d.c.x, sc.c.y - d.c.y, d.c.x + d.w - sc.c.x - sc.w, d.c.y + d.h - sc.c.y - sc.h);
+
+/** The picture the plates are placed for: the view with twice the margin round it, centred on it; placed again once the view has used half of that on a side (a margin's travel). */
+const platesFor = (sc: Scale): Scale => ({
+  s: sc.s,
+  c: { x: sc.c.x - 2 * MARGIN, y: sc.c.y - 2 * MARGIN },
+  w: sc.w + 4 * MARGIN,
+  h: sc.h + 4 * MARGIN,
+});
 
 /** Pages of tiles on the card, each with its copy on the page; a tile's slot is its place on them. */
 /** A page of tiles: its first slot, its slots a row, on the card and its copy. */
@@ -185,8 +193,8 @@ export class Ahead {
   #motion = { x: 0, y: 0 };
   #plates: { region: Scale; version: number; at: number; placed: Placed[] } | null = null;
   #under: { region: Scale; laid: Map<string, number> } | null = null;
-  /** Frames that drew a tile the view shows at once (nothing made it ahead), and tiles drawn a little a frame. */
-  readonly counts = { whole: 0, ahead: 0 };
+  /** Frames that drew a tile the view shows at once (nothing made it ahead), tiles drawn a little a frame, and the plates' placings and the milliseconds they took. */
+  readonly counts = { whole: 0, ahead: 0, placed: 0, placing: 0 };
 
   constructor(clock: () => number = () => performance.now()) {
     this.#clock = clock;
@@ -455,22 +463,25 @@ export class Ahead {
     return least.slot;
   }
 
-  /** The plates placed for the view's margin: again when the view nears its edge, or the map changed (no more than four times a second). */
+  /** The plates placed round the view (`platesFor`): again once it has come a margin's way, or the map changed (no more than four times a second); each placing counted. */
   #place(sc: Scale, p: Painting, version: number, now: number): void {
     const had = this.#plates;
     if (
       had !== null &&
       holds(had.region, sc) &&
-      !nearEdge(had.region, sc) &&
+      room(had.region, sc) >= MARGIN &&
       (had.version === version || now - had.at < AGAIN_MS)
     )
       return;
-    const region = this.#region(sc);
+    const began = this.#clock();
+    const region = platesFor(sc);
     this.#plates = {
       region,
       version,
       at: now,
       placed: placePlates(this.#scratch.g, p.plates(region), p.px, region.w, region.h),
     };
+    this.counts.placed++;
+    this.counts.placing += this.#clock() - began;
   }
 }
