@@ -63,6 +63,8 @@ function hasRoom(y: Yard, to: number, wire: Wire): boolean {
  */
 function goesOn(y: Yard, j: number, node: number, wire: Wire, del: Delivery): boolean {
   if (node < wire.segCount) return (wire.segBlocked[node] ?? 0) >= 2 && wire.nodeHeld[node] !== wire.phase;
+  // A tunnel's way-in mouth, as a belt's first tile: its tunnel's rearmost thing two places in or more (`tunnelBlocked`).
+  if ((y.span[j] ?? 0) > 0) return (wire.tunnelBlocked[tunnelOf(y, j)] ?? 0) >= 2;
   if (y.kind[j] !== SPLITTER) return hasRoom(y, (y.span[j] ?? 0) < 0 ? farOut(y, j) : ahead(y, j), wire);
   for (let way = 0; way < 3; way++) if (hasRoom(y, del.wayOut(y, j, way), wire)) return true;
   return false;
@@ -384,6 +386,52 @@ function emptyLine(y: Yard, sn: number, wire: Wire): boolean {
 /** Whether the empty belt that ends at `src` passes a thing on into `to` this tick (`lineThrough`). */
 export const lineBringsThrough = (y: Yard, to: number, src: number, wire: Wire, del: Delivery): boolean =>
   lineThrough(y, to, wire.nodeOf[to] ?? -1, src, wire, del) >= 0;
+
+/**
+ * Whether the carrier of one tile `later`, a way in of the fast merging `j` (its node) that does not take
+ * turns, steps now, ahead of what a line brings through the carrier of one tile `earlier` of an earlier
+ * way, which has stepped while that line has not (`drain`): as at a belt's way, only where its thing comes
+ * a tile or more ahead of that line's first one this tick and can go on (`goesFirst`), or that line brings
+ * nothing this tick.
+ */
+export function goesBeforeLine(
+  y: Yard,
+  j: number,
+  node: number,
+  earlier: number,
+  later: number,
+  wire: Wire,
+  del: Delivery,
+): boolean {
+  const p = singleReach(y, j, node, later, wire, del);
+  if (p < 0) return false;
+  const a = throughLine(y, j, node, earlier, wire, del);
+  return a < 0 || !goesFirst(placed(wire, node, a), placed(wire, node, p), true, aheadGoesOn(y, j, node, wire, del));
+}
+
+/** Where in `j` (its node) the first thing a line brings through the carrier of one tile `src`, which has stepped, comes to this tick: -1 for none. */
+function throughLine(y: Yard, j: number, node: number, src: number, wire: Wire, del: Delivery): number {
+  const sn = wire.nodeOf[src] ?? -1;
+  const room = sn < 0 || y.item[src] !== NONE ? -1 : roomOf(y, src, sn, wire);
+  if (room < ACROSS || !feedsTarget(y, src, y.kind[src] ?? NONE, j, del)) return -1;
+  const first = firstThrough(y, src, sn, room, wire, del);
+  const vs = CARRY[y.grade[src] ?? 0] ?? 0;
+  return first < 0 ? -1 : reach(first - ACROSS, vs, CARRY[y.grade[j] ?? 0] ?? 0, false, wire.nodePull[node] ?? 0);
+}
+
+/** How far into the empty carrier of one tile `src` (its node `sn`, `room` free) the first thing a line hands it this tick comes, where it gets through it: -1 for none. */
+function firstThrough(y: Yard, src: number, sn: number, room: number, wire: Wire, del: Delivery): number {
+  const feeds = (wire.waysIn[sn] ?? 0) & FEEDS;
+  const isSplitter = y.kind[src] === SPLITTER;
+  let first = -1;
+  for (let s = 0; s < (isSplitter ? 4 : 3); s++) {
+    if (((feeds >> s) & 1) === 0) continue;
+    const r = reachFrom(y, src, sn, mergeSource(y, src, s, isSplitter), wire, del);
+    const at = r < room ? r : room;
+    if (at >= ACROSS && at > first) first = at;
+  }
+  return first;
+}
 
 /** Whether the empty carrier of one tile `src` passes a thing on into `to` this tick (`throughReach`). */
 export const bringsThrough = (y: Yard, to: number, src: number, wire: Wire, del: Delivery): boolean =>

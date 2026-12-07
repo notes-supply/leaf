@@ -256,6 +256,13 @@ function compileTunnels(y: Yard, inCount: Uint8Array) {
 }
 
 /** A carrier of one tile faster than a tile a tick: a joiner, splitter, sorter or belt of its own, or a far mouth that takes turns. */
+/** Whether `i` is a tunnel's way-in mouth faster than a tile a tick, fed from more than one side. */
+const fedWayIn = (y: Yard, i: number, inCount: Uint8Array): boolean =>
+  SPANS[y.kind[i] ?? NONE] === 1 &&
+  (y.span[i] ?? 0) > 0 &&
+  (inCount[i] ?? 0) >= 2 &&
+  (CARRY[y.grade[i] ?? 0] ?? 0) > ACROSS;
+
 function isFastSingle(y: Yard, i: number, nodeOf: Int16Array, segCount: number, inCount: Uint8Array): boolean {
   const k = y.kind[i] ?? NONE;
   if (CARRIES[k] !== 1 || (nodeOf[i] ?? -1) < segCount || (CARRY[y.grade[i] ?? 0] ?? 0) <= ACROSS) return false;
@@ -365,6 +372,12 @@ function waysInOf(p: Plumbing, nodeCount: number, tails: readonly number[], inCo
   let any = tailsIn(p, out, tails, inCount);
   for (let i = 0; i < p.y.kind.length; i++) {
     const node = p.nodeOf[i] ?? -1;
+    if (node >= p.segCount && fedWayIn(p.y, i, inCount)) {
+      // A fast tunnel's way-in mouth fed from more than one side merges as a belt's first tile does, its tunnel the line.
+      out[node] = waysOf(p, i) | MERGING | cappedAhead(p, i);
+      any = true;
+      continue;
+    }
     if (node < p.segCount || !isFastSingle(p.y, i, p.nodeOf, p.segCount, inCount)) continue;
     // A far mouth fed from a side merges its own tunnel's things with the side's (`farline.ts`).
     const merging = (inCount[i] ?? 0) >= 2 || SPANS[p.y.kind[i] ?? NONE] === 1;
