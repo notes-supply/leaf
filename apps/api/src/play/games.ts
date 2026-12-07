@@ -109,6 +109,8 @@ export interface Held {
   readonly stored: (postcard: string | null) => void;
   /** Where it stands among everyone's as it is, brought to no moment; null for a game with no board. */
   readonly standing: () => Standing | null;
+  /** The land it stands on (`PlayedWith.stands`): its id, or null for none in particular. */
+  readonly stands: () => string | null;
 }
 
 /** A game as the play service handles it: in stored text and JSON, whatever the game's own types. */
@@ -219,6 +221,12 @@ export interface PlayedWith<State, Command> {
    * than its text read back (the Works': `copyYard`); by default the state's text, read back.
    */
   readonly copy?: (state: State) => State;
+  /**
+   * The land a state stands on (`Held.stands`), for a game whose states are set on lands from outside
+   * its commands (the Works' yard, on a site): the land's id, or null for none in particular (the
+   * guild land). None for every state by default.
+   */
+  readonly stands?: (state: State) => string | null;
 }
 
 /**
@@ -257,6 +265,10 @@ function recordsOf<Rec>(record: (id: string, body: string) => Rec | null) {
     return read;
   };
 }
+
+/** Whether a command read (null: none) is one the game's page sends by itself (`Game.chore`). */
+const choreOf = <Command>(game: { readonly chore?: (command: Command) => boolean }, command: Command | null): boolean =>
+  command !== null && game.chore?.(command) === true;
 
 /**
  * Wraps a game for the service, keeping its own types inside. A game's rules may change the state
@@ -332,6 +344,7 @@ export function played<State, Command, View, Note, Short, Rec>(
         kept = postcard;
       },
       standing: opened.standing,
+      stands: () => rest.stands?.(current()) ?? null,
     };
   };
   return {
@@ -339,10 +352,7 @@ export function played<State, Command, View, Note, Short, Rec>(
     rules: RULES[game.id],
     create: (ctx) => game.encode(game.create(ctx)),
     reads: (command) => commandOf(command) !== null,
-    chore: (raw) => {
-      const command = commandOf(raw);
-      return command !== null && game.chore?.(command) === true;
-    },
+    chore: (raw) => choreOf(game, commandOf(raw)),
     needs: (text) => game.needs?.(text) ?? [],
     read: (text, postcard, named = NONE_NAMED) => {
       const decoded = "missing" in named ? null : game.decode(text, recordsFor(named.records));
@@ -363,6 +373,14 @@ interface Telling {
   readonly heard: (room: string) => boolean;
   readonly tell: (room: string, frame: string) => void;
 }
+
+/** Tells the room where a player's state is seen (`Played.room`) that what a visitor is shown changed, at `rev`: for a change from outside the game's commands (`change.ts`). */
+export const changedIn =
+  (watchers: Telling) =>
+  (of: Played, player: PlayerId, rev: number): void => {
+    const room = of.room(player);
+    if (room !== null && watchers.heard(room)) watchers.tell(room, JSON.stringify({ t: "changed", rev, room }));
+  };
 
 /**
  * What the people in the room where a player's state is seen hear of a batch done to it (`of`'s
@@ -476,6 +494,8 @@ export const GAMES: Readonly<Record<GameId, Played>> = {
     room: (player) => visitRoom("works", player),
     yardRoom: (player, site) => yardRoom("works", player, site),
     copy: copyYard,
+    // A yard on a site stands on its land's record; on the guild land, on none in particular.
+    stands: (y) => y.land.id ?? null,
   }),
   // The town's doors and letter say what each of the member's games tells it.
   town: played(TOWN, { room: campRoom, showsDoors: true }),

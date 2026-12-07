@@ -453,7 +453,7 @@ async function boot(): Promise<Page | null> {
 
   // ---------- the clock ----------
 
-  onRefused((why) => feed(`${why}. The yard is shown as the server has it.`, "coral"));
+  onRefused((said) => feed(said, "coral"));
 
   /** What the depot had taken in a moment ago, to hear each thing arrive. */
   let heard = Float64Array.from(S.world.depot);

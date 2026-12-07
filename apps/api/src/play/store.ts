@@ -41,10 +41,14 @@ const Stored = Schema.Struct({
 });
 export type Stored = typeof Stored.Type;
 
-/** Where a player's state in a game is, as stored: its `rev`, when it is due a tend, and the postcard kept with it at that `rev` (null: none). */
+/**
+ * Where a player's state in a game is, as stored: its `rev`, when it is due a tend, the `rev` at which
+ * it was last set on a land (`placed`: 0 for never), and the postcard kept with it at that `rev` (null: none).
+ */
 const StoredAt = Schema.Struct({
   rev: Stored.fields.rev,
   dueAt: Stored.fields.dueAt,
+  placed: Schema.Int,
   postcard: Stored.fields.postcard,
 });
 export type StoredAt = typeof StoredAt.Type;
@@ -306,9 +310,10 @@ export class PlayStore extends Context.Service<
     readonly isAt: (playerId: PlayerId, game: string, rev: number) => Effect.Effect<boolean>;
     /**
      * Stores a state over the one there, its `rev` up by one, due a tend at `dueAt` (null: never), and
-     * where it stands as of that `rev` (`stood`): the batch writes its standing with it. Whatever else
-     * writes a state must raise its `rev` too: Leaf holds a copy while the `rev` is its own; and its
-     * standing is then worked out again (`restand`).
+     * where it stands as of that `rev` (`stood`): the batch writes its standing with it; and, for a
+     * state it sets on a land (`places`: a home taken or moved), that `rev` as where it was placed
+     * (`placed`). Whatever else writes a state must raise its `rev` too: Leaf holds a copy while the
+     * `rev` is its own; and its standing is then worked out again (`restand`).
      */
     readonly write: (
       playerId: PlayerId,
@@ -317,6 +322,7 @@ export class PlayStore extends Context.Service<
       guest: boolean,
       now: number,
       dueAt: number | null,
+      places?: boolean,
     ) => Effect.Effect<void>;
     /** What a command answered (its notes or its refusal, as JSON), if it was done before. */
     readonly answered: (playerId: PlayerId, game: string, commandId: string) => Effect.Effect<Option.Option<string>>;
@@ -420,7 +426,7 @@ export class PlayStore extends Context.Service<
       const storedAt = SqlSchema.findOneOption({
         Request: Schema.Struct({ playerId: Schema.String, game: Schema.String }),
         Result: StoredAt,
-        execute: (of) => sql`SELECT s.rev, s.due_at AS dueAt, ${kept(of)}`,
+        execute: (of) => sql`SELECT s.rev, s.due_at AS dueAt, s.placed, ${kept(of)}`,
       });
       const due = SqlSchema.findAll({
         Request: Schema.Struct({ game: Schema.String, now: Schema.Int }),
@@ -519,10 +525,10 @@ export class PlayStore extends Context.Service<
             Effect.map((rows) => rows.length > 0),
             Effect.orDie,
           ),
-        write: (playerId, game, state, guest, now, dueAt) =>
+        write: (playerId, game, state, guest, now, dueAt, places = false) =>
           sql`
             UPDATE play_state SET rev = rev + 1, state = ${state}, guest = ${guest ? 1 : 0}, updated_at = ${now}, due_at = ${dueAt},
-            stood = rev + 1 WHERE player_id = ${playerId} AND game = ${game}
+            stood = rev + 1, placed = CASE WHEN ${places ? 1 : 0} = 1 THEN rev + 1 ELSE placed END WHERE player_id = ${playerId} AND game = ${game}
           `.pipe(Effect.asVoid, Effect.orDie),
         answered: (playerId, game, commandId) =>
           answered({ playerId, game, commandId }).pipe(Effect.map(Option.map((row) => row.result)), Effect.orDie),

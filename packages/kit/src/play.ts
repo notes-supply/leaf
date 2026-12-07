@@ -26,6 +26,11 @@
  * - A game whose page keeps a copy of its own with the same rules may be answered short
  *   (`PlayReader.short`, `Game.answer`): a batch's answer is then not the state, and the page hears
  *   it (`onAnswer`); only a read of the state (`refresh`) takes the copy's place.
+ * - Each command goes with what the page played on as it was sent (`on`: the land its state stands on
+ *   and where it was set on it, as Leaf's last read said), and a batch holds only commands of one.
+ *   Leaf does none of a batch that plays on what the state stands on no more (a home taken or moved
+ *   from another page: 409 `moved`): that batch and everything queued behind it, made on the same
+ *   ground, are answered `moved` and never sent again, and the page reads its state again.
  * - During a deploy a call can reach the Leaf before this one, which cannot read the state the new
  *   one wrote (409 `state_unreadable`): it is asked again each second for 30 seconds (`NOT_YET`), and
  *   only then stops the page, for a state that does not read, with nothing sent again: the page
@@ -192,13 +197,62 @@ function endOf(reply: { status: number; body: unknown }): Trouble | null {
 /** Why a play sends nothing more: a trouble its page is told of, signed in as somebody else or rules older than Leaf's (the page loads again), or the page put it away (`close`). */
 export type Stopped = Trouble | "not_you" | "outdated" | "put_away";
 
-/** A command for Leaf: its id, what it is, what the page shows it doing, its size as sent, and who waits for its answer. */
+/**
+ * A command for Leaf: its id, what it is, what the page shows it doing, its size as sent, what the
+ * page played on as it was sent (`on`; undefined where Leaf has not said, a Leaf from before), and
+ * who waits for its answer.
+ */
 interface Pending<View, Command, Note> {
   readonly id: string;
   readonly command: Command;
   readonly predict: ((copy: View) => View) | undefined;
   readonly size: number;
+  readonly on: string | null | undefined;
   readonly answer: (a: Answer<Note>) => void;
+}
+
+/** What Leaf's answer says the page plays on (`on`); `was` for an answer that says nothing of it (a Leaf from before). */
+const onOf = (body: Record<string, unknown>, was?: string | null): string | null | undefined =>
+  typeof body.on === "string" || body.on === null ? body.on : was;
+
+/** Code Leaf answered a batch with, for one it did none of (409: `not_you`, `moved`, `state_unreadable`). */
+const codeOf = (reply: { status: number; body: unknown }): unknown =>
+  reply.status === 409 && isRecord(reply.body) ? reply.body.code : undefined;
+
+/**
+ * A batch as it goes to Leaf: who the page believes it is (`player`), the rules it plays by (Leaf
+ * does none of a batch made by other rules than its own, and answers as a read, so the page loads
+ * again), what its commands were played on (`on`, one for the batch: `fitting`), and each command
+ * with its id.
+ */
+function bodyFor(
+  player: string,
+  rules: string,
+  batch: readonly { readonly id: string; readonly command: object; readonly on: string | null | undefined }[],
+): string {
+  const played = batch[0]?.on;
+  return JSON.stringify({
+    player,
+    rules,
+    ...(played === undefined ? {} : { on: played }),
+    commands: batch.map((p) => ({ ...p.command, id: p.id })),
+  });
+}
+
+/** Each command's answer in a batch's (`results`), read by the game's reader; null for notes these rules could not have made. */
+function answersOf<Note>(results: unknown, notesOf: (v: unknown) => Note[] | null): Map<string, Answer<Note>> | null {
+  const answers = new Map<string, Answer<Note>>();
+  for (const r of Array.isArray(results) ? results : []) {
+    if (!isRecord(r) || typeof r.id !== "string") continue;
+    if (typeof r.refused === "string") {
+      answers.set(r.id, { refused: r.refused });
+      continue;
+    }
+    const notes = notesOf(r.notes);
+    if (notes === null) return null;
+    answers.set(r.id, { notes });
+  }
+  return answers;
 }
 
 /**
@@ -220,26 +274,35 @@ export type Line<P> =
     }
   | { readonly at: "stopped"; readonly why: Stopped };
 
-/** What moves a line on: a command sent, the state asked for, the request on its way answered or failed, its wait over, or a stop. */
+/**
+ * What moves a line on: a command sent, the state asked for, the request on its way answered or
+ * failed, its wait over, everything waiting let go (`dropped`: made on ground the state stands on no
+ * more), or a stop.
+ */
 export type LineEvent<P> =
   | { readonly do: "send"; readonly p: P }
   | { readonly do: "read"; readonly done: Promise<void> }
   | { readonly do: "answered" }
   | { readonly do: "failed" }
   | { readonly do: "again" }
+  | { readonly do: "dropped" }
   | { readonly do: "stop"; readonly why: Stopped };
 
 /**
  * How many from the front of a line of commands one request holds: `MOST_COMMANDS`, and no more than
- * `MOST_BYTES` of them, so that a few long ones together do not make a body Leaf will not read.
- * Always at least the first.
+ * `MOST_BYTES` of them, so that a few long ones together do not make a body Leaf will not read; and
+ * only those played on what the first was (`on`), which the request names. Always at least the first.
  */
-export function fitting(line: readonly { readonly size: number }[], most = MOST_COMMANDS, bytes = MOST_BYTES): number {
+export function fitting(
+  line: readonly { readonly size: number; readonly on?: string | null | undefined }[],
+  most = MOST_COMMANDS,
+  bytes = MOST_BYTES,
+): number {
   let n = 0;
   let size = 0;
   for (const p of line) {
     size += p.size;
-    if (n > 0 && (n >= most || size > bytes)) break;
+    if (n > 0 && (n >= most || size > bytes || p.on !== line[0]?.on)) break;
     n++;
   }
   return n;
@@ -274,6 +337,8 @@ export function stepLine<P extends { readonly size: number }>(l: Line<P>, e: Lin
       return l.at === "sending" ? { ...l, at: "waiting", tries: l.tries + 1 } : l;
     case "again":
       return l.at === "waiting" ? { ...l, at: "sending" } : l;
+    case "dropped":
+      return { at: "idle" };
   }
 }
 
@@ -358,6 +423,8 @@ export async function openPlay<View, Command extends object, Note, Short = never
   /** Leaf's state as it last answered. */
   let base: View = opened;
   let rev = typeof first.body.rev === "number" ? first.body.rev : 0;
+  /** What the page plays on, as Leaf's last read said (`onOf`): each command sent goes with it. */
+  let playing = onOf(first.body);
   /** What the page is showing: Leaf's state with what is waiting worked out on top. */
   let copy: View = base;
   /** When the page last called Leaf, and whether it says nothing of itself (a visit, or a page put aside). */
@@ -387,14 +454,6 @@ export async function openPlay<View, Command extends object, Note, Short = never
   /** Leaf's state with every prediction still waiting worked out on top. */
   const rebuild = (waiting: readonly P[]): View => waiting.reduce((on, p) => predicted(p, on), base);
 
-  /**
-   * A batch as it goes to Leaf: who the page believes it is, the rules it plays by (Leaf does none of
-   * a batch made by other rules than its own, and answers as a read, so the page loads again), and
-   * each command with its id.
-   */
-  const bodyOf = (batch: readonly P[]): string =>
-    json({ player: options.player, rules: RULES[game], commands: batch.map((p) => ({ ...p.command, id: p.id })) });
-
   function tell(differs: boolean): void {
     for (const fn of hearers) fn(copy, differs);
   }
@@ -421,17 +480,8 @@ export async function openPlay<View, Command extends object, Note, Short = never
     const short = batch.length > 0 && reader.short !== undefined;
     const view = short ? null : reader.view(body.state);
     if (!short && view === null) return null;
-    const answers = new Map<string, Answer<Note>>();
-    for (const r of Array.isArray(body.results) ? body.results : []) {
-      if (!isRecord(r) || typeof r.id !== "string") continue;
-      if (typeof r.refused === "string") {
-        answers.set(r.id, { refused: r.refused });
-        continue;
-      }
-      const notes = reader.notes(r.notes);
-      if (notes === null) return null;
-      answers.set(r.id, { notes });
-    }
+    const answers = answersOf(body.results, (v) => reader.notes(v));
+    if (answers === null) return null;
     if (typeof body.rev === "number") rev = body.rev;
     // Leaf's word on the purse as of the answer, taken as what the batch was shown to owe goes.
     const word = readBalances(body.purse);
@@ -446,6 +496,7 @@ export async function openPlay<View, Command extends object, Note, Short = never
     // What the page was showing, as it stands now: whatever the page did to it shows as a difference.
     const shown = json(copy);
     base = view;
+    playing = onOf(body, playing);
     copy = rebuild(behind);
     return () => {
       settle(ids, word);
@@ -491,9 +542,26 @@ export async function openPlay<View, Command extends object, Note, Short = never
     } else if (why !== "put_away") for (const fn of troubled) fn(why);
   }
 
+  /**
+   * Leaf did none of `left`: each is answered `code`, the copy is Leaf's state with what is still
+   * `behind` worked out on top (a game answered short keeps no copy here to put right), and the line
+   * moves on (`then`: to what is behind, or letting everything go).
+   */
+  function refuse(left: readonly P[], code: string, behind: readonly P[], then: "answered" | "dropped"): void {
+    if (!reader.short) copy = rebuild(behind);
+    move({ do: then }, () => {
+      settle(
+        left.map((p) => p.id),
+        null,
+      );
+      answered(left, new Map(left.map((p) => [p.id, { refused: code }])));
+      if (!reader.short) tell(true);
+    });
+  }
+
   /** Sends a batch, and moves the line on by Leaf's answer to it; an answer to a batch the line has left is let go. */
   async function post(batch: readonly P[]): Promise<void> {
-    const body = bodyOf(batch);
+    const body = bodyFor(options.player, RULES[game], batch);
     const reply = await patiently(() =>
       call(path, { method: "POST", headers: { "Content-Type": "application/json" }, body }),
     );
@@ -504,23 +572,13 @@ export async function openPlay<View, Command extends object, Note, Short = never
       return heard ? move({ do: "answered" }, heard) : move({ do: "stop", why: "outdated" });
     }
     if (reply.status === 401) return move({ do: "stop", why: "signedout" });
+    // Played on ground the state stands on no more (a home taken or moved from another page): none of
+    // it was done, and nothing queued behind it, made on the same ground, is ever sent.
+    if (codeOf(reply) === "moved") return refuse([...batch, ...behind], "moved", [], "dropped");
     // Signed in as somebody else since this page opened: nothing of theirs is sent from it.
-    if (reply.status === 409 && isRecord(reply.body) && reply.body.code === "not_you") {
-      return move({ do: "stop", why: "not_you" });
-    }
-    if (reply.status === 400 || reply.status === 413) {
-      // Leaf will not take these commands as they are; sending them again would not change that.
-      // A game answered short keeps no copy here to put right.
-      if (!reader.short) copy = rebuild(behind);
-      return move({ do: "answered" }, () => {
-        settle(
-          batch.map((p) => p.id),
-          null,
-        );
-        answered(batch, new Map(batch.map((p) => [p.id, { refused: "invalid_command" }])));
-        if (!reader.short) tell(true);
-      });
-    }
+    if (codeOf(reply) === "not_you") return move({ do: "stop", why: "not_you" });
+    // Leaf will not take these commands as they are; sending them again would not change that.
+    if (reply.status === 400 || reply.status === 413) return refuse(batch, "invalid_command", behind, "answered");
     // Still so once waited for: the page says so, and sends nothing more.
     if (unreadable(reply)) return move({ do: "stop", why: "unreadable" });
     if (reply.status === 403 || reply.status === 404) return move({ do: "stop", why: "closed" });
@@ -567,7 +625,7 @@ export async function openPlay<View, Command extends object, Note, Short = never
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: bodyOf(left.slice(0, n)),
+        body: bodyFor(options.player, RULES[game], left.slice(0, n)),
         keepalive: true,
       })
       .catch(() => undefined);
@@ -609,7 +667,7 @@ export async function openPlay<View, Command extends object, Note, Short = never
         if (line.at === "stopped") return answer({ refused: line.why });
         const id = given ?? names.next();
         const size = json(command).length + ID_ROOM;
-        const pending: P = { id, command, predict, size, answer };
+        const pending: P = { id, command, predict, size, on: playing, answer };
         copy = predicted(pending, copy);
         owe(id, coins);
         move({ do: "send", p: pending });

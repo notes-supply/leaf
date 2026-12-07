@@ -93,6 +93,13 @@ export class Missing extends Schema.Error<Missing>("Missing")(
 export class NotYou extends Schema.Error<NotYou>("NotYou")(answer("not_you"), { httpApiStatus: 409 }) {}
 
 /**
+ * Commands from a page that plays on what the state stood on before a home was taken or moved
+ * (`on`, Leaf's `playsOn`): their tiles are other ground now. Nothing of the batch was done; the
+ * page reads the state again, and does none of what it was holding.
+ */
+export class Moved extends Schema.Error<Moved>("Moved")(answer("moved"), { httpApiStatus: 409 }) {}
+
+/**
  * The player's state in a game, as Leaf stored it, does not read (a rules change that forgot an
  * older state, say). Nothing was done; it is kept as it is, and Leaf has logged whose it is.
  */

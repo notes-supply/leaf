@@ -58,6 +58,7 @@ import {
   doNow,
   gate,
   letGo,
+  MOVED,
   onRefused,
   openYard,
   runYard,
@@ -544,7 +545,33 @@ describe("the yard, on Leaf", () => {
     fake.elsewhere({ do: "build", kind: "mill", dir: 0, ...a });
     doNow(act({ do: "build", kind: "belt", dir: 0, ...a }));
     await until(() => kindAt(a) === "mill");
-    expect([told, fake.leaf.reads.length, differences()]).toEqual([["That could not be done after all"], 2, 0]);
+    expect([told, fake.leaf.reads.length, differences()]).toEqual([
+      ["That could not be done after all. The yard is shown as the server has it."],
+      2,
+      0,
+    ]);
+  });
+
+  test("commands Leaf did none of, the yard set on other ground from another page: said once, none sent again, the yard read where it stands", async () => {
+    const fake = await opened();
+    const [a, b] = clear(2);
+    if (!a || !b) throw new Error("no room");
+    const told: string[] = [];
+    onRefused((said) => told.push(said));
+    let posts = 0;
+    net.world?.done();
+    net.world = standin({
+      ...fake.routes,
+      "POST /v1/game/play/works": (): Reply => {
+        posts++;
+        return { status: 409, body: { code: "moved", message: "Your yard has moved since this page read it" } };
+      },
+    });
+    doNow(act({ do: "build", kind: "belt", dir: 0, ...a }));
+    doNow(act({ do: "build", kind: "belt", dir: 0, ...b }));
+    await until(() => fake.leaf.reads.length >= 2);
+    await Bun.sleep(5);
+    expect([told, posts, kindAt(a), kindAt(b), differences()]).toEqual([[MOVED], 1, undefined, undefined, 0]);
   });
 
   /** Ways Leaf hangs an order: a yard to open, and what the member (or the depot) does to it. */

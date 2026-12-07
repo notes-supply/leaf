@@ -7,6 +7,7 @@ import { isRecord } from "./net.ts";
 import {
   type Answer,
   type Answered,
+  fitting,
   type Line,
   type LineEvent,
   NOT_YET,
@@ -728,6 +729,73 @@ describe("where a play's line is", () => {
     ],
   ])("%s", (_name, from, event, to) => {
     expect(stepLine(from, event)).toEqual(to);
+  });
+});
+
+/** The counter's Leaf, its reads saying what a page plays on (`on`), which it holds against each batch: 409 `moved` for another. */
+function placedLeaf() {
+  const { leaf, routes } = counterLeaf(0);
+  const ground = { on: "land-a@3" as string | null };
+  const named: unknown[] = [];
+  const post = (sent: Sent): Reply => {
+    const on = isRecord(sent.body) ? sent.body.on : undefined;
+    named.push(on);
+    if (on !== ground.on) return { status: 409, body: { code: "moved", message: "Your yard has moved" } };
+    return routes["POST /v1/game/play/raid"](sent);
+  };
+  return {
+    leaf,
+    ground,
+    named,
+    routes: {
+      "GET /v1/game/play/raid": () => ({
+        status: 200,
+        body: { rev: leaf.rev, now: "x", state: { n: leaf.n }, on: ground.on },
+      }),
+      "POST /v1/game/play/raid": post,
+    } satisfies Record<string, Route>,
+  };
+}
+
+/** A command as a line holds it, played on `ground`. */
+const playedOn = (id: string, ground: string | null | undefined) => ({ id, size: 10, on: ground });
+
+describe("a state set on other ground from another page", () => {
+  test("each batch names what the last read said the page plays on, and none to a Leaf that says nothing of it", async () => {
+    const placed = placedLeaf();
+    const play = await opened(placed.routes);
+    expect(await play.send({ do: "add", by: 1 })).toEqual({ notes: ["added 1"] });
+    expect(placed.named).toEqual(["land-a@3"]);
+    world?.done();
+    const before = counterLeaf(0);
+    const old = await opened(before.routes);
+    await old.send({ do: "add", by: 1 });
+    expect(world?.sent.filter((s) => s.method === "POST").map((s) => isRecord(s.body) && "on" in s.body)).toEqual([
+      false,
+    ]);
+  });
+
+  test("answered moved: the batch and everything queued behind it are answered so and never sent again", async () => {
+    const placed = placedLeaf();
+    const play = await opened(placed.routes);
+    // A home taken from another page: the ground the page drew is not the yard's now.
+    placed.ground.on = "land-b@9";
+    const a = play.send({ do: "add", by: 1 }, add(1));
+    const b = play.send({ do: "add", by: 2 }, add(2));
+    const c = play.send({ do: "add", by: 3 }, add(3));
+    expect([await a, await b, await c]).toEqual([{ refused: "moved" }, { refused: "moved" }, { refused: "moved" }]);
+    expect(placed.named).toEqual(["land-a@3"]);
+    expect([play.waiting(), play.state, placed.leaf.n]).toEqual([false, { n: 0 }, 0]);
+    // Read again, the page plays on the ground the yard stands on now, and what it sends then is done.
+    await play.refresh();
+    expect(await play.send({ do: "add", by: 4 })).toEqual({ notes: ["added 4"] });
+    expect([placed.named, placed.leaf.n]).toEqual([["land-a@3", "land-b@9"], 4]);
+  });
+
+  test("a batch holds commands played on one ground only", () => {
+    expect(fitting([playedOn("a", "x@1"), playedOn("b", "x@1"), playedOn("c", "y@2"), playedOn("d", "y@2")])).toBe(2);
+    expect(fitting([playedOn("a", null), playedOn("b", undefined)])).toBe(1);
+    expect(fitting([playedOn("a", undefined), playedOn("b", undefined)])).toBe(2);
   });
 });
 

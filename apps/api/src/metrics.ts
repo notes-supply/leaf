@@ -93,6 +93,9 @@ export type CommandOutcome = "taken" | "refused" | "failed" | "slow" | "invalid"
 export const playCommands = seriesOf(
   Metric.counter("leaf_play_commands_total", { description: "Play commands, by game and outcome", incremental: true }),
 );
+/** Counts `n` play commands of a game by what became of them. */
+export const playOutcome = (game: string, what: CommandOutcome, n: number) =>
+  n === 0 ? Effect.void : Metric.update(playCommands({ game, outcome: what }), n);
 
 /** Where a play job's time went: waiting its turn, running the state on, reading and writing its text, in SQLite, and the rest. */
 export type JobPhase = "queue" | "simulation" | "codec" | "sqlite" | "other";

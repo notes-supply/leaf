@@ -101,6 +101,21 @@ export const keep = (leaf: ReturnType<typeof testLeaf>, player: PlayerId, yard: 
       INSERT INTO play_state (player_id, game, rev, state, updated_at) VALUES (${player}, 'works', 1, ${FACTORY.encode(yard)}, ${T0})
     `,
   );
+/**
+ * What a page that read the player's yard now names with each batch (`on`, as Leaf answers it:
+ * `playsOn`): the home's land record and the `rev` it was placed at; null on the guild land, never
+ * placed. Read off what is stored, so asking runs no job (`country-stale-page.test.ts` holds it to
+ * Leaf's answer).
+ */
+export async function onNow(leaf: ReturnType<typeof testLeaf>, player: PlayerId): Promise<string | null> {
+  const [row] = await leaf.query<{ state: string; placed: number }>(
+    (sql) => sql`SELECT state, placed FROM play_state WHERE player_id = ${player} AND game = 'works'`,
+  );
+  if (row === undefined) return null;
+  const land: unknown = Reflect.get(Object(JSON.parse(row.state)), "land");
+  const home = typeof land === "string" ? land : null;
+  return home === null && row.placed === 0 ? null : `${home ?? "guild"}@${row.placed}`;
+}
 export const stateOf = async (leaf: ReturnType<typeof testLeaf>, player: PlayerId) =>
   (await leaf.query<{ state: string }>((sql) => sql`SELECT state FROM play_state WHERE player_id = ${player}`))[0]
     ?.state;

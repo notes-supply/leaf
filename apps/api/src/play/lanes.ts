@@ -66,6 +66,8 @@ export interface Lane {
   /** The line: the jobs in the order they came, the one being done first. */
   readonly jobs: Job[];
   copy: Copy | undefined;
+  /** The `rev` at which the state stored was last set on a land (`placed`), as each job reads it; none for 0. */
+  placed?: number;
 }
 
 /** Which job it is: a player's open, visit or batch, or Leaf's own tend. */

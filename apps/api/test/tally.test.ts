@@ -500,6 +500,7 @@ describe("the counters' first counts", () => {
         await before.query((sql) => sql`DROP TABLE ${sql(table)}`);
       }
       await before.query((sql) => sql`DROP INDEX play_kept_slot`);
+      await before.query((sql) => sql`ALTER TABLE play_state DROP COLUMN placed`);
       await before.query((sql) => sql`DROP INDEX play_state_unstood`);
       await before.query((sql) => sql`ALTER TABLE play_state DROP COLUMN stood`);
       await before.query((sql) => sql`DROP TABLE sign_ins`);

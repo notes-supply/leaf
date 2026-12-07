@@ -47,11 +47,17 @@ function onFile<A, E>(path: string, program: Effect.Effect<A, E, SqlClient.SqlCl
 }
 
 /** Runs SQL against the database file at `path`. */
-/** Undoes migrations 57, 56, 55 and 54: no site's natural land, no claim and no land record kept. */
+/** Undoes migration 58: no state's placing on a land kept. */
+const beforePlayPlaced = (sql: SqlClient.SqlClient) => sql`ALTER TABLE play_state DROP COLUMN placed`;
+
+/** Undoes migrations 58, 57, 56, 55 and 54: no placing, no site's natural land, no claim and no land record kept. */
 const beforeWorksLands = (sql: SqlClient.SqlClient) =>
   Effect.andThen(
-    sql`DROP TABLE country_natural_lands`,
-    Effect.andThen(sql`DROP TABLE world_claims`, sql`DROP TABLE works_lands`),
+    beforePlayPlaced(sql),
+    Effect.andThen(
+      sql`DROP TABLE country_natural_lands`,
+      Effect.andThen(sql`DROP TABLE world_claims`, sql`DROP TABLE works_lands`),
+    ),
   );
 
 /** Undoes migrations 55, 54 and 52 (53 changed only rows): no claim, no land record, and no Leaf role. */
@@ -334,6 +340,7 @@ describe("the database", () => {
       { migration_id: 55, name: "world_claims" },
       { migration_id: 56, name: "world_claims_moved" },
       { migration_id: 57, name: "country_natural_lands" },
+      { migration_id: 58, name: "play_placed" },
     ]);
     // Each feed has its own lease and cursor, not started yet.
     expect(await query(path, (sql) => sql`SELECT name, started_at, cursor FROM sync_state ORDER BY name`)).toEqual([
@@ -414,7 +421,7 @@ describe("the database", () => {
 
     expect(account.balance).toBe(110);
     expect(await query(path, (sql) => sql`SELECT max(migration_id) AS latest FROM effect_sql_migrations`)).toEqual([
-      { latest: 57 },
+      { latest: 58 },
     ]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM announcements`)).toEqual([{ n: 0 }]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM saves`)).toEqual([{ n: 0 }]);
