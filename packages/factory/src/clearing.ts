@@ -1,18 +1,19 @@
 /**
  * Clearing a plot: every plot past the first ring is cleared before it is bought, with goods the
- * yard delivers to the depot (`Plotted.clearing`). A yard clears one plot at a time
- * (`Yard.clearing`), taken on from a plot for sale that touches its land; the depot gives to it after
- * the node in hand and before the side orders (`orders.ts`). Handed over once it has all it wants,
+ * yard delivers to the depot (`Plotted.clearing`), or at an outpost to its house, carted from home
+ * (`kinds/house.ts`). A yard clears one plot at a time (`Yard.clearing`), taken on from a plot for sale
+ * that touches its land; the depot gives to it after the node in hand and before the side orders
+ * (`orders.ts`), the house to its own and to nothing else. Handed over once it has all it wants,
  * the plot is cleared for good (`Yard.cleared`), and only then is it bought, with Coins, at its price
  * then (`plotRefusal`). Stopped, what was delivered to it is not given back.
  *
  * Both copies of a yard clear alike, from the tables and the commands: nothing is drawn from the seed.
  */
-import { num } from "@sequoia-leaf/core";
-
 import { plotState } from "./build.ts";
+import { goodsIn } from "./kinds/say.ts";
 import { isFilled } from "./orders.ts";
-import { ALL_ITEMS, ITEM_INFO, type Plot } from "./tables.ts";
+import { ALL_ITEMS, type Plot } from "./tables.ts";
+import { KIT } from "./wire.ts";
 import { counts, type Yard } from "./yard.ts";
 
 /** Where a plot's clearing stands: none is needed, it is still to clear, it is being cleared, or it is cleared. */
@@ -31,14 +32,7 @@ const clearingOf = (y: Yard, p: Plot): Float64Array | null => y.land.plots[p]?.c
 const nameOf = (y: Yard, p: Plot): string => y.land.plots[p]?.name ?? "That plot";
 
 /** Goods by how many, in words: "600 lanterns and 900 pipes". */
-export function goodsText(want: Float64Array): string {
-  const words = ALL_ITEMS.flatMap((k) => {
-    const n = want[k] ?? 0;
-    return n > 0 ? [`${num(n)} ${ITEM_INFO[k]?.many ?? ""}`] : [];
-  });
-  const last = words.pop() ?? "";
-  return words.length === 0 ? last : `${words.join(", ")} and ${last}`;
-}
+export const goodsText = (want: Float64Array): string => goodsIn(KIT, want);
 
 /** Why a plot's clearing cannot be taken on just now, or nothing if it can. */
 export function clearRefusal(y: Yard, p: Plot): string | null {

@@ -4,10 +4,23 @@
  * holds, and what a piece does a minute (`rateOf`). `status.ts` asks each kind how it stands; this
  * is what the kinds say it with.
  */
+import { num } from "@sequoia-leaf/core";
+
 import type { Item, Recipe } from "../tables.ts";
 import type { Yard } from "../yard.ts";
 import type { Words } from "./kind.ts";
 import type { Kit } from "./kit.ts";
+
+/** Goods by how many, in words, the first thing first: "600 lanterns and 900 pipes" (`want`, by thing). */
+export function goodsIn(k: Kit, want: ArrayLike<number>): string {
+  const words: string[] = [];
+  for (let n = 0; n < k.ITEM_INFO.length; n++) {
+    const count = want[n] ?? 0;
+    if (count > 0) words.push(`${num(count)} ${k.ITEM_INFO[n]?.many ?? ""}`);
+  }
+  const last = words.pop() ?? "";
+  return words.length === 0 ? last : `${words.join(", ")} and ${last}`;
+}
 
 /** How a thing stands: doing its job, with nothing to do just now, or in trouble that will not mend itself. */
 export const STATES = [

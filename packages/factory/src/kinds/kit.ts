@@ -150,6 +150,7 @@ export interface Kit {
   // What reaches the depot and the research; power.
   readonly deliver: typeof Orders.deliver;
   readonly giveGoal: typeof Orders.giveGoal;
+  readonly giveClearing: typeof Orders.giveClearing;
   readonly litOf: typeof Power.litOf;
   readonly litAt: typeof Power.litAt;
   /** The share of ticks the yard's machines work at, as its power lets them (`power`). */

@@ -10,6 +10,7 @@ import {
   ALL_ITEMS,
   CARRY,
   GATHERING,
+  GOALS,
   GROW_OF,
   grownIn,
   type Item,
@@ -179,3 +180,20 @@ export function lineHours(n: Item, count: number): number {
   const cells = lineHours(CHARGED.plain, rocket.cells * count);
   return rocket.parts.reduce((sum, p) => sum + lineHours(p.item, p.need * count), cells);
 }
+
+/**
+ * The tier whose goals first want each thing, by its number: anything a goal of that tier wants, or
+ * anything down the tree that makes it (`tree`: what makes what it wants, all the way to the ground).
+ * An outpost's offer says when its town's things are first wanted (`docs/COUNTRY.md` 10); null for a
+ * thing no goal wants.
+ */
+export const FIRST_WANTED: readonly (number | null)[] = (() => {
+  const first: (number | null)[] = ALL_ITEMS.map(() => null);
+  const mark = (b: Branch, tier: number): void => {
+    const was = first[b.item] ?? null;
+    if (was === null || tier < was) first[b.item] = tier;
+    for (const f of b.from) mark(f, tier);
+  };
+  for (const g of GOALS) for (const n of ALL_ITEMS) if ((g.want[n] ?? 0) > 0) mark(tree(n, 1), g.tier);
+  return first;
+})();

@@ -10,7 +10,8 @@
  * (`cartAt`): a page works it out for any route whose two ends it knows, and Leaf tells pages no cart
  * one by one. A route's carts go round evenly spaced: each takes `oneWay` ticks each way at
  * `CART_PACE` tiles a second, so cart `c` of `n` leaves the loading dock every round trip at the tick
- * `since + c × round / n`. Leaving empty, it takes what waits at the loading dock, up to `CART_HOLDS`
+ * `since + c × round / n`. A route's carts begin `CARTS_WAIT` after it is joined (`since`), the first
+ * coming back to the dock meanwhile, so the first leaves with what the dock took in that time. Leaving empty, it takes what waits at the loading dock, up to `CART_HOLDS`
  * things, and wakes what waited to hand into the dock; arriving, the cart whose load was taken first
  * of those aboard (`ORDER`) gives the cart dock all it has room for (the dock holds `CART_HOLDS`) and
  * keeps the rest, which it carries round and gives at its next arrival. A cart still carrying a load
@@ -72,6 +73,11 @@ export const CART_PACE = 16;
 /** What a cart costs past the first two, in Coins, and how much dearer each next is, in thousandths. */
 export const CART_FIRST = 2_000;
 export const CART_RISE = 1_050;
+/**
+ * Ticks a route's carts wait after it is joined before the first leaves: three minutes, so the first
+ * leaves with a load (a grade III gatherer's 240) and arrives one way after that, at any distance.
+ */
+export const CARTS_WAIT = 1_800;
 /** The routes a player may have for each outpost they hold: four, twelve with three (the balance pass, `docs/COUNTRY.md` 10). */
 export const ROUTES_EACH = 4;
 /** Ticks a second. */
@@ -190,7 +196,7 @@ export function joinDocks(
     return "That dock has a route already";
   home.routes = [
     ...home.routes,
-    routeOf({ from, load, to, drop, length: Math.max(1, Math.round(length)), since: home.tick }),
+    routeOf({ from, load, to, drop, length: Math.max(1, Math.round(length)), since: home.tick + CARTS_WAIT }),
   ];
   home.rev++;
   return null;
