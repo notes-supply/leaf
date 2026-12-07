@@ -21,9 +21,11 @@ import { layer } from "@sequoia-leaf/kit/dialog.ts";
  * up holds nothing, its button not offered, until its town is asked again, because a take moves the
  * price; so does an outpost given up (`anew`).
  *
- * Each card has a number, and every ask and every retry belongs to the card that made it. An answer is
- * taken only by the card still up with that number. A card put away or replaced lets its retries go
- * with it (its own scope, `turns`).
+ * Every ask of Leaf about the card's town has a number of its own (`#ask` hands them out), and the
+ * card holds the number of the one ask whose answer it will take: a card opened, choices let go after
+ * a take or an outpost given up, or a retry, each asks anew, and every earlier answer is nothing from
+ * then on (`#answered` is the one place that compares). A retry belongs to its ask (its own scope,
+ * `turns`): a newer ask, or the card put away, lets it go.
  */
 import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
@@ -123,11 +125,10 @@ interface Told {
   readonly words: string;
 }
 
-/** A card up: its number, its site, its town's number, Leaf's word on that town, and what a take of it came to. */
+/** A card up: its site and its town's number, the number of the ask whose answer it takes, Leaf's word on that town, and what a take of it came to. */
 interface Card {
-  readonly id: number;
   readonly opened: Opened;
-  readonly life: Scope;
+  asking: number;
   choices: OutpostChoices | null;
   said: string | null;
 }
@@ -141,12 +142,13 @@ export class OutpostOffer {
   #phase: Phase = "none";
   #card: Card | null = null;
   #take: Taking | null = null;
-  #cards = 0;
+  #asks = 0;
   #layered: (() => void) | null = null;
   readonly #leaf: Outposts;
   readonly #page = offerOnPage(outpostCard);
   readonly #life = scope().child();
-  readonly #turn = this.#life.turns();
+  /** The newest ask's scope, for its retry: closed by a newer ask or the card put away. */
+  readonly #askLife = this.#life.turns();
 
   /** What each act does (`OfferAct`); a take's gives its end. */
   readonly #acts: Readonly<Record<OfferAct, (t: Told) => Promise<void> | null>> = {
@@ -227,7 +229,7 @@ export class OutpostOffer {
     if (card === null) return;
     card.choices = null;
     this.#redraw();
-    void this.#ask(card.id);
+    this.#ask();
   }
 
   /** An event: the phase it moves to, and what it does (`MOVES`). */
@@ -237,35 +239,41 @@ export class OutpostOffer {
     return this.#acts[act]({ opened, take: this.#take, words });
   }
 
-  /** A new card up, with a number of its own and a scope of its own; the card before let go. */
+  /** A new card up, its town asked; the card before let go, and its asks with it. */
   #show(opened: Opened): void {
-    const id = ++this.#cards;
-    this.#card = { id, opened, life: this.#turn(id), choices: null, said: null };
+    this.#card = { opened, asking: 0, choices: null, said: null };
     this.#layered ??= layer(this.#page.at, () => this.close());
     sfx.open();
     this.#redraw();
-    void this.#ask(id);
+    this.#ask();
   }
 
-  /** The card put away, its asks and retries with it. */
+  /** The card put away, its asks and their retries with it. */
   #letGo(): void {
     this.#card = null;
-    this.#turn(null).close();
+    this.#askLife(null).close();
     this.#layered?.();
     this.#layered = null;
     this.#page.draw(null);
   }
 
-  /** Leaf asked about the town of card `id`; asked again in the seconds it says while it works them out. Nothing once that card is gone. */
-  async #ask(id: number): Promise<void> {
-    const asking = this.#card;
-    if (asking?.id !== id) return;
-    const choices = await this.#leaf.choices(asking.opened.town);
+  /** Asks Leaf about the card up's town, as the one ask whose answer it takes: a number of its own, every earlier ask's answer and retry nothing from now. */
+  #ask(): void {
     const card = this.#card;
-    if (card?.id !== id) return;
+    if (card === null) return;
+    const n = ++this.#asks;
+    card.asking = n;
+    const life = this.#askLife(n);
+    void this.#leaf.choices(card.opened.town).then((choices) => this.#answered(n, life, choices));
+  }
+
+  /** Ask `n`'s answer: taken only while it is the card up's newest ask; while Leaf works the town out, asked anew in the seconds it says. */
+  #answered(n: number, life: Scope, choices: OutpostChoices): void {
+    const card = this.#card;
+    if (card === null || card.asking !== n) return;
     card.choices = choices;
     this.#redraw();
-    if (choices.is === "coming") card.life.after(choices.seconds * 1000, () => void this.#ask(id));
+    if (choices.is === "coming") life.after(choices.seconds * 1000, () => this.#ask());
   }
 
   /** The one take, at the price its card showed: Leaf asked to take the site, again while it makes the land; its answer an event. */

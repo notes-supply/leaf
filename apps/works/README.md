@@ -431,7 +431,7 @@ plan (`openCountry`). Any other yard opens alone. Open:
   offered, until its town is asked again. One take at a time (`outposts/offering.ts`, its phases
   one table, `MOVES`): while one waits, any other card says so and offers nothing. A card put away during
   it says so in the feed, and the answer is said where it can be seen, under its card's button or in the
-  feed. Every ask and retry belongs to the card that made it, by number, and goes with it. The map's
+  feed. Every ask of Leaf has a number of its own, and the card takes only its newest ask's answer; a newer ask, or the card put away, lets the older ask's retry go. The map's
   builder opens the same offer from the Town rung (`offerOutpost`). Its house's card says first what giving it up loses (not the Coins it cost, nor
   its plots, and Undo forgets), then "Give up this outpost", pressed twice: the rules' own refusal while
   anything but the house stands on it, else Leaf's call, its refusal in its words (`giveUpHere`).

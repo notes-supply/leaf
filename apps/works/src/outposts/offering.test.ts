@@ -225,6 +225,20 @@ describe("every ask belongs to its card", () => {
     expect(l.calls).toEqual(["choices 1", "choices 2"]);
   });
 
+  test("an older ask answered after a newer one is nothing: the card shows the newest ask's word", async () => {
+    const l = heldLeaf();
+    const o = new OutpostOffer(l.leaf);
+    open(o, C);
+    // Asked again before the first answer came (an outpost given up): the price moved down.
+    o.anew();
+    const [older, newer] = [l.choices.shift(), l.choices.shift()];
+    newer?.give(chosen(2, 50_000));
+    await settle();
+    older?.give(chosen(2, 150_000));
+    await settle();
+    expect(o.shown?.choices).toEqual(chosen(2, 50_000));
+  });
+
   test("an answer for a card replaced is not taken by the new one", async () => {
     const l = heldLeaf();
     const o = new OutpostOffer(l.leaf);
@@ -254,11 +268,55 @@ function seeded(seed: number): () => number {
   };
 }
 
-describe("random orders", () => {
-  beforeEach(onPage);
+/** A page timer kept by the stand-in clock: how long it was set for, what it runs, and whether it is still to run. */
+interface Timer {
+  readonly ms: number;
+  readonly fn: () => void;
+  live: boolean;
+}
 
-  test("the rules hold after every step of 120 orders of 30 steps", async () => {
-    await orders(1, 120);
+/** How long a retry waits in the random orders: Leaf working a town out, and making a site's land. */
+const ASK_AGAIN = 7.25;
+const TAKE_AGAIN = 9.75;
+
+/** The page's clock stood in: timers kept until the test lets time pass (`pass` runs every one due); `from`, the first of this order's. */
+const clock: { timers: Timer[]; from: number; real: { set: typeof setTimeout; clear: typeof clearTimeout } | null } = {
+  timers: [],
+  from: 0,
+  real: null,
+};
+function standInClock(): void {
+  clock.real = { set: globalThis.setTimeout, clear: globalThis.clearTimeout };
+  clock.timers = [];
+  Object.assign(globalThis, {
+    setTimeout: (fn: () => void, ms = 0): number => clock.timers.push({ ms, fn, live: true }),
+    clearTimeout: (id: number): void => {
+      const t = clock.timers[id - 1];
+      if (t !== undefined) t.live = false;
+    },
+  });
+}
+const pass = (): void => {
+  for (const t of clock.timers.filter((x) => x.live)) {
+    t.live = false;
+    t.fn();
+  }
+};
+/** This order's timers still to run that were set for so many seconds. */
+const liveFor = (seconds: number): number =>
+  clock.timers.slice(clock.from).filter((t) => t.live && t.ms === seconds * 1000).length;
+
+describe("random orders", () => {
+  beforeEach(() => {
+    onPage();
+    standInClock();
+  });
+  afterEach(() => {
+    if (clock.real !== null) Object.assign(globalThis, { setTimeout: clock.real.set, clearTimeout: clock.real.clear });
+  });
+
+  test("the rules hold after every step of 150 orders of 40 steps", async () => {
+    await orders(1, 150);
   });
 });
 
@@ -269,93 +327,145 @@ async function orders(from: number, to: number): Promise<void> {
   await orders(from + 1, to);
 }
 
+/** An ask of Leaf's as the stand-in heard it: its town, how it was answered, and how to answer it. */
+interface Asked {
+  readonly town: number;
+  answer: OutpostChoices | null;
+  readonly give: (c: OutpostChoices) => void;
+}
+
+/** What one order knows: every ask in turn, the asks made before the price last moved, the take, and words owed. */
+interface Model {
+  readonly asked: Asked[];
+  movedAt: number;
+  inFlight: number | null;
+  takeAgain: boolean;
+  takes: { site: number; give: (t: OutpostTaking) => void }[];
+  word: { site: number; answer: OutpostTaking } | null;
+}
+
 /** One random order: the offer's rules checked after every step. */
 async function anOrder(seed: number): Promise<void> {
   const r = seeded(seed);
-  const l = heldLeaf();
-  const inFlight: { site: number | null } = { site: null };
-  // Every ask is for the town of the card up as it is asked; a second take never starts while one waits.
+  // An order before this one may have ended with a retry still to come: its offer is gone, and its timers are not this order's.
+  clock.from = clock.timers.length;
+  const m: Model = { asked: [], movedAt: 0, inFlight: null, takeAgain: false, takes: [], word: null };
+  // Every ask is for the town of the card up as it is asked; a take only at the price its card shows, one at a time.
   const leaf: Outposts = {
     choices: (town) => {
       expect(offer.shown?.townNumber).toBe(town);
-      return l.leaf.choices(town);
+      return new Promise((give) => m.asked.push({ town, answer: null, give }));
     },
     take: (site, price) => {
-      expect(inFlight.site === null || inFlight.site === site).toBe(true);
-      expect(l.takes.length).toBe(0);
-      inFlight.site = site;
-      return l.leaf.take(site, price);
+      expect(m.takes.length).toBe(0);
+      expect(m.inFlight === null || m.inFlight === site).toBe(true);
+      if (m.inFlight === null) expect<number | null>(price).toBe(priceOf(offer));
+      m.inFlight = site;
+      m.takeAgain = false;
+      return new Promise((give) => m.takes.push({ site, give }));
     },
-    giveUp: (site) => l.leaf.giveUp(site),
+    giveUp: async () => ({ is: "failed" }),
   };
   const offer = new OutpostOffer(leaf);
-  await steps(offer, l, inFlight, r, 30);
+  await steps(offer, m, r, 40);
 }
+
+/** The price the card up shows, as Leaf last said it. */
+const priceOf = (o: OutpostOffer): number | null => {
+  const c = o.shown?.choices;
+  return c?.is === "chosen" ? c.price : null;
+};
 
 /** `n` random steps, each checked. */
-async function steps(
-  o: OutpostOffer,
-  l: ReturnType<typeof heldLeaf>,
-  inFlight: { site: number | null },
-  r: () => number,
-  n: number,
-): Promise<void> {
+async function steps(o: OutpostOffer, m: Model, r: () => number, n: number): Promise<void> {
   if (n === 0) return;
-  await oneStep(o, l, inFlight, r);
+  oneStep(o, m, r);
   await settle();
-  held(o, inFlight);
-  await steps(o, l, inFlight, r, n - 1);
+  held(o, m);
+  await steps(o, m, r, n - 1);
 }
 
-async function oneStep(
-  o: OutpostOffer,
-  l: ReturnType<typeof heldLeaf>,
-  inFlight: { site: number | null },
-  r: () => number,
-): Promise<void> {
-  const pick = Math.floor(r() * 6);
+/** One step: a site opened, the card put away, its button pressed, an outpost given up, Leaf answering, or time passing. */
+function oneStep(o: OutpostOffer, m: Model, r: () => number): void {
+  const pick = Math.floor(r() * 8);
   if (pick === 0) open(o, SITES[Math.floor(r() * SITES.length)] ?? A);
   else if (pick === 1) o.close();
   else if (pick === 2) void o.take();
-  else if (pick === 3) answerChoices(l, r);
-  else if (pick === 4) answerTake(l, inFlight, r);
-  else await Bun.sleep(1);
+  else if (pick === 3) pressTake();
+  else if (pick === 4) givenUp(o, m);
+  else if (pick === 5) answerChoices(m, r);
+  else if (pick === 6) answerTake(m, r);
+  else pass();
 }
 
-function answerChoices(l: ReturnType<typeof heldLeaf>, r: () => number): void {
-  const c = l.choices.shift();
-  if (c === undefined) return;
+/** An outpost given up elsewhere: the price moved, so the card up asks again. */
+function givenUp(o: OutpostOffer, m: Model): void {
+  m.movedAt = m.asked.length;
+  o.anew();
+}
+
+/** Leaf answers any ask still waiting, in any order: its sites at one price or another, still working, or failed. */
+function answerChoices(m: Model, r: () => number): void {
+  const waiting = m.asked.filter((a) => a.answer === null);
+  const a = waiting[Math.floor(r() * waiting.length)];
+  if (a === undefined) return;
   const k = r();
-  c.give(k < 0.5 ? chosen(c.town) : k < 0.8 ? { is: "coming", seconds: 0 } : { is: "failed" });
+  const answer: OutpostChoices =
+    k < 0.5
+      ? chosen(a.town, k < 0.25 ? 50_000 : 150_000)
+      : k < 0.8
+        ? { is: "coming", seconds: ASK_AGAIN }
+        : { is: "failed" };
+  a.answer = answer;
+  a.give(answer);
 }
 
-/** Leaf answers the take; a final answer is said in the feed, or under its own card's button. */
-function answerTake(l: ReturnType<typeof heldLeaf>, inFlight: { site: number | null }, r: () => number): void {
-  const t = l.takes.shift();
+/** Leaf answers the take: still making the land, taken, or refused; a final answer moves the price and is owed in words. */
+function answerTake(m: Model, r: () => number): void {
+  const t = m.takes.shift();
   if (t === undefined) return;
   const k = r();
-  if (k < 0.3) return t.give({ is: "coming", seconds: 0 });
+  if (k < 0.3) {
+    m.takeAgain = true;
+    return t.give({ is: "coming", seconds: TAKE_AGAIN });
+  }
   const answer = k < 0.65 ? taken(t.site) : REFUSED;
+  m.inFlight = null;
+  m.movedAt = m.asked.length;
+  m.word = { site: t.site, answer };
   t.give(answer);
-  inFlight.site = null;
-  pendingWord.push({ site: t.site, answer });
 }
 
-/** A final answer given, to be found said after the step settles. */
-const pendingWord: { site: number; answer: OutpostTaking }[] = [];
-
-/** The rules: the phase agrees with the card up and the take; a card shows only its own town's word; no word lost. */
-function held(o: OutpostOffer, inFlight: { site: number | null }): void {
+/**
+ * The rules after a step: the phase agrees with the card up and the take; the card shows only what its
+ * newest ask said, and only an ask made since the price last moved, or nothing (or, while a retry
+ * waits, the word it was retried on: Leaf still working the town out); the only timers live
+ * are the newest ask's retry while Leaf is working its town out and the take's while it makes the
+ * land; a take's answer is said.
+ */
+function held(o: OutpostOffer, m: Model): void {
   const p = o.phase;
-  expect(p.startsWith("taking")).toBe(inFlight.site !== null);
+  expect(p.startsWith("taking")).toBe(m.inFlight !== null);
   expect(p === "none" || p === "taking, no card").toBe(o.site === null);
-  if (p === "taking") expect(o.site).toBe(inFlight.site);
-  const shown = o.shown;
-  if (shown?.choices?.is === "chosen") expect(shown.choices.town).toBe(shown.townNumber);
-  const word = pendingWord.shift();
-  if (word === undefined) return;
-  // A take answered: no card keeps a live button over a price asked before it.
-  if (o.site !== null) expect(o.shown?.choices).toBeNull();
+  if (p === "taking") expect(o.site).toBe(m.inFlight);
+  const newest = m.asked.at(-1);
+  const shown = o.shown?.choices ?? null;
+  // While a retry waits, the card still says Leaf is working the town out (that ask's word, nothing to buy).
+  const retrying = newest?.answer === null && shown?.is === "coming" && m.asked.at(-2)?.answer === shown;
+  if (shown !== null && !retrying) {
+    expect<OutpostChoices | null>(shown).toBe(newest?.answer ?? null);
+    expect(m.asked.length - 1).toBeGreaterThanOrEqual(m.movedAt);
+  }
+  expect(liveFor(ASK_AGAIN)).toBe(o.site !== null && newest?.answer?.is === "coming" ? 1 : 0);
+  expect(liveFor(TAKE_AGAIN)).toBe(m.takeAgain ? 1 : 0);
+  saidOnce(o, m);
+}
+
+/** A take's final answer, said under its own card's button or in the feed. */
+function saidOnce(o: OutpostOffer, m: Model): void {
+  const word = m.word;
+  if (word === null) return;
+  m.word = null;
   const town = SITES.find((s) => s.site === word.site)?.town;
   if (word.answer.is === "taken") expect(lastFed()).toBe(`An outpost in ${town} is yours.`);
   else if (o.site === word.site) expect(o.shown?.said).toBe("Somebody has taken that site.");
