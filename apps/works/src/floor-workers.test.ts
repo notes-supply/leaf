@@ -8,10 +8,11 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
+import { screenFrameMs } from "@sequoia-leaf/kit/pace.ts";
 import { standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 
 import { bitsOf, card, frame, laidRight, readCopies, type Watched, watched } from "../test/floor-watch.ts";
-import { backIn, Errands, type FloorHelp, floorHelp, LATE_MS, RESTS_MS } from "./floor-help.ts";
+import { backIn, Errands, farAheadUntil, type FloorHelp, floorHelp, LATE_MS, RESTS_MS } from "./floor-help.ts";
 import { CHUNK, type Hands, openWindow } from "./floor.ts";
 import type { Box, GroundSource } from "./ground-source.ts";
 import { floorRoom, floorWorkerOf } from "./map/pool.ts";
@@ -560,6 +561,54 @@ describe("what is left to paint ahead", () => {
       (got) => put.push(got.c),
     );
     expect(put).toEqual([19]);
+  });
+});
+
+describe("what the page paints and the workers are given", () => {
+  test("a chunk taken back as late tells the floor to look for it again, as one none could paint does: never left off both lists", () => {
+    const told = { n: 0 };
+    const errands = new Errands(
+      () => void told.n++,
+      () => clock.at,
+    );
+    const help: FloorHelp = {
+      room: 64,
+      workers: 8,
+      takes: true,
+      stands: () => null,
+      ground: () => new Promise(() => undefined),
+    };
+    expect(errands.give(3, 4, "k", { x: 0, y: 0, ...CHUNK }, help, true)).toBe(true);
+    clock.at += LATE_MS;
+    expect(errands.late(3, 4)).toBe(true);
+    expect(told.n).toBe(1);
+  });
+
+  test("a chunk the page is painting ahead, a step at a time, is never given to a worker as the view comes to it: the page paints it", async () => {
+    const w = onCountry();
+    const help = workers(w, 4);
+    // The workers take what they may of the view and answer none, so the page paints ahead the rest, a step at a time.
+    const halfDone = (): Box | null => {
+      const last = w.painted.at(-1);
+      return last === undefined || w.done.some((d) => d.box === last) ? null : last;
+    };
+    for (let k = 0; k < 30 && halfDone() === null; k++) tick(w, viewAt(0, 0), 60);
+    const busy = halfDone();
+    if (busy === null) throw new Error("no chunk left half painted ahead");
+    // What the workers held comes, so they have room again.
+    await help.answer();
+    // The view comes to it: it is laid as the page paints it, never handed to a worker meanwhile.
+    frame(w, viewAt(busy.x + CHUNK.w / 2, busy.y + CHUNK.h / 2), STILL);
+    expect(help.all.filter((b) => b.x === busy.x && b.y === busy.y)).toEqual([]);
+  });
+});
+
+describe("the far map's share of a frame", () => {
+  test("none while the way back in waits; else what is left of the frame's share, and never less than its own least", () => {
+    backIn.coming = true;
+    expect(farAheadUntil(0, 100)).toBeNull();
+    backIn.coming = false;
+    expect(farAheadUntil(0, 100) ?? 0).toBeGreaterThanOrEqual(100 + Math.min(4, screenFrameMs() / 4));
   });
 });
 

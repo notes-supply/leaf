@@ -1,33 +1,25 @@
 /**
- * Tester's yard placed on a real home site of the country's capital, for the Works' page in the
- * country (`stage-works.ts`, `{ place: { site } }` or `{ place: { near } }`): the site's land made by
- * the country's own rule (`siteLand`, `homeRule` for the plots the yard has reached), kept as Leaf
- * keeps a land record, and the yard placed on it (`placeOn`). The play server opens the region from
- * the plan's parts it serves (`play.ts --country <parts>`), once. No claim is kept, so Leaf's word by
- * the land record's id is none: the page is told by the review page, which asks the play server for
- * the site its member's yard was last placed on (`lastPlaced`, `GET /test/play/works/site`).
+ * A member's yard taking a real home site of the country's capital for its home, for the Works' page
+ * in the country (`stage-works.ts`, `{ place: { site } }`, `{ near }` or `{ beside }`): a yard Leaf
+ * could have made, the home taken through the chooser's own call (`takeSite`, `Homes.take`), claimed
+ * and revisioned, so Leaf says the home by the land's id and an outpost's offer does not ask for one.
+ * The play server opens the region the site is chosen in from the plan's parts it serves (`play.ts
+ * --country <parts>`), once. The review page may still ask the play server for the site last taken
+ * (`lastPlaced`, `GET /test/play/works/site`).
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { COUNTRY_SEED, holds, homeRule, siteLand, STARTER } from "@sequoia-leaf/country";
-import {
-  build,
-  CRATE,
-  goal,
-  LAND,
-  landFromRecord,
-  landText,
-  placeOn,
-  PYLON,
-  reopen,
-  type Yard,
-} from "@sequoia-leaf/factory";
+import type { PlayerId } from "@sequoia-leaf/core";
+import { COUNTRY_SEED, holds, STARTER } from "@sequoia-leaf/country";
+import { build, CRATE, FACTORY, goal, LAND, PYLON, reopen, type Yard } from "@sequoia-leaf/factory";
 import { openRegion, type Parcel, readBase, readTown, readWaters, type Region } from "@sequoia-leaf/land";
 import { codeMark, keptName } from "@sequoia-leaf/land/cache";
 import { Effect } from "effect";
+import { SqlClient } from "effect/sql";
 
-import { LandRecords } from "../src/play/lands.ts";
+import { Homes } from "../src/country/homes.ts";
+import { keepStaged } from "./stage-kept.ts";
 
 /**
  * A site placed on, as the page reads Leaf's word by a land record's id (`site.ts`): its number in the
@@ -145,7 +137,7 @@ export function openPastTheStamp(y: Yard): void {
 }
 
 /** Opens a placed yard's natural plots for sale, and gives it the nearest of them, bought and cleared, as `which` asks. */
-function pastTheStamp(y: Yard, which: Which): void {
+export function pastTheStamp(y: Yard, which: Which): void {
   if (which.open === true || (which.own ?? 0) > 0) openPastTheStamp(y);
   const [dx, dy] = y.land.depot;
   const natural = y.land.plots
@@ -168,25 +160,46 @@ function pastTheStamp(y: Yard, which: Which): void {
     }
 }
 
-/** The yard of `owner` placed on a capital home site's land, and the site; null where the site does not hold it or it is refused. */
-export const placeOnSite = (y: Yard, dir: string, which: Which, now: number, owner: string) =>
+/** The capital home site `which` asks for, of those that hold a yard: none where none does. */
+export function siteFor(region: Region, y: Yard, which: Which): Parcel | undefined {
+  const homes = homesFor(region, reachedBy(y));
+  return "site" in which
+    ? homes.find((s) => s.n === which.site)
+    : "near" in which
+      ? homes[which.near]
+      : besideOf(homes, which.beside);
+}
+
+/** A take asked again while it is coming (its land being made, a part of the plan being kept), for at most a minute. */
+const takenBy = (homes: Homes["Service"], player: PlayerId, site: number) =>
   Effect.gen(function* () {
-    const region = capitalIn(dir);
-    const reached = reachedBy(y);
-    const homes = homesFor(region, reached);
-    const site =
-      "site" in which
-        ? homes.find((s) => s.n === which.site)
-        : "near" in which
-          ? homes[which.near]
-          : besideOf(homes, which.beside);
-    if (site === undefined) return null;
-    const text = landText(siteLand(region, site, homeRule(reached)));
-    const id = yield* (yield* LandRecords).keep(text, now);
-    const land = landFromRecord(text, id);
-    const did = land === null ? null : placeOn(y, land);
-    if (did === null || "refused" in did) return null;
-    pastTheStamp(did.yard, which);
+    for (let k = 0; k < 600; k++) {
+      const taken = yield* homes.take({ playerId: player, guest: false }, site);
+      if (taken.is !== "coming") return taken;
+      yield* Effect.promise(() => Bun.sleep(100));
+    }
+    return null;
+  });
+
+/**
+ * The yard `y` of `player` taking a capital home site for its home through the chooser's own call
+ * (`Homes.take`: the site's land made, the claim kept, the yard placed and kept over its `rev`), as a
+ * member takes one: the yard staged so far kept first, for the take to read, and the member's claims
+ * let go (their yard is staged anew, so a claim of theirs would name a yard no longer there). Says the
+ * site, as the page reads Leaf's word by a land's id; or why Leaf refused it, and nothing is placed.
+ * The caller reads the yard back as Leaf kept it.
+ */
+export const takeSite = (player: PlayerId, y: Yard, region: Region, which: Which, now: number, owner: string) =>
+  Effect.gen(function* () {
+    const site = siteFor(region, y, which);
+    if (site === undefined) return { refused: "No home site of the capital holds that yard" };
+    yield* keepStaged(player, "works", FACTORY.encode(y), FACTORY.postcard?.(y), now);
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`DELETE FROM world_claims WHERE player_id = ${player}`;
+    const taken = yield* takenBy(yield* Homes, player, site.n);
+    if (taken === null) return { refused: "The site's land was still being made after a minute" };
+    if (taken.is === "refused") return { refused: taken.message };
+    if (taken.is !== "taken") return { refused: `Leaf answered ${taken.is}` };
     const gate = site.gate ?? { x: site.x + Math.floor(site.w / 2), y: site.y };
     const sited: Sited = {
       site: site.n,
@@ -196,5 +209,5 @@ export const placeOnSite = (y: Yard, dir: string, which: Which, now: number, own
       gate: { x: gate.x, y: gate.y },
       owner,
     };
-    return { yard: did.yard, sited };
+    return { sited };
   });

@@ -53,7 +53,7 @@ import {
   yardOf,
 } from "./home-keeping.ts";
 import { markClaims, type MarkLegs } from "./marks.ts";
-import { type GivingUp, type OutpostChoices, outpostsOn, type OutpostTaking } from "./outpost-keeping.ts";
+import { type GivingUp, type OutpostChoices, outpostsOn, type OutpostTaking, type Places } from "./outpost-keeping.ts";
 import { type Buying, type Ends, type Joining, lengthsFor, routesOn, type Sending } from "./route-keeping.ts";
 import { listOf, NO_ROUTES, type RoutesList, routesOf } from "./route-marks.ts";
 import type { SiteBox } from "./site-work.ts";
@@ -166,6 +166,8 @@ export class Homes extends Context.Service<
     readonly mark: Effect.Effect<{ readonly put: number; readonly dropped: number }>;
     /** A town's home sites as outposts, and what the next outpost costs or why one may not be taken (`outpost-keeping.ts`). */
     readonly outposts: (playing: Playing, town: number) => Effect.Effect<OutpostChoices>;
+    /** The player's places, the home and each outpost, with the drive to each from the home's gate (`outpost-keeping.ts`). */
+    readonly places: (playing: Playing) => Effect.Effect<Places>;
     /** Takes an outpost on a site at the price the player was shown (`asked`), or answers as taken one the player has there already. */
     readonly takeOutpost: (playing: Playing, site: number, asked: number) => Effect.Effect<OutpostTaking>;
     /** Gives up the player's outpost on a site, while nothing stands on it but its house. */
@@ -245,6 +247,7 @@ export class Homes extends Context.Service<
         routes: Effect.sync(() => (sites === null ? SHUT : listed.now)),
         mark,
         outposts: (playing, town) => (outposts === null ? Effect.succeed(SHUT) : outposts.choices(playing, town)),
+        places: (playing) => (outposts === null ? Effect.succeed(SHUT) : outposts.places(playing)),
         takeOutpost: (playing, site, asked) =>
           outposts === null ? Effect.succeed(SHUT) : outposts.take(playing, site, asked),
         giveUpOutpost: (playing, site) => (outposts === null ? Effect.succeed(SHUT) : outposts.giveUp(playing, site)),

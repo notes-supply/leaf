@@ -113,8 +113,8 @@ type Staged =
   | { away: number }
   | { fill: number }
   | { feed: true | { but: Record<string, number> } }
-  /** The yard placed on a land of its own: the rules' placed check's (`stage-works.ts`). */
-  | { place: true };
+  /** The yard's home taken on a capital home site, as a member takes one (`stage-works.ts`, `stage-site.ts`). */
+  | { place: { near: number } | { site: number } | { beside: number } };
 /** A tool as a script names it: a kind of piece by its name, the spade, Select, the brush, or nothing. */
 type Named = string | null;
 

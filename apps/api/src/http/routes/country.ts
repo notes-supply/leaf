@@ -119,6 +119,7 @@ export const GameCountryHandlers = HttpApiBuilder.group(LeafApi, "gameCountry", 
         }),
       )
       .handle("outposts", ({ params }) => outpostsOf(homes, params.town))
+      .handle("places", () => placesOf(homes))
       .handle("takeOutpost", ({ payload }) => outpostTaken(homes, payload.site, payload.price))
       .handle("giveUpOutpost", ({ params }) => outpostGiven(homes, params.site))
       .handle("joinRoute", ({ payload }) => routeJoined(homes, payload))
@@ -214,6 +215,22 @@ const outpostsOf = (homes: Homes["Service"], townText: string) =>
         return coming(chosen);
       case "chosen":
         return { town, sites: chosen.sites, price: chosen.price, refused: chosen.refused };
+    }
+  });
+
+/** Your places: the home and each outpost, with the drive to each from the home's gate. */
+const placesOf = (homes: Homes["Service"]) =>
+  Effect.gen(function* () {
+    const got = yield* homes.places(playingOf(yield* CurrentIdentity));
+    switch (got.is) {
+      case "shut":
+        return yield* shut;
+      case "unreadable":
+        return yield* unreadable;
+      case "coming":
+        return coming(got);
+      case "places":
+        return { places: got.places };
     }
   });
 

@@ -61,9 +61,10 @@
  *   country's review page (`apps/works/review/country.ts`) is built into `<public-dir>` to walk it.
  *   A home can be taken (`POST /v1/game/country/homes`, its sites worked out on the sites' thread
  *   from the same folder), and the Works' page opened after shows the yard on its site; the Works'
- *   staging places a yard on a capital home site too (`{ "place": { "near": 0 } }`, or `{ "beside": n }`
- *   for a neighbour's), Tester's or, staged from one of the four's session, theirs; and
- *   `GET /test/play/works/site` answers each the site of their own, as Leaf will by a land's id.
+ *   staging takes a capital home site for a yard's home too (`{ "place": { "near": 0 } }`, or
+ *   `{ "beside": n }` for a neighbour's), through the chooser's own call, so it is claimed and Leaf
+ *   says it: Tester's or, staged from one of the four's session, theirs (their earlier claims let go);
+ *   and `GET /test/play/works/site` answers each the site last taken.
  *   `POST /test/play/country` with `{ "stage": [...] }` marks cart routes in the country's room, as
  *   Leaf marks a route, for the carts on the page (`stageCountry` in `country-routes.ts`).
  *
@@ -72,7 +73,7 @@
  * does not reach by itself (`stage-raid.ts`; and for the endless runs, `{ "woods": true }` puts the
  * four on the endless boards, `{ "hold": { room, by } }` has one of them hold a room of the Deep
  * Woods, and `{ "taken": { room, by } }` tells Tester one took a room from them), `POST /test/play/works` one in Tester's yard (a
- * kept yard, a time away, a filled order, the others' yards on the board, the yard placed on a land of its own: `stage-works.ts`), and
+ * kept yard, a time away, a filled order, the others' yards on the board, the yard's home taken on a site: `stage-works.ts`), and
  * `POST /test/play/town` one in Tester's town and camp (a lived-in camp, a caller waiting, a time
  * away, a full mailbox, Coins to shop with, the others' camps on the board, prizes won, a
  * banner's person and a timed quest at any hour: `stage-town.ts`; and, for the guild's news,

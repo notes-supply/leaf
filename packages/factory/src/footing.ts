@@ -12,15 +12,17 @@
  *
  * Carried over from Outworks' region package (`walk.ts`, `solid.ts`), over the Works' tiles.
  */
+import { PACES } from "@sequoia-leaf/core";
+
 import { CARRIES, NONE } from "./tables.ts";
 import { redwoodAt, type Yard } from "./yard.ts";
 
 /** Pixels of the art to a tile. */
 export const TILE_PX = 16;
 /** How fast a figure walks, in pixels a second: four tiles, the town's pace. */
-export const WALK = 64;
+export const WALK = PACES.walk * TILE_PX;
 /** How fast it runs: eight tiles a second, the most anyone goes. */
-export const RUN = 128;
+export const RUN = PACES.run * TILE_PX;
 /** A place is kept to this many parts of a pixel. */
 export const SUB = 16;
 /** Half the width of a figure's feet, and how far up from its feet they reach, in pixels. */

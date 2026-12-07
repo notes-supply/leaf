@@ -1,7 +1,7 @@
 /**
  * Staging a moment in Tester's yard, for the screenshot tours: what play does not reach by itself
- * (a yard part-way through the tiers, or a new one; a time away; a standing order filled; the yard
- * placed on a land of its own). Only the play server on this machine (`play.ts`) serves it, at
+ * (a yard part-way through the tiers, or a new one; a time away; a standing order filled; the yard's
+ * home taken on a capital home site). Only the play server on this machine (`play.ts`) serves it, at
  * `POST /test/play/works`; the guild's own Leaf has no such route.
  */
 import type { PlayerId } from "@sequoia-leaf/core";
@@ -16,19 +16,26 @@ import {
   type Land,
   landFromRecord,
   landsNamed,
-  placeOn,
   stepTo,
   type Yard,
 } from "@sequoia-leaf/factory";
-import { placedLand } from "@sequoia-leaf/factory/review/placed.ts";
 import { outpostsYard } from "@sequoia-leaf/factory/test/outposts-stage.ts";
 import { fillHand, isStage, staged } from "@sequoia-leaf/factory/test/yards.ts";
+import type { Region } from "@sequoia-leaf/land";
 import { Clock, Effect, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
 import { LandRecords } from "../src/play/lands.ts";
 import { keepStaged } from "./stage-kept.ts";
-import { lastPlaced, openPastTheStamp, placeOnSite, type Sited, type Which } from "./stage-site.ts";
+import {
+  capitalIn,
+  lastPlaced,
+  openPastTheStamp,
+  pastTheStamp,
+  type Sited,
+  takeSite,
+  type Which,
+} from "./stage-site.ts";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const whole = (v: unknown, most: number): number | null =>
@@ -99,6 +106,17 @@ function step(y: Yard | null, op: Record<string, unknown>, now: number): Yard | 
   return y;
 }
 
+/** A player's yard as Leaf keeps it now, read on its land records; null for none, or one that does not read. */
+const storedYard = (player: PlayerId) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{
+      state: string;
+    }>`SELECT state FROM play_state WHERE player_id = ${player} AND game = 'works'`;
+    const state = rows[0]?.state;
+    return state === undefined ? null : yield* readKept(state);
+  });
+
 /** A kept yard read on the land it names, from the records Leaf keeps (`LandRecords`); null if it does not read. */
 const readKept = (text: string) =>
   Effect.gen(function* () {
@@ -111,20 +129,6 @@ const readKept = (text: string) =>
     return FACTORY.decode(text, lands);
   });
 
-/**
- * The yard placed on the land of its own that the rules' placed check places yards on (`placedLand`:
- * its stamp out to the furthest ring it reached, at (90, 80) in a land of 330 by 290 tiles with
- * irregular plots round it), the record kept as Leaf keeps one; the yard as it was if it is refused.
- */
-const placed = (y: Yard, now: number) =>
-  Effect.gen(function* () {
-    const { land, text } = placedLand(y);
-    const did = placeOn(y, land);
-    if ("refused" in did) return y;
-    yield* (yield* LandRecords).keep(text, now);
-    return did.yard;
-  });
-
 /** Somebody else the play server knows, whose yard can be put on the board. */
 export interface Other {
   readonly id: PlayerId;
@@ -134,8 +138,7 @@ export interface Other {
 /**
  * Stages each step in order in Tester's yard, as one change, and writes where it stands as a batch
  * would. `{ others: [coins, ...] }` puts the yards of `others` on the Works' board instead of any
- * there before: the nth has earned that many Coins, a little before the one after it. `{ place: true }`
- * places the yard on a land of its own (`placed`), as a site's will be once the country opens;
+ * there before: the nth has earned that many Coins, a little before the one after it.
  * `{ open: true }` puts its natural plots past the stamp up for sale (`openPastTheStamp`); with
  * the country open (`plans`, the plan's parts), `{ place: { site: n } }` or `{ place: { near: n } }`
  * places it on a real home site of the capital (`stage-site.ts`; `{ place: { beside: n } }` on the one
@@ -147,6 +150,8 @@ export const stageWorks = (
   others: readonly Other[],
   plans?: string,
   name = "Tester",
+  /** The capital's region the sites are chosen in: by default, opened from `plans` (`capitalIn`); a test's own. */
+  capital?: Region,
 ) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -162,6 +167,7 @@ export const stageWorks = (
     let yard = Option.isSome(stored) ? yield* readKept(stored.value.state) : null;
     if (yard) stepTo(yard, clockOf(yard, now));
     let sited: Sited | null = null;
+    let refused: string | null = null;
     for (const op of ops) {
       if (!isRecord(op)) continue;
       // The land past the stamp for sale, on a yard already in its home (one taken by Leaf's own call).
@@ -169,15 +175,20 @@ export const stageWorks = (
         openPastTheStamp(yard);
         continue;
       }
-      if (op.place === true && yard) {
-        yard = yield* placed(yard, now);
-        continue;
-      }
       const which = siteAsked(op.place);
-      if (which !== null && yard && plans !== undefined) {
-        const did = yield* placeOnSite(yard, plans, which, now, name);
-        if (did) [yard, sited] = [did.yard, did.sited];
-        if (did) lastPlaced.set(playerId, did.sited);
+      const region = capital ?? (plans === undefined ? undefined : capitalIn(plans));
+      if (which !== null && yard && region !== undefined) {
+        // The home taken as a member takes one; the yard read back as Leaf kept it on its site.
+        const did = yield* takeSite(playerId, yard, region, which, now, name);
+        if ("refused" in did) {
+          refused = did.refused;
+          continue;
+        }
+        const kept = yield* storedYard(playerId);
+        if (kept === null) continue;
+        pastTheStamp(kept, which);
+        [yard, sited, refused] = [kept, did.sited, null];
+        lastPlaced.set(playerId, did.sited);
         continue;
       }
       // A yard given as text is read on Leaf's land records, so that one with outposts reads as kept; a
@@ -212,7 +223,7 @@ export const stageWorks = (
         VALUES (${playerId}, 'works', ${standing.score}, ${JSON.stringify(standing.also)}, 0, ${now})
       `;
     }
-    return sited === null ? null : { sited };
+    return sited === null ? (refused === null ? null : { refused }) : { sited };
   });
 
 /** A site asked for by `{ place: { site: n } }`, `{ place: { near: n } }` or `{ place: { beside: n } }`, with `open` and `own` (`stage-site.ts`); null for anything else. */

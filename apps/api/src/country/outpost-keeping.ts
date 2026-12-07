@@ -9,7 +9,8 @@
  * moves nothing: however often a page asks, the Coins move once. Giving one up (while nothing stands
  * on it but its house) lets go of the claim with the outpost, for no Coins back; its land record
  * stays, as every record does. Each is a change through `throughNow`, kept by the play service on the
- * yard it holds; after either, the marks follow.
+ * yard it holds; after either, the marks follow. A town's sites as outposts each say the drive to
+ * them from the player's home, and so do the player's places (`placesOf`).
  */
 import type { CoinChange, PlayerId } from "@sequoia-leaf/core";
 import { outpostTown } from "@sequoia-leaf/country";
@@ -46,7 +47,7 @@ import {
   type Unreadable,
   yardOf,
 } from "./home-keeping.ts";
-import type { SiteBox } from "./site-work.ts";
+import type { SiteBox, Way } from "./site-work.ts";
 import { LAND_NOT_MADE, type Sites } from "./sites.ts";
 
 /** Why an outpost is not taken or given up, as a page shows it. */
@@ -69,7 +70,14 @@ export type OutpostRefusal = {
 export type OutpostTaking =
   Shut | Coming | Unreadable | OutpostRefusal | { readonly is: "taken"; readonly claim: Claim; readonly rev: number };
 export type GivingUp = Shut | Unreadable | OutpostRefusal | { readonly is: "given"; readonly rev: number };
-/** A town's home sites as outposts: each, whether it is free and the player's; what the next outpost costs, or why one may not be taken. */
+/** A town's site as an outpost: whether it is free and the player's, and the drive to it from their home's gate (`drive`: its lanes' and roads' tiles; null with no home or no way). */
+export interface OutpostChoice {
+  readonly site: number;
+  readonly free: boolean;
+  readonly yours: boolean;
+  readonly drive: Way | null;
+}
+/** A town's home sites as outposts (`OutpostChoice`); what the next outpost costs, or why one may not be taken. */
 export type OutpostChoices =
   | Shut
   | Coming
@@ -77,10 +85,20 @@ export type OutpostChoices =
   | { readonly is: "not_open" }
   | {
       readonly is: "chosen";
-      readonly sites: readonly { readonly site: number; readonly free: boolean; readonly yours: boolean }[];
+      readonly sites: readonly OutpostChoice[];
       readonly price: number | null;
       readonly refused: Pick<OutpostRefusal, "code" | "message"> | null;
     };
+
+/** One of the player's places: their home or an outpost, its site and town, and the drive to it from the home's gate (its lanes' and roads' tiles, the home's none; null where no way joins them). */
+export interface Place {
+  readonly site: number;
+  readonly kind: "home" | "outpost";
+  readonly town: number;
+  readonly drive: Way | null;
+}
+/** Your places (`placesOf`): the home first, then each outpost in the yard's order; none for a player with no home. */
+export type Places = Shut | Coming | Unreadable | { readonly is: "places"; readonly places: readonly Place[] };
 
 const no = (code: OutpostRefusal["code"], message: string): OutpostRefusal => ({ is: "refused", code, message });
 
@@ -228,10 +246,13 @@ const choicesOf = (cx: Keeping, playing: Playing, town: number) =>
     if ("is" in read) return read;
     const asked = yield* cx.sites.outposts(town);
     if (asked.is === "coming") return asked;
+    const home = yield* cx.deps.claims.homeOf(playing.playerId);
+    // The drive to each site from the home's gate, kept for the town and the home on the sites' thread.
+    const drives = Option.isNone(home) ? null : yield* cx.sites.drives(home.value.site, town);
+    if (drives?.is === "coming") return drives;
     const taken = new Map((yield* cx.deps.claims.ofTown(town)).map((c) => [c.site, c.playerId]));
     const { balance } = yield* purseOf(cx.deps, playing.playerId);
     // Refused as a take is: no home claimed (a yard of its own or not), then the rules' reasons.
-    const home = yield* cx.deps.claims.homeOf(playing.playerId);
     const y = read.yard;
     const refusal =
       y === null || Option.isNone(home)
@@ -240,14 +261,39 @@ const choicesOf = (cx: Keeping, playing: Playing, town: number) =>
     const n = y?.outposts.length ?? 0;
     return {
       is: "chosen",
-      sites: asked.value.map((s) => ({
+      sites: asked.value.map((s): OutpostChoice => ({
         site: s.site,
         free: !taken.has(s.site),
         yours: taken.get(s.site) === playing.playerId,
+        drive: drives?.value.get(s.site) ?? null,
       })),
       price: y !== null && n < OUTPOST_TIERS.length ? outpostPrice(n) : null,
       refused: refusal === null ? null : { code: refusal.code, message: refusal.why },
     };
+  });
+
+/**
+ * Your places: the home, then each outpost in the yard's order (as the page lists them), each with its
+ * town (its claim's) and the drive to it from the home's gate, its lanes' and roads' tiles as a cart
+ * route between them goes (the town's drives, kept on the sites' thread: `Sites.drives`); coming while one
+ * is worked out. None for a player with no home.
+ */
+const placesOf = (cx: Keeping, playing: Playing) =>
+  Effect.gen(function* (): Effect.fn.Return<Places> {
+    const read = yield* yardOf(cx.deps, playing.playerId);
+    if ("is" in read) return read;
+    const home = yield* cx.deps.claims.homeOf(playing.playerId);
+    if (read.yard === null || Option.isNone(home)) return { is: "places", places: [] };
+    const from = home.value.site;
+    const places: Place[] = [{ site: from, kind: "home", town: home.value.town, drive: { lanes: 0, roads: 0 } }];
+    for (const { site } of read.yard.outposts) {
+      const claim = site === null ? Option.none() : yield* cx.deps.claims.ofSite(site);
+      if (site === null || Option.isNone(claim)) continue;
+      const drives = yield* cx.sites.drives(from, claim.value.town);
+      if (drives.is === "coming") return drives;
+      places.push({ site, kind: "outpost", town: claim.value.town, drive: drives.value.get(site) ?? null });
+    }
+    return { is: "places", places };
   });
 
 export function outpostsOn(sites: Sites, deps: Deps, markSoon: Effect.Effect<void>) {
@@ -264,5 +310,6 @@ export function outpostsOn(sites: Sites, deps: Deps, markSoon: Effect.Effect<voi
         no("not_bare", "Your yard changed as the outpost was given up. Try again"),
       ).pipe(Effect.tap((given) => (given.is === "given" ? markSoon : Effect.void))),
     choices: (playing: Playing, town: number) => choicesOf(cx, playing, town),
+    places: (playing: Playing) => placesOf(cx, playing),
   };
 }

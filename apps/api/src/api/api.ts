@@ -27,6 +27,7 @@ import {
   RouteJoined,
   RouteSends,
   TakeBody,
+  YourPlaces,
 } from "./country.ts";
 import {
   BadOrigin,
@@ -569,6 +570,10 @@ export class GameCountryApi extends HttpApiGroup.make("gameCountry")
       params: TownParams,
       success: [OutpostChoices, Coming],
       error: [CountryMissing, OutpostRefused, StateUnreadable],
+    }),
+    HttpApiEndpoint.get("places", "/places", {
+      success: [YourPlaces, Coming],
+      error: [CountryMissing, StateUnreadable],
     }),
     HttpApiEndpoint.post("takeOutpost", "/outposts", {
       payload: OutpostBody,
