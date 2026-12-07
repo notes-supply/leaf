@@ -386,3 +386,110 @@ export function handIntoSegment(
     return;
   placeInSegment(y, s, tiles, start, len, n, side, rawPos > end ? end : rawPos, end, pull, wire);
 }
+
+// ---------- where nothing merges fast ----------
+
+/** `tryExitSeg` where nothing merges fast (`stepSegmentPlain`): whether the thing went. */
+function exitPlain(
+  y: Yard,
+  t: number,
+  n: number,
+  p: number,
+  out: number,
+  side: number,
+  over: number,
+  v: number,
+  wire: Wire,
+  del: Delivery,
+): boolean {
+  if (!del.accepts(y, out, n, side, wire)) return false;
+  y.item[t] = NONE;
+  y.prog[t] = 0;
+  y.via[t] = 0;
+  del.hand(y, out, n, side, over, v, p === ACROSS, wire, 0);
+  return true;
+}
+
+/** `stepOpenSegment` where nothing merges fast (`stepSegmentPlain`). */
+function stepOpenPlain(y: Yard, s: number, len: number, wire: Wire, waiting: Uint8Array, del: Delivery): void {
+  const start = uAt(wire.segStart, s);
+  const tiles = wire.segTiles;
+  const t0 = uAt(tiles, start);
+  const head = uAt(tiles, start + len - 1);
+  const v = uAt(CARRY, uAt(y.grade, head));
+  const out = targetAt(wire.segOut, s, y.kind.length);
+  const side = ((y.dir[head] ?? 0) + 2) & 3;
+  const end = len * ACROSS;
+  const items = y.item;
+  const progs = y.prog;
+  const hadTail = items[t0] !== NONE;
+
+  let limit = end + v;
+  let blockedK = len;
+  let hadAny = false;
+  let moved = false;
+  let headRefused = false;
+
+  for (let k = len - 1; k >= 0; k--) {
+    const t = tiles[start + k] ?? 0;
+    const n = items[t] ?? NONE;
+    if (n === NONE) continue;
+    hadAny = true;
+    const p = progs[t] ?? 0;
+    let want = itemWant(k, p, v, limit);
+    if (want >= end) {
+      if (exitPlain(y, t, n, p, out, side, want - end, v, wire, del)) {
+        limit = want - ACROSS;
+        moved = true;
+        continue;
+      }
+      headRefused = true;
+      want = end;
+    }
+    const destK = clampedSlot(want, end, len, blockedK);
+    const destProg = clampedProg(want, end, len, blockedK);
+    if (destK !== k) {
+      const destT = tiles[start + destK] ?? 0;
+      items[t] = NONE;
+      progs[t] = 0;
+      y.via[t] = 0;
+      items[destT] = n;
+      progs[destT] = destProg;
+      y.via[destT] = segViaAt(y, tiles, start, len, destK);
+      moved = true;
+    } else if (destProg !== p) {
+      progs[t] = destProg;
+      moved = true;
+    }
+    blockedK = destK;
+    limit = destK * ACROSS + destProg - ACROSS;
+  }
+
+  finishSegment(y, s, t0, head, out, end, v, hadTail, hadAny, blockedK, limit, moved, headRefused, wire, waiting, del);
+}
+
+/**
+ * `stepSegment` in a yard where nothing merges fast (`Wire.waysIn` empty), which `handOn` picks once a
+ * tick: no fast carrier there takes a belt's first thing in before it steps (`TOOK_TAIL`) or comes
+ * first into a merge, so it steps just as `stepSegment` steps such a yard, without the checks only a
+ * merge needs; a change to how `stepSegment` steps a yard where nothing merges fast is made here too.
+ * Every check a step makes costs a tick, even one never true: a yard's tick is mostly these steps.
+ */
+export function stepSegmentPlain(y: Yard, s: number, wire: Wire, waiting: Uint8Array, del: Delivery): void {
+  wire.nodeStepped[s] = wire.phase;
+  wire.nodeHeadroom[s] = -1;
+  wire.nodePull[s] = 0;
+  wire.segBlocked[s] = 0;
+  const rawLen = wire.segLen[s] ?? 0;
+  const len = rawLen & LEN_MASK;
+  if ((rawLen & LOOP_BIT) !== 0) {
+    stepLoop(y, s, len, wire);
+    return;
+  }
+  const t0 = uAt(wire.segTiles, uAt(wire.segStart, s));
+  if (targetAt(wire.segOut, s, y.kind.length) === t0) {
+    stepSelfLoopSegment(y, s, len, wire, waiting, del);
+    return;
+  }
+  stepOpenPlain(y, s, len, wire, waiting, del);
+}

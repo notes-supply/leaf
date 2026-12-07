@@ -59,7 +59,7 @@ export function farTurnAfter(y: Yard, far: number, side: number, wire: Wire, del
  * A far mouth whose ways in take turns steps as a carrier of one tile does (`stepJunction`): what it
  * carries crosses it and goes on ahead. Says whether it holds a thing that could not go on.
  */
-function stepFarMouth(y: Yard, far: number, wire: Wire, del: Delivery): boolean {
+export function stepFarMouth(y: Yard, far: number, wire: Wire, del: Delivery): boolean {
   const node = wire.nodeOf[far] ?? -1;
   const v = CARRY[y.grade[far] ?? 0] ?? 0;
   const n = y.item[far] ?? NONE;
@@ -171,7 +171,7 @@ function tryExitTunnel(
   return true;
 }
 
-function finishTunnel(
+export function finishTunnel(
   y: Yard,
   wayInTile: number,
   far: number,
@@ -218,7 +218,7 @@ function finishFarMouth(
   if (stuck && y.item[far] !== NONE && !del.takesTurns(y, out)) waiting[far] = 1;
 }
 
-function moveTunnelSlot(
+export function moveTunnelSlot(
   y: Yard,
   wayInTile: number,
   far: number,
@@ -329,7 +329,7 @@ function stepTunnelChain(
   return moved;
 }
 
-function lockTunnelNode(wire: Wire, node: number): void {
+export function lockTunnelNode(wire: Wire, node: number): void {
   if (node < 0) return;
   wire.nodeStepped[node] = wire.phase;
   wire.nodeHeadroom[node] = -1;

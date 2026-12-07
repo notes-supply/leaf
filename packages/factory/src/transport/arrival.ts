@@ -476,8 +476,25 @@ const JOINER_SLOT = [0, 2, 0, 1] as const;
  * `side`: the way after that one. At a fast one more than one thing hands into, a thing may come in
  * ahead of the way whose turn it is, where that way's thing comes later this tick (`goesFirst`): that
  * way is then owed a place this tick, and takes it when its thing comes, the turn staying where it is.
+ * Small enough to be folded into every hand-off, as are the turns of a yard where nothing merges fast.
  */
-export function turnAfter(y: Yard, to: number, side: number, wire: Wire, del: Delivery): number {
+export const turnAfter = (y: Yard, to: number, side: number, wire: Wire, del: Delivery): number =>
+  wire.waysIn.length !== 0
+    ? turnMerging(y, to, side, wire, del)
+    : y.kind[to] === SPLITTER
+      ? splitterTurn(y, to, side)
+      : joinerTurn(y, to, side);
+
+/** A joiner's next way in, once a thing came in by its side `side`, where nothing merges fast. */
+const joinerTurn = (y: Yard, to: number, side: number): number =>
+  ((JOINER_SLOT[(side - (y.dir[to] ?? 0)) & 3] ?? 0) + 1) % 3;
+
+/** A splitter's, kept in its turn's upper bits beside its ways out's. */
+const splitterTurn = (y: Yard, to: number, side: number): number =>
+  ((((SPLITTER_SLOT[(side - (y.dir[to] ?? 0)) & 3] ?? 0) + 1) % 4) << 2) | ((y.turn[to] ?? 0) & 3);
+
+/** `turnAfter` in a yard where something merges fast. */
+function turnMerging(y: Yard, to: number, side: number, wire: Wire, del: Delivery): number {
   const isSplitter = y.kind[to] === SPLITTER;
   const rel = (side - (y.dir[to] ?? 0)) & 3;
   const slot = (isSplitter ? SPLITTER_SLOT[rel] : JOINER_SLOT[rel]) ?? 0;

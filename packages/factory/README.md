@@ -288,8 +288,12 @@ for their range.
   not where the way it chose placed it, so a thing that way cannot take goes on to the next way, as at
   every grade. At the end of the tick each fast carrier of one tile, downstream first, sends again
   what it was refused, by its first way out and turn, and takes in what waits (`transport/catchup.ts`).
-  In a yard where nothing merges fast the hand-offs take the short way (`give`, `tryExitSeg`,
-  `handOn`). Grades 1 to 5 play as they always have; `test/fastshares.test.ts` holds grades 6 to 9 to
+  A yard where nothing merges fast steps and hands on by twins that make none of the checks only a
+  merge needs, even once a merge elsewhere in the process has made those hot (`handOn` picks
+  `stepSegmentPlain` and `transport/plain.ts`'s tunnel step once a tick; `stepJunction`,
+  `handIntoSingle` and `readyCarrier` keep their merging bodies apart; `turnAfter` folds into the
+  hand-off): a change to how such a yard steps is made in both.
+  Grades 1 to 5 play as they always have; `test/fastshares.test.ts` holds grades 6 to 9 to
   the split grade 5 gives, `test/fastlines.test.ts` lines through tunnels, collector rows, corners
   and three ways in, `test/fastsplit.test.ts` splitters whose ways out run into merges,
   `test/fastfar.test.ts` far mouths fed from a side, and `test/fasttake.test.ts` an early take
