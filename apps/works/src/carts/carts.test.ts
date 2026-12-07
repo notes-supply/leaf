@@ -10,8 +10,9 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { legsOf, pointAlong, routeLegs, routeWay } from "@sequoia-leaf/country";
 import { CART_PACE, cartAtTime } from "@sequoia-leaf/factory";
+import { readParcelId } from "@sequoia-leaf/land";
 
-import { routeCountry } from "../../test/route-country.ts";
+import { detourCountry, routeCountry } from "../../test/route-country.ts";
 import { type Cart, Carts, CARTS_DRAWN, KEEP_RIGHT, SLIP_MS, WAYS_A_FRAME } from "./carts.ts";
 import type { KnownRoute } from "./heard.ts";
 import { forgetWays, waysHeld } from "./kept.ts";
@@ -26,13 +27,44 @@ const FAR = (() => {
   whole.addFar();
   return { legs: legsOf(whole.region.layout, RC.home, RC.far), ways: routeLegs(whole.region.layout, RC.home, RC.far) };
 })();
-/** A route from the capital's site to the other town's (or `to`), of `carts` carts begun at Leaf's moment `since`, as its mark says it. */
+/** Each route made here its own number, as Leaf numbers a player's routes. */
+const made = { routes: 0 };
+/** A route from the capital's site to the other town's (or `to`), of `carts` carts begun at Leaf's moment `since`, as Leaf's list says it. */
 function route(carts: number, since = 1_000_000, to = RC.away): KnownRoute {
   const said = to === RC.far ? FAR.legs : legsOf(PLAN, RC.home, to);
   if (said === null) throw new Error("no legs");
   const length = said.legs[0] + said.legs[1] + said.legs[2];
-  return { owner: "Quillon", from: RC.home, to, length, carts, since, legs: said.legs, towns: said.towns };
+  const n = made.routes++;
+  return {
+    owner: "Quillon",
+    player: "q",
+    dock: { site: RC.home, tile: n },
+    route: n,
+    from: RC.home,
+    to,
+    length,
+    carts,
+    since,
+    legs: said.legs,
+    towns: said.towns,
+  };
 }
+/** A route between any two sites (`from`, `to`) of `carts` carts begun at Leaf's 0, its legs and towns worked out on `plan` (the whole country's where a part is not held here), as Leaf's list says it. */
+function between(from: number, to: number, carts: number, plan = PLAN): KnownRoute {
+  const said = legsOf(plan, from, to);
+  if (said === null) throw new Error("no legs");
+  const n = made.routes++;
+  const length = said.legs[0] + said.legs[1] + said.legs[2];
+  return { ...route(1), dock: { site: null, tile: n }, route: n, from, to, length, carts, since: 0, ...said };
+}
+/** A view of `tiles` tiles each way round a place of the country (in tiles), in the page's pixels. */
+const round = (at: { readonly x: number; readonly y: number }, tiles: number) => ({
+  x: (at.x - tiles) * 16,
+  y: (at.y - tiles) * 16,
+  w: 2 * tiles * 16,
+  h: 2 * tiles * 16,
+});
+
 /** A view of the page over the whole country. */
 const ALL = { x: 0, y: 0, w: 65_536 * 16, h: 65_536 * 16 };
 const ME = { x: 0, y: 0 };
@@ -75,6 +107,47 @@ describe("carts on the roads", () => {
       expect(k.loaded).toBe(!cartAtTime(r, c, t).back);
     }
     expect(new Set(carts.shown.map((k) => k.loaded))).toEqual(new Set([true, false]));
+  });
+
+  test("at a rung that draws no cart (the Country rung) none is placed, and they are placed again where one is", () => {
+    const carts = new Carts(RC.region);
+    const r = route(5);
+    const t = 1_000_000 + 377_000;
+    // Placed at a rung that draws them; then at one that draws none, none placed or looked at, those of before let go.
+    carts.step(1 / 60, [r], ALL, ME, t);
+    expect([carts.shown.length, carts.looked]).toEqual([5, 5]);
+    carts.step(1 / 60, [r], ALL, ME, t, false);
+    expect([carts.shown.length, carts.looked]).toEqual([0, 0]);
+    carts.step(1 / 60, [r], ALL, ME, t);
+    expect(carts.shown).toHaveLength(5);
+  });
+
+  test("a route whose roads go out of its towns' reach (by a third town far off) has its carts placed where its roads are in view", () => {
+    const D = detourCountry();
+    const said = legsOf(D.region.layout, D.from, D.to);
+    if (said === null) throw new Error("no legs");
+    const length = said.legs[0] + said.legs[1] + said.legs[2];
+    const r: KnownRoute = {
+      owner: "Quillon",
+      player: "q",
+      dock: { site: D.from, tile: 0 },
+      route: 0,
+      from: D.from,
+      to: D.to,
+      length,
+      carts: 400,
+      since: 0,
+      legs: said.legs,
+      towns: said.towns,
+    };
+    // A view round the far town's square, well out of both ends' reach (a road leg of 75,000 tiles: 400 carts, a few in 4,000 tiles).
+    const [ends, at] = [D.region.layout.towns[said.towns[0]], D.via];
+    if (ends === undefined) throw new Error("no town");
+    expect(Math.hypot(at.x - ends.x, at.y - ends.y)).toBeGreaterThan(ends.home + 2 * 200);
+    const view = { x: (at.x - 2000) * 16, y: (at.y - 2000) * 16, w: 4000 * 16, h: 4000 * 16 };
+    const carts = new Carts(D.region);
+    for (let k = 0; k < 4; k++) carts.step(1 / 60, [r], view, { x: at.x * 16, y: at.y * 16 }, 3_600_000);
+    expect(carts.shown.length).toBeGreaterThan(0);
   });
 
   test("two passing on a road are a cart's width apart, one loaded and one empty", () => {
@@ -174,19 +247,70 @@ describe("carts on the roads", () => {
     expect(waysHeld()).toEqual({ held: 3, ways: 3 });
   });
 
-  test("a route whose legs Leaf has not sent yet has none drawn", () => {
+  test("a route Leaf has sent no legs for yet (yours, made this frame) is worked out from the plan, as Leaf does; one the plan cannot give has none drawn", () => {
     const carts = new Carts(RC.region);
-    carts.step(
-      1 / 60,
-      [
-        { ...route(5), legs: null },
-        { ...route(5), towns: null },
-      ],
-      ALL,
-      ME,
-      1_200_000,
-    );
-    expect(carts.shown).toHaveLength(0);
+    const sent = route(5);
+    const yours = { ...sent, legs: null, towns: null };
+    carts.step(1 / 60, [yours], ALL, ME, 1_200_000);
+    carts.step(1 / 60, [yours], ALL, ME, 1_200_000);
+    expect(carts.shown.length).toBeGreaterThan(0);
+    const worked = carts.shown[0]?.route;
+    expect([worked?.legs, worked?.towns]).toEqual([sent.legs, sent.towns]);
+    // To the far town, whose part the page does not hold: the plan cannot give its legs yet.
+    const far = new Carts(RC.region);
+    far.step(1 / 60, [{ ...route(5, 1_000_000, RC.far), legs: null, towns: null }], ALL, ME, 1_200_000);
+    expect(far.shown).toHaveLength(0);
+  });
+
+  test("a leg toward a town the page does not hold, its town's reach in view, has that town's part asked for; out of view, not", () => {
+    const asked: number[] = [];
+    // A country of its own: its far town's part comes in this test.
+    const rc = routeCountry();
+    const carts = new Carts(rc.region);
+    carts.wantTown = (t) => void asked.push(t);
+    const r = route(5, 1_000_000, RC.far);
+    const farTown = r.towns?.[1] ?? -1;
+    // A view far from both towns: nothing worked out, nothing asked.
+    carts.step(1 / 60, [r], { x: 0, y: 0, w: 1600, h: 900 }, ME, 1_200_000);
+    expect([asked, waysHeld().ways]).toEqual([[], 0]);
+    // The whole country in view: its in leg's town asked for, once a frame it is missing.
+    carts.step(1 / 60, [r], ALL, ME, 1_200_000);
+    expect(asked).toContain(farTown);
+    // Once it has come, nothing more is asked.
+    rc.addFar();
+    carts.came();
+    const before = asked.length;
+    carts.step(1 / 60, [r], ALL, ME, 1_200_000);
+    carts.step(1 / 60, [r], ALL, ME, 1_200_000);
+    expect(asked.length).toBe(before);
+  });
+
+  test("a home on a second-kind site beyond its town's home sites' reach, a view at its door: its carts are placed there", () => {
+    // The capital's second-kind sites meeting the capital and the other town, each further from its town's square than its home sites reach.
+    for (const second of [RC.seconds.capital, RC.seconds.away]) {
+      const door = readParcelId(second);
+      const town = PLAN.towns[legsOf(PLAN, second, RC.home)?.towns[0] ?? -1];
+      if (town === undefined) throw new Error("no town");
+      expect(Math.max(Math.abs(door.x - town.x), Math.abs(door.y - town.y))).toBeGreaterThan(town.home + 1_000);
+      const r = between(second, RC.home, 600);
+      const carts = new Carts(RC.region);
+      for (let f = 0; f < 3; f++)
+        carts.step(1 / 60, [r], round(door, 100), { x: door.x * 16, y: door.y * 16 }, 3_600_000);
+      expect(carts.shown.length).toBeGreaterThan(0);
+    }
+  });
+
+  test("a leg toward a town the page does not hold, into a second-kind site beyond that town's home sites' reach, in view: that town's part is asked for", () => {
+    const asked: number[] = [];
+    // The second-kind site meeting the third town, whose part this page does not hold: its legs as Leaf sends them, from the whole country.
+    const whole = routeCountry();
+    whole.addFar();
+    const r = between(RC.seconds.far, RC.home, 600, whole.region.layout);
+    const carts = new Carts(routeCountry().region);
+    carts.wantTown = (t) => void asked.push(t);
+    const door = readParcelId(RC.seconds.far);
+    carts.step(1 / 60, [r], round(door, 100), ME, 3_600_000);
+    expect(asked).toContain(r.towns?.[0] ?? -1);
   });
 
   test("a press on a cart finds it", () => {

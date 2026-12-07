@@ -198,6 +198,10 @@ export const TownClaims = HttpApiSchema.WithHeaders(
 
 /** A cart route as the country's list of them sends it (`GET /v1/game/country/routes`): its sites, length, legs, towns, carts and start, and whose it is. */
 const ListedRoute = Schema.Struct({
+  /** Its loading dock, with its owner the route's identity: its yard (an outpost's site; null for the owner's home, which may move) and its tile. */
+  dock: Schema.Struct({ site: Schema.NullOr(Schema.Int), tile: Schema.Int }),
+  /** Its number among its owner's routes now, the one a cart is bought on: it moves when an earlier route ends. */
+  route: Schema.Int,
   from: Schema.Number,
   to: Schema.Number,
   length: Schema.Int,

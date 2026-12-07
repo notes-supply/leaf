@@ -119,7 +119,8 @@ async function docked(l: Leaf) {
     ],
   });
   expect(built.status).toBe(200);
-  return { load, drop, ends: { from: OUTPOST().n, load, to: null, drop } };
+  // The loading dock's tile in the outpost's land: with the outpost's site, the route's dock as Leaf lists it.
+  return { load, drop, loadTile: F.tileAt(o, load.x, load.y), ends: { from: OUTPOST().n, load, to: null, drop } };
 }
 
 /** Alice's state kept after a route fed from home, an hour away, a cart bought and the yard opened; `openFirst`: opened before the cart too. */
@@ -324,6 +325,8 @@ describe("a cart route", () => {
     const legged = legsOf(testRegion().layout, OUTPOST().n, A.n);
     expect(heard()).toEqual([
       {
+        dock: { site: OUTPOST().n, tile: expect.any(Number) },
+        route: 0,
         to: A.n,
         length: Number(route["length"]),
         carts: F.CARTS_FIRST + 1,
@@ -425,7 +428,11 @@ async function listed(
     held === undefined ? {} : { headers: { "If-None-Match": `"${held}"` } },
   );
   if (res.status !== 200)
-    return { status: res.status, tag: (res.headers.get("etag") ?? "").replaceAll('"', ""), routes: [] };
+    return {
+      status: res.status,
+      tag: (res.headers.get("etag") ?? "").replace(/^W\//, "").replaceAll('"', ""),
+      routes: [],
+    };
   const body = await jsonOf(res);
   const routes = Array.isArray(body["routes"]) ? body["routes"] : [];
   return { status: 200, tag: String(body["tag"]), routes };
@@ -442,7 +449,7 @@ async function listedOnce(l: Leaf, ok: (list: Awaited<ReturnType<typeof listed>>
 describe("the country's list of routes", () => {
   it("lists a route joined with the legs its mark has, moves its tag with a cart bought, and moves the route with its home", async () => {
     const l = leafWith();
-    const { ends } = await docked(l);
+    const { ends, loadTile } = await docked(l);
     const empty = await listed(l);
     expect([empty.status, empty.routes]).toEqual([200, []]);
     const joined = await jsonOf(await l.settled("alice", "POST", "/v1/game/country/routes", ends));
@@ -451,6 +458,10 @@ describe("the country's list of routes", () => {
     const first = await listedOnce(l, (list) => list.routes.length === 1);
     expect(first.routes).toEqual([
       {
+        // Its loading dock (the outpost's, on its tile): with its owner, the route's identity.
+        dock: { site: OUTPOST().n, tile: loadTile },
+        // Its number among its owner's routes now: the one a cart is bought on.
+        route: 0,
         from: OUTPOST().n,
         to: A.n,
         length: Number(joined["length"]),
@@ -479,6 +490,61 @@ describe("the country's list of routes", () => {
       routeLength(plan, OUTPOST().n, B.n),
       legsOf(plan, OUTPOST().n, B.n)?.legs,
     ]);
+  }, 120_000);
+
+  it("names a route from the home by the home's dock, not the home's site: the same dock as the home moves, its from end the new site", async () => {
+    const l = leafWith();
+    expect((await l.settled("alice", "POST", "/v1/game/country/routes", await fedFromHome(l))).status).toBe(200);
+    const before = (await listedOnce(l, (list) => list.routes.length === 1)).routes[0];
+    expect([before?.["from"], before?.["dock"]]).toEqual([A.n, { site: null, tile: expect.any(Number) }]);
+    // A day on, the home moved to B: the route goes with it, its dock the same.
+    l.clock.now += 25 * 60 * 60_000;
+    expect((await l.settled("alice", "POST", "/v1/game/country/homes", { site: B.n })).status).toBe(200);
+    const after = (await listedOnce(l, (list) => list.routes[0]?.["from"] === B.n)).routes[0];
+    expect([after?.["from"], after?.["dock"]]).toEqual([B.n, before?.["dock"]]);
+  }, 120_000);
+
+  it("carries a weak tag, gzip or not, and answers 304 to it sent back weak or strong", async () => {
+    const l = leafWith();
+    const { ends } = await docked(l);
+    expect((await l.settled("alice", "POST", "/v1/game/country/routes", ends)).status).toBe(200);
+    const { tag } = await listedOnce(l, (list) => list.routes.length === 1);
+    const ask = (headers: Record<string, string>) => l.app.request("/v1/game/country/routes", { headers });
+    const tags = await Promise.all(["gzip", "identity"].map((e) => ask({ "Accept-Encoding": e })));
+    expect(tags.map((res) => res.headers.get("etag"))).toEqual([`W/"${tag}"`, `W/"${tag}"`]);
+    // As a proxy in front of Leaf may hand it on, weak; or as the page itself sends it.
+    const again = await Promise.all([`W/"${tag}"`, `"${tag}"`].map((held) => ask({ "If-None-Match": held })));
+    expect(again.map((res) => res.status)).toEqual([304, 304]);
+  }, 120_000);
+
+  it("is sent gzipped to a browser that takes gzip, the same list, and as it is to one that does not", async () => {
+    const l = leafWith();
+    const { ends } = await docked(l);
+    expect((await l.settled("alice", "POST", "/v1/game/country/routes", ends)).status).toBe(200);
+    const plain = await listedOnce(l, (list) => list.routes.length === 1);
+    const ask = (encoding: string) =>
+      l.app.request("/v1/game/country/routes", { headers: { "Accept-Encoding": encoding } });
+    // Everybody at once, as on launch day: each answer the same zipped list.
+    const zipped = await Promise.all(Array.from({ length: 20 }, () => ask("gzip, deflate, br")));
+    const bodies = await Promise.all(
+      zipped.map(
+        async (res) =>
+          [
+            res.headers.get("content-encoding"),
+            res.headers.get("vary"),
+            new Uint8Array(await res.arrayBuffer()),
+          ] as const,
+      ),
+    );
+    for (const [encoding, vary, body] of bodies) {
+      expect([encoding, vary]).toEqual(["gzip", "accept-encoding"]);
+      expect(JSON.parse(new TextDecoder().decode(Bun.gunzipSync(body)))).toEqual({
+        tag: plain.tag,
+        routes: plain.routes,
+      });
+    }
+    const none = await ask("identity");
+    expect([none.headers.get("content-encoding"), (await jsonOf(none))["tag"]]).toEqual([null, plain.tag]);
   }, 120_000);
 
   it("is nothing while the country is shut, as its lands are not", async () => {

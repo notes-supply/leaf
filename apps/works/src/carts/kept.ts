@@ -13,8 +13,8 @@
  * and given back, counted, as land records are (`lands.ts`), so a route drawn by two holders stays
  * until its last goes.
  */
-import { endWay, measure, type Measured, roadsWay, routeLegs } from "@sequoia-leaf/country";
-import type { Region } from "@sequoia-leaf/land";
+import { endWay, measure, type Measured, roadsWay, routeLegs, SITE_REACH } from "@sequoia-leaf/country";
+import { type Plan, readParcelId, type Region } from "@sequoia-leaf/land";
 
 /** A box of the country, in tiles, from `x0`, `y0` up to `x1`, `y1`. */
 export interface Box {
@@ -30,7 +30,7 @@ type At = { readonly x: number; readonly y: number };
 /** A route's legs (out, the roads, in), each measured in the way the route goes, or none where the page cannot have it yet. */
 export type Legs = readonly [Measured | null, Measured | null, Measured | null];
 
-/** A route's way as it is kept: its legs, and the box those it has lie in. */
+/** A route's way as it is kept: its legs, and the box of every point of those it has (its ends' own places among them: each end leg runs to its site's door). */
 export interface CartWay {
   readonly legs: Legs;
   readonly box: Box;
@@ -111,6 +111,32 @@ export function wayOf(
   const known = [out, roads, into].filter((w): w is readonly At[] => w !== null && w.length > 0);
   kept.way = known.length === 0 ? null : { legs: [leg(out), leg(roads), leg(into)], box: boxOf(known) };
   return kept.way;
+}
+
+/** A route's way as it is kept now, without working anything out: none before it is first worked out (`wayOf`). */
+export const heldWay = (from: number, to: number): CartWay | null => KEPT.get(routeKey(from, to))?.way ?? null;
+
+/** Whether a way has all three legs: its box is then the whole way's. */
+export const wholeWay = (w: CartWay | null): w is CartWay => w !== null && w.legs.every((l) => l !== null);
+
+/**
+ * Where a route's way may lie before the page has it whole, in tiles: only ever more than the way,
+ * never less (a test holds every kind of site a home or an outpost stands on to it). Its two ends' own
+ * places (from their ids, known without their towns' parts) and the squares of the towns at its ends
+ * (`towns`), each grown by the furthest any site's way lies from its town (`SITE_REACH`, the
+ * country's), and every point of the roads between those towns as the way goes (`roadsWay`), however
+ * far round they go.
+ */
+export function wayMayLie(plan: Plan, from: number, to: number, towns: readonly [number, number]): Box {
+  const places = [readParcelId(from), readParcelId(to), plan.towns[towns[0]], plan.towns[towns[1]]];
+  const near = boxOf([places.flatMap((p) => (p === undefined ? [] : [{ x: p.x, y: p.y }]))]);
+  const roads = boxOf([roadsWay(plan, towns[0], towns[1]) ?? []]);
+  return {
+    x0: Math.min(near.x0 - SITE_REACH, roads.x0),
+    y0: Math.min(near.y0 - SITE_REACH, roads.y0),
+    x1: Math.max(near.x1 + SITE_REACH, roads.x1),
+    y1: Math.max(near.y1 + SITE_REACH, roads.y1),
+  };
 }
 
 /** How many routes' ways are held, and how many of them have a leg worked out. */

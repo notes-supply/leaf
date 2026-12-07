@@ -94,6 +94,8 @@ export {
   joinDocks,
   loadRefusal,
   oneWay,
+  routeOf,
+  routeSince,
   push,
   roundTrip,
   type Route,

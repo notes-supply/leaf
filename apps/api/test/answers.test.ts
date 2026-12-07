@@ -14,6 +14,11 @@ const TRANSPORT = [
   { file: "routes/me.ts", made: "text", why: "the member's events, spliced from the JSON text they are kept as" },
   { file: "routes/country.ts", made: "text", why: "yards' stills, spliced from the JSON text each is kept as" },
   { file: "routes/country.ts", made: "empty", why: "a still not changed is 304, with no body" },
+  {
+    file: "routes/country.ts",
+    made: "uint8Array",
+    why: "the list of routes, its bytes kept and gzipped once a tag (`listAnswers`), sent as they are",
+  },
 ];
 
 test("the API's handlers make no response by hand but where it is not JSON alone", async () => {

@@ -9,8 +9,9 @@ import { shown } from "@sequoia-leaf/kit/card.ts";
 import { member } from "@sequoia-leaf/kit/live.ts";
 
 import { inset, shownAt } from "../src/camera.ts";
+import { knownRoutes } from "../src/carts/heard.ts";
 import { waysHeld } from "../src/carts/kept.ts";
-import { cartsClock } from "../src/carts/step.ts";
+import { cartsClock, cartsDrawn, ownNow, routeList } from "../src/carts/step.ts";
 import { regionLines } from "../src/figure/lines.ts";
 import { callTrap, out, outHooks } from "../src/figure/out.ts";
 import { townGate } from "../src/figure/square.ts";
@@ -213,6 +214,17 @@ export const outHandles = {
       rev: walkedIn.now.copy?.rev ?? null,
       tick: walkedIn.now.copy?.yard.tick ?? null,
     },
+  /** What a frame of the carts costs now, in milliseconds a step (`n` steps of no time, the view and routes as they are): every route the page knows looked at, those whose towns reach the view placed. */
+  cartsStepMs: (n = 200): number | null => {
+    const o = out();
+    if (o === null) return null;
+    // The same routes the frame places: Leaf's list joined with your own.
+    const routes = knownRoutes(routeList().listed, ownNow({ player: o.who, name: o.whoName }));
+    const view = { x: S.cam.x, y: S.cam.y, w: S.view.w, h: S.view.h };
+    const t0 = performance.now();
+    for (let k = 0; k < n; k++) o.carts.step(0, routes, view, o.abroad.place, cartsClock.now(), cartsDrawn());
+    return (performance.now() - t0) / n;
+  },
   /** Clips: the carts' clock (Leaf's) goes on with the page's own (`performance.now`), which a held frame steps, from now. */
   cartsOnFrames: (): void => {
     const [leaf, page] = [cartsClock.now(), performance.now()];
@@ -236,6 +248,8 @@ export const outHandles = {
       drawn: c.drawnNow().length,
       marked: c.marked().length,
       looked: c.looked,
+      routes: routeList().listed.length,
+      asked: { ...routeList().counts },
       ways: waysHeld(),
       clock: c.clock,
     };
