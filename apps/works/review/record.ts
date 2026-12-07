@@ -30,6 +30,10 @@ export interface Drawn {
   readonly z: number;
   readonly rung: string | null;
   readonly waiting: number | null;
+  /** Whether the page was resting (`pace.ts`): no focus, or nobody at it for two minutes; 20 frames a second. */
+  readonly resting: boolean;
+  /** Whether the picture's resolution was lowered (`resolution.ts`). */
+  readonly lowered: boolean;
 }
 
 /**
@@ -98,6 +102,8 @@ export function recordFrames(ms: number, drawnNow: () => Drawn): Promise<Recordi
           z: d?.z ?? 0,
           rung: d?.rung ?? null,
           waiting: d?.waiting ?? null,
+          resting: d?.resting ?? false,
+          lowered: d?.lowered ?? false,
         };
       });
       done({ clock: began === "page" && stepped.on ? "page, then stepped" : began, rows });

@@ -5,22 +5,28 @@
  *
  * `<base>` is a play server with the country open (`apps/api/test/play.ts <port> <site> --country
  * <parts>`, its plan parts baked under the code's mark) serving the tour page (`works-tour/tour.html`,
- * `review/tour.ts`). Headless browsers are not what players have: headless Chromium never ran a drive
- * short where a real Firefox did, one second in.
+ * `review/tour.ts`), built by the image's own build (`bun apps/works/review/build-tour.ts <site>`).
+ * Headless browsers are not what players have: headless Chromium never ran a drive short where a real
+ * Firefox did, one second in.
  *
  * - **The browser.** A sway of its own with wlroots' headless backend draws on the machine's graphics
  *   card (`RENDER`, a render node: `/dev/dri/renderD128` unless given), nothing on the desktop's screens,
  *   at `WxH` (2560x1440 unless given). In it a Firefox with a profile of its own (`MOZ_HEADLESS` unset,
  *   in kiosk mode, a CSS pixel to a screen pixel), driven over WebDriver BiDi in a tab of its own,
- *   which has the window's focus: a page without it rests at 20 frames a second (`pace.ts`), and the
- *   rig refuses to record one. Both go when it ends, however it ends (a command unanswered in its
+ *   which has the window's focus. Both go when it ends, however it ends (a command unanswered in its
  *   time, a Firefox that dies, or an interrupt), and only they: the rig keeps the pids of the sway and
  *   the Firefox it started and ends those and their children, so builders' rigs side by side never
  *   end one another's.
+ * - **As a player's.** Before it records, the page is judged as a player's is (`as-players.ts`, one
+ *   judge for every scene), and refused with words for each thing that is not: the window's focus;
+ *   resting; WebGL on a hardware card, not the 2D painter or a software renderer; the picture at the
+ *   screen's own resolution, not one lowered now or kept from before; the window asked; built by the
+ *   image's build (its guard in its head); the land's workers there and answering. A recording with
+ *   frames resting, or drawn lowered, that its scene did not ask for is refused too.
  * - **The scenes.**
  *   - `stand`: you stand among the capital's home sites.
  *   - `drive-home`: you stand there, call the trap, get up and press Home: Guild Town's gate with no yard
- *     here. The recording is armed and the trap called in one evaluation, after the focus is checked,
+ *     here. The recording is armed and the trap called in one evaluation, once the page is judged,
  *     and Home is pressed in the frame you are up: the recording holds the trap coming, getting up, the
  *     view easing out to the step the trap is driven at, and the drive.
  *   The home site is the one nearest the capital's square (`worksOut.sitesNear`).
@@ -39,6 +45,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { type Asked, framesNotAsPlayers, notAsPlayers, type PlayerFacts } from "./as-players.ts";
 import type { Recording } from "./record.ts";
 
 const [base = "", scene = "drive-home", size = "2560x1440", secondsText = "2", outDir = ""] = process.argv.slice(2);
@@ -228,9 +235,12 @@ async function startBrowser(): Promise<{
   // A CSS pixel to a screen pixel, and no first-run pages.
   writeFileSync(
     join(profile, "user.js"),
-    ['user_pref("layout.css.devPixelsPerPx", "1.0");', 'user_pref("browser.shell.checkDefaultBrowser", false);'].join(
-      "\n",
-    ),
+    // The desktop's own text scale (GNOME's, read even in a sway of its own) left out: a CSS pixel is a screen pixel.
+    [
+      'user_pref("layout.css.devPixelsPerPx", "1.0");',
+      'user_pref("ui.textScaleFactor", 100);',
+      'user_pref("browser.shell.checkDefaultBrowser", false);',
+    ].join("\n"),
   );
   writeFileSync(
     join(dir, "sway.cfg"),
@@ -357,18 +367,23 @@ const ACT: Readonly<Record<Scene, string>> = {
     requestAnimationFrame(press);`,
 };
 
+/** What each scene asks of the page beyond a player's (`as-players.ts`): a resting page, or a lowered picture. */
+const ASKS: Readonly<Record<Scene, Omit<Asked, "screen">>> = { stand: {}, "drive-home": {} };
+
 try {
   await play();
-  // A page whose window does not have the focus rests (`pace.ts`): 20 frames a second, nothing like what a player at it sees.
-  if (!(await ev<boolean>("document.hasFocus()")))
-    throw new Error(
-      "The page does not have the focus, so it rests at 20 frames a second: nothing recorded would be a player's",
-    );
+  // Measured only as a player's page is: refused, with what is not, else (`as-players.ts`).
+  const asked: Asked = { screen: { w, h, dpr: 1 }, ...ASKS[scene] };
+  const wrong = notAsPlayers(await ev<PlayerFacts>("window.works.player()"), asked);
+  if (wrong.length > 0)
+    throw new Error(`The page is not as a player's: ${wrong.join("; ")}. Nothing recorded would be a player's.`);
   // Armed and acted on in one evaluation: the first row is the frame the press was made in, the drive's first draw among them.
   const { clock, rows } = await ev<Recording>(
     `(() => { const recording = window.works.record(${seconds * 1000}); ${ACT[scene]} return recording; })()`,
     seconds * 1000 + COMMAND_MS,
   );
+  const late = framesNotAsPlayers(rows, asked);
+  if (late.length > 0) throw new Error(`The recording is not of a player's page: ${late.join("; ")}.`);
   writeFileSync(join(out, "frames.json"), JSON.stringify({ clock, rows }, null, 1));
   const shot = await bidi.send("browsingContext.captureScreenshot", { context });
   const data = Reflect.get(Reflect.get(shot, "result") ?? {}, "data");

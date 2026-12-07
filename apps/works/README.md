@@ -630,11 +630,12 @@ the crowd (`out.ts`, above).
 ## Looking at it from outside
 
 A review page is the page's own entry with a file of `review/` in place of `src/main.ts`, built and
-served by the play server on this machine (`apps/api/test/play.ts`):
+served by the play server on this machine (`apps/api/test/play.ts`). The tour page is built by the
+image's own build (`packages/kit/tools/build-pages.ts`), so it is as a player's: minified, in parts,
+the pages' guard in its head, and its workers (the land's, `land.worker.js`) beside it:
 
 ```sh
-sed 's#./src/main.ts#./review/tour.ts#' index.html > tour.html
-bun build tour.html --outdir <site>/works-tour      # then /play/works-tour/tour.html
+bun apps/works/review/build-tour.ts <site>         # then /play/works-tour/tour.html
 ```
 
 - `review/tour.ts`: the page with handles on `window.works` (`review/handles.ts`) for the screenshot
@@ -690,11 +691,12 @@ bun build tour.html --outdir <site>/works-tour      # then /play/works-tour/tour
   `bun review/real-firefox.ts <base> <stand|drive-home> [WxH] [seconds] [out-dir]` starts a sway of its
   own on the machine's card (wlroots' headless backend; nothing on the desktop's screens) with a Firefox
   on a profile of its own in it, plays the scene on the play server at `<base>` (the country open, the
-  tour page built), and gives back each of the page's own frames, its length beside its work by part
-  (`works.record(ms)`), the picture's size, the view's scale and the floor's chunks still to paint,
-  and a screenshot. It records only a page with the window's focus: without it the page rests at 20
-  frames a second. The camera's
-  and the floor's faults that only a real painter shows are proved here.
+  tour page built by `review/build-tour.ts`), and gives back each of the page's own frames, its length
+  beside its work by part (`works.record(ms)`), the picture's size, the view's scale and the floor's
+  chunks still to paint, and a screenshot. It records only a page as a player's is
+  (`review/as-players.ts`), and says what is not: the window's focus, resting, WebGL on a hardware card,
+  the picture at the screen's own resolution, the window asked, the image's build, and the land's
+  workers answering. The camera's and the floor's faults that only a real painter shows are proved here.
 - `?meter` on any page: frames a second, the longest frame, and milliseconds a frame by part (the
   layers are the page's own work on them; the card's is in `until free`).
 

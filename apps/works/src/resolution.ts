@@ -44,6 +44,11 @@ class Resolution {
     this.scale = drawScale(z, pixels, Math.max(1, Math.min(DEFAULT, this.#budget)), this.resting || !this.fine);
   }
 
+  /** Whether the pixel budget has been lowered (for frames that ran short), now or kept from before: a picture below the screen's own resolution. */
+  get lowered(): boolean {
+    return this.#budget < DEFAULT;
+  }
+
   /** Skip limits that would leave the same framebuffer. Only a smaller buffer is worth remembering. */
   lower(): void {
     if (this.resting || this.scale <= 1) return;
