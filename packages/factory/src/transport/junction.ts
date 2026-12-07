@@ -8,7 +8,7 @@ import { toward } from "../land.ts";
 import { ACROSS, CARRY, NONE, SORTER, SPAN_MOST, SPANS, SPLITTER } from "../tables.ts";
 import { ahead, farDir, otherMouth, WAY_TURN } from "../tiles.ts";
 import { tunnelOf, type Wire, type Yard } from "../yard.ts";
-import { intoMerging, takeReady } from "./arrival.ts";
+import { bringsThrough, intoMerging, lineBringsThrough, takeReady } from "./arrival.ts";
 import { handIntoSegment } from "./line.ts";
 import { feedsTarget, firstWay, isSingle, mergeSource, packsIn, wayRanked } from "./pull.ts";
 import {
@@ -99,6 +99,17 @@ function giveMerging(
   return at;
 }
 
+/**
+ * How far past its edge a splitter or sorter, whose ways out `closed` shuts, says its thing went
+ * (`at`, where `give` placed it; -1 where refused): with another way out open, as far as it could have
+ * gone, since its next thing may go there, and one the way it chose cannot take that far goes on to
+ * the next way, as at every grade.
+ */
+function sentOver(closed: number, at: number, over: number): number {
+  const open = ~closed & 7;
+  return at < 0 || (open & (open - 1)) === 0 ? at : over;
+}
+
 function routeSplitter(
   y: Yard,
   i: number,
@@ -119,7 +130,7 @@ function routeSplitter(
     const to = toward(land, i, outDir);
     const side = (outDir + 2) & 3;
     const at = give(y, to, n, side, over, v, fromWait, wire, del, depth);
-    if (at >= 0) return at;
+    if (at >= 0) return sentOver(closed, at, over);
   }
   const turn = (y.turn[i] ?? 0) & 3;
   for (let w = 0; w < 3; w++) {
@@ -131,14 +142,15 @@ function routeSplitter(
     const at = give(y, to, n, side, over, v, fromWait, wire, del, depth);
     if (at < 0) continue;
     y.turn[i] = ((y.turn[i] ?? 0) & ~3) | ((way + 1) % 3);
-    return at;
+    return sentOver(closed, at, over);
   }
   return -1;
 }
 
 /**
  * Routes item `n` out of a single-tile carrier (`SPLITTER`, `SORTER`, `JOINER`, 1-tile `BELT`, or
- * sideloaded `farMouth`): how far past its edge it went (`give`), or -1 where it could not go.
+ * sideloaded `farMouth`): how far past its edge it went (`give`, `sentOver`), or -1 where it could
+ * not go.
  */
 export function routeJunction(
   y: Yard,
@@ -157,7 +169,11 @@ export function routeJunction(
   if (k === SORTER) {
     const way = sortedWay(y, i, n);
     const outDir = (d + (WAY_TURN[way] ?? 0)) & 3;
-    return give(y, toward(y.land, i, outDir), n, (outDir + 2) & 3, over, v, fromWait, wire, del, depth);
+    return sentOver(
+      y.shut[i] ?? 0,
+      give(y, toward(y.land, i, outDir), n, (outDir + 2) & 3, over, v, fromWait, wire, del, depth),
+      over,
+    );
   }
   const outDir = SPANS[k] === 1 && (y.span[i] ?? 0) < 0 ? farDir(y, i) : d;
   return give(y, toward(y.land, i, outDir), n, (outDir + 2) & 3, over, v, fromWait, wire, del, depth);
@@ -431,14 +447,21 @@ function tunnelHasReady(y: Yard, far: number, v: number): boolean {
 export function readyCarrier(y: Yard, i: number, to: number, wire: Wire, del: Delivery): boolean {
   if (!feedsTarget(y, i, y.kind[i] ?? NONE, to, del)) return false;
   const node = nodeAt(wire, i);
+  if (node >= 0 && y.item[i] === NONE && fastSingleTo(y, i, to, wire)) return bringsThrough(y, to, i, wire, del);
+  if (node >= 0 && node < wire.segCount && edgeOnly(y, i, to, wire) && lineBringsThrough(y, to, i, wire, del))
+    return true;
   if (node < 0 || wire.nodeStepped[node] === wire.phase || edgeOnly(y, i, to, wire))
     return y.item[i] !== NONE && (y.prog[i] ?? 0) >= ACROSS;
   return readyInTick(y, i, node, wire);
 }
 
+/** Whether `i` is a carrier of one tile handing to a fast `to`, in a yard where something merges fast: an empty one may pass a thing on yet (`bringsThrough`). */
+const fastSingleTo = (y: Yard, i: number, to: number, wire: Wire): boolean =>
+  wire.waysIn.length !== 0 && (CARRY[y.grade[to] ?? 0] ?? 0) > ACROSS && isSingle(y, i, wire);
+
 /** Whether only a thing waiting at its edge counts as ready, from the belt or tunnel `i`, for a fast `to` in a yard where something merges fast (`readyCarrier`). */
 const edgeOnly = (y: Yard, i: number, to: number, wire: Wire): boolean =>
-  wire.waysIn.length !== 0 && (CARRY[y.grade[to] ?? 0] ?? 0) > ACROSS && !isSingle(y, i, wire);
+  merges(wire, nodeAt(wire, to)) && !isSingle(y, i, wire);
 
 /** Whether a carrying tile `i` (its node), not stepped yet, brings an item to its edge this tick. */
 function readyInTick(y: Yard, i: number, node: number, wire: Wire): boolean {

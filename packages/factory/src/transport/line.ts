@@ -269,7 +269,7 @@ function stepOpenSegment(
   }
 
   finishSegment(y, s, t0, head, out, end, v, hadTail, hadAny, blockedK, limit, moved, headRefused, wire, waiting, del);
-  if (merges(wire, s)) takeReady(y, t0, s, wire, del);
+  if (merges(wire, s)) mergeStepped(y, t0, s, headRefused, wire, del);
 }
 
 function stepSelfLoopSegment(y: Yard, s: number, len: number, wire: Wire, waiting: Uint8Array, del: Delivery): void {
@@ -296,6 +296,12 @@ function stepSelfLoopSegment(y: Yard, s: number, len: number, wire: Wire, waitin
     wire.nodePull[s] = firstK === 0 ? 0 : pullFor(v, limit, hadTail);
   }
   if (hadTail && (wire.nodeHeadroom[s] ?? -1) >= 0) del.roomBeside(y, t0, waiting);
+}
+
+/** A fast belt more than one thing hands into has stepped: it marks whether what it hands to refused its head (`Wire.nodeHeld`), and takes in what is ready (`takeReady`). */
+function mergeStepped(y: Yard, t0: number, s: number, headRefused: boolean, wire: Wire, del: Delivery): void {
+  if (headRefused) wire.nodeHeld[s] = wire.phase;
+  takeReady(y, t0, s, wire, del);
 }
 
 /** Advances an open 1D belt segment `s` (or closed loop), updating its headroom/pull/blocked state. */

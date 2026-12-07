@@ -279,6 +279,7 @@ function handOn(y: Yard, wire: Wire, waiting: Uint8Array): void {
     // The stamps of what came in and what is owed this tick, as `nodeStepped`'s (`transport/arrival.ts`).
     wire.nodeIn.fill(0);
     wire.nodeOwed.fill(0);
+    wire.nodeHeld.fill(0);
     wire.phase = 1;
   }
   const order = wire.order;

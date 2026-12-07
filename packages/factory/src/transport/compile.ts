@@ -5,11 +5,12 @@
  */
 import { RULES } from "../kinds/list.ts";
 import { outsOf, OWN, pieceOf } from "../sizes.ts";
-import { ACROSS, BELT, CARRIES, CARRY, NONE, SPANS, SPLITTER, WAYS } from "../tables.ts";
+import { ACROSS, BELT, CARRIES, CARRY, NONE, SORTER, SPANS, SPLITTER, WAYS } from "../tables.ts";
 import { ahead, farMouth, farOut, otherMouth } from "../tiles.ts";
 import { type TileList, tunnelOf, type Yard } from "../yard.ts";
 import { mergeSide, mergeSource } from "./pull.ts";
 import {
+  CAPPED,
   type CompiledTransport,
   type Delivery,
   EMPTY_I16,
@@ -176,6 +177,7 @@ function emptyTransport(y: Yard, del: Delivery): CompiledTransport {
     waysIn: EMPTY_U16,
     nodeIn: EMPTY_U8,
     nodeOwed: EMPTY_U16,
+    nodeHeld: EMPTY_U8,
   };
 }
 
@@ -270,6 +272,30 @@ interface Plumbing {
   readonly stepsAt: Int32Array;
   /** The sides each tile is fed on, a bit each (`countInputs`). */
   readonly inSides: Uint8Array;
+  readonly del: Delivery;
+}
+
+/** The carrier the carrier `t` (its belt's head, if on a belt) hands on to: -1 for none, or for a splitter or sorter, which may hand any way. */
+function nextCarrier(p: Plumbing, t: number): number {
+  const k = p.y.kind[t] ?? NONE;
+  if (k === SPLITTER || k === SORTER) return -1;
+  const node = p.nodeOf[t] ?? -1;
+  const next = p.del.nextOf(p.y, node >= 0 && node < p.segCount ? (p.heads[node] ?? t) : t);
+  return next >= 0 && CARRIES[p.y.kind[next] ?? NONE] === 1 ? next : -1;
+}
+
+/** `CAPPED` where the line out of the carrier `j`, followed at its own speed, runs into a slower carrier, else 0. */
+function cappedAhead(p: Plumbing, j: number): number {
+  const v = CARRY[p.y.grade[j] ?? 0] ?? 0;
+  let t = j;
+  for (let hop = 0; hop < 32; hop++) {
+    const next = nextCarrier(p, t);
+    if (next < 0 || next === j) return 0;
+    const vn = CARRY[p.y.grade[next] ?? 0] ?? 0;
+    if (vn !== v) return vn < v ? CAPPED : 0;
+    t = next;
+  }
+  return 0;
 }
 
 /** The tile that hands into `j` by its way in `s`, or -1 where nothing does. */
@@ -321,7 +347,7 @@ function tailsIn(p: Plumbing, out: Uint16Array, tails: readonly number[], inCoun
   for (let s = 0; s < p.segCount; s++) {
     const t0 = tails[s] ?? 0;
     if ((CARRY[p.y.grade[t0] ?? 0] ?? 0) <= ACROSS || (inCount[t0] ?? 0) < 2) continue;
-    out[s] = waysOf(p, t0) | MERGING;
+    out[s] = waysOf(p, t0) | MERGING | cappedAhead(p, t0);
     any = true;
   }
   return any;
@@ -338,8 +364,9 @@ function waysInOf(p: Plumbing, nodeCount: number, tails: readonly number[], inCo
   for (let i = 0; i < p.y.kind.length; i++) {
     const node = p.nodeOf[i] ?? -1;
     if (node < p.segCount || !isFastSingle(p.y, i, p.nodeOf, p.segCount, inCount)) continue;
-    const merging = (inCount[i] ?? 0) >= 2 || SPANS[p.y.kind[i] ?? NONE] === 1;
-    out[node] = waysOf(p, i) | (merging ? MERGING : 0);
+    // A far mouth fed from a side takes turns with its own tunnel as at every grade (`farOnTurn`), its tunnel no way in here.
+    const merging = (inCount[i] ?? 0) >= 2 && SPANS[p.y.kind[i] ?? NONE] !== 1;
+    out[node] = waysOf(p, i) | (merging ? MERGING | cappedAhead(p, i) : 0);
     any ||= merging;
   }
   return any ? out : EMPTY_U16;
@@ -383,7 +410,7 @@ export function compileTransport(y: Yard, taken: Uint8Array, del: Delivery): Com
   for (let i = 0; i < n; i++) if (CARRIES[y.kind[i] ?? NONE] === 1 && nodeOf[i] === -1) nodeOf[i] = nodeCount++;
   const order = buildOrder(y, nodeOf, segCount, heads, lens, del);
   const waysIn = waysInOf(
-    { y, nodeOf, segCount, heads, stepsAt: stepsOf(order, n), inSides: ins.sides },
+    { y, nodeOf, segCount, heads, stepsAt: stepsOf(order, n), inSides: ins.sides, del },
     nodeCount,
     tiles.length > 0 ? starts.map((st) => tiles[st] ?? 0) : [],
     inCount,
@@ -406,5 +433,6 @@ export function compileTransport(y: Yard, taken: Uint8Array, del: Delivery): Com
     waysIn,
     nodeIn: waysIn.length === 0 ? EMPTY_U8 : new Uint8Array(nodeCount),
     nodeOwed: waysIn.length === 0 ? EMPTY_U16 : new Uint16Array(nodeCount),
+    nodeHeld: waysIn.length === 0 ? EMPTY_U8 : new Uint8Array(nodeCount),
   };
 }

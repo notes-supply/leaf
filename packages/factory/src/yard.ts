@@ -202,6 +202,8 @@ export interface Wire {
   readonly nodeIn: Uint8Array;
   /** For each fast node more than one thing hands into, the ways in owed a place this tick, stamped with the tick (`transport/arrival.ts`'s `turnAfter`); empty where none does. */
   readonly nodeOwed: Uint16Array;
+  /** For each fast belt more than one thing hands into, the tick (`phase`) its head was last refused by what it hands to (`transport/arrival.ts`'s `goesOn`); empty where none merges. */
+  readonly nodeHeld: Uint8Array;
   /** Rolling 1..255 tick stamp for `nodeStepped`, so ticks never touch map-sized arrays. */
   phase: number;
 }

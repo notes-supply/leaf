@@ -8,8 +8,8 @@ import type { TileList, Wire, Yard } from "../yard.ts";
 export const MAX_DEPTH = 16;
 /**
  * Set in `Wire.segBlocked` where a fast carrier took the thing on a belt's first tile in before the belt
- * stepped (`arrival.ts`), with how far past the belt's end it went below it: the belt steps as if that
- * thing had gone on then (`stepSegment`).
+ * stepped (`arrival.ts`), with where it landed past the belt's end below it (`arrivesAt`, as a normal
+ * exit keeps room behind it): the belt steps as if that thing had gone on then (`stepSegment`).
  */
 export const TOOK_TAIL = 0x8000;
 /**
@@ -76,6 +76,11 @@ export const SINGLES = 0xf0;
 export const MERGING = 0x100;
 /** Where `Wire.waysIn` keeps, for a carrier whose ways in do not take turns, the way the tick steps first, then second and third, two bits each. */
 export const ORDER = 9;
+/**
+ * Set in `Wire.waysIn` where the line out of a fast merging node, followed at its own speed, runs into a
+ * slower carrier: it is capped, and every place it takes now is one it lacks later (`goesFirst`).
+ */
+export const CAPPED = 0x8000;
 /** Whether the node `node` is a fast carrier more than one thing hands into (`Wire.waysIn`). */
 export const merges = (wire: { readonly waysIn: Uint16Array }, node: number): boolean =>
   node >= 0 && node < wire.waysIn.length && ((wire.waysIn[node] ?? 0) & MERGING) !== 0;
@@ -99,6 +104,7 @@ export interface CompiledTransport {
   readonly waysIn: Uint16Array;
   readonly nodeIn: Uint8Array;
   readonly nodeOwed: Uint16Array;
+  readonly nodeHeld: Uint8Array;
 }
 
 /** Scales excess progress `over` from speed `vFrom` into speed `vTo`. */

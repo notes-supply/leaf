@@ -46,18 +46,12 @@ export function farTurns(y: Yard, wire: Wire, far: number): boolean {
 const reachesFar = (k: number, p: number, v: number, len: number, edge: number, stepped: boolean): boolean =>
   stepped ? k === len - 2 && p === ACROSS : itemWant(k, p, v, edge) >= edge;
 
-/** Whether the far mouth `far` has stepped this tick. */
-function farStepped(wire: Wire, far: number): boolean {
-  const node = wire.nodeOf[far] ?? -1;
-  return node >= 0 && wire.nodeStepped[node] === wire.phase;
-}
-
 /**
  * Whether the tunnel has a thing that comes into its far mouth this tick: the first under the ground
- * (or in the way-in mouth) reaches the far mouth's edge. Once the tunnel has stepped, or with `now`,
- * that is one held at the edge.
+ * (or in the way-in mouth) reaches the far mouth's edge. Once the tunnel has stepped, that is one
+ * held at the edge.
  */
-export function tunnelEntering(y: Yard, far: number, wire: Wire, now = false): boolean {
+export function tunnelEntering(y: Yard, far: number, wire: Wire): boolean {
   const wayInTile = otherMouth(y, far);
   const tRow = wayInTile >= 0 ? tunnelOf(y, wayInTile) : -1;
   const span = tRow >= 0 ? (y.span[wayInTile] ?? 0) : 0;
@@ -65,7 +59,8 @@ export function tunnelEntering(y: Yard, far: number, wire: Wire, now = false): b
   const at = tRow * SPAN_MOST;
   const len = span + 2;
   const edge = (len - 1) * ACROSS;
-  const stepped = now || farStepped(wire, far);
+  const node = wire.nodeOf[far] ?? -1;
+  const stepped = node >= 0 && wire.nodeStepped[node] === wire.phase;
   const v = CARRY[y.grade[far] ?? 0] ?? 0;
   for (let u = span - 1; u >= 0; u--) {
     if (y.tunnels.under[at + u] !== NONE) return reachesFar(u + 1, y.tunnels.along[at + u] ?? 0, v, len, edge, stepped);
@@ -76,12 +71,11 @@ export function tunnelEntering(y: Yard, far: number, wire: Wire, now = false): b
 /**
  * Whether it is the turn of a far mouth's way in `slot` (0 the tunnel, 1 and 2 its two non-output
  * sides): it waits for whichever way's turn comes first, so long as that way has something ready
- * for it, as a joiner does (`onTurn`); one faster than a tile a tick, only for a thing that has waited.
+ * for it, as a joiner does (`onTurn`).
  */
 export function farOnTurn(y: Yard, far: number, slot: number, wire: Wire, del: Delivery): boolean {
-  const fast = (CARRY[y.grade[far] ?? 0] ?? 0) > ACROSS;
   for (let s = (y.turn[far] ?? 0) % 3; s !== slot; s = (s + 1) % 3)
-    if (s === 0 ? tunnelEntering(y, far, wire, fast) : del.ready(y, farInTile(y, far, s), far)) return false;
+    if (s === 0 ? tunnelEntering(y, far, wire) : del.ready(y, farInTile(y, far, s), far)) return false;
   return true;
 }
 
