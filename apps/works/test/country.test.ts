@@ -135,6 +135,26 @@ describe("the country's region on the page", () => {
     expect(leaf.asked.length).toBe(6);
   });
 
+  test("a part Leaf had none of is not asked for again as it is wanted, till the region is told to ask again (a yard whose land outside has not come in)", async () => {
+    const leaf = standIn({ [partPath("town-0")]: [none, bytes(...townBytes({ town: 0, lanes: [], cuts: [] }))] });
+    const country = new CountryRegion(leaf.net, openRegion(STARTER, 14, { base: BASE, works: false }));
+    const box = { x0: 32000, y0: 32800, x1: 33000, y1: 33000 };
+    const asked = () => leaf.asked.filter((p) => p === partPath("town-0")).length;
+    country.wantTowns(box);
+    await Bun.sleep(1);
+    country.wantTowns(box);
+    await Bun.sleep(1);
+    expect(asked()).toBe(1);
+    country.askAgain();
+    expect(country.wantTowns(box)).toBe(false);
+    for (let k = 0; k < 20 && !country.wantTowns(box); k++) {
+      // oxlint-disable-next-line no-await-in-loop -- a frame at a time, as the page takes parts in.
+      await Bun.sleep(1);
+      country.work(50);
+    }
+    expect([asked(), country.wantTowns(box)]).toEqual([2, true]);
+  });
+
   test("asks for no stretch over a box wider than two stretches: that is the far map's", () => {
     const leaf = standIn({});
     const country = new CountryRegion(leaf.net, openRegion(STARTER, 14, { base: BASE, works: false }));

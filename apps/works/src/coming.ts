@@ -7,10 +7,12 @@
  * share), you come out into it, where you stand (`come-out.ts`). Till then the gate stays shut: at it,
  * it says so (`COMING`).
  *
- * Where the country cannot be had (Leaf has no waters or base, or they do not read), or has not come in
- * a minute (`WAIT_MOST`: Leaf not reached), the page is a yard alone, as with the country shut, and
- * says so once (`Ways.fell`); the country is asked for again, further apart each time (`RETRY_MS`), and
- * you come out as above if it comes.
+ * Where the country cannot be had (Leaf has no waters or base, or they do not read), or you have not
+ * come out in a minute (`WAIT_MOST`: Leaf not reached, or the land outside not had), the page is a
+ * yard alone, as with the country shut, and says so once (`Ways.fell`); the country is asked for again,
+ * further apart each time (`RETRY_MS`): opened again, or, opened, the land Leaf had none of asked for
+ * again. One asking at a time. You come out as above if it comes, at a step the country's ladder
+ * stands at as it is (`Ways.keeps`), so the view keeps its scale.
  */
 import type { Place } from "@sequoia-leaf/factory";
 
@@ -26,27 +28,35 @@ const AT_GATE = { across: 16, above: 24 } as const;
 /** Milliseconds before a country that could not be had is asked for again: the first time, and the most it grows to, doubling. */
 export const RETRY_MS = { first: 10_000, most: 160_000 } as const;
 /**
- * Milliseconds a page waits for its country before it is a yard alone meanwhile (Leaf not reached at
- * all: its asking goes on, and you come out if it comes): a minute, eight times what the waters take
- * on a phone's slow line.
+ * Milliseconds a page waits to come out into its country before it is a yard alone meanwhile (Leaf not
+ * reached, or the land outside not had: its asking goes on, and you come out if it comes): a minute,
+ * eight times what the waters take on a phone's slow line.
  */
 export const WAIT_MOST = 60_000;
 
-/** What coming out reads of the country: whether its land outside is in, its step, its ground, and its being the page's. */
-export type CountryIn = Pick<Countryside, "nearIn" | "step" | "ground" | "arrive">;
+/** What coming out reads of the country: whether its land outside is in, its step, its ground, its being the page's, and its region's asking again. */
+export type CountryIn = Pick<Countryside, "nearIn" | "step" | "ground" | "arrive"> & {
+  readonly region: Pick<Countryside["region"], "askAgain">;
+};
 
-/** How the country is opened round a yard drawn on its site, what coming out into it does, what a country that could not be had does, and a wait (`come-out.ts`; a test's stand-ins). */
+/**
+ * How the country is opened round a yard drawn on its site, what coming out into it does, what a
+ * country that could not be had does, a wait, and whether the view stands at a step the country's
+ * ladder stands at as it is (`come-out.ts`; a test's stand-ins).
+ */
 export interface Ways {
   readonly open: () => Promise<CountryIn | null>;
   readonly out: (c: CountryIn) => void;
   readonly fell: () => void;
   readonly after: (ms: number, fn: () => void) => void;
+  readonly keeps: () => boolean;
 }
 
 /**
  * The yard waiting for its country: the yard on its site, the ways, the country once it has opened,
  * whether it is still coming (`waiting`) or could not be had and is being asked again (`failed`), how
- * many times it was asked again, and whether you are at the gate (it speaks once each time you come).
+ * many times it was asked again, whether an opening is under way (never two), and whether you are at
+ * the gate (it speaks once each time you come).
  */
 const coming: {
   sited: Sited | null;
@@ -54,8 +64,9 @@ const coming: {
   country: CountryIn | null;
   phase: "waiting" | "failed";
   again: number;
+  asking: boolean;
   atGate: boolean;
-} = { sited: null, ways: null, country: null, phase: "waiting", again: 0, atGate: false };
+} = { sited: null, ways: null, country: null, phase: "waiting", again: 0, asking: false, atGate: false };
 
 /**
  * Whether a page draws its yard before the country: opened at home (or in a visit). Opened anywhere
@@ -74,30 +85,35 @@ export const waiting = (): boolean => coming.sited !== null && coming.phase === 
 
 /**
  * A yard on its site drawn (`sited`), the country asked for now (`ways.open`): you come out into it
- * (`ways.out`) once its land outside is in (`stepComing`).
+ * (`ways.out`) once its land outside is in (`stepComing`); not out in a minute, the yard alone meanwhile.
  */
 export function awaitCountry(sited: Sited, ways: Ways): void {
-  Object.assign(coming, { sited, ways, country: null, phase: "waiting", again: 0, atGate: false });
+  Object.assign(coming, { sited, ways, country: null, phase: "waiting", again: 0, asking: false, atGate: false });
   ask(sited, ways);
   ways.after(WAIT_MOST, () => {
-    if (coming.sited === sited && coming.country === null && coming.phase === "waiting") fell(sited, ways);
+    if (coming.sited === sited && coming.phase === "waiting") fell(sited, ways);
   });
 }
 
-/** The country asked for: kept once it opens; one that cannot be had (none, or the asking threw) is `fell`. */
+/**
+ * The country opened, unless an opening is under way already (its end goes on as this one's would):
+ * kept once it opens (and, the page a yard alone meanwhile, its land asked for again in turn); one
+ * that cannot be had (none, or the asking threw) is `fell`.
+ */
 function ask(sited: Sited, ways: Ways): void {
-  void ways.open().then(
-    (c) => {
-      if (coming.sited !== sited) return null;
-      if (c === null) fell(sited, ways);
-      else coming.country = c;
-      return c;
-    },
-    () => fell(sited, ways),
-  );
+  if (coming.asking) return;
+  coming.asking = true;
+  const opened = (c: CountryIn | null): void => {
+    if (coming.sited !== sited) return;
+    coming.asking = false;
+    if (c === null) return fell(sited, ways);
+    coming.country = c;
+    if (coming.phase === "failed") later(sited, ways);
+  };
+  void ways.open().then(opened, () => opened(null));
 }
 
-/** The country could not be had: the page a yard alone, said once; asked again, further apart each time. */
+/** You are not out: the page a yard alone, said once; the country asked for again, further apart each time. */
 function fell(sited: Sited, ways: Ways): void {
   if (coming.sited !== sited) return;
   if (coming.phase === "waiting") {
@@ -105,10 +121,18 @@ function fell(sited: Sited, ways: Ways): void {
     coming.atGate = false;
     ways.fell();
   }
+  later(sited, ways);
+}
+
+/** After the next wait (`RETRY_MS`, doubling): the country opened again; or, opened and its land outside not in, what Leaf had none of asked for again. */
+function later(sited: Sited, ways: Ways): void {
   const ms = Math.min(RETRY_MS.most, RETRY_MS.first * 2 ** coming.again);
   coming.again++;
   ways.after(ms, () => {
-    if (coming.sited === sited) ask(sited, ways);
+    if (coming.sited !== sited) return;
+    if (coming.country === null) return ask(sited, ways);
+    coming.country.region.askAgain();
+    later(sited, ways);
   });
 }
 
@@ -125,8 +149,8 @@ function atGate(you: Place): boolean {
 /**
  * A frame while the country is coming: the land round the view asked for (the country is the page's
  * only once you come out, so nothing else asks it), the gate's word when you come to it, and, once the
- * land outside is in and the view stands at a near step, you out into it. Nothing once you are out, or
- * for a page that opened in the country.
+ * land outside is in and the view stands at a step the country's ladder stands at as it is
+ * (`Ways.keeps`), you out into it. Nothing once you are out, or for a page that opened in the country.
  */
 export function stepComing(): void {
   if (coming.sited === null) return;
@@ -136,8 +160,8 @@ export function stepComing(): void {
   const at = coming.phase === "waiting" && you !== null && atGate(you);
   if (at && !coming.atGate) toolHooks.said(COMING);
   coming.atGate = at;
-  if (c === null || !c.nearIn || S.view.z < 1) return;
   const ways = coming.ways;
+  if (c === null || ways === null || !c.nearIn || !ways.keeps()) return;
   Object.assign(coming, { sited: null, ways: null, country: null });
-  ways?.out(c);
+  ways.out(c);
 }

@@ -101,6 +101,20 @@ describe("the ground of a yard on its site", () => {
     expect(waiting.key(beyond, ALL)).toBe(open.key(beyond, ALL));
   });
 
+  test("the same country arriving again changes nothing: land changed since it came keeps its new key, never one from before", () => {
+    runAt(CORNER);
+    const g = sitedGround(null, LAND);
+    g.countryCame(region);
+    const near: Box = { x: -128, y: 0, w: 128, h: 96 };
+    const first = g.key(near, NONE);
+    const [tx, ty] = [CORNER.x / 16, CORNER.y / 16];
+    g.changed({ x0: tx - 10, y0: ty, x1: tx - 2, y1: ty + 6 });
+    const [changed, revision] = [g.key(near, NONE), g.revision];
+    expect(changed).not.toBe(first);
+    g.countryCame(region);
+    expect([g.key(near, NONE), g.revision]).toEqual([changed, revision]);
+  });
+
   test("land arriving repaints the boxes that read it, and only those", () => {
     runAt(CORNER);
     const g = sitedGround(region, LAND);

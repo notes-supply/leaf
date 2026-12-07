@@ -69,6 +69,12 @@ type Picture = Pick<HTMLCanvasElement, "width" | "height"> & { readonly style: P
 let ground: Box | null = null;
 /** Steps of zoom the member has asked for, over or under the size that suits the screen. */
 let steps = 0;
+/**
+ * The steps the member kept (`setZoom`) where a yard waiting for its country could not stand at them
+ * (it has the near steps alone): what is kept again in their place (`zoomSteps`), and gone to once the
+ * country is in (`toKept`). None once the member zooms.
+ */
+const kept: { steps: number | null } = { steps: null };
 let canvas: Picture | null = null;
 /** Where the camera is easing to, if it has been sent somewhere. */
 let goal: Pt | null = null;
@@ -269,6 +275,8 @@ export function resize(): void {
   // While a yard on its site waits for its country (`waiting`), the near steps alone: the two ladders share them, so coming out changes no scale.
   const far = country.on ? countryFar(cw, ch).length : country.waiting ? 0 : farSteps(yard.w, yard.h, cw, clear);
   const step = stepFor(zoomFor(base, steps, far, rungs()), far, cw, ch);
+  // Held to a near step only while the country comes: the step the member kept is theirs still.
+  if (country.waiting && step !== base + steps) kept.steps ??= steps;
   steps = step - base;
   // The near step left for the far rungs, which the view comes back to (`holdView`).
   if (country.on && step < 1 && country.last >= 1) country.near = country.last;
@@ -352,7 +360,10 @@ export function zoom(by: number, pageX: number, pageY: number): boolean {
   const c = following() && S.tool === null ? youAt() : null;
   if (!c) follow.letGo();
   const about = c ? toPage(c.x, c.y) : { x: pageX, y: pageY };
-  return country.on ? glideBy(by, about, c !== null) : zoomAbout(by, about, c !== null);
+  const changed = country.on ? glideBy(by, about, c !== null) : zoomAbout(by, about, c !== null);
+  // The member zoomed: the step they stand at is theirs, kept as it is (one they asked for and could not have is not).
+  kept.steps = null;
+  return changed;
 }
 
 /** Steps `by` at once about a point of the screen (CSS pixels), which stays where it is; `withYou`, the view goes on with the figure from there. */
@@ -518,6 +529,29 @@ export function intoCountry(c: Picture): void {
 }
 
 /**
+ * Whether the view stands at a step the country's ladder stands at as it is (a near step whose view
+ * the floor's window holds, `countryStep`): the only steps a yard drawn on its site comes out at, so
+ * the view keeps its scale (a yard alone, as where the country could not be had, has nearer ones).
+ */
+export function countryKeeps(): boolean {
+  const [cw, ch] = screenPx();
+  const step = natural(cw, ch) + steps;
+  return step >= 1 && countryStep(step, step, 0, furthestNear(cw, ch, windowNow())) === step;
+}
+
+/** Out in the country: the view eases to the step the member kept that the yard waiting for it could not stand at, where the country's ladder stands at it. */
+export function toKept(): void {
+  const k = kept.steps;
+  kept.steps = null;
+  if (k === null || !country.on) return;
+  const [cw, ch] = screenPx();
+  const base = natural(cw, ch);
+  const far = countryFar(cw, ch);
+  const to = zoomFor(base, k, far.length, far);
+  if (stepFor(to, far.length, cw, ch, to) === to) stepTo(to, null);
+}
+
+/**
  * Your figure is another where you stand (out of the yard's own into the country's, as the country
  * comes, `come-out.ts`): the view keeps hold of you as it had it, nothing moving on the screen,
  * rather than taking the new figure afresh.
@@ -620,10 +654,11 @@ export function ease(dt: number): void {
   bound();
 }
 
-/** How the zoom stands, for keeping between visits. */
-export const zoomSteps = (): number => steps;
+/** How the zoom stands, for keeping between visits: as the member kept it, where a yard waiting for its country could not stand there. */
+export const zoomSteps = (): number => kept.steps ?? steps;
 /** The screen pixels a tile of the rung drawn under the near view as the view moves between them (`under.ts`); 0 for none. */
 export const rungUnder = (): number => glide.under(performance.now());
 export function setZoom(n: number): void {
   steps = Math.round(n);
+  kept.steps = null;
 }

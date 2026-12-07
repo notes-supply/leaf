@@ -1,10 +1,12 @@
 /**
  * What a yard drawn before its country (`coming.ts`) does as the country comes or cannot be had, and
  * the camera over the picture meanwhile:
- * - **Coming out**, once the land outside is in: the country is the page's (`arrive`), the page goes
- *   into the country's room, the camera onto the country's ladder at the same scale and place
- *   (`intoCountry`), and you are the figure out of your gate where you stood (`goOut`), the view
- *   keeping its hold of you (`sameHold`): no handover moves the view.
+ * - **Coming out**, once the land outside is in and the view at a step the country's ladder stands at
+ *   (`countryKeeps`): the country is the page's (`arrive`), the page goes into the country's room, the
+ *   camera onto the country's ladder at the same scale and place (`intoCountry`), and you are the figure
+ *   out of your gate where you stood (`goOut`), the view keeping its hold of you (`sameHold`): no
+ *   handover moves the view. Then, where the member had kept a step the waiting view could not stand
+ *   at (a far rung), the view eases there (`toKept`).
  * - **No country**: the page a yard alone, as with the country shut (the camera on the yard alone's
  *   ground, its plan steps back), said once in the feed and told to Leaf.
  */
@@ -16,7 +18,7 @@ import { REGION } from "@sequoia-leaf/land";
 
 import { TILE } from "./art/belts.ts";
 import type { Art } from "./art/index.ts";
-import { intoCountry, resize, sameHold, setCamera } from "./camera.ts";
+import { countryKeeps, intoCountry, resize, sameHold, setCamera, toKept } from "./camera.ts";
 import { awaitCountry, COMING, type CountryIn, drawsYardFirst, waiting, type Ways } from "./coming.ts";
 import { leafNet } from "./country.ts";
 import { type Countryside, openCountryside, type Sited, siteYard } from "./countryside.ts";
@@ -73,6 +75,7 @@ export function waysOut(
       resize();
     },
     after: (ms, fn) => void held.after(ms, fn),
+    keeps: countryKeeps,
   };
 }
 
@@ -104,7 +107,9 @@ function comeOut(c: CountryIn, me: { readonly id: string; readonly name: string 
   c.arrive();
   if (!S.visiting && !S.alone) leaveRoom();
   intoCountry(picture.canvas);
-  if (!goOut(me, art.ground, wander)) return;
-  if (was !== null) out()?.put(was);
-  sameHold();
+  if (goOut(me, art.ground, wander)) {
+    if (was !== null) out()?.put(was);
+    sameHold();
+  }
+  toKept();
 }

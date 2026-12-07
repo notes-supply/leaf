@@ -179,6 +179,21 @@ const zip = promisify(gzip);
 const PACKED = new Map<string, Uint8Array>();
 
 /**
+ * Whether a request's `Accept-Encoding` takes gzip: named (or `*`, where gzip is not named) with a q
+ * above 0, a q unread counting as none; any case, spaces anywhere.
+ */
+const takesGzip = (accept: string): boolean => {
+  const q = new Map(
+    accept.split(",").map((token): [string, number] => {
+      const [name = "", ...params] = token.split(";").map((p) => p.replace(/\s/g, "").toLowerCase());
+      const given = params.find((p) => p.startsWith("q="));
+      return [name, given === undefined ? 1 : Number(given.slice(2))];
+    }),
+  );
+  return (q.get("gzip") ?? q.get("*") ?? 0) > 0;
+};
+
+/**
  * A page's file as production's proxy sends it (`gzipPages`, the play server's alone): gzipped to a
  * browser that takes gzip, where it is a file that packs and is at least `PACK_FROM` bytes; as it is
  * otherwise. Gzipped once a file and tag, off the serving thread (`zlib`'s pool).
@@ -188,7 +203,7 @@ const packed = (request: HttpServerRequest.HttpServerRequest, response: HttpServ
     const path = new URL(request.url, "http://leaf.invalid").pathname;
     const sent = HttpServerResponse.toWeb(response);
     const size = Number(sent.headers.get("content-length") ?? Number.NaN);
-    const takes = (request.headers["accept-encoding"] ?? "").includes("gzip");
+    const takes = takesGzip(request.headers["accept-encoding"] ?? "");
     if (request.method !== "GET" || response.status !== 200 || !takes || !PACKS.test(path) || !(size >= PACK_FROM))
       return response;
     const key = `${path}|${sent.headers.get("etag") ?? sent.headers.get("last-modified") ?? size}`;

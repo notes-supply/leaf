@@ -67,7 +67,7 @@ export interface SitedGround extends YardGround {
   lay(laid: readonly Laid[]): void;
   /** Another of your yards' lands runs, its corner where `origin.ts` now says: the ground is the same, keyed the same. */
   run(land: Land): void;
-  /** The country came (its region open): the ground round the yards, plain till now, is the country's, and every box of it is painted again. */
+  /** The country came (its region open): the ground round the yards, plain till now, is the country's, and every box of it is painted again. The same region again changes nothing. */
   countryCame(region: Region): void;
 }
 
@@ -171,6 +171,8 @@ export function sitedGround(region: Region | null, first: Land): SitedGround {
     },
     changed: (box) => beyond.country.changed(box),
     countryCame(r) {
+      // The same country again changes nothing: its ground keeps what changed in it since it came.
+      if (beyond.region === r) return;
       Object.assign(beyond, { region: r, country: countryGround(r), came: beyond.came + 1 });
     },
     lay(now) {

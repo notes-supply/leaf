@@ -9,7 +9,7 @@
  *
  * A part Leaf has not kept yet comes back `202` with `Retry-After`: it is asked again after the
  * seconds Leaf says. A part that does not come at all (no answer, or another answer) is asked again
- * after `AGAIN_MS`; one Leaf has none of (`404`) never again. One that will not read is let go and
+ * after `AGAIN_MS`; one Leaf has none of (`404`) not again unless told (`askAgain`). One that will not read is let go and
  * asked for again when next wanted. Copied in its shape from Outworks' `apps/page/src/planparts.ts`.
  */
 import { COUNTRY_SEED, partPath, STARTER, STRETCHES, stretchPart, townPart, WATERS } from "@sequoia-leaf/country";
@@ -187,6 +187,8 @@ export class CountryRegion {
   readonly #net: PartsNet;
   /** Asked for, by name: never asked again unless it did not come. */
   readonly #asked = new Set<string>();
+  /** Asked for, and Leaf had none of: asked for again only once told to (`askAgain`). */
+  readonly #none = new Set<string>();
   /** Came, first first, being taken in. */
   readonly #taking: Taking[] = [];
   /** Told the box of land each part taken in changed. */
@@ -288,12 +290,25 @@ export class CountryRegion {
     return this.#taking.length > 0;
   }
 
-  /** Fetched once (`fetchPart` asks again until it comes); one Leaf has none of is never asked for again. `none` is told it will not come, this time. */
+  /**
+   * Every part Leaf had none of is asked for again when next wanted: for a yard on its site whose land
+   * outside has not come in (`coming.ts`), on its own slow ladder, never each frame.
+   */
+  askAgain(): void {
+    for (const part of this.#none) this.#asked.delete(part);
+    this.#none.clear();
+  }
+
+  /** Fetched once (`fetchPart` asks again until it comes); one Leaf has none of is not asked for again (till `askAgain`). `none` is told it will not come, this time. */
   #ask(part: string, none: () => void = () => undefined): void {
     if (this.#asked.has(part)) return;
     this.#asked.add(part);
     void fetchPart(this.#net, part).then(
-      (bytes) => (bytes === null ? none() : this.#taking.push({ part, steps: this.#takeIn(part, bytes) })),
+      (bytes) => {
+        if (bytes !== null) return this.#taking.push({ part, steps: this.#takeIn(part, bytes) });
+        this.#none.add(part);
+        return none();
+      },
       // Whatever stopped the asking, the part is asked for again when next wanted.
       () => {
         this.#asked.delete(part);
