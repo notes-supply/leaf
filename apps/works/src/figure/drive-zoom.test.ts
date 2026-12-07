@@ -62,4 +62,43 @@ describe("the zoom the view is driven at", () => {
     // Onto a road: its step and the player's offset, 3.
     expect(run(z, () => "road", 3, kept.at).at).toBe(3);
   });
+
+  test("a step not taken yet (the view waiting for the near floor) is asked again each frame, and is not read as the player's own zoom", () => {
+    const z = new DriveZoom();
+    // Driven on a road at its step, 2, from a step of 6 stood at before getting up.
+    let at = run(z, () => "road", 3, 6).at;
+    expect(at).toBe(2);
+    // Got down: the view goes back towards 6. Its first step is held five frames, then taken.
+    const asked: number[] = [];
+    for (let k = 0; k < 5; k++) {
+      const to = z.next(FRAME, null, at, STEPS);
+      asked.push(to);
+      if (to !== at) z.notYet(at);
+    }
+    // Asked each frame, the same step; the hold no offset of the player's.
+    expect(asked).toEqual([3, 3, 3, 3, 3]);
+    at = run(z, () => null, 3, at).at;
+    expect(at).toBe(6);
+  });
+
+  test("a step refused for several frames while still driving is no offset of the player's: off a road onto open ground, the view comes to the ground's step", () => {
+    const z = new DriveZoom();
+    // Driven on a road at its step, 2; then off it, onto open ground (4), still driving.
+    let at = run(z, () => "road", 3, 6).at;
+    expect(at).toBe(2);
+    // Once the change is asked for (after a breath), step 3 is refused for twenty frames (the view waiting for the near floor).
+    const asked: number[] = [];
+    for (let k = 0; asked.length < 20 && k < 600; k++) {
+      const to = z.next(FRAME, "off", at, STEPS);
+      if (to === at) continue;
+      asked.push(to);
+      z.notYet(at);
+    }
+    expect(asked).toEqual(Array.from({ length: 20 }, () => 3));
+    // Then taken: the view comes to step 4, the open ground's, and stays there.
+    const on = run(z, () => "off", 3, at);
+    expect(on.at).toBe(4);
+    at = on.at;
+    expect(run(z, () => "off", 2, at).changes).toEqual([]);
+  });
 });

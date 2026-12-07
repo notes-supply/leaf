@@ -14,7 +14,7 @@ import { create, type Place, type Solid, type Yard } from "@sequoia-leaf/factory
 import { testCountry } from "../../test/country.ts";
 import { runAt } from "../origin.ts";
 import { Abroad } from "./abroad.ts";
-import { SEARCH_MS } from "./asking.ts";
+import { PENDING, runSlice, type Search, SEARCH_MS, sliceBegins, sliceResumes, spent } from "./asking.ts";
 import { blockOf, packFeet } from "./feet.ts";
 import { Out } from "./out.ts";
 import { CountrySolid } from "./solid.ts";
@@ -90,6 +90,65 @@ describe("a search a press starts", () => {
     }
     expect(Math.hypot(abroad.figure.x - to.x, abroad.figure.y - to.y)).toBeLessThan(4);
     solid.forget();
+  });
+
+  test("goes on as its land comes between frames: a mover waits for its land, not a frame for each block of it as well", async () => {
+    // The page's clock stands still: the frame's share is never spent, so what is measured is the frames waited.
+    Object.defineProperty(globalThis.performance, "now", { value: () => 0, configurable: true });
+    const region = testCountry();
+    const solid = new CountrySolid(region);
+    const asked: { bx: number; by: number; done: (p: ReturnType<typeof packFeet> | null) => void }[] = [];
+    solid.makeWith({ feet: (bx, by) => new Promise((done) => asked.push({ bx, by, done })) });
+    const made = async (): Promise<number> => {
+      const now = asked.splice(0);
+      for (const a of now) a.done(packFeet(blockOf(region, a.bx, a.by)));
+      // What came is kept, and the search it was waited for goes on, as the page hears it.
+      await Promise.resolve();
+      await Promise.resolve();
+      return now.length;
+    };
+    const at = { x: 32_640 * 16, y: 32_900 * 16 };
+    const abroad = new Abroad(region, solid, at, null, solid, solid);
+    // The land round you has come, as it has long before a press.
+    abroad.step(1 / 60);
+    await made();
+    const start = { x: abroad.figure.x, y: abroad.figure.y };
+    expect(abroad.tap({ x: start.x + 2400, y: start.y + 300 })).toBe(true);
+    // One frame begins the search; each block it asks for comes before the next frame, and the next it asks then too.
+    abroad.step(1 / 60);
+    let blocks = 0;
+    // oxlint-disable-next-line no-await-in-loop -- the land comes between two frames, a block at a time
+    for (let n = await made(); n > 0; n = await made()) blocks += n;
+    // Several blocks, one after another, all between two frames: the way is found, and the next frame walks it.
+    expect(blocks).toBeGreaterThan(2);
+    abroad.step(1 / 60);
+    expect(Math.hypot(abroad.figure.x - start.x, abroad.figure.y - start.y)).toBeGreaterThan(0);
+    solid.forget();
+  });
+
+  test("between frames, the searches take only what is left of the frame's share", () => {
+    const clock = { now: 0 };
+    Object.defineProperty(globalThis.performance, "now", { value: () => clock.now, configurable: true });
+    // A search a millisecond a step, waiting for land after two.
+    function* search(waits: number): Search<number> {
+      for (let k = 1; ; k++) {
+        clock.now += 1;
+        if (k === waits) yield "land";
+        if (spent()) yield "slice";
+      }
+    }
+    sliceBegins(SEARCH_MS);
+    const s = search(2);
+    expect(runSlice(s)).toBe(PENDING);
+    // Two of its three milliseconds taken in the frame; the land comes later, between frames: one is left.
+    clock.now += 10;
+    expect(sliceResumes()).toBe(true);
+    expect(runSlice(s)).toBe(PENDING);
+    expect(clock.now).toBeLessThanOrEqual(12 + 2);
+    // The share is taken: land that comes now waits for the next frame.
+    expect(sliceResumes()).toBe(false);
+    sliceBegins(SEARCH_MS);
+    expect(sliceResumes()).toBe(true);
   });
 
   test("with no worker to make the land, the page makes it, a block a frame, and a long walk goes all the way", async () => {

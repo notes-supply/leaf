@@ -262,6 +262,11 @@ export class Trap {
     this.#reins.drop();
   }
 
+  /** The way being looked for goes on, between frames, as the land it waits for comes (`Abroad`): as it would at the next frame's start. */
+  seek(): void {
+    this.#wanted.step();
+  }
+
   /** A frame of `dt` seconds, where `solid` says what is solid and `paved` where there is road ground. */
   step(dt: number, solid: Solid, paved: (x: number, y: number) => boolean): void {
     const end = this.#ticks.endOf(dt);

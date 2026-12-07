@@ -59,6 +59,20 @@ const screen = new ScreenPace();
 /** The screen's frame time, in milliseconds, as the page's frames read it. */
 export const screenFrameMs = (): number => screen.frameMs;
 
+/**
+ * How much of a frame what is made ahead may take: one budget for the page, shared in a frame by
+ * whoever makes ahead in it, in turn (the floor's chunks painted ahead and put on the card, the far
+ * map's pictures and names). From the frame's beginning, its own drawing and what is made ahead end by
+ * `AHEAD_SHARE` of the screen's frame time, and by `AHEAD_MOST` milliseconds: 8 at 60 frames a second,
+ * 3.5 at 144. A frame that ran long makes nothing ahead, but for what each says it must.
+ */
+const AHEAD_SHARE = 0.5;
+const AHEAD_MOST = 8;
+
+/** When a frame that began at `began` (the page's clock) stops making things ahead, on a screen whose frames come every `frame` milliseconds. */
+export const aheadUntil = (began: number, frame = screen.frameMs): number =>
+  began + Math.min(AHEAD_MOST, AHEAD_SHARE * frame);
+
 /** What says whether the member is at the page. */
 export interface Attention {
   /** When the member last touched the page: a press, a key, the wheel or the pointer moving over it. */

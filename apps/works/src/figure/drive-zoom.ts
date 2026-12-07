@@ -71,6 +71,15 @@ export class DriveZoom {
     return to;
   }
 
+  /**
+   * The step `next` gave is not taken this frame (the view waits for the near floor before it comes
+   * back in): the view stands where it was, by this one, and the step is asked for again next frame.
+   */
+  notYet(at: number): void {
+    if (this.#from !== null) this.#stood = at;
+    this.#wait = 0;
+  }
+
   /** The step the view stands at after it zoomed as asked (a zoom may land past the step asked for). */
   stood(at: number): void {
     if (this.#from !== null) this.#stood = at;
