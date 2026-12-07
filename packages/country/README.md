@@ -43,7 +43,7 @@ bun run sites -- --outposts --into <folder>               # six outposts across 
 The pins keep the seed's base and the towns' parts in the repository's `.cache/plans` (worked out where
 they are not yet: the base about a minute, a town some seconds). CI runs them in the land's jobs
 (`land` in `.github/workflows/ci.yml`) when this package changes, side by side: a pin file or a few to
-a job, the second-kind sites in two parts, each job keeping its own bake.
+a job, the outposts and the second-kind sites each in two parts, each job keeping its own bake.
 
 ## The plan
 
