@@ -17,6 +17,7 @@ import { townGate } from "../src/figure/square.ts";
 import { walkTo } from "../src/figure/you.ts";
 import { layout } from "../src/layout.ts";
 import { fromCountry, toCountry } from "../src/origin.ts";
+import { outpostSigns } from "../src/outposts/offer.ts";
 import { placeDoor, yourPlaceAt } from "../src/places.ts";
 import { S, toPage } from "../src/state.ts";
 import { freesShown, stillsShown } from "../src/stills/drawn.ts";
@@ -278,6 +279,8 @@ export const outHandles = {
     const g = o && townGate(o.region);
     return g && { door: g.door, stand: g.stand };
   },
+  /** The free outpost sites' signs in view (`outposts/offer.ts`): each site and its post's foot, in the page's pixels. */
+  outpostSigns: () => outpostSigns(),
   /** The site of the yard of yours whose land a place of the page is on: null for the home, undefined for none. */
   yourAt: (x: number, y: number): number | null | undefined => {
     const c = toCountry(x, y);

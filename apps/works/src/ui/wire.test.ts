@@ -273,6 +273,7 @@ const NO_HANDS: LandHands = {
   buy: () => false,
   fell: () => false,
   refuse: () => undefined,
+  giveUp: () => undefined,
 };
 
 test("slowed machine, dirty machine, plot, and redwood cards explain smog clearly and link to the plot", async () => {

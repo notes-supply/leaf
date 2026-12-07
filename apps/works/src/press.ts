@@ -18,6 +18,7 @@ import { at, NONE, type Place, redwoodAt, type Yard } from "@sequoia-leaf/factor
 import { TILE } from "./art/belts.ts";
 import { out } from "./figure/out.ts";
 import { layout } from "./layout.ts";
+import { pressedOffer } from "./outposts/offer.ts";
 import { tileAt, toYard } from "./state.ts";
 import { crossFirst } from "./yours.ts";
 
@@ -71,3 +72,6 @@ export function onYard(e: { readonly clientX: number; readonly clientY: number }
   const now = crossFirst(feet, toYard(e.clientX, e.clientY)) ? tileAt(e.clientX, e.clientY) : t;
   return [now.x, now.y];
 }
+
+/** A press on a free outpost site's sign (`at`, the page's pixels) opens its offer (`outposts/offer.ts`): gives whether it did. */
+export const pressedSign = (p: Place): boolean => pressedOffer(p);

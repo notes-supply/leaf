@@ -28,6 +28,7 @@ import { TILE } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
 import { clearLineAt } from "../belt-line.ts";
 import { pieceBox } from "../big.ts";
+import { giveUpHere } from "../outposts/offer.ts";
 import { buyLand, clearLand, takeInHand } from "../plots.ts";
 import { yardSfx } from "../sound.ts";
 import { S, toolHooks, toPage } from "../state.ts";
@@ -102,6 +103,11 @@ const HANDS: Hands = {
     toolHooks.said(`${why}.`);
   },
   take: (g) => void takeInHand(g),
+  giveUp: () =>
+    void giveUpHere((why) => {
+      yardSfx.no();
+      toolHooks.said(why);
+    }),
   // The rules say why a piece of research cannot go in the line, on the line over the dock.
   study: (g, into) => {
     const did = doNow({ do: into ? "study" : "unstudy", research: g });

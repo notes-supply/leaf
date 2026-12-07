@@ -60,29 +60,44 @@ export interface HereCard {
   readonly acts: Acts;
 }
 
-/** The site's card on the page: the chooser's words for the site under its name (`siteBody`). */
-export function hereCard(c: HereCard): HTMLElement {
-  const { body, foot } = siteBody(c.site, c.shown, c.acts);
+/**
+ * A site offered on the page, as a card: its name over what is said of it and its buttons. The one card
+ * for every site offered, a home's (`hereCard`) and an outpost's (`outposts/offer.ts`).
+ */
+export function offerCard(title: string, body: readonly HTMLElement[], foot: readonly HTMLElement[]): HTMLElement {
   return el(
     "div",
     "k-panel home-card here-card",
     { role: "dialog", "aria-labelledby": "here-card-title" },
-    el("header", "k-head", {}, el("h2", "k-title", { id: "here-card-title", text: siteName(c.site) })),
+    el("header", "k-head", {}, el("h2", "k-title", { id: "here-card-title", text: title })),
     el("div", "k-body", {}, ...body, ...foot),
   );
 }
 
+/** The site's card on the page: the chooser's words for the site under its name (`siteBody`). */
+export function hereCard(c: HereCard): HTMLElement {
+  const { body, foot } = siteBody(c.site, c.shown, c.acts);
+  return offerCard(siteName(c.site), body, foot);
+}
+
 /** Draws the site's card on the page as it changes, and puts it away: the page's `card` hook. */
-export function cardOnPage(): { draw: (card: HereCard | null) => void; at: () => HTMLElement | null } {
+export const cardOnPage = (): { draw: (card: HereCard | null) => void; at: () => HTMLElement | null } =>
+  offerOnPage(hereCard);
+
+/** Draws a site's offer on the page as it changes (made by `make`), and puts it away. */
+export function offerOnPage<C>(make: (c: C) => HTMLElement): {
+  draw: (card: C | null) => void;
+  at: () => HTMLElement | null;
+} {
   const up: { el: HTMLElement | null } = { el: null };
-  const draw = (card: HereCard | null): void => {
+  const draw = (card: C | null): void => {
     if (card === null) {
       if (up.el !== null) sfx.close();
       up.el?.remove();
       up.el = null;
       return;
     }
-    const made = hereCard(card);
+    const made = make(card);
     if (up.el === null) {
       sfx.open();
       document.body.append(made);

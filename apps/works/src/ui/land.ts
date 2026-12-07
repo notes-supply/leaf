@@ -113,6 +113,8 @@ export interface LandHands {
   /** Fells a redwood at the price its card shows. */
   fell(x: number, y: number, price: number): boolean;
   refuse(why: string): void;
+  /** Gives up the outpost you stand in: its house's card, its second press (`outposts/offer.ts`). */
+  giveUp(): void;
 }
 
 export function groundCard(p: GroundPrint, hands: Pick<LandHands, "fell" | "refuse">): Description {

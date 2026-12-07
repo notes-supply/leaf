@@ -418,6 +418,17 @@ plan (`openCountry`). Any other yard opens alone. Open:
   loading dock and the cart dock are in the dock once you hold an outpost (the rules open them then),
   each drawn in the cart's hand (`art/docks.ts`) filling by quarters of a cartload; an outpost's house
   says on its card, in the rules' own words, that it takes and sells nothing.
+- **Taking and giving up an outpost** (`outposts/`, the owner's call 3: the offer is built once). A free
+  home site of a town that takes outposts has a sign at its gate, "Outpost site" (`outpostSigns`, drawn
+  with the claimed sites' signs). A press on it opens its offer in the home offer's own card
+  (`offerCard`): whether it is free, what its land is rich in (its town's two things, four times a home's
+  share of each, with the tiles of each counted on the land Leaf made for it), the next outpost's price,
+  and where one may not be taken now Leaf's own words why, the button not offered. One press takes it
+  (`POST /v1/game/country/outposts`, asked again while Leaf makes the land); taken, Leaf's yard is read
+  again and the outpost is yours where it stands. The map's builder opens the same offer from the Town
+  rung (`offerOutpost`). Its house's card says first what giving it up loses (not the Coins it cost, nor
+  its plots, and Undo forgets), then "Give up this outpost", pressed twice: the rules' own refusal while
+  anything but the house stands on it, else Leaf's call, its refusal in its words (`giveUpHere`).
 - **The interface out of the gate** (`ui/abroad.ts`). As you go out, what is for building and running
   the yard steps back (`body.abroad`: the tools, the line over them, the power, the books, the
   research, the nudges), a little slid and faded; what was in hand, the card and an open panel are put
