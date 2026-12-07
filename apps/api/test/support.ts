@@ -108,6 +108,8 @@ export function testConfig(overrides: Partial<Settings> = {}): Settings {
     sierraUrl: "https://sierra.test",
     // The tests about catching states up on workers ask for them; the rest catch up as Leaf did without.
     playWorkers: 0,
+    // A test's country works its plan out as it is asked (or never); it is never baked in.
+    countryPlanBaked: false,
     ...overrides,
   };
 }

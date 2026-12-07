@@ -52,8 +52,10 @@ describe("a site's natural land is the land a take makes", () => {
 
   it("as Leaf keeps them: each home site's natural record a new yard's take, each outpost site's its outpost land", async () => {
     const l = leafWith(true);
-    for (const town of [0, OUTPOST().town])
-      expect((await l.settled("alice", "GET", `/v1/game/country/towns/${town}/lands`)).status).toBe(200);
+    const asked = await Promise.all(
+      [0, OUTPOST().town].map((town) => l.settled("alice", "GET", `/v1/game/country/towns/${town}/lands`)),
+    );
+    expect(asked.map((r) => r.status)).toEqual([200, 200]);
     const sites = [...SITES.map((s) => s.n), OUTPOST().n, OUTPOST2().n];
     const natural = (n: number) => l.leaf.run(NaturalLands.use((lands) => Effect.succeed(lands.site(n))));
     await until(
@@ -67,10 +69,14 @@ describe("a site's natural land is the land a take makes", () => {
     };
     const w = work();
     const newYard = F.reachedPlots(F.create({ seed: 7 }));
-    for (const { n } of SITES) expect((await textOf(n)) === takenText(w, n, newYard)).toBe(true);
-    for (const n of [OUTPOST().n, OUTPOST2().n]) {
-      const made = w.outpostLand(n);
-      expect("text" in made && (await textOf(n)) === made.text).toBe(true);
-    }
+    const homes = await Promise.all(SITES.map(async ({ n }) => (await textOf(n)) === takenText(w, n, newYard)));
+    expect(homes.every(Boolean)).toBe(true);
+    const outposts = await Promise.all(
+      [OUTPOST().n, OUTPOST2().n].map(async (n) => {
+        const made = w.outpostLand(n);
+        return "text" in made && (await textOf(n)) === made.text;
+      }),
+    );
+    expect(outposts).toEqual([true, true]);
   });
 });
